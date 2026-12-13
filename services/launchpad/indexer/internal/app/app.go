@@ -82,6 +82,7 @@ type App struct {
 	runtimeRPCClose func()
 	nats            *nats.Conn
 	relay           *delivery.Relay
+	relayWake       chan struct{}
 	secretStop      context.CancelFunc
 	tracker         *process.Tracker
 	Router          http.Handler
@@ -232,6 +233,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	var runtimeRPCClose func()
 	var nc *nats.Conn
 	var relay *delivery.Relay
+	relayWake := make(chan struct{}, 1)
 	var lifecycle lifecycleRuntimeDocument
 	var history *source.HistoricalSource
 	var webhook *delivery.WebhookBridge
@@ -544,6 +546,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			}
 			persistentPublisher = fixturePublishBarrier{Publisher: brokerPublisher, Path: cfg.FixturePubAckBarrier}
 		}
+		deps.OutboxReady = relayWake
 		relay = &delivery.Relay{Store: durable, Publisher: persistentPublisher, Owner: d.Owner, Batch: 32, LeaseDuration: 30 * time.Second, PublishTimeout: 5 * time.Second, RetryDelay: time.Second, MaxAttempts: 5}
 		replay = &processor.ReplayRunner{Store: st, Source: historicalQualified, Deliveries: durable, Owner: d.Owner, DeliverySchema: d.Schema, BatchSize: lifecycle.ReplayBatchSize, ReadTimeout: canonicalReadTimeout}
 		if lifecycle.Archive.Enabled {
@@ -689,7 +692,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}
 	secretOwned = true
 	return &App{workers: workers, pauseWorkers: pauseWorkers, canonicalSource: canonicalSource, history: history, webhook: webhook, archive: typedArchive, rawArchive: rawArchive, replay: replay, lifecycle: lifecycle, transport: webhookTransport, secretStop: secretStop, tracker: tracker,
-		runtimeRPC: runtimeRPC, runtimeRPCClose: runtimeRPCClose, nats: nc, relay: relay,
+		runtimeRPC: runtimeRPC, runtimeRPCClose: runtimeRPCClose, nats: nc, relay: relay, relayWake: relayWake,
 		Router:    runtimeHandlerWithIngestionState(tracker, router, metrics, proc.LeaseState),
 		Processor: proc,
 		Backfill:  backfill,
@@ -816,7 +819,7 @@ func Run(parent context.Context) error {
 			defer release()
 			// Transient relay failures are retried with backoff inside the loop;
 			// it returns an error only when the process must end.
-			if e := runRelayLoop(ctx, app.relay, systemRelayClock{}, logger); e != nil {
+			if e := runRelayLoop(ctx, app.relay, systemRelayClock{}, logger, app.relayWake); e != nil {
 				serveErr <- fmt.Errorf("indexer: durable relay: %w", e)
 				app.tracker.BeginDrain()
 				cancel()

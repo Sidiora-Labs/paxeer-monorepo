@@ -109,7 +109,11 @@ func (p *Processor) ProcessQualifiedCanonicalBatch(ctx context.Context, b store.
 	if p == nil || p.deps.Store == nil {
 		return errors.New("qualified canonical producer dependencies required")
 	}
-	return p.processQualifiedCanonicalBatch(ctx, b, receipts, p.deps.Store.CommitProjectedCanonicalTx)
+	err := p.processQualifiedCanonicalBatch(ctx, b, receipts, p.deps.Store.CommitProjectedCanonicalTx)
+	if err == nil && len(b.Records) != 0 {
+		p.notifyOutbox()
+	}
+	return err
 }
 
 func (p *Processor) processQualifiedCanonicalBatch(ctx context.Context, b store.CanonicalBatch, receipts []*receipt.QualifiedReceipt, commit func(context.Context, store.CanonicalBatch, func(context.Context, store.CanonicalTx) ([]store.OutboxIntent, error)) error) error {

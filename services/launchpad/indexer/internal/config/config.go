@@ -87,7 +87,7 @@ type Config struct {
 
 	IndexerStartBlock     int64 `env:"INDEXER_START_BLOCK" envDefault:"0"`
 	IndexerBatchSize      int   `env:"INDEXER_BATCH_SIZE" envDefault:"50"`
-	IndexerPollIntervalMS int   `env:"INDEXER_POLL_INTERVAL_MS" envDefault:"100"`
+	IndexerPollIntervalMS int   `env:"INDEXER_POLL_INTERVAL_MS" envDefault:"25"`
 	IndexerConcurrency    int   `env:"INDEXER_CONCURRENCY" envDefault:"25"`
 	// CanonicalReadTimeoutMS bounds one qualified batch read. It may exceed
 	// the lease term because ingestion renews the lease while reading.

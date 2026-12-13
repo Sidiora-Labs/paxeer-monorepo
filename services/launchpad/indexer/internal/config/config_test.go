@@ -71,8 +71,8 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.IndexerBatchSize != 50 {
 		t.Errorf("IndexerBatchSize = %d, want 50", cfg.IndexerBatchSize)
 	}
-	if cfg.IndexerPollIntervalMS != 100 {
-		t.Errorf("IndexerPollIntervalMS = %d, want 100", cfg.IndexerPollIntervalMS)
+	if cfg.IndexerPollIntervalMS != 25 {
+		t.Errorf("IndexerPollIntervalMS = %d, want 25", cfg.IndexerPollIntervalMS)
 	}
 	if cfg.IndexerConcurrency != 25 {
 		t.Errorf("IndexerConcurrency = %d, want 25", cfg.IndexerConcurrency)

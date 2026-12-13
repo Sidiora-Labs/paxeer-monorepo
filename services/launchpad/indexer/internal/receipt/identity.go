@@ -489,14 +489,48 @@ func (a *RPCQualification) Rehydrate(ctx context.Context, markets []DiscoveredMa
 		if err != nil {
 			return err
 		}
+		// The two code epochs and all three market bindings are
+		// independently pinned. Keep admission in market order.
+		checks := make([]func() error, 0, len(marketEpochs)+3)
 		for _, e := range marketEpochs {
-			at := head
-			if e.Deployment.Until != nil && e.Deployment.Until.Block <= owned.Manifest.ActivationHeight {
-				at = market.Creation.BlockHash
-			}
-			if _, err = base.validateCode(read, e, at); err != nil {
-				return fmt.Errorf("%w: rehydrate %s %s", err, e.Deployment.Role, strings.ToLower(e.Deployment.Address.Hex()))
-			}
+			checks = append(checks, func() error {
+				at := head
+				if e.Deployment.Until != nil && e.Deployment.Until.Block <= owned.Manifest.ActivationHeight {
+					at = market.Creation.BlockHash
+				}
+				if _, err := base.validateCode(read, e, at); err != nil {
+					return fmt.Errorf("%w: rehydrate %s %s", err, e.Deployment.Role, strings.ToLower(e.Deployment.Address.Hex()))
+				}
+				return nil
+			})
+		}
+		checks = append(checks,
+			func() error {
+				source, err := base.address(read, market.Token, "deploymentFactory()", head)
+				if err != nil || source != factory {
+					return qualificationRefusal(valueSidioraERC20, generation.discoveryKind(valueSidioraERC20), market.Token, "identity")
+				}
+				return nil
+			},
+			func() error {
+				registered, err := base.word(read, registry, "isRegisteredPool(address)", head, market.Pool)
+				if err != nil || new(big.Int).SetBytes(registered).Cmp(big.NewInt(1)) != 0 {
+					return qualificationRefusal(valueSidioraPool, generation.discoveryKind(valueSidioraPool), market.Pool, "identity")
+				}
+				return nil
+			},
+			func() error {
+				linked, err := base.address(read, registry, "getPoolByToken(address)", head, market.Token)
+				if err != nil || linked != market.Pool {
+					return qualificationRefusal(valueSidioraPool, generation.discoveryKind(valueSidioraPool), market.Pool, "identity")
+				}
+				return nil
+			},
+		)
+		if err = parallelReads(checks...); err != nil {
+			return err
+		}
+		for _, e := range marketEpochs {
 			if known[e.Deployment.Address] {
 				matched := false
 				for _, prior := range owned.Epochs {
@@ -516,18 +550,6 @@ func (a *RPCQualification) Rehydrate(ctx context.Context, markets []DiscoveredMa
 			changed = true
 		}
 		known[market.Token], known[market.Pool] = true, true
-		source, err := base.address(read, market.Token, "deploymentFactory()", head)
-		if err != nil || source != factory {
-			return qualificationRefusal(valueSidioraERC20, generation.discoveryKind(valueSidioraERC20), market.Token, "identity")
-		}
-		registered, err := base.word(read, registry, "isRegisteredPool(address)", head, market.Pool)
-		if err != nil || new(big.Int).SetBytes(registered).Cmp(big.NewInt(1)) != 0 {
-			return qualificationRefusal(valueSidioraPool, generation.discoveryKind(valueSidioraPool), market.Pool, "identity")
-		}
-		linked, err := base.address(read, registry, "getPoolByToken(address)", head, market.Token)
-		if err != nil || linked != market.Pool {
-			return qualificationRefusal(valueSidioraPool, generation.discoveryKind(valueSidioraPool), market.Pool, "identity")
-		}
 	}
 	if !changed {
 		return nil
@@ -561,25 +583,33 @@ func (a *RPCQualification) PoolReserves(ctx context.Context, pool common.Address
 		return out, ErrQualification
 	}
 	authority := a.current()
-	header, err := authority.headerByHash(ctx, block)
-	if err != nil || header == nil {
-		return out, errors.Join(ErrQualification, err)
-	}
-	e, err := authority.epoch(pool, decode.Order{Block: header.Number.Uint64(), Transaction: ^uint(0), Log: ^uint(0)})
-	if err != nil || e.Deployment.Role != valueSidioraPool {
-		return out, ErrQualification
-	}
-	read, release, err := authority.scalarRead(ctx)
+	// Start the reserve read alongside the hash-bound epoch check.
+	// A refused state read must stop snapshot recovery before getPrice.
+	var raw []byte
+	err := parallelReads(func() error {
+		header, err := authority.headerByHash(ctx, block)
+		if err != nil || header == nil {
+			return errors.Join(ErrQualification, err)
+		}
+		e, err := authority.epoch(pool, decode.Order{Block: header.Number.Uint64(), Transaction: ^uint(0), Log: ^uint(0)})
+		if err != nil || e.Deployment.Role != valueSidioraPool {
+			return ErrQualification
+		}
+		return nil
+	}, func() error {
+		read, release, err := authority.scalarRead(ctx)
+		if err != nil {
+			return err
+		}
+		defer release()
+		raw, err = authority.client.CallContractAtHash(read, ethereum.CallMsg{To: &pool, Data: getReservesSelector, Gas: rpcReadGas}, block)
+		if err != nil || len(raw) != 96 {
+			return errors.Join(ErrQualification, err)
+		}
+		return nil
+	})
 	if err != nil {
 		return out, err
-	}
-	raw, err := authority.client.CallContractAtHash(read, ethereum.CallMsg{To: &pool, Data: getReservesSelector, Gas: rpcReadGas}, block)
-	release()
-	if err != nil {
-		return out, errors.Join(ErrQualification, err)
-	}
-	if len(raw) != 96 {
-		return out, ErrQualification
 	}
 	price, err := authority.word(ctx, pool, "getPrice()", block)
 	if err != nil {

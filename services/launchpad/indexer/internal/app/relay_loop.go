@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	// relayPollInterval is the pause between successful relay passes.
+	// relayPollInterval recovers missed signals, retries and other writers.
 	relayPollInterval = 100 * time.Millisecond
 	// relayMinBackoff and relayMaxBackoff bound the retry delay after a failed
 	// pass; the delay doubles on each consecutive failure and resets on success.
@@ -104,7 +104,7 @@ func relayConfigurationError(err error) bool {
 // must end the process, returning that failure. A failed pass is logged with
 // its retry delay and retried after a backoff of 1s doubling to 30s; a
 // successful pass resets the backoff. Cancellation is not a failure.
-func runRelayLoop(ctx context.Context, relay relayRunner, clock relayClock, logger *slog.Logger) error {
+func runRelayLoop(ctx context.Context, relay relayRunner, clock relayClock, logger *slog.Logger, committed <-chan struct{}) error {
 	if relay == nil || clock == nil || logger == nil {
 		return errors.New("indexer: relay loop requires a relay, a clock and a logger")
 	}
@@ -116,7 +116,13 @@ func runRelayLoop(ctx context.Context, relay relayRunner, clock relayClock, logg
 		if ctx.Err() != nil {
 			return nil
 		}
+		// A commit may wake an idle relay, never defeat a failure backoff.
+		var wake <-chan struct{}
+		if failures == 0 {
+			wake = committed
+		}
 		select {
+		case <-wake:
 		case <-ctx.Done():
 			return nil
 		case <-clock.After(wait):

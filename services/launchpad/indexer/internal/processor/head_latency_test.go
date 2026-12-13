@@ -80,3 +80,19 @@ func TestHeadWindowUsesElapsedBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestOutboxWakeCoalesces(t *testing.T) {
+	wake := make(chan struct{}, 1)
+	p := &Processor{}
+	p.deps.OutboxReady = wake
+	done := make(chan struct{})
+	go func() { defer close(done); p.notifyOutbox(); p.notifyOutbox() }()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("commit blocked by busy relay")
+	}
+	if len(wake) != 1 {
+		t.Fatal("missing commit signal")
+	}
+}

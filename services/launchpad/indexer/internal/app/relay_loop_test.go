@@ -72,7 +72,7 @@ func runRelayLoopForTest(t *testing.T, results []error, budget time.Duration) (*
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logs, nil))
 	done := make(chan error, 1)
-	go func() { done <- runRelayLoop(ctx, relay, clock, logger) }()
+	go func() { done <- runRelayLoop(ctx, relay, clock, logger, nil) }()
 	select {
 	case err := <-done:
 		return relay, clock, err, logs.String()
@@ -197,5 +197,20 @@ func TestRelayLoopEndsOnNonTransient(t *testing.T) {
 	relay, clock, err, _ := runRelayLoopForTest(t, []error{context.Canceled, nil}, 5*time.Second)
 	if err != nil || relay.calls != 3 || len(clock.backoffs()) != 0 {
 		t.Fatalf("cancellation: err=%v calls=%d backoffs=%v", err, relay.calls, clock.backoffs())
+	}
+}
+
+type idleRelayClock struct{ systemRelayClock }
+
+func (idleRelayClock) After(time.Duration) <-chan time.Time { return nil }
+
+func TestCommitWakesIdleRelay(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	wake := make(chan struct{}, 1)
+	wake <- struct{}{}
+	r := &relayLoopFakeRelay{cancel: cancel}
+	if err := runRelayLoop(ctx, r, idleRelayClock{}, slog.Default(), wake); err != nil || r.calls != 1 {
+		t.Fatalf("got %d calls, %v", r.calls, err)
 	}
 }

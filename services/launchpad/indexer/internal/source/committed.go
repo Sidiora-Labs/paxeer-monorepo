@@ -141,6 +141,8 @@ type committedEndpoint struct {
 }
 type CommittedSource struct {
 	headTx          ethTxWire
+	headRound       time.Duration
+	nextHead        *pendingHead
 	opts            CommittedOptions
 	endpoints       []*committedEndpoint
 	client          *http.Client
@@ -756,6 +758,53 @@ func (s *CommittedSource) headEndpoints() []*committedEndpoint {
 	}
 	return all
 }
+
+// A slow primary can read latest while the current range is being
+// qualified. Do not retain the response or advance any fence until the
+// next observation, after the writer has resolved the commit.
+type pendingHead struct {
+	endpoint            *committedEndpoint
+	generation, through uint64
+	started             time.Time
+	wire                blockWire
+	record              BlockRecord
+}
+
+func (s *CommittedSource) prefetchHead(ctx context.Context, through uint64) func() {
+	s.mu.Lock()
+	slow := s.headRound >= 100*time.Millisecond && s.authoritative.Height == through
+	s.mu.Unlock()
+	if !slow {
+		return func() {}
+	}
+	endpoints := s.headEndpoints()
+	if len(endpoints) != 1 || endpoints[0].historical {
+		return func() {}
+	}
+	e := endpoints[0]
+	s.mu.Lock()
+	next := &pendingHead{endpoint: e, generation: e.generation, through: through, started: time.Now()}
+	s.mu.Unlock()
+	read, cancel := context.WithTimeout(ctx, s.opts.LiveDeadline)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if acquire(read, e.headPermit) != nil {
+			return
+		}
+		defer func() { <-e.headPermit }()
+		wire, record, err := s.readBlock(read, e, "latest", false)
+		if err != nil {
+			return
+		}
+		next.wire, next.record = wire, record
+		s.mu.Lock()
+		s.nextHead = next
+		s.mu.Unlock()
+	}()
+	return func() { cancel(); <-done }
+}
+
 func (s *CommittedSource) ObserveHead(ctx context.Context, durable uint64) (HeadObservation, error) {
 	return s.observeHead(ctx, durable, false)
 }
@@ -781,6 +830,17 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 		err   error
 	}
 	endpoints := s.headEndpoints()
+	started := time.Now()
+	var next *pendingHead
+	if !bulk {
+		s.mu.Lock()
+		n := s.nextHead
+		s.nextHead = nil
+		if n != nil && len(endpoints) == 1 && endpoints[0] == n.endpoint && n.generation == n.endpoint.generation && n.through == durable && started.Sub(n.started) < deadline {
+			next = n
+		}
+		s.mu.Unlock()
+	}
 	results := make(chan observation, len(endpoints))
 	var wg sync.WaitGroup
 	for _, endpoint := range endpoints {
@@ -796,7 +856,16 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 				return
 			}
 			defer func() { <-permit }()
-			wire, block, err := s.block(ctx, e, "latest", bulk)
+			var wire blockWire
+			var block BlockRecord
+			var err error
+			if next != nil {
+				wire, block = next.wire, next.record
+				err = s.retainBlock(e, block)
+			}
+			if err == nil && (next == nil || block.Height <= durable) {
+				wire, block, err = s.block(ctx, e, "latest", bulk)
+			}
 			var tx ethTxWire
 			if len(wire.Transactions) > 0 && len(wire.Transactions[0].Input) == 266 {
 				tx = wire.Transactions[0]
@@ -860,6 +929,9 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 	}
 	if best.Height < s.authoritative.Height {
 		return s.authoritative, nil
+	}
+	if !bulk && (next == nil || next.record.Height <= durable) {
+		s.headRound = time.Since(started)
 	}
 	s.headTx = first
 	s.authoritative = HeadObservation{125, best.Height, best.Hash, time.Now().UTC(), best.SourceID}
@@ -1072,7 +1144,7 @@ func (s *CommittedSource) fetch(ctx context.Context, e *committedEndpoint, o Fet
 		r.Logs = logs
 		addresses = nil
 	}
-	if o.independentPins && !bulk {
+	if o.skipProvenEmpty && !bulk {
 		// The authority independently pins every height. Only a full empty
 		// transaction list AND a zero bloom prove there is no log to query.
 		// Missing or malformed blooms take the ordinary log path.

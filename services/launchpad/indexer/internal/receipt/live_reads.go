@@ -10,6 +10,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/rpc"
 )
 
 // SwapHint is a scheduling hint from the first transaction in a full head.
@@ -29,17 +30,18 @@ func (a *RPCQualification) routerSwap(to *common.Address, data []byte) bool {
 type liveReadKey struct{}
 type currentMetadataKey struct{}
 type liveReads struct {
-	authority *RPCQualification
-	ctx       context.Context
-	once      sync.Once
-	wg        sync.WaitGroup
-	codes     sync.Map
-	verified  sync.Map // transaction hash -> independently checked pinned receipt
-	hint      SwapHint
-	pool      common.Address
-	metadata  func() (StablePoolMetadata, error)
-	policy    func() (feeInputs, error)
-	receipt   func() (*types.Receipt, error)
+	authority     *RPCQualification
+	ctx           context.Context
+	once          sync.Once
+	wg            sync.WaitGroup
+	codes         sync.Map
+	verified      sync.Map // transaction hash -> independently checked pinned receipt
+	hint          SwapHint
+	pool          common.Address
+	metadata      func() (StablePoolMetadata, error)
+	policy        func() (feeInputs, error)
+	receipt       func() (*types.Receipt, error)
+	blockReceipts func() ([]*types.Receipt, error)
 }
 
 func livePlan(ctx context.Context) *liveReads {
@@ -54,6 +56,16 @@ func (a *RPCQualification) WithLiveReads(ctx context.Context, hint SwapHint) (co
 	p := &liveReads{authority: a.current()}
 	p.ctx = context.WithValue(read, liveReadKey{}, p)
 	p.start(hint)
+	// Only an initial head hint can get ahead of the height lookup. Publish
+	// this future before any pin workers start, never from a worker.
+	if p.hint.Block != (common.Hash{}) {
+		p.blockReceipts = sync.OnceValues(func() ([]*types.Receipt, error) {
+			c, stop := context.WithTimeout(read, a.options.Timeout)
+			defer stop()
+			return a.client.BlockReceipts(c, rpc.BlockNumberOrHashWithHash(hint.Block, true))
+		})
+		p.wg.Go(func() { _, _ = p.blockReceipts() })
+	}
 	return p.ctx, func() { cancel(); p.wg.Wait() }
 }
 

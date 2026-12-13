@@ -1303,7 +1303,13 @@ func (a *RPCQualification) pinnedReceipts(ctx context.Context, block pinnedBlock
 	if !a.reportedIdentity() && types.DeriveSha(block.Transactions, trie.NewStackTrie(nil)) != header.TxHash {
 		return pinnedBlock{}, nil, ErrQualification
 	}
-	receipts, err := a.client.BlockReceipts(ctx, rpc.BlockNumberOrHashWithHash(hash, true))
+	var receipts []*types.Receipt
+	var err error
+	if p := livePlan(ctx); p != nil && p.blockReceipts != nil && p.hint.Block == hash && p.hint.Height == header.Number.Uint64() {
+		receipts, err = p.blockReceipts()
+	} else {
+		receipts, err = a.client.BlockReceipts(ctx, rpc.BlockNumberOrHashWithHash(hash, true))
+	}
 	if err != nil {
 		var rpcErr rpc.Error
 		if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != -32601 {

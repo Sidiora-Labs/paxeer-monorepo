@@ -123,6 +123,8 @@ type Deps struct {
 	BatchSize    int
 	Concurrency  int
 	PollInterval time.Duration
+	// OutboxReady coalesces notifications after a successful durable commit.
+	OutboxReady chan<- struct{}
 	// CanonicalReadTimeout bounds one qualified source read. Zero uses the
 	// process default; the lease is renewed while the read is active.
 	CanonicalReadTimeout time.Duration
@@ -543,7 +545,17 @@ func (p *Processor) reconcilePendingCanonical(ctx context.Context) (bool, error)
 		return false, err
 	}
 	p.pendingCanonical = nil
+	if committed {
+		p.notifyOutbox()
+	}
 	return committed, nil
+}
+
+func (p *Processor) notifyOutbox() {
+	select {
+	case p.deps.OutboxReady <- struct{}{}:
+	default:
+	}
 }
 
 // collect fetches the range, decodes + persists every matched event, and

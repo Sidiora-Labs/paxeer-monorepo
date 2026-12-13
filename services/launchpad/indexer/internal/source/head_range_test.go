@@ -150,3 +150,41 @@ func TestLiveRangeBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestNextHeadAdmission(t *testing.T) {
+	for _, tc := range []struct {
+		name                                      string
+		stale, rotated, wrongCheckpoint, conflict bool
+		want                                      uint64
+	}{
+		{name: "accepted", want: 102},
+		{name: "expired", stale: true, want: 101},
+		{name: "prior generation", rotated: true, want: 101},
+		{name: "uncommitted", wrongCheckpoint: true, want: 101},
+		{name: "retained conflict", conflict: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			s := sourceRecoveryOpen(t, fopts(fixture(t, "0x7d").URL))
+			e := s.headEndpoints()[0]
+			next := &pendingHead{endpoint: e, generation: e.generation, through: 100, started: time.Now(), record: BlockRecord{ChainID: 125, Height: 102, Hash: committedFixtureHash(102), ParentHash: committedFixtureHash(101), TimestampSeconds: 100, SourceID: e.id}}
+			if tc.stale {
+				next.started = next.started.Add(-s.opts.LiveDeadline)
+			}
+			if tc.rotated {
+				next.generation++
+			}
+			if tc.wrongCheckpoint {
+				next.through++
+			}
+			if tc.conflict {
+				s.accepted[102] = committedFixtureHash(103)
+			}
+			s.nextHead = next
+			head, err := s.ObserveHead(ctx, 100)
+			if s.nextHead != nil || head.Height != tc.want || (err != nil) != tc.conflict {
+				t.Fatalf("head %+v, err %v", head, err)
+			}
+		})
+	}
+}

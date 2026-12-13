@@ -39,7 +39,7 @@ type FetchOptions struct {
 	// Concurrency caps parallel per-block enrichment calls (rpc sources only).
 	Concurrency     int
 	Historical      bool
-	independentPins bool // Live qualification verifies every header and its logs separately.
+	skipProvenEmpty bool // Allow the empty-range shortcut when every header is independently pinned.
 }
 
 // ParallelBatchRead runs a bounded set of indexed reads. Results retain input

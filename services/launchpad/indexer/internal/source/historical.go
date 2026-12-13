@@ -429,6 +429,7 @@ func (s *LiveQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to 
 		}
 		defer done()
 	}
+	defer s.RPC.prefetchHead(ctx, to)()
 	readAheadBelowFloor(s.RPC, s.Authority, to, true)
 	// The latest full block may already identify a likely router call.
 	// This only schedules work. Both range views are still required.
@@ -452,7 +453,7 @@ func (s *LiveQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to 
 		if conversionErr != nil {
 			return FetchResult{}, conversionErr
 		}
-		fetch, err := s.RPC.FetchCommitted(ctx, FetchOptions{FromBlock: fromInt642, ToBlock: toInt642, independentPins: true}, false, discoveries)
+		fetch, err := s.RPC.FetchCommitted(ctx, FetchOptions{FromBlock: fromInt642, ToBlock: toInt642, skipProvenEmpty: hint.Block == (common.Hash{})}, false, discoveries)
 		if err == nil {
 			first = fetch.Blocks[from]
 		}
