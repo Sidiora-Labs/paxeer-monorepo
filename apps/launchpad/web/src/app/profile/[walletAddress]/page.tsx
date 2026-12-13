@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { gatewayUrl, pnlApiUrl } from '@/core/sdk-config';
 import { shortAddress } from '@/utils/format';
 import ProfileWalletModule from '@/page-modules/profile/wallet';
+import { portfolioWatchScript } from '@/widgets/profile/portfolio-budget';
 import { PRODUCT_NAME } from '@/core/brand';
 
 interface Props { params: Promise<{ walletAddress: string }>; }
@@ -37,7 +38,7 @@ export default async function ProfilePage({ params }: Props) {
   const url = isWallet(walletAddress) ? pnlApiUrl(`/v3/wallets/${walletAddress.toLowerCase()}/portfolio?limit=50`) : null;
   return (
     <>
-      {url && <script dangerouslySetInnerHTML={{ __html: `(${startPublicPortfolio.toString()})(${JSON.stringify(url).replace(/</g, '\\u003c')})` }} />}
+      {url && <script dangerouslySetInnerHTML={{ __html: `(${startPublicPortfolio.toString()})(${JSON.stringify(url).replace(/</g, '\\u003c')});${portfolioWatchScript(false)}` }} />}
       <ProfileWalletModule walletAddress={walletAddress} />
     </>
   );
@@ -45,15 +46,16 @@ export default async function ProfilePage({ params }: Props) {
 
 declare global {
   interface Window {
-    incipioPublicPortfolio?: { url: string; controller: AbortController; response: Promise<Response | undefined> };
+    incipioPublicPortfolio?: { url: string; startedAt: number; controller: AbortController; response: Promise<Response | undefined> };
   }
 }
 
 // Serialized into the initial HTML. Client navigations use the normal query.
 function startPublicPortfolio(url: string) {
   const controller = new AbortController();
+  const startedAt = performance.now();
   const response = fetch(url, { credentials: 'omit', cache: 'no-store', signal: controller.signal }).catch(() => undefined);
-  window.incipioPublicPortfolio = { url, controller, response };
+  window.incipioPublicPortfolio = { url, startedAt, controller, response };
   window.addEventListener('pagehide', () => {
     controller.abort();
     delete window.incipioPublicPortfolio;

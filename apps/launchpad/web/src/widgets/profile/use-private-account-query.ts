@@ -2,7 +2,7 @@
 import {usePortfolioEvents} from './use-portfolio-events';
 import {useEffect} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
-import {accountSession,hasInitialPortfolio,subscribeAccount} from './account-transport';
+import {accountSession,initialPortfolioStart,subscribeAccount} from './account-transport';
 import {useAccountSession} from './use-account-session';
 import {retryTransientOnly} from '@/core/transient-retry';
 import { portfolioRetry, readWithRecovery, usePortfolioOutage } from './portfolio-availability';
@@ -26,7 +26,7 @@ export function usePrivateAccountQuery<T>(name:string,load:(signal?: AbortSignal
    refetchOnReconnect: name !== 'portfolio' || !!selection[0],
  });
  const first = owner && enabled && name==='portfolio' && !selection[0];
- const initial = first && !!session && hasInitialPortfolio(session);
+ const initial = first && session ? initialPortfolioStart(session) : undefined;
  const outage = usePortfolioOutage(JSON.stringify(queryKey), query, service && owner && enabled, initial);
  const data=usePortfolioEvents(first ? session?.session.wallet.toLowerCase() : undefined,session?.epoch,query.data,query.refetch);
  return {...query,...(outage ? { outage } : {}),data:owner?data:undefined,owner,session};

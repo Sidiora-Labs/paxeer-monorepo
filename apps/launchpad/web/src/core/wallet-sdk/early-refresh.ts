@@ -2,7 +2,7 @@ import type { AccountSession } from '@/widgets/profile/account-transport';
 
 type Credentials = Pick<AccountSession, 'session' | 'accessToken'>;
 type Routes = { portfolio: string; history: string; links: string; rewards: string };
-export type InitialReads = Map<string, Promise<Response | undefined>>;
+export type InitialReads = Map<string, Promise<Response | undefined> & { startedAt?: number }>;
 
 interface RecoveryFlight {
   result: Promise<Credentials | undefined>;
@@ -70,13 +70,13 @@ export function beginRecovery(hint?: string, routes?: Routes): RecoveryFlight {
       }
       if (hint) root.dataset.sessionVerified = '';
       if (routes) {
-        const read = (url: string) => reads.set(url, fetch(url, {
+        const read = (url: string, startedAt?: number) => reads.set(url, Object.assign(fetch(url, {
           headers: { Authorization: 'Bearer ' + data.accessToken }, credentials: 'omit',
           cache: 'no-store', redirect: 'error', signal: controller.signal,
-        }).catch(() => undefined));
+        }).catch(() => undefined), { startedAt }));
         const path = location.pathname.toLowerCase();
         if (path === '/profile' || path === '/terminal/portfolio' || path === '/profile/' + data.session.wallet.toLowerCase()) {
-          read(routes.portfolio);
+          read(routes.portfolio, performance.now());
           if (path !== '/terminal/portfolio') read(routes.links);
           // Same UTC buckets as the profile's default 1D window.
           const to = (Math.floor(Date.now() / 3600000) + 1) * 3600000;

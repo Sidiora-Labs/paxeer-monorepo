@@ -3,7 +3,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { isNetworkClassError, retryTransientOnly } from '@/core/transient-retry';
 
 // Display deadline only. The original read stays eligible to settle the query.
-import { portfolioBudgetMs } from './portfolio-budget';
+import { minimumReadMs, portfolioBudgetMs, portfolioDeadline } from './portfolio-budget';
 export { portfolioBudgetMs };
 export const recoveryIntervalMs = 5_000;
 export const outageMessage = 'Portfolio service unavailable.';
@@ -26,9 +26,9 @@ const subscribe = () => () => {};
 const client = () => false;
 const server = () => true;
 
-export function usePortfolioOutage(key: string, query: Pick<UseQueryResult, 'fetchStatus' | 'failureReason'>, enabled: boolean, documentRead = false) {
+export function usePortfolioOutage(key: string, query: Pick<UseQueryResult, 'fetchStatus' | 'failureReason'>, enabled: boolean, startedAt?: number) {
   const [expired, setExpired] = useState<string>();
-  const waiting = enabled && query.fetchStatus !== 'idle';
+  const waiting = enabled && query.fetchStatus === 'fetching';
   // A verified document read can reach React after hydration and after the deadline.
   // New tabs, wallet changes and background refetches get their own budget.
   const hydrating = useSyncExternalStore(subscribe, client, server);
@@ -41,18 +41,20 @@ export function usePortfolioOutage(key: string, query: Pick<UseQueryResult, 'fet
     }
     const now = performance.now();
     if (deadline.current?.key !== key) {
-      const start = initialRequest.current || documentRead ? 0 : now;
+      const at = initialRequest.current || startedAt !== undefined
+        ? portfolioDeadline(startedAt ?? now, portfolioBudgetMs, minimumReadMs)
+        : now + portfolioBudgetMs;
       initialRequest.current = false;
-      deadline.current = { key, at: start + portfolioBudgetMs };
+      deadline.current = { key, at };
     }
     const remaining = deadline.current.at - now;
     if (remaining <= 0) {
       setExpired(key);
       return () => setExpired(undefined);
     }
-    const timer = setTimeout(() => setExpired(key), remaining);
+    const timer = setTimeout(() => setExpired(key), Math.ceil(remaining));
     return () => { clearTimeout(timer); setExpired(undefined); };
-  }, [waiting, key, documentRead]);
+  }, [waiting, key, startedAt]);
   return waiting && (expired === key || unavailable(query.failureReason));
 }
 

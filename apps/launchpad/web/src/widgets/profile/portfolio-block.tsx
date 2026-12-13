@@ -11,6 +11,7 @@ import { isSignedOutError } from '@/core/market/unsupported';
 import { SignedOutState } from '@/ui/shared/signed-out-state';
 import { MaskedAmount } from './balance-visibility';
 import { isPortfolioPending } from './account-transport';
+import { outageMessage } from './portfolio-availability';
 import { PortfolioUnavailable } from './portfolio-chain';
 import { PortfolioChart } from './portfolio-chart';
 import { portfolioIssue, portfolioWindows, seriesPoints, usePortfolio, useValueHistory, windowDelta, type PortfolioWindow } from './portfolio-transport';
@@ -87,7 +88,10 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
         <div className="min-h-19 min-w-0 flex-1">
           <h2 id="portfolio-value-title" className="text-xs font-medium text-text-muted">Portfolio value</h2>
           {portfolio.loadable.state === 'loading' ? (
-            <Skeleton width={surfaceSpacing(45)} height={surfaceSpacing(10)} label="Loading portfolio value" className="max-w-full" />
+            <>
+              <p role="status" className="hidden text-sm text-warning [[data-portfolio-waiting]_&]:block">{outageMessage}</p>
+              <Skeleton width={surfaceSpacing(45)} height={surfaceSpacing(10)} label="Loading portfolio value" className="max-w-full [[data-portfolio-waiting]_&]:hidden" />
+            </>
           ) : pending ? (
             <p className="text-sm text-text-muted">No portfolio value yet</p>
           ) : amount ? (

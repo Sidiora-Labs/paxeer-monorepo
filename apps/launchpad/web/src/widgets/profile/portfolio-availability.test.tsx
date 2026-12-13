@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { accountEpoch, accountRequest, accountSession, clearAccountSession, installAccountSession } from './account-transport';
 import { portfolioIssue, usePortfolio } from './portfolio-transport';
 import { portfolioBudgetMs, recoveryIntervalMs } from './portfolio-availability';
+import { portfolioWatchScript } from './portfolio-budget';
 import { usePrivateAccountQuery } from './use-private-account-query';
 
 vi.mock('./use-account-session', () => ({ useAccountSession: () => ({ session: accountSession() }) }));
@@ -68,6 +69,9 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  delete window.incipioPublicPortfolio;
+  delete window.incipioRecovery;
+  delete document.documentElement.dataset.portfolioWaiting;
   clearAccountSession(false);
   client.clear();
   vi.unstubAllGlobals();
@@ -189,9 +193,55 @@ it('shows the outage in the owner panels with chain cash and no remaining skelet
   expect(reads).toBe(4);
 });
 
+const deadlines = [
+  { start: 300, due: 2000, quick: false },
+  { start: 1900, due: 2700, quick: false },
+  { start: 1900, due: 2700, quick: true },
+];
+
+it.each(deadlines)('React waits for both deadlines ($start ms start, quick=$quick)', async ({ start, due, quick }) => {
+  await vi.advanceTimersByTimeAsync(start);
+  const url = `http://localhost/v3/wallets/${wallet}/portfolio?limit=50`;
+  delay = quick ? 250 : 4000;
+  window.incipioPublicPortfolio = {
+    url, startedAt: performance.now(), controller: new AbortController(), response: fetch(url, {}),
+  };
+  await act(async () => root.render(<QueryClientProvider client={client}><Public /></QueryClientProvider>));
+  await act(async () => { await vi.advanceTimersByTimeAsync(due - start - 1); });
+  expect(node.textContent).toBe(quick ? 'ready' : 'loading');
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(transitions).toEqual(['loading', quick ? 'ready' : 'outage']);
+  expect(reads).toBe(1);
+});
+
+it.each(deadlines)('verified HTML watcher waits for both deadlines ($start ms start, quick=$quick)', async ({ start, due, quick }) => {
+  const reads = new Map();
+  let verify!: () => void;
+  const result = new Promise<undefined>(resolve => {
+    verify = () => resolve(undefined);
+  });
+  window.incipioRecovery = { reads, result: result.then(() => ({
+    accessToken: 'fixture', session: accountSession()!.session,
+  })), cancel: () => {} };
+  signIn();
+  new Function(portfolioWatchScript(true))();
+  await vi.advanceTimersByTimeAsync(start);
+  expect(document.documentElement.dataset.portfolioWaiting).toBeUndefined();
+  const url = 'http://localhost/v3/me/portfolio?limit=50';
+  delay = quick ? 250 : 4000;
+  reads.set(url, Object.assign(fetch(url, {}), { startedAt: performance.now() }));
+  verify();
+  await vi.advanceTimersByTimeAsync(due - start - 1);
+  expect(document.documentElement.dataset.portfolioWaiting).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(document.documentElement.dataset.portfolioWaiting).toBe(quick ? undefined : '');
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(document.documentElement.dataset.portfolioWaiting).toBeUndefined();
+});
+
 it.each([1400, 2400])('counts %i ms before the verified owner handoff, then heals', async elapsed => {
   let answer!: (value: Response) => void;
-  const response = new Promise<Response>(resolve => { answer = resolve; });
+  const response = Object.assign(new Promise<Response>(resolve => { answer = resolve; }), { startedAt: 300 });
   await tick(elapsed);
   signIn(new Map([['http://localhost/v3/me/portfolio?limit=50', response]]));
   function Owner() {
@@ -217,7 +267,7 @@ it.each([1400, 2400])('counts %i ms before the verified owner handoff, then heal
 it('shares the anonymous document read once and fetches fresh data on invalidation', async () => {
   window.incipioPublicPortfolio = {
     url: `http://localhost/v3/wallets/${wallet}/portfolio?limit=50`,
-    controller: new AbortController(),
+    startedAt: 0, controller: new AbortController(),
     response: Promise.resolve(Response.json(book)),
   };
   await act(async () => root.render(<QueryClientProvider client={client}><Public /><Public /></QueryClientProvider>));
@@ -232,8 +282,12 @@ it('shares the anonymous document read once and fetches fresh data on invalidati
 it.each([1400, 2400])('charges %i ms of navigation to the first read only', async elapsed => {
   await act(async () => root.unmount());
   node.innerHTML = '<span>loading</span>';
-  await tick(elapsed);
   delay = 4000;
+  const url = `http://localhost/v3/wallets/${wallet}/portfolio?limit=50`;
+  window.incipioPublicPortfolio = {
+    url, startedAt: performance.now(), controller: new AbortController(), response: fetch(url, {}),
+  };
+  await tick(elapsed);
   await act(async () => {
     root = hydrateRoot(node, <QueryClientProvider client={client}><Public /></QueryClientProvider>);
   });

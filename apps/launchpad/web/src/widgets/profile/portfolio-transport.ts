@@ -244,7 +244,9 @@ export function usePortfolio(wallet: string, isOwner?: boolean): PortfolioRead {
     ...portfolioRetry,
     staleTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
-  const outage = usePortfolioOutage(address, publicQuery, enabled);
+  const initial = typeof window !== 'undefined' ? window.incipioPublicPortfolio : undefined;
+  const startedAt = initial?.url === publicPortfolioUrl(address) ? initial.startedAt : undefined;
+  const outage = usePortfolioOutage(address, publicQuery, enabled, startedAt);
   const publicData = usePortfolioEvents(enabled ? address : undefined,
     undefined, publicQuery.data, publicQuery.refetch);
   if (owner) {
