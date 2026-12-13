@@ -8,6 +8,7 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/consumerhealth"
@@ -22,11 +23,15 @@ import (
 // MarketReader needs native messages for InProgress and exact-sequence pulls.
 // Keep the shared driver's full durable and storage checks at attachment.
 type MarketReader struct {
-	cfg    natsdriver.ConsumerConfig
-	stream jetstream.Stream
-	live   jetstream.Consumer
-	logger *slog.Logger
+	cfg     natsdriver.ConsumerConfig
+	stream  jetstream.Stream
+	live    jetstream.Consumer
+	logger  *slog.Logger
+	nc      *nats.Conn
+	retryAt atomic.Pointer[time.Time] // set only after a replay permission denial
 }
+
+func (r *MarketReader) ReplayDenied() bool { return r.retryAt.Load() != nil }
 
 func NewMarketReader(ctx context.Context, nc *nats.Conn, cfg natsdriver.ConsumerConfig, logger *slog.Logger) (*MarketReader, error) {
 	if cfg.Subject != accounting.MarketSubject {
@@ -49,7 +54,7 @@ func NewMarketReader(ctx context.Context, nc *nats.Conn, cfg natsdriver.Consumer
 	if err != nil {
 		return nil, err
 	}
-	return &MarketReader{cfg, stream, live, logger}, nil
+	return &MarketReader{cfg: cfg, stream: stream, live: live, logger: logger, nc: nc}, nil
 }
 
 var brokerID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
@@ -108,10 +113,6 @@ type parked struct {
 
 func (c *AccountingConsumer) RunMarket(ctx context.Context, r *MarketReader) error {
 	blocked := make(map[string]hole)
-	err := c.Statements.Retry(ctx, r.logger, "accounting_consumer", func() error { return c.recoverDeliveries(ctx, r, blocked) })
-	if err != nil {
-		return err
-	}
 	held := make(map[uint64]parked)
 	release := func(seq uint64) {
 		p := held[seq]
@@ -126,7 +127,14 @@ func (c *AccountingConsumer) RunMarket(ctx context.Context, r *MarketReader) err
 			release(seq)
 		}
 	}()
-	for ctx.Err() == nil {
+	for initial := true; ctx.Err() == nil; initial = false {
+		retry := r.retryAt.Load()
+		if (initial && retry == nil) || (retry != nil && time.Now().After(*retry)) {
+			err := c.Statements.Retry(ctx, r.logger, "accounting_consumer", func() error { return c.recoverDeliveries(ctx, r, blocked) })
+			if err != nil {
+				return err
+			}
+		}
 		raw, err := r.live.Next(jetstream.FetchMaxWait(r.cfg.FetchWait))
 		if errors.Is(err, nats.ErrTimeout) {
 			continue

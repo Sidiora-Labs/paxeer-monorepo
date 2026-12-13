@@ -3,12 +3,14 @@ package consumer
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/consumerhealth"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
@@ -24,6 +26,20 @@ func (h hole) matches(m *natsdriver.Message) bool {
 
 // Page in stream order without retaining a database connection during replay.
 func (c *AccountingConsumer) recoverDeliveries(ctx context.Context, r *MarketReader, blocked map[string]hole) error {
+	// A denied publish has no JetStream reply. Interrupt the retained read
+	// immediately and stop the whole scan: the ACL covers every sequence.
+	ctx, cancelRead := context.WithCancelCause(ctx)
+	defer cancelRead(nil)
+	previous := r.nc.ErrorHandler()
+	defer r.nc.SetErrorHandler(previous)
+	r.nc.SetErrorHandler(func(nc *nats.Conn, sub *nats.Subscription, err error) {
+		if errors.Is(err, nats.ErrPermissionViolation) && strings.Contains(err.Error(), `"$JS.API.STREAM.MSG.GET.`+r.cfg.Stream+`"`) {
+			cancelRead(err)
+		}
+		if previous != nil {
+			previous(nc, sub, err)
+		}
+	})
 	cfg := c.config
 	schema := cfg.Exact.Schema
 	var after uint64
@@ -54,6 +70,12 @@ func (c *AccountingConsumer) recoverDeliveries(ctx context.Context, r *MarketRea
 			bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
 			raw, err := r.stream.GetMsg(bounded, h.sequence)
 			cancel()
+			if cause := context.Cause(ctx); errors.Is(cause, nats.ErrPermissionViolation) {
+				retry := time.Now().Add(30 * time.Second)
+				r.retryAt.Store(&retry)
+				r.logger.Error("chart replay refused", "sequence", h.sequence, "publication", h.id, "err", cause)
+				return nil
+			}
 			if err == nil && (raw.Sequence != h.sequence || raw.Subject != r.cfg.Subject || raw.Header.Get("Nats-Msg-Id") != h.id || delivery.Hash(raw.Data) != h.digest) {
 				err = delivery.ErrIntegrity
 			}
@@ -83,6 +105,7 @@ func (c *AccountingConsumer) recoverDeliveries(ctx context.Context, r *MarketRea
 			blocked[key] = h
 		}
 		if len(page) < 64 {
+			r.retryAt.Store(nil)
 			return nil
 		}
 	}
@@ -92,6 +115,8 @@ func (c *AccountingConsumer) replay(ctx context.Context, r *MarketReader, h hole
 	bounded, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	reader, err := r.stream.CreateConsumer(bounded, jetstream.ConsumerConfig{
+		// NATS wildcards match whole tokens. Reserve one exact ephemeral name.
+		Name:          "charts_market_replay_1",
 		DeliverPolicy: jetstream.DeliverByStartSequencePolicy, OptStartSeq: h.sequence,
 		FilterSubject: r.cfg.Subject, AckPolicy: jetstream.AckExplicitPolicy, AckWait: 30 * time.Second,
 		MaxAckPending: 1, MaxDeliver: 1, MaxWaiting: 1, MaxRequestBatch: 1, MaxRequestExpires: 2 * time.Second,

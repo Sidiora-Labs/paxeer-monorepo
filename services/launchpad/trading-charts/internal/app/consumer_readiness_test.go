@@ -255,10 +255,11 @@ func TestExhaustedDeliveryReadiness(t *testing.T) {
 	}
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	denied := false
 	check := func(path string, status int) string {
 		t.Helper()
 		// Rebuild the handler on every probe to exercise restart behavior.
-		h := deliveryReadiness(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }), exact, 3, logger)
+		h := deliveryReadiness(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }), exact, 3, logger, func() bool { return denied })
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		if w.Code != status {
@@ -290,6 +291,13 @@ func TestExhaustedDeliveryReadiness(t *testing.T) {
 	record("missing", 27, false)
 	check(ready, 200)
 	record("missing", 27, false)
+	if body := check(ready, 503); strings.Contains(body, "permission_denied") {
+		t.Fatal(body)
+	}
+	denied = true
+	if body := check(ready, 503); !strings.Contains(body, `"replay":"permission_denied"`) || !strings.Contains(body, `"publication":"missing"`) {
+		t.Fatal(body)
+	}
 	record("other", 28, true)
 	check("/health/live", 200)
 	for _, s := range []string{check(ready, 503), logs.String()} {

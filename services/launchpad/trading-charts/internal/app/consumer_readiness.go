@@ -24,7 +24,7 @@ func newConsumerReadiness(cfg config.Config, name string, logger *slog.Logger, n
 
 // The shared health handler masks check errors. Return only the public
 // delivery identity here, never the wire payload or database error.
-func deliveryReadiness(next http.Handler, exact *store.ExactStore, limit int, logger *slog.Logger) http.Handler {
+func deliveryReadiness(next http.Handler, exact *store.ExactStore, limit int, logger *slog.Logger, replayDenied func() bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/health/ready" || r.Method != http.MethodGet {
 			next.ServeHTTP(w, r)
@@ -46,6 +46,9 @@ func deliveryReadiness(next http.Handler, exact *store.ExactStore, limit int, lo
 			logger.ErrorContext(ctx, "chart delivery readiness query failed", "err", err)
 		} else {
 			logger.ErrorContext(ctx, "chart delivery unresolved", "class", category, "publication", publication, "sequence", sequence, "attempts", attempts)
+			if replayDenied() {
+				body["replay"] = "permission_denied"
+			}
 			field := "exhausted_delivery"
 			if attempts < int64(limit) {
 				field = "held_delivery"

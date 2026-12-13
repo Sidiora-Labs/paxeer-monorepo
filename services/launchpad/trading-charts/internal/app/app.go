@@ -380,7 +380,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}
 	if exactStore != nil {
 		accountingConsumer.Statements = &consumerhealth.Statements{}
-		app.Router = statementReadiness(deliveryReadiness(app.Router, exactStore, deliveryLimit, logger), accountingConsumer.Statements)
+		app.Router = statementReadiness(deliveryReadiness(app.Router, exactStore, deliveryLimit, logger, transport.ReplayDenied), accountingConsumer.Statements)
 	}
 	if metadata != nil {
 		metadata.Lifecycle, app.metadataStop = context.WithCancel(ctx)
