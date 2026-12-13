@@ -1,7 +1,7 @@
--- Install before the gateway rollout. Only expose scanner-approved variants.
+SET LOCAL search_path = metadata, pg_catalog;
 -- A new upload can be previewed before the next profile save. After that save
 -- only the selected IDs remain public, even if the objects still exist.
-CREATE OR REPLACE VIEW metadata.account_delivery_v2 AS
+CREATE VIEW metadata.account_delivery_v2 AS
 SELECT a.id, a.owner_wallet, a.hash, a.variants, a.investigation_hold, a.created_at
 FROM metadata.account_assets_v2 a
 LEFT JOIN users.account_profiles_v1 p ON p.wallet = a.owner_wallet
@@ -12,4 +12,3 @@ WHERE a.state = 'APPROVED' AND NOT a.blocked
     OR a.created_at > (p.profile->>'updatedAt')::timestamptz
   )));
 REVOKE ALL ON metadata.account_delivery_v2 FROM PUBLIC;
-GRANT SELECT ON metadata.account_delivery_v2 TO identity_runtime;
