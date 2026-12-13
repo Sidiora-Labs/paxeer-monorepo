@@ -446,6 +446,9 @@ func (s *statsBootstrapper) lease(ctx context.Context, fill accounting.FillV1) (
 		return lease, err
 	}
 	if !reflect.DeepEqual(p.bootstrap, b) {
+		if s.config.OnCreation != nil && b.CreationProof != (accounting.Provenance{}) {
+			s.config.OnCreation(fill.PoolAddress)
+		}
 		p.proved = [4]bool{}
 		p.bootstrap, p.last, p.commits, p.swaps, p.raw, p.records, p.openRaw, p.rpcStep, p.chains = b, b.Evidence.ReplayFromHeight, 0, 0, 0, 0, 0, 0, [2]bool{}
 	}

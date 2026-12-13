@@ -56,23 +56,24 @@ async function referringUrl(poolAddress: string, searchParams: Promise<SearchPar
  * The pool snapshot read, once per request: the title and the page share it, so naming the coin
  * adds no request. Both get the same result; the page extends its own snapshot object, not this one.
  */
-const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Promise<Pick<CoinInitialSnapshot, 'data' | 'failure'>> => {
+const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Promise<Pick<CoinInitialSnapshot, 'data' | 'failure'> & { listing?: boolean }> => {
   const origins = backendConfiguration().origins;
   if (!origins) return { data: null, failure: null };
+  let listing = false;
   const operations = new Operations(coinClients(origins, referrer).client);
   const queries = new QueryClient();
   try {
     const data = await queries.fetchQuery({
       queryKey: queryKeys.poolSnapshot(poolAddress),
-      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations, creationOperations: new Operations(coinClients(origins, referrer, true).client) }, signal, pool => {
+      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations, onCreationWait: () => { listing = true; }, creationOperations: new Operations(coinClients(origins, referrer, true).client) }, signal, pool => {
         // Overlap these with metadata. The page awaits this same request-scoped promise.
-        void readPanels(pool, referrer, true).catch(() => undefined);
+        if (!listing) void readPanels(pool, referrer, true).catch(() => undefined);
       }),
       ...marketCachePolicy.poolSnapshot,
     });
-    return { data, failure: null };
+    return { data, failure: null, listing };
   } catch (error) {
-    return { data: null, failure: snapshotFailure(error) };
+    return { data: null, failure: snapshotFailure(error), listing };
   } finally {
     queries.clear();
   }
@@ -117,7 +118,9 @@ export default async function CoinPage({ params, searchParams }: Props) {
   if (!origins) return null;
   const referrer = await referringUrl(poolAddress, searchParams);
   const read = await readPoolSnapshot(poolAddress, referrer);
-  const extras = read.data
+  // The first complete detail includes identity and price. Let the panels
+  // fetch their own data after mount instead of blocking a new listing.
+  const extras = read.listing ? {} : read.data
     ? await readPanels(read.data.pool.poolAddress, referrer, true)
     : read.failure?.kind !== 'not-found' ? await readPanels(poolAddress, referrer, false) : {};
   const initialSnapshot = { ...read, ...extras, updatedAt: Date.now() };

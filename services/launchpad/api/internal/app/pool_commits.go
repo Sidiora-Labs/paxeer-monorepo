@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/api/internal/store"
+	"strings"
 	"sync"
 )
 
@@ -46,6 +48,7 @@ func (c *poolCommits) signal(pool string) {
 }
 
 func (a *App) listenPoolCommits(ctx context.Context) {
+	st := store.New(a.pool, a.redis)
 	sub := a.subRdb.Subscribe(ctx, "launchpad:market:committed:v1")
 	defer sub.Close()
 	messages := sub.Channel()
@@ -57,7 +60,20 @@ func (a *App) listenPoolCommits(ctx context.Context) {
 			if !ok {
 				return
 			}
-			a.poolCommits.signal(msg.Payload)
+			raw, creation := strings.CutPrefix(msg.Payload, "creation:")
+			pool, err := store.Address(raw)
+			if err != nil {
+				continue
+			}
+			if !creation {
+				a.poolCommits.signal(pool)
+				continue
+			}
+			if rows, err := st.PoolRegistry(ctx, []string{pool}); err == nil {
+				if row, ok := rows[pool]; ok {
+					a.authority.requestFee(row.BlockTimestamp)
+				}
+			}
 		}
 	}
 }

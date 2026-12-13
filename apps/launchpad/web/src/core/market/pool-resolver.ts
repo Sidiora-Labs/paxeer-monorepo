@@ -43,7 +43,7 @@ export type PoolRegistryReader = (pool: string, signal?: AbortSignal) => Promise
  * The resolver reads v2 routes through `operations`. `registry`, when given, is asked only after
  * pool detail and search both miss, to tell a coin the indexer has not reached from no coin.
  */
-export interface ResolverDeps { operations: Operations; registry?: PoolRegistryReader; creationOperations?: Operations }
+export interface ResolverDeps { operations: Operations; registry?: PoolRegistryReader; creationOperations?: Operations; onCreationWait?: () => void }
 
 export class PoolNotFoundError extends Error {
   readonly code = 'POOL_NOT_FOUND';
@@ -153,11 +153,15 @@ export async function resolvePoolIdentity(input: string, deps: ResolverDeps, sig
   // A just-mined pool may not be in the registry yet. Give the first server
   // read one commit notification after ruling out an indexed token alias.
   if (deps.creationOperations && (direct.unavailable?.status === 404 || direct.unavailable?.status === 503)) {
+    deps.onCreationWait?.();
     const committed = await fetchPoolDetail(candidate, { operations: deps.creationOperations }, signal);
     if (committed.value) {
       const row = committed.value.data.pool;
       return { identity: { chainId: '125', poolAddress: candidate, tokenAddress: marketAddress(row.tokenAddress) }, detail: committed.value, resolvedBy: 'detail', detailUnavailable: null };
     }
+    // A 404 can turn into a known pool while we wait. Keep its pending
+    // status even if the search projection has not caught up.
+    if (committed.unavailable?.status === 503) throw new PoolUnavailableError('IF_POOL_DETAIL', 503);
   }
   const byPool = await optional('IF_SEARCH', () => searchHit(candidate, 'pool', deps, signal));
   if (byPool.value) return { identity: { chainId: '125', poolAddress: candidate, tokenAddress: address(byPool.value.tokenAddress) as string }, detail: null, resolvedBy: 'search', detailUnavailable: direct.unavailable };

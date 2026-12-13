@@ -62,6 +62,18 @@ describe('pool resolver over served v2 routes', () => {
     expect(snapshot.stats?.poolAddress).toBe(pool);
   });
 
+  it('keeps the listing pending when the waiting read advances from missing to unavailable', async () => {
+    let reads = 0;
+    const { deps } = harness((_method, url) => {
+      if (url.pathname === `/v2/pools/${unknown}`) return ++reads === 1
+        ? { status: 404, body: envelope('NOT_FOUND') }
+        : { status: 503, body: envelope('DEPENDENCY_UNAVAILABLE') };
+    });
+    await expect(resolvePoolSnapshot(unknown, { ...deps, creationOperations: deps.operations }))
+      .rejects.toMatchObject({ operation: 'IF_POOL_DETAIL', status: 503 });
+    expect(reads).toBe(2);
+  });
+
   it('does not wait for the address of an indexed token to become a pool', async () => {
     const { deps, calls } = harness();
     const snapshot = await resolvePoolSnapshot(token, { ...deps, creationOperations: deps.operations });

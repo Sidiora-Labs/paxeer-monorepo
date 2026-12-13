@@ -477,7 +477,8 @@ func (p *PublicStatsProjector) swapPriceTx(ctx context.Context, tx pgx.Tx, fill 
 
 type syncEvent struct {
 	priceEvent
-	realReserve *big.Int
+	realReserve  *big.Int
+	tokenReserve *big.Int
 }
 
 // PublicStatsDDL is the stats-owned baseline checkpoint migration. It must be
@@ -521,7 +522,7 @@ func decodeSyncRecords(records []syncRecord, anchor publicAnchor, pool string) (
 		if !words[4].IsInt64() || words[4].Sign() < 0 || words[4].Int64() > anchor.timestamp || words[5].Cmp(e.height) != 0 || e.after(&upper) {
 			return nil, ErrIntegrity
 		}
-		e.timestamp, e.price, e.realReserve = words[4].Int64(), words[3], words[1]
+		e.timestamp, e.price, e.realReserve, e.tokenReserve = words[4].Int64(), words[3], words[1], words[2]
 		out = append(out, e)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[j].after(&out[i].priceEvent) })
@@ -654,34 +655,58 @@ func (p *PublicStatsProjector) latestFillTx(ctx context.Context, tx pgx.Tx, anch
 	return &out, nil
 }
 
+type reserveBook struct {
+	real       string
+	tokenDelta *big.Int
+}
+
+// SidioraFactory initializes tokenReserve to the entire TokenDeployed supply.
+// Swaps change it by the full paid sell input or the buy output. An unsolicited
+// transfer only changes holdings. PoolStateUpdated replaces both reserves.
+func (b reserveBook) circulating(supply *big.Int, sync *syncEvent) (*big.Int, error) {
+	base := supply
+	if sync != nil {
+		base = sync.tokenReserve
+	}
+	reserve := new(big.Int).Add(base, b.tokenDelta)
+	if reserve.Sign() < 0 || reserve.Cmp(supply) > 0 {
+		return nil, ErrIntegrity
+	}
+	return new(big.Int).Sub(supply, reserve), nil
+}
+
 // realUsdlTx books the pool's real USDL backing exactly as SidioraPool does:
 // buys add paidInput-fee, sells remove amountOut, and syncReserves resets the
 // balance to the emitted realReserve.
-func (p *PublicStatsProjector) realUsdlTx(ctx context.Context, tx pgx.Tx, anchor publicAnchor, pool string, lastSync *syncEvent) (string, error) {
+func (p *PublicStatsProjector) realUsdlTx(ctx context.Context, tx pgx.Tx, anchor publicAnchor, pool string, lastSync *syncEvent) (reserveBook, error) {
 	from := []any{"-1", "0", "0"}
 	base := new(big.Int)
 	if lastSync != nil {
 		from = []any{lastSync.height.String(), lastSync.transactionIndex.String(), lastSync.logIndex.String()}
 		base.Set(lastSync.realReserve)
 	}
-	var delta string
+	var delta, tokens string
 	var sides *bool
-	err := tx.QueryRow(ctx, "SELECT COALESCE(SUM(CASE WHEN fill->>'side'='buy' THEN (fill->>'paidInputRaw')::numeric-(fill->>'feeRaw')::numeric WHEN fill->>'side'='sell' THEN -(fill->>'usdlAmountRaw')::numeric END),0)::text,bool_and(fill->>'side' IN ('buy','sell')) FROM "+p.reads.repository.schema+".accounting_market_commits WHERE projection_version=$1 AND pool=$2 AND ((fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric)>($3::numeric,$4::numeric,$5::numeric) AND ((fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric)<=($6::numeric,$7::numeric,$8::numeric)", p.reads.config.ProjectionVersion, pool, from[0], from[1], from[2], anchor.Height, anchor.TransactionIndex, anchor.LogIndex).Scan(&delta, &sides)
+	err := tx.QueryRow(ctx, "SELECT COALESCE(SUM(CASE WHEN fill->>'side'='buy' THEN (fill->>'paidInputRaw')::numeric-(fill->>'feeRaw')::numeric WHEN fill->>'side'='sell' THEN -(fill->>'usdlAmountRaw')::numeric END),0)::text,COALESCE(SUM(CASE WHEN fill->>'side'='buy' THEN -(fill->>'tokenAmountRaw')::numeric WHEN fill->>'side'='sell' THEN (fill->>'paidInputRaw')::numeric END),0)::text,bool_and(fill->>'side' IN ('buy','sell')) FROM "+p.reads.repository.schema+".accounting_market_commits WHERE projection_version=$1 AND pool=$2 AND ((fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric)>($3::numeric,$4::numeric,$5::numeric) AND ((fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric)<=($6::numeric,$7::numeric,$8::numeric)", p.reads.config.ProjectionVersion, pool, from[0], from[1], from[2], anchor.Height, anchor.TransactionIndex, anchor.LogIndex).Scan(&delta, &tokens, &sides)
 	if err != nil {
-		return "", err
+		return reserveBook{}, err
 	}
 	if sides != nil && !*sides {
-		return "", ErrIntegrity
+		return reserveBook{}, ErrIntegrity
 	}
 	d, ok := new(big.Int).SetString(delta, 10)
 	if !ok {
-		return "", ErrIntegrity
+		return reserveBook{}, ErrIntegrity
 	}
 	total := base.Add(base, d)
 	if total.Sign() < 0 || total.BitLen() > 256 {
-		return "", ErrIntegrity
+		return reserveBook{}, ErrIntegrity
 	}
-	return total.String(), nil
+	change, ok := new(big.Int).SetString(tokens, 10)
+	if !ok {
+		return reserveBook{}, ErrIntegrity
+	}
+	return reserveBook{real: total.String(), tokenDelta: change}, nil
 }
 
 // anchorHoldings is the Transfer-authoritative holdings state of a token at a
@@ -699,7 +724,7 @@ type anchorHoldings struct {
 // (inclusive_indexed_supply_v1), or returns nil when holdings coverage cannot
 // prove them: incomplete/quarantined coverage, holdings behind the anchor, or
 // too many post-anchor transfers to reverse. top10 and creator exclude the
-// pool contract's own balance (the bonding-curve token reserve).
+// pool contract's own balance, which may include unsynced transfers.
 func (p *PublicStatsProjector) holdingsAtAnchorTx(ctx context.Context, tx pgx.Tx, anchor publicAnchor, token, pool, creator string) (*anchorHoldings, error) {
 	var coverage, supplyRaw string
 	var decimals int
@@ -997,9 +1022,11 @@ func (p *PublicStatsProjector) poolStatsTx(ctx context.Context, tx pgx.Tx, ancho
 	for i := range syncs {
 		lastSync = &syncs[i]
 	}
-	if doc.RealUsdlBalanceRaw, err = p.realUsdlTx(ctx, tx, anchor, pool, lastSync); err != nil {
+	book, err := p.realUsdlTx(ctx, tx, anchor, pool, lastSync)
+	if err != nil {
 		return doc, nil, err
 	}
+	doc.RealUsdlBalanceRaw = book.real
 	var current *priceEvent
 	if lastSync != nil {
 		current = &lastSync.priceEvent
@@ -1033,6 +1060,7 @@ func (p *PublicStatsProjector) poolStatsTx(ctx context.Context, tx pgx.Tx, ancho
 	if err != nil {
 		return doc, nil, err
 	}
+	var circulating *big.Int
 	decimals := -1
 	if holdings != nil {
 		count := strconv.FormatInt(holdings.count, 10)
@@ -1040,7 +1068,10 @@ func (p *PublicStatsProjector) poolStatsTx(ctx context.Context, tx pgx.Tx, ancho
 		decimals = holdings.decimals
 		supply := holdings.supply.String()
 		doc.TotalSupplyRaw = &supply
-		circulating := new(big.Int).Sub(holdings.supply, holdings.poolBalance)
+		circulating, err = book.circulating(holdings.supply, lastSync)
+		if err != nil {
+			return doc, nil, err
+		}
 		circulatingRaw := circulating.String()
 		doc.CirculatingSupplyRaw = &circulatingRaw
 		model := circulationModel
@@ -1070,7 +1101,7 @@ func (p *PublicStatsProjector) poolStatsTx(ctx context.Context, tx pgx.Tx, ancho
 		}
 		if holdings != nil {
 			doc.TotalSupplyValuationUsdlRaw = wadValue(holdings.supply, mark)
-			doc.CirculatingMarketCapUsdlRaw = wadValue(new(big.Int).Sub(holdings.supply, holdings.poolBalance), mark)
+			doc.CirculatingMarketCapUsdlRaw = wadValue(circulating, mark)
 			doc.SupplyValuationQuality = "verified"
 		}
 	}

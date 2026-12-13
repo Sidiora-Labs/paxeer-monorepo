@@ -146,6 +146,8 @@ func (c *AccountingConsumer) Consume(ctx context.Context, subject string, wire [
 var ErrAccountingSourceUnavailable = errors.New("stats: canonical source unavailable")
 
 type SourceVerifiedAccountingConfig struct {
+	// OnCreation invalidates fee authority after reading the committed source.
+	OnCreation                                                                            func(string)
 	MarketEffect                                                                          func(context.Context, pgx.Tx, delivery.Envelope) error
 	Pool                                                                                  *pgxpool.Pool
 	Deliveries                                                                            *delivery.Store

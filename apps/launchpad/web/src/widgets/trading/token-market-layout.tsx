@@ -8,7 +8,7 @@ import { Hourglass, SearchX } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query-keys';
 import { Button, EmptyState, Skeleton } from '@/ui/primitives';
-import { PoolNotFoundError, readPoolRegistry, registryFallback, type PoolRegistryReader } from '@/core/market/pool-resolver';
+import { PoolUnavailableError, PoolNotFoundError, readPoolRegistry, registryFallback, type PoolRegistryReader } from '@/core/market/pool-resolver';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { useMarketLive } from '@/page-modules/token/market-session-context';
 import { priceNumber } from '@/page-modules/token/market-presentation';
@@ -56,6 +56,7 @@ const calloutColumnClass = 'xl:flex xl:max-h-[calc(100dvh-var(--shell-top))] xl:
 export function TokenMarketLoading({ launch }: { launch?: ReturnType<typeof useLaunchReceipt> } = {}) {
   return (
     <div aria-busy="true" aria-label="Loading coin market" className="@container/market flex w-full min-w-0 flex-col gap-2 p-2 pb-36 motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:transition-none sm:p-3 lg:pb-3">
+      <p role="status" className="px-3 py-2 text-sm text-text-muted">This coin is being listed. Its price will appear here shortly.</p>
       {launch && <ReceiptMarket launch={launch}><FinishDetails launch={launch} /></ReceiptMarket>}
       <div className={gridClass}>
         <aside aria-label="Loading hot callouts" className={`hidden min-w-0 xl:col-start-1 xl:row-start-1 xl:row-span-2 ${calloutColumnClass}`}>
@@ -150,6 +151,8 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const snapshot = usePoolSnapshot(poolAddress);
   const data = snapshot.data ?? null;
   const pool = data?.pool.poolAddress ?? null;
+  const pendingDetail = snapshot.error instanceof PoolUnavailableError
+    && snapshot.error.operation === 'IF_POOL_DETAIL' && snapshot.error.status === 503;
   const detailMiss = snapshot.isError && snapshot.error instanceof PoolNotFoundError;
   /**
    * Pool detail and search both missed. Before answering "Coin not found", ask the on-chain registry:
@@ -170,17 +173,24 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const refetch = useRef(snapshot.refetch);
   useEffect(() => { refetch.current = snapshot.refetch; }, [snapshot.refetch]);
   const launchedAt = launch?.launchedAt;
+  const [waiting, setWaiting] = useState<{ address: string; since: number } | null>(null);
+  const since = waiting?.address === poolAddress ? waiting.since : undefined;
+  const listing = !pool && (pendingDetail || (since !== undefined && !notFound));
   useEffect(() => {
-    if (launchedAt !== undefined && !pool) {
-      if (snapshot.isFetching || document.hidden || !detailMiss) return;
-      const delay = Date.now() - launchedAt < 60000 ? 310 : INDEXING_RECHECK_MS;
-      const timer = setTimeout(() => { void refetch.current(); }, delay);
-      return () => clearTimeout(timer);
+    if (pendingDetail && since === undefined) setWaiting({ address: poolAddress, since: Date.now() });
+    else if (pool || notFound || (!snapshot.isFetching && !pendingDetail && !detailMiss)) setWaiting(null);
+  }, [poolAddress, pendingDetail, pool, snapshot.isFetching, detailMiss, since, notFound]);
+  useEffect(() => {
+    if ((launchedAt !== undefined || listing) && !pool) {
+      if (snapshot.isFetching || (!detailMiss && !pendingDetail)) return;
+      const delay = Date.now() - (launchedAt ?? since ?? Date.now()) < 60000 ? 310 : INDEXING_RECHECK_MS;
+      const timer = setInterval(() => { if (!document.hidden) void refetch.current(); }, delay);
+      return () => clearInterval(timer);
     }
     if (!indexing) return;
     const timer = setInterval(() => { if (!document.hidden) void refetch.current(); }, INDEXING_RECHECK_MS);
     return () => clearInterval(timer);
-  }, [indexing, launchedAt, pool, snapshot.isFetching, detailMiss]);
+  }, [indexing, launchedAt, pool, snapshot.isFetching, detailMiss, pendingDetail, listing, since]);
   /**
    * One live session per coin page, keyed by the resolved pool. It starts only once resolution has
    * settled and never for a coin the resolver answered 404 for: an unknown address must not poll
@@ -199,7 +209,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const live = useMarketLive(pool ?? poolAddress, { enabled: settled && !detailMiss, poolDetail: data });
   const price = priceNumber(live.state.price);
   const liveStats = live.state.stats;
-  if (launch && !pool) return <TokenMarketLoading launch={launch} />;
+  if (listing || (launch && !pool)) return <TokenMarketLoading launch={launch} />;
   if (notFound) return <CoinNotFound poolAddress={poolAddress} />;
   if (registryPending) return <TokenMarketLoading />;
   if (indexing && onChain.data) {

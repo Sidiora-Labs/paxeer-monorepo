@@ -130,6 +130,10 @@ type networkAuthority struct {
 	proxies       []string
 	readHead      func(context.Context) (committedHead, error)
 	refreshing    *authorityRefresh
+	refreshWake   chan struct{}
+	refreshed     chan struct{}
+	requested     int64
+	lastStart     time.Time
 	mu            sync.RWMutex
 	lastEnvelope  authorityEnvelope
 	builtAt       time.Time
@@ -252,11 +256,12 @@ func newNetworkAuthority(ctx context.Context, pool *pgxpool.Pool, c *config.Conf
 	if err != nil {
 		return nil, err
 	}
-	a.reader, err = capabilities.NewPinnedRPCReader(a.rpc)
+	reader, err := capabilities.NewPinnedRPCReader(a.rpc)
 	if err != nil {
 		a.Close()
 		return nil, err
 	}
+	a.reader = &authorityReader{reader, a.rpc.BatchCallContext}
 	a.engine, err = capabilities.NewPreflightEngine(a.reader, d.Manifest, d.ReviewedPoolRuntime, d.SerialInterfaceSHA256, time.Minute, 10*time.Second)
 	if err != nil {
 		a.Close()
@@ -414,6 +419,17 @@ func (a *networkAuthority) refreshEnvelope(ctx context.Context, reuse bool) (aut
 	}
 	flight := &authorityRefresh{done: make(chan struct{})}
 	a.refreshing = flight
+	// All triggers share the same flight and start at most twice per second.
+	delay := time.Until(a.lastStart.Add(500 * time.Millisecond))
+	a.mu.Unlock()
+	if delay > 0 {
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+		}
+	}
+	a.mu.Lock()
+	a.lastStart = time.Now()
 	a.mu.Unlock()
 	bounded, cancel := context.WithTimeout(ctx, authorityAttestationTimeout)
 	defer cancel()
@@ -428,13 +444,41 @@ func (a *networkAuthority) refreshEnvelope(ctx context.Context, reuse bool) (aut
 	flight.body, flight.err = body, err
 	a.refreshing = nil
 	close(flight.done)
+	if a.refreshed != nil {
+		close(a.refreshed)
+		a.refreshed = make(chan struct{})
+	}
 	a.mu.Unlock()
 	return body, err
+}
+
+// requestFee only accepts a canonical creation time from Postgres. Callers
+// share one notification and recheck the policy after the flight finishes.
+func (a *networkAuthority) requestFee(created int64) <-chan struct{} {
+	if a == nil || created <= 0 {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.refreshWake == nil {
+		return nil
+	}
+	if created <= a.lastEnvelope.Attestation.BlockTime.Unix() && !a.builtAt.IsZero() && time.Since(a.builtAt) <= authorityEnvelopeMaxAge {
+		return nil
+	}
+	a.requested = max(created, a.requested)
+	select {
+	case a.refreshWake <- struct{}{}:
+	default:
+	}
+	return a.refreshed
 }
 
 func (a *networkAuthority) startRefresh(parent context.Context) {
 	ctx, cancel := context.WithCancel(parent)
 	a.refreshCancel, a.refreshDone = cancel, make(chan struct{})
+	a.refreshWake = make(chan struct{}, 1)
+	a.refreshed = make(chan struct{})
 	go func() {
 		defer close(a.refreshDone)
 		ticker := time.NewTicker(authorityRefreshInterval)
@@ -446,10 +490,22 @@ func (a *networkAuthority) startRefresh(parent context.Context) {
 			if err := a.refresh(ctx); err != nil && ctx.Err() == nil {
 				slog.Default().Warn("network authority refresh unavailable", "reason", err.Error())
 			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
+		wait:
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					break wait
+				case <-a.refreshWake:
+					a.mu.Lock()
+					needed := a.requested > a.lastEnvelope.Attestation.BlockTime.Unix() || time.Since(a.builtAt) > authorityEnvelopeMaxAge
+					a.requested = 0
+					a.mu.Unlock()
+					if needed {
+						break wait
+					}
+				}
 			}
 		}
 	}()

@@ -23,6 +23,11 @@ import (
 
 var errPoolStateUnavailable = errors.New("pool state projection unavailable")
 
+type feePending struct{ ready <-chan struct{} }
+
+func (*feePending) Error() string { return "fee attestation pending" }
+func (*feePending) Unwrap() error { return errPoolStateUnavailable }
+
 type poolDocument struct {
 	Pool  map[string]any
 	Token map[string]any
@@ -76,6 +81,18 @@ func resolveWithProjection(ctx context.Context, o ProductionReadOptions, pools [
 		feePolicy = o.PoolFeePolicy()
 	}
 	for _, pool := range known {
+		if _, ok := fees[pool]; !ok && o.RequestFee != nil && len(pools) == 1 {
+			created := registry[pool].BlockTimestamp
+			if _, ok := feePolicy.FeeBps(created); !ok {
+				if ready := o.RequestFee(created); ready != nil {
+					return nil, &feePending{ready}
+				}
+				// A concurrent refresh may have won the race with registration.
+				if o.PoolFeePolicy != nil {
+					feePolicy = o.PoolFeePolicy()
+				}
+			}
+		}
 		if _, hasState := reserves[pool]; !hasState {
 			state, ok := projectedReserves(registry[pool], projection)
 			if !ok {
@@ -161,7 +178,9 @@ func poolDetail(o ProductionReadOptions) http.HandlerFunc {
 		// Register before reading to cover a projection committed during the read.
 		// Only the coin page opts into the bounded wait on an initial miss.
 		var ready <-chan struct{}
+		var deadline time.Time
 		if preferPoolWait(r, o) {
+			deadline = time.Now().Add(time.Second)
 			var release func()
 			ready, release = o.WatchPool(pool)
 			defer release()
@@ -186,17 +205,29 @@ func poolDetail(o ProductionReadOptions) http.HandlerFunc {
 				writeProjectionEnvelope(w, r, "PoolDetailResponse", map[string]any{literalPool: doc.Pool, literalToken: doc.Token, literalStats: values[0].Payload}, &values[0])
 				return
 			}
-			if ready != nil {
-				// Release all database resources before waiting. Recheck once even
-				// on timeout to cover recovery, older publishers and dropped wakes.
+			// A known creation can await a later authority flight. Unknown
+			// addresses retain the original one-second limit.
+			var pending *feePending
+			var refreshed <-chan struct{}
+			if !deadline.IsZero() && errors.As(err, &pending) {
+				refreshed = pending.ready
+			}
+			if ready != nil || refreshed != nil {
+				end := deadline
+				if refreshed != nil || found {
+					end = end.Add(time.Second)
+				}
 				select {
+				case <-refreshed:
 				case <-ready:
-				case <-time.After(time.Second):
+					ready = nil
+				case <-time.After(time.Until(end)):
+					ready = nil
+					deadline = time.Time{}
 				case <-r.Context().Done():
 					writePoolReadError(w, r, r.Context().Err())
 					return
 				}
-				ready = nil
 				continue
 			}
 			if err != nil {
@@ -638,7 +669,8 @@ func (p platformWatermark) envelope() (map[string]any, error) {
 }
 
 // projectedReserves is only used when the legacy snapshot is missing. The
-// canonical projection binds verified pool holdings and the emitted spot to
+// worker books swaps and syncs against the TokenDeployed supply. Use that
+// creation amount and the net circulation at the emitted spot, bound to
 // one watermark. Invert ReserveLib.getPrice only for a unique integer solution.
 func projectedReserves(row store.PoolRegistryRow, p *store.PublicProjection) (store.PoolReserves, bool) {
 	var zero store.PoolReserves
@@ -658,7 +690,7 @@ func projectedReserves(row store.PoolRegistryRow, p *store.PublicProjection) (st
 		return zero, false
 	}
 	var amounts [4]*big.Int
-	for i, s := range []string{v.TotalSupplyRaw, v.CirculatingSupplyRaw, v.SpotPriceWad, v.RealUsdlBalanceRaw} {
+	for i, s := range []string{row.Metadata.TotalSupply, v.CirculatingSupplyRaw, v.SpotPriceWad, v.RealUsdlBalanceRaw} {
 		if _, err := store.ParseUInt256(s); err != nil {
 			return zero, false
 		}

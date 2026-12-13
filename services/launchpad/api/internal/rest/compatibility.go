@@ -64,6 +64,7 @@ type ProductionReadOptions struct {
 	Stream            *broker.PostgresStream
 	Store             *store.Store
 	PoolFeePolicy     func() store.PoolFeePolicy
+	RequestFee        func(int64) <-chan struct{}
 	StatsOrigin       string
 	RegisterSnapshots bool
 	Admission         *Admission
@@ -116,7 +117,7 @@ func RegisterProductionReads(r chi.Router, o ProductionReadOptions) error {
 	register("GET", "/v2/chains/{chain}/revenue", AdmissionAggregate, chainsRevenue(o.Store))
 	detail := o.Admission.Middleware(AdmissionCached)(withSourceBehind(o.SourceBehind, poolDetail(o)))
 	immediate := ResponseMetadata(detail)
-	waiting := ResponseMetadataWithBudget(detail, time.Second+400*time.Millisecond)
+	waiting := ResponseMetadataWithBudget(detail, 2400*time.Millisecond)
 	r.Get("/v2/pools/{poolAddress}", func(w http.ResponseWriter, req *http.Request) {
 		if preferPoolWait(req, o) {
 			waiting.ServeHTTP(w, req)

@@ -324,7 +324,14 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		if e != nil {
 			return nil, e
 		}
-		accountingConsumer, e = consumer.NewSourceVerifiedAccountingConsumer(consumer.SourceVerifiedAccountingConfig{MarketEffect: projector.Effect, Pool: pool, Deliveries: durable, Partitions: partitions, Repository: repository, Authority: authority, ConsumerID: d.ConsumerID, Generation: d.Generation, ProjectionVersion: d.ProjectionVersion, Owner: d.Owner, SourceStream: d.SourceStream, SourcePartitionSchema: valueIndexer, RPC: rpc, RPCFallback: rpcFallback, Logger: logger, LeaseDuration: 30 * time.Second, ProofTimeout: min(5*time.Second, d.Consumers[0].AckWait/2), MaxReplayBlocks: d.MaxReplayBlocks, MaxReplayFills: d.MaxReplayFills, SourceGate: sourceGate})
+		creations := make(chan string, 128)
+		onCreation := func(pool string) {
+			select {
+			case creations <- pool:
+			default:
+			}
+		}
+		accountingConsumer, e = consumer.NewSourceVerifiedAccountingConsumer(consumer.SourceVerifiedAccountingConfig{OnCreation: onCreation, MarketEffect: projector.Effect, Pool: pool, Deliveries: durable, Partitions: partitions, Repository: repository, Authority: authority, ConsumerID: d.ConsumerID, Generation: d.Generation, ProjectionVersion: d.ProjectionVersion, Owner: d.Owner, SourceStream: d.SourceStream, SourcePartitionSchema: valueIndexer, RPC: rpc, RPCFallback: rpcFallback, Logger: logger, LeaseDuration: 30 * time.Second, ProofTimeout: min(5*time.Second, d.Consumers[0].AckWait/2), MaxReplayBlocks: d.MaxReplayBlocks, MaxReplayFills: d.MaxReplayFills, SourceGate: sourceGate})
 		if e != nil {
 			return nil, e
 		}
@@ -437,6 +444,18 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 				retryPending.Store(true)
 			}
 		}
+		// Overlap the authority read with proof and projection. The hint
+		// carries no market data and cannot release projection waiters.
+		jobs = append(jobs, statsRuntimeJob{name: "creation notices", run: func(ctx context.Context) error {
+			for {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case pool := <-creations:
+					notify(ctx, "creation:"+pool)
+				}
+			}
+		}})
 		accountingConsumer.OnCommit = func(pool, token string) {
 			commits.signal()
 			select {

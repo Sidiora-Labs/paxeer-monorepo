@@ -158,6 +158,17 @@ func Attest(ctx context.Context, r Reader, m Manifest, block common.Hash, p Poli
 	if ctx.Err() != nil {
 		return ActivationAttestation{}, Issue{Code: "chain_read_failed"}
 	}
+	// A batch-capable provider may collect the exact same pinned reads up
+	// front. All chain, header, identity and policy checks below still apply.
+	if batch, ok := r.(interface {
+		PrepareAttestation(context.Context, Manifest, common.Hash) (Reader, error)
+	}); ok {
+		prepared, err := batch.PrepareAttestation(ctx, m, block)
+		if err != nil || prepared == nil {
+			return ActivationAttestation{}, Issue{Code: "chain_read_failed"}
+		}
+		r = prepared
+	}
 	chain, err := r.ChainID(ctx)
 	if err != nil {
 		return ActivationAttestation{}, Issue{Code: "chain_read_failed"}
