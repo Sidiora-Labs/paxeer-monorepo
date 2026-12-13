@@ -37,19 +37,27 @@ func (a *App) startAccountingJobs(ctx context.Context, runtimeErr chan<- error, 
 }
 
 func runInventoryCatchUp(ctx context.Context, logger *slog.Logger, pass inventory.InventoryCatchUp) {
-	ticker := time.NewTicker(pass.Period)
-	defer ticker.Stop()
+	// Probe once at startup, then drain full pages without paying the
+	// idle scan interval between pages. The age gate leaves live traffic
+	// to the durable consumer.
+	timer := time.NewTimer(0)
+	defer timer.Stop()
 	lastClass, lastText := "", ""
 	failing := false
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-timer.C:
 			applied, err := pass.RunOnce(ctx)
 			if ctx.Err() != nil {
 				return
 			}
+			delay := pass.Period
+			if err == nil && applied == pass.Limit {
+				delay = 0
+			}
+			timer.Reset(delay)
 			if applied > 0 {
 				logger.InfoContext(ctx, "inventory catch up", slog.Int("applied", applied))
 			}

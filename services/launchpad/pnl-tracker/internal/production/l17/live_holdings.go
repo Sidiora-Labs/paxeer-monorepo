@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/production/settlement"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -107,39 +108,15 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
     WHERE a.chain_id=t.chain_id AND a.transaction_hash=t.transaction_hash AND a.pool_address=positions.pool OFFSET 0
    ))) ORDER BY t.height,t.transaction_index,t.log_index) moves
  FROM (
- SELECT chain_id,transaction_hash,transaction_index,log_index,height,token,from_address,to_address,amount_raw,
+ SELECT chain_id,block_hash,transaction_hash,transaction_index,log_index,height,token,from_address,to_address,amount_raw,
  count(*) OVER (PARTITION BY transaction_hash,from_address,to_address,amount_raw) copies
  FROM indexer.indexer_token_transfers_v1
  WHERE chain_id=125 AND token=positions.token
  AND height>coalesce((positions.payload->'sourceWatermark'->>'height')::bigint,-1)
  AND (to_address=$1 OR from_address=$1) AND to_address<>from_address
  ) t
- LEFT JOIN LATERAL (
- SELECT CASE WHEN t.copies=1 AND count(*)=1 THEN min(f.payload->>'usdlAmountRaw') END amount
- FROM indexer.indexer_accounting_fills_v1 f
- JOIN indexer.indexer_raw_logs_v1 r USING(chain_id,transaction_hash,log_index)
- -- Keep the settlement probe on the transaction key. Without this boundary
- -- the planner may walk every USDL transfer to the pool for each buy.
- CROSS JOIN LATERAL (
- SELECT emitter,topics,data FROM indexer.indexer_raw_logs_v1
- WHERE chain_id=t.chain_id AND transaction_hash=t.transaction_hash OFFSET 0
- ) q
- WHERE f.chain_id=t.chain_id AND f.transaction_hash=t.transaction_hash
- AND f.pool_address=positions.pool AND f.payload->'token'->>'address'=t.token
- AND f.payload->>'tokenAmountRaw'=t.amount_raw::text
- AND r.topics->>2='0x'||repeat('0',24)||substr($1,3)
- AND f.payload->'attribution'->>'transactionSender'=$1
- AND f.payload->'settlement'->>'decimals'='6'
- AND q.emitter=f.payload->'settlement'->>'address'
- AND q.topics->>0='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
- AND q.topics->>1='0x'||repeat('0',24)||substr(t.to_address,3)
- AND q.topics->>2='0x'||repeat('0',24)||substr(t.from_address,3)
- AND encode(q.data,'hex')=lpad(to_hex((CASE WHEN length(f.payload->>'usdlAmountRaw')<19 THEN f.payload->>'usdlAmountRaw' END)::bigint),64,'0')
- AND ((t.to_address=$1 AND t.from_address=positions.pool AND f.payload->>'side'='buy')
-   OR (t.from_address=$1 AND t.to_address=positions.pool AND f.payload->>'side'='sell'))
- ) matched ON true
- ) ledger ON true
- ORDER BY token`, wallet, summary.SnapshotID)
+`+settlementJoin+` ) ledger ON true
+ ORDER BY token`, wallet, summary.SnapshotID, settlement.NativeExecution, settlement.Module)
 	if err != nil {
 		return out, err
 	}
@@ -172,6 +149,10 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
 			if err = json.Unmarshal(raw, &p); err != nil {
 				return out, err
 			}
+		}
+		if raw != nil && p.RealizedBasisQuality != statusComplete && h.Pool != "" {
+			k := recoveryKey{summary.SnapshotID, wallet, h.Token, h.Pool, p.SourceWatermark.Height, p.SourceWatermark.BlockHash, p.BalanceRaw}
+			p = s.Recovery.lookup(k, p)
 		}
 		if len(moves) > 0 || (raw != nil && h.Balance != "" && h.Balance != p.BalanceRaw) {
 			p, err = readTransferBasis(h, wallet, p, moves)
@@ -220,7 +201,8 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
 		Snapshot  string
 		Watermark Watermark
 		Holdings  []Holding
-	}{summary.SnapshotID, w, holdings}
+		Basis     []Position
+	}{summary.SnapshotID, w, holdings, positions}
 	identity.Watermark.ObservedAt = ""
 	raw, err := json.Marshal(identity)
 	if err != nil {
@@ -317,6 +299,7 @@ func readTransferBasis(h Holding, wallet string, p Position, raw []byte) (Positi
 		p.BalanceRaw, p.KnownQuantityRaw, p.UnknownQuantityRaw = h.Balance, "0", h.Balance
 		p.KnownRemainingCostUsdlRaw = "0"
 		p.RealizedBasisQuality = statusPartial
+		p.basisReason = missingHistory
 		return p
 	}
 	traded := saved
@@ -329,6 +312,7 @@ func readTransferBasis(h Holding, wallet string, p Position, raw []byte) (Positi
 			continue
 		}
 		if m.Ambiguous {
+			p.basisReason = missingHistory
 			traded = true
 			if !m.Incoming {
 				p.RealizedBasisQuality = statusPartial
@@ -344,6 +328,9 @@ func readTransferBasis(h Holding, wallet string, p Position, raw []byte) (Positi
 		}
 		if m.Incoming {
 			balance.Add(balance, q)
+			if quote == nil && !m.Ambiguous && p.basisReason == "" {
+				p.basisReason = externalTransfer
+			}
 			if quote != nil {
 				known.Add(known, q)
 				cost.Add(cost, quote)
@@ -362,6 +349,9 @@ func readTransferBasis(h Holding, wallet string, p Position, raw []byte) (Positi
 		}
 		if quote != nil {
 			if units.Cmp(q) != 0 {
+				if p.basisReason == "" {
+					p.basisReason = missingHistory
+				}
 				p.RealizedBasisQuality = statusPartial
 			}
 			profit.Add(profit, quote.Mul(quote, units).Quo(quote, q))
@@ -384,3 +374,34 @@ func readTransferBasis(h Holding, wallet string, p Position, raw []byte) (Positi
 	p.KnownRealizedSubtotalUsdlRaw = profit.String()
 	return p, nil
 }
+
+// Native execution settles USDL against the module while token movements
+// still use the pool. Bind the exception to the actual swap log.
+const settlementJoin = ` LEFT JOIN LATERAL (
+ SELECT CASE WHEN t.copies=1 AND count(*)=1 THEN min(f.payload->>'usdlAmountRaw') END amount
+ FROM indexer.indexer_accounting_fills_v1 f
+ JOIN indexer.indexer_raw_logs_v1 r USING(chain_id,transaction_hash,log_index)
+ -- Keep the settlement probe on the transaction key. Without this boundary
+ -- the planner may walk every USDL transfer to the pool for each buy.
+ CROSS JOIN LATERAL (
+ SELECT emitter,topics,data FROM indexer.indexer_raw_logs_v1
+ WHERE chain_id=t.chain_id AND transaction_hash=t.transaction_hash OFFSET 0
+ ) q
+ WHERE f.chain_id=t.chain_id AND f.transaction_hash=t.transaction_hash
+ AND f.pool_address=positions.pool AND f.payload->'token'->>'address'=t.token
+ AND f.payload->>'tokenAmountRaw'=t.amount_raw::text
+ AND r.emitter=f.payload->>'actualEmitter' AND r.block_hash=t.block_hash
+ AND r.topics->>0='0xa234ab85728295548823d8a26077ecc77aa5815f9ed8f4c5e6fd390ac851d4cc'
+ AND r.topics->>1='0x'||repeat('0',24)||substr(positions.pool,3)
+ AND r.topics->>2='0x'||repeat('0',24)||substr($1,3)
+ AND f.payload->'attribution'->>'transactionSender'=$1
+ AND f.payload->'settlement'->>'decimals'='6'
+ AND q.emitter=f.payload->'settlement'->>'address'
+ AND q.topics->>0='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
+ AND q.topics->>1='0x'||repeat('0',24)||substr(CASE WHEN t.to_address=positions.pool AND r.emitter=$3 THEN $4 ELSE t.to_address END,3)
+ AND q.topics->>2='0x'||repeat('0',24)||substr(CASE WHEN t.from_address=positions.pool AND r.emitter=$3 THEN $4 ELSE t.from_address END,3)
+ AND encode(q.data,'hex')=lpad(to_hex((CASE WHEN length(f.payload->>'usdlAmountRaw')<19 THEN f.payload->>'usdlAmountRaw' END)::bigint),64,'0')
+ AND ((t.to_address=$1 AND t.from_address=positions.pool AND f.payload->>'side'='buy')
+   OR (t.from_address=$1 AND t.to_address=positions.pool AND f.payload->>'side'='sell'))
+ ) matched ON true
+`

@@ -31,6 +31,7 @@ func validUUID(s string) bool { return uuidPattern.MatchString(s) }
 
 type Service struct {
 	TransferHoldings bool
+	Recovery         *BasisRecovery
 	Repository       Repository
 	Authority        auth.RequestIdentityAuthority
 	Cache            *RevisionCache
@@ -195,6 +196,9 @@ func (s Service) pageResponse(ctx context.Context, page Page, now time.Time, ori
 		}
 		if p.RealizedBasisQuality != statusComplete {
 			errs = append(errs, "historical_realized_basis_incomplete")
+		}
+		if p.basisReason != "" && (p.RealizedBasisQuality != statusComplete || p.BasisQuality != statusComplete) {
+			errs = append(errs, p.basisReason)
 		}
 		if p.PricingQuality != "priced" {
 			errs = append(errs, "current_valuation_unavailable")
