@@ -1,3 +1,4 @@
+import { receiptFacts, type ReceiptFacts } from './receipt-facts';
 import { maxUint256 } from 'viem';
 import { BatchFailed } from '../trading/transaction-controls/order-wallet';
 import { receiptTiming } from '@/core/chain-timing';
@@ -75,6 +76,7 @@ export interface LaunchState {
   busy: boolean;
   message: string;
   fieldErrors?: Record<string, string>;
+  receipt?: ReceiptFacts;
   resolutionVerified?: boolean;
   publicationVerified?: boolean;
   reviewed?: ReviewedLaunch;
@@ -135,7 +137,7 @@ export class CreationController {
   // Impact and slippage the user explicitly reviewed; re-quotes may not exceed them.
   private purchaseConsent?: { priceImpactBps: number; slippageBps: number };
   /** First delay before an indexing-pending step is retried; it doubles up to 30 s. */
-  indexingRetryMs = 3000;
+  indexingRetryMs = 310;
   /** How long indexing-pending steps keep retrying before the user is asked to come back later. */
   indexingWindowMs = 1800000;
   private indexingTimer?: ReturnType<typeof setTimeout>;
@@ -326,6 +328,16 @@ export class CreationController {
       this.set({ busy: false });
     }
   }
+  private async stageImage(review: ReviewedLaunch, file: File) {
+    const descriptor = review.draft.stagedMedia;
+    if (!descriptor || descriptor.size !== file.size || descriptor.type !== file.type) return;
+    const bytes = await file.arrayBuffer();
+    if (this.state.attempt?.intentId !== review.intentId || this.disposed) return;
+    await this.pendingImages(review.scope.creator)?.save({
+      intentId: review.intentId, name: file.name, type: file.type,
+      contentHash: descriptor.sha256, bytes, savedAt: Date.now(),
+    });
+  }
   async reviewDraft(draft: CreationDraftV2, order = false) {
     return this.single(async () => {
       this.invalidate();
@@ -476,7 +488,7 @@ export class CreationController {
       }),
     );
   }
-  async create() {
+  async create(image?: File) {
     return this.single(async () =>
       this.storage.exclusively(async () => {
         const reviewed = this.state.reviewed;
@@ -524,6 +536,9 @@ export class CreationController {
           publicationVerified: false,
           message: approving ? 'Confirm unlimited USDL approval.' : 'Confirm one createMarket transaction in your wallet.',
         });
+        // Persist only an admitted launch, in parallel with the wallet.
+        const staging = !approving && image
+          ? this.stageImage(reviewed, image).catch(() => {}) : undefined;
         let tx: string;
         let saving: Promise<void> | undefined;
         try {
@@ -556,6 +571,10 @@ export class CreationController {
           if (error instanceof KnownCapabilityAdmissionError || error instanceof BatchFailed ||
               (!attempt.batchId && purchaseSubmissionError(error) instanceof KnownPurchaseNotSubmittedError)) {
             await this.storage.releaseUnsent(attempt);
+            if (staging) {
+              await staging;
+              await this.releaseImage(attempt);
+            }
             this.set({
               attempt: undefined,
               phase: 'review',
@@ -668,12 +687,13 @@ export class CreationController {
         quote: undefined,
         phase: 'submitted',
         reviewed: undefined,
+        receipt: undefined,
         message:
           'Checking the saved transaction. No new transaction will be sent.',
       });
       let resolved;
       try {
-        await this.chain.client.waitForTransactionReceipt({
+        const receipt = await this.chain.client.waitForTransactionReceipt({
           hash: attempt.createTxHash as `0x${string}`,
           timeout: 30000,
           ...receiptTiming,
@@ -684,11 +704,27 @@ export class CreationController {
           undefined,
           attempt.draft,
           attempt,
+          receipt,
         );
+        if (resolved.state === 'resolved' && receipt?.logs) {
+          this.chain.scope(recoveryScope);
+          const facts = receiptFacts(receipt, { ...attempt, poolAddress: resolved.poolAddress, tokenAddress: resolved.tokenAddress },
+            this.chain.trade.deployment.swapRecordWriter ?? this.chain.trade.deployment.emitter,
+            'bought' in resolved ? resolved.bought : undefined);
+          if (!facts.price) {
+            facts.priceRead = this.chain.launchPrice(facts.pool, receipt.blockNumber).catch(() => undefined);
+            void facts.priceRead.then(price => {
+              if (price && this.state.receipt === facts) this.set({ receipt: { ...facts, price } });
+            });
+          }
+          this.set({ receipt: facts });
+        }
       } catch (error) {
         if (error instanceof Error && error.message === 'creation_reverted') {
           attempt.state = 'reverted';
           await this.storage.put(attempt);
+          await this.releaseImage(attempt);
+          if (typeof error.cause === 'string') error = new Error(error.cause);
         }
         this.set({ attempt, phase: 'resolution_delayed' });
         throw error;
@@ -897,7 +933,7 @@ export class CreationController {
               const timer = setTimeout(() => {
                 account.signal.removeEventListener('abort', abort);
                 resolve();
-              }, 1500);
+              }, 310);
               account.signal.addEventListener('abort', abort, { once: true });
               if (account.signal.aborted) abort();
             });

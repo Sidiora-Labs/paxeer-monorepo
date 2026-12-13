@@ -1,4 +1,5 @@
 'use client';
+import { ReceiptMarket, rememberLaunch } from './receipt-market';
 import { launchpadGeometry } from '@/app/presentation-tokens';
 
 import { displayCoinText } from '@/utils/coin-text';
@@ -368,6 +369,11 @@ export default function CreateWizard() {
         if (!current) throw new ApprovalHeadWaitError();
         await runtimeApprovalHeadWait(current)(blockNumber, signal);
       },
+      () => {
+        const current = authorityRef.current;
+        return current?.revision.revisionSha256 === deployment.revision &&
+          Date.now() < current.expiresAt;
+      },
     );
     return new CreationController(
       chain,
@@ -451,6 +457,8 @@ export default function CreateWizard() {
               : formatUnits(BigInt(pending.draft.firstBuyRaw), 6),
           );
           try {
+            launchedHere.current = pending.state === 'submitted' ||
+              Boolean(pending.batchId && !pending.createTxHash);
             await controller.resume(pending.intentId);
           } catch (cause) {
             if (live)
@@ -529,7 +537,7 @@ export default function CreateWizard() {
   );
 
   const attempt = state.attempt;
-  const locked = state.busy || (!!attempt && !attempt.deliberateNew);
+  const locked = (state.busy && state.phase !== 'draft') || (!!attempt && !attempt.deliberateNew);
 
   // Validation copy is shown only for fields the user has edited (or the service
   // rejected); a pristine form must not open covered in error states.
@@ -641,11 +649,10 @@ export default function CreateWizard() {
     autoReviewed.current = true;
     controller
       .reviewDraft(draft, true)
-      .catch((cause) =>
-        setFundingError(
-          plainLaunchError(cause, "Fees can't load right now. Try again"),
-        ),
-      );
+      .catch((cause) => {
+        if (draftRef.current === draft)
+          setFundingError(plainLaunchError(cause, "Fees can't load right now. Try again"));
+      });
   }, [
     controller,
     draft,
@@ -684,6 +691,14 @@ export default function CreateWizard() {
     perform,
   ]);
 
+  const prepare = useCallback(() => {
+    if (!controller || !reviewed || attempt || state.busy) return;
+    // A failure here is retried, with the normal error handling, on click.
+    void controller.chain.warmOrder(reviewed.draft, reviewed.scope, reviewed.read).catch(() => {});
+  }, [controller, reviewed, attempt, state.busy]);
+
+  useEffect(prepare, [prepare]);
+
   const metadataSettled = Boolean(
     attempt &&
       ((attempt.metadataStatus === 'published' && state.publicationVerified) ||
@@ -714,18 +729,23 @@ export default function CreateWizard() {
   useEffect(() => {
     if (
       !launchedHere.current ||
-      navigated.current ||
-      !launchSettled ||
-      !attempt?.poolAddress
+      !state.resolutionVerified ||
+      !attempt?.poolAddress ||
+      attempt.state !== 'resolved' ||
+      !purchaseSettled.has(attempt.purchaseState)
     )
       return;
+    if (state.receipt?.pool === attempt.poolAddress) {
+      rememberLaunch({ ...state.receipt, image: staged?.file });
+    }
+    if (navigated.current) return;
     navigated.current = true;
     router.push(poolPath(125, attempt.poolAddress));
-  }, [launchSettled, attempt?.poolAddress, router]);
+  }, [attempt, router, staged, state.receipt, state.resolutionVerified]);
 
   async function launch() {
     if (!controller || !draft) return;
-    const current = reviewed && Date.now() - reviewed.reviewedAt < 5000
+    const current = reviewed && Date.now() - reviewed.reviewedAt < 30000
       ? reviewed : await controller.reviewDraft(draft, true);
     const funding = creationFunding(current.read);
     if (!['approval_required', 'signable'].includes(funding.state))
@@ -736,13 +756,19 @@ export default function CreateWizard() {
         (plan?.state !== 'approval_required' || read?.order?.atomic)) {
       throw new Error('Review the updated USDL approval before creating.');
     }
-    let submitted = await controller.create();
+    let submitted;
+    try {
+      submitted = await controller.create(staged?.file);
+    } catch (error) {
+      if (!controller.state.attempt) autoReviewed.current = false;
+      throw error;
+    }
     if (submitted.approvalHash) {
       if (controller.state.approvalStage !== 'confirmed') return;
       const refreshed = await controller.reviewDraft(draft, true);
       if (creationFunding(refreshed.read).state !== 'signable')
         throw new Error('Approval confirmed. Try creating again in a moment.');
-      submitted = await controller.create();
+      submitted = await controller.create(staged?.file);
     }
     launchedHere.current = true;
     await controller.resume(submitted.intentId);
@@ -1207,6 +1233,25 @@ export default function CreateWizard() {
     return steps;
   }
 
+  function visibleSteps() {
+    const bundled = Boolean(attempt?.launchBuy ?? read?.order?.buy);
+    const separateApproval = state.phase === 'approving' || state.approvalStage === 'confirmed' ||
+      (plan?.state === 'approval_required' && !read?.order?.atomic && !read?.order?.sequential);
+    return buildSteps().filter(step => {
+      if (step.id === 'approve') return separateApproval;
+      if (step.id === 'first-buy') return !bundled && step.status !== 'skipped';
+      if (step.id === 'image' || step.id === 'metadata')
+        return attempt?.state === 'resolved' && step.status !== 'skipped';
+      return true;
+    }).map(step => step.id === 'create' && bundled
+      ? { ...step, label: 'Create coin and make first buy' } : step);
+  }
+
+  if (launchedHere.current && state.resolutionVerified && state.receipt &&
+      state.receipt.pool === attempt?.poolAddress && purchaseSettled.has(attempt.purchaseState)) {
+    return <ReceiptMarket launch={{ ...state.receipt, image: staged?.file }} />;
+  }
+
   const action = primaryAction();
   const preview = (heading: boolean) => (
     <CoinPreviewCard
@@ -1393,6 +1438,8 @@ export default function CreateWizard() {
                   className="disabled:bg-accent disabled:text-on-accent disabled:opacity-60"
                   disabled={action.disabled}
                   loading={state.busy && !action.disabled}
+                  onPointerEnter={prepare}
+                  onFocus={prepare}
                   onClick={action.onClick}
                   aria-describedby={
                     action.reason ? 'create-primary-reason' : undefined
@@ -1419,7 +1466,7 @@ export default function CreateWizard() {
                         ? 'Confirm once to allow unlimited USDL spending and create your coin.'
                         : read?.order?.atomic
                         ? 'One confirmation includes USDL approval for this launch.'
-                        : 'First time only: your wallet approves USDL, then creates the coin.'
+                        : 'Approve unlimited USDL spending, then confirm creation in your wallet.'
                       : plan?.state === 'signable' ? 'Confirm once in your wallet.' : null}
                   </p>
                 ) : null}
@@ -1436,7 +1483,7 @@ export default function CreateWizard() {
             ) : null}
             {showProgress ? (
               <LaunchProgress
-                steps={buildSteps().slice(authority?.tradeDeployment.callerPayment ? 1 : 0)}
+                steps={visibleSteps()}
                 message={error && error === state.message ? '' : plainLaunchStatus(state.message)}
                 busy={state.busy}
               />

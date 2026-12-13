@@ -99,4 +99,5 @@ export function verifyLaunchBuy(
       address(fills[0].buyer) !== address(draft.creator) ||
       fills[0].usdlIn !== raw(draft.firstBuyRaw) || fills[0].tokensOut < buyMinimum(buy))
     throw new Error('First purchase proof unavailable. Check the original transaction.');
+  return fills[0].tokensOut;
 }

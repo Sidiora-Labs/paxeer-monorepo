@@ -1,4 +1,5 @@
 'use client';
+import { ReceiptMarket, FinishDetails, useLaunchReceipt } from '@/widgets/create/receipt-market';
 import { surfaceSpacing } from '@/app/presentation-tokens';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
@@ -135,6 +136,7 @@ export function CoinIndexing({ poolAddress, trading }: { poolAddress: string; tr
 
 /** Coin page: hot callouts column, main column (header, chart, tabs) and the right rail; stacks to a single column with the trade drawer on small screens. */
 export default function TokenMarketLayout({ poolAddress, initialStreams, initialRevenue, registry = readPoolRegistry }: { poolAddress: string; initialStreams?: InitialPoolStreams; initialRevenue?: InitialChainRevenue; registry?: PoolRegistryReader }) {
+  const launch = useLaunchReceipt(poolAddress);
   const snapshot = usePoolSnapshot(poolAddress);
   const data = snapshot.data ?? null;
   const pool = data?.pool.poolAddress ?? null;
@@ -146,7 +148,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const onChain = useQuery({
     queryKey: ['pool-registry', '125', poolAddress.toLowerCase()],
     queryFn: ({ signal }) => registryFallback(poolAddress, registry, signal),
-    enabled: detailMiss,
+    enabled: detailMiss && !launch,
     retry: false,
     staleTime: INDEXING_RECHECK_MS,
   });
@@ -155,10 +157,16 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const notFound = detailMiss && !indexing && !registryPending;
   const { refetch } = snapshot;
   useEffect(() => {
+    if (launch && !pool) {
+      if (snapshot.isFetching || document.hidden || !detailMiss) return;
+      const delay = Date.now() - launch.launchedAt < 3000 ? 310 : INDEXING_RECHECK_MS;
+      const timer = setTimeout(() => { void refetch(); }, delay);
+      return () => clearTimeout(timer);
+    }
     if (!indexing) return;
     const timer = setInterval(() => { if (!document.hidden) void refetch(); }, INDEXING_RECHECK_MS);
     return () => clearInterval(timer);
-  }, [indexing, refetch]);
+  }, [indexing, refetch, launch, pool, snapshot.isFetching, detailMiss]);
   /**
    * One live session per coin page, keyed by the resolved pool. It starts only once resolution has
    * settled and never for a coin the resolver answered 404 for: an unknown address must not poll
@@ -177,6 +185,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const live = useMarketLive(pool ?? poolAddress, { enabled: settled && !detailMiss, poolDetail: data });
   const price = priceNumber(live.state.price);
   const liveStats = live.state.stats;
+  if (launch && !pool) return <ReceiptMarket launch={launch}><FinishDetails /></ReceiptMarket>;
   if (notFound) return <CoinNotFound poolAddress={poolAddress} />;
   if (registryPending) return <TokenMarketLoading />;
   if (indexing && onChain.data) {
@@ -224,6 +233,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
       data-market-snapshot={pool ? 'ready' : settled ? 'failed' : 'pending'}
       className="@container/market flex w-full min-w-0 flex-col gap-2 p-2 pb-36 motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:transition-none sm:p-3 lg:pb-3"
     >
+      {launch && <FinishDetails />}
       <div className={gridClass}>
         <aside aria-label="Hot callouts" className={`hidden min-w-0 rounded-lg border border-surface-3 bg-surface-1 xl:col-start-1 xl:row-start-1 xl:row-span-2 ${calloutColumnClass}`}>
           <PremiumErrorBoundary area="Callouts">
