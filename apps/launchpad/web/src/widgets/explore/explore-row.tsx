@@ -1,4 +1,5 @@
 'use client';
+import { coinLink } from '@/core/market/coin-navigation';
 import { surfaceSpacing } from '@/app/presentation-tokens';
 
 import { displayCoinText } from '@/utils/coin-text';
@@ -142,7 +143,7 @@ function CoinCell({ row }: CoinCellProps) {
   return (
     <div className="flex max-sm:w-30 w-40 min-w-0 items-center gap-1 [@media(max-width:834px)]:min-h-[calc(var(--sl-touch-target-min)+var(--sl-leading-xs))] md:w-60 xl:w-auto xl:min-w-60">
       <Link prefetch={false}
-        href={row.href}
+        href={row.href} {...coinLink(row)}
         className="flex min-w-0 items-center text-text after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-focus"
       >
         <CoinIdentity image={row.image} name={row.name} symbol={row.symbol} stage={row.stage} avatarClassName="size-control-height-md text-xs"

@@ -16,6 +16,7 @@ import { poolPath } from '@/core/app-foundation/navigation';
 import type { Stage } from '@/ui/primitives';
 
 export interface ExploreRow {
+  stats?: PoolStats | null;
   poolAddress: string;
   tokenAddress: string | null;
   rank: number;
@@ -98,6 +99,7 @@ export function buildExploreRow({ poolAddress, rank, stats, listing = null, meta
   const symbol = displayCoinText(metadata?.symbol, tokenAddress ?? pool);
   return {
     poolAddress: pool,
+    stats,
     tokenAddress,
     rank,
     name,

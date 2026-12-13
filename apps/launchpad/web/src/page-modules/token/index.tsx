@@ -1,5 +1,6 @@
 'use client';
-import { useMemo } from 'react';
+import { PendingPool, seedFor, consumeSeed } from '@/core/market/coin-navigation';
+import { use, useEffect, useMemo, useState } from 'react';
 import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
 import type { PoolSnapshot } from '@/core/market/pool-resolver';
 import { queryKeys } from '@/core/query-keys';
@@ -18,10 +19,24 @@ export interface CoinInitialSnapshot {
   streams?: InitialPoolStreams;
   revenue?: InitialChainRevenue;
 }
-interface TokenModuleProps { poolAddress: string; initialSnapshot?: CoinInitialSnapshot; }
+interface TokenModuleProps { poolAddress: string; initialSnapshot?: CoinInitialSnapshot; pending?: Promise<CoinInitialSnapshot>; }
 
 /** Coin page module; the layout resolves the pool or token address through usePoolSnapshot. */
-export default function TokenModule({ poolAddress, initialSnapshot }: TokenModuleProps) {
+export default function TokenModule({ poolAddress, initialSnapshot, pending }: TokenModuleProps) {
+  const [seed] = useState(() => seedFor(poolAddress));
+  const [answer, setAnswer] = useState<CoinInitialSnapshot>();
+  useEffect(() => {
+    if (!seed || !pending) return;
+    consumeSeed(seed);
+    let active = true;
+    void pending.then(value => { if (active) setAnswer(value); }, () => {
+      if (active) setAnswer({ data: null, failure: null, updatedAt: Date.now() });
+    });
+    return () => { active = false; };
+  }, [pending, seed]);
+  // Direct visits still suspend for the server snapshot. List visits keep the
+  // same mounted chart while the streamed data reaches the hydration boundary.
+  if (pending) initialSnapshot = seed ? answer : use(pending);
   const state = useMemo(() => {
     if (!initialSnapshot) return undefined;
     const cache = new QueryClient();
@@ -45,5 +60,11 @@ export default function TokenModule({ poolAddress, initialSnapshot }: TokenModul
     }
     return dehydrate(cache, { shouldDehydrateQuery: () => true });
   }, [poolAddress, initialSnapshot]);
-  return <HydrationBoundary state={state}><TokenMarketLayout poolAddress={poolAddress} initialStreams={initialSnapshot?.streams} initialRevenue={initialSnapshot?.revenue} /></HydrationBoundary>;
+  return (
+    <PendingPool.Provider value={pending && !initialSnapshot ? poolAddress : null}>
+      <HydrationBoundary state={state}>
+        <TokenMarketLayout seed={seed} poolAddress={poolAddress} initialStreams={initialSnapshot?.streams} initialRevenue={initialSnapshot?.revenue} />
+      </HydrationBoundary>
+    </PendingPool.Provider>
+  );
 }

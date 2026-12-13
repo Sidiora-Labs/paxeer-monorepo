@@ -1,4 +1,5 @@
 'use client';
+import { coinLink } from '@/core/market/coin-navigation';
 import { useRef, type ReactNode } from 'react';
 import { MarketReadNotice } from '@/core/market/read-notice';
 import { useSparkline } from '@/core/market/use-sparkline';
@@ -25,7 +26,7 @@ function GridCard({ row, period, starred, onToggleStar }: GridCardProps) {
   const visible = useVisible(ref);
   const sparkline = useSparkline(visible ? row.poolAddress : null);
   return (
-    <li ref={ref} className="flex flex-col">
+    <li ref={ref} {...coinLink(row)} className="flex flex-col">
       <CoinCard
         variant="grid"
         surface="canvas"

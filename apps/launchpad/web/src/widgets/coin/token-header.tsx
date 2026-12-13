@@ -1,4 +1,6 @@
 'use client';
+import { CoinPreview } from './coin-preview';
+import { type CoinSeed, newerStats } from '@/core/market/coin-navigation';
 import { displayCoinText } from '@/utils/coin-text';
 import './coin-market.css';
 import { surfaceSpacing } from '@/app/presentation-tokens';
@@ -56,6 +58,7 @@ async function shareCurrentPage(title: string) {
 }
 
 export interface TokenHeaderProps {
+  seed?: CoinSeed;
   poolAddress: string;
   /** Latest stats from the page's single live market session; the snapshot row is the fallback. */
   liveStats: PoolStats | null;
@@ -135,23 +138,29 @@ function ValuationCluster({ headline, onToggle, value, reason, secondary, change
   );
 }
 
-export default function TokenHeader({ poolAddress, liveStats, livePrice, now, notice, noTradesYet = false }: TokenHeaderProps) {
+export default function TokenHeader({ poolAddress, seed, liveStats, livePrice, now, notice, noTradesYet = false }: TokenHeaderProps) {
   const snapshot = usePoolSnapshot(poolAddress);
   const watchlist = useWatchlist();
   const [headline, setHeadline] = useState<Headline>('mcap');
   const data = snapshot.data ?? null;
   const token = data?.token ?? null;
-  const stats = liveStats ?? data?.stats ?? null;
+  const stats = seed
+    ? newerStats(newerStats(seed.stats ?? null, data?.stats), liveStats)
+    : liveStats ?? data?.stats ?? null;
   const image = useTokenMetadata(data?.pool.tokenAddress ?? null);
-  const logo = image.data?.images?.logo ?? null;
+  const logo = image.data?.images?.logo ?? seed?.image ?? null;
   const allTimeHigh = useMarketCapAllTimeHigh(poolAddress, liveStats, true);
 
   // The headline uses total supply; the circulating valuation is available on hover.
-  const mcapStat = statsMarketCap(stats);
+  // A partial answer can advance one field while omitting another.
+  const capRead = statsMarketCap(stats);
+  const mcapStat = capRead.value === null && seed?.stats ? statsMarketCap(seed.stats) : capRead;
   const circulating = statsCirculatingMarketCap(stats).value;
   const mcap = mcapStat.value === null ? null : formatCompactUsd(mcapStat.value, { raw: true, compact: true });
-  const price = tokenHeaderPrice(stats, livePrice);
-  const change24h = stats ? statsChange(stats, '24h') : null;
+  const priceRead = tokenHeaderPrice(stats, livePrice);
+  const price = priceRead.value === null && seed?.stats ? tokenHeaderPrice(seed.stats, null) : priceRead;
+  const changeRead = stats ? statsChange(stats, '24h') : null;
+  const change24h = changeRead?.value == null && seed?.stats ? statsChange(seed.stats, '24h') : changeRead;
   const volume24h = stats ? formatCompactUsd(stats.volume24hRaw, { raw: true, compact: true }) : null;
   const holders = stats?.holderCount !== null && stats?.holderCount !== undefined ? formatCount(stats.holderCount) : null;
   const devShare = stats ? statsShare(stats, 'creator') : null;
@@ -173,6 +182,7 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
   const headlineValue = headline === 'mcap' ? mcap : price.value;
   const headlineReason = headline === 'mcap' ? mcapStat.reason : price.reason;
 
+  if (!data && seed) return <CoinPreview seed={{ ...seed, stats }} />;
   if (snapshot.isPending && !stats) {
     return (
       <header data-coin-header="loading" aria-busy="true" className="grid min-h-18 gap-3 p-3">
@@ -204,8 +214,8 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
     );
   }
 
-  const symbol = displayCoinText(data.metadata?.displaySymbol ?? token?.symbol, data.pool.tokenAddress);
-  const name = displayCoinText(data.metadata?.displayName ?? token?.name, data.pool.tokenAddress);
+  const symbol = displayCoinText(data.metadata?.displaySymbol ?? token?.symbol ?? seed?.symbol, data.pool.tokenAddress);
+  const name = displayCoinText(data.metadata?.displayName ?? token?.name ?? seed?.name, data.pool.tokenAddress);
   const pool = data.pool.poolAddress;
   const starred = watchlist.check(pool);
   const socials = (data.metadata?.socialLinks ?? []).map(link => ({ ...link, href: socialHref(link.url) })).filter(link => link.href !== null);

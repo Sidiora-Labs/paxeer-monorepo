@@ -6,5 +6,5 @@ import { TokenMarketLoading } from '@/widgets/trading/token-market-layout';
 export default function Loading() {
   const { address } = useParams<{ address: string }>();
   const launch = useLaunchReceipt(address ?? '');
-  return <TokenMarketLoading launch={launch} />;
+  return <TokenMarketLoading poolAddress={address} launch={launch} />;
 }
