@@ -60,7 +60,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   useEffect(() => {
-    const clear = () => setPrivateEpoch((epoch) => epoch + 1);
+    const clear = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail?.restoring) return;
+      setPrivateEpoch((epoch) => epoch + 1);
+    };
     const restored = (event: PageTransitionEvent) => {
       if (event.persisted) void clearPrivateFoundationCache(queryClient);
     };
@@ -169,7 +172,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       data-shell-ready={ready ? '' : undefined}
       data-shell-pathname={pathname}
       data-shell-route-id={route?.id || 'unknown'}
-      className={cn('foundation-shell min-w-0 max-w-full bg-canvas text-text', SHELL_TOP_VARS)}
+      className={cn('foundation-shell min-w-0 max-w-full bg-canvas text-text [--sl-ticker-height:calc(var(--sl-control-height-md)+var(--sl-space-2))]', SHELL_TOP_VARS)}
     >
       <a
         href="#main-content"

@@ -1,4 +1,5 @@
 import type {ConnectedExtendedProfileResponse,ConnectedExtendedProfileBody,ConnectedExtendedPreferencesResponse,ConnectedExtendedPreferencesBody,ConnectedPortfolioV3Response,ConnectedL16IntervalSeries} from '@kindle/sdk-v2';
+import type { InitialReads } from '@/core/wallet-sdk/early-refresh';
 import { getAddress } from 'viem';
 import { gatewayUrl, pnlApiUrl } from '@/core/sdk-config';
 import { operationHeaders, signOperation, type OperationMethod } from '@/core/operation-envelope';
@@ -11,7 +12,7 @@ export class AccountApiError extends Error {
 }
 export interface AccountSession { readonly session: Session; readonly accessToken: string; readonly epoch: number; readonly signal: AbortSignal }
 /** Mutable credentials behind an installed scope: a refresh rotates the access token without changing the scope identity. */
-interface LiveCredentials { session: Session; accessToken: string; signer: WalletMessageSigner | null }
+interface LiveCredentials { session: Session; accessToken: string; signer: WalletMessageSigner | null; reads?: InitialReads }
 const credentials = new WeakMap<AccountSession, LiveCredentials>();
 let current: AccountSession | null = null;
 let epoch = 0;
@@ -74,17 +75,29 @@ function scheduleAccess(installed: AccountSession) {
  * `signer` is the wallet that proved the login; owner writes are signed with
  * it (operation envelope v2), so a session without a signer is read-only.
  */
-export function installAccountSession(session: Session, accessToken: string, expectedEpoch: number, signer: WalletMessageSigner | null = null) {
+export function installAccountSession(session: Session, accessToken: string, expectedEpoch: number, signer: WalletMessageSigner | null = null, reads?: InitialReads) {
   if (expectedEpoch !== epoch) throw new Error('Authentication changed or expired');
   const frozen = checkedSession(session, accessToken);
   controller.abort(); controller = new AbortController(); epoch++; refreshing = null;
   clearTimeout(expiry); invalidatePrivateViews();
-  const live: LiveCredentials = { session: frozen, accessToken, signer };
+  const live: LiveCredentials = { session: frozen, accessToken, signer, reads };
   const installed: AccountSession = Object.freeze({ get session() { return live.session; }, get accessToken() { return live.accessToken; }, epoch, signal: controller.signal });
   credentials.set(installed, live);
   current = installed;
   scheduleAccess(installed);
   for (const listener of listeners) listener();
+}
+// Binding a signer must not rotate the account epoch or restart private reads.
+export function bindAccountSigner(scope: AccountSession, signer: WalletMessageSigner | null) {
+  const live = credentials.get(scope);
+  if (live && current === scope) live.signer = signer;
+}
+// Unclaimed early reads belong only to this scope and expire on a write.
+function finishAccountHandoff(scope: AccountSession) {
+  const live = credentials.get(scope);
+  if (!live) return;
+  live.reads?.clear();
+  live.reads = undefined;
 }
 export function accountEpoch() { return epoch; }
 export function requireAccount(wallet?: string) {
@@ -108,13 +121,19 @@ async function decode<T>(response: Response): Promise<T> {
 }
 export async function accountRequest<T>(url: string, init: RequestInit = {}, scope = requireAccount()): Promise<T> {
   assertAccount(scope);
+  const read = !init.method || init.method === 'GET';
+  if (!read) finishAccountHandoff(scope);
   const headers = new Headers(init.headers); headers.set('Authorization', `Bearer ${scope.accessToken}`);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   try {
-    const read = !init.method || init.method === 'GET';
     for (let attempt = 0; ; attempt++) {
       try {
-        const result = await decode<T>(await fetch(url, { ...init, headers, signal: scope.signal, credentials: 'omit', cache: 'no-store' }));
+        const reads = read && attempt === 0 ? credentials.get(scope)?.reads : undefined;
+        const early = reads?.get(url);
+        reads?.delete(url);
+        const response = early ? await early : await fetch(url, { ...init, headers, signal: scope.signal, credentials: 'omit', cache: 'no-store' });
+        if (!response) throw new TypeError('Initial account read failed');
+        const result = await decode<T>(response);
         assertAccount(scope); return result;
       } catch (failure) {
         // An envelope that says retryable:false (e.g. 503 DEPENDENCY_UNAVAILABLE for a route no service answers) is final, as in core/transient-retry.

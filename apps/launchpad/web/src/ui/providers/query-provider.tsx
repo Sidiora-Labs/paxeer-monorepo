@@ -13,6 +13,7 @@ import { changeFoundationPrincipal, invalidateFoundationDeployment, isPrivateFou
 import { useWalletRuntime } from '@/core/wallet-sdk/runtime';
 import { useRuntimeAuthority } from '@/core/runtime-authority';
 import { isWalletPrivateQueryV2 } from '@/core/wallet-sdk/backend';
+import { accountSession } from '@/widgets/profile/account-transport';
 import type { Address } from 'viem';
 
 if (typeof window !== 'undefined') notifyManager.setScheduler(queueMicrotask);
@@ -113,7 +114,7 @@ export function PrincipalCacheBarrier({ children }: { children: ReactNode }) {
   const observed = JSON.stringify([principalKey, authority?.revision.revisionSha256 ?? null]);
   const desired = useRef(observed); desired.current = observed;
   const previousDeployment = useRef<string | undefined>(undefined);
-  const previousPrincipal = useRef<string | undefined>(undefined);
+  const previousPrincipal = useRef<CachePrincipal | undefined>(undefined);
   const previousWallet = useRef<Address | undefined>(undefined);
   const [published, setPublished] = useState<CachePrincipal>();
   const [failure, setFailure] = useState<string>();
@@ -125,17 +126,25 @@ export function PrincipalCacheBarrier({ children }: { children: ReactNode }) {
     const transition = async () => {
       if (previousDeployment.current && previousDeployment.current !== deployment) await invalidateFoundationDeployment(client, previousDeployment.current);
       const filters = { predicate: (query: { queryKey: readonly unknown[]; meta?: Record<string, unknown> }) => isWalletPrivateQueryV2(query, previousWallet.current) || isWalletPrivateQueryV2(query, runtime.session?.account) };
-      const canceled = client.cancelQueries(filters); client.removeQueries(filters); await canceled;
       const publish = () => {
         if (!active || desired.current !== observed) return;
         previousDeployment.current = deployment;
-        previousPrincipal.current = principalKey;
+        previousPrincipal.current = { key: principalKey, anonymous };
         previousWallet.current = runtime.session?.account;
         setFailure(undefined); setPublished({ key: principalKey, anonymous });
       };
-      const initialPublication = previousPrincipal.current === undefined || previousPrincipal.current === principalKey && previousDeployment.current === undefined;
-      if (initialPublication && !inheritedPrivateCache) publish();
-      else await changeFoundationPrincipal(client, publish);
+      const initialPublication = previousPrincipal.current === undefined || previousPrincipal.current?.key === principalKey && previousDeployment.current === undefined;
+      if (initialPublication && !inheritedPrivateCache) {
+        const canceled = client.cancelQueries(filters);
+        client.removeQueries(filters);
+        await canceled;
+        publish();
+      } else {
+        const scope = previousPrincipal.current?.anonymous && !principal && runtime.session?.chainId === 125 ? accountSession() : null;
+        const restoring = scope && scope.session.wallet.toLowerCase() === account
+          ? { sessionId: scope.session.sessionId, wallet: account, epoch: scope.epoch } : undefined;
+        await changeFoundationPrincipal(client, publish, restoring, filters.predicate);
+      }
     };
     void transition().catch(() => { if (active) setFailure('Something went wrong, reload the page'); });
     return () => { active = false; };

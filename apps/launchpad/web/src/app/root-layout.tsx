@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { recoveryScript } from '@/core/wallet-sdk/early-refresh';
+import { gatewayUrl, pnlApiUrl } from '@/core/sdk-config';
 import { headers } from 'next/headers';
 import { colorModeScript, deploymentColorMode } from '@/core/app-foundation/color-mode';
 import { ColorModeSync } from '@/core/app-foundation/use-color-mode';
@@ -51,12 +53,20 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const wagmiInitialState = cookieToInitialState({ ...config, storage }, cookie);
 
   const connection = wagmiInitialState?.current ? wagmiInitialState.connections.get(wagmiInitialState.current) : undefined;
-  const recoveringWallet = connection?.chainId === 125 && /(?:^|;\s*)__Host-kindle_csrf=[a-f0-9]{64}(?:;|$)/i.test(cookie)
+  const hasSession = /(?:^|;\s*)__Host-kindle_csrf=[a-f0-9]{64}(?:;|$)/i.test(cookie);
+  const recoveringWallet = hasSession && connection?.chainId === 125 && /^0x[0-9a-f]{40}$/i.test(connection.accounts[0])
     ? connection.accounts[0] : undefined;
+  const recovery = hasSession ? recoveryScript(recoveringWallet, {
+    portfolio: pnlApiUrl('/v3/me/portfolio?limit=50'),
+    history: pnlApiUrl('/v2/me/portfolio/history'),
+    links: gatewayUrl('/v2/me/wallet-links'),
+    rewards: pnlApiUrl('/v2/me/rewards?limit=50'),
+  }) : '';
 
   return (
     <html lang="en" data-color-mode={defaultMode} data-color-mode-default={defaultMode} suppressHydrationWarning>
       <head>
+        {recovery && <script dangerouslySetInnerHTML={{ __html: recovery }} />}
         <link rel="preconnect" href={data} crossOrigin="anonymous" />
         {gateway !== data && <link rel="preconnect" href={gateway} crossOrigin="anonymous" />}
         <script dangerouslySetInnerHTML={{ __html: colorModeScript(defaultMode) }} />

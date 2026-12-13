@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"https://launchpad.test/"}
 import { EventEmitter } from 'node:events';
-import { act, StrictMode } from 'react';
+import { act, StrictMode, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cookieStorage, createConfig, createStorage, http, WagmiProvider } from 'wagmi';
 import { injected } from 'wagmi/connectors';
 import { paxeer } from '@/core/wagmi-config';
-import { accountSession, clearAccountSession, watchlistPage, signOutAccount, refreshAccountSession } from '@/widgets/profile/account-transport';
+import { accountRequest, accountSession, clearAccountSession, watchlistPage, signOutAccount, refreshAccountSession } from '@/widgets/profile/account-transport';
+import { windowInterval } from '@/widgets/profile/portfolio-transport';
+import { usePrivateAccountQuery } from '@/widgets/profile/use-private-account-query';
+import { PrincipalCacheBarrier } from '@/ui/providers/query-provider';
 import { useAccountSession } from '@/widgets/profile/use-account-session';
+import { beginRecovery, recoveryScript } from './early-refresh';
 import { WalletRuntimeProvider } from './runtime';
 import { paxeerEmbeddedConnector, type PaxeerWallet } from './embedded_sdk/embedded';
 import WalletButton from '@/shell/wallet-button';
@@ -28,9 +32,10 @@ const sign = vi.fn();
 const calls: string[] = [];
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 let root: Root;
+let accounts: (() => Promise<string[]>) | undefined;
 const provider = Object.assign(new EventEmitter(), {
   async request({ method }: { method: string }) {
-    if (method === 'eth_accounts') return [wallet];
+    if (method === 'eth_accounts') return accounts ? accounts() : [wallet];
     if (method === 'eth_chainId') return '0x7d';
     if (method === 'personal_sign') return sign();
     throw new Error(method);
@@ -38,7 +43,8 @@ const provider = Object.assign(new EventEmitter(), {
 });
 
 function Reader() {
-  return <output>{useAccountSession().session?.session.wallet}</output>;
+  const { session, waitingForSigner } = useAccountSession();
+  return <output data-waiting={waitingForSigner}>{session?.session.wallet}</output>;
 }
 
 function reply(address = wallet) {
@@ -49,7 +55,7 @@ function reply(address = wallet) {
   } } });
 }
 
-async function mount(embedded: boolean, refresh: (init: RequestInit) => Response | Promise<Response> = () => reply(), injectedAtMount = true) {
+async function mount(embedded: boolean, refresh: (init: RequestInit) => Response | Promise<Response> = () => reply(), injectedAtMount = true, profile = false) {
   vi.stubGlobal('ethereum', injectedAtMount ? provider : undefined);
   const sdk = {
     onAuthStateChange: () => () => {},
@@ -78,7 +84,9 @@ async function mount(embedded: boolean, refresh: (init: RequestInit) => Response
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () => root.render(
     <StrictMode><WagmiProvider config={config}><QueryClientProvider client={client}>
-      <WalletRuntimeProvider><Reader /><WalletButton /><Reader /></WalletRuntimeProvider>
+      <WalletRuntimeProvider><Reader /><WalletButton /><Reader />
+        {profile && <PrincipalCacheBarrier><Route /></PrincipalCacheBarrier>}
+      </WalletRuntimeProvider>
     </QueryClientProvider></WagmiProvider></StrictMode>,
   ));
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 70)); });
@@ -92,6 +100,8 @@ afterEach(async () => {
   document.body.replaceChildren();
   for (const item of document.cookie.split(';')) document.cookie = item.split('=')[0]!.trim() + '=; Max-Age=0; Path=/; Secure';
   provider.removeAllListeners();
+  accounts = undefined;
+  delete window.incipioRecovery;
   calls.length = 0;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -198,18 +208,135 @@ it('does not refresh a guest with an authorized wallet', async () => {
   expect(calls).toHaveLength(0);
 });
 
-it('keeps the header neutral through disconnected and restores on injection', async () => {
+it('signs out when the connector scan finds no wallet', async () => {
   cookies();
   await mount(false, undefined, false);
-  expect(document.querySelector('[aria-label="Restoring account"]')).toBeTruthy();
-  expect(calls).toHaveLength(0);
-  await act(async () => {
-    vi.stubGlobal('ethereum', provider);
-    window.dispatchEvent(new Event('ethereum#initialized'));
-  });
-  expect(accountSession()?.session.wallet).toBe(wallet);
+  expect(document.body.textContent).toContain('Sign in');
+  expect(accountSession()).toBeNull();
   expect(calls).toEqual(['/v2/auth/sessions:refresh']);
   expect(sign).not.toHaveBeenCalled();
+});
+
+it.each(['same', 'other', 'empty', 'error'])('publishes reads before a delayed %s wallet answer', async outcome => {
+  cookies();
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  accounts = async () => {
+    await waiting;
+    if (outcome === 'error') throw new Error('Connector unavailable');
+    return outcome === 'empty' ? [] : [outcome === 'same' ? wallet : other];
+  };
+  await mount(false);
+  const original = accountSession();
+  expect(original?.session.wallet).toBe(wallet);
+  expect(document.querySelector('[data-account-avatar]')).toBeTruthy();
+  expect(document.querySelector('output')?.dataset.waiting).toBe('true');
+  await expect(watchlistPage()).resolves.toMatchObject({ data: { items: [] } });
+  await act(async () => { release(); await new Promise(resolve => setTimeout(resolve, outcome === 'error' ? 1500 : 100)); });
+  if (outcome === 'same') {
+    expect(accountSession()).toBe(original);
+    expect(document.querySelector('output')?.dataset.waiting).toBe('false');
+    expect(document.querySelector('[data-account-avatar]')).toBeTruthy();
+  } else {
+    expect(accountSession()).toBeNull();
+    expect(original?.signal.aborted).toBe(true);
+    expect(document.querySelector('output')?.textContent).toBe('');
+    expect(document.querySelector('[data-account-avatar]')).toBeNull();
+    expect(document.body.textContent).toContain('Sign in');
+  }
+  expect(calls).toEqual(['/v2/auth/sessions:refresh', '/v1/me/watchlist']);
+  expect(sign).not.toHaveBeenCalled();
+});
+
+const routes = {
+  portfolio: location.origin + '/v3/me/portfolio?limit=50',
+  links: location.origin + '/v2/me/wallet-links',
+  history: location.origin + '/v2/me/portfolio/history',
+  rewards: location.origin + '/v2/me/rewards?programId=cashback&limit=50&summary=1',
+};
+
+function ProfileReads() {
+  const links = usePrivateAccountQuery('wallet-links', () => accountRequest(routes.links));
+  const portfolio = usePrivateAccountQuery('portfolio', () => accountRequest(routes.portfolio), ['']);
+  const history = usePrivateAccountQuery('portfolio-history', () =>
+    accountRequest(routes.history + '?' + new URLSearchParams({ ...windowInterval('1D'), limit: '1000' })), ['1D']);
+  const rewards = usePrivateAccountQuery('rewards-cashback', () => accountRequest(routes.rewards));
+  return <span data-status={[links.status, portfolio.status, history.status, rewards.status].join(',')} />;
+}
+
+// Mirror AppShell's keyed route under the real principal cache barrier.
+function Route() {
+  const [epoch, setEpoch] = useState(0);
+  useEffect(() => {
+    const reset = (event: Event) => {
+      if (!(event instanceof CustomEvent && event.detail?.restoring)) setEpoch(value => value + 1);
+    };
+    window.addEventListener('kindle:private-state-cleared', reset);
+    return () => window.removeEventListener('kindle:private-state-cleared', reset);
+  }, []);
+  return <div data-route={epoch}><ProfileReads key={epoch} /></div>;
+}
+
+it.each([200, 404])('sends each GET once across a profile page recovery and signer binding (%i)', async status => {
+  cookies();
+  history.replaceState(null, '', '/profile');
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  accounts = async () => { await waiting; return [wallet]; };
+  vi.stubGlobal('fetch', async (url: string) => {
+    const path = new URL(url).pathname;
+    calls.push(path);
+    return path.endsWith(':refresh') ? reply() : Response.json({ data: {} }, { status });
+  });
+  window.incipioRecovery = beginRecovery(wallet, routes);
+  await window.incipioRecovery.result;
+  await mount(false, undefined, true, true);
+  expect(document.querySelector('output')?.dataset.waiting).toBe('true');
+  await act(async () => { release(); });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 70)); });
+  expect(document.querySelector('[data-route="0"]')).toBeTruthy();
+  expect(document.querySelector('[data-status]')?.getAttribute('data-status')).toBe(
+    status === 200 ? 'success,success,success,error' : 'error,error,error,error',
+  );
+  expect(calls.sort()).toEqual(['/v2/auth/sessions:refresh', '/v2/me/portfolio/history', '/v2/me/rewards', '/v2/me/wallet-links', '/v3/me/portfolio']);
+  // A deliberate retry after binding must reach the network.
+  await expect(accountRequest(routes.links)).rejects.toMatchObject({ status: 404 });
+  expect(calls.filter(path => path === '/v2/me/wallet-links')).toHaveLength(2);
+});
+
+it('uses the head script flight once, including a refusal before hydration', async () => {
+  cookies();
+  const fetch = vi.fn(async () => new Response(null, { status: 401 }));
+  vi.stubGlobal('fetch', fetch);
+  window.incipioRecovery = beginRecovery(wallet);
+  await window.incipioRecovery.result;
+  await mount(false);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(calls).toEqual([]);
+  expect(document.body.textContent).toContain('Sign in');
+  expect(accountSession()).toBeNull();
+});
+
+it('escapes script input and preloads owner reads only for the verified wallet', async () => {
+  cookies();
+  history.replaceState(null, '', '/profile');
+  const routes = { portfolio: '/portfolio', history: '/history', links: '/links', rewards: '/rewards' };
+  expect(recoveryScript('</script>', routes)).not.toContain('</script>');
+  const fetch = vi.fn(async () => reply());
+  vi.stubGlobal('fetch', fetch);
+  const flight = beginRecovery(wallet, routes);
+  await flight.result;
+  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(flight.reads.has('/portfolio')).toBe(true);
+  expect(flight.reads.has('/links')).toBe(true);
+  expect(document.documentElement.dataset.sessionVerified).toBe('');
+  flight.cancel();
+  expect(flight.reads.size).toBe(0);
+  expect(document.documentElement.dataset.sessionVerified).toBeUndefined();
+  const wrong = beginRecovery(other, routes);
+  expect(await wrong.result).toBeUndefined();
+  expect(fetch).toHaveBeenCalledTimes(5);
+  wrong.cancel();
 });
 
 it('finishes a rotation across a repeated account announcement', async () => {
