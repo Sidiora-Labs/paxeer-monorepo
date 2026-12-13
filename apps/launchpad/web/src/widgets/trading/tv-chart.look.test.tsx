@@ -98,6 +98,9 @@ const { setColorMode } = await import('@/core/app-foundation/color-mode');
 const { default: TvChart, chartCssProperties } = await import('./tv-chart');
 const { CHART_DEFAULT_HEIGHT, CHART_MAX_HEIGHT, CHART_MIN_HEIGHT, defaultChartSettings, updateChartSettings } = await import('@/widgets/coin/use-chart-settings');
 
+vi.mock('@/core/market/use-pool-snapshot', () => ({
+  usePoolSnapshot: () => ({ data: { pool: {}, token: { supplyQuality: 'verified', decimalsQuality: 'verified', decimals: 18, totalSupplyRaw: '1000000000000000000000000000' } } }),
+}));
 const pool = '0xce20da50f92d21d8bee497910c782e9aa25b6263';
 const stream = 'ws://127.0.0.1:1';
 
@@ -164,6 +167,12 @@ class RecordingWidget {
   changeTheme() { return Promise.resolve(); }
   applyOverrides(overrides: Record<string, unknown>) { this.applied.push(overrides); }
   applyStudiesOverrides() {}
+  readonly symbols: string[] = [];
+  setSymbol(symbol: string, interval: string, ready: () => void) {
+    this.symbols.push(symbol);
+    this.resolution = interval;
+    ready();
+  }
   remove() {}
   /** The series finished a history load (a first load, an interval change, or the library's own reload). */
   loadData() { for (const callback of [...this.dataLoaded]) callback(); }
@@ -181,7 +190,7 @@ class RecordingWidget {
       onDataLoaded: () => watch(this.dataLoaded),
       onIntervalChanged: () => watch(this.intervalChanged as unknown[]),
       exportData: () => Promise.resolve({ schema: [], data: Array.from({ length: this.bars }, (_, index) => new Float64Array([index])), displayedData: [] }),
-      getPanes: () => [{ getHeight: () => this.paneHeight }],
+      getPanes: () => [{ getHeight: () => this.paneHeight, getMainSourcePriceScale: () => null }],
       getTimeScale: () => ({
         barSpacing: () => scale.barSpacing,
         rightOffset: () => scale.rightOffset,
@@ -298,6 +307,23 @@ describe('chart frame ownership', () => {
     expect(canvas.dataset.chartReady).toBe('true');
     expect(canvas.dataset.chartResolution).toBe('1');
     expect(next.css.get('--sl-chart-legend-text')).toBe(role('--sl-chart-legend-text'));
+  });
+
+  it('keeps the settled widget and frame for both changes of unit', async () => {
+    const { requests } = mockCandleHistory();
+    try {
+      const { widget, view } = await mountChart();
+      await vi.waitFor(() => expect(view.textContent).not.toContain('Loading chart'));
+      act(() => { updateChartSettings({ mode: 'mcap' }); });
+      expect(widget.symbols).toEqual([pool + '_MCAP']);
+      act(() => { updateChartSettings({ mode: 'price' }); });
+      expect(widget.symbols).toEqual([pool + '_MCAP', pool]);
+      expect(RecordingWidget.last).toBe(widget);
+      expect(view.querySelector('iframe')).toBe(widget.frame);
+      expect(widget.resolution).toBe('5');
+    } finally {
+      requests.mockRestore();
+    }
   });
 
   it('applies later interval choices immediately and records chart-originated changes', async () => {

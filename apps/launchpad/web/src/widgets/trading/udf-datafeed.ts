@@ -1398,6 +1398,8 @@ export function createReplayUdfDatafeed(
   }
   let snapshotStats: V2ContractTypes['PoolStats'] | null = null;
   const currentStats = () => marketState?.stats ?? snapshotStats;
+  let displayMode = mode;
+  let displaySupply: CanonicalSupply | undefined;
   const currentQuote = () => chartQuote(currentStats(), mode);
 
   // The stats watermark may be a later trade in another pool. Match the actual
@@ -1422,16 +1424,22 @@ export function createReplayUdfDatafeed(
   }
 
   function markClose(candle: CanonicalCandle, bar: Bar): Bar {
-    const quote = chartQuote(markedStats(candle), mode);
+    const quote = chartQuote(markedStats(candle), displayMode);
     if (!quote) return bar;
     const close = quote.value;
     return { ...bar, close, high: Math.max(bar.high, close), low: Math.min(bar.low, close) };
   }
 
-  const display = (candle: CanonicalCandle) =>
-    mode === 'price'
+  const display = (candle: CanonicalCandle) => {
+    if (displaySupply) {
+      if (candle.close.baseAsset.decimals !== displaySupply.decimals)
+        throw new Error('Historical supply decimals mismatch');
+      return canonicalCandleToDisplayBar(candle, 'mcap', displaySupply);
+    }
+    return mode === 'price'
       ? canonicalCandleToDisplayBar(candle, 'price')
       : valuations.get(`${candle.start}:${candle.revision}`);
+  };
   /** The newest candle the feed knows that starts before `start` in this interval (a drawn one wins a tie). */
   function knownBefore(interval: string, start: number): CanonicalCandle | undefined {
     let found: CanonicalCandle | undefined;
@@ -1451,12 +1459,23 @@ export function createReplayUdfDatafeed(
     const previous = isMark(candle) ? undefined : knownBefore(candle.interval, Date.parse(candle.start));
     if (previous) return display(previous)?.close;
     if (!starting || seriesFirst.get(candle.interval) !== candle.start) return undefined;
-    const reference = mode === 'mcap' ? starting.valuation : starting.price;
+    const reference = displayMode === 'mcap' ? starting.valuation : starting.price;
     try {
       return displayRatio(reference.numerator, reference.denominator);
     } catch {
       return undefined;
     }
+  }
+  function displayBars(items: CanonicalCandle[]) {
+    let previous: Bar | undefined;
+    return items.map((candle) => {
+      const bar = display(candle);
+      if (!bar)
+        throw new Error('Historical total supply valuation unavailable for candle revision');
+      const open = previous && !isMark(candle) ? previous.close : openingValue(candle);
+      previous = bar;
+      return markClose(candle, continuousBar(bar, open));
+    });
   }
   /** The bar handed to the chart for `candle`: it opens at the close of the candle before it. */
   function drawn(candle: CanonicalCandle): Bar | undefined {
@@ -2414,6 +2433,30 @@ export function createReplayUdfDatafeed(
     },
     ...metadata,
     priceFormatter: chartFormatter(mode, currentQuote),
+    formatterFor: (unit: ChartMode) => chartFormatter(unit, () => chartQuote(currentStats(), unit)),
+    retarget(guid: string, tick: (bar: Bar) => void) {
+      const sub = subscriptions.get(guid);
+      if (sub) sub.tick = tick;
+    },
+    selectDisplay(unit: ChartMode, verified?: CanonicalSupply) {
+      if (unit === 'mcap' && !verified) throw new Error('Market cap requires verified supply');
+      displayMode = unit;
+      displaySupply = unit === 'mcap' ? verified : undefined;
+      for (const sub of subscriptions.values()) sub.lastBarKey = '';
+    },
+    canonicalWindow(resolution: string) {
+      const interval = resolutionToWsTimeframe(resolution);
+      return new Map([...visibleCandles].filter(([, candle]) => candle.interval === interval));
+    },
+    heldBars(held: Map<string, CanonicalCandle>, resolution: string, to: number) {
+      const interval = resolutionToWsTimeframe(resolution);
+      const latest = new Map(held);
+      for (const [key, candle] of visibleCandles)
+        if (candle.interval === interval) latest.set(key, candle);
+      return displayBars([...latest.values()]
+        .filter(candle => candle.interval === interval && Date.parse(candle.start) < to * 1000)
+        .sort((a, b) => Date.parse(a.start) - Date.parse(b.start)));
+    },
     setSnapshotStats(stats: V2ContractTypes['PoolStats'] | null) {
       snapshotStats = stats;
       if (!marketState?.stats) refreshQuote();
@@ -2489,15 +2532,7 @@ export function createReplayUdfDatafeed(
           }
           if (disposed || controller.signal.aborted) return;
           historyError = undefined;
-          let previous: Bar | undefined;
-          const bars = page.items.map((candle) => {
-            const bar = display(candle);
-            if (!bar)
-              throw new Error('Historical total supply valuation unavailable for candle revision');
-            const open = previous && !isMark(candle) ? previous.close : openingValue(candle);
-            previous = bar;
-            return markClose(candle, continuousBar(bar, open));
-          });
+          const bars = displayBars(page.items);
           for (const sub of owners)
             if (current(sub)) {
               for (const candle of page.items) applyCandle(sub, candle, false);
