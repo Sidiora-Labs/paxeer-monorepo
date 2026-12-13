@@ -314,7 +314,9 @@ export function chartCssProperties(palette: ChartPalette): Record<string, string
     '--tv-color-toolbar-toggle-button-background-active-hover': palette.barChosen,
     '--sl-chart-surface': palette.surface,
     '--sl-chart-hairline': palette.hairline,
-    '--sl-chart-legend-text': palette.legendText,
+    '--sl-chart-legend-text': palette.legendText?.trim() && !/var\(/i.test(palette.legendText)
+      ? palette.legendText
+      : '#a6a6b0',
     '--sl-chart-bar-text': palette.barText,
     '--sl-chart-bar-text-active': palette.barTextActive,
     '--sl-chart-bar-chosen': palette.barChosen,
@@ -746,13 +748,22 @@ export default function TvChart({
     if (!datafeed || !loaded || !constructor) return;
     let active = true;
     const startInterval = intervalRef.current;
-    datafeed.unsubscribeBars('accessible-chart');
-    accessibleIntervalRef.current = null;
+    if (!market?.subscribeCandles) {
+      datafeed.unsubscribeBars('accessible-chart');
+      accessibleIntervalRef.current = null;
+    }
     chartReadyRef.current = false;
     setError(null);
 
     const container = containerRef.current;
     let ownedWidget: IChartingLibraryWidget | null = null;
+    const reloadVisibleHistory = () => {
+      if (document.visibilityState === 'visible' && chartReadyRef.current) {
+        datafeed.resetVisibleHistory();
+        widgetRef.current?.activeChart().resetData();
+      }
+    };
+    document.addEventListener('visibilitychange', reloadVisibleHistory);
     let frame: HTMLIFrameElement | null = null;
     let onFrameLoad: (() => void) | undefined;
     const removeWidget = () => {
@@ -923,6 +934,7 @@ export default function TvChart({
 
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', reloadVisibleHistory);
       resize?.disconnect();
       if (widgetRef.current && chartReadyRef.current) {
         try {
@@ -979,6 +991,13 @@ export default function TvChart({
       datafeedRef.current?.selectResolution(interval);
     }
     valuationContextRef.current = context;
+    // The price list lives for the chart's lifetime, even when the widget
+    // releases its listener between history requests. The shared stream
+    // sends each topic once regardless of the number of listeners.
+    if (market?.subscribeCandles && accessibleIntervalRef.current !== interval) {
+      datafeedRef.current?.subscribeBars({}, interval, () => {}, 'accessible-chart');
+      accessibleIntervalRef.current = interval;
+    }
     const widget = widgetRef.current;
     if (widget && chartReadyRef.current) {
       const chart = widget.activeChart();
@@ -997,7 +1016,7 @@ export default function TvChart({
       return;
     datafeed.subscribeBars({}, interval, () => {}, 'accessible-chart');
     accessibleIntervalRef.current = interval;
-  }, [interval, mode, loaded, accessibleGeneration]);
+  }, [interval, mode, loaded, accessibleGeneration, market, poolAddress, feedSupply, retryGeneration]);
 
   useEffect(() => {
     const palette = readChartPalette();

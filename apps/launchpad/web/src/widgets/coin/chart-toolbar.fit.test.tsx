@@ -67,7 +67,8 @@ async function measure(markup: string, viewport: number, column: number) {
         label: label?.textContent ?? null, labelClipped: label ? label.scrollWidth > label.clientWidth : null,
         retry: box(retry), retryDisplay: getComputedStyle(retry).display, retryClipped: retryText.scrollWidth > retryText.clientWidth,
         retryInert: retry.hasAttribute('inert'), retryHidden: retry.getAttribute('aria-hidden'),
-        // The controls may scroll inside their own line; that line ends inside the row.
+        controlsFit: [...toolbar.querySelectorAll('[role="radiogroup"]')].every(group =>
+          box(group).left >= box(toolbar).left && box(group).right <= box(toolbar).right),
         controlsInside: (() => { const controls = toolbar.querySelector('[data-chart-controls]'); return controls !== null && controls.getBoundingClientRect().right <= toolbar.getBoundingClientRect().right + 0.5; })(),
       };
     });
@@ -96,6 +97,7 @@ describe('chart toolbar late status fit', () => {
       expect(seen.retry.top, where).toBeGreaterThanOrEqual(seen.row.top - 0.5);
       expect(seen.retry.bottom, where).toBeLessThanOrEqual(seen.row.bottom + 0.5);
       expect(seen.controlsInside, where).toBe(true);
+      if (viewport === 390) expect(seen.controlsFit, where).toBe(true);
     }
   }, 120_000);
 
