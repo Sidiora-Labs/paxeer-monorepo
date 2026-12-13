@@ -392,6 +392,9 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 }
 
 type ConsumeHooks struct {
+	// BeforeCommit may fence an external source after all delivery checks,
+	// including on duplicates. An error rolls back the entire delivery.
+	BeforeCommit func(context.Context, pgx.Tx) error
 	// AfterCommit runs only for a new effect, before the broker ACK.
 	AfterCommit func()
 	Guard       func(context.Context, pgx.Tx, Envelope) (GuardedPosition, error)
@@ -547,6 +550,11 @@ func (s *Store) ConsumeOrdered(ctx context.Context, consumer, generation, subjec
 			}
 			if fenceErr := partitions.verifyCommitTx(ctx, tx, g); fenceErr != nil {
 				return fenceErr
+			}
+			if h.BeforeCommit != nil {
+				if err := h.BeforeCommit(ctx, tx); err != nil {
+					return err
+				}
 			}
 			return tx.Commit(ctx)
 		}()

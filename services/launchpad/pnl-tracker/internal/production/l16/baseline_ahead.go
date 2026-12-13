@@ -3,10 +3,12 @@ package l16
 import (
 	"context"
 	"errors"
+	"os"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/consumerhealth"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/jackc/pgx/v5"
 )
@@ -77,6 +79,10 @@ type BaselineAhead struct {
 	batch            int
 	refused          map[string]struct{}
 	order            []string
+	freshness        canonicalsource.Config
+	retries          map[string]baselineRetry
+	loop             baselineRetry
+	now              func() time.Time
 }
 
 func NewBaselineAhead(primary, archive *BaselineAuthority, batch int) (*BaselineAhead, error) {
@@ -86,7 +92,40 @@ func NewBaselineAhead(primary, archive *BaselineAuthority, batch int) (*Baseline
 	if primary.pool != archive.pool || primary.schema != archive.schema || primary.sourceStream != archive.sourceStream || primary.consumerID != archive.consumerID || primary.generation != archive.generation || primary.owner != archive.owner || primary.projectionVersion != archive.projectionVersion || primary.factory != archive.factory || primary.epochGuard == nil || archive.epochGuard == nil {
 		return nil, errors.New("baseline ahead: authorities must share one bound identity")
 	}
-	return &BaselineAhead{primary: primary, archive: archive, batch: batch, refused: map[string]struct{}{}}, nil
+	freshness, err := canonicalsource.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	return &BaselineAhead{primary: primary, archive: archive, batch: min(batch, MaxBaselinePairs), freshness: freshness, retries: make(map[string]baselineRetry), now: time.Now, refused: map[string]struct{}{}}, nil
+}
+
+// A pass never loops over a fence change's entire wallet/token product.
+const MaxBaselinePairs = 2
+
+type baselineRetry struct {
+	delay time.Duration
+	until time.Time
+}
+
+func (r baselineRetry) next(now time.Time) baselineRetry {
+	delay := min(30*time.Second, max(500*time.Millisecond, r.delay*2))
+	return baselineRetry{delay, now.Add(delay)}
+}
+
+// NextDelay lets the worker sleep instead of waking to poll a cooled pair.
+func (b *BaselineAhead) NextDelay() time.Duration {
+	return max(250*time.Millisecond, b.loop.until.Sub(b.now()))
+}
+
+func (b *BaselineAhead) checkSource(ctx context.Context) error {
+	fresh, err := canonicalsource.Read(ctx, b.primary.pool, b.primary.sourceStream, b.freshness)
+	if err != nil {
+		return err
+	}
+	if fresh.State != canonicalsource.StateCurrent {
+		return consumerhealth.SourceError(fresh)
+	}
+	return nil
 }
 
 type baselineCandidate struct {
@@ -101,6 +140,12 @@ func (b *BaselineAhead) candidates(ctx context.Context) ([]baselineCandidate, er
 	a := b.primary
 	refused := make([]string, 0, len(b.order))
 	refused = append(refused, b.order...)
+	now := b.now()
+	for key, r := range b.retries {
+		if now.Before(r.until) {
+			refused = append(refused, key)
+		}
+	}
 	rows, err := a.pool.Query(ctx, baselineCandidatesQuery(a), a.sourceStream, a.consumerID, a.generation, int64(BaselineAheadWindowBlocks), refused, b.batch, int64(BaselineAheadFillWindowBlocks))
 	if err != nil {
 		return nil, err
@@ -166,60 +211,75 @@ func (b *BaselineAhead) refuse(key string) {
 	b.order = append(b.order, key)
 }
 
-// RunOnce binds up to one batch of pending pairs to the current source lease
-// and returns how many baselines it issued. A pair whose creation facts refuse
-// a fresh baseline is remembered; a lease change, an incomplete canonical
-// range or an unavailable node leaves the pair for the next tick.
-func (b *BaselineAhead) RunOnce(ctx context.Context) (int, error) {
+// RunOnce runs a single bounded pass. Excluding cooling pairs in SQL allows
+// other pairs to advance even when the most urgent one cannot be served.
+func (b *BaselineAhead) RunOnce(ctx context.Context) (issued int, result error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	if b.now().Before(b.loop.until) {
+		return 0, nil
+	}
+	retry := false
+	defer func() {
+		if issued == 0 && (retry || result != nil) {
+			b.loop = b.loop.next(b.now())
+		} else {
+			b.loop = baselineRetry{}
+		}
+	}()
+	if err := b.checkSource(ctx); err != nil {
+		return 0, err
+	}
 	pending, err := b.candidates(ctx)
 	if err != nil {
 		return 0, err
 	}
-	issued := 0
 	var failures []error
 	for _, c := range pending {
-		if ctx.Err() != nil {
-			return issued, ctx.Err()
+		if err = b.checkSource(ctx); err != nil {
+			return issued, err
 		}
 		key := "125:" + c.wallet + ":" + c.token
 		_, err = b.primary.Capture(ctx, c.wallet, c.token)
 		if err != nil && !errors.Is(err, ErrBaselineUnavailable) && !errors.Is(err, delivery.ErrLease) && !errors.Is(err, delivery.ErrGap) && !errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
+			if e := b.checkSource(ctx); e != nil {
+				return issued, e
+			}
 			_, err = b.archive.Capture(ctx, c.wallet, c.token)
 		}
+		prev := b.retries[key]
+		delete(b.retries, key)
 		switch {
 		case err == nil:
 			issued++
 		case errors.Is(err, ErrBaselineUnavailable) || errors.Is(err, pgx.ErrNoRows):
 			b.refuse(key)
-		case errors.Is(err, delivery.ErrLease) || errors.Is(err, delivery.ErrGap):
-			// The indexer fence moved or the creation block is not yet
-			// canonically complete: retried against the next lease.
 		case errors.Is(err, delivery.ErrIntegrity):
 			b.refuse(key)
 			failures = append(failures, errors.New(key+": "+err.Error()))
 		default:
-			failures = append(failures, errors.New(key+": "+err.Error()))
+			retry = true
+			if len(b.retries) >= baselineAheadRefusalCap {
+				for old := range b.retries {
+					delete(b.retries, old)
+					break
+				}
+			}
+			b.retries[key] = prev.next(b.now())
+			if !errors.Is(err, delivery.ErrLease) && !errors.Is(err, delivery.ErrGap) {
+				failures = append(failures, errors.New(key+": "+err.Error()))
+			}
+		}
+		if errors.Is(err, delivery.ErrLease) {
+			break
 		}
 	}
-	if len(failures) > 0 {
-		msgs := make([]string, 0, len(failures))
-		for _, f := range failures {
-			msgs = append(msgs, f.Error())
-		}
-		return issued, errors.New("baseline ahead: " + strings.Join(msgs, "; "))
-	}
-	return issued, nil
+	return issued, errors.Join(failures...)
 }
 
-// Drain runs RunOnce until a tick issues nothing (bounded by ctx), so a new
-// source epoch rebinds every open partition promptly.
+// Drain yields to the indexer between batches, even on a full backlog.
 func (b *BaselineAhead) Drain(ctx context.Context) error {
-	for {
-		bounded, cancel := context.WithTimeout(ctx, 5*time.Minute)
-		n, err := b.RunOnce(bounded)
-		cancel()
-		if err != nil || n == 0 {
-			return err
-		}
-	}
+	_, err := b.RunOnce(ctx)
+	return err
 }

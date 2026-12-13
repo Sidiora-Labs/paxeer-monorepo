@@ -64,7 +64,7 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 	if _, err = tx.Exec(bounded, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, partition); err != nil {
 		return snapshot, err
 	}
-	owner, epoch, err := a.sourceLease(bounded, tx)
+	owner, epoch, err := a.observeSourceLease(bounded, tx)
 	if err != nil {
 		return snapshot, err
 	}
@@ -293,6 +293,9 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 		if _, err = tx.Exec(bounded, `INSERT INTO `+a.table("inventory_l16_quarantine_v2")+` (generation,partition,height,block_hash,reason,payload) VALUES ($1,$2,$3,$4,'dual_node_or_inventory_parity',$5) ON CONFLICT DO NOTHING`, a.generation, partition, end, endHash, payload); err != nil {
 			return snapshot, err
 		}
+		if err = a.fenceSourceLease(bounded, tx, owner, epoch); err != nil {
+			return snapshot, err
+		}
 		return snapshot, ErrParity
 	}
 	endHeader, err := a.rpc.HeaderByHash(bounded, common.HexToHash(endHash))
@@ -346,17 +349,13 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 	}
 	input, _ := json.Marshal(records)
 	snapshot.InputDigest = delivery.Hash(input)
-	finalOwner, finalEpoch, err := a.sourceLease(bounded, tx)
-	if err != nil {
-		return snapshot, err
-	}
-	if finalOwner != owner || finalEpoch != epoch {
-		return snapshot, delivery.ErrLease
-	}
 	if err = s.livePersistReplayTx(bounded, tx, snapshot, records); err != nil {
 		return snapshot, err
 	}
 	if err = a.epochGuard(bounded, tx); err != nil {
+		return snapshot, err
+	}
+	if err = a.fenceSourceLease(bounded, tx, owner, epoch); err != nil {
 		return snapshot, err
 	}
 	return snapshot, nil
@@ -1428,6 +1427,9 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 				if e = a.epochGuard(bounded, tx); e != nil {
 					return false, e
 				}
+				if e = a.fenceSourceLease(bounded, tx, owner, epoch); e != nil {
+					return false, e
+				}
 				if e = tx.Commit(bounded); e != nil {
 					return false, e
 				}
@@ -1472,9 +1474,6 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 	if !accepted {
 		return false, delivery.ErrIntegrity
 	}
-	if e = a.fenceSourceLease(bounded, tx, owner, epoch); e != nil {
-		return false, e
-	}
 	if _, e = tx.Exec(bounded, `INSERT INTO inventory_l16_live_commits_v1 (generation,wallet,source_stream,height,block_hash,source_owner,source_epoch,release_digest,input_digest,snapshot_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, a.generation, p.Wallet, a.sourceStream, head, headHash, owner, epoch, w.service.release, source, summary.SnapshotID); e != nil {
 		return false, e
 	}
@@ -1486,6 +1485,9 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 		return false, auth.ErrScopeDenied
 	}
 	if e = a.epochGuard(bounded, tx); e != nil {
+		return false, e
+	}
+	if e = a.fenceSourceLease(bounded, tx, owner, epoch); e != nil {
 		return false, e
 	}
 	return true, tx.Commit(bounded)

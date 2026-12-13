@@ -106,7 +106,7 @@ func (s *Service) rebuild(ctx context.Context, wallet, token string, end int64, 
 	if quarantined {
 		return snapshot, ErrParity
 	}
-	owner, epoch, err := a.sourceLease(bounded, tx)
+	owner, epoch, err := a.observeSourceLease(bounded, tx)
 	if err != nil {
 		return snapshot, err
 	}
@@ -303,6 +303,9 @@ func (s *Service) rebuild(ctx context.Context, wallet, token string, end int64, 
 		if err = a.epochGuard(bounded, tx); err != nil {
 			return snapshot, err
 		}
+		if err = a.fenceSourceLease(bounded, tx, owner, epoch); err != nil {
+			return snapshot, err
+		}
 		if err = tx.Commit(bounded); err != nil {
 			return snapshot, err
 		}
@@ -359,17 +362,13 @@ func (s *Service) rebuild(ctx context.Context, wallet, token string, end int64, 
 	}
 	input, _ := json.Marshal(records)
 	snapshot.InputDigest = delivery.Hash(input)
-	finalOwner, finalEpoch, err := a.sourceLease(bounded, tx)
-	if err != nil {
-		return snapshot, err
-	}
-	if finalOwner != owner || finalEpoch != epoch {
-		return snapshot, delivery.ErrLease
-	}
 	if err = s.persistReplayTx(bounded, tx, snapshot, records); err != nil {
 		return snapshot, err
 	}
 	if err = a.epochGuard(bounded, tx); err != nil {
+		return snapshot, err
+	}
+	if err = a.fenceSourceLease(bounded, tx, owner, epoch); err != nil {
 		return snapshot, err
 	}
 	if err = tx.Commit(bounded); err != nil {
