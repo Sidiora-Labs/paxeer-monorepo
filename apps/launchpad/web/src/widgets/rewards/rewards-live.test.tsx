@@ -100,6 +100,7 @@ test.each(['confirm', 'cancel'])('mounted Claim with recording wallet: %s', asyn
       await vi.waitFor(()=>expect(wake).toHaveBeenCalledOnce());
     });
     expect(element.querySelector('[data-claim-state="confirmed"]')).toBeTruthy();
+    expect(element.querySelector('[data-claim-state="confirmed"]')?.textContent?.match(/Claimed!/g)).toHaveLength(1);
     expect(fixture.requests).toHaveLength(1);
     expect(fixture.provider.requests.filter(r=>r.method==='eth_sendTransaction')).toHaveLength(1);
     expect(fixture.provider.requests.filter(r=>r.method==='personal_sign')).toHaveLength(0);

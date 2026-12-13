@@ -48,6 +48,7 @@ export default function WatchlistModule() {
         </section>
       ) : (
         <ExploreView
+          phoneGrid
           rows={rows}
           loading={loading}
           hasMore={false}
