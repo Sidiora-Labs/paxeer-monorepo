@@ -61,6 +61,7 @@ const server = createServer((request, response) => {
     if (method === 'DELETE' && url === `/v2/auth/sessions/${sessionId}`) return request.headers.authorization === `Bearer ${access}` ? reply(204) : reply(401, { code: 'AUTH_REQUIRED' });
     if (method === 'PUT' && url.startsWith('/v1/me/watchlist/')) {
       const encoded = String(request.headers['x-kindle-operation'] ?? '');
+      if (!encoded) return reply(403, { code: 'SCOPE_DENIED' });
       const decoded = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as { path: string; bodyHash: string; action: string };
       const signed = await verifyMessage({ address: owner.address, message: `KindleLaunch signed operation v2\n${Buffer.from(encoded, 'base64url').toString('utf8')}`, signature: String(request.headers['x-kindle-operation-signature']) as `0x${string}` });
       if (request.headers.authorization !== `Bearer ${access}` || !signed || decoded.path !== url || decoded.action !== 'watchlist.update' || decoded.bodyHash !== createHash('sha256').update(body).digest('hex')) return reply(403, { code: 'SCOPE_DENIED' });
@@ -105,6 +106,12 @@ describe('same-origin gateway sign-in', () => {
     const pool = '0xce20da50f92d21d8bee497910c782e9aa25b6263';
     await expect(transport.putWatch(pool, 'mutation-1')).resolves.toMatchObject({ data: { item: { poolAddress: pool } } });
 
+    const writes = () => seen.filter(entry => entry.method === 'PUT');
+    expect(writes().map(entry => !!entry.headers['x-kindle-operation'])).toEqual([false, true]);
+    expect(writes()[0].headers['x-csrf-token']).toBe(csrf);
+    expect(writes()[1].headers['idempotency-key']).toBe(writes()[0].headers['idempotency-key']);
+    await transport.putWatch(pool);
+    expect(writes().map(entry => !!entry.headers['x-kindle-operation'])).toEqual([false, true, true]);
     await transport.signOutAccount();
     expect(transport.accountSession()).toBeNull();
     const logout = seen.find(entry => entry.method === 'DELETE')!;
@@ -114,14 +121,14 @@ describe('same-origin gateway sign-in', () => {
     expect(seen.filter(entry => entry.url.startsWith('/v2/auth/')).map(entry => entry.headers.host)).toEqual(Array(4).fill(new URL(origin).host));
   });
 
-  it('refuses an owner write when the session has no wallet signer', async () => {
+  it('probes again on a new session and requires a signer only for an old server', async () => {
     const signal = new AbortController().signal;
     const challenge = await transport.loginChallenge(owner.address, signal);
     const login = await transport.loginProof(challenge.challengeId, me, await owner.signMessage({ message: challenge.message }), 'eoa_eip191', signal);
     transport.installAccountSession(login.data.session, login.data.accessToken, transport.accountEpoch());
     const before = seen.length;
     await expect(transport.putWatch('0xce20da50f92d21d8bee497910c782e9aa25b6263')).rejects.toMatchObject({ code: 'WALLET_SIGNATURE_REQUIRED' });
-    expect(seen.length).toBe(before);
+    expect(seen.length).toBe(before + 1);
     transport.clearAccountSession(false);
   });
 });

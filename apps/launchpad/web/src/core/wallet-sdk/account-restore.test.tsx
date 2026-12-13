@@ -208,11 +208,11 @@ it('does not refresh a guest with an authorized wallet', async () => {
   expect(calls).toHaveLength(0);
 });
 
-it('signs out when the connector scan finds no wallet', async () => {
+it('keeps the verified session without a signer when the scan finds no wallet', async () => {
   cookies();
   await mount(false, undefined, false);
-  expect(document.body.textContent).toContain('Sign in');
-  expect(accountSession()).toBeNull();
+  expect(document.querySelector('[data-account-avatar]')).toBeTruthy();
+  expect(accountSession()?.session.wallet).toBe(wallet);
   expect(calls).toEqual(['/v2/auth/sessions:refresh']);
   expect(sign).not.toHaveBeenCalled();
 });
@@ -237,6 +237,8 @@ it.each(['same', 'other', 'empty', 'error'])('publishes reads before a delayed %
     expect(accountSession()).toBe(original);
     expect(document.querySelector('output')?.dataset.waiting).toBe('false');
     expect(document.querySelector('[data-account-avatar]')).toBeTruthy();
+  } else if (outcome === 'empty' || outcome === 'error') {
+    expect(accountSession()).toBe(original);
   } else {
     expect(accountSession()).toBeNull();
     expect(original?.signal.aborted).toBe(true);

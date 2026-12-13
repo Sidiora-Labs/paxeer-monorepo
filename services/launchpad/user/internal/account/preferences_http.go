@@ -330,6 +330,7 @@ func ownerAction(method, path string) string {
 }
 
 func (h HTTP) GatewayHandler(assertions sharedauth.ServiceAssertionVerifier, resolver sharedauth.PostgresIdentityResolver, operations sharedauth.OperationAuthorizer) http.Handler {
+	var limit sessionWriteLimit
 	next := h.Handler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		bounded, cancel := context.WithTimeout(r.Context(), time.Second)
@@ -373,13 +374,28 @@ func (h HTTP) GatewayHandler(assertions sharedauth.ServiceAssertionVerifier, res
 			next.ServeHTTP(w, r)
 			return
 		}
+		action := ownerAction(r.Method, r.URL.Path)
+		if action != "" && strings.HasPrefix(r.URL.Path, "/v3/") && (h.Runtime == nil || !h.Runtime.ExtendedV3) {
+			WriteError(w, ErrDenied, requestID(r))
+			return
+		}
+		sessionWrite := sessionAction(action) && !hasOperation(r, operations.Transport)
+		probe := r
+		if sessionWrite {
+			var valid bool
+			probe, valid = csrfIdentityRequest(r)
+			if !valid {
+				WriteError(w, ErrDenied, requestID(r))
+				return
+			}
+		}
 		identity, e := resolver.Resolve(r.Context(), gateway)
 		if e == nil {
 			if h.Runtime == nil || h.Runtime.IdentityAuthority == nil {
 				e = errors.New("DEPENDENCY_UNAVAILABLE")
 			} else {
 				var authenticated sharedauth.IdentityPrincipal
-				authenticated, e = h.Runtime.IdentityAuthority.AuthenticateRequest(r.Context(), r)
+				authenticated, e = h.Runtime.IdentityAuthority.AuthenticateRequest(r.Context(), probe)
 				if e == nil && (authenticated.AccountID != identity.AccountID || authenticated.SessionID != identity.SessionID || authenticated.Wallet != identity.Wallet || authenticated.AuthEpoch != identity.AuthEpoch) {
 					e = ErrDenied
 				}
@@ -408,22 +424,27 @@ func (h HTTP) GatewayHandler(assertions sharedauth.ServiceAssertionVerifier, res
 			next.ServeHTTP(w, r)
 			return
 		}
-		action := ownerAction(r.Method, r.URL.Path)
 		if action == "" {
 			WriteError(w, ErrDenied, requestID(r))
 			return
 		}
 		requestOperations := operations
 		if strings.HasPrefix(r.URL.Path, "/v3/") {
-			if h.Runtime == nil || !h.Runtime.ExtendedV3 {
+			requestOperations.Policies, requestOperations.Routes = accountExtendedPoliciesV3()
+		}
+		var req sharedauth.OperationRequest
+		if action == "profile.update" && !strings.HasSuffix(r.URL.Path, "/"+identity.Wallet) {
+			WriteError(w, ErrDenied, requestID(r))
+			return
+		}
+		if !sessionWrite {
+			req, e = requestOperations.AuthorizeRequest(ctx, r, identity, action, identity.Wallet, body)
+			if e != nil {
 				WriteError(w, ErrDenied, requestID(r))
 				return
 			}
-			requestOperations.Policies, requestOperations.Routes = accountExtendedPoliciesV3()
 		}
-		req, e := requestOperations.AuthorizeRequest(ctx, r, identity, action, identity.Wallet, body)
-		if e != nil {
-			WriteError(w, ErrDenied, requestID(r))
+		if sessionAction(action) && !limit.allow(w, r, identity.SessionID) {
 			return
 		}
 		tx, e := h.Store.DB.Begin(ctx)
@@ -437,7 +458,8 @@ func (h HTTP) GatewayHandler(assertions sharedauth.ServiceAssertionVerifier, res
 			WriteError(w, identityBoundaryError(e), requestID(r))
 			return
 		}
-		output, _, e := requestOperations.ExecuteTx(ctx, tx, req, func(c context.Context, owned pgx.Tx, _ []byte) ([]byte, error) {
+		var replay bool
+		mutate := func(c context.Context, owned pgx.Tx, _ []byte) ([]byte, error) {
 			var key uuid.UUID
 			requiresKey := action == "device.register" || action == "device.revoke" || action == "account.export"
 			if requiresKey || r.Header.Get("Idempotency-Key") != "" {
@@ -457,6 +479,7 @@ func (h HTTP) GatewayHandler(assertions sharedauth.ServiceAssertionVerifier, res
 					if !bytes.Equal(digest, hash[:]) {
 						return nil, ErrIdempotency
 					}
+					replay = true
 					return result, nil
 				}
 				if e != nil && !errors.Is(e, pgx.ErrNoRows) {
@@ -482,7 +505,20 @@ func (h HTTP) GatewayHandler(assertions sharedauth.ServiceAssertionVerifier, res
 				}
 			}
 			return encoded, nil
-		})
+		}
+		var output []byte
+		if sessionWrite {
+			output, e = mutate(ctx, tx, body)
+			if e == nil && !replay {
+				e = sharedauth.AppendAudit(ctx, tx, requestOperations.Ledger.AuditKey, sharedauth.AuditEvent{
+					RequestID: gateway.TraceID, Actor: identity.Wallet, Action: action,
+					Result: "accepted", PolicyVersion: requestOperations.Policies.Version,
+					RequestDigest: sharedauth.RequestDigest(r.Method, r.URL.RequestURI(), body),
+				})
+			}
+		} else {
+			output, _, e = requestOperations.ExecuteTx(ctx, tx, req, mutate)
+		}
 		if e != nil {
 			var rejected *responseFailure
 			if errors.As(e, &rejected) {

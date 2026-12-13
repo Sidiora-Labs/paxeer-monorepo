@@ -3,7 +3,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { useAccountSession } from '@/widgets/profile/use-account-session';
 import { normalizeAddress } from '@/widgets/profile/account-disclosure';
 import { accountSession, subscribeAccount } from '@/widgets/profile/account-transport';
-import { dismissWatchOperation, mergeLocalWatchlist, mutateWatch, refreshWatchlist, retryWatchOperation, selectWatchScope, subscribeWatch, watchState } from '@/widgets/profile/watchlist-state';
+import { mergeLocalWatchlist, mutateWatch, refreshWatchlist, selectWatchScope, subscribeWatch, watchState } from '@/widgets/profile/watchlist-state';
 const empty: readonly string[] = [];
 export function useWatchlist() {
   const auth = useAccountSession();
@@ -19,7 +19,7 @@ export function useWatchlist() {
     if (channel) channel.onmessage = event => { if (event.data?.wallet?.toLowerCase() === accountSession()?.session.wallet.toLowerCase()) refresh(); };
     return () => { unsubscribe(); window.removeEventListener('focus', refresh); window.removeEventListener('online', refresh); window.removeEventListener('storage', refresh); channel?.close(); };
   }, [auth.session]);
-  const toggle = useCallback((poolAddress: string) => { void mutateWatch(poolAddress, !list.includes(normalizeAddress(poolAddress))).catch(() => undefined); }, [list]);
+  const toggle = useCallback((poolAddress: string) => { void mutateWatch(poolAddress, !watchState().list.includes(normalizeAddress(poolAddress))).catch(() => undefined); }, []);
   const check = useCallback((poolAddress: string) => list.includes(normalizeAddress(poolAddress)), [list]);
-  return { list, toggle, check, pending: matches ? state.pending : [], localMerge: matches && !!auth.session ? state.local : [], error: matches ? state.error : null, loading: state.loading, isLocal: !auth.session, refresh: refreshWatchlist, merge: mergeLocalWatchlist, retry: retryWatchOperation, dismiss: dismissWatchOperation };
+  return { list, toggle, check, pending: matches ? state.pending : [], localMerge: matches && !!auth.session ? state.local : [], error: matches ? state.error : null, loading: state.loading, isLocal: !auth.session, refresh: refreshWatchlist, merge: mergeLocalWatchlist };
 }

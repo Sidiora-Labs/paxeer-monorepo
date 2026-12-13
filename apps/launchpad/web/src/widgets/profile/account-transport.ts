@@ -72,8 +72,7 @@ function scheduleAccess(installed: AccountSession) {
 }
 /**
  * Installs the session the gateway returned from POST /v2/auth/sessions.
- * `signer` is the wallet that proved the login; owner writes are signed with
- * it (operation envelope v2), so a session without a signer is read-only.
+ * Keep the login signer for compatibility with envelope-only servers.
  */
 export function installAccountSession(session: Session, accessToken: string, expectedEpoch: number, signer: WalletMessageSigner | null = null, reads?: InitialReads) {
   if (expectedEpoch !== epoch) throw new Error('Authentication changed or expired');
@@ -244,23 +243,42 @@ async function signedAccountWrite<T>(path: string, method: OperationMethod, acti
   const signed = await signOperation({ actor: wallet, action, method, path, body }, { signMessage: message => signer.signMessage(wallet, message), assertCurrent: () => assertAccount(scope) });
   return accountRequest<T>(gatewayUrl(path), { method, headers: { ...headers, ...operationHeaders(signed), 'X-Request-ID': crypto.randomUUID() }, ...(body ? { body } : {}) }, scope);
 }
+// The previous user service returns 403 SCOPE_DENIED for an absent envelope.
+// Cache only a successful signed fallback, scoped to this installed session.
+const envelopeOnly = new WeakSet<AccountSession>();
+type SessionAction = 'watchlist.update' | 'watchlist.remove' | 'preferences.update' | 'profile.update';
+async function sessionAccountWrite<T>(path: string, method: OperationMethod, action: SessionAction, body: string, headers: Record<string, string>, scope: AccountSession): Promise<T> {
+  const signed = () => signedAccountWrite<T>(path, method, action, body, headers, scope);
+  if (envelopeOnly.has(scope)) return signed();
+  try {
+    return await accountRequest<T>(gatewayUrl(path), {
+      method, headers: { ...headers, 'X-CSRF-Token': csrfToken(), 'X-Request-ID': crypto.randomUUID() },
+      ...(body ? { body } : {}), redirect: 'error',
+    }, scope);
+  } catch (error) {
+    if (!(error instanceof AccountApiError && error.status === 403 && error.code === 'SCOPE_DENIED')) throw error;
+    const result = await signed();
+    envelopeOnly.add(scope);
+    return result;
+  }
+}
 /** GET /v2/profiles/{wallet} on the gateway (public; media/user is mTLS-only in production). */
 export async function publicProfile(wallet: string, signal?: AbortSignal) {
   return decode<ProfileGetResponse>(await fetchResponse(gatewayUrl(`/v2/profiles/${normalizeAddress(wallet)}`), signal));
 }
 export function patchProfile(wallet: string, body: ProfilePatchBody) {
   const path = `/v1/profiles/${normalizeAddress(wallet)}`;
-  return signedAccountWrite<ProfilePatchResponse>(path, 'PATCH', 'profile.update', JSON.stringify(body), { 'If-Match': `"${body.expectedRevision}"` }, requireAccount(wallet));
+  return sessionAccountWrite<ProfilePatchResponse>(path, 'PATCH', 'profile.update', JSON.stringify(body), { 'If-Match': `"${body.expectedRevision}"` }, requireAccount(wallet));
 }
 export function watchlistPage(cursor?: string) {
   const query = new URLSearchParams({ limit: '50' }); if (cursor) query.set('cursor', cursor);
   return accountRequest<WatchlistGetResponse>(gatewayUrl(`/v1/me/watchlist?${query}`));
 }
 export function putWatch(pool: string, mutationId?: string) {
-  return signedAccountWrite<WatchlistPutResponse>(`/v1/me/watchlist/${normalizeAddress(pool)}`, 'PUT', 'watchlist.update', JSON.stringify({ alertEnabled: false }), mutationId ? { 'Idempotency-Key': mutationId } : {}, requireAccount());
+  return sessionAccountWrite<WatchlistPutResponse>(`/v1/me/watchlist/${normalizeAddress(pool)}`, 'PUT', 'watchlist.update', JSON.stringify({ alertEnabled: false }), { 'Idempotency-Key': mutationId ?? crypto.randomUUID() }, requireAccount());
 }
 export function deleteWatch(pool: string, mutationId?: string) {
-  return signedAccountWrite<void>(`/v1/me/watchlist/${normalizeAddress(pool)}`, 'DELETE', 'watchlist.remove', '', mutationId ? { 'Idempotency-Key': mutationId } : {}, requireAccount());
+  return sessionAccountWrite<void>(`/v1/me/watchlist/${normalizeAddress(pool)}`, 'DELETE', 'watchlist.remove', '', { 'Idempotency-Key': mutationId ?? crypto.randomUUID() }, requireAccount());
 }
 
 export type ExtendedProfile = ConnectedExtendedProfileResponse['data']['profile'];
@@ -283,14 +301,14 @@ export async function editableExtendedProfile(wallet: string, signal?: AbortSign
   }
 }
 async function fetchResponse(url: string, signal?: AbortSignal) { return fetch(url, { signal, cache: 'no-store', credentials: 'omit' }); }
-export function saveExtendedProfile(wallet: string, body: ExtendedProfileBody) { return signedAccountWrite<ConnectedExtendedProfileResponse>(`/v3/profiles/${normalizeAddress(wallet)}`, 'PATCH', 'profile.update', JSON.stringify(body), { 'If-Match': `"${body.expectedRevision}"`, 'Idempotency-Key': crypto.randomUUID() }, requireAccount(wallet)); }
+export function saveExtendedProfile(wallet: string, body: ExtendedProfileBody) { return sessionAccountWrite<ConnectedExtendedProfileResponse>(`/v3/profiles/${normalizeAddress(wallet)}`, 'PATCH', 'profile.update', JSON.stringify(body), { 'If-Match': `"${body.expectedRevision}"`, 'Idempotency-Key': crypto.randomUUID() }, requireAccount(wallet)); }
 export interface AccountAsset {assetId:string;ownerWallet:string;sha256:string;mediaType:string;bytes:number;state:'uploading'|'quarantined'|'rejected'|'approved';publicUrl:string|null}
 export function uploadAccountAsset(wallet:string,id:string,file:File) { return accountRequest<AccountAsset>(gatewayUrl(`/v2/accounts/${normalizeAddress(wallet)}/assets/${id}`), {method:'PUT',headers:{'Content-Type':file.type,'Idempotency-Key':id},body:file}, requireAccount(wallet)); }
 export function readAccountAsset(wallet:string,id:string) { return accountRequest<AccountAsset>(gatewayUrl(`/v2/accounts/${normalizeAddress(wallet)}/assets/${id}`),{},requireAccount(wallet)); }
 export type AccountPreferences = ConnectedExtendedPreferencesResponse['data']['preferences'];
 export type Consent = ConnectedExtendedPreferencesResponse['data']['consents'][number];
 export function readPreferences() { return accountRequest<ConnectedExtendedPreferencesResponse>(gatewayUrl('/v3/me/preferences')); }
-export function savePreferences(body:ConnectedExtendedPreferencesBody) { return signedAccountWrite<ConnectedExtendedPreferencesResponse>('/v3/me/preferences', 'PATCH', 'preferences.update', JSON.stringify(body), { 'If-Match': `"${body.expectedRevision}"`, 'Idempotency-Key': crypto.randomUUID() }, requireAccount()); }
+export function savePreferences(body:ConnectedExtendedPreferencesBody) { return sessionAccountWrite<ConnectedExtendedPreferencesResponse>('/v3/me/preferences', 'PATCH', 'preferences.update', JSON.stringify(body), { 'If-Match': `"${body.expectedRevision}"`, 'Idempotency-Key': crypto.randomUUID() }, requireAccount()); }
 export interface SourceWatermark {chainId:string;height:string;blockHash:string;projectionRevision:string;observedAt:string;integrity:string}
 export interface TrackedPosition {positionId:string;chainId:string;wallet:string;tokenAddress:string;balanceRaw:string;knownQuantityRaw:string;unknownQuantityRaw:string;knownRemainingCostUsdlRaw:string;remainingCostUsdlRaw:string|null;realizedPnlRaw:string|null;knownRealizedSubtotalUsdlRaw:string;unrealizedPnlRaw:string|null;basisQuality:string;realizedBasisQuality:string;pricingQuality:string;markPrice:{baseAsset:{decimals:number|null};source:{observedAt:string}}|null;sourceWatermark:SourceWatermark}
 export interface TrackedSummary {wallet:string;pricedSubtotalUsdlRaw:string;completeValueUsdlRaw:string|null;realizedPnlRaw:string|null;knownRealizedSubtotalUsdlRaw:string;basisQuality:string;pricingQuality:string;unpricedAssetCount:number;positionCount:number;snapshotId:string;watermark:SourceWatermark}

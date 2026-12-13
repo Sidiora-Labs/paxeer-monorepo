@@ -85,9 +85,8 @@ function symbolLabel(symbol: string | null | undefined, fallback: string): strin
 /** Starred pools joined with their 24h change (IF_STATS_BATCH, complete baselines only) and metadata. */
 export function useWatchlistTicker(): TickerFeed {
   const rows = useWatchlistRows();
-  if (rows.loading) return { state: 'loading' };
+  if (rows.loading && !rows.pools.length) return { state: 'loading' };
   if (rows.pools.length === 0) return { state: 'ready', chips: [], emptyText: 'Star a coin to follow it here', emptyShort: 'Watchlist is empty' };
-  if (rows.stats.state === 'loading') return { state: 'loading' };
   const chips = rows.rows.map<TickerChip>(row => {
     const change = row.stats?.changeBaselineQuality === 'complete' ? bpsToPercent(row.stats.priceChangeBps24h) : null;
     return {

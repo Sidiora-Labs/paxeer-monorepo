@@ -85,10 +85,10 @@ export function AccountRecoveryProvider({ sessions, signer, failed, children }: 
   const [state, setState] = useState<Recovery>('pending');
   const attempt = useRef<{ epoch: number; work: ReturnType<typeof beginRecovery> } | null>(null);
 
-  // The initial disconnected snapshot precedes wagmi's mount scan. A transition
-  // back to disconnected is its answer, including an empty list or a failed scan.
+  // An initial reconnect scan can finish without a provider. Keep the
+  // refreshed session signerless, but still invalidate an actual disconnect.
   useLayoutEffect(() => config.subscribe(s => s.status, (next, previous) => {
-    if (next !== 'disconnected' || previous === 'disconnected') return;
+    if (next !== 'disconnected' || previous !== 'connected') return;
     if (attempt.current || accountSession()) {
       attempt.current?.work.cancel();
       attempt.current = null;
