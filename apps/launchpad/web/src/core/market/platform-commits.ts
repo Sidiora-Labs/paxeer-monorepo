@@ -22,8 +22,10 @@ export function followPlatformCommits(origin: string, operations: Operations, in
 
   let height = -1n;
   let block = '';
+  let statsArrived = false;
   let fallback: ReturnType<typeof setTimeout> | undefined;
   function read(target: string, targetHeight: bigint, retry: boolean) {
+    const startedBeforeStats = !statsArrived;
     async function refresh() {
       if (signal.aborted || block !== target) return;
       try {
@@ -35,7 +37,14 @@ export function followPlatformCommits(origin: string, operations: Operations, in
       // Legacy aggregation and the public stream commit independently. Never
       // mark a block as served by an older aggregate, even across tabs.
       if (response.watermark && BigInt(response.watermark.height) < targetHeight) {
-        if (retry) fallback = setTimeout(() => read(target, targetHeight, false), 400);
+        if (retry) {
+          // Stats can arrive while the first trade-triggered read is in flight.
+          if (startedBeforeStats && statsArrived) read(target, targetHeight, false);
+          else fallback = setTimeout(() => {
+            fallback = undefined;
+            read(target, targetHeight, false);
+          }, 400);
+        }
         return;
       }
       install(platformMetricsFromResponse(response));
@@ -44,11 +53,23 @@ export function followPlatformCommits(origin: string, operations: Operations, in
     const work = navigator.locks && storage ? navigator.locks.request(key, { signal }, refresh) : refresh();
     void work.catch(() => {});
   }
-  const unsubscribe = onMarketCommit(position => {
-    if (!position.blockHash || BigInt(position.height) < height || position.blockHash === block) return;
+  const unsubscribe = onMarketCommit((position, source) => {
+    if (!position.blockHash || BigInt(position.height) < height) return;
+    if (position.blockHash === block) {
+      if (source !== 'stats' || statsArrived) return;
+      statsArrived = true;
+      if (fallback !== undefined) {
+        clearTimeout(fallback);
+        fallback = undefined;
+        read(block, height, false);
+      }
+      return;
+    }
+    statsArrived = source === 'stats';
     height = BigInt(position.height);
     block = position.blockHash;
     clearTimeout(fallback);
+    fallback = undefined;
     read(block, height, true);
   });
   return () => {

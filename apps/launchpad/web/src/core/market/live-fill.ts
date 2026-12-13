@@ -132,21 +132,22 @@ export function onStreamTrade(listener: (trade: Trade) => void) {
   trades.add(listener);
   return () => { trades.delete(listener); };
 }
-const positions = new Set<(position: Trade['position']) => void>();
-export function onMarketCommit(listener: (position: Trade['position']) => void) {
+type CommitListener = (position: Trade['position'], source: 'trade' | 'stats') => void;
+const positions = new Set<CommitListener>();
+export function onMarketCommit(listener: CommitListener) {
   positions.add(listener);
   return () => { positions.delete(listener); };
 }
 export function observeMarketPayload(topic: string, payload: unknown) {
   if (!payload || typeof payload !== 'object') return;
   if (topic.startsWith('market.stats.') && 'sourceUpperPosition' in payload) {
-    for (const listener of positions) listener((payload as Stats).sourceUpperPosition);
+    for (const listener of positions) listener((payload as Stats).sourceUpperPosition, 'stats');
   }
   if (topic.startsWith('market.price.') && 'baseAsset' in payload) {
     for (const listener of prices) listener(payload as LiveFill['price']);
   }
   if (topic.startsWith('market.trades.') && 'position' in payload) {
-    for (const listener of positions) listener((payload as Trade).position);
+    for (const listener of positions) listener((payload as Trade).position, 'trade');
     for (const listener of trades) listener(payload as Trade);
   }
 }

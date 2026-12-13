@@ -45,3 +45,28 @@ it('shares one read for a committed block across tabs and ignores idle ticks and
     tabs.forEach(stop => stop());
   }
 });
+
+it.each(['during', 'after'])('wakes a stale footer read when stats arrive %s the first request', async timing => {
+  vi.useFakeTimers();
+  const response = v2Reads.responses.platform24h.body;
+  const call = vi.fn()
+    .mockResolvedValueOnce({ ...response, watermark: { height: '2' } })
+    .mockResolvedValue({ ...response, watermark: { height: '3' } });
+  const install = vi.fn();
+  const stop = followPlatformCommits('test', { call } as unknown as Operations, install);
+  try {
+    const position = { height: '3', blockHash: 'block3' };
+    observeMarketPayload('market.trades.pool', { position });
+    if (timing === 'after') await vi.advanceTimersByTimeAsync(10);
+    expect(call).toHaveBeenCalledOnce();
+    expect(install).not.toHaveBeenCalled();
+    observeMarketPayload('market.trades.pool', { position });
+    observeMarketPayload('market.stats.pool', { sourceUpperPosition: position });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(install).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(call).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+  }
+});
