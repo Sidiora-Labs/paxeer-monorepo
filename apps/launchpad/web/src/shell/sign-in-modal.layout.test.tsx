@@ -75,6 +75,7 @@ describe('sign-in dialog layout', () => {
     await settle();
     const header = slot('sign-in-header');
     expect(header).not.toBeNull();
+    expect(dialog().className).toContain('[&>div:last-child]:flex-auto');
     const tile = header!.querySelector<HTMLElement>('[data-slot="sign-in-mark"]');
     expect(tile).not.toBeNull();
     expect(tile!.className).toContain('size-12');

@@ -12,6 +12,8 @@ import { BrandMark } from './brand-logo';
  */
 export const SIGN_IN_FRAME_CLASS = [
   'relative',
+  // WebKit collapses a zero-basis scroller inside an auto-height dialog.
+  '[&>div:last-child]:flex-auto',
   '[&>div:first-of-type]:pointer-events-none [&>div:first-of-type]:absolute [&>div:first-of-type]:inset-x-0 [&>div:first-of-type]:top-0 [&>div:first-of-type]:z-[var(--sl-z-raised)]',
   '[&>div:first-of-type>div]:absolute [&>div:first-of-type_button]:pointer-events-auto',
 ].join(' ');

@@ -2,7 +2,7 @@ import {
   decodeFunctionData, encodeFunctionData, erc20Abi, isAddress, isHash, keccak256,
   maxUint256, parseAbi, stringToHex, type Address, type Hex,
 } from 'viem';
-import { CORE_DEPLOYMENT as deployment } from '@/core/network/deployment';
+import { CORE_DEPLOYMENT } from '@/core/network/deployment';
 import type { SigningSession, TxRequest } from './sdk';
 
 type Call = { to: Address; data: Hex };
@@ -30,12 +30,14 @@ const router = parseAbi([
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const invalid = () => Object.assign(new Error('Expected a Paxeer spending grant followed by one router action.'), { code: -32602 });
 
-function validate(calls: unknown): asserts calls is Pair {
+export type ApprovalDeployment = Readonly<{ router: Address; spender: Address; usdl: Address }>;
+
+function validate(calls: unknown, deployment: ApprovalDeployment): asserts calls is Pair {
   if (!Array.isArray(calls) || calls.length !== 2 || calls.some(call =>
     !call || Object.keys(call).some(key => key !== 'to' && key !== 'data') ||
     !isAddress(call.to, { strict: false }) || !/^0x(?:[\da-f]{2}){4,4096}$/i.test(call.data))) throw invalid();
   const [grant, action] = calls;
-  const spender = deployment.launchpadPrecompile;
+  const spender = deployment.spender;
   if (!same(action.to, deployment.router) || !same(grant.data, encodeFunctionData({
     abi: erc20Abi, functionName: 'approve', args: [spender, maxUint256],
   }))) throw invalid();
@@ -69,6 +71,9 @@ async function exclusive<T>(key: string, run: () => Promise<T>): Promise<T> {
 export function approvalBatches(
   rpc: Rpc,
   send: (tx: TxRequest, address: Address, binding: SigningSession) => Promise<Hex>,
+  deployment: ApprovalDeployment = {
+    router: CORE_DEPLOYMENT.router, spender: CORE_DEPLOYMENT.launchpadPrecompile, usdl: CORE_DEPLOYMENT.usdl,
+  },
 ) {
   const live = new Map<string, Signer>();
   const keyFor = ({ address, binding }: Signer) =>
@@ -83,7 +88,7 @@ export function approvalBatches(
     if (!batch || batch.id !== id || !Array.isArray(batch.hashes) || !batch.hashes.every(isHash) ||
         !Array.isArray(batch.receipts) || batch.hashes.length > 2 || batch.receipts.length > batch.hashes.length)
       throw new Error('Unknown wallet batch.');
-    validate(batch.calls);
+    validate(batch.calls, deployment);
     return batch;
   }
   async function dispatch(key: string, batch: Batch, signer: Signer) {
@@ -101,7 +106,7 @@ export function approvalBatches(
     save(key, batch);
   }
   async function start(calls: unknown, signer: Signer) {
-    validate(calls);
+    validate(calls, deployment);
     const key = keyFor(signer);
     return exclusive(key, async () => {
       signer.binding.assertCurrent();
@@ -137,7 +142,7 @@ export function approvalBatches(
         rpc('eth_getTransactionByHash', [hash]) as Promise<{from: string; to: string; input: string; hash: Hex; chainId: Hex}>,
         rpc('eth_getBlockByNumber', [receipt.blockNumber, false]) as Promise<{hash: Hex}>,
         rpc('eth_call', [{ to: grant.to, data: encodeFunctionData({ abi: erc20Abi, functionName: 'allowance',
-          args: [signer.address, deployment.launchpadPrecompile] }) }, receipt.blockNumber]),
+          args: [signer.address, deployment.spender] }) }, receipt.blockNumber]),
       ]);
       if (block?.hash !== receipt.blockHash || tx?.hash !== hash || Number(tx.chainId) !== 125 ||
           !same(tx.from, signer.address) || !same(tx.to, grant.to) || !same(tx.input, grant.data)) return;

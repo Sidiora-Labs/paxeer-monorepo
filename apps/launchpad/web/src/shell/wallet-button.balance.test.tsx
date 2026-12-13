@@ -16,6 +16,8 @@ import {
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { WalletRuntimeProvider } from '@/core/wallet-sdk/runtime';
 import { USDL_ADDRESS } from '@/core/network/contracts';
+import { TradeExecutionProvider } from '@/widgets/trading/transaction-controls/deployment-context';
+import { productionTradeDeployment, type TradeDeployment } from '@/widgets/trading/transaction-controls/providers';
 import { resolveAnvilBinary } from '@/core/test-anvil';
 import { clearAccountSession } from '@/widgets/profile/account-transport';
 import { clearNavigationSession, installNavigationSession, makeNavigationConfig, NAVIGATION_ACCOUNT } from './navigation-session.fixture';
@@ -149,7 +151,7 @@ afterAll(async () => {
   }
 });
 
-async function renderHeader(signedIn = true) {
+async function renderHeader(signedIn = true, deployment?: TradeDeployment) {
   await setBalance(36_357_687n);
   const config = makeNavigationConfig();
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -161,7 +163,9 @@ async function renderHeader(signedIn = true) {
     <WagmiProvider config={config}>
       <QueryClientProvider client={queries}>
         <PathnameContext.Provider value="/">
-          <WalletRuntimeProvider><WalletButton /></WalletRuntimeProvider>
+          <WalletRuntimeProvider>
+            <TradeExecutionProvider deployment={deployment}><WalletButton /></TradeExecutionProvider>
+          </WalletRuntimeProvider>
         </PathnameContext.Provider>
       </QueryClientProvider>
     </WagmiProvider>,
@@ -173,6 +177,15 @@ async function renderHeader(signedIn = true) {
   const figure = () => pill()?.querySelector('[data-balance-figure]')?.textContent;
   return { config, container, pill, figure };
 }
+
+test('the header reads the same USDL contract as the active trade panel', async () => {
+  const usdl = '0x1111111111111111111111111111111111111111';
+  const bytecode = await client().getCode({ address: USDL_ADDRESS });
+  await controls().setCode({ address: usdl, bytecode: bytecode! });
+  await controls().setStorageAt({ address: usdl, index: balanceSlot, value: toHex(25_000_000n, { size: 32 }) });
+  const { figure } = await renderHeader(true, { ...productionTradeDeployment, usdl });
+  await settle(() => figure() === '25.00');
+});
 
 async function pillShowsTheUsdlBalanceOfTheWallet() {
   const { figure } = await renderHeader();
