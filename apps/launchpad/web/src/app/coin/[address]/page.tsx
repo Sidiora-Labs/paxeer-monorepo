@@ -31,10 +31,12 @@ const FALLBACK_TITLE = 'Coin market';
 const NOT_FOUND_TITLE = 'Coin not found';
 
 /** The page's clients; the referrer carries the coin URL the visitor opened, query included. */
-function coinClients(origins: NonNullable<ReturnType<typeof backendConfiguration>['origins']>, referrer: string) {
-  const fetcher: typeof fetch = (input, init) => fetch(input, {
-    ...init, cache: 'no-store', referrer, referrerPolicy: 'strict-origin-when-cross-origin',
-  });
+function coinClients(origins: NonNullable<ReturnType<typeof backendConfiguration>['origins']>, referrer: string, waitForCreation = false) {
+  const fetcher: typeof fetch = (input, init) => {
+    const headers = new Headers(init?.headers);
+    if (waitForCreation) headers.set('Prefer', 'wait=1');
+    return fetch(input, { ...init, headers, cache: 'no-store', referrer, referrerPolicy: 'strict-origin-when-cross-origin' });
+  };
   const client = new SdkClient({
     apiOrigin: origins.data, identityOrigin: origins.gateway, mediaOrigin: origins.metadata,
     streamOrigin: origins.stream, approvedStreamOrigins: [origins.stream], production: process.env.NODE_ENV === 'production',
@@ -62,7 +64,7 @@ const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Pr
   try {
     const data = await queries.fetchQuery({
       queryKey: queryKeys.poolSnapshot(poolAddress),
-      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations }, signal, pool => {
+      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations, creationOperations: new Operations(coinClients(origins, referrer, true).client) }, signal, pool => {
         // Overlap these with metadata. The page awaits this same request-scoped promise.
         void readPanels(pool, referrer, true).catch(() => undefined);
       }),

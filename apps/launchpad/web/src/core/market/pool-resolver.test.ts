@@ -51,6 +51,24 @@ function harness(route: ReplayFallback | null = null) {
 }
 
 describe('pool resolver over served v2 routes', () => {
+  it('resolves the creation that commits after the initial detail miss', async () => {
+    let reads = 0;
+    const { deps } = harness((_method, url) => {
+      if (url.pathname === `/v2/pools/${pool}` && ++reads === 1) return { status: 404, body: envelope('NOT_FOUND') };
+    });
+    const snapshot = await resolvePoolSnapshot(pool, { ...deps, creationOperations: deps.operations });
+    expect(reads).toBe(2);
+    expect(snapshot.resolvedBy).toBe('detail');
+    expect(snapshot.stats?.poolAddress).toBe(pool);
+  });
+
+  it('does not wait for the address of an indexed token to become a pool', async () => {
+    const { deps, calls } = harness();
+    const snapshot = await resolvePoolSnapshot(token, { ...deps, creationOperations: deps.operations });
+    expect(snapshot.pool.poolAddress).toBe(pool);
+    expect(calls().filter(call => call === `GET /v2/pools/${token}`)).toHaveLength(1);
+  });
+
   it('reads IF_POOL_DETAIL and marks NOT_FOUND / a not-served pool unavailable instead of throwing', async () => {
     const { deps, calls } = harness();
     expect((await fetchPoolDetail(pool, deps)).value?.data.pool.tokenAddress).toBe(token);

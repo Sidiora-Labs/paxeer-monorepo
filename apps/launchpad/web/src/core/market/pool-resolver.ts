@@ -43,7 +43,7 @@ export type PoolRegistryReader = (pool: string, signal?: AbortSignal) => Promise
  * The resolver reads v2 routes through `operations`. `registry`, when given, is asked only after
  * pool detail and search both miss, to tell a coin the indexer has not reached from no coin.
  */
-export interface ResolverDeps { operations: Operations; registry?: PoolRegistryReader }
+export interface ResolverDeps { operations: Operations; registry?: PoolRegistryReader; creationOperations?: Operations }
 
 export class PoolNotFoundError extends Error {
   readonly code = 'POOL_NOT_FOUND';
@@ -149,6 +149,15 @@ export async function resolvePoolIdentity(input: string, deps: ResolverDeps, sig
     const resolved = await fetchPoolDetail(pool, deps, signal);
     if (resolved.value && marketAddress(resolved.value.data.pool.tokenAddress) !== candidate) throw new Error('Pool identity disagreement');
     return { identity: { chainId: '125', poolAddress: pool, tokenAddress: candidate }, detail: resolved.value, resolvedBy: 'search', detailUnavailable: resolved.unavailable };
+  }
+  // A just-mined pool may not be in the registry yet. Give the first server
+  // read one commit notification after ruling out an indexed token alias.
+  if (deps.creationOperations && (direct.unavailable?.status === 404 || direct.unavailable?.status === 503)) {
+    const committed = await fetchPoolDetail(candidate, { operations: deps.creationOperations }, signal);
+    if (committed.value) {
+      const row = committed.value.data.pool;
+      return { identity: { chainId: '125', poolAddress: candidate, tokenAddress: marketAddress(row.tokenAddress) }, detail: committed.value, resolvedBy: 'detail', detailUnavailable: null };
+    }
   }
   const byPool = await optional('IF_SEARCH', () => searchHit(candidate, 'pool', deps, signal));
   if (byPool.value) return { identity: { chainId: '125', poolAddress: candidate, tokenAddress: address(byPool.value.tokenAddress) as string }, detail: null, resolvedBy: 'search', detailUnavailable: direct.unavailable };

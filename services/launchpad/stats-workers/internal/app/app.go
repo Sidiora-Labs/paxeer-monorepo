@@ -356,10 +356,13 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		}
 		durablePublisher := projectionstats.DurablePublisher{Repository: repository, Publisher: publisher, Subject: d.Phase2.StatsSubject, Batch: d.Phase2.PublishBatch, AttemptTimeout: time.Duration(d.Phase2.PublishTimeoutSeconds) * time.Second}
 		jobs = append(jobs, statsRuntimeJob{name: "stats durable publisher", run: durablePublisher.Run})
+		var commits accountingCommits
 		expiry := projectionstats.ExpiryScheduler{Service: reads, Interval: time.Duration(d.Phase2.ExpiryIntervalSeconds) * time.Second, Windows: d.Phase2.Windows, Clock: time.Now}
 		runtimeHealth.set("canonical windows", errors.New("canonical windows awaiting initial refresh"))
 		jobs = append(jobs, statsRuntimeJob{name: "canonical window expiry", run: func(ctx context.Context) error {
-			return retryStatsJob(ctx, expiry.Interval, runtimeHealth, "canonical windows", func(ctx context.Context) error { return expiry.Refresh(ctx, time.Now().Unix()) })
+			return retryStatsJob(ctx, expiry.Interval, runtimeHealth, "canonical windows", func(ctx context.Context) error {
+				return commits.refresh(ctx, func(ctx context.Context) error { return expiry.Refresh(ctx, time.Now().Unix()) })
+			})
 		}})
 		runtimeHealth.set("transfer holders", errors.New("transfer holders awaiting canonical catchup"))
 		holderCursor := statsHolderCursor{}
@@ -426,15 +429,16 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 			default:
 			}
 		}
-		notify := func(ctx context.Context) {
+		notify := func(ctx context.Context, pool string) {
 			bounded, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 			defer cancel()
-			if err := rdb.Publish(bounded, "launchpad:market:committed:v1", "refresh").Err(); err != nil {
+			if err := rdb.Publish(bounded, "launchpad:market:committed:v1", pool).Err(); err != nil {
 				logger.Warn("ranking wake failed", slog.Any("error", err))
 				retryPending.Store(true)
 			}
 		}
 		accountingConsumer.OnCommit = func(pool, token string) {
+			commits.signal()
 			select {
 			case fast <- marketChange{pool, token}:
 			default:
@@ -453,7 +457,7 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 				if holderErr != nil {
 					logger.Warn("committed holder refresh deferred", slog.Any("error", holderErr))
 				}
-				return publicStats.RefreshPool(ctx, change.pool)
+				return commits.refresh(ctx, func(ctx context.Context) error { return publicStats.RefreshPool(ctx, change.pool) })
 			}, notify, requestRecovery)
 		}})
 		runtimeHealth.set("public market stats", errors.New("public market stats awaiting initial refresh"))
@@ -461,10 +465,15 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 
 			return retryStatsJobOn(ctx, recovery, time.Duration(cfg.PublicStatsIntervalMS)*time.Millisecond, runtimeHealth, "public market stats", func(ctx context.Context) error {
 				retry := retryPending.Swap(false)
-				result, err := publicStats.RefreshOnce(ctx, time.Now())
+				var result projectionstats.PublicStatsResult
+				err := commits.refresh(ctx, func(ctx context.Context) error {
+					var e error
+					result, e = publicStats.RefreshOnce(ctx, time.Now())
+					return e
+				})
 				if retry {
 					if err == nil && result.Pools > 0 {
-						notify(ctx)
+						notify(ctx, "refresh")
 					} else {
 						retryPending.Store(true)
 					}
@@ -1327,7 +1336,7 @@ func loggedStatsCheck(logger *slog.Logger, name string, check sharedhttp.Check) 
 
 type marketChange struct{ pool, token string }
 
-func refreshCommitted(ctx context.Context, changes <-chan marketChange, refresh func(context.Context, marketChange) error, notify func(context.Context), recoverRefresh func()) error {
+func refreshCommitted(ctx context.Context, changes <-chan marketChange, refresh func(context.Context, marketChange) error, notify func(context.Context, string), recoverRefresh func()) error {
 	for {
 		select {
 		case <-ctx.Done():
@@ -1341,7 +1350,7 @@ func refreshCommitted(ctx context.Context, changes <-chan marketChange, refresh 
 				recoverRefresh()
 				continue
 			}
-			notify(ctx)
+			notify(ctx, change.pool)
 		}
 	}
 }
