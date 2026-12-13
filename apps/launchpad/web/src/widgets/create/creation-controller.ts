@@ -210,13 +210,13 @@ export class CreationController {
       return null;
     return new File([stored.bytes], stored.name, { type: stored.type });
   }
-  private async notIndexed(response: Response) {
+  private async notIndexed(response: Response, code = 'not_found') {
     if (response.status !== 404) return false;
     try {
       const body = (await this.responseJSON(response, 8192)) as {
         error?: { code?: unknown };
       };
-      return body?.error?.code === 'not_found';
+      return body?.error?.code === code;
     } catch {
       return false;
     }
@@ -1323,71 +1323,82 @@ export class CreationController {
           throw new Error(
             `Publication status is unavailable (${prior.status}); no duplicate enqueue was sent.`,
           );
-        const authorityResponse = await fetch(
-          metadataApiUrl('/v3/metadata-publication-authority'),
-          {
-            headers,
-            signal: publicationSignal(account.signal),
-            credentials: 'omit',
-            cache: 'no-store',
-            redirect: 'error',
-          },
-        );
-        if (!authorityResponse.ok)
-          throw new Error(
-            'Metadata publication signing authority unavailable.',
-          );
-        const authority = (
-          (await this.responseJSON(authorityResponse, 8192)) as {
-            data?: Record<string, unknown>;
-          }
-        ).data;
-        if (
-          !authority ||
-          !Number.isFinite(Date.parse(String(authority.expiresAt))) ||
-          authority.schemaVersion !== 3 ||
-          authority.action !== 'metadata.publish' ||
-          typeof authority.environment !== 'string' ||
-          !/^[a-zA-Z0-9_.:-]{1,128}$/.test(authority.environment) ||
-          typeof authority.envelopeHeader !== 'string' ||
-          typeof authority.signatureHeader !== 'string' ||
-          !/^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(authority.envelopeHeader) ||
-          !/^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(authority.signatureHeader) ||
-          authority.envelopeHeader.toLowerCase() ===
-            authority.signatureHeader.toLowerCase() ||
-          [authority.envelopeHeader, authority.signatureHeader].some((value) =>
-            [
-              'authorization',
-              'content-type',
-              'idempotency-key',
-              'x-request-id',
-            ].includes(value.toLowerCase()),
-          ) ||
-          Date.parse(String(authority.expiresAt)) <= Date.now() ||
-          Date.parse(String(authority.expiresAt)) > Date.now() + 61000
-        )
-          throw new Error('Metadata publication signing authority is invalid.');
-        // The shared operation envelope signer (core/operation-envelope.ts) with the headers and environment the publication authority names.
-        const signed = await signOperation(
-          {
-            actor: attempt.creator,
-            action: 'metadata.publish',
-            method: 'POST',
-            path,
-            body: attempt.metadataPublicationBody,
-            version: 2,
-            environment: authority.environment,
-          },
-          {
-            signMessage: (message) => this.signMessage(message),
-            assertCurrent: () => {
-              assertAccount(account);
-              this.chain.scope(scope);
+        // A new creator publication has no previous job or revision. Never
+        // turn a refused session request into an automatic wallet prompt.
+        const first = prior.status === 404 &&
+          (JSON.parse(attempt.metadataPatch) as MetadataV2Patch).expectedRevision === '0';
+        let authorization: Record<string, string> = {};
+        if (!first) {
+          const authorityResponse = await fetch(
+            metadataApiUrl('/v3/metadata-publication-authority'),
+            {
+              headers,
+              signal: publicationSignal(account.signal),
+              credentials: 'omit',
+              cache: 'no-store',
+              redirect: 'error',
             },
-          },
-        );
-        const encoded = signed.encoded,
-          signature = signed.signature;
+          );
+          if (!authorityResponse.ok)
+            throw new Error(
+              'Metadata publication signing authority unavailable.',
+            );
+          const authority = (
+            (await this.responseJSON(authorityResponse, 8192)) as {
+              data?: Record<string, unknown>;
+            }
+          ).data;
+          if (
+            !authority ||
+            !Number.isFinite(Date.parse(String(authority.expiresAt))) ||
+            authority.schemaVersion !== 3 ||
+            authority.action !== 'metadata.publish' ||
+            typeof authority.environment !== 'string' ||
+            !/^[a-zA-Z0-9_.:-]{1,128}$/.test(authority.environment) ||
+            typeof authority.envelopeHeader !== 'string' ||
+            typeof authority.signatureHeader !== 'string' ||
+            !/^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(authority.envelopeHeader) ||
+            !/^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(authority.signatureHeader) ||
+            authority.envelopeHeader.toLowerCase() ===
+              authority.signatureHeader.toLowerCase() ||
+            [authority.envelopeHeader, authority.signatureHeader].some((value) =>
+              [
+                'authorization',
+                'content-type',
+                'idempotency-key',
+                'x-request-id',
+              ].includes(value.toLowerCase()),
+            ) ||
+            Date.parse(String(authority.expiresAt)) <= Date.now() ||
+            Date.parse(String(authority.expiresAt)) > Date.now() + 61000
+          )
+            throw new Error('Metadata publication signing authority is invalid.');
+          // The shared operation envelope signer (core/operation-envelope.ts) with the headers and environment the publication authority names.
+          const signed = await signOperation(
+            {
+              actor: attempt.creator,
+              action: 'metadata.publish',
+              method: 'POST',
+              path,
+              body: attempt.metadataPublicationBody,
+              version: 2,
+              environment: authority.environment,
+            },
+            {
+              signMessage: (message) => this.signMessage(message),
+              assertCurrent: () => {
+                assertAccount(account);
+                this.chain.scope(scope);
+              },
+            },
+          );
+          authorization = {
+            [authority.envelopeHeader]: signed.encoded,
+            [authority.signatureHeader]: signed.signature,
+          };
+        }
+        assertAccount(account);
+        this.chain.scope(scope);
         const response = await fetch(metadataApiUrl(path), {
           method: 'POST',
           body: attempt.metadataPublicationBody,
@@ -1396,8 +1407,7 @@ export class CreationController {
             'Content-Type': 'application/json',
             'Idempotency-Key': attempt.metadataOperationId!,
             'X-Request-ID': crypto.randomUUID(),
-            [authority.envelopeHeader]: encoded,
-            [authority.signatureHeader]: signature,
+            ...authorization,
           },
           signal: publicationSignal(account.signal),
           credentials: 'omit',
@@ -1405,8 +1415,14 @@ export class CreationController {
         });
         assertAccount(account);
         this.chain.scope(scope);
-        await this.publicationResponse(response, attempt);
-        return this.refreshPublication(intentId);
+        if (first && await this.notIndexed(response, 'coin_not_indexed'))
+          return this.awaitIndexing('metadata', attempt);
+        if (this.state.indexingPending === 'metadata') {
+          this.clearIndexing();
+          this.set({ indexingPending: undefined });
+        }
+        const state = await this.publicationResponse(response, attempt);
+        return state === 'published' ? attempt : this.refreshPublication(intentId);
       }),
     );
   }

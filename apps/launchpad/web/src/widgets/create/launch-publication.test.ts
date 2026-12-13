@@ -3,9 +3,9 @@ import type { CreationController } from './creation-controller';
 import type { LaunchAttempt } from './creation-storage';
 import { continuePublication } from './launch-publication';
 
-const auth = vi.hoisted(() => ({ wallet: '', notify: () => {} }));
+const auth = vi.hoisted(() => ({ wallet: '', expired: false, notify: () => {} }));
 vi.mock('../profile/account-transport', () => ({
-  accountSession: () => auth.wallet ? { session: { wallet: auth.wallet } } : null,
+  accountSession: () => auth.wallet ? { session: { wallet: auth.wallet, accessExpiresAt: new Date(Date.now() + (auth.expired ? -1000 : 60000)).toISOString() } } : null,
   subscribeAccount: (notify: () => void) => {
     auth.notify = notify;
     return () => { auth.notify = () => {}; };
@@ -38,6 +38,10 @@ test('waits for the creator session and scanner, then publishes once across a ro
   auth.notify();
   expect(controller.uploadLogo).not.toHaveBeenCalled();
   auth.wallet = 'Creator';
+  auth.expired = true;
+  auth.notify();
+  expect(controller.uploadLogo).not.toHaveBeenCalled();
+  auth.expired = false;
   auth.notify();
   expect(controller.uploadLogo).toHaveBeenCalledWith('one', image);
   controller.state.busy = true;

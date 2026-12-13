@@ -10,6 +10,7 @@ import type { ReceiptFacts } from './receipt-facts';
 type Launch = ReceiptFacts & {
   image?: File;
   launchedAt: number;
+  published?: boolean;
   message?: string;
   retry?: () => void;
 };
@@ -48,7 +49,7 @@ export function rememberLaunch(
     if (publication !== owner) return;
     update({ image });
     owner.stop = continuePublication(controller, attempt, image,
-      (message, retry) => update({ message, retry }));
+      (message, retry) => update({ message, retry, published: controller.state.publicationVerified }));
   };
   if (launch.image) start(launch.image);
   else void controller.storedImage(attempt).then(file => start(file ?? undefined));

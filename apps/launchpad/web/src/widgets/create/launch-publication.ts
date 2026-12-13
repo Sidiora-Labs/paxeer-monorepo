@@ -26,7 +26,8 @@ export function continuePublication(
       return;
     }
     const session = accountSession();
-    if (session?.session.wallet.toLowerCase() !== attempt.creator.toLowerCase()) {
+    if (!session || session.session.wallet.toLowerCase() !== attempt.creator.toLowerCase() ||
+        Date.parse(session.session.accessExpiresAt) <= Date.now()) {
       update('Sign in with the creator wallet to publish your image and details.');
       return;
     }
@@ -45,7 +46,7 @@ export function continuePublication(
       void controller.uploadLogo(id, image).catch(() => {});
     } else if (!triedPublish && !current.metadataEnqueuedAt) {
       triedPublish = true;
-      update('Confirm publication of your image and details in your wallet.');
+      update(message);
       void controller.publish(id).catch(() => {});
     } else {
       update(message, current.metadataEnqueuedAt ? undefined : retry);

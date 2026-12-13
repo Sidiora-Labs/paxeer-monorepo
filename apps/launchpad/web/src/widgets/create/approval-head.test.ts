@@ -1,6 +1,6 @@
 import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { EventEmitter, once } from 'node:events';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { maxUint256, type PublicClient, type WalletClient } from 'viem';
 import {
   ApprovalHeadWaitError,
@@ -137,8 +137,11 @@ async function approvalHeadExpiresWithLastReadError() {
     expect(error).toBeInstanceOf(ApprovalHeadWaitError);
     expect(error).not.toBeInstanceOf(KnownCapabilityAdmissionError);
     expect(reads.length).toBeGreaterThan(1);
-    expect(reads.at(-1)!.error).toBeInstanceOf(Error);
-    expect(error).toHaveProperty('cause', reads.at(-1)!.error);
+    // The deadline can abort a read before its promise settles. That
+    // cancellation is not a network failure preceding the deadline.
+    const lastFailure = reads.filter(read => read.error && read.error !== error).at(-1);
+    expect(lastFailure?.error).toBeInstanceOf(Error);
+    expect((error as ApprovalHeadWaitError).cause).toBe(lastFailure?.error);
   } finally {
     await fixture.close();
   }
@@ -305,3 +308,26 @@ test('approval head creation waits for the receipt block before refreshing the r
 test('approval head creation resets the review when the wait expires', { timeout: 90000 }, approvalHeadCreationResetsReviewAfterWaitExpires);
 test('approval head error copy precedes other rules and preserves wallet rejection', approvalHeadErrorCopyPrecedesOtherRules);
 test('approval head purchase reports approval when the head arrives or the wait expires', { timeout: 90000 }, approvalHeadPurchaseReportsApprovalInEitherCase);
+
+test('approval deadline preserves a completed failure during an outstanding read', async () => {
+  const fixture = await creationWireFixture();
+  const failure = new Error('Last completed head read');
+  vi.useFakeTimers();
+  try {
+    let reads = 0;
+    fixture.authority.network.committedHead = async () => {
+      reads++;
+      if (Date.now() < deadline - PAXEER_BLOCK_MS) throw failure;
+      return new Promise<never>(() => {});
+    };
+    const deadline = Date.now() + 60000;
+    const result = runtimeApprovalHeadWait(fixture.authority)(2n).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(reads).toBeGreaterThan(1);
+    expect(await result).toBeInstanceOf(ApprovalHeadWaitError);
+    expect((await result as ApprovalHeadWaitError).cause).toBe(failure);
+  } finally {
+    vi.useRealTimers();
+    await fixture.close();
+  }
+});

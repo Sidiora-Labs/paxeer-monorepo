@@ -1,11 +1,12 @@
 'use client';
 import { ReceiptMarket, FinishDetails, useLaunchReceipt } from '@/widgets/create/receipt-market';
 import { surfaceSpacing } from '@/app/presentation-tokens';
-import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import PremiumErrorBoundary from '@/ui/common/error-boundary';
 import { Hourglass, SearchX } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/core/query-keys';
 import { Button, EmptyState, Skeleton } from '@/ui/primitives';
 import { PoolNotFoundError, readPoolRegistry, registryFallback, type PoolRegistryReader } from '@/core/market/pool-resolver';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
@@ -138,6 +139,14 @@ export function CoinIndexing({ poolAddress, trading }: { poolAddress: string; tr
 /** Coin page: hot callouts column, main column (header, chart, tabs) and the right rail; stacks to a single column with the trade drawer on small screens. */
 export default function TokenMarketLayout({ poolAddress, initialStreams, initialRevenue, registry = readPoolRegistry }: { poolAddress: string; initialStreams?: InitialPoolStreams; initialRevenue?: InitialChainRevenue; registry?: PoolRegistryReader }) {
   const launch = useLaunchReceipt(poolAddress);
+  const cache = useQueryClient();
+  const publishedToken = launch?.published ? launch.token : undefined;
+  useEffect(() => {
+    if (!publishedToken) return;
+    // The header may have cached the empty logo while the worker was running.
+    void cache.invalidateQueries({ queryKey: queryKeys.tokenMetadata(publishedToken) });
+    void cache.invalidateQueries({ queryKey: queryKeys.poolSnapshot(poolAddress) });
+  }, [cache, poolAddress, publishedToken]);
   const snapshot = usePoolSnapshot(poolAddress);
   const data = snapshot.data ?? null;
   const pool = data?.pool.poolAddress ?? null;
@@ -156,18 +165,22 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const indexing = detailMiss && !!onChain.data;
   const registryPending = detailMiss && onChain.isPending;
   const notFound = detailMiss && !indexing && !registryPending;
-  const { refetch } = snapshot;
+  // useMarketQuery returns a new wrapper on every render. Keep the timer
+  // independent of live updates and publication progress.
+  const refetch = useRef(snapshot.refetch);
+  useEffect(() => { refetch.current = snapshot.refetch; }, [snapshot.refetch]);
+  const launchedAt = launch?.launchedAt;
   useEffect(() => {
-    if (launch && !pool) {
+    if (launchedAt !== undefined && !pool) {
       if (snapshot.isFetching || document.hidden || !detailMiss) return;
-      const delay = Date.now() - launch.launchedAt < 3000 ? 310 : INDEXING_RECHECK_MS;
-      const timer = setTimeout(() => { void refetch(); }, delay);
+      const delay = Date.now() - launchedAt < 60000 ? 310 : INDEXING_RECHECK_MS;
+      const timer = setTimeout(() => { void refetch.current(); }, delay);
       return () => clearTimeout(timer);
     }
     if (!indexing) return;
-    const timer = setInterval(() => { if (!document.hidden) void refetch(); }, INDEXING_RECHECK_MS);
+    const timer = setInterval(() => { if (!document.hidden) void refetch.current(); }, INDEXING_RECHECK_MS);
     return () => clearInterval(timer);
-  }, [indexing, refetch, launch, pool, snapshot.isFetching, detailMiss]);
+  }, [indexing, launchedAt, pool, snapshot.isFetching, detailMiss]);
   /**
    * One live session per coin page, keyed by the resolved pool. It starts only once resolution has
    * settled and never for a coin the resolver answered 404 for: an unknown address must not poll
