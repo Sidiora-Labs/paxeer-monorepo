@@ -119,7 +119,7 @@ export function useMarketMetadata(tokenAddress: string | null) {
  * no stream, no retries. The coin page passes it while the pool is unresolved and permanently
  * once the coin is known not to exist, so an unknown address issues no market traffic at all.
  */
-export function useMarketLive(address: string, options: { enabled?: boolean; poolDetail?: Pick<PoolSnapshot, 'stats' | 'generatedAt'> | null } = {}) {
+export function useMarketLive(address: string, options: { enabled?: boolean; chart?: boolean; poolDetail?: Pick<PoolSnapshot, 'stats' | 'generatedAt'> | null } = {}) {
   const enabled = options.enabled ?? true;
   const client = useMarketClient(); const pool = marketAddress(address);
   const session = useMemo(() => new MarketSession(client, pool, undefined, true), [client, pool]);
@@ -131,12 +131,13 @@ export function useMarketLive(address: string, options: { enabled?: boolean; poo
     if (!enabled) { session.close(); return; }
     const controller = new AbortController();
     const release = onReceipt(fill => session.receipt(fill));
+    if (options.chart) session.prepareChart(controller.signal);
     if (document.visibilityState === 'hidden') session.visibility(true);
     else void session.start(controller.signal);
     const visibility = () => { if (document.visibilityState === 'hidden') session.visibility(true); else void session.start(controller.signal); };
     document.addEventListener('visibilitychange', visibility);
     return () => { document.removeEventListener('visibilitychange', visibility); release(); controller.abort(); session.close(); };
-  }, [session, enabled]);
+  }, [session, enabled, options.chart]);
   const now = useMarketClock();
   return { session, state, freshness: session.status(now), now };
 }

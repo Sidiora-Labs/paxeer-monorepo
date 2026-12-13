@@ -57,7 +57,7 @@ export class ResourceRetryPace {
     while (!active && state && !state.immediate) {
       const remaining = state.next - this.now();
       if (remaining <= 0) break;
-      if (remaining > retryPaceHoldMs) throw state.error;
+      if (remaining > retryPaceHoldMs && (paceKey === key || rateLimitDelay(state.error) === null)) throw state.error;
       let gate = this.gates.get(paceKey);
       if (!gate) {
         gate = new Promise<void>(resolve => setTimeout(resolve, remaining)).finally(() => {
@@ -110,7 +110,10 @@ export class ResourceRetryPace {
           throw error;
         }
       },
-      retry: false,
+      // Candle ranges share a pace across cursors. Keep the original chart
+      // promise pending so the datafeed never receives a spurious empty page.
+      retry: (_, error) => paceKey !== key && rateLimitDelay(error) !== null,
+      retryDelay: (_, error) => rateLimitDelay(error) ?? 0,
       networkMode: 'always',
       staleTime: 0,
       gcTime: 5 * 60_000,
