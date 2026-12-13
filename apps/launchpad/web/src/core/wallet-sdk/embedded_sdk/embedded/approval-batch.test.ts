@@ -16,7 +16,7 @@ const buy = { to: d.router, data: encodeFunctionData({
 const batch = { version: '2.0.0', chainId: '0x7d', from, atomicRequired: false, calls: [approval, buy] };
 const hash = (n: number) => toHex(n, { size: 32 });
 
-function backend() {
+function backend(fixtureDeployment?: import('./approval-batch').ApprovalDeployment) {
   const sent: TxRequest[] = [];
   const state = { included: 0, revert: 0, refuse: 0, lost: 0, allowance: maxUint256 };
   const sendTransaction = vi.fn(async (tx: TxRequest) => {
@@ -28,7 +28,7 @@ function backend() {
   });
   function open() {
     const provider = createPaxeerEIP1193Provider({
-      chainId: 125, rpcUrl: '/mock',
+      chainId: 125, rpcUrl: '/mock', fixtureDeployment,
       wallet: {
         onAuthStateChange: () => () => {},
         getSession: async () => ({ user: { id: 'fixture' }, access_token: crypto.randomUUID() }),
@@ -142,4 +142,21 @@ test('reload after losing the action response never replays either transaction',
   expect(await open().status(id)).toMatchObject({ status: 100 });
   expect(await open().start()).toEqual({ id });
   expect(sent).toHaveLength(2);
+});
+
+test('a private chain only admits grants and orders pinned to its own router and USDL', async () => {
+  const router = privateKeyToAccount(generatePrivateKey()).address;
+  const usdl = privateKeyToAccount(generatePrivateKey()).address;
+  const calls = [approvalCall(usdl, router), { ...buy, to: router }];
+  await expect(backend().start({ calls })).rejects.toThrow();
+  const { start, state, sent, status } = backend({ router, spender: router, usdl });
+  await expect(start()).rejects.toThrow();
+  await expect(start({ calls: [approvalCall(usdl, d.launchpadPrecompile), calls[1]] })).rejects.toThrow();
+  await expect(start({ calls: [approvalCall(d.usdl, router), calls[1]] })).rejects.toThrow();
+  expect(sent).toHaveLength(0);
+  const { id } = await start({ calls });
+  state.included = 2;
+  await status(id);
+  expect(await status(id)).toMatchObject({ status: 200 });
+  expect(sent.map(tx => tx.to)).toEqual([usdl, router]);
 });

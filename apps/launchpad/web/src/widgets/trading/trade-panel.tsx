@@ -168,6 +168,9 @@ export function hasTradeHistory(state: Pick<JourneyState, 'attempts' | 'integrit
 
 export default function TradePanel({ poolAddress, presentation = 'rail', onClose }: TradePanelProps) {
   const t = useTradePanel({ poolAddress });
+  // Price ticks must not restart the receipt's auto-dismiss timer.
+  const { setToastData } = t;
+  const dismissTrade = useCallback(() => setToastData(null), [setToastData]);
   const snapshot = usePoolSnapshot(poolAddress);
   // The coin page header reads the same entry, so the balance line's coin icon costs no extra request there.
   const coinImage = useTokenMetadata(snapshot.data?.pool.tokenAddress ?? null);
@@ -426,7 +429,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
             inputSymbol: t.toastData.type === 'buy' ? 'USDL' : tokenSymbol,
             outputSymbol: t.toastData.type === 'buy' ? tokenSymbol : 'USDL',
           }}
-          onDismiss={() => t.setToastData(null)}
+          onDismiss={dismissTrade}
           onShare={t.address && tradeReady && t.canShare ? t.handleSharePnl : undefined}
           sharing={t.mintState.kind === 'minting'}
           shareError={t.mintState.kind === 'error' ? plainTradeError(t.mintState.message, "Couldn't create your card, try again") : null}

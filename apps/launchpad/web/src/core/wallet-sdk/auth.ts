@@ -121,13 +121,20 @@ export class BrowserIdentitySession {
   private privatePortfolio?: V2ContractTypes['PortfolioUpdate'];
   private readonly restoreVisibility = () => { if (document.visibilityState === 'visible' && this.value) void this.restartPrivateStream().catch(error => { this.feedReason = error instanceof Error ? error.message : 'Session verification failed'; this.notify(); }); };
   private readonly restoreOnline = () => { if (this.value) void this.restartPrivateStream().catch(error => { this.feedReason = error instanceof Error ? error.message : 'Session verification failed'; this.notify(); }); };
+  private readonly production: boolean;
   constructor(private readonly wallets: WalletSessionController, identityOrigin: string = window.location.origin, apiOrigin: string = window.location.origin, streamOrigin: string = `wss://${window.location.host}`, private readonly verifyConnection?: (scope: AccountScope) => Promise<void>) {
     const origin = new URL(identityOrigin);
     if (origin.protocol !== 'https:' || origin.origin !== window.location.origin || origin.origin !== identityOrigin) throw new Error('Identity requires the HTTPS application origin');
+    // The private qualification profile requires HTTPS loopback, which the
+    // SDK deliberately excludes from production service origins.
+    this.production = !(process.env.NODE_ENV === 'development' &&
+      process.env.NEXT_PUBLIC_PRIVATE_QUALIFICATION_AUTHORITY_PROFILE &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname) &&
+      new URL(apiOrigin).protocol === 'https:' && new URL(streamOrigin).protocol === 'wss:');
     this.origin = origin.origin;
     this.apiOrigin = apiOrigin;
     this.streamOrigin = streamOrigin;
-    new SdkClient({ apiOrigin, identityOrigin, mediaOrigin: identityOrigin, streamOrigin, approvedStreamOrigins: [streamOrigin], production: true });
+    new SdkClient({ apiOrigin, identityOrigin, mediaOrigin: identityOrigin, streamOrigin, approvedStreamOrigins: [streamOrigin], production: this.production });
     document.addEventListener('visibilitychange', this.restoreVisibility);
     window.addEventListener('online', this.restoreOnline);
     window.addEventListener('pageshow', this.restorePage);
@@ -272,7 +279,7 @@ export class BrowserIdentitySession {
     const current = () => this.current?.sessionId === sessionId && this.generation === generation && !this.abort.signal.aborted && !scope.signal.aborted;
     const assertCurrent = () => { this.wallets.assertCurrent(scope, true); if (!current()) throw new Error('Private stream authorization changed'); };
     const topic = `private.portfolio.${wallet}`;
-    const client = new SdkClient({ apiOrigin: this.apiOrigin, identityOrigin: this.origin, mediaOrigin: this.origin, streamOrigin: this.streamOrigin, approvedStreamOrigins: [this.streamOrigin], production: true, session: { mode: 'bearer', token: () => current() ? this.token : undefined } });
+    const client = new SdkClient({ apiOrigin: this.apiOrigin, identityOrigin: this.origin, mediaOrigin: this.origin, streamOrigin: this.streamOrigin, approvedStreamOrigins: [this.streamOrigin], production: this.production, session: { mode: 'bearer', token: () => current() ? this.token : undefined } });
     const transport = browserStreamTransportV2(client, { applicationOrigin: this.origin, snapshotPath: '/v2/snapshots' }, true);
     const authorize = async <T>(work: () => Promise<T>): Promise<T> => {
       assertCurrent();

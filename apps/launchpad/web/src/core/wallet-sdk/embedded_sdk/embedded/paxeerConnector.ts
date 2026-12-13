@@ -11,24 +11,19 @@
  */
 
 import { createConnector } from "wagmi";
-import type { PaxeerWallet } from "./sdk";
-import { createPaxeerEIP1193Provider, type PaxeerEIP1193Provider } from "./eip1193";
+import { createPaxeerEIP1193Provider, type PaxeerEIP1193Provider, type PaxeerProviderOptions } from "./eip1193";
 
 export const PAXEER_CONNECTOR_ID = "paxeer-embedded";
 
-export interface PaxeerConnectorParams {
-  wallet: PaxeerWallet;
-  chainId: number;
-  rpcUrl: string;
-}
+export type PaxeerConnectorParams = Pick<PaxeerProviderOptions, "wallet" | "chainId" | "rpcUrl" | "fixtureDeployment">;
 
 export function paxeerEmbeddedConnector(params: PaxeerConnectorParams) {
-  const { wallet, chainId, rpcUrl } = params;
+  const { wallet, chainId } = params;
   let provider: PaxeerEIP1193Provider | null = null;
 
   function ensureProvider(): PaxeerEIP1193Provider {
     if (!provider) {
-      provider = createPaxeerEIP1193Provider({ wallet, chainId, rpcUrl });
+      provider = createPaxeerEIP1193Provider(params);
     }
     return provider;
   }
@@ -72,8 +67,7 @@ export function paxeerEmbeddedConnector(params: PaxeerConnectorParams) {
         ensureProvider();
       },
 
-      // The Paxeer Embedded Wallet is a single-chain EOA — it never exposes
-      // EIP-5792 capabilities — so we return the plain account shape. wagmi
+      // The Paxeer Embedded Wallet is a single-chain EOA so we return the plain account shape. wagmi
       // v2's `connect` signature is generic over `withCapabilities`, which
       // doesn't unify with a non-generic implementation; we cast the whole
       // connector object with `as never` at the boundary below to satisfy it.

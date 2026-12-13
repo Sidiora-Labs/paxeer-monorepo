@@ -20,6 +20,8 @@ import {
 import { RecoveryAddress } from '@/core/wallet-sdk/account-restore';
 import { chainReadClient } from '@/core/chain-reads';
 import { TradeExecutionProvider } from '@/widgets/trading/transaction-controls/deployment-context';
+import { embeddedWalletEndpoints } from '@/core/backend-origins';
+import { getPaxeerWallet, PaxeerProvider, paxeerEmbeddedConnector } from '@/core/wallet-sdk/embedded_sdk/embedded';
 import { paxeer } from '@/core/wagmi-config';
 import { PRIVATE_FIXTURE_WAGMI_STORAGE_KEY } from '@/core/network/deployment';
 
@@ -27,7 +29,16 @@ export function createPrivateFixtureWagmiStorage() {
   return createStorage({ key: PRIVATE_FIXTURE_WAGMI_STORAGE_KEY, storage: cookieStorage });
 }
 
+// A private chain must never ask the production gateway to sign a fixture order.
+function localWalletConfigured() {
+  const endpoints = embeddedWalletEndpoints();
+  return !!endpoints && [endpoints.apiUrl, endpoints.supabaseUrl].every(url =>
+    ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname));
+}
+
 export function createPrivateFixtureWagmiConfig(profile: PrivateFixtureAuthorityProfileV1) {
+  const wallet = localWalletConfigured() ? getPaxeerWallet() : null;
+  const router = profile.roles.Router.address;
   return createConfig({
     chains: [
       {
@@ -36,7 +47,10 @@ export function createPrivateFixtureWagmiConfig(profile: PrivateFixtureAuthority
         blockExplorers: { default: { name: 'Paxscan', url: profile.explorerBase } },
       },
     ],
-    connectors: [injected()],
+    connectors: wallet ? [injected(), paxeerEmbeddedConnector({
+      wallet, chainId: profile.chainId, rpcUrl: profile.publicRPC,
+      fixtureDeployment: { router, spender: router, usdl: profile.roles.USDL.address },
+    })] : [injected()],
     storage: createPrivateFixtureWagmiStorage(),
     client: ({ chain }) => chainReadClient(chain, http(profile.publicRPC, { retryCount: 0 })),
     ssr: true,
@@ -55,7 +69,7 @@ function PrivateFixtureWeb3Provider({
   const config = useMemo(() => createPrivateFixtureWagmiConfig(profile), [profile]);
   return (
     <WagmiProvider config={config} initialState={initialState}>
-      {children}
+      {localWalletConfigured() ? <PaxeerProvider>{children}</PaxeerProvider> : children}
     </WagmiProvider>
   );
 }

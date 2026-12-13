@@ -26,16 +26,18 @@ import SignInModal from './sign-in-modal';
 import { closeAccountMenu, openAccountMenu, useAccountMenu } from './account-menu-store';
 import { WalletMark } from './sign-in-wallet-row';
 import { useLiveBalances } from '@/widgets/trading/use-live-balances';
+import { useTradeExecutionDeployment } from '@/widgets/trading/transaction-controls/deployment-context';
 
 const loadWalletMenu = () => import('./wallet-modal');
 const WalletModal = dynamic(loadWalletMenu, { loading: () => null });
 
 function useHeaderUsdlBalance(account: Address | null, epoch: number | undefined) {
+  const settlement = useTradeExecutionDeployment()?.usdl ?? USDL_ADDRESS;
   const reader = useMemo(() => account ? homeBalanceReader({
     registryNumber: 0, chainId: 125, rpcUrl: getPaxeerRpcUrl(), walletNetwork: null,
   }) : null, [account]);
   const { usdl, error } = useLiveBalances({
-    reader, account, usdl: USDL_ADDRESS, token: null, enabled: !!account, header: true, scope: String(epoch),
+    reader, account, usdl: settlement, token: null, enabled: !!account, header: true, scope: String(epoch),
   });
   return usdl === null && !error ? null : { balance: error ? null : usdl, failed: !!error };
 }

@@ -21,7 +21,7 @@
  * survive a full reload — every method re-reads the session from the SDK.
  */
 
-import { approvalBatches } from "./approval-batch";
+import { approvalBatches, type ApprovalDeployment } from "./approval-batch";
 import type {
   PaxeerWallet,
   SigningSession,
@@ -67,6 +67,7 @@ export interface PaxeerProviderOptions {
   wallet: PaxeerWallet;
   chainId: number;
   rpcUrl: string;
+  fixtureDeployment?: ApprovalDeployment;
   fetchImpl?: typeof fetch;
   nonceWaitTimeoutMs?: number;
 }
@@ -452,7 +453,7 @@ export function createPaxeerEIP1193Provider(
     }
   }
 
-  const batches = approvalBatches(rpcCall, sendTransaction);
+  const batches = approvalBatches(rpcCall, sendTransaction, opts.fixtureDeployment);
 
   function asArray(params: RequestArgs["params"]): unknown[] {
     return Array.isArray(params) ? params : params ? [params] : [];
