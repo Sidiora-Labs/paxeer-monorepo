@@ -9,7 +9,8 @@ import {
   SdkClient,
   type V2ContractTypes,
 } from '@kindle/sdk';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { chartModeFeed } from './chart-mode-feed';
 import {
   canonicalCandleToDisplayBar,
   CHART_RESOLUTIONS,
@@ -683,6 +684,73 @@ test('opening readers share a page and use its preceding bucket without returnin
       expect(chart[0].open).toBe(served(sixSingleTrades[0]).close);
       await read(false);
       expect(peer.candleReads.length).toBeGreaterThan(1);
+    } finally {
+      feed.dispose();
+    }
+  });
+});
+
+test('switching units reuses canonical history and retires old callbacks while the stream continues', async () => {
+  await withPeer(async (peer) => {
+    peer.setCandles(sixSingleTrades);
+    const replay = feedFor(peer);
+    const feed = chartModeFeed(replay, pool);
+    const price = { ticker: feed.symbol() };
+    const period = { from: base - 10 * minute, to: base + 20 * minute };
+    const read = () => new Promise<Bar[]>((resolve, reject) =>
+      feed.getBars({ ticker: feed.symbol() }, '1', period, resolve, reject));
+    try {
+      expectJoined(await read(), sixSingleTrades);
+      const reads = peer.candleReads.length;
+      let late = false;
+      const pending = vi.spyOn(replay, 'getBars').mockImplementationOnce((_s, _r, _p, result) => {
+        queueMicrotask(() => result([served(sixSingleTrades[0])], {}));
+      });
+      feed.getBars(price, '1', period, () => { late = true; }, () => { late = true; });
+      pending.mockRestore();
+      const staleError = vi.fn();
+      const staleMarks = vi.fn();
+      vi.spyOn(replay, 'getBars').mockImplementationOnce((_s, _r, _p, _result, error) => {
+        queueMicrotask(() => error('late history failure'));
+      });
+      vi.spyOn(replay, 'getMarks').mockImplementationOnce((_s, _from, _to, callback) => {
+        queueMicrotask(() => callback([]));
+      });
+      feed.getBars(price, '1', period, vi.fn(), staleError);
+      feed.getMarks(price, period.from, period.to, staleMarks);
+      let send!: (bar: Bar) => void;
+      vi.spyOn(replay, 'subscribeBars').mockImplementation((_s, _r, tick) => { send = tick; });
+      vi.spyOn(replay, 'retarget').mockImplementation((_guid, tick) => { send = tick; });
+      const old = vi.fn();
+      feed.subscribeBars(price, '1', old, 'price');
+      const stale = send;
+      replay.selectResolution('5');
+      replay.selectResolution('1');
+      feed.selectMode('mcap', supply);
+      expectJoined(await read(), sixSingleTrades, 'mcap');
+      expect(late).toBe(false);
+      expect(staleError).not.toHaveBeenCalled();
+      expect(staleMarks).not.toHaveBeenCalled();
+      const cap = { ticker: feed.symbol() };
+      const earlier = await new Promise<Bar[]>((resolve, reject) =>
+        feed.getBars(cap, '1', { from: base - minute, to: base, firstDataRequest: false },
+          (bars, meta) => meta.noData ? resolve(bars) : reject(new Error('Expected series start')), reject));
+      expect(earlier).toEqual([]);
+      expect(peer.candleReads.length).toBe(reads);
+      const update = served(candleAt(base + 16 * minute, [1_400_000]), 'mcap');
+      stale(served(sixSingleTrades[0]));
+      send(update);
+      expect(old).not.toHaveBeenCalled();
+      const current = vi.fn();
+      feed.subscribeBars(cap, '1', current, 'cap');
+      feed.unsubscribeBars('price');
+      stale(served(sixSingleTrades[1]));
+      expect(current).toHaveBeenCalledWith(update);
+      feed.selectMode('price');
+      feed.subscribeBars(cap, '1', current, 'late-cap');
+      expectJoined(await read(), sixSingleTrades);
+      expect(peer.candleReads.length).toBe(reads);
+      expect(current).toHaveBeenCalledTimes(1);
     } finally {
       feed.dispose();
     }

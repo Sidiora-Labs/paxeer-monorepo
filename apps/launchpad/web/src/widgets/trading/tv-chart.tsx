@@ -39,6 +39,7 @@ import {
 } from '@/widgets/coin/use-chart-settings';
 import { browserStreamTransportV2 } from '@kindle/sdk';
 import { useMarketClient } from '@/core/market/client';
+import { chartModeFeed } from './chart-mode-feed';
 import {
   createReplayUdfDatafeed,
   registerChartReplayTransport,
@@ -479,10 +480,9 @@ export default function TvChart({
     noMarketTrades
   );
   const containerRef = useRef<HTMLDivElement>(null);
-  const symbolRef = useRef(symbol);
   const widgetRef = useRef<IChartingLibraryWidget | null>(null);
   const chartReadyRef = useRef(false);
-  const datafeedRef = useRef<ReturnType<typeof createReplayUdfDatafeed> | null>(null);
+  const datafeedRef = useRef<ReturnType<typeof chartModeFeed> | null>(null);
   const retryRef = useRef<(() => void) | null>(null);
   const viewportRef = useRef<{ pool: string; interval: string; from: number; to: number } | null>(null);
   const markerDigestRef = useRef('');
@@ -543,10 +543,6 @@ export default function TvChart({
 
   const snapshot = usePoolSnapshot(poolAddress);
   const token = snapshot.data?.token ?? null;
-  symbolRef.current = displayCoinText(
-    symbol ?? token?.symbol,
-    snapshot.data?.pool.tokenAddress ?? poolAddress
-  );
   const supplyKey = verifiedSupplyKey(token);
   const verifiedSupply = useMemo<CanonicalSupply | undefined>(() => {
     if (supplyKey === null) return undefined;
@@ -563,7 +559,8 @@ export default function TvChart({
           ? null
           : 'Market cap chart is not available for this coin yet';
   const mode: ChartMode = settings.mode === 'mcap' && verifiedSupply ? 'mcap' : 'price';
-  const feedSupply = mode === 'mcap' ? verifiedSupply : undefined;
+  const requested = useRef({ mode, verifiedSupply });
+  requested.current = { mode, verifiedSupply };
 
   const actorKey = [...new Set(view.markers.map((marker) => marker.actor.toLowerCase()))]
     .sort()
@@ -648,7 +645,8 @@ export default function TvChart({
     openingIntervalRef.current = startInterval;
     setView(initialView);
     setValuation(null);
-    if (mode === 'mcap') setFreshness(initialFreshness);
+    const initial = requested.current;
+    if (initial.mode === 'mcap') setFreshness(initialFreshness);
     setAnswer('waiting');
     setEmptyCandles(false);
     let stallTimer: ReturnType<typeof setTimeout>;
@@ -660,13 +658,13 @@ export default function TvChart({
       }, Math.max(0, deadline - Date.now()) + CHART_ANSWER_BUDGET_MS);
     };
     armStallTimer();
-    const datafeed = createReplayUdfDatafeed(
+    const replay = createReplayUdfDatafeed(
       poolAddress,
-      mode,
+      'price',
       (value) => {
         if (active) setFreshness(value);
       },
-      feedSupply,
+      undefined,
       undefined,
       (value) => {
         if (!active) return;
@@ -695,6 +693,8 @@ export default function TvChart({
       market,
       armStallTimer
     );
+    const datafeed = chartModeFeed(replay, poolAddress);
+    datafeed.selectMode(initial.mode, initial.verifiedSupply);
     datafeedRef.current = datafeed;
     datafeed.setMarkPresentation(presentationRef.current);
     accessibleIntervalRef.current = null;
@@ -737,11 +737,11 @@ export default function TvChart({
       accessibleIntervalRef.current = null;
       datafeed.dispose();
     };
-  }, [poolAddress, mode, feedSupply, retryGeneration, market]);
+  }, [poolAddress, retryGeneration, market]);
 
   useEffect(() => {
     datafeedRef.current?.setSnapshotStats(snapshot.data?.stats ?? null);
-  }, [snapshot.data?.stats, poolAddress, mode, feedSupply, retryGeneration, market]);
+  }, [snapshot.data?.stats, poolAddress, retryGeneration, market]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -805,8 +805,8 @@ export default function TvChart({
       const widget = new constructor.widget({
         container,
         datafeed: feed,
-        custom_formatters: { priceFormatterFactory: () => datafeed.priceFormatter },
-        symbol: symbolRef.current || poolAddress,
+        custom_formatters: { priceFormatterFactory: (info: unknown) => datafeed.formatter(info) },
+        symbol: datafeed.symbol(),
         interval: startInterval as ResolutionString,
         library_path: TV_LIB_PATH,
         locale: 'en',
@@ -968,7 +968,7 @@ export default function TvChart({
       container.removeAttribute('data-chart-focus');
       removeWidget();
     };
-  }, [loaded, poolAddress, mode, feedSupply, retryGeneration, update, market]);
+  }, [loaded, poolAddress, retryGeneration, update, market]);
 
   useEffect(() => {
     const widget = widgetRef.current;
@@ -997,10 +997,16 @@ export default function TvChart({
   useEffect(() => {
     // Selecting another resolution aborts the opening history callbacks. Start
     // that load again if either the overlay or the widget still depends on it.
-    if (interval !== openingIntervalRef.current && (!chartReadyRef.current || answer !== 'answered')) {
+    const feed = datafeedRef.current;
+    const changingMode = feed && mode !== feed.mode();
+    if (interval !== openingIntervalRef.current &&
+        (!chartReadyRef.current || answer !== 'answered')) {
       setRetryGeneration((value) => value + 1);
       return;
     }
+    // Let the shared opening read finish in place. Readiness and the first
+    // answer both re-run this effect with the latest requested unit.
+    if (changingMode && (!chartReadyRef.current || answer === 'waiting')) return;
     const context = `${mode}:${interval}`;
     if (mode === 'mcap' && valuationContextRef.current !== context) {
       setValuation(null);
@@ -1017,7 +1023,34 @@ export default function TvChart({
     const widget = widgetRef.current;
     if (widget && chartReadyRef.current) {
       const chart = widget.activeChart();
-      if (String(chart.resolution()) !== interval) {
+      if (changingMode) {
+        const sameInterval = String(chart.resolution()) === interval;
+        const range = sameInterval && chart.dataReady() ? chart.getVisibleRange() : null;
+        feed.selectMode(mode, verifiedSupply, interval);
+        chart.clearMarks();
+        sparsePendingRef.current = !sameInterval;
+        widget.setSymbol(feed.symbol(), interval as ResolutionString, () => {
+          if (widgetRef.current !== widget || feed.mode() !== mode || intervalRef.current !== interval) return;
+          chart.getPanes()[0]?.getMainSourcePriceScale()?.setAutoScale(true);
+          chart.refreshMarks();
+          if (!range || range.to <= range.from) return;
+          // The new label width changes the pane on the next paint.
+          const restore = (remaining: number, rightOffset = 0) => {
+            if (widgetRef.current !== widget || feed.mode() !== mode || intervalRef.current !== interval) return;
+            const visible = chart.getVisibleRange();
+            if (visible.from === range.from && visible.to === range.to && !remaining) return;
+            void chart.setVisibleRange({ from: range.from, to: range.to + rightOffset }, { applyDefaultRightMargin: false })
+              .then(() => {
+                if (remaining) requestAnimationFrame(() => {
+                  if (widgetRef.current !== widget || feed.mode() !== mode || intervalRef.current !== interval) return;
+                  restore(remaining - 1, rightOffset + range.to - chart.getVisibleRange().to);
+                });
+              })
+              .catch(() => {});
+          };
+          requestAnimationFrame(() => restore(1));
+        });
+      } else if (String(chart.resolution()) !== interval) {
         sparsePendingRef.current = true;
         void chart.setResolution(interval as ResolutionString);
       }
@@ -1032,7 +1065,7 @@ export default function TvChart({
       return;
     datafeed.subscribeBars({}, interval, () => {}, 'accessible-chart');
     accessibleIntervalRef.current = interval;
-  }, [interval, mode, loaded, accessibleGeneration, market, poolAddress, feedSupply, retryGeneration, answer]);
+  }, [interval, mode, loaded, accessibleGeneration, market, poolAddress, verifiedSupply, retryGeneration, answer]);
 
   useEffect(() => {
     const palette = readChartPalette();
