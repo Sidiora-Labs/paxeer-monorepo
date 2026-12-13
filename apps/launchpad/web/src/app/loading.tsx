@@ -1,11 +1,16 @@
 'use client';
 
+import { seedFor } from '@/core/market/coin-navigation';
+import { CoinPreview } from '@/widgets/coin/coin-preview';
 import { usePathname } from 'next/navigation';
 import { ExplorePageLoading } from '@/widgets/explore/explore-loading';
 
 export default function Loading() {
   const pathname = usePathname();
   if (pathname === '/new' || pathname === '/explore') return <ExplorePageLoading />;
+
+  const seed = pathname.startsWith('/coin/') ? seedFor(pathname.slice(6)) : undefined;
+  if (seed) return <div className="m-2 rounded-lg bg-surface-1 sm:m-3"><CoinPreview seed={seed} /></div>;
 
   const reservesViewport =
     pathname === '/' ||

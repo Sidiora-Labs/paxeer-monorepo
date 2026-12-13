@@ -1,3 +1,4 @@
+import { takeHistory } from '@/core/market/opening-history';
 import { chartFormatter, chartQuote } from './chart-quote';
 import { displayCoinText } from '@/utils/coin-text';
 import { launchpadGeometry, launchpadMarkColors } from '@/app/presentation-tokens';
@@ -1857,7 +1858,10 @@ export function createReplayUdfDatafeed(
     let projectionRevision: string | null | undefined;
     const seen = new Set<string>();
     for (let pageNumber = 0; pageNumber < 100; pageNumber++) {
-      const page = await fetchCanonicalCandlePage(
+      const opening = !cursor && !live && limit === 50
+        ? await takeHistory(poolAddress, resolution, resolutionToSeconds(resolution), from, to, origin, controller.signal)
+        : null;
+      const page = opening ?? await fetchCanonicalCandlePage(
         poolAddress,
         resolution,
         new Date(lower * 1000).toISOString(),

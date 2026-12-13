@@ -1,4 +1,5 @@
 'use client';
+import { useCoinList } from '@/core/market/coin-navigation';
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { TrendingUp, TriangleAlert } from 'lucide-react';
@@ -10,6 +11,7 @@ import { presetFor, PresetTabs } from '@/widgets/explore/preset-tabs';
 import { newestCoinsNotice, useTrendingOrNewest } from '@/widgets/explore/trending-or-newest';
 
 function ExplorePage() {
+  useCoinList();
   const params = useSearchParams();
   const preset = presetFor(params.get('preset'));
   /* Only the Trending tab falls back to the newest coins; presets that re-sort Trending keep their empty state. */

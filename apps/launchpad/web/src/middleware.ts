@@ -155,9 +155,11 @@ export async function middleware(request: NextRequest) {
 
   response.headers.set('Permissions-Policy', 'clipboard-write=(self), clipboard-read=(self), unload=(self)');
 
-  // Only fingerprinted chunks survive version changes. Revalidate the loader and frame.
+  // Fingerprinted chunks are immutable. Give the unversioned frame assets a short idle-to-click window.
   if (/^\/charting_library\/bundles\/[\w.-]+\.[a-f0-9]{20}\.(js|css)$/.test(pathname)) {
     response.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  } else if (['/charting_library/sameorigin.html', '/charting_library/charting_library.standalone.js', '/chart-chrome.css'].includes(pathname)) {
+    response.headers.set('Cache-Control', 'public, max-age=300');
   } else if (/^\/brand\/incipio-mark-\d+\.png$/.test(pathname)) {
     response.headers.set('Cache-Control', 'public, max-age=86400');
   }

@@ -114,12 +114,15 @@ export default async function CoinPage({ params, searchParams }: Props) {
   // The root layout renders the backend configuration state.
   if (!origins) return null;
   const referrer = await referringUrl(poolAddress, searchParams);
+  return <TokenModule key={poolAddress} poolAddress={poolAddress} pending={initialRead(poolAddress, referrer)} />;
+}
+
+async function initialRead(poolAddress: string, referrer: string): Promise<CoinInitialSnapshot> {
   const read = await readPoolSnapshot(poolAddress, referrer);
   const extras = read.data
     ? await readPanels(read.data.pool.poolAddress, referrer, true)
     : read.failure?.kind !== 'not-found' ? await readPanels(poolAddress, referrer, false) : {};
-  const initialSnapshot = { ...read, ...extras, updatedAt: Date.now() };
-  return <TokenModule poolAddress={poolAddress} initialSnapshot={initialSnapshot} />;
+  return { ...read, ...extras, updatedAt: Date.now() };
 }
 
 // Identity can be a token alias. Only start these reads once the canonical pool is known.

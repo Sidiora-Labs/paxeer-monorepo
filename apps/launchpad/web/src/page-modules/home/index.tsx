@@ -1,4 +1,5 @@
 'use client';
+import { useCoinList } from '@/core/market/coin-navigation';
 import './home.css';
 import { useSyncExternalStore } from 'react';
 import { DashboardBoard, useCompactHome } from '@/widgets/home/dashboard-board';
@@ -11,6 +12,7 @@ const viewportPending = () => false;
 
 /** Home: the column board from lg, coin and callout tabs below it. */
 export default function HomeModule() {
+  useCoinList();
   const ready = useSyncExternalStore(subscribeViewportReady, viewportReady, viewportPending);
   const compact = useCompactHome();
   return (

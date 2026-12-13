@@ -96,3 +96,33 @@ function coinHeaderCurrentHasNoDataAsOf() {
 
 test(coinHeaderStaleShowsDataAsOf.name, coinHeaderStaleShowsDataAsOf);
 test(coinHeaderCurrentHasNoDataAsOf.name, coinHeaderCurrentHasNoDataAsOf);
+
+test('list header is immediate and only advances to a newer projection', () => {
+  render('complete');
+  const initial = snapshot;
+  const stats = { ...detail.data.stats, supplyValuationQuality: 'verified' as const, totalSupplyValuationUsdlRaw: '15000000000',
+    spotPriceWad: '15000000000000', watermark: { ...watermark, height: '222', projectionRevision: '4' } };
+  const seed = { poolAddress: initial.pool.poolAddress, name: 'Coral', symbol: 'CRL', image: null, stats };
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const paint = () => act(() => root.render(<TokenHeader seed={seed} poolAddress={seed.poolAddress} liveStats={null} livePrice={null} now={Date.now()} />));
+  const headline = () => container.querySelector('[data-headline]')?.textContent;
+  snapshot = undefined as unknown as PoolSnapshot;
+  paint();
+  expect(container.textContent).toContain('Coral');
+  expect(container.textContent).toContain('CRL');
+  expect(headline()).toBe('$15K');
+  const update = (height: string, projectionRevision: string) => {
+    snapshot = { ...initial, stats: { ...stats, totalSupplyValuationUsdlRaw: '18000000000', watermark: { ...watermark, height, projectionRevision } } };
+    paint();
+  };
+  update('221', '99');
+  expect(headline()).toBe('$15K');
+  update('222', '3');
+  expect(headline()).toBe('$15K');
+  update('222', '5');
+  expect(headline()).toBe('$18K');
+  expect(container.textContent).toContain(initial.token!.name);
+  act(() => root.unmount());
+});

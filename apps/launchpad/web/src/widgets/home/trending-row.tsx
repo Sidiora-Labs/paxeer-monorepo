@@ -1,4 +1,5 @@
 'use client';
+import { coinLink, type CoinSeed } from '@/core/market/coin-navigation';
 import { launchpadGeometry } from '@/app/presentation-tokens';
 
 import { displayCoinText } from '@/utils/coin-text';
@@ -19,6 +20,7 @@ export interface SocialLink {
 }
 
 export interface TrendingRowData {
+  stats?: CoinSeed['stats'];
   tokenAddress?: string | null;
   poolAddress: string;
   href: string;
@@ -92,7 +94,7 @@ export function TrendingRow({ row, density = 'comfortable', starred = false, onT
       data-pool={row.poolAddress}
     >
       {/* The row is the touch target: one link laid over it (under the copy and star controls), so the name stays plain text with its own line height. */}
-      <Link prefetch={false} href={row.href} title={row.name} className="absolute inset-0 z-[var(--sl-z-raised)]">
+      <Link prefetch={false} href={row.href} {...coinLink(row)} title={row.name} className="absolute inset-0 z-[var(--sl-z-raised)]">
         <span className="sr-only">{row.name}</span>
       </Link>
       <Avatar src={row.image} name={row.name} size={compact ? 'md' : 'lg'} shape="square" decorative className={compact ? undefined : 'size-control-height-md'} badge={row.stage && !compact ? <StageBadge stage={row.stage} size={launchpadGeometry.smallBadge} surface={1} /> : undefined} />

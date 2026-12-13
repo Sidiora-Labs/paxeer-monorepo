@@ -1,4 +1,5 @@
 'use client';
+import { type CoinSeed, seedFor } from '@/core/market/coin-navigation';
 import { ReceiptMarket, FinishDetails, useLaunchReceipt } from '@/widgets/create/receipt-market';
 import { surfaceSpacing } from '@/app/presentation-tokens';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -13,6 +14,7 @@ import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { useMarketLive } from '@/page-modules/token/market-session-context';
 import { priceNumber } from '@/page-modules/token/market-presentation';
 import { HotCalloutsPanel } from '@/widgets/social/hot-callouts-panel';
+import { CoinPreview } from '@/widgets/coin/coin-preview';
 import TokenHeader from '@/widgets/coin/token-header';
 import FreshnessNotice from '@/widgets/coin/freshness-notice';
 import StatsAuditPanel from '@/widgets/coin/stats-audit-panel';
@@ -53,7 +55,8 @@ const gridClass = [
 const calloutColumnClass = 'xl:flex xl:max-h-[calc(100dvh-var(--shell-top))] xl:flex-col xl:overflow-y-auto';
 
 /** The coin route keeps its market sections in place while the server resolves the address. */
-export function TokenMarketLoading({ launch }: { launch?: ReturnType<typeof useLaunchReceipt> } = {}) {
+export function TokenMarketLoading({ launch, poolAddress }: { poolAddress?: string; launch?: ReturnType<typeof useLaunchReceipt> } = {}) {
+  const seed = poolAddress && !launch ? seedFor(poolAddress) : undefined;
   return (
     <div aria-busy="true" aria-label="Loading coin market" className="@container/market flex w-full min-w-0 flex-col gap-2 p-2 pb-36 motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:transition-none sm:p-3 lg:pb-3">
       {launch && <ReceiptMarket launch={launch}><FinishDetails launch={launch} /></ReceiptMarket>}
@@ -62,10 +65,10 @@ export function TokenMarketLoading({ launch }: { launch?: ReturnType<typeof useL
           <Skeleton variant="rows" rows={4} label="hot callouts" />
         </aside>
         <div className="flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-start-1 xl:col-start-2">
-          <header className="flex min-h-18 items-center gap-3 rounded-md bg-surface-1 p-3">
+          {seed ? <CoinPreview seed={seed} /> : <header className="flex min-h-18 items-center gap-3 rounded-md bg-surface-1 p-3">
             <Skeleton variant="block" width={surfaceSpacing(16)} height={surfaceSpacing(16)} label="coin image" />
             <div className="flex min-w-0 flex-1 flex-col gap-2 [&>*]:max-w-full"><Skeleton variant="text" width={surfaceSpacing(40)} /><Skeleton variant="text" width={surfaceSpacing(60)} /></div>
-          </header>
+          </header>}
           {launch ? <Skeleton variant="block" className="h-48 lg:h-[calc(var(--sl-space)*150)]" label="price chart" /> : <PriceChartSkeleton />}
         </div>
         <aside aria-label="Loading trade and coin details" className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 lg:gap-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 xl:col-start-3">
@@ -137,7 +140,7 @@ export function CoinIndexing({ poolAddress, trading }: { poolAddress: string; tr
 }
 
 /** Coin page: hot callouts column, main column (header, chart, tabs) and the right rail; stacks to a single column with the trade drawer on small screens. */
-export default function TokenMarketLayout({ poolAddress, initialStreams, initialRevenue, registry = readPoolRegistry }: { poolAddress: string; initialStreams?: InitialPoolStreams; initialRevenue?: InitialChainRevenue; registry?: PoolRegistryReader }) {
+export default function TokenMarketLayout({ poolAddress, seed, initialStreams, initialRevenue, registry = readPoolRegistry }: { poolAddress: string; seed?: CoinSeed; initialStreams?: InitialPoolStreams; initialRevenue?: InitialChainRevenue; registry?: PoolRegistryReader }) {
   const launch = useLaunchReceipt(poolAddress);
   const cache = useQueryClient();
   const publishedToken = launch?.published ? launch.token : undefined;
@@ -227,6 +230,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const marketPool = pool ?? (settled ? poolAddress : null);
   // The chart is not live only when the service says so: the pool envelope answers stale while the canonical
   // source is behind, and its watermark is the chain time it stands at (the time the coin header shows).
+  const chartPool = marketPool ?? seed?.poolAddress;
   const chartStale = data?.quality === 'stale';
   const chartSourceTime = data?.watermark?.observedAt ?? data?.stats?.watermark.observedAt ?? null;
   const trading = (
@@ -251,15 +255,15 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
       <div className={gridClass}>
         <aside aria-label="Hot callouts" className={`hidden min-w-0 rounded-lg border border-surface-3 bg-surface-1 xl:col-start-1 xl:row-start-1 xl:row-span-2 ${calloutColumnClass}`}>
           <PremiumErrorBoundary area="Callouts">
-            <HotCalloutsPanel poolAddress={pool} initialFeed={pool ? 'coin' : 'hot'} />
+            <HotCalloutsPanel poolAddress={pool ?? seed?.poolAddress ?? null} initialFeed={pool || seed ? 'coin' : 'hot'} />
           </PremiumErrorBoundary>
         </aside>
         <div className="flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-start-1 xl:col-start-2">
           <div data-coin-chart-card className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-surface-3 bg-surface-1">
-            <PremiumErrorBoundary area="Token header"><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></PremiumErrorBoundary>
+            <PremiumErrorBoundary area="Token header"><TokenHeader seed={seed} poolAddress={poolAddress} liveStats={liveStats} livePrice={price} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></PremiumErrorBoundary>
             <PremiumErrorBoundary area="TvChart">
               <Suspense fallback={<PriceChartSkeleton />}>
-                {marketPool ? <TvChart poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
+                {chartPool ? <TvChart poolAddress={chartPool} symbol={data?.token?.symbol ?? seed?.symbol} market={live.session} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
               </Suspense>
             </PremiumErrorBoundary>
           </div>
@@ -273,12 +277,14 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
               </Suspense>
             </PremiumErrorBoundary>
           ) : null}
+          {(!seed || settled) && <>
           <PremiumErrorBoundary area="Stats"><StatsAuditPanel poolAddress={poolAddress} liveStats={liveStats} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Pool info"><PoolInfoCard poolAddress={poolAddress} liveStats={liveStats}><PremiumErrorBoundary area="Market cap"><McAthCard poolAddress={poolAddress} liveStats={liveStats} /></PremiumErrorBoundary></PoolInfoCard></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Creator"><CreatorCard poolAddress={poolAddress} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Description"><DescriptionCard poolAddress={poolAddress} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Creator rewards"><CreatorRewardsCard poolAddress={poolAddress} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Chain revenue"><ChainRevenue poolAddress={pool ?? poolAddress} initial={initialRevenue} /></PremiumErrorBoundary>
+          </>}
         </aside>
         {marketPool ? <MobileTradeDrawer poolAddress={marketPool} /> : null}
         <div className="order-2 min-w-0 lg:order-none lg:col-start-1 lg:row-start-2 xl:col-start-2">

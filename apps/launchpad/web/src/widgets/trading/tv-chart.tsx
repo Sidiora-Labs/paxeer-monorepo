@@ -1,4 +1,5 @@
 'use client';
+import { openingTime } from '@/core/market/opening-history';
 
 import { displayCoinText } from '@/utils/coin-text';
 import { launchpadChartRoles } from '@/app/presentation-tokens';
@@ -698,7 +699,7 @@ export default function TvChart({
     datafeedRef.current = datafeed;
     datafeed.setMarkPresentation(presentationRef.current);
     accessibleIntervalRef.current = null;
-    const now = Math.floor(Date.now() / 1000);
+    const now = openingTime(poolAddress, startInterval);
     if (viewportRef.current?.interval !== startInterval) viewportRef.current = null;
     // Cover the library's opening 300 slots with room for clock skew.
     const range =

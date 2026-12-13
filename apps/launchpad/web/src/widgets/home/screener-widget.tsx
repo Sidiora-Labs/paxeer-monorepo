@@ -1,4 +1,5 @@
 'use client';
+import { coinLink } from '@/core/market/coin-navigation';
 import { useMemo, useState } from 'react';
 import { Info, LayoutGrid } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -104,7 +105,7 @@ export function ScreenerWidget({ filter, view }: WidgetProps) {
               {rows.map(row => {
                 const risk = screenerRisk(row);
                 return (
-                  <li key={row.poolAddress} className="flex flex-col rounded-md bg-surface-2 pb-1.5">
+                  <li key={row.poolAddress} {...coinLink(row)} className="flex flex-col rounded-md bg-surface-2 pb-1.5">
                     <CoinCard
                       variant={cards ? 'grid' : 'screener'}
                       surface="surface-1"
