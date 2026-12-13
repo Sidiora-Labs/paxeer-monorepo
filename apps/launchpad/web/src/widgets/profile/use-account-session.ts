@@ -23,9 +23,10 @@ export function useAccountSession() {
   const awaitingWallet = recovery === 'checking-wallet' || recovery === 'pending';
   const connected = !!wallet.address && wallet.isConnected && wallet.chainId === 125 &&
     snapshot?.session.wallet.toLowerCase() === wallet.address.toLowerCase();
-  const matches = recovery !== 'invalid' && !!snapshot && Date.parse(snapshot.session.accessExpiresAt) > Date.now() &&
+  const matches = recovery !== 'invalid' && !!snapshot &&
+    (Date.parse(snapshot.session.accessExpiresAt) > Date.now() || Date.parse(snapshot.session.refreshExpiresAt) > Date.now()) &&
     (awaitingWallet && wallet.status !== 'connected' ? true : connected);
-  useEffect(() => { if (snapshot && !matches) clearAccountSession(); }, [snapshot, matches]);
+  useEffect(() => { if (snapshot && !matches && accountSession() === snapshot) clearAccountSession(); }, [snapshot, matches]);
   useEffect(() => {
     if (!snapshot || !wallet.connector || wallet.isReconnecting) return;
     let disposed = false;
@@ -45,7 +46,10 @@ export function useAccountSession() {
         provider.removeListener('chainChanged', chainChanged);
         provider.removeListener('disconnect', changed);
       };
-    }).catch(() => { if (!disposed && accountSession() === snapshot) clearAccountSession(); });
+    }).catch(() => {
+      // Provider discovery may be temporarily unavailable after suspension.
+      // The wagmi subscription still handles confirmed wallet changes.
+    });
     return () => { disposed = true; remove?.(); };
   }, [snapshot, wallet.connector, wallet.isReconnecting]);
   async function authenticate() {

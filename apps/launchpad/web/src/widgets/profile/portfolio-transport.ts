@@ -8,7 +8,7 @@ import { loadable, unsupported, type Loadable, type Unsupported } from '@/core/m
 import { pnlApiUrl } from '@/core/sdk-config';
 import { retryTransientOnly } from '@/core/transient-retry';
 import { normalizeAddress, rawInteger, uint256Revision } from './account-disclosure';
-import { AccountApiError, accountRequest, accountSession, readPortfolio, requireAccount, type TrackedPortfolio } from './account-transport';
+import { AccountApiError, accountRequest, accountSession, readPortfolio, requireAccountScope, type TrackedPortfolio } from './account-transport';
 import { markValueRaw } from './mark-value';
 import { usePortfolioEvents } from './use-portfolio-events';
 import { usePrivateAccountQuery } from './use-private-account-query';
@@ -57,7 +57,7 @@ async function decodePublic<T>(response: Response): Promise<T> {
 /** Portfolio value series for the signed-in wallet; entries are validated to lie inside the requested window. */
 export async function readValueHistory(window: PortfolioWindow, now: number = Date.now()): Promise<PnlHistoryResponse> {
   const interval = windowInterval(window, now);
-  const scope = requireAccount();
+  const scope = requireAccountScope();
   const query = new URLSearchParams({ from: interval.from, to: interval.to, interval: interval.interval, limit: '1000' });
   const value = await accountRequest<PnlHistoryResponse>(pnlApiUrl(`/v2/me/portfolio/history?${query}`), {}, scope);
   if (value.quality === 'quarantined' || value.watermark?.integrity === 'quarantined') throw new Error('Portfolio history is being checked, try again soon');
@@ -274,7 +274,7 @@ export function usePositionPages(first: TrackedPortfolio | null, wallet: string,
         ? ['private-account', account?.session.sessionId, wallet.toLowerCase(), '125', String(account?.epoch), 'portfolio-page', snapshot, next]
         : queryKeys.publicPortfolio(wallet.toLowerCase(), next),
       queryFn: ({ signal }) => {
-        if (owner) { requireAccount(wallet); return readPortfolio(next); }
+        if (owner) { requireAccountScope(wallet); return readPortfolio(next); }
         return readPublicPortfolio(wallet, next, signal);
       },
       staleTime: Infinity,
