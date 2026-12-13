@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const inventoryPageSize = 16
+
 type InventoryCatchUp struct {
 	Consumer *AccountingConsumer
 	Period   time.Duration
@@ -23,7 +25,7 @@ type InventoryCatchUp struct {
 }
 
 func NewInventoryCatchUp(consumer *AccountingConsumer) InventoryCatchUp {
-	return InventoryCatchUp{Consumer: consumer, Period: 30 * time.Second, MinAge: 120 * time.Second, Limit: 16, Now: time.Now}
+	return InventoryCatchUp{Consumer: consumer, Period: 30 * time.Second, MinAge: 120 * time.Second, Limit: inventoryPageSize, Now: time.Now}
 }
 
 type inventoryRecordDelivery struct{}
@@ -87,7 +89,13 @@ func (c *AccountingConsumer) catchUpBefore(ctx context.Context, position account
 	if err != nil {
 		return err
 	}
-	for ; next < sequence; next++ {
+	// Never let a single out-of-order delivery monopolize the broker loop.
+	// Each predecessor commits independently. Leave the original unacked
+	// until its next delivery or the background sweep closes the gap.
+	for applied := 0; next < sequence; next, applied = next+1, applied+1 {
+		if applied == inventoryPageSize {
+			return delivery.ErrGap
+		}
 		var raw []byte
 		err = c.pool.QueryRow(ctx, `SELECT payload FROM indexer.indexer_accounting_publications_v1 WHERE payload->>'facet'='inventory' AND payload->'positions'->0->>'partitionKey'=$1 AND payload->'positions'->0->>'sequence'=$2 AND payload->'positions'->0->>'projectionVersion'=$3`, position.PartitionKey, strconv.FormatInt(next, 10), c.projectionVersion).Scan(&raw)
 		if errors.Is(err, pgx.ErrNoRows) {

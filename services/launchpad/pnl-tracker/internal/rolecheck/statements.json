@@ -7327,6 +7327,40 @@
     "sha256": "d5c4074f14dba4158814856d2164f5bab8b706d5a07f2198550742a5fd3f4aef"
   },
   {
+    "id": "production/l17/basis_recovery.go:BasisRecovery.replay:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l17/basis_recovery.go",
+    "function": "BasisRecovery.replay",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_token_transfers_v1",
+      "indexer.indexer_accounting_fills_v1",
+      "indexer.indexer_raw_logs_v1"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "payload",
+      "token",
+      "to_address",
+      "from_address",
+      "amount_raw",
+      "height",
+      "block_hash",
+      "chain_id",
+      "pool",
+      "log_index",
+      "data",
+      "transaction_hash",
+      "transaction_index",
+      "pool_address",
+      "topics",
+      "emitter"
+    ],
+    "sha256": "6669fd86c32dd73b951019f7edb84dbb04e1be83e291b50cdece9617cc3a0403"
+  },
+  {
     "id": "production/l17/live_holdings.go:Service.livePortfolio:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l17/live_holdings.go",
     "function": "Service.livePortfolio",
@@ -7387,7 +7421,7 @@
       "topics",
       "emitter"
     ],
-    "sha256": "2bd0ac6e74f246e48ea273732e43d81b082ade82ab242f650e90448390c4e977"
+    "sha256": "43e5c61c1613ca3c675201415cd4cc65acfabd5002265acc66f174eab1483b5d"
   },
   {
     "id": "internal/production/l18/operator.go:SettlementService.ReconcilePage:1",
