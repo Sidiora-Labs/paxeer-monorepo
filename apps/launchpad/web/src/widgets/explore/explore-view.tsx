@@ -4,7 +4,8 @@ import { SlidersHorizontal } from 'lucide-react';
 import { useWatchlist } from '@/hooks/ui/use-watchlist';
 import { WatchlistNotice } from '@/ui/common/watchlist-notice';
 import { Button, EmptyState } from '@/ui/primitives';
-import { ColumnSettings, useExploreSettings } from './column-settings';
+import { ColumnSettings, tableColumnsWideQuery, useExploreSettings } from './column-settings';
+import { useMediaQuery } from './use-visible';
 import { ExploreGrid } from './explore-grid';
 import { ExploreTable } from './explore-table';
 import { ExploreToolbar } from './explore-toolbar';
@@ -32,10 +33,12 @@ export interface ExploreViewProps {
   notice?: ReactNode;
   empty: ReactNode;
   caption: string;
+  phoneGrid?: boolean;
 }
 
-export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, onLoadMore, onRetryMore, defaultSort, sortResetKey, sourceLabel, leading, notice, empty, caption }: ExploreViewProps) {
-  const [settings, updateSettings] = useExploreSettings();
+export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, onLoadMore, onRetryMore, defaultSort, sortResetKey, sourceLabel, leading, notice, empty, caption, phoneGrid }: ExploreViewProps) {
+  const wide = useMediaQuery(tableColumnsWideQuery);
+  const [settings, updateSettings] = useExploreSettings(phoneGrid && !wide ? 'grid' : 'table');
   const [filterOpen, setFilterOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [filters, setFilters] = useState<ExploreFilters>({ ...emptyFilters });

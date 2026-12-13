@@ -108,23 +108,25 @@ function parseSettings(value: unknown): ExploreSettings {
 }
 
 /** Per-device explore preferences (the preferences API has no fields for them yet). */
-export function useExploreSettings(): [ExploreSettings, (patch: Partial<ExploreSettings>) => void] {
-  const [settings, setSettings] = useState<ExploreSettings>(defaultSettings);
+export function useExploreSettings(defaultView: ViewMode = defaultSettings.view): [ExploreSettings, (patch: Partial<ExploreSettings>) => void] {
+  const [saved, setSettings] = useState<ExploreSettings | null>(null);
+  const settings = saved ?? { ...defaultSettings, view: defaultView };
   useEffect(() => {
     try {
       const stored = window.localStorage.getItem(storageKey);
       if (stored) setSettings(parseSettings(JSON.parse(stored)));
     } catch {
-      setSettings(defaultSettings);
+      // Keep the responsive default if storage is unavailable.
     }
   }, []);
   const update = useCallback((patch: Partial<ExploreSettings>) => {
-    setSettings(current => {
+    setSettings(previous => {
+      const current = previous ?? { ...defaultSettings, view: defaultView };
       const next = { ...current, ...patch, columns: { ...current.columns, ...(patch.columns ?? {}) } };
       try { window.localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* per-device convenience only */ }
       return next;
     });
-  }, []);
+  }, [defaultView]);
   return [settings, update];
 }
 
