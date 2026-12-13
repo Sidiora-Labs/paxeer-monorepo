@@ -1061,7 +1061,7 @@
       "fence_token",
       "owner_instance"
     ],
-    "sha256": "ec39e9fa13b759e9a87c02019e69ebcf644569b834188e41a64e1576d1b71792"
+    "sha256": "ebb602d896b22742c84897e6c2ab05e8ec51c52bbe907a974e9887366f3cef2b"
   },
   {
     "id": "internal/production/l16/baseline.go:BaselineAuthority.coverage:1",
@@ -7357,7 +7357,9 @@
       "pnl.portfolio_snapshot_rows",
       "indexer.indexer_token_transfers_v1",
       "indexer.indexer_canonical_creations_v1",
-      "indexer.pool_state_snapshots_v1"
+      "indexer.pool_state_snapshots_v1",
+      "indexer.indexer_accounting_fills_v1",
+      "indexer.indexer_raw_logs_v1"
     ],
     "sequences": [],
     "functions": [],
@@ -7377,9 +7379,15 @@
       "real_reserve",
       "token_reserve",
       "block_number",
-      "log_index"
+      "log_index",
+      "data",
+      "transaction_hash",
+      "transaction_index",
+      "pool_address",
+      "topics",
+      "emitter"
     ],
-    "sha256": "bd9df318880fbc09fe82cc58b3e7be649a9c55100f39ed956cfea406b5581401"
+    "sha256": "2bd0ac6e74f246e48ea273732e43d81b082ade82ab242f650e90448390c4e977"
   },
   {
     "id": "internal/production/l18/operator.go:SettlementService.ReconcilePage:1",

@@ -45,3 +45,65 @@ func TestHoldingWholeCoinPreservesAccounting(t *testing.T) {
 		}
 	}
 }
+
+func TestReceiptOnlyHolding(t *testing.T) {
+	h := Holding{Balance: "6", Token: "coin"}
+	p, err := readTransferBasis(h, "wallet", Position{}, []byte(`[{"quantity":"6","incoming":true,"quote":"31"},{"quantity":"4","incoming":true},{"quantity":"4","quote":"20"}]`))
+	if err != nil || p.KnownQuantityRaw != "4" || p.UnknownQuantityRaw != "2" || p.KnownRemainingCostUsdlRaw != "21" || p.KnownRealizedSubtotalUsdlRaw != "0" || p.RealizedBasisQuality != statusPartial {
+		t.Fatal(p, err)
+	}
+}
+
+func TestClosedHoldingWithoutSnapshot(t *testing.T) {
+	h := Holding{Balance: "0", Token: "coin"}
+	p, err := readTransferBasis(h, "wallet", Position{}, []byte(`[{"quantity":"3","incoming":true,"quote":"100"},{"quantity":"3","quote":"80"}]`))
+	if err != nil || p.KnownRemainingCostUsdlRaw != "0" || p.KnownRealizedSubtotalUsdlRaw != "-20" {
+		t.Fatal(p, err)
+	}
+}
+
+func TestSwapDisplayWad(t *testing.T) {
+	word := make([]byte, 32)
+	word[31] = 19
+	d := 6
+	if swapDisplayWad(word, &d) != "19" || swapDisplayWad(word, nil) != "" || swapDisplayWad(nil, &d) != "" {
+		t.Fatal("invalid reserve price")
+	}
+	d = 18
+	if swapDisplayWad(word, &d) != "19000000000000" {
+		t.Fatal("wrong whole-token scale")
+	}
+}
+
+func TestSavedTransferBasis(t *testing.T) {
+	seed := fixture()
+	seed.KnownQuantityRaw, seed.UnknownQuantityRaw = "10", "0"
+	seed.KnownRemainingCostUsdlRaw, seed.KnownRealizedSubtotalUsdlRaw = "100", "-5"
+	seed.RealizedBasisQuality = statusComplete
+	for _, tc := range []struct {
+		name, moves, balance, known, cost, realized string
+		partial                                     bool
+	}{
+		{"current", `[]`, "10", "10", "100", "-5", false},
+		{"buy", `[{"incoming":true,"quantity":"3","quote":"40"}]`, "13", "13", "140", "-5", false},
+		{"partial sale", `[{"quantity":"3","quote":"40"}]`, "7", "7", "70", "5", false},
+		{"close", `[{"quantity":"10","quote":"80"}]`, "0", "0", "0", "-25", false},
+		{"transfer in", `[{"incoming":true,"quantity":"3"}]`, "13", "10", "100", "-5", false},
+		{"same block round trip", `[{"incoming":true,"quantity":"5","quote":"80"},{"quantity":"5","quote":"70"}]`, "10", "10", "120", "5", false},
+		{"same transaction ambiguous sales", `[{"quantity":"2","ambiguous":true},{"quantity":"2","ambiguous":true}]`, "6", "6", "60", "-5", true},
+		{"separate transactions", `[{"quantity":"2","quote":"25"},{"quantity":"2","quote":"24"}]`, "6", "6", "60", "4", false},
+		{"contract routed buy", `[{"quantity":"2","incoming":true,"ambiguous":true}]`, "12", "10", "100", "-5", false},
+		{"unreconciled boundary", `[]`, "8", "0", "0", "-5", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := readTransferBasis(Holding{Balance: tc.balance, Token: token}, wallet, seed, []byte(tc.moves))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, _, err = DeriveDisplay(p)
+			if err != nil || p.PositionID != seed.PositionID || p.BalanceRaw != tc.balance || p.KnownQuantityRaw != tc.known || p.KnownRemainingCostUsdlRaw != tc.cost || p.KnownRealizedSubtotalUsdlRaw != tc.realized || (p.RealizedPnlRaw == nil) != tc.partial || (p.RemainingCostUsdlRaw == nil) != (tc.known != tc.balance) {
+				t.Fatalf("position %+v, err %v", p, err)
+			}
+		})
+	}
+}

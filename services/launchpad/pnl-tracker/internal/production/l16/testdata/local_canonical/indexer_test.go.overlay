@@ -1,10 +1,12 @@
 package processor
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -293,6 +295,9 @@ func TestPnlCanonicalFixture(t *testing.T) {
 	if err = st.RenewLease(ctx, 125, stream, "pnl-fixture-indexer", p.canonicalFence, 30*time.Second); err != nil {
 		t.Fatal(err)
 	}
+	p.canonicalRenewed = time.Now()
+	p.startHeartbeat(ctx)
+	defer p.stopLeaseWorker()
 	header, err := n.client.HeaderByNumber(ctx, new(big.Int).SetUint64(last))
 	if err != nil {
 		t.Fatal(err)
@@ -370,13 +375,94 @@ func TestPnlCanonicalFixture(t *testing.T) {
 		select {
 		case <-ctx.Done():
 			t.Fatal(ctx.Err())
+		case <-p.leaseLost:
+			t.Fatal("fixture lost its canonical lease")
 		case <-ticker.C:
-			if time.Since(p.canonicalRenewed) >= 5*time.Second {
-				if err = st.RenewLease(ctx, 125, stream, "pnl-fixture-indexer", p.canonicalFence, 30*time.Second); err != nil {
-					t.Fatal(err)
-				}
-				p.canonicalRenewed = time.Now()
+		}
+	}
+}
+
+// Exercise the actual heartbeat and store on one writer connection. Only
+// the empty blocks above the recorded creation are synthetic.
+type pnlLeaseWriter struct {
+	*store.Store
+	renewals, refusals int
+	last               time.Time
+	maxGap             time.Duration
+}
+
+func (w *pnlLeaseWriter) RenewLease(ctx context.Context, chain int32, stream, owner string, fence int64, ttl time.Duration) error {
+	err := w.Store.RenewLease(ctx, chain, stream, owner, fence, ttl)
+	if err == nil {
+		now := time.Now()
+		w.maxGap = max(w.maxGap, now.Sub(w.last))
+		w.last = now
+		w.renewals++
+	} else if store.IsLockTimeout(err) {
+		w.refusals++
+		if w.refusals == 1 {
+			fmt.Println("renewal blocked")
+		}
+	}
+	return err
+}
+
+func TestPnlLeaseWriter(t *testing.T) {
+	ctx := t.Context()
+	cfg, err := pgxpool.ParseConfig(os.Getenv("L16_WRITER_DSN"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 1
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "100ms"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	const stream, owner = "chain125-canonical", "indexer-test"
+	w := &pnlLeaseWriter{Store: store.New(pool)}
+	// Replace the recorded fixture's ten-minute expiry with the live TTL.
+	if err := w.Store.RenewLease(ctx, 125, stream, owner, 1, canonicalLeaseTTL); err != nil {
+		t.Fatal(err)
+	}
+	w.last = time.Now()
+	p := New(Deps{Store: w, ChainID: 125, CanonicalStreamID: stream, CanonicalOwner: owner})
+	p.canonicalFence, p.canonicalRenewed = 1, w.last
+	fmt.Println("writer ready")
+	input := bufio.NewReader(os.Stdin)
+	mode, err := input.ReadByte()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode == 'h' {
+		p.canonicalRenewed = p.canonicalRenewed.Add(-canonicalLeaseRenewInterval)
+	}
+	p.startHeartbeat(ctx)
+	defer p.stopLeaseWorker()
+	stop := make(chan struct{})
+	go func() { io.Copy(io.Discard, input); close(stop) }()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	commits := 0
+	for {
+		select {
+		case <-p.leaseLost:
+			t.Fatal("lost fence")
+		case <-stop:
+			p.stopLeaseWorker()
+			t.Logf("commits=%d renewals=%d refusals=%d maxGap=%s", commits, w.renewals, w.refusals, w.maxGap)
+			if commits == 0 || w.renewals == 0 || w.maxGap >= canonicalLeaseTTL || time.Since(w.last) >= canonicalLeaseTTL || mode == 'h' && w.refusals == 0 {
+				t.Fail()
 			}
+			return
+		case <-ticker.C:
+			height := int64(33963717 + commits)
+			b := store.CanonicalBatch{ChainID: 125, StreamID: stream, Owner: owner, Fence: 1, PreviousHeight: height - 1, BatchID: fmt.Sprint(height), Blocks: []store.BlockCompleteness{{Height: height, Hash: fmt.Sprintf("0x%064x", height), FetchComplete: true, RequiredDecodeComplete: true}}}
+			if err := w.CommitCanonical(ctx, b, nil); err != nil {
+				t.Fatal(err)
+			}
+			commits++
 		}
 	}
 }

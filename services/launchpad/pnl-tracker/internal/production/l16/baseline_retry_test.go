@@ -169,7 +169,7 @@ func TestBaselineFenceExpiresWhileIdle(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Simulate a paused client. The server must abort even with no new SQL.
-	time.Sleep(150 * time.Millisecond)
+	time.Sleep(8500 * time.Millisecond)
 	if _, err = s.indexer.Exec(ctx, "SELECT 1 FROM indexer.indexer_ingest_leases FOR UPDATE NOWAIT"); err != nil {
 		t.Fatal(err)
 	}
