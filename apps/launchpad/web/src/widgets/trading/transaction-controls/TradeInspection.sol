@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-pragma solidity 0.8.28;
+pragma solidity 0.8.27;
 
 interface Pool {
     function tokenAddress() external view returns (Asset);
@@ -21,7 +21,8 @@ interface Quoter {
     function quoteExactInput(Pool, uint256, bool) external view returns (uint256, uint256, uint256);
 }
 
-// Init code for eth_call without a destination. All external calls are static.
+// Init code for pool and receipt reads. For orders use this code as a temporary
+// sender override in eth_call, so the router sees the actual sender and origin.
 // Return the observations directly instead of deploying runtime code.
 contract TradeInspection {
     struct Result {
@@ -40,11 +41,14 @@ contract TradeInspection {
         uint256 allowance;
         uint256 balance;
         uint256 output;
+        uint256 actionGas;
+        uint256 nextGas;
     }
 
     constructor(
         Registry registry, Pool pool, Asset usdl, address[] memory pins,
-        Quoter quoter, address spender, uint256 amount, bool buy
+        Quoter quoter, address spender, uint256 amount, bool buy, address target, bytes memory action,
+        address nextTarget, bytes memory nextAction
     ) {
         Result memory r;
         r.chainId = block.chainid;
@@ -76,7 +80,19 @@ contract TradeInspection {
             r.balance = input.balanceOf(msg.sender);
             (r.output,,) = quoter.quoteExactInput(pool, amount, buy);
         }
+        if (target != address(0)) {
+            require(address(this) == msg.sender && msg.sender == tx.origin);
+            r.actionGas = simulate(target, action);
+            if (nextTarget != address(0)) r.nextGas = simulate(nextTarget, nextAction);
+        }
         bytes memory result = abi.encode(r);
         assembly { return(add(result, 32), mload(result)) }
+    }
+
+    function simulate(address target, bytes memory action) private returns (uint256) {
+        uint256 start = gasleft();
+        (bool success, bytes memory reason) = target.call(action);
+        if (!success) assembly { revert(add(reason, 32), mload(reason)) }
+        return start - gasleft();
     }
 }

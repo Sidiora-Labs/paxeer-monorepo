@@ -16,7 +16,8 @@ import {
   type WalletClient,
 } from 'viem';
 import { permitRouterAbi } from './permit';
-import { implementationSlot, inspectTrade } from './trade-inspection';
+import { orderGas } from './order-wallet';
+import { implementationSlot, freshProof, inspectTrade, verifySlots } from './trade-inspection';
 import { RECEIPT_LOOKUP_DEADLINE_MS } from './recovery';
 import {
   CORE_DEPLOYMENT,
@@ -212,6 +213,27 @@ const allowanceReadsByClient = new WeakMap<
   Map<string, Promise<bigint>>
 >();
 export class ChainTradeProvider {
+  // A review can prepare storage evidence, never the execution state.
+  private preparedSlots?: { height: bigint; verified: Promise<boolean>; sampledAt?: number };
+  private readySlots?: ChainTradeProvider['preparedSlots'];
+  prepareSlots(height: bigint, signal: AbortSignal, sampledAt?: number) {
+    if (this.preparedSlots && this.preparedSlots.height > height) return;
+    if (this.preparedSlots?.height === height) {
+      this.preparedSlots.sampledAt = sampledAt;
+      return;
+    }
+    const client = this.publicClient.scope({ signal });
+    const verified = verifySlots(client, this.deployment, height).then(() => true, () => false);
+    const proof = { height, verified, sampledAt };
+    this.preparedSlots = proof;
+    void verified.then(ok => {
+      if (!ok || signal.aborted) {
+        if (this.preparedSlots === proof) this.preparedSlots = undefined;
+        return;
+      }
+      if (!this.readySlots || height >= this.readySlots.height) this.readySlots = proof;
+    });
+  }
   private readonly activeContextReads = activeContextReads;
   private readonly allowanceReads: Map<string, Promise<bigint>>;
   readonly fills = new Map<string, ActualFill>();
@@ -220,6 +242,7 @@ export class ChainTradeProvider {
     {
       quote: QuoteEnvelope;
       minimum: bigint;
+      gas: bigint;
       deadline: bigint;
       expiresAt: number;
     }
@@ -322,17 +345,62 @@ export class ChainTradeProvider {
       else this.activeContextReads.delete(owner);
     }
   }
+  private readonly presets = new Map<string, Promise<QuoteEnvelope | undefined>>();
+  private readonly readyPresets = new Map<string, QuoteEnvelope>();
+  takePreset(context: TradeContext) {
+    const key = contextKey(context);
+    const quote = this.readyPresets.get(key);
+    if (!quote || !executableQuote(quote, context, Date.now())) return;
+    this.readyPresets.delete(key);
+    this.presets.delete(key);
+    return quote;
+  }
+  private presetSignal?: AbortSignal;
+  warmPresets(contexts: TradeContext[], signal: AbortSignal, height?: bigint | Promise<bigint>) {
+    if (signal.aborted || !contexts.length) return;
+    if (this.presetSignal !== signal) {
+      this.presetSignal = signal;
+      this.presets.clear();
+      this.readyPresets.clear();
+      signal.addEventListener('abort', () => {
+        if (this.presetSignal === signal) {
+          this.presets.clear();
+          this.readyPresets.clear();
+        }
+      }, { once: true });
+    }
+    const head = height === undefined
+      ? this.publicClient.scope({ signal }).getBlockNumber({ cacheTime: 0 })
+      : Promise.resolve(height);
+    for (const context of contexts.slice(0, 4)) {
+      const key = contextKey(context);
+      const read = this.readQuoteActual(context, signal, head, typeof height === 'bigint' ? height : undefined).catch(() => undefined);
+      this.presets.set(key, read);
+      void read.then(quote => {
+        if (quote && this.presets.get(key) === read) this.readyPresets.set(key, quote);
+      });
+    }
+  }
   async readQuote(
     context: TradeContext,
     signal?: AbortSignal,
   ): Promise<QuoteEnvelope> {
-    return this.contextRead(context, () =>
-      this.readQuoteActual(context, signal),
-    );
+    const key = contextKey(context);
+    const preset = this.presets.get(key);
+    if (preset) {
+      this.readyPresets.delete(key);
+      this.presets.delete(key);
+      const quote = await preset;
+      alive(signal);
+      if (quote && executableQuote(quote, context, Date.now())) return quote;
+    }
+    return this.contextRead(context, () => this.readQuoteActual(context, signal));
   }
   private async readQuoteActual(
     context: TradeContext,
     signal?: AbortSignal,
+    head?: Promise<bigint>,
+    blockNumber?: bigint,
   ): Promise<QuoteEnvelope> {
     this.route(context);
     if (raw(context.inputRaw) === 0n) throw new Error('zero_quote_input');
@@ -341,16 +409,22 @@ export class ChainTradeProvider {
     const client = signal ? this.publicClient.scope({ signal }) : this.publicClient;
     // Keep msg.sender intact. Sample the head concurrently for freshness
     // checks. Only execution uses a pinned, single-block snapshot.
+    const sample = head ?? client.getBlockNumber({ cacheTime: 0 });
+    // Prepare proofs for a newly quoted head even between panel polls.
+    if (!head && signal) void sample.then(height => {
+      if (!signal.aborted) this.prepareSlots(height, signal, Date.now());
+    }, () => {});
     const [info, result, blockHeight] = await Promise.all([
       this.inspectPool(pool, signal),
       client.readContract({
         address: this.deployment.quoter,
         abi: quoterAbi,
         functionName: 'quoteExactInput',
+        blockNumber,
         args: [pool, context.inputRaw, context.isBuy],
         account: getAddress(context.sender),
       }),
-      client.getBlockNumber({ cacheTime: 0 }),
+      sample,
     ]).catch(error => {
       alive(signal);
       throw opticalRejection(error);
@@ -405,18 +479,26 @@ export class ChainTradeProvider {
     signal?: AbortSignal,
     approval?: { to: Address; data: Hex } | 'preview',
     allowExisting = false,
+    quoteHeight = 0n,
+    next?: { to: Address; data: Hex },
   ) {
     const data = this.swapData(context, minimum, deadline);
     alive(signal);
     const client = signal ? this.publicClient.scope({ signal }) : this.publicClient;
-    const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
-    alive(signal);
+    if (deadline <= BigInt(Math.floor(Date.now() / 1000)))
+      throw new Error('expired_execution_deadline');
     const pool = getAddress(context.pool);
-    const account = getAddress(context.sender);
-    const [info] = await Promise.all([
-      inspectTrade(client, this.deployment, pool, { context, blockNumber }),
-      client.call({ account, blockNumber, ...(approval && approval !== 'preview' ? approval : { to: this.deployment.router, data }) }),
-    ]).catch(error => {
+    // A poll in progress must not displace the last complete snapshot.
+    // Never simulate below the reviewed quote, including after approval.
+    const ready = this.readySlots;
+    const candidate = ready && ready.height >= quoteHeight && freshProof(ready.sampledAt)
+      ? ready : this.preparedSlots;
+    const slots = candidate && candidate.height >= quoteHeight ? candidate : undefined;
+    this.preparedSlots = this.readySlots = undefined;
+    const info = await inspectTrade(client, this.deployment, pool, {
+      context, slots, next,
+      simulation: approval && approval !== 'preview' ? approval : { to: this.deployment.router, data },
+    }).catch(error => {
       alive(signal);
       throw opticalRejection(error);
     });
@@ -465,6 +547,7 @@ export class ChainTradeProvider {
         feeComponents: Object.freeze([...quote.feeComponents]),
       }),
       minimum,
+      gas: info.actionGas,
       deadline,
       expiresAt: Math.min(now + 10000, quote.expiresAt),
     });
@@ -649,7 +732,7 @@ export class ChainTradeProvider {
     const now = BigInt(Math.floor(Date.now() / 1000));
     if (deadline <= now || deadline > now + 600n)
       throw new Error('expired_execution_deadline');
-    if (!press) await this.checkOrder(context, minimum, deadline, scope.signal);
+    const execution = press ? review.gas : (await this.checkOrder(context, minimum, deadline, scope.signal)).actionGas;
     await this.authorize(scope, context);
     press?.assertCurrent();
     if (
@@ -665,6 +748,7 @@ export class ChainTradeProvider {
       to: this.deployment.router,
       data,
       value: 0n,
+      gas: orderGas(data, execution),
     });
   }
   private async receiptRead<T>(
@@ -698,13 +782,24 @@ export class ChainTradeProvider {
   // A smart wallet wraps the call. Verify the inner intent against canonical
   // Swap logs instead of treating the bundler as the trader.
   readonly atomicCalls = new Map<Hash, Hex>();
+  // A live submission already knows the reviewed pool. Use it only to
+  // schedule the proof. The mined transaction must independently match.
+  readonly submittedPools = new Map<Hash, Address>();
   async readReceipt(
     attempt: TxAttempt,
     signal?: AbortSignal,
   ): Promise<ReceiptEvidence | undefined> {
-    return this.receiptRead(signal, (client, scope) =>
-      this.readReceiptWithClient(client, attempt, scope),
-    );
+    return this.receiptRead(signal, async (client, scope) => {
+      try {
+        return await this.readReceiptWithClient(client, attempt, scope);
+      } catch (error) {
+        // A newly mined receipt and its block can become visible out of
+        // order. Repeat the entire proof once before permanent quarantine.
+        if (!(error instanceof EvidenceIntegrityError)) throw error;
+        scope.throwIfAborted();
+        return this.readReceiptWithClient(client, attempt, scope);
+      }
+    });
   }
   private async readReceiptWithClient(
     client: PublicClient,
@@ -726,13 +821,16 @@ export class ChainTradeProvider {
     alive(signal);
     if (!receipt) return undefined;
     const inner = attempt.innerCall ?? this.atomicCalls.get(hash);
-    const [canonical, tx] = await Promise.all([
+    const expectedPool = receipt.status === 'success' && this.submittedPools.get(hash);
+    const [canonical, tx, inspected] = await Promise.all([
       client.getBlock({ blockNumber: receipt.blockNumber }),
       inner
         ? { to: this.deployment.router, from: attempt.from, input: inner, value: 0n,
             hash, nonce: undefined }
         : client.getTransaction({ hash }),
-      receipt.status === 'success' && this.verifyPins(client, receipt.blockNumber),
+      expectedPool
+        ? inspectTrade(client, this.deployment, expectedPool, { blockNumber: receipt.blockNumber })
+        : receipt.status === 'success' && this.verifyPins(client, receipt.blockNumber),
     ]);
     if (
       canonical.hash !== receipt.blockHash ||
@@ -793,7 +891,9 @@ export class ChainTradeProvider {
       tx.value !== 0n
     )
       throw new EvidenceIntegrityError('swap_expected_action_mismatch');
-    const [registered, token] = await Promise.all([
+    if (expectedPool && !same(expectedPool, pool))
+      throw new EvidenceIntegrityError('receipt_action_mismatch');
+    const [registered, token] = inspected ? [true, inspected.token] : await Promise.all([
       client.readContract({
         address: this.deployment.registry,
         abi: registryAbi,
@@ -846,7 +946,7 @@ export class ChainTradeProvider {
     }
     if (fill.poolId !== poolId || !same(fill.sender, tx.from))
       throw new EvidenceIntegrityError('swap_pool_or_sender_conflict');
-    const tokenDecimals = await client.readContract({
+    const tokenDecimals = inspected ? inspected.decimals : await client.readContract({
       address: token,
       abi: erc20Abi,
       functionName: 'decimals',
