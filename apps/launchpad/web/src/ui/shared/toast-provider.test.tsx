@@ -12,7 +12,7 @@ import { injected } from 'wagmi/connectors';
 import { mainnet } from 'wagmi/chains';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { applyBrowserSurface } from '@/core/app-foundation/browser-surface.test-support';
-import { useWalletToasts } from '@/hooks/ui/use-wallet-toasts';
+import { notifyWalletConnected, useWalletToasts } from '@/hooks/ui/use-wallet-toasts';
 import ToastProvider, { PLAIN_NOTICE_DURATION_MS } from './toast-provider';
 
 let restoreBrowser: () => Promise<void>;
@@ -200,10 +200,12 @@ async function walletConnectionAndDisconnectionArePlainNotices() {
     }));
   });
   await advance(1);
+  expect(activeNotices()).toHaveLength(0);
+  await showNotice(() => notifyWalletConnected(account.address));
   expect(activeNotices()[0].dataset.type).toBe('success');
   expect(activeNotices()[0].textContent).toContain('Wallet connected:');
   expect(activeNotices()[0].querySelector('[data-button]')).toBeNull();
-  await advance(PLAIN_NOTICE_DURATION_MS);
+  await advance(3000);
   await advance(32);
   expect(activeNotices()).toHaveLength(0);
   await act(async () => {

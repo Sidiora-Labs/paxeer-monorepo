@@ -52,10 +52,22 @@ export function openAuthModal(reason?: string): void {
   emit();
 }
 
+// The dialog owner can unmount when wallet state changes. Keep the pending
+// notification with the modal until the toast layer is visible again.
+let onClose: (() => void) | undefined;
+
+export function afterAuthModalClose(callback: () => void) {
+  if (state.open) onClose = callback;
+  else callback();
+}
+
 export function closeAuthModal(): void {
   if (!state.open && state.reason === null) return;
   state = { open: false, reason: null };
+  const callback = onClose;
+  onClose = undefined;
   emit();
+  callback?.();
 }
 
 export function useAuthModal(): {
