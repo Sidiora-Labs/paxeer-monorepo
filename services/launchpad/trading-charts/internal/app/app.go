@@ -157,6 +157,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}()
 	var verifiedRPC *sharedchain.Client
 	var exactStore *store.ExactStore
+	var deliveryLimit int
 	var features config.ChartRuntimeFeatures
 	var archive *store.ArchiveReader
 	var accountingConsumer *consumer.AccountingConsumer
@@ -233,6 +234,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		logger.Info("chart series model", "configured", features.CanonicalSeriesModel, "effective", exact.SeriesModel())
 		features.CanonicalSeriesModel = exact.SeriesModel()
 		exactStore = exact
+		deliveryLimit = d.Consumer.MaxDeliver
 		if features.Archive != nil {
 			if len(cfg.OperatorToken) < 32 {
 				return nil, errors.New("charts: archive operator token required")
@@ -375,6 +377,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		Consumer: swapConsumer,
 		pool:     pool,
 		redis:    rdb,
+	}
+	if exactStore != nil {
+		app.Router = deliveryReadiness(app.Router, exactStore, deliveryLimit, logger)
 	}
 	if metadata != nil {
 		metadata.Lifecycle, app.metadataStop = context.WithCancel(ctx)

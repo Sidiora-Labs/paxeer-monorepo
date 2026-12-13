@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/internaltest"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/mark"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/jackc/pgx/v5"
 )
@@ -242,4 +243,38 @@ func TestRetentionCommitRejectionPreservesCandles(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLegacyOverrideRequiresUniformMarkedHistory(t *testing.T) {
+	exact := boundaryExactStore(t)
+	ctx := context.Background()
+	check := func(configured, want string) {
+		t.Helper()
+		bound, err := NewSeriesStore(ctx, exact.Pool, exact.Schema, configured)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bound.SeriesModel() != want {
+			t.Fatalf("configured %s, got %s, want %s", configured, bound.SeriesModel(), want)
+		}
+	}
+	check(mark.Legacy, mark.Legacy)
+	check(mark.Algorithm, mark.Algorithm)
+	if _, err := NewSeriesStore(ctx, exact.Pool, exact.Schema, "unknown"); err == nil {
+		t.Fatal("unknown series model admitted")
+	}
+	insert := func(pool, model string) {
+		t.Helper()
+		if _, err := exact.Pool.Exec(ctx, `INSERT INTO candles.chart_exact VALUES('125',$1,'1m',0,jsonb_build_object('algorithmVersion',$2::text,'closeSource',jsonb_build_object('mark',jsonb_build_object('wad','123'))))`, pool, model); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("first", mark.Algorithm)
+	check(mark.Legacy, mark.Algorithm)
+	insert("second", mark.Legacy)
+	check(mark.Legacy, mark.Legacy)
+	if _, err := exact.Pool.Exec(ctx, `UPDATE candles.chart_exact SET snapshot=jsonb_build_object('algorithmVersion',$1::text) WHERE pool='second'`, mark.Algorithm); err != nil {
+		t.Fatal(err)
+	}
+	check(mark.Legacy, mark.Legacy)
 }

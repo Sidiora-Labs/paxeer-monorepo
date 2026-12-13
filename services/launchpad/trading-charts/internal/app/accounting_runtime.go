@@ -62,7 +62,7 @@ func runAccountingConsumer(ctx context.Context, run func(context.Context) error,
 	delay := time.Second
 	failing := false
 	passing := func() {
-		logger.Info("accounting consumer recovered", slog.String("job", "accounting_consumer"), slog.String("state", "passing"))
+		logger.Info("accounting consumer loop running", slog.String("job", "accounting_consumer"), slog.String("state", "passing"))
 		failing = false
 	}
 	for ctx.Err() == nil {

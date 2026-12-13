@@ -16,6 +16,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/config"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/consumerhealth"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/internaltest"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	sharedhttp "github.com/Sidiora-Technologies/KindleLaunch/shared/http"
 	sharedredis "github.com/Sidiora-Technologies/KindleLaunch/shared/redis"
@@ -235,5 +236,67 @@ func TestConsumerReadinessRetryGroups(t *testing.T) {
 	state.Record(nil, "", "125:wallet_b:token_a")
 	if state.Snapshot().RetryPartitions != 0 {
 		t.Fatal(state.Snapshot())
+	}
+}
+
+func TestExhaustedDeliveryReadiness(t *testing.T) {
+	ctx := context.Background()
+	pool := internaltest.OpenPool(t, internaltest.NewDatabase(t))
+	ddl, err := store.SeriesSchemaDDL("candles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS candles;"+ddl); err != nil {
+		t.Fatal(err)
+	}
+	exact, err := store.NewExact(pool, "candles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	check := func(path string, status int) string {
+		t.Helper()
+		// Rebuild the handler on every probe to exercise restart behavior.
+		h := deliveryReadiness(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }), exact, 3, logger)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != status {
+			t.Fatalf("%s: got %d: %s", path, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	const ready = "/health/ready"
+	record := func(id string, seq int64, resolved bool) {
+		t.Helper()
+		if err := exact.RecordAttempt(ctx, "charts", "g1", id, strings.Repeat("a", 64), seq, "received", resolved); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(ready, 200)
+	record("missing", 27, false)
+	record("missing", 27, false)
+	check(ready, 200)
+	record("missing", 27, false)
+	record("other", 28, true)
+	check("/health/live", 200)
+	for _, s := range []string{check(ready, 503), logs.String()} {
+		for _, field := range []string{`"publication":"missing"`, `"sequence":27`, `"attempts":3`} {
+			if !strings.Contains(s, field) {
+				t.Fatalf("missing %s in %s", field, s)
+			}
+		}
+	}
+	record("missing", 27, false)
+	check(ready, 503)
+	if err := exact.RecordAttemptResult(ctx, "charts", "g1", "missing", "committed", true); err != nil {
+		t.Fatal(err)
+	}
+	check(ready, 200)
+	if _, err := pool.Exec(ctx, "DROP TABLE candles.chart_delivery_attempts"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(check(ready, 503), "chart_delivery_attempts") {
+		t.Fatal("database error exposed")
 	}
 }
