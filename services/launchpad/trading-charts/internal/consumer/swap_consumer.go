@@ -4,6 +4,7 @@
 package consumer
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -241,7 +242,15 @@ func (c *AccountingConsumer) consume(ctx context.Context, message *natsdriver.Me
 			return err
 		}
 	}
+	// The source-verified hooks are read-only. Reuse their strict decode
+	// only for this delivery and only for the identical payload. The store
+	// still checks its own envelope policy, epoch and partition binding.
+	var checked accounting.PublicationV1
+	var payload []byte
 	decode := func(envelope delivery.Envelope) (accounting.PublicationV1, error) {
+		if checked.Fill != nil && envelope.EventID == checked.PublicationID && bytes.Equal(payload, envelope.Payload) {
+			return checked, nil
+		}
 		publication, err := accounting.DecodePublicationV1(envelope.Payload)
 		if err != nil {
 			return publication, &delivery.IntegrityFailure{Class: delivery.InnerSchema, Cause: err}
@@ -252,6 +261,9 @@ func (c *AccountingConsumer) consume(ctx context.Context, message *natsdriver.Me
 		}
 		if publication.Facet != marketPartitionKind || publication.Fill == nil || publication.Enrichment != nil || len(publication.Positions) != 1 || publication.Positions[0].ProjectionVersion != cfg.ProjectionVersion || publication.Positions[0].PartitionKind != marketPartitionKind || publication.Positions[0].PartitionKey != "125:"+publication.Fill.PoolAddress || publication.PublicationID != message.EventID || publication.PublicationID != envelope.EventID {
 			return publication, &delivery.IntegrityFailure{Class: delivery.PartitionBinding, AffectedPools: pools, Cause: delivery.ErrIntegrity}
+		}
+		if c.preflightLease {
+			checked, payload = publication, envelope.Payload
 		}
 		return publication, nil
 	}

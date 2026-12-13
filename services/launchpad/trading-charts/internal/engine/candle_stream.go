@@ -50,14 +50,20 @@ func canonicalAsset(a accounting.Asset) interfaces.AssetRef {
 	return interfaces.AssetRef{Kind: "erc20", ChainId: &chain, Address: &address, Decimals: &decimals}
 }
 func canonicalPrice(price Rational, source QualifiedPriceSource, bar SeriesCandle, fill accounting.FillV1) (interfaces.Price, error) {
-	expected := qualifiedSource(fill)
-	expected.Mark = source.Mark
-	if (source.Mark == nil) != (bar.algorithm() == LegacySeriesAlgorithm) || accounting.ValidateFillV1(fill) != nil || expected != source || fill.PoolAddress != bar.PoolAddress || fill.Token != bar.Token || fill.Settlement != bar.Settlement {
-		return interfaces.Price{}, ErrInvalidFill
-	}
 	folded, err := QualifiedFill(fill)
 	if err != nil {
-		return interfaces.Price{}, err
+		return interfaces.Price{}, ErrInvalidFill
+	}
+	return mapPrice(price, source, bar, fill, folded)
+}
+
+// Qualification depends only on the inbox fill. Reference, asset, mark
+// and price checks still apply to each individual OHLC use of that fill.
+func mapPrice(price Rational, source QualifiedPriceSource, bar SeriesCandle, fill accounting.FillV1, folded Fill) (interfaces.Price, error) {
+	expected := qualifiedSource(fill)
+	expected.Mark = source.Mark
+	if (source.Mark == nil) != (bar.algorithm() == LegacySeriesAlgorithm) || expected != source || fill.PoolAddress != bar.PoolAddress || fill.Token != bar.Token || fill.Settlement != bar.Settlement {
+		return interfaces.Price{}, ErrInvalidFill
 	}
 	kind, basis, receipt := "gross_execution", "paid_input", fill.Provenance.ReceiptSHA256
 	if source.Mark == nil {
@@ -85,26 +91,38 @@ func canonicalPrice(price Rational, source QualifiedPriceSource, bar SeriesCandl
 	return interfaces.Price{Numerator: interfaces.PriceComponent(price.Numerator), Denominator: interfaces.PositivePriceComponent(price.Denominator), BaseAsset: canonicalAsset(bar.Token), QuoteAsset: canonicalAsset(bar.Settlement), Source: interfaces.PriceSource{Kind: kind, AmountBasis: basis, SourceEventId: &identity, Position: &position, ObservedAt: observed, SourceReference: &receipt}}, nil
 }
 func CanonicalCandle(bar SeriesCandle, sources map[string]accounting.FillV1) (CanonicalSeriesCandle, error) {
+	mapped, _, err := canonicalCandle(bar, func(price Rational, ref QualifiedPriceSource) (interfaces.Price, error) {
+		fill, ok := sources[ref.SourceFillID]
+		if !ok {
+			return interfaces.Price{}, ErrInvalidFill
+		}
+		return canonicalPrice(price, ref, bar, fill)
+	})
+	return mapped, err
+}
+
+// Return the exact bytes that passed the schema check for the stream append.
+func canonicalCandle(bar SeriesCandle, priceFor func(Rational, QualifiedPriceSource) (interfaces.Price, error)) (CanonicalSeriesCandle, []byte, error) {
 	var out CanonicalSeriesCandle
 	if bar.AlgorithmVersion != bar.algorithm() || bar.Synthetic || bar.Provenance != provenanceActualTrade || bar.Trades == 0 || bar.Revision == 0 || bar.DisplayRevision == 0 || bar.ActorSemantics != canonicalActorSemantics || !equalOrder(bar.first(), bar.FirstPosition) || !equalOrder(bar.CloseSource.Position, bar.LastPosition) {
-		return out, ErrInvalidFill
+		return out, nil, ErrInvalidFill
 	}
 	duration, err := IntervalSeconds(bar.Interval)
 	if err != nil || bar.IntervalEnd != bar.Start+duration {
-		return out, ErrInvalidFill
+		return out, nil, ErrInvalidFill
 	}
 	start, err := sourceTimestamp(bar.Start)
 	if err != nil {
-		return out, err
+		return out, nil, err
 	}
 	end, err := sourceTimestamp(bar.IntervalEnd)
 	if err != nil {
-		return out, err
+		return out, nil, err
 	}
 	switch bar.CompletenessStatus {
 	case "live_interval", "interval_elapsed", "backfill_incomplete", statusCompleteThroughWatermark:
 	default:
-		return out, ErrInvalidFill
+		return out, nil, ErrInvalidFill
 	}
 	coverage := "partial"
 	if bar.CompletenessStatus == statusCompleteThroughWatermark {
@@ -114,20 +132,16 @@ func CanonicalCandle(bar SeriesCandle, sources map[string]accounting.FillV1) (Ca
 	refs := []QualifiedPriceSource{bar.OpenSource, bar.HighSource, bar.LowSource, bar.CloseSource}
 	mapped := make([]interfaces.Price, 4)
 	for i, ref := range refs {
-		fill, ok := sources[ref.SourceFillID]
-		if !ok {
-			return out, ErrInvalidFill
-		}
-		mapped[i], err = canonicalPrice(prices[i], ref, bar, fill)
+		mapped[i], err = priceFor(prices[i], ref)
 		if err != nil {
-			return out, err
+			return out, nil, err
 		}
 	}
 	unique := interfaces.UInt256(strconv.FormatUint(bar.UniqueTraders, 10))
 	revision := strconv.FormatUint(bar.Revision, 10)
 	raw, err := json.Marshal(bar)
 	if err != nil {
-		return out, err
+		return out, nil, err
 	}
 	hash := sha256.Sum256(raw)
 	hash[6] = (hash[6] & 0x0f) | 0x50
@@ -136,12 +150,12 @@ func CanonicalCandle(bar SeriesCandle, sources map[string]accounting.FillV1) (Ca
 	out = CanonicalSeriesCandle{Candle: interfaces.Candle{PoolAddress: bar.PoolAddress, Interval: bar.Interval, Start: start, Open: mapped[0], High: mapped[1], Low: mapped[2], Close: mapped[3], VolumeUsdlRaw: interfaces.AggregateUInt(bar.VolumeUsdlRaw), VolumeTokenRaw: interfaces.AggregateUInt(bar.VolumeTokenRaw), BuyVolumeUsdlRaw: interfaces.AggregateUInt(bar.BuyVolumeUsdlRaw), SellVolumeUsdlRaw: interfaces.AggregateUInt(bar.SellVolumeUsdlRaw), Trades: interfaces.PositiveUInt256(strconv.FormatUint(bar.Trades, 10)), Revision: interfaces.PositiveUInt256(revision), Coverage: coverage, FirstPosition: canonicalPosition(bar.first()), LastPosition: canonicalPosition(bar.CloseSource.Position), SeriesModelVersion: bar.AlgorithmVersion, SnapshotId: snapshot, UniqueTraderCount: &unique}, AlgorithmVersion: bar.AlgorithmVersion, SourceWatermarkHeight: strconv.FormatUint(bar.SourceWatermarkHeight, 10), IntervalEnd: end, CompletenessStatus: bar.CompletenessStatus, Provenance: bar.Provenance, DisplayRevision: strconv.FormatUint(bar.DisplayRevision, 10), CorrectionReason: bar.CorrectionReason, UnknownActorTradeCount: strconv.FormatUint(bar.UnknownActorTradeCount, 10), ActorSemantics: bar.ActorSemantics}
 	payload, err := json.Marshal(out)
 	if err != nil {
-		return out, err
+		return out, nil, err
 	}
 	if interfaces.ValidateJSON("Candle", payload) != nil {
-		return out, ErrInvalidFill
+		return out, nil, ErrInvalidFill
 	}
-	return out, nil
+	return out, payload, nil
 }
 
 // FillTx shares the exact completeness row checked against the node with
@@ -222,9 +236,14 @@ func queueSnapshot(batch *pgx.Batch, q string, c pendingCandle) {
 		"125", c.PoolAddress, c.Interval, c.Start, c.snapshot, strconv.FormatUint(c.Revision, 10))
 }
 
+type candleSource struct {
+	fill   accounting.FillV1
+	folded Fill
+}
+
 // Read each distinct OHLC reference once. Keep the full inbox key, even
 // if two snapshots claim the same source ID with different provenance.
-func candleSources(ctx context.Context, tx pgx.Tx, q string, pool string, candles []pendingCandle) (map[string]accounting.FillV1, error) {
+func candleSources(ctx context.Context, tx pgx.Tx, q string, pool string, candles []pendingCandle) (map[string]candleSource, error) {
 	type key struct{ emitter, epoch, hash, index string }
 	seen := make(map[key]string)
 	var emitters, epochs, hashes, indices []string
@@ -253,7 +272,7 @@ func candleSources(ctx context.Context, tx pgx.Tx, q string, pool string, candle
 		return nil, err
 	}
 	defer rows.Close()
-	sources := make(map[string]accounting.FillV1, len(seen))
+	sources := make(map[string]candleSource, len(seen))
 	for rows.Next() {
 		var raw []byte
 		var ord int
@@ -268,7 +287,11 @@ func candleSources(ctx context.Context, tx pgx.Tx, q string, pool string, candle
 		if seen[key{emitters[i], epochs[i], hashes[i], indices[i]}] != fill.SourceFillID {
 			return nil, ErrInvalidFill
 		}
-		sources[fill.SourceFillID] = fill
+		folded, err := QualifiedFill(fill)
+		if err != nil {
+			return nil, err
+		}
+		sources[fill.SourceFillID] = candleSource{fill: fill, folded: folded}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -328,11 +351,13 @@ func queueStreams(ctx context.Context, batch *candleBatch, st *store.ExactStore,
 	// queue and never accesses the connection. Join in interval order,
 	// including when reporting a validation failure.
 	prepare := func(out *candleBatch, bar pendingCandle) error {
-		mapped, err := CanonicalCandle(bar.SeriesCandle, sources)
-		if err != nil {
-			return err
-		}
-		payload, err := json.Marshal(mapped)
+		_, payload, err := canonicalCandle(bar.SeriesCandle, func(price Rational, ref QualifiedPriceSource) (interfaces.Price, error) {
+			src, ok := sources[ref.SourceFillID]
+			if !ok {
+				return interfaces.Price{}, ErrInvalidFill
+			}
+			return mapPrice(price, ref, bar.SeriesCandle, src.fill, src.folded)
+		})
 		if err != nil {
 			return err
 		}
@@ -350,11 +375,17 @@ func queueStreams(ctx context.Context, batch *candleBatch, st *store.ExactStore,
 	var wg sync.WaitGroup
 	prepared := make([]candleBatch, len(candles))
 	errs := make([]error, len(candles))
-	for i := range candles {
-		wg.Go(func() {
+	// Keep the caller busy instead of parking it behind seven runnable
+	// validators. Each lane owns disjoint slots and never touches the tx.
+	lane := func(first int) {
+		for i := first; i < len(candles); i += 2 {
 			errs[i] = prepare(&prepared[i], candles[i])
-		})
+		}
 	}
+	if len(candles) > 1 {
+		wg.Go(func() { lane(1) })
+	}
+	lane(0)
 	wg.Wait()
 	for i, err := range errs {
 		if err != nil {

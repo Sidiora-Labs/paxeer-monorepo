@@ -81,3 +81,47 @@ func TestCanonicalCandlePartialAndSparseContract(t *testing.T) {
 		t.Fatal("zero-trade canonical bar published")
 	}
 }
+
+func TestStreamReusesOnlyFillQualification(t *testing.T) {
+	source := seriesSource(1, 1700000000, "")
+	bar, err := fixtureFold(nil, source, "1m", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := DescribeSeries(bar, SeriesCheckpoint{Height: 500, Timestamp: 1700000600}, time.Unix(1700000601, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.DisplayRevision = 1
+	folded, err := QualifiedFill(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	priceFor := func(price Rational, ref QualifiedPriceSource) (interfaces.Price, error) {
+		return mapPrice(price, ref, state, source, folded)
+	}
+	_, payload, err := canonicalCandle(state, priceFor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := CanonicalCandle(state, map[string]accounting.FillV1{source.SourceFillID: source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire, err := json.Marshal(want)
+	if err != nil || string(wire) != string(payload) {
+		t.Fatalf("different canonical stream payload: %v", err)
+	}
+	// All four prices refer to the same fill. A later reference must still
+	// match the inbox even after the first three validated successfully.
+	changed := state
+	changed.CloseSource.Provenance.ReceiptSHA256 = "wrong"
+	if _, _, err = canonicalCandle(changed, priceFor); err == nil {
+		t.Fatal("accepted changed close provenance")
+	}
+	changed = state
+	changed.Close.Numerator = "999"
+	if _, _, err = canonicalCandle(changed, priceFor); err == nil {
+		t.Fatal("accepted changed close price")
+	}
+}
