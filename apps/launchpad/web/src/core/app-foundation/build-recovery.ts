@@ -5,6 +5,7 @@ const minute = 60_000;
 const storageKey = 'incipio:reloads';
 let stale = false;
 let leaving = false;
+let unloading = false;
 let destination: URL | undefined;
 
 // Keep the address out of storage. Ignore fragments, since they share a document.
@@ -29,12 +30,13 @@ export function reserveReload(url: URL, now = Date.now()): boolean {
 }
 
 function fullLoad(url: URL, replace = false, report?: Promise<unknown>) {
-  if (leaving) return true;
+  if (leaving || unloading) return true;
   if (!reserveReload(url)) return false;
   leaving = true;
   // WebKit can cancel keepalive requests during document replacement.
   const flush = report && Promise.race([report, new Promise(resolve => setTimeout(resolve, 250))]);
   void Promise.all([requestDraftHandoff(), flush]).then(() => {
+    if (unloading) return;
     if (replace || url.href === location.href) location.replace(url.href);
     else location.assign(url.href);
   }).catch(() => { leaving = false; });
@@ -97,7 +99,10 @@ export function installBuildRecovery() {
     event.stopPropagation();
   };
   const complete = () => { destination = undefined; };
-  const restore = () => { leaving = false; complete(); check(); };
+  // Next's document navigation can cancel in-flight scripts and trigger chunk recovery.
+  const unload = () => { unloading = true; };
+  const restore = () => { unloading = leaving = false; complete(); check(); };
+  window.addEventListener('beforeunload', unload);
   window.addEventListener('kindle:navigation-complete', complete);
   window.addEventListener('pageshow', restore);
   document.addEventListener('visibilitychange', check);
@@ -105,6 +110,7 @@ export function installBuildRecovery() {
   check();
   return () => {
     clearTimeout(timer);
+    window.removeEventListener('beforeunload', unload);
     window.removeEventListener('kindle:navigation-complete', complete);
     window.removeEventListener('pageshow', restore);
     document.removeEventListener('visibilitychange', check);
