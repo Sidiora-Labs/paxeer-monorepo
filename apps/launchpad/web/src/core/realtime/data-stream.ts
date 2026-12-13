@@ -119,7 +119,7 @@ export class CanonicalDataStream {
     if (authenticated && !authorizationScope) throw new TypeError('Subject and permission scope required');
     this.authorization = authorizationScope;
     const report = (member: CanonicalSubscription, error: unknown) => { try { member.onError?.(error); } catch {} };
-    const native = beforeFirstFrameTransport(browserStreamTransportV2(client, scope, authenticated));
+    const native = beforeFirstFrameTransport(browserStreamTransportV2(client, scope, authenticated), undefined, !authenticated);
     this.stream = new SnapshotStreamV2({
       transport: { ...native, connect: input => native.connect({ ...input, receive: frame => {
         input.receive(frame);

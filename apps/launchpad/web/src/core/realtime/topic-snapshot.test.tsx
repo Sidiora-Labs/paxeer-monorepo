@@ -283,7 +283,15 @@ async function otherSnapshotFailuresKeepEachStreamsErrorState() {
       const fixture = await snapshotOrigin();
       fixture.answer(failure);
       const consumer = streamClient(kind, fixture);
-      try { await eventually(consumer.failed); expect(fixture.requests).toHaveLength(1); }
+      try {
+        await eventually(consumer.failed);
+        if (kind === 'canonical' && failure.status === 404) {
+          await vi.advanceTimersByTimeAsync(1000);
+          await networkTick(20);
+          expect(consumer.failed()).toBe(true);
+        }
+        expect(fixture.requests).toHaveLength(1);
+      }
       finally { consumer.close(); await fixture.close(); vi.useRealTimers(); }
     }
   }

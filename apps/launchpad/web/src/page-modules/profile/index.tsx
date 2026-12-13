@@ -15,10 +15,12 @@ export default function ProfileModule() {
   if (!session && recovery === 'pending') return (
     <div aria-busy="true" aria-label="Loading profile">
       <ProfileLayout
+        // Match the stacked owner and pending portfolio cards, including their borders.
+        className="max-md:[&>[data-profile-col=person]]:min-h-[583px] max-md:[&>[data-profile-col=money]]:min-h-[439px]"
         person={<><Skeleton variant="block" className="h-25 md:h-37.5" />
           <Skeleton variant="circle" className="z-[1] mx-auto -mt-9 size-18 md:-mt-12 md:size-24" />
-          <div className="p-4"><Skeleton variant="rows" rows={6} /></div></>}
-        money={<div className="p-4"><Skeleton variant="block" className="mb-4 h-64" /><Skeleton variant="rows" /></div>}
+          <div className="p-4"><Skeleton variant="rows" rows={9} /></div></>}
+        money={<div className="p-4"><Skeleton variant="block" className="mb-4 h-40" /><Skeleton variant="rows" rows={4} /></div>}
         rightLabel="Account and top trades"
         right={<div className="p-4"><Skeleton variant="rows" rows={7} /></div>}
       />
