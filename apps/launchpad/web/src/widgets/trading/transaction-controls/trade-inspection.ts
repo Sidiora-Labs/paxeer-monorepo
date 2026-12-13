@@ -29,6 +29,21 @@ export async function verifySlots(client: PublicClient, deployment: TradeDeploym
   }));
 }
 
+// Scoped viem clients share the transport, even across panel remounts.
+const withoutOverrides = new WeakSet<PublicClient['transport']>();
+
+function unsupportedOverride(error: unknown) {
+  // Only inspect RPC errors. The outer viem message includes request details.
+  for (let cause = error; cause instanceof Error; cause = cause.cause) {
+    const { code, message } = cause as Error & { code?: number };
+    if (code === 3 || /revert/i.test(message)) return false;
+    if (code === -32601 || code === -32004) return true;
+    if (code !== undefined && /state[ _-]?overrides?|too many (?:arguments|parameters)|(?:third|3rd) (?:argument|parameter)|(?:argument|parameter) (?:2|3)\b|expected (?:at most )?2 (?:arguments|parameters)/i.test(message))
+      return true;
+  }
+  return false;
+}
+
 export async function inspectTrade(
   client: PublicClient,
   deployment: TradeDeployment,
@@ -36,7 +51,7 @@ export async function inspectTrade(
   order?: { blockNumber: bigint } | {
     context: TradeContext;
     simulation: { to: Address; data: Hash };
-    slots?: { height: bigint; verified: Promise<boolean> };
+    slots?: { height: bigint; verified: Promise<boolean>; sampledAt?: number };
   },
 ) {
   const { registry, usdl, pins, quoter, spender } = deployment;
@@ -45,26 +60,54 @@ export async function inspectTrade(
   const press = order && 'context' in order ? order : undefined;
   const pinned = order && 'blockNumber' in order ? order.blockNumber : undefined;
   const sender = press && getAddress(press.context.sender);
-  const data = concatHex([inspectionCode, encodeAbiParameters(inputs, [
+  const data = (simulate: boolean) => concatHex([inspectionCode, encodeAbiParameters(inputs, [
     registry, pool, usdl, targets, quoter, deployment.callerPayment ? zeroAddress : spender,
     press?.context.inputRaw ?? 0n, press?.context.isBuy ?? false,
-    press?.simulation.to ?? zeroAddress, press?.simulation.data ?? '0x',
+    simulate && press ? press.simulation.to : zeroAddress,
+    simulate && press ? press.simulation.data : '0x',
   ])]);
   const prepared = press?.slots;
-  const [response] = await Promise.all([
-    sender ? client.request({
-      method: 'eth_call',
-      params: [{ from: sender, to: sender, data: '0x' }, 'latest', { [sender]: { code: data } }],
-    }, { retryCount: 0, dedupe: false }) : client.request({
-      method: 'eth_call',
-      params: [{ data }, pinned === undefined ? 'latest' : numberToHex(pinned)],
-    }, { retryCount: 0, dedupe: false }),
-    pinned !== undefined && verifySlots(client, deployment, pinned),
-  ]);
+  // Pin only a live head observation. Never infer freshness from quote age.
+  let block = pinned ?? (prepared?.sampledAt !== undefined &&
+    Date.now() - prepared.sampledAt <= 600 ? prepared.height : undefined);
+  const options = { retryCount: 0, dedupe: false };
+  const read = async () => {
+    if (sender && press) {
+      if (!withoutOverrides.has(client.transport)) {
+        try {
+          return await client.request({
+            method: 'eth_call',
+            params: [{ from: sender, to: sender, data: '0x' },
+              block === undefined ? 'latest' : numberToHex(block), { [sender]: { code: data(true) } }],
+          }, options);
+        } catch (error) {
+          if (!unsupportedOverride(error)) throw error;
+          withoutOverrides.add(client.transport);
+        }
+      }
+      // Legacy nodes run the constructor reads and exact call independently.
+      block ??= await client.getBlockNumber({ cacheTime: 0 });
+      const tag = numberToHex(block);
+      const [response] = await Promise.all([
+        client.request({ method: 'eth_call', params: [{ from: sender, data: data(false) }, tag] }, options),
+        client.request({ method: 'eth_call', params: [{ from: sender, ...press.simulation }, tag] }, options),
+      ]);
+      return response;
+    }
+    const [response] = await Promise.all([
+      client.request({
+        method: 'eth_call',
+        params: [{ data: data(false) }, pinned === undefined ? 'latest' : numberToHex(pinned)],
+      }, options),
+      pinned !== undefined && verifySlots(client, deployment, pinned),
+    ]);
+    return response;
+  };
+  const response = await read();
   const [result] = decodeAbiParameters(inspectionResult, response);
   const { chainId, height, hashes, registered, owner, token, tokenSize, decimals, usdlDecimals, optical, opticalHash, limits } = result;
   if (chainId !== 125n) throw new EvidenceIntegrityError('wrong_chain');
-  if (pinned !== undefined && pinned !== height) throw new EvidenceIntegrityError('wrong_inspection_block');
+  if (block !== undefined && block !== height) throw new EvidenceIntegrityError('wrong_inspection_block');
   if (pins.some((pin, index) => hashes[index] !== pin.runtimeHash))
     throw new EvidenceIntegrityError('deployment_code_mismatch');
   if (proxies.some((pin, index) => !pin.implementationHash || hashes[pins.length + index] !== pin.implementationHash))

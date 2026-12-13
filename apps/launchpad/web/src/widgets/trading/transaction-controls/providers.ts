@@ -213,11 +213,15 @@ const allowanceReadsByClient = new WeakMap<
 >();
 export class ChainTradeProvider {
   // A review can prepare storage evidence, never the execution state.
-  private preparedSlots?: { height: bigint; verified: Promise<boolean> };
-  prepareSlots(height: bigint, signal: AbortSignal) {
+  private preparedSlots?: { height: bigint; verified: Promise<boolean>; sampledAt?: number };
+  prepareSlots(height: bigint, signal: AbortSignal, sampledAt?: number) {
+    if (this.preparedSlots?.height === height) {
+      this.preparedSlots.sampledAt = sampledAt;
+      return;
+    }
     const client = this.publicClient.scope({ signal });
     const verified = verifySlots(client, this.deployment, height).then(() => true, () => false);
-    this.preparedSlots = { height, verified };
+    this.preparedSlots = { height, verified, sampledAt };
   }
   private readonly activeContextReads = activeContextReads;
   private readonly allowanceReads: Map<string, Promise<bigint>>;
@@ -330,16 +334,23 @@ export class ChainTradeProvider {
     }
   }
   private readonly presets = new Map<string, Promise<QuoteEnvelope | undefined>>();
-  warmPresets(contexts: TradeContext[], signal: AbortSignal) {
+  private presetSignal?: AbortSignal;
+  warmPresets(contexts: TradeContext[], signal: AbortSignal, height?: bigint | Promise<bigint>) {
     if (signal.aborted || !contexts.length) return;
-    const head = this.publicClient.scope({ signal }).getBlockNumber({ cacheTime: 0 });
+    if (this.presetSignal !== signal) {
+      this.presetSignal = signal;
+      this.presets.clear();
+      signal.addEventListener('abort', () => {
+        if (this.presetSignal === signal) this.presets.clear();
+      }, { once: true });
+    }
+    const head = height === undefined
+      ? this.publicClient.scope({ signal }).getBlockNumber({ cacheTime: 0 })
+      : Promise.resolve(height);
     for (const context of contexts.slice(0, 4)) {
       const key = contextKey(context);
-      const read = this.readQuoteActual(context, signal, head).catch(() => undefined);
+      const read = this.readQuoteActual(context, signal, head, typeof height === 'bigint' ? height : undefined).catch(() => undefined);
       this.presets.set(key, read);
-      signal.addEventListener('abort', () => {
-        if (this.presets.get(key) === read) this.presets.delete(key);
-      }, { once: true });
     }
   }
   async readQuote(
@@ -360,6 +371,7 @@ export class ChainTradeProvider {
     context: TradeContext,
     signal?: AbortSignal,
     head?: Promise<bigint>,
+    blockNumber?: bigint,
   ): Promise<QuoteEnvelope> {
     this.route(context);
     if (raw(context.inputRaw) === 0n) throw new Error('zero_quote_input');
@@ -374,6 +386,7 @@ export class ChainTradeProvider {
         address: this.deployment.quoter,
         abi: quoterAbi,
         functionName: 'quoteExactInput',
+        blockNumber,
         args: [pool, context.inputRaw, context.isBuy],
         account: getAddress(context.sender),
       }),

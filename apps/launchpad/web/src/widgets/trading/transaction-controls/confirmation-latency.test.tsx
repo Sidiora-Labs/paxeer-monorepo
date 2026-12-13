@@ -10,7 +10,10 @@ import { ChainTradeProvider, tradeRouterAbi, transactionFingerprint } from './pr
 import { TradeJourney } from './runtime';
 import { TransactionStatus } from './transaction-status';
 
-test.each(['direct', 'batch', 'wrapped', 'replacement'])('a %s wallet hash reaches confirmed in the trade panel', async mode => {
+test.each(['direct', 'batch', 'wrapped'])('a %s wallet hash reaches confirmed in the trade panel within one second', checkConfirmation);
+test('a replacement reaches confirmed within six seconds', () => checkConfirmation('replacement'));
+
+async function checkConfirmation(mode: string) {
   vi.useFakeTimers();
   const start = Date.now();
   const address = (n: number): Address => toHex(n, { size: 20 });
@@ -99,6 +102,7 @@ test.each(['direct', 'batch', 'wrapped', 'replacement'])('a %s wallet hash reach
       await vi.advanceTimersByTimeAsync(6000);
       expect(journey.state.replacement).toMatchObject({ original: hash, replacement, state: 'replacement_validated' });
       expect(panel()).toContain('confirmed');
+      expect(confirmedAt).toBeLessThanOrEqual(6000);
       expect(journey.state.attempts.map(update => update.state)).toEqual(['replaced', 'confirmed_success']);
       return;
     }
@@ -116,7 +120,7 @@ test.each(['direct', 'batch', 'wrapped', 'replacement'])('a %s wallet hash reach
     localStorage.clear();
     vi.useRealTimers();
   }
-});
+}
 
 test('pending atomic batches poll at the next block without another send', async () => {
   const { sendAtomic } = await import('./order-wallet');

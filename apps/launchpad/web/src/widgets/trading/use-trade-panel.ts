@@ -91,39 +91,60 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
     route && hasAmount && parsedAmount !== undefined ? { ...route, inputRaw: parsedAmount } : undefined,
   [route, hasAmount, parsedAmount]);
   const presets = buyPresets?.join(',');
+  const warmOrder = hasAmount || !!presets;
   useEffect(() => {
-    if (!journey || !route?.isBuy || !presets || home?.registryNumber !== 0) return;
-    const contexts = [...new Set(presets.split(','))].slice(0, 4).flatMap(amount => {
+    if (!journey || !route || home?.registryNumber !== 0 || !warmOrder) return;
+    const contexts = route.isBuy && presets ? [...new Set(presets.split(','))].slice(0, 4).flatMap(amount => {
       const inputRaw = parseAmount(amount, 6).parsedRaw;
       return inputRaw && inputRaw > 0n ? [{ ...route, inputRaw }] : [];
-    });
-    let timer: ReturnType<typeof setTimeout>;
-    let controller: AbortController | undefined;
-    const refresh = () => {
-      clearTimeout(timer);
-      controller?.abort();
-      if (document.hidden) return;
-      controller = new AbortController();
-      journey.provider.warmPresets(contexts, controller.signal);
-      timer = setTimeout(refresh, 25000);
+    }) : [];
+    const controller = new AbortController();
+    const { signal } = controller;
+    const client = journey.provider.publicClient.scope({ signal });
+    let reading = false;
+    let lastHeight: bigint | undefined;
+    let warmedAt = 0;
+    const refresh = async () => {
+      if (reading || document.hidden || journey.state.signing) return;
+      reading = true;
+      try {
+        const head = client.getBlockNumber({ cacheTime: 0 });
+        // Start the first preset reads alongside the head and balances.
+        const initial = contexts.length > 0 && warmedAt === 0;
+        if (initial) journey.provider.warmPresets(contexts, signal, head);
+        const height = await head;
+        if (signal.aborted || journey.state.signing || document.hidden) return;
+        const now = Date.now();
+        journey.provider.prepareSlots(height, signal, now);
+        if (contexts.length && (lastHeight !== height || now - warmedAt >= 25000)) {
+          if (!initial) journey.provider.warmPresets(contexts, signal, height);
+          lastHeight = height;
+          warmedAt = now;
+        }
+      } catch {
+        // A missed update leaves the normal quote and latest inspection available.
+      } finally {
+        reading = false;
+      }
     };
     const changed = (pool: string) => {
       if (pool.toLowerCase() !== route.pool.toLowerCase()) return;
-      clearTimeout(timer);
-      timer = setTimeout(refresh, 100);
+      lastHeight = undefined;
+      void refresh();
     };
     const stopStream = onStreamTrade(row => changed(row.poolAddress));
     const stopReceipt = onReceipt(({ row }) => changed(row.poolAddress));
     document.addEventListener('visibilitychange', refresh);
-    refresh();
+    const timer = setInterval(refresh, PAXEER_BLOCK_MS);
+    void refresh();
     return () => {
-      clearTimeout(timer);
-      controller?.abort();
+      clearInterval(timer);
+      controller.abort();
       stopStream();
       stopReceipt();
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [journey, route, presets, home]);
+  }, [journey, route, presets, home, warmOrder]);
   useEffect(() => { journey?.setContext(context); }, [journey, context]);
   // Allowance is a hint for preparing the button. It depends on the asset
   // and wallet, never the amount. Execution checks it again at the press.

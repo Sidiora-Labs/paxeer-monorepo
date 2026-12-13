@@ -504,7 +504,6 @@ export class TradeJourney {
     const { spender, router } = this.provider.deployment;
     const trade = { to: router, data: this.provider.swapData(context, minimum, deadline) };
     const needsApproval = !this.provider.deployment.callerPayment && allowance < context.inputRaw;
-    this.provider.prepareSlots?.(quote.blockHeight, signal);
     const mode = needsApproval && await batchMode(wallet, account);
     const atomic = mode === 'atomic';
     const sequential = mode === 'sequential';

@@ -42,6 +42,7 @@ function record() {
     response: encodeAbiParameters(inspectionResult, [good]),
     slot: pad(proxy.implementation!),
     revert: false,
+    refusal: undefined as { code: number; message: string } | undefined,
     pause: async () => {},
   };
   const client = chainReadClient(chain, http(url, {
@@ -62,6 +63,7 @@ function record() {
           expect(call.to).toBe(sender);
           expect(call.from).toBe(sender);
           call.data = override[sender].code;
+          if (fixture.refusal) return Response.json({ jsonrpc: '2.0', id: body.id, error: fixture.refusal });
           if (fixture.revert) return Response.json({ jsonrpc: '2.0', id: body.id, error: { code: 3, message: 'execution reverted' } });
         }
         calls.push({ call, block, signal: init?.signal });
@@ -127,6 +129,47 @@ it('rejects an expired deadline and a reverting exact order before prompting', a
   expect(methods).toEqual([]);
   fixture.revert = true;
   await expect(provider.checkOrder(context, 19n, 9999999999n)).rejects.toThrow(/revert/i);
+  expect(methods).toEqual(['eth_call']);
+});
+
+it.each([
+  { code: -32602, message: 'unsupported state override parameter' },
+  { code: -32601, message: 'Method not found' },
+  { code: -32004, message: 'Method not supported' },
+])('falls back for $message and remembers the transport across scopes', async refusal => {
+  const { provider, fixture, calls, methods } = record();
+  fixture.refusal = refusal;
+  for (const first of [true, false]) {
+    const signal = new AbortController().signal;
+    const next = new ChainTradeProvider(provider.publicClient);
+    next.prepareSlots(42n, signal, Date.now());
+    await next.checkOrder(context, 19n, 9999999999n, signal);
+    expect(methods.filter(method => method === 'eth_call')).toHaveLength(first ? 3 : 2);
+    expect(calls.map(({ block }) => block)).toEqual(['0x2a', '0x2a']);
+    expect(calls[0].call.from).toBe(sender);
+    expect(calls[1].call).toEqual({
+      from: sender, to: deployment.router, data: provider.swapData(context, 19n, 9999999999n),
+    });
+    methods.length = calls.length = 0;
+  }
+});
+
+it('refreshes the proof on a new head and pins execution only while fresh', async () => {
+  const { provider, fixture, calls, slots, methods } = record();
+  const signal = new AbortController().signal;
+  provider.prepareSlots(41n, signal, Date.now());
+  provider.prepareSlots(42n, signal, Date.now());
+  provider.prepareSlots(42n, signal, Date.now());
+  await vi.waitFor(() => expect(slots).toEqual(['0x29', '0x2a']));
+  methods.length = 0;
+  await provider.checkOrder(context, 19n, 9999999999n);
+  expect(methods).toEqual(['eth_call']);
+  expect(calls[0].block).toBe('0x2a');
+  provider.prepareSlots(42n, signal, Date.now() - 1000);
+  fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, height: 43n }]);
+  await provider.checkOrder(context, 19n, 9999999999n);
+  expect(calls[1].block).toBe('latest');
+  expect(slots.at(-1)).toBe('0x2b');
 });
 
 it('uses an instant preset once, only for the matching amount and account', async () => {
