@@ -51,10 +51,9 @@ func (p *Processor) backfillCreationSnapshots(ctx context.Context) error {
 			break
 		}
 		if time.Since(p.canonicalRenewed) >= canonicalLeaseRenewInterval {
-			if err = p.deps.Store.RenewLease(pass, p.deps.ChainID, p.deps.CanonicalStreamID, p.deps.CanonicalOwner, p.canonicalFence, canonicalLeaseTTL); err != nil {
+			if err = p.renewStandalone(pass); err != nil {
 				return err
 			}
-			p.canonicalRenewed = time.Now()
 		}
 		var snapshot *sqlcdb.InsertPoolStateSnapshotParams
 		var block store.BlockCompleteness

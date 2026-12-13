@@ -343,6 +343,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if e != nil {
 			return nil, e
 		}
+		guardedCanonical.SetLeaseLogger(logger)
 		st = guardedCanonical
 		deps.Store = guardedCanonical
 		durable, e := delivery.NewStoreWithEpochGuard(pool, d.Schema, d.Policy, guard.Assert)

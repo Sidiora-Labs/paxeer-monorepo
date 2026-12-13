@@ -11,7 +11,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/db/sqlcdb"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/decode"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/checked"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
@@ -112,7 +114,9 @@ func (s *Store) commitCanonical(ctx context.Context, b CanonicalBatch, project f
 		_ = tx.Rollback(rollbackCtx)
 	}()
 	var fence int64
-	err = tx.QueryRow(ctx, `SELECT fence_token FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND expires_at>clock_timestamp() FOR UPDATE`, b.ChainID, b.StreamID, b.Owner).Scan(&fence)
+	err = s.leaseRead(ctx, tx, "commit", func() error {
+		return tx.QueryRow(ctx, `SELECT fence_token FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND expires_at>clock_timestamp() FOR SHARE`, b.ChainID, b.StreamID, b.Owner).Scan(&fence)
+	})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && fence != b.Fence {
 		return ErrFenced
 	}
@@ -298,14 +302,21 @@ func (s *Store) AcquireLease(ctx context.Context, chain int32, stream, owner str
 		return 0, errors.New("invalid lease bounds")
 	}
 	var fence int64
-	err := s.db.QueryRow(ctx, `INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES($1,$2,$3,1,clock_timestamp()+$4::bigint*interval '1 millisecond') ON CONFLICT(chain_id,stream_id) DO UPDATE SET owner_instance=EXCLUDED.owner_instance,fence_token=indexer_ingest_leases.fence_token+1,expires_at=clock_timestamp()+$4::bigint*interval '1 millisecond',last_heartbeat_at=clock_timestamp() WHERE indexer_ingest_leases.expires_at<=clock_timestamp() RETURNING fence_token`, chain, stream, owner, ttl.Milliseconds()).Scan(&fence)
+	err := s.leaseWrite(ctx, "acquire", func(db sqlcdb.DBTX) error {
+		return db.QueryRow(ctx, `INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES($1,$2,$3,1,clock_timestamp()+$4::bigint*interval '1 millisecond') ON CONFLICT(chain_id,stream_id) DO UPDATE SET owner_instance=EXCLUDED.owner_instance,fence_token=indexer_ingest_leases.fence_token+1,expires_at=clock_timestamp()+$4::bigint*interval '1 millisecond',last_heartbeat_at=clock_timestamp() WHERE indexer_ingest_leases.expires_at<=clock_timestamp() RETURNING fence_token`, chain, stream, owner, ttl.Milliseconds()).Scan(&fence)
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrFenced
 	}
 	return fence, err
 }
 func (s *Store) ReleaseLease(ctx context.Context, chain int32, stream, owner string, fence int64) error {
-	tag, err := s.db.Exec(ctx, `UPDATE indexer.indexer_ingest_leases SET expires_at=clock_timestamp() WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4`, chain, stream, owner, fence)
+	var tag pgconn.CommandTag
+	err := s.leaseWrite(ctx, "release", func(db sqlcdb.DBTX) error {
+		var err error
+		tag, err = db.Exec(ctx, `UPDATE indexer.indexer_ingest_leases SET expires_at=clock_timestamp() WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4`, chain, stream, owner, fence)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -315,12 +326,18 @@ func (s *Store) ReleaseLease(ctx context.Context, chain int32, stream, owner str
 	return nil
 }
 
-// RenewLease cannot revive an expired owner or overwrite a replacement fence.
+// RenewLease locks first, then checks database time again. A SHARE holder
+// may release after expiry without changing the tuple or forcing a recheck.
 func (s *Store) RenewLease(ctx context.Context, chain int32, stream, owner string, fence int64, ttl time.Duration) error {
 	if ttl < time.Millisecond || ttl > 30*time.Second {
 		return errors.New("invalid lease duration")
 	}
-	tag, err := s.db.Exec(ctx, `UPDATE indexer.indexer_ingest_leases SET expires_at=clock_timestamp()+$5::bigint*interval '1 millisecond',last_heartbeat_at=clock_timestamp() WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4 AND expires_at>clock_timestamp()`, chain, stream, owner, fence, ttl.Milliseconds())
+	var tag pgconn.CommandTag
+	err := s.leaseWrite(ctx, "renew", func(db sqlcdb.DBTX) error {
+		var err error
+		tag, err = db.Exec(ctx, `WITH held AS MATERIALIZED (SELECT expires_at FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4 AND expires_at>clock_timestamp() FOR NO KEY UPDATE) UPDATE indexer.indexer_ingest_leases SET expires_at=clock_timestamp()+$5::bigint*interval '1 millisecond',last_heartbeat_at=clock_timestamp() WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4 AND (SELECT expires_at FROM held)>clock_timestamp()`, chain, stream, owner, fence, ttl.Milliseconds())
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -599,7 +616,9 @@ func (s *Store) IngestReady(ctx context.Context, chain int32, stream, owner stri
 		_ = tx.Rollback(cleanup)
 	}()
 	var ready bool
-	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM indexer.indexer_ingest_leases l JOIN indexer.indexer_ingest_watermarks w USING(chain_id,stream_id) WHERE l.chain_id=$1 AND l.stream_id=$2 AND l.owner_instance=$3 AND l.fence_token=$4 AND l.expires_at>clock_timestamp() AND w.raw_complete_height=w.typed_complete_height)`, chain, stream, owner, fence).Scan(&ready)
+	err = s.leaseRead(ctx, tx, "ready", func() error {
+		return tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM indexer.indexer_ingest_leases l JOIN indexer.indexer_ingest_watermarks w USING(chain_id,stream_id) WHERE l.chain_id=$1 AND l.stream_id=$2 AND l.owner_instance=$3 AND l.fence_token=$4 AND l.expires_at>clock_timestamp() AND w.raw_complete_height=w.typed_complete_height)`, chain, stream, owner, fence).Scan(&ready)
+	})
 	if err != nil {
 		return err
 	}

@@ -62,7 +62,7 @@ func (s *Store) LastCompleteSnapshotBlock(ctx context.Context, chain int32, stre
 	return b, err
 }
 
-const creationSnapshotLeaseSQL = `SELECT fence_token FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND expires_at>clock_timestamp() FOR UPDATE`
+const creationSnapshotLeaseSQL = `SELECT fence_token FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND expires_at>clock_timestamp() FOR SHARE`
 const creationSnapshotAttemptSQL = `INSERT INTO indexer.backfill_jobs(id,chain_id,from_block,to_block,last_processed_block,total_blocks,status)
  VALUES($1,$2,$3::bigint,$3::bigint,CASE WHEN $4 THEN $3::bigint ELSE $3::bigint-1 END,1,CASE WHEN $4 THEN 'completed' ELSE 'pending' END) ON CONFLICT(id) DO UPDATE SET last_processed_block=EXCLUDED.last_processed_block,status=EXCLUDED.status,updated_at=clock_timestamp()`
 const creationSnapshotAbsentSQL = `SELECT NOT EXISTS(SELECT 1 FROM indexer.pool_state_snapshots WHERE pool_id=$1)`
@@ -82,7 +82,7 @@ func (s *Store) CommitCreationSnapshot(ctx context.Context, chain int32, stream,
 		_ = tx.Rollback(cleanup)
 	}()
 	var current int64
-	err = tx.QueryRow(ctx, creationSnapshotLeaseSQL, chain, stream, owner).Scan(&current)
+	err = s.leaseRead(ctx, tx, "snapshot", func() error { return tx.QueryRow(ctx, creationSnapshotLeaseSQL, chain, stream, owner).Scan(&current) })
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && current != fence {
 		return ErrFenced
 	}

@@ -134,6 +134,8 @@ type Processor struct {
 	readyFence       *atomic.Int64
 	canonicalFence   int64
 	canonicalRenewed time.Time
+	leaseLost        <-chan struct{}
+	stopHeartbeat    func()
 	pendingCanonical *store.CanonicalBatch
 	deps             Deps
 	monitored        []string
@@ -169,6 +171,7 @@ func New(d Deps) *Processor {
 // Run starts the live block-processing loop, blocking until ctx is cancelled.
 func (p *Processor) Run(ctx context.Context) (result error) {
 	defer func() {
+		p.stopLeaseWorker()
 		if p.deps.QualifiedBatchSource != nil && p.canonicalFence != 0 {
 			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
@@ -228,7 +231,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
-				if !errors.Is(err, store.ErrFenced) {
+				if !errors.Is(err, store.ErrFenced) && !store.IsLockTimeout(err) {
 					p.deps.Logger.Error("canonical lease acquisition failed, retrying", slog.String("err", err.Error()))
 				}
 				if !sleep(ctx, canonicalLeaseRetryInterval) {
@@ -247,25 +250,25 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			last = checkpoint
 			size = p.deps.BatchSize
 		}
+		if p.deps.QualifiedBatchSource != nil && p.leaseLost == nil {
+			p.startHeartbeat(ctx)
+		}
+		select {
+		case <-p.leaseLost:
+			p.deps.Logger.Warn("canonical lease lost, entering standby")
+			p.clearCanonicalLease()
+			continue
+		default:
+		}
 		if !snapshotsStarted && p.pendingCanonical == nil && p.deps.QualifiedBatchSource != nil && p.deps.LegacyProjection {
 			if err := p.backfillCreationSnapshots(ctx); err != nil {
-				return err
-			}
-			snapshotsStarted = true
-		}
-		if p.deps.QualifiedBatchSource != nil && p.canonicalFence != 0 && time.Since(p.canonicalRenewed) >= canonicalLeaseRenewInterval {
-			if err := p.deps.Store.RenewLease(ctx, p.deps.ChainID, p.deps.CanonicalStreamID, p.deps.CanonicalOwner, p.canonicalFence, canonicalLeaseTTL); err != nil {
-				p.clearCanonicalLease()
 				if errors.Is(err, store.ErrFenced) {
-					p.deps.Logger.Warn("canonical lease lost, entering standby")
-					if !sleep(ctx, canonicalLeaseRetryInterval) {
-						return ctx.Err()
-					}
+					p.clearCanonicalLease()
 					continue
 				}
 				return err
 			}
-			p.canonicalRenewed = time.Now()
+			snapshotsStarted = true
 		}
 		// Resolve the original immutable batch before observing a head that can
 		// advance the live source's durable-height fence or choosing a new range.
@@ -370,8 +373,7 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 			p.canonicalFence = fence
 			p.readyFence.Store(fence)
 			p.canonicalRenewed = time.Now()
-		} else if err := p.deps.Store.RenewLease(ctx, p.deps.ChainID, p.deps.CanonicalStreamID, p.deps.CanonicalOwner, p.canonicalFence, 30*time.Second); err != nil {
-			p.clearCanonicalLease()
+		} else if err := p.renewStandalone(ctx); err != nil {
 			return err
 		}
 		checkpoint, err := p.deps.Store.GetCanonicalWatermark(ctx, p.deps.ChainID, p.deps.CanonicalStreamID)
@@ -391,6 +393,9 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 		}
 		batch, receipts, err := p.fetchQualifiedWithLease(ctx, fromUint64, toUint64)
 		if err != nil {
+			if errors.Is(err, store.ErrFenced) {
+				return err
+			}
 			if p.deps.Quarantine != nil && p.deps.Source != nil {
 				original, fetchErr := p.deps.Source.FetchLogs(ctx, source.FetchOptions{MonitoredAddresses: p.monitored, FromBlock: from, ToBlock: to, Concurrency: p.deps.Concurrency})
 				if fetchErr != nil {
@@ -405,11 +410,9 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 		if batch.ChainID != p.deps.ChainID || len(batch.Blocks) == 0 || batch.Blocks[0].Height != from || batch.Blocks[len(batch.Blocks)-1].Height != to {
 			return fmt.Errorf("qualified source range mismatch")
 		}
-		if err = p.deps.Store.RenewLease(ctx, p.deps.ChainID, p.deps.CanonicalStreamID, p.deps.CanonicalOwner, p.canonicalFence, 30*time.Second); err != nil {
-			p.clearCanonicalLease()
+		if err = p.renewStandalone(ctx); err != nil {
 			return err
 		}
-		p.canonicalRenewed = time.Now()
 		batch.StreamID = p.deps.CanonicalStreamID
 		batch.Owner = p.deps.CanonicalOwner
 		batch.Fence = p.canonicalFence
@@ -431,7 +434,11 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 			return nil
 		}
 		if err = p.ProcessQualifiedCanonicalBatch(ctx, batch, receipts); err != nil {
-			p.pendingCanonical = &batch
+			if errors.Is(err, store.ErrFenced) {
+				p.clearCanonicalLease()
+			} else {
+				p.pendingCanonical = &batch
+			}
 			return err
 		}
 		return nil
@@ -478,14 +485,17 @@ func (p *Processor) fetchQualifiedWithLease(ctx context.Context, from, to uint64
 		select {
 		case done := <-readDone:
 			return done.batch, done.receipts, done.err
+		case <-p.leaseLost:
+			cancel()
+			<-readDone
+			p.clearCanonicalLease()
+			return store.CanonicalBatch{}, nil, store.ErrFenced
 		case <-ticker.C:
-			if err := p.deps.Store.RenewLease(ctx, p.deps.ChainID, p.deps.CanonicalStreamID, p.deps.CanonicalOwner, p.canonicalFence, canonicalLeaseTTL); err != nil {
+			if err := p.renewStandalone(ctx); err != nil {
 				cancel()
 				<-readDone
-				p.clearCanonicalLease()
 				return store.CanonicalBatch{}, nil, err
 			}
-			p.canonicalRenewed = time.Now()
 		case <-ctx.Done():
 			cancel()
 			<-readDone
@@ -1067,6 +1077,7 @@ func sleep(ctx context.Context, d time.Duration) bool {
 }
 
 func (p *Processor) clearCanonicalLease() {
+	p.stopLeaseWorker()
 	p.canonicalFence = 0
 	p.readyFence.Store(0)
 	p.canonicalRenewed = time.Time{}

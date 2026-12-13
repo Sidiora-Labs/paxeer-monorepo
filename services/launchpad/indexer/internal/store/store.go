@@ -8,6 +8,7 @@ package store
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,9 +18,10 @@ import (
 
 // Store is the indexer's persistence layer over a pgx pool.
 type Store struct {
-	lifecycle bool
-	q         *sqlcdb.Queries
-	db        sqlcdb.DBTX
+	leaseLogger *slog.Logger
+	lifecycle   bool
+	q           *sqlcdb.Queries
+	db          sqlcdb.DBTX
 }
 
 // New builds a Store from a pgx pool.
