@@ -1,5 +1,5 @@
 import { cachedPermit, forgetPermit, permitValue, permitRouterAbi, readPermit, signPermit } from './permit';
-import { BatchFailed, checkAtomic, loadBatch, type BatchRecord, approvalCall, sendAtomic, sendOrder, batchMode } from "./order-wallet";
+import { BatchFailed, checkAtomic, loadBatch, type BatchRecord, approvalCall, sendAtomic, sendOrder, batchOptions, withOrderGas } from "./order-wallet";
 import { getAddress, maxUint256, encodeFunctionData, erc20Abi, type Hash } from 'viem';
 import type { AccountScope } from '@/core/wallet-sdk/session';
 import { isWalletRefusal } from '../trade-copy';
@@ -179,6 +179,15 @@ export class TradeJourney {
     this._state = { ...this._state, ...change };
     for (const listener of this.listeners) listener();
   }
+  selectPreset(context: TradeContext) {
+    const quote = this.provider.takePreset(context);
+    if (!quote) return;
+    clearTimeout(this.quoteTimer);
+    this.requests.cancel();
+    this.context = Object.freeze({ ...context });
+    this.patch({ quote, quoteStatus: 'executable', quoteError: undefined });
+    return quote;
+  }
   setContext(context?: TradeContext) {
     const next = context ? contextKey(context) : undefined;
     const previous = this.context ? contextKey(this.context) : undefined;
@@ -296,19 +305,51 @@ export class TradeJourney {
         storageError: `Signed transaction ${hash} retained in this session; local persistence unavailable: ${failureReason(error)}`,
       });
     }
-    if (this.provider.atomicCalls?.has(hash)) return attempt;
-    try {
-      const tx = await this.provider.publicClient.getTransaction({ hash });
-      attempt.nonce = tx.nonce;
-      this.store.save(attempt);
-      const previous = this.updates.get(hash.toLowerCase());
-      if (previous)
-        this.updates.set(hash.toLowerCase(), {
-          ...previous,
-          attempt: Object.freeze({ ...attempt }),
-        });
-    } catch {}
+    // Publish Sent first. Capture the nonce while the wallet's original
+    // hash is still visible, independently of the receipt poll.
+    if (!attempt.innerCall) void this.rememberNonce(attempt).catch(() => {});
+
     return attempt;
+  }
+  private async rememberNonce(attempt: PendingAttemptRecord) {
+    const tx = await this.provider.publicClient.getTransaction({ hash: attempt.txHash as Hash });
+    if (!tx.to || tx.hash.toLowerCase() !== attempt.txHash.toLowerCase() ||
+        tx.from.toLowerCase() !== attempt.from.toLowerCase() ||
+        transactionFingerprint(tx.to, tx.input, tx.value) !== attempt.actionFingerprint)
+      throw new EvidenceIntegrityError('original_action_mismatch');
+    const current = this.store.load().records.find(record => record.txHash === attempt.txHash);
+    if (current && !current.replacementHash && current.nonce === undefined)
+      this.store.save({ ...current, nonce: tx.nonce });
+    return tx.nonce;
+  }
+  private readonly searching = new Set<string>();
+  private async findReplacement(attempt: PendingAttemptRecord) {
+    const key = attempt.txHash.toLowerCase();
+    if (this.searching.has(key) || attempt.innerCall || this.closed) return;
+    this.searching.add(key);
+    try {
+      const saved = this.store.load().records.find(record => record.txHash === attempt.txHash);
+      if (!saved || saved.replacementHash) return;
+      const nonce = saved.nonce ?? await this.rememberNonce(saved);
+      const client = this.provider.publicClient.scope({ signal: this.closing.signal });
+      const address = getAddress(saved.from);
+      // Locate the first block consuming this nonce, even across a reload
+      // or a long gap between polls. Only fetch one full block.
+      if (await client.getTransactionCount({ address }) <= nonce) return;
+      let high = await client.getBlockNumber({ cacheTime: 0 });
+      let low = 0n;
+      while (high > low) {
+        const mid = (low + high) / 2n;
+        if (await client.getTransactionCount({ address, blockNumber: mid }) > nonce) high = mid;
+        else low = mid + 1n;
+      }
+      const block = await client.getBlock({ blockNumber: high, includeTransactions: true });
+      const found = block.transactions.find(tx => tx.from.toLowerCase() === address.toLowerCase() && tx.nonce === nonce);
+      if (found && found.hash.toLowerCase() !== key && !this.closed && this.watchStops.has(key) &&
+          !this.updates.get(key)?.receipt) await this.inspectReplacement(key, found.hash);
+    } finally {
+      this.searching.delete(key);
+    }
   }
   private watch(attempt: PendingAttemptRecord) {
     if (this.updates.size >= 200) {
@@ -329,6 +370,8 @@ export class TradeJourney {
     const stop = this.recovery.watch(attempt, (update) => {
       const key = attempt.txHash.toLowerCase();
       this.updates.set(key, update);
+      if (!update.receipt && !update.error && Date.now() - attempt.submittedAt >= 2000)
+        void this.findReplacement(attempt).catch(() => {});
       if (update.receipt) {
         const unresolved = unresolvedAccounts.get(owner);
         unresolved?.delete(key);
@@ -470,7 +513,8 @@ export class TradeJourney {
     const { spender, router } = this.provider.deployment;
     const trade = { to: router, data: this.provider.swapData(context, minimum, deadline) };
     const needsApproval = !this.provider.deployment.callerPayment && allowance < context.inputRaw;
-    const mode = needsApproval && await batchMode(wallet, account);
+    const batch = needsApproval ? await batchOptions(wallet, account) : undefined;
+    const mode = batch?.mode;
     const atomic = mode === 'atomic';
     const sequential = mode === 'sequential';
     const permit = needsApproval && !mode && !context.isBuy
@@ -480,7 +524,8 @@ export class TradeJourney {
     const approval = approvalCall(token, spender, atomic ? context.inputRaw : maxUint256);
     const check = async (scope: AccountScope, approving: boolean, simulation = approval) => {
       const current = await this.provider.checkOrder(
-        context, minimum, deadline, signal, approving ? simulation : undefined, !!permit && simulation === approval,
+        context, minimum, deadline, signal, approving ? simulation : undefined, !!permit && simulation === approval, quote.blockHeight,
+        batch?.gas ? trade : undefined,
       ).catch(error => {
         if (!signal.aborted && this.state.quote === quote && priceChanged(error)) {
           this.patch({ quote: undefined, staleQuote: quote, staleQuoteReason: 'movement', quoteStatus: 'stale' });
@@ -494,7 +539,7 @@ export class TradeJourney {
         throw new Error('Refresh the order price.');
       if (this.state.storageError || this.state.integrityError)
         throw new Error('Check recent trades before submitting.');
-      return current.allowance;
+      return current;
     };
     signal.throwIfAborted();
     return { quote, atomic, sequential, permit: !!permit, permitReady: !!permit && !!cachedPermit(permit, value), bps, submit: async (scope: AccountScope) => {
@@ -508,11 +553,14 @@ export class TradeJourney {
       signingAccounts.add(this.account.toLowerCase());
       this.patch({ signing: true, quoteError: undefined });
       try {
-        const verifiedAllowance = await check(scope, needsApproval);
+        let inspection = await check(scope, needsApproval);
         let hash: Hash;
         if (mode) {
           try {
-            hash = await sendAtomic(wallet, account, [approval, trade], id => {
+            const calls = batch.gas
+              ? [withOrderGas(approval, inspection.actionGas), withOrderGas(trade, inspection.nextGas)]
+              : [approval, trade];
+            hash = await sendAtomic(wallet, account, calls, id => {
               const batch: BatchRecord = { id, action: context.isBuy ? 'buy' : 'sell', call: trade, sequential };
               this.patch({ batch: 'checking' });
               try { this.storage.setItem(this.batchKey, JSON.stringify(batch)); }
@@ -525,8 +573,8 @@ export class TradeJourney {
           }
           if (atomic) this.provider.atomicCalls.set(hash, trade.data);
         } else {
-          if (permit && verifiedAllowance >= context.inputRaw) {
-            await check(scope, false);
+          if (permit && inspection.allowance >= context.inputRaw) {
+            inspection = await check(scope, false);
           } else if (permit) {
             if (!cachedPermit(permit, value)) this.patch({ prompt: 'permit' });
             const signed = await signPermit(wallet, permit, spender, value);
@@ -535,10 +583,10 @@ export class TradeJourney {
               args: [getAddress(context.pool), context.inputRaw, minimum, deadline, signed],
             });
             // Recheck the reviewed quote and simulate the actual permit pull.
-            await check(scope, true, trade);
+            inspection = await check(scope, true, trade);
           } else if (needsApproval) {
             this.patch({ prompt: 'approval' });
-            const tx = await sendOrder(wallet, account, approval);
+            const tx = await sendOrder(wallet, account, withOrderGas(approval, inspection.actionGas));
             const attempt = await this.register(tx, 'approve', transactionFingerprint(token, approval.data));
             const receipt = await this.wait(attempt, scope);
             const verified = await this.provider.readAllowance(context, receipt.blockNumber);
@@ -549,12 +597,15 @@ export class TradeJourney {
             if (this.state.quote !== quote || !executableQuote(quote, context, Date.now()) ||
                 deadline < BigInt(Math.floor(Date.now() / 1000) + 125))
               throw new Error('Refresh the order price.');
-            await check(scope, false);
+            inspection = await check(scope, false);
           }
           this.patch({ prompt: 'order' });
-          hash = await sendOrder(wallet, account, trade);
+          hash = await sendOrder(wallet, account, withOrderGas(trade, inspection.actionGas));
           if (permit) forgetPermit(permit, value);
         }
+        const pools = this.provider.submittedPools;
+        if (pools.size >= 200) pools.delete(pools.keys().next().value!);
+        pools.set(hash, getAddress(context.pool));
         const attempt = await this.register(hash, context.isBuy ? 'buy' : 'sell', transactionFingerprint(router, trade.data));
         if (mode) this.finishBatch();
         return attempt;
@@ -744,12 +795,9 @@ export class TradeJourney {
       .records.find((record) => record.txHash.toLowerCase() === originalHash.toLowerCase());
     if (!original) throw new Error('Unknown original attempt');
     if (original.nonce === undefined) {
-      const actual = await this.provider.publicClient.getTransaction({
-        hash: originalHash as Hash,
-      });
-      original = { ...original, nonce: actual.nonce };
+      original = { ...original, nonce: await this.rememberNonce(original) };
     }
-    const verified = await this.provider.replacement(original, replacementHash);
+    const verified = await this.provider.replacement(original, replacementHash, this.closing.signal);
     if (this.closed) return;
     this.store.save({ ...original, replacementHash });
     const unresolved = unresolvedAccounts.get(this.account.toLowerCase());

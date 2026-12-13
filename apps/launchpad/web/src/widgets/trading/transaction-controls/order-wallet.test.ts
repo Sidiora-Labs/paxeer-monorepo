@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { decodeFunctionData, erc20Abi, maxUint256, type Address, type Hex, type WalletClient } from 'viem';
-import { approvalCall, sendAtomic } from './order-wallet';
+import { approvalCall, batchOptions, sendAtomic, sendOrder, withOrderGas } from './order-wallet';
 import { TradeJourney } from './runtime';
 import type { ChainTradeProvider } from './providers';
 import type { TradeContext } from './domain';
@@ -93,4 +93,23 @@ it('bounds an unresponsive wallet status lookup', async () => {
   await vi.advanceTimersByTimeAsync(5000);
   await done;
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+it('sends a hex gas limit including cold state, calldata and rounded-up execution headroom', async () => {
+  const request = vi.fn().mockResolvedValue(hash);
+  const wallet = { chain, account, request } as unknown as WalletClient;
+  const trade = { to: router, data: '0x1234' } as const;
+  await sendOrder(wallet, sender, withOrderGas(trade, 120001n));
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls[0][0].params[0]).toMatchObject({
+    ...trade, gas: '0x' + (21000 + 32 + 25000 + 180002).toString(16),
+  });
+});
+
+it.each([true, false])('respects the wallet per-call gas capability (%s)', async perCallGas => {
+  const request = vi.fn().mockResolvedValue({
+    '0x7d': { paxeerApprovalThenAction: { supported: true, ...(perCallGas && { perCallGas }) } },
+  });
+  const wallet = { chain, account, request } as unknown as WalletClient;
+  expect(await batchOptions(wallet, sender)).toEqual({ mode: 'sequential', gas: perCallGas });
 });
