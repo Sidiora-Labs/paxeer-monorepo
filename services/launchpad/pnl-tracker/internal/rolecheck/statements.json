@@ -7615,16 +7615,30 @@
       "revision",
       "chain_id",
       "stream_id",
+      "height",
       "block_hash",
       "integrity"
     ],
-    "sha256": "32c93925f6451072459aed153d74c1611bcca44f78f6fd62570e9391011f9b61"
+    "sha256": "2aa88a7c7c79e4592ff189776b1d04d70d8e04afc526fd3e19f03cc89614e332"
   },
   {
     "id": "production/l17/value_series.go:Service.valueSeries:2",
     "file": "services/launchpad/pnl-tracker/internal/production/l17/value_series.go",
     "function": "Service.valueSeries",
     "call": 2,
+    "role": "pnl_runtime",
+    "kind": "SET",
+    "tables": [],
+    "sequences": [],
+    "functions": [],
+    "columns": [],
+    "sha256": "3286993e90f6ecea02245803a4da85e7814ccb11a1cde6dea0cb4e8e77877b4c"
+  },
+  {
+    "id": "production/l17/value_series.go:Service.valueSeries:3",
+    "file": "services/launchpad/pnl-tracker/internal/production/l17/value_series.go",
+    "function": "Service.valueSeries",
+    "call": 3,
     "role": "pnl_runtime",
     "kind": "SELECT",
     "tables": [
@@ -7655,8 +7669,9 @@
       "transaction_hash",
       "transaction_index",
       "pool_address",
-      "topics"
+      "topics",
+      "emitter"
     ],
-    "sha256": "ebb3a7a61f8883afab60bfcacdaa9c2a820f3e97af16d9044976c73e1afda616"
+    "sha256": "11af48fbd66d011f768f711921dd2b5874ff6446fdeb9429d47cc95be851930d"
   }
 ]

@@ -104,9 +104,15 @@ func (s Service) valueSeries(ctx context.Context, wallet string) ([]valueSample,
 	defer rollbackPortfolio(tx)
 	key := seriesKey{wallet: wallet}
 	var integrity string
-	err = tx.QueryRow(ctx, `SELECT coalesce((SELECT revision::text FROM portfolio_snapshots WHERE wallet=$1 ORDER BY revision DESC LIMIT 1),''),
+	// The committed view has one row per height. Select the tip before
+	// checking integrity, so a quarantined tip cannot expose an older hit.
+	err = tx.QueryRow(ctx, `SELECT coalesce((SELECT revision`+latestPortfolioSnapshot+`)::text,''),
  coalesce(h.block_hash,''),coalesce(h.integrity,'')
- FROM (VALUES(125)) AS chain(id) LEFT JOIN indexer.indexer_committed_heads_v1 h ON h.chain_id=chain.id AND h.stream_id='chain125-canonical'`, wallet).Scan(&key.revision, &key.block, &integrity)
+ FROM (VALUES(125)) AS chain(id) LEFT JOIN LATERAL (
+ SELECT block_hash,integrity FROM indexer.indexer_committed_heads_v1
+ WHERE chain_id=chain.id AND stream_id='chain125-canonical'
+ ORDER BY height DESC LIMIT 1
+ ) h ON true`, wallet).Scan(&key.revision, &key.block, &integrity)
 	if err != nil {
 		return nil, err
 	}
@@ -117,6 +123,11 @@ func (s Service) valueSeries(ctx context.Context, wallet string) ([]valueSample,
 		if points := s.Series.get(key); points != nil {
 			return points, nil
 		}
+	}
+	// generate_series overestimates the number of held samples. Compiling
+	// the resulting plan can exhaust the read budget even for an empty wallet.
+	if _, err := tx.Exec(ctx, `SET LOCAL jit = off`); err != nil {
+		return nil, err
 	}
 	rows, err := tx.Query(ctx, valueSeriesSQL, wallet)
 	if err != nil {
@@ -192,7 +203,9 @@ func sampleValue(h Holding) (*big.Int, error) {
 	return displayValue(b, n, big.NewInt(1e18), *h.Decimals), nil
 }
 
-// Index moves by wallet before probing the fills for each transaction.
+// A token must be received before it can be spent. Probe the indexed
+// Transfer recipient topic once per canonical token, then read both sides
+// of its typed ledger. OFFSET 0 keeps the token lookup parameterized.
 // A transfer changes the next sampled balance even when it isn't a trade.
 // Expand a positive balance only over the cuts before its next change.
 // Reprice every held token at each cut, including other traders' swaps.
@@ -203,8 +216,20 @@ const valueSeriesSQL = `WITH moves AS MATERIALIZED (
  t.height,t.transaction_index,t.log_index,
  CASE WHEN t.to_address=$1 THEN t.amount_raw::numeric ELSE -t.amount_raw::numeric END delta,
  trade.fill_log,trade.seconds
- FROM indexer.indexer_token_transfers_v1 t
- JOIN indexer.indexer_canonical_creations_v1 c USING(token)
+ FROM indexer.indexer_canonical_creations_v1 c
+ CROSS JOIN LATERAL (
+ SELECT 1 FROM indexer.indexer_raw_logs_v1 r
+ WHERE r.chain_id=125 AND r.emitter=c.token
+ AND r.topics->>0='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
+ AND r.topics->>2='0x'||repeat('0',24)||substr($1,3)
+ LIMIT 1
+ ) received
+ CROSS JOIN LATERAL (
+ SELECT chain_id,token,height,transaction_index,log_index,transaction_hash,from_address,to_address,amount_raw
+ FROM indexer.indexer_token_transfers_v1
+ WHERE token=c.token AND chain_id=125 AND (to_address=$1 OR from_address=$1)
+ AND to_address<>from_address OFFSET 0
+ ) t
  LEFT JOIN LATERAL (
  SELECT f.log_index fill_log,(f.payload->>'blockTimestampSeconds')::bigint seconds
  FROM indexer.indexer_accounting_fills_v1 f
@@ -214,7 +239,6 @@ const valueSeriesSQL = `WITH moves AS MATERIALIZED (
  OR (f.payload->>'side'='sell' AND t.to_address=c.pool))
  ORDER BY f.log_index<t.log_index, f.log_index LIMIT 1
  ) trade ON true
- WHERE t.chain_id=125 AND (t.to_address=$1 OR t.from_address=$1) AND t.to_address<>t.from_address
 ), numbered AS (
  SELECT *, count(fill_log) OVER (ORDER BY height,transaction_index,log_index) AS ordinal
  FROM moves
@@ -240,7 +264,13 @@ LEFT JOIN LATERAL (
  ORDER BY block_number DESC,log_index DESC LIMIT 1
 ) price ON true
 LEFT JOIN LATERAL (
- SELECT latest.spot FROM indexer.indexer_token_transfers_v1 t
+ SELECT latest.spot FROM (
+ SELECT chain_id,transaction_hash,height,transaction_index,log_index FROM indexer.indexer_token_transfers_v1 t
+ WHERE t.chain_id=125 AND t.token=b.token AND t.height>=coalesce(price.block_number,0)
+ AND (t.height,t.transaction_index)<=(cut.height,cut.transaction_index)
+ AND (t.to_address=b.pool OR t.from_address=b.pool)
+ ORDER BY t.height DESC,t.transaction_index DESC,t.log_index DESC
+ ) t
  CROSS JOIN LATERAL (
  SELECT substring(r.data FROM 129 FOR 32) spot
  FROM indexer.indexer_accounting_fills_v1 f
@@ -253,9 +283,6 @@ LEFT JOIN LATERAL (
  AND (price.wad IS NULL OR (r.height,r.log_index)>(price.block_number,price.log_index))
  ORDER BY f.log_index DESC LIMIT 1
  ) latest
- WHERE t.chain_id=125 AND t.token=b.token AND t.height>=coalesce(price.block_number,0)
- AND (t.height,t.transaction_index)<=(cut.height,cut.transaction_index)
- AND (t.to_address=b.pool OR t.from_address=b.pool)
  ORDER BY t.height DESC,t.transaction_index DESC,t.log_index DESC LIMIT 1
 ) swap ON true
 ORDER BY cut.ordinal`

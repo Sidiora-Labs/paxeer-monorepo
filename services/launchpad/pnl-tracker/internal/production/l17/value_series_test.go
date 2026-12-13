@@ -67,9 +67,14 @@ func TestValueSeries(t *testing.T) {
 		}
 		data := make([]byte, 224)
 		new(big.Int).Mul(big.NewInt(price), big.NewInt(1e18)).FillBytes(data[128:160])
+		topics := []string{
+			"0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+			"0x" + strings.Repeat("0", 24) + from[2:],
+			"0x" + strings.Repeat("0", 24) + to[2:],
+		}
 		exec(`INSERT INTO indexer.indexer_raw_logs VALUES
- (125,$1,0,$2,0,$1,$3,'[]',''),
- (125,$1,1,$2,0,$1,$4,jsonb_build_array('0xa234ab85728295548823d8a26077ecc77aa5815f9ed8f4c5e6fd390ac851d4cc',$5::text),$6)`, tx, i+1, asset, pair, "0x"+strings.Repeat("0", 24)+pair[2:], data)
+ (125,$1,0,$2,0,$1,$3,$7,''),
+ (125,$1,1,$2,0,$1,$4,jsonb_build_array('0xa234ab85728295548823d8a26077ecc77aa5815f9ed8f4c5e6fd390ac851d4cc',$5::text),$6)`, tx, i+1, asset, pair, "0x"+strings.Repeat("0", 24)+pair[2:], data, topics)
 		exec(`INSERT INTO indexer.indexer_token_transfers VALUES(125,$1,0,$2,$3,$4,$5,$6,0,$1,'{}','{}')`, tx, asset, from, to, qty, i+1)
 		exec(`INSERT INTO indexer.indexer_accounting_fills VALUES ($1,$1,125,$1,1,$2,$3)`, tx, pair, map[string]any{"side": side, "token": map[string]string{"address": asset}, "tokenAmountRaw": qty, "blockTimestampSeconds": "1700000000"})
 	}
@@ -78,10 +83,30 @@ func TestValueSeries(t *testing.T) {
 	fill(3, a, second, other, "buy", "7", 4)
 	fill(4, a, token, market, "sell", "4", 5)
 	fill(5, b, second, other, "buy", "1", 6)
+	svc.Series = new(SeriesCache)
+	head := func(height int, integrity string) {
+		exec(`INSERT INTO indexer.indexer_committed_heads
+ (chain_id,stream_id,height,block_hash,integrity,source_id)
+ VALUES (125,'chain125-canonical',$1,$2,$3,'series')`, height, fmt.Sprintf("0x%064x", height), integrity)
+	}
+	head(5, statusQuarantined)
+	head(6, "healthy")
+	exec(`INSERT INTO pnl.portfolio_snapshots
+ (id,wallet,source_event,digest,revision,expires_at,summary,observed_at)
+ SELECT gen_random_uuid(),$1,n::text,'digest',n,now()+interval '1 hour','{}',now()
+ FROM generate_series(9,10) n`, a)
 	assert(a, "20", "58", "58", "72")
 	assert(b, "6", "16", "16")
+	if svc.Series.get(seriesKey{wallet: a, revision: "10", block: fmt.Sprintf("0x%064x", 6)}) == nil {
+		t.Fatal("series not cached at latest canonical height")
+	}
+	exec(`UPDATE indexer.indexer_committed_heads SET integrity='quarantined' WHERE height=6`)
+	if _, err := svc.valueSeries(ctx, a); err != ErrUnavailable {
+		t.Fatalf("cached series at quarantined tip: %v", err)
+	}
 	fill(6, a, second, other, "sell", "7", 5)
 	fill(7, a, token, market, "sell", "6", 4)
+	head(8, "healthy")
 	assert(a, "20", "58", "58", "30", "0", "0")
 }
 
