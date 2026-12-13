@@ -111,3 +111,34 @@ func TestHeadRangeConcurrentReadsAndThreeBlockConflict(t *testing.T) {
 		}
 	}
 }
+
+func TestHeadStallKeepsOnlyEndpointEligible(t *testing.T) {
+	node := sourceRecoveryServe(t)
+	s := sourceRecoveryOpen(t, fopts(node.server.URL))
+	ctx := t.Context()
+	opts := FetchOptions{FromBlock: 100, ToBlock: 102}
+	node.gate.Store(true)
+	for range 3 {
+		read, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+		if _, err := s.FetchLogs(read, opts); err == nil {
+			t.Fatal("stalled range succeeded")
+		}
+		cancel()
+		if len(s.headEndpoints()) != 1 {
+			t.Fatal("timeouts removed only primary")
+		}
+	}
+	node.gate.Store(false)
+	if head, err := s.ObserveHead(ctx, 99); err != nil || head.Height != 256 {
+		t.Fatalf("head after stall: %+v %v", head, err)
+	}
+	got, err := s.FetchLogs(ctx, opts)
+	if err != nil || !got.Complete || len(got.Blocks) != 3 {
+		t.Fatalf("retry: %+v %v", got, err)
+	}
+	for n := uint64(100); n <= 102; n++ {
+		if got.Blocks[n].Hash != committedFixtureHash(n) {
+			t.Fatalf("missing or changed block %d", n)
+		}
+	}
+}

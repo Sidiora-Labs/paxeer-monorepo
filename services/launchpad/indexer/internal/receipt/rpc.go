@@ -1044,6 +1044,18 @@ func (a *RPCQualification) decimals(ctx context.Context, address common.Address,
 		return nil, err
 	}
 	key := strings.ToLower(address.Hex()) + "/" + epoch
+	if current, ok := ctx.Value(currentMetadataKey{}).(chan struct{}); ok {
+		a.reads.mu.Lock()
+		cold := a.reads.decimals[key] == nil
+		a.reads.mu.Unlock()
+		if cold {
+			select {
+			case <-current:
+			case <-read.Done():
+				return nil, read.Err()
+			}
+		}
+	}
 	a.reads.mu.Lock()
 	entry, exists := a.reads.decimals[key]
 	if !exists && len(a.reads.decimals) >= 4096 {
@@ -1107,7 +1119,14 @@ func (a *RPCQualification) validateCode(ctx context.Context, e RPCCodeEpoch, blo
 	if cached, ok := a.reads.code(string(key)); ok {
 		return cached, nil
 	}
-	epoch, err := a.validateCodeUncached(ctx, e, block)
+	run := func() (string, error) { return a.validateCodeUncached(ctx, e, block) }
+	if p := livePlan(ctx); p != nil && p.authority.reads == a.reads && (p.hint.Block == block || p.hint.Parent == block) {
+		// Only coalesce simultaneous checks of the identical block, epoch,
+		// manifest and immutable mask. Failed reads never survive the pass.
+		v, _ := p.codes.LoadOrStore(string(key), sync.OnceValues(run))
+		run = v.(func() (string, error))
+	}
+	epoch, err := run()
 	if err == nil {
 		a.reads.storeCode(string(key), epoch)
 	}
@@ -1286,11 +1305,12 @@ func (a *RPCQualification) pinnedReceipts(ctx context.Context, block pinnedBlock
 			return pinnedBlock{}, nil, err
 		}
 		receipts = make([]*types.Receipt, len(block.Transactions))
-		for i, t := range block.Transactions {
-			receipts[i], err = a.client.TransactionReceipt(ctx, t.Hash())
-			if err != nil {
-				return pinnedBlock{}, nil, err
-			}
+		if err = parallelItems(len(receipts), func(i int) error {
+			r, e := a.client.TransactionReceipt(ctx, block.Transactions[i].Hash())
+			receipts[i] = r
+			return e
+		}); err != nil {
+			return pinnedBlock{}, nil, err
 		}
 	}
 	regular, _, err := SeparateShellReceipts(block.Transactions, types.Receipts(receipts), hash, header.Number, header.Bloom, header.ReceiptHash, a.reportedIdentity())
@@ -1310,7 +1330,18 @@ func receiptEqual(a, b *types.Receipt) bool {
 func (a *RPCQualification) Bundle(ctx context.Context, hash common.Hash) (Bundle, error) {
 	read, cancel := context.WithTimeout(ctx, a.options.Timeout)
 	defer cancel()
-	r, err := a.client.TransactionReceipt(read, hash)
+	var r *types.Receipt
+	var err error
+	if p := livePlan(ctx); p != nil && p.authority.reads == a.reads {
+		if verified, ok := p.verified.Load(hash); ok {
+			r = verified.(*types.Receipt)
+		} else if p.receipt != nil && p.hint.Transaction == hash {
+			r, err = p.receipt()
+		}
+	}
+	if r == nil && err == nil {
+		r, err = a.client.TransactionReceipt(read, hash)
+	}
 	if err != nil || r == nil {
 		return Bundle{}, ErrQualification
 	}
@@ -1405,11 +1436,19 @@ func (a *RPCQualification) StableMetadata(ctx context.Context, pool common.Addre
 	var out StablePoolMetadata
 	read, cancel := context.WithTimeout(ctx, a.options.Timeout)
 	defer cancel()
+	if p := livePlan(ctx); p != nil && p.authority == a && p.metadata != nil && p.hint.Block == hash && p.pool == pool {
+		return p.metadata()
+	}
 	header, err := a.headerByHash(read, hash)
 	if err != nil || header == nil || header.Number == nil || !header.Number.IsInt64() {
 		return out, qualificationRefusal(valueSidioraPool, a.discoveryKind(valueSidioraPool), pool, "identity")
 	}
-	order := decode.Order{Block: header.Number.Uint64(), Transaction: ^uint(0), Log: ^uint(0)}
+	return a.metadataAt(read, pool, hash, header.Number.Uint64())
+}
+
+func (a *RPCQualification) metadataAt(read context.Context, pool common.Address, hash common.Hash, height uint64) (StablePoolMetadata, error) {
+	var out StablePoolMetadata
+	order := decode.Order{Block: height, Transaction: ^uint(0), Log: ^uint(0)}
 	pe, err := a.epoch(pool, order)
 	if err != nil {
 		return out, err
@@ -1436,16 +1475,8 @@ func (a *RPCQualification) StableMetadata(ctx context.Context, pool common.Addre
 			return nil
 		}
 	}
-	err = parallelReads(
+	checks := []func() error{
 		func() error { var e error; poolEpoch, e = a.validateCode(read, pe, hash); return e },
-		func() error {
-			var e error
-			token, e = a.address(read, pool, "tokenAddress()", hash)
-			if e != nil {
-				return pe.refusal("identity")
-			}
-			return nil
-		},
 		checkAddress("usdlAddress()", settlement), checkAddress("eventEmitter()", emitter), checkAddress("protocolConfig()", config),
 		func() error {
 			registered, e := a.word(read, registry, "isRegisteredPool(address)", hash, pool)
@@ -1454,9 +1485,6 @@ func (a *RPCQualification) StableMetadata(ctx context.Context, pool common.Addre
 			}
 			return nil
 		},
-	)
-	if err != nil {
-		return out, err
 	}
 	if pe.Identity.Kind == valueSurface {
 		// The attested native pool surface executes in the launchpad
@@ -1469,17 +1497,39 @@ func (a *RPCQualification) StableMetadata(ctx context.Context, pool common.Addre
 		}
 		emitter = common.HexToAddress(native.Address)
 	}
-	addresses := []common.Address{token, settlement, emitter, config, registry}
-	epochs := make([]string, len(addresses))
-	revision := ""
-	checks := []func() error{func() error {
-		linked, e := a.address(read, registry, "getPoolByToken(address)", hash, token)
-		if e != nil || linked != pool {
+	var emitterEpoch, revision string
+	var td []byte
+	// Only the token binding depends on tokenAddress. Launch its dependent
+	// reads immediately, without waiting for the other manifest checks.
+	checks = append(checks, func() error {
+		var err error
+		token, err = a.address(read, pool, "tokenAddress()", hash)
+		if err != nil {
 			return pe.refusal("identity")
 		}
-		return nil
-	}}
-	for i, address := range addresses {
+		e, err := a.epoch(token, order)
+		if err != nil {
+			return err
+		}
+		return parallelReads(func() error {
+			linked, err := a.address(read, registry, "getPoolByToken(address)", hash, token)
+			if err != nil || linked != pool {
+				return pe.refusal("identity")
+			}
+			return nil
+		}, func() error {
+			epoch, err := a.validateCode(read, e, hash)
+			if err != nil {
+				return err
+			}
+			td, err = a.decimals(read, token, epoch, hash)
+			if err != nil || new(big.Int).SetBytes(td).BitLen() > 8 {
+				return qualificationRefusal(valueSidioraERC20, a.discoveryKind(valueSidioraERC20), token, "identity")
+			}
+			return nil
+		})
+	})
+	for i, address := range []common.Address{settlement, emitter, config, registry} {
 		e, err := a.epoch(address, order)
 		if err != nil {
 			return out, err
@@ -1487,36 +1537,24 @@ func (a *RPCQualification) StableMetadata(ctx context.Context, pool common.Addre
 		if address == emitter && pe.Identity.Kind == valueSurface && (e.Deployment.Role != deployment.LaunchpadPrecompileRole || e.Identity != manifest.Roles[deployment.LaunchpadPrecompileRole]) {
 			return out, e.refusal("identity")
 		}
-		if i == 2 {
-			revision = e.Deployment.ABIRevision
-		}
 		checks = append(checks, func() error {
-			var err error
-			epochs[i], err = a.validateCode(read, e, hash)
-			return err
+			epoch, err := a.validateCode(read, e, hash)
+			if err != nil {
+				return err
+			}
+			switch i {
+			case 0:
+				sd, err := a.decimals(read, settlement, epoch, hash)
+				if err != nil || new(big.Int).SetBytes(sd).Cmp(big.NewInt(6)) != 0 {
+					return qualificationRefusal(valueUSDL, manifest.Roles[valueUSDL].Kind, settlement, "identity")
+				}
+			case 1:
+				emitterEpoch, revision = epoch, e.Deployment.ABIRevision
+			}
+			return nil
 		})
 	}
 	if err = parallelReads(checks...); err != nil {
-		return out, err
-	}
-	emitterEpoch := epochs[2]
-	var td []byte
-	err = parallelReads(func() error {
-		var e error
-		td, e = a.decimals(read, token, epochs[0], hash)
-		if e != nil || new(big.Int).SetBytes(td).BitLen() > 8 {
-			return qualificationRefusal(valueSidioraERC20, a.discoveryKind(valueSidioraERC20), token, "identity")
-		}
-		return nil
-	}, func() error {
-		sd, e := a.decimals(read, settlement, epochs[1], hash)
-		if e != nil || new(big.Int).SetBytes(sd).Cmp(big.NewInt(6)) != 0 {
-			id := manifest.Roles[valueUSDL]
-			return qualificationRefusal(valueUSDL, id.Kind, settlement, "identity")
-		}
-		return nil
-	})
-	if err != nil {
 		return out, err
 	}
 	sourceManifest, err := a.sourceManifest(pe)
@@ -1632,7 +1670,7 @@ func (a *RPCQualification) ExecutionPolicy(ctx context.Context, b Bundle, index 
 	}
 	data := b.Transaction.Data()
 	to := b.Transaction.To()
-	if to == nil || *to != common.HexToAddress(a.options.Manifest.Roles[valueRouter].Address) || len(data) != 132 || (!bytes.Equal(data[:4], crypto.Keccak256([]byte("buy(address,uint256,uint256,uint256)"))[:4]) && !bytes.Equal(data[:4], crypto.Keccak256([]byte("sell(address,uint256,uint256,uint256)"))[:4])) {
+	if !a.routerSwap(to, data) {
 		return unavailable, nil
 	}
 	poolID, ok := selected.Event.Args["poolId"].(string)
@@ -1643,48 +1681,9 @@ func (a *RPCQualification) ExecutionPolicy(ctx context.Context, b Bundle, index 
 	read, cancel := context.WithTimeout(ctx, a.options.Timeout)
 	defer cancel()
 	parentHash := b.Header.ParentHash
-	parent, err := a.headerByHash(read, parentHash)
-	if err != nil || parent == nil || parent.Number == nil || new(big.Int).Add(parent.Number, big.NewInt(1)).Cmp(b.Header.Number) != 0 {
-		return unavailable, ErrQualification
-	}
-	if parent.Number.Uint64() < a.options.Manifest.ActivationHeight {
-		return unavailable, nil
-	}
-	var optical common.Address
-	var values map[string]string
-	err = parallelReads(func() error {
-		_, e := a.StableMetadata(read, pool, parentHash)
-		return e
-	}, func() error {
-		var e error
-		optical, e = a.address(read, pool, "opticalAddress()", parentHash)
-		if e != nil || optical != (common.Address{}) {
-			return e
-		}
-		config := common.HexToAddress(a.options.Manifest.Roles["ProtocolConfig"].Address)
-		signatures := []string{"baseFeeBps()", "minFeeBps()", "maxFeeBps()", "feeDecayRate()", "volatilityWeight()", "concentrationWeight()"}
-		words := make([]string, len(signatures))
-		checks := make([]func() error, len(signatures))
-		for i, signature := range signatures {
-			checks[i] = func() error {
-				word, err := a.word(read, config, signature, parentHash)
-				if err != nil {
-					return err
-				}
-				words[i] = new(big.Int).SetBytes(word).String()
-				return nil
-			}
-		}
-		if e = parallelReads(checks...); e != nil {
-			return e
-		}
-		values = map[string]string{}
-		for i, signature := range signatures {
-			values[signature] = words[i]
-		}
-		return nil
-	})
-	if err != nil || optical != (common.Address{}) {
+	inputs, err := a.policyInputs(read, pool, parentHash, b.Header.Number.Uint64()-1)
+	optical, values := inputs.optical, inputs.values
+	if err != nil || optical != (common.Address{}) || values == nil {
 		return unavailable, err
 	}
 	if values["feeDecayRate()"] != "0" || values["volatilityWeight()"] != "0" || values["concentrationWeight()"] != "0" {
@@ -2027,15 +2026,28 @@ func (a *RPCQualification) sourceBlocksPinned(ctx context.Context, from, to uint
 			gate = authority.bloomGate()
 		}
 		count := 0
+		var checks []func() error
+		type emitterKey struct {
+			address common.Address
+			from    decode.Order
+		}
+		seen := make(map[emitterKey]bool)
 		for _, r := range receipts {
+			before := count
 			for _, l := range r.Logs {
 				e, err := authority.epoch(l.Address, decode.Order{Block: l.BlockNumber, Transaction: l.TxIndex, Log: l.Index})
 				if err != nil {
 					continue
 				}
-				if _, err = authority.validateCode(read, e, block.Hash); err != nil {
-					cancel()
-					return b, nil, fmt.Errorf("%w: source log %d %s code epoch at %s: %v", ErrQualification, l.Index, e.Deployment.Role, e.Deployment.Address, err)
+				k := emitterKey{l.Address, e.Deployment.From}
+				if !seen[k] {
+					seen[k] = true
+					checks = append(checks, func() error {
+						if _, err := authority.validateCode(read, e, block.Hash); err != nil {
+							return fmt.Errorf("%w: source log %d %s code epoch at %s: %v", ErrQualification, l.Index, e.Deployment.Role, e.Deployment.Address, err)
+						}
+						return nil
+					})
 				}
 				if _, err = authority.registry.Decode(*l); err != nil {
 					cancel()
@@ -2048,6 +2060,13 @@ func (a *RPCQualification) sourceBlocksPinned(ctx context.Context, from, to uint
 					return b, nil, ErrQualification
 				}
 			}
+			if p := livePlan(ctx); p != nil && count > before {
+				checks = append(checks, func() error { return p.verifyReceipt(read, r) })
+			}
+		}
+		if err := parallelItems(len(checks), func(i int) error { return checks[i]() }); err != nil {
+			cancel()
+			return b, nil, err
 		}
 		heightInt64, conversionErr := checked.Convert[int64](height)
 		if conversionErr != nil {
@@ -2088,17 +2107,21 @@ func (a *RPCQualification) issueBatch(ctx context.Context, b store.CanonicalBatc
 	if len(b.Blocks) > 1 && len(keys) > 4096 {
 		return nil, ErrQualification
 	}
-	qualified := make([]*QualifiedReceipt, 0, len(keys))
-	for _, h := range keys {
+	qualified := make([]*QualifiedReceipt, len(keys))
+	if err := parallelItems(len(keys), func(i int) error {
+		h := keys[i]
 		bundle, err := a.Bundle(ctx, h)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		q, err := Qualify(ctx, a.registry, a, bundle)
 		if err != nil {
-			return nil, fmt.Errorf("%w: transaction %s: %v", ErrQualification, h, err)
+			return fmt.Errorf("%w: transaction %s: %v", ErrQualification, h, err)
 		}
-		qualified = append(qualified, q)
+		qualified[i] = q
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	if err := ValidateBindings(ctx, b, qualified); err != nil {
 		return nil, err

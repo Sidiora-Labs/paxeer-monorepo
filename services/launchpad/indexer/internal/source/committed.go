@@ -140,6 +140,7 @@ type committedEndpoint struct {
 	floor uint64
 }
 type CommittedSource struct {
+	headTx          ethTxWire
 	opts            CommittedOptions
 	endpoints       []*committedEndpoint
 	client          *http.Client
@@ -432,9 +433,9 @@ func (s *CommittedSource) rpc(ctx context.Context, e *committedEndpoint, bulk bo
 			s.mu.Lock()
 			if err == nil {
 				e.failures = 0
-			} else if errors.As(err, &se) && !e.historical && (se.Kind == InvalidError || se.Kind == TimeoutError && !errors.Is(err, context.Canceled)) {
-				// The archive is the only source below the primaries' floor:
-				// slow answers are retried, never quarantined.
+			} else if errors.As(err, &se) && !e.historical && se.Kind == InvalidError {
+				// One stalled range can time out many concurrent requests.
+				// Count timeouts above, but quarantine only on bad data.
 				e.failures++
 				if e.failures >= 3 {
 					e.quarantined = true
@@ -775,6 +776,7 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
 	type observation struct {
+		tx    ethTxWire
 		block BlockRecord
 		err   error
 	}
@@ -794,12 +796,17 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 				return
 			}
 			defer func() { <-permit }()
-			_, block, err := s.block(ctx, e, "latest", bulk)
-			results <- observation{block, err}
+			wire, block, err := s.block(ctx, e, "latest", bulk)
+			var tx ethTxWire
+			if len(wire.Transactions) > 0 && len(wire.Transactions[0].Input) == 266 {
+				tx = wire.Transactions[0]
+			}
+			results <- observation{tx, block, err}
 		}(endpoint)
 	}
 	defer func() { cancel(); wg.Wait() }()
 	var best BlockRecord
+	var first ethTxWire
 	var last error
 	var settle <-chan time.Time
 	var timer *time.Timer
@@ -823,6 +830,7 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 			}
 			if best.Hash == (common.Hash{}) || result.block.Height > best.Height {
 				best = result.block
+				first = result.tx
 			}
 			if timer == nil {
 				timer = time.NewTimer(50 * time.Millisecond)
@@ -853,6 +861,7 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 	if best.Height < s.authoritative.Height {
 		return s.authoritative, nil
 	}
+	s.headTx = first
 	s.authoritative = HeadObservation{125, best.Height, best.Hash, time.Now().UTC(), best.SourceID}
 	return s.authoritative, nil
 }

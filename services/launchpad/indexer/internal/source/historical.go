@@ -430,6 +430,18 @@ func (s *LiveQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to 
 		defer done()
 	}
 	readAheadBelowFloor(s.RPC, s.Authority, to, true)
+	// The latest full block may already identify a likely router call.
+	// This only schedules work. Both range views are still required.
+	s.RPC.mu.Lock()
+	head, tx := s.RPC.authoritative, s.RPC.headTx
+	block := s.RPC.cache[head.Hash]
+	s.RPC.mu.Unlock()
+	var hint receipt.SwapHint
+	if head.Height == to && block.Height == to && len(tx.Input) == 266 && common.IsHexAddress(tx.To) && validHash(tx.Hash) {
+		hint = receipt.SwapHint{Height: to, Block: head.Hash, Parent: block.ParentHash, To: common.HexToAddress(tx.To), Transaction: common.HexToHash(tx.Hash), Data: common.FromHex(tx.Input)}
+	}
+	ctx, finish := s.Authority.WithLiveReads(ctx, hint)
+	defer finish()
 	var first BlockRecord
 	batch, qualified, err := qualifyWithDiscoveries(ctx, s.Authority, s.RPC.opts.ManifestDigest, from, to, "live-", func(discoveries []AddressEpoch) (FetchResult, error) {
 		fromInt642, conversionErr := checked.Convert[int64](from)

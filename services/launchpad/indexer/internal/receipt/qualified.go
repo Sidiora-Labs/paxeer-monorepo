@@ -443,7 +443,11 @@ func makeFill(ctx context.Context, a Qualification, b Bundle, env *decode.Decode
 	}
 	var meta StablePoolMetadata
 	var execution accounting.ExecutionPolicy
+	// A cold epoch's decimals are established by the swap block. Only the
+	// parent's decimal lookup needs that result, not its other reads.
+	currentDone := make(chan struct{})
 	metadata := func() error {
+		defer close(currentDone)
 		var err error
 		meta, err = a.StableMetadata(ctx, pool, bundleBlockHash(b))
 		if err != nil {
@@ -453,7 +457,7 @@ func makeFill(ctx context.Context, a Qualification, b Bundle, env *decode.Decode
 	}
 	policy := func() error {
 		var err error
-		execution, err = a.ExecutionPolicy(ctx, authorityBundle, lIndexUint322)
+		execution, err = a.ExecutionPolicy(context.WithValue(ctx, currentMetadataKey{}, currentDone), authorityBundle, lIndexUint322)
 		if err != nil {
 			return fmt.Errorf("%w: execution policy: %v", ErrQualification, err)
 		}
