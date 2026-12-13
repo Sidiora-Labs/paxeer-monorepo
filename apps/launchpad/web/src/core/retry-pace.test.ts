@@ -7,7 +7,7 @@ import { HttpError, SdkClient, decodeV2Contract } from '@kindle/sdk';
 import { ResourceRetryPace, marketRetryPace, marketResourceKey } from './retry-pace';
 import { marketCachePolicy } from './cache-policy';
 import { MarketClientContext } from './market/client';
-import { createReplayUdfDatafeed } from '@/widgets/trading/udf-datafeed';
+import { fetchCanonicalCandlePage, createReplayUdfDatafeed } from '@/widgets/trading/udf-datafeed';
 import { ErrorState, UnavailableState } from '@/ui/primitives';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom') as typeof import('jsdom');
@@ -495,3 +495,36 @@ async function cancellingOneReaderKeepsTheSharedRequestForTheOther() {
   } finally { pace.clear(); }
 }
 test(cancellingOneReaderKeepsTheSharedRequestForTheOther.name, cancellingOneReaderKeepsTheSharedRequestForTheOther);
+
+test('opening quote stays pending for a full rate window and recovers without a remount', async () => {
+  const { usePoolDetailListings } = await import('./market/pool-listings');
+  let count = 0;
+  const sdk = new SdkClient(config, async () => ++count === 1
+    ? json({ ...errorEnvelope(true), code: 'RATE_LIMITED', retryAfterMs: 60000 }, 429)
+    : json(core.v2Reads.responses.poolDetailReal.body));
+  function Quote() {
+    const result = usePoolDetailListings([pool]);
+    return createElement('span', null, result.isError ? 'error' : result.data?.[pool]?.spotPrice ?? 'waiting');
+  }
+  const { container } = mount(createElement(Quote), sdk);
+  await advance(59999);
+  expect(count).toBe(1);
+  expect(container.textContent).toBe('waiting');
+  await advance(2);
+  expect(count).toBe(2);
+  expect(container.textContent).toBe('0.0000015625');
+});
+
+test('a refused candle range retries once after Retry-After and returns the recorded bar to both readers', async () => {
+  let count = 0;
+  globalThis.fetch = async () => ++count === 1
+    ? new Response(null, { status: 429, headers: { 'Retry-After': '61' } })
+    : json(candlePage);
+  const read = () => fetchCanonicalCandlePage(pool, '1', '2026-10-13T07:10:00.000Z', '2026-10-13T07:15:00.000Z', 50, undefined, undefined, origin);
+  const pending = Promise.all([read(), read()]);
+  await advance(60999);
+  expect(count).toBe(1);
+  await advance(1);
+  expect((await pending).map(page => page.data.items)).toEqual([candlePage.data.items, candlePage.data.items]);
+  expect(count).toBe(2);
+});

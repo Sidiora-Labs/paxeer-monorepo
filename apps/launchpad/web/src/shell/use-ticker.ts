@@ -1,7 +1,8 @@
 'use client';
 
 import { displayCoinText } from '@/utils/coin-text';
-import { useMemo } from 'react';
+import { usePathname } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { History, Star, Trophy, Users, Wallet } from 'lucide-react';
 import { useWatchlistRows } from '@/core/market/use-watchlist-rows';
@@ -13,7 +14,7 @@ import { isSignedOutError, toUnsupported, type Unsupported } from '@/core/market
 import { useTokenMetadataBatch } from '@/hooks/market/use-token-metadata';
 import { isPortfolioPending, portfolioQuery, readPortfolio } from '@/widgets/profile/account-transport';
 import { usePrivateAccountQuery } from '@/widgets/profile/use-private-account-query';
-import { formatPercent, shortAddress, formatCompactUsd } from '@/utils/format';
+import { formatPercent, formatCompactUsd } from '@/utils/format';
 import { useRecentViewed } from './use-global-search';
 import { coinPath } from './paste-address';
 
@@ -154,8 +155,14 @@ export function useRecentTicker(): TickerFeed {
 
 /** IF_LEADERBOARDS trader / 24h; unavailable rankings leave the feed empty. */
 export function useEarnersTicker(): TickerFeed {
-  const board = useLeaderboard('trader', '24h', 20);
-  const entries = board.state === 'ready' ? board.data.data.snapshot.entries.filter(entry => {
+  const path = usePathname();
+  // Keep using the shared batch when leaving the board. Switching back
+  // to 20 would fetch the same first rows again on unrelated routes.
+  const [lastLimit, setLastLimit] = useState(20);
+  const limit = path === '/' ? 50 : path === '/leaderboard' ? 100 : lastLimit;
+  useEffect(() => setLastLimit(limit), [limit]);
+  const board = useLeaderboard('trader', '24h', limit);
+  const entries = board.state === 'ready' ? board.data.data.snapshot.entries.slice(0, 20).filter(entry => {
     const signed = entry.metricSigned;
     return entry.quality === 'unavailable' || typeof signed !== 'string' || !RAW_INT.test(signed) || BigInt(signed) > 0n;
   }) : [];

@@ -20,10 +20,11 @@ export const feedLimit = 50;
  * one-second delay. The read stays loading while retries follow that delay
  * within the transient retry budget, then shows the usual failure state.
  */
-export function useFeed(order: FeedOrder = 'relevance', cursor: string | null = null, limit: number = feedLimit): Loadable<FeedPage> {
+export function useFeed(order: FeedOrder = 'relevance', cursor: string | null = null, limit: number = feedLimit, enabled = true): Loadable<FeedPage> {
   const operations = useOperations();
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > feedLimit) throw new RangeError('Invalid feed page bound');
   const query = useMarketQuery({
+    enabled,
     queryKey: queryKeys.feed(order, cursor, limit),
     queryFn: ({ signal }) => operations.call('IF_CONNECTED_FEED', { query: { order, limit, ...(cursor ? { cursor } : {}) } }, { signal }),
     ...marketCachePolicy.feed,

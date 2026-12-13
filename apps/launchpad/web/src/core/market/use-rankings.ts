@@ -25,7 +25,7 @@ export function useRankings(category: RankingCategory, cursor: string | null = n
   const client = useMarketClient();
   const operations = useOperations();
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > marketLimits.rankingPage) throw new RangeError('Invalid ranking page bound');
-  const queryKey = queryKeys.rankings(client.config.apiOrigin, category, cursor, limit);
+  const queryKey = queryKeys.rankings(client.config.apiOrigin, category, cursor, marketLimits.rankingPage);
   useRefetchOnAnyEvent({ queryKeys: [queryKey], enabled: enabled && !cursor, topics: isRankingCategory(category) ? [marketTopics.rankings(category)] : undefined });
   return useMarketQuery({
     queryKey,
@@ -34,7 +34,9 @@ export function useRankings(category: RankingCategory, cursor: string | null = n
       if (response.data.snapshot.category !== category) throw new Error('Ranking category disagreement');
       // React Query retains this key during refetch. A validated empty page
       // replaces it just like a nonempty page, including its own watermark.
-      const page = appendRankingPage(null, response);
+      return appendRankingPage(null, response);
+    },
+    select: page => {
       const snapshot = page.data.snapshot;
       return snapshot.items.length > limit ? { ...page, data: { snapshot: { ...snapshot, items: [...snapshot.items].sort((a, b) => a.rank - b.rank).slice(0, limit), truncated: true } } } : page;
     },

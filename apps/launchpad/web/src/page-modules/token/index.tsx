@@ -2,6 +2,8 @@
 import { useMemo } from 'react';
 import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
 import type { PoolSnapshot } from '@/core/market/pool-resolver';
+import { poolListing, poolSpotPrice } from '@/core/market/pool-listings';
+import { dataApiUrl } from '@/core/sdk-config';
 import { queryKeys } from '@/core/query-keys';
 import type { HoldersPage } from '@/core/market/holders-reader';
 import type { InitialPoolStreams } from '@/core/clients/livestream-api';
@@ -28,6 +30,16 @@ export default function TokenModule({ poolAddress, initialSnapshot }: TokenModul
     const queryKey = queryKeys.poolSnapshot(poolAddress);
     if (initialSnapshot.data) {
       cache.setQueryData(queryKey, initialSnapshot.data, { updatedAt: initialSnapshot.updatedAt });
+      const { reserves } = initialSnapshot.data;
+      if (reserves) {
+        const listing = poolListing(reserves.pool);
+        const detail = { ...listing, spotPrice: poolSpotPrice(reserves.pool, reserves.decimals) };
+        const origin = dataApiUrl('');
+        cache.setQueryData(queryKeys.poolListing(origin, listing.poolAddress), listing, { updatedAt: initialSnapshot.updatedAt });
+        cache.setQueryData(queryKeys.poolDetailListings(origin, [listing.poolAddress]), {
+          listings: { [listing.poolAddress]: detail }, omissions: {},
+        }, { updatedAt: initialSnapshot.updatedAt });
+      }
       const metadata = initialSnapshot.data.metadata;
       if (metadata) cache.setQueryData(['metadata-v2', 125, initialSnapshot.data.pool.tokenAddress], metadata, { updatedAt: initialSnapshot.updatedAt });
     } else if (initialSnapshot.failure) {

@@ -196,7 +196,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const [settledFor, setSettledFor] = useState<string | null>(null);
   useEffect(() => { if (!snapshot.isPending) setSettledFor(poolAddress); }, [snapshot.isPending, poolAddress]);
   const settled = !snapshot.isPending || settledFor === poolAddress;
-  const live = useMarketLive(pool ?? poolAddress, { enabled: settled && !detailMiss, poolDetail: data });
+  const live = useMarketLive(pool ?? poolAddress, { enabled: settled && !detailMiss, poolDetail: data, chart: true });
   const price = priceNumber(live.state.price);
   const liveStats = live.state.stats;
   if (launch && !pool) return <TokenMarketLoading launch={launch} />;
