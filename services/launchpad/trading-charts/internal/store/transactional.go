@@ -220,22 +220,22 @@ func (s *ExactStore) TransactionTx(ctx context.Context, tx pgx.Tx, c Claim, fold
 		pools = append(pools, originalPool)
 	}
 	sort.Strings(pools)
+	var epoch int64
+	var frozen bool
 	for _, pool := range pools {
 		_, e = tx.Exec(ctx, `INSERT INTO `+q+`.chart_pool_fences(chain_id,pool,epoch) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, c.ChainID, pool, c.Epoch)
 		if e != nil {
 			return e
 		}
-		var locked string
-		e = tx.QueryRow(ctx, `SELECT pool FROM `+q+`.chart_pool_fences WHERE chain_id=$1 AND pool=$2 FOR UPDATE`, c.ChainID, pool).Scan(&locked)
+		var lockedEpoch int64
+		var lockedFrozen bool
+		e = tx.QueryRow(ctx, `SELECT epoch,frozen FROM `+q+`.chart_pool_fences WHERE chain_id=$1 AND pool=$2 FOR UPDATE`, c.ChainID, pool).Scan(&lockedEpoch, &lockedFrozen)
 		if e != nil {
 			return e
 		}
-	}
-	var epoch int64
-	var frozen bool
-	e = tx.QueryRow(ctx, `SELECT epoch,frozen FROM `+q+`.chart_pool_fences WHERE chain_id=$1 AND pool=$2 FOR UPDATE`, c.ChainID, c.Pool).Scan(&epoch, &frozen)
-	if e != nil {
-		return e
+		if pool == c.Pool {
+			epoch, frozen = lockedEpoch, lockedFrozen
+		}
 	}
 	if frozen && (originalPool == "" || originalPool == c.Pool) {
 		return &delivery.IntegrityFailure{Class: delivery.IdentityConflict, AffectedPools: []string{c.Pool}, EvidenceDigest: accounting.Digest(delivery.Hash(c.Fill)), Cause: ErrIntegrity}

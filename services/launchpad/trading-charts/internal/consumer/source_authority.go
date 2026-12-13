@@ -425,6 +425,10 @@ func (r postgresSourceAuthority) Clock(ctx context.Context, pool string) (clock 
 	return
 }
 func (r postgresSourceAuthority) BlockHash(ctx context.Context, height int64) (hash string, err error) {
+	if r.tx != nil && r.queries == nil {
+		hash, _, err = engine.CompleteBlock(ctx, r.tx, r.config.SourceStream, height)
+		return
+	}
 	err = r.queryRow(ctx, `SELECT block_hash FROM indexer.indexer_block_completeness_v1 WHERE chain_id=125 AND stream_id=$1 AND height=$2 AND fetch_complete AND required_decode_complete`, r.config.SourceStream, height).Scan(&hash)
 	return
 }

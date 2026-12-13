@@ -206,7 +206,8 @@ func (c *AccountingConsumer) consume(ctx context.Context, message *natsdriver.Me
 		if message.Sequence > math.MaxInt64 {
 			return ErrAccountingAuthority
 		}
-		if err := cfg.Exact.RecordAttempt(ctx, cfg.ConsumerID, cfg.Generation, message.EventID, delivery.Hash(message.Wire), int64(message.Sequence), "received", false); err != nil {
+		attempts, err := cfg.Exact.RecordAttemptCount(ctx, cfg.ConsumerID, cfg.Generation, message.EventID, delivery.Hash(message.Wire), int64(message.Sequence), "received", false)
+		if err != nil {
 			if errors.Is(err, store.ErrIntegrity) {
 				pools := []string{}
 				var envelope delivery.Envelope
@@ -236,7 +237,7 @@ func (c *AccountingConsumer) consume(ctx context.Context, message *natsdriver.Me
 		if recorded != nil {
 			*recorded = true
 		}
-		if err := cfg.Exact.WaitRetryBackoff(ctx, cfg.ConsumerID, cfg.Generation, message.EventID); err != nil {
+		if err := store.WaitAttemptBackoff(ctx, attempts); err != nil {
 			return err
 		}
 	}
@@ -325,6 +326,7 @@ func (c *AccountingConsumer) consume(ctx context.Context, message *natsdriver.Me
 				if err := cfg.Exact.RecordAttemptResultTx(ctx, tx, cfg.ConsumerID, cfg.Generation, message.EventID, "applying", true); err != nil {
 					return err
 				}
+				tx = &engine.FillTx{Tx: tx}
 				checkpoint, err := cfg.SeriesCheckpoint(ctx, tx, publication)
 				if err != nil {
 					return err

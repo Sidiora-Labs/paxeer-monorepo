@@ -34,26 +34,33 @@ CREATE TABLE %[1]s.chart_recoverability_incidents(id bigserial PRIMARY KEY,pool 
 `, schema), nil
 }
 func (s *ExactStore) AdvanceSeriesTx(ctx context.Context, tx pgx.Tx, pool string, height uint64, timestamp int64, gaps bool) (uint64, error) {
+	revision, _, err := s.AdvanceSeriesWithGapsTx(ctx, tx, pool, height, timestamp, gaps)
+	return revision, err
+}
+
+// AdvanceSeriesWithGapsTx returns the gap state written to the clock so the
+// snapshots use the same observation of unresolved deliveries.
+func (s *ExactStore) AdvanceSeriesWithGapsTx(ctx context.Context, tx pgx.Tx, pool string, height uint64, timestamp int64, gaps bool) (uint64, bool, error) {
 	if s == nil || tx == nil || height > math.MaxInt64 || timestamp < 0 {
-		return 0, ErrIntegrity
+		return 0, false, ErrIntegrity
 	}
 	unresolved, err := s.HasUnresolvedDeliveriesTx(ctx, tx)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	gaps = gaps || unresolved
 	var revision int64
 	err = tx.QueryRow(ctx, `INSERT INTO `+s.Schema+`.chart_series_clock(chain_id,pool,revision,watermark_height,watermark_timestamp,has_gaps) VALUES('125',$1,1,$2,$3,$4) ON CONFLICT(chain_id,pool) DO UPDATE SET revision=chart_series_clock.revision+1,watermark_height=EXCLUDED.watermark_height,watermark_timestamp=EXCLUDED.watermark_timestamp,has_gaps=EXCLUDED.has_gaps WHERE chart_series_clock.watermark_height<=EXCLUDED.watermark_height AND chart_series_clock.watermark_timestamp<=EXCLUDED.watermark_timestamp AND chart_series_clock.revision<9223372036854775807 RETURNING revision`, pool, int64(height), timestamp, gaps).Scan(&revision)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, ErrSourceWatermarkRegression
+		return 0, false, ErrSourceWatermarkRegression
 	}
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if revision < 0 {
-		return 0, ErrIntegrity
+		return 0, false, ErrIntegrity
 	}
-	return uint64(revision), nil
+	return uint64(revision), gaps, nil
 }
 func (s *ExactStore) InvalidateRollupTx(ctx context.Context, tx pgx.Tx, pool, interval string, start int64, revision uint64) error {
 	if revision > math.MaxInt64 {
@@ -137,17 +144,22 @@ func (s *ExactStore) SeriesSnapshots(ctx context.Context, pool, interval string,
 	return out, seed, revision, nil
 }
 func (s *ExactStore) RecordAttempt(ctx context.Context, consumer, generation, publication, digest string, sequence int64, category string, resolved bool) error {
+	_, err := s.RecordAttemptCount(ctx, consumer, generation, publication, digest, sequence, category, resolved)
+	return err
+}
+
+// RecordAttemptCount returns the count from this write, before a concurrent
+// redelivery can increment it again.
+func (s *ExactStore) RecordAttemptCount(ctx context.Context, consumer, generation, publication, digest string, sequence int64, category string, resolved bool) (int64, error) {
 	if consumer == "" || generation == "" || publication == "" || !archiveDigest.MatchString(digest) || sequence < 1 || len(category) > 80 {
-		return ErrIntegrity
+		return 0, ErrIntegrity
 	}
-	tag, err := s.Pool.Exec(ctx, `INSERT INTO `+s.Schema+`.chart_delivery_attempts(consumer_id,generation,publication_id,wire_digest,source_sequence,last_category,resolved) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(consumer_id,generation,publication_id) DO UPDATE SET attempt_count=chart_delivery_attempts.attempt_count+1,last_attempt=clock_timestamp(),last_category=CASE WHEN chart_delivery_attempts.resolved THEN chart_delivery_attempts.last_category ELSE EXCLUDED.last_category END,resolved=chart_delivery_attempts.resolved OR EXCLUDED.resolved WHERE chart_delivery_attempts.wire_digest=EXCLUDED.wire_digest`, consumer, generation, publication, digest, sequence, category, resolved)
-	if err != nil {
-		return err
+	var count int64
+	err := s.Pool.QueryRow(ctx, `INSERT INTO `+s.Schema+`.chart_delivery_attempts(consumer_id,generation,publication_id,wire_digest,source_sequence,last_category,resolved) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(consumer_id,generation,publication_id) DO UPDATE SET attempt_count=chart_delivery_attempts.attempt_count+1,last_attempt=clock_timestamp(),last_category=CASE WHEN chart_delivery_attempts.resolved THEN chart_delivery_attempts.last_category ELSE EXCLUDED.last_category END,resolved=chart_delivery_attempts.resolved OR EXCLUDED.resolved WHERE chart_delivery_attempts.wire_digest=EXCLUDED.wire_digest RETURNING attempt_count`, consumer, generation, publication, digest, sequence, category, resolved).Scan(&count)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrIntegrity
 	}
-	if tag.RowsAffected() != 1 {
-		return ErrIntegrity
-	}
-	return nil
+	return count, err
 }
 func (s *ExactStore) AuthorizeReprocess(ctx context.Context, consumer, generation, publication, oldDigest, newDigest, decoder, operator string) error {
 	if consumer == "" || publication == "" || !regexpReprocessGeneration.MatchString(generation) || decoder == "" || len(decoder) > 128 || operator == "" || len(operator) > 128 || !archiveDigest.MatchString(oldDigest) || !archiveDigest.MatchString(newDigest) {
@@ -211,6 +223,10 @@ func (s *ExactStore) WaitRetryBackoff(ctx context.Context, consumer, generation,
 	if err := s.Pool.QueryRow(ctx, `SELECT attempt_count FROM `+s.Schema+`.chart_delivery_attempts WHERE consumer_id=$1 AND generation=$2 AND publication_id=$3`, consumer, generation, publication).Scan(&attempts); err != nil {
 		return err
 	}
+	return WaitAttemptBackoff(ctx, attempts)
+}
+
+func WaitAttemptBackoff(ctx context.Context, attempts int64) error {
 	if attempts <= 1 {
 		return nil
 	}

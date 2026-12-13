@@ -297,35 +297,22 @@ func applyQualified(ctx context.Context, tx pgx.Tx, st *store.ExactStore, source
 		var displayRevision uint64
 		if checkpoint != nil {
 			copy := *checkpoint
-			unresolved, err := st.HasUnresolvedDeliveriesTx(ctx, tx)
+			if err := ValidateCheckpoint(copy, source); err != nil {
+				return err
+			}
+			displayRevision, copy.HasGaps, err = st.AdvanceSeriesWithGapsTx(ctx, tx, f.PoolAddress, copy.Height, copy.Timestamp, copy.HasGaps)
 			if err != nil {
 				return err
 			}
-			copy.HasGaps = copy.HasGaps || unresolved
 			checkpoint = &copy
-			if err := ValidateCheckpoint(*checkpoint, source); err != nil {
-				return err
-			}
-			revision, err := st.AdvanceSeriesTx(ctx, tx, f.PoolAddress, checkpoint.Height, checkpoint.Timestamp, checkpoint.HasGaps)
-			if err != nil {
-				return err
-			}
-			displayRevision = revision
 		}
-		for _, interval := range ExactIntervals {
-			start, err := BucketStart(f.BlockTimestamp, interval)
-			if err != nil {
-				return err
-			}
-			var previous []byte
-			if marked {
-				err = tx.QueryRow(ctx, `SELECT snapshot FROM `+q+`.chart_exact WHERE chain_id=$1 AND pool=$2 AND interval=$3 ORDER BY start DESC LIMIT 1`, f.ChainID, f.PoolAddress, interval).Scan(&previous)
-			} else {
-				err = tx.QueryRow(ctx, `SELECT snapshot FROM `+q+`.chart_exact WHERE chain_id=$1 AND pool=$2 AND interval=$3 AND start=$4`, f.ChainID, f.PoolAddress, interval, start).Scan(&previous)
-			}
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
+		inputs, err := readBuckets(ctx, tx, q, f, marked)
+		if err != nil {
+			return err
+		}
+		candles := make([]pendingCandle, len(ExactIntervals))
+		for i, interval := range ExactIntervals {
+			previous := inputs[i].snapshot
 			var old *QualifiedCandle
 			if len(previous) > 0 {
 				old = &QualifiedCandle{}
@@ -333,14 +320,7 @@ func applyQualified(ctx context.Context, tx pgx.Tx, st *store.ExactStore, source
 					return err
 				}
 			}
-			newTrader := false
-			if f.Sender != "" {
-				tag, err := tx.Exec(ctx, `INSERT INTO `+q+`.chart_traders(chain_id,pool,interval,start,actor) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, f.ChainID, f.PoolAddress, interval, start, f.Sender)
-				if err != nil {
-					return err
-				}
-				newTrader = tag.RowsAffected() == 1
-			}
+			newTrader := inputs[i].newTrader
 			var next QualifiedCandle
 			if marked {
 				next, err = foldMark(old, source, f, interval, newTrader, pt)
@@ -353,47 +333,64 @@ func applyQualified(ctx context.Context, tx pgx.Tx, st *store.ExactStore, source
 			if err != nil {
 				return err
 			}
-			var snapshot []byte
+			c := &candles[i]
+			c.QualifiedCandle = next
 			if checkpoint == nil {
-				snapshot, err = json.Marshal(next)
+				c.snapshot, err = json.Marshal(next)
 			} else {
-				state, e := DescribeSeries(next, *checkpoint, timeNowUTC())
-				if e != nil {
-					return e
+				c.SeriesCandle, err = DescribeSeries(next, *checkpoint, timeNowUTC())
+				if err != nil {
+					return err
 				}
-				state.DisplayRevision = displayRevision
-				snapshot, err = json.Marshal(state)
+				c.DisplayRevision = displayRevision
+				c.snapshot, err = json.Marshal(c.SeriesCandle)
 			}
 			if err != nil {
 				return err
 			}
-			if _, err = tx.Exec(ctx, `INSERT INTO `+q+`.chart_exact(chain_id,pool,interval,start,snapshot) VALUES($1,$2,$3,$4,$5) ON CONFLICT(chain_id,pool,interval,start) DO UPDATE SET snapshot=EXCLUDED.snapshot`, f.ChainID, f.PoolAddress, interval, start, snapshot); err != nil {
-				return err
-			}
-			if _, err = tx.Exec(ctx, `INSERT INTO `+q+`.chart_outbox(chain_id,pool,interval,start,revision,payload) VALUES($1,$2,$3,$4,$5,$6)`, f.ChainID, f.PoolAddress, interval, start, strconv.FormatUint(next.Revision, 10), snapshot); err != nil {
-				return err
-			}
-			if writer != nil {
-				var state SeriesCandle
-				if err = json.Unmarshal(snapshot, &state); err != nil {
-					return err
-				}
-				if err = appendCandleStreamTx(ctx, tx, st, *writer, state, source, position, sourceStream, snapshot); err != nil {
-					return err
-				}
-			}
 		}
-		if checkpoint != nil {
-			for _, parent := range ExactIntervals[1:] {
-				start, e := BucketStart(f.BlockTimestamp, parent)
-				if e != nil {
-					return e
-				}
-				if e = st.InvalidateRollupTx(ctx, tx, f.PoolAddress, parent, start, displayRevision); e != nil {
-					return e
-				}
-			}
+		return writeCandles(ctx, tx, st, source, writer, position, sourceStream, candles)
+	})
+}
+
+type bucketInput struct {
+	snapshot  []byte
+	newTrader bool
+}
+
+// The pool fence is held. Use an index probe per bucket, including the
+// preceding bucket for marks, and let the trader uniqueness constraint
+// decide which counters advance. Ordinality preserves ExactIntervals order.
+func readBuckets(ctx context.Context, tx pgx.Tx, q string, f Fill, marked bool) ([]bucketInput, error) {
+	starts := make([]int64, len(ExactIntervals))
+	for i, interval := range ExactIntervals {
+		start, err := BucketStart(f.BlockTimestamp, interval)
+		if err != nil {
+			return nil, err
 		}
-		return nil
+		starts[i] = start
+	}
+	match := " AND e.start=b.bucket"
+	if marked {
+		match = " ORDER BY e.start DESC LIMIT 1"
+	}
+	rows, err := tx.Query(ctx, `WITH buckets AS (
+        SELECT * FROM unnest($3::text[], $4::bigint[]) WITH ORDINALITY AS x(span,bucket,ord)
+    ), added AS (
+        INSERT INTO `+q+`.chart_traders(chain_id,pool,interval,start,actor)
+        SELECT $1,$2,span,bucket,$5 FROM buckets WHERE $5::text<>'' ORDER BY ord
+        ON CONFLICT DO NOTHING RETURNING interval
+    )
+    SELECT (SELECT e.snapshot FROM `+q+`.chart_exact e
+        WHERE e.chain_id=$1 AND e.pool=$2 AND e.interval=b.span`+match+`),
+        EXISTS(SELECT FROM added WHERE added.interval=b.span)
+    FROM buckets b ORDER BY b.ord`, f.ChainID, f.PoolAddress, ExactIntervals[:], starts, f.Sender)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (bucketInput, error) {
+		var b bucketInput
+		err := row.Scan(&b.snapshot, &b.newTrader)
+		return b, err
 	})
 }

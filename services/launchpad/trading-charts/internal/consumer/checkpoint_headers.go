@@ -17,7 +17,20 @@ type checkpointHeaders struct {
 	mu      sync.RWMutex
 	recent  [128]observedHeader
 	missing chan int64
+	pending [128]*HeaderPending
 }
+
+// HeaderPending lets the supervisor resume a rolled-back delivery as soon
+// as the sampler observes this exact height. The retry still reauthorizes
+// the publication, watermark and header from scratch.
+type HeaderPending struct {
+	height int64
+	ready  chan struct{}
+}
+
+func (p *HeaderPending) Error() string          { return ErrAccountingSourceUnavailable.Error() }
+func (p *HeaderPending) Unwrap() error          { return ErrAccountingSourceUnavailable }
+func (p *HeaderPending) Ready() <-chan struct{} { return p.ready }
 
 type observedHeader struct {
 	chainread.Block
@@ -34,6 +47,11 @@ func (h *checkpointHeaders) remember(block chainread.Block) {
 		return
 	}
 	*slot = observedHeader{Block: block}
+	i := block.Height % int64(len(h.pending))
+	if p := h.pending[i]; p != nil && p.height == block.Height {
+		close(p.ready)
+		h.pending[i] = nil
+	}
 }
 
 func (h *checkpointHeaders) lookup(height int64) (chainread.Block, error) {
@@ -41,8 +59,12 @@ func (h *checkpointHeaders) lookup(height int64) (chainread.Block, error) {
 		return chainread.Block{}, ErrAccountingAuthority
 	}
 	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.lookupLocked(height)
+}
+
+func (h *checkpointHeaders) lookupLocked(height int64) (chainread.Block, error) {
 	b := h.recent[height%int64(len(h.recent))]
-	h.mu.RUnlock()
 	if b.Height != height || b.Hash == "" {
 		return chainread.Block{}, ErrAccountingSourceUnavailable
 	}
@@ -53,8 +75,18 @@ func (h *checkpointHeaders) lookup(height int64) (chainread.Block, error) {
 }
 
 func (h *checkpointHeaders) checkpoint(height int64) (chainread.Block, error) {
-	b, err := h.lookup(height)
+	if height < 0 {
+		return chainread.Block{}, ErrAccountingAuthority
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	b, err := h.lookupLocked(height)
 	if err == ErrAccountingSourceUnavailable {
+		i := height % int64(len(h.pending))
+		if h.pending[i] == nil || h.pending[i].height != height {
+			h.pending[i] = &HeaderPending{height: height, ready: make(chan struct{})}
+		}
+		err = h.pending[i]
 		select {
 		case h.missing <- height:
 		default:

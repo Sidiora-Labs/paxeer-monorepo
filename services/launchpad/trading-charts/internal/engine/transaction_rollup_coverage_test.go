@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
+	"github.com/jackc/pgx/v5"
 )
 
 func TestQualifiedSeriesTransactionsAndRollups(t *testing.T) {
@@ -155,9 +157,52 @@ CREATE TABLE api_stream.stream_delivery_outbox(partition_id bigint NOT NULL REFE
 		t.Fatal(err)
 	}
 	checkpoint := SeriesCheckpoint{Height: 100, Timestamp: 1704067380}
-	if err = ApplySeriesStreamTx(ctx, tx, exact, source, 1, checkpoint, &delivery.StreamWriter{Schema: "api_stream"}, position, "canonical"); err != nil {
+	// Reject only the last interval, after the other appends have run.
+	nested, err := tx.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := nested.Exec(ctx, `ALTER TABLE api_stream.stream_projection ADD CONSTRAINT no_week CHECK (topic NOT LIKE '%.1w')`); err != nil {
+		t.Fatal(err)
+	}
+	writer := &delivery.StreamWriter{Schema: "api_stream"}
+	if err := ApplySeriesStreamTx(ctx, nested, exact, source, 1, checkpoint, writer, position, "canonical"); err == nil || !strings.Contains(err.Error(), "no_week") {
+		t.Fatalf("late batch failure: %v", err)
+	}
+	if err := nested.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var empty bool
+	if err := tx.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM candles.chart_inbox)
+        AND NOT EXISTS(SELECT FROM candles.chart_outbox)
+        AND NOT EXISTS(SELECT FROM candles.chart_exact)
+        AND NOT EXISTS(SELECT FROM candles.chart_series_clock)
+        AND NOT EXISTS(SELECT FROM candles.chart_stream_sources)
+        AND NOT EXISTS(SELECT FROM api_stream.stream_delivery_outbox)`).Scan(&empty); err != nil || !empty {
+		t.Fatalf("partial fill after rollback: %v", err)
+	}
+	traced := &countCandleBatches{Tx: tx}
+	fillTx := &FillTx{Tx: traced}
+	if _, _, err := CompleteBlock(ctx, fillTx, "canonical", 100); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := CompleteBlock(ctx, fillTx, "other", 100); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("wrong stream accepted: %v", err)
+	}
+	if _, _, err := CompleteBlock(ctx, fillTx, "canonical", 101); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("wrong height accepted: %v", err)
+	}
+	if err = ApplySeriesStreamTx(ctx, fillTx, exact, source, 1, checkpoint, writer, position, "canonical"); err != nil {
 		_ = tx.Rollback(ctx)
 		t.Fatal(err)
+	}
+	if traced.batches != 1 || traced.hashReads != 3 {
+		t.Fatalf("batches=%d, completeness queries=%d", traced.batches, traced.hashReads)
+	}
+	var spans []string
+	if err := tx.QueryRow(ctx, `SELECT array_agg(s.interval ORDER BY p.partition_id)
+        FROM candles.chart_stream_sources s JOIN api_stream.stream_delivery_outbox p USING(event_id)`).Scan(&spans); err != nil || !slices.Equal(spans, ExactIntervals[:]) {
+		t.Fatalf("append order: %v %v", spans, err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		t.Fatal(err)
@@ -389,4 +434,28 @@ func TestRollupWorkerRetainsUnqualifiedParentWindows(t *testing.T) {
 	if count, err := RecomputeRollups(ctx, exact, 1); count != 0 || err == nil || !strings.Contains(err.Error(), "unmarshal") {
 		t.Fatalf("invalid retained parent: count=%d err=%v", count, err)
 	}
+}
+
+func appendCandleStreamTx(ctx context.Context, tx pgx.Tx, st *store.ExactStore, writer delivery.StreamWriter, bar SeriesCandle, source accounting.FillV1, position accounting.PartitionPosition, sourceStream string, snapshot []byte) error {
+	batch := &candleBatch{Tx: tx}
+	if err := queueStreams(ctx, batch, st, writer, []pendingCandle{{bar, snapshot}}, source, position, sourceStream); err != nil {
+		return err
+	}
+	return tx.SendBatch(ctx, &batch.writes).Close()
+}
+
+type countCandleBatches struct {
+	pgx.Tx
+	batches, hashReads int
+}
+
+func (t *countCandleBatches) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	t.batches++
+	return t.Tx.SendBatch(ctx, b)
+}
+func (t *countCandleBatches) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if strings.Contains(sql, "indexer_block_completeness_v1") {
+		t.hashReads++
+	}
+	return t.Tx.QueryRow(ctx, sql, args...)
 }

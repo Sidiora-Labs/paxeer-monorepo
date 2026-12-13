@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/consumer"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
@@ -105,7 +106,21 @@ func runAccountingConsumer(ctx context.Context, run func(context.Context) error,
 			failRuntime()
 			return
 		}
-		wait(ctx, delay)
+		// A missed in-flight header may be ready well before the next
+		// backoff. Keep the ordinary deadline if the node stays down.
+		if pending, ok := err.(*consumer.HeaderPending); ok {
+			timeout, cancel := clock.timer(delay)
+			select {
+			case <-ctx.Done():
+			case <-pending.Ready():
+				cancel()
+				continue
+			case <-timeout:
+			}
+			cancel()
+		} else {
+			wait(ctx, delay)
+		}
 		delay = min(2*delay, accountingRecoveryPeriod)
 	}
 }

@@ -70,3 +70,24 @@ func TestCheckpointRejectsConflictAndEviction(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCheckpointWakeRequiresRequestedHeight(t *testing.T) {
+	h := &checkpointHeaders{}
+	_, err := h.checkpoint(7)
+	var pending *HeaderPending
+	if !errors.As(err, &pending) || !errors.Is(err, ErrAccountingSourceUnavailable) {
+		t.Fatal(err)
+	}
+	h.remember(chainread.Block{Height: 8, Hash: "next"})
+	select {
+	case <-pending.Ready():
+		t.Fatal("woke on unrelated height")
+	default:
+	}
+	h.remember(chainread.Block{Height: 7, Hash: "requested"})
+	select {
+	case <-pending.Ready():
+	default:
+		t.Fatal("missed observation")
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
@@ -13,6 +14,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	interfaces "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type CanonicalSeriesCandle struct {
@@ -141,7 +143,144 @@ func CanonicalCandle(bar SeriesCandle, sources map[string]accounting.FillV1) (Ca
 	}
 	return out, nil
 }
-func appendCandleStreamTx(ctx context.Context, tx pgx.Tx, st *store.ExactStore, writer delivery.StreamWriter, bar SeriesCandle, source accounting.FillV1, position accounting.PartitionPosition, sourceStream string, snapshot []byte) error {
+
+// FillTx shares the exact completeness row checked against the node with
+// all stream events of this effect. Never reuse it across delivery retries.
+type FillTx struct {
+	pgx.Tx
+	stream   string
+	height   int64
+	hash     string
+	observed time.Time
+}
+
+// CompleteBlock also serves historical checkpoints and callers without a
+// preflight check. Missing or partially decoded rows must fail the fill.
+func CompleteBlock(ctx context.Context, tx pgx.Tx, stream string, height int64) (string, time.Time, error) {
+	t, ok := tx.(*FillTx)
+	if ok && t.stream == stream && t.height == height && !t.observed.IsZero() {
+		return t.hash, t.observed, nil
+	}
+	var now time.Time
+	var hash string
+	err := tx.QueryRow(ctx, `SELECT clock_timestamp(),block_hash FROM indexer.indexer_block_completeness_v1 WHERE chain_id=125 AND stream_id=$1 AND height=$2 AND fetch_complete AND required_decode_complete`, stream, height).Scan(&now, &hash)
+	if err == nil && ok {
+		t.stream, t.height, t.hash, t.observed = stream, height, hash, now
+	}
+	return hash, now, err
+}
+
+type pendingCandle struct {
+	SeriesCandle
+	snapshot []byte
+}
+
+// StreamWriter validates the full event and calls Exec for its append.
+// Queue that Exec immediately after the source writes so PostgreSQL sees
+// the same sequence. SendBatch.Close below reports any deferred SQL error.
+type candleBatch struct {
+	pgx.Tx
+	writes pgx.Batch
+}
+
+func (b *candleBatch) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	b.writes.Queue(sql, args...)
+	return pgconn.CommandTag{}, nil
+}
+
+func writeCandles(ctx context.Context, tx pgx.Tx, st *store.ExactStore, source accounting.FillV1, writer *delivery.StreamWriter, position accounting.PartitionPosition, sourceStream string, candles []pendingCandle) error {
+	batch := &candleBatch{Tx: tx}
+	if writer != nil {
+		if err := queueStreams(ctx, batch, st, *writer, candles, source, position, sourceStream); err != nil {
+			return err
+		}
+	} else {
+		for _, c := range candles {
+			queueSnapshot(&batch.writes, st.Schema, c)
+		}
+	}
+	if candles[0].DisplayRevision != 0 {
+		starts := make([]int64, len(candles)-1)
+		for i, c := range candles[1:] {
+			starts[i] = c.Start
+		}
+		batch.writes.Queue(`INSERT INTO `+st.Schema+`.chart_rollup_pending
+            SELECT '125',$1,span,bucket,$4 FROM unnest($2::text[], $3::bigint[]) WITH ORDINALITY AS x(span,bucket,ord) ORDER BY ord
+            ON CONFLICT(chain_id,pool,interval,start) DO UPDATE SET child_revision=GREATEST(chart_rollup_pending.child_revision,EXCLUDED.child_revision)`,
+			source.PoolAddress, ExactIntervals[1:], starts, int64(candles[0].DisplayRevision))
+	}
+	return tx.SendBatch(ctx, &batch.writes).Close()
+}
+
+func queueSnapshot(batch *pgx.Batch, q string, c pendingCandle) {
+	batch.Queue(`WITH updated AS (
+        INSERT INTO `+q+`.chart_exact(chain_id,pool,interval,start,snapshot) VALUES($1,$2,$3,$4,$5)
+        ON CONFLICT(chain_id,pool,interval,start) DO UPDATE SET snapshot=EXCLUDED.snapshot
+        RETURNING chain_id,pool,interval,start,snapshot
+    ) INSERT INTO `+q+`.chart_outbox(chain_id,pool,interval,start,revision,payload)
+        SELECT chain_id,pool,interval,start,$6,snapshot FROM updated`,
+		"125", c.PoolAddress, c.Interval, c.Start, c.snapshot, strconv.FormatUint(c.Revision, 10))
+}
+
+// Read each distinct OHLC reference once. Keep the full inbox key, even
+// if two snapshots claim the same source ID with different provenance.
+func candleSources(ctx context.Context, tx pgx.Tx, q string, pool string, candles []pendingCandle) (map[string]accounting.FillV1, error) {
+	type key struct{ emitter, epoch, hash, index string }
+	seen := make(map[key]string)
+	var emitters, epochs, hashes, indices []string
+	for _, bar := range candles {
+		if bar.PoolAddress != pool {
+			return nil, ErrInvalidFill
+		}
+		for _, ref := range []QualifiedPriceSource{bar.OpenSource, bar.HighSource, bar.LowSource, bar.CloseSource} {
+			k := key{ref.ActualEmitter, ref.Provenance.EmitterCodeEpoch, ref.Position.TransactionHash, ref.Position.LogIndex}
+			if id, ok := seen[k]; ok {
+				if id != ref.SourceFillID {
+					return nil, ErrInvalidFill
+				}
+				continue
+			}
+			seen[k] = ref.SourceFillID
+			emitters = append(emitters, k.emitter)
+			epochs = append(epochs, k.epoch)
+			hashes = append(hashes, k.hash)
+			indices = append(indices, k.index)
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT r.ord, i.fill FROM unnest($2::text[],$3::text[],$4::text[],$5::text[]) WITH ORDINALITY AS r(emitter,epoch,hash,idx,ord)
+        JOIN `+q+`.chart_inbox i ON i.chain_id='125' AND i.pool=$1 AND i.emitter=r.emitter AND i.code_epoch=r.epoch AND i.tx_hash=r.hash AND i.log_index=r.idx::numeric`, pool, emitters, epochs, hashes, indices)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	sources := make(map[string]accounting.FillV1, len(seen))
+	for rows.Next() {
+		var raw []byte
+		var ord int
+		if err := rows.Scan(&ord, &raw); err != nil {
+			return nil, err
+		}
+		fill, err := accounting.DecodeFillV1(raw)
+		if err != nil {
+			return nil, err
+		}
+		i := ord - 1
+		if seen[key{emitters[i], epochs[i], hashes[i], indices[i]}] != fill.SourceFillID {
+			return nil, ErrInvalidFill
+		}
+		sources[fill.SourceFillID] = fill
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(sources) != len(seen) {
+		return nil, pgx.ErrNoRows
+	}
+	return sources, nil
+}
+
+func queueStreams(ctx context.Context, batch *candleBatch, st *store.ExactStore, writer delivery.StreamWriter, candles []pendingCandle, source accounting.FillV1, position accounting.PartitionPosition, sourceStream string) error {
+	tx := batch.Tx
 	if st == nil || tx == nil || writer.Schema != "api_stream" || sourceStream == "" || accounting.ValidatePartitionPosition(position) != nil || position.PartitionKind != "market" || position.PartitionKey != "125:"+source.PoolAddress || position.SourceEventID != source.SourceFillID {
 		return ErrInvalidFill
 	}
@@ -156,40 +295,24 @@ func appendCandleStreamTx(ctx context.Context, tx pgx.Tx, st *store.ExactStore, 
 	if err != nil || sequence < 1 {
 		return ErrInvalidFill
 	}
-	sources := map[string]accounting.FillV1{}
-	for _, ref := range []QualifiedPriceSource{bar.OpenSource, bar.HighSource, bar.LowSource, bar.CloseSource} {
-		if _, exists := sources[ref.SourceFillID]; exists {
-			continue
-		}
-		var raw []byte
-		if err = tx.QueryRow(ctx, `SELECT fill FROM `+st.Schema+`.chart_inbox WHERE chain_id='125' AND pool=$1 AND emitter=$2 AND code_epoch=$3 AND tx_hash=$4 AND log_index=$5::numeric`, bar.PoolAddress, ref.ActualEmitter, ref.Provenance.EmitterCodeEpoch, ref.Position.TransactionHash, ref.Position.LogIndex).Scan(&raw); err != nil {
-			return err
-		}
-		fill, err := accounting.DecodeFillV1(raw)
-		if err != nil {
-			return err
-		}
-		sources[ref.SourceFillID] = fill
-	}
-	mapped, err := CanonicalCandle(bar, sources)
+	sources, err := candleSources(ctx, tx, st.Schema, source.PoolAddress, candles)
 	if err != nil {
 		return err
 	}
-	payload, err := json.Marshal(mapped)
-	if err != nil {
-		return err
-	}
+	bar := candles[0]
 	var now time.Time
-	if err = tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
+	var blockHash string
+	if bar.SourceWatermarkHeight > 0 {
+		blockHash, now, err = CompleteBlock(ctx, tx, sourceStream, int64(bar.SourceWatermarkHeight))
+	} else {
+		err = tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now)
+	}
+	if err != nil {
 		return err
 	}
 	occurred := now.UTC().Format("2006-01-02T15:04:05.000Z")
 	var watermark *interfaces.Watermark
 	if bar.SourceWatermarkHeight > 0 {
-		var blockHash string
-		if err = tx.QueryRow(ctx, `SELECT block_hash FROM indexer.indexer_block_completeness_v1 WHERE chain_id=125 AND stream_id=$1 AND height=$2 AND fetch_complete AND required_decode_complete`, sourceStream, bar.SourceWatermarkHeight).Scan(&blockHash); err != nil {
-			return err
-		}
 		observed, err := sourceTimestamp(bar.SourceWatermarkTimestamp)
 		if err != nil {
 			return err
@@ -200,11 +323,44 @@ func appendCandleStreamTx(ctx context.Context, tx pgx.Tx, st *store.ExactStore, 
 	if err != nil {
 		return err
 	}
-	revision := strconv.FormatUint(bar.Revision, 10)
-	start := strconv.FormatInt(bar.Start, 10)
-	identity := "candle:" + accounting.HashTuple(bar.AlgorithmVersion, bar.PoolAddress, bar.Interval, start, revision, position.ProjectionVersion, position.Sequence, string(digest))
-	if _, err = tx.Exec(ctx, `INSERT INTO `+st.Schema+`.chart_stream_sources(chain_id,pool,interval,start,revision,event_id,snapshot,payload,watermark,occurred_at,projection_version,source_sequence,source_fill_id,source_fact_digest) VALUES('125',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, bar.PoolAddress, bar.Interval, bar.Start, revision, identity, snapshot, payload, watermarkWire, occurred, position.ProjectionVersion, sequence, source.SourceFillID, string(digest)); err != nil {
-		return err
+
+	// Only the CPU work runs concurrently. Each validator gets its own
+	// queue and never accesses the connection. Join in interval order,
+	// including when reporting a validation failure.
+	prepare := func(out *candleBatch, bar pendingCandle) error {
+		mapped, err := CanonicalCandle(bar.SeriesCandle, sources)
+		if err != nil {
+			return err
+		}
+		payload, err := json.Marshal(mapped)
+		if err != nil {
+			return err
+		}
+		revision := strconv.FormatUint(bar.Revision, 10)
+		start := strconv.FormatInt(bar.Start, 10)
+		identity := "candle:" + accounting.HashTuple(bar.AlgorithmVersion, bar.PoolAddress, bar.Interval, start, revision, position.ProjectionVersion, position.Sequence, string(digest))
+
+		queueSnapshot(&out.writes, st.Schema, bar)
+		out.writes.Queue(`INSERT INTO `+st.Schema+`.chart_stream_sources(chain_id,pool,interval,start,revision,event_id,snapshot,payload,watermark,occurred_at,projection_version,source_sequence,source_fill_id,source_fact_digest) VALUES('125',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, bar.PoolAddress, bar.Interval, bar.Start, revision, identity, bar.snapshot, payload, watermarkWire, occurred, position.ProjectionVersion, sequence, source.SourceFillID, string(digest))
+		if err := writer.AppendTx(ctx, out, delivery.StreamUpdate{EventID: identity, Topic: "market.candles." + bar.PoolAddress + "." + bar.Interval, Revision: revision, OccurredAt: occurred, Watermark: watermarkWire, Payload: payload, Source: delivery.StreamSourceProof{Kind: "candle_commit", Pool: bar.PoolAddress, ProjectionVersion: position.ProjectionVersion, Sequence: position.Sequence, SourceFillID: source.SourceFillID, SourceFactDigest: string(digest), Interval: bar.Interval, BucketStart: start}}); err != nil {
+			return err
+		}
+		return nil
 	}
-	return writer.AppendTx(ctx, tx, delivery.StreamUpdate{EventID: identity, Topic: "market.candles." + bar.PoolAddress + "." + bar.Interval, Revision: revision, OccurredAt: occurred, Watermark: watermarkWire, Payload: payload, Source: delivery.StreamSourceProof{Kind: "candle_commit", Pool: bar.PoolAddress, ProjectionVersion: position.ProjectionVersion, Sequence: position.Sequence, SourceFillID: source.SourceFillID, SourceFactDigest: string(digest), Interval: bar.Interval, BucketStart: start}})
+	var wg sync.WaitGroup
+	prepared := make([]candleBatch, len(candles))
+	errs := make([]error, len(candles))
+	for i := range candles {
+		wg.Go(func() {
+			errs[i] = prepare(&prepared[i], candles[i])
+		})
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			return err
+		}
+		batch.writes.QueuedQueries = append(batch.writes.QueuedQueries, prepared[i].writes.QueuedQueries...)
+	}
+	return nil
 }
