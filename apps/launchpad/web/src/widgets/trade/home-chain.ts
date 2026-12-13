@@ -5,7 +5,6 @@ import {
   defineChain,
   encodeFunctionData,
   erc20Abi,
-  getAddress,
   http,
   parseAbi,
   type Address,
@@ -35,7 +34,31 @@ export interface HomeChain {
   walletNetwork: ReturnType<typeof walletNetwork> | null;
 }
 
-export async function homeChainOfPool(
+// The drawer and the panel can mount together, then remount as wagmi
+// restores the wallet. Share only pending work on the same root client.
+const resolving = new WeakMap<PublicClient, Map<string, Promise<HomeChain>>>();
+
+export function homeChainOfPool(
+  rootClient: PublicClient,
+  pool: Address,
+  rpcBase: string,
+  explorerBase: string,
+): Promise<HomeChain> {
+  let pending = resolving.get(rootClient);
+  if (!pending) {
+    pending = new Map();
+    resolving.set(rootClient, pending);
+  }
+  const key = JSON.stringify([pool.toLowerCase(), rpcBase, explorerBase]);
+  const current = pending.get(key);
+  if (current) return current;
+  const read = resolveHomeChain(rootClient, pool, rpcBase, explorerBase)
+    .finally(() => pending.delete(key));
+  pending.set(key, read);
+  return read;
+}
+
+async function resolveHomeChain(
   rootClient: PublicClient,
   pool: Address,
   rpcBase: string,
@@ -47,9 +70,11 @@ export async function homeChainOfPool(
   if (!Number.isInteger(registryNumber) || registryNumber < 1 || registryNumber > 0xffffffff || chainIdOf(registryNumber) !== Number(home)) {
     throw new Error('Invalid market home chain');
   }
-  const recorded = await rootClient.readContract({ address: LAUNCHPAD_ADDRESS, abi: HOME_CHAIN_ABI, functionName: 'launchedChainOfPool', args: [pool] });
+  const [recorded, chain] = await Promise.all([
+    rootClient.readContract({ address: LAUNCHPAD_ADDRESS, abi: HOME_CHAIN_ABI, functionName: 'launchedChainOfPool', args: [pool] }),
+    rootClient.readContract({ address: CHAINS_PRECOMPILE, abi: chainRecordAbi, functionName: 'getChain', args: [registryNumber] }),
+  ]);
   if (recorded !== registryNumber) throw new Error('Market home chain does not match its registry record');
-  const chain = await rootClient.readContract({ address: CHAINS_PRECOMPILE, abi: chainRecordAbi, functionName: 'getChain', args: [registryNumber] });
   if (chain[0] !== registryNumber || chain[4] !== home) throw new Error('Invalid chain registry record');
   const network = walletNetwork({ id: registryNumber, chainId: Number(home), name: chain[1] }, rpcBase, explorerBase);
   return { registryNumber, chainId: Number(home), rpcUrl: network.rpcUrls[0], walletNetwork: network };

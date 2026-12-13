@@ -1,11 +1,25 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, test } from 'vitest';
-import { decodeFunctionData, encodeFunctionData } from 'viem';
+import { describe, expect, test, vi } from 'vitest';
+import { createPublicClient, decodeFunctionData, encodeFunctionData, http, zeroAddress } from 'viem';
 import { CHAIN_LAUNCH_ABI, LAUNCHPAD_ADDRESS } from '@/core/network/contracts';
-import { chainRevenueWriteRequest } from './chain-revenue';
+import { chainRevenueWriteRequest, readChainRevenue } from './chain-revenue';
 
 describe('chain revenue', () => {
+  test('uses only matching root market data across wallet recovery', async () => {
+    const readContract = vi.fn().mockResolvedValue(0);
+    const root = { ...createPublicClient({ transport: http('http://localhost') }), readContract };
+    const initial = { poolAddress: LAUNCHPAD_ADDRESS, data: { chain: 0, epochs: [] }, error: '' };
+    for (const holder of [undefined, zeroAddress]) {
+      await expect(readChainRevenue(root, LAUNCHPAD_ADDRESS, holder, initial)).resolves.toEqual(initial.data);
+    }
+    expect(readContract).not.toHaveBeenCalled();
+    await readChainRevenue(root, zeroAddress, undefined, initial);
+    await readChainRevenue(root, LAUNCHPAD_ADDRESS, undefined, { ...initial, data: null });
+    await readChainRevenue(root, LAUNCHPAD_ADDRESS, zeroAddress, { ...initial, data: { chain: 7, epochs: [] } });
+    expect(readContract).toHaveBeenCalledTimes(3);
+  });
+
   test('encodes one epoch claim with its registry number', function chainRevenueSingleClaimArguments() {
     const request = chainRevenueWriteRequest(7, 'claim', [3n]);
     expect(request.address).toBe(LAUNCHPAD_ADDRESS);

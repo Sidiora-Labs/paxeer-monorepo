@@ -9,7 +9,8 @@ import RouterAbi from './abis/Router.json';
 import QuoterAbi from './abis/Quoter.json';
 import FeesRouterAbi from './abis/FeesRouter.json';
 import OpticalRegistryAbi from './abis/OpticalRegistry.json';
-import { parseAbi } from 'viem';
+import { BaseError, ContractFunctionZeroDataError, parseAbi } from 'viem';
+import { transientRetry } from '../transient-retry';
 
 export const ROUTER_ADDRESS = CORE_DEPLOYMENT.router;
 export const QUOTER_ADDRESS = CORE_DEPLOYMENT.quoter;
@@ -368,6 +369,15 @@ export { ERC721_ENUMERABLE_ABI, FeesRouterAbi };
 
 // ── OpticalRegistry hooks ───────────────────────────────────
 
+const registryRetry = transientRetry(1);
+
+export function retryOpticalRead(attempt: number, error: Error) {
+  // An empty result means the configured address has no matching view.
+  // Repeating it a second later cannot load the preset list.
+  if (error instanceof BaseError && error.walk(cause => cause instanceof ContractFunctionZeroDataError)) return false;
+  return registryRetry.retry(attempt, error);
+}
+
 export function useReadOpticalRegistryGetAllOpticals(
   args: { offset: bigint; limit: bigint },
 ) {
@@ -377,6 +387,7 @@ export function useReadOpticalRegistryGetAllOpticals(
     abi: OpticalRegistryAbi as any,
     functionName: 'getAllOpticals',
     args: [args.offset, args.limit],
+    query: { retry: retryOpticalRead },
   });
 }
 
@@ -389,5 +400,6 @@ export function useReadOpticalRegistryGetOpticalMetadata(
     abi: OpticalRegistryAbi as any,
     functionName: 'getOpticalMetadata',
     args: [args.optical],
+    query: { retry: retryOpticalRead },
   });
 }

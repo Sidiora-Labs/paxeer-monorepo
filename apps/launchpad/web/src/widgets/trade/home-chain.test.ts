@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { createPublicClient, createWalletClient, custom, decodeFunctionData, encodeFunctionResult, getAddress, parseAbi, type EIP1193RequestFn } from 'viem';
 import { HOME_CHAIN_ABI, ensureHomeChain, homeChainOfPool } from './home-chain';
 import { CHAIN_LAUNCH_ABI, LAUNCHPAD_ADDRESS } from '@/core/network/contracts';
@@ -50,6 +50,25 @@ function statefulWallet(known: boolean) {
 }
 
 describe('market home chain', () => {
+  test('shares overlapping pool lookups only until they settle', async () => {
+    const client = publicReader(0n);
+    const read = vi.spyOn(client, 'readContract');
+    await Promise.all([homeChainOfPool(client, pool, rpc, explorer), homeChainOfPool(client, pool, rpc, explorer)]);
+    expect(read).toHaveBeenCalledTimes(1);
+    await homeChainOfPool(client, pool, rpc, explorer);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  test('starts both registry checks together and rejects a mismatch', async () => {
+    const client = publicReader(125000007n);
+    const read = vi.fn().mockResolvedValueOnce(125000007n)
+      .mockResolvedValueOnce(8).mockResolvedValueOnce([7, 'my-chain', pool, 1, 125000007n]);
+    const result = homeChainOfPool({ ...client, readContract: read }, pool, rpc, explorer);
+    await Promise.resolve();
+    expect(read.mock.calls.map(([call]) => call.functionName)).toEqual(['homeChainOf', 'launchedChainOfPool', 'getChain']);
+    await expect(result).rejects.toThrow('does not match');
+  });
+
   test('resolves root and launched market node paths', async function homeChainIdsAndPaths() {
     const root = await homeChainOfPool(publicReader(0n), pool, rpc, explorer);
     expect(root).toEqual({ registryNumber: 0, chainId: 125, rpcUrl: rpc, walletNetwork: null });

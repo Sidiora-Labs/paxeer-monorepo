@@ -9,7 +9,12 @@ export interface ChainRevenueEpoch {
   claimed: boolean;
 }
 
-export async function readChainRevenue(root: PublicClient, pool: Address, holder: Address | undefined): Promise<{ chain: number; epochs: ChainRevenueEpoch[] }> {
+export async function readChainRevenue(root: PublicClient, pool: Address, holder: Address | undefined, initial?: InitialChainRevenue): Promise<{ chain: number; epochs: ChainRevenueEpoch[] }> {
+  // A root market has no revenue epochs for any holder. Wallet recovery
+  // doesn't change the pool binding resolved by the server.
+  if (initial?.data?.chain === 0 && initial.poolAddress.toLowerCase() === pool.toLowerCase()) {
+    return { chain: 0, epochs: [] };
+  }
   const chain = await root.readContract({ address: LAUNCHPAD_ADDRESS, abi: CHAIN_LAUNCH_ABI, functionName: 'launchedChainOfPool', args: [pool] });
   if (chain === 0) return { chain: 0, epochs: [] };
   const epochs: ChainRevenueEpoch[] = [];

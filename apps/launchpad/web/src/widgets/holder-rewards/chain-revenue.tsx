@@ -52,12 +52,21 @@ export default function ChainRevenue({ poolAddress, initial }: { poolAddress: st
       setError(publicInitial?.error ?? '');
     }
     initialOwner.current = owner;
-    readChainRevenue(root, poolAddress as Address, address).then(value => {
-      if (active) { setData(value); setError(''); }
-    }).catch(cause => {
-      if (active) setError(userFacingMessage(cause, 'Revenue epochs could not be loaded.'));
-    });
-    return () => { active = false; };
+    const load = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', load);
+      void readChainRevenue(root, poolAddress as Address, address, initial).then(value => {
+        if (active) { setData(value); setError(''); }
+      }).catch(cause => {
+        if (active) setError(userFacingMessage(cause, 'Revenue epochs could not be loaded.'));
+      });
+    };
+    if (document.hidden) document.addEventListener('visibilitychange', load);
+    else load();
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', load);
+    };
   }, [root, poolAddress, validPool, address, revision, initial]);
 
   const submit = useCallback(async (action: 'claim' | 'batch' | 'open', epochs: readonly bigint[] = []) => {
