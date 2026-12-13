@@ -21,7 +21,7 @@ function applicationOrigin(): string {
   return typeof window === 'undefined' ? 'https://localhost' : window.location.origin;
 }
 
-export const marketLimits = Object.freeze({ fills: 1000, rankingPage: 50, holderPage: 100, inactivePools: 20, priceIntervalMs: 16, freshnessIntervalMs: 1000 });
+export const marketLimits = Object.freeze({ fills: 1000, rankingPage: 50, holderPage: 100, inactivePools: 20, freshnessIntervalMs: 1000 });
 export function marketAddress(value: string): string {
   if (!/^0x[0-9a-fA-F]{40}$/.test(value)) throw new TypeError('Invalid chain125 pool address');
   return value.toLowerCase();
@@ -87,15 +87,8 @@ export class MarketSession {
   private listeners = new Set<() => void>();
   private revisions = new Map<string, bigint>();
   private readonly stream: SnapshotStreamV2;
-  private priceTimer: ReturnType<typeof setTimeout> | null = null;
-  private fillTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retries = 0;
-  private pendingFills = new Map<string, Trade>();
-  private pendingRevisions = new Map<string, bigint>();
-  private fillBoundary: StreamEvent | null = null;
-  private pendingPrice: StreamEvent | null = null;
-  private pendingStats: StreamEvent | null = null;
   private hidden = false;
   private refreshingFirstTrade = false;
   private startedTopicHandoff = false;
@@ -135,7 +128,7 @@ export class MarketSession {
       installSnapshot: snapshot => this.installSnapshot(snapshot),
       applyEvent: event => this.applyEvent(event),
       onState: (stream, error) => {
-        if (stream !== 'live' && stream !== 'replaying') this.clearFrames();
+        if (stream !== 'live' && stream !== 'replaying') this.pruneRevisions();
         if (stream === 'resync-required' && this.startedTopicHandoff) {
           this.startedTopicHandoff = false; this.refreshingFirstTrade = true;
           void this.start(); return;
@@ -152,7 +145,7 @@ export class MarketSession {
   }
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   getSnapshot = () => this.state;
-  getDiagnostics = () => ({ listeners: this.listeners.size, fills: this.state.rows.length, pendingFills: this.pendingFills.size, retainedRevisions: this.revisions.size, topicHeads: this.topicHeads.size, hidden: this.hidden, timers: Number(this.priceTimer !== null) + Number(this.fillTimer !== null) + Number(this.retryTimer !== null) });
+  getDiagnostics = () => ({ listeners: this.listeners.size, fills: this.state.rows.length, pendingFills: 0, retainedRevisions: this.revisions.size, topicHeads: this.topicHeads.size, hidden: this.hidden, timers: Number(this.retryTimer !== null) });
   setPoolDetail(value: PoolStats | null, generatedAt: string) {
     if (!value) { this.poolDetail = null; return; }
     const stats = decodeContract('PoolStats', value);
@@ -208,13 +201,7 @@ export class MarketSession {
     this.state = { ...this.state, ...change };
     if (!this.hidden) for (const listener of this.listeners) { try { listener(); } catch { continue; } }
   }
-  private clearFrames() {
-    if (this.priceTimer) clearTimeout(this.priceTimer);
-    if (this.fillTimer) clearTimeout(this.fillTimer);
-    this.priceTimer = null; this.fillTimer = null;
-    this.pendingFills.clear(); this.fillBoundary = null;
-    this.pendingRevisions.clear();
-    this.pendingPrice = null; this.pendingStats = null;
+  private pruneRevisions() {
     const retained = new Set(this.state.rows.map(tradeKey));
     for (const identity of this.revisions.keys()) if (!retained.has(identity)) this.revisions.delete(identity);
   }
@@ -250,12 +237,12 @@ export class MarketSession {
     if (!stats || !statsBoundary) throw new Error('Incomplete market snapshot');
     this.waitingForTopics = false;
     if (!trade || !price || !boundary) {
-      this.clearFrames(); this.topicHeads = heads; this.revisions.clear();
+      this.pruneRevisions(); this.topicHeads = heads; this.revisions.clear();
       this.update({ firstStateReady: true, noTradesYet: true, rows: [], price: null, priceSequence: null, priceRevision: null, stats, statsGeneratedAt: snapshot.generatedAt, generatedAt: snapshot.generatedAt, heartbeatAt: null, watermark: statsBoundary.watermark, revision: statsBoundary.revision, sequence: statsBoundary.sequence });
       return;
     }
     const rows = mergeTradeHistory(this.state.rows, [trade]);
-    this.clearFrames(); this.topicHeads = heads;
+    this.pruneRevisions(); this.topicHeads = heads;
     this.revisions.set(tradeKey(trade), BigInt(boundary.revision));
     const retained = new Set(rows.map(tradeKey));
     for (const identity of this.revisions.keys()) if (!retained.has(identity)) this.revisions.delete(identity);
@@ -267,60 +254,38 @@ export class MarketSession {
       const row = decodeContract('Trade', event.payload);
       if (marketAddress(row.poolAddress) !== this.poolAddress) throw new Error('Trade belongs to another pool');
       const key = tradeKey(row), revision = BigInt(event.revision);
-      const current = this.pendingRevisions.get(key) ?? this.revisions.get(key);
+      const current = this.revisions.get(key);
       if ((current ?? -1n) > revision) return;
-      if (current === revision) { const previous = this.pendingFills.get(key) ?? this.state.rows.find(item => tradeKey(item) === key); if (previous && canonicalContent(previous) !== canonicalContent(row)) throw new Error('Equal-revision trade attribution conflict'); }
-      if (!this.pendingFills.has(key) && this.pendingFills.size >= marketLimits.fills) throw new Error('Fill render buffer exceeded; durable snapshot/replay required');
-      this.pendingRevisions.set(key, revision);
-      this.pendingFills.set(key, row);
-      this.fillBoundary = event;
-      if (!this.hidden && !this.fillTimer) this.fillTimer = setTimeout(() => {
-        this.fillTimer = null;
-        const fills = [...this.pendingFills.values()];
-        const rows = mergeTradeHistory(this.state.rows, fills);
-        for (const [identity, revision] of this.pendingRevisions) this.revisions.set(identity, revision);
-        this.pendingRevisions.clear();
-        this.pendingFills.clear();
-        const retained = new Set(rows.map(tradeKey));
-        for (const identity of this.revisions.keys()) if (!retained.has(identity)) this.revisions.delete(identity);
-        const boundary = this.fillBoundary; this.fillBoundary = null;
-        const reference = this.state.price;
-        if (reference?.baseAsset.address && reference.quoteAsset.address && reference.baseAsset.decimals !== null) {
-          for (const row of fills) {
-            if (BigInt(row.tokenAmountRaw) === 0n) continue;
-            const fill = execution(row, boundary?.occurredAt ?? new Date().toISOString(), reference.baseAsset.address, reference.baseAsset.decimals, reference.quoteAsset.address);
-            this.update({ rows, fill, noTradesYet: false });
-          }
-        }
-        this.update({ rows, ...(boundary ? { watermark: boundary.watermark, generatedAt: boundary.occurredAt, revision: boundary.revision, sequence: boundary.sequence } : {}) });
-      }, marketLimits.priceIntervalMs);
+      if (current === revision) { const previous = this.state.rows.find(item => tradeKey(item) === key); if (previous && canonicalContent(previous) !== canonicalContent(row)) throw new Error('Equal-revision trade attribution conflict'); }
+      const rows = mergeTradeHistory(this.state.rows, [row]);
+      const reference = this.state.price;
+      const fill = reference?.baseAsset.address && reference.quoteAsset.address &&
+        reference.baseAsset.decimals !== null && BigInt(row.tokenAmountRaw) !== 0n
+        ? execution(row, event.occurredAt, reference.baseAsset.address, reference.baseAsset.decimals, reference.quoteAsset.address)
+        : undefined;
+      this.revisions.set(key, revision);
+      this.topicHeads.set(event.topic, head);
+      this.update({ rows, ...(fill ? { fill } : {}), noTradesYet: false, watermark: event.watermark,
+        generatedAt: event.occurredAt, revision: event.revision, sequence: event.sequence });
+      this.pruneRevisions();
     } else if (event.topic === `market.price.${this.poolAddress}`) {
-      decodeContract('Price', event.payload);
-      this.pendingPrice = event;
-      this.scheduleReplaceableFrame();
+      const price = decodeContract('Price', event.payload);
+      this.topicHeads.set(event.topic, head);
+      this.update({ price, priceSequence: event.sequence, priceRevision: event.revision });
     } else if (event.topic === `market.stats.${this.poolAddress}`) {
       const stats = decodeContract('PoolStats', event.payload);
       if (marketAddress(stats.poolAddress) !== this.poolAddress) throw new Error('Statistics belong to another pool');
-      this.pendingStats = event;
-      this.scheduleReplaceableFrame();
+      this.topicHeads.set(event.topic, head);
+      this.update({ stats, statsGeneratedAt: event.occurredAt });
     } else throw new Error('Unexpected market event topic');
-    this.topicHeads.set(event.topic, head);
-  }
-  private scheduleReplaceableFrame() {
-    if (!this.hidden && !this.priceTimer) this.priceTimer = setTimeout(() => {
-      this.priceTimer = null;
-      const price = this.pendingPrice, stats = this.pendingStats;
-      this.pendingPrice = null; this.pendingStats = null;
-      if (!this.hidden) this.update({ ...(price ? { price: decodeContract('Price', price.payload), priceSequence: price.sequence, priceRevision: price.revision } : {}), ...(stats ? { stats: decodeContract('PoolStats', stats.payload), statsGeneratedAt: stats.occurredAt } : {}) });
-    }, marketLimits.priceIntervalMs);
   }
   mergePage(rows: readonly Trade[], revision: string | null) {
     if (revision !== null && !/^[1-9][0-9]{0,77}$/.test(revision)) throw new TypeError('Invalid historical revision');
     const accepted = rows.filter(row => {
       if (marketAddress(row.poolAddress) !== this.poolAddress) throw new Error('Historical trade belongs to another pool');
-      const current = this.pendingRevisions.get(tradeKey(row)) ?? this.revisions.get(tradeKey(row));
+      const current = this.revisions.get(tradeKey(row));
       if (current !== undefined && revision !== null && BigInt(revision) === current) {
-        const previous = this.pendingFills.get(tradeKey(row)) ?? this.state.rows.find(item => tradeKey(item) === tradeKey(row));
+        const previous = this.state.rows.find(item => tradeKey(item) === tradeKey(row));
         if (previous && canonicalContent(previous) !== canonicalContent(row)) throw new Error('Equal-revision history attribution conflict');
       }
       return current === undefined || (revision !== null && BigInt(revision) >= current);
@@ -329,9 +294,8 @@ export class MarketSession {
     if (revision !== null) for (const row of accepted) {
       const key = tradeKey(row);
       this.revisions.set(key, BigInt(revision));
-      this.pendingFills.delete(key); this.pendingRevisions.delete(key);
     }
-    const retained = new Set([...merged.map(tradeKey), ...this.pendingFills.keys()]);
+    const retained = new Set(merged.map(tradeKey));
     for (const identity of this.revisions.keys()) if (!retained.has(identity)) this.revisions.delete(identity);
     this.update({ rows: merged });
   }
@@ -341,7 +305,7 @@ export class MarketSession {
     this.hidden = false;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
-    this.clearFrames();
+    this.pruneRevisions();
     if (this.shared) {
       this.detach?.();
       this.detach = subscribeMarketTopics(this.client, {
@@ -359,11 +323,11 @@ export class MarketSession {
   }
   visibility(hidden: boolean) {
     this.hidden = hidden;
-    if (hidden) { this.detach?.(); this.detach = undefined; this.clearFrames(); if (this.retryTimer) clearTimeout(this.retryTimer); this.retryTimer = null; this.stream.close(); this.update({ stream: 'stale', heartbeatAt: null }); }
+    if (hidden) { this.detach?.(); this.detach = undefined; this.pruneRevisions(); if (this.retryTimer) clearTimeout(this.retryTimer); this.retryTimer = null; this.stream.close(); this.update({ stream: 'stale', heartbeatAt: null }); }
     else return this.start();
   }
   status(now: number) { return freshness({ now, generatedAt: this.state.generatedAt, heartbeatAt: this.state.heartbeatAt, contiguous: this.state.stream === 'live', watermark: this.state.watermark }); }
-  close() { this.detach?.(); this.detach = undefined; this.statsBase = undefined; this.overlays.clear(); this.hidden = true; this.startedTopicHandoff = false; this.refreshingFirstTrade = false; this.waitingForTopics = false; this.stream.close(); this.clearFrames(); if (this.retryTimer) clearTimeout(this.retryTimer); this.retryTimer = null; this.topicHeads.clear(); this.revisions.clear(); this.state = initialState; }
+  close() { this.detach?.(); this.detach = undefined; this.statsBase = undefined; this.overlays.clear(); this.hidden = true; this.startedTopicHandoff = false; this.refreshingFirstTrade = false; this.waitingForTopics = false; this.stream.close(); this.pruneRevisions(); if (this.retryTimer) clearTimeout(this.retryTimer); this.retryTimer = null; this.topicHeads.clear(); this.revisions.clear(); this.state = initialState; }
 }
 export function rankingWindow(snapshot: RankingSnapshot): string {
   return `Model ${snapshot.modelVersion}; computed ${snapshot.computedAt}; lookback unavailable in schema v1`;

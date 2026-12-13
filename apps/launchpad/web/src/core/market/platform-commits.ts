@@ -22,36 +22,38 @@ export function followPlatformCommits(origin: string, operations: Operations, in
 
   let height = -1n;
   let block = '';
-  let pending: ReturnType<typeof setTimeout> | undefined;
+  let fallback: ReturnType<typeof setTimeout> | undefined;
+  function read(target: string, targetHeight: bigint, retry: boolean) {
+    async function refresh() {
+      if (signal.aborted || block !== target) return;
+      try {
+        const previous = storage?.getItem(key);
+        if (previous && JSON.parse(previous).block === target) return;
+      } catch { /* An unusable cache must not prevent the read. */ }
+      const response = await operations.call('IF_PLATFORM', { query: { window: '24h' } }, { signal });
+      if (signal.aborted || block !== target) return;
+      // Legacy aggregation and the public stream commit independently. Never
+      // mark a block as served by an older aggregate, even across tabs.
+      if (response.watermark && BigInt(response.watermark.height) < targetHeight) {
+        if (retry) fallback = setTimeout(() => read(target, targetHeight, false), 400);
+        return;
+      }
+      install(platformMetricsFromResponse(response));
+      storage?.setItem(key, JSON.stringify({ block: target, response }));
+    }
+    const work = navigator.locks && storage ? navigator.locks.request(key, { signal }, refresh) : refresh();
+    void work.catch(() => {});
+  }
   const unsubscribe = onMarketCommit(position => {
     if (!position.blockHash || BigInt(position.height) < height || position.blockHash === block) return;
     height = BigInt(position.height);
     block = position.blockHash;
-    if (pending) return;
-    // Coalesce a burst and allow the independent legacy projection to
-    // commit before the one read. No timer is armed on idle connections.
-    pending = setTimeout(() => {
-      pending = undefined;
-      const target = block;
-      async function refresh() {
-        if (signal.aborted || block !== target) return;
-        try {
-          const previous = storage?.getItem(key);
-          if (previous && JSON.parse(previous).block === target) return;
-        } catch { /* An unusable cache must not prevent the read. */ }
-        const response = await operations.call('IF_PLATFORM', { query: { window: '24h' } }, { signal });
-        if (signal.aborted) return;
-        install(platformMetricsFromResponse(response));
-        storage?.setItem(key, JSON.stringify({ block: target, response }));
-      }
-      const work = navigator.locks && storage ? navigator.locks.request(key, { signal }, refresh) : refresh();
-      // The next commit or normal query refresh can recover from an outage.
-      void work.catch(() => {});
-    }, 400);
+    clearTimeout(fallback);
+    read(block, height, true);
   });
   return () => {
     unsubscribe();
-    clearTimeout(pending);
+    clearTimeout(fallback);
     controller.abort();
     window.removeEventListener('storage', receive);
   };

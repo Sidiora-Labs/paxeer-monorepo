@@ -42,6 +42,7 @@ type statsBootstrapProgress struct {
 	bootstrap                                   statsSourceBootstrap
 	last, commits, swaps, raw, records, openRaw int64
 	rpcStep                                     int
+	proved                                      [4]bool
 	chains                                      [2]bool
 }
 
@@ -153,76 +154,98 @@ func statsLogNamesPool(topics []string, data []byte, pool string) bool {
 	return false
 }
 
-func (s *statsBootstrapper) nodeRead(ctx context.Context, p *statsBootstrapProgress, height int64, read func(context.Context, *ethclient.Client) error) error {
+// Check independent evidence concurrently on each node. A result is usable
+// only after that same node proves chain 125. Retry only unavailable reads
+// on the history node; contradictory evidence always fails closed.
+func (s *statsBootstrapper) canonical(ctx context.Context, p *statsBootstrapProgress) error {
+	b := p.bootstrap
+	fillHeight, _ := strconv.ParseInt(b.Fill.Position.Height, 10, 64)
+	heights := [...]int64{b.Creation.Height, b.Creation.Height, b.Evidence.FirstCommitLastHeight, fillHeight}
+	hashes := [...]string{b.Creation.BlockHash, "", b.Evidence.FirstCommitBlockHash, b.Fill.Position.BlockHash}
 	for i, node := range []*ethclient.Client{s.config.RPC, s.config.RPCFallback} {
+		if p.rpcStep == len(heights) {
+			return nil
+		}
 		if node == nil {
 			continue
 		}
 		bounded, cancel := context.WithTimeout(ctx, s.config.StatementTimeout)
+		var wg sync.WaitGroup
+		var results [4]error
+		var chainErr error
 		if !p.chains[i] {
-			chain, err := node.ChainID(bounded)
-			if err != nil {
-				cancel()
+			wg.Go(func() {
+				chain, err := node.ChainID(bounded)
+				if err != nil {
+					chainErr = err
+				} else if chain.Cmp(big.NewInt(125)) != 0 {
+					chainErr = projectionstats.ErrIntegrity
+				}
+			})
+		}
+		// Without a history node, a missing creation block ends the proof.
+		// Avoid requesting its receipt from a node that already refused it.
+		var creationChecked chan struct{}
+		if s.config.RPCFallback == nil && !p.proved[0] {
+			creationChecked = make(chan struct{})
+		}
+		for step, height := range heights {
+			if p.proved[step] {
 				continue
 			}
-			if chain.Cmp(big.NewInt(125)) != 0 {
-				cancel()
-				return projectionstats.ErrIntegrity
-			}
-			p.chains[i] = true
-		}
-		err := read(bounded, node)
-		cancel()
-		if err == nil || errors.Is(err, projectionstats.ErrIntegrity) {
-			return err
-		}
-		if ctx.Err() != nil {
-			return ErrAccountingSourceUnavailable
-		}
-	}
-	s.config.Logger.WarnContext(ctx, "stats bootstrap requires a node with the full history", "height", height)
-	return fmt.Errorf("%w: height %d requires a node with the full history", ErrAccountingSourceUnavailable, height)
-}
-
-func (s *statsBootstrapper) canonical(ctx context.Context, p *statsBootstrapProgress) error {
-	b := p.bootstrap
-	fillHeight, _ := strconv.ParseInt(b.Fill.Position.Height, 10, 64)
-	for p.rpcStep < 4 {
-		height := b.Creation.Height
-		switch p.rpcStep {
-		case 2:
-			height = b.Evidence.FirstCommitLastHeight
-		case 3:
-			height = fillHeight
-		}
-		err := s.nodeRead(ctx, p, height, func(ctx context.Context, node *ethclient.Client) error {
-			if p.rpcStep == 1 {
-				receipt, err := node.TransactionReceipt(ctx, common.HexToHash(b.Creation.TransactionHash))
-				if err != nil {
-					return err
+			wg.Go(func() {
+				if step == 0 && creationChecked != nil {
+					defer close(creationChecked)
 				}
-				return statsVerifyCreationReceipt(b.Creation, receipt)
-			}
-			hash, err := reportedBlockHash(ctx, node, height)
-			if err != nil {
+				if step == 1 {
+					if creationChecked != nil {
+						<-creationChecked
+						if results[0] != nil {
+							results[step] = results[0]
+							return
+						}
+					}
+					receipt, err := node.TransactionReceipt(bounded, common.HexToHash(b.Creation.TransactionHash))
+					if err == nil {
+						err = statsVerifyCreationReceipt(b.Creation, receipt)
+					}
+					results[step] = err
+					return
+				}
+				hash, err := reportedBlockHash(bounded, node, height)
+				if err == nil && hash.Hex() != hashes[step] {
+					err = projectionstats.ErrIntegrity
+				}
+				results[step] = err
+			})
+		}
+		wg.Wait()
+		cancel()
+		if errors.Is(chainErr, projectionstats.ErrIntegrity) {
+			return chainErr
+		}
+		if chainErr != nil {
+			continue
+		}
+		p.chains[i] = true
+		for step, err := range results {
+			if errors.Is(err, projectionstats.ErrIntegrity) {
 				return err
 			}
-			want := b.Creation.BlockHash
-			switch p.rpcStep {
-			case 2:
-				want = b.Evidence.FirstCommitBlockHash
-			case 3:
-				want = b.Fill.Position.BlockHash
+			if err == nil && !p.proved[step] {
+				p.proved[step] = true
+				p.rpcStep++
 			}
-			if hash.Hex() != want {
-				return projectionstats.ErrIntegrity
-			}
-			return nil
-		})
-		if err != nil {
-			return err
 		}
-		p.rpcStep++
+	}
+	for step, ok := range p.proved {
+		if !ok {
+			if ctx.Err() != nil {
+				return ErrAccountingSourceUnavailable
+			}
+			s.config.Logger.WarnContext(ctx, "stats bootstrap requires a node with the full history", "height", heights[step])
+			return fmt.Errorf("%w: height %d requires a node with the full history", ErrAccountingSourceUnavailable, heights[step])
+		}
 	}
 	return nil
 }
@@ -385,6 +408,7 @@ func (s *statsBootstrapper) lease(ctx context.Context, fill accounting.FillV1) (
 		return lease, err
 	}
 	if !reflect.DeepEqual(p.bootstrap, b) {
+		p.proved = [4]bool{}
 		p.bootstrap, p.last, p.commits, p.swaps, p.raw, p.records, p.openRaw, p.rpcStep, p.chains = b, b.Evidence.ReplayFromHeight, 0, 0, 0, 0, 0, 0, [2]bool{}
 	}
 	if err = s.canonical(proof, p); err != nil {
