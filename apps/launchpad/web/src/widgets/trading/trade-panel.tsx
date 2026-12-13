@@ -29,6 +29,7 @@ import {
   QuickAmounts,
   TradePreview,
   OrderTerms,
+  OrderSummary,
   TradeMainAction,
   TradeQuoteNotices,
   quoteActionState,
@@ -275,17 +276,29 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
                   ? { kind: t.prompt === 'permit' ? 'permit' : 'confirming' }
                     : quoteActionState({ ...t, side, tokenSymbol });
 
+  const completion = t.journeyState.completion;
+  const [dismissed, setDismissed] = useState<string>();
+  useEffect(() => {
+    if (t.amount) setDismissed(completion?.attempt.txHash);
+  }, [t.amount, completion?.attempt.txHash]);
+  const result = !t.amount && completion && completion.attempt.txHash !== dismissed &&
+    completion.fill.isBuy === t.isBuy && completion.fill.pool.toLowerCase() === poolAddress.toLowerCase()
+    ? completion.fill : undefined;
   const onAction = () => {
     if (action.kind === 'connect' || action.kind === 'sign-in') { openAuthModal('trade'); return; }
     if (action.kind === 'switch-network') { void t.switchToPaxeer(); return; }
     if (action.kind === 'quote-refresh') { t.retryQuote(); return; }
-    if (!alternateInvalid) void t.handleTrade();
+    if (!alternateInvalid) {
+      void t.handleTrade();
+    }
   };
 
   const minOutRaw = t.minOut ? BigInt(t.minOut) : null;
   const preview = tradePreviewState({ ...t, validAmount, tradeReady });
   const quoteLoading = preview.loading;
-  const hasHistory = hasTradeHistory(t.journeyState);
+  const hasHistory = hasTradeHistory(t.journeyState) || !!t.journeyState.batch;
+  const reviewError = preview.showError && !t.journeyState.integrityError && !t.journeyState.storageError
+    ? t.approvalError : undefined;
 
   return (
     <>
@@ -306,71 +319,65 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
           )}
         />
 
-        <fieldset className="min-w-0 space-y-2 p-0 border-0">
-          <legend className="sr-only">{t.isBuy ? 'Buy' : 'Sell'} {tokenSymbol}</legend>
+        <div className="space-y-2">
+          <fieldset className="min-w-0 space-y-2 p-0 border-0">
+            <legend className="sr-only">{t.isBuy ? 'Buy' : 'Sell'} {tokenSymbol}</legend>
 
-          <AmountInput
-            look="field"
-            currencySign={displayUnit === 'USDL' ? '$' : null}
-            amount={displayValue}
-            onChange={onAmountChange}
-            inputDecimals={t.inputDecimals}
-            inputSymbol={nativeUnit}
-            unitLabel={displayUnit}
-            onCycleUnit={cycleUnit}
-            unitToggleDisabledReason={unitToggleDisabledReason}
-            errorCode={amountErrorCode}
-            hint={hint}
-          />
+            <AmountInput
+              look="field"
+              currencySign={displayUnit === 'USDL' ? '$' : null}
+              amount={displayValue}
+              onChange={onAmountChange}
+              inputDecimals={t.inputDecimals}
+              inputSymbol={nativeUnit}
+              unitLabel={displayUnit}
+              onCycleUnit={cycleUnit}
+              unitToggleDisabledReason={unitToggleDisabledReason}
+              errorCode={amountErrorCode}
+              hint={hint}
+            />
 
-          {/* Buy takes 25, 50 or 100 percent of the USDL balance; sell has its one row of percent chips here. */}
-          <ShareChips
-            side={side}
-            balance={tradeReady ? (t.isBuy ? t.usdlBalance : t.tokenBalance) : null}
-            decimals={t.isBuy ? t.inputDecimals : t.tokenDecimals}
-            amount={t.amount}
-            unit={spendSymbol}
-            onSelect={t.isBuy ? onBuyShare : onSellPct}
-          />
+            {/* Buy takes 25, 50 or 100 percent of the USDL balance; sell has its one row of percent chips here. */}
+            <ShareChips
+              side={side}
+              balance={tradeReady ? (t.isBuy ? t.usdlBalance : t.tokenBalance) : null}
+              decimals={t.isBuy ? t.inputDecimals : t.tokenDecimals}
+              amount={t.amount}
+              unit={spendSymbol}
+              onSelect={t.isBuy ? onBuyShare : onSellPct}
+            />
 
-          <BalanceLine
-            side={side}
-            available={tradeReady}
-            usdlBalance={t.usdlBalance}
-            tokenBalance={t.tokenBalance}
-            tokenDecimals={t.tokenDecimals}
-            tokenSymbol={tokenSymbol}
-            tokenLogo={coinImage.data?.images?.logo ?? null}
-            error={t.balanceError}
-            onMax={onMax}
-          />
-        </fieldset>
+            <BalanceLine
+              side={side}
+              available={tradeReady}
+              usdlBalance={t.usdlBalance}
+              tokenBalance={t.tokenBalance}
+              tokenDecimals={t.tokenDecimals}
+              tokenSymbol={tokenSymbol}
+              tokenLogo={coinImage.data?.images?.logo ?? null}
+              error={t.balanceError}
+              onMax={onMax}
+            />
+          </fieldset>
 
 
-        {tradeReady && validAmount ? (
-          <TradePreview
-            side={side}
-            tokenSymbol={tokenSymbol}
-            tokenDecimals={t.tokenDecimals}
-            outputRaw={t.quote?.outputRaw ?? null}
-            minOutRaw={t.quote ? minOutRaw : null}
-            impactBps={t.quote?.impactBps ?? null}
-            quoteAge={t.quoteAge}
-            loading={quoteLoading}
-          />
-        ) : null}
-
-        {tradeReady && t.quote ? <OrderTerms quote={t.quote} decimals={t.tokenDecimals} symbol={tokenSymbol} slippage={t.slippageBps} needsApproval={t.needsApproval} permit={t.permit} atomic={t.atomic} sequential={t.sequential} /> : null}
-
-        <div role="status" aria-live="polite" className="space-y-2 empty:hidden">
-          {t.switchError ? <NoticeBar tone="danger" surface={1} wrap>{plainTradeError(t.switchError)}</NoticeBar> : null}
-          {tradeReady && t.balanceError ? (
-            <NoticeBar tone="warning" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={t.refreshBalances}>Retry</Button>}>
-              Your balance can&apos;t load right now.{t.balanceTimestamp !== undefined ? ` Showing your balance from ${new Date(t.balanceTimestamp).toLocaleTimeString()}.` : ''}
-            </NoticeBar>
-          ) : null}
-          {/* A missing trading deployment is already the action button's state once the viewer can trade; before that it is noise in the rail. */}
-          <TradeQuoteNotices priceMoved={t.priceMoved} staleQuoteCause={t.staleQuoteCause} error={preview.showError ? t.approvalError : undefined} onRefresh={t.retryQuote} />
+          {tradeReady && (result || !t.quote ? (
+            <OrderSummary fill={result} symbol={tokenSymbol} loading={quoteLoading} side={side} />
+          ) : (
+            <>
+              <TradePreview
+                side={side}
+                tokenSymbol={tokenSymbol}
+                tokenDecimals={t.tokenDecimals}
+                outputRaw={t.quote.outputRaw}
+                minOutRaw={minOutRaw}
+                impactBps={t.quote.impactBps}
+                quoteAge={t.quoteAge}
+                loading={quoteLoading}
+              />
+              <OrderTerms quote={t.quote} decimals={t.tokenDecimals} symbol={tokenSymbol} slippage={t.slippageBps} needsApproval={t.needsApproval} permit={t.permit} atomic={t.atomic} sequential={t.sequential} />
+            </>
+          ))}
         </div>
 
         <TradeMainAction state={action} side={side} onClick={onAction} size={presentation === 'sheet' ? 'lg' : 'md'} />
@@ -383,12 +390,27 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
         )}
         <FeeLine feePercent={t.feePercent} slippageBps={t.slippageBps} />
 
-        {/* With no trades in this browser, the way to recover one made elsewhere stays one quiet line. */}
         {tradeReady && !hasHistory ? <TransactionStatus journey={t.journey} state={t.journeyState} recoveryOnly /> : null}
+        <div role="status" aria-live="polite" className="space-y-2 empty:hidden">
+            {t.switchError ? <NoticeBar tone="danger" surface={1} wrap>{plainTradeError(t.switchError)}</NoticeBar> : null}
+            {tradeReady && t.balanceError ? (
+              <NoticeBar tone="warning" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={t.refreshBalances}>Retry</Button>}>
+                Your balance can&apos;t load right now.{t.balanceTimestamp !== undefined ? ` Showing your balance from ${new Date(t.balanceTimestamp).toLocaleTimeString()}.` : ''}
+              </NoticeBar>
+            ) : null}
+            {/* A missing trading deployment is already the action button's state once the viewer can trade; before that it is noise in the rail. */}
+            <TradeQuoteNotices priceMoved={t.priceMoved} staleQuoteCause={t.staleQuoteCause} error={tradeReady ? undefined : reviewError} onRefresh={t.retryQuote} />
+        </div>
+        {hasHistory ? <TransactionStatus journey={t.journey} state={t.journeyState} compact /> : null}
 
         {t.isBuy ? <QuickAmounts amount={t.amount} unit="USDL" onSelect={onPreset} /> : null}
 
-        {tradeReady && validAmount ? (
+        {tradeReady && reviewError ? (
+          <div role="alert" className="flex items-center justify-between gap-2 rounded-sm bg-danger-soft px-2.5 py-2 text-xs text-danger">
+            {plainTradeError(reviewError)}
+            <button type="button" className="font-bold" onClick={t.retryQuote}>Refresh</button>
+          </div>
+        ) : tradeReady ? (
           <details className="group rounded-sm bg-surface-2 text-xs text-text-muted">
             <summary className="cursor-pointer select-none px-2.5 py-2 font-bold text-text-muted transition-colors duration-fast hover:text-text">Details</summary>
             <div className="space-y-1.5 px-2.5 pb-2.5">
@@ -408,7 +430,6 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
           </details>
         ) : null}
 
-        {hasHistory ? <TransactionStatus journey={t.journey} state={t.journeyState} /> : null}
 
         {tradeReady && t.address && t.canShare ? (
           <SharePnlButton
@@ -420,7 +441,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
         ) : null}
       </form>
 
-      {t.toastData ? (
+      {t.toastData && t.toastData.txHash !== completion?.attempt.txHash ? (
         <TradeToast
           tokenAsset={{ address: snapshot.data?.pool.tokenAddress ?? '', symbol: snapshot.data?.token?.symbol }}
           data={{

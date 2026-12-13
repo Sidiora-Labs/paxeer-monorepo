@@ -1,6 +1,6 @@
 'use client';
 import { useExactPermits } from './permit-preference';
-import { publishReceipt } from '@/core/market/live-fill';
+import { onReceipt, onStreamTrade, publishReceipt } from '@/core/market/live-fill';
 import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { useState,useEffect,useMemo,useRef,useCallback } from 'react';
 import { useAccount,usePublicClient,useSwitchChain,useWalletClient } from 'wagmi';
@@ -23,7 +23,7 @@ import { getPaxeerRpcUrl } from '@/core/rpc';
 import { isWalletRefusal } from './trade-copy';
 import { approveHomeChainTrade, ensureHomeChain, homeChainClient, homeChainMessage, homeChainOfPool, homeBalanceReader, homeTradeFill, marketWalletChain, submitHomeChainTrade, type HomeChain } from '../trade/home-chain';
 export const LAUNCHPAD_DEFAULT_DECIMALS=6;
-export interface UseTradePanelArgs{poolAddress:string}
+export interface UseTradePanelArgs{poolAddress:string; buyPresets?: readonly string[]}
 export function currentTradeQuote(state: Pick<JourneyState, 'quote' | 'staleQuote' | 'staleQuoteReason'>, context: TradeContext | undefined, now: number) {
   const quote = context && state.quote && executableQuote(state.quote, context, now) ? state.quote : undefined;
   const previous = state.quote ?? state.staleQuote;
@@ -36,7 +36,7 @@ export function currentTradeQuote(state: Pick<JourneyState, 'quote' | 'staleQuot
   const priceMoved = staleQuoteCause === 'moved';
   return { quote, staleQuote, priceMoved, staleQuoteCause };
 }
-export function useTradePanel({poolAddress}:UseTradePanelArgs){
+export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
   const {address,isConnected,chainId}=useAccount();const {switchChainAsync}=useSwitchChain();const publicClient=usePublicClient({chainId:125});const {data:walletClient}=useWalletClient();const queryClient=useQueryClient();
   const exactPermits = useExactPermits();
   const [isBuy,setIsBuy]=useState(true),[amount,setAmount]=useState(''),[slippageBps,setSlippage]=useState(100),[transactionError,setTransactionError]=useState<string|null>(null),[toastData,setToastData]=useState<TradeToastData|null>(null);
@@ -82,7 +82,73 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   const parsedAmount = amountInput.parsedRaw;
   const hasAmount = parsedAmount !== undefined && parsedAmount > 0n;
   const funded = hasAmount && activeBalance !== null && parsedAmount <= activeBalance;
-  const context=useMemo<TradeContext|undefined>(()=>address&&onMarketChain&&info&&hasAmount&&parsedAmount!==undefined&&deployment?{chainId:125,manifestRevision:deployment.revision,pool:poolAddress,token:isBuy?deployment.usdl:info.token,router:deployment.router,sender:address,recipient:address,inputRaw:parsedAmount,isBuy,opticalRevision:info.opticalRevision,opticalData:'0x'}:undefined,[address,onMarketChain,info,hasAmount,poolAddress,isBuy,parsedAmount,deployment]);
+  const route = useMemo(() => address && onMarketChain && info && deployment ? {
+    chainId: 125, manifestRevision: deployment.revision, pool: poolAddress,
+    token: isBuy ? deployment.usdl : info.token, router: deployment.router,
+    sender: address, recipient: address, isBuy, opticalRevision: info.opticalRevision, opticalData: '0x',
+  } as const : undefined, [address, onMarketChain, info, deployment, isBuy, poolAddress]);
+  const context = useMemo<TradeContext | undefined>(() =>
+    route && hasAmount && parsedAmount !== undefined ? { ...route, inputRaw: parsedAmount } : undefined,
+  [route, hasAmount, parsedAmount]);
+  const presets = buyPresets?.join(',');
+  const outstanding = state.attempts.some(update => !update.receipt &&
+    !['replaced', 'cancelled', 'changed_action'].includes(update.state));
+  const warmOrder = (hasAmount || !!presets) && !outstanding && !state.batch;
+  useEffect(() => {
+    if (!journey || !route || home?.registryNumber !== 0 || !warmOrder) return;
+    const contexts = route.isBuy && presets ? [...new Set(presets.split(','))].slice(0, 4).flatMap(amount => {
+      const inputRaw = parseAmount(amount, 6).parsedRaw;
+      return inputRaw && inputRaw > 0n ? [{ ...route, inputRaw }] : [];
+    }) : [];
+    const controller = new AbortController();
+    const { signal } = controller;
+    const client = journey.provider.publicClient.scope({ signal });
+    let reading = false;
+    let lastHeight: bigint | undefined;
+    let warmedAt = 0;
+    const refresh = async () => {
+      if (reading || document.hidden || journey.state.signing) return;
+      reading = true;
+      try {
+        const head = client.getBlockNumber({ cacheTime: 0 });
+        // Start the first preset reads alongside the head and balances.
+        const initial = contexts.length > 0 && warmedAt === 0;
+        if (initial) journey.provider.warmPresets(contexts, signal, head);
+        const height = await head;
+        if (signal.aborted || document.hidden) return;
+        // A head crossing the click must not enqueue another four RPCs.
+        if (journey.state.signing) return;
+        const now = Date.now();
+        journey.provider.prepareSlots(height, signal, now);
+        if (contexts.length && (lastHeight !== height || now - warmedAt >= 25000)) {
+          if (!initial) journey.provider.warmPresets(contexts, signal, height);
+          lastHeight = height;
+          warmedAt = now;
+        }
+      } catch {
+        // A missed update leaves the normal quote and latest inspection available.
+      } finally {
+        reading = false;
+      }
+    };
+    const changed = (pool: string) => {
+      if (pool.toLowerCase() !== route.pool.toLowerCase()) return;
+      lastHeight = undefined;
+      void refresh();
+    };
+    const stopStream = onStreamTrade(row => changed(row.poolAddress));
+    const stopReceipt = onReceipt(({ row }) => changed(row.poolAddress));
+    document.addEventListener('visibilitychange', refresh);
+    const timer = setInterval(refresh, PAXEER_BLOCK_MS);
+    void refresh();
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+      stopStream();
+      stopReceipt();
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [journey, route, presets, home, warmOrder]);
   useEffect(() => { journey?.setContext(context); }, [journey, context]);
   // Allowance is a hint for preparing the button. It depends on the asset
   // and wallet, never the amount. Execution checks it again at the press.
@@ -167,6 +233,30 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
       if(needsApproval&&!prepared?.atomic)journey.requote();
     }
   },[journey,context,quote,funded,balancesFresh,isPending,preparing,session,home,walletClient,address,needsApproval,deployment,slippageBps,isBuy,info,prepared]);
+  // Reuse a completed, account-bound instant quote in the click task.
+  // Cold presets and approvals follow the normal review flow.
+  const tryInstantBuy = (value: string) => {
+    const inputRaw = parseAmount(value, 6).parsedRaw;
+    if (!journey || !route?.isBuy || !inputRaw || inputRaw <= 0n || !walletReady ||
+        home?.registryNumber !== 0 || !balancesFresh || isPending || activeBalance === null ||
+        inputRaw > activeBalance || (!callerPayment && (allowance === null || allowance < inputRaw))) return false;
+    const preset = journey.selectPreset({ ...route, inputRaw });
+    if (!preset) return false;
+    setTransactionError(null);
+    void (async () => {
+      try {
+        const scope = session.capture();
+        const order = await journey.prepareOrder(preset, slippageBps, allowance ?? 0n, scope.signal);
+        await order.submit(scope);
+        trackEvent('trade_submitted', { side: 'buy' });
+      } catch (error) {
+        setTransactionError(isWalletRefusal(error) ? failureReason(error) : homeChainMessage(error));
+      } finally {
+        refreshAllowance(v => v + 1);
+      }
+    })();
+    return true;
+  };
   const setSlippageBps=useCallback((bps:number)=>{if(!Number.isInteger(bps)||bps<1||bps>5000)return;setSlippage(bps);try{localStorage.setItem('sidiora:slippage:125',String(bps));}catch{}},[]);
   useEffect(()=>{try{const saved=localStorage.getItem('sidiora:slippage:125');if(saved&&/^\d+$/.test(saved)){const value=Number(saved);if(Number.isInteger(value)&&value>=1&&value<=5000)setSlippage(value);}}catch{}},[]);
   const switchToPaxeer=useCallback(async()=>{if(switching)return;setSwitching(true);setSwitchError(null);try{if(home?.registryNumber){if(!walletClient)throw new Error('Connect wallet to trade.');await ensureHomeChain(walletClient,home);}else await switchChainAsync({chainId:125});}catch(error){setSwitchError(homeChainMessage(error));}finally{setSwitching(false);}},[switchChainAsync,switching,home,walletClient]);
@@ -174,5 +264,5 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   const handleSellPct=(pct:number)=>{if(tokenBalance!==null&&info&&Number.isInteger(pct)&&pct>=0&&pct<=100)setAmount(formatUnits(tokenBalance*BigInt(pct)/100n,info.decimals));};
   const handleMax=()=>{if(activeBalance!==null&&inputDecimals!==undefined)setAmount(formatUnits(activeBalance,inputDecimals));};
   const estOutput=quote&&info?formatUnits(quote.outputRaw,isBuy?info.decimals:6):null;let minOut:string|undefined;try{if(quote)minOut=minimumOutput(quote.outputRaw,slippageBps).toString();}catch{}
-  return {poolInspectionPending:!!provider&&!info&&!transactionError,balanceTimestamp,balanceError,balancesFresh,staleQuote,priceMoved,staleQuoteCause,quoteRequesting:preparing||state.quoteStatus==='requesting',retryQuote:()=>{setTransactionError(null);journey?.requote();setRefresh(v=>v+1);},refreshBalances:balances.refresh,deployment,isBuy,amount,setAmount,switchMode:(buy:boolean)=>{setIsBuy(buy);setAmount('');},tokenName:'Token',tokenAddress:info?.token??null,slippageBps,setSlippageBps,atomic:prepared?.atomic,sequential:prepared?.sequential,address,isConnected:isConnected&&onMarketChain&&!!deployment,walletConnected:isConnected,signedIn:walletReady,permit:prepared?.permit,permitReady:prepared?.permitReady,exactPermits,prompt:state.prompt,wrongNetwork:isConnected&&!!home&&!onMarketChain,deploymentUnavailable:!deployment||!home,switchToPaxeer,switching,switchError,usdlBalance,tokenBalance,usdlBalFmt:usdlBalance===null?null:formatUnits(usdlBalance,6),tokenBalFmt:tokenBalance===null||!info?null:formatUnits(tokenBalance,info.decimals),usdlDecimals:6,tokenDecimals:info?.decimals??0,inputDecimals:inputDecimals??0,hasAmount,parsedAmount,amountError:amountInput.errorCode,quote,estOutput,feeAmt:quote?.feeComponents.map(String).join(', ')??null,priceImpact:quote?quote.impactBps/100:null,feePercent:null,poolStats:null,needsApproval,approveConfirming:(state.prompt==='approval'||homePending)&&needsApproval&&!prepared?.sequential,approvalError:state.integrityError||state.storageError||(!deployment?'Attested trading deployment unavailable':undefined)||transactionError||state.quoteError,insufficientBalance:amountInput.errorCode==='insufficient_balance',quoteUnavailable:hasAmount&&(preparing||(!prepared&&home?.registryNumber===0)||!quote||activeBalance===null||!balancesFresh||!minOut),isPending,buyPending:isPending&&isBuy,sellPending:isPending&&!isBuy,handleTrade,handleSellPct,handleMax,handleSharePnl,toastData,setToastData,mintState,resetPnlMint,selectPnlFields,publishPnlCard,refreshPnlCard,revokePnlCard,pnlSnapshotId:portfolioSnapshot,canShare:!!portfolioRevision&&!!portfolioSnapshot,journey,journeyState:state,minOut,restrictions:info?.restrictions??['Trading limits unknown'],quoteAge:quote?Math.floor((quoteNow-quote.quotedAt)/1000):null};
+  return {tryInstantBuy,poolInspectionPending:!!provider&&!info&&!transactionError,balanceTimestamp,balanceError,balancesFresh,staleQuote,priceMoved,staleQuoteCause,quoteRequesting:preparing||state.quoteStatus==='requesting',retryQuote:()=>{setTransactionError(null);journey?.requote();setRefresh(v=>v+1);},refreshBalances:balances.refresh,deployment,isBuy,amount,setAmount,switchMode:(buy:boolean)=>{setIsBuy(buy);setAmount('');},tokenName:'Token',tokenAddress:info?.token??null,slippageBps,setSlippageBps,atomic:prepared?.atomic,sequential:prepared?.sequential,address,isConnected:isConnected&&onMarketChain&&!!deployment,walletConnected:isConnected,signedIn:walletReady,permit:prepared?.permit,permitReady:prepared?.permitReady,exactPermits,prompt:state.prompt,wrongNetwork:isConnected&&!!home&&!onMarketChain,deploymentUnavailable:!deployment||!home,switchToPaxeer,switching,switchError,usdlBalance,tokenBalance,usdlBalFmt:usdlBalance===null?null:formatUnits(usdlBalance,6),tokenBalFmt:tokenBalance===null||!info?null:formatUnits(tokenBalance,info.decimals),usdlDecimals:6,tokenDecimals:info?.decimals??0,inputDecimals:inputDecimals??0,hasAmount,parsedAmount,amountError:amountInput.errorCode,quote,estOutput,feeAmt:quote?.feeComponents.map(String).join(', ')??null,priceImpact:quote?quote.impactBps/100:null,feePercent:null,poolStats:null,needsApproval,approveConfirming:(state.prompt==='approval'||homePending)&&needsApproval&&!prepared?.sequential,approvalError:state.integrityError||state.storageError||(!deployment?'Attested trading deployment unavailable':undefined)||transactionError||state.quoteError,insufficientBalance:amountInput.errorCode==='insufficient_balance',quoteUnavailable:hasAmount&&(preparing||(!prepared&&home?.registryNumber===0)||!quote||activeBalance===null||!balancesFresh||!minOut),isPending,buyPending:isPending&&isBuy,sellPending:isPending&&!isBuy,handleTrade,handleSellPct,handleMax,handleSharePnl,toastData,setToastData,mintState,resetPnlMint,selectPnlFields,publishPnlCard,refreshPnlCard,revokePnlCard,pnlSnapshotId:portfolioSnapshot,canShare:!!portfolioRevision&&!!portfolioSnapshot,journey,journeyState:state,minOut,restrictions:info?.restrictions??['Trading limits unknown'],quoteAge:quote?Math.floor((quoteNow-quote.quotedAt)/1000):null};
 }

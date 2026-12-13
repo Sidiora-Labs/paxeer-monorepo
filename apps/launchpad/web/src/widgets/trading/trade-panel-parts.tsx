@@ -6,6 +6,7 @@ import { ArrowDownUp, Check, LoaderCircle, Share2, Zap } from 'lucide-react';
 import { Avatar, Button, NoticeBar, SegmentedControl, Toggle } from '@/ui/primitives';
 import { formatTokenAmount, formatUsdl, safeFixed } from '@/utils/format';
 import { cn } from '@/lib/utils';
+import type { JourneyState } from './transaction-controls/runtime';
 import { plainTradeError } from './trade-copy';
 import { actionFailed, grantFailed } from './transaction-controls/order-wallet';
 
@@ -336,6 +337,48 @@ export function TradeSteps({ side, assetSymbol, needsApproval }: TradeStepsProps
 }
 
 // Quote summary
+
+export function OrderSummary({ fill, symbol, loading, side }: {
+  fill?: NonNullable<JourneyState['completion']>['fill'];
+  symbol: string;
+  loading: boolean;
+  side: TradeSide;
+}) {
+  const buy = side === 'buy';
+  const input = buy ? 'USDL' : symbol;
+  const output = buy ? symbol : 'USDL';
+  const amount = (raw: bigint, decimals: number) =>
+    formatTokenAmount(raw, decimals, { compact: false, maxFraction: 6 });
+  const price = fill ? Number(formatUnits(buy ? fill.inputRaw : fill.outputRaw, 6)) /
+    Number(formatUnits(buy ? fill.outputRaw : fill.inputRaw, fill.tokenDecimals)) : 0;
+  const rows = fill ? [
+    ['You received', amount(fill.outputRaw, buy ? fill.tokenDecimals : 6) + ' ' + output],
+    ['You paid', amount(fill.inputRaw, buy ? 6 : fill.tokenDecimals) + ' ' + input],
+    ['Average price', Number(price.toPrecision(6)) + ' USDL'],
+    ['Block', fill.blockHeight.toString()],
+  ] : [
+    ['You receive', '— ' + output],
+    ['Minimum received', '— ' + output],
+    ['Price impact', '—'],
+    ['Price updated', loading ? 'Checking price...' : 'Awaiting amount'],
+  ];
+  return (
+    <>
+      <dl aria-live="polite" className="space-y-1.5 rounded-sm bg-surface-2 p-2.5 text-xs">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-center justify-between gap-3">
+            <dt className="text-text-muted">{label}</dt>
+            <dd className="font-bold text-text tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex justify-between text-xs text-text-muted">
+        <span>{fill ? 'Trade confirmed' : 'Price per ' + symbol}</span>
+        <span>Fee {fill ? amount(fill.feeRaw, fill.feeAsset.decimals) + ' ' + input : '—'}</span>
+      </div>
+    </>
+  );
+}
 
 interface TradePreviewProps {
   side: TradeSide;

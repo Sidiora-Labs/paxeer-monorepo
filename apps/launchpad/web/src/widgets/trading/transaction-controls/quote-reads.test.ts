@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import {
-  defineChain, encodeAbiParameters, http, pad, parseAbiParameters, publicActions,
+  decodeAbiParameters, defineChain, encodeAbiParameters, http, pad, parseAbiParameters, publicActions,
   zeroAddress, zeroHash, type Hex,
 } from 'viem';
 import { chainReadClient } from '@/core/chain-reads';
@@ -29,17 +29,20 @@ const good = {
   chainId: 125n, height: 42n, registered: true, owner: pool, token, tokenSize: 1n,
   decimals: 18, usdlDecimals: 6, optical: zeroAddress, opticalHash: zeroHash,
   limits: ['0x', '0x', '0x', '0x', '0x', '0x'], allowance: 10n, balance: 10n,
-  output: 20n, hashes,
+  output: 20n, hashes, actionGas: 120000n, nextGas: 0n,
 } as const;
 type Call = { to?: string; from?: string; data: Hex };
 function record() {
   const calls: { call: Call; block: string; signal?: AbortSignal | null }[] = [];
   const methods: string[] = [];
+  const slots: string[] = [];
   let active = 0;
   let peak = 0;
   const fixture = {
     response: encodeAbiParameters(inspectionResult, [good]),
     slot: pad(proxy.implementation!),
+    revert: false,
+    refusal: undefined as { code: number; message: string } | undefined,
     pause: async () => {},
   };
   const client = chainReadClient(chain, http(url, {
@@ -51,14 +54,21 @@ function record() {
       let result: Hex;
       if (body.method === 'eth_blockNumber') result = '0x2a';
       else if (body.method === 'eth_getStorageAt') {
-        expect(body.params[2]).toBe('0x2a');
+        slots.push(body.params[2]);
         result = fixture.slot;
       } else {
         expect(body.method).toBe('eth_call');
-        const [call, block] = body.params;
+        const [call, block, override] = body.params;
+        if (override) {
+          expect(call.to).toBe(sender);
+          expect(call.from).toBe(sender);
+          call.data = override[sender].code;
+          if (fixture.refusal) return Response.json({ jsonrpc: '2.0', id: body.id, error: fixture.refusal });
+          if (fixture.revert) return Response.json({ jsonrpc: '2.0', id: body.id, error: { code: 3, message: 'execution reverted' } });
+        }
         calls.push({ call, block, signal: init?.signal });
         peak = Math.max(++active, peak);
-        if (!call.to) {
+        if (override || !call.to) {
           expect(call.data.startsWith(inspectionCode)).toBe(true);
           result = fixture.response;
         } else {
@@ -72,7 +82,7 @@ function record() {
       return Response.json({ jsonrpc: '2.0', id: body.id, result });
     },
   })).extend(publicActions);
-  return { provider: new ChainTradeProvider(client), calls, methods, fixture, peak: () => peak };
+  return { provider: new ChainTradeProvider(client), calls, methods, slots, fixture, peak: () => peak };
 }
 
 it('starts inspection and sender quote together, then only quotes the changed amount', async () => {
@@ -88,15 +98,105 @@ it('starts inspection and sender quote together, then only quotes the changed am
   expect(calls[2].call.data).not.toBe(calls[1].call.data);
 });
 
-it('sends one fresh aggregate and one direct simulation at the same block', async () => {
-  const { provider, calls, peak } = record();
-  await provider.inspectPool(pool);
-  calls.length = 0;
+it('simulates exact sender calldata in one latest eth_call and verifies slots at the returned height', async () => {
+  const { provider, methods, calls, slots, fixture } = record();
+  await provider.readQuote(context);
+  slots.length = 0;
+  provider.prepareSlots(42n, new AbortController().signal);
+  await vi.waitFor(() => expect(slots).toEqual(['0x2a']));
+  methods.length = calls.length = 0;
+  const info = await provider.checkOrder(context, 19n, 9999999999n);
+  expect(info.actionGas).toBe(120000n);
+  expect(info.blockNumber).toBe(42n);
+  expect(methods).toEqual(['eth_call']);
+  expect(calls[0].block).toBe('latest');
+  const args = decodeAbiParameters(
+    parseAbiParameters('address,address,address,address[],address,address,uint256,bool,address,bytes'),
+    `0x${calls[0].call.data.slice(inspectionCode.length)}`,
+  );
+  expect(args[8].toLowerCase()).toBe(deployment.router.toLowerCase());
+  expect(args[9]).toBe(provider.swapData(context, 19n, 9999999999n));
+  expect(slots).toEqual(['0x2a']);
+  provider.prepareSlots(42n, new AbortController().signal);
+  fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, height: 43n }]);
+  fixture.slot = pad(proxy.implementation!);
   await provider.checkOrder(context, 19n, 9999999999n);
-  expect(peak()).toBe(2);
-  expect(calls.map(c => c.block)).toEqual(['0x2a', '0x2a']);
-  expect(calls.map(c => c.call.to?.toLowerCase())).toEqual([undefined, deployment.router.toLowerCase()]);
-  expect(calls.every(c => c.call.from === sender)).toBe(true);
+  expect(slots.at(-1)).toBe('0x2b');
+});
+
+it('rechecks a sender call one block ahead and verifies slots at the new height', async () => {
+  const { provider, fixture, calls, slots } = record();
+  provider.prepareSlots(42n, new AbortController().signal, Date.now());
+  fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, height: 43n }]);
+  await provider.checkOrder(context, 19n, 9999999999n);
+  expect(calls.map(c => c.block)).toEqual(['0x2a', '0x2b']);
+  expect(calls[1].call).toEqual(calls[0].call);
+  expect(slots).toEqual(['0x2a', '0x2b']);
+});
+
+it('rejects an expired deadline and a reverting exact order before prompting', async () => {
+  const { provider, fixture, methods } = record();
+  await expect(provider.checkOrder(context, 19n, 1n)).rejects.toThrow(/deadline/);
+  expect(methods).toEqual([]);
+  fixture.revert = true;
+  await expect(provider.checkOrder(context, 19n, 9999999999n)).rejects.toThrow(/revert/i);
+  expect(methods).toEqual(['eth_call']);
+});
+
+it.each([
+  { code: -32602, message: 'unsupported state override parameter' },
+  { code: -32601, message: 'Method not found' },
+  { code: -32004, message: 'Method not supported' },
+])('falls back for $message and remembers the transport across scopes', async refusal => {
+  const { provider, fixture, calls, methods } = record();
+  fixture.refusal = refusal;
+  for (const first of [true, false]) {
+    const signal = new AbortController().signal;
+    const next = new ChainTradeProvider(provider.publicClient);
+    next.prepareSlots(42n, signal, Date.now());
+    await next.checkOrder(context, 19n, 9999999999n, signal);
+    expect(methods.filter(method => method === 'eth_call')).toHaveLength(first ? 3 : 2);
+    expect(calls.map(({ block }) => block)).toEqual(['0x2a', '0x2a']);
+    expect(calls[0].call.from).toBe(sender);
+    expect(calls[1].call).toEqual({
+      from: sender, to: deployment.router, data: provider.swapData(context, 19n, 9999999999n),
+    });
+    methods.length = calls.length = 0;
+  }
+});
+
+it('refreshes the proof on a new head and pins execution only while fresh', async () => {
+  const { provider, fixture, calls, slots, methods } = record();
+  const signal = new AbortController().signal;
+  provider.prepareSlots(41n, signal, Date.now());
+  provider.prepareSlots(42n, signal, Date.now());
+  provider.prepareSlots(42n, signal, Date.now());
+  await vi.waitFor(() => expect(slots).toEqual(['0x29', '0x2a']));
+  methods.length = 0;
+  await provider.checkOrder(context, 19n, 9999999999n);
+  expect(methods).toEqual(['eth_call']);
+  expect(calls[0].block).toBe('0x2a');
+  provider.prepareSlots(42n, signal, Date.now() - 1000);
+  fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, height: 43n }]);
+  await provider.checkOrder(context, 19n, 9999999999n);
+  expect(calls[1].block).toBe('latest');
+  expect(slots.at(-1)).toBe('0x2b');
+});
+
+it('uses an instant preset once, only for the matching amount and account', async () => {
+  const { provider, methods } = record();
+  const controller = new AbortController();
+  provider.warmPresets([context], controller.signal);
+  await vi.waitFor(() => expect(methods).toContain('eth_getStorageAt'));
+  methods.length = 0;
+  await provider.readQuote(context);
+  expect(methods).toEqual([]);
+  await provider.readQuote({ ...context, inputRaw: 15n });
+  expect(methods).toContain('eth_call');
+  methods.length = 0;
+  await provider.readQuote(context);
+  expect(methods).toContain('eth_call');
+  controller.abort();
 });
 
 it.each([
@@ -155,10 +255,32 @@ it('skips allowance in caller-paid inspection and still checks the balance and o
   const direct = new ChainTradeProvider(provider.publicClient, undefined, { ...deployment, callerPayment: true });
   fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, allowance: 0n }]);
   await direct.checkOrder(context, 19n, 9999999999n);
-  const init = calls.find(({ call }) => !call.to)!.call.data.slice(inspectionCode.length);
+  const init = calls[0].call.data.slice(inspectionCode.length);
   expect(init.slice(5 * 64, 6 * 64)).toBe('0'.repeat(64));
   await expect(provider.checkOrder(context, 19n, 9999999999n)).rejects.toThrow('verified_allowance_required');
   await expect(direct.checkOrder(context, 21n, 9999999999n)).rejects.toThrow('minimum_output_changed');
   fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, balance: 9n }]);
   await expect(direct.checkOrder(context, 19n, 9999999999n)).rejects.toThrow('insufficient_balance');
+});
+
+it('keeps a completed proof available when the next head arrives during review', async () => {
+  const { provider, calls, methods } = record();
+  const signal = new AbortController().signal;
+  provider.prepareSlots(42n, signal, Date.now() - 620);
+  await vi.waitFor(() => expect(methods).toContain('eth_getStorageAt'));
+  provider.prepareSlots(43n, signal, Date.now());
+  const sent = provider.checkOrder(context, 19n, 9999999999n, signal, undefined, false, 42n);
+  await sent;
+  expect(calls.map(call => call.block)).toEqual(['0x2a']);
+  expect(methods.filter(method => method === 'eth_getStorageAt')).toHaveLength(2);
+});
+
+it('consumes a warmed instant quote synchronously only for its sender and amount', async () => {
+  const { provider } = record();
+  provider.warmPresets([context], new AbortController().signal);
+  await vi.waitFor(() => {
+    expect(provider.takePreset({ ...context, inputRaw: 8n })).toBeUndefined();
+    expect(provider.takePreset(context)?.context).toEqual(context);
+  });
+  expect(provider.takePreset(context)).toBeUndefined();
 });

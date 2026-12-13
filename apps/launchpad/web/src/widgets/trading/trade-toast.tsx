@@ -1,6 +1,6 @@
 'use client';
 
-import { formatUnits } from 'viem';
+import { formatTokenAmount } from '@/utils/format';
 import type { TradeFeeAsset } from './transaction-controls/providers';
 import { launchpadMotion } from '@/app/presentation-tokens';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -29,6 +29,7 @@ export interface TradeToastData {
 
 interface TradeToastProps {
   data: TradeToastData;
+  quick?: boolean;
   tokenAsset?: { address: string; symbol?: string | null };
   onDismiss: () => void;
   /** If provided, renders a Share PnL button at the bottom of the toast. */
@@ -39,9 +40,14 @@ interface TradeToastProps {
   shareError?: string | null;
 }
 
+function receiptAmount(value: string) {
+  const [whole, fraction = ''] = value.split('.');
+  return formatTokenAmount(whole + fraction, fraction.length, { compact: false, maxFraction: 6 });
+}
+
 const AUTO_DISMISS_MS = launchpadMotion.toastLifetime;
 
-export default function TradeToast({ data, tokenAsset, onDismiss, onShare, sharing = false, shareError }: TradeToastProps) {
+export default function TradeToast({ data, quick, tokenAsset, onDismiss, onShare, sharing = false, shareError }: TradeToastProps) {
   const [visible, setVisible] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -74,7 +80,7 @@ export default function TradeToast({ data, tokenAsset, onDismiss, onShare, shari
     data.feeAsset?.address.toLowerCase() === tokenAsset?.address.toLowerCase() ? tokenAsset?.symbol?.trim() : undefined
   );
   const feeAmount = data.feeRaw !== undefined && data.feeAsset && feeSymbol
-    ? `${formatUnits(BigInt(data.feeRaw), data.feeAsset.decimals)} ${feeSymbol}`
+    ? `${formatTokenAmount(data.feeRaw, data.feeAsset.decimals, { compact: false, maxFraction: 6 })} ${feeSymbol}`
     : undefined;
   const isBuy = data.type === 'buy';
   const truncatedHash = data.txHash ? `${data.txHash.slice(0, 6)}...${data.txHash.slice(-4)}` : '';
@@ -91,6 +97,7 @@ export default function TradeToast({ data, tokenAsset, onDismiss, onShare, shari
       onBlur={() => setPaused(false)}
       className={cn(
         'fixed bottom-[calc(var(--sl-space)*24+var(--sl-cookie-banner-height,0px))] left-3 right-3 z-[var(--sl-z-toast)] w-auto transition-all duration-slow ease-sl sm:bottom-[calc(var(--sl-space)*5+var(--sl-cookie-banner-height,0px))] sm:left-auto sm:right-5 sm:w-90',
+        quick && 'max-sm:absolute max-sm:inset-x-0 max-sm:bottom-auto max-sm:top-full',
         visible && !exiting ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0',
       )}
     >
@@ -107,11 +114,11 @@ export default function TradeToast({ data, tokenAsset, onDismiss, onShare, shari
           <dl className="space-y-1.5 text-sm">
             <div className="flex items-center justify-between gap-3">
               <dt className="text-text-muted">{isBuy ? 'Spent' : 'Sold'}</dt>
-              <dd className="min-w-0 truncate font-bold text-text tabular-nums" title={`${data.inputAmount} ${data.inputSymbol}`}>{data.inputAmount} {data.inputSymbol}</dd>
+              <dd className="min-w-0 truncate font-bold text-text tabular-nums" title={`${data.inputAmount} ${data.inputSymbol}`}>{receiptAmount(data.inputAmount)} {data.inputSymbol}</dd>
             </div>
             <div className="flex items-center justify-between gap-3">
               <dt className="text-text-muted">{isBuy ? 'Received' : 'Returned'}</dt>
-              <dd className={cn('min-w-0 truncate font-bold tabular-nums', tone)} title={`${data.outputAmount} ${data.outputSymbol}`}>{data.outputAmount} {data.outputSymbol}</dd>
+              <dd className={cn('min-w-0 truncate font-bold tabular-nums', tone)} title={`${data.outputAmount} ${data.outputSymbol}`}>{receiptAmount(data.outputAmount)} {data.outputSymbol}</dd>
             </div>
             {feeAmount ? (
               <div className="flex items-center justify-between gap-3 text-xs">
@@ -131,11 +138,11 @@ export default function TradeToast({ data, tokenAsset, onDismiss, onShare, shari
             </p>
             <div className="flex items-center justify-between gap-3 text-xs">
               <span className="text-text-muted">USDL</span>
-              <span className="font-bold text-text tabular-nums">{data.newUsdlBalance ?? '...'}</span>
+              <span className="font-bold text-text tabular-nums">{data.newUsdlBalance ? receiptAmount(data.newUsdlBalance) : '...'}</span>
             </div>
             <div className="flex items-center justify-between gap-3 text-xs">
               <span className="min-w-0 truncate text-text-muted" title={data.tokenName}>{data.tokenName || 'Coin'}</span>
-              <span className="font-bold text-text tabular-nums">{data.newTokenBalance ?? '...'}</span>
+              <span className="font-bold text-text tabular-nums">{data.newTokenBalance ? receiptAmount(data.newTokenBalance) : '...'}</span>
             </div>
           </div>
 
