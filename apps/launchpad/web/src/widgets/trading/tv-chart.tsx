@@ -740,10 +740,8 @@ export default function TvChart({
     if (!datafeed || !loaded || !constructor) return;
     let active = true;
     const startInterval = intervalRef.current;
-    if (!market?.subscribeCandles) {
-      datafeed.unsubscribeBars('accessible-chart');
-      accessibleIntervalRef.current = null;
-    }
+    datafeed.unsubscribeBars('accessible-chart');
+    accessibleIntervalRef.current = null;
     chartReadyRef.current = false;
     setError(null);
 
@@ -909,7 +907,7 @@ export default function TvChart({
       container.removeAttribute('data-chart-focus');
       restoreContainer();
     };
-  }, [loaded, poolAddress, mode, feedSupply, retryGeneration, update, market]);
+  }, [loaded, poolAddress, mode, feedSupply, retryGeneration, update]);
 
   useEffect(() => {
     const widget = widgetRef.current;
@@ -942,13 +940,6 @@ export default function TvChart({
       datafeedRef.current?.selectResolution(interval);
     }
     valuationContextRef.current = context;
-    // The price list lives for the chart's lifetime, even when the widget
-    // releases its listener between history requests. The shared stream
-    // sends each topic once regardless of the number of listeners.
-    if (market?.subscribeCandles && accessibleIntervalRef.current !== interval) {
-      datafeedRef.current?.subscribeBars({}, interval, () => {}, 'accessible-chart');
-      accessibleIntervalRef.current = interval;
-    }
     const widget = widgetRef.current;
     if (widget && chartReadyRef.current) {
       const chart = widget.activeChart();
@@ -967,7 +958,7 @@ export default function TvChart({
       return;
     datafeed.subscribeBars({}, interval, () => {}, 'accessible-chart');
     accessibleIntervalRef.current = interval;
-  }, [interval, mode, loaded, accessibleGeneration, market, poolAddress, feedSupply, retryGeneration]);
+  }, [interval, mode, loaded, accessibleGeneration]);
 
   useEffect(() => {
     const palette = readChartPalette();
