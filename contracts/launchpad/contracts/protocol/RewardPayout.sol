@@ -10,6 +10,9 @@ import { IERC20Minimal } from "../meta-ag/interfaces/IERC20Minimal.sol";
 /// @author Sidiora Labs
 /// @notice Operator-paid USDL. The immutable owner is also the funding and recovery treasury.
 /// @dev Aggregate all funded awards for a wallet, programme and UTC earning day before sending.
+///      The first amount paid for an item is final. One invalid fresh item reverts the entire batch.
+///      The daily cap resets at UTC midnight, so twice the cap can leave across one midnight.
+///      Events record what was true at emission.
 contract RewardPayout is Pausable, ReentrancyGuard {
     enum Programme {
         Cashback,
@@ -108,7 +111,7 @@ contract RewardPayout is Pausable, ReentrancyGuard {
 
     /// @notice Replace the service signer without resetting spend.
     /// @param key Service signer distinct from treasury.
-    function setPayoutKey(address key) external onlyOwner {
+    function setPayoutKey(address key) external onlyOwner nonReentrant {
         _setPayoutKey(key);
     }
 
@@ -116,17 +119,17 @@ contract RewardPayout is Pausable, ReentrancyGuard {
     /// @param perItem Maximum per new item.
     /// @param perPeriod Maximum per programme and earning day.
     /// @param perDay Maximum across a UTC execution day.
-    function setCaps(uint256 perItem, uint256 perPeriod, uint256 perDay) external onlyOwner {
+    function setCaps(uint256 perItem, uint256 perPeriod, uint256 perDay) external onlyOwner nonReentrant {
         _setCaps(perItem, perPeriod, perDay);
     }
 
     /// @notice Halt batch execution.
-    function pause() external onlyOwner {
+    function pause() external onlyOwner nonReentrant {
         _pause();
     }
 
     /// @notice Resume batch execution.
-    function unpause() external onlyOwner {
+    function unpause() external onlyOwner nonReentrant {
         _unpause();
     }
 
@@ -135,8 +138,10 @@ contract RewardPayout is Pausable, ReentrancyGuard {
     function fund(uint256 amount) external onlyOwner nonReentrant {
         if (amount == 0) revert ZeroAmount();
         uint256 beforeBalance = balance();
+        uint256 ownerBefore = TOKEN.balanceOf(OWNER);
         TransferHelper.safeTransferFrom(address(TOKEN), OWNER, address(this), amount);
         if (balance() != beforeBalance + amount) revert UnexpectedBalance();
+        if (TOKEN.balanceOf(OWNER) != ownerBefore - amount) revert UnexpectedBalance();
         emit Funded(OWNER, amount);
     }
 
@@ -163,7 +168,9 @@ contract RewardPayout is Pausable, ReentrancyGuard {
             Item calldata item = items[i];
             bytes32 id = itemId(item.programme, item.period, item.wallet);
             if (paid[id]) continue;
-            if (item.wallet == address(0) || item.wallet == address(this)) revert InvalidAddress();
+            if (item.wallet == address(0) || item.wallet == address(this) || item.wallet == address(TOKEN)) {
+                revert InvalidAddress();
+            }
             if (item.period == 0 || item.period > day) revert InvalidPeriod();
             if (item.amount == 0) revert ZeroAmount();
             if (item.amount > itemCap) revert ItemCapExceeded();

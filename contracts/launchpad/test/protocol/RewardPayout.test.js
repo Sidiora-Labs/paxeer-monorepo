@@ -116,6 +116,7 @@ describe("RewardPayout", function () {
     for (const [bad, reason] of [
       [item(zero), "InvalidAddress"],
       [item(vault.target), "InvalidAddress"],
+      [item(token.target), "InvalidAddress"],
       [item(b, 0), "ZeroAmount"],
       [item(b, 1, 0, 0), "InvalidPeriod"],
       [item(b, 1, 1, 0xffffffff), "InvalidPeriod"],
@@ -307,11 +308,13 @@ describe("RewardPayout", function () {
       execFileSync(process.execPath, [...args, ...extra], { env: {}, stdio: "pipe" });
     const plan = JSON.parse(run().toString());
     expect(plan.mode).to.equal("dry-run");
+    expect(plan.expectedChainId).to.equal(125);
     expect(plan.constructorArguments).to.deep.equal(args.slice(1));
     expect(plan.bytecodeHash).to.equal(ethers.keccak256(factory.bytecode));
     const tx = await factory.getDeployTransaction(...args.slice(1));
     expect(plan.transactions).to.deep.equal([{ to: null, value: "0", data: tx.data }]);
     expect(plan.initCodeHash).to.equal(ethers.keccak256(tx.data));
     expect(() => run(["--deploy=true"])).to.throw();
+    expect(() => run(["--local-test-chain"])).to.throw();
   });
 });

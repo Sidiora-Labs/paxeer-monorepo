@@ -254,38 +254,33 @@ describe("RewardPayout independent review", function () {
     expect(await v.balance()).to.equal(0);
   });
 
-  it("allows a fresh instruction to strand funds at the token address", async function () {
+  it("rejects the token as a recipient and keeps the entire deposit recoverable", async function () {
     t = await ethers.deployContract("MockERC20", ["Review", "USD", 6]);
     v = await factory.deploy(t.target, owner.address, key.address, 10, 20, 30);
     await t.mint(owner.address, 100);
     await t.approve(v.target, 100);
     await v.fund(100);
-    await expect(pay(item(t.target, 10))).to.emit(v, "Paid");
-    await v.withdraw(90);
-    expect(await v.balance()).to.equal(0);
-    expect(await t.balanceOf(t.target)).to.equal(10);
-    await expect(t.transferFrom(t.target, owner.address, 10)).to.be.revertedWith(
-      "MockERC20: insufficient allowance"
-    );
-    await rejects(v.withdraw(1), "InsufficientBalance");
+    await rejects(pay(item(t.target, 10)), "InvalidAddress");
+    expect(await v.paid(await id(item(t.target)))).to.equal(false);
+    expect(await t.balanceOf(t.target)).to.equal(0);
+    await v.withdraw(100);
+    expect(await t.balanceOf(owner.address)).to.equal(100);
   });
 
-  it("detects a treasury over-debit that still earns a Funded event", async function () {
+  it("rolls back a full vault credit when the treasury loses an extra unit", async function () {
     await t.setFault(v.target, 4);
     const before = await t.balanceOf(owner.address);
-    await expect(v.fund(10)).to.emit(v, "Funded").withArgs(owner.address, 10);
-    expect(before - (await t.balanceOf(owner.address))).to.equal(11);
-    expect(await v.balance()).to.equal(110);
+    await rejects(v.fund(10), "UnexpectedBalance");
+    expect(await t.balanceOf(owner.address)).to.equal(before);
+    expect(await v.balance()).to.equal(100);
   });
 
   it("accounts for direct deposits outside vault events and rolls back faulty transfers", async function () {
     const direct = await (await t.transfer(v.target, 7)).wait();
     expect(logs(v, direct)).to.deep.equal([]);
     for (const fault of [1, 2, 3, 4]) {
-      if (fault !== 4) {
-        await t.setFault(v.target, fault);
-        await rejects(v.fund(10), fault < 3 ? "TransferFromFailed" : "UnexpectedBalance");
-      }
+      await t.setFault(v.target, fault);
+      await rejects(v.fund(10), fault < 3 ? "TransferFromFailed" : "UnexpectedBalance");
       await t.setFault(owner.address, fault);
       await rejects(v.withdraw(10), fault < 3 ? "TransferFailed" : "UnexpectedBalance");
       await t.setFault(b, fault);
@@ -414,23 +409,34 @@ describe("RewardPayout independent review", function () {
     expect(await token.balanceOf(b)).to.equal(0);
   });
 
-  it("allows a callback-capable owner to pause during settlement without aborting it", async function () {
+  it("rejects owner callbacks while the token lets the batch finish", async function () {
     const [Token, Role] = reviewFactories(owner);
     const token = await Token.deploy();
     const treasury = await Role.deploy();
     const vault = await factory.deploy(token.target, treasury.target, key.address, 10, 20, 30);
-    await token.mint(vault.target, 20);
-    await token.hook(
-      treasury.target,
-      treasury.interface.encodeFunctionData("invoke", [
-        vault.target,
-        vault.interface.encodeFunctionData("pause"),
-      ])
-    );
-    const receipt = await (await vault.connect(key).pay([item(a, 10), item(b, 10)])).wait();
-    expect(logs(vault, receipt).map((e) => e.name)).to.deep.equal(["PauseToggled", "Paid", "Paid"]);
-    expect(await vault.emergencyPaused()).to.equal(true);
+    await token.mint(vault.target, 8);
+    const pause = vault.interface.encodeFunctionData("pause");
+    const calls = [
+      pause,
+      vault.interface.encodeFunctionData("unpause"),
+      vault.interface.encodeFunctionData("setPayoutKey", [other.address]),
+      vault.interface.encodeFunctionData("setCaps", [0, 0, 0]),
+    ];
+    for (const [i, data] of calls.entries()) {
+      await token.hook(
+        treasury.target,
+        treasury.interface.encodeFunctionData("invoke", [vault.target, data])
+      );
+      const batch = [item(a, 1, 0, i + 1), item(b, 1, 0, i + 1)];
+      const receipt = await (await vault.connect(key).pay(batch)).wait();
+      expect(await token.failure()).to.equal(
+        vault.interface.getError("ReentrancyGuardReentrantCall").selector
+      );
+      expect(logs(vault, receipt).map((e) => e.name)).to.deep.equal(["Paid", "Paid"]);
+    }
+    expect(await vault.emergencyPaused()).to.equal(false);
     expect(await vault.balance()).to.equal(0);
+    await treasury.invoke(vault.target, pause);
     await expect(vault.connect(key).pay([item(c)])).to.be.revertedWithCustomError(vault, "Paused");
   });
 
@@ -558,6 +564,8 @@ describe("RewardPayout offline deployment review", function () {
       args.slice(1),
       [...args, "--deploy=true"],
       [...args, "--deploy", "extra"],
+      [...args, "--local-test-chain"],
+      [...args, "--deploy", "--local-test-chain", "extra"],
       [...args.slice(0, 5), String(MAX + 1n), "--deploy"],
       [...args.slice(0, 5), "-1"],
       [ZERO, ...args.slice(1)],
@@ -580,15 +588,31 @@ describe("RewardPayout offline deployment review", function () {
     expect(r.code).to.equal(1);
     expect(r.calls).to.deep.equal(["provider", "network", "wallet", "send", "destroy"]);
   });
-  it("matches printed constructor data byte for byte but accepts a consistently wrong network", async function () {
+  it("pins the network before signing and matches printed constructor data byte for byte", async function () {
     const dry = JSON.parse((await run(args)).output[0]);
-    for (const chain of [125n, 1n]) {
-      const r = await run([...args, "--deploy"], chain, String(chain));
+    expect(dry.expectedChainId).to.equal(125);
+    const deploy = [...args, "--deploy"];
+    const local = [...deploy, "--local-test-chain"];
+    for (const [argv, chain] of [
+      [deploy, 1n],
+      [deploy, 31337n],
+      [local, 1n],
+      [local, 125n],
+    ]) {
+      const r = await run(argv, chain, String(chain));
+      expect(r.code).to.equal(1);
+      expect(r.calls).to.deep.equal(["provider", "network", "destroy"]);
+    }
+    for (const [argv, chain] of [
+      [deploy, 125n],
+      [local, 31337n],
+    ]) {
+      const r = await run(argv, chain, String(chain));
       expect(r.code).to.equal(0);
       expect(r.calls).to.deep.equal(["provider", "network", "wallet", "send", "destroy"]);
       expect(r.sent.chainId).to.equal(chain);
       const plan = JSON.parse(r.output[0]);
-      expect(plan).to.deep.equal({ ...dry, mode: "deploy" });
+      expect(plan).to.deep.equal({ ...dry, mode: "deploy", expectedChainId: Number(chain) });
       const encoded = ethers.AbiCoder.defaultAbiCoder().encode(
         ["address", "address", "address", "uint256", "uint256", "uint256"],
         plan.constructorArguments
