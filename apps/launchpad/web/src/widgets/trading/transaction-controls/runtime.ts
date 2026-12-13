@@ -1,3 +1,4 @@
+import { canReadPrice, maxAge, onPriceVisibility, priceUnavailable, renewAfter, retryPriceRead } from './quote-refresh';
 import { cachedPermit, forgetPermit, permitValue, permitRouterAbi, readPermit, signPermit } from './permit';
 import { BatchFailed, checkAtomic, loadBatch, type BatchRecord, approvalCall, sendAtomic, sendOrder, batchOptions, withOrderGas } from "./order-wallet";
 import { getAddress, maxUint256, encodeFunctionData, erc20Abi, type Hash } from 'viem';
@@ -86,6 +87,10 @@ export class TradeJourney {
   private readonly listeners = new Set<() => void>();
   private context?: TradeContext;
   private quoteTimer?: ReturnType<typeof setTimeout>;
+  private ageTimer?: ReturnType<typeof setTimeout>;
+  private refreshAfterSigning = false;
+  private stopRead?: () => void;
+  private readonly stopVisibility: () => void;
   private closed = false;
   private readonly closing = new AbortController();
   private _state: JourneyState = { signing: false, attempts: [] };
@@ -104,6 +109,11 @@ export class TradeJourney {
     private readonly observe?: (observation: JourneyObservation) => void
   ) {
     this.store = new PendingAttemptStore(storage, account);
+    this.stopVisibility = onPriceVisibility(() => {
+      if (!this.context || this.state.signing) return;
+      this.stopQuote();
+      if (canReadPrice()) this.requote();
+    });
     this.recovery = new ReceiptRecoveryScheduler((attempt, signal) =>
       provider.readReceipt(attempt, signal)
     );
@@ -176,16 +186,25 @@ export class TradeJourney {
   }
   private patch(change: Partial<JourneyState>) {
     if (this.closed) return;
+    // The signing path checks the exact object the user reviewed. A refresh
+    // must never replace it between simulation and wallet dispatch.
+    if (change.signing) this.stopQuote();
     this._state = { ...this._state, ...change };
+    if (change.signing === false) {
+      if (this.refreshAfterSigning) {
+        this.refreshAfterSigning = false;
+        this.requote();
+      } else if (this.state.quote || this.state.quoteStatus === 'requesting') this.scheduleQuote(this.state.quote);
+    }
     for (const listener of this.listeners) listener();
   }
   selectPreset(context: TradeContext) {
     const quote = this.provider.takePreset(context);
     if (!quote) return;
-    clearTimeout(this.quoteTimer);
-    this.requests.cancel();
+    this.stopQuote();
     this.context = Object.freeze({ ...context });
     this.patch({ quote, quoteStatus: 'executable', quoteError: undefined });
+    this.scheduleQuote(quote);
     return quote;
   }
   setContext(context?: TradeContext) {
@@ -193,8 +212,7 @@ export class TradeJourney {
     const previous = this.context ? contextKey(this.context) : undefined;
     if (next === previous) return;
     this.context = context ? Object.freeze({ ...context }) : undefined;
-    clearTimeout(this.quoteTimer);
-    this.requests.cancel();
+    this.stopQuote();
     this.patch({
       quote: undefined,
       staleQuote: this._state.quote ?? this._state.staleQuote,
@@ -203,44 +221,65 @@ export class TradeJourney {
       quoteError: undefined,
     });
     if (!context || context.inputRaw <= 0n) return;
-    const requested = this.context;
-    this.quoteTimer = setTimeout(() => {
-      void this.requests
-        .request(context, (signal) => {
-          this.observe?.({
-            kind: 'quote_start',
-            at: Date.now(),
-            monotonicMs: performance.now(),
-            contextKey: next,
-          });
-          return this.provider.readQuote(context, signal);
-        })
-        .then((quote) => {
-          this.observe?.({
-            kind: 'quote_end',
-            at: Date.now(),
-            monotonicMs: performance.now(),
-            contextKey: next,
-            quoteId: quote?.quoteId,
-            blockHeight: quote?.blockHeight.toString(),
-          });
-          if (!this.closed && this.context === requested)
-            this.patch({ quote, quoteStatus: quote ? 'executable' : 'stale' });
-        })
-        .catch((error) => {
-          if (!this.closed && this.context === requested)
-            this.patch({
-              quote: undefined,
-              quoteStatus: 'unavailable',
-              quoteError: failureReason(error),
-            });
-        });
-    }, 0);
+    this.scheduleQuote();
+  }
+  private stopQuote() {
+    clearTimeout(this.quoteTimer);
+    clearTimeout(this.ageTimer);
+    this.stopRead?.();
+    this.stopRead = undefined;
+    this.requests.cancel();
+  }
+  private scheduleQuote(quote?: QuoteEnvelope, immediate = false) {
+    this.stopQuote();
+    if (this.closed || !this.context || this.state.signing || !canReadPrice()) return;
+    const age = quote ? Date.now() - quote.quotedAt : 0;
+    if (quote) {
+      this.ageTimer = setTimeout(() => {
+        if (this.state.quote === quote)
+          this.patch({ quote: undefined, quoteStatus: 'requesting' });
+      }, Math.max(0, maxAge - age));
+    }
+    this.quoteTimer = setTimeout(() => this.readPrice(), quote && !immediate ? Math.max(0, renewAfter - age) : 0);
+  }
+  private readPrice() {
+    const context = this.context;
+    if (!context || this.closed || this.state.signing || !canReadPrice()) return;
+    const key = contextKey(context);
+    this.stopRead = retryPriceRead(async signal => {
+      this.observe?.({ kind: 'quote_start', at: Date.now(), monotonicMs: performance.now(), contextKey: key });
+      const quote = await this.requests.request(context, () => this.provider.readQuote(context, signal));
+      this.observe?.({
+        kind: 'quote_end', at: Date.now(), monotonicMs: performance.now(), contextKey: key,
+        quoteId: quote?.quoteId, blockHeight: quote?.blockHeight.toString(),
+      });
+      if (!quote || Date.now() - quote.quotedAt >= maxAge) throw new Error('Invalid quote');
+      return quote;
+    }, quote => {
+      this.patch({ quote, quoteStatus: 'executable', staleQuote: undefined, staleQuoteReason: undefined, quoteError: undefined });
+      this.scheduleQuote(quote);
+    }, () => {
+      clearTimeout(this.ageTimer);
+      this.patch({ quote: undefined, staleQuote: undefined, quoteStatus: 'unavailable', quoteError: priceUnavailable });
+    });
   }
   requote() {
-    const current = this.context;
-    this.context = undefined;
-    this.setContext(current);
+    if (!this.context || this.closed) return;
+    if (this.state.signing) {
+      this.refreshAfterSigning = true;
+      return;
+    }
+    const quote = this.state.quote;
+    if (quote && Date.now() - quote.quotedAt < maxAge) {
+      this.scheduleQuote(quote, true);
+      return;
+    }
+    this.patch({
+      quote: undefined, quoteStatus: 'requesting', quoteError: undefined,
+      staleQuote: quote && Date.now() >= quote.expiresAt ? quote : undefined,
+      staleQuoteReason: undefined,
+    });
+    this.scheduleQuote();
   }
   private assertContext(context: TradeContext, scope: AccountScope) {
     if (
@@ -870,8 +909,8 @@ export class TradeJourney {
   close() {
     this.closed = true;
     this.closing.abort();
-    clearTimeout(this.quoteTimer);
-    this.requests.cancel();
+    this.stopVisibility();
+    this.stopQuote();
     this.recovery.close();
     this.watchStops.clear();
     this.listeners.clear();
