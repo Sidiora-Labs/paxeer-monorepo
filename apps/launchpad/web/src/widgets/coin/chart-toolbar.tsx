@@ -80,14 +80,18 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
   // The retry follows the connection: offered while the stream is not live, unless the chart is closed or waits for a first trade.
   const canRetry = !quiet && !waitingForTrades && !streamLive && freshness.connectionStatus !== 'closed';
 
+  // The disabled MCap explanation adds one more touch target beside the retry.
+  const compactRetry = mcapDisabled && canRetry;
+
   return (
-    <div data-chart-toolbar className={cn('coin-chart-toolbar relative flex min-h-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-canvas px-3 py-2', className)}>
-      <div data-chart-controls className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap *:shrink-0">
-        <div className="flex shrink-0 flex-nowrap items-center gap-1">
-          <SegmentedControl label="Candle interval" options={segments} value={interval} onChange={onIntervalChange} shape="sm" />
+    <div data-chart-toolbar className={cn('coin-chart-toolbar relative flex min-h-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-canvas px-3 py-2 max-sm:gap-1 max-sm:px-1 max-sm:py-0 max-sm:[&_[role=radio]]:px-1', compactRetry && 'max-xs:gap-x-0 max-xs:px-0 max-xs:[&_[role=radio]]:px-0', className)}>
+      <div data-chart-controls className="max-sm:contents flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap *:shrink-0">
+        <div className="flex basis-full items-center justify-between gap-1 sm:contents">
+          <SegmentedControl className="shrink-0" label="Candle interval" options={segments} value={interval} onChange={onIntervalChange} shape="sm" />
+          {markers && markerActors.length > 0 ? <AvatarStack className="min-w-0 sm:order-last max-sm:[&>*:not(:last-child)]:min-w-0" items={markerActors.map(actor => ({ src: actor.avatarUrl, name: actor.name }))} size="xs" max={5} surface={1} label={`${markerActors.length} ${markerActors.length === 1 ? 'trader' : 'traders'} marked on the chart`} /> : null}
         </div>
 
-        <div className="flex shrink-0 flex-nowrap items-center gap-1">
+        <div className="flex shrink-0 flex-nowrap items-center gap-1 max-xs:gap-0">
           <SegmentedControl<ChartMode>
             label="Chart value"
             options={[{ value: 'price', label: 'Price' }, { value: 'mcap', label: 'MCap', disabled: mcapDisabled }]}
@@ -116,16 +120,15 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
             { id: 'currency', group: 'Currency', label: 'USDL', selected: true },
           ]}
         />
-        {markers && markerActors.length > 0 ? <AvatarStack items={markerActors.map(actor => ({ src: actor.avatarUrl, name: actor.name }))} size="xs" max={5} surface={1} label={`${markerActors.length} ${markerActors.length === 1 ? 'trader' : 'traders'} marked on the chart`} /> : null}
       </div>
 
       {/*
-        The status takes the room its label and retry need (its block line counts for nothing) and grows into
-        what the controls leave: the block line ends in an ellipsis and keeps its full text in its title.
+        On phones the controls share the outer flex lines. Intervals take the first line,
+        leaving the status to fill the space beside the value toggle and options on the second.
       */}
-      <div role="status" aria-live="polite" className="flex min-w-0 shrink! grow basis-[min-content] flex-nowrap items-center justify-end gap-2 whitespace-nowrap text-xs text-text-faint">
-        {!quiet ? <span className={cn('inline-flex shrink-0 items-center gap-1.5', live && 'text-success')}>
-          <span aria-hidden="true" className={cn('size-1.5 rounded-pill', live ? 'bg-success' : !waitingForTrades && freshness.connectionStatus === 'offline' ? 'bg-danger' : 'bg-text-faint')} />
+      <div role="status" aria-live="polite" className="flex min-w-0 shrink! grow basis-[min-content] max-sm:basis-0 max-md:gap-1 max-md:whitespace-normal flex-nowrap items-center justify-end gap-2 whitespace-nowrap text-xs text-text-faint">
+        {!quiet ? <span className={cn('inline-flex shrink-0 items-center gap-1.5 max-md:shrink max-md:gap-1 max-md:leading-tight', compactRetry && 'max-xs:leading-3', live && 'text-success')}>
+          <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-pill', live ? 'bg-success' : !waitingForTrades && freshness.connectionStatus === 'offline' ? 'bg-danger' : 'bg-text-faint')} />
           {waitingForTrades ? 'Waiting for trades' : asOf !== null ? (
             <span data-freshness-label className="text-text-muted">Data as of <time dateTime={asOf}>{dataAsOfTime(asOf)}</time></span>
           ) : (
@@ -133,14 +136,14 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
           )}
         </span> : null}
         {freshness.lastSourceHeight !== null ? (
-          <span className="hidden w-0 min-w-0 max-w-fit grow sm:flex">
+          <span className="hidden w-0 min-w-0 max-w-fit grow sm:flex sm:max-md:basis-1/4">
             <span data-numeric title={`Last update at block ${freshness.lastSourceHeight}`} className="hidden min-w-0 truncate tabular-nums xl:inline">Last update at block {freshness.lastSourceHeight}</span>
             <span data-numeric title={`Last update at block ${freshness.lastSourceHeight}`} className="hidden min-w-0 truncate tabular-nums sm:inline xl:hidden">Block {freshness.lastSourceHeight}</span>
           </span>
         ) : null}
         {!waitingForTrades && freshness.lagReason ? <span className="sr-only">{humanErrorText(freshness.lagReason, 'Live updates are paused')}</span> : null}
         {/* Not offered, the retry keeps its element but takes no room; offered, it keeps its full label. */}
-        <Button variant="ghost" size="sm" onClick={onRetry} inert={!canRetry} aria-hidden={!canRetry} className={cn('max-w-none shrink-0', !canRetry && 'invisible hidden')}>Try again</Button>
+        <Button variant="ghost" size="sm" onClick={onRetry} inert={!canRetry} aria-hidden={!canRetry} className={cn('max-w-none shrink-0 max-md:px-1 max-md:text-xs', compactRetry && 'max-xs:w-11 max-xs:px-0 max-xs:*:whitespace-normal', !canRetry && 'invisible hidden')}>Try again</Button>
       </div>
     </div>
   );

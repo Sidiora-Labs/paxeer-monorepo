@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chromium, type Browser } from 'playwright';
+import { chromium, webkit, type Browser } from 'playwright';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ChartFreshness } from '@/widgets/trading/udf-datafeed';
@@ -76,6 +76,64 @@ async function measure(markup: string, viewport: number, column: number) {
     await page.close();
   }
 }
+
+const stale = { stale: true, staleSourceTime: SOURCE_TIME };
+const states = [
+  ['live', {}],
+  ['paused', { freshness: feed('offline') }],
+  ['stale', stale],
+  ['retry', { freshness: feed('degraded') }],
+  ['stale with retry', { ...stale, freshness: feed('offline') }],
+  ['phone with MCap explanation', { ...stale, freshness: feed('offline'), mcapDisabledReason: 'Supply unavailable' }],
+] as const;
+
+it.each([['Chromium', chromium], ['WebKit', webkit]] as const)('keeps the status beside touch controls in %s', async (_, engine) => {
+  const markup = states.map(([, overrides]) => renderToStaticMarkup(<ChartToolbar {...props(overrides)} />)).join('');
+  const css = await toolbarStyles(markup);
+  const instance = engine === chromium ? browser : await engine.launch();
+  const page = await instance.newPage();
+  try {
+    // Allow for the market column's gutters.
+    await page.setContent(`<!doctype html><style>${css}</style><main style="margin-inline:9px">${markup}</main>`);
+    for (const width of [320, 360, 390, 430, 640]) {
+      await page.setViewportSize({ width, height: 1000 });
+      const measurements = await page.locator('[data-chart-toolbar]').evaluateAll(toolbars => toolbars.map(toolbar => {
+        const row = toolbar.getBoundingClientRect();
+        const buttons = [...toolbar.querySelectorAll('button, [role="img"][tabindex]')].filter(button => button.getBoundingClientRect().width);
+        const label = toolbar.querySelector('[data-freshness-label]')!;
+        const block = [...toolbar.querySelectorAll('[data-numeric]')].find(node => node.getBoundingClientRect().width > 0);
+        const boxes = [...buttons, label.parentElement!, ...(block ? [block] : [])].map(node => node.getBoundingClientRect());
+        const centers = boxes.map(box => Math.round(box.top + box.height / 2));
+        return {
+          height: row.height, rows: new Set(centers).size,
+          count: buttons.length,
+          touch: boxes.slice(0, buttons.length).every(box => box.height >= 44 && box.width >= 44),
+          inside: boxes.every(box => box.left >= row.left && box.right <= row.right && box.top >= row.top && box.bottom <= row.bottom),
+          overlap: boxes.some((a, i) => boxes.slice(i + 1).some(b =>
+            a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)),
+          clipped: [label, ...buttons, ...toolbar.querySelectorAll('[role="status"] button span')].some(node => node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1),
+          statusBesideControls: centers.slice(0, 8).includes(centers[buttons.length]),
+          block: Boolean(block),
+        };
+      }));
+      for (const [index, seen] of measurements.entries()) {
+        const [state, overrides] = states[index];
+        const hasInfo = 'mcapDisabledReason' in overrides;
+        if (hasInfo && width >= 640) continue;
+        const where = `${engine.name()} ${width}px ${state}`;
+        expect(seen.height, where).toBeLessThanOrEqual(100);
+        expect(seen.rows, where).toBeLessThanOrEqual(width < 640 ? 2 : 1);
+        expect(seen, where).toMatchObject({
+          count: 8 + Number('freshness' in overrides) + Number(hasInfo),
+          touch: true, inside: true, overlap: false, clipped: false, statusBesideControls: true, block: width >= 640,
+        });
+      }
+    }
+  } finally {
+    await page.close();
+    if (instance !== browser) await instance.close();
+  }
+}, 120_000);
 
 // The chart column the market layout gives at each viewport (collapsed and expanded rail at 1440, the
 // column measured with the row scrolling by 29 px), and a tight phone column.
