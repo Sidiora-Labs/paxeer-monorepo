@@ -45,6 +45,7 @@ const metadata = {
   [v2Reads.pools.realToken]: { token_address: v2Reads.pools.realToken, name: 'Chaotic Rocket', symbol: 'CHAROC', images: { logo: null } },
   ['0x' + '3'.repeat(40)]: { token_address: '0x' + '3'.repeat(40), name: 'Lil Black Bull', symbol: 'LILAN', images: { logo: null } },
 };
+let statsGate = Promise.resolve();
 const server = createServer((request, response) => {
   const path = request.url ?? '';
   const chunks: Buffer[] = [];
@@ -70,6 +71,7 @@ const server = createServer((request, response) => {
       response.end(JSON.stringify(body));
     };
     if (ranking === 'new') void newestGate.then(respond);
+    else if (path === '/v2/pools/stats:batch') void statsGate.then(respond);
     else respond();
   });
 });
@@ -171,6 +173,19 @@ async function trendingHeaders() {
   for (const close of cleanup.splice(0).reverse()) await close();
   return cells;
 }
+
+test('renders ranked coins while the stats batch is still pending', { timeout: 15000 }, async () => {
+  configure({ trending: [poolB] });
+  let release!: () => void;
+  statsGate = new Promise<void>(resolve => { release = resolve; });
+  try {
+    const host = await mount();
+    await waitFor(() => shownRows(host) === 1);
+  } finally {
+    release();
+    statsGate = Promise.resolve();
+  }
+});
 
 async function exploreTrendingFallsBackToNewest() {
   const expectedHeaders = await trendingHeaders();

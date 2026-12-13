@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CapabilityUnavailableError, HttpError, type SdkClient, type V2ContractTypes } from '@kindle/sdk';
 import { metadataApiUrl } from '@/core/sdk-config';
 import recording from '@/widgets/my-token/creator-metadata.recording.json';
@@ -170,4 +170,18 @@ describe('searchEntities coin projection', () => {
   it('filters a full token address and returns one token entity', search_token_address_returns_one_coin);
   it('matches by token address and preserves metadata held by a pool', search_shared_token_keeps_pool_metadata);
   it('merges linked pool and token matches at the earliest position', search_linked_matches_merge_at_first_position);
+});
+
+it('retains the verified pool link and label when optional metadata is offline', async () => {
+  const match = { kind: 'pool', label: 'Chain label', tokenAddress: alphaToken, poolAddress: alphaPool };
+  const client = {
+    requestV2: async (path: string) => ({ data: { items: path.includes('type=pool') ? [match] : [] } }),
+  } as unknown as SdkClient;
+  vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+  try {
+    const rows = await searchEntities('Chain', new AbortController().signal, client);
+    expect(rows).toMatchObject([{ name: 'Chain label', pool_address: alphaPool, images: { logo: null } }]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -82,7 +82,8 @@ function ExplorePage() {
     );
   }
 
-  const loading = !rankingFailed && (data.loading || data.enrichmentPending || newestWaiting);
+  // Ranked rows already have stable pool links while prices and metadata load.
+  const loading = !rankingFailed && (data.loading || newestWaiting);
   const body = (
     <ExploreView
       rows={rankingFailed ? [] : data.rows}

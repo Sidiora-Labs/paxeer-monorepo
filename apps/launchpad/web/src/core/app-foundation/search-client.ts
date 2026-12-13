@@ -28,7 +28,18 @@ export function searchClient(): SdkClient {
 async function searchMetadataBatch(tokens: string[], signal: AbortSignal): Promise<Record<string, TokenMetadata | null>> {
   if (!tokens.length) return {};
   if (tokens.length > 20) throw new RangeError('Search metadata exceeds20 entities');
-  const response = await fetch(metadataApiUrl('/metadata/batch?addresses=' + encodeURIComponent(tokens.join(','))), { signal, credentials: 'omit', redirect: 'error' });
+  const url = metadataApiUrl('/metadata/batch?addresses=' + encodeURIComponent(tokens.join(',')));
+  // Search already supplies the identity and label. Only transport failures
+  // may omit enrichment; malformed metadata must still fail validation.
+  let response: Response;
+  try {
+    response = await fetch(url, { signal, credentials: 'omit', redirect: 'error' });
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof TypeError) return {};
+    throw error;
+  }
+  if (response.status >= 500) return {};
   if (!response.ok || !response.body || !response.headers.get('content-type')?.toLowerCase().includes('application/json')) throw new Error('Search metadata is unavailable.');
   const reader = response.body.getReader(); const parts: Uint8Array[] = []; let size = 0;
   try { for (;;) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > 1048576) throw new RangeError('Search metadata response exceeds1MiB'); parts.push(value); } }
