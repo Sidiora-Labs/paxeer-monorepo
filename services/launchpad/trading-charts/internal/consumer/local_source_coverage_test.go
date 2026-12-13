@@ -14,6 +14,7 @@ import (
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/chainread"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/consumerhealth"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/engine"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/internaltest"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
@@ -284,6 +285,28 @@ func TestSourceVerifiedConsumerFromLocalCanonicalChain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The trailing carry in a dense response exposes the pool clock even
+	// when a sweep changes completeness without rewriting the trade bar.
+	minute, err := engine.BucketStart(chain.headers[last].Time, "1m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cached uint64
+	checkRefetch := func(t *testing.T, wantGap bool) {
+		t.Helper()
+		bars, err := engine.ReadSeries(ctx, exact, fills[0].PoolAddress, "1m", minute+60, minute+120, true)
+		if err != nil || len(bars) != 1 || !bars[0].Synthetic {
+			t.Fatalf("dense clock probe returned %d bars: %v", len(bars), err)
+		}
+		bar := bars[0]
+		if bar.DisplayRevision <= cached {
+			t.Fatalf("stale client would miss refetch: cached %d, received %d", cached, bar.DisplayRevision)
+		}
+		if (bar.CompletenessStatus == "backfill_incomplete") != wantGap {
+			t.Fatalf("revision %d: completeness %q, want gap %t", bar.DisplayRevision, bar.CompletenessStatus, wantGap)
+		}
+		cached = bar.DisplayRevision
+	}
 	consumed := 0
 	for consumed < len(wires) {
 		for _, message := range faultFetch(t, ctx, reader) {
@@ -291,6 +314,7 @@ func TestSourceVerifiedConsumerFromLocalCanonicalChain(t *testing.T) {
 				t.Fatalf("source verified delivery %d: %v", consumed, err)
 			}
 			consumed++
+			checkRefetch(t, consumed < len(wires))
 		}
 	}
 	if snapshot := consumer.Progress.Snapshot(); snapshot.LastSuccess.IsZero() || snapshot.ConsecutiveFailures != 0 || snapshot.RetryPartitions != 0 {
@@ -344,6 +368,7 @@ func TestSourceVerifiedConsumerFromLocalCanonicalChain(t *testing.T) {
 	if err = consumer.RefreshCompleteness(ctx, publications[len(publications)-1]); err != nil {
 		t.Fatalf("refresh committed canonical pool: %v", err)
 	}
+	checkRefetch(t, false)
 	if err = pool.QueryRow(ctx, `SELECT watermark_height FROM candles.chart_series_clock WHERE chain_id='125' AND pool=$1`, fills[0].PoolAddress).Scan(&watermark); err != nil || watermark != int(last) {
 		t.Fatalf("refreshed series watermark: %d, %v", watermark, err)
 	}
@@ -411,10 +436,21 @@ func TestSourceVerifiedConsumerFromLocalCanonicalChain(t *testing.T) {
 			}
 		})
 	}
-	next, err := consumer.refreshCompletenessBatch(ctx, "", completenessBatchSize)
-	if err != nil || next != "" {
-		t.Fatalf("committed pool sweep cursor: %q, %v", next, err)
-	}
+	t.Run("refetch after delivery gap closes without another fill", func(t *testing.T) {
+		sweep := func() {
+			t.Helper()
+			if next, err := consumer.refreshCompletenessBatch(ctx, "", completenessBatchSize); err != nil || next != "" {
+				t.Fatalf("committed pool sweep cursor: %q, %v", next, err)
+			}
+		}
+		sweep()
+		checkRefetch(t, true)
+		if err := exact.RecordAttemptResult(ctx, "charts", "reprocess_local", publicationIDs[0], "committed", true); err != nil {
+			t.Fatal(err)
+		}
+		sweep()
+		checkRefetch(t, false)
+	})
 	bootstrap := sourceBootstrapper{config: reprocessConfig}
 	for _, tc := range []struct {
 		name, sql string
