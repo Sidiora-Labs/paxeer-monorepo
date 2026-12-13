@@ -585,6 +585,12 @@ func (app *BaseApp) ApplySnapshotChunk(context context.Context, req *abci.Reques
 			if app.interBlockCache != nil {
 				app.interBlockCache.Reset()
 			}
+			if app.loadVersionHandler != nil {
+				if err := app.loadVersionHandler(); err != nil {
+					logger.Error("failed to load restored version", "err", err)
+					return &abci.ResponseApplySnapshotChunk{Result: abci.ResponseApplySnapshotChunk_ABORT}, nil
+				}
+			}
 		}
 		return &abci.ResponseApplySnapshotChunk{Result: abci.ResponseApplySnapshotChunk_ACCEPT}, nil
 
