@@ -121,6 +121,8 @@ func (a *BaselineAuthority) observeSourceLease(ctx context.Context, tx pgx.Tx) (
 // This must be the last statement before commit or rollback. Give the
 // indexer priority on acquisition. Restore the previous wait policy and
 // arm an idle-client guard only when the lock function returns a row.
+// SHARE permits canonical commits. Eight idle seconds leave twelve of the
+// twenty seconds between scheduled renewal and expiry for retries.
 // Neither statement execution nor transaction age gets a new deadline.
 func (a *BaselineAuthority) sourceLease(ctx context.Context, tx pgx.Tx) (string, int64, error) {
 	var previous string
@@ -129,7 +131,7 @@ func (a *BaselineAuthority) sourceLease(ctx context.Context, tx pgx.Tx) (string,
 	}
 	var owner string
 	var epoch int64
-	err := tx.QueryRow(ctx, `SELECT owner_instance,fence_token,set_config('lock_timeout',$2,true),set_config('idle_in_transaction_session_timeout','60ms',true) FROM indexer.lock_ingest_lease_v1($1)`, a.sourceStream, previous).Scan(&owner, &epoch, nil, nil)
+	err := tx.QueryRow(ctx, `SELECT owner_instance,fence_token,set_config('lock_timeout',$2,true),set_config('idle_in_transaction_session_timeout','8s',true) FROM indexer.lock_ingest_lease_v1($1)`, a.sourceStream, previous).Scan(&owner, &epoch, nil, nil)
 	var pgErr *pgconn.PgError
 	if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &pgErr) && pgErr.Code == "55P03" {
 		return "", 0, delivery.ErrLease

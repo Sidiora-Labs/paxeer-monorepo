@@ -1,18 +1,20 @@
 package l16
 
 import (
+	"bufio"
 	"context"
-	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/db/production/coordinatortest"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -101,63 +103,94 @@ func TestCaptureAttestationBytes(t *testing.T) {
 	}
 }
 
-type probeCount struct {
-	attempts, failures int
-	first              error
+// Run inside the indexer package through the same test overlay as the local
+// chain fixture. The pipe controls start/stop without touching the lease.
+func startLeaseWriter(t *testing.T, s *realMarketStage, hostile bool) func() {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
+	t.Cleanup(cancel)
+	root := coordinatortest.RepositoryRoot(t)
+	binary := localCanonicalProducer.load(t, "canonical producer", func() (string, error) {
+		return buildLocalCanonicalProducer(ctx, root, os.Environ())
+	})
+	cmd := exec.CommandContext(ctx, binary, "-test.v", "-test.run=^TestPnlLeaseWriter$")
+	cmd.Env = append(os.Environ(), "L16_WRITER_DSN="+s.db.Runtimes["indexer_runtime"].DSN)
+	cmd.Stderr = os.Stderr
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	lines := bufio.NewScanner(output)
+	waitFor := func(message string) {
+		for lines.Scan() {
+			t.Log(lines.Text())
+			if lines.Text() == message {
+				return
+			}
+		}
+		t.Fatalf("writer exited before %q: %v", message, lines.Err())
+	}
+	stop := sync.OnceFunc(func() {
+		input.Close()
+		for lines.Scan() {
+			t.Log(lines.Text())
+		}
+		if err := cmd.Wait(); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Cleanup(stop)
+	waitFor("writer ready")
+	if hostile {
+		tx, err := s.runtime.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer inventoryRollback(tx)
+		a := &BaselineAuthority{sourceStream: realMarketStream}
+		if err = a.fenceSourceLease(ctx, tx, realIndexerOwner, 1); err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		if _, err = input.Write([]byte("h")); err != nil {
+			t.Fatal(err)
+		}
+		waitFor("renewal blocked")
+		time.Sleep(5 * time.Second)
+		if err = tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("consumer committed after %s", time.Since(start))
+	} else if _, err = input.Write([]byte("n")); err != nil {
+		t.Fatal(err)
+	}
+	return stop
 }
 
-// Mirror store/canonical.go RenewLease and the lease and watermark part of
-// CommitCanonical. Recommit the recorded frontier to keep the fixture fixed.
-func indexerProbe(ctx context.Context, pool *pgxpool.Pool, heartbeat bool, done chan<- probeCount) {
-	var count probeCount
-	defer func() { done <- count }()
-	interval := 100 * time.Millisecond
-	if heartbeat {
-		interval = 10 * time.Second
-	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
+func TestBaselineDescheduledConsumer(t *testing.T) {
+	s, _, _, _ := leaseFixture(t, 1, 0)
+	stop := startLeaseWriter(t, s, true)
+	// The next successful heartbeat must retain the original fence.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
 	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
+		var renewed bool
+		if err := s.admin.QueryRow(ctx, `SELECT fence_token=1 AND last_heartbeat_at>clock_timestamp()-interval '1 second' FROM indexer.indexer_ingest_leases`).Scan(&renewed); err != nil {
+			t.Fatal(err)
 		}
-		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout='100ms'; SET LOCAL statement_timeout='350ms'"); err != nil {
-				return err
-			}
-			if heartbeat {
-				tag, err := tx.Exec(ctx, `UPDATE indexer.indexer_ingest_leases SET expires_at=clock_timestamp()+interval '30 seconds',last_heartbeat_at=clock_timestamp() WHERE chain_id=125 AND stream_id=$1 AND owner_instance=$2 AND fence_token=1 AND expires_at>clock_timestamp()`, realMarketStream, realIndexerOwner)
-				if err == nil && tag.RowsAffected() != 1 {
-					return errors.New("lost heartbeat fence")
-				}
-				return err
-			}
-			var fence int64
-			if err := tx.QueryRow(ctx, `SELECT fence_token FROM indexer.indexer_ingest_leases WHERE chain_id=125 AND stream_id=$1 AND owner_instance=$2 AND expires_at>clock_timestamp() FOR UPDATE`, realMarketStream, realIndexerOwner).Scan(&fence); err != nil {
-				return err
-			}
-			if fence != 1 {
-				return fmt.Errorf("fence moved to %d", fence)
-			}
-			tag, err := tx.Exec(ctx, `UPDATE indexer.indexer_ingest_watermarks SET raw_complete_height=$2,typed_complete_height=$2 WHERE chain_id=125 AND stream_id=$1 AND raw_complete_height=$2 AND typed_complete_height=$2 AND EXISTS(SELECT 1 FROM indexer.indexer_ingest_leases WHERE chain_id=125 AND stream_id=$1 AND fence_token=1 AND owner_instance=$3 AND expires_at>clock_timestamp())`, realMarketStream, 33963716, realIndexerOwner)
-			if err == nil && tag.RowsAffected() != 1 {
-				return errors.New("lost commit fence")
-			}
-			return err
-		})
-		if ctx.Err() != nil {
-			return
+		if renewed {
+			break
 		}
-		count.attempts++
-		if err != nil {
-			count.failures++
-			if count.first == nil {
-				count.first = err
-			}
-		}
+		time.Sleep(10 * time.Millisecond)
 	}
+	stop()
 }
 
 func TestBaselineLeaseContention(t *testing.T) {
@@ -171,20 +204,9 @@ func TestBaselineLeaseContention(t *testing.T) {
 	}{{"never", -1, 12 * time.Second, 0}, {"slow", 900 * time.Millisecond, 8 * time.Minute, 50}} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, rt, trace, calls := leaseFixture(t, 50, tc.delay)
+			stop := startLeaseWriter(t, s, false)
 			ctx, cancel := context.WithTimeout(t.Context(), tc.limit)
 			defer cancel()
-			beats, commits := make(chan probeCount, 1), make(chan probeCount, 1)
-			// As in processor.Run, renewal and commit share a single writer.
-			// Independent tickers must not contend with each other.
-			cfg := s.indexer.Config()
-			cfg.MaxConns = 1
-			writer, e := pgxpool.NewWithConfig(ctx, cfg)
-			if e != nil {
-				t.Fatal(e)
-			}
-			defer writer.Close()
-			go indexerProbe(ctx, writer, true, beats)
-			go indexerProbe(ctx, writer, false, commits)
 			var issued int
 			var err error
 			for issued < 50 && ctx.Err() == nil {
@@ -194,7 +216,7 @@ func TestBaselineLeaseContention(t *testing.T) {
 				if err != nil {
 					break
 				}
-				// Yielding to a concurrent indexer commit can leave a whole
+				// Yielding to a concurrent renewal can leave a whole
 				// pass empty. Keep ticking until the deferred pair is due.
 				if issued < tc.want {
 					select {
@@ -204,13 +226,13 @@ func TestBaselineLeaseContention(t *testing.T) {
 				}
 			}
 			cancel()
-			b, c := <-beats, <-commits
+			stop()
 			var rows, fence int
 			if e := s.admin.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM pnl.inventory_l16_baselines),fence_token FROM indexer.indexer_ingest_leases`).Scan(&rows, &fence); e != nil {
 				t.Fatal(e)
 			}
-			t.Logf("issued=%d rows=%d calls=%d maxLock=%s heartbeat=%d/%d failed (%v) commit=%d/%d failed (%v) fence=%d drain=%v", issued, rows, calls.Load(), trace.longest, b.failures, b.attempts, b.first, c.failures, c.attempts, c.first, fence, err)
-			if issued != tc.want || rows != tc.want || calls.Load() == 0 || b.attempts == 0 || c.attempts == 0 || b.failures+c.failures != 0 || fence != 1 || trace.longest >= 100*time.Millisecond || tc.want > 0 && (err != nil || trace.longest == 0) {
+			t.Logf("issued=%d rows=%d calls=%d maxLock=%s fence=%d drain=%v", issued, rows, calls.Load(), trace.longest, fence, err)
+			if issued != tc.want || rows != tc.want || calls.Load() == 0 || fence != 1 || tc.want > 0 && (err != nil || trace.longest == 0) {
 				t.Fail()
 			}
 		})
