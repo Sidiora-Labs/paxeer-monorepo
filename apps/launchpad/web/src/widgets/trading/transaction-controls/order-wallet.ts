@@ -7,15 +7,34 @@ export function approvalCall(token: Address, spender: Address, amount = maxUint2
   return { to: token, data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [spender, amount] }) };
 }
 
+// The override warms the pool and its storage before the router call.
+// Budget cold accesses and a changing pool, plus intrinsic and calldata gas.
+export function orderGas(data: Hex, execution?: bigint) {
+  const bytes = BigInt((data.length - 2) / 2);
+  return 21000n + 16n * bytes + 25000n + ((execution || 300000n) * 3n + 1n) / 2n;
+}
+
+export function withOrderGas(call: OrderCall, execution?: bigint) {
+  return { ...call, gas: numberToHex(orderGas(call.data, execution)) };
+}
+
 export async function batchMode(wallet: WalletClient, account: Address) {
+  return (await batchOptions(wallet, account))?.mode ?? false;
+}
+
+export async function batchOptions(wallet: WalletClient, account: Address) {
   try {
     const capabilities = await wallet.request({ method: 'wallet_getCapabilities', params: [account, ['0x7d']] });
-    const status = capabilities['0x7d']?.atomic?.status;
-    if (status === 'supported' || status === 'ready') return 'atomic' as const;
-    if (capabilities['0x7d']?.paxeerApprovalThenAction?.supported === true) return 'sequential' as const;
-    return false as const;
+    const chain = capabilities['0x7d'];
+    // Standard EIP-5792 and older Paxeer wallets accept only to/data here.
+    const atomic = chain?.atomic;
+    if (atomic?.status === 'supported' || atomic?.status === 'ready')
+      return { mode: 'atomic', gas: 'perCallGas' in atomic && atomic.perCallGas === true } as const;
+    const sequential = chain?.paxeerApprovalThenAction;
+    if (sequential?.supported === true)
+      return { mode: 'sequential', gas: sequential.perCallGas === true } as const;
   } catch {
-    return false as const;
+    return undefined;
   }
 }
 

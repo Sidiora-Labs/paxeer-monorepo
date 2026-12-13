@@ -16,6 +16,7 @@ import {
   type WalletClient,
 } from 'viem';
 import { permitRouterAbi } from './permit';
+import { orderGas } from './order-wallet';
 import { implementationSlot, freshProof, inspectTrade, verifySlots } from './trade-inspection';
 import { RECEIPT_LOOKUP_DEADLINE_MS } from './recovery';
 import {
@@ -241,6 +242,7 @@ export class ChainTradeProvider {
     {
       quote: QuoteEnvelope;
       minimum: bigint;
+      gas: bigint;
       deadline: bigint;
       expiresAt: number;
     }
@@ -407,6 +409,11 @@ export class ChainTradeProvider {
     const client = signal ? this.publicClient.scope({ signal }) : this.publicClient;
     // Keep msg.sender intact. Sample the head concurrently for freshness
     // checks. Only execution uses a pinned, single-block snapshot.
+    const sample = head ?? client.getBlockNumber({ cacheTime: 0 });
+    // Prepare proofs for a newly quoted head even between panel polls.
+    if (!head && signal) void sample.then(height => {
+      if (!signal.aborted) this.prepareSlots(height, signal, Date.now());
+    }, () => {});
     const [info, result, blockHeight] = await Promise.all([
       this.inspectPool(pool, signal),
       client.readContract({
@@ -417,7 +424,7 @@ export class ChainTradeProvider {
         args: [pool, context.inputRaw, context.isBuy],
         account: getAddress(context.sender),
       }),
-      head ?? client.getBlockNumber({ cacheTime: 0 }),
+      sample,
     ]).catch(error => {
       alive(signal);
       throw opticalRejection(error);
@@ -473,6 +480,7 @@ export class ChainTradeProvider {
     approval?: { to: Address; data: Hex } | 'preview',
     allowExisting = false,
     quoteHeight = 0n,
+    next?: { to: Address; data: Hex },
   ) {
     const data = this.swapData(context, minimum, deadline);
     alive(signal);
@@ -488,7 +496,7 @@ export class ChainTradeProvider {
     const slots = candidate && candidate.height >= quoteHeight ? candidate : undefined;
     this.preparedSlots = this.readySlots = undefined;
     const info = await inspectTrade(client, this.deployment, pool, {
-      context, slots,
+      context, slots, next,
       simulation: approval && approval !== 'preview' ? approval : { to: this.deployment.router, data },
     }).catch(error => {
       alive(signal);
@@ -539,6 +547,7 @@ export class ChainTradeProvider {
         feeComponents: Object.freeze([...quote.feeComponents]),
       }),
       minimum,
+      gas: info.actionGas,
       deadline,
       expiresAt: Math.min(now + 10000, quote.expiresAt),
     });
@@ -723,7 +732,7 @@ export class ChainTradeProvider {
     const now = BigInt(Math.floor(Date.now() / 1000));
     if (deadline <= now || deadline > now + 600n)
       throw new Error('expired_execution_deadline');
-    if (!press) await this.checkOrder(context, minimum, deadline, scope.signal);
+    const execution = press ? review.gas : (await this.checkOrder(context, minimum, deadline, scope.signal)).actionGas;
     await this.authorize(scope, context);
     press?.assertCurrent();
     if (
@@ -739,6 +748,7 @@ export class ChainTradeProvider {
       to: this.deployment.router,
       data,
       value: 0n,
+      gas: orderGas(data, execution),
     });
   }
   private async receiptRead<T>(

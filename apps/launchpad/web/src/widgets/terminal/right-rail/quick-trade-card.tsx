@@ -12,7 +12,7 @@ import { TransactionStatus } from '@/widgets/trading/transaction-controls/transa
 import { TradeSettingsPopover } from '@/widgets/trading/trade-settings-popover';
 import { useTradePanel } from '@/widgets/trading/use-trade-panel';
 import { plainTradeError } from '@/widgets/trading/trade-copy';
-import { ActionButton, TradeQuoteNotices, actionLabel, AmountInput, BalanceRow, FeeFooter, PresetChip, TradePreview, TradeTabs, OrderTerms, presetAmountText, type TradeActionState, type TradeSide } from '@/widgets/trading/trade-panel-parts';
+import { ActionButton, TradeQuoteNotices, actionLabel, AmountInput, BalanceRow, FeeFooter, PresetChip, TradePreview, TradeTabs, OrderSummary, OrderTerms, presetAmountText, type TradeActionState, type TradeSide } from '@/widgets/trading/trade-panel-parts';
 import type { TradePreset } from '../presets-store';
 import { instantTradeEvent, readInstantTrade } from '../activity-tabs/instant-trade';
 
@@ -143,10 +143,13 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
   const tradeReady = t.isConnected && t.signedIn;
   const minOutRaw = t.minOut ? BigInt(t.minOut) : null;
   const quoteLoading = t.hasAmount && !t.quote && !t.staleQuote && tradeReady;
+  const fill = t.journeyState.completion?.fill;
+  const result = !t.amount && fill?.isBuy === t.isBuy && fill.pool.toLowerCase() === poolAddress.toLowerCase()
+    ? fill : undefined;
   const sellDisabled = t.tokenBalance === null || t.tokenBalance === 0n;
 
   return (
-    <>
+    <div className="relative">
       <form aria-label="Quick trade" aria-busy={t.isPending || undefined} onSubmit={event => event.preventDefault()} className="flex flex-col gap-2 rounded-none bg-surface-1 p-2">
         <TradeTabs
           side={side}
@@ -177,10 +180,14 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
           ) : null}
         </fieldset>
 
-        {tradeReady && t.hasAmount ? (
-          <TradePreview side={side} tokenSymbol={tokenSymbol} tokenDecimals={t.tokenDecimals} outputRaw={t.quote?.outputRaw ?? null} minOutRaw={t.quote ? minOutRaw : null} impactBps={t.quote?.impactBps ?? null} quoteAge={t.quoteAge} loading={quoteLoading} />
-        ) : null}
-        {tradeReady && t.quote ? <OrderTerms quote={t.quote} decimals={t.tokenDecimals} symbol={tokenSymbol} slippage={t.slippageBps} needsApproval={t.needsApproval} permit={t.permit} atomic={t.atomic} sequential={t.sequential} /> : null}
+        {tradeReady && (result || !t.quote ? (
+          <OrderSummary fill={result} side={side} symbol={tokenSymbol} loading={quoteLoading} />
+        ) : (
+          <>
+            <TradePreview side={side} tokenSymbol={tokenSymbol} tokenDecimals={t.tokenDecimals} outputRaw={t.quote.outputRaw} minOutRaw={minOutRaw} impactBps={t.quote.impactBps} quoteAge={t.quoteAge} loading={quoteLoading} />
+            <OrderTerms quote={t.quote} decimals={t.tokenDecimals} symbol={tokenSymbol} slippage={t.slippageBps} needsApproval={t.needsApproval} permit={t.permit} atomic={t.atomic} sequential={t.sequential} />
+          </>
+        ))}
 
         <div role="status" aria-live="polite" className="flex flex-col gap-2 empty:hidden">
           {armed ? <NoticeBar tone="info" surface={1}>Getting a price for {armed.amount} {armed.side === 'buy' ? 'USDL' : tokenSymbol}...</NoticeBar> : null}
@@ -202,16 +209,17 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
           : <ActionButton state={action} side={side} onClick={onAction} />}
         {t.permit && t.needsApproval && <p className="text-xs text-text-muted">{t.prompt === 'order' || t.permitReady ? 'Permit signed. Confirm the sale in your wallet.' : permissionText(tokenSymbol, t.amount, t.exactPermits)}</p>}
         <FeeFooter feePercent={t.feePercent} slippageBps={t.slippageBps} feeComponentsRaw={t.feeAmt} />
-        <TransactionStatus journey={t.journey} state={t.journeyState} />
+        <TransactionStatus journey={t.journey} state={t.journeyState} compact />
       </form>
 
       {t.toastData ? (
         <TradeToast
+          quick
           tokenAsset={{ address: snapshot.data?.pool.tokenAddress ?? '', symbol: snapshot.data?.token?.symbol }}
           data={{ ...t.toastData, tokenName: tokenSymbol, inputSymbol: t.toastData.type === 'buy' ? 'USDL' : tokenSymbol, outputSymbol: t.toastData.type === 'buy' ? tokenSymbol : 'USDL' }}
           onDismiss={() => t.setToastData(null)}
         />
       ) : null}
-    </>
+    </div>
   );
 }

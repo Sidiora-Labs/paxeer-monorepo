@@ -1,5 +1,5 @@
 import { cachedPermit, forgetPermit, permitValue, permitRouterAbi, readPermit, signPermit } from './permit';
-import { BatchFailed, checkAtomic, loadBatch, type BatchRecord, approvalCall, sendAtomic, sendOrder, batchMode } from "./order-wallet";
+import { BatchFailed, checkAtomic, loadBatch, type BatchRecord, approvalCall, sendAtomic, sendOrder, batchOptions, withOrderGas } from "./order-wallet";
 import { getAddress, maxUint256, encodeFunctionData, erc20Abi, type Hash } from 'viem';
 import type { AccountScope } from '@/core/wallet-sdk/session';
 import { isWalletRefusal } from '../trade-copy';
@@ -513,7 +513,8 @@ export class TradeJourney {
     const { spender, router } = this.provider.deployment;
     const trade = { to: router, data: this.provider.swapData(context, minimum, deadline) };
     const needsApproval = !this.provider.deployment.callerPayment && allowance < context.inputRaw;
-    const mode = needsApproval && await batchMode(wallet, account);
+    const batch = needsApproval ? await batchOptions(wallet, account) : undefined;
+    const mode = batch?.mode;
     const atomic = mode === 'atomic';
     const sequential = mode === 'sequential';
     const permit = needsApproval && !mode && !context.isBuy
@@ -524,6 +525,7 @@ export class TradeJourney {
     const check = async (scope: AccountScope, approving: boolean, simulation = approval) => {
       const current = await this.provider.checkOrder(
         context, minimum, deadline, signal, approving ? simulation : undefined, !!permit && simulation === approval, quote.blockHeight,
+        batch?.gas ? trade : undefined,
       ).catch(error => {
         if (!signal.aborted && this.state.quote === quote && priceChanged(error)) {
           this.patch({ quote: undefined, staleQuote: quote, staleQuoteReason: 'movement', quoteStatus: 'stale' });
@@ -537,7 +539,7 @@ export class TradeJourney {
         throw new Error('Refresh the order price.');
       if (this.state.storageError || this.state.integrityError)
         throw new Error('Check recent trades before submitting.');
-      return current.allowance;
+      return current;
     };
     signal.throwIfAborted();
     return { quote, atomic, sequential, permit: !!permit, permitReady: !!permit && !!cachedPermit(permit, value), bps, submit: async (scope: AccountScope) => {
@@ -551,11 +553,14 @@ export class TradeJourney {
       signingAccounts.add(this.account.toLowerCase());
       this.patch({ signing: true, quoteError: undefined });
       try {
-        const verifiedAllowance = await check(scope, needsApproval);
+        let inspection = await check(scope, needsApproval);
         let hash: Hash;
         if (mode) {
           try {
-            hash = await sendAtomic(wallet, account, [approval, trade], id => {
+            const calls = batch.gas
+              ? [withOrderGas(approval, inspection.actionGas), withOrderGas(trade, inspection.nextGas)]
+              : [approval, trade];
+            hash = await sendAtomic(wallet, account, calls, id => {
               const batch: BatchRecord = { id, action: context.isBuy ? 'buy' : 'sell', call: trade, sequential };
               this.patch({ batch: 'checking' });
               try { this.storage.setItem(this.batchKey, JSON.stringify(batch)); }
@@ -568,8 +573,8 @@ export class TradeJourney {
           }
           if (atomic) this.provider.atomicCalls.set(hash, trade.data);
         } else {
-          if (permit && verifiedAllowance >= context.inputRaw) {
-            await check(scope, false);
+          if (permit && inspection.allowance >= context.inputRaw) {
+            inspection = await check(scope, false);
           } else if (permit) {
             if (!cachedPermit(permit, value)) this.patch({ prompt: 'permit' });
             const signed = await signPermit(wallet, permit, spender, value);
@@ -578,10 +583,10 @@ export class TradeJourney {
               args: [getAddress(context.pool), context.inputRaw, minimum, deadline, signed],
             });
             // Recheck the reviewed quote and simulate the actual permit pull.
-            await check(scope, true, trade);
+            inspection = await check(scope, true, trade);
           } else if (needsApproval) {
             this.patch({ prompt: 'approval' });
-            const tx = await sendOrder(wallet, account, approval);
+            const tx = await sendOrder(wallet, account, withOrderGas(approval, inspection.actionGas));
             const attempt = await this.register(tx, 'approve', transactionFingerprint(token, approval.data));
             const receipt = await this.wait(attempt, scope);
             const verified = await this.provider.readAllowance(context, receipt.blockNumber);
@@ -592,10 +597,10 @@ export class TradeJourney {
             if (this.state.quote !== quote || !executableQuote(quote, context, Date.now()) ||
                 deadline < BigInt(Math.floor(Date.now() / 1000) + 125))
               throw new Error('Refresh the order price.');
-            await check(scope, false);
+            inspection = await check(scope, false);
           }
           this.patch({ prompt: 'order' });
-          hash = await sendOrder(wallet, account, trade);
+          hash = await sendOrder(wallet, account, withOrderGas(trade, inspection.actionGas));
           if (permit) forgetPermit(permit, value);
         }
         const pools = this.provider.submittedPools;

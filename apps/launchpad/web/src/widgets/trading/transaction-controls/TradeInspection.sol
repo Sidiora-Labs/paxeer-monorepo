@@ -41,11 +41,14 @@ contract TradeInspection {
         uint256 allowance;
         uint256 balance;
         uint256 output;
+        uint256 actionGas;
+        uint256 nextGas;
     }
 
     constructor(
         Registry registry, Pool pool, Asset usdl, address[] memory pins,
-        Quoter quoter, address spender, uint256 amount, bool buy, address target, bytes memory action
+        Quoter quoter, address spender, uint256 amount, bool buy, address target, bytes memory action,
+        address nextTarget, bytes memory nextAction
     ) {
         Result memory r;
         r.chainId = block.chainid;
@@ -79,10 +82,17 @@ contract TradeInspection {
         }
         if (target != address(0)) {
             require(address(this) == msg.sender && msg.sender == tx.origin);
-            (bool success, bytes memory reason) = target.call(action);
-            if (!success) assembly { revert(add(reason, 32), mload(reason)) }
+            r.actionGas = simulate(target, action);
+            if (nextTarget != address(0)) r.nextGas = simulate(nextTarget, nextAction);
         }
         bytes memory result = abi.encode(r);
         assembly { return(add(result, 32), mload(result)) }
+    }
+
+    function simulate(address target, bytes memory action) private returns (uint256) {
+        uint256 start = gasleft();
+        (bool success, bytes memory reason) = target.call(action);
+        if (!success) assembly { revert(add(reason, 32), mload(reason)) }
+        return start - gasleft();
     }
 }

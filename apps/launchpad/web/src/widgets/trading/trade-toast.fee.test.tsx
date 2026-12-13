@@ -63,7 +63,7 @@ function cardShowsTheFeeOfASellInTheCoin() {
     expect(card.textContent).not.toMatch(/\braw\b/);
   });
   inspectCard(cardData(false, 1234567890123456789n, 18), card => {
-    expect(feeLine(card)?.querySelector('dd')?.textContent).toBe('1.234567890123456789 LTEST');
+    expect(feeLine(card)?.querySelector('dd')?.textContent).toBe('1.234568 LTEST');
   });
 }
 test(cardShowsTheFeeOfASellInTheCoin.name, cardShowsTheFeeOfASellInTheCoin);
@@ -83,3 +83,14 @@ function cardLeavesTheFeeOutWithoutItsAsset() {
   }, { address: CORE_DEPLOYMENT.usdl, symbol: 'USDL' });
 }
 test(cardLeavesTheFeeOutWithoutItsAsset.name, cardLeavesTheFeeOutWithoutItsAsset);
+
+test('groups the fill and balances with the same precision as the receipt', () => {
+  inspectCard({
+    ...cardData(true, 30000n), outputAmount: '91531.394798123',
+    newTokenBalance: '1234567.100000', newUsdlBalance: '1000',
+  }, card => {
+    expect(card.textContent).toContain('91,531.394798 LTEST');
+    expect(card.textContent).toContain('1,234,567.1');
+    expect(card.textContent).toContain('1,000');
+  });
+});

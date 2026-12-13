@@ -7,9 +7,9 @@ import { EvidenceIntegrityError, type TradeContext } from './domain';
 import type { TradeDeployment } from './providers';
 import { inspectionCode } from './trade-inspection-code';
 
-const inputs = parseAbiParameters('address, address, address, address[], address, address, uint256, bool, address, bytes');
+const inputs = parseAbiParameters('address, address, address, address[], address, address, uint256, bool, address, bytes, address, bytes');
 export const inspectionResult = parseAbiParameters(
-  '(uint256 chainId, uint256 height, bytes32[] hashes, bool registered, address owner, address token, uint256 tokenSize, uint8 decimals, uint8 usdlDecimals, address optical, bytes32 opticalHash, bytes[6] limits, uint256 allowance, uint256 balance, uint256 output)',
+  '(uint256 chainId, uint256 height, bytes32[] hashes, bool registered, address owner, address token, uint256 tokenSize, uint8 decimals, uint8 usdlDecimals, address optical, bytes32 opticalHash, bytes[6] limits, uint256 allowance, uint256 balance, uint256 output, uint256 actionGas, uint256 nextGas)',
 );
 const labels = [
   'Cooldown (seconds)', 'Max wallet (bps)', 'Max buy at launch (bps)',
@@ -57,6 +57,7 @@ export async function inspectTrade(
   order?: { blockNumber: bigint } | {
     context: TradeContext;
     simulation: { to: Address; data: Hash };
+    next?: { to: Address; data: Hash };
     slots?: { height: bigint; verified: Promise<boolean>; sampledAt?: number };
   },
 ) {
@@ -71,6 +72,8 @@ export async function inspectTrade(
     press?.context.inputRaw ?? 0n, press?.context.isBuy ?? false,
     simulate && press ? press.simulation.to : zeroAddress,
     simulate && press ? press.simulation.data : '0x',
+    simulate && press?.next ? press.next.to : zeroAddress,
+    simulate && press?.next ? press.next.data : '0x',
   ])]);
   const prepared = press?.slots;
   // Pin only a live head observation. Never infer freshness from quote age.
@@ -108,12 +111,15 @@ export async function inspectTrade(
     ]);
     return response;
   };
+  let verifiedHeight = pinned;
   let [result] = decodeAbiParameters(inspectionResult, await read());
   // Discard a sender simulation that raced ahead of our sampled head. Retry
   // once pinned to the observed successor, still requiring matching slots.
   if (press?.slots && block === press.slots.height && result.chainId === 125n && result.height === block + 1n) {
     block = result.height;
-    [result] = decodeAbiParameters(inspectionResult, await read());
+    const [response] = await Promise.all([read(), verifySlots(client, deployment, block)]);
+    verifiedHeight = block;
+    [result] = decodeAbiParameters(inspectionResult, response);
   }
   const { chainId, height, hashes, registered, owner, token, tokenSize, decimals, usdlDecimals, optical, opticalHash, limits } = result;
   if (chainId !== 125n) throw new EvidenceIntegrityError('wrong_chain');
@@ -124,9 +130,10 @@ export async function inspectTrade(
     throw new EvidenceIntegrityError('deployment_implementation_code_mismatch');
   if (!registered || owner !== getAddress(pool)) throw new Error('unregistered_pool_token');
   if (!tokenSize || usdlDecimals !== 6 || decimals > 77) throw new Error('invalid_asset_identity');
-  if (pinned === undefined && !(prepared?.height === height && await prepared.verified))
+  if (verifiedHeight !== height && !(prepared?.height === height && await prepared.verified))
     await verifySlots(client, deployment, height);
   return {
+    actionGas: result.actionGas, nextGas: result.nextGas,
     token, optical, decimals, usdlDecimals, blockNumber: height,
     poolId: `0x${pool.slice(2).toLowerCase().padStart(64, '0')}` as Hash,
     opticalRevision: optical === zeroAddress ? 'none' : opticalHash,

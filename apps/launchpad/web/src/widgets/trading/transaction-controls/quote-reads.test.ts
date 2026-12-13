@@ -29,7 +29,7 @@ const good = {
   chainId: 125n, height: 42n, registered: true, owner: pool, token, tokenSize: 1n,
   decimals: 18, usdlDecimals: 6, optical: zeroAddress, opticalHash: zeroHash,
   limits: ['0x', '0x', '0x', '0x', '0x', '0x'], allowance: 10n, balance: 10n,
-  output: 20n, hashes,
+  output: 20n, hashes, actionGas: 120000n, nextGas: 0n,
 } as const;
 type Call = { to?: string; from?: string; data: Hex };
 function record() {
@@ -106,6 +106,7 @@ it('simulates exact sender calldata in one latest eth_call and verifies slots at
   await vi.waitFor(() => expect(slots).toEqual(['0x2a']));
   methods.length = calls.length = 0;
   const info = await provider.checkOrder(context, 19n, 9999999999n);
+  expect(info.actionGas).toBe(120000n);
   expect(info.blockNumber).toBe(42n);
   expect(methods).toEqual(['eth_call']);
   expect(calls[0].block).toBe('latest');
