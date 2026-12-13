@@ -1485,7 +1485,8 @@ export function createReplayUdfDatafeed(
     return startingRead;
   }
   /**
-   * The newest candle that starts before `before` (seconds), or null when none exists. The
+   * Find the newest occupied page before `before` (seconds), or null when none exists.
+   * Return its last candle for continuity or the start of the requested tail for countBack. The
    * candle route answers oldest first, so this reads the 50 intervals before the page (one read
    * in the usual case), then the whole earlier range, and halves that range only while it holds
    * more than one page.
@@ -1494,7 +1495,8 @@ export function createReplayUdfDatafeed(
     resolution: string,
     before: number,
     signal: AbortSignal,
-    origin: string | undefined
+    origin: string | undefined,
+    count = 1
   ): Promise<CanonicalCandle | null> {
     if (before <= 0) return null;
     let reads = 0;
@@ -1517,18 +1519,21 @@ export function createReplayUdfDatafeed(
         page.watermark?.integrity === 'quarantined'
       )
         throw new Error('Authoritative history is stale or quarantined');
-      return { last: page.data.items.at(-1), more: page.nextCursor !== null };
+      return {
+        boundary: page.data.items[Math.max(0, page.data.items.length - count)],
+        more: page.nextCursor !== null,
+      };
     };
     const near = Math.max(0, before - 50 * resolutionToSeconds(resolution));
     const recent = await read(near, before);
-    if (recent.last && !recent.more) return recent.last;
+    if (recent.boundary && !recent.more) return recent.boundary;
     let lo = near,
       hi = before;
-    if (!recent.last) {
+    if (!recent.boundary) {
       if (near === 0) return null;
       const earlier = await read(0, near);
-      if (!earlier.last) return null;
-      if (!earlier.more) return earlier.last;
+      if (!earlier.boundary) return null;
+      if (!earlier.more) return earlier.boundary;
       lo = 0;
       hi = near;
     }
@@ -1536,8 +1541,8 @@ export function createReplayUdfDatafeed(
       const mid = lo + Math.ceil((hi - lo) / 2);
       if (mid >= hi) throw new Error('Earlier candle search did not converge');
       const upper = await read(mid, hi);
-      if (upper.last && !upper.more) return upper.last;
-      if (upper.last) lo = mid;
+      if (upper.boundary && !upper.more) return upper.boundary;
+      if (upper.boundary) lo = mid;
       else hi = mid;
     }
   }
@@ -2391,7 +2396,7 @@ export function createReplayUdfDatafeed(
       _symbol: unknown,
       resolution: string,
       period: { from: number; to: number; countBack?: number; firstDataRequest?: boolean },
-      result: (bars: Bar[], meta: { noData?: boolean }) => void,
+      result: (bars: Bar[], meta: { noData?: boolean; nextTime?: number }) => void,
       error: (message: string) => void
     ) => {
       if (disposed) return;
@@ -2423,25 +2428,38 @@ export function createReplayUdfDatafeed(
       void readHistory(resolution, period.from, period.to, controller)
         .then(async (page) => {
           if (disposed || controller.signal.aborted) return;
-          // TradingView treats noData as the end of history. On a quiet pool its
-          // initial countBack window can be entirely newer than the last fill.
-          if (
-            period.firstDataRequest && period.countBack &&
-            !page.items.length && period.from > 0
-          ) {
-            const { timeframe, seconds } = chartResolution(resolution);
-            const prior = knownBefore(timeframe, period.from * 1000) ??
-              await readPredecessor(
-                resolution, period.from, controller.signal, authority?.apiOrigin ?? globalThis.location?.origin
-              );
-            if (prior) {
-              // Include at least one trading day around the last candle for sparse intraday series.
-              const end = Date.parse(prior.start) / 1000 + seconds;
-              const span = Math.max(86_400, period.countBack * seconds);
-              page = await readHistory(resolution, Math.max(0, end - span), period.from, controller);
-            }
+          // countBack counts occupied buckets. Jump across idle stretches and
+          // prepend disjoint ranges, including on resetData and scroll requests.
+          const { seconds } = chartResolution(resolution);
+          const count = period.countBack ?? 0;
+          const origin = authority?.apiOrigin ?? globalThis.location?.origin;
+          if (!count && !page.items.length) {
+            // A range-only caller needs a pointer across a gap, not out-of-range bars.
+            const prior = await readPredecessor(resolution, period.from, controller.signal, origin);
             if (disposed || controller.signal.aborted) return;
+            historyError = undefined;
+            result([], prior ? { noData: false, nextTime: Date.parse(prior.start) } : { noData: true });
+            return;
           }
+          while (page.items.length < count) {
+            const first = page.items[0];
+            if (first && seriesFirst.get(first.interval) === first.start) break;
+            const before = first ? Date.parse(first.start) / 1000 : period.from;
+            const remaining = count - page.items.length;
+            const boundary = await readPredecessor(
+              resolution, before, controller.signal, origin, remaining
+            );
+            if (!boundary) break;
+            const start = Date.parse(boundary.start) / 1000;
+            // Include at least the remaining number of slots on dense series.
+            const from = Math.max(0, Math.min(start, before - remaining * seconds));
+            const older = await readHistory(resolution, from, before, controller);
+            controller.signal.throwIfAborted();
+            if (!older.items.length || Date.parse(older.items.at(-1)!.start) >= before * 1000)
+              throw new Error('Earlier candle window did not advance');
+            page.items.unshift(...older.items);
+          }
+          if (disposed || controller.signal.aborted) return;
           historyError = undefined;
           let previous: Bar | undefined;
           const bars = page.items.map((candle) => {

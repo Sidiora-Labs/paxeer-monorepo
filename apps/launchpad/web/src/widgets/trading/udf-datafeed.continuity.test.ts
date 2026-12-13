@@ -643,3 +643,25 @@ test.each(['price', 'mcap'] as const)('first live %s mark opens like fresh histo
     }
   }, { poolRecord: true });
 }, 15000);
+
+test('countBack includes sparse older trades on first load and reset', async () => {
+  await withPeer(async peer => {
+    const late = base + 4 * 86400;
+    const candles = [...sixSingleTrades, candleAt(late, [1_500_000])];
+    peer.setCandles(candles);
+    const feed = feedFor(peer);
+    try {
+      for (const firstDataRequest of [true, false]) {
+        for (const countBack of [3, 50]) {
+          const bars = await new Promise<Bar[]>((resolve, reject) =>
+            feed.getBars({}, '1', { from: late, to: late + minute, countBack, firstDataRequest },
+              (items, meta) => meta.noData ? reject(new Error('Premature end of history')) : resolve(items), reject)
+          );
+          expectJoined(bars, candles.slice(-countBack));
+        }
+      }
+    } finally {
+      feed.dispose();
+    }
+  });
+});
