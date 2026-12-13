@@ -97,6 +97,8 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
                 {amount.fraction ? <span className="text-lg font-semibold text-text-muted">{amount.fraction}</span> : null}
               </MaskedAmount>
             </p>
+          ) : issue?.kind === 'outage' ? (
+            <PortfolioUnavailable wallet={wallet} stale={false} />
           ) : issue ? (
             <PortfolioIssueState issue={issue} variant="inline" className="max-w-md" />
           ) : portfolio.loadable.state === 'unsupported' ? (
@@ -165,11 +167,11 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
           <div data-portfolio-chart-loading className="h-38 md:h-40"><Skeleton variant="block" label="Loading portfolio chart" className="size-full" /></div>
         ) : history.state === 'ready' ? (
           points.length === 0 ? (
-            <EmptyState icon={ChartNoAxesCombined} title="No history yet" body="The chart fills in once this wallet holds coins." className="p-4" />
+            <EmptyState icon={ChartNoAxesCombined} title="No history yet" body="The chart fills in once this wallet holds coins." className="px-4 py-3 md:py-4" />
           ) : (
             <PortfolioChart points={points} tone={delta?.tone ?? 'flat'} height={launchpadGeometry.chart.portfolioCompactHeight} />
           )
-        ) : historyIssue ? (
+        ) : historyIssue?.kind === 'outage' && issue?.kind === 'outage' && valueCollected ? null : historyIssue ? (
           <PortfolioIssueState issue={historyIssue} variant="inline" />
         ) : history.state === 'unsupported' ? (
           <div className="flex items-center justify-center rounded-md bg-surface-1 px-4 text-center">

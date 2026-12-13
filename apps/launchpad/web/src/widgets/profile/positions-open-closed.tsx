@@ -1,4 +1,5 @@
 'use client';
+import { outageMessage } from './portfolio-availability';
 
 import { displayCoinText } from '@/utils/coin-text';
 import { useMemo } from 'react';
@@ -17,7 +18,7 @@ import { MaskedAmount } from './balance-visibility';
 import { isOpenPosition, portfolioIssue, positionValueRaw, usePortfolio, usePositionPages, type PortfolioPosition } from './portfolio-transport';
 import { PoolStatus } from './portfolio-chain';
 import { PortfolioIssueState } from './portfolio-issue-state';
-import { CollectedPlaceholder, useProfileIssue } from './profile-issues';
+import { CollectedPlaceholder, Dash, useProfileIssue } from './profile-issues';
 
 export interface PositionsOpenClosedProps {
   wallet: string;
@@ -192,6 +193,7 @@ export function PositionsOpenClosed({ wallet, mode, isOwner, className }: Positi
   const collected = useProfileIssue(`positions-${mode}`, failed && portfolio.loadable.state === 'error' ? { label, error: portfolio.loadable.error, retry: portfolio.loadable.retry } : null);
 
   if (portfolio.loadable.state === 'loading') return <Skeleton variant="rows" rows={1} label={`Loading ${mode} positions`} className={className} />;
+  if (issue?.kind === 'outage' && collected) return <Dash label={label} className={className} />;
   if (issue) return <PortfolioIssueState issue={issue} className={className} />;
   if (portfolio.loadable.state === 'unsupported') return <UnavailableState title={label} plural operation={portfolio.loadable.operation} status={portfolio.loadable.status} notServed={portfolio.loadable.notServed} error={portfolio.loadable.error} message="Check back in a bit" onRetry={portfolio.refetch} className={className} />;
   if (portfolio.loadable.state === 'error') {
@@ -215,6 +217,7 @@ export function PositionsOpenClosed({ wallet, mode, isOwner, className }: Positi
         ))}
       </ul>
       {metadata.isError ? <p className="px-3 text-xs text-text-faint">Some coin names can't load right now.</p> : null}
+      {pages.outage ? <p role="status" className="text-sm text-warning">{outageMessage}</p> : null}
       {pages.hasMore || pages.moreError ? <LoadMore onLoadMore={pages.loadMore} hasMore={pages.hasMore} loading={pages.loadingMore} error={!!pages.moreError} auto={false} label="Load more positions" /> : null}
     </div>
   );

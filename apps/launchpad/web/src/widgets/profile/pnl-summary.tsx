@@ -1,4 +1,5 @@
 'use client';
+import { outageMessage } from './portfolio-availability';
 
 import { useMemo, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
@@ -76,7 +77,8 @@ export function PnlSummary({ wallet, isOwner, className }: PnlSummaryProps) {
         />
       </dl>
       <div>
-      {issue ? <PortfolioIssueState issue={issue} variant="inline" className="mt-2 px-2 pb-1" /> : null}
+      {pages.outage ? <p role="status" className="text-sm text-warning">{outageMessage}</p> : null}
+      {issue && !(collected && issue.kind === 'outage') ? <PortfolioIssueState issue={issue} variant="inline" className="mt-2 px-2 pb-1" /> : null}
       {showNote || (page && page.summary.realizedPnlRaw === null) || unrealized?.partial ? (
         <ul className="mt-2 flex flex-col gap-0.5 px-2 pb-1 text-xs text-text-faint">
           {showNote ? <li title={portfolioDetail ?? undefined} data-operation={portfolioDetail ?? undefined}>{portfolio.loadable.state === 'error' ? "Can't load PnL right now." : 'PnL is not available yet.'}</li> : null}

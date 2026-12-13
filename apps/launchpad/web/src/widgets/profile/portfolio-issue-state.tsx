@@ -17,6 +17,9 @@ export interface PortfolioIssueStateProps {
  * no current snapshot exists for the wallet. Never an error, never data.
  */
 export function PortfolioIssueState({ issue, variant = 'panel', className }: PortfolioIssueStateProps) {
+  if (issue.kind === 'outage') {
+    return <div className={className}><p role="status" className="text-sm text-warning">{issue.title}</p></div>;
+  }
   if (issue.kind === 'signed-out' || issue.kind === 'reauth') {
     return <SignedOutState title={issue.title} body={issue.body} variant={variant} className={className} />;
   }

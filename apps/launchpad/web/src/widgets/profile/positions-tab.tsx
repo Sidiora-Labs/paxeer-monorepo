@@ -1,4 +1,5 @@
 'use client';
+import { outageMessage } from './portfolio-availability';
 import { formatCompactUsd } from '@/utils/format';
 
 import { useId, useRef, useState } from 'react';
@@ -35,9 +36,9 @@ export default function PositionsTab({ walletAddress, canShare, defaultOpen = fa
   const [cursor, setCursor] = useState<string>();
   const [job, setJob] = useState<{ scope: string; job: ExportJob } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const portfolio = usePrivateAccountQuery(portfolioQuery.name, () => readPortfolio(cursor), cursor ? [cursor] : portfolioQuery.selection, walletAddress);
+  const portfolio = usePrivateAccountQuery(portfolioQuery.name, signal => readPortfolio(cursor, signal), cursor ? [cursor] : portfolioQuery.selection, walletAddress);
   const building = portfolio.data ? isPortfolioPending(portfolio.data) : false;
-  const history = usePrivateAccountQuery('history', () => readInterval(interval), [interval.from, interval.to, interval.interval], walletAddress, !building);
+  const history = usePrivateAccountQuery('history', signal => readInterval(interval, signal), [interval.from, interval.to, interval.interval], walletAddress, !building);
   const scope = portfolio.session?.session.sessionId;
   const exportJob = job && job.scope === scope ? job.job : null;
 
@@ -93,7 +94,7 @@ export default function PositionsTab({ walletAddress, canShare, defaultOpen = fa
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-bold text-text">Your trades</h3>
           <p className="text-xs text-text-muted">Market values are in dollars. Network fees are paid in PAX.</p>
-          {portfolio.isPending ? <Skeleton variant="rows" rows={3} label="Loading PnL" /> : null}
+          {portfolio.outage ? <p role="status" className="text-sm text-warning">{outageMessage}</p> : portfolio.isPending ? <Skeleton variant="rows" rows={3} label="Loading PnL" /> : null}
           {building ? <p role="status" className="rounded-md bg-surface-3 p-3 text-sm text-text-muted">Your portfolio is being built. We're loading your positions. Check back in a minute.</p> : null}
           {portfolio.error ? <><p role="alert" className="text-sm text-danger">{humanError(portfolio.error)}</p><Button variant="secondary" size="sm" onClick={() => { void portfolio.refetch(); }}>Retry positions</Button></> : null}
           {value && summary ? (
@@ -131,7 +132,7 @@ export default function PositionsTab({ walletAddress, canShare, defaultOpen = fa
             <FormField id={`${id}-to`} label="To (UTC)" surface="surface-2" inputProps={{ type: 'date', value: interval.to.slice(0, 10), onChange: event => setInterval({ ...interval, to: `${event.target.value}T00:00:00.000Z` }) }} />
           </div>
           <SegmentedControl label="Group by" options={granularity} value={interval.interval} onChange={next => setInterval({ ...interval, interval: next })} />
-          {history.isPending ? <Skeleton variant="rows" rows={3} label="PnL history" /> : null}
+          {history.outage ? <p role="status" className="text-sm text-warning">{outageMessage}</p> : history.isPending ? <Skeleton variant="rows" rows={3} label="PnL history" /> : null}
           {history.error ? <><p role="alert" className="text-sm text-danger">{humanError(history.error)}</p><Button variant="secondary" size="sm" onClick={() => { void history.refetch(); }}>Retry history</Button></> : null}
           {history.data ? <NetWorthChart series={history.data} /> : null}
           <div className="flex flex-wrap items-center gap-2">
