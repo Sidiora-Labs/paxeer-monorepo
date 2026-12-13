@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/consumerhealth"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/engine"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/internaltest"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
@@ -127,6 +128,11 @@ func committedCandleWait(t *testing.T, condition func() bool) {
 
 func committedCandleStart(t *testing.T, st *store.ExactStore, nc *nats.Conn) *App {
 	t.Helper()
+	return committedCandleStartWithInterval(t, st, nc, 20, nil)
+}
+
+func committedCandleStartWithInterval(t *testing.T, st *store.ExactStore, nc *nats.Conn, interval int, progress *consumerhealth.State) *App {
+	t.Helper()
 	publisher, err := natsdriver.NewPublisher(nc, "CHART_RELAY")
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +141,10 @@ func committedCandleStart(t *testing.T, st *store.ExactStore, nc *nats.Conn) *Ap
 	if err = tracker.SetReady(); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{exact: st, chartPublisher: publisher, chartOutbox: chartOutboxConfig{Stream: "CHART_RELAY", Subject: "candle.updated.v2", Batch: 2, IntervalMillis: 20}, tracker: tracker, nats: nc}
+	a := &App{exact: st, chartPublisher: publisher, chartOutbox: chartOutboxConfig{Stream: "CHART_RELAY", Subject: "candle.updated.v2", Batch: 2, IntervalMillis: interval}, tracker: tracker, nats: nc}
+	if progress != nil {
+		a.watchDeliveries(progress)
+	}
 	if err = a.startChartOutbox(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatal(err)
 	}
@@ -384,6 +393,70 @@ func TestCandlePublicationAdmissionAndShutdown(t *testing.T) {
 	a.Close()
 	if err := a.tracker.Drain(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+	a.Close()
+}
+
+func TestDeliveryWakeCoalescesIndependently(t *testing.T) {
+	a := &App{}
+	progress := consumerhealth.New("accounting_consumer", time.Minute, slog.Default(), time.Now)
+	a.watchDeliveries(progress)
+	progress.Record(context.DeadlineExceeded, "timeout")
+	if len(a.outboxWake)+len(a.rollupWake) != 0 {
+		t.Fatal("failed delivery woke workers")
+	}
+	for range 100 {
+		progress.Record(nil, "")
+	}
+	if len(a.outboxWake) != 1 || len(a.rollupWake) != 1 {
+		t.Fatal("expected one wake per worker")
+	}
+	<-a.rollupWake
+	progress.Record(nil, "")
+	if len(a.outboxWake) != 1 || len(a.rollupWake) != 1 {
+		t.Fatal("busy relay suppressed rollup wake")
+	}
+}
+
+func TestDeliveryWakeDrainsBatchesInOrder(t *testing.T) {
+	_, st := committedCandleStore(t)
+	_, nc, stream := committedCandleBroker(t)
+	ctx := context.Background()
+	tx := committedCandleApply(t, st)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := st.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Rollback(ctx)
+	if _, err = lock.Exec(ctx, "SELECT id FROM candles.chart_outbox ORDER BY id LIMIT 1 FOR UPDATE"); err != nil {
+		t.Fatal(err)
+	}
+	publisher, err := natsdriver.NewPublisher(nc, "CHART_RELAY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.PublishNextCommitted(ctx, publisher, "candle.updated.v2"); err != nil || ok {
+		t.Fatalf("overtook locked head: published=%v err=%v", ok, err)
+	}
+	progress := consumerhealth.New("accounting_consumer", time.Minute, slog.Default(), time.Now)
+	a := committedCandleStartWithInterval(t, st, nc, 10000, progress)
+	time.Sleep(100 * time.Millisecond)
+	if err = lock.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	progress.Record(nil, "")
+	deadline := time.Now().Add(3 * time.Second)
+	for committedCandlePending(t, st) > 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("waiting for fallback after delivery")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := committedCandleMessages(t, stream); got != uint64(len(engine.ExactIntervals)) {
+		t.Fatalf("publication count=%d", got)
 	}
 	a.Close()
 }

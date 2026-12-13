@@ -60,6 +60,8 @@ type App struct {
 	transport        *consumer.MarketReader
 	chartPublisher   *natsdriver.Publisher
 	chartOutbox      chartOutboxConfig
+	outboxWake       workSignal
+	rollupWake       workSignal
 	chartRelayStop   context.CancelFunc
 	chartRelayDone   chan struct{}
 	completenessStop context.CancelFunc
@@ -379,6 +381,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		redis:    rdb,
 	}
 	if exactStore != nil {
+		app.watchDeliveries(accountingHealth)
 		accountingConsumer.Statements = &consumerhealth.Statements{}
 		app.Router = statementReadiness(deliveryReadiness(app.Router, exactStore, deliveryLimit, logger), accountingConsumer.Statements)
 	}
@@ -574,22 +577,26 @@ func Run(parent context.Context) error {
 			defer release()
 			ticker := time.NewTicker(time.Duration(app.features.RollupIntervalMillis) * time.Millisecond)
 			defer ticker.Stop()
-			for {
+			for ctx.Err() == nil {
 				select {
 				case <-ctx.Done():
 					return
 				case <-ticker.C:
-					e := app.accounting.Statements.Retry(ctx, logger, "rollup", func() error {
-						bounded, stop := context.WithTimeout(ctx, 10*time.Second)
-						defer stop()
-						_, err := engine.RecomputeRollups(bounded, app.exact, app.features.RollupBatch)
-						return err
-					})
-					if e != nil && !errors.Is(e, context.Canceled) {
-						logger.Error("chart rollup failed", slog.Any("err", e))
-						failRuntime()
-						return
+				case <-app.rollupWake:
+				}
+				e := app.accounting.Statements.Retry(ctx, logger, "rollup", func() error {
+					bounded, stop := context.WithTimeout(ctx, 10*time.Second)
+					defer stop()
+					n, err := engine.RecomputeRollups(bounded, app.exact, app.features.RollupBatch)
+					if err == nil && n == app.features.RollupBatch {
+						app.rollupWake.signal()
 					}
+					return err
+				})
+				if e != nil && !errors.Is(e, context.Canceled) {
+					logger.Error("chart rollup failed", slog.Any("err", e))
+					failRuntime()
+					return
 				}
 			}
 		}()
@@ -726,6 +733,28 @@ func (c chartOutboxConfig) validateBounds() error {
 	return nil
 }
 
+// A wake is a hint. The durable queues retain the work across coalesced
+// deliveries, missed ACKs and restarts. Never close a signal on shutdown.
+type workSignal chan struct{}
+
+func (w workSignal) signal() {
+	select {
+	case w <- struct{}{}:
+	default:
+	}
+}
+
+func (a *App) watchDeliveries(progress *consumerhealth.State) {
+	a.outboxWake = make(workSignal, 1)
+	a.rollupWake = make(workSignal, 1)
+	// RunMarket records success after ConsumeOrdered commits and ACKs.
+	// A duplicate can only cause an extra scan of the durable queues.
+	progress.OnSuccess = func() {
+		a.outboxWake.signal()
+		a.rollupWake.signal()
+	}
+}
+
 func (a *App) startChartOutbox(parent context.Context, logger *slog.Logger) error {
 	if a.exact == nil || a.chartPublisher == nil || a.tracker == nil || logger == nil || a.chartRelayDone != nil {
 		return errors.New("charts: chart outbox lifecycle unavailable")
@@ -748,7 +777,8 @@ func (a *App) startChartOutbox(parent context.Context, logger *slog.Logger) erro
 		for ctx.Err() == nil {
 			bounded, stop := context.WithTimeout(ctx, 10*time.Second)
 			var publishErr error
-			for i := 0; i < a.chartOutbox.Batch && bounded.Err() == nil; i++ {
+			count := 0
+			for ; count < a.chartOutbox.Batch && bounded.Err() == nil; count++ {
 				var published bool
 				published, publishErr = a.exact.PublishNextCommitted(bounded, a.chartPublisher, a.chartOutbox.Subject)
 				if publishErr != nil || !published {
@@ -760,18 +790,26 @@ func (a *App) startChartOutbox(parent context.Context, logger *slog.Logger) erro
 				return
 			}
 			delay := interval
+			wake := a.outboxWake
 			if publishErr != nil {
 				logger.Error("chart outbox publication failed", slog.Any("err", publishErr))
+				// A flood of fills must not defeat broker backoff.
+				wake = nil
 				delay = retry
 				retry = min(2*retry, 5*time.Second)
 			} else {
 				retry = interval
+				if count == a.chartOutbox.Batch {
+					continue
+				}
 			}
 			timer := time.NewTimer(delay)
 			select {
 			case <-ctx.Done():
 				timer.Stop()
 				return
+			case <-wake:
+				timer.Stop()
 			case <-timer.C:
 			}
 		}

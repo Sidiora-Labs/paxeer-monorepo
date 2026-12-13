@@ -33,6 +33,8 @@ type Snapshot struct {
 }
 
 type State struct {
+	// OnSuccess is wired before the consumer starts. It must not block.
+	OnSuccess   func()
 	mu          sync.Mutex
 	name        string
 	bound       time.Duration
@@ -85,6 +87,9 @@ func ErrorClass(err error) string {
 func (s *State) Record(err error, class string, keys ...string) {
 	if s == nil {
 		return
+	}
+	if err == nil && s.OnSuccess != nil {
+		s.OnSuccess()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

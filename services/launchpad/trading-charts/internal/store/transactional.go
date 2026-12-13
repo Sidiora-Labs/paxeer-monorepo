@@ -309,7 +309,13 @@ func (s *ExactStore) PublishNextCommitted(ctx context.Context, publisher *natsdr
 	var chain, pool, interval, revision string
 	var start int64
 	var payload []byte
-	err = tx.QueryRow(ctx, `SELECT id,chain_id,pool,interval,start,revision::text,payload FROM `+s.Schema+`.chart_outbox WHERE published_at IS NULL ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1`).Scan(&id, &chain, &pool, &interval, &start, &revision, &payload)
+	// Skip a busy pool, never an earlier pending publication in that pool.
+	err = tx.QueryRow(ctx, `SELECT id,chain_id,pool,interval,start,revision::text,payload
+        FROM `+s.Schema+`.chart_outbox o
+        WHERE published_at IS NULL AND NOT EXISTS (
+            SELECT 1 FROM `+s.Schema+`.chart_outbox prior
+            WHERE prior.published_at IS NULL AND prior.pool=o.pool AND prior.id<o.id
+        ) ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1`).Scan(&id, &chain, &pool, &interval, &start, &revision, &payload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
