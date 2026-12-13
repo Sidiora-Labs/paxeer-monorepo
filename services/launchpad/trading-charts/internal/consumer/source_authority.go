@@ -245,6 +245,7 @@ type sourceAuthorityReader interface {
 type sourceAuthority struct {
 	reader     sourceAuthorityReader
 	rpc        *ethclient.Client
+	headers    *checkpointHeaders
 	projection string
 }
 
@@ -337,9 +338,14 @@ func (a sourceAuthority) checkpoint(ctx context.Context, p accounting.Publicatio
 		prior.HasGaps = true
 		return prior, err
 	}
-	bounded, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	header, err := (chainread.Reader{RPC: a.rpc}).Block(bounded, watermark)
+	var header chainread.Block
+	if a.headers != nil {
+		header, err = a.headers.checkpoint(watermark)
+	} else {
+		bounded, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		header, err = (chainread.Reader{RPC: a.rpc}).Block(bounded, watermark)
+	}
 	if err != nil {
 		return engine.SeriesCheckpoint{}, err
 	}

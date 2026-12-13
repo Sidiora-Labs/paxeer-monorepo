@@ -40,6 +40,7 @@ type completenessTransaction interface {
 
 type completenessRuntime struct {
 	store      completenessStore
+	headers    *checkpointHeaders
 	rpc        *ethclient.Client
 	projection string
 }
@@ -60,7 +61,7 @@ func (r *completenessRuntime) refresh(ctx context.Context, p accounting.Publicat
 	if err = tx.Applied(ctx, p); err != nil {
 		return err
 	}
-	authority := sourceAuthority{reader: tx, rpc: r.rpc, projection: r.projection}
+	authority := sourceAuthority{reader: tx, headers: r.headers, rpc: r.rpc, projection: r.projection}
 	if err = authority.authorizeFill(ctx, *p.Fill); err != nil {
 		return err
 	}
@@ -125,6 +126,12 @@ func (c *AccountingConsumer) refreshCompletenessBatch(ctx context.Context, after
 func (c *AccountingConsumer) RunCompleteness(ctx context.Context, logger *slog.Logger, source *SourceGate) error {
 	if c == nil || c.completeness == nil || logger == nil || source == nil {
 		return ErrAccountingAuthority
+	}
+	if c.headers != nil {
+		worker, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); c.headers.run(worker, logger) }()
+		defer func() { cancel(); <-done }()
 	}
 	return c.runCompleteness(ctx, logger, completenessInterval, source)
 }

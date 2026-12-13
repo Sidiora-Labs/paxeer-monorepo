@@ -46,26 +46,39 @@ func (r Reader) Block(ctx context.Context, height int64) (Block, error) {
 	if r.RPC == nil || height < 0 {
 		return Block{}, ErrUnavailable
 	}
+	return r.readBlock(ctx, hexutil.EncodeBig(big.NewInt(height)), height)
+}
+
+// Latest samples the node ahead of the indexer. Consumers still bind the
+// returned height and consensus hash to their own source snapshot.
+func (r Reader) Latest(ctx context.Context) (Block, error) {
+	if r.RPC == nil {
+		return Block{}, ErrUnavailable
+	}
+	return r.readBlock(ctx, "latest", -1)
+}
+
+func (r Reader) readBlock(ctx context.Context, tag string, expected int64) (Block, error) {
 	var raw *struct {
 		Number    string `json:"number"`
 		Hash      string `json:"hash"`
 		Timestamp string `json:"timestamp"`
 	}
-	if err := r.RPC.Client().CallContext(ctx, &raw, "eth_getBlockByNumber", hexutil.EncodeBig(big.NewInt(height)), false); err != nil {
+	if err := r.RPC.Client().CallContext(ctx, &raw, "eth_getBlockByNumber", tag, false); err != nil {
 		return Block{}, err
 	}
 	if raw == nil || raw.Hash == "" {
 		return Block{}, ErrUnavailable
 	}
 	number, err := hexutil.DecodeUint64(raw.Number)
-	if err != nil || number != uint64(height) || !hashPattern.MatchString(raw.Hash) {
+	if err != nil || number > math.MaxInt64 || (expected >= 0 && number != uint64(expected)) || !hashPattern.MatchString(raw.Hash) {
 		return Block{}, ErrConflict
 	}
 	timestamp, err := hexutil.DecodeUint64(raw.Timestamp)
 	if err != nil || timestamp > math.MaxInt64 {
 		return Block{}, ErrConflict
 	}
-	return Block{Height: height, Hash: strings.ToLower(raw.Hash), Time: int64(timestamp)}, nil
+	return Block{Height: int64(number), Hash: strings.ToLower(raw.Hash), Time: int64(timestamp)}, nil
 }
 
 // CallAt executes calls against the state at height after proving the node

@@ -15,6 +15,7 @@ import (
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/consumerhealth"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/chainread"
 	chartcleanup "github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/cleanup"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
@@ -163,6 +164,7 @@ type AccountingConsumer struct {
 	preflightLease bool
 	reprocess      *ReprocessRequest
 	completeness   *completenessRuntime
+	headers        *checkpointHeaders
 }
 
 func NewAccountingConsumer(config AccountingConfig) (*AccountingConsumer, error) {
@@ -263,6 +265,13 @@ func (c *AccountingConsumer) consume(ctx context.Context, message *natsdriver.Me
 					return err
 				}
 				prepared = &lease
+				// Standalone consumers (including audited reprocessing) have no
+				// background sampler. Prime the exact height outside the transaction.
+				if c.headers != nil && recorded == nil {
+					if err := c.headers.prime(ctx); err != nil {
+						return err
+					}
+				}
 			}
 		}
 	}
@@ -409,10 +418,14 @@ func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) 
 		return nil, errors.New("charts: bounded bootstrap time and lease duration required")
 	}
 	serial := make(chan struct{}, 1)
-	initialized := map[string]bool{}
+	initialized := map[string]accounting.Asset{}
+	var headers *checkpointHeaders
+	if config.SeriesV2 {
+		headers = &checkpointHeaders{source: postgresSourceAuthority{queries: config.Pool, config: config}, reader: chainread.Reader{RPC: config.RPC}, missing: make(chan int64, 1)}
+	}
 	progress := map[string]*bootstrapProgress{}
 	authority := func(tx pgx.Tx) sourceAuthority {
-		return sourceAuthority{reader: postgresSourceAuthority{tx: tx, config: config}, rpc: config.RPC, projection: config.ProjectionVersion}
+		return sourceAuthority{reader: postgresSourceAuthority{tx: tx, config: config}, headers: headers, projection: config.ProjectionVersion}
 	}
 	authorize := func(ctx context.Context, tx pgx.Tx, fill accounting.FillV1) error {
 		return authority(tx).authorizeFill(ctx, fill)
@@ -429,7 +442,10 @@ func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) 
 			return l, errors.Join(ErrAccountingSourceUnavailable, proofCtx.Err())
 		}
 		key := delivery.ConsumerKey{ConsumerID: config.ConsumerID, ProjectionGeneration: config.Generation, PartitionKind: marketPartitionKind, PartitionKey: "125:" + fill.PoolAddress}
-		if initialized[fill.PoolAddress] {
+		if token, ok := initialized[fill.PoolAddress]; ok {
+			if token != fill.Token {
+				return l, ErrAccountingAuthority
+			}
 			return config.Partitions.Acquire(ctx, key, config.Owner, config.LeaseDuration)
 		}
 		b, err := bootstrapper.load(proofCtx, bootstrapQueries{config.Pool}, fill.PoolAddress)
@@ -439,6 +455,9 @@ func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) 
 				return l, err
 			}
 			return l, errors.Join(ErrAccountingSourceUnavailable, err)
+		}
+		if b.Fill.Token != fill.Token {
+			return l, ErrAccountingAuthority
 		}
 		p := progress[fill.PoolAddress]
 		if p == nil || p.Checkpoint != b.Checkpoint {
@@ -504,7 +523,7 @@ func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) 
 		if err = tx.Commit(bounded); err != nil {
 			return l, err
 		}
-		initialized[fill.PoolAddress] = true
+		initialized[fill.PoolAddress] = b.Fill.Token
 		delete(progress, fill.PoolAddress)
 		return l, nil
 	}
@@ -522,8 +541,9 @@ func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) 
 		return nil, err
 	}
 	c.preflightLease = true
+	c.headers = headers
 	if config.SeriesV2 {
-		c.completeness = &completenessRuntime{store: postgresCompletenessStore{config: config}, rpc: config.RPC, projection: config.ProjectionVersion}
+		c.completeness = &completenessRuntime{store: postgresCompletenessStore{config: config}, headers: headers, projection: config.ProjectionVersion}
 	}
 	return c, nil
 }

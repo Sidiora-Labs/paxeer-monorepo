@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/chainread"
@@ -107,6 +108,13 @@ func (s sourceBootstrapper) load(ctx context.Context, tx sourcebootstrap.Querier
 	}
 	if !logNamesAddress(b.Creation.Topics, b.Creation.Data, pool) {
 		return b, fmt.Errorf("%w: creation log does not name the pool", ErrAccountingAuthority)
+	}
+	// The factory indexes token and pool in topics 1 and 2. The receipt
+	// proof below binds both words to the actual creation transaction.
+	if config.SeriesV2 && (len(b.Creation.Topics) != 4 ||
+		!strings.EqualFold(b.Creation.Topics[1], common.BytesToHash(common.HexToAddress(b.Fill.Token.Address).Bytes()).Hex()) ||
+		!strings.EqualFold(b.Creation.Topics[2], common.BytesToHash(common.HexToAddress(pool).Bytes()).Hex())) {
+		return b, fmt.Errorf("%w: creation log conflicts with token or pool", ErrAccountingAuthority)
 	}
 	order, err := accounting.CompareSourcePosition(b.Creation.position(), b.Fill.Position)
 	if err != nil {
@@ -307,6 +315,28 @@ func bootstrapUnavailable(reason string) error {
 
 func (s sourceBootstrapper) advance(ctx context.Context, q sourcebootstrap.Querier, b chartSourceBootstrap, p *bootstrapProgress) error {
 	q = bootstrapQueries{q}
+	// Once chain ID is verified, these historical proofs are independent.
+	// Keep fallback discovery serial so each endpoint is identified once.
+	if s.config.SeriesV2 && s.config.RPCFallback == nil && p.Stage == 0 {
+		if err := s.nodeRead(ctx, b, p); err != nil {
+			return err
+		}
+		p.Stage++
+		var wg sync.WaitGroup
+		var results [4]error
+		for i := range results {
+			check := *p
+			check.Stage = i + 1
+			wg.Go(func() { results[i] = s.nodeRead(ctx, b, &check) })
+		}
+		wg.Wait()
+		for _, err := range results {
+			if err != nil {
+				return err
+			}
+			p.Stage++
+		}
+	}
 	for p.Stage < 5 {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(ErrAccountingSourceUnavailable, err)
