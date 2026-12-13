@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Address } from 'viem';
 import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { onReceipt, onStreamTrade } from '@/core/market/live-fill';
+import { boundedRead } from './transaction-controls/quote-refresh';
 import { failureReason } from './transaction-controls/runtime';
 
 export interface BalanceReader {
@@ -65,10 +66,12 @@ export function useLiveBalances({ reader, usdl, token, account, enabled, scope =
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     let controller: AbortController | undefined;
+    let review: Promise<bigint> | undefined;
     let proof: { height: bigint; expected: Reading; tries: number } | undefined;
     const stop = () => {
       clearTimeout(timer);
       controller?.abort();
+      review = undefined;
       controller = undefined;
     };
     const visible = () => document.visibilityState !== 'hidden';
@@ -134,26 +137,37 @@ export function useLiveBalances({ reader, usdl, token, account, enabled, scope =
     // Share the renewal's head read with both balance hints. A pinned
     // receipt reconciliation always takes priority over a latest snapshot.
     reviewRef.current = signal => {
-      if (!reader.reviewBalances || !token || controller || proof || !visible() || signal.aborted) return;
+      if (!reader.reviewBalances || !token || proof || !visible() || signal.aborted) return;
+      if (controller) return review;
       const current = controller = new AbortController();
       const abort = () => current.abort();
       signal.addEventListener('abort', abort, { once: true });
-      return reader.reviewBalances(usdl, token, account, current.signal).then(snapshot => {
+      const sample = reader.reviewBalances.bind(reader);
+      review = boundedRead(current.signal, scope => sample(usdl, token, account, scope)).then(snapshot => {
         current.signal.throwIfAborted();
         commit({ usdl: snapshot.usdl, token: snapshot.token, observedAt: Date.now(), error: undefined });
         return snapshot.height;
       }).finally(() => {
         signal.removeEventListener('abort', abort);
-        if (controller === current) controller = undefined;
+        if (controller === current) {
+          controller = undefined;
+          review = undefined;
+        }
       });
+      return review;
     };
     refreshRef.current = wake;
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('focus', wake);
     window.addEventListener('online', wake);
     window.addEventListener('incipio:fees-claimed', wake);
-    wake();
+    // A preset, an initial quote and the first balance display share one head.
+    const initial = new AbortController();
+    const first = reviewRef.current(initial.signal);
+    if (first) void first.catch(() => { if (!initial.signal.aborted) wake(); });
+    else wake();
     return () => {
+      initial.abort();
       stop();
       release();
       stream();

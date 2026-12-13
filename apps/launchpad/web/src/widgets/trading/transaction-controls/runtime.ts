@@ -111,10 +111,10 @@ export class TradeJourney {
       this.scheduleQuote(this.state.quote);
     }
   }
-  warmIntent() {
+  warmIntent(tick = false) {
     if (this.closed || this.pending || !canReadPrice()) return;
     this.evidence ??= new AbortController();
-    this.provider.warmIntent(this.evidence.signal);
+    this.provider.warmIntent(this.evidence.signal, this.reviewHead, tick);
   }
   private stopRead?: () => void;
   private readonly stopVisibility: () => void;
@@ -137,6 +137,7 @@ export class TradeJourney {
   ) {
     this.store = new PendingAttemptStore(storage, account);
     this.stopVisibility = onPriceVisibility(() => {
+      if (!canReadPrice()) this.stopEvidence();
       if (!canReadPrice()) this.stopQuote();
       if (!this.context || this.pending || !canReadPrice()) return;
       this.stopQuote();
@@ -247,9 +248,11 @@ export class TradeJourney {
     if (!context || context.inputRaw <= 0n) return;
     this.scheduleQuote();
   }
-  private stopQuote() {
+  private stopEvidence() {
     this.evidence?.abort();
     this.evidence = undefined;
+  }
+  private stopQuote() {
     clearTimeout(this.quoteTimer);
     clearTimeout(this.ageTimer);
     this.stopRead?.();
@@ -284,10 +287,9 @@ export class TradeJourney {
     }, quote => {
       this.patch({ quote, quoteStatus: 'executable', staleQuote: undefined, staleQuoteReason: undefined, quoteError: undefined });
       this.scheduleQuote(quote);
-      // Slot reads outlive the completed price request, but never the
-      // review. Hide, edit, close and submission all cancel this scope.
+      // The press shares in-flight slot work even when price renewal stops.
       if (!this.pending && !this.closed && canReadPrice() && this.provider.prepareSlots) {
-        this.evidence = new AbortController();
+        this.evidence ??= new AbortController();
         this.provider.prepareSlots(quote.blockHeight, this.evidence.signal, quote.quotedAt);
       }
     }, () => {
@@ -944,6 +946,7 @@ export class TradeJourney {
     this.closing.abort();
     this.stopVisibility();
     this.stopQuote();
+    this.stopEvidence();
     this.recovery.close();
     this.watchStops.clear();
     this.listeners.clear();

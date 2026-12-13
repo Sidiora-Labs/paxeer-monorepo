@@ -155,7 +155,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
   const sellDisabled = t.tokenBalance === null || t.tokenBalance === 0n;
 
   return (
-    <div className="relative">
+    <div className="relative" {...t.panelEvents}>
       <form aria-label="Quick trade" aria-busy={t.isPending || undefined} onSubmit={event => event.preventDefault()} className="flex flex-col gap-2 rounded-none bg-surface-1 p-2">
         <TradeTabs
           side={side}

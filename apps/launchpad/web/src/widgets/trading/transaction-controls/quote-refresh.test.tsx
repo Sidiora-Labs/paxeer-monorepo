@@ -132,6 +132,9 @@ it('Refresh reads one quote without resetting home, pool, balances or journey', 
   });
   vi.spyOn(ChainTradeProvider.prototype, 'prepareSlots').mockImplementation(() => {});
   vi.spyOn(ChainTradeProvider.prototype, 'readQuote').mockImplementation(read);
+  vi.spyOn(ChainTradeProvider.prototype, 'reviewBalances').mockResolvedValue({
+    height: 42n, usdl: 5000000n, token: 5000000n, combined: true,
+  });
   const balance = vi.spyOn(ChainTradeProvider.prototype, 'readBalance').mockResolvedValue(5000000n);
   let panel!: ReturnType<typeof useTradePanel>;
   function Panel() {
@@ -160,6 +163,22 @@ it('Refresh reads one quote without resetting home, pool, balances or journey', 
     expect(inspect).toHaveBeenCalledTimes(1);
     expect(balance).not.toHaveBeenCalled();
     expect(explorer).not.toHaveBeenCalled();
+    const warm = vi.spyOn(original!, 'warmIntent');
+    panel.panelEvents.onKeyDownCapture();
+    await act(async () => { await advance(19999); });
+    expect(warm).toHaveBeenCalledTimes(46);
+    await act(async () => { await advance(10000); });
+    expect(warm).toHaveBeenCalledTimes(46);
+    panel.panelEvents.onPointerDownCapture();
+    expect(warm).toHaveBeenCalledTimes(47);
+    hidden = true;
+    await act(async () => { await advance(1000); });
+    expect(warm).toHaveBeenCalledTimes(47);
+    hidden = false;
+    await act(async () => panel.setAmount(''));
+    panel.panelEvents.onFocusCapture();
+    await act(async () => { await advance(1000); });
+    expect(warm).toHaveBeenCalledTimes(47);
   } finally {
     await act(async () => root.unmount());
   }

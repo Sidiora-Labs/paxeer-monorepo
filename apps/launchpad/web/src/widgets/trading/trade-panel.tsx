@@ -304,6 +304,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
   return (
     <>
       <form
+        {...t.panelEvents}
         aria-label="Trade"
         aria-busy={t.isPending || undefined}
         onSubmit={event => event.preventDefault()}

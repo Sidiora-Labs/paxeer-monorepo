@@ -238,17 +238,18 @@ export class ChainTradeProvider {
       if (!this.readySlots || height >= this.readySlots.height) this.readySlots = proof;
     });
   }
-  private intent?: AbortSignal;
-  warmIntent(signal: AbortSignal) {
-    if (signal.aborted || (this.intent && !this.intent.aborted) || freshProof(this.preparedSlots?.sampledAt)) return;
-    this.intent = signal;
-    void boundedRead(signal, scope =>
-      this.publicClient.scope({ signal: scope }).getBlockNumber({ cacheTime: 0 })
+  private intent?: { signal: AbortSignal; read: Promise<void> };
+  warmIntent(signal: AbortSignal, reviewHead?: (signal: AbortSignal) => Promise<bigint> | undefined, tick = false) {
+    if (signal.aborted || (this.intent && !this.intent.signal.aborted) ||
+        (!tick && freshProof(this.preparedSlots?.sampledAt))) return;
+    const read = boundedRead(signal, scope =>
+      reviewHead?.(scope) ?? this.publicClient.scope({ signal: scope }).getBlockNumber({ cacheTime: 0 })
     ).then(height => {
       if (!signal.aborted) this.prepareSlots(height, signal, Date.now());
     }, () => {}).finally(() => {
-      if (this.intent === signal) this.intent = undefined;
+      if (this.intent?.read === read) this.intent = undefined;
     });
+    this.intent = { signal, read };
   }
   private readonly activeContextReads = activeContextReads;
   private readonly allowanceReads: Map<string, Promise<bigint>>;
@@ -513,6 +514,11 @@ export class ChainTradeProvider {
     const pool = getAddress(context.pool);
     // A poll in progress must not displace the last complete snapshot.
     // Never simulate below the reviewed quote, including after approval.
+    const pending = this.intent?.read ?? this.snapshot;
+    if (pending && (!this.readySlots || this.readySlots.height < quoteHeight || !freshProof(this.readySlots.sampledAt))) {
+      await pending;
+      alive(signal);
+    }
     const ready = this.readySlots;
     const candidate = ready && ready.height >= quoteHeight && freshProof(ready.sampledAt)
       ? ready : this.preparedSlots;
@@ -616,8 +622,22 @@ export class ChainTradeProvider {
         this.allowanceReads.delete(key);
     }
   }
+  private snapshot?: Promise<void>;
   reviewBalances(usdl: Address, token: Address, account: Address, signal: AbortSignal) {
-    return reviewBalances(this.publicClient, usdl, token, account, signal);
+    const read = reviewBalances(this.publicClient, this.deployment, usdl, token, account, signal).then(result => {
+      signal.throwIfAborted();
+      if (result.combined && (!this.preparedSlots || result.height >= this.preparedSlots.height)) {
+        this.readySlots = this.preparedSlots = {
+          height: result.height, verified: Promise.resolve(true), sampledAt: Date.now(),
+        };
+      }
+      return result;
+    });
+    const pending = read.then(() => {}, () => {}).finally(() => {
+      if (this.snapshot === pending) this.snapshot = undefined;
+    });
+    this.snapshot = pending;
+    return read;
   }
   async readBalance(
     token: Address,

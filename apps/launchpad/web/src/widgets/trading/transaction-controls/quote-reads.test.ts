@@ -362,3 +362,25 @@ it('a press after 13 seconds must verify the simulated height before dispatch', 
     vi.useRealTimers();
   }
 });
+
+it('shares a warming head with a press without restarting it or using the stale height', async () => {
+  vi.useFakeTimers();
+  try {
+    const { provider, calls, slots } = record();
+    const signal = new AbortController().signal;
+    provider.prepareSlots(41n, signal, Date.now() - 881);
+    const head = vi.fn(() => new Promise<bigint>(resolve => setTimeout(() => resolve(42n), 300)));
+    provider.warmIntent(signal, head);
+    provider.warmIntent(signal, head);
+    const press = provider.checkOrder(context, 19n, 9999999999n, signal);
+    await vi.advanceTimersByTimeAsync(299);
+    expect(calls).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(20);
+    await press;
+    expect(head).toHaveBeenCalledTimes(1);
+    expect(calls.map(call => call.block)).toEqual(['0x2a']);
+    expect(slots).toEqual(['0x29', '0x2a']);
+  } finally {
+    vi.useRealTimers();
+  }
+});

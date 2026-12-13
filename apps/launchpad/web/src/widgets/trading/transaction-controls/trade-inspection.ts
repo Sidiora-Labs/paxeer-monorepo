@@ -19,21 +19,24 @@ const labels = [
 export const implementationSlot =
   '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc' as const;
 
-// The EVM cannot SLOAD another contract's ERC-1967 slot. Prepare these
-// proofs during review and accept them only at the simulated height.
+export function assertImplementation(slot: Hash | undefined, expected: Address) {
+  if (!slot || slot.slice(-40).toLowerCase() !== expected.slice(2).toLowerCase())
+    throw new EvidenceIntegrityError('deployment_implementation_mismatch');
+}
+
+// Legacy nodes read each ERC-1967 slot at the exact simulated height.
 export async function verifySlots(client: PublicClient, deployment: TradeDeployment, blockNumber: bigint) {
   await Promise.all(deployment.pins.map(async pin => {
     if (!pin.implementation) return;
     const slot = await client.getStorageAt({ address: pin.address, blockNumber, slot: implementationSlot });
-    if (!slot || slot.slice(-40).toLowerCase() !== pin.implementation.slice(2).toLowerCase())
-      throw new EvidenceIntegrityError('deployment_implementation_mismatch');
+    assertImplementation(slot, pin.implementation);
   }));
 }
 
 // Scoped viem clients share the transport, even across panel remounts.
 const withoutOverrides = new WeakSet<PublicClient['transport']>();
 
-function unsupportedOverride(error: unknown) {
+export function unsupportedOverride(error: unknown) {
   // Only inspect RPC errors. The outer viem message includes request details.
   for (let cause = error; cause instanceof Error; cause = cause.cause) {
     const { code, message } = cause as Error & { code?: number };
