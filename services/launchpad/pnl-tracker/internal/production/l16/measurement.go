@@ -533,6 +533,10 @@ func RunInventoryMeasurement(ctx context.Context, worker *LiveTransferWorker, cl
 	defer func() { _ = journal.Close() }()
 	var journalErr error
 	var mu sync.Mutex
+	// Completions can race. Reserve the artifact bytes on arrival and
+	// journal each contiguous prefix in request order.
+	pending := make(map[int][]byte)
+	next := 1
 	appendSample := func(sample InventoryMeasurementSample) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -542,11 +546,18 @@ func RunInventoryMeasurement(ctx context.Context, worker *LiveTransferWorker, cl
 		}
 		if e == nil {
 			raw = append(raw, '\n')
-			_, e = journal.Write(raw)
-		}
-		if e == nil {
-			e = journal.Sync()
 			artifactBytes += int64(len(raw))
+			pending[sample.Sequence] = raw
+			for pending[next] != nil {
+				if _, e = journal.Write(pending[next]); e != nil {
+					break
+				}
+				delete(pending, next)
+				next++
+			}
+			if e == nil && sample.Sequence < next {
+				e = journal.Sync()
+			}
 		}
 		if e != nil && journalErr == nil {
 			journalErr = e

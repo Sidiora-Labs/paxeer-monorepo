@@ -118,11 +118,28 @@ func (c *AccountingConsumer) Bootstrap(ctx context.Context, in delivery.Bootstra
 			return err
 		}
 	}
-	if err = c.partitions.BootstrapTx(ctx, tx, in, c.authority.VerifyBootstrapTx); err != nil {
+	// BootstrapTx still writes and verifies offsets after its callback.
+	// Retain the validated attestation until those checks are complete.
+	verify := c.authority.VerifyBootstrapTx
+	concrete, ok := c.authority.(*BaselineAuthority)
+	var att baselineAttestation
+	if ok {
+		verify = func(ctx context.Context, tx pgx.Tx, in delivery.BootstrapInput) error {
+			var err error
+			att, err = concrete.qualifyBootstrapTx(ctx, tx, in)
+			return err
+		}
+	}
+	if err = c.partitions.BootstrapTx(ctx, tx, in, verify); err != nil {
 		return err
 	}
 	if c.epochGuard != nil {
 		if err = c.epochGuard(ctx, tx); err != nil {
+			return err
+		}
+	}
+	if ok {
+		if err = concrete.fenceSourceLease(ctx, tx, att.SourceOwner, att.SourceEpoch); err != nil {
 			return err
 		}
 	}
@@ -312,6 +329,8 @@ func (c *AccountingConsumer) consumeOrdered(ctx context.Context, subject string,
 					return err
 				}
 			}
+			// The stream proof joins the use row. Stage it before projection
+			// and fence the whole transaction immediately before commit.
 			if concrete, ok := c.authority.(*BaselineAuthority); ok {
 				if err := concrete.persistFreshUseTx(ctx, tx, baselineProof); err != nil {
 					return err
@@ -331,6 +350,13 @@ func (c *AccountingConsumer) consumeOrdered(ctx context.Context, subject string,
 		},
 		Advance: func(ctx context.Context, tx pgx.Tx, envelope delivery.Envelope, g delivery.GuardedPosition) error {
 			return c.partitions.AdvanceTx(ctx, tx, g)
+		},
+		BeforeCommit: func(ctx context.Context, tx pgx.Tx) error {
+			// Duplicates skip Effect but still require the observed fence.
+			if concrete, ok := c.authority.(*BaselineAuthority); ok {
+				return concrete.fenceSourceLease(ctx, tx, baselineProof.sourceOwner, baselineProof.sourceEpoch)
+			}
+			return nil
 		},
 	})
 }

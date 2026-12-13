@@ -120,6 +120,7 @@ func loadRealMarketStage(t *testing.T, ctx context.Context, stage string) *realM
 		t.Cleanup(pool.Close)
 		*target = pool
 	}
+	inventoryCommittedHead(t, ctx, s.admin)
 	return s
 }
 
