@@ -11,6 +11,7 @@ import { useAccountSession } from '@/widgets/profile/use-account-session';
 import { ColorModeControl, IconButton } from '@/ui/primitives';
 import { SheetHandle } from '@/ui/primitives/sheet';
 import { cn } from '@/lib/utils';
+import { RegionBoundary } from './region-boundary';
 import { createItem, isNavItemEligible, navItems, type NavItem } from './nav-config';
 
 /**
@@ -165,6 +166,7 @@ export default function MobileBottomNav() {
       </nav>
 
       {open ? (
+        <RegionBoundary region="more" pathname={pathname}>
         <ModalDialog
           open={open}
           onClose={close}
@@ -223,6 +225,7 @@ export default function MobileBottomNav() {
             </section>
           </div>
         </ModalDialog>
+        </RegionBoundary>
       ) : null}
     </>
   );

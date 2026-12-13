@@ -513,7 +513,7 @@ export default function CreateWizard() {
       draft.creator !== address.toLowerCase()
     )
       return;
-    const timer = setTimeout(() => {
+    const save = () => {
       try {
         controller.storage.saveDraft(draft);
       } catch (cause) {
@@ -521,8 +521,13 @@ export default function CreateWizard() {
           plainLaunchError(cause, "Your draft couldn't be saved. Try again"),
         );
       }
-    }, 1000);
-    return () => clearTimeout(timer);
+    };
+    const timer = setTimeout(save, 1000);
+    window.addEventListener('kindle:preserve-nonsecret-drafts', save);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('kindle:preserve-nonsecret-drafts', save);
+    };
   }, [controller, draft, address]);
 
   useEffect(() => {

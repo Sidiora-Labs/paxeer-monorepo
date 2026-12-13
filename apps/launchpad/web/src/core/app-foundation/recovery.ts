@@ -1,12 +1,20 @@
 import { CORE_DEPLOYMENT } from '@/core/network/deployment';
 export interface RecoveryError { code: 'chunk_load' | 'unauthorized' | 'unavailable' | 'render_failed'; retriable: boolean; correlationId: string; deploymentVersion: string }
+export function isChunkFailure(error: unknown): boolean {
+  try {
+    const message = error instanceof Error ? error.message : error;
+    return (error instanceof Error && error.name === 'ChunkLoadError') ||
+      (typeof message === 'string' && /loading (?:css )?chunk|dynamically imported module|importing a module script failed|chunkloaderror|build (?:id )?mismatch/i.test(message));
+  } catch {
+    return false;
+  }
+}
+
 export function recoveryError(error: unknown): RecoveryError {
   let code: RecoveryError['code'] = 'render_failed';
   try {
     const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined;
-    const name = error instanceof Error ? error.name : '';
-    const message = error instanceof Error ? error.message : '';
-    code = status === 401 || status === 403 ? 'unauthorized' : name === 'ChunkLoadError' || typeof message === 'string' && /loading chunk|dynamically imported module/i.test(message) ? 'chunk_load' : typeof status === 'number' ? 'unavailable' : 'render_failed';
+    code = status === 401 || status === 403 ? 'unauthorized' : isChunkFailure(error) ? 'chunk_load' : typeof status === 'number' ? 'unavailable' : 'render_failed';
   } catch {}
   return { code, retriable: code !== 'unauthorized', correlationId: crypto.randomUUID(), deploymentVersion: CORE_DEPLOYMENT.manifestSha256 };
 }
