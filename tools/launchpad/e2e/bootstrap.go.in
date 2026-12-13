@@ -32,5 +32,5 @@ func TestRig(t *testing.T) {
 	raw, err := json.Marshal(info)
 	check(err)
 	check(os.WriteFile(dir+"/info", raw, 0600))
-	time.Sleep(time.Hour)
+	time.Sleep(3 * time.Hour)
 }

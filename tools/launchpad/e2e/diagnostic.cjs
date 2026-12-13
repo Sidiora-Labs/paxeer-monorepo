@@ -11,7 +11,7 @@ async function diagnostic(
 ) {
   const token = await ethers.getContractAt('MockERC20', result.token)
   for (let n = 0; !fs.existsSync(out + '/service-status.json'); n++) {
-    if (n > 180) throw Error('Stack did not start')
+    if (n > 480) throw Error('Stack did not start')
     await sleep(500)
   }
   const record = (event) =>

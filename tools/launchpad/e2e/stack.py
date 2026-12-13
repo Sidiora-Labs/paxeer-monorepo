@@ -373,22 +373,50 @@ for i, (svc, (role, r, binary)) in enumerate(services.items()):
             )
     print(svc, "missing", set(contract[svc]["required"]) - env.keys())
     if svc == "indexer":
-        authority.bind(env, root, o, d, market, rpc, block)
+        authority.bind(env, root, o, d, market, rpc, block, pages=os.getenv("RIG_PAGES") == "1")
     envs[svc] = env
 
-procs = {
-    svc: start(svc, [o / "bin" / services[svc][2]], env) for svc, env in envs.items()
-}
-time.sleep(10)
-statuses = {}
-for svc, p in procs.items():
-    try:
-        statuses[svc] = req.urlopen(
-            f"http://127.0.0.1:{ports[svc]}/health/ready", timeout=2
-        ).status
-    except Exception as e:
-        statuses[svc] = str(e) if p.poll() is None else f"exit {p.poll()}"
+if os.getenv("RIG_PAGES") == "1":
+    config = authority.bind_api(envs["api"], o, d, market)
+    services["api"] = (*services["api"][:2], "pages-api")
+
+pages = os.getenv("RIG_PAGES") == "1"
+procs = {}
+for svc, env in envs.items():
+    cmd = [o / "bin" / services[svc][2]]
+    procs[svc] = start(svc, cmd, env)
+    # Avoid simultaneous cold role checks competing for the SQL deadline.
+    if pages:
+        for attempt in range(3):
+            try:
+                procs[svc].wait(2)
+            except sp.TimeoutExpired:
+                break
+            if "statement timeout" not in (d / svc).read_text():
+                break
+            procs[svc] = start(svc, cmd, env)
+
+if pages:
+    authority.profile(o, config, os.environ["NEXT_PUBLIC_CANONICAL_ORIGIN"])
+else:
+    time.sleep(10)
+deadline = time.monotonic() + 120
+while True:
+    statuses = {}
+    for svc, p in procs.items():
+        try:
+            with req.urlopen(
+                f"http://127.0.0.1:{ports[svc]}/health/ready", timeout=2
+            ) as response:
+                statuses[svc] = response.status
+        except OSError as e:
+            statuses[svc] = str(e) if p.poll() is None else f"exit {p.poll()}"
+    if not pages or all(value == 200 for value in statuses.values()):
+        break
+    if time.monotonic() >= deadline or any(p.poll() is not None for p in procs.values()):
+        raise RuntimeError(statuses)
+    time.sleep(1)
 print(statuses, flush=True)
 dump(d / "statuses.json", statuses)
 dump(o / "service-status.json", statuses)
-time.sleep(3600)
+time.sleep(7200 if os.getenv("RIG_PAGES") == "1" else 3600)

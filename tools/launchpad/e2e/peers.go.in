@@ -55,5 +55,5 @@ func TestPeers(t *testing.T) {
 	if err := os.WriteFile(os.Getenv("PEERS"), data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(time.Hour)
+	time.Sleep(3 * time.Hour)
 }

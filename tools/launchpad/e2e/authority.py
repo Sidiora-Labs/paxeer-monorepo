@@ -7,7 +7,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def bind(env, root, o, d, market, rpc, block):
+def bind(env, root, o, d, market, rpc, block, pages=False):
     source = (o / "chain/deployments/rig-addresses.json").read_bytes()
     addresses = json.loads(source)
     records = addresses["_deployment"]["records"]
@@ -39,7 +39,7 @@ def bind(env, root, o, d, market, rpc, block):
                 name = "sidiorafactory"
             env[key] = next(r["address"] for k, r in roles.items() if k.lower() == name)
     height = market["block"] - 1
-    version = "private-fixture-rig"
+    version = "private-fixture-creation125" if pages else "private-fixture-rig"
     delivery = json.loads(base64.b64decode(env["DELIVERY_CONFIG_DOCUMENT"]))
     delivery["DeploymentID"] = version
     data = json.dumps(delivery).encode()
@@ -164,3 +164,62 @@ def bind(env, root, o, d, market, rpc, block):
         env.pop(key + "_DOCUMENT")
         env[key + "_FILE"] = str(path)
         env[key + "_SHA256"] = sha(path.read_bytes())
+
+
+def bind_api(env, o, d, market):
+    """Use the indexer's exact role pins and the API's own revision builder."""
+    import subprocess
+
+    manifest = json.loads((d / "proof.json").read_bytes())["deployment"]
+    addresses = {k: v["address"] for k, v in manifest["roles"].items()}
+    path = d / "values/network-authority.json"
+    doc = json.loads(path.read_bytes())
+    rpc = "https://127.0.0.1:18407"
+    explorer = "https://localhost"
+    doc.update(
+        manifest=manifest,
+        reviewedPoolRuntime=market["poolHash"],
+        goAddresses=addresses,
+        frontendAddresses=addresses,
+        endpoints=dict(RPC=rpc, Explorer=explorer, AllowedRPCs=[rpc], AllowedExplorers=[explorer]),
+    )
+    revision = json.loads(subprocess.check_output(
+        [o / "bin/revision"], input=json.dumps(doc).encode()
+    ))
+    doc["expectedRevisionSha256"] = revision["revisionSha256"]
+    path.write_text(json.dumps(doc))
+    env["NETWORK_AUTHORITY_CONFIG_SHA256"] = sha(path.read_bytes())
+    return doc, revision
+
+
+def profile(o, config, origin):
+    import time
+    import urllib.request
+
+    doc, revision = config
+    for _ in range(60):
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:18401/v2/network/authority", timeout=3) as r:
+                serial = json.load(r)["serialExport"]
+            break
+        except OSError:
+            time.sleep(1)
+    else:
+        raise RuntimeError("Local network authority unavailable. Check stack-*/api")
+    if serial["revision"] != revision:
+        raise RuntimeError("Local revision mismatch")
+    m = doc["manifest"]
+    artifact = next((o / "chain/artifacts/build-info").glob("*.json"))
+    result = dict(
+        schemaVersion=1, profile="PRIVATE_FIXTURE", chainId=125,
+        applicationOrigin=origin, sourceManifestSha256=m["sourceManifestSha256"],
+        revision=revision, networkSha256=serial["networkSha256"],
+        publicRPC=doc["endpoints"]["RPC"], explorerBase=doc["endpoints"]["Explorer"],
+        expectedBeaconOwner=m["governance"]["expectedBeaconOwner"], roles=m["roles"],
+        sourceArtifacts=dict(
+            chainSha256=sha((o / "chain/market.json").read_bytes()),
+            compilerArtifactsSha256=sha(artifact.read_bytes()),
+            reviewedManifestSha256=revision["manifestSha256"],
+        ),
+    )
+    (o / "profile.json").write_text(json.dumps(result, separators=(",", ":")))

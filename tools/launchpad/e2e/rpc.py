@@ -9,7 +9,7 @@ class RPC(http.server.BaseHTTPRequestHandler):
         payload = json.loads(data)
         for call in payload if isinstance(payload, list) else [payload]:
             if not call["method"].startswith(
-                ("eth_get", "eth_chainId", "eth_call", "eth_blockNumber", "net_version")
+                ("eth_get", "eth_chainId", "eth_call", "eth_blockNumber", "net_version", "eth_gasPrice", "eth_estimateGas")
             ):
                 return self.send_error(403)
         with urllib.request.urlopen(
