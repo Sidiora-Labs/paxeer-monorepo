@@ -1,6 +1,6 @@
 /* The chart's own document. Colours arrive as custom properties read from the page's tokens
-   when the chart is ready and again on a scheme change (see tv-chart.tsx).
-   The legend must also be readable before that handoff. */
+   when the chart is ready and again on a scheme change (see tv-chart.tsx); nothing here adds
+   a colour. Served from the site root as /chart-chrome.css. */
 
 @font-face {
   font-family: Manrope;
@@ -149,20 +149,10 @@ div[class*='loading-screen'] {
 }
 
 /* The legend: muted titles; its values keep the candle colours the library gives them. */
-[data-name='legend-source-item'],
-[data-name='legend-source-item'] *,
-[data-name='legend-source-title'],
-[data-name='legend-source-description'],
-[data-name='legend-source-interval'],
-.price-axis,
-.price-axis canvas {
-  font-family: Manrope, sans-serif !important;
-}
-
 [data-name='legend-source-title'],
 [data-name='legend-source-description'],
 [data-name='legend-source-interval'] {
-  color: var(--sl-chart-legend-text, #a6a6b0) !important;
+  color: var(--sl-chart-legend-text, inherit) !important;
 }
 
 /* The pane separator and any pane border read as the card's hairline. */

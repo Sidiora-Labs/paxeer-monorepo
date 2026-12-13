@@ -5,6 +5,7 @@ import { Info, SlidersHorizontal } from 'lucide-react';
 import { AvatarStack, Button, DropdownMenu, humanErrorText, SegmentedControl, Tooltip } from '@/ui/primitives';
 import type { ChartFreshness, ChartMode } from '@/widgets/trading/udf-datafeed';
 import { cn } from '@/lib/utils';
+import { edgeFadeAttributes, edgeFadeClass, useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { dataAsOfTime } from '@/core/market/platform-metrics';
 import { CHART_INTERVALS, type ChartInterval } from './use-chart-settings';
 
@@ -79,10 +80,13 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
   const live = !waitingForTrades && streamLive && asOf === null;
   // The retry follows the connection: offered while the stream is not live, unless the chart is closed or waits for a first trade.
   const canRetry = !quiet && !waitingForTrades && !streamLive && freshness.connectionStatus !== 'closed';
+  const row = useScrollEdges<HTMLDivElement>(segments.length);
 
   return (
+    // The controls scroll sideways when they alone do not fit; the status sits beside them and moves to a
+    // line of its own when it does not fit there, so the row itself never scrolls and nothing in it is cut.
     <div data-chart-toolbar className={cn('coin-chart-toolbar relative flex min-h-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-canvas px-3 py-2', className)}>
-      <div data-chart-controls className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap *:shrink-0">
+      <div ref={row.ref} {...edgeFadeAttributes(row)} data-chart-controls className={cn('scrollbar-none flex min-w-0 shrink! flex-nowrap items-center gap-3 overflow-x-auto overflow-y-hidden whitespace-nowrap *:shrink-0', edgeFadeClass)}>
         <div className="flex shrink-0 flex-nowrap items-center gap-1">
           <SegmentedControl label="Candle interval" options={segments} value={interval} onChange={onIntervalChange} shape="sm" />
         </div>

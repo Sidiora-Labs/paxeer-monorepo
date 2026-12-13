@@ -18,20 +18,10 @@ export function useMarketCapAllTimeHigh(poolAddress: string, liveStats: PoolStat
   const history = useAllTimeHigh(poolAddress, snapshot.data?.createdAt, inView);
   const token = snapshot.data?.token;
   const high = history.covered ? allTimeHighMarketCap(history.data, stats, token?.decimalsQuality === 'verified' ? token.decimals : null) : null;
-  const peak = useRef({ pool: poolAddress.toLowerCase(), value: 0, position: stats?.sourceUpperPosition });
-  if (peak.current.pool !== poolAddress.toLowerCase()) peak.current = { pool: poolAddress.toLowerCase(), value: 0, position: stats?.sourceUpperPosition };
-
-  // An empty daily read may predate the first trade. Keep peaks observed
-  // across newer pool positions while that read is still cached.
-  const position = stats?.sourceUpperPosition;
-  const samePosition = position?.transactionHash === peak.current.position?.transactionHash &&
-    position?.logIndex === peak.current.position?.logIndex;
-  if (high !== null) {
-    if (history.data?.status === 'no_candles' && samePosition) peak.current.value = high;
-    else peak.current.value = Math.max(peak.current.value, high);
-    if (high === peak.current.value) peak.current.position = position;
-  }
-  const ath = high === null ? null : peak.current.value;
+  const peak = useRef<{ pool: string; value: number }>({ pool: poolAddress.toLowerCase(), value: 0 });
+  if (peak.current.pool !== poolAddress.toLowerCase()) peak.current = { pool: poolAddress.toLowerCase(), value: 0 };
+  if (high !== null) peak.current.value = Math.max(peak.current.value, high);
+  const ath = high === null ? null : history.data?.status === 'no_candles' ? high : peak.current.value;
   const athLoading = snapshot.isPending || (history.covered && history.isPending);
   const athLabel = ath === null ? null : formatCompactUsd(BigInt(Math.round(ath * 1e6)), { raw: true, compact: true });
   return { ath, athLabel, athLoading };

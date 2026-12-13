@@ -254,15 +254,3 @@ async function historyRefreshPausesOutsideTheView() {
   expect(read).toHaveBeenCalledTimes(2);
 }
 test(historyRefreshPausesOutsideTheView.name, historyRefreshPausesOutsideTheView);
-
-test('a sale after a new peak keeps the peak while the first daily read is empty', async () => {
-  read.mockResolvedValue({ status: 'no_data', nextTime: null });
-  const view = mount();
-  await advance();
-  view.render({ ...stats, sourceUpperPosition: { ...stats.sourceUpperPosition, logIndex: '20' },
-    totalSupplyValuationUsdlRaw: '300000000000' });
-  view.render({ ...stats, sourceUpperPosition: { ...stats.sourceUpperPosition, logIndex: '21' },
-    totalSupplyValuationUsdlRaw: '150000000000' });
-  expect(athValue(view.host)?.textContent).toBe('$300K');
-  expect(view.host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('50');
-});
