@@ -1,3 +1,4 @@
+import { openingMetadata } from './opening-metadata';
 import { takeHistory } from '@/core/market/opening-history';
 import { chartFormatter, chartQuote } from './chart-quote';
 import { displayCoinText } from '@/utils/coin-text';
@@ -33,7 +34,7 @@ export type ChartStreamState =
   | 'resync_required'
   | 'closed';
 
-type Bar = {
+export type Bar = {
   time: number;
   open: number;
   high: number;
@@ -553,6 +554,7 @@ function createChartMetadataFeed(
       requests.delete(controller);
     }
   }
+  const opening = openingMetadata(get, CHART_UDF_ROUTES, poolAddress);
   function request<T>(
     path: string,
     parse: (body: unknown) => T,
@@ -562,7 +564,7 @@ function createChartMetadataFeed(
   ) {
     const run = () => {
       if (disposed) return;
-      void get(path, params)
+      void opening.take(path, params)
         .then(parse)
         .then((value) => {
           if (disposed) return;
@@ -587,6 +589,7 @@ function createChartMetadataFeed(
     run();
   }
   return {
+    prepare: opening.prepare,
     requestCount: () => requests.size,
     retry: () => {
       const pending = [...retries.values()];
@@ -660,7 +663,8 @@ export type ChartReplayBinding = {
   signal: AbortSignal;
 };
 export interface ChartMarketSource {
-  chartDetail?(): Partial<import('@/core/market/pool-resolver').PoolSnapshot> | null | undefined;
+  chartDetail?(): Partial<import('@/core/market/pool-resolver').PoolSnapshot> | null | undefined
+    | Promise<import('@/core/market/pool-resolver').PoolSnapshot | null>;
   chartTrades?(cursor: string | null, refresh: boolean): Promise<V2ContractTypes['TradesResponse']>;
   getSnapshot(): {
     firstStateReady: boolean;
@@ -1156,7 +1160,8 @@ export function createReplayUdfDatafeed(
   onValuation: (state: ValuationState) => void = () => {},
   onMetadataError: (reason: string | null) => void = () => {},
   market?: ChartMarketSource,
-  onHistoryRetry?: (deadline: number) => void
+  onHistoryRetry?: (deadline: number) => void,
+  preview?: (bars: Bar[]) => void
 ) {
   let metadataError: string | null = null;
   let lastFreshness: ChartFreshness = {
@@ -1481,9 +1486,10 @@ export function createReplayUdfDatafeed(
     const bar = display(candle);
     return bar && markClose(candle, continuousBar(bar, openingValue(candle)));
   }
-  function readStartingReference(origin: string | undefined): Promise<void> {
+  async function readStartingReference(origin: string | undefined): Promise<void> {
     if (startingRead) return startingRead;
-    const detail = market?.chartDetail?.();
+    const detail = await market?.chartDetail?.();
+    if (startingRead || lifetime.signal.aborted) return startingRead;
     if (detail?.reserves && detail.token && detail.quality !== 'quarantined' &&
         detail.watermark?.integrity !== 'quarantined') {
       starting = startingReference(detail.reserves.pool, detail.token, poolAddress);
@@ -1858,10 +1864,10 @@ export function createReplayUdfDatafeed(
     let projectionRevision: string | null | undefined;
     const seen = new Set<string>();
     for (let pageNumber = 0; pageNumber < 100; pageNumber++) {
-      const opening = !cursor && !live && limit === 50
+      const intent = opening && !cursor
         ? await takeHistory(poolAddress, resolution, resolutionToSeconds(resolution), from, to, origin, controller.signal)
         : null;
-      const page = opening ?? await fetchCanonicalCandlePage(
+      const page = intent ?? await fetchCanonicalCandlePage(
         poolAddress,
         resolution,
         new Date(lower * 1000).toISOString(),
@@ -1918,6 +1924,13 @@ export function createReplayUdfDatafeed(
           throw new Error('History watermark regression');
         // The first bar of the page opens at the close of the candle before it: read that one
         // candle with the page. A live read that already knows an earlier candle needs no read.
+        if (opening && preview && mode === 'price') {
+          // Draw validated history while the feed resolves the left boundary.
+          // The final getBars answer includes the verified starting reference.
+          const bars: Bar[] = [];
+          for (const candle of items) bars.push(continuousBar(display(candle)!, isMark(candle) ? undefined : bars.at(-1)?.close));
+          preview(bars);
+        }
         const first = items[0];
         let predecessor: CanonicalCandle | null | undefined;
         if (isMark(first)) {
@@ -2612,6 +2625,8 @@ export function createReplayUdfDatafeed(
             if (current(sub)) {
               for (const candle of page.items) applyCandle(sub, candle, false);
             }
+          // The spot quote may have arrived between the preview and the widget.
+          if (period.firstDataRequest && bars.length) preview?.(bars);
           result(bars, { noData: bars.length === 0 });
         })
         .catch((reason) => {

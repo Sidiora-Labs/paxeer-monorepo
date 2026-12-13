@@ -379,7 +379,8 @@ test('both ranking hooks hold rows only during a refetch and accept a true zero 
       newest = { status: 200, body: rankingPage('new', next) };
       holdNewest();
       const pending = view.queryClient.invalidateQueries();
-      await waitFor(() => paths.length >= count + 2);
+      // Both observers share one in-flight IF_RANKINGS request.
+      await waitFor(() => paths.slice(count).includes('/v2/rankings/new') && view.queryClient.isFetching() === 2);
       expect(rows()).toEqual(previous);
       await act(async () => { releaseNewest(); await pending; });
       await waitFor(() => rows().every(value => value === next.join(',')));

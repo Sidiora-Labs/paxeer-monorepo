@@ -1,5 +1,5 @@
 'use client';
-import { PendingPool, seedFor, consumeSeed } from '@/core/market/coin-navigation';
+import { PendingPool, PendingSnapshot, seedFor, consumeSeed, prepareChart } from '@/core/market/coin-navigation';
 import { use, useEffect, useMemo, useState } from 'react';
 import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
 import type { PoolSnapshot } from '@/core/market/pool-resolver';
@@ -13,6 +13,8 @@ import TokenMarketLayout from '@/widgets/trading/token-market-layout';
 import { snapshotError, type CoinSnapshotFailure } from './snapshot-failure';
 
 export type { CoinSnapshotFailure } from './snapshot-failure';
+// Overlap the client chunk with the server snapshot on direct visits.
+if (typeof window !== 'undefined') prepareChart();
 export interface CoinInitialSnapshot {
   data: PoolSnapshot | null;
   failure: CoinSnapshotFailure | null;
@@ -74,9 +76,11 @@ export default function TokenModule({ poolAddress, initialSnapshot, pending }: T
   }, [poolAddress, initialSnapshot]);
   return (
     <PendingPool.Provider value={pending && !initialSnapshot ? poolAddress : null}>
+      <PendingSnapshot.Provider value={pending}>
       <HydrationBoundary state={state}>
         <TokenMarketLayout seed={seed} poolAddress={poolAddress} initialStreams={initialSnapshot?.streams} initialRevenue={initialSnapshot?.revenue} />
       </HydrationBoundary>
+      </PendingSnapshot.Provider>
     </PendingPool.Provider>
   );
 }

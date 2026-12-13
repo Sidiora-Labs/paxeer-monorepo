@@ -8,6 +8,7 @@ import { QueryClient } from '@tanstack/react-query';
 import TokenModule, { type CoinInitialSnapshot } from '@/page-modules/token';
 import { snapshotFailure } from '@/page-modules/token/snapshot-failure';
 import { backendConfiguration } from '@/core/backend-origins';
+import { rateLimitDelay } from '@/core/retry-pace';
 import { marketCachePolicy } from '@/core/cache-policy';
 import { resolvePoolSnapshot } from '@/core/market/pool-resolver';
 import { queryKeys } from '@/core/query-keys';
@@ -67,6 +68,8 @@ const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Pr
         void readPanels(pool, referrer, true).catch(() => undefined);
       }),
       ...marketCachePolicy.poolSnapshot,
+      // A server render cannot own the browser's ongoing rate-limit retry loop.
+      retry: (count, error) => rateLimitDelay(error) === null && marketCachePolicy.poolSnapshot.retry(count, error),
     });
     return { data, failure: null };
   } catch (error) {

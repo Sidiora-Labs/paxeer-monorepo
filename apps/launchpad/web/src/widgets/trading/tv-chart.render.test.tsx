@@ -89,7 +89,10 @@ const server = createServer((request, response) => {
       // The recorded candles, inside the requested half-open window (the feed also reads the candle before a page).
       const query = new URL(url, 'http://localhost').searchParams;
       const from = Date.parse(query.get('from') ?? ''), to = Date.parse(query.get('to') ?? '');
-      const items = recorded.candles.body.data.items.filter((item: { start: string }) => Date.parse(item.start) >= from && Date.parse(item.start) < to);
+      const interval = query.get('interval');
+      const items = recorded.candles.body.data.items.map((item: { start: string }) => interval === '5m'
+        ? { ...item, interval, start: new Date(Math.floor(Date.parse(item.start) / 300000) * 300000).toISOString() }
+        : item).filter((item: { start: string }) => Date.parse(item.start) >= from && Date.parse(item.start) < to);
       response.writeHead(200, { 'Content-Type': 'application/json', 'X-Schema-Version': '2' });
       response.end(JSON.stringify({ ...recorded.candles.body, data: { ...recorded.candles.body.data, items } }));
       return;
@@ -199,6 +202,7 @@ describe('TvChart degraded canvas', () => {
     expect(view.querySelector<HTMLElement>('[data-chart-canvas]')?.style.visibility).toBe('hidden');
     expect(view.querySelector('[data-chart-canvas]')?.getAttribute('aria-hidden')).toBe('true');
     expect(view.querySelector('[data-chart-empty]')).not.toBeNull();
+    expect(view.querySelector('[data-opening-chart]')).toBeNull();
     expect(view.querySelector('[data-opening-price]')?.textContent).toContain('Opening price');
     expect(view.querySelector('[data-chart-empty]')?.textContent).not.toContain('Try again');
     act(() => mounted.unmount());
@@ -207,6 +211,32 @@ describe('TvChart degraded canvas', () => {
     expect(snapshotReads).toBe(0);
   }
   it(topicNotStartedShowsEmptyCandlesAndWaitingUpdates, topicNotStartedShowsEmptyCandlesAndWaitingUpdates);
+
+  it('an interval press before widget readiness changes both the opening canvas and widget', async () => {
+    const { waitFor } = session();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse(recorded.candles.body.data.items[0].start) + 60_000);
+    tradedMarket = true;
+    const intervals: string[] = [];
+    (window as { TradingView?: unknown }).TradingView = { widget: class {
+      constructor({ interval, container }: { interval: string; container: HTMLElement }) {
+        intervals.push(interval);
+        container.appendChild(document.createElement('iframe'));
+      }
+      onChartReady() {}
+      remove() {}
+    } };
+    updateChartSettings({ interval: '1' });
+    const view = mount();
+    const canvas = () => view.querySelector('[data-opening-chart]');
+    await waitFor(() => canvas() !== null);
+    const old = canvas();
+    expect(intervals).toEqual(['1']);
+    act(() => view.querySelector<HTMLButtonElement>('[aria-label="5 minutes"]')!.click());
+    await waitFor(() => intervals.at(-1) === '5' && canvas() !== null && canvas() !== old);
+    expect(candleReads.some(path => path.includes('interval=5m'))).toBe(true);
+    expect(intervals).toEqual(['1', '5']);
+  }, 30_000);
 
   async function tradedCoinKeepsFeedStatusWhileWaitingForFirstFrame() {
     const { waitFor } = session();
@@ -217,7 +247,7 @@ describe('TvChart degraded canvas', () => {
     snapshotReads = 0;
     tradeReads = 0;
     const view = mount();
-    await waitFor(() => snapshotReads === 1 && tradeReads > 0 && view.textContent?.includes('Loading chart') === true);
+    await waitFor(() => snapshotReads === 1 && tradeReads > 0 && view.querySelector('[data-opening-chart]') !== null);
     const status = view.querySelector('section[aria-label="Price chart"] [role="status"]')!;
     expect(status.textContent).toContain('Syncing...');
     expect(status.querySelector('button')?.textContent).toBe('Try again');

@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { PendingSnapshot } from '@/core/market/coin-navigation';
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SdkClient } from '@kindle/sdk';
 import type { RankingsRequest, PoolDetailResponse, HoldersResponse } from '../../../../../../sdk/launchpad/packages/production-contracts/src/types.gen';
@@ -127,15 +128,17 @@ export function useMarketLive(address: string, options: {
   const enabled = options.enabled ?? true;
   const client = useMarketClient(); const pool = marketAddress(address);
   const cache = useQueryClient();
+  const pending = useContext(PendingSnapshot);
   const detail = useRef(options.poolDetail);
   useEffect(() => { detail.current = options.poolDetail; }, [options.poolDetail]);
   const session = useMemo(() => Object.assign(new MarketSession(client, pool, undefined, true), {
-    chartDetail: () => detail.current,
+    // React Flight thenables register callbacks but don't return chained promises.
+    chartDetail: () => detail.current ?? (pending && Promise.resolve(pending).then(value => value.data, () => null)),
     chartTrades: (cursor: string | null, refresh: boolean) => {
       const query = tradesQuery(client, pool, cursor);
       return cache.fetchQuery({ ...query, staleTime: refresh ? 0 : query.staleTime });
     },
-  }), [client, pool, cache]);
+  }), [client, pool, cache, pending]);
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
   const detailStats = options.poolDetail?.stats ?? null;
   const detailGeneratedAt = options.poolDetail?.generatedAt ?? '';

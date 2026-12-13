@@ -5,6 +5,9 @@ import { startHistory, takeHistory, openingTime } from './opening-history';
 import { coinLink } from './coin-navigation';
 
 const read = vi.hoisted(() => vi.fn());
+// This test waits for intent imports. Keep the widget's dependency tree
+// out of the fake-timer test while exercising the actual history module.
+vi.mock('@/widgets/trading/tv-chart', () => ({ default: () => null }));
 vi.mock('@/widgets/trading/udf-datafeed', () => ({
   fetchCanonicalCandlePage: read, resolutionToSeconds: () => 300,
 }));
@@ -38,8 +41,12 @@ test('a matching opening range reuses a validated answer once', async () => {
   read.mockResolvedValue({ revision: '12' });
   startHistory('p', '5');
   const now = openingTime('p', '5');
-  const take = () => takeHistory('p', '5', 300, now - 15000, now + 60, location.origin, new AbortController().signal);
+  const take = () => takeHistory('p', '5', 300, now - 301 * 300, now + 120, location.origin, new AbortController().signal);
+  expect(await takeHistory('p', '5', 300, now - 15000, now + 60, location.origin, new AbortController().signal)).toBeNull();
   expect(await take()).toEqual({ revision: '12' });
+  expect(read.mock.calls[0].slice(2, 4)).toEqual([
+    new Date((now - 302 * 300) * 1000).toISOString(), new Date((now + 120) * 1000).toISOString(),
+  ]);
   expect(await take()).toBeNull();
   expect(read).toHaveBeenCalledTimes(1);
 });

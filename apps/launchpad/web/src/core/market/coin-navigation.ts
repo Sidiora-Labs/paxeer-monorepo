@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useEffect, type MouseEvent, type PointerEvent, type TouchEvent } from 'react';
-import type { PoolStats } from './pool-resolver';
+import type { PoolSnapshot, PoolStats } from './pool-resolver';
 import { chartSettings } from '@/widgets/coin/use-chart-settings';
 import { scheduleChartAssets } from './chart-assets';
 import { startHistory, confirmHistory } from './opening-history';
@@ -15,6 +15,7 @@ export interface CoinSeed {
   stats?: PoolStats | null;
 }
 
+export const PendingSnapshot = createContext<Promise<{ data: PoolSnapshot | null }> | undefined>(undefined);
 export const PendingPool = createContext<string | null>(null);
 
 export function newerStats(current: PoolStats | null, incoming?: PoolStats | null) {
@@ -43,8 +44,12 @@ function cancelHover() {
   hovered = undefined;
 }
 
+export function prepareChart() {
+  void import('@/widgets/trading/tv-chart').catch(() => {});
+}
+
 function intent(row: CoinSeed) {
-  cancelHover();
+  prepareChart();
   startHistory(row.poolAddress, chartSettings().interval);
 }
 
@@ -66,19 +71,19 @@ export function coinLink(row: CoinSeed) {
       cancelHover();
       hovered = target;
       hover = setTimeout(() => {
-        if (target.isConnected && !document.hidden) startHistory(row.poolAddress, chartSettings().interval);
+        if (target.isConnected && !document.hidden) intent(row);
       }, 80);
     },
     onPointerLeave: cancelHover,
     onPointerDown(event: PointerEvent) {
-      if (event.button === 0 && link(event)) intent(row);
-    },
-    onTouchStart(event: TouchEvent) {
-      if (link(event)) intent(row);
+      cancelHover();
+      // Touch contacts can start a scroll. Wait for the confirmed tap.
+      if (event.pointerType !== 'touch' && event.button === 0 && link(event)) intent(row);
     },
     onClickCapture(event: MouseEvent) {
       const target = link(event);
       if (!target || event.defaultPrevented || event.button || event.metaKey || event.shiftKey || event.ctrlKey || event.altKey) return;
+      cancelHover();
       intent(row);
       confirmHistory(row.poolAddress);
       destination = row;

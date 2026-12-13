@@ -12,6 +12,12 @@ interface Opening {
   expiry: ReturnType<typeof setTimeout>;
 }
 
+// The widget opens 300 slots. Cover clock skew and request one more
+// bucket for the predecessor needed by the first displayed candle.
+export function openingRange(now: number, seconds: number) {
+  return { from: Math.max(0, now - seconds * 301), to: now + 120 };
+}
+
 let opening: Opening | undefined;
 
 function discard() {
@@ -30,8 +36,9 @@ export function startHistory(pool: string, interval: string) {
   const page = import('@/widgets/trading/udf-datafeed').then(({ fetchCanonicalCandlePage, resolutionToSeconds }) => {
     controller.signal.throwIfAborted();
     const seconds = resolutionToSeconds(interval);
-    return fetchCanonicalCandlePage(pool, interval, new Date((now - seconds * 50) * 1000).toISOString(),
-      new Date((now + 60) * 1000).toISOString(), 50, undefined, controller.signal, origin);
+    const { from, to } = openingRange(now, seconds);
+    return fetchCanonicalCandlePage(pool, interval, new Date(Math.max(0, from - seconds) * 1000).toISOString(),
+      new Date(to * 1000).toISOString(), 50, undefined, controller.signal, origin);
   }).catch(() => null);
   opening = { pool, interval, origin, now, page, controller, expiry: setTimeout(discard, 2000) };
 }
@@ -52,7 +59,7 @@ export async function takeHistory(pool: string, interval: string, seconds: numbe
   to: number, origin: string | undefined, signal: AbortSignal) {
   const slot = opening;
   if (!slot || slot.origin !== origin || slot.pool !== pool || slot.interval !== interval ||
-      slot.now - seconds * 50 !== from || slot.now + 60 !== to) return null;
+      openingRange(slot.now, seconds).from !== from || openingRange(slot.now, seconds).to !== to) return null;
   clearTimeout(slot.expiry);
   opening = undefined;
   const cancel = () => slot.controller.abort();

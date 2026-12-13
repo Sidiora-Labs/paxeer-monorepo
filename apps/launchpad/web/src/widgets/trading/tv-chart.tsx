@@ -1,5 +1,7 @@
 'use client';
-import { openingTime } from '@/core/market/opening-history';
+import { OpeningChart } from './opening-chart';
+import { useOpeningSwap } from './opening-swap';
+import { openingRange, openingTime } from '@/core/market/opening-history';
 
 import { displayCoinText } from '@/utils/coin-text';
 import { launchpadChartRoles } from '@/app/presentation-tokens';
@@ -385,7 +387,8 @@ export const SPARSE_RIGHT_OFFSET = 3;
  */
 export async function openSparseSeries(
   chart: Pick<IChartWidgetApi, 'exportData' | 'getTimeScale'>,
-  current: () => boolean = () => true
+  current: () => boolean = () => true,
+  onBars?: () => void
 ): Promise<boolean> {
   const loaded = await chart.exportData({
     includeTime: true,
@@ -393,7 +396,9 @@ export async function openSparseSeries(
     includedStudies: [],
   });
   const bars = loaded.data.length;
-  if (!current() || bars === 0 || bars >= SPARSE_SERIES_BARS) return false;
+  if (!current() || bars === 0) return false;
+  onBars?.();
+  if (bars >= SPARSE_SERIES_BARS) return false;
   const scale = chart.getTimeScale();
   scale.setBarSpacing(SPARSE_BAR_SPACING);
   scale.setRightOffset(SPARSE_RIGHT_OFFSET);
@@ -564,6 +569,7 @@ export default function TvChart({
           ? null
           : 'Market cap chart is not available for this coin yet';
   const mode: ChartMode = settings.mode === 'mcap' && verifiedSupply ? 'mcap' : 'price';
+  const { swap, bars } = useOpeningSwap(poolAddress, mode, retryGeneration);
   const feedSupply = mode === 'mcap' ? verifiedSupply : undefined;
 
   const actorKey = [...new Set(view.markers.map((marker) => marker.actor.toLowerCase()))]
@@ -694,7 +700,8 @@ export default function TvChart({
         }
       },
       market,
-      armStallTimer
+      armStallTimer,
+      swap.show
     );
     datafeedRef.current = datafeed;
     datafeed.setMarkPresentation(presentationRef.current);
@@ -705,7 +712,7 @@ export default function TvChart({
     const range =
       viewportRef.current?.pool === poolAddress
         ? viewportRef.current
-        : { from: Math.max(0, now - resolutionToSeconds(startInterval) * 301), to: now + 120 };
+        : openingRange(now, resolutionToSeconds(startInterval));
     const startAccessibleStream = () => {
       if (!active || widgetRef.current || accessibleIntervalRef.current !== null) return;
       const resolution = intervalRef.current;
@@ -718,6 +725,7 @@ export default function TvChart({
       { from: Math.floor(range.from), to: Math.ceil(range.to), accessible: true },
       (bars) => {
         if (!active) return;
+        swap.show(bars);
         setEmptyCandles(bars.length === 0);
         setAnswer('answered');
         startAccessibleStream();
@@ -738,7 +746,7 @@ export default function TvChart({
       accessibleIntervalRef.current = null;
       datafeed.dispose();
     };
-  }, [poolAddress, mode, feedSupply, retryGeneration, market]);
+  }, [poolAddress, mode, feedSupply, retryGeneration, market, swap]);
 
   useEffect(() => {
     datafeedRef.current?.setSnapshotStats(snapshot.data?.stats ?? null);
@@ -802,6 +810,7 @@ export default function TvChart({
     try {
       const palette = readChartPalette();
       const look = chartWidgetLook(palette, margins);
+      datafeed.prepare();
       const feed: IBasicDataFeed = datafeed;
       const widget = new constructor.widget({
         container,
@@ -857,7 +866,8 @@ export default function TvChart({
         const openSeries = () => {
           if (!sparsePendingRef.current || !active || widgetRef.current !== widget) return;
           sparsePendingRef.current = false;
-          void openSparseSeries(chart, () => active && widgetRef.current === widget).catch(
+          const current = () => active && widgetRef.current === widget;
+          void openSparseSeries(chart, current, () => swap.ready(current)).catch(
             () => {}
           );
         };
@@ -874,6 +884,7 @@ export default function TvChart({
                   { applyDefaultRightMargin: false }
                 )
                 .then(() => {
+                  swap.ready(() => active && widgetRef.current === widget);
                   requestAnimationFrame(() => {
                     if (!active || widgetRef.current !== widget) return;
                     const range = chart.getVisibleRange();
@@ -969,7 +980,7 @@ export default function TvChart({
       container.removeAttribute('data-chart-focus');
       removeWidget();
     };
-  }, [loaded, poolAddress, mode, feedSupply, retryGeneration, update, market]);
+  }, [loaded, poolAddress, mode, feedSupply, retryGeneration, update, market, swap]);
 
   useEffect(() => {
     const widget = widgetRef.current;
@@ -1065,7 +1076,7 @@ export default function TvChart({
   // A pool with no recorded fill has no candles: its newest trade page is empty with no older cursor
   // and no candle has arrived. That is an empty chart, not a failure.
   const firstTrades = useMarketTrades(poolAddress);
-  const noTrades =
+  const noTrades = !bars.length &&
     (noTradesYet ||
       emptyCandles ||
       (firstTrades.data !== undefined &&
@@ -1140,7 +1151,11 @@ export default function TvChart({
           }}
           className="absolute inset-0 h-full w-full outline-none after:pointer-events-none after:absolute after:inset-0 after:z-20 after:content-[''] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus data-[chart-focus]:after:outline-2 data-[chart-focus]:after:-outline-offset-2 data-[chart-focus]:after:outline-focus"
         />
-        {(!loaded || answer === 'waiting') &&
+        {bars.length && !valuationBlocked && datafeedRef.current ? (
+          <OpeningChart key={swap.selection} bars={bars} format={datafeedRef.current.priceFormatter.format}
+            mode={mode} interval={interval} palette={readChartPalette} scheme={scheme} margins={chartPaneMargins} />
+        ) : null}
+        {!bars.length && (!loaded || answer === 'waiting') &&
         !error &&
         !stalled &&
         !noTrades &&
@@ -1195,7 +1210,7 @@ export default function TvChart({
           </div>
         ) : null}
         {error && !noTrades ? (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-surface-1 p-4 text-center">
+          <div className={bars.length ? 'absolute inset-x-0 top-12 z-10 flex flex-col items-center gap-2 text-center' : 'absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-surface-1 p-4 text-center'}>
             <ErrorState
               variant="chip"
               wrap
