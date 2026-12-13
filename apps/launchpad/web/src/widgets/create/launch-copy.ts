@@ -1,3 +1,4 @@
+import { revertReasons } from './launch-revert';
 /**
  * Plain-language copy for everything the creation flow reports back to the user.
  *
@@ -114,6 +115,9 @@ const statusPatterns: ReadonlyArray<readonly [RegExp, string]> = [
   [/^Token created\. Metadata publication stopped/, "Your coin is live, but its details didn't save. Try again"],
   [/^Token created\./, 'Your coin is live'],
 ];
+
+for (const reason of Object.values(revertReasons))
+  statusCopy[reason] = 'Creation failed. Possible cause: ' + reason;
 
 const passThrough = new Set<string>(Object.values(statusCopy).filter(Boolean));
 

@@ -1,3 +1,4 @@
+import { receiptFacts, type ReceiptFacts } from './receipt-facts';
 import { maxUint256 } from 'viem';
 import { BatchFailed } from '../trading/transaction-controls/order-wallet';
 import { receiptTiming } from '@/core/chain-timing';
@@ -75,6 +76,7 @@ export interface LaunchState {
   busy: boolean;
   message: string;
   fieldErrors?: Record<string, string>;
+  receipt?: ReceiptFacts;
   resolutionVerified?: boolean;
   publicationVerified?: boolean;
   reviewed?: ReviewedLaunch;
@@ -135,7 +137,7 @@ export class CreationController {
   // Impact and slippage the user explicitly reviewed; re-quotes may not exceed them.
   private purchaseConsent?: { priceImpactBps: number; slippageBps: number };
   /** First delay before an indexing-pending step is retried; it doubles up to 30 s. */
-  indexingRetryMs = 3000;
+  indexingRetryMs = 310;
   /** How long indexing-pending steps keep retrying before the user is asked to come back later. */
   indexingWindowMs = 1800000;
   private indexingTimer?: ReturnType<typeof setTimeout>;
@@ -195,7 +197,7 @@ export class CreationController {
       .catch(() => undefined);
   }
   /** The image waiting for indexing: the file picked in this page, else the verified stored bytes. */
-  private async storedImage(attempt: LaunchAttempt): Promise<File | null> {
+  async storedImage(attempt: LaunchAttempt): Promise<File | null> {
     if (this.pendingFile?.intentId === attempt.intentId)
       return this.pendingFile.file;
     const stored = checkedPendingImage(
@@ -208,13 +210,13 @@ export class CreationController {
       return null;
     return new File([stored.bytes], stored.name, { type: stored.type });
   }
-  private async notIndexed(response: Response) {
+  private async notIndexed(response: Response, code = 'not_found') {
     if (response.status !== 404) return false;
     try {
       const body = (await this.responseJSON(response, 8192)) as {
         error?: { code?: unknown };
       };
-      return body?.error?.code === 'not_found';
+      return body?.error?.code === code;
     } catch {
       return false;
     }
@@ -325,6 +327,16 @@ export class CreationController {
       this.running = false;
       this.set({ busy: false });
     }
+  }
+  private async stageImage(review: ReviewedLaunch, file: File) {
+    const descriptor = review.draft.stagedMedia;
+    if (!descriptor || descriptor.size !== file.size || descriptor.type !== file.type) return;
+    const bytes = await file.arrayBuffer();
+    if (this.state.attempt?.intentId !== review.intentId || this.disposed) return;
+    await this.pendingImages(review.scope.creator)?.save({
+      intentId: review.intentId, name: file.name, type: file.type,
+      contentHash: descriptor.sha256, bytes, savedAt: Date.now(),
+    });
   }
   async reviewDraft(draft: CreationDraftV2, order = false) {
     return this.single(async () => {
@@ -476,7 +488,7 @@ export class CreationController {
       }),
     );
   }
-  async create() {
+  async create(image?: File) {
     return this.single(async () =>
       this.storage.exclusively(async () => {
         const reviewed = this.state.reviewed;
@@ -524,6 +536,9 @@ export class CreationController {
           publicationVerified: false,
           message: approving ? 'Confirm unlimited USDL approval.' : 'Confirm one createMarket transaction in your wallet.',
         });
+        // Persist only an admitted launch, in parallel with the wallet.
+        const staging = !approving && image
+          ? this.stageImage(reviewed, image).catch(() => {}) : undefined;
         let tx: string;
         let saving: Promise<void> | undefined;
         try {
@@ -556,6 +571,10 @@ export class CreationController {
           if (error instanceof KnownCapabilityAdmissionError || error instanceof BatchFailed ||
               (!attempt.batchId && purchaseSubmissionError(error) instanceof KnownPurchaseNotSubmittedError)) {
             await this.storage.releaseUnsent(attempt);
+            if (staging) {
+              await staging;
+              await this.releaseImage(attempt);
+            }
             this.set({
               attempt: undefined,
               phase: 'review',
@@ -668,12 +687,13 @@ export class CreationController {
         quote: undefined,
         phase: 'submitted',
         reviewed: undefined,
+        receipt: undefined,
         message:
           'Checking the saved transaction. No new transaction will be sent.',
       });
       let resolved;
       try {
-        await this.chain.client.waitForTransactionReceipt({
+        const receipt = await this.chain.client.waitForTransactionReceipt({
           hash: attempt.createTxHash as `0x${string}`,
           timeout: 30000,
           ...receiptTiming,
@@ -684,11 +704,27 @@ export class CreationController {
           undefined,
           attempt.draft,
           attempt,
+          receipt,
         );
+        if (resolved.state === 'resolved' && receipt?.logs) {
+          this.chain.scope(recoveryScope);
+          const facts = receiptFacts(receipt, { ...attempt, poolAddress: resolved.poolAddress, tokenAddress: resolved.tokenAddress },
+            this.chain.trade.deployment.swapRecordWriter ?? this.chain.trade.deployment.emitter,
+            'bought' in resolved ? resolved.bought : undefined);
+          if (!facts.price) {
+            facts.priceRead = this.chain.launchPrice(facts.pool, receipt.blockNumber).catch(() => undefined);
+            void facts.priceRead.then(price => {
+              if (price && this.state.receipt === facts) this.set({ receipt: { ...facts, price } });
+            });
+          }
+          this.set({ receipt: facts });
+        }
       } catch (error) {
         if (error instanceof Error && error.message === 'creation_reverted') {
           attempt.state = 'reverted';
           await this.storage.put(attempt);
+          await this.releaseImage(attempt);
+          if (typeof error.cause === 'string') error = new Error(error.cause);
         }
         this.set({ attempt, phase: 'resolution_delayed' });
         throw error;
@@ -897,7 +933,7 @@ export class CreationController {
               const timer = setTimeout(() => {
                 account.signal.removeEventListener('abort', abort);
                 resolve();
-              }, 1500);
+              }, 310);
               account.signal.addEventListener('abort', abort, { once: true });
               if (account.signal.aborted) abort();
             });
@@ -1287,71 +1323,82 @@ export class CreationController {
           throw new Error(
             `Publication status is unavailable (${prior.status}); no duplicate enqueue was sent.`,
           );
-        const authorityResponse = await fetch(
-          metadataApiUrl('/v3/metadata-publication-authority'),
-          {
-            headers,
-            signal: publicationSignal(account.signal),
-            credentials: 'omit',
-            cache: 'no-store',
-            redirect: 'error',
-          },
-        );
-        if (!authorityResponse.ok)
-          throw new Error(
-            'Metadata publication signing authority unavailable.',
-          );
-        const authority = (
-          (await this.responseJSON(authorityResponse, 8192)) as {
-            data?: Record<string, unknown>;
-          }
-        ).data;
-        if (
-          !authority ||
-          !Number.isFinite(Date.parse(String(authority.expiresAt))) ||
-          authority.schemaVersion !== 3 ||
-          authority.action !== 'metadata.publish' ||
-          typeof authority.environment !== 'string' ||
-          !/^[a-zA-Z0-9_.:-]{1,128}$/.test(authority.environment) ||
-          typeof authority.envelopeHeader !== 'string' ||
-          typeof authority.signatureHeader !== 'string' ||
-          !/^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(authority.envelopeHeader) ||
-          !/^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(authority.signatureHeader) ||
-          authority.envelopeHeader.toLowerCase() ===
-            authority.signatureHeader.toLowerCase() ||
-          [authority.envelopeHeader, authority.signatureHeader].some((value) =>
-            [
-              'authorization',
-              'content-type',
-              'idempotency-key',
-              'x-request-id',
-            ].includes(value.toLowerCase()),
-          ) ||
-          Date.parse(String(authority.expiresAt)) <= Date.now() ||
-          Date.parse(String(authority.expiresAt)) > Date.now() + 61000
-        )
-          throw new Error('Metadata publication signing authority is invalid.');
-        // The shared operation envelope signer (core/operation-envelope.ts) with the headers and environment the publication authority names.
-        const signed = await signOperation(
-          {
-            actor: attempt.creator,
-            action: 'metadata.publish',
-            method: 'POST',
-            path,
-            body: attempt.metadataPublicationBody,
-            version: 2,
-            environment: authority.environment,
-          },
-          {
-            signMessage: (message) => this.signMessage(message),
-            assertCurrent: () => {
-              assertAccount(account);
-              this.chain.scope(scope);
+        // A new creator publication has no previous job or revision. Never
+        // turn a refused session request into an automatic wallet prompt.
+        const first = prior.status === 404 &&
+          (JSON.parse(attempt.metadataPatch) as MetadataV2Patch).expectedRevision === '0';
+        let authorization: Record<string, string> = {};
+        if (!first) {
+          const authorityResponse = await fetch(
+            metadataApiUrl('/v3/metadata-publication-authority'),
+            {
+              headers,
+              signal: publicationSignal(account.signal),
+              credentials: 'omit',
+              cache: 'no-store',
+              redirect: 'error',
             },
-          },
-        );
-        const encoded = signed.encoded,
-          signature = signed.signature;
+          );
+          if (!authorityResponse.ok)
+            throw new Error(
+              'Metadata publication signing authority unavailable.',
+            );
+          const authority = (
+            (await this.responseJSON(authorityResponse, 8192)) as {
+              data?: Record<string, unknown>;
+            }
+          ).data;
+          if (
+            !authority ||
+            !Number.isFinite(Date.parse(String(authority.expiresAt))) ||
+            authority.schemaVersion !== 3 ||
+            authority.action !== 'metadata.publish' ||
+            typeof authority.environment !== 'string' ||
+            !/^[a-zA-Z0-9_.:-]{1,128}$/.test(authority.environment) ||
+            typeof authority.envelopeHeader !== 'string' ||
+            typeof authority.signatureHeader !== 'string' ||
+            !/^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(authority.envelopeHeader) ||
+            !/^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(authority.signatureHeader) ||
+            authority.envelopeHeader.toLowerCase() ===
+              authority.signatureHeader.toLowerCase() ||
+            [authority.envelopeHeader, authority.signatureHeader].some((value) =>
+              [
+                'authorization',
+                'content-type',
+                'idempotency-key',
+                'x-request-id',
+              ].includes(value.toLowerCase()),
+            ) ||
+            Date.parse(String(authority.expiresAt)) <= Date.now() ||
+            Date.parse(String(authority.expiresAt)) > Date.now() + 61000
+          )
+            throw new Error('Metadata publication signing authority is invalid.');
+          // The shared operation envelope signer (core/operation-envelope.ts) with the headers and environment the publication authority names.
+          const signed = await signOperation(
+            {
+              actor: attempt.creator,
+              action: 'metadata.publish',
+              method: 'POST',
+              path,
+              body: attempt.metadataPublicationBody,
+              version: 2,
+              environment: authority.environment,
+            },
+            {
+              signMessage: (message) => this.signMessage(message),
+              assertCurrent: () => {
+                assertAccount(account);
+                this.chain.scope(scope);
+              },
+            },
+          );
+          authorization = {
+            [authority.envelopeHeader]: signed.encoded,
+            [authority.signatureHeader]: signed.signature,
+          };
+        }
+        assertAccount(account);
+        this.chain.scope(scope);
         const response = await fetch(metadataApiUrl(path), {
           method: 'POST',
           body: attempt.metadataPublicationBody,
@@ -1360,8 +1407,7 @@ export class CreationController {
             'Content-Type': 'application/json',
             'Idempotency-Key': attempt.metadataOperationId!,
             'X-Request-ID': crypto.randomUUID(),
-            [authority.envelopeHeader]: encoded,
-            [authority.signatureHeader]: signature,
+            ...authorization,
           },
           signal: publicationSignal(account.signal),
           credentials: 'omit',
@@ -1369,8 +1415,14 @@ export class CreationController {
         });
         assertAccount(account);
         this.chain.scope(scope);
-        await this.publicationResponse(response, attempt);
-        return this.refreshPublication(intentId);
+        if (first && await this.notIndexed(response, 'coin_not_indexed'))
+          return this.awaitIndexing('metadata', attempt);
+        if (this.state.indexingPending === 'metadata') {
+          this.clearIndexing();
+          this.set({ indexingPending: undefined });
+        }
+        const state = await this.publicationResponse(response, attempt);
+        return state === 'published' ? attempt : this.refreshPublication(intentId);
       }),
     );
   }

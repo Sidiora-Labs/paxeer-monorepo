@@ -925,6 +925,9 @@ func metadataPrivateChannel(cfg config.Config, identity metadata.RequestIdentity
 			}
 			authenticated, e := identity.AuthenticateRequest(r.Context(), r)
 			if e != nil {
+				if metadata.PublicationSessionFailure(w, r, e) {
+					return
+				}
 				status := 503
 				if errors.Is(e, sharedauth.ErrScopeDenied) {
 					status = 403

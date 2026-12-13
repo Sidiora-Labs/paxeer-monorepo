@@ -195,7 +195,19 @@ func (s PublicationService) enqueue(w http.ResponseWriter, r *http.Request) {
 		v2Failure(w, ErrValidation)
 		return
 	}
+	sessionOnly := len(r.Header.Values(s.Operations.Transport.EnvelopeHeader)) == 0 && len(r.Header.Values(s.Operations.Transport.SignatureHeader)) == 0
+	if sessionOnly && (len(r.Header.Values("Authorization")) != 1 || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")) {
+		v2Error(w, 403, "session_required")
+		return
+	}
 	principal, e := s.Media.Identity.AuthenticateRequest(r.Context(), r)
+	if sessionOnly && e != nil && PublicationSessionFailure(w, r, e) {
+		return
+	}
+	if sessionOnly && principal.Validate(time.Now()) != nil {
+		v2Error(w, 401, "session_expired")
+		return
+	}
 	if e != nil {
 		v2Failure(w, ErrForbidden)
 		return
@@ -208,18 +220,34 @@ func (s PublicationService) enqueue(w http.ResponseWriter, r *http.Request) {
 	defer rollbackV2(r.Context(), tx)
 	current, e := s.Identities.ConfirmTx(r.Context(), tx, principal)
 	if e != nil {
+		if sessionOnly && errors.Is(e, sharedauth.ErrScopeDenied) {
+			v2Error(w, 401, "session_expired")
+			return
+		}
 		if errors.Is(e, sharedauth.ErrScopeDenied) {
 			e = ErrForbidden
 		}
 		v2Failure(w, e)
 		return
 	}
-	if current.AccountID != principal.AccountID || current.AuthEpoch != principal.AuthEpoch {
+	if current.StreamPrincipal() != principal.StreamPrincipal() {
+		if sessionOnly {
+			v2Error(w, 401, "session_expired")
+			return
+		}
 		v2Failure(w, ErrForbidden)
 		return
 	}
 	token := chi.URLParam(r, "tokenAddress")
 	identity, e := s.Media.Metadata.identity(r.Context(), tx, token)
+	if sessionOnly && errors.Is(e, ErrMissing) {
+		v2Error(w, 404, "coin_not_indexed")
+		return
+	}
+	if sessionOnly && e == nil && identity.Creator != current.Wallet {
+		v2Error(w, 403, "creator_mismatch")
+		return
+	}
 	if e != nil {
 		v2Failure(w, e)
 		return
@@ -228,14 +256,28 @@ func (s PublicationService) enqueue(w http.ResponseWriter, r *http.Request) {
 		v2Failure(w, ErrForbidden)
 		return
 	}
-	req, e := s.Operations.AuthorizeRequest(r.Context(), r, current, PublicationAction, identity.Creator, raw)
-	if e != nil || req.Envelope.Version != 2 {
-		v2Failure(w, ErrForbidden)
-		return
+	var response []byte
+	if sessionOnly {
+		response, e = s.firstPublication(r, tx, identity, principal, b, raw)
+		if errors.Is(e, errAlreadyPublished) {
+			v2Error(w, 409, "already_published")
+			return
+		}
+		if errors.Is(e, errSessionExpired) {
+			v2Error(w, 401, "session_expired")
+			return
+		}
+	} else {
+		var req sharedauth.OperationRequest
+		req, e = s.Operations.AuthorizeRequest(r.Context(), r, current, PublicationAction, identity.Creator, raw)
+		if e != nil || req.Envelope.Version != 2 {
+			v2Failure(w, ErrForbidden)
+			return
+		}
+		response, _, e = s.Operations.ExecuteTx(r.Context(), tx, req, func(ctx context.Context, tx pgx.Tx, validated []byte) ([]byte, error) {
+			return s.admitInTx(ctx, tx, identity, current, req, b, validated)
+		})
 	}
-	response, _, e := s.Operations.ExecuteTx(r.Context(), tx, req, func(ctx context.Context, tx pgx.Tx, validated []byte) ([]byte, error) {
-		return s.admitInTx(ctx, tx, identity, current, req, b, validated)
-	})
 	if e != nil {
 		// A signature that does not verify (or a denied scope) is the
 		// caller's authorization failure, not a dependency outage.
