@@ -1,3 +1,4 @@
+import { boundedRead, maxAge } from './quote-refresh';
 import {
   encodeFunctionData,
   decodeFunctionResult,
@@ -206,7 +207,7 @@ export function transactionFingerprint(
   );
 }
 type PoolInfo = Awaited<ReturnType<typeof inspectTrade>>;
-const poolReads = new WeakMap<PublicClient, Map<string, Promise<PoolInfo>>>();
+const poolReads = new WeakMap<PublicClient, Map<string, PoolInfo>>();
 const activeContextReads = new Map<string, number>();
 const allowanceReadsByClient = new WeakMap<
   PublicClient,
@@ -222,8 +223,9 @@ export class ChainTradeProvider {
       this.preparedSlots.sampledAt = sampledAt;
       return;
     }
-    const client = this.publicClient.scope({ signal });
-    const verified = verifySlots(client, this.deployment, height).then(() => true, () => false);
+    const verified = boundedRead(signal, scope =>
+      verifySlots(this.publicClient.scope({ signal: scope }), this.deployment, height)
+    ).then(() => true, () => false);
     const proof = { height, verified, sampledAt };
     this.preparedSlots = proof;
     void verified.then(ok => {
@@ -302,18 +304,15 @@ export class ChainTradeProvider {
   async inspectPool(pool: Address, signal?: AbortSignal) {
     alive(signal);
     const key = JSON.stringify([this.deployment, pool.toLowerCase()]);
-    const cache = poolReads.get(this.publicClient) ?? new Map<string, Promise<PoolInfo>>();
+    const cache = poolReads.get(this.publicClient) ?? new Map<string, PoolInfo>();
     poolReads.set(this.publicClient, cache);
-    let pending = cache.get(key);
-    if (!pending) {
-      // Shared across panel remounts. A cancelled amount must not cancel
-      // another consumer's identity read or poison the next attempt.
-      pending = inspectTrade(this.publicClient, this.deployment, pool);
-      cache.set(key, pending);
-      pending.catch(() => cache.delete(key));
-    }
-    const info = await pending;
+    const cached = cache.get(key);
+    if (cached) return cached;
+    // Share completed static facts only. Each caller owns its cancellation.
+    const info = await boundedRead(signal, scope =>
+      inspectTrade(this.publicClient.scope({ signal: scope }), this.deployment, pool));
     alive(signal);
+    cache.set(key, info);
     return info;
   }
   private route(context: TradeContext) {
@@ -350,7 +349,7 @@ export class ChainTradeProvider {
   takePreset(context: TradeContext) {
     const key = contextKey(context);
     const quote = this.readyPresets.get(key);
-    if (!quote || !executableQuote(quote, context, Date.now())) return;
+    if (!quote || Date.now() - quote.quotedAt >= maxAge || !executableQuote(quote, context, Date.now())) return;
     this.readyPresets.delete(key);
     this.presets.delete(key);
     return quote;
@@ -370,14 +369,21 @@ export class ChainTradeProvider {
       }, { once: true });
     }
     const head = height === undefined
-      ? this.publicClient.scope({ signal }).getBlockNumber({ cacheTime: 0 })
+      ? boundedRead(signal, scope => this.publicClient.scope({ signal: scope }).getBlockNumber({ cacheTime: 0 }))
       : Promise.resolve(height);
     for (const context of contexts.slice(0, 4)) {
       const key = contextKey(context);
-      const read = this.readQuoteActual(context, signal, head, typeof height === 'bigint' ? height : undefined).catch(() => undefined);
+      const read = boundedRead(signal, scope =>
+        this.readQuoteActual(context, scope, head, typeof height === 'bigint' ? height : undefined)
+      ).catch(() => undefined);
       this.presets.set(key, read);
       void read.then(quote => {
-        if (quote && this.presets.get(key) === read) this.readyPresets.set(key, quote);
+        if (this.presets.get(key) !== read) return;
+        if (quote && !signal.aborted) this.readyPresets.set(key, quote);
+        else {
+          this.presets.delete(key);
+          this.readyPresets.delete(key);
+        }
       });
     }
   }
@@ -390,17 +396,24 @@ export class ChainTradeProvider {
     if (preset) {
       this.readyPresets.delete(key);
       this.presets.delete(key);
-      const quote = await preset;
+      const quote = await boundedRead(signal, () => preset);
       alive(signal);
-      if (quote && executableQuote(quote, context, Date.now())) return quote;
+      if (quote && Date.now() - quote.quotedAt < maxAge && executableQuote(quote, context, Date.now())) return quote;
     }
-    return this.contextRead(context, () => this.readQuoteActual(context, signal));
+    // Reuse a recently observed head from the execution proof poll. Pin the
+    // price to that height so a renewal costs just one sender eth_call.
+    const prepared = this.preparedSlots;
+    const height = prepared && freshProof(prepared.sampledAt) ? prepared.height : undefined;
+    return this.contextRead(context, () => boundedRead(signal, scope =>
+      this.readQuoteActual(context, scope, height === undefined ? undefined : Promise.resolve(height), height, signal)
+    ));
   }
   private async readQuoteActual(
     context: TradeContext,
     signal?: AbortSignal,
     head?: Promise<bigint>,
     blockNumber?: bigint,
+    preparation?: AbortSignal,
   ): Promise<QuoteEnvelope> {
     this.route(context);
     if (raw(context.inputRaw) === 0n) throw new Error('zero_quote_input');
@@ -411,8 +424,8 @@ export class ChainTradeProvider {
     // checks. Only execution uses a pinned, single-block snapshot.
     const sample = head ?? client.getBlockNumber({ cacheTime: 0 });
     // Prepare proofs for a newly quoted head even between panel polls.
-    if (!head && signal) void sample.then(height => {
-      if (!signal.aborted) this.prepareSlots(height, signal, Date.now());
+    if (!head && preparation) void sample.then(height => {
+      if (!preparation.aborted && !signal?.aborted) this.prepareSlots(height, preparation, Date.now());
     }, () => {});
     const [info, result, blockHeight] = await Promise.all([
       this.inspectPool(pool, signal),

@@ -1,4 +1,5 @@
 'use client';
+import { priceUnavailable } from '@/widgets/trading/transaction-controls/quote-refresh';
 
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { formatUnits } from 'viem';
@@ -488,8 +489,8 @@ export function TradeQuoteNotices({ priceMoved, staleQuoteCause, error, onRefres
         </NoticeBar>
       ) : null}
       {error ? (
-        <NoticeBar tone="danger" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={onRefresh} aria-label="Refresh">Refresh</Button>}>
-          {error === actionFailed || error === grantFailed ? error : plainTradeError(error)}
+        <NoticeBar tone="danger" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={onRefresh}>{error === priceUnavailable ? 'Try again' : 'Refresh'}</Button>}>
+          {error === priceUnavailable || error === actionFailed || error === grantFailed ? error : plainTradeError(error)}
         </NoticeBar>
       ) : null}
     </>

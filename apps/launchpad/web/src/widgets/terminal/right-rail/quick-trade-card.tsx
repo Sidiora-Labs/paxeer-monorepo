@@ -1,4 +1,5 @@
 'use client';
+import { priceUnavailable } from '@/widgets/trading/transaction-controls/quote-refresh';
 import { permissionText } from '@/widgets/trading/permit-preference';
 import { displayCoinText } from '@/utils/coin-text';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -88,6 +89,8 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
                 ? { kind: 'approving', assetSymbol: spendSymbol }
                 : t.isPending
                   ? { kind: t.prompt === 'permit' ? 'permit' : 'confirming' }
+                    : t.approvalError === priceUnavailable
+                      ? { kind: 'quote-refresh' }
                     : t.quoteUnavailable
                       ? { kind: 'quote-pending' }
                       : { kind: 'ready', side, tokenSymbol };
@@ -95,6 +98,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
   const onAction = () => {
     if (action.kind === 'connect' || action.kind === 'sign-in') { openAuthModal('trade'); return; }
     if (action.kind === 'switch-network') { void t.switchToPaxeer(); return; }
+    if (action.kind === 'quote-refresh') { t.retryQuote(); return; }
     void t.handleTrade();
   };
 
@@ -142,7 +146,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
 
   const tradeReady = t.isConnected && t.signedIn;
   const minOutRaw = t.minOut ? BigInt(t.minOut) : null;
-  const quoteLoading = t.hasAmount && !t.quote && !t.staleQuote && tradeReady;
+  const quoteLoading = t.hasAmount && !t.quote && !t.staleQuote && !t.approvalError && tradeReady;
   const fill = t.journeyState.completion?.fill;
   const result = !t.amount && fill?.isBuy === t.isBuy && fill.pool.toLowerCase() === poolAddress.toLowerCase()
     ? fill : undefined;
@@ -198,7 +202,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
           ) : null}
           <QuickTradeQuoteNotice stale={!!t.staleQuote && !t.quote} cause={t.staleQuoteCause} onRefresh={t.retryQuote} />
           {t.approvalError ? (
-            <NoticeBar tone="danger" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={t.retryQuote}>Refresh</Button>}>{plainTradeError(t.approvalError)}</NoticeBar>
+            <NoticeBar tone="danger" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={t.retryQuote}>{t.approvalError === priceUnavailable ? 'Try again' : 'Refresh'}</Button>}>{t.approvalError === priceUnavailable ? t.approvalError : plainTradeError(t.approvalError)}</NoticeBar>
           ) : t.poolInspectionPending ? (
             <NoticeBar surface={1} wrap action={<Button size="sm" variant="secondary" disabled onClick={t.retryQuote}>Refresh</Button>}>Loading...</NoticeBar>
           ) : null}

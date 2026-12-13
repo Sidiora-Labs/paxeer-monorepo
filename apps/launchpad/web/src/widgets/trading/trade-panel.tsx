@@ -1,4 +1,5 @@
 'use client';
+import { priceUnavailable } from '@/widgets/trading/transaction-controls/quote-refresh';
 
 import { permissionText } from '@/widgets/trading/permit-preference';
 import { displayCoinText } from '@/utils/coin-text';
@@ -407,8 +408,8 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
 
         {tradeReady && reviewError ? (
           <div role="alert" className="flex items-center justify-between gap-2 rounded-sm bg-danger-soft px-2.5 py-2 text-xs text-danger">
-            {plainTradeError(reviewError)}
-            <button type="button" className="font-bold" onClick={t.retryQuote}>Refresh</button>
+            {reviewError === priceUnavailable ? reviewError : plainTradeError(reviewError)}
+            <button type="button" className="font-bold" onClick={t.retryQuote}>{reviewError === priceUnavailable ? 'Try again' : 'Refresh'}</button>
           </div>
         ) : tradeReady ? (
           <details className="group rounded-sm bg-surface-2 text-xs text-text-muted">
