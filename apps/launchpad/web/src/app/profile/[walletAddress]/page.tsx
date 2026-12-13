@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { gatewayUrl } from '@/core/sdk-config';
+import { gatewayUrl, pnlApiUrl } from '@/core/sdk-config';
 import { shortAddress } from '@/utils/format';
 import ProfileWalletModule from '@/page-modules/profile/wallet';
 import { PRODUCT_NAME } from '@/core/brand';
@@ -32,5 +32,30 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProfilePage({ params }: Props) {
   const { walletAddress } = await params;
-  return <ProfileWalletModule walletAddress={walletAddress} />;
+  // A fetch preload can be sent twice when the browser cannot reuse it for
+  // a no-store request. Hand the actual anonymous GET to the first reader.
+  const url = isWallet(walletAddress) ? pnlApiUrl(`/v3/wallets/${walletAddress.toLowerCase()}/portfolio?limit=50`) : null;
+  return (
+    <>
+      {url && <script dangerouslySetInnerHTML={{ __html: `(${startPublicPortfolio.toString()})(${JSON.stringify(url).replace(/</g, '\\u003c')})` }} />}
+      <ProfileWalletModule walletAddress={walletAddress} />
+    </>
+  );
+}
+
+declare global {
+  interface Window {
+    incipioPublicPortfolio?: { url: string; controller: AbortController; response: Promise<Response | undefined> };
+  }
+}
+
+// Serialized into the initial HTML. Client navigations use the normal query.
+function startPublicPortfolio(url: string) {
+  const controller = new AbortController();
+  const response = fetch(url, { credentials: 'omit', cache: 'no-store', signal: controller.signal }).catch(() => undefined);
+  window.incipioPublicPortfolio = { url, controller, response };
+  window.addEventListener('pagehide', () => {
+    controller.abort();
+    delete window.incipioPublicPortfolio;
+  }, { once: true });
 }

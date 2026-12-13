@@ -40,12 +40,12 @@ async function tick(ms: number) {
   await act(async () => { await vi.advanceTimersByTimeAsync(2); });
 }
 
-function signIn() {
+function signIn(initial?: Map<string, Promise<Response>>) {
   installAccountSession({
     wallet, sessionId: 'fixture', scopes: ['account'], revokedAt: null, deviceLabel: 'Web browser',
     accessExpiresAt: new Date(Date.now() + 3600000).toISOString(),
     refreshExpiresAt: new Date(Date.now() + 86400000).toISOString(),
-  }, 'fixture', accountEpoch());
+  }, 'fixture', accountEpoch(), null, initial);
 }
 
 beforeEach(() => {
@@ -187,6 +187,46 @@ it('shows the outage in the owner panels with chain cash and no remaining skelet
   expect(node.textContent).toContain('2 PAX');
   expect(node.textContent).toContain('7 USDL');
   expect(reads).toBe(4);
+});
+
+it.each([1400, 2400])('counts %i ms before the verified owner handoff, then heals', async elapsed => {
+  let answer!: (value: Response) => void;
+  const response = new Promise<Response>(resolve => { answer = resolve; });
+  await tick(elapsed);
+  signIn(new Map([['http://localhost/v3/me/portfolio?limit=50', response]]));
+  function Owner() {
+    const { loadable } = usePortfolio(wallet, true);
+    return <span>{portfolioIssue(loadable, true)?.kind ?? loadable.state}</span>;
+  }
+  await act(async () => root.render(<QueryClientProvider client={client}><Owner /></QueryClientProvider>));
+  if (elapsed < portfolioBudgetMs) {
+    expect(node.textContent).toBe('loading');
+    await tick(portfolioBudgetMs - elapsed);
+  }
+  expect(node.textContent).toBe('outage');
+  answer(Response.json(book));
+  await tick(10);
+  expect(node.textContent).toBe('ready');
+  expect(reads).toBe(0);
+  await act(async () => { void client.invalidateQueries(); });
+  await tick(500);
+  expect(node.textContent).toBe('ready');
+  expect(reads).toBe(1);
+});
+
+it('shares the anonymous document read once and fetches fresh data on invalidation', async () => {
+  window.incipioPublicPortfolio = {
+    url: `http://localhost/v3/wallets/${wallet}/portfolio?limit=50`,
+    controller: new AbortController(),
+    response: Promise.resolve(Response.json(book)),
+  };
+  await act(async () => root.render(<QueryClientProvider client={client}><Public /><Public /></QueryClientProvider>));
+  await tick(10);
+  expect(node.textContent).toBe('readyready');
+  expect(window.incipioPublicPortfolio).toBeUndefined();
+  expect(reads).toBe(0);
+  await act(async () => { void client.invalidateQueries(); });
+  expect(reads).toBe(1);
 });
 
 it.each([1400, 2400])('charges %i ms of navigation to the first read only', async elapsed => {

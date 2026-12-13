@@ -4,26 +4,29 @@ import { poolPath } from '@/core/app-foundation/navigation';
 import { shortAddress } from '@/utils/format';
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { ChevronRight, Trophy, UserX } from 'lucide-react';
 import { Button, EmptyState, NoticeBar, humanError } from '@/ui/primitives';
 import { FollowButton } from '@/widgets/social/follow-button';
-import RewardsView from '../rewards/rewards-view';
-import { WatchlistWidget } from '../home/watchlist-widget';
 import AccountPanel from './account-panel';
-import AccountPreferences from './account-preferences';
 import { BalanceVisibilityProvider } from './balance-visibility';
-import PositionsTab from './positions-tab';
 import ProfileEditModal from './profile-edit-modal';
 import ProfileHeader, { type ProfileEditField } from './profile-header';
 import ProfileLayout, { ownerCardSizes } from './profile-layout';
 import ProfileStats from './profile-stats';
 import ProfileTabs, { type ProfileTabKey } from './profile-tabs';
-import ReferralsTab from './referrals-tab';
 import ShareProfileButton from './share-profile-button';
 import { useAccountSession } from './use-account-session';
 import { useProfileData } from './use-profile-data';
 import { ProfileIssuesNotice, ProfileIssuesProvider, useProfileIssue } from './profile-issues';
 import WalletsExpander from './wallets-expander';
+
+// ProfileTabs mounts only the selected panel. Keep inactive owner tools off the first render path.
+const RewardsView = dynamic(() => import('../rewards/rewards-view'));
+const WatchlistWidget = dynamic(() => import('../home/watchlist-widget').then(module => module.WatchlistWidget));
+const AccountPreferences = dynamic(() => import('./account-preferences'));
+const PositionsTab = dynamic(() => import('./positions-tab'));
+const ReferralsTab = dynamic(() => import('./referrals-tab'));
 
 /** Blocks later packages contribute, built per wallet once ownership is known. */
 export interface ProfileBlocks {

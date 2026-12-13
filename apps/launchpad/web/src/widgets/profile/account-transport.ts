@@ -36,6 +36,9 @@ function accountChannel() {
   return sessionChannel;
 }
 export function accountSession() { return current; }
+export function hasInitialPortfolio(scope: AccountSession) {
+  return credentials.get(scope)?.reads?.has(pnlApiUrl('/v3/me/portfolio?limit=50')) ?? false;
+}
 export function subscribeAccount(listener: () => void) { accountChannel(); listeners.add(listener); return () => { listeners.delete(listener); }; }
 export function clearAccountSession(notifyPeers = true) {
   const revokedSessionId = current?.session.sessionId;

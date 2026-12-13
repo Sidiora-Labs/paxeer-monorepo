@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { isNetworkClassError, retryTransientOnly } from '@/core/transient-retry';
 
 // Display deadline only. The original read stays eligible to settle the query.
-export const portfolioBudgetMs = 2_000;
+import { portfolioBudgetMs } from './portfolio-budget';
+export { portfolioBudgetMs };
 export const recoveryIntervalMs = 5_000;
 export const outageMessage = 'Portfolio service unavailable.';
 
@@ -25,24 +26,33 @@ const subscribe = () => () => {};
 const client = () => false;
 const server = () => true;
 
-export function usePortfolioOutage(key: string, query: Pick<UseQueryResult, 'fetchStatus' | 'failureReason'>, enabled: boolean) {
+export function usePortfolioOutage(key: string, query: Pick<UseQueryResult, 'fetchStatus' | 'failureReason'>, enabled: boolean, documentRead = false) {
   const [expired, setExpired] = useState<string>();
   const waiting = enabled && query.fetchStatus !== 'idle';
-  // Only the query mounted during document hydration inherits navigation time.
+  // A verified document read can reach React after hydration and after the deadline.
   // New tabs, wallet changes and background refetches get their own budget.
   const hydrating = useSyncExternalStore(subscribe, client, server);
   const initialRequest = useRef(hydrating && waiting);
-  const firstRead = useRef(true);
-  useEffect(() => {
-    if (!waiting) return;
+  const deadline = useRef<{ key: string; at: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!waiting) {
+      deadline.current = null;
+      return;
+    }
     const now = performance.now();
-    // Owner queries can first become enabled just after session restoration.
-    const restoring = now < portfolioBudgetMs && performance.getEntriesByType?.('navigation')[0]?.name === location.href;
-    const elapsed = firstRead.current && (initialRequest.current || restoring) ? now : 0;
-    firstRead.current = false;
-    const timer = setTimeout(() => setExpired(key), Math.max(0, portfolioBudgetMs - elapsed));
+    if (deadline.current?.key !== key) {
+      const start = initialRequest.current || documentRead ? 0 : now;
+      initialRequest.current = false;
+      deadline.current = { key, at: start + portfolioBudgetMs };
+    }
+    const remaining = deadline.current.at - now;
+    if (remaining <= 0) {
+      setExpired(key);
+      return () => setExpired(undefined);
+    }
+    const timer = setTimeout(() => setExpired(key), remaining);
     return () => { clearTimeout(timer); setExpired(undefined); };
-  }, [waiting, key]);
+  }, [waiting, key, documentRead]);
   return waiting && (expired === key || unavailable(query.failureReason));
 }
 
