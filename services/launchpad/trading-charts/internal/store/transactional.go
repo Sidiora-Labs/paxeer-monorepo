@@ -10,6 +10,7 @@ import (
 	"time"
 
 	chartcleanup "github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/cleanup"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/mark"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"strconv"
@@ -42,16 +43,47 @@ CREATE INDEX chart_outbox_pending ON %[1]s.chart_outbox(id) WHERE published_at I
 }
 
 type ExactStore struct {
-	Pool   *pgxpool.Pool
-	Schema string
+	Pool        *pgxpool.Pool
+	Schema      string
+	seriesModel string
 }
 
 func NewExact(pool *pgxpool.Pool, schema string) (*ExactStore, error) {
 	if pool == nil || !schemaName.MatchString(schema) {
 		return nil, errors.New("invalid_exact_store")
 	}
-	return &ExactStore{pool, schema}, nil
+	return &ExactStore{Pool: pool, Schema: schema, seriesModel: mark.Legacy}, nil
 }
+
+// NewSeriesStore binds the model once for delivery, reprocessing and archive
+// reconstruction. A fully promoted database cannot resume execution pricing.
+func NewSeriesStore(ctx context.Context, pool *pgxpool.Pool, schema, model string) (*ExactStore, error) {
+	s, err := NewExact(pool, schema)
+	if err != nil {
+		return nil, err
+	}
+	switch model {
+	case mark.Algorithm:
+		s.seriesModel = model
+	case mark.Legacy:
+		// A stale pre-cutover document must not split the series at a bucket boundary.
+		var promoted bool
+		err = pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM `+schema+`.chart_exact WHERE chain_id='125')
+ AND NOT EXISTS (SELECT FROM `+schema+`.chart_exact WHERE chain_id='125' AND
+ (snapshot->>'algorithmVersion' IS DISTINCT FROM $1 OR jsonb_typeof(snapshot#>'{closeSource,mark}') IS DISTINCT FROM 'object'))`, mark.Algorithm).Scan(&promoted)
+		if err != nil {
+			return nil, err
+		}
+		if promoted {
+			s.seriesModel = mark.Algorithm
+		}
+	default:
+		return nil, errors.New("unsupported canonical chart series model")
+	}
+	return s, nil
+}
+
+func (s *ExactStore) SeriesModel() string { return s.seriesModel }
 
 type Claim struct {
 	ChainID, Pool, Emitter, CodeEpoch, TxHash, LogIndex string

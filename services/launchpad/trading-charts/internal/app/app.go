@@ -226,10 +226,12 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if e != nil {
 			return nil, e
 		}
-		exact, e := store.NewExact(pool, d.Schema)
+		exact, e := store.NewSeriesStore(ctx, pool, d.Schema, features.CanonicalSeriesModel)
 		if e != nil {
 			return nil, e
 		}
+		logger.Info("chart series model", "configured", features.CanonicalSeriesModel, "effective", exact.SeriesModel())
+		features.CanonicalSeriesModel = exact.SeriesModel()
 		exactStore = exact
 		if features.Archive != nil {
 			if len(cfg.OperatorToken) < 32 {
@@ -323,7 +325,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if e = httpapi.RegisterReplayGateway(router, features.ReplayGatewayOrigin); e != nil {
 			return nil, e
 		}
-		registerSeriesRuntime(router, exactStore, archive, cfg.OperatorToken, features.CanonicalSeriesModel)
+		registerSeriesRuntime(router, exactStore, archive, cfg.OperatorToken)
 	}
 	if cfg.NodeEnv != nodeEnvironmentProduction {
 		// Versioned UDF over the development stores: history from
@@ -553,7 +555,7 @@ func Run(parent context.Context) error {
 			}
 			defer release()
 			runAccountingConsumer(ctx, func(ctx context.Context) error {
-				return app.accounting.Run(engine.WithSeriesModel(ctx, app.features.CanonicalSeriesModel), app.transport)
+				return app.accounting.Run(ctx, app.transport)
 			}, failRuntime, logger, waitAccountingConsumer, accountingSystemClock())
 		}()
 	} else if err := app.Consumer.Start(ctx); err != nil {
@@ -771,11 +773,8 @@ func (a *App) startChartOutbox(parent context.Context, logger *slog.Logger) erro
 	return nil
 }
 
-func registerSeriesRuntime(router chi.Router, exact *store.ExactStore, archive *store.ArchiveReader, operatorToken string, models ...string) {
-	model := engine.LegacySeriesAlgorithm
-	if len(models) > 0 {
-		model = models[0]
-	}
+func registerSeriesRuntime(router chi.Router, exact *store.ExactStore, archive *store.ArchiveReader, operatorToken string) {
+	model := exact.SeriesModel()
 	addressPattern := regexp.MustCompile(`^0x[0-9a-f]{40}$`)
 	router.Get("/v2/series/{pool}/candles", func(w http.ResponseWriter, r *http.Request) {
 		if len(r.URL.RawQuery) > 16384 {
@@ -884,7 +883,7 @@ func registerSeriesRuntime(router chi.Router, exact *store.ExactStore, archive *
 		}
 		bounded, cancel := context.WithTimeout(r.Context(), 4*time.Minute)
 		defer cancel()
-		report, err := engine.ReconstructArchive(engine.WithSeriesModel(bounded, model), exact, *archive, request.RunID, request.Pool, request.From, request.To, request.Manifests)
+		report, err := engine.ReconstructArchive(bounded, exact, *archive, request.RunID, request.Pool, request.From, request.To, request.Manifests)
 		if err != nil {
 			slog.ErrorContext(bounded, "chart archive reconstruction failed", "err", err)
 			http.Error(w, "archive reconstruction failed", http.StatusServiceUnavailable)

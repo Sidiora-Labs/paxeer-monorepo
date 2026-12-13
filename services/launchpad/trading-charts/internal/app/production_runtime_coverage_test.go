@@ -112,6 +112,8 @@ func productionChartDatabase(t *testing.T) (string, production.ExpectedSchema, p
 		`CREATE FUNCTION migration_control.readiness(text) RETURNS TABLE(registry_digest text,interface_digest text,reader_min_version bigint,migrations jsonb) LANGUAGE sql STABLE AS $$ SELECT repeat('a',64),repeat('b',64),1::bigint,jsonb_build_object('1',repeat('c',64)) $$`,
 		`CREATE FUNCTION recovery.current_epoch() RETURNS TABLE(epoch bigint,region text) LANGUAGE sql STABLE AS $$ SELECT 1::bigint,'local'::text $$`,
 		"GRANT USAGE ON SCHEMA candles,migration_control,recovery TO " + pgx.Identifier{role}.Sanitize(),
+		"CREATE TABLE candles.chart_exact(chain_id text, snapshot jsonb)",
+		"GRANT SELECT ON candles.chart_exact TO " + pgx.Identifier{role}.Sanitize(),
 		"GRANT SELECT ON candles.candles TO " + pgx.Identifier{role}.Sanitize(),
 		"GRANT EXECUTE ON FUNCTION migration_control.readiness(text),recovery.current_epoch() TO " + pgx.Identifier{role}.Sanitize(),
 	} {
@@ -137,6 +139,7 @@ func productionChartDatabase(t *testing.T) (string, production.ExpectedSchema, p
 		Migrations: map[int64]string{1: strings.Repeat("c", 64)}, Schemas: map[string]string{"candles": fingerprint}, Epoch: 1, Region: "local",
 		Privileges: []production.Grant{
 			{Schema: "candles", Object: "candles", Privileges: []string{"SELECT"}},
+			{Schema: "candles", Object: "chart_exact", Privileges: []string{"SELECT"}},
 			{Schema: "migration_control", Object: "readiness", ObjectKind: "function", ArgumentTypes: []string{"text"}, Privileges: []string{"EXECUTE"}},
 			{Schema: "recovery", Object: "current_epoch", ObjectKind: "function", Privileges: []string{"EXECUTE"}},
 		},

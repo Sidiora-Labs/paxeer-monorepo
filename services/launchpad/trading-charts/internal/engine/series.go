@@ -26,15 +26,6 @@ var ErrNoData = errors.New("no_data")
 const SeriesAlgorithm = mark.Algorithm
 const LegacySeriesAlgorithm = mark.Legacy
 
-type modelKey struct{}
-
-// WithSeriesModel scopes the service's configured model to its consumer and archive jobs.
-func WithSeriesModel(ctx context.Context, model string) context.Context {
-	return context.WithValue(ctx, modelKey{}, model)
-}
-
-func useMarks(ctx context.Context) bool { return ctx.Value(modelKey{}) == mark.Algorithm }
-
 func (c QualifiedCandle) algorithm() string {
 	if c.CloseSource.Mark != nil {
 		return mark.Algorithm
@@ -331,7 +322,7 @@ func ReconstructArchive(ctx context.Context, st *store.ExactStore, reader store.
 	}
 	var points map[string]mark.Point
 	var previous QualifiedCandle
-	if useMarks(ctx) {
+	if st.SeriesModel() == mark.Algorithm {
 		report.AlgorithmVersion = mark.Algorithm
 		points = map[string]mark.Point{}
 		sourceTx, err := st.Pool.Begin(ctx)

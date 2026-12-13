@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
 	"github.com/nats-io/nats.go"
@@ -185,6 +186,7 @@ func TestAccountingRunAgainPermanent(t *testing.T) {
 		{nats.ErrAuthorization, "authorization"},
 		{nats.ErrPermissionViolation, "authorization"},
 		{delivery.ErrIntegrity, "integrity"},
+		{store.ErrIntegrity, "integrity"},
 		{&delivery.IntegrityFailure{Class: delivery.InnerSchema, Cause: errors.New("invalid payload")}, "integrity"},
 		{delivery.ErrSchema, "schema"},
 		{natsdriver.ErrClosed, "closed"},

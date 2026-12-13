@@ -287,7 +287,7 @@ func applyQualified(ctx context.Context, tx pgx.Tx, st *store.ExactStore, source
 	claim := store.Claim{ChainID: f.ChainID, Pool: f.PoolAddress, Emitter: f.EmittingContract, CodeEpoch: f.CodeEpoch, TxHash: f.TransactionHash, LogIndex: strconv.FormatUint(f.Position.LogIndex, 10), Epoch: ownerEpoch, Digest: digest[:], Fill: body}
 	return st.TransactionTx(ctx, tx, claim, func(tx pgx.Tx, q string) error {
 		var pt mark.Point
-		marked := useMarks(ctx)
+		marked := st.SeriesModel() == mark.Algorithm
 		if marked {
 			pt, err = mark.Read(ctx, tx, source)
 			if err != nil {

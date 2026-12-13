@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
 	"github.com/nats-io/nats.go"
@@ -31,7 +32,7 @@ func accountingErrorClass(err error) (string, bool) {
 	switch {
 	case errors.Is(err, delivery.ErrAuthorization), errors.Is(err, nats.ErrAuthorization), errors.Is(err, nats.ErrPermissionViolation):
 		return "authorization", true
-	case errors.Is(err, delivery.ErrIntegrity):
+	case errors.Is(err, delivery.ErrIntegrity), errors.Is(err, store.ErrIntegrity):
 		return "integrity", true
 	case errors.Is(err, delivery.ErrSchema):
 		return "schema", true

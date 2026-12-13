@@ -128,11 +128,11 @@ func runArgs(args []string) error {
 		return fmt.Errorf("rebuild runtime schema readiness: %w", err)
 	}
 	defer runtimedb.ClosePool(database)
-	exact, err := store.NewExact(database, schema)
+	features, err := cfg.RuntimeFeatures()
 	if err != nil {
 		return err
 	}
-	features, err := cfg.RuntimeFeatures()
+	exact, err := store.NewSeriesStore(ctx, database, schema, features.CanonicalSeriesModel)
 	if err != nil {
 		return err
 	}

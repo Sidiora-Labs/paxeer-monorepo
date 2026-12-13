@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 )
 
@@ -64,7 +65,7 @@ func ErrorClass(err error) string {
 		return "authorization"
 	case errors.Is(err, delivery.ErrSchema):
 		return "schema"
-	case errors.Is(err, delivery.ErrIntegrity):
+	case errors.Is(err, delivery.ErrIntegrity), errors.Is(err, store.ErrIntegrity):
 		return "integrity"
 	case errors.Is(err, delivery.ErrLease):
 		return "lease"
