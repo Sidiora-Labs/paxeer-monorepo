@@ -1,6 +1,6 @@
 'use client';
 import { useExactPermits } from './permit-preference';
-import { publishReceipt } from '@/core/market/live-fill';
+import { onReceipt, onStreamTrade, publishReceipt } from '@/core/market/live-fill';
 import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { useState,useEffect,useMemo,useRef,useCallback } from 'react';
 import { useAccount,usePublicClient,useSwitchChain,useWalletClient } from 'wagmi';
@@ -23,7 +23,7 @@ import { getPaxeerRpcUrl } from '@/core/rpc';
 import { isWalletRefusal } from './trade-copy';
 import { approveHomeChainTrade, ensureHomeChain, homeChainClient, homeChainMessage, homeChainOfPool, homeBalanceReader, homeTradeFill, marketWalletChain, submitHomeChainTrade, type HomeChain } from '../trade/home-chain';
 export const LAUNCHPAD_DEFAULT_DECIMALS=6;
-export interface UseTradePanelArgs{poolAddress:string}
+export interface UseTradePanelArgs{poolAddress:string; buyPresets?: readonly string[]}
 export function currentTradeQuote(state: Pick<JourneyState, 'quote' | 'staleQuote' | 'staleQuoteReason'>, context: TradeContext | undefined, now: number) {
   const quote = context && state.quote && executableQuote(state.quote, context, now) ? state.quote : undefined;
   const previous = state.quote ?? state.staleQuote;
@@ -36,7 +36,7 @@ export function currentTradeQuote(state: Pick<JourneyState, 'quote' | 'staleQuot
   const priceMoved = staleQuoteCause === 'moved';
   return { quote, staleQuote, priceMoved, staleQuoteCause };
 }
-export function useTradePanel({poolAddress}:UseTradePanelArgs){
+export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
   const {address,isConnected,chainId}=useAccount();const {switchChainAsync}=useSwitchChain();const publicClient=usePublicClient({chainId:125});const {data:walletClient}=useWalletClient();const queryClient=useQueryClient();
   const exactPermits = useExactPermits();
   const [isBuy,setIsBuy]=useState(true),[amount,setAmount]=useState(''),[slippageBps,setSlippage]=useState(100),[transactionError,setTransactionError]=useState<string|null>(null),[toastData,setToastData]=useState<TradeToastData|null>(null);
@@ -82,7 +82,48 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   const parsedAmount = amountInput.parsedRaw;
   const hasAmount = parsedAmount !== undefined && parsedAmount > 0n;
   const funded = hasAmount && activeBalance !== null && parsedAmount <= activeBalance;
-  const context=useMemo<TradeContext|undefined>(()=>address&&onMarketChain&&info&&hasAmount&&parsedAmount!==undefined&&deployment?{chainId:125,manifestRevision:deployment.revision,pool:poolAddress,token:isBuy?deployment.usdl:info.token,router:deployment.router,sender:address,recipient:address,inputRaw:parsedAmount,isBuy,opticalRevision:info.opticalRevision,opticalData:'0x'}:undefined,[address,onMarketChain,info,hasAmount,poolAddress,isBuy,parsedAmount,deployment]);
+  const route = useMemo(() => address && onMarketChain && info && deployment ? {
+    chainId: 125, manifestRevision: deployment.revision, pool: poolAddress,
+    token: isBuy ? deployment.usdl : info.token, router: deployment.router,
+    sender: address, recipient: address, isBuy, opticalRevision: info.opticalRevision, opticalData: '0x',
+  } as const : undefined, [address, onMarketChain, info, deployment, isBuy, poolAddress]);
+  const context = useMemo<TradeContext | undefined>(() =>
+    route && hasAmount && parsedAmount !== undefined ? { ...route, inputRaw: parsedAmount } : undefined,
+  [route, hasAmount, parsedAmount]);
+  const presets = buyPresets?.join(',');
+  useEffect(() => {
+    if (!journey || !route?.isBuy || !presets || home?.registryNumber !== 0) return;
+    const contexts = [...new Set(presets.split(','))].slice(0, 4).flatMap(amount => {
+      const inputRaw = parseAmount(amount, 6).parsedRaw;
+      return inputRaw && inputRaw > 0n ? [{ ...route, inputRaw }] : [];
+    });
+    let timer: ReturnType<typeof setTimeout>;
+    let controller: AbortController | undefined;
+    const refresh = () => {
+      clearTimeout(timer);
+      controller?.abort();
+      if (document.hidden) return;
+      controller = new AbortController();
+      journey.provider.warmPresets(contexts, controller.signal);
+      timer = setTimeout(refresh, 25000);
+    };
+    const changed = (pool: string) => {
+      if (pool.toLowerCase() !== route.pool.toLowerCase()) return;
+      clearTimeout(timer);
+      timer = setTimeout(refresh, 100);
+    };
+    const stopStream = onStreamTrade(row => changed(row.poolAddress));
+    const stopReceipt = onReceipt(({ row }) => changed(row.poolAddress));
+    document.addEventListener('visibilitychange', refresh);
+    refresh();
+    return () => {
+      clearTimeout(timer);
+      controller?.abort();
+      stopStream();
+      stopReceipt();
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [journey, route, presets, home]);
   useEffect(() => { journey?.setContext(context); }, [journey, context]);
   // Allowance is a hint for preparing the button. It depends on the asset
   // and wallet, never the amount. Execution checks it again at the press.

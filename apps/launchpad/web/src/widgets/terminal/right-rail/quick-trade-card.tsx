@@ -53,7 +53,8 @@ interface Armed { side: TradeSide; amount: string; at: number }
  * once the quote is executable.
  */
 export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialSide }: { initialSide?: TradeSide; poolAddress: string; preset: TradePreset; onSlippageChange: (bps: number) => void }) {
-  const t = useTradePanel({ poolAddress });
+  const instant = useInstantTrade();
+  const t = useTradePanel({ poolAddress, buyPresets: instant ? preset.buyAmounts : undefined });
   const snapshot = usePoolSnapshot(poolAddress);
   // Apply the drawer choice once before paint. The panel owns subsequent tab changes.
   const { switchMode } = t;
@@ -62,7 +63,6 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
     if (openingSide.current === 'sell') switchMode(false);
     openingSide.current = undefined;
   }, [switchMode]);
-  const instant = useInstantTrade();
   const side: TradeSide = t.isBuy ? 'buy' : 'sell';
   const tokenSymbol = displayCoinText(snapshot.data?.token?.symbol, snapshot.data?.pool.tokenAddress ?? t.tokenAddress);
   const spendSymbol = t.isBuy ? 'USDL' : tokenSymbol;

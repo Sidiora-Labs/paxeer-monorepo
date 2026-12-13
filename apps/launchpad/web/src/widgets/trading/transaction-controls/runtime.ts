@@ -296,19 +296,51 @@ export class TradeJourney {
         storageError: `Signed transaction ${hash} retained in this session; local persistence unavailable: ${failureReason(error)}`,
       });
     }
-    if (this.provider.atomicCalls?.has(hash)) return attempt;
-    try {
-      const tx = await this.provider.publicClient.getTransaction({ hash });
-      attempt.nonce = tx.nonce;
-      this.store.save(attempt);
-      const previous = this.updates.get(hash.toLowerCase());
-      if (previous)
-        this.updates.set(hash.toLowerCase(), {
-          ...previous,
-          attempt: Object.freeze({ ...attempt }),
-        });
-    } catch {}
+    // Publish Sent first. Capture the nonce while the wallet's original
+    // hash is still visible, independently of the receipt poll.
+    if (!attempt.innerCall) void this.rememberNonce(attempt).catch(() => {});
+
     return attempt;
+  }
+  private async rememberNonce(attempt: PendingAttemptRecord) {
+    const tx = await this.provider.publicClient.getTransaction({ hash: attempt.txHash as Hash });
+    if (!tx.to || tx.hash.toLowerCase() !== attempt.txHash.toLowerCase() ||
+        tx.from.toLowerCase() !== attempt.from.toLowerCase() ||
+        transactionFingerprint(tx.to, tx.input, tx.value) !== attempt.actionFingerprint)
+      throw new EvidenceIntegrityError('original_action_mismatch');
+    const current = this.store.load().records.find(record => record.txHash === attempt.txHash);
+    if (current && !current.replacementHash && current.nonce === undefined)
+      this.store.save({ ...current, nonce: tx.nonce });
+    return tx.nonce;
+  }
+  private readonly searching = new Set<string>();
+  private async findReplacement(attempt: PendingAttemptRecord) {
+    const key = attempt.txHash.toLowerCase();
+    if (this.searching.has(key) || attempt.innerCall || this.closed) return;
+    this.searching.add(key);
+    try {
+      const saved = this.store.load().records.find(record => record.txHash === attempt.txHash);
+      if (!saved || saved.replacementHash) return;
+      const nonce = saved.nonce ?? await this.rememberNonce(saved);
+      const client = this.provider.publicClient.scope({ signal: this.closing.signal });
+      const address = getAddress(saved.from);
+      // Locate the first block consuming this nonce, even across a reload
+      // or a long gap between polls. Only fetch one full block.
+      if (await client.getTransactionCount({ address }) <= nonce) return;
+      let high = await client.getBlockNumber({ cacheTime: 0 });
+      let low = 0n;
+      while (high > low) {
+        const mid = (low + high) / 2n;
+        if (await client.getTransactionCount({ address, blockNumber: mid }) > nonce) high = mid;
+        else low = mid + 1n;
+      }
+      const block = await client.getBlock({ blockNumber: high, includeTransactions: true });
+      const found = block.transactions.find(tx => tx.from.toLowerCase() === address.toLowerCase() && tx.nonce === nonce);
+      if (found && found.hash.toLowerCase() !== key && !this.closed && this.watchStops.has(key) &&
+          !this.updates.get(key)?.receipt) await this.inspectReplacement(key, found.hash);
+    } finally {
+      this.searching.delete(key);
+    }
   }
   private watch(attempt: PendingAttemptRecord) {
     if (this.updates.size >= 200) {
@@ -329,6 +361,8 @@ export class TradeJourney {
     const stop = this.recovery.watch(attempt, (update) => {
       const key = attempt.txHash.toLowerCase();
       this.updates.set(key, update);
+      if (!update.receipt && !update.error && Date.now() - attempt.submittedAt >= 2000)
+        void this.findReplacement(attempt).catch(() => {});
       if (update.receipt) {
         const unresolved = unresolvedAccounts.get(owner);
         unresolved?.delete(key);
@@ -470,6 +504,7 @@ export class TradeJourney {
     const { spender, router } = this.provider.deployment;
     const trade = { to: router, data: this.provider.swapData(context, minimum, deadline) };
     const needsApproval = !this.provider.deployment.callerPayment && allowance < context.inputRaw;
+    this.provider.prepareSlots?.(quote.blockHeight, signal);
     const mode = needsApproval && await batchMode(wallet, account);
     const atomic = mode === 'atomic';
     const sequential = mode === 'sequential';
@@ -555,6 +590,9 @@ export class TradeJourney {
           hash = await sendOrder(wallet, account, trade);
           if (permit) forgetPermit(permit, value);
         }
+        const pools = this.provider.submittedPools;
+        if (pools.size >= 200) pools.delete(pools.keys().next().value!);
+        pools.set(hash, getAddress(context.pool));
         const attempt = await this.register(hash, context.isBuy ? 'buy' : 'sell', transactionFingerprint(router, trade.data));
         if (mode) this.finishBatch();
         return attempt;
@@ -744,12 +782,9 @@ export class TradeJourney {
       .records.find((record) => record.txHash.toLowerCase() === originalHash.toLowerCase());
     if (!original) throw new Error('Unknown original attempt');
     if (original.nonce === undefined) {
-      const actual = await this.provider.publicClient.getTransaction({
-        hash: originalHash as Hash,
-      });
-      original = { ...original, nonce: actual.nonce };
+      original = { ...original, nonce: await this.rememberNonce(original) };
     }
-    const verified = await this.provider.replacement(original, replacementHash);
+    const verified = await this.provider.replacement(original, replacementHash, this.closing.signal);
     if (this.closed) return;
     this.store.save({ ...original, replacementHash });
     const unresolved = unresolvedAccounts.get(this.account.toLowerCase());

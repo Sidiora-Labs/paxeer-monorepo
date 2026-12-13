@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import {
-  defineChain, encodeAbiParameters, http, pad, parseAbiParameters, publicActions,
+  decodeAbiParameters, defineChain, encodeAbiParameters, http, pad, parseAbiParameters, publicActions,
   zeroAddress, zeroHash, type Hex,
 } from 'viem';
 import { chainReadClient } from '@/core/chain-reads';
@@ -35,11 +35,13 @@ type Call = { to?: string; from?: string; data: Hex };
 function record() {
   const calls: { call: Call; block: string; signal?: AbortSignal | null }[] = [];
   const methods: string[] = [];
+  const slots: string[] = [];
   let active = 0;
   let peak = 0;
   const fixture = {
     response: encodeAbiParameters(inspectionResult, [good]),
     slot: pad(proxy.implementation!),
+    revert: false,
     pause: async () => {},
   };
   const client = chainReadClient(chain, http(url, {
@@ -51,14 +53,20 @@ function record() {
       let result: Hex;
       if (body.method === 'eth_blockNumber') result = '0x2a';
       else if (body.method === 'eth_getStorageAt') {
-        expect(body.params[2]).toBe('0x2a');
+        slots.push(body.params[2]);
         result = fixture.slot;
       } else {
         expect(body.method).toBe('eth_call');
-        const [call, block] = body.params;
+        const [call, block, override] = body.params;
+        if (override) {
+          expect(call.to).toBe(sender);
+          expect(call.from).toBe(sender);
+          call.data = override[sender].code;
+          if (fixture.revert) return Response.json({ jsonrpc: '2.0', id: body.id, error: { code: 3, message: 'execution reverted' } });
+        }
         calls.push({ call, block, signal: init?.signal });
         peak = Math.max(++active, peak);
-        if (!call.to) {
+        if (override || !call.to) {
           expect(call.data.startsWith(inspectionCode)).toBe(true);
           result = fixture.response;
         } else {
@@ -72,7 +80,7 @@ function record() {
       return Response.json({ jsonrpc: '2.0', id: body.id, result });
     },
   })).extend(publicActions);
-  return { provider: new ChainTradeProvider(client), calls, methods, fixture, peak: () => peak };
+  return { provider: new ChainTradeProvider(client), calls, methods, slots, fixture, peak: () => peak };
 }
 
 it('starts inspection and sender quote together, then only quotes the changed amount', async () => {
@@ -88,15 +96,53 @@ it('starts inspection and sender quote together, then only quotes the changed am
   expect(calls[2].call.data).not.toBe(calls[1].call.data);
 });
 
-it('sends one fresh aggregate and one direct simulation at the same block', async () => {
-  const { provider, calls, peak } = record();
-  await provider.inspectPool(pool);
-  calls.length = 0;
+it('simulates exact sender calldata in one latest eth_call and verifies slots at the returned height', async () => {
+  const { provider, methods, calls, slots, fixture } = record();
+  await provider.readQuote(context);
+  slots.length = 0;
+  provider.prepareSlots(42n, new AbortController().signal);
+  await vi.waitFor(() => expect(slots).toEqual(['0x2a']));
+  methods.length = calls.length = 0;
+  const info = await provider.checkOrder(context, 19n, 9999999999n);
+  expect(info.blockNumber).toBe(42n);
+  expect(methods).toEqual(['eth_call']);
+  expect(calls[0].block).toBe('latest');
+  const args = decodeAbiParameters(
+    parseAbiParameters('address,address,address,address[],address,address,uint256,bool,address,bytes'),
+    `0x${calls[0].call.data.slice(inspectionCode.length)}`,
+  );
+  expect(args[8].toLowerCase()).toBe(deployment.router.toLowerCase());
+  expect(args[9]).toBe(provider.swapData(context, 19n, 9999999999n));
+  expect(slots).toEqual(['0x2a']);
+  provider.prepareSlots(42n, new AbortController().signal);
+  fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, height: 43n }]);
+  fixture.slot = pad(proxy.implementation!);
   await provider.checkOrder(context, 19n, 9999999999n);
-  expect(peak()).toBe(2);
-  expect(calls.map(c => c.block)).toEqual(['0x2a', '0x2a']);
-  expect(calls.map(c => c.call.to?.toLowerCase())).toEqual([undefined, deployment.router.toLowerCase()]);
-  expect(calls.every(c => c.call.from === sender)).toBe(true);
+  expect(slots.at(-1)).toBe('0x2b');
+});
+
+it('rejects an expired deadline and a reverting exact order before prompting', async () => {
+  const { provider, fixture, methods } = record();
+  await expect(provider.checkOrder(context, 19n, 1n)).rejects.toThrow(/deadline/);
+  expect(methods).toEqual([]);
+  fixture.revert = true;
+  await expect(provider.checkOrder(context, 19n, 9999999999n)).rejects.toThrow(/revert/i);
+});
+
+it('uses an instant preset once, only for the matching amount and account', async () => {
+  const { provider, methods } = record();
+  const controller = new AbortController();
+  provider.warmPresets([context], controller.signal);
+  await vi.waitFor(() => expect(methods).toContain('eth_getStorageAt'));
+  methods.length = 0;
+  await provider.readQuote(context);
+  expect(methods).toEqual([]);
+  await provider.readQuote({ ...context, inputRaw: 15n });
+  expect(methods).toContain('eth_call');
+  methods.length = 0;
+  await provider.readQuote(context);
+  expect(methods).toContain('eth_call');
+  controller.abort();
 });
 
 it.each([
@@ -155,7 +201,7 @@ it('skips allowance in caller-paid inspection and still checks the balance and o
   const direct = new ChainTradeProvider(provider.publicClient, undefined, { ...deployment, callerPayment: true });
   fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, allowance: 0n }]);
   await direct.checkOrder(context, 19n, 9999999999n);
-  const init = calls.find(({ call }) => !call.to)!.call.data.slice(inspectionCode.length);
+  const init = calls[0].call.data.slice(inspectionCode.length);
   expect(init.slice(5 * 64, 6 * 64)).toBe('0'.repeat(64));
   await expect(provider.checkOrder(context, 19n, 9999999999n)).rejects.toThrow('verified_allowance_required');
   await expect(direct.checkOrder(context, 21n, 9999999999n)).rejects.toThrow('minimum_output_changed');

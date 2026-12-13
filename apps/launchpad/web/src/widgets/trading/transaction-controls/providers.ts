@@ -16,7 +16,7 @@ import {
   type WalletClient,
 } from 'viem';
 import { permitRouterAbi } from './permit';
-import { implementationSlot, inspectTrade } from './trade-inspection';
+import { implementationSlot, inspectTrade, verifySlots } from './trade-inspection';
 import { RECEIPT_LOOKUP_DEADLINE_MS } from './recovery';
 import {
   CORE_DEPLOYMENT,
@@ -212,6 +212,13 @@ const allowanceReadsByClient = new WeakMap<
   Map<string, Promise<bigint>>
 >();
 export class ChainTradeProvider {
+  // A review can prepare storage evidence, never the execution state.
+  private preparedSlots?: { height: bigint; verified: Promise<boolean> };
+  prepareSlots(height: bigint, signal: AbortSignal) {
+    const client = this.publicClient.scope({ signal });
+    const verified = verifySlots(client, this.deployment, height).then(() => true, () => false);
+    this.preparedSlots = { height, verified };
+  }
   private readonly activeContextReads = activeContextReads;
   private readonly allowanceReads: Map<string, Promise<bigint>>;
   readonly fills = new Map<string, ActualFill>();
@@ -322,17 +329,37 @@ export class ChainTradeProvider {
       else this.activeContextReads.delete(owner);
     }
   }
+  private readonly presets = new Map<string, Promise<QuoteEnvelope | undefined>>();
+  warmPresets(contexts: TradeContext[], signal: AbortSignal) {
+    if (signal.aborted || !contexts.length) return;
+    const head = this.publicClient.scope({ signal }).getBlockNumber({ cacheTime: 0 });
+    for (const context of contexts.slice(0, 4)) {
+      const key = contextKey(context);
+      const read = this.readQuoteActual(context, signal, head).catch(() => undefined);
+      this.presets.set(key, read);
+      signal.addEventListener('abort', () => {
+        if (this.presets.get(key) === read) this.presets.delete(key);
+      }, { once: true });
+    }
+  }
   async readQuote(
     context: TradeContext,
     signal?: AbortSignal,
   ): Promise<QuoteEnvelope> {
-    return this.contextRead(context, () =>
-      this.readQuoteActual(context, signal),
-    );
+    const key = contextKey(context);
+    const preset = this.presets.get(key);
+    if (preset) {
+      this.presets.delete(key);
+      const quote = await preset;
+      alive(signal);
+      if (quote && executableQuote(quote, context, Date.now())) return quote;
+    }
+    return this.contextRead(context, () => this.readQuoteActual(context, signal));
   }
   private async readQuoteActual(
     context: TradeContext,
     signal?: AbortSignal,
+    head?: Promise<bigint>,
   ): Promise<QuoteEnvelope> {
     this.route(context);
     if (raw(context.inputRaw) === 0n) throw new Error('zero_quote_input');
@@ -350,7 +377,7 @@ export class ChainTradeProvider {
         args: [pool, context.inputRaw, context.isBuy],
         account: getAddress(context.sender),
       }),
-      client.getBlockNumber({ cacheTime: 0 }),
+      head ?? client.getBlockNumber({ cacheTime: 0 }),
     ]).catch(error => {
       alive(signal);
       throw opticalRejection(error);
@@ -409,14 +436,15 @@ export class ChainTradeProvider {
     const data = this.swapData(context, minimum, deadline);
     alive(signal);
     const client = signal ? this.publicClient.scope({ signal }) : this.publicClient;
-    const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
-    alive(signal);
+    if (deadline <= BigInt(Math.floor(Date.now() / 1000)))
+      throw new Error('expired_execution_deadline');
     const pool = getAddress(context.pool);
-    const account = getAddress(context.sender);
-    const [info] = await Promise.all([
-      inspectTrade(client, this.deployment, pool, { context, blockNumber }),
-      client.call({ account, blockNumber, ...(approval && approval !== 'preview' ? approval : { to: this.deployment.router, data }) }),
-    ]).catch(error => {
+    const slots = this.preparedSlots;
+    this.preparedSlots = undefined;
+    const info = await inspectTrade(client, this.deployment, pool, {
+      context, slots,
+      simulation: approval && approval !== 'preview' ? approval : { to: this.deployment.router, data },
+    }).catch(error => {
       alive(signal);
       throw opticalRejection(error);
     });
@@ -698,6 +726,9 @@ export class ChainTradeProvider {
   // A smart wallet wraps the call. Verify the inner intent against canonical
   // Swap logs instead of treating the bundler as the trader.
   readonly atomicCalls = new Map<Hash, Hex>();
+  // A live submission already knows the reviewed pool. Use it only to
+  // schedule the proof. The mined transaction must independently match.
+  readonly submittedPools = new Map<Hash, Address>();
   async readReceipt(
     attempt: TxAttempt,
     signal?: AbortSignal,
@@ -726,13 +757,16 @@ export class ChainTradeProvider {
     alive(signal);
     if (!receipt) return undefined;
     const inner = attempt.innerCall ?? this.atomicCalls.get(hash);
-    const [canonical, tx] = await Promise.all([
+    const expectedPool = receipt.status === 'success' && this.submittedPools.get(hash);
+    const [canonical, tx, inspected] = await Promise.all([
       client.getBlock({ blockNumber: receipt.blockNumber }),
       inner
         ? { to: this.deployment.router, from: attempt.from, input: inner, value: 0n,
             hash, nonce: undefined }
         : client.getTransaction({ hash }),
-      receipt.status === 'success' && this.verifyPins(client, receipt.blockNumber),
+      expectedPool
+        ? inspectTrade(client, this.deployment, expectedPool, { blockNumber: receipt.blockNumber })
+        : receipt.status === 'success' && this.verifyPins(client, receipt.blockNumber),
     ]);
     if (
       canonical.hash !== receipt.blockHash ||
@@ -793,7 +827,9 @@ export class ChainTradeProvider {
       tx.value !== 0n
     )
       throw new EvidenceIntegrityError('swap_expected_action_mismatch');
-    const [registered, token] = await Promise.all([
+    if (expectedPool && !same(expectedPool, pool))
+      throw new EvidenceIntegrityError('receipt_action_mismatch');
+    const [registered, token] = inspected ? [true, inspected.token] : await Promise.all([
       client.readContract({
         address: this.deployment.registry,
         abi: registryAbi,
@@ -846,7 +882,7 @@ export class ChainTradeProvider {
     }
     if (fill.poolId !== poolId || !same(fill.sender, tx.from))
       throw new EvidenceIntegrityError('swap_pool_or_sender_conflict');
-    const tokenDecimals = await client.readContract({
+    const tokenDecimals = inspected ? inspected.decimals : await client.readContract({
       address: token,
       abi: erc20Abi,
       functionName: 'decimals',
