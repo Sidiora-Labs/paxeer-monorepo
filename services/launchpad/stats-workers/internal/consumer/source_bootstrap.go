@@ -3,6 +3,7 @@ package consumer
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,10 +30,11 @@ const maxStatsBootstrapProgress = 1024
 var statsSwapTopic = crypto.Keccak256Hash([]byte("Swap(bytes32,address,bool,uint256,uint256,uint256,uint256,uint256,uint256)"))
 
 type statsSourceBootstrap struct {
-	Fill     accounting.FillV1
-	Position accounting.PartitionPosition
-	Evidence sourcebootstrap.StatsEvidence
-	Creation sourcebootstrap.Creation
+	Fill          accounting.FillV1
+	Position      accounting.PartitionPosition
+	Evidence      sourcebootstrap.StatsEvidence
+	Creation      sourcebootstrap.Creation
+	CreationProof accounting.Provenance
 }
 
 type statsBootstrapProgress struct {
@@ -42,6 +44,7 @@ type statsBootstrapProgress struct {
 	bootstrap                                   statsSourceBootstrap
 	last, commits, swaps, raw, records, openRaw int64
 	rpcStep                                     int
+	proved                                      [4]bool
 	chains                                      [2]bool
 }
 
@@ -135,7 +138,43 @@ func (s *statsBootstrapper) load(ctx context.Context, q sourcebootstrap.Querier,
 	if e.PublicationID != publication.PublicationID || e.PayloadDigest != b.Position.PayloadDigest || e.CreationTransactionHash != b.Creation.TransactionHash || e.CreationLogIndex != b.Creation.LogIndex {
 		return b, ErrAccountingSourceUnavailable
 	}
-	return b, nil
+	// CanonicalCreation already binds the exact raw log to the complete block.
+	// The indexer records the validated receipt and header digests alongside it.
+	var payload []byte
+	err = q.QueryRow(ctx, `SELECT payload FROM indexer.indexer_canonical_creations_v1 WHERE pool=$1 AND token=$2 AND factory=$3 AND transaction_hash=$4 AND log_index=$5 AND block_hash=$6`, pool, b.Fill.Token.Address, b.Creation.Factory, b.Creation.TransactionHash, b.Creation.LogIndex, b.Creation.BlockHash).Scan(&payload)
+	if err != nil {
+		return b, statsBootstrapError(err)
+	}
+	b.CreationProof, err = creationProof(payload, creationPosition, b.Fill, b.Creation.Factory)
+	return b, err
+}
+
+func creationProof(payload []byte, position accounting.SourcePosition, fill accounting.FillV1, factory string) (accounting.Provenance, error) {
+	var fact struct {
+		Pool, Token, Factory string
+		Position             accounting.SourcePosition
+		Provenance           accounting.Provenance
+	}
+	if json.Unmarshal(payload, &fact) != nil {
+		return accounting.Provenance{}, projectionstats.ErrIntegrity
+	}
+	proof := fact.Provenance
+	// Older rows without receipt evidence still need independent history.
+	if proof == (accounting.Provenance{}) {
+		return proof, nil
+	}
+	if fact.Position != position || fact.Pool != fill.PoolAddress || fact.Token != fill.Token.Address || fact.Factory != factory || proof.DeploymentID == "" || proof.ABIRevision == "" || proof.EmitterCodeEpoch == "" {
+		return proof, projectionstats.ErrIntegrity
+	}
+	for _, digest := range []string{proof.ReceiptSHA256, proof.HeaderSHA256} {
+		if _, err := hex.DecodeString(digest); err != nil || len(digest) != 64 {
+			return proof, projectionstats.ErrIntegrity
+		}
+	}
+	if position.Height == fill.Position.Height && (position.BlockHash != fill.Position.BlockHash || proof.HeaderSHA256 != fill.Provenance.HeaderSHA256) || position.TransactionHash == fill.Position.TransactionHash && proof.ReceiptSHA256 != fill.Provenance.ReceiptSHA256 {
+		return proof, projectionstats.ErrIntegrity
+	}
+	return proof, nil
 }
 
 func statsLogNamesPool(topics []string, data []byte, pool string) bool {
@@ -153,76 +192,98 @@ func statsLogNamesPool(topics []string, data []byte, pool string) bool {
 	return false
 }
 
-func (s *statsBootstrapper) nodeRead(ctx context.Context, p *statsBootstrapProgress, height int64, read func(context.Context, *ethclient.Client) error) error {
+// Check independent evidence concurrently on each node. A result is usable
+// only after that same node proves chain 125. Retry only unavailable reads
+// on the history node; contradictory evidence always fails closed.
+func (s *statsBootstrapper) canonical(ctx context.Context, p *statsBootstrapProgress) error {
+	b := p.bootstrap
+	fillHeight, _ := strconv.ParseInt(b.Fill.Position.Height, 10, 64)
+	heights := [...]int64{b.Creation.Height, b.Creation.Height, b.Evidence.FirstCommitLastHeight, fillHeight}
+	hashes := [...]string{b.Creation.BlockHash, "", b.Evidence.FirstCommitBlockHash, b.Fill.Position.BlockHash}
 	for i, node := range []*ethclient.Client{s.config.RPC, s.config.RPCFallback} {
+		if p.rpcStep == len(heights) {
+			return nil
+		}
 		if node == nil {
 			continue
 		}
 		bounded, cancel := context.WithTimeout(ctx, s.config.StatementTimeout)
+		var wg sync.WaitGroup
+		var results [4]error
+		var chainErr error
 		if !p.chains[i] {
-			chain, err := node.ChainID(bounded)
-			if err != nil {
-				cancel()
+			wg.Go(func() {
+				chain, err := node.ChainID(bounded)
+				if err != nil {
+					chainErr = err
+				} else if chain.Cmp(big.NewInt(125)) != 0 {
+					chainErr = projectionstats.ErrIntegrity
+				}
+			})
+		}
+		// Without a history node, a missing creation block ends the proof.
+		// Avoid requesting its receipt from a node that already refused it.
+		var creationChecked chan struct{}
+		if s.config.RPCFallback == nil && !p.proved[0] {
+			creationChecked = make(chan struct{})
+		}
+		for step, height := range heights {
+			if p.proved[step] {
 				continue
 			}
-			if chain.Cmp(big.NewInt(125)) != 0 {
-				cancel()
-				return projectionstats.ErrIntegrity
-			}
-			p.chains[i] = true
-		}
-		err := read(bounded, node)
-		cancel()
-		if err == nil || errors.Is(err, projectionstats.ErrIntegrity) {
-			return err
-		}
-		if ctx.Err() != nil {
-			return ErrAccountingSourceUnavailable
-		}
-	}
-	s.config.Logger.WarnContext(ctx, "stats bootstrap requires a node with the full history", "height", height)
-	return fmt.Errorf("%w: height %d requires a node with the full history", ErrAccountingSourceUnavailable, height)
-}
-
-func (s *statsBootstrapper) canonical(ctx context.Context, p *statsBootstrapProgress) error {
-	b := p.bootstrap
-	fillHeight, _ := strconv.ParseInt(b.Fill.Position.Height, 10, 64)
-	for p.rpcStep < 4 {
-		height := b.Creation.Height
-		switch p.rpcStep {
-		case 2:
-			height = b.Evidence.FirstCommitLastHeight
-		case 3:
-			height = fillHeight
-		}
-		err := s.nodeRead(ctx, p, height, func(ctx context.Context, node *ethclient.Client) error {
-			if p.rpcStep == 1 {
-				receipt, err := node.TransactionReceipt(ctx, common.HexToHash(b.Creation.TransactionHash))
-				if err != nil {
-					return err
+			wg.Go(func() {
+				if step == 0 && creationChecked != nil {
+					defer close(creationChecked)
 				}
-				return statsVerifyCreationReceipt(b.Creation, receipt)
-			}
-			hash, err := reportedBlockHash(ctx, node, height)
-			if err != nil {
+				if step == 1 {
+					if creationChecked != nil {
+						<-creationChecked
+						if results[0] != nil {
+							results[step] = results[0]
+							return
+						}
+					}
+					receipt, err := node.TransactionReceipt(bounded, common.HexToHash(b.Creation.TransactionHash))
+					if err == nil {
+						err = statsVerifyCreationReceipt(b.Creation, receipt)
+					}
+					results[step] = err
+					return
+				}
+				hash, err := reportedBlockHash(bounded, node, height)
+				if err == nil && hash.Hex() != hashes[step] {
+					err = projectionstats.ErrIntegrity
+				}
+				results[step] = err
+			})
+		}
+		wg.Wait()
+		cancel()
+		if errors.Is(chainErr, projectionstats.ErrIntegrity) {
+			return chainErr
+		}
+		if chainErr != nil {
+			continue
+		}
+		p.chains[i] = true
+		for step, err := range results {
+			if errors.Is(err, projectionstats.ErrIntegrity) {
 				return err
 			}
-			want := b.Creation.BlockHash
-			switch p.rpcStep {
-			case 2:
-				want = b.Evidence.FirstCommitBlockHash
-			case 3:
-				want = b.Fill.Position.BlockHash
+			if err == nil && !p.proved[step] {
+				p.proved[step] = true
+				p.rpcStep++
 			}
-			if hash.Hex() != want {
-				return projectionstats.ErrIntegrity
-			}
-			return nil
-		})
-		if err != nil {
-			return err
 		}
-		p.rpcStep++
+	}
+	for step, ok := range p.proved {
+		if !ok {
+			if ctx.Err() != nil {
+				return ErrAccountingSourceUnavailable
+			}
+			s.config.Logger.WarnContext(ctx, "stats bootstrap requires a node with the full history", "height", heights[step])
+			return fmt.Errorf("%w: height %d requires a node with the full history", ErrAccountingSourceUnavailable, heights[step])
+		}
 	}
 	return nil
 }
@@ -385,10 +446,16 @@ func (s *statsBootstrapper) lease(ctx context.Context, fill accounting.FillV1) (
 		return lease, err
 	}
 	if !reflect.DeepEqual(p.bootstrap, b) {
+		p.proved = [4]bool{}
 		p.bootstrap, p.last, p.commits, p.swaps, p.raw, p.records, p.openRaw, p.rpcStep, p.chains = b, b.Evidence.ReplayFromHeight, 0, 0, 0, 0, 0, 0, [2]bool{}
 	}
-	if err = s.canonical(proof, p); err != nil {
-		return lease, err
+	// authorize checks the fill digest, raw log and complete block. slice
+	// checks the commit endpoint hash against that same completeness ledger.
+	// Reload all evidence inside the lease transaction before bootstrap.
+	if b.CreationProof == (accounting.Provenance{}) {
+		if err = s.canonical(proof, p); err != nil {
+			return lease, err
+		}
 	}
 	for p.last < b.Evidence.FirstCommitLastHeight {
 		if proof.Err() != nil {

@@ -57,12 +57,13 @@ import (
 
 // App is a fully-wired, ready-to-run core/api gateway.
 type App struct {
-	secretStop context.CancelFunc
-	tracker    *sharedprocess.Tracker
-	Router     http.Handler
-	Broker     *broker.Broker
-	cfg        config.Config
-	logger     *slog.Logger
+	poolCommits poolCommits
+	secretStop  context.CancelFunc
+	tracker     *sharedprocess.Tracker
+	Router      http.Handler
+	Broker      *broker.Broker
+	cfg         config.Config
+	logger      *slog.Logger
 
 	pool             *pgxpool.Pool
 	sqlDB            *sql.DB
@@ -439,7 +440,7 @@ func (a *App) registerREST(ctx context.Context, router chi.Router, st *store.Sto
 			return
 		}
 		// Production snapshots include launched chains, their revenue and pool home chains.
-		if registrationErr = rest.RegisterProductionReads(gr, rest.ProductionReadOptions{Model: model, Stream: a.privateStream, Store: st, PoolFeePolicy: a.authority.poolFeePolicy, SourceBehind: a.sourceBehind(), StatsOrigin: a.cfg.StatsURL, RegisterSnapshots: true, Admission: a.admission, AllowedOrigins: allowedOrigins, TrustedProxyCIDRs: trustedProxies}); registrationErr != nil {
+		if registrationErr = rest.RegisterProductionReads(gr, rest.ProductionReadOptions{WatchPool: a.poolCommits.watch, Model: model, Stream: a.privateStream, Store: st, PoolFeePolicy: a.authority.poolFeePolicy, SourceBehind: a.sourceBehind(), StatsOrigin: a.cfg.StatsURL, RegisterSnapshots: true, Admission: a.admission, AllowedOrigins: allowedOrigins, TrustedProxyCIDRs: trustedProxies}); registrationErr != nil {
 			return
 		}
 		a.authority.Register(gr, a.admission)
@@ -542,6 +543,10 @@ func Run(parent context.Context) error {
 		return err
 	}
 	defer app.Close()
+
+	if cfg.NodeEnv == literalProduction && cfg.APIRole == literalRest {
+		go app.listenPoolCommits(ctx)
+	}
 
 	// Broker fan-out loop (single Redis subscriber for all clients).
 	if app.discoveryRuntime != nil {

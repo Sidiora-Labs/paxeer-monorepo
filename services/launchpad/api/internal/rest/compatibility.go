@@ -59,6 +59,7 @@ func ResponseMetadataWithBudget(next http.Handler, budget time.Duration) http.Ha
 }
 
 type ProductionReadOptions struct {
+	WatchPool         func(string) (<-chan struct{}, func())
 	Model             *store.AccountingReadModel
 	Stream            *broker.PostgresStream
 	Store             *store.Store
@@ -113,7 +114,16 @@ func RegisterProductionReads(r chi.Router, o ProductionReadOptions) error {
 	register("GET", "/v2/chains", AdmissionAggregate, chainsList(o.Store))
 	register("GET", "/v2/chains/{chain}", AdmissionCached, chainsDetail(o.Store))
 	register("GET", "/v2/chains/{chain}/revenue", AdmissionAggregate, chainsRevenue(o.Store))
-	register("GET", "/v2/pools/{poolAddress}", AdmissionCached, poolDetail(o))
+	detail := o.Admission.Middleware(AdmissionCached)(withSourceBehind(o.SourceBehind, poolDetail(o)))
+	immediate := ResponseMetadata(detail)
+	waiting := ResponseMetadataWithBudget(detail, time.Second+400*time.Millisecond)
+	r.Get("/v2/pools/{poolAddress}", func(w http.ResponseWriter, req *http.Request) {
+		if preferPoolWait(req, o) {
+			waiting.ServeHTTP(w, req)
+			return
+		}
+		immediate.ServeHTTP(w, req)
+	})
 	register("GET", "/v2/pools/{poolAddress}/holders", AdmissionAggregate, holdersProxy(holders))
 	register("GET", "/v2/pools/{poolAddress}/activity", AdmissionAggregate, poolActivity(o.Model))
 	register("GET", "/v2/pools/{poolAddress}/stats", AdmissionCached, projectionStats(o.Model))

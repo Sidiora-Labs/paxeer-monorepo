@@ -46,6 +46,10 @@ func tokenDocument(row store.PoolRegistryRow) map[string]any {
 }
 
 func resolvePools(ctx context.Context, o ProductionReadOptions, pools []string) (map[string]poolDocument, error) {
+	return resolveWithProjection(ctx, o, pools, nil)
+}
+
+func resolveWithProjection(ctx context.Context, o ProductionReadOptions, pools []string, projection *store.PublicProjection) (map[string]poolDocument, error) {
 	registry, err := o.Store.PoolRegistry(ctx, pools)
 	if err != nil {
 		return nil, err
@@ -73,7 +77,11 @@ func resolvePools(ctx context.Context, o ProductionReadOptions, pools []string) 
 	}
 	for _, pool := range known {
 		if _, hasState := reserves[pool]; !hasState {
-			return nil, errPoolStateUnavailable
+			state, ok := projectedReserves(registry[pool], projection)
+			if !ok {
+				return nil, errPoolStateUnavailable
+			}
+			reserves[pool] = state
 		}
 		if _, hasFee := fees[pool]; !hasFee {
 			fee, available := feePolicy.FeeBps(reserves[pool].CreatedAt)
@@ -132,6 +140,10 @@ func writePoolReadError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
+func preferPoolWait(r *http.Request, o ProductionReadOptions) bool {
+	return o.WatchPool != nil && r.Header.Get("Prefer") == "wait=1"
+}
+
 func poolDetail(o ProductionReadOptions) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		pool, ok := poolParameter(w, r)
@@ -146,26 +158,56 @@ func poolDetail(o ProductionReadOptions) http.HandlerFunc {
 			WriteV2APIError(w, r, 503, literalDEPENDENCYUNAVAILABLE)
 			return
 		}
-		docs, err := resolvePools(r.Context(), o, []string{pool})
-		if err != nil {
-			writePoolReadError(w, r, err)
+		// Register before reading to cover a projection committed during the read.
+		// Only the coin page opts into the bounded wait on an initial miss.
+		var ready <-chan struct{}
+		if preferPoolWait(r, o) {
+			var release func()
+			ready, release = o.WatchPool(pool)
+			defer release()
+		}
+		for {
+			values, err := o.Model.PublicProjections(r.Context(), []string{"market.stats." + pool})
+			if err != nil {
+				WriteReadError(w, r, err)
+				return
+			}
+			var projection *store.PublicProjection
+			if len(values) == 1 {
+				projection = &values[0]
+			}
+			docs, err := resolveWithProjection(r.Context(), o, []string{pool}, projection)
+			doc, found := docs[pool]
+			if err != nil && !errors.Is(err, errPoolStateUnavailable) {
+				writePoolReadError(w, r, err)
+				return
+			}
+			if err == nil && found && len(values) == 1 {
+				writeProjectionEnvelope(w, r, "PoolDetailResponse", map[string]any{literalPool: doc.Pool, literalToken: doc.Token, literalStats: values[0].Payload}, &values[0])
+				return
+			}
+			if ready != nil {
+				// Release all database resources before waiting. Recheck once even
+				// on timeout to cover recovery, older publishers and dropped wakes.
+				select {
+				case <-ready:
+				case <-time.After(time.Second):
+				case <-r.Context().Done():
+					writePoolReadError(w, r, r.Context().Err())
+					return
+				}
+				ready = nil
+				continue
+			}
+			if err != nil {
+				writePoolReadError(w, r, err)
+			} else if !found {
+				WriteV2APIError(w, r, 404, literalNOTFOUND)
+			} else {
+				WriteV2APIError(w, r, 503, literalDEPENDENCYUNAVAILABLE)
+			}
 			return
 		}
-		doc, found := docs[pool]
-		if !found {
-			WriteV2APIError(w, r, 404, literalNOTFOUND)
-			return
-		}
-		values, err := o.Model.PublicProjections(r.Context(), []string{"market.stats." + pool})
-		if err != nil {
-			WriteReadError(w, r, err)
-			return
-		}
-		if len(values) != 1 {
-			WriteV2APIError(w, r, 503, literalDEPENDENCYUNAVAILABLE)
-			return
-		}
-		writeProjectionEnvelope(w, r, "PoolDetailResponse", map[string]any{literalPool: doc.Pool, literalToken: doc.Token, literalStats: values[0].Payload}, &values[0])
 	}
 }
 
@@ -593,4 +635,49 @@ func (p platformWatermark) envelope() (map[string]any, error) {
 		return nil, store.ErrDataIntegrity
 	}
 	return watermark, nil
+}
+
+// projectedReserves is only used when the legacy snapshot is missing. The
+// canonical projection binds verified pool holdings and the emitted spot to
+// one watermark. Invert ReserveLib.getPrice only for a unique integer solution.
+func projectedReserves(row store.PoolRegistryRow, p *store.PublicProjection) (store.PoolReserves, bool) {
+	var zero store.PoolReserves
+	if p == nil || row.Metadata == nil {
+		return zero, false
+	}
+	var v struct {
+		PoolAddress, TotalSupplyRaw, CirculatingSupplyRaw, SpotPriceWad, RealUsdlBalanceRaw, CirculationModel, SupplyValuationQuality string
+		Watermark                                                                                                                     struct{ Height, Integrity string }
+	}
+	if json.Unmarshal(p.Payload, &v) != nil || v.PoolAddress != row.Pool || v.TotalSupplyRaw != row.Metadata.TotalSupply || v.SupplyValuationQuality != "verified" || v.CirculationModel != "supply_minus_pool_reserve_v1" || v.Watermark.Integrity != "healthy" {
+		return zero, false
+	}
+	height, err := strconv.ParseInt(v.Watermark.Height, 10, 64)
+	created, e := strconv.ParseInt(row.Position.Height, 10, 64)
+	if err != nil || e != nil || height < created {
+		return zero, false
+	}
+	var amounts [4]*big.Int
+	for i, s := range []string{v.TotalSupplyRaw, v.CirculatingSupplyRaw, v.SpotPriceWad, v.RealUsdlBalanceRaw} {
+		if _, err := store.ParseUInt256(s); err != nil {
+			return zero, false
+		}
+		amounts[i], _ = new(big.Int).SetString(s, 10)
+	}
+	token := new(big.Int).Sub(amounts[0], amounts[1])
+	price, real := amounts[2], amounts[3]
+	if token.Sign() <= 0 || price.Sign() <= 0 {
+		return zero, false
+	}
+	// price*T <= effective*WAD < (price+1)*T.
+	wad := big.NewInt(1e18)
+	lo := new(big.Int).Mul(price, token)
+	hi := new(big.Int).Add(lo, token)
+	effective := new(big.Int).Add(lo, new(big.Int).Sub(wad, big.NewInt(1)))
+	effective.Quo(effective, wad)
+	scaled := new(big.Int).Mul(effective, wad)
+	if scaled.Cmp(hi) >= 0 || new(big.Int).Add(scaled, wad).Cmp(hi) < 0 || effective.BitLen() > 256 || effective.Cmp(real) <= 0 {
+		return zero, false
+	}
+	return store.PoolReserves{VirtualUsdl: store.UInt256(new(big.Int).Sub(effective, real).String()), RealUsdl: store.UInt256(v.RealUsdlBalanceRaw), Token: store.UInt256(token.String()), CreatedAt: row.BlockTimestamp, Height: height}, true
 }

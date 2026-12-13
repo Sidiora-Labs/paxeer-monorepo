@@ -24,6 +24,7 @@ import (
 )
 
 var ErrUnavailable = errors.New("canonical stats unavailable")
+var ErrAccountingPending = fmt.Errorf("%w: awaiting matching market commits", ErrUnavailable)
 var ErrNotFound = errors.New("canonical pool not found")
 
 const Phase2DDL = `CREATE INDEX ON %[1]s.trade_facts(height,transaction_index,log_index);CREATE TABLE %[1]s.phase2_read_snapshots(id uuid PRIMARY KEY,pool text NOT NULL,side text NOT NULL,projection_version text NOT NULL,watermark jsonb NOT NULL,expires_at timestamptz NOT NULL);CREATE INDEX ON %[1]s.phase2_read_snapshots(expires_at);CREATE TABLE %[1]s.phase2_windows(pool text NOT NULL,seconds bigint NOT NULL,projection_version text NOT NULL,observed_at bigint NOT NULL,payload jsonb NOT NULL,PRIMARY KEY(pool,seconds,projection_version));`
@@ -114,7 +115,7 @@ func (s *ReadService) coherentTx(ctx context.Context, tx pgx.Tx, pool string, no
 		return w, err
 	}
 	if !healthy {
-		return w, ErrUnavailable
+		return w, ErrAccountingPending
 	}
 	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT NOT EXISTS(SELECT 1 FROM %[1]s.accounting_market_commits c LEFT JOIN %[1]s.trade_facts t ON t.event_id='125:'||(c.fill->'position'->>'transactionHash')||':'||(c.fill->'position'->>'logIndex') AND t.projection_version=c.projection_version WHERE c.projection_version=$1 AND (c.fill->'position'->>'height')::numeric<=$2 AND ($3='' OR c.pool=$3) AND (t.event_id IS NULL OR t.pool IS DISTINCT FROM c.pool OR t.height IS DISTINCT FROM (c.fill->'position'->>'height')::numeric OR t.transaction_index IS DISTINCT FROM (c.fill->'position'->>'transactionIndex')::numeric OR t.log_index IS DISTINCT FROM (c.fill->'position'->>'logIndex')::numeric OR t.block_timestamp IS DISTINCT FROM (c.fill->>'blockTimestampSeconds')::bigint OR t.volume::text IS DISTINCT FROM c.fill->>'usdlAmountRaw' OR t.fee::text IS DISTINCT FROM c.fill->>'feeRaw' OR t.side IS DISTINCT FROM c.fill->>'side' OR t.actor IS DISTINCT FROM c.fill->'attribution'->>'transactionSender' OR t.fee_asset IS DISTINCT FROM CASE WHEN c.fill->>'side'='buy' THEN c.fill->'settlement'->>'address' ELSE c.fill->'token'->>'address' END OR t.fee_decimals IS DISTINCT FROM CASE WHEN c.fill->>'side'='buy' THEN (c.fill->'settlement'->>'decimals')::integer ELSE (c.fill->'token'->>'decimals')::integer END OR t.disposition IS DISTINCT FROM c.fill->>'feeDisposition'))`, s.repository.schema), s.config.ProjectionVersion, typed, pool).Scan(&healthy)
 	if err != nil {

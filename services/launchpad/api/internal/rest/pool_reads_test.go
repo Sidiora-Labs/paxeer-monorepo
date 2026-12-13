@@ -415,3 +415,51 @@ func TestPlatformMetricsProductionRead(t *testing.T) {
 	}
 	assertV2Error(t, getV2(t, f.srv.URL+"/v2/platform/metrics?window=24h"), 503, "INTEGRITY_QUARANTINED")
 }
+
+func TestPoolDetailWaitRereadsCommittedReserves(t *testing.T) {
+	f := newPoolReadsFixture(t, "")
+	st := store.New(f.pool, f.rdb)
+	admission, err := rest.NewAdmission(100, 100, 50*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := chi.NewRouter()
+	ready := make(chan struct{})
+	registered := make(chan string, 1)
+	released := make(chan struct{})
+	watch := func(pool string) (<-chan struct{}, func()) {
+		registered <- pool
+		return ready, func() { close(released) }
+	}
+	if err = rest.RegisterProductionReads(router, rest.ProductionReadOptions{Model: f.model, Stream: f.stream, Store: st, Admission: admission, WatchPool: watch}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if _, err = f.pool.Exec(ctx, "UPDATE indexer.pools SET pool_address=$1 WHERE pool_address=$2", poolReadsUnknown, f.first); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/v2/pools/"+f.first, nil)
+	req.Header.Set("Prefer", "wait=1")
+	w := httptest.NewRecorder()
+	go router.ServeHTTP(w, req)
+	select {
+	case pool := <-registered:
+		if pool != f.first {
+			t.Fatal(pool)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("did not register")
+	}
+	if _, err = f.pool.Exec(ctx, "UPDATE indexer.pools SET pool_address=$1 WHERE pool_address=$2", f.first, poolReadsUnknown); err != nil {
+		t.Fatal(err)
+	}
+	close(ready)
+	select {
+	case <-released:
+	case <-time.After(time.Second):
+		t.Fatal("did not release")
+	}
+	if w.Code != 200 {
+		t.Fatalf("code=%d body=%s", w.Code, w.Body)
+	}
+}

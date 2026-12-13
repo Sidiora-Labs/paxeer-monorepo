@@ -258,7 +258,12 @@ func (s *Store) PoolHomeChains(ctx context.Context, pools []string) (map[string]
 	}
 	defer cancel()
 	defer rollbackRead(tx)
-	rows, err := tx.Query(ctx, `SELECT lower(pool_address),home_chain::text FROM indexer.pools_read_v1 WHERE lower(pool_address)=ANY($1)`, pools)
+	rows, err := tx.Query(ctx, `SELECT lower(pool_address),home_chain::text FROM indexer.pools_read_v1 WHERE lower(pool_address)=ANY($1)
+ UNION ALL
+ SELECT k.pool,COALESCE(c.chain,0)::text
+ FROM indexer.indexer_canonical_creations_v1 k
+ LEFT JOIN indexer.launched_chains_v1 c ON lower(c.pool)=k.pool AND lower(c.token)=k.token
+ WHERE k.pool=ANY($1) AND NOT EXISTS (SELECT 1 FROM indexer.pools_read_v1 p WHERE lower(p.pool_address)=k.pool)`, pools)
 	if err != nil {
 		return nil, err
 	}
