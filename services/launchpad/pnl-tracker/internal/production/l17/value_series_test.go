@@ -108,6 +108,13 @@ func TestValueSeries(t *testing.T) {
 	fill(7, a, token, market, "sell", "6", 4)
 	head(8, "healthy")
 	assert(a, "20", "58", "58", "30", "0", "0")
+
+	// A sender-only ledger still has a disposal cut and a current point.
+	// Neither requires discovering a past receipt through raw log topics.
+	sender := addr("7")
+	fill(8, sender, token, market, "sell", "1", 4)
+	head(9, "healthy")
+	assert(sender, "0", "0")
 }
 
 func TestSeriesCacheRevision(t *testing.T) {

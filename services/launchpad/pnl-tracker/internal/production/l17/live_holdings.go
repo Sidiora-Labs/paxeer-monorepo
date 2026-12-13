@@ -57,6 +57,11 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
 	if err == nil && !visitor && !now.Before(expiry) {
 		return out, ErrRestart
 	}
+	// Estimated positions multiply the cost of the lateral probes. JIT alone
+	// can exceed the read deadline even when the wallet has no movements.
+	if _, err = tx.Exec(ctx, `SET LOCAL jit = off`); err != nil {
+		return out, err
+	}
 	rows, err := tx.Query(ctx, `WITH basis AS (
  SELECT payload->>'tokenAddress' AS token,payload FROM portfolio_snapshot_rows WHERE snapshot_id=nullif($2,'')::uuid
  ), held AS (
