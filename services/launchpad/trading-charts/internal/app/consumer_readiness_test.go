@@ -274,6 +274,18 @@ func TestExhaustedDeliveryReadiness(t *testing.T) {
 		}
 	}
 	check(ready, 200)
+	if err := exact.RecordAttempt(ctx, "charts", "g1", "held", strings.Repeat("b", 64), 26, "integrity", false); err != nil {
+		t.Fatal(err)
+	}
+	body := check(ready, 503)
+	for _, field := range []string{`"held_delivery"`, `"publication":"held"`, `"sequence":26`, `"class":"integrity"`} {
+		if !strings.Contains(body, field) {
+			t.Fatal(body)
+		}
+	}
+	if err := exact.RecordAttemptResult(ctx, "charts", "g1", "held", "committed", true); err != nil {
+		t.Fatal(err)
+	}
 	record("missing", 27, false)
 	record("missing", 27, false)
 	check(ready, 200)

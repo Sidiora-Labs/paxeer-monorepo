@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/consumerhealth"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/engine"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/ethereum/go-ethereum/ethclient"
@@ -132,12 +133,18 @@ func (c *AccountingConsumer) runCompleteness(ctx context.Context, logger *slog.L
 	defer ticker.Stop()
 	after := ""
 	for ctx.Err() == nil {
-		bounded, stop := context.WithTimeout(ctx, completenessBatchTimeout)
-		_, err := source.Observe(bounded)
-		if err == nil {
-			after, err = c.refreshCompletenessBatch(bounded, after, completenessBatchSize)
-		}
-		stop()
+		err := c.Statements.Retry(ctx, logger, "completeness", func() error {
+			bounded, stop := context.WithTimeout(ctx, completenessBatchTimeout)
+			defer stop()
+			if _, err := source.Observe(bounded); err != nil {
+				return err
+			}
+			next, err := c.refreshCompletenessBatch(bounded, after, completenessBatchSize)
+			if consumerhealth.StatementFailure(err) == "" {
+				after = next
+			}
+			return err
+		})
 		var notCurrent *SourceNotCurrentError
 		switch {
 		case ctx.Err() != nil:

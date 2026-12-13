@@ -32,11 +32,11 @@ func deliveryReadiness(next http.Handler, exact *store.ExactStore, limit int, lo
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), sharedhttp.ReadinessTimeout)
 		defer cancel()
-		var publication string
+		var publication, category string
 		var sequence, attempts int64
-		err := exact.Pool.QueryRow(ctx, `SELECT publication_id,source_sequence,attempt_count
- FROM `+exact.Schema+`.chart_delivery_attempts WHERE NOT resolved AND attempt_count >= $1
- ORDER BY source_sequence LIMIT 1`, limit).Scan(&publication, &sequence, &attempts)
+		err := exact.Pool.QueryRow(ctx, `SELECT publication_id,source_sequence,attempt_count,last_category
+ FROM `+exact.Schema+`.chart_delivery_attempts WHERE NOT resolved AND (attempt_count >= $1 OR last_category IN ('integrity','inner_schema','authority','identity_conflict','partition_binding'))
+ ORDER BY source_sequence LIMIT 1`, limit).Scan(&publication, &sequence, &attempts, &category)
 		if errors.Is(err, pgx.ErrNoRows) {
 			next.ServeHTTP(w, r)
 			return
@@ -45,9 +45,25 @@ func deliveryReadiness(next http.Handler, exact *store.ExactStore, limit int, lo
 		if err != nil {
 			logger.ErrorContext(ctx, "chart delivery readiness query failed", "err", err)
 		} else {
-			logger.ErrorContext(ctx, "chart delivery exhausted", "publication", publication, "sequence", sequence, "attempts", attempts)
-			body["exhausted_delivery"] = map[string]any{"publication": publication, "sequence": sequence, "attempts": attempts}
+			logger.ErrorContext(ctx, "chart delivery unresolved", "class", category, "publication", publication, "sequence", sequence, "attempts", attempts)
+			field := "exhausted_delivery"
+			if attempts < int64(limit) {
+				field = "held_delivery"
+			}
+			body[field] = map[string]any{"class": category, "publication": publication, "sequence": sequence, "attempts": attempts}
 		}
 		sharedhttp.WriteJSON(w, http.StatusServiceUnavailable, body)
+	})
+}
+
+func statementReadiness(next http.Handler, statements *consumerhealth.Statements) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/health/ready" {
+			if failures := statements.Failures(); len(failures) > 0 {
+				sharedhttp.WriteJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "degraded", "checks": failures, "timestamp": time.Now().UTC().Format(time.RFC3339)})
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
 	})
 }

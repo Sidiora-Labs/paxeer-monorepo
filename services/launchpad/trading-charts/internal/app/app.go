@@ -57,7 +57,7 @@ type App struct {
 	metadataStop     context.CancelFunc
 	metadataDone     chan struct{}
 	accounting       *consumer.AccountingConsumer
-	transport        *natsdriver.Consumer
+	transport        *consumer.MarketReader
 	chartPublisher   *natsdriver.Publisher
 	chartOutbox      chartOutboxConfig
 	chartRelayStop   context.CancelFunc
@@ -163,7 +163,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	var accountingConsumer *consumer.AccountingConsumer
 	var chartPublisher *natsdriver.Publisher
 	var chartOutbox chartOutboxConfig
-	var transport *natsdriver.Consumer
+	var transport *consumer.MarketReader
 	var nc *nats.Conn
 	var metadata *httpapi.CanonicalPoolMetadataSource
 	var rpc *ethclient.Client
@@ -279,7 +279,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		secretChecks["verified_rpc"] = func(c context.Context) error {
 			return verifyArchiveAnchor(c, rpc, features.AnchorHeight, features.AnchorHash)
 		}
-		transport, e = natsdriver.NewConsumer(ctx, nc, d.Consumer)
+		transport, e = consumer.NewMarketReader(ctx, nc, d.Consumer, logger)
 		if e != nil {
 			return nil, e
 		}
@@ -379,7 +379,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		redis:    rdb,
 	}
 	if exactStore != nil {
-		app.Router = deliveryReadiness(app.Router, exactStore, deliveryLimit, logger)
+		accountingConsumer.Statements = &consumerhealth.Statements{}
+		app.Router = statementReadiness(deliveryReadiness(app.Router, exactStore, deliveryLimit, logger), accountingConsumer.Statements)
 	}
 	if metadata != nil {
 		metadata.Lifecycle, app.metadataStop = context.WithCancel(ctx)
@@ -471,9 +472,6 @@ func (a *App) Close() {
 		a.chartRelayStop()
 		<-a.chartRelayDone
 	}
-	if a.transport != nil {
-		a.transport.Close()
-	}
 	if a.nats != nil {
 		a.nats.Close()
 	}
@@ -560,7 +558,7 @@ func Run(parent context.Context) error {
 			}
 			defer release()
 			runAccountingConsumer(ctx, func(ctx context.Context) error {
-				return app.accounting.Run(ctx, app.transport)
+				return app.accounting.RunMarket(ctx, app.transport)
 			}, failRuntime, logger, waitAccountingConsumer, accountingSystemClock())
 		}()
 	} else if err := app.Consumer.Start(ctx); err != nil {
@@ -581,9 +579,12 @@ func Run(parent context.Context) error {
 				case <-ctx.Done():
 					return
 				case <-ticker.C:
-					bounded, stop := context.WithTimeout(ctx, 10*time.Second)
-					_, e := engine.RecomputeRollups(bounded, app.exact, app.features.RollupBatch)
-					stop()
+					e := app.accounting.Statements.Retry(ctx, logger, "rollup", func() error {
+						bounded, stop := context.WithTimeout(ctx, 10*time.Second)
+						defer stop()
+						_, err := engine.RecomputeRollups(bounded, app.exact, app.features.RollupBatch)
+						return err
+					})
 					if e != nil && !errors.Is(e, context.Canceled) {
 						logger.Error("chart rollup failed", slog.Any("err", e))
 						failRuntime()

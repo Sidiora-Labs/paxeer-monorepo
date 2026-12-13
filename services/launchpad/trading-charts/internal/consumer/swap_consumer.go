@@ -158,6 +158,7 @@ type AccountingConfig struct {
 }
 type AccountingConsumer struct {
 	Progress       *consumerhealth.State
+	Statements     *consumerhealth.Statements
 	config         AccountingConfig
 	preflightLease bool
 	reprocess      *ReprocessRequest
@@ -170,7 +171,11 @@ func NewAccountingConsumer(config AccountingConfig) (*AccountingConsumer, error)
 	}
 	return &AccountingConsumer{config: config}, nil
 }
-func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Message) (result error) {
+func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Message) error {
+	return c.consume(ctx, message, message, nil)
+}
+
+func (c *AccountingConsumer) consume(ctx context.Context, message *natsdriver.Message, ack delivery.Delivery, recorded *bool) (result error) {
 	if c != nil && message != nil {
 		defer func() {
 			if ctx.Err() != nil && errors.Is(result, context.Canceled) {
@@ -195,7 +200,7 @@ func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Me
 			return err
 		}
 	}
-	if cfg.SeriesCheckpoint != nil {
+	if cfg.SeriesCheckpoint != nil && (recorded == nil || !*recorded) {
 		if message.Sequence > math.MaxInt64 {
 			return ErrAccountingAuthority
 		}
@@ -225,6 +230,9 @@ func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Me
 				return errors.Join(err, qerr)
 			}
 			return err
+		}
+		if recorded != nil {
+			*recorded = true
 		}
 		if err := cfg.Exact.WaitRetryBackoff(ctx, cfg.ConsumerID, cfg.Generation, message.EventID); err != nil {
 			return err
@@ -335,9 +343,12 @@ func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Me
 			return cfg.Exact.FreezePoolsTx(ctx, tx, pools, accounting.Digest(delivery.Hash(message.Wire)))
 		},
 	}
-	err := cfg.Deliveries.ConsumeOrdered(ctx, cfg.ConsumerID, cfg.Generation, message.Subject, message.Wire, message, hooks)
+	err := cfg.Deliveries.ConsumeOrdered(ctx, cfg.ConsumerID, cfg.Generation, message.Subject, message.Wire, ack, hooks)
 	if err != nil && cfg.SeriesCheckpoint != nil {
 		category := "dependency_unavailable"
+		if errors.Is(err, store.ErrIntegrity) || errors.Is(err, delivery.ErrIntegrity) {
+			category = "integrity"
+		}
 		var integrity *delivery.IntegrityFailure
 		if errors.As(err, &integrity) {
 			category = string(integrity.Class)
