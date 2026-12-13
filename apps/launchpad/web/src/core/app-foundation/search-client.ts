@@ -1,3 +1,5 @@
+import { erc20Abi } from 'viem';
+import { displayRpc } from '@/core/display-rpc';
 import { SdkClient, type V2ContractTypes } from '@kindle/sdk';
 import { dataApiUrl, gatewayUrl, metadataApiUrl } from '@/core/sdk-config';
 import { backendOrigins } from '@/core/backend-origins';
@@ -110,10 +112,32 @@ export async function searchUsers(query: string, signal: AbortSignal, client: Sd
   }
   return { state: 'ready', items: [...unique.values()] };
 }
-export async function searchAll(query: string, signal: AbortSignal): Promise<SearchOutcome> {
-  const client = searchClient();
-  const [coins, users] = await Promise.all([searchEntities(query, signal, client), searchUsers(query, signal, client)]);
-  return { coins, users };
+export async function searchAll(query: string, signal: AbortSignal, client = searchClient()) {
+  const [matches, users] = await Promise.all([searchMatches(query, signal, client), searchUsers(query, signal, client)]);
+  signal.throwIfAborted();
+  return {
+    coins: resolveSearchEntities(matches, {}),
+    users,
+    enrich: async () => {
+      // IF_SEARCH has one label, no separate symbol. Never present the query as a ticker.
+      const timeout = AbortSignal.timeout(500);
+      const rows = await enrichMatches(matches, AbortSignal.any([signal, timeout])).catch(() => {
+        signal.throwIfAborted();
+        return resolveSearchEntities(matches, {});
+      });
+      signal.throwIfAborted();
+      return Promise.all(rows.map(async row => {
+        if (row.symbol || !row.token_address) return row;
+        try {
+          const symbol = await displayRpc().readContract({
+            address: row.token_address as `0x${string}`, abi: erc20Abi, functionName: 'symbol',
+          });
+          if (symbol.length <= 256) return { ...row, symbol };
+        } catch { /* The search label is sufficient when the token cannot be read. */ }
+        return row;
+      }));
+    },
+  };
 }
 export function checkedSearchMatches(q: string, type: 'pool' | 'token', result: V2ContractTypes['SearchResponse']): V2ContractTypes['SearchResult'][] {
   if (result.data.items.length > 10) throw new RangeError('Search result limit exceeded');
@@ -129,7 +153,7 @@ export function checkedSearchMatches(q: string, type: 'pool' | 'token', result: 
   }
   return matches;
 }
-export async function searchEntities(query: string, signal: AbortSignal, client: SdkClient = searchClient()): Promise<SearchEntity[]> {
+async function searchMatches(query: string, signal: AbortSignal, client: SdkClient) {
   const q = normalizedSearch(query);
   if (q.length < 2) return [];
   if (/^0x/i.test(q) && !/^0x[0-9a-f]{40}$/.test(q)) throw new TypeError('Enter a complete 40-digit address.');
@@ -140,7 +164,14 @@ export async function searchEntities(query: string, signal: AbortSignal, client:
     signal.throwIfAborted();
     return checkedSearchMatches(q, type, result);
   }));
-  const matches = groups.flat();
+  return groups.flat();
+}
+
+export async function searchEntities(query: string, signal: AbortSignal, client: SdkClient = searchClient()): Promise<SearchEntity[]> {
+  return enrichMatches(await searchMatches(query, signal, client), signal);
+}
+
+async function enrichMatches(matches: V2ContractTypes['SearchResult'][], signal: AbortSignal) {
   const tokens = [...new Set(matches.flatMap(row => row.tokenAddress ? [normalizeAddress(row.tokenAddress)] : []))];
   const metadata = await searchMetadataBatch(tokens, signal);
   signal.throwIfAborted();

@@ -28,7 +28,7 @@ export function coinPath(address: string): string {
  * with its word from lg, the clipboard icon alone on narrower widths. Reads the clipboard and
  * opens the coin; when the clipboard cannot be read it falls back to a small address dialog.
  */
-export default function PasteAddress({ className }: { className?: string } = {}) {
+export default function PasteAddress({ className, onSearch }: { className?: string; onSearch?: (text: string) => void } = {}) {
   const router = useRouter();
   const [fallbackOpen, setFallbackOpen] = useState(false);
   const [manual, setManual] = useState('');
@@ -54,10 +54,12 @@ export default function PasteAddress({ className }: { className?: string } = {})
     try {
       const text = await navigator.clipboard.readText();
       const address = addressFromText(text);
-      if (address) go(address);
+      if (onSearch) onSearch(address ?? text.trim());
+      else if (address) go(address);
       else toast('No coin address on your clipboard');
     } catch {
-      setFallbackOpen(true);
+      if (onSearch) onSearch('');
+      else setFallbackOpen(true);
     } finally {
       setReading(false);
     }

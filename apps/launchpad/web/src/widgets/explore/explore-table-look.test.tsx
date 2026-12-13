@@ -392,6 +392,7 @@ describe('explore table', () => {
       // The copy control is a sibling of the link, never nested in it.
       expect(link.querySelector('button')).toBeNull();
       // The link covers the row (or the sticky cell on a phone) and keeps the base focus ring.
+      expect(link.closest('tr')!.className).toContain('md:[transform:translate(0)]');
       expect(link.className).toContain("after:absolute after:inset-0");
       expect(link.className).not.toMatch(/outline-none/);
     }

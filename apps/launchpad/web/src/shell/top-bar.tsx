@@ -8,7 +8,7 @@ import ErrorBoundary from '@/ui/common/error-boundary';
 import { IconButton } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
 import { useAccountSession } from '@/widgets/profile/use-account-session';
-import GlobalSearch from './global-search';
+import GlobalSearch, { openPastedSearch } from './global-search';
 import { useShortcutLabel } from './global-search-parts';
 import WalletButton from './wallet-button';
 import PasteAddress from './paste-address';
@@ -133,7 +133,7 @@ export default function TopBar() {
           data-search-chips=""
           className="pointer-events-none absolute inset-y-0 right-1.5 flex items-center gap-1.5"
         >
-          <PasteAddress className="pointer-events-auto" />
+          <PasteAddress onSearch={openPastedSearch} className="pointer-events-auto" />
           <span
             aria-hidden="true"
             data-shortcut-chip=""

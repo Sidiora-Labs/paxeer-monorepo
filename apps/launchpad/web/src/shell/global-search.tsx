@@ -13,6 +13,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { normalizeAddress } from '@/core/app-foundation/navigation';
 import { useStatsBatch, statsByPool } from '@/core/market/use-stats-batch';
+import { SearchCoinRow } from '@/page-modules/search/search-coin-row';
 import { ModalDialog } from '@/core/app-foundation/modal-dialog';
 import { AgeChip, PercentPill } from '@/ui/primitives';
 import { SheetHandle } from '@/ui/primitives/sheet';
@@ -34,6 +35,7 @@ import {
   PaletteStatus,
   PersonRow,
   SearchTrigger,
+  StarButton,
   UsersGroupBody,
   WalletRow,
   hotToSelect,
@@ -86,21 +88,27 @@ function subscribePalette(listener: () => void) {
     paletteListeners.delete(listener);
   };
 }
+let initialQuery = '';
 export function openSearchPalette() {
+  openPastedSearch('');
+}
+export function openPastedSearch(text: string) {
   if (!paletteOpen) {
+    initialQuery = text.slice(0, 80);
     paletteOpen = true;
     emitPalette();
   }
 }
 export function closeSearchPalette() {
   if (paletteOpen) {
+    initialQuery = '';
     paletteOpen = false;
     emitPalette();
   }
 }
 function toggleSearchPalette() {
-  paletteOpen = !paletteOpen;
-  emitPalette();
+  if (paletteOpen) closeSearchPalette();
+  else openSearchPalette();
 }
 const usePaletteOwner = createSingleMount();
 
@@ -222,6 +230,7 @@ function SearchPalette({
   useEffect(() => {
     if (open) {
       refresh();
+      setQuery(initialQuery);
       setActiveIndex(-1);
       setPasteState('idle');
     } else {
@@ -356,11 +365,7 @@ function SearchPalette({
       setPasteState('idle');
       setQuery(text.slice(0, 80));
       setActiveIndex(-1);
-      if (ADDRESS.test(text)) {
-        const lower = text.toLowerCase();
-        const match = coins.find((row) => row.pool_address === lower);
-        if (match) navigate(coinPath(lower));
-      }
+      inputRef.current?.focus();
     } catch {
       setPasteState('denied');
       inputRef.current?.focus();
@@ -529,33 +534,35 @@ function SearchPalette({
               error={error}
               coinCount={coins.length}
               userCount={userCount}
-              onRetry={refetch}
+              onRetry={() => { refetch(); inputRef.current?.focus(); }}
               query={query}
               walletAvailable={Boolean(addressQuery)}
             />
-            <PaletteSection label="Coins">
+            {!error && <PaletteSection label="Coins">
               {coins.length ? (
                 coins.slice(0, 20).map((row) => {
                   const id = optionId(`coin:${row.identity}`);
                   const mcap = row.pool_address ? marketCapRaw(statsMap.get(row.pool_address)) : null;
                   const address = row.kind === 'pool' ? row.pool_address : row.token_address;
                   return (
-                    <CoinRow
-                      key={row.identity}
-                      id={id}
-                      active={activeId === id}
-                      tokenAddress={row.token_address}
-                      name={row.name}
-                      symbol={row.symbol}
-                      logo={row.images.logo}
-                      mcapRaw={mcap}
-                      address={address}
-                      kind={row.kind}
-                      disabled={!row.pool_address}
-                      detail={coinDetail(row.pool_address)}
-                      {...star(row.pool_address)}
-                      onSelect={() => handleSelect(resultToSelect(row, mcap))}
-                    />
+                    <div key={row.identity} data-slot="palette-row" className="flex min-w-0 items-center gap-1">
+                      {row.pool_address ? <StarButton name={row.name} starred={watchlist.check(row.pool_address)}
+                        onToggle={() => watchlist.toggle(row.pool_address!)} /> : null}
+                      <SearchCoinRow
+                        id={id}
+                        active={activeId === id}
+                        tokenAddress={row.token_address}
+                        name={row.name}
+                        symbol={row.symbol}
+                        logo={row.images.logo}
+                        mcapRaw={mcap}
+                        address={address}
+                        kind={row.kind}
+                        disabled={!row.pool_address}
+                        change24h={row.pool_address ? statsChange(statsMap.get(row.pool_address), '24h').value : null}
+                        onSelect={() => handleSelect(resultToSelect(row, mcap))}
+                      />
+                    </div>
                   );
                 })
               ) : !searching && !error ? (
@@ -563,7 +570,7 @@ function SearchPalette({
                   {trimmed ? `No coins match "${trimmed}"` : 'No coins found'}
                 </p>
               ) : null}
-            </PaletteSection>
+            </PaletteSection>}
             {addressQuery ? (
               <PaletteSection label="Wallet">
                 <WalletRow
@@ -575,7 +582,7 @@ function SearchPalette({
                 />
               </PaletteSection>
             ) : null}
-            <PaletteSection label="People">
+            {!error && <PaletteSection label="People">
               {users.state === 'ready'
                 ? users.items.map((user) => {
                     const id = optionId(`user:${user.identity}`);
@@ -592,7 +599,7 @@ function SearchPalette({
                   })
                 : null}
               {searching ? null : <UsersGroupBody users={users} onRetry={refetch} />}
-            </PaletteSection>
+            </PaletteSection>}
           </>
         )}
       </div>

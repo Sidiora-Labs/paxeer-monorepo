@@ -73,6 +73,11 @@ const server = createServer((request, response) => {
     let body: unknown;
     if (answer) { status = answer.status; body = answer.body; }
     else if (path.startsWith('/metadata/batch?')) { status = 200; body = {}; }
+    else if (path.startsWith('/v2/search?q=fail&')) { status = 503; }
+    else if (path.startsWith('/v2/search?q=coin&type=pool')) {
+      status = 200;
+      body = { ...emptySearch, data: { items: [{ id: '125:' + poolA, kind: 'pool', label: 'First Coin', tokenAddress: null, wallet: null, poolAddress: poolA, score: '1' }] } };
+    }
     else if (path.startsWith('/v2/search?')) { status = 200; body = emptySearch; }
     else if (path === '/v2/pools/stats:batch') {
       const read = Buffer.concat(chunks).toString().includes(poolA) ? v2Reads.responses.statsBatch : v2Reads.responses.statsBatchReal;
@@ -355,3 +360,42 @@ test(trendingChipReadsNewestWhenTheFallbackShows.name, trendingChipReadsNewestWh
 test(topTradersChipListsTradersOrItsOwnEmptyState.name, topTradersChipListsTradersOrItsOwnEmptyState);
 test(savingChoiceLivesInRecentlyViewedAndClearEmptiesIt.name, savingChoiceLivesInRecentlyViewedAndClearEmptiesIt);
 test(resultsViewUsesCoinsAndPeopleHeadings.name, resultsViewUsesCoinsAndPeopleHeadings);
+
+test('paste focuses the field, repeated hits are immediate and one arrow opens the first coin', async () => {
+  configure([], []);
+  const view = mount();
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  try {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => 'coin' } });
+    const paste = buttonNamed(dialog(), 'Paste from clipboard')!;
+    paste.focus();
+    await act(async () => paste.click());
+    expect(document.activeElement).toBe(field());
+    await waitFor(() => listbox()?.textContent?.includes('First Coin') === true);
+    type('x');
+    type('coin');
+    expect(listbox()?.textContent).toContain('First Coin');
+    expect(paths.filter(path => path.startsWith('/v2/search?'))).toHaveLength(3);
+    key('ArrowDown');
+    expect(field()?.getAttribute('aria-activedescendant')).toBe(listbox()?.querySelector('[role=option]')?.id);
+    key('Enter');
+    expect(pushed).toContain('/coin/' + poolA);
+  } finally {
+    if (previous) Object.defineProperty(navigator, 'clipboard', previous);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+    view.close();
+  }
+});
+
+test('failed lookup gives one retry without reporting an empty result', async () => {
+  configure([], []);
+  const view = mount();
+  try {
+    type('fail');
+    await waitFor(() => !!buttonNamed(listbox(), 'Try again'));
+    expect(listbox()?.textContent?.match(/Try again/g)).toHaveLength(1);
+    expect(listbox()?.textContent).not.toContain('No users');
+    act(() => buttonNamed(listbox(), 'Try again')!.click());
+    await waitFor(() => paths.filter(path => path.includes('q=fail&type=pool')).length === 2);
+  } finally { view.close(); }
+});
