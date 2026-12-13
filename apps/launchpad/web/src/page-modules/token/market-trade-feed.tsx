@@ -1,5 +1,6 @@
 'use client';
 import '@/widgets/coin/coin-market.css';
+import { TradeTime } from './trade-time';
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, ExternalLink, Filter } from 'lucide-react';
@@ -66,9 +67,10 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
       {newItems > 0 && <Chip pressed={false} onClick={reset} className="bg-accent-soft text-accent hover:bg-accent-soft-strong">Show {newItems} new trades</Chip>}
       <p role="status" className="ml-auto text-xs text-text-faint">{contiguous ? 'Live' : 'Catching up...'}</p>
     </div>
+    {matching.length > 0 && <p className="text-right text-xs text-text-muted md:hidden">Swipe for more columns ↔</p>}
     {matching.length ? <div data-market-scroller="fills" ref={scroller} role="region" aria-label="Trade history table" tabIndex={0} className="relative min-w-0 max-w-full max-h-[var(--sl-list-max-height)] overflow-auto focus-visible:outline-2 focus-visible:outline-focus" style={{ overflowAnchor: 'none' }} onScroll={event => setStart(Math.min(Math.max(0, matching.length - 1), Math.floor(event.currentTarget.scrollTop / rowHeight)))}>
-      <table className="w-full min-w-160 text-sm [&_td]:whitespace-nowrap [&_td]:px-3">
-        <thead className="sticky top-0 z-[1] bg-canvas"><tr>
+      <table className="w-full min-w-160 text-sm [&_th]:whitespace-nowrap max-md:[&_td]:px-1.5 max-md:[&_th]:px-1.5 [&_th:first-child]:sticky [&_th:first-child]:left-0 [&_th:first-child]:z-[1] [&_th:first-child]:bg-canvas [&_td]:whitespace-nowrap [&_td]:px-3">
+        <thead className="sticky top-0 z-[2] bg-canvas"><tr>
           <SortHeader label="Account" />
           <SortHeader label="Type" />
           <SortHeader label="USDL" align="right" />
@@ -76,15 +78,16 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
           <SortHeader label="Price" align="right" />
           <SortHeader label="Block" />
           <SortHeader label="Transaction" align="right" />
+          <SortHeader label="Time (UTC)" align="right" />
         </tr></thead>
         <tbody>
-          {start > 0 && <tr aria-hidden="true"><td colSpan={7} className="p-0" style={{ height: start * rowHeight }} /></tr>}
+          {start > 0 && <tr aria-hidden="true"><td colSpan={8} className="p-0" style={{ height: start * rowHeight }} /></tr>}
           {visible.map(row => {
             const key = `${row.position.chainId}:${row.position.transactionHash.toLowerCase()}:${row.position.logIndex}`;
             const href = origin && /^0x[0-9a-fA-F]{64}$/.test(row.position.transactionHash) ? `${origin}/tx/${row.position.transactionHash}` : null;
             const recipient = row.recipientAttribution === 'unavailable' || row.recipient === null ? null : shortAddress(row.recipient);
             return <tr data-market-trade-key={key} style={{ height: rowHeight }} key={key} className={`border-b border-surface-3 transition-colors hover:bg-surface-hover ${row.side === 'buy' ? 'sl-row-wash-up' : 'sl-row-wash-down'} ${previous.current.length > 0 && !previous.current.includes(key) ? 'coin-trade-arrival' : ''}`}>
-              <td className="min-w-0"><Link prefetch={false} href={`/profile/${row.sender}`} className="inline-flex min-w-0 flex-col rounded-xs font-mono text-xs text-text hover:underline" title={row.sender}>{shortAddress(row.sender)}{recipient ? <span className="text-2xs text-text-faint">to {recipient}</span> : null}</Link></td>
+              <td className="sticky left-0 z-[1] min-w-0 bg-canvas"><Link prefetch={false} href={`/profile/${row.sender}`} className="inline-flex min-w-0 flex-col rounded-xs font-mono text-xs text-text hover:underline" title={row.sender}>{shortAddress(row.sender)}{recipient ? <span className="text-2xs text-text-faint">to {recipient}</span> : null}</Link></td>
               <td className={row.side === 'buy' ? 'font-semibold capitalize text-percent-up' : 'font-semibold capitalize text-percent-down'}>{row.side}</td>
               <td data-numeric className="text-right tabular-nums text-text">{formatUsdl(row.usdlAmountRaw)}</td>
               <td data-numeric className="text-right tabular-nums text-text">{decimals === null ? <span className="text-text-faint">—</span> : formatTokenAmount(row.tokenAmountRaw, decimals)}</td>
@@ -95,9 +98,10 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
                   {href ? <a href={href} target="_blank" rel="noopener noreferrer" data-keeps-size className="sl-hit-area inline-flex items-center gap-1 rounded-xs font-mono text-xs text-accent hover:underline" title={row.position.transactionHash}>{shortAddress(row.position.transactionHash, 6, 4)}<ExternalLink aria-hidden="true" className="size-3" /><span className="sr-only">, opens in a new tab</span></a> : <span className="font-mono text-xs text-text-muted" title={row.position.transactionHash}>{shortAddress(row.position.transactionHash, 6, 4)}</span>}
                 </span>
               </td>
+              <TradeTime key={row.position.blockHash} hash={row.position.blockHash} />
             </tr>;
           })}
-          {start + visible.length < matching.length && <tr aria-hidden="true"><td colSpan={7} className="p-0" style={{ height: (matching.length - start - visible.length) * rowHeight }} /></tr>}
+          {start + visible.length < matching.length && <tr aria-hidden="true"><td colSpan={8} className="p-0" style={{ height: (matching.length - start - visible.length) * rowHeight }} /></tr>}
         </tbody>
       </table>
     </div> : <EmptyState icon={Filter} announce title={filter === 'buy' ? 'No buys yet' : filter === 'sell' ? 'No sells yet' : 'No trades yet'} body={filter === 'all' ? 'Trades appear here as soon as someone buys or sells this coin.' : 'Switch to All to see every trade.'} />}

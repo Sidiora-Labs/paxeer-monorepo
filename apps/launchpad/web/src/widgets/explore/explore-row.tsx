@@ -204,7 +204,9 @@ export function ExploreRow({ row, columns, density, starred, onToggleStar, perio
   };
 
   return (
-    <tr ref={ref} className={cn('relative border-b border-surface-3 transition-colors duration-fast last:border-b-0 hover:bg-surface-hover', densityRowClass[density])}>
+    // WebKit ignores relative positioning on a table row for the stretched link.
+    // A zero translation gives each desktop row its own containing block.
+    <tr ref={ref} className={cn('relative md:[transform:translate(0)] border-b border-surface-3 transition-colors duration-fast last:border-b-0 hover:bg-surface-hover', densityRowClass[density])}>
       {specs.map(spec => {
         if (spec.id in columns && !columns[spec.id as OptionalColumn]) return null;
         return (

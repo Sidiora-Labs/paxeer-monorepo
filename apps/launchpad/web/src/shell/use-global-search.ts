@@ -5,7 +5,7 @@ import { useRanking } from '@/hooks/market/use-ranking';
 import { useTokenStatsBatch } from '@/hooks/market/use-token-stats';
 import { useTokenMetadataBatch } from '@/hooks/market/use-token-metadata';
 import { normalizeAddress } from '@/core/app-foundation/navigation';
-import { normalizedSearch, searchAll, type SearchEntity, type UserSearch } from '@/core/app-foundation/search-client';
+import { normalizedSearch, searchAll, type SearchEntity, type SearchOutcome, type UserSearch } from '@/core/app-foundation/search-client';
 import { marketCapRaw, statsChange } from '@/core/market/pool-stats-display';
 import { leaderboardLimit, useLeaderboard } from '@/core/market/use-leaderboard';
 import { useWalletIdentities } from '@/core/market/use-wallet-identities';
@@ -197,22 +197,50 @@ type SearchState = { query: string; coins: SearchEntity[]; users: UserSearch; is
 export function useSearchResults(query: string) {
   const [state, setState] = useState<SearchState>({ query: '', coins: [], users: noUsers, isLoading: false, error: null });
   const [retry, setRetry] = useState(0);
-  const generation = useRef(0);
+  // Keep successful hits in this view only. Never persist queries or cache misses.
+  const cache = useRef(new Map<string, { value: SearchOutcome; at: number }>());
   useEffect(() => {
-    const current = ++generation.current;
-    const controller = new AbortController();
+    const clear = () => cache.current.clear();
+    window.addEventListener('kindle:private-state-cleared', clear);
+    return () => window.removeEventListener('kindle:private-state-cleared', clear);
+  }, []);
+  useEffect(() => {
+    const empty = { query, coins: [], users: noUsers, isLoading: false, error: null };
     let normalized: string;
     try { normalized = normalizedSearch(query); }
-    catch (error) { setState({ query, coins: [], users: noUsers, isLoading: false, error: error instanceof Error ? error : new Error('Invalid query') }); return () => controller.abort(); }
-    if (normalized.length < 2) { setState({ query, coins: [], users: noUsers, isLoading: false, error: null }); return () => controller.abort(); }
-    setState({ query, coins: [], users: noUsers, isLoading: true, error: null });
+    catch (error) {
+      setState({ ...empty, error: error instanceof Error ? error : new Error('Invalid query') });
+      return;
+    }
+    if (normalized.length < 2) { setState(empty); return; }
+    const hit = cache.current.get(normalized);
+    if (hit && Date.now() - hit.at < 30_000) {
+      setState({ ...empty, ...hit.value });
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    const publish = (value: SearchOutcome) => {
+      if (signal.aborted) return;
+      setState({ ...empty, ...value });
+      if (value.coins.length || (value.users.state === 'ready' && value.users.items.length)) {
+        const entries = cache.current;
+        entries.delete(normalized);
+        if (entries.size >= 20) entries.delete(entries.keys().next().value!);
+        entries.set(normalized, { value, at: Date.now() });
+      }
+    };
+    setState({ ...empty, isLoading: true });
     const timer = setTimeout(() => {
-      void searchAll(normalized, controller.signal).then(outcome => {
-        if (!controller.signal.aborted && generation.current === current) setState({ query, coins: outcome.coins, users: outcome.users, isLoading: false, error: null });
-      }).catch(error => {
-        if (!controller.signal.aborted && generation.current === current) setState({ query, coins: [], users: noUsers, isLoading: false, error: error instanceof Error ? error : new Error('Search unavailable') });
+      void searchAll(normalized, signal).then(({ coins, users, enrich }) => {
+        publish({ coins, users });
+        if (signal.aborted || !coins.length) return;
+        // Optional display fields can never invalidate an already checked search hit.
+        void enrich().then(updated => publish({ coins: updated, users }), () => {});
+      }, error => {
+        if (!signal.aborted) setState({ ...empty, error: error instanceof Error ? error : new Error('Search unavailable') });
       });
-    }, 150);
+    }, 50);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, retry]);
   const live = state.query === query;

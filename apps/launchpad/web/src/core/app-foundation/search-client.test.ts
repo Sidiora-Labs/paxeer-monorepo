@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CapabilityUnavailableError, HttpError, type SdkClient, type V2ContractTypes } from '@kindle/sdk';
 import { metadataApiUrl } from '@/core/sdk-config';
 import recording from '@/widgets/my-token/creator-metadata.recording.json';
-import { USER_SEARCH_OPERATION, checkedSearchMatches, checkedSearchMetadata, normalizedSearch, searchEntities, resolveSearchEntities, userSearchFailure } from './search-client';
+import { USER_SEARCH_OPERATION, checkedSearchMatches, checkedSearchMetadata, normalizedSearch, searchAll, searchEntities, resolveSearchEntities, userSearchFailure } from './search-client';
 
 it('starts both public searches before either responds and cancels both on abort', async () => {
   const controller = new AbortController();
@@ -184,4 +184,19 @@ it('retains the verified pool link and label when optional metadata is offline',
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('publishes a neutral result before metadata and accepts a later verified ticker', async () => {
+  const match = { kind: 'pool', label: 'Chain label', tokenAddress: alphaToken, poolAddress: alphaPool };
+  const client = {
+    requestV2: async (path: string) => ({ data: { items: path.includes('type=pool') ? [match] : [] } }),
+  } as unknown as SdkClient;
+  const fetch = vi.fn(async () => Response.json({ [alphaToken]: alpha }));
+  vi.stubGlobal('fetch', fetch);
+  try {
+    const result = await searchAll('Chain', new AbortController().signal, client);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(result.coins).toMatchObject([{ name: 'Chain label', images: { logo: null } }]);
+    expect(await result.enrich()).toMatchObject([{ symbol: alpha.symbol, pool_address: alphaPool }]);
+  } finally { vi.unstubAllGlobals(); }
 });
