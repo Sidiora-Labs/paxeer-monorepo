@@ -1,5 +1,7 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
+import { RegionBoundary } from './region-boundary';
 import Link from 'next/link';
 import { useEffect, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -242,7 +244,7 @@ export function PageWithFooter({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="min-w-0 flex-1">{children}</div>
-      <ShellFooter />
+      <RegionBoundary region="footer" pathname={usePathname()}><ShellFooter /></RegionBoundary>
     </div>
   );
 }

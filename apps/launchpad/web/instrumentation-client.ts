@@ -3,6 +3,11 @@
 // tracking works without relying on the Sentry webpack plugin injecting
 // `sentry.client.config.ts`. No-op unless NEXT_PUBLIC_SENTRY_DSN is set.
 import * as Sentry from '@sentry/nextjs';
+import { installCrashHandlers } from '@/core/app-foundation/client-crash';
+import { installBuildRecovery, navigationStarted } from '@/core/app-foundation/build-recovery';
+
+installCrashHandlers();
+installBuildRecovery();
 
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 
@@ -20,4 +25,7 @@ Sentry.init({
 });
 
 // Capture App Router client navigations as Sentry transactions.
-export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+export function onRouterTransitionStart(href: string, kind: string) {
+  navigationStarted(href, kind);
+  Sentry.captureRouterTransitionStart(href, kind);
+}

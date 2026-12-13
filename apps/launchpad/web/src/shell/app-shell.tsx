@@ -13,6 +13,9 @@ import { Button } from '@/ui/primitives';
 import { SquiCircleFilterStatic } from '@/new-components/SkiperSquiCircleFilterLayout';
 import { useWalletToasts } from '@/hooks/ui/use-wallet-toasts';
 import { cn } from '@/lib/utils';
+import { setCrashSession } from '@/core/app-foundation/client-crash';
+import { accountSession, subscribeAccount } from '@/widgets/profile/account-transport';
+import { RegionBoundary } from './region-boundary';
 import SidebarNav, { useRailState } from './sidebar-nav';
 import TopBar from './top-bar';
 import TickerStrip from './ticker-strip';
@@ -112,6 +115,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
       document.removeEventListener('auxclick', guard, true);
     };
   }, []);
+  useEffect(() => {
+    const sync = () => setCrashSession(Boolean(accountSession()));
+    sync();
+    return subscribeAccount(sync);
+  }, []);
   useEffect(() => installNavigationHistory(), []);
   useEffect(() => installPointerFocus(document), []);
   useEffect(() => {
@@ -181,7 +189,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       <SquiCircleFilterStatic />
-      <SidebarNav />
+      <RegionBoundary region="sidebar" pathname={pathname}><SidebarNav /></RegionBoundary>
       <div
         className={cn(
           'flex min-h-screen flex-col md:ml-rail-width',
@@ -195,8 +203,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
             railExpanded && 'xl:left-rail-expanded-width'
           )}
         >
-          <TopBar />
-          <TickerStrip />
+          <RegionBoundary region="top-bar" pathname={pathname}><TopBar /></RegionBoundary>
+          <RegionBoundary region="ticker" pathname={pathname}><TickerStrip /></RegionBoundary>
         </div>
 
         <main
@@ -237,17 +245,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
                   'min-h-[calc(100dvh-var(--sl-space-8)*2)]'
               )}
             >
-              {children}
+              <RegionBoundary region="page" pathname={pathname}>{children}</RegionBoundary>
             </div>
           ) : (
             <section data-shell-content="" className="flex flex-1 flex-col">
               <NotFound />
             </section>
           )}
-          {route?.id === 'terminal' || route?.id === 'holder-rewards' || route?.id === 'leaderboard' ? null : <ShellFooter />}
+          {route?.id === 'terminal' || route?.id === 'holder-rewards' || route?.id === 'leaderboard' ? null : <RegionBoundary region="footer" pathname={pathname}><ShellFooter /></RegionBoundary>}
         </main>
       </div>
-      <MobileBottomNav />
+      <RegionBoundary region="bottom-bar" pathname={pathname}><MobileBottomNav /></RegionBoundary>
     </div>
   );
 }

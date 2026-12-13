@@ -6,6 +6,7 @@ import {
   retryDelay,
   type RecoveryError,
 } from '@/core/app-foundation/recovery';
+import { clientCrash } from '@/core/app-foundation/client-crash';
 import { reportRecovery } from '@/core/app-foundation/redacted-report';
 interface Props {
   children: ReactNode;
@@ -31,7 +32,8 @@ export class ErrorBoundary extends Component<Props, State> {
   static getDerivedStateFromError(error: unknown): Partial<State> {
     return { error: recoveryError(error), retrying: false };
   }
-  componentDidCatch() {
+  componentDidCatch(error: Error) {
+    clientCrash(error, this.props.area ?? 'widget');
     if (this.state.error) reportRecovery(this.state.error, this.props.area || 'widget');
   }
   componentWillUnmount() {
