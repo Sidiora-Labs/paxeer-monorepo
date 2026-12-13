@@ -11,6 +11,9 @@ import { PAXEER_CONNECTOR_ID } from '@/core/wallet-sdk/embedded_sdk/embedded';
 import { Avatar, Button, Skeleton } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
 import { formatUsdl, shortAddress } from '@/utils/format';
+import { skipToken, useQuery } from '@tanstack/react-query';
+import { queryKeys } from '@/core/query-keys';
+import type { ProfileIdentity } from '@/widgets/profile/use-profile-data';
 import { useProfile } from '@/core/market/use-profile';
 import { signOutAccount } from '@/widgets/profile/account-transport';
 import { RecoveryAddress } from '@/core/wallet-sdk/account-restore';
@@ -79,7 +82,13 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   }, [address, chainId, pathname]);
 
   const wallet = session?.session.wallet ?? null;
-  const profile = useProfile(wallet);
+  // The owner page already loads the same v3 presentation. Observe its
+  // result without issuing a second request under the market query key.
+  const ownPage = !!wallet && (pathname === '/profile' || pathname?.toLowerCase() === '/profile/' + wallet.toLowerCase());
+  const profile = useProfile(ownPage ? null : wallet);
+  const ownerProfile = useQuery<ProfileIdentity | null>({
+    queryKey: queryKeys.userProfile(ownPage ? wallet : ''), queryFn: skipToken,
+  });
   const balance = useHeaderUsdlBalance(session && address && wallet?.toLowerCase() === address.toLowerCase() ? address : null, session?.epoch);
 
   const { disconnectAsync } = useDisconnect();
@@ -148,7 +157,7 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
     : balance?.failed
       ? "Can't load your balance right now"
       : 'Loading USDL balance';
-  const displayName = profile.data?.displayName ?? null;
+  const displayName = (ownPage ? ownerProfile.data : profile.data)?.displayName ?? null;
 
   return (
     <div className="inline-flex max-w-full items-center gap-4">

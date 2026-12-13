@@ -60,7 +60,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     portfolio: pnlApiUrl('/v3/me/portfolio?limit=50'),
     history: pnlApiUrl('/v2/me/portfolio/history'),
     links: gatewayUrl('/v2/me/wallet-links'),
-    rewards: pnlApiUrl('/v2/me/rewards?limit=12'),
+    rewards: pnlApiUrl('/v2/me/rewards?limit=50'),
   }) : '';
 
   return (

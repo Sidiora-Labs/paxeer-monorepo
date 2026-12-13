@@ -7,7 +7,10 @@ import ProfileView from '@/widgets/profile/profile-view';
 import { profileBlocks } from './profile-blocks';
 export default function ProfileModule() {
   const wallet = useAccount();
-  const { session } = useAccountSession();
+  const { session, recovery } = useAccountSession();
+  // A reconnecting wagmi address is not a visitor. Wait for the cookie
+  // verdict before choosing between the public and owner projections.
+  if (!session && recovery === 'pending') return null;
   const address = session?.session.wallet ?? wallet.address;
   if (address) return <ProfileView walletAddress={address} blocks={profileBlocks} />;
   return (

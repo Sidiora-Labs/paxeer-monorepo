@@ -1,10 +1,10 @@
 'use client';
 
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, startTransition, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useAccount, useConfig } from 'wagmi';
 import { beginRecovery } from './early-refresh';
 import {
-  accountEpoch, accountSession, bindAccountSigner, clearAccountSession, installAccountSession, subscribeAccount,
+  accountEpoch, accountSession, bindAccountSigner, clearAccountSession, finishAccountHandoff, installAccountSession, subscribeAccount,
   type AccountSession,
 } from '@/widgets/profile/account-transport';
 import type { PaxeerWallet } from './client';
@@ -158,13 +158,24 @@ export function AccountRecoveryProvider({ sessions, signer, failed, children }: 
       setState('attempted');
       return;
     }
+  }, [checking, rejected, scope]);
+
+  // Batch the signer's publication with the principal barrier's passive
+  // effect. Children subscribe again before the parent retires the handoff.
+  useEffect(() => {
+    if (!scope || scope.signal.aborted || rejected) return;
+    if (state === 'attempted') {
+      finishAccountHandoff(scope);
+      return;
+    }
+    if (state !== 'checking-wallet') return;
     const current = sessions.current;
     if (signer && status === 'connected' && current?.chainId === 125 &&
         current.account.toLowerCase() === scope.session.wallet.toLowerCase() && current.connectorId === connector?.id) {
       bindAccountSigner(scope, signer);
-      setState('attempted');
+      startTransition(() => setState('attempted'));
     }
-  }, [checking, rejected, status, signer, sessions, connector?.id, scope]);
+  }, [state, rejected, status, signer, sessions, connector?.id, scope]);
 
   useEffect(() => observeRotations(signer, leaving), [signer]);
 

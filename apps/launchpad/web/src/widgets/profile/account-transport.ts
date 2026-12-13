@@ -12,7 +12,7 @@ export class AccountApiError extends Error {
 }
 export interface AccountSession { readonly session: Session; readonly accessToken: string; readonly epoch: number; readonly signal: AbortSignal }
 /** Mutable credentials behind an installed scope: a refresh rotates the access token without changing the scope identity. */
-interface LiveCredentials { session: Session; accessToken: string; signer: WalletMessageSigner | null; reads?: InitialReads }
+interface LiveCredentials { session: Session; accessToken: string; signer: WalletMessageSigner | null; reads?: InitialReads; handoff?: Map<string, Promise<unknown>> }
 const credentials = new WeakMap<AccountSession, LiveCredentials>();
 let current: AccountSession | null = null;
 let epoch = 0;
@@ -80,7 +80,7 @@ export function installAccountSession(session: Session, accessToken: string, exp
   const frozen = checkedSession(session, accessToken);
   controller.abort(); controller = new AbortController(); epoch++; refreshing = null;
   clearTimeout(expiry); invalidatePrivateViews();
-  const live: LiveCredentials = { session: frozen, accessToken, signer, reads };
+  const live: LiveCredentials = { session: frozen, accessToken, signer, reads, handoff: reads && new Map() };
   const installed: AccountSession = Object.freeze({ get session() { return live.session; }, get accessToken() { return live.accessToken; }, epoch, signal: controller.signal });
   credentials.set(installed, live);
   current = installed;
@@ -91,6 +91,15 @@ export function installAccountSession(session: Session, accessToken: string, exp
 export function bindAccountSigner(scope: AccountSession, signer: WalletMessageSigner | null) {
   const live = credentials.get(scope);
   if (live && current === scope) live.signer = signer;
+}
+// The principal barrier remounts private queries when the connector catches up.
+// Only replacement observers in that commit may reuse the restored scope's reads.
+export function finishAccountHandoff(scope: AccountSession) {
+  const live = credentials.get(scope);
+  if (!live) return;
+  live.handoff = undefined;
+  live.reads?.clear();
+  live.reads = undefined;
 }
 export function accountEpoch() { return epoch; }
 export function requireAccount(wallet?: string) {
@@ -114,10 +123,27 @@ async function decode<T>(response: Response): Promise<T> {
 }
 export async function accountRequest<T>(url: string, init: RequestInit = {}, scope = requireAccount()): Promise<T> {
   assertAccount(scope);
+  const live = credentials.get(scope);
+  const read = !init.method || init.method === 'GET';
+  if (!read) finishAccountHandoff(scope);
+  const handoff = !init.headers && live?.handoff;
+  if (handoff) {
+    const previous = live?.signer && handoff.get(url);
+    if (previous) {
+      const result = await previous;
+      assertAccount(scope);
+      return result as T;
+    }
+    const request = sendAccountRequest<T>(url, init, scope, read);
+    handoff.set(url, request);
+    return request;
+  }
+  return sendAccountRequest<T>(url, init, scope, read);
+}
+async function sendAccountRequest<T>(url: string, init: RequestInit, scope: AccountSession, read: boolean): Promise<T> {
   const headers = new Headers(init.headers); headers.set('Authorization', `Bearer ${scope.accessToken}`);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   try {
-    const read = !init.method || init.method === 'GET';
     for (let attempt = 0; ; attempt++) {
       try {
         const reads = read && attempt === 0 ? credentials.get(scope)?.reads : undefined;
