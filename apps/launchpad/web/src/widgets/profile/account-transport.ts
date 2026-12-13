@@ -1,4 +1,5 @@
 import type {ConnectedExtendedProfileResponse,ConnectedExtendedProfileBody,ConnectedExtendedPreferencesResponse,ConnectedExtendedPreferencesBody,ConnectedPortfolioV3Response,ConnectedL16IntervalSeries} from '@kindle/sdk-v2';
+import { portfolioResponse } from './portfolio-budget';
 import type { InitialReads } from '@/core/wallet-sdk/early-refresh';
 import { getAddress } from 'viem';
 import { gatewayUrl, pnlApiUrl } from '@/core/sdk-config';
@@ -36,8 +37,14 @@ function accountChannel() {
   return sessionChannel;
 }
 export function accountSession() { return current; }
-export function initialPortfolioStart(scope: AccountSession) {
-  return credentials.get(scope)?.reads?.get(pnlApiUrl('/v3/me/portfolio?limit=50'))?.startedAt;
+export function initialPortfolio(scope: AccountSession) {
+  return credentials.get(scope)?.reads?.get(pnlApiUrl('/v3/me/portfolio?limit=50'));
+}
+export function consumeInitialPortfolio(scope: AccountSession) {
+  const url = pnlApiUrl('/v3/me/portfolio?limit=50');
+  const reads = credentials.get(scope)?.reads;
+  reads?.get(url)?.settlement?.detach();
+  reads?.delete(url);
 }
 export function subscribeAccount(listener: () => void) { accountChannel(); listeners.add(listener); return () => { listeners.delete(listener); }; }
 export function clearAccountSession(notifyPeers = true) {
@@ -135,9 +142,8 @@ export async function accountRequest<T>(url: string, init: RequestInit = {}, sco
         const reads = read && attempt === 0 ? credentials.get(scope)?.reads : undefined;
         const early = reads?.get(url);
         reads?.delete(url);
-        const response = early ? await early : await fetch(url, { ...init, headers, signal, credentials: 'omit', cache: 'no-store' });
-        if (!response) throw new TypeError('Initial account read failed');
-        const result = await decode<T>(response);
+        const response = early ?? fetch(url, { ...init, headers, signal, credentials: 'omit', cache: 'no-store' });
+        const result = await portfolioResponse(init.signal, response, decode<T>);
         assertAccount(scope); return result;
       } catch (failure) {
         // An envelope that says retryable:false (e.g. 503 DEPENDENCY_UNAVAILABLE for a route no service answers) is final, as in core/transient-retry.
@@ -311,7 +317,36 @@ export function isPortfolioPending(value: TrackedPortfolio): boolean {
 }
 /** The one query every reader of the owner's first portfolio page uses, so mounted readers share a single request. */
 export const portfolioQuery: { readonly name: string; readonly selection: readonly string[] } = Object.freeze({ name: 'portfolio', selection: Object.freeze(['']) });
-export function readPortfolio(cursor?:string, signal?: AbortSignal) {const q=new URLSearchParams({limit:'50'});if(cursor)q.set('cursor',cursor);const scope=requireAccount();return accountRequest<TrackedPortfolio>(pnlApiUrl(`/v3/me/portfolio?${q}`),{signal},scope).then(value=>{assertAccount(scope);if(value.data.summary.wallet.toLowerCase()!==scope.session.wallet.toLowerCase()||value.data.positions.length>50||value.data.positions.some(row=>row.wallet.toLowerCase()!==scope.session.wallet.toLowerCase()||row.chainId!=='125'))throw new Error('Portfolio ownership or page bound mismatch');if(isPortfolioPending(value)){if(cursor||value.data.next)throw new Error('Portfolio ownership or page bound mismatch');return value;}uint256Revision(value.data.summary.watermark.projectionRevision);for(const row of value.data.positions){normalizeAddress(row.tokenAddress);for(const amount of [row.balanceRaw,row.knownRemainingCostUsdlRaw])rawInteger(amount);for(const amount of [row.remainingCostUsdlRaw,row.realizedPnlRaw,row.unrealizedPnlRaw])if(amount!==null)rawInteger(amount,true);}return value;});}
+export function validatePortfolio(value: TrackedPortfolio, scope: AccountSession, cursor?: string) {
+  assertAccount(scope);
+  const wallet = scope.session.wallet.toLowerCase();
+  const { summary, positions, next } = value.data;
+  if (summary.wallet.toLowerCase() !== wallet || positions.length > 50 ||
+      positions.some(row => row.wallet.toLowerCase() !== wallet || row.chainId !== '125')) {
+    throw new Error('Portfolio ownership or page bound mismatch');
+  }
+  if (isPortfolioPending(value)) {
+    if (cursor || next) throw new Error('Portfolio ownership or page bound mismatch');
+    return value;
+  }
+  uint256Revision(summary.watermark.projectionRevision);
+  for (const row of positions) {
+    normalizeAddress(row.tokenAddress);
+    for (const amount of [row.balanceRaw, row.knownRemainingCostUsdlRaw]) rawInteger(amount);
+    for (const amount of [row.remainingCostUsdlRaw, row.realizedPnlRaw, row.unrealizedPnlRaw]) {
+      if (amount !== null) rawInteger(amount, true);
+    }
+  }
+  return value;
+}
+
+export function readPortfolio(cursor?: string, signal?: AbortSignal) {
+  const q = new URLSearchParams({ limit: '50' });
+  if (cursor) q.set('cursor', cursor);
+  const scope = requireAccount();
+  return accountRequest<TrackedPortfolio>(pnlApiUrl(`/v3/me/portfolio?${q}`), { signal }, scope)
+    .then(value => validatePortfolio(value, scope, cursor));
+}
 export interface UtcInterval {from:string;to:string;interval:'1h'|'1d'}
 export interface IntervalEntry {start:string;end:string;grossProceedsUsdlRaw:string;knownAllocatedBasisUsdlRaw:string;knownNetGainUsdlRaw:string;unknownProceedsUsdlRaw:string;realizedPnlUsdlRaw:string|null;tradeCount:number;saleCount:number;fees:{asset:{address:string|null;decimals:number|null};amountRaw:string}[];gasPaxRaw:string;accountingComplete:boolean}
 export type IntervalSeries = ConnectedL16IntervalSeries;

@@ -25,7 +25,7 @@ export function PoolStatus({ pool, owner }: { pool: string; owner: boolean }) {
 }
 
 /** Wallet cash is independent of the indexed coin portfolio. Never add it to the total. */
-export function PortfolioUnavailable({ wallet, stale }: { wallet: string; stale: boolean }) {
+export function PortfolioUnavailable({ wallet, stale, retry }: { wallet: string; stale: boolean; retry?: () => void }) {
   const balances = useQuery({
     queryKey: ['portfolio-cash', '125', wallet.toLowerCase()],
     queryFn: async ({ signal }) => {
@@ -42,6 +42,7 @@ export function PortfolioUnavailable({ wallet, stale }: { wallet: string; stale:
   return (
     <div role="status" className="flex flex-wrap gap-2 text-sm text-text-muted">
       <p className="w-full text-warning">Portfolio service unavailable.{stale ? ' Showing the last available figures.' : ''}</p>
+      {retry ? <button type="button" className="font-medium underline" onClick={retry}>Try again</button> : null}
       {pax?.status === 'fulfilled' ? <MaskedAmount>{formatTokenAmount(pax.value, 18)} PAX</MaskedAmount> : null}
       {usdl?.status === 'fulfilled' ? <MaskedAmount>{formatTokenAmount(usdl.value, CORE_DEPLOYMENT.usdlDecimals)} USDL</MaskedAmount> : null}
     </div>

@@ -6,6 +6,7 @@ import type { ConnectedL17Position, ConnectedPortfolioV3Response } from '@kindle
 import { queryKeys } from '@/core/query-keys';
 import { loadable, unsupported, type Loadable, type Unsupported } from '@/core/market/unsupported';
 import { pnlApiUrl } from '@/core/sdk-config';
+import { portfolioResponse } from './portfolio-budget';
 import { outageMessage, portfolioRetry, readWithRecovery, usePortfolioOutage } from './portfolio-availability';
 import { normalizeAddress, rawInteger, uint256Revision } from './account-disclosure';
 import { AccountApiError, accountRequest, accountSession, readPortfolio, requireAccount, type TrackedPortfolio } from './account-transport';
@@ -84,16 +85,15 @@ export async function readPublicPortfolio(wallet: string, cursor?: string, signa
   const url = publicPortfolioUrl(address, cursor);
   // Consume the document GET once, only for its exact wallet and page.
   const initial = typeof window !== 'undefined' ? window.incipioPublicPortfolio : undefined;
-  let response: Response | undefined;
+  let response;
   if (initial && initial.url === url) {
     delete window.incipioPublicPortfolio;
     signal?.addEventListener('abort', () => initial.controller.abort(), { once: true });
-    response = await initial.response;
-    if (!response) throw new TypeError('Initial public portfolio read failed');
+    response = initial.response;
   } else {
-    response = await fetch(url, { signal, cache: 'no-store', credentials: 'omit' });
+    response = fetch(url, { signal, cache: 'no-store', credentials: 'omit' });
   }
-  const value = await decodePublic<ConnectedPortfolioV3Response>(response);
+  const value = await portfolioResponse(signal, response, decodePublic<ConnectedPortfolioV3Response>, initial?.url === url ? initial.startedAt : undefined);
   if (value.data.summary.wallet.toLowerCase() !== address || value.data.positions.length > 50 || value.data.positions.some(row => row.wallet.toLowerCase() !== address || row.chainId !== '125')) throw new Error('Portfolio ownership or page bound mismatch');
   uint256Revision(value.data.summary.watermark.projectionRevision);
   for (const row of value.data.positions) {
@@ -236,17 +236,17 @@ export function usePortfolio(wallet: string, isOwner?: boolean): PortfolioRead {
   const address = wallet.toLowerCase();
   const privateQuery = usePrivateAccountQuery('portfolio', signal => readPortfolio(undefined, signal), [''], wallet);
   const owner = isOwner ?? privateQuery.owner;
-  const enabled = !owner && /^0x[0-9a-f]{40}$/.test(address);
+  const enabled = !owner && !privateQuery.owner && privateQuery.recovery !== 'pending' &&
+    (typeof document === 'undefined' || document.documentElement.dataset.accountLeaving === undefined) && /^0x[0-9a-f]{40}$/.test(address);
   const publicQuery = useQuery({
     queryKey: queryKeys.publicPortfolio(address, null),
-    queryFn: ({ signal }) => readWithRecovery(signal, attempt => readPublicPortfolio(address, undefined, attempt)),
+    queryFn: ({ signal }) => readWithRecovery(signal, attempt => readPublicPortfolio(address, undefined, attempt), bind),
     enabled,
+    refetchOnMount: query => !query.getObserversCount(),
     ...portfolioRetry,
     staleTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
-  const initial = typeof window !== 'undefined' ? window.incipioPublicPortfolio : undefined;
-  const startedAt = initial?.url === publicPortfolioUrl(address) ? initial.startedAt : undefined;
-  const outage = usePortfolioOutage(address, publicQuery, enabled, startedAt);
+  const { outage, bind } = usePortfolioOutage(queryKeys.publicPortfolio(address, null), enabled);
   const publicData = usePortfolioEvents(enabled ? address : undefined,
     undefined, publicQuery.data, publicQuery.refetch);
   if (owner) {
@@ -283,10 +283,11 @@ export function usePositionPages(first: TrackedPortfolio | null, wallet: string,
   const [extra, setExtra] = useState<{ key: string; pages: TrackedPortfolio[] }>({ key, pages: [] });
   const pages = useMemo(() => (first ? [first, ...(extra.key === key ? extra.pages : [])] : []), [first, extra, key]);
   const next = pages.at(-1)?.data.next;
-  const query = useQuery({
-    queryKey: !next ? ['portfolio-page', 'idle'] : owner
+  const queryKey = !next ? ['portfolio-page', 'idle'] : owner
       ? ['private-account', account?.session.sessionId, wallet.toLowerCase(), '125', String(account?.epoch), 'portfolio-page', snapshot, next]
-      : queryKeys.publicPortfolio(wallet.toLowerCase(), next),
+      : queryKeys.publicPortfolio(wallet.toLowerCase(), next);
+  const query = useQuery({
+    queryKey,
     enabled: allPages && !!next,
     staleTime: Infinity,
     ...portfolioRetry,
@@ -296,9 +297,9 @@ export function usePositionPages(first: TrackedPortfolio | null, wallet: string,
       const page = await (owner ? readPortfolio(next, attempt) : readPublicPortfolio(wallet, next, attempt));
       if (page.data.next === next || page.data.summary.snapshotId !== snapshot) throw new Error('Your positions changed. Refresh to see more');
       return page;
-    }),
+    }, bind),
   });
-  const outage = usePortfolioOutage(JSON.stringify([key, next]), query, !!next);
+  const { outage, bind } = usePortfolioOutage(queryKey, !!next);
   useEffect(() => {
     const page = query.data;
     if (!next || !page || page.data.summary.snapshotId !== snapshot) return;

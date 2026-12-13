@@ -1,12 +1,14 @@
+import type { ReadResponse } from '@/widgets/profile/portfolio-budget';
 import type { AccountSession } from '@/widgets/profile/account-transport';
 
 type Credentials = Pick<AccountSession, 'session' | 'accessToken'>;
 type Routes = { portfolio: string; history: string; links: string; rewards: string };
-export type InitialReads = Map<string, Promise<Response | undefined> & { startedAt?: number }>;
+export type InitialReads = Map<string, ReadResponse>;
 
 interface RecoveryFlight {
   result: Promise<Credentials | undefined>;
   reads: InitialReads;
+  signal?: AbortSignal;
   cancel: () => void;
 }
 
@@ -87,7 +89,7 @@ export function beginRecovery(hint?: string, routes?: Routes): RecoveryFlight {
       }
       return data;
     });
-  return { result, reads, cancel };
+  return { result, reads, cancel, signal: controller.signal };
 }
 
 export function recoveryScript(hint: string | undefined, routes: Routes) {

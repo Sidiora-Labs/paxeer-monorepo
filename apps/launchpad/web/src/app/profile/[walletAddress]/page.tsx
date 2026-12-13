@@ -52,6 +52,9 @@ declare global {
 
 // Serialized into the initial HTML. Client navigations use the normal query.
 function startPublicPortfolio(url: string) {
+  // When restoring a session the verified owner already starts a private
+  // read. Let React choose the projection after the account verdict.
+  if (window.incipioRecovery) return;
   const controller = new AbortController();
   const startedAt = performance.now();
   const response = fetch(url, { credentials: 'omit', cache: 'no-store', signal: controller.signal }).catch(() => undefined);

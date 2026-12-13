@@ -89,7 +89,7 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
           <h2 id="portfolio-value-title" className="text-xs font-medium text-text-muted">Portfolio value</h2>
           {portfolio.loadable.state === 'loading' ? (
             <>
-              <p role="status" className="hidden text-sm text-warning [[data-portfolio-waiting]_&]:block">{outageMessage}</p>
+              <p role="status" className="hidden text-sm text-warning [[data-portfolio-waiting]_&]:block">{outageMessage} <button type="button" className="underline" onClick={portfolio.refetch}>Try again</button></p>
               <Skeleton width={surfaceSpacing(45)} height={surfaceSpacing(10)} label="Loading portfolio value" className="max-w-full [[data-portfolio-waiting]_&]:hidden" />
             </>
           ) : pending ? (
@@ -102,7 +102,7 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
               </MaskedAmount>
             </p>
           ) : issue?.kind === 'outage' ? (
-            <PortfolioUnavailable wallet={wallet} stale={false} />
+            <PortfolioUnavailable wallet={wallet} stale={false} retry={portfolio.refetch} />
           ) : issue ? (
             <PortfolioIssueState issue={issue} variant="inline" className="max-w-md" />
           ) : portfolio.loadable.state === 'unsupported' ? (

@@ -24,7 +24,7 @@ export default function ProfileModule() {
           <div className="p-4" data-portfolio-head>
             <div className="hidden text-sm [[data-portfolio-waiting]_&]:block">
               <h2 className="text-xs font-medium text-text-muted">Portfolio value</h2>
-              <p role="status" className="text-warning">{outageMessage}</p>
+              <p role="status" className="text-warning">{outageMessage} <button type="button" className="underline" onClick={() => location.reload()}>Try again</button></p>
             </div>
             <div className="[[data-portfolio-waiting]_&]:hidden">
               <Skeleton variant="block" className="mb-4 h-40" />

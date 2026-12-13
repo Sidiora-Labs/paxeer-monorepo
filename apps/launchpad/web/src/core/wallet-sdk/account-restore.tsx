@@ -187,7 +187,9 @@ export function AccountRecoveryProvider({ sessions, signer, failed, children }: 
 
   useEffect(() => {
     const hide = () => {
+      // Do not start visitor reads when teardown clears the private scope.
       leaving.current = true;
+      document.documentElement.dataset.accountLeaving = '';
       attempt.current?.work.cancel();
       attempt.current = null;
       clearAccountSession(false);
@@ -195,6 +197,7 @@ export function AccountRecoveryProvider({ sessions, signer, failed, children }: 
     };
     const show = (event: PageTransitionEvent) => {
       leaving.current = false;
+      delete document.documentElement.dataset.accountLeaving;
       if (event.persisted) setState('pending');
     };
     window.addEventListener('pagehide', hide);

@@ -86,7 +86,7 @@ it.each([1500, 4000])('uses the original %i ms response and changes state once p
   await tick(10);
   expect(node.textContent).toBe(ms === 1500 ? 'ready' : 'outage');
   await tick(2000);
-  expect(transitions).toEqual(ms === 1500 ? ['loading', 'ready'] : ['loading', 'outage', 'ready']);
+  expect(transitions).toEqual(ms === 1500 ? ['loading', 'ready'] : ['loading', 'outage', 'loading', 'ready']);
   expect(reads).toBe(1);
 });
 
@@ -100,11 +100,11 @@ it('shares recovery across panels and ignores the old 502 after the service retu
   await tick(recoveryIntervalMs - 2980);
   expect(node.textContent).toBe('readyready');
   await tick(16000);
-  expect(transitions).toEqual(['loading', 'outage', 'ready']);
+  expect(transitions).toEqual(['loading', 'outage', 'loading', 'ready']);
   expect(reads).toBe(2);
 });
 
-it('stays down across failed retries and recovers without loading flicker', async () => {
+it('shows each failed attempt immediately and clears it for a new read', async () => {
   delay = 1;
   status = 502;
   await act(async () => root.render(<QueryClientProvider client={client}><Public /></QueryClientProvider>));
@@ -114,13 +114,13 @@ it('stays down across failed retries and recovers without loading flicker', asyn
   expect(node.textContent).toBe('outage');
   status = 200;
   await tick(recoveryIntervalMs);
-  expect(transitions).toEqual(['loading', 'outage', 'ready']);
+  expect(transitions).toEqual(['loading', 'outage', 'loading', 'outage', 'loading', 'ready']);
   status = 502;
   await act(async () => { void client.invalidateQueries(); });
   await tick(50);
   status = 200;
   await tick(recoveryIntervalMs);
-  expect(transitions).toEqual(['loading', 'outage', 'ready', 'outage', 'ready']);
+  expect(transitions).toEqual(['loading', 'outage', 'loading', 'outage', 'loading', 'ready', 'outage', 'ready']);
 });
 
 it.each(['portfolio', 'portfolio-history', 'history', 'rewards', 'rewards-cashback', 'referrals'])('keeps the owner session and heals a held %s read', async name => {
@@ -279,7 +279,7 @@ it('shares the anonymous document read once and fetches fresh data on invalidati
   expect(reads).toBe(1);
 });
 
-it.each([1400, 2400])('charges %i ms of navigation to the first read only', async elapsed => {
+it.each([1400, 2400])('uses the original %i ms handoff and a fresh refetch deadline', async elapsed => {
   await act(async () => root.unmount());
   node.innerHTML = '<span>loading</span>';
   delay = 4000;
@@ -294,15 +294,15 @@ it.each([1400, 2400])('charges %i ms of navigation to the first read only', asyn
   await tick(Math.max(0, portfolioBudgetMs - elapsed));
   expect(node.textContent).toBe('outage');
   await tick(4000);
-  expect(transitions).toEqual(['loading', 'outage', 'ready']);
+  expect(transitions).toEqual(['loading', 'outage', 'loading', 'ready']);
   expect(reads).toBe(1);
 
-  delay = 1000;
+  delay = 750;
   await act(async () => { void client.invalidateQueries(); });
   await tick(500);
   expect(node.textContent).toBe('ready');
   await tick(600);
-  expect(transitions).toEqual(['loading', 'outage', 'ready']);
+  expect(transitions).toEqual(['loading', 'outage', 'loading', 'ready']);
   expect(reads).toBe(2);
 });
 
@@ -329,4 +329,59 @@ it('announces a shared outage once on a profile and keeps wallet cash visible', 
   expect(node.textContent?.match(/Portfolio service unavailable/g)).toHaveLength(1);
   expect(node.textContent).toContain('2 PAX');
   expect(node.textContent).toContain('7 USDL');
+});
+
+it('hands answered headers to React even when drawing waits another two seconds', async () => {
+  const url = `http://localhost/v3/wallets/${wallet}/portfolio?limit=50`;
+  let draw!: () => void;
+  const body = new Promise<typeof book>(resolve => { draw = () => resolve(book); });
+  const response = Response.json(book);
+  vi.spyOn(response, 'json').mockReturnValue(body);
+  window.incipioPublicPortfolio = {
+    url, startedAt: performance.now(), controller: new AbortController(), response: Promise.resolve(response),
+  };
+  new Function(portfolioWatchScript(false))();
+  await tick(2300);
+  await act(async () => root.render(<QueryClientProvider client={client}><Public /></QueryClientProvider>));
+  await tick(2000);
+  expect(transitions).toEqual(['loading']);
+  expect(document.documentElement.dataset.portfolioWaiting).toBeUndefined();
+  draw();
+  await tick(10);
+  expect(transitions).toEqual(['loading', 'ready']);
+  expect(reads).toBe(0);
+});
+
+it.each(['status', 'network', 'body'])('reports %s failure immediately', async failure => {
+  vi.mocked(fetch).mockImplementationOnce(async () => {
+    if (failure === 'network') throw new TypeError('Failed to fetch');
+    return failure === 'status' ? new Response(null, { status: 500 }) : new Response('{');
+  });
+  await act(async () => root.render(<QueryClientProvider client={client}><Public /></QueryClientProvider>));
+  await tick(1);
+  expect(node.textContent).toBe('outage');
+});
+
+it('clears on headers before decoding and gives the next read its own 800 ms', async () => {
+  let answer!: (value: Response) => void;
+  let draw!: () => void;
+  const body = new Promise<typeof book>(resolve => { draw = () => resolve(book); });
+  const response = Response.json(book);
+  vi.spyOn(response, 'json').mockReturnValue(body);
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+  await act(async () => root.render(<QueryClientProvider client={client}><Public /></QueryClientProvider>));
+  await tick(2000);
+  expect(node.textContent).toBe('outage');
+  await act(async () => answer(response));
+  expect(node.textContent).toBe('loading');
+  await tick(2000);
+  expect(node.textContent).toBe('loading');
+  draw();
+  await tick(10);
+  expect(node.textContent).toBe('ready');
+  await act(async () => { void client.invalidateQueries(); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(799); });
+  expect(node.textContent).toBe('ready');
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(node.textContent).toBe('outage');
 });
