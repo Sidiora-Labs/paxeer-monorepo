@@ -4,7 +4,7 @@ import {useRef,useState} from 'react';
 import {pnlApiUrl} from '@/core/sdk-config';
 import {accountRequest} from './account-transport';
 import {usePrivateAccountQuery} from './use-private-account-query';
-import { PayoutDetails, payoutAmount, type PayoutSummary } from '../rewards/payout-summary';
+import { PayoutDetails, type PayoutSummary } from '../rewards/payout-summary';
 import {isSignedOutError} from '@/core/market/unsupported';
 import {SignedOutState} from '@/ui/shared/signed-out-state';
 interface Dashboard extends PayoutSummary {campaign:string;policyVersion:string;code:{code:string;campaign:string;policyVersion:string;attributionWindowSeconds:number}|null;consent:{consent:boolean;recordedAt:number};attributionWindowSeconds:number;clicks:number;boundAccounts:number;qualifiedActions:number;eligibleRaw:string;asset:string;settlement:{available:boolean;reason?:string;strategy:string;deploymentVersion:string}}
@@ -26,8 +26,7 @@ export default function ReferralsTab({walletAddress}:{walletAddress:string}){
     <div className="flex justify-between"><dt>Clicks</dt><dd>{data.clicks}</dd></div>
     <div className="flex justify-between"><dt>Sign-ups</dt><dd>{data.boundAccounts}</dd></div>
     <div className="flex justify-between"><dt>Qualifying trades</dt><dd>{data.qualifiedActions}</dd></div>
-    <div className="flex flex-wrap justify-between"><dt>Eligible</dt><dd className="break-all">{payoutAmount(data.eligibleRaw)}</dd></div>
    </dl>
-   <PayoutDetails summary={data} />
+   <PayoutDetails refresh={dashboard.refetch} summary={data} />
    {url?<a className="break-all" href={url}>{url}</a>:data.code?<p>Your referral link is not available yet.</p>:<button disabled={sharing} onClick={()=>void issue()}>{sharing?'Creating...':'Get referral link'}</button>}<p>Referral tracking: {data.consent.consent?'on':'off'}</p></>}{error&&<p role="alert">{error}</p>}</section>;
 }
