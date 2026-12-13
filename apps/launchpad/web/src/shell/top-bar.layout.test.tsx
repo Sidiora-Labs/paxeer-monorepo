@@ -331,3 +331,16 @@ describe('top bar, signed in', () => {
     expect(document.querySelector('[role="menu"][aria-label="Account menu"]')).not.toBeNull();
   });
 });
+
+it('uses same-origin Back availability without another history write on navigation', async () => {
+  vi.stubGlobal('navigation', { canGoBack: true });
+  const writes = vi.spyOn(window.history, 'replaceState');
+  try {
+    const header = await renderBar(false);
+    expect(header.querySelector('button[aria-label="Back"]')).not.toBeNull();
+    expect(writes).not.toHaveBeenCalled();
+  } finally {
+    writes.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});

@@ -33,15 +33,35 @@ export function readNavigationContext(value: unknown): NavigationContext | null 
 export function installNavigationHistory(): () => void {
   let restoring = false;
   let frame = 0;
+  // WebKit shares a rate limit between replaceState and the router's pushState.
+  // Save settled scroll positions, flushing a pending scroll before a link leaves.
+  let pending: number | undefined;
+  const cancel = () => {
+    window.clearTimeout(pending);
+    pending = undefined;
+  };
   const snapshot = () => {
+    cancel();
     if (restoring) return;
     const context = captureNavigationContext(window.location, window.scrollY);
     if (!context) return;
     const previous: unknown = window.history.state;
     if (previous !== null && typeof previous !== 'object') return;
+    const saved = readNavigationContext((previous as Record<string, unknown> | null)?.[HISTORY_KEY]);
+    if (!saved && context.returnContext?.scrollY === 0) return;
+    if (saved && JSON.stringify(saved) === JSON.stringify(context)) return;
     window.history.replaceState({ ...(previous || {}), [HISTORY_KEY]: context }, '', window.location.href);
   };
+  const scroll = () => {
+    if (restoring) return;
+    cancel();
+    pending = window.setTimeout(snapshot, 500);
+  };
+  const beforeLink = (event: MouseEvent) => {
+    if (pending !== undefined && event.target instanceof Element && event.target.closest('a[href]')) snapshot();
+  };
   const restore = (event: PopStateEvent) => {
+    cancel();
     const state: unknown = event.state;
     if (!state || typeof state !== 'object') return;
     const context = readNavigationContext((state as Record<string, unknown>)[HISTORY_KEY]);
@@ -54,10 +74,16 @@ export function installNavigationHistory(): () => void {
       window.scrollTo({ top: context.returnContext!.scrollY, behavior: 'instant' }); restoring = false;
     }); });
   };
-  snapshot();
-  window.addEventListener('scroll', snapshot, { passive: true });
-  document.addEventListener('click', snapshot, true);
+  window.addEventListener('scroll', scroll, { passive: true });
+  document.addEventListener('click', beforeLink, true);
   window.addEventListener('popstate', restore);
-  window.addEventListener('kindle:navigation-complete', snapshot);
-  return () => { restoring = false; cancelAnimationFrame(frame); window.removeEventListener('scroll', snapshot); document.removeEventListener('click', snapshot, true); window.removeEventListener('popstate', restore); window.removeEventListener('kindle:navigation-complete', snapshot); };
+  window.addEventListener('kindle:navigation-complete', cancel);
+  return () => {
+    cancel();
+    cancelAnimationFrame(frame);
+    window.removeEventListener('scroll', scroll);
+    document.removeEventListener('click', beforeLink, true);
+    window.removeEventListener('popstate', restore);
+    window.removeEventListener('kindle:navigation-complete', cancel);
+  };
 }

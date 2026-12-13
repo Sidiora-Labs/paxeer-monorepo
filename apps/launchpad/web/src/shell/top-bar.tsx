@@ -18,7 +18,7 @@ import { PRODUCT_NAME } from '@/core/brand';
 const DEPTH_KEY = 'sidioraShellDepth';
 
 /**
- * Tracks how deep the viewer is inside in-app history. Each new entry gets a
+ * Older browsers lack same-origin history traversal information. Each new entry gets a
  * depth stamped into history.state; entries reached by back/forward keep
  * theirs, so a depth above zero means history.back() stays inside the app.
  */
@@ -26,6 +26,12 @@ function useInAppHistory(pathname: string): boolean {
   const [canGoBack, setCanGoBack] = useState(false);
   const previous = useRef<number | null>(null);
   useEffect(() => {
+    // Avoid another replaceState per switch on browsers with the Navigation API.
+    const navigation = (window as Window & { navigation?: { canGoBack: boolean } }).navigation;
+    if (typeof navigation?.canGoBack === 'boolean') {
+      setCanGoBack(navigation.canGoBack);
+      return;
+    }
     const state: unknown = window.history.state;
     const stamped =
       state && typeof state === 'object'
