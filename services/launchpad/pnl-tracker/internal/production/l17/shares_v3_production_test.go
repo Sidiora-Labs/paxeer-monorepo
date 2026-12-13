@@ -230,3 +230,27 @@ func TestShareV3RejectsAmbiguousAndFinancialClientFields(t *testing.T) {
 		}
 	}
 }
+
+func TestShareIntentUsesInstantAcrossZones(t *testing.T) {
+	s, p, summary := sharingV3Fixture(t)
+	ctx := context.Background()
+	preview, err := s.Preview(ctx, p, ShareSelectionV3{SnapshotID: summary.SnapshotID, Fields: []string{fieldKnownRealizedSubtotalUsdlRaw}, ExpiresAt: time.Now().Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var digest string
+	var until, expiry time.Time
+	if err = s.repository.Pool.QueryRow(ctx, "SELECT snapshot_digest,preview_until,expires_at FROM portfolio_shares_v3 WHERE id=$1", preview.ID).Scan(&digest, &until, &expiry); err != nil {
+		t.Fatal(err)
+	}
+	if !until.Equal(preview.PreviewUntil) || !expiry.Equal(preview.Share.ExpiresAt) {
+		t.Fatal("stored instants changed")
+	}
+	offset := time.FixedZone("west", -7*3600)
+	if s.intent(preview.ID, digest, p, until.In(offset), expiry.In(offset)) != preview.Intent {
+		t.Fatal("offset changed the signed intent")
+	}
+	if _, err = s.Publish(ctx, p, SharePublishV3{ID: preview.ID, Intent: preview.Intent}, "publish"); err != nil {
+		t.Fatal(err)
+	}
+}

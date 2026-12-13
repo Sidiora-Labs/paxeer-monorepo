@@ -433,23 +433,42 @@ func CatalogFingerprint(ctx context.Context, tx pgx.Tx, schema string) (string, 
 }
 
 func CheckReadiness(ctx context.Context, pool *pgxpool.Pool, want ExpectedSchema) error {
+	bounded, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	return checkSchema(bounded, pool, want, nil)
+}
+
+func checkSchema(bounded context.Context, pool *pgxpool.Pool, want ExpectedSchema, startup *startupAttempt) error {
 	if err := validateExpectedSchema(want); err != nil {
 		return err
 	}
 	if pool == nil || want.Service == "" || !identifier.MatchString(want.RuntimeRole) || !validDigest(want.RegistryDigest) || !validDigest(want.InterfaceDigest) || want.ReaderVersion < 1 || len(want.Migrations) == 0 || len(want.Schemas) == 0 || want.Epoch < 1 || want.Region == "" {
 		return fmt.Errorf("trusted expected schema configuration required")
 	}
-	bounded, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+
+	startup.mark(bounded, "BEGIN READ ONLY")
 	tx, err := pool.BeginTx(bounded, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return err
 	}
 	defer func() {
-		if cleanupErr := tx.Rollback(bounded); cleanupErr != nil && !errors.Is(cleanupErr, pgx.ErrTxClosed) {
+		if cleanupErr := tx.Rollback(bounded); startup == nil && cleanupErr != nil && !errors.Is(cleanupErr, pgx.ErrTxClosed) {
 			log.Printf("transaction rollback: %v", cleanupErr)
 		}
 	}()
+	if startup != nil {
+		startup.mark(bounded, "SET LOCAL timeouts")
+		if _, err = tx.Exec(bounded, fmt.Sprintf("SET LOCAL statement_timeout = %d; SET LOCAL lock_timeout = %d", startup.budget.statement.Milliseconds(), startup.budget.lock.Milliseconds())); err != nil {
+			return err
+		}
+	}
+	if startup != nil && startup.extra != nil {
+		startup.mark(bounded, "service catalog check")
+		if err = startup.extra(bounded, tx); err != nil {
+			return err
+		}
+	}
+	startup.mark(bounded, "SET LOCAL search_path")
 	// Catalog fingerprints render object references relative to the
 	// search_path. The coordinator records them with the server default
 	// ("$user", public: no schema of an operator role exists); a runtime whose
@@ -459,6 +478,7 @@ func CheckReadiness(ctx context.Context, pool *pgxpool.Pool, want ExpectedSchema
 	if _, err = tx.Exec(bounded, "SET LOCAL search_path TO public"); err != nil {
 		return err
 	}
+	startup.mark(bounded, "pg_roles runtime authority")
 	var role string
 	var unsafe bool
 	err = tx.QueryRow(bounded, `SELECT current_user,r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolbypassrls OR EXISTS(SELECT 1 FROM pg_class c WHERE c.relowner=r.oid AND c.relnamespace NOT IN (SELECT oid FROM pg_namespace WHERE nspname LIKE 'pg_%')) OR EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname NOT LIKE 'pg_%' AND (pg_has_role(current_user,n.nspowner,'MEMBER') OR has_schema_privilege(current_user,n.oid,'CREATE'))) FROM pg_roles r WHERE r.rolname=current_user`).Scan(&role, &unsafe)
@@ -468,6 +488,7 @@ func CheckReadiness(ctx context.Context, pool *pgxpool.Pool, want ExpectedSchema
 	if role != want.RuntimeRole || unsafe {
 		return fmt.Errorf("runtime role authority mismatch")
 	}
+	startup.mark(bounded, "migration_control.readiness")
 	var registry, inter string
 	var reader int64
 	var raw []byte
@@ -494,6 +515,7 @@ func CheckReadiness(ctx context.Context, pool *pgxpool.Pool, want ExpectedSchema
 		if !validDigest(fingerprint) {
 			return fmt.Errorf("expected structural fingerprint absent")
 		}
+		startup.mark(bounded, "has_schema_privilege")
 		var forbidden bool
 		if e := tx.QueryRow(bounded, "SELECT has_schema_privilege(current_user,$1,'CREATE') OR EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname=$1 AND pg_has_role(current_user,n.nspowner,'MEMBER'))", schema).Scan(&forbidden); e != nil {
 			return e
@@ -501,6 +523,7 @@ func CheckReadiness(ctx context.Context, pool *pgxpool.Pool, want ExpectedSchema
 		if forbidden {
 			return fmt.Errorf("runtime schema ownership forbidden")
 		}
+		startup.mark(bounded, "catalog fingerprint")
 		actual, e := CatalogFingerprint(bounded, tx, schema)
 		if e != nil {
 			return e
@@ -509,6 +532,7 @@ func CheckReadiness(ctx context.Context, pool *pgxpool.Pool, want ExpectedSchema
 			return fmt.Errorf("structural fingerprint mismatch")
 		}
 	}
+	startup.mark(bounded, "recovery.current_epoch")
 	var epoch int64
 	var region string
 	if err = tx.QueryRow(bounded, "SELECT epoch,region FROM recovery.current_epoch()").Scan(&epoch, &region); err != nil {
@@ -517,14 +541,17 @@ func CheckReadiness(ctx context.Context, pool *pgxpool.Pool, want ExpectedSchema
 	if epoch != want.Epoch || region != want.Region {
 		return fmt.Errorf("restoration authority mismatch")
 	}
+	startup.mark(bounded, "required privileges")
 	for _, g := range want.Privileges {
 		if err = checkPrivilege(bounded, tx, want.RuntimeRole, g); err != nil {
 			return err
 		}
 	}
+	startup.mark(bounded, "unexpected privileges")
 	if err = checkUnexpectedPrivileges(bounded, tx, want.RuntimeRole, want.Privileges, want.Schemas); err != nil {
 		return err
 	}
+	startup.mark(bounded, "COMMIT")
 	return tx.Commit(bounded)
 }
 func checkPrivilege(ctx context.Context, tx pgx.Tx, role string, g Grant) error {

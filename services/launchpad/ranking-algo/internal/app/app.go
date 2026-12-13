@@ -195,6 +195,12 @@ func Run(parent context.Context) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 
+	ctx, startup, err := shareddb.ListenStartup(ctx, fmt.Sprintf("%s:%d", cfg.BindAddress, cfg.Port))
+	if err != nil {
+		return err
+	}
+	defer startup.Close()
+
 	app, err := New(ctx, cfg, logger)
 	if err != nil {
 		return err
@@ -223,7 +229,7 @@ func Run(parent context.Context) error {
 		tlsSrv = &http.Server{Addr: cfg.PrivateListenAddress, Handler: app.Router, ConnState: app.tracker.ConnState, ReadHeaderTimeout: 10 * time.Second, TLSConfig: app.native.serverTLS.Clone()}
 		go func() {
 			logger.Info("http health listener", slog.Int("port", cfg.Port))
-			if err := healthSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			if err := startup.Serve(healthSrv); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				serveErr <- err
 				cancel()
 			}
@@ -243,7 +249,7 @@ func Run(parent context.Context) error {
 		srv := &http.Server{Addr: fmt.Sprintf("%s:%d", cfg.BindAddress, cfg.Port), Handler: app.Router, ConnState: app.tracker.ConnState, ReadHeaderTimeout: 10 * time.Second}
 		go func() {
 			logger.Info("http server listening", slog.Int("port", cfg.Port))
-			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			if err := startup.Serve(srv); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				serveErr <- err
 				cancel()
 			}

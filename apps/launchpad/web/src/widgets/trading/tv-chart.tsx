@@ -314,7 +314,9 @@ export function chartCssProperties(palette: ChartPalette): Record<string, string
     '--tv-color-toolbar-toggle-button-background-active-hover': palette.barChosen,
     '--sl-chart-surface': palette.surface,
     '--sl-chart-hairline': palette.hairline,
-    '--sl-chart-legend-text': palette.legendText,
+    '--sl-chart-legend-text': palette.legendText?.trim() && !/var\(/i.test(palette.legendText)
+      ? palette.legendText
+      : '#a6a6b0',
     '--sl-chart-bar-text': palette.barText,
     '--sl-chart-bar-text-active': palette.barTextActive,
     '--sl-chart-bar-chosen': palette.barChosen,
@@ -489,9 +491,10 @@ export default function TvChart({
   const chartReadyRef = useRef(false);
   const datafeedRef = useRef<ReturnType<typeof createReplayUdfDatafeed> | null>(null);
   const retryRef = useRef<(() => void) | null>(null);
-  const viewportRef = useRef<{ pool: string; from: number; to: number } | null>(null);
+  const viewportRef = useRef<{ pool: string; interval: string; from: number; to: number } | null>(null);
   const markerDigestRef = useRef('');
   const intervalRef = useRef<ChartInterval>('5');
+  const openingIntervalRef = useRef<ChartInterval>('5');
   const accessibleIntervalRef = useRef<ChartInterval | null>(null);
   const valuationContextRef = useRef('');
   const presentationRef = useRef<ChartMarkPresentation>({ enabled: true });
@@ -649,6 +652,7 @@ export default function TvChart({
 
     let active = true;
     const startInterval = intervalRef.current;
+    openingIntervalRef.current = startInterval;
     setView(initialView);
     setValuation(null);
     if (mode === 'mcap') setFreshness(initialFreshness);
@@ -696,6 +700,7 @@ export default function TvChart({
     datafeed.setMarkPresentation(presentationRef.current);
     accessibleIntervalRef.current = null;
     const now = Math.floor(Date.now() / 1000);
+    if (viewportRef.current?.interval !== startInterval) viewportRef.current = null;
     const range =
       viewportRef.current?.pool === poolAddress
         ? viewportRef.current
@@ -746,13 +751,22 @@ export default function TvChart({
     if (!datafeed || !loaded || !constructor) return;
     let active = true;
     const startInterval = intervalRef.current;
-    datafeed.unsubscribeBars('accessible-chart');
-    accessibleIntervalRef.current = null;
+    if (!market?.subscribeCandles) {
+      datafeed.unsubscribeBars('accessible-chart');
+      accessibleIntervalRef.current = null;
+    }
     chartReadyRef.current = false;
     setError(null);
 
     const container = containerRef.current;
     let ownedWidget: IChartingLibraryWidget | null = null;
+    const reloadVisibleHistory = () => {
+      if (document.visibilityState === 'visible' && chartReadyRef.current) {
+        datafeed.resetVisibleHistory();
+        widgetRef.current?.activeChart().resetData();
+      }
+    };
+    document.addEventListener('visibilitychange', reloadVisibleHistory);
     let frame: HTMLIFrameElement | null = null;
     let onFrameLoad: (() => void) | undefined;
     const removeWidget = () => {
@@ -852,7 +866,7 @@ export default function TvChart({
         if (viewport?.pool === poolAddress)
           chart.dataReady(() => {
             const restore = (remaining: number, rightOffset = 0) => {
-              if (!active || widgetRef.current !== widget) return;
+              if (!active || widgetRef.current !== widget || intervalRef.current !== startInterval) return;
               void chart
                 .setVisibleRange(
                   { from: viewport.from, to: viewport.to + rightOffset },
@@ -890,6 +904,8 @@ export default function TvChart({
           container.dataset.chartResolution = resolution;
           sparsePendingRef.current = true;
           if (isChartInterval(resolution) && resolution !== intervalRef.current) {
+            // The widget itself has switched. Keep its pending sparse-series layout.
+            openingIntervalRef.current = resolution;
             intervalRef.current = resolution;
             update({ interval: resolution });
           }
@@ -923,6 +939,7 @@ export default function TvChart({
 
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', reloadVisibleHistory);
       resize?.disconnect();
       if (widgetRef.current && chartReadyRef.current) {
         try {
@@ -932,7 +949,12 @@ export default function TvChart({
             Number.isFinite(current.to) &&
             current.to > current.from
           )
-            viewportRef.current = { pool: poolAddress, from: current.from, to: current.to };
+            viewportRef.current = {
+              pool: poolAddress,
+              interval: widgetRef.current.activeChart().resolution(),
+              from: current.from,
+              to: current.to,
+            };
         } catch {}
       }
       chartReadyRef.current = false;
@@ -973,12 +995,25 @@ export default function TvChart({
   }, [scheme, accessibleGeneration]);
 
   useEffect(() => {
+    // Selecting another resolution aborts the opening history callbacks. Start
+    // that load again if either the overlay or the widget still depends on it.
+    if (interval !== openingIntervalRef.current && (!chartReadyRef.current || answer !== 'answered')) {
+      setRetryGeneration((value) => value + 1);
+      return;
+    }
     const context = `${mode}:${interval}`;
     if (mode === 'mcap' && valuationContextRef.current !== context) {
       setValuation(null);
       datafeedRef.current?.selectResolution(interval);
     }
     valuationContextRef.current = context;
+    // The price list lives for the chart's lifetime, even when the widget
+    // releases its listener between history requests. The shared stream
+    // sends each topic once regardless of the number of listeners.
+    if (market?.subscribeCandles && accessibleIntervalRef.current !== interval) {
+      datafeedRef.current?.subscribeBars({}, interval, () => {}, 'accessible-chart');
+      accessibleIntervalRef.current = interval;
+    }
     const widget = widgetRef.current;
     if (widget && chartReadyRef.current) {
       const chart = widget.activeChart();
@@ -997,7 +1032,7 @@ export default function TvChart({
       return;
     datafeed.subscribeBars({}, interval, () => {}, 'accessible-chart');
     accessibleIntervalRef.current = interval;
-  }, [interval, mode, loaded, accessibleGeneration]);
+  }, [interval, mode, loaded, accessibleGeneration, market, poolAddress, feedSupply, retryGeneration, answer]);
 
   useEffect(() => {
     const palette = readChartPalette();

@@ -37,8 +37,9 @@ type FetchOptions struct {
 	FromBlock int64
 	ToBlock   int64
 	// Concurrency caps parallel per-block enrichment calls (rpc sources only).
-	Concurrency int
-	Historical  bool
+	Concurrency     int
+	Historical      bool
+	independentPins bool // Live qualification verifies every header and its logs separately.
 }
 
 // ParallelBatchRead runs a bounded set of indexed reads. Results retain input

@@ -1,10 +1,12 @@
 'use client';
+import { ReceiptMarket, FinishDetails, useLaunchReceipt } from '@/widgets/create/receipt-market';
 import { surfaceSpacing } from '@/app/presentation-tokens';
-import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import PremiumErrorBoundary from '@/ui/common/error-boundary';
 import { Hourglass, SearchX } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/core/query-keys';
 import { Button, EmptyState, Skeleton } from '@/ui/primitives';
 import { PoolNotFoundError, readPoolRegistry, registryFallback, type PoolRegistryReader } from '@/core/market/pool-resolver';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
@@ -51,9 +53,10 @@ const gridClass = [
 const calloutColumnClass = 'xl:flex xl:max-h-[calc(100dvh-var(--shell-top))] xl:flex-col xl:overflow-y-auto';
 
 /** The coin route keeps its market sections in place while the server resolves the address. */
-export function TokenMarketLoading() {
+export function TokenMarketLoading({ launch }: { launch?: ReturnType<typeof useLaunchReceipt> } = {}) {
   return (
     <div aria-busy="true" aria-label="Loading coin market" className="@container/market flex w-full min-w-0 flex-col gap-2 p-2 pb-36 motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:transition-none sm:p-3 lg:pb-3">
+      {launch && <ReceiptMarket launch={launch}><FinishDetails launch={launch} /></ReceiptMarket>}
       <div className={gridClass}>
         <aside aria-label="Loading hot callouts" className={`hidden min-w-0 xl:col-start-1 xl:row-start-1 xl:row-span-2 ${calloutColumnClass}`}>
           <Skeleton variant="rows" rows={4} label="hot callouts" />
@@ -63,10 +66,10 @@ export function TokenMarketLoading() {
             <Skeleton variant="block" width={surfaceSpacing(16)} height={surfaceSpacing(16)} label="coin image" />
             <div className="flex min-w-0 flex-1 flex-col gap-2 [&>*]:max-w-full"><Skeleton variant="text" width={surfaceSpacing(40)} /><Skeleton variant="text" width={surfaceSpacing(60)} /></div>
           </header>
-          <PriceChartSkeleton />
+          {launch ? <Skeleton variant="block" className="h-48 lg:h-[calc(var(--sl-space)*150)]" label="price chart" /> : <PriceChartSkeleton />}
         </div>
         <aside aria-label="Loading trade and coin details" className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 lg:gap-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 xl:col-start-3">
-          <div className="hidden min-w-0 lg:block"><TradePanelSkeleton /></div>
+          <div className={launch ? "min-w-0" : "hidden min-w-0 lg:block"}><TradePanelSkeleton /></div>
           <Skeleton variant="rows" rows={4} label="coin details" />
         </aside>
         <div className="order-1 min-w-0 lg:order-none lg:col-start-1 lg:row-start-2 xl:col-start-2">
@@ -135,6 +138,15 @@ export function CoinIndexing({ poolAddress, trading }: { poolAddress: string; tr
 
 /** Coin page: hot callouts column, main column (header, chart, tabs) and the right rail; stacks to a single column with the trade drawer on small screens. */
 export default function TokenMarketLayout({ poolAddress, initialStreams, initialRevenue, registry = readPoolRegistry }: { poolAddress: string; initialStreams?: InitialPoolStreams; initialRevenue?: InitialChainRevenue; registry?: PoolRegistryReader }) {
+  const launch = useLaunchReceipt(poolAddress);
+  const cache = useQueryClient();
+  const publishedToken = launch?.published ? launch.token : undefined;
+  useEffect(() => {
+    if (!publishedToken) return;
+    // The header may have cached the empty logo while the worker was running.
+    void cache.invalidateQueries({ queryKey: queryKeys.tokenMetadata(publishedToken) });
+    void cache.invalidateQueries({ queryKey: queryKeys.poolSnapshot(poolAddress) });
+  }, [cache, poolAddress, publishedToken]);
   const snapshot = usePoolSnapshot(poolAddress);
   const data = snapshot.data ?? null;
   const pool = data?.pool.poolAddress ?? null;
@@ -146,19 +158,29 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const onChain = useQuery({
     queryKey: ['pool-registry', '125', poolAddress.toLowerCase()],
     queryFn: ({ signal }) => registryFallback(poolAddress, registry, signal),
-    enabled: detailMiss,
+    enabled: detailMiss && !launch,
     retry: false,
     staleTime: INDEXING_RECHECK_MS,
   });
   const indexing = detailMiss && !!onChain.data;
   const registryPending = detailMiss && onChain.isPending;
   const notFound = detailMiss && !indexing && !registryPending;
-  const { refetch } = snapshot;
+  // useMarketQuery returns a new wrapper on every render. Keep the timer
+  // independent of live updates and publication progress.
+  const refetch = useRef(snapshot.refetch);
+  useEffect(() => { refetch.current = snapshot.refetch; }, [snapshot.refetch]);
+  const launchedAt = launch?.launchedAt;
   useEffect(() => {
+    if (launchedAt !== undefined && !pool) {
+      if (snapshot.isFetching || document.hidden || !detailMiss) return;
+      const delay = Date.now() - launchedAt < 60000 ? 310 : INDEXING_RECHECK_MS;
+      const timer = setTimeout(() => { void refetch.current(); }, delay);
+      return () => clearTimeout(timer);
+    }
     if (!indexing) return;
-    const timer = setInterval(() => { if (!document.hidden) void refetch(); }, INDEXING_RECHECK_MS);
+    const timer = setInterval(() => { if (!document.hidden) void refetch.current(); }, INDEXING_RECHECK_MS);
     return () => clearInterval(timer);
-  }, [indexing, refetch]);
+  }, [indexing, launchedAt, pool, snapshot.isFetching, detailMiss]);
   /**
    * One live session per coin page, keyed by the resolved pool. It starts only once resolution has
    * settled and never for a coin the resolver answered 404 for: an unknown address must not poll
@@ -177,6 +199,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const live = useMarketLive(pool ?? poolAddress, { enabled: settled && !detailMiss, poolDetail: data });
   const price = priceNumber(live.state.price);
   const liveStats = live.state.stats;
+  if (launch && !pool) return <TokenMarketLoading launch={launch} />;
   if (notFound) return <CoinNotFound poolAddress={poolAddress} />;
   if (registryPending) return <TokenMarketLoading />;
   if (indexing && onChain.data) {
@@ -224,6 +247,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
       data-market-snapshot={pool ? 'ready' : settled ? 'failed' : 'pending'}
       className="@container/market flex w-full min-w-0 flex-col gap-2 p-2 pb-36 motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:transition-none sm:p-3 lg:pb-3"
     >
+      {launch && <FinishDetails launch={launch} preview />}
       <div className={gridClass}>
         <aside aria-label="Hot callouts" className={`hidden min-w-0 rounded-lg border border-surface-3 bg-surface-1 xl:col-start-1 xl:row-start-1 xl:row-span-2 ${calloutColumnClass}`}>
           <PremiumErrorBoundary area="Callouts">

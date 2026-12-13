@@ -135,7 +135,11 @@ async function chartsPeer(options: { poolRecord?: boolean } = {}) {
       json(
         decodeV2Contract('CandlesResponse', {
           ...candlePage,
-          data: { ...candlePage.data, items: matching.slice(offset, offset + limit) },
+          data: {
+            ...candlePage.data,
+            seriesModelVersion: candles[0]?.seriesModelVersion ?? candlePage.data.seriesModelVersion,
+            items: matching.slice(offset, offset + limit),
+          },
           nextCursor: offset + limit < matching.length ? String(offset + limit) : null,
         })
       );
@@ -558,3 +562,106 @@ test('each fill marks only the latest close with the shared stats price and tota
     }
   });
 }, 30000);
+
+function marked(candle: Candle): Candle {
+  const result = structuredClone(candle);
+  result.seriesModelVersion = 'qualified-mark-v3';
+  for (const price of [result.open, result.high, result.low, result.close]) {
+    price.source.kind = 'post_swap_spot';
+    price.source.amountBasis = 'effective_reserves';
+  }
+  return result;
+}
+
+test('a mark candle keeps the recorded close and extrema even when stats describe another fill in the block', async () => {
+  await withPeer(async (peer) => {
+    const candle = marked(candleAt(base, [1_200_000, 1_500_000, 1_100_000]));
+    peer.setCandles([candle]);
+    const position = candle.close.source.position!;
+    const stats = {
+      ...poolDetail.data.stats, poolAddress: pool, spotPriceWad: '999000000000000',
+      watermark: { ...poolDetail.data.stats.watermark, height: position.height, blockHash: position.blockHash },
+      totalSupplyValuationUsdlRaw: '999000000000',
+    };
+    const trade = { ...tradesPage.data.items[0], eventId: candle.close.source.sourceEventId!, position };
+    const market = {
+      getSnapshot: () => ({ firstStateReady: true, noTradesYet: false, stats, rows: [trade] }),
+      subscribe: () => () => {},
+    };
+    for (const mode of ['price', 'mcap'] as const) {
+      const feed = createReplayUdfDatafeed(pool, mode, undefined, supply,
+        { apiOrigin: peer.origin, valuationOrigin: peer.origin }, undefined, undefined, undefined, market);
+      try {
+        expect(await history(feed, base, base + minute)).toEqual([served(candle, mode)]);
+      } finally {
+        feed.dispose();
+      }
+    }
+  });
+});
+
+test('only the first swap source opens a mark series at the pool reserve ratio', async () => {
+  await withPeer(async (peer) => {
+    const first = marked(sixSingleTrades[0]);
+    const next = marked(sixSingleTrades[1]);
+    next.firstPosition = { ...next.firstPosition, logIndex: '9' };
+    next.open = first.close;
+    next.low = first.close;
+    peer.setCandles([first, next]);
+    const feed = feedFor(peer);
+    try {
+      const [a, b] = await history(feed, base, base + 2 * minute);
+      expect(a.open).toBe(Number(poolDetail.data.pool.virtualUsdlReserveRaw) *
+        10 ** (poolDetail.data.token.decimals - 6) / Number(poolDetail.data.token.totalSupplyRaw));
+      expect(b.open).toBe(a.close);
+      expect(peer.candleReads).toHaveLength(1);
+    } finally {
+      feed.dispose();
+    }
+  }, { poolRecord: true });
+});
+
+test.each(['price', 'mcap'] as const)('first live %s mark opens like fresh history', async mode => {
+  await withPeer(async peer => {
+    const release = bind(peer);
+    const first = marked(sixSingleTrades[0]);
+    peer.setCandles([first]);
+    peer.setSnapshot(first);
+    const feed = feedFor(peer, mode);
+    const fresh = feedFor(peer, mode);
+    const ticks: Bar[] = [];
+    try {
+      const [bar] = await history(fresh, base, base + minute);
+      expect(bar.open).not.toBe(bar.close);
+      feed.subscribeBars({}, '1', tick => ticks.push(tick), 'first');
+      await until(() => ticks.at(-1)?.open === bar.open);
+      expect(ticks.at(-1)).toEqual(bar);
+    } finally {
+      feed.dispose();
+      fresh.dispose();
+      release();
+    }
+  }, { poolRecord: true });
+}, 15000);
+
+test('countBack includes sparse older trades on first load and reset', async () => {
+  await withPeer(async peer => {
+    const late = base + 4 * 86400;
+    const candles = [...sixSingleTrades, candleAt(late, [1_500_000])];
+    peer.setCandles(candles);
+    const feed = feedFor(peer);
+    try {
+      for (const firstDataRequest of [true, false]) {
+        for (const countBack of [3, 50]) {
+          const bars = await new Promise<Bar[]>((resolve, reject) =>
+            feed.getBars({}, '1', { from: late, to: late + minute, countBack, firstDataRequest },
+              (items, meta) => meta.noData ? reject(new Error('Premature end of history')) : resolve(items), reject)
+          );
+          expectJoined(bars, candles.slice(-countBack));
+        }
+      }
+    } finally {
+      feed.dispose();
+    }
+  });
+});

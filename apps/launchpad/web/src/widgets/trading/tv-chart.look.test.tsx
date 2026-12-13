@@ -95,7 +95,7 @@ const AppProviders = (await import('@/ui/providers/app-providers')).default;
 const { MarketClientProvider } = await import('@/page-modules/token/market-session-context');
 const { surfaceColor } = await import('@/core/app-foundation/surface-color');
 const { setColorMode } = await import('@/core/app-foundation/color-mode');
-const { default: TvChart } = await import('./tv-chart');
+const { default: TvChart, chartCssProperties } = await import('./tv-chart');
 const { CHART_DEFAULT_HEIGHT, CHART_MAX_HEIGHT, CHART_MIN_HEIGHT, defaultChartSettings, updateChartSettings } = await import('@/widgets/coin/use-chart-settings');
 
 const pool = '0xce20da50f92d21d8bee497910c782e9aa25b6263';
@@ -229,6 +229,27 @@ async function mountChart({ width = 1440, bars = 6, ready = true }: { width?: nu
   return { widget, view: host, renderPool };
 }
 
+function mockCandleHistory({ holdOpening = false } = {}) {
+  const fixture = JSON.parse(readFileSync(join(process.cwd(), 'src/core/test-fixtures/market-production/core-api-wire.json'), 'utf8'));
+  const page = fixture.candles.body;
+  const intervals: string[] = [];
+  const original = globalThis.fetch;
+  const requests = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+    const url = new URL(String(input), origin);
+    if (url.pathname.endsWith('/' + pool)) return Promise.resolve(Response.json(fixture.v2Reads.responses.poolDetailReal.body));
+    if (!url.pathname.endsWith('/candles')) return original(input, init);
+    const interval = url.searchParams.get('interval')!;
+    intervals.push(interval);
+    if (holdOpening && interval === '5m') return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
+    const duration = interval === '5m' ? 300000 : 60000;
+    const start = Math.floor(Date.now() / duration) * duration;
+    const items = Date.parse(url.searchParams.get('to')!) > start
+      ? [{ ...page.data.items[0], interval, start: new Date(start).toISOString() }] : [];
+    return Promise.resolve(Response.json({ ...page, data: { ...page.data, items } }));
+  });
+  return { intervals, requests };
+}
+
 describe('chart frame ownership', () => {
   it('ignores a late ready from the first widget and accepts either signal only once for the second', async () => {
     const { widget, renderPool } = await mountChart({ ready: false });
@@ -265,23 +286,35 @@ describe('chart frame ownership', () => {
   it('applies the latest interval and palette when only the frame signals ready', async () => {
     const { widget } = await mountChart({ ready: false });
     act(() => { updateChartSettings({ interval: '1' }); setColorMode('light'); });
-    expect(widget.resolution).toBe('5');
-    Object.assign(widget.frame.contentWindow!, { widgetReady: (callback: () => void) => callback() });
-    act(() => { widget.frame.dispatchEvent(new Event('load')); });
-    expect(widget.resolution).toBe('1');
-    expect(widget.frame.parentElement!.dataset.chartResolution).toBe('1');
-    expect(widget.css.get('--sl-chart-legend-text')).toBe(role('--sl-chart-legend-text'));
+    const next = RecordingWidget.last!;
+    expect(next).not.toBe(widget);
+    expect(widget.frame.isConnected).toBe(false);
+    const canvas = next.frame.parentElement!;
+    act(() => widget.fireReady());
+    expect(canvas.dataset.chartReady).toBe('false');
+    Object.assign(next.frame.contentWindow!, { widgetReady: (callback: () => void) => callback() });
+    act(() => { next.frame.dispatchEvent(new Event('load')); });
+    expect(next.resolution).toBe('1');
+    expect(canvas.dataset.chartReady).toBe('true');
+    expect(canvas.dataset.chartResolution).toBe('1');
+    expect(next.css.get('--sl-chart-legend-text')).toBe(role('--sl-chart-legend-text'));
   });
 
   it('applies later interval choices immediately and records chart-originated changes', async () => {
-    const { widget } = await mountChart();
-    const canvas = widget.frame.parentElement!;
-    act(() => { updateChartSettings({ interval: '60' }); });
-    expect(widget.resolution).toBe('60');
-    expect(canvas.dataset.chartResolution).toBe('60');
-    act(() => widget.changeInterval('1'));
-    expect(canvas.dataset.chartResolution).toBe('1');
-    expect(canvas.dataset.chartWidgets).toBe('1');
+    const { requests } = mockCandleHistory();
+    try {
+      const { widget, view } = await mountChart();
+      await vi.waitFor(() => expect(view.textContent).not.toContain('Loading chart'));
+      const canvas = widget.frame.parentElement!;
+      act(() => { updateChartSettings({ interval: '60' }); });
+      expect(widget.resolution).toBe('60');
+      expect(canvas.dataset.chartResolution).toBe('60');
+      act(() => widget.changeInterval('1'));
+      expect(canvas.dataset.chartResolution).toBe('1');
+      expect(canvas.dataset.chartWidgets).toBe('1');
+    } finally {
+      requests.mockRestore();
+    }
   });
 });
 
@@ -306,6 +339,25 @@ const channels = (color: unknown) => (String(color).match(/\d+(?:\.\d+)?/g) ?? [
 const alphaOf = (color: unknown) => { const parts = String(color).match(/\d+(?:\.\d+)?/g) ?? []; return parts.length > 3 ? Number(parts[3]) : 1; };
 
 describe('TvChart look', () => {
+  it('requests and displays the selected interval when the opening read is still pending', async () => {
+    const { intervals, requests } = mockCandleHistory({ holdOpening: true });
+    try {
+      const { widget, view } = await mountChart();
+      await act(async () => { await vi.waitFor(() => expect(intervals).toContain('5m')); });
+      await act(async () => { view.querySelector<HTMLButtonElement>('[aria-label="1 minute"]')!.click(); });
+      await act(async () => { await vi.waitFor(() => expect(intervals).toContain('1m')); });
+      await vi.waitFor(() => expect(view.textContent).not.toContain('Loading chart'));
+      expect(view.querySelector('[data-chart-empty]')).toBeNull();
+      const next = RecordingWidget.last!;
+      expect(next).not.toBe(widget);
+      act(() => next.fireReady());
+      expect(next.frame.parentElement!.dataset.chartResolution).toBe('1');
+      expect(view.querySelectorAll('[data-chart-canvas] iframe')).toHaveLength(1);
+    } finally {
+      requests.mockRestore();
+    }
+  });
+
   async function chartOpensWithoutAnyIndicator() {
     const { widget } = await mountChart();
     const options = widget.options;
@@ -352,9 +404,11 @@ describe('TvChart look', () => {
       act(() => root!.unmount());
       root = undefined;
     }
-    // The chart stylesheet adds no colour of its own: every colour is a custom property.
+    // Only the legend needs a literal before the host delivers its theme.
     const sheet = readFileSync(join(process.cwd(), 'public/chart-chrome.css'), 'utf8');
-    expect(sheet).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
+    const fallback = 'var(--sl-chart-legend-text, #a6a6b0)';
+    expect(sheet).toContain(fallback);
+    expect(sheet.replace(fallback, '')).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
   }
   it(chartSurfacesFollowTheCard.name, chartSurfacesFollowTheCard, 60_000);
 
@@ -373,6 +427,7 @@ describe('TvChart look', () => {
     expect(overrides['scalesProperties.textColor']).toBe(role('--sl-text-faint'));
     expect(overrides['scalesProperties.fontSize']).toBe(Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sl-text-num-sm')));
     expect(String(widget.options.custom_font_family)).toMatch(/Manrope/);
+    expect(widget.css.get('--sl-chart-legend-text')).toMatch(/^(?!.*var\().+$/);
     expect(widget.css.get('--sl-chart-legend-text')).toBe(role('--sl-text-muted'));
   }
   it(chartGridIsQuiet.name, chartGridIsQuiet, 30_000);
@@ -489,8 +544,8 @@ describe('TvChart look', () => {
       }
     }
     const sheet = readFileSync(join(process.cwd(), 'public/chart-chrome.css'), 'utf8');
-    // No colour literal anywhere in the stylesheet.
-    expect(sheet).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|\bblue\b/i);
+    expect(sheet).not.toMatch(LIBRARY_BLUE);
+    expect(sheet).not.toMatch(/\bblue\b/i);
     // The price scale's "A" and "L" buttons are hidden: the bar under the chart offers log and auto at every width.
     expect(sheet).toMatch(/\.price-axis__modeButtons[^{]*\{[^}]*display:\s*none\s*!important/);
     // Should the library show them anyway, every one of their colours is a chart role: the card
@@ -595,4 +650,10 @@ describe('TvChart look', () => {
     await sparseSeriesOpensAtAReadableWidth();
   }
   it(sparseSeriesStillOpensAtAReadableWidth.name, sparseSeriesStillOpensAtAReadableWidth, 30_000);
+});
+
+it('hands the frame a concrete legend colour even before the theme is available', () => {
+  for (const legendText of [undefined, '', 'var(--sl-text-muted)']) {
+    expect(chartCssProperties({ legendText })['--sl-chart-legend-text']).toBe('#a6a6b0');
+  }
 });

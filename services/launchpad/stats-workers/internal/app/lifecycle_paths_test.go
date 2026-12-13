@@ -48,7 +48,7 @@ func TestDevelopmentRuntimeServesAndDrains(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- Run(ctx) }()
 	client := &http.Client{Timeout: time.Second}
-	url := fmt.Sprintf("http://127.0.0.1:%d/health/live", port)
+	url := fmt.Sprintf("http://127.0.0.1:%d/health/ready", port)
 	var response *http.Response
 	for response == nil {
 		select {
@@ -57,6 +57,11 @@ func TestDevelopmentRuntimeServesAndDrains(t *testing.T) {
 		default:
 		}
 		response, err = client.Get(url)
+		if err == nil && response.StatusCode == http.StatusServiceUnavailable {
+			response.Body.Close()
+			response = nil
+			time.Sleep(20 * time.Millisecond)
+		}
 		if err != nil {
 			time.Sleep(20 * time.Millisecond)
 		}
@@ -65,7 +70,7 @@ func TestDevelopmentRuntimeServesAndDrains(t *testing.T) {
 		}
 	}
 	if response.StatusCode != http.StatusOK {
-		t.Fatalf("live status: %d", response.StatusCode)
+		t.Fatalf("ready status: %d", response.StatusCode)
 	}
 	if err := response.Body.Close(); err != nil {
 		t.Fatal(err)

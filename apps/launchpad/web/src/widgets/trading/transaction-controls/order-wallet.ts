@@ -91,7 +91,7 @@ export async function checkAtomic(wallet: WalletClient, from: Address, id: strin
             receipts[0].transactionHash !== receipts[1].transactionHash) return receipts[1].transactionHash;
         throw new Error(pendingMessage);
       }
-      if (result.status >= 400) throw new BatchFailed('Batch failed. Check wallet activity.');
+      if (result.status >= 400) throw new BatchFailed('Batch failed. Check wallet activity.', { cause: result });
       const receipt = result.receipts?.at(-1);
       if (result.status === 200 && result.atomic && receipt?.status === '0x1' && /^0x[0-9a-f]{64}$/i.test(receipt.transactionHash))
         return receipt.transactionHash;

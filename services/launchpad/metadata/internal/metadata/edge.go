@@ -54,6 +54,9 @@ func SessionChannel(identity RequestIdentityAuthority) func(http.Handler) http.H
 				return
 			}
 			if _, e := identity.AuthenticateRequest(r.Context(), r); e != nil {
+				if PublicationSessionFailure(w, r, e) {
+					return
+				}
 				if errors.Is(e, sharedauth.ErrScopeDenied) {
 					deny(http.StatusForbidden)
 					return

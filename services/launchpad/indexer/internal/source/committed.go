@@ -140,6 +140,7 @@ type committedEndpoint struct {
 	floor uint64
 }
 type CommittedSource struct {
+	headTx          ethTxWire
 	opts            CommittedOptions
 	endpoints       []*committedEndpoint
 	client          *http.Client
@@ -171,12 +172,12 @@ func NewCommittedSource(ctx context.Context, o CommittedOptions) (*CommittedSour
 		return nil, sourceError(IdentityError, "config", nil)
 	}
 	if o.LiveDeadline <= 0 {
-		o.LiveDeadline = 2 * time.Second
+		o.LiveDeadline = DefaultLiveDeadline
 	}
 	if o.BulkDeadline <= 0 {
 		o.BulkDeadline = 15 * time.Second
 	}
-	if o.LiveDeadline > 2*time.Second || o.BulkDeadline > 15*time.Second {
+	if o.LiveDeadline > DefaultLiveDeadline || o.BulkDeadline > 15*time.Second {
 		return nil, sourceError(InvalidError, "config", nil)
 	}
 	if o.HistoricalConcurrency == 0 {
@@ -432,9 +433,9 @@ func (s *CommittedSource) rpc(ctx context.Context, e *committedEndpoint, bulk bo
 			s.mu.Lock()
 			if err == nil {
 				e.failures = 0
-			} else if errors.As(err, &se) && !e.historical && (se.Kind == InvalidError || se.Kind == TimeoutError && !errors.Is(err, context.Canceled)) {
-				// The archive is the only source below the primaries' floor:
-				// slow answers are retried, never quarantined.
+			} else if errors.As(err, &se) && !e.historical && se.Kind == InvalidError {
+				// One stalled range can time out many concurrent requests.
+				// Count timeouts above, but quarantine only on bad data.
 				e.failures++
 				if e.failures >= 3 {
 					e.quarantined = true
@@ -775,6 +776,7 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
 	type observation struct {
+		tx    ethTxWire
 		block BlockRecord
 		err   error
 	}
@@ -794,12 +796,17 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 				return
 			}
 			defer func() { <-permit }()
-			_, block, err := s.block(ctx, e, "latest", bulk)
-			results <- observation{block, err}
+			wire, block, err := s.block(ctx, e, "latest", bulk)
+			var tx ethTxWire
+			if len(wire.Transactions) > 0 && len(wire.Transactions[0].Input) == 266 {
+				tx = wire.Transactions[0]
+			}
+			results <- observation{tx, block, err}
 		}(endpoint)
 	}
 	defer func() { cancel(); wg.Wait() }()
 	var best BlockRecord
+	var first ethTxWire
 	var last error
 	var settle <-chan time.Time
 	var timer *time.Timer
@@ -823,6 +830,7 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 			}
 			if best.Hash == (common.Hash{}) || result.block.Height > best.Height {
 				best = result.block
+				first = result.tx
 			}
 			if timer == nil {
 				timer = time.NewTimer(50 * time.Millisecond)
@@ -853,6 +861,7 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 	if best.Height < s.authoritative.Height {
 		return s.authoritative, nil
 	}
+	s.headTx = first
 	s.authoritative = HeadObservation{125, best.Height, best.Hash, time.Now().UTC(), best.SourceID}
 	return s.authoritative, nil
 }
@@ -1063,6 +1072,24 @@ func (s *CommittedSource) fetch(ctx context.Context, e *committedEndpoint, o Fet
 		r.Logs = logs
 		addresses = nil
 	}
+	if o.independentPins && !bulk {
+		// The authority independently pins every height. Only a full empty
+		// transaction list AND a zero bloom prove there is no log to query.
+		// Missing or malformed blooms take the ordinary log path.
+		if err := waitPrefetch(); err != nil {
+			return FetchResult{}, err
+		}
+		empty := true
+		for _, b := range batch {
+			if len(b.wire.Transactions) != 0 || b.wire.LogsBloom != "0x"+strings.Repeat("0", 2*ethtypes.BloomByteLength) {
+				empty = false
+				break
+			}
+		}
+		if empty {
+			addresses = nil
+		}
+	}
 	for start := 0; start < len(addresses); start += 256 {
 		end := start + 256
 		if end > len(addresses) {
@@ -1201,6 +1228,16 @@ func (s *CommittedSource) fetch(ctx context.Context, e *committedEndpoint, o Fet
 // prefetchBlockConcurrency bounds parallel block reads of one range against
 // one endpoint (below the endpoint's 16 request permits).
 const prefetchBlockConcurrency = 12
+
+const DefaultLiveDeadline = 2 * time.Second
+
+// LiveRangeLimit budgets a header wave plus room for the signed block's
+// receipts and pinned scalar reads. A single wave is the minimum useful
+// window because its headers run concurrently. Never exceed PinLive's cap.
+func LiveRangeLimit(budget, round time.Duration) int {
+	waves := budget / max(round, time.Nanosecond)
+	return min(64, prefetchBlockConcurrency*int(max(1, waves/5)))
+}
 
 // prefetchBlocks reads the range's blocks concurrently from one endpoint into
 // batch; chain-order linkage is still checked sequentially by the caller.

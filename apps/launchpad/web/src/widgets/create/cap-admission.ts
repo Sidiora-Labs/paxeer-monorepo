@@ -132,9 +132,11 @@ export function runtimeCreationAdmission(authority:CreationAuthority,deployment:
    if(address(deployment.usdlSpender)!==address(spender!))throw new Error('Creation USDL spender differs from the reviewed deployment generation.');
    if(draft.opticalSelection!=='standard')throw new Error('Selected optical schema has not been admitted.');
    const signal=AbortSignal.timeout(15000);
-   const capability=await readFreshCapability('pool_creation',signal);
+   const [capability,head]=await Promise.all([
+     readFreshCapability('pool_creation',signal),
+     authority.network.committedHead(signal),
+   ]);
    if(!capability.allowed||capability.stale)throw new CapabilityAdmissionError(capability);
-   const head=await authority.network.committedHead(signal);
    const proof=await creationPreflight(authority,draft,scope,stage,head,signal);
    const cost=proof.creationCost as Record<string,unknown>|undefined;
    if(proof.supported!==true||proof.executionPermitted!==true||proof.simulationMode!==(stage==='approval'?'usdl_approval':'create_market')||!cost||cost.protocolFeeAsset!=='USDL'||cost.protocolFeeRaw!=='1000000'||cost.gasAsset!=='PAX'||cost.gasEstimateAvailable!==true||cost.blockHash!==head.hash||address(String(cost.spender))!==address(deployment.usdlSpender))throw new Error('Creation is unavailable under the committed deployment capability.');

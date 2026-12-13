@@ -1,14 +1,19 @@
+import { revertReason } from './launch-revert';
 import { launchData, previewBuy, simulateLaunch, verifyLaunchBuy, type LaunchBuy } from './launch-order';
 import type { LaunchAttempt } from './creation-storage';
 import { receiptTiming } from '@/core/chain-timing';
 import { BatchFailed, approvalCall, checkAtomic, sendOrder, batchMode, sendAtomic } from '../trading/transaction-controls/order-wallet';
-import { maxUint256, decodeEventLog, decodeFunctionData, encodeFunctionData, parseAbi, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
+import { maxUint256, decodeEventLog, decodeFunctionData, encodeFunctionData, parseAbi, type Address, type Hex, type PublicClient, type WalletClient, type TransactionReceipt } from 'viem';
 import { address, hash, raw, resolveCreation, verifyCost, type Deployment, type Receipt } from './creation-domain';
 import { validateCreationDraft, type CreationDraftV2 } from './creation-storage';
 import { KnownCapabilityAdmissionError, type ApprovalHeadWait, type CreationAdmissionStage, type CreationCapabilityAdmission } from './cap-admission';
 import { ChainTradeProvider, productionTradeDeployment, transactionFingerprint, type TradeDeployment } from '../trading/transaction-controls/providers';
 import { minimumOutput, type TradeContext } from '../trading/transaction-controls/domain';
 
+// Two 310 ms blocks, measured from successful completion. In-flight work
+// is shared by reference only with the same immutable review.
+const PREPARATION_MS = 620;
+const priceAbi = parseAbi(['function getPrice() view returns (uint256)']);
 const erc20 = parseAbi(['function decimals() view returns (uint8)','function balanceOf(address) view returns (uint256)','function allowance(address,address) view returns (uint256)','function approve(address,uint256) returns (bool)']);
 const routerAbi = parseAbi(['function createMarket(string name,string symbol,uint8 feeStrategy,address optical) returns (address tokenAddr,address poolAddr,uint256 nftId)','function buy(address pool,uint256 usdlAmountIn,uint256 minTokensOut,uint256 deadline) returns (uint256)','function factory() view returns (address)','function poolRegistry() view returns (address)','function protocolConfig() view returns (address)','function usdlAddress() view returns (address)']);
 const configAbi = parseAbi(['function creationFee() view returns (uint256)','function usdlAddress() view returns (address)']);
@@ -45,7 +50,7 @@ class SessionPinnedTradeProvider extends ChainTradeProvider {
 export class ChainCreationAdapter {
  readonly trade: ChainTradeProvider;
  private deploymentCheck?: Promise<void>;
- constructor(readonly client: PublicClient, private wallet: WalletClient, readonly deployment: LaunchDeployment, private currentScope: () => AccountScope, private admission?:CreationCapabilityAdmission, private approvalHeadWait?:ApprovalHeadWait) {
+ constructor(readonly client: PublicClient, private wallet: WalletClient, readonly deployment: LaunchDeployment, private currentScope: () => AccountScope, private admission?:CreationCapabilityAdmission, private approvalHeadWait?:ApprovalHeadWait, private authorityValid?: () => boolean) {
   this.deployment=Object.freeze({...deployment});
   const authority=deployment.tradeDeployment??productionTradeDeployment;
   const tradeDeployment=Object.freeze({...authority,pins:Object.freeze(authority.pins.map(pin=>Object.freeze({...pin})))});
@@ -68,7 +73,7 @@ export class ChainCreationAdapter {
   return {...value,creator:address(value.creator)};
  }
  async assertWallet(expected:AccountScope) {
-  const accounts=await this.wallet.getAddresses();if(await this.wallet.getChainId()!==125||!accounts.some(value=>address(value)===address(expected.creator)))throw new Error('Wallet account or chain changed. Review again.');this.scope(expected);
+  const [accounts,chainId]=await Promise.all([this.wallet.getAddresses(),this.wallet.getChainId()]);if(chainId!==125||!accounts.some(value=>address(value)===address(expected.creator)))throw new Error('Wallet account or chain changed. Review again.');this.scope(expected);
  }
  async assertChain(signal?:AbortSignal) {
   signal?.throwIfAborted(); await this.trade.verify(await this.client.getBlockNumber(),signal); if(await this.client.getChainId()!==125 || await this.wallet.getChainId()!==125)throw new Error('Switch to chain 125.');
@@ -98,36 +103,38 @@ export class ChainCreationAdapter {
  }
  async readFunding(draft:CreationDraftV2, expected:AccountScope, signal?:AbortSignal, order=false):Promise<FundingRead> {
   this.calldata(draft);if(address(draft.creator)!==address(expected.creator))throw new Error('Draft creator changed.');
-  await this.assertChain(signal);this.scope(expected); const d=this.deployment;const block=await this.client.getBlock({blockTag:'latest'});if(block.number===null||!block.hash)throw new Error('Latest canonical block is unavailable.');
+  const d=this.deployment;
+  await this.purchaseDeployment(signal);
+  const block=await this.client.getBlock({blockTag:'latest'});
+  this.scope(expected);if(block.number===null||!block.hash)throw new Error('Latest canonical block is unavailable.');
   const callerPayment = this.trade.deployment.callerPayment;
-  const [decimals,fee,usdl,pax,allowance,gasPrice]=await Promise.all([
+  const create = this.calldata(draft);
+  const amount = order ? raw(draft.firstBuyRaw) : 0n;
+  const [decimals,fee,usdl,pax,allowance,gasPrice,buy]=await Promise.all([
    this.client.readContract({address:d.usdl as Address,abi:erc20,functionName:'decimals',blockNumber:block.number}),
    this.client.readContract({address:d.protocolConfig as Address,abi:configAbi,functionName:'creationFee',blockNumber:block.number}),
    this.client.readContract({address:d.usdl as Address,abi:erc20,functionName:'balanceOf',args:[expected.creator as Address],blockNumber:block.number}),
    this.client.getBalance({address:expected.creator as Address,blockNumber:block.number}),
-   callerPayment ? undefined : this.client.readContract({address:d.usdl as Address,abi:erc20,functionName:'allowance',args:[expected.creator as Address,d.usdlSpender as Address],blockNumber:block.number}),this.client.getGasPrice()]);
+   callerPayment ? undefined : this.client.readContract({address:d.usdl as Address,abi:erc20,functionName:'allowance',args:[expected.creator as Address,d.usdlSpender as Address],blockNumber:block.number}),this.client.getGasPrice(),
+   amount > 0n ? previewBuy(this.client, d, draft, create.args, block.number) : undefined]);
   verifyCost(d,{revision:d.revision,decimals:Number(decimals),feeRaw:String(fee),gasRaw:'0'},draft.firstBuyRaw);
   if(usdl<fee+raw(draft.firstBuyRaw))throw new Error('insufficient_usdl: USDL must cover the one USDL fee plus the selected first purchase.');
   if(pax===0n)throw new Error('insufficient_gas: Your USDL balance is sufficient, but PAX is required separately for network gas.');
-  const amount = order ? raw(draft.firstBuyRaw) : 0n;
   const target = fee + amount;
   const gasStage = allowance !== undefined && allowance < target ? 'approval' : 'creation';
   const account = expected.creator as Address;
-  const create = this.calldata(draft);
-  const [mode, buy] = await Promise.all([
-    order && gasStage === 'approval' && batchMode(this.wallet, account),
-    amount > 0n ? previewBuy(this.client, d, draft, create.args, block.number) : undefined,
-  ]);
+  const mode = order && gasStage === 'approval' && await batchMode(this.wallet, account);
   const atomic = mode === 'atomic';
   const sequential = mode === 'sequential';
-  const gas = gasStage === 'approval'
-    ? await this.client.estimateContractGas({address:d.usdl as Address,abi:erc20,functionName:'approve',
+  const [gas,canonical] = await Promise.all([gasStage === 'approval'
+    ? this.client.estimateContractGas({address:d.usdl as Address,abi:erc20,functionName:'approve',
         args:[d.usdlSpender as Address,order && !atomic ? maxUint256 : target],account})
-    : buy ? await this.client.estimateGas({ account, to: create.address,
+    : buy ? this.client.estimateGas({ account, to: create.address,
         data: launchData(encodeFunctionData(create), draft.firstBuyRaw, buy) })
-      : await this.client.estimateContractGas(create);
+      : this.client.estimateContractGas(create),
+      this.client.getBlock({blockNumber:block.number})]);
   const cost=verifyCost(d,{revision:d.revision,decimals:Number(decimals),feeRaw:String(fee),gasRaw:String(gas*gasPrice)},draft.firstBuyRaw);
-  if((await this.client.getBlock({blockNumber:block.number})).hash!==block.hash)throw new Error('Funding block was reorganized.');
+  if(canonical.hash!==block.hash)throw new Error('Funding block was reorganized.');
   signal?.throwIfAborted();this.scope(expected);
   return {callerPayment,order: order ? Object.freeze({atomic,sequential,buy}) : undefined,cost,balances:{usdl:String(usdl),pax:String(pax),allowance:String(allowance ?? 0n)},blockHeight:String(block.number),blockHash:block.hash,gasStage,observedAt:Date.now()};
  }
@@ -173,9 +180,68 @@ export class ChainCreationAdapter {
  }
  async checkBatch(id: string, scope: AccountScope, sequential = false) {
    this.scope(scope);
-   return checkAtomic(this.wallet, scope.creator as Address, id, undefined, sequential);
+   return this.creationBatch(checkAtomic(this.wallet, scope.creator as Address, id, undefined, sequential), scope.creator);
  }
- async prepareOrder(draft: CreationDraftV2, scope: AccountScope, read: FundingRead) {
+ private async creationBatch(pending: Promise<Hex>, creator: string) {
+   try {
+     return await pending;
+   } catch (error) {
+     if (!(error instanceof BatchFailed)) throw error;
+     // Only diagnose a failed atomic batch after checkAtomic validates its identity.
+     const result = error.cause as { atomic?: boolean; receipts?: { status: string; transactionHash: Hex; revertData?: Hex }[] } | undefined;
+     const failed = result?.atomic && result.receipts?.length === 1 ? result.receipts[0] : undefined;
+     if (failed?.status !== '0x0' || !/^0x[0-9a-f]{64}$/i.test(failed.transactionHash)) throw error;
+     const reason = revertReason({ data: failed.revertData }) ??
+       await this.replayBatch(failed.transactionHash, creator).catch(() => undefined);
+     if (reason) throw new BatchFailed(reason, { cause: error });
+     throw error;
+   }
+ }
+ private async replayBatch(tx: Hex, creator: string) {
+   const [receipt, transaction] = await Promise.all([
+     this.client.getTransactionReceipt({hash: tx}), this.client.getTransaction({hash: tx}),
+   ]);
+   if (receipt.status !== 'reverted' || receipt.transactionHash !== tx || transaction.hash !== tx ||
+       transaction.blockHash !== receipt.blockHash || !transaction.to || address(transaction.from) !== address(creator) ||
+       transaction.chainId !== 125) return;
+   try {
+     await this.client.call({ account: transaction.from, to: transaction.to, data: transaction.input,
+       value: transaction.value, blockHash: receipt.blockHash, requireCanonical: true });
+   } catch (error) {
+     return revertReason(error);
+   }
+ }
+ private preparation?: {
+   read: FundingRead;
+   draft: CreationDraftV2;
+   scope: AccountScope;
+   ready: Promise<void>;
+   completed?: number;
+ };
+
+ // Only frozen controller reviews can share work. Never cache a wallet send.
+ async warmOrder(draft: CreationDraftV2, scope: AccountScope, read: FundingRead) {
+   if (!read.order || !Object.isFrozen(read) || !Object.isFrozen(draft) || !Object.isFrozen(scope)) return;
+   this.scope(scope);
+   const previous = this.preparation;
+   if (previous && previous.read === read && previous.draft === draft && previous.scope === scope &&
+       (previous.completed === undefined || (Date.now() >= previous.completed && Date.now() - previous.completed < PREPARATION_MS))) {
+     return previous.ready;
+   }
+   const entry: NonNullable<typeof this.preparation> = {
+     read, draft, scope, ready: this.checkOrder(draft, scope, read),
+   };
+   this.preparation = entry;
+   try {
+     await entry.ready;
+     entry.completed = Date.now();
+   } catch (error) {
+     if (this.preparation === entry) this.preparation = undefined;
+     throw error;
+   }
+ }
+
+ private orderCalls(draft: CreationDraftV2, scope: AccountScope, read: FundingRead) {
    const plan = creationFunding(read);
    const account = scope.creator as Address;
    const create = this.calldata(draft);
@@ -186,6 +252,10 @@ export class ChainCreationAdapter {
    const approval = plan.state === 'approval_required'
      ? approvalCall(this.deployment.usdl as Address, this.deployment.usdlSpender as Address, raw(plan.approvalTargetRaw!))
      : undefined;
+   return { plan, order, call, approval, account, create };
+ }
+ private async checkOrder(draft: CreationDraftV2, scope: AccountScope, read: FundingRead) {
+   const { plan, order, call, approval, account, create } = this.orderCalls(draft, scope, read);
    // The committed head cannot simulate a pull before the wallet batch grants
    // allowance. Use its approval-stage admission and verify inclusion before sequential execution.
    const simulate = async () => {
@@ -197,25 +267,64 @@ export class ChainCreationAdapter {
        await simulateLaunch(this.client, create.address, account, call.data, order.buy);
      } else await this.client.simulateContract(create);
    };
-   await Promise.all([simulate(), this.assertWallet(scope),
-     this.admitCreation(draft, scope, approval ? 'approval' : 'creation')]);
+   const checks: Promise<unknown>[] = [
+     simulate(), this.admitCreation(draft, scope, approval ? 'approval' : 'creation'),
+   ];
+   if (Date.now() - read.observedAt >= PREPARATION_MS) {
+     const d = this.deployment;
+     checks.push(this.client.readContract({ address: d.protocolConfig as Address, abi: configAbi,
+       functionName: 'creationFee' }).then(fee => {
+       if (fee !== raw(read.cost.protocolFeeRaw)) throw new Error('Creation fee changed. Review again.');
+     }));
+     checks.push(this.client.readContract({ address: d.usdl as Address, abi: erc20,
+       functionName: 'balanceOf', args: [account] }).then(balance => {
+       if (balance < raw(read.cost.protocolFeeRaw) + raw(draft.firstBuyRaw)) throw new Error('insufficient_usdl');
+     }));
+     if (!read.callerPayment) checks.push(this.purchaseAllowance(account).then(allowance => {
+       const needed = raw(read.cost.protocolFeeRaw) + raw(draft.firstBuyRaw);
+       if ((raw(allowance) < needed) !== !!approval) throw new Error('USDL allowance changed. Review again.');
+     }));
+   }
+   await Promise.all(checks);
    this.scope(scope);
+ }
+ async prepareOrder(draft: CreationDraftV2, scope: AccountScope, read: FundingRead) {
+   const canReuse = Object.isFrozen(read) && Object.isFrozen(draft) && Object.isFrozen(scope);
+   await Promise.all([this.assertWallet(scope), canReuse
+     ? this.warmOrder(draft, scope, read) : this.checkOrder(draft, scope, read)]);
+   this.preparation = undefined;
+   this.scope(scope);
+   const { order, call, approval, account } = this.orderCalls(draft, scope, read);
    return (submitted: (id: string) => void) => {
      this.scope(scope);
+     if (this.authorityValid && !this.authorityValid())
+       throw new KnownCapabilityAdmissionError('Creation authority expired.');
      return approval && (order.atomic || order.sequential)
-       ? sendAtomic(this.wallet, account, [approval, call], submitted, order.sequential)
+       ? this.creationBatch(sendAtomic(this.wallet, account, [approval, call], submitted, order.sequential), account)
        : sendOrder(this.wallet, account, approval ?? call);
    };
  }
- async resolve(txHash:string,creator:string,signal?:AbortSignal,expectedDraft?:CreationDraftV2,attempt?:LaunchAttempt) {
-  await this.assertChain(signal);const tx=hash(txHash) as Hex;
-  const receipt=await this.client.getTransactionReceipt({hash:tx});
+ async resolve(txHash:string,creator:string,signal?:AbortSignal,expectedDraft?:CreationDraftV2,attempt?:LaunchAttempt, mined?:TransactionReceipt) {
+  const tx=hash(txHash) as Hex;
+  const [receipt]=await Promise.all([mined ?? this.client.getTransactionReceipt({hash:tx}), this.purchaseDeployment(signal)]);
+  signal?.throwIfAborted();
   const batch = attempt?.batchId && !attempt.sequential;
-  const [canonical,transaction]=await Promise.all([
+  if(receipt.transactionHash.toLowerCase()!==tx)throw new Error('Creation receipt is not canonical.');
+  const events:Receipt['events']=[];
+  for(const log of receipt.logs) {
+   if(log.removed || address(log.address)!==address(this.deployment.factory))continue;
+   let decoded;try{decoded=decodeEventLog({abi:factoryEvent,data:log.data,topics:log.topics,strict:true})}catch{continue}
+   if(decoded.eventName==='MarketCreated')events.push({transactionHash:log.transactionHash,emitter:log.address,creator:decoded.args.creator,pool:decoded.args.pool,token:decoded.args.token,logIndex:log.logIndex,blockHeight:String(log.blockNumber),blockHash:log.blockHash});
+  }
+  const candidate = events.find(e => e.transactionHash === tx && address(e.creator) === address(creator));
+  const lookup = (pool:string) => this.client.readContract({address:this.deployment.poolRegistry as Address,
+    abi:registryAbi,functionName:'getPoolMetadata',args:[pool as Address],blockHash:receipt.blockHash,requireCanonical:true});
+  const [canonical,transaction,entry]=await Promise.all([
    this.client.getBlock({blockNumber:receipt.blockNumber}),
    batch ? undefined : this.client.getTransaction({hash:tx}),
+   candidate ? lookup(candidate.pool) : undefined,
   ]);
-  if(canonical.hash!==receipt.blockHash || receipt.transactionHash.toLowerCase()!==tx)throw new Error('Creation receipt is not canonical.');
+  if(canonical.hash!==receipt.blockHash)throw new Error('Creation receipt is not canonical.');
   // A smart account may wrap the router call in an EntryPoint transaction.
   // Bind the wallet batch to its final receipt and require factory + registry proof below.
   if(batch) {
@@ -231,11 +340,16 @@ export class ChainCreationAdapter {
       if(input.functionName!=='createMarket'||input.args[3]!=='0x0000000000000000000000000000000000000000'||Number(input.args[2])>3)throw new Error('Receipt is not an admitted createMarket transaction.');
     }
   }
-  const events:Receipt['events']=[];
-  for(const log of receipt.logs) {
-   if(address(log.address)!==address(this.deployment.factory))continue;
-   let decoded;try{decoded=decodeEventLog({abi:factoryEvent,data:log.data,topics:log.topics,strict:true})}catch{continue}
-   if(decoded.eventName==='MarketCreated')events.push({transactionHash:log.transactionHash,emitter:log.address,creator:decoded.args.creator,pool:decoded.args.pool,token:decoded.args.token,logIndex:log.logIndex,blockHeight:String(log.blockNumber),blockHash:log.blockHash});
+  if (receipt.status === 'reverted' && !batch && transaction?.to) {
+    // Receipts have no revert data. Replay the exact input against this
+    // block for a diagnostic only, never to infer inclusion or retry a send.
+    try {
+      await this.client.call({ account: transaction.from, to: transaction.to,
+        data: transaction.input, blockNumber: receipt.blockNumber });
+    } catch (error) {
+      const reason = revertReason(error);
+      if (reason) throw new Error('creation_reverted', { cause: reason });
+    }
   }
   if(events.length===0&&receipt.status==='success') {
    const fallback=await this.client.getLogs({address:this.deployment.factory as Address,fromBlock:receipt.blockNumber,toBlock:receipt.blockNumber});
@@ -247,18 +361,22 @@ export class ChainCreationAdapter {
   }
   const data:Receipt={chainId:125,transactionHash:receipt.transactionHash,status:receipt.status,events,blockHeight:String(receipt.blockNumber),blockHash:receipt.blockHash};
   const resolved = await resolveCreation(data,{hash:tx,creator,factory:this.deployment.factory},async(pool,block)=>{
-   const before=await this.client.getBlock({blockNumber:raw(block.height)});if(before.hash!==block.hash)throw new Error('Registry block was reorganized.');
-   const entry=await this.client.readContract({address:this.deployment.poolRegistry as Address,abi:registryAbi,functionName:'getPoolMetadata',args:[pool as Address],blockNumber:raw(block.height)});
-   const after=await this.client.getBlock({blockNumber:raw(block.height)});if(after.hash!==block.hash)throw new Error('Registry block was reorganized.');
-   return {token:entry.token,creator:entry.creator,blockHeight:block.height,blockHash:block.hash};
+   const registered = entry && candidate?.pool === pool ? entry : await lookup(pool);
+   // The registry call itself is pinned to the canonical receipt hash (EIP-1898).
+   if(canonical.hash!==block.hash)throw new Error('Registry block was reorganized.');
+   return {token:registered.token,creator:registered.creator,blockHeight:block.height,blockHash:block.hash};
   },signal);
   if (resolved.state === 'resolved' && attempt?.launchBuy) {
     const buy = attempt.launchBuy;
     if (resolved.poolAddress !== buy.pool || resolved.tokenAddress !== buy.token)
       throw new Error('First purchase market changed.');
-    verifyLaunchBuy(receipt, this.deployment.router, attempt.draft, buy);
+    const bought = verifyLaunchBuy(receipt, this.deployment.router, attempt.draft, buy);
+    return { ...resolved, bought };
   }
   return resolved;
+ }
+ async launchPrice(pool: string, blockNumber: bigint) {
+   return this.client.readContract({ address: pool as Address, abi: priceAbi, functionName: 'getPrice', blockNumber });
  }
  async verifyPurchasePool(pool:string,creator:string,signal?:AbortSignal) {
   await this.assertChain(signal);const block=await this.client.getBlock();if(block.number===null||!block.hash)throw new Error('Purchase registry block unavailable.');
