@@ -108,8 +108,13 @@ export async function inspectTrade(
     ]);
     return response;
   };
-  const response = await read();
-  const [result] = decodeAbiParameters(inspectionResult, response);
+  let [result] = decodeAbiParameters(inspectionResult, await read());
+  // Discard a sender simulation that raced ahead of our sampled head. Retry
+  // once pinned to the observed successor, still requiring matching slots.
+  if (press?.slots && block === press.slots.height && result.chainId === 125n && result.height === block + 1n) {
+    block = result.height;
+    [result] = decodeAbiParameters(inspectionResult, await read());
+  }
   const { chainId, height, hashes, registered, owner, token, tokenSize, decimals, usdlDecimals, optical, opticalHash, limits } = result;
   if (chainId !== 125n) throw new EvidenceIntegrityError('wrong_chain');
   if (block !== undefined && block !== height) throw new EvidenceIntegrityError('wrong_inspection_block');

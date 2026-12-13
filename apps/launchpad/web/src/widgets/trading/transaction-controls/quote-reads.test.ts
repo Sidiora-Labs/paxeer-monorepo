@@ -123,6 +123,16 @@ it('simulates exact sender calldata in one latest eth_call and verifies slots at
   expect(slots.at(-1)).toBe('0x2b');
 });
 
+it('rechecks a sender call one block ahead and verifies slots at the new height', async () => {
+  const { provider, fixture, calls, slots } = record();
+  provider.prepareSlots(42n, new AbortController().signal, Date.now());
+  fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, height: 43n }]);
+  await provider.checkOrder(context, 19n, 9999999999n);
+  expect(calls.map(c => c.block)).toEqual(['0x2a', '0x2b']);
+  expect(calls[1].call).toEqual(calls[0].call);
+  expect(slots).toEqual(['0x2a', '0x2b']);
+});
+
 it('rejects an expired deadline and a reverting exact order before prompting', async () => {
   const { provider, fixture, methods } = record();
   await expect(provider.checkOrder(context, 19n, 1n)).rejects.toThrow(/deadline/);
