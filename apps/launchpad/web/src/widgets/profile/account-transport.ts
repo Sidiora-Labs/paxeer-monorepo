@@ -49,27 +49,27 @@ function checkedSession(session: Session, accessToken: string): Session {
   normalizeAddress(session.wallet);
   return Object.freeze({ ...session });
 }
-/** Re-arms the access-token timer: refresh shortly before expiry, and clear the session if the token runs out. */
-function scheduleAccess(installed: AccountSession) {
+// A suspended document may miss the entire access window. The refresh
+// credential has its own lifetime and does not require a valid bearer.
+function scheduleAccess(scope: AccountSession) {
   clearTimeout(expiry);
-  const live = credentials.get(installed);
-  if (!live || current !== installed) return;
-  const expiresAt = Date.parse(live.session.accessExpiresAt);
-  const refreshAt = expiresAt - REFRESH_LEAD_MS;
-  const expire = () => {
-    if (current !== installed) return;
-    const remaining = expiresAt - Date.now();
-    if (remaining <= 0) clearAccountSession();
-    else expiry = setTimeout(expire, Math.min(2_147_483_647, remaining));
-  };
-  const tick = () => {
-    if (current !== installed) return;
-    if (Date.now() < refreshAt) { expiry = setTimeout(tick, Math.min(2_147_483_647, refreshAt - Date.now())); return; }
-    // No refresh cookie (or a revoked session) leaves the current token usable until it expires.
-    void refreshAccountSession(installed).catch(() => { if (current === installed) expire(); });
-  };
-  tick();
+  if (current !== scope) return;
+  const delay = Date.parse(scope.session.accessExpiresAt) - REFRESH_LEAD_MS - Date.now();
+  expiry = setTimeout(resumeAccountSession, Math.min(2_147_483_647, Math.max(0, delay)));
 }
+
+export function resumeAccountSession() {
+  const scope = current;
+  if (!scope) return;
+  if (Date.parse(scope.session.accessExpiresAt) > Date.now() + REFRESH_LEAD_MS) {
+    scheduleAccess(scope);
+    return;
+  }
+  if (refreshing) return;
+  // The shared flight handles revocation and schedules transient retries.
+  void refreshAccountSession(scope).catch(() => {});
+}
+
 /**
  * Installs the session the gateway returned from POST /v2/auth/sessions.
  * Keep the login signer for compatibility with envelope-only servers.
@@ -99,15 +99,30 @@ function finishAccountHandoff(scope: AccountSession) {
   live.reads = undefined;
 }
 export function accountEpoch() { return epoch; }
+// Signatures and direct bearer users must have live access. Only operations
+// routed through accountRequest can wait for a suspended session to renew.
 export function requireAccount(wallet?: string) {
-  const scope = current;
-  if (!scope || scope.signal.aborted || Date.parse(scope.session.accessExpiresAt) <= Date.now()) { clearAccountSession(); throw new AccountApiError(401, 'AUTH_EXPIRED'); }
-  if (wallet && normalizeAddress(wallet) !== normalizeAddress(scope.session.wallet)) throw new AccountApiError(403, 'SCOPE_DENIED');
+  const scope = requireAccountScope(wallet);
+  assertAccount(scope);
   return scope;
 }
 export function assertAccount(scope: AccountSession) {
+  assertAccountScope(scope);
+  if (Date.parse(scope.session.accessExpiresAt) <= Date.now()) throw new AccountApiError(401, 'AUTH_EXPIRED');
+}
+export function requireAccountScope(wallet?: string) {
+  const scope = current;
+  if (!scope) throw new AccountApiError(401, 'AUTH_EXPIRED');
+  assertAccountScope(scope);
+  if (wallet && normalizeAddress(wallet) !== normalizeAddress(scope.session.wallet)) throw new AccountApiError(403, 'SCOPE_DENIED');
+  return scope;
+}
+export function assertAccountScope(scope: AccountSession) {
   if (scope !== current || scope.signal.aborted) throw new AccountApiError(401, 'ACCOUNT_CHANGED');
-  if (!Number.isFinite(Date.parse(scope.session.accessExpiresAt)) || Date.parse(scope.session.accessExpiresAt) <= Date.now()) { clearAccountSession(); throw new AccountApiError(401, 'AUTH_EXPIRED'); }
+  if (Date.parse(scope.session.accessExpiresAt) <= Date.now() && !(Date.parse(scope.session.refreshExpiresAt) > Date.now())) {
+    clearAccountSession();
+    throw new AccountApiError(401, 'AUTH_EXPIRED');
+  }
 }
 async function decode<T>(response: Response): Promise<T> {
   if (!response.ok) {
@@ -118,38 +133,48 @@ async function decode<T>(response: Response): Promise<T> {
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>;
 }
-export async function accountRequest<T>(url: string, init: RequestInit = {}, scope = requireAccount()): Promise<T> {
-  assertAccount(scope);
+export async function accountRequest<T>(url: string, init: RequestInit = {}, scope = requireAccountScope()): Promise<T> {
+  assertAccountScope(scope);
   const read = !init.method || init.method === 'GET';
   if (!read) finishAccountHandoff(scope);
-  const headers = new Headers(init.headers); headers.set('Authorization', `Bearer ${scope.accessToken}`);
+  const headers = new Headers(init.headers);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  try {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        const reads = read && attempt === 0 ? credentials.get(scope)?.reads : undefined;
-        const early = reads?.get(url);
-        reads?.delete(url);
-        const response = early ? await early : await fetch(url, { ...init, headers, signal: scope.signal, credentials: 'omit', cache: 'no-store' });
-        if (!response) throw new TypeError('Initial account read failed');
-        const result = await decode<T>(response);
-        assertAccount(scope); return result;
-      } catch (failure) {
-        // An envelope that says retryable:false (e.g. 503 DEPENDENCY_UNAVAILABLE for a route no service answers) is final, as in core/transient-retry.
-        const transient = failure instanceof TypeError || (failure instanceof AccountApiError && failure.retryable !== false && [429, 502, 503, 504].includes(failure.status));
-        if (!read || !transient || attempt >= 2 || scope.signal.aborted) throw failure;
-        await new Promise<void>((resolve, reject) => {
-          const cancelled = () => { clearTimeout(timer); reject(new DOMException('Account request cancelled', 'AbortError')); };
-          const timer = setTimeout(() => { scope.signal.removeEventListener('abort', cancelled); resolve(); }, Math.min(4000, 500 * 2 ** attempt) + Math.floor(Math.random() * 250));
-          scope.signal.addEventListener('abort', cancelled, { once: true });
-          if (scope.signal.aborted) cancelled();
-        });
-        assertAccount(scope);
+  let renewed = false;
+  for (let attempt = 0; ; attempt++) {
+    if ((!read && refreshing) || Date.parse(scope.session.accessExpiresAt) <= Date.now()) await refreshAccountSession(scope);
+    assertAccountScope(scope);
+    const token = scope.accessToken;
+    headers.set('Authorization', `Bearer ${token}`);
+    if (headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', csrfToken());
+    try {
+      const reads = read && attempt === 0 ? credentials.get(scope)?.reads : undefined;
+      const early = reads?.get(url);
+      reads?.delete(url);
+      const response = early ? await early : await fetch(url, { ...init, headers, signal: scope.signal, credentials: 'omit', cache: 'no-store' });
+      if (!response) throw new TypeError('Initial account read failed');
+      const result = await decode<T>(response);
+      assertAccountScope(scope); return result;
+    } catch (failure) {
+      // Another tab can rotate the access hash while this read is in
+      // flight. Only retry reads and session writes with a replay key.
+      if (failure instanceof AccountApiError && failure.status === 401 && !renewed &&
+          (read || (headers.has('X-CSRF-Token') && headers.has('Idempotency-Key')))) {
+        assertAccountScope(scope);
+        renewed = true;
+        if (token === scope.accessToken) await refreshAccountSession(scope);
+        continue;
       }
+      // An envelope that says retryable:false (e.g. 503 DEPENDENCY_UNAVAILABLE for a route no service answers) is final, as in core/transient-retry.
+      const transient = failure instanceof TypeError || (failure instanceof AccountApiError && failure.retryable !== false && [429, 502, 503, 504].includes(failure.status));
+      if (!read || !transient || attempt >= 2 || scope.signal.aborted) throw failure;
+      await new Promise<void>((resolve, reject) => {
+        const cancelled = () => { clearTimeout(timer); reject(new DOMException('Account request cancelled', 'AbortError')); };
+        const timer = setTimeout(() => { scope.signal.removeEventListener('abort', cancelled); resolve(); }, Math.min(4000, 500 * 2 ** attempt) + Math.floor(Math.random() * 250));
+        scope.signal.addEventListener('abort', cancelled, { once: true });
+        if (scope.signal.aborted) cancelled();
+      });
+      assertAccountScope(scope);
     }
-  } catch (error) {
-    if (error instanceof AccountApiError && error.status === 401 && current === scope) clearAccountSession();
-    throw error;
   }
 }
 /**
@@ -202,23 +227,47 @@ export async function withSessionRotation<T>(work: () => Promise<T>): Promise<T>
  * cookie, checks Origin and X-CSRF-Token, and rotates access, refresh and CSRF
  * secrets. The installed scope keeps its identity; only its token changes.
  */
-export function refreshAccountSession(scope = requireAccount()): Promise<void> {
-  assertAccount(scope);
+export function applyAccountRotation(scope: AccountSession, session: Session, accessToken: string) {
+  const live = credentials.get(scope);
+  if (!live || scope !== current || scope.signal.aborted || session.sessionId !== live.session.sessionId ||
+      normalizeAddress(session.wallet) !== normalizeAddress(live.session.wallet)) {
+    throw new AccountApiError(401, 'ACCOUNT_CHANGED');
+  }
+  if (session.revokedAt || !(Date.parse(session.accessExpiresAt) > Date.now() + REFRESH_LEAD_MS) ||
+      !(Date.parse(session.refreshExpiresAt) > Date.now()) || !accessToken) {
+    throw new AccountApiError(401, 'AUTH_EXPIRED');
+  }
+  live.session = checkedSession(session, accessToken);
+  live.accessToken = accessToken;
+  finishAccountHandoff(scope);
+  scheduleAccess(scope);
+  for (const listener of listeners) listener();
+}
+
+export function refreshAccountSession(scope = current): Promise<void> {
+  if (!scope || scope !== current || scope.signal.aborted) return Promise.reject(new AccountApiError(401, 'ACCOUNT_CHANGED'));
   if (refreshing) return refreshing;
+  const token = scope.accessToken;
   const work = withSessionRotation(async () => {
-    if (scope !== current || scope.signal.aborted) throw new AccountApiError(401, 'ACCOUNT_CHANGED');
-    const live = credentials.get(scope);
-    if (!live) throw new AccountApiError(401, 'ACCOUNT_CHANGED');
+    assertAccountScope(scope);
+    if (scope.accessToken !== token) return;
+    if (!(Date.parse(scope.session.refreshExpiresAt) > Date.now())) throw new AccountApiError(401, 'AUTH_EXPIRED');
     const { value } = await identityRequest<{ data: { session: Session; accessToken: string } }>('/v2/auth/sessions:refresh', { method: 'POST', body: '{}', csrf: true, keepalive: true });
-    if (scope !== current || scope.signal.aborted) throw new AccountApiError(401, 'ACCOUNT_CHANGED');
-    const session = checkedSession(value.data.session, value.data.accessToken);
-    if (session.sessionId !== live.session.sessionId || normalizeAddress(session.wallet) !== normalizeAddress(live.session.wallet)) throw new AccountApiError(401, 'ACCOUNT_CHANGED');
-    live.session = session; live.accessToken = value.data.accessToken;
-    scheduleAccess(scope);
-    for (const listener of listeners) listener();
-  });
+    applyAccountRotation(scope, value.data.session, value.data.accessToken);
+  }).catch(error => {
+    if (scope === current && scope.accessToken === token) {
+      if (error instanceof AccountApiError && (error.status === 401 || error.status === 403)) {
+        clearAccountSession();
+      } else {
+        // The request that started this rotation may have beaten the timer.
+        // Retry for this scope even when the access window has already closed.
+        clearTimeout(expiry);
+        expiry = setTimeout(resumeAccountSession, 2000);
+      }
+    }
+    throw error;
+  }).finally(() => { if (refreshing === work) refreshing = null; });
   refreshing = work;
-  void work.finally(() => { if (refreshing === work) refreshing = null; }).catch(() => {});
   return work;
 }
 export async function signOutAccount() {
@@ -268,17 +317,17 @@ export async function publicProfile(wallet: string, signal?: AbortSignal) {
 }
 export function patchProfile(wallet: string, body: ProfilePatchBody) {
   const path = `/v1/profiles/${normalizeAddress(wallet)}`;
-  return sessionAccountWrite<ProfilePatchResponse>(path, 'PATCH', 'profile.update', JSON.stringify(body), { 'If-Match': `"${body.expectedRevision}"` }, requireAccount(wallet));
+  return sessionAccountWrite<ProfilePatchResponse>(path, 'PATCH', 'profile.update', JSON.stringify(body), { 'If-Match': `"${body.expectedRevision}"` }, requireAccountScope(wallet));
 }
 export function watchlistPage(cursor?: string) {
   const query = new URLSearchParams({ limit: '50' }); if (cursor) query.set('cursor', cursor);
   return accountRequest<WatchlistGetResponse>(gatewayUrl(`/v1/me/watchlist?${query}`));
 }
 export function putWatch(pool: string, mutationId?: string) {
-  return sessionAccountWrite<WatchlistPutResponse>(`/v1/me/watchlist/${normalizeAddress(pool)}`, 'PUT', 'watchlist.update', JSON.stringify({ alertEnabled: false }), { 'Idempotency-Key': mutationId ?? crypto.randomUUID() }, requireAccount());
+  return sessionAccountWrite<WatchlistPutResponse>(`/v1/me/watchlist/${normalizeAddress(pool)}`, 'PUT', 'watchlist.update', JSON.stringify({ alertEnabled: false }), { 'Idempotency-Key': mutationId ?? crypto.randomUUID() }, requireAccountScope());
 }
 export function deleteWatch(pool: string, mutationId?: string) {
-  return sessionAccountWrite<void>(`/v1/me/watchlist/${normalizeAddress(pool)}`, 'DELETE', 'watchlist.remove', '', { 'Idempotency-Key': mutationId ?? crypto.randomUUID() }, requireAccount());
+  return sessionAccountWrite<void>(`/v1/me/watchlist/${normalizeAddress(pool)}`, 'DELETE', 'watchlist.remove', '', { 'Idempotency-Key': mutationId ?? crypto.randomUUID() }, requireAccountScope());
 }
 
 export type ExtendedProfile = ConnectedExtendedProfileResponse['data']['profile'];
@@ -301,14 +350,14 @@ export async function editableExtendedProfile(wallet: string, signal?: AbortSign
   }
 }
 async function fetchResponse(url: string, signal?: AbortSignal) { return fetch(url, { signal, cache: 'no-store', credentials: 'omit' }); }
-export function saveExtendedProfile(wallet: string, body: ExtendedProfileBody) { return sessionAccountWrite<ConnectedExtendedProfileResponse>(`/v3/profiles/${normalizeAddress(wallet)}`, 'PATCH', 'profile.update', JSON.stringify(body), { 'If-Match': `"${body.expectedRevision}"`, 'Idempotency-Key': crypto.randomUUID() }, requireAccount(wallet)); }
+export function saveExtendedProfile(wallet: string, body: ExtendedProfileBody) { return sessionAccountWrite<ConnectedExtendedProfileResponse>(`/v3/profiles/${normalizeAddress(wallet)}`, 'PATCH', 'profile.update', JSON.stringify(body), { 'If-Match': `"${body.expectedRevision}"`, 'Idempotency-Key': crypto.randomUUID() }, requireAccountScope(wallet)); }
 export interface AccountAsset {assetId:string;ownerWallet:string;sha256:string;mediaType:string;bytes:number;state:'uploading'|'quarantined'|'rejected'|'approved';publicUrl:string|null}
-export function uploadAccountAsset(wallet:string,id:string,file:File) { return accountRequest<AccountAsset>(gatewayUrl(`/v2/accounts/${normalizeAddress(wallet)}/assets/${id}`), {method:'PUT',headers:{'Content-Type':file.type,'Idempotency-Key':id},body:file}, requireAccount(wallet)); }
-export function readAccountAsset(wallet:string,id:string) { return accountRequest<AccountAsset>(gatewayUrl(`/v2/accounts/${normalizeAddress(wallet)}/assets/${id}`),{},requireAccount(wallet)); }
+export function uploadAccountAsset(wallet:string,id:string,file:File) { return accountRequest<AccountAsset>(gatewayUrl(`/v2/accounts/${normalizeAddress(wallet)}/assets/${id}`), {method:'PUT',headers:{'Content-Type':file.type,'Idempotency-Key':id},body:file}, requireAccountScope(wallet)); }
+export function readAccountAsset(wallet:string,id:string) { return accountRequest<AccountAsset>(gatewayUrl(`/v2/accounts/${normalizeAddress(wallet)}/assets/${id}`),{},requireAccountScope(wallet)); }
 export type AccountPreferences = ConnectedExtendedPreferencesResponse['data']['preferences'];
 export type Consent = ConnectedExtendedPreferencesResponse['data']['consents'][number];
 export function readPreferences() { return accountRequest<ConnectedExtendedPreferencesResponse>(gatewayUrl('/v3/me/preferences')); }
-export function savePreferences(body:ConnectedExtendedPreferencesBody) { return sessionAccountWrite<ConnectedExtendedPreferencesResponse>('/v3/me/preferences', 'PATCH', 'preferences.update', JSON.stringify(body), { 'If-Match': `"${body.expectedRevision}"`, 'Idempotency-Key': crypto.randomUUID() }, requireAccount()); }
+export function savePreferences(body:ConnectedExtendedPreferencesBody) { return sessionAccountWrite<ConnectedExtendedPreferencesResponse>('/v3/me/preferences', 'PATCH', 'preferences.update', JSON.stringify(body), { 'If-Match': `"${body.expectedRevision}"`, 'Idempotency-Key': crypto.randomUUID() }, requireAccountScope()); }
 export interface SourceWatermark {chainId:string;height:string;blockHash:string;projectionRevision:string;observedAt:string;integrity:string}
 export interface TrackedPosition {positionId:string;chainId:string;wallet:string;tokenAddress:string;balanceRaw:string;knownQuantityRaw:string;unknownQuantityRaw:string;knownRemainingCostUsdlRaw:string;remainingCostUsdlRaw:string|null;realizedPnlRaw:string|null;knownRealizedSubtotalUsdlRaw:string;unrealizedPnlRaw:string|null;basisQuality:string;realizedBasisQuality:string;pricingQuality:string;markPrice:{baseAsset:{decimals:number|null};source:{observedAt:string}}|null;sourceWatermark:SourceWatermark}
 export interface TrackedSummary {wallet:string;pricedSubtotalUsdlRaw:string;completeValueUsdlRaw:string|null;realizedPnlRaw:string|null;knownRealizedSubtotalUsdlRaw:string;basisQuality:string;pricingQuality:string;unpricedAssetCount:number;positionCount:number;snapshotId:string;watermark:SourceWatermark}
@@ -325,15 +374,15 @@ export function isPortfolioPending(value: TrackedPortfolio): boolean {
 }
 /** The one query every reader of the owner's first portfolio page uses, so mounted readers share a single request. */
 export const portfolioQuery: { readonly name: string; readonly selection: readonly string[] } = Object.freeze({ name: 'portfolio', selection: Object.freeze(['']) });
-export function readPortfolio(cursor?:string) {const q=new URLSearchParams({limit:'50'});if(cursor)q.set('cursor',cursor);const scope=requireAccount();return accountRequest<TrackedPortfolio>(pnlApiUrl(`/v3/me/portfolio?${q}`),{},scope).then(value=>{assertAccount(scope);if(value.data.summary.wallet.toLowerCase()!==scope.session.wallet.toLowerCase()||value.data.positions.length>50||value.data.positions.some(row=>row.wallet.toLowerCase()!==scope.session.wallet.toLowerCase()||row.chainId!=='125'))throw new Error('Portfolio ownership or page bound mismatch');if(isPortfolioPending(value)){if(cursor||value.data.next)throw new Error('Portfolio ownership or page bound mismatch');return value;}uint256Revision(value.data.summary.watermark.projectionRevision);for(const row of value.data.positions){normalizeAddress(row.tokenAddress);for(const amount of [row.balanceRaw,row.knownRemainingCostUsdlRaw])rawInteger(amount);for(const amount of [row.remainingCostUsdlRaw,row.realizedPnlRaw,row.unrealizedPnlRaw])if(amount!==null)rawInteger(amount,true);}return value;});}
+export function readPortfolio(cursor?:string) {const q=new URLSearchParams({limit:'50'});if(cursor)q.set('cursor',cursor);const scope=requireAccountScope();return accountRequest<TrackedPortfolio>(pnlApiUrl(`/v3/me/portfolio?${q}`),{},scope).then(value=>{assertAccountScope(scope);if(value.data.summary.wallet.toLowerCase()!==scope.session.wallet.toLowerCase()||value.data.positions.length>50||value.data.positions.some(row=>row.wallet.toLowerCase()!==scope.session.wallet.toLowerCase()||row.chainId!=='125'))throw new Error('Portfolio ownership or page bound mismatch');if(isPortfolioPending(value)){if(cursor||value.data.next)throw new Error('Portfolio ownership or page bound mismatch');return value;}uint256Revision(value.data.summary.watermark.projectionRevision);for(const row of value.data.positions){normalizeAddress(row.tokenAddress);for(const amount of [row.balanceRaw,row.knownRemainingCostUsdlRaw])rawInteger(amount);for(const amount of [row.remainingCostUsdlRaw,row.realizedPnlRaw,row.unrealizedPnlRaw])if(amount!==null)rawInteger(amount,true);}return value;});}
 export interface UtcInterval {from:string;to:string;interval:'1h'|'1d'}
 export interface IntervalEntry {start:string;end:string;grossProceedsUsdlRaw:string;knownAllocatedBasisUsdlRaw:string;knownNetGainUsdlRaw:string;unknownProceedsUsdlRaw:string;realizedPnlUsdlRaw:string|null;tradeCount:number;saleCount:number;fees:{asset:{address:string|null;decimals:number|null};amountRaw:string}[];gasPaxRaw:string;accountingComplete:boolean}
 export type IntervalSeries = ConnectedL16IntervalSeries;
 export function readInterval(interval:UtcInterval) {
  const from=Date.parse(interval.from),to=Date.parse(interval.to);
  if(!Number.isFinite(from)||!Number.isFinite(to)||from>=to||new Date(from).toISOString()!==interval.from||new Date(to).toISOString()!==interval.to||!['1h','1d'].includes(interval.interval))throw new Error('Pick a valid date range');
- const scope=requireAccount();return accountRequest<IntervalSeries>(pnlApiUrl(`/v3/me/pnl/history?${new URLSearchParams({...interval,limit:'1000'})}`),{},scope).then(value=>{
-  assertAccount(scope);if(value.wallet.toLowerCase()!==scope.session.wallet.toLowerCase()||value.entries.length>1000)throw new Error('History ownership or page bound mismatch');
+ const scope=requireAccountScope();return accountRequest<IntervalSeries>(pnlApiUrl(`/v3/me/pnl/history?${new URLSearchParams({...interval,limit:'1000'})}`),{},scope).then(value=>{
+  assertAccountScope(scope);if(value.wallet.toLowerCase()!==scope.session.wallet.toLowerCase()||value.entries.length>1000)throw new Error('History ownership or page bound mismatch');
   for(const row of value.entries){if(Date.parse(row.start)<from||Date.parse(row.end)>to||!Number.isFinite(Date.parse(row.start))||!Number.isFinite(Date.parse(row.end))||Date.parse(row.end)<=Date.parse(row.start))throw new Error('History row is outside the selected UTC interval');}
   return value;
  });
@@ -342,4 +391,4 @@ export interface ExportJob {id:string;state:string;manifest?:{snapshotId:string;
 export function requestExport(snapshotId:string,mutationId:string) {return accountRequest<ExportJob>(pnlApiUrl('/v2/me/portfolio/exports'),{method:'POST',headers:{'Idempotency-Key':mutationId},body:JSON.stringify({snapshotId,format:'csv'})});}
 export function readExport(id:string) {return accountRequest<ExportJob>(pnlApiUrl(`/v2/me/portfolio/exports/${encodeURIComponent(id)}`));}
 
-export async function downloadExport(id:string) {const scope=requireAccount();const response=await fetch(pnlApiUrl(`/v2/me/portfolio/exports/${encodeURIComponent(id)}/download`),{headers:{Authorization:`Bearer ${scope.accessToken}`},signal:scope.signal,credentials:'omit',cache:'no-store'});if(!response.ok)await decode(response);const blob=await response.blob();assertAccount(scope);return blob;}
+export async function downloadExport(id:string) {const scope=requireAccount();const response=await fetch(pnlApiUrl(`/v2/me/portfolio/exports/${encodeURIComponent(id)}/download`),{headers:{Authorization:`Bearer ${scope.accessToken}`},signal:scope.signal,credentials:'omit',cache:'no-store'});if(!response.ok)await decode(response);const blob=await response.blob();assertAccountScope(scope);return blob;}

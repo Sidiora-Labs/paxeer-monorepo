@@ -41,6 +41,7 @@ export function WalletRuntimeProvider({ children, authority }: { children: React
   const selectedSession = isConnected && sessions.cacheReady && session && session.account.toLowerCase() === address?.toLowerCase() && session.chainId === chainId && session.connectorId === connector?.id ? session : null;
   const [wallet, setWallet] = useState<PaxeerWallet>();
   const [identity, setIdentity] = useState<BrowserIdentitySession>();
+  const [selectionChanged, setSelectionChanged] = useState(false);
   const [providerError, setProviderError] = useState<string>();
   const activeProvider = useRef<unknown>(undefined);
   // Keep the account observer and cache barrier mounted across sign-in and navigation.
@@ -84,6 +85,7 @@ export function WalletRuntimeProvider({ children, authority }: { children: React
   }, [active, sessions, queryClient]);
   useEffect(() => {
     let cancelled = false, detach: (() => void) | undefined;
+    setSelectionChanged(false);
     setWallet(undefined); activeProvider.current = undefined;
     sessions.disconnect();
     if (!isConnected || isReconnecting || !address || !connector || !chainId) return;
@@ -98,7 +100,11 @@ export function WalletRuntimeProvider({ children, authority }: { children: React
       const actualChain = Number(await provider.request({ method: 'eth_chainId' }));
       if (cancelled) return;
       sessions.assertConnecting(initializationEpoch, selectedAddress, selectedChain, cancellationEpoch);
-      if (actualChain !== selectedChain || accounts[0]?.toLowerCase() !== selectedAddress.toLowerCase()) throw new Error('Wallet selection changed during initialization');
+      if (actualChain !== selectedChain || accounts[0]?.toLowerCase() !== selectedAddress.toLowerCase()) {
+        // A confirmed mismatch is distinct from an unavailable SDK or provider.
+        setSelectionChanged(true);
+        throw new Error('Wallet selection changed during initialization');
+      }
       sessions.select(connector.id, connector.type === 'walletConnect' ? 'walletConnect' : 'injected', selectedAddress, selectedChain, connectors.map(item => item.id));
       activeProvider.current = provider; setWallet(signer); setProviderError(undefined);
     }).catch(error => { if (!cancelled) { sessions.disconnect(); setWallet(undefined); setProviderError(reportUserFacingError(error, 'Could not connect your wallet, try again', 'wallet-connect')); } });
@@ -120,7 +126,7 @@ export function WalletRuntimeProvider({ children, authority }: { children: React
   };
   return (
     <Context.Provider value={value}>
-      <AccountRecoveryProvider sessions={sessions} signer={value.wallet} failed={!value.wallet && !!providerError}>
+      <AccountRecoveryProvider sessions={sessions} signer={value.wallet} selectionChanged={selectionChanged}>
         {children}
       </AccountRecoveryProvider>
     </Context.Provider>

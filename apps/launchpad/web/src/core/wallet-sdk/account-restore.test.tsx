@@ -8,7 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cookieStorage, createConfig, createStorage, http, WagmiProvider } from 'wagmi';
 import { injected } from 'wagmi/connectors';
 import { paxeer } from '@/core/wagmi-config';
-import { accountRequest, accountSession, clearAccountSession, watchlistPage, signOutAccount, refreshAccountSession } from '@/widgets/profile/account-transport';
+import { accountRequest, accountSession, requireAccount, clearAccountSession, watchlistPage, signOutAccount, refreshAccountSession } from '@/widgets/profile/account-transport';
 import { windowInterval } from '@/widgets/profile/portfolio-transport';
 import { usePrivateAccountQuery } from '@/widgets/profile/use-private-account-query';
 import { PrincipalCacheBarrier } from '@/ui/providers/query-provider';
@@ -386,4 +386,98 @@ it('keeps an installed session through unchanged account and chain events', asyn
   });
   expect(accountSession()?.session.wallet).toBe(wallet);
   expect(calls).toEqual(['/v2/auth/sessions:refresh']);
+});
+
+describe.each(['injected', 'embedded'])('%s suspended document', kind => {
+  it.each([200, 401, 503])('shares one refresh after sleeping through expiry (%i)', async status => {
+    cookies();
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>(resolve => { finish = resolve; });
+    await mount(kind === 'embedded', () => calls.length === 1 ? reply() : pending);
+    const original = accountSession()!;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1_200_000);
+    try {
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+        window.dispatchEvent(new Event('online'));
+      });
+      expect(() => requireAccount()).toThrow('AUTH_EXPIRED');
+      const read = watchlistPage().catch(error => error);
+      expect(calls).toEqual(['/v2/auth/sessions:refresh', '/v2/auth/sessions:refresh']);
+      await act(async () => {
+        finish(status === 200 ? reply() : new Response(null, { status }));
+        await read;
+      });
+      if (status === 401) {
+        expect(accountSession()).toBeNull();
+        expect(document.body.textContent).toContain('Sign in');
+      } else {
+        expect(accountSession()).toBe(original);
+        expect(original.signal.aborted).toBe(false);
+        expect(document.querySelector('[data-account-avatar]')).toBeTruthy();
+        if (status === 200) expect(await read).toMatchObject({ data: { items: [] } });
+        else expect(await read).toMatchObject({ status: 503 });
+      }
+      expect(sign).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});
+
+it('keeps in-flight reads alive when a second tab rotates the same session', async () => {
+  cookies();
+  await mount(false);
+  const original = accountSession()!;
+  const channel = new BroadcastChannel('incipio-access-' + original.session.sessionId);
+  try {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>(resolve => { finish = resolve; });
+    const request = vi.fn().mockReturnValueOnce(pending).mockResolvedValueOnce(Response.json({ ok: true }));
+    vi.stubGlobal('fetch', request);
+    const read = accountRequest('https://launchpad.test/v1/me/watchlist');
+    await act(async () => {
+      channel.postMessage({ session: original.session, accessToken: 'rotated' });
+      await vi.waitFor(() => expect(original.accessToken).toBe('rotated'));
+    });
+    finish(new Response(null, { status: 401 }));
+    await expect(read).resolves.toEqual({ ok: true });
+    expect(accountSession()).toBe(original);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[1]![1].headers.get('Authorization')).toBe('Bearer rotated');
+  } finally {
+    channel.close();
+  }
+});
+
+it('retries a transient renewal failure without waiting for another focus', async () => {
+  cookies();
+  await mount(false, () => calls.length === 2 ? new Response(null, { status: 503 }) : reply());
+  const scope = accountSession()!;
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(Date.now() + 1_200_000);
+    await act(async () => {
+      await expect(watchlistPage()).rejects.toMatchObject({ status: 503 });
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(calls).toEqual(Array(3).fill('/v2/auth/sessions:refresh'));
+    expect(requireAccount()).toBe(scope);
+    expect(sign).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('does not discard the session on a transient signer initialization error', async () => {
+  cookies();
+  let count = 0;
+  accounts = async () => {
+    if (++count > 2) throw new Error('Provider suspended');
+    return [wallet];
+  };
+  await mount(false);
+  expect(count).toBeGreaterThan(2);
+  expect(accountSession()?.session.wallet).toBe(wallet);
+  expect(sign).not.toHaveBeenCalled();
 });
