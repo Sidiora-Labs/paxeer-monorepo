@@ -8,7 +8,7 @@ import { useAccount, useConnect, useDisconnect, useSwitchChain, type Connector }
 import { Button, NoticeBar } from '@/ui/primitives';
 import { Sheet } from '@/ui/primitives';
 import { shortAddress } from '@/utils/format';
-import { afterAuthModalClose, useAuthModal } from './auth-modal-store';
+import { afterAuthModalClose, beginWalletAttempt, finishWalletAttempt, publishWalletSelection, takeWalletSelection, useAuthModal } from './auth-modal-store';
 import { useWalletRuntime } from '@/core/wallet-sdk/runtime';
 import { connectorProvider, PaxeerWallet } from '@/core/wallet-sdk/client';
 import { BROWSER_WALLET_NAME, detectInjectedWallet, type InjectedPresence } from '@/core/wallet-sdk/injected-detection';
@@ -47,6 +47,14 @@ function prepareLogin(signer: PaxeerWallet, account: ReturnType<typeof getAddres
   ]);
 }
 
+export interface WalletSelection {
+  signer: PaxeerWallet;
+  account: ReturnType<typeof getAddress>;
+  ready: ReturnType<typeof prepareLogin>;
+  epoch: number;
+  signal: AbortSignal;
+}
+
 type Step = 'connect' | 'network' | 'sign';
 
 /**
@@ -63,7 +71,7 @@ export default function SignInModal() {
 }
 
 function SignInDialog() {
-  const { open, reason, connectOnly, close, openModal } = useAuthModal();
+  const { open, reason, connectOnly, selection, signing, close, openModal } = useAuthModal();
   const { connectors, connectAsync, status: connectStatus } = useConnect();
   const { address, isConnected, chainId, connector: activeConnector, status: accountStatus } = useAccount();
   const { disconnectAsync } = useDisconnect();
@@ -100,22 +108,13 @@ function SignInDialog() {
   const [showMore, setShowMore] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selection, setSelection] = useState<{
-    signer: PaxeerWallet;
-    account: ReturnType<typeof getAddress>;
-    ready: ReturnType<typeof prepareLogin>;
-    epoch: number;
-  }>();
   const operation = useRef(false);
   const epoch = useRef(0);
   const [combined, setCombined] = useState<Awaited<ReturnType<typeof connectLogin>>>();
-  const connecting = useRef<AbortController | null>(null);
 
   useEffect(() => {
     epoch.current++;
     setCombined(undefined);
-    connecting.current?.abort();
-    setSelection(undefined);
     if (!open) return;
     setError(null); setShowMore(false);
     setRecentId(readRecentConnectorId());
@@ -187,43 +186,45 @@ function SignInDialog() {
   const probing = (connector: Connector) => connector.type === 'injected' && injectedPresence[connector.uid]?.present !== true;
   const primary = choices.slice(0, PRIMARY_ROWS);
   const extra = choices.slice(PRIMARY_ROWS);
-  const busy = !!selection || authenticating || pending !== null || connectStatus === 'pending' || accountStatus === 'connecting' || accountStatus === 'reconnecting';
+  const busy = signing || !!selection || authenticating || pending !== null || connectStatus === 'pending' || accountStatus === 'connecting' || accountStatus === 'reconnecting';
   const step: Step = !isConnected || !address ? 'connect' : chainId !== 125 ? 'network' : 'sign';
 
-  const guardedClose = useCallback(() => { if (!operation.current) close(); }, [close]);
+  const guardedClose = useCallback(() => { if (!operation.current || signing) close(); }, [close, signing]);
 
   const connectWallet = async (connector: Connector) => {
     if (operation.current || busy || probing(connector)) return;
     operation.current = true;
     const version = epoch.current;
+    const signal = beginWalletAttempt();
+    let handedOff = false;
     setPending(connector.uid); setError(null);
     try {
       const provider = await connectorProvider(connector);
-      const controller = new AbortController();
-      connecting.current = controller;
+      if (signal.aborted) return;
       const login = !connectOnly && connector.type === 'injected'
-        ? await connectLogin(provider, controller.signal)
+        ? await connectLogin(provider, signal)
         : undefined;
-      if (version !== epoch.current) return;
+      if (signal.aborted || version !== epoch.current) return;
       // Bind the authorized account without opening wagmi's permission picker again.
       const options = login ? { connector, isReconnecting: true } : { connector };
       const result = await measureWalletOperation('connector.connect', `connector:${connector.id}`, () => connectAsync(options));
       const connected = result.accounts[0];
       if (connected) afterAuthModalClose(() => notifyWalletConnected(connected));
+      if (signal.aborted || version !== epoch.current) return;
       if (login?.signature && result.chainId === 125 && result.accounts[0] === login.account) setCombined(login);
-      if (version !== epoch.current) return;
       if (!connectOnly && !login?.signature && result.chainId === 125 && result.accounts[0]) {
         const account = getAddress(result.accounts[0]);
         const signer = new PaxeerWallet(provider);
         // Start both reads while the runtime binds the selected connector.
-        const ready = prepareLogin(signer, account, controller.signal);
+        const ready = prepareLogin(signer, account, signal);
         void ready.catch(() => {}); // consumed once the runtime is ready
-        setSelection({ signer, account, ready, epoch: accountEpoch() });
+        handedOff = true;
+        publishWalletSelection({ signer, account, ready, epoch: accountEpoch(), signal });
       }
       rememberConnector(connector.id); setRecentId(connector.id);
       setError(result.chainId === 125 ? null : 'Your wallet is on another network. Switch to Paxeer to continue');
     } catch (failure: unknown) {
-      if (version !== epoch.current) return;
+      if (signal.aborted || version !== epoch.current) return;
       runtime.clearSigningAccess();
       const notFound = failure instanceof Error && (failure.message === 'ProviderNotFound' || failure.name === 'ProviderNotFoundError');
       const code = typeof failure === 'object' && failure !== null && 'code' in failure ? (failure as { code?: unknown }).code : undefined;
@@ -231,7 +232,10 @@ function SignInDialog() {
       setError(notFound ? `${displayName(connector)} isn't installed in this browser`
         : rejected ? CONNECTION_CANCELLED
         : CONNECTION_FAILED);
-    } finally { operation.current = false; setPending(null); }
+    } finally {
+      operation.current = false; setPending(null);
+      if (!handedOff) finishWalletAttempt(signal);
+    }
   };
 
   const switchNetwork = async () => {
@@ -253,7 +257,7 @@ function SignInDialog() {
     finally { operation.current = false; setPending(null); }
   };
 
-  const signIn = useCallback(async (selected?: typeof selection) => {
+  const signIn = useCallback(async (selected?: WalletSelection) => {
     const signer = runtime.wallet;
     if (operation.current || !address || chainId !== 125) return;
     if (!signer || !runtime.session) { setError(WALLET_NOT_READY); return; }
@@ -264,26 +268,27 @@ function SignInDialog() {
     }
     operation.current = true;
     const version = epoch.current;
+    const current = () => version === epoch.current && !selected?.signal.aborted;
     setPending('sign'); setError(null);
     const expectedEpoch = accountEpoch();
     try {
       const scope = runtime.sessions.capture();
       const [challenge, kind, { WalletLogin, LOGIN_STATEMENTS }] = await (selected?.ready ?? prepareLogin(signer, account, scope.signal));
       runtime.sessions.assertCurrent(scope, true);
-      if (version !== epoch.current || expectedEpoch !== accountEpoch() || scope.account !== account) throw new Error('Wallet changed.');
+      if (!current() || expectedEpoch !== accountEpoch() || scope.account !== account) throw new Error('Wallet changed.');
       const login = new WalletLogin(runtime.sessions, signer);
       // The user chose this wallet for login. The wallet displays the validated
       // message and collects the signature, including on an explicit retry.
       const proof = await login.sign(challenge, window.location.origin, LOGIN_STATEMENTS,
-        async review => review.account === account && version === epoch.current && expectedEpoch === accountEpoch());
-      if (version !== epoch.current || expectedEpoch !== accountEpoch()) throw new Error('Wallet changed.');
+        async review => review.account === account && current() && expectedEpoch === accountEpoch());
+      if (!current() || expectedEpoch !== accountEpoch()) throw new Error('Wallet changed.');
       const result = await login.verify(proof, (signed, signal) => loginProof(signed.challengeId, account, signed.signature, kind, signal));
-      if (version !== epoch.current || result.data.session.wallet.toLowerCase() !== account.toLowerCase()) throw new Error('Wallet changed.');
+      if (!current() || result.data.session.wallet.toLowerCase() !== account.toLowerCase()) throw new Error('Wallet changed.');
       installAccountSession(result.data.session, result.data.accessToken, expectedEpoch, signer);
     } catch (failure) {
       const refused = (failure instanceof Error && /rejected|denied|declined/i.test(failure.message)) ||
         (typeof failure === 'object' && failure !== null && 'code' in failure && failure.code === 4001);
-      if (version === epoch.current) setError(refused ? 'Signature refused. Try again' : "Couldn't sign in. Try again");
+      if (current()) setError(refused ? 'Signature refused. Try again' : "Couldn't sign in. Try again");
     } finally {
       operation.current = false; setPending(null);
     }
@@ -292,12 +297,11 @@ function SignInDialog() {
   useEffect(() => {
     if (!open || !selection) return;
     if (connectOnly || embedded || !address || chainId !== 125 || getAddress(address) !== selection.account) {
-      setSelection(undefined);
+      finishWalletAttempt(selection.signal);
       return;
     }
     if (!runtime.wallet || !runtime.session) return;
-    setSelection(undefined);
-    void signIn(selection);
+    if (takeWalletSelection(selection)) void signIn(selection).finally(() => finishWalletAttempt(selection.signal));
   }, [open, selection, connectOnly, embedded, address, chainId, runtime, signIn]);
 
   const connectedRow = address ? (
