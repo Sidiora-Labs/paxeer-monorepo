@@ -103,13 +103,13 @@ describe('profile page notice against a failing pnl-tracker origin', () => {
       </ProfileIssuesProvider>,
     );
     await waitFor(() => view.container.querySelector('[data-profile-notice]') !== null && view.container.textContent!.includes('Top trades'));
-    await waitFor(() => (view.container.querySelector('[data-profile-notice]')?.textContent ?? '').includes('Top trades'));
+    await waitFor(() => (view.container.querySelector('[data-profile-notice]')?.textContent ?? '').includes('Top trades') && !!view.container.querySelector('[data-chart-placeholder]'));
     const notices = view.container.querySelectorAll('[data-profile-notice]');
     expect(notices).toHaveLength(1);
     const notice = notices[0].textContent ?? '';
     expect(notice).toContain("Some of this profile didn't load");
     expect(notice).toContain(plainCopy.server);
-    expect(notice).toContain('Portfolio value, PnL and Top trades');
+    for (const label of ['Portfolio value', 'Portfolio chart', 'PnL', 'Top trades']) expect(notice).toContain(label);
     expect(view.container.querySelectorAll('[role="alert"]')).toHaveLength(0);
     expect(view.container.querySelectorAll('.text-danger')).toHaveLength(0);
     expect(view.container.textContent).not.toMatch(/unavailable right now|INTERNAL|status 500/);

@@ -284,13 +284,12 @@ func derive(p Position, display bool) (Position, *big.Int, error) {
 	}
 	// IF_PRICE uses whole units. An explicitly raw display ratio already
 	// yields raw USDL when multiplied by balance, even without token metadata.
-	scaledNumerator := new(big.Int).Mul(b, n)
-	scaledDenominator := d
-	if !rawReserve {
-		scaledNumerator.Mul(scaledNumerator, big.NewInt(1_000_000))
-		scaledDenominator = new(big.Int).Mul(d, new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(*m.BaseAsset.Decimals)), nil))
+	var v *big.Int
+	if rawReserve {
+		v = new(big.Int).Quo(new(big.Int).Mul(b, n), d)
+	} else {
+		v = displayValue(b, n, d, *m.BaseAsset.Decimals)
 	}
-	v := new(big.Int).Quo(scaledNumerator, scaledDenominator)
 	if len(v.String()) > 156 {
 		return p, nil, ErrInvalid
 	}
@@ -434,4 +433,11 @@ func Limit(n int) (int, error) {
 		return 0, fmt.Errorf("%w: page size", ErrInvalid)
 	}
 	return n, nil
+}
+
+func displayValue(balance, numerator, denominator *big.Int, decimals int) *big.Int {
+	n := new(big.Int).Mul(balance, numerator)
+	n.Mul(n, big.NewInt(1_000_000))
+	d := new(big.Int).Mul(denominator, new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(decimals)), nil))
+	return n.Quo(n, d)
 }

@@ -57,6 +57,7 @@ function failure(code: string, retryable: boolean) {
 }
 
 const pnl = await serve(url => {
+  if (url.endsWith('/portfolio/history')) return { status: 200, body: { wallet, items: [] } };
   if (url.startsWith(`/v3/wallets/${wallet}/portfolio`)) return { status: 200, body: portfolio(wallet, [position(tokenA, '5', '100')]) };
   if (url.startsWith(`/v3/wallets/${other}/portfolio`)) return { status: 200, body: portfolio(wallet, []) };
   if (url.startsWith(`/v3/wallets/${unenrolled}/portfolio`)) return { status: 404, body: failure('NOT_FOUND', false) };
@@ -76,13 +77,21 @@ describe('portfolio window math', () => {
     expect(transport.windowInterval('1M', now)).toEqual({ from: '2026-09-14T00:00:00.000Z', to: '2026-10-14T00:00:00.000Z', interval: '1d' });
   });
 
-  it('orders the series, prefers the complete value and falls back to the priced subtotal', () => {
-    const entry = (time: string, complete: string | null, priced: string) => ({ time, completeValueUsdlRaw: complete, pricedSubtotalUsdlRaw: priced, basisQuality: 'complete' as const, knownRealizedSubtotalUsdlRaw: '0', unpricedAssetCount: complete === null ? 1 : 0, watermark: { ...watermark, chainId: '125' as const, integrity: 'healthy' as const } });
-    const points = transport.seriesPoints({ requestId: 'r', generatedAt: '2026-10-13T00:00:00.000Z', nextCursor: null, quality: 'partial', revision: '7', watermark: null, data: { items: [entry('2026-10-13T02:00:00.000Z', null, '900'), entry('2026-10-13T01:00:00.000Z', '1000', '1000')] } });
-    expect(points).toEqual([
-      { time: '2026-10-13T01:00:00.000Z', valueRaw: 1000n, complete: true },
-      { time: '2026-10-13T02:00:00.000Z', valueRaw: 900n, complete: false },
+  it('preserves fill order within a second and carries the opening mark into quiet ranges', () => {
+    const sample = (day: number, value: string, partial = false) => ({
+      time: new Date(Date.UTC(2026, 9, day)).toISOString(), pricedSubtotalUsdlRaw: value, completeValueUsdlRaw: partial ? null : value,
+    });
+    const items = [sample(1, '100'), sample(10, '200'), sample(10, '300'), sample(14, '150', true)];
+    const day = transport.seriesPoints(items, '1D');
+    expect(day).toEqual([
+      { time: sample(13, '300').time, valueRaw: 300n, complete: true },
+      { time: items[3].time, valueRaw: 150n, complete: false },
     ]);
+    const week = transport.seriesPoints(items, '1W');
+    expect(week[0].time).toBe(sample(7, '100').time);
+    expect(week.map(point => point.valueRaw)).toEqual([100n, 200n, 300n, 150n]);
+    expect(transport.seriesPoints(items, '1M')[0].time).toBe(items[0].time);
+    expect(transport.seriesPoints([], '1D')).toEqual([]);
   });
 
   it('computes delta as last minus first bucket with sign tone', () => {
@@ -167,8 +176,9 @@ describe('pnl-tracker reads against a real HTTP origin', () => {
     expect(transport.portfolioIssue({ state: 'loading' }, true)).toBeNull();
   });
 
-  it('marks visitor history as unsupported without a request', () => {
-    expect(transport.noPublicHistory).toMatchObject({ state: 'unsupported', status: null, operation: transport.historyOperation });
+  it('reads public history for the requested wallet only', async () => {
+    await expect(transport.readValueHistory(wallet)).resolves.toEqual({ wallet, items: [] });
+    await expect(transport.readValueHistory(other)).rejects.toThrow('Invalid portfolio history');
   });
 });
 

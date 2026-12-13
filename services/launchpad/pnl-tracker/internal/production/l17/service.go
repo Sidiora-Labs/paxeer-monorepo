@@ -30,6 +30,7 @@ var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89a
 func validUUID(s string) bool { return uuidPattern.MatchString(s) }
 
 type Service struct {
+	Series           *SeriesCache
 	TransferHoldings bool
 	Recovery         *BasisRecovery
 	Repository       Repository

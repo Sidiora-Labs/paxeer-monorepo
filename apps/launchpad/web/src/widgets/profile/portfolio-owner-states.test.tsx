@@ -2,7 +2,7 @@ import { assertControlEdges } from '@/core/app-foundation/control-edges.test-sup
 /**
  * The signed-in owner's portfolio reads go to the production pnl-tracker
  * routes behind identity + enrollment (core/pnl-tracker/internal/app/app.go:
- * GET /v3/me/portfolio, GET /v2/me/portfolio/history; l16 EnrollmentMiddleware).
+ * GET /v3/me/portfolio, GET /v3/wallets/{wallet}/portfolio/history; l16 EnrollmentMiddleware).
  * These suites run the real widgets with a real wagmi connection and a real
  * account session against a local HTTP origin that answers the way those
  * handlers do: 200 with the l17 v3 body, 403 (plain text) when the sign-in
@@ -61,7 +61,6 @@ const portfolio: ConnectedPortfolioV3Response = {
   version: 3, algorithm: 'proportional_floor_v1', decimals: 6, quoteAsset: 'USDL', positionErrors: { [closed.positionId]: ['current_valuation_unavailable'] },
   data: { positions: [held, closed], summary: { wallet: me, pricedSubtotalUsdlRaw: '3000000', completeValueUsdlRaw: '3000000', realizedPnlRaw: '-800000', knownRealizedSubtotalUsdlRaw: '-800000', basisQuality: 'complete', pricingQuality: 'priced', unpricedAssetCount: 0, positionCount: 2, snapshotId: '0b7f3f4e-7a52-4c1b-9d55-5b6f1e0c2a11', watermark } },
 };
-const history = { requestId: 'AAAAAAAAAAAAAAAAAAAAAA', generatedAt: '2026-10-13T09:00:00.000Z', nextCursor: null, quality: 'complete', revision: '3', watermark, data: { items: [] } };
 const notFound = { code: 'NOT_FOUND', message: 'Portfolio request unavailable', requestId: 'AAAAAAAAAAAAAAAAAAAAAA', retryable: false, fieldErrors: [], details: null, retryAfterMs: null };
 
 interface Seen { method: string; url: string; headers: IncomingMessage['headers'] }
@@ -74,7 +73,11 @@ const server = createServer((request, response) => {
   const text = (status: number, body: string) => { response.statusCode = status; response.setHeader('Content-Type', 'text/plain; charset=utf-8'); response.end(`${body}\n`); };
   const json = (status: number, body: unknown) => { response.statusCode = status; response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(body)); };
   if (method === 'OPTIONS') { response.setHeader('Access-Control-Allow-Headers', '*'); response.statusCode = 204; response.end(); return; }
-  const isOwnerRoute = url.startsWith('/v3/me/portfolio') || url.startsWith('/v2/me/portfolio/history');
+  if (url === `/v3/wallets/${me}/portfolio/history`) return json(200, { wallet: me, items: [
+    { time: '2026-10-13T08:30:00Z', pricedSubtotalUsdlRaw: '2000000', completeValueUsdlRaw: '2000000' },
+    { time: '2026-10-13T09:00:00Z', pricedSubtotalUsdlRaw: '3000000', completeValueUsdlRaw: '3000000' },
+  ] });
+  const isOwnerRoute = url.startsWith('/v3/me/portfolio');
   if (!isOwnerRoute) return json(404, { code: 'NOT_FOUND' });
   // l16 EnrollmentMiddleware answers with http.Error (plain text) before the handler runs.
   const token = request.headers.authorization;
@@ -83,7 +86,6 @@ const server = createServer((request, response) => {
   if (token === 'Bearer access-first-build' && url.startsWith('/v3/me/portfolio')) return json(404, notFound);
   if (token !== 'Bearer access-fresh' && token !== 'Bearer access-first-build') return text(401, 'owner identity required');
   if (url.startsWith('/v3/me/portfolio?')) return json(200, portfolio);
-  if (url.startsWith('/v2/me/portfolio/history?')) return json(200, history);
   return json(404, notFound);
 });
 const origin = await new Promise<string>(resolve => server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
@@ -164,6 +166,18 @@ describe('owner portfolio on the production routes', () => {
     expect(read?.headers.authorization).toBe('Bearer access-fresh');
     expect(read?.headers.cookie).toBeUndefined();
     expect(seen.some(entry => entry.url.startsWith('/users/') || entry.url.startsWith('/pnl/'))).toBe(false);
+    unmount(view);
+  });
+
+  it('uses the public chart without disclosing the account token', async () => {
+    signIn('access-fresh');
+    const view = mount(<PortfolioBlock wallet={me} isOwner />);
+    await waitFor(() => !!view.container.querySelector('svg[aria-label^="Portfolio value chart"]'));
+    expect(view.container.textContent).toContain('+$1.00');
+    const reads = seen.filter(row => row.url.endsWith('/portfolio/history'));
+    expect(reads).toHaveLength(1);
+    expect(reads[0].headers.authorization).toBeUndefined();
+    expect(reads[0].headers.cookie).toBeUndefined();
     unmount(view);
   });
 

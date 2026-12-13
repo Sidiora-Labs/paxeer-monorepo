@@ -961,7 +961,7 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	if err != nil {
 		return nil, err
 	}
-	portfolio := l17.Service{TransferHoldings: true, Recovery: l17.NewBasisRecovery(ctx, pool), Repository: repository, Authority: identity, Cache: &l17.RevisionCache{Client: rdb, TTL: 5 * time.Second}, CursorKey: key, ExportsDir: d.ExportsDirectory}
+	portfolio := l17.Service{Series: &l17.SeriesCache{}, TransferHoldings: true, Recovery: l17.NewBasisRecovery(ctx, pool), Repository: repository, Authority: identity, Cache: &l17.RevisionCache{Client: rdb, TTL: 5 * time.Second}, CursorKey: key, ExportsDir: d.ExportsDirectory}
 	creator, err := l18.NewIndexedCreator(ctx, rpc.Client(), pool, runtime.SourceStream, time.Now, d.RewardManifestDigest, d.RewardRuntimeHashes)
 	if err != nil {
 		return nil, err

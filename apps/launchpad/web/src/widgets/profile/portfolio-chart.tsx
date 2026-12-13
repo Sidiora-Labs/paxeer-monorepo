@@ -27,11 +27,16 @@ export interface ChartGeometry { line: string; area: string; coords: { x: number
  */
 export function chartGeometry(points: readonly SeriesPoint[], height: number): ChartGeometry {
   if (points.length === 0) return { line: '', area: '', coords: [] };
-  const values = points.map(point => Number(rawToDecimalString(point.valueRaw, 6)));
-  const min = Math.min(...values), max = Math.max(...values);
+  const values = points.map(point => point.valueRaw);
+  let min = values[0], max = values[0];
+  for (const value of values) {
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
   const span = max - min;
   const innerW = WIDTH - PAD_X * 2, innerH = height - PAD_Y * 2;
-  const y = (value: number) => (span === 0 ? PAD_Y + innerH / 2 : PAD_Y + innerH - ((value - min) / span) * innerH);
+  // Subtract in raw units first so small changes on large balances survive.
+  const y = (value: bigint) => PAD_Y + innerH * (span === 0n ? 0.5 : Number(max - value) / Number(span));
   const coords = values.length === 1
     ? [{ x: PAD_X, y: y(values[0]) }, { x: WIDTH - PAD_X, y: y(values[0]) }]
     : values.map((value, index) => ({ x: PAD_X + (index / (values.length - 1)) * innerW, y: y(value) }));
@@ -49,8 +54,13 @@ const fillClass: Record<DeltaTone, string> = {
   flat: 'fill-surface-2',
 };
 
+function exactUsd(raw: bigint): string {
+  const [whole, fraction = ''] = rawToDecimalString(raw, 6).split('.');
+  return `$${whole}.${fraction.padEnd(2, '0')}`;
+}
+
 function bucketLabel(iso: string): string {
-  return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC', hour12: false }) + ' UTC';
+  return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: 'UTC', hour12: false }) + ' UTC';
 }
 
 /** Inline SVG area chart of portfolio value: flat alpha fill under a sign-coloured line, hover readout, no axes. */
@@ -111,8 +121,8 @@ export function PortfolioChart({ points, tone, height = launchpadGeometry.chart.
         ) : null}
       </svg>
       {activePoint ? (
-        <p id={readoutId} role="status" className="pointer-events-none absolute left-2 top-2 rounded-sm bg-surface-3 px-2 py-1 text-xs font-semibold text-text">
-          <span data-numeric className="tabular-nums">{formatCompactUsd(activePoint.valueRaw, { raw: true })}</span>
+        <p id={readoutId} role="status" className="pointer-events-none absolute left-2 top-2 max-w-full break-words rounded-sm bg-surface-3 px-2 py-1 text-xs font-semibold text-text">
+          <span data-numeric className="tabular-nums">{exactUsd(activePoint.valueRaw)}</span>
           <span className="ml-2 text-text-faint">{bucketLabel(activePoint.time)}</span>
           {!activePoint.complete ? <span className="ml-2 text-warning">some prices missing</span> : null}
         </p>

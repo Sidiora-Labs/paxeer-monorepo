@@ -7596,5 +7596,67 @@
       "reason"
     ],
     "sha256": "b0a78966c6f7068262bb846671fc6c90f679c8176105b67198b2edb234403a7c"
+  },
+  {
+    "id": "production/l17/value_series.go:Service.valueSeries:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l17/value_series.go",
+    "function": "Service.valueSeries",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.portfolio_snapshots",
+      "indexer.indexer_committed_heads_v1"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "wallet",
+      "revision",
+      "chain_id",
+      "stream_id",
+      "block_hash",
+      "integrity"
+    ],
+    "sha256": "32c93925f6451072459aed153d74c1611bcca44f78f6fd62570e9391011f9b61"
+  },
+  {
+    "id": "production/l17/value_series.go:Service.valueSeries:2",
+    "file": "services/launchpad/pnl-tracker/internal/production/l17/value_series.go",
+    "function": "Service.valueSeries",
+    "call": 2,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_token_transfers_v1",
+      "indexer.indexer_canonical_creations_v1",
+      "indexer.pool_state_snapshots_v1",
+      "indexer.indexer_accounting_fills_v1",
+      "indexer.indexer_raw_logs_v1"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "payload",
+      "token",
+      "to_address",
+      "from_address",
+      "amount_raw",
+      "height",
+      "chain_id",
+      "pool",
+      "pool_id",
+      "virtual_reserve",
+      "real_reserve",
+      "token_reserve",
+      "block_number",
+      "log_index",
+      "data",
+      "transaction_hash",
+      "transaction_index",
+      "pool_address",
+      "topics"
+    ],
+    "sha256": "ebb3a7a61f8883afab60bfcacdaa9c2a820f3e97af16d9044976c73e1afda616"
   }
 ]

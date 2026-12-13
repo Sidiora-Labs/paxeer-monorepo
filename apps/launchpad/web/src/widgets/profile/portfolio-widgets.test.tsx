@@ -75,6 +75,12 @@ function failure(code: string, retryable: boolean) {
 }
 
 const pnl = await serve(url => {
+  if (url === `/v3/wallets/${missing}/portfolio/history`) return { status: 200, body: { wallet: missing, items: [] } };
+  if (url.endsWith('/portfolio/history')) return { status: 200, body: { wallet: trader, items: [
+    { time: '2026-10-09T12:00:00Z', pricedSubtotalUsdlRaw: '1200000000', completeValueUsdlRaw: '1200000000' },
+    { time: '2026-10-11T12:00:00Z', pricedSubtotalUsdlRaw: '1540000000', completeValueUsdlRaw: '1540000000' },
+    { time: '2026-10-13T00:00:00Z', pricedSubtotalUsdlRaw: '1843410000', completeValueUsdlRaw: '1843410000' },
+  ] } };
   if (url.startsWith(`/v3/wallets/${trader}/portfolio`)) return { status: 200, body: portfolio(trader, [position(trader, tokenA, '5000000000000000000', '0', '-750000'), position(trader, tokenB, '0', '2500000', null)], '1843410000', '-2500000') };
   if (url.startsWith(`/v3/wallets/${fresh}/portfolio`)) return { status: 200, body: portfolio(fresh, [], '0', '0') };
   // No snapshot until the owner signs in once (l17 service.go Latest -> pgx.ErrNoRows -> 404 NOT_FOUND).
@@ -166,16 +172,19 @@ describe('pure helpers', () => {
 });
 
 describe('portfolio widgets against a real pnl-tracker origin (visitor)', () => {
-  it('PortfolioBlock shows split value typography, rank unavailable, the honest history state and no Deposit', async () => {
+  it('PortfolioBlock shows split value typography, a public chart with local ranges and no Deposit', async () => {
     const view = mount(<PortfolioBlock wallet={trader} isOwner={false} />);
-    await waitFor(() => view.container.textContent?.includes('1,843') ?? false);
+    await waitFor(() => !!view.container.querySelector('svg[aria-label^="Portfolio value chart"]') && !!view.container.textContent?.includes('1,843'));
     const text = view.container.textContent ?? '';
     expect(text).toContain('.41');
     expect(text).not.toContain('Rank unavailable');
-    expect(text).toContain('Portfolio chart is not available yet');
+    expect(text).toContain('+$303.41');
+    const week = Array.from(view.container.querySelectorAll('button')).find(button => button.textContent === '1W')!;
+    act(() => week.click());
+    expect(view.container.textContent).toContain('+$643.41');
     expect(Array.from(view.container.querySelectorAll('button')).some(button => button.textContent?.includes('Deposit'))).toBe(false);
     expect(assertControlEdges(view.container.innerHTML)).not.toMatch(BORDER);
-    expect(pnl.paths.some(path => path.includes('/portfolio/history'))).toBe(false);
+    expect(pnl.paths.filter(path => path.endsWith('/portfolio/history'))).toEqual([`/v3/wallets/${trader}/portfolio/history`]);
     unmount(view);
   });
 

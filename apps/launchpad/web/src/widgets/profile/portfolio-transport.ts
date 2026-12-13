@@ -1,22 +1,21 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { V2ContractTypes } from '@kindle/sdk';
 import type { ConnectedL17Position, ConnectedPortfolioV3Response } from '@kindle/sdk-v2';
 import { queryKeys } from '@/core/query-keys';
-import { loadable, unsupported, type Loadable, type Unsupported } from '@/core/market/unsupported';
+import { loadable, type Loadable } from '@/core/market/unsupported';
 import { pnlApiUrl } from '@/core/sdk-config';
 import { retryTransientOnly } from '@/core/transient-retry';
 import { normalizeAddress, rawInteger, uint256Revision } from './account-disclosure';
-import { AccountApiError, accountRequest, accountSession, readPortfolio, requireAccount, type TrackedPortfolio } from './account-transport';
+import { AccountApiError, accountSession, readPortfolio, requireAccount, type TrackedPortfolio } from './account-transport';
 import { markValueRaw } from './mark-value';
 import { usePortfolioEvents } from './use-portfolio-events';
 import { usePrivateAccountQuery } from './use-private-account-query';
 
 export type PortfolioWindow = '1D' | '1W' | '1M';
 export const portfolioWindows: readonly PortfolioWindow[] = ['1D', '1W', '1M'];
-export type PnlHistoryResponse = V2ContractTypes['PnlHistoryResponse'];
-export type PnlHistoryEntry = V2ContractTypes['PnlHistoryEntry'];
+export interface ValueSample { time: string; pricedSubtotalUsdlRaw: string; completeValueUsdlRaw: string | null }
+interface ValueHistory { wallet: string; items: ValueSample[] }
 export type PortfolioPosition = ConnectedL17Position;
 
 export const USDL_DECIMALS = 6;
@@ -40,7 +39,6 @@ export function windowInterval(window: PortfolioWindow, now: number = Date.now()
   return { from: new Date(to - days * DAY).toISOString(), to: new Date(to).toISOString(), interval: '1d' };
 }
 
-export const historyOperation = 'IF_PNL_HISTORY GET /v2/me/portfolio/history';
 export const publicPortfolioOperation = 'IF_CONNECTED_PUBLIC_PORTFOLIO_V3 GET /v3/wallets/{wallet}/portfolio';
 export const privatePortfolioOperation = 'IF_CONNECTED_PORTFOLIO_V3 GET /v3/me/portfolio';
 async function decodePublic<T>(response: Response): Promise<T> {
@@ -54,18 +52,13 @@ async function decodePublic<T>(response: Response): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-/** Portfolio value series for the signed-in wallet; entries are validated to lie inside the requested window. */
-export async function readValueHistory(window: PortfolioWindow, now: number = Date.now()): Promise<PnlHistoryResponse> {
-  const interval = windowInterval(window, now);
-  const scope = requireAccount();
-  const query = new URLSearchParams({ from: interval.from, to: interval.to, interval: interval.interval, limit: '1000' });
-  const value = await accountRequest<PnlHistoryResponse>(pnlApiUrl(`/v2/me/portfolio/history?${query}`), {}, scope);
-  if (value.quality === 'quarantined' || value.watermark?.integrity === 'quarantined') throw new Error('Portfolio history is being checked, try again soon');
-  const from = Date.parse(interval.from), to = Date.parse(interval.to);
-  if (!Array.isArray(value.data.items) || value.data.items.length > 1000) throw new Error('History page bound mismatch');
-  for (const row of value.data.items) {
-    const time = Date.parse(row.time);
-    if (!Number.isFinite(time) || time < from || time > to) throw new Error('History row is outside the selected window');
+/** The chart is a public projection of transfers, even on an owner's profile. */
+export async function readValueHistory(wallet: string, signal?: AbortSignal): Promise<ValueHistory> {
+  const address = normalizeAddress(wallet);
+  const value = await decodePublic<ValueHistory>(await fetch(pnlApiUrl(`/v3/wallets/${address}/portfolio/history`), { signal, cache: 'no-store', credentials: 'omit' }));
+  if (value.wallet !== address || !Array.isArray(value.items)) throw new Error('Invalid portfolio history');
+  for (const row of value.items) {
+    if (!Number.isFinite(Date.parse(row.time))) throw new Error('Invalid history timestamp');
     rawInteger(row.pricedSubtotalUsdlRaw);
     if (row.completeValueUsdlRaw !== null) rawInteger(row.completeValueUsdlRaw);
   }
@@ -92,17 +85,23 @@ export async function readPublicPortfolio(wallet: string, cursor?: string, signa
 
 export interface SeriesPoint { time: string; valueRaw: bigint; complete: boolean }
 
-/** One point per bucket: complete value when priced, else the priced subtotal (marked incomplete). */
-export function seriesPoints(response: PnlHistoryResponse): SeriesPoint[] {
-  return response.data.items
-    .map(row => ({ time: row.time, valueRaw: BigInt(row.completeValueUsdlRaw ?? row.pricedSubtotalUsdlRaw), complete: row.completeValueUsdlRaw !== null }))
-    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+/** Keep the last balance before the range as its opening value, even on quiet days. */
+export function seriesPoints(items: readonly ValueSample[], range: PortfolioWindow): SeriesPoint[] {
+  if (!items.length) return [];
+  const days = range === '1D' ? 1 : range === '1W' ? 7 : 30;
+  const start = Date.parse(items[items.length - 1].time) - days * DAY;
+  const first = items.findIndex(row => Date.parse(row.time) >= start);
+  const visible = items.slice(first);
+  if (first > 0) visible.unshift({ ...items[first - 1], time: new Date(start).toISOString() });
+  return visible.map(row => ({
+    time: row.time, valueRaw: BigInt(row.completeValueUsdlRaw ?? row.pricedSubtotalUsdlRaw), complete: row.completeValueUsdlRaw !== null,
+  }));
 }
 
 export type DeltaTone = 'gain' | 'loss' | 'flat';
 export interface WindowDelta { absRaw: bigint; pct: number | null; tone: DeltaTone }
 
-/** Last bucket minus first bucket; percent against the first bucket when it is non-zero. */
+/** Last value minus opening value; percent against the first bucket when it is non-zero. */
 export function windowDelta(points: readonly SeriesPoint[]): WindowDelta | null {
   if (points.length === 0) return null;
   const first = points[0].valueRaw, last = points[points.length - 1].valueRaw;
@@ -229,14 +228,27 @@ export function usePortfolio(wallet: string, isOwner?: boolean): PortfolioRead {
   return { loadable: loadable({ ...publicQuery, data: publicData }, publicPortfolioOperation), source: 'public', owner: false, refetch: () => { void publicQuery.refetch(); } };
 }
 
-export const noPublicHistory: Unsupported = unsupported(historyOperation, null, 'Only the owner of this wallet can see its value history.');
-
-/** Window value series for the signed-in owner; visitors get the honest no-route marker. */
-export function useValueHistory(wallet: string, window: PortfolioWindow, owner: boolean): Loadable<PnlHistoryResponse> {
-  const query = usePrivateAccountQuery('portfolio-history', () => readValueHistory(window), [window], wallet);
-  if (!owner) return noPublicHistory;
-  if (!query.owner) return { state: 'error', error: new AccountApiError(401, 'AUTH_REQUIRED'), retry: () => { void query.refetch(); } };
-  return loadable({ status: query.status, data: query.data, error: query.error, refetch: query.refetch }, historyOperation);
+/** Read once for all ranges. Follow committed portfolio updates without polling. */
+export function useValueHistory(wallet: string, owner: boolean, book: TrackedPortfolio | null): Loadable<ValueHistory> {
+  const address = wallet.toLowerCase();
+  const enabled = !owner || accountSession()?.session.wallet.toLowerCase() === address;
+  const { status, data, error, refetch } = useQuery({
+    queryKey: ['portfolio-value-series', address],
+    queryFn: ({ signal }) => readValueHistory(address, signal),
+    enabled, retry: false, staleTime: 0,
+  });
+  const watermark = book?.data.summary.watermark;
+  const version = watermark ? `${watermark.projectionRevision}:${watermark.blockHash}` : null;
+  const last = useRef({ address, version });
+  useEffect(() => {
+    const previous = last.current;
+    last.current = { address, version };
+    if (enabled && version && previous.address === address && previous.version && previous.version !== version) void refetch();
+  }, [address, enabled, version, refetch]);
+  const retry = () => { void refetch(); };
+  if (!enabled) return { state: 'error', error: new AccountApiError(401, 'AUTH_REQUIRED'), retry };
+  if (status === 'error') return { state: 'error', error, retry };
+  return status === 'pending' ? { state: 'loading' } : { state: 'ready', data };
 }
 
 export interface PositionPages { positions: PortfolioPosition[]; hasMore: boolean; loadingMore: boolean; moreError: Error | null; loadMore(): void }

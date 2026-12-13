@@ -22,6 +22,7 @@ import (
 func (s Service) RegisterHTTP(router chi.Router) {
 	router.Get("/v2/me/portfolio", s.portfolioHTTP)
 	router.Get("/v2/me/portfolio/history", s.historyHTTP)
+	router.Get("/v3/wallets/{wallet}/portfolio/history", s.PublicValueSeriesHTTP)
 	router.Get("/v2/wallets/{wallet}/portfolio", s.publicPortfolioHTTP)
 	router.Post("/v2/me/portfolio/exports", s.createExportHTTP)
 	router.Get("/v2/me/portfolio/exports/{jobId}", s.exportStatusHTTP)
