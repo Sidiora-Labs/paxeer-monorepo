@@ -36,7 +36,7 @@ import {
 import { useAuthModal } from '@/shell/auth-modal-store';
 import { Button, DisclosureRow, FormField, NoticeBar } from '@/ui/primitives';
 import { buttonClass } from '@/ui/primitives/button';
-import { formatTokenAmount, formatUsdl, shortAddress } from '@/utils/format';
+import { formatPrice, formatTokenAmount, formatUsdl, shortAddress } from '@/utils/format';
 import { actionFailed, grantFailed } from '../trading/transaction-controls/order-wallet';
 import { plainCopy, plainLaunchError, plainLaunchStatus } from './launch-copy';
 import {
@@ -856,7 +856,7 @@ export default function CreateWizard() {
         reason: fundingCopy[plan.state],
       };
     return {
-      label: state.busy ? 'Checking costs...' : 'Create coin',
+      label: state.busy && !error ? 'Checking costs...' : 'Create coin',
       onClick: () => void perform(launch),
       disabled: state.busy || !historyLoaded || !read || !!fundingError,
     };
@@ -1202,7 +1202,7 @@ export default function CreateWizard() {
                     data-purchase-raw={quote.amountOutRaw}
                     className="text-right tabular-nums text-text"
                   >
-                    {formatTokenAmount(quote.amountOutRaw, quote.decimals ?? 18)} {displayCoinText(a.draft.symbol, a.tokenAddress)}
+                    {formatTokenAmount(quote.amountOutRaw, quote.decimals ?? 18, { compact: false, maxFraction: 6 })} {displayCoinText(a.draft.symbol, a.tokenAddress)}
                   </dd>
                   <dt className="text-text-faint">Minimum received</dt>
                   <dd
@@ -1210,7 +1210,7 @@ export default function CreateWizard() {
                     data-purchase-raw={quote.minOutRaw}
                     className="text-right tabular-nums text-text"
                   >
-                    {formatTokenAmount(quote.minOutRaw, quote.decimals ?? 18)} {displayCoinText(a.draft.symbol, a.tokenAddress)}
+                    {formatTokenAmount(quote.minOutRaw, quote.decimals ?? 18, { compact: false, maxFraction: 6 })} {displayCoinText(a.draft.symbol, a.tokenAddress)}
                   </dd>
                   <dt className="text-text-faint">Price impact</dt>
                   <dd
@@ -1220,7 +1220,7 @@ export default function CreateWizard() {
                     {(quote.priceImpactBps / 100).toFixed(2)}%
                   </dd>
                   <dt className="text-text-faint">Price per coin</dt>
-                  <dd className="text-right">{Number((Number(formatUnits(BigInt(quote.amountInRaw),6)) / Number(formatUnits(BigInt(quote.amountOutRaw),quote.decimals ?? 18))).toPrecision(6))} USDL</dd>
+                  <dd className="text-right">{formatPrice(Number(formatUnits(BigInt(quote.amountInRaw), 6)) / Number(formatUnits(BigInt(quote.amountOutRaw), quote.decimals ?? 18)))}</dd>
                   <dt className="text-text-faint">Fee</dt>
                   <dd className="text-right">{formatUsdl(quote.feeRaw ?? '0')}</dd>
                 </dl>
@@ -1265,7 +1265,7 @@ export default function CreateWizard() {
 
   if (launchedHere.current && state.resolutionVerified && state.receipt &&
       state.receipt.pool === attempt?.poolAddress && purchaseSettled.has(attempt.purchaseState)) {
-    return <ReceiptMarket launch={{ ...state.receipt, image: staged?.file ?? (recovered?.intentId === attempt.intentId ? recovered.file : undefined) }} />;
+    return <div className="p-2 sm:p-3"><ReceiptMarket launch={{ ...state.receipt, image: staged?.file ?? (recovered?.intentId === attempt.intentId ? recovered.file : undefined) }} /></div>;
   }
 
   const action = primaryAction();
@@ -1389,7 +1389,7 @@ export default function CreateWizard() {
             ) : null}
             {read?.order?.buy && draft && !attempt ? (
               <p className="text-xs text-text-muted">
-                Minimum received at 1% slippage: {formatUnits(buyMinimum(read.order.buy), 6)} {displayCoinText(draft.symbol, undefined)}
+                Minimum received at 1% slippage: {formatTokenAmount(buyMinimum(read.order.buy), 6, { compact: false, maxFraction: 6 })} {displayCoinText(draft.symbol, undefined)}
               </p>
             ) : null}
             <FeeSummary

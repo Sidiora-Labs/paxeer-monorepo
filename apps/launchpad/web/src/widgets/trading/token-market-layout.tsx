@@ -52,9 +52,10 @@ const gridClass = [
 const calloutColumnClass = 'xl:flex xl:max-h-[calc(100dvh-var(--shell-top))] xl:flex-col xl:overflow-y-auto';
 
 /** The coin route keeps its market sections in place while the server resolves the address. */
-export function TokenMarketLoading() {
+export function TokenMarketLoading({ launch }: { launch?: ReturnType<typeof useLaunchReceipt> } = {}) {
   return (
     <div aria-busy="true" aria-label="Loading coin market" className="@container/market flex w-full min-w-0 flex-col gap-2 p-2 pb-36 motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:transition-none sm:p-3 lg:pb-3">
+      {launch && <ReceiptMarket launch={launch}><FinishDetails launch={launch} /></ReceiptMarket>}
       <div className={gridClass}>
         <aside aria-label="Loading hot callouts" className={`hidden min-w-0 xl:col-start-1 xl:row-start-1 xl:row-span-2 ${calloutColumnClass}`}>
           <Skeleton variant="rows" rows={4} label="hot callouts" />
@@ -64,10 +65,10 @@ export function TokenMarketLoading() {
             <Skeleton variant="block" width={surfaceSpacing(16)} height={surfaceSpacing(16)} label="coin image" />
             <div className="flex min-w-0 flex-1 flex-col gap-2 [&>*]:max-w-full"><Skeleton variant="text" width={surfaceSpacing(40)} /><Skeleton variant="text" width={surfaceSpacing(60)} /></div>
           </header>
-          <PriceChartSkeleton />
+          {launch ? <Skeleton variant="block" className="h-48 lg:h-[calc(var(--sl-space)*150)]" label="price chart" /> : <PriceChartSkeleton />}
         </div>
         <aside aria-label="Loading trade and coin details" className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 lg:gap-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 xl:col-start-3">
-          <div className="hidden min-w-0 lg:block"><TradePanelSkeleton /></div>
+          <div className={launch ? "min-w-0" : "hidden min-w-0 lg:block"}><TradePanelSkeleton /></div>
           <Skeleton variant="rows" rows={4} label="coin details" />
         </aside>
         <div className="order-1 min-w-0 lg:order-none lg:col-start-1 lg:row-start-2 xl:col-start-2">
@@ -185,7 +186,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const live = useMarketLive(pool ?? poolAddress, { enabled: settled && !detailMiss, poolDetail: data });
   const price = priceNumber(live.state.price);
   const liveStats = live.state.stats;
-  if (launch && !pool) return <ReceiptMarket launch={launch}><FinishDetails launch={launch} /></ReceiptMarket>;
+  if (launch && !pool) return <TokenMarketLoading launch={launch} />;
   if (notFound) return <CoinNotFound poolAddress={poolAddress} />;
   if (registryPending) return <TokenMarketLoading />;
   if (indexing && onChain.data) {

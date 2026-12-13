@@ -3,9 +3,8 @@
 import type { CreationController } from './creation-controller';
 import type { LaunchAttempt } from './creation-storage';
 import { continuePublication } from './launch-publication';
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { formatUnits } from 'viem';
-import { formatPrice, formatUsdl } from '@/utils/format';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { formatPrice, formatTokenAmount, formatUsdl } from '@/utils/format';
 import type { ReceiptFacts } from './receipt-facts';
 
 type Launch = ReceiptFacts & {
@@ -68,6 +67,10 @@ export function useLaunchReceipt(pool: string) {
 }
 
 export function ReceiptMarket({ launch, children }: { launch: ReceiptFacts & { image?: File }; children?: ReactNode }) {
+  // The short receipt replaces a form scrolled down to the submit button.
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [launch.pool]);
   const [image, setImage] = useState('');
   useEffect(() => {
     if (!launch.image) return;
@@ -77,7 +80,7 @@ export function ReceiptMarket({ launch, children }: { launch: ReceiptFacts & { i
   }, [launch.image]);
   const { price, supply, bought } = launch;
   return (
-    <section className="mx-auto my-4 flex w-full max-w-3xl flex-col gap-5 rounded-lg bg-surface-1 p-5" aria-label="Creation receipt">
+    <section className="mx-auto flex w-full max-w-3xl flex-col gap-3 rounded-lg bg-surface-1 p-4" aria-label="Creation receipt">
       <div className="flex items-center gap-3">
         {image ? (
           <img src={image} alt="" className="size-14 rounded-full object-cover" />
@@ -90,9 +93,9 @@ export function ReceiptMarket({ launch, children }: { launch: ReceiptFacts & { i
       <dl className="grid grid-cols-2 gap-4 text-sm tabular-nums sm:flex sm:gap-10">
         <div><dt className="text-text-muted">Launch price</dt><dd>{price ? formatPrice(String(price)) : 'Updating'}</dd></div>
         <div><dt className="text-text-muted">Market cap at launch</dt><dd>{price && supply ? formatUsdl(price * supply / 10n ** 18n) : 'Updating'}</dd></div>
-        {bought ? <div><dt className="text-text-muted">First buy</dt><dd>{formatUnits(bought, 6)} {launch.symbol}</dd></div> : null}
+        {bought ? <div className="col-span-2 break-words"><dt className="text-text-muted">First buy</dt><dd>{formatTokenAmount(bought, 6, { compact: false, maxFraction: 6 })} {launch.symbol}</dd></div> : null}
       </dl>
-      <p role="status" className="text-sm text-text-muted">Your coin is live. Loading market data…</p>
+      <p role="status" className="text-sm text-text-muted">Your coin is live.</p>
       {children}
     </section>
   );
