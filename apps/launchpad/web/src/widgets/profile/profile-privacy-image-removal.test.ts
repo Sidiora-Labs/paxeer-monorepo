@@ -24,6 +24,7 @@ for (const key of Object.getOwnPropertyNames(dom.window)) {
 }
 browserGlobals.window = dom.window;
 browserGlobals.document = dom.window.document;
+Object.defineProperty(dom.window.document, 'cookie', { value: '__Host-kindle_csrf=' + 'a'.repeat(64), configurable: true });
 browserGlobals.IS_REACT_ACT_ENVIRONMENT = true;
 
 const owner = privateKeyToAccount('0x4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318');

@@ -65,9 +65,20 @@ func TestGatewayOwnerWriteCommitsSignedPreferenceAndRetainsResponse(t *testing.T
 			http.NotFound(w, r)
 			return
 		}
+		var probe sharedauth.IdentityAuthenticationRequest
+		if json.NewDecoder(r.Body).Decode(&probe) != nil {
+			w.WriteHeader(400)
+			return
+		}
+		if probe.Authorization == "" && (probe.AccessCookie != "browser-session" || probe.CSRFToken != strings.Repeat("a", 64) || probe.Origin != "https://app.test") {
+			w.WriteHeader(403)
+			return
+		}
 		resolved := identity
 		if differentSession.Load() {
 			resolved.SessionID = uuid.NewString()
+			resolved.AccountID = uuid.NewString()
+			resolved.Wallet = "0x2222222222222222222222222222222222222222"
 		}
 		if err := json.NewEncoder(w).Encode(resolved); err != nil {
 			t.Error(err)
@@ -92,8 +103,8 @@ func TestGatewayOwnerWriteCommitsSignedPreferenceAndRetainsResponse(t *testing.T
 	}
 	var operationCategory string
 	operations.Observe = func(category string) { operationCategory = category }
-	subjects := map[string]string{"preferences.updated": "users.preferences.updated", "profile.updated": "users.profile.updated"}
-	publisher, err := delivery.NewStore(s.DB, "users", delivery.Policy{Subjects: map[string]bool{"users.preferences.updated": true, "users.profile.updated": true}, EventTypes: map[string]bool{"preferences.updated": true, "profile.updated": true}})
+	subjects := map[string]string{"preferences.updated": "users.preferences.updated", "profile.updated": "users.profile.updated", "watchlist.changed": "users.watchlist.changed"}
+	publisher, err := delivery.NewStore(s.DB, "users", delivery.Policy{Subjects: map[string]bool{"users.preferences.updated": true, "users.profile.updated": true, "users.watchlist.changed": true}, EventTypes: map[string]bool{"preferences.updated": true, "profile.updated": true, "watchlist.changed": true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +114,7 @@ func TestGatewayOwnerWriteCommitsSignedPreferenceAndRetainsResponse(t *testing.T
 	if authenticated, probeErr := runtime.IdentityAuthority.AuthenticateRequest(ctx, identityProbe); probeErr != nil || authenticated.AccountID != identity.AccountID {
 		t.Fatalf("identity authority for owner write = %+v, %v", authenticated, probeErr)
 	}
-	server := httptest.NewUnstartedServer((HTTP{Store: s, Runtime: runtime}).GatewayHandler(verifier, resolver, operations))
+	server := httptest.NewUnstartedServer((HTTP{Store: s, Runtime: runtime, PoolLookup: func(context.Context, int, string) (bool, error) { return true, nil }}).GatewayHandler(verifier, resolver, operations))
 	server.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{serverLeaf.Pair}, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: pki.Roots()}
 	server.StartTLS()
 	defer server.Close()
@@ -170,7 +181,7 @@ func TestGatewayOwnerWriteCommitsSignedPreferenceAndRetainsResponse(t *testing.T
 	runtime.IdentityAuthority = authority
 	runtime.EndpointKey = bytes.Repeat([]byte{7}, 32)
 	recoveryJob := uuid.New()
-	receipt, err := (HTTP{Store: s, Runtime: runtime}).recoveryReceipt(WireAccountJob{JobID: recoveryJob.String(), AccountID: id.String()})
+	receipt, err := (HTTP{Store: s, Runtime: runtime, PoolLookup: func(context.Context, int, string) (bool, error) { return true, nil }}).recoveryReceipt(WireAccountJob{JobID: recoveryJob.String(), AccountID: id.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,4 +364,145 @@ func TestGatewayOwnerWriteCommitsSignedPreferenceAndRetainsResponse(t *testing.T
 	if status != http.StatusForbidden {
 		t.Fatalf("disabled extended profile write = %d", status)
 	}
+
+	runtime.ExtendedV3 = true
+	runtime.Authorizer = &operations
+	const pool = "/v1/me/watchlist/0x1111111111111111111111111111111111111111"
+	const star = `{"alertEnabled":false}`
+	const origin = "https://app.test"
+	csrf := strings.Repeat("a", 64)
+	send := func(t *testing.T, method, target, body string, edit func(*http.Request)) (int, []byte, http.Header) {
+		t.Helper()
+		r, err := http.NewRequestWithContext(ctx, method, server.URL+target, strings.NewReader(body))
+		must(t, err)
+		r.Header.Set("Authorization", "Bearer browser-session")
+		r.Header.Set("X-Request-ID", uuid.NewString())
+		r.Header.Set("X-CSRF-Token", csrf)
+		r.Header.Set("Origin", origin)
+		if edit != nil {
+			edit(r)
+		}
+		must(t, issuer.SignRequest(r, identity, []string{"owner"}, []byte(body)))
+		res, err := client.Do(r)
+		must(t, err)
+		defer res.Body.Close()
+		b, err := io.ReadAll(res.Body)
+		must(t, err)
+		return res.StatusCode, b, res.Header
+	}
+	deny := func(t *testing.T, method, target, body string, edit func(*http.Request)) {
+		t.Helper()
+		status, raw, _ := send(t, method, target, body, edit)
+		if status != 401 && status != 403 && status != 422 {
+			t.Fatalf("unexpected status %d %s", status, raw)
+		}
+	}
+	for name, edit := range map[string]func(*http.Request){
+		"missing CSRF":     func(r *http.Request) { r.Header.Del("X-CSRF-Token") },
+		"wrong CSRF":       func(r *http.Request) { r.Header.Set("X-CSRF-Token", strings.Repeat("b", 64)) },
+		"cross origin":     func(r *http.Request) { r.Header.Set("Origin", "https://foreign.test") },
+		"missing bearer":   func(r *http.Request) { r.Header.Del("Authorization") },
+		"partial envelope": func(r *http.Request) { r.Header.Set(operations.Transport.SignatureHeader, "bad") },
+	} {
+		t.Run(name, func(t *testing.T) { deny(t, "PUT", pool, star, edit) })
+	}
+	t.Run("another actor envelope", func(t *testing.T) {
+		other, err := crypto.GenerateKey()
+		must(t, err)
+		foreign := envelope
+		foreign.Actor = strings.ToLower(crypto.PubkeyToAddress(other.PublicKey).Hex())
+		statement, err := foreign.Statement()
+		must(t, err)
+		sig, err := crypto.Sign(accounts.TextHash([]byte(statement)), other)
+		must(t, err)
+		raw, err := json.Marshal(foreign)
+		must(t, err)
+		deny(t, "PATCH", path, body, func(r *http.Request) {
+			r.Header.Set(operations.Transport.EnvelopeHeader, base64.RawURLEncoding.EncodeToString(raw))
+			r.Header.Set(operations.Transport.SignatureHeader, hexutil.Encode(sig))
+		})
+	})
+	t.Run("different wallet cannot target profile", func(t *testing.T) {
+		deny(t, "PATCH", "/v3/profiles/0x2222222222222222222222222222222222222222", `{"expectedRevision":"3","displayName":"Other"}`, nil)
+	})
+	for _, tc := range []struct{ name, method, target, body string }{
+		{"watchlist", "PUT", pool, star}, {"preferences", "PATCH", path, `{"expectedRevision":"3","locale":"es"}`}, {"profile", "PATCH", profilePath, `{"expectedRevision":"3","displayName":"Other"}`},
+	} {
+		t.Run("mismatched bearer wallet "+tc.name, func(t *testing.T) {
+			differentSession.Store(true)
+			defer differentSession.Store(false)
+			deny(t, tc.method, tc.target, tc.body, nil)
+		})
+	}
+	for _, action := range []string{"device.register", "device.revoke", "account.export", "account.delete", "wallet.link", "wallet.unlink"} {
+		t.Run("bare session refused "+action, func(t *testing.T) {
+			route := routes[action]
+			target := strings.NewReplacer("{deviceId}", uuid.NewString(), "{linkId}", uuid.NewString()).Replace(route.Template)
+			status, b, _ := send(t, route.Method, target, "{}", func(r *http.Request) { r.Header.Set("Idempotency-Key", uuid.NewString()) })
+			if status != 403 {
+				t.Fatalf("bare session %d %s", status, b)
+			}
+		})
+	}
+	for name, change := range map[string]string{
+		"expired":    "access_expires_at=clock_timestamp()-interval '1 second'",
+		"revoked":    "revoked_at=clock_timestamp()",
+		"logged out": "auth_epoch=auth_epoch+1",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := s.DB.Exec(ctx, "UPDATE identity_sessions SET "+change+" WHERE session_id=$1", session)
+			must(t, err)
+			deny(t, "PUT", pool, star, nil)
+			_, err = s.DB.Exec(ctx, "UPDATE identity_sessions SET revoked_at=NULL,auth_epoch=1,access_expires_at=clock_timestamp()+interval '1 hour' WHERE session_id=$1", session)
+			must(t, err)
+		})
+	}
+	t.Run("session patches profile and preferences", func(t *testing.T) {
+		for _, tc := range []struct{ target, body, revision string }{
+			{profilePath, `{"expectedRevision":"3","displayName":"Bea"}`, "3"},
+			{"/v3/me/preferences", `{"expectedRevision":"4","locale":"fr"}`, "4"},
+		} {
+			status, b, _ := send(t, "PATCH", tc.target, tc.body, func(r *http.Request) {
+				r.Header.Set("Idempotency-Key", uuid.NewString())
+				r.Header.Set("If-Match", `"`+tc.revision+`"`)
+			})
+			if status != 200 {
+				t.Fatalf("%s: %d %s", tc.target, status, b)
+			}
+		}
+	})
+	t.Run("session idempotency returns first result", func(t *testing.T) {
+		key := uuid.NewString()
+		trace := uuid.NewString()
+		edit := func(r *http.Request) { r.Header.Set("Idempotency-Key", key); r.Header.Set("X-Request-ID", trace) }
+		code, first, _ := send(t, "PUT", pool, star, edit)
+		if code != 200 {
+			t.Fatalf("star %d %s", code, first)
+		}
+		code, second, _ := send(t, "PUT", pool, star, edit)
+		if code != 200 || !bytes.Equal(first, second) {
+			t.Fatalf("replay %d %s", code, second)
+		}
+		code, b, _ := send(t, "DELETE", pool, "", nil)
+		if code != 204 {
+			t.Fatalf("remove %d %s", code, b)
+		}
+	})
+	t.Run("session rate limit has retry time", func(t *testing.T) {
+		for i := 0; i <= 2*sessionWritesPerMinute; i++ {
+			code, b, h := send(t, "PUT", pool, star, nil)
+			if code == 429 {
+				var failure WireError
+				must(t, json.Unmarshal(b, &failure))
+				if h.Get("Retry-After") == "" || failure.RetryAfterMS == nil || *failure.RetryAfterMS <= 0 {
+					t.Fatalf("missing retry %s", b)
+				}
+				return
+			}
+			if code != 200 {
+				t.Fatalf("write %d %s", code, b)
+			}
+		}
+		t.Fatal("no limit")
+	})
 }

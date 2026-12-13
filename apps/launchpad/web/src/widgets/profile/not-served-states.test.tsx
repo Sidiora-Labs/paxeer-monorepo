@@ -34,6 +34,7 @@ for (const key of Object.getOwnPropertyNames(dom.window)) {
 }
 browserGlobals.window = dom.window;
 browserGlobals.document = dom.window.document;
+Object.defineProperty(dom.window.document, 'cookie', { value: '__Host-kindle_csrf=' + 'a'.repeat(64), configurable: true });
 browserGlobals.IS_REACT_ACT_ENVIRONMENT = true;
 // Node's own navigator has no onLine; the watchlist store treats that as offline.
 if (typeof navigator !== 'undefined' && navigator.onLine === undefined) Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
@@ -91,7 +92,7 @@ const server = createServer((request, response) => {
     if (url.startsWith('/v2/discovery/callouts')) return reply(503, notServed);
     if (url.startsWith('/v2/me/rewards')) return reply(503, notServed);
     if (url === '/v3/me/preferences') return reply(503, notServed);
-    if (url.startsWith('/v1/me/watchlist/') && method === 'PUT' && !await operationAccepted(request.headers, 'PUT', url, 'watchlist.update', body)) return reply(403, denied);
+    if (url.startsWith('/v1/me/watchlist/') && method === 'PUT' && (request.headers.authorization !== 'Bearer access-token-1' || request.headers['x-csrf-token'] !== 'a'.repeat(64))) return reply(403, denied);
     if (url.startsWith('/v1/me/watchlist')) return reply(503, notServed);
     if (url === '/v2/me/flaky') {
       flaky++;
@@ -235,7 +236,7 @@ describe('watchlist writes against a non-retryable 503', () => {
     expect(watchState().error).toBe('Your saved watchlist is not available yet');
     await mutateWatch(pool, true);
     expect(watchState().pending).toHaveLength(0);
-    expect(watchState().error).toBe('Saving to your watchlist is not available yet');
+    expect(watchState().writeError).toBe('Saving to your watchlist is not available yet');
     expect(count('PUT', `/v1/me/watchlist/${pool}`)).toBe(1);
   });
 });
