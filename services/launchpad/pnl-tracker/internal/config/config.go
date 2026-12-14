@@ -40,6 +40,10 @@ type Config struct {
 	ConsumerReadinessTimeout string `env:"PNL_CONSUMER_READINESS_TIMEOUT" envDefault:"5m"`
 	RewardsTimeoutSeconds    int    `env:"PNL_REWARDS_TIMEOUT_SECONDS" envDefault:"5"`
 
+	RewardBatchFile          string `env:"PNL_REWARD_BATCH_FILE"`
+	RewardBatchDocument      string `env:"PNL_REWARD_BATCH_DOCUMENT"`
+	RewardBatchSHA256        string `env:"PNL_REWARD_BATCH_SHA256"`
+	RewardBatchBytes         []byte `env:"-"`
 	JourneyConfigFile        string `env:"PNL_JOURNEY_CONFIG_FILE"`
 	JourneyConfigDocument    string `env:"PNL_JOURNEY_CONFIG_DOCUMENT"`
 	JourneyConfigSHA256      string `env:"PNL_JOURNEY_CONFIG_SHA256"`
@@ -404,6 +408,16 @@ func (c *Config) registerInlineDocuments() error {
 	}
 	if c.NodeEnv == runtimeProduction && c.RuntimeProfile != "" && c.DeploymentRealm != runtimePrivateFixture && c.NATSCredentials == "" && c.NATSCredentialsCreds == "" {
 		return fmt.Errorf("NATS_CREDENTIALS or NATS_CREDENTIALS_CREDS is required")
+	}
+	if c.RewardBatchDocument != "" || c.RewardBatchSHA256 != "" {
+		if c.RewardBatchFile != "" || strings.ContainsAny(c.RewardBatchDocument, "\r\n") {
+			return fmt.Errorf("PNL_REWARD_BATCH_DOCUMENT requires single-line base64 and no file")
+		}
+		raw, err := boundBytes("", c.RewardBatchDocument, c.RewardBatchSHA256)
+		if err != nil {
+			return fmt.Errorf("PNL_REWARD_BATCH_DOCUMENT: %w", err)
+		}
+		c.RewardBatchBytes = raw
 	}
 	pairs := []struct{ name, file, inline, digest string }{
 		{"DB_BUDGET", c.RuntimeBudgetFile, c.RuntimeBudgetDocument, c.RuntimeBudgetSHA256},

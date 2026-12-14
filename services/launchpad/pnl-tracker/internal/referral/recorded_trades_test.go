@@ -109,6 +109,29 @@ func TestRecordedTradesCreateUnfundedReferralAndCashback(t *testing.T) {
 		t.Fatal(binding, err)
 	}
 	provenance := "125:" + fill.Position.TransactionHash + ":" + fill.Position.LogIndex
+	t.Run("preactivation fill does not consume referral", func(t *testing.T) {
+		future := splitService(t, s, "referral", func() time.Time { return time.Unix(seconds-60, 0) })
+		click, err := future.attribution.IssueClick(alice, "future-click")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = future.attribution.Bind(ctx, uuid.NewString(), trader, true, []string{click}); err != nil {
+			t.Fatal(err)
+		}
+		if err = future.RunOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var count int
+		if err = future.pool.QueryRow(ctx, "SELECT count(*) FROM pnl.l18_awards WHERE program='referral'").Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != 0 {
+			t.Errorf("worker booked %d early awards at height %s", count, fill.Position.Height)
+		}
+		if _, err = future.Convert(ctx, l18.Actor{Wallet: trader}, provenance); !errors.Is(err, l18.ErrUnauthorized) {
+			t.Errorf("direct conversion before start: %v", err)
+		}
+	})
 	for _, call := range []func() (l18.Liability, error){func() (l18.Liability, error) { return s.Convert(ctx, l18.Actor{Wallet: alice}, provenance) }, func() (l18.Liability, error) { return s.Cashback(ctx, l18.Actor{Wallet: alice}, provenance) }} {
 		if _, err = call(); !errors.Is(err, l18.ErrUnauthorized) {
 			t.Fatal(err)
