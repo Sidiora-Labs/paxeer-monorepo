@@ -247,7 +247,7 @@ export class TradeJourney {
       this.listeners.delete(listener);
     };
   }
-  private patch(change: Partial<JourneyState>) {
+  private patch(change: Partial<JourneyState>, deferNotification = false) {
     if (this.closed) return;
     // The signing path checks the exact object the user reviewed. A refresh
     // must never replace it between simulation and wallet dispatch.
@@ -255,7 +255,15 @@ export class TradeJourney {
     this._state = { ...this._state, ...change };
     if (!wasPending && this.pending) this.stopQuote();
     if (wasPending && !this.pending) this.resumeQuote();
-    for (const listener of this.listeners) listener();
+    if (deferNotification) {
+      // A send can carry its own receipt. Let the recovery microtasks
+      // settle before rendering a transient hash-only state.
+      const pending = this._state;
+      setTimeout(() => {
+        if (!this.closed && this.state === pending)
+          for (const listener of this.listeners) listener();
+      }, 0);
+    } else for (const listener of this.listeners) listener();
   }
   selectPreset(context: TradeContext) {
     const quote = this.provider.takePreset(context);
@@ -266,10 +274,12 @@ export class TradeJourney {
     this.scheduleQuote(quote);
     return quote;
   }
-  setContext(context?: TradeContext) {
+  private reviewBps?: number;
+  setContext(context?: TradeContext, bps?: number) {
     const next = context ? contextKey(context) : undefined;
     const previous = this.context ? contextKey(this.context) : undefined;
-    if (next === previous) return;
+    if (next === previous && this.reviewBps === bps) return;
+    this.reviewBps = bps;
     this.context = context ? Object.freeze({ ...context }) : undefined;
     this.stopQuote();
     this.patch({
@@ -317,7 +327,7 @@ export class TradeJourney {
       const quote = await this.requests.request(context, async () => {
         const release = this.store.startQuote();
         try {
-          return await this.provider.readQuote(context, signal, this.reviewHead);
+          return await this.provider.readQuote(context, signal, this.reviewHead, this.reviewBps);
         } finally {
           release?.();
         }
@@ -390,6 +400,7 @@ export class TradeJourney {
         'Recovery history contains 200 unresolved attempts; resolve an existing attempt first'
       );
   }
+  private readonly direct = new Set<string>();
   private async register(
     hash: Hash,
     action: string,
@@ -424,7 +435,8 @@ export class TradeJourney {
     }
     // Publish Sent first. Capture the nonce while the wallet's original
     // hash is still visible, independently of the receipt poll.
-    if (!attempt.innerCall) void this.rememberNonce(attempt).catch(() => {});
+    if (!attempt.innerCall && !this.direct.has(hash))
+      void this.rememberNonce(attempt).catch(() => {});
 
     return attempt;
   }
@@ -513,8 +525,29 @@ export class TradeJourney {
     const until = attempt.submittedAt + UNFOUND_AFTER_MS;
     unresolved.set(key, until);
     let expiry = setTimeout(checkPending, Math.max(0, until - Date.now()));
+    let lookingUpNonce = false;
     const stop = this.recovery.watch(attempt, (update) => {
       this.updates.set(key, update);
+      if (this.direct.has(attempt.txHash)) {
+        if (update.receipt) {
+          this.direct.delete(attempt.txHash);
+          const first = update.receipt;
+          // Let the receipt render before starting canonical reconciliation.
+          setTimeout(() => {
+            if (this.closed) return;
+            void this.provider.readReceipt(attempt, this.closing.signal).then(result => {
+              if (result && (result.status !== first.status || result.blockNumber !== first.blockNumber))
+                throw new EvidenceIntegrityError('receipt_canonical_conflict');
+            }).catch(error => {
+              if (!this.closed && error instanceof EvidenceIntegrityError)
+                this.patch({ integrityError: error.message, completion: undefined });
+            });
+          }, 0);
+        } else if (!lookingUpNonce && !update.error) {
+          lookingUpNonce = true;
+          void this.rememberNonce(attempt).catch(() => {});
+        }
+      }
       if (!update.receipt && !update.error && Date.now() - attempt.submittedAt >= 2000)
         void this.findReplacement(attempt).catch(() => {});
       if (update.receipt) {
@@ -611,7 +644,7 @@ export class TradeJourney {
       }
     });
     this.watchStops.set(key, () => { clearTimeout(expiry); stop(); });
-    this.patch({ attempts: [...this.updates.values()] });
+    this.patch({ attempts: [...this.updates.values()] }, this.direct.has(attempt.txHash));
   }
   private wait(attempt: PendingAttemptRecord, scope: AccountScope): Promise<ReceiptEvidence> {
     return new Promise((resolve, reject) => {
@@ -662,7 +695,8 @@ export class TradeJourney {
     const wallet = this.provider.walletClient;
     if (!wallet) throw new Error('Connect a wallet to trade.');
     const minimum = minimumOutput(quote.outputRaw, bps);
-    const deadline = BigInt(Math.floor(Date.now() / 1000) + 360);
+    const review = this.provider.takeReview?.(quote, bps);
+    const deadline = review?.deadline ?? BigInt(Math.floor(Date.now() / 1000) + 360);
     const account = getAddress(context.sender);
     const token = getAddress(context.token);
     const { spender, router } = this.provider.deployment;
@@ -708,7 +742,9 @@ export class TradeJourney {
       signingAccounts.add(this.account.toLowerCase());
       this.patch({ signing: true, quoteError: undefined });
       try {
-        let inspection = await check(scope, needsApproval);
+        if (deadline <= BigInt(Math.floor(Date.now() / 1000)))
+          throw new Error('Refresh the order price.');
+        let inspection = !needsApproval && review ? review.info : await check(scope, needsApproval);
         let hash: Hash;
         if (mode) {
           try {
@@ -761,12 +797,16 @@ export class TradeJourney {
         const pools = this.provider.submittedPools;
         if (pools.size >= 200) pools.delete(pools.keys().next().value!);
         pools.set(hash, getAddress(context.pool));
+        if (!mode && this.provider.rememberOrder) {
+          this.provider.rememberOrder(hash, context, trade.data, minimum, inspection);
+          this.direct.add(hash);
+        }
         const attempt = await this.register(hash, context.isBuy ? 'buy' : 'sell', transactionFingerprint(router, trade.data));
         if (mode) this.finishBatch();
         return attempt;
       } finally {
         signingAccounts.delete(this.account.toLowerCase());
-        this.patch({ signing: false, prompt: undefined });
+        this.patch({ signing: false, prompt: undefined }, this.direct.size > 0);
       }
     }};
   }

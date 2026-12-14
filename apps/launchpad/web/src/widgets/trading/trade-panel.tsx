@@ -290,7 +290,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
     if (t.amount && t.amount !== previousAmount.current) setDismissed(completion?.attempt.txHash);
     previousAmount.current = t.amount;
   }, [t.amount, completion?.attempt.txHash]);
-  const result = !t.amount && completion && completion.attempt.txHash !== dismissed &&
+  const result = (!t.amount || t.amount === previousAmount.current) && completion && completion.attempt.txHash !== dismissed &&
     completion.fill.isBuy === t.isBuy && completion.fill.pool.toLowerCase() === poolAddress.toLowerCase()
     ? completion.fill : undefined;
   const onAction = () => {

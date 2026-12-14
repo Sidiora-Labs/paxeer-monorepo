@@ -475,3 +475,17 @@ it('requires a pinned slot read if the concurrent review proves a different bloc
   await provider.checkOrder(context, 19n, 9999999999n, signal, undefined, false, 41n);
   expect(slots).toEqual(['0x29', '0x2a']);
 });
+
+it('binds the parallel sender review to the exact quote and slippage', async () => {
+  const { provider, methods, fixture, calls } = record();
+  fixture.response = encodeAbiParameters([...inspectionResult, ...parseAbiParameters('uint256,uint256')],
+    [good, 1n, 10n]);
+  const quote = await provider.readQuote(context, undefined, undefined, 100);
+  expect(methods).toEqual(['eth_call', 'eth_call']);
+  expect(calls).toHaveLength(1);
+  expect(quote).toMatchObject({ outputRaw: 20n, feeComponents: [1n], impactBps: 10 });
+  expect(provider.takeReview(quote, 200)).toBeUndefined();
+  expect(provider.takeReview({ ...quote, outputRaw: 21n }, 100)).toBeUndefined();
+  expect(provider.takeReview(quote, 100)?.info.actionGas).toBe(120000n);
+  expect(provider.takeReview(quote, 100)).toBeUndefined();
+});

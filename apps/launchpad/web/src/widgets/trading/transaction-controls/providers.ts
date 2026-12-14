@@ -1,7 +1,9 @@
+import { takeAnswer } from '@/core/wallet-sdk/embedded_sdk/embedded/send-receipt';
 import { orderMined } from '@/core/wallet-sdk/embedded_sdk/embedded/order-review';
 import { reviewBalances } from './review-balances';
 import { boundedRead, maxAge } from './quote-refresh';
 import {
+  encodeAbiParameters,
   encodeFunctionData,
   decodeFunctionResult,
   decodeFunctionData,
@@ -18,10 +20,11 @@ import {
   type PublicClient,
   type WalletClient,
   type Transaction,
+  type TransactionReceipt,
 } from 'viem';
 import { permitRouterAbi } from './permit';
 import { orderGas } from './order-wallet';
-import { implementationSlot, freshProof, inspectTrade, reviewSlots, verifySlots } from './trade-inspection';
+import { ReviewUnsupported, implementationSlot, freshProof, inspectTrade, reviewSlots, verifySlots } from './trade-inspection';
 import { RECEIPT_LOOKUP_DEADLINE_MS } from './recovery';
 import {
   CORE_DEPLOYMENT,
@@ -404,11 +407,59 @@ export class ChainTradeProvider {
       });
     }
   }
+  private reviewed?: { fingerprint: string; bps: number; deadline: bigint; info: PoolInfo };
+
+  takeReview(quote: QuoteEnvelope, bps: number) {
+    const review = this.reviewed;
+    if (!review || review.bps !== bps || review.fingerprint !== quoteFingerprint(quote)) return;
+    this.reviewed = undefined;
+    return review;
+  }
+
+  private async reviewQuote(
+    context: TradeContext, bps: number, signal: AbortSignal,
+    reviewHead?: (signal: AbortSignal) => Promise<bigint> | undefined,
+  ) {
+    this.route(context);
+    const client = this.publicClient.scope({ signal });
+    const deadline = BigInt(Math.floor(Date.now() / 1000) + 360);
+    const balances = reviewHead?.(signal);
+    const height = (balances ?? reviewSlots(client, this.deployment)).catch(() => undefined);
+    const info = await inspectTrade(client, this.deployment, getAddress(context.pool), {
+      context, reviewBps: bps,
+      simulation: {
+        to: this.deployment.router,
+        data: encodeAbiParameters([{ type: 'uint256' }], [deadline]),
+      },
+      hasVerifiedSlots: async block => {
+        if (await height !== block) return false;
+        return !balances || this.readySlots?.height === block && this.readySlots.verified;
+      },
+    });
+    alive(signal);
+    const quote = this.quoteResult(context, info, {
+      amountOut: info.output, feeAmount: info.fee, priceImpactBps: info.impact,
+    }, info.blockNumber);
+    if (info.actionGas > 0n && info.balance >= context.inputRaw &&
+        (this.deployment.callerPayment || info.allowance >= context.inputRaw))
+      this.reviewed = { fingerprint: quoteFingerprint(quote), bps, deadline, info };
+    return quote;
+  }
+
   async readQuote(
     context: TradeContext,
     signal?: AbortSignal,
     reviewHead?: (signal: AbortSignal) => Promise<bigint> | undefined,
+    bps?: number,
   ): Promise<QuoteEnvelope> {
+    if (bps !== undefined) {
+      try {
+        return await this.contextRead(context, () => boundedRead(signal, scope =>
+          this.reviewQuote(context, bps, scope, reviewHead)));
+      } catch (error) {
+        if (!(error instanceof ReviewUnsupported)) throw opticalRejection(error);
+      }
+    }
     const key = contextKey(context);
     const preset = this.presets.get(key);
     if (preset) {
@@ -455,12 +506,18 @@ export class ChainTradeProvider {
       alive(signal);
       throw opticalRejection(error);
     });
+    alive(signal);
+    return this.quoteResult(context, info, result, blockHeight);
+  }
+  private quoteResult(
+    context: TradeContext, info: PoolInfo,
+    result: { amountOut: bigint; feeAmount: bigint; priceImpactBps: bigint }, blockHeight: bigint,
+  ) {
     if (
       !same(context.token, context.isBuy ? this.deployment.usdl : info.token) ||
       context.opticalRevision !== info.opticalRevision
     )
       throw new Error('quote_token_or_optical_mismatch');
-    alive(signal);
     raw(result.amountOut);
     raw(result.feeAmount);
     raw(result.priceImpactBps);
@@ -854,11 +911,52 @@ export class ChainTradeProvider {
     if (this.submissions.size >= 200) this.submissions.delete(this.submissions.keys().next().value!);
     this.submissions.set(tx.hash, tx);
   }
+  private readonly live = new Map<Hash, {
+    context: TradeContext; data: Hex; minimum: bigint; token: Address; decimals: number;
+  }>();
+
+  rememberOrder(hash: Hash, context: TradeContext, data: Hex, minimum: bigint, info: PoolInfo) {
+    if (this.live.size >= 200) this.live.delete(this.live.keys().next().value!);
+    this.live.set(hash, { context, data, minimum, token: info.token, decimals: info.decimals });
+  }
+
+  // Only a live, directly submitted order has an already checked route and
+  // exact calldata. Recovery, replacements and wrapped calls use the full proof.
+  private async firstReceipt(attempt: TxAttempt, client: PublicClient, signal: AbortSignal) {
+    const hash = attempt.txHash as Hash;
+    const order = this.live.get(hash)!;
+    const { context, data, minimum, token, decimals } = order;
+    const receipt = takeAnswer(hash) ?? await client.getTransactionReceipt({ hash }).catch(error => {
+      if (error instanceof Error && /not found|could not be found/i.test(error.message)) return;
+      throw error;
+    });
+    alive(signal);
+    if (!receipt) return;
+    if (attempt.chainId !== 125 || client.chain?.id !== 125 ||
+        !same(receipt.transactionHash, hash) || !same(receipt.from, attempt.from) ||
+        !same(context.sender, attempt.from) || !receipt.to || !same(receipt.to, this.deployment.router) ||
+        transactionFingerprint(this.deployment.router, data) !== attempt.actionFingerprint ||
+        attempt.action !== (context.isBuy ? 'buy' : 'sell') ||
+        receipt.blockNumber == null || (receipt.status !== 'success' && receipt.status !== 'reverted'))
+      throw new EvidenceIntegrityError('receipt_action_mismatch');
+    if (receipt.status === 'success') {
+      this.recordFill(attempt, receipt, getAddress(context.pool), context.inputRaw, minimum,
+        context.isBuy, token, decimals);
+    }
+    this.live.delete(hash);
+    // A sequencer receipt can precede commitment. Keep the nonce guard
+    // until the canonical read observes the transaction in a block.
+    if (receipt.blockHash) orderMined(125, hash);
+    return { transactionHash: hash, status: receipt.status, blockNumber: receipt.blockNumber };
+  }
+
   async readReceipt(
     attempt: TxAttempt,
     signal?: AbortSignal,
   ): Promise<ReceiptEvidence | undefined> {
     return this.receiptRead(signal, async (client, scope) => {
+      if (this.live.has(attempt.txHash as Hash))
+        return this.firstReceipt(attempt, client, scope);
       try {
         return await this.readReceiptWithClient(client, attempt, scope);
       } catch (error) {
@@ -983,6 +1081,27 @@ export class ChainTradeProvider {
     ]);
     if (!registered)
       throw new EvidenceIntegrityError('receipt_pool_unregistered');
+    const tokenDecimals = inspected ? inspected.decimals : await client.readContract({
+      address: token,
+      abi: erc20Abi,
+      functionName: 'decimals',
+      blockNumber: receipt.blockNumber,
+    });
+    if (
+      !Number.isInteger(tokenDecimals) ||
+      tokenDecimals < 0 ||
+      tokenDecimals > 77
+    )
+      throw new EvidenceIntegrityError('receipt_asset_decimals_mismatch');
+    const isBuy = decoded.functionName === 'buy';
+    alive(signal);
+    this.recordFill(attempt, receipt, pool, input, minimum, isBuy, token, tokenDecimals);
+    return evidence;
+  }
+  private recordFill(
+    attempt: TxAttempt, receipt: TransactionReceipt | NonNullable<ReturnType<typeof takeAnswer>>,
+    pool: Address, input: bigint, minimum: bigint, isBuy: boolean, token: Address, tokenDecimals: number,
+  ) {
     const poolId = `0x${pool.slice(2).toLowerCase().padStart(64, '0')}`;
     const swapTopic = keccak256(
       stringToHex(
@@ -1017,21 +1136,8 @@ export class ChainTradeProvider {
     } catch {
       throw new EvidenceIntegrityError('malformed_canonical_swap_evidence');
     }
-    if (fill.poolId !== poolId || !same(fill.sender, tx.from))
+    if (fill.poolId !== poolId || !same(fill.sender, attempt.from))
       throw new EvidenceIntegrityError('swap_pool_or_sender_conflict');
-    const tokenDecimals = inspected ? inspected.decimals : await client.readContract({
-      address: token,
-      abi: erc20Abi,
-      functionName: 'decimals',
-      blockNumber: receipt.blockNumber,
-    });
-    if (
-      !Number.isInteger(tokenDecimals) ||
-      tokenDecimals < 0 ||
-      tokenDecimals > 77
-    )
-      throw new EvidenceIntegrityError('receipt_asset_decimals_mismatch');
-    const isBuy = decoded.functionName === 'buy';
     if (
       fill.isBuy !== isBuy ||
       fill.amountIn !== input ||
@@ -1039,11 +1145,10 @@ export class ChainTradeProvider {
       fill.blockNumber !== receipt.blockNumber
     )
       throw new EvidenceIntegrityError('swap_evidence_conflict');
-    alive(signal);
     if (this.fills.size >= 200 && !this.fills.has(attempt.txHash.toLowerCase()))
       this.fills.delete(this.fills.keys().next().value!);
     this.fills.set(attempt.txHash.toLowerCase(), {
-      swap: { blockHash: receipt.blockHash, transactionIndex: receipt.transactionIndex,
+      swap: { blockHash: receipt.blockHash ?? '', transactionIndex: receipt.transactionIndex,
         emitter: swapLogs[0].address, logIndex: swapLogs[0].logIndex, timestamp: fill.timestamp, price: fill.price },
       inputRaw: fill.amountIn,
       outputRaw: fill.amountOut,
@@ -1055,7 +1160,6 @@ export class ChainTradeProvider {
       token,
       tokenDecimals,
     });
-    return evidence;
   }
   async replacement(original: TxAttempt, hash: Hash, signal?: AbortSignal) {
     return this.receiptRead(signal, async (client) => {
