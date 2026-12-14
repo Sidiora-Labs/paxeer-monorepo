@@ -5,7 +5,7 @@ import { launchpadChartRoles } from '@/app/presentation-tokens';
 import { surfaceColor } from '@/core/app-foundation/surface-color';
 import { getColorScheme } from '@/core/app-foundation/color-mode';
 import { useColorMode } from '@/core/app-foundation/use-color-mode';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, useLayoutEffect, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type {
   ChartingLibraryWidgetConstructor,
   ChartingLibraryWidgetOptions,
@@ -30,6 +30,8 @@ import { ChartToolbar, type ChartMarkerActor } from '@/widgets/coin/chart-toolba
 import { ChartSplit } from '@/widgets/coin/chart-split';
 import {
   CHART_DEFAULT_HEIGHT,
+  CHART_SETTINGS_KEY,
+  CHART_INTERVALS,
   CHART_MAX_HEIGHT,
   CHART_MIN_HEIGHT,
   clampChartHeight,
@@ -37,8 +39,11 @@ import {
   useChartSettings,
   type ChartInterval,
 } from '@/widgets/coin/use-chart-settings';
-import { browserStreamTransportV2 } from '@kindle/sdk';
-import { useMarketClient } from '@/core/market/client';
+import { Operations, browserStreamTransportV2 } from '@kindle/sdk';
+import { resolvePoolIdentity } from '@/core/market/pool-resolver';
+import { browserMarketClient, useMarketClient } from '@/core/market/client';
+import { openingScript, startChart, watchChartOpening, type ChartCanvas, type ChartSeed } from './chart-opening';
+import { chartLibraryPath, chartEntry } from './chart-scripts';
 import { chartModeFeed } from './chart-mode-feed';
 import {
   createReplayUdfDatafeed,
@@ -100,8 +105,16 @@ function prepareChartFrames(container: HTMLElement): () => void {
   };
 }
 
-const TV_LIB_URL = '/charting_library/charting_library.standalone.js';
-const TV_LIB_PATH = '/charting_library/';
+export function ChartLoading() {
+  return (
+    <div
+      role="status"
+      className="absolute inset-0 flex items-center justify-center bg-surface-1 text-sm text-text-faint group-has-[[data-chart-painted]]/coin:hidden"
+    >
+      Loading chart...
+    </div>
+  );
+}
 
 const TIME_FRAMES: TimeFrameItem[] = [
   { text: '1d', resolution: '5' as ResolutionString, description: '1 day', title: '1D' },
@@ -133,7 +146,10 @@ const initialView: ChartAccessibleView = {
   annotationReason: 'Confirmed fill annotations have not loaded',
 };
 const subscribeWithoutMarket = () => () => {};
-const noMarketTrades = () => false;
+const serverNotReady = () => false;
+const clientReady = () => true;
+// Stable identity prevents React from resetting innerHTML on each live tick.
+const frameContent = { __html: '' };
 
 /** The chart's roles, read from the page's tokens (see `--sl-chart-*` in tokens.css). */
 export type ChartPalette = Partial<
@@ -428,7 +444,6 @@ export function chartWidgetLook(palette: ChartPalette, margins?: ChartPaneMargin
       ...NO_DEFAULT_STUDIES,
     ],
     enabled_features: [
-      'iframe_loading_same_origin',
       'move_logo_to_main_pane',
       'hide_left_toolbar_by_default',
       'timeframes_toolbar',
@@ -465,6 +480,118 @@ function verifiedSupplyKey(
   return `${token.totalSupplyRaw}:${token.decimals}`;
 }
 
+const RouteCanvas = createContext<RefObject<ChartCanvas | null> | null>(null);
+const openingLook = chartWidgetLook({});
+const chartOptions = {
+  entry: chartEntry,
+  path: chartLibraryPath,
+  key: CHART_SETTINGS_KEY,
+  intervals: CHART_INTERVALS.map(option => option.value),
+  look: {
+    ...openingLook,
+    enabled_features: [...openingLook.enabled_features, 'iframe_loading_compatibility_mode'],
+  },
+  frames: TIME_FRAMES,
+};
+
+function Canvas({ container, hidden }: { container: RefObject<ChartCanvas | null>; hidden: boolean }) {
+  return (
+    <div
+      ref={container}
+      role="group"
+      tabIndex={0}
+      aria-label="Interactive price chart. Press Enter to explore the chart and Escape to return to the page."
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && event.target === event.currentTarget) {
+          event.preventDefault();
+          event.currentTarget.querySelector('iframe')?.focus();
+        }
+      }}
+      inert={hidden}
+      aria-hidden={hidden}
+      dangerouslySetInnerHTML={frameContent}
+      suppressHydrationWarning
+      data-chart-canvas
+      data-chart-ready="false"
+      data-chart-widgets="0"
+      style={{ visibility: hidden ? 'hidden' : 'visible' }}
+      className="absolute inset-0 h-full w-full outline-none after:pointer-events-none after:absolute after:inset-0 after:z-20 after:content-[''] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus data-[chart-focus]:after:outline-2 data-[chart-focus]:after:-outline-offset-2 data-[chart-focus]:after:outline-focus"
+    />
+  );
+}
+
+// The layout owns the browsing context. Neither streaming a new card nor
+// changing a loading boundary moves the iframe between parents.
+export function CoinChartHost({ children, grid }: { children: ReactNode; grid: string }) {
+  const host = useRef<ChartCanvas>(null);
+  useLayoutEffect(() => {
+    const node = host.current;
+    if (!node) return;
+    // Client navigation inserts inert scripts. Start the same bootstrap there.
+    if (!node.opening && !node.childElementCount) startChart(chartOptions, prepareChartFrames, node);
+    // A streamed page can keep the market boundary pending even though the
+    // frame is complete. Resolve aliases before reading any history ourselves.
+    const opening = node.opening;
+    const timer = setTimeout(() => {
+      if (!opening || node.opening !== opening || !opening.widget) return;
+      const address = location.pathname.split('/').filter(Boolean).at(-1);
+      if (!address || !/^0x[0-9a-f]{40}$/i.test(address)) return;
+      void opening.recover(async signal => {
+        const pool = opening.seed?.pool ?? (await resolvePoolIdentity(address, {
+          operations: new Operations(browserMarketClient()),
+        }, signal)).identity.poolAddress;
+        signal.throwIfAborted();
+        const replay = createReplayUdfDatafeed(pool);
+        replay.prepareMetadata();
+        return chartModeFeed(replay, pool);
+      });
+      opening.widget.onChartReady(() => {
+        if (node.opening !== opening) return;
+        node.dataset.chartPainted = 'true';
+        node.style.visibility = 'visible';
+      });
+    }, 8000);
+    return () => {
+      clearTimeout(timer);
+      const pending = node.opening;
+      pending?.cancel();
+      pending?.widget?.remove();
+    };
+  }, []);
+  return (
+    <RouteCanvas.Provider value={host}>
+      <div className="group/coin relative w-full min-w-0">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 p-2 sm:p-3">
+          <div className={grid}>
+            <div className="min-w-0 border border-transparent lg:col-start-1 lg:row-start-1 xl:col-start-2">
+              <div className="h-68 sm:h-44 lg:h-40" />
+              <div className="h-26 sm:h-16" />
+              <div className="relative [&>[data-chart-canvas]:not([inert])]:pointer-events-auto" style={{ height: CHART_DEFAULT_HEIGHT }}>
+                <Canvas container={host} hidden />
+                <script suppressHydrationWarning dangerouslySetInnerHTML={{
+                  __html: openingScript(chartOptions, prepareChartFrames),
+                }} />
+              </div>
+            </div>
+          </div>
+        </div>
+        {children}
+      </div>
+    </RouteCanvas.Provider>
+  );
+}
+
+export function ChartDocuments({ seed }: { seed: ChartSeed }) {
+  const host = useContext(RouteCanvas);
+  useLayoutEffect(() => {
+    host?.current?.opening?.receive(seed);
+  }, [host, seed]);
+  const json = JSON.stringify(seed).replaceAll('<', '\\u003c');
+  return <script suppressHydrationWarning dangerouslySetInnerHTML={{
+    __html: `document.querySelector('[data-chart-canvas]')?.opening?.receive(${json})`,
+  }} />;
+}
+
 export default function TvChart({
   poolAddress,
   symbol,
@@ -477,9 +604,12 @@ export default function TvChart({
   const noTradesYet = useSyncExternalStore(
     market?.subscribe ?? subscribeWithoutMarket,
     () => market?.getSnapshot().noTradesYet ?? false,
-    noMarketTrades
+    serverNotReady
   );
-  const containerRef = useRef<HTMLDivElement>(null);
+  const route = useContext(RouteCanvas);
+  const local = useRef<ChartCanvas>(null);
+  const slot = useRef<HTMLDivElement>(null);
+  const containerRef = route ?? local;
   const widgetRef = useRef<IChartingLibraryWidget | null>(null);
   const chartReadyRef = useRef(false);
   const datafeedRef = useRef<ReturnType<typeof chartModeFeed> | null>(null);
@@ -497,6 +627,10 @@ export default function TvChart({
 
   const { scheme } = useColorMode();
 
+  // Server settings are defaults. Open the feed only once the client snapshot
+  // has supplied the saved interval and unit.
+  const hydrated = useSyncExternalStore(subscribeWithoutMarket, clientReady, serverNotReady);
+  const [frameReady, setFrameReady] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryGeneration, setRetryGeneration] = useState(0);
@@ -609,7 +743,7 @@ export default function TvChart({
       attempts++;
       if (currentScript?.parentNode) currentScript.parentNode.removeChild(currentScript);
       const script = document.createElement('script');
-      script.src = TV_LIB_URL;
+      script.src = chartEntry;
       script.async = true;
       script.onload = () => {
         if (active) {
@@ -638,7 +772,7 @@ export default function TvChart({
   }, [retryGeneration]);
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    if (!hydrated || !containerRef.current) return;
 
     let active = true;
     const startInterval = intervalRef.current;
@@ -646,6 +780,12 @@ export default function TvChart({
     setView(initialView);
     setValuation(null);
     const initial = requested.current;
+    const canvas = containerRef.current;
+    const opening = canvas.opening;
+    const seed = opening?.seed;
+    const matches = seed?.pool === poolAddress.toLowerCase() && seed.interval === startInterval;
+    if (route && canvas !== route.current) throw new Error('Chart host changed before adoption');
+    canvas.dataset.chartPool = poolAddress.toLowerCase();
     if (initial.mode === 'mcap') setFreshness(initialFreshness);
     setAnswer('waiting');
     setEmptyCandles(false);
@@ -691,14 +831,16 @@ export default function TvChart({
         }
       },
       market,
-      armStallTimer
+      armStallTimer,
+      seed?.pool === poolAddress.toLowerCase() ? opening?.take : undefined
     );
+    replay.prepareMetadata();
     const datafeed = chartModeFeed(replay, poolAddress);
     datafeed.selectMode(initial.mode, initial.verifiedSupply);
     datafeedRef.current = datafeed;
     datafeed.setMarkPresentation(presentationRef.current);
     accessibleIntervalRef.current = null;
-    const now = Math.floor(Date.now() / 1000);
+    const now = matches ? seed.now : Math.floor(Date.now() / 1000);
     if (viewportRef.current?.interval !== startInterval) viewportRef.current = null;
     // Cover the library's opening 300 slots with room for clock skew.
     const range =
@@ -728,6 +870,7 @@ export default function TvChart({
         startAccessibleStream();
       }
     );
+    opening?.attach(datafeed);
     retryRef.current = datafeed.retry;
     return () => {
       active = false;
@@ -735,13 +878,14 @@ export default function TvChart({
       retryRef.current = null;
       datafeedRef.current = null;
       accessibleIntervalRef.current = null;
+      opening?.cancel();
       datafeed.dispose();
     };
-  }, [poolAddress, retryGeneration, market]);
+  }, [hydrated, poolAddress, retryGeneration, market, containerRef, route]);
 
   useEffect(() => {
     datafeedRef.current?.setSnapshotStats(snapshot.data?.stats ?? null);
-  }, [snapshot.data?.stats, poolAddress, retryGeneration, market]);
+  }, [hydrated, snapshot.data?.stats, poolAddress, retryGeneration, market]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -769,7 +913,9 @@ export default function TvChart({
     document.addEventListener('visibilitychange', reloadVisibleHistory);
     let frame: HTMLIFrameElement | null = null;
     let onFrameLoad: (() => void) | undefined;
+    let stopWatching: (() => void) | undefined;
     const removeWidget = () => {
+      stopWatching?.();
       if (onFrameLoad) frame?.removeEventListener('load', onFrameLoad);
       if (widgetRef.current === ownedWidget) widgetRef.current = null;
       try {
@@ -802,13 +948,15 @@ export default function TvChart({
       const palette = readChartPalette();
       const look = chartWidgetLook(palette, margins);
       const feed: IBasicDataFeed = datafeed;
-      const widget = new constructor.widget({
+      const early = containerRef.current.opening;
+      delete containerRef.current.opening;
+      const widget = early?.widget ?? new constructor.widget({
         container,
         datafeed: feed,
         custom_formatters: { priceFormatterFactory: (info: unknown) => datafeed.formatter(info) },
         symbol: datafeed.symbol(),
         interval: startInterval as ResolutionString,
-        library_path: TV_LIB_PATH,
+        library_path: chartLibraryPath,
         locale: 'en',
         fullscreen: false,
         autosize: true,
@@ -823,6 +971,12 @@ export default function TvChart({
       container.dataset.chartWidgets = String(Number(container.dataset.chartWidgets) + 1);
       frame = container.querySelector('iframe');
       if (!frame) throw new Error('Chart frame missing');
+      if (early?.widget) {
+        stopWatching = watchChartOpening(() => {
+          if (!active || chartReadyRef.current || widgetRef.current !== widget) return;
+          setRetryGeneration(value => value + 1);
+        });
+      }
       const ready = () => {
         if (!active || widgetRef.current !== widget || chartReadyRef.current ||
             frame?.parentElement !== container) return;
@@ -831,6 +985,7 @@ export default function TvChart({
         frame?.contentDocument?.addEventListener('focusin', syncFrameFocus);
         frame?.contentDocument?.addEventListener('focusout', syncFrameFocus);
         frame?.contentWindow?.addEventListener('keydown', leaveChart, true);
+        if (early?.widget) widget.applyOverrides(look.overrides ?? {});
         applyChartCss(widget, readChartPalette());
         const chart = widget.activeChart();
         // The legend's room follows the pane's real height and the card's width.
@@ -911,13 +1066,15 @@ export default function TvChart({
           }
         });
         container.dataset.chartResolution = String(chart.resolution());
+        stopWatching?.();
         chartReadyRef.current = true;
+        setFrameReady(true);
         container.dataset.chartReady = 'true';
         setAccessibleGeneration((value) => value + 1);
       };
       // CL v28 inserts the frame synchronously, then bridges innerWindowLoad to
       // widgetReady. Subscribe on the loaded document too if that bridge missed
-      // its one-shot event. The initial sameorigin.html has no widgetReady.
+      // its one-shot event.
       onFrameLoad = () => {
         if (!active || chartReadyRef.current) return;
         const target = frame?.contentWindow as (Window & {
@@ -958,6 +1115,7 @@ export default function TvChart({
         } catch {}
       }
       chartReadyRef.current = false;
+      setFrameReady(false);
       container.dataset.chartReady = 'false';
       delete container.dataset.chartResolution;
       frame?.contentWindow?.removeEventListener('focus', syncFrameFocus);
@@ -968,7 +1126,7 @@ export default function TvChart({
       container.removeAttribute('data-chart-focus');
       removeWidget();
     };
-  }, [loaded, poolAddress, retryGeneration, update, market]);
+  }, [hydrated, loaded, poolAddress, retryGeneration, update, market, containerRef]);
 
   useEffect(() => {
     const widget = widgetRef.current;
@@ -997,6 +1155,7 @@ export default function TvChart({
   useEffect(() => {
     // Selecting another resolution aborts the opening history callbacks. Start
     // that load again if either the overlay or the widget still depends on it.
+    if (!hydrated) return;
     const feed = datafeedRef.current;
     const changingMode = feed && mode !== feed.mode();
     if (interval !== openingIntervalRef.current &&
@@ -1065,7 +1224,7 @@ export default function TvChart({
       return;
     datafeed.subscribeBars({}, interval, () => {}, 'accessible-chart');
     accessibleIntervalRef.current = interval;
-  }, [interval, mode, loaded, accessibleGeneration, market, poolAddress, verifiedSupply, retryGeneration, answer]);
+  }, [hydrated, interval, mode, loaded, accessibleGeneration, market, poolAddress, verifiedSupply, retryGeneration, answer]);
 
   useEffect(() => {
     const palette = readChartPalette();
@@ -1114,6 +1273,44 @@ export default function TvChart({
     setRetryGeneration((value) => value + 1);
   }, []);
 
+  const hidden = !loaded || answer === 'waiting' || !!error || stalled || noTrades || valuationBlocked;
+  useLayoutEffect(() => {
+    const node = route?.current;
+    if (!node) return;
+    if (error || stalled || noTrades || valuationBlocked || answer === 'answered')
+      delete node.dataset.chartPainted;
+    node.inert = hidden;
+    node.setAttribute('aria-hidden', String(hidden));
+    node.style.visibility = hidden && !node.dataset.chartPainted ? 'hidden' : 'visible';
+  }, [route, hidden, answer, error, stalled, noTrades, valuationBlocked]);
+
+  useLayoutEffect(() => {
+    const node = route?.current;
+    const target = slot.current;
+    if (!node || !target) return;
+    const box = node.parentElement!;
+    // Track genuine size changes (saved height, longer headers and banners)
+    // without moving the browsing context out of the layout.
+    const fit = () => {
+      const a = box.getBoundingClientRect();
+      const b = target.getBoundingClientRect();
+      node.style.left = (b.left - a.left) + 'px';
+      node.style.top = (b.top - a.top) + 'px';
+      node.style.width = b.width + 'px';
+      node.style.height = b.height + 'px';
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    observer?.observe(target);
+    observer?.observe(target.closest('[data-coin-chart-card]') ?? target);
+    observer?.observe(box);
+    fit();
+    return () => {
+      observer?.disconnect();
+      node.style.visibility = 'hidden';
+      delete node.dataset.chartPainted;
+    };
+  }, [route]);
+
   return (
     <section
       aria-label="Price chart"
@@ -1135,7 +1332,7 @@ export default function TvChart({
         noTrades={noTrades}
         waitingForFirstTrade={noTradesYet}
         onRetry={() => retryRef.current?.()}
-        className="bg-surface-1"
+        className="min-h-26 bg-surface-1 sm:min-h-16"
       />
       <ChartSplit
         height={height}
@@ -1144,45 +1341,13 @@ export default function TvChart({
         max={CHART_MAX_HEIGHT}
         defaultHeight={CHART_DEFAULT_HEIGHT}
       >
-        <div
-          ref={containerRef}
-          role="group"
-          tabIndex={0}
-          aria-label="Interactive price chart. Press Enter to explore the chart and Escape to return to the page."
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && event.target === event.currentTarget) {
-              event.preventDefault();
-              event.currentTarget.querySelector('iframe')?.focus();
-            }
-          }}
-          inert={
-            !loaded || answer === 'waiting' || !!error || stalled || noTrades || valuationBlocked
-          }
-          aria-hidden={
-            !loaded || answer === 'waiting' || !!error || stalled || noTrades || valuationBlocked
-          }
-          data-chart-canvas
-          data-chart-ready="false"
-          data-chart-widgets="0"
-          style={{
-            visibility:
-              !loaded || answer === 'waiting' || !!error || stalled || noTrades || valuationBlocked
-                ? 'hidden'
-                : 'visible',
-          }}
-          className="absolute inset-0 h-full w-full outline-none after:pointer-events-none after:absolute after:inset-0 after:z-20 after:content-[''] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus data-[chart-focus]:after:outline-2 data-[chart-focus]:after:-outline-offset-2 data-[chart-focus]:after:outline-focus"
-        />
-        {(!loaded || answer === 'waiting') &&
+        {route ? <div ref={slot} className="absolute inset-0" /> : <Canvas container={local} hidden={hidden} />}
+        {(!loaded || answer === 'waiting' || (retryGeneration === 0 && !frameReady)) &&
         !error &&
         !stalled &&
         !noTrades &&
         !valuationBlocked ? (
-          <div
-            role="status"
-            className="absolute inset-0 flex items-center justify-center bg-surface-1 text-sm text-text-faint"
-          >
-            Loading chart...
-          </div>
+          <ChartLoading />
         ) : null}
         {noTrades ? (
           <div

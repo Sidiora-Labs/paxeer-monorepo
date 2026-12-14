@@ -160,6 +160,27 @@ async function until(check: () => boolean) {
 }
 
 describe('core/trading-charts v2 UDF documents through the chart datafeed', () => {
+  it('starts both opening documents before library callbacks and consumes each once', async () => {
+    held.add(CHART_UDF_ROUTES.config);
+    held.add(CHART_UDF_ROUTES.symbols);
+    const feed = createReplayUdfDatafeed(pool, 'price', () => {}, undefined, {
+      apiOrigin: origin,
+      valuationOrigin: origin,
+    });
+    try {
+      feed.prepareMetadata();
+      await until(() => parked.length === 2);
+      const config = new Promise((resolve) => feed.onReady(resolve));
+      parked.forEach((entry) => entry.release());
+      await expect(config).resolves.toMatchObject({ supports_marks: true });
+      const info = new Promise((resolve, reject) => feed.resolveSymbol(pool, resolve, reject));
+      await expect(info).resolves.toMatchObject({ ticker: pool });
+      expect(requests.sort()).toEqual([charts.config.path, charts.symbols.path].sort());
+    } finally {
+      feed.dispose();
+    }
+  });
+
   it('reads config, symbol and server time only from /v2/udf on the charts origin', async () => {
     const feed = createReplayUdfDatafeed(pool, 'price', () => {}, undefined, {
       apiOrigin: origin,
