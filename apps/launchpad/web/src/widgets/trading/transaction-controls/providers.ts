@@ -1,3 +1,4 @@
+import { orderMined } from '@/core/wallet-sdk/embedded_sdk/embedded/order-review';
 import { reviewBalances } from './review-balances';
 import { boundedRead, maxAge } from './quote-refresh';
 import {
@@ -20,7 +21,7 @@ import {
 } from 'viem';
 import { permitRouterAbi } from './permit';
 import { orderGas } from './order-wallet';
-import { implementationSlot, freshProof, inspectTrade, verifySlots } from './trade-inspection';
+import { implementationSlot, freshProof, inspectTrade, reviewSlots, verifySlots } from './trade-inspection';
 import { RECEIPT_LOOKUP_DEADLINE_MS } from './recovery';
 import {
   CORE_DEPLOYMENT,
@@ -218,6 +219,7 @@ const allowanceReadsByClient = new WeakMap<
 export class ChainTradeProvider {
   // A review can prepare storage evidence, never the execution state.
   private preparedSlots?: { height: bigint; verified: Promise<boolean>; sampledAt?: number };
+  private reviewingSlots?: Promise<bigint | undefined>;
   private readySlots?: ChainTradeProvider['preparedSlots'];
   prepareSlots(height: bigint, signal: AbortSignal, sampledAt?: number) {
     if (this.preparedSlots && this.preparedSlots.height > height) return;
@@ -520,18 +522,24 @@ export class ChainTradeProvider {
     // A preset or a second check may have no prepared proof. Start the
     // quote-height read alongside the sender call, without pinning latest
     // to an old quote. inspectTrade only accepts an exact height match.
-    const slots = candidate && candidate.height >= quoteHeight ? candidate :
+    const slots: ChainTradeProvider['preparedSlots'] = candidate && candidate.height >= quoteHeight ? candidate :
       quoteHeight > 0n ? {
         height: quoteHeight,
         verified: verifySlots(client, this.deployment, quoteHeight).then(() => true, () => false),
       } : undefined;
+    // The first press can outlive its head sample while the quote is still
+    // executable. Join the balance review even if it finishes just after
+    // simulation. With no review running, sample the slot alongside latest.
+    const reviewing = !freshProof(slots?.sampledAt) && quoteHeight > 0n
+      ? this.reviewingSlots ?? (candidate && reviewSlots(client, this.deployment).catch(() => undefined))
+      : undefined;
     this.preparedSlots = this.readySlots = undefined;
     const info = await inspectTrade(client, this.deployment, pool, {
       context, slots, next,
-      hasVerifiedSlots: height => {
+      hasVerifiedSlots: async height => {
         const proof = this.preparedSlots?.height === height ? this.preparedSlots : this.readySlots;
         return proof?.height === height && height >= quoteHeight && freshProof(proof.sampledAt)
-          ? proof.verified : false;
+          ? proof.verified : height >= quoteHeight && await reviewing === height;
       },
       simulation: approval && approval !== 'preview' ? approval : { to: this.deployment.router, data },
     }).catch(error => {
@@ -630,7 +638,7 @@ export class ChainTradeProvider {
     }
   }
   reviewBalances(usdl: Address, token: Address, account: Address, signal: AbortSignal) {
-    return reviewBalances(this.publicClient, this.deployment, usdl, token, account, signal).then(result => {
+    const review = reviewBalances(this.publicClient, this.deployment, usdl, token, account, signal).then(result => {
       signal.throwIfAborted();
       if (result.combined && (!this.preparedSlots || result.height >= this.preparedSlots.height)) {
         this.readySlots = this.preparedSlots = {
@@ -639,6 +647,12 @@ export class ChainTradeProvider {
       }
       return result;
     });
+    const slots = review.then(result => result.combined ? result.height : undefined, () => undefined);
+    this.reviewingSlots = slots;
+    void slots.then(() => {
+      if (this.reviewingSlots === slots) this.reviewingSlots = undefined;
+    });
+    return review;
   }
   async readBalance(
     token: Address,
@@ -909,6 +923,8 @@ export class ChainTradeProvider {
     )
       throw new EvidenceIntegrityError('receipt_action_mismatch');
     alive(signal);
+    // A canonical revert also consumes the sender's nonce.
+    orderMined(chainId, receipt.transactionHash);
     if (receipt.status === 'reverted') return evidence;
     if (attempt.action === 'approve') {
       let decoded;
@@ -1060,6 +1076,7 @@ export class ChainTradeProvider {
         !tx.to
       )
         throw new EvidenceIntegrityError('unverified_replacement');
+      orderMined(original.chainId, receipt.transactionHash);
       return {
         hash,
         receipt,

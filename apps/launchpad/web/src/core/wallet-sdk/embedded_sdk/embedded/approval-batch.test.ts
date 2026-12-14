@@ -18,7 +18,7 @@ const hash = (n: number) => toHex(n, { size: 32 });
 
 function backend(fixtureDeployment?: import('./approval-batch').ApprovalDeployment) {
   const sent: TxRequest[] = [];
-  const state = { included: 0, revert: 0, refuse: 0, lost: 0, allowance: maxUint256 };
+  const state = { counts: 0, included: 0, revert: 0, refuse: 0, lost: 0, allowance: maxUint256 };
   const sendTransaction = vi.fn(async (tx: TxRequest) => {
     const n = sent.length + 1;
     if (state.refuse === n) throw Object.assign(new Error('Denied'), { status: 403 });
@@ -37,6 +37,7 @@ function backend(fixtureDeployment?: import('./approval-batch').ApprovalDeployme
       } as unknown as PaxeerWallet,
       fetchImpl: async (_, init) => {
         const { method, params } = JSON.parse(String(init?.body));
+        if (method === 'eth_getTransactionCount') state.counts++;
         const n = Number(params[0]);
         const result: Record<string, unknown> = {
           eth_getTransactionCount: toHex(sent.length),
@@ -91,6 +92,7 @@ test('two presses and concurrent checks produce one ordered pair and two receipt
     { transactionHash: hash(1), status: '0x1' }, { transactionHash: hash(2), status: '0x1' },
   ] });
   expect(sent).toEqual([{ ...approval, chainId: 125 }, { ...buy, chainId: 125 }]);
+  expect(state.counts).toBe(0);
 });
 
 test('reload after inclusion resumes the reviewed action only once', async () => {

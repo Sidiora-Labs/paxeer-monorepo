@@ -22,6 +22,7 @@ import {
   createPaxeerEIP1193Provider,
   type PaxeerEIP1193Provider,
 } from "./eip1193";
+import { orderMined } from "./order-review";
 import { PaxeerWallet, type PublicWallet, type TxRequest } from "./sdk";
 
 const signer = privateKeyToAccount(generatePrivateKey());
@@ -524,3 +525,26 @@ test(
   embedded_send_tracks_only_assigned_nonces,
   3000,
 );
+
+test("a mined RPC receipt clears just that hash, including for the next turn", async () => {
+  const hash = await sendTransaction();
+  await nodeRpc("evm_mine");
+  await provider!.request({ method: "eth_getTransactionReceipt", params: [hash] });
+  await sendTransaction();
+  expect(countReads).toEqual([]);
+  await nodeRpc("evm_mine");
+  await provider!.request({ method: "eth_getTransactionReceipt", params: [hash] });
+  orderMined(1, accepted[1].hash);
+  await sendTransaction();
+  expect(countReads).toHaveLength(1);
+  await assertAcceptedNonces([0, 1, 2]);
+});
+
+test("order recovery settles the same hash without a count read", async () => {
+  await sendTransaction();
+  await nodeRpc("evm_mine");
+  orderMined(125, accepted[0].hash.toUpperCase());
+  await sendTransaction();
+  expect(countReads).toEqual([]);
+  await assertAcceptedNonces([0, 1]);
+});

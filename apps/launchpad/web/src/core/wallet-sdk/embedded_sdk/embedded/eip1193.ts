@@ -21,7 +21,7 @@
  * survive a full reload — every method re-reads the session from the SDK.
  */
 
-import { onOrderReview } from "./order-review";
+import { onOrderMined, onOrderReview, orderMined } from "./order-review";
 import { approvalBatches, type ApprovalDeployment } from "./approval-batch";
 import type {
   PaxeerWallet,
@@ -88,6 +88,12 @@ export function createPaxeerEIP1193Provider(
   )
     throw new Error("nonceWaitTimeoutMs must be an integer from 1 to 60000");
   const pending = new Map<string, { hash: Hex; nonce?: number }>();
+  const stopMined = onOrderMined((chain, hash) => {
+    if (chain !== chainId) return;
+    for (const [account, previous] of pending) {
+      if (previous.hash.toLowerCase() === hash) pending.delete(account);
+    }
+  });
   let fees: { at: number; base: bigint; tip: bigint } | undefined;
   let refreshing: AbortController | undefined;
   const sendTurns = new Map<string, Promise<void>>();
@@ -374,6 +380,16 @@ export function createPaxeerEIP1193Provider(
       err.code = json.error.code;
       throw err;
     }
+    const receipt = json.result;
+    if (
+      method === "eth_getTransactionReceipt" &&
+      Array.isArray(params) && typeof params[0] === "string" &&
+      isRecord(receipt) && typeof receipt.transactionHash === "string" &&
+      receipt.transactionHash.toLowerCase() === params[0].toLowerCase() &&
+      typeof receipt.blockHash === "string" && /^0x[\da-f]{64}$/i.test(receipt.blockHash) &&
+      typeof receipt.blockNumber === "string" && /^0x[\da-f]+$/i.test(receipt.blockNumber) &&
+      (receipt.status === "0x1" || receipt.status === "0x0")
+    ) orderMined(chainId, receipt.transactionHash);
     return json.result;
   }
 
@@ -434,6 +450,7 @@ export function createPaxeerEIP1193Provider(
     let sawCount = false;
     for (;;) {
       binding.assertCurrent();
+      if (pending.get(key) !== previous) return;
       const controller = new AbortController();
       const readRemaining = Math.max(0, expiresAt - performance.now());
       let waitTimedOut = false;
@@ -463,6 +480,7 @@ export function createPaxeerEIP1193Provider(
             previous.nonce = nonce(tx.nonce);
           }
         }
+        if (pending.get(key) !== previous) return;
         if (previous.nonce !== undefined) {
           const result = await Promise.race([
             rpcCall("eth_getTransactionCount", [address, "latest"], controller.signal),
@@ -492,6 +510,7 @@ export function createPaxeerEIP1193Provider(
       } finally {
         clearTimeout(timer);
       }
+      if (pending.get(key) !== previous) return;
       const remaining = expiresAt - performance.now();
       if (remaining > 0)
         await new Promise<void>((resolve) =>
@@ -535,7 +554,8 @@ export function createPaxeerEIP1193Provider(
         );
       if (assigned) {
         const receipt = response.receipt;
-        const matches = receipt?.txHash === response.tx_hash;
+        const matches = typeof receipt?.txHash === "string" &&
+          receipt.txHash.toLowerCase() === response.tx_hash.toLowerCase();
         if (!matches || receipt.rung !== "committed") {
           pending.set(key, {
             hash: response.tx_hash,
@@ -809,6 +829,7 @@ export function createPaxeerEIP1193Provider(
       destroyed = true;
       principalEpoch += 1;
       stopReview();
+      stopMined();
       unsubAuth();
       listeners.clear();
       cachedIdentity = null;

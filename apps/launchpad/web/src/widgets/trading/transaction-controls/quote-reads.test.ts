@@ -41,6 +41,8 @@ function record() {
   const fixture = {
     response: encodeAbiParameters(inspectionResult, [good]),
     slot: pad(proxy.implementation!),
+    reviewHeight: 42n,
+    reviewDelay: 0,
     revert: false,
     refusal: undefined as { code: number; message: string } | undefined,
     pause: async () => {},
@@ -59,6 +61,14 @@ function record() {
       } else {
         expect(body.method).toBe('eth_call');
         const [call, block, override] = body.params;
+        if (override?.[proxy.address]) {
+          await new Promise(resolve => setTimeout(resolve, fixture.reviewDelay));
+          const result = call.to === proxy.address
+            ? encodeAbiParameters(parseAbiParameters('uint256,bytes32'), [fixture.reviewHeight, fixture.slot])
+            : encodeAbiParameters(parseAbiParameters('uint256,uint256,uint256,bytes32[]'),
+                [fixture.reviewHeight, 1n, 2n, [fixture.slot]]);
+          return Response.json({ jsonrpc: '2.0', id: body.id, result });
+        }
         if (override) {
           expect(call.to).toBe(sender);
           expect(call.from).toBe(sender);
@@ -433,4 +443,35 @@ it('overlaps a missing quote slot proof with the sender call and requires the si
   expect(slots).toEqual(['0x2a', '0x2a', '0x2b']);
   fixture.slot = zeroHash;
   await expect(check()).rejects.toThrow('deployment_implementation_mismatch');
+});
+
+it.each([true, false])('checks an eight-second-old quote on a moving head (balance review running %s)', async running => {
+  vi.useFakeTimers();
+  try {
+    const { provider, fixture, calls, slots, methods } = record();
+    const signal = new AbortController().signal;
+    provider.prepareSlots(41n, signal, Date.now());
+    await vi.advanceTimersByTimeAsync(8000);
+    methods.length = 0;
+    fixture.reviewDelay = 10;
+    const review = running && provider.reviewBalances(deployment.usdl, token, sender, signal);
+    const check = provider.checkOrder(context, 19n, 9999999999n, signal, undefined, false, 41n);
+    await vi.advanceTimersByTimeAsync(6);
+    expect(methods).toEqual(['eth_call', 'eth_call']);
+    await vi.advanceTimersByTimeAsync(10);
+    await Promise.all([review, check]);
+    expect(calls[0].block).toBe('latest');
+    expect(slots).toEqual(['0x29']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('requires a pinned slot read if the concurrent review proves a different block', async () => {
+  const { provider, fixture, slots } = record();
+  const signal = new AbortController().signal;
+  provider.prepareSlots(41n, signal, Date.now() - 8000);
+  fixture.reviewHeight = 43n;
+  await provider.checkOrder(context, 19n, 9999999999n, signal, undefined, false, 41n);
+  expect(slots).toEqual(['0x29', '0x2a']);
 });

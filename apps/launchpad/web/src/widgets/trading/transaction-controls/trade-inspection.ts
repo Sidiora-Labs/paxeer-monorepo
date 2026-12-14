@@ -36,6 +36,24 @@ export async function verifySlots(client: PublicClient, deployment: TradeDeploym
 // Scoped viem clients share the transport, even across panel remounts.
 const withoutOverrides = new WeakSet<PublicClient['transport']>();
 
+// Read NUMBER and the implementation word in the same EVM execution.
+// Overriding just code preserves the proxy's storage, as in ReviewBalances.
+const slotAtHead = concatHex(['0x436000527f', implementationSlot, '0x5460205260406000f3']);
+
+export async function reviewSlots(client: PublicClient, deployment: TradeDeployment) {
+  if (withoutOverrides.has(client.transport)) return;
+  const heights = await Promise.all(deployment.pins.filter(pin => pin.implementation).map(async pin => {
+    const result = await client.request({
+      method: 'eth_call',
+      params: [{ to: pin.address }, 'latest', { [pin.address]: { code: slotAtHead } }],
+    }, { retryCount: 0, dedupe: false });
+    const [height, slot] = decodeAbiParameters(parseAbiParameters('uint256,bytes32'), result);
+    assertImplementation(slot, pin.implementation!);
+    return height;
+  }));
+  return heights.every(height => height === heights[0]) ? heights[0] : undefined;
+}
+
 export function unsupportedOverride(error: unknown) {
   // Only inspect RPC errors. The outer viem message includes request details.
   for (let cause = error; cause instanceof Error; cause = cause.cause) {
