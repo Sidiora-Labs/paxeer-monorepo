@@ -39,9 +39,10 @@ import {
   useChartSettings,
   type ChartInterval,
 } from '@/widgets/coin/use-chart-settings';
-import { browserStreamTransportV2 } from '@kindle/sdk';
-import { useMarketClient } from '@/core/market/client';
-import { openingScript, startChart, type ChartCanvas, type ChartSeed } from './chart-opening';
+import { Operations, browserStreamTransportV2 } from '@kindle/sdk';
+import { resolvePoolIdentity } from '@/core/market/pool-resolver';
+import { browserMarketClient, useMarketClient } from '@/core/market/client';
+import { openingScript, startChart, watchChartOpening, type ChartCanvas, type ChartSeed } from './chart-opening';
 import { chartLibraryPath, chartEntry } from './chart-scripts';
 import { chartModeFeed } from './chart-mode-feed';
 import {
@@ -443,8 +444,6 @@ export function chartWidgetLook(palette: ChartPalette, margins?: ChartPaneMargin
       ...NO_DEFAULT_STUDIES,
     ],
     enabled_features: [
-      // Write the frame document directly, without a preceding blank page request.
-      'iframe_loading_compatibility_mode',
       'move_logo_to_main_pane',
       'hide_left_toolbar_by_default',
       'timeframes_toolbar',
@@ -482,12 +481,16 @@ function verifiedSupplyKey(
 }
 
 const RouteCanvas = createContext<RefObject<ChartCanvas | null> | null>(null);
+const openingLook = chartWidgetLook({});
 const chartOptions = {
   entry: chartEntry,
   path: chartLibraryPath,
   key: CHART_SETTINGS_KEY,
   intervals: CHART_INTERVALS.map(option => option.value),
-  look: chartWidgetLook({}),
+  look: {
+    ...openingLook,
+    enabled_features: [...openingLook.enabled_features, 'iframe_loading_compatibility_mode'],
+  },
   frames: TIME_FRAMES,
 };
 
@@ -526,7 +529,30 @@ export function CoinChartHost({ children, grid }: { children: ReactNode; grid: s
     if (!node) return;
     // Client navigation inserts inert scripts. Start the same bootstrap there.
     if (!node.opening && !node.childElementCount) startChart(chartOptions, prepareChartFrames, node);
+    // A streamed page can keep the market boundary pending even though the
+    // frame is complete. Resolve aliases before reading any history ourselves.
+    const opening = node.opening;
+    const timer = setTimeout(() => {
+      if (!opening || node.opening !== opening || !opening.widget) return;
+      const address = location.pathname.split('/').filter(Boolean).at(-1);
+      if (!address || !/^0x[0-9a-f]{40}$/i.test(address)) return;
+      void opening.recover(async signal => {
+        const pool = opening.seed?.pool ?? (await resolvePoolIdentity(address, {
+          operations: new Operations(browserMarketClient()),
+        }, signal)).identity.poolAddress;
+        signal.throwIfAborted();
+        const replay = createReplayUdfDatafeed(pool);
+        replay.prepareMetadata();
+        return chartModeFeed(replay, pool);
+      });
+      opening.widget.onChartReady(() => {
+        if (node.opening !== opening) return;
+        node.dataset.chartPainted = 'true';
+        node.style.visibility = 'visible';
+      });
+    }, 8000);
     return () => {
+      clearTimeout(timer);
       const pending = node.opening;
       pending?.cancel();
       pending?.widget?.remove();
@@ -887,7 +913,9 @@ export default function TvChart({
     document.addEventListener('visibilitychange', reloadVisibleHistory);
     let frame: HTMLIFrameElement | null = null;
     let onFrameLoad: (() => void) | undefined;
+    let stopWatching: (() => void) | undefined;
     const removeWidget = () => {
+      stopWatching?.();
       if (onFrameLoad) frame?.removeEventListener('load', onFrameLoad);
       if (widgetRef.current === ownedWidget) widgetRef.current = null;
       try {
@@ -943,6 +971,12 @@ export default function TvChart({
       container.dataset.chartWidgets = String(Number(container.dataset.chartWidgets) + 1);
       frame = container.querySelector('iframe');
       if (!frame) throw new Error('Chart frame missing');
+      if (early?.widget) {
+        stopWatching = watchChartOpening(() => {
+          if (!active || chartReadyRef.current || widgetRef.current !== widget) return;
+          setRetryGeneration(value => value + 1);
+        });
+      }
       const ready = () => {
         if (!active || widgetRef.current !== widget || chartReadyRef.current ||
             frame?.parentElement !== container) return;
@@ -1032,6 +1066,7 @@ export default function TvChart({
           }
         });
         container.dataset.chartResolution = String(chart.resolution());
+        stopWatching?.();
         chartReadyRef.current = true;
         setFrameReady(true);
         container.dataset.chartReady = 'true';

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
 import { chartEntry, chartLibraryPath } from './chart-scripts';
-import { openingScript, type ChartCanvas, type ChartSeed } from './chart-opening';
+import { openingScript, watchChartOpening, type ChartCanvas, type ChartSeed } from './chart-opening';
 import { CHART_UDF_ROUTES } from './udf-datafeed';
 
 const pool = '0x' + 'ab'.repeat(20);
@@ -33,7 +33,7 @@ function boot(saved = {}, staged = false, atomic = false) {
     window: { TradingView: { widget } },
     location: { origin: 'https://localhost' },
     localStorage: { getItem: () => JSON.stringify(saved) },
-    Response, setTimeout,
+    Response, setTimeout, AbortController,
     MutationObserver: class {
       constructor(callback: () => void) { placed = callback; }
       observe() {}
@@ -116,4 +116,64 @@ it('answers the first bars even if panels never settle and the market never atta
   expect(widget.mock.calls[0][0].container).toBe(canvas);
   expect(widget).toHaveBeenCalledTimes(1);
   opening.cancel();
+});
+
+it.each(['before', 'between'])('keeps seeded history when adoption is %s the two reads', async when => {
+  const { widget, opening } = boot();
+  const datafeed = widget.mock.calls[0][0].datafeed;
+  const bars = [{ time: 1000, open: 2, high: 4, low: 2, close: 3, volume: 1 }];
+  opening.receive({
+    interval: '5', pool, now: 1, documents: [], bars,
+    config: { supported_resolutions: [], supports_marks: false, supports_timescale_marks: false,
+      supports_time: true, exchanges: [], symbols_types: [] },
+    info: { ticker: pool } as ChartSeed['info'],
+  });
+  const live = { symbol: () => pool, getBars: vi.fn(), subscribeBars: vi.fn() };
+  const attach = () => opening.attach(live as unknown as Parameters<typeof opening.attach>[0]);
+  const first = vi.fn();
+  const prior = vi.fn();
+  if (when === 'before') attach();
+  datafeed.getBars({}, '5', { firstDataRequest: true, to: 2 }, first);
+  if (when === 'between') attach();
+  await vi.waitFor(() => expect(first).toHaveBeenCalledWith(bars, { noData: false }));
+  datafeed.getBars({}, '5', { firstDataRequest: false, to: 1 }, prior);
+  await vi.waitFor(() => expect(prior).toHaveBeenCalledWith([], { noData: true }));
+  expect(live.getBars).not.toHaveBeenCalled();
+  datafeed.subscribeBars({}, '5');
+  datafeed.getBars({}, '5', { firstDataRequest: true, to: 2 }, first);
+  expect(live.subscribeBars).toHaveBeenCalledOnce();
+  expect(live.getBars).toHaveBeenCalledOnce();
+  opening.cancel();
+});
+
+it('can read before market attachment without starting a second live subscription', async () => {
+  const { widget, opening, ready } = boot();
+  const temporary = { onReady: (callback: () => void) => callback(), dispose: vi.fn() };
+  type Feed = Parameters<typeof opening.attach>[0];
+  await opening.recover(async () => temporary as unknown as Feed);
+  expect(ready).toHaveBeenCalledOnce();
+  widget.mock.calls[0][0].datafeed.subscribeBars({}, '5');
+  const subscribeBars = vi.fn();
+  opening.attach({ subscribeBars } as unknown as Feed);
+  expect(subscribeBars).toHaveBeenCalledOnce();
+  opening.cancel();
+  expect(temporary.dispose).toHaveBeenCalledOnce();
+});
+
+it('falls back once after six seconds unless readiness or cleanup cancels it', () => {
+  vi.useFakeTimers();
+  try {
+    const retry = vi.fn();
+    const stop = watchChartOpening(retry);
+    watchChartOpening(retry);
+    vi.advanceTimersByTime(5999);
+    expect(retry).not.toHaveBeenCalled();
+    stop();
+    vi.advanceTimersByTime(1);
+    expect(retry).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(6000);
+    expect(retry).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
 });

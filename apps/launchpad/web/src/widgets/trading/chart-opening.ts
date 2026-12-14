@@ -21,6 +21,7 @@ export interface ChartOpening {
   receive: (seed: ChartSeed) => void;
   take: (url: URL, signal: AbortSignal) => Promise<Response> | undefined;
   attach: (feed: Feed) => void;
+  recover: (read: (signal: AbortSignal) => Promise<Feed>) => Promise<void>;
   widget?: IChartingLibraryWidget;
   cancel: () => void;
 }
@@ -53,6 +54,8 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   }
 
   let feed: Feed | undefined;
+  let fallback: Feed | undefined;
+  let recovery: AbortController | undefined;
   let cancelled = false;
   const queue: (() => void)[] = [];
   const documents = new Map<string, unknown>();
@@ -74,12 +77,27 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
       documents.delete(key);
       return signal.aborted ? Promise.reject(signal.reason) : Promise.resolve(Response.json(value));
     },
+    async recover(read) {
+      if (cancelled || feed || recovery || answered || cap) return;
+      recovery = new AbortController();
+      try {
+        const target = await read(recovery.signal);
+        if (cancelled || feed || answered) return target.dispose();
+        fallback = target;
+        for (const send of queue.splice(0)) send();
+      } catch {
+        // Identity may still be unavailable. Market attachment remains authoritative.
+      }
+    },
     attach(target) {
+      recovery?.abort();
       feed = target;
       for (const send of queue.splice(0)) send();
     },
     cancel() {
       cancelled = true;
+      recovery?.abort();
+      fallback?.dispose();
       placement?.disconnect();
       staging?.remove();
       queue.length = 0;
@@ -93,23 +111,29 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   // A complete, validated price series can answer the library even if the
   // panels never settle. Keep subscriptions and all other reads for replay.
   let answered = false;
+  let openingHistory = true;
   const datafeed = Object.fromEntries([
     'onReady', 'resolveSymbol', 'searchSymbols', 'getBars', 'getServerTime',
     'subscribeBars', 'unsubscribeBars', 'getMarks',
   ].map(name => [name, (...args: unknown[]) => {
     function send() {
       if (cancelled) return;
-      if (feed) return Reflect.apply(Reflect.get(feed, name), feed, args);
       const seed = opening.seed;
-      if (seed?.info && seed.config && seed.bars?.length && !cap && seed.interval === interval) {
+      // Attachment can land between symbol resolution and either history page.
+      // Finish that pair from the same snapshot, independent of live stream resets.
+      if (openingHistory && seed?.info && seed.config && seed.bars?.length && !cap &&
+          seed.interval === interval && (!feed || feed.symbol() === seed.pool)) {
         const period = args[2] as { firstDataRequest?: boolean; to: number } | undefined;
-        if (name === 'onReady') return setTimeout(args[0] as () => void, 0, seed.config);
-        if (name === 'resolveSymbol') return setTimeout(args[1] as () => void, 0, { ...seed.info });
+        if (!feed && name === 'onReady') return setTimeout(args[0] as () => void, 0, seed.config);
+        if (!feed && name === 'resolveSymbol') return setTimeout(args[1] as () => void, 0, { ...seed.info });
         // The library asks for more after a short page. Only a proven
         // series start is eligible for an early answer.
         if (name === 'getBars' && answered && args[1] === interval && period &&
             period.to * 1000 <= seed.bars[0].time) {
-          return setTimeout(args[3] as () => void, 0, [], { noData: true });
+          openingHistory = false;
+          return setTimeout(() => {
+            if (!cancelled) Reflect.apply(args[3] as () => void, null, [[], { noData: true }]);
+          }, 0);
         }
         if (name === 'getBars' && !answered && args[1] === interval && period?.firstDataRequest &&
             seed.bars[seed.bars.length - 1].time < period.to * 1000) {
@@ -124,6 +148,14 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
           }, 0);
           return;
         }
+      }
+      // A delayed market can borrow ordinary history reads. Only the live
+      // feed may own subscriptions, including the first one after a short page.
+      const target = feed ?? (name === 'onReady' || name === 'resolveSymbol' ||
+        name === 'getBars' || name === 'getServerTime' ? fallback : undefined);
+      if (target) {
+        if (name === 'getBars' || name === 'subscribeBars') openingHistory = false;
+        return Reflect.apply(Reflect.get(target, name), target, args);
       }
       queue.push(send);
     }
@@ -187,4 +219,11 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
 export function openingScript(options: Options, prepare: (element: HTMLElement) => () => void) {
   const json = JSON.stringify(options).replaceAll('<', '\\u003c');
   return `(${startChart.toString()})(${json},${prepare.toString()})`;
+}
+
+// Only an adopted widget gets this timer. Its replacement uses the normal
+// constructor and cannot start another fallback.
+export function watchChartOpening(retry: () => void) {
+  const timer = setTimeout(retry, 6000);
+  return () => clearTimeout(timer);
 }
