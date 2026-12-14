@@ -74,7 +74,7 @@ function CreateLink({ className }: { className?: string }) {
 export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   const hint = useContext(RecoveryAddress);
   const { session, recovery } = useAccountSession();
-  const { address, isConnected, chainId, connector, status } = useAccount();
+  const { address, isConnected, chainId, connector } = useAccount();
   const { openModal, open: signInWaiting } = useAuthModal();
   const pathname = usePathname();
   const menu = useAccountMenu();
@@ -83,12 +83,7 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
     closeAccountMenu();
   }, [address, chainId, pathname]);
 
-  // A refreshed session can start reads while wagmi still holds the cookie
-  // address. Keep the header in recovery until the wallet answers.
-  const embedded = connector?.id === PAXEER_CONNECTOR_ID;
-  const scanning = !embedded && (status === 'connecting' || status === 'reconnecting') &&
-    (recovery === 'checking-wallet' || recovery === 'pending');
-  const wallet = scanning ? null : session?.session.wallet ?? null;
+  const wallet = session?.session.wallet ?? null;
   // The owner page already loads the same v3 presentation. Observe its
   // result without issuing a second request under the market query key.
   const ownPage = !!wallet && (pathname === '/profile' || pathname?.toLowerCase() === '/profile/' + wallet.toLowerCase());
@@ -100,17 +95,17 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   const balance = useHeaderUsdlBalance(session && address && wallet?.toLowerCase() === address.toLowerCase() ? address : null, session?.epoch);
 
   const { disconnectAsync } = useDisconnect();
+  const embedded = connector?.id === PAXEER_CONNECTOR_ID;
   const logOut = async () => {
     await Promise.all([signOutAccount(), embedded && disconnectAsync({ connector })]);
   };
 
-  if (scanning || (!session && recovery === 'pending')) {
+  if (!session && recovery === 'pending') {
     if (hint && /^0x[0-9a-f]{40}$/i.test(hint) &&
         (!address || (chainId === 125 && address.toLowerCase() === hint.toLowerCase()))) {
       return (
         <span role="status">
-          {!embedded && <span aria-label="Restoring account" className="sl-skeleton block size-avatar-lg rounded-pill [[data-wallet-matched]_&]:hidden [[data-session-refused]_&]:hidden" />}
-          <span data-recovery-avatar="" className={cn('relative [[data-session-refused]_&]:hidden', embedded ? 'block' : 'hidden [[data-wallet-matched]_&]:block')}>
+          <span data-recovery-avatar="" className="relative block [[data-session-refused]_&]:hidden">
             <span className="sr-only">{shortAddress(hint)}</span>
             <Avatar src={null} name={shortAddress(hint)} size="lg" decorative />
             <span className="absolute bottom-0 right-0 hidden size-4 rounded-pill bg-accent text-on-accent [[data-session-verified]_&]:grid">

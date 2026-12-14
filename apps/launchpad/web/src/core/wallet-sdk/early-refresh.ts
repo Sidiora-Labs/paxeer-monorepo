@@ -19,7 +19,7 @@ declare global {
 // Also serialized into the document head. Keep this function self-contained.
 // The only DOM state is a display flag. The bearer and reads live in memory
 // until the provider takes the single flight or the document goes away.
-export function beginRecovery(hint?: string, routes?: Routes, connectorId?: string): RecoveryFlight {
+export function beginRecovery(hint?: string, routes?: Routes): RecoveryFlight {
   const root = document.documentElement;
   const reads: InitialReads = new Map();
   const controller = new AbortController();
@@ -28,7 +28,6 @@ export function beginRecovery(hint?: string, routes?: Routes, connectorId?: stri
     controller.abort();
     if (window.incipioRecovery?.cancel === cancel) delete window.incipioRecovery;
     reads.clear();
-    delete root.dataset.walletMatched;
     delete root.dataset.sessionVerified;
     delete root.dataset.sessionRefused;
     window.removeEventListener('pagehide', cancel);
@@ -60,19 +59,6 @@ export function beginRecovery(hint?: string, routes?: Routes, connectorId?: stri
     }
     return data;
   };
-  // Check the injected display hint in parallel with rotation, before the
-  // first paint. Only wagmi can confirm a connection or supply a signer.
-  if (hint && connectorId === 'injected') {
-    const check = async () => {
-      const provider = (window as Window & { ethereum?: { request(args: { method: string }): Promise<unknown> } }).ethereum;
-      const accounts = await provider?.request({ method: 'eth_accounts' });
-      if (!controller.signal.aborted && Array.isArray(accounts) &&
-          typeof accounts[0] === 'string' && accounts[0].toLowerCase() === hint.toLowerCase()) {
-        root.dataset.walletMatched = '';
-      }
-    };
-    void check().catch(() => {}); // Unavailable providers fall back to wagmi discovery.
-  }
   window.addEventListener('pagehide', cancel);
   const rotate = async () => navigator.locks ? await navigator.locks.request('incipio-session-refresh', refresh) : refresh();
   const result = rotate()
@@ -104,7 +90,7 @@ export function beginRecovery(hint?: string, routes?: Routes, connectorId?: stri
   return { result, reads, cancel };
 }
 
-export function recoveryScript(hint: string | undefined, routes: Routes, connectorId?: string) {
-  const args = JSON.stringify([hint, routes, connectorId]).replace(/</g, '\\u003c');
+export function recoveryScript(hint: string | undefined, routes: Routes) {
+  const args = JSON.stringify([hint, routes]).replace(/</g, '\\u003c');
   return `if(location.pathname!=="/auth/callback"&&!window.incipioRecovery)window.incipioRecovery=(${beginRecovery.toString()})(...${args});`;
 }
