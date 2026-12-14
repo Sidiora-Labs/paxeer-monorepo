@@ -1,11 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { isTransientError, retryHint, shouldRetry, transientRetryBudgetMs, transientRetryCapMs } from './transient-retry';
+import { isTransientError, retryHint, shouldRetry, transientRetryFallbackMs, transientRetryBudgetMs, transientRetryCapMs } from './transient-retry';
 import { dataApiUrl } from './sdk-config';
 
 export function rateLimitDelay(error: unknown): number | null {
   if ((error as { status?: unknown } | null)?.status !== 429) return null;
   const hint = retryHint(error);
-  return hint.transient ? Math.max(1000, hint.delayMs ?? 60_000) : null;
+  return hint.transient ? Math.max(1000, hint.delayMs ?? transientRetryFallbackMs) : null;
 }
 
 const retryPaceHoldMs = 2;

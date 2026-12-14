@@ -147,7 +147,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
     void cache.invalidateQueries({ queryKey: queryKeys.tokenMetadata(publishedToken) });
     void cache.invalidateQueries({ queryKey: queryKeys.poolSnapshot(poolAddress) });
   }, [cache, poolAddress, publishedToken]);
-  const snapshot = usePoolSnapshot(poolAddress);
+  const snapshot = usePoolSnapshot(poolAddress, launch?.launchedAt);
   const data = snapshot.data ?? null;
   const pool = data?.pool.poolAddress ?? null;
   const detailMiss = snapshot.isError && snapshot.error instanceof PoolNotFoundError;
@@ -162,25 +162,18 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
     retry: false,
     staleTime: INDEXING_RECHECK_MS,
   });
-  const indexing = detailMiss && !!onChain.data;
-  const registryPending = detailMiss && onChain.isPending;
-  const notFound = detailMiss && !indexing && !registryPending;
+  const indexing = !launch && detailMiss && !!onChain.data;
+  const registryPending = !launch && detailMiss && onChain.isPending;
+  const notFound = !launch && detailMiss && !indexing && !registryPending;
   // useMarketQuery returns a new wrapper on every render. Keep the timer
   // independent of live updates and publication progress.
   const refetch = useRef(snapshot.refetch);
   useEffect(() => { refetch.current = snapshot.refetch; }, [snapshot.refetch]);
-  const launchedAt = launch?.launchedAt;
   useEffect(() => {
-    if (launchedAt !== undefined && !pool) {
-      if (snapshot.isFetching || document.hidden || !detailMiss) return;
-      const delay = Date.now() - launchedAt < 60000 ? 310 : INDEXING_RECHECK_MS;
-      const timer = setTimeout(() => { void refetch.current(); }, delay);
-      return () => clearTimeout(timer);
-    }
     if (!indexing) return;
     const timer = setInterval(() => { if (!document.hidden) void refetch.current(); }, INDEXING_RECHECK_MS);
     return () => clearInterval(timer);
-  }, [indexing, launchedAt, pool, snapshot.isFetching, detailMiss]);
+  }, [indexing]);
   /**
    * One live session per coin page, keyed by the resolved pool. It starts only once resolution has
    * settled and never for a coin the resolver answered 404 for: an unknown address must not poll
@@ -199,7 +192,6 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const live = useMarketLive(pool ?? poolAddress, { enabled: settled && !detailMiss, poolDetail: data, chart: true });
   const price = priceNumber(live.state.price);
   const liveStats = live.state.stats;
-  if (launch && !pool) return <TokenMarketLoading launch={launch} />;
   if (notFound) return <CoinNotFound poolAddress={poolAddress} />;
   if (registryPending) return <TokenMarketLoading />;
   if (indexing && onChain.data) {
@@ -224,7 +216,9 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
    * trade panel, tabs and trade drawer. While resolution is pending nothing that opens market
    * traffic mounts (an unknown address must not poll before its 404 arrives).
    */
-  const marketPool = pool ?? (settled ? poolAddress : null);
+  // Creation already verified this pool. Keep the order form mounted while
+  // the indexer catches up, without asking the registry or inventing stats.
+  const marketPool = pool ?? launch?.pool ?? (settled ? poolAddress : null);
   // The chart is not live only when the service says so: the pool envelope answers stale while the canonical
   // source is behind, and its watermark is the chain time it stands at (the time the coin header shows).
   const chartStale = data?.quality === 'stale';

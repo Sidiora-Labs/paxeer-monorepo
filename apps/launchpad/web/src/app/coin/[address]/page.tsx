@@ -8,7 +8,6 @@ import { QueryClient } from '@tanstack/react-query';
 import TokenModule, { type CoinInitialSnapshot } from '@/page-modules/token';
 import { snapshotFailure } from '@/page-modules/token/snapshot-failure';
 import { backendConfiguration } from '@/core/backend-origins';
-import { marketCachePolicy } from '@/core/cache-policy';
 import { resolvePoolSnapshot } from '@/core/market/pool-resolver';
 import { queryKeys } from '@/core/query-keys';
 import { readHoldersPage } from '@/core/market/holders-reader';
@@ -23,6 +22,9 @@ import type { Address } from 'viem';
 interface Props { params: Promise<{ address: string }>; searchParams: Promise<SearchParams>; }
 
 type SearchParams = Record<string, string | string[] | undefined>;
+
+// A miss during indexing must never become another visitor's route payload.
+export const dynamic = 'force-dynamic';
 
 const COIN_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 /** The title when the coin cannot be read. */
@@ -66,7 +68,8 @@ const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Pr
         // Overlap these with metadata. The page awaits this same request-scoped promise.
         void readPanels(pool, referrer, true).catch(() => undefined);
       }),
-      ...marketCachePolicy.poolSnapshot,
+      // Let the browser recover. A server retry holds up both navigation and metadata.
+      retry: false,
     });
     return { data, failure: null };
   } catch (error) {
@@ -147,7 +150,7 @@ const readPanels = cache(async (resolvedPool: string, referrer: string, known: b
           const holders = await queries.fetchQuery({
             queryKey: queryKeys.holders(statsOrigin, resolvedPool, null),
             queryFn: ({ signal }) => readHoldersPage(resolvedPool, null, signal, statsClient, fetcher),
-            ...marketCachePolicy.holders,
+            retry: false,
           });
           initialSnapshot.holders = { origin: statsOrigin, data: holders, failure: null };
         } catch (error) {

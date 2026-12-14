@@ -134,3 +134,9 @@ test('unknownCoinIsTitledNotFound', async () => {
     expect(await titleFor(POOL), String(failure)).toBe('Coin market | incipio');
   }
 });
+
+test('a rate limited snapshot releases the server render after one attempt', async () => {
+  resolver.resolvePoolSnapshot.mockRejectedValue(new HttpError(429, undefined, 'RATE_LIMITED'));
+  expect(await titleFor(POOL)).toBe('Coin market | incipio');
+  expect(resolver.resolvePoolSnapshot).toHaveBeenCalledTimes(1);
+});
