@@ -19,7 +19,7 @@ export interface AccountPanelProps {
 }
 
 function rowClass(interactive: boolean) {
-  return cn('flex h-12 w-full items-center gap-3 rounded-sm px-3 text-left text-sm font-semibold text-text transition-colors duration-fast', interactive && 'hover:bg-surface-hover');
+  return cn('flex min-h-list-row w-full items-center gap-3 rounded-sm px-3 text-start text-base font-semibold text-text transition-colors duration-fast', interactive && 'hover:bg-surface-hover');
 }
 
 function RowIcon({ children }: { children: ReactNode }) {
@@ -42,7 +42,7 @@ export default function AccountPanel({ onLinkSocials, onSignOut, signingOut = fa
   return (
     <section aria-labelledby="account-panel-title" className={cn('rounded-lg bg-surface-1 p-2', className)}>
       <div className="flex items-center justify-between gap-2 px-2 py-1">
-        <h2 id="account-panel-title" className="text-md font-semibold text-text">Account</h2>
+        <h2 id="account-panel-title" className="text-base font-semibold text-text">Account</h2>
         <IconButton
           label={open ? 'Collapse account panel' : 'Expand account panel'}
           icon={<ChevronDown className={cn('transition-transform duration-fast', open && 'rotate-180')} />}
@@ -56,25 +56,25 @@ export default function AccountPanel({ onLinkSocials, onSignOut, signingOut = fa
         <div className="flex items-center gap-3 rounded-sm bg-surface-2 px-3 py-2">
           <RowIcon><Wallet /></RowIcon>
           <div className="min-w-0 flex-1">
-            <p className="text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">Connected with</p>
-            <p className="truncate text-sm font-semibold text-text">{provider} <span className="font-semibold text-text-muted">· external wallet</span></p>
+            <p className="text-sm text-text-muted">Connected with</p>
+            <p className="[overflow-wrap:anywhere] text-base font-semibold text-text">{provider} <span className="font-semibold text-text-muted">· external wallet</span></p>
           </div>
           <BalanceVisibilityToggle />
         </div>
         <a href={SUPPORT_URL} target="_blank" rel="noreferrer noopener" className={rowClass(true)}>
           <RowIcon><CircleHelp /></RowIcon>
-          <span className="min-w-0 flex-1 truncate">Support</span>
-          <span className="text-xs font-semibold text-text-faint">Telegram</span>
+          <span className="min-w-0 flex-1">Support</span>
+          <span className="max-w-1/2 text-end text-sm font-medium text-text-muted">Telegram</span>
         </a>
         <button type="button" onClick={onLinkSocials} className={rowClass(true)}>
           <RowIcon><Link2 /></RowIcon>
-          <span className="min-w-0 flex-1 truncate">Link socials</span>
-          <span className="text-xs font-semibold text-text-faint">Website, X, Telegram, Discord</span>
+          <span className="min-w-0 flex-1">Link socials</span>
+          <span className="max-w-1/2 text-end text-sm font-medium text-text-muted">Website, X, Telegram, Discord</span>
         </button>
         <div>
           <button type="button" aria-expanded={language} aria-controls="account-language" onClick={() => setLanguage(value => !value)} className={rowClass(true)}>
             <RowIcon><Globe /></RowIcon>
-            <span className="min-w-0 flex-1 truncate">Language</span>
+            <span className="min-w-0 flex-1">Language</span>
             <ChevronDown aria-hidden="true" className={cn('size-icon-md shrink-0 text-text-faint transition-transform duration-fast', language && 'rotate-180')} />
           </button>
           <div id="account-language" hidden={!language} className="mt-1 rounded-sm bg-surface-2 p-3">

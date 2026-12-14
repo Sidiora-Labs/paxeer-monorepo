@@ -145,7 +145,7 @@ describe('person card blocks', () => {
       // Value over label: a centred column.
       expect(tokens(figure)).toEqual(expect.arrayContaining(['flex-col', 'items-center']));
       expect(tokens(figure.querySelector('dd'))).toEqual(expect.arrayContaining(['text-base', 'font-semibold', 'tabular-nums']));
-      expect(tokens(figure.querySelector('dt'))).toEqual(expect.arrayContaining(['text-xs', 'text-text-muted']));
+      expect(tokens(figure.querySelector('dt'))).toEqual(expect.arrayContaining(['text-sm', 'text-text-muted']));
     }
     act(() => mounted!.root.render(<ProfileStats wallet={wallet} createdAt={null} />));
     expect(container.textContent).not.toContain('Joined');

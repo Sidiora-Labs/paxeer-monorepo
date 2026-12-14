@@ -64,7 +64,9 @@
 
 .reward-creator-row td,
 [data-reward-total] dd {
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .reward-coin,
@@ -83,8 +85,8 @@
 }
 
 .reward-history {
-  margin: .25rem 1rem .75rem;
-  border-top: 1px solid var(--sl-surface-3);
+  margin: var(--sl-space-2);
+  padding-inline: var(--sl-space-3);
 }
 
 .reward-history summary,
@@ -92,6 +94,7 @@
   justify-content: space-between;
   padding-block: .5rem;
   list-style: none;
+  min-height: var(--sl-control-height-md);
 }
 
 .reward-history summary::-webkit-details-marker {
@@ -104,6 +107,8 @@
 
 .reward-history a span:first-child {
   color: var(--sl-text);
+  direction: ltr;
+  font-weight: var(--sl-weight-semibold);
 }
 
 .reward-history a:hover span:last-child,
@@ -119,25 +124,37 @@
 }
 
 .reward-creator-row table:last-child {
-  margin-right: 7rem;
+  margin-inline-end: 7rem;
 }
 
 @media (width < 40rem) {
   .reward-creator-row {
-    grid-template-columns: auto minmax(0, 1fr) 6.25rem;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: var(--sl-space-2);
+  }
+
+  .reward-creator-row table {
+    justify-self: start;
   }
 
   .reward-creator-row table:last-child {
-    margin-right: 0;
+    grid-column: 1 / -1;
+    margin-inline-end: 0;
   }
 
-  .reward-creator-row td {
-    font-size: var(--sl-text-sm);
+  .reward-creator-row tr {
+    align-items: flex-start;
+  }
+
+  .reward-coin,
+  .reward-history summary,
+  .reward-history a {
+    min-height: var(--sl-control-height-lg);
   }
 }
 
 @media (width >= 40rem) {
   [data-reward-head] {
-    padding-right: 7.5rem;
+    padding-inline-end: 7.5rem;
   }
 }

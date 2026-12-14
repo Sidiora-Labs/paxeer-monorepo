@@ -22,14 +22,14 @@ export function CashbackLedger({ headingLevel }: { headingLevel: 2 | 3 }) {
   }, cursor ? [cursor] : []);
   const next = query.data?.nextCursor;
   return (
-    <section className="flex min-w-0 flex-col gap-2 rounded-md bg-surface-1 p-4" aria-label="Cashback">
+    <section className="flex min-w-0 flex-col gap-2 rounded-md border border-surface-3 bg-surface-1 p-4" aria-label="Cashback">
       <Heading className="text-base font-semibold">Cashback</Heading>
       {query.isPending && <p role="status">Loading cashback...</p>}
       {query.isError && <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>Retry cashback</Button>}
       {query.data?.data.items.length === 0 && <p className="text-sm text-text-muted">No cashback yet</p>}
       {query.data?.summary && <div className="text-sm"><PayoutDetails refresh={query.refetch} summary={query.data.summary} /></div>}
       {!query.data?.summary && query.data?.data.items.map(row => <CashbackAward key={row.rewardId} row={row} />)}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 empty:hidden">
         {!query.data?.summary && next && <Button variant="secondary" size="sm" onClick={() => setCursor(next)}>Next cashback page</Button>}
         {cursor && <Button variant="ghost" size="sm" onClick={() => setCursor(undefined)}>First cashback page</Button>}
       </div>

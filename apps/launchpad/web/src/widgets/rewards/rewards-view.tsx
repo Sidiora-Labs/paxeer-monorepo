@@ -38,7 +38,7 @@ export function RewardProgramList({env,headingLevel=3}:{env?:string;headingLevel
 /** The main action's fill: accent with dark text in every state, the same fill at reduced strength while it waits. */
 export const rewardActionClass='h-10 min-h-10 rounded-sm px-4 font-semibold disabled:bg-accent disabled:text-on-accent disabled:opacity-60 aria-disabled:bg-accent aria-disabled:text-on-accent aria-disabled:opacity-60';
 export function RewardAmountsTable({claimable,claimed,open=false,caption="Reward amounts in the coin's smallest unit"}:{claimable:string;claimed:string;open?:boolean;caption?:string}) {
- return <table className="col-span-2 min-w-0 table-fixed text-right max-sm:justify-self-end"><caption className="sr-only">{caption}</caption><thead className="sr-only"><tr><th scope="col">Claimable</th><th scope="col">Claimed</th></tr></thead><tbody><tr className="flex flex-col items-end"><td data-numeric data-reward-claimable className={cn('max-w-40 [overflow-wrap:anywhere] text-base font-semibold tabular-nums',open?'text-success':'text-text')}>{claimable}</td><td data-numeric className="max-w-40 [overflow-wrap:anywhere] text-sm tabular-nums text-text-muted"><span aria-hidden="true">Claimed </span>{claimed}</td></tr></tbody></table>;
+ return <table className="col-span-2 min-w-0 table-fixed text-right max-sm:justify-self-end"><caption className="sr-only">{caption}</caption><thead className="sr-only"><tr><th scope="col">Claimable</th><th scope="col">Claimed</th></tr></thead><tbody><tr className="flex flex-col items-end"><td data-numeric data-reward-claimable className={cn('whitespace-nowrap text-base font-semibold tabular-nums',open?'text-success':'text-text')}>{claimable}</td><td data-numeric className="whitespace-nowrap text-sm tabular-nums text-text-muted"><span aria-hidden="true">Claimed </span>{claimed}</td></tr></tbody></table>;
 }
 
 /** Totals of the USDL rewards on the page as label-over-figure pairs; nothing when the page holds none. */
@@ -47,7 +47,7 @@ export function RewardTotals({rewards}:{rewards:Reward[]}) {
  if(paid.length===0)return null;
  const totals=rewardAmountWords(USDL_ADDRESS,paid.reduce((sum,row)=>sum+BigInt(row.claimableRaw),0n).toString(),paid.reduce((sum,row)=>sum+BigInt(row.claimedRaw),0n).toString());
  const open=paid.some(row=>BigInt(row.claimableRaw)>0n);
- return <dl data-reward-totals className="flex flex-wrap gap-x-8 gap-y-3 rounded-md border border-surface-3 bg-surface-1 p-4">
+ return <dl data-reward-totals className="flex flex-wrap gap-x-8 gap-y-3 justify-between rounded-md border border-surface-3 bg-surface-1 p-4">
   <div data-reward-total className="flex min-w-0 flex-col gap-0.5"><dt className="text-xs text-text-muted">Claimable</dt><dd data-numeric className={cn('text-lg font-semibold tabular-nums',open?'text-success':'text-text')}>{totals.claimable}</dd></div>
   <div data-reward-total className="flex min-w-0 flex-col gap-0.5"><dt className="text-xs text-text-muted">Claimed</dt><dd data-numeric className="text-lg font-semibold tabular-nums text-text">{totals.claimed}</dd></div>
  </dl>;
@@ -57,7 +57,7 @@ export function RewardTotals({rewards}:{rewards:Reward[]}) {
 export function RewardList({children}:{children:ReactNode}) {
  return <div data-reward-list className="min-w-0 rounded-md border border-surface-3 bg-surface-1 p-2">
   <div data-reward-head aria-hidden="true" className="flex items-center justify-between gap-3 px-2 pt-1 pb-2 text-xs text-text-muted"><span>Reward</span><span>Claimable</span></div>
-  <ul className="flex flex-col gap-1">{children}</ul>
+  <ul className="flex flex-col gap-3">{children}</ul>
  </div>;
 }
 
@@ -65,7 +65,7 @@ export function RewardList({children}:{children:ReactNode}) {
 export function RewardsEmpty({headingLevel}:{headingLevel:2|3}) {
  const Heading=`h${headingLevel}` as const;
  return <div className="flex flex-col items-center gap-3 rounded-md border border-surface-3 bg-surface-1 px-4 py-8">
-  <div data-rewards-empty className="text-center text-sm text-text-muted"><Heading className="inline font-normal">No rewards yet</Heading><span>. Cup prizes, creator fees and bounty payouts show up here as soon as you earn them</span></div>
+  <div data-rewards-empty className="text-center [unicode-bidi:plaintext] text-sm text-text-muted"><Heading className="inline font-normal">No rewards yet</Heading><span>. Cup prizes, creator fees and bounty payouts show up here as soon as you earn them</span></div>
   <Button href="/bounties" variant="secondary" size="sm">Browse bounties</Button>
  </div>;
 }
@@ -78,11 +78,11 @@ function Referrals({level}: {level: 2 | 3}) {
  const Heading = `h${level}` as const;
  const query = usePrivateAccountQuery('referrals', () =>
   accountRequest<PayoutSummary & {campaign: string | null}>(pnlApiUrl('/v2/me/referrals')));
- return <section aria-label="Referrals" className="flex flex-col gap-2 rounded-md bg-surface-1 p-4 text-sm">
+ return <section aria-label="Referrals" className="flex flex-col gap-2 rounded-md border border-surface-3 bg-surface-1 p-4 text-sm">
   <Heading className="text-base font-semibold">Referrals</Heading>
   {query.isPending && <p role="status">Loading referrals...</p>}
   {query.isError && <Button variant="secondary" size="sm" onClick={()=>void query.refetch()}>Retry referrals</Button>}
-  {query.data && (query.data.campaign ? <PayoutDetails refresh={query.refetch} summary={query.data}/> : <p>Payouts are not open yet.</p>)}
+  {query.data && (query.data.campaign ? <PayoutDetails refresh={query.refetch} summary={query.data}/> : <p className="text-text-muted [unicode-bidi:plaintext]">Payouts are not open yet.</p>)}
  </section>;
 }
 
@@ -109,28 +109,28 @@ export function RewardCard({reward:row,headingLevel,claimBlocked,waitingForSigne
  const eligible=row.programId==='creator_fees' && amounts.usdl && claimable>0n;
  const action = waitingForSigner ? 'Waiting for wallet' : progress==='wallet' ? 'Confirm' : progress==='pending' ? 'Pending' : progress==='preparing' ? 'Preparing' : 'Claim';
  return <><article data-reward-id={row.rewardId} className="grid reward-creator-row sm:flex min-h-list-row min-w-0 items-center gap-3 rounded-sm px-2 py-1.5 transition-colors duration-fast hover:bg-surface-2">
-  <span data-reward-avatar className="inline-flex size-9 shrink-0"><Avatar src={metadata?.images?.logo} name={name} size="lg" shape="square" decorative className="size-9"/></span>
+  <span data-reward-avatar className="inline-flex size-9 shrink-0"><Avatar src={metadata?.images?.logo} name={name} size="lg" shape="square" decorative className="size-9!"/></span>
   <div className="col-span-2 flex min-w-0 flex-1 flex-col">
    <Heading className="text-base font-semibold text-text">{coin ?
     <Link prefetch={false} href={poolPath(125,coin.pool)} className="reward-coin">{name}
-     {symbol && <span className="text-xs text-text-muted">{symbol}</span>}
+     {symbol && <span className="text-sm text-text-muted">{symbol}</span>}
     </Link> : title}</Heading>
-   <div data-reward-line className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-text-muted">
+   <div data-reward-line className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-text-muted">
     {coin && <span>{title}</span>}
-    <dl className="flex min-w-0 items-center gap-1">{amounts.usdl?<><dt>Paid in</dt><dd><span>USDL</span></dd></>:<><dt>Coin</dt><dd><span className="font-mono text-xs" title={row.assetAddress} aria-label={row.assetAddress}>{shortAddress(row.assetAddress)}</span></dd></>}</dl>
-    <StatusBadge status={claimable>0n?'open':'neutral'}>{claimable>0n?'Claimable':'Nothing to claim'}</StatusBadge>
+    <dl dir="auto" className="flex min-w-0 items-center gap-1">{amounts.usdl?<><dt>Paid in</dt><dd><span>USDL</span></dd></>:<><dt>Coin</dt><dd><span className="font-mono text-xs" title={row.assetAddress} aria-label={row.assetAddress}>{shortAddress(row.assetAddress)}</span></dd></>}</dl>
+    <StatusBadge className="normal-case tracking-normal text-xs" status={claimable>0n?'open':'neutral'}>{claimable>0n?'Claimable':'Nothing to claim'}</StatusBadge>
    </div>
    {!amounts.usdl&&<p className="text-xs text-text-faint">Amounts are shown in the coin's smallest unit</p>}
   </div>
   <RewardAmountsTable claimable={amounts.claimable} claimed={amounts.claimed} open={claimable>0n} caption={amounts.usdl?'Reward amounts in USDL':undefined}/>
    {eligible && <Button variant="primary" size="md" className={cn(rewardActionClass,'shrink-0')} disabled={claimBlocked} onClick={()=>void onClaim(row)}>{action}</Button>}
  </article>
-  {payments?.length ? <details className="reward-history text-sm text-text-muted" open>
-   <summary className="cursor-pointer">Recent claims <ChevronDown size={14} aria-hidden/></summary>
+  {payments?.length ? <details className="reward-history rounded-sm bg-surface-2 text-sm text-text-muted" open>
+   <summary className="cursor-pointer font-semibold text-text">Recent claims <ChevronDown size={16} aria-hidden/></summary>
    {payments.slice().reverse().map(({transactionHash,amountRaw})=>
     <a key={transactionHash} className="tabular-nums" href={`https://paxscan.paxeer.app/tx/${transactionHash}`} target="_blank" rel="noopener noreferrer" title={transactionHash}>
      <span>{rewardAmountWords(row.assetAddress,amountRaw,'0').claimable}</span>
-     <span>{shortAddress(transactionHash)} <ArrowUpRight size={14} aria-hidden/></span>
+     <span>{shortAddress(transactionHash)} <ArrowUpRight size={16} aria-hidden/></span>
     </a>)}
   </details> : null}
  </>;
@@ -263,8 +263,8 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
  const subheadingLevel=headingLevel===1?2:3;const Subheading=`h${subheadingLevel}` as const;
  const claimBlocked=auth.waitingForSigner||!recoveryState.ready||operation.current||!!current&&['preparing','wallet','pending','uncertain'].includes(current.kind);
  if(!rewards.owner)return <section className="rewards-presentation rounded-md border border-surface-3 bg-surface-1"><EmptyState headingLevel={headingLevel} icon={Lock} title="Sign in to see your rewards" body="Your rewards are private. Sign in with your wallet to see them" action={<Button variant="primary" size="md" className={rewardActionClass} loading={auth.authenticating} onClick={()=>void auth.authenticate()}>{auth.authenticating?'Signing in...':'Sign in'}</Button>}/>{auth.error&&<p role="alert" className="px-8 pb-6 text-center text-sm text-danger">{humanErrorText(auth.error,"Couldn't sign in, try again")}</p>}</section>;
- return <section data-account-view="rewards" data-entitlement-revision={rewards.data?.revision??undefined} aria-busy={rewards.isPending || undefined} className="rewards-presentation mx-auto flex min-w-0 w-full max-w-3xl flex-col gap-4">
-  <SectionHeader level={headingLevel} titleClassName={titleClassName??(headingLevel===1?"text-lg font-semibold":"text-base font-semibold")} title="Rewards" description={headingLevel===1?<span data-rewards-subline className="text-base text-text-muted">Claim creator fees with PAX for network fees. Cashback is paid automatically when active.</span>:"Claim creator fees with PAX for network fees. Cashback is paid automatically when active."}/>
+ return <section data-account-view="rewards" data-entitlement-revision={rewards.data?.revision??undefined} aria-busy={rewards.isPending || undefined} className="rewards-presentation mx-auto flex min-w-0 w-full max-w-3xl flex-col gap-3 py-3">
+  <SectionHeader level={headingLevel} titleClassName={titleClassName??(headingLevel===1?"text-xl font-semibold":"text-base font-semibold")} title="Rewards" description={headingLevel===1?<span data-rewards-subline className="block [unicode-bidi:plaintext] text-base text-text-muted">Claim creator fees with PAX for network fees. Cashback is paid automatically when active.</span>:"Claim creator fees with PAX for network fees. Cashback is paid automatically when active."}/>
   <DisclosureRow id="reward-programs" label="How rewards are paid" open={programsOpen} onToggle={setProgramsOpen} className="rounded-md border border-surface-3 bg-surface-1 p-1">
    <RewardProgramList headingLevel={subheadingLevel}/>
   </DisclosureRow>

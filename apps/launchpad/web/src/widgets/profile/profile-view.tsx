@@ -103,14 +103,14 @@ export default function ProfileView({ walletAddress, blocks }: ProfileViewProps)
       )}
       stats={<ProfileStats wallet={wallet} createdAt={data.profile?.createdAt ?? null} />}
       extra={(
-        <div data-profile-stack className="flex w-full flex-col gap-3 self-stretch pt-1 text-left">
+        <div data-profile-stack className="flex w-full flex-col gap-3 self-stretch pt-1 text-start">
           {data.profile?.creatorPools?.length ? (
-            <details className="rounded-sm bg-surface-2 px-3 py-2 text-sm">
-              <summary className="cursor-pointer font-semibold">Created coins ({data.profile.creatorPools.length})</summary>
+            <details className="rounded-sm bg-surface-2 px-3 text-base">
+              <summary className="cursor-pointer content-center min-h-12 font-semibold">Created coins ({data.profile.creatorPools.length})</summary>
               <ul className="mt-1">
                 {data.profile.creatorPools.map(({ poolAddress, tokenAddress }) => (
                   <li key={poolAddress}>
-                    <Link prefetch={false} href={poolPath(125, poolAddress)} className="block py-2 hover:underline" title={tokenAddress}>
+                    <Link prefetch={false} href={poolPath(125, poolAddress)} className="flex min-h-control-height-lg items-center font-mono tabular-nums hover:underline" title={tokenAddress}>
                       {shortAddress(tokenAddress, 6, 4)}
                     </Link>
                   </li>
@@ -128,7 +128,7 @@ export default function ProfileView({ walletAddress, blocks }: ProfileViewProps)
           >
             <Trophy aria-hidden="true" className="size-icon-md shrink-0 text-text-muted" />
             <span className="min-w-0 flex-1">Leaderboard</span>
-            <ChevronRight aria-hidden="true" className="size-icon-md shrink-0 text-text-muted" />
+            <ChevronRight aria-hidden="true" className="rtl:rotate-180 size-icon-md shrink-0 text-text-muted" />
           </Link>
         </div>
       )}

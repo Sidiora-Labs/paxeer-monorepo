@@ -84,14 +84,14 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
   return (
     <section aria-labelledby="portfolio-value-title" className={cn('flex flex-col gap-3 rounded-lg bg-surface-1 p-4', className)} data-profile-section="portfolio">
       <div data-portfolio-head className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-h-19 min-w-0 grow">
-          <h2 id="portfolio-value-title" className="text-xs font-medium text-text-muted">Portfolio value</h2>
+        <div className="min-w-0 grow">
+          <h2 id="portfolio-value-title" className="text-base font-semibold text-text">Portfolio value</h2>
           {portfolio.loadable.state === 'loading' ? (
             <Skeleton width={surfaceSpacing(45)} height={surfaceSpacing(10)} label="Loading portfolio value" className="max-w-full" />
           ) : pending ? (
             <p role="status" className="text-sm text-text-muted">No portfolio value yet{owner ? ' · Being prepared' : ''}</p>
           ) : amount ? (
-            <p data-numeric className="flex items-baseline tabular-nums text-text">
+            <p data-numeric dir="ltr" className="flex w-fit items-baseline tabular-nums text-text">
               <MaskedAmount className="inline-flex items-baseline">
                 <span className="text-2xl font-bold">{amount.integer}</span>
                 {amount.fraction ? <span className="text-lg font-semibold text-text-muted">{amount.fraction}</span> : null}
@@ -108,13 +108,13 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
               ? <SignedOutState variant="inline" title="Sign in to see your portfolio value" />
               : <p role="alert" className="text-sm text-danger">Can't load portfolio value right now</p>
           ) : null}
-          {partialValue && summary ? <p className="text-xs text-warning">{summary.unpricedAssetCount} {summary.unpricedAssetCount === 1 ? 'coin has' : 'coins have'} no price yet, so this total leaves them out.</p> : null}
+          {partialValue && summary ? <p className="text-sm text-warning [unicode-bidi:plaintext]">{summary.unpricedAssetCount} {summary.unpricedAssetCount === 1 ? 'coin has' : 'coins have'} no price yet, so this total leaves them out.</p> : null}
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
             {history.state === 'loading' ? (
               <Skeleton width={surfaceSpacing(35)} height={surfaceSpacing(4)} label="Loading change" />
             ) : delta && !partial ? (
               <>
-                <MaskedAmount className={cn('inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-num-sm tabular-nums', deltaClass[delta.tone])}>
+                <MaskedAmount className={cn('inline-flex whitespace-nowrap [direction:ltr] items-center gap-1 rounded-xs px-1.5 py-0.5 text-num-sm tabular-nums', deltaClass[delta.tone])}>
                   {delta.tone === 'gain' ? <ArrowUpRight aria-hidden="true" className="size-3" /> : delta.tone === 'loss' ? <ArrowDownRight aria-hidden="true" className="size-3" /> : null}{formatCompactUsd(delta.absRaw, { raw: true, decimals, signed: true })}{delta.pct !== null ? ` (${formatPercent(delta.pct)})` : ''}
                 </MaskedAmount>
                 <span className="text-xs text-text-faint">{range}</span>
@@ -122,7 +122,7 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
             ) : null}
           </div>
         </div>
-        <div data-portfolio-controls className="flex shrink-0 items-center gap-1">
+        <div data-portfolio-controls className="flex shrink-0 items-center gap-2 [&_button]:rounded-xs md:[&_button]:min-h-control-height-sm">
           {rangeAvailable ? (
             <SegmentedControl<PortfolioWindow>
               label="Time range"
@@ -143,8 +143,8 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
         </div>
       </div>
       {asOf && Number.isFinite(Date.parse(asOf.observedAt)) ? (
-        <p className="text-xs tabular-nums text-text-muted">
-          As of <time dateTime={asOf.observedAt}>{new Date(asOf.observedAt).toISOString().slice(0, 19).replace('T', ' ')} UTC</time> · Block {asOf.height}
+        <p dir="ltr" className="w-fit text-xs tabular-nums text-text-faint">
+          As of <time dateTime={asOf.observedAt}>{new Date(asOf.observedAt).toISOString().slice(0, 19).replace('T', ' ')} UTC</time><span className="sr-only"> · Block {asOf.height}</span>
         </p>
       ) : null}
       {stale || valueFailed || (portfolio.loadable.state === 'unsupported' && (portfolio.loadable.status ?? 500) >= 500)
@@ -153,7 +153,7 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
         <Chip variant="token" size="md" icon={<CircleDollarSign />} className="hover:bg-surface-2 hover:text-text-muted">
           <span className="sr-only">Quoted in </span>{quote}
         </Chip>
-        {owner ? <Button variant="secondary" size="sm" icon={<ArrowDownToLine />} onClick={() => openAccountMenu('receive')}>Deposit</Button> : null}
+        {owner ? <Button variant="secondary" size="md" icon={<ArrowDownToLine />} onClick={() => openAccountMenu('receive')}>Deposit</Button> : null}
       </div>
 
       {collapsed ? notice : null}
@@ -167,7 +167,7 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
           ) : (
             <>
               <PortfolioChart points={points} tone={partial ? 'flat' : delta?.tone ?? 'flat'} height={launchpadGeometry.chart.portfolioCompactHeight} />
-              {partial ? <p className="text-xs text-warning">Some prices are missing. The chart includes priced coins only.</p> : null}
+              {partial ? <p className="text-sm text-warning [unicode-bidi:plaintext]">Some prices are missing. The chart includes priced coins only.</p> : null}
             </>
           )
         ) : history.state === 'unsupported' ? (

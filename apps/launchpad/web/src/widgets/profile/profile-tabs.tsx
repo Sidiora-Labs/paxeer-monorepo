@@ -74,7 +74,7 @@ export default function ProfileTabs({ isOwner, panels, idPrefix = 'profile-tabs'
           label="Profile sections"
           variant="underline"
           idPrefix={idPrefix}
-          className="[&_[role=tab]]:font-semibold"
+          className="flex-wrap gap-x-1 [&_[role=tablist]]:basis-56 [&_[role=tablist]]:flex-wrap [&_[role=tablist]]:justify-between [&_[role=tab]]:justify-center [&_[role=tab]]:min-w-11 [&_[role=tab]]:px-1 [&_[role=tab]]:font-semibold"
           tabs={PRIMARY_TABS.map(id => ({ id, label: profileTabLabel[id] }))}
           active={active}
           onChange={select}

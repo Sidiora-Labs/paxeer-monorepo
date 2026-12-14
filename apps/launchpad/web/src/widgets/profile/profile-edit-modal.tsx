@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Button, FormField, NoticeBar, ModalFrame, humanError } from '@/ui/primitives';
+import { Button, FormField, NoticeBar, Sheet, humanError } from '@/ui/primitives';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query-keys';
 import { toProfileIdentity, useOwnedAssetUrl } from './use-profile-data';
@@ -181,14 +181,14 @@ export default function ProfileEditModal({ open, onClose, onSaved, initialField 
   ) : (
     <>
       <Button variant="ghost" onClick={requestClose}>Close</Button>
-      <Button variant="primary" disabled={saveDisabled} loading={state === 'saving'} onClick={() => { void save(); }}>Save changes</Button>
+      <Button variant="primary" className="disabled:bg-accent disabled:text-on-accent disabled:opacity-60" disabled={saveDisabled} loading={state === 'saving'} onClick={() => { void save(); }}>Save changes</Button>
     </>
   );
 
   return (
-    <ModalFrame open={open} onClose={requestClose} title="Edit profile" subtitle={revision === UNSAVED_PROFILE_REVISION ? 'Set up your profile' : revision ? 'Your public profile' : state === 'loading' ? 'Loading...' : "Can't load your profile right now"} size="md" className="h-[var(--sl-dialog-max-height)]" footer={footer}>
-      <div className="flex flex-col gap-4">
-        <p className="text-xs text-text-muted">Still PNG, JPEG or WebP up to 6 MiB, 8192 pixels per side and 20 megapixels total.</p>
+    <Sheet open={open} onClose={requestClose} title="Edit profile" subtitle={revision === UNSAVED_PROFILE_REVISION ? 'Set up your profile' : revision ? 'Your public profile' : state === 'loading' ? 'Loading...' : "Can't load your profile right now"} size="md" className="h-[var(--sl-dialog-max-height)] max-md:[&_[data-sheet-handle]+div>div]:order-none max-md:[&_[data-sheet-handle]+div>div]:basis-40 [&>div:last-child]:pt-2" footer={footer}>
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-text-muted">Still PNG, JPEG or WebP up to 6 MiB, 8192 pixels per side and 20 megapixels total.</p>
         {imageError ? <NoticeBar tone="danger" surface={2} wrap announce>{imageError}</NoticeBar> : null}
         <div className="grid gap-3 sm:grid-cols-2">
           {(['avatarAssetId', 'bannerAssetId'] as const).map(kind => (
@@ -245,17 +245,17 @@ export default function ProfileEditModal({ open, onClose, onSaved, initialField 
         ) : null}
         {state === 'committed' ? <p role="status" className="text-xs text-text-faint">Profile saved</p> : null}
         {dirty && state !== 'loading' ? (
-          <details className="rounded-md bg-surface-3 p-3 text-xs text-text-muted">
-            <summary className="cursor-pointer text-sm font-semibold text-text">Currently saved</summary>
+          <details className="rounded-sm bg-surface-3 p-3 text-xs text-text-muted">
+            <summary className="cursor-pointer min-h-control-height-lg content-center text-sm font-semibold text-text">Currently saved</summary>
             <dl className="mt-2 grid gap-1">
-              <div className="flex gap-2"><dt className="text-text-faint">Name</dt><dd className="truncate">{baseline.displayName || '—'}</dd></div>
-              <div className="flex gap-2"><dt className="text-text-faint">Bio</dt><dd className="truncate">{baseline.bio || '—'}</dd></div>
-              <div className="flex gap-2"><dt className="text-text-faint">Website</dt><dd className="truncate">{baseline.website || '—'}</dd></div>
+              <div className="flex gap-2"><dt className="text-text-faint">Name</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{baseline.displayName || '—'}</dd></div>
+              <div className="flex gap-2"><dt className="text-text-faint">Bio</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{baseline.bio || '—'}</dd></div>
+              <div className="flex gap-2"><dt className="text-text-faint">Website</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{baseline.website || '—'}</dd></div>
             </dl>
           </details>
         ) : null}
       </div>
-    </ModalFrame>
+    </Sheet>
   );
 }
 
@@ -285,7 +285,7 @@ function ImagePicker({ kind, wallet, preview, onLoaded, onFailed, currentAssetId
   const candidate = !upload?.pending && upload?.asset?.state === 'approved' ? upload.asset.publicUrl : null;
   const [failed, setFailed] = useState<string | null>(null);
   return (
-    <div className="flex flex-col gap-2 rounded-md bg-surface-3 p-3">
+    <div className="flex flex-col gap-2 rounded-sm bg-surface-3 p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-semibold text-text">{label}</span>
       </div>
@@ -295,7 +295,7 @@ function ImagePicker({ kind, wallet, preview, onLoaded, onFailed, currentAssetId
           {current && current !== failed ? <img key={current} src={current} alt={label + ' preview'} width={kind === 'avatarAssetId' ? 96 : 192} height={96} decoding="async" className="size-full object-cover" onError={() => { setFailed(current); onFailed(); }} /> : <ImagePlus aria-hidden="true" className="size-icon-lg" />}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span role="status" className="truncate text-xs text-text-muted">{status}{upload ? ` · ${upload.file.name}` : ''}</span>
+          <span role="status" className="[overflow-wrap:anywhere] text-sm text-text-muted">{status}{upload ? ` · ${upload.file.name}` : ''}</span>
           <div className="flex flex-wrap gap-1">
             <Button variant="secondary" size="sm" disabled={disabled} onClick={() => inputRef.current?.click()} aria-controls={inputId} {...(autoFocus ? autofocus : {})}>Choose image</Button>
             {!upload && currentAssetId && <Button variant="ghost" size="sm" icon={<Trash2 />} disabled={disabled} onClick={onRemove}>Remove</Button>}

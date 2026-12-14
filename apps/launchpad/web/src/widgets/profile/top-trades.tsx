@@ -56,14 +56,14 @@ function TradeRow({ trade, name, symbol, logo, poolAddress }: { trade: TopTrade;
   const tone = trade.realizedRaw > 0n ? 'text-success' : trade.realizedRaw < 0n ? 'text-danger' : 'text-text';
   return (
     <li>
-      <Link prefetch={false} href={coinHref(trade.position.tokenAddress, poolAddress)} className={cn('sl-hairline flex min-h-14 min-w-0 items-center gap-3 px-3 py-2 transition-colors duration-fast hover:bg-surface-1', trade.realizedRaw > 0n && 'sl-row-wash-up', trade.realizedRaw < 0n && 'sl-row-wash-down')}>
-        <Avatar src={logo} name={symbol ?? name} size="lg" shape="square" decorative />
+      <Link prefetch={false} href={coinHref(trade.position.tokenAddress, poolAddress)} className={cn('rounded-sm flex min-h-14 min-w-0 items-center gap-3 px-3 py-2 transition-colors duration-fast hover:bg-surface-1', trade.realizedRaw > 0n && 'sl-row-wash-up', trade.realizedRaw < 0n && 'sl-row-wash-down')}>
+        <Avatar src={logo} name={symbol ?? name} size="lg" shape="square" className="size-9!" decorative />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-text" title={`${name}${symbol ? ` ${symbol}` : ''}`}>{name}{symbol ? <span className="ml-1 font-semibold text-text-muted">{symbol}</span> : null}</span>
-          <span className="block truncate font-mono-sl text-xs text-text-faint">{shortAddress(trade.position.tokenAddress, 6, 4)}</span>
+          <span className="flex flex-wrap gap-x-1 [overflow-wrap:anywhere] text-base font-semibold text-text" title={`${name}${symbol ? ` ${symbol}` : ''}`}>{name}{symbol ? <span className="font-semibold text-text-muted">{symbol}</span> : null}</span>
+          <span className="block font-mono-sl text-sm text-text-faint">{shortAddress(trade.position.tokenAddress, 6, 4)}</span>
         </span>
         <span className="flex shrink-0 flex-col items-end">
-          <MaskedAmount className={cn('text-num-md font-bold tabular-nums', tone)}>{formatCompactUsd(trade.realizedRaw, { raw: true, signed: true })}</MaskedAmount>
+          <MaskedAmount className={cn('whitespace-nowrap [direction:ltr] text-base font-semibold tabular-nums', tone)}>{formatCompactUsd(trade.realizedRaw, { raw: true, signed: true })}</MaskedAmount>
           <span className="text-xs text-text-faint">realized</span>
         </span>
       </Link>
@@ -111,7 +111,7 @@ export function TopTrades({ wallet, isOwner, limit = 5, className }: TopTradesPr
           ) : state.state === 'error' ? (
             <ErrorState variant="inline" title="Can't load top trades right now" message="Can't load top trades right now" onRetry={state.retry} />
           ) : trades.length === 0 ? (
-            <div data-top-trades-empty className="flex flex-col items-center gap-1 px-4 py-10 text-center">
+            <div data-top-trades-empty className="flex flex-col items-center gap-1 px-4 py-4 text-center">
               <p className="text-base font-semibold text-text">{empty.title}</p>
               <p className="max-w-72 text-sm text-text-muted">{empty.body}</p>
             </div>

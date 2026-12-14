@@ -23,7 +23,7 @@ function Stat({ value, label }: { value: ReactNode; label: string }) {
   return (
     <div className="flex shrink-0 flex-col items-center">
       <dd data-numeric className="order-1 text-base font-semibold tabular-nums text-text">{value}</dd>
-      <dt className="order-2 text-xs text-text-muted">{label}</dt>
+      <dt className="order-2 text-sm text-text-muted">{label}</dt>
     </div>
   );
 }
@@ -33,12 +33,12 @@ export default function ProfileStats({ wallet, createdAt, className }: ProfileSt
   const stats = useFollowStats(wallet);
   const collected = useProfileIssue('follow-stats', stats.state === 'error' ? { label: 'Follower counts', error: stats.error, retry: stats.retry } : null);
   return (
-    <div className={cn('scrollbar-none grid w-full min-w-0 grid-cols-[minmax(0,1fr)] overflow-x-auto', className)}>
-      <dl aria-hidden="true" className="invisible col-start-1 row-start-1 flex min-h-10 flex-nowrap items-start justify-center gap-6 whitespace-nowrap pointer-events-none">
+    <div className={cn('grid w-full min-w-0 grid-cols-[minmax(0,1fr)]', className)}>
+      <dl aria-hidden="true" className="invisible col-start-1 row-start-1 flex min-h-10 flex-wrap items-start justify-center gap-x-4 gap-y-2 whitespace-nowrap pointer-events-none">
         <Stat value={<Skeleton width={surfaceSpacing(8)} height={surfaceSpacing(5)} />} label="Followers" />
         <Stat value={<Skeleton width={surfaceSpacing(8)} height={surfaceSpacing(5)} />} label="Following" />
       </dl>
-      <dl className="col-start-1 row-start-1 flex min-h-10 flex-nowrap items-start justify-center gap-6 whitespace-nowrap">
+      <dl className="col-start-1 row-start-1 flex min-h-10 flex-wrap items-start justify-center gap-x-4 gap-y-2 whitespace-nowrap">
       {stats.state === 'loading' ? (
         <>
           <Stat value={<Skeleton width={surfaceSpacing(8)} height={surfaceSpacing(5)} />} label="Followers" />

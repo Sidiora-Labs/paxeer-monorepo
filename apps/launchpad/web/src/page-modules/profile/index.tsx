@@ -27,7 +27,7 @@ export default function ProfileModule() {
   if (address) return <ProfileView walletAddress={address} blocks={profileBlocks} />;
   return (
     <div data-profile-route className="mx-auto w-full max-w-content-narrow-max-width px-4 py-6">
-      <SignedOutState headingLevel={1} icon={UserRound} title="Sign in to see your profile" body="Your positions, activity and replies live on your wallet's public profile." className="rounded-lg bg-surface-1" />
+      <SignedOutState headingLevel={1} icon={UserRound} title="Sign in to see your profile" body="Your positions, activity and replies live on your wallet's public profile." className="rounded-md border border-surface-3 bg-surface-1 [&_button]:min-h-control-height-md [&_button]:bg-accent [&_button]:text-on-accent [&_button:hover]:bg-accent-hover" />
     </div>
   );
 }

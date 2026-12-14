@@ -72,23 +72,23 @@ export default function ProfileHeader({ wallet, displayName, bio, avatarUrl, ban
           <img src={bannerUrl as string} alt="" width={launchpadGeometry.images.banner.width} height={launchpadGeometry.images.banner.height} decoding="async" className="size-full object-cover" onError={() => setBannerFailed(true)} />
         ) : null}
         {isOwner && onEdit ? (
-          <IconButton label="Change banner" icon={<Camera />} variant="on-media" onClick={() => onEdit('banner')} className="absolute right-3 top-3" />
+          <IconButton label="Change banner" icon={<Camera />} variant="on-media" onClick={() => onEdit('banner')} className="absolute end-3 top-3" />
         ) : null}
       </div>
-      <div data-profile-avatar className="relative z-[1] mx-auto -mt-9 flex shrink-0 rounded-pill md:-mt-12">
+      <div data-profile-avatar className="relative z-[1] mx-auto -mt-9 flex shrink-0 rounded-pill ring-4 ring-surface-1 md:-mt-12">
         <Avatar src={avatarUrl} name={avatarFallbackName(wallet, displayName)} size="2xl" loading={loading} className="max-md:size-18 max-md:text-base md:size-24 md:text-xl" />
       </div>
       <div data-profile-identity className="flex min-w-0 flex-col items-center gap-3 px-4 pt-2 text-center">
-        <div className="flex min-w-0 max-w-full flex-col items-center gap-0.5 [&>*]:max-w-full">
+        <div className="flex min-w-0 max-w-full flex-col items-center gap-0.5 [&>*]:max-w-full max-md:[&_button]:size-11 max-md:[&_a]:size-11">
           {placeholderIdentity ? (
             <>
-              <h1 className="truncate text-lg font-bold text-text"><span className="sr-only">Profile</span><Skeleton width={surfaceSpacing(45)} className="h-[1lh]" /></h1>
-              <ShortAddress address={wallet} head={4} tail={4} explorerHref={explorerHref} className="text-xs text-text-faint" />
+              <h1 className="[overflow-wrap:anywhere] text-lg font-bold text-text"><span className="sr-only">Profile</span><Skeleton width={surfaceSpacing(45)} className="h-[1lh]" /></h1>
+              <ShortAddress address={wallet} head={4} tail={4} explorerHref={explorerHref} className="text-sm text-text-muted" />
             </>
           ) : named ? (
             <>
-              <h1 className="truncate text-lg font-bold text-text" title={name}>{name}</h1>
-              <ShortAddress address={wallet} head={4} tail={4} explorerHref={explorerHref} className="text-xs text-text-faint" />
+              <h1 className="[overflow-wrap:anywhere] text-lg font-bold text-text" title={name}>{name}</h1>
+              <ShortAddress address={wallet} head={4} tail={4} explorerHref={explorerHref} className="text-sm text-text-muted" />
             </>
           ) : (
             // A wallet without a name: the address is the heading, shown once, with its copy and explorer controls.
@@ -97,7 +97,7 @@ export default function ProfileHeader({ wallet, displayName, bio, avatarUrl, ban
             </h1>
           )}
         </div>
-        {placeholderIdentity ? <Skeleton className="max-w-prose h-[1lh] w-full text-sm" /> : bio ? <p className="max-w-prose whitespace-pre-line text-sm text-text">{bio}</p> : null}
+        {placeholderIdentity ? <Skeleton className="max-w-prose h-[1lh] w-full text-sm" /> : bio ? <p className="max-w-full [overflow-wrap:anywhere] whitespace-pre-line text-sm text-text">{bio}</p> : null}
         {!loading && linkEntries.length > 0 ? (
           <ul className="flex flex-wrap justify-center gap-2" aria-label="Links">
             {linkEntries.map(key => (
@@ -106,7 +106,7 @@ export default function ProfileHeader({ wallet, displayName, bio, avatarUrl, ban
                   href={links[key] as string}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="inline-flex h-control-height-sm items-center rounded-pill bg-surface-2 px-3 text-sm font-medium text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text"
+                  className="inline-flex h-control-height-sm max-md:min-h-control-height-lg items-center rounded-xs bg-surface-2 px-3 text-sm font-medium text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text"
                 >
                   {linkLabel[key]}
                 </a>

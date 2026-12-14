@@ -34,7 +34,7 @@ describe('profile layout', () => {
     const container = mount(<ProfileLayout person={<p>person</p>} money={<p>money</p>} right={<p>trades</p>} />);
     const grid = container.querySelector('[data-profile-layout]')!;
     // Three columns from xl in the reference proportions (30 / 37 / 30), 6 px apart.
-    expect(tokens(grid)).toEqual(expect.arrayContaining(['grid', 'grid-cols-1', 'gap-1.5', 'xl:grid-cols-[minmax(0,30fr)_minmax(0,37fr)_minmax(0,30fr)]']));
+    expect(tokens(grid)).toEqual(expect.arrayContaining(['grid', 'grid-cols-1', 'gap-3', 'xl:grid-cols-[minmax(0,30fr)_minmax(0,37fr)_minmax(0,30fr)]']));
     const cards = Array.from(grid.children);
     expect(cards.map(card => card.getAttribute('data-profile-col'))).toEqual(['person', 'money', 'right']);
     for (const card of cards) {

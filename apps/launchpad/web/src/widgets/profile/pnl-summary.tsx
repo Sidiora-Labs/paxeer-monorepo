@@ -27,9 +27,9 @@ const toneClass: Record<StatTone, string> = { neutral: 'text-text', positive: 't
 function PnlRow({ label, value, tone, loading }: { label: string; value: ReactNode | null; tone: StatTone; loading: boolean }) {
   const empty = value === null;
   return (
-    <div data-pnl-row className="flex min-h-12 min-w-0 items-center justify-between gap-3 rounded-sm bg-surface-2 px-3 py-2">
-      <dt className="min-w-0 truncate text-base font-semibold text-text">{label}</dt>
-      <dd data-numeric aria-busy={loading || undefined} className={cn('shrink-0 text-base font-semibold tabular-nums', empty ? 'text-text-faint' : toneClass[tone])}>
+    <div data-pnl-row className="flex flex-wrap min-h-12 min-w-0 items-center justify-between gap-3 rounded-sm bg-surface-2 px-3 py-2">
+      <dt className="min-w-0 text-base font-semibold text-text">{label}</dt>
+      <dd data-numeric aria-busy={loading || undefined} className={cn('ms-auto shrink-0 whitespace-nowrap [direction:ltr] text-base font-semibold tabular-nums', empty ? 'text-text-faint' : toneClass[tone])}>
         {loading ? <span aria-hidden="true" className="sl-skeleton inline-block h-[1lh] w-20 align-top" /> : empty ? <span aria-label="No data">—</span> : value}
       </dd>
     </div>
@@ -78,7 +78,7 @@ export function PnlSummary({ wallet, isOwner, className }: PnlSummaryProps) {
       <div>
       {issue ? <PortfolioIssueState issue={issue} variant="inline" className="mt-2 px-2 pb-1" /> : null}
       {showNote || (page && page.summary.realizedPnlRaw === null) || unrealized?.partial ? (
-        <ul className="mt-2 flex flex-col gap-0.5 px-2 pb-1 text-xs text-text-faint">
+        <ul className="mt-2 flex flex-col gap-0.5 px-2 pb-1 text-sm text-text-muted [&>li]:[unicode-bidi:plaintext]">
           {showNote ? <li title={portfolioDetail ?? undefined} data-operation={portfolioDetail ?? undefined}>{portfolio.loadable.state === 'error' ? "Can't load PnL right now." : 'PnL is not available yet.'}</li> : null}
           {page && page.summary.realizedPnlRaw === null ? <li>Realized PnL shows once your full trade history is in.</li> : null}
           {unrealized?.partial ? <li>Unrealized covers {unrealized.counted} of {pages.positions.filter(isOpenPosition).length} open positions with available prices and cost basis.</li> : null}

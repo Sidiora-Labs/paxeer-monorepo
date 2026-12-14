@@ -38,8 +38,8 @@ function token_(name: string): string {
 /** The sizes the position rows beside the activity rows use (positions-open-closed.tsx). */
 function positionRowSizes() {
   const source = readFileSync(join(process.cwd(), 'src/widgets/profile/positions-open-closed.tsx'), 'utf8');
-  expect(source).toContain('truncate text-base font-semibold text-text');
-  expect(source).toContain('items-baseline gap-2 text-sm text-text-muted');
+  expect(source).toContain('[overflow-wrap:anywhere] text-base font-semibold text-text');
+  expect(source).toContain('items-baseline gap-x-2 text-sm text-text-muted');
   expect(source).toContain('tabular-nums font-semibold text-num-md');
   expect(source).toContain('min-h-list-row');
   expect(token_('--sl-text-base')).toBe('14px');

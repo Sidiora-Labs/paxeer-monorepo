@@ -47,7 +47,7 @@ function signClass(raw: bigint | null): string {
 function Amount({ raw, signed = false, className }: { raw: bigint | string | null; signed?: boolean; className?: string }) {
   if (raw === null) return <span className="text-text-faint" aria-label="Not available yet">&mdash;</span>;
   const value = typeof raw === 'bigint' ? raw : BigInt(raw);
-  return <MaskedAmount className={cn('tabular-nums font-semibold text-num-md', signed ? signClass(value) : 'text-text', className)}>{formatCompactUsd(value, { raw: true, signed })}</MaskedAmount>;
+  return <MaskedAmount className={cn('tabular-nums font-semibold text-num-md whitespace-nowrap [direction:ltr]', signed ? signClass(value) : 'text-text', className)}>{formatCompactUsd(value, { raw: true, signed })}</MaskedAmount>;
 }
 
 /** Coin page link: the launchpad pool when the metadata registry names it, else the token address (the coin route resolves a token to its pool). */
@@ -85,12 +85,12 @@ function PositionDetails({ position, decimals }: { position: PortfolioPosition; 
   ];
   return (
     <details className="mx-3 mb-2 text-xs text-text-muted">
-      <summary className="cursor-pointer py-1">Position details</summary>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 py-2">
+      <summary className="cursor-pointer content-center min-h-control-height-lg text-sm">Position details</summary>
+      <dl className="flex flex-col gap-2 py-2">
         {figures.map(([label, value]) => (
-          <div key={label} className="contents">
+          <div key={label} className="flex flex-wrap justify-between gap-x-2">
             <dt>{label}</dt>
-            <dd className="break-all text-right tabular-nums text-text"><MaskedAmount>{value}</MaskedAmount></dd>
+            <dd className="ms-auto whitespace-nowrap [direction:ltr] text-end tabular-nums text-text"><MaskedAmount>{value}</MaskedAmount></dd>
           </div>
         ))}
       </dl>
@@ -114,23 +114,23 @@ function PositionRow({ position, identity, poolAddress, mode, owner }: { positio
   return (
     <li>
       <Link prefetch={false} href={coinHref(position.tokenAddress, pool)} className={cn('flex min-h-list-row min-w-0 items-center gap-3 rounded-sm px-3 py-1.5 transition-colors duration-fast hover:bg-surface-1', resultRaw !== null && resultRaw > 0n && 'sl-row-wash-up', resultRaw !== null && resultRaw < 0n && 'sl-row-wash-down')}>
-        <Avatar src={identity.logo} name={identity.symbol ?? identity.name} size="lg" shape="square" decorative />
+        <Avatar src={identity.logo} name={identity.symbol ?? identity.name} size="lg" shape="square" className="size-9!" decorative />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-base font-semibold text-text" title={identity.name}>{identity.name}</span>
-          <span className="flex min-w-0 items-baseline gap-2 text-sm text-text-muted">
-            <span className="min-w-0 truncate" title={position.tokenAddress}>{identity.symbol ?? (identity.known ? shortAddress(position.tokenAddress, 6, 4) : null)}</span>
+          <span className="[overflow-wrap:anywhere] text-base font-semibold text-text" title={identity.name}>{identity.name}</span>
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-text-muted">
+            <span className="min-w-0 [overflow-wrap:anywhere]" title={position.tokenAddress}>{identity.symbol ?? (identity.known ? shortAddress(position.tokenAddress, 6, 4) : null)}</span>
             {mode === 'open' && decimals !== null ? (
-              <MaskedAmount className="min-w-0 truncate tabular-nums"><span className="sr-only">Quantity </span>{formatTokenAmount(position.balanceRaw, decimals)}</MaskedAmount>
+              <MaskedAmount className="whitespace-nowrap tabular-nums"><span className="sr-only">Quantity </span>{formatTokenAmount(position.balanceRaw, decimals)}</MaskedAmount>
             ) : null}
-            {mode === 'closed' ? <span className="min-w-0 truncate"><span className="sr-only">Basis </span>{position.realizedBasisQuality}</span> : null}
+            {mode === 'closed' ? <span className="min-w-0 [overflow-wrap:anywhere]"><span className="sr-only">Basis </span>{position.realizedBasisQuality}</span> : null}
           </span>
           {price && mode === 'open' ? <span className="whitespace-nowrap text-xs tabular-nums text-text-muted">{price} per coin</span> : null}
           {mode === 'open' && pool && /^0x[0-9a-f]{40}$/i.test(pool) ? <PoolStatus pool={pool} owner={owner} /> : null}
         </span>
-        <span className="flex min-w-0 max-w-full flex-col items-end gap-0.5 text-right">
+        <span className="flex min-w-0 max-w-full flex-col items-end gap-0.5 text-end">
           <span className="sr-only">Position value </span>
           <Amount raw={valueRaw} className={cn(dust && 'text-text-faint')} />
-          {valueRaw === null ? <span className="text-2xs text-text-faint">no price yet</span> : null}
+          {valueRaw === null ? <span className="text-xs text-text-faint">no price yet</span> : null}
           <PositionResult raw={resultRaw} label={mode === 'open' ? 'Unrealized' : 'Realized'} />
           {mode === 'closed' && resultRaw === null ? <span className="text-xs text-text-muted"><span className="sr-only">Known realized </span><Amount raw={knownRealized} signed className="text-xs font-medium" /></span> : null}
         </span>
@@ -153,7 +153,7 @@ export function ProfileEmptyLine({ text, action, spacing = 'tab' }: { text: stri
   return (
     <p data-profile-empty className={cn('text-center text-sm text-text-muted', spacing === 'tab' ? 'py-9' : 'py-3')}>
       {text}
-      {action ? <>, <Link prefetch={false} href={action.href} className="font-medium text-text hover:underline">{action.label}</Link></> : null}
+      {action ? <>, <Link prefetch={false} href={action.href} className="inline-flex min-h-control-height-lg items-center font-medium text-text hover:underline">{action.label}</Link></> : null}
       .
     </p>
   );

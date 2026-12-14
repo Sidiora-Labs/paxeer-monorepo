@@ -29,11 +29,11 @@ export const ownerCardSizes = 'max-md:[&>[data-profile-col=person]]:min-h-[583px
 export default function ProfileLayout({ person, money, right, rightLabel = 'Top trades', className }: ProfileLayoutProps) {
   const hasRight = right !== undefined && right !== null;
   return (
-    <div className="w-full min-w-0 p-1.5">
+    <div className="w-full min-w-0 p-3">
       <div
         data-profile-layout
         className={cn(
-          'grid w-full grid-cols-1 items-start gap-1.5',
+          'grid w-full grid-cols-1 items-start gap-3',
           hasRight ? 'md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:grid-rows-[auto_1fr] xl:grid-cols-[minmax(0,30fr)_minmax(0,37fr)_minmax(0,30fr)] xl:grid-rows-1' : 'md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:grid-cols-[minmax(0,30fr)_minmax(0,37fr)]',
           className,
         )}
