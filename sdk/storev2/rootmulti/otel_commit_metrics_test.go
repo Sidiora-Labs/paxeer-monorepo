@@ -67,6 +67,7 @@ func TestCommitAndFlushRecordLatencyAndSSVersion(t *testing.T) {
 			require.Equal(t, commit.Version, version)
 			require.Equal(t, int64(1), version-beforeVersion)
 			require.Equal(t, uint64(1), scCommitLatency(reader)-beforeLatency)
+			waitUntilSSVersion(t, store, commit.Version)
 			require.Equal(t, commit.Version, store.GetStateStore().GetLatestVersion())
 			if tc.value != "" {
 				require.Equal(t, []byte(tc.value), store.GetKVStore(keys["bank"]).Get([]byte("balance")))
