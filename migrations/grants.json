@@ -5517,6 +5517,69 @@
           "argument_types": [],
           "grant_option": false,
           "view": true
+        },
+        {
+          "schema": "pnl",
+          "object": "l18_batches",
+          "object_kind": "table",
+          "privileges": [
+            "SELECT",
+            "INSERT",
+            "UPDATE"
+          ],
+          "columns": [],
+          "argument_types": [],
+          "grant_option": false
+        },
+        {
+          "schema": "pnl",
+          "object": "l18_batch_sends",
+          "object_kind": "table",
+          "privileges": [
+            "SELECT",
+            "INSERT",
+            "UPDATE"
+          ],
+          "columns": [],
+          "argument_types": [],
+          "grant_option": false
+        },
+        {
+          "schema": "pnl",
+          "object": "l18_batch_items",
+          "object_kind": "table",
+          "privileges": [
+            "SELECT",
+            "INSERT",
+            "UPDATE"
+          ],
+          "columns": [],
+          "argument_types": [],
+          "grant_option": false
+        },
+        {
+          "schema": "pnl",
+          "object": "l18_batch_members",
+          "object_kind": "table",
+          "privileges": [
+            "SELECT",
+            "INSERT"
+          ],
+          "columns": [],
+          "argument_types": [],
+          "grant_option": false
+        },
+        {
+          "schema": "pnl",
+          "object": "l18_dispatch",
+          "object_kind": "table",
+          "privileges": [
+            "SELECT",
+            "UPDATE"
+          ],
+          "columns": [],
+          "argument_types": [],
+          "grant_option": false
         }
       ]
     },
@@ -9227,6 +9290,22 @@
           ],
           "argument_types": [],
           "grant_option": false
+        },
+        {
+          "schema": "users",
+          "object": "account_profiles_v1",
+          "object_kind": "view",
+          "view": true,
+          "privileges": [
+            "SELECT"
+          ],
+          "columns": [
+            "wallet",
+            "profile",
+            "deleted"
+          ],
+          "argument_types": [],
+          "grant_option": false
         }
       ]
     },
@@ -11085,6 +11164,25 @@
           ],
           "columns": [
             "retain_until"
+          ],
+          "argument_types": [],
+          "grant_option": false
+        },
+        {
+          "schema": "metadata",
+          "object": "account_delivery_v2",
+          "object_kind": "view",
+          "view": true,
+          "privileges": [
+            "SELECT"
+          ],
+          "columns": [
+            "id",
+            "owner_wallet",
+            "hash",
+            "variants",
+            "investigation_hold",
+            "created_at"
           ],
           "argument_types": [],
           "grant_option": false
