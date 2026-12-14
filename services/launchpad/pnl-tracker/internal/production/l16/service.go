@@ -23,26 +23,31 @@ import (
 var ErrParity = errors.New("inventory committed-node parity disagreement; source quarantined")
 
 type RebuildSnapshot struct {
-	Generation      string       `json:"generation"`
-	Partition       string       `json:"partition"`
-	Algorithm       string       `json:"algorithm"`
-	ReleaseDigest   string       `json:"releaseDigest"`
-	CreationHeight  int64        `json:"creationHeight"`
-	Height          int64        `json:"height"`
-	BlockHash       string       `json:"blockHash"`
-	MovementDigest  string       `json:"movementDigest"`
-	ObservedThrough time.Time    `json:"observedThrough"`
-	SourceOwner     string       `json:"sourceOwner"`
-	SourceEpoch     int64        `json:"sourceEpoch"`
-	NodeIDs         [2]string    `json:"nodeIds"`
-	NodeBalances    [2]string    `json:"nodeBalances"`
-	State           Inventory    `json:"state"`
-	LastIdentity    string       `json:"lastIdentity"`
-	Checkpoints     []Checkpoint `json:"checkpoints"`
-	InputDigest     string       `json:"inputDigest"`
+	Generation         string       `json:"generation"`
+	Partition          string       `json:"partition"`
+	Algorithm          string       `json:"algorithm"`
+	ReleaseDigest      string       `json:"releaseDigest"`
+	CompleteFromHeight int64        `json:"completeFromHeight,omitempty"`
+	OpeningHeight      int64        `json:"openingHeight,omitempty"`
+	OpeningUnknownRaw  string       `json:"openingUnknownRaw,omitempty"`
+	WalletMovements    bool         `json:"walletMovements,omitempty"`
+	CreationHeight     int64        `json:"creationHeight"`
+	Height             int64        `json:"height"`
+	BlockHash          string       `json:"blockHash"`
+	MovementDigest     string       `json:"movementDigest"`
+	ObservedThrough    time.Time    `json:"observedThrough"`
+	SourceOwner        string       `json:"sourceOwner"`
+	SourceEpoch        int64        `json:"sourceEpoch"`
+	NodeIDs            [2]string    `json:"nodeIds"`
+	NodeBalances       [2]string    `json:"nodeBalances"`
+	State              Inventory    `json:"state"`
+	LastIdentity       string       `json:"lastIdentity"`
+	Checkpoints        []Checkpoint `json:"checkpoints"`
+	InputDigest        string       `json:"inputDigest"`
 }
 
 type Service struct {
+	archive   *archiveHealth
 	authority *BaselineAuthority
 	second    *ethclient.Client
 	nodeIDs   [2]string
@@ -55,7 +60,7 @@ func NewService(authority *BaselineAuthority, second *ethclient.Client, nodeIDs 
 		return nil, ErrBaselineUnavailable
 	}
 	authority.liveFallback = second
-	return &Service{authority: authority, second: second, nodeIDs: nodeIDs, release: releaseDigest, outbox: outbox}, nil
+	return &Service{archive: &archiveHealth{}, authority: authority, second: second, nodeIDs: nodeIDs, release: releaseDigest, outbox: outbox}, nil
 }
 
 func digestHex(s string) bool {
@@ -880,7 +885,7 @@ func (s *Service) commitRebuiltHistoryTx(ctx context.Context, tx pgx.Tx, wallet,
 	start := snapshots[0].ObservedThrough
 	end := start
 	for _, replay := range snapshots {
-		if len(replay.Checkpoints) == 0 || !replay.Checkpoints[0].CompleteHistory {
+		if len(replay.Checkpoints) == 0 || !replay.Checkpoints[0].CompleteHistory && (len(live) == 0 || replay.CompleteFromHeight == 0) {
 			return ErrBaselineUnavailable
 		}
 		day, e := time.Parse("2006-01-02", replay.Checkpoints[0].Day)
@@ -1205,14 +1210,14 @@ func (s *Service) readReplayArchiveTx(ctx context.Context, tx pgx.Tx, wallet str
 	if tx == nil || len(parts) != 3 || parts[0] != "125" || parts[1] != wallet || !address.MatchString(parts[2]) || replay.Height <= 0 {
 		return nil, delivery.ErrIntegrity
 	}
-	rows, err := tx.Query(ctx, `SELECT payload,payload_hash FROM `+s.authority.table("inventory_l16_archive_v2")+` WHERE generation=$1 AND partition=$2 AND (convert_from(payload,'UTF8')::jsonb->'Leg'->>'Height')::numeric<=$3 ORDER BY (convert_from(payload,'UTF8')::jsonb->'Leg'->>'Height')::numeric,(convert_from(payload,'UTF8')::jsonb->'Leg'->>'TransactionIndex')::bigint,(convert_from(payload,'UTF8')::jsonb->'Leg'->'Identity'->>'Log')::bigint`, replay.Generation, replay.Partition, replay.Height)
+	rows, err := tx.Query(ctx, `SELECT payload,payload_hash FROM `+s.authority.table("inventory_l16_archive_v2")+` WHERE generation=$1 AND partition=$2 AND (convert_from(payload,'UTF8')::jsonb->'Leg'->>'Height')::numeric<=$3 AND (convert_from(payload,'UTF8')::jsonb->'Leg'->>'Height')::numeric>$4 ORDER BY (convert_from(payload,'UTF8')::jsonb->'Leg'->>'Height')::numeric,(convert_from(payload,'UTF8')::jsonb->'Leg'->>'TransactionIndex')::bigint,(convert_from(payload,'UTF8')::jsonb->'Leg'->'Identity'->>'Log')::bigint`, replay.Generation, replay.Partition, replay.Height, openingHeight(replay))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	records := make([]EconomicRecord, 0)
 	last := ""
-	state := Empty()
+	state := openingState(replay.OpeningUnknownRaw)
 	var prior *Leg
 	for rows.Next() {
 		var raw []byte

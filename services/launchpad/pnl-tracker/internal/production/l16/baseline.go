@@ -227,12 +227,16 @@ func (a *BaselineAuthority) verifiedMovements(ctx context.Context, tx pgx.Tx, to
 }
 
 func (a *BaselineAuthority) indexedMovements(ctx context.Context, tx pgx.Tx, token string, start, end int64) ([]movement, error) {
-	known := map[string]movement{}
-	result := make([]movement, 0)
 	rows, err := tx.Query(ctx, `SELECT t.transaction_hash,t.log_index,t.height,t.transaction_index,t.block_hash,t.from_address,t.to_address,t.amount_raw,r.emitter,r.topics,r.data,c.block_hash FROM indexer.indexer_token_transfers_v1 t JOIN indexer.indexer_raw_logs_v1 r ON r.chain_id=t.chain_id AND r.transaction_hash=t.transaction_hash AND r.log_index=t.log_index JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=t.chain_id AND c.stream_id=$4 AND c.height=t.height WHERE t.chain_id=125 AND t.token=$1 AND t.height BETWEEN $2 AND $3 ORDER BY t.height,t.transaction_index,t.log_index`, token, start, end, a.sourceStream)
 	if err != nil {
 		return nil, err
 	}
+	return scanIndexedMovements(rows, token, 100000)
+}
+func scanIndexedMovements(rows pgx.Rows, token string, limit int) ([]movement, error) {
+	var err error
+	known := map[string]movement{}
+	result := make([]movement, 0)
 	for rows.Next() {
 		var m movement
 		var logIndex, txIndex int64
@@ -269,7 +273,7 @@ func (a *BaselineAuthority) indexedMovements(ctx context.Context, tx pgx.Tx, tok
 			return nil, delivery.ErrIntegrity
 		}
 		known[key] = m
-		if len(known) > 100000 {
+		if len(known) > limit {
 			rows.Close()
 			return nil, ErrBaselineUnavailable
 		}

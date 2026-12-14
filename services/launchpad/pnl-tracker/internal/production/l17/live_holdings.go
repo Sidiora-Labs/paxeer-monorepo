@@ -158,14 +158,22 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
 				return out, err
 			}
 		}
-		if raw != nil && p.RealizedBasisQuality != statusComplete && h.Pool != "" {
+		if raw != nil && p.CompleteFromHeight == "" && p.RealizedBasisQuality != statusComplete && h.Pool != "" {
 			k := recoveryKey{summary.SnapshotID, wallet, h.Token, h.Pool, p.SourceWatermark.Height, p.SourceWatermark.BlockHash, p.BalanceRaw}
 			p = s.Recovery.lookup(k, p)
+		}
+		// A bounded snapshot already includes the opening inventory before
+		// the indexed ledger. Advance that balance only by the ordered suffix.
+		if p.CompleteFromHeight != "" {
+			h.Balance = p.BalanceRaw
 		}
 		if len(moves) > 0 || (raw != nil && h.Balance != "" && h.Balance != p.BalanceRaw) {
 			p, err = readTransferBasis(h, wallet, p, moves)
 			if err != nil {
 				return out, err
+			}
+			if p.CompleteFromHeight != "" {
+				h.Balance = p.BalanceRaw
 			}
 			if h.Balance == "0" && p.PositionID == "" {
 				continue
@@ -369,13 +377,13 @@ func readTransferBasis(h Holding, wallet string, p Position, raw []byte) (Positi
 		known.Sub(known, units)
 		cost.Sub(cost, removed)
 	}
-	if balance.String() != h.Balance {
+	if p.CompleteFromHeight == "" && balance.String() != h.Balance {
 		return unavailable(), nil
 	}
 	if !traded && h.Balance == "0" {
 		return Position{}, nil
 	}
-	p.BalanceRaw = h.Balance
+	p.BalanceRaw = balance.String()
 	p.KnownQuantityRaw = known.String()
 	p.UnknownQuantityRaw = new(big.Int).Sub(balance, known).String()
 	p.KnownRemainingCostUsdlRaw = cost.String()

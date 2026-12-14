@@ -25,6 +25,14 @@ func routedSettlementWallet(sell, buy receiptSettlementCandidate) string {
 }
 
 func receiptSettlementForFills(fill accounting.FillV1, fills []accounting.FillV1, receipt *types.Receipt, requirePair bool) (receiptSettlement, error) {
+	if receipt == nil || receipt.EffectiveGasPrice == nil || receipt.EffectiveGasPrice.Sign() < 0 {
+		return receiptSettlement{}, delivery.ErrIntegrity
+	}
+	gas := new(big.Int).Mul(new(big.Int).SetUint64(receipt.GasUsed), receipt.EffectiveGasPrice).String()
+	return settlementFromLogs(fill, fills, receipt.Logs, gas, requirePair)
+}
+
+func settlementFromLogs(fill accounting.FillV1, fills []accounting.FillV1, logs []*types.Log, gas string, requirePair bool) (receiptSettlement, error) {
 	var result receiptSettlement
 	used := map[uint32]bool{}
 	candidates := make([]receiptSettlementCandidate, 0, len(fills))
@@ -35,7 +43,7 @@ func receiptSettlementForFills(fill accounting.FillV1, fills []accounting.FillV1
 		}
 		holder := settlementAssetHolder(f)
 		var tokenCandidates, quoteCandidates []movement
-		for _, log := range receipt.Logs {
+		for _, log := range logs {
 			if log == nil {
 				return result, delivery.ErrIntegrity
 			}
@@ -119,10 +127,7 @@ func receiptSettlementForFills(fill accounting.FillV1, fills []accounting.FillV1
 				return result, delivery.ErrIntegrity
 			}
 			found = true
-			if receipt.EffectiveGasPrice == nil || receipt.EffectiveGasPrice.Sign() < 0 {
-				return result, delivery.ErrIntegrity
-			}
-			result = receiptSettlement{fill: f, tokenMovement: token, payer: payer, recipient: recipient, gas: new(big.Int).Mul(new(big.Int).SetUint64(receipt.GasUsed), receipt.EffectiveGasPrice).String(), digest: f.Provenance.ReceiptSHA256}
+			result = receiptSettlement{fill: f, tokenMovement: token, payer: payer, recipient: recipient, gas: gas, digest: f.Provenance.ReceiptSHA256}
 		}
 	}
 	if !found {
@@ -134,7 +139,7 @@ func receiptSettlementForFills(fill accounting.FillV1, fills []accounting.FillV1
 		actualNet[account] = new(big.Int)
 		settlementAssets[account.asset] = true
 	}
-	for _, log := range receipt.Logs {
+	for _, log := range logs {
 		if log == nil {
 			return result, delivery.ErrIntegrity
 		}

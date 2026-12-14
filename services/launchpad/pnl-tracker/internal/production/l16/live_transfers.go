@@ -362,7 +362,7 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 }
 
 func (s *Service) liveContinueTx(ctx context.Context, tx pgx.Tx, wallet, token string, target int64, seed *RebuildSnapshot, history ...*liveReplayHistory) (RebuildSnapshot, error) {
-	snapshot, err := s.liveContinueObservedTx(ctx, tx, wallet, token, target, seed, history...)
+	snapshot, err := s.liveContinueObservedTx(ctx, tx, wallet, token, target, seed, "", history...)
 	if err != nil && !errors.Is(err, errLiveEnrollmentPending) {
 		return snapshot, err
 	}
@@ -372,8 +372,9 @@ func (s *Service) liveContinueTx(ctx context.Context, tx pgx.Tx, wallet, token s
 	return snapshot, err
 }
 
-func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet, token string, target int64, seed *RebuildSnapshot, history ...*liveReplayHistory) (RebuildSnapshot, error) {
+func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet, token string, target int64, seed *RebuildSnapshot, indexedHead string, history ...*liveReplayHistory) (RebuildSnapshot, error) {
 	started := time.Now()
+	indexed := indexedHead != ""
 	end := target
 	paged := true
 	var snapshot RebuildSnapshot
@@ -398,15 +399,26 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 	if err != nil {
 		return snapshot, err
 	}
-	var start int64
-	var creationHash, pool, creationTx string
-	if err = tx.QueryRow(bounded, `SELECT height,block_hash,pool,transaction_hash FROM indexer.indexer_canonical_creations_v1 WHERE token=$1`, token).Scan(&start, &creationHash, &pool, &creationTx); err != nil {
+	var start, creationTime int64
+	var creationHash, pool, creationTx, indexedFactory string
+	if err = tx.QueryRow(bounded, `SELECT height,block_hash,pool,transaction_hash,factory,COALESCE((payload->>'blockTimestampSeconds')::bigint,0) FROM indexer.indexer_canonical_creations_v1 WHERE token=$1`, token).Scan(&start, &creationHash, &pool, &creationTx, &indexedFactory, &creationTime); err != nil {
 		return snapshot, err
 	}
 	if start <= 0 || end < start || !paged && end-start > 10000 {
 		return snapshot, ErrBaselineUnavailable
 	}
 	creation, err := sourcebootstrap.CanonicalCreation(bounded, tx, a.sourceStream, pool)
+	var floor int64
+	if indexed && errors.Is(err, pgx.ErrNoRows) {
+		floor, err = a.firstIndexedHeight(bounded, tx)
+		if err == nil {
+			if floor <= start || floor > target {
+				return snapshot, delivery.ErrIntegrity
+			}
+			// The creation projection survives the historical raw-log boundary.
+			creation = sourcebootstrap.Creation{Height: start, BlockHash: creationHash, TransactionHash: creationTx, Factory: indexedFactory}
+		}
+	}
 	if err != nil {
 		return snapshot, err
 	}
@@ -423,11 +435,19 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 	if seed != nil && seed.CreationHeight != start {
 		seed = nil
 	}
+	if indexed {
+		bindingRaw = append(bindingRaw, []byte(":indexed-wallet-v1")...)
+	}
 	progress, progressPartition, err := s.readLiveProgressTx(bounded, tx, partition, delivery.Hash(bindingRaw), seed)
 	if err != nil {
 		return snapshot, err
 	}
-	if progress.Snapshot.Height == 0 {
+	if indexed {
+		if creationTime <= 0 && floor == 0 {
+			return snapshot, delivery.ErrIntegrity
+		}
+		progress.CreationTime = uint64(creationTime)
+	} else if progress.Snapshot.Height == 0 {
 		creationHeader, reported, e := a.liveHeaderByNumber(bounded, start)
 		if e != nil {
 			return snapshot, e
@@ -438,17 +458,27 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 		progress.CreationTime = creationHeader.Time
 	}
 	progress.Snapshot.CreationHeight = start
-	_, progress.TargetHash, err = a.liveHeaderByNumber(bounded, target)
+	targetHeader, targetHash, err := a.liveHeaderByNumber(bounded, target)
+	progress.TargetHash = targetHash
 	if err != nil {
 		return snapshot, err
+	}
+	if indexed && targetHash != indexedHead {
+		return snapshot, delivery.ErrIntegrity
 	}
 	if seed != nil && progress.Snapshot.Height == seed.Height {
 		progress.Snapshot.State = seed.State
 		progress.Snapshot.LastIdentity = seed.LastIdentity
 	}
 	from := start
-	if progress.Snapshot.Height > 0 {
-		_, priorHash, e := a.liveHeaderByNumber(bounded, progress.Snapshot.Height)
+	if progress.Snapshot.Height > 0 && progress.Snapshot.Height >= floor {
+		var priorHash string
+		var e error
+		if indexed {
+			priorHash, e = a.indexedHash(bounded, tx, progress.Snapshot.Height)
+		} else {
+			_, priorHash, e = a.liveHeaderByNumber(bounded, progress.Snapshot.Height)
+		}
 		if e != nil {
 			return snapshot, e
 		}
@@ -467,109 +497,180 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 		}
 		return progress.Snapshot, nil
 	}
-	// Enrollment ends each transaction on a creation-aligned movement page.
-	{
-		limit := start + ((from-start)/10000+liveEnrollmentPages)*10000 - 1
-		if end > limit {
-			end = limit
-		}
-	}
-	moves := []movement{}
+	var moves []movement
 	var movementDigest, endHash string
-	for pageFrom := from; pageFrom <= end; {
-		pageEnd := start + ((pageFrom-start)/10000+1)*10000 - 1
-		if pageEnd > end {
-			pageEnd = end
+	settlements := map[string]receiptSettlement{}
+	headers := map[string]time.Time{}
+	completeFrom := progress.Snapshot.CompleteFromHeight
+	opening := progress.Snapshot.OpeningUnknownRaw
+	openingAt := progress.Snapshot.OpeningHeight
+	if indexed {
+		missingPrefix := from < floor
+		if missingPrefix {
+			from = floor
 		}
-		page, digest, pageHash, e := a.liveMovementPages(bounded, tx, token, pageFrom, pageEnd, &progress)
-		if e != nil {
-			return snapshot, e
+		if from == start {
+			facts, e := a.creationFacts(bounded, tx, token)
+			if e != nil {
+				return snapshot, e
+			}
+			if e = rebuildCreationPath(facts.movements, start, creationHash, creationTx, a.factory, pool); e != nil {
+				return snapshot, e
+			}
 		}
-		if len(moves)+len(page) > 1000000 {
-			return snapshot, ErrBaselineUnavailable
-		}
-		moves = append(moves, page...)
-		movementDigest, endHash = digest, pageHash
-		if pageEnd == end || time.Since(started) > liveEnrollmentPageTime {
-			end = pageEnd
-			break
-		}
-		pageFrom = pageEnd + 1
-	}
-	if from == start {
-		if err = rebuildCreationPath(moves, start, creationHash, creationTx, a.factory, pool); err != nil {
+		moves, err = a.walletMovements(bounded, tx, wallet, token, from, end)
+		if err != nil {
 			return snapshot, err
 		}
-	}
-	var fills []accounting.FillV1
-	cursorHeight, cursorTx, cursorLog := from-1, int64(-1), int64(-1)
-	for {
-		rows, e := tx.Query(bounded, `SELECT payload,source_fact_digest FROM indexer.indexer_accounting_fills_v1 WHERE (payload->'position'->>'height')::bigint BETWEEN $1 AND $2 AND payload->'token'->>'address'=$3 AND ((payload->'position'->>'height')::bigint,(payload->'position'->>'transactionIndex')::bigint,(payload->'position'->>'logIndex')::bigint)>($4,$5,$6) ORDER BY (payload->'position'->>'height')::bigint,(payload->'position'->>'transactionIndex')::bigint,(payload->'position'->>'logIndex')::bigint LIMIT 10000`, from, end, token, cursorHeight, cursorTx, cursorLog)
+		evidence, e := s.indexedHistory(bounded, tx, moves)
 		if e != nil {
 			return snapshot, e
 		}
-		count := 0
-		for rows.Next() {
-			var raw []byte
-			var digest string
-			if e = rows.Scan(&raw, &digest); e != nil {
-				rows.Close()
-				return snapshot, e
-			}
-			fill, de := accounting.DecodeFillV1(raw)
-			if de != nil {
-				rows.Close()
-				return snapshot, de
-			}
-			d, de := accounting.FillDigest(fill)
-			if de != nil || string(d) != digest {
-				rows.Close()
-				return snapshot, delivery.ErrIntegrity
-			}
-			fills = append(fills, fill)
-			count++
-			cursorHeight, e = strconv.ParseInt(fill.Position.Height, 10, 64)
+		headers, settlements = evidence.times, evidence.settlements
+		completeFrom = max(completeFrom, evidence.completeFrom)
+		endHash = targetHash
+		priorDigest := progress.Snapshot.MovementDigest
+		if progress.Snapshot.Height > 0 && !progress.Snapshot.WalletMovements {
+			previous, e := a.walletMovements(bounded, tx, wallet, token, start, progress.Snapshot.Height)
 			if e != nil {
-				rows.Close()
 				return snapshot, e
 			}
-			cursorTx, e = strconv.ParseInt(fill.Position.TransactionIndex, 10, 64)
+			priorDigest, e = walletMovementDigest("", previous)
 			if e != nil {
-				rows.Close()
 				return snapshot, e
 			}
-			cursorLog, e = strconv.ParseInt(fill.Position.LogIndex, 10, 64)
+		}
+		movementDigest, err = walletMovementDigest(priorDigest, moves)
+		if err != nil {
+			return snapshot, err
+		}
+		if missingPrefix || evidence.untimed > 0 {
+			openingAt = max(floor-1, evidence.untimed)
+			split := sort.Search(len(moves), func(i int) bool { return moves[i].Height > openingAt })
+			if missingPrefix {
+				balance, e := a.observedBalance(bounded, token, wallet, endHash)
+				if e != nil {
+					return snapshot, e
+				}
+				opening, err = beforeMovements(balance, wallet, moves[split:])
+			} else {
+				opening, err = openingBalance(progress.Snapshot.State, wallet, moves[:split])
+			}
+			if err != nil {
+				return snapshot, err
+			}
+			completeFrom = max(completeFrom, openingAt+1)
+			moves = moves[split:]
+			since := targetHeader.Time
+			if len(moves) > 0 {
+				since = uint64(headers[moves[0].BlockHash].Unix())
+			}
+			progress = liveReplayProgress{CreationTime: since, TargetHash: targetHash}
+		}
+	} else {
+		// Enrollment ends each transaction on a creation-aligned movement page.
+		{
+			limit := start + ((from-start)/10000+liveEnrollmentPages)*10000 - 1
+			if end > limit {
+				end = limit
+			}
+		}
+
+		for pageFrom := from; pageFrom <= end; {
+			pageEnd := start + ((pageFrom-start)/10000+1)*10000 - 1
+			if pageEnd > end {
+				pageEnd = end
+			}
+			page, digest, pageHash, e := a.liveMovementPages(bounded, tx, token, pageFrom, pageEnd, &progress)
 			if e != nil {
-				rows.Close()
 				return snapshot, e
 			}
-			if len(fills) > 1000000 {
-				rows.Close()
+			if len(moves)+len(page) > 1000000 {
 				return snapshot, ErrBaselineUnavailable
 			}
+			moves = append(moves, page...)
+			movementDigest, endHash = digest, pageHash
+			if pageEnd == end || time.Since(started) > liveEnrollmentPageTime {
+				end = pageEnd
+				break
+			}
+			pageFrom = pageEnd + 1
 		}
-		e = rows.Err()
-		rows.Close()
-		if e != nil {
-			return snapshot, e
+		if from == start {
+			if err = rebuildCreationPath(moves, start, creationHash, creationTx, a.factory, pool); err != nil {
+				return snapshot, err
+			}
 		}
-		if count < 10000 {
-			break
+		var fills []accounting.FillV1
+		cursorHeight, cursorTx, cursorLog := from-1, int64(-1), int64(-1)
+		for {
+			rows, e := tx.Query(bounded, `SELECT payload,source_fact_digest FROM indexer.indexer_accounting_fills_v1 WHERE (payload->'position'->>'height')::bigint BETWEEN $1 AND $2 AND payload->'token'->>'address'=$3 AND ((payload->'position'->>'height')::bigint,(payload->'position'->>'transactionIndex')::bigint,(payload->'position'->>'logIndex')::bigint)>($4,$5,$6) ORDER BY (payload->'position'->>'height')::bigint,(payload->'position'->>'transactionIndex')::bigint,(payload->'position'->>'logIndex')::bigint LIMIT 10000`, from, end, token, cursorHeight, cursorTx, cursorLog)
+			if e != nil {
+				return snapshot, e
+			}
+			count := 0
+			for rows.Next() {
+				var raw []byte
+				var digest string
+				if e = rows.Scan(&raw, &digest); e != nil {
+					rows.Close()
+					return snapshot, e
+				}
+				fill, de := accounting.DecodeFillV1(raw)
+				if de != nil {
+					rows.Close()
+					return snapshot, de
+				}
+				d, de := accounting.FillDigest(fill)
+				if de != nil || string(d) != digest {
+					rows.Close()
+					return snapshot, delivery.ErrIntegrity
+				}
+				fills = append(fills, fill)
+				count++
+				cursorHeight, e = strconv.ParseInt(fill.Position.Height, 10, 64)
+				if e != nil {
+					rows.Close()
+					return snapshot, e
+				}
+				cursorTx, e = strconv.ParseInt(fill.Position.TransactionIndex, 10, 64)
+				if e != nil {
+					rows.Close()
+					return snapshot, e
+				}
+				cursorLog, e = strconv.ParseInt(fill.Position.LogIndex, 10, 64)
+				if e != nil {
+					rows.Close()
+					return snapshot, e
+				}
+				if len(fills) > 1000000 {
+					rows.Close()
+					return snapshot, ErrBaselineUnavailable
+				}
+			}
+			e = rows.Err()
+			rows.Close()
+			if e != nil {
+				return snapshot, e
+			}
+			if count < 10000 {
+				break
+			}
 		}
-	}
-	settlements := map[string]receiptSettlement{}
-	for _, fill := range fills {
-		settlement, e := a.liveReceiptSettlement(bounded, tx, fill)
-		if e != nil {
-			return snapshot, e
-		}
-		key := settlement.tokenMovement.TransactionHash + ":" + strconv.FormatUint(uint64(settlement.tokenMovement.LogIndex), 10)
-		if _, ok := settlements[key]; ok {
-			return snapshot, delivery.ErrIntegrity
-		}
-		settlements[key] = settlement
-	}
 
+		for _, fill := range fills {
+			settlement, e := a.liveReceiptSettlement(bounded, tx, fill)
+			if e != nil {
+				return snapshot, e
+			}
+			key := settlement.tokenMovement.TransactionHash + ":" + strconv.FormatUint(uint64(settlement.tokenMovement.LogIndex), 10)
+			if _, ok := settlements[key]; ok {
+				return snapshot, delivery.ErrIntegrity
+			}
+			settlements[key] = settlement
+		}
+
+	}
 	contractAddress := common.HexToAddress(token)
 	decimalRaw, e := a.rpc.CallContractAtHash(bounded, ethereum.CallMsg{To: &contractAddress, Data: []byte{0x31, 0x3c, 0xe5, 0x67}}, common.HexToHash(progress.TargetHash))
 	if e != nil {
@@ -582,10 +683,10 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 	records := make([]EconomicRecord, 0)
 	state := progress.Snapshot.State
 	if progress.Snapshot.Height == 0 {
-		state = Empty()
+		state = openingState(opening)
 	}
 	last := progress.Snapshot.LastIdentity
-	headers := map[string]time.Time{}
+
 	gasRecorded := map[string]EconomicRecord{}
 	for _, m := range moves {
 		if m.From != wallet && m.To != wallet {
@@ -657,7 +758,14 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 		return snapshot, ErrBaselineUnavailable
 	}
 	snapshot = RebuildSnapshot{Generation: a.generation, Partition: partition, Algorithm: Algorithm, ReleaseDigest: s.release, CreationHeight: start, Height: end, BlockHash: endHash, MovementDigest: movementDigest, SourceOwner: owner, SourceEpoch: epoch, NodeIDs: s.nodeIDs, State: state, LastIdentity: last}
-	endHeader, err := a.liveHeaderByHash(bounded, common.HexToHash(endHash))
+	snapshot.WalletMovements = indexed
+	snapshot.CompleteFromHeight = completeFrom
+	snapshot.OpeningUnknownRaw = opening
+	snapshot.OpeningHeight = openingAt
+	endHeader := targetHeader
+	if !indexed || end != target {
+		endHeader, err = a.liveHeaderByHash(bounded, common.HexToHash(endHash))
+	}
 	if err != nil {
 		return snapshot, err
 	}
@@ -696,33 +804,19 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 	if err != nil {
 		return snapshot, err
 	}
-	chain, err := s.second.ChainID(bounded)
-	if err != nil {
-		return snapshot, err
+	secondBalance, secondErr := s.secondaryBalance(bounded, token, wallet, end, endHash, indexed)
+	if secondErr != nil && !errors.Is(secondErr, ErrParity) {
+		if !indexed || bounded.Err() != nil || !secondaryUnavailable(secondErr) {
+			return snapshot, secondErr
+		}
+		snapshot.NodeIDs[1] = ""
 	}
-	if chain.Cmp(big.NewInt(125)) != 0 {
-		return snapshot, delivery.ErrIntegrity
-	}
-	_, otherHash, err := reportedHeaderByNumber(bounded, s.second, big.NewInt(end))
-	if err != nil {
-		return snapshot, err
-	}
-	data := append(append([]byte(nil), balanceSelector...), common.LeftPadBytes(common.HexToAddress(wallet).Bytes(), 32)...)
-	contract := common.HexToAddress(token)
-	rawBalance, err := s.second.CallContractAtHash(bounded, ethereum.CallMsg{To: &contract, Data: data}, common.HexToHash(endHash))
-	if err != nil {
-		return snapshot, err
-	}
-	if len(rawBalance) != 32 {
-		return snapshot, delivery.ErrIntegrity
-	}
-	secondBalance := new(big.Int).SetBytes(rawBalance)
 	values, err := state.values()
 	if err != nil {
 		return snapshot, err
 	}
-	snapshot.NodeBalances = [2]string{firstBalance.String(), secondBalance.String()}
-	if otherHash != endHash || firstBalance.Cmp(secondBalance) != 0 || firstBalance.Cmp(add(values[0], values[1])) != 0 {
+	snapshot.NodeBalances = [2]string{firstBalance.String(), secondBalance}
+	if errors.Is(secondErr, ErrParity) || secondBalance != "" && firstBalance.String() != secondBalance || firstBalance.Cmp(add(values[0], values[1])) != 0 {
 		payload, _ := json.Marshal(snapshot)
 		if _, err = tx.Exec(bounded, `INSERT INTO `+a.table("inventory_l16_quarantine_v2")+` (generation,partition,height,block_hash,reason,payload) VALUES ($1,$2,$3,$4,'dual_node_or_inventory_parity',$5) ON CONFLICT DO NOTHING`, a.generation, partition, end, endHash, payload); err != nil {
 			return snapshot, err
@@ -1082,6 +1176,7 @@ type LiveIdentityAuthority interface {
 
 type LiveTransferWorker struct {
 	enrollments enrollmentQueue
+	retries     walletRetries
 	Progress    *consumerhealth.State
 	service     *Service
 	repository  l17.Repository
@@ -1232,26 +1327,43 @@ func (w *LiveTransferWorker) RunOnce(ctx context.Context) (int, error) {
 	defer cancel()
 	ctx = bounded
 	count := 0
-	for count < w.batch {
-		changed, e := w.processNext(ctx)
+	var refused error
+	// Bound failed selections independently of successful work. In
+	// particular a batch size of one must still reach the next owner.
+	for failures := 0; count < w.batch && failures <= w.batch; {
+		var owner string
+		changed, e := w.processWallet(ctx, "", &owner)
 		if e != nil {
-			return count, e
+			if owner == "" || ctx.Err() != nil {
+				return count, e
+			}
+			refused = e
+			failures++
+			continue
 		}
 		if !changed {
-			return count, nil
+			break
 		}
 		count++
 	}
-	return count, nil
+	if count > 0 {
+		// A later refusal in this batch cannot erase committed progress.
+		if refused != nil {
+			w.Progress.Record(nil, "")
+		}
+		return count, nil
+	}
+	return count, refused
 }
 
 func (w *LiveTransferWorker) processNext(ctx context.Context) (bool, error) {
 	return w.processWallet(ctx, "")
 }
 
-func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet string) (changed bool, result error) {
+func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet string, attempted ...*string) (changed bool, result error) {
 	var retryWallet string
-	var pending, idle bool
+	var idle bool
+	var expires time.Time
 	defer func() {
 		if ctx.Err() != nil && errors.Is(result, context.Canceled) {
 			return
@@ -1263,12 +1375,16 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 		if result == nil && !changed {
 			return
 		}
-		observed := result
-		class := consumerhealth.ErrorClass(observed)
-		if pending && result == nil {
-			observed = errLiveEnrollmentPending
-			class = consumerhealth.SourceUnavailableClass
+		if retryWallet != "" && selectedWallet == "" && ctx.Err() == nil {
+			if len(attempted) > 0 {
+				*attempted[0] = retryWallet
+			}
+			if delay := w.retries.finish(retryWallet, time.Now(), expires, result); delay > 0 {
+				slog.WarnContext(ctx, "live portfolio wallet deferred", "retry_in", delay, "error_class", consumerhealth.ErrorClass(result))
+			}
 		}
+		observed := result
+		class := consumerhealth.ErrorClass(result)
 		if errors.Is(observed, ErrBaselineUnavailable) || errors.Is(observed, consumerhealth.ErrSourceNotCurrent) {
 			class = consumerhealth.SourceUnavailableClass
 		}
@@ -1296,7 +1412,7 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 	var priorHeight int64
 	var priorHash *string
 	var priorSnapshot, priorSource *string
-	e = tx.QueryRow(bounded, `SELECT wallet,account_id,session_id,auth_epoch,proof_at,expires_at,accepted_height,accepted_hash,accepted_snapshot::text,source_digest FROM inventory_l16_live_owners_v1 WHERE cancelled_at IS NULL AND expires_at>clock_timestamp() AND ($1='' AND last_attempt_at<clock_timestamp()-interval '1 second' OR $1=wallet) ORDER BY last_attempt_at,wallet LIMIT 1 FOR UPDATE SKIP LOCKED`, selectedWallet).Scan(&p.Wallet, &p.AccountID, &p.SessionID, &p.AuthEpoch, &p.ProofAt, &p.AccessExpiresAt, &priorHeight, &priorHash, &priorSnapshot, &priorSource)
+	e = tx.QueryRow(bounded, `SELECT wallet,account_id,session_id,auth_epoch,proof_at,expires_at,accepted_height,accepted_hash,accepted_snapshot::text,source_digest FROM inventory_l16_live_owners_v1 WHERE cancelled_at IS NULL AND expires_at>clock_timestamp() AND ($1='' AND last_attempt_at<clock_timestamp()-interval '1 second' AND NOT(wallet=ANY($2::text[])) OR $1=wallet) ORDER BY last_attempt_at,wallet LIMIT 1 FOR UPDATE SKIP LOCKED`, selectedWallet, w.retries.waiting(time.Now())).Scan(&p.Wallet, &p.AccountID, &p.SessionID, &p.AuthEpoch, &p.ProofAt, &p.AccessExpiresAt, &priorHeight, &priorHash, &priorSnapshot, &priorSource)
 	if errors.Is(e, pgx.ErrNoRows) {
 		if selectedWallet == "" {
 			enrolled, enrolledErr := w.liveEnrolledTx(bounded, tx)
@@ -1318,7 +1434,13 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 		}
 		return false, consumerhealth.SourceError(fresh)
 	}
+	if selectedWallet == "" {
+		var stop context.CancelFunc
+		bounded, stop = context.WithTimeout(bounded, 12*time.Second)
+		defer stop()
+	}
 	retryWallet = p.Wallet
+	expires = p.AccessExpiresAt
 	if e = p.Validate(time.Now()); e != nil {
 		return false, e
 	}
@@ -1337,7 +1459,12 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 		return false, e
 	}
 	if priorHeight > 0 {
-		_, canonical, e := a.liveHeaderByNumber(bounded, priorHeight)
+		var canonical string
+		if selectedWallet == "" {
+			canonical, e = a.indexedHash(bounded, tx, priorHeight)
+		} else {
+			_, canonical, e = a.liveHeaderByNumber(bounded, priorHeight)
+		}
 		if e != nil {
 			return false, e
 		}
@@ -1355,7 +1482,14 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 	if quarantined {
 		return false, ErrParity
 	}
-	if head == priorHeight {
+	active := head != priorHeight
+	if selectedWallet == "" && priorHeight > 0 && head > priorHeight && head-priorHeight < 600 {
+		active, e = walletActivity(bounded, tx, p.Wallet, seeds, priorHeight, head)
+		if e != nil {
+			return false, e
+		}
+	}
+	if !active {
 		if _, e = tx.Exec(bounded, `UPDATE inventory_l16_live_owners_v1 SET last_attempt_at=clock_timestamp() WHERE wallet=$1`, p.Wallet); e != nil {
 			return false, e
 		}
@@ -1396,7 +1530,11 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 				seed = &prior
 			}
 			var history liveReplayHistory
-			snapshot, e := w.service.liveContinueObservedTx(bounded, tx, p.Wallet, token, head, seed, &history)
+			indexedHead := ""
+			if selectedWallet == "" || seed != nil && seed.WalletMovements {
+				indexedHead = headHash
+			}
+			snapshot, e := w.service.liveContinueObservedTx(bounded, tx, p.Wallet, token, head, seed, indexedHead, &history)
 			// A failed replay otherwise rolls back last_attempt_at and
 			// wins every subsequent batch ahead of unprocessed owners.
 			if selectedWallet == "" && errors.Is(e, ErrBaselineUnavailable) {
@@ -1415,7 +1553,7 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 				return false, e
 			}
 			if errors.Is(e, errLiveEnrollmentPending) {
-				pending = true
+				// A durable page is progress for the advisory.
 				if _, e = tx.Exec(bounded, `UPDATE inventory_l16_live_owners_v1 SET last_attempt_at=clock_timestamp() WHERE wallet=$1`, p.Wallet); e != nil {
 					return false, e
 				}
@@ -1612,7 +1750,7 @@ func (w *LiveTransferWorker) commitWalletTx(ctx context.Context, tx pgx.Tx, wall
 		if len(parts) != 3 || parts[1] != wallet || snapshot.Height != head || snapshot.BlockHash != headHash || !snapshot.ObservedThrough.Equal(at) {
 			return summary, "", delivery.ErrIntegrity
 		}
-		mark, e := w.service.authority.liveMarkPriceTx(ctx, tx, parts[2], head, headHash)
+		mark, e := indexedMarkPriceTx(ctx, tx, parts[2], head)
 		if e != nil {
 			return summary, "", e
 		}
@@ -1623,6 +1761,11 @@ func (w *LiveTransferWorker) commitWalletTx(ctx context.Context, tx pgx.Tx, wall
 		position, e := ProjectPosition(wallet, parts[2], snapshot.State, watermark, mark, quality)
 		if e != nil {
 			return summary, "", e
+		}
+		if snapshot.CompleteFromHeight > 0 {
+			position.CompleteFromHeight = strconv.FormatInt(snapshot.CompleteFromHeight, 10)
+			position.RealizedBasisQuality = statusPartial
+			position.RealizedPnlRaw = nil
 		}
 		positions = append(positions, position)
 	}

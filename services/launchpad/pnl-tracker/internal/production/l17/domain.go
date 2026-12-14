@@ -87,6 +87,7 @@ type Price struct {
 	Source      PriceSource `json:"source"`
 }
 type Position struct {
+	CompleteFromHeight           string    `json:"completeFromHeight,omitempty"`
 	basisReason                  string    // Read-side detail only. Keep persisted positions unchanged.
 	PositionID                   string    `json:"positionId"`
 	ChainID                      string    `json:"chainId"`

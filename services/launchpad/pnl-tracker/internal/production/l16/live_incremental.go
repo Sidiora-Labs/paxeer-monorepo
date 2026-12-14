@@ -171,7 +171,7 @@ func liveCheckpoints(ctx context.Context, snapshot *RebuildSnapshot, progress *l
 		}
 		checkpoints = checkpoints[:len(checkpoints)-1]
 	} else {
-		cp = Checkpoint{Day: day.Format("2006-01-02"), Algorithm: Algorithm, State: Empty(), CompleteHistory: true}
+		cp = Checkpoint{Day: day.Format("2006-01-02"), Algorithm: Algorithm, State: openingState(snapshot.OpeningUnknownRaw), CompleteHistory: snapshot.CompleteFromHeight == 0}
 		raw, err := json.Marshal(cp)
 		if err != nil {
 			return err
@@ -411,6 +411,22 @@ func (s *Service) resumeLiveSnapshotTx(ctx context.Context, tx pgx.Tx, seed Rebu
 		return progress, delivery.ErrIntegrity
 	}
 	progress.Records = records
+	if seed.WalletMovements {
+		moves, e := s.authority.walletMovements(ctx, tx, parts[1], parts[2], seed.CreationHeight, seed.Height)
+		if e != nil {
+			return progress, e
+		}
+		digest, e := walletMovementDigest("", moves)
+		if e != nil || digest != seed.MovementDigest {
+			return progress, delivery.ErrIntegrity
+		}
+		raw, e := json.Marshal(seed)
+		if e != nil {
+			return progress, e
+		}
+		progress.BaseDigest = delivery.Hash(raw)
+		return progress, nil
+	}
 	rows, err := tx.Query(ctx, `SELECT transaction_hash,log_index,height,transaction_index,block_hash,from_address,to_address,amount_raw FROM indexer.indexer_token_transfers_v1 WHERE chain_id=125 AND token=$1 AND height BETWEEN $2 AND $3 ORDER BY height,transaction_index,log_index`, parts[2], seed.CreationHeight, seed.Height)
 	if err != nil {
 		return progress, err
