@@ -24,7 +24,7 @@ function backend(fixtureDeployment?: import('./approval-batch').ApprovalDeployme
     if (state.refuse === n) throw Object.assign(new Error('Denied'), { status: 403 });
     sent.push(tx);
     if (state.lost === n) throw new Error('Transport closed');
-    return { address: from, chain_id: 125, tx_hash: hash(n) };
+    return { address: from, chain_id: 125, tx_hash: hash(n), receipt: { txHash: hash(n), rung: 'receipted', nonce: toHex(n - 1) } };
   });
   function open() {
     const provider = createPaxeerEIP1193Provider({
@@ -83,14 +83,14 @@ test('two presses and concurrent checks produce one ordered pair and two receipt
   const [a, b] = await Promise.all([start(), start()]);
   expect(a).toEqual(b);
   expect(await status(a.id)).toMatchObject({ status: 100, atomic: false, receipts: [] });
-  expect(sent).toEqual([{ ...approval, chainId: 125, nonce: 0 }]);
+  expect(sent).toEqual([{ ...approval, chainId: 125 }]);
   state.included = 1;
   await Promise.all([status(a.id), status(a.id)]);
   state.included = 2;
   expect(await status(a.id)).toMatchObject({ status: 200, atomic: false, receipts: [
     { transactionHash: hash(1), status: '0x1' }, { transactionHash: hash(2), status: '0x1' },
   ] });
-  expect(sent).toEqual([{ ...approval, chainId: 125, nonce: 0 }, { ...buy, chainId: 125, nonce: 1 }]);
+  expect(sent).toEqual([{ ...approval, chainId: 125 }, { ...buy, chainId: 125 }]);
 });
 
 test('reload after inclusion resumes the reviewed action only once', async () => {

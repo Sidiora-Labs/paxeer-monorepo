@@ -52,6 +52,11 @@ export interface SignTxResponse {
 }
 
 export interface SendTxResponse {
+  receipt?: {
+    txHash: `0x${string}`;
+    rung: "submitted" | "receipted" | "committed";
+    nonce?: `0x${string}`;
+  } | null;
   tx_hash: `0x${string}`;
   address: `0x${string}`;
   chain_id: number;

@@ -639,7 +639,7 @@ async function embedded_quantity_validation() {
         ...(input.value === undefined
           ? {}
           : { value: BigInt(input.value).toString() }),
-        ...(input.nonce === undefined && method === "eth_signTransaction"
+        ...(input.nonce === undefined
           ? {}
           : { nonce: Number(input.nonce ?? 0) }),
         gas: BigInt(

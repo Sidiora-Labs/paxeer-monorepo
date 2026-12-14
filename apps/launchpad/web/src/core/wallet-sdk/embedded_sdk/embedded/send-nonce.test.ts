@@ -172,7 +172,7 @@ beforeAll(async () => {
           gas: BigInt(tx.gas!),
           maxFeePerGas: BigInt(tx.maxFeePerGas!),
           maxPriorityFeePerGas: BigInt(tx.maxPriorityFeePerGas!),
-          nonce: tx.nonce,
+          nonce: tx.nonce ?? Number(await nodeRpc("eth_getTransactionCount", [signer.address, "latest"])),
         });
         const hash = (await nodeRpc("eth_sendRawTransaction", [signed])) as Hex;
         const observed = await nodeRpc("eth_getTransactionByHash", [hash]);
@@ -320,8 +320,10 @@ function sendTransaction(nonce?: string, replacement = false) {
   });
 }
 
-async function assertAcceptedNonces(expected: number[]) {
-  expect(accepted.map(({ tx }) => tx.nonce)).toEqual(expected);
+async function assertAcceptedNonces(expected: number[], explicitFirst?: number) {
+  expect(accepted.map(({ tx }) => tx.nonce)).toEqual(
+    expected.map((_, index) => index === 0 ? explicitFirst : undefined),
+  );
   for (const [index, transaction] of accepted.entries()) {
     expect(parseTransaction(transaction.signed).nonce).toBe(expected[index]);
     expect(
@@ -336,7 +338,7 @@ async function assertAcceptedNonces(expected: number[]) {
   }
 }
 
-async function embedded_send_takes_the_count_at_latest() {
+async function embedded_send_leaves_nonce_to_gateway() {
   for (const nonceWaitTimeoutMs of [
     0,
     -1,
@@ -366,19 +368,19 @@ async function embedded_send_takes_the_count_at_latest() {
   }
   await nodeRpc("anvil_setNonce", [signer.address, "0x7"]);
   expect(await sendTransaction()).toBe(accepted[0].hash);
-  expect(countReads).toEqual([[signer.address, "latest"]]);
+  expect(countReads).toEqual([]);
   await assertAcceptedNonces([7]);
 }
 test(
-  embedded_send_takes_the_count_at_latest,
-  embedded_send_takes_the_count_at_latest,
+  embedded_send_leaves_nonce_to_gateway,
+  embedded_send_leaves_nonce_to_gateway,
   3000,
 );
 
 async function embedded_send_keeps_a_caller_nonce() {
   await sendTransaction("0x2a");
   expect(countReads).toEqual([]);
-  await assertAcceptedNonces([42]);
+  await assertAcceptedNonces([42], 42);
 }
 test(
   embedded_send_keeps_a_caller_nonce,
@@ -391,7 +393,7 @@ async function embedded_send_waits_for_the_count() {
   const second = sendTransaction();
   await expect
     .poll(() => countReads.length, { timeout: 500 })
-    .toBeGreaterThanOrEqual(3);
+    .toBeGreaterThanOrEqual(2);
   expect(accepted).toHaveLength(1);
   expect(walletRequests).toHaveLength(1);
   expect(
@@ -469,25 +471,23 @@ async function embedded_sends_take_turns() {
   await new Promise<void>((resolve) => setTimeout(resolve, 120));
   expect(accepted).toHaveLength(1);
   expect(walletRequests).toHaveLength(1);
-  expect(countReads).toHaveLength(1);
+  expect(countReads).toHaveLength(0);
   releaseResponse!();
   expect(await Promise.all([first, second])).toEqual(
     accepted.map(({ hash }) => hash),
   );
-  expect(countReads).toEqual([
-    [signer.address, "latest"],
-    [signer.address, "latest"],
-  ]);
+  expect(countReads).toEqual([[signer.address, "latest"]]);
   await assertAcceptedNonces([0, 1]);
 }
 test(embedded_sends_take_turns, embedded_sends_take_turns, 3000);
 
 async function embedded_send_ends_when_the_read_fails() {
+  await sendTransaction();
   failCountRead = true;
   await expect(sendTransaction()).rejects.toMatchObject({ code: -32602 });
   expect(countReads).toEqual([[signer.address, "latest"]]);
-  expect(accepted).toEqual([]);
-  expect(walletRequests).toEqual([]);
+  expect(accepted).toHaveLength(1);
+  expect(walletRequests).toHaveLength(1);
 }
 test(
   embedded_send_ends_when_the_read_fails,
@@ -498,6 +498,7 @@ test(
 async function embedded_send_limits_a_slow_read() {
   provider!.destroy();
   await openProvider(300);
+  await sendTransaction();
   holdCountResponse = true;
   const started = performance.now();
   await expect(sendTransaction()).rejects.toMatchObject({ code: -32000 });
@@ -505,8 +506,8 @@ async function embedded_send_limits_a_slow_read() {
   expect(elapsed).toBeGreaterThanOrEqual(300);
   expect(elapsed).toBeLessThan(1500);
   expect(countReads).toEqual([[signer.address, "latest"]]);
-  expect(walletRequests).toEqual([]);
-  expect(accepted).toEqual([]);
+  expect(walletRequests).toHaveLength(1);
+  expect(accepted).toHaveLength(1);
 }
 test(embedded_send_limits_a_slow_read, embedded_send_limits_a_slow_read, 3000);
 
@@ -515,8 +516,8 @@ async function embedded_send_tracks_only_assigned_nonces() {
   const started = performance.now();
   await sendTransaction();
   expect(performance.now() - started).toBeLessThan(500);
-  expect(countReads).toEqual([[signer.address, "latest"]]);
-  await assertAcceptedNonces([42, 0]);
+  expect(countReads).toEqual([]);
+  await assertAcceptedNonces([42, 0], 42);
 }
 test(
   embedded_send_tracks_only_assigned_nonces,

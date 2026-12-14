@@ -86,7 +86,9 @@ export function createPaxeerEIP1193Provider(
     nonceWaitTimeoutMs > 60_000
   )
     throw new Error("nonceWaitTimeoutMs must be an integer from 1 to 60000");
-  const lastSentNonces = new Map<string, number>();
+  const pending = new Map<string, { hash: Hex; nonce?: number }>();
+  let fees: { at: number; base: bigint; tip: bigint } | undefined;
+  let refreshing: AbortController | undefined;
   const sendTurns = new Map<string, Promise<void>>();
 
   const listeners = new Map<EIP1193Event, Set<Listener>>();
@@ -183,6 +185,7 @@ export function createPaxeerEIP1193Provider(
             binding.accessToken !== expectedSession.access_token))
       )
         return null;
+      if (!cachedIdentity) void refreshFees();
       cachedIdentity = {
         address,
         userId: binding.userId,
@@ -352,14 +355,51 @@ export function createPaxeerEIP1193Provider(
     return json.result;
   }
 
-  async function sendNonce(
+  async function refreshFees(): Promise<void> {
+    if (refreshing || destroyed) return;
+    refreshing = new AbortController();
+    const { signal } = refreshing;
+    const at = Date.now();
+    const timer = setTimeout(() => refreshing?.abort(), 10_000);
+    try {
+      const [block, tip] = await Promise.all([
+        rpcCall("eth_getBlockByNumber", ["latest", false], signal),
+        rpcCall("eth_maxPriorityFeePerGas", [], signal),
+      ]);
+      if (signal.aborted || !isRecord(block)) return;
+      const base = quantity(block.baseFeePerGas, "baseFeePerGas");
+      const priority = quantity(tip, "maxPriorityFeePerGas");
+      if (base !== undefined && priority !== undefined)
+        fees = { at, base, tip: priority };
+    } catch {
+      // Missing fees are discovered by the gateway. Keep any usable sample.
+      refreshing.abort();
+    } finally {
+      clearTimeout(timer);
+      refreshing = undefined;
+    }
+  }
+
+  function applyFees(tx: TxRequest): void {
+    const age = fees ? Date.now() - fees.at : Infinity;
+    if (age > 12_000 || age < 0) void refreshFees();
+    if (!fees || age < 0 || age >= 30_000) return;
+    if (tx.maxFeePerGas !== undefined || tx.maxPriorityFeePerGas !== undefined)
+      return;
+    // Match viem's default EIP-1559 multiplier, rounding down before the tip.
+    tx.maxFeePerGas = (fees.base * 12n) / 10n + fees.tip;
+    tx.maxPriorityFeePerGas = fees.tip;
+  }
+
+  async function waitForPrevious(
     address: Hex,
     binding: SigningSession,
-  ): Promise<number> {
+  ): Promise<void> {
     const key = address.toLowerCase();
-    const previous = lastSentNonces.get(key);
+    const previous = pending.get(key);
+    if (!previous) return;
     const expiresAt = performance.now() + nonceWaitTimeoutMs;
-    let lastCount: number | undefined;
+    let sawCount = false;
     for (;;) {
       binding.assertCurrent();
       const controller = new AbortController();
@@ -376,36 +416,50 @@ export function createPaxeerEIP1193Provider(
           Math.min(10_000, readRemaining),
         );
       });
-      let result: unknown;
       try {
-        result = await Promise.race([
-          rpcCall(
-            "eth_getTransactionCount",
-            [address, "latest"],
-            controller.signal,
-          ),
-          deadline,
-        ]);
+        // A submitted hash can precede the sequencer receipt carrying its nonce.
+        if (previous.nonce === undefined) {
+          const tx = await Promise.race([
+            rpcCall("eth_getTransactionByHash", [previous.hash], controller.signal),
+            deadline,
+          ]);
+          binding.assertCurrent();
+          if (tx !== null) {
+            if (!isRecord(tx) || tx.hash !== previous.hash || tx.nonce === undefined)
+              throw refusal(-32603, "the node returned an invalid transaction");
+            requireAccount(tx.from, address);
+            previous.nonce = nonce(tx.nonce);
+          }
+        }
+        if (previous.nonce !== undefined) {
+          const result = await Promise.race([
+            rpcCall("eth_getTransactionCount", [address, "latest"], controller.signal),
+            deadline,
+          ]);
+          binding.assertCurrent();
+          if (typeof result !== "string" || !/^0x[0-9a-fA-F]+$/.test(result))
+            throw refusal(-32603, "the node returned an invalid transaction count");
+          const count = nonce(result);
+          if (count === undefined)
+            throw refusal(-32603, "the node returned an invalid transaction count");
+          sawCount = true;
+          if (count > previous.nonce) {
+            pending.delete(key);
+            return;
+          }
+        }
       } catch (error) {
-        if (!waitTimedOut || lastCount === undefined) throw error;
+        if (!waitTimedOut || !sawCount) throw error;
         while (performance.now() < expiresAt)
           await new Promise<void>((resolve) =>
             setTimeout(resolve, Math.ceil(expiresAt - performance.now())),
           );
         binding.assertCurrent();
-        lastSentNonces.delete(key);
-        return lastCount;
+        pending.delete(key);
+        return;
       } finally {
         clearTimeout(timer);
       }
-      binding.assertCurrent();
-      if (typeof result !== "string" || !/^0x[0-9a-fA-F]+$/.test(result))
-        throw refusal(-32603, "the node returned an invalid transaction count");
-      const count = nonce(result);
-      if (count === undefined)
-        throw refusal(-32603, "the node returned an invalid transaction count");
-      lastCount = count;
-      if (previous === undefined || count > previous) return count;
       const remaining = expiresAt - performance.now();
       if (remaining > 0)
         await new Promise<void>((resolve) =>
@@ -413,8 +467,9 @@ export function createPaxeerEIP1193Provider(
         );
       binding.assertCurrent();
       if (performance.now() >= expiresAt) {
-        lastSentNonces.delete(key);
-        return count;
+        if (!sawCount) throw refusal(-32000, "the preceding transaction is unavailable");
+        pending.delete(key);
+        return;
       }
     }
   }
@@ -435,8 +490,9 @@ export function createPaxeerEIP1193Provider(
       await before;
       binding.assertCurrent();
       const assigned = tx.nonce === undefined;
-      if (assigned) tx.nonce = await sendNonce(address, binding);
+      if (assigned) await waitForPrevious(address, binding);
       binding.assertCurrent();
+      applyFees(tx);
       const response = await wallet.sendTransaction(tx, binding);
       binding.assertCurrent();
       checkResponse(response, address, true);
@@ -445,7 +501,16 @@ export function createPaxeerEIP1193Provider(
           -32603,
           "the gateway returned an invalid transaction hash",
         );
-      if (assigned && tx.nonce !== undefined) lastSentNonces.set(key, tx.nonce);
+      if (assigned) {
+        const receipt = response.receipt;
+        const matches = receipt?.txHash === response.tx_hash;
+        if (!matches || receipt.rung !== "committed") {
+          pending.set(key, {
+            hash: response.tx_hash,
+            nonce: matches ? nonce(receipt.nonce) : undefined,
+          });
+        }
+      }
       return response.tx_hash;
     } finally {
       release();
@@ -714,7 +779,8 @@ export function createPaxeerEIP1193Provider(
       unsubAuth();
       listeners.clear();
       cachedIdentity = null;
-      lastSentNonces.clear();
+      pending.clear();
+      refreshing?.abort();
     },
   };
 }
