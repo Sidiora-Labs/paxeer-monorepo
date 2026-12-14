@@ -90,7 +90,7 @@ export function PresetTabs({ active, className }: PresetTabsProps) {
 
   return (
     <nav ref={row.ref} {...edgeFadeAttributes(row)} aria-label="Explore presets" className={cn('scrollbar-none min-w-0 self-stretch overflow-x-auto md:overflow-visible', edgeFadeClass, className)}>
-      {/* Capped at the row's width, so on a phone the chosen preset's name truncates in its menu chip instead of overflowing. */}
+      {/* The toolbar wraps the controls below the preset when the two groups cannot share a line. */}
       <div className="inline-flex h-full max-w-full flex-nowrap items-center gap-6 md:max-w-none">
         {/* Below md every preset lives in the menu, so the empty list takes no room in the row. */}
         <ul className="hidden h-full min-w-0 flex-nowrap items-stretch gap-6 md:flex">
@@ -126,7 +126,7 @@ export function PresetTabs({ active, className }: PresetTabsProps) {
           )}
           trigger={(
             <>
-              <span className="truncate md:hidden">{activePreset.label}</span>
+              <span className="whitespace-nowrap md:hidden">{activePreset.label}</span>
               <span className="hidden md:inline">{folded ? activePreset.label : 'More'}</span>
               <ChevronDown aria-hidden="true" />
             </>

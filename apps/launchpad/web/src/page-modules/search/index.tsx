@@ -102,8 +102,8 @@ export function SearchView({ initialQuery }: { initialQuery: string }) {
   const userCount = users.state === 'ready' ? users.items.length : 0;
 
   return (
-    <div data-search-route className="mx-auto flex w-full max-w-[calc(var(--sl-modal-width-lg)+var(--sl-space-2))] flex-col gap-4 px-4 py-4 md:px-6">
-      <h1 className="text-lg font-bold text-text">Search</h1>
+    <div data-search-route className="mx-auto flex w-full max-w-[calc(var(--sl-modal-width-lg)+var(--sl-space-2))] flex-col gap-3 px-4 py-4 md:px-6">
+      <h1 className="text-base font-semibold text-text">Search</h1>
       <div className="flex min-w-0 flex-col gap-2">
         <PaletteInput value={query} onChange={change} inputRef={inputRef} onKeyDown={onKeyDown} listId={listId} activeId={activeId}
           onPaste={() => { void paste(); }} pasteState={pasteState} />

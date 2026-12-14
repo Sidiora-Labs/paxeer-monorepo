@@ -1,0 +1,39 @@
+/* When follow fails, keep the full message and retry below the figures.
+   An ordinary follow icon stays in its own column. */
+.standings-table:has(.standings-action [role='alert']),
+.standings-table:has(.standings-action [role='alert']) :is(thead, tbody) {
+  display: block;
+}
+
+.standings-table:has(.standings-action [role='alert']) tr {
+  display: grid;
+  grid-template-columns: calc(var(--sl-space) * 10) minmax(0, 1fr) max-content auto;
+  align-items: center;
+  height: auto;
+  min-height: var(--sl-space-8);
+}
+
+.standings-table:has(.standings-action [role='alert']) th:last-child {
+  position: absolute;
+}
+
+.standings-table td:has(.standings-action [role='alert']),
+.standings-table [colspan] {
+  width: auto;
+  grid-column: 1 / -1;
+  padding-inline: var(--sl-space-3);
+}
+
+.standings-action:has([role='alert']) > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sl-space-2);
+  width: 100%;
+  color: var(--sl-text-muted);
+  font-size: var(--sl-text-sm);
+}
+
+.standings-action button {
+  flex-shrink: 0;
+}

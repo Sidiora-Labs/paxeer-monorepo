@@ -85,8 +85,8 @@ export function TrendingRow({ row, density = 'comfortable', starred = false, onT
   return (
     <li
       className={cn(
-        'group relative flex items-center gap-3 px-4 hover:bg-surface-2',
-        compact ? 'h-table-row' : 'h-list-row',
+        'group relative flex items-center gap-3 px-4 max-sm:gap-2 max-sm:px-3 hover:bg-surface-2',
+        compact ? 'min-h-table-row' : 'min-h-list-row',
         className,
       )}
       data-pool={row.poolAddress}
@@ -98,11 +98,11 @@ export function TrendingRow({ row, density = 'comfortable', starred = false, onT
       <Avatar src={row.image} name={row.name} size={compact ? 'md' : 'lg'} shape="square" decorative className={compact ? undefined : 'size-control-height-md'} badge={row.stage && !compact ? <StageBadge stage={row.stage} size={launchpadGeometry.smallBadge} surface={1} /> : undefined} />
       <div data-row-text="" className="flex min-w-0 flex-1 flex-col max-lg:gap-0.5">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span title={row.name} className="min-w-0 truncate text-base font-semibold text-text">{row.name}</span>
-          {row.tokenAddress ? <CopyAddress address={row.tokenAddress} variant="icon" className="relative z-10 shrink-0 text-text-muted" /> : null}
+          <span title={row.name} className="min-w-0 [overflow-wrap:anywhere] text-base font-semibold text-text">{row.name}</span>
+          {row.tokenAddress ? <CopyAddress address={row.tokenAddress} variant="icon" className="relative z-10 shrink-0 text-text-muted [&_svg]:size-icon-md" /> : null}
         </div>
         <div className="flex min-w-0 items-center gap-2 text-sm text-text-muted">
-          <span className="truncate" title={row.symbol}>{row.symbol}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]" title={row.symbol}>{row.symbol}</span>
           <AgeChip iso={row.createdAt ?? null} className="shrink-0 text-text-muted" />
           <span className="sr-only">
             {row.price === null ? `Price: ${row.priceReason ?? 'No price yet'}` : `Price ${formatSpotPrice(row.price)}`}
@@ -121,7 +121,7 @@ export function TrendingRow({ row, density = 'comfortable', starred = false, onT
           ) : null}
         </div>
       </div>
-      <div className="flex shrink-0 flex-col items-end whitespace-nowrap">
+      <div className="flex shrink-0 flex-col items-end whitespace-nowrap tabular-nums [unicode-bidi:isolate]">
         {row.mcapRaw
           ? <span data-numeric className="text-base font-semibold tabular-nums text-text"><span className="sr-only">Market cap </span>{formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}</span>
           : <span data-numeric title={row.mcapReason ?? 'No market cap yet'} aria-label={`Market cap: ${row.mcapReason ?? 'No market cap yet'}`} className="text-base tabular-nums text-text-faint">—</span>}
@@ -138,7 +138,7 @@ export function TrendingRow({ row, density = 'comfortable', starred = false, onT
           aria-pressed={starred}
           onClick={() => onToggleStar(!starred)}
           className={cn(
-            'relative z-10 -mr-2 inline-flex size-7 shrink-0 items-center justify-center rounded-xs transition-opacity duration-fast hover:bg-surface-hover',
+            'relative z-10 -me-2 inline-flex size-7 shrink-0 items-center justify-center rounded-xs transition-opacity duration-fast hover:bg-surface-hover',
             starred ? 'text-text' : 'text-text-muted opacity-0 hover:text-text group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
           )}
         >

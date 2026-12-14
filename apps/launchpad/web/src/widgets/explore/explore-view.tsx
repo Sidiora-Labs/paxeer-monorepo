@@ -86,7 +86,7 @@ export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, on
   ) : empty;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-3">
       <WatchlistNotice state={watchlist} />
       <ExploreToolbar
         leading={leading}

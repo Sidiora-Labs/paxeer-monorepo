@@ -24,8 +24,8 @@ export function WindowMenu<T extends string>({ label, windows, value, onChange }
       items={items}
       size="sm"
       align="end"
-      className="home-window-menu rounded-xs"
-      trigger={<><Clock aria-hidden="true" className="size-icon-sm shrink-0 text-text-muted" /><span className="whitespace-nowrap tabular-nums text-text">{chosen}</span><ChevronDown aria-hidden="true" className="size-icon-sm shrink-0 text-text-muted" /></>}
+      className="home-window-menu rounded-xs bg-surface-2"
+      trigger={<><Clock aria-hidden="true" className="hidden @column-timeframes:block size-icon-md shrink-0 text-text-muted" /><span className="whitespace-nowrap tabular-nums text-text">{chosen}</span><ChevronDown aria-hidden="true" className="size-icon-md shrink-0 text-text-muted" /></>}
       triggerClassName="relative h-[calc(var(--sl-control-height-sm)-2*var(--sl-edge-width))] min-h-0! gap-1 rounded-xs px-2 py-0 text-sm font-semibold after:absolute after:inset-x-[min(0px,calc(50%-var(--sl-touch-target-min)/2))] after:inset-y-[min(0px,calc(50%-var(--sl-touch-target-min)/2))] after:content-['']"
     />
   );

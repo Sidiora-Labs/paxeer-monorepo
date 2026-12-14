@@ -251,7 +251,7 @@ describe('ExploreToolbar', () => {
     );
   }
 
-  it('keeps presets and quiet controls in one row', async () => {
+  it('allows presets and quiet controls to wrap as groups', async () => {
     let toggled = 0;
     let picked: string | null = null;
     const node = await mount(
@@ -266,7 +266,7 @@ describe('ExploreToolbar', () => {
       ),
     );
     const row = node.firstElementChild!;
-    expect(row.className).toContain('flex-nowrap');
+    expect(row.className).toContain('flex-wrap');
     expect(row.querySelector('[data-explore-controls]')!.className).toContain('shrink-0');
     expect(row.firstElementChild!.querySelector('[data-testid="leading"]')).not.toBeNull();
     const filter = node.querySelector<HTMLButtonElement>('button[aria-label="Filter"]')!;
@@ -326,11 +326,15 @@ describe('ExploreTable columns', () => {
     expect(columnSpecs.every((spec) => spec.responsive === '')).toBe(true);
   });
 
-  it('keeps every column at narrow widths and scrolls inside its card', async () => {
+  it('keeps all interactive headers visible when the compact rows label their own values', async () => {
     viewportWidth = 390;
     const node = await mount(table());
     const headers = [...node.querySelectorAll('thead th')];
-    expect(headers.map((th) => th.className.includes('hidden'))).toEqual(headers.map(() => false));
+    const controls = headers.filter((th) => th.querySelector('button'));
+    expect(controls.length).toBeGreaterThan(0);
+    for (const header of controls) expect(header.className).not.toContain('hidden');
+    expect(headers.filter((th) => th.classList.contains('max-lg:hidden')).map((th) => th.textContent))
+      .toEqual(['Coin', expect.stringContaining('Last 24h'), 'Watchlist']);
     expect(headers[0].textContent).toBe('Coin');
     expect(headers.map((th) => th.textContent ?? '')).toEqual(
       expect.arrayContaining([

@@ -74,14 +74,14 @@ export function LeaderboardRow({ rank, wallet, name, avatarUrl, metric, partial 
       <Link prefetch={false} href={`/profile/${wallet}`} className="absolute inset-0 z-[var(--sl-z-raised)]">
         <span className="sr-only">{name ?? short}</span>
       </Link>
-      <span data-numeric className="-mr-1 w-8 shrink-0 text-sm tabular-nums text-text-muted">{rank}</span>
+      <span data-numeric className="-me-1 w-8 shrink-0 text-sm tabular-nums text-text-muted">{rank}</span>
       <Avatar src={avatarUrl} name={name ?? short} size="lg" decorative />
       <div data-row-text="" className="flex min-w-0 flex-1 flex-col max-lg:gap-0.5">
-        <span className="truncate text-base font-semibold text-text">{name ?? short}</span>
-        {name ? <span className="truncate text-xs text-text-muted">{short}</span> : null}
+        <span className="[overflow-wrap:anywhere] text-base font-semibold text-text">{name ?? short}</span>
+        {name ? <span className="truncate text-sm text-text-muted">{short}</span> : null}
       </div>
       {partial ? <span className="text-2xs text-text-faint" title="Still counting">partial</span> : null}
-      <span data-numeric className={cn('shrink-0 text-base font-semibold tabular-nums', toneClass[metric.tone])}>{metric.text}</span>
+      <span data-numeric className={cn('shrink-0 whitespace-nowrap text-base font-semibold tabular-nums', toneClass[metric.tone])}>{metric.text}</span>
     </li>
   );
 }

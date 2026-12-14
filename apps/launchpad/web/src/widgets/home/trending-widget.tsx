@@ -23,14 +23,13 @@ export type TrendingCategory = Extract<RankingCategory, 'trending' | 'unusual' |
 export type Timeframe = ChangeWindow;
 
 /**
- * Ranking tabs. Labels are short so the four tabs and the change-window pill share one line at the
- * 288 px minimum column width; the full name is each tab's accessible name and hover title.
+ * The ranking labels keep their full accessible names even when the visible label is shorter.
  */
 export const trendingCategories: (SegmentOption<TrendingCategory> & { label: string; ariaLabel: string })[] = [
   { value: 'trending', label: 'Trend', ariaLabel: 'Trending' },
   { value: 'unusual', label: 'Unusual', ariaLabel: 'Unusual' },
   { value: 'movers', label: 'Movers', ariaLabel: 'Movers' },
-  { value: 'volume', label: 'Vol', ariaLabel: 'Volume' },
+  { value: 'volume', label: 'Volume', ariaLabel: 'Volume' },
 ];
 
 export const timeframes = changeWindows;
@@ -188,7 +187,7 @@ export function TrendingColumn({ filter, density, category, setCategory, explore
                 <TrendingRow key={row.poolAddress} row={row} density={density} starred={watchlist.check(row.poolAddress)} onToggleStar={() => watchlist.toggle(row.poolAddress)} />
               ))}
             </ol>
-            <LoadMore onLoadMore={explore.loadMore} hasMore={explore.hasMore} loading={explore.loadingMore} error={explore.moreError !== null} auto={false} className="px-4 py-2" />
+            <LoadMore onLoadMore={explore.loadMore} hasMore={explore.hasMore} loading={explore.loadingMore} error={explore.moreError !== null} auto={false} className="px-4 py-3 [&>p]:text-xs" />
           </>
         )}
       </div>

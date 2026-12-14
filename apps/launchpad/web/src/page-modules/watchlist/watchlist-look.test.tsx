@@ -46,11 +46,11 @@ function watchlistHeadingIs20pxWithA14pxSubLine() {
   const container = render();
   const heading = container.querySelector('h1')!;
   expect(heading.textContent).toBe('Watchlist');
-  expect(classes(heading)).toEqual(expect.arrayContaining(['text-lg', 'font-semibold']));
+  expect(classes(heading)).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
   expect(classes(heading)).not.toContain('font-bold');
   const sub = container.querySelector('p[role="status"]')!;
   expect(sub.textContent).toBe('0 starred coins');
-  expect(classes(sub)).toEqual(expect.arrayContaining(['text-base', 'text-text-muted']));
+  expect(classes(sub)).toEqual(expect.arrayContaining(['text-sm', 'tabular-nums', 'text-text-muted']));
 }
 test(watchlistHeadingIs20pxWithA14pxSubLine.name, watchlistHeadingIs20pxWithA14pxSubLine);
 

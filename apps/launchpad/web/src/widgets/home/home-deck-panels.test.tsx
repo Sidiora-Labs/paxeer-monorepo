@@ -157,10 +157,10 @@ async function trendingTabsAreWordsWithUnderlineAndOneWindowMenu() {
   const ranking = container.querySelector('[role="radiogroup"][aria-label="Ranking"]')!;
   const row = ranking.closest('[data-word-tabs]')!;
   expect(row).not.toBeNull();
-  expect(classes(row)).toEqual(expect.arrayContaining(['sl-hairline', 'h-11']));
+  expect(classes(row)).toEqual(expect.arrayContaining(['sl-hairline', 'min-h-11']));
   expect(classes(ranking)).not.toContain('bg-surface-2');
   const words = Array.from(ranking.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
-  expect(words.map(word => word.textContent)).toEqual(['Trend', 'Unusual', 'Movers', 'Vol']);
+  expect(words.map(word => word.textContent)).toEqual(['Trend', 'Unusual', 'Movers', 'Volume']);
   expect(words.map(word => word.getAttribute('aria-label'))).toEqual(['Trending', 'Unusual', 'Movers', 'Volume']);
   expect(words.map(word => word.tabIndex)).toEqual([0, -1, -1, -1]);
   expect(classes(words[0])).toEqual(expect.arrayContaining(['text-text', 'text-base', 'font-semibold']));
@@ -193,7 +193,7 @@ async function trendingTabsAreWordsWithUnderlineAndOneWindowMenu() {
 function coinRowIs56pxWithoutRulesAndPlainFigures() {
   const doc = render(<ol><TrendingRow row={coin} starred={false} onToggleStar={() => {}} /></ol>);
   const row = doc.querySelector('li')!;
-  expect(classes(row)).toEqual(expect.arrayContaining(['h-list-row', 'px-4', 'group']));
+  expect(classes(row)).toEqual(expect.arrayContaining(['min-h-list-row', 'px-4', 'group']));
   expect(classes(row)).not.toContain('sl-hairline');
   expect(classes(row).some(name => name.startsWith('sl-row-wash'))).toBe(false);
   // The row's one link lies over it; then the avatar (36 px, coin radius), the text block, the figures, the quiet star.
@@ -253,7 +253,7 @@ function leaderboardRowsAre56pxRankedPeople() {
   expect(name.textContent).toBe('Harbour Pilot');
   expect(classes(name)).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
   expect(address.textContent).toBe('0xcccc...cccc');
-  expect(classes(address)).toEqual(expect.arrayContaining(['text-xs', 'text-text-muted']));
+  expect(classes(address)).toEqual(expect.arrayContaining(['text-sm', 'text-text-muted']));
   expect(metric.textContent).toBe('+$12.4K');
   expect(classes(metric)).toEqual(expect.arrayContaining(['text-base', 'font-semibold', 'text-success']));
 }
@@ -296,7 +296,7 @@ async function phoneHomeShowsThreeLargeWords() {
   const tabs = Array.from(list.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
   expect(tabs.map(tab => tab.textContent)).toEqual(['Coins', 'Callouts', 'Top']);
   for (const tab of tabs) {
-    expect(classes(tab)).toEqual(expect.arrayContaining(['text-lg', 'font-bold']));
+    expect(classes(tab)).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
     expect(tab.querySelector('span[aria-hidden="true"]')).toBeNull();
   }
   expect(classes(tabs[0])).toContain('text-text');

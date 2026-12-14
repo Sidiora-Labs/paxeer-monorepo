@@ -101,7 +101,7 @@ describe('leaderboard heading and control row', () => {
     try {
       const heading = view.container.querySelector('h1')!;
       expect(heading.textContent).toBe('Leaderboard');
-      expect(classes(heading)).toEqual(expect.arrayContaining(['text-lg', 'font-semibold']));
+      expect(classes(heading)).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
       expect(classes(heading)).not.toContain('font-bold');
       const row = view.container.querySelector('[data-control-row]')!;
       expect(row).not.toBeNull();
@@ -314,7 +314,7 @@ describe('side list', () => {
       const aside = view.container.querySelector('aside[aria-label="Best callouts"]')!;
       const heading = aside.querySelector('h2')!;
       expect(heading.textContent).toBe('Best callouts');
-      expect(classes(heading)).toEqual(expect.arrayContaining(['text-lg', 'font-semibold']));
+      expect(classes(heading)).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
       const headingRow = heading.parentElement!;
       const menu = headingRow.querySelector('button[aria-haspopup=menu]')!;
       expect(menu.getAttribute('aria-label')).toBe('Time range: Last day');

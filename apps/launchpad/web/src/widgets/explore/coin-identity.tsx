@@ -26,8 +26,8 @@ export function CoinIdentity({ image, name, symbol, createdAt, stage, children, 
       <Avatar src={image} name={name} size="md" shape="square" decorative className={avatarClassName}
         badge={stage ? <StageBadge stage={stage} size={launchpadGeometry.smallBadge} decorative surface={1} /> : undefined} />
       <div className={cn('min-w-0 flex-1', linesClassName)}>
-        {children ?? <span className="block truncate text-sm font-semibold text-text" title={name}>{name}</span>}
-        <span aria-hidden={tickerHidden || undefined} className="flex min-w-0 items-center gap-2 text-xs text-text-muted">
+        {children ?? <span className="block truncate text-base font-semibold text-text" title={name}>{name}</span>}
+        <span aria-hidden={tickerHidden || undefined} className="flex min-w-0 items-center gap-2 text-sm text-text-muted">
           <span data-ticker="" className="truncate" title={symbol}>${symbol}</span>
           {createdAt !== undefined ? <AgeChip iso={createdAt} className="shrink-0" /> : null}
         </span>

@@ -75,7 +75,6 @@ async function waitFor(check: () => boolean, timeoutMs = 6000) {
 }
 const hero = (root: ParentNode) => root.querySelector<HTMLElement>('section[aria-label="Competition"], section[aria-labelledby="cup-hero-title"]');
 const tabNames = (root: ParentNode) => Array.from(root.querySelectorAll('[role=tab]')).map(tab => tab.textContent);
-const classesOf = (root: ParentNode) => Array.from(root.querySelectorAll('[class]')).flatMap(element => (element.getAttribute('class') ?? '').split(/\s+/));
 
 afterAll(() => new Promise<void>(resolve => server.close(() => resolve())));
 
@@ -116,7 +115,7 @@ describe('leaderboard view without a backend', () => {
     expect(rail).not.toBeNull();
     expect(rail!.closest('[role=tabpanel]')).toBeNull();
     expect(rail!.parentElement!.className).toContain('xl:sticky');
-    expect(rail!.querySelector('h2')!.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-lg', 'font-semibold']));
+    expect(rail!.querySelector('h2')!.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
     unmount(view);
   });
 

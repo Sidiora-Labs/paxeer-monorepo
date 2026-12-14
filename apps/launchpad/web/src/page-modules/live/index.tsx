@@ -119,7 +119,7 @@ export default function LiveModule() {
   const empty = state.state === 'ready' && directory.entries.length === 0;
 
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-480 flex-col gap-10 px-4 pb-8 pt-3 md:px-6">
+    <div className="mx-auto flex w-full min-w-0 max-w-480 flex-col gap-3 px-4 pb-8 pt-3 md:px-6">
       <LiveHeading />
       {ready ? (
         <>
@@ -131,7 +131,7 @@ export default function LiveModule() {
       ) : empty ? (
         <LiveEmptyPanel size="hero" />
       ) : (
-        <div aria-busy={state.state === 'loading' || directory.isRefreshing || undefined} className="flex flex-col gap-10">
+        <div aria-busy={state.state === 'loading' || directory.isRefreshing || undefined} className="flex flex-col gap-3 [&_[data-live-row]]:gap-2 [&_[data-live-row]_h2]:text-base [&_[data-live-row]_ol]:flex-wrap [&_[data-live-row]_ol]:overflow-visible">
           {state.state === 'loading' ? <span className="sr-only" role="status">Loading streams</span> : null}
           <LiveDirectoryHero loading={state.state === 'loading'} failure={failure} refresh={directory.refresh} />
           {(['viewers', 'mcap'] as const).map(sort => (

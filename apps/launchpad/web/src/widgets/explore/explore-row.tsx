@@ -12,7 +12,7 @@ import { AgeChip, ProgressBar, Sparkline } from '@/ui/primitives';
 import type { ChangeWindow, StatValue } from '@/core/market/pool-stats-display';
 import { StatChange, StatDash } from '@/ui/shared/stat-value';
 import { formatCompactUsd, formatCount } from '@/utils/format';
-import { columnSpecs, densityRowClass, useColumnOrder, type ColumnId, type ColumnVisibility, type Density, type OptionalColumn } from './column-settings';
+import { columnLabel, columnSpecs, densityRowClass, useColumnOrder, type ColumnId, type ColumnVisibility, type Density, type OptionalColumn } from './column-settings';
 import type { ExploreRow as ExploreRowData } from './use-explore-rows';
 import { useVisible } from './use-visible';
 import { CoinIdentity } from './coin-identity';
@@ -50,7 +50,7 @@ function StarButton({ name, starred, onToggle, className }: StarButtonProps) {
         className,
       )}
     >
-      <Star aria-hidden="true" className={cn('size-icon-sm', starred && 'fill-current')} />
+      <Star aria-hidden="true" className={cn('size-icon-md', starred && 'fill-current')} />
     </button>
   );
 }
@@ -121,7 +121,7 @@ function CopyAddress({ address, name }: { address: string; name: string }) {
       }}
       className="relative z-10 hidden size-5 shrink-0 self-start items-center justify-center rounded-xs text-text-faint md:inline-flex transition-colors duration-fast hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
     >
-      {copied ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
+      {copied ? <Check aria-hidden="true" className="size-icon-md" /> : <Copy aria-hidden="true" className="size-icon-md" />}
     </button>
   );
 }
@@ -166,7 +166,7 @@ export function periodUnservedReason(subject: string, period: ChangeWindow): str
 
 function PeriodCount({ value, subject, period, format }: { value: number | null; subject: string; period: ChangeWindow; format: (value: number | null) => string }) {
   if (period !== '24h') return <StatDash reason={periodUnservedReason(subject.toLowerCase(), period)} subject={`${subject} ${period}`} />;
-  return <span data-numeric className={cn('text-base tabular-nums', value === null ? 'text-text-faint' : 'text-text')}>{format(value)}</span>;
+  return <span data-numeric className={cn('text-base font-semibold tabular-nums', value === null ? 'text-text-faint' : 'text-text')}>{format(value)}</span>;
 }
 
 export interface ExploreRowProps {
@@ -204,12 +204,14 @@ export function ExploreRow({ row, columns, density, starred, onToggleStar, perio
   };
 
   return (
-    <tr ref={ref} className={cn('relative border-b border-surface-3 transition-colors duration-fast last:border-b-0 hover:bg-surface-hover', densityRowClass[density])}>
+    <tr ref={ref} className={cn('relative transition-colors duration-fast hover:bg-surface-hover', densityRowClass[density])}>
       {specs.map(spec => {
         if (spec.id in columns && !columns[spec.id as OptionalColumn]) return null;
         return (
           <td
             key={spec.id}
+            data-column={spec.id}
+            data-label={columnLabel(spec, period)}
             data-numeric={spec.align === 'right' || undefined}
             className={cn('px-3 align-middle whitespace-nowrap', alignClass(spec.align), spec.id === 'graph' && 'max-sm:pl-5', spec.align === 'right' && 'max-sm:px-2', spec.responsive, spec.id === 'coin' && stickyCoinCell)}
           >

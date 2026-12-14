@@ -32,10 +32,10 @@ export default function WatchlistModule() {
   );
 
   return (
-    <div aria-busy={watchlist.loading || undefined} className="mx-auto flex w-full max-w-content-max-width flex-col gap-4 px-4 py-4 md:px-6">
+    <div aria-busy={watchlist.loading || undefined} className="mx-auto flex w-full max-w-content-max-width flex-col gap-3 px-4 py-4 md:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-lg font-semibold text-text">Watchlist</h1>
-        <p className="text-base text-text-muted" role="status">{watchlist.pools.length === 1 ? '1 starred coin' : `${watchlist.pools.length} starred coins`}</p>
+        <h1 className="text-base font-semibold text-text">Watchlist</h1>
+        <p className="text-sm tabular-nums text-text-muted" role="status">{watchlist.pools.length === 1 ? '1 starred coin' : `${watchlist.pools.length} starred coins`}</p>
       </div>
       {watchlist.isLocal ? (
         <NoticeBar tone="info">Sign in to keep your watchlist on every device</NoticeBar>

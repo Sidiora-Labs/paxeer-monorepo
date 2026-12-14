@@ -1,4 +1,5 @@
 'use client';
+import './explore-table.css';
 import { type ReactNode } from 'react';
 import { ChevronRight, Info } from 'lucide-react';
 import { useScrollEdges } from '@/hooks/ui/use-scroll-edges';
@@ -74,10 +75,7 @@ function SkeletonRows({
         <tr
           key={index}
           aria-hidden="true"
-          className={cn(
-            densityRowClass[density],
-            'border-b border-surface-3 last:border-b-0',
-          )}
+          className={densityRowClass[density]}
         >
           {/* Reserve the rest of the page without hydrating hundreds of animated cells. */}
           {index >= 12 ? (
@@ -167,7 +165,7 @@ export function ExploreTable({
           tabIndex={0}
           className="relative overflow-x-auto scroll-px-3 [contain:inline-size] max-sm:@container focus-visible:outline-2 focus-visible:outline-focus"
         >
-          <table className="w-full table-auto [&_svg]:max-w-none">
+          <table className="explore-table w-full table-auto [&_svg]:max-w-none">
             <caption className="sr-only">{caption}</caption>
             <thead>
               <tr className="border-b border-surface-3">
@@ -213,7 +211,7 @@ export function ExploreTable({
                         'whitespace-nowrap bg-surface-1 text-sm font-medium',
                         sortKey && sort?.key === sortKey ? 'text-text' : 'text-text-muted',
                         sortKey && sort?.key !== sortKey && '[&_button_svg]:invisible max-sm:[&_button_svg]:absolute',
-                        spec.id === 'graph' && 'max-sm:pl-5',
+                        !sortKey && spec.id !== 'ath' && 'max-lg:hidden',
                         spec.align === 'right' && 'max-sm:px-2 max-sm:[&_button>span]:flex-row-reverse',
                         spec.id === 'coin' && coinHeaderMinWidth,
                         spec.id === 'coin' && stickyCoinCell,
@@ -252,7 +250,7 @@ export function ExploreTable({
           aria-hidden="true"
           data-scroll-cue=""
           hidden={!scroller.more}
-          className="pointer-events-none absolute inset-y-0 right-0 flex max-sm:w-5 w-10 items-start justify-end bg-linear-to-l from-surface-1 to-transparent pt-2.5 text-text-muted"
+          className="pointer-events-none absolute inset-y-0 right-0 flex max-lg:hidden max-sm:w-5 w-10 items-start justify-end bg-linear-to-l from-surface-1 to-transparent pt-2.5 text-text-muted"
         >
           <ChevronRight className="size-icon-sm" />
         </div>

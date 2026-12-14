@@ -80,7 +80,7 @@ function expectRowIsTheTouchTarget(row: Element, name: string) {
   const title = Array.from(row.querySelectorAll('span')).find(span => span.textContent === name && !classes(span).includes('sr-only'))!;
   expect(title).toBeDefined();
   expect(title.closest('a, button')).toBeNull();
-  expect(classes(title)).toEqual(expect.arrayContaining(['truncate', 'text-base', 'font-semibold']));
+  expect(classes(title)).toEqual(expect.arrayContaining(['[overflow-wrap:anywhere]', 'text-base', 'font-semibold']));
   // The text block: two lines 2 px apart below the board's width (the board keeps its rows as they are);
   // every control inside it keeps its drawn size.
   const block = title.closest('[data-row-text]')!;

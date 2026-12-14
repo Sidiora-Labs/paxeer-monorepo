@@ -118,8 +118,8 @@ function ExplorePage() {
 
 export default function ExploreModule() {
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-var(--shell-top))] w-full max-w-content-max-width flex-col gap-4 px-4 py-4 md:px-6">
-      <h1 className="mb-2 text-lg font-semibold text-text">Explore coins</h1>
+    <div className="mx-auto flex min-h-[calc(100dvh-var(--shell-top))] w-full max-w-content-max-width flex-col gap-3 px-4 py-4 md:px-6">
+      <h1 className="text-base font-semibold text-text">Explore coins</h1>
       <Suspense fallback={<ExploreLoading />}>
         <ExplorePage />
       </Suspense>

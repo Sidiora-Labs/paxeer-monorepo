@@ -23,7 +23,7 @@ export const homeFeedTabs: { value: HomeFeedTab; label: string }[] = [
 
 /**
  * Compact home discovery, with the board's coin ranking first: one feed at a time, chosen by three
- * large words, with the feed's one small control (the callouts live switch) at the row's right.
+ * section tabs, with the feed's one small control (the callouts live switch) at the row's right.
  */
 export function HomeFeed({ className }: { className?: string }) {
   const [feed, setFeed] = useState<HomeFeedTab>('coins');
@@ -34,7 +34,7 @@ export function HomeFeed({ className }: { className?: string }) {
   return (
     <div
       data-home-feed=""
-      className={cn('mx-auto flex w-full max-w-120 shrink-0 flex-col pb-6 pt-2', className)}
+      className={cn('mx-auto my-3 flex w-[calc(100%-var(--sl-space-6))] max-w-120 shrink-0 flex-col rounded-md border border-surface-3 bg-surface-1', className)}
     >
       <FeedWords
         label="Home discovery"

@@ -1,0 +1,80 @@
+/* At compact widths, keep the sortable headers together and label each
+   value in the row. The user's column choices still determine the cells. */
+@media (width < 64rem) {
+  .explore-table,
+  .explore-table thead,
+  .explore-table tbody {
+    display: block;
+  }
+
+  .explore-table thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding-inline: var(--sl-space-2);
+  }
+
+  .explore-table th {
+    position: static;
+    width: auto !important; /* SortHeader supplies the desktop width inline. */
+    min-width: 0;
+    padding-inline: var(--sl-space-1);
+  }
+
+  .explore-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--sl-space-4) * 5)), 1fr));
+    align-items: center;
+    height: auto;
+    padding: var(--sl-space-3);
+    gap: var(--sl-space-2);
+  }
+
+  .explore-table tbody td {
+    position: static;
+    padding: 0;
+    text-align: start;
+    min-width: max-content;
+  }
+
+  .explore-table td[data-column='coin'] {
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding-inline-end: var(--sl-touch-target-min);
+  }
+
+  .explore-table td[data-column='coin'] > div {
+    width: 100%;
+    min-height: var(--sl-touch-target-min);
+  }
+
+  .explore-table [data-coin-name],
+  .explore-table [data-ticker] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .explore-table td[data-column='star'] {
+    position: absolute;
+    inset-block-start: var(--sl-space-3);
+    inset-inline-end: var(--sl-space-3);
+  }
+
+  .explore-table td[data-column='graph'] {
+    grid-column: span 2;
+    order: 1;
+  }
+
+  .explore-table td[data-column]:not([data-column='coin'], [data-column='star'])::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--sl-text-xs);
+    line-height: var(--sl-leading-xs);
+    color: var(--sl-text-muted);
+  }
+
+  .explore-table tr[aria-hidden] {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}

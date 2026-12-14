@@ -33,7 +33,7 @@ function useTabScroller<T extends HTMLElement>(count: number) {
 }
 
 /**
- * A panel's tab row: plain words 28 px apart (14 px semibold), the chosen word in the primary role
+ * A panel's tab row: wrapping words (14 px semibold), the chosen word in the primary role
  * with a 2 px underline as wide as the word sitting on the row's hairline rule, the others muted.
  * The roles and keys are those of the segmented control it replaces: a radiogroup of radios with a
  * roving tab stop, arrows / Home / End move and select. `trailing` sits at the row's right end.
@@ -58,8 +58,8 @@ export function WordTabs<T extends string>({ label, options, value, onChange, tr
   }
 
   return (
-    <div data-word-tabs="" className={cn('sl-hairline flex h-11 shrink-0 items-stretch gap-2 px-4', className)}>
-      <div {...scroller} role="radiogroup" aria-label={label} className="scrollbar-none flex min-w-0 flex-1 items-stretch gap-7 overflow-x-auto overflow-y-hidden @max-column-icon:gap-4">
+    <div data-word-tabs="" className={cn('sl-hairline flex min-h-11 shrink-0 items-start gap-2 px-3', className)}>
+      <div {...scroller} role="radiogroup" aria-label={label} className="scrollbar-none flex min-w-0 flex-1 flex-wrap items-stretch gap-x-2 overflow-x-auto overflow-y-hidden @column-timeframes:gap-x-4">
         {options.map((option, index) => {
           const selected = option.value === value;
           return (
@@ -75,7 +75,7 @@ export function WordTabs<T extends string>({ label, options, value, onChange, tr
               onClick={() => onChange(option.value)}
               onKeyDown={event => onKeyDown(event, index)}
               className={cn(
-                'relative inline-flex shrink-0 items-center whitespace-nowrap text-base font-semibold transition-colors duration-base',
+                'relative inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap text-base @max-column-timeframes:text-sm font-semibold transition-colors duration-base',
                 selected ? 'text-text' : 'text-text-muted hover:text-text',
               )}
             >
@@ -85,13 +85,13 @@ export function WordTabs<T extends string>({ label, options, value, onChange, tr
           );
         })}
       </div>
-      {trailing ? <div className="flex shrink-0 items-center">{trailing}</div> : null}
+      {trailing ? <div className="flex min-h-11 shrink-0 items-center">{trailing}</div> : null}
     </div>
   );
 }
 
 /**
- * The phone home's feed switch: three large words (20 px bold, 20 px apart), the chosen one primary,
+ * The phone home's feed switch: three section tabs, the chosen one primary,
  * the others muted, with no underline and no rule. Same roles and keys as the tab strip it replaces:
  * a tablist whose tabs point at `${idPrefix}-panel-${id}`, arrows / Home / End move and activate.
  */
@@ -133,7 +133,7 @@ export function FeedWords<T extends string>({ label, tabs, active, onChange, idP
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(tab.id)}
               onKeyDown={event => onKeyDown(event, index)}
-              className={cn('shrink-0 whitespace-nowrap text-lg font-bold transition-colors duration-base', selected ? 'text-text' : 'text-text-muted hover:text-text')}
+              className={cn('shrink-0 whitespace-nowrap text-base font-semibold transition-colors duration-base', selected ? 'text-text' : 'text-text-muted hover:text-text')}
             >
               {tab.label}
             </button>

@@ -38,7 +38,7 @@ export function LeaderboardCalloutsRail({ title = 'Best callouts', initialWindow
   return (
     <aside aria-label={title} className={cn('flex min-w-0 flex-col', className)}>
       <div className="flex min-h-9 items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-text">{title}</h2>
+        <h2 className="text-base font-semibold text-text">{title}</h2>
         <LeaderboardMenu label="Time range" value={range} options={windowOptions} short={windowShort} onChange={setRange} />
       </div>
       <LeaderboardCard radius="md" frameClassName="mt-3" className="overflow-hidden" aria-busy={feed.state === 'loading' || undefined}>

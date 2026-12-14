@@ -145,7 +145,7 @@ export function LeaderboardView({ rail, initialTab, initialPeriod, className }: 
       >
         <div data-leaderboard-main className="min-w-0">
           <div className="flex min-h-9 items-center">
-            <h1 className="text-lg font-semibold text-text">Leaderboard</h1>
+            <h1 className="text-base font-semibold text-text">Leaderboard</h1>
           </div>
           <div data-control-row className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
             <SectionChips
@@ -157,7 +157,7 @@ export function LeaderboardView({ rail, initialTab, initialPeriod, className }: 
               className="flex-1 basis-40"
             />
             {tab === 'traders' ? (
-              <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
+              <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
                 <span className="inline-flex items-center gap-2" title={cupDisabled ? 'No competition to rank right now' : undefined}>
                   <Toggle size="sm" checked={shownPeriod === 'cup'} disabled={cupDisabled} labelledBy={switchLabelId} onChange={on => changePeriod(on ? 'cup' : rolling)} />
                   <span className="inline-flex items-center gap-1 text-sm text-text-muted">

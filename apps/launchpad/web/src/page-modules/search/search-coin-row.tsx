@@ -26,14 +26,14 @@ export function SearchCoinRow({ id, active, name, symbol, logo, mcapRaw, change2
   return (
     <button id={id} type="button" role="option" aria-selected={active} tabIndex={-1}
       disabled={disabled} onClick={onSelect}
-      className={cn('flex min-h-12 w-full items-center gap-3 border-b border-surface-3 px-3 py-2 text-left transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-focus', active ? 'bg-surface-3' : 'hover:bg-surface-1', change24h !== null && change24h > 0 && 'sl-row-wash-up', change24h !== null && change24h < 0 && 'sl-row-wash-down', disabled && 'cursor-not-allowed')}>
-      <CoinIdentity image={logo} name={name} symbol={symbol} />
+      className={cn('flex min-h-list-row w-full items-center gap-3 rounded-sm px-3 py-2 text-start transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-focus', active ? 'bg-surface-3' : 'hover:bg-surface-1', change24h !== null && change24h > 0 && 'sl-row-wash-up', change24h !== null && change24h < 0 && 'sl-row-wash-down', disabled && 'cursor-not-allowed')}>
+      <CoinIdentity avatarClassName="size-control-height-md" image={logo} name={name} symbol={symbol} />
       <span className="flex max-w-1/2 flex-col items-end">
-        <span className="flex max-w-full flex-wrap items-center justify-end gap-x-2">
+        <span className="flex shrink-0 flex-col items-end gap-0.5 whitespace-nowrap tabular-nums">
           {/* Labelled in the explore table's words: market cap and the 24-hour change. */}
           <span className="inline-flex items-baseline gap-1">
             <span className="text-xs text-text-muted">Market cap</span>
-            <MoneyValue kind="market" raw={mcapRaw} compact size="sm" className="text-right font-bold tabular-nums" />
+            <MoneyValue kind="market" raw={mcapRaw} compact size="sm" className="text-end font-semibold tabular-nums" />
           </span>
           {change24h !== null ? (
             <span className="inline-flex items-center gap-1">
@@ -53,8 +53,8 @@ export function SearchCoinWaiting() {
     <div aria-busy="true">
       <span className="sr-only">Searching</span>
       {Array.from({ length: 6 }, (_, index) => (
-        <div key={index} aria-hidden="true" className="flex min-h-12 items-center gap-3 border-b border-surface-3 px-3 py-2">
-          <span className="sl-skeleton size-avatar-md shrink-0 rounded-coin" />
+        <div key={index} aria-hidden="true" className="flex min-h-list-row items-center gap-3 rounded-sm px-3 py-2">
+          <span className="sl-skeleton size-control-height-md shrink-0 rounded-coin" />
           <span className="flex min-w-0 flex-1 flex-col gap-1.5">
             <span className="sl-skeleton h-3 w-2/3" />
             <span className="sl-skeleton h-2.5 w-1/3" />

@@ -9,6 +9,23 @@
   }
 }
 
+/* Keep the slot width calculation and the flex gap on the same scale. */
+[data-home-view] {
+  --sl-dashboard-column-gap: var(--sl-space-3);
+}
+
+[data-home-feed] [data-word-tabs] {
+  padding-inline: var(--sl-space-2);
+}
+
+[data-home-feed] .home-window-menu button {
+  padding-inline: var(--sl-space-1);
+}
+
+[data-home-feed] [data-pool] [data-numeric] {
+  direction: ltr;
+}
+
 /* Home panels are cards on the page, and a panel's window menu is a small bordered control: a hairline
    edge of low contrast on the card and on the menu's wrapper (the button inside stays borderless). */
 .home-panel-card,

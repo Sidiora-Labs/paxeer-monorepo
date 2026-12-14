@@ -73,7 +73,7 @@ export function RankRow({ rank, wallet, identity, metricSigned, metricLabel = 'P
             {/* One link fills the row through its overlay; the name keeps its own line on a phone (data-keeps-size). */}
             <Link prefetch={false} href={profileHref(address)} title={handle ?? short} data-keeps-size className="flex min-w-0 flex-col items-start justify-center gap-0.5 text-base font-semibold leading-[var(--sl-leading-base)] text-text after:absolute after:inset-0 after:content-['']">
               <span className="block max-w-full truncate">{handle ?? short}</span>
-              {handle ? <span className="block max-w-full truncate text-xs font-normal text-text-muted">{short}</span> : null}
+              {handle ? <span className="block max-w-full truncate text-sm font-normal text-text-muted">{short}</span> : null}
             </Link>
             {self ? <span className="text-xs font-semibold text-text-muted">You</span> : null}
           </div>
@@ -84,14 +84,14 @@ export function RankRow({ rank, wallet, identity, metricSigned, metricLabel = 'P
           <span className="sr-only">{metricLabel} </span>
           {metricSigned === null ? <span aria-label="no data yet">&mdash;</span> : formatCompactUsd(metricSigned, { raw: true, signed: true })}
         </span>
-        {qualityNote ? <span className="block text-xs text-text-faint">{qualityNote}</span> : null}
+        {qualityNote ? <span className="block whitespace-normal text-xs text-text-faint">{qualityNote}</span> : null}
         {prizeRaw !== null ? (
           <span data-prize-chip className="mt-1 inline-flex h-5 items-center rounded-direction bg-surface-2 px-1.5 text-xs tabular-nums text-text" data-numeric>
             <span className="sr-only">Prize </span>{formatUsdl(prizeRaw, { fractionDigits: 0 })}
           </span>
         ) : null}
       </td>
-      <td className="w-touch-target-min pr-2 align-middle"><div className="relative z-10 flex justify-end">{actions}</div></td>
+      <td className="w-touch-target-min pr-2 align-middle"><div className="standings-action relative z-10 flex justify-end">{actions}</div></td>
     </tr>
   );
 }

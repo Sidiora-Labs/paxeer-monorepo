@@ -193,7 +193,7 @@ describe('home widgets on a successful empty answer', () => {
       expect(row.textContent).toContain('0x1111...1111');
       // Rows are separated by space, not by rules: 56 px with 16 px side padding.
       expect(row.classList.contains('sl-hairline')).toBe(false);
-      expect(row.classList.contains('h-list-row')).toBe(true);
+      expect(row.classList.contains('min-h-list-row')).toBe(true);
       expect(row.querySelector('a')?.getAttribute('href')).toBe(`/coin/${pool}`);
       expect(market.paths).toContain('/v2/rankings/trending');
       expect(market.paths.some(path => path.startsWith('/v2/discovery/feed'))).toBe(false);

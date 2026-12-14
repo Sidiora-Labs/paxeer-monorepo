@@ -1,3 +1,4 @@
+import './ranking-table.css';
 import { Children, isValidElement, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { LeaderboardCard } from './leaderboard-parts';
@@ -53,7 +54,7 @@ export function RankingTable({ label, children, state, sort = 'desc', paidThroug
   return (
     <LeaderboardCard radius="sm" frameClassName={className} className="relative overflow-x-auto">
       {/* The minimum width serves the rows only: a state panel takes the card's width, so nothing pans. */}
-      <table className={cn('w-full table-fixed text-sm', !state && 'min-w-[var(--sl-rewards-table-min-width)]')}>
+      <table className={cn('w-full table-fixed text-sm', !state && 'standings-table')}>
         <caption className="sr-only">{label}</caption>
         <thead className="text-xs font-normal text-text-muted">
           <tr className="sl-hairline h-8">

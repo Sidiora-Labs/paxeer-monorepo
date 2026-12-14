@@ -264,13 +264,13 @@ async function exploreTitleTabsAndNoteFollowTheReference() {
   configure({ trending: [], new: [poolA, poolB] });
   const host = await mount();
   await waitFor(() => shownRows(host) === 2);
-  // A 20 px semibold title, 24 px (16 px gap + 8 px margin) above the tab row.
+  // The section heading shares the page's 12 px gap with the tabs.
   const title = host.querySelector('h1')!;
   expect(title.textContent).toBe('Explore coins');
-  expect(title.className).toContain('text-lg');
+  expect(title.className).toContain('text-base');
   expect(title.className).toContain('font-semibold');
   expect(title.className).not.toContain('font-bold');
-  expect(title.className).toContain('mb-2');
+  expect(title.parentElement!.className).toContain('gap-3');
   // The newest-coins note keeps its wording and sits inside the coin card, above the table.
   const notice = Array.from(host.querySelectorAll('div')).find(node => node.textContent === newestCoinsNotice)!;
   const card = host.querySelector('[aria-label="Coin rankings"]')!;

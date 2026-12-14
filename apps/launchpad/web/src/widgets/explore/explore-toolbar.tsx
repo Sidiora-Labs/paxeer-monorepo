@@ -24,8 +24,8 @@ export interface ExploreToolbarProps {
 }
 
 /* 28 px controls with an 8 px radius on a surface one step above the page; the chosen one a step lighter. */
-const toolClass = 'relative inline-flex border size-control-height-sm shrink-0 items-center justify-center rounded-xs text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text focus-visible:outline-2 focus-visible:outline-focus [&_svg]:size-icon-sm';
-const chipClass = 'inline-flex h-control-height-sm shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xs border px-2.5 text-sm font-semibold transition-colors duration-fast hover:bg-surface-hover hover:text-text focus-visible:outline-2 focus-visible:outline-focus [&_svg]:size-icon-sm';
+const toolClass = 'relative inline-flex border size-control-height-sm shrink-0 items-center justify-center rounded-xs text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text focus-visible:outline-2 focus-visible:outline-focus [&_svg]:size-icon-md';
+const chipClass = 'inline-flex h-control-height-sm shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xs border px-2.5 text-sm font-semibold transition-colors duration-fast hover:bg-surface-hover hover:text-text focus-visible:outline-2 focus-visible:outline-focus [&_svg]:size-icon-md';
 const toolPressed = 'border-transparent bg-surface-3 text-text';
 const toolIdle = 'border-transparent bg-surface-2 text-text-muted';
 
@@ -50,9 +50,9 @@ const periodOptions = changeWindows.map(value => ({ value, text: value, label: v
 export function ExploreToolbar({ leading, filterOpen, filterCount, filterPanelId, onToggleFilter, view, onViewChange, settingsOpen, settingsPanelId, onToggleSettings, period, onPeriodChange }: ExploreToolbarProps) {
   const layouts = ['grid', 'table'] as const;
   return (
-    <div data-explore-toolbar="" className="relative flex min-w-0 flex-nowrap items-center gap-1 md:min-h-10 md:gap-2">
-      <div className="flex min-w-0 flex-1 self-stretch">{leading}</div>
-      <div data-explore-controls="" className="flex shrink-0 items-center gap-1 md:gap-2">
+    <div data-explore-toolbar="" className="relative flex min-w-0 flex-wrap items-center gap-2 md:min-h-10">
+      <div className="flex min-w-max flex-1 self-stretch empty:hidden">{leading}</div>
+      <div data-explore-controls="" className="ms-auto flex shrink-0 items-center gap-2 md:gap-2">
         {period && onPeriodChange ? (
           <>
             <div role="radiogroup" aria-label="Period" className="hidden items-center gap-2 md:flex">
