@@ -13,6 +13,41 @@ export type PendingStorage = Pick<
   'getItem' | 'setItem' | 'removeItem'
 >;
 
+// The hidden rail can start before the sheet mounts. Both must give the
+// visible action and subsequent price refreshes priority over history.
+class PruneGate {
+  private timer?: ReturnType<typeof setTimeout>;
+  private quotes = 0;
+  private wake?: () => void;
+
+  defer() {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.offer(), 5000);
+  }
+
+  offer() {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.wake?.();
+  }
+
+  startQuote() {
+    this.quotes++;
+    return () => {
+      this.quotes--;
+      this.wake?.();
+    };
+  }
+
+  async wait() {
+    while (this.timer !== undefined || this.quotes > 0)
+      await new Promise<void>(resolve => { this.wake = resolve; });
+    this.wake = undefined;
+  }
+}
+
+const pruning = new WeakMap<PendingStorage, Map<string, PruneGate>>();
+
 export class PendingAttemptStore {
   readonly key: string;
 
@@ -112,18 +147,70 @@ export class PendingAttemptStore {
   }
 
   remove(txHash: string, now = Date.now()): void {
+    this.removeMany([txHash], now);
+  }
+
+  private removeMany(hashes: string[], now = Date.now()): void {
+    const settled = new Set(hashes.map(hash => hash.toLowerCase()));
     const loaded = this.load(now);
     if (loaded.corrupt) throw new Error('corrupt_pending_storage');
     this.storage.setItem(
       this.key,
       serializePending(
         loaded.records.filter(
-          (record) => record.txHash.toLowerCase() !== txHash.toLowerCase(),
+          (record) => !settled.has(record.txHash.toLowerCase()),
         ),
         this.account,
         now,
       ),
     );
+  }
+
+  actionOffered() {
+    pruning.get(this.storage)?.get(this.key)?.offer();
+  }
+
+  startQuote() {
+    return pruning.get(this.storage)?.get(this.key)?.startQuote();
+  }
+
+  // The rail and sheet can mount and remount independently. A cleanup pass
+  // belongs to their shared store and never publishes a fill or changes UI.
+  async prune(
+    history: PendingAttemptRecord[],
+    read: (hash: string, signal: AbortSignal) => Promise<ReceiptEvidence>,
+  ): Promise<void> {
+    const keys = pruning.get(this.storage) ?? new Map<string, PruneGate>();
+    const current = keys.get(this.key);
+    const gate = current ?? new PruneGate();
+    gate.defer();
+    if (current) return;
+    keys.set(this.key, gate);
+    pruning.set(this.storage, keys);
+    try {
+      // Reserve a reader for foreground confirmation. Re-read storage on
+      // each write so that an order submitted during cleanup survives.
+      for (let i = 0; i < history.length; i += 2) {
+        await gate.wait();
+        const signal = AbortSignal.timeout(RECEIPT_LOOKUP_DEADLINE_MS);
+        const settled: string[] = [];
+        await Promise.all(history.slice(i, i + 2).map(async ({ txHash }) => {
+          try {
+            const receipt = await read(txHash, signal);
+            if (receipt.transactionHash.toLowerCase() === txHash.toLowerCase() &&
+                receipt.blockNumber != null && (receipt.status === 'success' || receipt.status === 'reverted'))
+              settled.push(txHash);
+          } catch {
+            // Leave missing or unavailable receipts for history and manual lookup.
+          }
+        }));
+        if (settled.length) this.removeMany(settled);
+      }
+    } catch {
+      // A failed storage write can be retried on reload.
+    } finally {
+      keys.delete(this.key);
+    }
   }
 
   page(offset = 0, now = Date.now()): ReturnType<PendingAttemptStore['load']> {
@@ -172,6 +259,19 @@ type RecoveryJob = {
 };
 
 export const RECEIPT_LOOKUP_DEADLINE_MS = 10000;
+
+// Slow reloads can outlast inclusion estimates. Restore the newest order
+// through the same deadline used for checking a missing transaction.
+export const UNFOUND_AFTER_MS = 30_000;
+
+export function splitRecovery(records: PendingAttemptRecord[], now = Date.now()) {
+  const history = records
+    .filter(record => ['approve', 'buy', 'sell'].includes(record.action))
+    .sort((a, b) => b.submittedAt - a.submittedAt);
+  const active = history.length && now - history[0].submittedAt < UNFOUND_AFTER_MS
+    ? history.shift() : undefined;
+  return { active, history };
+}
 
 let activeReaders = 0;
 const schedulers = new Set<ReceiptRecoveryScheduler>();

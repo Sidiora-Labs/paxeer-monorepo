@@ -22,6 +22,9 @@ import {
 } from './domain';
 import {
   PendingAttemptStore,
+  RECEIPT_LOOKUP_DEADLINE_MS,
+  splitRecovery,
+  UNFOUND_AFTER_MS,
   ReceiptRecoveryScheduler,
   type PendingStorage,
   type RecoveryUpdate,
@@ -38,7 +41,7 @@ function priceChanged(error: unknown) {
 }
 
 const signingAccounts = new Set<string>();
-const unresolvedAccounts = new Map<string, Set<string>>();
+const unresolvedAccounts = new Map<string, Map<string, number>>();
 
 export type JourneyObservation = {
   kind:
@@ -177,9 +180,8 @@ export class TradeJourney {
         storageError:
           'Some stored attempts are corrupt; valid attempts remain visible. Clear local recovery history before submitting.',
       });
-    for (const attempt of restored.records.filter((record) =>
-      ['approve', 'buy', 'sell'].includes(record.action)
-    )) {
+    const { active: attempt, history } = splitRecovery(restored.records);
+    if (attempt) {
       this.watch(attempt);
       if (attempt.replacementHash)
         void this.inspectReplacement(attempt.txHash, attempt.replacementHash as Hash).catch(
@@ -191,7 +193,23 @@ export class TradeJourney {
             )
         );
     }
+    if (history.length && !restored.corrupt) {
+      const client = provider.publicClient;
+      void this.store.prune(history, (hash, signal) =>
+        client.scope({ signal }).getTransactionReceipt({ hash: hash as Hash }));
+    }
   }
+
+  actionOffered() { this.store.actionOffered(); }
+
+  private forgetSettled(hash: string) {
+    try {
+      this.store.remove(hash);
+    } catch (error) {
+      this.patch({ storageError: `Unable to clear settled attempts: ${failureReason(error)}` });
+    }
+  }
+
   private get batchKey() { return this.store.key + ':batch'; }
   async resumeBatch() {
     if (this.closed || this.state.batch !== 'pending' || !this.provider.walletClient) return;
@@ -296,7 +314,14 @@ export class TradeJourney {
     const key = contextKey(context);
     this.stopRead = retryPriceRead(async signal => {
       this.observe?.({ kind: 'quote_start', at: Date.now(), monotonicMs: performance.now(), contextKey: key });
-      const quote = await this.requests.request(context, () => this.provider.readQuote(context, signal, this.reviewHead));
+      const quote = await this.requests.request(context, async () => {
+        const release = this.store.startQuote();
+        try {
+          return await this.provider.readQuote(context, signal, this.reviewHead);
+        } finally {
+          release?.();
+        }
+      });
       this.observe?.({
         kind: 'quote_end', at: Date.now(), monotonicMs: performance.now(), contextKey: key,
         quoteId: quote?.quoteId, blockHeight: quote?.blockHeight.toString(),
@@ -349,7 +374,7 @@ export class TradeJourney {
     if (
       this.state.batch || this.storage.getItem(this.batchKey) ||
       signingAccounts.has(this.account.toLowerCase()) ||
-      (unresolvedAccounts.get(this.account.toLowerCase())?.size ?? 0) > 0 ||
+      [...(unresolvedAccounts.get(this.account.toLowerCase())?.values() ?? [])].some(until => until > Date.now()) ||
       [...this.updates.values()].some(
         (update) =>
           !update.receipt && !['cancelled', 'replaced', 'changed_action'].includes(update.state)
@@ -383,8 +408,8 @@ export class TradeJourney {
     };
     if (this.closed) {
       const owner = this.account.toLowerCase(),
-        unresolved = unresolvedAccounts.get(owner) ?? new Set<string>();
-      unresolved.add(hash.toLowerCase());
+        unresolved = unresolvedAccounts.get(owner) ?? new Map<string, number>();
+      unresolved.set(hash.toLowerCase(), attempt.submittedAt + UNFOUND_AFTER_MS);
       unresolvedAccounts.set(owner, unresolved);
       this.store.save(attempt);
       return attempt;
@@ -456,16 +481,44 @@ export class TradeJourney {
       }
     }
     const owner = this.account.toLowerCase();
-    const unresolved = unresolvedAccounts.get(owner) ?? new Set<string>();
-    unresolved.add(attempt.txHash.toLowerCase());
+    const key = attempt.txHash.toLowerCase();
+    const unresolved = unresolvedAccounts.get(owner) ?? new Map<string, number>();
     unresolvedAccounts.set(owner, unresolved);
-    this.updates.set(attempt.txHash.toLowerCase(), { attempt, state: 'submitted' });
+    this.updates.set(key, { attempt, state: 'submitted' });
+
+    // Missing receipts alone cannot distinguish a dropped hash from a
+    // transaction still in the mempool (for instance while mining is paused).
+    const checkPending = async () => {
+      let pending = false;
+      try {
+        const signal = AbortSignal.any([this.closing.signal, AbortSignal.timeout(RECEIPT_LOOKUP_DEADLINE_MS)]);
+        const tx = await this.provider.publicClient.scope({ signal }).getTransaction({ hash: attempt.txHash as Hash });
+        pending = tx.blockNumber === null && tx.hash.toLowerCase() === key && tx.from.toLowerCase() === owner;
+      } catch {
+        // No positive evidence. Keep the record available to page() and recoverHash().
+      }
+      if (this.closed || !this.watchStops.has(key) || this.updates.get(key)?.receipt) return;
+      if (pending) {
+        unresolved.set(key, Date.now() + UNFOUND_AFTER_MS);
+        expiry = setTimeout(checkPending, UNFOUND_AFTER_MS);
+        return;
+      }
+      this.watchStops.get(key)?.();
+      this.watchStops.delete(key);
+      unresolved.delete(key);
+      if (!unresolved.size) unresolvedAccounts.delete(owner);
+      this.updates.delete(key);
+      this.patch({ attempts: [...this.updates.values()] });
+    };
+    const until = attempt.submittedAt + UNFOUND_AFTER_MS;
+    unresolved.set(key, until);
+    let expiry = setTimeout(checkPending, Math.max(0, until - Date.now()));
     const stop = this.recovery.watch(attempt, (update) => {
-      const key = attempt.txHash.toLowerCase();
       this.updates.set(key, update);
       if (!update.receipt && !update.error && Date.now() - attempt.submittedAt >= 2000)
         void this.findReplacement(attempt).catch(() => {});
       if (update.receipt) {
+        clearTimeout(expiry);
         const unresolved = unresolvedAccounts.get(owner);
         unresolved?.delete(key);
         if (!unresolved?.size) unresolvedAccounts.delete(owner);
@@ -473,11 +526,13 @@ export class TradeJourney {
       if (update.error instanceof EvidenceIntegrityError)
         this.patch({ integrityError: update.error.message });
       this.patch({ attempts: [...this.updates.values()] });
+      if (update.state === 'confirmed_reverted') this.forgetSettled(key);
       if (update.state === 'confirmed_success' && update.receipt) {
         const fill = this.provider.fills.get(key);
         if (fill)
           this.patch({ completion: { attempt: update.attempt, receipt: update.receipt, fill } });
         if (this.completed.has(key)) {
+          this.forgetSettled(key);
           this.observe?.({
             kind: 'duplicate_completion',
             at: Date.now(),
@@ -519,6 +574,7 @@ export class TradeJourney {
             if (this.completed.size >= 200)
               this.completed.delete(this.completed.values().next().value!);
             this.completed.add(key);
+            this.forgetSettled(key);
             return;
           }
           this.storage.setItem(
@@ -536,6 +592,7 @@ export class TradeJourney {
         if (this.completed.size >= 200)
           this.completed.delete(this.completed.values().next().value!);
         this.completed.add(key);
+        this.forgetSettled(key);
         this.observe?.({
           kind: 'completion',
           at: Date.now(),
@@ -553,7 +610,7 @@ export class TradeJourney {
         }
       }
     });
-    this.watchStops.set(attempt.txHash.toLowerCase(), stop);
+    this.watchStops.set(key, () => { clearTimeout(expiry); stop(); });
     this.patch({ attempts: [...this.updates.values()] });
   }
   private wait(attempt: PendingAttemptRecord, scope: AccountScope): Promise<ReceiptEvidence> {
@@ -569,6 +626,11 @@ export class TradeJourney {
         while (update?.state === 'replaced' && update.attempt.replacementHash) {
           hash = update.attempt.replacementHash.toLowerCase();
           update = this.updates.get(hash);
+        }
+        if (!update) {
+          finish();
+          reject(new Error('Approval not found. Check wallet activity before trying again.'));
+          return;
         }
         if (update?.state === 'cancelled' || update?.state === 'changed_action') {
           finish();
@@ -968,6 +1030,7 @@ export class TradeJourney {
     this.stopQuote();
     this.stopEvidence();
     this.recovery.close();
+    for (const stop of this.watchStops.values()) stop();
     this.watchStops.clear();
     this.listeners.clear();
   }

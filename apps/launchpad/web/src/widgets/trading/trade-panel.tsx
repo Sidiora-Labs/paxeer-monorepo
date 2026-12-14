@@ -277,6 +277,10 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
                   ? { kind: t.prompt === 'permit' ? 'permit' : 'confirming' }
                     : quoteActionState({ ...t, side, tokenSymbol });
 
+  useEffect(() => {
+    if (action.kind === 'ready' || action.kind === 'approve') t.journey?.actionOffered();
+  }, [action.kind, t.journey]);
+
   const completion = t.journeyState.completion;
   const [dismissed, setDismissed] = useState<string>();
   // The external journey can publish a fill before React clears the submitted
