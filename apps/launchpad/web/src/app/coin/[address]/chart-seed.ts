@@ -4,7 +4,7 @@ import { chartFormatter } from '@/widgets/trading/chart-quote';
 import type { ChartSeed } from '@/widgets/trading/chart-opening';
 import {
   CHART_METADATA_DEADLINE_MS, CHART_RESOLUTIONS, chartLibraryConfig, chartSymbolInfo,
-  decodeChartPage, needsEarlierCandles, openingPriceBars,
+  CANDLE_PAGE_LIMIT, decodeChartPage, extendCandleProbe, needsEarlierCandles, openingPriceBars,
 } from '@/widgets/trading/udf-datafeed';
 
 async function read(origin: string | undefined, path: string, candle = false) {
@@ -43,14 +43,22 @@ export async function readChartSeed(address: string): Promise<ChartSeed | null> 
   const from = new Date(Math.max(0, now - seconds * 302) * 1000).toISOString();
   const to = new Date((now + 120) * 1000).toISOString();
   const symbol = CHART_UDF_ROUTES.symbols + '?symbol=' + pool;
-  const windowPath = (from: string, to: string) => '/v2/pools/' + pool + '/candles?' + new URLSearchParams({
-    interval: timeframe, from, to, limit: '50',
-  });
-  const history = windowPath(from, to);
-  const [settings, info, candles] = await Promise.all([
-    config, read(charts, symbol), read(process.env.WEB_API_UPSTREAM, history, true),
-  ]);
   const seed: ChartSeed = { pool, now, interval, documents: [] };
+  async function windowPage(from: string, to: string, keep = false) {
+    const fetchPage = async (cursor?: string) => {
+      const path = '/v2/pools/' + seed.pool + '/candles?' + new URLSearchParams({
+        interval: timeframe, from, to, limit: String(CANDLE_PAGE_LIMIT), ...(cursor ? { cursor } : {}),
+      });
+      const body = await read(process.env.WEB_API_UPSTREAM, path, true);
+      const page = decodeChartPage(body, seed.pool, timeframe, from, to);
+      if (keep) seed.documents.push([path, page]);
+      return page;
+    };
+    return extendCandleProbe(await fetchPage(), fetchPage);
+  }
+  const [settings, info, candles] = await Promise.all([
+    config, read(charts, symbol), windowPage(from, to, true).catch(() => undefined),
+  ]);
   try {
     if (settings) {
       seed.config = chartLibraryConfig(settings);
@@ -61,17 +69,10 @@ export async function readChartSeed(address: string): Promise<ChartSeed | null> 
       seed.documents.push([symbol, info]);
     }
     if (candles) {
-      const page = decodeChartPage(candles, pool, timeframe, from, to);
-      seed.documents.push([history, page]);
-      // A thin pool can span weeks. One bounded page can prove its
-      // entire prefix without walking each empty five-minute window.
       let prefix;
-      if (seed.config && seed.info && needsEarlierCandles(page)) {
-        const start = new Date(0).toISOString();
-        const body = await read(process.env.WEB_API_UPSTREAM, windowPath(start, from), true);
-        if (body) prefix = decodeChartPage(body, pool, timeframe, start, from);
-      }
-      seed.bars = openingPriceBars(page, prefix);
+      if (seed.config && seed.info && needsEarlierCandles(candles))
+        prefix = await windowPage(new Date(0).toISOString(), from);
+      seed.bars = openingPriceBars(candles, prefix);
       if (seed.bars) {
         const formatter = chartFormatter('price', () => null);
         seed.labels = {};

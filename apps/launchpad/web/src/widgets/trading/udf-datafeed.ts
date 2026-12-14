@@ -20,6 +20,8 @@ import type {
 
 const POLL_INTERVAL = 1000;
 export const CHART_WINDOW_CANDLES = 5000;
+// Larger candle responses can exceed the API's response budget.
+export const CANDLE_PAGE_LIMIT = 40;
 export const CHART_METADATA_DEADLINE_MS = 15000;
 
 export type ChartMode = 'price' | 'mcap';
@@ -239,13 +241,14 @@ export async function fetchCanonicalCandlePage(
   resolution: string,
   from: string,
   to: string,
-  limit = 50,
+  limit = CANDLE_PAGE_LIMIT,
   cursor?: string,
   signal?: AbortSignal,
   apiOrigin?: string,
   onRetry?: (deadline: number) => void,
   take?: ChartOpening['take']
 ) {
+  limit = Math.min(limit, CANDLE_PAGE_LIMIT);
   const request = decodeV2Contract('CandlesRequest', {
     poolAddress,
     interval: chartResolution(resolution).timeframe,
@@ -322,6 +325,25 @@ export function decodeChartPage(body: unknown, poolAddress: string, interval: st
 // Only a complete series with authoritative opens can be drawn before the
 // replay has its predecessor, valuations and live market state.
 type OpeningPage = ReturnType<typeof decodeChartPage>;
+
+// Keep seed and predecessor probes bounded even when the prefix spans years.
+// Two pages cover the former 50-row window. If still incomplete, the caller
+// falls back to ordinary history or narrows the search as before.
+export async function extendCandleProbe(page: OpeningPage, read: (cursor: string) => Promise<OpeningPage>) {
+  if (!page.nextCursor || page.quality === 'stale') return page;
+  const next = await read(page.nextCursor);
+  const last = page.data.items.at(-1);
+  const first = next.data.items[0];
+  if (page.data.snapshotId !== next.data.snapshotId || page.revision !== next.revision ||
+      page.data.seriesModelVersion !== next.data.seriesModelVersion ||
+      next.nextCursor === page.nextCursor || !last || !first || Date.parse(last.start) >= Date.parse(first.start))
+    throw new Error('Inconsistent candle continuation');
+  return {
+    ...next,
+    watermark: page.watermark && next.watermark,
+    data: { ...next.data, items: [...page.data.items, ...next.data.items] },
+  };
+}
 
 function usableOpeningPage(page: OpeningPage) {
   return page.quality !== 'stale' && !!page.watermark && !page.nextCursor &&
@@ -1611,7 +1633,7 @@ export function createReplayUdfDatafeed(
    * Return its last candle for continuity or the start of the requested tail for countBack. The
    * candle route answers oldest first, so this reads the 50 intervals before the page (one read
    * in the usual case), then the whole earlier range, and halves that range only while it holds
-   * more than one page.
+   * more than two pages.
    */
   async function readPredecessor(
     resolution: string,
@@ -1625,17 +1647,18 @@ export function createReplayUdfDatafeed(
     let reads = 0;
     const read = async (from: number, to: number) => {
       if (++reads > 40) throw new Error('Earlier candle search exceeded its bound');
-      const page = await fetchCanonicalCandlePage(
+      const fetchPage = (cursor?: string) => fetchCanonicalCandlePage(
         poolAddress,
         resolution,
         new Date(from * 1000).toISOString(),
         new Date(to * 1000).toISOString(),
-        50,
-        undefined,
+        CANDLE_PAGE_LIMIT,
+        cursor,
         signal,
         origin,
         onHistoryRetry
       );
+      const page = await extendCandleProbe(await fetchPage(), fetchPage);
       signal.throwIfAborted();
       if (
         page.quality === 'stale' ||
@@ -1931,7 +1954,6 @@ export function createReplayUdfDatafeed(
     from: number,
     to: number,
     controller: AbortController,
-    limit = 50,
     live = false,
     opening = false
   ) {
@@ -1946,13 +1968,13 @@ export function createReplayUdfDatafeed(
     let snapshotId: string | undefined;
     let projectionRevision: string | null | undefined;
     const seen = new Set<string>();
-    for (let pageNumber = 0; pageNumber < 100; pageNumber++) {
+    for (let pageNumber = 0; pageNumber < Math.ceil(CHART_WINDOW_CANDLES / CANDLE_PAGE_LIMIT); pageNumber++) {
       const page = await fetchCanonicalCandlePage(
         poolAddress,
         resolution,
         new Date(lower * 1000).toISOString(),
         new Date(to * 1000).toISOString(),
-        Math.min(limit, 50),
+        CANDLE_PAGE_LIMIT,
         cursor,
         controller.signal,
         origin,
@@ -2074,7 +2096,7 @@ export function createReplayUdfDatafeed(
   ) {
     const { from, to } = period;
     if (period.accessible) {
-      const promise = readHistory(resolution, from, to, controller, 50, false, true);
+      const promise = readHistory(resolution, from, to, controller, false, true);
       openingHistory = { resolution, from, to, promise };
       void promise.catch(() => {
         if (openingHistory?.promise === promise) openingHistory = undefined;
@@ -2111,7 +2133,7 @@ export function createReplayUdfDatafeed(
     };
     liveWindows.set(sub.resolution, window);
     try {
-      const page = await readHistory(sub.resolution, window.from, window.to, controller, 50, true);
+      const page = await readHistory(sub.resolution, window.from, window.to, controller, true);
       liveWindows.delete(sub.resolution);
       historyError = undefined;
       return page;

@@ -76,6 +76,8 @@ const sortedParams = (url: URL) =>
     .join('&');
 const sameRequest = (actual: URL, recordedPath: string) => {
   const recorded = new URL(recordedPath, 'http://recorded.invalid');
+  // The recorded single candle fits the smaller page unchanged.
+  if (recordedPath === core.candles.path) recorded.searchParams.set('limit', '40');
   return actual.pathname === recorded.pathname && sortedParams(actual) === sortedParams(recorded);
 };
 

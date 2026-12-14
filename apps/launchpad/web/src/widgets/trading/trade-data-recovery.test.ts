@@ -142,8 +142,8 @@ async function candleWindowPaginatesPansCorrectsAndRecovers() {
   try {
     const first = await read(0, 5000);
     expect(first).toHaveLength(CHART_WINDOW_CANDLES);
-    // 100 pages, then two small reads that find no candle before the first one.
-    expect(pages).toBe(102);
+    // 125 pages of 40, then two small reads that find no candle before the first one.
+    expect(pages).toBe(127);
     expect(view!.rows).toHaveLength(CHART_WINDOW_CANDLES);
     const correctedIndex = 4999;
     store.set(correctedIndex, { ...store.get(correctedIndex)!, revision: '3', volumeUsdlRaw: '2000000' }); revision = '3';
