@@ -64,7 +64,7 @@ export function SearchTrigger({
       aria-haspopup="dialog"
       aria-label={`Search coins and users (${shortcut})`}
       className={cn(
-        'flex min-h-control-height-md py-2 w-full min-w-0 items-center gap-2 rounded-pill bg-surface-2 px-3 text-left text-sm text-text-faint transition-colors duration-fast hover:bg-surface-hover',
+        'flex min-h-control-height-md py-2 w-full min-w-0 items-center gap-2 rounded-pill bg-surface-2 px-3 text-start text-sm text-text-faint transition-colors duration-fast hover:bg-surface-hover',
         compact && 'w-control-height-md justify-center px-0'
       )}
     >
@@ -112,7 +112,7 @@ export function PaletteInput({
         row
           ? // A .sl-field shell draws the one ring on keyboard focus and drops it on a pointer focus. Only its bottom rule
             // shows, in its own color; the ring is drawn inside the row so the sheet's clipped edge does not hide it.
-            'sl-field sl-hairline flex min-h-14 min-w-0 shrink-0 items-center gap-2 border-x-0 border-t-0 border-b-surface-3 pl-5 pr-3 has-[>input:focus-visible]:[--sl-focus-offset:calc(var(--sl-focus-width)*-1)]'
+            'sl-field sl-hairline flex min-h-14 min-w-0 shrink-0 items-center gap-2 border-x-0 border-t-0 border-b-surface-3 ps-4 pe-3 has-[>input:focus-visible]:[--sl-focus-offset:calc(var(--sl-focus-width)*-1)]'
           : 'sl-field flex min-w-0 flex-wrap items-center gap-2 rounded-sm bg-surface-2 px-[calc(var(--sl-space-3)-var(--sl-edge-width))] [&>button]:-my-[var(--sl-edge-width)]'
       }
     >
@@ -187,7 +187,7 @@ export function ResultGroup({
   return (
     <section aria-label={label} className={cn('shrink-0 py-1', className)}>
       <div className="flex items-center justify-between px-3 py-1.5">
-        <span className="text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">
+        <span className="text-base font-semibold text-text">
           {label}
         </span>
         {trailing}
@@ -199,7 +199,7 @@ export function ResultGroup({
 
 function rowClass(active: boolean, disabled = false) {
   return cn(
-    'sl-hairline flex min-h-12 py-2 w-full flex-wrap items-center gap-3 px-3 text-left transition-colors duration-fast',
+    'sl-hairline flex min-h-12 py-2 w-full flex-wrap items-center gap-3 px-3 text-start transition-colors duration-fast',
     active ? 'bg-surface-3' : 'hover:bg-surface-hover',
     disabled && 'cursor-not-allowed'
   );
@@ -208,7 +208,7 @@ function rowClass(active: boolean, disabled = false) {
 /** A palette row: 56 px, the option itself is a button the listbox walks with the arrow keys. */
 function paletteRowClass(active: boolean, disabled = false) {
   return cn(
-    'flex min-h-14! min-w-0 flex-1 items-center gap-3 rounded-sm px-2 py-1.5 text-left transition-colors duration-fast',
+    'flex min-h-14! min-w-0 flex-1 items-center gap-3 rounded-sm px-2 py-1.5 text-start transition-colors duration-fast',
     active ? 'bg-surface-3' : 'hover:bg-surface-hover',
     disabled && 'cursor-not-allowed'
   );
@@ -459,17 +459,17 @@ export function KeyHints({ shortcut }: { shortcut: string }) {
   return (
     <div
       data-slot="search-key-hints"
-      className="hidden min-h-11 shrink-0 items-center justify-between gap-3 border-t border-surface-3 px-4 text-xs text-text-faint md:flex pointer-fine:flex"
+      className="hidden min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 border-t border-surface-3 px-4 text-xs text-text-faint md:flex pointer-fine:flex"
     >
       <span className="flex items-center gap-4">
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
           <KeyCap>Enter</KeyCap> to open
         </span>
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
           <KeyCap>Esc</KeyCap> to close
         </span>
       </span>
-      <span className="inline-flex items-center gap-1.5">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         Toggle with <KeyCap>{shortcut}</KeyCap>
       </span>
     </div>

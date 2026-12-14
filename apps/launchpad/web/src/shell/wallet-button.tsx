@@ -44,7 +44,7 @@ function useHeaderUsdlBalance(account: Address | null, epoch: number | undefined
 
 /** Round icon button in the bar: 36 px on a phone, 40 px from md, one step lighter than the bar. */
 const roundButton =
-  'inline-flex size-9 shrink-0 items-center justify-center rounded-pill bg-surface-2 text-text transition-colors duration-fast hover:bg-surface-hover active:bg-surface-active md:size-10 [&_svg]:size-icon-lg';
+  'inline-flex size-9 shrink-0 items-center justify-center rounded-pill bg-surface-2 text-text-muted transition-colors duration-fast hover:bg-surface-hover active:bg-surface-active md:size-10 [&_svg]:size-icon-lg';
 
 function CreateLink({ className }: { className?: string }) {
   return (
@@ -163,14 +163,14 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   const displayName = (ownPage ? ownerProfile.data : profile.data)?.displayName ?? null;
 
   const renderAccount = (avatarUrl: string | null) => (
-    <div className="inline-flex max-w-full items-center gap-4">
+    <div className="inline-flex max-w-full items-center gap-4 max-md:gap-2">
       <button
         type="button"
         onClick={() => openAccountMenu('account')}
         title={balanceTitle}
         aria-label={`USDL balance ${balanceText ?? 'not available yet'}, open account menu`}
         data-balance-pair=""
-        className="flex min-h-10 flex-col items-end justify-center rounded-sm px-1 py-0 text-right transition-colors duration-fast hover:bg-surface-hover active:bg-surface-active"
+        className="flex min-h-10 flex-col items-end justify-center rounded-sm px-1 py-0 text-end whitespace-nowrap transition-colors duration-fast hover:bg-surface-hover active:bg-surface-active"
         data-numeric
       >
         <span data-balance-label="" className="text-xs font-medium text-text-muted">
@@ -178,9 +178,10 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
         </span>
         <span
           data-balance-value=""
+          dir="ltr"
           className="flex items-baseline gap-1 text-num-md font-semibold tabular-nums text-text"
         >
-          <span data-currency-mark="" aria-hidden="true" className="text-2xs font-semibold text-text-muted">
+          <span data-currency-mark="" aria-hidden="true" className="text-xs font-medium text-text-muted">
             USDL
           </span>
           {!balance ? (

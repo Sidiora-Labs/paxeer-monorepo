@@ -87,7 +87,7 @@ describe('MobileBottomNav bar', () => {
     expect(explore.getAttribute('aria-current')).toBe('page');
     expect(explore.classList).toContain('text-accent');
     expect(home.getAttribute('aria-current')).toBeNull();
-    expect(home.classList).toContain('text-text');
+    expect(home.classList).toContain('text-text-muted');
   });
 
   it('tints More when the current route lives in the sheet', async () => {

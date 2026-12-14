@@ -53,7 +53,7 @@ export function DiscoverChips({
 
 const cardClass = (active: boolean) =>
   cn(
-    'flex h-36 w-36 shrink-0 snap-start flex-col justify-between rounded-sm bg-surface-3 p-3 text-left transition-colors duration-fast',
+    'flex min-h-36 w-48 shrink-0 snap-start flex-col justify-between rounded-sm bg-surface-3 p-3 text-start transition-colors duration-fast',
     active ? 'bg-surface-active' : 'hover:bg-surface-hover'
   );
 
@@ -76,8 +76,8 @@ export function CoinCard({
       <span className="flex min-w-0 items-center gap-2">
         <Avatar src={coin.logo ?? null} name={symbol || title} size="lg" shape="square" decorative />
         <span className="min-w-0">
-          <span className="block truncate text-base font-semibold text-text" title={title}>{title}</span>
-          {symbol ? <span className="block truncate text-xs text-text-muted">${symbol}</span> : null}
+          <span dir="auto" className="block break-words text-base font-semibold text-text" title={title}>{title}</span>
+          {symbol ? <span dir="ltr" className="block break-words text-sm text-text-muted">${symbol}</span> : null}
         </span>
       </span>
       <span className="flex items-center gap-1 text-xs text-text-muted">
@@ -120,8 +120,8 @@ export function TraderCard({
       <span className="flex min-w-0 items-center gap-2">
         <Avatar src={trader.avatarUrl} name={trader.label || trader.wallet} size="lg" decorative />
         <span className="min-w-0">
-          <span className="block truncate text-base font-semibold text-text" title={title}>{title}</span>
-          <span className="block truncate text-xs text-text-muted">#{trader.rank}</span>
+          <span dir="auto" className="block break-words text-base font-semibold text-text" title={title}>{title}</span>
+          <span dir="ltr" className="block break-words text-sm text-text-muted">#{trader.rank}</span>
         </span>
       </span>
       <span className="text-xs text-text-muted">Profit, 24h</span>
@@ -167,7 +167,7 @@ export function CardSkeletons() {
   return (
     <>
       {[0, 1, 2, 3].map((index) => (
-        <span key={index} aria-hidden="true" className="sl-skeleton h-36 w-36 shrink-0 rounded-sm" />
+        <span key={index} aria-hidden="true" className="sl-skeleton min-h-36 w-48 shrink-0 rounded-sm" />
       ))}
     </>
   );

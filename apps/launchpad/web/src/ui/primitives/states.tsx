@@ -84,9 +84,9 @@ export function Skeleton({
     variant === 'rows' ? (
       <div className="flex flex-col gap-0.5" style={style}>
         {Array.from({ length: rows }).map((_, i) => (
-          <div key={i} className="flex h-table-row items-center gap-3 px-3">
-            <span className="sl-skeleton size-avatar-sm rounded-pill" />
-            <span className="sl-skeleton h-3 flex-1" />
+          <div key={i} className="flex h-list-row items-center gap-3 px-3">
+            <span className="sl-skeleton size-9 shrink-0 rounded-pill" />
+            <span className="sl-skeleton h-3 min-w-0 flex-1" />
             <span className="sl-skeleton h-3 w-16" />
             <span className="sl-skeleton h-3 w-12" />
           </div>
@@ -159,13 +159,13 @@ export function EmptyState({
     <div
       role={announce ? 'status' : undefined}
       className={cn(
-        'flex w-full min-w-0 flex-col items-center justify-center gap-3 p-8 text-center',
+        'flex w-full min-w-0 flex-col items-center justify-center gap-2 p-4 text-center',
         className
       )}
     >
-      <Icon aria-hidden="true" className="size-6 text-text-faint" />
+      <Icon aria-hidden="true" className="size-icon-lg text-text-faint" />
       <div className="flex flex-col gap-1">
-        <Heading className="text-[length:var(--sl-text-card-title)] leading-[var(--sl-leading-md)] font-semibold text-text">{title}</Heading>
+        <Heading className="text-base font-semibold text-text-muted">{title}</Heading>
         {body ? <p className="max-w-96 text-sm text-text-muted">{body}</p> : null}
       </div>
       {action || secondaryAction ? (
@@ -339,11 +339,11 @@ export function UnavailableState({
   return (
     <div
       role="status"
-      className={cn('flex w-full min-w-0 flex-col items-center justify-center gap-3 px-4 py-8 text-center', className)}
+      className={cn('flex w-full min-w-0 flex-col items-center justify-center gap-2 p-4 text-center', className)}
     >
-      <Unplug aria-hidden="true" className="size-6 text-text-faint" />
+      <Unplug aria-hidden="true" className="size-icon-lg text-text-faint" />
       <div className="flex flex-col gap-1">
-        <Heading className="text-[length:var(--sl-text-card-title)] leading-[var(--sl-leading-md)] font-semibold text-text">{heading}</Heading>
+        <Heading className="text-base font-semibold text-text-muted">{heading}</Heading>
         <p className="max-w-sm text-sm text-text-muted">{body}</p>
       </div>
       {onRetry ? (
@@ -553,14 +553,14 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className={cn('flex w-full min-w-0 flex-col items-center justify-center gap-3 px-4 py-8 text-center', className)}
+      className={cn('flex w-full min-w-0 flex-col items-center justify-center gap-2 p-4 text-center', className)}
     >
-      <TriangleAlert aria-hidden="true" className="size-6 text-warning" />
+      <TriangleAlert aria-hidden="true" className="size-icon-lg text-text-muted" />
       <div className="flex flex-col gap-1">
         <Heading
           ref={headingRef}
           tabIndex={autoFocus ? -1 : undefined}
-          className="text-[length:var(--sl-text-card-title)] leading-[var(--sl-leading-md)] font-semibold text-text outline-none"
+          className="text-base font-semibold text-text-muted outline-none"
         >
           {title}
         </Heading>

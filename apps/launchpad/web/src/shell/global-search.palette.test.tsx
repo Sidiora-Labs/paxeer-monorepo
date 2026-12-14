@@ -213,8 +213,8 @@ async function idleViewShowsChipsCardsThenRecentlyViewed() {
     expect(buttonNamed(box, 'Scroll cards back')).not.toBeNull();
     expect(buttonNamed(box, 'Scroll cards forward')).not.toBeNull();
     expect(cards()[0].id).toMatch(new RegExp(`hot_${poolB}$`));
-    expect(cards()[0].className).toMatch(/(^|\s)w-36(\s|$)/);
-    expect(cards()[0].className).toMatch(/(^|\s)h-36(\s|$)/);
+    expect(cards()[0].className).toMatch(/(^|\s)w-48(\s|$)/);
+    expect(cards()[0].className).toMatch(/(^|\s)min-h-36(\s|$)/);
     // Order: chips and strip, then the sections. The present code remembers views only.
     expect(headings()).toEqual(['Recently viewed']);
     const section = box.querySelector('section')!;

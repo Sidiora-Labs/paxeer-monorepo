@@ -48,7 +48,7 @@ export function useCachedRewardsSummary(): AccountRewardsSummary | null {
 const ITEM_SELECTOR = '[role="menuitem"],[role="radiogroup"] [role="radio"][tabindex="0"]';
 
 const rowClass =
-  'flex min-h-control-height-lg md:min-h-10 w-full items-center gap-3 rounded-sm px-2 text-left text-base font-semibold text-text transition-colors duration-fast hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2 active:bg-surface-active';
+  'flex min-h-control-height-lg md:min-h-10 w-full items-center gap-3 rounded-sm px-2 text-start text-base font-semibold text-text transition-colors duration-fast hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2 active:bg-surface-active';
 
 export interface AccountMenuProps {
   open: boolean;
@@ -147,7 +147,7 @@ export default function AccountMenu({ open, anchorRef, onClose, onOpenPanel, add
     const body = (
       <>
         <span aria-hidden="true" className={cn('inline-flex shrink-0 [&>svg]:size-icon-lg', tone === 'danger' ? 'text-danger' : 'text-text-muted')}>{icon}</span>
-        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className="min-w-0 flex-1 break-words">{label}</span>
       </>
     );
     const className = cn(rowClass, tone === 'danger' && 'text-danger');
@@ -191,13 +191,13 @@ export default function AccountMenu({ open, anchorRef, onClose, onOpenPanel, add
           <span className="block truncate text-base font-semibold text-text">{name}</span>
           {displayName ? <span className="block truncate font-mono-sl text-sm text-text-muted">{short}</span> : null}
         </span>
-        <ChevronRight aria-hidden="true" className="size-icon-lg shrink-0 text-text-muted" />
+        <ChevronRight aria-hidden="true" className="size-icon-lg shrink-0 text-text-muted rtl:rotate-180" />
       </Link>
 
-      <div data-account-entry="rewards-card" className="flex min-h-14 items-center gap-3 rounded-sm border border-surface-3 px-3 py-2">
+      <div data-account-entry="rewards-card" className="flex min-h-14 items-center gap-3 rounded-sm bg-surface-3 px-3 py-2">
         <span className="min-w-0 flex-1">
           <span className="block text-base font-semibold text-text">Rewards</span>
-          {rewardsLine ? <span data-numeric className={cn('block truncate text-sm tabular-nums', claimable ? 'text-text' : 'text-text-muted')}>{rewardsLine}</span> : null}
+          {rewardsLine ? <span data-numeric className={cn('block text-sm font-semibold tabular-nums whitespace-nowrap', claimable ? 'text-text' : 'text-text-muted')}>{rewardsLine}</span> : null}
         </span>
         <Link
           prefetch={false}
@@ -210,7 +210,7 @@ export default function AccountMenu({ open, anchorRef, onClose, onOpenPanel, add
           onClick={closeAndRestore}
           className={cn(
             'inline-flex min-h-control-height-sm shrink-0 items-center rounded-sm px-3 text-sm font-bold transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
-            claimable ? 'bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-active' : 'bg-surface-3 text-text-muted hover:bg-surface-hover hover:text-text'
+            claimable ? 'bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-active' : 'bg-surface-active text-text-muted hover:bg-surface-hover hover:text-text'
           )}
         >
           Claim

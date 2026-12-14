@@ -90,7 +90,7 @@ async function enginePage(markup: string): Promise<Page> {
   });
   const css = await compiledCss([...classes]);
   const page = await browser.newPage({ viewport: PHONE, isMobile: true, hasTouch: true });
-  await page.setContent(`<!doctype html><html class="dark"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style><style>*,*::before,*::after{animation:none!important;transition:none!important}</style></head><body>${markup}<span id="probe" class="text-text-muted"></span></body></html>`);
+  await page.setContent(`<!doctype html><html class="dark"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style><style>*,*::before,*::after{animation:none!important;transition:none!important}</style></head><body>${markup}<span id="probe" class="text-text"></span></body></html>`);
   await page.evaluate(() => {
     for (const dialog of Array.from(document.querySelectorAll('dialog'))) {
       dialog.removeAttribute('open');
@@ -111,16 +111,16 @@ test('moreSheetCaptionIsSentenceCase', async () => {
   const page = await enginePage(document.body.innerHTML);
   try {
     const looks = await page.evaluate(() => {
-      const muted = getComputedStyle(document.getElementById('probe')!).color;
+      const primary = getComputedStyle(document.getElementById('probe')!).color;
       return Array.from(document.querySelectorAll('dialog[aria-label="More"] section[aria-label] > h3')).map((caption) => {
         const style = getComputedStyle(caption);
-        return { text: (caption as HTMLElement).innerText, transform: style.textTransform, size: style.fontSize, spacing: style.letterSpacing, muted: style.color === muted };
+        return { text: (caption as HTMLElement).innerText, transform: style.textTransform, size: style.fontSize, spacing: style.letterSpacing, primary: style.color === primary, weight: style.fontWeight };
       });
     });
     expect(looks.find((look) => look.text === 'Resources')).toBeTruthy();
     for (const look of looks) {
-      // Drawn as written: sentence case, 13 px, muted, no tracking.
-      expect(look).toEqual({ text: look.text, transform: 'none', size: '13px', spacing: 'normal', muted: true });
+      // Drawn as written: sentence case, 14 px, semibold, no tracking.
+      expect(look).toEqual({ text: look.text, transform: 'none', size: '14px', spacing: 'normal', primary: true, weight: '600' });
       expect(look.text).toMatch(/^[A-Z][^A-Z]*$/);
     }
   } finally {

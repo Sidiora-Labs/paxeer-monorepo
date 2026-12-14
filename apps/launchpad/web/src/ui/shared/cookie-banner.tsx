@@ -246,15 +246,18 @@ export default function CookieBanner() {
       role="region"
       aria-label="Cookie preferences"
       onKeyDown={reopened ? closeOnEscape : undefined}
-      className={`fixed left-3 right-3 z-[var(--sl-z-toast)] max-w-[calc(var(--sl-space)*90)] rounded-md sl-floating sl-floating-opaque p-[calc(var(--sl-space-2)-var(--sl-edge-width))] md:right-auto md:p-3 ${phone ? COOKIE_BANNER_PHONE_BOTTOM_CLASS : COOKIE_BANNER_WIDE_BOTTOM_CLASS}`}
+      className={`fixed left-3 right-3 z-[var(--sl-z-dropdown)] max-w-[calc(var(--sl-space)*90)] rounded-md sl-floating sl-floating-opaque p-[calc(var(--sl-space-2)-var(--sl-edge-width))] md:right-auto md:p-3 ${phone ? COOKIE_BANNER_PHONE_BOTTOM_CLASS : COOKIE_BANNER_WIDE_BOTTOM_CLASS}`}
     >
-      <div className="flex min-w-0 flex-col gap-1">
-        <p className="whitespace-normal text-xs text-text-muted">
+      <div className={reopened
+        ? 'flex min-w-0 flex-col gap-1'
+        : 'flex min-w-0 flex-wrap items-center gap-2 md:flex-col md:items-stretch md:gap-1'
+      }>
+        <p className={`relative whitespace-normal text-xs text-text-muted max-md:min-h-touch-target-min ${reopened ? '' : 'max-md:flex-[1_0_8rem]'}`}>
           We use cookies to improve your experience. See our{' '}
           <Link
             prefetch={false}
             href="/docs/privacy"
-            className="text-text underline hover:text-text-muted"
+            className="text-text underline hover:text-text-muted max-md:after:absolute max-md:after:inset-0"
           >
             privacy policy
           </Link>
@@ -264,13 +267,13 @@ export default function CookieBanner() {
             {stored ? `Current choice: ${CHOICE_LABEL[stored]}` : 'No choice saved on this device yet'}
           </p>
         ) : null}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-md:grow">
           <Button
             variant="secondary"
             size="sm"
             onClick={decline}
             aria-pressed={reopened ? stored === 'declined' : undefined}
-            className="flex-1"
+            className="flex-1 bg-surface-3 max-md:px-2"
           >
             Decline
           </Button>
@@ -279,7 +282,7 @@ export default function CookieBanner() {
             size="sm"
             onClick={accept}
             aria-pressed={reopened ? stored === 'accepted' : undefined}
-            className="flex-1"
+            className="flex-1 max-md:px-2"
           >
             Accept
           </Button>

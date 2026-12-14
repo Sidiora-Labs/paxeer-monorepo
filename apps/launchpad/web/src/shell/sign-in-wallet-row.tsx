@@ -39,11 +39,11 @@ export function WalletBadge({ badge }: { badge: Exclude<WalletRowBadge, null> })
 }
 
 /**
- * Shared look of a sign-in row: 50 px, hairline edge, 12 px radius, no fill until hover.
- * The height comes from the padding around the 28 px mark, since phone widths give every
+ * Shared look of a sign-in row: 56 px with a raised fill.
+ * The height comes from the padding around the 36 px mark, since phone widths give every
  * button a touch-target minimum that a utility min-height cannot raise.
  */
-export const signInRowClass = 'flex min-h-12.5 w-full items-center gap-3 rounded-sm border border-surface-3 px-3 py-2.5 text-left transition-colors duration-fast';
+export const signInRowClass = 'flex min-h-list-row! w-full items-center gap-3 rounded-sm bg-surface-3 px-3 py-2 text-start transition-colors duration-fast';
 
 export function WalletMark({
   icon,
@@ -56,7 +56,7 @@ export function WalletMark({
   size?: 'sm' | 'md';
   className?: string;
 }) {
-  const box = size === 'sm' ? 'size-5 rounded-xs' : 'size-7 rounded-sm';
+  const box = size === 'sm' ? 'size-5 rounded-xs' : 'size-9 rounded-sm';
   if (icon)
     return (
       <img
@@ -82,7 +82,7 @@ export function WalletMark({
   );
 }
 
-/** Wallet row: a 28 px provider mark, the name and a badge pill at the right. */
+/** Wallet row: a 36 px provider mark, the name and a badge pill at the right. */
 export default function SignInWalletRow({
   name,
   icon,
@@ -99,9 +99,9 @@ export default function SignInWalletRow({
     <>
       <WalletMark icon={icon} name={name} />
       <span className="min-w-0 flex-1">
-        <span data-slot="sign-in-wallet-name" className="block truncate text-base font-semibold text-text" title={name}>{name}</span>
+        <span data-slot="sign-in-wallet-name" className="block break-words text-base font-semibold text-text" title={name}>{name}</span>
         {detail ? (
-          <span className="block break-words text-xs text-text-muted">{detail}</span>
+          <span className="block break-words text-sm text-text-muted">{detail}</span>
         ) : null}
       </span>
       {badge ? <WalletBadge badge={badge} /> : null}
@@ -156,7 +156,7 @@ export function MoreWalletsRow({
     >
       <span
         aria-hidden="true"
-        className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-surface-3 text-text-muted"
+        className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-surface-3 text-text-muted"
       >
         <Wallet className="size-icon-md" />
       </span>

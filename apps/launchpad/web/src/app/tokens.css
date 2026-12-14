@@ -1069,3 +1069,17 @@
     }
   }
 }
+
+/* The non-native mobile drawer uses the same dimming as dialog::backdrop.
+   Leave the opaque scrim token intact for masks and media controls. */
+[data-trade-scrim] {
+  background-color: var(--sl-tint-scrim);
+}
+
+/* Keep the close target alongside short messages on narrow screens. */
+@media (width <= 40rem) {
+  .sl-notifications [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+    padding-block-start: var(--sl-space-4);
+    padding-inline-end: calc(var(--sl-touch-target-min) + var(--sl-space-6));
+  }
+}

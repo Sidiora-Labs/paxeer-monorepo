@@ -16,10 +16,10 @@ import { createItem, isNavItemEligible, navItems, type NavItem } from './nav-con
 
 /**
  * Phone-only bottom navigation (< md, 768). From md up the icon rail is the
- * navigation. Five destinations as 28 px icons without words (each keeps its
+ * navigation. Five destinations as 20 px icons without words (each keeps its
  * accessible name and a title), evenly spread on a bar one step lighter than the
  * page with a hairline on top. The current one is drawn filled in the accent, the
- * others as line icons in the primary text colour. More opens the other
+ * others as line icons in the muted text colour. More opens the other
  * destinations and the colour mode choice.
  */
 export const BOTTOM_NAV_BREAKPOINT_PX = 768;
@@ -76,19 +76,19 @@ const outerShapeLast = new Set(['home', 'explore']);
 const targetClass = (active: boolean) =>
   cn(
     'flex min-h-touch-target-min min-w-touch-target-min items-center justify-center rounded-sm transition-colors duration-fast active:bg-surface-active',
-    active ? 'text-accent' : 'text-text'
+    active ? 'text-accent' : 'text-text-muted'
   );
 
 function BarIcon({ id, icon: Icon, active }: { id: string; icon: LucideIcon; active: boolean }) {
-  if (!active) return <Icon aria-hidden="true" className="size-7 shrink-0" strokeWidth={1.75} />;
+  if (!active) return <Icon aria-hidden="true" className="size-icon-lg shrink-0" strokeWidth={1.75} />;
   return (
-    <span aria-hidden="true" className="grid size-7 shrink-0 [&>svg]:col-start-1 [&>svg]:row-start-1">
-      <Icon aria-hidden="true" data-filled="" className="size-7 [&>*]:fill-current" strokeWidth={2} />
+    <span aria-hidden="true" className="grid size-icon-lg shrink-0 [&>svg]:col-start-1 [&>svg]:row-start-1">
+      <Icon aria-hidden="true" data-filled="" className="size-icon-lg [&>*]:fill-current" strokeWidth={2} />
       <Icon
         aria-hidden="true"
         data-filled=""
         className={cn(
-          'size-7 [&>*]:stroke-surface-1',
+          'size-icon-lg [&>*]:stroke-surface-1',
           outerShapeLast.has(id) ? '[&>:last-child]:hidden' : '[&>:first-child]:hidden'
         )}
         strokeWidth={2}
@@ -190,7 +190,7 @@ export default function MobileBottomNav() {
             {groups.map((group) => (
               <section key={group.id} aria-label={group.label} className="flex flex-col">
                 {group.id === 'browse' ? null : (
-                  <h3 className="px-2 pb-1 text-sm font-semibold text-text-muted">
+                  <h3 className="px-2 pb-1 text-base font-semibold text-text">
                     {group.label}
                   </h3>
                 )}
@@ -220,7 +220,7 @@ export default function MobileBottomNav() {
               </section>
             ))}
             <section aria-label="Colour mode" className="flex flex-col gap-2 px-2 pt-1">
-              <h3 className="text-sm font-semibold text-text-muted">Colour mode</h3>
+              <h3 className="text-base font-semibold text-text">Colour mode</h3>
               <ColorModeControl />
             </section>
           </div>

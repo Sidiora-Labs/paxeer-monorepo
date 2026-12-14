@@ -410,7 +410,7 @@ function SearchPalette({
         id={listId}
         aria-label="Search results"
         aria-busy={(showIdle ? (mode === 'coins' ? hotLoading : traders.state === 'loading') : searching) || undefined}
-        className="flex min-h-[calc(var(--sl-touch-target-min)*6)] flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4 pt-4"
+        className="flex min-h-[calc(var(--sl-touch-target-min)*6)] flex-auto flex-col gap-6 overflow-y-auto px-4 pb-4 pt-4"
       >
         {showIdle ? (
           <>

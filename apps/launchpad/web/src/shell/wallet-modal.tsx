@@ -62,14 +62,14 @@ export default function WalletModal({ open, tab, onTabChange, onClose, address, 
   }
 
   return (
-    <Sheet open={open} onClose={onClose} size="sm" title={titles[tab]} hideTitle closeLabel="Close account menu">
+    <Sheet open={open} onClose={onClose} size="sm" title={titles[tab]} closeLabel="Close account menu">
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3">
           <Avatar src={avatarUrl} name={name} size="lg" badge={connectorIcon || connectorName ? <WalletMark icon={connectorIcon} name={connectorName ?? 'Wallet'} size="sm" className="rounded-pill bg-surface-2" /> : undefined} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-base font-semibold text-text">{name}</p>
-            <p className="flex items-center gap-1 text-xs text-text-muted">
-              <span className="font-mono-sl">{shortAddress(address, 6, 4)}</span>
+            <p dir="auto" className="break-words text-base font-semibold text-text">{name}</p>
+            <p className="flex flex-wrap items-center gap-1 text-sm text-text-muted">
+              {displayName ? <span dir="ltr" className="font-mono-sl">{shortAddress(address, 6, 4)}</span> : null}
               <CopyAddress address={address} variant="icon" />
               {connectorName ? <span className="text-text-faint">via {connectorName}</span> : null}
             </p>

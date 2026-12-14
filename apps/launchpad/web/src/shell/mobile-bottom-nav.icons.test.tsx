@@ -54,7 +54,7 @@ const classes = (element: Element | null | undefined) =>
   (element?.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
 
 describe('bottom navigation, icons only', () => {
-  it('five 28 px icons with no words, each named and titled, evenly spread', async () => {
+  it('five 20 px icons with no words, each named and titled, evenly spread', async () => {
     await render('/');
     const items = targets();
     expect(items.map((item) => item.getAttribute('aria-label'))).toEqual(['Home', 'Explore', 'Create', 'Bounties', 'More']);
@@ -63,22 +63,22 @@ describe('bottom navigation, icons only', () => {
       expect(item.getAttribute('title')).toBe(item.getAttribute('aria-label'));
       const icon = item.querySelector('svg')!;
       expect(icon.getAttribute('aria-hidden')).toBe('true');
-      expect(classes(icon)).toContain('size-7');
+      expect(classes(icon)).toContain('size-icon-lg');
       expect(classes(item.closest('li'))).toContain('flex-1');
     }
     // Create is one destination like the others: no accent disc.
     expect(nav().querySelector('[class~="bg-accent"]')).toBeNull();
   });
 
-  it('the current destination is filled in the accent; the others are line icons in the primary text colour', async () => {
+  it('the current destination is filled in the accent; the others are line icons in the muted text colour', async () => {
     await render('/explore');
     const [home, explore, create, bounties, more] = targets();
     expect(explore.getAttribute('aria-current')).toBe('page');
     expect(classes(explore)).toContain('text-accent');
     expect(explore.querySelector('svg')!.hasAttribute('data-filled')).toBe(true);
     for (const item of [home, create, bounties, more]) {
-      expect(classes(item)).toContain('text-text');
-      expect(classes(item)).not.toContain('text-text-muted');
+      expect(classes(item)).toContain('text-text-muted');
+      expect(classes(item)).not.toContain('text-text');
       expect(item.querySelector('svg')!.hasAttribute('data-filled')).toBe(false);
     }
   });

@@ -226,7 +226,7 @@ export function DropdownMenu({
                   'aria-checked': item.selected !== undefined ? item.selected : undefined,
                   onMouseEnter: () => !item.disabled && setActiveIndex(index),
                   className: cn(
-                    'flex min-h-10 w-full py-2 items-center gap-2 rounded-sm px-3 text-left text-base transition-colors duration-fast',
+                    'flex min-h-10 w-full py-2 items-center gap-2 rounded-sm px-3 text-start text-base transition-colors duration-fast',
                     index === activeIndex && !item.disabled && 'bg-surface-hover',
                     item.selected && 'bg-surface-active',
                     item.destructive ? 'text-danger' : 'text-text',
@@ -257,7 +257,7 @@ export function DropdownMenu({
                     {item.group && (index === 0 || items[index - 1].group !== item.group) ? (
                       <div
                         role="presentation"
-                        className="px-3 pb-1 pt-2 text-2xs font-bold uppercase tracking-[var(--sl-tracking-label)] text-text-faint"
+                        className="px-3 pb-1 pt-2 text-base font-semibold text-text-muted"
                       >
                         {item.group}
                       </div>
@@ -357,18 +357,18 @@ export function ModalFrame({
       {handle}
       <div
         className={cn(
-          '@container/modal-header flex shrink-0 flex-wrap items-start gap-3 px-4 pt-4',
+          'flex shrink-0 items-center gap-3 px-4 pt-4',
           handle ? 'max-md:pt-3' : undefined
         )}
       >
-        <div className="order-last min-w-0 flex-1 basis-full @xs/modal-header:order-none @xs/modal-header:basis-40">
+        <div className="min-w-0 flex-1 break-words">
           {/* Only script focuses the title, so it draws no ring; the important outline
               overrides the page's unlayered :focus-visible rule. */}
           <h2
             ref={claimOpeningFocus}
             id={titleId}
             tabIndex={-1}
-            className={cn('text-md font-semibold text-text outline-none!', hideTitle && 'sr-only')}
+            className={cn('text-md font-semibold text-text outline-none!', handle && 'text-base', hideTitle && 'sr-only')}
           >
             {title}
           </h2>
@@ -383,10 +383,10 @@ export function ModalFrame({
           icon={<X />}
           size="sm"
           onClick={onClose}
-          className="ml-auto -mr-2 -mt-1"
+          className="ms-auto -me-2 -mt-1"
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>
+      <div className="min-h-0 flex-auto overflow-y-auto px-4 py-4">{children}</div>
       {footer ? (
         <div
           className={cn(
@@ -508,7 +508,7 @@ export function Tooltip({ content, children, delay, align = 'center', className 
                 if (!focused.current) deferHide();
               }}
               style={position ? { top: position.top, left: position.left } : undefined}
-              className="sl-popover fixed z-[var(--sl-z-tooltip)] max-w-[min(var(--sl-notice-max-width),calc(100dvw-var(--sl-space-6)))] rounded-sm sl-floating px-2 py-1 text-xs text-text"
+              className="sl-popover fixed z-[var(--sl-z-tooltip)] max-w-[min(var(--sl-notice-max-width),calc(100dvw-var(--sl-space-6)))] rounded-md sl-floating px-3 py-2 text-xs text-text"
             >
               {content}
             </div>,

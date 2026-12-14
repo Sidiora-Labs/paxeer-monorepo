@@ -9,11 +9,10 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { WagmiProvider } from 'wagmi';
+import { connect } from 'wagmi/actions';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { clearNavigationSession, makeNavigationConfig } from '@/shell/navigation-session.fixture';
 
-const viewer = vi.hoisted(() => ({ current: '0x00000000000000000000000000000000000000a1' as string | null }));
-vi.mock('@/widgets/social/use-follow', () => ({ useViewerWallet: () => viewer.current }));
 vi.mock('@/shell/auth-modal-store', () => ({ openAuthModal: vi.fn() }));
 vi.mock('@/widgets/trading/trade-panel', () => ({
   default: () => <form aria-label="Trade"><button type="button">Buy</button></form>,
@@ -127,7 +126,13 @@ async function openMoreSheet() {
 }
 
 async function openTradeDrawer() {
-  const container = await render(<MobileTradeDrawer poolAddress="0x00000000000000000000000000000000000000b0" />);
+  const config = makeNavigationConfig();
+  const container = await render(
+    <WagmiProvider config={config}>
+      <MobileTradeDrawer poolAddress="0x00000000000000000000000000000000000000b0" />
+    </WagmiProvider>
+  );
+  await act(async () => { await connect(config, { connector: config.connectors[0] }); });
   await act(async () => {
     container.querySelector<HTMLButtonElement>('[data-mobile-trade-cta="trade"] button')!.click();
   });

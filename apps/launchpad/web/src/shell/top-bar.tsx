@@ -64,18 +64,18 @@ function useInAppHistory(pathname: string): boolean {
  * the trigger's name keeps the full phrase and its shortcut.
  */
 const searchField =
-  'relative min-w-0 items-center [&>button]:h-10 [&>button]:min-h-10 [&>button]:w-full [&>button]:py-0 [&>button]:rounded-sm [&>button]:bg-surface-2 [&>button]:hover:bg-surface-hover [&>button]:pl-3 [&>button]:pr-14 lg:[&>button]:pr-32 [&>button]:text-base [&>button]:text-text-muted [&>button>svg]:size-icon-lg [&>button>span]:hidden [&>button_kbd]:hidden';
+  'relative min-w-0 items-center [&>button]:h-10 [&>button]:min-h-10 [&>button]:w-full [&>button]:py-0 [&>button]:rounded-sm [&>button]:bg-surface-2 [&>button]:hover:bg-surface-hover [&>button]:ps-3 [&>button]:pe-14 lg:[&>button]:pe-32 [&>button]:text-base [&>button]:text-text-muted [&>button>svg]:size-icon-lg [&>button>span]:hidden [&>button_kbd]:hidden';
 
 /**
  * The field's word, drawn where the trigger's words would start: past the 12 px inset, the 20 px
  * icon and the trigger's 8 px gap (40 px in all).
  */
 const searchWord =
-  'pointer-events-none absolute inset-y-0 left-10 flex items-center whitespace-nowrap text-base text-text-muted';
+  'pointer-events-none absolute inset-y-0 start-10 flex items-center whitespace-nowrap text-base text-text-muted';
 
 /** Round 36 px search button (signed in, below lg), on the same surface as the other round buttons. */
 const searchIcon =
-  '[&>button]:size-9 [&>button]:min-h-9 [&>button]:py-0 [&>button]:rounded-pill [&>button]:bg-surface-2 [&>button]:text-text [&>button]:hover:bg-surface-hover [&>button>svg]:size-icon-lg';
+  '[&>button]:size-9 [&>button]:min-h-9 [&>button]:py-0 [&>button]:rounded-pill [&>button]:bg-surface-2 [&>button]:text-text-muted [&>button]:hover:bg-surface-hover [&>button>svg]:size-icon-lg';
 
 /**
  * Top bar anatomy at each width:
@@ -137,7 +137,7 @@ export default function TopBar() {
         </span>
         <div
           data-search-chips=""
-          className="pointer-events-none absolute inset-y-0 right-1.5 flex items-center gap-1.5"
+          className="pointer-events-none absolute inset-y-0 end-1.5 flex items-center gap-1.5"
         >
           <PasteAddress className="pointer-events-auto" />
           <span
@@ -149,8 +149,8 @@ export default function TopBar() {
           </span>
         </div>
       </div>
-      <div className={cn('flex-1', !signedIn && 'hidden lg:block')} />
-      <div data-bar-actions="" className="flex min-w-0 shrink-0 items-center">
+      <div className={cn('flex-1', signedIn && 'max-md:hidden', !signedIn && 'hidden lg:block')} />
+      <div data-bar-actions="" className="ms-auto flex min-w-0 items-center">
         <ErrorBoundary area="widget">
           <WalletButton
             search={

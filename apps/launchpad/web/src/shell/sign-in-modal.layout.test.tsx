@@ -120,7 +120,7 @@ describe('sign-in dialog layout', () => {
     expect(slot('sign-in-rule')).toBeNull();
   });
 
-  it('wallet found: a 50 px row with a 28 px mark, the name and a badge pill at the right; no empty card', async () => {
+  it('wallet found: a 56 px row with a 36 px mark, the name and a badge pill at the right; no empty card', async () => {
     (window as unknown as EthereumWindow).ethereum = new FixtureWallet();
     mountOpen();
     await settle();
@@ -128,10 +128,10 @@ describe('sign-in dialog layout', () => {
     const rows = Array.from(dialog().querySelectorAll<HTMLButtonElement>('[aria-label="Wallets"] [data-slot="sign-in-wallet-row"]'));
     expect(rows).toHaveLength(1);
     const row = rows[0]!;
-    expect(row.className).toContain('min-h-12.5');
-    expect(row.className).toContain('border-surface-3');
+    expect(row.className).toContain('min-h-list-row!');
+    expect(row.className).toContain('bg-surface-3');
     expect(row.className).toContain('rounded-sm');
-    expect(row.firstElementChild!.className).toContain('size-7');
+    expect(row.firstElementChild!.className).toContain('size-9');
     const name = row.querySelector<HTMLElement>('[data-slot="sign-in-wallet-name"]')!;
     expect(name.textContent).toBe('Rabby');
     const badge = row.querySelector<HTMLElement>('[data-slot="sign-in-wallet-badge"]')!;
@@ -141,7 +141,7 @@ describe('sign-in dialog layout', () => {
     expect(slot('sign-in-mobile-note')).not.toBeNull();
   });
 
-  it('sign step: the same header, the connected row at 50 px and the accent main action at 40 px', async () => {
+  it('sign step: the same header, the connected row at 56 px and the accent main action at 40 px', async () => {
     (window as unknown as EthereumWindow).ethereum = new FixtureWallet();
     mountOpen();
     await settle();
@@ -150,7 +150,7 @@ describe('sign-in dialog layout', () => {
     expect(slot('sign-in-title')!.textContent).toBe('Sign in with your wallet');
     expect(slot('sign-in-subtitle')!.textContent).toBe('Sign one free message to log in. It is not a transaction');
     const connected = slot('sign-in-connected')!;
-    expect(connected.className).toContain('min-h-12.5');
+    expect(connected.className).toContain('min-h-list-row!');
     expect(connected.textContent).toContain('Rabby');
     const action = slot('sign-in-main-action')!;
     expect(action.textContent).toContain('Sign in with Rabby');

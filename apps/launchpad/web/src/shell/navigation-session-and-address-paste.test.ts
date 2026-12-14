@@ -65,12 +65,12 @@ async function mobile_test_session_shape() {
   expect(more.getAttribute('aria-expanded')).toBe('true');
   expect(accountSession()).toBeNull();
   expect(accountDestinations(sheet)).toEqual([]);
-  expect(more.classList).toContain('text-text');
+  expect(more.classList).toContain('text-text-muted');
 
   await act(async () => { await connect(config, { connector: config.connectors[0] }); });
   expect(accountSession()).toBeNull();
   expect(accountDestinations(sheet)).toEqual(['/rewards', '/watchlist', '/profile']);
-  expect(more.classList).toContain('text-text');
+  expect(more.classList).toContain('text-text-muted');
 
   await act(async () => { installNavigationSession(); });
   expect(accountSession()?.session.wallet).toBe(config.state.connections.get(config.state.current!)?.accounts[0].toLowerCase());

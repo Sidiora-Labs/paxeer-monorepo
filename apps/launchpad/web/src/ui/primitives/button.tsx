@@ -24,7 +24,7 @@ const variantClass: Record<ButtonVariant, string> = {
   inverse:
     'bg-surface-inverse text-canvas hover:bg-text-muted active:bg-text-faint disabled:text-text-disabled aria-disabled:text-text-disabled',
   primary:
-    'bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-active disabled:bg-accent-soft-strong disabled:text-text-disabled aria-disabled:bg-accent-soft-strong aria-disabled:text-text-disabled',
+    'bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-active disabled:bg-accent disabled:text-on-accent disabled:opacity-60 aria-disabled:bg-accent aria-disabled:text-on-accent aria-disabled:opacity-60',
   secondary:
     'border border-transparent bg-surface-2 text-text hover:bg-surface-hover active:bg-surface-active disabled:text-text-disabled aria-disabled:text-text-disabled',
   ghost:
