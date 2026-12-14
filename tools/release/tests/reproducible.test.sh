@@ -5,6 +5,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 source "$root/tools/release/reproducible-check.sh"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
+version=$(jq -er .version "$root/tools/release/version.json")
 revision=$(git -C "$root" rev-parse HEAD)
 epoch=$(git -C "$root" log -1 --format=%ct "$revision")
 checkout_a=$work/checkout-a
@@ -45,9 +46,9 @@ two_builds_identical() {
   cmp "$outputs/a/SHA256SUMS" "$outputs/b/SHA256SUMS"
   cmp "$outputs/a/native-libs.sha256" "$outputs/b/native-libs.sha256"
   local asset
-  for asset in paxd-v6.12.0-linux-amd64 price-sidecar-v6.12.0-linux-amd64 \
+  for asset in paxd-$version-linux-amd64 price-sidecar-$version-linux-amd64 \
     libwasmvm.x86_64.so libwasmvm152.x86_64.so libwasmvm155.x86_64.so \
-    native-libs.sha256 upgrade-info.json; do
+    native-libs.sha256 source-revision.txt upgrade-info.json; do
     cmp "$outputs/a/$asset" "$outputs/b/$asset"
   done
   compare_builds "$outputs/a" "$outputs/b" >"$work/identical.out"
@@ -88,7 +89,7 @@ paths_remapped() {
   cmp "$outputs/a/SHA256SUMS" "$outputs/c/SHA256SUMS"
   cmp "$outputs/a/native-libs.sha256" "$outputs/c/native-libs.sha256"
   for directory in "$outputs/a" "$outputs/b" "$outputs/c"; do
-    binary=$directory/paxd-v6.12.0-linux-amd64
+    binary=$directory/paxd-$version-linux-amd64
     [ -x "$binary" ] || fail "missing release binary: $binary"
     strings "$binary" >"$work/binary.strings"
     if grep -F -e "$checkout_a" -e "$checkout_b" -e "$cargo_home" "$work/binary.strings"; then
@@ -109,7 +110,7 @@ epoch_from_commit() {
       [ "$(stat -c %Y "$file")" = "$epoch" ] || fail "wrong commit timestamp: $file"
       count=$((count + 1))
     done
-    [ "$count" -eq 8 ] || fail "expected 8 release files, found $count"
+    [ "$count" -eq 9 ] || fail "expected 9 release files, found $count"
   done
 }
 

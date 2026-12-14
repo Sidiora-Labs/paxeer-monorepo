@@ -135,7 +135,7 @@ release_directory_contents() {
   require_build
   [ "$(bash tools/release/build-paxd.sh --print-tag)" = "$want_tag" ] || { echo "the release tag is not $want_tag" >&2; return 1; }
   want=$(printf '%s\n' SHA256SUMS "${wasm_libs[@]}" native-libs.sha256 \
-    "$paxd_name" "$sidecar_name" upgrade-info.json | sort)
+    "$paxd_name" "$sidecar_name" source-revision.txt upgrade-info.json | sort)
   have=$(find "$out" -mindepth 1 -printf '%f\n' | sort)
   [ "$have" = "$want" ] || { echo "release directory holds: $(echo $have)" >&2; return 1; }
   [ "$(awk '{ print $2 }' "$out/SHA256SUMS")" = "$(grep -vx SHA256SUMS <<<"$want")" ] ||
@@ -161,9 +161,12 @@ epoch_after_last_write() {
   done
 }
 
-binary_reports_v6120() {
+binary_reports_release_version() {
   local paxd=$out/$paxd_name home=$work/chain ports rpc p_evm p_ws p_p2p p_grpc p_web node_pid i version
   [ -x "$paxd" ] || { echo "$paxd_name was not built" >&2; return 1; }
+  [ "$(cat "$out/source-revision.txt")" = "$(git rev-parse HEAD)" ] || return 1
+  "$paxd" version --long --output json | jq -e --arg version "$want_version" --arg commit "$(git rev-parse HEAD)" \
+    '.version == $version and .commit == $commit' >/dev/null || return 1
   version=$("$paxd" version 2>&1)
   [ "$version" = "$want_version" ] || { echo "$paxd_name version prints '$version', want $want_version" >&2; return 1; }
   # Every port is reserved together and released only once all are chosen.
@@ -202,7 +205,7 @@ passed=0
 failed=0
 for t in kernel_library_built_first sandbox_library_built_first rust_pin_enforced cc_pin_enforced \
   native_library_sums_recorded sidecar_artifact_listed release_directory_contents epoch_after_last_write \
-  binary_reports_v6120; do
+  binary_reports_release_version; do
   if (set -e; "$t"); then
     echo "PASS $t"
     passed=$((passed + 1))

@@ -26,10 +26,7 @@ version_file = Path(sys.argv[1]).absolute()
 del sys.argv[1]
 try:
     identity = json.loads(version_file.read_text(encoding="utf-8"))
-    if (not isinstance(identity, dict) or set(identity) != {"upgrade", "version"}
-            or identity.get("upgrade") != "v7.0"
-            or not isinstance(identity.get("version"), str)
-            or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", identity["version"])):
+    if identity != {"upgrade": "v7.1.0", "version": "v7.1.0"}:
         raise ValueError
 except (OSError, ValueError, TypeError, json.JSONDecodeError):
     print("postflight: invalid release identity in tools/release/version.json", file=sys.stderr)
@@ -152,7 +149,23 @@ def version():
     require(actual in VERSIONS, f"expected {RELEASE_VERSION_UNPREFIXED}, got {actual}")
 
 
+def applied_height(plan):
+    response = request(options.rest_rpc + "/cosmos/upgrade/v1beta1/applied_plan/" + plan)
+    value = response.get("height")
+    require(isinstance(value, str) and re.fullmatch(r"[1-9][0-9]*", value),
+            f"missing or invalid applied height for {plan}")
+    return int(value)
+
+
+def upgrade_history():
+    height = options.upgrade_height
+    require(applied_height("v7.0") < height, "v7.0 must have applied before the upgrade")
+    plan = identity["upgrade"]
+    require(applied_height(plan) == height, f"{plan} must have applied at {height}")
+
+
 check("version", version)
+check("upgrade history", upgrade_history)
 
 # Both status responses participate in the height and catch-up checks.
 statuses = []

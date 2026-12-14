@@ -40,6 +40,10 @@ def step(workflow, job, name):
     index, entry = matches[0]
     require("if" not in entry, f"{name}: must run unconditionally")
     require(not entry.get("continue-on-error"), f"{name}: must fail the job")
+    if name == "Install native build dependencies":
+        require(entry["uses"] == "./.github/actions/release-toolchain", "unexpected compiler action")
+        action = yaml.safe_load(Path(entry["uses"], "action.yml").read_text())
+        entry, = action["runs"]["steps"]
     return index, entry["run"].strip()
 
 
@@ -58,7 +62,7 @@ def installs_rust(workflow, job, build_name, build_script):
     )
     require(
         re.search(
-            r'^channel\s*=\s*"1\.91\.1"\s*$',
+            r'^channel\s*=\s*"1\.91\.1"\s*(?:#.*)?$',
             Path("rust-toolchain.toml").read_text(),
             re.M,
         ),
@@ -281,15 +285,15 @@ def identity_greps_registered_upgrade_constant():
         r"^if ! (grep [^\n]+); then$", script.replace("\\\n", ""), re.M
     )
     require(len(matches) == 1, "identity must check one upgrade declaration")
-    require(identity["upgrade"] == "v7.0", "upgrade must be v7.0")
+    require(identity["upgrade"] == "v7.1.0", "upgrade must be v7.1.0")
     pipeline = matches[0]
-    source_paths = ("node/upgrades.go", "precompiles/common/precompiles.go")
+    source_paths = ("node/upgrades.go", "precompiles/common/precompiles.go", "precompiles/launchpad/order_payment.go")
     require(
         shlex.split(pipeline)
         == [
             "grep",
             "-hE",
-            "^[[:space:]]*const (MergeUpgrade|AnchorStoreDeleteUpgrade|V6120Upgrade)[[:space:]]*=",
+            "^[[:space:]]*const (MergeUpgrade|AnchorStoreDeleteUpgrade|V6120Upgrade|CallerPaymentUpgrade)[[:space:]]*=",
             *source_paths,
             "|",
             "grep",
@@ -321,7 +325,7 @@ def identity_greps_registered_upgrade_constant():
         assert_pipeline(upgrade, 1)
 
     declaring_line = re.compile(
-        r"^\s*const (MergeUpgrade|AnchorStoreDeleteUpgrade|V6120Upgrade)\s*=.*$",
+        r"^\s*const (MergeUpgrade|AnchorStoreDeleteUpgrade|V6120Upgrade|CallerPaymentUpgrade)\s*=.*$",
         re.M,
     )
     with tempfile.TemporaryDirectory(prefix="release-upgrade-declarations-") as directory:
@@ -333,10 +337,10 @@ def identity_greps_registered_upgrade_constant():
             )
             without_declarations = declaring_line.sub("", source)
             decoys = (
-                '\n// const MergeUpgrade = "v7.0"\n'
-                '// Reference to the plan: = "v7.0"\n'
-                'const UnrelatedUpgrade = "v7.0"\n'
-                'var UpgradeReference = "v7.0"\n'
+                '\n// const MergeUpgrade = "v7.1.0"\n'
+                '// Reference to the plan: = "v7.1.0"\n'
+                'const UnrelatedUpgrade = "v7.1.0"\n'
+                'var UpgradeReference = "v7.1.0"\n'
             )
             mutated_path = Path(directory, source_path)
             mutated_path.parent.mkdir(parents=True, exist_ok=True)

@@ -1,6 +1,10 @@
-# Paxeer 7.0.2 release files
+# Paxeer 7.1.0 release files
 
-This index covers the files used to prepare and operate release `paxeer-network/v7.0.2` and the governance upgrade `v7.0`. The current release version comes from `tools/release/version.json`; release 7.0.2 keeps plan `v7.0`. Paxeer uses EVM chain ID 125; the LayerX kernel inside `paxd` executes and orders each transaction and builds each block; validators check and commit it. Receipts become final when their blocks commit. Commands run from the repository root unless a page says otherwise. Deployment values belong in the operator’s private configuration.
+For `paxeer-network/v7.1.0` on chain 125 read the [release notes](7.1.0-release-notes.md)
+and follow the [operator runbook](7.1.0-operator-runbook.md). Both the release and
+minor plan are `v7.1.0` in [version.json](../../tools/release/version.json).
+The 7.0.x documents below describe earlier releases. Their merge proposal, plan
+keys and swap procedure do not apply to this upgrade.
 
 ## Files
 
@@ -109,15 +113,3 @@ Fill a private copy of the example for the selected component and supply it thro
 | [../../tools/release/toolchain.env](../../tools/release/toolchain.env) | Release builders | Select the release C/C++ compiler version. |
 | [../../tools/release/fleet-views.json](../../tools/release/fleet-views.json) | Fleet operators | Select precompile views and pointer checks for fleet verification. |
 | [../../tools/release/rehearsal/share.golden.json](../../tools/release/rehearsal/share.golden.json) | Rehearsal operators | Read the expected share calculation for programme comparisons. |
-
-## Order of use
-
-1. **Prepare the host and inventory.** Select deployed systems in [7.0.0-systems.md](7.0.0-systems.md) and [7.0.0-systems.kvx](7.0.0-systems.kvx). Use [7.0.0-variables.md](7.0.0-variables.md), [chain-node.md](variables/chain-node.md) and [operations.md](variables/operations.md) to prepare configuration, storage, backup capacity and monitoring. Follow the host preparation in [7.0.0-validator-runbook.md](7.0.0-validator-runbook.md).
-2. **Review and identify the release.** Read [7.0.0-release-notes.md](7.0.0-release-notes.md), [7.0.0-readiness-matrix.md](7.0.0-readiness-matrix.md), [7.0.0-candidate-report.md](7.0.0-candidate-report.md) and [7.0.0-readiness-checklist.md](7.0.0-readiness-checklist.md). Build with [build-paxd.sh](../../tools/release/build-paxd.sh), compare independent builds with [reproducible-check.sh](../../tools/release/reproducible-check.sh), and check published assets with [verify-release.sh](../../tools/release/verify-release.sh).
-3. **Schedule and review the proposal.** Use [7.0.0-upgrade-plan.md](7.0.0-upgrade-plan.md) and [7.0.0-proposal.md](7.0.0-proposal.md). Replace the placeholders in [7.0.0-proposal.example.json](7.0.0-proposal.example.json), generate and validate plan info with [upgrade_info.py](../../tools/release/upgrade_info.py), and compare the passed plan’s name, height `H` and receipt-key coverage with the reviewed values.
-4. **Stage node and service configuration.** Follow [7.0.0-validator-runbook.md](7.0.0-validator-runbook.md) for the verified binary, libraries and sequencing configuration. Follow [7.0.0-service-operator-runbook.md](7.0.0-service-operator-runbook.md) and its system variable pages for service configuration. Keep the retained binary and stopped-backup plan described in [7.0.0-rollback.md](7.0.0-rollback.md). Script-managed installations use [stage.sh](../../tools/release/stage.sh) and [rollout.env.example](../../tools/release/env/rollout.env.example).
-5. **Check before the height.** After staging, run [preflight.sh](../../tools/release/preflight.sh) with the inputs shown in [7.0.0-validator-runbook.md](7.0.0-validator-runbook.md#check-before-the-height). Complete the preparation items in [7.0.0-readiness-checklist.md](7.0.0-readiness-checklist.md) before the go/no-go decisions in [7.0.0-upgrade-plan.md](7.0.0-upgrade-plan.md).
-6. **Pause, halt, back up and replace.** Pause service writes using [7.0.0-service-operator-runbook.md](7.0.0-service-operator-runbook.md). At `H`, follow the stopped-node backup and manual swap in [7.0.0-validator-runbook.md](7.0.0-validator-runbook.md). For script-managed snapshots and swaps, consult [snapshot.sh](../../tools/release/snapshot.sh), [swap.sh](../../tools/release/swap.sh) and the `HALT_HEIGHT = H-1` convention in [7.0.0-rollback.md](7.0.0-rollback.md#at-the-upgrade-height).
-7. **Check after the height.** Once blocks advance above `H`, run [postflight.sh](../../tools/release/postflight.sh) as shown in [7.0.0-validator-runbook.md](7.0.0-validator-runbook.md#7-post-upgrade-verification). Confirm the applied plan, governed keys, committed state and service acceptance using [7.0.0-readiness-checklist.md](7.0.0-readiness-checklist.md#after-s-acceptance).
-8. **Return services in order.** After `S = H+1` commits and node checks pass, follow [7.0.0-service-operator-runbook.md](7.0.0-service-operator-runbook.md): gateway, explorer, agent, bridge, launchpad and wallet, with each service’s checks before reopening its traffic.
-9. **Recover when required.** At the relevant stage, use [7.0.0-rollback.md](7.0.0-rollback.md) for cancellation before `H`, state preservation at `H`, or forward recovery after commitment. [rollback.sh](../../tools/release/rollback.sh) refuses same-chain snapshot restoration. Repeat node and service checks before returning traffic.

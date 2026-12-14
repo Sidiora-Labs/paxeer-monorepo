@@ -43,7 +43,10 @@ def result(value):
     return {'jsonrpc': '2.0', 'id': 1, 'result': value}
 
 base = {'get': {}, 'rpc': {}}
-labels = ['version', 'height', 'catching_up', 'chain_id']
+applied = '/cosmos/upgrade/v1beta1/applied_plan/'
+base['get'][applied + 'v7.0'] = {'height': '50'}
+base['get'][applied + 'v7.1.0'] = {'height': '100'}
+labels = ['version', 'upgrade history', 'height', 'catching_up', 'chain_id']
 base['get']['/cosmos/base/tendermint/v1beta1/node_info'] = {'application_version': {'version': release_version}}
 base['status'] = [{'result': {'sync_info': {'latest_block_height': str(height), 'catching_up': False}}}
                   for height in (101, 102)]
@@ -111,6 +114,9 @@ def variant(name, change):
     save(name, fixture)
 
 save('passing', base)
+variant('no_merge', lambda f: f['get'][applied + 'v7.0'].update(height='0'))
+variant('late_merge', lambda f: f['get'][applied + 'v7.0'].update(height='100'))
+variant('wrong_plan_height', lambda f: f['get'][applied + 'v7.1.0'].update(height='99'))
 variant('unprefixed_version', lambda f: f['get']['/cosmos/base/tendermint/v1beta1/node_info']['application_version'].update(version=release_version_unprefixed))
 variant('wrong_version', lambda f: f['get']['/cosmos/base/tendermint/v1beta1/node_info']['application_version'].update(version='v6.12.0'))
 variant('suffix_version', lambda f: f['get']['/cosmos/base/tendermint/v1beta1/node_info']['application_version'].update(version=release_version + '-rc1'))
@@ -248,7 +254,7 @@ for case in ('passing', 'unprefixed_version'):
     actual = {json.dumps([r['request']['method'], r['request']['params']], sort_keys=True)
               for r in requests if r['verb'] == 'POST'}
     assert actual == set(fixture['rpc']), (actual, fixture['rpc'])
-    assert len(requests) == 36, len(requests)
+    assert len(requests) == 38, len(requests)
 PY
 }
 
@@ -257,7 +263,7 @@ assert_failure() {
   run_case "$scenario" || return 1
   [[ "$code" == 1 ]] || { echo "$scenario: exit $code, want 1" >&2; cat "$work/out" >&2; return 1; }
   grep -qxF -- "$line" "$work/out" || { echo "$scenario: missing '$line'" >&2; cat "$work/out" >&2; return 1; }
-  [[ $(wc -l < "$work/out") == 35 ]] || { cat "$work/out" >&2; return 1; }
+  [[ $(wc -l < "$work/out") == 36 ]] || { cat "$work/out" >&2; return 1; }
 }
 
 version_checks() {
@@ -266,6 +272,9 @@ version_checks() {
 }
 
 height_checks() {
+  assert_failure no_merge 'upgrade history: missing or invalid applied height for v7.0' || return 1
+  assert_failure late_merge 'upgrade history: v7.0 must have applied before the upgrade' || return 1
+  assert_failure wrong_plan_height 'upgrade history: v7.1.0 must have applied at 100' || return 1
   assert_failure below_height 'height: heights 99, 102 must be above upgrade height 100' || return 1
   assert_failure at_height 'height: heights 100, 102 must be above upgrade height 100' || return 1
   assert_failure stalled_height 'height: height did not rise (101 -> 101)' || return 1
