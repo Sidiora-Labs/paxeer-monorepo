@@ -142,9 +142,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	// declared on the group before the routes are registered (chi rule).
 	router.Group(func(gr chi.Router) {
 		gr.Use(sharedhttp.RateLimit(sharedhttp.RateLimitOptions{
-			Max:    rateLimitMax,
-			Window: rateLimitWindow,
-			Redis:  rdb,
+			Namespace: "ranking-algo",
+			Max:       rateLimitMax,
+			Window:    rateLimitWindow,
+			Redis:     rdb,
 		}))
 		httpapi.RegisterRankings(gr, rdb)
 	})

@@ -313,9 +313,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	// Rate-limit all public ingress per IP (health probes stay un-throttled, i12).
 	mux.Group(func(gr chi.Router) {
 		gr.Use(sharedhttp.RateLimit(sharedhttp.RateLimitOptions{
-			Max:    cfg.RateLimitMax,
-			Window: time.Duration(cfg.RateLimitWindowSeconds) * time.Second,
-			Redis:  rdb,
+			Namespace: "gateway",
+			Max:       cfg.RateLimitMax,
+			Window:    time.Duration(cfg.RateLimitWindowSeconds) * time.Second,
+			Redis:     rdb,
 		}))
 
 		if cfg.NodeEnv != nodeEnvironmentProduction {

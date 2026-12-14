@@ -11,8 +11,8 @@
 package ratelimit
 
 import (
-	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync/atomic"
 
@@ -24,11 +24,11 @@ import (
 // ClientKey returns the rate-limit identity for a request: the API key when
 // present (X-API-Key), otherwise the client IP. The prefix keeps the two key
 // spaces disjoint so an IP and an API key can never collide.
-func ClientKey(r *http.Request) string {
+func ClientKey(r *http.Request, trusted []netip.Prefix) string {
 	if k := strings.TrimSpace(r.Header.Get("X-API-Key")); k != "" {
 		return "key:" + k
 	}
-	return "ip:" + clientIP(r)
+	return "ip:" + sharedhttp.TrustedClientIP(r, trusted)
 }
 
 // Limiter bounds the number of concurrently in-flight requests.
@@ -79,11 +79,3 @@ func (l *Limiter) InFlight() int64 { return l.inflight.Load() }
 
 // Max returns the configured concurrency ceiling.
 func (l *Limiter) Max() int { return l.max }
-
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}

@@ -1,3 +1,4 @@
+import { serverRead } from '@/core/server-read';
 import type { ReactNode } from 'react';
 import { Operations, SdkClient } from '@kindle/sdk';
 import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
@@ -16,7 +17,7 @@ export function TrendingBoundary({ children }: { children: ReactNode }) {
     streamOrigin: origins.stream,
     approvedStreamOrigins: [origins.stream],
     production: process.env.NODE_ENV === 'production',
-  }, (input, init) => fetch(input, { ...init, cache: 'no-store' })));
+  }, (input, init) => serverRead(input, { ...init, cache: 'no-store' })));
   const client = new QueryClient();
   void client.prefetchQuery({
     queryKey: queryKeys.rankings(origins.data, 'trending', null, marketLimits.rankingPage),

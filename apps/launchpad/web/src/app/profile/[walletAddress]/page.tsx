@@ -1,3 +1,4 @@
+import { serverRead } from '@/core/server-read';
 import type { Metadata } from 'next';
 import { gatewayUrl } from '@/core/sdk-config';
 import { shortAddress } from '@/utils/format';
@@ -13,7 +14,7 @@ const isWallet = (value: string) => /^0x[a-fA-F0-9]{40}$/.test(value);
 async function publishedDisplayName(wallet: string): Promise<string | null> {
   try {
     // Public GET /v3/profiles/{wallet} through media/gateway (media/user is mTLS-only in production).
-    const response = await fetch(gatewayUrl(`/v3/profiles/${wallet.toLowerCase()}`), { signal: AbortSignal.timeout(2500), next: { revalidate: 60 } });
+    const response = await serverRead(gatewayUrl(`/v3/profiles/${wallet.toLowerCase()}`), { signal: AbortSignal.timeout(2500), next: { revalidate: 60 } });
     if (!response.ok) return null;
     const body: unknown = await response.json();
     const profile = (body as { data?: { profile?: { displayName?: unknown } } })?.data?.profile;

@@ -5,7 +5,9 @@ type RetryQuery = { state: { error: unknown; fetchFailureReason: unknown } };
 export const marketRetryPolicy = {
   ...retryTransientOnly,
   retry: (failureCount: number, error: Error) => {
-    if (rateLimitDelay(error) !== null) return true;
+    // A server render cannot wait for another quota window. Let the
+    // mounted browser query recover on the advertised delay.
+    if (rateLimitDelay(error) !== null) return typeof window !== 'undefined';
     const pace = marketRetryPace.state(error);
     return (!pace || pace.failures < 5 && marketRetryPace.waiting(error) > 0) && retryTransientOnly.retry(failureCount, error);
   },

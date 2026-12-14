@@ -1,3 +1,4 @@
+import { serverRead } from '@/core/server-read';
 import type { Metadata } from 'next';
 import { cache } from 'react';
 import { headers } from 'next/headers';
@@ -32,7 +33,7 @@ const NOT_FOUND_TITLE = 'Coin not found';
 
 /** The page's clients; the referrer carries the coin URL the visitor opened, query included. */
 function coinClients(origins: NonNullable<ReturnType<typeof backendConfiguration>['origins']>, referrer: string) {
-  const fetcher: typeof fetch = (input, init) => fetch(input, {
+  const fetcher: typeof fetch = (input, init) => serverRead(input, {
     ...init, cache: 'no-store', referrer, referrerPolicy: 'strict-origin-when-cross-origin',
   });
   const client = new SdkClient({
@@ -136,7 +137,7 @@ const readPanels = cache(async (resolvedPool: string, referrer: string, known: b
       error => { initialSnapshot.revenue = { poolAddress: resolvedPool, data: null, error: userFacingMessage(error, 'Revenue epochs could not be loaded.') }; },
     ),
     ...(known ? [
-      getPoolStreams(resolvedPool).then(
+      getPoolStreams(resolvedPool, false, serverRead).then(
         streams => { initialSnapshot.streams = { poolAddress: resolvedPool, streams }; },
         () => { initialSnapshot.streams = { poolAddress: resolvedPool, streams: null }; },
       ),

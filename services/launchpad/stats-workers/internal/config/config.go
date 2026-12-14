@@ -100,6 +100,8 @@ type Config struct {
 	LegacyBridgeIntervalMS int    `env:"STATS_LEGACY_BRIDGE_INTERVAL_MS" envDefault:"1000"`
 	LegacyBridgeBatch      int    `env:"STATS_LEGACY_BRIDGE_BATCH" envDefault:"100"`
 
+	TrustedProxyCIDRs string `env:"TRUSTED_PROXY_CIDRS"`
+
 	// CORSAllowedOrigins is the HTTP CORS allowlist (comma-separated; empty/"*"
 	// allows all). Parity with the shared createServer CORS handling.
 	CORSAllowedOrigins string `env:"CORS_ALLOWED_ORIGINS"`

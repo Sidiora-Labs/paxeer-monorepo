@@ -5,7 +5,7 @@ import { dataApiUrl } from './sdk-config';
 export function rateLimitDelay(error: unknown): number | null {
   if ((error as { status?: unknown } | null)?.status !== 429) return null;
   const hint = retryHint(error);
-  return hint.transient ? Math.max(1000, hint.delayMs ?? 60_000) : null;
+  return hint.transient ? Math.max(1000, hint.delayMs ?? 1000) : null;
 }
 
 const retryPaceHoldMs = 2;

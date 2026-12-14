@@ -69,9 +69,9 @@ func TestRateLimitAnswersRateLimitedEnvelope(t *testing.T) {
 		header     string
 		retryAfter int64
 	}{
-		// Retry-After stays window+1 s; retryAfterMs is clamped to the schema maximum.
-		{time.Minute, "61", 60000},
-		{5 * time.Second, "6", 6000},
+		// Round the remaining TTL up to whole seconds.
+		{time.Minute, "60", 60000},
+		{5 * time.Second, "5", 5000},
 	} {
 		mw := RateLimit(RateLimitOptions{Max: 1, Window: tc.window})
 		h := mw(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))

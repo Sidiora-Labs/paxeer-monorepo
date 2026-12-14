@@ -388,9 +388,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	// Rate-limit the REST routes (health probes + WS stay un-throttled here, i12).
 	mux.Group(func(gr chi.Router) {
 		limiter := sharedhttp.RateLimit(sharedhttp.RateLimitOptions{
-			Max:    rateLimitMax,
-			Window: rateLimitWindow,
-			Redis:  rdb,
+			Namespace: "social",
+			Max:       rateLimitMax,
+			Window:    rateLimitWindow,
+			Redis:     rdb,
 		})
 		if identity != nil {
 			limiter = gatewayIngressExempt(limiter)

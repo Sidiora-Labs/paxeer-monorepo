@@ -371,9 +371,10 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 	if cfg.APIRole != literalRest {
 		router.Group(func(gr chi.Router) {
 			gr.Use(sharedhttp.RateLimit(sharedhttp.RateLimitOptions{
-				Max:    cfg.RateLimitMax,
-				Window: cfg.RateLimitWindow(),
-				Redis:  rdb,
+				Namespace: "api-sockets",
+				Max:       cfg.RateLimitMax,
+				Window:    cfg.RateLimitWindow(),
+				Redis:     rdb,
 			}))
 			if cfg.NodeEnv == literalProduction {
 				gr.Get("/v2/stream", wsHub.HandleV2)
@@ -418,14 +419,21 @@ func (a *App) registerREST(ctx context.Context, router chi.Router, st *store.Sto
 	if a.cfg.APIRole == literalSockets {
 		return nil
 	}
+	trusted, err := sharedhttp.ParseTrustedProxies(a.cfg.TrustedProxyCIDRs)
+	if err != nil {
+		return err
+	}
 	var registrationErr error
 	router.Group(func(gr chi.Router) {
 		gr.Use(a.limiter.Middleware)
 		gr.Use(sharedhttp.RateLimit(sharedhttp.RateLimitOptions{
-			Max:     a.cfg.RateLimitMax,
-			Window:  a.cfg.RateLimitWindow(),
-			Redis:   a.redis,
-			KeyFunc: ratelimit.ClientKey,
+			Namespace: "api",
+			Max:       a.cfg.RateLimitMax,
+			Window:    a.cfg.RateLimitWindow(),
+			Redis:     a.redis,
+			KeyFunc: func(r *http.Request) string {
+				return ratelimit.ClientKey(r, trusted)
+			},
 		}))
 		gr.Get("/status", a.statusHandler)
 		if a.cfg.NodeEnv != literalProduction {

@@ -75,24 +75,24 @@ func TestLocalRequestBudgetBoundsMemoryAndExpiresEntries(t *testing.T) {
 	store.lastSweep = time.Now().Add(-2 * time.Minute)
 	store.entries["expired"] = memEntry{count: 2, resetAt: time.Now().Add(-time.Second)}
 	store.entries["live"] = memEntry{count: 1, resetAt: time.Now().Add(time.Minute)}
-	if ok, remaining := store.check("live", 2, time.Minute); !ok || remaining != 0 {
-		t.Fatalf("live allowance %t %d", ok, remaining)
+	if ticket := store.reserve("live", 2, time.Minute); !ticket.allowed || ticket.remaining != 0 {
+		t.Fatalf("live allowance %t %d", ticket.allowed, ticket.remaining)
 	}
 	if _, exists := store.entries["expired"]; exists {
 		t.Fatal("expired request budget retained")
 	}
-	if ok, _ := store.check(strings.Repeat("x", 513), 2, time.Minute); ok {
+	if ticket := store.reserve(strings.Repeat("x", 513), 2, time.Minute); ticket.allowed {
 		t.Fatal("unbounded budget identity admitted")
 	}
 	for i := len(store.entries); i < 10000; i++ {
 		store.entries[fmt.Sprint(i)] = memEntry{resetAt: time.Now().Add(time.Minute)}
 	}
-	if ok, _ := store.check("new-identity", 2, time.Minute); ok {
+	if ticket := store.reserve("new-identity", 2, time.Minute); ticket.allowed {
 		t.Fatal("unbounded budget cardinality admitted")
 	}
 	store.entries["renew"] = memEntry{count: 10, resetAt: time.Now().Add(-time.Second)}
-	if ok, remaining := store.check("renew", 2, time.Minute); !ok || remaining != 1 {
-		t.Fatalf("expired allowance %t %d", ok, remaining)
+	if ticket := store.reserve("renew", 2, time.Minute); !ticket.allowed || ticket.remaining != 1 {
+		t.Fatalf("expired allowance %t %d", ticket.allowed, ticket.remaining)
 	}
 	middleware, err := APIKeyAuth(APIKeyOptions{APIKey: "private-fixture-key", RoutePrefix: "/admin"})
 	if err != nil {

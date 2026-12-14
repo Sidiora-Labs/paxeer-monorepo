@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/redis/go-redis/v9"
 
 	v2 "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
@@ -26,6 +27,8 @@ type RateLimitOptions struct {
 	Redis       *redis.Client
 	KeyFunc     func(*http.Request) string
 	RoutePrefix string
+	// Namespace separates service quotas on a shared Redis database.
+	Namespace string
 }
 
 // RateLimit returns a chi-compatible middleware enforcing the limit, setting
@@ -58,46 +61,87 @@ func RateLimit(opts RateLimitOptions) func(http.Handler) http.Handler {
 			}
 			key := opts.RoutePrefix + ":" + principal
 
-			var allowed bool
-			var remaining int
+			read := r.Method == http.MethodGet || r.Method == http.MethodHead
+			if opts.Namespace != "" {
+				key = opts.Namespace + ":" + key
+			}
+			var ticket reservation
 			if opts.Redis != nil {
-				a, rem, err := checkRedis(r.Context(), opts.Redis, key, maxN, window)
+				var err error
+				ticket, err = checkRedis(r.Context(), opts.Redis, key, maxN, window)
 				if err != nil {
 					WriteErrorEnvelope(w, http.StatusServiceUnavailable, CodeDependencyUnavailable, "request budget unavailable", true, 0, nil, &v2.ErrorDetails{Dependency: v2.Optional[string]{Present: true, Value: "request_budget"}})
 					return
 				}
-				allowed, remaining = a, rem
 			} else {
-				allowed, remaining = store.check(key, maxN, window)
+				ticket = store.reserve(key, maxN, window)
 			}
 
 			w.Header().Set("X-RateLimit-Limit", strconv.Itoa(maxN))
-			w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(remaining))
-			if !allowed {
-				WriteRateLimited(w, int(window.Seconds())+1,
-					"rate limit exceeded, try again in "+strconv.Itoa(int(window.Seconds()))+"s")
+			w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(ticket.remaining))
+			if !ticket.allowed {
+				seconds := max(1, int((ticket.wait+time.Second-1)/time.Second))
+				WriteRateLimited(w, seconds, "rate limit exceeded, try again in "+strconv.Itoa(seconds)+"s")
 				return
 			}
-			next.ServeHTTP(w, r)
+			if !read {
+				next.ServeHTTP(w, r)
+				return
+			}
+			// Reserve before dispatch to bound concurrent work. Preserve streaming
+			// and upgrade support and only refund a final unavailable response.
+			response := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			next.ServeHTTP(response, r)
+			if response.Status() == http.StatusServiceUnavailable {
+				if opts.Redis == nil {
+					store.refund(key, ticket.resetAt)
+				} else {
+					ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 250*time.Millisecond)
+					defer cancel()
+					// A failed refund conservatively keeps the charge.
+					refundRedis.Run(ctx, opts.Redis, []string{redisLimitKey(key)}, ticket.resetAt.UnixMilli())
+				}
+			}
 		})
 	}
 }
 
-func checkRedis(ctx context.Context, rdb *redis.Client, key string, maxN int, window time.Duration) (allowed bool, remaining int, err error) {
-	full := fmt.Sprintf("ratelimit:%x", sha256.Sum256([]byte(key)))
-	if window < time.Millisecond {
-		window = time.Millisecond
-	}
-	current, err := rdb.Eval(ctx, `local n=redis.call('INCR',KEYS[1]); if n==1 or redis.call('PTTL',KEYS[1])<0 then redis.call('PEXPIRE',KEYS[1],ARGV[1]) end; return n`, []string{full}, window.Milliseconds()).Int64()
-	if err != nil {
-		return false, 0, err
-	}
+type reservation struct {
+	allowed   bool
+	remaining int
+	wait      time.Duration
+	resetAt   time.Time
+}
 
-	rem := maxN - int(current)
-	if rem < 0 {
-		rem = 0
+func redisLimitKey(key string) string {
+	return fmt.Sprintf("ratelimit:%x", sha256.Sum256([]byte(key)))
+}
+
+// Return the decision and remaining TTL atomically. Denials never extend the
+// window or consume space freed by an in-flight 503. Redis 7's absolute
+// expiry identifies this window even when a slow request outlives it.
+var reserveRedis = redis.NewScript(`local n = tonumber(redis.call('GET', KEYS[1]) or '0')
+local allowed = n < tonumber(ARGV[1])
+if allowed then n = redis.call('INCR', KEYS[1]) end
+local ttl = redis.call('PTTL', KEYS[1])
+if ttl < 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[2])
+  ttl = tonumber(ARGV[2])
+end
+return {allowed and 1 or 0, n, ttl, redis.call('PEXPIRETIME', KEYS[1])}`)
+
+var refundRedis = redis.NewScript(`if redis.call('PEXPIRETIME', KEYS[1]) == tonumber(ARGV[1])
+  and tonumber(redis.call('GET', KEYS[1])) > 0 then
+  return redis.call('DECR', KEYS[1])
+end
+return 0`)
+
+func checkRedis(ctx context.Context, rdb *redis.Client, key string, maxN int, window time.Duration) (reservation, error) {
+	values, err := reserveRedis.Run(ctx, rdb, []string{redisLimitKey(key)}, maxN, max(1, window.Milliseconds())).Int64Slice()
+	if err != nil {
+		return reservation{}, err
 	}
-	return current <= int64(maxN), rem, nil
+	return reservation{allowed: values[0] == 1, remaining: max(0, maxN-int(values[1])), wait: time.Duration(values[2]) * time.Millisecond, resetAt: time.UnixMilli(values[3])}, nil
 }
 
 type memEntry struct {
@@ -115,7 +159,7 @@ func newMemStore() *memStore {
 	return &memStore{entries: make(map[string]memEntry), lastSweep: time.Now()}
 }
 
-func (s *memStore) check(key string, maxN int, window time.Duration) (allowed bool, remaining int) {
+func (s *memStore) reserve(key string, maxN int, window time.Duration) reservation {
 	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -130,24 +174,28 @@ func (s *memStore) check(key string, maxN int, window time.Duration) (allowed bo
 		s.lastSweep = now
 	}
 
-	if len(key) > 512 {
-		return false, 0
-	}
 	e, ok := s.entries[key]
-	if !ok || !e.resetAt.After(now) {
-		if !ok && len(s.entries) >= 10000 {
-			return false, 0
-		}
-		s.entries[key] = memEntry{count: 1, resetAt: now.Add(window)}
-		return true, maxN - 1
+	if len(key) > 512 || !ok && len(s.entries) >= 10000 {
+		return reservation{wait: window}
 	}
-	e.count++
-	s.entries[key] = e
-	rem := maxN - e.count
-	if rem < 0 {
-		rem = 0
+	if !e.resetAt.After(now) {
+		e = memEntry{resetAt: now.Add(window)}
 	}
-	return e.count <= maxN, rem
+	allowed := e.count < maxN
+	if allowed {
+		e.count++
+		s.entries[key] = e
+	}
+	return reservation{allowed: allowed, remaining: max(0, maxN-e.count), wait: e.resetAt.Sub(now), resetAt: e.resetAt}
+}
+
+func (s *memStore) refund(key string, resetAt time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e := s.entries[key]; e.count > 0 && e.resetAt.Equal(resetAt) {
+		e.count--
+		s.entries[key] = e
+	}
 }
 
 func clientIP(r *http.Request) string {

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -361,11 +362,9 @@ func TestDevelopmentRateLimitKeysOnTrustedForwardedClient(t *testing.T) {
 	for i := 0; i < rateLimitMax+1; i++ {
 		status, raw, header := do(t, http.MethodGet, server.URL+"/v2/streams/live", "", map[string]string{"X-Real-IP": first, "X-Forwarded-For": "10.9.9.9, " + first})
 		if status == 429 {
-			// The shared limiter answers the v2 Error envelope: RATE_LIMITED,
-			// retryable, retryAfterMs clamped to the schema's 60000 while the
-			// Retry-After header keeps window+1 seconds.
+			seconds, err := strconv.Atoi(header.Get("Retry-After"))
 			e := requireError(t, status, raw, 429, "RATE_LIMITED")
-			if !e.Retryable || e.RetryAfterMs == nil || *e.RetryAfterMs != 60000 || header.Get("Retry-After") != "61" || len(e.FieldErrors) != 0 {
+			if err != nil || seconds < 1 || seconds > 60 || !e.Retryable || e.RetryAfterMs == nil || int(*e.RetryAfterMs) != seconds*1000 || len(e.FieldErrors) != 0 {
 				t.Fatalf("shared limiter envelope %+v Retry-After %q: %s", e, header.Get("Retry-After"), raw)
 			}
 			limited = true

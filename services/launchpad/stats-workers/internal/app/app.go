@@ -116,6 +116,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 }
 
 func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Logger, openPool func(context.Context, *config.Config, shareddb.PoolOptions) (*pgxpool.Pool, error)) (*App, error) {
+	trusted, err := sharedhttp.ParseTrustedProxies(cfg.TrustedProxyCIDRs)
+	if err != nil {
+		return nil, err
+	}
 	accountingHealth, err := newConsumerReadiness(cfg, "accounting_consumer", logger, time.Now)
 	if err != nil {
 		return nil, err
@@ -602,9 +606,11 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 	// outermost layer so it applies to every route (parity with the TS global
 	// registerRateLimit).
 	handler := sharedhttp.RateLimit(sharedhttp.RateLimitOptions{
-		Max:    rateLimitMax,
-		Window: rateLimitWindow,
-		Redis:  rdb,
+		Namespace: "stats-workers",
+		KeyFunc:   func(r *http.Request) string { return sharedhttp.TrustedClientIP(r, trusted) },
+		Max:       rateLimitMax,
+		Window:    rateLimitWindow,
+		Redis:     rdb,
 	})(router)
 
 	if metrics != nil {

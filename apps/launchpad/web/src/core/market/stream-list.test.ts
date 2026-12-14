@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { decodeV2Contract, HttpError } from '@kindle/sdk';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { marketRetryPolicy } from '@/core/cache-policy';
 import { queryKeys } from '@/core/query-keys';
 import { ResourceRetryPace } from '@/core/retry-pace';
@@ -47,7 +47,13 @@ test('a rate limit survives focus and invalidation until the full server delay',
   let calls = 0;
   const read = () => pace.read('rankings', async () => { if (++calls === 1) throw error; return 'recovered'; });
   await expect(read()).rejects.toBe(error);
-  expect(marketRetryPolicy.retry(6, error)).toBe(true);
+  // Focus and invalidation belong to the mounted browser query.
+  vi.stubGlobal('window', {});
+  try {
+    expect(marketRetryPolicy.retry(6, error)).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
   expect(marketRetryPolicy.retryDelay(0, error)).toBe(60000);
   now = 59000;
   pace.resume();

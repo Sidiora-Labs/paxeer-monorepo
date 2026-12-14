@@ -430,7 +430,9 @@ func newRuntimeWithBatch(ctx context.Context, cfg config.Config, logger *slog.Lo
 	}
 	mux := sharedhttp.NewRouter(sharedhttp.ServerOptions{TrustedProxies: trustedProxies, CORSOrigins: cfg.CORSAllowedOrigins, Health: sharedhttp.HealthDeps{Custom: checks, State: tracker.Ready, DB: func(c context.Context) error { return cfg.CheckRuntimeSchema(c, pool) }, Redis: func(c context.Context) error { return rdb.Ping(c).Err() }}})
 	mux.Group(func(gr chi.Router) {
-		gr.Use(sharedhttp.RateLimit(sharedhttp.RateLimitOptions{Max: rateLimitMax, Window: rateLimitWindow, Redis: rdb}))
+		gr.Use(sharedhttp.RateLimit(sharedhttp.RateLimitOptions{
+			Namespace: "metadata",
+			Max:       rateLimitMax, Window: rateLimitWindow, Redis: rdb}))
 		if cfg.NodeEnv == metadataProductionEnv {
 			if edge {
 				gr.Use(metadata.SessionChannel(connected.Identity))

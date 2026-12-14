@@ -3,6 +3,7 @@ package ratelimit
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -12,11 +13,18 @@ import (
 func TestClientKey_PrefersAPIKeyThenIP(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/x", nil)
 	r.RemoteAddr = "203.0.113.7:5555"
-	if got := ClientKey(r); got != "ip:203.0.113.7" {
+	if got := ClientKey(r, nil); got != "ip:203.0.113.7" {
 		t.Errorf("ClientKey (no key) = %q, want ip:203.0.113.7", got)
 	}
+	r.Header.Set("X-Forwarded-For", "192.0.2.10, 198.51.100.4")
+	if got := ClientKey(r, nil); got != "ip:203.0.113.7" {
+		t.Fatal(got)
+	}
+	if got := ClientKey(r, []netip.Prefix{netip.MustParsePrefix("203.0.113.7/32")}); got != "ip:198.51.100.4" {
+		t.Fatal(got)
+	}
 	r.Header.Set("X-API-Key", "abc123")
-	if got := ClientKey(r); got != "key:abc123" {
+	if got := ClientKey(r, nil); got != "key:abc123" {
 		t.Errorf("ClientKey (with key) = %q, want key:abc123", got)
 	}
 }

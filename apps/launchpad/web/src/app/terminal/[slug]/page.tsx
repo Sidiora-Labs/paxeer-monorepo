@@ -1,3 +1,4 @@
+import { serverRead } from '@/core/server-read';
 import { notFound } from 'next/navigation';
 import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
 import { decodeV2Contract, Operations, SdkClient } from '@kindle/sdk';
@@ -25,7 +26,7 @@ export default async function TerminalSlugPage({ params }: Props) {
       streamOrigin: origins.stream,
       approvedStreamOrigins: [origins.stream],
       production: process.env.NODE_ENV === 'production',
-    });
+    }, serverRead);
     const operations = new Operations(market);
     const client = new QueryClient();
     await client.prefetchQuery({

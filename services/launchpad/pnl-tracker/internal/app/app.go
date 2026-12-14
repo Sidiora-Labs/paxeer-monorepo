@@ -390,9 +390,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}
 
 	handler := sharedhttp.RateLimit(sharedhttp.RateLimitOptions{
-		Max:    rateLimitMax,
-		Window: rateLimitWindow,
-		Redis:  rdb,
+		Namespace: "pnl-tracker",
+		Max:       rateLimitMax,
+		Window:    rateLimitWindow,
+		Redis:     rdb,
 		// The limiter wraps the router, so it resolves the client IP itself
 		// under the router's trusted-proxy rule.
 		KeyFunc: func(r *http.Request) string { return sharedhttp.TrustedClientIP(r, trustedProxies) },
@@ -940,7 +941,9 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	if err != nil {
 		return nil, err
 	}
-	admission, err := l17.NewAdmission(32, 2)
+	// Session recovery starts portfolio and history together. Allow one
+	// overlapping page transition while retaining the global DB bound.
+	admission, err := l17.NewAdmission(32, 4)
 	if err != nil {
 		return nil, err
 	}

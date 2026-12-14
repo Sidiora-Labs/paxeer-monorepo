@@ -161,9 +161,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	// Rate-limit only the user routes (health probes stay un-throttled, i12).
 	mux.Group(func(gr chi.Router) {
 		gr.Use(sharedhttp.RateLimit(sharedhttp.RateLimitOptions{
-			Max:    rateLimitMax,
-			Window: rateLimitWindow,
-			Redis:  rdb,
+			Namespace: "user",
+			Max:       rateLimitMax,
+			Window:    rateLimitWindow,
+			Redis:     rdb,
 		}))
 		if cfg.NodeEnv != nodeEnvProduction {
 			handlers.RegisterRoutes(gr)

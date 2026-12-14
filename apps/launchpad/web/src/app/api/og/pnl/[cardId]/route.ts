@@ -1,3 +1,4 @@
+import { serverRead } from '@/core/server-read';
 import {NextRequest,NextResponse} from 'next/server';
 import {pnlApiUrl} from '@/core/sdk-config';
 import {validShareId} from '@/widgets/pnl/share-transport';
@@ -22,7 +23,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   const timer = setTimeout(() => deadline.abort(new DOMException('Card image deadline exceeded', 'TimeoutError')), 5000);
 
   async function readImage() {
-    const upstream = await fetch(pnlApiUrl(`/v3/portfolio/shares/${cardId}/image.png`), {
+    const upstream = await serverRead(pnlApiUrl(`/v3/portfolio/shares/${cardId}/image.png`), {
       signal, cache: 'no-store', credentials: 'omit', redirect: 'error',
     });
     reader = upstream.body?.getReader();

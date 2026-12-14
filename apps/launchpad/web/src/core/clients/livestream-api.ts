@@ -47,10 +47,10 @@ async function failure(res:Response):Promise<LivestreamApiError>{
  const fields=retryFields(body);
  return new LivestreamApiError(res.status,fields.retryable,fields.retryAfterMs??retryAfterHeaderMs(res),typeof row.code==='string'&&codeShape.test(row.code)?row.code:null);
 }
-async function read(path:string,options:RequestInit={}):Promise<unknown>{
+async function read(path:string,options:RequestInit={},fetcher:typeof fetch=fetch):Promise<unknown>{
  if(!API)throw new LivestreamApiError(501);
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);
- try{const res=await fetch(API+path,{...options,signal:controller.signal,credentials:'omit',cache:'no-store'});if(!res.ok)throw await failure(res);
+ try{const res=await fetcher(API+path,{...options,signal:controller.signal,credentials:'omit',cache:'no-store'});if(!res.ok)throw await failure(res);
  if(!res.body)throw new Error('Livestream response unavailable');const reader=res.body.getReader();let size=0;const chunks:Uint8Array[]=[];
  try{for(;;){const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>1048576){await reader.cancel();throw new Error('Livestream response exceeds limit')};chunks.push(next.value)}}finally{reader.releaseLock()}
  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length};const contentType=res.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();if(contentType!=='application/json')throw new Error('Invalid livestream response content type');return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
@@ -84,7 +84,7 @@ export function parseStream(raw:unknown):StreamPublic{
 export function isDirectoryEntry(stream:StreamPublic):stream is StreamDirectoryEntry{return typeof stream.revision==='string'&&typeof stream.generatedAt==='string'&&typeof stream.viewerQuality==='string'&&typeof stream.status==='string'}
 function parseList(value:unknown):StreamPublic[]{if(!value||typeof value!=='object')throw new Error('Invalid livestream list');const raw=(value as {streams?:unknown}).streams;if(raw===null)return [];if(!Array.isArray(raw))throw new Error('Invalid livestream list');const rows=raw;if(rows.length>100)throw new Error('Livestream list exceeds limit');return rows.map(parseStream)}
 export async function getLiveStreams():Promise<StreamPublic[]>{return parseList(await read('/v2/streams/live'))}
-export async function getPoolStreams(poolAddress:string,liveOnly=false):Promise<StreamPublic[]>{if(!address.test(poolAddress))throw new Error('Invalid pool address');return parseList(await read(`/v2/streams/pool/${poolAddress}${liveOnly?'?live=true':''}`))}
+export async function getPoolStreams(poolAddress:string,liveOnly=false,fetcher:typeof fetch=fetch):Promise<StreamPublic[]>{if(!address.test(poolAddress))throw new Error('Invalid pool address');return parseList(await read(`/v2/streams/pool/${poolAddress}${liveOnly?'?live=true':''}`,{},fetcher))}
 export async function getStream(streamId:string):Promise<StreamPublic|null>{if(!uuid.test(streamId))throw new Error('Invalid stream identity');return parseStream(await read(`/v2/streams/${streamId}`))}
 // Kept as source-compatible signatures for legacy callers. Arbitrary reusable
 // signed messages cannot authorize provider allocation or lifecycle writes.

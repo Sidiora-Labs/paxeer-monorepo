@@ -1,3 +1,4 @@
+import { serverRead } from '@/core/server-read';
 import type { Metadata } from 'next';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
@@ -50,7 +51,7 @@ const publicRead = cache(async (bountyId: string): Promise<{ missing: boolean; t
   if (SESSION_COOKIES.some(name => jar.has(name))) return unread;
   const origins = backendConfiguration().origins;
   if (!origins) return unread;
-  const fetcher: typeof fetch = (input, init) => fetch(input, { ...init, cache: 'no-store' });
+  const fetcher: typeof fetch = (input, init) => serverRead(input, { ...init, cache: 'no-store' });
   const client = new SdkClient({
     apiOrigin: origins.gateway, identityOrigin: origins.gateway, mediaOrigin: origins.gateway,
     streamOrigin: origins.stream, approvedStreamOrigins: [origins.stream], production: process.env.NODE_ENV === 'production',

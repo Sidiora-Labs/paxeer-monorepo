@@ -219,7 +219,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}
 	mux := sharedhttp.NewRouter(sharedhttp.ServerOptions{TrustedProxies: trustedProxies, CORSOrigins: cfg.CORSAllowedOrigins, Health: sharedhttp.HealthDeps{Custom: checks, State: a.tracker.Ready, DB: loggedReadiness(logger, "database", func(c context.Context) error { return cfg.CheckRuntimeSchema(c, a.pool) }), Redis: loggedReadiness(logger, "redis", func(c context.Context) error { return a.redis.Ping(c).Err() })}})
 	mux.Group(func(gr chi.Router) {
-		limiter := sharedhttp.RateLimit(sharedhttp.RateLimitOptions{Max: rateLimitMax, Window: rateLimitWindow, Redis: a.redis})
+		limiter := sharedhttp.RateLimit(sharedhttp.RateLimitOptions{
+			Namespace: "livestream",
+			Max:       rateLimitMax, Window: rateLimitWindow, Redis: a.redis})
 		if platform {
 			limiter = gatewayIngressExempt(limiter)
 		}
