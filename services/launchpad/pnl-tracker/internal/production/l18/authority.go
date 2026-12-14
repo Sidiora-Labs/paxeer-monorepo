@@ -461,6 +461,8 @@ type ReferralClick struct {
 	PolicyVersion string `json:"policyVersion"`
 }
 type ReferralDashboard struct {
+	PayoutDueAt              int64           `json:"payoutDueAt,omitempty"`
+	LastPaidTx               string          `json:"lastPaidTx,omitempty"`
 	Campaign                 string          `json:"campaign"`
 	PolicyVersion            string          `json:"policyVersion"`
 	Code                     *ReferralCode   `json:"code"`
@@ -695,6 +697,8 @@ func (a *Attribution) Dashboard(ctx context.Context, actor string) (ReferralDash
 	if e != nil {
 		return out, e
 	}
+	out.PayoutDueAt = summary.PayoutDueAt
+	out.LastPaidTx = summary.LastPaidTx
 	out.FundedRaw, out.PendingReviewRaw, out.PaidRaw, out.LastPaidRaw, out.Settlement = summary.FundedRaw, summary.PendingReviewRaw, summary.PaidRaw, summary.LastPaidRaw, summary.Settlement
 	return out, tx.Commit(ctx)
 }

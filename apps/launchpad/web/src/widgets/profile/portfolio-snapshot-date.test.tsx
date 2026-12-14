@@ -46,10 +46,10 @@ const server = createServer((request, response) => {
   const url = request.url ?? '';
   paths.push(url);
   response.setHeader('Content-Type', 'application/json');
-  if (url.startsWith(`/v3/wallets/${wallet}/portfolio`) || (url.startsWith('/v3/me/portfolio') && request.headers.authorization === 'Bearer snapshot-owner')) {
+  if (url.endsWith('/portfolio/history')) {
+    response.end(JSON.stringify({ wallet, items: [] }));
+  } else if (url.startsWith(`/v3/wallets/${wallet}/portfolio`) || (url.startsWith('/v3/me/portfolio') && request.headers.authorization === 'Bearer snapshot-owner')) {
     response.end(JSON.stringify(portfolio()));
-  } else if (url.startsWith('/v2/me/portfolio/history')) {
-    response.end(JSON.stringify({ data: { items: [] } }));
   } else {
     response.statusCode = 404;
     response.end();

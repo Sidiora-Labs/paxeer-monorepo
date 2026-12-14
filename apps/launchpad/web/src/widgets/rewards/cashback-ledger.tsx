@@ -27,7 +27,7 @@ export function CashbackLedger({ headingLevel }: { headingLevel: 2 | 3 }) {
       {query.isPending && <p role="status">Loading cashback...</p>}
       {query.isError && <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>Retry cashback</Button>}
       {query.data?.data.items.length === 0 && <p className="text-sm text-text-muted">No cashback yet</p>}
-      {query.data?.summary && <div className="text-sm"><PayoutDetails summary={query.data.summary} /></div>}
+      {query.data?.summary && <div className="text-sm"><PayoutDetails refresh={query.refetch} summary={query.data.summary} /></div>}
       {!query.data?.summary && query.data?.data.items.map(row => <CashbackAward key={row.rewardId} row={row} />)}
       <div className="flex flex-wrap gap-2">
         {!query.data?.summary && next && <Button variant="secondary" size="sm" onClick={() => setCursor(next)}>Next cashback page</Button>}

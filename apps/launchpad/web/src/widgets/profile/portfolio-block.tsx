@@ -2,9 +2,9 @@
 
 import { surfaceSpacing, launchpadGeometry } from '@/app/presentation-tokens';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
-import { ArrowDownRight, ArrowDownToLine, ArrowUpRight, ChartNoAxesCombined, ChevronDown, CircleDollarSign } from 'lucide-react';
+import { ArrowDownRight, ArrowDownToLine, ArrowUpRight, ChevronDown, CircleDollarSign } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Button, Chip, EmptyState, IconButton, SegmentedControl, Skeleton, UnavailableState } from '@/ui/primitives';
+import { Button, Chip, IconButton, SegmentedControl, Skeleton, UnavailableState } from '@/ui/primitives';
 import { formatPercent, formatCompactUsd } from '@/utils/format';
 import { openAccountMenu } from '@/shell/account-menu-store';
 import { isSignedOutError } from '@/core/market/unsupported';
@@ -54,15 +54,16 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
   const [range, setRange] = useState<PortfolioWindow>('1D');
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => { setCollapsed(readCollapsed()); }, []);
-  const history = useValueHistory(wallet, range, owner);
-  const points = useMemo(() => (history.state === 'ready' ? seriesPoints(history.data) : []), [history]);
+  const book = portfolio.loadable.state === 'ready' ? portfolio.loadable.data : null;
+  const history = useValueHistory(wallet, owner, book);
+  const items = history.state === 'ready' ? history.data.items : null;
+  const points = useMemo(() => items ? seriesPoints(items, range) : [], [items, range]);
+  const partial = points.some(point => !point.complete);
   const delta = useMemo(() => windowDelta(points), [points]);
 
   const issue = portfolioIssue(portfolio.loadable, owner);
-  const historyIssue = owner ? portfolioIssue(history, true) : null;
   const summary = portfolio.loadable.state === 'ready' ? portfolio.loadable.data.data.summary : null;
   const pending = portfolio.loadable.state === 'ready' && isPortfolioPending(portfolio.loadable.data);
-  const book = portfolio.loadable.state === 'ready' ? portfolio.loadable.data : null;
   const receipt = book?.receiptAsOf;
   const asOf = !pending && summary?.positionCount ? receipt ?? summary.watermark : null;
   const stale = portfolio.loadable.state === 'ready' && !!portfolio.loadable.stale;
@@ -73,18 +74,17 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
   const amount = valueRaw !== null ? splitAmount(formatCompactUsd(valueRaw, { raw: true, decimals})) : null;
   const chartId = `${useId()}-portfolio-chart`;
   const valueFailed = portfolio.loadable.state === 'error' && !issue && !(owner && isSignedOutError(portfolio.loadable.error));
-  const historyFailed = history.state === 'error' && !historyIssue && !(owner && isSignedOutError(history.error));
+  const historyFailed = history.state === 'error' && !(owner && isSignedOutError(history.error));
   const valueCollected = useProfileIssue('portfolio-value', valueFailed && portfolio.loadable.state === 'error' ? { label: 'Portfolio value', error: portfolio.loadable.error, retry: portfolio.loadable.retry } : null);
   const historyCollected = useProfileIssue('portfolio-history', historyFailed && history.state === 'error' ? { label: 'Portfolio chart', error: history.error, retry: history.retry } : null);
 
   const toggleCollapsed = () => setCollapsed(value => { persistCollapsed(!value); return !value; });
-  // The range only selects the value-history window; with no chart to drive (visitors, history not served) the control would change nothing.
-  const rangeAvailable = history.state !== 'unsupported';
+  const rangeAvailable = points.length > 0;
 
   return (
     <section aria-labelledby="portfolio-value-title" className={cn('flex flex-col gap-3 rounded-lg bg-surface-1 p-4', className)} data-profile-section="portfolio">
-      <div data-portfolio-head className="flex items-start justify-between gap-3">
-        <div className="min-h-19 min-w-0 flex-1">
+      <div data-portfolio-head className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-h-19 min-w-0 grow">
           <h2 id="portfolio-value-title" className="text-xs font-medium text-text-muted">Portfolio value</h2>
           {portfolio.loadable.state === 'loading' ? (
             <Skeleton width={surfaceSpacing(45)} height={surfaceSpacing(10)} label="Loading portfolio value" className="max-w-full" />
@@ -110,17 +110,15 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
           ) : null}
           {partialValue && summary ? <p className="text-xs text-warning">{summary.unpricedAssetCount} {summary.unpricedAssetCount === 1 ? 'coin has' : 'coins have'} no price yet, so this total leaves them out.</p> : null}
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
-            {owner && history.state === 'loading' ? (
+            {history.state === 'loading' ? (
               <Skeleton width={surfaceSpacing(35)} height={surfaceSpacing(4)} label="Loading change" />
-            ) : delta ? (
+            ) : delta && !partial ? (
               <>
                 <MaskedAmount className={cn('inline-flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-num-sm tabular-nums', deltaClass[delta.tone])}>
                   {delta.tone === 'gain' ? <ArrowUpRight aria-hidden="true" className="size-3" /> : delta.tone === 'loss' ? <ArrowDownRight aria-hidden="true" className="size-3" /> : null}{formatCompactUsd(delta.absRaw, { raw: true, decimals, signed: true })}{delta.pct !== null ? ` (${formatPercent(delta.pct)})` : ''}
                 </MaskedAmount>
                 <span className="text-xs text-text-faint">{range}</span>
               </>
-            ) : history.state === 'ready' && summary ? (
-              <span className="text-xs text-text-faint">No change yet</span>
             ) : null}
           </div>
         </div>
@@ -165,12 +163,13 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
           <div data-portfolio-chart-loading className="h-38 md:h-40"><Skeleton variant="block" label="Loading portfolio chart" className="size-full" /></div>
         ) : history.state === 'ready' ? (
           points.length === 0 ? (
-            <EmptyState icon={ChartNoAxesCombined} title="No history yet" body="The chart fills in once this wallet holds coins." className="p-4" />
+            <p className="py-4 text-center text-sm text-text-muted">No trades yet.</p>
           ) : (
-            <PortfolioChart points={points} tone={delta?.tone ?? 'flat'} height={launchpadGeometry.chart.portfolioCompactHeight} />
+            <>
+              <PortfolioChart points={points} tone={partial ? 'flat' : delta?.tone ?? 'flat'} height={launchpadGeometry.chart.portfolioCompactHeight} />
+              {partial ? <p className="text-xs text-warning">Some prices are missing. The chart includes priced coins only.</p> : null}
+            </>
           )
-        ) : historyIssue ? (
-          <PortfolioIssueState issue={historyIssue} variant="inline" />
         ) : history.state === 'unsupported' ? (
           <div className="flex items-center justify-center rounded-md bg-surface-1 px-4 text-center">
             <UnavailableState variant="inline" title="Portfolio chart" operation={history.operation} status={history.status} notServed={history.notServed} message={history.message} />

@@ -71,10 +71,14 @@
     "60009": "86d442245dffb03eb894d1a4d287080b358a5840922283d624d6ec79748941fc",
     "150011": "ad6a590075e84a8203ad9b84d00af2b34bb52cbeaa2adb35e0a668de576fbdef",
     "150012": "05c491239700343c8d1537a4c8bed633b95b583ec9ea4fea7bd3b8da4f12d8c9",
-    "440002": "b3ed93b16f9017be9377163ce90ced0ead1a8335b82144af893f1718d90e764f"
+    "440002": "b3ed93b16f9017be9377163ce90ced0ead1a8335b82144af893f1718d90e764f",
+    "60010": "bfcd5684fd94db9bd7197a5d830d9bb433c6196b9b17c28908e8d257bc527eab",
+    "60011": "ab79d4879d07329ef3d022dc707e7dfb812c2f7d3745855373cfa30e7a9d6e37",
+    "180002": "80f30486d5392aa3e9e6402078e87f9f34380090173c7b38953ce16e5383d508",
+    "180003": "88be9597f83806d5b871257e7ed6a055acec4e1e67345a401267df9a7e64e930"
   },
   "sources": {
-    "sdk/launchpad/shared/db/production/migrations.go": "d69a30214587c761bdc7bdf91c47319a5b136373ba30932e984ea26a0c979786",
+    "sdk/launchpad/shared/db/production/migrations.go": "62e1662fa194e9d4bbfc8ae814489093e10bc2e8073e3835acc87f586e4b96cc",
     "services/launchpad/indexer/migrations/00001_init.sql": "ffaf548735e78a048f0e1de31b5e75dd2e684a5f6d968098bc5871706e39cbf5",
     "services/launchpad/indexer/migrations/00002_airdrop_claims.sql": "c1564eedaf42b200012365d15fd3013608d9cde146fb03e53ca8e514dec7f683",
     "services/launchpad/trading-charts/migrations/00001_init.sql": "263cc538d908e8cc1b96ace9e4bf67d375bafc7d3bbbaa8824a5f6b0bdc5a1ed",
@@ -154,7 +158,11 @@
     "migrations/60009.sql": "86d442245dffb03eb894d1a4d287080b358a5840922283d624d6ec79748941fc",
     "migrations/150011.sql": "ad6a590075e84a8203ad9b84d00af2b34bb52cbeaa2adb35e0a668de576fbdef",
     "migrations/150012.sql": "05c491239700343c8d1537a4c8bed633b95b583ec9ea4fea7bd3b8da4f12d8c9",
-    "migrations/440002.sql": "b3ed93b16f9017be9377163ce90ced0ead1a8335b82144af893f1718d90e764f"
+    "migrations/440002.sql": "b3ed93b16f9017be9377163ce90ced0ead1a8335b82144af893f1718d90e764f",
+    "migrations/60010.sql": "bfcd5684fd94db9bd7197a5d830d9bb433c6196b9b17c28908e8d257bc527eab",
+    "migrations/60011.sql": "ab79d4879d07329ef3d022dc707e7dfb812c2f7d3745855373cfa30e7a9d6e37",
+    "migrations/180002.sql": "80f30486d5392aa3e9e6402078e87f9f34380090173c7b38953ce16e5383d508",
+    "migrations/180003.sql": "88be9597f83806d5b871257e7ed6a055acec4e1e67345a401267df9a7e64e930"
   },
   "objects": {
     "api_stream.append_candle": {
@@ -3184,6 +3192,54 @@
       ],
       "source": "migrations/180000.sql"
     },
+    "pnl.l18_batch_items": {
+      "kind": "table",
+      "columns": [
+        "item_id",
+        "batch",
+        "position",
+        "programme",
+        "period",
+        "wallet",
+        "raw",
+        "paid_tx",
+        "receipt_identity"
+      ],
+      "source": "migrations/180002.sql"
+    },
+    "pnl.l18_batch_members": {
+      "kind": "table",
+      "columns": [
+        "award_id",
+        "item_id",
+        "raw"
+      ],
+      "source": "migrations/180002.sql"
+    },
+    "pnl.l18_batch_sends": {
+      "kind": "table",
+      "columns": [
+        "tx_hash",
+        "batch",
+        "nonce",
+        "submitted_at",
+        "result"
+      ],
+      "source": "migrations/180002.sql"
+    },
+    "pnl.l18_batches": {
+      "kind": "table",
+      "columns": [
+        "digest",
+        "contract",
+        "signer",
+        "chain_id",
+        "created_at",
+        "settled_at",
+        "reason"
+      ],
+      "source": "migrations/180002.sql"
+    },
     "pnl.l18_bindings": {
       "kind": "table",
       "columns": [
@@ -3261,6 +3317,16 @@
         "created_at"
       ],
       "source": "migrations/180001.sql"
+    },
+    "pnl.l18_dispatch": {
+      "kind": "table",
+      "columns": [
+        "singleton",
+        "reason",
+        "retry_at",
+        "deferred"
+      ],
+      "source": "migrations/180002.sql"
     },
     "pnl.l18_entries": {
       "kind": "table",

@@ -144,6 +144,10 @@ func (f *OperatorFeed) RunOnce(ctx context.Context) (err error) {
 // ReconcilePage rotates past unresolved attempts so one missing receipt cannot
 // starve later awards. Each award has its own transaction and timeout.
 func (s *SettlementService) ReconcilePage(ctx context.Context, after string) (string, error) {
+	// The legacy path trusts a direct transfer. RewardPayout also requires Paid.
+	if s.ledger.contractLane {
+		return after, nil
+	}
 	tx, e := s.ledger.begin(ctx)
 	if e != nil {
 		return after, e
@@ -191,6 +195,9 @@ func (s *SettlementService) ReconcilePage(ctx context.Context, after string) (st
 }
 
 type PayoutSummary struct {
+	PayoutDueAt      int64      `json:"payoutDueAt,omitempty"`
+	AccruedRaw       string     `json:"accruedRaw"`
+	LastPaidTx       string     `json:"lastPaidTx,omitempty"`
 	FundedRaw        string     `json:"fundedRaw"`
 	PendingReviewRaw string     `json:"pendingReviewRaw"`
 	PaidRaw          string     `json:"paidRaw"`
@@ -202,13 +209,42 @@ type PayoutSummary struct {
 // most recent ledger payout. The scope includes all pages for this wallet.
 func (l *Ledger) summary(ctx context.Context, tx pgx.Tx, who, kind, campaign string) (PayoutSummary, error) {
 	v := PayoutSummary{Settlement: RewardSettlementCapability()}
-	e := tx.QueryRow(ctx, `SELECT
- COALESCE(sum(a.payable) FILTER (WHERE a.status='funded'),0)::text,
- COALESCE(sum(a.payable) FILTER (WHERE a.status IN ('pending_review','pending_investigation')),0)::text,
- COALESCE(sum(a.payable) FILTER (WHERE a.status='paid'),0)::text,
- (array_agg(a.payable::text ORDER BY e.sequence DESC) FILTER (WHERE e.sequence IS NOT NULL AND a.status='paid'))[1]
+	e := tx.QueryRow(ctx, `WITH wallet AS MATERIALIZED (
+ SELECT a.status,a.eligible,a.payable,a.day,e.sequence,e.provenance
  FROM l18_awards a LEFT JOIN l18_entries e ON e.identity=a.identity AND e.credit_account='settled:'||a.beneficiary
- WHERE a.beneficiary=$1 AND a.kind=$2 AND ($3='' OR a.program=$3) AND a.asset=$4`, who, kind, campaign, USDL).Scan(&v.FundedRaw, &v.PendingReviewRaw, &v.PaidRaw, &v.LastPaidRaw)
+ WHERE a.beneficiary=$1 AND a.kind=$2 AND ($3='' OR a.program=$3) AND a.asset=$4
+ ), last_payment AS (
+ SELECT sum(payable)::text AS raw,split_part(provenance,':',2) AS hash FROM wallet
+ WHERE sequence IS NOT NULL AND status='paid' GROUP BY provenance ORDER BY max(sequence) DESC LIMIT 1
+ )
+ SELECT COALESCE(sum(eligible),0)::text,
+ COALESCE(sum(payable) FILTER (WHERE status='funded'),0)::text,
+ COALESCE(sum(payable) FILTER (WHERE status IN ('pending_review','pending_investigation')),0)::text,
+ COALESCE(sum(payable) FILTER (WHERE status='paid'),0)::text,
+ (SELECT raw FROM last_payment), COALESCE((SELECT hash FROM last_payment),''),
+ COALESCE((min(day) FILTER (WHERE status='funded' AND payable>0) - date '1970-01-01' + 1)::bigint * 86400,0)
+ FROM wallet`, who, kind, campaign, USDL).Scan(&v.AccruedRaw, &v.FundedRaw, &v.PendingReviewRaw, &v.PaidRaw, &v.LastPaidRaw, &v.LastPaidTx, &v.PayoutDueAt)
+	if e != nil {
+		return v, e
+	}
+	if !l.dispatch {
+		v.PayoutDueAt = 0
+	}
+	if l.contractLane && !l.dispatch {
+		v.Settlement = Capability{Reason: payoutPaused, Strategy: payoutAdapter, DeploymentVersion: ManifestDigest}
+		return v, nil
+	}
+	if l.dispatch {
+		var reason string
+		if e = tx.QueryRow(ctx, "SELECT reason FROM l18_dispatch WHERE singleton").Scan(&reason); e != nil {
+			return v, e
+		}
+		if reason != "" && reason != payoutEmpty && reason != payoutLimited {
+			reason = payoutPaused
+		}
+		v.Settlement = Capability{Available: reason == "", Strategy: payoutAdapter, Reason: reason, DeploymentVersion: ManifestDigest}
+		return v, nil
+	}
 	if active := l.admitted.Load(); active != nil && (*active)[campaign] {
 		v.Settlement = Capability{Available: true, Strategy: "operator", DeploymentVersion: ManifestDigest}
 	}

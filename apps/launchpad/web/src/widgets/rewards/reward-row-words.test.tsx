@@ -165,3 +165,20 @@ test('recent claims sit outside the amounts row with newest transaction first', 
   expect(html.indexOf('/tx/'+last)).toBeGreaterThan(0);
   expect(html.indexOf('/tx/'+first)).toBeGreaterThan(html.indexOf('/tx/'+last));
 });
+
+test('automatic rewards keep accrued, payable and paid separate and link only the verified transaction', async () => {
+  const { PayoutDetails } = await import('./payout-summary');
+  const lastPaidTx = '0x' + 'b'.repeat(64);
+  const amounts = { fundedRaw: '2000000', paidRaw: '1000001', pendingReviewRaw: '0', lastPaidRaw: '1000001', lastPaidTx };
+  for (const accrued of [{ accruedRaw: '3000001' }, { eligibleRaw: '3000001' }]) {
+    for (const reason of ['paused', 'waiting for funding', '']) {
+      const html = renderToString(<PayoutDetails summary={{ ...amounts, ...accrued, settlement: { available: !reason, reason } }} />);
+      expect(bodyText(html)).toMatch(/Accrued\s+3.000001 USDL.*Payable\s+2 USDL.*Paid\s+1.000001 USDL/);
+      expect(html.toLowerCase()).toContain(reason || 'automatically');
+      expect(html).toContain('/tx/' + lastPaidTx);
+      expect(html).not.toContain('<button');
+    }
+  }
+  const invalid = renderToString(<PayoutDetails summary={{ ...amounts, lastPaidTx: 'invalid', settlement: { available: true } }} />);
+  expect(invalid).not.toContain('<a ');
+});

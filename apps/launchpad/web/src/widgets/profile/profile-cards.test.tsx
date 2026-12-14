@@ -35,10 +35,10 @@ vi.mock('./portfolio-transport', async original => {
       loadable: { state: 'ready', data: { decimals: 6, quoteAsset: 'USDL', data: { positions: [], summary: summary() } } },
     }),
     useValueHistory: () => fixture.history === 'ready'
-      ? { state: 'ready', data: { data: { items: [
+      ? { state: 'ready', data: { items: [
         { time: '2026-12-10T00:00:00Z', completeValueUsdlRaw: '1700000000', pricedSubtotalUsdlRaw: '1700000000' },
         { time: '2026-12-11T00:00:00Z', completeValueUsdlRaw: '1843410000', pricedSubtotalUsdlRaw: '1843410000' },
-      ] } } }
+      ] } }
       : { state: 'unsupported', operation: 'GET /v3/wallets/{wallet}/portfolio/history', status: 404, notServed: true, message: 'Not served' },
   };
 });

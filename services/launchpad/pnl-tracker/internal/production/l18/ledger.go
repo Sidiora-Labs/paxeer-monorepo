@@ -65,6 +65,8 @@ type payoutBatch struct {
 }
 
 type Ledger struct {
+	contractLane    bool
+	dispatch        bool
 	batch           *payoutBatch // Only set on a short-lived copy owned by RunOnce.
 	admitted        *atomic.Pointer[map[string]bool]
 	pool            *pgxpool.Pool
