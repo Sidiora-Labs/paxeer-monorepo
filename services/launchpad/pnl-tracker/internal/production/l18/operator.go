@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -17,7 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// OperatorBatch is an operator-owned, read-only mount. Only hashes cross this
+// OperatorBatch is an operator-owned, read-only document. Only hashes cross this
 // boundary. The custody signer retains the signed transactions and keys.
 type OperatorBatch struct {
 	Funding []Funding `json:"funding"`
@@ -31,6 +32,7 @@ type OperatorBatch struct {
 
 type OperatorFeed struct {
 	path     string
+	document []byte
 	actor    Actor
 	applied  [32]byte
 	previous os.FileInfo
@@ -38,8 +40,27 @@ type OperatorFeed struct {
 }
 
 func (s *SettlementService) OperatorFeed(path, operator, retryOperator string) (*OperatorFeed, error) {
+	if !filepath.IsAbs(path) {
+		return nil, ErrInvalid
+	}
+	return s.newFeed(path, operator, retryOperator)
+}
+
+func (s *SettlementService) DocumentFeed(raw []byte, operator, retryOperator string) (*OperatorFeed, error) {
+	if _, err := decodeBatch(raw); err != nil {
+		return nil, err
+	}
+	feed, err := s.newFeed("", operator, retryOperator)
+	if err != nil {
+		return nil, err
+	}
+	feed.document = bytes.Clone(raw)
+	return feed, nil
+}
+
+func (s *SettlementService) newFeed(path, operator, retryOperator string) (*OperatorFeed, error) {
 	who, e := wallet(operator)
-	if e != nil || !filepath.IsAbs(path) || (retryOperator != "" && retryOperator != who) {
+	if e != nil || (retryOperator != "" && retryOperator != who) {
 		return nil, ErrInvalid
 	}
 	return &OperatorFeed{path: path, actor: Actor{Wallet: who, Roles: map[string]bool{"reward-settlement": true, "reward-retry": retryOperator == who}}, service: s}, nil
@@ -54,6 +75,12 @@ func (f *OperatorFeed) RunOnce(ctx context.Context) (err error) {
 		}
 	}()
 
+	if f.document != nil {
+		if f.applied != ([32]byte{}) {
+			return nil
+		}
+		return f.apply(ctx, f.document)
+	}
 	// A FIFO must never block settlement of earlier attempts.
 	file, e := os.OpenFile(f.path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if e != nil {
@@ -67,7 +94,7 @@ func (f *OperatorFeed) RunOnce(ctx context.Context) (err error) {
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 {
 		return ErrUnauthorized
 	}
-	const limit = 1 << 20
+
 	if info.Size() > limit {
 		return ErrInvalid
 	}
@@ -79,23 +106,81 @@ func (f *OperatorFeed) RunOnce(ctx context.Context) (err error) {
 		return e
 	}
 	f.previous = info
-	digest := sha256.Sum256(raw)
-	if digest == f.applied {
-		return nil
-	}
+	return f.apply(ctx, raw)
+}
+
+const limit = 1 << 20
+
+func decodeBatch(raw []byte) (*OperatorBatch, error) {
 	var batch *OperatorBatch
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
 	if len(raw) > limit || !utf8.Valid(raw) || d.Decode(&batch) != nil || batch == nil || d.Decode(new(any)) != io.EOF || len(batch.Funding)+len(batch.Intents) > 64 {
-		return ErrInvalid
+		return nil, ErrInvalid
+	}
+	return batch, nil
+}
+
+// A split reserves the original proof in the inbox and stores one distinct
+// allocation per programme. Only the aggregate can match the chain receipt.
+func (f *OperatorFeed) verifySplit(ctx context.Context, group []Funding) error {
+	transfer := group[0]
+	first, err := f.service.authority.Program(transfer.Program, transfer.Version)
+	if err != nil {
+		return err
+	}
+	total := new(big.Int)
+	seen := make(map[[2]string]bool, len(group))
+	for _, part := range group {
+		id := [2]string{part.Program, part.Version}
+		n, err := amount(part.FundedRaw)
+		if err != nil || n.Sign() == 0 || seen[id] {
+			return ErrInvalid
+		}
+		seen[id] = true
+		p, err := f.service.authority.Program(part.Program, part.Version)
+		if err != nil {
+			return err
+		}
+		if part.Day != transfer.Day || part.Treasury != transfer.Treasury || part.Asset != transfer.Asset || part.Adapter != transfer.Adapter ||
+			p.Custody != first.Custody || p.AdapterCodeHash != first.AdapterCodeHash || !p.matchesFunding(part) {
+			return ErrConflict
+		}
+		total.Add(total, n)
+	}
+	transfer.FundedRaw = total.String()
+	return f.service.ledger.verifyFunding(ctx, &transfer)
+}
+
+func (f *OperatorFeed) apply(ctx context.Context, raw []byte) error {
+	digest := sha256.Sum256(raw)
+	if digest == f.applied {
+		return nil
+	}
+	batch, e := decodeBatch(raw)
+	if e != nil {
+		return e
 	}
 	// Verify proofs before taking locks. Commit the whole file together so
 	// an invalid later record can never leave a prepared payout behind.
 	active := make(map[string]bool)
 	verified := make(map[Funding]bool, len(batch.Funding))
+	groups := map[string][]Funding{}
+	for _, v := range batch.Funding {
+		groups[v.Proof] = append(groups[v.Proof], v)
+	}
+	for _, group := range groups {
+		if len(group) > 1 {
+			if err := f.verifySplit(ctx, group); err != nil {
+				return fmt.Errorf("split funding: %w", err)
+			}
+		}
+	}
 	for i := range batch.Funding {
 		proof := &batch.Funding[i]
-		if e = f.service.ledger.verifyFunding(ctx, proof); e != nil {
+		if len(groups[proof.Proof]) > 1 {
+			proof.Proof += ":" + fingerprint([]string{proof.Program, proof.Version})
+		} else if e = f.service.ledger.verifyFunding(ctx, proof); e != nil {
 			return fmt.Errorf("funding %d: %w", i, e)
 		}
 		program, err := f.service.authority.Program(proof.Program, proof.Version)
@@ -123,6 +208,13 @@ func (f *OperatorFeed) RunOnce(ctx context.Context) (err error) {
 	ledger.batch = &payoutBatch{tx: tx, verified: verified}
 	service := *f.service
 	service.ledger = &ledger
+	for proof, group := range groups {
+		if len(group) > 1 {
+			if _, e = inbox(ctx, tx, "fund:"+proof, group); e != nil {
+				return e
+			}
+		}
+	}
 	for i, v := range batch.Funding {
 		if e = ledger.Fund(ctx, v); e != nil {
 			return fmt.Errorf("funding %d: %w", i, e)

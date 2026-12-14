@@ -321,3 +321,83 @@ func TestOperatorRejectsWholeBatchAndResumes(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestDocumentFeedRestart(t *testing.T) {
+	ctx := context.Background()
+	fixture, node, service, _ := operatorFixture(t)
+	for _, raw := range []string{"null", "{}{}", "{\"extra\":true}", string([]byte{255}), strings.Repeat(" ", 1<<20) + "{}", `{"funding":[` + strings.Repeat("{},", 64) + "{}]}"} {
+		if _, err := service.DocumentFeed([]byte(raw), actorA, ""); err == nil {
+			t.Fatal("invalid batch accepted")
+		}
+	}
+	fund := funding()
+	p, _ := service.authority.Program(fund.Program, fund.Version)
+	p.ID = "second"
+	service.authority.programs[fingerprint([]string{p.ID, p.Version})] = p
+	node.transfer(fund.Proof, actorA, actorC, 1000000)
+	other := fund
+	other.Program = p.ID
+	restart := func(records ...Funding) error {
+		raw, err := json.Marshal(OperatorBatch{Funding: records})
+		if err != nil {
+			t.Fatal(err)
+		}
+		feed, err := service.DocumentFeed(raw, actorA, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = feed.RunOnce(ctx); err != nil {
+			return err
+		}
+		return feed.RunOnce(ctx)
+	}
+	if restart(fund, other) == nil {
+		t.Fatal("double counted transfer")
+	}
+	fund.FundedRaw = "500000"
+	if restart(fund, fund) == nil {
+		t.Fatal("duplicate allocation accepted")
+	}
+	other.FundedRaw = "500000"
+	other.DailyCapRaw = "1"
+	if restart(fund, other) == nil {
+		t.Fatal("invalid second allocation cap accepted")
+	}
+	other.DailyCapRaw = fund.DailyCapRaw
+	fund.FundedRaw, other.FundedRaw = "600000", "400000"
+	for i := 0; i < 2; i++ {
+		if err := restart(fund, other); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fund.FundedRaw, other.FundedRaw = "700000", "300000"
+	if restart(fund, other) == nil {
+		t.Fatal("changed allocation accepted")
+	}
+	fund.FundedRaw = "1000000"
+	if restart(fund) == nil {
+		t.Fatal("split proof reused")
+	}
+	fund.Day = "2026-10-11"
+	fund.Proof = "0x" + strings.Repeat("b", 64)
+	node.transfer(fund.Proof, actorA, actorC, 1000000)
+	if restart(fund) == nil {
+		t.Fatal("incorrect day accepted")
+	}
+	if got := query(t, fixture.ledger, "SELECT sum(funded)::text FROM l18_funding"); got != "1000000" {
+		t.Fatal(got)
+	}
+	fund.Day = "2026-10-10"
+	fund.Program = "third"
+	p.ID = fund.Program
+	service.authority.programs[fingerprint([]string{p.ID, p.Version})] = p
+	if err := restart(fund); err != nil {
+		t.Fatal(err)
+	}
+	if err := restart(); err != nil {
+		t.Fatal(err)
+	}
+	if got := query(t, fixture.ledger, "SELECT count(*)::text FROM l18_funding"); got != "3" {
+		t.Fatal(got)
+	}
+}

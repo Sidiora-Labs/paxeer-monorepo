@@ -76,7 +76,11 @@ func productionReferralFixture(t *testing.T, inspect ...func(*rpc.Client, intern
 	program := l18.Program{ID: "campaign", Version: "v1", DeploymentID: "fixture", Asset: l18.USDL, ReferralRaw: "1000", CashbackBPS: 100, CashbackStartHeight: "1", AwardCapRaw: "1000000", DailyCapRaw: "1000000", BeneficiaryCapRaw: "1000000"}
 	second := program
 	second.ID = "second"
-	authority, err := l18.NewCanonicalAuthority(pool, "pnl", creator, []l18.Program{program, second})
+	cashback, referral := program, program
+	cashback.ID, cashback.ReferralRaw = "cashback", "0"
+	referral.ID, referral.CashbackBPS, referral.ReferralRaw = "referral", 0, "1000000"
+	referral.CashbackStartHeight = fmt.Sprint(uint64(head.Number) + 1)
+	authority, err := l18.NewCanonicalAuthority(pool, "pnl", creator, []l18.Program{program, second, cashback, referral})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,6 +120,23 @@ func productionReferralFixture(t *testing.T, inspect ...func(*rpc.Client, intern
 	return service, identity, strings.ToLower(chain.Alice), strings.ToLower(chain.Bob)
 }
 
+func splitService(t *testing.T, s *ProductionService, id string, now func() time.Time) *ProductionService {
+	t.Helper()
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		t.Fatal(err)
+	}
+	attr, err := l18.NewAttribution(s.ledger, key, now, id, "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := NewProductionService(s.pool, s.ledger, s.authority, attr, id, "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service
+}
+
 func TestProductionReferralHTTPPersistsCodesConsentAndBinding(t *testing.T) {
 	var logs bytes.Buffer
 	previous := slog.Default()
@@ -141,6 +162,32 @@ func TestProductionReferralHTTPPersistsCodesConsentAndBinding(t *testing.T) {
 		handler(out, r)
 		return out
 	}
+	for _, id := range []string{"cashback", "referral"} {
+		t.Run(id+" alone", func(t *testing.T) {
+			handler, err := NewHTTP([]*ProductionService{splitService(t, s, id, time.Now)}, authenticate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			read := request(handler.Dashboard, "GET", "", "", "", "Bearer owner-access")
+			var got l18.ReferralDashboard
+			if read.Code != 200 || json.Unmarshal(read.Body.Bytes(), &got) != nil || got.Campaign != id {
+				t.Fatal(read.Code)
+			}
+		})
+	}
+	t.Run("one referral and one cashback", func(t *testing.T) {
+		handler, err := NewHTTP([]*ProductionService{splitService(t, s, "cashback", time.Now), splitService(t, s, "referral", time.Now)}, authenticate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		issued := request(handler.IssueCode, "POST", "", "{}", uuid.NewString(), "Bearer owner-access")
+		read := request(handler.Dashboard, "GET", "", "", "", "Bearer owner-access")
+		var got l18.ReferralDashboard
+		t.Logf("issue-code %d dashboard %d", issued.Code, read.Code)
+		if issued.Code != 200 || read.Code != 200 || json.Unmarshal(read.Body.Bytes(), &got) != nil || got.Campaign != "referral" || got.Code == nil {
+			t.Fatal("expected referral code and dashboard")
+		}
+	})
 	codeKey := uuid.NewString()
 	var code l18.ReferralCode
 	for i := 0; i < 2; i++ {

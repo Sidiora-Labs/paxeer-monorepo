@@ -345,3 +345,31 @@ standard base64, file variables contain mounted paths, and SHA-256 variables
 identify the exact decoded or mounted bytes. Native service startup additionally
 resolves credentials, reads certificates, and admits the configured external
 dependencies.
+
+### Portfolio reward funding
+
+A referral-only programme (zero cashback rate) can use the same inclusive
+start and end heights for referrals. Empty bounds remain open. In mixed
+programmes those bounds still apply only to cashback.
+
+Set `PNL_REWARD_OPERATOR` to the authorized wallet. Supply exactly one feed
+when enabling funding. Keep the existing `PNL_REWARD_BATCH_FILE` absolute
+regular file without group or other write access, or omit the path and set
+`PNL_REWARD_BATCH_DOCUMENT` and `PNL_REWARD_BATCH_SHA256` together. Use
+single-line standard padded base64 of UTF-8 JSON and 64 lowercase hex digits
+of SHA-256 over the exact decoded bytes. The limit is 1,048,576 decoded bytes
+and 64 records across funding and intents. Host environment limits may be
+lower. An empty batch is `{"funding":[],"intents":[]}`.
+
+The document is fixed at startup. Replace both settings and restart to
+change it. The settlement job verifies receipts against the committed chain
+before admitting the entire batch in one transaction. Readiness alone does
+not prove admission. A restart verifies the proofs again. Identical records
+are idempotent, new programme days can be added, omitted rows remain in
+the ledger and conflicting reuse fails. Keep active funding in the batch.
+To allocate a single transfer across programmes, repeat the same proof,
+asset, treasury and UTC day with the same custody and distinct programmes.
+Positive fundedRaw allocations must sum exactly to the transfer. The inbox
+reserves the transaction hash for that ordered allocation list. Each funding
+row uses the hash suffixed with a digest of its programme and version.
+Preserve order on replay. Single-programme proofs remain unchanged.

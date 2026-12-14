@@ -43,6 +43,20 @@ type Program struct {
 	BeneficiaryCapRaw   string
 }
 
+// ReferralWindow uses the validated programme bounds for referral-only
+// entries. Mixed programmes retain their cashback-only bounds.
+func (p Program) ReferralWindow() (uint64, uint64) {
+	var start uint64
+	end := ^uint64(0)
+	if p.CashbackBPS == 0 && p.CashbackStartHeight != "" {
+		start, _ = strconv.ParseUint(p.CashbackStartHeight, 10, 64)
+		if p.CashbackEndHeight != "" {
+			end, _ = strconv.ParseUint(p.CashbackEndHeight, 10, 64)
+		}
+	}
+	return start, end
+}
+
 type CanonicalAuthority struct {
 	pool     *pgxpool.Pool
 	schema   string
@@ -176,6 +190,11 @@ func (a *CanonicalAuthority) VerifyAward(ctx context.Context, award Award) error
 	expected := ""
 	switch award.Kind {
 	case sourceReferral:
+		start, end := p.ReferralWindow()
+		height, err := strconv.ParseUint(fill.Position.Height, 10, 64)
+		if err != nil || height < start || height > end {
+			return ErrUnauthorized
+		}
 		if actor != award.Referred || award.Referred == award.Beneficiary {
 			return ErrUnauthorized
 		}
@@ -265,6 +284,11 @@ func (a *CanonicalAuthority) verifyPayoutDeployment(ctx context.Context, p Progr
 	}
 	return nil
 }
+
+func (p Program) matchesFunding(f Funding) bool {
+	return f.Asset == p.Asset && f.Treasury == p.Treasury && f.Adapter == p.Adapter && f.DailyCapRaw == p.DailyCapRaw && f.BeneficiaryCapRaw == p.BeneficiaryCapRaw
+}
+
 func (a *CanonicalAuthority) VerifyFunding(ctx context.Context, f Funding) error {
 	p, e := a.Program(f.Program, f.Version)
 	if e != nil {
@@ -273,7 +297,7 @@ func (a *CanonicalAuthority) VerifyFunding(ctx context.Context, f Funding) error
 	if !address.MatchString(p.Custody) || !address.MatchString(p.Treasury) || !hash.MatchString(p.AdapterCodeHash) || !identifier.MatchString(p.Adapter) {
 		return fmt.Errorf("%w: no admitted funded payout deployment", ErrUnavailable)
 	}
-	if f.Asset != p.Asset || f.Treasury != p.Treasury || f.Adapter != p.Adapter || f.DailyCapRaw != p.DailyCapRaw || f.BeneficiaryCapRaw != p.BeneficiaryCapRaw {
+	if !p.matchesFunding(f) {
 		return ErrUnauthorized
 	}
 	b, e := a.creator.checkpoint(ctx)

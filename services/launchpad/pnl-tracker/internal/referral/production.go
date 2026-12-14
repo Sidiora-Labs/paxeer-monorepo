@@ -177,6 +177,26 @@ func (h HTTP) service(r *http.Request) (*ProductionService, error) {
 			return service, nil
 		}
 	}
+	// The web omits selectors. A cashback-only entry is not a second referral campaign.
+	if len(q) == 0 && len(h.Services) > 1 {
+		var selected *ProductionService
+		for _, candidate := range h.Services {
+			program, err := candidate.authority.Program(candidate.campaign, candidate.version)
+			if err != nil {
+				return nil, err
+			}
+			if program.ReferralRaw == "0" {
+				continue
+			}
+			if selected != nil {
+				return nil, l18.ErrUnavailable
+			}
+			selected = candidate
+		}
+		if selected != nil {
+			return selected, nil
+		}
+	}
 	service := h.Services[q.Get("campaign")+":"+q.Get("policyVersion")]
 	if service == nil {
 		return nil, l18.ErrUnavailable
@@ -347,7 +367,16 @@ func referralError(w http.ResponseWriter, e error) {
 }
 
 func (s *ProductionService) RunOnce(ctx context.Context) error {
-	rows, e := s.pool.Query(ctx, `SELECT b.beneficiary,f.payload->'position'->>'transactionHash',f.payload->'position'->>'logIndex' FROM pnl.l18_bindings b JOIN LATERAL (SELECT payload FROM indexer.indexer_accounting_fills_v1 WHERE payload->'attribution'->>'trader'=b.beneficiary AND (payload->>'blockTimestampSeconds')::bigint>=b.consent_at ORDER BY (payload->'position'->>'height')::bigint,(payload->'position'->>'transactionIndex')::bigint,(payload->'position'->>'logIndex')::bigint LIMIT 1) f ON true WHERE b.campaign=$1 AND b.policy_version=$2 AND b.attribution='referred' AND (SELECT consent FROM pnl.l18_referral_consents c WHERE c.campaign=b.campaign AND c.beneficiary=b.beneficiary ORDER BY revision DESC LIMIT 1)=true AND NOT EXISTS(SELECT 1 FROM pnl.l18_awards a WHERE a.program=b.campaign AND a.version=b.policy_version AND a.referred=b.beneficiary AND a.kind='referral') ORDER BY b.beneficiary LIMIT 32`, s.campaign, s.version)
+	program, e := s.authority.Program(s.campaign, s.version)
+	if e != nil {
+		return e
+	}
+	start, end := program.ReferralWindow()
+	rows, e := s.pool.Query(ctx, `SELECT b.beneficiary,f.payload->'position'->>'transactionHash',f.payload->'position'->>'logIndex' FROM pnl.l18_bindings b JOIN LATERAL (SELECT payload FROM indexer.indexer_accounting_fills_v1 WHERE payload->'attribution'->>'trader'=b.beneficiary AND (payload->>'blockTimestampSeconds')::bigint>=b.consent_at
+ AND (payload->'position'->>'height')::numeric BETWEEN $3::numeric AND $4::numeric
+ AND payload->'provenance'->>'deploymentId'=$5
+ AND payload->'attribution'->>'quality' IN ('exact_receipt','qualified_calldata')
+ ORDER BY (payload->'position'->>'height')::bigint,(payload->'position'->>'transactionIndex')::bigint,(payload->'position'->>'logIndex')::bigint LIMIT 1) f ON true WHERE b.campaign=$1 AND b.policy_version=$2 AND b.attribution='referred' AND (SELECT consent FROM pnl.l18_referral_consents c WHERE c.campaign=b.campaign AND c.beneficiary=b.beneficiary ORDER BY revision DESC LIMIT 1)=true AND NOT EXISTS(SELECT 1 FROM pnl.l18_awards a WHERE a.program=b.campaign AND a.version=b.policy_version AND a.referred=b.beneficiary AND a.kind='referral') ORDER BY b.beneficiary LIMIT 32`, s.campaign, s.version, strconv.FormatUint(start, 10), strconv.FormatUint(end, 10), program.DeploymentID)
 	if e != nil {
 		return e
 	}

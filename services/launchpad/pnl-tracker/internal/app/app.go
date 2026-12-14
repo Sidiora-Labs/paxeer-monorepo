@@ -1002,7 +1002,12 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 		return nil, err
 	}
 	var operator *l18.OperatorFeed
-	if path := os.Getenv("PNL_REWARD_BATCH_FILE"); path != "" {
+	if cfg.RewardBatchBytes != nil {
+		operator, err = settlement.DocumentFeed(cfg.RewardBatchBytes, os.Getenv("PNL_REWARD_OPERATOR"), os.Getenv("PNL_REWARD_RETRY_OPERATOR"))
+		if err != nil {
+			return nil, err
+		}
+	} else if path := cfg.RewardBatchFile; path != "" {
 		operator, err = settlement.OperatorFeed(path, os.Getenv("PNL_REWARD_OPERATOR"), os.Getenv("PNL_REWARD_RETRY_OPERATOR"))
 		if err != nil {
 			return nil, err

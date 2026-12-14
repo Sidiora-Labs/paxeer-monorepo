@@ -6345,7 +6345,7 @@
       "payload",
       "revision"
     ],
-    "sha256": "266aa8445405a7f26f676b471de320da440af85e79e11e232334805fe53f714e"
+    "sha256": "10102f05c87a4cbc9393097558e478c3e023a46699f9f1940865a1b693fbfe8f"
   },
   {
     "id": "internal/referral/production.go:ProductionService.CashbackRunOnce:1",
