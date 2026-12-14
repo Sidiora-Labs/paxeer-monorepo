@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY "indexer_token_movements_from_order" ON "indexer"."indexer_token_transfers" ("chain_id", "from_address", "height", "transaction_index", "log_index");
