@@ -3,6 +3,8 @@ import { surfaceSpacing } from '@/app/presentation-tokens';
 import type { ReactNode } from 'react';
 import { BookOpen, Coins, PieChart, Send, Wallet } from 'lucide-react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useAccountSession } from '@/widgets/profile/use-account-session';
 import { useAccount, useBalance } from 'wagmi';
 import { USDL_ADDRESS, useReadErc20Balance } from '@/core/network/contracts';
 import { safeExternalDestination } from '@/core/app-foundation/navigation';
@@ -52,6 +54,9 @@ function ConnectedBalances({ account }: { account: `0x${string}` }) {
 /** USDL and PAX wallet balances plus the signed-in portfolio value; nothing while no wallet is connected. */
 export function BalancesCluster() {
   const { address } = useAccount();
+  const { session } = useAccountSession();
+  const pathname = usePathname();
+  if (pathname === '/terminal/portfolio' && session?.session.wallet.toLowerCase() !== address?.toLowerCase()) return null;
   if (!address) return <span className="shrink-0 text-xs text-text-faint">No wallet connected</span>;
   return <ConnectedBalances account={address} />;
 }
