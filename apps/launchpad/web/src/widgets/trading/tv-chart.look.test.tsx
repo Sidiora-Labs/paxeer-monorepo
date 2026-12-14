@@ -96,7 +96,7 @@ const AppProviders = (await import('@/ui/providers/app-providers')).default;
 const { MarketClientProvider } = await import('@/page-modules/token/market-session-context');
 const { surfaceColor } = await import('@/core/app-foundation/surface-color');
 const { setColorMode } = await import('@/core/app-foundation/color-mode');
-const { default: TvChart, chartCssProperties } = await import('./tv-chart');
+const { default: TvChart, chartCssProperties, CoinChartHost } = await import('./tv-chart');
 const { CHART_DEFAULT_HEIGHT, CHART_MAX_HEIGHT, CHART_MIN_HEIGHT, defaultChartSettings, updateChartSettings } = await import('@/widgets/coin/use-chart-settings');
 
 vi.mock('@/core/market/use-pool-snapshot', () => ({
@@ -264,6 +264,32 @@ function mockCandleHistory({ holdOpening = false, refuseOpening = false } = {}) 
 }
 
 describe('chart frame ownership', () => {
+  it('keeps the original layout canvas and frame when the pending market arrives', async () => {
+    window.TradingView = { widget: RecordingWidget };
+    const client = new SdkClient({ apiOrigin: origin, identityOrigin: origin, mediaOrigin: origin, streamOrigin: stream, approvedStreamOrigins: [stream], production: false });
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const render = (pending: boolean) => act(() => {
+      root!.render(
+        <AppProviders><MarketClientProvider client={client}>
+          <CoinChartHost grid="grid">
+            {pending ? <div>Loading</div> : <TvChart poolAddress={pool} />}
+          </CoinChartHost>
+        </MarketClientProvider></AppProviders>
+      );
+    });
+    render(true);
+    const canvas = host.querySelector('[data-chart-canvas]')!;
+    const frame = canvas.querySelector('iframe');
+    expect(frame).toBeTruthy();
+    render(false);
+    expect(canvas.getAttribute('data-chart-widgets')).toBe('1');
+    expect(host.querySelector('[data-chart-canvas]')).toBe(canvas);
+    expect(canvas.querySelector('iframe')).toBe(frame);
+    expect(host.querySelectorAll('iframe')).toHaveLength(1);
+  });
+
   it('ignores a late ready from the first widget and accepts either signal only once for the second', async () => {
     const { widget, renderPool } = await mountChart({ ready: false });
     const canvas = widget.frame.parentElement!;

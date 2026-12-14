@@ -27,10 +27,24 @@ import type { InitialPoolStreams } from '@/core/clients/livestream-api';
 import type { InitialChainRevenue } from '@/widgets/holder-rewards/chain-revenue-reader';
 import TradePanel from './trade-panel';
 import LiveStream from './live-stream';
-const TvChart = dynamic(() => import('./tv-chart'), { ssr: false, loading: PriceChartSkeleton });
+import TvChart, { ChartLoading, CoinChartHost } from './tv-chart';
+import { CHART_DEFAULT_HEIGHT } from '@/widgets/coin/use-chart-settings';
+
+// Allow room for the wrapped valuation row and its reconnect action. Long
+// names and translated controls can still expand the card.
+const chartCardClass = 'flex min-w-0 flex-col overflow-hidden rounded-lg border border-surface-3 bg-surface-1';
+const headerSpace = 'min-h-68 sm:min-h-44 lg:min-h-40';
+const toolbarSpace = 'min-h-26 sm:min-h-16';
 
 function PriceChartSkeleton() {
-  return <Skeleton variant="block" className="h-[calc(var(--sl-space)*164)] lg:h-[calc(var(--sl-space)*150)]" label="price chart" />;
+  return (
+    <>
+      <div aria-hidden className={toolbarSpace} />
+      <div className="relative w-full" style={{ height: CHART_DEFAULT_HEIGHT }}>
+        <ChartLoading />
+      </div>
+    </>
+  );
 }
 
 function TradePanelSkeleton() {
@@ -52,6 +66,10 @@ const gridClass = [
  */
 const calloutColumnClass = 'xl:flex xl:max-h-[calc(100dvh-var(--shell-top))] xl:flex-col xl:overflow-y-auto';
 
+export function CoinChartLayout({ children }: { children: ReactNode }) {
+  return <CoinChartHost grid={gridClass}>{children}</CoinChartHost>;
+}
+
 /** The coin route keeps its market sections in place while the server resolves the address. */
 export function TokenMarketLoading({ launch }: { launch?: ReturnType<typeof useLaunchReceipt> } = {}) {
   return (
@@ -62,11 +80,13 @@ export function TokenMarketLoading({ launch }: { launch?: ReturnType<typeof useL
           <Skeleton variant="rows" rows={4} label="hot callouts" />
         </aside>
         <div className="flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-start-1 xl:col-start-2">
-          <header className="flex min-h-18 items-center gap-3 rounded-md bg-surface-1 p-3">
-            <Skeleton variant="block" width={surfaceSpacing(16)} height={surfaceSpacing(16)} label="coin image" />
-            <div className="flex min-w-0 flex-1 flex-col gap-2 [&>*]:max-w-full"><Skeleton variant="text" width={surfaceSpacing(40)} /><Skeleton variant="text" width={surfaceSpacing(60)} /></div>
-          </header>
-          {launch ? <Skeleton variant="block" className="h-48 lg:h-[calc(var(--sl-space)*150)]" label="price chart" /> : <PriceChartSkeleton />}
+          <div className={chartCardClass}>
+            <header className={`${headerSpace} flex items-start gap-3 p-3`}>
+              <Skeleton variant="block" width={surfaceSpacing(16)} height={surfaceSpacing(16)} label="coin image" />
+              <div className="flex min-w-0 flex-1 flex-col gap-2 [&>*]:max-w-full"><Skeleton variant="text" width={surfaceSpacing(40)} /><Skeleton variant="text" width={surfaceSpacing(60)} /></div>
+            </header>
+            {launch ? <Skeleton variant="block" className="h-48 lg:h-[calc(var(--sl-space)*150)]" label="price chart" /> : <PriceChartSkeleton />}
+          </div>
         </div>
         <aside aria-label="Loading trade and coin details" className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 lg:gap-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 xl:col-start-3">
           <div className={launch ? "min-w-0" : "hidden min-w-0 lg:block"}><TradePanelSkeleton /></div>
@@ -256,7 +276,9 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
         </aside>
         <div className="flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-start-1 xl:col-start-2">
           <div data-coin-chart-card className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-surface-3 bg-surface-1">
-            <PremiumErrorBoundary area="Token header"><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></PremiumErrorBoundary>
+            <PremiumErrorBoundary area="Token header">
+              <div className={headerSpace}><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></div>
+            </PremiumErrorBoundary>
             <PremiumErrorBoundary area="TvChart">
               <Suspense fallback={<PriceChartSkeleton />}>
                 {marketPool ? <TvChart poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
