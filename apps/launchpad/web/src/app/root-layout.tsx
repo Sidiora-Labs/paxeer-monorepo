@@ -61,7 +61,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     history: pnlApiUrl('/v2/me/portfolio/history'),
     links: gatewayUrl('/v2/me/wallet-links'),
     rewards: pnlApiUrl('/v2/me/rewards?limit=50'),
-  }) : '';
+  }, connection?.connector.id) : '';
 
   return (
     <html lang="en" data-color-mode={defaultMode} data-color-mode-default={defaultMode} suppressHydrationWarning>

@@ -229,7 +229,9 @@ it.each(['same', 'other', 'empty', 'error'])('publishes reads before a delayed %
   await mount(false);
   const original = accountSession();
   expect(original?.session.wallet).toBe(wallet);
-  expect(document.querySelector('[data-account-avatar]')).toBeTruthy();
+  expect(document.querySelector('[data-account-avatar]')).toBeNull();
+  expect(document.querySelector('[data-balance-pair]')).toBeNull();
+  expect(document.querySelector('[aria-label="Restoring account"]')).toBeTruthy();
   expect(document.querySelector('output')?.dataset.waiting).toBe('true');
   await expect(watchlistPage()).resolves.toMatchObject({ data: { items: [] } });
   await act(async () => { release(); await new Promise(resolve => setTimeout(resolve, outcome === 'error' ? 1500 : 100)); });
@@ -248,6 +250,18 @@ it.each(['same', 'other', 'empty', 'error'])('publishes reads before a delayed %
   }
   expect(calls).toEqual(['/v2/auth/sessions:refresh', '/v1/me/watchlist']);
   expect(sign).not.toHaveBeenCalled();
+});
+
+it.each([wallet, other])('only reveals a matching injected hint before hydration (%s)', async selected => {
+  cookies();
+  vi.stubGlobal('ethereum', provider);
+  accounts = async () => [selected];
+  vi.stubGlobal('fetch', async () => reply());
+  const flight = beginRecovery(wallet, undefined, 'injected');
+  await flight.result;
+  expect(document.documentElement.hasAttribute('data-wallet-matched')).toBe(selected === wallet);
+  flight.cancel();
+  expect(document.documentElement.hasAttribute('data-wallet-matched')).toBe(false);
 });
 
 const routes = {

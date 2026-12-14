@@ -1,17 +1,15 @@
 'use client';
 import { useAccountSession } from '@/widgets/profile/use-account-session';
 import { UserRound } from 'lucide-react';
-import { useAccount } from 'wagmi';
 import { SignedOutState } from '@/ui/shared/signed-out-state';
 import { Skeleton } from '@/ui/primitives';
 import ProfileLayout, { ownerCardSizes } from '@/widgets/profile/profile-layout';
 import ProfileView from '@/widgets/profile/profile-view';
 import { profileBlocks } from './profile-blocks';
 export default function ProfileModule() {
-  const wallet = useAccount();
   const { session, recovery } = useAccountSession();
-  // A reconnecting wagmi address is not a visitor. Wait for the cookie
-  // verdict before choosing between the public and owner projections.
+  // The wallet can stay connected after sign-out. Only /profile/[address]
+  // can show a public profile without an account session.
   if (!session && recovery === 'pending') return (
     <div aria-busy="true" aria-label="Loading profile">
       <ProfileLayout
@@ -25,7 +23,7 @@ export default function ProfileModule() {
       />
     </div>
   );
-  const address = session?.session.wallet ?? wallet.address;
+  const address = session?.session.wallet;
   if (address) return <ProfileView walletAddress={address} blocks={profileBlocks} />;
   return (
     <div data-profile-route className="mx-auto w-full max-w-content-narrow-max-width px-4 py-6">
