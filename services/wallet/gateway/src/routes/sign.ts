@@ -55,6 +55,7 @@ import {
 } from '../attestor/client.js';
 import {
   BroadcastOutcomeUnknownError,
+  type BroadcastResult,
   NonceConflictError,
   outcomeUnknownBody,
   RpcPool,
@@ -275,7 +276,7 @@ interface WalletStage {
 interface Completed {
   status: number;
   body: Record<string, unknown>;
-  decision: 'signed' | 'broadcast' | 'broadcast_failed';
+  decision: 'signed' | 'refused' | 'broadcast' | 'broadcast_failed';
   path: AuditPath;
   account: string;
   walletId: string;
@@ -305,9 +306,33 @@ export async function signRoutes(
   const humanSends = new HumanSendRecovery(app, pool, rpc);
   await humanSends.start();
 
-  async function sequencerReceipt(hash: Hex) {
+  // Don't spend the database statement timeout waiting behind this process's
+  // own sends. Every turn still takes the cross-process lock and rechecks state.
+  const sends = new Map<string, Promise<void>>();
+  async function withSendLock(
+    client: PoolClient,
+    address: string,
+    work: (lease: NonceLease) => Promise<Completed>
+  ): Promise<Completed> {
+    const key = address.toLowerCase();
+    const previous = sends.get(key);
+    let release!: () => void;
+    const turn = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    sends.set(key, turn);
     try {
-      const receipt = await rpc.sequencerReceiptAfterBroadcast(hash);
+      if (previous) await previous;
+      return await nonces.withSigningLock(client, address, work);
+    } finally {
+      if (sends.get(key) === turn) sends.delete(key);
+      release();
+    }
+  }
+
+  async function sequencerReceipt(hash: Hex, committed: BroadcastResult['committed']) {
+    try {
+      const receipt = committed ?? (await rpc.sequencerReceiptAfterBroadcast(hash));
       return {
         status: 200,
         body: { receipt, rung: receipt === null ? ('submitted' as const) : receipt.rung },
@@ -587,7 +612,7 @@ export async function signRoutes(
         return work({ client, sw: sw!, signer, lease });
       };
       completed = ctx.sendTx
-        ? await nonces.withSigningLock(client, sw.row.address, async (lease) => {
+        ? await withSendLock(client, sw.row.address, async (lease) => {
             await releaseSendSignatureReservations(ctx.subject, ctx.requestHash, client);
             const prior = await humanSends.findRequest(ctx.subject, ctx.requestHash, client);
             if (prior && prior.phase !== 'rejected' && prior.phase !== 'absent') {
@@ -970,11 +995,38 @@ export async function signRoutes(
         valueWei,
         async ({ client, sw, signer, lease }) => {
           if (!lease) throw new Error('send requires a nonce lease');
-          const prepared = await prepareTx(signer, tx);
+          // Drain both operations under the lock. A late reservation must be visible
+          // to the lease's error cleanup even when simulation fails immediately.
+          const suppliedNonce = tx.nonce;
+          const [prepared, reserved] = await Promise.allSettled([
+            prepareTx(signer, tx),
+            suppliedNonce === undefined
+              ? lease.next()
+              : lease.reserveClientNonce(suppliedNonce).then(() => suppliedNonce),
+          ]);
+          if (prepared.status === 'rejected') throw prepared.reason;
+          if (reserved.status === 'rejected') throw reserved.reason;
+          if (chainId !== sw.row.chain_id || chainId !== env.HYPERPAXEER_CHAIN_ID) {
+            // Preserve the existing accounting refusal for native value and the
+            // node rejection response for zero value, without signing either.
+            if (valueWei > 0n) throw new RouteRefusal(500, 'send_failed', {});
+            await lease.release(reserved.value);
+            return {
+              status: 422,
+              body: sendRefusalBody('send_failed', { legacy_code: 'send_rejected' }),
+              decision: 'refused',
+              path: signer.path,
+              account: sw.row.address,
+              walletId: sw.row.id,
+              attestor: null,
+              txHash: null,
+              nonce: reserved.value,
+              reasonCode: 'wrong_chain',
+            };
+          }
           const outcome = await (async () => {
-            if (tx.nonce !== undefined) await lease.reserveClientNonce(tx.nonce);
-            const nonce = tx.nonce ?? (await lease.next());
-            const signed = await signer.signTransaction({ ...prepared, nonce });
+            const nonce = reserved.value;
+            const signed = await signer.signTransaction({ ...prepared.value, nonce });
             const sent = await broadcastReserved(lease, nonce, signed.value, async (raw) => {
               try {
                 return await rpc.sendRawTransactionVia(raw);
@@ -992,7 +1044,7 @@ export async function signRoutes(
               }
             });
             return sent.hash !== null
-              ? { ok: true as const, hash: sent.hash, nonce, signed }
+              ? { ok: true as const, hash: sent.hash, committed: sent.committed, nonce, signed }
               : { ok: false as const, error: sent.error as Error, nonce, signed };
           })();
           if (!outcome.ok && outcome.error instanceof TransactionHeldError) {
@@ -1093,7 +1145,7 @@ export async function signRoutes(
             ip: ipOf(req),
             user_agent: req.headers['user-agent'] ?? null,
           };
-          const receipt = await sequencerReceipt(outcome.hash);
+          const receipt = await sequencerReceipt(outcome.hash, outcome.committed);
           return {
             status: receipt.status,
             body: {

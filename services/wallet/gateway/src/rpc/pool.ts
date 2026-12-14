@@ -271,6 +271,30 @@ export type SequencerReceiptResult = { txHash: Hex; nonce: Hex } & (
   | (SequencerReceiptView & { rung: 'committed'; blockNumber: Hex; blockHash: Hex })
 );
 
+export interface BroadcastResult {
+  hash: Hex;
+  member: string | null;
+  committed?: Extract<SequencerReceiptResult, { rung: 'committed' }>;
+}
+
+function acceptedResult(
+  hash: Hex,
+  member: string,
+  receipt: SequencerReceiptResult | null
+): BroadcastResult {
+  // Only a matching final receipt can replace the route's follow-up read.
+  if (
+    receipt?.rung === 'committed' &&
+    typeof receipt.txHash === 'string' &&
+    receipt.txHash.toLowerCase() === hash.toLowerCase() &&
+    receipt.blockHash &&
+    receipt.blockNumber &&
+    (receipt.status === '0x1' || receipt.status === '0x0')
+  )
+    return { hash, member, committed: receipt };
+  return { hash, member };
+}
+
 export interface PreparedGas {
   gas: bigint;
   maxFeePerGas: bigint;
@@ -670,7 +694,7 @@ export class RpcPool {
    * NonceConflictError; any other refusal is a TransactionRejectedError. A transport failure leaves
    * the broadcast outcome unknown and carries the signed hash and nonce for receipt polling.
    */
-  async sendRawTransactionVia(signed: Hex): Promise<{ hash: Hex; member: string | null }> {
+  async sendRawTransactionVia(signed: Hex): Promise<BroadcastResult> {
     const member = this.sequencerEndpoint();
     const hash = transactionHash(signed);
     try {
@@ -711,7 +735,7 @@ export class RpcPool {
         }
         if (receipt?.rung === 'submitted')
           throw new TransactionHeldError(err.code, err.message, err.data, hash, nonce, member);
-        if (receipt !== null) return { hash, member };
+        if (receipt !== null) return acceptedResult(hash, member, receipt);
         throw new NonceConflictError(
           err.code,
           err.message,
@@ -794,7 +818,7 @@ export class RpcPool {
     signed: Hex,
     result: Hex,
     member: string
-  ): Promise<{ hash: Hex; member: string }> {
+  ): Promise<BroadcastResult> {
     const hash = transactionHash(signed);
     const nonce = parseTransaction(signed).nonce ?? 0;
     const urls = [...new Set([...this.endpoints.map((ep) => ep.url), member])];
@@ -831,7 +855,7 @@ export class RpcPool {
         nonce,
         member
       );
-    return { hash, member };
+    return acceptedResult(hash, member, receipt);
   }
 
   /** One request to one member, recording when the member started failing this method. */

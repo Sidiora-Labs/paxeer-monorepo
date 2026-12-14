@@ -7,6 +7,7 @@ import {
   TransactionHeldError,
   TransactionRejectedError,
   sharedRpcPool,
+  type BroadcastResult,
   type TransactionLookup,
 } from '../rpc/pool.js';
 
@@ -53,12 +54,15 @@ export async function broadcastReserved(
   lease: NonceLease,
   nonce: number,
   raw: Hex,
-  send: (raw: Hex) => Promise<{ hash: Hex; member: string | null }>
-): Promise<{ hash: Hex; error: null } | { hash: null; error: unknown }> {
+  send: (raw: Hex) => Promise<BroadcastResult>
+): Promise<
+  | { hash: Hex; error: null; committed?: BroadcastResult['committed'] }
+  | { hash: null; error: unknown }
+> {
   try {
-    const { hash, member } = await send(raw);
+    const { hash, member, committed } = await send(raw);
     await lease.track(nonce, transactionHash(raw), member);
-    return { hash, error: null };
+    return { hash, error: null, committed };
   } catch (error) {
     if (error instanceof TransactionHeldError) await lease.track(nonce, error.hash, error.member);
     else if (error instanceof TransactionRejectedError) await lease.release(nonce);
