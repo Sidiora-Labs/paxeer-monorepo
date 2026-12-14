@@ -89,6 +89,9 @@ class RollbackHome:
         self.env = root / "rollout.env"
         self.extra = {}
         self.write_env()
+        # Exercise both private and shared modes regardless of the caller's umask.
+        self.state.chmod(0o600)
+        self.store.chmod(0o640)
         run("bash", RELEASE / "snapshot.sh", "--env-file", self.env)
         dump(self.state, signing_state(31, 2))
         with sqlite3.connect(self.store) as db:
@@ -190,6 +193,8 @@ def test_isolated_fork_rewind_requires_fresh_keys_and_network(tmp_path):
     node.invoke("--execute", "--phase", "restore")
     assert json.loads(node.state.read_text())["height"] == "20"
     assert node.commits() == [(20, "halt-commit")]
+    assert node.state.stat().st_mode & 0o777 == 0o600
+    assert node.store.stat().st_mode & 0o777 == 0o640
     retained = node.home / f"data.{fleet.VERSION}-r1/committer.db/history.sqlite"
     with sqlite3.connect(retained) as db:
         assert db.execute("SELECT MAX(height) FROM commits").fetchone() == (31,)

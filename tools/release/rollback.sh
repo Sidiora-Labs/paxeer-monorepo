@@ -266,7 +266,7 @@ with subprocess.Popen(["zstd", "-dc", "--", sys.argv[1]], stdout=subprocess.PIPE
                 path = pathlib.PurePosixPath(member.name)
                 name = str(path)
                 if (path.is_absolute() or ".." in path.parts or not path.parts
-                        or path.parts[0] != "data" or name in seen
+                        or path.parts[0] != "data" or name in seen or member.mode & 0o7000
                         or not (member.isfile() or member.isdir() or store_link(member, name))):
                     raise ValueError("unsafe snapshot member")
                 seen.add(name)
@@ -560,7 +560,8 @@ restore() {
     record=$(record_dir "$home")
     mkdir -- "$record"
     mv -T -- "$home/data" "$(set_aside "$home")"
-    tar --zstd -xf "$file" -C "$home" --no-same-owner
+    # Compare the validated snapshot with its original modes even under umask 077.
+    tar --zstd -xf "$file" -C "$home" --no-same-owner --same-permissions
     tar --zstd -df "$file" -C "$home"
     cp -p -- "$home/data/priv_validator_state.json" "$record/priv_validator_state.json"
     rm -f -- "$home/data/upgrade-info.json"

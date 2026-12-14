@@ -66,7 +66,7 @@ kernel_library_built_first() {
 
 sandbox_library_built_first() {
   local cargo_line finished_line go_line
-  cargo_line=$(log_line "cargo build --locked --release -p layerx-programs-sandbox --features layerx-programs-sandbox/host-ffi")
+  cargo_line=$(log_line "cargo build --locked --release --config 'profile.release.panic=\"unwind\"' -p layerx-programs-sandbox --features layerx-programs-sandbox/host-ffi")
   go_line=$(go_build_line)
   [ "${cargo_line:-0}" -gt 0 ] || { echo "programs-release-build did not run" >&2; return 1; }
   [ "${go_line:-0}" -gt 0 ] || { echo "the go build of $paxd_name did not start" >&2; return 1; }
@@ -95,13 +95,15 @@ rust_pin_enforced() {
 }
 
 cc_pin_enforced() {
-  local dir=$work/pin-cc status=0 err have
-  have=$(cc -dumpfullversion)
+  local dir=$work/pin-cc status=0 err have driver
+  driver=$(type -P -- "${CC:-gcc}") || return 1
+  driver=$(cd "$(dirname "$driver")" && printf '%s/%s' "$PWD" "${driver##*/}") || return 1
+  have=$("$driver" -dumpfullversion) || return 1
   pin_root "$dir"
   printf 'CC_VERSION=0.0.0\n' > "$dir/tools/release/toolchain.env"
   err=$(RUSTUP_TOOLCHAIN=$rust_channel RUSTUP_AUTO_INSTALL=0 bash "$dir/tools/release/build-paxd.sh" 2>&1 >/dev/null) || status=$?
   [ "$status" -eq 1 ] || { echo "a cc pin mismatch exited $status, want 1" >&2; return 1; }
-  [ "$err" = "build-paxd: toolchain.env pins cc 0.0.0, found $have" ] || { echo "cc pin message: $err" >&2; return 1; }
+  [ "$err" = "build-paxd: toolchain.env pins cc 0.0.0, found $have ($driver)" ] || { echo "cc pin message: $err" >&2; return 1; }
   [ "$(sed -n 's/^CC_VERSION=//p' tools/release/toolchain.env)" = "$have" ] ||
     { echo "tools/release/toolchain.env does not pin the installed cc $have" >&2; return 1; }
   if grep -qF "toolchain.env pins cc" "$build_log"; then echo "the release build failed its own cc pin" >&2; return 1; fi
@@ -161,8 +163,31 @@ epoch_after_last_write() {
   done
 }
 
+# Use native genesis commands on disposable keys. Only the two loopback
+# consensus listeners are needed to read abci_info.
+init_probe() {
+  local paxd=$1 home=$2 rpc=$3 p_p2p=$4
+  "$paxd" init probe --home "$home" --chain-id pay-local --mode validator || return 1
+  "$paxd" keys add probe --home "$home" --keyring-backend test >/dev/null 2>&1 || return 1
+  "$paxd" add-genesis-account probe 100000000000000000000uhpx --home "$home" --keyring-backend test || return 1
+  "$paxd" gentx probe 7000000000000000uhpx --chain-id pay-local --home "$home" --keyring-backend test \
+    --ip 127.0.0.1 --p2p-port "$p_p2p" || return 1
+  "$paxd" collect-gentxs --home "$home" || return 1
+  jq --slurpfile key "$home/config/priv_validator_key.json" '
+    .validators = [{pub_key: $key[0].pub_key, power: "7000000000"}] |
+    .app_state.staking.params.max_voting_power_ratio = "1.000000000000000000"
+  ' "$home/config/genesis.json" > "$home/genesis.json" || return 1
+  mv "$home/genesis.json" "$home/config/genesis.json" || return 1
+  sed -i -e "s|^laddr = \"tcp://[0-9.]*:26657\"|laddr = \"tcp://127.0.0.1:$rpc\"|" \
+    -e "s|^laddr = \"tcp://[0-9.]*:26656\"|laddr = \"tcp://127.0.0.1:$p_p2p\"|" \
+    -e 's/^pex = true/pex = false/' "$home/config/config.toml" || return 1
+  grep -Fxq "laddr = \"tcp://127.0.0.1:$rpc\"" "$home/config/config.toml" || return 1
+  grep -Fxq "laddr = \"tcp://127.0.0.1:$p_p2p\"" "$home/config/config.toml" || return 1
+  sed -i -E 's/^(enable|enabled|http_enabled|ws_enabled) = true/\1 = false/' "$home/config/app.toml" || return 1
+}
+
 binary_reports_release_version() {
-  local paxd=$out/$paxd_name home=$work/chain ports rpc p_evm p_ws p_p2p p_grpc p_web node_pid i version
+  local paxd=$out/$paxd_name home=$work/chain ports rpc p_p2p node_pid i version
   [ -x "$paxd" ] || { echo "$paxd_name was not built" >&2; return 1; }
   [ "$(cat "$out/source-revision.txt")" = "$(git rev-parse HEAD)" ] || return 1
   "$paxd" version --long --output json | jq -e --arg version "$want_version" --arg commit "$(git rev-parse HEAD)" \
@@ -172,17 +197,16 @@ binary_reports_release_version() {
   # Every port is reserved together and released only once all are chosen.
   ports=$(python3 -c '
 import socket
-s = [socket.socket() for _ in range(6)]
+s = [socket.socket() for _ in range(2)]
 for x in s: x.bind(("127.0.0.1", 0))
 print(" ".join(str(x.getsockname()[1]) for x in s))
 for x in s: x.close()')
-  read -r p_evm p_ws rpc p_p2p p_grpc p_web <<<"$ports"
-  PAXD=$paxd LAYERX_PAXEER_HOME=$home LAYERX_PAXEER_CHAIN_ID=125 \
-    LAYERX_PAXEER_DEPLOYER_ADDRESS=0x7e5f4552091a69125d5dfcb7b8c2659029395bdf \
-    LAYERX_PAXEER_EVM_PORT=$p_evm LAYERX_PAXEER_EVM_WS_PORT=$p_ws LAYERX_PAXEER_RPC_PORT=$rpc \
-    LAYERX_PAXEER_P2P_PORT=$p_p2p LAYERX_PAXEER_GRPC_PORT=$p_grpc LAYERX_PAXEER_GRPC_WEB_PORT=$p_web \
-    bash services/platform/hosted/paxeer/init-chain.sh > "$work/init.log" 2>&1 || { cat "$work/init.log" >&2; return 1; }
-  "$paxd" start --home "$home" > "$work/node.log" 2>&1 &
+  read -r rpc p_p2p <<<"$ports"
+  init_probe "$paxd" "$home" "$rpc" "$p_p2p" > "$work/init.log" 2>&1 || {
+    echo "failed to initialize the private abci_info probe" >&2
+    return 1
+  }
+  "$paxd" start --home "$home" --chain-id pay-local > "$work/node.log" 2>&1 &
   node_pid=$!
   version=
   for i in $(seq 1 180); do
@@ -199,6 +223,7 @@ for x in s: x.close()')
   fi
   wait "$node_pid" 2>/dev/null || true
   [ "$version" = "$want_version" ] || { echo "abci_info reports version '${version}', want $want_version" >&2; tail -n 40 "$work/node.log" >&2; return 1; }
+  echo "abci_info reports $version"
 }
 
 passed=0

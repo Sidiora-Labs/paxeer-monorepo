@@ -460,6 +460,14 @@ class FleetUnitTests(unittest.TestCase):
             self.assertEqual((code, errors), (0, []))
 
     def test_inputs_phase_complete_env_passes(self):
+        if not shutil.which("ssh"):
+            self.skipTest("inputs phase requires an SSH client")
+        probe = subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "localhost", "true"],
+            capture_output=True, timeout=30,
+        )
+        if probe.returncode:
+            self.skipTest("inputs phase requires a localhost SSH server with BatchMode access")
         with tempfile.TemporaryDirectory() as directory:
             values = self.inputs_env(directory)
             code, receipt, errors = self.run_inputs(directory, values)
