@@ -265,6 +265,21 @@ func TestRuntimeRoleStatements(t *testing.T) {
 	database := coordinatortest.Bootstrap(t, admin, "pnl_runtime")
 	runtime := database.Runtimes["pnl_runtime"]
 	ctx := context.Background()
+	// Plan both selectors under the real runtime grant, including the
+	// optional projection which is deployed separately from the base schema.
+	migration, err := os.ReadFile("../../migrations/optional/cashback_pending.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := pgx.Connect(ctx, database.AdminDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = owner.Exec(ctx, strings.ReplaceAll(string(migration), "TO pnl_runtime", "TO "+pgx.Identifier{runtime.Role}.Sanitize()))
+	owner.Close(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	conn, err := pgx.Connect(ctx, runtime.DSN)
 	if err != nil {
 		t.Fatal(err)

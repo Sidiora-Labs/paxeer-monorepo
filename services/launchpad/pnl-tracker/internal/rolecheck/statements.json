@@ -6460,6 +6460,65 @@
     "call": 1,
     "role": "pnl_runtime",
     "kind": "SELECT",
+    "tables": [],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.to_regclass"
+    ],
+    "columns": [],
+    "sha256": "81076456fc7039124f904cf89db34be44652304a31b22f317f23241c3883754a"
+  },
+  {
+    "id": "internal/referral/production.go:ProductionService.CashbackRunOnce:2",
+    "file": "services/launchpad/pnl-tracker/internal/referral/production.go",
+    "function": "ProductionService.CashbackRunOnce",
+    "call": 2,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_cashback_programs"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "program",
+      "version"
+    ],
+    "sha256": "152dfc02f9ba8b4754a6bc46ea888e8a9e86c65f0f6d2ce69fc6e98a0b34f88e"
+  },
+  {
+    "id": "internal/referral/production.go:ProductionService.CashbackRunOnce:3",
+    "file": "services/launchpad/pnl-tracker/internal/referral/production.go",
+    "function": "ProductionService.CashbackRunOnce",
+    "call": 3,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_cashback_pending"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "deployment",
+      "height",
+      "log_index",
+      "log_text",
+      "program",
+      "trader",
+      "tx_hash",
+      "tx_index",
+      "unpriced",
+      "version"
+    ],
+    "sha256": "aa7bba813274a2f5f44838d9c23f5b7bc0974814675b98a41b12a6d91a9b4a37"
+  },
+  {
+    "id": "internal/referral/production.go:ProductionService.CashbackRunOnce:4",
+    "file": "services/launchpad/pnl-tracker/internal/referral/production.go",
+    "function": "ProductionService.CashbackRunOnce",
+    "call": 4,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
     "tables": [
       "indexer.indexer_accounting_fills_v1",
       "pnl.l18_awards"

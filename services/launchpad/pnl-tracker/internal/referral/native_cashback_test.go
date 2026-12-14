@@ -20,6 +20,14 @@ import (
 )
 
 func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
+	testNativeCashback(t, false)
+}
+
+func TestPendingCashbackDefersIncompleteNativeBuys(t *testing.T) {
+	testNativeCashback(t, true)
+}
+
+func testNativeCashback(t *testing.T, projected bool) {
 	ctx := context.Background()
 	// Use the serialized outputs of TestNativeBuyReceiptPricing. Bind them to
 	// the fixture headers so the canonical authority can check hash and time.
@@ -42,6 +50,7 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+	var corrected accounting.FillV1
 	insert := func(t *testing.T, f accounting.FillV1, height uint64, unpriced bool) string {
 		t.Helper()
 		var header struct {
@@ -55,6 +64,11 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 		f.Position.BlockHash = header.Hash
 		f.BlockTimestampSeconds = strconv.FormatUint(uint64(header.Timestamp), 10)
 		if unpriced {
+			if height == 1 {
+				corrected = f
+				corrected.Position.TransactionHash = fmt.Sprintf("0x%064x", height)
+				corrected.SourceFillID = accounting.SourceFillIdentity(corrected.Position, corrected.Provenance.DeploymentID)
+			}
 			f.Execution = accounting.ExecutionPolicy{Quality: "unavailable", Evidence: []accounting.EvidenceRef{}}
 			f.InputDerivationQuality = "receipt_incomplete"
 			f.PricedInputRaw, f.AMMInputAfterFeeRaw = nil, nil
@@ -102,11 +116,25 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 		}
 		t.Logf("eligible %s", award.EligibleRaw)
 	}
+	if projected {
+		migration, err := os.ReadFile("../../migrations/optional/cashback_pending.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = s.pool.Exec(ctx, strings.ReplaceAll(string(migration), "TO pnl_runtime", "TO CURRENT_USER")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	run(t, 0, 1)
 	run(t, 0, 0)
 	old := insert(t, five, 1, true)
 	first := insert(t, five, 2, false)
 	second := insert(t, twenty, 3, false)
+	if projected {
+		if _, err := s.pool.Exec(ctx, "CALL pnl.register_cashback($1,$2)", s.campaign, s.version); err != nil {
+			t.Fatal(err)
+		}
+	}
 	run(t, 1, 1)
 	check(first, "49710")
 	check(second, "199040")
@@ -137,6 +165,33 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 	run(t, 33, 1)
 	check(later, "49710")
 	run(t, 33, 0)
+
+	t.Run("late fill below previously awarded height", func(t *testing.T) {
+		five.Position.TransactionHash = fmt.Sprintf("0x%064x", 1001)
+		late := insert(t, five, 2, false)
+		run(t, 33, 0)
+		check(late, "49710")
+		run(t, 33, 0)
+		if projected {
+			var remaining int
+			if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM pnl.l18_cashback_pending").Scan(&remaining); err != nil || remaining != 33 {
+				t.Fatal(remaining, err)
+			}
+		}
+	})
+
+	t.Run("deferred fill priced by correction", func(t *testing.T) {
+		digest, err := accounting.FillDigest(corrected)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = s.pool.Exec(ctx, `UPDATE indexer.indexer_accounting_fills SET payload=$1,source_fact_digest=$2 WHERE source_fill_id=$3`, corrected, string(digest), corrected.SourceFillID); err != nil {
+			t.Fatal(err)
+		}
+		run(t, 32, 1)
+		check(old, "49710")
+		run(t, 32, 0)
+	})
 
 	// A source above the checkpoint also returns ErrUnavailable. It must
 	// still fail the pass, even when there are other incomplete buys.

@@ -502,9 +502,38 @@ func (s *ProductionService) CashbackRunOnce(ctx context.Context) error {
 			return l18.ErrInvalid
 		}
 	}
-	// Count deferred buys before limiting the batch. Even a full page of
-	// historical incomplete fills must leave all 32 award slots available.
-	rows, e := s.pool.Query(ctx, `WITH candidates AS (
+	// A campaign becomes visible only when its backfill commits. Older
+	// databases and unregistered programs retain the original selection.
+	var installed, registered bool
+	if e = s.pool.QueryRow(ctx, `SELECT to_regclass('pnl.l18_cashback_programs') IS NOT NULL`).Scan(&installed); e != nil {
+		return e
+	}
+	if installed {
+		if e = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pnl.l18_cashback_programs WHERE program=$1 AND version=$2)`, s.campaign, s.version).Scan(&registered); e != nil {
+			return e
+		}
+	}
+	args := []any{strconv.FormatUint(start, 10), strconv.FormatUint(end, 10), program.DeploymentID, s.campaign, s.version}
+	var rows pgx.Rows
+	if registered {
+		// Count only the deferred range. A left join carries the count even
+		// when no priced fill is ready. Never dequeue before ledger commit.
+		rows, e = s.pool.Query(ctx, `WITH ready AS (
+ SELECT trader,tx_hash,log_text,height,tx_index,log_index FROM pnl.l18_cashback_pending
+ WHERE program=$4 AND version=$5 AND deployment=$3 AND NOT unpriced
+ AND height BETWEEN $1::numeric AND $2::numeric
+ ORDER BY height,tx_index,log_index LIMIT 32
+), deferred AS (
+ SELECT count(*) AS skipped FROM pnl.l18_cashback_pending
+ WHERE program=$4 AND version=$5 AND deployment=$3 AND unpriced
+ AND height BETWEEN $1::numeric AND $2::numeric
+)
+SELECT coalesce(trader,''),coalesce(tx_hash,''),coalesce(log_text,''),trader IS NULL,skipped
+FROM deferred LEFT JOIN ready ON true ORDER BY height,tx_index,log_index`, args...)
+	} else {
+		// Count deferred buys before limiting the batch. Even a full page of
+		// historical incomplete fills must leave all 32 award slots available.
+		rows, e = s.pool.Query(ctx, `WITH candidates AS (
  SELECT payload,
    (payload->>'side'='buy'
     AND payload->>'inputDerivationQuality' IN ('receipt_incomplete','abi_unqualified','legacy_unavailable')
@@ -521,7 +550,8 @@ SELECT payload->'attribution'->>'trader',payload->'position'->>'transactionHash'
  unpriced, count(*) FILTER (WHERE unpriced) OVER ()
 FROM candidates
 ORDER BY unpriced,(payload->'position'->>'height')::numeric,(payload->'position'->>'transactionIndex')::numeric,(payload->'position'->>'logIndex')::numeric
-LIMIT 32`, strconv.FormatUint(start, 10), strconv.FormatUint(end, 10), program.DeploymentID, s.campaign, s.version)
+LIMIT 32`, args...)
+	}
 	if e != nil {
 		return e
 	}
