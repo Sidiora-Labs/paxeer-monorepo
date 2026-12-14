@@ -141,6 +141,14 @@ describe('coin page trade panel', () => {
     expect((signedOut.querySelector('[data-trade-piece="balance"]')!.lastElementChild as HTMLButtonElement).disabled).toBe(true);
   });
 
+  test.each(['buy', 'sell'] as const)('shows both balances on a %s', side => {
+    const container = render(<BalanceLine side={side} available usdlBalance={41500000n} tokenBalance={5000n} tokenDecimals={2} tokenSymbol="RIG" tokenLogo={null} onMax={noop} />);
+    const active = container.querySelector('[data-balance-value]')?.textContent;
+    const other = container.querySelector('[data-other-balance]')?.textContent;
+    expect(side === 'buy' ? active : other).toContain('41.50 USDL');
+    expect(side === 'buy' ? other : active).toContain('50 RIG');
+  });
+
   test('mainActionIsFilledWithTheSideColourInEveryState', () => {
     const states: TradeActionState[] = [
       { kind: 'connect' }, { kind: 'sign-in' }, { kind: 'enter-amount' }, { kind: 'insufficient', assetSymbol: 'USDL' },

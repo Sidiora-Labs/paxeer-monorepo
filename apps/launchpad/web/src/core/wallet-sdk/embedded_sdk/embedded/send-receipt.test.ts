@@ -30,3 +30,15 @@ it('leaves incomplete, submitted and unrelated answers to polling', () => {
   expect(answer({ from: to })).toBeUndefined();
   expect(answer({ to: from })).toBeUndefined();
 });
+
+it('binds a sequencer receipt without addresses to the signed request', () => {
+  const sequenced = { ...receipt, from: undefined, to: undefined };
+  const response = { address: from, chain_id: 125, tx_hash: hash, receipt: sequenced };
+  rememberAnswer(response, { to });
+  expect(takeAnswer(hash)).toMatchObject({ from, to, status: 'success', blockNumber: 2n });
+  expect(takeAnswer(hash)).toBeUndefined();
+  rememberAnswer(response, {});
+  expect(takeAnswer(hash)).toBeUndefined();
+  rememberAnswer({ ...response, chain_id: 1 }, { to });
+  expect(takeAnswer(hash)).toBeUndefined();
+});

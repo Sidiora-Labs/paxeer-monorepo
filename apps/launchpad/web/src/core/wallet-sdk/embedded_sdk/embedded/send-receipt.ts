@@ -7,13 +7,18 @@ const answers = new Map<string, { receipt: NonNullable<SendTxResponse['receipt']
 
 export function rememberAnswer(response: SendTxResponse, tx: TxRequest) {
   const r = response.receipt;
+  // The sequencer omits both addresses. The provider has already checked
+  // the signing session and response account against this exact request.
+  const from = response.address;
+  const to = tx.to;
   if (!r || (r.rung !== 'receipted' && r.rung !== 'committed') ||
       !isHash(r.txHash) || r.txHash.toLowerCase() !== response.tx_hash.toLowerCase() ||
-      response.chain_id !== 125 || !r.from || !r.to || !isAddress(r.from, { strict: false }) ||
-      !isAddress(r.to, { strict: false }) || r.from.toLowerCase() !== response.address.toLowerCase() ||
-      r.to.toLowerCase() !== tx.to?.toLowerCase()) return;
+      response.chain_id !== 125 || !to || !isAddress(from, { strict: false }) ||
+      !isAddress(to, { strict: false }) ||
+      (r.from !== undefined && (typeof r.from !== 'string' || r.from.toLowerCase() !== from.toLowerCase())) ||
+      (r.to !== undefined && (typeof r.to !== 'string' || r.to.toLowerCase() !== to.toLowerCase()))) return;
   if (answers.size >= 32) answers.delete(answers.keys().next().value!);
-  answers.set(r.txHash.toLowerCase(), { receipt: r, at: Date.now() });
+  answers.set(r.txHash.toLowerCase(), { receipt: { ...r, from, to }, at: Date.now() });
 }
 
 const quantity = (value: unknown): value is Hex => typeof value === 'string' && /^0x[\da-f]+$/i.test(value);

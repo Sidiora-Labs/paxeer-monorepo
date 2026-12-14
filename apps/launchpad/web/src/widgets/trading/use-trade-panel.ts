@@ -1,4 +1,5 @@
 'use client';
+import { flushSync } from 'react-dom';
 import { usePriceInput } from './use-price-input';
 import { boundedRead, canReadPrice, onPriceVisibility, priceUnavailable } from './transaction-controls/quote-refresh';
 import { useExactPermits } from './permit-preference';
@@ -80,11 +81,9 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
     if(attempt.action==='approve'){trackEvent('approval_confirmed',{txHash:attempt.txHash});return;}
     refreshAllowance(v => v + 1);
     if(!fill)return;
-    // Publish on the next frame so the market and header subscribers
-    // cannot delay the receipt summary. Pinned balance reads follow.
-    const publish = () => publishReceipt(address, attempt.txHash, provider.deployment.usdl, fill);
-    if (typeof requestAnimationFrame === 'function' && !document.hidden) requestAnimationFrame(publish);
-    else publish();
+    // The journey notifies useSyncExternalStore synchronously. Project both
+    // balances at the same priority before React commits the confirmation.
+    flushSync(() => publishReceipt(address, attempt.txHash, provider.deployment.usdl, fill));
     trackEvent('trade_confirmed',{txHash:attempt.txHash,action:attempt.action});emitBrowserObservation({kind:'trade_confirmed',txHash:attempt.txHash,receiptHeight:receipt.blockNumber.toString()});
   });}catch(error){setTransactionError(failureReason(error));setJourney(null);return;}setJourney(current);return()=>{current.close();};},[provider,address,onMarketChain,queryClient,sessionVersion]);
   const state=useTransactionAttempt(journey);
@@ -96,14 +95,25 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
     if (!completed) return;
     const { attempt, receipt, fill } = completed;
     const controller = new AbortController();
-    const aligned = () => setToastData(previous => previous?.txHash === attempt.txHash
-      ? { ...previous, historyUpdating: false } : previous);
+    let settled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const aligned = () => {
+      settled = true;
+      clearTimeout(retry);
+      setToastData(previous => previous?.txHash === attempt.txHash
+        ? { ...previous, historyUpdating: false } : previous);
+    };
     const unsubscribe = onStreamTrade(row => {
-      if (row.position.transactionHash.toLowerCase() === attempt.txHash.toLowerCase()) aligned();
+      if (row.position.transactionHash.toLowerCase() === attempt.txHash.toLowerCase() &&
+          row.poolAddress.toLowerCase() === fill.pool.toLowerCase()) aligned();
     });
     const refreshHistory = async () => {
       if (document.hidden) return;
       document.removeEventListener('visibilitychange', refreshHistory);
+      if (controller.signal.aborted || settled) return;
+      // Allow two blocks for a stream event after the first visible read.
+      // A stalled or stale page gets at most one more request.
+      retry ??= setTimeout(readWhenVisible, 2 * PAXEER_BLOCK_MS);
       try {
         const response = await fetch(dataApiUrl(`/v2/pools/${fill.pool}/trades?limit=100`), { signal: controller.signal });
         if (!response.ok) return;
@@ -117,12 +127,14 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
         // The stream can still align a delayed or unavailable history page.
       }
     };
-    const timer = setTimeout(() => {
+    const readWhenVisible = () => {
       if (document.hidden) document.addEventListener('visibilitychange', refreshHistory);
       else void refreshHistory();
-    }, 0);
+    };
+    const timer = setTimeout(readWhenVisible, 0);
     return () => {
       clearTimeout(timer);
+      clearTimeout(retry);
       document.removeEventListener('visibilitychange', refreshHistory);
       controller.abort();
       unsubscribe();
