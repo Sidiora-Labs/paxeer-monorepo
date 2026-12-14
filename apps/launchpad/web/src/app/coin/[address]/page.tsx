@@ -1,8 +1,5 @@
 import type { Metadata } from 'next';
-import { cache, Suspense } from 'react';
-import { ChartDocuments } from '@/widgets/trading/tv-chart';
-import { chartStream, readChartSeed } from './chart-seed';
-import Loading from './loading';
+import { cache } from 'react';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { shouldServeStreamingMetadata } from 'next/dist/server/lib/streaming-metadata';
@@ -66,7 +63,6 @@ const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Pr
     const data = await queries.fetchQuery({
       queryKey: queryKeys.poolSnapshot(poolAddress),
       queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations }, signal, pool => {
-        chartStream(poolAddress).resolve(pool);
         // Overlap these with metadata. The page awaits this same request-scoped promise.
         void readPanels(pool, referrer, true).catch(() => undefined);
       }),
@@ -76,7 +72,6 @@ const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Pr
   } catch (error) {
     return { data: null, failure: snapshotFailure(error) };
   } finally {
-    chartStream(poolAddress).resolve(null);
     queries.clear();
   }
 });
@@ -115,21 +110,9 @@ export default async function CoinPage({ params, searchParams }: Props) {
   const { address } = await params;
   if (!COIN_ADDRESS.test(address)) notFound();
   const poolAddress = address.toLowerCase();
-  if (!backendConfiguration().origins) return null;
-  return (
-    <>
-      <Suspense fallback={null}><Opening address={poolAddress} /></Suspense>
-      <Suspense fallback={<Loading />}><Market poolAddress={poolAddress} searchParams={searchParams} /></Suspense>
-    </>
-  );
-}
-
-async function Opening({ address }: { address: string }) {
-  const seed = await readChartSeed(address);
-  return seed ? <ChartDocuments seed={seed} /> : null;
-}
-
-async function Market({ poolAddress, searchParams }: { poolAddress: string; searchParams: Props['searchParams'] }) {
+  const origins = backendConfiguration().origins;
+  // The root layout renders the backend configuration state.
+  if (!origins) return null;
   const referrer = await referringUrl(poolAddress, searchParams);
   const read = await readPoolSnapshot(poolAddress, referrer);
   const extras = read.data

@@ -131,9 +131,6 @@ async function candleWindowPaginatesPansCorrectsAndRecovers() {
     const page = decodeV2Contract('CandlesResponse', { ...recordedPage, revision: stale ? '2' : revision, data: { ...recordedPage.data, items }, nextCursor: begin + offset + limit < end ? String(offset + limit) : null });
     response.end(JSON.stringify(page));
   });
-  // Reconciling 5,000 candles can outlast the default idle socket timer.
-  // Keep the pagination fixture alive until closeAllConnections in finally.
-  server.keepAliveTimeout = 0;
   const origin = await listen(server);
   let view: ChartAccessibleView | undefined;
   const open = () => createReplayUdfDatafeed(pool, 'price', () => {}, undefined, { apiOrigin: origin, valuationOrigin: origin }, value => { view = value; });

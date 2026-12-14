@@ -1,4 +1,3 @@
-import type { ChartOpening } from './chart-opening';
 import { chartFormatter, chartQuote } from './chart-quote';
 import { displayCoinText } from '@/utils/coin-text';
 import { launchpadGeometry, launchpadMarkColors } from '@/app/presentation-tokens';
@@ -243,8 +242,7 @@ export async function fetchCanonicalCandlePage(
   cursor?: string,
   signal?: AbortSignal,
   apiOrigin?: string,
-  onRetry?: (deadline: number) => void,
-  take?: ChartOpening['take']
+  onRetry?: (deadline: number) => void
 ) {
   const request = decodeV2Contract('CandlesRequest', {
     poolAddress,
@@ -269,10 +267,10 @@ export async function fetchCanonicalCandlePage(
   return marketRetryPace.readChart(
     marketResourceKey(url),
     async (signal) => {
-      const response = await (take?.(url, signal) ?? fetch(url.toString(), {
+      const response = await fetch(url.toString(), {
         signal,
         headers: { Accept: 'application/json', 'X-Schema-Version': '2' },
-      }));
+      });
       if (!response.ok)
         throw Object.assign(new Error(`Canonical candles: HTTP ${response.status}`), {
           status: response.status,
@@ -281,43 +279,30 @@ export async function fetchCanonicalCandlePage(
       const schemaVersion = response.headers.get('X-Schema-Version');
       if (schemaVersion !== null && schemaVersion !== '2')
         throw new Error('Canonical candle schema negotiation failed');
-      return decodeChartPage(await response.json(), poolAddress, request.interval, from, to);
+      const page = decodeV2Contract('CandlesResponse', await response.json());
+      if (page.quality === 'quarantined' || page.watermark?.integrity === 'quarantined')
+        throw new Error('Canonical candle integrity quarantined');
+      let previous = -1;
+      for (const candle of page.data.items) {
+        const start = Date.parse(candle.start);
+        if (
+          candle.poolAddress.toLowerCase() !== poolAddress.toLowerCase() ||
+          candle.interval !== request.interval ||
+          candle.snapshotId !== page.data.snapshotId ||
+          candle.seriesModelVersion !== page.data.seriesModelVersion ||
+          start <= previous ||
+          start < Date.parse(from) ||
+          start >= Date.parse(to)
+        )
+          throw new Error('Canonical candle snapshot scope mismatch');
+        previous = start;
+      }
+      return page;
     },
     signal,
     marketResourcePaceKey(url),
     onRetry
   );
-}
-
-export function decodeChartPage(body: unknown, poolAddress: string, interval: string, from: string, to: string) {
-  const page = decodeV2Contract('CandlesResponse', body);
-  if (page.quality === 'quarantined' || page.watermark?.integrity === 'quarantined')
-    throw new Error('Canonical candle integrity quarantined');
-  let previous = -1;
-  for (const candle of page.data.items) {
-    const start = Date.parse(candle.start);
-    if (
-      candle.poolAddress.toLowerCase() !== poolAddress.toLowerCase() ||
-      candle.interval !== interval ||
-      candle.snapshotId !== page.data.snapshotId ||
-      candle.seriesModelVersion !== page.data.seriesModelVersion ||
-      start <= previous ||
-      start < Date.parse(from) ||
-      start >= Date.parse(to)
-    )
-      throw new Error('Canonical candle snapshot scope mismatch');
-    previous = start;
-  }
-  return page;
-}
-
-// Only a complete series with authoritative opens can be drawn before the
-// replay has its predecessor, valuations and live market state.
-export function openingPriceBars(page: ReturnType<typeof decodeChartPage>) {
-  const items = page.data.items;
-  if (page.quality === 'stale' || !page.watermark || page.nextCursor ||
-      !items.length || !firstMark(items[0]) || !items.every(isMark)) return;
-  return items.map(item => canonicalCandleToDisplayBar(item));
 }
 
 function canonicalChartContent(value: unknown): string {
@@ -536,8 +521,7 @@ function createChartMetadataFeed(
   poolAddress: string,
   mode: ChartMode,
   origin: string | undefined,
-  onFailure: (reason: string | null) => void,
-  take?: ChartOpening['take']
+  onFailure: (reason: string | null) => void
 ) {
   let disposed = false;
   const requests = new Set<AbortController>();
@@ -555,10 +539,10 @@ function createChartMetadataFeed(
       const url = new URL(path, chartsOrigin(origin));
       if (params)
         for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-      const response = await (take?.(url, controller.signal) ?? fetch(url, {
+      const response = await fetch(url, {
         signal: controller.signal,
         headers: { Accept: 'application/json' },
-      }));
+      });
       if (!response.ok) throw new Error(`Trading charts ${path}: HTTP ${response.status}`);
       const body: unknown = await response.json();
       controller.signal.throwIfAborted();
@@ -566,20 +550,6 @@ function createChartMetadataFeed(
     } finally {
       clearTimeout(deadline);
       requests.delete(controller);
-    }
-  }
-  // Only the opening documents are independent of the library. Each is
-  // consumed once so that a retry always gets a new response.
-  const opening = new Map<string, Promise<unknown>>();
-  const symbolParams = { symbol: poolAddress.toLowerCase() };
-  function prepareMetadata() {
-    if (disposed) return;
-    for (const path of [CHART_UDF_ROUTES.config, CHART_UDF_ROUTES.symbols]) {
-      if (opening.has(path)) continue;
-      const pending = get(path, path === CHART_UDF_ROUTES.symbols ? symbolParams : undefined);
-      // The widget may attach after a rejection, or never attach at all.
-      void pending.catch(() => {});
-      opening.set(path, pending);
     }
   }
   function request<T>(
@@ -591,9 +561,7 @@ function createChartMetadataFeed(
   ) {
     const run = () => {
       if (disposed) return;
-      const pending = opening.get(path) ?? get(path, params);
-      opening.delete(path);
-      void pending
+      void get(path, params)
         .then(parse)
         .then((value) => {
           if (disposed) return;
@@ -618,7 +586,6 @@ function createChartMetadataFeed(
     run();
   }
   return {
-    prepareMetadata,
     requestCount: () => requests.size,
     retry: () => {
       const pending = [...retries.values()];
@@ -629,7 +596,6 @@ function createChartMetadataFeed(
       disposed = true;
       requests.forEach((controller) => controller.abort());
       requests.clear();
-      opening.clear();
       retries.clear();
       failures.clear();
     },
@@ -652,7 +618,7 @@ function createChartMetadataFeed(
         CHART_UDF_ROUTES.symbols,
         (value) => chartSymbolInfo(value, poolAddress, mode),
         onResolve,
-        symbolParams,
+        { symbol: poolAddress.toLowerCase() },
         onError
       ),
     getServerTime: (callback: (time: number) => void) =>
@@ -1189,8 +1155,7 @@ export function createReplayUdfDatafeed(
   onValuation: (state: ValuationState) => void = () => {},
   onMetadataError: (reason: string | null) => void = () => {},
   market?: ChartMarketSource,
-  onHistoryRetry?: (deadline: number) => void,
-  take?: ChartOpening['take']
+  onHistoryRetry?: (deadline: number) => void
 ) {
   let metadataError: string | null = null;
   let lastFreshness: ChartFreshness = {
@@ -1214,8 +1179,7 @@ export function createReplayUdfDatafeed(
       metadataError = reason;
       onMetadataError(reason);
       emitFreshness(lastFreshness);
-    },
-    take
+    }
   );
   let markPresentation: ChartMarkPresentation = { enabled: true };
   let markerInterval: string | undefined;
@@ -1926,8 +1890,7 @@ export function createReplayUdfDatafeed(
         cursor,
         controller.signal,
         origin,
-        onHistoryRetry,
-        opening ? take : undefined
+        onHistoryRetry
       );
       controller.signal.throwIfAborted();
       if (snapshotId !== undefined && snapshotId !== page.data.snapshotId)
