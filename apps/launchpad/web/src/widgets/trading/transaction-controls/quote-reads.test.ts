@@ -363,7 +363,7 @@ it('a press after 13 seconds must verify the simulated height before dispatch', 
   }
 });
 
-it('shares a warming head with a press without restarting it or using the stale height', async () => {
+it('starts latest simulation immediately while a head read is outstanding and the old proof is stale', async () => {
   vi.useFakeTimers();
   try {
     const { provider, calls, slots } = record();
@@ -373,13 +373,50 @@ it('shares a warming head with a press without restarting it or using the stale 
     provider.warmIntent(signal, head);
     provider.warmIntent(signal, head);
     const press = provider.checkOrder(context, 19n, 9999999999n, signal);
-    await vi.advanceTimersByTimeAsync(299);
-    expect(calls).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(20);
     await press;
     expect(head).toHaveBeenCalledTimes(1);
-    expect(calls.map(call => call.block)).toEqual(['0x2a']);
+    expect(calls.map(call => call.block)).toEqual(['latest']);
     expect(slots).toEqual(['0x29', '0x2a']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('uses a complete proof at 880 ms without starting another intent or waiting for a poll', async () => {
+  vi.useFakeTimers();
+  try {
+    const { provider, calls, slots } = record();
+    const signal = new AbortController().signal;
+    provider.prepareSlots(42n, signal, Date.now());
+    await vi.advanceTimersByTimeAsync(880);
+    const head = vi.fn(() => new Promise<bigint>(() => {}));
+    provider.warmIntent(signal, head);
+    expect(head).not.toHaveBeenCalled();
+    provider.warmIntent(signal, head, true);
+    const order = provider.checkOrder(context, 19n, 9999999999n, signal, undefined, false, 42n);
+    await vi.advanceTimersByTimeAsync(20);
+    await order;
+    expect(head).toHaveBeenCalledTimes(1);
+    expect(calls.map(call => call.block)).toEqual(['0x2a']);
+    expect(slots).toEqual(['0x2a']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([42n, 43n])('reuses a proof arriving during latest simulation only at the same height (%s)', async height => {
+  vi.useFakeTimers();
+  try {
+    const { provider, calls, slots } = record();
+    const signal = new AbortController().signal;
+    const order = provider.checkOrder(context, 19n, 9999999999n, signal);
+    await vi.advanceTimersByTimeAsync(1);
+    provider.prepareSlots(height, signal, Date.now());
+    await vi.advanceTimersByTimeAsync(20);
+    await order;
+    expect(calls.map(call => call.block)).toEqual(['latest']);
+    expect(slots).toEqual(height === 42n ? ['0x2a'] : ['0x2b', '0x2a']);
   } finally {
     vi.useRealTimers();
   }

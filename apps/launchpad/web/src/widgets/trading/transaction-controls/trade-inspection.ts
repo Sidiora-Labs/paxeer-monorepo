@@ -61,6 +61,7 @@ export async function inspectTrade(
     context: TradeContext;
     simulation: { to: Address; data: Hash };
     next?: { to: Address; data: Hash };
+    hasVerifiedSlots?: (height: bigint) => boolean;
     slots?: { height: bigint; verified: Promise<boolean>; sampledAt?: number };
   },
 ) {
@@ -133,7 +134,7 @@ export async function inspectTrade(
     throw new EvidenceIntegrityError('deployment_implementation_code_mismatch');
   if (!registered || owner !== getAddress(pool)) throw new Error('unregistered_pool_token');
   if (!tokenSize || usdlDecimals !== 6 || decimals > 77) throw new Error('invalid_asset_identity');
-  if (verifiedHeight !== height && !(prepared?.height === height && await prepared.verified))
+  if (verifiedHeight !== height && !press?.hasVerifiedSlots?.(height) && !(prepared?.height === height && await prepared.verified))
     await verifySlots(client, deployment, height);
   return {
     actionGas: result.actionGas, nextGas: result.nextGas,

@@ -123,11 +123,11 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
   useEffect(() => {
     if (!journey || !context || home?.registryNumber !== 0) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const poll = () => {
+    const poll = (tick = false) => {
       timer = undefined;
       if (Date.now() - lastActivity.current >= 20000 || !canReadPrice() || journey.pending) return;
-      journey.warmIntent(true);
-      timer = setTimeout(poll, PAXEER_BLOCK_MS);
+      journey.warmIntent(tick);
+      timer = setTimeout(() => poll(true), PAXEER_BLOCK_MS);
     };
     const start = () => { if (timer === undefined) poll(); };
     startReview.current = start;

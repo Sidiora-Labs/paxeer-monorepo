@@ -132,7 +132,6 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
     if (instant) setArmed({ side, amount, at: Date.now() });
   };
   const onBuyPreset = (amount: string) => {
-    t.warmIntent?.();
     t.setAmount(amount);
     if (instant && t.tryInstantBuy?.(amount)) {
       setArmed(null);
@@ -166,7 +165,8 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
           <legend className="sr-only">{t.isBuy ? 'Buy' : 'Sell'} {tokenSymbol}</legend>
           <AmountInput onBlur={t.hasAmount ? t.warmIntent : undefined} amount={t.amount} onChange={value => { setArmed(null); t.setAmount(value); }} inputDecimals={t.inputDecimals} inputSymbol={t.isBuy ? 'USDL' : tokenSymbol} errorCode={t.amountError} />
           {t.isBuy ? (
-            <div role="group" aria-label="Preset USDL amounts" className="grid grid-cols-4 gap-1">
+            <div role="group" aria-label="Preset USDL amounts" className="grid grid-cols-4 gap-1"
+              onPointerDown={t.warmIntent} onFocus={t.warmIntent}>
               {preset.buyAmounts.map((amount, index) => (
                 <QuickButton key={`${index}-${amount}`} active={t.amount === amount} onClick={() => onBuyPreset(amount)} label={`${instant ? 'Instant buy' : 'Set'} ${amount} USDL`}>{presetAmountText(amount)}</QuickButton>
               ))}

@@ -241,7 +241,7 @@ export class ChainTradeProvider {
   private intent?: { signal: AbortSignal; read: Promise<void> };
   warmIntent(signal: AbortSignal, reviewHead?: (signal: AbortSignal) => Promise<bigint> | undefined, tick = false) {
     if (signal.aborted || (this.intent && !this.intent.signal.aborted) ||
-        (!tick && freshProof(this.preparedSlots?.sampledAt))) return;
+        (!tick && (freshProof(this.readySlots?.sampledAt) || freshProof(this.preparedSlots?.sampledAt)))) return;
     const read = boundedRead(signal, scope =>
       reviewHead?.(scope) ?? this.publicClient.scope({ signal: scope }).getBlockNumber({ cacheTime: 0 })
     ).then(height => {
@@ -512,13 +512,8 @@ export class ChainTradeProvider {
     if (deadline <= BigInt(Math.floor(Date.now() / 1000)))
       throw new Error('expired_execution_deadline');
     const pool = getAddress(context.pool);
-    // A poll in progress must not displace the last complete snapshot.
-    // Never simulate below the reviewed quote, including after approval.
-    const pending = this.intent?.read ?? this.snapshot;
-    if (pending && (!this.readySlots || this.readySlots.height < quoteHeight || !freshProof(this.readySlots.sampledAt))) {
-      await pending;
-      alive(signal);
-    }
+    // Never queue the sender simulation behind a head read. If a concurrent
+    // review finishes first, it can prove slots only at the simulated height.
     const ready = this.readySlots;
     const candidate = ready && ready.height >= quoteHeight && freshProof(ready.sampledAt)
       ? ready : this.preparedSlots;
@@ -526,6 +521,10 @@ export class ChainTradeProvider {
     this.preparedSlots = this.readySlots = undefined;
     const info = await inspectTrade(client, this.deployment, pool, {
       context, slots, next,
+      hasVerifiedSlots: height => {
+        const proof = this.readySlots;
+        return proof?.height === height && height >= quoteHeight && freshProof(proof.sampledAt);
+      },
       simulation: approval && approval !== 'preview' ? approval : { to: this.deployment.router, data },
     }).catch(error => {
       alive(signal);
@@ -622,9 +621,8 @@ export class ChainTradeProvider {
         this.allowanceReads.delete(key);
     }
   }
-  private snapshot?: Promise<void>;
   reviewBalances(usdl: Address, token: Address, account: Address, signal: AbortSignal) {
-    const read = reviewBalances(this.publicClient, this.deployment, usdl, token, account, signal).then(result => {
+    return reviewBalances(this.publicClient, this.deployment, usdl, token, account, signal).then(result => {
       signal.throwIfAborted();
       if (result.combined && (!this.preparedSlots || result.height >= this.preparedSlots.height)) {
         this.readySlots = this.preparedSlots = {
@@ -633,11 +631,6 @@ export class ChainTradeProvider {
       }
       return result;
     });
-    const pending = read.then(() => {}, () => {}).finally(() => {
-      if (this.snapshot === pending) this.snapshot = undefined;
-    });
-    this.snapshot = pending;
-    return read;
   }
   async readBalance(
     token: Address,
