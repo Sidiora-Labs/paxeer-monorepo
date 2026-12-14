@@ -154,7 +154,7 @@ func liveCheckpoints(ctx context.Context, snapshot *RebuildSnapshot, progress *l
 	day := time.Unix(int64(progress.CreationTime), 0).UTC().Truncate(24 * time.Hour)
 	endDay := snapshot.ObservedThrough.Truncate(24 * time.Hour)
 	if endDay.Before(day) || endDay.Sub(day) > 3660*24*time.Hour {
-		return ErrBaselineUnavailable
+		return unavailable("checkpoint_range", partitionToken(snapshot.Partition), "")
 	}
 	h := sha256.New()
 	var cp Checkpoint

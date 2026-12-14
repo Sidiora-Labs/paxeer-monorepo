@@ -103,7 +103,7 @@ func regexpToken(v string) bool {
 
 func (c *AccountingConsumer) Bootstrap(ctx context.Context, in delivery.BootstrapInput) error {
 	if c.authority == nil {
-		return ErrBaselineUnavailable
+		return unavailable("authority_missing", "", "")
 	}
 	if in.Lease.Key.ConsumerID != c.consumerID || in.Lease.Key.ProjectionGeneration != c.generation || in.Lease.Key.PartitionKind != sourceInventory {
 		return delivery.ErrIntegrity
@@ -235,7 +235,7 @@ func InventoryLeg(fill accounting.FillV1, p accounting.PublicationV1) (Leg, erro
 
 func (c *AccountingConsumer) Consume(ctx context.Context, subject string, wire []byte, message delivery.Delivery) error {
 	if c.authority == nil {
-		return ErrBaselineUnavailable
+		return unavailable("authority_missing", "", "")
 	}
 	if message == nil {
 		return c.consumeOrdered(ctx, subject, wire, message)
@@ -257,7 +257,7 @@ func (c *AccountingConsumer) Consume(ctx context.Context, subject string, wire [
 
 func (c *AccountingConsumer) consumeOrdered(ctx context.Context, subject string, wire []byte, message delivery.Delivery) error {
 	if c.authority == nil {
-		return ErrBaselineUnavailable
+		return unavailable("authority_missing", "", "")
 	}
 	if subject != accounting.InventorySubject {
 		return delivery.ErrIntegrity
@@ -375,7 +375,7 @@ func DecodeInventoryState(raw []byte) (Inventory, error) {
 func (c *AccountingConsumer) PreparePartition(ctx context.Context, partition string) error {
 	authority, ok := c.authority.(*BaselineAuthority)
 	if !ok || authority == nil {
-		return ErrBaselineUnavailable
+		return unavailable("authority_missing", "", "")
 	}
 	in, err := authority.PreparePartition(ctx, partition)
 	if err != nil {
@@ -387,7 +387,7 @@ func (c *AccountingConsumer) PreparePartition(ctx context.Context, partition str
 func (c *AccountingConsumer) PrepareAndConsume(ctx context.Context, subject string, wire []byte, message delivery.Delivery) (result error) {
 	defer func() { c.recordProgress(ctx, result, wire) }()
 	if c.authority == nil {
-		return ErrBaselineUnavailable
+		return unavailable("authority_missing", "", "")
 	}
 	policy := delivery.Policy{Subjects: map[string]bool{accounting.InventorySubject: true}, EventTypes: map[string]bool{accounting.InventorySubject: true}}
 	envelope, err := delivery.Decode(wire, policy, subject)

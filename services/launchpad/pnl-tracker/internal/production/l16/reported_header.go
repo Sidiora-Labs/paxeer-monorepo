@@ -26,7 +26,7 @@ import (
 // the node reports for that block (lowercase 0x-hex).
 func reportedHeaderByNumber(ctx context.Context, client *ethclient.Client, number *big.Int) (*types.Header, string, error) {
 	if client == nil || number == nil || number.Sign() < 0 {
-		return nil, "", ErrBaselineUnavailable
+		return nil, "", unavailable("header_input", "", "")
 	}
 	var raw json.RawMessage
 	if err := client.Client().CallContext(ctx, &raw, "eth_getBlockByNumber", hexutil.EncodeBig(number), false); err != nil {
@@ -68,7 +68,7 @@ type reportedBlock struct {
 func reportedBlockByNumber(ctx context.Context, client *ethclient.Client, number *big.Int) (reportedBlock, error) {
 	var block reportedBlock
 	if client == nil || number == nil || number.Sign() < 0 {
-		return block, ErrBaselineUnavailable
+		return block, unavailable("block_input", "", "")
 	}
 	var raw json.RawMessage
 	if err := client.Client().CallContext(ctx, &raw, "eth_getBlockByNumber", hexutil.EncodeBig(number), false); err != nil {

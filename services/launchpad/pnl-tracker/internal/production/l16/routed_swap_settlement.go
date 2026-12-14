@@ -154,6 +154,12 @@ func settlementFromLogs(fill accounting.FillV1, fills []accounting.FillV1, logs 
 		if decodeErr != nil || m.TransactionHash != fill.Position.TransactionHash || m.BlockHash != fill.Position.BlockHash || strconv.FormatInt(m.Height, 10) != fill.Position.Height || strconv.FormatUint(uint64(m.TransactionIndex), 10) != fill.Position.TransactionIndex {
 			return result, delivery.ErrIntegrity
 		}
+		// A single trade settles with its asset holder. The router may
+		// also debit a creation fee to treasury in this same transaction.
+		// Keep the full wallet net check for routed, multi-leg swaps.
+		if len(candidates) == 1 && !touchesHolder(m, fill) {
+			continue
+		}
 		amount, parseErr := Uint256(m.Amount)
 		if parseErr != nil {
 			return result, parseErr
@@ -167,8 +173,13 @@ func settlementFromLogs(fill accounting.FillV1, fills []accounting.FillV1, logs 
 	}
 	for account, expected := range expectedNet {
 		if expected.Cmp(actualNet[account]) != 0 {
-			return result, ErrCostAllocationUnavailable
+			return result, diagnostic(ErrCostAllocationUnavailable, "quote_net", fill.Token.Address, fill.Position.TransactionHash)
 		}
 	}
 	return result, nil
+}
+
+func touchesHolder(m movement, fill accounting.FillV1) bool {
+	holder := settlementAssetHolder(fill)
+	return m.From == holder || m.To == holder
 }

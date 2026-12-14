@@ -83,12 +83,12 @@ type baselineUse struct {
 
 func NewBaselineAuthority(pool *pgxpool.Pool, rpc *ethclient.Client, schema, sourceStream, consumerID, generation, owner, projectionVersion string) (*BaselineAuthority, error) {
 	if pool == nil || rpc == nil || !regexpToken(schema) || !regexpToken(sourceStream) || !regexpToken(consumerID) || !regexpToken(generation) || !regexpToken(owner) || projectionVersion == "" || len(projectionVersion) > 128 {
-		return nil, ErrBaselineUnavailable
+		return nil, unavailable("authority_config", "", "")
 	}
 	role, ok := deployment.Current().Roles["SidioraFactory"]
 	factory := strings.ToLower(role.Address)
 	if !ok || !address.MatchString(factory) || factory == zeroAddress {
-		return nil, ErrBaselineUnavailable
+		return nil, unavailable("factory_config", "", "")
 	}
 	return &BaselineAuthority{pool: pool, rpc: rpc, schema: pgx.Identifier{schema}.Sanitize(), sourceStream: sourceStream, consumerID: consumerID, generation: generation, owner: owner, projectionVersion: projectionVersion, factory: factory, nodeWindowBlocks: baselineNodeWindowBlocks}, nil
 }
@@ -154,7 +154,7 @@ func decodeTransfer(log types.Log) (movement, error) {
 
 func (a *BaselineAuthority) coverage(ctx context.Context, tx pgx.Tx, start, end int64, nodeStart ...int64) (map[int64]string, error) {
 	if tx == nil || start <= 0 || end < start {
-		return nil, ErrBaselineUnavailable
+		return nil, unavailable("coverage_range", "", "")
 	}
 	var watermark int64
 	if err := tx.QueryRow(ctx, `SELECT LEAST(raw_complete_height,typed_complete_height) FROM indexer.indexer_ingest_watermarks_v1 WHERE chain_id=125 AND stream_id=$1`, a.sourceStream).Scan(&watermark); err != nil {
@@ -167,7 +167,7 @@ func (a *BaselineAuthority) coverage(ctx context.Context, tx pgx.Tx, start, end 
 	if len(nodeStart) > 0 {
 		recent = nodeStart[0]
 		if recent < start || recent > end {
-			return nil, ErrBaselineUnavailable
+			return nil, unavailable("coverage_window", "", "")
 		}
 	}
 	if recent > start {
@@ -209,7 +209,7 @@ func (a *BaselineAuthority) coverage(ctx context.Context, tx pgx.Tx, start, end 
 
 func (a *BaselineAuthority) verifiedMovements(ctx context.Context, tx pgx.Tx, token string, start, end int64) ([]movement, string, string, error) {
 	if start <= 0 || end < start || a.nodeWindowBlocks <= 0 {
-		return nil, "", "", ErrBaselineUnavailable
+		return nil, "", "", unavailable("movement_range", token, "")
 	}
 	nodeStart := start
 	if end-start >= a.nodeWindowBlocks {
@@ -275,7 +275,7 @@ func scanIndexedMovements(rows pgx.Rows, token string, limit int) ([]movement, e
 		known[key] = m
 		if len(known) > limit {
 			rows.Close()
-			return nil, ErrBaselineUnavailable
+			return nil, unavailable("movement_limit", token, m.TransactionHash)
 		}
 		result = append(result, m)
 	}
@@ -307,7 +307,7 @@ func (a *BaselineAuthority) verifyNodeMovements(ctx context.Context, token strin
 		return nil, "", "", err
 	}
 	if len(logs) > 100000 {
-		return nil, "", "", ErrBaselineUnavailable
+		return nil, "", "", unavailable("node_log_limit", token, "")
 	}
 	offset := 0
 	for offset < len(result) && result[offset].Height < nodeStart {
@@ -380,7 +380,7 @@ func (a *BaselineAuthority) observedTotalSupply(ctx context.Context, token, bloc
 // not this creation path and has no fresh baseline.
 func factoryCreationSupply(movements []movement, creationTx, factory, pool string) (*big.Int, error) {
 	if !address.MatchString(factory) || !address.MatchString(pool) || factory == pool || !partitionHash(strings.TrimPrefix(creationTx, "0x")) || !strings.HasPrefix(creationTx, "0x") {
-		return nil, ErrBaselineUnavailable
+		return nil, unavailable("creation_binding", "", creationTx)
 	}
 	creation := make([]movement, 0, 2)
 	for _, m := range movements {
@@ -389,20 +389,20 @@ func factoryCreationSupply(movements []movement, creationTx, factory, pool strin
 		}
 	}
 	if len(creation) != 2 {
-		return nil, ErrBaselineUnavailable
+		return nil, unavailable("creation_transfer_count", "", creationTx)
 	}
 	mint, seed := creation[0], creation[1]
 	if mint.From != zeroAddress || mint.To != factory || seed.From != factory || seed.To != pool || mint.Amount != seed.Amount || mint.LogIndex >= seed.LogIndex {
-		return nil, ErrBaselineUnavailable
+		return nil, unavailable("creation_mint_seed", "", creationTx)
 	}
 	supply, err := accounting.Uint(mint.Amount)
 	if err != nil || supply.Sign() <= 0 {
-		return nil, ErrBaselineUnavailable
+		return nil, unavailable("creation_supply", "", creationTx)
 	}
 	for _, m := range movements {
 		earlier := m.TransactionIndex < mint.TransactionIndex || m.TransactionIndex == mint.TransactionIndex && m.LogIndex < mint.LogIndex
 		if earlier {
-			return nil, ErrBaselineUnavailable
+			return nil, unavailable("pre_mint_transfer", "", creationTx)
 		}
 	}
 	return supply, nil
@@ -435,7 +435,7 @@ func (a *BaselineAuthority) creationFacts(ctx context.Context, tx pgx.Tx, token 
 
 func (a *BaselineAuthority) Capture(ctx context.Context, wallet, token string) (accounting.Digest, error) {
 	if !address.MatchString(wallet) || !address.MatchString(token) || wallet == "0x"+strings.Repeat("0", 40) || token == "0x"+strings.Repeat("0", 40) {
-		return "", ErrBaselineUnavailable
+		return "", unavailable("capture_input", token, "")
 	}
 	bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -468,7 +468,7 @@ func (a *BaselineAuthority) Capture(ctx context.Context, wallet, token string) (
 	}
 	for _, m := range movements {
 		if m.From == wallet || m.To == wallet {
-			return "", ErrBaselineUnavailable
+			return "", unavailable("capture_wallet_movement", token, m.TransactionHash)
 		}
 	}
 	supply, err := factoryCreationSupply(movements, creationTx, a.factory, pool)
@@ -480,28 +480,28 @@ func (a *BaselineAuthority) Capture(ctx context.Context, wallet, token string) (
 		return "", err
 	}
 	if len(before) != 0 {
-		return "", ErrBaselineUnavailable
+		return "", unavailable("pre_creation_code", token, creationTx)
 	}
 	code, err := a.rpc.CodeAtHash(bounded, common.HexToAddress(token), common.HexToHash(blockHash))
 	if err != nil {
 		return "", err
 	}
 	if len(code) == 0 {
-		return "", ErrBaselineUnavailable
+		return "", unavailable("creation_code_missing", token, creationTx)
 	}
 	total, err := a.observedTotalSupply(bounded, token, blockHash)
 	if err != nil {
 		return "", err
 	}
 	if total.Cmp(supply) != 0 {
-		return "", ErrBaselineUnavailable
+		return "", unavailable("supply_parity", token, creationTx)
 	}
 	balance, err := a.observedBalance(bounded, token, wallet, blockHash)
 	if err != nil {
 		return "", err
 	}
 	if balance.Sign() != 0 {
-		return "", ErrBaselineUnavailable
+		return "", unavailable("capture_nonzero_balance", token, creationTx)
 	}
 	att := baselineAttestation{ConsumerID: a.consumerID, Generation: a.generation, Partition: "125:" + wallet + ":" + token, Wallet: wallet, Token: token, CreationHeight: height, CreationBlockHash: blockHash, Pool: pool, SourceStream: a.sourceStream, SourceOwner: owner, SourceEpoch: epoch, MovementDigest: movementDigest, ObservedBalanceRaw: "0", CodeSHA256: delivery.Hash(code)}
 	raw, err := json.Marshal(att)
@@ -560,7 +560,7 @@ func (a *BaselineAuthority) readBaseline(ctx context.Context, tx pgx.Tx, partiti
 	}
 	err = tx.QueryRow(ctx, "SELECT baseline_digest,attestation FROM "+a.table("inventory_l16_baselines")+` WHERE consumer_id=$1 AND projection_generation=$2 AND partition=$3 AND source_stream=$4 AND source_owner=$5 AND source_epoch=$6`, a.consumerID, a.generation, partition, a.sourceStream, owner, epoch).Scan(&digest, &raw)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return att, "", ErrBaselineUnavailable
+		return att, "", unavailable("baseline_missing", partitionToken(partition), "")
 	}
 	if err != nil {
 		return att, "", err
@@ -626,7 +626,7 @@ func (a *BaselineAuthority) readNamedBaselines(ctx context.Context, tx pgx.Tx, p
 		return nil, "", 0, err
 	}
 	if len(out) == 0 {
-		return nil, "", 0, ErrBaselineUnavailable
+		return nil, "", 0, unavailable("named_baseline_missing", partitionToken(partition), "")
 	}
 	return out, owner, epoch, nil
 }
@@ -635,7 +635,7 @@ func (a *BaselineAuthority) PreparePartition(ctx context.Context, partition stri
 	var in delivery.BootstrapInput
 	parts := strings.Split(partition, ":")
 	if len(parts) != 3 || parts[0] != "125" {
-		return in, ErrBaselineUnavailable
+		return in, unavailable("partition_invalid", "", "")
 	}
 	digest, err := a.Capture(ctx, parts[1], parts[2])
 	if err != nil {

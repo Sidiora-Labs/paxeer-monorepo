@@ -125,7 +125,7 @@ func (a *BaselineAuthority) receiptSettlement(ctx context.Context, tx pgx.Tx, fi
 		if m.TransactionHash != fill.Position.TransactionHash || m.BlockHash != fill.Position.BlockHash || strconv.FormatInt(m.Height, 10) != fill.Position.Height || strconv.FormatUint(uint64(m.TransactionIndex), 10) != fill.Position.TransactionIndex {
 			return result, delivery.ErrIntegrity
 		}
-		if emitter == fill.Settlement.Address {
+		if emitter == fill.Settlement.Address && touchesHolder(m, fill) {
 			quoteMoves = append(quoteMoves, m)
 		}
 		if emitter == fill.Token.Address && m.Amount == fill.TokenAmountRaw && ((fill.Side == sideBuy && m.From == fill.PoolAddress) || (fill.Side == sideSell && m.To == fill.PoolAddress)) {

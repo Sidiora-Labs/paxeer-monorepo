@@ -48,7 +48,7 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 	paged := true
 	var snapshot RebuildSnapshot
 	if !address.MatchString(wallet) || !address.MatchString(token) || wallet == zeroAddress || token == zeroAddress || end <= 0 {
-		return snapshot, ErrBaselineUnavailable
+		return snapshot, unavailable("replay_input", token, "")
 	}
 	bounded, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
@@ -74,21 +74,21 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 		return snapshot, err
 	}
 	if start <= 0 || end < start || !paged && end-start > 10000 {
-		return snapshot, ErrBaselineUnavailable
+		return snapshot, unavailable("creation_range", token, creationTx)
 	}
 	code, err := a.rpc.CodeAt(bounded, common.HexToAddress(token), big.NewInt(start-1))
 	if err != nil {
 		return snapshot, err
 	}
 	if len(code) != 0 {
-		return snapshot, ErrBaselineUnavailable
+		return snapshot, unavailable("pre_creation_code", token, creationTx)
 	}
 	code, err = a.rpc.CodeAtHash(bounded, common.HexToAddress(token), common.HexToHash(creationHash))
 	if err != nil {
 		return snapshot, err
 	}
 	if len(code) == 0 {
-		return snapshot, ErrBaselineUnavailable
+		return snapshot, unavailable("creation_code_missing", token, creationTx)
 	}
 	var moves []movement
 	var movementDigest, endHash string
@@ -106,9 +106,6 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 	}
 	if creationReported != creationHash {
 		return snapshot, delivery.ErrIntegrity
-	}
-	if err = rebuildCreationPath(moves, start, creationHash, creationTx, a.factory, pool); err != nil {
-		return snapshot, err
 	}
 	var fills []accounting.FillV1
 	cursorHeight, cursorTx, cursorLog := start-1, int64(-1), int64(-1)
@@ -154,7 +151,7 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 			}
 			if len(fills) > 1000000 {
 				rows.Close()
-				return snapshot, ErrBaselineUnavailable
+				return snapshot, unavailable("fill_limit", token, "")
 			}
 		}
 		e = rows.Err()
@@ -179,6 +176,9 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 		settlements[key] = settlement
 	}
 
+	if err = verifyReplayCreation(bounded, tx, creationFacts{height: start, blockHash: creationHash, pool: pool, creationTx: creationTx, movements: moves}, token, a.factory, settlements); err != nil {
+		return snapshot, err
+	}
 	contractAddress := common.HexToAddress(token)
 	decimalRaw, e := a.rpc.CallContractAtHash(bounded, ethereum.CallMsg{To: &contractAddress, Data: []byte{0x31, 0x3c, 0xe5, 0x67}}, common.HexToHash(endHash))
 	if e != nil {
@@ -255,7 +255,7 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 		}
 		records = append(records, record)
 		if !paged && len(records) > 10000 || len(records) > 1000000 {
-			return snapshot, ErrBaselineUnavailable
+			return snapshot, unavailable("record_limit", token, m.TransactionHash)
 		}
 	}
 	firstBalance, err := a.observedBalance(bounded, token, wallet, endHash)
@@ -315,7 +315,7 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 	endDay := time.Unix(int64(endHeader.Time), 0).UTC()
 	endDay = time.Date(endDay.Year(), endDay.Month(), endDay.Day(), 0, 0, 0, 0, time.UTC)
 	if endDay.Before(day) || endDay.Sub(day) > 3660*24*time.Hour {
-		return snapshot, ErrBaselineUnavailable
+		return snapshot, unavailable("checkpoint_range", token, "")
 	}
 	var previous Checkpoint
 	for !day.After(endDay) {
@@ -379,33 +379,36 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 	paged := true
 	var snapshot RebuildSnapshot
 	if !address.MatchString(wallet) || !address.MatchString(token) || wallet == zeroAddress || token == zeroAddress || end <= 0 {
-		return snapshot, ErrBaselineUnavailable
+		return snapshot, unavailable("replay_input", token, "")
 	}
 	bounded, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	a := s.authority
 	var err error
 	if err = a.epochGuard(bounded, tx); err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "epoch_guard", token, "")
 	}
 	partition := "125:" + wallet + ":" + token
 	if _, err = tx.Exec(bounded, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "portfolio:"+a.generation+":"+wallet); err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "wallet_lock", token, "")
 	}
 	if _, err = tx.Exec(bounded, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, partition); err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "partition_lock", token, "")
 	}
 	owner, epoch, err := a.observeSourceLease(bounded, tx)
 	if err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "source_lease", token, "")
 	}
 	var start, creationTime int64
 	var creationHash, pool, creationTx, indexedFactory string
 	if err = tx.QueryRow(bounded, `SELECT height,block_hash,pool,transaction_hash,factory,COALESCE((payload->>'blockTimestampSeconds')::bigint,0) FROM indexer.indexer_canonical_creations_v1 WHERE token=$1`, token).Scan(&start, &creationHash, &pool, &creationTx, &indexedFactory, &creationTime); err != nil {
-		return snapshot, err
+		if errors.Is(err, pgx.ErrNoRows) {
+			return snapshot, diagnostic(err, "creation_missing", token, "")
+		}
+		return snapshot, diagnostic(err, "creation_lookup", token, "")
 	}
 	if start <= 0 || end < start || !paged && end-start > 10000 {
-		return snapshot, ErrBaselineUnavailable
+		return snapshot, unavailable("creation_range", token, creationTx)
 	}
 	creation, err := sourcebootstrap.CanonicalCreation(bounded, tx, a.sourceStream, pool)
 	var floor int64
@@ -413,24 +416,24 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 		floor, err = a.firstIndexedHeight(bounded, tx)
 		if err == nil {
 			if floor <= start || floor > target {
-				return snapshot, delivery.ErrIntegrity
+				return snapshot, diagnostic(delivery.ErrIntegrity, "creation_floor", token, creationTx)
 			}
 			// The creation projection survives the historical raw-log boundary.
 			creation = sourcebootstrap.Creation{Height: start, BlockHash: creationHash, TransactionHash: creationTx, Factory: indexedFactory}
 		}
 	}
 	if err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "canonical_creation", token, creationTx)
 	}
 	if creation.Height != start || creation.BlockHash != creationHash || creation.TransactionHash != creationTx || strings.ToLower(creation.Factory) != a.factory {
-		return snapshot, delivery.ErrIntegrity
+		return snapshot, diagnostic(delivery.ErrIntegrity, "creation_binding", token, creationTx)
 	}
 	bindingRaw, err := json.Marshal(struct {
 		Creation                        sourcebootstrap.Creation
 		Token, Pool, Algorithm, Release string
 	}{creation, token, pool, Algorithm, s.release})
 	if err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "creation_encoding", token, creationTx)
 	}
 	if seed != nil && seed.CreationHeight != start {
 		seed = nil
@@ -440,20 +443,20 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 	}
 	progress, progressPartition, err := s.readLiveProgressTx(bounded, tx, partition, delivery.Hash(bindingRaw), seed)
 	if err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "replay_progress", token, creationTx)
 	}
 	if indexed {
 		if creationTime <= 0 && floor == 0 {
-			return snapshot, delivery.ErrIntegrity
+			return snapshot, diagnostic(delivery.ErrIntegrity, "creation_time", token, creationTx)
 		}
 		progress.CreationTime = uint64(creationTime)
 	} else if progress.Snapshot.Height == 0 {
 		creationHeader, reported, e := a.liveHeaderByNumber(bounded, start)
 		if e != nil {
-			return snapshot, e
+			return snapshot, diagnostic(e, "creation_header", token, creationTx)
 		}
 		if reported != creationHash || creationHeader.Time > 1<<63-1 {
-			return snapshot, delivery.ErrIntegrity
+			return snapshot, diagnostic(delivery.ErrIntegrity, "creation_header", token, creationTx)
 		}
 		progress.CreationTime = creationHeader.Time
 	}
@@ -461,10 +464,10 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 	targetHeader, targetHash, err := a.liveHeaderByNumber(bounded, target)
 	progress.TargetHash = targetHash
 	if err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "target_header", token, "")
 	}
 	if indexed && targetHash != indexedHead {
-		return snapshot, delivery.ErrIntegrity
+		return snapshot, diagnostic(delivery.ErrIntegrity, "target_hash", token, "")
 	}
 	if seed != nil && progress.Snapshot.Height == seed.Height {
 		progress.Snapshot.State = seed.State
@@ -480,20 +483,20 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 			_, priorHash, e = a.liveHeaderByNumber(bounded, progress.Snapshot.Height)
 		}
 		if e != nil {
-			return snapshot, e
+			return snapshot, diagnostic(e, "prior_header", token, "")
 		}
 		if priorHash != progress.Snapshot.BlockHash {
-			return progress.Snapshot, ErrParity
+			return progress.Snapshot, diagnostic(ErrParity, "prior_hash", token, "")
 		}
 		from = progress.Snapshot.Height + 1
 	}
 	if from > target {
 		if progress.Snapshot.Height != target {
-			return snapshot, delivery.ErrIntegrity
+			return snapshot, diagnostic(delivery.ErrIntegrity, "target_binding", token, "")
 		}
 		progress.Snapshot.SourceOwner, progress.Snapshot.SourceEpoch = owner, epoch
 		if err = liveHistoryResult(progress.Snapshot, progress.Records, history); err != nil {
-			return snapshot, err
+			return snapshot, diagnostic(err, "replay_history", token, "")
 		}
 		return progress.Snapshot, nil
 	}
@@ -509,22 +512,13 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 		if missingPrefix {
 			from = floor
 		}
-		if from == start {
-			facts, e := a.creationFacts(bounded, tx, token)
-			if e != nil {
-				return snapshot, e
-			}
-			if e = rebuildCreationPath(facts.movements, start, creationHash, creationTx, a.factory, pool); e != nil {
-				return snapshot, e
-			}
-		}
 		moves, err = a.walletMovements(bounded, tx, wallet, token, from, end)
 		if err != nil {
-			return snapshot, err
+			return snapshot, diagnostic(err, "indexed_movements", token, "")
 		}
 		evidence, e := s.indexedHistory(bounded, tx, moves)
 		if e != nil {
-			return snapshot, e
+			return snapshot, diagnostic(e, "indexed_history", token, "")
 		}
 		headers, settlements = evidence.times, evidence.settlements
 		completeFrom = max(completeFrom, evidence.completeFrom)
@@ -533,16 +527,16 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 		if progress.Snapshot.Height > 0 && !progress.Snapshot.WalletMovements {
 			previous, e := a.walletMovements(bounded, tx, wallet, token, start, progress.Snapshot.Height)
 			if e != nil {
-				return snapshot, e
+				return snapshot, diagnostic(e, "prior_movements", token, "")
 			}
 			priorDigest, e = walletMovementDigest("", previous)
 			if e != nil {
-				return snapshot, e
+				return snapshot, diagnostic(e, "prior_digest", token, "")
 			}
 		}
 		movementDigest, err = walletMovementDigest(priorDigest, moves)
 		if err != nil {
-			return snapshot, err
+			return snapshot, diagnostic(err, "movement_digest", token, "")
 		}
 		if missingPrefix || evidence.untimed > 0 {
 			openingAt = max(floor-1, evidence.untimed)
@@ -550,14 +544,14 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 			if missingPrefix {
 				balance, e := a.observedBalance(bounded, token, wallet, endHash)
 				if e != nil {
-					return snapshot, e
+					return snapshot, diagnostic(e, "opening_balance", token, "")
 				}
 				opening, err = beforeMovements(balance, wallet, moves[split:])
 			} else {
 				opening, err = openingBalance(progress.Snapshot.State, wallet, moves[:split])
 			}
 			if err != nil {
-				return snapshot, err
+				return snapshot, diagnostic(err, "opening_replay", token, "")
 			}
 			completeFrom = max(completeFrom, openingAt+1)
 			moves = moves[split:]
@@ -586,7 +580,7 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 				return snapshot, e
 			}
 			if len(moves)+len(page) > 1000000 {
-				return snapshot, ErrBaselineUnavailable
+				return snapshot, unavailable("movement_limit", token, "")
 			}
 			moves = append(moves, page...)
 			movementDigest, endHash = digest, pageHash
@@ -595,11 +589,6 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 				break
 			}
 			pageFrom = pageEnd + 1
-		}
-		if from == start {
-			if err = rebuildCreationPath(moves, start, creationHash, creationTx, a.factory, pool); err != nil {
-				return snapshot, err
-			}
 		}
 		var fills []accounting.FillV1
 		cursorHeight, cursorTx, cursorLog := from-1, int64(-1), int64(-1)
@@ -645,7 +634,7 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 				}
 				if len(fills) > 1000000 {
 					rows.Close()
-					return snapshot, ErrBaselineUnavailable
+					return snapshot, unavailable("fill_limit", token, "")
 				}
 			}
 			e = rows.Err()
@@ -671,13 +660,29 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 		}
 
 	}
+	if from == start {
+		facts := creationFacts{height: start, blockHash: creationHash, pool: pool, creationTx: creationTx, movements: moves}
+		if indexed {
+			creationBlock, e := a.creationFacts(bounded, tx, token)
+			if e != nil {
+				return snapshot, diagnostic(e, "creation_evidence", token, creationTx)
+			}
+			if creationBlock.height != start || creationBlock.blockHash != creationHash || creationBlock.pool != pool || creationBlock.creationTx != creationTx {
+				return snapshot, diagnostic(delivery.ErrIntegrity, "creation_binding", token, creationTx)
+			}
+			facts.movements = creationBlock.movements
+		}
+		if err = verifyReplayCreation(bounded, tx, facts, token, a.factory, settlements); err != nil {
+			return snapshot, diagnostic(err, "creation_path", token, creationTx)
+		}
+	}
 	contractAddress := common.HexToAddress(token)
 	decimalRaw, e := a.rpc.CallContractAtHash(bounded, ethereum.CallMsg{To: &contractAddress, Data: []byte{0x31, 0x3c, 0xe5, 0x67}}, common.HexToHash(progress.TargetHash))
 	if e != nil {
-		return snapshot, e
+		return snapshot, diagnostic(e, "token_decimals", token, "")
 	}
 	if len(decimalRaw) != 32 || new(big.Int).SetBytes(decimalRaw).Cmp(big.NewInt(255)) > 0 {
-		return snapshot, delivery.ErrIntegrity
+		return snapshot, diagnostic(delivery.ErrIntegrity, "token_decimals", token, "")
 	}
 	tokenDecimals := int(new(big.Int).SetBytes(decimalRaw).Int64())
 	records := make([]EconomicRecord, 0)
@@ -696,10 +701,10 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 		if !ok {
 			h, e := a.liveHeaderByHash(bounded, common.HexToHash(m.BlockHash))
 			if e != nil {
-				return snapshot, e
+				return snapshot, diagnostic(e, "movement_header", token, m.TransactionHash)
 			}
 			if h == nil || h.Number == nil || h.Number.Int64() != m.Height || h.Time > 1<<63-1 {
-				return snapshot, delivery.ErrIntegrity
+				return snapshot, diagnostic(delivery.ErrIntegrity, "movement_header", token, m.TransactionHash)
 			}
 			at = time.Unix(int64(h.Time), 0).UTC()
 			headers[m.BlockHash] = at
@@ -712,11 +717,11 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 		}
 		movementBytes, e := json.Marshal(m)
 		if e != nil {
-			return snapshot, e
+			return snapshot, diagnostic(e, "movement_encoding", token, m.TransactionHash)
 		}
 		record, include, e := normalizeMovement(wallet, token, m, settlement, at, delivery.Hash(movementBytes))
 		if e != nil {
-			return snapshot, e
+			return snapshot, diagnostic(e, "movement_normalization", token, m.TransactionHash)
 		}
 		if !include {
 			continue
@@ -726,7 +731,7 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 		if record.GasPAXRaw != "" && record.Leg.Sender == wallet {
 			if prior, ok := gasRecorded[m.TransactionHash]; ok {
 				if prior.GasPAXRaw != record.GasPAXRaw || prior.BlockHash != record.BlockHash || prior.SourceDigest != record.SourceDigest || prior.Leg.Height != record.Leg.Height || prior.Leg.TransactionIndex != record.Leg.TransactionIndex || !prior.CommittedAt.Equal(record.CommittedAt) {
-					return snapshot, delivery.ErrIntegrity
+					return snapshot, diagnostic(delivery.ErrIntegrity, "gas_evidence", token, m.TransactionHash)
 				}
 				record.GasPAXRaw = "0"
 			} else {
@@ -741,21 +746,21 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 			state, e = Apply(state, record.Leg)
 		}
 		if e != nil {
-			return snapshot, e
+			return snapshot, diagnostic(e, "inventory_fold", token, m.TransactionHash)
 		}
 		record.State = state
 		last, e = record.Leg.Identity.Key()
 		if e != nil {
-			return snapshot, e
+			return snapshot, diagnostic(e, "leg_identity", token, m.TransactionHash)
 		}
 		records = append(records, record)
 		if !paged && len(records) > 10000 || len(records) > 1000000 {
-			return snapshot, ErrBaselineUnavailable
+			return snapshot, unavailable("record_limit", token, m.TransactionHash)
 		}
 	}
 	allRecords := append(progress.Records, records...)
 	if len(allRecords) > 1000000 {
-		return snapshot, ErrBaselineUnavailable
+		return snapshot, unavailable("history_limit", token, "")
 	}
 	snapshot = RebuildSnapshot{Generation: a.generation, Partition: partition, Algorithm: Algorithm, ReleaseDigest: s.release, CreationHeight: start, Height: end, BlockHash: endHash, MovementDigest: movementDigest, SourceOwner: owner, SourceEpoch: epoch, NodeIDs: s.nodeIDs, State: state, LastIdentity: last}
 	snapshot.WalletMovements = indexed
@@ -767,22 +772,22 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 		endHeader, err = a.liveHeaderByHash(bounded, common.HexToHash(endHash))
 	}
 	if err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "end_header", token, "")
 	}
 	if endHeader == nil || endHeader.Number == nil || endHeader.Number.Int64() != end || endHeader.Time > 1<<63-1 {
-		return snapshot, delivery.ErrIntegrity
+		return snapshot, diagnostic(delivery.ErrIntegrity, "end_hash", token, "")
 	}
 	snapshot.ObservedThrough = time.Unix(int64(endHeader.Time), 0).UTC()
 	if err = liveCheckpoints(bounded, &snapshot, &progress, records); err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "checkpoints", token, "")
 	}
 	snapshot.InputDigest, err = liveRecordDigest(&progress, records)
 	if err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "record_digest", token, "")
 	}
 	progress.Snapshot, progress.Records = snapshot, allRecords
 	if err = s.liveArchiveRecordsTx(bounded, tx, snapshot, records); err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "archive_records", token, "")
 	}
 	if end < target {
 		finalOwner, finalEpoch, e := a.observeSourceLease(bounded, tx)
@@ -802,46 +807,50 @@ func (s *Service) liveContinueObservedTx(ctx context.Context, tx pgx.Tx, wallet,
 	}
 	firstBalance, err := a.observedBalance(bounded, token, wallet, endHash)
 	if err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "primary_balance", token, "")
 	}
 	secondBalance, secondErr := s.secondaryBalance(bounded, token, wallet, end, endHash, indexed)
 	if secondErr != nil && !errors.Is(secondErr, ErrParity) {
 		if !indexed || bounded.Err() != nil || !secondaryUnavailable(secondErr) {
-			return snapshot, secondErr
+			return snapshot, diagnostic(secondErr, "secondary_evidence", token, "")
 		}
 		snapshot.NodeIDs[1] = ""
 	}
 	values, err := state.values()
 	if err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "inventory_state", token, "")
 	}
 	snapshot.NodeBalances = [2]string{firstBalance.String(), secondBalance}
 	if errors.Is(secondErr, ErrParity) || secondBalance != "" && firstBalance.String() != secondBalance || firstBalance.Cmp(add(values[0], values[1])) != 0 {
 		payload, _ := json.Marshal(snapshot)
 		if _, err = tx.Exec(bounded, `INSERT INTO `+a.table("inventory_l16_quarantine_v2")+` (generation,partition,height,block_hash,reason,payload) VALUES ($1,$2,$3,$4,'dual_node_or_inventory_parity',$5) ON CONFLICT DO NOTHING`, a.generation, partition, end, endHash, payload); err != nil {
-			return snapshot, err
+			return snapshot, diagnostic(err, "quarantine_write", token, "")
 		}
-		return snapshot, ErrParity
+		reason := "balance_parity"
+		if errors.Is(secondErr, ErrParity) || secondBalance != "" && firstBalance.String() != secondBalance {
+			reason = "secondary_disagreement"
+		}
+		return snapshot, diagnostic(ErrParity, reason, token, "")
 	}
 	progress.Snapshot = snapshot
 	if err = s.writeLiveProgressTx(bounded, tx, progressPartition, progress); err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "progress_write", token, "")
 	}
 	finalOwner, finalEpoch, err := a.observeSourceLease(bounded, tx)
 	if err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "source_lease", token, "")
 	}
 	if finalOwner != owner || finalEpoch != epoch {
-		return snapshot, delivery.ErrLease
+		return snapshot, diagnostic(delivery.ErrLease, "source_epoch", token, "")
 	}
 	if err = s.liveArchiveRecordsTx(bounded, tx, snapshot, records); err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "archive_records", token, "")
 	}
 	if err = a.epochGuard(bounded, tx); err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "epoch_guard", token, "")
 	}
 	if err = liveHistoryResult(snapshot, allRecords, history); err != nil {
-		return snapshot, err
+		return snapshot, diagnostic(err, "replay_history", token, "")
 	}
 	return snapshot, nil
 }
@@ -955,7 +964,7 @@ func (a *BaselineAuthority) liveMovementPages(ctx context.Context, tx pgx.Tx, to
 			return nil, "", "", delivery.ErrGap
 		}
 		if len(all)+len(rpcMoves) > 1000000 {
-			return nil, "", "", ErrBaselineUnavailable
+			return nil, "", "", unavailable("movement_limit", token, "")
 		}
 		_, reportedTo, e := a.liveHeaderByNumber(ctx, to)
 		if e != nil {
@@ -1020,7 +1029,7 @@ func (a *BaselineAuthority) liveTransferLogs(ctx context.Context, token string, 
 				return nil, err
 			}
 			if len(logs)+len(page) > 1000000 {
-				return nil, ErrBaselineUnavailable
+				return nil, unavailable("log_page_limit", token, "")
 			}
 			logs = append(logs, page...)
 			if end == to {
@@ -1050,7 +1059,7 @@ func (a *BaselineAuthority) liveTransferLogs(ctx context.Context, token string, 
 			return nil, e
 		}
 		if len(left)+len(right) > 1000000 {
-			return nil, ErrBaselineUnavailable
+			return nil, unavailable("log_split_limit", token, "")
 		}
 		return append(left, right...), nil
 	}
@@ -1081,7 +1090,7 @@ func (a *BaselineAuthority) liveTransferLogs(ctx context.Context, token string, 
 				}
 				result = append(result, *log)
 				if len(result) > 1000000 {
-					return nil, ErrBaselineUnavailable
+					return nil, unavailable("receipt_log_limit", token, "")
 				}
 			}
 		}
@@ -1189,7 +1198,7 @@ type LiveTransferWorker struct {
 
 func NewLiveTransferWorker(service *Service, repository l17.Repository, identity LiveIdentityAuthority, batch int) (*LiveTransferWorker, error) {
 	if service == nil || service.authority == nil || service.authority.epochGuard == nil || repository.Pool != service.authority.pool || identity == nil || batch < 1 || batch > 32 {
-		return nil, ErrBaselineUnavailable
+		return nil, unavailable("worker_config", "", "")
 	}
 	freshness, e := canonicalsource.ConfigFromEnv(os.Getenv)
 	if e != nil {
@@ -1380,7 +1389,8 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 				*attempted[0] = retryWallet
 			}
 			if delay := w.retries.finish(retryWallet, time.Now(), expires, result); delay > 0 {
-				slog.WarnContext(ctx, "live portfolio wallet deferred", "retry_in", delay, "error_class", consumerhealth.ErrorClass(result))
+				r := diagnostic(result, "wallet_commit", "", "")
+				slog.WarnContext(ctx, "live portfolio wallet deferred", "retry_in", delay, "error_class", consumerhealth.ErrorClass(result), "reason", r.reason, "token", r.token, "tx", r.transaction)
 			}
 		}
 		observed := result
@@ -1442,21 +1452,21 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 	retryWallet = p.Wallet
 	expires = p.AccessExpiresAt
 	if e = p.Validate(time.Now()); e != nil {
-		return false, e
+		return false, diagnostic(e, "principal", "", "")
 	}
 	if e = w.identity.CheckStreamSession(bounded, p.StreamPrincipal()); e != nil {
-		return false, e
+		return false, diagnostic(e, "session", "", "")
 	}
 	if _, e = tx.Exec(bounded, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "portfolio:"+a.generation+":"+p.Wallet); e != nil {
-		return false, e
+		return false, diagnostic(e, "wallet_lock", "", "")
 	}
 	head, headHash, e := w.acceptedHeadTx(bounded, tx)
 	if e != nil {
-		return false, e
+		return false, diagnostic(e, "accepted_head", "", "")
 	}
 	seeds, e := w.acceptedSnapshotsTx(bounded, tx, p.Wallet, priorHeight, priorHash, priorSnapshot, priorSource)
 	if e != nil {
-		return false, e
+		return false, diagnostic(e, "accepted_snapshots", "", "")
 	}
 	if priorHeight > 0 {
 		var canonical string
@@ -1466,41 +1476,42 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 			_, canonical, e = a.liveHeaderByNumber(bounded, priorHeight)
 		}
 		if e != nil {
-			return false, e
+			return false, diagnostic(e, "prior_header", "", "")
 		}
 		if priorHash == nil || canonical != *priorHash {
-			return w.quarantineLiveWalletTx(bounded, tx, p.Wallet, priorHeight, canonical)
+			_, err := w.quarantineLiveWalletTx(bounded, tx, p.Wallet, priorHeight, canonical)
+			return false, diagnostic(err, "prior_hash", "", "")
 		}
 	}
 	if head < priorHeight || head == priorHeight && (priorHash == nil || *priorHash != headHash) {
-		return false, delivery.ErrIntegrity
+		return false, diagnostic(delivery.ErrIntegrity, "head_regression", "", "")
 	}
 	var quarantined bool
 	if e = tx.QueryRow(bounded, `SELECT EXISTS(SELECT 1 FROM inventory_l16_quarantine_v2 WHERE generation=$1 AND left(partition,length($2))=$2 AND height<=$3)`, a.generation, "125:"+p.Wallet+":", head).Scan(&quarantined); e != nil {
-		return false, e
+		return false, diagnostic(e, "quarantine_read", "", "")
 	}
 	if quarantined {
-		return false, ErrParity
+		return false, diagnostic(ErrParity, "quarantine_active", "", "")
 	}
 	active := head != priorHeight
 	if selectedWallet == "" && priorHeight > 0 && head > priorHeight && head-priorHeight < 600 {
 		active, e = walletActivity(bounded, tx, p.Wallet, seeds, priorHeight, head)
 		if e != nil {
-			return false, e
+			return false, diagnostic(e, "wallet_activity", "", "")
 		}
 	}
 	if !active {
 		if _, e = tx.Exec(bounded, `UPDATE inventory_l16_live_owners_v1 SET last_attempt_at=clock_timestamp() WHERE wallet=$1`, p.Wallet); e != nil {
-			return false, e
+			return false, diagnostic(e, "attempt_write", "", "")
 		}
 		return true, tx.Commit(bounded)
 	}
 	owner, epoch, e := a.observeSourceLease(bounded, tx)
 	if e != nil {
-		return false, e
+		return false, diagnostic(e, "source_lease", "", "")
 	}
 	if _, e = tx.Exec(bounded, `SAVEPOINT live_wallet_fold`); e != nil {
-		return false, e
+		return false, diagnostic(e, "savepoint", "", "")
 	}
 	snapshots := []RebuildSnapshot{}
 	histories := map[string]liveReplayHistory{}
@@ -1508,21 +1519,21 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 	for {
 		rows, e := tx.Query(bounded, `SELECT token FROM (SELECT DISTINCT t.token FROM indexer.indexer_token_transfers_v1 t JOIN indexer.indexer_canonical_creations_v1 c ON c.token=t.token WHERE t.chain_id=125 AND t.height>$4 AND t.height<=$1 AND (t.from_address=$2 OR t.to_address=$2) UNION SELECT unnest($5::text[])) tokens WHERE token>$3 ORDER BY token LIMIT 10000`, head, p.Wallet, after, priorHeight, liveSeedTokens(seeds))
 		if e != nil {
-			return false, e
+			return false, diagnostic(e, "token_lookup", "", "")
 		}
 		tokens := []string{}
 		for rows.Next() {
 			var token string
 			if e = rows.Scan(&token); e != nil {
 				rows.Close()
-				return false, e
+				return false, diagnostic(e, "token_scan", "", "")
 			}
 			tokens = append(tokens, token)
 		}
 		e = rows.Err()
 		rows.Close()
 		if e != nil {
-			return false, e
+			return false, diagnostic(e, "token_lookup", "", "")
 		}
 		for _, token := range tokens {
 			var seed *RebuildSnapshot
@@ -1539,73 +1550,74 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 			// wins every subsequent batch ahead of unprocessed owners.
 			if selectedWallet == "" && errors.Is(e, ErrBaselineUnavailable) {
 				if _, err := tx.Exec(bounded, `ROLLBACK TO SAVEPOINT live_wallet_fold`); err != nil {
-					return false, err
+					return false, diagnostic(err, "rollback", token, "")
 				}
 				if _, err := tx.Exec(bounded, `UPDATE inventory_l16_live_owners_v1 SET last_attempt_at=clock_timestamp() WHERE wallet=$1`, p.Wallet); err != nil {
-					return false, err
+					return false, diagnostic(err, "attempt_write", token, "")
 				}
 				if err := a.epochGuard(bounded, tx); err != nil {
-					return false, err
+					return false, diagnostic(err, "epoch_guard", token, "")
 				}
 				if err := tx.Commit(bounded); err != nil {
-					return false, err
+					return false, diagnostic(err, "wallet_commit", token, "")
 				}
-				return false, e
+				return false, diagnostic(e, "replay", token, "")
 			}
 			if errors.Is(e, errLiveEnrollmentPending) {
 				// A durable page is progress for the advisory.
 				if _, e = tx.Exec(bounded, `UPDATE inventory_l16_live_owners_v1 SET last_attempt_at=clock_timestamp() WHERE wallet=$1`, p.Wallet); e != nil {
-					return false, e
+					return false, diagnostic(e, "page_write", token, "")
 				}
 				if e = w.identity.CheckStreamSession(bounded, p.StreamPrincipal()); e != nil {
-					return false, e
+					return false, diagnostic(e, "session", token, "")
 				}
 				if e = a.epochGuard(bounded, tx); e != nil {
-					return false, e
+					return false, diagnostic(e, "epoch_guard", token, "")
 				}
 				if snapshot.SourceOwner != owner || snapshot.SourceEpoch != epoch {
-					return false, delivery.ErrLease
+					return false, diagnostic(delivery.ErrLease, "source_epoch", token, "")
 				}
 				if e = a.fenceSourceLease(bounded, tx, owner, epoch); e != nil {
-					return false, e
+					return false, diagnostic(e, "source_lease", token, "")
 				}
 				return true, tx.Commit(bounded)
 			}
 			if errors.Is(e, ErrParity) {
+				parityErr := e
 				if _, e = tx.Exec(bounded, `ROLLBACK TO SAVEPOINT live_wallet_fold`); e != nil {
-					return false, e
+					return false, diagnostic(e, "rollback", token, "")
 				}
 				raw, e := json.Marshal(snapshot)
 				if e != nil {
-					return false, e
+					return false, diagnostic(e, "quarantine_encoding", token, "")
 				}
 				if _, e = tx.Exec(bounded, `INSERT INTO inventory_l16_quarantine_v2(generation,partition,height,block_hash,reason,payload) VALUES($1,$2,$3,$4,'dual_node_or_inventory_parity',$5) ON CONFLICT DO NOTHING`, a.generation, snapshot.Partition, head, snapshot.BlockHash, raw); e != nil {
-					return false, e
+					return false, diagnostic(e, "quarantine_write", token, "")
 				}
 				if _, e = tx.Exec(bounded, `UPDATE inventory_l16_live_owners_v1 SET last_attempt_at=clock_timestamp() WHERE wallet=$1`, p.Wallet); e != nil {
-					return false, e
+					return false, diagnostic(e, "attempt_write", token, "")
 				}
 				if e = a.epochGuard(bounded, tx); e != nil {
-					return false, e
+					return false, diagnostic(e, "epoch_guard", token, "")
 				}
 				if e = a.fenceSourceLease(bounded, tx, owner, epoch); e != nil {
-					return false, e
+					return false, diagnostic(e, "source_lease", token, "")
 				}
 				if e = tx.Commit(bounded); e != nil {
-					return false, e
+					return false, diagnostic(e, "wallet_commit", token, "")
 				}
-				return false, ErrParity
+				return false, diagnostic(parityErr, "balance_parity", token, "")
 			}
 			if e != nil {
-				return false, e
+				return false, diagnostic(e, "replay", token, "")
 			}
 			if snapshot.BlockHash != headHash || snapshot.SourceOwner != owner || snapshot.SourceEpoch != epoch {
-				return false, delivery.ErrIntegrity
+				return false, diagnostic(delivery.ErrIntegrity, "snapshot_binding", token, "")
 			}
 			snapshots = append(snapshots, snapshot)
 			histories[snapshot.Partition] = history
 			if len(snapshots) > 100000 {
-				return false, ErrBaselineUnavailable
+				return false, unavailable("wallet_token_limit", token, "")
 			}
 			after = token
 		}
@@ -1615,41 +1627,41 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 	}
 	for _, snapshot := range snapshots {
 		if e = w.service.livePersistReplayTx(bounded, tx, snapshot, nil); e != nil {
-			return false, e
+			return false, diagnostic(e, "replay_write", partitionToken(snapshot.Partition), "")
 		}
 	}
 	summary, source, e := w.commitWalletTx(bounded, tx, p.Wallet, head, headHash, snapshots, histories)
 	if e != nil {
-		return false, e
+		return false, diagnostic(e, "wallet_summary", "", "")
 	}
 	if e = w.identity.CheckStreamSession(bounded, p.StreamPrincipal()); e != nil {
-		return false, e
+		return false, diagnostic(e, "session", "", "")
 	}
 	if e = p.Validate(time.Now()); e != nil {
-		return false, e
+		return false, diagnostic(e, "principal", "", "")
 	}
 	var accepted bool
 	if e = tx.QueryRow(bounded, acceptedHeadBindingSQL, a.sourceStream, head, head, w.freshness.MaxLagBlocks, headHash).Scan(&accepted); e != nil {
-		return false, e
+		return false, diagnostic(e, "final_head", "", "")
 	}
 	if !accepted {
-		return false, delivery.ErrIntegrity
+		return false, diagnostic(delivery.ErrIntegrity, "final_head", "", "")
 	}
 	if _, e = tx.Exec(bounded, `INSERT INTO inventory_l16_live_commits_v1 (generation,wallet,source_stream,height,block_hash,source_owner,source_epoch,release_digest,input_digest,snapshot_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, a.generation, p.Wallet, a.sourceStream, head, headHash, owner, epoch, w.service.release, source, summary.SnapshotID); e != nil {
-		return false, e
+		return false, diagnostic(e, "commit_write", "", "")
 	}
 	tag, e := tx.Exec(bounded, `UPDATE inventory_l16_live_owners_v1 SET accepted_height=$2,accepted_hash=$3,accepted_snapshot=$4,source_digest=$5,last_attempt_at=clock_timestamp() WHERE wallet=$1 AND account_id=$6 AND session_id=$7 AND cancelled_at IS NULL AND expires_at>clock_timestamp()`, p.Wallet, head, headHash, summary.SnapshotID, source, p.AccountID, p.SessionID)
 	if e != nil {
-		return false, e
+		return false, diagnostic(e, "owner_update", "", "")
 	}
 	if tag.RowsAffected() != 1 {
-		return false, auth.ErrScopeDenied
+		return false, diagnostic(auth.ErrScopeDenied, "owner_scope", "", "")
 	}
 	if e = a.epochGuard(bounded, tx); e != nil {
-		return false, e
+		return false, diagnostic(e, "epoch_guard", "", "")
 	}
 	if e = a.fenceSourceLease(bounded, tx, owner, epoch); e != nil {
-		return false, e
+		return false, diagnostic(e, "source_lease", "", "")
 	}
 	return true, tx.Commit(bounded)
 }
@@ -1692,7 +1704,7 @@ func (w *LiveTransferWorker) acceptedHeadTx(ctx context.Context, tx pgx.Tx) (int
 	var height int64
 	var blockHash string
 	if w.freshness.MaxLagBlocks <= 0 {
-		return 0, "", ErrBaselineUnavailable
+		return 0, "", unavailable("head_lag_config", "", "")
 	}
 	e := tx.QueryRow(ctx, `SELECT LEAST(raw_complete_height,typed_complete_height) FROM indexer.indexer_ingest_watermarks_v1 WHERE chain_id=125 AND stream_id=$1`, w.service.authority.sourceStream).Scan(&height)
 	if e != nil {
@@ -1752,7 +1764,7 @@ func (w *LiveTransferWorker) commitWalletTx(ctx context.Context, tx pgx.Tx, wall
 		}
 		mark, e := indexedMarkPriceTx(ctx, tx, parts[2], head)
 		if e != nil {
-			return summary, "", e
+			return summary, "", diagnostic(e, "mark_price", parts[2], "")
 		}
 		quality := statusUnpriced
 		if mark != nil {

@@ -102,7 +102,7 @@ func (s *Service) indexedHistory(ctx context.Context, tx pgx.Tx, moves []movemen
 		seen[m.TransactionHash] = true
 		logs, fills, err := indexedTransaction(ctx, tx, m)
 		if err != nil {
-			return out, err
+			return out, diagnostic(err, "indexed_transaction", "", m.TransactionHash)
 		}
 		if len(fills) == 0 {
 			if _, ok := out.times[m.BlockHash]; ok {
@@ -116,17 +116,17 @@ func (s *Service) indexedHistory(ctx context.Context, tx pgx.Tx, moves []movemen
 				return out, nil
 			}
 			if e != nil {
-				return out, e
+				return out, diagnostic(e, "movement_header", "", m.TransactionHash)
 			}
 			if header.Number == nil || header.Number.Int64() != m.Height || header.Time > 1<<63-1 {
-				return out, delivery.ErrIntegrity
+				return out, diagnostic(delivery.ErrIntegrity, "movement_header", "", m.TransactionHash)
 			}
 			out.times[m.BlockHash] = time.Unix(int64(header.Time), 0).UTC()
 			continue
 		}
 		seconds, e := strconv.ParseInt(fills[0].BlockTimestampSeconds, 10, 64)
 		if e != nil || seconds <= 0 {
-			return out, delivery.ErrIntegrity
+			return out, diagnostic(delivery.ErrIntegrity, "fill_time", "", m.TransactionHash)
 		}
 		out.times[m.BlockHash] = time.Unix(seconds, 0).UTC()
 		receipt, e := historyEvidence(ctx, s, func(c context.Context, client *ethclient.Client) (*types.Receipt, error) {
@@ -136,11 +136,11 @@ func (s *Service) indexedHistory(ctx context.Context, tx pgx.Tx, moves []movemen
 		if liveHistoryUnavailable(e) {
 			out.completeFrom = max(out.completeFrom, m.Height+1)
 		} else if e != nil {
-			return out, e
+			return out, diagnostic(e, "receipt_read", "", m.TransactionHash)
 		} else {
 			raw, err := json.Marshal(receipt)
 			if err != nil || receipt == nil || receipt.Status != types.ReceiptStatusSuccessful || receipt.BlockHash != common.HexToHash(m.BlockHash) || receipt.TxHash != common.HexToHash(m.TransactionHash) || receipt.TransactionIndex != uint(m.TransactionIndex) || receipt.BlockNumber == nil || receipt.BlockNumber.Int64() != m.Height || delivery.Hash(raw) != fills[0].Provenance.ReceiptSHA256 || receipt.EffectiveGasPrice == nil || receipt.EffectiveGasPrice.Sign() < 0 {
-				return out, delivery.ErrIntegrity
+				return out, diagnostic(delivery.ErrIntegrity, "receipt_evidence", "", m.TransactionHash)
 			}
 			gas = new(big.Int).Mul(new(big.Int).SetUint64(receipt.GasUsed), receipt.EffectiveGasPrice).String()
 			logs = receipt.Logs
@@ -148,11 +148,11 @@ func (s *Service) indexedHistory(ctx context.Context, tx pgx.Tx, moves []movemen
 		for _, fill := range fills {
 			settled, err := settlementFromLogs(fill, fills, logs, gas, false)
 			if err != nil {
-				return out, err
+				return out, diagnostic(err, "fill_transfer_match", "", m.TransactionHash)
 			}
 			key := m.TransactionHash + ":" + strconv.FormatUint(uint64(settled.tokenMovement.LogIndex), 10)
 			if _, ok := out.settlements[key]; ok {
-				return out, delivery.ErrIntegrity
+				return out, diagnostic(delivery.ErrIntegrity, "duplicate_settlement", "", m.TransactionHash)
 			}
 			out.settlements[key] = settled
 		}
@@ -186,7 +186,7 @@ func indexedTransaction(ctx context.Context, tx pgx.Tx, m movement) ([]*types.Lo
 		}
 		logs = append(logs, log)
 		if len(logs) > 10000 {
-			return nil, nil, ErrBaselineUnavailable
+			return nil, nil, unavailable("transaction_log_limit", "", m.TransactionHash)
 		}
 		if digest == nil {
 			continue
@@ -345,4 +345,59 @@ func walletActivity(ctx context.Context, tx pgx.Tx, wallet string, seeds map[str
  UNION ALL SELECT 1 FROM unnest($4::text[]) held(token) WHERE EXISTS(
  SELECT 1 FROM indexer.indexer_token_transfers_v1 t WHERE t.token=held.token AND t.height>$2 AND t.height<=$3 AND t.chain_id=125 OFFSET 0))`, wallet, after, head, liveSeedTokens(seeds)).Scan(&active)
 	return active, err
+}
+
+// A router multicall can buy immediately after the factory seeds the pool.
+// Only remove an exact, independently settled buy from the creation proof.
+// The original movement is still folded, including its cost and gas. Capture
+// deliberately retains its stricter zero-activity bootstrap requirement.
+func verifyReplayCreation(ctx context.Context, tx pgx.Tx, facts creationFacts, token, factory string, settlements map[string]receiptSettlement) error {
+	block := make([]movement, 0, 2)
+	var seed movement
+	count := 0
+	for _, m := range facts.movements {
+		if m.Height != facts.height || m.BlockHash != facts.blockHash {
+			continue
+		}
+		if m.TransactionHash != facts.creationTx {
+			block = append(block, m)
+			continue
+		}
+		count++
+		if count <= 2 {
+			block = append(block, m)
+			seed = m
+			continue
+		}
+		if m.TransactionIndex != seed.TransactionIndex || m.LogIndex <= seed.LogIndex || m.From != facts.pool || m.To == zeroAddress {
+			return unavailable("creation_extra_transfer", token, facts.creationTx)
+		}
+		key := m.TransactionHash + ":" + strconv.FormatUint(uint64(m.LogIndex), 10)
+		settled, ok := settlements[key]
+		if !ok {
+			// For later holders, the first buyer's receipt is outside the wallet
+			// history. Verify against the digest-bound indexed transaction instead.
+			logs, fills, err := indexedTransaction(ctx, tx, m)
+			if err != nil {
+				return diagnostic(err, "creation_transaction", token, facts.creationTx)
+			}
+			for _, f := range fills {
+				if f.Token.Address != token || f.PoolAddress != facts.pool || f.Side != sideBuy {
+					continue
+				}
+				candidate, err := settlementFromLogs(f, fills, logs, "", false)
+				if err != nil {
+					return diagnostic(err, "creation_settlement", token, facts.creationTx)
+				}
+				if candidate.tokenMovement == m {
+					settled = candidate
+					break
+				}
+			}
+		}
+		if settled.fill.Token.Address != token || settled.fill.PoolAddress != facts.pool || settled.fill.Side != sideBuy || settled.tokenMovement != m {
+			return unavailable("creation_buy_unmatched", token, facts.creationTx)
+		}
+	}
+	return rebuildCreationPath(block, facts.height, facts.blockHash, facts.creationTx, factory, facts.pool)
 }

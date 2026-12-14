@@ -57,7 +57,7 @@ type Service struct {
 
 func NewService(authority *BaselineAuthority, second *ethclient.Client, nodeIDs [2]string, releaseDigest string, outbox *delivery.Store) (*Service, error) {
 	if authority == nil || authority.pool == nil || authority.rpc == nil || authority.epochGuard == nil || second == nil || second == authority.rpc || nodeIDs[0] == "" || nodeIDs[1] == "" || nodeIDs[0] == nodeIDs[1] || len(nodeIDs[0]) > 256 || len(nodeIDs[1]) > 256 || !digestHex(releaseDigest) || outbox == nil {
-		return nil, ErrBaselineUnavailable
+		return nil, unavailable("service_config", "", "")
 	}
 	authority.liveFallback = second
 	return &Service{archive: &archiveHealth{}, authority: authority, second: second, nodeIDs: nodeIDs, release: releaseDigest, outbox: outbox}, nil
@@ -84,7 +84,7 @@ func (s *Service) RebuildArchive(ctx context.Context, wallet, token string, end 
 func (s *Service) rebuild(ctx context.Context, wallet, token string, end int64, paged bool) (RebuildSnapshot, error) {
 	var snapshot RebuildSnapshot
 	if !address.MatchString(wallet) || !address.MatchString(token) || wallet == zeroAddress || token == zeroAddress || end <= 0 {
-		return snapshot, ErrBaselineUnavailable
+		return snapshot, unavailable("rebuild_input", token, "")
 	}
 	bounded, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
@@ -121,21 +121,21 @@ func (s *Service) rebuild(ctx context.Context, wallet, token string, end int64, 
 		return snapshot, err
 	}
 	if start <= 0 || end < start || !paged && end-start > 10000 {
-		return snapshot, ErrBaselineUnavailable
+		return snapshot, unavailable("creation_range", token, creationTx)
 	}
 	code, err := a.rpc.CodeAt(bounded, common.HexToAddress(token), big.NewInt(start-1))
 	if err != nil {
 		return snapshot, err
 	}
 	if len(code) != 0 {
-		return snapshot, ErrBaselineUnavailable
+		return snapshot, unavailable("pre_creation_code", token, creationTx)
 	}
 	code, err = a.rpc.CodeAtHash(bounded, common.HexToAddress(token), common.HexToHash(creationHash))
 	if err != nil {
 		return snapshot, err
 	}
 	if len(code) == 0 {
-		return snapshot, ErrBaselineUnavailable
+		return snapshot, unavailable("creation_code_missing", token, creationTx)
 	}
 	var moves []movement
 	var movementDigest, endHash string
@@ -153,9 +153,6 @@ func (s *Service) rebuild(ctx context.Context, wallet, token string, end int64, 
 	}
 	if creationReported != creationHash {
 		return snapshot, delivery.ErrIntegrity
-	}
-	if err = rebuildCreationPath(moves, start, creationHash, creationTx, a.factory, pool); err != nil {
-		return snapshot, err
 	}
 	rows, err := tx.Query(bounded, `SELECT payload,source_fact_digest FROM indexer.indexer_accounting_fills_v1 WHERE (payload->'position'->>'height')::bigint BETWEEN $1 AND $2 AND payload->'token'->>'address'=$3 ORDER BY (payload->'position'->>'height')::bigint,(payload->'position'->>'transactionIndex')::bigint,(payload->'position'->>'logIndex')::bigint`, start, end, token)
 	if err != nil {
@@ -182,7 +179,7 @@ func (s *Service) rebuild(ctx context.Context, wallet, token string, end int64, 
 		fills = append(fills, fill)
 		if !paged && len(fills) > 10000 || len(fills) > 1000000 {
 			rows.Close()
-			return snapshot, ErrBaselineUnavailable
+			return snapshot, unavailable("fill_limit", token, "")
 		}
 	}
 	err = rows.Err()
@@ -201,6 +198,9 @@ func (s *Service) rebuild(ctx context.Context, wallet, token string, end int64, 
 			return snapshot, delivery.ErrIntegrity
 		}
 		settlements[key] = settlement
+	}
+	if err = verifyReplayCreation(bounded, tx, creationFacts{height: start, blockHash: creationHash, pool: pool, creationTx: creationTx, movements: moves}, token, a.factory, settlements); err != nil {
+		return snapshot, err
 	}
 	contractAddress := common.HexToAddress(token)
 	decimalRaw, e := a.rpc.CallContractAtHash(bounded, ethereum.CallMsg{To: &contractAddress, Data: []byte{0x31, 0x3c, 0xe5, 0x67}}, common.HexToHash(endHash))
@@ -267,7 +267,7 @@ func (s *Service) rebuild(ctx context.Context, wallet, token string, end int64, 
 		}
 		records = append(records, record)
 		if !paged && len(records) > 10000 || len(records) > 1000000 {
-			return snapshot, ErrBaselineUnavailable
+			return snapshot, unavailable("record_limit", token, m.TransactionHash)
 		}
 	}
 	firstBalance, err := a.observedBalance(bounded, token, wallet, endHash)
@@ -333,7 +333,7 @@ func (s *Service) rebuild(ctx context.Context, wallet, token string, end int64, 
 	endDay := time.Unix(int64(endHeader.Time), 0).UTC()
 	endDay = time.Date(endDay.Year(), endDay.Month(), endDay.Day(), 0, 0, 0, 0, time.UTC)
 	if endDay.Before(day) || endDay.Sub(day) > 3660*24*time.Hour {
-		return snapshot, ErrBaselineUnavailable
+		return snapshot, unavailable("checkpoint_range", token, "")
 	}
 	var previous Checkpoint
 	for !day.After(endDay) {
@@ -460,7 +460,7 @@ func (s *Service) persistReplayTx(ctx context.Context, tx pgx.Tx, snapshot Rebui
 func (s *Service) Active(ctx context.Context, wallet, token string) (RebuildSnapshot, error) {
 	var result RebuildSnapshot
 	if !address.MatchString(wallet) || !address.MatchString(token) {
-		return result, ErrBaselineUnavailable
+		return result, unavailable("active_input", token, "")
 	}
 	var raw []byte
 	var digest string
@@ -491,17 +491,17 @@ func (s *Service) HistoricalDay(ctx context.Context, wallet, token string, day t
 	}
 	start := time.Date(day.UTC().Year(), day.UTC().Month(), day.UTC().Day(), 0, 0, 0, 0, time.UTC)
 	if snapshot.ObservedThrough.Before(start.AddDate(0, 0, 1)) {
-		return Checkpoint{}, ErrBaselineUnavailable
+		return Checkpoint{}, unavailable("checkpoint_future", token, "")
 	}
 	for _, checkpoint := range snapshot.Checkpoints {
 		if checkpoint.Day == start.Format("2006-01-02") {
 			if !checkpoint.CompleteHistory {
-				return Checkpoint{}, ErrBaselineUnavailable
+				return Checkpoint{}, unavailable("checkpoint_partial", token, "")
 			}
 			return checkpoint, nil
 		}
 	}
-	return Checkpoint{}, ErrBaselineUnavailable
+	return Checkpoint{}, unavailable("checkpoint_missing", token, "")
 }
 
 func (a *BaselineAuthority) verifiedMovementPages(ctx context.Context, tx pgx.Tx, token string, start, end int64) ([]movement, string, string, error) {
@@ -525,7 +525,7 @@ func (a *BaselineAuthority) verifiedMovementPages(ctx context.Context, tx pgx.Tx
 			return nil, "", "", err
 		}
 		if len(all)+len(moves) > 1000000 {
-			return nil, "", "", ErrBaselineUnavailable
+			return nil, "", "", unavailable("movement_limit", token, "")
 		}
 		all = append(all, moves...)
 		proofs = append(proofs, pageProof{next, pageEnd, digest, hash})
@@ -545,7 +545,7 @@ func (a *BaselineAuthority) verifiedMovementPages(ctx context.Context, tx pgx.Tx
 func (s *Service) PublishRebuiltWallet(ctx context.Context, wallet string, head int64, repository l17.Repository) (l17.Summary, error) {
 	var summary l17.Summary
 	if !address.MatchString(wallet) || head <= 0 || repository.Pool != s.authority.pool {
-		return summary, ErrBaselineUnavailable
+		return summary, unavailable("summary_input", "", "")
 	}
 	bounded, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
@@ -618,7 +618,7 @@ func (s *Service) PublishRebuiltWallet(ctx context.Context, wallet string, head 
 		return summary, err
 	}
 	if len(snapshots) == 0 {
-		return summary, ErrBaselineUnavailable
+		return summary, unavailable("summary_empty", "", "")
 	}
 	raw, err := json.Marshal(struct {
 		Generation, Wallet string
@@ -886,7 +886,7 @@ func (s *Service) commitRebuiltHistoryTx(ctx context.Context, tx pgx.Tx, wallet,
 	end := start
 	for _, replay := range snapshots {
 		if len(replay.Checkpoints) == 0 || !replay.Checkpoints[0].CompleteHistory && (len(live) == 0 || replay.CompleteFromHeight == 0) {
-			return ErrBaselineUnavailable
+			return unavailable("checkpoint_unqualified", partitionToken(replay.Partition), "")
 		}
 		day, e := time.Parse("2006-01-02", replay.Checkpoints[0].Day)
 		if e != nil {
@@ -920,7 +920,7 @@ func (s *Service) commitRebuiltHistoryTx(ctx context.Context, tx pgx.Tx, wallet,
 		}
 		records = append(records, partitionRecords...)
 		if len(records) > 1000000 {
-			return ErrBaselineUnavailable
+			return unavailable("history_limit", partitionToken(replay.Partition), "")
 		}
 	}
 	sort.Slice(records, func(i, j int) bool {
@@ -1083,7 +1083,7 @@ func (s *Service) IntervalHistory(ctx context.Context, wallet string, from, to t
 		return out, e
 	}
 	if from.Before(start) || to.After(observed) || out.ReleaseDigest != s.release {
-		return out, ErrBaselineUnavailable
+		return out, unavailable("export_range", "", "")
 	}
 	if e = json.Unmarshal(raw, &out.Watermark); e != nil {
 		return out, e
@@ -1127,7 +1127,7 @@ func (s *Service) IntervalHistory(ctx context.Context, wallet string, from, to t
 
 func (s *Service) RebuildWallet(ctx context.Context, wallet string, head int64, repository l17.Repository) (l17.Summary, error) {
 	if !address.MatchString(wallet) || wallet == zeroAddress || head <= 0 {
-		return l17.Summary{}, ErrBaselineUnavailable
+		return l17.Summary{}, unavailable("wallet_input", "", "")
 	}
 	bounded, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
@@ -1145,7 +1145,7 @@ func (s *Service) RebuildWallet(ctx context.Context, wallet string, head int64, 
 		tokens = append(tokens, token)
 		if len(tokens) > 100000 {
 			rows.Close()
-			return l17.Summary{}, ErrBaselineUnavailable
+			return l17.Summary{}, unavailable("wallet_token_limit", "", "")
 		}
 	}
 	e = rows.Err()
@@ -1250,7 +1250,7 @@ func (s *Service) readReplayArchiveTx(ctx context.Context, tx pgx.Tx, wallet str
 		prior = &leg
 		records = append(records, record)
 		if len(records) > 1000000 {
-			return nil, ErrBaselineUnavailable
+			return nil, unavailable("archive_limit", leg.Token, leg.Identity.Transaction)
 		}
 	}
 	if err = rows.Err(); err != nil {
