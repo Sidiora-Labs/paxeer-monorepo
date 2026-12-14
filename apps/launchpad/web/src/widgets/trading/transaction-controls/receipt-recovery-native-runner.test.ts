@@ -89,6 +89,7 @@ async function until(condition: () => boolean, timeout = 3000) {
 async function receiptLedger() {
   const records = new Map<Hash, PendingAttemptRecord>();
   const calls: Array<{ method: string; params: unknown[] }> = [];
+  let generation = 0;
   let active = 0,
     aborted = 0,
     held = 0;
@@ -262,8 +263,9 @@ async function receiptLedger() {
           params?: unknown[];
         };
         const params = body.params ?? [];
-        calls.push({ method: body.method, params });
-        if (stall(body.method, params, calls.length - 1)) {
+        const ordinal = Number(request.headers['x-ledger-ordinal']);
+        if (Number(request.headers['x-ledger-generation']) === generation &&
+            stall(body.method, params, ordinal)) {
           held++;
           if (partialBody) {
             response.writeHead(200, { 'Content-Type': 'application/json' });
@@ -292,7 +294,19 @@ async function receiptLedger() {
   const client = createPublicClient({
     transport: http(
       `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-      { timeout: 60000, retryCount: 0 },
+      {
+        timeout: 60000, retryCount: 0,
+        // Count every dispatch, even if abort prevents delivery. A sibling
+        // can reach the server after the next cancellation trial has begun.
+        fetchFn(input, init) {
+          const { method, params = [] } = JSON.parse(String(init?.body));
+          const headers = new Headers(init?.headers);
+          headers.set('x-ledger-generation', String(generation));
+          headers.set('x-ledger-ordinal', String(calls.length));
+          calls.push({ method, params });
+          return fetch(input, { ...init, headers });
+        },
+      },
     ),
   });
   const provider = new ChainTradeProvider(client, undefined, deployment);
@@ -309,6 +323,7 @@ async function receiptLedger() {
       return held;
     },
     setStall(predicate: typeof stall, stream = false) {
+      generation++;
       stall = predicate;
       partialBody = stream;
       calls.length = 0;

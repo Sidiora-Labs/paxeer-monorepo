@@ -1,3 +1,5 @@
+import { reviewBalances } from './review-balances';
+import { boundedRead, maxAge } from './quote-refresh';
 import {
   encodeFunctionData,
   decodeFunctionResult,
@@ -14,6 +16,7 @@ import {
   type Hex,
   type PublicClient,
   type WalletClient,
+  type Transaction,
 } from 'viem';
 import { permitRouterAbi } from './permit';
 import { orderGas } from './order-wallet';
@@ -206,7 +209,7 @@ export function transactionFingerprint(
   );
 }
 type PoolInfo = Awaited<ReturnType<typeof inspectTrade>>;
-const poolReads = new WeakMap<PublicClient, Map<string, Promise<PoolInfo>>>();
+const poolReads = new WeakMap<PublicClient, Map<string, PoolInfo>>();
 const activeContextReads = new Map<string, number>();
 const allowanceReadsByClient = new WeakMap<
   PublicClient,
@@ -222,8 +225,9 @@ export class ChainTradeProvider {
       this.preparedSlots.sampledAt = sampledAt;
       return;
     }
-    const client = this.publicClient.scope({ signal });
-    const verified = verifySlots(client, this.deployment, height).then(() => true, () => false);
+    const verified = boundedRead(signal, scope =>
+      verifySlots(this.publicClient.scope({ signal: scope }), this.deployment, height)
+    ).then(() => true, () => false);
     const proof = { height, verified, sampledAt };
     this.preparedSlots = proof;
     void verified.then(ok => {
@@ -233,6 +237,19 @@ export class ChainTradeProvider {
       }
       if (!this.readySlots || height >= this.readySlots.height) this.readySlots = proof;
     });
+  }
+  private intent?: { signal: AbortSignal; read: Promise<void> };
+  warmIntent(signal: AbortSignal, reviewHead?: (signal: AbortSignal) => Promise<bigint> | undefined, tick = false) {
+    if (signal.aborted || (this.intent && !this.intent.signal.aborted) ||
+        (!tick && freshProof(this.preparedSlots?.sampledAt))) return;
+    const read = boundedRead(signal, scope =>
+      reviewHead?.(scope) ?? this.publicClient.scope({ signal: scope }).getBlockNumber({ cacheTime: 0 })
+    ).then(height => {
+      if (!signal.aborted) this.prepareSlots(height, signal, Date.now());
+    }, () => {}).finally(() => {
+      if (this.intent?.read === read) this.intent = undefined;
+    });
+    this.intent = { signal, read };
   }
   private readonly activeContextReads = activeContextReads;
   private readonly allowanceReads: Map<string, Promise<bigint>>;
@@ -302,18 +319,15 @@ export class ChainTradeProvider {
   async inspectPool(pool: Address, signal?: AbortSignal) {
     alive(signal);
     const key = JSON.stringify([this.deployment, pool.toLowerCase()]);
-    const cache = poolReads.get(this.publicClient) ?? new Map<string, Promise<PoolInfo>>();
+    const cache = poolReads.get(this.publicClient) ?? new Map<string, PoolInfo>();
     poolReads.set(this.publicClient, cache);
-    let pending = cache.get(key);
-    if (!pending) {
-      // Shared across panel remounts. A cancelled amount must not cancel
-      // another consumer's identity read or poison the next attempt.
-      pending = inspectTrade(this.publicClient, this.deployment, pool);
-      cache.set(key, pending);
-      pending.catch(() => cache.delete(key));
-    }
-    const info = await pending;
+    const cached = cache.get(key);
+    if (cached) return cached;
+    // Share completed static facts only. Each caller owns its cancellation.
+    const info = await boundedRead(signal, scope =>
+      inspectTrade(this.publicClient.scope({ signal: scope }), this.deployment, pool));
     alive(signal);
+    cache.set(key, info);
     return info;
   }
   private route(context: TradeContext) {
@@ -350,7 +364,7 @@ export class ChainTradeProvider {
   takePreset(context: TradeContext) {
     const key = contextKey(context);
     const quote = this.readyPresets.get(key);
-    if (!quote || !executableQuote(quote, context, Date.now())) return;
+    if (!quote || Date.now() - quote.quotedAt >= maxAge || !executableQuote(quote, context, Date.now())) return;
     this.readyPresets.delete(key);
     this.presets.delete(key);
     return quote;
@@ -370,31 +384,45 @@ export class ChainTradeProvider {
       }, { once: true });
     }
     const head = height === undefined
-      ? this.publicClient.scope({ signal }).getBlockNumber({ cacheTime: 0 })
+      ? boundedRead(signal, scope => this.publicClient.scope({ signal: scope }).getBlockNumber({ cacheTime: 0 }))
       : Promise.resolve(height);
     for (const context of contexts.slice(0, 4)) {
       const key = contextKey(context);
-      const read = this.readQuoteActual(context, signal, head, typeof height === 'bigint' ? height : undefined).catch(() => undefined);
+      const read = boundedRead(signal, scope =>
+        this.readQuoteActual(context, scope, head, typeof height === 'bigint' ? height : undefined)
+      ).catch(() => undefined);
       this.presets.set(key, read);
       void read.then(quote => {
-        if (quote && this.presets.get(key) === read) this.readyPresets.set(key, quote);
+        if (this.presets.get(key) !== read) return;
+        if (quote && !signal.aborted) this.readyPresets.set(key, quote);
+        else {
+          this.presets.delete(key);
+          this.readyPresets.delete(key);
+        }
       });
     }
   }
   async readQuote(
     context: TradeContext,
     signal?: AbortSignal,
+    reviewHead?: (signal: AbortSignal) => Promise<bigint> | undefined,
   ): Promise<QuoteEnvelope> {
     const key = contextKey(context);
     const preset = this.presets.get(key);
     if (preset) {
       this.readyPresets.delete(key);
       this.presets.delete(key);
-      const quote = await preset;
+      const quote = await boundedRead(signal, () => preset);
       alive(signal);
-      if (quote && executableQuote(quote, context, Date.now())) return quote;
+      if (quote && Date.now() - quote.quotedAt < maxAge && executableQuote(quote, context, Date.now())) return quote;
     }
-    return this.contextRead(context, () => this.readQuoteActual(context, signal));
+    // A recent intent sample can pin the sender call. For a renewal,
+    // read balances and height together alongside the sender call.
+    const prepared = this.preparedSlots;
+    const height = !reviewHead && prepared && freshProof(prepared.sampledAt) ? prepared.height : undefined;
+    return this.contextRead(context, () => boundedRead(signal, scope =>
+      this.readQuoteActual(context, scope, height === undefined ? reviewHead?.(scope) : Promise.resolve(height), height)
+    ));
   }
   private async readQuoteActual(
     context: TradeContext,
@@ -410,10 +438,6 @@ export class ChainTradeProvider {
     // Keep msg.sender intact. Sample the head concurrently for freshness
     // checks. Only execution uses a pinned, single-block snapshot.
     const sample = head ?? client.getBlockNumber({ cacheTime: 0 });
-    // Prepare proofs for a newly quoted head even between panel polls.
-    if (!head && signal) void sample.then(height => {
-      if (!signal.aborted) this.prepareSlots(height, signal, Date.now());
-    }, () => {});
     const [info, result, blockHeight] = await Promise.all([
       this.inspectPool(pool, signal),
       client.readContract({
@@ -490,6 +514,11 @@ export class ChainTradeProvider {
     const pool = getAddress(context.pool);
     // A poll in progress must not displace the last complete snapshot.
     // Never simulate below the reviewed quote, including after approval.
+    const pending = this.intent?.read ?? this.snapshot;
+    if (pending && (!this.readySlots || this.readySlots.height < quoteHeight || !freshProof(this.readySlots.sampledAt))) {
+      await pending;
+      alive(signal);
+    }
     const ready = this.readySlots;
     const candidate = ready && ready.height >= quoteHeight && freshProof(ready.sampledAt)
       ? ready : this.preparedSlots;
@@ -592,6 +621,23 @@ export class ChainTradeProvider {
       if (this.allowanceReads.get(key) === read)
         this.allowanceReads.delete(key);
     }
+  }
+  private snapshot?: Promise<void>;
+  reviewBalances(usdl: Address, token: Address, account: Address, signal: AbortSignal) {
+    const read = reviewBalances(this.publicClient, this.deployment, usdl, token, account, signal).then(result => {
+      signal.throwIfAborted();
+      if (result.combined && (!this.preparedSlots || result.height >= this.preparedSlots.height)) {
+        this.readySlots = this.preparedSlots = {
+          height: result.height, verified: Promise.resolve(true), sampledAt: Date.now(),
+        };
+      }
+      return result;
+    });
+    const pending = read.then(() => {}, () => {}).finally(() => {
+      if (this.snapshot === pending) this.snapshot = undefined;
+    });
+    this.snapshot = pending;
+    return read;
   }
   async readBalance(
     token: Address,
@@ -785,6 +831,14 @@ export class ChainTradeProvider {
   // A live submission already knows the reviewed pool. Use it only to
   // schedule the proof. The mined transaction must independently match.
   readonly submittedPools = new Map<Hash, Address>();
+  // The signed action is immutable by hash. Reuse the nonce lookup only
+  // for live submissions, and still verify the canonical receipt and action.
+  private readonly submissions = new Map<Hash, Transaction>();
+  rememberSubmission(tx: Transaction) {
+    if (!this.submittedPools.has(tx.hash)) return;
+    if (this.submissions.size >= 200) this.submissions.delete(this.submissions.keys().next().value!);
+    this.submissions.set(tx.hash, tx);
+  }
   async readReceipt(
     attempt: TxAttempt,
     signal?: AbortSignal,
@@ -822,12 +876,14 @@ export class ChainTradeProvider {
     if (!receipt) return undefined;
     const inner = attempt.innerCall ?? this.atomicCalls.get(hash);
     const expectedPool = receipt.status === 'success' && this.submittedPools.get(hash);
+    const submitted = this.submissions.get(hash);
+    this.submissions.delete(hash);
     const [canonical, tx, inspected] = await Promise.all([
       client.getBlock({ blockNumber: receipt.blockNumber }),
       inner
         ? { to: this.deployment.router, from: attempt.from, input: inner, value: 0n,
             hash, nonce: undefined }
-        : client.getTransaction({ hash }),
+        : submitted ?? client.getTransaction({ hash }),
       expectedPool
         ? inspectTrade(client, this.deployment, expectedPool, { blockNumber: receipt.blockNumber })
         : receipt.status === 'success' && this.verifyPins(client, receipt.blockNumber),

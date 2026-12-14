@@ -1,4 +1,5 @@
 'use client';
+import { priceUnavailable } from '@/widgets/trading/transaction-controls/quote-refresh';
 import { permissionText } from '@/widgets/trading/permit-preference';
 import { displayCoinText } from '@/utils/coin-text';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -88,6 +89,8 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
                 ? { kind: 'approving', assetSymbol: spendSymbol }
                 : t.isPending
                   ? { kind: t.prompt === 'permit' ? 'permit' : 'confirming' }
+                    : t.approvalError === priceUnavailable
+                      ? { kind: 'quote-refresh' }
                     : t.quoteUnavailable
                       ? { kind: 'quote-pending' }
                       : { kind: 'ready', side, tokenSymbol };
@@ -95,6 +98,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
   const onAction = () => {
     if (action.kind === 'connect' || action.kind === 'sign-in') { openAuthModal('trade'); return; }
     if (action.kind === 'switch-network') { void t.switchToPaxeer(); return; }
+    if (action.kind === 'quote-refresh') { t.retryQuote(); return; }
     void t.handleTrade();
   };
 
@@ -128,6 +132,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
     if (instant) setArmed({ side, amount, at: Date.now() });
   };
   const onBuyPreset = (amount: string) => {
+    t.warmIntent?.();
     t.setAmount(amount);
     if (instant && t.tryInstantBuy?.(amount)) {
       setArmed(null);
@@ -135,6 +140,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
     } else arm(amount);
   };
   const onSellPreset = (pct: number) => {
+    t.warmIntent?.();
     t.handleSellPct(pct);
     if (instant && t.tokenBalance !== null && t.tokenAddress !== null) arm(formatUnits((t.tokenBalance * BigInt(pct)) / 100n, t.tokenDecimals));
   };
@@ -142,14 +148,14 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
 
   const tradeReady = t.isConnected && t.signedIn;
   const minOutRaw = t.minOut ? BigInt(t.minOut) : null;
-  const quoteLoading = t.hasAmount && !t.quote && !t.staleQuote && tradeReady;
+  const quoteLoading = t.hasAmount && !t.quote && !t.staleQuote && !t.approvalError && tradeReady;
   const fill = t.journeyState.completion?.fill;
   const result = !t.amount && fill?.isBuy === t.isBuy && fill.pool.toLowerCase() === poolAddress.toLowerCase()
     ? fill : undefined;
   const sellDisabled = t.tokenBalance === null || t.tokenBalance === 0n;
 
   return (
-    <div className="relative">
+    <div className="relative" {...t.panelEvents}>
       <form aria-label="Quick trade" aria-busy={t.isPending || undefined} onSubmit={event => event.preventDefault()} className="flex flex-col gap-2 rounded-none bg-surface-1 p-2">
         <TradeTabs
           side={side}
@@ -158,7 +164,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
         />
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
           <legend className="sr-only">{t.isBuy ? 'Buy' : 'Sell'} {tokenSymbol}</legend>
-          <AmountInput amount={t.amount} onChange={value => { setArmed(null); t.setAmount(value); }} inputDecimals={t.inputDecimals} inputSymbol={t.isBuy ? 'USDL' : tokenSymbol} errorCode={t.amountError} />
+          <AmountInput onBlur={t.hasAmount ? t.warmIntent : undefined} amount={t.amount} onChange={value => { setArmed(null); t.setAmount(value); }} inputDecimals={t.inputDecimals} inputSymbol={t.isBuy ? 'USDL' : tokenSymbol} errorCode={t.amountError} />
           {t.isBuy ? (
             <div role="group" aria-label="Preset USDL amounts" className="grid grid-cols-4 gap-1">
               {preset.buyAmounts.map((amount, index) => (
@@ -198,7 +204,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
           ) : null}
           <QuickTradeQuoteNotice stale={!!t.staleQuote && !t.quote} cause={t.staleQuoteCause} onRefresh={t.retryQuote} />
           {t.approvalError ? (
-            <NoticeBar tone="danger" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={t.retryQuote}>Refresh</Button>}>{plainTradeError(t.approvalError)}</NoticeBar>
+            <NoticeBar tone="danger" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={t.retryQuote}>{t.approvalError === priceUnavailable ? 'Try again' : 'Refresh'}</Button>}>{t.approvalError === priceUnavailable ? t.approvalError : plainTradeError(t.approvalError)}</NoticeBar>
           ) : t.poolInspectionPending ? (
             <NoticeBar surface={1} wrap action={<Button size="sm" variant="secondary" disabled onClick={t.retryQuote}>Refresh</Button>}>Loading...</NoticeBar>
           ) : null}
@@ -206,7 +212,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
 
         {action.kind === 'connect' || action.kind === 'sign-in'
           ? <Button variant="inverse" size="lg" fullWidth onClick={onAction}>{actionLabel(action)}</Button>
-          : <ActionButton state={action} side={side} onClick={onAction} />}
+          : <ActionButton onIntent={t.warmIntent} state={action} side={side} onClick={onAction} />}
         {t.permit && t.needsApproval && <p className="text-xs text-text-muted">{t.prompt === 'order' || t.permitReady ? 'Permit signed. Confirm the sale in your wallet.' : permissionText(tokenSymbol, t.amount, t.exactPermits)}</p>}
         <FeeFooter feePercent={t.feePercent} slippageBps={t.slippageBps} feeComponentsRaw={t.feeAmt} />
         <TransactionStatus journey={t.journey} state={t.journeyState} compact />

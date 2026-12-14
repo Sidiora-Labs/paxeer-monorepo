@@ -1,4 +1,5 @@
 'use client';
+import { priceUnavailable } from '@/widgets/trading/transaction-controls/quote-refresh';
 
 import { permissionText } from '@/widgets/trading/permit-preference';
 import { displayCoinText } from '@/utils/coin-text';
@@ -303,6 +304,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
   return (
     <>
       <form
+        {...t.panelEvents}
         aria-label="Trade"
         aria-busy={t.isPending || undefined}
         onSubmit={event => event.preventDefault()}
@@ -323,7 +325,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
           <fieldset className="min-w-0 space-y-2 p-0 border-0">
             <legend className="sr-only">{t.isBuy ? 'Buy' : 'Sell'} {tokenSymbol}</legend>
 
-            <AmountInput
+            <AmountInput onBlur={t.hasAmount ? t.warmIntent : undefined}
               look="field"
               currencySign={displayUnit === 'USDL' ? '$' : null}
               amount={displayValue}
@@ -344,7 +346,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
               decimals={t.isBuy ? t.inputDecimals : t.tokenDecimals}
               amount={t.amount}
               unit={spendSymbol}
-              onSelect={t.isBuy ? onBuyShare : onSellPct}
+              onSelect={pct => { t.warmIntent?.(); (t.isBuy ? onBuyShare : onSellPct)(pct); }}
             />
 
             <BalanceLine
@@ -380,7 +382,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
           ))}
         </div>
 
-        <TradeMainAction state={action} side={side} onClick={onAction} size={presentation === 'sheet' ? 'lg' : 'md'} />
+        <TradeMainAction onIntent={t.warmIntent} state={action} side={side} onClick={onAction} size={presentation === 'sheet' ? 'lg' : 'md'} />
 
         {t.permit && t.needsApproval && (
           <p className="text-xs text-text-muted" role="status">
@@ -407,8 +409,8 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
 
         {tradeReady && reviewError ? (
           <div role="alert" className="flex items-center justify-between gap-2 rounded-sm bg-danger-soft px-2.5 py-2 text-xs text-danger">
-            {plainTradeError(reviewError)}
-            <button type="button" className="font-bold" onClick={t.retryQuote}>Refresh</button>
+            {reviewError === priceUnavailable ? reviewError : plainTradeError(reviewError)}
+            <button type="button" className="font-bold" onClick={t.retryQuote}>{reviewError === priceUnavailable ? 'Try again' : 'Refresh'}</button>
           </div>
         ) : tradeReady ? (
           <details className="group rounded-sm bg-surface-2 text-xs text-text-muted">

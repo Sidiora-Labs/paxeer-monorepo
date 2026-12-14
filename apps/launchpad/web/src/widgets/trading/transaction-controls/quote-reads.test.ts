@@ -284,3 +284,103 @@ it('consumes a warmed instant quote synchronously only for its sender and amount
   });
   expect(provider.takePreset(context)).toBeUndefined();
 });
+
+it('discards a cancelled or timed out pool inspection even if the transport never settles', async () => {
+  vi.useFakeTimers();
+  const { provider } = record();
+  const scope = provider.publicClient.scope.bind(provider.publicClient);
+  const signals: AbortSignal[] = [];
+  const original = vi.spyOn(provider.publicClient, 'scope').mockImplementation(options => {
+    const client = scope(options);
+    signals.push(options!.signal!);
+    if (signals.length <= 2) vi.spyOn(client, 'request').mockImplementation(() => new Promise(() => {}));
+    return client;
+  });
+  try {
+    const controller = new AbortController();
+    const first = expect(provider.inspectPool(pool, controller.signal)).rejects.toThrow();
+    controller.abort();
+    await first;
+    expect(signals[0].aborted).toBe(true);
+    const hung = expect(provider.inspectPool(pool)).rejects.toThrow('timed out');
+    await vi.advanceTimersByTimeAsync(2000);
+    await hung;
+    expect(signals[1].aborted).toBe(true);
+    const good = provider.inspectPool(pool);
+    await vi.advanceTimersByTimeAsync(50);
+    expect((await good).token).toBe(token);
+    await provider.inspectPool(pool);
+    expect(original).toHaveBeenCalledTimes(3);
+  } finally {
+    original.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it('evicts a rejected pool read and renews with only a sender call on a fresh sampled head', async () => {
+  vi.useFakeTimers();
+  const { provider, methods, fixture } = record();
+  try {
+    fixture.slot = zeroHash;
+    const failed = expect(provider.inspectPool(pool)).rejects.toThrow('deployment_implementation_mismatch');
+    await vi.advanceTimersByTimeAsync(50);
+    await failed;
+    fixture.slot = pad(proxy.implementation!);
+    const read = provider.inspectPool(pool);
+    await vi.advanceTimersByTimeAsync(50);
+    await read;
+    provider.prepareSlots(42n, new AbortController().signal, Date.now());
+    await vi.advanceTimersByTimeAsync(50);
+    methods.length = 0;
+    const quote = provider.readQuote(context);
+    await vi.advanceTimersByTimeAsync(50);
+    expect((await quote).blockHeight).toBe(42n);
+    expect(methods).toEqual(['eth_call']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('a press after 13 seconds must verify the simulated height before dispatch', async () => {
+  vi.useFakeTimers();
+  try {
+    const { provider, fixture, calls, slots } = record();
+    const signal = new AbortController().signal;
+    provider.prepareSlots(42n, signal, Date.now());
+    await vi.advanceTimersByTimeAsync(13000);
+    fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, height: 55n }]);
+    fixture.slot = zeroHash;
+    const send = vi.fn();
+    const rejected = expect(provider.checkOrder(context, 19n, 9999999999n, signal).then(send))
+      .rejects.toThrow('deployment_implementation_mismatch');
+    await vi.advanceTimersByTimeAsync(50);
+    await rejected;
+    expect(calls[0].block).toBe('latest');
+    expect(slots).toEqual(['0x2a', '0x37']);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('shares a warming head with a press without restarting it or using the stale height', async () => {
+  vi.useFakeTimers();
+  try {
+    const { provider, calls, slots } = record();
+    const signal = new AbortController().signal;
+    provider.prepareSlots(41n, signal, Date.now() - 881);
+    const head = vi.fn(() => new Promise<bigint>(resolve => setTimeout(() => resolve(42n), 300)));
+    provider.warmIntent(signal, head);
+    provider.warmIntent(signal, head);
+    const press = provider.checkOrder(context, 19n, 9999999999n, signal);
+    await vi.advanceTimersByTimeAsync(299);
+    expect(calls).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(20);
+    await press;
+    expect(head).toHaveBeenCalledTimes(1);
+    expect(calls.map(call => call.block)).toEqual(['0x2a']);
+    expect(slots).toEqual(['0x29', '0x2a']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
