@@ -94,13 +94,18 @@ describe('portfolio window math', () => {
     expect(transport.seriesPoints([], '1D')).toEqual([]);
   });
 
-  it('computes delta as last minus first bucket with sign tone', () => {
-    const at = (valueRaw: bigint) => ({ time: '2026-10-13T00:00:00.000Z', valueRaw, complete: true });
-    expect(transport.windowDelta([])).toBeNull();
-    expect(transport.windowDelta([at(2_000_000n), at(1_500_000n)])).toEqual({ absRaw: -500_000n, pct: -25, tone: 'loss' });
-    expect(transport.windowDelta([at(1_000_000n), at(1_100_000n)])).toEqual({ absRaw: 100_000n, pct: 10, tone: 'gain' });
-    expect(transport.windowDelta([at(0n), at(5n)])).toEqual({ absRaw: 5n, pct: null, tone: 'gain' });
-    expect(transport.windowDelta([at(7n)])).toEqual({ absRaw: 0n, pct: 0, tone: 'flat' });
+  it('computes profit after buys and sales, including the first purchase', () => {
+    const profit = (opening: string, closing: string, spent: string, received: string, partial = false) =>
+      transport.windowProfit({ opening, closing, spent, received, partial });
+    expect(profit('0', '9980000', '10000000', '0')).toMatchObject({ absRaw: -20000n, pct: -0.2, tone: 'loss' });
+    expect(profit('0', '12000000', '10000000', '0')).toMatchObject({ absRaw: 2000000n, pct: 20 });
+    expect(profit('0', '6000000', '10000000', '6000000')).toMatchObject({ absRaw: 2000000n, pct: 20 });
+    expect(profit('0', '36000000', '40000000', '6000000')).toMatchObject({ absRaw: 2000000n, pct: 5 });
+    expect(profit('100', '120', '0', '0')).toMatchObject({ absRaw: 20n, pct: 20 });
+    expect(profit('100', '0', '0', '100')).toMatchObject({ absRaw: 0n, pct: 0, tone: 'flat' });
+    expect(profit('0', '0', '0', '0').pct).toBeNull();
+    expect(profit('10', '12', '0', '0', true)).toMatchObject({ absRaw: 2n, pct: null, partial: true });
+    expect(profit('9007199254740992', '9007199254740993', '0', '0').absRaw).toBe(1n);
   });
 });
 

@@ -2,6 +2,7 @@ package l17
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"os"
@@ -58,7 +59,8 @@ func TestValueSeries(t *testing.T) {
 	}
 	assert(a)
 	// Include two buys by different wallets, a second asset, a partial
-	// disposal and a later mark by a different trader. All in one second.
+	// disposal and a later mark by a different trader. The last two share a second.
+	ages := map[int]int64{1: 9 * 86400, 2: 8 * 86400, 3: 2 * 86400}
 	fill := func(i int, w, asset, pair, side, qty string, price int64) {
 		tx := fmt.Sprintf("0x%064x", i)
 		from, to := pair, w
@@ -76,7 +78,7 @@ func TestValueSeries(t *testing.T) {
  (125,$1,0,$2,0,$1,$3,$7,''),
  (125,$1,1,$2,0,$1,$4,jsonb_build_array('0xa234ab85728295548823d8a26077ecc77aa5815f9ed8f4c5e6fd390ac851d4cc',$5::text),$6)`, tx, i+1, asset, pair, "0x"+strings.Repeat("0", 24)+pair[2:], data, topics)
 		exec(`INSERT INTO indexer.indexer_token_transfers VALUES(125,$1,0,$2,$3,$4,$5,$6,0,$1,'{}','{}')`, tx, asset, from, to, qty, i+1)
-		exec(`INSERT INTO indexer.indexer_accounting_fills VALUES ($1,$1,125,$1,1,$2,$3)`, tx, pair, map[string]any{"side": side, "token": map[string]string{"address": asset}, "tokenAmountRaw": qty, "blockTimestampSeconds": "1700000000"})
+		exec(`INSERT INTO indexer.indexer_accounting_fills VALUES ($1,$1,125,$1,1,$2,$3)`, tx, pair, map[string]any{"side": side, "token": map[string]string{"address": asset}, "tokenAmountRaw": qty, "blockTimestampSeconds": fmt.Sprint(time.Now().Unix() - ages[i]), "usdlAmountRaw": qty})
 	}
 	fill(1, a, token, market, "buy", "10", 2)
 	fill(2, b, token, market, "buy", "2", 3)
@@ -97,6 +99,33 @@ func TestValueSeries(t *testing.T) {
  FROM generate_series(9,10) n`, a)
 	assert(a, "20", "58", "58", "72")
 	assert(b, "6", "16", "16")
+	// The first token was marked at 3 by another wallet before the week began.
+	// Both tokens were held yesterday. The monthly opening was zero.
+	points, err := svc.valueSeries(ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(points[len(points)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var terminal struct {
+		Windows map[string]struct {
+			Opening, Closing, Spent, Received string
+			Partial                           bool
+		}
+	}
+	if err = json.Unmarshal(raw, &terminal); err != nil {
+		t.Fatal(err)
+	}
+	for period, want := range map[string][4]string{
+		"1D": {"58", "72", "0", "4"}, "1W": {"30", "72", "7", "4"}, "1M": {"0", "72", "17", "4"},
+	} {
+		got := terminal.Windows[period]
+		if got.Partial || [4]string{got.Opening, got.Closing, got.Spent, got.Received} != want {
+			t.Fatalf("%s: %+v want %v", period, got, want)
+		}
+	}
 	if svc.Series.get(seriesKey{wallet: a, revision: "10", block: fmt.Sprintf("0x%064x", 6)}) == nil {
 		t.Fatal("series not cached at latest canonical height")
 	}
@@ -115,6 +144,23 @@ func TestValueSeries(t *testing.T) {
 	fill(8, sender, token, market, "sell", "1", 4)
 	head(9, "healthy")
 	assert(sender, "0", "0")
+
+	// A gift has no known cost. Keep its mark in the chart but omit the
+	// token from both sides of the profit calculation.
+	gift := addr("8")
+	exec(`INSERT INTO indexer.indexer_raw_logs VALUES
+ (125,'gift',0,10,0,'gift',$1,'[]','')`, token)
+	exec(`INSERT INTO indexer.indexer_token_transfers VALUES
+ (125,'gift',0,$1,$2,$3,1,10,0,'gift','{}','{}')`, token, b, gift)
+	head(10, "healthy")
+	assert(gift, "4")
+	points, err = svc.valueSeries(ctx, gift)
+	if err != nil || len(points) != 1 {
+		t.Fatalf("gift series: %v %v", points, err)
+	}
+	if got := points[0].Windows["1D"]; !got.Partial || got.Closing != "0" {
+		t.Fatalf("gift counted as profit: %+v", got)
+	}
 }
 
 func TestSeriesCacheRevision(t *testing.T) {

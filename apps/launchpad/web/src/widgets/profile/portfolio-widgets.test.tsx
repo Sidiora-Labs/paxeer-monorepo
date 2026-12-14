@@ -79,7 +79,10 @@ const pnl = await serve(url => {
   if (url.endsWith('/portfolio/history')) return { status: 200, body: { wallet: trader, items: [
     { time: '2026-10-09T12:00:00Z', pricedSubtotalUsdlRaw: '1200000000', completeValueUsdlRaw: '1200000000' },
     { time: '2026-10-11T12:00:00Z', pricedSubtotalUsdlRaw: '1540000000', completeValueUsdlRaw: '1540000000' },
-    { time: '2026-10-13T00:00:00Z', pricedSubtotalUsdlRaw: '1843410000', completeValueUsdlRaw: '1843410000' },
+    { time: '2026-10-13T00:00:00Z', pricedSubtotalUsdlRaw: '1843410000', completeValueUsdlRaw: '1843410000', windows: {
+      '1D': { opening: '1540000000', closing: '1843410000', spent: '300000000', received: '0', partial: false },
+      '1W': { opening: '1200000000', closing: '1843410000', spent: '0', received: '0', partial: true },
+    } },
   ] } };
   if (url.startsWith(`/v3/wallets/${trader}/portfolio`)) return { status: 200, body: portfolio(trader, [position(trader, tokenA, '5000000000000000000', '0', '-750000'), position(trader, tokenB, '0', '2500000', null)], '1843410000', '-2500000') };
   if (url.startsWith(`/v3/wallets/${fresh}/portfolio`)) return { status: 200, body: portfolio(fresh, [], '0', '0') };
@@ -178,10 +181,10 @@ describe('portfolio widgets against a real pnl-tracker origin (visitor)', () => 
     const text = view.container.textContent ?? '';
     expect(text).toContain('.41');
     expect(text).not.toContain('Rank unavailable');
-    expect(text).toContain('+$303.41');
+    expect(text).toContain('Profit +$3.41 (+0.19%)');
     const week = Array.from(view.container.querySelectorAll('button')).find(button => button.textContent === '1W')!;
     act(() => week.click());
-    expect(view.container.textContent).toContain('+$643.41');
+    expect(view.container.textContent).toContain('Profit +$643.41 partial');
     expect(Array.from(view.container.querySelectorAll('button')).some(button => button.textContent?.includes('Deposit'))).toBe(false);
     expect(assertControlEdges(view.container.innerHTML)).not.toMatch(BORDER);
     expect(pnl.paths.filter(path => path.endsWith('/portfolio/history'))).toEqual([`/v3/wallets/${trader}/portfolio/history`]);

@@ -7677,7 +7677,7 @@
       "block_hash",
       "integrity"
     ],
-    "sha256": "2aa88a7c7c79e4592ff189776b1d04d70d8e04afc526fd3e19f03cc89614e332"
+    "sha256": "606eab1f12d2eb9914c2ed4a15ae8bf33261aa183c8adcc2a2a0ee46486870c4"
   },
   {
     "id": "production/l17/value_series.go:Service.valueSeries:2",
@@ -7729,7 +7729,7 @@
       "pool_address",
       "topics"
     ],
-    "sha256": "cd689a26bfdacffa96727d0054bda4c93b5ec0171ed2e71ba9ddcb933e4e5e2a"
+    "sha256": "883a0e255878b2948abb63fb7a1a9df7487067e9eb488298975f95f61242458b"
   },
   {
     "id": "internal/production/l18/operator.go:Ledger.summary:2",

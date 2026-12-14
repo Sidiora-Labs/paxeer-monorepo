@@ -14,7 +14,15 @@ import { usePrivateAccountQuery } from './use-private-account-query';
 
 export type PortfolioWindow = '1D' | '1W' | '1M';
 export const portfolioWindows: readonly PortfolioWindow[] = ['1D', '1W', '1M'];
-export interface ValueSample { time: string; pricedSubtotalUsdlRaw: string; completeValueUsdlRaw: string | null }
+interface WindowAmounts {
+  opening: string;
+  closing: string;
+  spent: string;
+  received: string;
+  partial: boolean;
+}
+
+export interface ValueSample { windows?: Partial<Record<PortfolioWindow, WindowAmounts>>; time: string; pricedSubtotalUsdlRaw: string; completeValueUsdlRaw: string | null }
 interface ValueHistory { wallet: string; items: ValueSample[] }
 export type PortfolioPosition = ConnectedL17Position;
 
@@ -62,6 +70,12 @@ export async function readValueHistory(wallet: string, signal?: AbortSignal): Pr
     rawInteger(row.pricedSubtotalUsdlRaw);
     if (row.completeValueUsdlRaw !== null) rawInteger(row.completeValueUsdlRaw);
   }
+  for (const range of portfolioWindows) {
+    const amounts = value.items.at(-1)?.windows?.[range];
+    if (!amounts) continue;
+    if (typeof amounts.partial !== 'boolean') throw new Error('Invalid profit coverage');
+    for (const raw of [amounts.opening, amounts.closing, amounts.spent, amounts.received]) rawInteger(raw);
+  }
   return value;
 }
 
@@ -99,15 +113,13 @@ export function seriesPoints(items: readonly ValueSample[], range: PortfolioWind
 }
 
 export type DeltaTone = 'gain' | 'loss' | 'flat';
-export interface WindowDelta { absRaw: bigint; pct: number | null; tone: DeltaTone }
-
-/** Last value minus opening value; percent against the first bucket when it is non-zero. */
-export function windowDelta(points: readonly SeriesPoint[]): WindowDelta | null {
-  if (points.length === 0) return null;
-  const first = points[0].valueRaw, last = points[points.length - 1].valueRaw;
-  const absRaw = last - first;
-  const pct = first === 0n ? null : Number((absRaw * 10_000n) / first) / 100;
-  return { absRaw, pct, tone: absRaw > 0n ? 'gain' : absRaw < 0n ? 'loss' : 'flat' };
+/** Sales return capital but do not reduce the amount invested during the window. */
+export function windowProfit({ opening, closing, spent, received, partial }: WindowAmounts) {
+  const base = BigInt(opening) + BigInt(spent);
+  const absRaw = BigInt(closing) + BigInt(received) - base;
+  const tone: DeltaTone = absRaw > 0n ? 'gain' : absRaw < 0n ? 'loss' : 'flat';
+  const pct = partial || base === 0n ? null : Number(absRaw * 100n) / Number(base);
+  return { absRaw, pct, tone, partial };
 }
 
 export function isOpenPosition(position: PortfolioPosition): boolean {

@@ -13,7 +13,7 @@ import { MaskedAmount } from './balance-visibility';
 import { isPortfolioPending } from './account-transport';
 import { PortfolioUnavailable } from './portfolio-chain';
 import { PortfolioChart } from './portfolio-chart';
-import { portfolioIssue, portfolioWindows, seriesPoints, usePortfolio, useValueHistory, windowDelta, type PortfolioWindow } from './portfolio-transport';
+import { portfolioIssue, portfolioWindows, seriesPoints, usePortfolio, useValueHistory, windowProfit, type PortfolioWindow } from './portfolio-transport';
 import { PortfolioIssueState } from './portfolio-issue-state';
 import { Dash, useProfileIssue } from './profile-issues';
 
@@ -59,7 +59,8 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
   const items = history.state === 'ready' ? history.data.items : null;
   const points = useMemo(() => items ? seriesPoints(items, range) : [], [items, range]);
   const partial = points.some(point => !point.complete);
-  const delta = useMemo(() => windowDelta(points), [points]);
+  const amounts = items?.at(-1)?.windows?.[range];
+  const delta = amounts ? windowProfit(amounts) : null;
 
   const issue = portfolioIssue(portfolio.loadable, owner);
   const summary = portfolio.loadable.state === 'ready' ? portfolio.loadable.data.data.summary : null;
@@ -111,11 +112,11 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
           {partialValue && summary ? <p className="text-sm text-warning [unicode-bidi:plaintext]">{summary.unpricedAssetCount} {summary.unpricedAssetCount === 1 ? 'coin has' : 'coins have'} no price yet, so this total leaves them out.</p> : null}
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
             {history.state === 'loading' ? (
-              <Skeleton width={surfaceSpacing(35)} height={surfaceSpacing(4)} label="Loading change" />
-            ) : delta && !partial ? (
+              <Skeleton width={surfaceSpacing(35)} height={surfaceSpacing(4)} label="Loading profit" />
+            ) : delta ? (
               <>
                 <MaskedAmount className={cn('inline-flex whitespace-nowrap [direction:ltr] items-center gap-1 rounded-xs px-1.5 py-0.5 text-num-sm tabular-nums', deltaClass[delta.tone])}>
-                  {delta.tone === 'gain' ? <ArrowUpRight aria-hidden="true" className="size-3" /> : delta.tone === 'loss' ? <ArrowDownRight aria-hidden="true" className="size-3" /> : null}{formatCompactUsd(delta.absRaw, { raw: true, decimals, signed: true })}{delta.pct !== null ? ` (${formatPercent(delta.pct)})` : ''}
+                  {delta.tone === 'gain' ? <ArrowUpRight aria-hidden="true" className="size-3" /> : delta.tone === 'loss' ? <ArrowDownRight aria-hidden="true" className="size-3" /> : null}Profit {formatCompactUsd(delta.absRaw, { raw: true, decimals, signed: true })}{delta.pct !== null ? ` (${formatPercent(delta.pct)})` : ''}{delta.partial ? ' partial' : ''}
                 </MaskedAmount>
                 <span className="text-xs text-text-faint">{range}</span>
               </>

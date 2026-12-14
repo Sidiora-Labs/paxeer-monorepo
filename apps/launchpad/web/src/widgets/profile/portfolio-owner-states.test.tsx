@@ -75,7 +75,9 @@ const server = createServer((request, response) => {
   if (method === 'OPTIONS') { response.setHeader('Access-Control-Allow-Headers', '*'); response.statusCode = 204; response.end(); return; }
   if (url === `/v3/wallets/${me}/portfolio/history`) return json(200, { wallet: me, items: [
     { time: '2026-10-13T08:30:00Z', pricedSubtotalUsdlRaw: '2000000', completeValueUsdlRaw: '2000000' },
-    { time: '2026-10-13T09:00:00Z', pricedSubtotalUsdlRaw: '3000000', completeValueUsdlRaw: '3000000' },
+    { time: '2026-10-13T09:00:00Z', pricedSubtotalUsdlRaw: '3000000', completeValueUsdlRaw: '3000000', windows: {
+      '1D': { opening: '2000000', closing: '3000000', spent: '0', received: '0', partial: false },
+    } },
   ] });
   const isOwnerRoute = url.startsWith('/v3/me/portfolio');
   if (!isOwnerRoute) return json(404, { code: 'NOT_FOUND' });
