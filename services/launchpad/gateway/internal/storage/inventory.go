@@ -100,7 +100,7 @@ func ReconcileInventory(ctx context.Context, store InventoryStore, client *s3.Cl
 					if !ValidDeliveryKey(key) {
 						return report, ErrConflict
 					}
-					expected = strings.TrimSuffix(strings.Split(key, "/")[3], ".png")
+					expected = strings.TrimSuffix(key[strings.LastIndexByte(key, '/')+1:], ".png")
 				}
 				bounded, cancel := context.WithTimeout(ctx, 3*time.Second)
 				err = verifyInventoryHash(bounded, client, bucket, key, expected)

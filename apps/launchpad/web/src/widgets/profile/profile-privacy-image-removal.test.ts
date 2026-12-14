@@ -351,6 +351,8 @@ async function imageRemovalDuringSave(kind: 'avatarAssetId' | 'bannerAssetId') {
   const publicUrl = assets.get(uploadedId)?.publicUrl;
   expect(receivedFiles.get(uploadedId)).toEqual(imageBytes);
   expect(picker.querySelector('img')?.getAttribute('src')).toBe(publicUrl);
+  expect(button(document, 'Save changes').disabled).toBe(true);
+  act(() => picker.querySelector('img')!.dispatchEvent(new dom.window.Event('load')));
   expect(button(picker, 'Remove').disabled).toBe(false);
   expect(button(document, 'Save changes').disabled).toBe(false);
 
@@ -385,8 +387,8 @@ async function imageRemovalDuringSave(kind: 'avatarAssetId' | 'bannerAssetId') {
   expect(saved).toBe(1);
   expect(picker.textContent).toContain('Current image');
   expect(picker.textContent).not.toContain('profile.png');
-  expect(picker.querySelector('img')).toBeNull();
-  expect(Array.from(picker.querySelectorAll('button')).map(element => element.textContent)).toEqual(['Choose image']);
+  expect(picker.querySelector('img')?.getAttribute('src')).toBe(publicUrl);
+  expect(Array.from(picker.querySelectorAll('button')).map(element => element.textContent)).toEqual(['Choose image', 'Remove']);
   expect(input.disabled).toBe(false);
   expect(button(picker, 'Choose image').disabled).toBe(false);
   expect(button(document, 'Save changes').disabled).toBe(true);

@@ -176,6 +176,8 @@ func (r sourceReader) text(t *testing.T, s Statement, expr ast.Expr) string {
 	case *ast.CallExpr:
 		if method, ok := v.Fun.(*ast.SelectorExpr); ok {
 			switch method.Sel.Name {
+			case "accountDelivery":
+				return pgx.Identifier{"metadata", "account_delivery_v2"}.Sanitize()
 			case "table", "metadata", "safety":
 				if len(v.Args) != 1 {
 					t.Fatalf("%s: invalid table expression", s.ID)

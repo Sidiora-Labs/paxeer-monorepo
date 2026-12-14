@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button, FormField, NoticeBar, ModalFrame, humanError } from '@/ui/primitives';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/core/query-keys';
+import { toProfileIdentity, useOwnedAssetUrl } from './use-profile-data';
 import { useAccountSession } from './use-account-session';
 import { AccountApiError, UNSAVED_PROFILE_REVISION, editableExtendedProfile, saveExtendedProfile, uploadAccountAsset, readAccountAsset, type ExtendedProfile, type ExtendedProfileBody, type AccountAsset } from './account-transport';
 import { actionFailureMessage } from '@/core/market/unsupported';
@@ -22,6 +25,22 @@ interface Props {
 type Draft = { displayName: string; bio: string; website: string; twitter: string; telegram: string; discord: string; avatarAssetId: string | null; bannerAssetId: string | null };
 type ImageKind = 'avatarAssetId' | 'bannerAssetId';
 type Upload = { kind: ImageKind; id: string; file: File; asset?: AccountAsset; pending: boolean };
+// metadata/internal/image/raster.go and ConnectedMedia.uploadAccountAsset.
+const maxImageBytes = 6 * 1024 * 1024;
+const tooLarge = 'Choose an image no larger than 6 MiB.';
+const wrongType = 'Choose a valid still PNG, JPEG or WebP image.';
+const loadFailure = 'Your image was approved but could not be displayed.';
+function uploadFailure(error: unknown) {
+  if (error instanceof AccountApiError) {
+    if (error.status === 413) return tooLarge;
+    if (error.status === 415) return wrongType;
+    if (error.status === 422) return 'Choose an image up to 8192 pixels per side and 20 megapixels in total.';
+    if (error.status === 429) return 'Please wait a moment before uploading another image.';
+    if (error.status < 500) return 'The upload was refused, so please choose another image.';
+  }
+  return 'We could not upload your image, please try again.';
+}
+
 type TextName = 'displayName' | 'bio' | 'website' | 'twitter' | 'telegram' | 'discord';
 
 const emptyDraft: Draft = { displayName: '', bio: '', website: '', twitter: '', telegram: '', discord: '', avatarAssetId: null, bannerAssetId: null };
@@ -48,6 +67,9 @@ function focusTarget(field: ProfileEditField | null | undefined): TextName | Ima
 
 export default function ProfileEditModal({ open, onClose, onSaved, initialField = null }: Props) {
   const { session } = useAccountSession();
+  const client = useQueryClient();
+  const [previews, setPreviews] = useState<Partial<Record<ImageKind, string>>>({});
+  const [imageError, setImageError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [baseline, setBaseline] = useState<Draft>(emptyDraft);
   const [revision, setRevision] = useState<string | null>(null);
@@ -64,7 +86,7 @@ export default function ProfileEditModal({ open, onClose, onSaved, initialField 
     if (!open || !session) return;
     const observed = ++generation.current;
     const abort = new AbortController();
-    setState('loading'); setError(null); setUpload(null); setRevision(null); setDiscard(false); setFields([]);
+    setPreviews({}); setImageError(null); setDraft(emptyDraft); setState('loading'); setError(null); setUpload(null); setRevision(null); setDiscard(false); setFields([]);
     // A wallet with no saved profile reads as an empty one at revision 0; the first save creates it.
     editableExtendedProfile(session.session.wallet, abort.signal).then(profile => {
       if (observed !== generation.current) return;
@@ -80,43 +102,35 @@ export default function ProfileEditModal({ open, onClose, onSaved, initialField 
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline) || !!upload;
   const requestClose = () => { if (dirty) setDiscard(true); else onClose(); };
 
-  async function transfer(selected: Upload) {
+  async function transfer(selected: Upload, refresh = false) {
     if (!session) return;
-    const observed = generation.current;
-    setUpload({ ...selected, pending: true }); setError(null);
+    const observed = ++generation.current;
+    const wallet = session.session.wallet;
+    setUpload({ ...selected, pending: true }); setImageError(null); setError(null);
+    if (state === 'committed') setState('editing');
     try {
-      const asset = await uploadAccountAsset(session.session.wallet, selected.id, selected.file);
+      const asset = refresh
+        ? await readAccountAsset(wallet, selected.id)
+        : await uploadAccountAsset(wallet, selected.id, selected.file);
       if (observed !== generation.current) return;
+      if (asset.assetId !== selected.id || asset.ownerWallet.toLowerCase() !== wallet.toLowerCase()) throw new Error('Image ownership mismatch');
       setUpload({ ...selected, asset, pending: false });
-      if (asset.state === 'approved') setDraft(previous => ({ ...previous, [selected.kind]: asset.assetId }));
-      else if (asset.state === 'rejected') setError("That image wasn't approved. Pick another one");
+      if (asset.state === 'rejected') setImageError('Please choose another image because this one was rejected.');
+      else if (asset.state !== 'approved') setImageError('Refresh to check whether this image is still under review.');
+      else if (!asset.publicUrl) setImageError(loadFailure);
     } catch (e) {
       if (observed !== generation.current) return;
       setUpload({ ...selected, pending: false });
-      setError(actionFailureMessage('Image upload', e));
+      setImageError(refresh ? 'We could not check this image, please try again.' : uploadFailure(e));
     }
   }
 
   function selectImage(kind: ImageKind, file: File | undefined) {
     if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 6291456 || file.size === 0) {
-      setError('Pick a PNG, JPEG or WebP under 6 MB');
-      return;
-    }
+    setUpload(null);
+    if (file.size > maxImageBytes) return setImageError(tooLarge);
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || !file.size) return setImageError(wrongType);
     void transfer({ kind, id: crypto.randomUUID(), file, pending: false });
-  }
-
-  async function refreshImage() {
-    if (!session || !upload) return;
-    const selected = upload, observed = generation.current;
-    try {
-      const asset = await readAccountAsset(session.session.wallet, selected.id);
-      if (observed !== generation.current) return;
-      setUpload({ ...selected, asset });
-      if (asset.state === 'approved') setDraft(previous => ({ ...previous, [selected.kind]: asset.assetId }));
-    } catch (e) {
-      if (observed === generation.current) setError(humanError(e));
-    }
   }
 
   async function save() {
@@ -129,6 +143,8 @@ export default function ProfileEditModal({ open, onClose, onSaved, initialField 
       if (observed !== generation.current) return;
       if (BigInt(result.data.profile.revision) <= BigInt(revision)) throw new Error('Acknowledgment did not advance revision');
       forgetProfileAbsence(session.session.wallet);
+      client.setQueryData(queryKeys.userProfile(session.session.wallet), toProfileIdentity(result.data.profile));
+      void client.invalidateQueries({ queryKey: queryKeys.profile(session.session.wallet) });
       setBaseline(draft); setRevision(result.data.profile.revision); setUpload(null); setState('committed'); onSaved();
     } catch (e) {
       if (observed !== generation.current) return;
@@ -152,7 +168,7 @@ export default function ProfileEditModal({ open, onClose, onSaved, initialField 
   }
 
   const fieldError = (name: TextName) => fields.find(f => f.pointer === `/${name}` || f.pointer === `/socials/${name}`)?.rule ?? null;
-  const saveDisabled = !revision || !dirty || state === 'saving' || state === 'conflict' || state === 'loading' || (!!upload && upload.asset?.state !== 'approved');
+  const saveDisabled = !revision || !dirty || state === 'saving' || state === 'conflict' || state === 'loading' || (!!upload && (upload.pending || upload.id !== draft[upload.kind] || !!imageError));
 
   const footer = discard ? (
     <div className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -170,25 +186,38 @@ export default function ProfileEditModal({ open, onClose, onSaved, initialField 
   );
 
   return (
-    <ModalFrame open={open} onClose={requestClose} title="Edit profile" subtitle={revision === UNSAVED_PROFILE_REVISION ? 'Set up your profile' : revision ? 'Your public profile' : state === 'loading' ? 'Loading...' : "Can't load your profile right now"} size="md" footer={footer}>
+    <ModalFrame open={open} onClose={requestClose} title="Edit profile" subtitle={revision === UNSAVED_PROFILE_REVISION ? 'Set up your profile' : revision ? 'Your public profile' : state === 'loading' ? 'Loading...' : "Can't load your profile right now"} size="md" className="h-[var(--sl-dialog-max-height)]" footer={footer}>
       <div className="flex flex-col gap-4">
+        <p className="text-xs text-text-muted">Still PNG, JPEG or WebP up to 6 MiB, 8192 pixels per side and 20 megapixels total.</p>
+        {imageError ? <NoticeBar tone="danger" surface={2} wrap announce>{imageError}</NoticeBar> : null}
         <div className="grid gap-3 sm:grid-cols-2">
           {(['avatarAssetId', 'bannerAssetId'] as const).map(kind => (
             <ImagePicker
               key={kind}
               kind={kind}
+              wallet={session.session.wallet}
               currentAssetId={draft[kind]}
+              preview={previews[kind]}
+              onLoaded={url => {
+                if (upload?.kind !== kind || upload.pending || upload.id === draft[kind]) return;
+                setPreviews(previous => ({ ...previous, [kind]: url }));
+                setDraft(previous => ({ ...previous, [kind]: upload.id }));
+              }}
+              onFailed={() => setImageError(loadFailure)}
               upload={upload?.kind === kind ? upload : null}
               disabled={upload?.pending === true || state === 'loading' || state === 'saving'}
               autoFocus={target === kind}
               onSelect={file => selectImage(kind, file)}
-              onRefresh={() => { void refreshImage(); }}
+              onRefresh={() => upload && void transfer(upload, true)}
               onRetry={() => upload && void transfer({ ...upload, id: upload.asset?.state === 'rejected' ? crypto.randomUUID() : upload.id })}
               onRemove={() => {
                 if (state === 'saving') return;
                 invalidate();
-                setDraft(previous => ({ ...previous, [kind]: baseline[kind] }));
-                setUpload(null);
+                if (upload?.kind !== kind || draft[kind] === upload.id) {
+                  setDraft(previous => ({ ...previous, [kind]: previous[kind] === baseline[kind] ? null : baseline[kind] }));
+                  setPreviews(previous => ({ ...previous, [kind]: undefined }));
+                }
+                setImageError(null); setUpload(null);
               }}
             />
           ))}
@@ -232,6 +261,10 @@ export default function ProfileEditModal({ open, onClose, onSaved, initialField 
 
 interface ImagePickerProps {
   kind: ImageKind;
+  wallet: string;
+  preview?: string;
+  onLoaded: (url: string) => void;
+  onFailed: () => void;
   currentAssetId: string | null;
   upload: Upload | null;
   disabled: boolean;
@@ -242,26 +275,30 @@ interface ImagePickerProps {
   onRemove: () => void;
 }
 
-function ImagePicker({ kind, currentAssetId, upload, disabled, autoFocus, onSelect, onRefresh, onRetry, onRemove }: ImagePickerProps) {
+function ImagePicker({ kind, wallet, preview, onLoaded, onFailed, currentAssetId, upload, disabled, autoFocus, onSelect, onRefresh, onRetry, onRemove }: ImagePickerProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const label = kind === 'avatarAssetId' ? 'Avatar' : 'Banner';
   const inputId = `profile-edit-${kind}`;
   const status = upload ? (upload.pending ? 'Uploading' : upload.asset?.state === 'approved' ? 'Approved' : upload.asset?.state === 'rejected' ? 'Rejected' : upload.asset ? 'Under review' : 'Upload failed') : currentAssetId ? 'Current image' : 'No image';
-  const preview = upload?.asset?.state === 'approved' ? upload.asset.publicUrl : null;
+  const saved = useOwnedAssetUrl(wallet, preview ? null : currentAssetId);
+  const current = preview ?? saved.url;
+  const candidate = !upload?.pending && upload?.asset?.state === 'approved' ? upload.asset.publicUrl : null;
+  const [failed, setFailed] = useState<string | null>(null);
   return (
     <div className="flex flex-col gap-2 rounded-md bg-surface-3 p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-semibold text-text">{label}</span>
-        <span className="text-xs text-text-faint">PNG, JPEG or WebP, under 6 MB</span>
       </div>
       <div className="flex items-center gap-3">
         <span className={cn('flex shrink-0 items-center justify-center overflow-hidden bg-surface-hover text-text-faint', kind === 'avatarAssetId' ? 'size-avatar-xl rounded-pill' : 'h-12 w-24 rounded-sm')}>
-          {preview ? <img src={preview} alt={`${label} preview`} width={kind === 'avatarAssetId' ? 96 : 192} height={kind === 'avatarAssetId' ? 96 : 96} decoding="async" className="size-full object-cover" /> : <ImagePlus aria-hidden="true" className="size-icon-lg" />}
+          {candidate && candidate !== current && <img key={candidate} hidden src={candidate} alt="" onLoad={() => onLoaded(candidate)} onError={onFailed} />}
+          {current && current !== failed ? <img key={current} src={current} alt={label + ' preview'} width={kind === 'avatarAssetId' ? 96 : 192} height={96} decoding="async" className="size-full object-cover" onError={() => { setFailed(current); onFailed(); }} /> : <ImagePlus aria-hidden="true" className="size-icon-lg" />}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span role="status" className="truncate text-xs text-text-muted">{status}{upload ? ` · ${upload.file.name}` : ''}</span>
           <div className="flex flex-wrap gap-1">
             <Button variant="secondary" size="sm" disabled={disabled} onClick={() => inputRef.current?.click()} aria-controls={inputId} {...(autoFocus ? autofocus : {})}>Choose image</Button>
+            {!upload && currentAssetId && <Button variant="ghost" size="sm" icon={<Trash2 />} disabled={disabled} onClick={onRemove}>Remove</Button>}
             {upload && !upload.pending ? (
               <>
                 <Button variant="ghost" size="sm" icon={<RefreshCw />} disabled={disabled} onClick={upload.asset?.state === 'rejected' || !upload.asset ? onRetry : onRefresh}>{upload.asset?.state === 'rejected' || !upload.asset ? 'Try again' : 'Refresh'}</Button>

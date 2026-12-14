@@ -82,7 +82,7 @@ function Referrals({level}: {level: 2 | 3}) {
   <Heading className="text-base font-semibold">Referrals</Heading>
   {query.isPending && <p role="status">Loading referrals...</p>}
   {query.isError && <Button variant="secondary" size="sm" onClick={()=>void query.refetch()}>Retry referrals</Button>}
-  {query.data && (query.data.campaign ? <PayoutDetails summary={query.data}/> : <p>Payouts are not open yet.</p>)}
+  {query.data && (query.data.campaign ? <PayoutDetails refresh={query.refetch} summary={query.data}/> : <p>Payouts are not open yet.</p>)}
  </section>;
 }
 

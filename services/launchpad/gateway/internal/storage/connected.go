@@ -45,18 +45,37 @@ func (a *Authority) safety(name string) string {
 	}
 	return pgx.Identifier{a.SafetySchema, name}.Sanitize()
 }
+
+var accountWallet = regexp.MustCompile(`^0x[0-9a-f]{40}$`)
+
 func ValidDeliveryKey(key string) bool {
 	parts := strings.Split(key, "/")
-	if len(parts) != 4 || parts[0] != approvedState || !digest.MatchString(parts[1]) || (parts[2] != "256" && parts[2] != "512" && parts[2] != "1024") || !strings.HasSuffix(parts[3], ".png") {
+	switch len(parts) {
+	case 4:
+		if !digest.MatchString(parts[1]) {
+			return false
+		}
+	case 6:
+		id, err := uuid.Parse(parts[3])
+		if parts[1] != "account" || !accountWallet.MatchString(parts[2]) || err != nil || id.String() != parts[3] {
+			return false
+		}
+	default:
 		return false
 	}
-	return digest.MatchString(strings.TrimSuffix(parts[3], ".png"))
+	size, file := parts[len(parts)-2], parts[len(parts)-1]
+	hash, png := strings.CutSuffix(file, ".png")
+	return parts[0] == approvedState && (size == "256" || size == "512" || size == "1024") && png && digest.MatchString(hash)
 }
+
 func (a *Authority) Allowed(ctx context.Context, key string) error {
 	if !ValidDeliveryKey(key) {
 		return ErrRestricted
 	}
 	parts := strings.Split(key, "/")
+	if parts[1] == "account" {
+		return a.allowAccount(ctx, key, parts[2], parts[3], parts[4])
+	}
 	if a.productionViews {
 		var assetID string
 		err := a.Pool.QueryRow(ctx, "SELECT id::text FROM "+a.metadata("assets")+" WHERE hash=$1 AND state='APPROVED' AND scanner_engine<>'' AND scanner_revision<>'' ORDER BY id LIMIT 1", parts[1]).Scan(&assetID)

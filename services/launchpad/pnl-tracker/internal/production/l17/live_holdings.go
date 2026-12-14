@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const latestPortfolioSnapshot = ` FROM portfolio_snapshots WHERE wallet=$1 ORDER BY revision DESC LIMIT 1`
+
 // livePortfolio joins the complete transfer ledger to the latest accounting
 // rows in one database view. Use the same indexed transfers as the live wallet replay.
 // Convert raw USDL/token reserves to a whole-token WAD using creation metadata.
@@ -48,12 +50,17 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
 	defer rollbackPortfolio(tx)
 	var summary Summary
 	var expiry time.Time
-	err = tx.QueryRow(ctx, `SELECT summary,expires_at FROM portfolio_snapshots WHERE wallet=$1 ORDER BY revision DESC LIMIT 1`, wallet).Scan(&summary, &expiry)
+	err = tx.QueryRow(ctx, `SELECT summary,expires_at`+latestPortfolioSnapshot, wallet).Scan(&summary, &expiry)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return out, err
 	}
 	if err == nil && !visitor && !now.Before(expiry) {
 		return out, ErrRestart
+	}
+	// Estimated positions multiply the cost of the lateral probes. JIT alone
+	// can exceed the read deadline even when the wallet has no movements.
+	if _, err = tx.Exec(ctx, `SET LOCAL jit = off`); err != nil {
+		return out, err
 	}
 	rows, err := tx.Query(ctx, `WITH basis AS (
  SELECT payload->>'tokenAddress' AS token,payload FROM portfolio_snapshot_rows WHERE snapshot_id=nullif($2,'')::uuid

@@ -73,6 +73,7 @@ function profile(wallet: string, pools: { poolAddress: string; tokenAddress: str
 const holder = '0x' + '36'.repeat(20);
 const missingScale = '0x' + '37'.repeat(20);
 const pnl = await serve(url => {
+  if (url.endsWith('/portfolio/history')) return { status: 200, body: { wallet: seller, items: [] } };
   for (const wallet of [holder, missingScale]) {
     if (!url.startsWith(`/v3/wallets/${wallet}/portfolio`)) continue;
     const row = position(wallet, tokenC, '466049858609121', '0', null);
@@ -213,7 +214,7 @@ describe('wallet profile agrees with what the wallet holds and has sold', () => 
 
   it('profileRangeControlHiddenWithoutChart', async () => {
     const view = mount(<PortfolioBlock wallet={seller} isOwner={false} />);
-    await waitFor(() => view.container.textContent?.includes('Portfolio chart is not available yet') ?? false);
+    await waitFor(() => view.container.textContent?.includes('No trades yet.') ?? false);
     expect(view.container.querySelector('[role="radiogroup"][aria-label="Time range"]')).toBeNull();
     expect(view.container.querySelectorAll('[role="radio"]')).toHaveLength(0);
     unmount(view);

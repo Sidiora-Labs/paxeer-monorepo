@@ -94,8 +94,13 @@ func (a *Approved) RegisterConnectedRoutes(r chi.Router, bucket string) error {
 		route.URLParams.Add("*", strings.TrimPrefix(req.URL.Path, "/"))
 		a.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, route)))
 	})
-	r.Method(http.MethodGet, "/approved/{hash}/{size}/{file}", handler)
-	r.Method(http.MethodHead, "/approved/{hash}/{size}/{file}", handler)
+	for _, path := range []string{
+		"/approved/{hash}/{size}/{file}",
+		"/approved/account/{wallet}/{assetId}/{size}/{file}",
+	} {
+		r.Method(http.MethodGet, path, handler)
+		r.Method(http.MethodHead, path, handler)
+	}
 	return nil
 }
 

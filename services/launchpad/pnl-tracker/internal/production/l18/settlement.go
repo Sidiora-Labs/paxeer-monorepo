@@ -42,6 +42,9 @@ func validateIntent(actor Actor, request, id, txHash, reason string) error {
 }
 
 func (s *SettlementService) RegisterIntent(ctx context.Context, actor Actor, request, id, txHash, reason string) error {
+	if s.ledger.contractLane {
+		return ErrUnavailable
+	}
 	if err := validateIntent(actor, request, id, txHash, reason); err != nil {
 		return err
 	}
@@ -110,6 +113,9 @@ type payoutAttempt struct {
 }
 
 func (s *SettlementService) Reconcile(ctx context.Context, id string) (string, error) {
+	if s.ledger.contractLane {
+		return "", ErrUnavailable
+	}
 	if !identifier.MatchString(id) {
 		return "", ErrInvalid
 	}

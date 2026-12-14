@@ -265,7 +265,7 @@ async function position_paging_is_private_for_the_owner_and_ends_without_a_sessi
   expect(first.data.next).toBeTruthy();
   let pages: ReturnType<typeof usePositionPages> | undefined;
   let history: ReturnType<typeof useValueHistory> | undefined;
-  function Positions() { pages = usePositionPages(first, wallet, true); history = useValueHistory(wallet, '1W', true); return h('output', null, pages.positions.length); }
+  function Positions() { pages = usePositionPages(first, wallet, true); history = useValueHistory(wallet, true, null); return h('output', null, pages.positions.length); }
   const view = mount(h(Positions));
   expect(history?.state).toBe('error');
   const reads = requests('pnl').length;

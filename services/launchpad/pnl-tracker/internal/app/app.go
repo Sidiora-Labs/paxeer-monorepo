@@ -845,6 +845,7 @@ type pnlJourneys struct {
 	rewards          *l18.JourneyService
 	rewardLedger     *l18.Ledger
 	settlement       *l18.SettlementService
+	dispatcher       *l18.Dispatcher
 	settlementCursor string
 	operator         *l18.OperatorFeed
 	referralHTTP     referral.HTTP
@@ -967,7 +968,7 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	if err != nil {
 		return nil, err
 	}
-	portfolio := l17.Service{TransferHoldings: true, Recovery: l17.NewBasisRecovery(ctx, pool), Repository: repository, Authority: identity, Cache: &l17.RevisionCache{Client: rdb, TTL: 5 * time.Second}, CursorKey: key, ExportsDir: d.ExportsDirectory}
+	portfolio := l17.Service{Series: &l17.SeriesCache{}, TransferHoldings: true, Recovery: l17.NewBasisRecovery(ctx, pool), Repository: repository, Authority: identity, Cache: &l17.RevisionCache{Client: rdb, TTL: 5 * time.Second}, CursorKey: key, ExportsDir: d.ExportsDirectory}
 	creator, err := l18.NewIndexedCreator(ctx, rpc.Client(), pool, runtime.SourceStream, time.Now, d.RewardManifestDigest, d.RewardRuntimeHashes)
 	if err != nil {
 		return nil, err
@@ -989,6 +990,10 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 		return nil, err
 	}
 	rewards, err = rewards.WithSourceStream(runtime.SourceStream)
+	if err != nil {
+		return nil, err
+	}
+	dispatcher, err := l18.ConfigureDispatcher(ctx, ledger, rpc.Client(), runtime.SourceStream, d.Programs)
 	if err != nil {
 		return nil, err
 	}
@@ -1043,15 +1048,16 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	}
 	relay := delivery.Relay{Store: outbox, Publisher: publisher, Owner: runtime.Owner, Batch: 16, LeaseDuration: 30 * time.Second, PublishTimeout: 5 * time.Second, RetryDelay: time.Second, MaxAttempts: 8}
 	owned = true
-	return &pnlJourneys{accounting: accounting, inventory: inventoryService, live: live, shares: shares, shareWorker: l17.ShareWorkerV3{Repository: repository, Owner: runtime.Owner, FontDir: d.FontDirectory, Purger: sharePurger}, second: second, portfolio: portfolio, rewardsHTTP: rewardsHTTP, rewards: rewards, rewardLedger: ledger, settlement: settlement, operator: operator, community: community, rewardOutbox: rewardOutbox, referralHTTP: referralHTTP, referrals: referralServices, exports: l17.ExportWorker{Repository: repository, Directory: d.ExportsDirectory, Owner: runtime.Owner}, cards: l17.CardWorker{Repository: repository, Owner: runtime.Owner, FontDir: cfg.FontDir, Purger: cardPurger}, relay: relay, document: d, sourceStream: runtime.SourceStream, generation: runtime.Generation, pool: pool, guard: guard.Assert, schema: runtime.Schema}, nil
+	return &pnlJourneys{accounting: accounting, inventory: inventoryService, live: live, shares: shares, shareWorker: l17.ShareWorkerV3{Repository: repository, Owner: runtime.Owner, FontDir: d.FontDirectory, Purger: sharePurger}, second: second, portfolio: portfolio, rewardsHTTP: rewardsHTTP, rewards: rewards, rewardLedger: ledger, settlement: settlement, dispatcher: dispatcher, operator: operator, community: community, rewardOutbox: rewardOutbox, referralHTTP: referralHTTP, referrals: referralServices, exports: l17.ExportWorker{Repository: repository, Directory: d.ExportsDirectory, Owner: runtime.Owner}, cards: l17.CardWorker{Repository: repository, Owner: runtime.Owner, FontDir: cfg.FontDir, Purger: cardPurger}, relay: relay, document: d, sourceStream: runtime.SourceStream, generation: runtime.Generation, pool: pool, guard: guard.Assert, schema: runtime.Schema}, nil
 }
 
 func (a *App) startJourneyJobs(ctx context.Context) {
-	jobs := []struct {
+	type journeyJob struct {
 		name     string
 		interval time.Duration
 		run      func(context.Context) error
-	}{
+	}
+	jobs := []journeyJob{
 		{"portfolio outbox", 100 * time.Millisecond, a.journeys.relay.RunOnce},
 		{"reward outbox handoff", 100 * time.Millisecond, a.journeys.rewardOutbox.RunOnce},
 		{"portfolio exports", time.Second, a.journeys.exports.RunOnce},
@@ -1064,6 +1070,9 @@ func (a *App) startJourneyJobs(ctx context.Context) {
 		{"canonical referral accrual", time.Second, a.journeys.referralOnce},
 		{"canonical cashback accrual", time.Second, a.journeys.cashbackOnce},
 		{"community fee ownership", communityFeeOwnershipInterval, a.journeys.community.RunOnce},
+	}
+	if a.journeys.dispatcher != nil {
+		jobs = append(jobs, journeyJob{"automatic reward payouts", 500 * time.Millisecond, a.journeys.dispatcher.RunOnce})
 	}
 	for _, job := range jobs {
 		job := job
