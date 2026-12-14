@@ -40,7 +40,7 @@ function TradePanelSkeleton() {
 const MobileTradeDrawer = dynamic(() => import('./mobile-trade-drawer'), { ssr: false });
 
 const gridClass = [
-  'grid grid-cols-1 items-start gap-2',
+  'grid grid-cols-1 items-start gap-3',
   'lg:grid-cols-[minmax(0,1fr)_min(var(--spacing-right-rail-width),calc(var(--sl-shell-layout-space)*80))] lg:grid-rows-[auto_1fr]',
   'xl:grid-cols-[min(var(--spacing-callout-column-width),calc(var(--sl-shell-layout-space)*75))_minmax(0,1fr)_min(var(--spacing-right-rail-width),calc(var(--sl-shell-layout-space)*80))]',
   '2xl:grid-cols-[min(var(--spacing-callout-column-width-wide),calc(var(--sl-shell-layout-space)*85))_minmax(0,1fr)_min(var(--spacing-right-rail-width-wide),calc(var(--sl-shell-layout-space)*90))]',

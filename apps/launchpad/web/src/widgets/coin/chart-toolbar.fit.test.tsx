@@ -125,7 +125,7 @@ it.each([['Chromium', chromium], ['WebKit', webkit]] as const)('keeps the status
         expect(seen.rows, where).toBeLessThanOrEqual(width < 640 ? 2 : 1);
         expect(seen, where).toMatchObject({
           count: 8 + Number('freshness' in overrides) + Number(hasInfo),
-          touch: true, inside: true, overlap: false, clipped: false, statusBesideControls: true, block: width >= 640,
+          touch: true, inside: true, overlap: false, clipped: false, statusBesideControls: true, block: false,
         });
       }
     }

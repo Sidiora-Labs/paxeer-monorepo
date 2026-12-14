@@ -111,9 +111,9 @@ function verdictTone(verdict: Verdict): string {
 }
 
 function CheckIcon({ verdict }: { verdict: Verdict }) {
-  if (verdict === 'pass') return <CircleCheck aria-hidden="true" className="size-icon-sm text-accent" />;
-  if (verdict === 'fail') return <CircleX aria-hidden="true" className="size-icon-sm text-danger" />;
-  return <CircleQuestionMark aria-hidden="true" className="size-icon-sm text-text-faint" />;
+  if (verdict === 'pass') return <CircleCheck aria-hidden="true" className="size-icon-md text-accent" />;
+  if (verdict === 'fail') return <CircleX aria-hidden="true" className="size-icon-md text-danger" />;
+  return <CircleQuestionMark aria-hidden="true" className="size-icon-md text-text-faint" />;
 }
 
 /** Small help mark after an audit label: the check's explanation on hover and focus. It keeps its 16 px size on a phone (the label keeps its line) and takes the shared 44 px hit area. */
@@ -121,7 +121,7 @@ function HelpMark({ label }: { label: string }) {
   const text = auditHelp[label] ?? label;
   return (
     <Tooltip content={text} align="start">
-      <button type="button" aria-label={`About ${label.toLowerCase()}`} data-keeps-size className="sl-hit-area inline-flex size-4 items-center justify-center rounded-xs text-text-faint transition-colors hover:text-text"><CircleHelp aria-hidden="true" className="size-3" /></button>
+      <button type="button" aria-label={`About ${label.toLowerCase()}`} data-keeps-size className="sl-hit-area inline-flex size-4 items-center justify-center rounded-xs text-text-faint transition-colors hover:text-text"><CircleHelp aria-hidden="true" className="size-icon-md" /></button>
     </Tooltip>
   );
 }
@@ -131,8 +131,8 @@ function AuditPair({ label, verdict, value, wide = false }: { label: string; ver
   const spoken = verdict === 'pass' ? 'pass' : verdict === 'fail' ? 'flagged' : 'unknown';
   return (
     <div data-audit-check={label} className={`flex min-w-0 flex-col items-start gap-0.5 ${wide ? 'col-span-2' : ''}`}>
-      <dt className="inline-flex max-w-full items-center gap-1 whitespace-nowrap text-xs text-text-muted"><span>{label}</span><HelpMark label={label} /></dt>
-      <dd className={`min-w-0 text-sm font-semibold tabular-nums ${value === null ? 'text-text-faint' : verdictTone(verdict)}`}>
+      <dt className="inline-flex max-w-full items-center gap-1 text-sm text-text-muted"><span>{label}</span><HelpMark label={label} /></dt>
+      <dd className={`min-w-0 text-base font-semibold tabular-nums ${value === null ? 'text-text-faint' : verdictTone(verdict)}`}>
         {value === null ? <span aria-label="No data">—</span> : <span className="inline-flex flex-wrap items-center gap-1"><span className="sr-only">{spoken}: </span>{value}</span>}
       </dd>
     </div>
@@ -247,8 +247,8 @@ function AuditTab({ poolAddress, now }: { poolAddress: string; now: number }) {
 function StatsPair({ label, value, loading, tone = 'text-text', rule }: { label: string; value: string | null; loading: boolean; tone?: string; rule?: { side: 'buys' | 'sells'; share: number } }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="whitespace-nowrap text-xs text-text-muted">{label}</dt>
-      <dd data-numeric className={`truncate text-sm font-semibold tabular-nums ${value === null ? 'text-text-faint' : tone}`} aria-busy={(loading && value === null) || undefined}>
+      <dt className="whitespace-nowrap text-sm text-text-muted">{label}</dt>
+      <dd data-numeric className={`whitespace-nowrap text-base font-semibold tabular-nums ${value === null ? 'text-text-faint' : tone}`} aria-busy={(loading && value === null) || undefined}>
         {loading && value === null ? <span aria-hidden="true" className="sl-skeleton inline-block h-4 w-12 align-middle" /> : value ?? <span aria-label="No data">—</span>}
       </dd>
       {rule ? <span aria-hidden="true" className="mt-1 block h-0.5 w-full overflow-hidden rounded-pill bg-track"><span data-rule={rule.side} className={`block h-full rounded-pill ${rule.side === 'buys' ? 'bg-success' : 'bg-danger'}`} style={{ width: `${rule.share}%` }} /></span> : null}
@@ -322,11 +322,11 @@ export default function StatsAuditPanel({ poolAddress, liveStats }: { poolAddres
   return (
     <>
       <section data-coin-section="stats" aria-labelledby="coin-stats-title" className={sectionClass}>
-        <div className="flex min-w-0 items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h2 id="coin-stats-title" className={sectionTitleClass}>Stats</h2>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <WindowChange poolAddress={poolAddress} window={range} liveStats={liveStats} />
-            <SegmentedControl<Window> options={windowOptions} value={range} onChange={setRange} label="Stats window" size="sm" />
+            <SegmentedControl<Window> options={windowOptions} value={range} onChange={setRange} shape="sm" label="Stats window" size="sm" />
           </div>
         </div>
         <StatsBody poolAddress={poolAddress} window={range} liveStats={liveStats} />

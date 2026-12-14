@@ -82,19 +82,14 @@ function chartToolbarStaleWithoutSourceTimeKeepsStatus() {
   expectNotLive(status({ waitingForFirstTrade: true, stale: true, staleSourceTime: waiting }), waiting);
 }
 
-function chartToolbarBlockNumberEllipsizes() {
+function chartToolbarOmitsBlockNumber() {
   for (const node of [status({ freshness: connected(2 * HOUR) }), status({ freshness: connected(2 * HOUR), stale: true, staleSourceTime: at(HOUR) })]) {
-    const block = node.querySelector<HTMLElement>('[data-numeric]')!;
-    expect(block.textContent).toBe('Last update at block 41234567');
-    // Cut only with an ellipsis, the full text on hover.
-    expect(block.className.split(' ')).toContain('truncate');
-    expect(block.getAttribute('title')).toBe('Last update at block 41234567');
+    expect(node.textContent).not.toMatch(/block|41234567/i);
     expect(node.className.split(' ')).toContain('min-w-0');
     // The status label and the retry button never shrink.
     expect(node.firstElementChild?.className.split(' ')).toContain('shrink-0');
     expect(node.querySelector('button')?.className.split(' ')).toContain('shrink-0');
   }
-  // A quiet coin keeps its block number beside a live status.
   expectLive(status({ freshness: connected(2 * HOUR) }));
 }
 
@@ -102,5 +97,5 @@ describe('ChartToolbar data age', () => {
   it(chartToolbarStaleIsNotLive.name, chartToolbarStaleIsNotLive);
   it(chartToolbarQuietCoinStaysLive.name, chartToolbarQuietCoinStaysLive);
   it(chartToolbarStaleWithoutSourceTimeKeepsStatus.name, chartToolbarStaleWithoutSourceTimeKeepsStatus);
-  it(chartToolbarBlockNumberEllipsizes.name, chartToolbarBlockNumberEllipsizes);
+  it(chartToolbarOmitsBlockNumber.name, chartToolbarOmitsBlockNumber);
 });

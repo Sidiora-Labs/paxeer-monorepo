@@ -135,12 +135,6 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
             <span data-freshness-label>{freshnessLabel(freshness.connectionStatus)}</span>
           )}
         </span> : null}
-        {freshness.lastSourceHeight !== null ? (
-          <span className="hidden w-0 min-w-0 max-w-fit grow sm:flex sm:max-md:basis-1/4">
-            <span data-numeric title={`Last update at block ${freshness.lastSourceHeight}`} className="hidden min-w-0 truncate tabular-nums xl:inline">Last update at block {freshness.lastSourceHeight}</span>
-            <span data-numeric title={`Last update at block ${freshness.lastSourceHeight}`} className="hidden min-w-0 truncate tabular-nums sm:inline xl:hidden">Block {freshness.lastSourceHeight}</span>
-          </span>
-        ) : null}
         {!waitingForTrades && freshness.lagReason ? <span className="sr-only">{humanErrorText(freshness.lagReason, 'Live updates are paused')}</span> : null}
         {/* Not offered, the retry keeps its element but takes no room; offered, it keeps its full label. */}
         <Button variant="ghost" size="sm" onClick={onRetry} inert={!canRetry} aria-hidden={!canRetry} className={cn('max-w-none shrink-0 max-md:px-1 max-md:text-xs', compactRetry && 'max-xs:w-11 max-xs:px-0 max-xs:*:whitespace-normal', !canRetry && 'invisible hidden')}>Try again</Button>

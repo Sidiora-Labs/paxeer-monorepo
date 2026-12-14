@@ -138,26 +138,14 @@ async function coinHeaderPhoneIdentityIsTwoLines() {
   expect(line.querySelector('a[aria-label^="View on Paxeer explorer"]')).not.toBeNull();
   expect(line.querySelector('time')).not.toBeNull();
   expect(tokensOf(line)).toEqual(expect.arrayContaining(['text-sm', 'text-text-muted', 'flex-wrap', 'gap-y-1']));
-  // No control inside the lines carries a minimum block size utility. The one exception is the more menu's trigger:
-  // the menu primitive gives a custom trigger `min-h-control-height-sm` and the report menu passes no trigger class;
-  // the phone rule below sets its minimum back to zero.
-  const more = actions.querySelector('button[aria-label^="More actions for "]');
   const controls = [...identity.querySelectorAll('button, a[href], [role="button"], [tabindex="0"]')];
   expect(controls.length).toBeGreaterThanOrEqual(5);
-  for (const control of controls) {
-    for (const token of tokensOf(control)) {
-      if (control === more && token === 'min-h-control-height-sm') continue;
-      expect(token).not.toMatch(/(^|:)(min-h-|min-block|size-touch|h-touch)/);
-    }
-  }
-  // The phone rule of tokens.css gives every control a 44 px minimum box; inside these lines the stylesheet takes it
-  // back (unlayered, so it wins over the unlayered rule) and keeps a 44 px hit area as an overlay that adds no height.
+  // The targets occupy space in the layout, without overlapping invisible extensions.
   expect(tokensCss).toContain('@media (max-width: 834px)');
   const phone = mediaBlocks(css, '834px').join('\n');
   expect(css).not.toMatch(/@layer[^{]*\{[^}]*coin-header-identity/);
-  expect(phone).toMatch(/\.coin-header-identity[^{]*button[^{]*\{[^}]*min-block-size:\s*0[^}]*min-inline-size:\s*0/);
-  expect(phone).toMatch(/\.coin-header-identity[^{]*::after[^{]*\{[^}]*position:\s*absolute[^}]*var\(--sl-touch-target-min\)/);
-  expect(phone).toMatch(/\.coin-header-actions\s*\{[^}]*margin-inline-start:\s*auto/);
+  expect(phone).toMatch(/\.coin-header-actions button[^{]*\{[^}]*inline-size: var\(--sl-touch-target-min\)[^}]*block-size: var\(--sl-touch-target-min\)/);
+  expect(phone).not.toMatch(/\.coin-header-identity[^{]*::after/);
 }
 test(coinHeaderPhoneIdentityIsTwoLines.name, coinHeaderPhoneIdentityIsTwoLines);
 
@@ -165,17 +153,14 @@ async function coinHeaderFiguresWrapOnPhones() {
   const view = mount(createElement(AppProviders, null, createElement(TokenHeader, { poolAddress: pool, liveStats: null, livePrice: null, now: Date.parse('2026-10-13T07:15:00.000Z') })));
   await waitFor(() => view.container.querySelector('[data-coin-header="ready"]') !== null);
   const figures = view.container.querySelector('[data-coin-header-row="value"]')!;
-  // Price, volume and holders share the headline grid on phones.
   expect(figures.firstElementChild?.getAttribute('data-figure')).toBe('market-cap');
-  expect(tokensOf(figures)).toEqual(expect.arrayContaining(['max-sm:grid', 'max-sm:grid-cols-3']));
-  expect(tokensOf(figures.querySelector('dl')!)).toContain('max-sm:contents');
-  // The explore table's edge cue: a fade from the card colour, outside the scroller, hidden once the end is in view.
-  const cue = figures.parentElement!.querySelector(':scope > [data-scroll-cue]')!;
-  expect(cue).not.toBeNull();
-  expect(cue.getAttribute('aria-hidden')).toBe('true');
-  expect(tokensOf(cue)).toEqual(expect.arrayContaining(['pointer-events-none', 'absolute', 'right-0', 'bg-linear-to-l', 'from-surface-1', 'to-transparent']));
-  // The test document lays nothing out: nothing is off screen, so the cue is hidden.
-  expect(cue.hasAttribute('hidden')).toBe(true);
+  expect(tokensOf(figures)).toContain('flex-wrap');
+  expect(tokensOf(figures.querySelector('dl')!)).toContain('contents');
+  for (const figure of figures.querySelectorAll('dd')) {
+    expect(tokensOf(figure)).toContain('whitespace-nowrap');
+    expect(tokensOf(figure)).not.toContain('truncate');
+  }
+  expect(figures.parentElement!.querySelector('[data-scroll-cue]')).toBeNull();
 }
 test(coinHeaderFiguresWrapOnPhones.name, coinHeaderFiguresWrapOnPhones);
 
@@ -210,7 +195,7 @@ async function coinAuditLabelsStayOnOneLine() {
     if (served) expect(labels.map(label => label.textContent)).toEqual(expect.arrayContaining(['Creator sold']));
     for (const label of labels) {
       // One line, the help mark directly after the words, never pushed to the column's edge.
-      expect(tokensOf(label)).toEqual(expect.arrayContaining(['whitespace-nowrap', 'inline-flex', 'max-w-full']));
+      expect(tokensOf(label)).toEqual(expect.arrayContaining(['inline-flex', 'max-w-full', 'text-sm']));
       expect(label.children).toHaveLength(2);
       expect(label.firstElementChild?.tagName).toBe('SPAN');
       const mark = label.querySelector('button[aria-label^="About "]');

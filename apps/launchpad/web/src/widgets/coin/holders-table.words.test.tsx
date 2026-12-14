@@ -70,7 +70,7 @@ function holdersTableKeepsWordsWhole() {
   const css = readFileSync(new URL('./coin-market.css', import.meta.url), 'utf8');
   expect(css).toMatch(/\.coin-holders-table\s*\{\s*overflow-wrap:\s*normal;\s*\}/);
   expect(markup.querySelector('[role="region"]')?.classList.contains('overflow-x-auto')).toBe(true);
-  expect(markup.querySelector('table')?.classList.contains('min-w-160')).toBe(true);
+  expect(markup.querySelector('table')?.classList.contains('min-w-160')).toBe(false);
 }
 test(holdersTableKeepsWordsWhole.name, holdersTableKeepsWordsWhole);
 
@@ -97,7 +97,7 @@ function holdersFiguresStayOnOneLine() {
     expect(markup.querySelector('[data-dev-badge]')?.classList.contains('whitespace-nowrap')).toBe(true);
     if (displayName) {
       const name = Array.from(markup.querySelectorAll('tbody span')).find(span => span.textContent === displayName);
-      expect(name?.classList.contains('truncate')).toBe(true);
+      expect(name?.classList.contains('whitespace-normal')).toBe(true);
     }
   }
 }

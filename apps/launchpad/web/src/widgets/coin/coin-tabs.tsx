@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { Megaphone } from 'lucide-react';
 import { EmptyState, ErrorState, TabStrip, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { usePoolCallouts } from '@/core/market/use-feed';
@@ -28,7 +27,7 @@ function CalloutsTab({ pool }: { pool: string }) {
   if (callouts.state === 'loading') return <div aria-busy="true" className="flex flex-col gap-2"><span className="sr-only">Loading callouts</span><CalloutCardSkeleton /><CalloutCardSkeleton /></div>;
   if (callouts.state === 'unsupported') return <UnavailableState title="Callouts for this coin" plural operation={callouts.operation} status={callouts.status} notServed={callouts.notServed} message="Callouts are coming soon. Check back later." />;
   if (callouts.state === 'error') return <ErrorState title="Callouts can't load right now" message={userFacingMessage(callouts.error)} onRetry={callouts.retry} />;
-  if (views.length === 0) return <EmptyState icon={Megaphone} title="No callouts yet" body="Be the first to post a callout for this coin." />;
+  if (views.length === 0) return <EmptyState variant="inline" title="No callouts yet" className="py-3 text-center" />;
   return <section className="flex flex-col gap-2" aria-label="Callouts">
     {views.map(view => <CalloutCard key={`${view.source}:${view.id}`} callout={view} stats={statsFor(view.poolAddress)} />)}
   </section>;
@@ -59,7 +58,7 @@ export default function CoinTabs({ poolAddress, live, price = null, ariaLabel = 
     { id: 'about' as const, label: 'About' },
     { id: 'callouts' as const, label: 'Callouts' },
   ];
-  return <section aria-label={ariaLabel} className="flex min-w-0 max-w-full flex-col gap-4 bg-canvas p-3 sm:p-4">
+  return <section aria-label={ariaLabel} className="coin-activity flex min-w-0 max-w-full flex-col gap-3 rounded-lg border border-surface-3 bg-surface-1 p-3 sm:p-4">
     <TabStrip tabs={tabs} active={tab} onChange={select} label="Coin details" manual idPrefix={idPrefix} />
     <div role="tabpanel" id={`${idPrefix}-panel-${tab}`} aria-labelledby={`${idPrefix}-tab-${tab}`} tabIndex={0} className="min-w-0">
       {tab === 'holders' ? <HolderStatsContext.Provider value={live.state.stats}><HoldersTable poolAddress={poolAddress} price={price} /></HolderStatsContext.Provider> : null}

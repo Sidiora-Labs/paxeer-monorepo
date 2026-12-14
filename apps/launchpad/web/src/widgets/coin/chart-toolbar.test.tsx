@@ -92,7 +92,7 @@ describe('ChartToolbar', () => {
     expect(html).not.toContain('>USDL<');
     expect(html).not.toMatch(/\bSOL\b/);
     expect(html).toContain('Live');
-    expect(html).toContain('Last update at block 4242');
+    expect(html).not.toContain('4242');
     expect(assertControlEdges(html)).not.toMatch(BORDER);
   });
 
@@ -170,21 +170,14 @@ describe('ChartToolbar', () => {
     ['offline', 'Updates paused'],
     ['resync_required', 'May be out of date'],
     ['closed', 'Chart closed'],
-  ] as const)('shows the last update block only when known while %s', function lastUpdateBlockRequiresHeight(connectionStatus, label) {
+  ] as const)('keeps heights out of the status while %s', function statusOmitsHeight(connectionStatus, label) {
     for (const lastSourceHeight of ['4242', '0', null]) {
       const view = document.createElement('div');
       view.innerHTML = renderToStaticMarkup(<ChartToolbar {...props({ freshness: { ...live, connectionStatus, lastSourceHeight } })} />);
       const status = view.querySelector('[role="status"]')!;
       expect(status.textContent).toContain(label);
-      const numeric = status.querySelector('[data-numeric]');
-      if (lastSourceHeight === null) {
-        expect(numeric).toBeNull();
-        expect(status.textContent).not.toContain('Last update at block');
-        expect(status.textContent).not.toContain('—');
-      } else {
-        expect(numeric?.textContent).toBe(`Last update at block ${lastSourceHeight}`);
-        expect(numeric?.className).toBe('hidden min-w-0 truncate tabular-nums xl:inline');
-      }
+      expect(status.querySelector('[data-numeric]')).toBeNull();
+      expect(status.textContent).not.toMatch(/block|—/i);
     }
   });
 
@@ -201,10 +194,10 @@ describe('ChartToolbar', () => {
     expect(freshnessLabel(connectionStatus)).toBe('Syncing...');
   });
 
-  it('keeps a known source block while waiting for trades', function waitingForTradesKeepsSourceHeight() {
+  it('omits the source block while waiting for trades', function waitingForTradesOmitsHeight() {
     const html = renderToStaticMarkup(<ChartToolbar {...props({ noTrades: true, freshness: { ...live, connectionStatus: 'snapshotting' } })} />);
     expect(html).toContain('Waiting for trades');
-    expect(html).toContain('Last update at block 4242');
+    expect(html).not.toContain('4242');
     const view = document.createElement('div');
     view.innerHTML = html;
     expectRetryVisibility(view.querySelector('[role="status"]')!, false);
@@ -239,7 +232,7 @@ describe('ChartToolbar', () => {
     expect(html).not.toContain('Waiting for trades');
   });
 
-  it('reads a stale pool as of its source time and keeps the ellipsis, the title and the short form', function staleStatusReadsAsOfAndKeepsTheShortBlockBelowXl() {
+  it('reads a stale pool as of its source time without a block number', function staleStatusReadsAsOf() {
     const sourceTime = '2026-10-12T15:00:00.000Z';
     for (const connectionStatus of ['live', 'offline'] as const) {
       const view = document.createElement('div');
@@ -252,29 +245,21 @@ describe('ChartToolbar', () => {
       expect(status.textContent).not.toMatch(/\bLive\b/);
       expect(status.innerHTML).not.toMatch(/text-success|bg-success/);
       expectRetryVisibility(status, connectionStatus === 'offline');
-      // The status still shrinks: the block line ends in an ellipsis, its full text in the title, a shorter form below xl.
-      expect(status.className.split(' ')).toEqual(expect.arrayContaining(['min-w-0', 'shrink!']));
-      expect(status.firstElementChild?.className.split(' ')).toContain('shrink-0');
-      const blocks = [...status.querySelectorAll<HTMLElement>('[data-numeric]')].map(node => ({ text: node.textContent, title: node.getAttribute('title'), className: node.className }));
-      expect(blocks).toEqual([
-        { text: 'Last update at block 4242', title: 'Last update at block 4242', className: 'hidden min-w-0 truncate tabular-nums xl:inline' },
-        { text: 'Block 4242', title: 'Last update at block 4242', className: 'hidden min-w-0 truncate tabular-nums sm:inline xl:hidden' },
-      ]);
+      expect(status.textContent).not.toMatch(/block|4242/i);
     }
-    // The same source time on current data: the chart stays live with both block forms.
     const current = renderToStaticMarkup(<ChartToolbar {...props({ stale: false, staleSourceTime: sourceTime })} />);
     expect(current).toContain('Live');
     expect(current).not.toContain('Data as of');
-    expect(current).toContain('>Block 4242<');
+    expect(current).not.toContain('4242');
   });
 
-  it('fits a stale status into a tight column with the block line cut by an ellipsis', async function staleStatusTruncatesInATightColumn() {
+  it('fits a stale status into a tight column without clipping', async function staleStatusFitsInATightColumn() {
     const sourceTime = '2026-10-12T15:00:00.000Z';
     const markup = renderToStaticMarkup(<ChartToolbar {...props({ freshness: { ...live, lastSourceHeight: '48161711' }, stale: true, staleSourceTime: sourceTime })} />);
     const css = await toolbarStyles(markup);
     const browser = await chromium.launch();
     try {
-      for (const [viewport, column, text] of [[1440, 1100, 'Last update at block 48161711'], [1440, 640, 'Last update at block 48161711'], [1024, 640, 'Block 48161711']] as const) {
+      for (const [viewport, column] of [[1440, 1100], [1440, 640], [1024, 640]] as const) {
         const page = await browser.newPage({ viewport: { width: viewport, height: 600 } });
         await page.setContent(`<!doctype html><html><head><style>${css}</style></head><body><div style="width:${column}px">${markup}</div></body></html>`);
         const seen = await page.evaluate(() => {
@@ -292,7 +277,7 @@ describe('ChartToolbar', () => {
         await page.close();
         expect(seen.label).toBe(`Data as of ${dataAsOfTime(sourceTime)}`);
         expect(seen.labelClipped).toBe(false);
-        expect(seen.shown).toEqual([{ text, title: 'Last update at block 48161711', overflow: 'ellipsis' }]);
+        expect(seen.shown).toEqual([]);
         expect(seen.toolbarScrolls).toBe(false);
         expect(seen.statusInside).toBe(true);
       }

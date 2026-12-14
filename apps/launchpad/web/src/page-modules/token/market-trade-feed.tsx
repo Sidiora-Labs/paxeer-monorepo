@@ -11,7 +11,6 @@ export type TradeFeedPool = Pick<Pool, 'chainId' | 'poolAddress'> & Partial<Pick
 export type TradeFeedToken = Pick<Token, 'address' | 'decimals' | 'decimalsQuality'>;
 type SideFilter = 'all' | 'buy' | 'sell';
 const sideFilters: ReadonlyArray<{ value: SideFilter; label: string }> = [{ value: 'all', label: 'All' }, { value: 'buy', label: 'Buys' }, { value: 'sell', label: 'Sells' }];
-const rowHeight = 48;
 
 function explorerOriginFrom(explorerOrigin: string | undefined): string | null {
   if (!explorerOrigin) return null;
@@ -26,6 +25,21 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
   const [start, setStart] = useState(0);
   const [newItems, setNewItems] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
+  // Keep virtual spacers and the scroll anchor in sync when the table reflows.
+  const [rowHeight, setRowHeight] = useState(48);
+  const [firstRow, setFirstRow] = useState<HTMLTableRowElement | null>(null);
+  useLayoutEffect(() => {
+    const row = firstRow;
+    if (!row || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const height = row.getBoundingClientRect().height;
+      if (height) setRowHeight(height);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [firstRow]);
   const previous = useRef<string[]>([]);
   useEffect(() => {
     const restore = () => { const side = new URL(window.location.href).searchParams.get('side'); setFilter(side === 'buy' || side === 'sell' ? side : 'all'); setStart(0); setNewItems(0); if (scroller.current) scroller.current.scrollTop = 0; };
@@ -47,7 +61,7 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
       else { element.scrollTop = 0; setStart(0); setNewItems(0); }
     }
     previous.current = identities;
-  }, [identityKey]);
+  }, [identityKey, rowHeight]);
   if (!pool || !rows) return <section aria-label="Trade history"><EmptyState icon={ArrowLeftRight} title="Loading trades..." body="Trades show up here in a moment." /></section>;
   if ((token && pool.tokenAddress?.toLowerCase() !== token.address.toLowerCase()) || rows.some(row => row.poolAddress.toLowerCase() !== pool.poolAddress.toLowerCase() || row.position.chainId !== pool.chainId)) return <section aria-label="Trade history" role="alert" className="p-4 text-sm text-danger">Trades can&apos;t load right now. Try again in a moment.</section>;
   if (watermark?.integrity === 'quarantined') return <section aria-label="Trade history" role="alert" className="p-4 text-sm text-danger">Trades can&apos;t load right now. Try again in a moment.</section>;
@@ -64,10 +78,10 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
         {sideFilters.map(option => <Chip key={option.value} pressed={option.value === filter} onClick={() => { setFilter(option.value); reset(); const url = new URL(window.location.href); url.searchParams.set('side', option.value); window.history.replaceState(window.history.state, '', url); }}>{option.label}</Chip>)}
       </div>
       {newItems > 0 && <Chip pressed={false} onClick={reset} className="bg-accent-soft text-accent hover:bg-accent-soft-strong">Show {newItems} new trades</Chip>}
-      <p role="status" className="ml-auto text-xs text-text-faint">{contiguous ? 'Live' : 'Catching up...'}</p>
+      <p role="status" className="ms-auto text-xs text-text-faint">{contiguous ? 'Live' : 'Catching up...'}</p>
     </div>
-    {matching.length ? <div data-market-scroller="fills" ref={scroller} role="region" aria-label="Trade history table" tabIndex={0} className="relative min-w-0 max-w-full max-h-[var(--sl-list-max-height)] overflow-auto focus-visible:outline-2 focus-visible:outline-focus" style={{ overflowAnchor: 'none' }} onScroll={event => setStart(Math.min(Math.max(0, matching.length - 1), Math.floor(event.currentTarget.scrollTop / rowHeight)))}>
-      <table className="w-full min-w-160 text-sm [&_td]:whitespace-nowrap [&_td]:px-3">
+    {matching.length ? <div data-market-scroller="fills" ref={scroller} role="region" aria-label="Trade history table" tabIndex={0} className="@container/trades relative min-w-0 max-w-full max-h-[var(--sl-list-max-height)] overflow-auto focus-visible:outline-2 focus-visible:outline-focus" style={{ overflowAnchor: 'none' }} onScroll={event => setStart(Math.min(Math.max(0, matching.length - 1), Math.floor(event.currentTarget.scrollTop / rowHeight)))}>
+      <table className="coin-trades-table w-full text-sm [&_td]:whitespace-nowrap [&_td]:px-3">
         <thead className="sticky top-0 z-[1] bg-canvas"><tr>
           <SortHeader label="Account" />
           <SortHeader label="Type" />
@@ -79,11 +93,11 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
         </tr></thead>
         <tbody>
           {start > 0 && <tr aria-hidden="true"><td colSpan={7} className="p-0" style={{ height: start * rowHeight }} /></tr>}
-          {visible.map(row => {
+          {visible.map((row, index) => {
             const key = `${row.position.chainId}:${row.position.transactionHash.toLowerCase()}:${row.position.logIndex}`;
             const href = origin && /^0x[0-9a-fA-F]{64}$/.test(row.position.transactionHash) ? `${origin}/tx/${row.position.transactionHash}` : null;
             const recipient = row.recipientAttribution === 'unavailable' || row.recipient === null ? null : shortAddress(row.recipient);
-            return <tr data-market-trade-key={key} style={{ height: rowHeight }} key={key} className={`border-b border-surface-3 transition-colors hover:bg-surface-hover ${row.side === 'buy' ? 'sl-row-wash-up' : 'sl-row-wash-down'} ${previous.current.length > 0 && !previous.current.includes(key) ? 'coin-trade-arrival' : ''}`}>
+            return <tr data-market-trade-key={key} ref={index === 0 ? setFirstRow : undefined} key={key} className={`h-table-row-comfortable transition-colors hover:bg-surface-hover ${row.side === 'buy' ? 'sl-row-wash-up' : 'sl-row-wash-down'} ${previous.current.length > 0 && !previous.current.includes(key) ? 'coin-trade-arrival' : ''}`}>
               <td className="min-w-0"><Link prefetch={false} href={`/profile/${row.sender}`} className="inline-flex min-w-0 flex-col rounded-xs font-mono text-xs text-text hover:underline" title={row.sender}>{shortAddress(row.sender)}{recipient ? <span className="text-2xs text-text-faint">to {recipient}</span> : null}</Link></td>
               <td className={row.side === 'buy' ? 'font-semibold capitalize text-percent-up' : 'font-semibold capitalize text-percent-down'}>{row.side}</td>
               <td data-numeric className="text-right tabular-nums text-text">{formatUsdl(row.usdlAmountRaw)}</td>
@@ -91,7 +105,7 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
               <td data-numeric className="text-right tabular-nums text-text-muted">{decimals === null ? <span className="text-text-faint">—</span> : exactRatio((BigInt(row.usdlAmountRaw) * 10n ** BigInt(decimals)).toString(), (BigInt(row.tokenAmountRaw) * 1000000n).toString())}</td>
               <td data-numeric className="font-mono text-xs tabular-nums text-text-muted">{row.position.height}</td>
               <td className="text-right">
-                <span className="inline-flex flex-col items-end leading-tight">
+                <span className="inline-flex w-max flex-col items-end leading-tight">
                   {href ? <a href={href} target="_blank" rel="noopener noreferrer" data-keeps-size className="sl-hit-area inline-flex items-center gap-1 rounded-xs font-mono text-xs text-accent hover:underline" title={row.position.transactionHash}>{shortAddress(row.position.transactionHash, 6, 4)}<ExternalLink aria-hidden="true" className="size-3" /><span className="sr-only">, opens in a new tab</span></a> : <span className="font-mono text-xs text-text-muted" title={row.position.transactionHash}>{shortAddress(row.position.transactionHash, 6, 4)}</span>}
                 </span>
               </td>

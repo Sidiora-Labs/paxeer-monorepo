@@ -30,7 +30,7 @@ function PoolPair({ label, value, loading }: { label: string; value: string | nu
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-xs text-text-muted">{label}</dt>
-      <dd data-numeric aria-busy={(loading && value === null) || undefined} className={`truncate text-base font-semibold tabular-nums ${value === null ? 'text-text-faint' : 'text-text'}`}>
+      <dd data-numeric aria-busy={(loading && value === null) || undefined} className={`whitespace-nowrap text-base font-semibold tabular-nums ${value === null ? 'text-text-faint' : 'text-text'}`}>
         {loading && value === null ? <span aria-hidden="true" className="sl-skeleton inline-block h-4 w-14 align-middle" /> : value ?? <span aria-label="No data">—</span>}
       </dd>
     </div>

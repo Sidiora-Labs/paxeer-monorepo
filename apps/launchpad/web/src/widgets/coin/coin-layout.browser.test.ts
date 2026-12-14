@@ -63,10 +63,10 @@ async function coinFirstTradeAndPhoneComposition() {
             rows: rows.length,
             identityAboveValue: rows[0].bottom <= rows[1].top,
             headerRowsDoNotWrap: rows.every(row => row.width <= header.clientWidth),
-            singleControlRow: controlRows.every(row => row.top < controlRows[0].bottom && row.bottom > controlRows[0].top),
+            controlsInside: controlRows.every(row => !row.width || (row.left >= toolbar.getBoundingClientRect().left && row.right <= toolbar.getBoundingClientRect().right)),
             controlsScroll: controls.scrollWidth > controls.clientWidth && getComputedStyle(controls).overflowX === 'auto',
             toolbarFits: toolbar.scrollWidth <= toolbar.clientWidth,
-            statusBelowControls: toolbarStatus.getBoundingClientRect().top >= controls.getBoundingClientRect().bottom,
+            statusInside: toolbarStatus.getBoundingClientRect().right <= toolbar.getBoundingClientRect().right,
             libraryHidden: getComputedStyle(canvas).visibility === 'hidden' && [...canvas.querySelectorAll('iframe')].every(frame => getComputedStyle(frame).visibility === 'hidden'),
             canvasInert: canvas.hasAttribute('inert') && canvas.getAttribute('aria-hidden') === 'true',
             emptyText: empty.textContent,
@@ -82,11 +82,10 @@ async function coinFirstTradeAndPhoneComposition() {
         expect(composition.rows).toBe(2);
         expect(composition.identityAboveValue).toBe(true);
         expect(composition.headerRowsDoNotWrap).toBe(true);
-        // The chart controls keep one line that scrolls sideways; the status takes a line of its own below them.
-        expect(composition.singleControlRow).toBe(true);
-        expect(composition.controlsScroll).toBe(true);
+        expect(composition.controlsInside).toBe(true);
+        expect(composition.controlsScroll).toBe(false);
         expect(composition.toolbarFits).toBe(true);
-        expect(composition.statusBelowControls).toBe(true);
+        expect(composition.statusInside).toBe(true);
         expect(composition.libraryHidden).toBe(true);
         expect(composition.canvasInert).toBe(true);
         expect(composition.emptyText).toContain('No trades yet');
@@ -126,7 +125,7 @@ async function coinFirstTradeAndPhoneComposition() {
           for (const [element, size] of sizes) element.style.setProperty('font-size', `${size * 2}px`, 'important');
         });
         const valueRow = page.locator('[data-coin-header-row="value"]');
-        expect(await valueRow.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+        expect(await valueRow.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(false);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
         await page.locator('[data-coin-header="ready"] button[aria-haspopup="menu"]').click();
         await page.getByRole('menuitem', { name: 'Share coin link', exact: true }).waitFor();
@@ -177,7 +176,7 @@ async function coinFirstTradeAndPhoneComposition() {
                   const box = description.getBoundingClientRect();
                   return style.position === 'absolute' && style.overflow === 'hidden' && box.width <= 1 && box.height <= 1;
                 }),
-                headingsNoWrap: heads.every(head => getComputedStyle(head).whiteSpace === 'nowrap'),
+                headingsNoWrap: heads.slice(0, 4).every(head => getComputedStyle(head).whiteSpace === 'nowrap'),
                 addressesShortened: addresses.length === 2 && addresses.every(address => /^0x[0-9a-f]{4}\.\.\.[0-9a-f]{4}$/.test(address.textContent ?? '') && oneLine(address)),
                 numbersOneLine: [...table.querySelectorAll<HTMLElement>('td[data-numeric]')].every(oneLine),
                 internalScroll: region.scrollWidth > region.clientWidth && getComputedStyle(region).overflowX === 'auto',
@@ -193,7 +192,7 @@ async function coinFirstTradeAndPhoneComposition() {
             expect(table.headingsNoWrap).toBe(true);
             expect(table.addressesShortened).toBe(true);
             expect(table.numbersOneLine).toBe(true);
-            if (width === 390) expect(table.internalScroll).toBe(true);
+            expect(table.internalScroll).toBe(false);
             expect(table.pageFits).toBe(true);
           } finally {
             await holdersContext.close();

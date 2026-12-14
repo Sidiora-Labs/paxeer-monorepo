@@ -102,11 +102,11 @@ export function reconcileHolderFirstPage(pages: Record<string, HoldersPage>, fir
 /** Holder concentration chip over the table (PoolStats.top10HolderShareBps / creatorHoldingShareBps), or its dash with the reason. */
 function ShareChip({ label, spoken, share }: { label: string; spoken: string; share: { value: number | null; reason: string | null } }) {
   return (
-    <span data-share-chip={label} className="inline-flex items-center gap-1 rounded-pill bg-surface-2 px-2 py-0.5 text-xs text-text-faint">
+    <span data-share-chip={label} className="inline-flex min-h-7 items-center gap-1 rounded-xs bg-surface-2 px-2 text-sm text-text-muted">
       <span aria-hidden="true">{label}</span>
       {share.value === null
         ? <StatDash reason={share.reason ?? 'Not available yet'} subject={spoken} align="start" />
-        : <span data-numeric className="font-bold tabular-nums text-text-muted"><span className="sr-only">{spoken} </span>{formatShare(share.value)}</span>}
+        : <span data-numeric className="font-semibold tabular-nums text-text-muted"><span className="sr-only">{spoken} </span>{formatShare(share.value)}</span>}
     </span>
   );
 }
@@ -203,7 +203,7 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
     {count !== null && !hasMore && rows.length !== count && coverage === 'complete' ? <NoticeBar tone="warning" announce>Showing {rows.length} of {count} holders while balances catch up.</NoticeBar> : null}
     {coverage && coverage !== 'complete' ? <NoticeBar tone="warning" announce>Some holders may be missing from this list.</NoticeBar> : null}
     <div role="region" aria-label="Token holders table" tabIndex={0} className="@container/holders relative min-w-0 max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-focus">
-      <table className="coin-holders-table w-full min-w-160 text-sm">
+      <table className="coin-holders-table w-full text-sm">
         <thead>
           <tr>
             <SortHeader label="Rank / Holder" className="text-text-muted whitespace-nowrap" />
@@ -214,23 +214,23 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
               <span className="inline-flex items-center justify-end gap-1">
                 <span><span className="whitespace-nowrap">Profit /</span>{' '}<span className="whitespace-nowrap">Avg entry /</span>{' '}<span className="whitespace-nowrap">Bought</span></span>
                 <Tooltip content={pnlReason}>
-                  <button type="button" aria-label="About profit, average entry and bought" className="inline-flex size-5 items-center justify-center rounded-xs text-text-faint transition-colors hover:text-text"><CircleHelp aria-hidden="true" className="size-3.5" /></button>
+                  <button type="button" aria-label="About profit, average entry and bought" className="inline-flex size-5 items-center justify-center rounded-xs text-text-faint transition-colors hover:text-text"><CircleHelp aria-hidden="true" className="size-icon-md" /></button>
                 </Tooltip>
               </span>
             </th>
           </tr>
         </thead>
         <tbody>
-          {visible.length === 0 ? <EmptyState variant="table" colSpan={7} icon={search.query ? SearchX : Users} title={search.query ? 'No holders match' : 'No holders yet'} body={search.query ? `Nothing matched "${search.query}".` : 'Holders appear here after the first buy.'} announce={Boolean(search.query)} className="sticky left-0 w-[min(100%,100cqw)]" /> : null}
+          {visible.length === 0 ? <EmptyState variant="table" colSpan={7} icon={search.query ? SearchX : Users} title={search.query ? 'No holders match' : 'No holders yet'} body={search.query ? `Nothing matched "${search.query}".` : 'Holders appear here after the first buy.'} announce={Boolean(search.query)} className="p-3" /> : null}
           {visible.map(row => {
             const identity = identities.identities[row.wallet];
             const name = identity?.displayName ?? shortAddress(row.wallet);
             const isPool = row.wallet.toLowerCase() === pool.toLowerCase();
             const walletContent = <>
-              <span data-holder-avatar className="inline-flex shrink-0"><Avatar src={identity?.avatarUrl} name={name} size="sm" shape="round" decorative loading={identity?.resolution === 'pending'} /></span>
+              <span data-holder-avatar className="inline-flex shrink-0"><Avatar src={identity?.avatarUrl} name={name} size="md" shape="round" decorative loading={identity?.resolution === 'pending'} /></span>
               <span className="flex min-w-0 max-w-48 flex-col leading-tight">
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span data-holder-address={identity?.displayName ? undefined : ''} className={identity?.displayName ? 'truncate font-semibold text-text' : 'whitespace-nowrap font-mono text-xs text-text-muted'}>{name}</span>
+                <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+                  <span data-holder-address={identity?.displayName ? undefined : ''} className={identity?.displayName ? 'break-words whitespace-normal font-semibold text-text' : 'whitespace-nowrap font-mono text-xs text-text-muted'}>{name}</span>
                   {row.wallet === creator ? <span data-dev-badge title="Creator wallet" className="shrink-0 whitespace-nowrap rounded-pill bg-surface-3 px-1.5 text-2xs font-semibold text-text-muted">Creator</span> : null}
                   {isPool ? <span data-pool-badge title="Coins held by the bonding curve" className="shrink-0 whitespace-nowrap rounded-pill bg-surface-3 px-1.5 text-2xs font-semibold text-text-muted">Bonding curve</span> : null}
                 </span>

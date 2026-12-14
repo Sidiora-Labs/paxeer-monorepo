@@ -3,7 +3,6 @@ import { displayCoinText } from '@/utils/coin-text';
 import './coin-market.css';
 import { surfaceSpacing } from '@/app/presentation-tokens';
 import { useState, type ReactNode } from 'react';
-import { useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { ArrowLeftRight, AtSign, Coins, Copy, Globe, Link as LinkIcon, MessageCircle, Send, Share2, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { AgeChip, Avatar, DropdownMenu, IconButton, ShortAddress, Skeleton, UnavailableState } from '@/ui/primitives';
@@ -86,15 +85,9 @@ function HeaderStat({ id, label, value, title, asOf = null }: HeaderFigure) {
   return (
     <div data-figure={id} className="flex min-w-0 flex-col">
       <dt className="text-xs text-text-muted">{label}</dt>
-      <dd data-numeric data-stale={stale ? '' : undefined} title={stale ? dataAsOfLabel(asOf) ?? title : title} className={`sm:truncate max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere] text-base tabular-nums ${stale ? 'font-normal text-text-faint' : 'font-semibold text-text'}`}>{value}</dd>
+      <dd data-numeric data-stale={stale ? '' : undefined} title={stale ? dataAsOfLabel(asOf) ?? title : title} className={`whitespace-nowrap text-base tabular-nums ${stale ? 'font-normal text-text-faint' : 'font-semibold text-text'}`}>{value}</dd>
     </div>
   );
-}
-
-/** True while figures sit past the scroller's right edge: drives the edge fade, as on the explore table. */
-function useMoreToTheRight() {
-  const { ref, end } = useScrollEdges<HTMLDivElement>();
-  return { ref, more: end };
 }
 
 /**
@@ -104,11 +97,10 @@ function useMoreToTheRight() {
 function ValuationCluster({ headline, onToggle, value, reason, secondary, change, figures, notice, asOf = null }: { headline: Headline; onToggle: () => void; value: string | null; reason: string | null; secondary?: string | null; change: StatValue<number> | null; figures: HeaderFigure[]; notice?: ReactNode; asOf?: string | null }) {
   const asOfLabel = dataAsOfLabel(asOf);
   const label = headline === 'mcap' ? 'Market cap' : 'Price';
-  const scroller = useMoreToTheRight();
   return (
-    <div className="relative min-w-0 lg:max-w-full lg:shrink-0">
-      <div ref={scroller.ref} data-coin-header-row="value" className="coin-header-values max-sm:grid max-sm:grid-cols-3 max-sm:gap-3 max-sm:[&>div:not([data-figure])]:col-span-full scrollbar-none relative flex min-w-0 items-end gap-6 overflow-x-auto overflow-y-hidden whitespace-nowrap lg:max-w-full lg:shrink-0">
-        <div data-figure="market-cap" className="coin-header-headline max-sm:col-span-2 max-sm:flex-wrap max-sm:gap-y-0 flex shrink-0 items-end gap-2">
+    <div className="min-w-0 lg:max-w-full lg:shrink-0">
+      <div data-coin-header-row="value" className="coin-header-values flex min-w-0 flex-wrap items-end gap-x-5 gap-y-2 whitespace-nowrap lg:max-w-full lg:shrink-0">
+        <div data-figure="market-cap" className="coin-header-headline flex max-w-full flex-wrap items-end gap-2">
           <button
             type="button"
             onClick={onToggle}
@@ -121,16 +113,14 @@ function ValuationCluster({ headline, onToggle, value, reason, secondary, change
           </button>
           {change ? <span data-change="24h" title={asOfLabel ?? undefined} className="pb-0.5"><StatChange change={change} variant="text" arrow size="sm" align="start" decimals={2} /></span> : null}
         </div>
-        {figures.length ? <dl className="max-sm:contents flex shrink-0 items-end gap-6">{figures.map(figure => <HeaderStat key={figure.id} {...figure} />)}</dl> : null}
+        {figures.length ? <dl className="contents">{figures.map(figure => <HeaderStat key={figure.id} {...figure} />)}</dl> : null}
         {asOf !== null ? (
-          <span data-as-of="" className="max-sm:col-span-full max-sm:justify-self-start inline-flex min-h-7 shrink-0 items-center gap-1 self-center rounded-pill bg-surface-2 px-2 text-xs text-text-faint">
+          <span data-as-of="" className="inline-flex min-h-7 shrink-0 items-center gap-1 self-center rounded-pill bg-surface-2 px-2 text-xs text-text-faint">
             Data as of <time dateTime={asOf}>{dataAsOfTime(asOf)}</time>
           </span>
         ) : null}
         {notice}
       </div>
-      {/* Edge cue: more figures past the right edge fade out; it goes once the last figure is in view. */}
-      <div aria-hidden="true" data-scroll-cue="" hidden={!scroller.more} className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-surface-1 to-transparent" />
     </div>
   );
 }
@@ -212,10 +202,10 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
   return (
     <header data-coin-header="ready" aria-label={`${symbol} header`} className={headerClass}>
       <div data-coin-header-row="identity" className="coin-header-identity flex min-w-0 items-center gap-3 lg:max-w-full lg:shrink-0">
-        <Avatar src={logo} name={symbol} size="lg" shape="square" decorative />
+        <Avatar src={logo} name={symbol} size="lg" className="font-semibold text-text" shape="square" decorative />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div data-coin-header-title className="flex min-w-0 items-center gap-1">
-            <h1 title={name} className="min-w-0 truncate text-md font-semibold text-text">{name}</h1>
+            <h1 title={name} className="min-w-0 [overflow-wrap:anywhere] text-md font-semibold text-text">{name}<span className="hidden text-sm font-medium text-text-muted [@media(max-width:834px)]:block">{symbol}</span></h1>
             <span data-coin-header-actions className="coin-header-actions inline-flex shrink-0 items-center gap-1">
               <IconButton label={starred ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starred} icon={<Star className={starred ? 'fill-current text-accent' : undefined} />} size="sm" onClick={() => watchlist.toggle(pool)} />
               <IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage(`${symbol} on ${PRODUCT_NAME}`); }} />
@@ -228,10 +218,10 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
             </span>
           </div>
           <div data-coin-header-line className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap text-sm text-text-muted">
-            <span className="shrink-0 truncate" title={symbol}>{symbol}</span>
+            <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere] font-semibold [@media(max-width:834px)]:hidden" title={symbol}>{symbol}</span>
             <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerHref(data.pool.tokenAddress)} onCopied={() => toast.success('Address copied')} className="coin-header-address shrink-0 flex-nowrap" />
             {data.createdAt ? <span className="inline-flex shrink-0"><AgeChip iso={data.createdAt} now={now} /></span> : null}
-            {devShare ? <span data-dev-share className="inline-flex shrink-0 items-center gap-1 rounded-xs bg-surface-2 px-1.5 text-xs tabular-nums">Creator {devShare.value !== null ? formatShare(devShare.value) : <StatDash reason={devShare.reason ?? 'Not available yet'} subject="Creator share" align="start" />}</span> : null}
+            {devShare ? <span data-dev-share className="inline-flex shrink-0 items-center gap-1 min-h-7 rounded-xs bg-surface-2 px-2 text-sm tabular-nums">Creator {devShare.value !== null ? formatShare(devShare.value) : <StatDash reason={devShare.reason ?? 'Not available yet'} subject="Creator share" align="start" />}</span> : null}
           </div>
         </div>
       </div>

@@ -2,24 +2,54 @@
   min-width: 0;
 }
 
-.coin-header-values > * {
-  flex-shrink: 0;
+.coin-header-values dt,
+.coin-header-headline button > :first-child {
+  font-size: var(--sl-text-sm);
 }
 
-.coin-header-values .text-2xs {
-  line-height: calc(var(--sl-leading-2xs) / var(--sl-text-2xs));
+.coin-header-values [data-figure] {
+  min-inline-size: max-content;
 }
 
-.coin-header-values .text-xs {
-  line-height: calc(var(--sl-leading-xs) / var(--sl-text-xs));
+.coin-header-values [data-numeric],
+.coin-side-card [data-coin-section] [data-numeric],
+.coin-activity [data-numeric],
+.coin-activity [data-holder-address] {
+  unicode-bidi: isolate;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
 }
 
-.coin-header-values .text-sm {
-  line-height: calc(var(--sl-leading-sm) / var(--sl-text-sm));
+.coin-header-actions {
+  margin-inline-start: auto;
 }
 
-.coin-header-values .text-xl {
-  line-height: calc(var(--sl-leading-xl) / var(--sl-text-xl));
+.coin-header-identity {
+  flex: 1 1 auto;
+}
+
+[data-coin-header="ready"] .coin-header-identity > :first-child > * {
+  border-radius: var(--sl-radius-sm);
+}
+
+@media (width < 40rem) {
+  .coin-header-values {
+    justify-content: space-between;
+    column-gap: var(--sl-space-2);
+  }
+
+  .coin-header-values [data-figure] {
+    flex: 1 0 27%;
+  }
+
+  .coin-header-values .coin-header-headline {
+    flex-basis: 60%;
+  }
+
+  .coin-header-values [data-freshness-chip] {
+    flex-basis: auto;
+    border-radius: var(--sl-radius-xs);
+  }
 }
 
 .coin-chart-toolbar > * {
@@ -78,22 +108,6 @@
   white-space: nowrap;
 }
 
-.coin-header-values .text-lg {
-  line-height: calc(var(--sl-leading-lg) / var(--sl-text-lg));
-}
-
-.coin-header-values .text-base {
-  line-height: calc(var(--sl-leading-base) / var(--sl-text-base));
-}
-
-/* The headline valuation stays first while the figures row scrolls sideways on a narrow screen. */
-.coin-header-headline {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background: var(--sl-surface-1);
-}
-
 /* Sortable headers read in sentence case like the rest of the table. */
 .coin-holders-table th button {
   text-transform: none;
@@ -116,68 +130,299 @@
   }
 }
 
-/*
- * Phone: the touch-target rule of tokens.css gives every control a 44 px minimum box, which inside the identity
- * lines would set the height of each line. Here the controls keep their drawn size (unlayered, so this wins over
- * that unlayered rule) and keep a 44 px hit area as an overlay centred on them that adds nothing to the line.
- */
+/* Keep the phone hit boxes in flow so adjacent actions never overlap, including in RTL. */
 @media (max-width: 834px) {
-  .coin-header-identity :is(button, a[href], [role='button'], [tabindex='0']) {
-    position: relative;
-    min-block-size: 0;
-    min-inline-size: 0;
+  [data-coin-header-title] h1 {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
   }
 
-  .coin-header-identity :is(button, a[href], [role='button'], [tabindex='0'])::after {
-    content: '';
-    position: absolute;
-    inset-block-start: 50%;
-    inset-inline-start: 50%;
-    inline-size: max(100%, var(--sl-touch-target-min));
-    block-size: max(100%, var(--sl-touch-target-min));
-    transform: translate(-50%, -50%);
-    z-index: 1;
-  }
-
-  /* Line one: the actions as quiet icons at the row's end, 44 px apart so each hit area is whole. */
-  .coin-header-actions {
-    margin-inline-start: auto;
-    column-gap: calc(var(--sl-touch-target-min) - var(--sl-control-height-sm));
-  }
-
-  .coin-header-actions button {
-    inline-size: var(--sl-control-height-sm);
-    block-size: var(--sl-control-height-sm);
-    padding: 0;
-  }
-
-  .coin-header-actions svg {
-    inline-size: var(--sl-icon-md);
-    block-size: var(--sl-icon-md);
-  }
-
-  /* Where line one's hit areas meet line two's in the 2 px between them, line one's are on top. */
-  .coin-header-identity .coin-header-actions button::after {
-    z-index: 2;
-  }
-
-  /* Line two: copy and explorer as 16 px icons. */
+  .coin-header-actions,
   .coin-header-address {
-    column-gap: var(--sl-space-3);
+    column-gap: 0;
   }
 
-  .coin-header-address :is(button, a[href]),
-  .coin-header-address svg {
+  .coin-header-actions button,
+  .coin-header-address :is(button, a[href]) {
+    padding: 0;
+    inline-size: var(--sl-touch-target-min);
+    block-size: var(--sl-touch-target-min);
+  }
+
+  .coin-header-identity svg {
     inline-size: var(--sl-icon-md);
     block-size: var(--sl-icon-md);
   }
 
-  /* Copy and explorer sit close: their hit areas meet in the middle of the gap, copy's reaching over the address. */
-  .coin-header-identity .coin-header-address button::after {
-    transform: translate(calc(-50% - var(--sl-space-2)), -50%);
+  [data-coin-header="ready"] .coin-header-identity {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 var(--sl-space-2);
   }
 
-  .coin-header-identity .coin-header-address a[href]::after {
-    transform: translate(calc(-50% + var(--sl-space-2)), -50%);
+  [data-coin-header="ready"] .coin-header-identity > div {
+    display: contents;
+  }
+
+  [data-coin-header-line] {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+
+  [data-holders-filters] .sl-field {
+    min-block-size: var(--sl-touch-target-min);
+  }
+}
+
+/* The controls share one chip treatment across the chart and the stats rail. */
+:is(.coin-chart-toolbar, [data-coin-section="stats"]) [role="radiogroup"] {
+  padding: 0;
+  gap: var(--sl-space-2);
+  background: transparent;
+}
+
+:is(.coin-chart-toolbar, [data-coin-section="stats"]) [role="radio"] {
+  min-block-size: var(--sl-control-height-sm);
+  border-radius: var(--sl-radius-xs);
+  background: var(--sl-surface-2);
+}
+
+:is(.coin-chart-toolbar, [data-coin-section="stats"]) [role="radio"]:is([aria-checked="true"], :hover) {
+  background: var(--sl-surface-3);
+  color: var(--sl-text);
+}
+
+.coin-chart-toolbar {
+  border-block-start: var(--sl-edge-width) solid var(--sl-surface-3);
+}
+
+.coin-chart-toolbar [role="status"] {
+  white-space: normal;
+}
+
+@media (max-width: 834px) {
+  :is(.coin-chart-toolbar, [data-coin-section="stats"]) [role="radio"] {
+    min-block-size: var(--sl-touch-target-min);
+  }
+
+  .coin-chart-toolbar [role="radiogroup"] {
+    gap: var(--sl-space-1);
+  }
+}
+
+@media (width < 40rem) {
+  .coin-chart-toolbar {
+    padding-inline: var(--sl-space-2);
+    padding-block: 0 var(--sl-space-1);
+  }
+
+  .coin-chart-toolbar [aria-label="Candle interval"] {
+    flex: 1;
+    flex-wrap: wrap;
+    gap: var(--sl-space-2);
+  }
+
+  .coin-chart-toolbar [aria-label="Candle interval"] button {
+    flex: 1;
+  }
+}
+
+@media (width < 24rem) {
+  .coin-chart-toolbar:has([role="img"]) {
+    padding-inline: 0;
+    padding-block-end: 0;
+    column-gap: 0;
+  }
+}
+
+.coin-activity [role="tablist"] {
+  flex-wrap: wrap;
+}
+
+.coin-activity [role="tab"] {
+  font-weight: 600;
+}
+
+@media (width < 40rem) {
+  .coin-activity [role="tablist"] {
+    justify-content: space-between;
+  }
+
+  .coin-activity [role="tab"] {
+    font-size: var(--sl-text-sm);
+    padding-inline: var(--sl-space-1);
+  }
+}
+
+.coin-activity :is(th, td) {
+  padding-inline: var(--sl-space-1);
+  text-align: end;
+}
+
+.coin-activity th {
+  background: var(--sl-surface-1);
+}
+
+.coin-activity :is(th, td):first-child {
+  text-align: start;
+}
+
+.coin-activity td[data-numeric] {
+  font-weight: 600;
+  text-align: right;
+}
+
+.coin-activity:dir(rtl) td[data-numeric] {
+  text-align: left;
+}
+
+.coin-activity tbody tr {
+  height: var(--sl-table-row-comfortable);
+}
+
+.coin-activity tbody a:not([data-keeps-size]) {
+  min-block-size: var(--sl-touch-target-min);
+  align-items: center;
+  justify-content: center;
+}
+
+.coin-holders-table [data-holder-avatar] > * {
+  inline-size: var(--sl-control-height-md);
+  block-size: var(--sl-control-height-md);
+}
+
+.coin-holders-table th:last-child {
+  white-space: normal;
+  max-inline-size: calc(var(--sl-space) * 36);
+}
+
+/* When the rail narrows the table, put identity above its figures. Keep the
+   same column order for the header and each row, including both sort keys. */
+@container holders (width < 36rem) {
+  .coin-holders-table,
+  .coin-holders-table :is(thead, tbody) {
+    display: block;
+  }
+
+  .coin-holders-table tr:has(> :nth-child(2)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    height: auto;
+    padding-block: var(--sl-space-2);
+    row-gap: var(--sl-space-1);
+  }
+
+  .coin-holders-table :is(th, td):first-child {
+    grid-column: span 2;
+  }
+
+  .coin-holders-table :is(th, td):nth-child(5) {
+    grid-area: 1 / 3;
+    height: auto;
+  }
+
+  .coin-holders-table th:first-child {
+    grid-column: 1;
+  }
+
+  .coin-holders-table th:last-child {
+    grid-column: 2 / -1;
+    max-inline-size: none;
+    text-align: end;
+  }
+
+  .coin-holders-table th:last-child > span {
+    display: flex;
+    align-items: center;
+  }
+
+  .coin-holders-table :is(th, td):nth-child(2),
+  .coin-holders-table th:nth-child(2) button {
+    justify-content: start;
+    text-align: start;
+  }
+
+
+
+  .coin-holders-table tbody tr {
+    background: var(--sl-surface-2);
+    border-radius: var(--sl-radius-sm);
+    padding-inline: var(--sl-space-1);
+    margin-block-end: var(--sl-space-2);
+  }
+}
+
+.coin-trades-table thead {
+  background: var(--sl-surface-1);
+}
+
+.coin-trades-table th {
+  white-space: nowrap;
+}
+
+@container trades (width < 44rem) {
+  .coin-trades-table,
+  .coin-trades-table :is(thead, tbody) {
+    display: block;
+  }
+
+  .coin-trades-table tr:not([aria-hidden]) {
+    display: grid;
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+    align-items: center;
+    height: calc(var(--sl-space) * 20);
+    padding-block: var(--sl-space-1);
+  }
+
+  .coin-trades-table :is(th, td) {
+    grid-column: span 8;
+    height: auto;
+  }
+
+  .coin-trades-table :is(th, td):nth-child(2) {
+    grid-area: 1 / 9 / 2 / 12;
+  }
+
+  .coin-trades-table :is(th, td):nth-child(6) {
+    grid-area: 1 / 12 / 2 / 15;
+  }
+
+  .coin-trades-table :is(th, td):nth-child(7) {
+    grid-area: 1 / 15 / 2 / 25;
+  }
+
+  .coin-trades-table :is(th, td):is(:nth-child(2), :nth-child(6)) {
+    padding-inline: 0;
+    text-align: center;
+  }
+
+  .coin-trades-table :is(th, td):nth-child(3) {
+    text-align: start;
+  }
+
+  .coin-trades-table thead tr:not([aria-hidden]) {
+    height: var(--sl-table-row-comfortable);
+  }
+
+  .coin-trades-table tbody tr {
+    border-radius: var(--sl-radius-sm);
+  }
+}
+
+.coin-activity:dir(rtl) .coin-holder-share {
+  align-items: flex-start;
+}
+
+@container holders (width < 36rem) {
+  .coin-activity:dir(rtl) .coin-holders-table td:nth-child(2) {
+    text-align: right;
+  }
+}
+
+@container trades (width < 44rem) {
+  .coin-activity:dir(rtl) .coin-trades-table td:nth-child(3) {
+    text-align: right;
   }
 }
