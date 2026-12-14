@@ -532,7 +532,7 @@ export function CoinChartHost({ children, grid }: { children: ReactNode; grid: s
     // A streamed page can keep the market boundary pending even though the
     // frame is complete. Resolve aliases before reading any history ourselves.
     const opening = node.opening;
-    const timer = setTimeout(() => {
+    const ordinary = () => {
       if (!opening || node.opening !== opening || !opening.widget) return;
       const address = location.pathname.split('/').filter(Boolean).at(-1);
       if (!address || !/^0x[0-9a-f]{40}$/i.test(address)) return;
@@ -547,10 +547,19 @@ export function CoinChartHost({ children, grid }: { children: ReactNode; grid: s
       });
       opening.widget.onChartReady(() => {
         if (node.opening !== opening) return;
+        node.dataset.chartPath ??= 'ordinary';
         node.dataset.chartPainted = 'true';
         node.style.visibility = 'visible';
       });
-    }, 8000);
+    };
+    if (opening) {
+      opening.ordinary = ordinary;
+      const seed = opening.seed;
+      if (seed && (!seed.bars?.length || !seed.config || !seed.info || seed.interval !== opening.interval))
+        ordinary();
+    }
+    // A missing server response must not strand the shell.
+    const timer = setTimeout(ordinary, 8000);
     return () => {
       clearTimeout(timer);
       const pending = node.opening;
@@ -973,7 +982,7 @@ export default function TvChart({
       if (!frame) throw new Error('Chart frame missing');
       if (early?.widget) {
         stopWatching = watchChartOpening(() => {
-          if (!active || chartReadyRef.current || widgetRef.current !== widget) return;
+          if (!active || early.historyAnswered || chartReadyRef.current || widgetRef.current !== widget) return;
           setRetryGeneration(value => value + 1);
         });
       }
@@ -1069,6 +1078,8 @@ export default function TvChart({
         stopWatching?.();
         chartReadyRef.current = true;
         setFrameReady(true);
+        if (!early?.widget) container.dataset.chartPath = retryGeneration ? 'replaced' : 'ordinary';
+        else container.dataset.chartPath ??= 'ordinary';
         container.dataset.chartReady = 'true';
         setAccessibleGeneration((value) => value + 1);
       };

@@ -18,6 +18,8 @@ export interface ChartSeed {
 export interface ChartOpening {
   interval: ChartInterval;
   seed?: ChartSeed;
+  ordinary?: () => void;
+  historyAnswered?: boolean;
   receive: (seed: ChartSeed) => void;
   take: (url: URL, signal: AbortSignal) => Promise<Response> | undefined;
   attach: (feed: Feed) => void;
@@ -68,6 +70,10 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
       if (cancelled || feed || opening.seed) return;
       opening.seed = seed;
       for (const [path, body] of seed.documents) documents.set(path, body);
+      if (cap || seed.interval !== interval || !seed.config || !seed.info || !seed.bars?.length) {
+        openingHistory = false;
+        opening.ordinary?.();
+      }
       for (const send of queue.splice(0)) send();
     },
     take(url, signal) {
@@ -119,13 +125,16 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
     function send() {
       if (cancelled) return;
       const seed = opening.seed;
+      // Metadata is useful even when history must use the ordinary reader.
+      if (!feed && seed?.config && name === 'onReady')
+        return setTimeout(args[0] as () => void, 0, seed.config);
+      if (!feed && !cap && seed?.info && name === 'resolveSymbol')
+        return setTimeout(args[1] as () => void, 0, { ...seed.info });
       // Attachment can land between symbol resolution and either history page.
       // Finish that pair from the same snapshot, independent of live stream resets.
       if (openingHistory && seed?.info && seed.config && seed.bars?.length && !cap &&
           seed.interval === interval && (!feed || feed.symbol() === seed.pool)) {
         const period = args[2] as { firstDataRequest?: boolean; to: number } | undefined;
-        if (!feed && name === 'onReady') return setTimeout(args[0] as () => void, 0, seed.config);
-        if (!feed && name === 'resolveSymbol') return setTimeout(args[1] as () => void, 0, { ...seed.info });
         // The library asks for more after a short page. Only a proven
         // series start is eligible for an early answer.
         if (name === 'getBars' && answered && args[1] === interval && period &&
@@ -140,6 +149,8 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
           answered = true;
           setTimeout(() => {
             if (cancelled) return;
+            opening.historyAnswered = true;
+            host.dataset.chartPath = 'fast';
             Reflect.apply(args[3] as () => void, null, [seed.bars, { noData: false }]);
             if (host.opening === opening) {
               host.dataset.chartPainted = 'true';
@@ -149,12 +160,28 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
           return;
         }
       }
+      if (name === 'getBars' && seed && openingHistory) {
+        openingHistory = false;
+        opening.ordinary?.();
+      }
       // A delayed market can borrow ordinary history reads. Only the live
       // feed may own subscriptions, including the first one after a short page.
       const target = feed ?? (name === 'onReady' || name === 'resolveSymbol' ||
         name === 'getBars' || name === 'getServerTime' ? fallback : undefined);
       if (target) {
         if (name === 'getBars' || name === 'subscribeBars') openingHistory = false;
+        if (name === 'getBars' && !opening.historyAnswered) {
+          for (const index of [3, 4]) {
+            const callback = args[index];
+            if (typeof callback !== 'function') continue;
+            args[index] = (...values: unknown[]) => {
+              if (cancelled) return;
+              opening.historyAnswered = true;
+              host.dataset.chartPath = 'ordinary';
+              return Reflect.apply(callback, null, values);
+            };
+          }
+        }
         return Reflect.apply(Reflect.get(target, name), target, args);
       }
       queue.push(send);

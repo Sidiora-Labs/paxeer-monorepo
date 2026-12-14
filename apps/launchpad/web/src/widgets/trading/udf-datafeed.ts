@@ -269,10 +269,18 @@ export async function fetchCanonicalCandlePage(
   return marketRetryPace.readChart(
     marketResourceKey(url),
     async (signal) => {
-      const response = await (take?.(url, signal) ?? fetch(url.toString(), {
+      const requestPage = () => fetch(url.toString(), {
         signal,
         headers: { Accept: 'application/json', 'X-Schema-Version': '2' },
-      }));
+      });
+      let response = await (take?.(url, signal) ?? requestPage());
+      let body = response.ok ? await response.text() : undefined;
+      // A zero-byte success is not proof of a gap. Re-read once in place.
+      if (body === '') {
+        signal.throwIfAborted();
+        response = await requestPage();
+        body = undefined;
+      }
       if (!response.ok)
         throw Object.assign(new Error(`Canonical candles: HTTP ${response.status}`), {
           status: response.status,
@@ -281,7 +289,7 @@ export async function fetchCanonicalCandlePage(
       const schemaVersion = response.headers.get('X-Schema-Version');
       if (schemaVersion !== null && schemaVersion !== '2')
         throw new Error('Canonical candle schema negotiation failed');
-      return decodeChartPage(await response.json(), poolAddress, request.interval, from, to);
+      return decodeChartPage(body === undefined ? await response.json() : JSON.parse(body), poolAddress, request.interval, from, to);
     },
     signal,
     marketResourcePaceKey(url),
@@ -313,10 +321,32 @@ export function decodeChartPage(body: unknown, poolAddress: string, interval: st
 
 // Only a complete series with authoritative opens can be drawn before the
 // replay has its predecessor, valuations and live market state.
-export function openingPriceBars(page: ReturnType<typeof decodeChartPage>) {
-  const items = page.data.items;
-  if (page.quality === 'stale' || !page.watermark || page.nextCursor ||
-      !items.length || !firstMark(items[0]) || !items.every(isMark)) return;
+type OpeningPage = ReturnType<typeof decodeChartPage>;
+
+function usableOpeningPage(page: OpeningPage) {
+  return page.quality !== 'stale' && !!page.watermark && !page.nextCursor &&
+    page.data.items.length > 0 && page.data.items.every(isMark);
+}
+
+export function needsEarlierCandles(page: OpeningPage) {
+  return usableOpeningPage(page) && !firstMark(page.data.items[0]);
+}
+
+export function openingPriceBars(page: OpeningPage, earlier?: OpeningPage) {
+  if (!usableOpeningPage(page)) return;
+  let items = page.data.items;
+  if (!firstMark(items[0])) {
+    // Both windows are independently decoded against adjacent ranges.
+    // Never bridge a revision change or guess across a missing predecessor.
+    if (!earlier || !usableOpeningPage(earlier) ||
+        earlier.data.snapshotId !== page.data.snapshotId || earlier.revision !== page.revision ||
+        !firstMark(earlier.data.items[0])) return;
+    const prior = earlier.data.items.at(-1)!;
+    if (prior.interval !== items[0].interval || prior.poolAddress !== items[0].poolAddress ||
+        Date.parse(prior.start) >= Date.parse(items[0].start) ||
+        canonicalChartContent(prior.close) !== canonicalChartContent(items[0].open)) return;
+    items = [...earlier.data.items, ...items];
+  }
   return items.map(item => canonicalCandleToDisplayBar(item));
 }
 
@@ -2211,7 +2241,11 @@ export function createReplayUdfDatafeed(
     cancelReplay(sub);
     if (sub.timer !== undefined) clearTimeout(sub.timer);
     sub.timer = undefined;
-    sub.requests.forEach((request) => request.abort());
+    // Snapshot recovery owns live polls only. Aborting a pending getBars
+    // here leaves the library waiting forever for its history callback.
+    sub.requests.forEach((request) => {
+      if (!historyRequests.has(request)) request.abort();
+    });
     ++sub.generation;
     const marketState = market?.getSnapshot();
     if (marketState?.noTradesYet) {
