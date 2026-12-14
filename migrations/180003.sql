@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY "l18_awards_dispatch" ON "pnl"."l18_awards" ("status", "day", "kind", "beneficiary");
