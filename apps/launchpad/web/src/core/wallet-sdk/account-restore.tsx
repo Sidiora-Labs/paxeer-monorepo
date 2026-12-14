@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { useAccount, useConfig } from 'wagmi';
 import { beginRecovery } from './early-refresh';
 import {
-  accountEpoch, accountSession, bindAccountSigner, clearAccountSession, installAccountSession, subscribeAccount,
+  accountEpoch, accountSession, applyAccountRotation, resumeAccountSession, bindAccountSigner, clearAccountSession, installAccountSession, subscribeAccount,
   type AccountSession,
 } from '@/widgets/profile/account-transport';
 import type { PaxeerWallet } from './client';
@@ -35,7 +35,7 @@ function valid({ session, accessToken }: Credentials, address: string) {
 
 // A refresh replaces the gateway's access hash. Keep already authenticated tabs
 // on the same session current without persisting bearer credentials.
-function observeRotations(signer: PaxeerWallet | undefined, leaving: { current: boolean }) {
+function observeRotations(leaving: { current: boolean }) {
   let channel: BroadcastChannel | undefined;
   let previous: AccountSession | null = null;
   let token: string | undefined;
@@ -59,7 +59,7 @@ function observeRotations(signer: PaxeerWallet | undefined, leaving: { current: 
           current.session.sessionId !== data.session.sessionId || current.accessToken === data.accessToken ||
           Date.parse(data.session.accessExpiresAt) < Date.parse(current.session.accessExpiresAt)) return;
         token = data.accessToken;
-        installAccountSession(data.session, data.accessToken, current.epoch, signer ?? null);
+        applyAccountRotation(current, data.session, data.accessToken);
       };
     }
     previous = scope;
@@ -72,10 +72,10 @@ function observeRotations(signer: PaxeerWallet | undefined, leaving: { current: 
   return () => { unsubscribe(); channel?.close(); };
 }
 
-export function AccountRecoveryProvider({ sessions, signer, failed, children }: {
+export function AccountRecoveryProvider({ sessions, signer, selectionChanged, children }: {
   sessions: WalletSessionController;
   signer?: PaxeerWallet;
-  failed: boolean;
+  selectionChanged: boolean;
   children: ReactNode;
 }) {
   const leaving = useRef(false);
@@ -117,9 +117,9 @@ export function AccountRecoveryProvider({ sessions, signer, failed, children }: 
       const connection = current ? connections.get(current) : undefined;
       const mismatch = status === 'connected' && (connection?.chainId !== 125 ||
         connection.accounts[0]?.toLowerCase() !== data?.session.wallet.toLowerCase());
-      if (!data || mismatch || failed || flight.epoch !== accountEpoch() || !csrfCookie() ||
+      if (!data || mismatch || flight.epoch !== accountEpoch() || !csrfCookie() ||
           !valid(data, data.session.wallet)) {
-        if (data && (mismatch || failed)) forgetRecovery();
+        if (data && mismatch) forgetRecovery();
         flight.work.cancel();
         setState('attempted');
         return;
@@ -137,12 +137,12 @@ export function AccountRecoveryProvider({ sessions, signer, failed, children }: 
       }
     });
     return () => { active = false; };
-  }, [state, config, hint, failed]);
+  }, [state, config, hint]);
 
   const scope = useSyncExternalStore(subscribeAccount, accountSession, () => null);
   const checking = state === 'checking-wallet';
   const expected = checking ? scope?.session.wallet : hint;
-  const rejected = (checking || state === 'pending') && (failed || (status === 'connected' && (
+  const rejected = (checking || state === 'pending') && (selectionChanged || (status === 'connected' && (
     chainId !== 125 || !address || (!!expected && expected.toLowerCase() !== address.toLowerCase()))));
   useLayoutEffect(() => {
     if (rejected) {
@@ -170,7 +170,21 @@ export function AccountRecoveryProvider({ sessions, signer, failed, children }: 
     }
   }, [state, rejected, status, signer, sessions, connector?.id, scope]);
 
-  useEffect(() => observeRotations(signer, leaving), [signer]);
+  useEffect(() => {
+    const resume = () => {
+      if (document.visibilityState !== 'hidden') resumeAccountSession();
+    };
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('online', resume);
+    window.addEventListener('focus', resume);
+    return () => {
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', resume);
+      window.removeEventListener('focus', resume);
+    };
+  }, []);
+
+  useEffect(() => observeRotations(leaving), []);
 
   useEffect(() => {
     if (connector?.id !== 'injected') return;

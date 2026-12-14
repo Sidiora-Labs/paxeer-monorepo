@@ -1,7 +1,7 @@
 import { toast } from 'sonner';
 import { mergeWatchlist, normalizeAddress, uint256Revision } from './account-disclosure';
 import { actionFailureMessage } from '@/core/market/unsupported';
-import { AccountApiError, subscribeAccount, accountSession, assertAccount, deleteWatch, putWatch, requireAccount, watchlistPage, type AccountSession } from './account-transport';
+import { AccountApiError, subscribeAccount, accountSession, assertAccountScope, deleteWatch, putWatch, requireAccountScope, watchlistPage, type AccountSession } from './account-transport';
 export interface WatchOperation { mutationId: string; wallet: string; poolAddress: string; add: boolean; baseRevision: string; expiresAt: number }
 export interface WatchState { scope: AccountSession | null; list: string[]; revision: string; pending: readonly WatchOperation[]; local: string[]; error: string | null; writeError: string | null; loading: boolean }
 const key = 'sidiora_watchlist';
@@ -51,8 +51,8 @@ export async function refreshWatchlist(): Promise<void> {
       let cursor: string | undefined, revision: string | null = null;
       const rows: string[] = [], cursors = new Set<string>();
       do {
-        assertAccount(scope); const page = await watchlistPage(cursor);
-        assertAccount(scope);
+        assertAccountScope(scope); const page = await watchlistPage(cursor);
+        assertAccountScope(scope);
         if (revision !== null && revision !== page.revision) throw new Error('Your watchlist changed. Refresh to see the latest');
         uint256Revision(page.revision ?? '0');
         revision = page.revision;
@@ -86,7 +86,7 @@ export async function mutateWatch(poolAddress: string, add: boolean) {
     catch { update({ list: next, local: next, error: "Couldn't save on this device. Your changes last until you leave the page" }); }
     return;
   }
-  requireAccount(scope.session.wallet);
+  requireAccountScope(scope.session.wallet);
   if (state.list.includes(pool) === add) return;
   if (add && state.list.length >= 500) { toast.error('Your watchlist is full (500 coins)'); return; }
   const operation: WatchOperation = { mutationId: crypto.randomUUID(), wallet: scope.session.wallet, poolAddress: pool, add, baseRevision: state.revision, expiresAt: Date.now() + 300_000 };
@@ -100,11 +100,11 @@ async function drainWatch(pool: string, scope: AccountSession) {
     const operation = state.pending.find(item => item.poolAddress === pool);
     if (!operation) return;
     try {
-      assertAccount(scope);
+      assertAccountScope(scope);
       if (!navigator.onLine || operation.expiresAt <= Date.now()) throw new Error('Watchlist unavailable');
       if (operation.add) await putWatch(pool, operation.mutationId);
       else await deleteWatch(pool, operation.mutationId);
-      assertAccount(scope);
+      assertAccountScope(scope);
       writeVersion++;
       confirmed = project(confirmed, operation);
       publish(state.pending.filter(item => item !== operation), null);
@@ -124,11 +124,11 @@ async function drainWatch(pool: string, scope: AccountSession) {
   }
 }
 export async function mergeLocalWatchlist(approved: boolean) {
-  const scope = requireAccount(); if (!approved) { update({ local: [] }); return; }
-  await refreshWatchlist(); assertAccount(scope);
+  const scope = requireAccountScope(); if (!approved) { update({ local: [] }); return; }
+  await refreshWatchlist(); assertAccountScope(scope);
   if (state.error) return;
   const merged = mergeWatchlist(state.list, state.local, true);
-  for (const pool of merged.filter(item => !state.list.includes(item))) { await mutateWatch(pool, true); assertAccount(scope); if (state.error || state.writeError) return; }
+  for (const pool of merged.filter(item => !state.list.includes(item))) { await mutateWatch(pool, true); assertAccountScope(scope); if (state.error || state.writeError) return; }
   try { localStorage.removeItem(key); } catch { update({ error: 'Watchlist saved, but this device still has an old copy' }); }
   volatileLocal = null;
   update({ local: [] });
