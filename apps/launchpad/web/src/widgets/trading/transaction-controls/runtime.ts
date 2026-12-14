@@ -87,7 +87,7 @@ export class TradeJourney {
   private readonly listeners = new Set<() => void>();
   private context?: TradeContext;
   private quoteTimer?: ReturnType<typeof setTimeout>;
-  private ageTimer?: ReturnType<typeof setTimeout>;
+  private expiryTimer?: ReturnType<typeof setTimeout>;
   private refreshAfterSigning = false;
   private evidence?: AbortController;
   private homePending = false;
@@ -137,11 +137,17 @@ export class TradeJourney {
   ) {
     this.store = new PendingAttemptStore(storage, account);
     this.stopVisibility = onPriceVisibility(() => {
-      if (!canReadPrice()) this.stopEvidence();
-      if (!canReadPrice()) this.stopQuote();
-      if (!this.context || this.pending || !canReadPrice()) return;
-      this.stopQuote();
-      if (canReadPrice()) this.requote();
+      if (!canReadPrice()) {
+        this.stopEvidence();
+        this.stopQuote();
+        return;
+      }
+      if (!this.context || this.pending) return;
+      const quote = this.state.quote;
+      if (quote && Date.now() >= quote.expiresAt) {
+        this.patch({ quote: undefined, quoteStatus: 'requesting' });
+      }
+      this.scheduleQuote(this.state.quote, true);
     });
     this.recovery = new ReceiptRecoveryScheduler((attempt, signal) =>
       provider.readReceipt(attempt, signal)
@@ -254,7 +260,7 @@ export class TradeJourney {
   }
   private stopQuote() {
     clearTimeout(this.quoteTimer);
-    clearTimeout(this.ageTimer);
+    clearTimeout(this.expiryTimer);
     this.stopRead?.();
     this.stopRead = undefined;
     this.requests.cancel();
@@ -262,14 +268,17 @@ export class TradeJourney {
   private scheduleQuote(quote?: QuoteEnvelope, immediate = false) {
     this.stopQuote();
     if (this.closed || !this.context || this.pending || !canReadPrice()) return;
-    const age = quote ? Date.now() - quote.quotedAt : 0;
+    const now = Date.now();
     if (quote) {
-      this.ageTimer = setTimeout(() => {
+      // A slow renewal can cross maxAge. Keep the reviewed price until
+      // replacement, a reported read failure, or its actual expiry.
+      this.expiryTimer = setTimeout(() => {
         if (this.state.quote === quote)
-          this.patch({ quote: undefined, quoteStatus: 'requesting' });
-      }, Math.max(0, maxAge - age));
+          this.patch({ quote: undefined, quoteStatus: 'unavailable', quoteError: priceUnavailable });
+      }, Math.max(0, quote.expiresAt - now));
     }
-    this.quoteTimer = setTimeout(() => this.readPrice(), quote && !immediate ? Math.max(0, renewAfter - age) : 0);
+    if (immediate) this.readPrice();
+    else this.quoteTimer = setTimeout(() => this.readPrice(), quote ? Math.max(0, quote.quotedAt + renewAfter - now) : 0);
   }
   private readPrice() {
     const context = this.context;
@@ -293,7 +302,7 @@ export class TradeJourney {
         this.provider.prepareSlots(quote.blockHeight, this.evidence.signal, quote.quotedAt);
       }
     }, () => {
-      clearTimeout(this.ageTimer);
+      clearTimeout(this.expiryTimer);
       this.patch({ quote: undefined, staleQuote: undefined, quoteStatus: 'unavailable', quoteError: priceUnavailable });
     });
   }
@@ -304,7 +313,7 @@ export class TradeJourney {
       return;
     }
     const quote = this.state.quote;
-    if (quote && Date.now() - quote.quotedAt < maxAge) {
+    if (quote && Date.now() < quote.expiresAt) {
       this.scheduleQuote(quote, true);
       return;
     }

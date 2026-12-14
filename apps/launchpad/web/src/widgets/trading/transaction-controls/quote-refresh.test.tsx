@@ -7,7 +7,7 @@ import { maxUint256, zeroAddress, zeroHash } from 'viem';
 import { useTradePanel } from '../use-trade-panel';
 import { ChainTradeProvider, productionTradeDeployment, TradeExecutionProvider } from './providers';
 import { TradeJourney } from './runtime';
-import { priceUnavailable, renewAfter } from './quote-refresh';
+import { maxAge, priceUnavailable, renewAfter } from './quote-refresh';
 import type { QuoteEnvelope, TradeContext } from './domain';
 
 const sender = '0x1111111111111111111111111111111111111111';
@@ -80,6 +80,43 @@ it('keeps the exact executable quote during renewal and abandons the renewal on 
   expect(read.mock.calls[1][1]?.aborted).toBe(true);
   await advance(5);
   expect(journey.state.quote!.quotedAt).toBeGreaterThan(quote.quotedAt);
+});
+
+it('keeps the reviewed price across the freshness threshold until the retry succeeds', async () => {
+  journey.setContext(context);
+  await advance(1);
+  const original = journey.state.quote!;
+  read.mockImplementationOnce(hang).mockImplementationOnce(hang);
+  await advance(maxAge);
+  expect(journey.state.quote).toBe(original);
+  expect(journey.state.quoteStatus).toBe('executable');
+  await advance(750);
+  expect(journey.state.quote!.quotedAt).toBeGreaterThan(original.quotedAt);
+  expect(read).toHaveBeenCalledTimes(4);
+});
+
+it('explains a failed renewal while retries continue', async () => {
+  journey.setContext(context);
+  await advance(1);
+  read.mockImplementation(hang);
+  await advance(renewAfter + 5250);
+  expect(journey.state.quote).toBeUndefined();
+  expect(journey.state).toMatchObject({ quoteStatus: 'unavailable', quoteError: priceUnavailable });
+});
+
+it('starts a visible refresh immediately and retains a still valid older price', async () => {
+  journey.setContext(context);
+  await advance(1);
+  const original = journey.state.quote!;
+  hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  await advance(maxAge + 1);
+  hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(journey.state.quote).toBe(original);
+  await advance(1);
+  expect(journey.state.quote!.quotedAt).toBeGreaterThan(original.quotedAt);
 });
 
 it('times out a non-cooperative first read and recovers on the first retry', async () => {
