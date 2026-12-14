@@ -371,16 +371,16 @@ func (s *EVMStateStore) ApplyChangesetAsync(version int64, changesets []*proto.N
 		if db == nil {
 			return nil
 		}
-		evmChangesets := filterEVMChangesets(changesets)
-		if len(evmChangesets) == 0 {
-			return nil
-		}
-		return db.ApplyChangesetAsync(version, evmChangesets)
+		return db.ApplyChangesetAsync(version, filterEVMChangesets(changesets))
 	}
 
+	// Each sub-DB participates in the minimum readable version. Queue a
+	// marker in the same FIFO as writes for every untouched sub-DB.
 	grouped := s.groupBySubType(changesets)
-	if len(grouped) == 0 {
-		return nil
+	for kind := range s.subDBs {
+		if _, ok := grouped[kind]; !ok {
+			grouped[kind] = nil
+		}
 	}
 	return s.applyGrouped(version, grouped, true)
 }

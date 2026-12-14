@@ -57,6 +57,7 @@ func TestStorev2EmitsNoLegacyTelemetry(t *testing.T) {
 			version, found := ssVersion(reader)
 			require.True(t, found)
 			require.Equal(t, commit.Version, version)
+			waitUntilSSVersion(t, store, commit.Version)
 			require.Equal(t, commit.Version, store.GetStateStore().GetLatestVersion())
 			if value != "" {
 				require.Equal(t, []byte(value), store.GetKVStore(keys["bank"]).Get([]byte("balance")))

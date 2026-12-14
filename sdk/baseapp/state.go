@@ -6,6 +6,9 @@ import (
 	sdk "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/types"
 )
 
+// For check state, take BaseApp.checkTxStateLock (publication) before
+// state.mtx (contents), never in reverse. Copy ctx while locked and
+// release both locks before calling handlers or running transactions.
 type state struct {
 	ms  sdk.CacheMultiStore
 	ctx sdk.Context
@@ -45,4 +48,10 @@ func (st *state) SetContext(ctx sdk.Context) *state {
 	defer st.mtx.Unlock()
 	st.ctx = ctx
 	return st
+}
+
+func (st *state) setHeaderHash(hash []byte) {
+	st.mtx.Lock()
+	defer st.mtx.Unlock()
+	st.ctx = st.ctx.WithHeaderHash(hash)
 }

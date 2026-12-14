@@ -778,6 +778,8 @@ func (app *BaseApp) getState(mode runTxMode) *state {
 		return app.deliverState
 	}
 
+	app.checkTxStateLock.RLock()
+	defer app.checkTxStateLock.RUnlock()
 	return app.checkState
 }
 
@@ -1163,7 +1165,7 @@ func (app *BaseApp) Close() error {
 func (app *BaseApp) GetCheckCtx() sdk.Context {
 	app.checkTxStateLock.RLock()
 	defer app.checkTxStateLock.RUnlock()
-	return app.checkState.ctx
+	return app.checkState.Context()
 }
 
 func (app *BaseApp) RegisterDeliverTxHook(hook DeliverTxHook) {

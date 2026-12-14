@@ -124,7 +124,9 @@ func (s *SimulationAPI) EstimateGas(ctx context.Context, args export.Transaction
 		bNrOrHash = *blockNrOrHash
 	}
 	ctx = context.WithValue(ctx, CtxIsWasmdPrecompileCallKey, wasmd.IsWasmdCall(args.To))
-	estimate, err := export.DoEstimateGas(ctx, s.backend, args, bNrOrHash, overrides, nil, s.backend.RPCGasCap())
+	backend, release := s.backend.forCall(bNrOrHash)
+	defer release()
+	estimate, err := export.DoEstimateGas(ctx, backend, args, bNrOrHash, overrides, nil, s.backend.RPCGasCap())
 	return estimate, err
 }
 
@@ -177,7 +179,9 @@ func (s *SimulationAPI) Call(ctx context.Context, args export.TransactionArgs, b
 		blockNrOrHash = &defaultTag
 	}
 	ctx = context.WithValue(ctx, CtxIsWasmdPrecompileCallKey, wasmd.IsWasmdCall(args.To))
-	callResult, err := export.DoCall(ctx, s.backend, args, *blockNrOrHash, overrides, blockOverrides, s.backend.RPCEVMTimeout(), s.backend.RPCGasCap())
+	backend, release := s.backend.forCall(*blockNrOrHash)
+	defer release()
+	callResult, err := export.DoCall(ctx, backend, args, *blockNrOrHash, overrides, blockOverrides, s.backend.RPCEVMTimeout(), s.backend.RPCGasCap())
 	if err != nil {
 		return nil, err
 	}
@@ -294,6 +298,32 @@ func (b *Backend) withCtxProvider(ctxProvider func(int64) sdk.Context) *Backend 
 		globalBlockCache:   b.globalBlockCache,
 		cacheCreationMutex: b.cacheCreationMutex,
 		watermarks:         b.watermarks,
+	}
+}
+
+// forCall pins the numeric block selected by geth for the lifetime of the
+// simulation. Keep pending, explicit historical tags and overrides separate.
+func (b *Backend) forCall(tag rpc.BlockNumberOrHash) (*Backend, func()) {
+	n, ok := tag.Number()
+	if !ok || n != rpc.LatestBlockNumber || b.traceCtxProvider == nil {
+		return b, func() {}
+	}
+	var pinned sdk.Context
+	var release func()
+	var height int64
+	return b.withCtxProvider(func(h int64) sdk.Context {
+		if h <= 0 || (release != nil && h != height) {
+			return b.ctxProvider(h)
+		}
+		if release == nil {
+			pinned, release = b.traceCtxProvider(h)
+			height = h
+		}
+		return pinned
+	}), func() {
+		if release != nil {
+			release()
+		}
 	}
 }
 
@@ -829,7 +859,7 @@ func (b *Backend) GetEVM(_ context.Context, msg *core.Message, stateDB vm.StateD
 	}
 	height := h.Number.Int64()
 	chainCfg := b.chainConfigForHeight(height)
-	evm := vm.NewEVM(*blockCtx, stateDB, chainCfg, *vmConfig, b.keeper.CustomPrecompiles(b.ctxAtHeight(height)))
+	evm := vm.NewEVM(*blockCtx, stateDB, chainCfg, *vmConfig, b.queryContracts(b.ctxAtHeight(height)))
 	evm.SetTxContext(txContext)
 	return evm
 }
@@ -951,7 +981,7 @@ func (b *Backend) getHeader(ctx context.Context, tmBlock *coretypes.ResultBlock)
 }
 
 func (b *Backend) GetCustomPrecompiles(h int64) map[common.Address]vm.PrecompiledContract {
-	return b.keeper.CustomPrecompiles(b.ctxAtHeight(h))
+	return b.queryContracts(b.ctxAtHeight(h))
 }
 
 func (b *Backend) PrepareTx(statedb vm.StateDB, tx *ethtypes.Transaction) error {

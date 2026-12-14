@@ -28,11 +28,16 @@ var logger = paxlog.NewLogger("db", "state-db", "ss", "composite")
 // Compile-time check.
 var _ types.StateStore = (*CompositeStateStore)(nil)
 
+type splitHistoryWriter interface {
+	ApplyChangesetAsyncWithWAL(version int64, local, logged []*proto.NamedChangeSet) error
+}
+
 // CompositeStateStore routes operations between Cosmos_SS and EVM_SS.
 // Both are db_engine.StateStore; the composite itself also implements db_engine.StateStore.
 type CompositeStateStore struct {
 	cosmosStore    types.StateStore // CosmosStateStore wrapping MVCC DB
 	evmStore       types.StateStore // EVMStateStore wrapping sub MVCC DBs (nil if disabled)
+	splitWriter    splitHistoryWriter
 	pruningManager *pruning.Manager
 	config         config.StateStoreConfig
 	closeOnce      sync.Once
@@ -62,6 +67,12 @@ func NewCompositeStateStore(
 	}
 
 	if ssConfig.EVMSplit {
+		var ok bool
+		cs.splitWriter, ok = mvccDB.(splitHistoryWriter)
+		if !ok {
+			_ = cosmosStore.Close()
+			return nil, fmt.Errorf("backend %q cannot log split history", ssConfig.Backend)
+		}
 		evmDir := ssConfig.EVMDBDirectory
 		if evmDir == "" {
 			evmDir = utils.GetEVMStateStorePath(homeDir, ssConfig.Backend)
@@ -319,13 +330,14 @@ func (s *CompositeStateStore) ApplyChangesetAsync(version int64, changesets []*p
 	evmChangesets := filterEVMChangesets(changesets)
 	cosmosChangesets := stripEVMFromChangesets(changesets)
 
-	if err := s.cosmosStore.ApplyChangesetAsync(version, cosmosChangesets); err != nil {
+	// Recovery reads the Cosmos WAL for both stores. Keep EVM in that log
+	// even if the process dies before the EVM writer is reached.
+	if err := s.splitWriter.ApplyChangesetAsyncWithWAL(version, cosmosChangesets, changesets); err != nil {
 		return fmt.Errorf("cosmos store failed: %w", err)
 	}
-	if len(evmChangesets) > 0 {
-		if err := s.evmStore.ApplyChangesetAsync(version, evmChangesets); err != nil {
-			return fmt.Errorf("evm store async enqueue failed: %w", err)
-		}
+	// The joint watermark includes EVM even on Cosmos-only blocks.
+	if err := s.evmStore.ApplyChangesetAsync(version, evmChangesets); err != nil {
+		return fmt.Errorf("evm store async enqueue failed: %w", err)
 	}
 	return nil
 }
@@ -625,7 +637,7 @@ func ReplayWAL(
 	toVersion int64,
 	handler WALEntryHandler,
 ) error {
-	streamHandler, err := wal.NewChangelogWAL(changelogPath, wal.Config{})
+	streamHandler, err := wal.NewHistoryWAL(changelogPath, wal.Config{})
 	if err != nil {
 		return fmt.Errorf("failed to open WAL at %s: %w", changelogPath, err)
 	}

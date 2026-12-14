@@ -40,6 +40,7 @@ type EVMServer interface {
 func newRPCEndpointConfig(config evmrpcconfig.Config) RPCEndpointConfig {
 	return RPCEndpointConfig{
 		batchItemLimit:         config.BatchRequestLimit,
+		simulationLimit:        config.MaxConcurrentSimulationCalls,
 		batchResponseSizeLimit: config.BatchResponseMaxSize,
 		ipRateLimitRPS:         config.IPRateLimitRPS,
 		ipRateLimitBurst:       config.IPRateLimitBurst,
@@ -324,6 +325,7 @@ func NewEVMHTTPServer(
 	}
 	stateAPI := NewStateAPI(tmClient, k, ctxProvider, ConnectionTypeHTTP, watermarks, app.CommitMultiStore().(storetypes.Queryable))
 	simulationAPI := NewSimulationAPI(ctxProvider, k, beginBlockKeepers, txConfigProvider, tmClient, simulateConfig, app, antehandler, ConnectionTypeHTTP, globalBlockCache, cacheCreationMutex, watermarks)
+	simulationAPI.backend.SetTraceContextProvider(traceCtxProvider)
 	pxAPI := &pxAccountAPI{inference: inference, state: stateAPI, tx: txAPI, simulation: simulationAPI, indexer: pxIndexer, methods: httpServer.HTTPMethods}
 	apis := []rpc.API{
 		{Namespace: "px", Service: pxAPI},

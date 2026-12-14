@@ -16,7 +16,8 @@ func (app *BaseApp) Check(txEncoder sdk.TxEncoder, tx sdk.Tx) (sdk.GasInfo, *sdk
 	if err != nil {
 		return sdk.GasInfo{}, nil, sdkerrors.Wrapf(sdkerrors.ErrInvalidRequest, "%s", err)
 	}
-	ctx := app.checkState.ctx.WithTxBytes(bz).WithConsensusParams(app.GetConsensusParams(app.checkState.ctx))
+	ctx := app.GetCheckCtx()
+	ctx = ctx.WithTxBytes(bz).WithConsensusParams(app.GetConsensusParams(ctx))
 	runTxRes, err := app.runTx(ctx, runTxModeCheck, tx, sha256.Sum256(bz))
 	return runTxRes.gasInfo, runTxRes.result, err
 }
@@ -27,7 +28,8 @@ func (app *BaseApp) Deliver(txEncoder sdk.TxEncoder, tx sdk.Tx) (sdk.GasInfo, *s
 	if err != nil {
 		return sdk.GasInfo{}, nil, sdkerrors.Wrapf(sdkerrors.ErrInvalidRequest, "%s", err)
 	}
-	ctx := app.deliverState.ctx.WithTxBytes(bz).WithConsensusParams(app.GetConsensusParams(app.deliverState.ctx))
+	ctx := app.deliverState.Context()
+	ctx = ctx.WithTxBytes(bz).WithConsensusParams(app.GetConsensusParams(ctx))
 	decoded, err := app.txDecoder(bz)
 	if err != nil {
 		return sdk.GasInfo{}, &sdk.Result{}, err
@@ -39,11 +41,11 @@ func (app *BaseApp) Deliver(txEncoder sdk.TxEncoder, tx sdk.Tx) (sdk.GasInfo, *s
 // Context with current {check, deliver}State of the app used by tests.
 func (app *BaseApp) NewContext(isCheckTx bool, header tmproto.Header) sdk.Context {
 	if isCheckTx {
-		return sdk.NewContext(app.checkState.ms, header, true).
+		return sdk.NewContext(app.getState(runTxModeCheck).MultiStore(), header, true).
 			WithMinGasPrices(app.minGasPrices)
 	}
 
-	return sdk.NewContext(app.deliverState.ms, header, false)
+	return sdk.NewContext(app.deliverState.MultiStore(), header, false)
 }
 
 func (app *BaseApp) NewUncachedContext(isCheckTx bool, header tmproto.Header) sdk.Context {
@@ -56,6 +58,8 @@ func (app *BaseApp) DeliverContext() *sdk.Context {
 	if app.deliverState == nil {
 		return nil
 	}
+	// The simulation finalize handler writes through this pointer. Only use
+	// it on the block lifecycle goroutine, never for concurrent queries.
 	return &app.deliverState.ctx
 }
 

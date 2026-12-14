@@ -56,7 +56,7 @@ func executeReplayChangelog(cmd *cobra.Command, _ []string) (retErr error) {
 	if !info.IsDir() {
 		return fmt.Errorf("changelog is not a directory")
 	}
-	stream, err := wal.NewChangelogWAL(logDir, wal.Config{})
+	stream, err := wal.NewHistoryWAL(logDir, wal.Config{})
 	if err != nil {
 		return err
 	}
