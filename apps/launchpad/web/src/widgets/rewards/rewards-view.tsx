@@ -1,4 +1,6 @@
 'use client';
+import { useArrival } from '@/core/referrals/arrival';
+import { InvitedBy, InviteRow, type ReferralBinding } from '@/core/referrals/invite-row';
 import { receiptTiming } from '@/core/chain-timing';
 import './rewards-presentation.css';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
@@ -76,11 +78,14 @@ type CreatorRewards = RewardsResponse & { creatorMarkets?: Record<string,Creator
 
 function Referrals({level}: {level: 2 | 3}) {
  const Heading = `h${level}` as const;
+ const arrival = useArrival();
  const query = usePrivateAccountQuery('referrals', () =>
-  accountRequest<PayoutSummary & {campaign: string | null}>(pnlApiUrl('/v2/me/referrals')));
+  accountRequest<PayoutSummary & ReferralBinding & {campaign: string | null}>(pnlApiUrl('/v2/me/referrals')));
  return <section aria-label="Referrals" className="flex flex-col gap-2 rounded-md border border-surface-3 bg-surface-1 p-4 text-sm">
   <Heading className="text-base font-semibold">Referrals</Heading>
-  {query.isPending && <p role="status">Loading referrals...</p>}
+  {arrival && <InviteRow key={arrival.arrivalId} arrival={arrival} session={query.session} refresh={query.refetch}/>}
+  <InvitedBy binding={query.data?.binding}/>
+  {query.owner && query.isPending && <p role="status">Loading referrals...</p>}
   {query.isError && <Button variant="secondary" size="sm" onClick={()=>void query.refetch()}>Retry referrals</Button>}
   {query.data && (query.data.campaign ? <PayoutDetails refresh={query.refetch} summary={query.data}/> : <p className="text-text-muted [unicode-bidi:plaintext]">Payouts are not open yet.</p>)}
  </section>;
@@ -262,9 +267,15 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
  }
  const subheadingLevel=headingLevel===1?2:3;const Subheading=`h${subheadingLevel}` as const;
  const claimBlocked=auth.waitingForSigner||!recoveryState.ready||operation.current||!!current&&['preparing','wallet','pending','uncertain'].includes(current.kind);
+ const arrival = useArrival();
+ if(!rewards.owner && arrival)return <section className="rewards-presentation mx-auto flex min-w-0 w-full max-w-3xl flex-col gap-3 py-3">
+  <SectionHeader level={headingLevel} title="Rewards"/>
+  <Referrals key="referrals" level={subheadingLevel}/>
+ </section>;
  if(!rewards.owner)return <section className="rewards-presentation rounded-md border border-surface-3 bg-surface-1"><EmptyState headingLevel={headingLevel} icon={Lock} title="Sign in to see your rewards" body="Your rewards are private. Sign in with your wallet to see them" action={<Button variant="primary" size="md" className={rewardActionClass} loading={auth.authenticating} onClick={()=>void auth.authenticate()}>{auth.authenticating?'Signing in...':'Sign in'}</Button>}/>{auth.error&&<p role="alert" className="px-8 pb-6 text-center text-sm text-danger">{humanErrorText(auth.error,"Couldn't sign in, try again")}</p>}</section>;
  return <section data-account-view="rewards" data-entitlement-revision={rewards.data?.revision??undefined} aria-busy={rewards.isPending || undefined} className="rewards-presentation mx-auto flex min-w-0 w-full max-w-3xl flex-col gap-3 py-3">
   <SectionHeader level={headingLevel} titleClassName={titleClassName??(headingLevel===1?"text-xl font-semibold":"text-base font-semibold")} title="Rewards" description={headingLevel===1?<span data-rewards-subline className="block [unicode-bidi:plaintext] text-base text-text-muted">Claim creator fees with PAX for network fees. Cashback is paid automatically when active.</span>:"Claim creator fees with PAX for network fees. Cashback is paid automatically when active."}/>
+  {arrival && <Referrals key="referrals" level={subheadingLevel}/>}
   <DisclosureRow id="reward-programs" label="How rewards are paid" open={programsOpen} onToggle={setProgramsOpen} className="rounded-md border border-surface-3 bg-surface-1 p-1">
    <RewardProgramList headingLevel={subheadingLevel}/>
   </DisclosureRow>
@@ -286,6 +297,6 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
    {current.error&&<p role="alert" className="text-sm text-danger">{current.error}</p>}
   </section>}
   <CashbackLedger headingLevel={subheadingLevel}/>
-  <Referrals level={subheadingLevel}/>
+  {!arrival && <Referrals key="referrals" level={subheadingLevel}/>}
  </section>;
 }

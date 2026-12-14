@@ -728,6 +728,17 @@ func (a *Attribution) Dashboard(ctx context.Context, actor string) (ReferralDash
 }
 
 func (a *Attribution) BindIssued(ctx context.Context, actor, request string, consent bool, tokens []string) (Binding, error) {
+	return a.bindIssued(ctx, actor, request, consent, tokens, "")
+}
+
+func (a *Attribution) BindArrival(ctx context.Context, actor, request string, consent bool, id string) (Binding, error) {
+	if !requestUUID.MatchString(id) {
+		return Binding{}, ErrInvalid
+	}
+	return a.bindIssued(ctx, actor, request, consent, nil, strings.ToLower(id))
+}
+
+func (a *Attribution) bindIssued(ctx context.Context, actor, request string, consent bool, tokens []string, arrival string) (Binding, error) {
 	who, e := wallet(actor)
 	if e != nil || !consent {
 		return Binding{}, ErrUnauthorized
@@ -738,62 +749,75 @@ func (a *Attribution) BindIssued(ctx context.Context, actor, request string, con
 	response, e := a.command(ctx, who, request, "bind", struct {
 		Consent bool
 		Tokens  []string
-	}{consent, tokens}, func(tx pgx.Tx) (any, error) {
+		Arrival string `json:",omitempty"`
+	}{consent, tokens, arrival}, func(tx pgx.Tx) (any, error) {
 		now := a.now().Unix()
 		var existing Binding
 		err := tx.QueryRow(ctx, `SELECT campaign,beneficiary,policy_version,referrer,attribution,issued_at,consent_at,token_nonce FROM l18_bindings WHERE campaign=$1 AND beneficiary=$2`, a.campaign, who).Scan(&existing.Campaign, &existing.Beneficiary, &existing.PolicyVersion, &existing.Referrer, &existing.Attribution, &existing.IssuedAt, &existing.ConsentAt, &existing.Nonce)
 		if err == nil {
+			if arrival != "" {
+				return nil, ErrAlreadyBound
+			}
 			return existing, nil
 		}
 		if err != pgx.ErrNoRows {
 			return nil, err
 		}
-		rows, err := tx.Query(ctx, `SELECT response->>'token' FROM l18_referral_requests WHERE actor=$1 AND operation='click' AND response->>'campaign'=$2 AND response->>'policyVersion'=$3 AND (response->>'expiresAt')::bigint >= $4 ORDER BY created_at,request_id LIMIT 701`, who, a.campaign, a.version, now)
-		if err != nil {
-			return nil, err
-		}
-		known := map[string]bool{}
+		// A browser invite is chosen by explicit acceptance. Prior unbound
+		// clicks only participate in the legacy token flow.
 		var first *Click
-		count := 0
-		for rows.Next() {
-			count++
-			var token string
-			if err = rows.Scan(&token); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			click, err := a.decode(token)
-			if err != nil || click.IssuedAt > now || click.Referrer == who {
-				rows.Close()
-				if err != nil {
-					return nil, err
-				}
-				return nil, ErrConflict
-			}
-			known[token] = true
-			if now-click.IssuedAt <= int64(AttributionWindow.Seconds()) && (first == nil || click.IssuedAt < first.IssuedAt || click.IssuedAt == first.IssuedAt && click.Nonce < first.Nonce) {
-				copy := click
-				first = &copy
-			}
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return nil, err
-		}
-		if count > 700 {
-			return nil, ErrUnavailable
-		}
-		for _, token := range tokens {
-			click, err := a.decode(token)
+		if arrival != "" {
+			first, err = a.claimArrival(ctx, tx, arrival, who, now)
 			if err != nil {
 				return nil, err
 			}
-			if click.IssuedAt > now || click.Referrer == who {
-				return nil, ErrUnauthorized
+		} else {
+			rows, err := tx.Query(ctx, `SELECT response->>'token' FROM l18_referral_requests WHERE actor=$1 AND operation='click' AND response->>'campaign'=$2 AND response->>'policyVersion'=$3 AND (response->>'expiresAt')::bigint >= $4 ORDER BY created_at,request_id LIMIT 701`, who, a.campaign, a.version, now)
+			if err != nil {
+				return nil, err
 			}
-			if !known[token] && now-click.IssuedAt <= int64(AttributionWindow.Seconds()) {
-				return nil, ErrUnauthorized
+			known := map[string]bool{}
+			count := 0
+			for rows.Next() {
+				count++
+				var token string
+				if err = rows.Scan(&token); err != nil {
+					rows.Close()
+					return nil, err
+				}
+				click, err := a.decode(token)
+				if err != nil || click.IssuedAt > now || click.Referrer == who {
+					rows.Close()
+					if err != nil {
+						return nil, err
+					}
+					return nil, ErrConflict
+				}
+				known[token] = true
+				if now-click.IssuedAt <= int64(AttributionWindow.Seconds()) && (first == nil || click.IssuedAt < first.IssuedAt || click.IssuedAt == first.IssuedAt && click.Nonce < first.Nonce) {
+					copy := click
+					first = &copy
+				}
+			}
+			err = rows.Err()
+			rows.Close()
+			if err != nil {
+				return nil, err
+			}
+			if count > 700 {
+				return nil, ErrUnavailable
+			}
+			for _, token := range tokens {
+				click, err := a.decode(token)
+				if err != nil {
+					return nil, err
+				}
+				if click.IssuedAt > now || click.Referrer == who {
+					return nil, ErrUnauthorized
+				}
+				if !known[token] && now-click.IssuedAt <= int64(AttributionWindow.Seconds()) {
+					return nil, ErrUnauthorized
+				}
 			}
 		}
 		out := Binding{Campaign: a.campaign, Beneficiary: who, PolicyVersion: a.version, Attribution: "organic", ConsentAt: now}

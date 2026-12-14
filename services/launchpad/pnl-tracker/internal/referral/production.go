@@ -9,11 +9,13 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/production/l18"
+	sharedhttp "github.com/Sidiora-Technologies/KindleLaunch/shared/http"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -143,7 +145,10 @@ func (s *ProductionService) Cashback(ctx context.Context, actor l18.Actor, prove
 	return s.ledger.Accrue(ctx, l18.Award{Identity: identity, Program: s.campaign, Version: s.version, Day: time.Unix(seconds, 0).UTC().Format("2006-01-02"), Asset: p.Asset, Beneficiary: who, Kind: "cashback", EligibleRaw: eligible, Provenance: provenance})
 }
 
+var linkCode = regexp.MustCompile(`^[A-Za-z0-9_-]{12}$`)
+
 type HTTP struct {
+	limitArrival func(http.Handler) http.Handler
 	Services     map[string]*ProductionService
 	Authenticate func(*http.Request) (l18.Actor, error)
 }
@@ -163,8 +168,17 @@ func NewHTTP(services []*ProductionService, authenticate func(*http.Request) (l1
 		}
 		h.Services[key] = service
 	}
-	return h, nil
+	return h.WithArrivalLimit(sharedhttp.RateLimitOptions{}), nil
 }
+
+// WithArrivalLimit shares the router's limiter backend with an independent
+// per-code budget. Only a validated code can become a budget key.
+func (h HTTP) WithArrivalLimit(opts sharedhttp.RateLimitOptions) HTTP {
+	opts.KeyFunc = func(r *http.Request) string { return "referral-arrival:" + r.PathValue("referralCode") }
+	h.limitArrival = sharedhttp.RateLimit(opts)
+	return h
+}
+
 func (h HTTP) service(r *http.Request) (*ProductionService, error) {
 	q := r.URL.Query()
 	for key, values := range q {
@@ -262,9 +276,29 @@ func (h HTTP) command(w http.ResponseWriter, r *http.Request, operation string) 
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	r = r.WithContext(ctx)
-	service, actor, ok := h.request(w, r)
-	if !ok {
-		return
+	var service *ProductionService
+	var actor l18.Actor
+	// Only the explicit anonymous variant can bypass wallet authentication.
+	q := r.URL.Query()
+	if operation == "click" && len(q["arrival"]) == 1 && q.Get("arrival") == "true" {
+		operation = "arrival"
+		q.Del("arrival")
+		r = r.Clone(ctx)
+		r.URL.RawQuery = q.Encode()
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "private, no-store")
+		var err error
+		service, err = h.service(r)
+		if err != nil {
+			referralError(w, err)
+			return
+		}
+	} else {
+		var ok bool
+		service, actor, ok = h.request(w, r)
+		if !ok {
+			return
+		}
 	}
 	if len(r.Header.Values("Idempotency-Key")) != 1 {
 		referralError(w, l18.ErrInvalid)
@@ -289,6 +323,24 @@ func (h HTTP) command(w http.ResponseWriter, r *http.Request, operation string) 
 		if e = decodeReferralBody(raw, &body); e == nil {
 			response, e = service.attribution.IssueCode(ctx, actor.Wallet, request)
 		}
+	case "arrival":
+		var body struct {
+			Code string `json:"code"`
+		}
+		if decodeReferralBody(raw, &body) != nil || !linkCode.MatchString(body.Code) {
+			referralError(w, l18.ErrInvalid)
+			return
+		}
+		r.SetPathValue("referralCode", body.Code)
+		h.limitArrival(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			arrival, err := service.attribution.RecordArrival(r.Context(), request, body.Code)
+			if err != nil {
+				referralError(w, err)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(arrival)
+		})).ServeHTTP(w, r)
+		return
 	case "click":
 		var body struct {
 			Code    string `json:"code"`
@@ -299,12 +351,22 @@ func (h HTTP) command(w http.ResponseWriter, r *http.Request, operation string) 
 		}
 	case "bind":
 		var body struct {
-			Consent bool     `json:"consent"`
-			Tokens  []string `json:"tokens"`
+			Consent bool            `json:"consent"`
+			Tokens  []string        `json:"tokens"`
+			Arrival json.RawMessage `json:"arrivalId"`
 		}
 		if e = decodeReferralBody(raw, &body); e == nil {
 			var binding l18.Binding
-			binding, e = service.Bind(ctx, actor, request, body.Consent, body.Tokens)
+			if body.Arrival != nil {
+				var id string
+				if body.Tokens != nil || json.Unmarshal(body.Arrival, &id) != nil {
+					e = l18.ErrInvalid
+				} else {
+					binding, e = service.attribution.BindArrival(ctx, actor.Wallet, request, body.Consent, id)
+				}
+			} else {
+				binding, e = service.Bind(ctx, actor, request, body.Consent, body.Tokens)
+			}
 			if e == nil {
 				response, e = json.Marshal(binding)
 			}
@@ -345,6 +407,14 @@ func decodeReferralBody(raw []byte, out any) error {
 func referralError(w http.ResponseWriter, e error) {
 	status, code := http.StatusServiceUnavailable, "DEPENDENCY_UNAVAILABLE"
 	switch {
+	case errors.Is(e, l18.ErrSelfInvite):
+		status, code = http.StatusForbidden, "SELF_INVITE"
+	case errors.Is(e, l18.ErrAlreadyBound):
+		status, code = http.StatusConflict, "ALREADY_BOUND"
+	case errors.Is(e, l18.ErrInviteExpired):
+		status, code = http.StatusGone, "INVITE_EXPIRED"
+	case errors.Is(e, l18.ErrAlreadyTraded):
+		status, code = http.StatusConflict, "ALREADY_TRADED"
 	case errors.Is(e, l18.ErrInvalid):
 		status, code = http.StatusUnprocessableEntity, "INVALID_REQUEST"
 	case errors.Is(e, l18.ErrUnauthorized):

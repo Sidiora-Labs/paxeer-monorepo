@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
+import { ReferralCapture } from '@/core/referrals/arrival';
 import { recoveryScript } from '@/core/wallet-sdk/early-refresh';
 import { gatewayUrl, pnlApiUrl } from '@/core/sdk-config';
 import { headers } from 'next/headers';
@@ -73,6 +74,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       </head>
       <body className="bg-canvas text-text">
         <ColorModeSync />
+        <Suspense fallback={null}><ReferralCapture /></Suspense>
         <PlatformRulesModal />
         <CookieBanner />
         <AppProviders recoveringWallet={recoveringWallet} wagmiInitialState={wagmiInitialState} privateFixtureProfileInput={privateFixtureProfileInput}>

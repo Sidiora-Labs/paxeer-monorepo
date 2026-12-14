@@ -4801,6 +4801,112 @@
     "sha256": "81a747badcc66fefb7947ac1f5a4b95452a7178e7b8d74721bc66612dd98aa36"
   },
   {
+    "id": "internal/production/l18/arrival.go:Attribution.RecordArrival:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/arrival.go",
+    "function": "Attribution.RecordArrival",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_referral_codes"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "beneficiary",
+      "campaign",
+      "short_code"
+    ],
+    "sha256": "194b39e165f5ee915eecfa42011fae5016549115dcd0d9378ed95435cfb30c13"
+  },
+  {
+    "id": "internal/production/l18/arrival.go:Attribution.RecordArrival:2",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/arrival.go",
+    "function": "Attribution.RecordArrival",
+    "call": 2,
+    "role": "pnl_runtime",
+    "kind": "INSERT",
+    "tables": [
+      "pnl.l18_analytics"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "actor",
+      "campaign",
+      "created_at",
+      "day",
+      "identity",
+      "kind",
+      "short_code"
+    ],
+    "sha256": "4dca4c3ef6ea09c4d65ac70d3545538bbe009773258fa30ebf991caeb69b19ba"
+  },
+  {
+    "id": "internal/production/l18/arrival.go:Attribution.RecordArrival:3",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/arrival.go",
+    "function": "Attribution.RecordArrival",
+    "call": 3,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_analytics"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "actor",
+      "campaign",
+      "created_at",
+      "identity",
+      "kind",
+      "short_code"
+    ],
+    "sha256": "461d6b8912ef8ffb1c070bd35e8bafd2048dad05375024f25dd9185b4f47366d"
+  },
+  {
+    "id": "internal/production/l18/arrival.go:Attribution.claimArrival:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/arrival.go",
+    "function": "Attribution.claimArrival",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_analytics",
+      "pnl.l18_referral_codes"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "actor",
+      "beneficiary",
+      "campaign",
+      "created_at",
+      "identity",
+      "kind",
+      "short_code"
+    ],
+    "sha256": "6c690f306855fc09a9c54864a21bde6a545edee5de1841afab4fe1823000e5bb"
+  },
+  {
+    "id": "internal/production/l18/arrival.go:Attribution.claimArrival:2",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/arrival.go",
+    "function": "Attribution.claimArrival",
+    "call": 2,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_accounting_fills_v1"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "chain_id",
+      "payload"
+    ],
+    "sha256": "c7114a71fd408bb215f23dfc6c72ecde70f203e377055c88f215c03292d268d8"
+  },
+  {
     "id": "internal/production/l18/authority.go:CanonicalAuthority.Fill:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l18/authority.go",
     "function": "CanonicalAuthority.Fill",
@@ -5228,9 +5334,9 @@
     "sha256": "01575058e496e0c616cb92f30cd7eee3136c12488c8a693456f27627728ff91b"
   },
   {
-    "id": "internal/production/l18/authority.go:Attribution.BindIssued:1",
+    "id": "internal/production/l18/authority.go:Attribution.bindIssued:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l18/authority.go",
-    "function": "Attribution.BindIssued",
+    "function": "Attribution.bindIssued",
     "call": 1,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -5252,9 +5358,9 @@
     "sha256": "81a747badcc66fefb7947ac1f5a4b95452a7178e7b8d74721bc66612dd98aa36"
   },
   {
-    "id": "internal/production/l18/authority.go:Attribution.BindIssued:2",
+    "id": "internal/production/l18/authority.go:Attribution.bindIssued:2",
     "file": "services/launchpad/pnl-tracker/internal/production/l18/authority.go",
-    "function": "Attribution.BindIssued",
+    "function": "Attribution.bindIssued",
     "call": 2,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -5273,9 +5379,9 @@
     "sha256": "b6d755f1cc7c6c9a7ec3e1c0ca5d6722a8c379b4e5c3689b87a429d9f15fedae"
   },
   {
-    "id": "internal/production/l18/authority.go:Attribution.BindIssued:3",
+    "id": "internal/production/l18/authority.go:Attribution.bindIssued:3",
     "file": "services/launchpad/pnl-tracker/internal/production/l18/authority.go",
-    "function": "Attribution.BindIssued",
+    "function": "Attribution.bindIssued",
     "call": 3,
     "role": "pnl_runtime",
     "kind": "INSERT",

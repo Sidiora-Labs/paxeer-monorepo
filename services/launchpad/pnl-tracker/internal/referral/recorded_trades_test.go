@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -91,6 +93,32 @@ func TestRecordedTradesCreateUnfundedReferralAndCashback(t *testing.T) {
 		t.Fatal(err)
 	}
 	trader := *fill.Attribution.Trader
+	// The indexed fill already exists at arrival. Refuse before recording consent.
+	rawCode, err := s.attribution.IssueCode(ctx, alice, uuid.NewString())
+	var code l18.ReferralCode
+	if err != nil || json.Unmarshal(rawCode, &code) != nil {
+		t.Fatal(err)
+	}
+	arrival, err := s.attribution.RecordArrival(ctx, uuid.NewString(), code.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := NewHTTP([]*ProductionService{s}, func(*http.Request) (l18.Actor, error) { return l18.Actor{Wallet: trader}, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/v2/me/referrals:bind", strings.NewReader(`{"consent":true,"arrivalId":"`+arrival.ID+`"}`))
+	request.Header.Set("Idempotency-Key", uuid.NewString())
+	out := httptest.NewRecorder()
+	handler.Bind(out, request)
+	if out.Code != http.StatusConflict || !strings.Contains(out.Body.String(), "ALREADY_TRADED") {
+		t.Fatal(out.Code, out.Body.String())
+	}
+	d, err := s.attribution.Dashboard(ctx, trader)
+	if err != nil || d.Binding != nil || d.Consent.Consent {
+		t.Fatal(d, err)
+	}
+
 	seconds, err := strconv.ParseInt(fill.BlockTimestampSeconds, 10, 64)
 	if err != nil {
 		t.Fatal(err)
