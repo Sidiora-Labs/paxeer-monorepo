@@ -48,7 +48,7 @@ contract TradeInspection {
     constructor(
         Registry registry, Pool pool, Asset usdl, address[] memory pins,
         Quoter quoter, address spender, uint256 amount, bool buy, address target, bytes memory action,
-        address nextTarget, bytes memory nextAction
+        address nextTarget, bytes memory nextAction, uint256 reviewBps
     ) {
         Result memory r;
         r.chainId = block.chainid;
@@ -74,18 +74,31 @@ contract TradeInspection {
                 if (ok && data.length == 32) r.limits[i] = data;
             }
         }
+        uint256 fee;
+        uint256 impact;
         if (amount != 0) {
             Asset input = buy ? usdl : r.token;
             if (spender != address(0)) r.allowance = input.allowance(msg.sender, spender);
             r.balance = input.balanceOf(msg.sender);
-            (r.output,,) = quoter.quoteExactInput(pool, amount, buy);
+            (r.output, fee, impact) = quoter.quoteExactInput(pool, amount, buy);
+        }
+        // Price and execute the reviewed calldata in the same sender snapshot.
+        if (reviewBps != 0) {
+            require(reviewBps <= 5000);
+            uint256 minimum = r.output * (10000 - reviewBps) / 10000;
+            uint256 deadline = abi.decode(action, (uint256));
+            action = abi.encodeWithSignature(
+                buy ? "buy(address,uint256,uint256,uint256)" : "sell(address,uint256,uint256,uint256)",
+                pool, amount, minimum, deadline
+            );
+            if (r.balance < amount || (spender != address(0) && r.allowance < amount)) target = address(0);
         }
         if (target != address(0)) {
             require(address(this) == msg.sender && msg.sender == tx.origin);
             r.actionGas = simulate(target, action);
             if (nextTarget != address(0)) r.nextGas = simulate(nextTarget, nextAction);
         }
-        bytes memory result = abi.encode(r);
+        bytes memory result = abi.encode(r, fee, impact);
         assembly { return(add(result, 32), mload(result)) }
     }
 

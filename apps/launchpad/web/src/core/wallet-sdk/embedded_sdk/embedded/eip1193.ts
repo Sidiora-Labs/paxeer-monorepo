@@ -21,6 +21,7 @@
  * survive a full reload — every method re-reads the session from the SDK.
  */
 
+import { rememberAnswer } from "./send-receipt";
 import { onOrderMined, onOrderReview, orderMined } from "./order-review";
 import { approvalBatches, type ApprovalDeployment } from "./approval-batch";
 import type {
@@ -565,6 +566,7 @@ export function createPaxeerEIP1193Provider(
           });
         }
       }
+      rememberAnswer(response, tx);
       return response.tx_hash;
     } finally {
       release();

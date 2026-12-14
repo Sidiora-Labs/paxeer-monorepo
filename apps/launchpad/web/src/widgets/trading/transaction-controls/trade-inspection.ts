@@ -7,7 +7,7 @@ import { EvidenceIntegrityError, type TradeContext } from './domain';
 import type { TradeDeployment } from './providers';
 import { inspectionCode } from './trade-inspection-code';
 
-const inputs = parseAbiParameters('address, address, address, address[], address, address, uint256, bool, address, bytes, address, bytes');
+const inputs = parseAbiParameters('address, address, address, address[], address, address, uint256, bool, address, bytes, address, bytes, uint256');
 export const inspectionResult = parseAbiParameters(
   '(uint256 chainId, uint256 height, bytes32[] hashes, bool registered, address owner, address token, uint256 tokenSize, uint8 decimals, uint8 usdlDecimals, address optical, bytes32 opticalHash, bytes[6] limits, uint256 allowance, uint256 balance, uint256 output, uint256 actionGas, uint256 nextGas)',
 );
@@ -71,6 +71,8 @@ export function freshProof(sampledAt?: number) {
   return sampledAt !== undefined && Date.now() - sampledAt <= 2 * PAXEER_BLOCK_MS;
 }
 
+export class ReviewUnsupported extends Error {}
+
 export async function inspectTrade(
   client: PublicClient,
   deployment: TradeDeployment,
@@ -78,6 +80,7 @@ export async function inspectTrade(
   order?: { blockNumber: bigint } | {
     context: TradeContext;
     simulation: { to: Address; data: Hash };
+    reviewBps?: number;
     next?: { to: Address; data: Hash };
     hasVerifiedSlots?: (height: bigint) => boolean | Promise<boolean>;
     slots?: { height: bigint; verified: Promise<boolean>; sampledAt?: number };
@@ -96,6 +99,7 @@ export async function inspectTrade(
     simulate && press ? press.simulation.data : '0x',
     simulate && press?.next ? press.next.to : zeroAddress,
     simulate && press?.next ? press.next.data : '0x',
+    BigInt(press?.reviewBps ?? 0),
   ])]);
   const prepared = press?.slots;
   // Pin only a live head observation. Never infer freshness from quote age.
@@ -115,6 +119,7 @@ export async function inspectTrade(
           withoutOverrides.add(client.transport);
         }
       }
+      if (press.reviewBps) throw new ReviewUnsupported();
       // Legacy nodes run the constructor reads and exact call independently.
       block ??= await client.getBlockNumber({ cacheTime: 0 });
       const tag = numberToHex(block);
@@ -134,14 +139,17 @@ export async function inspectTrade(
     return response;
   };
   let verifiedHeight = pinned;
-  let [result] = decodeAbiParameters(inspectionResult, await read());
+  const decode = (data: Hash) => press?.reviewBps
+    ? decodeAbiParameters([...inspectionResult, ...parseAbiParameters('uint256,uint256')] as const, data)
+    : [decodeAbiParameters(inspectionResult, data)[0], 0n, 0n] as const;
+  let [result, fee, impact] = decode(await read());
   // Discard a sender simulation that raced ahead of our sampled head. Retry
   // once pinned to the observed successor, still requiring matching slots.
   if (press?.slots && block === press.slots.height && result.chainId === 125n && result.height === block + 1n) {
     block = result.height;
     const [response] = await Promise.all([read(), verifySlots(client, deployment, block)]);
     verifiedHeight = block;
-    [result] = decodeAbiParameters(inspectionResult, response);
+    [result, fee, impact] = decode(response);
   }
   const { chainId, height, hashes, registered, owner, token, tokenSize, decimals, usdlDecimals, optical, opticalHash, limits } = result;
   if (chainId !== 125n) throw new EvidenceIntegrityError('wrong_chain');
@@ -155,7 +163,7 @@ export async function inspectTrade(
   if (verifiedHeight !== height && !(await press?.hasVerifiedSlots?.(height)) && !(prepared?.height === height && await prepared.verified))
     await verifySlots(client, deployment, height);
   return {
-    actionGas: result.actionGas, nextGas: result.nextGas,
+    fee, impact, actionGas: result.actionGas, nextGas: result.nextGas,
     token, optical, decimals, usdlDecimals, blockNumber: height,
     poolId: `0x${pool.slice(2).toLowerCase().padStart(64, '0')}` as Hash,
     opticalRevision: optical === zeroAddress ? 'none' : opticalHash,

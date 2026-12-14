@@ -1,3 +1,4 @@
+import type { Hex } from "viem";
 /**
  * Vendored from `@paxeer/wallet` v0.1.0 (paxeer-embedded-wallet/packages/sdk).
  * Hyperpax-UI uses npm, not pnpm, so we keep a local copy of the SDK source
@@ -56,6 +57,18 @@ export interface SendTxResponse {
     txHash: `0x${string}`;
     rung: "submitted" | "receipted" | "committed";
     nonce?: `0x${string}`;
+    status?: Hex;
+    from?: Hex;
+    to?: Hex;
+    height?: Hex;
+    index?: Hex;
+    blockNumber?: Hex;
+    blockHash?: Hex;
+    transactionIndex?: Hex;
+    logs?: Array<{
+      address: Hex; topics: [] | [Hex, ...Hex[]]; data: Hex; logIndex: Hex;
+      transactionHash?: Hex; blockHash?: Hex; blockNumber?: Hex; removed?: boolean;
+    }>;
   } | null;
   tx_hash: `0x${string}`;
   address: `0x${string}`;

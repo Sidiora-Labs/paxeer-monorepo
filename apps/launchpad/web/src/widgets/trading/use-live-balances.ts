@@ -60,6 +60,7 @@ export function useLiveBalances({ reader, usdl, token, account, enabled, scope =
     setState(empty);
     if (!key || !reader || !account || !usdl) return;
     let held: Reading = empty;
+    let observedHeight: bigint | undefined;
     const commit = (next: Reading) => {
       held = next;
       setState({ ...next, key, reader });
@@ -95,9 +96,11 @@ export function useLiveBalances({ reader, usdl, token, account, enabled, scope =
             (expected.token !== null && base.value !== expected.token))) {
           // Never qualify an unconfirmed projection for the next order.
           if (check.tries < 3) return;
-          throw new Error('Balance does not match the confirmed trade. Refresh balances.');
+          // A persistent difference can include another transfer in this block.
+          // Prefer the pinned balances over the receipt projection.
         }
         proof = undefined;
+        observedHeight = check?.height;
         commit({ usdl: quote.value, token: base.value, observedAt: Date.now(), error: undefined });
       } catch (error) {
         if (signal.aborted || (check && check.tries < 3)) return;
@@ -123,11 +126,15 @@ export function useLiveBalances({ reader, usdl, token, account, enabled, scope =
       stop();
       confirmed.add(row.position.transactionHash.toLowerCase());
       if (confirmed.size > 100) confirmed.delete(confirmed.values().next().value!);
+      // An in-flight review can already include the order when the wallet
+      // returns its receipt. Never apply that delta twice.
+      const height = BigInt(row.position.height);
+      if (observedHeight !== undefined && observedHeight >= height) return;
       const sign = row.side === 'buy' ? 1n : -1n;
       const quote = held.usdl === null ? null : held.usdl - sign * BigInt(row.usdlAmountRaw);
       const base = held.token === null ? null : held.token + (price.baseAsset.address?.toLowerCase() === token?.toLowerCase() ? sign * BigInt(row.tokenAmountRaw) : 0n);
       commit({ usdl: quote !== null && quote < 0n ? null : quote, token: base !== null && base < 0n ? null : base, observedAt: undefined, error: undefined });
-      proof = { height: BigInt(row.position.height), expected: held, tries: 0 };
+      proof = { height, expected: held, tries: 0 };
       void refresh();
     });
     const stream = onStreamTrade(row => {
@@ -145,6 +152,7 @@ export function useLiveBalances({ reader, usdl, token, account, enabled, scope =
       const sample = reader.reviewBalances.bind(reader);
       review = boundedRead(current.signal, scope => sample(usdl, token, account, scope)).then(snapshot => {
         current.signal.throwIfAborted();
+        observedHeight = snapshot.height;
         commit({ usdl: snapshot.usdl, token: snapshot.token, observedAt: Date.now(), error: undefined });
         return snapshot.height;
       }).finally(() => {

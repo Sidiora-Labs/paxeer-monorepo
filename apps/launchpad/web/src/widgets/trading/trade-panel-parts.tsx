@@ -717,6 +717,9 @@ interface BalanceLineProps {
 export function BalanceLine({ side, available, usdlBalance, tokenBalance, tokenDecimals, tokenSymbol, tokenLogo, error, onMax }: BalanceLineProps) {
   const held = available ? (side === 'buy' ? usdlBalance : tokenBalance) : null;
   const unit = side === 'buy' ? 'USDL' : tokenSymbol;
+  const other = side === 'buy'
+    ? tokenBalance !== null && formatTokenAmount(tokenBalance, tokenDecimals, { compact: false, maxFraction: 6 }) + ' ' + tokenSymbol
+    : usdlBalance !== null && formatUsdl(usdlBalance, { fractionDigits: 2, unit: false }) + ' USDL';
   const value = !available
     ? '—'
     : held === null
@@ -732,6 +735,11 @@ export function BalanceLine({ side, available, usdlBalance, tokenBalance, tokenD
         <span data-balance-value="" dir="ltr" className="whitespace-nowrap font-semibold text-text tabular-nums" title={`${value} ${unit}`}>
           {value} <span className="font-normal text-text-muted">{unit}</span>
         </span>
+        {available && other && (
+          <span data-other-balance="" dir="ltr" className="break-all text-text-muted tabular-nums">
+            <span aria-hidden="true">· </span>{other}
+          </span>
+        )}
         {error && held !== null ? <span data-balance-stale="" className="shrink-0 text-xs text-warning">may be out of date</span> : null}
       </div>
       <button

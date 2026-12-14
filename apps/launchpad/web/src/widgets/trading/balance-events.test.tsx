@@ -34,6 +34,7 @@ it.each([0, 1, 10])('projects a fill immediately and bounds pinned reconciliatio
     });
     expect(current).toMatchObject({ usdl: 90n, token: 120n });
     await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(current).toMatchObject(lag === 10 ? { usdl: 100n, token: 100n } : { usdl: 90n, token: 120n });
     expect(readBalance).toHaveBeenCalledTimes(2 + 2 * Math.min(lag + 1, 4));
     expect(readBalance.mock.calls.slice(2).every(call => call[2] === 88n)).toBe(true);
     readBalance.mockClear();
@@ -51,5 +52,32 @@ it.each([0, 1, 10])('projects a fill immediately and bounds pinned reconciliatio
   } finally {
     act(() => root.unmount());
     vi.useRealTimers();
+  }
+});
+
+it('does not debit a balance review that already contains the receipt', async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const root = createRoot(document.createElement('div'));
+  const reader = {
+    readBalance: vi.fn(async () => 0n),
+    reviewBalances: async () => ({ height: 90n, usdl: 90n, token: 120n }),
+  };
+  let current: ReturnType<typeof useLiveBalances> | undefined;
+  function Probe() {
+    current = useLiveBalances({ account, usdl, token, reader, enabled: true });
+    return null;
+  }
+  try {
+    await act(async () => root.render(<Probe />));
+    const hash = toHex(90, { size: 32 });
+    await act(async () => publishReceipt(account, hash, usdl, {
+      pool, token, tokenDecimals: 6, blockHeight: 90n, isBuy: true,
+      inputRaw: 10n, outputRaw: 20n, feeRaw: 1n,
+      swap: { blockHash: hash, transactionIndex: 1, logIndex: 2, emitter: pool, timestamp: 1n, price: 1n },
+    }));
+    expect(current).toMatchObject({ usdl: 90n, token: 120n });
+    expect(reader.readBalance).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
   }
 });

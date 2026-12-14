@@ -166,7 +166,7 @@ it('Refresh reads one quote without resetting home, pool, balances or journey', 
   const inspect = vi.spyOn(ChainTradeProvider.prototype, 'inspectPool').mockResolvedValue({
     token: pool, decimals: 18, usdlDecimals: 6, opticalRevision: 'none',
     actionGas: 0n, nextGas: 0n, blockNumber: 42n, poolId: zeroHash, optical: zeroAddress,
-    restrictions: [], allowance: maxUint256, balance: 5000000n, output: 0n,
+    restrictions: [], allowance: maxUint256, balance: 5000000n, output: 0n, fee: 0n, impact: 0n,
   });
   vi.spyOn(ChainTradeProvider.prototype, 'prepareSlots').mockImplementation(() => {});
   vi.spyOn(ChainTradeProvider.prototype, 'readQuote').mockImplementation(read);

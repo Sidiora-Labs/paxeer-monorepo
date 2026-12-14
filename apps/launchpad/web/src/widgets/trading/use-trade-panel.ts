@@ -1,8 +1,9 @@
 'use client';
+import { flushSync } from 'react-dom';
 import { usePriceInput } from './use-price-input';
 import { boundedRead, canReadPrice, onPriceVisibility, priceUnavailable } from './transaction-controls/quote-refresh';
 import { useExactPermits } from './permit-preference';
-import { publishReceipt } from '@/core/market/live-fill';
+import { onStreamTrade, publishReceipt } from '@/core/market/live-fill';
 import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { useState,useEffect,useMemo,useRef,useCallback } from 'react';
 import { useAccount,usePublicClient,useSwitchChain,useWalletClient } from 'wagmi';
@@ -76,18 +77,69 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
       setToastData({type:fill.isBuy?'buy':'sell',inputAmount:formatUnits(fill.inputRaw,fill.isBuy?6:fill.tokenDecimals),inputSymbol:fill.isBuy?'USDL':'Token',outputAmount:formatUnits(fill.outputRaw,fill.isBuy?fill.tokenDecimals:6),outputSymbol:fill.isBuy?'Token':'USDL',newUsdlBalance:null,newTokenBalance:null,tokenName:'Token',txHash:attempt.txHash,feeRaw:fill.feeRaw.toString(),feeAsset:{...fill.feeAsset,symbol:fill.isBuy?'USDL':undefined},receiptHeight:receipt.blockNumber.toString(),historyUpdating:true});
     }
     emitBrowserObservation({kind:'invalidate_batch',txHash:attempt.txHash,receiptHeight:receipt.blockNumber.toString()});
-    if(!document.hidden && attempt.action!=='approve')void queryClient.invalidateQueries({predicate:query=>query.queryKey[0]!=='private-account' && /trades|allowance/.test(query.queryHash)}).catch(error=>setTransactionError(`Confirmed transaction; derived refresh unavailable: ${failureReason(error)}`));
+    if(!document.hidden && attempt.action!=='approve')void queryClient.invalidateQueries({predicate:query=>query.queryKey[0]!=='private-account' && /allowance/.test(query.queryHash)}).catch(error=>setTransactionError(`Confirmed transaction; derived refresh unavailable: ${failureReason(error)}`));
     if(attempt.action==='approve'){trackEvent('approval_confirmed',{txHash:attempt.txHash});return;}
     refreshAllowance(v => v + 1);
     if(!fill)return;
-    publishReceipt(address,attempt.txHash,provider.deployment.usdl,fill);
+    // The journey notifies useSyncExternalStore synchronously. Project both
+    // balances at the same priority before React commits the confirmation.
+    flushSync(() => publishReceipt(address, attempt.txHash, provider.deployment.usdl, fill));
     trackEvent('trade_confirmed',{txHash:attempt.txHash,action:attempt.action});emitBrowserObservation({kind:'trade_confirmed',txHash:attempt.txHash,receiptHeight:receipt.blockNumber.toString()});
   });}catch(error){setTransactionError(failureReason(error));setJourney(null);return;}setJourney(current);return()=>{current.close();};},[provider,address,onMarketChain,queryClient,sessionVersion]);
   const state=useTransactionAttempt(journey);
   const [portfolioRevision,setPortfolioRevision]=useState<string>();const [portfolioSnapshot,setPortfolioSnapshot]=useState<string>();
   useEffect(()=>{setPortfolioRevision(undefined);setPortfolioSnapshot(undefined);confirmedRevision.current=undefined;confirmedSnapshot.current=undefined;const identity=walletRuntime.identity;if(!identity||!address||!state.completion)return;const check=()=>{const portfolio=identity.portfolio;const receiptHeight=state.completion?.receipt.blockNumber;const healthy=identity.privateStreamState==='live'&&portfolio?.completeBatch&&portfolio.summary.wallet.toLowerCase()===address.toLowerCase()&&portfolio.summary.watermark.integrity==='healthy'&&(receiptHeight===undefined||BigInt(portfolio.summary.watermark.height)>=receiptHeight);const revision=healthy?portfolio?.summaryRevision:undefined;const snapshot=healthy?portfolio?.snapshotId:undefined;confirmedRevision.current=revision;confirmedSnapshot.current=snapshot;setPortfolioRevision(revision);setPortfolioSnapshot(snapshot);};check();return identity.subscribe(check);},[walletRuntime.identity,address,state.completion,sessionVersion]);
   useEffect(()=>{if(!toastData||!info)return;setToastData(previous=>previous?{...previous,balanceObservedAt:balanceTimestamp,newUsdlBalance:usdlBalance===null?null:formatUnits(usdlBalance,6),newTokenBalance:tokenBalance===null?null:formatUnits(tokenBalance,info.decimals)}:null);},[usdlBalance,tokenBalance,info,balanceTimestamp]);
-  useEffect(()=>{const completed=state.completion;if(!completed)return;const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;let reads=0;const refreshHistory=async()=>{if(document.hidden||reads>=4)return;reads++;try{const response=await fetch(dataApiUrl(`/v2/pools/${completed.fill.pool}/trades?limit=100`),{signal:controller.signal});if(!response.ok)throw new Error('History temporarily unavailable');const history=decodeV2Contract('TradesResponse',await response.json());const aligned=tradeHistoryAligned(history,completed.receipt.blockNumber,completed.attempt.txHash);if(aligned){reads=4;emitBrowserObservation({kind:'history_aligned',txHash:completed.attempt.txHash,receiptHeight:completed.receipt.blockNumber.toString(),watermarkHeight:history.watermark!.height,integrity:history.watermark!.integrity,requestId:response.headers.get('x-request-id')??undefined});setToastData(previous=>previous?.txHash===completed.attempt.txHash?{...previous,historyUpdating:false}:previous);return;}}catch{if(controller.signal.aborted)return;}if(reads<4)timer=setTimeout(()=>void refreshHistory(),PAXEER_BLOCK_MS);};const resume=()=>{clearTimeout(timer);if(!document.hidden)void refreshHistory();};document.addEventListener('visibilitychange',resume);void refreshHistory();return()=>{document.removeEventListener('visibilitychange',resume);controller.abort();clearTimeout(timer);};},[state.completion]);
+  useEffect(() => {
+    const completed = state.completion;
+    if (!completed) return;
+    const { attempt, receipt, fill } = completed;
+    const controller = new AbortController();
+    let settled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const aligned = () => {
+      settled = true;
+      clearTimeout(retry);
+      setToastData(previous => previous?.txHash === attempt.txHash
+        ? { ...previous, historyUpdating: false } : previous);
+    };
+    const unsubscribe = onStreamTrade(row => {
+      if (row.position.transactionHash.toLowerCase() === attempt.txHash.toLowerCase() &&
+          row.poolAddress.toLowerCase() === fill.pool.toLowerCase()) aligned();
+    });
+    const refreshHistory = async () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', refreshHistory);
+      if (controller.signal.aborted || settled) return;
+      // Allow two blocks for a stream event after the first visible read.
+      // A stalled or stale page gets at most one more request.
+      retry ??= setTimeout(readWhenVisible, 2 * PAXEER_BLOCK_MS);
+      try {
+        const response = await fetch(dataApiUrl(`/v2/pools/${fill.pool}/trades?limit=100`), { signal: controller.signal });
+        if (!response.ok) return;
+        const history = decodeV2Contract('TradesResponse', await response.json());
+        if (!tradeHistoryAligned(history, receipt.blockNumber, attempt.txHash)) return;
+        emitBrowserObservation({ kind: 'history_aligned', txHash: attempt.txHash,
+          receiptHeight: receipt.blockNumber.toString(), watermarkHeight: history.watermark!.height,
+          integrity: history.watermark!.integrity, requestId: response.headers.get('x-request-id') ?? undefined });
+        aligned();
+      } catch {
+        // The stream can still align a delayed or unavailable history page.
+      }
+    };
+    const readWhenVisible = () => {
+      if (document.hidden) document.addEventListener('visibilitychange', refreshHistory);
+      else void refreshHistory();
+    };
+    const timer = setTimeout(readWhenVisible, 0);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(retry);
+      document.removeEventListener('visibilitychange', refreshHistory);
+      controller.abort();
+      unsubscribe();
+    };
+  }, [state.completion]);
   const inputDecimals = isBuy ? info?.usdlDecimals : info?.decimals;
   const activeBalance = isBuy ? usdlBalance : tokenBalance;
   const amountInput = parseAmount(amount, inputDecimals, activeBalance ?? undefined);
@@ -164,7 +216,7 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
     const stop = onPriceVisibility(() => { if (!canReadPrice()) controller.abort(); });
     return () => { controller.abort(); stop(); };
   }, [journey, route, presets, home, reviewHead]);
-  useEffect(() => { journey?.setContext(context); }, [journey, context]);
+  useEffect(() => { journey?.setContext(context, home?.registryNumber === 0 ? slippageBps : undefined); }, [journey, context, home, slippageBps]);
   // Allowance is a hint for preparing the button. It depends on the asset
   // and wallet, never the amount. Execution checks it again at the press.
   const inputToken = isBuy ? deployment?.usdl : info?.token;
@@ -183,8 +235,7 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
   const quoteNow = Date.now();
   const {quote,staleQuote,priceMoved,staleQuoteCause}=currentTradeQuote(state,context,quoteNow);
   const needsApproval=!callerPayment&&hasAmount&&(allowance!==null&&parsedAmount!==undefined&&allowance<parsedAmount);const unresolved=!!state.batch||state.attempts.some(attempt=>!attempt.receipt&&!['cancelled','replaced','changed_action'].includes(attempt.state));const isPending=state.signing||unresolved||homePending;
-  // Paxeer renews both hints with the quote. The press independently
-  // verifies spendable balance in the exact execution simulation.
+  // The sender simulation checks spendable balance with the quote.
   const local = home?.registryNumber === 0;
   const balancesFresh = balanceTimestamp !== undefined && !balanceError &&
     clock - balanceTimestamp <= (local ? 15000 : 10000);
