@@ -65,20 +65,20 @@ afterEach(() => {
 });
 afterAll(() => dom.window.close());
 
-function mount(creation: string | null = createdAt, client = new QueryClient()) {
+function mount(creation: string | null = createdAt, client = new QueryClient(), route = pool) {
   const snapshot: PoolSnapshot = {
     pool: { chainId: '125', poolAddress: pool, tokenAddress: detail.token.address },
     token: { ...detail.token, decimals: 6, decimalsQuality: 'verified' }, metadata: null, stats,
     creator: detail.pool.creator, createdAt: creation, generatedAt: new Date(now).toISOString(),
     resolvedBy: 'detail', unavailable: { stats: null, metadata: null, registry: null },
   };
-  client.setQueryData(queryKeys.poolSnapshot(pool), snapshot);
+  client.setQueryData(queryKeys.poolSnapshot(route), snapshot);
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
   const view = { root, host, client };
   mounted.push(view);
-  const render = (liveStats: PoolStats | null = null, address = pool) => act(() => root.render(
+  const render = (liveStats: PoolStats | null = null, address = route) => act(() => root.render(
     <QueryClientProvider client={client}><MarketClientContext.Provider value={sdk}>
       <McAthCard poolAddress={address} liveStats={liveStats} />
     </MarketClientContext.Provider></QueryClientProvider>,
@@ -106,6 +106,19 @@ async function theBarNamesBothValuationsAndTheirShare() {
   expect(host.textContent).not.toContain('IF_POOL_STATS');
 }
 test(theBarNamesBothValuationsAndTheirShare.name, theBarNamesBothValuationsAndTheirShare);
+
+test('a coin address reads and shares the resolved pool’s daily high', async () => {
+  const coin = detail.token.address.toLowerCase();
+  expect(coin).not.toBe(pool);
+  const view = mount(createdAt, new QueryClient(), coin);
+  await advance();
+  expect(read).toHaveBeenCalledExactlyOnceWith(pool, '1D', from, now / 1000, { signal: expect.any(AbortSignal) });
+  expect(athValue(view.host)?.textContent).toBe('$200K');
+  const direct = mount(createdAt, view.client, pool);
+  await advance();
+  expect(athValue(direct.host)?.textContent).toBe('$200K');
+  expect(read).toHaveBeenCalledTimes(1);
+});
 
 async function aLiveHighAppearsImmediatelyWithoutACandleRead() {
   const view = mount();
@@ -228,7 +241,7 @@ async function athBarCaptionsAreSentenceCase() {
 test(athBarCaptionsAreSentenceCase.name, athBarCaptionsAreSentenceCase);
 
 function HistoryReader({ inView }: { inView: boolean }) {
-  const history = useAllTimeHigh(pool, createdAt, inView);
+  const history = useAllTimeHigh({ chainId: '125', poolAddress: pool, tokenAddress: detail.token.address }, createdAt, inView);
   return <output>{history.data?.status}</output>;
 }
 
