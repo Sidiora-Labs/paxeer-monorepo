@@ -108,6 +108,7 @@ export function createPaxeerEIP1193Provider(
   } | null = null;
   let rpcId = 0;
   let principalEpoch = 0;
+  let connection: { epoch: number; at: number } | undefined;
   let destroyed = false;
 
   function emit(event: EIP1193Event, ...args: unknown[]): void {
@@ -152,7 +153,7 @@ export function createPaxeerEIP1193Provider(
       throw refusal(4901, "the requested chain is not connected");
   }
 
-  async function signerContext(forSend = false): Promise<{
+  async function signerContext(allowRecentIdentity = false): Promise<{
     sampledAt: number;
     address: Hex;
     binding: SigningSession;
@@ -171,13 +172,13 @@ export function createPaxeerEIP1193Provider(
       accessToken: session.access_token,
       assertCurrent,
     };
-    // Only sends may reuse a validated address. Always re-read auth, even
-    // when another tab changed sessions before its event reached us.
+    // Sends and the post-connect account check may reuse a validated address.
+    // Re-read auth in case another tab changed sessions before its event arrived.
     const identity = cachedIdentity;
     const sampledAt = Date.now();
     const sameSession = identity?.epoch === epoch &&
       identity.userId === binding.userId && identity.accessToken === binding.accessToken;
-    if (forSend && sameSession && identity.sampledAt !== undefined &&
+    if (allowRecentIdentity && sameSession && identity.sampledAt !== undefined &&
         sampledAt >= identity.sampledAt && sampledAt - identity.sampledAt < 30_000) {
       return { address: identity.address, binding, sampledAt: identity.sampledAt };
     }
@@ -199,10 +200,11 @@ export function createPaxeerEIP1193Provider(
   async function getAddress(
     epoch = principalEpoch,
     expectedSession?: Session,
+    allowRecentIdentity = false,
   ): Promise<Hex | null> {
     try {
       if (destroyed || epoch !== principalEpoch) return null;
-      const { address, binding, sampledAt } = await signerContext();
+      const { address, binding, sampledAt } = await signerContext(allowRecentIdentity);
       binding.assertCurrent();
       if (
         destroyed ||
@@ -667,12 +669,17 @@ export function createPaxeerEIP1193Provider(
           return method === "net_version" ? String(chainId) : chainIdHex;
 
         case "eth_accounts": {
-          const addr = await getAddress();
+          // Both wagmi and the runtime verify the account on connection.
+          // Share the verified sample during startup without extending its age.
+          const reuse = connection?.epoch === principalEpoch &&
+            Date.now() - connection.at < 2_000;
+          const addr = await getAddress(principalEpoch, undefined, reuse);
           return addr ? [addr] : [];
         }
 
         case "eth_requestAccounts": {
-          const addr = await getAddress();
+          const epoch = principalEpoch;
+          const addr = await getAddress(epoch);
           if (!addr) {
             const err = new Error(
               "User is not signed in to the Paxeer Embedded Wallet. Open the connect modal first.",
@@ -680,6 +687,7 @@ export function createPaxeerEIP1193Provider(
             err.code = 4100;
             throw err;
           }
+          connection = { epoch, at: Date.now() };
           return [addr];
         }
 

@@ -81,7 +81,7 @@ export function paxeerEmbeddedConnector(params: PaxeerConnectorParams) {
         p.on("chainChanged", onChainChanged);
         p.on("disconnect", onDisconnect);
 
-        const accounts = (await p.request({ method: "eth_accounts" })) as readonly `0x${string}`[];
+        const accounts = (await p.request({ method: "eth_requestAccounts" })) as readonly `0x${string}`[];
         if (!accounts.length) throw new Error("Sign in to Paxeer and try again.");
         return { accounts, chainId };
       },
@@ -118,9 +118,11 @@ export function paxeerEmbeddedConnector(params: PaxeerConnectorParams) {
 
       async isAuthorized() {
         try {
-          const p = ensureProvider();
-          const accounts = (await p.request({ method: "eth_accounts" })) as `0x${string}`[];
-          return accounts.length > 0;
+          // Let startup renewal finish before connect() reads the account.
+          // A read started here would be invalidated by TOKEN_REFRESHED
+          // and wagmi would skip this connector for the entire reconnect.
+          const session = await wallet.getSession();
+          return Boolean(session?.access_token);
         } catch {
           return false;
         }

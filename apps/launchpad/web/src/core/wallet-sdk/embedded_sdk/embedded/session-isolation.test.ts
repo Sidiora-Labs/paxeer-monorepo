@@ -8,7 +8,7 @@ import {
 import { createServer, type Server } from "node:http";
 import { act, createElement, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import type { Session } from "@supabase/supabase-js";
 import {
   fromRlp,
@@ -21,6 +21,10 @@ import {
   type TransactionSerialized,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { createConfig, http } from "wagmi";
+import { reconnect } from "wagmi/actions";
+import { paxeer } from "@/core/wagmi-config";
+import { paxeerEmbeddedConnector } from "./paxeerConnector";
 import { getPaxeerWallet } from "./client";
 import {
   PaxeerProvider,
@@ -499,6 +503,60 @@ async function embedded_principal_cache() {
   providers.delete(provider);
 }
 test(embedded_principal_cache, embedded_principal_cache);
+
+test.each([true, false])("cold reconnect during token renewal (accepted: %s)", async (accepted) => {
+  const requested = deferred();
+  const renewed = deferred();
+  const session = accepted ? sessionA : null;
+  let lookups = 0;
+  let notify!: Parameters<PaxeerWallet["onAuthStateChange"]>[0];
+  const sdk = {
+    onAuthStateChange(callback: typeof notify) {
+      notify = callback;
+      return () => {};
+    },
+    async getSession() {
+      requested.resolve();
+      await renewed.promise;
+      return session;
+    },
+    async getWallet() {
+      lookups++;
+      return { wallet: accountA, chain: { id: 125 } };
+    },
+  } as unknown as PaxeerWallet;
+  const config = createConfig({
+    chains: [paxeer],
+    connectors: [paxeerEmbeddedConnector({ wallet: sdk, chainId: 125, rpcUrl: origin })],
+    transports: { 125: http(origin) },
+    storage: null,
+    multiInjectedProviderDiscovery: false,
+  });
+  const provider = await config.connectors[0].getProvider() as PaxeerEIP1193Provider;
+  try {
+    const connecting = reconnect(config);
+    await requested.promise;
+    notify(accepted ? "TOKEN_REFRESHED" : "SIGNED_OUT", session);
+    notify("INITIAL_SESSION", session);
+    renewed.resolve();
+    const connections = await connecting;
+    expect(connections.flatMap(c => c.accounts)).toEqual(accepted ? [accountA.address] : []);
+    expect(config.state.status).toBe(accepted ? "connected" : "disconnected");
+    const atConnect = lookups;
+    expect(await provider.request({ method: "eth_accounts" })).toEqual(accepted ? [accountA.address] : []);
+    await provider.request({ method: "eth_accounts" });
+    expect(lookups).toBe(atConnect);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2_001);
+    try {
+      await provider.request({ method: "eth_accounts" });
+      expect(lookups).toBe(accepted ? atConnect + 1 : 0);
+    } finally {
+      clock.mockRestore();
+    }
+  } finally {
+    provider.destroy();
+  }
+});
 
 async function embedded_quantity_validation() {
   await replaceSession(sessionA);
