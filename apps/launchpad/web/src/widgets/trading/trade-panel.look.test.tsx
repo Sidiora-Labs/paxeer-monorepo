@@ -25,6 +25,8 @@ vi.mock('@/hooks/market/use-token-metadata', () => ({ useTokenMetadata: () => ({
 const { default: TradePanel } = await import('./trade-panel');
 const {
   TradeSidePair,
+  TradePreview,
+  OrderSummary,
   AmountInput,
   ShareChips,
   BalanceLine,
@@ -106,7 +108,7 @@ describe('coin page trade panel', () => {
     expect(children.map(element => element.tagName)).toEqual(['SPAN', 'INPUT', 'BUTTON']);
     expect(children[0].textContent).toBe('$');
     expect(classes(children[0])).toContain('text-text-muted');
-    expect(classes(children[2].querySelector('[data-unit-chip]'))).toEqual(expect.arrayContaining(['h-6', 'rounded-xs', 'bg-surface-3']));
+    expect(classes(children[2].querySelector('[data-unit-chip]'))).toEqual(expect.arrayContaining(['min-h-8', 'rounded-xs', 'bg-surface-3']));
     expect(children[2].getAttribute('aria-label')).toBe('Switch unit, currently USDL');
     // The estimate stays under the field.
     expect(field.nextElementSibling?.textContent).toBe('≈ 1,234 EMBR');
@@ -118,7 +120,7 @@ describe('coin page trade panel', () => {
     const group = withBalance.querySelector('[data-trade-piece="shares"]')!;
     const chips = Array.from(group.querySelectorAll<HTMLButtonElement>('button'));
     expect(chips.map(chip => chip.textContent)).toEqual(['25%', '50%', '100%']);
-    expect(classes(group)).toEqual(expect.arrayContaining(['grid', 'grid-cols-3', 'gap-1']));
+    expect(classes(group)).toEqual(expect.arrayContaining(['grid', 'grid-cols-3', 'gap-2']));
     for (const chip of chips) { expect(classes(chip)).toContain('h-8'); expect(chip.disabled).toBe(false); }
     for (const balance of [null, 0n]) {
       const empty = render(<ShareChips balance={balance} decimals={0} amount="" unit="USDL" onSelect={noop} />);
@@ -161,18 +163,38 @@ describe('coin page trade panel', () => {
     expect(classes(sheet.querySelector('[data-trade-piece="action"]'))).toContain('h-10');
   });
 
-  test('quickAmountsCarryBoltAndSideTint', () => {
+  test('quickAmountsDistinguishOnlyTheSelectedPreset', () => {
     const buy = render(<QuickAmounts amount="100" unit="USDL" onSelect={noop} />);
     const buyChips = Array.from(buy.querySelectorAll<HTMLButtonElement>('[data-trade-piece="quick"] button'));
     expect(buyChips.map(chip => chip.textContent)).toEqual(['25', '100', '250']);
     expect(buyChips.map(chip => chip.getAttribute('aria-label'))).toEqual(['25 USDL', '100 USDL', '250 USDL']);
     for (const chip of buyChips) {
       expect(chip.querySelector('svg')).not.toBeNull();
-      expect(classes(chip)).toEqual(expect.arrayContaining(['h-8', 'bg-accent-soft', 'text-accent']));
+      const selected = chip.textContent === '100';
+      expect(chip.getAttribute('aria-pressed')).toBe(String(selected));
+      expect(classes(chip)).toEqual(expect.arrayContaining(['h-8', 'rounded-xs', ...(selected ? ['bg-surface-3', 'text-text'] : ['bg-surface-2', 'text-text-muted'])]));
     }
     // The sell side has no quick row: its percent chips are the shares row (sellShowsOneRowOfPercentChips).
     // No quick-amount setting exists yet, so no edit control is drawn.
     expect(buy.querySelector('[data-trade-piece="quick"] [aria-label*="Edit"]')).toBeNull();
+  });
+
+  test('quote and receipt values stay together even when the label needs its own line', () => {
+    const container = render(
+      <div dir="rtl">
+        <TradePreview side="buy" tokenSymbol="EMBR" tokenDecimals={6} outputRaw={2498234567890n}
+          minOutRaw={2473252222211n} impactBps={25} quoteAge={1} loading={false} />
+        <OrderSummary symbol="EMBR" side="buy" loading={false} />
+      </div>,
+    );
+    const values = container.querySelectorAll('dd');
+    expect(values).toHaveLength(8);
+    for (const value of values) {
+      expect(classes(value.parentElement)).toContain('flex-wrap');
+      expect(classes(value)).toEqual(expect.arrayContaining(['whitespace-nowrap', 'tabular-nums', 'font-semibold']));
+      expect(classes(value)).not.toContain('truncate');
+      expect(value.dir).toBe('ltr');
+    }
   });
 
   test('feeLineIsOneMutedLine', () => {

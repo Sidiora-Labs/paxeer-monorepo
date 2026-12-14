@@ -42,27 +42,29 @@ export default function TerminalRightRail({ poolAddress }: { poolAddress: string
   if (wide && side !== null) setSide(null);
 
   const card = (
-    <section aria-label="Trade" className="sl-hairline flex flex-col gap-1 bg-surface-1 p-1">
-      <div className="flex min-h-7 flex-wrap items-center gap-1">
-        <IconButton label="Edit trade presets" icon={<Settings />} size="sm" onClick={() => setEditorOpen(true)} />
+    <section aria-label="Trade" className="flex min-w-0 flex-col gap-2 rounded-md border border-surface-3 bg-surface-1 p-3">
+      <div className="flex min-h-control-height-md flex-wrap items-center gap-2">
+        <IconButton label="Edit trade presets" icon={<Settings />} size="md" onClick={() => setEditorOpen(true)} />
         <SegmentedControl<`${PresetId}`>
           options={presetIds.map(id => ({ value: `${id}` as `${PresetId}`, label: `P${id}` }))}
           value={`${active}`}
           onChange={value => setActive(Number(value) as PresetId)}
           label="Active trade preset"
-          size="sm"
+          size="md"
+          compact
+          fullWidth
           className="flex-1"
         />
         {wide ? (
           <IconButton
             label={tradeOpen ? 'Collapse trade card' : 'Expand trade card'}
             icon={<ChevronDown className={cn('transition-transform duration-fast', tradeOpen && 'rotate-180')} />}
-            size="sm"
+            size="md"
             aria-expanded={tradeOpen}
             onClick={() => setTradeOpen(!tradeOpen)}
           />
         ) : (
-          <IconButton label="Close trade drawer" icon={<X />} size="sm" onClick={() => setSide(null)} />
+          <IconButton label="Close trade drawer" icon={<X />} size="md" onClick={() => setSide(null)} />
         )}
       </div>
       {!wide || tradeOpen ? (

@@ -312,7 +312,12 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
         aria-label="Trade"
         aria-busy={t.isPending || undefined}
         onSubmit={event => event.preventDefault()}
-        className={cn('space-y-2', presentation === 'rail' && 'rounded-lg border border-surface-2 bg-surface-1 p-3', presentation === 'section' && 'p-4')}
+        className={cn(
+          'min-w-0 space-y-2 tabular-nums',
+          presentation === 'sheet' && '[&_.bg-surface-2]:bg-surface-3 [&_.bg-surface-3]:bg-surface-hover [&_.border-surface-3]:border-surface-hover',
+          presentation === 'rail' && 'rounded-lg border border-surface-2 bg-surface-1 p-3',
+          presentation === 'section' && 'p-4',
+        )}
       >
         <TradeSidePair
           side={side}
@@ -412,14 +417,14 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
         {t.isBuy ? <QuickAmounts amount={t.amount} unit="USDL" onSelect={onPreset} /> : null}
 
         {tradeReady && reviewError ? (
-          <div role="alert" className="flex items-center justify-between gap-2 rounded-sm bg-danger-soft px-2.5 py-2 text-xs text-danger">
+          <div role="alert" className="flex items-center justify-between gap-2 text-sm text-text-muted">
             {reviewError === priceUnavailable ? reviewError : plainTradeError(reviewError)}
-            <button type="button" className="font-bold" onClick={t.retryQuote}>{reviewError === priceUnavailable ? 'Try again' : 'Refresh'}</button>
+            <button type="button" className="min-h-control-height-md shrink-0 rounded-xs bg-surface-2 px-2 font-semibold text-text hover:bg-surface-hover" onClick={t.retryQuote}>{reviewError === priceUnavailable ? 'Try again' : 'Refresh'}</button>
           </div>
         ) : tradeReady ? (
-          <details className="group rounded-sm bg-surface-2 text-xs text-text-muted">
-            <summary className="cursor-pointer select-none px-2.5 py-2 font-bold text-text-muted transition-colors duration-fast hover:text-text">Details</summary>
-            <div className="space-y-1.5 px-2.5 pb-2.5">
+          <details className="group rounded-sm bg-surface-2 text-sm text-text-muted">
+            <summary className="min-h-control-height-md cursor-pointer select-none px-3 py-2 text-base font-semibold text-text transition-colors duration-fast hover:text-text">Details</summary>
+            <div dir="auto" className="space-y-1.5 px-3 pb-3">
               {t.quote ? (
                 <>
                   <p className="tabular-nums">Price from {t.quoteAge}s ago, good until {new Date(t.quote.expiresAt).toLocaleTimeString()} (block {t.quote.blockHeight.toString()})</p>

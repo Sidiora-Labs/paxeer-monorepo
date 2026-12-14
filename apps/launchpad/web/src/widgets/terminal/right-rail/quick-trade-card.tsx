@@ -13,7 +13,7 @@ import { TransactionStatus } from '@/widgets/trading/transaction-controls/transa
 import { TradeSettingsPopover } from '@/widgets/trading/trade-settings-popover';
 import { useTradePanel } from '@/widgets/trading/use-trade-panel';
 import { plainTradeError } from '@/widgets/trading/trade-copy';
-import { ActionButton, TradeQuoteNotices, actionLabel, AmountInput, BalanceRow, FeeFooter, PresetChip, TradePreview, TradeTabs, OrderSummary, OrderTerms, presetAmountText, type TradeActionState, type TradeSide } from '@/widgets/trading/trade-panel-parts';
+import { TradeMainAction, TradeQuoteNotices, actionLabel, AmountInput, BalanceRow, FeeFooter, PresetChip, TradePreview, TradeSidePair, OrderSummary, OrderTerms, presetAmountText, type TradeActionState, type TradeSide } from '@/widgets/trading/trade-panel-parts';
 import type { TradePreset } from '../presets-store';
 import { instantTradeEvent, readInstantTrade } from '../activity-tabs/instant-trade';
 
@@ -155,31 +155,31 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
 
   return (
     <div className="relative" {...t.panelEvents}>
-      <form aria-label="Quick trade" aria-busy={t.isPending || undefined} onSubmit={event => event.preventDefault()} className="flex flex-col gap-2 rounded-none bg-surface-1 p-2">
-        <TradeTabs
+      <form aria-label="Quick trade" aria-busy={t.isPending || undefined} onSubmit={event => event.preventDefault()} className="flex min-w-0 flex-col gap-2 tabular-nums">
+        <TradeSidePair
           side={side}
           onSwitch={next => { setArmed(null); t.switchMode(next === 'buy'); }}
-          trailing={<TradeSettingsPopover slippageBps={t.slippageBps} onSlippageChange={changeSlippage} deadlineSeconds={EXECUTION_DEADLINE_SECONDS} spender={t.deployment?.spender ?? null} size="sm" />}
+          trailing={<TradeSettingsPopover slippageBps={t.slippageBps} onSlippageChange={changeSlippage} deadlineSeconds={EXECUTION_DEADLINE_SECONDS} spender={t.deployment?.spender ?? null} size="md" triggerVariant="ghost" />}
         />
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
           <legend className="sr-only">{t.isBuy ? 'Buy' : 'Sell'} {tokenSymbol}</legend>
-          <AmountInput onBlur={t.hasAmount ? t.warmIntent : undefined} amount={t.amount} onChange={value => { setArmed(null); t.setAmount(value); }} inputDecimals={t.inputDecimals} inputSymbol={t.isBuy ? 'USDL' : tokenSymbol} errorCode={t.amountError} />
+          <AmountInput look="field" onBlur={t.hasAmount ? t.warmIntent : undefined} amount={t.amount} onChange={value => { setArmed(null); t.setAmount(value); }} inputDecimals={t.inputDecimals} inputSymbol={t.isBuy ? 'USDL' : tokenSymbol} errorCode={t.amountError} />
           {t.isBuy ? (
-            <div role="group" aria-label="Preset USDL amounts" className="grid grid-cols-4 gap-1"
+            <div role="group" aria-label="Preset USDL amounts" className="grid grid-cols-4 gap-2"
               onPointerDown={t.warmIntent} onFocus={t.warmIntent}>
               {preset.buyAmounts.map((amount, index) => (
                 <QuickButton key={`${index}-${amount}`} active={t.amount === amount} onClick={() => onBuyPreset(amount)} label={`${instant ? 'Instant buy' : 'Set'} ${amount} USDL`}>{presetAmountText(amount)}</QuickButton>
               ))}
             </div>
           ) : (
-            <div role="group" aria-label="Preset sell portions" className="grid grid-cols-4 gap-1">
+            <div role="group" aria-label="Preset sell portions" className="grid grid-cols-4 gap-2">
               {preset.sellPercents.map((pct, index) => (
                 <QuickButton key={`${index}-${pct}`} active={false} disabled={sellDisabled} onClick={() => onSellPreset(pct)} label={`${instant ? 'Instant sell' : 'Set'} ${pct}% of your coins`}>{`${pct}%`}</QuickButton>
               ))}
             </div>
           )}
           {instant ? (
-            <p className="flex items-center gap-1 text-2xs text-warning"><Zap aria-hidden="true" className="size-3" />Instant trade is on: quick buttons trade right away.</p>
+            <p className="flex items-center gap-1 text-sm text-warning"><Zap aria-hidden="true" className="size-icon-md shrink-0" />Instant trade is on: quick buttons trade right away.</p>
           ) : null}
           {tradeReady ? (
             <BalanceRow side={side} usdlBalance={t.usdlBalance} tokenBalance={t.tokenBalance} tokenDecimals={t.tokenDecimals} tokenSymbol={tokenSymbol} error={t.balanceError} onMax={t.handleMax} />
@@ -204,15 +204,24 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
           ) : null}
           <QuickTradeQuoteNotice stale={!!t.staleQuote && !t.quote} cause={t.staleQuoteCause} onRefresh={t.retryQuote} />
           {t.approvalError ? (
-            <NoticeBar tone="danger" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={t.retryQuote}>{t.approvalError === priceUnavailable ? 'Try again' : 'Refresh'}</Button>}>{t.approvalError === priceUnavailable ? t.approvalError : plainTradeError(t.approvalError)}</NoticeBar>
+            <div className="flex items-center justify-between gap-2 text-sm text-text-muted">
+              {t.approvalError === priceUnavailable ? t.approvalError : plainTradeError(t.approvalError)}
+              <Button size="md" variant="secondary" className="shrink-0" onClick={t.retryQuote}>
+                {t.approvalError === priceUnavailable ? 'Try again' : 'Refresh'}
+              </Button>
+            </div>
           ) : t.poolInspectionPending ? (
             <NoticeBar surface={1} wrap action={<Button size="sm" variant="secondary" disabled onClick={t.retryQuote}>Refresh</Button>}>Loading...</NoticeBar>
           ) : null}
         </div>
 
-        {action.kind === 'connect' || action.kind === 'sign-in'
-          ? <Button variant="inverse" size="lg" fullWidth onClick={onAction}>{actionLabel(action)}</Button>
-          : <ActionButton onIntent={t.warmIntent} state={action} side={side} onClick={onAction} />}
+        <TradeMainAction
+          onIntent={action.kind === 'connect' || action.kind === 'sign-in' ? undefined : t.warmIntent}
+          state={action}
+          side={side}
+          size={initialSide ? 'lg' : 'md'}
+          onClick={onAction}
+        />
         {t.permit && t.needsApproval && <p className="text-xs text-text-muted">{t.prompt === 'order' || t.permitReady ? 'Permit signed. Confirm the sale in your wallet.' : permissionText(tokenSymbol, t.amount, t.exactPermits)}</p>}
         <FeeFooter feePercent={t.feePercent} slippageBps={t.slippageBps} feeComponentsRaw={t.feeAmt} />
         <TransactionStatus journey={t.journey} state={t.journeyState} compact />

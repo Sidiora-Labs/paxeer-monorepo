@@ -121,8 +121,8 @@ export function AmountInput({ onBlur, amount, onChange, inputDecimals, inputSymb
   const describedBy = [invalid ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ') || undefined;
   const notes = (
     <>
-      {hint ? <p id={hintId} className="px-1 text-xs text-text-faint tabular-nums">{hint}</p> : null}
-      {invalid ? <p id={errorId} role="alert" className="px-1 text-xs text-danger">{amountErrorText(errorCode, inputDecimals)}</p> : null}
+      {hint ? <p dir="ltr" id={hintId} className="px-1 text-sm text-text-muted tabular-nums">{hint}</p> : null}
+      {invalid ? <p id={errorId} role="alert" className="px-1 text-sm text-danger">{amountErrorText(errorCode, inputDecimals)}</p> : null}
     </>
   );
   if (look === 'field') {
@@ -132,7 +132,7 @@ export function AmountInput({ onBlur, amount, onChange, inputDecimals, inputSymb
             none, and the input's aria-invalid gives the shell its danger edge, so no edge colour is set here when invalid. */}
         <div
           data-amount-field=""
-          className={cn('sl-field flex min-h-control-height-md min-w-0 items-center gap-1.5 rounded-sm border bg-surface-2 pl-3 pr-1.5 transition-colors duration-fast', !invalid && 'border-surface-3')}
+          className={cn('sl-field flex min-h-control-height-md min-w-0 items-center gap-1.5 rounded-sm border bg-surface-2 ps-3 pe-1.5 transition-colors duration-fast', !invalid && 'border-surface-3')}
         >
           <label htmlFor={inputId} className="sr-only">Trade amount in {unit}</label>
           {currencySign ? <span data-currency-sign="" aria-hidden="true" className="shrink-0 text-md font-semibold text-text-muted">{currencySign}</span> : null}
@@ -157,16 +157,16 @@ export function AmountInput({ onBlur, amount, onChange, inputDecimals, inputSymb
               disabled={!!unitToggleDisabledReason}
               aria-label={`Switch unit, currently ${unit}`}
               title={unitToggleDisabledReason ?? `Switch unit, currently ${unit}`}
-              className="group -my-px inline-flex shrink-0 items-center justify-center rounded-xs text-xs font-semibold text-text-muted disabled:cursor-not-allowed disabled:text-text-disabled"
+              className="group -my-px inline-flex max-w-1/2 items-center justify-center rounded-xs text-sm font-semibold text-text-muted disabled:cursor-not-allowed disabled:text-text-disabled"
             >
-              {/* The chip draws 24 px; the button around it keeps the phone touch target. */}
-              <span data-unit-chip="" className="inline-flex h-6 items-center gap-1 rounded-xs bg-surface-3 px-2 transition-colors duration-fast group-enabled:group-hover:bg-surface-hover group-enabled:group-hover:text-text">
-                <span className="min-w-0 max-w-24 truncate" title={unit}>{unit}</span>
-                <ArrowDownUp aria-hidden="true" className="size-icon-sm" />
+              {/* The chip draws 32 px; the button around it keeps the phone touch target. */}
+              <span data-unit-chip="" className="inline-flex min-h-8 min-w-0 items-center gap-1 rounded-xs bg-surface-3 px-2 transition-colors duration-fast group-enabled:group-hover:bg-surface-hover group-enabled:group-hover:text-text">
+                <span className="min-w-0 break-all" title={unit}>{unit}</span>
+                <ArrowDownUp aria-hidden="true" className="size-icon-md shrink-0" />
               </span>
             </button>
           ) : (
-            <span data-unit-chip="" className="inline-flex h-6 shrink-0 items-center rounded-xs bg-surface-3 px-2 text-xs font-semibold text-text-muted"><span className="min-w-0 max-w-24 truncate" title={unit}>{unit}</span></span>
+            <span data-unit-chip="" className="inline-flex min-h-8 max-w-1/2 items-center rounded-xs bg-surface-3 px-2 text-sm font-semibold text-text-muted"><span className="min-w-0 break-all" title={unit}>{unit}</span></span>
           )}
         </div>
         {notes}
@@ -258,7 +258,7 @@ export function PresetChip({ active = false, disabled = false, onClick, children
       aria-label={label}
       title={label}
       className={cn(
-        'inline-flex border border-transparent h-control-height-sm min-w-0 items-center justify-center whitespace-nowrap rounded-sm font-semibold tabular-nums transition-colors duration-fast',
+        'inline-flex border border-transparent h-8 min-w-0 items-center justify-center whitespace-nowrap rounded-xs font-semibold tabular-nums transition-colors duration-fast',
         size === 'sm' ? 'px-2 text-sm' : 'px-1 text-xs',
         active ? 'bg-surface-3 text-text' : 'bg-surface-2 text-text-muted hover:bg-surface-hover hover:text-text',
         disabled && 'cursor-not-allowed text-text-disabled hover:bg-surface-2 hover:text-text-disabled',
@@ -291,16 +291,16 @@ export function BalanceRow({ side, usdlBalance, tokenBalance, tokenDecimals, tok
       ? formatUsdl(held, { fractionDigits: 2 })
       : formatTokenAmount(held, tokenDecimals, { compact: false, maxFraction: 6 });
   return (
-    <div className="flex items-center justify-between gap-2 text-xs">
+    <div className="flex items-center justify-between gap-2 text-sm">
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
         <span className="text-text-muted">Balance</span>
-        <span data-balance-value="" className="font-bold text-text tabular-nums">
+        <span data-balance-value="" dir="ltr" className="whitespace-nowrap font-semibold text-text tabular-nums">
           {value}
-          {side === 'sell' && held !== null ? <>{' '}<span className="inline-block max-w-48 truncate align-bottom" title={tokenSymbol}>{tokenSymbol}</span></> : null}
+          {side === 'sell' && held !== null ? <>{' '}<span className="inline-block align-bottom" title={tokenSymbol}>{tokenSymbol}</span></> : null}
         </span>
         {error && held !== null ? <span data-balance-stale="" className="text-warning">may be out of date</span> : null}
       </div>
-      <Button variant="link" size="sm" data-keeps-size className="sl-hit-area" onClick={onMax} disabled={held === null}>Max</Button>
+      <Button variant="link" size="sm" data-keeps-size className="sl-hit-area shrink-0 whitespace-nowrap" onClick={onMax} disabled={held === null}>Max</Button>
     </div>
   );
 }
@@ -340,6 +340,9 @@ export function TradeSteps({ side, assetSymbol, needsApproval }: TradeStepsProps
 
 // Quote summary
 
+// Move a long value below its label as a unit, keeping it against the inline end.
+const orderRowClass = 'flex flex-wrap items-baseline justify-end gap-x-2 [&>dt]:grow';
+
 export function OrderSummary({ fill, symbol, loading, side }: {
   fill?: NonNullable<JourneyState['completion']>['fill'];
   symbol: string;
@@ -366,17 +369,17 @@ export function OrderSummary({ fill, symbol, loading, side }: {
   ];
   return (
     <>
-      <dl aria-live="polite" className="space-y-1.5 rounded-sm bg-surface-2 p-2.5 text-xs">
+      <dl aria-live="polite" className="space-y-1 rounded-sm bg-surface-2 p-2.5 text-sm">
         {rows.map(([label, value]) => (
-          <div key={label} className="flex items-center justify-between gap-3">
+          <div key={label} className={orderRowClass}>
             <dt className="text-text-muted">{label}</dt>
-            <dd className="font-bold text-text tabular-nums">{value}</dd>
+            <dd dir="ltr" className="whitespace-nowrap font-semibold text-text tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>
-      <div className="flex justify-between text-xs text-text-muted">
-        <span>{fill ? 'Trade confirmed' : 'Price per ' + symbol}</span>
-        <span>Fee {fill ? amount(fill.feeRaw, fill.feeAsset.decimals) + ' ' + input : '—'}</span>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm text-text-muted">
+        <span dir="ltr" className={fill ? 'font-semibold text-success' : undefined}>{fill ? 'Trade confirmed' : 'Price per ' + symbol}</span>
+        <span dir="ltr" className="whitespace-nowrap font-semibold tabular-nums">Fee {fill ? amount(fill.feeRaw, fill.feeAsset.decimals) + ' ' + input : '—'}</span>
       </div>
     </>
   );
@@ -408,17 +411,17 @@ export function TradePreview({ side, tokenSymbol, tokenDecimals, outputRaw, minO
     { label: 'Price impact', value: impactBps === null ? (loading ? pending : '—') : `${safeFixed(impactBps / 100, 2)}%`, className: impactBps === null ? undefined : impactTone(impactBps) },
   ];
   return (
-    <dl aria-live="polite" aria-busy={loading || undefined} className="space-y-1.5 rounded-sm bg-surface-2 p-2.5 text-xs">
+    <dl aria-live="polite" aria-busy={loading || undefined} className="space-y-1 rounded-sm bg-surface-2 p-2.5 text-sm">
       {rows.map(row => (
-        <div key={row.label} className="flex items-center justify-between gap-3">
+        <div key={row.label} className={orderRowClass}>
           <dt className="text-text-muted">{row.label}</dt>
-          <dd className={cn('min-w-0 truncate text-right font-bold text-text tabular-nums', row.className)} title={typeof row.value === 'string' ? row.value : undefined}>{row.value}</dd>
+          <dd dir="ltr" className={cn('whitespace-nowrap font-semibold text-text tabular-nums', row.className)} title={typeof row.value === 'string' ? row.value : undefined}>{row.value}</dd>
         </div>
       ))}
       {quoteAge !== null ? (
-        <div className="flex items-center justify-between gap-3">
+        <div className={orderRowClass}>
           <dt className="text-text-faint">Price updated</dt>
-          <dd className="text-text-faint tabular-nums">{quoteAge}s ago</dd>
+          <dd dir="ltr" className="whitespace-nowrap font-semibold text-text-faint tabular-nums">{quoteAge}s ago</dd>
         </div>
       ) : null}
     </dl>
@@ -546,9 +549,9 @@ interface FeeFooterProps {
 
 export function FeeFooter({ feePercent, slippageBps, feeComponentsRaw }: FeeFooterProps) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-2xs text-text-faint">
-      <span className="tabular-nums">Slippage {safeFixed(slippageBps / 100, slippageBps % 100 === 0 ? 1 : 2)}%</span>
-      <span className="tabular-nums">{feePercent !== null ? `Fee ${feePercent}%` : feeComponentsRaw ? 'Fee included in price' : 'Fee included in price'}</span>
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-text-muted">
+      <span dir="ltr" className="whitespace-nowrap tabular-nums">Slippage {safeFixed(slippageBps / 100, slippageBps % 100 === 0 ? 1 : 2)}%</span>
+      <span dir="ltr" className="whitespace-nowrap tabular-nums">{feePercent !== null ? `Fee ${feePercent}%` : feeComponentsRaw ? 'Fee included in price' : 'Fee included in price'}</span>
     </div>
   );
 }
@@ -669,7 +672,7 @@ export function ShareChips({ side = 'buy', balance, decimals, amount, unit, onSe
       data-trade-piece="shares"
       role="group"
       aria-label={sell ? 'Portion of holdings to sell' : `Share of your ${unit}`}
-      className={cn('grid gap-1', sell ? 'grid-cols-4' : 'grid-cols-3')}
+      className={cn('grid gap-2', sell ? 'grid-cols-4' : 'grid-cols-3')}
     >
       {pcts.map(pct => {
         const portion = balance !== null ? (balance * BigInt(pct)) / 100n : 0n;
@@ -723,10 +726,10 @@ export function BalanceLine({ side, available, usdlBalance, tokenBalance, tokenD
         : formatTokenAmount(held, tokenDecimals, { compact: false, maxFraction: 6 });
   return (
     <div data-trade-piece="balance" className="flex min-h-6 items-center justify-between gap-2 text-sm">
-      <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <Avatar src={side === 'buy' ? null : tokenLogo} name={unit} size="xs" shape={side === 'buy' ? 'round' : 'square'} decorative />
         <span className="sr-only">Balance</span>
-        <span data-balance-value="" className="min-w-0 truncate font-semibold text-text tabular-nums" title={`${value} ${unit}`}>
+        <span data-balance-value="" dir="ltr" className="whitespace-nowrap font-semibold text-text tabular-nums" title={`${value} ${unit}`}>
           {value} <span className="font-normal text-text-muted">{unit}</span>
         </span>
         {error && held !== null ? <span data-balance-stale="" className="shrink-0 text-xs text-warning">may be out of date</span> : null}
@@ -736,7 +739,7 @@ export function BalanceLine({ side, available, usdlBalance, tokenBalance, tokenD
         onClick={onMax}
         disabled={held === null}
         aria-label={`Use full ${unit} balance`}
-        className="shrink-0 rounded-xs px-1 text-sm font-semibold text-accent transition-colors duration-fast hover:underline disabled:cursor-not-allowed disabled:text-text-disabled disabled:no-underline"
+        className="shrink-0 rounded-xs bg-surface-2 px-2 py-1 text-sm font-semibold text-accent transition-colors duration-fast hover:underline disabled:cursor-not-allowed disabled:text-text-disabled disabled:no-underline"
       >
         Max
       </button>
@@ -771,15 +774,13 @@ export function TradeMainAction({ onIntent, state, side, onClick, size = 'md' }:
       disabled={disabled}
       aria-busy={loading || undefined}
       onClick={onClick}
-      className={cn(tradeActionClass(side, size), waiting && 'opacity-60', disabled ? 'cursor-not-allowed' : SIDE_FILL_HOVER[side])}
+      className={cn(tradeActionClass(side, size), (waiting || state.kind === 'quote-pending') && 'opacity-60', disabled ? 'cursor-not-allowed' : SIDE_FILL_HOVER[side])}
     >
       {loading ? <LoaderCircle aria-hidden="true" className="size-icon-md shrink-0 animate-spin" /> : null}
-      <span className="min-w-0 truncate">{label}</span>
+      <span dir="auto" className="min-w-0 whitespace-normal break-words">{label}</span>
     </button>
   );
 }
-
-const quickChipClass = 'inline-flex h-8 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-xs border border-transparent px-2 text-sm font-semibold tabular-nums transition-opacity duration-fast hover:opacity-85';
 
 interface QuickAmountsProps {
   amount: string;
@@ -788,13 +789,13 @@ interface QuickAmountsProps {
   onSelect: (preset: string) => void;
 }
 
-/** The buy side's quick spending amounts in its tint; the sell side has its percent chips in the shares row instead. */
+/** The buy side's quick spending amounts; the sell side has its percent chips in the shares row instead. */
 export function QuickAmounts({ amount, unit, onSelect }: QuickAmountsProps) {
-  const bolt = <Zap aria-hidden="true" className="size-icon-sm shrink-0" />;
+  const bolt = <Zap aria-hidden="true" className="size-icon-md shrink-0 text-text-muted" />;
   return (
     <div data-trade-piece="quick" role="group" aria-label={`Quick ${unit} amounts`} className="grid grid-cols-3 gap-2">
       {BUY_PRESETS.map(preset => (
-        <button key={preset} type="button" aria-pressed={amount === preset} aria-label={`${preset} ${unit}`} title={`${preset} ${unit}`} onClick={() => onSelect(preset)} className={cn(quickChipClass, SIDE_TINT.buy)}>
+        <button key={preset} type="button" aria-pressed={amount === preset} aria-label={`${preset} ${unit}`} title={`${preset} ${unit}`} onClick={() => onSelect(preset)} className={cn(shareChipClass, 'gap-1', amount === preset ? 'bg-surface-3 text-text' : 'bg-surface-2 text-text-muted hover:bg-surface-hover hover:text-text')}>
           {bolt}{presetAmountText(preset)}
         </button>
       ))}
@@ -806,8 +807,8 @@ export function QuickAmounts({ amount, unit, onSelect }: QuickAmountsProps) {
 export function FeeLine({ feePercent, slippageBps }: { feePercent: number | null; slippageBps: number }) {
   return (
     <p data-trade-piece="fee" className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-text-muted tabular-nums">
-      <span>Slippage {safeFixed(slippageBps / 100, slippageBps % 100 === 0 ? 1 : 2)}%</span>
-      <span>{feePercent !== null ? `Fee ${feePercent}%` : 'Fee included in price'}</span>
+      <span dir="ltr" className="whitespace-nowrap">Slippage {safeFixed(slippageBps / 100, slippageBps % 100 === 0 ? 1 : 2)}%</span>
+      <span dir="ltr" className="whitespace-nowrap">{feePercent !== null ? `Fee ${feePercent}%` : 'Fee included in price'}</span>
     </p>
   );
 }
@@ -821,12 +822,12 @@ export function OrderTerms({quote, decimals, symbol, slippage, needsApproval, at
   const price = Number(formatUnits(isBuy ? inputRaw : quote.outputRaw, 6)) /
     Number(formatUnits(isBuy ? quote.outputRaw : inputRaw, decimals));
   const fee = formatUnits(quote.feeComponents.reduce((a,b)=>a+b,0n),isBuy ? 6 : decimals);
-  return <div className="space-y-1 text-xs text-text-muted">
-    <div className="flex flex-wrap justify-between gap-2 tabular-nums">
-      <span>1 {symbol} = {Number(price.toPrecision(6))} USDL</span>
-      <span>Fee {fee} {input}</span>
+  return <div className="space-y-1.5 text-sm text-text-muted">
+    <div className="flex flex-wrap justify-between gap-x-2 gap-y-1 font-semibold tabular-nums">
+      <span dir="ltr" className="whitespace-nowrap">1 {symbol} = {Number(price.toPrecision(6))} USDL</span>
+      <span dir="ltr" className="whitespace-nowrap">Fee {fee} {input}</span>
     </div>
     {slippage>500 || quote.impactBps>1000 ? <p className="text-warning">High price risk. Check the minimum before placing this trade.</p> : null}
-    {needsApproval && !permit ? <p>{sequential ? `Confirm once to allow unlimited ${input} spending and place this trade.` : atomic ? 'Includes approval for this amount.' : `Approve unlimited ${input} spending once, then confirm the trade.`}</p> : null}
+    {needsApproval && !permit ? <p dir="auto">{sequential ? `Confirm once to allow unlimited ${input} spending and place this trade.` : atomic ? 'Includes approval for this amount.' : `Approve unlimited ${input} spending once, then confirm the trade.`}</p> : null}
   </div>;
 }
