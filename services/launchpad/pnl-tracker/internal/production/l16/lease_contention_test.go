@@ -162,7 +162,7 @@ func startLeaseWriter(t *testing.T, s *realMarketStage, hostile bool) func() {
 		if _, err = input.Write([]byte("h")); err != nil {
 			t.Fatal(err)
 		}
-		waitFor("renewal blocked")
+		waitFor("renewal succeeded")
 		time.Sleep(5 * time.Second)
 		if err = tx.Commit(ctx); err != nil {
 			t.Fatal(err)
@@ -177,8 +177,10 @@ func startLeaseWriter(t *testing.T, s *realMarketStage, hostile bool) func() {
 func TestBaselineDescheduledConsumer(t *testing.T) {
 	s, _, _, _ := leaseFixture(t, 1, 0)
 	stop := startLeaseWriter(t, s, true)
-	// The next successful heartbeat must retain the original fence.
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	// The next heartbeat must retain the original fence. Five seconds of
+	// the ten-second renewal interval elapsed during the consumer pause.
+	// Allow for scheduling and the round trip after the heartbeat is due.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	for {
 		var renewed bool
@@ -232,7 +234,7 @@ func TestBaselineLeaseContention(t *testing.T) {
 				t.Fatal(e)
 			}
 			t.Logf("issued=%d rows=%d calls=%d maxLock=%s fence=%d drain=%v", issued, rows, calls.Load(), trace.longest, fence, err)
-			if issued != tc.want || rows != tc.want || calls.Load() == 0 || fence != 1 || tc.want > 0 && (err != nil || trace.longest == 0) {
+			if issued != tc.want || rows != tc.want || calls.Load() == 0 || fence != 1 || trace.longest != 0 || tc.want > 0 && err != nil {
 				t.Fail()
 			}
 		})

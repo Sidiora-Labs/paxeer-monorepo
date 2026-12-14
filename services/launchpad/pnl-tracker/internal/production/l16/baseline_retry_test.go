@@ -109,7 +109,7 @@ func TestBaselineYieldsToIndexer(t *testing.T) {
 	if _, err = tx.Exec(ctx, "SELECT fence_token FROM indexer.indexer_ingest_leases FOR UPDATE"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = rt.primary.Capture(ctx, realMarketCreator, realMarketToken); !errors.Is(err, delivery.ErrLease) {
+	if _, err = rt.primary.Capture(ctx, realMarketCreator, realMarketToken); err != nil {
 		t.Fatal(err)
 	}
 }

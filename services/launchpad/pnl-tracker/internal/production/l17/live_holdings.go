@@ -129,7 +129,8 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
 	}
 	defer rows.Close()
 	var holdings []Holding
-	var positions []Position
+	// A completed empty wallet carries the same array shape as a pending one.
+	positions := []Position{}
 	w := summary.Watermark
 	for rows.Next() {
 		var h Holding

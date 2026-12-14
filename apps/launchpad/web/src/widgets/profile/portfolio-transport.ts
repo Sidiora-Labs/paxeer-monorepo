@@ -7,7 +7,7 @@ import { loadable, type Loadable } from '@/core/market/unsupported';
 import { pnlApiUrl } from '@/core/sdk-config';
 import { retryTransientOnly } from '@/core/transient-retry';
 import { normalizeAddress, rawInteger, uint256Revision } from './account-disclosure';
-import { AccountApiError, accountSession, readPortfolio, requireAccountScope, type TrackedPortfolio } from './account-transport';
+import { AccountApiError, accountSession, isPortfolioPending, readPortfolio, requireAccountScope, type TrackedPortfolio } from './account-transport';
 import { markValueRaw } from './mark-value';
 import { usePortfolioEvents } from './use-portfolio-events';
 import { usePrivateAccountQuery } from './use-private-account-query';
@@ -185,6 +185,9 @@ export function portfolioIssue(state: Loadable<unknown>, owner: boolean): Portfo
   if (!failure) return null;
   if (owner && failure.status === 401) return { kind: 'signed-out', title: 'Sign in to see your positions', body: 'Sign in with this wallet to load your portfolio.' };
   if (owner && failure.status === 403) return { kind: 'reauth', title: 'Sign in again to see your portfolio', body: 'For your security, sign in again to load your positions.' };
+  if (owner && failure.status === 503 && failure.code === 'HTTP_503') {
+    return { kind: 'no-snapshot', title: 'Your portfolio is being prepared', body: 'Your positions will appear here when ready.' };
+  }
   if (failure.status === 404 && failure.code === 'NOT_FOUND') {
     return owner
       ? { kind: 'no-snapshot', title: 'Your portfolio is being built', body: "We're loading your positions. Check back in a minute." }
@@ -210,6 +213,16 @@ export function usePortfolio(wallet: string, isOwner?: boolean): PortfolioRead {
   const address = wallet.toLowerCase();
   const privateQuery = usePrivateAccountQuery('portfolio', () => readPortfolio(), [''], wallet);
   const owner = isOwner ?? privateQuery.owner;
+  const preparing = owner && privateQuery.owner && !!privateQuery.data && isPortfolioPending(privateQuery.data);
+  const refresh = privateQuery.refetch;
+  const epoch = privateQuery.session?.epoch;
+  useEffect(() => {
+    if (!preparing) return;
+    // One retry per pending period. A second pending response does not
+    // restart the timer. Subsequent updates come from portfolio events.
+    const timer = setTimeout(() => void refresh({ cancelRefetch: false }), 1000);
+    return () => clearTimeout(timer);
+  }, [address, epoch, preparing, refresh]);
   const publicQuery = useQuery({
     queryKey: queryKeys.publicPortfolio(address, null),
     queryFn: ({ signal }) => readPublicPortfolio(address, undefined, signal),

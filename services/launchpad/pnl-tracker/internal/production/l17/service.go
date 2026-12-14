@@ -281,7 +281,20 @@ func (s Service) portfolioV3HTTP(w http.ResponseWriter, r *http.Request, wallet 
 	if s.TransferHoldings {
 		read = s.livePortfolio
 	}
-	result, e := read(r.Context(), wallet, query.Get("cursor"), limit, now, visitor)
+	ctx := r.Context()
+	firstOwnerPage := s.TransferHoldings && !visitor && query.Get("cursor") == ""
+	if firstOwnerPage {
+		// Leave room for authentication and response encoding in the one-second budget.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 800*time.Millisecond)
+		defer cancel()
+	}
+	result, e := read(ctx, wallet, query.Get("cursor"), limit, now, visitor)
+	if firstOwnerPage && e != nil && !errors.Is(e, ErrInvalid) && !errors.Is(e, ErrRestart) && r.Context().Err() == nil {
+		// The authenticated first page has no cursor to invalidate. A temporarily
+		// unreadable ledger is unknown, never a zero balance.
+		result, e = PendingPortfolio(wallet, now), nil
+	}
 	if e != nil && query.Get("cursor") == "" && errors.Is(e, ErrNoSnapshot) {
 		result, e = PendingPortfolio(wallet, now), nil
 	}

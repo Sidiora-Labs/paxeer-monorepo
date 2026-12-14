@@ -80,3 +80,22 @@ func TestPortfolioPendingForEnrolledOwnerWithoutSnapshot(t *testing.T) {
 		t.Fatal("built portfolio", built.Body.String(), err)
 	}
 }
+
+func TestBusyFirstLivePageIsPending(t *testing.T) {
+	repository := phase2Repository(t)
+	authority, principal := portfolioIdentity(t)
+	admission, _ := NewAdmission(1, 1)
+	repository.ReadAdmission = admission
+	release, err := admission.Acquire(t.Context(), principal.Wallet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	router := publicPortfolioRouter(Service{Repository: repository, Authority: authority, TransferHoldings: true, CursorKey: []byte(strings.Repeat("p", 32))})
+	out := portfolioRequest(t, router, http.MethodGet, "/v3/me/portfolio", nil, http.StatusOK)
+	var result PortfolioResponse
+	if err = json.Unmarshal(out.Body.Bytes(), &result); err != nil || result.Page.Summary.BasisQuality != "pending" || result.Page.Summary.CompleteValueUsdlRaw != nil {
+		t.Fatal(err, out.Body.String())
+	}
+	portfolioRequest(t, router, http.MethodGet, "/v3/me/portfolio?limit=999", nil, http.StatusBadRequest)
+}

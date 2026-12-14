@@ -20,7 +20,6 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -118,22 +117,14 @@ func (a *BaselineAuthority) observeSourceLease(ctx context.Context, tx pgx.Tx) (
 	return owner, epoch, err
 }
 
-// This must be the last statement before commit or rollback. Give the
-// indexer priority on acquisition. Restore the previous wait policy and
-// arm an idle-client guard only when the lock function returns a row.
-// SHARE permits canonical commits. Eight idle seconds leave twelve of the
-// twenty seconds between scheduled renewal and expiry for retries.
-// Neither statement execution nor transaction age gets a new deadline.
+// Recheck committed authority immediately before commit. Never lock the
+// indexer's lease across the client round trip. A renewal is independent of
+// this transaction, so only a change of owner, epoch or liveness invalidates it.
 func (a *BaselineAuthority) sourceLease(ctx context.Context, tx pgx.Tx) (string, int64, error) {
-	var previous string
-	if err := tx.QueryRow(ctx, "SELECT current_setting('lock_timeout'),set_config('lock_timeout','5ms',true)").Scan(&previous, nil); err != nil {
-		return "", 0, err
-	}
 	var owner string
 	var epoch int64
-	err := tx.QueryRow(ctx, `SELECT owner_instance,fence_token,set_config('lock_timeout',$2,true),set_config('idle_in_transaction_session_timeout','8s',true) FROM indexer.lock_ingest_lease_v1($1)`, a.sourceStream, previous).Scan(&owner, &epoch, nil, nil)
-	var pgErr *pgconn.PgError
-	if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &pgErr) && pgErr.Code == "55P03" {
+	err := tx.QueryRow(ctx, `SELECT owner_instance,fence_token,set_config('idle_in_transaction_session_timeout','8s',true) FROM indexer.indexer_ingest_leases_v1 WHERE chain_id=125 AND stream_id=$1 AND expires_at>clock_timestamp()`, a.sourceStream).Scan(&owner, &epoch, nil)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return "", 0, delivery.ErrLease
 	}
 	return owner, epoch, err

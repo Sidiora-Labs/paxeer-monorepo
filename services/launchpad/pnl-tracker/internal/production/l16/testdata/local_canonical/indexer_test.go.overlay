@@ -398,6 +398,9 @@ func (w *pnlLeaseWriter) RenewLease(ctx context.Context, chain int32, stream, ow
 		w.maxGap = max(w.maxGap, now.Sub(w.last))
 		w.last = now
 		w.renewals++
+		if w.renewals == 1 {
+			fmt.Println("renewal succeeded")
+		}
 	} else if store.IsLockTimeout(err) {
 		w.refusals++
 		if w.refusals == 1 {
@@ -452,7 +455,7 @@ func TestPnlLeaseWriter(t *testing.T) {
 		case <-stop:
 			p.stopLeaseWorker()
 			t.Logf("commits=%d renewals=%d refusals=%d maxGap=%s", commits, w.renewals, w.refusals, w.maxGap)
-			if commits == 0 || w.renewals == 0 || w.maxGap >= canonicalLeaseTTL || time.Since(w.last) >= canonicalLeaseTTL || mode == 'h' && w.refusals == 0 {
+			if commits == 0 || w.renewals == 0 || w.maxGap >= canonicalLeaseTTL || time.Since(w.last) >= canonicalLeaseTTL || w.refusals != 0 {
 				t.Fail()
 			}
 			return

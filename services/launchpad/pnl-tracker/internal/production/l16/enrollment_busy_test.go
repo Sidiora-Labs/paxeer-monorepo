@@ -187,10 +187,9 @@ func TestEnrollmentBusy(t *testing.T) {
 				if out.Code != http.StatusOK || !called || !strings.Contains(out.Body.String(), summary.SnapshotID) {
 					t.Fatal(out.Code, out.Body.String(), called)
 				}
-				if time.Since(started) < enrollmentLockLimit {
-					t.Fatal("changed enrollment did not wait for its lock limit")
+				if time.Since(started) >= enrollmentLockLimit || output.Len() != 0 {
+					t.Fatal("read waited on owner or logged contention", output.String())
 				}
-				assertEnrollmentLog(t, output, p, method, "WARN")
 			})
 		}
 	})
@@ -218,7 +217,7 @@ func TestEnrollmentBusy(t *testing.T) {
 			})
 		}
 	})
-	t.Run("ReadRequiresLiveAccount", func(t *testing.T) {
+	t.Run("ReadDoesNotRequireWritableEnrollment", func(t *testing.T) {
 		p := resetEnrollmentBusy(t, f, principal)
 		for _, state := range []string{"cancelled", "expired", "other_account"} {
 			t.Run(state, func(t *testing.T) {
@@ -246,13 +245,9 @@ func TestEnrollmentBusy(t *testing.T) {
 				out := httptest.NewRecorder()
 				started := time.Now()
 				handler.ServeHTTP(out, enrollmentRequest(f, http.MethodGet))
-				if out.Code != http.StatusServiceUnavailable || called || out.Body.String() != "portfolio enrollment unavailable\n" {
-					t.Fatal(out.Code, out.Body.String(), called)
+				if out.Code != http.StatusOK || !called || time.Since(started) >= enrollmentLockLimit || output.Len() != 0 {
+					t.Fatal(out.Code, called, output.String())
 				}
-				if time.Since(started) < enrollmentLockLimit {
-					t.Fatal("changed enrollment did not wait for its lock limit")
-				}
-				assertEnrollmentLog(t, output, p, http.MethodGet, "ERROR")
 			})
 		}
 	})
@@ -307,7 +302,7 @@ func TestEnrollmentBusy(t *testing.T) {
 		handler := worker.EnrollmentMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
 		out := httptest.NewRecorder()
 		started := time.Now()
-		handler.ServeHTTP(out, enrollmentRequest(f, http.MethodGet))
+		handler.ServeHTTP(out, enrollmentRequest(f, http.MethodPost))
 		if out.Code != http.StatusServiceUnavailable || called || out.Body.String() != "portfolio enrollment unavailable\n" {
 			t.Fatal(out.Code, out.Body.String(), called)
 		}
@@ -322,7 +317,7 @@ func TestEnrollmentBusy(t *testing.T) {
 		if err := json.Unmarshal([]byte(lines[0]), &entry); err != nil {
 			t.Fatal(err)
 		}
-		if entry["method"] != http.MethodGet || entry["level"] != "ERROR" || entry["err"] != "ERROR: canceling statement due to statement timeout (SQLSTATE 57014)" || len(entry) != 5 {
+		if entry["method"] != http.MethodPost || entry["level"] != "ERROR" || entry["err"] != "ERROR: canceling statement due to statement timeout (SQLSTATE 57014)" || len(entry) != 5 {
 			t.Fatalf("enrollment log fields=%v", entry)
 		}
 		for _, identifier := range []string{p.Wallet, p.AccountID, p.SessionID} {
@@ -331,4 +326,44 @@ func TestEnrollmentBusy(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestFirstReadSchedulesEnrollment(t *testing.T) {
+	f := newLiveOwnerSessionFixture(t)
+	p := f.principalWithProofAge(t, time.Minute)
+	// A recovery cutover blocks guarded enrollment. The ledger remains readable.
+	guard, err := f.admin.Begin(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inventoryRollback(guard)
+	if _, err = guard.Exec(f.ctx, "LOCK TABLE recovery.recovery_control IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(f.ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); f.worker.RunEnrollments(ctx) }()
+	defer func() { cancel(); <-done }()
+	api := l17.Service{Repository: f.worker.repository, Authority: f.identity, TransferHoldings: true, CursorKey: []byte(strings.Repeat("k", 32))}
+	handler := f.worker.EnrollmentMiddleware(http.HandlerFunc(api.PortfolioV3HTTP))
+	out := httptest.NewRecorder()
+	start := time.Now()
+	handler.ServeHTTP(out, enrollmentRequest(f, http.MethodGet))
+	if out.Code != http.StatusOK || time.Since(start) >= time.Second || !strings.Contains(out.Body.String(), p.Wallet) {
+		t.Fatal(out.Code, out.Body.String())
+	}
+	if err = guard.Rollback(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(4 * time.Second); time.Now().Before(deadline); {
+		var live bool
+		if err = f.admin.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM pnl.inventory_l16_live_owners_v1 WHERE wallet=$1 AND session_id=$2)", p.Wallet, p.SessionID).Scan(&live); err != nil {
+			t.Fatal(err)
+		}
+		if live {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("first read was not enrolled after cutover")
 }

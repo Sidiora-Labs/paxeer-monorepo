@@ -89,7 +89,7 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
           {portfolio.loadable.state === 'loading' ? (
             <Skeleton width={surfaceSpacing(45)} height={surfaceSpacing(10)} label="Loading portfolio value" className="max-w-full" />
           ) : pending ? (
-            <p className="text-sm text-text-muted">No portfolio value yet</p>
+            <p role="status" className="text-sm text-text-muted">No portfolio value yet{owner ? ' · Being prepared' : ''}</p>
           ) : amount ? (
             <p data-numeric className="flex items-baseline tabular-nums text-text">
               <MaskedAmount className="inline-flex items-baseline">

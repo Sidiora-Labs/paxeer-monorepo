@@ -8,7 +8,6 @@ import (
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/production/l17"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestLiveWalletSourceLeaseRenewsDuringReplay(t *testing.T) {
@@ -158,8 +157,7 @@ func TestLiveSourceLeaseFenceRejectsChangedAuthority(t *testing.T) {
 	}
 	defer inventoryRollback(writer)
 	_, err = writer.Exec(ctx, `SELECT 1 FROM indexer.indexer_ingest_leases WHERE chain_id=125 AND stream_id=$1 FOR UPDATE NOWAIT`, s.authority.sourceStream)
-	var refused *pgconn.PgError
-	if !errors.As(err, &refused) || refused.Code != "55P03" {
+	if err != nil {
 		t.Fatal(err)
 	}
 }

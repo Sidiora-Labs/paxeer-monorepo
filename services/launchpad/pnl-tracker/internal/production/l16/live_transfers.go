@@ -1081,11 +1081,12 @@ type LiveIdentityAuthority interface {
 }
 
 type LiveTransferWorker struct {
-	Progress   *consumerhealth.State
-	service    *Service
-	repository l17.Repository
-	identity   LiveIdentityAuthority
-	batch      int
+	enrollments enrollmentQueue
+	Progress    *consumerhealth.State
+	service     *Service
+	repository  l17.Repository
+	identity    LiveIdentityAuthority
+	batch       int
 	// freshness bounds the canonical source the worker advances over
 	// (CANONICAL_MAX_LAG_BLOCKS, CANONICAL_STALL_SECONDS).
 	freshness canonicalsource.Config
@@ -1099,7 +1100,7 @@ func NewLiveTransferWorker(service *Service, repository l17.Repository, identity
 	if e != nil {
 		return nil, e
 	}
-	return &LiveTransferWorker{service: service, repository: repository, identity: identity, batch: batch, freshness: freshness}, nil
+	return &LiveTransferWorker{enrollments: enrollmentQueue{wake: make(chan struct{}, 1)}, service: service, repository: repository, identity: identity, batch: batch, freshness: freshness}, nil
 }
 
 type enrollmentBusyError struct {
@@ -1111,6 +1112,10 @@ func (e *enrollmentBusyError) Error() string { return e.cause.Error() }
 func (e *enrollmentBusyError) Unwrap() error { return e.cause }
 
 func (w *LiveTransferWorker) EnqueueOwned(ctx context.Context, p auth.IdentityPrincipal) error {
+	return w.enqueueOwned(ctx, p, time.Time{})
+}
+
+func (w *LiveTransferWorker) enqueueOwned(ctx context.Context, p auth.IdentityPrincipal, requested time.Time) error {
 	now := time.Now().UTC()
 	if e := p.Validate(now); e != nil {
 		return e
@@ -1134,6 +1139,11 @@ func (w *LiveTransferWorker) EnqueueOwned(ctx context.Context, p auth.IdentityPr
 	defer inventoryRollback(tx)
 	if e = a.epochGuard(ctx, tx); e != nil {
 		return e
+	}
+	if !requested.IsZero() {
+		if e = a.reserveEnrollment(ctx, tx, p.Wallet, requested); e != nil {
+			return e
+		}
 	}
 	_, e = tx.Exec(ctx, `INSERT INTO `+a.table("inventory_l16_live_owners_v1")+` (wallet,account_id,session_id,auth_epoch,proof_at,expires_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(wallet) DO UPDATE SET account_id=EXCLUDED.account_id,session_id=EXCLUDED.session_id,auth_epoch=EXCLUDED.auth_epoch,proof_at=EXCLUDED.proof_at,expires_at=EXCLUDED.expires_at,cancelled_at=NULL,updated_at=clock_timestamp()`, p.Wallet, p.AccountID, p.SessionID, p.AuthEpoch, p.ProofAt, p.AccessExpiresAt)
 	if e != nil {
@@ -1159,25 +1169,21 @@ func (w *LiveTransferWorker) EnrollmentMiddleware(next http.Handler) http.Handle
 			http.Error(response, "owner identity required", http.StatusUnauthorized)
 			return
 		}
-		if request.Method != http.MethodGet && request.Method != http.MethodHead && principal.ProofAt.Before(time.Now().Add(-15*time.Minute)) {
-			http.Error(response, "portfolio enrollment unavailable", http.StatusForbidden)
-			return
-		}
-		if e = w.EnqueueOwned(request.Context(), principal); e != nil {
-			var busy *enrollmentBusyError
-			if (request.Method == http.MethodGet || request.Method == http.MethodHead) && errors.As(e, &busy) {
-				a := w.service.authority
-				var live bool
-				readErr := a.pool.QueryRow(request.Context(), `SELECT EXISTS(SELECT 1 FROM `+a.table("inventory_l16_live_owners_v1")+` WHERE wallet=$1 AND account_id=$2 AND cancelled_at IS NULL AND expires_at>clock_timestamp())`, principal.Wallet, principal.AccountID).Scan(&live)
-				if readErr == nil && live {
-					slog.WarnContext(request.Context(), "portfolio enrollment busy", slog.Any("err", e), slog.String("method", request.Method))
-					next.ServeHTTP(response, request)
-					return
-				}
-				if readErr != nil {
-					e = readErr
-				}
+		if request.Method == http.MethodGet || request.Method == http.MethodHead {
+			if e = principal.Validate(time.Now()); e == nil {
+				e = w.identity.CheckStreamSession(request.Context(), principal.StreamPrincipal())
 			}
+			if e == nil {
+				w.enrollments.schedule(principal)
+				next.ServeHTTP(response, request)
+				return
+			}
+		} else if principal.ProofAt.Before(time.Now().Add(-15 * time.Minute)) {
+			e = auth.ErrScopeDenied
+		} else {
+			e = w.EnqueueOwned(request.Context(), principal)
+		}
+		if e != nil {
 			status := http.StatusServiceUnavailable
 			if errors.Is(e, auth.ErrScopeDenied) {
 				status = http.StatusForbidden
@@ -1391,6 +1397,23 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 			}
 			var history liveReplayHistory
 			snapshot, e := w.service.liveContinueObservedTx(bounded, tx, p.Wallet, token, head, seed, &history)
+			// A failed replay otherwise rolls back last_attempt_at and
+			// wins every subsequent batch ahead of unprocessed owners.
+			if selectedWallet == "" && errors.Is(e, ErrBaselineUnavailable) {
+				if _, err := tx.Exec(bounded, `ROLLBACK TO SAVEPOINT live_wallet_fold`); err != nil {
+					return false, err
+				}
+				if _, err := tx.Exec(bounded, `UPDATE inventory_l16_live_owners_v1 SET last_attempt_at=clock_timestamp() WHERE wallet=$1`, p.Wallet); err != nil {
+					return false, err
+				}
+				if err := a.epochGuard(bounded, tx); err != nil {
+					return false, err
+				}
+				if err := tx.Commit(bounded); err != nil {
+					return false, err
+				}
+				return false, e
+			}
 			if errors.Is(e, errLiveEnrollmentPending) {
 				pending = true
 				if _, e = tx.Exec(bounded, `UPDATE inventory_l16_live_owners_v1 SET last_attempt_at=clock_timestamp() WHERE wallet=$1`, p.Wallet); e != nil {

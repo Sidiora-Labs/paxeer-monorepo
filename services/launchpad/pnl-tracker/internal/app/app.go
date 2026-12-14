@@ -1052,6 +1052,15 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 }
 
 func (a *App) startJourneyJobs(ctx context.Context) {
+	go func() {
+		release, err := a.tracker.Acquire()
+		if err != nil {
+			return
+		}
+		defer release()
+		a.journeys.live.RunEnrollments(ctx)
+	}()
+
 	type journeyJob struct {
 		name     string
 		interval time.Duration
