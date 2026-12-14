@@ -1,0 +1,96 @@
+{
+  "version": "accounting-fill-v1",
+  "sourceFillId": "097bd7712dfc55084347e23db18e2e5e1c1a5fe6e2d6f5208223b00c2ab295f4",
+  "position": {
+    "chainId": "125",
+    "height": "52487849",
+    "transactionIndex": "0",
+    "logIndex": "4",
+    "transactionHash": "0xeb1d0114bbb005d5888f193e762d68f29c6fe3a6af55e7b20e7b58dd3c9f830f",
+    "blockHash": "0x129684a4620a164dec4d3d2c41404ece1ae2d6eecb21566de49fe27b4a327f3b"
+  },
+  "actualEmitter": "0x0000000000000000000000000000000000001017",
+  "poolAddress": "0x53111d7742afd8ef5d814646bc812e8c6fc6ddad",
+  "token": {
+    "address": "0xfa2b0306ede61336115b7d396f5f97ed31203797",
+    "decimals": 6
+  },
+  "settlement": {
+    "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+    "decimals": 6
+  },
+  "side": "buy",
+  "tokenAmountRaw": "1600000000000",
+  "usdlAmountRaw": "20000000",
+  "paidInputRaw": "20000000",
+  "feeRaw": "96000",
+  "pricedInputRaw": "20000000",
+  "ammInputAfterFeeRaw": "19904000",
+  "inputDerivationQuality": "exact",
+  "feeDisposition": "distributed_usdl",
+  "attribution": {
+    "transactionSender": "0xad4c2134eb696412d74b9e8fcaf928f8e4c6d254",
+    "routerCaller": "0xad4c2134eb696412d74b9e8fcaf928f8e4c6d254",
+    "trader": "0xad4c2134eb696412d74b9e8fcaf928f8e4c6d254",
+    "payer": "0xad4c2134eb696412d74b9e8fcaf928f8e4c6d254",
+    "recipient": "0xad4c2134eb696412d74b9e8fcaf928f8e4c6d254",
+    "quality": "qualified_calldata",
+    "evidence": [
+      {
+        "kind": "router-calldata",
+        "artifactSHA256": "f78dc2cab621863dcb9756927e8170944f9fa5edb7408d62acb66beeab409ba0",
+        "artifactId": "0xeb1d0114bbb005d5888f193e762d68f29c6fe3a6af55e7b20e7b58dd3c9f830f",
+        "logIndex": null
+      },
+      {
+        "kind": "input-transfer",
+        "artifactSHA256": "7aee74fbacda3917bf9b99f6d824a184af915cd8a64e416b6f6cb9461317715e",
+        "artifactId": "0xeb1d0114bbb005d5888f193e762d68f29c6fe3a6af55e7b20e7b58dd3c9f830f",
+        "logIndex": "0"
+      },
+      {
+        "kind": "output-transfer",
+        "artifactSHA256": "7aee74fbacda3917bf9b99f6d824a184af915cd8a64e416b6f6cb9461317715e",
+        "artifactId": "0xeb1d0114bbb005d5888f193e762d68f29c6fe3a6af55e7b20e7b58dd3c9f830f",
+        "logIndex": "1"
+      }
+    ]
+  },
+  "execution": {
+    "quality": "qualified_execution",
+    "feeBPS": null,
+    "configDigest": "484ac5f0c6bdff793a6f3a88ddda0dcd0265bfe8eea0494d21fe52e8ed9aa630",
+    "preTransactionStateDigest": "7b530c15fcb88a7ede609abfa77b117d2bd579fda4b55092e004dd5ff6f026bf",
+    "replayEvidenceDigest": "55ab02656808fbbd6f487e0ba3ee0c9c7e8d92ad0fdd6fdc7f87e9a8606d5de8",
+    "opticalImplementation": null,
+    "evidence": [
+      {
+        "kind": "native-buy-swap",
+        "artifactSHA256": "7aee74fbacda3917bf9b99f6d824a184af915cd8a64e416b6f6cb9461317715e",
+        "artifactId": "0xeb1d0114bbb005d5888f193e762d68f29c6fe3a6af55e7b20e7b58dd3c9f830f",
+        "logIndex": "4"
+      },
+      {
+        "kind": "input-transfer",
+        "artifactSHA256": "7aee74fbacda3917bf9b99f6d824a184af915cd8a64e416b6f6cb9461317715e",
+        "artifactId": "0xeb1d0114bbb005d5888f193e762d68f29c6fe3a6af55e7b20e7b58dd3c9f830f",
+        "logIndex": "0"
+      },
+      {
+        "kind": "fee-recorded",
+        "artifactSHA256": "7aee74fbacda3917bf9b99f6d824a184af915cd8a64e416b6f6cb9461317715e",
+        "artifactId": "0xeb1d0114bbb005d5888f193e762d68f29c6fe3a6af55e7b20e7b58dd3c9f830f",
+        "logIndex": "3"
+      }
+    ]
+  },
+  "provenance": {
+    "deploymentId": "fixture",
+    "abiRevision": "e0abaa574844bdad260f46c071efad0f9fa40d9ea1cd9f6b346b1b153419cbc0",
+    "emitterCodeEpoch": "fixture",
+    "poolCodeEpoch": "fixture",
+    "receiptSHA256": "7aee74fbacda3917bf9b99f6d824a184af915cd8a64e416b6f6cb9461317715e",
+    "headerSHA256": "b1a099ebb968d08b264bf51408f45e2f26591516e0ecb5d140a20359567c4b2e"
+  },
+  "blockTimestampSeconds": "1797263949"
+}

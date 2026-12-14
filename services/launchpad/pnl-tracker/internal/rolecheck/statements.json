@@ -6474,7 +6474,7 @@
       "f.payload",
       "payload"
     ],
-    "sha256": "993ec719109b4b6befe8d1c7c8a76680b01b08db94be6a6027d276b507bf318b"
+    "sha256": "5fb9b3d0baf5ada01f464877ba654bc9adb0bbc7894fed88196a15e922a9b432"
   },
   {
     "id": "internal/store/cards.go:Store.GetCard:1",

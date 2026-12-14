@@ -495,24 +495,50 @@ func (s *ProductionService) CashbackRunOnce(ctx context.Context) error {
 			return l18.ErrInvalid
 		}
 	}
-	rows, e := s.pool.Query(ctx, `SELECT payload->'attribution'->>'trader',payload->'position'->>'transactionHash',payload->'position'->>'logIndex' FROM indexer.indexer_accounting_fills_v1 f WHERE (payload->'position'->>'height')::numeric BETWEEN $1::numeric AND $2::numeric AND payload->'attribution'->>'trader' IS NOT NULL AND payload->'attribution'->>'quality' IN ('exact_receipt','qualified_calldata') AND payload->'provenance'->>'deploymentId'=$3 AND NOT EXISTS(SELECT 1 FROM pnl.l18_awards a WHERE a.program=$4 AND a.version=$5 AND a.kind='cashback' AND a.provenance='125:'||(f.payload->'position'->>'transactionHash')||':'||(f.payload->'position'->>'logIndex')) ORDER BY (payload->'position'->>'height')::numeric,(payload->'position'->>'transactionIndex')::numeric,(payload->'position'->>'logIndex')::numeric LIMIT 32`, strconv.FormatUint(start, 10), strconv.FormatUint(end, 10), program.DeploymentID, s.campaign, s.version)
+	// Count deferred buys before limiting the batch. Even a full page of
+	// historical incomplete fills must leave all 32 award slots available.
+	rows, e := s.pool.Query(ctx, `WITH candidates AS (
+ SELECT payload,
+   (payload->>'side'='buy'
+    AND payload->>'inputDerivationQuality' IN ('receipt_incomplete','abi_unqualified','legacy_unavailable')
+    AND payload->>'pricedInputRaw' IS NULL AND payload->>'ammInputAfterFeeRaw' IS NULL) IS TRUE AS unpriced
+ FROM indexer.indexer_accounting_fills_v1 f
+ WHERE (payload->'position'->>'height')::numeric BETWEEN $1::numeric AND $2::numeric
+ AND payload->'attribution'->>'trader' IS NOT NULL
+ AND payload->'attribution'->>'quality' IN ('exact_receipt','qualified_calldata')
+ AND payload->'provenance'->>'deploymentId'=$3
+ AND NOT EXISTS(SELECT 1 FROM pnl.l18_awards a WHERE a.program=$4 AND a.version=$5
+   AND a.kind='cashback' AND a.provenance='125:'||(f.payload->'position'->>'transactionHash')||':'||(f.payload->'position'->>'logIndex'))
+)
+SELECT payload->'attribution'->>'trader',payload->'position'->>'transactionHash',payload->'position'->>'logIndex',
+ unpriced, count(*) FILTER (WHERE unpriced) OVER ()
+FROM candidates
+ORDER BY unpriced,(payload->'position'->>'height')::numeric,(payload->'position'->>'transactionIndex')::numeric,(payload->'position'->>'logIndex')::numeric
+LIMIT 32`, strconv.FormatUint(start, 10), strconv.FormatUint(end, 10), program.DeploymentID, s.campaign, s.version)
 	if e != nil {
 		return e
 	}
 	type source struct{ Wallet, Transaction, Log string }
+	var skipped int64
 	sources := []source{}
 	for rows.Next() {
 		var item source
-		if e = rows.Scan(&item.Wallet, &item.Transaction, &item.Log); e != nil {
+		var unpriced bool
+		if e = rows.Scan(&item.Wallet, &item.Transaction, &item.Log, &unpriced, &skipped); e != nil {
 			rows.Close()
 			return e
 		}
-		sources = append(sources, item)
+		if !unpriced {
+			sources = append(sources, item)
+		}
 	}
 	e = rows.Err()
 	rows.Close()
 	if e != nil {
 		return e
+	}
+	if skipped > 0 {
+		slog.InfoContext(ctx, "cashback deferred unpriced buys", "campaign", s.campaign, "version", s.version, "skipped", skipped)
 	}
 	for _, item := range sources {
 		if _, e = s.Cashback(ctx, l18.Actor{Wallet: item.Wallet}, "125:"+item.Transaction+":"+item.Log); e != nil {

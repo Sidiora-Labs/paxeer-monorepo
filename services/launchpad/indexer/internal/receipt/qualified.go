@@ -515,7 +515,8 @@ func makeFill(ctx context.Context, a Qualification, b Bundle, env *decode.Decode
 		f.USDLAmountRaw = output
 		f.FeeDisposition = "retained_token_reserve"
 	}
-	if execution.Quality != valueUnavailable && execution.OpticalImplementation != nil && *execution.OpticalImplementation == strings.ToLower((common.Address{}).Hex()) {
+	noHook := execution.OpticalImplementation != nil && *execution.OpticalImplementation == strings.ToLower((common.Address{}).Hex())
+	if execution.Quality != valueUnavailable && (noHook || hasNativeBuyEvidence(f)) {
 		paid, pe := accounting.Uint(input)
 		feeValue, fe := accounting.Uint(fee)
 		if pe != nil || fe != nil || paid.Cmp(feeValue) < 0 {

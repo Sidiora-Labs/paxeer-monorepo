@@ -1649,6 +1649,12 @@ func (a *RPCQualification) ExecutionPolicy(ctx context.Context, b Bundle, index 
 	if err := a.ValidateReceipt(ctx, b); err != nil {
 		return unavailable, err
 	}
+	return a.validatedExecutionPolicy(ctx, b, index)
+}
+
+func (a *RPCQualification) validatedExecutionPolicy(ctx context.Context, b Bundle, index uint32) (accounting.ExecutionPolicy, error) {
+	unavailable := accounting.ExecutionPolicy{Quality: valueUnavailable, Evidence: []accounting.EvidenceRef{}}
+	var swap *types.Log
 	var selected *decode.DecodedEnvelope
 	fills := 0
 	for _, l := range b.Receipt.Logs {
@@ -1664,13 +1670,20 @@ func (a *RPCQualification) ExecutionPolicy(ctx context.Context, b Bundle, index 
 			}
 			if lIndexUint32 == index {
 				selected = env
+				swap = l
 			}
 		}
 	}
 	if selected == nil {
 		return unavailable, ErrQualification
 	}
-	if b.Receipt.TransactionIndex != 0 || fills != 1 || b.Header.Number.Sign() == 0 {
+	if fills != 1 || b.Header.Number.Sign() == 0 {
+		return unavailable, nil
+	}
+	if policy, ok := a.nativeBuyPolicy(b, selected, swap); ok {
+		return policy, nil
+	}
+	if b.Receipt.TransactionIndex != 0 {
 		return unavailable, nil
 	}
 	data := b.Transaction.Data()
