@@ -443,7 +443,8 @@ export function chartWidgetLook(palette: ChartPalette, margins?: ChartPaneMargin
       ...NO_DEFAULT_STUDIES,
     ],
     enabled_features: [
-      'iframe_loading_same_origin',
+      // Write the frame document directly, without a preceding blank page request.
+      'iframe_loading_compatibility_mode',
       'move_logo_to_main_pane',
       'hide_left_toolbar_by_default',
       'timeframes_toolbar',
@@ -1038,7 +1039,7 @@ export default function TvChart({
       };
       // CL v28 inserts the frame synchronously, then bridges innerWindowLoad to
       // widgetReady. Subscribe on the loaded document too if that bridge missed
-      // its one-shot event. The initial sameorigin.html has no widgetReady.
+      // its one-shot event.
       onFrameLoad = () => {
         if (!active || chartReadyRef.current) return;
         const target = frame?.contentWindow as (Window & {

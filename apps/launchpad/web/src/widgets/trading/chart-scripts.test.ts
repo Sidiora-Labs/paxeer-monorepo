@@ -7,9 +7,14 @@ import { CHART_UDF_ROUTES } from './udf-datafeed';
 
 const pool = '0x' + 'ab'.repeat(20);
 
-function boot(saved = {}, staged = false) {
+function boot(saved = {}, staged = false, atomic = false) {
   let placed = () => {};
-  const canvas = { hasAttribute: () => true, closest: () => staged, dataset: {}, style: {} } as unknown as ChartCanvas;
+  const frame = {};
+  const staging = { querySelector: () => frame, remove: vi.fn() };
+  const moveBefore = atomic ? vi.fn() : undefined;
+  const canvas = {
+    moveBefore, isConnected: true, hasAttribute: () => true, closest: () => staged, dataset: {}, style: {},
+  } as unknown as ChartCanvas;
   const ready = vi.fn();
   const widget = vi.fn(function (options) {
     options.datafeed.onReady(ready);
@@ -22,7 +27,8 @@ function boot(saved = {}, staged = false) {
     document: {
       currentScript: { previousElementSibling: canvas },
       documentElement: { getAttribute: () => 'dark' },
-      createElement: () => ({ remove() {} }),
+      createElement: (tag: string) => tag === 'div' ? staging : { remove() {} },
+      body: { appendChild: vi.fn() },
     },
     window: { TradingView: { widget } },
     location: { origin: 'https://localhost' },
@@ -36,8 +42,27 @@ function boot(saved = {}, staged = false) {
   };
   runInNewContext(code, environment);
   runInNewContext(code, environment);
-  return { widget, canvas, ready, opening: canvas.opening!, place() { staged = false; placed(); } };
+  return { widget, canvas, ready, frame, staging, moveBefore, opening: canvas.opening!, place() { staged = false; placed(); } };
 }
+
+it('starts while staged and moves the same frame once when the browser preserves navigation', () => {
+  const { widget, place, frame, staging, moveBefore } = boot({}, true, true);
+  expect(widget.mock.calls[0][0].container).toBe(staging);
+  expect(moveBefore).not.toHaveBeenCalled();
+  place();
+  place();
+  expect(moveBefore).toHaveBeenCalledExactlyOnceWith(frame, null);
+  expect(staging.remove).toHaveBeenCalledOnce();
+  expect(widget).toHaveBeenCalledOnce();
+});
+
+it('removes a pending frame on cancellation without moving it into the route', () => {
+  const { opening, staging, moveBefore, place } = boot({}, true, true);
+  opening.cancel();
+  place();
+  expect(staging.remove).toHaveBeenCalledOnce();
+  expect(moveBefore).not.toHaveBeenCalled();
+});
 
 it('waits for the root shell to move the host before navigating its only frame', () => {
   const { canvas, widget, place, opening } = boot({}, true);

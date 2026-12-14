@@ -57,6 +57,7 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   const queue: (() => void)[] = [];
   const documents = new Map<string, unknown>();
   const script = document.createElement('script');
+  let staging: HTMLDivElement | undefined;
   let placement: MutationObserver | undefined;
   const opening: ChartOpening = {
     interval,
@@ -80,6 +81,7 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
     cancel() {
       cancelled = true;
       placement?.disconnect();
+      staging?.remove();
       queue.length = 0;
       documents.clear();
       script.remove();
@@ -129,24 +131,40 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   }]));
 
   function mount() {
-    if (cancelled || host.opening !== opening || opening.widget || !window.TradingView) return;
-    // The root shell may stage even a synchronous layout under [hidden].
-    // Moving an iframe while its document loads cancels that navigation.
-    if (host.closest('[hidden]')) {
-      if (!placement) {
-        placement = new MutationObserver(mount);
-        placement.observe(document, { subtree: true, childList: true, attributeFilter: ['hidden'] });
-      }
+    if (cancelled || host.opening !== opening || !window.TradingView) return;
+    // The root shell moves a hidden segment on reveal. A normal DOM move
+    // reloads an iframe, so only start outside that segment with moveBefore.
+    const target = host as ChartCanvas & { moveBefore?: (node: Node, child: Node | null) => void };
+    if (!host.isConnected) {
+      opening.cancel();
       return;
     }
-    placement?.disconnect();
-    const restore = prepare(host);
+    if (host.closest('[hidden]')) {
+      if (placement) return;
+      placement = new MutationObserver(mount);
+      placement.observe(document, { subtree: true, childList: true, attributeFilter: ['hidden'] });
+      if (!target.moveBefore) return;
+      staging = document.createElement('div');
+      staging.hidden = true;
+      document.body.appendChild(staging);
+    } else {
+      placement?.disconnect();
+      if (staging) {
+        const frame = staging.querySelector('iframe');
+        if (frame) target.moveBefore?.(frame, null);
+        staging.remove();
+        staging = undefined;
+      }
+    }
+    if (opening.widget) return;
+    const container = staging ?? host;
+    const restore = prepare(container);
     try {
       const mode = document.documentElement.getAttribute('data-color-mode');
       const light = mode === 'light' || (mode === 'device' && matchMedia('(prefers-color-scheme: light)').matches);
       opening.widget = new window.TradingView.widget({
         ...options.look,
-        container: host, datafeed, symbol: 'incipio', interval,
+        container, datafeed, symbol: 'incipio', interval,
         custom_formatters: { priceFormatterFactory: (info: unknown) => ({
           format: (value: number) => feed?.formatter(info).format(value) ??
             opening.seed?.labels?.[value] ?? '$' + value.toPrecision(5),
