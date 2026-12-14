@@ -227,9 +227,12 @@ function FundingQRCode(props: { value: string; label: string }) {
   return createElement(Suspense, { fallback: createElement('p', { role: 'status' }, 'Preparing funding QR code…') }, createElement(QRCode, props));
 }
 
-// preflightIdentity commits the complete release list and the reviewed
-// BeaconProxy runtime together. A matching router alone proves neither.
-const poolRuntime = '0xbddb7d6cdac7937bd7cd40a0876b7430bcae1f26275a62d8c75208685e3e7ed0';
+// Go commits the catalogue and reviewed pool runtime together. Native pools
+// share the factory surface runtime (see PreflightEngine.poolState).
+const reviewedPoolRuntimes = [
+  CORE_DEPLOYMENT.roleIdentity.factory.stagedRuntimeHash,
+  '0xbddb7d6cdac7937bd7cd40a0876b7430bcae1f26275a62d8c75208685e3e7ed0', // BeaconProxy
+] as const;
 async function attestsCallerPayment({ serialExport: { revision } }: AuthorityEnvelope) {
   const released = (id: string) => catalog.released.some(entry =>
     entry.id === id && entry.deploymentVersion === revision.deploymentVersion);
@@ -241,7 +244,8 @@ async function attestsCallerPayment({ serialExport: { revision } }: AuthorityEnv
     'swapTokenForToken(address,address,uint256,uint256,uint256)',
     'createMarket(string,string,uint8,address)',
   ].every(signature => signatures.includes(signature))) return false;
-  return revision.capabilitySha256 === await sha({ catalog, poolRuntime });
+  const commitments = await Promise.all(reviewedPoolRuntimes.map(poolRuntime => sha({ catalog, poolRuntime })));
+  return commitments.includes(revision.capabilitySha256);
 }
 
 export async function loadRuntimeAuthority(signal: AbortSignal, privateFixtureProfile?: PrivateFixtureAuthorityProfileV1): Promise<RuntimeAuthority> {

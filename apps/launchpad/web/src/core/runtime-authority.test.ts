@@ -145,7 +145,13 @@ test('authority_keeps_its_identity_while_the_content_is_unchanged', async () => 
 test('requires both the released deployment and the active Go catalogue digest', async () => {
   const version = 'paxeer125-v7.1.0';
   const digest = '634e7b092df7a0c1ee255d35f96ce306e4075502d25b2b32881507585c61edf3';
+  const nativeDigest = '29b28cc7b1fec5b19fb16a280d64909099d2f1f86867832c029f46207bb61442';
+  const previousDigest = '4897bc9d06cdc2ccd1860d0e95d15e8d5dfb9070aa32aedd572cbee88fbf9d30';
   for (const [deploymentVersion, capabilitySha256, expected] of [
+    [version, nativeDigest, true],
+    [version, previousDigest, false],
+    ['paxeer125-v6.12.0', nativeDigest, false],
+    ['paxeer125-v6.12.0', previousDigest, false],
     [version, digest, true],
     [version, 'a'.repeat(64), false],
     ['paxeer125-v6.12.0', digest, false],
