@@ -1,0 +1,94 @@
+import { existsSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { expect, it, vi } from 'vitest';
+import { chartEntry, chartLibraryPath } from './chart-scripts';
+import { openingScript, type ChartCanvas, type ChartSeed } from './chart-opening';
+import { CHART_UDF_ROUTES } from './udf-datafeed';
+
+const pool = '0x' + 'ab'.repeat(20);
+
+function boot(saved = {}, staged = false) {
+  let placed = () => {};
+  const canvas = { hasAttribute: () => true, closest: () => staged, dataset: {}, style: {} } as unknown as ChartCanvas;
+  const ready = vi.fn();
+  const widget = vi.fn(function (options) {
+    options.datafeed.onReady(ready);
+  });
+  const code = openingScript({
+    entry: chartEntry, path: chartLibraryPath, key: 'settings', intervals: ['1', '5', '1D'],
+    look: {}, frames: [],
+  }, () => () => {});
+  const environment = {
+    document: {
+      currentScript: { previousElementSibling: canvas },
+      documentElement: { getAttribute: () => 'dark' },
+      createElement: () => ({ remove() {} }),
+    },
+    window: { TradingView: { widget } },
+    location: { origin: 'https://localhost' },
+    localStorage: { getItem: () => JSON.stringify(saved) },
+    Response, setTimeout,
+    MutationObserver: class {
+      constructor(callback: () => void) { placed = callback; }
+      observe() {}
+      disconnect() {}
+    },
+  };
+  runInNewContext(code, environment);
+  runInNewContext(code, environment);
+  return { widget, canvas, ready, opening: canvas.opening!, place() { staged = false; placed(); } };
+}
+
+it('waits for the root shell to move the host before navigating its only frame', () => {
+  const { canvas, widget, place, opening } = boot({}, true);
+  expect(widget).not.toHaveBeenCalled();
+  place();
+  place();
+  expect(widget).toHaveBeenCalledTimes(1);
+  expect(widget.mock.calls[0][0].container).toBe(canvas);
+  opening.cancel();
+});
+
+it('opens one frame before identity and hands each document to the saved interval once', async () => {
+  expect(existsSync(new URL('../../../public' + chartEntry, import.meta.url))).toBe(true);
+  const { widget, canvas, ready, opening } = boot({ interval: '1D', mode: 'mcap' });
+  expect(widget).toHaveBeenCalledTimes(1);
+  expect(widget).toHaveBeenCalledWith(expect.objectContaining({ container: canvas, interval: '1D' }));
+  const path = CHART_UDF_ROUTES.symbols + '?symbol=' + pool;
+  opening.receive({ interval: '1D', pool, now: 1, documents: [[path, { pool }]] });
+  expect(ready).not.toHaveBeenCalled();
+  const onReady = vi.fn(callback => callback());
+  opening.attach({ onReady } as unknown as Parameters<typeof opening.attach>[0]);
+  expect(ready).toHaveBeenCalledTimes(1);
+  const signal = new AbortController().signal;
+  const url = new URL(path, 'https://localhost');
+  expect(opening.take(new URL(path + '0', url), signal)).toBeUndefined();
+  expect(await (await opening.take(url, signal))?.json()).toEqual({ pool });
+  expect(opening.take(url, signal)).toBeUndefined();
+  opening.cancel();
+  expect(canvas.opening).toBeUndefined();
+});
+
+it('answers the first bars even if panels never settle and the market never attaches', async () => {
+  const { canvas, widget, ready, opening } = boot();
+  const datafeed = widget.mock.calls[0][0].datafeed;
+  const bars = [{ time: 1000, open: 2, high: 4, low: 2, close: 3, volume: 1 }];
+  const result = vi.fn();
+  datafeed.getBars({}, '5', { firstDataRequest: true, to: 2 }, result);
+  expect(result).not.toHaveBeenCalled();
+  opening.receive({
+    interval: '5', pool, now: 1, documents: [], bars,
+    config: { supported_resolutions: [], supports_marks: false, supports_timescale_marks: false,
+      supports_time: true, exchanges: [], symbols_types: [] },
+    info: { ticker: pool } as ChartSeed['info'],
+  });
+  await vi.waitFor(() => expect(result).toHaveBeenCalledWith(bars, { noData: false }));
+  const earlier = vi.fn();
+  datafeed.getBars({}, '5', { firstDataRequest: false, to: 1 }, earlier);
+  await vi.waitFor(() => expect(earlier).toHaveBeenCalledWith([], { noData: true }));
+  expect(ready).toHaveBeenCalledTimes(1);
+  expect(canvas.style.visibility).toBe('visible');
+  expect(widget.mock.calls[0][0].container).toBe(canvas);
+  expect(widget).toHaveBeenCalledTimes(1);
+  opening.cancel();
+});
