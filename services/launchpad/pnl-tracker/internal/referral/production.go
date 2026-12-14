@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/production/l18"
@@ -27,6 +28,7 @@ type ProductionService struct {
 	authority         *l18.CanonicalAuthority
 	attribution       *l18.Attribution
 	campaign, version string
+	lastDeferred      atomic.Int64
 }
 
 func NewProductionService(pool *pgxpool.Pool, ledger *l18.Ledger, authority *l18.CanonicalAuthority, attribution *l18.Attribution, campaign, version string) (*ProductionService, error) {
@@ -42,7 +44,12 @@ func NewProductionService(pool *pgxpool.Pool, ledger *l18.Ledger, authority *l18
 	if _, e := authority.Program(campaign, version); e != nil {
 		return nil, e
 	}
-	return &ProductionService{pool, ledger, authority, attribution, campaign, version}, nil
+	s := &ProductionService{
+		pool: pool, ledger: ledger, authority: authority, attribution: attribution,
+		campaign: campaign, version: version,
+	}
+	s.lastDeferred.Store(-1) // The first count is reportable even when zero.
+	return s, nil
 }
 func (s *ProductionService) IssueClick(ctx context.Context, actor l18.Actor, consent bool, code, nonce string) (string, error) {
 	raw, e := s.attribution.ClickCode(ctx, actor.Wallet, nonce, code, consent)
@@ -537,7 +544,7 @@ LIMIT 32`, strconv.FormatUint(start, 10), strconv.FormatUint(end, 10), program.D
 	if e != nil {
 		return e
 	}
-	if skipped > 0 {
+	if s.lastDeferred.Swap(skipped) != skipped {
 		slog.InfoContext(ctx, "cashback deferred unpriced buys", "campaign", s.campaign, "version", s.version, "skipped", skipped)
 	}
 	for _, item := range sources {

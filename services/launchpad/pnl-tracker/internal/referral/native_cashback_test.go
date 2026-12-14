@@ -42,7 +42,7 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	insert := func(f accounting.FillV1, height uint64, unpriced bool) string {
+	insert := func(t *testing.T, f accounting.FillV1, height uint64, unpriced bool) string {
 		t.Helper()
 		var header struct {
 			Hash      string
@@ -82,16 +82,17 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	defer slog.SetDefault(previous)
-	run := func(n int) {
+	run := func(t *testing.T, n, wantLines int) {
 		t.Helper()
 		logs.Reset()
 		if err := s.CashbackRunOnce(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if strings.Count(logs.String(), "cashback deferred unpriced buys") != 1 || !strings.Contains(logs.String(), fmt.Sprintf("skipped=%d\n", n)) {
-			t.Fatal(logs.String())
+		lines := strings.Count(logs.String(), "cashback deferred unpriced buys")
+		if lines != wantLines || (lines > 0 && !strings.Contains(logs.String(), fmt.Sprintf("skipped=%d\n", n))) {
+			t.Fatalf("deferred %d, want %d lines, got %q", n, wantLines, logs.String())
 		}
-		t.Logf("deferred %d", n)
+		t.Logf("deferred %d, logged %d lines", n, lines)
 	}
 	check := func(id, amount string) {
 		t.Helper()
@@ -101,25 +102,41 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 		}
 		t.Logf("eligible %s", award.EligibleRaw)
 	}
-	old := insert(five, 1, true)
-	first := insert(five, 2, false)
-	second := insert(twenty, 3, false)
-	run(1)
+	run(t, 0, 1)
+	run(t, 0, 0)
+	old := insert(t, five, 1, true)
+	first := insert(t, five, 2, false)
+	second := insert(t, twenty, 3, false)
+	run(t, 1, 1)
 	check(first, "49710")
 	check(second, "199040")
 	if _, err := s.ledger.Liability(ctx, old); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("unpriced buy: %v", err)
 	}
 
+	next := uint64(4)
+	deferBuy := func(t *testing.T) {
+		t.Helper()
+		insert(t, five, next, true)
+		next++
+	}
+	t.Run("log only changes in deferred count", func(t *testing.T) {
+		deferBuy(t)
+		run(t, 2, 1)
+		run(t, 2, 0)
+		deferBuy(t)
+		run(t, 3, 1)
+	})
+
 	// More old rows than the award limit must not starve the next buy.
-	for i := 4; i <= 35; i++ {
-		insert(five, uint64(i), true)
+	for next <= 35 {
+		deferBuy(t)
 	}
 	five.Position.TransactionHash = fmt.Sprintf("0x%064x", 36)
-	later := insert(five, 36, false)
-	run(33)
+	later := insert(t, five, 36, false)
+	run(t, 33, 1)
 	check(later, "49710")
-	run(33)
+	run(t, 33, 0)
 
 	// A source above the checkpoint also returns ErrUnavailable. It must
 	// still fail the pass, even when there are other incomplete buys.
@@ -131,7 +148,7 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 		t.Fatal(err)
 	}
 	five.Position.TransactionHash = fmt.Sprintf("0x%064x", uint64(latest)+100)
-	insert(five, uint64(latest), false)
+	insert(t, five, uint64(latest), false)
 	if err := s.CashbackRunOnce(ctx); !errors.Is(err, l18.ErrUnavailable) {
 		t.Fatalf("checkpoint error: %v", err)
 	}
