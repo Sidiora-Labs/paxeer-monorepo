@@ -33,20 +33,38 @@
   }
 }
 
-/*
- * Edges of the create form. Cards, the information card, the two-way choice and the option cards carry
- * a 1 px hairline in the low-contrast surface role; the chosen option card's edge takes the accent.
- * Fields keep their own edge and take the smaller radius used inside a card.
- */
-[data-create-text] :is([data-create-card], [data-create-info], [data-create-two-way], [data-create-option], [data-create-preview-frame='reference']) {
+[data-create-text] :is([data-create-card], [data-create-info], [data-create-preview-frame='reference']) {
   border: var(--sl-edge-width) solid var(--sl-surface-3);
 }
-[data-create-text] [data-create-option][aria-checked='true'] {
-  border-color: var(--sl-accent);
+
+[data-create-card] label {
+  font-size: var(--sl-text-base);
+  line-height: var(--sl-leading-base);
 }
-[data-create-text] [data-create-card] .sl-field {
-  border-radius: var(--sl-radius-xs);
-}
-[data-create-text] [data-create-card] .sl-field textarea {
+
+[data-create-card] .sl-field textarea {
   min-height: calc(var(--sl-space) * 20) !important;
+}
+
+/* The preview inherits list-card truncation, but has room to grow vertically. */
+[data-create-preview-frame] .truncate {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+[data-create-fees] .sl-hairline {
+  min-height: var(--sl-control-height-sm);
+  gap: 0 var(--sl-space);
+  border: none;
+}
+
+[data-create-fees] dt {
+  flex: 1 1 auto;
+}
+
+[data-create-fees] dd {
+  direction: ltr;
+  white-space: nowrap;
+  font-weight: var(--sl-weight-semibold);
 }

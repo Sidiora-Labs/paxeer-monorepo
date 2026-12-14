@@ -26,7 +26,7 @@ import {
   type PublicClient,
   type WalletClient,
 } from 'viem';
-import { ExternalLink, Eye, Rocket } from 'lucide-react';
+import { ArrowRight, ExternalLink, Eye, Rocket } from 'lucide-react';
 import { useReadOpticalRegistryGetAllOpticals } from '@/core/network/contracts';
 import { useRuntimeAuthority } from '@/core/runtime-authority';
 import {
@@ -1190,7 +1190,7 @@ export default function CreateWizard() {
                 {a.purchaseState === 'failed' ? (
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="md"
                     disabled={state.busy}
                     onClick={() =>
                       void perform(() => controller!.skipPurchase(a.intentId))
@@ -1301,20 +1301,21 @@ export default function CreateWizard() {
   const showProgress = Boolean(attempt || reviewed || lastRead || state.busy || state.approvalStage);
 
   return (
-    <div data-create-text className="@container/create mx-auto w-full max-w-content-narrow-max-width px-4 py-4 pb-[var(--sl-create-action-clearance)] md:pb-4 lg:px-6">
+    <div data-create-text className="@container/create mx-auto w-full max-w-4xl px-4 py-4 lg:px-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
           {/* The chain link sits under the title as a quiet text link, so it never shares a line with the preview heading beside it. */}
           <div className="flex flex-col items-start gap-1">
-            <h1 className="text-md font-bold text-text">Create new coin</h1>
+            <h1 className="text-md font-semibold text-text">Create new coin</h1>
             {/* Keeps its text line on phones; the hit area gives it the 44 px touch target. */}
             <Link
               prefetch={false}
               href="/create/chain"
               data-keeps-size
-              className="sl-hit-area rounded-sm text-sm font-medium text-text-muted hover:text-text hover:underline"
+              className="sl-hit-area inline-flex items-center gap-1 rounded-sm text-sm font-medium text-text-muted hover:text-text hover:underline"
             >
-              Launch a chain and token
+              Launch a chain and token instead
+              <ArrowRight aria-hidden="true" className="size-icon-md rtl:rotate-180" />
             </Link>
           </div>
 
@@ -1336,10 +1337,10 @@ export default function CreateWizard() {
                     onClear={() => stage(null)}
                     remembered={draft.stagedMedia ?? null}
                     disabled={locked}
-                    footer={<MediaRuleLegend className="truncate" />}
+                    footer={<MediaRuleLegend />}
                   />
                   {visibleErrors.stagedMedia ? (
-                    <p role="alert" className="text-xs text-danger">
+                    <p role="alert" className="text-sm text-danger">
                       {visibleErrors.stagedMedia}
                     </p>
                   ) : null}
@@ -1376,6 +1377,7 @@ export default function CreateWizard() {
                   : 'Your coin and first buy go through together. If either fails, both are cancelled.'}
                 inputProps={{
                   value: firstBuy,
+                  dir: 'ltr',
                   inputMode: 'decimal',
                   disabled: locked,
                   placeholder: '0.00',
@@ -1404,8 +1406,11 @@ export default function CreateWizard() {
               />
             ) : null}
             {read?.order?.buy && draft && !attempt ? (
-              <p className="text-xs text-text-muted">
-                Minimum received at 1% slippage: {formatTokenAmount(buyMinimum(read.order.buy), 6, { compact: false, maxFraction: 6 })} {displayCoinText(draft.symbol, undefined)}
+              <p className="text-sm text-text-muted">
+                Minimum received at 1% slippage:{' '}
+                <bdi dir="ltr" className="whitespace-nowrap font-semibold tabular-nums text-text">
+                  {formatTokenAmount(buyMinimum(read.order.buy), 6, { compact: false, maxFraction: 6 })} {displayCoinText(draft.symbol, undefined)}
+                </bdi>
               </p>
             ) : null}
             <FeeSummary
@@ -1419,7 +1424,7 @@ export default function CreateWizard() {
                 connected && formComplete && !attempt ? (
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="md"
                     disabled={state.busy}
                     onClick={() =>
                       void perform(async () => {
@@ -1434,10 +1439,10 @@ export default function CreateWizard() {
               }
             />
             {!address ? (
-              <NoticeBar tone="info" announce wrap>
+              <p role="status" className="text-sm text-text-muted">
                 You can fill in everything now. A wallet is only needed when you
                 create.
-              </NoticeBar>
+              </p>
             ) : chainId !== 125 ? (
               <NoticeBar tone="warning" announce wrap>
                 Your wallet is on the wrong network. Switch to Paxeer to create.
@@ -1461,15 +1466,14 @@ export default function CreateWizard() {
               {preview(false)}
             </DisclosureRow>
             {action ? (
-              <div data-create-action className="sl-floating sl-floating-opaque fixed inset-x-4 bottom-[calc(var(--sl-bottom-nav-height)+env(safe-area-inset-bottom)+var(--sl-space-2))] z-[var(--sl-z-sticky)] flex flex-col gap-2 rounded-lg p-3 md:static md:bg-transparent md:p-0">
-                <p className="flex flex-wrap justify-between gap-2 text-xs text-text-muted md:hidden"><span>Creation fee: {formatUsdl(read?.cost.protocolFeeRaw ?? '1000000')}</span><span>{read ? `${formatTokenAmount(read.cost.gasEstimatePaxRaw, 18, { maxFraction: 6, compact: false })} PAX gas` : 'Plus network fee in PAX'}</span>{draft?.firstBuyRaw !== '0' ? <span>First buy: {formatUsdl(draft?.firstBuyRaw ?? '0')}</span> : null}</p>
+              <div data-create-action className="flex flex-col gap-2">
                 <Button
                   variant="primary"
-                  size="lg"
+                  size="md"
                   icon={<Rocket />}
-                  className="disabled:bg-accent disabled:text-on-accent disabled:opacity-60"
+                  className="font-semibold disabled:bg-accent disabled:text-on-accent disabled:opacity-60 [&>span]:whitespace-normal"
                   disabled={action.disabled}
-                  loading={state.busy && !action.disabled}
+                  loading={state.busy || account.authenticating}
                   onPointerEnter={prepare}
                   onFocus={prepare}
                   onClick={action.onClick}
@@ -1482,19 +1486,19 @@ export default function CreateWizard() {
                 {action.reason ? (
                   <p
                     id="create-primary-reason"
-                    className="text-xs text-text-faint"
+                    className="text-center text-sm text-text-muted"
                   >
                     {action.reason}
                   </p>
                 ) : null}
                 {connected && !attempt && !account.session ? (
-                  <p role="status" className="text-xs text-text-muted">
+                  <p role="status" className="text-center text-sm text-text-muted">
                     Sign a free message to sign in so we can publish your image and details. Then confirm the launch in your wallet.
                   </p>
                 ) : null}
                 {draft && !attempt ? (
-                  <p className="text-xs text-text-muted">
-                    <span className="hidden md:inline">
+                  <p className="text-center text-xs text-text-faint">
+                    <span>
                       {rewardsLine[draft.feeStrategy] ??
                         `Creator rewards go to ${feeStrategyLabel(draft.feeStrategy).toLowerCase()}`}. Creating costs 1 USDL.{' '}
                     </span>
@@ -1507,8 +1511,8 @@ export default function CreateWizard() {
                       : plan?.state === 'signable' ? 'Confirm once in your wallet.' : null}
                   </p>
                 ) : null}
-                {error && !attempt ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
-                {!account.session && account.error && !attempt ? <p role="alert" className="text-xs text-danger">{account.error}</p> : null}
+                {error && !attempt ? <p role="alert" className="text-center text-sm text-danger">{error}</p> : null}
+                {!account.session && account.error && !attempt ? <p role="alert" className="text-center text-sm text-danger">{account.error}</p> : null}
               </div>
             ) : null}
             {attempt?.state === 'resolved' && state.resolutionVerified && attempt.poolAddress && !launchSettled ? (
@@ -1607,10 +1611,11 @@ export default function CreateWizard() {
             {controller && address ? (
               <DisclosureRow
                 id="create-history"
+                className="[&>summary]:text-start [&>summary]:text-base"
                 label="Your past launches"
                 trailing={
                   history.length > 0 ? (
-                    <span className="text-xs text-text-faint">
+                    <span className="text-sm font-semibold tabular-nums text-text-muted">
                       {history.length}
                     </span>
                   ) : null
@@ -1618,7 +1623,7 @@ export default function CreateWizard() {
               >
                 <div className="flex flex-col gap-3">
                   {history.length === 0 ? (
-                    <p className="text-xs text-text-faint">
+                    <p className="text-sm text-text-muted">
                       No coins created from this browser yet
                     </p>
                   ) : (
@@ -1633,15 +1638,15 @@ export default function CreateWizard() {
                                 controller.resume(row.intentId),
                               )
                             }
-                            className="flex w-full items-center justify-between gap-3 rounded-sm px-2 py-2 text-left text-sm text-text transition-colors duration-fast hover:bg-surface-hover disabled:text-text-disabled"
+                            className="flex min-h-14 w-full items-center justify-between gap-3 rounded-sm px-2 py-2 text-start text-base text-text transition-colors duration-fast hover:bg-surface-hover disabled:text-text-disabled"
                           >
-                            <span className="min-w-0 truncate" title={`${displayCoinText(row.draft.name, row.tokenAddress)} $${displayCoinText(row.draft.symbol, row.tokenAddress)}`}>
+                            <span className="min-w-0 font-semibold [overflow-wrap:anywhere]" title={`${displayCoinText(row.draft.name, row.tokenAddress)} $${displayCoinText(row.draft.symbol, row.tokenAddress)}`}>
                               {displayCoinText(row.draft.name, row.tokenAddress) || 'Untitled'}{' '}
-                              <span className="text-text-faint">
+                              <span className="block text-sm font-normal text-text-muted">
                                 ${displayCoinText(row.draft.symbol, row.tokenAddress)}
                               </span>
                             </span>
-                            <span className="shrink-0 text-xs text-text-faint">
+                            <span className="shrink-0 text-sm text-text-muted">
                               {launchStateLabel[row.state]}
                             </span>
                           </button>
@@ -1652,7 +1657,7 @@ export default function CreateWizard() {
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="secondary"
-                      size="sm"
+                      size="md"
                       disabled={state.busy || historyExhausted}
                       onClick={() =>
                         void perform(async () => {
@@ -1698,7 +1703,7 @@ export default function CreateWizard() {
           </section>
         </div>
 
-        <aside className="hidden min-w-0 shrink-0 lg:sticky lg:top-[calc(var(--shell-top)+var(--sl-space-4))] lg:block lg:w-56">
+        <aside className="hidden min-w-0 shrink-0 lg:sticky lg:top-[calc(var(--shell-top)+var(--sl-space-4))] lg:block lg:w-64">
           {preview(true)}
         </aside>
       </div>

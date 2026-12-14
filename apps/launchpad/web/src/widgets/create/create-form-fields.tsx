@@ -81,7 +81,7 @@ export function InlineCounter({ id, count, max, unit }: { id: string; count: num
   if (count === 0) return null;
   const tone = count >= max ? 'text-danger' : count >= max * 0.9 ? 'text-warning' : 'text-text-faint';
   return (
-    <span id={id} data-numeric aria-live={count >= max * 0.9 ? 'polite' : 'off'} className={cn('text-xs tabular-nums', tone)}>
+    <span id={id} dir="ltr" data-numeric aria-live={count >= max * 0.9 ? 'polite' : 'off'} className={cn('whitespace-nowrap text-xs font-semibold tabular-nums', tone)}>
       {count}/{max}{unit ? ` ${unit}` : null}
     </span>
   );
@@ -125,7 +125,7 @@ export function CreateFormFields({ draft, errors, locked, onEdit, registeredOpti
               helper={tickerLeftOut ? TICKER_ACCEPTS : undefined}
               trailing={<InlineCounter id="create-symbol-count" count={byteLength(draft.symbol)} max={SYMBOL_MAX_BYTES} />}
               inputProps={{
-                value: draft.symbol, disabled: locked, maxLength: SYMBOL_MAX_BYTES, autoComplete: 'off', spellCheck: false, placeholder: 'Add a coin ticker (e.g. PAXE)',
+                value: draft.symbol, dir: 'ltr', disabled: locked, maxLength: SYMBOL_MAX_BYTES, autoComplete: 'off', spellCheck: false, placeholder: 'Add a coin ticker (e.g. PAXE)',
                 onChange: event => {
                   const typed = event.target.value;
                   const ticker = normaliseTicker(typed);
@@ -158,7 +158,7 @@ export function CreateFormFields({ draft, errors, locked, onEdit, registeredOpti
           <h2 id="create-settings-title" className="text-base font-semibold text-text">Coin settings</h2>
           <p className="text-sm text-text-muted">How your coin trades and where its trading fees go</p>
         </div>
-        <div data-create-card className="flex flex-col gap-5 rounded-sm bg-surface-1 p-4">
+        <div data-create-card className="flex flex-col gap-4 rounded-sm bg-surface-1 p-4">
           <PairOptions id="create-pair" />
           <RewardsChoice id="create-rewards" value={draft.feeStrategy} onChange={value => onEdit('feeStrategy', value)} disabled={locked} error={errors.feeStrategy} />
           <RewardsPassInfo detail={FEE_RIGHTS_DETAIL} />

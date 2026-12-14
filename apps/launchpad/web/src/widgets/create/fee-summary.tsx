@@ -43,30 +43,32 @@ export function FeeSummary({ read, plan, firstBuyRaw, stale = false, submitted =
 
   return (
     <div className={cn('flex flex-col gap-3', className)}>
-      <dl className="flex flex-col">
-        <KeyValueRow label="Creation fee" value={formatUsdl(feeRaw)} className="[&>dd]:text-md" />
-        <KeyValueRow label={gasLabel} value={gas} trailing={!read && !submitted ? <span className="text-xs text-text-faint">shown before you confirm</span> : null} />
+      <dl data-create-fees className="flex flex-col gap-1 rounded-sm bg-surface-2 px-3 py-2">
+        <KeyValueRow label="Creation fee" value={formatUsdl(feeRaw)} />
+        <KeyValueRow label={gasLabel} value={gas ?? (!submitted ? <span className="text-xs font-normal text-text-faint">shown before you confirm</span> : null)} />
         {firstBuy ? <KeyValueRow label="First buy" value={firstBuy} /> : null}
         {read ? <KeyValueRow label="Your USDL" value={formatUsdl(read.balances.usdl)} /> : null}
         {read ? <KeyValueRow label="Your PAX" value={`${formatTokenAmount(read.balances.pax, 18, { maxFraction: 4, compact: false })} PAX`} /> : null}
       </dl>
-      {error ? (
-        <p role="alert" className="inline-flex items-start gap-1 text-xs text-danger">
-          <CircleAlert aria-hidden="true" className="mt-0.5 size-icon-sm shrink-0" />
-          <span>{error === INSUFFICIENT_USDL_COPY ? balanceWarning : error}</span>
-        </p>
-      ) : plan ? (
-        <p role="status" className={cn('inline-flex items-start gap-1 text-xs', tone === 'success' ? 'text-success' : tone === 'danger' ? 'text-danger' : 'text-text-muted')}>
-          <StatusIcon aria-hidden="true" className={cn('mt-0.5 size-icon-sm shrink-0', plan.state === 'balance_loading' && 'animate-spin')} />
-          <span>{plan.state === 'insufficient_usdl' ? balanceWarning : plan.state === 'approval_required' && read?.order?.atomic ? 'Ready to create' : fundingCopy[plan.state]}{stale ? '. Updates when you create' : ''}</span>
-        </p>
-      ) : submitted ? null : (
-        <p className="inline-flex items-start gap-1 text-xs text-text-faint">
-          <Info aria-hidden="true" className="mt-0.5 size-icon-sm shrink-0" />
-          <span>Creating a coin costs 1 USDL plus a small network fee in PAX</span>
-        </p>
-      )}
-      {action}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {error ? (
+          <p role="alert" className="inline-flex items-start gap-2 text-sm text-danger">
+            <CircleAlert aria-hidden="true" className="mt-0.5 size-icon-md shrink-0" />
+            <span>{error === INSUFFICIENT_USDL_COPY ? balanceWarning : error}</span>
+          </p>
+        ) : plan ? (
+          <p role="status" className={cn('inline-flex items-start gap-2 text-sm', tone === 'success' ? 'text-success' : tone === 'danger' ? 'text-danger' : 'text-text-muted')}>
+            <StatusIcon aria-hidden="true" className={cn('mt-0.5 size-icon-md shrink-0', plan.state === 'balance_loading' && 'animate-spin')} />
+            <span>{plan.state === 'insufficient_usdl' ? balanceWarning : plan.state === 'approval_required' && read?.order?.atomic ? 'Ready to create' : fundingCopy[plan.state]}{stale ? '. Updates when you create' : ''}</span>
+          </p>
+        ) : submitted ? null : (
+          <p className="inline-flex items-start gap-2 text-sm text-text-faint">
+            <Info aria-hidden="true" className="mt-0.5 size-icon-md shrink-0" />
+            <span>Creating a coin costs 1 USDL plus a small network fee in PAX</span>
+          </p>
+        )}
+        {action}
+      </div>
     </div>
   );
 }

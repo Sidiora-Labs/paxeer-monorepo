@@ -42,8 +42,8 @@ export interface OpticalPresetPickerProps {
 }
 
 const cardClass = (selected: boolean, blocked: boolean, nested = false) => cn(
-  'flex w-full flex-wrap items-start gap-3 rounded-md p-3 text-left transition-colors duration-fast',
-  selected ? 'bg-accent-soft' : nested ? 'bg-surface-3' : 'bg-surface-2',
+  'flex w-full flex-wrap items-start gap-3 rounded-sm p-3 text-start transition-colors duration-fast',
+  selected || nested ? 'bg-surface-3' : 'bg-surface-2',
   !selected && !blocked && 'hover:bg-surface-hover',
   blocked && 'cursor-not-allowed',
 );
@@ -129,7 +129,7 @@ export function RegisteredOpticalCard({ address, reason, selected, disabled, onS
             </span>
           ) : (
             <>
-              <span className="block text-sm font-bold text-text-disabled">{meta ? readableOpticalName(meta.name) : 'Custom rules'}</span>
+              <span className="block text-base font-semibold text-text-disabled">{meta ? readableOpticalName(meta.name) : 'Custom rules'}</span>
               {meta ? (
                 <span className="block text-xs text-text-faint">{readableOpticalDescription(meta)}</span>
               ) : error ? (
@@ -171,8 +171,8 @@ export function OpticalPresetPicker({ value, onChange, registered, registry, rea
             <ShieldCheck className="size-icon-md" />
           </span>
           <span className="min-w-0 flex-1 basis-40">
-            <span className={cn('block text-sm font-bold', disabled ? 'text-text-disabled' : 'text-text')}>Standard</span>
-            <span className={cn('block text-xs', disabled ? 'text-text-disabled' : 'text-text-muted')}>No taxes, cooldowns, wallet limits or anti-snipe rules.</span>
+            <span className={cn('block text-base font-semibold', disabled ? 'text-text-disabled' : 'text-text')}>Standard</span>
+            <span className={cn('block text-sm', disabled ? 'text-text-disabled' : 'text-text-muted')}>No taxes, cooldowns, wallet limits or anti-snipe rules.</span>
           </span>
         </button>
         {registered.length > 0 ? (
@@ -208,7 +208,7 @@ export function OpticalPresetPicker({ value, onChange, registered, registry, rea
           </DisclosureRow>
         ) : null}
       </div>
-      <p id={`${id}-note`} role="status" className="text-xs text-text-faint">
+      <p id={`${id}-note`} role="status" className="text-sm text-text-muted">
         {registry.state === 'loading'
           ? <><span className="sr-only">Loading trading rules</span><Skeleton variant="text" className="h-3 w-48" /></>
           : registry.state === 'error'

@@ -125,10 +125,10 @@ describe('CreateWizard create layout', () => {
     const container = mount(<CreateWizard />);
     const h1 = container.querySelector('h1')!;
     expect(h1.textContent).toBe('Create new coin');
-    expect(classes(h1)).toEqual(expect.arrayContaining(['text-md', 'font-bold']));
+    expect(classes(h1)).toEqual(expect.arrayContaining(['text-md', 'font-semibold']));
     expect(classes(h1).some(name => /^text-(xl|2xl|display)$|^font-extrabold$/.test(name))).toBe(false);
     const preview = container.querySelector('#create-preview-title')!;
-    expect(classes(preview)).toEqual(expect.arrayContaining(['text-md', 'font-bold']));
+    expect(classes(preview)).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
     // The H1 and the Preview label are each the first child of their column, so they sit on one line.
     expect(h1.parentElement!.firstElementChild).toBe(h1);
     expect(preview.closest('aside')!.firstElementChild!.firstElementChild).toBe(preview);
@@ -142,7 +142,9 @@ describe('CreateWizard create layout', () => {
     expect(classes(nameRow)).toContain('sm:grid-cols-2');
     expect(classes(nameRow)).toContain('sm:gap-3');
     expect(container.querySelector('[data-create-media]')!.compareDocumentPosition(nameRow!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(container.querySelector('[data-create-action]')?.className).toContain('fixed');
+    const action = container.querySelector('[data-create-action]')!;
+    expect(classes(action)).not.toContain('fixed');
+    expect(action.closest('section')?.getAttribute('aria-labelledby')).toBe('create-costs-title');
     const text = container.textContent ?? '';
     expect(text).not.toContain(`0/${NAME_MAX_BYTES}`);
     expect(text).not.toContain(`0/${SYMBOL_MAX_BYTES}`);

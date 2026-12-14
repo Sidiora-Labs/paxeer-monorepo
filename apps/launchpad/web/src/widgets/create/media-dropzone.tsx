@@ -91,12 +91,12 @@ export function MediaDropzone({ id, staged, onStaged, onClear, remembered = null
               : <ImagePlus aria-hidden="true" className={cn('size-icon-lg', dragOver ? 'text-accent' : 'text-text-muted')} />}
         </button>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             {staged ? (
               <>
-                <Button variant="secondary" size="sm" disabled={disabled || busy} onClick={() => inputRef.current?.click()}>Replace</Button>
-                <Button variant="ghost" size="sm" disabled={disabled || busy} onClick={() => { setError(null); onClear(); }}>Remove</Button>
-                <p className="min-w-0 truncate text-sm text-text-muted" title={staged.descriptor.name}>
+                <Button variant="secondary" size="md" disabled={disabled || busy} onClick={() => inputRef.current?.click()}>Replace</Button>
+                <Button variant="ghost" size="md" disabled={disabled || busy} onClick={() => { setError(null); onClear(); }}>Remove</Button>
+                <p dir="auto" className="min-w-0 text-xs text-text-faint [overflow-wrap:anywhere]" title={staged.descriptor.name}>
                   <span className="font-semibold text-text">{staged.descriptor.name}</span>
                   {' · '}{staged.descriptor.type.replace('image/', '').toUpperCase()}, {formatMiB(staged.descriptor.size)}
                   {staged.descriptor.width && staged.descriptor.height ? `, ${staged.descriptor.width} x ${staged.descriptor.height} px` : ''}
@@ -104,8 +104,8 @@ export function MediaDropzone({ id, staged, onStaged, onClear, remembered = null
               </>
             ) : (
               <>
-                <Button variant="secondary" size="sm" disabled={disabled || busy} onClick={() => inputRef.current?.click()}>Select file</Button>
-                <span id={hintId} className={cn('text-sm', dragOver ? 'text-accent' : 'text-text-muted')}>
+                <Button variant="secondary" size="md" disabled={disabled || busy} onClick={() => inputRef.current?.click()}>Select file</Button>
+                <span id={hintId} className={cn('text-sm [overflow-wrap:anywhere]', dragOver ? 'text-accent' : 'text-text-muted')}>
                   {busy
                     ? 'Loading...'
                     : remembered
@@ -115,22 +115,22 @@ export function MediaDropzone({ id, staged, onStaged, onClear, remembered = null
               </>
             )}
           </div>
-          {footer}
         </div>
       </div>
+      {footer}
       {staged && staged.warnings.length > 0 ? (
         <ul role="status" className="flex flex-col gap-1 text-xs text-warning">
           {staged.warnings.map(warning => (
             <li key={warning} className="inline-flex items-start gap-1">
-              <TriangleAlert aria-hidden="true" className="mt-0.5 size-icon-sm shrink-0" />
+              <TriangleAlert aria-hidden="true" className="mt-0.5 size-icon-md shrink-0" />
               <span>{warning}</span>
             </li>
           ))}
         </ul>
       ) : null}
       {error ? (
-        <p id={errorId} role="alert" className="inline-flex items-start gap-1 text-xs text-danger">
-          <CircleAlert aria-hidden="true" className="mt-0.5 size-icon-sm shrink-0" />
+        <p id={errorId} role="alert" className="inline-flex items-start gap-1 text-sm text-danger">
+          <CircleAlert aria-hidden="true" className="mt-0.5 size-icon-md shrink-0" />
           <span>{error}</span>
         </p>
       ) : null}

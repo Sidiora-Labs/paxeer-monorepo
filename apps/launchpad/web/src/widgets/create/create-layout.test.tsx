@@ -86,12 +86,12 @@ describe('create page frame', () => {
     const container = mount(<CreateWizard />);
     const h1 = container.querySelector('h1')!;
     expect(h1.textContent).toBe('Create new coin');
-    expect(classes(h1)).toEqual(expect.arrayContaining(['text-md', 'font-bold']));
+    expect(classes(h1)).toEqual(expect.arrayContaining(['text-md', 'font-semibold']));
     // The chain link is a quiet text link directly under the title.
     const link = h1.nextElementSibling as HTMLAnchorElement;
     expect(link.tagName).toBe('A');
     expect(link.getAttribute('href')).toBe('/create/chain');
-    expect(link.textContent).toContain('Launch a chain and token');
+    expect(link.textContent).toContain('Launch a chain and token instead');
     // The image has no card of its own any more.
     expect(container.querySelector('#create-media-title')).toBeNull();
     const titles = ['create-details-title', 'create-settings-title', 'create-costs-title'].map(id => container.querySelector(`#${id}`)!);
@@ -139,7 +139,7 @@ describe('create page frame', () => {
     expect(classes(action)).toContain('disabled:text-on-accent');
     // The fee line and the signed-out prompt keep their content.
     expect(container.textContent).toContain('You can fill in everything now. A wallet is only needed when you create.');
-    expect(container.querySelector('[data-create-action]')!.textContent).toContain('Creation fee');
+    expect(action.closest('section')!.textContent).toContain('Creation fee');
   });
 
   it('createPreviewFillsTheReferenceCardAndOpensFromARowOnPhones', () => {
@@ -147,7 +147,7 @@ describe('create page frame', () => {
     const aside = container.querySelector('aside')!;
     expect(classes(aside)).toEqual(expect.arrayContaining(['hidden', 'lg:block']));
     const title = aside.querySelector('#create-preview-title')!;
-    expect(classes(title)).toEqual(expect.arrayContaining(['text-md', 'font-bold']));
+    expect(classes(title)).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
     const frame = aside.querySelector('[data-create-preview-frame]')!;
     expect(frame.getAttribute('data-create-preview-frame')).toBe('reference');
     expect(classes(frame)).toEqual(expect.arrayContaining(['items-center', 'justify-center']));
@@ -208,7 +208,7 @@ describe('create choices are shown', () => {
     expect(options).toHaveLength(1);
     expect(options[0].getAttribute('aria-checked')).toBe('true');
     expect(options[0].hasAttribute('data-create-option')).toBe(true);
-    expect(classes(options[0])).toEqual(expect.arrayContaining(['min-h-12', 'rounded-sm']));
+    expect(classes(options[0])).toEqual(expect.arrayContaining(['min-h-control-height-md', 'rounded-sm']));
     expect(options[0].textContent).toContain('USDL');
     expect(options[0].querySelector('svg')).not.toBeNull();
     const note = host.querySelector(`#${group.getAttribute('aria-describedby')}`)!;
@@ -222,7 +222,7 @@ describe('create choices are shown', () => {
     const group = host.querySelector<HTMLElement>('[role="radiogroup"][aria-labelledby="create-rewards-label"]')!;
     expect(host.querySelector('#create-rewards-label')?.textContent).toBe('Creator rewards');
     expect(group.hasAttribute('data-create-two-way')).toBe(true);
-    expect(classes(group)).toEqual(expect.arrayContaining(['grid-cols-2', 'min-h-12']));
+    expect(classes(group)).toEqual(expect.arrayContaining(['grid-cols-2', 'gap-2']));
     expect([...group.querySelectorAll('[role="radio"]')].map(radio => radio.textContent?.trim())).toEqual(['Creator', 'Holders']);
     const note = () => host.querySelector(`#${group.getAttribute('aria-describedby')}`)!.textContent ?? '';
     expect(note()).toContain(feeStrategies[0].summary);

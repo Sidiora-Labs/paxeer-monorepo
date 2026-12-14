@@ -11,9 +11,8 @@ import { STRATEGY_MUTABILITY_NOTE, feeStrategies } from './strategy-picker';
 import type { FeeStrategy } from './use-create-prefill';
 import { PRODUCT_NAME } from '@/core/brand';
 
-/** A 13 px label above a choice the creator makes. */
 export function ChoiceLabel({ id, children }: { id: string; children: ReactNode }) {
-  return <p id={id} className="text-sm font-semibold text-text">{children}</p>;
+  return <p id={id} className="text-base font-semibold text-text">{children}</p>;
 }
 
 /** One option of a choice, shown as a card: an icon and a word; the chosen one carries an accent tint. */
@@ -41,13 +40,13 @@ export function OptionCard({ checked, icon: Icon, label, title, disabled = false
       onClick={onSelect}
       onKeyDown={onKeyDown}
       className={cn(
-        'inline-flex min-h-12 min-w-0 items-center gap-2 rounded-sm px-4 text-left text-sm font-semibold transition-colors duration-fast',
-        checked ? 'bg-accent-soft text-text' : 'bg-surface-2 text-text-muted hover:bg-surface-hover hover:text-text',
+        'inline-flex min-h-control-height-md min-w-0 items-center justify-center gap-2 rounded-sm px-2 text-start text-base font-semibold transition-colors duration-fast',
+        checked ? 'bg-surface-3 text-text' : 'bg-surface-2 text-text-muted hover:bg-surface-hover hover:text-text',
         disabled && 'cursor-not-allowed text-text-disabled hover:bg-surface-2 hover:text-text-disabled',
       )}
     >
-      <Icon aria-hidden="true" className={cn('size-icon-lg shrink-0', checked && !disabled ? 'text-accent' : 'text-text-muted')} />
-      <span className="min-w-0 truncate">{label}</span>
+      <Icon aria-hidden="true" className={cn('size-icon-md shrink-0', checked && !disabled ? 'text-accent' : 'text-text-muted')} />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
     </button>
   );
 }
@@ -110,7 +109,7 @@ export function RewardsChoice({ id, value, onChange, disabled = false, error }: 
         data-create-two-way
         aria-labelledby={`${id}-label`}
         aria-describedby={`${id}-note`}
-        className="grid min-h-12 grid-cols-2 gap-1 rounded-sm bg-surface-1 p-1"
+        className="grid grid-cols-2 gap-2"
       >
         {primary.map((strategy, index) => {
           const checked = strategy.value === value;
@@ -128,8 +127,8 @@ export function RewardsChoice({ id, value, onChange, disabled = false, error }: 
               onClick={() => onChange(strategy.value)}
               onKeyDown={event => keys(event, primary, primaryRefs, index)}
               className={cn(
-                'inline-flex min-h-control-height-md items-center justify-center gap-2 rounded-xs px-3 text-sm font-semibold transition-colors duration-fast',
-                checked ? 'bg-surface-3 text-text' : 'text-text-muted hover:bg-surface-hover hover:text-text',
+                'inline-flex min-h-control-height-md items-center justify-center gap-2 rounded-sm px-2 text-base font-semibold transition-colors duration-fast',
+                checked ? 'bg-accent-soft text-accent' : 'bg-surface-2 text-text-muted hover:bg-surface-hover hover:text-text',
                 disabled && 'cursor-not-allowed text-text-disabled hover:bg-transparent hover:text-text-disabled',
               )}
             >
@@ -151,7 +150,7 @@ export function RewardsChoice({ id, value, onChange, disabled = false, error }: 
         aria-controls={`${id}-more-options`}
         disabled={disabled}
         onClick={() => setMore(open => !open)}
-        className="inline-flex min-h-control-height-sm w-fit items-center gap-1 rounded-xs px-2 text-sm font-semibold text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:text-text-disabled"
+        className="inline-flex min-h-control-height-md w-fit items-center gap-1 rounded-xs px-2 text-base font-semibold text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:text-text-disabled"
       >
         More options
         <ChevronDown aria-hidden="true" className={cn('size-icon-md shrink-0 transition-transform duration-fast', more && 'rotate-180')} />
@@ -188,7 +187,7 @@ export function InfoCard({ icon: Icon, title, children, tip }: { icon: LucideIco
         <Icon className="size-icon-lg" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-1 text-sm font-semibold text-text">{title}{tip}</p>
+        <p className="flex flex-wrap items-center gap-1 text-base font-semibold text-text">{title}{tip}</p>
         <p className="text-sm text-text-muted">{children}</p>
       </div>
     </div>

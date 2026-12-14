@@ -45,13 +45,13 @@ export function CoinPreviewCard({ creator = 'Your wallet', name, symbol, descrip
   const links = socialLinks.filter(link => linkProblem(link) === null);
   return (
     <section data-create-text aria-labelledby={heading ? 'create-preview-title' : undefined} aria-label={heading ? undefined : 'Preview'} className={cn('flex flex-col gap-3', className)}>
-      {heading ? <h2 id="create-preview-title" className={cn('text-md text-text', reference ? 'font-bold' : 'font-semibold')}>Preview</h2> : null}
+      {heading ? <h2 id="create-preview-title" className="text-base font-semibold text-text">Preview</h2> : null}
       {empty ? (
         <div data-create-preview-frame={reference ? 'reference' : true} className={cn('flex flex-col items-center justify-center gap-2 bg-surface-1 p-4 text-center', reference ? 'min-h-72 rounded-sm' : 'rounded-lg')}>
           <p className="text-sm text-text-muted">A preview of how your coin will look</p>
         </div>
       ) : (
-        <div data-create-preview-frame={reference ? 'reference' : true} className={cn('pointer-events-none flex flex-col gap-3 bg-surface-1 pb-4', reference ? 'min-h-72 overflow-hidden rounded-sm' : 'rounded-lg')} aria-label="Coin card preview">
+        <div data-create-preview-frame={reference ? 'reference' : true} className={cn('pointer-events-none flex flex-col gap-3 bg-surface-1 pb-4', reference ? 'min-h-72 rounded-sm' : 'rounded-lg')} aria-label="Coin card preview">
           <CoinCard
             image={image}
             name={displayCoinText(name, null) || 'Untitled coin'}
@@ -72,13 +72,13 @@ export function CoinPreviewCard({ creator = 'Your wallet', name, symbol, descrip
             ]}
           />
           {links.length > 0 ? (
-            <ul data-create-preview-links className="flex flex-wrap gap-1.5 px-4">
+            <ul data-create-preview-links className="flex flex-wrap gap-2 px-4">
               {links.map(link => (
-                <li key={link} className="inline-flex min-h-badge-height-sm items-center rounded-pill bg-surface-2 px-2 text-xs text-text-muted">{hostLabel(link)}</li>
+                <li key={link} dir="ltr" className="inline-flex min-h-control-height-sm min-w-0 items-center rounded-xs [overflow-wrap:anywhere] bg-surface-2 px-2 text-xs text-text-muted">{hostLabel(link)}</li>
               ))}
             </ul>
           ) : null}
-          <p data-create-preview-note className="px-4 text-2xs text-text-faint">Market cap shows up after the first trade</p>
+          <p data-create-preview-note className="px-4 text-xs text-text-faint">Market cap shows up after the first trade</p>
         </div>
       )}
     </section>

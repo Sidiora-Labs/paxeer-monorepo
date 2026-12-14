@@ -124,8 +124,8 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
       optional
       open={open}
       onToggle={setOpen}
-      trailing={count > 0 ? <span className="shrink-0 text-sm font-medium text-text-muted">{count} added</span> : null}
-      className="min-w-0 [&>summary]:min-h-control-height-md [&>summary]:flex-nowrap [&>summary]:px-0 [&>summary]:py-1 [&>summary>span]:basis-auto [&>summary]:text-text-muted"
+      trailing={count > 0 ? <span className="shrink-0 text-sm font-semibold tabular-nums text-text-muted">{count} added</span> : null}
+      className="min-w-0 [&>summary]:text-start [&>summary]:text-base [&>summary]:min-h-control-height-md [&>summary]:flex-nowrap [&>summary]:px-0 [&>summary]:py-1 [&>summary>span]:basis-auto [&>summary]:text-text-muted"
     >
       {problem ? <p role="alert" className="mb-3 text-xs text-danger">{problem}</p> : null}
       <div className="flex flex-col gap-4">
@@ -136,7 +136,7 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
           surface="surface-2"
           error={slotLinkProblem('x', slots.x)}
           helper="https://x.com/yourcoin"
-          inputProps={{ value: slots.x, disabled, inputMode: 'url', autoComplete: 'off', spellCheck: false, placeholder: 'https://x.com/', onChange: event => update({ x: event.target.value }) }}
+          inputProps={{ value: slots.x, disabled, inputMode: 'url', dir: 'ltr', autoComplete: 'off', spellCheck: false, placeholder: 'https://x.com/', onChange: event => update({ x: event.target.value }) }}
         />
         <FormField
           id="create-link-telegram"
@@ -145,7 +145,7 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
           surface="surface-2"
           error={slotLinkProblem('telegram', slots.telegram)}
           helper="https://t.me/yourgroup"
-          inputProps={{ value: slots.telegram, disabled, inputMode: 'url', autoComplete: 'off', spellCheck: false, placeholder: 'https://t.me/', onChange: event => update({ telegram: event.target.value }) }}
+          inputProps={{ value: slots.telegram, disabled, inputMode: 'url', dir: 'ltr', autoComplete: 'off', spellCheck: false, placeholder: 'https://t.me/', onChange: event => update({ telegram: event.target.value }) }}
         />
         <FormField
           id="create-link-website"
@@ -154,7 +154,7 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
           surface="surface-2"
           error={slotLinkProblem('website', slots.website)}
           helper="https://yourcoin.com"
-          inputProps={{ value: slots.website, disabled, inputMode: 'url', autoComplete: 'off', spellCheck: false, placeholder: 'https://', onChange: event => update({ website: event.target.value }) }}
+          inputProps={{ value: slots.website, disabled, inputMode: 'url', dir: 'ltr', autoComplete: 'off', spellCheck: false, placeholder: 'https://', onChange: event => update({ website: event.target.value }) }}
         />
         {slots.others.map((link, index) => (
           <FormField
@@ -164,7 +164,7 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
             optional
             surface="surface-2"
             error={slotLinkProblem('other', link)}
-            inputProps={{ value: link, disabled, inputMode: 'url', autoComplete: 'off', spellCheck: false, onChange: event => update({ others: slots.others.map((value, i) => (i === index ? event.target.value : value)) }) }}
+            inputProps={{ value: link, disabled, inputMode: 'url', dir: 'ltr', autoComplete: 'off', spellCheck: false, onChange: event => update({ others: slots.others.map((value, i) => (i === index ? event.target.value : value)) }) }}
           />
         ))}
         <p className="text-xs text-text-faint">Add up to 5 links. You can edit them later.</p>

@@ -4,6 +4,7 @@ import type { CreationController } from './creation-controller';
 import type { LaunchAttempt } from './creation-storage';
 import { continuePublication } from './launch-publication';
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Button } from '@/ui/primitives/button';
 import { formatPrice, formatTokenAmount, formatUsdl } from '@/utils/format';
 import type { ReceiptFacts } from './receipt-facts';
 
@@ -81,20 +82,20 @@ export function ReceiptMarket({ launch, children }: { launch: ReceiptFacts & { i
   }, [launch.image]);
   const { price, supply, bought } = launch;
   return (
-    <section className="mx-auto flex w-full max-w-3xl flex-col gap-3 rounded-lg bg-surface-1 p-4" aria-label="Creation receipt">
+    <section className="mx-auto flex w-full max-w-3xl flex-col gap-3 rounded-lg border border-surface-3 bg-surface-1 p-4" aria-label="Creation receipt">
       <div className="flex items-center gap-3">
         {image ? (
-          <img src={image} alt="" className="size-14 rounded-full object-cover" />
+          <img src={image} alt="" className="size-9 rounded-sm object-cover" />
         ) : null}
         <div className="min-w-0">
           <h1 className="break-words text-xl font-semibold text-text">{launch.name}</h1>
           <p className="text-sm text-text-muted">{launch.symbol} · Created on Paxeer</p>
         </div>
       </div>
-      <dl className="grid grid-cols-2 gap-4 text-sm tabular-nums sm:flex sm:gap-10">
+      <dl className="flex flex-wrap gap-4 text-sm tabular-nums sm:gap-10 [&_dd]:whitespace-nowrap [&_dd]:text-base [&_dd]:font-semibold [&_dd]:[direction:ltr]">
         <div><dt className="text-text-muted">Launch price</dt><dd>{price ? formatPrice(String(price)) : 'Updating'}</dd></div>
         <div><dt className="text-text-muted">Market cap at launch</dt><dd>{price && supply ? formatUsdl(price * supply / 10n ** 18n) : 'Updating'}</dd></div>
-        {bought ? <div className="col-span-2 break-words"><dt className="text-text-muted">First buy</dt><dd>{formatTokenAmount(bought, 6, { compact: false, maxFraction: 6 })} {launch.symbol}</dd></div> : null}
+        {bought ? <div className="min-w-0"><dt className="text-text-muted">First buy</dt><dd>{formatTokenAmount(bought, 6, { compact: false, maxFraction: 6 })} {launch.symbol}</dd></div> : null}
       </dl>
       <p role="status" className="text-sm text-text-muted">Your coin is live.</p>
       {children}
@@ -111,10 +112,15 @@ export function FinishDetails({ launch, preview = false }: { launch: Launch; pre
     return () => URL.revokeObjectURL(url);
   }, [preview, launch.image]);
   return (
-    <div className="flex items-center gap-2 text-sm text-text-muted" role="status">
-      {src && <img src={src} alt={launch.name} className="size-10 rounded-full object-cover" />}
-      {launch.message}
-      {launch.retry && <button className="text-accent underline" onClick={launch.retry}>Retry</button>}
+    <div
+      role="status"
+      className={preview
+        ? 'flex min-h-14 items-center gap-3 rounded-sm border border-surface-3 bg-surface-1 px-3 py-1'
+        : 'flex items-center gap-3'}
+    >
+      {src && <img src={src} alt={launch.name} className="size-9 shrink-0 rounded-sm object-cover" />}
+      <span dir="auto" className="min-w-0 text-sm text-text-muted [overflow-wrap:anywhere]">{launch.message}</span>
+      {launch.retry && <Button className="shrink-0" onClick={launch.retry}>Retry</Button>}
     </div>
   );
 }
