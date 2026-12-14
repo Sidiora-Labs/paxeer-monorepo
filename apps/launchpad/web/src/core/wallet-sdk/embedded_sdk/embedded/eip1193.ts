@@ -21,6 +21,7 @@
  * survive a full reload — every method re-reads the session from the SDK.
  */
 
+import { onOrderReview } from "./order-review";
 import { approvalBatches, type ApprovalDeployment } from "./approval-batch";
 import type {
   PaxeerWallet,
@@ -97,6 +98,7 @@ export function createPaxeerEIP1193Provider(
     userId: string;
     accessToken: string;
     epoch: number;
+    sampledAt?: number;
   } | null = null;
   let rpcId = 0;
   let principalEpoch = 0;
@@ -144,7 +146,8 @@ export function createPaxeerEIP1193Provider(
       throw refusal(4901, "the requested chain is not connected");
   }
 
-  async function signerContext(): Promise<{
+  async function signerContext(forSend = false): Promise<{
+    sampledAt: number;
     address: Hex;
     binding: SigningSession;
   }> {
@@ -162,11 +165,29 @@ export function createPaxeerEIP1193Provider(
       accessToken: session.access_token,
       assertCurrent,
     };
-    const result = await wallet.getWallet(binding);
-    assertCurrent();
-    requireChain(result.wallet.chain_id);
-    requireChain(result.chain.id);
-    return { address: toChecksum(result.wallet.address), binding };
+    // Only sends may reuse a validated address. Always re-read auth, even
+    // when another tab changed sessions before its event reached us.
+    const identity = cachedIdentity;
+    const sampledAt = Date.now();
+    const sameSession = identity?.epoch === epoch &&
+      identity.userId === binding.userId && identity.accessToken === binding.accessToken;
+    if (forSend && sameSession && identity.sampledAt !== undefined &&
+        sampledAt >= identity.sampledAt && sampledAt - identity.sampledAt < 30_000) {
+      return { address: identity.address, binding, sampledAt: identity.sampledAt };
+    }
+    try {
+      const result = await wallet.getWallet(binding);
+      assertCurrent();
+      requireChain(result.wallet.chain_id);
+      requireChain(result.chain.id);
+      const address = toChecksum(result.wallet.address);
+      if (sameSession && identity === cachedIdentity)
+        identity.sampledAt = identity.address === address ? sampledAt : undefined;
+      return { address, binding, sampledAt };
+    } catch (error) {
+      if (sameSession && identity === cachedIdentity) identity.sampledAt = undefined;
+      throw error;
+    }
   }
 
   async function getAddress(
@@ -175,7 +196,7 @@ export function createPaxeerEIP1193Provider(
   ): Promise<Hex | null> {
     try {
       if (destroyed || epoch !== principalEpoch) return null;
-      const { address, binding } = await signerContext();
+      const { address, binding, sampledAt } = await signerContext();
       binding.assertCurrent();
       if (
         destroyed ||
@@ -191,6 +212,7 @@ export function createPaxeerEIP1193Provider(
         userId: binding.userId,
         accessToken: binding.accessToken,
         epoch,
+        sampledAt,
       };
       return address;
     } catch {
@@ -380,6 +402,16 @@ export function createPaxeerEIP1193Provider(
     }
   }
 
+  const stopReview = onOrderReview((account) => {
+    const identity = cachedIdentity;
+    if (!identity || account !== identity.address.toLowerCase()) return;
+    const now = Date.now();
+    if (!fees || now < fees.at || now - fees.at >= 12_000) void refreshFees();
+    if (identity.sampledAt === undefined || now < identity.sampledAt ||
+        now - identity.sampledAt >= 12_000)
+      void signerContext().catch(() => {}); // A failed read forces validation on send.
+  });
+
   function applyFees(tx: TxRequest): void {
     const age = fees ? Date.now() - fees.at : Infinity;
     if (age > 12_000 || age < 0) void refreshFees();
@@ -560,7 +592,7 @@ export function createPaxeerEIP1193Provider(
       if (session && cachedIdentity?.userId === session.user.id) {
         if (cachedIdentity.accessToken === session.access_token) return;
         if (event === "TOKEN_REFRESHED") {
-          cachedIdentity = { ...cachedIdentity, accessToken: session.access_token, epoch: ++principalEpoch };
+          cachedIdentity = { ...cachedIdentity, sampledAt: undefined, accessToken: session.access_token, epoch: ++principalEpoch };
           return;
         }
       }
@@ -648,17 +680,17 @@ export function createPaxeerEIP1193Provider(
               Object.keys(request).some(key => !["version", "chainId", "from", "atomicRequired", "calls"].includes(key)))
             throw refusal(-32602, "Only sequential approval and action batches are supported");
           requireChain(request.chainId);
-          const signer = await signerContext();
+          const signer = await signerContext(true);
           requireAccount(request.from, signer.address);
           return batches.start(request.calls, signer);
         }
 
         case "wallet_getCallsStatus":
           if (chainId !== 125) throw refusal(4901, "Paxeer is required");
-          return batches.status(args[0], signerContext);
+          return batches.status(args[0], () => signerContext(true));
 
         case "eth_sendTransaction": {
-          const { address, binding } = await signerContext();
+          const { address, binding } = await signerContext(true);
           const tx = transactionRequest(args, address);
           return sendTransaction(tx, address, binding);
         }
@@ -776,6 +808,7 @@ export function createPaxeerEIP1193Provider(
     destroy(): void {
       destroyed = true;
       principalEpoch += 1;
+      stopReview();
       unsubAuth();
       listeners.clear();
       cachedIdentity = null;

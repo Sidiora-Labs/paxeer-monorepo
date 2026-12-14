@@ -421,3 +421,16 @@ it.each([42n, 43n])('reuses a proof arriving during latest simulation only at th
     vi.useRealTimers();
   }
 });
+
+it('overlaps a missing quote slot proof with the sender call and requires the simulated height', async () => {
+  const { provider, methods, fixture, slots, calls } = record();
+  const check = () => provider.checkOrder(context, 19n, 9999999999n, undefined, undefined, false, 42n);
+  await check();
+  expect(methods).toEqual(['eth_getStorageAt', 'eth_call']);
+  expect(calls[0].block).toBe('latest');
+  fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, height: 43n }]);
+  await check();
+  expect(slots).toEqual(['0x2a', '0x2a', '0x2b']);
+  fixture.slot = zeroHash;
+  await expect(check()).rejects.toThrow('deployment_implementation_mismatch');
+});

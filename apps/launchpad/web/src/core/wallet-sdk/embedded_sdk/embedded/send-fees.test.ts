@@ -72,3 +72,44 @@ test("fee samples refresh concurrently without delaying sends or using expired v
     clock.mockRestore();
   }
 });
+
+test("a send requires a recent wallet read for this exact session", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+  const session = { user: { id: "first" }, access_token: "one" };
+  const getWallet = vi.fn(async () => ({
+    wallet: { address: session.user.id === "first" ? address : address.replaceAll("1", "2"), chain_id: 125 },
+    chain: { id: 125 },
+  }));
+  const sendTransaction = vi.fn(async () => ({
+    address, chain_id: 125, tx_hash: hash, receipt: { txHash: hash, rung: "committed" },
+  }));
+  const provider = createPaxeerEIP1193Provider({
+    chainId: 125,
+    rpcUrl: "/rpc",
+    wallet: {
+      onAuthStateChange: () => () => {},
+      getSession: async () => session,
+      getWallet, sendTransaction,
+    } as unknown as PaxeerWallet,
+    fetchImpl: async () => Response.json({ result: "0x1" }),
+  });
+  const send = () => provider.request({ method: "eth_sendTransaction", params: [{ from: address }] });
+  try {
+    await provider.request({ method: "eth_requestAccounts" });
+    clock.mockReturnValue(29_999);
+    expect(await send()).toBe(hash);
+    expect(getWallet).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(30_000);
+    expect(await send()).toBe(hash);
+    expect(getWallet).toHaveBeenCalledTimes(2);
+    session.access_token = "two";
+    expect(await send()).toBe(hash);
+    expect(getWallet).toHaveBeenCalledTimes(3);
+    session.user.id = "second";
+    await expect(send()).rejects.toMatchObject({ code: 4100 });
+    expect(sendTransaction).toHaveBeenCalledTimes(3);
+  } finally {
+    provider.destroy();
+    clock.mockRestore();
+  }
+});

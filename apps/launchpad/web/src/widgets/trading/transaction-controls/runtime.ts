@@ -1,3 +1,4 @@
+import { reviewOrder } from '@/core/wallet-sdk/embedded_sdk/embedded/order-review';
 import { canReadPrice, maxAge, onPriceVisibility, priceUnavailable, renewAfter, retryPriceRead } from './quote-refresh';
 import { cachedPermit, forgetPermit, permitValue, permitRouterAbi, readPermit, signPermit } from './permit';
 import { BatchFailed, checkAtomic, loadBatch, type BatchRecord, approvalCall, sendAtomic, sendOrder, batchOptions, withOrderGas } from "./order-wallet";
@@ -116,6 +117,13 @@ export class TradeJourney {
     this.evidence ??= new AbortController();
     this.provider.warmIntent(this.evidence.signal, this.reviewHead, tick);
   }
+  private reviewTimer?: ReturnType<typeof setInterval>;
+  private syncReview() {
+    clearInterval(this.reviewTimer);
+    if (!this.provider.walletClient || !canReadPrice()) return;
+    reviewOrder(this.account);
+    this.reviewTimer = setInterval(() => reviewOrder(this.account), 15_000);
+  }
   private stopRead?: () => void;
   private readonly stopVisibility: () => void;
   private closed = false;
@@ -136,7 +144,9 @@ export class TradeJourney {
     private readonly observe?: (observation: JourneyObservation) => void
   ) {
     this.store = new PendingAttemptStore(storage, account);
+    this.syncReview();
     this.stopVisibility = onPriceVisibility(() => {
+      this.syncReview();
       if (!canReadPrice()) {
         this.stopEvidence();
         this.stopQuote();
@@ -953,6 +963,7 @@ export class TradeJourney {
   close() {
     this.closed = true;
     this.closing.abort();
+    clearInterval(this.reviewTimer);
     this.stopVisibility();
     this.stopQuote();
     this.stopEvidence();

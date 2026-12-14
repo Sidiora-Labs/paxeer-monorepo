@@ -517,13 +517,21 @@ export class ChainTradeProvider {
     const ready = this.readySlots;
     const candidate = ready && ready.height >= quoteHeight && freshProof(ready.sampledAt)
       ? ready : this.preparedSlots;
-    const slots = candidate && candidate.height >= quoteHeight ? candidate : undefined;
+    // A preset or a second check may have no prepared proof. Start the
+    // quote-height read alongside the sender call, without pinning latest
+    // to an old quote. inspectTrade only accepts an exact height match.
+    const slots = candidate && candidate.height >= quoteHeight ? candidate :
+      quoteHeight > 0n ? {
+        height: quoteHeight,
+        verified: verifySlots(client, this.deployment, quoteHeight).then(() => true, () => false),
+      } : undefined;
     this.preparedSlots = this.readySlots = undefined;
     const info = await inspectTrade(client, this.deployment, pool, {
       context, slots, next,
       hasVerifiedSlots: height => {
-        const proof = this.readySlots;
-        return proof?.height === height && height >= quoteHeight && freshProof(proof.sampledAt);
+        const proof = this.preparedSlots?.height === height ? this.preparedSlots : this.readySlots;
+        return proof?.height === height && height >= quoteHeight && freshProof(proof.sampledAt)
+          ? proof.verified : false;
       },
       simulation: approval && approval !== 'preview' ? approval : { to: this.deployment.router, data },
     }).catch(error => {

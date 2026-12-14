@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { onOrderReview } from '@/core/wallet-sdk/embedded_sdk/embedded/order-review';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -278,4 +279,25 @@ it('prepares evidence on renewal and intent without polling between blocks', asy
   await advance(90000);
   expect(slots).toHaveBeenCalledTimes(2);
   expect(intent).toHaveBeenCalledTimes(1);
+});
+
+it('refreshes the connected account only during a visible order review', async () => {
+  const refresh = vi.fn();
+  const stop = onOrderReview(refresh);
+  try {
+    await advance(15_000);
+    expect(refresh.mock.calls).toEqual([[sender]]);
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(45_000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(refresh).toHaveBeenCalledTimes(2);
+    journey.close();
+    await advance(45_000);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+  }
 });
