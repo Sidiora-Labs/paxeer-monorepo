@@ -34,6 +34,9 @@ func receiptSettlementForFills(fill accounting.FillV1, fills []accounting.FillV1
 
 func settlementFromLogs(fill accounting.FillV1, fills []accounting.FillV1, logs []*types.Log, gas string, requirePair bool) (receiptSettlement, error) {
 	var result receiptSettlement
+	if len(fills) == 1 {
+		logs = tradeLogs(fills[0], logs)
+	}
 	used := map[uint32]bool{}
 	candidates := make([]receiptSettlementCandidate, 0, len(fills))
 	for _, f := range fills {

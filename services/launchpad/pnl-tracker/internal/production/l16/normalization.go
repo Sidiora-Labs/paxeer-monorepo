@@ -105,9 +105,14 @@ func (a *BaselineAuthority) receiptSettlement(ctx context.Context, tx pgx.Tx, fi
 	if len(fills) == 2 {
 		return receiptSettlementForFills(fill, fills, receipt, true)
 	}
+	return singleFillSettlement(fill, receipt)
+}
+
+func singleFillSettlement(fill accounting.FillV1, receipt *types.Receipt) (receiptSettlement, error) {
+	var result receiptSettlement
 	holder := settlementAssetHolder(fill)
 	var tokenMoves, settlements, quoteMoves []movement
-	for _, log := range receipt.Logs {
+	for _, log := range tradeLogs(fill, receipt.Logs) {
 		if log == nil {
 			return result, delivery.ErrIntegrity
 		}
