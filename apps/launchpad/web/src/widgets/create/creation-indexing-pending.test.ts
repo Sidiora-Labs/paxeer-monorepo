@@ -14,7 +14,7 @@ class MemoryPendingImages implements PendingImageStore {
  async remove(intentId: string) { this.rows.delete(intentId); }
 }
 
-type AssetAnswer = 'not_indexed' | 'approved' | 'rejected' | 415 | 422;
+type AssetAnswer = 'gateway' | 'not_indexed' | 'approved' | 'rejected' | 415 | 422;
 
 /** The token asset route of the metadata service: answers each PUT with the next scripted outcome. */
 function assetRoute(script: AssetAnswer[]) {
@@ -31,6 +31,7 @@ function assetRoute(script: AssetAnswer[]) {
   if (request.method !== 'PUT') throw new Error(`Unexpected asset request ${request.method} ${url.pathname}`);
   uploads.push({ body: Buffer.from(await request.arrayBuffer()), idempotency: request.headers.get('Idempotency-Key') });
   const answer = script.shift() ?? 'approved';
+  if (answer === 'gateway') return json(404, { requestId: randomUUID(), code: 'NOT_FOUND', message: 'upload request could not be completed', retryable: false, fieldErrors: [] });
   if (answer === 'not_indexed') return json(404, { requestId: randomUUID(), error: { code: 'not_found' } });
   if (answer === 415) return json(415, { requestId: randomUUID(), error: { code: 'unsupported_media_type' } });
   if (answer === 422) return json(422, { requestId: randomUUID(), error: { code: 'invalid_metadata' } });
@@ -119,3 +120,23 @@ async function scannerRejectionStaysAnError() {
 
 test(imageNotIndexedRetriesWithStoredBytesAfterReload, imageNotIndexedRetriesWithStoredBytesAfterReload, 60000);
 test(scannerRejectionStaysAnError, scannerRejectionStaysAnError, 60000);
+
+test('gateway indexing misses reuse the same image operation and stop at the deadline', async () => {
+ const images = new MemoryPendingImages();
+ const { controller, attempt } = await resolvedLaunch(images);
+ const route = assetRoute(['gateway', 'gateway', 'gateway', 'approved']);
+ cleanup.push(route.restore);
+ controller.indexingRetryMs = 20;
+ controller.indexingWindowMs = 0;
+ await controller.uploadLogo(attempt.intentId, picture());
+ expect(controller.state.indexingPending).toBeUndefined();
+ expect(controller.state.message).toContain('Retry');
+ expect(images.rows.has(attempt.intentId)).toBe(true);
+ controller.indexingWindowMs = 10000;
+ await controller.retryPendingImage(attempt.intentId);
+ expect(controller.state.indexingPending).toBe('image');
+ await vi.waitFor(() => expect(controller.state.attempt?.metadataAssetId).toBe(route.asset.assetId), { timeout: 10000 });
+ expect(route.uploads).toHaveLength(4);
+ expect(new Set(route.uploads.map(upload => upload.idempotency)).size).toBe(1);
+ expect(controller.state.indexingPending).toBeUndefined();
+}, 60000);

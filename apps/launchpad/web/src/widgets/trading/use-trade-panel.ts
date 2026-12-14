@@ -70,14 +70,18 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
   const confirmedRevision=useRef<string|undefined>(undefined);const confirmedSnapshot=useRef<string|undefined>(undefined);
   const handleSharePnl=useCallback(()=>{if(!address||!confirmedRevision.current||!confirmedSnapshot.current){setTransactionError('A confirmed portfolio snapshot revision is required before sharing.');return;}void mintPnlCard({ownerAddress:address,poolAddress,snapshotId:confirmedSnapshot.current});},[address,poolAddress,mintPnlCard]);
   useEffect(()=>{confirmedRevision.current=undefined;if(!provider||!address||!onMarketChain||!walletRuntime.session||typeof window==='undefined'){setJourney(null);return;}let current:TradeJourney;try{current=new TradeJourney(provider,address,window.localStorage,(attempt,receipt,fill)=>{
+    // A verified fill owns the order result even if a derived refresh fails.
+    if (fill) {
+      setAmount('');
+      setToastData({type:fill.isBuy?'buy':'sell',inputAmount:formatUnits(fill.inputRaw,fill.isBuy?6:fill.tokenDecimals),inputSymbol:fill.isBuy?'USDL':'Token',outputAmount:formatUnits(fill.outputRaw,fill.isBuy?fill.tokenDecimals:6),outputSymbol:fill.isBuy?'Token':'USDL',newUsdlBalance:null,newTokenBalance:null,tokenName:'Token',txHash:attempt.txHash,feeRaw:fill.feeRaw.toString(),feeAsset:{...fill.feeAsset,symbol:fill.isBuy?'USDL':undefined},receiptHeight:receipt.blockNumber.toString(),historyUpdating:true});
+    }
     emitBrowserObservation({kind:'invalidate_batch',txHash:attempt.txHash,receiptHeight:receipt.blockNumber.toString()});
-    if(!document.hidden && attempt.action!=='approve')void queryClient.invalidateQueries({predicate:query=>query.queryKey[0]!=='private-account' && /trades|allowance/.test(JSON.stringify(query.queryKey))}).catch(error=>setTransactionError(`Confirmed transaction; derived refresh unavailable: ${failureReason(error)}`));
+    if(!document.hidden && attempt.action!=='approve')void queryClient.invalidateQueries({predicate:query=>query.queryKey[0]!=='private-account' && /trades|allowance/.test(query.queryHash)}).catch(error=>setTransactionError(`Confirmed transaction; derived refresh unavailable: ${failureReason(error)}`));
     if(attempt.action==='approve'){trackEvent('approval_confirmed',{txHash:attempt.txHash});return;}
     refreshAllowance(v => v + 1);
     if(!fill)return;
     publishReceipt(address,attempt.txHash,provider.deployment.usdl,fill);
     trackEvent('trade_confirmed',{txHash:attempt.txHash,action:attempt.action});emitBrowserObservation({kind:'trade_confirmed',txHash:attempt.txHash,receiptHeight:receipt.blockNumber.toString()});
-    setToastData({type:fill.isBuy?'buy':'sell',inputAmount:formatUnits(fill.inputRaw,fill.isBuy?6:fill.tokenDecimals),inputSymbol:fill.isBuy?'USDL':'Token',outputAmount:formatUnits(fill.outputRaw,fill.isBuy?fill.tokenDecimals:6),outputSymbol:fill.isBuy?'Token':'USDL',newUsdlBalance:null,newTokenBalance:null,tokenName:'Token',txHash:attempt.txHash,feeRaw:fill.feeRaw.toString(),feeAsset:{...fill.feeAsset,symbol:fill.isBuy?'USDL':undefined},receiptHeight:receipt.blockNumber.toString(),historyUpdating:true});setAmount('');
   });}catch(error){setTransactionError(failureReason(error));setJourney(null);return;}setJourney(current);return()=>{current.close();};},[provider,address,onMarketChain,queryClient,sessionVersion]);
   const state=useTransactionAttempt(journey);
   const [portfolioRevision,setPortfolioRevision]=useState<string>();const [portfolioSnapshot,setPortfolioSnapshot]=useState<string>();

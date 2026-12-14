@@ -3,7 +3,7 @@ import { priceUnavailable } from '@/widgets/trading/transaction-controls/quote-r
 
 import { permissionText } from '@/widgets/trading/permit-preference';
 import { displayCoinText } from '@/utils/coin-text';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatUnits, parseUnits } from 'viem';
 import TradeToast from './trade-toast';
 import SharePnlModal from '@/widgets/pnl/share-pnl-modal';
@@ -279,8 +279,12 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
 
   const completion = t.journeyState.completion;
   const [dismissed, setDismissed] = useState<string>();
+  // The external journey can publish a fill before React clears the submitted
+  // amount. Only a new edit dismisses a result.
+  const previousAmount = useRef(t.amount);
   useEffect(() => {
-    if (t.amount) setDismissed(completion?.attempt.txHash);
+    if (t.amount && t.amount !== previousAmount.current) setDismissed(completion?.attempt.txHash);
+    previousAmount.current = t.amount;
   }, [t.amount, completion?.attempt.txHash]);
   const result = !t.amount && completion && completion.attempt.txHash !== dismissed &&
     completion.fill.isBuy === t.isBuy && completion.fill.pool.toLowerCase() === poolAddress.toLowerCase()

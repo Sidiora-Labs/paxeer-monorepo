@@ -348,3 +348,23 @@ describe('coin page trade panel', () => {
     expect(buy.querySelector('[data-trade-piece="quick"]')?.textContent).toBe('25100250');
   });
 });
+
+test('a verified fill arriving before the submitted amount clears stays visible until the next edit', () => {
+  const poolAddress = '0x00000000000000000000000000000000000000c1';
+  const completion = {
+    attempt: { txHash: '0x' + '1'.repeat(64) },
+    fill: { pool: poolAddress, isBuy: true, inputRaw: 1000000n, outputRaw: 1000000000000000000n, tokenDecimals: 18, blockHeight: 123n, feeRaw: 30000n, feeAsset: { decimals: 6, symbol: 'USDL' } },
+  };
+  trade.current = fixture({ ...SIGNED_IN, amount: '1' });
+  const container = render(<TradePanel poolAddress={poolAddress} />);
+  const update = (amount: string) => {
+    trade.current = fixture({ ...SIGNED_IN, amount, journeyState: { attempts: [], completion } });
+    act(() => { mounted[0].root.render(<TradePanel poolAddress={poolAddress} />); });
+  };
+  update('1');
+  update('');
+  expect(container.textContent).toContain('Trade confirmed');
+  update('2');
+  update('');
+  expect(container.textContent).not.toContain('Trade confirmed');
+});

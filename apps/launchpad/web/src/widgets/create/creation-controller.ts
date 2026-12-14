@@ -90,7 +90,7 @@ const INDEXING_IMAGE_MESSAGE =
 const INDEXING_METADATA_MESSAGE =
   'Token created. Indexing is pending; metadata publication retries automatically.';
 const INDEXING_STALLED_MESSAGE =
-  'Token created. Indexing is taking longer than usual; reopen this launch later to finish.';
+  'Your coin is live. The publishing service still cannot find it. Retry in a moment.';
 /** A 404 `not_found` from a token route: the token exists on chain but is not indexed yet. */
 class IndexingPending extends Error {
   constructor() {
@@ -125,7 +125,7 @@ function operationUUID(digestValue: string) {
 export class CreationController {
   state: LaunchState = { phase: 'draft', busy: false, message: '' };
   private publicationTimer?: ReturnType<typeof setTimeout>;
-  private publicationDelay = 1000;
+  private publicationDelay = 310;
   private publicationUntil = 0;
   private disposed = false;
   private listeners = new Set<() => void>();
@@ -136,10 +136,10 @@ export class CreationController {
   private purchaseRequoteTimer?: ReturnType<typeof setTimeout>;
   // Impact and slippage the user explicitly reviewed; re-quotes may not exceed them.
   private purchaseConsent?: { priceImpactBps: number; slippageBps: number };
-  /** First delay before an indexing-pending step is retried; it doubles up to 30 s. */
+  /** First delay before an indexing-pending step is retried; it doubles up to 4 s. */
   indexingRetryMs = 310;
   /** How long indexing-pending steps keep retrying before the user is asked to come back later. */
-  indexingWindowMs = 1800000;
+  indexingWindowMs = 30000;
   private indexingTimer?: ReturnType<typeof setTimeout>;
   private indexingDelay = 0;
   private indexingUntil = 0;
@@ -214,9 +214,12 @@ export class CreationController {
     if (response.status !== 404) return false;
     try {
       const body = (await this.responseJSON(response, 8192)) as {
+        code?: unknown;
         error?: { code?: unknown };
       };
-      return body?.error?.code === code;
+      // The upload gateway translates the metadata service's nested error.
+      return body?.error?.code === code ||
+        (code === 'not_found' && body?.code === 'NOT_FOUND');
     } catch {
       return false;
     }
@@ -236,15 +239,7 @@ export class CreationController {
       this.indexingDelay = this.indexingRetryMs;
     }
     if (now >= this.indexingUntil) {
-      clearTimeout(this.indexingTimer);
-      this.indexingTimer = undefined;
-      this.set({
-        attempt,
-        phase: 'metadata_pending',
-        indexingPending: kind,
-        message: INDEXING_STALLED_MESSAGE,
-      });
-      return attempt;
+      return this.stopIndexing(attempt);
     }
     this.set({
       attempt,
@@ -256,23 +251,39 @@ export class CreationController {
     this.scheduleIndexingRetry(kind, attempt.intentId);
     return attempt;
   }
+  private stopIndexing(attempt: LaunchAttempt) {
+    this.clearIndexing();
+    this.set({
+      attempt,
+      phase: 'metadata_pending',
+      indexingPending: undefined,
+      message: INDEXING_STALLED_MESSAGE,
+    });
+    return attempt;
+  }
   private scheduleIndexingRetry(kind: 'image' | 'metadata', intentId: string) {
     if (this.disposed) return;
     clearTimeout(this.indexingTimer);
     this.indexingTimer = setTimeout(() => {
       this.indexingTimer = undefined;
       if (this.disposed) return;
+      if (this.state.attempt?.intentId !== intentId) return;
+      if (Date.now() >= this.indexingUntil) {
+        this.stopIndexing(this.state.attempt);
+        return;
+      }
       if (this.running) return this.scheduleIndexingRetry(kind, intentId);
       void (
         kind === 'image'
           ? this.retryPendingImage(intentId)
           : this.publish(intentId)
       ).catch(() => {
-        // The failing step already put its message on the state; a refusal is not retried.
+        // A refusal needs an explicit retry with a fresh budget.
+        this.clearIndexing();
         this.set({ indexingPending: undefined });
       });
-    }, this.indexingDelay);
-    this.indexingDelay = Math.min(30000, this.indexingDelay * 2);
+    }, Math.min(this.indexingDelay, Math.max(0, this.indexingUntil - Date.now())));
+    this.indexingDelay = Math.min(4000, this.indexingDelay * 2);
   }
   /** Uploads the image kept for this launch again, from this page or from storage after a reload. */
   async retryPendingImage(intentId: string) {
@@ -868,11 +879,21 @@ export class CreationController {
         // A scanner refusal (415, 422, state `rejected`) cannot succeed on retry; its bytes are released.
         let refused = false;
         const decode = async (response: Response) => {
-          if (await this.notIndexed(response)) throw new IndexingPending();
+          if (!storedAssetId && await this.notIndexed(response)) throw new IndexingPending();
           if (!response.ok) {
             refused = response.status === 415 || response.status === 422;
+            const cause: Record<number, string> = {
+              401: 'Sign in again to upload your picture',
+              403: 'Picture upload denied. Check the creator wallet',
+              404: storedAssetId ? 'The uploaded picture could not be found' : 'Picture upload endpoint not found',
+              409: 'The picture conflicts with a previous upload',
+              413: 'The picture is too large',
+              415: 'Unsupported picture. Choose a valid PNG, JPEG or WebP',
+              422: 'The picture failed validation. Choose another image',
+              429: 'Too many uploads. Retry in a moment',
+            };
             throw new Error(
-              `Image service unavailable or image rejected (${response.status}). Token remains created.`,
+              `${cause[response.status] ?? 'Picture upload failed'} (${response.status}). Your coin is live.`,
             );
           }
           const asset = decodeV2Contract(
@@ -1304,7 +1325,7 @@ export class CreationController {
         if (prior.ok) {
           const state = await this.publicationResponse(prior, attempt);
           if (['metadata_pending', 'publishing'].includes(state)) {
-            this.publicationDelay = 1000;
+            this.publicationDelay = 310;
             this.schedulePublication(intentId);
             return attempt;
           }

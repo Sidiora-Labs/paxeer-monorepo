@@ -70,3 +70,19 @@ test('a refused publication waits for an explicit retry on the coin page', () =>
   expect(controller.publish).toHaveBeenCalledTimes(2);
   stop();
 });
+
+test('the coin page leaves a stopped controller upload for explicit retry', () => {
+  auth.wallet = '';
+  const { controller, change, update, stop } = setup();
+  Object.assign(controller.state, { indexingPending: 'image' });
+  auth.wallet = 'creator';
+  change();
+  expect(update).toHaveBeenLastCalledWith('Publishing picture…');
+  Object.assign(controller.state, { indexingPending: undefined, message: 'Picture upload denied' });
+  change();
+  expect(controller.uploadLogo).not.toHaveBeenCalled();
+  expect(update).toHaveBeenLastCalledWith('Picture upload denied', expect.any(Function));
+  update.mock.lastCall![1]();
+  expect(controller.uploadLogo).toHaveBeenCalledOnce();
+  stop();
+});

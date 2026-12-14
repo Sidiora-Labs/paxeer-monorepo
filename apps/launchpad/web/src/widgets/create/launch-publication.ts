@@ -32,7 +32,10 @@ export function continuePublication(
       return;
     }
     if (indexingPending) {
-      update(message);
+      // resume() already owns the first upload and its retries.
+      if (indexingPending === 'image') triedImage = true;
+      else triedPublish = true;
+      update(indexingPending === 'image' ? 'Publishing picture…' : message);
       return;
     }
     const id = attempt.intentId;
@@ -42,7 +45,7 @@ export function continuePublication(
         return;
       }
       triedImage = true;
-      update('Uploading and checking your image…');
+      update('Publishing picture…');
       void controller.uploadLogo(id, image).catch(() => {});
     } else if (!triedPublish && !current.metadataEnqueuedAt) {
       triedPublish = true;
