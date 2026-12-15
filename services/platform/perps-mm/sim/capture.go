@@ -263,3 +263,40 @@ func (s *recording) capture(v *venue, f Frame, start int64) (r.Capture, error) {
 	s.parent = b.Body.Hash
 	return b, nil
 }
+
+// CaptureDriver exposes the proof recorder for arbitrary BTC scenarios.
+// Discard after any error. Only use with synthetic account names.
+type CaptureDriver struct {
+	driver *Driver
+	state  recording
+	start  int64
+}
+
+func NewCaptureDriver(s Scenario) (*CaptureDriver, error) {
+	d, err := New(s)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := d.v.accounts["house"]; !ok || !slices.Contains(d.v.markets, uint64(0)) {
+		return nil, fmt.Errorf("capture requires house and BTC")
+	}
+	return &CaptureDriver{driver: d, start: s.Blocks[0].TimeMS, state: recording{
+		parent: r.Synthetic("simulation", 0), nonces: map[common.Address]uint64{}, terminal: map[string]bool{},
+	}}, nil
+}
+
+func (d *CaptureDriver) Step(b Block) (Frame, r.Capture, error) {
+	v := d.driver.v
+	v.trace = &blockTrace{logs: map[int][]*eth.Log{}}
+	f, err := d.driver.Step(b)
+	if err != nil {
+		return f, r.Capture{}, err
+	}
+	for _, e := range f.Diagnostics {
+		if e.Name == "perps_endblock_error" {
+			return f, r.Capture{}, fmt.Errorf("end %d: %v", f.Height, e)
+		}
+	}
+	c, err := d.state.capture(v, f, d.start)
+	return f, c, err
+}
