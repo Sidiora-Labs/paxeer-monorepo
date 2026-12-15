@@ -8139,6 +8139,28 @@
     "sha256": "a0a2e3d6b5c96183f90785d366e58ebe8a7e0e0c4bc39ac5f53ec8a6c8199fa2"
   },
   {
+    "id": "internal/production/l18/payout_evidence.go:Dispatcher.receiptEvidence:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/payout_evidence.go",
+    "function": "Dispatcher.receiptEvidence",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_block_completeness_v1"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "block_hash",
+      "chain_id",
+      "fetch_complete",
+      "height",
+      "required_decode_complete",
+      "stream_id"
+    ],
+    "sha256": "25a3956702082c9a44180ce92c6a9042c368da0d9335fad9a09a064d1864657b"
+  },
+  {
     "id": "internal/production/l18/payout_evidence.go:Dispatcher.reconcile:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l18/payout_evidence.go",
     "function": "Dispatcher.reconcile",

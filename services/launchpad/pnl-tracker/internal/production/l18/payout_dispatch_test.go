@@ -89,8 +89,6 @@ func TestPayoutTwoDays(t *testing.T) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
 	check := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -98,6 +96,8 @@ func TestPayoutTwoDays(t *testing.T) {
 		}
 	}
 	f := newCashbackProgramFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	check(err)
 	endpoint := "http://" + ln.Addr().String()
@@ -319,12 +319,13 @@ func TestPayoutTwoDays(t *testing.T) {
 				t.Fatal("expected skips")
 			}
 			index(skipped)
-			reason("")
+			reason("receipt block incomplete")
 			if read(actorA).FundedRaw != "2000003" {
 				t.Fatal("settled on skip")
 			}
 		}
 		index(receipt)
+		advance()
 		if n == 1 {
 			_, err = f.admin.Exec(ctx, "UPDATE indexer.indexer_raw_logs SET data=$1 WHERE transaction_hash=$2 AND log_index=$3", word(999), h, receipt.Logs[0].Index)
 			check(err)

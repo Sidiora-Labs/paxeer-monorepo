@@ -1,12 +1,16 @@
 package l18
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
 
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/jackc/pgx/v5"
 )
@@ -45,7 +49,7 @@ type payment struct {
 	tx, identity string
 }
 
-func (d *Dispatcher) reconcile(ctx context.Context, tx pgx.Tx, b frozenBatch) (bool, string, error) {
+func (d *Dispatcher) reconcile(ctx context.Context, tx pgx.Tx, b frozenBatch, last string) (bool, string, error) {
 	rows, err := tx.Query(ctx, evidenceSQL, d.chain, d.contract, paidTopic, d.stream, USDL, usdlTransferTopic, addressTopic(d.contract), b.digest)
 	if err != nil {
 		return false, "", err
@@ -83,7 +87,19 @@ func (d *Dispatcher) reconcile(ctx context.Context, tx pgx.Tx, b frozenBatch) (b
 		return false, "", err
 	}
 	if len(evidence) != len(items) {
-		return false, "", nil
+		if last == "" {
+			return false, "", nil
+		}
+		payments, issue, err := d.receiptEvidence(ctx, tx, last, items)
+		if err != nil || issue != "" || payments == nil {
+			return false, issue, err
+		}
+		for id, indexed := range evidence {
+			if payments[id] != indexed {
+				return false, "conflicting payment evidence", nil
+			}
+		}
+		evidence = payments
 	}
 	// Atomically post one debit per member and one notification per item.
 	for id, p := range evidence {
@@ -113,4 +129,115 @@ func (d *Dispatcher) reconcile(ctx context.Context, tx pgx.Tx, b frozenBatch) (b
 	}
 	_, err = tx.Exec(ctx, "UPDATE l18_batches SET settled_at=clock_timestamp() WHERE digest=$1", b.digest)
 	return true, "", err
+}
+
+const (
+	blockIncomplete     = "receipt block incomplete"
+	transactionReverted = "transaction reverted"
+)
+
+// Decode only the RPC fields used for settlement. Missing status must not
+// turn into a revert, which would authorize a later retry.
+type payoutReceipt struct {
+	Status           *hexutil.Uint64
+	TransactionHash  common.Hash
+	TransactionIndex hexutil.Uint64
+	BlockNumber      *hexutil.Uint64
+	BlockHash        common.Hash
+	Logs             []*types.Log
+}
+
+func (d *Dispatcher) receiptEvidence(ctx context.Context, tx pgx.Tx, last string, items map[string]instruction) (map[string]payment, string, error) {
+	var r *payoutReceipt
+	if err := d.client.CallContext(ctx, &r, "eth_getTransactionReceipt", last); err != nil {
+		return nil, "receipt unavailable", nil
+	}
+	if r == nil {
+		return nil, "", nil
+	}
+	if r.TransactionHash.Hex() != last || r.BlockNumber == nil || r.BlockHash == (common.Hash{}) {
+		return nil, "receipt identity mismatch", nil
+	}
+	if r.Status == nil || *r.Status > 1 {
+		return nil, "invalid receipt status", nil
+	}
+	var canonical string
+	var complete bool
+	err := tx.QueryRow(ctx, `SELECT block_hash,fetch_complete AND required_decode_complete
+ FROM indexer.indexer_block_completeness_v1
+ WHERE chain_id=$1 AND stream_id=$2 AND height=$3`, d.chain, d.stream, uint64(*r.BlockNumber)).Scan(&canonical, &complete)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, blockIncomplete, nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if canonical != r.BlockHash.Hex() {
+		return nil, "receipt block hash mismatch", nil
+	}
+	if !complete {
+		return nil, blockIncomplete, nil
+	}
+	if *r.Status == 0 {
+		return nil, transactionReverted, nil
+	}
+	payments, issue := d.matchReceipt(r, items)
+	return payments, issue, nil
+}
+
+func (d *Dispatcher) matchReceipt(r *payoutReceipt, items map[string]instruction) (map[string]payment, string) {
+	payments := make(map[string]payment, len(items))
+	for k, l := range r.Logs {
+		if l == nil || l.Removed || l.TxHash != r.TransactionHash || l.BlockHash != r.BlockHash ||
+			l.BlockNumber != uint64(*r.BlockNumber) || uint64(l.TxIndex) != uint64(r.TransactionIndex) {
+			return nil, "receipt log identity mismatch"
+		}
+		// Strict ordering and immediate adjacency make each transfer single-use.
+		if k > 0 && l.Index <= r.Logs[k-1].Index {
+			return nil, "receipt log order mismatch"
+		}
+		if len(l.Topics) == 0 || l.Topics[0].Hex() != paidTopic {
+			continue
+		}
+		if l.Address != common.HexToAddress(d.contract) {
+			return nil, "Paid emitter mismatch"
+		}
+		if len(l.Topics) != 4 || len(l.Data) != 64 {
+			return nil, "malformed Paid"
+		}
+		id := l.Topics[1].Hex()
+		item, ok := items[id]
+		if !ok || payments[id].tx != "" {
+			return nil, "Paid item mismatch"
+		}
+		if l.Topics[2] != common.BytesToHash(word(uint64(item.Programme))) || l.Topics[3] != common.BytesToHash(item.Wallet.Bytes()) {
+			return nil, "Paid programme or wallet mismatch"
+		}
+		if !bytes.Equal(l.Data[:32], word(uint64(item.Period))) {
+			return nil, "Paid period mismatch"
+		}
+		if new(big.Int).SetBytes(l.Data[32:]).Cmp(item.Amount) != 0 {
+			return nil, "Paid amount mismatch"
+		}
+		if k == 0 {
+			return nil, "missing Transfer"
+		}
+		t := r.Logs[k-1]
+		if t.Index+1 != l.Index || t.Address != common.HexToAddress(USDL) || len(t.Topics) != 3 ||
+			t.Topics[0].Hex() != usdlTransferTopic || t.Topics[1].Hex() != addressTopic(d.contract) {
+			return nil, "preceding Transfer mismatch"
+		}
+		if t.Topics[2] != l.Topics[3] {
+			return nil, "Transfer wallet mismatch"
+		}
+		if !bytes.Equal(t.Data, l.Data[32:]) {
+			return nil, "Transfer amount mismatch"
+		}
+		hash := r.TransactionHash.Hex()
+		payments[id] = payment{hash, fmt.Sprintf("%d:%s:%d", d.chain, hash, l.Index)}
+	}
+	if len(payments) != len(items) {
+		return nil, "missing Paid"
+	}
+	return payments, ""
 }

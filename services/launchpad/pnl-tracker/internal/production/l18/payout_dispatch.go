@@ -244,26 +244,36 @@ func (d *Dispatcher) RunOnce(ctx context.Context) error {
 	var last, priorResult string
 	var previous uint64
 	if batch.digest != "" {
-		settled, issue, err := d.reconcile(ctx, tx, batch)
-		if err != nil {
-			return err
-		}
-		if issue != "" {
-			return stop(issue)
-		}
-		if settled {
-			return recordDispatch(ctx, tx, batch.digest, "", deferred, 0)
-		}
-		// While waiting for inclusion, poll only local canonical evidence.
 		var recent bool
 		err = tx.QueryRow(ctx, `SELECT tx_hash,nonce,result,submitted_at>clock_timestamp()-interval '15 seconds' FROM l18_batch_sends WHERE batch=$1 ORDER BY submitted_at DESC LIMIT 1`, batch.digest).Scan(&last, &previous, &priorResult, &recent)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if recent {
-			return nil
+		// A mined payment needs no remaining balance, active signer or new nonce.
+		settled, issue, err := d.reconcile(ctx, tx, batch, last)
+		if err != nil {
+			return err
 		}
-
+		if settled {
+			return recordDispatch(ctx, tx, batch.digest, "", deferred, 0)
+		}
+		switch issue {
+		case blockIncomplete:
+			return recordDispatch(ctx, tx, batch.digest, issue, deferred, 500*time.Millisecond)
+		case transactionReverted:
+			if priorResult != "reverted" {
+				if _, err = tx.Exec(ctx, "UPDATE l18_batch_sends SET result='reverted' WHERE tx_hash=$1", last); err != nil {
+					return err
+				}
+				return stop(issue)
+			}
+		case "":
+			if recent {
+				return nil
+			}
+		default:
+			return stop(issue)
+		}
 	}
 	state, err := d.snapshot(ctx)
 	if err != nil {
@@ -299,22 +309,8 @@ func (d *Dispatcher) RunOnce(ctx context.Context) error {
 		if uint64(nonce) < previous {
 			return stop("nonce behind")
 		}
-		if uint64(nonce) > previous {
-			var receipt *struct{ Status hexutil.Uint64 }
-			if d.client.CallContext(ctx, &receipt, "eth_getTransactionReceipt", last) != nil {
-				return stop("receipt unavailable")
-			}
-			if receipt != nil && receipt.Status == 1 {
-				return stop("awaiting indexer")
-			}
-			if receipt != nil {
-				if priorResult != "reverted" {
-					if _, err = tx.Exec(ctx, "UPDATE l18_batch_sends SET result='reverted' WHERE tx_hash=$1", last); err != nil {
-						return err
-					}
-					return stop("transaction reverted")
-				}
-			}
+		if uint64(nonce) > previous && priorResult != "reverted" {
+			return stop("receipt unavailable")
 		}
 	}
 	data, err := batch.calldata()
