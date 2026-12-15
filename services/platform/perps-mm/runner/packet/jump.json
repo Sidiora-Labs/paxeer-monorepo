@@ -1,0 +1,355 @@
+{
+  "Name": "jump",
+  "Scenario": "05a4831d6716cbde54334488dc43ad2e1fe7ce4a43fa3103af13f70302c9f617",
+  "Manifest": "d5679ccf8b6350b5cfc2bffa36d4043570e6cd46a6ae49bf1075d63334872902",
+  "Unchanged": "83050c6d4b0a4a6f31edf4b8cd8af8285cb78a956fd1fb4bfae3e460d67ec331",
+  "FrameJournal": "ead05864bbbbe75f9bedd7a3489e28776e480e5ac3e2d1da2dd95d26022fa612",
+  "SenderJournal": "1bd5092f4899db9649dd193e3315953f49813ec45fa8e340380bb2f19a075300",
+  "DryJournal": "ead05864bbbbe75f9bedd7a3489e28776e480e5ac3e2d1da2dd95d26022fa612",
+  "Final": "367dc4c26e02d57d94bdbfbf593ea76aba7339bc0113286e16cbdde5995c7642",
+  "Stop": "watch [reference]pull",
+  "Recorded": 6001,
+  "Decisions": 6001,
+  "DryCompared": 2,
+  "External": 477,
+  "IncumbentFills": 337,
+  "IncumbentAttempts": 268,
+  "FirstMS": 14400,
+  "BothMS": 0,
+  "ElapsedMS": 553971,
+  "Gaps": 6001,
+  "Orders": [
+    {
+      "Decision": "1/1/7df88e0acc5620f830525b7c1fab5323af25a18fc5afb2771267339e793886f4",
+      "Frame": "7df88e0acc5620f830525b7c1fab5323af25a18fc5afb2771267339e793886f4",
+      "Reference": "135e581834b53639656fca926a7bedc42a99277e2bd493876aeca760e0d6b8e5",
+      "Veto": "4e4799e13b58812fd14b358d9d51671a1c7c1dd345977c5a9436bba7f7c3d4a3",
+      "Policy": "neutral",
+      "Stop": "",
+      "Nonce": 0,
+      "Request": {
+        "Method": "placeOrder",
+        "Market": 0,
+        "Buy": true,
+        "ReduceOnly": false,
+        "Level": 0,
+        "Base": "830000000000000",
+        "Limit": "59946000000000000000000",
+        "Deadline": 1800057630,
+        "Target": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "Gas": 300000,
+        "PriceWei": "2",
+        "Priority": 2,
+        "Due": 0,
+        "Loss": "49755180000000000000"
+      },
+      "Client": "0000000000000000b000000000000001",
+      "Order": "3",
+      "Hash": "cd2af438e947503a5c1d58b65d6e0408de6c9f7efc7f9a7e285f982124326b81",
+      "Included": "84fdfd270ca05d12932c9f30b8056426eb4798ca8794b4dca7174aaf9253712f"
+    },
+    {
+      "Decision": "1/2/84fdfd270ca05d12932c9f30b8056426eb4798ca8794b4dca7174aaf9253712f",
+      "Frame": "84fdfd270ca05d12932c9f30b8056426eb4798ca8794b4dca7174aaf9253712f",
+      "Reference": "ef919972f0801a8442fbe65989d37bc181009416a709198d439b3ea45135d829",
+      "Veto": "155a8bf6e15475cbf82f53b1c493d6cc758b82a9b2f6dbe550367ae02fcb478d",
+      "Policy": "neutral",
+      "Stop": "watch [reference]pull",
+      "Nonce": 1,
+      "Request": {
+        "Method": "cancelOrder",
+        "Market": 0,
+        "Buy": false,
+        "ReduceOnly": false,
+        "Level": 0,
+        "Base": "",
+        "Limit": "",
+        "Deadline": 0,
+        "Target": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          176,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "Gas": 300000,
+        "PriceWei": "2",
+        "Priority": 0,
+        "Due": 1800057630,
+        "Loss": "49755180000000000000"
+      },
+      "Client": "0000000000000000b000000000000001",
+      "Order": "3",
+      "Hash": "a0ba28cd245bcf2f6232f7cb72aa07c74bd489fbee6b168f69dafab1c507088a",
+      "Included": "7ccd2a9d70185dd02fb20a2501a220ab1bc3ffec69a1cca6db61b77d05af3b78"
+    }
+  ],
+  "FillOrders": {},
+  "Ledger": {
+    "Day": "2027-01-16",
+    "Opening": "1000000000000000000000000",
+    "Closing": "1000000000000000000000000",
+    "Start": {
+      "0": {
+        "Base": "0",
+        "Fair": "60000000000000000000000",
+        "Mark": "60000000000000000000000"
+      }
+    },
+    "End": {
+      "0": {
+        "Base": "0",
+        "Fair": "66000000000000000000000",
+        "Mark": "66000000000000000000000"
+      }
+    },
+    "Fills": null,
+    "Funding": "0",
+    "Gas": "1200000",
+    "Transfers": "0",
+    "Collateral": "0",
+    "Deficit": "0",
+    "Rounding": "0",
+    "Hedge": "0",
+    "RoundingEvidence": "signed USDL floor per fee, variation and posted funding"
+  },
+  "Bridge": {
+    "Opening": "1000000000000000000000000",
+    "Closing": "1000000000000000000000000",
+    "Spread": "0",
+    "Inventory": "0",
+    "Fees": "0",
+    "Funding": "0",
+    "Gas": "1200000",
+    "Basis": "0",
+    "Transfers": "0",
+    "Collateral": "0",
+    "Deficit": "0",
+    "Rounding": "0",
+    "Hedge": "0",
+    "Net": "-1200000",
+    "Residue": "0",
+    "Bound": "0",
+    "Markets": {
+      "0": {
+        "Fills": 0,
+        "Spread": "0",
+        "Inventory": "0",
+        "Fees": "0",
+        "Volume": "0",
+        "Basis": "0"
+      }
+    },
+    "Stop": false,
+    "Gap": ""
+  },
+  "Residual": {
+    "Head": "367dc4c26e02d57d94bdbfbf593ea76aba7339bc0113286e16cbdde5995c7642",
+    "Next": "verified zero",
+    "Digest": "50049dd2116cbfa42a868596e8c3ca64ea25554df51c4e8b734413e7a538f6db",
+    "CancelID": "",
+    "Height": 6001,
+    "TimeMS": 1800144000000,
+    "Count": 0,
+    "Pending": 0,
+    "Positions": {},
+    "Orders": null,
+    "Clear": true,
+    "Page": false
+  },
+  "Baseline": [
+    {
+      "Name": "unchanged journal",
+      "Pass": true,
+      "Evidence": "84899383 canonical bytes, digest 83050c6d4b0a4a6f31edf4b8cd8af8285cb78a956fd1fb4bfae3e460d67ec331"
+    },
+    {
+      "Name": "checkpoints",
+      "Pass": true,
+      "Evidence": "0 differences, 0 pending"
+    },
+    {
+      "Name": "chronology",
+      "Pass": false,
+      "Evidence": "0/0/0 whole days, need 30/7/14 plus warmup"
+    },
+    {
+      "Name": "two sided blocks",
+      "Pass": true,
+      "Evidence": "1800/1800 need \u003e=99%"
+    },
+    {
+      "Name": "both within 25 bp ms",
+      "Pass": true,
+      "Evidence": "25920000/25920000 need \u003e=90%"
+    },
+    {
+      "Name": "bid 10bp \u003e=90% of 100000000000000000000",
+      "Pass": true,
+      "Evidence": "25920000/25920000 need \u003e=80%"
+    },
+    {
+      "Name": "ask 10bp \u003e=90% of 100000000000000000000",
+      "Pass": true,
+      "Evidence": "25920000/25920000 need \u003e=80%"
+    },
+    {
+      "Name": "bid 25bp \u003e=90% of 200000000000000000000",
+      "Pass": true,
+      "Evidence": "25920000/25920000 need \u003e=80%"
+    },
+    {
+      "Name": "ask 25bp \u003e=90% of 200000000000000000000",
+      "Pass": true,
+      "Evidence": "25920000/25920000 need \u003e=80%"
+    },
+    {
+      "Name": "bid 50bp \u003e=90% of 300000000000000000000",
+      "Pass": true,
+      "Evidence": "25920000/25920000 need \u003e=80%"
+    },
+    {
+      "Name": "ask 50bp \u003e=90% of 300000000000000000000",
+      "Pass": true,
+      "Evidence": "25920000/25920000 need \u003e=80%"
+    },
+    {
+      "Name": "bid 100bp \u003e=90% of 400000000000000000000",
+      "Pass": true,
+      "Evidence": "25920000/25920000 need \u003e=80%"
+    },
+    {
+      "Name": "ask 100bp \u003e=90% of 400000000000000000000",
+      "Pass": true,
+      "Evidence": "25920000/25920000 need \u003e=80%"
+    },
+    {
+      "Name": "bid 200bp \u003e=90% of 500000000000000000000",
+      "Pass": true,
+      "Evidence": "25920000/25920000 need \u003e=80%"
+    },
+    {
+      "Name": "ask 200bp \u003e=90% of 500000000000000000000",
+      "Pass": true,
+      "Evidence": "25920000/25920000 need \u003e=80%"
+    },
+    {
+      "Name": "p99 cancel blocks",
+      "Pass": true,
+      "Evidence": "0 \u003c= 2 required, n=40"
+    },
+    {
+      "Name": "p99 cancel ms",
+      "Pass": true,
+      "Evidence": "0 \u003c= 1200 required, n=40"
+    },
+    {
+      "Name": "scheduled coverage",
+      "Pass": true,
+      "Evidence": "25920000 vs incumbent 25920000 of 25920000 ms"
+    },
+    {
+      "Name": "quality windows",
+      "Pass": false,
+      "Evidence": "10/29 complete with all samples and quality gates"
+    },
+    {
+      "Name": "buy independent episodes",
+      "Pass": false,
+      "Evidence": "50/200 holdout sweeps"
+    },
+    {
+      "Name": "sell independent episodes",
+      "Pass": false,
+      "Evidence": "50/200 holdout sweeps"
+    },
+    {
+      "Name": "BTC/buy/calm prediction",
+      "Pass": false,
+      "Evidence": "50 sweeps, no calibrated 95% fill and 2s prediction intervals"
+    },
+    {
+      "Name": "BTC/sell/calm prediction",
+      "Pass": false,
+      "Evidence": "50 sweeps, no calibrated 95% fill and 2s prediction intervals"
+    },
+    {
+      "Name": "BTC/buy/active prediction",
+      "Pass": false,
+      "Evidence": "0 sweeps, no calibrated 95% fill and 2s prediction intervals"
+    },
+    {
+      "Name": "BTC/sell/active prediction",
+      "Pass": false,
+      "Evidence": "0 sweeps, no calibrated 95% fill and 2s prediction intervals"
+    },
+    {
+      "Name": "execution capacity",
+      "Pass": false,
+      "Evidence": "2 lost cancels, no whole-book drain, sender or decision timing"
+    },
+    {
+      "Name": "safety and stresses",
+      "Pass": false,
+      "Evidence": "risk proof, control injections and 1000 paths per family absent"
+    },
+    {
+      "Name": "economics",
+      "Pass": false,
+      "Evidence": "268 unpriced calls, no independent days with stressed terminal exit and paired queue bounds"
+    },
+    {
+      "Name": "dry",
+      "Pass": false,
+      "Evidence": "no real heads or shadow evidence"
+    },
+    {
+      "Name": "minimum observation",
+      "Pass": false,
+      "Evidence": "no timing, exit, safety or separate owner approval"
+    },
+    {
+      "Name": "scale",
+      "Pass": false,
+      "Evidence": "stage destination, no approved clean observations"
+    },
+    {
+      "Name": "full approval",
+      "Pass": false,
+      "Evidence": "requires destination evidence, all independent gates and review"
+    },
+    {
+      "Name": "major and later tiers",
+      "Pass": false,
+      "Evidence": "no prior approved market or clean joint days"
+    }
+  ]
+}
