@@ -1,0 +1,14 @@
+{
+  "accounts": {"house":"10000","alice":"3000"},
+  "markets":[0], "depth":2,
+  "blocks":[
+    {"height":1,"timeMS":1800000000000,"prices":[{"index":"60000"}]},
+    {"height":2,"timeMS":1800000000400,"calls":[
+      {"op":"place","account":"house","buy":true,"limit":"60000","usd":"1200","cloid":"bid"}
+    ]},
+    {"height":3,"timeMS":1800000000800,"calls":[
+      {"op":"place","account":"alice","type":4,"tif":1,"usd":"600"},
+      {"op":"cancel","account":"house","cloid":"bid"}
+    ]}
+  ]
+}
