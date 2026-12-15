@@ -734,3 +734,36 @@ func TestCommittedStatsAnchorOrdersNumericHeights(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicStatsWaitsForTransferCoverage(t *testing.T) {
+	f := newPublicFixture(t)
+	fills := f.ingestReal()
+	f.advance(33963761, f.real.Blocks["33963761"].Hash)
+	p := f.projector()
+	now := time.Unix(f.real.Blocks["33963749"].Timestamp+60, 0)
+
+	// Simulate the sweep seeing the fill before holder catch-up commits.
+	var last []byte
+	if err := f.pg.QueryRow(f.ctx, "SELECT last_event FROM stats_transfer_holdings.tokens WHERE token=$1", f.real.Token).Scan(&last); err != nil {
+		t.Fatal(err)
+	}
+	f.exec("UPDATE stats_transfer_holdings.tokens SET last_event='null'::jsonb WHERE token=$1", f.real.Token)
+	result, err := p.RefreshOnce(f.ctx, now)
+	if !errors.Is(err, ErrSourceNotCurrent) || result.Appended != 0 || result.Prices != 0 {
+		t.Fatalf("sweep published ahead of holdings: %+v, %v", result, err)
+	}
+	if err := p.RefreshPool(f.ctx, f.real.Pool); !errors.Is(err, ErrSourceNotCurrent) {
+		t.Fatalf("targeted refresh ahead of holdings: %v", err)
+	}
+	f.exec("UPDATE stats_transfer_holdings.tokens SET last_event=$2 WHERE token=$1", f.real.Token, last)
+	result, err = p.RefreshOnce(f.ctx, now)
+	if err != nil || result.Appended != 1 || result.Prices != 1 {
+		t.Fatal(result, err)
+	}
+	stored := f.frame(f.real.Pool)
+	doc := stored.frame.Payload
+	if stored.outbox != 1 || doc.SourceUpperPosition != Position(fills["sell"].Position) || doc.TotalSupplyValuationUsdlRaw == nil || doc.CirculatingMarketCapUsdlRaw == nil || doc.RealUsdlBalanceRaw != "49721088" {
+		t.Fatalf("incoherent stats after catch-up: %+v", doc)
+	}
+	f.assertPrice(fills["sell"], "2", 1)
+}

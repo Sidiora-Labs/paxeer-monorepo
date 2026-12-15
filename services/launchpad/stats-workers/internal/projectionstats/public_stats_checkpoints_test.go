@@ -92,6 +92,18 @@ func publicStatsSyncOpen(t *testing.T, path string, initial *publicStatsSyncStat
 				creation.Hash = fmt.Sprintf("0x%064x", i)
 			}
 			f.creation(creation, 14)
+			if i == 0 {
+				// Supply and pool balances must cover the recorded buy.
+				f.creationHoldings()
+				buy := f.real.Transactions[1]
+				for _, log := range buy.Logs {
+					if log.Address == f.real.Token && log.Topics[0] == transferTopic {
+						f.rawLog(buy, log)
+						f.transfer(buy, log)
+					}
+				}
+			}
+
 		}
 		f.advance(publicStatsSyncInt64(t, fill.Position.Height), fill.Position.BlockHash)
 		wire, err := json.Marshal(struct {

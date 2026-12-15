@@ -127,7 +127,8 @@ func appendRankingFrame(t *testing.T, pool *pgxpool.Pool, stream *broker.Postgre
 
 func newPoolReadsFixture(t *testing.T, statsOrigin string) poolReadsFixture {
 	t.Helper()
-	pool, model, stream, first, _ := productionReadsFixture(t)
+	// Publish the same liquidity as the reserve snapshot in insertPoolState.
+	pool, model, stream, first, _ := productionReadsFixtureWithBalance(t, "250000000")
 	ctx := context.Background()
 	for _, name := range []string{"80001", "80002", "100000", "130000"} {
 		raw, err := os.ReadFile("../../../../../migrations/" + name + ".sql")
@@ -414,4 +415,22 @@ func TestPlatformMetricsProductionRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertV2Error(t, getV2(t, f.srv.URL+"/v2/platform/metrics?window=24h"), 503, "INTEGRITY_QUARANTINED")
+}
+
+func TestPoolDetailKeepsPublishedReserves(t *testing.T) {
+	f := newPoolReadsFixture(t, "")
+	ctx := t.Context()
+	if _, err := f.pool.Exec(ctx, `INSERT INTO indexer.pool_state_snapshots(id,pool_id,virtual_reserve,real_reserve,token_reserve,price,block_number,block_timestamp,tx_hash,log_index)
+	SELECT 'ahead',pool_id,'100','999','1','2',33963750,1760000001,tx_hash,0 FROM indexer.pools WHERE lower(pool_address)=$1`, f.first); err != nil {
+		t.Fatal(err)
+	}
+	url := f.srv.URL + "/v2/pools/" + f.first
+	got := assertV2Success(t, getV2(t, url), "PoolDetailResponse")["data"].(map[string]any)
+	if got["pool"].(map[string]any)["realUsdlBalanceRaw"] != got["stats"].(map[string]any)["realUsdlBalanceRaw"] {
+		t.Fatal("detail mixed reserves from a later block into published stats")
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE indexer.pool_state_snapshots SET real_reserve='999' WHERE block_number=10"); err != nil {
+		t.Fatal(err)
+	}
+	assertV2Error(t, getV2(t, url), 503, "DEPENDENCY_UNAVAILABLE")
 }

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,6 +34,11 @@ import (
 )
 
 func productionReadsFixture(t *testing.T) (*pgxpool.Pool, *store.AccountingReadModel, *broker.PostgresStream, string, json.RawMessage) {
+	t.Helper()
+	return productionReadsFixtureWithBalance(t, "115792089237316195423570985008687907853269984665640564039457584007913129639935")
+}
+
+func productionReadsFixtureWithBalance(t *testing.T, balance string) (*pgxpool.Pool, *store.AccountingReadModel, *broker.PostgresStream, string, json.RawMessage) {
 	t.Helper()
 	dsn := os.Getenv("API_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -106,7 +112,7 @@ func productionReadsFixture(t *testing.T) (*pgxpool.Pool, *store.AccountingReadM
 	stats["volume24hRaw"] = json.RawMessage(`"1000000"`)
 	stats["windowStart"] = json.RawMessage(`"2026-10-08T00:00:00.000Z"`)
 	stats["windowEnd"] = json.RawMessage(`"2026-10-09T00:00:00.000Z"`)
-	stats["realUsdlBalanceRaw"] = json.RawMessage(`"115792089237316195423570985008687907853269984665640564039457584007913129639935"`)
+	stats["realUsdlBalanceRaw"] = json.RawMessage(strconv.Quote(balance))
 	payload, err := json.Marshal(stats)
 	if err != nil {
 		t.Fatal(err)

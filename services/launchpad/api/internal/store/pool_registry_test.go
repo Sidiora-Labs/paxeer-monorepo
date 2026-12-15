@@ -64,3 +64,24 @@ func TestObservedFeeBpsAccountingAndLegacyKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestPoolReservesAtPublishedPosition(t *testing.T) {
+	st, db := chainRegistryAndRevenueStore(t)
+	ctx := context.Background()
+	const pool = "0x1111111111111111111111111111111111111111"
+	const token = "0x2222222222222222222222222222222222222222"
+	const txHash = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	if _, err := db.Exec(ctx, `INSERT INTO indexer.pools(pool_address,token_address,creator,optical,pool_id,created_at,created_block,tx_hash,home_chain)
+		VALUES($1,$2,$2,$2,$3,100,40,$3,7)`, pool, token, txHash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO indexer.pool_state_snapshots(id,pool_id,virtual_reserve,real_reserve,token_reserve,price,block_number,block_timestamp,tx_hash,log_index)
+		VALUES('first',$1,'100','80','50','2',42,1000,$1,0), ('next',$1,'100','90','40','3',42,1001,$1,1)`, txHash); err != nil {
+		t.Fatal(err)
+	}
+	upper := accounting.SourcePosition{Height: "42", LogIndex: "0"}
+	rows, err := st.PoolReservesAt(ctx, []string{pool}, &upper)
+	if err != nil || rows[pool].RealUsdl != "80" || rows[pool].Token != "50" || rows[pool].HomeChain != "7" {
+		t.Fatal(rows, err)
+	}
+}

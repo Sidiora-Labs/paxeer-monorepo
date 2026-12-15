@@ -2672,7 +2672,7 @@
     "id": "store/pool_registry.Store.PoolRegistry.1",
     "file": "services/launchpad/api/internal/store/pool_registry.go",
     "function": "Store.PoolRegistry",
-    "line": 48,
+    "line": 49,
     "expression": "`SELECT pool,token,creator,height::text,block_hash,transaction_hash,transaction_index::text,log_index::text,block_timestamp,payload FROM indexer.indexer_canonical_creations_v1 WHERE pool=ANY($1)`",
     "sql": "SELECT pool,token,creator,height::text,block_hash,transaction_hash,transaction_index::text,log_index::text,block_timestamp,payload FROM indexer.indexer_canonical_creations_v1 WHERE pool=ANY($1)",
     "bindings": {},
@@ -2703,12 +2703,12 @@
     "ctes": []
   },
   {
-    "id": "store/pool_registry.Store.PoolReserves.1",
+    "id": "store/pool_registry.Store.PoolReservesAt.1",
     "file": "services/launchpad/api/internal/store/pool_registry.go",
-    "function": "Store.PoolReserves",
-    "line": 100,
-    "expression": "`SELECT DISTINCT ON (lower(p.pool_address)) lower(p.pool_address),st.virtual_reserve,st.real_reserve,st.token_reserve,st.block_number,p.created_at FROM indexer.pools_read_v1 p JOIN indexer.pool_state_snapshots_v1 st ON st.pool_id=p.pool_id WHERE lower(p.pool_address)=ANY($1) ORDER BY lower(p.pool_address),st.block_number DESC,st.log_index DESC`",
-    "sql": "SELECT DISTINCT ON (lower(p.pool_address)) lower(p.pool_address),st.virtual_reserve,st.real_reserve,st.token_reserve,st.block_number,p.created_at FROM indexer.pools_read_v1 p JOIN indexer.pool_state_snapshots_v1 st ON st.pool_id=p.pool_id WHERE lower(p.pool_address)=ANY($1) ORDER BY lower(p.pool_address),st.block_number DESC,st.log_index DESC",
+    "function": "Store.PoolReservesAt",
+    "line": 121,
+    "expression": "`SELECT DISTINCT ON (lower(p.pool_address)) lower(p.pool_address),st.virtual_reserve,st.real_reserve,st.token_reserve,st.block_number,p.created_at,p.home_chain::text FROM indexer.pools_read_v1 p JOIN indexer.pool_state_snapshots_v1 st ON st.pool_id=p.pool_id WHERE lower(p.pool_address)=ANY($1) AND ($2::bigint IS NULL OR (st.block_number,st.log_index) <= ($2,$3::bigint)) ORDER BY lower(p.pool_address),st.block_number DESC,st.log_index DESC`",
+    "sql": "SELECT DISTINCT ON (lower(p.pool_address)) lower(p.pool_address),st.virtual_reserve,st.real_reserve,st.token_reserve,st.block_number,p.created_at,p.home_chain::text FROM indexer.pools_read_v1 p JOIN indexer.pool_state_snapshots_v1 st ON st.pool_id=p.pool_id WHERE lower(p.pool_address)=ANY($1) AND ($2::bigint IS NULL OR (st.block_number,st.log_index) <= ($2,$3::bigint)) ORDER BY lower(p.pool_address),st.block_number DESC,st.log_index DESC",
     "bindings": {},
     "roles": [
       "api_rest_runtime"
@@ -2727,6 +2727,7 @@
     ],
     "columns": [
       "p.created_at",
+      "p.home_chain",
       "p.pool_address",
       "p.pool_id",
       "st.block_number",
@@ -2742,7 +2743,7 @@
     "id": "store/pool_registry.AccountingReadModel.ObservedFeeBps.1",
     "file": "services/launchpad/api/internal/store/pool_registry.go",
     "function": "AccountingReadModel.ObservedFeeBps",
-    "line": 144,
+    "line": 169,
     "expression": "\"SET LOCAL statement_timeout = '150ms'\"",
     "sql": "SET LOCAL statement_timeout = '150ms'",
     "bindings": {},
@@ -2763,7 +2764,7 @@
     "id": "store/pool_registry.AccountingReadModel.ObservedFeeBps.2",
     "file": "services/launchpad/api/internal/store/pool_registry.go",
     "function": "AccountingReadModel.ObservedFeeBps",
-    "line": 147,
+    "line": 172,
     "expression": "`SELECT DISTINCT ON (pool) pool,COALESCE(fill->'execution'->>'feeBPS',fill->'execution'->>'feeBps') FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_market_commits_v1 WHERE pool=ANY($1) AND projection_version=$2 AND fill->'execution'->>'quality'='qualified_execution' AND COALESCE(fill->'execution'->>'feeBPS',fill->'execution'->>'feeBps') IS NOT NULL ORDER BY pool,sequence DESC`",
     "sql": "SELECT DISTINCT ON (pool) pool,COALESCE(fill->'execution'->>'feeBPS',fill->'execution'->>'feeBps') FROM \"stats\".accounting_market_commits_v1 WHERE pool=ANY($1) AND projection_version=$2 AND fill->'execution'->>'quality'='qualified_execution' AND COALESCE(fill->'execution'->>'feeBPS',fill->'execution'->>'feeBps') IS NOT NULL ORDER BY pool,sequence DESC",
     "bindings": {},

@@ -53,6 +53,10 @@ func TestPoolStatsInterface22FieldsRoundTrip(t *testing.T) {
 	realToken := "0x0f92fdd087c96dd3413ef98646b94d0d986192fa"
 	insertRegistryPool(t, pg, realPoolV22, realToken, 14, true)
 	insertPoolState(t, pg, realPoolV22, realToken)
+	// The detail endpoint also serves the reserve snapshot for this sale.
+	if _, err := pg.Exec(ctx, `UPDATE indexer.pool_state_snapshots SET real_reserve='49721088' WHERE block_number=10`); err != nil {
+		t.Fatal(err)
+	}
 	insertQualifiedFill(t, pg, realPoolV22, 1, 100)
 	if interfaces.ValidateJSON("PoolStats", []byte(realPoolStatsV22)) != nil {
 		t.Fatal("2.2.0 payload violates the regenerated PoolStats schema")

@@ -68,13 +68,17 @@ type PublicStatsProjector struct {
 	holders string
 	stream  string
 	batch   int
+	// Serialize local sweeps and commit notifications before acquiring a
+	// repeatable-read snapshot. Waiting on the SQL lock alone freezes a
+	// snapshot before the other writer commits.
+	writer chan struct{}
 }
 
 func NewPublicStatsProjector(c PublicStatsConfig) (*PublicStatsProjector, error) {
 	if c.Reads == nil || c.Reads.repository == nil || !schemaName.MatchString(c.HolderSchema) || c.StreamSchema != publicStreamSchema || c.Batch < 1 || c.Batch > 100 {
 		return nil, ErrInvalid
 	}
-	return &PublicStatsProjector{reads: c.Reads, holders: c.HolderSchema, stream: c.StreamSchema, batch: c.Batch}, nil
+	return &PublicStatsProjector{reads: c.Reads, holders: c.HolderSchema, stream: c.StreamSchema, batch: c.Batch, writer: make(chan struct{}, 1)}, nil
 }
 
 // PublicStatsResult reports one refresh pass.
@@ -153,6 +157,12 @@ func (p *PublicStatsProjector) RefreshPool(ctx context.Context, pool string) err
 
 func (p *PublicStatsProjector) refreshPage(ctx context.Context, after string, now time.Time, target string) (publicStatsPage, error) {
 	var page publicStatsPage
+	select {
+	case p.writer <- struct{}{}:
+		defer func() { <-p.writer }()
+	case <-ctx.Done():
+		return page, ctx.Err()
+	}
 	tx, err := p.reads.repository.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return page, err
@@ -279,6 +289,12 @@ func (p *PublicStatsProjector) refreshPoolTx(ctx context.Context, tx pgx.Tx, anc
 	doc, last, err := p.poolStatsTx(ctx, tx, anchor, emitters, pool, token, creator, created, end)
 	if err != nil {
 		return false, false, err
+	}
+	// A sweep can see the accounting commit before the transfer worker
+	// commits. Keep both topic heads intact until this fill can be valued.
+	// A creation without trades may still expose its opening price.
+	if last != nil && (doc.TotalSupplyValuationUsdlRaw == nil || doc.CirculatingMarketCapUsdlRaw == nil) {
+		return false, false, ErrSourceNotCurrent
 	}
 	appended, err := p.appendTx(ctx, tx, anchor, doc, observedAt)
 	if err != nil {

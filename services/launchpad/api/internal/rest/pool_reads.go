@@ -45,7 +45,7 @@ func tokenDocument(row store.PoolRegistryRow) map[string]any {
 	return token
 }
 
-func resolvePools(ctx context.Context, o ProductionReadOptions, pools []string) (map[string]poolDocument, error) {
+func resolvePools(ctx context.Context, o ProductionReadOptions, pools []string, upper *accounting.SourcePosition) (map[string]poolDocument, error) {
 	registry, err := o.Store.PoolRegistry(ctx, pools)
 	if err != nil {
 		return nil, err
@@ -59,7 +59,7 @@ func resolvePools(ctx context.Context, o ProductionReadOptions, pools []string) 
 		known = append(known, pool)
 	}
 	sort.Strings(known)
-	reserves, err := o.Store.PoolReserves(ctx, known)
+	reserves, err := o.Store.PoolReservesAt(ctx, known, upper)
 	if err != nil {
 		return nil, err
 	}
@@ -83,10 +83,6 @@ func resolvePools(ctx context.Context, o ProductionReadOptions, pools []string) 
 			fees[pool] = fee
 		}
 	}
-	homeChains, err := o.Store.PoolHomeChains(ctx, known)
-	if err != nil {
-		return nil, err
-	}
 	for _, pool := range known {
 		row := registry[pool]
 		state, hasState := reserves[pool]
@@ -105,7 +101,7 @@ func resolvePools(ctx context.Context, o ProductionReadOptions, pools []string) 
 		}
 		out[pool] = poolDocument{Pool: map[string]any{
 			literalChainId:                   "125",
-			"homeChain":                      homeChains[pool],
+			"homeChain":                      state.HomeChain,
 			literalPoolAddress:               row.Pool,
 			literalTokenAddress:              row.Token,
 			literalCreator:                   row.Creator,
@@ -146,7 +142,24 @@ func poolDetail(o ProductionReadOptions) http.HandlerFunc {
 			WriteV2APIError(w, r, 503, literalDEPENDENCYUNAVAILABLE)
 			return
 		}
-		docs, err := resolvePools(r.Context(), o, []string{pool})
+		values, err := o.Model.PublicProjections(r.Context(), []string{"market.stats." + pool})
+		if err != nil {
+			WriteReadError(w, r, err)
+			return
+		}
+		var stats struct {
+			Upper accounting.SourcePosition `json:"sourceUpperPosition"`
+			Real  string                    `json:"realUsdlBalanceRaw"`
+		}
+		var upper *accounting.SourcePosition
+		if len(values) == 1 {
+			if json.Unmarshal(values[0].Payload, &stats) != nil {
+				WriteReadError(w, r, store.ErrDataIntegrity)
+				return
+			}
+			upper = &stats.Upper
+		}
+		docs, err := resolvePools(r.Context(), o, []string{pool}, upper)
 		if err != nil {
 			writePoolReadError(w, r, err)
 			return
@@ -156,12 +169,7 @@ func poolDetail(o ProductionReadOptions) http.HandlerFunc {
 			WriteV2APIError(w, r, 404, literalNOTFOUND)
 			return
 		}
-		values, err := o.Model.PublicProjections(r.Context(), []string{"market.stats." + pool})
-		if err != nil {
-			WriteReadError(w, r, err)
-			return
-		}
-		if len(values) != 1 {
+		if len(values) != 1 || doc.Pool[literalRealUsdlBalanceRaw] != stats.Real {
 			WriteV2APIError(w, r, 503, literalDEPENDENCYUNAVAILABLE)
 			return
 		}
@@ -306,7 +314,7 @@ func poolList(o ProductionReadOptions) http.HandlerFunc {
 		page := ranked[offset:end]
 		items := []map[string]any{}
 		if len(page) > 0 {
-			docs, resolveErr := resolvePools(r.Context(), o, page)
+			docs, resolveErr := resolvePools(r.Context(), o, page, nil)
 			if resolveErr != nil {
 				writePoolReadError(w, r, resolveErr)
 				return

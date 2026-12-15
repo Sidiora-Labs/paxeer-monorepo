@@ -293,11 +293,14 @@ func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) 
 }
 
 type SourceVerifiedAccountingConsumer struct {
-	OnCommit  func(pool, token string)
-	Progress  *consumerhealth.State
-	bootstrap *statsBootstrapper
-	consumer  *AccountingConsumer
-	lease     func(context.Context, accounting.FillV1) (delivery.PartitionLease, error)
+	// OnPendingToken is only a hint to catch up independently verified
+	// canonical transfers. It never authorizes market publication.
+	OnPendingToken func(token string)
+	OnCommit       func(pool, token string)
+	Progress       *consumerhealth.State
+	bootstrap      *statsBootstrapper
+	consumer       *AccountingConsumer
+	lease          func(context.Context, accounting.FillV1) (delivery.PartitionLease, error)
 }
 
 func (c *SourceVerifiedAccountingConsumer) Consume(ctx context.Context, message *natsdriver.Message) error {
@@ -412,6 +415,9 @@ func (c *SourceVerifiedAccountingConsumer) ConsumeBatch(ctx context.Context, mes
 			return err
 		}
 		leases[pool] = lease
+		if c.OnPendingToken != nil {
+			c.OnPendingToken(v.publication.Fill.Token.Address)
+		}
 	}
 	inputs := make([]delivery.OrderedDelivery, len(items))
 	byID := map[string]item{}

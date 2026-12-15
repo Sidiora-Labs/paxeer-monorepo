@@ -33,6 +33,7 @@ type PoolReserves struct {
 	Token       UInt256
 	Height      int64
 	CreatedAt   int64
+	HomeChain   string
 }
 
 func (s *Store) PoolRegistry(ctx context.Context, pools []string) (map[string]PoolRegistryRow, error) {
@@ -88,8 +89,28 @@ func (s *Store) PoolRegistry(ctx context.Context, pools []string) (map[string]Po
 }
 
 func (s *Store) PoolReserves(ctx context.Context, pools []string) (map[string]PoolReserves, error) {
+	return s.PoolReservesAt(ctx, pools, nil)
+}
+
+// PoolReservesAt pins detail reads to the published statistics. Lists use
+// nil to request the latest snapshot.
+func (s *Store) PoolReservesAt(ctx context.Context, pools []string, upper *accounting.SourcePosition) (map[string]PoolReserves, error) {
 	if len(pools) == 0 || len(pools) > 100 {
 		return nil, ErrDataIntegrity
+	}
+	// Indexer log indices are block-wide. A height alone admits a
+	// later fill in the same block.
+	var height, logIndex *int64
+	if upper != nil {
+		h, err := strconv.ParseInt(upper.Height, 10, 64)
+		if err != nil || h < 0 {
+			return nil, ErrDataIntegrity
+		}
+		l, err := strconv.ParseInt(upper.LogIndex, 10, 64)
+		if err != nil || l < 0 {
+			return nil, ErrDataIntegrity
+		}
+		height, logIndex = &h, &l
 	}
 	ctx, cancel, tx, err := s.beginLegacyRead(ctx)
 	if err != nil {
@@ -97,7 +118,7 @@ func (s *Store) PoolReserves(ctx context.Context, pools []string) (map[string]Po
 	}
 	defer cancel()
 	defer rollbackRead(tx)
-	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (lower(p.pool_address)) lower(p.pool_address),st.virtual_reserve,st.real_reserve,st.token_reserve,st.block_number,p.created_at FROM indexer.pools_read_v1 p JOIN indexer.pool_state_snapshots_v1 st ON st.pool_id=p.pool_id WHERE lower(p.pool_address)=ANY($1) ORDER BY lower(p.pool_address),st.block_number DESC,st.log_index DESC`, pools)
+	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (lower(p.pool_address)) lower(p.pool_address),st.virtual_reserve,st.real_reserve,st.token_reserve,st.block_number,p.created_at,p.home_chain::text FROM indexer.pools_read_v1 p JOIN indexer.pool_state_snapshots_v1 st ON st.pool_id=p.pool_id WHERE lower(p.pool_address)=ANY($1) AND ($2::bigint IS NULL OR (st.block_number,st.log_index) <= ($2,$3::bigint)) ORDER BY lower(p.pool_address),st.block_number DESC,st.log_index DESC`, pools, height, logIndex)
 	if err != nil {
 		return nil, err
 	}
@@ -106,8 +127,12 @@ func (s *Store) PoolReserves(ctx context.Context, pools []string) (map[string]Po
 	for rows.Next() {
 		var pool, virtual, real, token string
 		var r PoolReserves
-		if err = rows.Scan(&pool, &virtual, &real, &token, &r.Height, &r.CreatedAt); err != nil {
+		if err = rows.Scan(&pool, &virtual, &real, &token, &r.Height, &r.CreatedAt, &r.HomeChain); err != nil {
 			return nil, err
+		}
+		home, err := strconv.ParseUint(r.HomeChain, 10, 32)
+		if err != nil || strconv.FormatUint(home, 10) != r.HomeChain {
+			return nil, ErrDataIntegrity
 		}
 		if r.VirtualUsdl, err = ParseUInt256(virtual); err != nil {
 			return nil, ErrDataIntegrity

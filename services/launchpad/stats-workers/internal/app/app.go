@@ -434,6 +434,15 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 				retryPending.Store(true)
 			}
 		}
+		// Start canonical transfer verification alongside accounting. The
+		// same FIFO handles publication, so it cannot overtake catch-up.
+		accountingConsumer.OnPendingToken = func(token string) {
+			select {
+			case fast <- marketChange{token: token}:
+			default:
+				// The normal holder sweep will catch up under backpressure.
+			}
+		}
 		accountingConsumer.OnCommit = func(pool, token string) {
 			select {
 			case fast <- marketChange{pool, token}:
@@ -447,11 +456,9 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		}
 		jobs = append(jobs, statsRuntimeJob{name: "committed market refresh", run: func(ctx context.Context) error {
 			return refreshCommitted(ctx, fast, func(ctx context.Context, change marketChange) error {
-				cursor := statsHolderCursor{target: change.token}
-				holderErr := catchUpStatsHolders(ctx, pool, holders, d.SourceStream, sourceGate, d.Phase2.HolderTokenBatch, d.Phase2.HolderTransferBatch, &cursor)
-				// Missing holder coverage leaves valuation unavailable, never estimated.
-				if holderErr != nil {
-					logger.Warn("committed holder refresh deferred", slog.Any("error", holderErr))
+				if change.pool == "" {
+					cursor := statsHolderCursor{target: change.token}
+					return catchUpStatsHolders(ctx, pool, holders, d.SourceStream, sourceGate, d.Phase2.HolderTokenBatch, d.Phase2.HolderTransferBatch, &cursor)
 				}
 				return publicStats.RefreshPool(ctx, change.pool)
 			}, notify, requestRecovery)
@@ -1336,6 +1343,12 @@ func refreshCommitted(ctx context.Context, changes <-chan marketChange, refresh 
 			bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
 			err := refresh(bounded, change)
 			cancel()
+			if change.pool == "" {
+				if err != nil {
+					slog.WarnContext(ctx, "pending holder refresh deferred", slog.Any("error", err))
+				}
+				continue
+			}
 			if err != nil {
 				slog.WarnContext(ctx, "committed market refresh deferred to recovery", slog.Any("error", err))
 				recoverRefresh()
