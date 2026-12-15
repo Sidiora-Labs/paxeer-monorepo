@@ -297,7 +297,7 @@ it('consumes a warmed instant quote synchronously only for its sender and amount
   expect(provider.takePreset(context)).toBeUndefined();
 });
 
-it('discards a cancelled or timed out pool inspection even if the transport never settles', async () => {
+it('keeps a detached inspection until its original deadline even if the transport never settles', async () => {
   vi.useFakeTimers();
   const { provider } = record();
   const scope = provider.publicClient.scope.bind(provider.publicClient);
@@ -305,7 +305,7 @@ it('discards a cancelled or timed out pool inspection even if the transport neve
   const original = vi.spyOn(provider.publicClient, 'scope').mockImplementation(options => {
     const client = scope(options);
     signals.push(options!.signal!);
-    if (signals.length <= 2) vi.spyOn(client, 'request').mockImplementation(() => new Promise(() => {}));
+    if (signals.length === 1) vi.spyOn(client, 'request').mockImplementation(() => new Promise(() => {}));
     return client;
   });
   try {
@@ -313,16 +313,20 @@ it('discards a cancelled or timed out pool inspection even if the transport neve
     const first = expect(provider.inspectPool(pool, controller.signal)).rejects.toThrow();
     controller.abort();
     await first;
-    expect(signals[0].aborted).toBe(true);
+    expect(signals[0].aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
     const hung = expect(provider.inspectPool(pool)).rejects.toThrow('timed out');
     await vi.advanceTimersByTimeAsync(7000);
     await hung;
-    expect(signals[1].aborted).toBe(true);
+    expect(signals[0].aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(signals).toHaveLength(1);
+    expect(signals[0].aborted).toBe(true);
     const good = provider.inspectPool(pool);
     await vi.advanceTimersByTimeAsync(50);
     expect((await good).token).toBe(token);
     await provider.inspectPool(pool);
-    expect(original).toHaveBeenCalledTimes(3);
+    expect(original).toHaveBeenCalledTimes(2);
   } finally {
     original.mockRestore();
     vi.useRealTimers();
@@ -500,9 +504,11 @@ it('shares the answered inspection while its pinned storage read is slow and exp
     const controller = new AbortController();
     const first = expect(provider.inspectPool(pool, controller.signal)).rejects.toThrow();
     await vi.advanceTimersByTimeAsync(1800);
-    const next = provider.inspectPool(pool);
     controller.abort();
     await first;
+    await vi.advanceTimersByTimeAsync(100);
+    const replacement = new ChainTradeProvider({ ...provider.publicClient });
+    const next = replacement.inspectPool(pool);
     await vi.advanceTimersByTimeAsync(500);
     expect((await next).token).toBe(token);
     expect(await provider.inspectPool(pool)).toBe(await next);

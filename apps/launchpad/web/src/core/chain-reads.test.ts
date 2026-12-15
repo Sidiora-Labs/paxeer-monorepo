@@ -109,13 +109,38 @@ it('hedges a silent primary scoped read and cancels it when the second endpoint 
   try {
     const client = createWagmiConfig().getClient().scope({ signal: new AbortController().signal });
     const result = client.request({ method: 'eth_blockNumber' });
-    await vi.advanceTimersByTimeAsync(799);
+    await vi.advanceTimersByTimeAsync(249);
     expect(fetch).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(await result).toBe('0x2a');
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true);
     expect(fetch.mock.calls[1][0]).toContain('secondary');
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+
+it('does not restart a single-node read while its caller still has time', async () => {
+  vi.stubEnv('NEXT_PUBLIC_RPC_URL', 'https://primary.example.test');
+  vi.stubEnv('NEXT_PUBLIC_RPC_URL_FALLBACK', undefined);
+  vi.stubEnv('NEXT_PUBLIC_PAXEER_RPC_URL', undefined);
+  vi.useFakeTimers();
+  const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+    await new Promise(resolve => setTimeout(resolve, 3500));
+    init.signal!.throwIfAborted();
+    const body = JSON.parse(String(init.body));
+    return Response.json({ id: body.id, jsonrpc: '2.0', result: '0x2a' });
+  });
+  vi.stubGlobal('fetch', fetch);
+  try {
+    const client = createWagmiConfig().getClient().scope({ signal: new AbortController().signal });
+    const result = client.request({ method: 'eth_blockNumber' });
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await result).toBe('0x2a');
   } finally {
     vi.useRealTimers();
     vi.unstubAllGlobals();

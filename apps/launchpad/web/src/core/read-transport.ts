@@ -1,8 +1,7 @@
 import { HttpRequestError, TimeoutError, http, type Transport } from 'viem';
 
 const reads = new Set(['eth_call', 'eth_getStorageAt', 'eth_blockNumber']);
-const hedgeMs = 800;
-const timeout = 3200;
+const hedgeMs = 250;
 
 export function transportFailure(error: unknown) {
   for (let cause = error; cause instanceof Error; cause = cause.cause) {
@@ -16,6 +15,9 @@ export function transportFailure(error: unknown) {
 export function readTransport(normal: Transport, primary: string, secondary?: string): Transport {
   return options => {
     const original = normal(options);
+    // A single node gets the group budget. A shorter HTTP timer can replay
+    // a completed constructor while the browser is still handling its body.
+    const timeout = secondary && secondary !== primary ? 3200 : 7000;
     const endpoint = (url: string) => http(url, { retryCount: 0, timeout })(options).request;
     const first = endpoint(primary);
     const second = secondary && secondary !== primary ? endpoint(secondary) : undefined;
@@ -33,14 +35,7 @@ export function readTransport(normal: Transport, primary: string, secondary?: st
         });
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-          if (!second) {
-            try {
-              return await request(first);
-            } catch (error) {
-              if (parent.aborted || !transportFailure(error)) throw error;
-              return await request(first);
-            }
-          }
+          if (!second) return await request(first);
           return await new Promise<unknown>((resolve, reject) => {
             let started = false;
             let failures = 0;
