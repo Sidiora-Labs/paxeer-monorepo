@@ -33,6 +33,7 @@ require (
 	github.com/RaduBerinde/axisds v0.0.0-20250419182453-5135a0650657 // indirect
 	github.com/RaduBerinde/btreemap v0.0.0-20250419174037-3d62b7205d54 // indirect
 	github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract v0.0.0
+	github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/recorder v0.0.0 // indirect
 	github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/reference v0.0.0
 	github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/sim v0.0.0
 	github.com/VictoriaMetrics/fastcache v1.12.2 // indirect
@@ -195,3 +196,5 @@ replace github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/sim 
 replace github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/reference => ../reference
 
 replace github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract => ../contract
+
+replace github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/recorder => ../recorder
