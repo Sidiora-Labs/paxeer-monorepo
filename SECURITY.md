@@ -12,8 +12,11 @@ Report suspected security vulnerabilities privately before disclosing them publi
 
 ## Handling and disclosure
 
-The Paxeer security team handles reports with the following best-effort
-expectations:
+The Paxeer security team manages reports with the following best-effort targets.
+These targets are subject to exceptions, such as during holiday periods or
+high-volume reporting events. If a response target is missed, you may escalate
+by emailing <security@paxeer.app> with the reference to your original advisory
+or report.
 
 - **Receipt acknowledgement:** Within 48 hours of submission.
 - **Initial triage & scope/severity decision:** Within 5 business days of
@@ -22,9 +25,6 @@ expectations:
 - **Resolution & coordinated disclosure:** Target remediation timelines depend on
   severity (Critical: 7 calendar days, High: 14 calendar days, Medium: 30
   calendar days, Low: 60 calendar days).
-- **Escalation path:** If a response target is missed, you may escalate by
-  emailing <security@paxeer.app> with the reference to your original advisory or
-  report.
 
 ## Bug bounty
 
