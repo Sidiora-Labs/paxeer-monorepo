@@ -9,7 +9,7 @@ import { defineChain } from "viem";
 import { getPaxeerRpcUrls } from "@paxeer-network/paxeer-backend/core/rpc";
 import { PAXSCAN_BASE_URL } from "@paxeer-network/paxeer-backend/core/paxscan/config";
 
-const MAINNET_EXPLORER = "https://paxscan.io";
+const MAINNET_EXPLORER = "https://paxscan.io/explorer";
 
 export const EXPLORER_BASE_URL = PAXSCAN_BASE_URL ?? MAINNET_EXPLORER;
 

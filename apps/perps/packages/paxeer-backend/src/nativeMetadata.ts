@@ -123,12 +123,14 @@ export function nativeChains() {
     {
       chain_id: paxeerChain.id,
       name: paxeerChain.name,
+      explorer_base_url: paxeerChain.blockExplorers.default.url,
       network_infos: {
         chain_id: paxeerChain.id,
         name: paxeerChain.name,
         shortName: "Paxeer",
         public_rpc_url: paxeerChain.rpcUrls.default.http[0],
-        block_explorer_url: "https://paxscan.io",
+        block_explorer_url: paxeerChain.blockExplorers.default.url,
+        explorer_base_url: paxeerChain.blockExplorers.default.url,
         bridgeless: true,
         chain_namespace: "EVM",
         currency_symbol: "PAX",

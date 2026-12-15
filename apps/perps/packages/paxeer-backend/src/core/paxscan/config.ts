@@ -6,21 +6,19 @@ function parseBaseUrl(raw: string | undefined): string | null {
   try {
     url = new URL(raw);
   } catch {
-    throw new Error(`${BASE_URL_ENV} is not a valid URL: ${raw}`);
+    throw new Error(`${BASE_URL_ENV} is not a valid URL`);
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error(`${BASE_URL_ENV} must use http or https: ${raw}`);
+  if (!/^https?:\/\/[^/\\]/i.test(raw)) {
+    throw new Error(`${BASE_URL_ENV} must use http or https`);
   }
   if (
     url.username ||
     url.password ||
-    url.pathname !== "/" ||
-    url.search ||
-    url.hash
+    /[?#]/.test(raw)
   ) {
-    throw new Error(`${BASE_URL_ENV} must be a bare origin: ${raw}`);
+    throw new Error(`${BASE_URL_ENV} must not include credentials, query or fragment`);
   }
-  return url.origin;
+  return url.href.replace(/\/+$/, "");
 }
 
 export const PAXSCAN_API_URL = process.env.NEXT_PUBLIC_PAXSCAN_API_URL ?? "";
