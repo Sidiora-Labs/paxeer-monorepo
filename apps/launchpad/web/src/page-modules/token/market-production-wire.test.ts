@@ -10,7 +10,8 @@ import { MarketSession } from './market-session';
 import { freshness, dataAgeMs, HEARTBEAT_LIVENESS_MS } from './market-presentation';
 import { validateCandles } from '@/core/market/use-candles';
 import { canonicalCandleToDisplayBar, createReplayUdfDatafeed, fetchCanonicalCandlePage } from '@/widgets/trading/udf-datafeed';
-import { tradeHistoryAligned } from '@/widgets/trading/transaction-controls/history-alignment';
+import { findReceiptPage, tradeHistoryAligned } from '@/widgets/trading/transaction-controls/history-alignment';
+import { readTradePage } from '@/core/market/trade-history';
 
 /**
  * The fixture is the exact wire output of the production Go code paths, recorded
@@ -84,7 +85,8 @@ beforeAll(async () => {
   server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://fixture.invalid');
     requests.push(`${request.method} ${url.pathname}${url.search}`);
-    const recorded = [wire.snapshot, wire.stats, wire.trades, wire.tradesFirstPage, wire.candles, ...earlierPages].find(entry => sameRequest(url, entry.path));
+    const tablePage = { ...wire.trades, path: `/v2/pools/${pool}/trades?limit=50` };
+    const recorded = [wire.snapshot, wire.stats, wire.trades, tablePage, wire.tradesFirstPage, wire.candles, ...earlierPages].find(entry => sameRequest(url, entry.path));
     if (!recorded) { response.writeHead(404, { 'Content-Type': 'application/json' }); response.end('{}'); return; }
     response.writeHead(recorded.status, recorded.headers);
     response.end(JSON.stringify(recorded.body));
@@ -169,7 +171,7 @@ describe('production core/api market wire through the web parsers', () => {
       expect(state.heartbeatAt).not.toBeNull();
 
       // The IF_TRADES page as useMarketTrades requests it, merged by the session.
-      const trades = await client().requestV2(`/v2/pools/${pool}/trades?limit=100`, 'TradesResponse', { idempotentRead: true });
+      const trades = await readTradePage(client(), pool, null, new AbortController().signal);
       expect(trades.quality).toBe('partial');
       session.mergePage(trades.data.items, trades.revision);
       state = session.getSnapshot();
@@ -198,6 +200,27 @@ describe('production core/api market wire through the web parsers', () => {
     expect(tradeHistoryAligned(history, BigInt(history.watermark.height) + 1n, sell.position.transactionHash)).toBe(false);
     expect(tradeHistoryAligned(history, BigInt(sell.position.height), '0x' + 'e'.repeat(64))).toBe(false);
     expect(tradeHistoryAligned({ ...history, quality: 'stale' }, BigInt(sell.position.height), sell.position.transactionHash)).toBe(false);
+  });
+
+  it('follows a short page to the receipt and keeps accepted rows if a continuation fails', async () => {
+    const page = decodeV2Contract('TradesResponse', wire.trades.body);
+    const [latest, older] = page.data.items;
+    const firstPage = { ...page, data: { items: [latest] }, nextCursor: 'a+b/c=' };
+    const height = BigInt(older.position.height);
+    const cursors: (string | null)[] = [];
+    const match = await findReceiptPage(height, older.position.transactionHash, async cursor => {
+      cursors.push(cursor);
+      return cursor ? page : firstPage;
+    });
+    expect(cursors).toEqual([null, firstPage.nextCursor]);
+    expect(match).toBe(page);
+    const session = new MarketSession(client(), pool);
+    try {
+      session.mergePage(firstPage.data.items, page.revision);
+      await expect(readTradePage(client(), pool, firstPage.nextCursor, new AbortController().signal)).rejects.toThrow();
+      expect(requests).toContain(`GET /v2/pools/${pool}/trades?limit=50&cursor=a%2Bb%2Fc%3D`);
+      expect(session.getSnapshot().rows).toEqual([latest]);
+    } finally { session.close(); }
   });
 
   it('a production trades page with a continuation cursor passes the history merge', async () => {

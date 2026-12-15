@@ -40,7 +40,7 @@ type DevelopmentHistoryOptions struct {
 func devHistory(d *developmentMarket, candles bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		r, token, err := accountingRequest(req, candles)
-		if err != nil {
+		if err != nil || !candles && r.Limit > store.MaxTradePageItems {
 			WriteV2APIError(w, req, 422, literalFIELDINVALID)
 			return
 		}

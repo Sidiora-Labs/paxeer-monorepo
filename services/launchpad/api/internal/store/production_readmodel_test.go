@@ -341,6 +341,7 @@ func TestProductionCanonicalAccountingPagesKeepCommittedFrontier(t *testing.T) {
 	defer srv.Close()
 	cursor := ""
 	httpSeen := map[string]bool{}
+	var orderedIDs []string
 	originalWatermark := ""
 	originalRevision := ""
 	for page := 0; page < 4; page++ {
@@ -382,6 +383,7 @@ func TestProductionCanonicalAccountingPagesKeepCommittedFrontier(t *testing.T) {
 				t.Fatal("HTTP duplicate", item.ID)
 			}
 			httpSeen[item.ID] = true
+			orderedIDs = append(orderedIDs, item.ID)
 		}
 		if result.Next == nil {
 			if page != 3 {
@@ -398,10 +400,49 @@ func TestProductionCanonicalAccountingPagesKeepCommittedFrontier(t *testing.T) {
 	if len(httpSeen) != 151 || cursor != "" {
 		t.Fatal("HTTP continuation omission or leak", len(httpSeen), cursor)
 	}
+	// A new traversal includes the fill inserted after the first HTTP page.
+	newest, _, _ := productionFill(t, productionAddress, productionBase, 152, previous)
+	orderedIDs = append([]string{newest.SourceFillID}, orderedIDs...)
+	for expected := len(orderedIDs); expected > 0; {
+		endpoint := srv.URL + "/v2/pools/" + productionAddress + "/trades?limit=200"
+		if cursor != "" {
+			endpoint += "&cursor=" + url.QueryEscape(cursor)
+		}
+		response, err := http.Get(endpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(response.Body)
+		response.Body.Close()
+		var result struct {
+			Data struct {
+				Items []struct {
+					ID string `json:"eventId"`
+				} `json:"items"`
+			} `json:"data"`
+			Next string `json:"nextCursor"`
+		}
+		if err != nil || response.StatusCode != 200 || len(body) > store.PublicJSONMaxBytes || json.Unmarshal(body, &result) != nil {
+			t.Fatalf("large trade page: %d, %v", response.StatusCode, err)
+		}
+		if len(result.Data.Items) == 0 || len(result.Data.Items) > store.MaxTradePageItems {
+			t.Fatalf("expected byte-bounded page, got %d", len(result.Data.Items))
+		}
+		for _, item := range result.Data.Items {
+			if expected <= 0 || item.ID != orderedIDs[len(orderedIDs)-expected] {
+				t.Fatalf("wrong fill at sequence %d", expected)
+			}
+			expected--
+		}
+		if (result.Next != "") != (expected > 0) {
+			t.Fatalf("unexpected continuation at %d", expected)
+		}
+		cursor = result.Next
+	}
 	if _, err := pool.Exec(context.Background(), "UPDATE stats.accounting_pool_fences SET frozen=true WHERE pool=$1", productionAddress); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := model.Trades(context.Background(), request); err != store.ErrDataIntegrity {
+	if _, err := model.Trades(context.Background(), request); !errors.Is(err, store.ErrDataIntegrity) || !strings.Contains(err.Error(), "check=stats_fence") {
 		t.Fatal("quarantined source served", err)
 	}
 }

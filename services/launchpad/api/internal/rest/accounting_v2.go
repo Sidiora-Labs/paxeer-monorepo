@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
@@ -62,18 +63,18 @@ func (h AccountingV2Handler) sign(r store.AccountingPageRequest, candles bool, s
 	}
 	id, err := uuid.Parse(snapshot)
 	if err != nil {
-		return "", store.ErrDataIntegrity
+		return "", fmt.Errorf("%w check=cursor_snapshot", store.ErrDataIntegrity)
 	}
 	observed, err := time.Parse("2006-01-02T15:04:05.000Z", r.SnapshotObservedAt)
 	if err != nil || observed.UnixMilli() < 0 {
-		return "", store.ErrDataIntegrity
+		return "", fmt.Errorf("%w check=cursor_observed_at", store.ErrDataIntegrity)
 	}
 	expiry := r.CursorExpires
 	if expiry == 0 {
 		expiry = time.Now().Add(15 * time.Minute).Unix()
 	}
 	if expiry < 0 {
-		return "", store.ErrDataIntegrity
+		return "", fmt.Errorf("%w check=cursor_expiry", store.ErrDataIntegrity)
 	}
 	raw := make([]byte, 115, store.SignedCursorBytes)
 	raw[0] = 1
@@ -86,14 +87,14 @@ func (h AccountingV2Handler) sign(r store.AccountingPageRequest, candles bool, s
 	binary.BigEndian.PutUint64(raw[59:67], uint64(observed.UnixMilli()))
 	if !candles {
 		if r.AfterOrder == nil {
-			return "", store.ErrDataIntegrity
+			return "", fmt.Errorf("%w check=cursor_order", store.ErrDataIntegrity)
 		}
 		height, e1 := strconv.ParseUint(r.AfterOrder.Height, 10, 63)
 		txIndex, e2 := strconv.ParseUint(r.AfterOrder.TransactionIndex, 10, 32)
 		logIndex, e3 := strconv.ParseUint(r.AfterOrder.LogIndex, 10, 32)
 		eventID, e4 := hex.DecodeString(r.AfterEventID)
 		if e1 != nil || e2 != nil || e3 != nil || e4 != nil || len(eventID) != 32 {
-			return "", store.ErrDataIntegrity
+			return "", fmt.Errorf("%w check=cursor_claims", store.ErrDataIntegrity)
 		}
 		binary.BigEndian.PutUint64(raw[67:75], height)
 		binary.BigEndian.PutUint32(raw[75:79], uint32(txIndex))
@@ -235,6 +236,9 @@ func accountingRequest(req *http.Request, candles bool) (store.AccountingPageReq
 		shape["from"] = q.Get("from")
 		shape["to"] = q.Get("to")
 	} else {
+		// Validate the effective page against the v2 contract. The original
+		// limit remains bound to the signed cursor.
+		shape[literalLimit] = min(r.Limit, store.MaxTradePageItems)
 		r.Side = q.Get("side")
 		if r.Side != "" {
 			shape["side"] = r.Side
@@ -344,12 +348,12 @@ func (h AccountingV2Handler) EncodeCachePage(r store.AccountingPageRequest, cand
 			ObservedAt string `json:"observedAt"`
 		}
 		if json.Unmarshal(page.Watermark, &snapshotWatermark) != nil {
-			return nil, store.ErrDataIntegrity
+			return nil, fmt.Errorf("%w check=cursor_watermark", store.ErrDataIntegrity)
 		}
 		r.SnapshotObservedAt = snapshotWatermark.ObservedAt
 		upper, parseErr := strconv.ParseInt(page.Revision, 10, 64)
 		if parseErr != nil {
-			return nil, store.ErrDataIntegrity
+			return nil, fmt.Errorf("%w check=cursor_revision", store.ErrDataIntegrity)
 		}
 		value, err := h.sign(r, candles, page.SnapshotID, boundary, upper)
 		if err != nil {
@@ -367,16 +371,12 @@ func (h AccountingV2Handler) EncodeCachePage(r store.AccountingPageRequest, cand
 		}
 		return body, nil
 	}
-	data := map[string]any{literalItems: page.Items}
-	name := "TradesResponse"
-	id := requestID
-	var revision any = page.Revision
-	if page.Revision == "" {
-		revision = nil
+	body, err := page.MarshalTradeResponse(requestID, next)
+	if err != nil || len(body) > store.PublicJSONMaxBytes {
+		return nil, fmt.Errorf("%w check=response_size", store.ErrDataIntegrity)
 	}
-	body, err := json.Marshal(map[string]any{literalRequestId: id, literalData: data, literalWatermark: page.Watermark, literalRevision: revision, literalQuality: literalPartial, literalNextCursor: next, literalGeneratedAt: page.GeneratedAt})
-	if err != nil || len(body) > store.PublicJSONMaxBytes || interfaces.ValidateJSON(name, body) != nil {
-		return nil, store.ErrDataIntegrity
+	if interfaces.ValidateJSON("TradesResponse", body) != nil {
+		return nil, fmt.Errorf("%w check=response_schema", store.ErrDataIntegrity)
 	}
 	return body, nil
 }
