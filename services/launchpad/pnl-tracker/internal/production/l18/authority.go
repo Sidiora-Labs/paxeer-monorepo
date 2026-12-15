@@ -300,6 +300,12 @@ func (a *CanonicalAuthority) VerifyFunding(ctx context.Context, f Funding) error
 	if !p.matchesFunding(f) {
 		return ErrUnauthorized
 	}
+	return a.verifyDeposit(ctx, p, f.Proof, f.FundedRaw, f.Day, f.Day)
+}
+
+// A dated proof is valid on its transfer day only. A reserve may be
+// deposited ahead of its first earning day, never afterwards.
+func (a *CanonicalAuthority) verifyDeposit(ctx context.Context, p Program, proof, raw, earliest, latest string) error {
 	b, e := a.creator.checkpoint(ctx)
 	if e != nil {
 		return e
@@ -307,11 +313,12 @@ func (a *CanonicalAuthority) VerifyFunding(ctx context.Context, f Funding) error
 	if e = a.verifyPayoutDeployment(ctx, p, b); e != nil {
 		return e
 	}
-	ev, e := a.creator.tokenTransfer(ctx, f.Proof, p.Treasury, p.Custody)
+	ev, e := a.creator.tokenTransfer(ctx, proof, p.Treasury, p.Custody)
 	if e != nil {
 		return e
 	}
-	if ev.Raw != f.FundedRaw || time.Unix(ev.Timestamp, 0).UTC().Format("2006-01-02") != f.Day {
+	day := time.Unix(ev.Timestamp, 0).UTC().Format(time.DateOnly)
+	if ev.Raw != raw || day < earliest || day > latest {
 		return ErrConflict
 	}
 	return nil

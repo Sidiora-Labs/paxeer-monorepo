@@ -56,6 +56,11 @@ func TestPayoutSignerRedaction(t *testing.T) {
 // mode. Change only this private node's chain ID after deploying to exercise
 // the production chain gate and the indexer's chain 125 keys.
 func TestPayoutTwoDays(t *testing.T) {
+	runPayoutRig(t, nil)
+}
+
+func runPayoutRig(t *testing.T, reserve func(context.Context, payoutRig)) {
+	t.Helper()
 	if os.Getenv("PAYOUT_TEST_CHILD") == "1" {
 		// The parent only supplies the loopback port of its private test node.
 		ctx := context.Background()
@@ -180,7 +185,7 @@ func TestPayoutTwoDays(t *testing.T) {
 		t.Fatal("local receipt missing")
 		return types.Receipt{}
 	}
-	sendLocal := func(to, signature string, words ...[]byte) {
+	sendLocal := func(to, signature string, words ...[]byte) types.Receipt {
 		data := crypto.Keccak256([]byte(signature))[:4]
 		for _, w := range words {
 			data = append(data, w...)
@@ -191,6 +196,7 @@ func TestPayoutTwoDays(t *testing.T) {
 		if receipt.Status != 1 {
 			t.Fatal(signature)
 		}
+		return receipt
 	}
 	advance := func() {
 		_, err := f.admin.Exec(ctx, "UPDATE pnl.l18_dispatch SET retry_at=now()")
@@ -208,7 +214,9 @@ func TestPayoutTwoDays(t *testing.T) {
 	sendLocal(contract, "unpause()")
 	advance()
 	reason(payoutEmpty)
-	sendLocal(USDL, "mint(address,uint256)", common.LeftPadBytes(common.HexToAddress(contract).Bytes(), 32), word(1000000000))
+	if reserve == nil {
+		sendLocal(USDL, "mint(address,uint256)", common.LeftPadBytes(common.HexToAddress(contract).Bytes(), 32), word(1000000000))
+	}
 	advance()
 	var head struct{ Timestamp hexutil.Uint64 }
 	call(&head, "eth_getBlockByNumber", "latest", false)
@@ -236,6 +244,10 @@ func TestPayoutTwoDays(t *testing.T) {
 			_, err = f.admin.Exec(ctx, `INSERT INTO indexer.indexer_raw_logs(chain_id,transaction_hash,log_index,height,transaction_index,block_hash,emitter,topics,data) VALUES(125,$1,$2,$3,$4,$5,$6,$7,$8)`, l.TxHash.Hex(), l.Index, l.BlockNumber, l.TxIndex, l.BlockHash.Hex(), strings.ToLower(l.Address.Hex()), topics, l.Data)
 			check(err)
 		}
+	}
+	if reserve != nil {
+		reserve(ctx, payoutRig{f, c, owner, contract, codeHash, accounts, sendLocal, receiptFor, index, advance})
+		return
 	}
 	for n := 1; n <= 2; n++ {
 		date := time.Unix(int64(day*86400), 0).UTC().Format("2006-01-02")

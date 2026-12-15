@@ -65,6 +65,7 @@ type payoutBatch struct {
 }
 
 type Ledger struct {
+	operator        *OperatorFeed
 	contractLane    bool
 	dispatch        bool
 	batch           *payoutBatch // Only set on a short-lived copy owned by RunOnce.
@@ -240,6 +241,12 @@ func (l *Ledger) Accrue(ctx context.Context, a Award) (Liability, error) {
 	}
 	if e = l.authority.VerifyAward(ctx, a); e != nil {
 		return Liability{}, e
+	}
+	// Startup and a missed rollover must not race an irreversible unfunded posting.
+	if l.operator != nil {
+		if e = l.operator.beforeAward(ctx, a.Day); e != nil {
+			return Liability{}, e
+		}
 	}
 	tx, e := l.begin(ctx)
 	if e != nil {

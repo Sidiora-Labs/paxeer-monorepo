@@ -6180,6 +6180,44 @@
     "sha256": "8d38f93083df5d6ccd784fbfa1de0d3629db2fdaeae5271016875cb05e4afe87"
   },
   {
+    "id": "internal/production/l18/reserve.go:OperatorFeed.allocate:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/reserve.go",
+    "function": "OperatorFeed.allocate",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.hashtextextended",
+      "pg_catalog.pg_advisory_xact_lock"
+    ],
+    "columns": [],
+    "sha256": "1a6751ba70ff65d15e989d0a11b3d8d51cabe9cfb325027136238a3b25d84f8e"
+  },
+  {
+    "id": "internal/production/l18/reserve.go:readDraws:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/reserve.go",
+    "function": "readDraws",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_funding"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "asset",
+      "day",
+      "funded",
+      "program",
+      "proof",
+      "version"
+    ],
+    "sha256": "2f2d31a6c29705e6f79e145221ccbb2e96c66fdd5bea02961479d16e7675d99a"
+  },
+  {
     "id": "internal/production/l18/settlement.go:SettlementService.Reconcile:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l18/settlement.go",
     "function": "SettlementService.Reconcile",

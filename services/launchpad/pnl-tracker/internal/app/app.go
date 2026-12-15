@@ -318,6 +318,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		}
 		journeys.live.Progress = liveHealth
 		registerConsumerAdvisory(advisories, "live_wallet_consumer", liveHealth)
+		if journeys.operator != nil {
+			advisories["reward_funding_today"] = journeys.operator.ReserveCheck(false)
+			advisories["reward_funding_tomorrow"] = journeys.operator.ReserveCheck(true)
+		}
 	}
 	router := sharedhttp.NewRouter(sharedhttp.ServerOptions{
 		CORSOrigins:    cfg.CORSAllowedOrigins,
