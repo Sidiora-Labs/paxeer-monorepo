@@ -200,9 +200,9 @@ and their exact allowlists, for example:
 ```json
 {
   "RPC": "https://api1.mainnet-beta.paxeer.network",
-  "Explorer": "https://paxscan.paxeer.app",
+  "Explorer": "https://paxscan.io/explorer",
   "AllowedRPCs": ["https://api1.mainnet-beta.paxeer.network"],
-  "AllowedExplorers": ["https://paxscan.paxeer.app"]
+  "AllowedExplorers": ["https://paxscan.io/explorer"]
 }
 ```
 

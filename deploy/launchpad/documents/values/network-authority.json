@@ -127,12 +127,12 @@
   "sourceSchema": "indexer",
   "endpoints": {
     "RPC": "https://api5.mainnet-beta.paxeer.network",
-    "Explorer": "https://paxscan.paxeer.app",
+    "Explorer": "https://paxscan.io/explorer",
     "AllowedRPCs": [
       "https://api5.mainnet-beta.paxeer.network"
     ],
     "AllowedExplorers": [
-      "https://paxscan.paxeer.app"
+      "https://paxscan.io/explorer"
     ]
   },
   "goAddresses": {
