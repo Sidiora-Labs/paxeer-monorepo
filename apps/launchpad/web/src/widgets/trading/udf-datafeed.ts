@@ -22,6 +22,7 @@ const POLL_INTERVAL = 1000;
 export const CHART_WINDOW_CANDLES = 5000;
 // Larger candle responses can exceed the API's response budget.
 export const CANDLE_PAGE_LIMIT = 40;
+const RETRY_PAGE_LIMIT = Math.max(1, Math.floor(CANDLE_PAGE_LIMIT / 2));
 export const CHART_METADATA_DEADLINE_MS = 15000;
 
 export type ChartMode = 'price' | 'mcap';
@@ -1628,6 +1629,58 @@ export function createReplayUdfDatafeed(
     })();
     return startingRead;
   }
+
+  function failedHistoryRead(reason: unknown) {
+    return isTransientError(reason) || typeof (reason as { status?: unknown })?.status === 'number';
+  }
+
+  // A cursor binds the range and limit. Keep the retry size local to this
+  // pagination walk, including the second page of a predecessor probe.
+  function historyReader(
+    resolution: string,
+    from: number,
+    to: number,
+    signal: AbortSignal,
+    origin: string | undefined,
+    live = false,
+    opening = false
+  ) {
+    let limit = CANDLE_PAGE_LIMIT;
+    const start = new Date(from * 1000).toISOString();
+    const end = new Date(to * 1000).toISOString();
+    return async (cursor?: string) => {
+      const read = () => fetchCanonicalCandlePage(
+        poolAddress, resolution, start, end, limit, cursor, signal, origin,
+        onHistoryRetry, opening ? take : undefined
+      );
+      // An empty chart already shares its recovery schedule with polling.
+      if (live || (!cursor && !visibleCandles.size)) return read();
+      try {
+        return await read();
+      } catch (reason) {
+        signal.throwIfAborted();
+        if (!isTransientError(reason) && (reason as { status?: number })?.status !== 503)
+          throw reason;
+        const delay = marketRetryPace.delay(reason) || 1000;
+        onHistoryRetry?.(Date.now() + delay);
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            signal.removeEventListener('abort', abort);
+            resolve();
+          }, delay);
+          const abort = () => {
+            clearTimeout(timer);
+            reject(signal.reason);
+          };
+          signal.addEventListener('abort', abort, { once: true });
+        });
+        signal.throwIfAborted();
+        if (!cursor) limit = RETRY_PAGE_LIMIT;
+        return read();
+      }
+    };
+  }
+
   /**
    * Find the newest occupied page before `before` (seconds), or null when none exists.
    * Return its last candle for continuity or the start of the requested tail for countBack. The
@@ -1647,17 +1700,7 @@ export function createReplayUdfDatafeed(
     let reads = 0;
     const read = async (from: number, to: number) => {
       if (++reads > 40) throw new Error('Earlier candle search exceeded its bound');
-      const fetchPage = (cursor?: string) => fetchCanonicalCandlePage(
-        poolAddress,
-        resolution,
-        new Date(from * 1000).toISOString(),
-        new Date(to * 1000).toISOString(),
-        CANDLE_PAGE_LIMIT,
-        cursor,
-        signal,
-        origin,
-        onHistoryRetry
-      );
+      const fetchPage = historyReader(resolution, from, to, signal, origin);
       const page = await extendCandleProbe(await fetchPage(), fetchPage);
       signal.throwIfAborted();
       if (
@@ -1968,19 +2011,26 @@ export function createReplayUdfDatafeed(
     let snapshotId: string | undefined;
     let projectionRevision: string | null | undefined;
     const seen = new Set<string>();
-    for (let pageNumber = 0; pageNumber < Math.ceil(CHART_WINDOW_CANDLES / CANDLE_PAGE_LIMIT); pageNumber++) {
-      const page = await fetchCanonicalCandlePage(
-        poolAddress,
-        resolution,
-        new Date(lower * 1000).toISOString(),
-        new Date(to * 1000).toISOString(),
-        CANDLE_PAGE_LIMIT,
-        cursor,
-        controller.signal,
-        origin,
-        onHistoryRetry,
-        opening ? take : undefined
-      );
+    const read = historyReader(resolution, lower, to, controller.signal, origin, live, opening);
+    let lastPage: OpeningPage | undefined;
+    const maxPages = Math.ceil(CHART_WINDOW_CANDLES / RETRY_PAGE_LIMIT);
+    for (let pageNumber = 0; pageNumber < maxPages; pageNumber++) {
+      let page: OpeningPage;
+      try {
+        page = await read(cursor);
+      } catch (reason) {
+        controller.signal.throwIfAborted();
+        if (live || !lastPage || !items.length || !failedHistoryRead(reason)) throw reason;
+        // A reset may already have a validated tail beyond this prefix.
+        const last = Date.parse(items[items.length - 1].start);
+        for (const candle of visibleCandles.values()) {
+          const time = Date.parse(candle.start);
+          if (candle.interval === items[0].interval && time > last && time < to * 1000) throw reason;
+        }
+        // Finalize the validated prefix using its own revision and watermark.
+        page = { ...lastPage, data: { ...lastPage.data, items: [] }, nextCursor: null };
+      }
+      lastPage = page;
       controller.signal.throwIfAborted();
       if (snapshotId !== undefined && snapshotId !== page.data.snapshotId)
         throw new Error('History snapshot changed during pagination');
@@ -2717,23 +2767,30 @@ export function createReplayUdfDatafeed(
             result([], prior ? { noData: false, nextTime: Date.parse(prior.start) } : { noData: true });
             return;
           }
-          while (page.items.length < count) {
-            const first = page.items[0];
-            if (first && seriesFirst.get(first.interval) === first.start) break;
-            const before = first ? Date.parse(first.start) / 1000 : period.from;
-            const remaining = count - page.items.length;
-            const boundary = await readPredecessor(
-              resolution, before, controller.signal, origin, remaining
-            );
-            if (!boundary) break;
-            const start = Date.parse(boundary.start) / 1000;
-            // Include at least the remaining number of slots on dense series.
-            const from = Math.max(0, Math.min(start, before - remaining * seconds));
-            const older = await readHistory(resolution, from, before, controller);
+          try {
+            while (page.items.length < count) {
+              const first = page.items[0];
+              if (first && seriesFirst.get(first.interval) === first.start) break;
+              const before = first ? Date.parse(first.start) / 1000 : period.from;
+              const remaining = count - page.items.length;
+              const boundary = await readPredecessor(
+                resolution, before, controller.signal, origin, remaining
+              );
+              if (!boundary) break;
+              const start = Date.parse(boundary.start) / 1000;
+              // Include at least the remaining number of slots on dense series.
+              const from = Math.max(0, Math.min(start, before - remaining * seconds));
+              const older = await readHistory(resolution, from, before, controller);
+              controller.signal.throwIfAborted();
+              if (!older.items.length || Date.parse(older.items.at(-1)!.start) >= before * 1000)
+                throw new Error('Earlier candle window did not advance');
+              page.items.unshift(...older.items);
+            }
+          } catch (reason) {
             controller.signal.throwIfAborted();
-            if (!older.items.length || Date.parse(older.items.at(-1)!.start) >= before * 1000)
-              throw new Error('Earlier candle window did not advance');
-            page.items.unshift(...older.items);
+            // countBack is a target. A failed older window must not discard
+            // the newer windows already accepted for this request.
+            if (!page.items.length || !failedHistoryRead(reason)) throw reason;
           }
           if (disposed || controller.signal.aborted) return;
           historyError = undefined;
@@ -2747,6 +2804,30 @@ export function createReplayUdfDatafeed(
         .catch((reason) => {
           if (!disposed && !controller.signal.aborted) {
             historyError = reason;
+            if (!failedHistoryRead(reason)) {
+              error(reportUserFacingError(reason, "Chart can't load right now", 'chart history'));
+              return;
+            }
+            // A reset can fail on its first page. Reuse only previously
+            // accepted candles in this interval and half-open window.
+            const interval = resolutionToWsTimeframe(resolution);
+            const known = [...visibleCandles.values()].filter(candle => {
+              const time = Date.parse(candle.start) / 1000;
+              return candle.interval === interval && time >= period.from && time < period.to;
+            }).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+            if (known.length && known.every(candle => display(candle))) {
+              result(displayBars(known), { noData: false });
+              return;
+            }
+            // The library pads a short countBack result with another, disjoint
+            // request. Failing that callback clears even the newer bars. End
+            // this read without marking a permanent beginning of the series.
+            if ([...visibleCandles.values()].some(candle =>
+              candle.interval === interval && Date.parse(candle.start) >= period.to * 1000
+            )) {
+              result([], { noData: true });
+              return;
+            }
             error(reportUserFacingError(reason, "Chart can't load right now", 'chart history'));
           }
         })
