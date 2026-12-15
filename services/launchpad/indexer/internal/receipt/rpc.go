@@ -94,9 +94,11 @@ const (
 )
 
 type rpcReadState struct {
-	calls    chan struct{}
-	mu       sync.Mutex
-	decimals map[string]*rpcDecimalRead
+	masked      map[maskedRuntime]common.Hash
+	tip, parent slotEvidence
+	calls       chan struct{}
+	mu          sync.Mutex
+	decimals    map[string]*rpcDecimalRead
 	// Block-pinned results are immutable for a given block identity (chain 125
 	// has single-slot finality), so one qualification pass reuses them instead
 	// of re-reading the same code epochs and blocks per log and per emitter.
@@ -314,7 +316,10 @@ func (t *boundedRPCTransport) RoundTrip(request *http.Request) (*http.Response, 
 	}
 	limit, timeout := rpcScalarResponseBytes, time.Second
 	switch call.Method {
-	case valueEthCall, valueEthGetStorageAt, "eth_chainId", "eth_blockNumber":
+	case valueEthCall, valueEthGetStorageAt, "eth_blockNumber":
+	case "eth_chainId":
+		// Chain identity shares the burst of numbered block reads.
+		timeout = 2 * time.Second
 	case valueEthGetCode:
 		limit = rpcCodeResponseBytes
 	case valueEthGetBlockByHash, valueEthGetBlockByNumber:
@@ -587,7 +592,9 @@ func NewBoundedRPCClientWithArchive(ctx context.Context, endpoint string, histor
 	transport := base.Clone()
 	transport.MaxConnsPerHost = primaryReadConcurrency
 	transport.MaxIdleConnsPerHost = primaryReadConcurrency
-	transport.ResponseHeaderTimeout = time.Second
+	// Allow a range's block replies the live read window. The per-method
+	// deadline in pass still bounds each scalar read to one second.
+	transport.ResponseHeaderTimeout = 2 * time.Second
 	transport.MaxResponseHeaderBytes = 8192
 	archiveTransport := transport.Clone()
 	archiveTransport.ResponseHeaderTimeout = archiveOptions.AttemptTimeout
@@ -979,15 +986,19 @@ func (a *RPCQualification) word(ctx context.Context, address common.Address, sig
 	if address == (common.Address{}) || block == (common.Hash{}) || len(signature) > 128 || len(args) > 1 {
 		return nil, ErrQualification
 	}
+	data := getterData(signature, args...)
+	if f := a.folded(ctx, block); f != nil {
+		if i, ok := f.words[string(address[:])+string(data)]; ok {
+			if out := f.result(); out != nil {
+				return out[i : i+32], nil
+			}
+		}
+	}
 	read, release, err := a.scalarRead(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
-	data := append([]byte(nil), crypto.Keccak256([]byte(signature))[:4]...)
-	for _, v := range args {
-		data = append(data, common.LeftPadBytes(v.Bytes(), 32)...)
-	}
 	out, err := a.client.CallContractAtHash(read, ethereum.CallMsg{To: &address, Data: data, Gas: rpcReadGas}, block)
 	if err != nil {
 		return nil, errors.Join(ErrQualification, err)
@@ -1152,14 +1163,14 @@ func (a *RPCQualification) validateCodeUncached(ctx context.Context, e RPCCodeEp
 	surfacePool := e.Deployment.Role == valueSidioraPool && e.Identity.Kind == valueSurface
 	var runtimeHash common.Hash
 	checks := []func() error{func() error {
-		code, err := a.codeAt(ctx, e.Deployment.Address, block)
-		if err != nil || len(code) == 0 {
+		size, hash, err := a.codeIdentity(ctx, e.Deployment.Address, block, &e)
+		if err != nil || size == 0 {
 			return e.refusal("code_absent")
 		}
-		if len(code) > 128<<10 {
+		if size > 128<<10 {
 			return e.refusal("code_size")
 		}
-		runtimeHash = a.runtimeHash(e, code)
+		runtimeHash = hash
 		if surfacePool {
 			if !e.Identity.AcceptsRuntimeHash(runtimeHash.Hex()) {
 				return e.refusal("runtime_hash")
@@ -1172,7 +1183,7 @@ func (a *RPCQualification) validateCodeUncached(ctx context.Context, e RPCCodeEp
 	impl := common.HexToAddress(e.Identity.ImplementationAddress)
 	checkSlot := func(slot common.Hash, want common.Address, cause string) func() error {
 		return func() error {
-			raw, err := a.storageAt(ctx, e.Deployment.Address, slot, block)
+			raw, err := a.liveSlot(ctx, e.Deployment.Address, slot, block, want)
 			got, decodeErr := rpcWordAddress(raw)
 			if err != nil || decodeErr != nil || got != want {
 				return e.refusal(cause)
@@ -1182,8 +1193,8 @@ func (a *RPCQualification) validateCodeUncached(ctx context.Context, e RPCCodeEp
 	}
 	checkCode := func(address common.Address, hash, cause string) func() error {
 		return func() error {
-			actual, err := a.codeAt(ctx, address, block)
-			if err != nil || len(actual) == 0 || len(actual) > 128<<10 || crypto.Keccak256Hash(actual) != common.HexToHash(hash) {
+			size, actual, err := a.codeIdentity(ctx, address, block, nil)
+			if err != nil || size == 0 || size > 128<<10 || actual != common.HexToHash(hash) {
 				return e.refusal(cause)
 			}
 			return nil
@@ -1303,7 +1314,17 @@ func (a *RPCQualification) pinnedReceipts(ctx context.Context, block pinnedBlock
 	if !a.reportedIdentity() && types.DeriveSha(block.Transactions, trie.NewStackTrie(nil)) != header.TxHash {
 		return pinnedBlock{}, nil, ErrQualification
 	}
-	receipts, err := a.client.BlockReceipts(ctx, rpc.BlockNumberOrHashWithHash(hash, true))
+	var receipts []*types.Receipt
+	var err error
+	var pending *pinnedReceiptRead
+	if p := livePlan(ctx); p != nil {
+		pending = p.blockReceipts.Load()
+	}
+	if pending != nil && pending.hash == hash {
+		receipts, err = pending.read()
+	} else {
+		receipts, err = a.client.BlockReceipts(ctx, rpc.BlockNumberOrHashWithHash(hash, true))
+	}
 	if err != nil {
 		var rpcErr rpc.Error
 		if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != -32601 {
@@ -1919,7 +1940,7 @@ func (a *RPCQualification) pinRange(ctx context.Context, from, to uint64, gate b
 				out[i] = pinned
 				return
 			}
-			if cached, ok := a.reads.height(from + offset); ok {
+			if cached, ok := a.reads.height(from + offset); ok && livePlan(ctx) == nil {
 				out[i] = pinnedHeight{header: cached.block.Header, block: cached.block, receipts: cached.receipts}
 				return
 			}
@@ -1983,6 +2004,11 @@ func (a *RPCQualification) PinLive(ctx context.Context, from, to uint64) (*LiveP
 	if err != nil {
 		return nil, err
 	}
+	if p := livePlan(ctx); p != nil {
+		for _, pin := range pins {
+			p.headers.Store(pin.block.Hash, pin.header)
+		}
+	}
 	return &LivePins{a, from, to, pins}, nil
 }
 
@@ -2033,6 +2059,9 @@ func (a *RPCQualification) sourceBlocksPinned(ctx context.Context, from, to uint
 			}
 		} else {
 			a.reads.receiptReads.Add(1)
+		}
+		if p := livePlan(ctx); p != nil && p.atHead && a.reads.advanceSlots(fetched, p) && a.identityVerified {
+			a.warmSlots(read, block.Hash)
 		}
 		previous := authority
 		authority, err = authority.discover(read, receipts)

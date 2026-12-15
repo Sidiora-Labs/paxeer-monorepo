@@ -5,11 +5,14 @@ import (
 	"context"
 	"math/big"
 	"sync"
+	"sync/atomic"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/decode"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/config/deployment"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/rpc"
 )
 
 // SwapHint is a scheduling hint from the first transaction in a full head.
@@ -28,18 +31,28 @@ func (a *RPCQualification) routerSwap(to *common.Address, data []byte) bool {
 
 type liveReadKey struct{}
 type currentMetadataKey struct{}
+type pinnedReceiptRead struct {
+	hash common.Hash
+	read func() ([]*types.Receipt, error)
+}
 type liveReads struct {
-	authority *RPCQualification
-	ctx       context.Context
-	once      sync.Once
-	wg        sync.WaitGroup
-	codes     sync.Map
-	verified  sync.Map // transaction hash -> independently checked pinned receipt
-	hint      SwapHint
-	pool      common.Address
-	metadata  func() (StablePoolMetadata, error)
-	policy    func() (feeInputs, error)
-	receipt   func() (*types.Receipt, error)
+	atHead                    bool
+	authority                 *RPCQualification
+	ctx                       context.Context
+	once                      sync.Once
+	wg                        sync.WaitGroup
+	codes                     sync.Map
+	headers                   sync.Map
+	currentReads, parentReads *foldedReads
+	creation                  bool
+	newBeacon                 func() ([]byte, error)
+	blockReceipts             atomic.Pointer[pinnedReceiptRead]
+	verified                  sync.Map // transaction hash -> independently checked pinned receipt
+	hint                      SwapHint
+	pool                      common.Address
+	metadata                  func() (StablePoolMetadata, error)
+	policy                    func() (feeInputs, error)
+	receipt                   func() (*types.Receipt, error)
 }
 
 func livePlan(ctx context.Context) *liveReads {
@@ -51,9 +64,15 @@ func livePlan(ctx context.Context) *liveReads {
 // join. At most one router transaction can start additional work per range.
 func (a *RPCQualification) WithLiveReads(ctx context.Context, hint SwapHint) (context.Context, func()) {
 	read, cancel := context.WithCancel(ctx)
-	p := &liveReads{authority: a.current()}
+	// Replay and archive callers need the ordinary by-hash reads. Only
+	// speculate across blocks when the source actually observed the tip.
+	p := &liveReads{authority: a.current(), atHead: hint.Block != (common.Hash{})}
 	p.ctx = context.WithValue(read, liveReadKey{}, p)
-	p.start(hint)
+	if hint.Height != 0 && hint.Block != (common.Hash{}) && hint.Transaction != (common.Hash{}) && hint.To == common.HexToAddress(p.authority.options.Manifest.Roles[valueRouter].Address) && len(hint.Data) >= 4 && bytes.Equal(hint.Data[:4], crypto.Keccak256([]byte("createMarket(string,string,uint8,address)"))[:4]) {
+		p.once.Do(func() { p.hint = hint; p.creation = true; p.startReceipts(hint) })
+	} else {
+		p.start(hint)
+	}
 	return p.ctx, func() { cancel(); p.wg.Wait() }
 }
 
@@ -91,6 +110,16 @@ func (p *liveReads) start(h SwapHint) {
 	}
 	p.once.Do(func() {
 		p.hint, p.pool = h, pool
+		// The creation position is only a scheduling hint. tokenAddress
+		// still selects the actual token, epoch and registry lookup.
+		for _, candidate := range a.options.Epochs {
+			if p.atHead && candidate.Deployment.Role == valueSidioraERC20 && candidate.Deployment.From == e.Deployment.From && !a.manifestAddress(candidate.Deployment.Address) {
+				p.currentReads = p.fold(h.Block, candidate, false)
+				p.parentReads = p.fold(h.Parent, candidate, true)
+				p.startReceipts(h)
+				return
+			}
+		}
 		read, cancel := context.WithTimeout(p.ctx, a.options.Timeout)
 		currentDone := make(chan struct{})
 		p.metadata = sync.OnceValues(func() (StablePoolMetadata, error) {
@@ -133,6 +162,8 @@ func (a *RPCQualification) checkedMetadata(ctx context.Context, pool common.Addr
 	return meta, err
 }
 
+var feeSignatures = []string{"baseFeeBps()", "minFeeBps()", "maxFeeBps()", "feeDecayRate()", "volatilityWeight()", "concentrationWeight()"}
+
 type feeInputs struct {
 	optical common.Address
 	values  map[string]string
@@ -155,7 +186,7 @@ func (a *RPCQualification) readPolicyInputs(ctx context.Context, pool common.Add
 		return out, nil
 	}
 	config := common.HexToAddress(a.options.Manifest.Roles["ProtocolConfig"].Address)
-	signatures := []string{"baseFeeBps()", "minFeeBps()", "maxFeeBps()", "feeDecayRate()", "volatilityWeight()", "concentrationWeight()"}
+	signatures := feeSignatures
 	words := make([]string, len(signatures))
 	var feeErr error
 	err := parallelReads(func() error {
@@ -188,4 +219,60 @@ func (a *RPCQualification) readPolicyInputs(ctx context.Context, pool common.Add
 		out.values[key] = words[i]
 	}
 	return out, nil
+}
+
+func (p *liveReads) startReceipts(h SwapHint) {
+	a := p.authority
+	p.receipt = sync.OnceValues(func() (*types.Receipt, error) { return a.client.TransactionReceipt(p.ctx, h.Transaction) })
+	blockReceipts := sync.OnceValues(func() ([]*types.Receipt, error) {
+		return a.client.BlockReceipts(p.ctx, rpc.BlockNumberOrHashWithHash(h.Block, true))
+	})
+	p.wg.Go(func() { p.receipt() })
+	p.blockReceipts.Store(&pinnedReceiptRead{h.Block, blockReceipts})
+	p.wg.Go(func() { blockReceipts() })
+}
+
+// CreationHints only widens the independent log query. Discovery still
+// requires the pinned block receipt, factory, code and deployment checks.
+func CreationHints(ctx context.Context) []RPCCodeEpoch {
+	p := livePlan(ctx)
+	if p == nil || !p.creation {
+		return nil
+	}
+	a, h := p.authority, p.hint
+	r, err := p.receipt()
+	if err != nil || r == nil || r.TxHash != h.Transaction || r.BlockHash != h.Block || r.TransactionIndex != 0 {
+		return nil
+	}
+	factory := common.HexToAddress(a.options.Manifest.Roles[valueSidioraFactory].Address)
+	for _, l := range r.Logs {
+		if l == nil || l.Address != factory {
+			continue
+		}
+		env, err := a.registry.Decode(*l)
+		if err != nil || env.Status != valueDecoded || env.EventName != valueMarketCreated || env.Event == nil {
+			continue
+		}
+		order := decode.Order{Block: h.Height}
+		var hints []RPCCodeEpoch
+		for _, item := range []struct{ key, role string }{{"token", valueSidioraERC20}, {"pool", valueSidioraPool}} {
+			v, ok := env.Event.Args[item.key].(string)
+			if !ok || !common.IsHexAddress(v) {
+				return nil
+			}
+			e, err := a.discoveryEpoch(a.options, common.HexToAddress(v), item.role, order)
+			if err != nil {
+				return nil
+			}
+			hints = append(hints, e)
+		}
+		p.pool = hints[1].Deployment.Address
+		p.currentReads = p.fold(h.Block, hints[0], false)
+		if hints[1].Identity.Kind == valueBeaconProxy {
+			p.newBeacon = sync.OnceValues(func() ([]byte, error) { return a.storageAt(ctx, p.pool, deployment.BeaconSlot, h.Block) })
+			p.wg.Go(func() { p.newBeacon() })
+		}
+		return hints
+	}
+	return nil
 }

@@ -326,6 +326,8 @@ func (s *Store) ReleaseLease(ctx context.Context, chain int32, stream, owner str
 	return nil
 }
 
+var ErrLeaseBusy = errors.New("canonical lease busy")
+
 // RenewLease locks first, then checks database time again. A SHARE holder
 // may release after expiry without changing the tuple or forcing a recheck.
 func (s *Store) RenewLease(ctx context.Context, chain int32, stream, owner string, fence int64, ttl time.Duration) error {
@@ -335,13 +337,40 @@ func (s *Store) RenewLease(ctx context.Context, chain int32, stream, owner strin
 	var tag pgconn.CommandTag
 	err := s.leaseWrite(ctx, "renew", func(db sqlcdb.DBTX) error {
 		var err error
+		// A queued writer can block otherwise compatible SHARE readers.
+		// Live ingestion has a dedicated heartbeat which retries busy rows.
+		if s.lifecycle {
+			var renewed, valid bool
+			err := db.QueryRow(ctx, `WITH held AS MATERIALIZED (
+ SELECT expires_at FROM indexer.indexer_ingest_leases
+ WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4
+ AND expires_at>clock_timestamp() FOR NO KEY UPDATE SKIP LOCKED
+), renewed AS (
+ UPDATE indexer.indexer_ingest_leases SET expires_at=clock_timestamp()+$5::bigint*interval '1 millisecond',last_heartbeat_at=clock_timestamp()
+ WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4
+ AND (SELECT expires_at FROM held)>clock_timestamp() RETURNING 1
+)
+SELECT EXISTS(SELECT FROM renewed), EXISTS(
+ SELECT FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2
+ AND owner_instance=$3 AND fence_token=$4 AND expires_at>clock_timestamp())`, chain, stream, owner, fence, ttl.Milliseconds()).Scan(&renewed, &valid)
+			if err != nil {
+				return err
+			}
+			if renewed {
+				return nil
+			}
+			if valid {
+				return ErrLeaseBusy
+			}
+			return ErrFenced
+		}
 		tag, err = db.Exec(ctx, `WITH held AS MATERIALIZED (SELECT expires_at FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4 AND expires_at>clock_timestamp() FOR NO KEY UPDATE) UPDATE indexer.indexer_ingest_leases SET expires_at=clock_timestamp()+$5::bigint*interval '1 millisecond',last_heartbeat_at=clock_timestamp() WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4 AND (SELECT expires_at FROM held)>clock_timestamp()`, chain, stream, owner, fence, ttl.Milliseconds())
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() != 1 {
+	if !s.lifecycle && tag.RowsAffected() != 1 {
 		return ErrFenced
 	}
 	return nil

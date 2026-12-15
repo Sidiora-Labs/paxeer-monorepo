@@ -165,6 +165,11 @@ func (a *RPCQualification) headerByNumber(ctx context.Context, number *big.Int) 
 }
 
 func (a *RPCQualification) headerByHash(ctx context.Context, hash common.Hash) (*types.Header, error) {
+	if p := livePlan(ctx); p != nil {
+		if header, ok := p.headers.Load(hash); ok {
+			return header.(*types.Header), nil
+		}
+	}
 	raw, err := a.rawBlock(ctx, valueEthGetBlockByHash, hash, false)
 	if err != nil {
 		return nil, err

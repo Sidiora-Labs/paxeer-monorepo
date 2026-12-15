@@ -28,7 +28,7 @@ func (p *Processor) startHeartbeat(ctx context.Context) {
 			case errors.Is(err, store.ErrFenced):
 				close(lost)
 				return
-			case store.IsLockTimeout(err):
+			case store.IsLockTimeout(err), errors.Is(err, store.ErrLeaseBusy):
 				// The database checks expiry on each attempt. Keep the retry gap
 				// smaller than a consumer's short interval between transactions.
 				delay = 2 * time.Millisecond
