@@ -14,7 +14,6 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('next/router', async() => (await import('ui/shared/layout/testWrapper')).nextRouterModule());
 
 import AddressesTable from './AddressesTable';
-import { ADDRESS_VALUE_PLACEHOLDER } from './AddressesTableItem';
 
 const items: Array<AddressesItem> = [
   {
@@ -47,12 +46,11 @@ describe('AddressesTable', () => {
     const { container } = renderTable();
 
     expect(Array.from(container.querySelectorAll('thead th')).map((cell) => cell.textContent)).toEqual([
-      '#',
+      'Rank',
       'Address',
-      'Name tag',
       `Balance ${ currencyUnits.ether }`,
       'Percentage',
-      'Txn count',
+      'Txn Count',
     ]);
   });
 
@@ -60,11 +58,10 @@ describe('AddressesTable', () => {
     const { container } = renderTable(BigNumber('0'));
 
     expect(Array.from(container.querySelectorAll('thead th')).map((cell) => cell.textContent)).toEqual([
-      '#',
+      'Rank',
       'Address',
-      'Name tag',
       `Balance ${ currencyUnits.ether }`,
-      'Txn count',
+      'Txn Count',
     ]);
   });
 
@@ -81,10 +78,10 @@ describe('AddressesTable', () => {
     const cells = rowCells(container, 0);
 
     expect(cells[1]).toContain(addressMock.withName.name);
-    expect(cells[2]).toBe(publicTag.display_name);
-    expect(cells[3]).toBe('1,000');
-    expect(cells[4]).toBe('50%');
-    expect(cells[5]).toBe('1,234');
-    expect(rowCells(container, 1)[2]).toBe(ADDRESS_VALUE_PLACEHOLDER);
+    expect(cells[1]).toContain(publicTag.display_name);
+    expect(cells[2]).toBe('1,000');
+    expect(cells[3]).toBe('50%');
+    expect(cells[4]).toBe('1,234');
+    expect(rowCells(container, 1)[2]).toBe('500');
   });
 });

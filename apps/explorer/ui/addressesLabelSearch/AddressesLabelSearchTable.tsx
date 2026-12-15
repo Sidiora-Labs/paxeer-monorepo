@@ -3,26 +3,25 @@ import React from 'react';
 import type { AddressesItem } from 'types/api/addresses';
 
 import { currencyUnits } from 'lib/units';
-import { TableBody, TableColumnHeader, TableHeaderSticky, TableRoot, TableRow } from 'toolkit/chakra/table';
+import { TableBody, TableColumnHeader, TableHeader, TableRoot, TableRow } from 'toolkit/chakra/table';
 
 import AddressesLabelSearchTableItem from './AddressesLabelSearchTableItem';
 
 interface Props {
   items: Array<AddressesItem>;
-  top: number;
   isLoading?: boolean;
 }
 
-const AddressesLabelSearchTable = ({ items, top, isLoading }: Props) => {
+const AddressesLabelSearchTable = ({ items, isLoading }: Props) => {
   return (
-    <TableRoot aria-label="Address label search results">
-      <TableHeaderSticky top={ top }>
+    <TableRoot variant="scan" minW="610px" aria-label="Address label search results">
+      <TableHeader>
         <TableRow>
-          <TableColumnHeader width="70%">Address</TableColumnHeader>
-          <TableColumnHeader width="15%" isNumeric>{ `Balance ${ currencyUnits.ether }` }</TableColumnHeader>
-          <TableColumnHeader width="15%" isNumeric>Txn count</TableColumnHeader>
+          <TableColumnHeader width={{ base: '155px', md: '36%' }}>Address</TableColumnHeader>
+          <TableColumnHeader isNumeric>{ `Balance ${ currencyUnits.ether }` }</TableColumnHeader>
+          <TableColumnHeader width="32%" isNumeric>Txn Count</TableColumnHeader>
         </TableRow>
-      </TableHeaderSticky>
+      </TableHeader>
       <TableBody>
         { items.map((item, index) => (
           <AddressesLabelSearchTableItem

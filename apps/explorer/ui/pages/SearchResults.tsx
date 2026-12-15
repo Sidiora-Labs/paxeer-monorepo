@@ -1,4 +1,4 @@
-import { Box, chakra } from '@chakra-ui/react';
+import { Stack } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
 import type { FormEvent } from 'react';
 import React from 'react';
@@ -7,23 +7,18 @@ import { SEARCH_RESULT_TYPES } from 'types/api/search';
 import type { SearchResultItem } from 'types/client/search';
 
 import config from 'configs/app';
-import { useSettingsContext } from 'lib/contexts/settings';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import removeQueryParam from 'lib/router/removeQueryParam';
-import { Skeleton } from 'toolkit/chakra/skeleton';
-import { TableBody, TableColumnHeader, TableHeaderSticky, TableRoot, TableRow } from 'toolkit/chakra/table';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
 import * as regexp from 'toolkit/utils/regexp';
 import useMarketplaceApps from 'ui/marketplace/useMarketplaceApps';
-import SearchResultListItem from 'ui/searchResults/SearchResultListItem';
 import SearchResultsInput from 'ui/searchResults/SearchResultsInput';
-import SearchResultTableItem from 'ui/searchResults/SearchResultTableItem';
-import ActionBar, { ACTION_BAR_HEIGHT_DESKTOP } from 'ui/shared/ActionBar';
+import SearchResultsTable from 'ui/searchResults/SearchResultsTable';
 import AppErrorBoundary from 'ui/shared/AppError/AppErrorBoundary';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
+import IconSvg from 'ui/shared/IconSvg';
 import * as Layout from 'ui/shared/layout/components';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import Pagination from 'ui/shared/pagination/Pagination';
+import { EmptyState, Footnote, TableCard, TitleRow } from 'ui/shared/scan';
 import ExternalSearchItem from 'ui/shared/search/ExternalSearchItem';
 import type { SearchResultAppItem } from 'ui/shared/search/utils';
 import useInitialLoadingReady from 'ui/shared/useInitialLoadingReady';
@@ -51,7 +46,6 @@ const SearchResultsPageContent = () => {
   const [ showContent, setShowContent ] = React.useState(!withRedirectCheck);
 
   const marketplaceApps = useMarketplaceApps(debouncedSearchTerm);
-  const settingsContext = useSettingsContext();
 
   const handleNavigateToResults = React.useCallback((searchTerm: string) => {
     handleSearchTermChange(searchTerm);
@@ -175,101 +169,22 @@ const SearchResultsPageContent = () => {
     zetaChainCCTXQuery.data,
   ]);
 
-  const content = (() => {
-    if (isError) {
-      return <DataFetchAlert/>;
-    }
+  const fallback = regexp.BLOCK_HEIGHT.test(debouncedSearchTerm) ? <SearchBarSuggestBlockCountdown blockHeight={ debouncedSearchTerm }/> :
+    'Check the spelling or try a different address, transaction hash, block or token.';
 
-    if (!displayedItems.length) {
-      return null;
-    }
-
-    return (
-      <>
-        <Box hideFrom="lg">
-          { displayedItems.map((item, index) => (
-            <SearchResultListItem
-              key={ (isLoading ? 'placeholder_' : 'actual_') + index }
-              data={ item }
-              searchTerm={ debouncedSearchTerm }
-              isLoading={ isLoading }
-              addressFormat={ settingsContext?.addressFormat }
-            />
-          )) }
-        </Box>
-        <Box hideBelow="lg">
-          <TableRoot fontWeight="medium" aria-label="Search results">
-            <TableHeaderSticky top={ pagination.isVisible ? ACTION_BAR_HEIGHT_DESKTOP : 0 }>
-              <TableRow>
-                <TableColumnHeader width="30%">Search result</TableColumnHeader>
-                <TableColumnHeader width="35%"/>
-                <TableColumnHeader width="35%" pr={ 10 }/>
-                <TableColumnHeader width={ 'var(--chakra-spacing-37\\.5)' }>Category</TableColumnHeader>
-              </TableRow>
-            </TableHeaderSticky>
-            <TableBody>
-              { displayedItems.map((item, index) => (
-                <SearchResultTableItem
-                  key={ (isLoading ? 'placeholder_' : 'actual_') + index }
-                  data={ item }
-                  searchTerm={ debouncedSearchTerm }
-                  isLoading={ isLoading }
-                  addressFormat={ settingsContext?.addressFormat }
-                />
-              )) }
-            </TableBody>
-          </TableRoot>
-        </Box>
-      </>
-    );
-  })();
-
-  const bar = (() => {
-    if (isError) {
-      return null;
-    }
-
-    const resultsCount = pagination.page === 1 && !data?.next_page_params ? displayedItems.length : '50+';
-
-    const text = (() => {
-      if (isLoading && pagination.page === 1) {
-        return <Skeleton loading h={ 6 } w="var(--chakra-spacing-65)" maxW="100%" borderRadius="full" mb={ pagination.isVisible ? 0 : 6 }/>;
-      }
-
-      if (resultsCount === 0 && externalSearchItem) {
-        return <ExternalSearchItem item={ externalSearchItem }/>;
-      }
-
-      return (
-        <>
-          <Box mb={ pagination.isVisible ? 0 : 6 } lineHeight="h1">
-            <span>Found </span>
-            <chakra.span fontWeight="bold">
-              { resultsCount }
-            </chakra.span>
-            <span> matching result{ (((displayedItems.length || 0) + marketplaceApps.displayedApps.length) > 1) || pagination.page > 1 ? 's' : '' } for </span>
-            “<chakra.span fontWeight="bold">{ debouncedSearchTerm }</chakra.span>”
-          </Box>
-          { resultsCount === 0 && regexp.BLOCK_HEIGHT.test(debouncedSearchTerm) &&
-            <SearchBarSuggestBlockCountdown blockHeight={ debouncedSearchTerm } mt={ -4 }/> }
-        </>
-      );
-    })();
-
-    if (!pagination.isVisible) {
-      return text;
-    }
-
-    return (
-      <>
-        <Box hideFrom="lg">{ text }</Box>
-        <ActionBar mt={{ base: 0, lg: -6 }} alignItems="center" w="100%" mx={ 0 } px={ 0 }>
-          <Box hideBelow="lg">{ text }</Box>
-          <Pagination { ...pagination }/>
-        </ActionBar>
-      </>
-    );
-  })();
+  const content = displayedItems.length ? (
+    <SearchResultsTable
+      key={ debouncedSearchTerm }
+      items={ displayedItems }
+      searchTerm={ debouncedSearchTerm }
+      pagination={ pagination }
+      isLoading={ isLoading }
+    />
+  ) : (
+    <TableCard summary="Found 0 matching results" pagination={ pagination.isVisible ? pagination : undefined }>
+      <EmptyState description={ externalSearchItem ? <ExternalSearchItem item={ externalSearchItem }/> : fallback }/>
+    </TableCard>
+  );
 
   const renderSearchBar = React.useCallback(() => {
     return (
@@ -282,11 +197,11 @@ const SearchResultsPageContent = () => {
   }, [ handleSearchTermChange, handleSubmit, searchTerm ]);
 
   const pageContent = !showContent || !isInitialContentReady ? <ContentLoader/> : (
-    <>
-      <PageTitle title="Search results"/>
-      { bar }
-      { content }
-    </>
+    <Stack gap={ 4 } minW={ 0 }>
+      <TitleRow kind="Search results" subject={ debouncedSearchTerm } icon={ <IconSvg name="search" boxSize={ 6 }/> }/>
+      { isError ? <DataFetchAlert/> : content }
+      <Footnote>Search results are grouped by the kind of entry that matches your query.</Footnote>
+    </Stack>
   );
 
   return (

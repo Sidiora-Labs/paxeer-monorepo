@@ -1,11 +1,15 @@
-import { Box } from '@chakra-ui/react';
+import { SimpleGrid } from '@chakra-ui/react';
 import React from 'react';
+
+import { route } from 'nextjs-routes';
 
 import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import { VERIFIED_CONTRACTS_COUNTERS, VERIFIED_CONTRACTS_COUNTERS_MICROSERVICE } from 'stubs/contract';
-import StatsWidget from 'ui/shared/stats/StatsWidget';
+import { Link } from 'toolkit/chakra/link';
+import { Skeleton } from 'toolkit/chakra/skeleton';
+import { StatCard } from 'ui/shared/scan';
 
 const VerifiedContractsCounters = () => {
   const multichainContext = useMultichainContext();
@@ -43,33 +47,26 @@ const VerifiedContractsCounters = () => {
     countersStatsQuery.data?.new_verified_contracts_24h?.value :
     countersApiQuery.data?.new_verified_smart_contracts_24h;
 
+  const figure = (value: string | number | undefined) => (
+    <Skeleton loading={ isLoading } w="fit-content">{ value == null ? '–' : Number(value).toLocaleString() }</Skeleton>
+  );
+
+  const verifiedLabel = chainConfig.features.stats.isEnabled ? (
+    <Link data-touch-inline href={ route({
+      pathname: '/stats/[id]',
+      query: { id: 'verifiedContractsGrowth', ...(multichainContext?.chain.id ? { chain_id: multichainContext.chain.id } : {}) },
+    }) }>
+      Verified contracts
+    </Link>
+  ) : 'Verified contracts';
+
   return (
-    <Box columnGap={ 3 } rowGap={ 3 } mb={ 6 } display="grid" gridTemplateColumns={{ base: '1fr', lg: 'repeat(2, 1fr)' }}>
-      <StatsWidget
-        label="Total contracts"
-        value={ Number(contractsCount).toLocaleString() }
-        diff={ newContractsCount }
-        diffFormatted={ Number(newContractsCount).toLocaleString() }
-        isLoading={ isLoading }
-        // there is no stats for contracts growth for now
-        // href={ config.features.stats.isEnabled ? { pathname: '/stats/[id]', query: { id: 'contractsGrowth' } } : undefined }
-      />
-      <StatsWidget
-        label="Verified contracts"
-        value={ Number(verifiedContractsCount).toLocaleString() }
-        diff={ newVerifiedContractsCount }
-        diffFormatted={ Number(newVerifiedContractsCount).toLocaleString() }
-        isLoading={ isLoading }
-        href={
-          chainConfig.features.stats.isEnabled ?
-            {
-              pathname: '/stats/[id]',
-              query: { id: 'verifiedContractsGrowth', ...(multichainContext?.chain.id ? { chain_id: multichainContext.chain.id } : {}) },
-            } :
-            undefined
-        }
-      />
-    </Box>
+    <SimpleGrid gap={ 3 } columns={{ base: 1, md: 2, lg: 4 }}>
+      <StatCard label="Total contracts" value={ figure(contractsCount) }/>
+      <StatCard label={ verifiedLabel } value={ figure(verifiedContractsCount) }/>
+      <StatCard label="New contracts (24h)" value={ figure(newContractsCount) }/>
+      <StatCard label="New verified contracts (24h)" value={ figure(newVerifiedContractsCount) }/>
+    </SimpleGrid>
   );
 };
 

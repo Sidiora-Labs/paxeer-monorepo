@@ -36,11 +36,11 @@ const VerifiedContractsTableItem = ({ data, isLoading, chainData }: Props) => {
     <TableRow>
       { chainData && (
         <TableCell>
-          <ChainIcon data={ chainData } isLoading={ isLoading } mt={ 1 }/>
+          <ChainIcon data={ chainData } isLoading={ isLoading }/>
         </TableCell>
       ) }
       <TableCell>
-        <Flex alignItems="center" mt={ 1 }>
+        <Flex alignItems="center">
           <AddressEntity
             address={ data.address }
             isLoading={ isLoading }
@@ -50,14 +50,12 @@ const VerifiedContractsTableItem = ({ data, isLoading, chainData }: Props) => {
           { data.certified && <ContractCertifiedLabel iconSize={ 5 } boxSize={ 5 } ml={ 2 }/> }
         </Flex>
         <AddressEntity
-          address={{ hash: data.address.filecoin?.robust ?? data.address.hash }}
+          address={{ hash: data.address.hash, filecoin: data.address.filecoin }}
           isLoading={ isLoading }
-          noLink
+          query={{ tab: 'contract', ...(chainData ? { chain_id: chainData.id } : {}) }}
           noIcon
           truncation="constant"
-          my={ 1 }
           ml={ 7 }
-          color="text.secondary"
           w="fit-content"
         />
       </TableCell>
@@ -66,19 +64,18 @@ const VerifiedContractsTableItem = ({ data, isLoading, chainData }: Props) => {
           amount={ data.coin_balance }
           noSymbol
           loading={ isLoading }
-          my={ 1 }
         />
       </TableCell>
       <TableCell isNumeric>
-        <Skeleton loading={ isLoading } display="inline-block" my={ 1 }>
+        <Skeleton loading={ isLoading } display="inline-block">
           { data.transactions_count ? data.transactions_count.toLocaleString() : '0' }
         </Skeleton>
       </TableCell>
       <TableCell>
         <Flex flexWrap="wrap" columnGap={ 2 }>
-          <Skeleton loading={ isLoading } my={ 1 }>{ formatLanguageName(data.language) }</Skeleton>
+          <Skeleton loading={ isLoading }>{ formatLanguageName(data.language) }</Skeleton>
           { data.compiler_version && (
-            <Skeleton loading={ isLoading } color="text.secondary" wordBreak="break-all" my={ 1 } cursor="pointer">
+            <Skeleton loading={ isLoading } color="text.secondary" wordBreak="break-all" cursor="pointer">
               <Tooltip content={ data.compiler_version }>
                 <span>{ data.compiler_version.split('+')[0] }</span>
               </Tooltip>
@@ -86,7 +83,7 @@ const VerifiedContractsTableItem = ({ data, isLoading, chainData }: Props) => {
           ) }
         </Flex>
         { data.zk_compiler_version && (
-          <Flex flexWrap="wrap" columnGap={ 2 } my={ 1 }>
+          <Flex flexWrap="wrap" columnGap={ 2 }>
             <Skeleton loading={ isLoading } >ZK compiler</Skeleton>
             <Skeleton loading={ isLoading } color="text.secondary" wordBreak="break-all">
               <span>{ data.zk_compiler_version }</span>
@@ -96,14 +93,14 @@ const VerifiedContractsTableItem = ({ data, isLoading, chainData }: Props) => {
       </TableCell>
       <TableCell>
         <Tooltip content="Optimization" disabled={ isLoading }>
-          <chakra.span display="inline-block">
+          <chakra.span display="inline-block" role="img" aria-label={ `Optimization: ${ data.optimization_enabled ? 'yes' : 'no' }` }>
             { data.optimization_enabled ?
               <IconSvg name="check" boxSize={ 6 } color="positive" cursor="pointer" isLoading={ isLoading }/> :
               <IconSvg name="cross" boxSize={ 6 } color="negative" cursor="pointer" isLoading={ isLoading }/> }
           </chakra.span>
         </Tooltip>
         <Tooltip content="Constructor args" disabled={ isLoading }>
-          <chakra.span display="inline-block" ml={ 2 }>
+          <chakra.span display="inline-block" ml={ 2 } role="img" aria-label={ `Constructor args: ${ data.has_constructor_args ? 'yes' : 'no' }` }>
             { data.has_constructor_args ?
               <IconSvg name="check" boxSize={ 6 } color="positive" cursor="pointer" isLoading={ isLoading }/> :
               <IconSvg name="cross" boxSize={ 6 } color="negative" cursor="pointer" isLoading={ isLoading }/> }
@@ -111,7 +108,7 @@ const VerifiedContractsTableItem = ({ data, isLoading, chainData }: Props) => {
         </Tooltip>
       </TableCell>
       <TableCell>
-        <Flex alignItems="center" columnGap={ 2 } my={ 1 }>
+        <Flex alignItems="center" columnGap={ 2 }>
           <IconSvg name="status/success" boxSize={ 4 } color="positive" isLoading={ isLoading }/>
           <TimeWithTooltip
             timestamp={ data.verified_at }
@@ -121,7 +118,7 @@ const VerifiedContractsTableItem = ({ data, isLoading, chainData }: Props) => {
         </Flex>
       </TableCell>
       <TableCell>
-        <Skeleton loading={ isLoading } my={ 1 } display="inline-block">
+        <Skeleton loading={ isLoading } display="inline-block">
           { license }
         </Skeleton>
       </TableCell>

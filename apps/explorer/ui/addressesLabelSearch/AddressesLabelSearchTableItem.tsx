@@ -4,7 +4,7 @@ import type { AddressesItem } from 'types/api/addresses';
 
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { TableCell, TableRow } from 'toolkit/chakra/table';
-import AddressEntity from 'ui/shared/entities/address/AddressEntity';
+import { AddressCell } from 'ui/shared/scan';
 import NativeCoinValue from 'ui/shared/value/NativeCoinValue';
 
 type Props = {
@@ -20,11 +20,9 @@ const AddressesLabelSearchTableItem = ({
   return (
     <TableRow>
       <TableCell>
-        <AddressEntity
+        <AddressCell
           address={ item }
           isLoading={ isLoading }
-          fontWeight="bold"
-          my="{spacing.0.5}"
         />
       </TableCell>
       <TableCell isNumeric>

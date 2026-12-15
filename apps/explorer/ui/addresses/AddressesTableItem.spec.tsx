@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/router', async() => (await import('ui/shared/layout/testWrapper')).nextRouterModule());
 
-import AddressesTableItem, { ADDRESS_VALUE_PLACEHOLDER, getAddressBalance } from './AddressesTableItem';
+import AddressesTableItem, { getAddressBalance } from './AddressesTableItem';
 
 const tagged: AddressesItem = {
   ...addressMock.withName,
@@ -47,15 +47,15 @@ describe('getAddressBalance', () => {
 });
 
 describe('AddressesTableItem', () => {
-  it('lays the account out over the six scan columns', () => {
+  it('lays the account out over the five scan columns', () => {
     const { container } = renderItem(tagged);
 
-    expect(container.querySelectorAll('[data-address-row] td')).toHaveLength(6);
+    expect(container.querySelectorAll('[data-address-row] td')).toHaveLength(5);
     expect(container.querySelector('[data-address-rank]')?.textContent).toBe('1');
     expect(container.querySelector('[data-address-txn-count]')?.textContent).toBe('1,234');
   });
 
-  it('carries the public tags of the account in their own cell', () => {
+  it('carries the public tags of the account beside the address', () => {
     const { container } = renderItem(tagged);
 
     const cell = container.querySelector('[data-address-name-tag="tags"]') as HTMLElement;
@@ -63,15 +63,15 @@ describe('AddressesTableItem', () => {
     expect(cell.textContent).toBe(publicTag.display_name);
   });
 
-  it('dashes the name tag of an account that carries none', () => {
+  it('omits the name tag of an account that carries none', () => {
     const { container } = renderItem(untagged);
 
-    expect(container.querySelector('[data-address-name-tag="none"]')?.textContent).toBe(ADDRESS_VALUE_PLACEHOLDER);
+    expect(container.querySelector('[data-address-name-tag]')).toBeNull();
   });
 
   it('drops the percentage cell when no total supply is known', () => {
     const { container } = renderItem(tagged, BigNumber('0'), false);
 
-    expect(container.querySelectorAll('[data-address-row] td')).toHaveLength(5);
+    expect(container.querySelectorAll('[data-address-row] td')).toHaveLength(4);
   });
 });

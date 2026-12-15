@@ -1,29 +1,22 @@
-import { chakra } from '@chakra-ui/react';
+import { chakra, Stack } from '@chakra-ui/react';
 import BigNumber from 'bignumber.js';
 import React from 'react';
 
-import getItemIndex from 'lib/getItemIndex';
 import { currencyUnits } from 'lib/units';
 import { TOP_ADDRESS } from 'stubs/address';
 import { generateListStub } from 'stubs/utils';
 import { Button } from 'toolkit/chakra/button';
 import { ZERO } from 'toolkit/utils/consts';
 import { saveAsCsv } from 'toolkit/utils/file';
-import AccountsList from 'ui/accounts/AccountsList';
+import AddressesTable from 'ui/addresses/AddressesTable';
 import { getAddressBalance } from 'ui/addresses/AddressesTableItem';
+import useTablePage from 'ui/addresses/useTablePage';
+import TextAd from 'ui/shared/ad/TextAd';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
-import DataListDisplay from 'ui/shared/DataListDisplay';
 import IconSvg from 'ui/shared/IconSvg';
-import ListPage from 'ui/shared/Page/ListPage';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import Pagination from 'ui/shared/pagination/Pagination';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { formatScanTableCount, ScanShowRows } from 'ui/shared/scan';
+import { EmptyState, Footnote, TableCard, TitleRow } from 'ui/shared/scan';
 
-// The list endpoint answers a fixed page, so the row selector chooses how much of that page the card
-// shows and never promises a page size the API cannot serve.
-const API_PAGE_SIZE = 50;
-const ROWS_OPTIONS = [ 25, API_PAGE_SIZE ];
 const BALANCE_ACCURACY = 3;
 
 const Accounts = () => {
@@ -46,15 +39,10 @@ const Accounts = () => {
     },
   });
 
-  const [ rowsCount, setRowsCount ] = React.useState<number>(API_PAGE_SIZE);
-
-  const pageStartIndex = getItemIndex(0, pagination.page);
+  const { items, pageStartIndex, summary, pageSize, pagination: pager } = useTablePage(data?.items, pagination, 'accounts');
   const totalSupply = React.useMemo(() => {
     return BigNumber(data?.total_supply || '0');
   }, [ data?.total_supply ]);
-
-  const allItems = React.useMemo(() => data?.items ?? [], [ data?.items ]);
-  const items = React.useMemo(() => allItems.slice(0, rowsCount), [ allItems, rowsCount ]);
 
   const handleDownloadClick = React.useCallback(() => {
     const hasPercentage = !totalSupply.eq(ZERO);
@@ -81,29 +69,14 @@ const Accounts = () => {
       ];
     });
 
-    saveAsCsv(headerRows, dataRows, `top-accounts-page-${ pagination.page }.csv`);
-  }, [ items, pageStartIndex, pagination.page, totalSupply ]);
-
-  if (isError) {
-    return (
-      <>
-        <PageTitle title="Top accounts" withTextAd/>
-        <DataFetchAlert/>
-      </>
-    );
-  }
-
-  const countLine = formatScanTableCount({
-    kind: pagination.hasNextPage ? 'more_than' : 'total',
-    value: allItems.length === 0 ? 0 : getItemIndex(allItems.length - 1, pagination.page),
-    itemsName: 'accounts',
-  });
+    saveAsCsv(headerRows, dataRows, `top-accounts-page-${ pager.page }.csv`);
+  }, [ items, pageStartIndex, pager.page, totalSupply ]);
 
   const title = totalSupply.eq(ZERO) ?
-    countLine :
-    `${ countLine } (${ totalSupply.dp(BALANCE_ACCURACY).toFormat() } ${ currencyUnits.ether })`;
+    summary :
+    `${ summary } (${ totalSupply.dp(BALANCE_ACCURACY).toFormat() } ${ currencyUnits.ether })`;
 
-  const note = allItems.length > 0 ?
+  const note = items.length > 0 ?
     `Showing ${ items.length.toLocaleString() } accounts ranked by balance` :
     undefined;
 
@@ -116,44 +89,24 @@ const Accounts = () => {
       data-accounts-download
     >
       <IconSvg name="files/csv" boxSize={ 5 }/>
-      <chakra.span ml={ 1 } hideBelow="lg">Download Page Data</chakra.span>
+      <chakra.span ml={ 1 }>Download Page Data</chakra.span>
     </Button>
   );
 
-  const showRows = (
-    <ScanShowRows
-      value={ rowsCount }
-      onValueChange={ setRowsCount }
-      options={ ROWS_OPTIONS }
-      isLoading={ isPlaceholderData }
-    />
-  );
-
-  const content = data?.items ? (
-    <AccountsList items={ items } totalSupply={ totalSupply } pageStartIndex={ pageStartIndex } isLoading={ isPlaceholderData }/>
-  ) : null;
-
   return (
-    <>
-      <PageTitle title="Top accounts" withTextAd/>
-      <ListPage
-        title={ title }
-        note={ note }
-        actions={ actions }
-        pagination={ <Pagination { ...pagination } reserveSpace/> }
-        showRows={ showRows }
-        keepActionsInline
-        isLoading={ isPlaceholderData }
-      >
-        <DataListDisplay
-          isError={ isError }
-          itemsNum={ items.length }
-          emptyText="There are no accounts."
-        >
-          { content }
-        </DataListDisplay>
-      </ListPage>
-    </>
+    <Stack gap={ 4 } minW={ 0 }>
+      <TitleRow kind="Top Accounts" icon={ <IconSvg name="profile" boxSize={ 6 }/> }/>
+      <TextAd/>
+      { isError ? <DataFetchAlert/> : (
+        <TableCard summary={ isPlaceholderData ? 'Loading accounts…' : title } note={ !isPlaceholderData && note }
+          actions={ items.length ? actions : undefined } pagination={ pager } pageSize={ pageSize }>
+          { items.length ? (
+            <AddressesTable items={ items } totalSupply={ totalSupply } pageStartIndex={ pageStartIndex } isLoading={ isPlaceholderData }/>
+          ) : <EmptyState description="There are no accounts."/> }
+        </TableCard>
+      ) }
+      <Footnote>Accounts are ranked by balance. Percentage shows each account’s share of the total supply.</Footnote>
+    </Stack>
   );
 };
 

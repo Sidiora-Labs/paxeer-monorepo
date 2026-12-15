@@ -5,11 +5,9 @@ import type { VerifiedContractsSortingField, VerifiedContractsSortingValue } fro
 
 import { useMultichainContext } from 'lib/contexts/multichain';
 import { currencyUnits } from 'lib/units';
-import { TableBody, TableColumnHeader, TableColumnHeaderSortable, TableHeaderSticky, TableRoot, TableRow } from 'toolkit/chakra/table';
-import { ACTION_BAR_HEIGHT_DESKTOP } from 'ui/shared/ActionBar';
+import { TableBody, TableColumnHeader, TableColumnHeaderSortable, TableHeader, TableRoot, TableRow } from 'toolkit/chakra/table';
 import getNextSortValue from 'ui/shared/sort/getNextSortValue';
 import TimeFormatToggle from 'ui/shared/time/TimeFormatToggle';
-import { ResponsiveTableRegion } from 'ui/token/ResponsiveTableRegion';
 import { SORT_SEQUENCE } from 'ui/verifiedContracts/utils';
 
 import VerifiedContractsTableItem from './VerifiedContractsTableItem';
@@ -31,53 +29,51 @@ const VerifiedContractsTable = ({ data, sort, setSorting, isLoading }: Props) =>
   }, [ sort, setSorting ]);
 
   return (
-    <ResponsiveTableRegion label="Verified contracts" minWidth="6xl">
-      <TableRoot minW="6xl">
-        <TableHeaderSticky top={ ACTION_BAR_HEIGHT_DESKTOP }>
-          <TableRow>
-            { chainData && <TableColumnHeader width="9"/> }
-            <TableColumnHeader width="50%">Contract</TableColumnHeader>
-            <TableColumnHeaderSortable
-              width="32"
-              isNumeric
-              sortField="balance"
-              sortValue={ sort }
-              onSortToggle={ onSortToggle }
-              disabled={ isLoading }
-            >
-              Balance { currencyUnits.ether }
-            </TableColumnHeaderSortable>
-            <TableColumnHeaderSortable
-              width="32"
-              isNumeric
-              sortField="transactions_count"
-              sortValue={ sort }
-              onSortToggle={ onSortToggle }
-              disabled={ isLoading }
-            >
-              Txs
-            </TableColumnHeaderSortable>
-            <TableColumnHeader width="50%">Language / Compiler version</TableColumnHeader>
-            <TableColumnHeader width="20">Settings</TableColumnHeader>
-            <TableColumnHeader width="48">
-              Verified
-              <TimeFormatToggle/>
-            </TableColumnHeader>
-            <TableColumnHeader width="32">License</TableColumnHeader>
-          </TableRow>
-        </TableHeaderSticky>
-        <TableBody>
-          { data.map((item, index) => (
-            <VerifiedContractsTableItem
-              key={ item.address.hash + (isLoading ? index : '') }
-              data={ item }
-              isLoading={ isLoading }
-              chainData={ chainData }
-            />
-          )) }
-        </TableBody>
-      </TableRoot>
-    </ResponsiveTableRegion>
+    <TableRoot variant="scan" minW="1180px" aria-label="Verified contracts">
+      <TableHeader>
+        <TableRow>
+          { chainData && <TableColumnHeader width="9"/> }
+          <TableColumnHeader width={{ base: '170px', md: '240px' }}>Contract</TableColumnHeader>
+          <TableColumnHeaderSortable
+            width="32"
+            isNumeric
+            sortField="balance"
+            sortValue={ sort }
+            onSortToggle={ onSortToggle }
+            disabled={ isLoading }
+          >
+            Balance { currencyUnits.ether }
+          </TableColumnHeaderSortable>
+          <TableColumnHeaderSortable
+            width="32"
+            isNumeric
+            sortField="transactions_count"
+            sortValue={ sort }
+            onSortToggle={ onSortToggle }
+            disabled={ isLoading }
+          >
+            Txn Count
+          </TableColumnHeaderSortable>
+          <TableColumnHeader width="185px">Language / Compiler version</TableColumnHeader>
+          <TableColumnHeader width="110px">Settings</TableColumnHeader>
+          <TableColumnHeader width="48">
+            Verified
+            <TimeFormatToggle/>
+          </TableColumnHeader>
+          <TableColumnHeader width="150px">License</TableColumnHeader>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        { data.map((item, index) => (
+          <VerifiedContractsTableItem
+            key={ item.address.hash + (isLoading ? index : '') }
+            data={ item }
+            isLoading={ isLoading }
+            chainData={ chainData }
+          />
+        )) }
+      </TableBody>
+    </TableRoot>
   );
 };
 

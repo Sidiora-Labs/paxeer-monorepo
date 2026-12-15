@@ -1,4 +1,4 @@
-import { Box, chakra, Flex } from '@chakra-ui/react';
+import { Stack } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
 import React from 'react';
 
@@ -7,15 +7,14 @@ import type { EntityTag as TEntityTag, EntityTagType } from 'ui/shared/EntityTag
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { TOP_ADDRESS } from 'stubs/address';
 import { generateListStub } from 'stubs/utils';
-import { Skeleton } from 'toolkit/chakra/skeleton';
-import AddressesLabelSearchListItem from 'ui/addressesLabelSearch/AddressesLabelSearchListItem';
+import useTablePage from 'ui/addresses/useTablePage';
 import AddressesLabelSearchTable from 'ui/addressesLabelSearch/AddressesLabelSearchTable';
-import { ACTION_BAR_HEIGHT_DESKTOP } from 'ui/shared/ActionBar';
-import DataListDisplay from 'ui/shared/DataListDisplay';
+import TextAd from 'ui/shared/ad/TextAd';
+import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import EntityTag from 'ui/shared/EntityTags/EntityTag';
-import PageTitle from 'ui/shared/Page/PageTitle';
+import IconSvg from 'ui/shared/IconSvg';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import StickyPaginationWithText from 'ui/shared/StickyPaginationWithText';
+import { EmptyState, Footnote, TableCard, TitleRow } from 'ui/shared/scan';
 
 const AccountsLabelSearch = () => {
 
@@ -41,71 +40,28 @@ const AccountsLabelSearch = () => {
     },
   });
 
-  const content = data?.items ? (
-    <>
-      <Box hideBelow="lg">
-        <AddressesLabelSearchTable
-          top={ pagination.isVisible ? ACTION_BAR_HEIGHT_DESKTOP : 0 }
-          items={ data.items }
-          isLoading={ isPlaceholderData }
-        />
-      </Box>
-      <Box hideFrom="lg">
-        { data.items.map((item, index) => {
-          return (
-            <AddressesLabelSearchListItem
-              key={ item.hash + (isPlaceholderData ? index : '') }
-              item={ item }
-              isLoading={ isPlaceholderData }
-            />
-          );
-        }) }
-      </Box>
-    </>
-  ) : null;
-
-  const text = (() => {
-    if (isError) {
-      return null;
-    }
-
-    const num = data?.items.length || 0;
-
-    const tagData: TEntityTag = {
-      tagType: tagType as EntityTagType,
-      slug,
-      name: tagName || slug,
-      ordinal: 0,
-    };
-
-    return (
-      <Flex alignItems="center" columnGap={ 2 } flexWrap="wrap" rowGap={ 1 }>
-        <Skeleton loading={ isPlaceholderData } display="inline-block">
-          Found{ ' ' }
-          <chakra.span fontWeight="bold">
-            { num }{ data?.next_page_params || pagination.page > 1 ? '+' : '' }
-          </chakra.span>{ ' ' }
-          matching result{ num > 1 ? 's' : '' } for
-        </Skeleton>
-        <EntityTag data={ tagData } isLoading={ isPlaceholderData } noLink/>
-      </Flex>
-    );
-  })();
-
-  const actionBar = <StickyPaginationWithText text={ text } pagination={ pagination }/>;
+  const { items, pageSize, pagination: pager, summary } = useTablePage(data?.items, pagination, 'accounts', tagType + slug);
+  const tagData: TEntityTag = {
+    tagType: tagType as EntityTagType,
+    slug,
+    name: tagName || slug,
+    ordinal: 0,
+  };
 
   return (
-    <>
-      <PageTitle title="Search result" withTextAd/>
-      <DataListDisplay
-        isError={ isError }
-        itemsNum={ data?.items.length }
-        emptyText={ text }
-        actionBar={ actionBar }
-      >
-        { content }
-      </DataListDisplay>
-    </>
+    <Stack gap={ 4 } minW={ 0 }>
+      <TitleRow kind="Search results" icon={ <IconSvg name="publictags" boxSize={ 6 }/> }
+        subject={ <EntityTag data={ tagData } noLink/> }/>
+      <TextAd/>
+      { isError ? <DataFetchAlert/> : (
+        <TableCard summary={ isPlaceholderData ? 'Loading accounts…' : summary } pagination={ pager } pageSize={ pageSize }>
+          { items.length ? (
+            <AddressesLabelSearchTable items={ items } isLoading={ isPlaceholderData }/>
+          ) : <EmptyState description="No accounts match this label."/> }
+        </TableCard>
+      ) }
+      <Footnote>These accounts share the selected label.</Footnote>
+    </Stack>
   );
 };
 
