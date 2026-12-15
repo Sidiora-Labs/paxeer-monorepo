@@ -11,7 +11,7 @@ describe('tag recipe, outlined variant', () => {
       color: 'text.secondary',
       borderWidth: 'var(--chakra-border-widths-1)',
       borderColor: 'border.divider',
-      borderRadius: 'full',
+      borderRadius: 'pill',
     });
   });
 

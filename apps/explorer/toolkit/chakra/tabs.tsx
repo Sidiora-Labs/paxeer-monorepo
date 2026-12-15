@@ -41,6 +41,7 @@ export const TabsCounter = ({ count }: TabsCounterProps) => {
 
   return (
     <chakra.span
+      data-tabs-count
       color="text.muted"
       textStyle="number"
     >

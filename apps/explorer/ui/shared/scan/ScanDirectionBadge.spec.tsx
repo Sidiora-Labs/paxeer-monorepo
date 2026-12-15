@@ -95,7 +95,7 @@ describe.each([ 'light', 'dark' ] as const)('ScanDirectionBadge in %s appearance
     expect(declarations).toContain(`line-height:${ pillLineHeight('xs') }`);
     expect(declarations).toMatch(/padding-(?:block|top):2px/);
     expect(declarations).toMatch(/padding-(?:block|bottom):2px/);
-    expect(declarations).toContain('min-height:20px');
+    expect(declarations).toContain('min-height:22px');
     expect(declarations).toMatch(/(?:^|;)height:auto/);
     expect(declarations).not.toMatch(/(?:^|;)height:(?!auto(?:;|$))[^;]+/);
     expect(declarations).not.toMatch(/(?:^|;)max-height:/);

@@ -68,7 +68,8 @@ const globalCss: SystemConfig['globalCss'] = {
     scrollMarginBlock: 'spacing.20',
   },
   [ ':where(a[href], button, input:not([type=checkbox], [type=radio], [type=hidden]), select, textarea, summary, [tabindex="0"], [data-touch-placeholder], ' +
-    '.chakra-button, [role=button], [role=tab], [role=menuitem], [role=option], label:has(input[type=checkbox], input[type=radio]))' ]: {
+    '.chakra-button, [role=button], [role=tab], [role=menuitem], [role=option], label:has(input[type=checkbox], input[type=radio]))' +
+    ':not([role=tab], .chakra-input, .chakra-select__trigger, [data-compact], [data-scan-pagination] button)' ]: {
     '@media (max-width: 834px)': {
       minBlockSize: 'var(--chakra-sizes-touch-target) !important',
       minInlineSize: 'var(--chakra-sizes-touch-target) !important',

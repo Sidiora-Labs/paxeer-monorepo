@@ -5,6 +5,23 @@ import { describe, expect, it } from 'vitest';
 import * as scan from './index';
 
 const COMPONENTS = [
+  'AddressCell',
+  'AmountPill',
+  'ChipsRow',
+  'DetailCard',
+  'DetailGroup',
+  'DetailRow',
+  'DirectionChip',
+  'EmptyState',
+  'ExpandCard',
+  'Footnote',
+  'HashCell',
+  'StatCard',
+  'StatusPill',
+  'SummaryCard',
+  'SummaryItem',
+  'TableCard',
+  'TitleRow',
   'ScanDirectionBadge',
   'ScanExpander',
   'ScanKeyValue',

@@ -4,6 +4,9 @@ import { AbsoluteCenter, Menu as ChakraMenu, Portal } from '@chakra-ui/react';
 import * as React from 'react';
 import { LuCheck, LuChevronRight } from 'react-icons/lu';
 
+import { recipe as menuRecipe } from '../theme/recipes/menu.recipe';
+import { withRecipe, type WithRecipeProps } from './recipe-props';
+
 interface MenuContentProps extends ChakraMenu.ContentProps {
   portalled?: boolean;
   portalRef?: React.RefObject<HTMLElement>;
@@ -103,7 +106,8 @@ export const MenuTriggerItem = React.forwardRef<
 
 export const MenuRadioItemGroup = ChakraMenu.RadioItemGroup;
 export const MenuContextTrigger = ChakraMenu.ContextTrigger;
-export const MenuRoot = (props: ChakraMenu.RootProps) => {
+const RecipeRoot = withRecipe(ChakraMenu.Root, menuRecipe);
+export const MenuRoot = (props: WithRecipeProps<ChakraMenu.RootProps, typeof menuRecipe>) => {
   const { lazyMount = true, unmountOnExit = true, ...rest } = props;
   const positioning = {
     placement: 'bottom-start' as const,
@@ -114,7 +118,7 @@ export const MenuRoot = (props: ChakraMenu.RootProps) => {
     },
   };
 
-  return <ChakraMenu.Root { ...rest } positioning={ positioning } lazyMount={ lazyMount } unmountOnExit={ unmountOnExit }/>;
+  return <RecipeRoot { ...rest } positioning={ positioning } lazyMount={ lazyMount } unmountOnExit={ unmountOnExit }/>;
 };
 export const MenuSeparator = ChakraMenu.Separator;
 

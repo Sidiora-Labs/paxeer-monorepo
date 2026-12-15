@@ -6,16 +6,18 @@ import { pillMinHeight, pillPaddingY } from './pillSizing';
 // A pill is as tall as the line box of its own text plus its vertical padding, so
 // a label can never be taller than the surface it sits on.
 export const BADGE_PILL_METRICS: Record<'sm' | 'md' | 'lg', PillMetrics> = {
-  sm: { textStyle: 'xs', paddingY: '0.5' },
-  md: { textStyle: 'sm', paddingY: '0.5' },
-  lg: { textStyle: 'sm', paddingY: '1' },
+  sm: { textStyle: 'xs', paddingY: '0.5', borderWidth: 1 },
+  md: { textStyle: 'sm', paddingY: '0.5', borderWidth: 1 },
+  lg: { textStyle: 'sm', paddingY: '1', borderWidth: 1 },
 };
 
 export const recipe = defineRecipe({
   base: {
     display: 'inline-flex',
+    borderWidth: '1px',
+    borderColor: 'hairline',
     alignItems: 'center',
-    borderRadius: 'full',
+    borderRadius: 'pill',
     gap: '1',
     fontWeight: 'medium',
     width: 'fit-content',
@@ -36,7 +38,7 @@ export const recipe = defineRecipe({
       flexShrink: 0,
     },
     _loading: {
-      borderRadius: 'full',
+      borderRadius: 'pill',
     },
   },
   variants: {
@@ -45,7 +47,7 @@ export const recipe = defineRecipe({
 
       subtle: {},
       direction: {
-        borderRadius: 'sm',
+        borderRadius: 'pill',
         textStyle: 'xs',
         fontWeight: 'medium',
         letterSpacing: 'wide',
@@ -168,9 +170,6 @@ export const recipe = defineRecipe({
       },
     },
   },
-  compoundVariants: [
-    { variant: 'direction', css: { borderRadius: 'full' } },
-  ],
   defaultVariants: {
     variant: 'subtle',
     colorPalette: 'gray',

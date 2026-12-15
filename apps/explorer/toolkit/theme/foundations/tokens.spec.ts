@@ -10,7 +10,7 @@ import { recipe as inputRecipe } from '../recipes/input.recipe';
 import { recipe as tableRecipe } from '../recipes/table.recipe';
 import { recipe as tabsRecipe } from '../recipes/tabs.recipe';
 import { radii } from './borders';
-import colors from './colors';
+import colors, { resolveTheme } from './colors';
 import semanticTokens from './semanticTokens';
 import shadows from './shadows';
 import { fonts, textStyles } from './typography';
@@ -70,9 +70,9 @@ function readPreset(path: string): Record<string, string> {
     throw new Error(`${ path } declares no NEXT_PUBLIC_COLOR_THEME_OVERRIDES`);
   }
 
-  const overrides: unknown = JSON.parse(line.slice('NEXT_PUBLIC_COLOR_THEME_OVERRIDES='.length).replace(/'/g, '"'));
+  const overrides = JSON.parse(line.slice('NEXT_PUBLIC_COLOR_THEME_OVERRIDES='.length).replace(/'/g, '"')) as Record<string, unknown>;
 
-  return Object.fromEntries(leaves(overrides, ''));
+  return Object.fromEntries(leaves(resolveTheme(overrides), ''));
 }
 
 describe('product colour tokens', () => {
@@ -80,50 +80,50 @@ describe('product colour tokens', () => {
     expect(color('button.primary._light')).toBe('#2B4FDA');
     expect(color('button.primary.text._light')).toBe('#FFFFFF');
     expect(color('button.primary.hover._light')).toBe('#2B4FDA');
-    expect(color('button.primary._dark')).toBe('#4F7DFF');
+    expect(color('button.primary._dark')).toBe('#87A8FF');
     expect(color('button.primary.text._dark')).toBe('#0B0C10');
   });
 
   it('carries the accent with its strong and soft variants', function carriesAccentVariants() {
     expect(color('accent.primary._light')).toBe('#2B4FDA');
     expect(color('accent.strong._light')).toBe('#2B4FDA');
-    expect(color('accent.soft._light')).toBe('rgba(43,79,218,0.10)');
+    expect(color('accent.soft._light')).toBe('#EAF0FF');
     expect(color('link.primary._light')).toBe('#2B4FDA');
     expect(color('hover._light')).toBe('#2B4FDA');
-    expect(color('accent.primary._dark')).toBe('#4F7DFF');
+    expect(color('accent.primary._dark')).toBe('#87A8FF');
   });
 
   it('carries the page background and the two surfaces', function carriesPageBackgroundAndSurfaces() {
-    expect(color('bg.primary._light')).toBe('#FFFFFF');
-    expect(color('bg.surface._light')).toBe('#F7F8FA');
-    expect(color('bg.sunken._light')).toBe('#FFFFFF');
-    expect(color('bg.overlay._light')).toBe('#FFFFFF');
+    expect(color('bg.primary._light')).toBe('#F7F8FA');
+    expect(color('bg.surface._light')).toBe('#FFFFFF');
+    expect(color('bg.sunken._light')).toBe('#EDF0F5');
+    expect(color('bg.overlay._light')).toBe('#EDF0F5');
     expect(color('bg.primary._dark')).toBe('#0B0C10');
     expect(color('bg.surface._dark')).toBe('#111319');
-    expect(color('bg.sunken._dark')).toBe('#171A21');
+    expect(color('bg.sunken._dark')).toBe('#1D222D');
   });
 
   it('carries the two border tones', function carriesBorderTones() {
-    expect(color('border.divider._light')).toBe('rgba(16,18,24,0.08)');
+    expect(color('border.divider._light')).toBe('#DFE4EC');
     expect(color('border.strong._light')).toBe('rgba(16,18,24,0.55)');
-    expect(color('border.divider._dark')).toBe('rgba(255,255,255,0.08)');
+    expect(color('border.divider._dark')).toBe('#303645');
   });
 
   it('carries the three text tones', function carriesTextTones() {
     expect(color('text.primary._light')).toBe('#0E1016');
     expect(color('text.secondary._light')).toBe('#4B5262');
-    expect(color('text.muted._light')).toBe('#667085');
+    expect(color('text.muted._light')).toBe('#59657A');
     expect(color('text.primary._dark')).toBe('#F2F4F8');
     expect(color('text.secondary._dark')).toBe('#A0A8B8');
   });
 
   it('carries the success, destructive and warning pairs', function carriesFeedbackPairs() {
-    expect(color('feedback.success.fg._light')).toBe('#087645');
-    expect(color('feedback.success.bg._light')).toBe('rgba(14,143,85,0.10)');
-    expect(color('feedback.error.fg._light')).toBe('#D1343B');
-    expect(color('feedback.error.bg._light')).toBe('rgba(209,52,59,0.10)');
-    expect(color('feedback.warning.fg._light')).toBe('#945700');
-    expect(color('feedback.warning.bg._light')).toBe('rgba(180,106,0,0.10)');
+    expect(color('feedback.success.fg._light')).toBe('#06663D');
+    expect(color('feedback.success.bg._light')).toBe('#E1F6EC');
+    expect(color('feedback.error.fg._light')).toBe('#B32333');
+    expect(color('feedback.error.bg._light')).toBe('#FDE9EB');
+    expect(color('feedback.warning.fg._light')).toBe('#824B00');
+    expect(color('feedback.warning.bg._light')).toBe('#FFF2D9');
   });
 
   it('resolves every token in both appearances', function resolvesTokensInBothAppearances() {
@@ -152,9 +152,9 @@ describe('product shape tokens', () => {
     expect(value(radii, 'full')).toBe('999px');
   });
 
-  it('rests the card flat and lifts the overlay on the product elevation', function carriesProductElevation() {
-    expect(value(shadows, 'card')).toBe('none');
-    expect(value(shadows, 'overlay')).toBe('0 0 0 1px {colors.hairline}');
+  it('gives the card and overlay distinct shadows', function carriesProductElevation() {
+    expect(value(shadows, 'card')).toBe('0 2px 6px rgba(12,24,48,0.04)');
+    expect(value(shadows, 'overlay')).toBe('0 6px 20px rgba(12,24,48,0.16)');
   });
 
   it('sets the headings at the product weight and tracking on the line boxes the pills read', function carriesHeadingTypography() {
@@ -225,14 +225,14 @@ describe('global styles and recipes', () => {
   });
 
   it('dresses the fields, tables, tabs, badges and dialogs from the theme', function stylesComponentsFromTheme() {
-    expect(walk(inputRecipe, 'base.borderRadius')).toBe('base');
+    expect(walk(inputRecipe, 'base.borderRadius')).toBe('control');
     expect(walk(inputRecipe, 'variants.variant.outline.borderWidth')).toBe('var(--chakra-border-widths-1)');
     expect(walk(inputRecipe, 'variants.variant.outline._focus.boxShadow')).toBe('overlay');
-    expect(walk(tableRecipe, 'variants.variant.line.row.bg')).toBe('bg.surface');
-    expect(walk(tableRecipe, 'variants.variant.line.columnHeader.backgroundColor')).toBe('table.header.bg');
-    expect(walk(tableRecipe, 'variants.variant.line.columnHeader._first.borderTopLeftRadius')).toBe('sm');
-    expect(walk(tabsRecipe, 'variants.variant.solid.trigger.borderRadius')).toBe('full');
-    expect(walk(badgeRecipe, 'base.borderRadius')).toBe('full');
+    expect(walk(tableRecipe, 'variants.variant.line.row.bg')).toBe('surface');
+    expect(walk(tableRecipe, 'variants.variant.line.columnHeader.bg')).toBe('surface');
+    expect(walk(tableRecipe, 'variants.variant.line.columnHeader.height')).toBe('46px');
+    expect(walk(tabsRecipe, 'variants.variant.solid.trigger.borderRadius')).toBe('control');
+    expect(walk(badgeRecipe, 'base.borderRadius')).toBe('pill');
     expect(walk(badgeRecipe, 'base.fontWeight')).toBe('medium');
     expect(walk(dialogRecipe, 'base.content.boxShadow')).toBe('overlay');
     expect(walk(dialogRecipe, 'base.content.borderRadius')).toBe('lg');
@@ -240,7 +240,7 @@ describe('global styles and recipes', () => {
 });
 
 describe('the Paxeer X presets', () => {
-  it.each(PRESETS)('preset %s declares the colours the theme declares', function declaresPresetColours(path) {
+  it.each(PRESETS)('preset %s resolves to the current theme', function declaresPresetColours(path) {
     const preset = readPreset(path);
     const declared = leaves(colors.theme, '');
 

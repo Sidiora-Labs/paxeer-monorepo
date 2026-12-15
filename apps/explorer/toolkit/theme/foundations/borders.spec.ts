@@ -9,11 +9,11 @@ describe('radii', () => {
     expect(Object.keys(radii ?? {})).toEqual(SCALE);
   });
 
-  it('grows from control to card to pill and keeps the compatibility steps', () => {
-    const sizes = [ 'none', 'control', 'card', 'pill' ].map((key) => parseInt((radii?.[key] as unknown as { value: string }).value, 10));
+  it('grows from pill to control to card and keeps the compatibility steps', () => {
+    const sizes = [ 'none', 'pill', 'control', 'card' ].map((key) => parseInt((radii?.[key] as unknown as { value: string }).value, 10));
 
     expect(SCALE.map((key) => (radii?.[key] as unknown as { value: string }).value))
-      .toEqual([ '0', '6px', '6px', '6px', '8px', '8px', '8px', '8px', '999px', '6px', '8px', '999px', '0.125rem', '1.25rem' ]);
+      .toEqual([ '0', '6px', '6px', '6px', '8px', '8px', '8px', '8px', '999px', '8px', '12px', '6px', '0.125rem', '1.25rem' ]);
 
     sizes.slice(1).forEach((size, index) => {
       expect(size).toBeGreaterThan(sizes[index]);

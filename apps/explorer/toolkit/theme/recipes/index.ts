@@ -2,6 +2,7 @@ import { recipe as accordion } from './accordion.recipe';
 import { recipe as alert } from './alert.recipe';
 import { recipe as badge } from './badge.recipe';
 import { recipe as button } from './button.recipe';
+import { recipe as card } from './card.recipe';
 import { recipe as checkbox } from './checkbox.recipe';
 import { recipe as checkmark } from './checkmark.recipe';
 import { recipe as closeButton } from './close-button.recipe';
@@ -52,6 +53,7 @@ export const recipes = {
 export const slotRecipes = {
   accordion,
   alert,
+  card,
   checkbox,
   dialog,
   drawer,

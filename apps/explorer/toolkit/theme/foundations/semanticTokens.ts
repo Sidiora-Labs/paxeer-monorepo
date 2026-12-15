@@ -55,6 +55,11 @@ const semanticTokens: ThemingConfig['semanticTokens'] = {
       stop: { value: { _light: '{colors.datavis.purple.mid}', _dark: '{colors.datavis.purple.low}' } },
     },
     editor: { search: { shadow: { value: { _light: 'rgba(0, 0, 0, 0.05)', _dark: 'rgba(0, 0, 0, 0.3)' } } } },
+    accentFill: roleColor('accentFill'),
+    incoming: aliasColor('positive'),
+    incomingSoft: aliasColor('positiveSoft'),
+    outgoing: aliasColor('warning'),
+    outgoingSoft: aliasColor('warningSoft'),
     canvas: roleColor('canvas'),
     surface: roleColor('surface'),
     raised: roleColor('raised'),
@@ -433,7 +438,7 @@ const semanticTokens: ThemingConfig['semanticTokens'] = {
         error: { value: { _light: '{colors.feedback.error.fg}', _dark: '{colors.feedback.error.fg}' } },
       },
       placeholder: {
-        DEFAULT: { value: { _light: '{colors.text.muted}', _dark: '{colors.gray.500}' } },
+        DEFAULT: aliasColor('text.muted'),
         error: { value: { _light: '{colors.red.500}', _dark: '{colors.red.500}' } },
       },
       element: {
@@ -442,7 +447,7 @@ const semanticTokens: ThemingConfig['semanticTokens'] = {
     },
     field: {
       placeholder: {
-        DEFAULT: { value: { _light: '{colors.text.muted}', _dark: '{colors.gray.500}' } },
+        DEFAULT: aliasColor('text.muted'),
         disabled: { value: { _light: '{colors.gray.500/20}', _dark: '{colors.gray.500/20}' } },
         error: { value: { _light: '{colors.red.500}', _dark: '{colors.red.500}' } },
       },
@@ -473,7 +478,7 @@ const semanticTokens: ThemingConfig['semanticTokens'] = {
       },
       placeholder: {
         fg: {
-          DEFAULT: { value: { _light: '{colors.text.muted}', _dark: '{colors.gray.500}' } },
+          DEFAULT: aliasColor('text.muted'),
           error: { value: { _light: '{colors.red.500}', _dark: '{colors.red.500}' } },
         },
       },
@@ -485,7 +490,7 @@ const semanticTokens: ThemingConfig['semanticTokens'] = {
     },
     badge: {
       gray: {
-        bg: aliasColor('surface'),
+        bg: aliasColor('raised'),
         fg: aliasColor('text.secondary'),
       },
       green: {

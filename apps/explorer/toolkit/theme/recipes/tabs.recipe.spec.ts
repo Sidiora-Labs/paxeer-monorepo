@@ -5,26 +5,23 @@ import { recipe } from './tabs.recipe';
 const pill = recipe.variants?.variant.pill;
 
 describe('tabs recipe, pill variant', () => {
-  it('drops the underline of the list and wraps the pills instead', () => {
-    expect(pill?.list).toMatchObject({ border: 'none', flexWrap: 'wrap' });
+  it('drops the underline of the list and scrolls the pills sideways', () => {
+    expect(pill?.list).toMatchObject({ border: 'none', flexWrap: 'nowrap', overflowX: 'auto' });
     expect(pill?.list?._horizontal).toEqual({ _before: { display: 'none' } });
   });
 
-  it('gives every pill a full radius and the divider outline', () => {
+  it('gives every pill the control radius and a raised surface', () => {
     expect(pill?.trigger).toMatchObject({
-      borderRadius: 'full',
-      borderWidth: 'var(--chakra-border-widths-1)',
-      borderColor: 'border.divider',
-      bg: 'bg.surface',
-      color: 'text.secondary',
+      borderRadius: 'control',
+      bg: 'raised',
+      color: 'text.primary',
     });
   });
 
   it('fills the selected pill with the accent', () => {
     expect(pill?.trigger?._selected).toMatchObject({
-      bg: 'selected.control.bg',
-      color: 'selected.control.text',
-      borderColor: 'transparent',
+      bg: 'accentFill',
+      color: 'white',
     });
   });
 

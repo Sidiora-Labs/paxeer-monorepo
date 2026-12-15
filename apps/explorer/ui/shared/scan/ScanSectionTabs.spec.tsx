@@ -181,7 +181,7 @@ describe.each([ 'light', 'dark' ] as const)('ScanSectionTabs in %s appearance', 
     expect(declarationsOf(pill)).toContain('min-width:0');
     expect(declarationsOf(strip)).toContain('max-width:100%');
     expect(declarationsOf(strip)).toContain('min-width:0');
-    expect(declarationsOf(list)).toContain('flex-wrap:wrap');
+    expect(declarationsOf(list)).toContain('flex-wrap:nowrap');
     expect(declarationsOf(row)).toContain('width:100%');
     expect(pill.querySelector('[data-tab-title]')?.textContent).toBe(title);
     expect(pill.querySelector('[data-count]')?.textContent).toBe('(1,234)');

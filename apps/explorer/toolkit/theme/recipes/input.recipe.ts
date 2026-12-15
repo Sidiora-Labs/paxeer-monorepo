@@ -8,7 +8,7 @@ export const recipe = defineRecipe({
     position: 'relative',
     appearance: 'textfield',
     textAlign: 'start',
-    borderRadius: 'base',
+    borderRadius: 'control',
     height: 'var(--input-height)',
     minW: 'var(--input-height)',
     color: 'input.fg',
@@ -39,7 +39,7 @@ export const recipe = defineRecipe({
       md: {
         textStyle: 'sm',
         px: '2',
-        '--input-height': 'sizes.10',
+        '--input-height': '38px',
       },
       lg: {
         textStyle: 'md',

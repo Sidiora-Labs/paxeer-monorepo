@@ -391,8 +391,8 @@ export const recipe = defineRecipe({
       },
       xs: {
         px: 2,
-        h: 6,
-        minW: 6,
+        h: '30px',
+        minW: '30px',
         textStyle: 'sm',
         borderRadius: 'full',
         gap: 1,
@@ -428,6 +428,7 @@ export const recipe = defineRecipe({
         _last: { borderTopRightRadius: 'control', borderBottomRightRadius: 'control' },
       },
     },
+    { variant: [ 'outline', 'scan_control', 'pagination' ], size: [ 'xs', 'sm' ], css: { fontSize: '12.5px' } },
     { variant: [ 'outline', 'dropdown', 'header', 'pagination' ], css: { borderColor: 'border.strong' } },
   ],
   defaultVariants: {

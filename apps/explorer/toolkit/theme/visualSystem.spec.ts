@@ -32,9 +32,9 @@ function colourTokens(node: unknown, path = ''): Array<[ string, Record<string, 
   }
   const record = node as Record<string, unknown>;
   if ('value' in record) {
-    expect(record.value, path).toBeTypeOf('object');
-    expect(record.value, path).toHaveProperty('_light');
-    expect(record.value, path).toHaveProperty('_dark');
+    expect(record.value).toBeTypeOf('object');
+    expect(record.value).toHaveProperty('_light');
+    expect(record.value).toHaveProperty('_dark');
     return [ [ path, record.value as Record<string, unknown> ] ];
   }
   return Object.entries(record).flatMap(([ key, child ]) => colourTokens(child, path ? `${ path }.${ key }` : key));
@@ -58,61 +58,62 @@ function resolveColour(path: string, mode: Mode, visited = new Set<string>()): s
   const reference = /^\{(.+)\}$/.exec(raw);
   const result = reference ? resolveColour(reference[1], mode, next) : raw;
   if (opacity !== undefined) {
-    expect(result, path).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(result).toMatch(/^#[0-9a-f]{6}$/i);
     const rgb = [ 1, 3, 5 ].map((start) => parseInt(result.slice(start, start + 2), 16));
     return `rgba(${ rgb.join(',') },${ Number(opacity) / 100 })`;
   }
   return result;
 }
 
-function allSemanticColoursResolveInBothModes() {
+test('all semantic colours resolve in both modes', () => {
   const tokens = colourTokens(semanticTokens?.colors);
   expect(tokens.length).toBeGreaterThan(200);
   for (const [ path ] of tokens) {
     for (const mode of [ '_light', '_dark' ] as const) {
-      expect(resolveColour(`colors.${ path }`, mode), `${ path } ${ mode }`)
+      expect(resolveColour(`colors.${ path }`, mode))
         .toMatch(/^(?:#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|transparent)$/i);
     }
   }
-}
+});
 
-function semanticRolesMatchVisualSystem() {
+test('semantic roles match visual system', () => {
   const expected: Record<string, [ string, string ]> = {
-    canvas: [ '#FFFFFF', '#0B0C10' ],
-    surface: [ '#F7F8FA', '#111319' ],
-    raised: [ '#FFFFFF', '#171A21' ],
-    hairline: [ 'rgba(16,18,24,0.08)', 'rgba(255,255,255,0.08)' ],
+    canvas: [ '#F7F8FA', '#0B0C10' ],
+    surface: [ '#FFFFFF', '#111319' ],
+    raised: [ '#EDF0F5', '#1D222D' ],
+    hairline: [ '#DFE4EC', '#303645' ],
     'border.strong': [ 'rgba(16,18,24,0.55)', 'rgba(255,255,255,0.40)' ],
     'text.primary': [ '#0E1016', '#F2F4F8' ],
     'text.secondary': [ '#4B5262', '#A0A8B8' ],
-    'text.muted': [ '#667085', '#8A94A6' ],
-    accent: [ '#2B4FDA', '#4F7DFF' ],
-    'accent.soft': [ 'rgba(43,79,218,0.10)', 'rgba(79,125,255,0.14)' ],
+    'text.muted': [ '#59657A', '#A1ABBE' ],
+    accent: [ '#2B4FDA', '#87A8FF' ],
+    'accent.soft': [ '#EAF0FF', '#1D2945' ],
     onAccent: [ '#FFFFFF', '#0B0C10' ],
-    positive: [ '#087645', '#2FD27D' ],
-    positiveSoft: [ 'rgba(14,143,85,0.10)', 'rgba(47,210,125,0.14)' ],
-    negative: [ '#D1343B', '#FF5C5C' ],
-    negativeSoft: [ 'rgba(209,52,59,0.10)', 'rgba(255,92,92,0.14)' ],
-    warning: [ '#945700', '#F5B544' ],
-    warningSoft: [ 'rgba(180,106,0,0.10)', 'rgba(245,181,68,0.14)' ],
-    headerBar: [ 'rgba(255,255,255,0.85)', 'rgba(11,12,16,0.85)' ],
-    focusRing: [ '#2B4FDA', '#4F7DFF' ],
-    'sparkline.up': [ '#087645', '#2FD27D' ],
-    'sparkline.down': [ '#D1343B', '#FF5C5C' ],
-    'chart.grid': [ 'rgba(16,18,24,0.08)', 'rgba(255,255,255,0.08)' ],
+    positive: [ '#06663D', '#2FD27D' ],
+    positiveSoft: [ '#E1F6EC', '#113529' ],
+    negative: [ '#B32333', '#FF838B' ],
+    negativeSoft: [ '#FDE9EB', '#3B1F29' ],
+    warning: [ '#824B00', '#F5B544' ],
+    warningSoft: [ '#FFF2D9', '#392C18' ],
+    headerBar: [ '#FFFFFF', '#111319' ],
+    focusRing: [ '#2B4FDA', '#87A8FF' ],
+    'sparkline.up': [ '#06663D', '#2FD27D' ],
+    'sparkline.down': [ '#B32333', '#FF838B' ],
+    'chart.grid': [ '#DFE4EC', '#303645' ],
     'chart.area.start': [ 'rgba(43,79,218,0.30)', 'rgba(79,125,255,0.30)' ],
     'chart.area.stop': [ 'rgba(43,79,218,0)', 'rgba(79,125,255,0)' ],
   };
   for (const [ name, [ light, dark ] ] of Object.entries(expected)) {
-    expect(resolveColour(`colors.${ name }`, '_light'), name).toBe(light);
-    expect(resolveColour(`colors.${ name }`, '_dark'), name).toBe(dark);
+    expect(resolveColour(`colors.${ name }`, '_light')).toBe(light);
+    expect(resolveColour(`colors.${ name }`, '_dark')).toBe(dark);
   }
   expect(atPath(semanticTokens, 'blurs.headerBar.value')).toBe('12px');
-}
+});
 
-function legacyKeysInheritTheRoles() {
+test('legacy keys inherit the roles', () => {
   const aliases = {
     graphStart: 'chart.area.start', graphStop: 'chart.area.stop',
+    incoming: 'positive', incomingSoft: 'positiveSoft', outgoing: 'warning', outgoingSoft: 'warningSoft',
     success: 'positive', successSoft: 'positiveSoft', destructive: 'negative', destructiveSoft: 'negativeSoft',
     tonal: 'accent.soft', outline: 'hairline', dataTableBorder: 'hairline', selectedOption: 'accent.soft',
     'bg.primary': 'canvas', 'bg.surface': 'surface', 'bg.overlay': 'raised', 'bg.sunken': 'raised',
@@ -128,7 +129,7 @@ function legacyKeysInheritTheRoles() {
   };
   for (const [ name, role ] of Object.entries(aliases)) {
     for (const mode of [ '_light', '_dark' ] as const) {
-      expect(resolveColour(`colors.${ name }`, mode), `${ name } ${ mode }`).toBe(resolveColour(`colors.${ role }`, mode));
+      expect(resolveColour(`colors.${ name }`, mode)).toBe(resolveColour(`colors.${ role }`, mode));
     }
   }
   for (const [ name, role ] of Object.entries({
@@ -140,9 +141,9 @@ function legacyKeysInheritTheRoles() {
       expect(resolveColour(`colors.theme.${ name }.${ mode }`, mode)).toBe(resolveColour(`colors.${ role }`, mode));
     }
   }
-}
+});
 
-function typeScaleAndFamiliesMatchTheBrief() {
+test('type scale and families match the brief', () => {
   expect(system.token('fontWeights.semibold')).toBe('600');
   expect(system.token('fontWeights.medium')).toBe('500');
   expect(system.token('fontWeights.normal')).toBe('400');
@@ -152,7 +153,7 @@ function typeScaleAndFamiliesMatchTheBrief() {
     number: [ '0.8125rem', '1.125rem', 'medium' ], statValue: [ '1.5rem', '1.75rem', 'semibold' ],
   };
   for (const [ name, [ fontSize, lineHeight, fontWeight ] ] of Object.entries(scale)) {
-    expect(atPath(textStyles, `${ name }.value`), name).toMatchObject({ fontSize, lineHeight, fontWeight });
+    expect(atPath(textStyles, `${ name }.value`)).toMatchObject({ fontSize, lineHeight, fontWeight });
   }
   for (const name of [ 'display', 'h1', 'h2', 'body', 'small', 'label' ]) {
     expect(atPath(textStyles, `${ name }.value.fontFamily`)).toBe('body');
@@ -166,30 +167,32 @@ function typeScaleAndFamiliesMatchTheBrief() {
   expect(atPath(fonts, 'body.value')).toBe(`${ BODY_TYPEFACE }, ${ FALLBACK_TYPEFACES }`);
   expect(atPath(fonts, 'heading.value')).toBe(atPath(fonts, 'body.value'));
   expect(atPath(fonts, 'mono.value')).toBe('"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace');
-}
+});
 
 function expectedRecipeStyles(styles: SystemStyleObject) {
   return system.layers.wrap('recipes', system.css(styles));
 }
 
-function recipesResolveToTheVisualSystem() {
+test('recipes resolve to the visual system', () => {
   for (const variant of [ 'line', 'scan' ] as const) {
     const table = system.sva(system.getSlotRecipe('table'))({ variant, size: 'md' });
-    expect(table.columnHeader).toMatchObject(expectedRecipeStyles({ textStyle: 'label', height: 'var(--chakra-spacing-9)', py: 0, borderColor: 'hairline' }));
-    expect(table.row).toMatchObject(expectedRecipeStyles({ height: 'var(--chakra-spacing-11)', bg: 'canvas', _hover: { bg: 'raised' } }));
-    expect(table.cell).toMatchObject(expectedRecipeStyles({ textStyle: 'small', height: 'var(--chakra-spacing-11)', borderColor: 'hairline' }));
+    expect(table.columnHeader).toMatchObject(expectedRecipeStyles({
+      fontSize: '12.5px', fontWeight: 'semibold', height: '46px', py: 0, borderColor: 'hairline',
+    }));
+    expect(table.row).toMatchObject(expectedRecipeStyles({ height: '48px', bg: 'surface', _hover: { bg: 'raised' } }));
+    expect(table.cell).toMatchObject(expectedRecipeStyles({ fontSize: '14.5px', height: '48px', borderColor: 'hairline' }));
     expect(table.cell).toMatchObject(expectedRecipeStyles({
-      '&[data-is-numeric=true], &[data-numeric]': { textAlign: 'right', textStyle: 'number' },
+      '&[data-is-numeric=true], &[data-numeric]': { textAlign: 'right', textStyle: 'number', fontSize: '14.5px' },
     }));
   }
   for (const variant of [ 'solid', 'secondary', 'pill', 'segmented' ] as const) {
     const tabs = system.sva(system.getSlotRecipe('tabs'))({ variant, size: 'md' });
     expect(tabs.trigger).toMatchObject(expectedRecipeStyles({
-      borderRadius: 'none', borderBottomWidth: 'var(--chakra-border-widths-2)', bg: 'transparent',
-      _selected: { borderColor: 'accent', color: 'accent', bg: 'transparent' },
+      borderRadius: 'control', bg: 'raised', fontSize: '12.5px',
+      _selected: { color: 'white', bg: 'accentFill' },
     }));
     expect(tabs.list).toMatchObject(expectedRecipeStyles({ flexWrap: 'nowrap', overflowX: 'auto' }));
-    expect(tabs.content).toMatchObject(expectedRecipeStyles({ _horizontal: { pt: 'var(--chakra-spacing-6)' } }));
+    expect(tabs.content).toMatchObject(expectedRecipeStyles({ _horizontal: { pt: 'var(--tabs-content-padding)' } }));
   }
   for (const size of [ '2xs', 'xs', 'sm', 'md' ] as const) {
     expect(system.cva(system.getRecipe('button'))({ variant: 'solid', size })).toMatchObject(expectedRecipeStyles({ borderRadius: 'control' }));
@@ -205,14 +208,14 @@ function recipesResolveToTheVisualSystem() {
     _focusVisible: { outline: 'var(--chakra-border-widths-2) solid', outlineColor: 'focusRing', outlineOffset: 'var(--chakra-spacing-0\\.5)' },
   }));
   for (const variant of [ 'solid', 'subtle', 'direction' ] as const) {
-    expect(system.cva(system.getRecipe('badge'))({ variant })).toMatchObject(expectedRecipeStyles({ borderRadius: 'full' }));
+    expect(system.cva(system.getRecipe('badge'))({ variant })).toMatchObject(expectedRecipeStyles({ borderRadius: 'pill' }));
   }
   for (const colorPalette of [ 'gray', 'green', 'red', 'orange', 'yellow', 'blue' ] as const) {
     expect(system.cva(system.getRecipe('badge'))({ colorPalette })).toMatchObject(expectedRecipeStyles({
       bg: `badge.${ colorPalette }.bg`, color: `badge.${ colorPalette }.fg`,
     }));
     expect(system.sva(system.getSlotRecipe('tag'))({ colorPalette, variant: 'subtle' }).root).toMatchObject(expectedRecipeStyles({
-      borderRadius: 'full', bgColor: `badge.${ colorPalette }.bg`, color: `badge.${ colorPalette }.fg`,
+      borderRadius: 'pill', bgColor: `badge.${ colorPalette }.bg`, color: `badge.${ colorPalette }.fg`,
     }));
   }
   for (const size of [ 'sm', 'md', 'lg' ] as const) {
@@ -225,14 +228,19 @@ function recipesResolveToTheVisualSystem() {
     }));
     expect(stat.root).toMatchObject(expectedRecipeStyles({ borderRadius: 'card', p: 'var(--chakra-spacing-4)', borderColor: 'hairline', boxShadow: 'card' }));
   }
-  expect(atPath(radii, 'control.value')).toBe('6px');
-  expect(atPath(radii, 'card.value')).toBe('8px');
+  expect(atPath(radii, 'control.value')).toBe('8px');
+  expect(atPath(radii, 'card.value')).toBe('12px');
+  expect(atPath(radii, 'pill.value')).toBe('6px');
+  expect(system.sva(system.getSlotRecipe('card'))({}).root)
+    .toMatchObject(expectedRecipeStyles({ borderRadius: 'card', borderColor: 'hairline', boxShadow: 'card', bg: 'surface' }));
+  expect(system.sva(system.getSlotRecipe('menu'))({ variant: 'navigation' }).content)
+    .toMatchObject(expectedRecipeStyles({ borderTopColor: 'accent', borderTopWidth: '3px' }));
   expect(atPath(radii, 'full.value')).toBe('999px');
-  expect(atPath(shadows, 'card.value')).toBe('none');
-  expect(atPath(shadows, 'overlay.value')).toBe('0 0 0 1px {colors.hairline}');
-}
+  expect(atPath(shadows, 'card.value')).toBe('0 2px 6px rgba(12,24,48,0.04)');
+  expect(atPath(shadows, 'overlay.value')).toBe('0 6px 20px rgba(12,24,48,0.16)');
+});
 
-function numericCellsAndMutedCountsReachTheComponents() {
+test('numeric cells and muted counts reach the components', () => {
   const content = createElement('div', null,
     createElement(TableRoot, null, createElement(TableBody, null, createElement(TableRow, null,
       createElement(TableCell, { isNumeric: true }, '125.00'), createElement(TableCell, null, 'PAX'),
@@ -251,9 +259,9 @@ function numericCellsAndMutedCountsReachTheComponents() {
   expect(markup).toContain('var(--chakra-colors-text-muted)');
   expect(markup).not.toContain('black-alpha-400');
   expect(markup).not.toContain('white-alpha-400');
-}
+});
 
-function relativeTypeAndMotionReachTheRenderer() {
+test('relative type and motion reach the renderer', () => {
   const markup = renderToStaticMarkup(createElement(ChakraProvider, {
     value: system,
     children: createElement('main', null),
@@ -267,18 +275,9 @@ function relativeTypeAndMotionReachTheRenderer() {
   expect(system.sva(system.getSlotRecipe('menu'))({}).content).toMatchObject(expectedRecipeStyles({
     _open: { _motionSafe: { animationStyle: 'slide-fade-in' } },
   }));
-}
+});
 
-test(relativeTypeAndMotionReachTheRenderer, relativeTypeAndMotionReachTheRenderer);
-
-test(allSemanticColoursResolveInBothModes, allSemanticColoursResolveInBothModes);
-test(semanticRolesMatchVisualSystem, semanticRolesMatchVisualSystem);
-test(legacyKeysInheritTheRoles, legacyKeysInheritTheRoles);
-test(typeScaleAndFamiliesMatchTheBrief, typeScaleAndFamiliesMatchTheBrief);
-test(recipesResolveToTheVisualSystem, recipesResolveToTheVisualSystem);
-test(numericCellsAndMutedCountsReachTheComponents, numericCellsAndMutedCountsReachTheComponents);
-
-function touchMinimumsUseOnlySmallViewports() {
+test('touch minimums use only small viewports', () => {
   const selector = Object.keys(globalCss!).find((key) => key.startsWith(':where(a[href], button,'))!;
   expect(globalCss![selector]).toEqual({
     '@media (max-width: 834px)': {
@@ -306,6 +305,4 @@ function touchMinimumsUseOnlySmallViewports() {
       marginBlock: 'calc((1lh - var(--chakra-sizes-touch-target)) / 2)',
     },
   });
-}
-
-test(touchMinimumsUseOnlySmallViewports, touchMinimumsUseOnlySmallViewports);
+});

@@ -35,7 +35,7 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
         case 'md': {
           return {
             _icon: { boxSize: 5 },
-            boxSize: 8,
+            boxSize: '38px',
           };
         }
         default:
@@ -46,6 +46,7 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
     return (
       <Button
         ref={ ref }
+        data-compact={ size === 'md' || undefined }
         display="inline-flex"
         justifyContent="center"
         alignItems="center"

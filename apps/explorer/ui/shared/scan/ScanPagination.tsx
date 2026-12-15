@@ -43,14 +43,16 @@ const ScanPagination = (props: ScanPaginationProps) => {
       columnGap={ 1 }
       rowGap={ 1 }
       minW={ 0 }
+      css={{ '& button:disabled': { opacity: 1, bg: 'raised', color: 'text.muted', cursor: 'not-allowed' } }}
       data-scan-pagination
       data-wrap-row
       { ...rest }
     >
       <Button
         variant="scan_control"
-        size="sm"
-        borderRadius="sm"
+        size="xs"
+        hideBelow="md"
+        borderRadius="pill"
         onClick={ resetPage }
         disabled={ isFirstPage || isLoading }
         data-control="first"
@@ -60,8 +62,8 @@ const ScanPagination = (props: ScanPaginationProps) => {
       <IconButton
         aria-label="Previous page"
         variant="scan_control"
-        borderRadius="sm"
-        boxSize={ 8 }
+        borderRadius="pill"
+        boxSize="30px"
         onClick={ onPrevPageClick }
         disabled={ !canGoBackwards || isLoading || isFirstPage }
         data-control="prev"
@@ -69,24 +71,28 @@ const ScanPagination = (props: ScanPaginationProps) => {
         <IconSvg name="arrows/east-mini" boxSize={ 5 }/>
       </IconButton>
       <chakra.span
-        textStyle="sm"
+        fontSize="12.5px"
+        h="30px"
+        display="inline-flex"
+        alignItems="center"
         color="text.secondary"
         borderWidth="var(--chakra-border-widths-1)"
         borderStyle="solid"
         borderColor="border.divider"
-        borderRadius="sm"
+        borderRadius="pill"
         px={ 3 }
         py={ 1 }
         whiteSpace="nowrap"
         data-control="page"
       >
-        { pageCount === undefined ? `Page ${ page }` : `Page ${ page } of ${ pageCount }` }
+        <chakra.span hideBelow="md" whiteSpace="pre">Page </chakra.span>
+        { pageCount === undefined ? page : `${ page } of ${ pageCount }` }
       </chakra.span>
       <IconButton
         aria-label="Next page"
         variant="scan_control"
-        borderRadius="sm"
-        boxSize={ 8 }
+        borderRadius="pill"
+        boxSize="30px"
         onClick={ onNextPageClick }
         disabled={ !hasNextPage || isLoading }
         data-control="next"
@@ -95,8 +101,9 @@ const ScanPagination = (props: ScanPaginationProps) => {
       </IconButton>
       <Button
         variant="scan_control"
-        size="sm"
-        borderRadius="sm"
+        size="xs"
+        hideBelow="md"
+        borderRadius="pill"
         onClick={ onLastPageClick }
         disabled={ !onLastPageClick || !hasNextPage || isLoading }
         data-control="last"

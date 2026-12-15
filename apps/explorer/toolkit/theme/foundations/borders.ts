@@ -13,9 +13,9 @@ export const radii: ExcludeUndefined<ThemingConfig['tokens']>['radii'] = {
   xl: { value: '8px' },
   '2xl': { value: '8px' },
   full: { value: '999px' },
-  control: { value: '6px' },
-  card: { value: '8px' },
-  pill: { value: '999px' },
+  control: { value: '8px' },
+  card: { value: '12px' },
+  pill: { value: '6px' },
   indicator: { value: '0.125rem' },
   scrollbar: { value: '1.25rem' },
 };
