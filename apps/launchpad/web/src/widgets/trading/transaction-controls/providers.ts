@@ -1,3 +1,4 @@
+import { transportFailure } from '@/core/read-transport';
 import { takeAnswer } from '@/core/wallet-sdk/embedded_sdk/embedded/send-receipt';
 import { orderMined } from '@/core/wallet-sdk/embedded_sdk/embedded/order-review';
 import { reviewBalances } from './review-balances';
@@ -212,8 +213,14 @@ export function transactionFingerprint(
     ),
   );
 }
-type PoolInfo = Awaited<ReturnType<typeof inspectTrade>>;
-const poolReads = new WeakMap<PublicClient, Map<string, PoolInfo>>();
+type PoolInfo = Awaited<ReturnType<typeof inspectTrade>> & { inspectionExpires?: number };
+type PoolRead = {
+  expires: number;
+  response?: Hex;
+  info?: PoolInfo;
+  pending?: { controller: AbortController; users: number; result: Promise<PoolInfo> };
+};
+const poolReads = new WeakMap<PublicClient, Map<string, PoolRead>>();
 const activeContextReads = new Map<string, number>();
 const allowanceReadsByClient = new WeakMap<
   PublicClient,
@@ -324,16 +331,41 @@ export class ChainTradeProvider {
   async inspectPool(pool: Address, signal?: AbortSignal) {
     alive(signal);
     const key = JSON.stringify([this.deployment, pool.toLowerCase()]);
-    const cache = poolReads.get(this.publicClient) ?? new Map<string, PoolInfo>();
+    const cache = poolReads.get(this.publicClient) ?? new Map<string, PoolRead>();
     poolReads.set(this.publicClient, cache);
     const cached = cache.get(key);
-    if (cached) return cached;
-    // Share completed static facts only. Each caller owns its cancellation.
-    const info = await boundedRead(signal, scope =>
-      inspectTrade(this.publicClient.scope({ signal: scope }), this.deployment, pool));
-    alive(signal);
-    cache.set(key, info);
-    return info;
+    const entry: PoolRead = cached && cached.expires > Date.now()
+      ? cached : { expires: Date.now() + 60_000 };
+    if (entry.info) return entry.info;
+    if (!entry.pending || entry.pending.controller.signal.aborted) {
+      cache.set(key, entry);
+      const controller = new AbortController();
+      const result = boundedRead(controller.signal, scope =>
+        inspectTrade(this.publicClient.scope({ signal: scope }), this.deployment, pool, undefined, entry)
+      ).then(info => {
+        controller.signal.throwIfAborted();
+        if (Date.now() >= entry.expires) throw new Error('expired_pool_inspection');
+        return entry.info = { ...info, inspectionExpires: entry.expires };
+      }).catch(error => {
+        // A network failure on the pinned slot leaves the constructor
+        // response usable. Never retain evidence following a refusal.
+        if (cache.get(key) === entry && !transportFailure(error)) cache.delete(key);
+        throw error;
+      }).finally(() => {
+        if (entry.pending?.controller === controller) entry.pending = undefined;
+      });
+      entry.pending = { controller, result, users: 0 };
+    }
+    const pending = entry.pending;
+    pending.users++;
+    try {
+      return await boundedRead(signal, () => pending.result);
+    } finally {
+      if (--pending.users === 0 && entry.pending === pending) {
+        cache.delete(key);
+        pending.controller.abort();
+      }
+    }
   }
   private route(context: TradeContext) {
     contextKey(context);

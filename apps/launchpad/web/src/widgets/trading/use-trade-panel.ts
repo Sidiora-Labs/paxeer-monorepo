@@ -55,11 +55,18 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
   const market = usePriceInput(useMemo(() => publicClient && pool
     ? (signal: AbortSignal) => homeChainOfPool(publicClient.scope({ signal }), pool, getPaxeerRpcUrl(), 'https://paxscan.paxeer.app')
     : undefined, [publicClient, pool]));
+  const [inspectionVersion, renewInspection] = useState(0);
   const inspection = usePriceInput(useMemo(() => provider && pool
     ? (signal: AbortSignal) => provider.inspectPool(pool, signal)
-    : undefined, [provider, pool]));
+    : undefined, [provider, pool]), inspectionVersion);
   const home = market.value;
-  const info = inspection.value;
+  const expires = inspection.value?.inspectionExpires;
+  useEffect(() => {
+    if (expires === undefined) return;
+    const timer = setTimeout(() => renewInspection(v => v + 1), Math.max(0, expires - Date.now()));
+    return () => clearTimeout(timer);
+  }, [expires]);
+  const info = expires !== undefined && Date.now() >= expires ? null : inspection.value;
   const onMarketChain=marketWalletChain(home,chainId);
   const balanceReader=useMemo(()=>home?.registryNumber?homeBalanceReader(home):provider,[home,provider]);
   useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),500);return()=>clearInterval(timer);},[]);

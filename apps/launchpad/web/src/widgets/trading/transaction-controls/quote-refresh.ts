@@ -7,7 +7,7 @@ export const priceUnavailable = "We couldn't read the price.";
 export async function boundedRead<T>(
   parent: AbortSignal | undefined,
   read: (signal: AbortSignal) => Promise<T>,
-  timeout = 2000,
+  timeout = 7000,
 ): Promise<T> {
   parent?.throwIfAborted();
   const controller = new AbortController();
@@ -50,8 +50,6 @@ export function onPriceVisibility(change: () => void) {
   };
 }
 
-// Three price timeouts plus backoff take 5250 ms. Keep the error visible
-// during subsequent attempts, including a retry after the node comes back.
 export function retryPriceRead<T>(
   read: (signal: AbortSignal) => Promise<T>,
   success: (value: T) => void,
@@ -59,17 +57,19 @@ export function retryPriceRead<T>(
 ) {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout>;
-  let failures = 0;
+  let reported = false;
   const attempt = async () => {
     if (!canReadPrice() || controller.signal.aborted) return;
     try {
-      const value = await boundedRead(controller.signal, read, 1500);
+      const value = await boundedRead(controller.signal, read);
       if (!controller.signal.aborted) success(value);
     } catch (error) {
       if (controller.signal.aborted) return;
-      failures++;
-      if (failures === 3) unavailable(error);
-      timer = setTimeout(attempt, failures === 1 ? 250 : failures === 2 ? 500 : 1500);
+      // Individual RPCs already retry transient failures. Keep the error
+      // visible and avoid spinning on a deterministic refusal.
+      if (!reported) unavailable(error);
+      reported = true;
+      timer = setTimeout(attempt, 1000);
     }
   };
   void attempt();

@@ -43,6 +43,7 @@ function record() {
     slot: pad(proxy.implementation!),
     reviewHeight: 42n,
     reviewDelay: 0,
+    storageDelay: 0,
     revert: false,
     refusal: undefined as { code: number; message: string } | undefined,
     pause: async () => {},
@@ -57,6 +58,7 @@ function record() {
       if (body.method === 'eth_blockNumber') result = '0x2a';
       else if (body.method === 'eth_getStorageAt') {
         slots.push(body.params[2]);
+        if (fixture.storageDelay) await new Promise(resolve => setTimeout(resolve, fixture.storageDelay));
         result = fixture.slot;
       } else {
         expect(body.method).toBe('eth_call');
@@ -313,7 +315,7 @@ it('discards a cancelled or timed out pool inspection even if the transport neve
     await first;
     expect(signals[0].aborted).toBe(true);
     const hung = expect(provider.inspectPool(pool)).rejects.toThrow('timed out');
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(7000);
     await hung;
     expect(signals[1].aborted).toBe(true);
     const good = provider.inspectPool(pool);
@@ -488,4 +490,31 @@ it('binds the parallel sender review to the exact quote and slippage', async () 
   expect(provider.takeReview({ ...quote, outputRaw: 21n }, 100)).toBeUndefined();
   expect(provider.takeReview(quote, 100)?.info.actionGas).toBe(120000n);
   expect(provider.takeReview(quote, 100)).toBeUndefined();
+});
+
+it('shares the answered inspection while its pinned storage read is slow and expires both together', async () => {
+  vi.useFakeTimers();
+  const { provider, methods, fixture, slots } = record();
+  try {
+    fixture.storageDelay = 2200;
+    const controller = new AbortController();
+    const first = expect(provider.inspectPool(pool, controller.signal)).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(1800);
+    const next = provider.inspectPool(pool);
+    controller.abort();
+    await first;
+    await vi.advanceTimersByTimeAsync(500);
+    expect((await next).token).toBe(token);
+    expect(await provider.inspectPool(pool)).toBe(await next);
+    expect(methods).toEqual(['eth_call', 'eth_getStorageAt']);
+    expect(slots).toEqual(['0x2a']);
+    await vi.advanceTimersByTimeAsync(60000);
+    fixture.slot = zeroHash;
+    const expired = expect(provider.inspectPool(pool)).rejects.toThrow('deployment_implementation_mismatch');
+    await vi.advanceTimersByTimeAsync(2300);
+    await expired;
+    expect(methods).toEqual(['eth_call', 'eth_getStorageAt', 'eth_call', 'eth_getStorageAt']);
+  } finally {
+    vi.useRealTimers();
+  }
 });

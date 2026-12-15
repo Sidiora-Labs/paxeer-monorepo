@@ -1,3 +1,4 @@
+import { readTransport } from './read-transport';
 import { chainReadClient } from '@/core/chain-reads';
 import { http, fallback, createConfig, createStorage, cookieStorage, type CreateConnectorFn } from 'wagmi';
 import { type Chain } from 'viem';
@@ -81,7 +82,7 @@ export function createWagmiConfig() {
     connectors: createConnectors(primaryRpcUrl),
     multiInjectedProviderDiscovery: true,
     storage: createStorage({ storage: cookieStorage }),
-    client: ({ chain }) => chainReadClient(chain, transports),
+    client: ({ chain }) => chainReadClient(chain, readTransport(transports, primaryRpcUrl, fallbackRpcUrl)),
     ssr: true,
   });
 }

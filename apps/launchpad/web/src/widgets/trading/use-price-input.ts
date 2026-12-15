@@ -12,8 +12,12 @@ export function usePriceInput<T>(read: ((signal: AbortSignal) => Promise<T>) | u
     let stop: (() => void) | undefined;
     const start = () => {
       if (done) return;
-      stop?.();
-      if (!canReadPrice()) return;
+      if (!canReadPrice()) {
+        stop?.();
+        stop = undefined;
+        return;
+      }
+      if (stop) return;
       stop = retryPriceRead(read, value => {
         done = true;
         setResult({ read, version, value });
