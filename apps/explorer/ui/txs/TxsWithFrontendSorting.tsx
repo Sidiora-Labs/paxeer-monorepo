@@ -19,6 +19,7 @@ type Props = {
   filter?: React.ReactNode;
   filterValue?: AddressFromToFilter;
   enableTimeIncrement?: boolean;
+  standalone?: boolean;
   top?: number;
 };
 
@@ -30,12 +31,14 @@ const TxsWithFrontendSorting = ({
   socketType,
   currentAddress,
   enableTimeIncrement,
+  standalone,
   top,
 }: Props) => {
   const { data, isPlaceholderData, isError, setSortByValue, sorting } = useTxsSort(query);
 
   return (
     <TxsContent
+      standalone={ standalone }
       filter={ filter }
       filterValue={ filterValue }
       showBlockInfo={ showBlockInfo }

@@ -1,11 +1,10 @@
-import { Box } from '@chakra-ui/react';
 import React from 'react';
 
 import useApiQuery from 'lib/api/useApiQuery';
 import { FHE_OPERATIONS_RESPONSE } from 'stubs/fheOperations';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import DataListDisplay from 'ui/shared/DataListDisplay';
-import TxFHEOperationsList from 'ui/tx/fheOperations/TxFHEOperationsList';
+import { TableCard } from 'ui/shared/scan';
 import TxFHEOperationsStats from 'ui/tx/fheOperations/TxFHEOperationsStats';
 import TxFHEOperationsTable from 'ui/tx/fheOperations/TxFHEOperationsTable';
 import TxPendingAlert from 'ui/tx/TxPendingAlert';
@@ -46,10 +45,9 @@ const TxFHEOperations = ({ txQuery }: Props) => {
         operationCount={ data.operation_count }
         isLoading={ isPlaceholderData }
       />
-      <Box>
+      <TableCard summary="FHE operations">
         <TxFHEOperationsTable data={ data.items } isLoading={ isPlaceholderData }/>
-        <TxFHEOperationsList data={ data.items } isLoading={ isPlaceholderData }/>
-      </Box>
+      </TableCard>
     </>
   ) : null;
 

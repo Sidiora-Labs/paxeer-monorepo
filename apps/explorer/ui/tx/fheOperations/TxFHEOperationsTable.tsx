@@ -16,7 +16,7 @@ interface Props {
 const TxFHEOperationsTable = ({ data, isLoading }: Props) => {
   return (
     <AddressHighlightProvider>
-      <Box maxW="100%" overflowX="auto" hideBelow="lg">
+      <Box maxW="100%" overflowX="auto">
         <ActivityTable label="FHE operations" tableLayout="fixed" minWidth="var(--chakra-sizes-4xl)" w="100%">
           <TableHeader>
             <TableRow>

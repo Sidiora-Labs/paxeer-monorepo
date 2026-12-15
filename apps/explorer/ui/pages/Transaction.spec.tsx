@@ -28,17 +28,17 @@ describe('TransactionPageContent', () => {
   it('titles the page with the transaction hash and the TRANSACTION kind', async() => {
     const { container } = render(<Transaction/>);
 
-    await waitFor(() => expect(container.querySelector('h1')?.textContent).toBe(base.hash));
+    await waitFor(() => expect(container.querySelector('h1')?.textContent).toBe('Transaction Details'));
   }, 60_000);
 
   it('opens on the overview section and offers the logs section beside it', async() => {
     const { container } = render(<Transaction/>);
 
-    await waitFor(() => expect(tabTitles(container)).toContain('Overview'));
+    await waitFor(() => expect(tabTitles(container)).toContain('Details'));
 
     const titles = tabTitles(container);
 
-    expect(titles.indexOf('Overview')).toBe(0);
+    expect(titles.indexOf('Details')).toBe(0);
     expect(titles).toContain('Logs');
   }, 60_000);
 

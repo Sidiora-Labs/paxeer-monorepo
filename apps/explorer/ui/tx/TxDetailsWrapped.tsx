@@ -22,7 +22,7 @@ interface Props {
 
 const TxDetailsWrapped = ({ data }: Props) => {
   return (
-    <Grid columnGap={ 8 } rowGap={{ base: 3, lg: 3 }} templateColumns={{ base: 'minmax(0, 1fr)', lg: 'auto minmax(0, 1fr)' }}>
+    <Grid columnGap={ 0 } rowGap={{ base: 3, lg: 3 }} templateColumns={{ base: 'minmax(0, 1fr)', lg: '336px minmax(0, 1fr)' }}>
       <DetailedInfo.ItemLabel
         hint="Unique character string (TxID) assigned to every verified transaction"
       >
@@ -82,7 +82,7 @@ const TxDetailsWrapped = ({ data }: Props) => {
         </>
       ) }
 
-      <TxDetailsGasPrice gasPrice={ data.gas_price }/>
+      <Flex gridColumn="1 / -1"><TxDetailsGasPrice gasPrice={ data.gas_price }/></Flex>
 
       { data.gas_limit && (
         <>

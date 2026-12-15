@@ -1,11 +1,10 @@
 import React from 'react';
 
 import DataListDisplay from 'ui/shared/DataListDisplay';
+import { TableCard } from 'ui/shared/scan';
 import TxPendingAlert from 'ui/tx/TxPendingAlert';
 import TxSocketAlert from 'ui/tx/TxSocketAlert';
-import ActivityViews from 'ui/txs/ActivityViews';
 
-import TxAuthorizationsList from './authorizations/TxAuthorizationsList';
 import TxAuthorizationsTable from './authorizations/TxAuthorizationsTable';
 import type { TxQuery } from './useTxQuery';
 
@@ -20,24 +19,19 @@ const TxAuthorizations = ({ txQuery }: Props) => {
   }
 
   const content = (
-    <ActivityViews
-      list={
-        <TxAuthorizationsList data={ txQuery.data?.authorization_list } isLoading={ txQuery.isPlaceholderData }/>
-      }
-      table={
-        <TxAuthorizationsTable data={ txQuery.data?.authorization_list } isLoading={ txQuery.isPlaceholderData }/>
-      }
-    />
+    <TxAuthorizationsTable data={ txQuery.data?.authorization_list } isLoading={ txQuery.isPlaceholderData }/>
   );
 
   return (
-    <DataListDisplay
-      isError={ txQuery.isError }
-      itemsNum={ txQuery.data?.authorization_list?.length }
-      emptyText="There are no authorizations for this transaction."
-    >
-      { content }
-    </DataListDisplay>
+    <TableCard summary="Authorizations">
+      <DataListDisplay
+        isError={ txQuery.isError }
+        itemsNum={ txQuery.data?.authorization_list?.length }
+        emptyText="There are no authorizations for this transaction."
+      >
+        { content }
+      </DataListDisplay>
+    </TableCard>
   );
 };
 

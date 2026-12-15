@@ -15,6 +15,7 @@ import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
 import TextAd from 'ui/shared/ad/TextAd';
 import isCustomAppError from 'ui/shared/AppError/isCustomAppError';
 import EntityTags from 'ui/shared/EntityTags/EntityTags';
+import { DetailCard } from 'ui/shared/scan';
 import TxAssetFlows from 'ui/tx/TxAssetFlows';
 import TxAuthorizations from 'ui/tx/TxAuthorizations';
 import TxBlobs from 'ui/tx/TxBlobs';
@@ -30,6 +31,7 @@ import TxSubHeading, { TxApiEntry } from 'ui/tx/TxSubHeading';
 import TxTokenTransfer from 'ui/tx/TxTokenTransfer';
 import TxUserOps from 'ui/tx/TxUserOps';
 import useTxQuery from 'ui/tx/useTxQuery';
+import TransactionSection from 'ui/txs/TransactionSection';
 import { isPriceUpdate } from 'ui/txs/TxPriceUpdate';
 
 const txInterpretation = config.features.txInterpretation;
@@ -72,14 +74,14 @@ const TransactionPageContent = () => {
     return [
       {
         id: 'index',
-        title: config.features.suave.isEnabled && data?.wrapped ? 'Confidential compute tx details' : 'Overview',
+        title: config.features.suave.isEnabled && data?.wrapped ? 'Confidential compute tx details' : 'Details',
         component: detailsComponent,
       },
       txInterpretation.isEnabled && txInterpretation.provider === 'noves' ?
         { id: 'asset_flows', title: 'Asset Flows', component: <TxAssetFlows hash={ hash }/> } :
         undefined,
       config.features.suave.isEnabled && data?.wrapped ?
-        { id: 'wrapped', title: 'Regular tx details', component: <TxDetailsWrapped data={ data.wrapped }/> } :
+        { id: 'wrapped', title: 'Regular tx details', component: <DetailCard><TxDetailsWrapped data={ data.wrapped }/></DetailCard> } :
         undefined,
       {
         id: 'token_transfers',
@@ -90,13 +92,13 @@ const TransactionPageContent = () => {
       config.features.userOps.isEnabled ?
         { id: 'user_ops', title: 'User operations', component: <TxUserOps txQuery={ txQuery }/> } :
         undefined,
-      { id: 'internal', title: 'Internal', component: <TxInternals txQuery={ txQuery }/> },
+      { id: 'internal', title: 'Internal txns', component: <TxInternals txQuery={ txQuery }/> },
       config.features.dataAvailability.isEnabled && txQuery.data?.blob_versioned_hashes?.length ?
         { id: 'blobs', title: 'Blobs', component: <TxBlobs txQuery={ txQuery }/> } :
         undefined,
       { id: 'logs', title: 'Logs', component: <TxLogs txQuery={ txQuery }/> },
       { id: 'state', title: 'State', component: <TxState txQuery={ txQuery }/> },
-      { id: 'raw_trace', title: 'Raw', component: <TxRawTrace txQuery={ txQuery }/> },
+      { id: 'raw_trace', title: 'Raw trace', component: <TxRawTrace txQuery={ txQuery }/> },
       txQuery.data?.fhe_operations_count && txQuery.data.fhe_operations_count > 0 ?
         { id: 'fhe_operations', title: 'FHE operations', component: <TxFHEOperations txQuery={ txQuery }/> } :
         undefined,
@@ -149,13 +151,15 @@ const TransactionPageContent = () => {
         txQuery={ txQuery }
         titleContentAfter={ tags }
       />
-      <RoutedTabs
-        tabs={ tabs }
-        displayMode="entity"
-        isLoading={ txQuery.isPending || txQuery.isPlaceholderData }
-        variant="pill"
-        rightSlot={ <TxApiEntry/> }
-      />
+      <TransactionSection>
+        <RoutedTabs
+          tabs={ tabs }
+          displayMode="entity"
+          isLoading={ txQuery.isPending || txQuery.isPlaceholderData }
+          variant="pill"
+          rightSlot={ <TxApiEntry/> }
+        />
+      </TransactionSection>
     </AddressHighlightProvider>
   );
 };

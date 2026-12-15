@@ -64,15 +64,15 @@ describe('TxLogs', () => {
     );
   });
 
-  it('holds the logs in the shared table card under its own count line', async() => {
+  it('holds the logs in individual cards under its own count line', async() => {
     const { container } = render(<TxLogs txQuery={ buildTxQuery(txMock.base) }/>);
 
     await waitFor(() => {
-      expect(container.querySelector('[data-scan-table-card] [data-note]')?.textContent)
+      expect(container.querySelector('[data-receipt-logs] [data-note]')?.textContent)
         .toBe('A total of 2 logs found');
     }, { timeout: 10_000 });
 
-    expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent)
+    expect(container.querySelector('[data-receipt-logs] [data-title]')?.textContent)
       .toBe('Transaction receipt event logs');
   });
 
@@ -83,7 +83,7 @@ describe('TxLogs', () => {
     const { container } = render(<TxLogs txQuery={ buildTxQuery(txMock.base) }/>);
 
     await waitFor(() => {
-      expect(container.querySelector('[data-scan-table-card] [data-note]')?.textContent)
+      expect(container.querySelector('[data-receipt-logs] [data-note]')?.textContent)
         .toBe('A total of 1 log found');
     });
   });
@@ -92,12 +92,13 @@ describe('TxLogs', () => {
     const { container } = render(<TxLogs txQuery={ buildTxQuery(txMock.base) }/>);
 
     await waitFor(() => {
-      expect(container.querySelector('[data-scan-table-card] [data-note]')?.textContent)
+      expect(container.querySelector('[data-receipt-logs] [data-note]')?.textContent)
         .toBe('A total of 2 logs found');
     });
 
-    const body = container.querySelector('[data-scan-table-card] [data-body]');
+    const body = container.querySelector('[data-receipt-logs]');
 
+    expect(body?.querySelectorAll('dl')).toHaveLength(2);
     expect(body?.textContent).toContain('Transfer');
     expect(body?.textContent).toContain('CreditSpended');
   });
@@ -112,20 +113,20 @@ describe('TxLogs', () => {
       expect(emptyText).toBeTruthy();
     }, { timeout: 10_000 });
 
-    expect(container.querySelector('[data-scan-table-card]')).toBeNull();
+    expect(container.querySelector('[data-receipt-logs]')).toBeNull();
   });
 
   it('waits for a pending transaction instead of asking for its logs', () => {
     const { container } = render(<TxLogs txQuery={ buildTxQuery(txMock.pending) }/>);
 
     expect(container.textContent).toContain('This transaction is pending confirmation.');
-    expect(container.querySelector('[data-scan-table-card]')).toBeNull();
+    expect(container.querySelector('[data-receipt-logs]')).toBeNull();
   });
 
   it('reports a failed transaction request instead of the card', () => {
     const { container } = render(<TxLogs txQuery={ buildTxQuery(undefined, { isError: true }) }/>);
 
     expect(container.textContent).toContain('Something went wrong');
-    expect(container.querySelector('[data-scan-table-card]')).toBeNull();
+    expect(container.querySelector('[data-receipt-logs]')).toBeNull();
   });
 });

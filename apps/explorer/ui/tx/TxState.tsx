@@ -3,12 +3,9 @@ import React from 'react';
 
 import { TX_STATE_CHANGES } from 'stubs/txStateChanges';
 import DataListDisplay from 'ui/shared/DataListDisplay';
-import Pagination from 'ui/shared/pagination/Pagination';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { formatScanTableCount, ScanTableCard } from 'ui/shared/scan';
-import TxStateList from 'ui/tx/state/TxStateList';
+import { formatScanTableCount, TableCard } from 'ui/shared/scan';
 import TxStateTable from 'ui/tx/state/TxStateTable';
-import ActivityViews from 'ui/txs/ActivityViews';
 
 import ActivityLoading from './ActivityLoading';
 import TxPendingAlert from './TxPendingAlert';
@@ -40,14 +37,7 @@ const TxState = ({ txQuery }: Props) => {
   }
 
   const loadedContent = data ? (
-    <ActivityViews
-      list={
-        <TxStateList data={ data.items } isLoading={ isPlaceholderData }/>
-      }
-      table={
-        <TxStateTable data={ data.items } isLoading={ isPlaceholderData } top={ 0 }/>
-      }
-    />
+    <TxStateTable data={ data.items } isLoading={ isPlaceholderData } top={ 0 }/>
   ) : null;
   const content = isPlaceholderData ? <ActivityLoading label="Loading state changes"/> : loadedContent;
 
@@ -61,14 +51,14 @@ const TxState = ({ txQuery }: Props) => {
           The below is a summary of those changes.
         </Text>
       ) }
-      <ScanTableCard
-        title="State changes"
+      <TableCard
+        summary="State changes"
         note={ formatScanTableCount({
           kind: pagination.isVisible ? 'more_than' : 'total',
           value: itemsNum,
           itemsName: itemsNum === 1 ? 'state change' : 'state changes',
         }) }
-        pagination={ pagination.isVisible ? <Pagination { ...pagination }/> : null }
+        pagination={ pagination.isVisible ? pagination : undefined }
       >
         <DataListDisplay
           isError={ isError || txQuery.isError }
@@ -77,7 +67,7 @@ const TxState = ({ txQuery }: Props) => {
         >
           { content }
         </DataListDisplay>
-      </ScanTableCard>
+      </TableCard>
     </>
   );
 };

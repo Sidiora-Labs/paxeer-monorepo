@@ -7,6 +7,7 @@ import type { TransactionsSortingField, TransactionsSortingValue } from 'types/a
 import config from 'configs/app';
 import { AddressHighlightProvider } from 'lib/contexts/addressHighlight';
 import { useMultichainContext } from 'lib/contexts/multichain';
+import { useSettingsContext } from 'lib/contexts/settings';
 import useInitialList from 'lib/hooks/useInitialList';
 import useIsMobile from 'lib/hooks/useIsMobile';
 import useLazyRenderedList from 'lib/hooks/useLazyRenderedList';
@@ -22,6 +23,7 @@ import type { TransactionFeedItem } from './TxPriceUpdate';
 import TxsTableItem from './TxsTableItem';
 
 type Props = {
+  separateAddresses?: boolean;
   txs: Array<TransactionFeedItem>;
   sort: TransactionsSortingValue;
   onSortToggle?: (field: TransactionsSortingField) => void;
@@ -36,6 +38,7 @@ type Props = {
 };
 
 const TxsTable = ({
+  separateAddresses,
   txs,
   sort,
   onSortToggle,
@@ -56,6 +59,7 @@ const TxsTable = ({
   });
   const multichainContext = useMultichainContext();
   const chainData = multichainContext?.chain;
+  const settings = useSettingsContext();
   const isMobile = useIsMobile();
 
   const feeCurrency = config.UI.views.tx.hiddenFields?.fee_currency || config.chain.hasMultipleGasCurrencies ?
@@ -87,8 +91,8 @@ const TxsTable = ({
           <TableRow>
             <TableColumnHeader width="var(--chakra-spacing-12)"></TableColumnHeader>
             { chainData && <TableColumnHeader width="var(--chakra-spacing-8)"></TableColumnHeader> }
-            <TableColumnHeader width="var(--chakra-spacing-40)">Transaction hash</TableColumnHeader>
-            <TableColumnHeader width="14rem">Action</TableColumnHeader>
+            <TableColumnHeader width="var(--chakra-spacing-40)">{ separateAddresses ? 'Txn Hash' : 'Transaction hash' }</TableColumnHeader>
+            <TableColumnHeader width={ separateAddresses ? '11rem' : '14rem' }>{ separateAddresses ? 'Method' : 'Action' }</TableColumnHeader>
             { showBlockInfo && (
               onSortToggle ? (
                 <TableColumnHeaderSortable
@@ -106,13 +110,17 @@ const TxsTable = ({
             ) }
             <TableColumnHeader width="var(--chakra-spacing-32)">
               <Flex flexDirection="row" alignItems="center" flexWrap="nowrap" whiteSpace="nowrap">
-                Age
+                { separateAddresses && settings?.timeFormat === 'absolute' ? 'Date' : 'Age' }
                 <TimeFormatToggle flexShrink={ 0 }/>
               </Flex>
             </TableColumnHeader>
-            <TableColumnHeader>
-              From / To
-            </TableColumnHeader>
+            { separateAddresses ? (
+              <>
+                <TableColumnHeader>From</TableColumnHeader>
+                <TableColumnHeader width="38px"/>
+                <TableColumnHeader>To</TableColumnHeader>
+              </>
+            ) : <TableColumnHeader>From / To</TableColumnHeader> }
             { showValue && (
               onSortToggle ? (
                 <TableColumnHeaderSortable
@@ -138,7 +146,7 @@ const TxsTable = ({
                   sortValue={ sort }
                   onSortToggle={ onSortToggle }
                 >
-                  { `Txn fee${ feeCurrency }` }
+                  { `${ separateAddresses ? 'Txn Fee' : 'Txn fee' }${ feeCurrency }` }
                 </TableColumnHeaderSortable>
               ) : (
                 <TableColumnHeader width="7.5rem" isNumeric pr={ 5 }>Txn fee</TableColumnHeader>
@@ -161,7 +169,8 @@ const TxsTable = ({
                 chainData={ chainData }
                 translationIsLoading={ translationQuery?.isLoading }
                 translationData={ translationQuery?.data?.find(({ txHash }) => txHash.toLowerCase() === item.hash.toLowerCase()) }
-                isMobile={ isMobile }
+                isMobile={ isMobile && !separateAddresses }
+                separateAddresses={ separateAddresses }
               />
             );
           }) }

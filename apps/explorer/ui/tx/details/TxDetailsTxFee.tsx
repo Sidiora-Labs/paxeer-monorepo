@@ -5,9 +5,9 @@ import type { Transaction } from 'types/api/transaction';
 
 import config from 'configs/app';
 import * as DetailedInfoItemBreakdown from 'ui/shared/DetailedInfo/DetailedInfoItemBreakdown';
+import { DetailRow } from 'ui/shared/scan';
 import TxFee, { isNonNativeFeeToken } from 'ui/shared/tx/TxFee';
 import NativeCoinValue from 'ui/shared/value/NativeCoinValue';
-import * as DetailedInfo from 'ui/tx/ActivityDetails';
 
 interface Props {
   isLoading: boolean;
@@ -93,17 +93,9 @@ const TxDetailsTxFee = ({ isLoading, data }: Props) => {
   })();
 
   return (
-    <>
-      <DetailedInfo.ItemLabel
-        hint={ data.blob_gas_used ? 'Transaction fee without blob fee' : 'Total transaction fee' }
-        isLoading={ isLoading }
-      >
-        Transaction fee
-      </DetailedInfo.ItemLabel>
-      <DetailedInfo.ItemValue multiRow>
-        { content }
-      </DetailedInfo.ItemValue>
-    </>
+    <DetailRow label="Transaction fee" help={ data.blob_gas_used ? 'Transaction fee without blob fee' : 'Total transaction fee' }>
+      { content }
+    </DetailRow>
   );
 };
 

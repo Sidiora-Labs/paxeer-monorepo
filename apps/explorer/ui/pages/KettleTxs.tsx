@@ -4,9 +4,11 @@ import React from 'react';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { TX } from 'stubs/tx';
 import { generateListStub } from 'stubs/utils';
+import TextAd from 'ui/shared/ad/TextAd';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
-import PageTitle from 'ui/shared/Page/PageTitle';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
+import { TitleRow } from 'ui/shared/scan';
+import TransactionSection from 'ui/txs/TransactionSection';
 import TxsWithFrontendSorting from 'ui/txs/TxsWithFrontendSorting';
 
 const KettleTxs = () => {
@@ -29,9 +31,11 @@ const KettleTxs = () => {
 
   return (
     <>
-      <PageTitle title="Computor transactions" withTextAd/>
-      <AddressEntity address={{ hash }} mb={ 6 }/>
-      <TxsWithFrontendSorting query={ query }/>
+      <TitleRow kind="Computor transactions" subject={ <AddressEntity address={{ hash }}/> }/>
+      <TextAd/>
+      <TransactionSection>
+        <TxsWithFrontendSorting query={ query } standalone/>
+      </TransactionSection>
     </>
   );
 };

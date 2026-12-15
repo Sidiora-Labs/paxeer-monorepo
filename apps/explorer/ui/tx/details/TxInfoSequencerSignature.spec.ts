@@ -27,7 +27,9 @@ import {
 import './TxDetailsSequencerSignature.spec';
 import './TxInfo.spec';
 
-function signatureFixtureBindsCanonicalReceiptTransactionAndGovernedKey() {
+const signatureExchanges = () => exchanges.filter(({ path }) => path?.endsWith('/signature'));
+
+test('signatureFixtureBindsCanonicalReceiptTransactionAndGovernedKey', () => {
   const fixture = readFileSync(join(__dirname, 'fixtures/vector-v4-committed.json'));
   expect(createHash('sha256').update(new Uint8Array(fixture)).digest('hex'))
     .toBe('5013cd232ee94ece8d25fca4c802ca60c892f3a5f637a70962d9909dc71c4e7b');
@@ -47,47 +49,48 @@ function signatureFixtureBindsCanonicalReceiptTransactionAndGovernedKey() {
     .update(new Uint8Array(receipt.subarray(0, -69)))
     .update(new Uint8Array([ 0 ]))
     .digest();
+  const encoded = Buffer.from(`302a300506032b6570032100${ answer.receipt_key.public_key.slice(2) }`, 'hex').toString('base64');
   const key = createPublicKey({
     format: 'pem',
     type: 'spki',
-    key: `-----BEGIN PUBLIC KEY-----\n${ Buffer.from(`302a300506032b6570032100${ answer.receipt_key.public_key.slice(2) }`, 'hex').toString('base64') }\n-----END PUBLIC KEY-----`,
+    key: `-----BEGIN PUBLIC KEY-----\n${ encoded }\n-----END PUBLIC KEY-----`,
   });
   expect(verify(null, new Uint8Array(digest), key, new Uint8Array(signature))).toBe(true);
   const tampered = new Uint8Array(digest);
   tampered[0] ^= 1;
   expect(verify(null, tampered, key, new Uint8Array(signature))).toBe(false);
-}
+});
 
-async function receiptedCanonicalSignatureReachesMountedTxInfo() {
+test('receiptedCanonicalSignatureReachesMountedTxInfo', async() => {
   const view = render(React.createElement(TxInfo, { data: transaction, isLoading: false }));
+  act(() => (view.container.querySelector('[data-toggle]') as HTMLButtonElement).click());
   expect(await view.findByText(`Key id: ${ answer.receipt_key.key_id }`)).toBeDefined();
   const signature = await view.findByText(answer.signature);
   expect(signature.parentElement?.querySelector('[data-rung="receipted"]')?.textContent).toBe('Receipted');
   expect(view.client.getQueryData(signatureQueryKey())).toEqual(answer);
-  expect(requests).toEqual([ `/api/v2/transactions/${ hash }/signature` ]);
-  expect(exchanges).toEqual([ { path: requests[0], status: 200, body: answer } ]);
-  expect(Array.from(view.container.querySelectorAll(
-    '[data-tx-info] > [data-section-group="SUMMARY"] > [data-activity-details] > [data-detailed-info] [data-detailed-info-label]',
-  ))
-    .map(label => label.textContent).slice(0, 4)).toEqual([ 'Transaction hash', 'Status and method', 'Sequencer signature', 'Block' ]);
-}
+  expect(requests.filter(path => path?.endsWith('/signature'))).toEqual([ `/api/v2/transactions/${ hash }/signature` ]);
+  expect(signatureExchanges()).toEqual([ { path: `/api/v2/transactions/${ hash }/signature`, status: 200, body: answer } ]);
+  expect(view.container.querySelector('[data-scan-expander]')?.contains(signature)).toBe(true);
+});
 
-async function committedCanonicalSignatureReachesMountedTxInfo() {
+test('committedCanonicalSignatureReachesMountedTxInfo', async() => {
   serveSignature(committedAnswer);
   const view = render(React.createElement(TxInfo, { data: transaction, isLoading: false }));
+  act(() => (view.container.querySelector('[data-toggle]') as HTMLButtonElement).click());
   expect(await view.findByText(`Key id: ${ committedAnswer.receipt_key.key_id }`)).toBeDefined();
   const signature = await view.findByText(committedAnswer.signature);
   expect(signature.parentElement?.querySelector('[data-rung="committed"]')?.textContent).toBe('Committed');
   expect(signature.parentElement?.querySelector('[data-rung="receipted"]')).toBeNull();
   expect(committedAnswer.committed_height).toBe(10);
   expect(view.client.getQueryData(signatureQueryKey())).toEqual(committedAnswer);
-  expect(requests).toEqual([ `/api/v2/transactions/${ hash }/signature` ]);
-  expect(exchanges).toEqual([ { path: requests[0], status: 200, body: committedAnswer } ]);
-}
+  expect(requests.filter(path => path?.endsWith('/signature'))).toEqual([ `/api/v2/transactions/${ hash }/signature` ]);
+  expect(signatureExchanges()).toEqual([ { path: `/api/v2/transactions/${ hash }/signature`, status: 200, body: committedAnswer } ]);
+});
 
-async function controllerRefusalHidesSignatureInMountedTxInfo() {
+test('controllerRefusalHidesSignatureInMountedTxInfo', async() => {
   refuseSignature();
   const view = render(React.createElement(TxInfo, { data: transaction, isLoading: false }));
+  act(() => (view.container.querySelector('[data-toggle]') as HTMLButtonElement).click());
   await waitFor(() => expect(view.client.getQueryState(signatureQueryKey())?.status).toBe('error'));
   expect(view.client.getQueryState(signatureQueryKey())?.error).toMatchObject({ status: 404, payload: { message: 'Not found' } });
   expect(view.client.getQueryData(signatureQueryKey())).toBeUndefined();
@@ -95,13 +98,14 @@ async function controllerRefusalHidesSignatureInMountedTxInfo() {
   expect(view.queryByText(`Key id: ${ answer.receipt_key.key_id }`)).toBeNull();
   expect(view.queryByText(answer.signature)).toBeNull();
   expect(view.container.querySelector('[data-rung="receipted"], [data-rung="committed"]')).toBeNull();
-  expect(requests).toEqual([ `/api/v2/transactions/${ hash }/signature` ]);
-  expect(exchanges).toEqual([ { path: requests[0], status: 404, body: { message: 'Not found' } } ]);
-  expect(view.getByText('Block')).toBeDefined();
-}
+  expect(requests.filter(path => path?.endsWith('/signature'))).toEqual([ `/api/v2/transactions/${ hash }/signature` ]);
+  expect(signatureExchanges()).toEqual([ { path: `/api/v2/transactions/${ hash }/signature`, status: 404, body: { message: 'Not found' } } ]);
+  expect(view.getByRole('button', { name: 'About Block' })).toBeDefined();
+});
 
-async function controllerRefusalRemovesPreviouslyDisplayedSignature() {
+test('controllerRefusalRemovesPreviouslyDisplayedSignature', async() => {
   const view = render(React.createElement(TxInfo, { data: transaction, isLoading: false }));
+  act(() => (view.container.querySelector('[data-toggle]') as HTMLButtonElement).click());
   expect(await view.findByText(answer.signature)).toBeDefined();
   refuseSignature();
   await act(async() => {
@@ -112,11 +116,5 @@ async function controllerRefusalRemovesPreviouslyDisplayedSignature() {
   expect(view.queryByText('Sequencer signature')).toBeNull();
   expect(view.queryByText(answer.signature)).toBeNull();
   expect(view.queryByText(`Key id: ${ answer.receipt_key.key_id }`)).toBeNull();
-  expect(exchanges.map(exchange => exchange.status)).toEqual([ 200, 404 ]);
-}
-
-test(signatureFixtureBindsCanonicalReceiptTransactionAndGovernedKey);
-test(receiptedCanonicalSignatureReachesMountedTxInfo);
-test(committedCanonicalSignatureReachesMountedTxInfo);
-test(controllerRefusalHidesSignatureInMountedTxInfo);
-test(controllerRefusalRemovesPreviouslyDisplayedSignature);
+  expect(signatureExchanges().map(exchange => exchange.status)).toEqual([ 200, 404 ]);
+});

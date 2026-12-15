@@ -1,74 +1,53 @@
 import { Box } from '@chakra-ui/react';
 import React from 'react';
 
-import InternalTxsList from 'ui/internalTxs/InternalTxsList';
 import InternalTxsTable from 'ui/internalTxs/InternalTxsTable';
 import useInternalTxsQuery from 'ui/internalTxs/useInternalTxsQuery';
-import ActionBar from 'ui/shared/ActionBar';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import Pagination from 'ui/shared/pagination/Pagination';
+import TextAd from 'ui/shared/ad/TextAd';
+import DataFetchAlert from 'ui/shared/DataFetchAlert';
+import IconSvg from 'ui/shared/IconSvg';
+import { EmptyState, Footnote, TableCard, TitleRow } from 'ui/shared/scan';
+import TransactionSection from 'ui/txs/TransactionSection';
+import useRecordPages from 'ui/txs/useRecordPages';
 
-import PageDataListDisplay from './PageDataListDisplay';
 import { PageFilterInput } from './PageFilterInput';
 
 const InternalTxs = () => {
-
   const { query, searchTerm, debouncedSearchTerm, onSearchTermChange } = useInternalTxsQuery();
   const { isError, isPlaceholderData, data, pagination } = query;
-
-  const filterInput = (
-    <PageFilterInput
-      w={{ base: '100%', lg: 'calc(var(--chakra-spacing-80) + var(--chakra-spacing-7\\.5))' }}
-      size="sm"
-      onChange={ onSearchTermChange }
-      placeholder="Search by transaction hash"
-      initialValue={ searchTerm }
-    />
-  );
-
-  const actionBar = (
-    <>
-      <Box mb={ 6 } display={{ base: 'flex', lg: 'none' }}>
-        { filterInput }
-      </Box>
-      <ActionBar w="100%" mx={ 0 } px={ 0 } mt={ -6 } display={{ base: pagination.isVisible ? 'flex' : 'none', lg: 'flex' }}>
-        <Box display={{ base: 'none', lg: 'flex' }}>
-          { filterInput }
-        </Box>
-        <Pagination ml="auto" { ...pagination }/>
-      </ActionBar>
-    </>
-  );
-
-  const content = data?.items ? (
-    <>
-      <Box hideFrom="lg">
-        <InternalTxsList data={ data.items } isLoading={ isPlaceholderData }/>
-      </Box>
-      <Box hideBelow="lg">
-        <InternalTxsTable data={ data.items } isLoading={ isPlaceholderData }/>
-      </Box>
-    </>
-  ) : null;
+  const { records, ...controls } = useRecordPages(data?.items ?? [], pagination, isPlaceholderData);
+  const count = data?.items.length ?? 0;
+  const summary = pagination.hasNextPage || pagination.page > 1 ?
+    `${ records.length } internal transactions on this page` : `A total of ${ count } internal transactions found`;
 
   return (
     <>
-      <PageTitle
-        title="Internal transactions"
-        withTextAd
-      />
-      <PageDataListDisplay
-        isError={ isError }
-        itemsNum={ data?.items.length }
-        emptyText="There are no internal transactions."
-        hasActiveFilters={ Boolean(debouncedSearchTerm) }
-        emptyStateProps={{
-          term: 'internal transaction',
-        }}
-        actionBar={ actionBar }
-      >
-        { content }
-      </PageDataListDisplay>
+      <TitleRow kind="Internal transactions" icon={ <IconSvg name="transactions" boxSize={ 6 }/> }/>
+      <TextAd/>
+      <TransactionSection>
+        <TableCard
+          summary={ isPlaceholderData || isError ? 'Internal transactions' : summary }
+          actions={ (
+            <PageFilterInput
+              w="280px"
+              size="sm"
+              onChange={ onSearchTermChange }
+              placeholder="Search by transaction hash"
+              initialValue={ searchTerm }
+            />
+          ) }
+          { ...controls }
+        >
+          { isError && <DataFetchAlert/> }
+          { !isError && records.length > 0 && (
+            <InternalTxsTable data={ records } isLoading={ isPlaceholderData } separateAddresses/>
+          ) }
+          { !isError && !records.length && (
+            <EmptyState description={ debouncedSearchTerm ? 'Try another transaction hash.' : 'There are no internal transactions.' }/>
+          ) }
+        </TableCard>
+        <Box mt={ 4 }><Footnote>Internal transactions are calls made during the execution of a parent transaction.</Footnote></Box>
+      </TransactionSection>
     </>
   );
 };

@@ -16,7 +16,7 @@ interface Props {
 const TxAuthorizationsTable = ({ data, isLoading }: Props) => {
   return (
     <AddressHighlightProvider>
-      <ActivityTable label="Authorizations">
+      <ActivityTable minW="60rem" variant="scan" label="Authorizations">
         <TableHeaderSticky>
           <TableRow>
             <TableColumnHeader width="50%">Authority</TableColumnHeader>

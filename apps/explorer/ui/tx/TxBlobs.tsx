@@ -2,13 +2,10 @@ import React from 'react';
 
 import { TX_BLOB } from 'stubs/blobs';
 import { generateListStub } from 'stubs/utils';
-import ActionBar, { ACTION_BAR_HEIGHT_DESKTOP } from 'ui/shared/ActionBar';
 import DataListDisplay from 'ui/shared/DataListDisplay';
-import Pagination from 'ui/shared/pagination/Pagination';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import ActivityViews from 'ui/txs/ActivityViews';
+import { TableCard } from 'ui/shared/scan';
 
-import TxBlobsList from './blobs/TxBlobsList';
 import TxBlobsTable from './blobs/TxBlobsTable';
 import TxPendingAlert from './TxPendingAlert';
 import TxSocketAlert from './TxSocketAlert';
@@ -33,31 +30,19 @@ const TxBlobs = ({ txQuery }: Props) => {
   }
 
   const content = data ? (
-    <ActivityViews
-      list={
-        <TxBlobsList data={ data.items } isLoading={ isPlaceholderData }/>
-      }
-      table={
-        <TxBlobsTable data={ data.items } isLoading={ isPlaceholderData } top={ pagination.isVisible ? ACTION_BAR_HEIGHT_DESKTOP : 0 }/>
-      }
-    />
-  ) : null;
-
-  const actionBar = pagination.isVisible ? (
-    <ActionBar mt={ -6 } showShadow>
-      <Pagination ml="auto" { ...pagination }/>
-    </ActionBar>
+    <TxBlobsTable data={ data.items } isLoading={ isPlaceholderData } top={ 0 }/>
   ) : null;
 
   return (
-    <DataListDisplay
-      isError={ isError || txQuery.isError }
-      itemsNum={ data?.items.length }
-      emptyText="There are no blobs for this transaction."
-      actionBar={ actionBar }
-    >
-      { content }
-    </DataListDisplay>
+    <TableCard summary="Blobs" pagination={ pagination.isVisible ? pagination : undefined }>
+      <DataListDisplay
+        isError={ isError || txQuery.isError }
+        itemsNum={ data?.items.length }
+        emptyText="There are no blobs for this transaction."
+      >
+        { content }
+      </DataListDisplay>
+    </TableCard>
   );
 };
 

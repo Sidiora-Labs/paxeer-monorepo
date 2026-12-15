@@ -6,12 +6,14 @@ import TxsWithFrontendSorting from 'ui/txs/TxsWithFrontendSorting';
 
 type Props = {
   query: QueryWithPagesResult<'general:txs_watchlist'>;
+  standalone?: boolean;
+  filter?: React.ReactNode;
   top?: number;
 };
 
-const TxsWatchlist = ({ query, top }: Props) => {
+const TxsWatchlist = ({ query, top, standalone, filter }: Props) => {
   useRedirectForInvalidAuthToken();
-  return <TxsWithFrontendSorting query={ query } top={ top }/>;
+  return <TxsWithFrontendSorting standalone={ standalone } filter={ filter } query={ query } top={ top }/>;
 };
 
 export default TxsWatchlist;

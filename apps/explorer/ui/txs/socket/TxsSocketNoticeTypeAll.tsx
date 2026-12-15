@@ -5,6 +5,7 @@ import type { TxsSocketNoticePlace, TxsSocketType } from './types';
 import { route } from 'nextjs/routes';
 
 import { useMultichainContext } from 'lib/contexts/multichain';
+import { Button } from 'toolkit/chakra/button';
 import { TableCell, TableRow } from 'toolkit/chakra/table';
 import SocketNewItemsNotice, { Mobile } from 'ui/shared/SocketNewItemsNotice';
 
@@ -16,6 +17,8 @@ interface Props {
   isLoading?: boolean;
   columnCount?: number;
 }
+
+const reload = () => window.location.reload();
 
 const TxsSocketNoticeTypeAll = ({ type, place, isLoading, columnCount }: Props) => {
   const multichainContext = useMultichainContext();
@@ -30,6 +33,17 @@ const TxsSocketNoticeTypeAll = ({ type, place, isLoading, columnCount }: Props) 
       return route({ pathname: '/txs', query: { tab: 'txs_local', chain_id: multichainContext.chain.id } });
     }
   })();
+
+  if (place === 'header') {
+    if (showErrorAlert) {
+      return <span role="status"> Live updates temporarily delayed</span>;
+    }
+    return num > 0 && !isLoading ? (
+      <Button variant="link" size="xs" ml={ 2 } onClick={ reload }>
+        { num.toLocaleString() } new { num === 1 ? 'transaction' : 'transactions' }
+      </Button>
+    ) : null;
+  }
 
   if (place === 'table') {
     return (

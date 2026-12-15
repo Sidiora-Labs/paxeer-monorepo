@@ -16,7 +16,7 @@ interface Props {
 const TxBlobsTable = ({ data, top, isLoading }: Props) => {
 
   return (
-    <ActivityTable label="Blob data">
+    <ActivityTable minW="60rem" variant="scan" label="Blob data">
       <TableHeaderSticky top={ top }>
         <TableRow>
           <TableColumnHeader width="60%">Blob hash</TableColumnHeader>

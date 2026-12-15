@@ -38,13 +38,13 @@ const TxDetailsActionsInterpretation = ({ hash, isTxDataLoading }: Props) => {
       borderWidth="var(--chakra-border-widths-1)"
       borderStyle="solid"
       borderColor="border.divider"
-      borderRadius="md"
+      borderRadius="card"
       boxShadow="card"
       px={ 4 }
       py={ 3 }
     >
       <Flex columnGap={ 3 } alignItems="flex-start">
-        <IconSvg name="transactions" boxSize={ 6 } color="icon.secondary" flexShrink={ 0 } isLoading={ isLoading }/>
+        <IconSvg name="transactions" boxSize="40px" p={ 2 } bg="accent.soft" rounded="full" color="accent" flexShrink={ 0 } isLoading={ isLoading }/>
         <Box minW={ 0 } w="100%">
           <chakra.span
             display="block"

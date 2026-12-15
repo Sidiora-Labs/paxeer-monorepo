@@ -8,16 +8,13 @@ import { INTERNAL_TX } from 'stubs/internalTx';
 import { generateListStub } from 'stubs/utils';
 import DataListDisplay from 'ui/shared/DataListDisplay';
 // import { FilterInput } from 'toolkit/components/filters/FilterInput';
-import Pagination from 'ui/shared/pagination/Pagination';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { formatScanTableCount, ScanTableCard } from 'ui/shared/scan';
+import { formatScanTableCount, TableCard } from 'ui/shared/scan';
 import { default as getNextSortValueShared } from 'ui/shared/sort/getNextSortValue';
-import TxInternalsList from 'ui/tx/internals/TxInternalsList';
 import TxInternalsTable from 'ui/tx/internals/TxInternalsTable';
 import type { Sort, SortField } from 'ui/tx/internals/utils';
 import TxPendingAlert from 'ui/tx/TxPendingAlert';
 import TxSocketAlert from 'ui/tx/TxSocketAlert';
-import ActivityViews from 'ui/txs/ActivityViews';
 
 import type { TxQuery } from './useTxQuery';
 
@@ -100,33 +97,26 @@ const TxInternals = ({ txQuery }: Props) => {
     .sort(sortFn(sort));
 
   const content = filteredData ? (
-    <ActivityViews
-      list={
-        <TxInternalsList data={ filteredData } isLoading={ isPlaceholderData }/>
-      }
-      table={ (
-        <TxInternalsTable
-          data={ filteredData }
-          sort={ sort }
-          onSortToggle={ handleSortToggle }
-          top={ 0 }
-          isLoading={ isPlaceholderData }
-        />
-      ) }
+    <TxInternalsTable
+      data={ filteredData }
+      sort={ sort }
+      onSortToggle={ handleSortToggle }
+      top={ 0 }
+      isLoading={ isPlaceholderData }
     />
   ) : null;
 
   const itemsNum = data?.items.length ?? 0;
 
   return (
-    <ScanTableCard
-      title="Internal transactions"
+    <TableCard
+      summary="Internal transactions"
       note={ formatScanTableCount({
         kind: pagination.isVisible ? 'more_than' : 'total',
         value: itemsNum,
         itemsName: itemsNum === 1 ? 'internal transaction' : 'internal transactions',
       }) }
-      pagination={ pagination.isVisible ? <Pagination { ...pagination }/> : null }
+      pagination={ pagination.isVisible ? pagination : undefined }
     >
       <DataListDisplay
         isError={ isError || txQuery.isError }
@@ -139,7 +129,7 @@ const TxInternals = ({ txQuery }: Props) => {
       >
         { content }
       </DataListDisplay>
-    </ScanTableCard>
+    </TableCard>
   );
 };
 

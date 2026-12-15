@@ -20,7 +20,7 @@ interface Props {
 const TxInternalsTable = ({ data, sort, onSortToggle, top, isLoading }: Props) => {
   return (
     <AddressHighlightProvider>
-      <ActivityTable label="Internal transactions">
+      <ActivityTable minW="60rem" variant="scan" label="Internal transactions">
         <TableHeaderSticky top={ top }>
           <TableRow>
             <TableColumnHeader width="28%">Type</TableColumnHeader>

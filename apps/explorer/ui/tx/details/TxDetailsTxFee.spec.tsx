@@ -67,7 +67,7 @@ describe('TxDetailsTxFee', () => {
     const data = transaction({ type: 'actual', value: '1234567', token: sidiora });
     const container = await render({ data, isLoading: false }, groupedFees);
 
-    expect(container.textContent).toBe('Transaction fee1.234567SID');
+    expect(container.textContent).toBe('?Transaction fee:1.234567SID');
     expect(container.textContent).not.toContain('View details');
     expect(container.textContent).not.toContain('PAX');
     expect(container.textContent).not.toContain('Gwei');
@@ -78,7 +78,7 @@ describe('TxDetailsTxFee', () => {
     const data = transaction({ type: 'actual', value: '1234567890123456789', token });
     const container = await render({ data, isLoading: false }, groupedFees);
 
-    expect(container.textContent).toBe('Transaction fee1.234567890123456789PAX');
+    expect(container.textContent).toBe('?Transaction fee:1.234567890123456789PAX');
     expect(container.querySelector('a')?.getAttribute('href')).toBe(`/token/${ token.address_hash }`);
     expect(container.textContent).not.toContain('View details');
     expect(container.textContent).not.toContain('Gwei');
@@ -87,14 +87,14 @@ describe('TxDetailsTxFee', () => {
   it('retains the smallest Sidiora base unit', async() => {
     const data = transaction({ type: 'actual', value: '1', token: sidiora });
 
-    expect((await render({ data, isLoading: false })).textContent).toBe('Transaction fee0.000001SID');
+    expect((await render({ data, isLoading: false })).textContent).toBe('?Transaction fee:0.000001SID');
   });
 
   it.each([ false, true ])('keeps Paxeer and absent metadata unchanged with grouped fees set to %s', async(groupedFees) => {
     const fee = { type: 'actual', value: '1234567890123456789' };
     const explicit = await render({ data: transaction({ ...fee, token: nativeToken }), isLoading: false }, groupedFees);
     const implicit = await render({ data: transaction(fee), isLoading: false }, groupedFees);
-    const expected = `Transaction fee1.234567890123456789\u2009PAX${ groupedFees ? 'View details' : '' }`;
+    const expected = `?Transaction fee:1.234567890123456789\u2009PAX${ groupedFees ? 'View details' : '' }`;
 
     expect(explicit.textContent).toBe(expected);
     expect(implicit.textContent).toBe(expected);
@@ -109,7 +109,7 @@ describe('TxDetailsTxFee', () => {
     };
     const container = await render({ data, isLoading: false }, true);
 
-    expect(container.textContent).toBe('Transaction fee1\u2009PAX$3View details');
+    expect(container.textContent).toBe('?Transaction fee:1\u2009PAX$3View details');
   });
 
   it('respects the hidden fee setting', async() => {

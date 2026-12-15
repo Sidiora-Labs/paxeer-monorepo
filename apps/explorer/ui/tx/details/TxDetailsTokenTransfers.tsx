@@ -8,8 +8,8 @@ import { route } from 'nextjs-routes';
 import { Link } from 'toolkit/chakra/link';
 import breakpoints from 'toolkit/theme/foundations/breakpoints';
 import IconSvg from 'ui/shared/IconSvg';
+import { DetailRow } from 'ui/shared/scan';
 import TokenTransferSnippet from 'ui/shared/TokenTransferSnippet/TokenTransferSnippet';
-import * as DetailedInfo from 'ui/tx/ActivityDetails';
 interface Props {
   data: Array<TokenTransfer>;
   txHash: string;
@@ -40,16 +40,13 @@ const TxDetailsTokenTransfers = ({ data, txHash, isOverflow }: Props) => {
 
         return (
           <React.Fragment key={ type }>
-            <DetailedInfo.ItemLabel
-              hint={ hint }
-            >
-              { title }
-            </DetailedInfo.ItemLabel>
-            <DetailedInfo.ItemValue position="relative" multiRow>
+            <DetailRow label={ title } help={ hint }>
               <Flex
+                containerType="inline-size"
+                containerName="activity-details"
                 flexDirection="column"
                 alignItems="flex-start"
-                rowGap={ 1 }
+                rowGap={ 3 }
                 w="100%"
               >
                 { items.map((item, index) => (
@@ -58,18 +55,20 @@ const TxDetailsTokenTransfers = ({ data, txHash, isOverflow }: Props) => {
                     w="full"
                     minW={ 0 }
                     css={{
-                      '& [data-entity]': { flexWrap: 'wrap', maxW: 'full' },
-                      '& [data-entity-content]': { whiteSpace: 'normal', overflowWrap: 'anywhere' },
+                      '& > div': { rowGap: 1 },
+                      '& [data-entity]': { maxW: 'full', minW: 0, h: 'auto' },
+                      '& [data-entity-content]': { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
                       '& > div > div:first-child': {
                         minW: 0,
                         maxW: 'full',
-                        gridTemplateColumns: 'minmax(0, 1fr)',
+                        gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+                        w: 'full',
                         rowGap: 2,
                         '& > :last-child': { ml: 0 },
                       },
                       [`@container activity-details (min-width: ${ breakpoints.sm })`]: {
                         '& > div > div:first-child': {
-                          gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+                          w: 'auto',
                           '& > :last-child': { ml: 3 },
                         },
                       },
@@ -88,7 +87,7 @@ const TxDetailsTokenTransfers = ({ data, txHash, isOverflow }: Props) => {
                   </Link>
                 </>
               ) }
-            </DetailedInfo.ItemValue>
+            </DetailRow>
           </React.Fragment>
         );
       }) }

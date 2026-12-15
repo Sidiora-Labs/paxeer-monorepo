@@ -1,4 +1,3 @@
-import { Flex } from '@chakra-ui/react';
 import { capitalize } from 'es-toolkit';
 import { useRouter } from 'next/router';
 import React from 'react';
@@ -100,12 +99,16 @@ const TxsTabs = ({ parentTab, tabsHeight, ...rest }: Props) => {
 
   const verifiedTitle = capitalize(getNetworkValidationActionText(chainConfig));
 
+  const actions = chainConfig.features.advancedFilter.isEnabled ? <AdvancedFilterLink routeParams={{ chain: multichainContext?.chain }}/> : null;
+
   const tabs: Array<TabItemRegular> = [
     {
       id: getTabId('validated', parentTab),
       title: verifiedTitle,
       component:
         <TxsWithFrontendSorting
+          standalone={ !parentTab }
+          filter={ !parentTab ? actions : undefined }
           query={ txsValidatedQuery }
           socketType="txs_validated"
           top={ tabsHeight }
@@ -115,6 +118,8 @@ const TxsTabs = ({ parentTab, tabsHeight, ...rest }: Props) => {
       title: 'Pending',
       component: (
         <TxsWithFrontendSorting
+          standalone={ !parentTab }
+          filter={ !parentTab ? actions : undefined }
           query={ txsPendingQuery }
           showBlockInfo={ false }
           socketType="txs_pending"
@@ -127,6 +132,8 @@ const TxsTabs = ({ parentTab, tabsHeight, ...rest }: Props) => {
       title: 'Blob txns',
       component: (
         <TxsWithFrontendSorting
+          standalone={ !parentTab }
+          filter={ !parentTab ? actions : undefined }
           query={ txsWithBlobsQuery }
           top={ tabsHeight }
         />
@@ -135,7 +142,7 @@ const TxsTabs = ({ parentTab, tabsHeight, ...rest }: Props) => {
     isAuth && {
       id: getTabId('watchlist', parentTab),
       title: 'Watch list',
-      component: <TxsWatchlist query={ txsWatchlistQuery } top={ tabsHeight }/>,
+      component: <TxsWatchlist standalone={ !parentTab } filter={ actions } query={ txsWatchlistQuery } top={ tabsHeight }/>,
     },
   ].filter(Boolean);
 
@@ -159,24 +166,13 @@ const TxsTabs = ({ parentTab, tabsHeight, ...rest }: Props) => {
 
   const isTabsLoading = useIsInitialLoading(currentQuery.isPlaceholderData);
 
-  const rightSlot = (() => {
-    if (isMobile || !chainConfig?.features.advancedFilter.isEnabled) {
-      return null;
-    }
-
-    return (
-      <Flex alignItems="center" gap={ 6 }>
-        <AdvancedFilterLink routeParams={{ chain: multichainContext?.chain }}/>
-      </Flex>
-    );
-  })();
-
   return (
     <RoutedTabs
       tabs={ tabs }
       isLoading={ isTabsLoading }
+      rightSlot={ parentTab && !isMobile ? actions : null }
       stickyEnabled={ !isMobile }
-      rightSlot={ rightSlot }
+      displayMode={ parentTab ? undefined : 'entity' }
       { ...rest }
     />
   );

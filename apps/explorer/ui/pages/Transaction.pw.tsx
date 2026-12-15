@@ -14,6 +14,6 @@ test('entity overview +@mobile +@dark-mode', async({ render, mockApiResponse, mo
     next_page_params: { items_count: 0, state_changes: null },
   }, { pathParams: { hash: base.hash } });
   const component = await render(<Transaction/>, { hooksConfig: { router: { pathname: '/tx/[hash]', query: { hash: base.hash } } } });
-  await expect(component.getByRole('heading', { level: 1 })).toHaveText(base.hash);
+  await expect(component.getByRole('heading', { level: 1 })).toHaveText('Transaction Details');
   await expect(component).toHaveScreenshot();
 });
