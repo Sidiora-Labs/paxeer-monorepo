@@ -155,7 +155,8 @@ func TestDecoderColumnsMatchABI(t *testing.T) {
 		covered := map[key]bool{}
 		shareCovered := map[common.Hash]bool{}
 		feeCovered := map[common.Hash]bool{}
-		for _, row := range decodingTable(t) {
+		// The frozen v6.12 table predates the V2 protocol-only records.
+		for _, row := range append(decodingTable(t), quoteProtocolRows...) {
 			for _, k := range row.kinds {
 				if !kinds[[2]string{row.table, k}] {
 					t.Errorf("%s: no decoder row type for %s/%s", row.name, row.table, k)

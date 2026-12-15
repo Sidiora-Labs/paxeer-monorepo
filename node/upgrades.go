@@ -226,7 +226,7 @@ func (app *App) RegisterUpgradeHandlers() {
 	// Only the scheduled SDK plan can activate caller payment. It needs no
 	// stores, so keep it out of the disk-driven knownUpgradePlans list. A
 	// stale upgrade-info file must not reinstate a cancelled plan.
-	app.UpgradeKeeper.SetUpgradeHandler(PerpsPullUpgrade, app.runPerpsPullUpgrade)
+	app.UpgradeKeeper.SetUpgradeHandler(PerpsV2Upgrade, app.runPerpsV2Upgrade)
 	app.UpgradeKeeper.SetUpgradeHandler(CallerPaymentUpgrade, func(_ sdk.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
 		return fromVM, nil
 	})

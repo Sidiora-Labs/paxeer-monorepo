@@ -15,5 +15,5 @@ var pullJSON []byte
 func V2() (abi.ABI, error) {
 	base := bytes.TrimSpace(abiJSON)
 	extra := bytes.TrimSpace(pullJSON)
-	return abi.JSON(bytes.NewReader(bytes.Join([][]byte{base[:len(base)-1], extra[1:]}, []byte(","))))
+	return abi.JSON(bytes.NewReader(bytes.Join([][]byte{base[:len(base)-1], extra[1 : len(extra)-1], bytes.TrimSpace(leaseJSON)[1:]}, []byte(","))))
 }

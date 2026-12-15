@@ -20,3 +20,26 @@ func TestABIEmbedLoads(t *testing.T) {
 	paused := parsed.Errors["PerpsPaused"].ID
 	require.Equal(t, []byte{0xe0, 0x75, 0x36, 0x33}, paused[:4])
 }
+
+func TestV2SelectorsAndTopics(t *testing.T) {
+	a, err := perpsabi.V2()
+	require.NoError(t, err)
+	require.Len(t, a.Methods, 75)
+	require.Len(t, a.Errors, 47)
+	require.Len(t, a.Events, 35)
+	seen := map[string]string{}
+	add := func(id []byte, sig string) {
+		t.Helper()
+		require.NotContains(t, seen, string(id), "%s collides with %s", sig, seen[string(id)])
+		seen[string(id)] = sig
+	}
+	for _, m := range a.Methods {
+		add(m.ID, m.Sig)
+	}
+	for _, e := range a.Errors {
+		add(e.ID[:4], e.Sig)
+	}
+	for _, e := range a.Events {
+		add(e.ID[:], e.Sig)
+	}
+}

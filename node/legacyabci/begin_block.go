@@ -29,6 +29,7 @@ import (
 )
 
 type BeginBlockKeepers struct {
+	BeginQuotes      func(sdk.Context)
 	EpochKeeper      *epochmodulekeeper.Keeper
 	UpgradeKeeper    *upgradekeeper.Keeper
 	CapabilityKeeper *capabilitykeeper.Keeper
@@ -71,4 +72,7 @@ func BeginBlock(
 		ibcclient.BeginBlocker(ctx, keepers.IBCKeeper.ClientKeeper)
 	}()
 	keepers.EvmKeeper.BeginBlock(ctx)
+	if keepers.BeginQuotes != nil {
+		keepers.BeginQuotes(ctx)
+	}
 }

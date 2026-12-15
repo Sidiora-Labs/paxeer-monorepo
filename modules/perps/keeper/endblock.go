@@ -89,6 +89,12 @@ type endBlockDeficit struct {
 // the rest of the block. The pass is written only together with its receipt.
 // It returns the records of the pass.
 func (k *Keeper) EndBlock(ctx sdk.Context) []types.EventRecord {
+	// Even a block without a book walk must not commit a skipped BeginBlock.
+	if k.QuoteRules(ctx) {
+		if err := k.leaseReady(ctx); err != nil {
+			panic(err)
+		}
+	}
 	passCtx, writePass := ctx.CacheContext()
 	pass := &endBlockPass{ctx: passCtx, events: ctx.EventManager(), skipped: make(map[uint64]bool)}
 	params, err := k.GetParams(passCtx)

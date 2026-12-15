@@ -165,6 +165,7 @@ func TestPullPageWire(t *testing.T) {
 		markets = append(markets, big.NewInt(int64(i)))
 	}
 	e.requireRevert("PerpsInvalidParams", ordersTraderA, "cancelAllOrders", markets, uint8(3), uint8(0), big.NewInt(0), uint16(1))
-	e.requireRevert("PerpsInvalidParams", ordersTraderA, "cancelAllOrders", markets[:1], uint8(3), uint8(2), big.NewInt(0), uint16(1))
+	e.requireRevert("PerpsInvalidParams", ordersTraderA, "cancelAllOrders", markets[:1], uint8(3), uint8(3), big.NewInt(0), uint16(1))
+	require.Equal(t, []any{big.NewInt(3), uint16(0)}, e.mustCall(ordersTraderA, "cancelAllOrders", markets[:1], uint8(3), uint8(2), big.NewInt(0), uint16(1)))
 	require.Equal(t, []any{big.NewInt(3), uint16(1)}, e.mustCall(ordersTraderA, "cancelAllOrders", markets[:32], uint8(3), uint8(0), big.NewInt(0), uint16(1)))
 }

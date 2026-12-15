@@ -52,7 +52,7 @@ func (k *Keeper) PullOrders(ctx sdk.Context, owner common.Address, r PullRequest
 	if ctx.BlockTime().Unix() < 0 {
 		return zero, types.ErrInvalidParams
 	}
-	if r.MaxScan == 0 || r.MaxScan > MaxPullScan || r.Sides < 1 || r.Sides > 3 || r.Scope > 1 || len(r.Markets) > MaxPullMarkets ||
+	if r.MaxScan == 0 || r.MaxScan > MaxPullScan || r.Sides < 1 || r.Sides > 3 || r.Scope > 2 || len(r.Markets) > MaxPullMarkets ||
 		(!r.Page && !r.After.IsZero()) || (r.Page && r.Through.IsZero()) || r.After.Gt(&r.Through) {
 		return zero, types.ErrInvalidParams
 	}
@@ -106,6 +106,15 @@ func (k *Keeper) PullOrders(ctx sdk.Context, owner common.Address, r PullRequest
 		}
 		if len(r.Markets) > 0 {
 			if _, ok := slices.BinarySearch(r.Markets, o.MarketID); !ok {
+				continue
+			}
+		}
+		if r.Scope == 2 {
+			epoch, err := k.GetQuoteEpoch(cache, id)
+			if err != nil {
+				return zero, err
+			}
+			if epoch == 0 {
 				continue
 			}
 		}

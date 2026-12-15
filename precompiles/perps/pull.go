@@ -20,10 +20,9 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 )
 
-const PullUpgrade = "v7.2.0"
-
 type V2 struct {
 	*pcommon.Precompile
+	lease  *pcommon.Precompile
 	legacy *pcommon.Precompile
 }
 
@@ -42,7 +41,11 @@ func NewV2(keepers utils.Keepers, legacy *pcommon.Precompile) (*V2, error) {
 	if k, ok := keepers.(PerpsKeepers); ok {
 		e.keeper = k.PerpsK()
 	}
-	return &V2{pcommon.NewPrecompile(parsed, e, e.address, PrecompileName), legacy}, nil
+	leases, err := perpsabi.LeaseABI()
+	if err != nil {
+		return nil, err
+	}
+	return &V2{Precompile: pcommon.NewPrecompile(parsed, e, e.address, PrecompileName), lease: pcommon.NewPrecompile(leases, leaseExecutor{e.keeper}, e.address, PrecompileName).WithGasTable(leaseGas), legacy: legacy}, nil
 }
 
 // Inspect the bounded static head and the exact tail before ABI unpacking.
@@ -82,7 +85,7 @@ func (p *V2) inspect(input []byte) (known, valid bool, gas uint64) {
 	n, limit := small(head), small(head-1)
 	sides, scope := small(1), small(2)
 	if small(0) != 32*head || n != len(b)/32-head-1 || sides < 1 || sides > 3 ||
-		scope < 0 || scope > 1 || limit < 1 || limit > keeper.MaxPullScan {
+		scope < 0 || scope > 2 || limit < 1 || limit > keeper.MaxPullScan {
 		return
 	}
 	if head == 6 && (bytes.Equal(word(3), zeroWord[:]) || bytes.Compare(word(4), word(3)) > 0) {
@@ -102,11 +105,27 @@ func (p *V2) RequiredGas(input []byte) uint64 {
 	if known, _, gas := p.inspect(input); known {
 		return gas
 	}
+	if known, valid := p.shape(input); known {
+		if valid {
+			return p.lease.RequiredGas(input)
+		}
+		n := uint64(len(input) - 4)
+		if n > (math.MaxUint64-22000)/30 {
+			return math.MaxUint64
+		}
+		return 22000 + 30*n
+	}
 	return p.legacy.RequiredGas(input)
 }
 
 func (p *V2) Run(evm *vm.EVM, caller, contract common.Address, input []byte, value *big.Int, readOnly, delegate bool, hooks *tracing.Hooks) ([]byte, error) {
 	known, valid, _ := p.inspect(input)
+	if !known {
+		known, valid = p.shape(input)
+		if valid {
+			return p.lease.Run(evm, caller, contract, input, value, readOnly, delegate, hooks)
+		}
+	}
 	if !known {
 		return p.legacy.Run(evm, caller, contract, input, value, readOnly, delegate, hooks)
 	}

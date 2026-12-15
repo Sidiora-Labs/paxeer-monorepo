@@ -66,7 +66,7 @@ type eventDecoder struct {
 }
 
 func registerPerps(r *Registry) error {
-	a, err := perpsabi.ABI()
+	a, err := perpsabi.V2()
 	if err != nil {
 		return fmt.Errorf("decode: perps ABI: %w", err)
 	}
@@ -296,6 +296,7 @@ func (b *batch) feeType(v uint8) uint8 {
 // perpsEvents is the decoding table of contracts/data-services.md section 6
 // for 0x1015: every event contracts/perps.md section 18 lists as emitted.
 var perpsEvents = []eventDecoder{
+	quoteEvent("OrdersPulled"), quoteEvent("QuoteLeaseSet"), quoteEvent("QuoteTagged"), quoteEvent("QuoteLeaseEnded"), quoteEvent("QuoteExpiryPass"),
 	{"VaultCreated", func(_ *batch, f Fact, r *reader) []Row {
 		f.Kind = "created"
 		f.Account = r.addr(userField)

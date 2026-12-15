@@ -23,7 +23,7 @@ func TestPullHeight(t *testing.T) {
 			require.NotNil(t, got)
 			require.Equal(t, version, a.EvmKeeper.GetCustomPrecompilesVersions(at)[v6120TestExchange])
 			_, v2 := got.(*perps.V2)
-			require.Equal(t, version == PerpsPullUpgrade, v2)
+			require.Equal(t, version == PerpsV2Upgrade, v2)
 			require.Equal(t, v2, got.RequiredGas(common.FromHex("c35e492b")) == 1000)
 		}
 	}
@@ -31,14 +31,14 @@ func TestPullHeight(t *testing.T) {
 	recordV6120TestHeights(a, ctx)
 	check(ctx.WithBlockHeight(999), ActivationUpgrade)
 	check(ctx.WithBlockHeight(1000), V6120Upgrade)
-	plan := upgradetypes.Plan{Name: PerpsPullUpgrade, Height: 2000}
+	plan := upgradetypes.Plan{Name: PerpsV2Upgrade, Height: 2000}
 	speculative, _ := ctx.CacheContext()
 	a.UpgradeKeeper.ApplyUpgrade(speculative, plan)
 	check(speculative.WithBlockHeight(1999), V6120Upgrade)
-	check(speculative, PerpsPullUpgrade)
-	check(speculative.WithBlockHeight(2001), PerpsPullUpgrade)
+	check(speculative, PerpsV2Upgrade)
+	check(speculative.WithBlockHeight(2001), PerpsV2Upgrade)
 	a.RefreshPrecompiles(speculative)
-	check(speculative, PerpsPullUpgrade)
+	check(speculative, PerpsV2Upgrade)
 	check(ctx, V6120Upgrade)
 	require.False(t, a.PerpsKeeper.PullEnabled(ctx))
 	require.True(t, a.PerpsKeeper.ExportGenesis(speculative).PullV2)
