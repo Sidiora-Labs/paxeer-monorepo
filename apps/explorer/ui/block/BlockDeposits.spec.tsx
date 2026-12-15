@@ -77,12 +77,12 @@ describe('BlockDeposits', () => {
     expect(container.querySelector('[data-footer-pagination] [data-control="page"]')?.textContent).toBe('Page 1');
   });
 
-  it('leaves the card without a footer when there is nothing to page through', () => {
+  it('keeps the row selector for a single page', () => {
     const { container } = render(
       <BlockDeposits blockDepositsQuery={ query({ pagination: pagination({ isVisible: false }) }) }/>,
     );
 
-    expect(container.querySelector('[data-footer]')).toBeNull();
+    expect(container.querySelector('[data-footer] [data-scan-show-rows]')).not.toBeNull();
   });
 
   it('says so when the block holds no deposit', () => {

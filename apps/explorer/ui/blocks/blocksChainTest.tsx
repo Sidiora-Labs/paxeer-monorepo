@@ -155,23 +155,25 @@ export async function blockTableConfiguration() {
   await withBlocksView(<BlocksTable data={ [ blockFixture ] } top={ 0 } page={ 2 } chainData={ alpha }/>, alpha, (container, update) => {
     const headings = () => Array.from(container.querySelectorAll('thead th'), cell => cell.textContent);
     const cells = () => Array.from(container.querySelectorAll('tbody tr td'));
-    expect(headings()).toEqual([ '', 'Block', 'Size, bytes', 'Validator', 'Txn', 'Gas used', 'Reward ALPHA', 'Burnt fees ALPHA', 'Base fee' ]);
-    expect(cells()).toHaveLength(9);
-    expect(cells()[6].textContent).toBe('2,026,853,607,510');
-    expect(cells()[7].textContent).toContain('5,449,200,000');
+    expect(headings()).toEqual([
+      '', 'Block', 'Age', 'Txn', 'Validator', 'Gas Used', 'Gas Limit', 'Base Fee', 'Reward ALPHA', 'Burnt Fees ALPHA', 'Size, bytes',
+    ]);
+    expect(cells()).toHaveLength(11);
+    expect(cells()[8].textContent).toBe('2,026,853,607,510');
+    expect(cells()[9].textContent).toContain('5,449,200,000');
 
     update(<BlocksTable data={ [ blockFixture ] } top={ 0 } page={ 2 } chainData={ beta }/>, beta);
-    expect(headings()).toEqual([ '', 'Block', 'Size, bytes', 'Txn', 'Gas used', 'Burnt fees BETA' ]);
+    expect(headings()).toEqual([ '', 'Block', 'Age', 'Txn', 'Gas Used', 'Gas Limit', 'Burnt Fees BETA', 'Size, bytes' ]);
     expect(cells()).toHaveLength(headings().length);
-    expect(cells()[5].textContent).toContain('54,492,000');
+    expect(cells()[6].textContent).toContain('54,492,000');
     expect(container.querySelector('a[href*="/address/"]')).toBeNull();
     expect(container.querySelector(`a[href="/chain/tenant-beta/block/${ blockFixture.height }?tab=txs"]`)).toBeTruthy();
 
     update(<BlocksTable data={ [ blockFixture ] } top={ 0 } page={ 2 }/>);
-    expect(headings()).toEqual([ 'Block', 'Size, bytes', 'Validator', 'Txn', 'Gas used', 'Reward ETH', 'Burnt fees ETH', 'Base fee' ]);
+    expect(headings()).toEqual([ 'Block', 'Age', 'Txn', 'Validator', 'Gas Used', 'Gas Limit', 'Base Fee', 'Reward ETH', 'Burnt Fees ETH', 'Size, bytes' ]);
     expect(cells()).toHaveLength(headings().length);
-    expect(cells()[5].textContent).toBe('2.02685361');
-    expect(cells()[6].textContent).toContain('0.0054492');
+    expect(cells()[7].textContent).toBe('2.02685361');
+    expect(cells()[8].textContent).toContain('0.0054492');
     expect(container.querySelector(`a[href="/block/${ blockFixture.height }?tab=txs"]`)).toBeTruthy();
   });
 }
@@ -183,23 +185,23 @@ export async function desktopBlockValueScale() {
   };
   await withBlocksView(row(alpha, preciseBlock), alpha, (container, update) => {
     const cells = () => Array.from(container.querySelectorAll('td'));
-    expect(cells()[6].textContent).toBe('9,007,199,254.741');
-    expect(cells()[7].textContent).toContain('5,449,200,000');
-    expect(cells()[8].textContent).toBe('10\u2009Gdrop');
+    expect(cells()[8].textContent).toBe('9,007,199,254.741');
+    expect(cells()[9].textContent).toContain('5,449,200,000');
+    expect(cells()[7].textContent).toBe('10\u2009Gdrop');
 
     const visibleBeta: ClusterChainConfig = {
       ...beta,
       app_config: { ...beta.app_config, UI: alpha.app_config.UI },
     };
     update(row(visibleBeta, preciseBlock), visibleBeta);
-    expect(cells()[6].textContent).toBe('90,071,992.54741');
-    expect(cells()[7].textContent).toContain('54,492,000');
-    expect(cells()[8].textContent).toBe('10\u2009Ggrain');
+    expect(cells()[8].textContent).toBe('90,071,992.54741');
+    expect(cells()[9].textContent).toContain('54,492,000');
+    expect(cells()[7].textContent).toBe('10\u2009Ggrain');
 
     update(row(visibleBeta, { ...preciseBlock, base_fee_per_gas: '99999' }), visibleBeta);
-    expect(cells()[8].textContent).toBe('99,999\u2009grain');
+    expect(cells()[7].textContent).toBe('99,999\u2009grain');
     update(row(visibleBeta, { ...preciseBlock, base_fee_per_gas: '100000' }), visibleBeta);
-    expect(cells()[8].textContent).toBe('0.0001\u2009Ggrain');
+    expect(cells()[7].textContent).toBe('0.0001\u2009Ggrain');
   });
 }
 
@@ -232,8 +234,8 @@ export async function selectedRollupBlockConfiguration() {
   };
   await withBlocksView(<BlocksTable data={ [ blockFixture ] } top={ 0 } page={ 2 } chainData={ rollup }/>, rollup, (container, update) => {
     expect(Array.from(container.querySelectorAll('thead th'), cell => cell.textContent))
-      .toEqual([ '', 'Block', 'Size, bytes', 'Validator', 'Txn', 'Gas used' ]);
-    expect(container.querySelectorAll('tbody td')).toHaveLength(6);
+      .toEqual([ '', 'Block', 'Age', 'Txn', 'Validator', 'Gas Used', 'Gas Limit', 'Size, bytes' ]);
+    expect(container.querySelectorAll('tbody td')).toHaveLength(8);
     update(<BlocksListItem data={ blockFixture } chainData={ rollup }/>, rollup);
     expect(container.textContent).not.toContain('Reward');
     expect(container.textContent).not.toContain('Burnt fees');

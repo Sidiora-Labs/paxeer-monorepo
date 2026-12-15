@@ -18,11 +18,12 @@ describe('BlocksTabSlot', () => {
     fetchMock.mockResponse(JSON.stringify(statsMock.base), { headers: { 'Content-Type': 'application/json' } });
   });
 
-  it('carries the network utilisation and the block countdown', () => {
+  it('carries the network utilisation and the chain figures', () => {
     const { container } = render(<BlocksTabSlot/>);
 
-    expect(container.textContent).toContain('Network utilization (last 50 blocks):');
-    expect(container.querySelector('a[href^="/block/countdown"]')).not.toBeNull();
+    expect(container.textContent).toContain('Network utilization (last 50 blocks)');
+    expect(container.textContent).toContain('Average block time');
+    expect(container.textContent).toContain('Total blocks');
   });
 
   it('leaves the pagination to the table card', () => {

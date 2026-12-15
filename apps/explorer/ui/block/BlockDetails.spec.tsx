@@ -31,15 +31,15 @@ const BlockDetailsWithQuery = ({ heightOrHash }: { heightOrHash: string }) => {
 const renderDetails = async() => {
   render(<BlockDetailsWithQuery heightOrHash={ String(blockMock.base.height) }/>);
 
-  await screen.findByText(blockMock.base.hash);
+  await screen.findByText('30,146,364');
 };
 
 const card = () => document.querySelector('[data-block-details-card]') as HTMLElement;
 
 const labelsOf = (root: HTMLElement) =>
-  Array.from(root.querySelectorAll('[data-scan-key]')).map((item) => item.textContent);
+  Array.from(root.querySelectorAll('dt')).map((item) => item.textContent?.replace(/^\?|:$/g, ''));
 
-const valuesOf = (root: HTMLElement) => Array.from(root.querySelectorAll('[data-scan-value]'));
+const valuesOf = (root: HTMLElement) => Array.from(root.querySelectorAll('dd'));
 
 describe('BlockDetails', () => {
   beforeEach(() => {
@@ -53,81 +53,19 @@ describe('BlockDetails', () => {
     await renderDetails();
 
     expect(labelsOf(card())).toEqual([
-      'Block height',
-      'Timestamp',
-      'Transactions',
-      'Validator',
-      'Hash',
-      'Block reward',
-      'POA Mania Reward',
-      'Emission Reward',
-      'Difficulty',
-      'Total difficulty',
-      'Size',
-      'Gas used',
-      'Gas limit',
-      'Base fee per gas',
-      'Burnt fees',
-      'Priority fee / Tip',
-      'Extra data',
-      'Parent hash',
+      'Block height', 'Status', 'Timestamp', 'Validated by', 'Transactions',
+      'Fee recipient', 'Block reward', 'Size', 'Gas used', 'Gas limit', 'Base fee per gas', 'Burnt fees',
     ]);
-  });
-
-  it('opens the height row with its value and its previous and next controls', async() => {
-    await renderDetails();
-
-    const value = valuesOf(card())[0];
-
-    expect(value.textContent).toContain(String(blockMock.base.height));
-    expect(value.querySelector('[data-prev-next]')).not.toBeNull();
-  });
-
-  it('prints the transactions sentence, the hash, the reward, the difficulty and the size', async() => {
-    await renderDetails();
-
+    expect(card().querySelectorAll('dl')).toHaveLength(3);
     const values = valuesOf(card());
-
-    expect(values[2].textContent).toBe('5 txns in this block');
-    expect(values[4].textContent).toContain(blockMock.base.hash);
-    expect(values[5].textContent).toContain('1.02685360751');
-    expect(values[8].textContent).toBe('340,282,366,920,938,463,463,374,607,431,768,211,454');
-    expect(values[10].textContent).toBe('2,448 bytes');
-  });
-
-  it('gives the gas used its percentage and the burnt fees their flame', async() => {
-    await renderDetails();
-
-    const values = valuesOf(card());
-
-    expect(values[11].textContent).toContain('544,920');
-    expect(values[11].textContent).toContain('4.36%');
-    expect(values[14].textContent).toContain('0.0054492');
-    expect(values[14].querySelector('svg')).not.toBeNull();
-  });
-
-  it('breaks the card with a divider before the hash and before the gas used', async() => {
-    await renderDetails();
-
-    const cells = Array.from(card().querySelectorAll('[data-scan-key], [data-scan-divider]'));
-    const dividers = cells
-      .map((cell, index) => ({ cell, index }))
-      .filter(({ cell }) => cell.hasAttribute('data-scan-divider'))
-      .map(({ index }) => index);
-
-    expect(dividers).toHaveLength(2);
-    expect(cells[dividers[0] + 1].textContent).toBe('Hash');
-    expect(cells[dividers[1] + 1].textContent).toBe('Gas used');
-  });
-
-  it('closes the card with the extra data as a read-only field', async() => {
-    await renderDetails();
-
-    const field = card().querySelector('[data-extra-data]') as HTMLTextAreaElement;
-
-    expect(field.tagName).toBe('TEXTAREA');
-    expect(field.readOnly).toBe(true);
-    expect(field.value).toBe(blockMock.base.extra_data);
+    expect(values[1].textContent).toBe('Confirmed');
+    expect(values[4].textContent).toBe('5 txns in this block');
+    expect(values[6].textContent).toContain('1.02685360751');
+    expect(values[7].textContent).toBe('2,448 bytes');
+    expect(values[8].textContent).toContain('544,920');
+    expect(values[8].textContent).toContain('4.36%');
+    expect(values[11].textContent).toContain('0.0054492');
+    expect(values[11].querySelector('svg')).not.toBeNull();
   });
 
   it('folds the rows the overview leaves out into the more details expander', async() => {
@@ -145,9 +83,16 @@ describe('BlockDetails', () => {
       expect(expander.getAttribute('data-open')).toBe('true');
     });
 
-    expect(labelsOf(expander)).toEqual([ 'Nonce' ]);
-    expect(card().querySelector('[data-section-group="BLOCK INFO"]')?.textContent).toContain('Parent hash');
-    expect(expander.querySelector('[data-content]')?.textContent).toContain(blockMock.base.nonce);
+    expect(labelsOf(expander)).toEqual([
+      'Hash', 'Parent hash', 'State root', 'Nonce', 'Difficulty', 'Total difficulty', 'Extra data',
+      'POA Mania Reward', 'Emission Reward', 'Priority fee / Tip',
+    ]);
+    expect(expander.textContent).toContain(blockMock.base.hash);
+    expect(expander.textContent).toContain(blockMock.base.nonce);
+    expect(expander.textContent).toContain('340,282,366,920,938,463,463,374,607,431,768,211,454');
+    const field = expander.querySelector('[data-extra-data]') as HTMLTextAreaElement;
+    expect(field.readOnly).toBe(true);
+    expect(field.value).toBe(blockMock.base.extra_data);
   });
 
   it('names the price updates share of the transactions the block counts', async() => {
@@ -155,7 +100,7 @@ describe('BlockDetails', () => {
 
     await renderDetails();
 
-    expect(valuesOf(card())[2].textContent).toBe('6 txns including 1 price update in this block');
+    expect(valuesOf(card())[4].textContent).toBe('6 txns including 1 price update in this block');
   });
 
   it('takes the price update count from the block sent again on blocks:new_block', async() => {
@@ -168,10 +113,10 @@ describe('BlockDetails', () => {
         </SocketProvider>,
       );
 
-      await screen.findByText(blockMock.base.hash);
+      await screen.findByText('30,146,364');
       await socket.join('blocks:new_block');
 
-      expect(valuesOf(card())[2].textContent).toBe('5 txns in this block');
+      expect(valuesOf(card())[4].textContent).toBe('5 txns in this block');
 
       socket.send('blocks:new_block', 'new_block', {
         average_block_time: '200',
@@ -183,7 +128,7 @@ describe('BlockDetails', () => {
       });
 
       await waitFor(() => {
-        expect(valuesOf(card())[2].textContent).toBe('7 txns including 2 price updates in this block');
+        expect(valuesOf(card())[4].textContent).toBe('7 txns including 2 price updates in this block');
       });
     } finally {
       await socket.close();

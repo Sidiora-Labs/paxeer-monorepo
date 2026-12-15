@@ -44,7 +44,7 @@ describe('Blocks', () => {
 
     await waitFor(() => {
       expect(container.querySelector('[data-list-page] [data-title]')?.textContent)
-        .toBe('Latest 2 from a total of 30,215,608 blocks');
+        .toBe('Block #30,146,364 to #30,146,363 (Total of 30,215,608 blocks)');
     }, { timeout: WAIT_TIMEOUT });
   }, PAGE_TIMEOUT);
 
@@ -73,15 +73,15 @@ describe('Blocks', () => {
     }, { timeout: WAIT_TIMEOUT });
   }, PAGE_TIMEOUT);
 
-  it('lists blocks without a tab strip or requests for forked blocks and uncles', async function listsBlocksWithoutTabs() {
+  it('lists blocks under All without requests for forked blocks and uncles', async function listsBlocksWithoutTabs() {
     const { container, queryByRole } = render(<Blocks/>);
 
     await waitFor(() => {
       expect(container.querySelector('[data-list-page] [data-title]')?.textContent)
-        .toBe('Latest 2 from a total of 30,215,608 blocks');
+        .toBe('Block #30,146,364 to #30,146,363 (Total of 30,215,608 blocks)');
     }, { timeout: WAIT_TIMEOUT });
 
-    expect(queryByRole('tablist')).toBeNull();
+    expect(queryByRole('tab', { name: 'All', hidden: true })).not.toBeNull();
     expect(queryByRole('tab', { name: 'Forked', hidden: true })).toBeNull();
     expect(queryByRole('tab', { name: 'Uncles', hidden: true })).toBeNull();
 
@@ -121,11 +121,11 @@ describe('Blocks', () => {
 
     await waitFor(() => {
       expect(container.querySelector('[data-list-page] [data-title]')?.textContent)
-        .toBe('Latest 2 from a total of 30,215,608 blocks');
+        .toBe('Block #30,146,364 to #30,146,363 (Total of 30,215,608 blocks)');
     }, { timeout: WAIT_TIMEOUT });
 
     const countdown = getByText('Block countdown').closest('a');
-    const networkUtilization = getByText(/Network utilization \(last 50 blocks\):/);
+    const networkUtilization = getByText(/Network utilization \(last 50 blocks\)/);
     const list = container.querySelector('[data-list-page]');
 
     expect(countdown).not.toBeNull();

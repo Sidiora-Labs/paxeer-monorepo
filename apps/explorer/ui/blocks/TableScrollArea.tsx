@@ -41,8 +41,11 @@ const TableScrollArea = ({ label, children, minTableWidth = 'full' }: Props) => 
         '& a': { ...INLINE_CONTROL_STYLES, display: 'inline-flex', alignItems: 'center' },
         '& a, & button': { _motionReduce: { transitionProperty: 'none' } },
         '& table': { minWidth: minTableWidth, width: 'full', tableLayout: 'auto' },
+        '& th': { height: '46px', fontSize: '12.5px', py: 0 },
+        '& td': { height: '48px', fontSize: '14.5px', py: 0, verticalAlign: 'middle' },
+        '& button[aria-label=copy], & button[aria-label=copy] svg': { opacity: 1 },
         '& thead': { top: 0 },
-        '& th:first-of-type, & td:first-of-type': { position: { base: 'static', lg: 'sticky' }, insetInlineStart: 0, bg: 'canvas', zIndex: 1 },
+        '& th:first-of-type, & td:first-of-type': { position: 'sticky', insetInlineStart: 0, bg: 'bg.surface', zIndex: 1 },
         '& tr:hover > td, & tr:focus-within > td': { bg: 'raised' },
       }}
     >

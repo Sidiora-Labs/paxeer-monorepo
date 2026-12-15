@@ -33,7 +33,7 @@ const height = String(blockMock.base.height);
 const renderPage = async() => {
   const result = render(<Block/>);
 
-  await waitFor(() => expect(result.container.querySelector('h1')?.textContent).toBe(`Block #${ height }`));
+  await waitFor(() => expect(result.container.textContent).toContain('#30,146,364'));
 
   return result;
 };
@@ -59,23 +59,17 @@ describe('BlockPageContent', () => {
     const { container } = await renderPage();
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Block');
-    expect(container.querySelector('h1')?.textContent).toBe(`Block #${ height }`);
-    expect(container.querySelector('[data-entity-kind-label]')?.textContent).toBe('BLOCK');
+    expect(container.querySelector('h1')?.nextElementSibling?.textContent).toContain('#30,146,364');
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
   }, 60_000);
 
-  it('centres the proposer title and address on one line', async function centresProposerTitleAndAddress() {
+  it('links the validator in the first details group', async() => {
     const { container } = await renderPage();
+    const group = container.querySelector('[data-block-details-card] dl');
 
-    const address = container.querySelector('[data-title-second-row] [data-entity-kind="address"]') as HTMLElement;
-    const row = address.parentElement as HTMLElement;
-    const title = row.firstElementChild as HTMLElement;
-
-    expect(address.querySelector('a')?.getAttribute('href')).toContain(blockMock.base.miner.hash);
-    expect(title.textContent).toBe('Validator');
-    expect(title.nextElementSibling).toBe(address);
-    expect(window.getComputedStyle(row).display).toBe('flex');
-    expect(window.getComputedStyle(row).alignItems).toBe('center');
-    expect(window.getComputedStyle(title).flexShrink).toBe('0');
+    expect(group?.querySelector('a[href*="/address/"]')?.getAttribute('href')).toContain(blockMock.base.miner.hash);
+    expect(group?.textContent).toContain('Validated by');
   }, 60_000);
 
   it('lists the sections the block carries as pills', async() => {
@@ -84,7 +78,7 @@ describe('BlockPageContent', () => {
     const tabs = container.querySelector('[data-scan-section-tabs]') as HTMLElement;
     const titles = Array.from(tabs.querySelectorAll(':scope > div > [role="tablist"] > [data-tab]')).map((tab) => tab.textContent);
 
-    expect(titles).toEqual([ 'Transactions', 'Details' ]);
+    expect(titles).toEqual([ 'Details', 'Transactions', 'Internal txns' ]);
     expect(container.querySelector('[data-tab="internal_txs"]')?.textContent).toBe('Internal txns');
   }, 60_000);
 
@@ -96,22 +90,28 @@ describe('BlockPageContent', () => {
     expect(rightSlot.querySelector('[data-api-entry]')?.textContent).toBe('API');
   }, 60_000);
 
-  it('opens on Transactions and keeps the details available on the index route', async() => {
+  it('opens on Details and links to the transaction tab', async() => {
     const { container } = await renderPage();
 
-    expect(container.querySelector('[data-block-details-card]')).toBeNull();
-    await waitFor(() => expect(container.querySelector('[data-list-page] table')).not.toBeNull());
-    expect(container.querySelector('[data-tab="index"]')?.textContent).toBe('Details');
+    expect(container.querySelector('[data-block-details-card] a[href$="?tab=txs"]')?.textContent).toBe('5 txns');
+  }, 60_000);
+
+  it('uses the transaction card with separate parties and preview', async() => {
+    routerState.query = { height_or_hash: height, tab: 'txs' };
+    const { container } = await renderPage();
+
+    await waitFor(() => expect(container.querySelector('[data-scan-table-card] [data-scan-preview]')).not.toBeNull());
+    expect(Array.from(container.querySelectorAll('th'), node => node.textContent)).toEqual(expect.arrayContaining([ 'From', 'To', 'Block' ]));
   }, 60_000);
 
   it('routes to the section a pill names, keeping the block out of the query string', async() => {
     const { container } = await renderPage();
 
-    (container.querySelector('[data-tab="index"]') as HTMLElement).click();
+    (container.querySelector('[data-tab="txs"]') as HTMLElement).click();
 
     await waitFor(() => {
       expect(routerSpy.push).toHaveBeenCalledWith(
-        { pathname: '/block/[height_or_hash]', query: { height_or_hash: height, tab: 'index' } },
+        { pathname: '/block/[height_or_hash]', query: { height_or_hash: height, tab: 'txs' } },
         undefined,
         { shallow: true },
       );

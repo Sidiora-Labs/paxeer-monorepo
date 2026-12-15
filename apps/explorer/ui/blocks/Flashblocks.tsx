@@ -4,8 +4,8 @@ import React from 'react';
 import config from 'configs/app';
 import { Switch } from 'toolkit/chakra/switch';
 import { Hint } from 'toolkit/components/Hint/Hint';
+import { TableCard } from 'ui/shared/scan';
 
-import FlashblocksList from './flashblocks/FlashblocksList';
 import FlashblocksStats from './flashblocks/FlashblocksStats';
 import FlashblocksTable from './flashblocks/FlashblocksTable';
 import useFlashblocksSocketData from './flashblocks/useFlashblocksSocketData';
@@ -58,22 +58,14 @@ const Flashblocks = () => {
           label={ `Real-time ${ flashblocksFeature.name }s show the latest ${ flashblocksFeature.name }s with real-time updates in the chronological order. ` }
         />
       </HStack>
-      <Box hideBelow="lg">
+      <TableCard summary={ `${ items.length } ${ flashblocksFeature.name }s` }>
         <FlashblocksTable
           items={ items }
           newItemsNum={ newItemsNum }
           onAlertLinkClick={ handleAlertLinkClick }
           showAlertError={ showAlertError }
         />
-      </Box>
-      <Box hideFrom="lg">
-        <FlashblocksList
-          data={ items }
-          newItemsNum={ newItemsNum }
-          onAlertLinkClick={ handleAlertLinkClick }
-          showAlertError={ showAlertError }
-        />
-      </Box>
+      </TableCard>
     </Box>
   );
 };

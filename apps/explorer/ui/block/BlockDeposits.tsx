@@ -1,12 +1,7 @@
-import { Box } from '@chakra-ui/react';
 import React from 'react';
 
-import BeaconChainDepositsList from 'ui/deposits/beaconChain/BeaconChainDepositsList';
 import BeaconChainDepositsTable from 'ui/deposits/beaconChain/BeaconChainDepositsTable';
-import DataListDisplay from 'ui/shared/DataListDisplay';
-import Pagination from 'ui/shared/pagination/Pagination';
 import type { QueryWithPagesResult } from 'ui/shared/pagination/useQueryWithPages';
-import { formatScanTableCount } from 'ui/shared/scan';
 
 import BlockListCard from './BlockListCard';
 
@@ -15,50 +10,17 @@ type Props = {
   itemsCount?: number;
 };
 
-const BlockDeposits = ({ blockDepositsQuery, itemsCount }: Props) => {
-  const items = blockDepositsQuery.data?.items;
+const BlockDeposits = ({ blockDepositsQuery, itemsCount }: Props) => (
+  <BlockListCard
+    items={ blockDepositsQuery.data?.items ?? [] }
+    pagination={ blockDepositsQuery.pagination }
+    isError={ blockDepositsQuery.isError }
+    total={ itemsCount }
+    name="deposits"
+    emptyText="There are no deposits for this block."
+  >
+    { (rows) => <BeaconChainDepositsTable items={ rows } isLoading={ blockDepositsQuery.isPlaceholderData } top={ 0 } view="block"/> }
+  </BlockListCard>
+);
 
-  const content = items ? (
-    <>
-      <Box hideFrom="lg" data-block-mobile-grid>
-        <BeaconChainDepositsList
-          items={ items }
-          isLoading={ blockDepositsQuery.isPlaceholderData }
-          view="block"
-        />
-      </Box>
-      <Box hideBelow="lg">
-        <BeaconChainDepositsTable
-          items={ items }
-          isLoading={ blockDepositsQuery.isPlaceholderData }
-          top={ 0 }
-          view="block"
-        />
-      </Box>
-    </>
-  ) : null ;
-
-  const title = formatScanTableCount({
-    kind: 'total',
-    value: itemsCount ?? items?.length ?? 0,
-    itemsName: 'deposits',
-  });
-
-  const pagination = blockDepositsQuery.pagination.isVisible ?
-    <Pagination { ...blockDepositsQuery.pagination }/> :
-    undefined;
-
-  return (
-    <BlockListCard title={ title } pagination={ pagination }>
-      <DataListDisplay
-        isError={ blockDepositsQuery.isError }
-        itemsNum={ items?.length }
-        emptyText="There are no deposits for this block."
-      >
-        { content }
-      </DataListDisplay>
-    </BlockListCard>
-  );
-};
-
-export default BlockDeposits;
+export default React.memo(BlockDeposits);

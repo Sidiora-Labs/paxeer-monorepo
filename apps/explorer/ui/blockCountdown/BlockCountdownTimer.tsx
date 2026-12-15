@@ -1,5 +1,4 @@
 import { HStack, StackSeparator } from '@chakra-ui/react';
-import { Global } from '@emotion/react';
 import React from 'react';
 
 import { SECOND } from 'toolkit/utils/consts';
@@ -36,31 +35,24 @@ const BlockCountdownTimer = ({ value: initialValue, onFinish }: Props) => {
   const periods = splitSecondsInPeriods(value);
 
   return (
-    <>
-      <Global styles={{
-        ':where(div):has(> [data-block-countdown-timer]) :where(div):has(> a[href^="https://www.google.com/calendar/render"])': {
-          flexWrap: 'wrap',
-          rowGap: 'var(--chakra-spacing-2)',
-        },
-      }}/>
-      <HStack
-        data-block-countdown-timer
-        role="timer"
-        aria-label="Block countdown"
-        gap={ 2 }
-        w="full"
-        bgColor="surface"
-        mt={{ base: 6, lg: 8 }}
-        p={{ base: 3, lg: 4 }}
-        borderRadius="base"
-        separator={ <StackSeparator borderColor="border.divider"/> }
-      >
-        <BlockCountdownTimerItem label="Days" value={ periods.days }/>
-        <BlockCountdownTimerItem label="Hours" value={ periods.hours }/>
-        <BlockCountdownTimerItem label="Minutes" value={ periods.minutes }/>
-        <BlockCountdownTimerItem label="Seconds" value={ periods.seconds }/>
-      </HStack>
-    </>
+    <HStack
+      data-block-countdown-timer
+      role="timer"
+      aria-label="Block countdown"
+      gap={{ base: 1, lg: 2 }}
+      w="full"
+      bgColor="raised"
+      mt={{ base: 6, lg: 8 }}
+      p={{ base: 1, lg: 4 }}
+      borderRadius="base"
+      separator={ <StackSeparator borderColor="border.divider"/> }
+    >
+      <BlockCountdownTimerItem label="Days" value={ periods.days }/>
+      <BlockCountdownTimerItem label="Hours" value={ periods.hours }/>
+      <BlockCountdownTimerItem label="Minutes" value={ periods.minutes }/>
+      <BlockCountdownTimerItem label="Seconds" value={ periods.seconds }/>
+    </HStack>
+
   );
 };
 

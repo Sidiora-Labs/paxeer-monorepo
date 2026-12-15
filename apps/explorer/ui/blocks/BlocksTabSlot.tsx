@@ -1,54 +1,42 @@
-import { Flex, Box, Text } from '@chakra-ui/react';
+import { SimpleGrid } from '@chakra-ui/react';
 import { upperFirst } from 'es-toolkit';
 import React from 'react';
-
-import { route } from 'nextjs-routes';
 
 import useApiQuery from 'lib/api/useApiQuery';
 import getNetworkUtilizationParams from 'lib/networks/getNetworkUtilizationParams';
 import { HOMEPAGE_STATS } from 'stubs/stats';
-import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
-import { nbsp } from 'toolkit/utils/htmlEntities';
-import IconSvg from 'ui/shared/IconSvg';
+import { StatCard } from 'ui/shared/scan';
 
 import { getNetworkUtilizationColor } from './networkUtilizationColors';
 
 const BlocksTabSlot = () => {
-  const statsQuery = useApiQuery('general:stats', {
-    queryOptions: {
-      placeholderData: HOMEPAGE_STATS,
-    },
-  });
-
-  const networkUtilization = getNetworkUtilizationParams(statsQuery.data?.network_utilization_percentage ?? 0);
+  const { data, isPlaceholderData } = useApiQuery('general:stats', { queryOptions: { placeholderData: HOMEPAGE_STATS } });
+  const utilization = data?.network_utilization_percentage;
+  const { load } = getNetworkUtilizationParams(utilization ?? 0);
 
   return (
-    <Flex alignItems="center" columnGap={ 8 } flexWrap="wrap" minW={ 0 } display={{ base: 'none', lg: 'flex' }}>
-      { statsQuery.data?.network_utilization_percentage !== undefined && (
-        <Box>
-          <Text as="span" fontSize="sm">
-            Network utilization (last 50 blocks):{ nbsp }
-          </Text>
-          <Tooltip content={ `${ upperFirst(networkUtilization.load) } load` }>
-            <Skeleton
-              display="inline-block"
-              fontSize="sm"
-              color={ getNetworkUtilizationColor(networkUtilization.load) }
-              fontWeight="semibold"
-              loading={ statsQuery.isPlaceholderData }
-            >
-              <span>{ statsQuery.data.network_utilization_percentage.toFixed(2) }%</span>
-            </Skeleton>
-          </Tooltip>
-        </Box>
+    <SimpleGrid columns={{ base: 1, lg: 3 }} gap={ 3 } mt={ 4 }>
+      { utilization != null && (
+        <StatCard
+          label="Network utilization (last 50 blocks)"
+          value={ (
+            <Tooltip content={ `${ upperFirst(load) } load` }>
+              <Skeleton display="inline-block" color={ isPlaceholderData ? undefined : getNetworkUtilizationColor(load) } loading={ isPlaceholderData }>
+                <span>{ utilization.toFixed(2) }%</span>
+              </Skeleton>
+            </Tooltip>
+          ) }
+        />
       ) }
-      <Link href={ route({ pathname: '/block/countdown' }) }>
-        <IconSvg name="hourglass" boxSize={ 5 } mr={ 2 }/>
-        <span>Block countdown</span>
-      </Link>
-    </Flex>
+      { data?.average_block_time != null && (
+        <StatCard label="Average block time" value={ <Skeleton loading={ isPlaceholderData }>{ data.average_block_time / 1000 }s</Skeleton> }/>
+      ) }
+      { data?.total_blocks != null && (
+        <StatCard label="Total blocks" value={ <Skeleton loading={ isPlaceholderData }>{ Number(data.total_blocks).toLocaleString() }</Skeleton> }/>
+      ) }
+    </SimpleGrid>
   );
 };
 

@@ -12,12 +12,12 @@ import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { TableCell, TableRow } from 'toolkit/chakra/table';
 import { Tooltip } from 'toolkit/chakra/tooltip';
-import BlockGasUsed from 'ui/shared/block/BlockGasUsed';
+import BlockGasUsage from 'ui/block/BlockGasUsage';
 import BlockPendingUpdateHint from 'ui/shared/block/BlockPendingUpdateHint';
-import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import BlockEntity from 'ui/shared/entities/block/BlockEntity';
 import ChainIcon from 'ui/shared/externalChains/ChainIcon';
 import IconSvg from 'ui/shared/IconSvg';
+import { AddressCell } from 'ui/shared/scan';
 import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 import Utilization from 'ui/shared/Utilization/Utilization';
 import NativeCoinValue from 'ui/shared/value/NativeCoinValue';
@@ -70,6 +70,8 @@ const BlocksTableItem = ({ data, isLoading, enableTimeIncrement, animation, chai
             </span>
           </Tooltip>
         </Flex>
+      </TableCell>
+      <TableCell>
         <TimeWithTooltip
           timestamp={ data.timestamp }
           enableIncrement={ enableTimeIncrement }
@@ -79,21 +81,6 @@ const BlocksTableItem = ({ data, isLoading, enableTimeIncrement, animation, chai
           display="inline-block"
         />
       </TableCell>
-      <TableCell isNumeric>
-        <Skeleton loading={ isLoading } display="inline-block">
-          { data.size?.toLocaleString() || 'N/A' }
-        </Skeleton>
-      </TableCell>
-      { !appConfig.UI.views.block.hiddenFields?.miner && (
-        <TableCell >
-          <AddressEntity
-            address={ data.miner }
-            isLoading={ isLoading }
-            chain={ chainData }
-            truncation="constant"
-          />
-        </TableCell>
-      ) }
       <TableCell isNumeric >
         { data.transactions_count > 0 ? (
           <Skeleton loading={ isLoading } display="inline-block">
@@ -106,17 +93,35 @@ const BlocksTableItem = ({ data, isLoading, enableTimeIncrement, animation, chai
           </Skeleton>
         ) : data.transactions_count }
       </TableCell>
-      <TableCell isNumeric>
-        <Skeleton loading={ isLoading } display="inline-block">{ BigNumber(data.gas_used || 0).toFormat() }</Skeleton>
-        <Flex mt={ 0 } justifyContent="flex-end">
-          <BlockGasUsed
-            gasUsed={ data.gas_used || undefined }
-            gasLimit={ data.gas_limit }
+      { !appConfig.UI.views.block.hiddenFields?.miner && (
+        <TableCell >
+          <AddressCell
+            address={ data.miner }
             isLoading={ isLoading }
-            gasTarget={ data.gas_target_percentage || undefined }
+            chain={ chainData }
+            truncation="constant"
           />
-        </Flex>
+        </TableCell>
+      ) }
+      <TableCell isNumeric>
+        <BlockGasUsage block={ data } loading={ isLoading } compact/>
       </TableCell>
+      <TableCell isNumeric>
+        <Skeleton loading={ isLoading } display="inline-block">{ BigNumber(data.gas_limit).toFormat() }</Skeleton>
+      </TableCell>
+      { !isRollup && !appConfig.UI.views.block.hiddenFields?.base_fee && (
+        <TableCell isNumeric>
+          { data.base_fee_per_gas ? (
+            <NativeCoinValue
+              { ...getBlockNativeValueProps(currency, data.base_fee_per_gas, 'wei', 4) }
+              amount={ data.base_fee_per_gas }
+              loading={ isLoading }
+              gweiThreshold={ 4 }
+              units="wei"
+            />
+          ) : 'N/A' }
+        </TableCell>
+      ) }
       { !isRollup && !appConfig.UI.views.block.hiddenFields?.total_reward && (
         <TableCell isNumeric>
           <SimpleValue value={ totalReward } loading={ isLoading }/>
@@ -141,23 +146,17 @@ const BlocksTableItem = ({ data, isLoading, enableTimeIncrement, animation, chai
               }}
               mt={ 0 }
               w="min-content"
-              value={ burntFees.div(txFees).toNumber() }
+              value={ txFees.gt(0) ? burntFees.div(txFees).toNumber() : 0 }
               isLoading={ isLoading }
             />
           </Tooltip>
         </TableCell>
       ) }
-      { !isRollup && !appConfig.UI.views.block.hiddenFields?.base_fee && data.base_fee_per_gas && (
-        <TableCell isNumeric>
-          <NativeCoinValue
-            { ...getBlockNativeValueProps(currency, data.base_fee_per_gas, 'wei', 4) }
-            amount={ data.base_fee_per_gas }
-            loading={ isLoading }
-            gweiThreshold={ 4 }
-            units="wei"
-          />
-        </TableCell>
-      ) }
+      <TableCell isNumeric>
+        <Skeleton loading={ isLoading } display="inline-block">
+          { data.size?.toLocaleString() || 'N/A' }
+        </Skeleton>
+      </TableCell>
     </TableRow>
   );
 };

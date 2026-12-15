@@ -15,7 +15,6 @@ import { render } from 'ui/shared/layout/testWrapper';
 import { expect } from 'vitest';
 import { act, waitFor } from 'vitest/lib';
 
-import BlocksList from './BlocksList';
 import BlocksTable from './BlocksTable';
 import useBlocksNewBlock from './useBlocksNewBlock';
 
@@ -140,8 +139,7 @@ async function withBlocks(
 
       return React.createElement(React.Fragment, null,
         React.createElement('output', { 'data-new-blocks': true }, String(newItemsCount)),
-        React.createElement(BlocksList, { data: query.data.items, isLoading: false, page: 1 }),
-        React.createElement(BlocksTable, { data: query.data.items, top: 0, page: 1 }),
+        React.createElement(BlocksTable, { data: query.data.items.slice(0, 25), top: 0, page: 1 }),
       );
     };
 
@@ -179,7 +177,7 @@ export async function nativeBlockRefresh() {
     expect(payload.block.price_update_count).toBe(2);
 
     await waitFor(() => {
-      expect(Array.from(transactionLinks(), (link) => link.textContent)).toEqual([ '2', '2' ]);
+      expect(Array.from(transactionLinks(), (link) => link.textContent)).toEqual([ '2' ]);
     });
     const after = client.getQueryData<BlocksResponse>(key)!;
     expect(after.items).toEqual([ payload.block, before.items[1] ]);
