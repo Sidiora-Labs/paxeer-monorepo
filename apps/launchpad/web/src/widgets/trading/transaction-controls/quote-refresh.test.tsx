@@ -87,20 +87,20 @@ it('keeps the reviewed price across the freshness threshold until the retry succ
   journey.setContext(context);
   await advance(1);
   const original = journey.state.quote!;
-  read.mockImplementationOnce(hang).mockImplementationOnce(hang);
+  read.mockImplementationOnce(hang);
   await advance(maxAge);
   expect(journey.state.quote).toBe(original);
   expect(journey.state.quoteStatus).toBe('executable');
-  await advance(750);
+  await advance(5000);
   expect(journey.state.quote!.quotedAt).toBeGreaterThan(original.quotedAt);
-  expect(read).toHaveBeenCalledTimes(4);
+  expect(read).toHaveBeenCalledTimes(3);
 });
 
 it('explains a failed renewal while retries continue', async () => {
   journey.setContext(context);
   await advance(1);
   read.mockImplementation(hang);
-  await advance(renewAfter + 5250);
+  await advance(renewAfter + 7000);
   expect(journey.state.quote).toBeUndefined();
   expect(journey.state).toMatchObject({ quoteStatus: 'unavailable', quoteError: priceUnavailable });
 });
@@ -123,20 +123,20 @@ it('starts a visible refresh immediately and retains a still valid older price',
 it('times out a non-cooperative first read and recovers on the first retry', async () => {
   read.mockImplementationOnce(hang);
   journey.setContext(context);
-  await advance(1749);
+  await advance(7999);
   expect(read.mock.calls[0][1]?.aborted).toBe(true);
   expect(read).toHaveBeenCalledTimes(1);
   await advance(1);
   expect(journey.state.quoteStatus).toBe('executable');
 });
 
-it('ends the spinner by 5250 ms and keeps the message until a slow retry succeeds', async () => {
-  read.mockImplementationOnce(hang).mockImplementationOnce(hang).mockImplementationOnce(hang);
+it('ends the spinner by 7000 ms and keeps the message until a slow retry succeeds', async () => {
+  read.mockImplementationOnce(hang);
   journey.setContext(context);
-  await advance(5251);
-  expect(read).toHaveBeenCalledTimes(3);
+  await advance(7001);
+  expect(read).toHaveBeenCalledTimes(1);
   expect(journey.state).toMatchObject({ quoteStatus: 'unavailable', quoteError: priceUnavailable });
-  await advance(1498);
+  await advance(998);
   expect(journey.state.quoteError).toBe(priceUnavailable);
   await advance(1);
   expect(journey.state.quote).toBeDefined();

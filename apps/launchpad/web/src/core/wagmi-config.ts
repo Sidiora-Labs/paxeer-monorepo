@@ -1,3 +1,4 @@
+import { readTransport } from './read-transport';
 import { EXPLORER_BASE } from '@/core/explorer';
 import { chainReadClient } from '@/core/chain-reads';
 import { http, fallback, createConfig, createStorage, cookieStorage, type CreateConnectorFn } from 'wagmi';
@@ -82,7 +83,7 @@ export function createWagmiConfig() {
     connectors: createConnectors(primaryRpcUrl),
     multiInjectedProviderDiscovery: true,
     storage: createStorage({ storage: cookieStorage }),
-    client: ({ chain }) => chainReadClient(chain, transports),
+    client: ({ chain }) => chainReadClient(chain, readTransport(transports, primaryRpcUrl, fallbackRpcUrl)),
     ssr: true,
   });
 }

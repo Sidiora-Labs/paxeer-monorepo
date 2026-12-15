@@ -85,6 +85,7 @@ export async function inspectTrade(
     hasVerifiedSlots?: (height: bigint) => boolean | Promise<boolean>;
     slots?: { height: bigint; verified: Promise<boolean>; sampledAt?: number };
   },
+  staticRead?: { response?: Hash },
 ) {
   const { registry, usdl, pins, quoter, spender } = deployment;
   const proxies = pins.filter(pin => pin.implementation);
@@ -129,6 +130,7 @@ export async function inspectTrade(
       ]);
       return response;
     }
+    if (!order && staticRead?.response) return staticRead.response;
     const [response] = await Promise.all([
       client.request({
         method: 'eth_call',
@@ -136,6 +138,7 @@ export async function inspectTrade(
       }, options),
       pinned !== undefined && verifySlots(client, deployment, pinned),
     ]);
+    if (!order && staticRead) staticRead.response = response;
     return response;
   };
   let verifiedHeight = pinned;
