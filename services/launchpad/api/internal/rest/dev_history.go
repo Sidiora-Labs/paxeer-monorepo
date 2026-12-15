@@ -129,11 +129,7 @@ func writeHSDBody(w http.ResponseWriter, body []byte, cache string) {
 	_, _ = w.Write(body)
 }
 
-type developmentCandleCursor struct {
-	Snapshot string `json:"snapshot"`
-	Filter   string `json:"filter"`
-	After    int64  `json:"after"`
-}
+type developmentCandleCursor = store.DevelopmentCandleCursor
 
 func serveDevelopmentCandles(w http.ResponseWriter, req *http.Request, st *store.Store, r store.AccountingPageRequest, token string) {
 	filter := hex.EncodeToString(accountingFilter(r, true))
@@ -177,7 +173,7 @@ func serveDevelopmentCandles(w http.ResponseWriter, req *http.Request, st *store
 		WriteV2APIError(w, req, 503, literalDEPENDENCYUNAVAILABLE)
 		return
 	}
-	var next any
+	var next *string
 	if page.NextStart != nil {
 		raw, err := json.Marshal(developmentCandleCursor{Snapshot: page.SnapshotID, Filter: filter, After: *page.NextStart})
 		if err != nil {
@@ -185,10 +181,17 @@ func serveDevelopmentCandles(w http.ResponseWriter, req *http.Request, st *store
 			WriteV2APIError(w, req, 503, literalINTEGRITYQUARANTINED)
 			return
 		}
-		next = base64.RawURLEncoding.EncodeToString(raw)
+		value := base64.RawURLEncoding.EncodeToString(raw)
+		next = &value
 	}
-	body, err := json.Marshal(map[string]any{literalRequestId: responseRequestID(w), literalData: map[string]any{literalItems: page.Items, literalSnapshotId: page.SnapshotID, literalSeriesModelVersion: page.SeriesModelVersion}, literalWatermark: page.Watermark, literalRevision: page.Revision, literalQuality: literalPartial, literalNextCursor: next, literalGeneratedAt: time.Now().UTC().Format(hsdTimestamp)})
-	if err != nil || len(body) > store.PublicJSONMaxBytes || interfaces.ValidateJSON("CandlesResponse", body) != nil {
+	body, err := page.MarshalCandleResponse(responseRequestID(w), next)
+	if err != nil || len(body) > store.PublicJSONMaxBytes {
+		noteDevelopmentReadError(req, &store.CandleIntegrityError{Check: "response_size"})
+		WriteV2APIError(w, req, 503, literalINTEGRITYQUARANTINED)
+		return
+	}
+	if interfaces.ValidateJSON("CandlesResponse", body) != nil {
+		noteDevelopmentReadError(req, &store.CandleIntegrityError{Check: "response_schema"})
 		WriteV2APIError(w, req, 503, literalINTEGRITYQUARANTINED)
 		return
 	}

@@ -150,22 +150,27 @@ func TestCanonicalPagesReadCommittedFillAndCandle(t *testing.T) {
 	if _, err := db.Exec(ctx, `UPDATE api_stream_dev.candle_projection SET payload=$3 WHERE pool_address=$1 AND candle_start=$2`, productionAddress, start+60, differentPayload); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.New(db, nil).DevelopmentCandlePage(ctx, request); !errors.Is(err, store.ErrDataIntegrity) {
-		t.Fatalf("mixed series models accepted: %v", err)
+	assertRefusal := func(check string, at int64) {
+		t.Helper()
+		page, err := store.New(db, nil).DevelopmentCandlePage(ctx, request)
+		var detail *store.CandleIntegrityError
+		if page != nil || !errors.Is(err, store.ErrDataIntegrity) || !errors.As(err, &detail) || detail.Check != check || detail.Start == nil || *detail.Start != at {
+			t.Fatalf("expected %s at %d, got %v", check, at, err)
+		}
 	}
+	assertRefusal("series_model", start+60)
 	if _, err := db.Exec(ctx, `UPDATE api_stream_dev.candle_projection SET payload='{}' WHERE pool_address=$1 AND candle_start=$2`, productionAddress, start+60); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.New(db, nil).DevelopmentCandlePage(ctx, request); !errors.Is(err, store.ErrDataIntegrity) {
-		t.Fatalf("invalid candle projection accepted: %v", err)
-	}
+	assertRefusal("stored_candle", start+60)
 	if _, err := db.Exec(ctx, `INSERT INTO candles.candles(pool_address,timeframe,candle_start,open,high,low,close,trade_count,last_trade_ts,sequence_num) VALUES($1,'1m',$2,'1','1','1','1',1,$2,3)`, productionAddress, start+120); err != nil {
 		t.Fatal(err)
 	}
-	request.To = (start + 180) * 1000
-	if _, err := store.New(db, nil).DevelopmentCandlePage(ctx, request); !errors.Is(err, store.ErrDataIntegrity) {
-		t.Fatalf("candle without committed projection accepted: %v", err)
+	if _, err := db.Exec(ctx, `UPDATE api_stream_dev.candle_projection SET payload=$3 WHERE pool_address=$1 AND candle_start=$2`, productionAddress, start+60, secondPayload); err != nil {
+		t.Fatal(err)
 	}
+	request.To = (start + 180) * 1000
+	assertRefusal("source_revision", start+120)
 	request.ExpectedSnapshot = "another-snapshot"
 	if _, err := model.Candles(ctx, request); !errors.Is(err, store.ErrAccountingNotReady) {
 		t.Fatalf("changed snapshot accepted: %v", err)

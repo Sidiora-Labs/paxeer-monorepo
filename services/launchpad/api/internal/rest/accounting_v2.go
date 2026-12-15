@@ -75,7 +75,7 @@ func (h AccountingV2Handler) sign(r store.AccountingPageRequest, candles bool, s
 	if expiry < 0 {
 		return "", store.ErrDataIntegrity
 	}
-	raw := make([]byte, 115, 147)
+	raw := make([]byte, 115, store.SignedCursorBytes)
 	raw[0] = 1
 	binary.BigEndian.PutUint16(raw[1:3], 125)
 	copy(raw[3:19], accountingFilter(r, candles))
@@ -110,7 +110,7 @@ func (h AccountingV2Handler) cursor(r store.AccountingPageRequest, candles bool,
 		return invalid()
 	}
 	wire, err := base64.RawURLEncoding.DecodeString(token)
-	if err != nil || len(wire) != 147 {
+	if err != nil || len(wire) != store.SignedCursorBytes {
 		return invalid()
 	}
 	raw := wire[:115]
@@ -357,13 +357,18 @@ func (h AccountingV2Handler) EncodeCachePage(r store.AccountingPageRequest, cand
 		}
 		next = &value
 	}
+	if candles {
+		body, err := page.MarshalCandleResponse(requestID, next)
+		if err != nil || len(body) > store.PublicJSONMaxBytes {
+			return nil, &store.CandleIntegrityError{Check: "response_size"}
+		}
+		if interfaces.ValidateJSON("CandlesResponse", body) != nil {
+			return nil, &store.CandleIntegrityError{Check: "response_schema"}
+		}
+		return body, nil
+	}
 	data := map[string]any{literalItems: page.Items}
 	name := "TradesResponse"
-	if candles {
-		name = "CandlesResponse"
-		data[literalSnapshotId] = page.SnapshotID
-		data[literalSeriesModelVersion] = page.SeriesModelVersion
-	}
 	id := requestID
 	var revision any = page.Revision
 	if page.Revision == "" {

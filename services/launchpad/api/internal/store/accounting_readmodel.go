@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"math/big"
@@ -235,15 +236,27 @@ func (s *AccountingReadModel) untradedPage(ctx context.Context, tx pgx.Tx, pool 
 }
 func (s *AccountingReadModel) snapshot(ctx context.Context, tx pgx.Tx, r AccountingPageRequest) (AccountingPage, accountingVector, error) {
 	out := AccountingPage{Items: []json.RawMessage{}, SeriesModelVersion: s.config.ProjectionVersion}
+	integrity := func(check string) error {
+		if r.Interval == "" {
+			return ErrDataIntegrity
+		}
+		return &CandleIntegrityError{Check: check}
+	}
 	initial := r.ExpectedSnapshot == "" && r.SnapshotSequence == nil && r.AfterStart == nil && r.AfterSequence == nil && r.AfterOrder == nil && r.AfterEventID == "" && r.CursorExpires == 0
 	sequence := r.SnapshotSequence
 	pending := false
 	if initial {
 		chartsHead, err := s.head(ctx, tx, r.Pool, s.config.ChartsConsumerID, true, s.config.ChartsDeliverySchema)
+		if errors.Is(err, ErrDataIntegrity) {
+			return out, accountingVector{}, integrity("chart_head")
+		}
 		if err != nil {
 			return out, accountingVector{}, err
 		}
 		statsHead, err := s.head(ctx, tx, r.Pool, s.config.StatsConsumerID, false, s.config.StatsDeliverySchema)
+		if errors.Is(err, ErrDataIntegrity) {
+			return out, accountingVector{}, integrity("stats_head")
+		}
 		if err != nil {
 			return out, accountingVector{}, err
 		}
@@ -255,10 +268,16 @@ func (s *AccountingReadModel) snapshot(ctx context.Context, tx pgx.Tx, r Account
 	var err error
 	if !pending {
 		v, err = s.vector(ctx, tx, r.Pool, s.config.ChartsConsumerID, true, s.config.ChartsDeliverySchema, sequence)
+		if errors.Is(err, ErrDataIntegrity) {
+			return out, v, integrity("chart_vector")
+		}
 		if err != nil {
 			return out, v, err
 		}
 		stats, err = s.vector(ctx, tx, r.Pool, s.config.StatsConsumerID, false, s.config.StatsDeliverySchema, sequence)
+		if errors.Is(err, ErrDataIntegrity) {
+			return out, v, integrity("stats_vector")
+		}
 		if err != nil {
 			return out, v, err
 		}
@@ -266,7 +285,7 @@ func (s *AccountingReadModel) snapshot(ctx context.Context, tx pgx.Tx, r Account
 		b, _ := json.Marshal(stats.position)
 		if v.sequence != stats.sequence || string(a) != string(b) {
 			if initial {
-				return out, v, ErrDataIntegrity
+				return out, v, integrity("projection_position")
 			}
 			return out, v, ErrAccountingNotReady
 		}
@@ -277,30 +296,33 @@ func (s *AccountingReadModel) snapshot(ctx context.Context, tx pgx.Tx, r Account
 		return out, v, err
 	}
 	if frozen {
-		return out, v, ErrDataIntegrity
+		return out, v, integrity("chart_fence")
 	}
 	err = tx.QueryRow(ctx, `SELECT frozen FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_pool_fences_v1 WHERE pool=$1`, r.Pool).Scan(&frozen)
 	if err != nil && (!pending || !errors.Is(err, pgx.ErrNoRows)) {
 		return out, v, err
 	}
 	if frozen {
-		return out, v, ErrDataIntegrity
+		return out, v, integrity("stats_fence")
 	}
 	if pending {
 		out, err = s.untradedPage(ctx, tx, r.Pool)
 		return out, v, err
 	}
-	fills, err := s.sourceFills(ctx, tx, r.Pool, []string{v.position.SourceEventID}, v.sequence)
+	fills, err := s.sourceFills(ctx, tx, r.Pool, []string{v.position.SourceEventID}, v.sequence, nil)
+	if errors.Is(err, ErrDataIntegrity) {
+		return out, v, integrity("snapshot_source")
+	}
 	if err != nil {
 		return out, v, err
 	}
 	latest, ok := fills[v.position.SourceEventID]
 	if !ok || latest.Position != v.position.SourceOrder {
-		return out, v, ErrDataIntegrity
+		return out, v, integrity("snapshot_source_position")
 	}
 	digest, err := accounting.FillDigest(latest)
 	if err != nil || digest != v.position.PayloadDigest {
-		return out, v, ErrDataIntegrity
+		return out, v, integrity("snapshot_source_digest")
 	}
 	var observed time.Time
 	if err = tx.QueryRow(ctx, `SELECT transaction_timestamp()`).Scan(&observed); err != nil {
@@ -316,7 +338,7 @@ func (s *AccountingReadModel) snapshot(ctx context.Context, tx pgx.Tx, r Account
 	watermarkObserved := out.GeneratedAt
 	if r.ExpectedSnapshot != "" {
 		if _, parseErr := time.Parse("2006-01-02T15:04:05.000Z", r.SnapshotObservedAt); parseErr != nil {
-			return out, v, ErrDataIntegrity
+			return out, v, integrity("cursor_observed_at")
 		}
 		watermarkObserved = r.SnapshotObservedAt
 	}
@@ -351,7 +373,13 @@ func validateAccountingRequest(r AccountingPageRequest, candles bool) error {
 	}
 	return nil
 }
-func (s *AccountingReadModel) sourceFills(ctx context.Context, tx pgx.Tx, pool string, ids []string, maxSequence int64) (map[string]accounting.FillV1, error) {
+func (s *AccountingReadModel) sourceFills(ctx context.Context, tx pgx.Tx, pool string, ids []string, maxSequence int64, starts map[string]int64) (map[string]accounting.FillV1, error) {
+	invalid := func(check, id string) error {
+		if start, ok := starts[id]; ok {
+			return candleError(check, start)
+		}
+		return ErrDataIntegrity
+	}
 	result := map[string]accounting.FillV1{}
 	if len(ids) == 0 {
 		return result, nil
@@ -364,24 +392,23 @@ func (s *AccountingReadModel) sourceFills(ctx context.Context, tx pgx.Tx, pool s
 		return nil, err
 	}
 	defer rows.Close()
-	total := 0
+
 	for rows.Next() {
 		var id, digest string
 		var raw []byte
 		if err = rows.Scan(&id, &digest, &raw); err != nil {
 			return nil, err
 		}
-		total += len(raw)
-		if total > maxAccountingPageBytes {
-			return nil, ErrDataIntegrity
+		if len(raw) > maxAccountingPageBytes {
+			return nil, invalid("source_size", id)
 		}
 		f, err := accounting.DecodeFillV1(raw)
 		if err != nil || f.SourceFillID != id || f.PoolAddress != pool {
-			return nil, ErrDataIntegrity
+			return nil, invalid("source_identity", id)
 		}
 		actual, err := accounting.FillDigest(f)
 		if err != nil || string(actual) != digest {
-			return nil, ErrDataIntegrity
+			return nil, invalid("source_digest", id)
 		}
 		result[id] = f
 	}
@@ -389,6 +416,11 @@ func (s *AccountingReadModel) sourceFills(ctx context.Context, tx pgx.Tx, pool s
 		return nil, err
 	}
 	if len(result) != len(ids) {
+		for _, id := range ids {
+			if _, ok := result[id]; !ok {
+				return nil, invalid("source_missing", id)
+			}
+		}
 		return nil, ErrDataIntegrity
 	}
 	return result, nil
@@ -464,7 +496,7 @@ func (s *AccountingReadModel) Candles(ctx context.Context, r AccountingPageReque
 	ctx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 	defer cancel()
 	if err := validateAccountingRequest(r, true); err != nil {
-		return AccountingPage{}, err
+		return AccountingPage{}, &CandleIntegrityError{Check: "request"}
 	}
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
@@ -483,18 +515,18 @@ func (s *AccountingReadModel) Candles(ctx context.Context, r AccountingPageReque
 	after := (r.From + 999) / 1000
 	if r.AfterStart != nil {
 		if *r.AfterStart*1000 < r.From || *r.AfterStart*1000 >= r.To {
-			return out, ErrDataIntegrity
+			return out, candleError("cursor_range", *r.AfterStart)
 		}
 		after = *r.AfterStart
 	}
-	rows, err := tx.Query(ctx, `SELECT start,snapshot FROM `+pgx.Identifier{s.config.ChartsSchema}.Sanitize()+`.chart_exact_v1 WHERE chain_id='125' AND pool=$1 AND interval=$2 AND start>=$3 AND start<$4 ORDER BY start ASC LIMIT $5`, r.Pool, r.Interval, after, (r.To+999)/1000, r.Limit+1)
+	limit := min(r.Limit, candleCandidates)
+	rows, err := tx.Query(ctx, `SELECT start,snapshot FROM `+pgx.Identifier{s.config.ChartsSchema}.Sanitize()+`.chart_exact_v1 WHERE chain_id='125' AND pool=$1 AND interval=$2 AND start>=$3 AND start<$4 ORDER BY start ASC LIMIT $5`, r.Pool, r.Interval, after, (r.To+999)/1000, limit+1)
 	if err != nil {
 		return out, err
 	}
 	candles := []accountingCandle{}
 	ids := []string{}
-	seen := map[string]bool{}
-	total := 0
+	starts := map[string]int64{}
 	for rows.Next() {
 		var raw []byte
 		var start int64
@@ -503,10 +535,13 @@ func (s *AccountingReadModel) Candles(ctx context.Context, r AccountingPageReque
 			rows.Close()
 			return out, err
 		}
-		total += len(raw)
-		if total > maxAccountingPageBytes || json.Unmarshal(raw, &c) != nil || c.Start != start || c.PoolAddress != r.Pool || c.Interval != r.Interval || c.Trades == 0 || c.Revision == 0 {
+		if len(raw) > maxAccountingPageBytes || json.Unmarshal(raw, &c) != nil {
 			rows.Close()
-			return out, ErrDataIntegrity
+			return AccountingPage{}, candleError("stored_snapshot", start)
+		}
+		if c.Start != start || c.PoolAddress != r.Pool || c.Interval != r.Interval || c.Trades == 0 || c.Revision == 0 {
+			rows.Close()
+			return AccountingPage{}, candleError("stored_identity", start)
 		}
 		c.raw = raw
 		candles = append(candles, c)
@@ -515,31 +550,37 @@ func (s *AccountingReadModel) Candles(ctx context.Context, r AccountingPageReque
 	if err = rows.Err(); err != nil {
 		return out, err
 	}
-	if len(candles) > r.Limit {
-		next := candles[r.Limit].Start
+	if len(candles) > limit {
+		next := candles[limit].Start
 		out.NextStart = &next
-		candles = candles[:r.Limit]
+		candles = candles[:limit]
 	}
 	for _, c := range candles {
 		for _, source := range []accountingPriceSource{c.OpenSource, c.HighSource, c.LowSource, c.CloseSource} {
-			if !seen[source.SourceFillID] {
+			if _, ok := starts[source.SourceFillID]; !ok {
 				ids = append(ids, source.SourceFillID)
-				seen[source.SourceFillID] = true
+				starts[source.SourceFillID] = c.Start
 			}
 		}
 	}
-	fills, err := s.sourceFills(ctx, tx, r.Pool, ids, vector.sequence)
+	fills, err := s.sourceFills(ctx, tx, r.Pool, ids, vector.sequence, starts)
 	if err != nil {
 		return out, err
 	}
-	for _, c := range candles {
+	// All evidence is now pinned in memory. Release the read transaction
+	// before converting and validating the public documents.
+	if err = tx.Commit(ctx); err != nil {
+		return AccountingPage{}, err
+	}
+	var budget candleBudget
+	for i, c := range candles {
 		item, err := candlewire.FromStoredBar(c.raw, fills)
 		if err != nil {
-			return out, ErrDataIntegrity
+			return AccountingPage{}, candleError("canonical_candle", c.Start)
 		}
 		// History can still be on the previous model during a rolling deploy.
 		if len(out.Items) > 0 && item.SeriesModelVersion != out.SeriesModelVersion {
-			return AccountingPage{}, ErrDataIntegrity
+			return AccountingPage{}, candleError("series_model", c.Start)
 		}
 		out.SeriesModelVersion = item.SeriesModelVersion
 		item.SnapshotId = out.SnapshotID
@@ -547,11 +588,23 @@ func (s *AccountingReadModel) Candles(ctx context.Context, r AccountingPageReque
 		if err != nil {
 			return out, err
 		}
+		cursorBytes := 0
+		if i+1 < len(candles) || out.NextStart != nil {
+			cursorBytes = base64.RawURLEncoding.EncodedLen(SignedCursorBytes)
+		}
+		fits, err := budget.fits(out, raw, cursorBytes)
+		if err != nil {
+			return AccountingPage{}, candleError("response_size", c.Start)
+		}
+		if !fits {
+			// The signed cursor seeks inclusively to the first unreturned row.
+			next := c.Start
+			out.NextStart = &next
+			break
+		}
 		out.Items = append(out.Items, raw)
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return AccountingPage{}, err
-	}
+
 	return out, nil
 }
 func (s *AccountingReadModel) Trades(ctx context.Context, r AccountingPageRequest) (AccountingPage, error) {
@@ -573,7 +626,7 @@ func (s *AccountingReadModel) Trades(ctx context.Context, r AccountingPageReques
 		return out, err
 	}
 	if r.AfterOrder != nil {
-		boundaryFills, boundaryErr := s.sourceFills(ctx, tx, r.Pool, []string{r.AfterEventID}, vector.sequence)
+		boundaryFills, boundaryErr := s.sourceFills(ctx, tx, r.Pool, []string{r.AfterEventID}, vector.sequence, nil)
 		if boundaryErr != nil {
 			return out, boundaryErr
 		}
