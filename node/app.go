@@ -564,6 +564,7 @@ type App struct {
 	// v6120Next holds, per address, the contracts that set adds or switches.
 	v6120Live bool
 	v6120Next map[common.Address][2]vm.PrecompiledContract
+	perpsV2   vm.PrecompiledContract
 
 	BeginBlockKeepers legacyabci.BeginBlockKeepers
 	EndBlockKeepers   legacyabci.EndBlockKeepers
@@ -1164,6 +1165,7 @@ func New(
 			panic(fmt.Sprintf("error building the v6.12.0 precompiles due to %s", err))
 		}
 		app.v6120Next = next
+		app.EvmKeeper.SetContextVersion(app.exchangeVersion)
 		app.EvmKeeper.SetCustomPrecompileActivation([]evmkeeper.CustomPrecompileActivation{activationPrecompileGate(), v6120PrecompileGate(), mergePrecompileGate()})
 		app.setV6120Live(false)
 	}
@@ -4171,6 +4173,10 @@ func (app *App) GetPrecompileKeepers() putils.Keepers {
 func (app *App) v6120Contracts() (map[common.Address][2]vm.PrecompiledContract, error) {
 	keepers := app.GetPrecompileKeepers()
 	perps, err := perpsprecompile.NewPrecompile(keepers)
+	if err != nil {
+		return nil, err
+	}
+	app.perpsV2, err = perpsprecompile.NewV2(keepers, perps)
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,161 @@
+[
+  {
+    "inputs": [],
+    "name": "PerpsBatchLimit",
+    "type": "error"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "user",
+        "type": "address"
+      },
+      {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "cutoff",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "bytes32",
+        "name": "filterHash",
+        "type": "bytes32"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "lastScanned",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint16",
+        "name": "removed",
+        "type": "uint16"
+      },
+      {
+        "indexed": false,
+        "internalType": "bool",
+        "name": "more",
+        "type": "bool"
+      }
+    ],
+    "name": "OrdersPulled",
+    "type": "event"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256[]",
+        "name": "marketIds",
+        "type": "uint256[]"
+      },
+      {
+        "internalType": "uint8",
+        "name": "sides",
+        "type": "uint8"
+      },
+      {
+        "internalType": "uint8",
+        "name": "scope",
+        "type": "uint8"
+      },
+      {
+        "internalType": "uint256",
+        "name": "throughId",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint16",
+        "name": "maxScan",
+        "type": "uint16"
+      }
+    ],
+    "name": "cancelAllOrders",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "cutoff",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint16",
+        "name": "removed",
+        "type": "uint16"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256[]",
+        "name": "marketIds",
+        "type": "uint256[]"
+      },
+      {
+        "internalType": "uint8",
+        "name": "sides",
+        "type": "uint8"
+      },
+      {
+        "internalType": "uint8",
+        "name": "scope",
+        "type": "uint8"
+      },
+      {
+        "internalType": "uint256",
+        "name": "throughId",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "afterId",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint16",
+        "name": "maxScan",
+        "type": "uint16"
+      }
+    ],
+    "name": "cancelOrdersPage",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "nextAfter",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint16",
+        "name": "removed",
+        "type": "uint16"
+      },
+      {
+        "internalType": "bool",
+        "name": "more",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "getOrderWatermark",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "lastAllocated",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  }
+]

@@ -109,7 +109,7 @@ func (app *App) setV6120Live(live bool) {
 	if app.customPrecompiles == nil {
 		return
 	}
-	app.EvmKeeper.SetCustomPrecompiles(v6120PrecompileSet(app.customPrecompiles, app.v6120Next, live, live), LatestUpgrade)
+	app.installVenueSet(live, live)
 }
 
 // v6120LiveInState reports whether the v6.12.0 plan is done or every module

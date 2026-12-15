@@ -107,6 +107,7 @@ type Counters struct {
 // 256-bit fields marshal to JSON only through a pointer, so export and import
 // a *GenesisState.
 type GenesisState struct {
+	PullV2                 bool                         `json:"pull_v2,omitempty"`
 	Params                 Params                       `json:"params"`
 	Markets                []Market                     `json:"markets"`
 	MarketStates           []MarketState                `json:"market_states"`

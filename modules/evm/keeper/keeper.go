@@ -103,6 +103,7 @@ type Keeper struct {
 	// customPrecompileActivationIndex maps every gated address to its entry.
 	customPrecompileActivations     []CustomPrecompileActivation
 	customPrecompileActivationIndex map[common.Address]int
+	contextVersion                  func(sdk.Context) (common.Address, string)
 
 	// traceDB, when non-nil, serves cached debug_trace results and
 	// forwards EndBlock heights to the registered baker. nil-safe.
@@ -258,6 +259,12 @@ func (k *Keeper) ActivationAddressesWithoutPrecompile() []common.Address {
 	return missing
 }
 
+// SetContextVersion installs the application's exchange resolver. It selects
+// before gas lookup on both normal and traced paths, even on a discarded layer.
+func (k *Keeper) SetContextVersion(resolve func(sdk.Context) (common.Address, string)) {
+	k.contextVersion = resolve
+}
+
 // CustomPrecompiles returns the custom precompile set for the block of ctx.
 // Ordinary execution serves the latest version of every custom precompile
 // whose upgrades the block's height has reached; tracing serves the version
@@ -287,7 +294,20 @@ func (k *Keeper) latestCustomPrecompilesAtHeight(ctx sdk.Context) map[common.Add
 	readCtx := ctx.WithGasMeter(sdk.NewInfiniteGasMeter(1, 1))
 	activated := k.customPrecompileActivationLookup(readCtx)
 	var cp map[common.Address]vm.PrecompiledContract
+	var selected common.Address
+	var resolved bool
+	if k.contextVersion != nil {
+		addr, version := k.contextVersion(readCtx)
+		if contract, ok := k.customPrecompiles[addr][version]; ok && activated(addr) {
+			cp = maps.Clone(k.latestCustomPrecompiles)
+			cp[addr] = contract
+			selected, resolved = addr, true
+		}
+	}
 	for addr := range k.latestCustomPrecompiles {
+		if resolved && addr == selected {
+			continue
+		}
 		if k.customPrecompileReached(readCtx, addr, activated(addr)) {
 			continue
 		}
@@ -397,6 +417,12 @@ func (k *Keeper) GetCustomPrecompilesVersions(ctx sdk.Context) map[common.Addres
 		}
 		if noForkHistory {
 			cp[addr] = k.latestUpgrade
+		}
+	}
+	if k.contextVersion != nil {
+		addr, version := k.contextVersion(ctx.WithGasMeter(sdk.NewInfiniteGasMeter(1, 1)))
+		if _, ok := k.customPrecompiles[addr][version]; ok && activated(addr) {
+			cp[addr] = version
 		}
 	}
 	return cp
