@@ -9,6 +9,7 @@ import { useRankings } from '@/core/market/use-rankings';
 import { useStatsBatch } from '@/core/market/use-stats-batch';
 import { resolvePoolIdentity } from '@/core/market/pool-resolver';
 import { fetchCanonicalHolders } from '@/core/market/use-holders';
+import { readTradePage } from '@/core/market/trade-history';
 import { queryKeys } from '@/core/query-keys';
 import { useMarketQuery } from '@/core/market/use-market-query';
 import { marketCachePolicy } from '@/core/cache-policy';
@@ -162,11 +163,7 @@ export function useMarketTrades(address: string, cursor: string | null = null) {
 
 function tradesQuery(client: SdkClient, pool: string, cursor: string | null) {
   return { queryKey: queryKeys.trades(client.config.apiOrigin, pool, cursor),
-    queryFn: async ({ signal }: { signal: AbortSignal }) => {
-      const response = await client.requestV2(`/v2/pools/${pool}/trades?limit=100${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`, 'TradesResponse', { signal, idempotentRead: true });
-      if (response.quality === 'quarantined' || response.watermark?.integrity === 'quarantined' || response.data.items.some(row => marketAddress(row.poolAddress) !== pool)) throw new Error('Trade history identity disagreement or integrity quarantine');
-      return response;
-    },
+    queryFn: ({ signal }: { signal: AbortSignal }) => readTradePage(client, pool, cursor, signal),
     ...marketCachePolicy.statsBatch,
   };
 }

@@ -13,3 +13,25 @@ export function tradeHistoryAligned(history: V2ContractTypes['TradesResponse'], 
   const hash = txHash.toLowerCase();
   return history.data.items.some(trade => trade.position.transactionHash.toLowerCase() === hash);
 }
+
+/** Search the original 100-fill window, stopping once the receipt block is past. */
+export async function findReceiptPage(
+  height: bigint, hash: string,
+  read: (cursor: string | null) => Promise<V2ContractTypes['TradesResponse']>,
+) {
+  let cursor: string | null = null;
+  const seen = new Set<string>();
+  let remaining = 100;
+  while (remaining > 0) {
+    const page = await read(cursor);
+    if (tradeHistoryAligned(page, height, hash)) return page;
+    const rows = page.data.items;
+    if (page.quality === 'stale' || page.quality === 'quarantined' || page.watermark?.integrity !== 'healthy' ||
+        BigInt(page.watermark.height) < height || !rows.length || BigInt(rows[rows.length - 1].position.height) < height ||
+        !page.nextCursor || seen.has(page.nextCursor)) break;
+    remaining -= rows.length;
+    cursor = page.nextCursor;
+    seen.add(cursor);
+  }
+  return null;
+}

@@ -11,14 +11,14 @@ import { erc20Abi, formatUnits,getAddress } from 'viem';
 import { useQueryClient } from '@tanstack/react-query';
 import { useWalletRuntime } from '@/core/wallet-sdk/runtime';
 import { useLiveBalances } from './use-live-balances';
-import { decodeV2Contract } from '@kindle/sdk';
-import { dataApiUrl } from '@/core/sdk-config';
+import { browserMarketClient } from '@/core/market/client';
+import { readTradePage } from '@/core/market/trade-history';
 import { trackEvent } from '@/core/analytics';
 import { useCardMinter } from '@/widgets/pnl/use-card-minter';
 import { useTransactionAttempt } from '@/hooks/tx/use-transaction-attempt';
 import { ChainTradeProvider,tradeFeeAsset,swapRecordWriter,useTradeExecutionDeployment } from './transaction-controls/providers';
 import { emitBrowserObservation } from './transaction-controls/measurement';
-import { tradeHistoryAligned } from './transaction-controls/history-alignment';
+import { findReceiptPage } from './transaction-controls/history-alignment';
 import { TradeJourney,failureReason,type JourneyState } from './transaction-controls/runtime';
 import { contextKey,executableQuote,minimumOutput,parseAmount,type TradeContext } from './transaction-controls/domain';
 import type { TradeToastData } from './trade-toast';
@@ -99,6 +99,7 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
     let retry: ReturnType<typeof setTimeout> | undefined;
     const aligned = () => {
       settled = true;
+      controller.abort();
       clearTimeout(retry);
       setToastData(previous => previous?.txHash === attempt.txHash
         ? { ...previous, historyUpdating: false } : previous);
@@ -115,13 +116,12 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
       // A stalled or stale page gets at most one more request.
       retry ??= setTimeout(readWhenVisible, 2 * PAXEER_BLOCK_MS);
       try {
-        const response = await fetch(dataApiUrl(`/v2/pools/${fill.pool}/trades?limit=100`), { signal: controller.signal });
-        if (!response.ok) return;
-        const history = decodeV2Contract('TradesResponse', await response.json());
-        if (!tradeHistoryAligned(history, receipt.blockNumber, attempt.txHash)) return;
+        const history = await findReceiptPage(receipt.blockNumber, attempt.txHash,
+          cursor => readTradePage(browserMarketClient(), fill.pool, cursor, controller.signal));
+        if (!history || settled || controller.signal.aborted) return;
         emitBrowserObservation({ kind: 'history_aligned', txHash: attempt.txHash,
           receiptHeight: receipt.blockNumber.toString(), watermarkHeight: history.watermark!.height,
-          integrity: history.watermark!.integrity, requestId: response.headers.get('x-request-id') ?? undefined });
+          integrity: history.watermark!.integrity, requestId: history.requestId });
         aligned();
       } catch {
         // The stream can still align a delayed or unavailable history page.

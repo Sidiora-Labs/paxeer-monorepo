@@ -23,7 +23,11 @@ import (
 )
 
 const MaxCanonicalCandles = 2000
-const MaxCanonicalTrades = 100
+
+// Requests can ask for more than one schema-sized page. Keep the requested
+// limit in the cursor filter even when the response has to be shorter.
+const MaxCanonicalTrades = 200
+const MaxTradePageItems = 100
 const maxAccountingPageBytes = 256 << 10
 
 var ErrAccountingUntraded = errors.New("pool has no market position")
@@ -238,7 +242,7 @@ func (s *AccountingReadModel) snapshot(ctx context.Context, tx pgx.Tx, r Account
 	out := AccountingPage{Items: []json.RawMessage{}, SeriesModelVersion: s.config.ProjectionVersion}
 	integrity := func(check string) error {
 		if r.Interval == "" {
-			return ErrDataIntegrity
+			return tradeError(check)
 		}
 		return &CandleIntegrityError{Check: check}
 	}
@@ -611,7 +615,7 @@ func (s *AccountingReadModel) Trades(ctx context.Context, r AccountingPageReques
 	ctx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 	defer cancel()
 	if err := validateAccountingRequest(r, false); err != nil {
-		return AccountingPage{}, err
+		return AccountingPage{}, tradeError("request")
 	}
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
@@ -627,24 +631,33 @@ func (s *AccountingReadModel) Trades(ctx context.Context, r AccountingPageReques
 	}
 	if r.AfterOrder != nil {
 		boundaryFills, boundaryErr := s.sourceFills(ctx, tx, r.Pool, []string{r.AfterEventID}, vector.sequence, nil)
+		if errors.Is(boundaryErr, ErrDataIntegrity) {
+			return out, tradeError("cursor_source")
+		}
 		if boundaryErr != nil {
 			return out, boundaryErr
 		}
 		boundary, ok := boundaryFills[r.AfterEventID]
 		if !ok || r.AfterOrder.ChainID != boundary.Position.ChainID || r.AfterOrder.Height != boundary.Position.Height || r.AfterOrder.TransactionIndex != boundary.Position.TransactionIndex || r.AfterOrder.LogIndex != boundary.Position.LogIndex {
-			return out, ErrDataIntegrity
+			return out, tradeError("cursor_position")
 		}
 		r.AfterOrder = &boundary.Position
 	}
 	if r.AfterSequence != nil && (*r.AfterSequence <= 0 || *r.AfterSequence > vector.sequence) {
-		return out, ErrDataIntegrity
+		return out, tradeError("cursor_sequence")
 	}
-	rows, err := tx.Query(ctx, `SELECT fill,source_fact_digest,sequence FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND sequence<=$3 AND ($4::bigint IS NULL OR sequence<$4) AND ($5='' OR fill->>'side'=$5) ORDER BY sequence DESC LIMIT $6`, r.Pool, s.config.ProjectionVersion, vector.sequence, r.AfterSequence, r.Side, r.Limit+1)
+	limit := min(r.Limit, MaxTradePageItems)
+	rows, err := tx.Query(ctx, `SELECT fill,source_fact_digest,sequence FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND sequence<=$3 AND ($4::bigint IS NULL OR sequence<$4) AND ($5='' OR fill->>'side'=$5) ORDER BY sequence DESC LIMIT $6`, r.Pool, s.config.ProjectionVersion, vector.sequence, r.AfterSequence, r.Side, limit+1)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
-	total := 0
+	// Bound both stored evidence and encoded public rows. Reserve a signed
+	// cursor so that every accepted prefix can be continued.
+	budget, err := newTradeBudget(out)
+	if err != nil {
+		return out, err
+	}
 	lastSequence := int64(0)
 	var lastOrder accounting.SourcePosition
 	var lastEventID string
@@ -655,39 +668,41 @@ func (s *AccountingReadModel) Trades(ctx context.Context, r AccountingPageReques
 		if err = rows.Scan(&raw, &digest, &sequence); err != nil {
 			return out, err
 		}
-		total += len(raw)
-		if total > maxAccountingPageBytes || sequence < 1 || (lastSequence != 0 && sequence >= lastSequence) {
-			return out, ErrDataIntegrity
+		if sequence < 1 || (lastSequence != 0 && sequence >= lastSequence) {
+			return out, tradeError("sequence")
 		}
 		lastSequence = sequence
-		if len(out.Items) == r.Limit {
+		// Seek just above the first omitted sequence, including for sparse
+		// side filters. Order claims always describe the last returned fill.
+		resume := func() {
 			next := sequence + 1
 			out.NextSequence = &next
 			out.NextOrder = &lastOrder
 			out.NextEventID = lastEventID
+		}
+		if len(out.Items) == limit {
+			resume()
 			break
 		}
 		f, err := accounting.DecodeFillV1(raw)
 		if err != nil || f.PoolAddress != r.Pool {
-			return out, ErrDataIntegrity
+			return out, tradeError("fill_identity")
 		}
 		if r.AfterOrder != nil {
 			cmp, compareErr := accounting.CompareSourcePosition(f.Position, *r.AfterOrder)
 			if compareErr != nil || cmp > 0 || cmp == 0 && f.SourceFillID >= r.AfterEventID {
-				return out, ErrDataIntegrity
+				return out, tradeError("cursor_order")
 			}
 		}
 		if lastEventID != "" {
 			cmp, compareErr := accounting.CompareSourcePosition(f.Position, lastOrder)
 			if compareErr != nil || cmp > 0 || cmp == 0 && f.SourceFillID >= lastEventID {
-				return out, ErrDataIntegrity
+				return out, tradeError("fill_order")
 			}
 		}
-		lastOrder = f.Position
-		lastEventID = f.SourceFillID
 		actual, err := accounting.FillDigest(f)
 		if err != nil || string(actual) != digest {
-			return out, ErrDataIntegrity
+			return out, tradeError("fill_digest")
 		}
 		feeAsset := f.Token
 		if f.Side == literalBuy {
@@ -707,8 +722,17 @@ func (s *AccountingReadModel) Trades(ctx context.Context, r AccountingPageReques
 			return out, err
 		}
 		if err = interfaces.ValidateJSON("Trade", itemRaw); err != nil {
-			return out, ErrDataIntegrity
+			return out, tradeError("trade_schema")
 		}
+		if !budget.take(len(raw), len(itemRaw)) {
+			if len(out.Items) == 0 {
+				return out, tradeError("row_size")
+			}
+			resume()
+			break
+		}
+		lastOrder = f.Position
+		lastEventID = f.SourceFillID
 		out.Items = append(out.Items, itemRaw)
 	}
 	rows.Close()
