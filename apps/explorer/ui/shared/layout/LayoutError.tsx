@@ -4,7 +4,6 @@ import type { Props } from './types';
 
 import AppErrorBoundary from 'ui/shared/AppError/AppErrorBoundary';
 import HeaderAlert from 'ui/snippets/header/HeaderAlert';
-import HeaderMobile from 'ui/snippets/header/HeaderMobile';
 
 import * as Layout from './components';
 
@@ -17,7 +16,6 @@ const LayoutError = ({ children, mainLabel }: ErrorLayoutProps) => {
     <Layout.Root content={ children }>
       <Layout.Container>
         <Layout.NavBar/>
-        <HeaderMobile/>
         <Layout.MainArea>
           <Layout.MainColumn>
             <HeaderAlert/>

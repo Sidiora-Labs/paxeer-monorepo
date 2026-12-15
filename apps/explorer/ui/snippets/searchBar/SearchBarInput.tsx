@@ -4,10 +4,14 @@ import React from 'react';
 import type { ChangeEvent, FormEvent, FocusEvent } from 'react';
 
 import useIsMobile from 'lib/hooks/useIsMobile';
+import { IconButton } from 'toolkit/chakra/icon-button';
 import { Input } from 'toolkit/chakra/input';
-import { InputGroup } from 'toolkit/chakra/input-group';
 import { ClearButton } from 'toolkit/components/buttons/ClearButton';
 import IconSvg from 'ui/shared/IconSvg';
+
+import type { Filter } from './SearchFilter';
+import SearchFilter from './SearchFilter';
+import useSearchShortcut from './useSearchShortcut';
 
 interface Props extends Omit<HTMLChakraProps<'form'>, 'onChange'> {
   onChange?: (value: string) => void;
@@ -19,6 +23,8 @@ interface Props extends Omit<HTMLChakraProps<'form'>, 'onChange'> {
   onFormClick?: (event: React.MouseEvent<HTMLFormElement>) => void;
   isHeroBanner?: boolean;
   compact?: boolean;
+  filter?: Filter;
+  onFilterChange?: (filter: Filter) => void;
   isSuggestOpen?: boolean;
   suggestionId?: string;
   value?: string;
@@ -26,66 +32,33 @@ interface Props extends Omit<HTMLChakraProps<'form'>, 'onChange'> {
 }
 
 const SearchBarInput = (
-  { onChange, onSubmit, isHeroBanner, compact, isSuggestOpen, suggestionId, onFocus, onBlur, onHide, onClear, onFormClick, value, readOnly, ...rest }: Props,
+  { filter, onFilterChange,
+    onChange, onSubmit, isHeroBanner, compact, isSuggestOpen, suggestionId, onFocus, onBlur, onHide, onClear, onFormClick, value, readOnly, ...rest }: Props,
   ref: React.ForwardedRef<HTMLFormElement>,
 ) => {
   const innerRef = React.useRef<HTMLFormElement>(null);
   React.useImperativeHandle(ref, () => innerRef.current as HTMLFormElement, []);
   const isMobile = useIsMobile();
   const isHero = Boolean(isHeroBanner && !compact);
-  const [ shortcut, setShortcut ] = React.useState('Ctrl K');
-
-  React.useEffect(() => {
-    setShortcut(/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K');
+  const heroHeight = isMobile ? '50px' : '52px';
+  const focusSearch = React.useCallback(() => {
+    innerRef.current?.querySelector('input')?.focus();
   }, []);
+  useSearchShortcut(innerRef, focusSearch);
 
   const handleChange = React.useCallback((event: ChangeEvent<HTMLInputElement>) => {
     onChange?.(event.target.value);
   }, [ onChange ]);
 
   const handleKeyDown = React.useCallback((event: React.KeyboardEvent<HTMLFormElement>) => {
-    if (event.key === 'Escape' && isSuggestOpen && !isMobile) {
+    if (event.key === 'Escape' && isSuggestOpen) {
       event.preventDefault();
       innerRef.current?.querySelector('input')?.blur();
       onHide?.();
     }
-  }, [ isMobile, isSuggestOpen, onHide ]);
+  }, [ isSuggestOpen, onHide ]);
 
-  const startElement = (
-    <IconSvg aria-hidden={ true }
-      name="search"
-      boxSize={ 5 }
-      mx={ 2 }
-    />
-  );
-
-  const endElement = (
-    <>
-      <ClearButton
-        onClick={ onClear }
-        visible={ Boolean(value?.length) }
-        color="text.secondary"
-        mx={ 2 }
-      />
-      { !isMobile && (
-        <Center
-          as="kbd"
-          minW="calc(var(--chakra-spacing-10) + var(--chakra-spacing-1) / 2)"
-          h="var(--chakra-spacing-5)"
-          px={ 1 }
-          fontSize="label"
-          color="text.muted"
-          whiteSpace="nowrap"
-          mr={ 2 }
-          borderRadius="sm"
-          borderWidth="var(--chakra-border-widths-1)"
-          borderColor="border.strong"
-        >
-          { shortcut }
-        </Center>
-      ) }
-    </>
-  );
+  const foreground = isHero ? 'theme.text.primary._light' : 'text.primary';
 
   return (
     <chakra.form
@@ -97,62 +70,63 @@ const SearchBarInput = (
       onSubmit={ onSubmit }
       onBlur={ onBlur }
       onClick={ onFormClick }
-      w={ isHero ? 'calc(var(--chakra-spacing-80) * 2)' : 'var(--chakra-spacing-80)' }
-      maxW="100%"
+      display="flex"
+      alignItems="center"
+      w="100%"
       minW={ 0 }
-      flexShrink={ 1 }
-      backgroundColor="raised"
-      borderRadius={ isHero ? 'control' : 'pill' }
+      h={ isHero ? heroHeight : '38px' }
+      bg={ isHero ? 'theme.onAccent._light' : 'surface' }
+      color={ foreground }
+      borderRadius="8px"
+      borderWidth="1px"
+      borderColor={ isHero ? 'transparent' : 'hairline' }
+      _focusWithin={{ borderColor: 'accent' }}
       position="relative"
       zIndex={ isSuggestOpen ? 'modal' : 'auto' }
       { ...rest }
     >
-      <InputGroup
+      { isHero && onFilterChange && !isMobile ? (
+        <SearchFilter value={ filter ?? 'all' } onChange={ onFilterChange }/>
+      ) : !isHero && <IconSvg aria-hidden name="search" boxSize={ 5 } ml={ 3 } flexShrink={ 0 }/> }
+      <Input
         minW={ 0 }
-        startElement={ startElement }
-        startOffset="var(--chakra-spacing-9)"
-        endOffset={ isMobile ? 'var(--chakra-spacing-9)' : 'calc(var(--chakra-spacing-20) + var(--chakra-spacing-7) / 4)' }
-        endElement={ endElement }
-      >
-        <Input
-          minW={ 0 }
-          size="md"
-          name="q"
-          aria-controls={ isSuggestOpen ? suggestionId : undefined }
-          aria-haspopup="dialog"
-          type="search"
-          autoCapitalize="none"
-          spellCheck={ false }
-          h="auto"
-          minH={ isHero ? 'calc(var(--chakra-spacing-12) + var(--chakra-spacing-1))' : 9 }
-          py={ 0 }
-          borderRadius={ isHero ? 'control' : 'pill' }
-          aria-label={ compact ? 'Search or ask' : 'Search' }
-          placeholder={ isHero ? 'Search or ask: a transaction, address, block or token' : 'Search or ask…' }
-          value={ value }
-          onChange={ handleChange }
-          onFocus={ onFocus }
-          tabIndex={ readOnly ? -1 : 0 }
-          borderWidth="var(--chakra-border-widths-1)"
-          borderStyle="solid"
-          borderColor="border.strong"
-          color="text.primary"
-          backgroundColor="raised"
-          _placeholder={{ color: 'text.muted' }}
-          _placeholderShown={{ borderColor: 'border.strong' }}
-          _hover={{ borderColor: 'border.strong' }}
-          _focus={{ borderColor: 'accent', boxShadow: 'none', _hover: { borderColor: 'accent' } }}
-          _focusVisible={{
-            outlineWidth: 'var(--chakra-border-widths-2)',
-            outlineStyle: 'solid',
-            outlineColor: 'focusRing',
-            outlineOffset: 'var(--chakra-spacing-0\\.5)',
-          }}
-          _readOnly={{ bg: 'raised', borderColor: 'border.strong' }}
-          readOnly={ readOnly }
-          enterKeyHint="search"
-        />
-      </InputGroup>
+        flex={ 1 }
+        size="md"
+        name="q"
+        aria-controls={ isSuggestOpen ? suggestionId : undefined }
+        aria-haspopup="dialog"
+        type="search"
+        autoCapitalize="none"
+        spellCheck={ false }
+        h="full"
+        minH={ 0 }
+        py={ 0 }
+        px={ 3 }
+        borderWidth={ 0 }
+        borderRadius={ 0 }
+        aria-label={ compact ? 'Search or ask' : 'Search' }
+        placeholder={ isHero ? 'Search by Address / Txn Hash / Block / Token' : 'Search or ask…' }
+        value={ value }
+        onChange={ handleChange }
+        onFocus={ onFocus }
+        tabIndex={ readOnly ? -1 : 0 }
+        color={ foreground }
+        bg="transparent"
+        fontSize={{ base: '16px', lg: '14px' }}
+        _placeholder={{ color: isHero ? 'theme.text.secondary._light' : 'text.muted' }}
+        _focus={{ boxShadow: 'none', outline: 'none' }}
+        readOnly={ readOnly }
+        enterKeyHint="search"
+      />
+      { value && <ClearButton onClick={ onClear } visible color={ foreground } mr={ 2 }/> }
+      { isHero && (
+        <IconButton type="submit" aria-label="Submit search" variant="plain" boxSize={ isMobile ? '44px' : '36px' } minH={ 0 } mr={ isMobile ? '3px' : '7px' }>
+          <Center as="span" boxSize="36px" borderRadius="8px" bg="accent" color="onAccent">
+            <IconSvg name="search" aria-hidden boxSize={ 5 }/>
+          </Center>
+        </IconButton>
+      ) }
+      { !isMobile && !isHero && <Center as="kbd" boxSize={ 5 } mr={ 2 } color="text.muted" borderRadius="sm" borderWidth="1px">/</Center> }
     </chakra.form>
   );
 };

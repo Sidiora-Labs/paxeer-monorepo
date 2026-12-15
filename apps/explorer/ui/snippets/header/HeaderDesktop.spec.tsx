@@ -44,36 +44,13 @@ describe('desktop header', () => {
   });
 });
 
-it('wraps header groups when their content exceeds the row', function headerRowWrapsAtIntrinsicWidth() {
+it('aligns the branding and menu below the utility row', function headerRows() {
   const { container } = render(<HeaderDesktop/>);
   const row = container.querySelector('[data-label="header-row"]')!;
-  const classes = Array.from(row.classList);
-  const rules = Array.from(document.styleSheets).flatMap((sheet) => Array.from(sheet.cssRules))
-    .map((rule) => rule.cssText).filter((rule) => classes.some((name) => rule.includes(`.${ name }`)))
-    .join('').replace(/\s+/g, '');
-
-  expect(rules).toContain('flex-wrap:wrap');
-  expect(rules).not.toContain('flex-wrap:nowrap');
-  expect(Array.from(row.children).map((child) => child.getAttribute('data-label')))
-    .toEqual([ 'header-brand', 'header-menu', 'header-search', 'header-controls' ]);
-  for (const label of [ 'header-brand', 'header-menu', 'header-controls' ]) {
-    expect(marketStyleRules(row.querySelector(`[data-label="${ label }"]`)!)).toContain('flex-shrink:0');
-  }
-  expect(marketStyleRules(row.querySelector('[data-label="header-controls"]')!)).toContain('flex-wrap:nowrap');
-});
-
-it('lets search fill a second row and flex between desktop bounds', function headerSearchUsesTheAvailableWidthWithinBounds() {
-  const { container } = render(<HeaderDesktop/>);
-  const search = container.querySelector('[data-label="header-search"]')!;
-  const rules = marketStyleRules(search);
-
-  expect(window.getComputedStyle(search).flexGrow).toBe('1');
-  expect(window.getComputedStyle(search).flexShrink).toBe('1');
-  expect(window.getComputedStyle(search).flexBasis).toBe('100%');
-  expect(rules).toContain('order:1');
-  expect(rules).toContain('max-width:100%');
-  expect(rules).toContain('order:0');
-  expect(rules).toContain('flex:01var(--chakra-spacing-80)');
-  expect(rules).toContain('min-width:var(--chakra-spacing-62\\.5)');
-  expect(rules).toContain('max-width:var(--chakra-spacing-80)');
+  expect(Array.from(row.children).slice(0, 2).map(child => child.getAttribute('data-label'))).toEqual([ 'header-brand', 'header-menu' ]);
+  const utilities = container.querySelector('[data-label="utility-bar"]')!;
+  const search = utilities.querySelector('[data-label="header-search"]')!;
+  expect(utilities.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(marketStyleRules(search)).toContain('width:540px');
+  expect(marketStyleRules(search.querySelector('form')!)).toContain('height:38px');
 });

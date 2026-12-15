@@ -10,7 +10,7 @@ import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import GasInfoTooltip from 'ui/shared/gas/GasInfoTooltip';
 import GasPrice from 'ui/shared/gas/GasPrice';
-import TextSeparator from 'ui/shared/TextSeparator';
+import IconSvg from 'ui/shared/IconSvg';
 
 import GetGasButton from './GetGasButton';
 import TopBarCoinPrice from './TopBarCoinPrice';
@@ -54,15 +54,20 @@ const TopBarStats = ({ showGasInfo = true, noWrap = false }: { showGasInfo?: boo
   const secondarySymbol = config.chain.secondaryCoin.symbol;
   const hasNativeCoinPrice = Boolean(nativeSymbol) && !config.UI.nativeCoinPrice.isHidden;
   const hasSecondaryCoinPrice = Boolean(secondarySymbol);
-  const hasGasInfo = showGasInfo && data?.gas_prices && data.gas_prices.average !== null && config.features.gasTracker.isEnabled && !isMobile;
+  const gasTracker = config.features.gasTracker;
+  const average = data?.gas_prices?.average;
+  const gasPrice = noWrap && average?.price != null && gasTracker.isEnabled && gasTracker.units.includes('gwei') ?
+    `${ Number(average.price).toLocaleString(undefined, { maximumFractionDigits: 6 }) } Gwei` :
+    <GasPrice data={ average ?? null }/>;
+  const hasGasInfo = showGasInfo && data?.gas_prices && data.gas_prices.average !== null && config.features.gasTracker.isEnabled && (noWrap || !isMobile);
 
   return (
     <Flex
-      alignItems={ noWrap ? 'flex-start' : 'center' }
-      flexDirection={ noWrap ? 'column' : undefined }
+      alignItems="center"
+      fontSize="12.5px"
       fontWeight="medium"
       flexWrap={ noWrap ? 'nowrap' : 'wrap' }
-      columnGap={ 3 }
+      columnGap={ 4 }
       rowGap={ noWrap ? 0 : 1 }
     >
       { hasNativeCoinPrice && nativeSymbol && (
@@ -74,7 +79,7 @@ const TopBarStats = ({ showGasInfo = true, noWrap = false }: { showGasInfo?: boo
           isLoading={ isPlaceholderData }
         />
       ) }
-      { hasSecondaryCoinPrice && secondarySymbol && (
+      { hasSecondaryCoinPrice && (!noWrap || !isMobile) && secondarySymbol && (
         <TopBarCoinPrice
           noWrap={ noWrap }
           symbol={ secondarySymbol }
@@ -83,10 +88,10 @@ const TopBarStats = ({ showGasInfo = true, noWrap = false }: { showGasInfo?: boo
           isLoading={ isPlaceholderData }
         />
       ) }
-      { (hasNativeCoinPrice || hasSecondaryCoinPrice) && hasGasInfo && <TextSeparator/> }
       { hasGasInfo && (
         <>
-          <Skeleton loading={ isPlaceholderData } whiteSpace="pre-wrap">
+          <Skeleton loading={ isPlaceholderData } display="flex" alignItems="center" gap={ 1 } whiteSpace="nowrap">
+            <IconSvg name="gas" boxSize={ 4 } aria-hidden/>
             <chakra.span color="text.secondary">Gas: </chakra.span>
             <GasInfoTooltip
               data={ data }
@@ -94,11 +99,11 @@ const TopBarStats = ({ showGasInfo = true, noWrap = false }: { showGasInfo?: boo
               placement={ !data?.coin_price ? 'bottom-start' : undefined }
             >
               <Link color="accent">
-                <GasPrice data={ data.gas_prices?.average ?? null }/>
+                { gasPrice }
               </Link>
             </GasInfoTooltip>
           </Skeleton>
-          { !isPlaceholderData && <GetGasButton/> }
+          { !noWrap && !isPlaceholderData && <GetGasButton/> }
         </>
       ) }
     </Flex>

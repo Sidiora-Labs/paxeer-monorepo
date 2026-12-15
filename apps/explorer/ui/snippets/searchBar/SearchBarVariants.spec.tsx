@@ -29,7 +29,7 @@ import SearchBarInput from './SearchBarInput';
 import SearchBarMobile from './SearchBarMobile';
 
 const MARKETPLACE_CONFIG_PATH = getExternalAssetFilePath('NEXT_PUBLIC_MARKETPLACE_CONFIG_URL');
-const HERO_PLACEHOLDER = 'Search or ask: a transaction, address, block or token';
+const HERO_PLACEHOLDER = 'Search by Address / Txn Hash / Block / Token';
 const COMPACT_PLACEHOLDER = 'Search or ask…';
 const LABELS = [ 'TRANSACTIONS', 'ADDRESSES', 'BLOCKS', 'TOKENS', 'APPS' ];
 const RESULTS = [ searchFixture.token2, searchFixture.block1, searchFixture.address1, searchFixture.tx1, searchFixture.token1 ];
@@ -54,14 +54,10 @@ test('hero and compact render prompt variants', function heroAndCompactRenderPro
   const inputs = Array.from(container.querySelectorAll('input'));
   expect(inputs.map(input => input.placeholder)).toEqual([ HERO_PLACEHOLDER, COMPACT_PLACEHOLDER ]);
   expect(inputs.map(input => input.getAttribute('aria-label'))).toEqual([ 'Search', 'Search' ]);
-  expect(window.getComputedStyle(inputs[0]).height).toBe('auto');
-  expect(window.getComputedStyle(inputs[0]).minHeight).toBe('calc(var(--chakra-spacing-12) + var(--chakra-spacing-1))');
-  expect(window.getComputedStyle(inputs[0].closest('form')!).width).toBe('calc(var(--chakra-spacing-80) * 2)');
-  expect(window.getComputedStyle(inputs[1].closest('form')!).width).toBe('var(--chakra-spacing-80)');
-  expect(window.getComputedStyle(inputs[1]).borderRadius).toBe('var(--chakra-radii-pill)');
-  expect(window.getComputedStyle(inputs[0]).borderWidth).toBe('var(--chakra-border-widths-1)');
-  expect(window.getComputedStyle(inputs[1]).borderWidth).toBe('var(--chakra-border-widths-1)');
-  expect(container.textContent).toMatch(/Ctrl K|⌘K/);
+  expect(inputs.map(input => window.getComputedStyle(input.form!).height)).toEqual([ '52px', '38px' ]);
+  expect(inputs.map(input => window.getComputedStyle(input.form!).borderRadius)).toEqual([ '8px', '8px' ]);
+  expect(inputs.map(input => window.getComputedStyle(input.form!).borderWidth)).toEqual([ '1px', '1px' ]);
+  expect(container.querySelector('kbd')?.textContent).toBe('/');
 });
 
 test('explicit compact and hero render in both modes', async function explicitCompactAndHeroRenderInBothModes(): Promise<void> {
@@ -74,14 +70,10 @@ test('explicit compact and hero render in both modes', async function explicitCo
     const inputs = Array.from(container.querySelectorAll('input'));
     expect(inputs.map(input => input.placeholder)).toEqual([ HERO_PLACEHOLDER, COMPACT_PLACEHOLDER ]);
     expect(inputs.map(input => input.getAttribute('aria-label'))).toEqual([ 'Search', 'Search or ask' ]);
-    expect(inputs.map(input => window.getComputedStyle(input).height)).toEqual([ 'auto', 'auto' ]);
-    expect(inputs.map(input => window.getComputedStyle(input).minHeight))
-      .toEqual([ 'calc(var(--chakra-spacing-12) + var(--chakra-spacing-1))', 'var(--chakra-sizes-9)' ]);
-    expect(inputs.map(input => window.getComputedStyle(input.closest('form')!).width))
-      .toEqual([ 'calc(var(--chakra-spacing-80) * 2)', 'var(--chakra-spacing-80)' ]);
-    expect(inputs.map(input => window.getComputedStyle(input).borderRadius)).toEqual([ 'var(--chakra-radii-control)', 'var(--chakra-radii-pill)' ]);
-    expect(inputs.map(input => window.getComputedStyle(input).borderWidth)).toEqual([ 'var(--chakra-border-widths-1)', 'var(--chakra-border-widths-1)' ]);
-    expect(container.querySelectorAll('kbd')).toHaveLength(2);
+    expect(inputs.map(input => window.getComputedStyle(input.form!).height)).toEqual([ '52px', '38px' ]);
+    expect(inputs.map(input => window.getComputedStyle(input.form!).borderRadius)).toEqual([ '8px', '8px' ]);
+    expect(inputs.map(input => window.getComputedStyle(input.form!).borderWidth)).toEqual([ '1px', '1px' ]);
+    expect(container.querySelectorAll('kbd')).toHaveLength(1);
     unmount();
   }
 });

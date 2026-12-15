@@ -7,6 +7,7 @@ import * as cookies from 'lib/cookies';
 import useIsMobile from 'lib/hooks/useIsMobile';
 import useProvider from 'lib/web3/useProvider';
 import RewardsButton from 'ui/rewards/RewardsButton';
+import { frameColumn } from 'ui/shared/layout/utils';
 import NetworkAddToWallet from 'ui/shared/NetworkAddToWallet';
 import RollupStageBadge from 'ui/snippets/navigation/RollupStageBadge';
 import TestnetBadge from 'ui/snippets/navigation/TestnetBadge';
@@ -17,12 +18,13 @@ import NetworkMenu from './NetworkMenu';
 import Settings from './settings/Settings';
 import TopBarStats from './TopBarStats';
 
-const TopBar = () => {
+const TopBar = ({ isHome, inMenu, children }: React.PropsWithChildren<{ isHome?: boolean; inMenu?: boolean }>) => {
   const hideAddToWalletButtonCookie = cookies.get(cookies.NAMES.HIDE_ADD_TO_WALLET_BUTTON, useAppContext().cookies);
   const [ isAddChainButtonVisible, setIsAddChainButtonVisible ] = React.useState(hideAddToWalletButtonCookie !== 'topbar');
 
   const web3 = useProvider();
   const isMobile = useIsMobile();
+  const stripHeight = isHome ? '46px' : '54px';
 
   const hasAddChainButton = Boolean(
     isAddChainButtonVisible &&
@@ -34,31 +36,39 @@ const TopBar = () => {
     !isMobile,
   );
   const hasDeFiDropdown = Boolean(config.features.deFiDropdown.isEnabled);
-  const hasNetworkMenu = Boolean(config.UI.featuredNetworks.items || config.features.multichain.isEnabled);
   const handleAddSuccess = React.useCallback(() => {
     cookies.set(cookies.NAMES.HIDE_ADD_TO_WALLET_BUTTON, 'topbar', { expires: 3 * 365 });
     setIsAddChainButtonVisible(false);
   }, [ ]);
 
   return (
-    <HStack data-label="header-utilities" gap={ 2 } flexShrink={ 0 } flexWrap={{ base: 'wrap', lg: 'nowrap' }} minW={ 0 } maxW="100%">
-      { !config.features.multichain.isEnabled && (
-        <Box flexShrink={{ base: 1, lg: 0 }} minW={ 0 } maxW="100%">
-          <TopBarStats showGasInfo={ false } noWrap={ !isMobile }/>
+    <Box data-label="utility-bar" h={ inMenu ? 'auto' : stripHeight } borderBottomWidth={ inMenu ? 0 : '1px' } borderColor="hairline">
+      <HStack
+        { ...(!inMenu && frameColumn) }
+        data-label="header-utilities"
+        gap={ 2 }
+        h="full"
+        flexWrap={ inMenu ? 'wrap' : 'nowrap' }
+        pb={ inMenu ? 4 : 0 }
+      >
+        <Box mr="auto" minW={ 0 } flexShrink={ 0 } w={ inMenu ? 'full' : undefined } maxW="100%" overflowX="auto">
+          { !config.features.multichain.isEnabled && <TopBarStats noWrap/> }
         </Box>
-      ) }
-      <Settings>
-        <HStack flexWrap="wrap" gap={ 3 }>
-          <TestnetBadge/>
-          <RollupStageBadge/>
-          { hasNetworkMenu && <NetworkMenu/> }
-          { hasAddChainButton && <NetworkAddToWallet source="Top bar" onAddSuccess={ handleAddSuccess }/> }
-          { hasDeFiDropdown && <DeFiDropdown/> }
-          { config.features.rewards.isEnabled && <RewardsButton size="sm"/> }
-        </HStack>
-      </Settings>
-      <ColorModeToggle/>
-    </HStack>
+        { children && <Box data-label="header-search" w="540px" minW={ 0 } flexShrink={ 1 }>{ children }</Box> }
+        { inMenu && <ColorModeToggle/> }
+        <Settings>
+          <HStack flexWrap="wrap" gap={ 3 }>
+            <TestnetBadge/>
+            <RollupStageBadge/>
+            { hasAddChainButton && <NetworkAddToWallet source="Top bar" onAddSuccess={ handleAddSuccess }/> }
+            { hasDeFiDropdown && <DeFiDropdown/> }
+            { config.features.rewards.isEnabled && <RewardsButton size="sm"/> }
+          </HStack>
+        </Settings>
+        { !inMenu && <ColorModeToggle/> }
+        <NetworkMenu/>
+      </HStack>
+    </Box>
   );
 };
 

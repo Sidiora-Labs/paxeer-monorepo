@@ -20,7 +20,7 @@ const Content = ({ children, className }: Props) => {
       minW={ 0 }
       maxW={ `${ CONTENT_MAX_WIDTH }px` }
       mx="auto"
-      bgColor="bg.primary"
+      bgColor="canvas"
       flexGrow={ 1 }
     >
       { children }

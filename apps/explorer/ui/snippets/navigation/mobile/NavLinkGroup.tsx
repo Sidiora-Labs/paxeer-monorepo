@@ -26,7 +26,7 @@ const NavLinkGroup = ({ item, groupName, onNavLinkClick }: Props) => {
         <chakra.summary
           onClick={ handleSummaryClick }
           cursor="pointer"
-          py={ 3 }
+          h="44px" lineHeight="44px"
           px={ 2 }
           borderRadius="control"
           color={ item.isActive ? 'accent' : 'text.primary' }
@@ -35,7 +35,7 @@ const NavLinkGroup = ({ item, groupName, onNavLinkClick }: Props) => {
         >
           { item.text }
         </chakra.summary>
-        <chakra.ul py={ 2 }>
+        <chakra.ul>
           { item.subItems.flat().map((link) => <NavLink key={ link.text } item={ link } onClick={ onNavLinkClick }/>) }
         </chakra.ul>
       </chakra.details>

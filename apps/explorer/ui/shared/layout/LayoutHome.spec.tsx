@@ -48,10 +48,10 @@ describe('LayoutHome', () => {
       .toEqual([ 'desktop-header', 'footer-top' ]);
   });
 
-  it('keeps the compact header search available on the home page', () => {
+  it('omits both header search fields on the home page', () => {
     const { container } = render(<LayoutHome><div>home page</div></LayoutHome>);
 
-    expect(container.querySelector('[data-label="header-search"] input')).toBeTruthy();
-    expect(container.querySelector('[data-label="content-search"]')).toBeNull();
+    expect(container.querySelector('[data-label="header-search"] input')).toBeNull();
+    expect(container.querySelector('header form[role="search"]')).toBeNull();
   });
 });

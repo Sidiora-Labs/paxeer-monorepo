@@ -6,6 +6,7 @@ import React from 'react';
 import { route } from 'nextjs-routes';
 
 import config from 'configs/app';
+import useIsMobile from 'lib/hooks/useIsMobile';
 import * as mixpanel from 'lib/mixpanel/index';
 import { getRecentSearchKeywords, saveToRecentKeywords } from 'lib/recentSearchKeywords';
 import { Button } from 'toolkit/chakra/button';
@@ -17,8 +18,8 @@ import SearchBarBackdrop from './SearchBarBackdrop';
 import SearchBarInput from './SearchBarInput';
 import SearchBarRecentKeywords from './SearchBarRecentKeywords';
 import SearchBarSuggest from './SearchBarSuggest/SearchBarSuggest';
+import type { Filter } from './SearchFilter';
 import { useSearchAssistant } from './useSearchQuery';
-import useSearchShortcut from './useSearchShortcut';
 import useSearchWithClusters from './useSearchWithClusters';
 import { getSearchRedirectRoute, useSearchRedirect, useSearchRequestGuard } from './utils';
 
@@ -28,9 +29,12 @@ type Props = {
   isHeroBanner?: boolean;
   compact?: boolean;
   category?: Category;
+  onGoToSearchResults?: (term: string) => void;
 };
 
-const SearchBarDesktop = ({ isHeroBanner, category, compact }: Props) => {
+const SearchBarDesktop = ({ isHeroBanner, category, compact, onGoToSearchResults }: Props) => {
+  const [ selectedFilter, setFilter ] = React.useState<Filter>('all');
+  const filter = useIsMobile() ? 'all' : selectedFilter;
   const inputRef = React.useRef<HTMLFormElement>(null);
   const panelId = React.useId();
   const anchorName = `--search-${ panelId.replace(/[^\w-]/g, '') }`;
@@ -75,9 +79,14 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact }: Props) => {
         'Result URL': url,
       });
       saveToRecentKeywords(searchTerm);
-      router.push(resultRoute, undefined, { shallow: resultRoute.pathname === '/search-results' });
+      if (onGoToSearchResults && resultRoute.pathname === '/search-results') {
+        onGoToSearchResults(searchTerm);
+        onClose();
+      } else {
+        router.push(resultRoute, undefined, { shallow: resultRoute.pathname === '/search-results' });
+      }
     }
-  }, [ searchTerm, router, resolveSearchRoute, searchGuard ]);
+  }, [ searchTerm, router, resolveSearchRoute, searchGuard, onGoToSearchResults, onClose ]);
 
   const handleSubmit = React.useCallback((event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -98,12 +107,11 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact }: Props) => {
     onOpen();
   }, [ onOpen ]);
 
-  const focusSearch = React.useCallback(() => {
+  const handleFilterChange = React.useCallback((value: Filter) => {
+    setFilter(value);
     inputRef.current?.querySelector('input')?.focus();
     onOpen();
   }, [ onOpen ]);
-
-  useSearchShortcut(inputRef, focusSearch);
 
   const handleDismiss = React.useCallback(() => {
     searchGuard.discard();
@@ -149,6 +157,8 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact }: Props) => {
     <>
       <SearchBarInput
         ref={ inputRef }
+        filter={ filter }
+        onFilterChange={ isHeroBanner && !category ? handleFilterChange : undefined }
         onChange={ handleTermChange }
         onSubmit={ handleSubmit }
         onFocus={ handleFocus }
@@ -199,8 +209,9 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact }: Props) => {
               searchTerm={ debouncedSearchTerm }
               onItemClick={ handleItemClick }
               zetaChainCCTXQuery={ zetaChainCCTXQuery }
-              externalSearchItem={ externalSearchItem }
+              externalSearchItem={ filter === 'all' ? externalSearchItem : null }
               category={ category }
+              filter={ filter }
             />
           ) }
         </Box>

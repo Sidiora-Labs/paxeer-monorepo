@@ -46,6 +46,6 @@ describe('TopBarStats', () => {
 
     await screen.findByText('$0.001997');
 
-    expect(screen.getAllByText('|')).toHaveLength(1);
+    expect(screen.queryByText('|')).toBeNull();
   });
 });

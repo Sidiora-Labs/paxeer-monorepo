@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import dotenv from 'dotenv';
-import React, { type ComponentProps } from 'react';
+import type { ComponentProps } from 'react';
 
 import { expect, test, vi } from 'vitest';
 
@@ -44,7 +44,7 @@ function responsiveDisplay(element: HTMLElement) {
   return display;
 }
 
-async function searchResultsRoutesKeepOneHeaderAndLiveSearch() {
+test('searchResultsRoutesKeepOneHeaderAndLiveSearch', async() => {
   const originalEnvs = window.__envs;
   const originalReact = Object.getOwnPropertyDescriptor(globalThis, 'React');
   const originalLocation = window.location.href;
@@ -95,7 +95,7 @@ async function searchResultsRoutesKeepOneHeaderAndLiveSearch() {
       await import('./testWrapper');
       const React = await import('react');
       Object.defineProperty(globalThis, 'React', { configurable: true, value: React });
-      const { render, cleanup, fireEvent, getRoles, screen, waitFor, within } = await import('@testing-library/react');
+      const { render, cleanup, fireEvent, screen, waitFor, within } = await import('@testing-library/react');
       const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
       const { GrowthBookProvider } = await import('@growthbook/growthbook-react');
       const { 'default': App } = await import('next/app');
@@ -189,22 +189,13 @@ async function searchResultsRoutesKeepOneHeaderAndLiveSearch() {
           expect(responsiveDisplay(mobile)).toBe(width >= 1024 ? 'none' : 'block');
           expect(within(desktop).getByLabelText('Main navigation')).toBeTruthy();
           expect(within(desktop).getByLabelText('Link to main page')).toBeTruthy();
-          expect(desktop.querySelector('[data-label="header-brand"]')?.textContent).toContain(config.chain.name);
+          expect(desktop.querySelector('[data-label="header-brand"] a')?.getAttribute('href')).toBe('/');
           expect(within(desktop).getByLabelText('User settings')).toBeTruthy();
-          expect(within(desktop).getByText('Log in').closest('button')).toBeTruthy();
+          expect(within(desktop).getByText('Sign In').closest('button')).toBeTruthy();
           const term = `headerregression${ multichain ? 'multi' : 'single' }${ width }`;
-          if (width >= 1024) {
-            const input = within(desktop).getByLabelText('Search', { selector: 'input' });
-            fireEvent.change(input, { target: { value: term } });
-            fireEvent.submit(input.closest('form')!);
-          } else {
-            fireEvent.click(within(mobile).getByRole('button', { name: 'Search' }));
-            const search = await screen.findByRole('dialog', { name: 'Search' }, { timeout: 15_000 });
-            const input = within(search).getByLabelText('Search', { selector: 'input' });
-            fireEvent.change(input, { target: { value: term } });
-            fireEvent.submit(input.closest('form')!);
-            await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Search' })).toBeNull(), { timeout: 15_000 });
-          }
+          const input = within(width >= 1024 ? desktop : mobile).getByLabelText('Search', { selector: 'input' });
+          fireEvent.change(input, { target: { value: term } });
+          fireEvent.submit(input.closest('form')!);
           await waitFor(() => expect(router.query.q).toBe(term), { timeout: 15_000 });
           desktop = mounted.container.querySelector<HTMLElement>('[data-label="desktop-header"]')!;
           expect(new URLSearchParams(window.location.search).get('q')).toBe(term);
@@ -214,8 +205,7 @@ async function searchResultsRoutesKeepOneHeaderAndLiveSearch() {
               (multichain ? String(query.queryKey[0]).startsWith('multichainAggregator:search_') : query.queryKey[0] === 'general:search') &&
               query.queryKey.some(part => typeof part === 'object' && part !== null && 'q' in part && part.q === term),
             );
-            expect(searches, `Search query keys for ${ term }: ${ JSON.stringify(searches.map(query => query.queryKey)) }`)
-              .toHaveLength(multichain ? 7 : 1);
+            expect(searches).toHaveLength(multichain ? 7 : 1);
             searches.forEach(query => expect(query.state.status).toBe('success'));
           }, { timeout: 15_000 });
           if (multichain) {
@@ -224,11 +214,7 @@ async function searchResultsRoutesKeepOneHeaderAndLiveSearch() {
             const filters = width >= 1024 ? screen.getByRole('tablist') : screen.getByRole('tabpanel', { name: 'Tokens (ERC-20)' });
             const chainSelect = await waitFor(() => {
               const triggers = within(filters).queryAllByRole('combobox', { name: 'Chain' });
-              const roles = Object.fromEntries(Object.entries(getRoles(filters)).map(([ role, elements ]) => [
-                role,
-                elements.map(element => ({ label: element.getAttribute('aria-label'), text: element.textContent })),
-              ]));
-              expect(triggers, `Chain select roles inside filters: ${ JSON.stringify(roles) }`).toHaveLength(1);
+              expect(triggers).toHaveLength(1);
               return triggers[0];
             }, { timeout: 15_000 });
             fireEvent.click(chainSelect);
@@ -249,7 +235,7 @@ async function searchResultsRoutesKeepOneHeaderAndLiveSearch() {
           if (width < 1024) {
             fireEvent.click(within(mobile).getByRole('button', { name: 'Menu button' }));
             const navigation = await screen.findByRole('navigation', { name: 'Mobile navigation' }, { timeout: 15_000 });
-            const explore = within(navigation).getByText('Explore', { selector: 'summary' });
+            const explore = within(navigation).getByText('Blockchain', { selector: 'summary' });
             const explorePanel = explore.parentElement as HTMLDetailsElement;
             expect(explorePanel.open).toBe(false);
             fireEvent.click(explore);
@@ -284,6 +270,4 @@ async function searchResultsRoutesKeepOneHeaderAndLiveSearch() {
     });
     fetchMock.enableMocks();
   }
-}
-
-test(searchResultsRoutesKeepOneHeaderAndLiveSearch.name, searchResultsRoutesKeepOneHeaderAndLiveSearch, 120_000);
+}, 120_000);

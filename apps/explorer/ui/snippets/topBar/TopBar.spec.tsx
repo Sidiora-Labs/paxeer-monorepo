@@ -33,12 +33,9 @@ describe('top bar', () => {
     const bar = container.querySelector('[data-label="header-utilities"]');
 
     expect(bar).toBeTruthy();
-    expect(marketStyleRules(bar!)).toContain('flex-wrap:wrap');
-    expect(marketStyleRules(bar!)).toContain('flex-wrap:nowrap');
-    expect(marketStyleRules(bar!)).toContain('max-width:100%');
-    expect(marketStyleRules(bar!)).toContain('flex-shrink:0');
-    expect(Array.from(bar?.querySelectorAll('[data-label]') ?? []).map((element) => element.getAttribute('data-label')))
-      .toEqual([]);
+    expect(marketStyleRules(bar!)).toContain('gap:var(--chakra-spacing-2)');
+    expect(Array.from(bar!.querySelectorAll('button[aria-label]')).map(element => element.getAttribute('aria-label')))
+      .toEqual([ 'User settings', expect.stringMatching(/^Switch to/), 'Network menu' ]);
     expect(bar?.querySelector('button[aria-label="User settings"]')).toBeTruthy();
   });
 

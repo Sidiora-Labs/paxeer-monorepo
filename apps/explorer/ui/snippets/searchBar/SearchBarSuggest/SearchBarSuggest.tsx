@@ -22,12 +22,14 @@ import ExternalSearchItem from 'ui/shared/search/ExternalSearchItem';
 import type { ApiCategory, Category, ItemsCategoriesMap } from 'ui/shared/search/utils';
 import { getItemCategory, searchCategories } from 'ui/shared/search/utils';
 
+import type { Filter } from '../SearchFilter';
 import type { useSearchAssistant } from '../useSearchQuery';
 import SearchBarSuggestApp from './SearchBarSuggestApp';
 import SearchBarSuggestBlockCountdown from './SearchBarSuggestBlockCountdown';
 import SearchBarSuggestItem from './SearchBarSuggestItem';
 import SearchBarSuggestZetaChainCCTX from './SearchBarSuggestZetaChainCCTX';
 
+const FILTER_LABELS: Partial<Record<Filter, string>> = { metadata_tag: 'NAME TAGS', public_tag: 'LABELS' };
 const TABS_HEIGHT = 52;
 const PROMPT_ORDER: Array<Category> = [ 'transaction', 'address', 'block', 'token', 'app' ];
 const PROMPT_CATEGORY: Partial<Record<Category, ApiCategory>> = {
@@ -45,9 +47,10 @@ interface Props {
   searchTerm: string;
   onItemClick: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   category?: Category;
+  filter?: Filter;
 }
 
-const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searchTerm, onItemClick, category, assistant }: Props) => {
+const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searchTerm, onItemClick, category, filter = 'all', assistant }: Props) => {
   const isMobile = useIsMobile();
 
   const scrollContainerRef = React.useRef<HTMLDivElement>(null);
@@ -111,7 +114,11 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
 
     query.data?.forEach(item => {
       const itemCategory = getItemCategory(item) as ApiCategory;
-      const cat = category ? itemCategory : PROMPT_CATEGORY[itemCategory] ?? itemCategory;
+      if (filter === 'metadata_tag' && item.type !== 'metadata_tag') return;
+      if (filter === 'address' && item.type !== 'address' && item.type !== 'contract') return;
+      if (filter === 'public_tag' && item.type !== 'label') return;
+      if (filter === 'token' && item.type !== 'token') return;
+      const cat = category || filter === 'public_tag' ? itemCategory : PROMPT_CATEGORY[itemCategory] ?? itemCategory;
       if (cat) {
         if (cat in map) {
           map[cat]?.push(item);
@@ -121,15 +128,15 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
       }
     });
 
-    if (marketplaceApps.displayedApps.length) {
+    if (filter === 'all' && marketplaceApps.displayedApps.length) {
       map.app = marketplaceApps.displayedApps;
     }
 
-    if (zetaChainCCTXQuery.data?.items.length) {
+    if (filter === 'all' && zetaChainCCTXQuery.data?.items.length) {
       map.zetaChainCCTX = zetaChainCCTXQuery.data.items;
     }
 
-    if (Object.keys(map).length > 0 && !map.block && regexp.BLOCK_HEIGHT.test(searchTerm) && !multichainConfig()) {
+    if (filter === 'all' && Object.keys(map).length > 0 && !map.block && regexp.BLOCK_HEIGHT.test(searchTerm) && !multichainConfig()) {
       map['block'] = [ {
         type: 'block',
         block_type: 'block',
@@ -140,7 +147,7 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
     }
 
     return map;
-  }, [ query.data, marketplaceApps.displayedApps, searchTerm, zetaChainCCTXQuery.data?.items, category ]);
+  }, [ query.data, marketplaceApps.displayedApps, searchTerm, zetaChainCCTXQuery.data?.items, category, filter ]);
 
   React.useEffect(() => {
     const resultCategories = visibleCategories.filter(cat => itemsGroups[cat.id]);
@@ -191,7 +198,7 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
     const resultCategories = visibleCategories.filter(cat => itemsGroups[cat.id]);
 
     if (resultCategories.length === 0 && !externalSearchItem) {
-      if (regexp.BLOCK_HEIGHT.test(searchTerm)) {
+      if (filter === 'all' && regexp.BLOCK_HEIGHT.test(searchTerm)) {
         return (
           <SearchBarSuggestBlockCountdown
             blockHeight={ searchTerm }
@@ -257,7 +264,7 @@ const SearchBarSuggest = ({ query, zetaChainCCTXQuery, externalSearchItem, searc
                   } }
                   data-id={ cat.id }
                 >
-                  { cat.title }
+                  { FILTER_LABELS[filter] ?? cat.title }
                 </Text>
                 { cat.id !== 'app' && cat.id !== 'zetaChainCCTX' && itemsGroups[cat.id]?.map((item, index) => (
                   <SearchBarSuggestItem

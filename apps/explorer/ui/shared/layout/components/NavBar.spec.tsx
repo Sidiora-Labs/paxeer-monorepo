@@ -46,7 +46,7 @@ describe('NavBar', () => {
 
     expect(header).toBeTruthy();
     expect(header.querySelector('[data-label="header-brand"]')).toBeTruthy();
-    expect(header.querySelector('[data-label="utility-bar"]')).toBeNull();
+    expect(header.querySelector('[data-label="utility-bar"]')).toBeTruthy();
     expect(header.querySelector('[data-label="header-utilities"]')).toBeTruthy();
   });
 });

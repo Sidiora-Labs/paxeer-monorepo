@@ -1,10 +1,9 @@
 import { Box, Flex, VStack } from '@chakra-ui/react';
 import React from 'react';
 
-import useNavItems from 'lib/hooks/useNavItems';
+import useNavItems, { isGroupItem } from 'lib/hooks/useNavItems';
 import useIsAuth from 'ui/snippets/auth/useIsAuth';
 import TopBar from 'ui/snippets/topBar/TopBar';
-import UserProfileDesktop from 'ui/snippets/user/UserProfileDesktop';
 
 import NavLink from '../horizontal/NavLink';
 import NavigationPromoBanner from '../promoBanner/NavigationPromoBanner';
@@ -17,14 +16,15 @@ interface Props {
 }
 
 const NavigationMobile = ({ onNavLinkClick, isMarketplaceAppPage }: Props) => {
-  const { shellNavItems, accountNavItems } = useNavItems();
+  const { mainNavItems, shellNavItems, accountNavItems } = useNavItems();
   const groupName = React.useId();
   const isAuth = useIsAuth();
 
   return (
-    <Flex flexDirection="column" flexGrow={ 1 } gap={ 4 } mt={ 4 }>
+    <Flex flexDirection="column" flexGrow={ 1 } gap={ 4 }>
       <Box as="nav" aria-label="Mobile navigation">
-        <VStack as="ul" gap={ 1 } alignItems="stretch">
+        <VStack as="ul" gap={ 0 } alignItems="stretch">
+          { !isGroupItem(mainNavItems[0]) && <NavLink item={ mainNavItems[0] } home onClick={ onNavLinkClick }/> }
           { shellNavItems.map((item) => (
             <NavLinkGroup
               key={ item.text }
@@ -43,17 +43,14 @@ const NavigationMobile = ({ onNavLinkClick, isMarketplaceAppPage }: Props) => {
           borderTopWidth="var(--chakra-border-widths-1)"
           borderColor="hairline"
         >
-          <VStack as="ul" gap={ 1 } alignItems="stretch">
+          <VStack as="ul" gap={ 0 } alignItems="stretch">
             <NavLinkRewards onClick={ onNavLinkClick } isCollapsed={ false }/>
             { accountNavItems.map((item) => <NavLink key={ item.text } item={ item } onClick={ onNavLinkClick }/>) }
           </VStack>
         </Box>
       ) }
-      <Flex align="center" gap={ 3 } flexWrap="wrap">
-        <TopBar/>
-        <UserProfileDesktop buttonSize="sm"/>
-      </Flex>
       <NavigationPromoBanner isCollapsed={ isMarketplaceAppPage ? false : undefined }/>
+      <TopBar inMenu/>
     </Flex>
   );
 };

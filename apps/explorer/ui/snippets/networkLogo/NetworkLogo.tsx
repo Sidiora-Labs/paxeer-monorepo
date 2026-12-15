@@ -6,6 +6,7 @@ import { route } from 'nextjs-routes';
 import config from 'configs/app';
 import { useColorModeValue } from 'toolkit/chakra/color-mode';
 import { Image } from 'toolkit/chakra/image';
+import { Link } from 'toolkit/chakra/link';
 import IconSvg from 'ui/shared/IconSvg';
 
 import { INVERT_FILTER } from './consts';
@@ -14,8 +15,8 @@ const LogoFallback = () => {
   return (
     <IconSvg
       name="networks/logo-placeholder"
-      width="var(--chakra-spacing-30)"
-      height="var(--chakra-spacing-6)"
+      width="144px"
+      height="28px"
       color="accent"
       aria-label="Network logo placeholder"
     />
@@ -31,7 +32,7 @@ const NetworkLogo = ({ className }: Props) => {
   const logoSrc = useColorModeValue(config.UI.navigation.logo.default, config.UI.navigation.logo.dark || config.UI.navigation.logo.default);
 
   return (
-    <chakra.a
+    <Link
       className={ className }
       href={ route({ pathname: '/' }) }
       aria-label="Link to main page"
@@ -41,8 +42,8 @@ const NetworkLogo = ({ className }: Props) => {
       flexShrink={ 1 }
     >
       <Image
-        h="var(--chakra-spacing-6)"
-        w="var(--chakra-spacing-30)"
+        h="28px"
+        w="144px"
         src={ logoSrc }
         alt={ `${ config.chain.name } network logo` }
         fallback={ <LogoFallback/> }
@@ -50,7 +51,7 @@ const NetworkLogo = ({ className }: Props) => {
         objectFit="contain"
         objectPosition="left"
       />
-    </chakra.a>
+    </Link>
   );
 };
 

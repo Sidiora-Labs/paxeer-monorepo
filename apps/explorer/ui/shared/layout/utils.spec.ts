@@ -12,8 +12,8 @@ vi.hoisted(() => {
 import { CONTENT_MAX_WIDTH } from './utils';
 
 describe('CONTENT_MAX_WIDTH', () => {
-  it('centres the content in a 1280 pixel container under the horizontal navigation', () => {
-    expect(CONTENT_MAX_WIDTH).toBe(1_280);
+  it('centres the content in a 1360 pixel container under the horizontal navigation', () => {
+    expect(CONTENT_MAX_WIDTH).toBe(1_360);
   });
 
   it('keeps the same container when vertical navigation is requested', async() => {
@@ -22,6 +22,6 @@ describe('CONTENT_MAX_WIDTH', () => {
 
     const utils = await import('./utils');
 
-    expect(utils.CONTENT_MAX_WIDTH).toBe(1_280);
+    expect(utils.CONTENT_MAX_WIDTH).toBe(1_360);
   });
 });

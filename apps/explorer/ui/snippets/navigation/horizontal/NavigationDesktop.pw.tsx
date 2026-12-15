@@ -36,7 +36,7 @@ testWithAuth('base view +@dark-mode', async({ render, mockApiResponse, mockEnvs,
   ]);
 
   const component = await render(<NavigationDesktop/>, { hooksConfig });
-  await component.getByRole('button', { name: 'Explore' }).click();
+  await component.getByRole('button', { name: 'Blockchain' }).click();
   await expect(page.getByText('Blocks')).toBeVisible();
   await expect(page).toHaveScreenshot({ clip: { x: 0, y: 0, width: 1500, height: 450 } });
 });
@@ -59,7 +59,7 @@ test('with grouped items +@dark-mode', async({ render, mockEnvs, page }) => {
   ]);
 
   const component = await render(<NavigationDesktop/>, { hooksConfig });
-  await component.getByRole('button', { name: 'Explore' }).click();
+  await component.getByRole('button', { name: 'Blockchain' }).click();
   await expect(page.getByText('Blocks')).toBeVisible();
   await expect(page).toHaveScreenshot({ clip: { x: 0, y: 0, width: 1500, height: 450 } });
 });
