@@ -1,0 +1,307 @@
+{
+ "method": "GET",
+ "path": "/metadata/batch?addresses=<11 token addresses, comma separated>",
+ "status": 200,
+ "body": {
+  "0x10106372999aca106d8c0c4d191e0f8a9cf04b87": {
+   "token_address": "0x10106372999aca106d8c0c4d191e0f8a9cf04b87",
+   "pool_address": "0xf75c73290060c73a321e7ec6b18c070fcf02fb55",
+   "name": "PAXCAT",
+   "symbol": "PAXCAT",
+   "decimals": 6,
+   "total_supply": "1000000000",
+   "creator": "0x1f116082950b84983af2516bbb18de517a1b1433",
+   "description": "MEET PAXCAT!\nA new cat-themed crypto project is ready to make its mark!\nPowered by community spirit, driven by big dreams, and built for an exciting journey.\n\ud83d\udc8e One vision. One community. One PAXCAT!\n\ud83d\udc3e Join the PAXCAT movement!",
+   "socials": {
+    "website": null,
+    "twitter": null,
+    "telegram": null,
+    "discord": null
+   },
+   "tags": [],
+   "images": {
+    "logo": "https://gateway-next-3e4a8715.up.railway.app/logo/0x10106372999aca106d8c0c4d191e0f8a9cf04b87.png",
+    "banner": null
+   },
+   "created_at": null,
+   "updated_at": 1797292965549
+  },
+  "0x2790de0bd1a604b7eff8417147189e43d80cb1ab": {
+   "token_address": "0x2790de0bd1a604b7eff8417147189e43d80cb1ab",
+   "pool_address": "0xc139f8c89faed458c7bbe1ea3e26e7c06e3ef73f",
+   "name": "test",
+   "symbol": "test",
+   "decimals": 6,
+   "total_supply": "1000000000",
+   "creator": "0x915f724484a94257e6ff152f7aea028cc3299e34",
+   "description": null,
+   "socials": {
+    "website": null,
+    "twitter": null,
+    "telegram": null,
+    "discord": null
+   },
+   "tags": [],
+   "images": {
+    "logo": null,
+    "banner": null
+   },
+   "created_at": null,
+   "updated_at": null
+  },
+  "0x3d396c5fdba2486d0842913705bf05789a69299c": {
+   "token_address": "0x3d396c5fdba2486d0842913705bf05789a69299c",
+   "pool_address": "0x536313778067ea45a255880fbd5aa4c5d31dc7ea",
+   "name": "Pepe",
+   "symbol": "PEPE",
+   "decimals": 6,
+   "total_supply": "1000000000",
+   "creator": "0x0395133000863775cca1aafdb1dc5eff0bcb0e7a",
+   "description": "The meme of all memes, Pepe! This time on Paxeer X Network! This is a community token with all fees distributed to holders! So HODL!!",
+   "socials": {
+    "website": null,
+    "twitter": null,
+    "telegram": null,
+    "discord": null
+   },
+   "tags": [],
+   "images": {
+    "logo": "https://gateway-next-3e4a8715.up.railway.app/logo/0x3d396c5fdba2486d0842913705bf05789a69299c.png",
+    "banner": null
+   },
+   "created_at": null,
+   "updated_at": 1797285105552
+  },
+  "0x4b0a1688fe087ff5e8f261e64897302d42a8d48c": {
+   "token_address": "0x4b0a1688fe087ff5e8f261e64897302d42a8d48c",
+   "pool_address": "0x59b1d33e7062b43ce3e27c379e9abd15590a9aaf",
+   "name": "PAXDOGE",
+   "symbol": "PAXDOGE",
+   "decimals": 6,
+   "total_supply": "1000000000",
+   "creator": "0x234387ecf5371d60901b16476e4f30cdd8049b28",
+   "description": "Introducing PAXDOGE!\nA new meme coin with big dreams and a strong community.\nBuilt for fun, powered by the community, and ready for the journey!\n\ud83d\udd25 One community. One mission. To the moon!",
+   "socials": {
+    "website": null,
+    "twitter": null,
+    "telegram": null,
+    "discord": null
+   },
+   "tags": [],
+   "images": {
+    "logo": "https://gateway-next-3e4a8715.up.railway.app/logo/0x4b0a1688fe087ff5e8f261e64897302d42a8d48c.png",
+    "banner": null
+   },
+   "created_at": null,
+   "updated_at": 1797291895559
+  },
+  "0x4b77e59948906139369f1bb479db7bc1bf656495": {
+   "token_address": "0x4b77e59948906139369f1bb479db7bc1bf656495",
+   "pool_address": "0xd35cd0eaf69a9c1a460ac52f85ec2d4628940e37",
+   "name": "Picture Test",
+   "symbol": "PICT",
+   "decimals": 6,
+   "total_supply": "1000000000",
+   "creator": "0xd273aa565d36f90758a7ed24e1c3a8f85dde6035",
+   "description": "Second test coin: the picture and the first trade.",
+   "socials": {
+    "website": null,
+    "twitter": null,
+    "telegram": null,
+    "discord": null
+   },
+   "tags": [],
+   "images": {
+    "logo": "https://gateway-next-3e4a8715.up.railway.app/logo/0x4b77e59948906139369f1bb479db7bc1bf656495.png",
+    "banner": null
+   },
+   "created_at": null,
+   "updated_at": 1797232035574
+  },
+  "0x5a0150408afea139c148592a03762585a61a5fcf": {
+   "token_address": "0x5a0150408afea139c148592a03762585a61a5fcf",
+   "pool_address": "0xd1fbd45c76e1e33f9457daea976d366a6a2a560e",
+   "name": "Insipio",
+   "symbol": "INS",
+   "decimals": 6,
+   "total_supply": "1000000000",
+   "creator": "0x4fd57db3690ce70dc2a4c2ccf8224a5dbdf3d0e1",
+   "description": "The token of the Insipio launchpad",
+   "socials": {
+    "website": null,
+    "twitter": null,
+    "telegram": null,
+    "discord": null
+   },
+   "tags": [],
+   "images": {
+    "logo": "https://gateway-next-3e4a8715.up.railway.app/logo/0x5a0150408afea139c148592a03762585a61a5fcf.png",
+    "banner": null
+   },
+   "created_at": null,
+   "updated_at": 1797285680794
+  },
+  "0x5a702796a502b5fe1b3af08627bb2f8f2cec277b": {
+   "token_address": "0x5a702796a502b5fe1b3af08627bb2f8f2cec277b",
+   "pool_address": "0x6c8358cee7a9e2e14d35bd98fdbcca8ac351772b",
+   "name": "Fee Claim Test",
+   "symbol": "FCT",
+   "decimals": 6,
+   "total_supply": "1000000000",
+   "creator": "0xd273aa565d36f90758a7ed24e1c3a8f85dde6035",
+   "description": "Test coin for the creator fee claim check on staging.",
+   "socials": {
+    "website": null,
+    "twitter": null,
+    "telegram": null,
+    "discord": null
+   },
+   "tags": [],
+   "images": {
+    "logo": "https://gateway-next-3e4a8715.up.railway.app/logo/0x5a702796a502b5fe1b3af08627bb2f8f2cec277b.png",
+    "banner": null
+   },
+   "created_at": null,
+   "updated_at": 1797221625553
+  },
+  "0x6250ef068767bad1d7956fc2caf2d1c39f3a3955": {
+   "token_address": "0x6250ef068767bad1d7956fc2caf2d1c39f3a3955",
+   "pool_address": "0xb651f02e9c63b6fad33879b7a6a059fc96e03bc9",
+   "name": "MoneyMaker",
+   "symbol": "MONEY",
+   "decimals": 6,
+   "total_supply": "1000000000",
+   "creator": "0xd05651b40260ba22370571210d083510e24d6758",
+   "description": "MONEYMAKER IN PROGRESS\n\nLOADING ALMOST DONE ",
+   "socials": {
+    "website": null,
+    "twitter": null,
+    "telegram": null,
+    "discord": null
+   },
+   "tags": [],
+   "images": {
+    "logo": "https://gateway-next-3e4a8715.up.railway.app/logo/0x6250ef068767bad1d7956fc2caf2d1c39f3a3955.png",
+    "banner": null
+   },
+   "created_at": null,
+   "updated_at": 1797291935536
+  },
+  "0x697de6673b7fd843c384e2512a60109ee6ccca72": {
+   "token_address": "0x697de6673b7fd843c384e2512a60109ee6ccca72",
+   "pool_address": "0x83b2805e01c4a68c52d09fb94810ffb572dfac7f",
+   "name": "Bitpax",
+   "symbol": "BPAX",
+   "decimals": 6,
+   "total_supply": "1000000000",
+   "creator": "0x973350a49c8ad56e764d7088ebf383dffcbf7278",
+   "description": "Bridge",
+   "socials": {
+    "website": null,
+    "twitter": null,
+    "telegram": null,
+    "discord": null
+   },
+   "tags": [],
+   "images": {
+    "logo": "https://gateway-next-3e4a8715.up.railway.app/logo/0x697de6673b7fd843c384e2512a60109ee6ccca72.png",
+    "banner": null
+   },
+   "created_at": null,
+   "updated_at": 1797314811124
+  },
+  "0x6d2344cc043e942b50623fc1886fdc7e67e38076": {
+   "token_address": "0x6d2344cc043e942b50623fc1886fdc7e67e38076",
+   "pool_address": "0x98014fc0ee99d80446ee44511dc3e6569f6ad900",
+   "name": "SQUARE",
+   "symbol": "SQ",
+   "decimals": 6,
+   "total_supply": "1000000000",
+   "creator": "0xb1781652cf5db52bf40e61491c5275cb52e3453a",
+   "description": null,
+   "socials": {
+    "website": null,
+    "twitter": null,
+    "telegram": null,
+    "discord": null
+   },
+   "tags": [],
+   "images": {
+    "logo": null,
+    "banner": null
+   },
+   "created_at": null,
+   "updated_at": null
+  },
+  "0x81602dcc84bd6987d9e68e5b445e28a67584d6ba": {
+   "token_address": "0x81602dcc84bd6987d9e68e5b445e28a67584d6ba",
+   "pool_address": "0xb30172d04acc3be49c5671a912ab84cbffbb8c78",
+   "name": "CoinFlip",
+   "symbol": "FLIP",
+   "decimals": 6,
+   "total_supply": "1000000000",
+   "creator": "0xbf8d1ff0ab6816bfc7e7df0eeec3c28fe534bed1",
+   "description": "Official token of @CoinFlipBot! Wager any token! Of every wager 5% to $FLIP holders and 5% burned! Add to your telegram community today!",
+   "socials": {
+    "website": null,
+    "twitter": null,
+    "telegram": "https://t.me/flipgroup",
+    "discord": null
+   },
+   "tags": [],
+   "images": {
+    "logo": "https://gateway-next-3e4a8715.up.railway.app/logo/0x81602dcc84bd6987d9e68e5b445e28a67584d6ba.png",
+    "banner": null
+   },
+   "created_at": null,
+   "updated_at": 1797316796129
+  },
+  "0xab00d85a33c60fe68463cedbd0212942d2ed110d": {
+   "token_address": "0xab00d85a33c60fe68463cedbd0212942d2ed110d",
+   "pool_address": "0x1fe77e2a90549bff46bd572ea38429b091560434",
+   "name": "SOON",
+   "symbol": "SOON",
+   "decimals": 6,
+   "total_supply": "1000000000",
+   "creator": "0x4fd57db3690ce70dc2a4c2ccf8224a5dbdf3d0e1",
+   "description": null,
+   "socials": {
+    "website": null,
+    "twitter": null,
+    "telegram": null,
+    "discord": null
+   },
+   "tags": [],
+   "images": {
+    "logo": null,
+    "banner": null
+   },
+   "created_at": null,
+   "updated_at": null
+  },
+  "0xfa2b0306ede61336115b7d396f5f97ed31203797": {
+   "token_address": "0xfa2b0306ede61336115b7d396f5f97ed31203797",
+   "pool_address": "0x53111d7742afd8ef5d814646bc812e8c6fc6ddad",
+   "name": "Launch Test",
+   "symbol": "LTEST",
+   "decimals": 6,
+   "total_supply": "1000000000",
+   "creator": "0xd150c00da5b039cabad809f9e925e13165245329",
+   "description": "First launch check of the launchpad.",
+   "socials": {
+    "website": null,
+    "twitter": null,
+    "telegram": null,
+    "discord": null
+   },
+   "tags": [],
+   "images": {
+    "logo": "https://gateway-next-3e4a8715.up.railway.app/logo/0xfa2b0306ede61336115b7d396f5f97ed31203797.png",
+    "banner": null
+   },
+   "created_at": null,
+   "updated_at": 1795740992294
+  }
+ },
+ "note": "creator addresses are replaced by made-up addresses of the same form"
+}
