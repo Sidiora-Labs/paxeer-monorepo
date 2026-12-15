@@ -1,0 +1,40 @@
+{
+ "method": "GET",
+ "path": "/v2/tokens/0x\u20263797/metadata",
+ "status": 200,
+ "body": {
+  "requestId": "59febaff-782a-4b4d-a876-1372a5a905cf",
+  "data": {
+   "description": "First launch check of the launchpad.",
+   "displayName": null,
+   "displaySymbol": null,
+   "revision": "3",
+   "socialLinks": [],
+   "tags": [],
+   "token": {
+    "address": "0x\u20263797",
+    "decimals": 6,
+    "decimalsQuality": "verified",
+    "logoAssetId": "3e096b49-498e-4efa-acb5-d2b7afdfe7c6",
+    "metadataRevision": "3",
+    "name": "Launch Test",
+    "sourcePosition": {
+     "blockHash": "0x\u20266002371fca323ed2585c01209b7f",
+     "chainId": "125",
+     "height": "48408520",
+     "logIndex": "10",
+     "transactionHash": "0x\u2026f36845c40420091e2ac82fa8c43a",
+     "transactionIndex": "0"
+    },
+    "supplyQuality": "verified",
+    "symbol": "LTEST",
+    "totalSupplyRaw": "1000000000000000"
+   }
+  },
+  "watermark": null,
+  "revision": null,
+  "quality": "partial",
+  "nextCursor": null,
+  "generatedAt": "2026-12-15T05:54:47.296Z"
+ }
+}

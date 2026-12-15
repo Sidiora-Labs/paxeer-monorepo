@@ -1,0 +1,278 @@
+{
+ "method": "GET",
+ "path": "/v2/pools?sort=new&limit=100",
+ "requestBody": null,
+ "status": 200,
+ "body": {
+  "data": {
+   "items": [
+    {
+     "chainId": "125",
+     "createdAt": "2026-12-15T00:02:31.000Z",
+     "createdPosition": {
+      "blockHash": "0x73baa74ecc6103b2b9e5ddd1cc603a653b37341a2d5d2619c226e9af95df78fa",
+      "chainId": "125",
+      "height": "52571621",
+      "logIndex": "12",
+      "transactionHash": "0x1633746dc856bf534be7d60c800f2a43a0c2b736ed93a091eec6a05e0d2bce38",
+      "transactionIndex": "0"
+     },
+     "creator": "0x1f116082950b84983af2516bbb18de517a1b1433",
+     "effectivePricingUsdlReserveRaw": "11792587198",
+     "feeBps": 101,
+     "homeChain": "0",
+     "poolAddress": "0xf75c73290060c73a321e7ec6b18c070fcf02fb55",
+     "quoteAssetAddress": "0x85fcd13735f4309833a503ee804ea32395851479",
+     "quoteAssetDecimals": 6,
+     "realUsdlBalanceRaw": "1792587198",
+     "tokenAddress": "0x10106372999aca106d8c0c4d191e0f8a9cf04b87",
+     "tokenReserveRaw": "847990337667039",
+     "virtualUsdlReserveRaw": "10000000000"
+    },
+    {
+     "chainId": "125",
+     "createdAt": "2026-12-14T23:44:56.000Z",
+     "createdPosition": {
+      "blockHash": "0x52c0e8dc80e5f9f2e8d650eaa425507921bc1f4d6bf69b5e403bb0a96d0e3bac",
+      "chainId": "125",
+      "height": "52568805",
+      "logIndex": "12",
+      "transactionHash": "0x6f402c8fac786a99a7b665ebc4a683eef33b2cd0e012e50f46515c291814b9ec",
+      "transactionIndex": "0"
+     },
+     "creator": "0xd05651b40260ba22370571210d083510e24d6758",
+     "effectivePricingUsdlReserveRaw": "10892357234",
+     "feeBps": 101,
+     "homeChain": "0",
+     "poolAddress": "0xb651f02e9c63b6fad33879b7a6a059fc96e03bc9",
+     "quoteAssetAddress": "0x85fcd13735f4309833a503ee804ea32395851479",
+     "quoteAssetDecimals": 6,
+     "realUsdlBalanceRaw": "892357234",
+     "tokenAddress": "0x6250ef068767bad1d7956fc2caf2d1c39f3a3955",
+     "tokenReserveRaw": "918074920347403",
+     "virtualUsdlReserveRaw": "10000000000"
+    },
+    {
+     "chainId": "125",
+     "createdAt": "2026-12-14T23:44:43.000Z",
+     "createdPosition": {
+      "blockHash": "0xbe574e4d55a22962f3983d9a44acccda2686c49bbd5a5e40920fd47183de6847",
+      "chainId": "125",
+      "height": "52568759",
+      "logIndex": "12",
+      "transactionHash": "0xb75175875bbf735ab1bdb026c7fbee65568fbfe2ff3b4df90f06e267da44e126",
+      "transactionIndex": "0"
+     },
+     "creator": "0x234387ecf5371d60901b16476e4f30cdd8049b28",
+     "effectivePricingUsdlReserveRaw": "11841087198",
+     "feeBps": 101,
+     "homeChain": "0",
+     "poolAddress": "0x59b1d33e7062b43ce3e27c379e9abd15590a9aaf",
+     "quoteAssetAddress": "0x85fcd13735f4309833a503ee804ea32395851479",
+     "quoteAssetDecimals": 6,
+     "realUsdlBalanceRaw": "1841087198",
+     "tokenAddress": "0x4b0a1688fe087ff5e8f261e64897302d42a8d48c",
+     "tokenReserveRaw": "844517047529981",
+     "virtualUsdlReserveRaw": "10000000000"
+    },
+    {
+     "chainId": "125",
+     "createdAt": "2026-12-14T22:01:08.000Z",
+     "createdPosition": {
+      "blockHash": "0xb33af44afa7f9d9d7e6cda534893c3a3536e4b27a5de17a6eb3c903dbd481f31",
+      "chainId": "125",
+      "height": "52553014",
+      "logIndex": "12",
+      "transactionHash": "0xdf6aa511687a1b1c6ec52c247abb77055b9c5c263e2d6b8ddabf34371532d88d",
+      "transactionIndex": "0"
+     },
+     "creator": "0x4fd57db3690ce70dc2a4c2ccf8224a5dbdf3d0e1",
+     "effectivePricingUsdlReserveRaw": "11248333566",
+     "feeBps": 85,
+     "homeChain": "0",
+     "poolAddress": "0xd1fbd45c76e1e33f9457daea976d366a6a2a560e",
+     "quoteAssetAddress": "0x85fcd13735f4309833a503ee804ea32395851479",
+     "quoteAssetDecimals": 6,
+     "realUsdlBalanceRaw": "1248333566",
+     "tokenAddress": "0x5a0150408afea139c148592a03762585a61a5fcf",
+     "tokenReserveRaw": "891886073403967",
+     "virtualUsdlReserveRaw": "10000000000"
+    },
+    {
+     "chainId": "125",
+     "createdAt": "2026-12-14T21:51:30.000Z",
+     "createdPosition": {
+      "blockHash": "0xb12e0051ae09538e7f56e9dd55424e7e096d7831e44de36228a084a3e6dc8b85",
+      "chainId": "125",
+      "height": "52551244",
+      "logIndex": "12",
+      "transactionHash": "0xfa859c96b357e9a9dc8485b3dbf6ae8f3e932763295869fd3cdb30a64a77e773",
+      "transactionIndex": "0"
+     },
+     "creator": "0x0395133000863775cca1aafdb1dc5eff0bcb0e7a",
+     "effectivePricingUsdlReserveRaw": "41747054483",
+     "feeBps": 85,
+     "homeChain": "0",
+     "poolAddress": "0x536313778067ea45a255880fbd5aa4c5d31dc7ea",
+     "quoteAssetAddress": "0x85fcd13735f4309833a503ee804ea32395851479",
+     "quoteAssetDecimals": 6,
+     "realUsdlBalanceRaw": "31747054483",
+     "tokenAddress": "0x3d396c5fdba2486d0842913705bf05789a69299c",
+     "tokenReserveRaw": "242396612979292",
+     "virtualUsdlReserveRaw": "10000000000"
+    },
+    {
+     "chainId": "125",
+     "createdAt": "2026-12-14T07:06:59.000Z",
+     "createdPosition": {
+      "blockHash": "0x94723d234e97637fadf0c7b7b48a5b63a5b1644796c2934c484af1326b609095",
+      "chainId": "125",
+      "height": "52414315",
+      "logIndex": "13",
+      "transactionHash": "0x25cfd65ccb733a79156317e07630d6328ac1fb2ec0268796a6822dfba8dd2853",
+      "transactionIndex": "1"
+     },
+     "creator": "0xd273aa565d36f90758a7ed24e1c3a8f85dde6035",
+     "effectivePricingUsdlReserveRaw": "10002910000",
+     "feeBps": 51,
+     "homeChain": "0",
+     "poolAddress": "0xd35cd0eaf69a9c1a460ac52f85ec2d4628940e37",
+     "quoteAssetAddress": "0x85fcd13735f4309833a503ee804ea32395851479",
+     "quoteAssetDecimals": 6,
+     "realUsdlBalanceRaw": "2910000",
+     "tokenAddress": "0x4b77e59948906139369f1bb479db7bc1bf656495",
+     "tokenReserveRaw": "999709084656366",
+     "virtualUsdlReserveRaw": "10000000000"
+    },
+    {
+     "chainId": "125",
+     "createdAt": "2026-12-14T04:13:11.000Z",
+     "createdPosition": {
+      "blockHash": "0x42221c50cc404d9dc5757aa970eac570ec6fe933a47a006300103147b0e14d17",
+      "chainId": "125",
+      "height": "52385991",
+      "logIndex": "12",
+      "transactionHash": "0x8e128fd7f8f1b5592b6a99089ab7864c375d3b6f6ec93d316d9de2b65cddd4b1",
+      "transactionIndex": "0"
+     },
+     "creator": "0xd273aa565d36f90758a7ed24e1c3a8f85dde6035",
+     "effectivePricingUsdlReserveRaw": "10983580000",
+     "feeBps": 49,
+     "homeChain": "0",
+     "poolAddress": "0x6c8358cee7a9e2e14d35bd98fdbcca8ac351772b",
+     "quoteAssetAddress": "0x85fcd13735f4309833a503ee804ea32395851479",
+     "quoteAssetDecimals": 6,
+     "realUsdlBalanceRaw": "983580000",
+     "tokenAddress": "0x5a702796a502b5fe1b3af08627bb2f8f2cec277b",
+     "tokenReserveRaw": "910449962580508",
+     "virtualUsdlReserveRaw": "10000000000"
+    },
+    {
+     "chainId": "125",
+     "createdAt": "2026-12-12T21:31:45.000Z",
+     "createdPosition": {
+      "blockHash": "0x9d9023e942a2933a5e65571ca1b0806942d20e27cc0717a36cfb65b2b8695f2f",
+      "chainId": "125",
+      "height": "52076880",
+      "logIndex": "12",
+      "transactionHash": "0x3c4158e236a88502c91a5378a5f210cc2122838f9abffa032ce8aae47f0476be",
+      "transactionIndex": "0"
+     },
+     "creator": "0x4fd57db3690ce70dc2a4c2ccf8224a5dbdf3d0e1",
+     "effectivePricingUsdlReserveRaw": "12567306969",
+     "feeBps": 38,
+     "homeChain": "0",
+     "poolAddress": "0x1fe77e2a90549bff46bd572ea38429b091560434",
+     "quoteAssetAddress": "0x85fcd13735f4309833a503ee804ea32395851479",
+     "quoteAssetDecimals": 6,
+     "realUsdlBalanceRaw": "2567306969",
+     "tokenAddress": "0xab00d85a33c60fe68463cedbd0212942d2ed110d",
+     "tokenReserveRaw": "801391742241132",
+     "virtualUsdlReserveRaw": "10000000000"
+    },
+    {
+     "chainId": "125",
+     "createdAt": "2026-12-11T13:15:20.000Z",
+     "createdPosition": {
+      "blockHash": "0xbeb566bf9d0481f17a1e7484f246b9c3cd715382ba56dc78a648c63124513a96",
+      "chainId": "125",
+      "height": "51784685",
+      "logIndex": "12",
+      "transactionHash": "0xaf34d900e493ca1e6416509f45504b1ceeaa7025957abb5ab56b010145a27aca",
+      "transactionIndex": "0"
+     },
+     "creator": "0xb1781652cf5db52bf40e61491c5275cb52e3453a",
+     "effectivePricingUsdlReserveRaw": "10025286023",
+     "feeBps": 35,
+     "homeChain": "0",
+     "poolAddress": "0x98014fc0ee99d80446ee44511dc3e6569f6ad900",
+     "quoteAssetAddress": "0x85fcd13735f4309833a503ee804ea32395851479",
+     "quoteAssetDecimals": 6,
+     "realUsdlBalanceRaw": "25286023",
+     "tokenAddress": "0x6d2344cc043e942b50623fc1886fdc7e67e38076",
+     "tokenReserveRaw": "1000000000000000",
+     "virtualUsdlReserveRaw": "10000000000"
+    },
+    {
+     "chainId": "125",
+     "createdAt": "2026-11-26T18:48:59.000Z",
+     "createdPosition": {
+      "blockHash": "0xe935b856227e020dc5c6f44961e0c7197db06002371fca323ed2585c01209b7f",
+      "chainId": "125",
+      "height": "48408520",
+      "logIndex": "12",
+      "transactionHash": "0x3df8f03b154dae6e9fcefc9d051078ccfef5f36845c40420091e2ac82fa8c43a",
+      "transactionIndex": "0"
+     },
+     "creator": "0xd150c00da5b039cabad809f9e925e13165245329",
+     "effectivePricingUsdlReserveRaw": "10875861601",
+     "feeBps": 31,
+     "homeChain": "0",
+     "poolAddress": "0x53111d7742afd8ef5d814646bc812e8c6fc6ddad",
+     "quoteAssetAddress": "0x85fcd13735f4309833a503ee804ea32395851479",
+     "quoteAssetDecimals": 6,
+     "realUsdlBalanceRaw": "875861601",
+     "tokenAddress": "0xfa2b0306ede61336115b7d396f5f97ed31203797",
+     "tokenReserveRaw": "925686580390555",
+     "virtualUsdlReserveRaw": "10000000000"
+    },
+    {
+     "chainId": "125",
+     "createdAt": "2026-11-20T05:19:20.000Z",
+     "createdPosition": {
+      "blockHash": "0xebb67f5176b7cca878bb9f23303cbc6065c71205a1d60c342598781b5dce3727",
+      "chainId": "125",
+      "height": "46977283",
+      "logIndex": "12",
+      "transactionHash": "0x0da139b0658b72c702d1cd3e750eddafaebcafc242e59fea3fe16f482b50229c",
+      "transactionIndex": "0"
+     },
+     "creator": "0x915f724484a94257e6ff152f7aea028cc3299e34",
+     "effectivePricingUsdlReserveRaw": "10003986400",
+     "feeBps": 30,
+     "homeChain": "0",
+     "poolAddress": "0xc139f8c89faed458c7bbe1ea3e26e7c06e3ef73f",
+     "quoteAssetAddress": "0x85fcd13735f4309833a503ee804ea32395851479",
+     "quoteAssetDecimals": 6,
+     "realUsdlBalanceRaw": "3986400",
+     "tokenAddress": "0x2790de0bd1a604b7eff8417147189e43d80cb1ab",
+     "tokenReserveRaw": "999601518850526",
+     "virtualUsdlReserveRaw": "10000000000"
+    }
+   ]
+  },
+  "generatedAt": "2026-12-15T06:06:35.666Z",
+  "nextCursor": null,
+  "quality": "partial",
+  "requestId": "6b3c339e-05bf-4cd2-8aaf-f5cd18d676b5",
+  "revision": "228887",
+  "watermark": {
+   "height": "52638148",
+   "chainId": "125",
+   "blockHash": "0xf5377f174040dade050cfe70f7d09ecfc4e139b8c365f1f7842bb642a7e5acbf",
+   "integrity": "healthy",
+   "observedAt": "2026-12-15T06:06:35.506Z",
+   "projectionRevision": "52638148"
+  }
+ }
+}
