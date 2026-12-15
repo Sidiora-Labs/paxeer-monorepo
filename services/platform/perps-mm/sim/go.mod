@@ -20,7 +20,9 @@ replace (
 
 require (
 	github.com/Sidiora-Labs/Paxeer-X-Network v0.0.0
-	github.com/ethereum/go-ethereum v1.16.8
+	github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract v0.0.0
+	github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/recorder v0.0.0
+	github.com/ethereum/go-ethereum v1.17.4
 	github.com/holiman/uint256 v1.3.2
 	github.com/stretchr/testify v1.11.1
 	github.com/tendermint/tm-db v0.6.8-0.20220519162814-e24b96538a12
@@ -186,3 +188,7 @@ require (
 )
 
 replace github.com/Sidiora-Labs/Paxeer-X-Network => ../../../..
+
+replace github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/recorder => ../recorder
+
+replace github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract => ../contract

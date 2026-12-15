@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	c "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 )
 
 type memory map[uint64]Capture
@@ -319,5 +320,45 @@ func TestAttemptCollision(t *testing.T) {
 	a.Hash = id(2).Hex()
 	if err = r.Observe(Record{Clock: stamp(2), Transaction: &a}); !errors.Is(err, ErrEvidence) || j.Tip() != cur {
 		t.Fatal(err, j.Tip())
+	}
+}
+
+func TestPinnedAccountCount(t *testing.T) {
+	b := empty(11)
+	place(t, &b, order(1, true))
+	a := c.GetAccountResultState{Collateral: word(5), EquityUsd: units(1), InitialMarginUsd: word(0), MaintenanceMarginUsd: word(0), Withdrawable: word(0), Volume14dUsd: word(0), PositionCount: word(0), OpenOrderCount: word(1)}
+	raw, err := c.Venue.EncodeResult(c.GetAccountResult{State: a})
+	must(t, err)
+	b.Evidence.Accounts = map[string]hexutil.Bytes{b.Evidence.House: raw}
+	_, err = Reduce(opening(), b)
+	must(t, err)
+	a.OpenOrderCount = word(0)
+	raw, err = c.Venue.EncodeResult(c.GetAccountResult{State: a})
+	must(t, err)
+	b.Evidence.Accounts[b.Evidence.House] = raw
+	if _, err = Reduce(opening(), b); !errors.Is(err, ErrEvidence) {
+		t.Fatal("wrong account count accepted")
+	}
+	delete(b.Evidence.Accounts, b.Evidence.House)
+	if _, err = Reduce(opening(), b); !errors.Is(err, ErrEvidence) {
+		t.Fatal("missing owner accepted")
+	}
+}
+
+func TestRestingStopLimit(t *testing.T) {
+	b := empty(11)
+	d := order(1, true)
+	for _, tif := range []uint8{1, 2} {
+		d.TimeInForce = tif
+		d.OrderType = 1
+		set(t, &b, d)
+		if _, err := detail("1", b.Details["1"]); err != nil {
+			t.Fatal(err)
+		}
+		d.OrderType = 0
+		set(t, &b, d)
+		if _, err := detail("1", b.Details["1"]); err == nil {
+			t.Fatal("ordinary IOC/FOK cannot rest")
+		}
 	}
 }

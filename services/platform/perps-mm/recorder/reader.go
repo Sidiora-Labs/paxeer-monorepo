@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 )
 
@@ -219,6 +220,9 @@ func (r *Reader) Step(ctx context.Context, src Source, h uint64) error {
 		return r.invalidate(ctx, src, ErrGap)
 	}
 	b, err := src.Read(ctx, h, keys(r.State.Orders))
+	if errors.Is(err, fs.ErrNotExist) {
+		err = errors.Join(ErrGap, err)
+	}
 	if err != nil {
 		return r.invalidate(ctx, src, fmt.Errorf("read %d: %w", h, err))
 	}

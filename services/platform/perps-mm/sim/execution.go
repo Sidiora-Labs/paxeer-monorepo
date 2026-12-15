@@ -8,6 +8,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/modules/evm/state"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/modules/perps/types"
 	sdk "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/types"
+	wire "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	ethtypes "github.com/ethereum/go-ethereum/core/types"
@@ -37,18 +38,7 @@ func (logHost) GetFeeCollectorAddress(sdk.Context) (common.Address, error) {
 	return common.Address{}, nil
 }
 
-type orderTuple struct {
-	MarketId                                                                       *big.Int
-	IsLong                                                                         bool
-	OrderType, TimeInForce                                                         uint8
-	SizeUsd, Leverage, LimitPrice, TriggerPrice, AcceptablePrice, CollateralAmount *big.Int
-	ReduceOnly                                                                     bool
-	TakeProfitPrice, StopLossPrice                                                 *big.Int
-	Deadline                                                                       uint64
-	Cloid                                                                          [16]byte
-}
-
-func (c Call) encode(contract abi.ABI) ([]byte, error) {
+func (c Call) encode() ([]byte, error) {
 	var cloid [16]byte
 	if len(c.Cloid) > 16 {
 		return nil, fmt.Errorf("cloid longer than 16 bytes")
@@ -60,7 +50,7 @@ func (c Call) encode(contract abi.ABI) ([]byte, error) {
 		if c.Leverage == "" {
 			c.Leverage = "1"
 		}
-		t := orderTuple{MarketId: market, IsLong: c.Buy, OrderType: c.Type, TimeInForce: c.TIF, ReduceOnly: c.ReduceOnly, Deadline: c.Deadline, Cloid: cloid}
+		t := wire.PlaceOrderArgsP{MarketId: market, IsLong: c.Buy, OrderType: c.Type, TimeInForce: c.TIF, ReduceOnly: c.ReduceOnly, Deadline: c.Deadline, Cloid: cloid}
 		for _, field := range []struct {
 			src   string
 			dest  **big.Int
@@ -74,10 +64,10 @@ func (c Call) encode(contract abi.ABI) ([]byte, error) {
 			}
 			*field.dest = n
 		}
-		return contract.Pack("placeOrder", t)
+		return wire.Venue.EncodeCall(wire.PlaceOrderArgs{P: t})
 	case "cancel", "close", "liquidate", "execute":
 		if c.Op == "cancel" && c.Cloid != "" && c.ID == "" {
-			return contract.Pack("cancelByCloid", market, cloid)
+			return wire.Venue.EncodeCall(wire.CancelByCloidArgs{MarketId: market, Cloid: cloid})
 		}
 		if c.ID == "" || c.Cloid != "" {
 			return nil, fmt.Errorf("expected one target for %s", c.Op)
@@ -86,8 +76,17 @@ func (c Call) encode(contract abi.ABI) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		name := map[string]string{"cancel": "cancelOrder", "close": "closePosition", "liquidate": "liquidate", "execute": "executeOrder"}[c.Op]
-		return contract.Pack(name, id)
+		switch c.Op {
+		case "cancel":
+			return wire.Venue.EncodeCall(wire.CancelOrderArgs{OrderId: id})
+		case "execute":
+			return wire.Venue.EncodeCall(wire.ExecuteOrderArgs{OrderId: id})
+		case "close":
+			return wire.Venue.EncodeCall(wire.ClosePositionArgs{PositionId: id})
+		case "liquidate":
+			return wire.Venue.EncodeCall(wire.LiquidateArgs{PositionId: id})
+		}
+
 	}
 	return nil, fmt.Errorf("unknown operation %q", c.Op)
 }
@@ -117,7 +116,7 @@ func (v *venue) apply(r *Receipt) error {
 	if !ok || c.Account == "fees" || c.Account == "insurance" {
 		return fmt.Errorf("invalid caller %q", c.Account)
 	}
-	input, err := c.encode(v.abi)
+	input, err := c.encode()
 	if err != nil {
 		return err
 	}
@@ -151,7 +150,11 @@ func (v *venue) apply(r *Receipt) error {
 		r.Revert = fmt.Sprintf("%x", ret)
 		return nil
 	}
-	r.Events, err = v.decode(db.GetAllLogs())
+	logs := db.GetAllLogs()
+	if v.trace != nil {
+		v.trace.logs[r.Index] = logs
+	}
+	r.Events, err = v.decode(logs)
 	if err != nil {
 		return err
 	}
@@ -172,7 +175,11 @@ func (v *venue) endBlock(f *Frame, count int) error {
 	v.k.EndBlock(v.ctx)
 	if r := v.sink.last; r != nil {
 		f.SyntheticIndex = &count
-		events, err := v.decode(eth.GetLogsForTx(r, 0))
+		logs := eth.GetLogsForTx(r, 0)
+		if v.trace != nil {
+			v.trace.logs[count] = logs
+		}
+		events, err := v.decode(logs)
 		if err != nil {
 			return err
 		}

@@ -108,6 +108,7 @@ func (v validators) MaxValidators(sdk.Context) uint32      { return uint32(len(v
 func (v validators) GetLastTotalPower(sdk.Context) sdk.Int { return v.total }
 
 type venue struct {
+	trace    *blockTrace
 	ctx      sdk.Context
 	key      sdk.StoreKey
 	k        *keeper.Keeper
@@ -256,12 +257,19 @@ func (v *venue) midBlock(b Block) (int, error) {
 		msg.Observations = append(msg.Observations, feed.Observation{MarketId: p.Market, Sequence: p.Sequence, SourceTimestampMs: p.TimestampMS, IndexPrice: index.String(), MarkPrice: mark.String()})
 	}
 	count := 0
-	for _, m := range msgs {
+	for i, m := range msgs {
 		if len(m.Observations) == 0 {
 			continue
 		}
 		if _, _, err := v.pf.SubmitPrices(v.ctx, m); err != nil {
 			return 0, err
+		}
+		if v.trace != nil {
+			raw, err := m.Marshal()
+			if err != nil {
+				return 0, err
+			}
+			v.trace.feeds = append(v.trace.feeds, submission{common.BytesToAddress(v.feeders[i]), raw})
 		}
 		count++
 	}

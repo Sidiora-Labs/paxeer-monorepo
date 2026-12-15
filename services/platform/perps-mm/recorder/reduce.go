@@ -246,6 +246,32 @@ func Reduce(s State, b Capture) (Batch, error) {
 	endAt.Sub++
 	emit(Record{Book: &Book{At: endAt, Reason: "block depth", Depth: depth, Unknown: unknown, Checksum: e.Checksum}})
 	emit(Record{Input: &Input{Source: "fair", Sequence: h.Height, Normalized: e.Fair}})
+	// Optional complete account views are pinned to this capture. Count both
+	// waiting and resting orders, including non-house owners.
+	if e.Accounts != nil {
+		counts := map[string]uint64{}
+		for _, o := range work {
+			counts[o.Owner]++
+		}
+		for _, owner := range keys(e.Accounts) {
+			x, err := c.Venue.DecodeResult(c.GetAccountArgs{}, e.Accounts[owner])
+			if err != nil {
+				return Batch{}, fmt.Errorf("%w: account %s: %v", ErrEvidence, owner, err)
+			}
+			a := x.(c.GetAccountResult).State
+			if owner == "" || !a.OpenOrderCount.IsUint64() || a.OpenOrderCount.Uint64() != counts[owner] {
+				return Batch{}, fmt.Errorf("%w: account order count %s", ErrEvidence, owner)
+			}
+			delete(counts, owner)
+			emit(Record{Input: &Input{Source: "getAccount", Sequence: h.Height, Provenance: Fields{"owner": owner}, Raw: fields(a)}})
+			if owner == e.House {
+				emit(Record{Portfolio: &Portfolio{Frame: h.Hash, Margin: Fields{"initial": a.InitialMarginUsd.String(), "maintenance": a.MaintenanceMarginUsd.String()}, EquityBridge: Fields{"equity": a.EquityUsd.String(), "collateral": a.Collateral.String(), "withdrawable": a.Withdrawable.String()}, Pending: Fields{"orders": a.OpenOrderCount.String()}}})
+			}
+		}
+		if len(counts) != 0 || e.Accounts[e.House] == nil {
+			return Batch{}, fmt.Errorf("%w: missing account", ErrEvidence)
+		}
+	}
 	for _, r := range e.Extra {
 		if r.Block != nil || r.Book != nil || r.Lifecycle != nil {
 			return Batch{}, ErrEvidence

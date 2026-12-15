@@ -63,6 +63,8 @@ type Receipt struct {
 	Logs                          []uint64
 }
 type Evidence struct {
+	// Accounts optionally supplies complete pinned getAccount results by participant.
+	Accounts                         map[string]hexutil.Bytes
 	Clock                            Clock
 	Software, Rules, House, Checksum string
 	Fair                             map[string]string

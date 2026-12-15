@@ -54,7 +54,7 @@ func detail(id string, raw []byte) (Order, error) {
 func (o Order) valid() bool {
 	return positive(o.ID) && num(o.Market) != nil && o.Owner != "" && o.Sequence != 0 && o.Type <= 5 && o.TIF <= 3 && o.Status <= expired &&
 		positive(o.Size) && num(o.Filled) != nil && num(o.Remaining) != nil && new(big.Int).Add(num(o.Filled), num(o.Remaining)).Cmp(num(o.Size)) == 0 &&
-		(o.Status == filled) == (o.Remaining == "0") && (o.Status != resting || positive(o.Limit) && o.Type <= 1 && (o.TIF == 0 || o.TIF == 3))
+		(o.Status == filled) == (o.Remaining == "0") && (o.Status != resting || positive(o.Limit) && (o.Type == 1 || o.Type == 0 && (o.TIF == 0 || o.TIF == 3)))
 }
 func orderIDs(x any) []string {
 	switch e := x.(type) {
