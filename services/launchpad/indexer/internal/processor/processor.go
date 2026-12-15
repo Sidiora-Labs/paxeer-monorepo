@@ -220,6 +220,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 	defer finishPass()
 	snapshotsStarted := false
 	progress := newCommitProgress()
+	retriedHeight := int64(-1)
 	for {
 		finishPass()
 		if err := ctx.Err(); err != nil {
@@ -336,7 +337,12 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 				var se *source.SourceError
 				timeout := errors.Is(err, context.DeadlineExceeded) || errors.As(err, &se) && se.Kind == source.TimeoutError
 				refused := errors.Is(err, receipt.ErrQualification) || se != nil && (se.Kind == source.RangeLimitError || se.Kind == source.OversizeError)
-				if (timeout || refused) && attempted > 1 {
+				// Give a transient single-height refusal one immediate retry.
+				// A persistent refusal still observes the normal backoff.
+				if (timeout || refused) && (attempted > 1 || retriedHeight != from) {
+					if attempted == 1 {
+						retriedHeight = from
+					}
 					continue
 				}
 				if timeout || refused {

@@ -437,13 +437,23 @@ func (s *LiveQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to 
 	block := s.RPC.cache[head.Hash]
 	s.RPC.mu.Unlock()
 	var hint receipt.SwapHint
-	if head.Height == to && block.Height == to && len(tx.Input) == 266 && common.IsHexAddress(tx.To) && validHash(tx.Hash) {
-		hint = receipt.SwapHint{Height: to, Block: head.Hash, Parent: block.ParentHash, To: common.HexToAddress(tx.To), Transaction: common.HexToHash(tx.Hash), Data: common.FromHex(tx.Input)}
+	if head.Height == to && block.Height == to {
+		hint = receipt.SwapHint{Height: to, Block: head.Hash, Parent: block.ParentHash}
+		if (len(tx.Input) == 266 || len(tx.Input) == 10) && common.IsHexAddress(tx.To) && validHash(tx.Hash) {
+			hint = receipt.SwapHint{Height: to, Block: head.Hash, Parent: block.ParentHash, To: common.HexToAddress(tx.To), Transaction: common.HexToHash(tx.Hash), Data: common.FromHex(tx.Input)}
+		}
 	}
 	ctx, finish := s.Authority.WithLiveReads(ctx, hint)
 	defer finish()
 	var first BlockRecord
+	firstFetch := true
 	batch, qualified, err := qualifyWithDiscoveries(ctx, s.Authority, s.RPC.opts.ManifestDigest, from, to, "live-", func(discoveries []AddressEpoch) (FetchResult, error) {
+		if firstFetch {
+			firstFetch = false
+			for _, e := range receipt.CreationHints(ctx) {
+				discoveries = append(discoveries, AddressEpoch{Address: strings.ToLower(e.Deployment.Address.Hex()), Role: e.Deployment.Role, ABIRevision: e.Deployment.ABIRevision, ManifestDigest: s.RPC.opts.ManifestDigest, ActivationHeight: e.Deployment.From.Block, CreationTxIndex: e.Deployment.From.Transaction})
+			}
+		}
 		fromInt642, conversionErr := checked.Convert[int64](from)
 		if conversionErr != nil {
 			return FetchResult{}, conversionErr

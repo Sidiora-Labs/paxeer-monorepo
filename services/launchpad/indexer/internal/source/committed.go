@@ -798,8 +798,11 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 			defer func() { <-permit }()
 			wire, block, err := s.block(ctx, e, "latest", bulk)
 			var tx ethTxWire
-			if len(wire.Transactions) > 0 && len(wire.Transactions[0].Input) == 266 {
+			if len(wire.Transactions) > 0 && len(wire.Transactions[0].Input) >= 10 {
 				tx = wire.Transactions[0]
+				if len(tx.Input) != 266 {
+					tx.Input = tx.Input[:10]
+				}
 			}
 			results <- observation{tx, block, err}
 		}(endpoint)
@@ -1072,7 +1075,12 @@ func (s *CommittedSource) fetch(ctx context.Context, e *committedEndpoint, o Fet
 		r.Logs = logs
 		addresses = nil
 	}
-	if o.independentPins && !bulk {
+	// When the observed head has a transaction, start logs with the
+	// numbered reads. The log validator still joins the independent pins.
+	s.mu.Lock()
+	occupied := s.authoritative.Height == uint64(o.ToBlock) && s.headTx.Hash != ""
+	s.mu.Unlock()
+	if o.independentPins && !bulk && !occupied {
 		// The authority independently pins every height. Only a full empty
 		// transaction list AND a zero bloom prove there is no log to query.
 		// Missing or malformed blooms take the ordinary log path.
