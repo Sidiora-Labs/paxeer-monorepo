@@ -118,16 +118,15 @@ function chain_domain_validates_names_tiers_cost_and_wallet_params() {
   expect(() => c.decodeChainCreated({ ...log, data: encodeAbiParameters([{ type: 'string' }, { type: 'uint64' }], ['ABC', 125000001n]) })).toThrow(/invalid_chain_event/);
   expect(() => c.decodeChainCreated({ ...log, topics: encodeEventTopics({ abi, eventName: 'ChainCreated', args: { id: 0, operator } }) as Hex[] })).toThrow(/invalid_chain_id/);
 
-  const network = c.walletNetwork(record, 'https://rpc.example/evm/', 'https://explorer.example/');
+  const network = c.walletNetwork(record, 'https://rpc.example/evm/');
   expect(network).toEqual({
     chainId: '0x7735941', chainName: 'demo on Paxeer',
     rpcUrls: ['https://rpc.example/evm/chain/1'],
     nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 },
-    blockExplorerUrls: ['https://explorer.example/chains/1'],
   });
-  expect(() => c.walletNetwork({ ...record, chainId: 125 }, 'https://rpc.example', 'https://explorer.example')).toThrow(/invalid_chain_record/);
+  expect(() => c.walletNetwork({ ...record, chainId: 125 }, 'https://rpc.example')).toThrow(/invalid_chain_record/);
   for (const base of ['javascript:alert(1)', 'https://user:password@rpc.example', 'https://rpc.example?key=value']) {
-    expect(() => c.walletNetwork(record, base, 'https://explorer.example')).toThrow(/invalid_network_url/);
+    expect(() => c.walletNetwork(record, base)).toThrow(/invalid_network_url/);
   }
 }
 

@@ -1,9 +1,9 @@
 'use client';
+import { explorerAddressUrl } from '@/core/explorer';
 import Link from 'next/link';
 import { Avatar, ShortAddress, Skeleton, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { useWalletIdentities } from '@/core/market/use-wallet-identities';
-import { safeExternalDestination } from '@/core/app-foundation/navigation';
 import { FollowButton } from '@/widgets/social/follow-button';
 import { shortAddress } from '@/utils/format';
 import { formatShare, statsShare } from '@/core/market/pool-stats-display';
@@ -37,7 +37,7 @@ export default function CreatorCard({ poolAddress }: { poolAddress: string }) {
           </Link>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <Link prefetch={false} href={`/profile/${creator}`} className="relative block min-h-0! text-sm font-semibold text-text hover:underline after:absolute after:left-1/2 after:top-1/2 after:h-full after:min-h-touch-target-min after:w-full after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']">{displayName ? <span className="block truncate" title={name}>{name}</span> : <span className="block whitespace-nowrap" title={creator}>{name}</span>}</Link>
-            {displayName ? <ShortAddress address={creator} explorerHref={safeExternalDestination(`https://paxscan.paxeer.app/address/${creator}`)} className="flex-nowrap [&>span]:min-w-0 [&>span]:truncate" /> : null}
+            {displayName ? <ShortAddress address={creator} explorerHref={explorerAddressUrl(creator)} className="flex-nowrap [&>span]:min-w-0 [&>span]:truncate" /> : null}
             {share ? (
               <span data-creator-share className="inline-flex items-center gap-1 text-xs text-text-faint">
                 Holds {share.value === null ? <StatDash reason={share.reason ?? 'Not available yet'} subject="Creator share" align="start" /> : <span data-numeric className="font-bold tabular-nums text-text-muted">{formatShare(share.value)}</span>} of supply

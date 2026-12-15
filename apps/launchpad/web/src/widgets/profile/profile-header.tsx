@@ -1,5 +1,6 @@
 'use client';
 
+import { explorerAddressUrl } from '@/core/explorer';
 import { surfaceSpacing, launchpadGeometry } from '@/app/presentation-tokens';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Camera, Pencil } from 'lucide-react';
@@ -61,7 +62,7 @@ export default function ProfileHeader({ wallet, displayName, bio, avatarUrl, ban
   const showBanner = Boolean(bannerUrl) && !bannerFailed;
   const linkEntries = (Object.keys(linkLabel) as Array<keyof ProfileHeaderLinks>).filter(key => isHttps(links[key]));
 
-  const explorerHref = `https://paxscan.paxeer.app/address/${wallet}`;
+  const explorerHref = explorerAddressUrl(wallet);
   const editAction = isOwner && onEdit ? <Button variant="secondary" icon={<Pencil />} onClick={() => onEdit('displayName')}>Edit profile</Button> : null;
   const hasActions = Boolean(editAction) || (actions !== undefined && actions !== null && actions !== false);
 

@@ -247,7 +247,7 @@ describe('holder rewards components', () => {
     );
     expect(out).toContain('aria-sort="descending"');
     expect(out).toContain(`href="/coin/${poolA}"`);
-    expect(out).toContain(`href="https://paxscan.paxeer.app/address/${tokenA}"`);
+    expect(out).toContain(`href="https://paxscan.io/explorer/address/${tokenA}"`);
     expect(out).toContain('Copy address');
     expect(out).toContain('>504,967 USDL<');
     expect(out).toContain('>$504,967<');

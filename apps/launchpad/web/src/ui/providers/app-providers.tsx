@@ -44,7 +44,6 @@ export function createPrivateFixtureWagmiConfig(profile: PrivateFixtureAuthority
       {
         ...paxeer,
         rpcUrls: { default: { http: [profile.publicRPC] } },
-        blockExplorers: { default: { name: 'Paxscan', url: profile.explorerBase } },
       },
     ],
     connectors: wallet ? [injected(), paxeerEmbeddedConnector({

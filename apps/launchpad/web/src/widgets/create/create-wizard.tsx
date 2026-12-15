@@ -1,4 +1,5 @@
 'use client';
+import { explorerTransactionUrl } from '@/core/explorer';
 import { ReceiptMarket, rememberLaunch, ownsPublication } from './receipt-market';
 import { launchpadGeometry } from '@/app/presentation-tokens';
 
@@ -29,10 +30,7 @@ import {
 import { ArrowRight, ExternalLink, Eye, Rocket } from 'lucide-react';
 import { useReadOpticalRegistryGetAllOpticals } from '@/core/network/contracts';
 import { useRuntimeAuthority } from '@/core/runtime-authority';
-import {
-  poolPath,
-  safeExternalDestination,
-} from '@/core/app-foundation/navigation';
+import { poolPath } from '@/core/app-foundation/navigation';
 import { useAuthModal } from '@/shell/auth-modal-store';
 import { useAccountSession } from '../profile/use-account-session';
 import { accountSession, requireAccount } from '../profile/account-transport';
@@ -178,7 +176,7 @@ function TxLink({
   hash: string;
   label?: string;
 }) {
-  const href = safeExternalDestination(`https://paxscan.paxeer.app/tx/${hash}`);
+  const href = explorerTransactionUrl(hash);
   if (!href) return null;
   return (
     <a

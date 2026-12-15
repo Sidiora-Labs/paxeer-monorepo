@@ -493,10 +493,9 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
     if (!poolIn || !poolOut) return null;
     if (!root) throw new Error('The market chain could not be read. Try again.');
     const rpc = getPaxeerRpcUrl();
-    const explorer = 'https://paxscan.paxeer.app';
     const [left, right] = await Promise.all([
-      homeChainOfPool(root, poolIn, rpc, explorer),
-      homeChainOfPool(root, poolOut, rpc, explorer),
+      homeChainOfPool(root, poolIn, rpc),
+      homeChainOfPool(root, poolOut, rpc),
     ]);
     if (left.chainId !== right.chainId) throw new Error('These coins trade on different home chains.');
     return left;

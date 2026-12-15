@@ -1,11 +1,11 @@
 'use client';
 
+import { explorerAddressUrl } from '@/core/explorer';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown, Coins, KeyRound, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ShortAddress } from '@/ui/primitives';
 import { CORE_DEPLOYMENT } from '@/core/network/deployment';
-import { safeExternalDestination } from '@/core/app-foundation/navigation';
 import { InfoTip } from './info-tip';
 import { STRATEGY_MUTABILITY_NOTE, feeStrategies } from './strategy-picker';
 import type { FeeStrategy } from './use-create-prefill';
@@ -56,7 +56,7 @@ export const PAIR_NOTE = `Every coin on ${PRODUCT_NAME} trades against USDL, so 
 /** The pairs the form offers, as option cards; today there is one, shown chosen. */
 export function PairOptions({ id }: { id: string }) {
   const usdl = CORE_DEPLOYMENT.usdl;
-  const explorer = safeExternalDestination(`https://paxscan.paxeer.app/address/${usdl}`);
+  const explorer = explorerAddressUrl(usdl);
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <ChoiceLabel id={`${id}-label`}>Pair</ChoiceLabel>

@@ -122,7 +122,7 @@ const trade: Trade = { ammInputAfterFeeRaw: null, codeEpoch: '1', emittingContra
 /** Trade rows: the transaction link in the last cell of a row between two others. */
 async function marketTradeFeedInlineControlKeepsItsLine() {
   const markup = renderToStaticMarkup(
-    <MarketTradeFeed pool={pool} token={token} rows={[1, 2, 3].map(logIndex => ({ ...trade, eventId: `event-${logIndex}`, position: { ...position, logIndex: String(logIndex) } }))} watermark={watermark} contiguous={false} explorerOrigin="https://example.org" />
+    <MarketTradeFeed pool={pool} token={token} rows={[1, 2, 3].map(logIndex => ({ ...trade, eventId: `event-${logIndex}`, position: { ...position, logIndex: String(logIndex) } }))} watermark={watermark} contiguous={false} />
   );
   const probes = [{ control: 'tbody tr:nth-child(2) a[href*="/tx/"]', line: 'tr' }];
   expectInlineControlsKeepTheirLine(await measure(markup, probes), probes);

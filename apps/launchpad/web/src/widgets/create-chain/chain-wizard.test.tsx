@@ -33,12 +33,12 @@ vi.mock('wagmi', () => ({
 }));
 
 const params: ChainsParams = [creator, 23000000000000000000n, 2000000000000000000n, 500000n, 4000000n, 10000000n, 100];
-const network = walletNetwork({ id: 7, chainId: 125000007, name: 'my-chain' }, 'https://rpc.example', 'https://explorer.example');
+const network = walletNetwork({ id: 7, chainId: 125000007, name: 'my-chain' }, 'https://rpc.example');
 const launched: ChainLaunchResult = {
   id: 7, chainId: 125000007, name: 'my-chain', tokenName: 'My Token', tokenSymbol: 'MYT',
   token: '0x3333333333333333333333333333333333333333', pool: '0x4444444444444444444444444444444444444444',
   tradingPath: '/coin/0x4444444444444444444444444444444444444444', rpcUrl: network.rpcUrls[0],
-  explorerUrl: network.blockExplorerUrls[0], walletNetwork: network, txHash: `0x${'ab'.repeat(32)}`,
+  walletNetwork: network, txHash: `0x${'ab'.repeat(32)}`,
 };
 
 let root: Root | undefined;
@@ -163,9 +163,8 @@ async function chain_wizard_walks_three_steps_and_shows_the_live_chain() {
     expect(container.textContent).toContain('My Token (MYT)');
     expect(container.textContent).toContain('Pool: 0x4444444444444444444444444444444444444444');
     expect(container.querySelector<HTMLInputElement>('#chain-rpc')?.value).toBe(launched.rpcUrl);
-    expect(Array.from(container.querySelectorAll('a')).some(link => link.getAttribute('href') === launched.explorerUrl)).toBe(true);
     expect(Array.from(container.querySelectorAll('a')).some(link => link.getAttribute('href') === launched.tradingPath)).toBe(true);
-    expect(container.textContent).toContain('View explorer');
+    expect(container.textContent).not.toContain('View explorer');
     expect(Array.from(container.querySelectorAll('button')).some(node => node.textContent === 'Launch chain and token')).toBe(false);
     await click('Copy RPC URL');
     expect(copy).toHaveBeenCalledExactlyOnceWith(launched.rpcUrl);

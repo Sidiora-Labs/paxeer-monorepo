@@ -1,4 +1,5 @@
 'use client';
+import { explorerTransactionUrl } from '@/core/explorer';
 import { useArrival } from '@/core/referrals/arrival';
 import { InvitedBy, InviteRow, type ReferralBinding } from '@/core/referrals/invite-row';
 import { receiptTiming } from '@/core/chain-timing';
@@ -133,7 +134,7 @@ export function RewardCard({reward:row,headingLevel,claimBlocked,waitingForSigne
   {payments?.length ? <details className="reward-history rounded-sm bg-surface-2 text-sm text-text-muted" open>
    <summary className="cursor-pointer font-semibold text-text">Recent claims <ChevronDown size={16} aria-hidden/></summary>
    {payments.slice().reverse().map(({transactionHash,amountRaw})=>
-    <a key={transactionHash} className="tabular-nums" href={`https://paxscan.paxeer.app/tx/${transactionHash}`} target="_blank" rel="noopener noreferrer" title={transactionHash}>
+    <a key={transactionHash} className="tabular-nums" href={explorerTransactionUrl(transactionHash) ?? undefined} target="_blank" rel="noopener noreferrer" title={transactionHash}>
      <span>{rewardAmountWords(row.assetAddress,amountRaw,'0').claimable}</span>
      <span>{shortAddress(transactionHash)} <ArrowUpRight size={16} aria-hidden/></span>
     </a>)}

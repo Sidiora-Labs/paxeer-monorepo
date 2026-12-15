@@ -1,7 +1,6 @@
-import { safeExternalDestination } from '@/core/app-foundation/navigation';
 import { explorerApiBase } from '@/core/backend-origins';
 
-const EXPLORER_WEB = 'https://paxscan.paxeer.app';
+export { explorerTransactionUrl, explorerAddressUrl } from '@/core/explorer';
 
 // ── Types ────────────────────────────────────────────────────
 
@@ -215,16 +214,4 @@ export async function explorerSearch(query: string, signal?: AbortSignal): Promi
     signal,
   );
   return toPage(data).items;
-}
-
-/** Approved Paxscan transaction page for a 0x hash, or null when the hash is malformed. */
-export function explorerTransactionUrl(txHash: string): string | null {
-  if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) return null;
-  return safeExternalDestination(`${EXPLORER_WEB}/tx/${txHash}`);
-}
-
-/** Approved Paxscan address page for a 0x address, or null when malformed. */
-export function explorerAddressUrl(address: string): string | null {
-  if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return null;
-  return safeExternalDestination(`${EXPLORER_WEB}/address/${address}`);
 }

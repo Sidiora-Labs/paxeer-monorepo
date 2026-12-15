@@ -420,7 +420,6 @@ export default function ChainWizard() {
                 <div className="flex flex-wrap gap-2">
                   <Button onClick={() => void readyAction('copy')}>Copy RPC URL</Button>
                   <Button onClick={() => void readyAction('wallet')}>Add to wallet</Button>
-                  <a href={result.explorerUrl} target="_blank" rel="noopener noreferrer" className="text-accent underline">View explorer<span className="sr-only">, opens in a new tab</span></a>
                   <Button variant="link" href={poolPath(125, result.pool)}>Trade token</Button>
                 </div>
               </div> : null}

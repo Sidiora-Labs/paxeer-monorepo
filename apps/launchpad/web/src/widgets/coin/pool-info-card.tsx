@@ -1,15 +1,11 @@
 'use client';
+import { explorerAddressUrl } from '@/core/explorer';
 import type { ReactNode } from 'react';
 import { AgeChip, KeyValueRow, ShortAddress, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
-import { safeExternalDestination } from '@/core/app-foundation/navigation';
 import { formatCompactUsd } from '@/utils/format';
 import { formatSpotPrice, statsSpotPrice, statsCirculatingMarketCap, statsMarketCap } from '@/core/market/pool-stats-display';
 import type { PoolStats } from '@/core/market/use-stats-batch';
-
-function explorerAddress(address: string): string | null {
-  return safeExternalDestination(`https://paxscan.paxeer.app/address/${address}`);
-}
 
 const rowClass = 'min-h-8 py-0.5';
 
@@ -62,8 +58,8 @@ export default function PoolInfoCard({ poolAddress, liveStats, children }: { poo
         {stats ? <KeyValueRow className={rowClass} label="Price" value={formatSpotPrice(statsSpotPrice(stats).value)} /> : null}
         {stats ? <KeyValueRow className={rowClass} label="Circulating market cap" value={circulatingRow(stats)} /> : null}
         {stats?.indicativeTvlUsdlRaw ? <KeyValueRow className={rowClass} label="Total value locked" value={formatCompactUsd(stats.indicativeTvlUsdlRaw, { raw: true, compact: true })} /> : null}
-        <KeyValueRow className={rowClass} label="Pool" loading={loading} value={data ? <ShortAddress address={data.pool.poolAddress} explorerHref={explorerAddress(data.pool.poolAddress)} className="text-text" /> : null} />
-        <KeyValueRow className={rowClass} label="Coin" loading={loading} value={data ? <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerAddress(data.pool.tokenAddress)} className="text-text" /> : null} />
+        <KeyValueRow className={rowClass} label="Pool" loading={loading} value={data ? <ShortAddress address={data.pool.poolAddress} explorerHref={explorerAddressUrl(data.pool.poolAddress)} className="text-text" /> : null} />
+        <KeyValueRow className={rowClass} label="Coin" loading={loading} value={data ? <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerAddressUrl(data.pool.tokenAddress)} className="text-text" /> : null} />
         {data?.createdAt || loading ? <KeyValueRow className={rowClass} label="Created" loading={loading} value={data?.createdAt ? <AgeChip iso={data.createdAt} compact={false} className="text-text" /> : null} /> : null}
       </dl>
       {children}

@@ -1,3 +1,4 @@
+import { isExplorerUrl } from '../explorer';
 /** Stable route identity; permissions describe personalization, never block public shell. */
 export const routes = [
   { id: 'discovery', pathname: '/', label: 'Home', permission: 'public' },
@@ -70,7 +71,7 @@ export function safeExternalDestination(value: string): string | null {
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.port) return null;
     if ((url.origin === 'https://x.com' || url.origin === 'https://t.me') && /^\/[A-Za-z0-9_.~+\-\/]{1,256}$/.test(url.pathname)) return url.href;
     if (url.origin === 'https://www.allaboutcookies.org' && url.pathname === '/') return url.href;
-    if (url.origin === 'https://paxscan.paxeer.app' && (url.pathname === '/' || (/^(?:\/tx\/0x[0-9a-fA-F]{64}|\/address\/0x[0-9a-fA-F]{40})$/).test(url.pathname))) return url.href;
+    if (isExplorerUrl(value)) return value;
     return null;
   } catch { return null; }
 }

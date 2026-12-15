@@ -97,7 +97,7 @@ describe('coin page when the snapshot fails', () => {
     await waitFor(() => container.querySelector('header[data-coin-header="degraded"]') !== null);
     const header = container.querySelector('header[data-coin-header="degraded"]') as HTMLElement;
     expect(header.querySelector('h1')?.textContent).toContain('0xce20...6263');
-    expect(Array.from(header.querySelectorAll('a')).some(link => (link.getAttribute('href') ?? '').includes(`paxscan.paxeer.app/address/${pool}`))).toBe(true);
+    expect(Array.from(header.querySelectorAll('a')).some(link => (link.getAttribute('href') ?? '').includes(`paxscan.io/explorer/address/${pool}`))).toBe(true);
     expect(header.querySelector('button[aria-label^="Market cap not available yet"]')).not.toBeNull();
     // Chart card frame, the tab strip and the trade panel are present.
     expect(container.querySelector('section[aria-label="Price chart"]')).not.toBeNull();

@@ -1,12 +1,12 @@
 'use client';
 
+import { explorerTransactionUrl } from '@/core/explorer';
 import { formatTokenAmount } from '@/utils/format';
 import type { TradeFeeAsset } from './transaction-controls/providers';
 import { launchpadMotion } from '@/app/presentation-tokens';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Share2, X } from 'lucide-react';
 import { Button, IconButton } from '@/ui/primitives';
-import { safeExternalDestination } from '@/core/app-foundation/navigation';
 import { cn } from '@/lib/utils';
 import { emitBrowserObservation } from './transaction-controls/measurement';
 
@@ -84,7 +84,7 @@ export default function TradeToast({ data, quick, tokenAsset, onDismiss, onShare
     : undefined;
   const isBuy = data.type === 'buy';
   const truncatedHash = data.txHash ? `${data.txHash.slice(0, 6)}...${data.txHash.slice(-4)}` : '';
-  const explorerHref = data.txHash ? safeExternalDestination(`https://paxscan.paxeer.app/tx/${data.txHash}`) : null;
+  const explorerHref = data.txHash ? explorerTransactionUrl(data.txHash) : null;
   const tone = isBuy ? 'text-accent' : 'text-danger';
 
   return (

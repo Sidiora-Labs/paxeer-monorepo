@@ -67,7 +67,7 @@ describe('holder rewards rows', () => {
     expect(mcapText('1970000000000')).toBe('$1.97M');
     expect(mcapText('16400000000000')).toBe('$16.4M');
     expect(coinHref(poolA.toUpperCase().replace('0X', '0x'))).toBe(`/coin/${poolA}`);
-    expect(explorerHref(tokenA)).toBe(`https://paxscan.paxeer.app/address/${tokenA}`);
+    expect(explorerHref(tokenA)).toBe(`https://paxscan.io/explorer/address/${tokenA}`);
   });
 
   it('exposes only social destinations the shell link guard admits', () => {

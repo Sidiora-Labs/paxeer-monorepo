@@ -1,4 +1,5 @@
 'use client';
+import { explorerAddressUrl } from '@/core/explorer';
 import { displayCoinText } from '@/utils/coin-text';
 import './coin-market.css';
 import { surfaceSpacing } from '@/app/presentation-tokens';
@@ -71,10 +72,6 @@ export interface TokenHeaderProps {
  * is too narrow for both (the callouts column takes its share at xl), the figures wrap under the identity whole.
  */
 const headerClass = 'coin-header flex min-w-0 flex-col gap-3 p-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-x-6';
-
-function explorerHref(address: string): string | null {
-  return safeExternalDestination(`https://paxscan.paxeer.app/address/${address}`);
-}
 
 /** `asOf`: a windowed figure from a stale source, which reads as of the source time instead of as a current value. */
 export interface HeaderFigure { id: string; label: string; value: string; title?: string; asOf?: string | null }
@@ -181,11 +178,11 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
         <div data-coin-header-row="identity" className="coin-header-identity flex min-w-0 items-center gap-3">
           <span aria-hidden="true" className="flex size-avatar-lg shrink-0 items-center justify-center rounded-md bg-surface-3 text-text-faint"><Coins className="size-6" /></span>
           <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text" title={poolAddress}><span className="sr-only">Coin </span>{shortAddress(poolAddress)}</h1>
-          <span className="hidden md:inline-flex"><ShortAddress address={poolAddress} explorerHref={explorerHref(poolAddress)} onCopied={() => toast.success('Address copied')} /></span>
+          <span className="hidden md:inline-flex"><ShortAddress address={poolAddress} explorerHref={explorerAddressUrl(poolAddress)} onCopied={() => toast.success('Address copied')} /></span>
           <IconButton label={starredByUrl ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starredByUrl} icon={<Star className={starredByUrl ? 'fill-current text-accent' : undefined} />} size="sm" onClick={() => watchlist.toggle(poolAddress)} />
           <IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage(`Coin on ${PRODUCT_NAME}`); }} />
           <DropdownMenu label="Coin address" size="sm" items={[
-            { id: 'address', label: 'View pool address', href: explorerHref(poolAddress) ?? undefined },
+            { id: 'address', label: 'View pool address', href: explorerAddressUrl(poolAddress) ?? undefined },
             { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage(`Coin on ${PRODUCT_NAME}`); } },
           ]} />
         </div>
@@ -212,14 +209,14 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
               <ReportMenu subject={{ targetType: 'token', targetId: data.pool.tokenAddress, label: symbol }} size="sm" items={[
                 { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage(`${symbol} on ${PRODUCT_NAME}`); } },
                 { id: 'copy-address', label: 'Copy coin address', icon: <Copy />, onSelect: () => { void navigator.clipboard.writeText(data.pool.tokenAddress).then(() => toast.success('Address copied')).catch(() => toast.error("Couldn't copy address, try again")); } },
-                ...(explorerHref(data.pool.tokenAddress) ? [{ id: 'explorer', label: 'View coin address', icon: <LinkIcon />, href: explorerHref(data.pool.tokenAddress)! }] : []),
+                ...(explorerAddressUrl(data.pool.tokenAddress) ? [{ id: 'explorer', label: 'View coin address', icon: <LinkIcon />, href: explorerAddressUrl(data.pool.tokenAddress)! }] : []),
                 ...socials.map(link => { const Icon = socialIcon(link.label, link.url); return { id: link.url, label: link.label, icon: <Icon />, href: link.href! }; }),
               ]} />
             </span>
           </div>
           <div data-coin-header-line className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap text-sm text-text-muted">
             <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere] font-semibold [@media(max-width:834px)]:hidden" title={symbol}>{symbol}</span>
-            <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerHref(data.pool.tokenAddress)} onCopied={() => toast.success('Address copied')} className="coin-header-address shrink-0 flex-nowrap" />
+            <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerAddressUrl(data.pool.tokenAddress)} onCopied={() => toast.success('Address copied')} className="coin-header-address shrink-0 flex-nowrap" />
             {data.createdAt ? <span className="inline-flex shrink-0"><AgeChip iso={data.createdAt} now={now} /></span> : null}
             {devShare ? <span data-dev-share className="inline-flex shrink-0 items-center gap-1 min-h-7 rounded-xs bg-surface-2 px-2 text-sm tabular-nums">Creator {devShare.value !== null ? formatShare(devShare.value) : <StatDash reason={devShare.reason ?? 'Not available yet'} subject="Creator share" align="start" />}</span> : null}
           </div>

@@ -330,7 +330,7 @@ async function chain_launch_path_proof_recovers_the_submitted_journal_with_one_s
     expect(container.querySelector('[aria-label="Live chain"]')?.textContent).toContain(transcript.token);
     expect(container.querySelector('[aria-label="Live chain"]')?.textContent).toContain(transcript.pool);
     expect(container.querySelector<HTMLInputElement>('#chain-rpc')?.value).toBe(`${transcript.origin}/chain/${transcript.record[0]}`);
-    expect(container.querySelector('a')?.getAttribute('href')).toBe(`${transcript.origin}/explorer/chains/${transcript.record[0]}`);
+    expect(container.querySelector('a[href*="/chains/"]')).toBeNull();
     expect(ChainDraftStorage.restoreSubmission()).toBeNull();
     expect(new ChainDraftStorage(transcript.draft.creator).restoreDraft()).toBeNull();
     await click('Add to wallet');
@@ -339,7 +339,6 @@ async function chain_launch_path_proof_recovers_the_submitted_journal_with_one_s
       chainId: toHex(transcript.record[4]), chainName: `${transcript.record[1]} on Paxeer`,
       rpcUrls: [`${transcript.origin}/chain/${transcript.record[0]}`],
       nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 },
-      blockExplorerUrls: [`${transcript.origin}/explorer/chains/${transcript.record[0]}`],
     }]]);
     expect(transcript.receiptReads).toEqual([[transcript.transaction.hash], [transcript.transaction.hash]]);
     expect(transcript.registryReads.every(args => args[1] === '0x2a')).toBe(true);

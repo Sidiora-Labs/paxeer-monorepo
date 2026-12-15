@@ -37,7 +37,6 @@ export interface ChainLaunchResult {
   pool: Address;
   tradingPath: string;
   rpcUrl: string;
-  explorerUrl: string;
   walletNetwork: ReturnType<typeof walletNetwork>;
   txHash: Hex;
 }
@@ -127,8 +126,7 @@ export class ChainLaunchAdapter {
     const params = await this.readParams();
     if (!await this.isNameAvailable(reviewed.name)) throw new Error('Chain name is taken.');
     const rpcBase = this.client.chain?.rpcUrls.default.http[0];
-    const explorerBase = this.client.chain?.blockExplorers?.default.url;
-    if (!rpcBase || !explorerBase) throw new Error('Chain network URLs are unavailable.');
+    if (!rpcBase) throw new Error('Chain network URLs are unavailable.');
     const request = chainLaunchRequest(reviewed, expected.creator, params[1] + params[2]);
     const [gas, gasPrice] = await Promise.all([
       this.client.estimateContractGas(request), this.client.getGasPrice(),
@@ -175,8 +173,7 @@ export class ChainLaunchAdapter {
       if (receipt.status !== 'success') throw new Error('Chain launch receipt failed.');
       const tier = SIZE_TIERS[reviewed.tier];
       const rpcBase = this.client.chain?.rpcUrls.default.http[0];
-      const explorerBase = this.client.chain?.blockExplorers?.default.url;
-      if (!rpcBase || !explorerBase) throw new Error('Chain network URLs are unavailable.');
+      if (!rpcBase) throw new Error('Chain network URLs are unavailable.');
       const logs = receipt.logs.filter(log => address(log.address) === address(LAUNCHPAD_ADDRESS)
         && log.topics[0] === chainLaunchedTopic);
       if (logs.length !== 1) throw new Error('Expected one ChainLaunched receipt event.');
@@ -219,14 +216,14 @@ export class ChainLaunchAdapter {
             || tokenName !== reviewed.tokenName || tokenSymbol !== reviewed.tokenSymbol) {
             throw new Error('Chain launch readback does not match the reviewed launch.');
           }
-          const network = walletNetwork({ id: created.id, name: reviewed.name, chainId: created.chainId }, rpcBase, explorerBase);
+          const network = walletNetwork({ id: created.id, name: reviewed.name, chainId: created.chainId }, rpcBase);
           this.pending = null;
           onStep('ready');
           return {
             id: record[0], chainId: Number(record[4]), name: record[1],
             tokenName: reviewed.tokenName, tokenSymbol: reviewed.tokenSymbol,
             token: created.token, pool: created.pool, tradingPath: poolPath(125, created.pool),
-            rpcUrl: network.rpcUrls[0], explorerUrl: network.blockExplorerUrls[0],
+            rpcUrl: network.rpcUrls[0],
             walletNetwork: network, txHash,
           };
         }

@@ -1,3 +1,4 @@
+import { EXPLORER_BASE } from '@/core/explorer';
 import { chainReadClient } from '@/core/chain-reads';
 import { http, fallback, createConfig, createStorage, cookieStorage, type CreateConnectorFn } from 'wagmi';
 import { type Chain } from 'viem';
@@ -24,7 +25,7 @@ export const paxeer = {
     },
   },
   blockExplorers: {
-    default: { name: 'Paxscan', url: 'https://paxscan.paxeer.app' },
+    default: { name: 'Paxscan', url: EXPLORER_BASE },
   },
 } as const satisfies Chain;
 

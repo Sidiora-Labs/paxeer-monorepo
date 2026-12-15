@@ -7,7 +7,6 @@ import { CHAIN_LAUNCH_ABI, LAUNCHPAD_ADDRESS } from '@/core/network/contracts';
 
 const pool = getAddress('0x4444444444444444444444444444444444444444');
 const rpc = 'https://rpc.example/evm';
-const explorer = 'https://explorer.example';
 const registryAbi = parseAbi(['function getChain(uint32 id) view returns (uint32 id,string name,address operator,uint8 status,uint64 chainId,uint64 gasAllowance,uint64 byteAllowance,uint16 feeShareBps,uint256 bond,uint256 baseFeePerGas,uint64 createdHeight)']);
 
 function publicReader(home: bigint) {
@@ -51,16 +50,16 @@ function statefulWallet(known: boolean) {
 
 describe('market home chain', () => {
   test('resolves root and launched market node paths', async function homeChainIdsAndPaths() {
-    const root = await homeChainOfPool(publicReader(0n), pool, rpc, explorer);
+    const root = await homeChainOfPool(publicReader(0n), pool, rpc);
     expect(root).toEqual({ registryNumber: 0, chainId: 125, rpcUrl: rpc, walletNetwork: null });
-    const launched = await homeChainOfPool(publicReader(125000007n), pool, rpc, explorer);
+    const launched = await homeChainOfPool(publicReader(125000007n), pool, rpc);
     expect(launched.chainId).toBe(125000007);
     expect(launched.rpcUrl).toBe('https://rpc.example/evm/chain/7');
-    expect(launched.walletNetwork).toMatchObject({ chainId: '0x7735947', chainName: 'my-chain on Paxeer', blockExplorerUrls: ['https://explorer.example/chains/7'] });
+    expect(launched.walletNetwork).toMatchObject({ chainId: '0x7735947', chainName: 'my-chain on Paxeer' });
   });
 
   test('switches, adds an unknown chain, then switches again', async function homeChainSwitchAndAddOrder() {
-    const home = await homeChainOfPool(publicReader(125000007n), pool, rpc, explorer);
+    const home = await homeChainOfPool(publicReader(125000007n), pool, rpc);
     const { wallet, requests } = statefulWallet(false);
     await ensureHomeChain(wallet, home);
     expect(requests).toEqual(['wallet_switchEthereumChain', 'wallet_addEthereumChain', 'wallet_switchEthereumChain']);
@@ -68,7 +67,7 @@ describe('market home chain', () => {
   });
 
   test('does not switch a root market', async function rootMarketKeepsWalletChain() {
-    const home = await homeChainOfPool(publicReader(0n), pool, rpc, explorer);
+    const home = await homeChainOfPool(publicReader(0n), pool, rpc);
     const { wallet, requests } = statefulWallet(false);
     await ensureHomeChain(wallet, home);
     expect(requests).toEqual([]);

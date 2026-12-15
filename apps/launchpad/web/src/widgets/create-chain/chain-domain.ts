@@ -168,7 +168,7 @@ function networkUrl(base: string, path: string): string {
   return `${url.href.replace(/\/+$/, '')}${path}`;
 }
 
-export function walletNetwork(record: Pick<ChainRecord, 'id' | 'name' | 'chainId'>, rpcBase: string, explorerBase: string) {
+export function walletNetwork(record: Pick<ChainRecord, 'id' | 'name' | 'chainId'>, rpcBase: string) {
   const chainId = chainIdOf(record.id);
   if (record.chainId !== chainId || validateChainName(record.name)) throw new Error('invalid_chain_record');
   return {
@@ -176,6 +176,5 @@ export function walletNetwork(record: Pick<ChainRecord, 'id' | 'name' | 'chainId
     chainName: `${record.name} on Paxeer`,
     rpcUrls: [networkUrl(rpcBase, `/chain/${record.id}`)],
     nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 },
-    blockExplorerUrls: [networkUrl(explorerBase, `/chains/${record.id}`)],
   } satisfies AddEthereumChainParameter;
 }

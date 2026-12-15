@@ -80,7 +80,7 @@ function cardKeepsItsIdentityRows() {
     const value = row(card, label);
     expect(value.querySelector('[title]')?.getAttribute('title')).toBe(address);
     expect(value.querySelector('.sr-only')?.textContent).toBe(address);
-    expect(value.querySelector('a')?.getAttribute('href')).toBe(`https://paxscan.paxeer.app/address/${address}`);
+    expect(value.querySelector('a')?.getAttribute('href')).toBe(`https://paxscan.io/explorer/address/${address}`);
   }
   expect(row(card, 'Created').querySelector('time')?.getAttribute('datetime')).toBe(snapshot.createdAt);
 }

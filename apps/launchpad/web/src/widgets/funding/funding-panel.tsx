@@ -1,5 +1,6 @@
 'use client';
 
+import { explorerTransactionUrl } from '@/core/explorer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getAddress, type Hex } from 'viem';
 import { useWalletRuntime } from '../../core/wallet-sdk/runtime';
@@ -101,7 +102,7 @@ export default function FundingPanel() {
     <button type="button" disabled={busy} className="min-h-touch-target-min rounded-sm bg-accent px-3 py-2 font-bold text-on-accent disabled:opacity-50" onClick={() => { void refresh(); }}>{busy ? 'Checking...' : 'Refresh balance'}</button>
     <p className="text-2xs text-text-faint">Deposits show up once the network confirms them. Only send on Paxeer, funds sent on another network can't be recovered.</p>
     <p role="status" className="text-2xs">Buying with card is not available yet. {fiatFundingAvailability.alternative}</p>
-    {observed.epoch === session.sessionEpoch && observed.history.length > 0 && <ul aria-label="Deposit history" className="space-y-2">{observed.history.map((entry, index) => <li key={`${entry.hash}:${index}`} className="break-all rounded-lg bg-surface-2 p-2"><a href={`${authority.network.explorerBase.replace(/\/$/, '')}/tx/${entry.hash}`} target="_blank" rel="noreferrer">{entry.hash}</a><p>{depositStateLabel[entry.state]}</p></li>)}</ul>}
+    {observed.epoch === session.sessionEpoch && observed.history.length > 0 && <ul aria-label="Deposit history" className="space-y-2">{observed.history.map((entry, index) => <li key={`${entry.hash}:${index}`} className="break-all rounded-lg bg-surface-2 p-2">{entry.hash && <a href={explorerTransactionUrl(entry.hash) ?? undefined} target="_blank" rel="noreferrer">{entry.hash}</a>}<p>{depositStateLabel[entry.state]}</p></li>)}</ul>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }

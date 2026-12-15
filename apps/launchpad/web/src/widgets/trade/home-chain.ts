@@ -39,7 +39,6 @@ export async function homeChainOfPool(
   rootClient: PublicClient,
   pool: Address,
   rpcBase: string,
-  explorerBase: string,
 ): Promise<HomeChain> {
   const home = await rootClient.readContract({ address: LAUNCHPAD_ADDRESS, abi: HOME_CHAIN_ABI, functionName: 'homeChainOf', args: [pool] });
   if (home === 0n) return { registryNumber: 0, chainId: 125, rpcUrl: rpcBase, walletNetwork: null };
@@ -51,7 +50,7 @@ export async function homeChainOfPool(
   if (recorded !== registryNumber) throw new Error('Market home chain does not match its registry record');
   const chain = await rootClient.readContract({ address: CHAINS_PRECOMPILE, abi: chainRecordAbi, functionName: 'getChain', args: [registryNumber] });
   if (chain[0] !== registryNumber || chain[4] !== home) throw new Error('Invalid chain registry record');
-  const network = walletNetwork({ id: registryNumber, chainId: Number(home), name: chain[1] }, rpcBase, explorerBase);
+  const network = walletNetwork({ id: registryNumber, chainId: Number(home), name: chain[1] }, rpcBase);
   return { registryNumber, chainId: Number(home), rpcUrl: network.rpcUrls[0], walletNetwork: network };
 }
 

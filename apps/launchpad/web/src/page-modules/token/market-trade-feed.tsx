@@ -1,4 +1,5 @@
 'use client';
+import { explorerTransactionUrl } from '@/core/explorer';
 import '@/widgets/coin/coin-market.css';
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -12,15 +13,7 @@ export type TradeFeedToken = Pick<Token, 'address' | 'decimals' | 'decimalsQuali
 type SideFilter = 'all' | 'buy' | 'sell';
 const sideFilters: ReadonlyArray<{ value: SideFilter; label: string }> = [{ value: 'all', label: 'All' }, { value: 'buy', label: 'Buys' }, { value: 'sell', label: 'Sells' }];
 
-function explorerOriginFrom(explorerOrigin: string | undefined): string | null {
-  if (!explorerOrigin) return null;
-  try {
-    const parsed = new URL(explorerOrigin);
-    return parsed.protocol === 'https:' && !parsed.username && !parsed.password && parsed.origin === explorerOrigin.replace(/\/$/, '') ? parsed.origin : null;
-  } catch { return null; }
-}
-
-export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, explorerOrigin }: { pool: TradeFeedPool | null; token: TradeFeedToken | null; rows: readonly Trade[] | null; watermark: Watermark | null; contiguous: boolean; explorerOrigin?: string; }) {
+export function MarketTradeFeed({ pool, token, rows, watermark, contiguous }: { pool: TradeFeedPool | null; token: TradeFeedToken | null; rows: readonly Trade[] | null; watermark: Watermark | null; contiguous: boolean; }) {
   const [filter, setFilter] = useState<SideFilter>('all');
   const [start, setStart] = useState(0);
   const [newItems, setNewItems] = useState(0);
@@ -65,7 +58,6 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
   if (!pool || !rows) return <section aria-label="Trade history"><EmptyState icon={ArrowLeftRight} title="Loading trades..." body="Trades show up here in a moment." /></section>;
   if ((token && pool.tokenAddress?.toLowerCase() !== token.address.toLowerCase()) || rows.some(row => row.poolAddress.toLowerCase() !== pool.poolAddress.toLowerCase() || row.position.chainId !== pool.chainId)) return <section aria-label="Trade history" role="alert" className="p-4 text-sm text-danger">Trades can&apos;t load right now. Try again in a moment.</section>;
   if (watermark?.integrity === 'quarantined') return <section aria-label="Trade history" role="alert" className="p-4 text-sm text-danger">Trades can&apos;t load right now. Try again in a moment.</section>;
-  const origin = explorerOriginFrom(explorerOrigin);
   const ordered = orderedTrades(rows);
   const matching = ordered.filter(row => filter === 'all' || row.side === filter);
   const visible = matching.slice(start, start + 100);
@@ -95,7 +87,7 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
           {start > 0 && <tr aria-hidden="true"><td colSpan={7} className="p-0" style={{ height: start * rowHeight }} /></tr>}
           {visible.map((row, index) => {
             const key = `${row.position.chainId}:${row.position.transactionHash.toLowerCase()}:${row.position.logIndex}`;
-            const href = origin && /^0x[0-9a-fA-F]{64}$/.test(row.position.transactionHash) ? `${origin}/tx/${row.position.transactionHash}` : null;
+            const href = explorerTransactionUrl(row.position.transactionHash);
             const recipient = row.recipientAttribution === 'unavailable' || row.recipient === null ? null : shortAddress(row.recipient);
             return <tr data-market-trade-key={key} ref={index === 0 ? setFirstRow : undefined} key={key} className={`h-table-row-comfortable transition-colors hover:bg-surface-hover ${row.side === 'buy' ? 'sl-row-wash-up' : 'sl-row-wash-down'} ${previous.current.length > 0 && !previous.current.includes(key) ? 'coin-trade-arrival' : ''}`}>
               <td className="min-w-0"><Link prefetch={false} href={`/profile/${row.sender}`} className="inline-flex min-w-0 flex-col rounded-xs font-mono text-xs text-text hover:underline" title={row.sender}>{shortAddress(row.sender)}{recipient ? <span className="text-2xs text-text-faint">to {recipient}</span> : null}</Link></td>

@@ -91,8 +91,18 @@ describe('safeExternalDestination', () => {
     expect(safeExternalDestination('https://evil.example/x.com')).toBeNull();
   });
 
-  it('keeps the explorer allowlist', () => {
-    expect(safeExternalDestination(`https://paxscan.paxeer.app/address/${addr}`)).toBe(`https://paxscan.paxeer.app/address/${addr}`);
-    expect(safeExternalDestination('https://paxscan.paxeer.app/token/abc')).toBeNull();
+  it('accepts only the mounted explorer and its supported pages', () => {
+    const base = 'https://paxscan.io/explorer';
+    const hash = '0x' + 'Ab'.repeat(32);
+    for (const path of ['', '/address/' + addr, '/token/' + addr, '/tx/' + hash, '/block/0', '/block/125']) {
+      expect(safeExternalDestination(base + path)).toBe(base + path);
+    }
+    for (const url of [
+      'https://paxscan.paxeer.app/address/' + addr, 'https://paxscan.io', 'https://paxscan.io/tx/' + hash,
+      'https://paxscan.io.evil.example/explorer', 'http://paxscan.io/explorer', 'https://user@paxscan.io/explorer',
+      'https://paxscan.io:8888/explorer', 'https://paxscan.io/foo/../explorer',
+      ...['/', '/chains/7', '/block/-1', '/block/1.5', '/block/1/', '/block/1?x', '/block/1#', '/block/%31',
+        '/token/abc', '/tx/' + addr, '/address/' + hash, '/address/' + addr + '/extra'].map(path => base + path),
+    ]) expect(safeExternalDestination(url), url).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import { explorerAddressUrl } from '@/core/explorer';
 import { displayCoinText } from '@/utils/coin-text';
 import type { TokenMetadata } from '@/widgets/home/types';
 import { safeExternalDestination, poolPath } from '@/core/app-foundation/navigation';
@@ -50,8 +51,8 @@ export function approvedSocialLinks(metadata: TokenMetadata | null | undefined):
   return links;
 }
 
-export function explorerHref(address: string): string {
-  return `https://paxscan.paxeer.app/address/${address.toLowerCase()}`;
+export function explorerHref(address: string) {
+  return explorerAddressUrl(address.toLowerCase()) ?? undefined;
 }
 
 export function coinHref(poolAddress: string): string {

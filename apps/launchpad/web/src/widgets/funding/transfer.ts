@@ -1,3 +1,4 @@
+import { explorerTransactionUrl } from '../../core/explorer';
 import { measureWalletOperation } from '../../core/wallet-sdk/measurement';
 import { decodeEventLog, encodeFunctionData, erc20Abi, getAddress, zeroAddress, type Address, type Hex } from 'viem';
 import { assetKey, assertAssetOnChain, nativePAX, rawAmount, readAssetBalance, type AssetRef, type WalletPublicClient } from '../../core/wallet-sdk/assets';
@@ -148,7 +149,7 @@ export class WalletTransfer {
       }
       if ((await this.client.getBlock({ blockNumber: receipt.blockNumber })).hash !== receipt.blockHash || (committed && (await this.client.getBlock({ blockNumber: committed.number })).hash !== committed.hash)) throw new Error('Confirmation chain changed; hash preserved');
       this.state = receipt.status === 'success' ? 'confirmed' : 'reverted';
-      return { state: this.state, hash: this.hash, amountRaw: this.state === 'confirmed' ? this.review.amountRaw : '0', explorerUrl: `https://paxscan.paxeer.app/tx/${this.hash}`, receipt };
+      return { state: this.state, hash: this.hash, amountRaw: this.state === 'confirmed' ? this.review.amountRaw : '0', explorerUrl: explorerTransactionUrl(this.hash), receipt };
     } catch (error) { this.state = 'unknown'; throw error; }
   }
 }

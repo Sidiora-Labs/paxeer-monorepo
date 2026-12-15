@@ -130,12 +130,11 @@ async function chain_adapter_launches_and_reports_the_new_chain() {
   expect(result).toEqual({
     id: 1, chainId: 125000001, name: 'demo', tokenName: 'Demo Token', tokenSymbol: 'DMT', token, pool,
     tradingPath: `/coin/${pool}`, txHash,
-    rpcUrl: 'https://rpc.example/evm/chain/1', explorerUrl: 'https://explorer.example/chains/1',
+    rpcUrl: 'https://rpc.example/evm/chain/1',
     walletNetwork: {
       chainId: '0x7735941', chainName: 'demo on Paxeer',
       rpcUrls: ['https://rpc.example/evm/chain/1'],
       nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 },
-      blockExplorerUrls: ['https://explorer.example/chains/1'],
     },
   });
   for (const tier of ['growth', 'pro'] as const) {

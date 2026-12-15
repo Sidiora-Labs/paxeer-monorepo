@@ -185,7 +185,7 @@ describe('fill filters', () => {
     expect(rows[0].textContent).toContain('buy');
     expect(rows[0].textContent).toContain('2.5K');
     expect(rows[0].textContent).toContain('1.25 USDL');
-    expect(rows[1].querySelector('a[href^="https://paxscan.paxeer.app/tx/0x"]')).not.toBeNull();
+    expect(rows[1].querySelector('a[href^="https://paxscan.io/explorer/tx/0x"]')).not.toBeNull();
     await waitFor(() => seen.some(entry => entry.url.startsWith('/v3/profiles/')));
     expect(assertControlEdges(view.container.innerHTML)).not.toMatch(BORDER);
     unmount(view);

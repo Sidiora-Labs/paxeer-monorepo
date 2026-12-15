@@ -53,7 +53,7 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
   const provider=useMemo(()=>publicClient&&deployment?new ChainTradeProvider(publicClient,walletClient,deployment,session):null,[publicClient,walletClient,deployment,session]);
   const pool = /^0x[0-9a-fA-F]{40}$/.test(poolAddress) ? getAddress(poolAddress) : undefined;
   const market = usePriceInput(useMemo(() => publicClient && pool
-    ? (signal: AbortSignal) => homeChainOfPool(publicClient.scope({ signal }), pool, getPaxeerRpcUrl(), 'https://paxscan.paxeer.app')
+    ? (signal: AbortSignal) => homeChainOfPool(publicClient.scope({ signal }), pool, getPaxeerRpcUrl())
     : undefined, [publicClient, pool]));
   const inspection = usePriceInput(useMemo(() => provider && pool
     ? (signal: AbortSignal) => provider.inspectPool(pool, signal)

@@ -1,10 +1,10 @@
 'use client';
+import { explorerTransactionUrl } from '@/core/explorer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, ExternalLink, Filter } from 'lucide-react';
 import { EmptyState, ErrorState, LoadMore, NoticeBar, ShortAddress, Skeleton, SortHeader, Tooltip } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
 import { formatTokenAmount, formatUsdl } from '@/utils/format';
-import { safeExternalDestination } from '@/core/app-foundation/navigation';
 import { useWalletIdentities } from '@/core/market/use-wallet-identities';
 import { useMarketTrades } from '@/page-modules/token/market-session-context';
 import type { Trade, Token } from '@/page-modules/token/market-presentation';
@@ -12,7 +12,6 @@ import type { MarketLive } from '@/widgets/coin/trades-table';
 import { arrivedKeys, fillKey, fillMaker, visibleFills, type FillFilter, type FillFilterWallets, type FillSort } from './fills';
 import { userFacingMessage } from '@/core/user-facing-error';
 
-const explorerOrigin = safeExternalDestination('https://paxscan.paxeer.app/')?.replace(/\/$/, '') ?? null;
 const pageSize = 100;
 const noTimeNote = 'Trades are sorted by block, newest first.';
 const noValuationNote = '';
@@ -66,7 +65,7 @@ export function FillsTable({ rows, token, filter, wallets, loading = false }: Fi
               const key = fillKey(row);
               const maker = fillMaker(row);
               const name = identities.identities[maker]?.displayName ?? null;
-              const href = explorerOrigin && /^0x[0-9a-fA-F]{64}$/.test(row.position.transactionHash) ? `${explorerOrigin}/tx/${row.position.transactionHash}` : null;
+              const href = explorerTransactionUrl(row.position.transactionHash);
               return (
                 <tr key={key} data-fill-key={key} className={cn('sl-hairline h-9 bg-surface-1 transition-colors hover:bg-surface-hover', row.side === 'buy' ? 'sl-row-wash-up' : 'sl-row-wash-down', flash.has(key) && (row.side === 'buy' ? 'sl-flash-up' : 'sl-flash-down'))}>
                   <td data-numeric className="text-right font-mono tabular-nums text-text-muted">{row.position.height}</td>

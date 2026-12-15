@@ -1,7 +1,7 @@
 'use client';
+import { explorerTransactionUrl } from '@/core/explorer';
 import { useState } from 'react';
 import { Button } from '@/ui/primitives';
-import { safeExternalDestination } from '@/core/app-foundation/navigation';
 import { shortAddress } from '@/utils/format';
 import { attemptState } from './domain';
 import { attemptStateLabel, plainTradeError } from '../trade-copy';
@@ -13,7 +13,7 @@ const inputClass = 'h-control-height-sm min-w-0 flex-1 basis-40 rounded-sm bg-su
 const summaryClass = 'cursor-pointer select-none font-bold text-text-muted transition-colors duration-fast hover:text-text';
 
 function explorerLink(txHash: string) {
-  const href = safeExternalDestination(`https://paxscan.paxeer.app/tx/${txHash}`);
+  const href = explorerTransactionUrl(txHash);
   return href
     ? <a target="_blank" rel="noreferrer" href={href} className="font-mono-sl text-text-muted hover:text-text hover:underline" title={txHash}>{shortAddress(txHash, 6, 4)}</a>
     : <span className="break-all font-mono-sl text-text-muted">{txHash}</span>;

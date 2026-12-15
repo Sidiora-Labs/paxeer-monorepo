@@ -283,10 +283,10 @@ async function flow_chain_launch_reviews_native_request_and_joined_market() {
   });
   expect(chainRevenueOperator(record[0])).toBe(`0x${createHash('sha256').update(`launchpad_chain_revenue_${record[0]}`).digest('hex').slice(0, 40)}`);
   expect(chainRevenueOperator(record[0])).not.toBe(scope.creator);
-  const network = walletNetwork({ id: record[0], chainId: Number(record[4]), name: reviewed.name }, origin, `${origin}/explorer`);
+  const network = walletNetwork({ id: record[0], chainId: Number(record[4]), name: reviewed.name }, origin);
   expect(network.chainId).toBe(toHex(record[4]));
   expect(network.rpcUrls).toEqual([`${origin}/chain/${record[0]}`]);
-  expect(network.blockExplorerUrls).toEqual([`${origin}/explorer/chains/${record[0]}`]);
+  expect(network).not.toHaveProperty('blockExplorerUrls');
   expect(network.nativeCurrency).toEqual({ name: 'PAX', symbol: 'PAX', decimals: 18 });
   const response = await fetch(`${joined.api_origin}/v2/pools/${market.pool}`, { headers: { 'X-Schema-Version': '2' } });
   expect(response.status).toBe(200);
