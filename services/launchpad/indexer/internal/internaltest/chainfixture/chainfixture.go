@@ -5,7 +5,7 @@
 // 33963716, traded at 33963733 and 33963749, fees claimed at 33963761). The
 // node prunes blocks older than ~100k, so the traffic is recorded once with
 // INDEXER_RECORD_PAXEER_RPC=<url> and replayed byte-for-byte afterwards; a call
-// the fixture lacks fails the test. It is imported only by *_test.go files.
+// the fixture lacks fails the test unless explicitly rejected by the test node. It is imported only by *_test.go files.
 package chainfixture
 
 import (
@@ -61,6 +61,9 @@ func Key(method string, params []json.RawMessage) string {
 
 // Fixture serves the recorded traffic over HTTP JSON-RPC.
 type Fixture struct {
+	// Reject simulates an unsupported request before consulting the recording.
+	Reject func(method string, params []json.RawMessage) bool
+
 	// Mutate, when set, rewrites a recorded result before it is served.
 	Mutate func(key string, result json.RawMessage) json.RawMessage
 
@@ -183,6 +186,9 @@ func (f *Fixture) save() error {
 }
 
 func (f *Fixture) answer(call rpcCall) (json.RawMessage, json.RawMessage, error) {
+	if f.Reject != nil && f.Reject(call.Method, call.Params) {
+		return nil, json.RawMessage(`{"code":-32000,"message":"unsupported request"}`), nil
+	}
 	key := Key(call.Method, call.Params)
 	f.mu.Lock()
 	entry, ok := f.entries[key]

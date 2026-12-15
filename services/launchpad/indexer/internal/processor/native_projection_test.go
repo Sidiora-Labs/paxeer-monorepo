@@ -637,6 +637,40 @@ func nativeProjectionLiveProcessor(t *testing.T, ctx context.Context, pool *pgxp
 	return p, authority, closeSource
 }
 
+// The historical node recorded scalar reads, before the live path added
+// constructor calls and an optional warm-up at the first pinned block.
+// Reject only those probes. All required reads still need recorded evidence.
+func nativeRecoveryFixture(t *testing.T) *chainfixture.Fixture {
+	t.Helper()
+	f := chainfixture.New(t)
+	manifest, ok := deployment.Approved(32226215)
+	if !ok {
+		t.Fatal("missing historical manifest")
+	}
+	f.Reject = func(method string, params []json.RawMessage) bool {
+		switch {
+		case method == "eth_call" && len(params) == 2:
+			var call struct{ To, Input, Gas string }
+			return json.Unmarshal(params[0], &call) == nil && call.To == "" && call.Gas == "0x2dc6c0" && strings.HasPrefix(call.Input, "0x73")
+		case method == "eth_getStorageAt" && len(params) == 3:
+			var address common.Address
+			var slot common.Hash
+			var block struct{ BlockHash common.Hash }
+			if json.Unmarshal(params[0], &address) != nil || json.Unmarshal(params[1], &slot) != nil || json.Unmarshal(params[2], &block) != nil ||
+				slot != deployment.ImplementationSlot || block.BlockHash != common.HexToHash("0x0e9f5759f95660e02b9611d2f69e2850c2fad52be9a1631ee81bc70cc5ee3df3") {
+				return false
+			}
+			for _, role := range manifest.Roles {
+				if role.Kind == "erc1967" && common.HexToAddress(role.Address) == address {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return f
+}
+
 func TestNativeProjectionPostgresAmbiguousCommitLiveRecovery(t *testing.T) {
 	if os.Getenv("L06_POSTGRES_DSN") == "" {
 		t.Skip("PostgreSQL integration coverage requires L06_POSTGRES_DSN; the in-memory repair gate runs independently")
@@ -645,7 +679,7 @@ func TestNativeProjectionPostgresAmbiguousCommitLiveRecovery(t *testing.T) {
 	defer cancel()
 	dsn, pool := canonicaltest.New(t)
 	applyProductionSchema(t, ctx, pool)
-	fixture := chainfixture.New(t)
+	fixture := nativeRecoveryFixture(t)
 	url := fixture.Serve(t)
 	caughtUp := make(chan struct{}, 1)
 	// Bind "latest" to the last recorded block for both the header and
@@ -1533,7 +1567,7 @@ func TestNativeProjectionAmbiguousCommitLiveRecovery(t *testing.T) {
 	defer cancel()
 	t.Setenv(chainfixture.RecordEnv, "")
 	memory := nativeProjectionNewMemoryStore(t, int64(realAnchor.Height), realStream)
-	fixture := chainfixture.New(t)
+	fixture := nativeRecoveryFixture(t)
 	url := fixture.Serve(t)
 	caughtUp := make(chan struct{}, 1)
 	headServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
