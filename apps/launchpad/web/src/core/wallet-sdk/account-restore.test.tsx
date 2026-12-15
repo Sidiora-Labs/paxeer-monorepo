@@ -217,6 +217,25 @@ it('keeps the verified session without a signer when the scan finds no wallet', 
   expect(sign).not.toHaveBeenCalled();
 });
 
+it('offers reconnect after five seconds and still binds the original signer when it arrives', async () => {
+  cookies();
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  accounts = async () => { await waiting; return [wallet]; };
+  await mount(false);
+  const original = accountSession();
+  expect(original?.session.wallet).toBe(wallet);
+  expect(document.body.textContent).not.toContain('Reconnect wallet');
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 5000)); });
+  expect(document.body.textContent).toContain('Reconnect wallet');
+  expect(document.querySelector('output')?.dataset.waiting).toBe('true');
+  await act(async () => { release(); await new Promise(resolve => setTimeout(resolve, 100)); });
+  expect(accountSession()).toBe(original);
+  expect(document.querySelector('output')?.dataset.waiting).toBe('false');
+  expect(document.body.textContent).not.toContain('Reconnect wallet');
+  expect(sign).not.toHaveBeenCalled();
+}, 10000);
+
 it.each(['same', 'other', 'empty', 'error'])('publishes reads before a delayed %s wallet answer', async outcome => {
   cookies();
   let release!: () => void;

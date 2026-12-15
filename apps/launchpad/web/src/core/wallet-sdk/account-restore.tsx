@@ -13,7 +13,7 @@ import type { WalletSessionController } from './session';
 // Display hint only. Never use a cookie address for account access.
 export const RecoveryAddress = createContext<string | undefined>(undefined);
 
-type Recovery = 'pending' | 'guest' | 'attempted' | 'checking-wallet' | 'invalid';
+type Recovery = 'pending' | 'guest' | 'attempted' | 'checking-wallet' | 'reconnect' | 'invalid';
 export const AccountRecovery = createContext<Recovery>('guest');
 
 function csrfCookie() {
@@ -140,7 +140,14 @@ export function AccountRecoveryProvider({ sessions, signer, selectionChanged, ch
   }, [state, config, hint]);
 
   const scope = useSyncExternalStore(subscribeAccount, accountSession, () => null);
-  const checking = state === 'checking-wallet';
+  // A verified read session can outlive discovery. Keep accepting a late
+  // matching signer, but give the user a way out of a stalled reconnect.
+  useEffect(() => {
+    if (state !== 'checking-wallet') return;
+    const timeout = setTimeout(() => setState('reconnect'), 5000);
+    return () => clearTimeout(timeout);
+  }, [state]);
+  const checking = state === 'checking-wallet' || state === 'reconnect';
   const expected = checking ? scope?.session.wallet : hint;
   const rejected = (checking || state === 'pending') && (selectionChanged || (status === 'connected' && (
     chainId !== 125 || !address || (!!expected && expected.toLowerCase() !== address.toLowerCase()))));
@@ -161,14 +168,14 @@ export function AccountRecoveryProvider({ sessions, signer, selectionChanged, ch
   }, [checking, rejected, scope]);
 
   useEffect(() => {
-    if (!scope || scope.signal.aborted || rejected || state !== 'checking-wallet') return;
+    if (!scope || scope.signal.aborted || rejected || !checking) return;
     const current = sessions.current;
     if (signer && status === 'connected' && current?.chainId === 125 &&
         current.account.toLowerCase() === scope.session.wallet.toLowerCase() && current.connectorId === connector?.id) {
       bindAccountSigner(scope, signer);
       setState('attempted');
     }
-  }, [state, rejected, status, signer, sessions, connector?.id, scope]);
+  }, [checking, rejected, status, signer, sessions, connector?.id, scope]);
 
   useEffect(() => {
     const resume = () => {

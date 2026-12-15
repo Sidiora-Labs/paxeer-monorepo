@@ -8,6 +8,7 @@ interface AuthModalState {
   selection?: WalletSelection;
   signing?: boolean;
   connectOnly?: boolean;
+  reconnect?: boolean;
   open: boolean;
   reason: string | null;
 }
@@ -39,6 +40,7 @@ const reasonCopy: Record<string, string> = {
   watchlist: 'Sign in to save your watchlist',
   rewards: 'Sign in to see your rewards',
   trade: 'Connect wallet to trade',
+  reconnect: 'Reconnect the same wallet to continue',
   create: 'Connect a wallet to create your coin',
   'ticker-holdings': 'Sign in to see your holdings',
   'terminal-position': 'Sign in to see your position',
@@ -87,7 +89,7 @@ export function finishWalletAttempt(signal: AbortSignal) {
 export function openAuthModal(reason?: string): void {
   attempt?.abort();
   attempt = undefined;
-  state = { open: true, connectOnly: reason === 'trade' || reason === 'create', reason: readableReason(reason) };
+  state = { open: true, reconnect: reason === 'reconnect', connectOnly: reason === 'trade' || reason === 'create' || reason === 'reconnect', reason: readableReason(reason) };
   emit();
 }
 

@@ -151,6 +151,15 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
     );
   }
 
+  if (recovery === 'reconnect') {
+    return (
+      <>
+        <Button variant="primary" size="sm" onClick={() => openModal('reconnect')}>Reconnect wallet</Button>
+        <SignInModal />
+      </>
+    );
+  }
+
   const balanceFigure = balance?.balance !== null && balance?.balance !== undefined
     ? formatUsdl(balance.balance, { compact: true, unit: false })
     : null;

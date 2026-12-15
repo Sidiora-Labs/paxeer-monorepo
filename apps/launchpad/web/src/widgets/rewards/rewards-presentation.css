@@ -120,6 +120,7 @@
 /* Reserve the action column even when a zero balance has no button. */
 .reward-creator-row button {
   width: 6.25rem;
+  min-width: max-content;
   padding-inline: .5rem;
 }
 

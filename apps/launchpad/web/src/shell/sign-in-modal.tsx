@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { notifyWalletConnected } from '@/hooks/ui/use-wallet-toasts';
 import { connectLogin } from './connect-login';
 import { getAddress } from 'viem';
-import { connect } from 'wagmi/actions';
+import { connect, reconnect } from 'wagmi/actions';
 import { useAccount, useConfig, useConnect, useDisconnect, useSwitchChain, type Connector } from 'wagmi';
 import { Button, NoticeBar } from '@/ui/primitives';
 import { Sheet } from '@/ui/primitives';
@@ -77,7 +77,7 @@ export default function SignInModal() {
 }
 
 function SignInDialog() {
-  const { open, reason, connectOnly, selection, signing, close, openModal } = useAuthModal();
+  const { open, reason, connectOnly, reconnect: needsReconnect, selection, signing, close, openModal } = useAuthModal();
   const config = useConfig();
   const { connectors, status: connectStatus } = useConnect();
   const { address, isConnected, chainId, connector: activeConnector, status: accountStatus } = useAccount();
@@ -144,8 +144,9 @@ function SignInDialog() {
     return () => { live = false; };
   }, [open, walletConnectors]);
 
-  useEffect(() => { if (open && (connectOnly ? isConnected && chainId === 125 : session)) close(); },
-    [open, session, close, connectOnly, isConnected, chainId]);
+  useEffect(() => {
+    if (open && !needsReconnect && (connectOnly ? isConnected && chainId === 125 : session)) close();
+  }, [open, session, close, connectOnly, isConnected, chainId, needsReconnect]);
 
   const injectedConnectors = useMemo(() => walletConnectors.filter(connector => connector.type === 'injected'), [walletConnectors]);
   const genericDetected = injectedConnectors.some(connector => connector.id === 'injected' && injectedPresence[connector.uid]?.present === true);
@@ -160,8 +161,8 @@ function SignInDialog() {
   const probing = (connector: Connector) => connector.type === 'injected' && injectedPresence[connector.uid]?.present !== true;
   const primary = choices.slice(0, PRIMARY_ROWS);
   const extra = choices.slice(PRIMARY_ROWS);
-  const busy = signing || !!selection || authenticating || pending !== null || connectStatus === 'pending' || accountStatus === 'connecting' || accountStatus === 'reconnecting';
-  const step: Step = !isConnected || !address ? 'connect' : chainId !== 125 ? 'network' : 'sign';
+  const busy = signing || !!selection || authenticating || pending !== null || connectStatus === 'pending' || (!needsReconnect && (accountStatus === 'connecting' || accountStatus === 'reconnecting'));
+  const step: Step = needsReconnect || !isConnected || !address ? 'connect' : chainId !== 125 ? 'network' : 'sign';
 
   const guardedClose = useCallback(() => { if (!operation.current || signing) close(); }, [close, signing]);
 
@@ -173,6 +174,13 @@ function SignInDialog() {
     let handedOff = false;
     setPending(connector.uid); setError(null);
     try {
+      if (needsReconnect && config.state.current === connector.uid) {
+        // connect() rejects an already selected connector, even if its signer failed.
+        const [restored] = await reconnect(config, { connectors: [connector] });
+        if (!restored) throw new Error('Wallet unavailable');
+        if (!signal.aborted) close();
+        return;
+      }
       const provider = await connectorProvider(connector);
       if (signal.aborted) return;
       const login = !connectOnly && connector.type === 'injected'
@@ -198,6 +206,7 @@ function SignInDialog() {
         handedOff = true;
         publishWalletSelection({ connectorId: connector.id, signer, account, ready, epoch: accountEpoch(), signal });
       }
+      if (needsReconnect && result.chainId === 125) close();
       rememberConnector(connector.id); setRecentId(connector.id);
       setError(result.chainId === 125 ? null : 'Your wallet is on another network. Switch to Paxeer to continue');
     } catch (failure: unknown) {

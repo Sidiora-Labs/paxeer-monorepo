@@ -20,7 +20,7 @@ export function useAccountSession() {
   const snapshot = useSyncExternalStore(subscribeAccount, accountSession, serverSnapshot);
   const [authenticating, setAuthenticating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const awaitingWallet = recovery === 'checking-wallet' || recovery === 'pending';
+  const awaitingWallet = recovery === 'checking-wallet' || recovery === 'reconnect' || recovery === 'pending';
   const connected = !!wallet.address && wallet.isConnected && wallet.chainId === 125 &&
     snapshot?.session.wallet.toLowerCase() === wallet.address.toLowerCase();
   const matches = recovery !== 'invalid' && !!snapshot &&

@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
+import { createConfig, http, WagmiContext, type Connector } from 'wagmi';
+import { injected } from 'wagmi/connectors';
+import { paxeer } from '@/core/wagmi-config';
 import { encodeFunctionData, parseAbi } from 'viem';
 import { CORE_DEPLOYMENT } from '@/core/network/deployment';
 import { createRoot } from 'react-dom/client';
@@ -18,7 +21,6 @@ vi.mock('@/core/realtime/use-data-stream', () => ({useMarketTopics: vi.fn()}));
 
 vi.mock('wagmi', async importOriginal => ({
   ...await importOriginal<typeof import('wagmi')>(),
-  useAccount: () => ({address: fixture.owner, chainId: 125, connector: {getProvider: async () => fixture.provider}}),
   usePublicClient: () => client,
 }));
 vi.mock('@/core/runtime-authority', () => ({
@@ -35,7 +37,7 @@ vi.mock('../profile/use-private-account-query', () => ({
   }),
 }));
 
-test.each(['confirm', 'cancel', 'timeout'])('mounted Claim with recording wallet: %s', async outcome => {
+test.each(['confirm', 'cancel', 'timeout', 'missing'])('mounted Claim with recording wallet: %s', async outcome => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   fixture = await rewardClaimFixture();
   fixture.state.preparationUnavailable = outcome === 'timeout';
@@ -62,9 +64,32 @@ test.each(['confirm', 'cancel', 'timeout'])('mounted Claim with recording wallet
         return fixture.client.getTransactionReceipt({hash:fixture.lastHash});
       },
     };
-    await act(async () => root.render(<RewardsView/>));
+    const config = createConfig({
+      chains: [paxeer], transports: { 125: http(fixture.origin) }, storage: null,
+      connectors: [injected()], multiInjectedProviderDiscovery: false,
+    });
+    const live = config.connectors[0]!;
+    vi.spyOn(live, 'getProvider').mockResolvedValue(fixture.provider);
+    const select = (connector: Connector, status: 'reconnecting' | 'connected') => {
+      config.setState(state => ({
+        ...state, status, current: connector.uid,
+        connections: new Map([[connector.uid, { accounts: [fixture.owner], chainId: 125, connector }]]),
+      }));
+    };
+    // Only the connector and status change when the same account returns.
+    select({ id: live.id, name: live.name, type: live.type, uid: 'cookie' } as Connector, 'reconnecting');
+    const view = <WagmiContext.Provider value={config}><RewardsView/></WagmiContext.Provider>;
+    await act(async () => root.render(view));
+    await act(async () => select(live, 'connected'));
 
     const button = element.querySelector<HTMLButtonElement>('[data-reward-id] button')!;
+    if (outcome === 'missing') {
+      vi.mocked(live.getProvider).mockResolvedValueOnce(undefined);
+      await act(async () => button.click());
+      expect(element.querySelector('[data-claim-state="reconnect"] button')?.textContent).toBe('Reconnect');
+      expect(fixture.requests).toHaveLength(0);
+      return;
+    }
     if (outcome === 'cancel') {
       fixture.state.onSend = () => { throw Object.assign(new Error('User rejected request'), {code:4001}); };
       await act(async () => {
@@ -94,7 +119,7 @@ test.each(['confirm', 'cancel', 'timeout'])('mounted Claim with recording wallet
     await act(async () => root.unmount());
 
     root = createRoot(element);
-    await act(async () => root.render(<RewardsView/>));
+    await act(async () => root.render(view));
     expect(element.querySelector('[data-claim-state="pending"]')?.getAttribute('data-claim-hash')).toBe(fixture.lastHash);
     await act(async () => {
       release();
