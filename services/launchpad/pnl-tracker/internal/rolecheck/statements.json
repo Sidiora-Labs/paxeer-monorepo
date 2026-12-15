@@ -1738,9 +1738,9 @@
     "sha256": "b080fdfbe08526b3ca86598036c8eddeaf4978fa25db5907d3d2b4ab53b38f90"
   },
   {
-    "id": "internal/production/l16/ledger.go:ApplyOwnedLegTx:1",
+    "id": "internal/production/l16/ledger.go:applyOwnedLegTx:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "ApplyOwnedLegTx",
+    "function": "applyOwnedLegTx",
     "call": 1,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -1754,9 +1754,9 @@
     "sha256": "1a6751ba70ff65d15e989d0a11b3d8d51cabe9cfb325027136238a3b25d84f8e"
   },
   {
-    "id": "internal/production/l16/ledger.go:ApplyOwnedLegTx:2",
+    "id": "internal/production/l16/ledger.go:applyOwnedLegTx:2",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "ApplyOwnedLegTx",
+    "function": "applyOwnedLegTx",
     "call": 2,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -1776,32 +1776,10 @@
     "sha256": "5598f8a3e9856bcd29f07360213166b54ad5202cd14848c91eb9c792747e44b8"
   },
   {
-    "id": "internal/production/l16/ledger.go:ApplyOwnedLegTx:3",
+    "id": "internal/production/l16/ledger.go:applyOwnedLegTx:3",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "ApplyOwnedLegTx",
+    "function": "applyOwnedLegTx",
     "call": 3,
-    "role": "pnl_runtime",
-    "kind": "INSERT",
-    "tables": [
-      "pnl.inventory_l16_effects"
-    ],
-    "sequences": [],
-    "functions": [],
-    "columns": [
-      "effect_identity",
-      "leg_identity",
-      "mapping_digest",
-      "partition",
-      "position",
-      "projection_generation"
-    ],
-    "sha256": "1876b3911d9d00de69a666f95ac9033b582267a74ecfc56024eb75ab329dd90c"
-  },
-  {
-    "id": "internal/production/l16/ledger.go:ApplyOwnedLegTx:4",
-    "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
-    "function": "ApplyOwnedLegTx",
-    "call": 4,
     "role": "pnl_runtime",
     "kind": "SELECT",
     "tables": [
@@ -4919,10 +4897,13 @@
     "sequences": [],
     "functions": [],
     "columns": [
+      "chain_id",
+      "log_index",
       "payload",
-      "source_fact_digest"
+      "source_fact_digest",
+      "transaction_hash"
     ],
-    "sha256": "cec78a671a97b32779a0e8216f37cdde47ed292c259efe3d1dc95c5a0238ea59"
+    "sha256": "8206fe7c916db968df1264007c78ff514c257717c20839e49600957125cbf83c"
   },
   {
     "id": "internal/production/l18/authority.go:CanonicalAuthority.VerifyAward:1",
@@ -8404,5 +8385,295 @@
       "token"
     ],
     "sha256": "0d846f589ab46698eb629ac64aa398fed6d59c81c6828f6d9c8b358652b20208"
+  },
+  {
+    "id": "internal/production/l16/ledger.go:RecordInventoryEffect:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
+    "function": "RecordInventoryEffect",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "INSERT",
+    "tables": [
+      "pnl.inventory_l16_effects"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "effect_identity",
+      "leg_identity",
+      "mapping_digest",
+      "partition",
+      "position",
+      "projection_generation"
+    ],
+    "sha256": "1876b3911d9d00de69a666f95ac9033b582267a74ecfc56024eb75ab329dd90c"
+  },
+  {
+    "id": "internal/production/l16/ledger.go:RecordInventoryEffect:2",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
+    "function": "RecordInventoryEffect",
+    "call": 2,
+    "role": "pnl_runtime",
+    "kind": "INSERT",
+    "tables": [
+      "pnl.inventory_l16_effects",
+      "pnl.l18_reward_cursor",
+      "pnl.l18_reward_pending"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "effect_identity",
+      "height",
+      "kind",
+      "leg_identity",
+      "log_index",
+      "mapping_digest",
+      "partition",
+      "position",
+      "program",
+      "projection_generation",
+      "source_id",
+      "trader",
+      "tx_hash",
+      "tx_index",
+      "unpriced",
+      "version",
+      "work_key"
+    ],
+    "sha256": "c365dbd7ae41c2dbd3bfc356d560c3ade2f30d34a2bd833887af05ae4fe8c77d"
+  },
+  {
+    "id": "internal/production/l18/pending.go:pendingInstalled:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/pending.go",
+    "function": "pendingInstalled",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.has_table_privilege",
+      "pg_catalog.to_regclass"
+    ],
+    "columns": [],
+    "sha256": "8e793f4ce161dd697c940f591ed24e43491f291f1160c5541998f34b62e8953f"
+  },
+  {
+    "id": "internal/production/l18/pending.go:Ledger.ReconcileRewards:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/pending.go",
+    "function": "Ledger.ReconcileRewards",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "INSERT",
+    "tables": [
+      "pnl.l18_reward_cursor"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "program",
+      "version"
+    ],
+    "sha256": "f23b3bbc2af881b1b45a10de0d14fa0be3a95f6f3b5755f9f8da2a88d8efd536"
+  },
+  {
+    "id": "internal/production/l18/pending.go:Ledger.ReconcileRewards:2",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/pending.go",
+    "function": "Ledger.ReconcileRewards",
+    "call": 2,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_reward_cursor"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "last_deferred",
+      "last_source",
+      "program",
+      "ready",
+      "version"
+    ],
+    "sha256": "0b678b5785ae287e075fc04722e0e6709b990ff15e422755124ecabab753a6b3"
+  },
+  {
+    "id": "internal/production/l18/pending.go:Ledger.ReconcileRewards:3",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/pending.go",
+    "function": "Ledger.ReconcileRewards",
+    "call": 3,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_accounting_fills_v1",
+      "pnl.l18_reward_pending"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "kind",
+      "program",
+      "source_fill_id",
+      "source_id",
+      "unpriced",
+      "version"
+    ],
+    "sha256": "ba0c13e2de45817847f04b83e7026ca83f77ccc2f95f55a82a1b6ff732d22874"
+  },
+  {
+    "id": "internal/production/l18/pending.go:Ledger.ReconcileRewards:4",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/pending.go",
+    "function": "Ledger.ReconcileRewards",
+    "call": 4,
+    "role": "pnl_runtime",
+    "kind": "DELETE",
+    "tables": [
+      "pnl.l18_reward_pending"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "kind",
+      "program",
+      "source_id",
+      "version",
+      "work_key"
+    ],
+    "sha256": "0697eb412a67b4f7847851e9ee683750b77bea3da3f25d076fadf7fa774571e9"
+  },
+  {
+    "id": "internal/production/l18/pending.go:Ledger.ReconcileRewards:5",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/pending.go",
+    "function": "Ledger.ReconcileRewards",
+    "call": 5,
+    "role": "pnl_runtime",
+    "kind": "UPDATE",
+    "tables": [
+      "pnl.l18_reward_cursor"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "last_deferred",
+      "last_source",
+      "program",
+      "ready",
+      "version"
+    ],
+    "sha256": "c7f3bd743d653ed858ec356ec89ce061bed6f3ebffe918d5b6b92beefa8ef209"
+  },
+  {
+    "id": "internal/production/l18/pending.go:projectRewards:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/pending.go",
+    "function": "projectRewards",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "INSERT",
+    "tables": [
+      "indexer.indexer_accounting_fills_v1",
+      "pnl.l18_awards",
+      "pnl.l18_bindings",
+      "pnl.l18_reward_pending"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "attribution",
+      "beneficiary",
+      "campaign",
+      "consent_at",
+      "height",
+      "kind",
+      "log_index",
+      "payload",
+      "policy_version",
+      "program",
+      "provenance",
+      "referred",
+      "source_fill_id",
+      "source_id",
+      "trader",
+      "transaction_hash",
+      "tx_hash",
+      "tx_index",
+      "unpriced",
+      "version",
+      "work_key"
+    ],
+    "sha256": "ccd8958ab51edaf16f981db7077c73150f547d85cca00ecd8907fa85c8e0080a"
+  },
+  {
+    "id": "internal/production/l18/pending.go:finishReward:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/pending.go",
+    "function": "finishReward",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "DELETE",
+    "tables": [
+      "pnl.l18_reward_pending"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "kind",
+      "program",
+      "version",
+      "work_key"
+    ],
+    "sha256": "e312449bf22cf45bcfb4aa0c7ee825c5b016ec12e127ee0126fd9e61818a7ba5"
+  },
+  {
+    "id": "internal/referral/production.go:ProductionService.RunOnce:2",
+    "file": "services/launchpad/pnl-tracker/internal/referral/production.go",
+    "function": "ProductionService.RunOnce",
+    "call": 2,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_referral_consents",
+      "pnl.l18_reward_pending"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "beneficiary",
+      "campaign",
+      "consent",
+      "kind",
+      "log_index",
+      "program",
+      "revision",
+      "trader",
+      "tx_hash",
+      "version",
+      "work_key"
+    ],
+    "sha256": "5c6d7e0ab18706be22441b7afec5c588800fc9590417cd763669989e8c77b98c"
+  },
+  {
+    "id": "internal/referral/production.go:ProductionService.CashbackRunOnce:2",
+    "file": "services/launchpad/pnl-tracker/internal/referral/production.go",
+    "function": "ProductionService.CashbackRunOnce",
+    "call": 2,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_reward_pending"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "height",
+      "kind",
+      "log_index",
+      "program",
+      "trader",
+      "tx_hash",
+      "tx_index",
+      "unpriced",
+      "version"
+    ],
+    "sha256": "40fc7a727606559a0980b9a99c51ff19fe29500ef8fa181eba56695f60a7900c"
   }
 ]

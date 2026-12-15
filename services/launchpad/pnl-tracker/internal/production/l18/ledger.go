@@ -254,6 +254,9 @@ func (l *Ledger) Accrue(ctx context.Context, a Award) (Liability, error) {
 			return Liability{}, e
 		}
 	}
+	if e = finishReward(ctx, tx, a); e != nil {
+		return Liability{}, e
+	}
 	duplicate, e := inbox(ctx, tx, "award:"+a.Identity, a)
 	if e != nil {
 		return Liability{}, e

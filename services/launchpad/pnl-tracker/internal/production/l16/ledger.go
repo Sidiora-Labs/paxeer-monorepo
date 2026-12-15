@@ -347,6 +347,10 @@ func ownedVersion(generation string) (string, error) {
 }
 
 func ApplyOwnedLegTx(ctx context.Context, tx pgx.Tx, g delivery.GuardedPosition, l Leg, projectionGeneration string) (Inventory, bool, error) {
+	return applyOwnedLegTx(ctx, tx, g, l, projectionGeneration, nil)
+}
+
+func applyOwnedLegTx(ctx context.Context, tx pgx.Tx, g delivery.GuardedPosition, l Leg, projectionGeneration string, reward *accounting.FillV1) (Inventory, bool, error) {
 	version, err := ownedVersion(projectionGeneration)
 	if err != nil || tx == nil {
 		return Inventory{}, false, errors.New("owned inventory transaction/generation required")
@@ -408,11 +412,11 @@ func ApplyOwnedLegTx(ctx context.Context, tx pgx.Tx, g delivery.GuardedPosition,
 	if err != nil {
 		return state, false, err
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO inventory_l16_effects(projection_generation,partition,effect_identity,leg_identity,mapping_digest,position) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`, projectionGeneration, partition, p.EffectIdentity, id, digest, raw)
+	insertedEffect, err := RecordInventoryEffect(ctx, tx, projectionGeneration, partition, p.EffectIdentity, id, digest, raw, reward)
 	if err != nil {
 		return state, false, err
 	}
-	if tag.RowsAffected() == 0 {
+	if !insertedEffect {
 		var oldIdentity, oldDigest string
 		var oldRaw []byte
 		err = tx.QueryRow(ctx, `SELECT leg_identity,mapping_digest,position FROM inventory_l16_effects WHERE projection_generation=$1 AND partition=$2 AND effect_identity=$3`, projectionGeneration, partition, p.EffectIdentity).Scan(&oldIdentity, &oldDigest, &oldRaw)
@@ -424,6 +428,27 @@ func ApplyOwnedLegTx(ctx context.Context, tx pgx.Tx, g delivery.GuardedPosition,
 		}
 	}
 	return state, inserted, nil
+}
+
+// RecordInventoryEffect stages a fill for both rewards without another
+// round trip. The worker expands it using the current canonical facts. The
+// outer INSERT keeps the original mapping conflict and replay semantics.
+func RecordInventoryEffect(ctx context.Context, tx pgx.Tx, projectionGeneration, partition, effect, id, digest string, raw []byte, reward *accounting.FillV1) (bool, error) {
+	if reward == nil || reward.Attribution.Trader == nil {
+		tag, err := tx.Exec(ctx, `INSERT INTO inventory_l16_effects(projection_generation,partition,effect_identity,leg_identity,mapping_digest,position) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`, projectionGeneration, partition, effect, id, digest, raw)
+		return tag.RowsAffected() != 0, err
+	}
+	pos := reward.Position
+	tag, err := tx.Exec(ctx, `WITH incoming AS (
+ INSERT INTO pnl.l18_reward_pending
+ (program,version,kind,work_key,source_id,trader,height,tx_index,tx_hash,log_index,unpriced)
+ SELECT program,version,'fill',$7,$7,$8,$9::numeric,$10::bigint,$11,$12::bigint,false
+ FROM pnl.l18_reward_cursor ON CONFLICT DO NOTHING
+ )
+ INSERT INTO inventory_l16_effects(projection_generation,partition,effect_identity,leg_identity,mapping_digest,position)
+ VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`, projectionGeneration, partition, effect, id, digest, raw,
+		reward.SourceFillID, *reward.Attribution.Trader, pos.Height, pos.TransactionIndex, pos.TransactionHash, pos.LogIndex)
+	return tag.RowsAffected() != 0, err
 }
 
 type portfolioRow struct {

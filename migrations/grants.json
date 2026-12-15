@@ -5580,6 +5580,33 @@
           "columns": [],
           "argument_types": [],
           "grant_option": false
+        },
+        {
+          "schema": "pnl",
+          "object": "l18_reward_cursor",
+          "object_kind": "table",
+          "privileges": [
+            "SELECT",
+            "INSERT",
+            "UPDATE"
+          ],
+          "columns": [],
+          "argument_types": [],
+          "grant_option": false
+        },
+        {
+          "schema": "pnl",
+          "object": "l18_reward_pending",
+          "object_kind": "table",
+          "privileges": [
+            "SELECT",
+            "INSERT",
+            "UPDATE",
+            "DELETE"
+          ],
+          "columns": [],
+          "argument_types": [],
+          "grant_option": false
         }
       ]
     },

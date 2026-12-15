@@ -40,7 +40,7 @@ func recordedAwardAuthority(t *testing.T) (*Ledger, *CanonicalAuthority, []accou
 	if err = json.Unmarshal(tables["indexer.indexer_accounting_fills"], &rows); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = l.pool.Exec(ctx, `CREATE SCHEMA indexer; CREATE TABLE indexer.indexer_accounting_fills_v1(payload jsonb NOT NULL,source_fact_digest text NOT NULL)`); err != nil {
+	if _, err = l.pool.Exec(ctx, `CREATE SCHEMA indexer; CREATE TABLE indexer.indexer_accounting_fills_v1(payload jsonb NOT NULL,source_fact_digest text NOT NULL,chain_id integer NOT NULL,transaction_hash text NOT NULL,log_index bigint NOT NULL)`); err != nil {
 		t.Fatal(err)
 	}
 	fills := []accounting.FillV1{}
@@ -57,7 +57,7 @@ func recordedAwardAuthority(t *testing.T) (*Ledger, *CanonicalAuthority, []accou
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err = l.pool.Exec(ctx, `INSERT INTO indexer.indexer_accounting_fills_v1 VALUES($1,$2)`, raw, string(digest)); err != nil {
+		if _, err = l.pool.Exec(ctx, `INSERT INTO indexer.indexer_accounting_fills_v1 VALUES($1,$2,125,$3,$4)`, raw, string(digest), fill.Position.TransactionHash, fill.Position.LogIndex); err != nil {
 			t.Fatal(err)
 		}
 		fills = append(fills, fill)
