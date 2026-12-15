@@ -3,7 +3,7 @@ import React from 'react';
 
 import type { TimeChartData } from 'toolkit/components/charts/types';
 
-import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
+import { Skeleton } from 'toolkit/chakra/skeleton';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 
 import ChainIndicatorChartContent from './ChainIndicatorChartContent';
@@ -18,7 +18,7 @@ type Props = {
 const ChainIndicatorChartContainer = ({ data, isError, isPending, caption }: Props) => {
 
   if (isPending) {
-    return <ContentLoader mt="auto" fontSize="xs"/>;
+    return <Skeleton loading w="full" h="full"/>;
   }
 
   if (isError) {

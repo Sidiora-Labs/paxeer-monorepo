@@ -22,6 +22,7 @@ const crossChainTxsFeature = config.features.crossChainTxs;
 
 const Transactions = () => {
 
+  const [ noticeTarget, setNoticeTarget ] = React.useState<HTMLDivElement | null>(null);
   const isAuth = useAuth();
   const rpcDataContext = useHomeRpcDataContext();
   const isRpcData = rpcDataContext.isEnabled && !rpcDataContext.isLoading && !rpcDataContext.isError && rpcDataContext.subscriptions.includes('latest-txs');
@@ -38,7 +39,7 @@ const Transactions = () => {
             </SocketProvider>
           ),
         },
-        { id: 'txn', title: zetachainFeature.isEnabled ? 'ZetaChain EVM' : 'Latest txn', component: <LatestTxs/> },
+        { id: 'txn', title: zetachainFeature.isEnabled ? 'ZetaChain EVM' : 'Latest txn', component: <LatestTxs noticeTarget={ noticeTarget }/> },
         rollupFeature.isEnabled && rollupFeature.type === 'optimistic' &&
           { id: 'deposits', title: `Deposits (${ layerLabels.parent }→${ layerLabels.current } txn)`, component: <LatestOptimisticDeposits/> },
         rollupFeature.isEnabled && rollupFeature.type === 'arbitrum' &&
@@ -51,19 +52,20 @@ const Transactions = () => {
 
     if (crossChainTxsFeature.isEnabled) {
       const tabs = [
-        { id: 'txs', title: 'Txns', component: <LatestTxs/> },
+        { id: 'txs', title: 'Txns', component: <LatestTxs noticeTarget={ noticeTarget }/> },
         { id: 'cross_chain_txs', title: 'Cross-chain txns', component: <LatestCrossChainTxs/> },
       ];
 
       return <AdaptiveTabs tabs={ tabs } unmountOnExit={ false } listProps={{ px: 4, pt: 1, mb: 0 }}/>;
     }
 
-    return <LatestTxs/>;
+    return <LatestTxs noticeTarget={ noticeTarget }/>;
   })();
 
   return (
     <HomeTableSection
-      title="Latest transactions"
+      title="Latest Transactions"
+      note={ <div ref={ setNoticeTarget }/> }
       href={{ pathname: '/txs', query: zetachainFeature.isEnabled ? { tab: 'evm' } : undefined }}
       actions={ isRpcData ? <FallbackRpcIcon/> : undefined }
     >

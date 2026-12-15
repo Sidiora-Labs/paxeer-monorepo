@@ -10,6 +10,10 @@ import { useColorModeValue } from 'toolkit/chakra/color-mode';
 import { Image } from 'toolkit/chakra/image';
 import { Link } from 'toolkit/chakra/link';
 
+import { homeCard } from './homeStyles';
+
+export const BannersInFooter = React.createContext(false);
+
 const PromotionalBanner = ({ banner }: { banner: HighlightsBannerConfig }) => {
   const adaptive = (values: Array<string | undefined> | undefined): [string | undefined, string | undefined] => [ values?.[0], values?.[1] ?? values?.[0] ];
   const background = useColorModeValue(...adaptive(banner.background));
@@ -18,7 +22,7 @@ const PromotionalBanner = ({ banner }: { banner: HighlightsBannerConfig }) => {
   const image = useColorModeValue(...adaptive(banner.side_img_url));
 
   const content = (
-    <Box data-promotional-banner p={ 4 } borderRadius="md" h="100%" style={{ background }} display="flex" alignItems="center" gap={ 3 }>
+    <Box data-promotional-banner p={ 4 } { ...homeCard } h="100%" style={{ background }} display="flex" alignItems="center" gap={ 3 }>
       <Box flex="1" minW={ 0 } overflowWrap="anywhere">
         <Text data-banner-title fontWeight="bold" style={{ color: titleColor }}>{ banner.title }</Text>
         <Text data-banner-description textStyle="body" style={{ color: descriptionColor }}>{ banner.description }</Text>
@@ -31,7 +35,7 @@ const PromotionalBanner = ({ banner }: { banner: HighlightsBannerConfig }) => {
   return href ? <Link href={ href } external={ Boolean(banner.redirect_url) } noIcon display="block" variant="plain">{ content }</Link> : content;
 };
 
-const PromotionalBanners = () => {
+const BannerGrid = () => {
   const fetch = useFetch();
   const path = config.UI.homepage.highlights;
   const { data } = useQuery({
@@ -46,10 +50,13 @@ const PromotionalBanners = () => {
   }
 
   return (
-    <SimpleGrid data-label="home-promotional-banners" columns={{ base: 1, lg: Math.min(data.length, 3) }} gap={ 3 } mb={ 4 }>
+    <SimpleGrid data-label="home-promotional-banners" columns={{ base: 1, lg: Math.min(data.length, 2) }} gap={ 4 } mt={ 4 } mb={ 4 }>
       { data.map((banner, index) => <PromotionalBanner key={ `${ banner.title }-${ index }` } banner={ banner }/>) }
     </SimpleGrid>
   );
 };
+
+// The standalone hero can also render banners. Home owns their placement below the charts.
+const PromotionalBanners = () => React.useContext(BannersInFooter) ? null : <BannerGrid/>;
 
 export default React.memo(PromotionalBanners);

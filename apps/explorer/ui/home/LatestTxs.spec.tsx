@@ -30,8 +30,7 @@ const renderTransactions = (children: React.ReactNode = <Transactions/>) => rend
 
 const TOPIC = 'transactions:new_transaction';
 
-const noticeText = (container: HTMLElement) => container.querySelector('[data-label="latest-txs-rows"]')
-  ?.previousElementSibling?.textContent;
+const noticeText = (container: HTMLElement) => container.querySelector('[data-header] [data-note]')?.textContent;
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -62,13 +61,25 @@ describe('LatestTxs', () => {
     }, { timeout: 30_000, interval: 100 });
   });
 
-  it('keeps a mobile row and a desktop row for every transaction', async() => {
+  it('keeps a single responsive row for every transaction', async() => {
     const { container } = renderTransactions();
 
     await screen.findByRole('link', { name: 'View all transactions' });
 
     await vi.waitFor(() => {
-      expect(container.querySelectorAll(`[data-latest-tx="${ txMock.base.hash }"]`)).toHaveLength(2);
+      expect(container.querySelectorAll(`[data-latest-tx="${ txMock.base.hash }"]`)).toHaveLength(1);
+    }, { timeout: 30_000, interval: 100 });
+  });
+
+  it('links the short hash to its full transaction or price update and keeps market counts', async() => {
+    fetchMock.mockResponse(JSON.stringify([ txMock.priceUpdateItem, txMock.base ]), { headers: { 'Content-Type': 'application/json' } });
+    const { container } = renderTransactions();
+    await vi.waitFor(() => {
+      const update = container.querySelector(`a[href="/feed/update/${ txMock.priceUpdateItem.hash }"]`);
+      expect(update?.textContent).toBe(txMock.priceUpdateItem.hash.slice(0, 12) + '…');
+      const transaction = container.querySelector(`a[href="/tx/${ txMock.base.hash }"]`);
+      expect(transaction?.textContent).toBe(txMock.base.hash.slice(0, 12) + '…');
+      expect(container.querySelector('[data-label="tx-value"]')?.textContent).toContain('2 markets');
     }, { timeout: 30_000, interval: 100 });
   });
 
@@ -78,10 +89,10 @@ describe('LatestTxs', () => {
     await screen.findByRole('link', { name: 'View all transactions' });
 
     await vi.waitFor(() => {
-      expect(container.querySelectorAll(`[data-latest-tx="${ txMock.base.hash }"]`)).toHaveLength(2);
+      expect(container.querySelectorAll(`[data-latest-tx="${ txMock.base.hash }"]`)).toHaveLength(1);
     }, { timeout: 30_000, interval: 100 });
 
-    const desktopRow = container.querySelectorAll(`[data-latest-tx="${ txMock.base.hash }"]`)[1] as HTMLElement;
+    const desktopRow = container.querySelectorAll(`[data-latest-tx="${ txMock.base.hash }"]`)[0] as HTMLElement;
     const labels = Array.from(desktopRow.children).map((column) => column.getAttribute('data-label'));
 
     expect(window.getComputedStyle(desktopRow.parentElement as HTMLElement).minWidth).not.toBe('720px');
@@ -90,14 +101,14 @@ describe('LatestTxs', () => {
     expect(labels).not.toContain('tx-tags');
   });
 
-  it('links to every transaction from the label row', async() => {
+  it('links to every transaction from the footer', async() => {
     const { container } = renderTransactions();
 
     const footer = await screen.findByRole('link', { name: 'View all transactions' });
 
     expect(footer.getAttribute('href')).toBe('/txs');
-    expect(container.querySelector('[data-header]')?.contains(footer)).toBe(true);
-    expect(footer.textContent).toBe('View all');
+    expect(container.querySelector('[data-footer]')?.contains(footer)).toBe(true);
+    expect(footer.textContent).toBe('View all transactions');
   });
 
   it('counts twenty transactions that arrive inside half a second in one notice', async() => {

@@ -1,5 +1,6 @@
 import { Box } from '@chakra-ui/react';
 import React from 'react';
+import { createPortal } from 'react-dom';
 
 import type { SocketMessage } from 'lib/socket/types';
 import type { PriceUpdateItem } from 'types/api/paxeerXFeed';
@@ -10,24 +11,21 @@ import { route } from 'nextjs-routes';
 import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
 import { AddressHighlightProvider } from 'lib/contexts/addressHighlight';
-import useIsMobile from 'lib/hooks/useIsMobile';
 import useSocketBuffer from 'lib/socket/useSocketBuffer';
 import useSocketChannel from 'lib/socket/useSocketChannel';
 import useSocketMessage from 'lib/socket/useSocketMessage';
 import { TX } from 'stubs/tx';
-import { TableBody } from 'toolkit/chakra/table';
 import SocketNewItemsNotice from 'ui/shared/SocketNewItemsNotice';
 
 import LatestTxsDegraded from './fallbacks/LatestTxsDegraded';
-import HomeTable from './HomeTable';
+import { HomeEmpty } from './HomeRow';
 import LatestTxsItem from './LatestTxsItem';
-import LatestTxsItemMobile from './LatestTxsItemMobile';
 
 const zetachainFeature = config.features.zetachain;
 
-const LatestTxs = () => {
-  const isMobile = useIsMobile();
-  const txsCount = isMobile ? 4 : 6;
+const txsCount = 6;
+
+const LatestTxs = ({ noticeTarget }: { noticeTarget?: HTMLDivElement | null }) => {
   const { data, isPlaceholderData, isError } = useApiQuery('general:homepage_txs', {
     queryOptions: {
       placeholderData: Array<Transaction | PriceUpdateItem>(txsCount).fill(TX),
@@ -72,49 +70,27 @@ const LatestTxs = () => {
   });
 
   if (isError) {
-    return <Box px={{ base: 3, lg: 4 }} py={ 3 }><LatestTxsDegraded maxNum={ txsCount }/></Box>;
+    return <LatestTxsDegraded maxNum={ txsCount }/>;
   }
 
-  if (data) {
-    const txsUrl = route({ pathname: `/txs`, query: zetachainFeature.isEnabled ? { tab: 'evm' } : undefined });
-    return (
-      <>
-        <SocketNewItemsNotice borderRadius={ 0 } url={ txsUrl } num={ num } showErrorAlert={ showErrorAlert } isLoading={ isPlaceholderData }/>
-        <Box data-label="latest-txs-rows" { ...hoverProps }>
-          <Box display={{ base: 'block', lg: 'none' }}>
-            { data.slice(0, txsCount).map(((tx, index) => (
-              <LatestTxsItemMobile
-                key={ tx.hash + (isPlaceholderData ? index : '') }
-                tx={ tx }
-                isLoading={ isPlaceholderData }
-              />
-            ))) }
-          </Box>
-          <AddressHighlightProvider>
-            <Box display={{ base: 'none', lg: 'block' }}>
-              <HomeTable
-                label="Latest transactions"
-                columns={ [ { label: 'Transaction', width: '36%' }, { label: 'From / To' }, { label: 'Value / Fee', numeric: true, width: '28%' } ] }
-              >
-                <TableBody>
-                  { data.slice(0, txsCount).map(((tx, index) => (
-                    <LatestTxsItem
-                      key={ tx.hash + (isPlaceholderData ? index : '') }
-                      tx={ tx }
-                      isLoading={ isPlaceholderData }
-                    />
-                  ))) }
-                </TableBody>
-              </HomeTable>
-            </Box>
-          </AddressHighlightProvider>
-        </Box>
+  const txsUrl = route({ pathname: '/txs', query: zetachainFeature.isEnabled ? { tab: 'evm' } : undefined });
+  const notice = (
+    <SocketNewItemsNotice url={ txsUrl } num={ num } showErrorAlert={ showErrorAlert } isLoading={ isPlaceholderData }
+      bg="transparent" fontSize="12px" color="text.muted" p={ 0 }/>
+  );
 
-      </>
-    );
-  }
-
-  return <Box px={{ base: 3, lg: 4 }} py={ 3 } textStyle="body">No latest transactions found.</Box>;
+  return (
+    <>
+      { noticeTarget ? createPortal(notice, noticeTarget) : notice }
+      <Box data-label="latest-txs-rows" { ...hoverProps }>
+        <AddressHighlightProvider>
+          { data?.length ? data.slice(0, txsCount).map((tx, index) => (
+            <LatestTxsItem key={ tx.hash + (isPlaceholderData ? index : '') } tx={ tx } isLoading={ isPlaceholderData } home/>
+          )) : <HomeEmpty>No latest transactions found.</HomeEmpty> }
+        </AddressHighlightProvider>
+      </Box>
+    </>
+  );
 };
 
 export default LatestTxs;

@@ -67,14 +67,14 @@ describe('Home', () => {
     });
   });
 
-  it('puts the ticker, hero, stat tiles and lists in that order', async() => {
+  it('puts the hero, summary, lists and ticker in that order', async() => {
     const { container } = render(<Home/>);
 
     await screen.findByText(tokenInfoERC20b.symbol!);
 
     expect(Array.from(container.querySelectorAll('[data-label="ticker-strip"], [data-label="hero"], [data-label="home-stats"], [data-label="home-lists"]'))
       .map((item) => item.getAttribute('data-label')))
-      .toEqual([ 'ticker-strip', 'hero', 'home-stats', 'home-lists' ]);
+      .toEqual([ 'hero', 'home-stats', 'home-lists', 'ticker-strip' ]);
   });
 
   it('sets the blocks table beside the transactions table', async() => {
@@ -85,7 +85,7 @@ describe('Home', () => {
     const lists = container.querySelector('[data-label="home-lists"]') as HTMLElement;
 
     expect(Array.from(lists.querySelectorAll('[data-scan-table-card] [data-title]')).map((item) => item.textContent))
-      .toEqual([ 'Latest blocks', 'Latest transactions' ]);
+      .toEqual([ 'Latest Blocks', 'Latest Transactions' ]);
   });
 
   it('carries the search field of the page in the hero', async() => {

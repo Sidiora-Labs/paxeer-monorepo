@@ -88,16 +88,16 @@ describe('Stats', () => {
     mockHomeApi();
   });
 
-  it('places five stat tiles above the history card', async() => {
+  it('places history alongside the metrics and keeps three extra counters below', async() => {
     const { container } = render(<Stats/>);
 
     await screen.findByText('30,215,608');
 
     expect(Array.from(container.querySelectorAll('[data-stat]')).map((item) => item.getAttribute('data-stat')))
-      .toEqual([ 'total_blocks', 'average_block_time', 'total_txs', 'wallet_addresses', 'gas_tracker' ]);
-    const tiles = container.querySelector('[data-label="home-stat-tiles"]') as HTMLElement;
+      .toEqual([ 'total_txs', 'average_block_time', 'wallet_addresses', 'gas_tracker', 'total_blocks' ]);
+    const tiles = container.querySelector('[data-label="home-summary"]') as HTMLElement;
     const history = container.querySelector('[data-label="home-stats-history"]') as HTMLElement;
-    expect(tiles.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tiles.contains(history)).toBeTruthy();
   });
 
   it('uses the stats fields for the block total, wallet count and gas price', async() => {
@@ -107,19 +107,20 @@ describe('Stats', () => {
 
     expect(container.querySelector('[data-stat="total_blocks"] h2')?.textContent).toBe('Total blocks');
     expect(totalBlocksCounter(container)).toBe('30,215,608');
-    expect(container.querySelector('[data-label="home-stat-tiles"] [data-loading]')).toBeNull();
+    expect(container.querySelector('[data-stat] [data-loading]')).toBeNull();
     expect(container.querySelector('[data-stat="wallet_addresses"] [data-value]')?.textContent).toBe('19,667,249');
     expect(container.querySelector('[data-stat="gas_tracker"] [data-value]')?.textContent).toBe('23.75 Gwei');
   });
 
-  it('gives transaction count and average block time their own labelled tiles', async() => {
+  it('pairs the transaction total with the 24-hour rate and height with average time', async() => {
     const { container } = render(<Stats/>);
 
     await screen.findByText('82,258,122');
 
-    expect(container.querySelector('[data-stat="total_txs"] h2')?.textContent).toBe('Total transactions');
+    expect(screen.getByText('Transactions')).toBeTruthy();
+    expect(container.textContent).toContain('(0.3 TPS)');
     expect(container.querySelector('[data-stat="total_txs"] [data-value]')?.textContent).toBe('82,258,122');
-    expect(container.querySelector('[data-stat="average_block_time"] h2')?.textContent).toBe('Average block time');
+    expect(screen.getByText('Latest block')).toBeTruthy();
     expect(container.querySelector('[data-stat="average_block_time"] [data-value]')?.textContent).toBe('6.2s');
   });
 
@@ -178,6 +179,8 @@ describe('Stats', () => {
       await vi.waitFor(() => {
         expect(container.querySelector('[data-latest-block]')?.getAttribute('data-latest-block')).toBe(String(blockMock.base.height + 21));
         expect(totalBlocksCounter(container)).toBe('30,215,608');
+        expect(container.querySelector('[data-label="home-summary"] a[href^="/block/"]')?.textContent)
+          .toBe((blockMock.base.height + 21).toLocaleString());
       }, { timeout: 30_000, interval: 50 });
 
       expect(mutations).toHaveLength(0);
@@ -199,26 +202,13 @@ describe('Stats', () => {
     expect(column.querySelector('[data-title]')?.textContent).toBe('Blockscout transaction history in 14 days');
   });
 
-  it('fits whole home tile values with token steps and wrapping', async function fitsWholeHomeTileValuesWithTokenSteps(): Promise<void> {
+  it('shows the native price with its signed change and market cap', async() => {
     const { container } = render(<Stats/>);
     await screen.findByText('30,215,608');
 
-    const values = Array.from(container.querySelectorAll('[data-stat] [data-value] > span'));
-    expect(values).toHaveLength(5);
-    for (const value of values) {
-      const style = window.getComputedStyle(value);
-      expect(window.getComputedStyle(value.parentElement!.parentElement!).containerType).toBe('inline-size');
-      expect(style.fontSize).toBe('var(--chakra-font-sizes-body)');
-      expect(style.whiteSpace).toBe('pre-wrap');
-      expect(style.overflow).toBe('visible');
-      expect(style.textOverflow).toBe('clip');
-      expect(style.maxWidth).toBe('100%');
-      expect(style.wordBreak).toBe('normal');
-      expect(style.overflowWrap).toBe('anywhere');
-    }
-    const blocks = container.querySelector('[data-stat="total_blocks"] [data-value] > span')!;
-    expect(blocks.textContent).toBe('30,215,608');
-    expect(blocks.querySelectorAll('wbr')).toHaveLength(2);
-    expect(Array.from(blocks.querySelectorAll('wbr')).every(node => node.previousSibling?.textContent?.endsWith(','))).toBe(true);
+    const summary = container.querySelector('[data-label="home-summary"]')!;
+    expect(summary.textContent).toContain('$0.001997 (-7.42%)');
+    expect(summary.textContent).toContain('$330,809.96');
+    expect(summary.textContent).not.toContain('BTC');
   });
 });

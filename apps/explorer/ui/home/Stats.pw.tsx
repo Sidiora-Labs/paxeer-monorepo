@@ -8,7 +8,9 @@ import Stats from './Stats';
 
 async function assertWidgets(component: Locator, hasGas = true) {
   await expect(component.locator('[data-stat]')).toHaveCount(5);
-  await expect(component.locator('[data-stat] h2')).toHaveText([ 'Total blocks', 'Average block time', 'Total transactions', 'Wallet addresses', 'Gas price' ]);
+  await expect(component.locator('[data-label="home-stats"] h2')).toHaveText([
+    'ETH price', 'ETH market cap', 'Transactions', 'Latest block', 'Wallet addresses', 'Gas price', 'Total blocks',
+  ]);
   await expect(component.locator('[data-stat="total_blocks"] [data-value]')).toHaveText(Number(statsMock.base.total_blocks).toLocaleString());
   await expect(component.locator('[data-stat="total_txs"] [data-value]')).toHaveText(Number(statsMock.base.total_transactions).toLocaleString());
   await expect(component.locator('[data-stat="wallet_addresses"] [data-value]')).toHaveText(Number(statsMock.base.total_addresses).toLocaleString());
@@ -44,7 +46,7 @@ test('no gas info +@dark-mode', async({ render, mockApiResponse }) => {
   await expect(component).toHaveScreenshot();
 });
 
-test('five tiles with the legacy four-item setting +@mobile +@dark-mode', async({ render, mockApiResponse, mockEnvs }) => {
+test('summary with the legacy four-item setting +@mobile +@dark-mode', async({ render, mockApiResponse, mockEnvs }) => {
   await mockEnvs([ [ 'NEXT_PUBLIC_HOMEPAGE_STATS', '["total_txs","gas_tracker","wallet_addresses","total_blocks"]' ] ]);
   await mockApiResponse('general:stats', statsMock.base);
   const component = await render(<Stats/>);
@@ -52,7 +54,7 @@ test('five tiles with the legacy four-item setting +@mobile +@dark-mode', async(
   await expect(component).toHaveScreenshot();
 });
 
-test('five tiles with the legacy three-item setting +@mobile +@dark-mode', async({ render, mockApiResponse, mockEnvs }) => {
+test('summary with the legacy three-item setting +@mobile +@dark-mode', async({ render, mockApiResponse, mockEnvs }) => {
   await mockEnvs([ [ 'NEXT_PUBLIC_HOMEPAGE_STATS', '["total_txs","wallet_addresses","total_blocks"]' ] ]);
   await mockApiResponse('general:stats', statsMock.base);
   const component = await render(<Stats/>);

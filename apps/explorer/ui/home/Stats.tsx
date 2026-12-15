@@ -1,20 +1,30 @@
-import { Box, Grid } from '@chakra-ui/react';
+import { Box, Flex, Grid, chakra } from '@chakra-ui/react';
 import BigNumber from 'bignumber.js';
 import React from 'react';
 
 import type { ChainIndicatorId } from 'types/homepage';
 
+import { route } from 'nextjs-routes';
+
 import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
 import { HOMEPAGE_STATS, HOMEPAGE_STATS_MICROSERVICE } from 'stubs/stats';
-import StatsWidget from 'ui/shared/stats/StatsWidget';
+import { Link } from 'toolkit/chakra/link';
+import { Skeleton } from 'toolkit/chakra/skeleton';
+import { Tooltip } from 'toolkit/chakra/tooltip';
+import FallbackRpcIcon from 'ui/shared/fallbacks/FallbackRpcIcon';
+import IconSvg from 'ui/shared/IconSvg';
+import NativeTokenIcon from 'ui/shared/NativeTokenIcon';
 import useStatsService from 'ui/stats/useStatsService';
 
 import StatsDegraded from './fallbacks/StatsDegraded';
+import { homeCard, homeLabel, homePill } from './homeStyles';
 import ChainIndicatorsChart from './indicators/ChainIndicatorsChart';
 import useChartDataQuery from './indicators/useChartDataQuery';
 
 const HISTORY_DAYS = 14;
+const symbol = config.chain.currency.symbol;
+const secondary = config.chain.secondaryCoin.symbol;
 
 function formatCount(value: string | number | null | undefined) {
   if (value == null || value === '') return undefined;
@@ -22,112 +32,177 @@ function formatCount(value: string | number | null | undefined) {
   return number.isFinite() ? number.toFormat(0) : undefined;
 }
 
+function dollars(value?: string | null, digits = 2) {
+  if (!value || !Number.isFinite(Number(value))) return;
+  return '$' + Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: digits });
+}
+
 const StatsHistory = React.memo(function StatsHistory({ indicatorId, title }: { indicatorId: ChainIndicatorId; title: string }) {
   const chartQuery = useChartDataQuery(indicatorId, HISTORY_DAYS);
-  return (
-    <ChainIndicatorsChart
-      isLoading={ false }
-      title={ title }
-      chartQuery={ chartQuery }
-    />
-  );
+  return <ChainIndicatorsChart isLoading={ false } title={ title } compact={ indicatorId === 'daily_txs' } chartQuery={ chartQuery }/>;
 });
+
+export const MarketCharts = () => {
+  const charts = [
+    { id: 'coin_price' as const, title: `${ symbol } price` },
+    { id: 'market_cap' as const, title: `${ symbol } market value` },
+    { id: 'secondary_coin_price' as const, title: `${ secondary } price` },
+    { id: 'secondary_coin_market_cap' as const, title: `${ secondary } market value` },
+  ].filter(({ id }) => config.UI.homepage.charts.includes(id));
+
+  if (!charts.length) return null;
+
+  return (
+    <Grid mt={ 4 } autoRows="1fr" templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }} gap={ 4 }>
+      { charts.map(({ id, title }) => (
+        <Box key={ id } data-label="home-market-history" data-indicator={ id } p={ 4 } { ...homeCard }>
+          <StatsHistory indicatorId={ id } title={ title }/>
+        </Box>
+      )) }
+    </Grid>
+  );
+};
+
+interface MetricProps {
+  label: string;
+  icon: React.ReactNode;
+  loading: boolean;
+  children: React.ReactNode;
+}
+
+const Metric = ({ label, icon, loading, children }: MetricProps) => (
+  <Flex minH="66px" gap={ 3 } alignItems="center" color="text.secondary" _last={{ borderTopWidth: '1px', borderColor: 'border.divider' }}>
+    { icon }
+    <Box minW={ 0 } overflowWrap="anywhere">
+      <Box as="h2" { ...homeLabel } mb="3px">{ label }</Box>
+      <Skeleton loading={ loading } fontSize="15.5px" lineHeight="20px" color="text.primary" minW={ loading ? '120px' : undefined }>
+        { loading ? <Box h="20px"/> : children }
+      </Skeleton>
+    </Box>
+  </Flex>
+);
+
+const LatestHeight = () => {
+  // Observe the list cache, including its socket flushes, without starting a second request.
+  const { data, isFetching } = useApiQuery('general:homepage_blocks', {
+    queryOptions: { enabled: false, select: blocks => blocks[0]?.height },
+  });
+  if (data == null) return <Skeleton loading={ isFetching } display="inline-block" minW={ isFetching ? '80px' : undefined }>—</Skeleton>;
+  return <Link data-touch-inline href={ route({ pathname: '/block/[height_or_hash]', query: { height_or_hash: String(data) } }) }>{ formatCount(data) }</Link>;
+};
+
+interface Figures {
+  total?: string;
+  addresses?: string;
+  transactions?: string;
+  blockTime?: number;
+  gasPrice?: string;
+  loading: boolean;
+  fallback?: boolean;
+  price?: string;
+  change?: number | null;
+  cap?: string;
+  secondaryPrice?: string;
+  secondaryCap?: string;
+  tps?: string;
+}
+
+const Summary = (props: Figures) => {
+  const { total, addresses, transactions, blockTime, gasPrice, loading, fallback, price, change, cap, secondaryPrice, secondaryCap, tps } = props;
+  const pills = [
+    { id: 'wallet_addresses', label: 'Wallet addresses', value: addresses, href: route({ pathname: '/accounts' }) },
+    { id: 'gas_tracker', label: 'Gas price', value: gasPrice },
+    { id: 'total_blocks', label: 'Total blocks', value: total, href: route({ pathname: '/blocks' }) },
+  ];
+  const showPrice = !config.UI.nativeCoinPrice.isHidden;
+  return (
+    <>
+      <Grid { ...homeCard } data-label="home-summary" p="16px" templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(3, minmax(0, 1fr))' }}>
+        <Box pr={{ lg: 4 }}>
+          <Metric label={ `${ symbol } price` } icon={ <NativeTokenIcon boxSize="28px" isLoading={ loading }/> } loading={ loading }>
+            { showPrice && price ? price : '—' }
+            { showPrice && price && change != null && Number.isFinite(change) && (
+              <chakra.span color={ change < 0 ? 'negative' : 'positive' }> ({ change.toFixed(2) }%)</chakra.span>
+            ) }
+            { secondary && secondaryPrice && <chakra.span color="text.secondary"> · { secondary } { secondaryPrice }</chakra.span> }
+          </Metric>
+          <Metric label={ `${ symbol } market cap` } icon={ <IconSvg name="globe" boxSize="28px"/> } loading={ loading }>
+            { cap ?? '—' }
+            { secondary && secondaryCap && <chakra.span color="text.secondary"> · { secondary } { secondaryCap }</chakra.span> }
+          </Metric>
+        </Box>
+        <Box px={{ lg: 4 }} borderInlineWidth={{ lg: '1px' }} borderBlockWidth={{ base: '1px', lg: '0' }} borderColor="border.divider">
+          <Metric label="Transactions" icon={ <IconSvg name="txn_batches" boxSize="28px"/> } loading={ loading }>
+            <chakra.span data-stat="total_txs">
+              <Link data-touch-inline href={ route({ pathname: '/txs' }) } data-value color={ transactions ? undefined : 'text.muted' }>
+                { transactions ?? '—' }
+              </Link>
+            </chakra.span>
+            { tps && <Tooltip content="Average transactions per second over 24 hours"><chakra.span color="text.muted"> ({ tps } TPS)</chakra.span></Tooltip> }
+          </Metric>
+          <Metric label="Latest block" icon={ <IconSvg name="clock" boxSize="28px"/> } loading={ loading }>
+            <LatestHeight/>
+            <chakra.span data-stat="average_block_time" color="text.muted" aria-label="Average block time">
+              { ' (' }
+              <chakra.span data-value color="text.muted">{ blockTime != null && Number.isFinite(blockTime) ? `${ blockTime.toFixed(1) }s` : '—' }</chakra.span>)
+            </chakra.span>
+            { fallback && <FallbackRpcIcon/> }
+          </Metric>
+        </Box>
+        <Box data-label="home-stats-history" data-indicator="daily_txs" minW={ 0 } pl={{ lg: 4 }} pt={{ base: 4, lg: 0 }}>
+          <StatsHistory indicatorId="daily_txs" title={ `${ config.chain.name } transaction history in ${ HISTORY_DAYS } days` }/>
+        </Box>
+      </Grid>
+      <Flex flexWrap="wrap" gap={ 2 } mt={ 2 }>
+        { pills.map(({ id, label, value, href }) => (
+          <Flex key={ id } data-stat={ id } { ...homePill } bg="bg.surface" fontWeight="normal" alignItems="center" gap={ 1 } flexWrap="wrap">
+            <Box as="h2" color="text.muted">{ label }</Box>
+            <Skeleton loading={ loading } data-value fontWeight="medium" color={ value ? 'text.primary' : 'text.muted' } overflowWrap="anywhere">
+              { loading && <Box h="16px" w="64px"/> }
+              { !loading && (href && value ? <Link href={ href } data-touch-inline>{ value }</Link> : value ?? '—') }
+            </Skeleton>
+            { fallback && gasPrice && id === 'gas_tracker' && <FallbackRpcIcon/> }
+          </Flex>
+        )) }
+      </Flex>
+    </>
+  );
+};
 
 const Stats = () => {
   const hasStatsService = useStatsService();
   const statsQuery = useApiQuery('stats:pages_main', {
-    queryOptions: {
-      refetchOnMount: false,
-      placeholderData: hasStatsService ? HOMEPAGE_STATS_MICROSERVICE : undefined,
-      enabled: hasStatsService,
-    },
+    queryOptions: { refetchOnMount: false, placeholderData: hasStatsService ? HOMEPAGE_STATS_MICROSERVICE : undefined, enabled: hasStatsService },
   });
   const apiQuery = useApiQuery('general:stats', {
     queryOptions: { refetchOnMount: false, placeholderData: HOMEPAGE_STATS },
   });
-  const apiData = apiQuery.data;
-  const statsData = hasStatsService && !statsQuery.isError ? statsQuery.data : undefined;
-  const isLoading = apiQuery.isPlaceholderData || apiQuery.isPending ||
-    (hasStatsService && (statsQuery.isPlaceholderData || statsQuery.isPending));
-  const rawBlockTime = statsData?.average_block_time?.value;
-  let blockTime = apiData?.average_block_time != null ? apiData.average_block_time / 1000 : undefined;
-  if (rawBlockTime != null && rawBlockTime !== '') {
-    blockTime = Number(rawBlockTime);
-  }
-  const gasPrice = apiData?.gas_prices?.average?.price;
-  const items = [
-    {
-      id: 'total_blocks',
-      label: 'Total blocks',
-      value: formatCount(statsData?.total_blocks?.value ?? apiData?.total_blocks),
-      href: { pathname: '/blocks' as const },
-    },
-    {
-      id: 'average_block_time',
-      label: 'Average block time',
-      value: blockTime != null && Number.isFinite(blockTime) ? `${ blockTime.toFixed(1) }s` : undefined,
-    },
-    {
-      id: 'total_txs',
-      label: 'Total transactions',
-      value: formatCount(statsData?.total_transactions?.value ?? apiData?.total_transactions),
-      href: { pathname: '/txs' as const },
-    },
-    {
-      id: 'wallet_addresses',
-      label: 'Wallet addresses',
-      value: formatCount(statsData?.total_addresses?.value ?? apiData?.total_addresses),
-      href: { pathname: '/accounts' as const },
-    },
-    {
-      id: 'gas_tracker',
-      label: 'Gas price',
-      value: gasPrice != null && Number.isFinite(gasPrice) ? `${ new BigNumber(gasPrice).toFormat() } Gwei` : undefined,
-    },
-  ];
+  const api = apiQuery.data;
+  const stats = hasStatsService && !statsQuery.isError ? statsQuery.data : undefined;
+  const loading = apiQuery.isPlaceholderData || apiQuery.isPending || (hasStatsService && (statsQuery.isPlaceholderData || statsQuery.isPending));
+  const rawBlockTime = stats?.average_block_time?.value;
+  const blockTime = api?.average_block_time != null ? api.average_block_time / 1000 : undefined;
+  const gasPrice = api?.gas_prices?.average?.price;
+  const daily = api?.transactions_today;
 
   return (
-    <Box as="section" aria-label="Network statistics" data-label="home-stats">
-      { apiQuery.isError && !statsData ? <StatsDegraded/> : (
-        <Grid data-label="home-stat-tiles" templateColumns={{ base: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(5, minmax(0, 1fr))' }} gap={ 4 }>
-          { items.map(({ id, ...item }) => (
-            <Box key={ id } data-stat={ id } minW={ 0 } overflowWrap="anywhere">
-              <StatsWidget
-                { ...item }
-                w="full"
-                h="full"
-                minW={ 0 }
-                css={{ '& > div, & > div > div': { minWidth: 0 } }}
-                isLoading={ isLoading }
-                isFallback={ item.value === undefined }
-              />
-            </Box>
-          )) }
-        </Grid>
+    <Box as="section" aria-label="Network statistics" data-label="home-stats" position="relative" mt="-48px" zIndex={ 1 }>
+      { apiQuery.isError && !stats ? <StatsDegraded>{ figures => <Summary { ...figures } fallback/> }</StatsDegraded> : (
+        <Summary
+          loading={ loading }
+          total={ formatCount(stats?.total_blocks?.value ?? api?.total_blocks) }
+          addresses={ formatCount(stats?.total_addresses?.value ?? api?.total_addresses) }
+          transactions={ formatCount(stats?.total_transactions?.value ?? api?.total_transactions) }
+          blockTime={ rawBlockTime ? Number(rawBlockTime) : blockTime }
+          gasPrice={ gasPrice != null && Number.isFinite(gasPrice) ? `${ new BigNumber(gasPrice).toFormat() } Gwei` : undefined }
+          price={ dollars(api?.coin_price, 6) }
+          change={ api?.coin_price_change_percentage }
+          cap={ dollars(api?.market_cap) }
+          secondaryPrice={ dollars(api?.secondary_coin_price, 6) }
+          secondaryCap={ dollars(api?.secondary_coin_market_cap) }
+          tps={ daily && Number.isFinite(Number(daily)) ? (Number(daily) / 86400).toFixed(1) : undefined }
+        />
       ) }
-      <Grid mt={ 8 } autoRows="1fr" templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }} gap={ 4 }>
-        { [
-          { id: 'daily_txs' as const, title: `${ config.chain.name } transaction history in ${ HISTORY_DAYS } days` },
-          { id: 'coin_price' as const, title: `${ config.chain.currency.symbol } price` },
-          { id: 'market_cap' as const, title: `${ config.chain.currency.symbol } market value` },
-          { id: 'secondary_coin_price' as const, title: `${ config.chain.secondaryCoin.symbol } price` },
-          { id: 'secondary_coin_market_cap' as const, title: `${ config.chain.secondaryCoin.symbol } market value` },
-        ].filter(({ id }) => id === 'daily_txs' || config.UI.homepage.charts.includes(id)).map(({ id, title }) => (
-          <Box
-            key={ id }
-            data-label={ id === 'daily_txs' ? 'home-stats-history' : 'home-market-history' }
-            data-indicator={ id }
-            minW={ 0 }
-            p={ 4 }
-            bg="bg.surface"
-            borderWidth="1"
-            borderColor="border.divider"
-            borderRadius="card"
-          >
-            <StatsHistory indicatorId={ id } title={ title }/>
-          </Box>
-        )) }
-      </Grid>
     </Box>
   );
 };

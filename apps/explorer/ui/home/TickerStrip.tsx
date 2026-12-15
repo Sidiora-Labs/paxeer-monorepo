@@ -9,6 +9,8 @@ import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { getTokenChange } from 'ui/tokens/tokenChange';
 
+import { homeCard } from './homeStyles';
+
 const TickerStrip = () => {
   const { data, isError, isPlaceholderData, isPending } = useApiQuery('general:tokens', {
     queryOptions: { refetchOnMount: false },
@@ -32,8 +34,9 @@ const TickerStrip = () => {
       css={{ '& a': { display: 'inline-flex', alignItems: 'center',
         '@media (max-width: 834px)': { marginBlock: 'calc((1lh - var(--chakra-sizes-touch-target)) / 2)' }, _motionReduce: { transitionProperty: 'none' } } }}
       overscrollBehaviorX="contain"
-      borderBottomWidth="1"
-      borderColor="border.divider"
+      { ...homeCard }
+      mt={ 4 }
+      px={ 4 }
       gap={ 6 }
       py={ 3 }
     >

@@ -13,7 +13,7 @@ interface Props {
 
 const X_AXIS_TICKS = 3;
 const Y_AXIS_TICKS = 2;
-const CHART_MARGIN = { left: 9, right: 1 };
+const CHART_MARGIN = { left: 9, right: 1, bottom: 24 };
 
 const ChainIndicatorChartContent = ({ data, caption }: Props) => {
   const overlayRef = React.useRef<SVGRectElement>(null);
@@ -34,8 +34,17 @@ const ChainIndicatorChartContent = ({ data, caption }: Props) => {
     margin: CHART_MARGIN,
   });
 
+  // The shared axes normally choose a tick count from the domain. Home needs fixed endpoints
+  // and a centre date, without changing the scales used by the line or the hover overlay.
+  const dateAxis = axes.x.scale.copy();
+  const [ start, end ] = dateAxis.domain();
+  dateAxis.ticks = () => [ start, new Date((Number(start) + Number(end)) / 2), end ];
+  const valueAxis = axes.y.scale.copy();
+  valueAxis.ticks = () => valueAxis.domain();
+
   return (
-    <Box pt={ 1.25 } pb={ 6 } w="full" h="full" css={{
+    <Box pt={ 1.25 } w="full" h="full" css={{
+      '& > svg': { height: '100%' },
       '& .tick text': { color: 'text.muted' },
       '& [data-label="sparkline-x-axis"] .tick:first-of-type text': { textAnchor: 'start' },
       '& [data-label="sparkline-x-axis"] .tick:last-of-type text': { textAnchor: 'end' },
@@ -67,7 +76,7 @@ const ChainIndicatorChartContent = ({ data, caption }: Props) => {
           <ChartAxis
             data-label="sparkline-y-axis"
             type="left"
-            scale={ axes.y.scale }
+            scale={ valueAxis }
             ticks={ Y_AXIS_TICKS }
             tickFormatGenerator={ axes.y.tickFormatter }
             noAnimation
@@ -75,7 +84,7 @@ const ChainIndicatorChartContent = ({ data, caption }: Props) => {
           <ChartAxis
             data-label="sparkline-x-axis"
             type="bottom"
-            scale={ axes.x.scale }
+            scale={ dateAxis }
             transform={ `translate(0, ${ innerHeight })` }
             ticks={ X_AXIS_TICKS }
             tickFormatGenerator={ axes.x.tickFormatter }

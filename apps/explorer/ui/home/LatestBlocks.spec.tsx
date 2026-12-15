@@ -69,7 +69,7 @@ const renderCard = (socketUrl?: string, onRender?: React.ProfilerOnRenderCallbac
 const heights = (container: HTMLElement) => Array.from(container.querySelectorAll('[data-latest-block]'))
   .map((item) => item.getAttribute('data-latest-block'));
 
-const rowsContainer = (container: HTMLElement) => container.querySelector('[data-label="latest-blocks-table-rows"]') as HTMLElement;
+const rowsContainer = (container: HTMLElement) => container.querySelector('[data-label="latest-blocks-rows"]') as HTMLElement;
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -91,20 +91,20 @@ describe('LatestBlocks', () => {
   it('heads the card with the latest blocks and the network utilization', async() => {
     const { container } = renderCard();
 
-    await screen.findByText('Latest blocks');
+    await screen.findByText('Latest Blocks');
 
     await vi.waitFor(() => {
       expect(container.querySelector('[data-scan-table-card] [data-note]')?.textContent).toContain('1.55%');
     }, { timeout: 30_000, interval: 100 });
 
-    expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent).toBe('Latest blocks');
+    expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent).toBe('Latest Blocks');
     expect(container.querySelector('[data-scan-table-card] [data-note]')?.textContent).toContain('Network utilization:');
   });
 
   it('lists the blocks newest first', async() => {
     const { container } = renderCard();
 
-    await screen.findByText('Latest blocks');
+    await screen.findByText('Latest Blocks');
 
     await vi.waitFor(() => {
       expect(heights(container)).toEqual([ String(blockMock.base.height), String(blockMock.base2.height) ]);
@@ -114,28 +114,28 @@ describe('LatestBlocks', () => {
   it('tells how long each block took after its direct parent', async() => {
     const { container } = renderCard();
 
-    await screen.findByText('Latest blocks');
+    await screen.findByText('Latest Blocks');
 
     await vi.waitFor(() => {
       expect(heights(container)).toEqual([ String(blockMock.base.height), String(blockMock.base2.height) ]);
     }, { timeout: 30_000, interval: 100 });
 
-    const rows = Array.from(container.querySelectorAll('[data-latest-block] [data-label="block-hash"]'));
+    const rows = Array.from(container.querySelectorAll('[data-latest-block] [data-label="block-validator"]'));
 
-    expect(rows[0].textContent).toContain(`${ blockMock.base.transactions_count } txns in 810s`);
+    expect(rows[0].textContent).toContain(`${ blockMock.base.transactions_count } txns in 810 secs`);
     expect(rows[1].textContent).not.toContain(' in ');
   });
 
-  it('links to every block in the heading row', async() => {
+  it('links to every block in the footer', async() => {
     renderCard();
 
-    await screen.findByText('Latest blocks');
+    await screen.findByText('Latest Blocks');
 
     const footer = screen.getByRole('link', { name: 'View all blocks' });
 
-    expect(footer.closest('[data-header]')).not.toBeNull();
+    expect(footer.closest('[data-footer]')).not.toBeNull();
 
-    expect(footer.textContent).toBe('View all');
+    expect(footer.textContent).toBe('View all blocks');
     expect(footer.getAttribute('href')).toBe('/blocks');
   });
 
