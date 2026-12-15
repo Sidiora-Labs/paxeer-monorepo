@@ -567,6 +567,11 @@ func (k *Keeper) withdrawOrder(ctx sdk.Context, order types.Order, status types.
 // order, cloid and expiry entries and counts it out of the account's open
 // orders.
 func (k *Keeper) closeOrder(ctx sdk.Context, order types.Order, status types.OrderStatus) error {
+	if k.QuoteRules(ctx) {
+		if err := k.releaseQuote(ctx, order); err != nil {
+			return err
+		}
+	}
 	if err := k.detachOrderLeg(ctx, order); err != nil {
 		return err
 	}

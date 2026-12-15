@@ -219,6 +219,7 @@ func (app *App) RegisterUpgradeHandlers() {
 	// The v6.12.0 plan gates the custody proposal content and its messages,
 	// migrates the legacy SID ERC-20 balances into usid and runs the venue hooks.
 	app.UpgradeKeeper.SetUpgradeHandler(V6120Upgrade, app.runV6120Upgrade)
+	app.UpgradeKeeper.SetUpgradeHandler(QuoteLeaseUpgrade, app.runQuoteUpgrade)
 	// The merge plan brings the sequencer module up from the genesis its plan
 	// carries.
 	app.UpgradeKeeper.SetUpgradeHandler(MergeUpgrade, app.mergeUpgradePlan)
@@ -314,7 +315,7 @@ func (app *App) setXWebPrecompile(live bool) {
 	if app.customPrecompiles == nil {
 		return
 	}
-	app.EvmKeeper.SetCustomPrecompiles(v6120PrecompileSet(app.customPrecompiles, app.v6120Next, live, app.v6120Live), LatestUpgrade)
+	app.installVenueSet(live, app.v6120Live)
 }
 
 // xwebPrecompileSet copies the custom precompile set, leaving out the xweb

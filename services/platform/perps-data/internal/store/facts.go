@@ -531,6 +531,9 @@ func WriteFacts(ctx context.Context, tx *sql.Tx, block Block, rows *decode.Resul
 			if err := check(row.Common()); err != nil {
 				return nil, err
 			}
+			if _, ok := row.(decode.QuoteEvent); ok {
+				continue
+			} // recorded below as a protocol event
 			batch = append(batch, factRow{row.Table(), row.Common(), row})
 			decoded = append(decoded, row)
 		}
@@ -988,6 +991,9 @@ func enqueue(ctx context.Context, tx *sql.Tx, block Block, rows *decode.Result, 
 	for _, d := range rows.Decoded {
 		for _, row := range d.Rows {
 			f := row.Common()
+			if _, ok := row.(decode.QuoteEvent); ok {
+				continue
+			}
 			table := row.Table()
 			var subject, kind string
 			var err error

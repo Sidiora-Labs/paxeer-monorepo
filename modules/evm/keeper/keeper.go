@@ -92,6 +92,9 @@ type Keeper struct {
 
 	receiptStore receipt.ReceiptStore
 
+	versionAddress          common.Address
+	versionPlan             string
+	versionResolver         func(sdk.Context) string
 	customPrecompiles       map[common.Address]putils.VersionedPrecompiles
 	latestCustomPrecompiles map[common.Address]vm.PrecompiledContract
 	// customPrecompileUpgrades lists, newest first, the upgrades each custom
@@ -181,6 +184,10 @@ func (k *Keeper) SetCustomPrecompiles(cp map[common.Address]putils.VersionedPrec
 		k.latestCustomPrecompiles[addr] = versioned[latestUpgrade]
 		upgrades := make([]string, 0, len(versioned))
 		for upgrade := range versioned {
+			// An implementation upgrade does not gate the existing address.
+			if addr == k.versionAddress && upgrade == k.versionPlan {
+				continue
+			}
 			upgrades = append(upgrades, upgrade)
 		}
 		sort.Slice(upgrades, func(i, j int) bool {
@@ -265,7 +272,18 @@ func (k *Keeper) ActivationAddressesWithoutPrecompile() []common.Address {
 // the height has reached is absent from the set.
 func (k *Keeper) CustomPrecompiles(ctx sdk.Context) map[common.Address]vm.PrecompiledContract {
 	if !ctx.IsTracing() {
-		return k.latestCustomPrecompilesAtHeight(ctx)
+		cp := k.latestCustomPrecompilesAtHeight(ctx)
+		if k.versionResolver != nil && cp[k.versionAddress] != nil {
+			versions := k.customPrecompiles[k.versionAddress]
+			if versions[k.versionPlan] != nil {
+				version := k.versionResolver(ctx.WithGasMeter(sdk.NewInfiniteGasMeter(1, 1)))
+				if version != k.latestUpgrade {
+					cp = maps.Clone(cp)
+					cp[k.versionAddress] = versions[version]
+				}
+			}
+		}
+		return cp
 	}
 	versions := k.GetCustomPrecompilesVersions(ctx)
 	cp := make(map[common.Address]vm.PrecompiledContract, len(k.customPrecompiles))
@@ -377,6 +395,13 @@ func (k *Keeper) GetCustomPrecompilesVersions(ctx sdk.Context) map[common.Addres
 	cp := make(map[common.Address]string, len(k.customPrecompiles))
 	for addr, versioned := range k.customPrecompiles {
 		if !activated(addr) {
+			continue
+		}
+		if addr == k.versionAddress && k.versionResolver != nil && versioned[k.versionPlan] != nil {
+			version := k.versionResolver(ctx.WithGasMeter(sdk.NewInfiniteGasMeter(1, 1)))
+			if k.customPrecompileReached(ctx.WithGasMeter(sdk.NewInfiniteGasMeter(1, 1)), addr, true) {
+				cp[addr] = version
+			}
 			continue
 		}
 		mostRecentUpgradeHeight := int64(0)
@@ -738,4 +763,10 @@ func uint64Cmp(a, b uint64) int {
 		return 0
 	}
 	return 1
+}
+
+// SetVersionResolver binds one already-gated address to the same context
+// lookup for historical calls, gas estimation, tracing and execution.
+func (k *Keeper) SetVersionResolver(a common.Address, plan string, resolve func(sdk.Context) string) {
+	k.versionAddress, k.versionPlan, k.versionResolver = a, plan, resolve
 }

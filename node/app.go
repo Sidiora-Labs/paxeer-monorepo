@@ -1165,6 +1165,7 @@ func New(
 		}
 		app.v6120Next = next
 		app.EvmKeeper.SetCustomPrecompileActivation([]evmkeeper.CustomPrecompileActivation{activationPrecompileGate(), v6120PrecompileGate(), mergePrecompileGate()})
+		app.EvmKeeper.SetVersionResolver(quoteVenue, QuoteLeaseUpgrade, app.venueVersion)
 		app.setV6120Live(false)
 	}
 	app.bindV6120Hooks()
@@ -1217,6 +1218,7 @@ func New(
 	)
 
 	app.BeginBlockKeepers = legacyabci.BeginBlockKeepers{
+		BeginQuotes:      app.beginQuotes,
 		EpochKeeper:      &app.EpochKeeper,
 		UpgradeKeeper:    &app.UpgradeKeeper,
 		CapabilityKeeper: app.CapabilityKeeper,
@@ -1819,6 +1821,11 @@ func (app *App) InitChainer(ctx sdk.Context, req abci.RequestInitChain) abci.Res
 	}
 	app.UpgradeKeeper.SetModuleVersionMap(ctx, app.mm.GetVersionMap())
 	res := app.mm.InitGenesis(ctx, app.appCodec, genesisState, app.genesisImportConfig)
+	if app.PerpsKeeper.QuoteRules(ctx.WithBlockHeight(math.MaxInt64)) {
+		versions := app.UpgradeKeeper.GetModuleVersionMap(ctx)
+		versions[perpstypes.ModuleName] = 2
+		app.UpgradeKeeper.SetModuleVersionMap(ctx, versions)
+	}
 	app.v6120Live = app.v6120LiveInState(ctx)
 	app.refreshXWebPrecompile(ctx)
 	return res

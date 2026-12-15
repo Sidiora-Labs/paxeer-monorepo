@@ -119,6 +119,12 @@ func (k *Keeper) IterateBook(ctx sdk.Context, marketID uint64, side byte, visit 
 	if side != types.SideBuy && side != types.SideSell {
 		return types.ErrInvalidParams.Wrapf("book side %d", side)
 	}
+	leases := k.QuoteRules(ctx)
+	if leases {
+		if err := k.leaseReady(ctx); err != nil {
+			return err
+		}
+	}
 	prefix := types.BookSidePrefix(marketID, side)
 	iterator := sdk.KVStorePrefixIterator(k.store(ctx), prefix)
 	defer iterator.Close()
@@ -136,6 +142,15 @@ func (k *Keeper) IterateBook(ctx sdk.Context, marketID uint64, side byte, visit 
 		if order.Status != types.OrderStatusResting || order.MarketID != marketID || types.SideOf(order.IsLong) != side ||
 			!bytes.Equal(bookKey(order), key) {
 			return types.ErrInvalidParams.Wrapf("book entry %x disagrees with order %s", key, orderID.Dec())
+		}
+		if leases {
+			ok, err := k.executableQuote(ctx, order)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
 		}
 		if visit(order) {
 			return nil

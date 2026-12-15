@@ -359,6 +359,9 @@ func (r *Registry) decodeLogs(b *batch, res *Result, logs []Log) error {
 	if err != nil {
 		return err
 	}
+	if err := executionOrder(unique); err != nil {
+		return err
+	}
 	for _, l := range unique {
 		module, known := r.modules[l.Address]
 		var e entry

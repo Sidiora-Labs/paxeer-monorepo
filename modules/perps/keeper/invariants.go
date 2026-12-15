@@ -31,6 +31,7 @@ var (
 	usdPerUsdlUnit   = new(big.Int).Exp(big.NewInt(10), big.NewInt(types.USDDecimals-types.CollateralDecimals), nil)
 	balanceOfMethod  = crypto.Keccak256([]byte("balanceOf(address)"))[:4]
 	knownStorePrefix = [][]byte{
+		leaseRules, leaseHeight, leaseCounts, lastEpoch, activeLeases, members, tags,
 		types.ParamsKey, types.MarketPrefix, types.MarketStatePrefix, types.AccountPrefix, types.OrderPrefix,
 		types.BookPrefix, types.CloidPrefix, types.AccountOrderPrefix, types.PositionPrefix,
 		types.AccountMarketPositionPrefix, types.TriggerPrefix, types.ExpiryPrefix, types.VolumePrefix,
@@ -342,6 +343,9 @@ func CountersInvariant(k *Keeper) sdk.Invariant {
 func DeterminismInvariant(k *Keeper) sdk.Invariant {
 	return venueInvariant(k, DeterminismInvariantName, func(ctx sdk.Context, _ *venue) string {
 		message := ""
+		if _, err := k.exportQuotes(ctx); err != nil {
+			return err.Error()
+		}
 		iterator := k.store(ctx).Iterator(nil, nil)
 		defer iterator.Close()
 		for ; iterator.Valid(); iterator.Next() {

@@ -8,7 +8,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
-var parsedABI = sync.OnceValues(ABI)
+var parsedABI = sync.OnceValues(V2)
 
 // PackEvent returns the topics and data of the named event of ABI(): topic0
 // is the event id, each indexed argument becomes a topic in declaration order
