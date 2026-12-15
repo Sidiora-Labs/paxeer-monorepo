@@ -445,7 +445,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			return nil, conversionErr
 		}
 		durableHeight.Store(watermarkUint64)
-		runtimeHead = &canonicalRuntimeHead{source: history.RPC, store: st, stream: d.CanonicalStreamID, height: &durableHeight}
+		runtimeHead = &canonicalRuntimeHead{opener: qualified.NewStateOpener(), source: history.RPC, store: st, stream: d.CanonicalStreamID, height: &durableHeight}
 		deps.Head = runtimeHead
 		deps.Source = history.RPC
 		sources.Log = history
@@ -475,7 +475,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 				return a, nil
 			}
 			reserves := &recoveringReserveReader{inventory: inventory, newAuthority: newAuthority}
-			recovery := recoveringQualifiedSource{reserves: reserves, inventory: inventory, client: runtimeRPC, newAuthority: newAuthority, history: history, durableHeight: durableHeight.Load, blockIdentity: doc.Production.BlockIdentity, priorHash: func(c context.Context, height uint64) (common.Hash, error) {
+			recovery := recoveringQualifiedSource{opener: runtimeHead.opener, reserves: reserves, inventory: inventory, client: runtimeRPC, newAuthority: newAuthority, history: history, durableHeight: durableHeight.Load, blockIdentity: doc.Production.BlockIdentity, priorHash: func(c context.Context, height uint64) (common.Hash, error) {
 				return durableBlockHash(c, pool, d.CanonicalStreamID, height, lifecycle)
 			}}
 			liveQualified = &recovery
@@ -1267,6 +1267,7 @@ func runtimeWebhookTransport(doc lifecycleWebhookDocument) (*http.Transport, err
 }
 
 type canonicalRuntimeHead struct {
+	opener *receipt.StateOpener
 	source *source.CommittedSource
 	store  *store.Store
 	stream string
@@ -1332,6 +1333,11 @@ func (h *canonicalRuntimeHead) Head(ctx context.Context) (int64, error) {
 	headHeightInt64, conversionErr := checked.Convert[int64](head.Height)
 	if conversionErr != nil {
 		return 0, conversionErr
+	}
+	if head.Height > durableUint64 {
+		if hint, occupied := h.source.LiveHint(head.Height); occupied {
+			h.opener.OpenHead(ctx, hint)
+		}
 	}
 	if err = h.store.RetainCommittedHead(ctx, h.stream, headHeightInt64, strings.ToLower(head.Hash.Hex()), head.SourceID); err != nil {
 		return 0, err

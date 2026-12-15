@@ -95,6 +95,10 @@ func (p *liveReads) verifyReceipt(ctx context.Context, r *types.Receipt) error {
 }
 
 func (p *liveReads) start(h SwapHint) {
+	p.startSwap(h, false)
+}
+
+func (p *liveReads) startSwap(h SwapHint, early bool) {
 	a := p.authority
 	if h.Height == 0 || h.Block == (common.Hash{}) || h.Parent == (common.Hash{}) || h.Transaction == (common.Hash{}) || !a.routerSwap(&h.To, h.Data) {
 		return
@@ -114,11 +118,23 @@ func (p *liveReads) start(h SwapHint) {
 		// still selects the actual token, epoch and registry lookup.
 		for _, candidate := range a.options.Epochs {
 			if p.atHead && candidate.Deployment.Role == valueSidioraERC20 && candidate.Deployment.From == e.Deployment.From && !a.manifestAddress(candidate.Deployment.Address) {
-				p.currentReads = p.fold(h.Block, candidate, false)
-				p.parentReads = p.fold(h.Parent, candidate, true)
+				token := candidate.Deployment.Address
+				if early {
+					p.prepareFolds(h, candidate)
+					return
+				}
+				if f := a.reads.early.Swap(nil); f != nil && f.block == h.Block && f.parent == h.Parent && f.pool == pool && f.token == token {
+					p.currentReads, p.parentReads = f.current, f.previous
+				} else {
+					p.currentReads = p.fold(h.Block, candidate, false)
+					p.parentReads = p.fold(h.Parent, candidate, true)
+				}
 				p.startReceipts(h)
 				return
 			}
+		}
+		if early {
+			return
 		}
 		read, cancel := context.WithTimeout(p.ctx, a.options.Timeout)
 		currentDone := make(chan struct{})

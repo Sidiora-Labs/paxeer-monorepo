@@ -113,9 +113,11 @@ func (s *Store) commitCanonical(ctx context.Context, b CanonicalBatch, project f
 		defer cancel()
 		_ = tx.Rollback(rollbackCtx)
 	}()
+	// Heartbeats only extend expiry and may run while projecting. Acquire
+	// and release explicitly lock FOR UPDATE, which conflicts with KEY SHARE.
 	var fence int64
 	err = s.leaseRead(ctx, tx, "commit", func() error {
-		return tx.QueryRow(ctx, `SELECT fence_token FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND expires_at>clock_timestamp() FOR SHARE`, b.ChainID, b.StreamID, b.Owner).Scan(&fence)
+		return tx.QueryRow(ctx, `SELECT fence_token FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND expires_at>clock_timestamp() FOR KEY SHARE`, b.ChainID, b.StreamID, b.Owner).Scan(&fence)
 	})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && fence != b.Fence {
 		return ErrFenced
@@ -296,6 +298,8 @@ func validateBatch(b CanonicalBatch) error {
 	return nil
 }
 
+// Takeover and release must take FOR UPDATE before changing ownership or
+// ending a lease. An ordinary non-key UPDATE alone permits KEY SHARE.
 // AcquireLease increments fencing tokens only after expiry or explicit release.
 func (s *Store) AcquireLease(ctx context.Context, chain int32, stream, owner string, ttl time.Duration) (int64, error) {
 	if chain <= 0 || len(stream) == 0 || len(stream) > 128 || len(owner) == 0 || len(owner) > 128 || ttl < time.Millisecond || ttl > 30*time.Second {
@@ -303,7 +307,20 @@ func (s *Store) AcquireLease(ctx context.Context, chain int32, stream, owner str
 	}
 	var fence int64
 	err := s.leaseWrite(ctx, "acquire", func(db sqlcdb.DBTX) error {
-		return db.QueryRow(ctx, `INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES($1,$2,$3,1,clock_timestamp()+$4::bigint*interval '1 millisecond') ON CONFLICT(chain_id,stream_id) DO UPDATE SET owner_instance=EXCLUDED.owner_instance,fence_token=indexer_ingest_leases.fence_token+1,expires_at=clock_timestamp()+$4::bigint*interval '1 millisecond',last_heartbeat_at=clock_timestamp() WHERE indexer_ingest_leases.expires_at<=clock_timestamp() RETURNING fence_token`, chain, stream, owner, ttl.Milliseconds()).Scan(&fence)
+		return db.QueryRow(ctx, `WITH held AS MATERIALIZED (
+ SELECT expires_at FROM indexer.indexer_ingest_leases
+ WHERE chain_id=$1 AND stream_id=$2 FOR UPDATE
+), takeover AS (
+ UPDATE indexer.indexer_ingest_leases SET owner_instance=$3,fence_token=fence_token+1,
+ expires_at=clock_timestamp()+$4::bigint*interval '1 millisecond',last_heartbeat_at=clock_timestamp()
+ WHERE chain_id=$1 AND stream_id=$2 AND (SELECT expires_at FROM held)<=clock_timestamp()
+ RETURNING fence_token
+), acquired AS (
+ INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at)
+ SELECT $1,$2,$3,1,clock_timestamp()+$4::bigint*interval '1 millisecond'
+ WHERE NOT EXISTS(SELECT FROM held) ON CONFLICT DO NOTHING RETURNING fence_token
+)
+SELECT fence_token FROM takeover UNION ALL SELECT fence_token FROM acquired`, chain, stream, owner, ttl.Milliseconds()).Scan(&fence)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrFenced
@@ -314,7 +331,11 @@ func (s *Store) ReleaseLease(ctx context.Context, chain int32, stream, owner str
 	var tag pgconn.CommandTag
 	err := s.leaseWrite(ctx, "release", func(db sqlcdb.DBTX) error {
 		var err error
-		tag, err = db.Exec(ctx, `UPDATE indexer.indexer_ingest_leases SET expires_at=clock_timestamp() WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4`, chain, stream, owner, fence)
+		tag, err = db.Exec(ctx, `WITH held AS MATERIALIZED (
+ SELECT 1 FROM indexer.indexer_ingest_leases
+ WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4 FOR UPDATE
+)
+UPDATE indexer.indexer_ingest_leases SET expires_at=clock_timestamp() WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4 AND EXISTS(SELECT FROM held)`, chain, stream, owner, fence)
 		return err
 	})
 	if err != nil {

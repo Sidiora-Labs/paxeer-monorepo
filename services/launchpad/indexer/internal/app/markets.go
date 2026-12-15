@@ -141,6 +141,7 @@ func recoverBatchMarkets(ctx context.Context, inventory marketInventory, address
 }
 
 type recoveringQualifiedSource struct {
+	opener        *receipt.StateOpener
 	inventory     marketInventory
 	client        *ethclient.Client
 	newAuthority  func(context.Context) (*receipt.RPCQualification, error)
@@ -160,6 +161,9 @@ func (s *recoveringQualifiedSource) FetchQualifiedBatch(ctx context.Context, fro
 	if !s.historical && (durable == math.MaxUint64 || from != durable+1) {
 		return store.CanonicalBatch{}, nil, receipt.ErrBinding
 	}
+	if !s.historical {
+		ctx = receipt.WithStateOpener(ctx, s.opener)
+	}
 	authority, err := s.newAuthority(ctx)
 	if err != nil {
 		return store.CanonicalBatch{}, nil, err
@@ -171,6 +175,11 @@ func (s *recoveringQualifiedSource) FetchQualifiedBatch(ctx context.Context, fro
 	markets, err := recoverBatchMarkets(ctx, s.inventory, addresses, to)
 	if err != nil {
 		return store.CanonicalBatch{}, nil, err
+	}
+	if !s.historical && s.opener != nil && len(markets) > 0 {
+		if hint, occupied := s.history.RPC.LiveHint(to); occupied {
+			authority.PrepareMarketReads(ctx, hint, markets)
+		}
 	}
 	if err = authority.Rehydrate(ctx, markets); err != nil {
 		return store.CanonicalBatch{}, nil, fmt.Errorf("indexer: recover batch markets: %w", err)

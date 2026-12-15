@@ -94,6 +94,7 @@ const (
 )
 
 type rpcReadState struct {
+	early       atomic.Pointer[earlyFolds]
 	masked      map[maskedRuntime]common.Hash
 	tip, parent slotEvidence
 	calls       chan struct{}

@@ -250,6 +250,9 @@ func (a *RPCQualification) pinnedBlockAtHeight(ctx context.Context, height uint6
 		}
 		return block, nil, true, nil
 	}
+	if open, ok := ctx.Value(openStateKey{}).(func(common.Hash, common.Hash)); ok && len(block.Transactions) > 0 {
+		open(block.Hash, header.ParentHash)
+	}
 	if p := livePlan(ctx); p != nil && len(block.Transactions) > 0 {
 		tx := block.Transactions[0]
 		if to := tx.To(); to != nil {
