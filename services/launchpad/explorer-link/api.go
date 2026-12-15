@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -130,6 +131,12 @@ func (l *link) snapshot(ctx context.Context, n *counts) ([]quote, error) {
 		}
 		listings = append(listings, extra...)
 	}
+	// Metadata may lead the pool list. Count each extra token once, even
+	// across batches, without treating an unsolicited pair as a listing.
+	accounted := make(map[string]bool, len(listings))
+	for _, item := range listings {
+		accounted[item.token] = true
+	}
 	var rows []quote
 	seen := map[string]bool{}
 	for group := range slices.Chunk(listings, 25) {
@@ -161,6 +168,12 @@ func (l *link) snapshot(ctx context.Context, n *counts) ([]quote, error) {
 		}
 		if stats.Data.Items == nil || unsafeSource(stats.Quality, stats.Watermark) {
 			return nil, errData
+		}
+		for token, m := range names {
+			if !accounted[token] && !l.deny[token] && m.PoolAddress != nil {
+				n.Missing++
+				accounted[token] = true
+			}
 		}
 		byPool := map[string]v2.PoolStats{}
 		for _, s := range stats.Data.Items {
@@ -195,10 +208,13 @@ func (l *link) snapshot(ctx context.Context, n *counts) ([]quote, error) {
 				n.Invalid++
 				continue
 			}
-			if logo, err := url.Parse(field(m.Images.Logo)); err == nil && logo.Scheme == "https" &&
-				logo.Hostname() != "" && logo.User == nil && logo.RawQuery == "" && logo.Fragment == "" {
-				q.Icon = logo.String()
+			q.source = reading{pool: item.pool, wad: string(*s.SpotPriceWad.Value)}
+			pos := s.SourceUpperPosition
+			if pos.ChainId != "125" || !q.source.setPosition(pos) {
+				n.Invalid++
+				continue
 			}
+			q.Icon = picture(m.Images.Logo)
 			rows = append(rows, q)
 		}
 	}
@@ -249,6 +265,32 @@ func (l *link) overflow(ctx context.Context, listed []listing, n *counts) ([]lis
 		}
 		after = page[len(page)-1]
 	}
+}
+
+func (r *reading) setPosition(p v2.ChainPosition) bool {
+	for i, value := range []v2.UInt256{p.Height, p.TransactionIndex, p.LogIndex} {
+		v, err := strconv.ParseUint(string(value), 10, 64)
+		if err != nil {
+			return false
+		}
+		r.position[i] = v
+	}
+	return true
+}
+
+func picture(raw *string) string {
+	if raw == nil || len(*raw) > 512 || strings.ContainsAny(*raw, "?#") {
+		return ""
+	}
+	u, err := url.Parse(*raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		return ""
+	}
+	icon := u.String()
+	if len(icon) > 512 {
+		return ""
+	}
+	return icon
 }
 
 func field(s *string) string {

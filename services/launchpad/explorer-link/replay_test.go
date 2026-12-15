@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -34,23 +35,61 @@ func capture[T any](t *testing.T, name string) T {
 type replay struct {
 	list  v2.PoolListResponse
 	stats v2.StatsBatchResponse
-	names map[string]metadata.PublicMetadata
+	names map[string]json.RawMessage
 }
 
 func recorded(t *testing.T) replay {
-	r := replay{list: capture[v2.PoolListResponse](t, "v2_pools_sort_new_limit_100"), stats: capture[v2.StatsBatchResponse](t, "v2_pools_stats_batch"), names: map[string]metadata.PublicMetadata{}}
-	token := capture[v2.MetadataGetResponse](t, "v2_tokens_0x_3797_metadata_1").Data.Token
-	// The metadata capture abbreviates this address. Build the legacy batch
-	// representation with the real name/ticker and a synthetic public logo.
-	for _, p := range r.list.Data.Items {
-		name, symbol := token.Name, token.Symbol
-		if !strings.HasSuffix(p.TokenAddress, "3797") {
-			name, symbol = "Example", "EX"
-		}
-		logo := "https://media.example/logo/" + p.TokenAddress + ".png"
-		r.names[p.TokenAddress] = metadata.PublicMetadata{TokenAddress: p.TokenAddress, PoolAddress: &p.PoolAddress, Name: &name, Symbol: &symbol, Images: metadata.Images{Logo: &logo}}
+	return replay{
+		list:  capture[v2.PoolListResponse](t, "v2_pools_sort_new_limit_100"),
+		stats: capture[v2.StatsBatchResponse](t, "v2_pools_stats_batch"),
+		names: capture[map[string]json.RawMessage](t, "metadata_batch"),
 	}
-	return r
+}
+
+func TestMetadataBatch(t *testing.T) {
+	r := recorded(t)
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	l := link{config: config{metadata: srv.URL}}
+	var tokens []string
+	for _, p := range r.list.Data.Items {
+		tokens = append(tokens, p.TokenAddress)
+	}
+	got, err := l.names(t.Context(), tokens)
+	if err != nil || len(got) != 13 {
+		t.Fatal(len(got), err)
+	}
+	var nulls int
+	for token, raw := range r.names {
+		m := got[token]
+		if m.TokenAddress != token || m.PoolAddress == nil {
+			t.Fatal(token)
+		}
+		b, err := json.Marshal(m)
+		var want, actual map[string]any
+		if err != nil || json.Unmarshal(raw, &want) != nil || json.Unmarshal(b, &actual) != nil || !reflect.DeepEqual(want, actual) {
+			t.Fatalf("metadata round trip failed for %s", token)
+		}
+		if m.Images.Logo == nil && m.Description == nil && m.UpdatedAt == nil {
+			nulls++
+		}
+	}
+	if nulls != 3 {
+		t.Fatal(nulls)
+	}
+}
+
+func TestPicture(t *testing.T) {
+	base := "https://example.org/"
+	limit := base + strings.Repeat("a", 512-len(base))
+	if picture(&limit) != limit || picture(nil) != "" {
+		t.Fatal("picture boundary")
+	}
+	for _, bad := range []string{limit + "x", "http://example.org/", "https:///file", "https://user@example.org/", "https://@example.org/", base + "?", base + "?a=b", base + "#", base + "#id", base + "%zz", limit[:510] + "\u00e9"} {
+		if picture(&bad) != "" {
+			t.Fatal("accepted invalid picture")
+		}
+	}
 }
 
 func (r replay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -64,13 +103,11 @@ func (r replay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		}
 		out.Encode(r.list)
 	case "GET /metadata/batch":
-		names := map[string]metadata.PublicMetadata{}
-		for _, token := range strings.Split(req.URL.Query().Get("addresses"), ",") {
-			if m, ok := r.names[token]; ok {
-				names[token] = m
-			}
+		if req.URL.Query().Get("addresses") == "" {
+			w.WriteHeader(400)
+			return
 		}
-		out.Encode(names)
+		out.Encode(r.names)
 	case "POST /v2/pools/stats:batch":
 		var input v2.StatsBatchRequest
 		if json.NewDecoder(req.Body).Decode(&input) != nil || len(input.PoolAddresses) == 0 || len(input.PoolAddresses) > 50 {
@@ -98,7 +135,7 @@ func TestReplay(t *testing.T) {
 	l := link{config: config{api: srv.URL, metadata: srv.URL}}
 	var n counts
 	quotes, err := l.snapshot(t.Context(), &n)
-	if err != nil || len(quotes) != 11 || n.Read != 11 {
+	if err != nil || len(quotes) != 11 || n.Read != 11 || n.Missing != 2 {
 		t.Fatalf("%+v %v", n, err)
 	}
 	if q := quotes[9]; q.Name != "Launch Test" || q.Symbol != "LTEST" || q.Price != "0.000011748967557044" || q.Cap != "11748.967557" || q.Volume != "3849.765595" {
@@ -139,7 +176,10 @@ func TestInvalidSources(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := recorded(t)
 			token := r.list.Data.Items[0].TokenAddress
-			m := r.names[token]
+			var m metadata.PublicMetadata
+			if err := json.Unmarshal(r.names[token], &m); err != nil {
+				t.Fatal(err)
+			}
 			switch name {
 			case "cursor-loop":
 				r.list.NextCursor = &name
@@ -149,10 +189,10 @@ func TestInvalidSources(t *testing.T) {
 				r.list.Data.Items[1] = r.list.Data.Items[0]
 			case "mismatched-token":
 				m.TokenAddress = ""
-				r.names[token] = m
+				r.names[token], _ = json.Marshal(m)
 			case "mismatched-pool":
 				m.PoolAddress = &token
-				r.names[token] = m
+				r.names[token], _ = json.Marshal(m)
 			case "quarantined":
 				r.stats.Quality = "quarantined"
 			}

@@ -2,15 +2,18 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	metadata "github.com/Sidiora-Technologies/KindleLaunch/media/metadata/pkg/types"
 	v2 "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
 	"github.com/jackc/pgx/v5"
 )
@@ -86,6 +89,14 @@ func TestPostgres(t *testing.T) {
 		seed(p.TokenAddress)
 	}
 	seed(foreign)
+	names := capture[map[string]metadata.PublicMetadata](t, "metadata_batch")
+	var extra []string
+	for token := range names {
+		if !slices.ContainsFunc(pools, func(p v2.Pool) bool { return p.TokenAddress == token }) {
+			seed(token)
+			extra = append(extra, token)
+		}
+	}
 	if _, err := db.Exec(`UPDATE public.tokens SET name='Original',symbol='OLD',icon_url='https://example.org/existing' WHERE contract_address_hash=decode($1,'hex')`, second[2:]); err != nil {
 		t.Fatal(err)
 	}
@@ -98,6 +109,7 @@ func TestPostgres(t *testing.T) {
 		}
 		return s
 	}
+	extraBefore := state(extra[0]) + state(extra[1])
 	before, denyBefore, otherBefore := state(""), state(denied), state(foreign)
 	srv := httptest.NewServer(r)
 	defer srv.Close()
@@ -151,16 +163,16 @@ func TestPostgres(t *testing.T) {
 	health(503)
 	l.dry = false
 	n := cycle("first", nil)
-	if n != dry || n.Found != 9 || n.FiatValue != 9 || n.CirculatingMarketCap != 9 || n.Volume24h != 9 || n.Name != 8 || n.IconURL != 8 || n.Symbol != 8 || n.Denied != 1 || n.Uncatalogued != 1 {
+	if n != dry || n.Found != 9 || n.FiatValue != 9 || n.CirculatingMarketCap != 9 || n.Volume24h != 9 || n.Name != 8 || n.Missing != 2 || n.IconURL != 6 || n.Symbol != 8 || n.Denied != 1 || n.Uncatalogued != 1 {
 		t.Fatal(n)
 	}
 	health(200)
 	var valid bool
-	if err = db.QueryRow(`SELECT count(*)=11 AND count(fiat_value)=9 AND count(icon_url)=9
+	if err = db.QueryRow(`SELECT count(*)=13 AND count(fiat_value)=9 AND count(icon_url)=7
  AND bool_and(updated_at=inserted_at AND metadata_updated_at IS NULL AND holder_count=7)
  AND bool_or(contract_address_hash=decode($1,'hex') AND fiat_value=0.000013906511282243 AND circulating_market_cap=13906.511282 AND volume_24h=1848.028039 AND icon_url=$2)
  AND bool_or(contract_address_hash=decode($3,'hex') AND name='Original' AND symbol='OLD' AND icon_url='https://example.org/existing')
- AND bool_or(name='Launch Test' AND symbol='LTEST') FROM public.tokens`, first[2:], *r.names[first].Images.Logo, second[2:]).Scan(&valid); err != nil || !valid {
+ AND bool_or(name='Launch Test' AND symbol='LTEST') FROM public.tokens`, first[2:], *names[first].Images.Logo, second[2:]).Scan(&valid); err != nil || !valid {
 		t.Fatal("initial values", err)
 	}
 	stable := state("")
@@ -178,14 +190,14 @@ func TestPostgres(t *testing.T) {
 	stable = state("")
 	for _, raw := range []v2.UInt256{"0", "-1", "140000000000001", "1"} {
 		*price = raw
-		if n = cycle("guard", nil); n.Invalid+n.Jump != 1 || state("") != stable {
+		if n = cycle("guard", nil); n.Invalid+n.JumpHeld != 1 || state("") != stable {
 			t.Fatal("unsafe price")
 		}
 	}
 	*price = "15000000000000"
 	cap := r.stats.Data.Items[0].TotalSupplyValuationUsdlRaw
 	r.stats.Data.Items[0].TotalSupplyValuationUsdlRaw = nil
-	if n = cycle("missing", nil); n.Missing != 1 || state("") != stable {
+	if n = cycle("missing", nil); n.Missing != 3 || state("") != stable {
 		t.Fatal("missing figure")
 	}
 	r.stats.Data.Items[0].TotalSupplyValuationUsdlRaw = cap
@@ -217,10 +229,10 @@ func TestPostgres(t *testing.T) {
 		t.Fatal("locked row changed")
 	}
 	seed(pools[10].TokenAddress)
-	if n = cycle("retry and newly catalogued", nil); n.Changed != 2 || n.FiatValue != 2 || n.IconURL != 1 {
+	if n = cycle("retry and newly catalogued", nil); n.Changed != 2 || n.FiatValue != 2 || n.IconURL != 0 {
 		t.Fatal(n)
 	}
-	if state(denied) != denyBefore || state(foreign) != otherBefore {
+	if state(extra[0])+state(extra[1]) != extraBefore || state(denied) != denyBefore || state(foreign) != otherBefore {
 		t.Fatal("protected rows changed")
 	}
 
@@ -240,8 +252,91 @@ func TestPostgres(t *testing.T) {
 		api := httptest.NewServer(more)
 		defer api.Close()
 		l.api, l.metadata = api.URL, api.URL
-		if n := cycle("overflow", nil); n.Read != 101 || n.Changed != 1 || n.FiatValue != 1 || n.Uncatalogued != 90 || state(foreign) != otherBefore {
+		if n := cycle("overflow", nil); n.Read != 103 || n.Missing != 2 || n.Changed != 1 || n.FiatValue != 1 || n.Uncatalogued != 90 || state(foreign) != otherBefore {
 			t.Fatal(n)
 		}
 	})
+	for _, tc := range []struct {
+		name   string
+		prices []v2.UInt256
+		write  bool
+	}{
+		{"ten up", []v2.UInt256{"10000", "10000"}, true},
+		{"ten down", []v2.UInt256{"100", "100"}, true},
+		{"hundred up", []v2.UInt256{"100000", "100000"}, true},
+		{"hundred down", []v2.UInt256{"10", "10"}, true},
+		{"spike returns", []v2.UInt256{"100000", "1000", "100000"}, false},
+		{"restart", []v2.UInt256{"100000", "100000", "100000"}, true},
+		{"factor two", []v2.UInt256{"100000", "200000"}, true},
+		{"factor half", []v2.UInt256{"100000", "50000"}, true},
+		{"outside band", []v2.UInt256{"100000", "200001", "200005"}, true},
+		{"older position", []v2.UInt256{"100000", "100000", "100000", "100000"}, true},
+		{"newer height", []v2.UInt256{"100000", "100001"}, true},
+		{"zero gap", []v2.UInt256{"100000", "0", "100000"}, false},
+		{"negative gap", []v2.UInt256{"100000", "-1", "100000"}, false},
+		{"missing gap", []v2.UInt256{"100000", "", "100000"}, false},
+		{"dry confirmation", []v2.UInt256{"100000", "100000"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sample := recorded(t)
+			sample.list.Data.Items = sample.list.Data.Items[:1]
+			sample.names = map[string]json.RawMessage{first: sample.names[first]}
+			s := &sample.stats.Data.Items[0]
+			api := httptest.NewServer(sample)
+			defer api.Close()
+			cfg := l.config
+			cfg.api, cfg.metadata = api.URL, api.URL
+			cfg.dry = tc.name == "dry confirmation"
+			worker := &link{config: cfg, db: l.db}
+			if _, err := db.Exec(`UPDATE public.tokens SET fiat_value=0.000000000000001 WHERE contract_address_hash=decode($1,'hex')`, first[2:]); err != nil {
+				t.Fatal(err)
+			}
+			before := state("")
+			for i, raw := range tc.prices {
+				if i == 1 && tc.name == "restart" {
+					worker = &link{config: cfg, db: l.db}
+				}
+				if tc.name == "older position" {
+					s.SourceUpperPosition.LogIndex = []v2.UInt256{"10", "9", "9", "10"}[i]
+				}
+				if i == 1 && tc.name == "newer height" {
+					s.SourceUpperPosition.Height = "52633963"
+					s.SourceUpperPosition.LogIndex = "0"
+				}
+				s.SpotPriceWad.Value = &raw
+				if raw == "" {
+					s.SpotPriceWad.Value = nil
+				}
+				start := time.Now()
+				n, err := worker.cycle(t.Context())
+				t.Logf("cycle %d %.2f ms %+v err=%v", i+1, float64(time.Since(start))/float64(time.Millisecond), n, err)
+				if raw == "" || raw == "0" || raw == "-1" {
+					if err != errData || n.Invalid+n.Missing != 1 {
+						t.Fatal(n, err)
+					}
+				} else if err != nil {
+					t.Fatal(err)
+				}
+				if i == len(tc.prices)-1 && tc.write {
+					var ok bool
+					if err := db.QueryRow(`SELECT fiat_value*1e18=$2::text::numeric FROM public.tokens WHERE contract_address_hash=decode($1,'hex')`, first[2:], string(raw)).Scan(&ok); err != nil || !ok || n.JumpWritten != 1 || n.JumpHeld != 0 || n.FiatValue != 1 {
+						t.Fatal(n, err)
+					}
+				} else {
+					if state("") != before || n.JumpWritten != 0 {
+						t.Fatal("unexpected write")
+					}
+					if err == nil && raw != "1000" {
+						if cfg.dry && i == 1 {
+							if n.Changed != 1 {
+								t.Fatal(n)
+							}
+						} else if n.JumpHeld != 1 || n.Changed != 0 {
+							t.Fatal(n)
+						}
+					}
+				}
+			}
+		})
+	}
 }

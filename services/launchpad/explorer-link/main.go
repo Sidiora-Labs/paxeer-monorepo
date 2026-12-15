@@ -114,12 +114,13 @@ type link struct {
 	config
 	db   *sql.DB
 	last atomic.Pointer[time.Time]
+	held map[string]reading // owned by the serial cycle loop
 }
 
 type counts struct {
-	Read, Found, Changed                                              int
-	FiatValue, CirculatingMarketCap, Volume24h, IconURL, Name, Symbol int
-	Denied, Uncatalogued, Missing, Invalid, Jump, Unchanged, Busy     int
+	Read, Found, Changed                                                           int
+	FiatValue, CirculatingMarketCap, Volume24h, IconURL, Name, Symbol              int
+	Denied, Uncatalogued, Missing, Invalid, JumpHeld, JumpWritten, Unchanged, Busy int
 }
 
 func (l *link) health(w http.ResponseWriter, r *http.Request) {
@@ -135,6 +136,8 @@ func (l *link) cycle(ctx context.Context) (counts, error) {
 	var n counts
 	ctx, cancel := context.WithTimeout(ctx, l.interval)
 	defer cancel()
+	previous := l.held
+	l.held = make(map[string]reading)
 	rows, err := l.snapshot(ctx, &n)
 	if err != nil {
 		return n, err
@@ -147,11 +150,8 @@ func (l *link) cycle(ctx context.Context) (counts, error) {
 			return n, errDB
 		}
 	}
-	if err = l.apply(ctx, rows, &n); err != nil {
+	if err = l.apply(ctx, rows, previous, &n); err != nil {
 		return n, err
-	}
-	if n.Found > 0 && n.Found == n.Jump {
-		return n, errData
 	}
 	now := time.Now()
 	l.last.Store(&now)

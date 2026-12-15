@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,7 +15,34 @@ import (
 var errDB = errors.New("database unavailable or query failed")
 var errBusy = errors.New("concurrent update deferred")
 
-type quote struct{ Hash, Price, Cap, Volume, Icon, Name, Symbol string }
+type quote struct {
+	Hash, Price, Cap, Volume, Icon, Name, Symbol string
+	source                                       reading
+}
+
+type reading struct {
+	pool, wad string
+	position  [3]uint64
+}
+
+func (l *link) confirmJump(q quote, old reading) bool {
+	current := q.source
+	if current.pool == old.pool {
+		// Repeated stale responses must never lower the confirmation position.
+		if slices.Compare(current.position[:], old.position[:]) < 0 {
+			l.held[q.Hash] = old
+			return false
+		}
+		// Both WADs passed the positive integer check in snapshot.
+		a, _ := new(big.Int).SetString(current.wad, 10)
+		b, _ := new(big.Int).SetString(old.wad, 10)
+		if a.Cmp(new(big.Int).Lsh(b, 1)) <= 0 && b.Cmp(new(big.Int).Lsh(a, 1)) <= 0 {
+			return true
+		}
+	}
+	l.held[q.Hash] = current
+	return false
+}
 
 func (l *link) addresses(ctx context.Context, after string) ([]string, error) {
 	rows, err := l.db.QueryContext(ctx, `SELECT encode(contract_address_hash,'hex') FROM public.tokens
@@ -42,7 +70,7 @@ func (l *link) addresses(ctx context.Context, after string) ([]string, error) {
 const compare = `
 SELECT q."Hash", t.fiat_value::text,
        COALESCE(t.fiat_value > 0 AND
-         (q."Price" > 10*t.fiat_value OR q."Price"*10 < t.fiat_value),false),
+         (q."Price" >= 10*t.fiat_value OR q."Price"*10 <= t.fiat_value),false),
        t.fiat_value IS DISTINCT FROM q."Price",
        t.circulating_market_cap IS DISTINCT FROM q."Cap",
        t.volume_24h IS DISTINCT FROM q."Volume",
@@ -122,7 +150,7 @@ func (l *link) write(ctx context.Context, q quote, c change) error {
 	return nil
 }
 
-func (l *link) apply(ctx context.Context, quotes []quote, n *counts) error {
+func (l *link) apply(ctx context.Context, quotes []quote, previous map[string]reading, n *counts) error {
 	counters := [...]*int{&n.FiatValue, &n.CirculatingMarketCap, &n.Volume24h, &n.IconURL, &n.Name, &n.Symbol}
 	for batch := range slices.Chunk(quotes, 25) {
 		changes, err := l.plan(ctx, batch)
@@ -136,8 +164,9 @@ func (l *link) apply(ctx context.Context, quotes []quote, n *counts) error {
 			byHash[q.Hash] = q
 		}
 		for _, c := range changes {
-			if c.jump {
-				n.Jump++
+			q := byHash[c.hash]
+			if c.jump && !l.confirmJump(q, previous[c.hash]) {
+				n.JumpHeld++
 				continue
 			}
 			if !slices.Contains(c.fields[:], true) {
@@ -145,11 +174,17 @@ func (l *link) apply(ctx context.Context, quotes []quote, n *counts) error {
 				continue
 			}
 			if !l.dry {
-				if err := l.write(ctx, byHash[c.hash], c); err == errBusy {
+				if err := l.write(ctx, q, c); err == errBusy {
+					if c.jump {
+						l.held[c.hash] = q.source
+					}
 					n.Busy++
 					continue
 				} else if err != nil {
 					return err
+				}
+				if c.jump {
+					n.JumpWritten++
 				}
 			}
 			n.Changed++
