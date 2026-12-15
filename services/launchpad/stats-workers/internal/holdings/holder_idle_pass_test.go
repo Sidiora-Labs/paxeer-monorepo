@@ -242,6 +242,9 @@ func TestHolderIdlePassRetriesConcurrentUpdate(t *testing.T) {
 	if err = blocker.QueryRow(ctx, `SELECT revision FROM idle_holders.tokens WHERE token=$1 FOR UPDATE`, mint.Token).Scan(&revision); err != nil {
 		t.Fatal(err)
 	}
+	if batch, err := repo.TryCatchUpCanonicalAt(ctx, mint.Token, "canonical", "10", 10); err != nil || !batch.More || batch.Applied != 0 {
+		t.Fatalf("busy token must yield: %+v %v", batch, err)
+	}
 	pid := blocker.Conn().PgConn().PID()
 	type result struct {
 		batch CanonicalBatch

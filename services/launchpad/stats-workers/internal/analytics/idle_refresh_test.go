@@ -49,26 +49,8 @@ func TestAnalyticsIdleRefreshRetriesBlockedSnapshot(t *testing.T) {
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", projector.Authority.Schema+":analytics:"+pool); err != nil {
 		t.Fatal(err)
 	}
-	blocker := tx.Conn().PgConn().PID()
-	done := make(chan error, 1)
-	go func() { done <- projector.RefreshTokenInputs(ctx, token) }()
-	ticker := time.NewTicker(5 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		var waiting bool
-		if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND $1::integer=ANY(pg_blocking_pids(pid)) AND wait_event='advisory')`, blocker).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		if waiting {
-			break
-		}
-		select {
-		case err := <-done:
-			t.Fatalf("refresh ended before waiting for pool lock: %v", err)
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		case <-ticker.C:
-		}
+	if err := projector.RefreshTokenInputs(ctx, token); !errors.Is(err, analytics.ErrRefreshBusy) {
+		t.Fatalf("refresh must yield to writer: %v", err)
 	}
 	var expiryRevision int
 	if err := tx.QueryRow(ctx, "UPDATE "+projector.Authority.Schema+".analytics_progress SET revision=revision+1 WHERE pool=$1 RETURNING revision::integer", pool).Scan(&expiryRevision); err != nil {
@@ -77,13 +59,8 @@ func TestAnalyticsIdleRefreshRetriesBlockedSnapshot(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("refresh after concurrent expiry: %v", err)
-		}
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
+	if err := projector.RefreshTokenInputs(ctx, token); err != nil {
+		t.Fatal(err)
 	}
 	var revision, outbox int
 	if err := db.QueryRow(ctx, "SELECT revision::integer,(SELECT count(*) FROM "+projector.Authority.Schema+".analytics_outbox WHERE pool=$1) FROM "+projector.Authority.Schema+".analytics_progress WHERE pool=$1", pool).Scan(&revision, &outbox); err != nil || revision != expiryRevision+1 || outbox != 4 {

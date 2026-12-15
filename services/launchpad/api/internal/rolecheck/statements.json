@@ -1878,13 +1878,15 @@
     "ctes": []
   },
   {
-    "id": "store/accounting_readmodel.AccountingReadModel.sourceFills.1",
+    "id": "store/accounting_readmodel.AccountingReadModel.marketFills.1",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
-    "function": "AccountingReadModel.sourceFills",
-    "line": 361,
-    "expression": "`SELECT source_fill_id,source_fact_digest,fill FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND source_fill_id=ANY($3) AND sequence<=$4 LIMIT $5`",
-    "sql": "SELECT source_fill_id,source_fact_digest,fill FROM \"stats\".accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND source_fill_id=ANY($3) AND sequence<=$4 LIMIT $5",
-    "bindings": {},
+    "function": "AccountingReadModel.marketFills",
+    "line": 399,
+    "expression": "`SELECT source_fill_id,source_fact_digest,fill,sequence FROM (\n SELECT source_fill_id,source_fact_digest,fill,sequence FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND sequence<=$3 UNION ALL\n SELECT f.payload->>'sourceFillId',f.payload->>'sourceFactDigest',f.payload->'fill',c.sequence\n FROM `+pgx.Identifier{deliverySchema}.Sanitize()+`.delivery_partition_commits_v1 c\n CROSS JOIN LATERAL (SELECT convert_from(c.position,'UTF8')::jsonb AS pos) p\n JOIN `+pgx.Identifier{s.config.SourcePartitionSchema}.Sanitize()+`.indexer_accounting_publications_v1 f ON f.payload->>'sourceFillId'=p.pos->>'sourceEventId'\n WHERE c.consumer_id=$4 AND c.projection_generation=$5 AND c.partition_kind='market' AND c.partition_key='125:'||$1\n AND c.sequence>$3 AND c.sequence<=$6 AND f.payload->>'facet'='market' AND f.payload->'positions'->0=p.pos\n AND p.pos->>'projectionVersion'=$2 AND p.pos->>'sequence'=c.sequence::text\n AND p.pos->>'payloadDigest'=f.payload->>'sourceFactDigest' AND p.pos->'sourceOrder'=f.payload->'fill'->'position'\n ) market WHERE ($7::text[] IS NULL OR source_fill_id=ANY($7))\n AND ($8::bigint IS NULL OR sequence<$8) AND ($9='' OR fill->>'side'=$9)\n ORDER BY sequence DESC LIMIT $10`",
+    "sql": "SELECT source_fill_id,source_fact_digest,fill,sequence FROM (\n SELECT source_fill_id,source_fact_digest,fill,sequence FROM \"stats\".accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND sequence<=$3 UNION ALL\n SELECT f.payload->>'sourceFillId',f.payload->>'sourceFactDigest',f.payload->'fill',c.sequence\n FROM \"candles\".delivery_partition_commits_v1 c\n CROSS JOIN LATERAL (SELECT convert_from(c.position,'UTF8')::jsonb AS pos) p\n JOIN \"indexer\".indexer_accounting_publications_v1 f ON f.payload->>'sourceFillId'=p.pos->>'sourceEventId'\n WHERE c.consumer_id=$4 AND c.projection_generation=$5 AND c.partition_kind='market' AND c.partition_key='125:'||$1\n AND c.sequence>$3 AND c.sequence<=$6 AND f.payload->>'facet'='market' AND f.payload->'positions'->0=p.pos\n AND p.pos->>'projectionVersion'=$2 AND p.pos->>'sequence'=c.sequence::text\n AND p.pos->>'payloadDigest'=f.payload->>'sourceFactDigest' AND p.pos->'sourceOrder'=f.payload->'fill'->'position'\n ) market WHERE ($7::text[] IS NULL OR source_fill_id=ANY($7))\n AND ($8::bigint IS NULL OR sequence<$8) AND ($9='' OR fill->>'side'=$9)\n ORDER BY sequence DESC LIMIT $10",
+    "bindings": {
+      "deliverySchema": "candles"
+    },
     "roles": [
       "api_rest_runtime"
     ],
@@ -1893,13 +1895,23 @@
       "SELECT"
     ],
     "tables": [
+      "candles.delivery_partition_commits_v1",
+      "indexer.indexer_accounting_publications_v1",
       "stats.accounting_market_commits_v1"
     ],
     "sequences": [],
-    "functions": [],
+    "functions": [
+      "convert_from"
+    ],
     "columns": [
+      "consumer_id",
       "fill",
+      "partition_key",
+      "partition_kind",
+      "payload",
       "pool",
+      "position",
+      "projection_generation",
       "projection_version",
       "sequence",
       "source_fact_digest",
@@ -1976,35 +1988,6 @@
     "sequences": [],
     "functions": [],
     "columns": [],
-    "ctes": []
-  },
-  {
-    "id": "store/accounting_readmodel.AccountingReadModel.Trades.2",
-    "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
-    "function": "AccountingReadModel.Trades",
-    "line": 590,
-    "expression": "`SELECT fill,source_fact_digest,sequence FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND sequence<=$3 AND ($4::bigint IS NULL OR sequence<$4) AND ($5='' OR fill->>'side'=$5) ORDER BY sequence DESC LIMIT $6`",
-    "sql": "SELECT fill,source_fact_digest,sequence FROM \"stats\".accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND sequence<=$3 AND ($4::bigint IS NULL OR sequence<$4) AND ($5='' OR fill->>'side'=$5) ORDER BY sequence DESC LIMIT $6",
-    "bindings": {},
-    "roles": [
-      "api_rest_runtime"
-    ],
-    "package": "services/launchpad/api/internal/store",
-    "kinds": [
-      "SELECT"
-    ],
-    "tables": [
-      "stats.accounting_market_commits_v1"
-    ],
-    "sequences": [],
-    "functions": [],
-    "columns": [
-      "fill",
-      "pool",
-      "projection_version",
-      "sequence",
-      "source_fact_digest"
-    ],
     "ctes": []
   },
   {

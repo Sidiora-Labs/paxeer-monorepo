@@ -173,6 +173,10 @@ func poolDetail(o ProductionReadOptions) http.HandlerFunc {
 			WriteV2APIError(w, r, 503, literalDEPENDENCYUNAVAILABLE)
 			return
 		}
+		// Keep the stats watermark independent from newer chart positions.
+		if observed, err := time.Parse(time.RFC3339Nano, values[0].OccurredAt); err == nil {
+			w.Header().Set("X-Stats-Age-Ms", strconv.FormatInt(max(0, time.Since(observed).Milliseconds()), 10))
+		}
 		writeProjectionEnvelope(w, r, "PoolDetailResponse", map[string]any{literalPool: doc.Pool, literalToken: doc.Token, literalStats: values[0].Payload}, &values[0])
 	}
 }

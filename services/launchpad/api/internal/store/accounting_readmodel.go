@@ -102,9 +102,10 @@ type AccountingPage struct {
 	NextEventID                              string
 }
 type accountingVector struct {
-	checkpoint string
-	position   accounting.PartitionPosition
-	sequence   int64
+	checkpoint    string
+	position      accounting.PartitionPosition
+	sequence      int64
+	statsSequence int64
 }
 
 // expectedCheckpoint re-derives, from the indexer evidence visible in tx, the
@@ -244,6 +245,13 @@ func (s *AccountingReadModel) snapshot(ctx context.Context, tx pgx.Tx, r Account
 	}
 	initial := r.ExpectedSnapshot == "" && r.SnapshotSequence == nil && r.AfterStart == nil && r.AfterSequence == nil && r.AfterOrder == nil && r.AfterEventID == "" && r.CursorExpires == 0
 	sequence := r.SnapshotSequence
+	statsHead, err := s.head(ctx, tx, r.Pool, s.config.StatsConsumerID, false, s.config.StatsDeliverySchema)
+	if errors.Is(err, ErrDataIntegrity) {
+		return out, accountingVector{}, integrity("stats_head")
+	}
+	if err != nil {
+		return out, accountingVector{}, err
+	}
 	pending := false
 	if initial {
 		chartsHead, err := s.head(ctx, tx, r.Pool, s.config.ChartsConsumerID, true, s.config.ChartsDeliverySchema)
@@ -253,19 +261,10 @@ func (s *AccountingReadModel) snapshot(ctx context.Context, tx pgx.Tx, r Account
 		if err != nil {
 			return out, accountingVector{}, err
 		}
-		statsHead, err := s.head(ctx, tx, r.Pool, s.config.StatsConsumerID, false, s.config.StatsDeliverySchema)
-		if errors.Is(err, ErrDataIntegrity) {
-			return out, accountingVector{}, integrity("stats_head")
-		}
-		if err != nil {
-			return out, accountingVector{}, err
-		}
-		common := min(chartsHead, statsHead)
-		pending = common == 0
-		sequence = &common
+		pending = chartsHead == 0
+		sequence = &chartsHead
 	}
-	var v, stats accountingVector
-	var err error
+	var v accountingVector
 	if !pending {
 		v, err = s.vector(ctx, tx, r.Pool, s.config.ChartsConsumerID, true, s.config.ChartsDeliverySchema, sequence)
 		if errors.Is(err, ErrDataIntegrity) {
@@ -274,20 +273,39 @@ func (s *AccountingReadModel) snapshot(ctx context.Context, tx pgx.Tx, r Account
 		if err != nil {
 			return out, v, err
 		}
-		stats, err = s.vector(ctx, tx, r.Pool, s.config.StatsConsumerID, false, s.config.StatsDeliverySchema, sequence)
-		if errors.Is(err, ErrDataIntegrity) {
-			return out, v, integrity("stats_vector")
-		}
-		if err != nil {
-			return out, v, err
-		}
-		a, _ := json.Marshal(v.position)
-		b, _ := json.Marshal(stats.position)
-		if v.sequence != stats.sequence || string(a) != string(b) {
-			if initial {
+		// Check the overlapping prefix even when only charts has the last trade.
+		v.statsSequence = min(v.sequence, statsHead)
+		if v.statsSequence > 0 {
+			shared := v
+			if v.statsSequence < v.sequence {
+				shared, err = s.vector(ctx, tx, r.Pool, s.config.ChartsConsumerID, true, s.config.ChartsDeliverySchema, &v.statsSequence)
+				if err != nil {
+					return out, v, err
+				}
+			}
+			stats, err := s.vector(ctx, tx, r.Pool, s.config.StatsConsumerID, false, s.config.StatsDeliverySchema, &v.statsSequence)
+			if errors.Is(err, ErrDataIntegrity) {
+				return out, v, integrity("stats_vector")
+			}
+			if err != nil {
+				return out, v, err
+			}
+			if stats.position != shared.position {
+				if !initial {
+					return out, v, ErrAccountingNotReady
+				}
 				return out, v, integrity("projection_position")
 			}
-			return out, v, ErrAccountingNotReady
+			if shared.sequence < v.sequence {
+				fills, err := s.sourceFills(ctx, tx, r.Pool, []string{shared.position.SourceEventID}, v, nil)
+				if err != nil {
+					return out, v, err
+				}
+				digest, err := accounting.FillDigest(fills[shared.position.SourceEventID])
+				if err != nil || digest != shared.position.PayloadDigest {
+					return out, v, integrity("shared_digest")
+				}
+			}
 		}
 	}
 	var frozen bool
@@ -299,7 +317,7 @@ func (s *AccountingReadModel) snapshot(ctx context.Context, tx pgx.Tx, r Account
 		return out, v, integrity("chart_fence")
 	}
 	err = tx.QueryRow(ctx, `SELECT frozen FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_pool_fences_v1 WHERE pool=$1`, r.Pool).Scan(&frozen)
-	if err != nil && (!pending || !errors.Is(err, pgx.ErrNoRows)) {
+	if err != nil && (statsHead > 0 || !errors.Is(err, pgx.ErrNoRows)) {
 		return out, v, err
 	}
 	if frozen {
@@ -309,7 +327,7 @@ func (s *AccountingReadModel) snapshot(ctx context.Context, tx pgx.Tx, r Account
 		out, err = s.untradedPage(ctx, tx, r.Pool)
 		return out, v, err
 	}
-	fills, err := s.sourceFills(ctx, tx, r.Pool, []string{v.position.SourceEventID}, v.sequence, nil)
+	fills, err := s.sourceFills(ctx, tx, r.Pool, []string{v.position.SourceEventID}, v, nil)
 	if errors.Is(err, ErrDataIntegrity) {
 		return out, v, integrity("snapshot_source")
 	}
@@ -330,7 +348,7 @@ func (s *AccountingReadModel) snapshot(ctx context.Context, tx pgx.Tx, r Account
 	}
 	out.GeneratedAt = observed.UTC().Format("2006-01-02T15:04:05.000Z")
 	out.Revision = strconv.FormatInt(v.sequence, 10)
-	identity, _ := json.Marshal([]any{"public-accounting-snapshot-v2", s.config.ProjectionGeneration, v.checkpoint, stats.checkpoint, v.position})
+	identity, _ := json.Marshal([]any{"public-chart-snapshot-v2", s.config.ProjectionGeneration, v.checkpoint, v.position})
 	out.SnapshotID = uuid.NewSHA1(uuid.NameSpaceOID, identity).String()
 	if r.ExpectedSnapshot != "" && r.ExpectedSnapshot != out.SnapshotID {
 		return out, v, ErrAccountingNotReady
@@ -373,7 +391,27 @@ func validateAccountingRequest(r AccountingPageRequest, candles bool) error {
 	}
 	return nil
 }
-func (s *AccountingReadModel) sourceFills(ctx context.Context, tx pgx.Tx, pool string, ids []string, maxSequence int64, starts map[string]int64) (map[string]accounting.FillV1, error) {
+
+// Use stats for the verified prefix. Only chart-committed positions can
+// extend it. Check the digest against both the commit and the fill.
+func (s *AccountingReadModel) marketFills(ctx context.Context, tx pgx.Tx, pool string, v accountingVector, ids []string, after *int64, side string, limit int) (pgx.Rows, error) {
+	deliverySchema := s.config.ChartsDeliverySchema
+	return tx.Query(ctx, `SELECT source_fill_id,source_fact_digest,fill,sequence FROM (
+ SELECT source_fill_id,source_fact_digest,fill,sequence FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND sequence<=$3 UNION ALL
+ SELECT f.payload->>'sourceFillId',f.payload->>'sourceFactDigest',f.payload->'fill',c.sequence
+ FROM `+pgx.Identifier{deliverySchema}.Sanitize()+`.delivery_partition_commits_v1 c
+ CROSS JOIN LATERAL (SELECT convert_from(c.position,'UTF8')::jsonb AS pos) p
+ JOIN `+pgx.Identifier{s.config.SourcePartitionSchema}.Sanitize()+`.indexer_accounting_publications_v1 f ON f.payload->>'sourceFillId'=p.pos->>'sourceEventId'
+ WHERE c.consumer_id=$4 AND c.projection_generation=$5 AND c.partition_kind='market' AND c.partition_key='125:'||$1
+ AND c.sequence>$3 AND c.sequence<=$6 AND f.payload->>'facet'='market' AND f.payload->'positions'->0=p.pos
+ AND p.pos->>'projectionVersion'=$2 AND p.pos->>'sequence'=c.sequence::text
+ AND p.pos->>'payloadDigest'=f.payload->>'sourceFactDigest' AND p.pos->'sourceOrder'=f.payload->'fill'->'position'
+ ) market WHERE ($7::text[] IS NULL OR source_fill_id=ANY($7))
+ AND ($8::bigint IS NULL OR sequence<$8) AND ($9='' OR fill->>'side'=$9)
+ ORDER BY sequence DESC LIMIT $10`, pool, s.config.ProjectionVersion, v.statsSequence, s.config.ChartsConsumerID, s.config.ProjectionGeneration, v.sequence, ids, after, side, limit)
+}
+
+func (s *AccountingReadModel) sourceFills(ctx context.Context, tx pgx.Tx, pool string, ids []string, vector accountingVector, starts map[string]int64) (map[string]accounting.FillV1, error) {
 	invalid := func(check, id string) error {
 		if start, ok := starts[id]; ok {
 			return candleError(check, start)
@@ -387,7 +425,7 @@ func (s *AccountingReadModel) sourceFills(ctx context.Context, tx pgx.Tx, pool s
 	if len(ids) > MaxCanonicalCandles*4 {
 		return nil, ErrDataIntegrity
 	}
-	rows, err := tx.Query(ctx, `SELECT source_fill_id,source_fact_digest,fill FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND source_fill_id=ANY($3) AND sequence<=$4 LIMIT $5`, pool, s.config.ProjectionVersion, ids, maxSequence, len(ids))
+	rows, err := s.marketFills(ctx, tx, pool, vector, ids, nil, "", len(ids))
 	if err != nil {
 		return nil, err
 	}
@@ -396,7 +434,7 @@ func (s *AccountingReadModel) sourceFills(ctx context.Context, tx pgx.Tx, pool s
 	for rows.Next() {
 		var id, digest string
 		var raw []byte
-		if err = rows.Scan(&id, &digest, &raw); err != nil {
+		if err = rows.Scan(&id, &digest, &raw, nil); err != nil {
 			return nil, err
 		}
 		if len(raw) > maxAccountingPageBytes {
@@ -563,7 +601,7 @@ func (s *AccountingReadModel) Candles(ctx context.Context, r AccountingPageReque
 			}
 		}
 	}
-	fills, err := s.sourceFills(ctx, tx, r.Pool, ids, vector.sequence, starts)
+	fills, err := s.sourceFills(ctx, tx, r.Pool, ids, vector, starts)
 	if err != nil {
 		return out, err
 	}
@@ -626,7 +664,7 @@ func (s *AccountingReadModel) Trades(ctx context.Context, r AccountingPageReques
 		return out, err
 	}
 	if r.AfterOrder != nil {
-		boundaryFills, boundaryErr := s.sourceFills(ctx, tx, r.Pool, []string{r.AfterEventID}, vector.sequence, nil)
+		boundaryFills, boundaryErr := s.sourceFills(ctx, tx, r.Pool, []string{r.AfterEventID}, vector, nil)
 		if boundaryErr != nil {
 			return out, boundaryErr
 		}
@@ -639,7 +677,7 @@ func (s *AccountingReadModel) Trades(ctx context.Context, r AccountingPageReques
 	if r.AfterSequence != nil && (*r.AfterSequence <= 0 || *r.AfterSequence > vector.sequence) {
 		return out, ErrDataIntegrity
 	}
-	rows, err := tx.Query(ctx, `SELECT fill,source_fact_digest,sequence FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND sequence<=$3 AND ($4::bigint IS NULL OR sequence<$4) AND ($5='' OR fill->>'side'=$5) ORDER BY sequence DESC LIMIT $6`, r.Pool, s.config.ProjectionVersion, vector.sequence, r.AfterSequence, r.Side, r.Limit+1)
+	rows, err := s.marketFills(ctx, tx, r.Pool, vector, nil, r.AfterSequence, r.Side, r.Limit+1)
 	if err != nil {
 		return out, err
 	}
@@ -652,7 +690,7 @@ func (s *AccountingReadModel) Trades(ctx context.Context, r AccountingPageReques
 		var raw []byte
 		var digest string
 		var sequence int64
-		if err = rows.Scan(&raw, &digest, &sequence); err != nil {
+		if err = rows.Scan(nil, &digest, &raw, &sequence); err != nil {
 			return out, err
 		}
 		total += len(raw)

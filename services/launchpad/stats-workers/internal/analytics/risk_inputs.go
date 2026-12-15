@@ -64,6 +64,20 @@ func (p CanonicalRiskInputs) LoadRiskInputsAt(ctx context.Context, tx pgx.Tx, po
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", p.Authority.Schema+":analytics:"+pool); err != nil {
 		return inputs, err
 	}
+	inputs, err := p.derive(ctx, tx, pool, wm, now)
+	if err != nil {
+		return inputs, err
+	}
+	if err = p.Authority.PersistRiskInputsTx(ctx, tx, pool, wm, inputs); err != nil {
+		return inputs, err
+	}
+	return inputs, nil
+}
+
+// derive performs only reads. Background refreshes can compute from a
+// repeatable snapshot before competing with the ordered consumer.
+func (p CanonicalRiskInputs) derive(ctx context.Context, tx pgx.Tx, pool string, wm Watermark, now int64) (RiskInputs, error) {
+	inputs := RiskInputs{UniqueTraders24h: -1, HolderCount: -1, ProjectionRevision: wm.ProjectionRevision}
 	var healthy bool
 	err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s b JOIN %s w ON w.chain_id=b.chain_id AND w.stream_id=b.stream_id WHERE b.chain_id=125 AND b.stream_id=$1 AND b.height=$2::bigint AND b.block_hash=$3 AND b.fetch_complete AND b.required_decode_complete AND w.raw_complete_height=w.typed_complete_height AND w.typed_complete_height>=b.height) AND EXISTS(WITH bounds AS MATERIALIZED (SELECT $2::bigint height) SELECT 1 FROM %s c WHERE c.chain_id=125 AND c.stream_id=$1 AND c.previous_height<(SELECT height FROM bounds) AND c.last_complete_height>=(SELECT height FROM bounds) AND numrange(least(c.previous_height,c.last_complete_height)::numeric,greatest(c.previous_height,c.last_complete_height)::numeric,'[]') @> $2::numeric)`, p.source("indexer_block_completeness_v1"), p.source("indexer_ingest_watermarks_v1"), p.source("indexer_ingest_commits_v1")), p.SourceStream, wm.Height, wm.BlockHash).Scan(&healthy)
 	if err != nil {
@@ -221,9 +235,6 @@ func (p CanonicalRiskInputs) LoadRiskInputsAt(ctx context.Context, tx pgx.Tx, po
 	}
 	if complete {
 		inputs.UniqueTraders24h = len(traders)
-	}
-	if err = p.Authority.PersistRiskInputsTx(ctx, tx, pool, wm, inputs); err != nil {
-		return inputs, err
 	}
 	return inputs, nil
 }

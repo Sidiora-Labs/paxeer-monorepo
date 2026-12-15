@@ -45,7 +45,7 @@ func TestNumericOrderTransferPages(t *testing.T) {
 	}
 	applied := 0
 	for page := 0; page < 4; page++ {
-		batch, err := repo.catchUpCanonicalAtOnce(ctx, mint.Token, "canonical", "10", 5)
+		batch, err := repo.catchUpCanonicalAtOnce(ctx, mint.Token, "canonical", "10", 5, false)
 		if err != nil || batch.Incident {
 			t.Fatalf("transfer page %d: %+v %v", page, batch, err)
 		}

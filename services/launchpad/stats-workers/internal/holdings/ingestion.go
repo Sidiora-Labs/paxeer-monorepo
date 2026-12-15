@@ -300,6 +300,16 @@ func (r *Repository) CatchUpCanonical(ctx context.Context, token, stream string,
 	return r.CatchUpCanonicalAt(ctx, token, stream, "", limit)
 }
 func (r *Repository) CatchUpCanonicalAt(ctx context.Context, token, stream, through string, limit int) (out CanonicalBatch, err error) {
+	return r.catchUpCanonicalAt(ctx, token, stream, through, limit, false)
+}
+
+// TryCatchUpCanonicalAt yields an already discovered token to a competing
+// holder pass. More keeps the scheduler cursor on this token for the next pass.
+func (r *Repository) TryCatchUpCanonicalAt(ctx context.Context, token, stream, through string, limit int) (CanonicalBatch, error) {
+	return r.catchUpCanonicalAt(ctx, token, stream, through, limit, true)
+}
+
+func (r *Repository) catchUpCanonicalAt(ctx context.Context, token, stream, through string, limit int, skipBusy bool) (out CanonicalBatch, err error) {
 	if limit < 1 || limit > 1000 || stream == "" || len(stream) > 128 {
 		return out, ErrIntegrity
 	}
@@ -309,7 +319,7 @@ func (r *Repository) CatchUpCanonicalAt(ctx context.Context, token, stream, thro
 	}
 	err = retryCanonical(ctx, func() error {
 		var attemptErr error
-		out, attemptErr = r.catchUpCanonicalAtOnce(ctx, token, stream, through, limit)
+		out, attemptErr = r.catchUpCanonicalAtOnce(ctx, token, stream, through, limit, skipBusy)
 		return attemptErr
 	})
 	return out, err
@@ -339,7 +349,7 @@ func retryCanonical(ctx context.Context, run func() error) error {
 	}
 }
 
-func (r *Repository) catchUpCanonicalAtOnce(ctx context.Context, token, stream, through string, limit int) (out CanonicalBatch, err error) {
+func (r *Repository) catchUpCanonicalAtOnce(ctx context.Context, token, stream, through string, limit int, skipBusy bool) (out CanonicalBatch, err error) {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return out, err
@@ -347,7 +357,15 @@ func (r *Repository) catchUpCanonicalAtOnce(ctx context.Context, token, stream, 
 	defer rollbackTransaction(context.WithoutCancel(ctx), tx)
 	var creation string
 	var previous []byte
-	if err = tx.QueryRow(ctx, "SELECT creation_height::text,last_event,revision,coverage FROM "+r.schema+".tokens WHERE token=$1 FOR UPDATE", token).Scan(&creation, &previous, &out.Revision, &out.Coverage); err != nil {
+	query := "SELECT creation_height::text,last_event,revision,coverage FROM " + r.schema + ".tokens WHERE token=$1 FOR UPDATE"
+	if skipBusy {
+		query += " SKIP LOCKED"
+	}
+	err = tx.QueryRow(ctx, query, token).Scan(&creation, &previous, &out.Revision, &out.Coverage)
+	if skipBusy && errors.Is(err, pgx.ErrNoRows) {
+		return CanonicalBatch{More: true}, nil
+	}
+	if err != nil {
 		return out, err
 	}
 	if out.Coverage == valueQuarantined {

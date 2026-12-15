@@ -320,8 +320,18 @@ func (c *SourceVerifiedAccountingConsumer) Run(ctx context.Context, driver *nats
 			continue
 		}
 		bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
-		err = c.ConsumeBatch(bounded, messages)
+		err = RetryDelivery(bounded, func() error { return c.ConsumeBatch(bounded, messages) })
 		cancel()
+		// A clean gap rolled back the entire batch. Release its successors
+		// so the missing predecessor can be fetched without waiting for AckWait.
+		if err == delivery.ErrSequenceAhead {
+			for _, message := range messages {
+				if retryErr := driver.RetrySequenceAhead(message); retryErr != nil {
+					return retryErr
+				}
+			}
+			continue
+		}
 		if err != nil {
 			return err
 		}

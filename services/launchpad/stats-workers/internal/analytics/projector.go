@@ -11,6 +11,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type RiskInputs struct {
@@ -151,12 +152,50 @@ func (p *Projector) ApplyFillTx(ctx context.Context, tx pgx.Tx, fill accounting.
 	wm := Watermark{ChainID: "125", Height: fill.Position.Height, BlockHash: fill.Position.BlockHash, ProjectionRevision: revision, ObservedAt: observedAt.Format("2006-01-02T15:04:05.000Z"), Integrity: valueHealthy}
 	return p.recompute(ctx, tx, fill.PoolAddress, wm)
 }
+
+var ErrRefreshBusy = errors.New("analytics: concurrent refresh or trade")
+
 func (p *Projector) RecomputeExpiryTx(ctx context.Context, tx pgx.Tx, pool string) error {
 	if p == nil || tx == nil || !address.MatchString(pool) {
 		return errors.New("invalid expiry transaction")
 	}
 	a := p.Authority
 	progress, _ := a.table("analytics_progress")
+	if source, ok := p.Inputs.(CanonicalRiskInputs); ok {
+		wm := Watermark{ChainID: "125", Integrity: valueHealthy}
+		var now time.Time
+		var revision string
+		if err := tx.QueryRow(ctx, "SELECT height::text,block_hash,revision::text,(revision+1)::text,observed_at,clock_timestamp() FROM "+progress+" WHERE pool=$1", pool).Scan(&wm.Height, &wm.BlockHash, &revision, &wm.ProjectionRevision, &wm.ObservedAt, &now); err != nil {
+			return err
+		}
+		if err := wm.Validate(); err != nil {
+			return err
+		}
+		inputs, err := source.derive(ctx, tx, pool, wm, now.Unix())
+		if err != nil {
+			return err
+		}
+		// A racing trade owns the next revision. Never publish a calculation
+		// based on an older watermark under the new revision.
+		var locked bool
+		if err = tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,0))", a.Schema+":analytics:"+pool).Scan(&locked); err != nil {
+			return err
+		}
+		if !locked {
+			return ErrRefreshBusy
+		}
+		tag, err := tx.Exec(ctx, "UPDATE "+progress+" SET revision=revision+1 WHERE pool=$1 AND revision=$2::numeric", pool, revision)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrRefreshBusy
+		}
+		if err = source.Authority.PersistRiskInputsTx(ctx, tx, pool, wm, inputs); err != nil {
+			return err
+		}
+		return p.publish(ctx, tx, pool, wm, now, inputs)
+	}
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", a.Schema+":analytics:"+pool); err != nil {
 		return err
 	}
@@ -189,6 +228,9 @@ func (p *Projector) recompute(ctx context.Context, tx pgx.Tx, pool string, wm Wa
 	if err != nil {
 		return err
 	}
+	return p.publish(ctx, tx, pool, wm, now, inputs)
+}
+func (p *Projector) publish(ctx context.Context, tx pgx.Tx, pool string, wm Watermark, now time.Time, inputs RiskInputs) error {
 	t, _ := p.Authority.table("analytics_trades")
 	window := func(seconds int64) (Pressure, error) {
 		var buys, sells int64
@@ -269,7 +311,7 @@ func (p *Projector) RunExpiry(ctx context.Context, interval time.Duration, batch
 			}
 			after = pools[len(pools)-1]
 			for _, pool := range pools {
-				tx, err := p.Authority.Pool.Begin(ctx)
+				tx, err := p.Authority.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 				if err != nil {
 					return err
 				}
@@ -278,6 +320,10 @@ func (p *Projector) RunExpiry(ctx context.Context, interval time.Duration, batch
 					err = tx.Commit(ctx)
 				} else {
 					rollbackTransaction(ctx, tx)
+				}
+				var pg *pgconn.PgError
+				if errors.Is(err, ErrRefreshBusy) || errors.As(err, &pg) && pg.Code == "40001" {
+					continue
 				}
 				if err != nil {
 					return err

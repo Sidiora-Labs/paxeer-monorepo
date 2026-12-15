@@ -399,10 +399,12 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 					if envelope.EventType != sub.EventType || broker.EventID != envelope.EventID || broker.WireSHA256 != delivery.Hash(message.Wire) {
 						return delivery.ErrIntegrity
 					}
-					if sub.Kind == "invalidation" {
-						return searchService.ConsumeInvalidation(ctx, message.Subject, message.Wire, message, d.Policy)
-					}
-					return statsSearchProjectionConsumer(sub.Kind, searchProjection)(ctx, message.Subject, message.Wire, message)
+					return consumer.RetryDelivery(ctx, func() error {
+						if sub.Kind == "invalidation" {
+							return searchService.ConsumeInvalidation(ctx, message.Subject, message.Wire, message, d.Policy)
+						}
+						return statsSearchProjectionConsumer(sub.Kind, searchProjection)(ctx, message.Subject, message.Wire, message)
+					})
 				})
 			}, waitConsumerJob, systemConsumerJobClock{})})
 		}
@@ -1071,6 +1073,8 @@ func retryStatsJob(ctx context.Context, interval time.Duration, health *statsRun
 	return retryStatsJobOn(ctx, nil, interval, health, name, run)
 }
 func retryStatsJobOn(ctx context.Context, wake <-chan struct{}, interval time.Duration, health *statsRuntimeHealth, name string, run func(context.Context) error) error {
+	var lastFailure string
+	var lastReport time.Time
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -1078,13 +1082,21 @@ func retryStatsJobOn(ctx context.Context, wake <-chan struct{}, interval time.Du
 		bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
 		err := run(bounded)
 		cancel()
-		health.set(name, err)
-		if err == nil {
-			health.succeeded(name)
-		}
-		// A source refusal is reported by the source gate once a minute.
-		if err != nil && ctx.Err() == nil && !errors.Is(err, projectionstats.ErrSourceNotCurrent) {
-			slog.ErrorContext(ctx, "statistics projection refresh failed", "projection", name, "error", err)
+		// A busy writer or unfinished page preserves the previous health.
+		if !errors.Is(err, analytics.ErrRefreshBusy) && !errors.Is(err, errHolderPagePending) {
+			health.set(name, err)
+			if err == nil {
+				health.succeeded(name)
+				lastFailure = ""
+			}
+
+			// A source refusal is reported by the source gate once a minute.
+			if err != nil && ctx.Err() == nil && !errors.Is(err, projectionstats.ErrSourceNotCurrent) {
+				if err.Error() != lastFailure || time.Since(lastReport) >= time.Minute {
+					lastReport, lastFailure = time.Now(), err.Error()
+					slog.ErrorContext(ctx, "statistics projection refresh failed", "projection", name, "error", err)
+				}
+			}
 		}
 		timer := time.NewTimer(interval)
 		select {
@@ -1214,6 +1226,8 @@ type statsHolderCursor struct {
 	refreshed map[string]holderRefreshState
 }
 
+var errHolderPagePending = errors.New("stats: more holder work pending")
+
 func catchUpStatsHolders(ctx context.Context, pool *pgxpool.Pool, repository *holdings.Repository, stream string, gate *projectionstats.SourceGate, tokenLimit, transferLimit int, cursor *statsHolderCursor, coverageChanged ...func(context.Context, string) error) error {
 	if ctx == nil || pool == nil || repository == nil || stream == "" || cursor == nil || tokenLimit < 1 || tokenLimit > 100 || transferLimit < 1 || transferLimit > 1000 {
 		return holdings.ErrIntegrity
@@ -1259,14 +1273,17 @@ func catchUpStatsHolders(ctx context.Context, pool *pgxpool.Pool, repository *ho
 		} else if err != nil {
 			return err
 		}
-		result, catchErr := repository.CatchUpCanonicalAt(ctx, token, stream, strconv.FormatInt(typed, 10), transferLimit)
+		result, catchErr := repository.TryCatchUpCanonicalAt(ctx, token, stream, strconv.FormatInt(typed, 10), transferLimit)
 		if catchErr != nil {
 			return catchErr
 		}
 		if result.Incident || result.Coverage == "quarantined" {
 			return holdings.ErrIntegrity
 		}
-		if result.More || result.Coverage != "complete" {
+		if result.More {
+			return errHolderPagePending
+		}
+		if result.Coverage != "complete" {
 			return consumer.ErrAccountingSourceUnavailable
 		}
 		state := holderRefreshState{revision: result.Revision, coverage: result.Coverage}
@@ -1297,7 +1314,7 @@ func catchUpStatsHolders(ctx context.Context, pool *pgxpool.Pool, repository *ho
 		return err
 	}
 	if len(tokens) == tokenLimit {
-		return consumer.ErrAccountingSourceUnavailable
+		return errHolderPagePending
 	}
 	return nil
 }

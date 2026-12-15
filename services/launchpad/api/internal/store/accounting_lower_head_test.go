@@ -20,7 +20,7 @@ import (
 )
 
 func lowerHeadRequest() store.AccountingPageRequest {
-	return store.AccountingPageRequest{Pool: accountingtest.Pool, Limit: 1, Interval: "1m", From: 1699999980000, To: 1700000100000}
+	return store.AccountingPageRequest{Pool: accountingtest.Pool, Limit: 1, Interval: "1m", From: 1699999980000, To: 1700000160000}
 }
 
 func lowerHeadMarkets(t *testing.T, f accountingtest.Fixture) ([]accounting.FillV1, []accounting.PartitionPosition) {
@@ -59,14 +59,14 @@ func lowerHeadContinuation(t *testing.T, r store.AccountingPageRequest, candles 
 	if candles {
 		query.Set("interval", "1m")
 		query.Set("from", "2023-11-14T22:13:00.000Z")
-		query.Set("to", "2023-11-14T22:15:00.000Z")
+		query.Set("to", "2023-11-14T22:16:00.000Z")
 	}
 	req := httptest.NewRequest("GET", "/?"+query.Encode(), nil)
 	route := chi.NewRouteContext()
 	route.URLParams.Add("poolAddress", accountingtest.Pool)
 	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, route))
 	next, err := codec.ParseCacheRequest(req, candles)
-	if err != nil || next.SnapshotSequence == nil || *next.SnapshotSequence != 2 || next.ExpectedSnapshot != page.SnapshotID {
+	if err != nil || next.SnapshotSequence == nil || *next.SnapshotSequence != 3 || next.ExpectedSnapshot != page.SnapshotID {
 		t.Fatalf("pinned cursor: %+v %v", next, err)
 	}
 	return next
@@ -77,26 +77,26 @@ func TestAccountingLowerHeadReadsAdvanceAndKeepCursors(t *testing.T) {
 	fills, positions := lowerHeadMarkets(t, f)
 	r := lowerHeadRequest()
 	trades, err := f.Model.Trades(t.Context(), r)
-	if err != nil || trades.Revision != "2" || len(trades.Items) != 1 || trades.NextSequence == nil {
-		t.Fatalf("common trade page: %+v %v", trades, err)
+	if err != nil || trades.Revision != "3" || len(trades.Items) != 1 || trades.NextSequence == nil {
+		t.Fatalf("chart trade page: %+v %v", trades, err)
 	}
 	candles, err := f.Model.Candles(t.Context(), r)
-	if err != nil || candles.Revision != "2" || len(candles.Items) != 1 || candles.NextStart == nil || candles.SnapshotID != trades.SnapshotID {
-		t.Fatalf("common candle page: %+v %v", candles, err)
+	if err != nil || candles.Revision != "3" || len(candles.Items) != 1 || candles.NextStart == nil || candles.SnapshotID != trades.SnapshotID {
+		t.Fatalf("chart candle page: %+v %v", candles, err)
 	}
 	var trade struct {
 		EventID string `json:"eventId"`
 	}
-	if err := json.Unmarshal(trades.Items[0], &trade); err != nil || trade.EventID != fills[1].SourceFillID {
-		t.Fatalf("trade at common sequence: %s %v", trades.Items[0], err)
+	if err := json.Unmarshal(trades.Items[0], &trade); err != nil || trade.EventID != fills[2].SourceFillID {
+		t.Fatalf("trade at chart sequence: %s %v", trades.Items[0], err)
 	}
 	var watermark struct {
 		ProjectionRevision string `json:"projectionRevision"`
 		Height             string `json:"height"`
 		BlockHash          string `json:"blockHash"`
 	}
-	if err := json.Unmarshal(trades.Watermark, &watermark); err != nil || watermark.ProjectionRevision != "2" || watermark.Height != positions[1].SourceOrder.Height || watermark.BlockHash != positions[1].SourceOrder.BlockHash {
-		t.Fatalf("common watermark: %s %v", trades.Watermark, err)
+	if err := json.Unmarshal(trades.Watermark, &watermark); err != nil || watermark.ProjectionRevision != "3" || watermark.Height != positions[2].SourceOrder.Height || watermark.BlockHash != positions[2].SourceOrder.BlockHash {
+		t.Fatalf("chart watermark: %s %v", trades.Watermark, err)
 	}
 	tradeNext := lowerHeadContinuation(t, r, false, trades)
 	candleNext := lowerHeadContinuation(t, r, true, candles)
@@ -109,18 +109,18 @@ func TestAccountingLowerHeadReadsAdvanceAndKeepCursors(t *testing.T) {
 	}{{"trades", "Trade", f.Model.Trades, trades, tradeNext}, {"candles", "Candle", f.Model.Candles, candles, candleNext}} {
 		t.Run(tc.name, func(t *testing.T) {
 			advanced, err := tc.read(t.Context(), r)
-			if err != nil || advanced.Revision != "3" || advanced.SnapshotID == tc.first.SnapshotID || len(advanced.Items) != 1 {
-				t.Fatalf("advanced common page: %+v %v", advanced, err)
+			if err != nil || advanced.Revision != "3" || advanced.SnapshotID != tc.first.SnapshotID || len(advanced.Items) != 1 {
+				t.Fatalf("advanced chart page: %+v %v", advanced, err)
 			}
 			continued, err := tc.read(t.Context(), tc.next)
-			if err != nil || continued.Revision != "2" || continued.SnapshotID != tc.first.SnapshotID || string(continued.Watermark) != string(tc.first.Watermark) || len(continued.Items) != 1 || continued.NextSequence != nil || continued.NextStart != nil {
-				t.Fatalf("continued common page: %+v %v", continued, err)
+			if err != nil || continued.Revision != "3" || continued.SnapshotID != tc.first.SnapshotID || string(continued.Watermark) != string(tc.first.Watermark) || len(continued.Items) != 1 || (continued.NextSequence == nil && continued.NextStart == nil) {
+				t.Fatalf("continued chart page: %+v %v", continued, err)
 			}
 			if err := interfaces.ValidateJSON(tc.document, continued.Items[0]); err != nil {
 				t.Fatal(err)
 			}
 			if tc.name == "trades" {
-				if err := json.Unmarshal(continued.Items[0], &trade); err != nil || trade.EventID != fills[0].SourceFillID {
+				if err := json.Unmarshal(continued.Items[0], &trade); err != nil || trade.EventID != fills[1].SourceFillID {
 					t.Fatalf("continued trade: %s %v", continued.Items[0], err)
 				}
 			} else {
@@ -135,7 +135,7 @@ func TestAccountingLowerHeadReadsAdvanceAndKeepCursors(t *testing.T) {
 	}
 }
 
-func TestAccountingLowerHeadUntradedUntilBothCommit(t *testing.T) {
+func TestAccountingUntradedUntilChartsCommit(t *testing.T) {
 	for _, consumer := range []string{"charts", "stats"} {
 		t.Run(consumer, func(t *testing.T) {
 			f := accountingtest.New(t)
@@ -151,6 +151,12 @@ func TestAccountingLowerHeadUntradedUntilBothCommit(t *testing.T) {
 				}
 				for _, read := range []func(context.Context, store.AccountingPageRequest) (store.AccountingPage, error){f.Model.Trades, f.Model.Candles} {
 					page, err := read(t.Context(), r)
+					if stage == 1 && consumer == "charts" {
+						if err != nil || page.Revision != "1" || len(page.Items) != 1 {
+							t.Fatalf("chart-only page: %+v %v", page, err)
+						}
+						continue
+					}
 					if !errors.Is(err, store.ErrAccountingUntraded) || page.Items == nil || len(page.Items) != 0 || page.SnapshotID != before.SnapshotID || page.Revision != "" || string(page.Watermark) != "null" || page.NextStart != nil || page.NextSequence != nil {
 						t.Fatalf("pending consumer page: %+v %v", page, err)
 					}
@@ -167,6 +173,7 @@ func TestAccountingLowerHeadUntradedUntilBothCommit(t *testing.T) {
 
 func TestAccountingLowerHeadIntegrityStops(t *testing.T) {
 	for _, tc := range []struct{ name, statement string }{
+		{"chart_source_digest", `UPDATE indexer.indexer_ingest_outbox SET payload=jsonb_set(payload,'{sourceFactDigest}',to_jsonb(repeat('a',64))) WHERE transaction_hash='0x'||lpad('3',64,'0')`},
 		{"charts_fence", `UPDATE candles.chart_pool_fences SET frozen=true`},
 		{"stats_fence", `UPDATE stats.accounting_pool_fences SET frozen=true`},
 		{"same_sequence_position", `UPDATE stats.delivery_partition_commits SET position=convert_to(jsonb_set(convert_from(position,'UTF8')::jsonb,'{sourceOrder,logIndex}','"1"')::text,'UTF8') WHERE sequence=2`},

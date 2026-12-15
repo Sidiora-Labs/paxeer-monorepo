@@ -579,6 +579,15 @@ func riskInputsQuery(s *riskInputsState, sql string, args []string) riskInputsRe
 	switch {
 	case q == "SELECT clock_timestamp()":
 		return riskInputsRows(s.Now)
+	case strings.HasPrefix(q, "SELECT pg_try_advisory_xact_lock("):
+		return riskInputsRows(true)
+	case strings.HasPrefix(q, "SELECT height::text,block_hash,revision::text,(revision+1)::text"):
+		p, ok := s.Progress[a(1)]
+		if !ok {
+			return riskInputsEmpty()
+		}
+		n, _ := new(big.Int).SetString(p.Revision, 10)
+		return riskInputsRows(p.Height, p.Hash, p.Revision, n.Add(n, big.NewInt(1)).String(), p.Observed, s.Now)
 	case strings.HasPrefix(q, "SELECT pg_advisory_xact_lock("):
 		return riskInputsResult{Tag: "SELECT 1"}
 	case strings.HasPrefix(q, "SELECT EXISTS(SELECT 1 FROM indexer.indexer_block_completeness_v1"):
@@ -724,12 +733,19 @@ func riskInputsQuery(s *riskInputsState, sql string, args []string) riskInputsRe
 		return riskInputsRows(rev.String())
 	case strings.HasPrefix(q, "UPDATE stats.analytics_progress SET revision=revision+1"):
 		p, ok := s.Progress[a(1)]
+		guarded := strings.Contains(q, "AND revision=$2")
+		if guarded && (!ok || p.Revision != a(2)) {
+			return riskInputsResult{Tag: "UPDATE 0"}
+		}
 		if !ok {
 			return riskInputsEmpty()
 		}
 		n, _ := new(big.Int).SetString(p.Revision, 10)
 		p.Revision = n.Add(n, big.NewInt(1)).String()
 		s.Progress[a(1)] = p
+		if guarded {
+			return riskInputsResult{Tag: "UPDATE 1"}
+		}
 		return riskInputsRows(p.Height, p.Hash, p.Revision, p.Observed)
 	case strings.HasPrefix(q, "SELECT p.pool FROM stats.analytics_progress"):
 		r := riskInputsResult{}

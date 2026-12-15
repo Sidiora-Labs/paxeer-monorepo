@@ -55,7 +55,7 @@ func TestAccountingLowerHeadMountedRoutes(t *testing.T) {
 			}
 			for _, tc := range []struct{ path, document string }{
 				{"/trades?limit=5", "TradesResponse"},
-				{"/candles?limit=5&interval=1m&from=2023-11-14T22:13:00.000Z&to=2023-11-14T22:15:00.000Z", "CandlesResponse"},
+				{"/candles?limit=5&interval=1m&from=2023-11-14T22:13:00.000Z&to=2023-11-14T22:16:00.000Z", "CandlesResponse"},
 			} {
 				response := httptest.NewRecorder()
 				router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v2/pools/"+accountingtest.Pool+tc.path, nil))
@@ -84,7 +84,7 @@ func TestAccountingLowerHeadMountedRoutes(t *testing.T) {
 					if envelope.Revision != nil || string(envelope.Watermark) != "null" || envelope.NextCursor != nil || envelope.Data.Items == nil || len(envelope.Data.Items) != 0 {
 						t.Fatalf("pending route: %s", response.Body.String())
 					}
-				} else if envelope.Revision == nil || *envelope.Revision != "2" || len(envelope.Data.Items) != 2 || response.Header().Get("X-Projection-Revision") != "2" {
+				} else if envelope.Revision == nil || *envelope.Revision != "3" || len(envelope.Data.Items) != 3 || response.Header().Get("X-Projection-Revision") != "3" {
 					t.Fatalf("common revision route: %s", response.Body.String())
 				}
 			}

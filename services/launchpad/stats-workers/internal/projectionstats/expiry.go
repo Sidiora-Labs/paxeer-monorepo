@@ -33,6 +33,9 @@ func (e ExpiryScheduler) Refresh(ctx context.Context, observedAt int64) error {
 		for _, seconds := range e.Windows {
 			if _, err := e.Service.Window(ctx, pool, seconds, observedAt); err != nil {
 				failures = errors.Join(failures, err)
+				if errors.Is(err, ErrUnavailable) {
+					break
+				}
 			}
 		}
 	}
