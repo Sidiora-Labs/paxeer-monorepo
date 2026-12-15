@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/api/internal/rest"
+	"github.com/go-chi/chi/v5"
+	"net/http/httptest"
 	"os"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -104,16 +108,69 @@ func TestCandleIdentityMaximumPageByteBound(t *testing.T) {
 	model, db := productionAccountingFixture(t)
 	insertProductionFill(t, db, 1, "")
 	record := candleIdentityRecords(t)[0]
-	if _, err := db.Exec(t.Context(), `INSERT INTO candles.chart_exact SELECT '125',$1,'1m',1699999980+n*60,jsonb_set(jsonb_set($2::jsonb,'{start}',to_jsonb(1699999980+n*60)),'{intervalEnd}',to_jsonb(1700000040+n*60)) FROM generate_series(0,1999) n`, productionAddress, record.StoredBar); err != nil {
-		t.Fatal(err)
+	router := chi.NewRouter()
+	rest.RegisterAccountingV2(router, model, make([]byte, 32))
+	const first = 1699999980
+	for _, count := range []int{59, 500} {
+		t.Run(strconv.Itoa(count), func(t *testing.T) {
+			if _, err := db.Exec(t.Context(), `INSERT INTO candles.chart_exact SELECT '125',$1,'1m',1699999980+n*60,jsonb_set(jsonb_set($2::jsonb,'{start}',to_jsonb(1699999980+n*60)),'{intervalEnd}',to_jsonb(1700000040+n*60)) FROM generate_series(0,$3::int-1) n ON CONFLICT DO NOTHING`, productionAddress, record.StoredBar, count); err != nil {
+				t.Fatal(err)
+			}
+			path := "/v2/pools/" + productionAddress + "/candles?interval=1m&from=1970-01-01T00:00:00.000Z&to=2024-01-01T00:00:00.000Z&limit=" + strconv.Itoa(store.MaxCanonicalCandles)
+			cursor, snapshot := "", ""
+			seen, previousBytes := 0, 0
+			for {
+				uri := path
+				if cursor != "" {
+					uri += "&cursor=" + cursor
+				}
+				w := httptest.NewRecorder()
+				started := time.Now()
+				router.ServeHTTP(w, httptest.NewRequest("GET", uri, nil))
+				var response struct {
+					Data struct {
+						Items      []json.RawMessage
+						SnapshotID string
+					}
+					NextCursor string
+				}
+				if w.Code != 200 || w.Body.Len() > store.PublicJSONMaxBytes || json.Unmarshal(w.Body.Bytes(), &response) != nil || len(response.Data.Items) == 0 || len(response.Data.Items) > store.MaxCanonicalCandles {
+					t.Fatalf("after %d: HTTP %d, %d bytes", seen, w.Code, w.Body.Len())
+				}
+				if previousBytes != 0 && previousBytes+1+len(response.Data.Items[0]) <= store.PublicJSONMaxBytes {
+					t.Fatal("next candle would have fit")
+				}
+				if snapshot == "" {
+					snapshot = response.Data.SnapshotID
+				}
+				if snapshot == "" || response.Data.SnapshotID != snapshot {
+					t.Fatal("snapshot changed")
+				}
+				for _, raw := range response.Data.Items {
+					var item struct {
+						Start      time.Time
+						SnapshotID string
+					}
+					if json.Unmarshal(raw, &item) != nil || item.Start.Unix() != int64(first+seen*60) || item.SnapshotID != snapshot {
+						t.Fatalf("wrong candle %d: %+v", seen, item)
+					}
+					seen++
+				}
+				t.Logf("items=%d bytes=%d elapsed_ms=%d", len(response.Data.Items), w.Body.Len(), time.Since(started).Milliseconds())
+				previousBytes = w.Body.Len()
+				cursor = response.NextCursor
+				if cursor == "" {
+					break
+				}
+				if seen >= count {
+					t.Fatal("unexpected continuation")
+				}
+			}
+			if seen != count {
+				t.Fatalf("got %d of %d", seen, count)
+			}
+		})
 	}
-	started := time.Now()
-	page, err := model.Candles(t.Context(), store.AccountingPageRequest{Pool: productionAddress, Interval: "1m", From: 1699999980000, To: (1699999980 + 2000*60) * 1000, Limit: store.MaxCanonicalCandles})
-	elapsed := time.Since(started)
-	if !errors.Is(err, store.ErrDataIntegrity) || len(page.Items) != 0 {
-		t.Fatalf("stored page byte bound: %d items %v", len(page.Items), err)
-	}
-	t.Logf("2000 stored bars exceed the 256 KiB page bound; rejection took %s", elapsed)
 }
 
 func TestCandlePageSeriesModel(t *testing.T) {
@@ -163,7 +220,8 @@ func TestCandlePageSeriesModel(t *testing.T) {
 			}
 			page, err := model.Candles(ctx, store.AccountingPageRequest{Pool: productionAddress, Interval: "1m", From: 1699999800000, To: 1700000400000, Limit: 10})
 			if tc.want == "" {
-				if !errors.Is(err, store.ErrDataIntegrity) || len(page.Items) != 0 {
+				var detail *store.CandleIntegrityError
+				if !errors.Is(err, store.ErrDataIntegrity) || !errors.As(err, &detail) || detail.Check != "series_model" || detail.Start == nil || *detail.Start != 1700000040 || len(page.Items) != 0 {
 					t.Fatalf("mixed page returned %d items, err=%v", len(page.Items), err)
 				}
 				return

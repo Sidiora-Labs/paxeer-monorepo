@@ -104,7 +104,15 @@ func logDevelopmentReadFailures(route string, handler http.Handler) http.Handler
 			if class == "" {
 				class = "dependency_error"
 			}
-			slog.ErrorContext(r.Context(), "development read failed", "route", route, "error_class", class, "operation", state.operation)
+			fields := []any{"route", route, "error_class", class, "operation", state.operation}
+			var integrity *store.CandleIntegrityError
+			if errors.As(state.cause, &integrity) {
+				fields = append(fields, "check", integrity.Check)
+				if integrity.Start != nil {
+					fields = append(fields, "candle_start", *integrity.Start)
+				}
+			}
+			slog.ErrorContext(r.Context(), "development read failed", fields...)
 		}
 	})
 }

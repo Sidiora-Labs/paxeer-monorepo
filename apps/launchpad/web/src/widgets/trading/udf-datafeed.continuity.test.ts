@@ -114,6 +114,7 @@ async function chartsPeer(options: { poolRecord?: boolean } = {}) {
   let candles: Candle[] = [];
   let snapshotCandle = candleTemplate;
   let sequence = 1;
+  let refuse: (url: URL) => boolean = () => false;
   const candleReads: Array<{ from: string; to: string }> = [];
   const subscriptions = new Map<PeerSocket, V2ContractTypes['Subscribe']>();
   const server = createServer((request, response) => {
@@ -125,6 +126,11 @@ async function chartsPeer(options: { poolRecord?: boolean } = {}) {
       const from = Date.parse(url.searchParams.get('from')!) / 1000;
       const to = Date.parse(url.searchParams.get('to')!) / 1000;
       candleReads.push({ from: url.searchParams.get('from')!, to: url.searchParams.get('to')! });
+      if (refuse(url)) {
+        response.writeHead(503);
+        json({ code: 'INTEGRITY_QUARANTINED', retryable: true, retryAfterMs: 10 });
+        return;
+      }
       const matching = candles.filter(
         (candle) =>
           candle.interval === url.searchParams.get('interval') &&
@@ -234,6 +240,7 @@ async function chartsPeer(options: { poolRecord?: boolean } = {}) {
   return {
     origin,
     candleReads,
+    refusePages: (predicate: typeof refuse) => { refuse = predicate; },
     setCandles: (values: Candle[]) => {
       candles = values;
     },
@@ -644,6 +651,62 @@ test.each(['price', 'mcap'] as const)('first live %s mark opens like fresh histo
     }
   }, { poolRecord: true });
 }, 15000);
+
+test('refused backfill retries the same range and keeps the accepted tail on reset', async () => {
+  await withPeer(async peer => {
+    const late = base + 4 * 86400;
+    const tail = marked(candleAt(late, [1_500_000]));
+    tail.open.source.position!.logIndex = '999';
+    peer.setCandles([marked(sixSingleTrades[0]), tail]);
+    const feed = feedFor(peer);
+    const failed: URL[] = [];
+    peer.refusePages(url => {
+      if (Date.parse(url.searchParams.get('from')!) !== 0) return false;
+      failed.push(url);
+      return true;
+    });
+    try {
+      const bars = await new Promise<Bar[]>((resolve, reject) =>
+        feed.getBars({}, '1', { from: late, to: late + minute, countBack: 300 },
+          (items, meta) => meta.noData ? reject(new Error('Lost tail')) : resolve(items), reject)
+      );
+      expect(failed.map(url => url.searchParams.get('limit'))).toEqual(['50', '25']);
+      expect(failed[0].searchParams.get('to')).toBe(failed[1].searchParams.get('to'));
+      expect(bars.map(bar => bar.time)).toEqual([late * 1000]);
+      peer.refusePages(() => true);
+      expect(await history(feed, late - 300 * minute, late)).toEqual([]);
+      expect(await history(feed, late, late + minute)).toEqual(bars);
+      peer.refusePages(() => false);
+      await pause(200);
+      expect(await history(feed, base, base + minute)).toHaveLength(1);
+    } finally {
+      feed.dispose();
+    }
+  });
+});
+
+test('a failed cursor keeps the validated prefix and retries with the bound limit', async () => {
+  await withPeer(async peer => {
+    const candles = Array.from({ length: 51 }, (_, i) =>
+      marked(candleAt(base + i * minute, [1_000_000 + i])));
+    peer.setCandles(candles);
+    const failed: string[] = [];
+    peer.refusePages(url => {
+      if (!url.searchParams.has('cursor')) return false;
+      failed.push(url.search);
+      return true;
+    });
+    const feed = feedFor(peer);
+    try {
+      const bars = await history(feed, base, base + 51 * minute);
+      expect(bars.map(bar => bar.time)).toEqual(candles.slice(0, 50).map(c => Date.parse(c.start)));
+      expect(failed).toHaveLength(2);
+      expect(failed[1]).toBe(failed[0]);
+    } finally {
+      feed.dispose();
+    }
+  });
+});
 
 test('countBack includes sparse older trades on first load and reset', async () => {
   await withPeer(async peer => {
