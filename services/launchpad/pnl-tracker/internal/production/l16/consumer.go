@@ -30,6 +30,7 @@ type FreshBaselineAuthority interface {
 }
 
 type AccountingConsumer struct {
+	QueueRewards                                     func() bool
 	OnCommit                                         func()
 	Progress                                         *consumerhealth.State
 	pool                                             *pgxpool.Pool
@@ -336,7 +337,11 @@ func (c *AccountingConsumer) consumeOrdered(ctx context.Context, subject string,
 					return err
 				}
 			}
-			_, inserted, err := ApplyOwnedLegTx(ctx, tx, g, leg, c.generation)
+			var reward *accounting.FillV1
+			if c.QueueRewards != nil && c.QueueRewards() {
+				reward = &fill
+			}
+			_, inserted, err := applyOwnedLegTx(ctx, tx, g, leg, c.generation, reward)
 			if err != nil {
 				return err
 			}

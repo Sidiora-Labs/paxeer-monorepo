@@ -29,6 +29,8 @@ type ProductionService struct {
 	attribution       *l18.Attribution
 	campaign, version string
 	lastDeferred      atomic.Int64
+	backgroundReady   atomic.Bool
+	queueInstalled    atomic.Bool
 }
 
 func NewProductionService(pool *pgxpool.Pool, ledger *l18.Ledger, authority *l18.CanonicalAuthority, attribution *l18.Attribution, campaign, version string) (*ProductionService, error) {
@@ -443,17 +445,58 @@ func referralError(w http.ResponseWriter, e error) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"code": code, "message": http.StatusText(status), "requestId": uuid.NewString(), "retryable": status == 503, "retryAfterMs": nil, "details": nil, "fieldErrors": []any{}})
 }
 
+func (s *ProductionService) QueueInstalled() bool { return s.queueInstalled.Load() }
+
+// RefreshRewards runs independently of both accrual deadlines. Publish
+// readiness only after the final bootstrap page commits.
+func (s *ProductionService) RefreshRewards(ctx context.Context) error {
+	program, err := s.authority.Program(s.campaign, s.version)
+	if err != nil {
+		return err
+	}
+	installed, ready, err := s.ledger.ReconcileRewards(ctx, program)
+	if err == nil {
+		s.queueInstalled.Store(installed)
+		s.backgroundReady.Store(installed && ready)
+	}
+	return err
+}
+
+// Standalone passes and startup before the first successful sweep also
+// advance a bounded page. Never select from a partial bootstrap.
+func (s *ProductionService) pending(ctx context.Context, program l18.Program) (bool, bool, error) {
+	if s.backgroundReady.Load() {
+		return true, true, nil
+	}
+	return s.ledger.ReconcileRewards(ctx, program)
+}
+
 func (s *ProductionService) RunOnce(ctx context.Context) error {
 	program, e := s.authority.Program(s.campaign, s.version)
 	if e != nil {
 		return e
 	}
 	start, end := program.ReferralWindow()
-	rows, e := s.pool.Query(ctx, `SELECT b.beneficiary,f.payload->'position'->>'transactionHash',f.payload->'position'->>'logIndex' FROM pnl.l18_bindings b JOIN LATERAL (SELECT payload FROM indexer.indexer_accounting_fills_v1 WHERE payload->'attribution'->>'trader'=b.beneficiary AND (payload->>'blockTimestampSeconds')::bigint>=b.consent_at
+	installed, ready, e := s.pending(ctx, program)
+	if e != nil {
+		return e
+	}
+	var rows pgx.Rows
+	if !installed {
+		rows, e = s.pool.Query(ctx, `SELECT b.beneficiary,f.payload->'position'->>'transactionHash',f.payload->'position'->>'logIndex' FROM pnl.l18_bindings b JOIN LATERAL (SELECT payload FROM indexer.indexer_accounting_fills_v1 WHERE payload->'attribution'->>'trader'=b.beneficiary AND (payload->>'blockTimestampSeconds')::bigint>=b.consent_at
  AND (payload->'position'->>'height')::numeric BETWEEN $3::numeric AND $4::numeric
  AND payload->'provenance'->>'deploymentId'=$5
  AND payload->'attribution'->>'quality' IN ('exact_receipt','qualified_calldata')
  ORDER BY (payload->'position'->>'height')::bigint,(payload->'position'->>'transactionIndex')::bigint,(payload->'position'->>'logIndex')::bigint LIMIT 1) f ON true WHERE b.campaign=$1 AND b.policy_version=$2 AND b.attribution='referred' AND (SELECT consent FROM pnl.l18_referral_consents c WHERE c.campaign=b.campaign AND c.beneficiary=b.beneficiary ORDER BY revision DESC LIMIT 1)=true AND NOT EXISTS(SELECT 1 FROM pnl.l18_awards a WHERE a.program=b.campaign AND a.version=b.policy_version AND a.referred=b.beneficiary AND a.kind='referral') ORDER BY b.beneficiary LIMIT 32`, s.campaign, s.version, strconv.FormatUint(start, 10), strconv.FormatUint(end, 10), program.DeploymentID)
+	} else if !ready {
+		// Bootstrap must find the earliest trade before consuming a wallet or budget.
+		return nil
+	} else {
+		rows, e = s.pool.Query(ctx, `SELECT q.trader,q.tx_hash,q.log_index::text FROM pnl.l18_reward_pending q
+ WHERE q.program=$1 AND q.version=$2 AND q.kind='referral'
+ AND (SELECT consent FROM pnl.l18_referral_consents c WHERE c.campaign=q.program AND c.beneficiary=q.trader ORDER BY revision DESC LIMIT 1)
+ ORDER BY q.work_key LIMIT 32`, s.campaign, s.version)
+	}
 	if e != nil {
 		return e
 	}
@@ -504,7 +547,13 @@ func (s *ProductionService) CashbackRunOnce(ctx context.Context) error {
 	}
 	// Count deferred buys before limiting the batch. Even a full page of
 	// historical incomplete fills must leave all 32 award slots available.
-	rows, e := s.pool.Query(ctx, `WITH candidates AS (
+	installed, ready, e := s.pending(ctx, program)
+	if e != nil {
+		return e
+	}
+	var rows pgx.Rows
+	if !installed {
+		rows, e = s.pool.Query(ctx, `WITH candidates AS (
  SELECT payload,
    (payload->>'side'='buy'
     AND payload->>'inputDerivationQuality' IN ('receipt_incomplete','abi_unqualified','legacy_unavailable')
@@ -522,6 +571,21 @@ SELECT payload->'attribution'->>'trader',payload->'position'->>'transactionHash'
 FROM candidates
 ORDER BY unpriced,(payload->'position'->>'height')::numeric,(payload->'position'->>'transactionIndex')::numeric,(payload->'position'->>'logIndex')::numeric
 LIMIT 32`, strconv.FormatUint(start, 10), strconv.FormatUint(end, 10), program.DeploymentID, s.campaign, s.version)
+	} else if !ready {
+		// Bootstrap must find the earliest trade before consuming a wallet or budget.
+		return nil
+	} else {
+		rows, e = s.pool.Query(ctx, `WITH batch AS (
+ SELECT trader,tx_hash,log_index::text FROM pnl.l18_reward_pending
+ WHERE program=$1 AND version=$2 AND kind='cashback' AND NOT unpriced
+ ORDER BY height,tx_index,log_index LIMIT 32
+), deferred AS (
+ SELECT count(*) n FROM pnl.l18_reward_pending
+ WHERE program=$1 AND version=$2 AND kind='cashback' AND unpriced
+)
+SELECT coalesce(trader,''),coalesce(tx_hash,''),coalesce(log_index,''),trader IS NULL,n
+ FROM deferred LEFT JOIN batch ON true`, s.campaign, s.version)
+	}
 	if e != nil {
 		return e
 	}

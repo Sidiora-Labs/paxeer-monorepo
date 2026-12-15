@@ -116,7 +116,7 @@ func (a *CanonicalAuthority) Fill(ctx context.Context, provenance string) (accou
 		return out, ErrInvalid
 	}
 	parts := strings.Split(provenance, ":")
-	rows, e := a.pool.Query(ctx, `SELECT payload,source_fact_digest FROM indexer.indexer_accounting_fills_v1 WHERE payload->'position'->>'transactionHash'=$1 AND payload->'position'->>'logIndex'=$2 LIMIT 2`, parts[1], parts[2])
+	rows, e := a.pool.Query(ctx, `SELECT payload,source_fact_digest FROM indexer.indexer_accounting_fills_v1 WHERE chain_id=125 AND transaction_hash=$1 AND log_index=$2::bigint LIMIT 2`, parts[1], parts[2])
 	if e != nil {
 		return out, e
 	}

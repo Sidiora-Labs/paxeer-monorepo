@@ -77,7 +77,8 @@
     "60011": "ab79d4879d07329ef3d022dc707e7dfb812c2f7d3745855373cfa30e7a9d6e37",
     "180002": "80f30486d5392aa3e9e6402078e87f9f34380090173c7b38953ce16e5383d508",
     "180003": "88be9597f83806d5b871257e7ed6a055acec4e1e67345a401267df9a7e64e930",
-    "390003": "23bcf2a045c49c3595afb93ada6beda7144d315f6ca2c65351746918fee1950a"
+    "390003": "23bcf2a045c49c3595afb93ada6beda7144d315f6ca2c65351746918fee1950a",
+    "180004": "1596647143c8c143f8adc6c538381c41f25d1cce417b9dabdc1fb9ba054f9608"
   },
   "sources": {
     "sdk/launchpad/shared/db/production/migrations.go": "62e1662fa194e9d4bbfc8ae814489093e10bc2e8073e3835acc87f586e4b96cc",
@@ -166,7 +167,8 @@
     "migrations/60011.sql": "ab79d4879d07329ef3d022dc707e7dfb812c2f7d3745855373cfa30e7a9d6e37",
     "migrations/180002.sql": "80f30486d5392aa3e9e6402078e87f9f34380090173c7b38953ce16e5383d508",
     "migrations/180003.sql": "88be9597f83806d5b871257e7ed6a055acec4e1e67345a401267df9a7e64e930",
-    "migrations/390003.sql": "23bcf2a045c49c3595afb93ada6beda7144d315f6ca2c65351746918fee1950a"
+    "migrations/390003.sql": "23bcf2a045c49c3595afb93ada6beda7144d315f6ca2c65351746918fee1950a",
+    "migrations/180004.sql": "1596647143c8c143f8adc6c538381c41f25d1cce417b9dabdc1fb9ba054f9608"
   },
   "objects": {
     "api_stream.append_candle": {
@@ -3511,6 +3513,34 @@
         "interface_digest"
       ],
       "source": "migrations/180001.sql"
+    },
+    "pnl.l18_reward_cursor": {
+      "kind": "table",
+      "columns": [
+        "program",
+        "version",
+        "last_source",
+        "last_deferred",
+        "ready"
+      ],
+      "source": "migrations/180004.sql"
+    },
+    "pnl.l18_reward_pending": {
+      "kind": "table",
+      "columns": [
+        "program",
+        "version",
+        "kind",
+        "work_key",
+        "source_id",
+        "trader",
+        "height",
+        "tx_index",
+        "tx_hash",
+        "log_index",
+        "unpriced"
+      ],
+      "source": "migrations/180004.sql"
     },
     "pnl.objects": {
       "kind": "table",

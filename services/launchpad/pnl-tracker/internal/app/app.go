@@ -1044,6 +1044,14 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 		}
 		referralServices = append(referralServices, service)
 	}
+	accounting.QueueRewards = func() bool {
+		for _, service := range referralServices {
+			if service.QueueInstalled() {
+				return true
+			}
+		}
+		return false
+	}
 	referralHTTP, err := referral.NewHTTP(referralServices, rewardsHTTP.Authenticate)
 	if err != nil {
 		return nil, err
@@ -1082,6 +1090,7 @@ func (a *App) startJourneyJobs(ctx context.Context) {
 		{"selected portfolio share render", time.Second, a.journeys.shareWorker.RunOnce},
 		{"selected portfolio share expiry", time.Second, a.journeys.shareWorker.ExpireOnce},
 		{"reward settlement", 500 * time.Millisecond, a.journeys.settleOnce},
+		{"reward fill reconciliation", 250 * time.Millisecond, a.journeys.refreshRewards},
 		{"canonical referral accrual", time.Second, a.journeys.referralOnce},
 		{"canonical cashback accrual", time.Second, a.journeys.cashbackOnce},
 		{"community fee ownership", communityFeeOwnershipInterval, a.journeys.community.RunOnce},
@@ -1203,6 +1212,18 @@ func (j *pnlJourneys) intervalHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = json.NewEncoder(w).Encode(result)
+}
+
+func (j *pnlJourneys) refreshRewards(ctx context.Context) error {
+	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var failures []error
+	for _, service := range j.referrals {
+		if err := service.RefreshRewards(bounded); err != nil {
+			failures = append(failures, err)
+		}
+	}
+	return errors.Join(failures...)
 }
 
 func (j *pnlJourneys) referralOnce(ctx context.Context) error {
