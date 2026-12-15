@@ -34,6 +34,11 @@ func (m *Manager) sync() (View, error) {
 		return v, m.stop("unverified account")
 	}
 	parent := ""
+	// A replay adapter may supply a suffix starting at the last committed
+	// digest. Rehash that anchor and every successor, including the link.
+	if _, pinned := m.checkpoints[v.Blocks[0].Hash]; m.replay && pinned {
+		parent = v.Blocks[0].Parent
+	}
 	match := -1
 	var last int64
 	for i, b := range v.Blocks {

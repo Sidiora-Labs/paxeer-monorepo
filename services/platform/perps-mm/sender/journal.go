@@ -89,6 +89,7 @@ type Manager struct {
 	now         func() time.Time
 	start       time.Time
 	closed      bool
+	replay      bool
 	checkpoints map[string]State
 	crash       func(string)
 }
@@ -220,4 +221,17 @@ func (m *Manager) Import(ids ...Client) error {
 	}
 	m.state.Generation = high
 	return m.save("import")
+}
+
+// OpenReplay uses the experiment's monotonic virtual UTC clock for the
+// outbox, including rolling budgets. Open always uses the host clock.
+func OpenReplay(dir, account string, c Config, t Transport, signer Signer, approve Approval, now func() time.Time) (*Manager, error) {
+	if now == nil {
+		return nil, ErrInvalid
+	}
+	m, err := open(dir, account, c, t, signer, approve, now)
+	if err == nil {
+		m.replay = true
+	}
+	return m, err
 }
