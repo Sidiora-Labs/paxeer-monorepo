@@ -86,7 +86,7 @@ export class RewardClaimRecovery {
     if (this.storage.getItem(this.key) !== text) throw new Error('Reward claim could not be saved');
   }
 
-  async broadcast(rewardId: string, prepared: RewardClaimResponse, provider: EIP1193Provider): Promise<RewardClaimRecord> {
+  async broadcast(rewardId: string, prepared: RewardClaimResponse, provider: EIP1193Provider, onWallet?: () => void): Promise<RewardClaimRecord> {
     const authority = this.current();
     if (this.restore()) throw new Error('Reconcile the saved reward claim before another attempt');
     const record: RewardClaimRecord = { version: 1, attemptId: crypto.randomUUID(), owner: normalizeAddress(this.scope.session.wallet), chainId: 125, authorityRevision: authority.revision.revisionSha256, rewardId, prepared: decodeV2Contract('RewardClaimResponse', prepared) };
@@ -99,6 +99,7 @@ export class RewardClaimRecovery {
     if (this.restore()) throw new Error('Reconcile the saved reward claim before another attempt');
     // No await may separate the durable intent from invoking the wallet.
     this.save(record);
+    onWallet?.();
     const request = record.prepared.data.transactionRequest;
     let hash: Hex;
     try {

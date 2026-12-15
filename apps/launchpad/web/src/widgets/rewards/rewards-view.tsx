@@ -6,7 +6,7 @@ import { receiptTiming } from '@/core/chain-timing';
 import './rewards-presentation.css';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {useAccount,usePublicClient} from 'wagmi';
-import {formatEther,getAddress,type Hex} from 'viem';
+import {formatEther,type Hex,type TransactionReceipt} from 'viem';
 import Link from 'next/link';
 import { poolPath } from '@/core/app-foundation/navigation';
 import { useTokenMetadataBatch } from '@/hooks/market/use-token-metadata';
@@ -14,16 +14,18 @@ import { displayCoinText } from '@/utils/coin-text';
 import type { TokenMetadata } from '../home/types';
 import { useRewardRefresh } from './use-reward-refresh';
 import {ChevronDown,ArrowUpRight,Lock} from 'lucide-react';
-import {connectorProvider,isWalletProvider,PaxeerWallet} from '@/core/wallet-sdk/client';
+import {connectorProvider} from '@/core/wallet-sdk/client';
 import {pnlApiUrl} from '@/core/sdk-config';
 import type {Reward,RewardsResponse,RewardClaimResponse} from '../../../../../../sdk/launchpad/packages/production-contracts/src/types.gen';
 import {Avatar,Button,DisclosureRow,EmptyState,ErrorState,FormField,KeyValueRow,SectionHeader,Skeleton,StatusBadge,humanErrorText} from '@/ui/primitives';
-import {accountRequest,assertAccount,requireAccount} from '../profile/account-transport';
+import { checkClaim, ClaimCheckError } from './claim-checks';
+import {accountRequest,assertAccount,AccountApiError} from '../profile/account-transport';
 import type {AccountSession} from '../profile/account-transport';
 import {usePrivateAccountQuery} from '../profile/use-private-account-query';
 import {rewardAmountWords,rewardProgramTitle,rewardProgramView,rewardPrograms} from './reward-disclosure';
 import {useRuntimeAuthority} from '@/core/runtime-authority';
-import {isRewardClaimRejected,validatedRewardClaim} from './reward-claim-state';
+import {isRewardClaimRejected} from './reward-claim-state';
+import { confirmedRewards } from './confirmed-rewards';
 import {useRewardClaimRecovery} from './reward-claim-recovery';
 import {useAccountSession} from '../profile/use-account-session';
 import {clearAccountSession} from '../profile/account-transport';
@@ -34,7 +36,7 @@ import { CashbackLedger } from './cashback-ledger';
 import { shortAddress } from '@/utils/format';
 import { USDL_ADDRESS } from '@/core/network/contracts';
 import { cn } from '@/lib/utils';
-type Claim={scope:string;rewardId:string;kind:'cancelled'|'preparing'|'wallet'|'pending'|'confirmed'|'reverted'|'failed'|'uncertain';prepared?:RewardClaimResponse;hash?:Hex;error?:string};
+type Claim={scope:string;rewardId:string;kind:'cancelled'|'preparing'|'wallet'|'pending'|'confirmed'|'reverted'|'failed'|'uncertain';prepared?:RewardClaimResponse;receipt?:TransactionReceipt;hash?:Hex;error?:string};
 const claimLabel:Record<Claim['kind'],string>={cancelled:'Claim cancelled in your wallet.',preparing:'Getting your claim ready...',wallet:'Confirm in your wallet',pending:'Claiming...',confirmed:'Claimed!',reverted:'Claim failed',failed:"Couldn't claim",uncertain:'Not sure if your claim went through'};
 /** The reward programs in plain words; backend detail rides on title / data-technical outside production only. */
 export function RewardProgramList({env,headingLevel=3}:{env?:string;headingLevel?:2|3}){const Heading=`h${headingLevel}` as const;return <div className="flex flex-col gap-3">{rewardPrograms.map(program=>{const view=rewardProgramView(program,env);return <article key={view.type} data-program={view.type} title={view.technical??undefined} data-technical={view.technical??undefined} className="sl-hairline p-3"><Heading className="text-sm font-semibold text-text">{view.title}</Heading><p className="mt-1 text-xs text-text-muted">{view.summary}</p><dl className="mt-1 flex flex-col"><KeyValueRow label="Status" value={view.status}/></dl></article>;})}</div>;}
@@ -142,7 +144,20 @@ export function RewardCard({reward:row,headingLevel,claimBlocked,waitingForSigne
  </>;
 }
 export interface RewardsViewProps{headingLevel?:1|2;titleClassName?:string}
-export function prepareRewardClaim(rewardId:string,scope:AccountSession){return accountRequest<RewardClaimResponse>(pnlApiUrl('/v2/me/rewards:prepare-claim'),{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({recipient:scope.session.wallet,rewardIds:[rewardId]})},scope);}
+export async function prepareRewardClaim(rewardId: string, scope: AccountSession) {
+ const key = crypto.randomUUID();
+ const send = () => accountRequest<RewardClaimResponse>(pnlApiUrl('/v2/me/rewards:prepare-claim'), {
+  method: 'POST', headers: {'Idempotency-Key': key},
+  body: JSON.stringify({recipient: scope.session.wallet, rewardIds: [rewardId]}),
+ }, scope);
+ try {
+  return await send();
+ } catch (error) {
+  if (scope.signal.aborted || !(error instanceof TypeError || (error instanceof AccountApiError &&
+      error.retryable !== false && [408, 502, 504].includes(error.status)))) throw error;
+  return send();
+ }
+}
 export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewProps){
  const auth=useAccountSession();const {authority,unavailableReason}=useRuntimeAuthority();const wallet=useAccount();const publicClient=usePublicClient();const [claim,setClaim]=useState<Claim|null>(null);const [cursor,setCursor]=useState<string>();const operation=useRef(false);const [recoveryHash,setRecoveryHash]=useState('');const [programsOpen,setProgramsOpen]=useState(false);
  const lastRead = useRef(-Infinity);
@@ -157,10 +172,15 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
  const current:Claim|null=claim?.scope===scope?.session.sessionId?claim:scope&&restored?{scope:scope.session.sessionId,rewardId:restored.rewardId,kind:restored.hash?'pending':'uncertain',prepared:restored.prepared,hash:restored.hash}:null;
  const {refetch}=rewards;
  const markets = rewards.data?.creatorMarkets ?? {};
+ const items = rewards.data?.data.items ?? [];
+ const rows = current?.kind === 'confirmed' && current.receipt
+  ? confirmedRewards(items, current.rewardId, current.receipt, rewards.data?.watermark?.height,
+     markets[current.rewardId]?.pool, authority?.network.network.addresses.FeeAccumulator)
+  : items;
  const coins = Object.values(markets);
  const metadata = useTokenMetadataBatch(coins.map(coin => coin.token));
- const refresh = useRewardRefresh(coins.map(coin => coin.pool.toLowerCase()), rewards.data?.watermark?.height,
-  !cursor && wallet.chainId === 125 ? scope?.signal : undefined, refetch, lastRead);
+ const refresh = useRewardRefresh(cursor ? [] : coins.map(coin => coin.pool.toLowerCase()), rewards.data?.watermark?.height,
+  wallet.chainId === 125 ? scope?.signal : undefined, refetch, lastRead);
 
  const recovery=recoveryState.recovery;
  useEffect(()=>{
@@ -176,9 +196,9 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
     const result=await recovery.reconcile(undefined,receipt);
     if(stopped)return;
     assertAccount(scope);
-    setClaim({...pending,kind:result.outcome});
+    setClaim({...pending,receipt,kind:result.outcome});
     if(result.outcome==='confirmed') window.dispatchEvent(new Event('incipio:fees-claimed'));
-    refresh(receipt.blockNumber);
+    refresh(receipt.blockNumber, true);
    } catch {
     if(!stopped && !scope.signal.aborted)setClaim({...pending,kind:'uncertain'});
    }
@@ -193,51 +213,39 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
   operation.current = true;
   setClaim(attempt);
   let walletInvoked = false;
-  let checkingNetwork = false;
+  let failure = 'This reward is unavailable. Refresh your rewards and try again.';
   try {
    if (!wallet.connector || !publicClient || row.wallet.toLowerCase() !== scope.session.wallet.toLowerCase() ||
        row.programId !== 'creator_fees' || row.assetAddress.toLowerCase() !== USDL_ADDRESS.toLowerCase() ||
        BigInt(row.claimableRaw) <= 0n || recovery.restore()) throw new Error('Claim unavailable');
-   const prepared = await prepareRewardClaim(row.rewardId, scope);
-   const current = {...attempt, prepared};
-   setClaim(current);
-   const request=current.prepared.data.transactionRequest;
-   assertAccount(scope);requireAccount(request.from);
-   if(request.chainId!=='125'||wallet.chainId!==125||wallet.address?.toLowerCase()!==request.from.toLowerCase())throw new Error('Wallet identity or chain changed');
-   if(!/^0x(?:[a-fA-F0-9]{2})*$/.test(request.data))throw new Error('Prepared calldata is invalid');
-   const provider=await connectorProvider(wallet.connector);
-   if(!isWalletProvider(provider))throw new Error('Wallet provider unavailable');
+   if (!authority || wallet.chainId !== 125 || wallet.address?.toLowerCase() !== row.wallet.toLowerCase()) {
+    throw new ClaimCheckError('Reconnect the same wallet on Paxeer to claim these fees.');
+   }
+   failure = 'Could not connect to your wallet. Reconnect and try again.';
+   const provider = await connectorProvider(wallet.connector);
    const changed=()=>{clearAccountSession();};
    provider.on('accountsChanged',changed);provider.on('chainChanged',changed);provider.on('disconnect',changed);
    try {
-    const signer=new PaxeerWallet(provider);
-    await signer.assertChain();
-    const accounts=await signer.getAccounts();
-    if(!accounts.some(a=>a.toLowerCase()===request.from.toLowerCase()))throw new Error('Prepared account unavailable');
     assertAccount(scope);
-    if(!authority||authority.expiresAt<=Date.now())throw new Error(unavailableReason??'Reward deployment authority unavailable');
-    const router=authority.network.network.addresses.FeesRouter;
-    if(!router)throw new Error('Fee settlement authority unavailable');
-    const decoded=validatedRewardClaim(request,scope.session.wallet,router);
-    if (row.rewardId !== `creator:${decoded.nftId}`) throw new Error("Prepared claim does not match selected reward");
-    checkingNetwork = true;
-    const head=await authority.network.committedHead(scope.signal);
-    const preflight=await authority.preflight('nft_fees',{blockHash:head.hash,trader:getAddress(request.from),recipient:getAddress(request.from),nftId:decoded.nftId.toString()},scope.signal);
-    if(preflight.executionPermitted!==true)throw new Error('Reward settlement is unavailable for this entitlement');
-    assertAccount(scope);
-    checkingNetwork = false;
-    setClaim({...current,kind:'wallet'});
-    walletInvoked=true;
-    const pending=await recovery.broadcast(current.rewardId,current.prepared,provider);
+    failure = 'Could not verify the prepared claim. Refresh your rewards and try again.';
+    const prepared = await checkClaim(row.rewardId, scope, authority, publicClient, async () => {
+     return await prepareRewardClaim(row.rewardId, scope);
+    });
+    const current = {...attempt, prepared};
+    failure = 'Could not verify your wallet or save the claim. Check your account and browser storage.';
+    const pending = await recovery.broadcast(current.rewardId, prepared, provider, () => {
+     walletInvoked = true;
+     setClaim({...current,kind:'wallet'});
+    });
     assertAccount(scope);
     const hash=pending.hash!;
     setClaim({...current,kind:'pending',hash});
     const receipt=await publicClient.waitForTransactionReceipt({...receiptTiming,hash,timeout:120000});
     const result=await recovery.reconcile(undefined,receipt);
     assertAccount(scope);
-    setClaim({...current,hash:result.record.hash,kind:result.outcome});
+    setClaim({...current,receipt,hash:result.record.hash,kind:result.outcome});
     if (result.outcome === 'confirmed') window.dispatchEvent(new Event('incipio:fees-claimed'));
-    if(cursor)setCursor(undefined);else refresh(receipt.blockNumber);
+    refresh(receipt.blockNumber, true);
    } finally {
     provider.removeListener('accountsChanged',changed);provider.removeListener('chainChanged',changed);provider.removeListener('disconnect',changed);
    }
@@ -246,7 +254,15 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
    let saved;
    try{saved=recovery.restore();}catch(error){console.error('[rewards saved claim unavailable]',error);}
    const rejected=isRewardClaimRejected(e)&&!saved;
-   if(!scope.signal.aborted)setClaim({...attempt,prepared:saved?.prepared,kind:rejected?'cancelled':walletInvoked?'uncertain':'failed',...(saved?.hash?{hash:saved.hash}:{}),error:rejected?undefined:walletInvoked?'Something went wrong. Check your wallet activity before trying again':checkingNetwork?"We couldn't verify this claim on the network. No transaction was sent.":"Couldn't claim, try again"});
+   if (e instanceof ClaimCheckError) failure = e.message;
+   else if (e instanceof AccountApiError) failure = e.status === 401 || e.status === 403
+    ? 'Your account could not authorize this claim. Sign in again.'
+    : 'The rewards service could not prepare your claim. Try again.';
+   if (!scope.signal.aborted) setClaim({
+    ...attempt, prepared: saved?.prepared, hash: saved?.hash,
+    kind: rejected ? 'cancelled' : walletInvoked || saved ? 'uncertain' : 'failed',
+    error: rejected || walletInvoked || saved ? undefined : failure,
+   });
   } finally {operation.current=false;}
  }
 
@@ -260,7 +276,7 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
    assertAccount(scope);
    setClaim({...current,hash:result.record.hash,kind:result.outcome,error:undefined});
    if (result.outcome === 'confirmed') window.dispatchEvent(new Event('incipio:fees-claimed'));
-   if(cursor)setCursor(undefined);else refresh();
+   refresh(undefined, true);
   } catch(e) {
    console.error('[rewards recover claim]',e);
    if(!scope.signal.aborted)setClaim({...current,kind:'uncertain',error:"Couldn't check that transaction. Make sure the hash is right and try again"});
@@ -285,8 +301,8 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
   {rewards.isPending&&<Skeleton variant="rows" rows={3} label="rewards" className="rounded-md border border-surface-3 bg-surface-1 p-4"/>}
   {rewards.error&&(isSignedOutError(rewards.error)?<SignedOutState headingLevel={subheadingLevel} title="Sign in to see your rewards" body="Sign in with your wallet to see your rewards again" className="rounded-md border border-surface-3 bg-surface-1"/>:<ErrorState headingLevel={subheadingLevel} title="Rewards can't load right now" message="Something went wrong, try again" onRetry={()=>void rewards.refetch()} className="rounded-md border border-surface-3 bg-surface-1"/>)}
   {rewards.data&&rewards.data.data.items.length===0&&<RewardsEmpty headingLevel={subheadingLevel}/>}
-  {rewards.data&&rewards.data.data.items.length>0&&<RewardTotals rewards={rewards.data.data.items}/>}
-  {rewards.data&&rewards.data.data.items.length>0&&<RewardList>{rewards.data.data.items.map(row=><li key={row.rewardId}><RewardCard reward={row} market={markets[row.rewardId]} metadata={metadata.data?.[markets[row.rewardId]?.token.toLowerCase()]} payments={rewards.data?.recentClaims?.[row.rewardId]} progress={current?.rewardId===row.rewardId?current.kind:undefined} headingLevel={subheadingLevel} claimBlocked={claimBlocked} waitingForSigner={auth.waitingForSigner} onClaim={prepare}/></li>)}</RewardList>}
+  {rewards.data&&rewards.data.data.items.length>0&&<RewardTotals rewards={rows}/>}
+  {rewards.data&&rewards.data.data.items.length>0&&<RewardList>{rows.map(row=><li key={row.rewardId}><RewardCard reward={row} market={markets[row.rewardId]} metadata={metadata.data?.[markets[row.rewardId]?.token.toLowerCase()]} payments={rewards.data?.recentClaims?.[row.rewardId]} progress={current?.rewardId===row.rewardId?current.kind:undefined} headingLevel={subheadingLevel} claimBlocked={claimBlocked} waitingForSigner={auth.waitingForSigner} onClaim={prepare}/></li>)}</RewardList>}
   {(rewards.data?.nextCursor||cursor)&&<div className="flex flex-wrap gap-2">{rewards.data?.nextCursor&&<Button variant="secondary" size="sm" onClick={()=>setCursor(rewards.data?.nextCursor??undefined)}>Next page</Button>}{cursor&&<Button variant="ghost" size="sm" onClick={()=>setCursor(undefined)}>First page</Button>}</div>}
   {current&&<section data-claim-state={current.kind} data-claim-hash={current.hash} aria-live="polite" aria-label="Claim progress" className="flex flex-col gap-3 rounded-md border border-surface-3 bg-surface-1 p-4">
    {current.kind==='cancelled' ? <p className="text-sm text-text-muted">{claimLabel.cancelled}</p> :

@@ -15,7 +15,7 @@ test('only fee-bearing trades on this page and receipts wake the visible page, c
   const root = createRoot(document.createElement('div'));
   const session = new AbortController();
   const read = vi.fn(async () => ({data: {watermark: {height: '20'}}}));
-  let receipt!: (height: bigint) => void;
+  let receipt!: (height: bigint, immediate?: boolean) => void;
   const lastRead = {current: 0};
   function Page() {
     receipt = useRewardRefresh([pool], '10', session.signal, read, lastRead);
@@ -49,9 +49,15 @@ test('only fee-bearing trades on this page and receipts wake the visible page, c
     document.dispatchEvent(new Event('visibilitychange'));
     expect(read).toHaveBeenCalledTimes(3);
     trade(15);
+    receipt(16n, true);
+    // The visibility read is still in flight. Start the queued receipt
+    // read as soon as it settles, without advancing the interval.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(read).toHaveBeenCalledTimes(4);
+    trade(17);
     session.abort();
     await vi.advanceTimersByTimeAsync(60000);
-    expect(read).toHaveBeenCalledTimes(3);
+    expect(read).toHaveBeenCalledTimes(4);
   } finally {
     await act(async () => root.unmount());
     vi.restoreAllMocks();

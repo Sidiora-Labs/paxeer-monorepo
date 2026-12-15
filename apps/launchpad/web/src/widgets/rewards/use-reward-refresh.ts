@@ -10,8 +10,8 @@ const interval = 2000;
 // A burst gets one leading read and at most one queued read. Keep the target
 // height while the PnL checkpoint catches up, including across a hidden tab.
 export function useRewardRefresh(pools: string[], height: string | undefined, signal: AbortSignal | undefined, read: Read, lastRead: RefObject<number>) {
-  const wake = useRef<(height?: bigint) => void>(() => {});
-  const refresh = useCallback((height?: bigint) => wake.current(height), []);
+  const wake = useRef<(height?: bigint, immediate?: boolean) => void>(() => {});
+  const refresh = useCallback((height?: bigint, immediate?: boolean) => wake.current(height, immediate), []);
   useEffect(() => {
     if (!signal) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -21,9 +21,10 @@ export function useRewardRefresh(pools: string[], height: string | undefined, si
     let busy = false;
     let active = true;
     let retries = 0;
+    let urgent = false;
     function schedule() {
       if (!active || session.aborted || document.hidden || busy || timer || !dirty) return;
-      const delay = lastRead.current + interval - performance.now();
+      const delay = urgent ? 0 : lastRead.current + interval - performance.now();
       if (delay > 0) timer = setTimeout(() => {
         timer = undefined;
         schedule();
@@ -31,6 +32,7 @@ export function useRewardRefresh(pools: string[], height: string | undefined, si
       else void run();
     }
     async function run() {
+      urgent = false;
       busy = true;
       dirty = false;
       lastRead.current = performance.now();
@@ -38,13 +40,19 @@ export function useRewardRefresh(pools: string[], height: string | undefined, si
         const result = await read({cancelRefetch: false});
         const watermark = result?.data?.watermark;
         if (watermark && BigInt(watermark.height) >= target) target = 0n;
-        if (watermark && target && retries++ < 2) dirty = true;
+        if (target && retries++ < 2) dirty = true;
       } finally {
         busy = false;
         schedule();
       }
     }
-    wake.current = (block = 0n) => {
+    wake.current = (block = 0n, immediate = false) => {
+      // A verified receipt should not wait behind trade coalescing.
+      if (immediate) {
+        urgent = true;
+        clearTimeout(timer);
+        timer = undefined;
+      }
       if (block > target) target = block;
       retries = 0;
       dirty = true;

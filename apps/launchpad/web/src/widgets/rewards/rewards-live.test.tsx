@@ -35,9 +35,10 @@ vi.mock('../profile/use-private-account-query', () => ({
   }),
 }));
 
-test.each(['confirm', 'cancel'])('mounted Claim with recording wallet: %s', async outcome => {
+test.each(['confirm', 'cancel', 'timeout'])('mounted Claim with recording wallet: %s', async outcome => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   fixture = await rewardClaimFixture();
+  fixture.state.preparationUnavailable = outcome === 'timeout';
   const previous = process.env.NEXT_PUBLIC_PNL_API_URL;
   process.env.NEXT_PUBLIC_PNL_API_URL = fixture.origin;
   const element = document.createElement('div');

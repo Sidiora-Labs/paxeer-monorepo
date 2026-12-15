@@ -40,6 +40,7 @@ export async function rewardClaimFixture() {
     chainId: '0x7d',
     canonicalHash: template.receipt.blockHash,
     receiptStatus: '0x1',
+    preparationUnavailable: false,
     loseWalletResponse: false,
     onSend: undefined as (() => void) | undefined,
     walletResponse: undefined as Promise<void> | undefined,
@@ -50,6 +51,15 @@ export async function rewardClaimFixture() {
   const provider = new RecordedProvider(async ({ method, params = [] }) => {
     switch (method) {
       case 'eth_chainId': return state.chainId;
+      case 'eth_estimateGas': return template.gas;
+      case 'eth_gasPrice': return '0x1';
+      case 'eth_call': {
+        const call = params[0] as {from: Address; to: Address; data: Hex};
+        assert.equal(call.from, signer.address);
+        assert.equal(call.to, router);
+        assert.equal(call.data, request.data);
+        return toHex(270000n, {size: 32});
+      }
       case 'eth_accounts': return [signer.address];
       case 'eth_sendTransaction': {
         state.onSend?.();
@@ -109,7 +119,10 @@ export async function rewardClaimFixture() {
         assert.equal(incoming.method, 'POST');
         assert.equal(incoming.url, '/v2/me/rewards:prepare-claim');
         requests.push({ path: incoming.url, body: JSON.parse(body), authorization: incoming.headers.authorization });
-        response.end(JSON.stringify(prepared));
+        if (state.preparationUnavailable) {
+          response.statusCode = 503;
+          response.end(JSON.stringify({code: 'DEPENDENCY_UNAVAILABLE', retryable: true}));
+        } else response.end(JSON.stringify(prepared));
       }
     } catch (error) {
       errors.push(error);
