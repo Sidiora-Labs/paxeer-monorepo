@@ -104,10 +104,10 @@ const PublicTagsSubmitForm = ({ config, userInfo, onSubmitResult }: Props) => {
         <Grid
           columnGap={ 3 }
           rowGap={ 3 }
-          templateColumns={{ base: '1fr', lg: '1fr 1fr minmax(0, var(--chakra-sizes-48))', xl: '1fr 1fr minmax(0, var(--chakra-sizes-64))' }}
+          templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr)) 136px' }}
         >
           <GridItem colSpan={{ base: 1, lg: 3 }}>
-            <Heading level="2">
+            <Heading level="2" fontSize="15px" fontWeight="semibold">
               Company info
             </Heading>
           </GridItem>
@@ -119,8 +119,8 @@ const PublicTagsSubmitForm = ({ config, userInfo, onSubmitResult }: Props) => {
           <FormFieldUrl<FormFields> name="companyWebsite" placeholder="Company website" inputProps={{ autoComplete: 'url' }}/>
           { !isMobile && <div/> }
 
-          <GridItem colSpan={{ base: 1, lg: 3 }} mt={{ base: 3, lg: 5 }}>
-            <Heading level="2" display="flex" alignItems="center" columnGap={ 1 }>
+          <GridItem colSpan={{ base: 1, lg: 3 }} mt={ 1 } pt={ 4 } borderTopWidth="1px" borderColor="hairline">
+            <Heading level="2" fontSize="15px" fontWeight="semibold" display="flex" alignItems="center" columnGap={ 1 }>
               Public tags/labels
               <Hint label="Submit a public tag proposal for our moderation team to review"/>
             </Heading>
@@ -154,7 +154,8 @@ const PublicTagsSubmitForm = ({ config, userInfo, onSubmitResult }: Props) => {
             mt={ 3 }
             loading={ formApi.formState.isSubmitting }
             loadingText="Send request"
-            w="min-content"
+            w={{ base: 'full', md: 'auto' }}
+            justifySelf={{ md: 'start' }}
             disabled={ recaptcha.isInitError }
           >
             Send request

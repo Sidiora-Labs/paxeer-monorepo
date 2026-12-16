@@ -109,7 +109,7 @@ const CsvExportForm = ({ hash, resource, filterType, filterValue, fileNameTempla
         noValidate
         onSubmit={ handleSubmit(onFormSubmit) }
       >
-        <Flex columnGap={ 5 } rowGap={ 3 } alignItems="flex-start" flexWrap="wrap">
+        <Flex borderTopWidth="1px" borderColor="hairline" pt={ 4 } columnGap={ 5 } rowGap={ 3 } alignItems="flex-start" flexWrap="wrap">
           { exportType !== 'holders' && <CsvExportFormField name="from" formApi={ formApi }/> }
           { exportType !== 'holders' && <CsvExportFormField name="to" formApi={ formApi }/> }
         </Flex>
@@ -117,7 +117,8 @@ const CsvExportForm = ({ hash, resource, filterType, filterValue, fileNameTempla
         <Button
           variant="solid"
           type="submit"
-          mt={ 8 }
+          mt={ 5 }
+          w={{ base: 'full', md: 'auto' }}
           loading={ formState.isSubmitting }
           loadingText="Download"
           disabled={ recaptcha.isInitError }

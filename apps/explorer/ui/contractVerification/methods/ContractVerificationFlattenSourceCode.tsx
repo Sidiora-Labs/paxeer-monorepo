@@ -11,15 +11,18 @@ import ContractVerificationFieldIsYul from '../fields/ContractVerificationFieldI
 import ContractVerificationFieldLibraries from '../fields/ContractVerificationFieldLibraries';
 import ContractVerificationFieldName from '../fields/ContractVerificationFieldName';
 import ContractVerificationFieldOptimization from '../fields/ContractVerificationFieldOptimization';
+import VerificationHeading from '../VerificationHeading';
 
 const ContractVerificationFlattenSourceCode = ({ config }: { config: SmartContractVerificationConfig }) => {
   return (
     <ContractVerificationMethod title="Contract verification via Solidity (flattened source code)">
       { !config?.is_rust_verifier_microservice_enabled && <ContractVerificationFieldName/> }
       { config?.is_rust_verifier_microservice_enabled && <ContractVerificationFieldIsYul/> }
+      <VerificationHeading>Compiler</VerificationHeading>
       <ContractVerificationFieldCompiler config={ config }/>
       <ContractVerificationFieldEvmVersion config={ config }/>
       <ContractVerificationFieldOptimization/>
+      <VerificationHeading>Sources</VerificationHeading>
       <ContractVerificationFieldCode/>
       { !config?.is_rust_verifier_microservice_enabled && <ContractVerificationFieldAutodetectArgs/> }
       <ContractVerificationFieldLibraries/>

@@ -1,8 +1,6 @@
 import {
   Box,
-  Text,
   chakra,
-  Flex,
   HStack,
 } from '@chakra-ui/react';
 import { omit } from 'es-toolkit';
@@ -32,13 +30,12 @@ import ExportCSV from 'ui/advancedFilter/ExportCSV';
 import FilterByColumn from 'ui/advancedFilter/FilterByColumn';
 import ItemByColumn from 'ui/advancedFilter/ItemByColumn';
 import { getDurationFromAge, getFilterTags } from 'ui/advancedFilter/lib';
-import ActionBar from 'ui/shared/ActionBar';
-import DataListDisplay from 'ui/shared/DataListDisplay';
+import TextAd from 'ui/shared/ad/TextAd';
+import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import ChainIcon from 'ui/shared/externalChains/ChainIcon';
 import IconSvg from 'ui/shared/IconSvg';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import Pagination from 'ui/shared/pagination/Pagination';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
+import { EmptyState, Footnote, ScanPreviewButton, TableCard, TitleRow } from 'ui/shared/scan';
 import TimeFormatToggle from 'ui/shared/time/TimeFormatToggle';
 
 const COLUMNS_CHECKED = {} as Record<ColumnsIds, boolean>;
@@ -138,18 +135,20 @@ const AdvancedFilter = () => {
 
   const columnsToShow = TABLE_COLUMNS.filter(c => columns[c.id]);
 
-  if (isLoading) {
-    return null;
-  }
+  const loading = isLoading || isPlaceholderData;
+  const count = data?.items.length ?? 0;
+  const pageSummary = loading ? 'Loading transactions…' :
+    `${ count.toLocaleString() } ${ count === 1 ? 'transaction' : 'transactions' } on this page`;
 
   const filterTags = getFilterTags(filters, multichainContext?.chain?.app_config);
 
   const content = (
     <AddressHighlightProvider>
-      <Box maxW="100%" minW={ 0 } overflowX="auto" whiteSpace="nowrap" tabIndex={ 0 } role="region" aria-label="Filtered transactions">
-        <TableRoot aria-label="Filtered transactions" tableLayout="fixed" minWidth="var(--chakra-spacing-200)" w="100%">
+      <Box maxW="100%" minW={ 0 } whiteSpace="nowrap" tabIndex={ 0 } role="region" aria-label="Filtered transactions">
+        <TableRoot aria-label="Filtered transactions" tableLayout="fixed" minWidth="100%" w="100%">
           <TableHeaderSticky>
-            <TableRow>
+            <TableRow bg="bg.surface">
+              <TableColumnHeader width="56px" aria-label="Preview"/>
               { multichainContext?.chain && <TableColumnHeader width="var(--chakra-spacing-9)"/> }
               { columnsToShow.map(column => {
                 return (
@@ -163,7 +162,7 @@ const AdvancedFilter = () => {
                   >
                     { Boolean(column.name) && (
                       <chakra.span mr={ 2 } lineHeight="h2" verticalAlign="middle">
-                        { column.id === 'age' ? 'Timestamp' : column.name }
+                        { column.name }
                       </chakra.span>
                     ) }
                     <FilterByColumn
@@ -182,7 +181,19 @@ const AdvancedFilter = () => {
           </TableHeaderSticky>
           <TableBody>
             { data?.items.map((item, index) => (
-              <TableRow key={ item.hash + String(index) }>
+              <TableRow key={ item.hash + String(index) } bg="bg.surface">
+                <TableCell>
+                  <ScanPreviewButton label={ `Preview ${ item.hash }` } isLoading={ loading }>
+                    <Box w="280px" maxW="70vw">
+                      { TABLE_COLUMNS.filter(column => column.name).map(column => (
+                        <HStack key={ column.id } justify="space-between" py={ 1 }>
+                          <chakra.span color="text.muted" flexShrink={ 0 }>{ column.name }</chakra.span>
+                          <ItemByColumn item={ item } column={ column.id } chainConfig={ multichainContext?.chain?.app_config }/>
+                        </HStack>
+                      )) }
+                    </Box>
+                  </ScanPreviewButton>
+                </TableCell>
                 { multichainContext?.chain && (
                   <TableCell>
                     <ChainIcon data={ multichainContext.chain } isLoading={ isPlaceholderData }/>
@@ -228,63 +239,48 @@ const AdvancedFilter = () => {
     </AddressHighlightProvider>
   );
 
-  const actionBar = (
-    <ActionBar mt={ -6 } w="100%" mx={ 0 } px={ 0 }>
-      <ExportCSV filters={ filters }/>
+  const actions = (
+    <>
       <ColumnsButton columns={ columns } onChange={ setColumns }/>
-      <Pagination ml="auto" { ...pagination }/>
-    </ActionBar>
+      <ExportCSV filters={ filters }/>
+    </>
   );
 
   return (
     <>
-      <PageTitle
-        title="Advanced filter"
-        withTextAd
-      />
-      <Flex mb={ 4 } justifyContent="space-between" alignItems="start" flexWrap="wrap" gap={ 3 }>
-        <Text fontSize="lg" mr={ 3 } lineHeight="h2" w="var(--chakra-spacing-24)">Filtered by:</Text>
-        { filterTags.length !== 0 && (
-          <Button type="button" variant="link" onClick={ clearAllFilters } gap={ 2 } textStyle="sm">
-            <IconSvg name="repeat" boxSize={ 5 }/>
-            Reset filters
+      <TitleRow kind="Advanced filter" icon={ <IconSvg name="advanced-filter" boxSize={ 6 }/> }/>
+      <TextAd mt={ 4 }/>
+      <HStack my={ 4 } gap={ 2 }>
+        <HStack gap={ 2 } overflowX="auto" minW={ 0 } py={ 1 } css={{ '& > *': { flexShrink: 0 } }}>
+          { multichainContext?.chain && (
+            <Tag variant="filter" label="Chain">{ multichainContext.chain.app_config.chain.name }</Tag>
+          ) }
+          { filterTags.map(t => (
+            <Tag key={ t.name } variant="filter" onClose={ onClearFilter(t.key) } closable label={ t.name }>
+              { t.value }
+            </Tag>
+          )) }
+          { filterTags.length === 0 && (
+            <>
+              <Tag variant="filter" label="Type">All</Tag>
+              <Tag variant="filter" label="Age">7d</Tag>
+            </>
+          ) }
+        </HStack>
+        { filterTags.length > 0 && (
+          <Button type="button" variant="scan_control" size="xs" onClick={ clearAllFilters } ml="auto">
+            <IconSvg name="repeat" boxSize={ 4 }/>
+            Reset
           </Button>
         ) }
-      </Flex>
-      <HStack gap={ 2 } flexWrap="wrap" mb={ 6 }>
-        { multichainContext?.chain && (
-          <Tag variant="filter" label="Chain">
-            { multichainContext.chain.app_config.chain.name }
-          </Tag>
-        ) }
-        { filterTags.map(t => (
-          <Tag key={ t.name } variant="filter" onClose={ onClearFilter(t.key) } closable label={ t.name }>
-            { t.value }
-          </Tag>
-        )) }
-        { filterTags.length === 0 && (
-          <>
-            <Tag variant="filter" label="Type">
-              All
-            </Tag>
-            <Tag variant="filter" label="Age">
-              7d
-            </Tag>
-          </>
-        ) }
       </HStack>
-      <DataListDisplay
-        isError={ isError }
-        itemsNum={ data?.items.length }
-        emptyText="There are no transactions."
-        actionBar={ actionBar }
-        hasActiveFilters={ Object.values(filters).some(Boolean) }
-        emptyStateProps={{
-          term: 'transaction',
-        }}
-      >
-        { content }
-      </DataListDisplay>
+      <TableCard summary={ isError ? 'Filtered transactions' : pageSummary } actions={ actions } pagination={ pagination.isVisible ? pagination : undefined }>
+        { isError ? <DataFetchAlert/> : content }
+        { !isError && !loading && !count && <EmptyState description="Try a different date range or change the column filters."/> }
+      </TableCard>
+      <Box mt={ 3 }>
+        <Footnote>Use the column filters to find transactions by time, method, type, address, amount or asset.</Footnote>
+      </Box>
     </>
   );
 };

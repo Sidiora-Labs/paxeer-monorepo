@@ -1,4 +1,4 @@
-import { Grid, Text, chakra } from '@chakra-ui/react';
+import { Grid, chakra } from '@chakra-ui/react';
 import React from 'react';
 import type { SubmitHandler } from 'react-hook-form';
 import { useForm, FormProvider } from 'react-hook-form';
@@ -13,8 +13,8 @@ import useApiFetch from 'lib/api/useApiFetch';
 import getErrorObjStatusCode from 'lib/errors/getErrorObjStatusCode';
 import useRewardsActivity from 'lib/hooks/useRewardsActivity';
 import * as mixpanel from 'lib/mixpanel/index';
+import { Alert } from 'toolkit/chakra/alert';
 import { Button } from 'toolkit/chakra/button';
-import { toaster } from 'toolkit/chakra/toaster';
 import { useUpdateEffect } from 'toolkit/hooks/useUpdateEffect';
 
 import ContractVerificationFieldAddress from './fields/ContractVerificationFieldAddress';
@@ -34,6 +34,7 @@ import { verificationColumns } from './styles';
 import type { VerificationSubmission } from './useVerificationSubmission';
 import useVerificationSubmission from './useVerificationSubmission';
 import { getDefaultValues, METHOD_LABELS } from './utils';
+import VerificationHeading from './VerificationHeading';
 
 interface Props {
   method?: SmartContractVerificationMethodApi;
@@ -54,11 +55,9 @@ const ContractVerificationForm = ({ method: methodFromQuery, config, hash }: Pro
   const { trackContract } = useRewardsActivity();
   const address = watch('address');
   const addressState = getFieldState('address');
+  const [ verified, setVerified ] = React.useState(false);
   const handleSuccess = React.useCallback((verifiedAddress: string) => {
-    toaster.success({
-      title: 'Success',
-      description: 'Contract is successfully verified.',
-    });
+    setVerified(true);
     mixpanel.logEvent(
       mixpanel.EventTypes.CONTRACT_VERIFICATION,
       { Status: 'Finished', Method: methodNameRef.current || '' },
@@ -147,21 +146,26 @@ const ContractVerificationForm = ({ method: methodFromQuery, config, hash }: Pro
       >
         <Grid
           as="section"
-          columnGap={ 7.5 }
-          rowGap={{ base: 2, lg: 5 }}
+          gap={ 3 }
           templateColumns={ verificationColumns }
         >
+          <VerificationHeading>Contract</VerificationHeading>
           { !hash && <ContractVerificationFieldAddress/> }
           <ContractVerificationFieldLicenseType/>
           <ContractVerificationFieldMethod methods={ config.verification_options }/>
         </Grid>
         { content }
-        { formState.errors.root?.message && <Text color="text.error" mt={ 4 } fontSize="sm" whiteSpace="pre-wrap">{ formState.errors.root.message }</Text> }
+        { verified && <Alert status="success" mt={ 4 }>Contract is successfully verified.</Alert> }
+        { !verified && formState.isSubmitting && <Alert status="info" mt={ 4 }>Verification in progress…</Alert> }
+        { !verified && formState.errors.root?.message && (
+          <Alert status="error" mt={ 4 } overflowWrap="anywhere" whiteSpace="pre-wrap">{ formState.errors.root.message }</Alert>
+        ) }
         { Boolean(method) && methodValue !== 'solidity-hardhat' && methodValue !== 'solidity-foundry' && methodValue !== 'sourcify' && (
           <Button
             size="md"
             type="submit"
-            mt={ 12 }
+            mt={ 5 }
+            w={{ base: 'full', md: 'auto' }}
             loading={ formState.isSubmitting }
             loadingText="Verify & publish"
           >

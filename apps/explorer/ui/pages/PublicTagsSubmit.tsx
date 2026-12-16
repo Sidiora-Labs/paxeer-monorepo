@@ -1,3 +1,4 @@
+import { Box } from '@chakra-ui/react';
 import React from 'react';
 
 import type { FormSubmitResult } from 'ui/publicTags/submit/types';
@@ -7,7 +8,8 @@ import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
 import PublicTagsSubmitForm from 'ui/publicTags/submit/PublicTagsSubmitForm';
 import PublicTagsSubmitResult from 'ui/publicTags/submit/PublicTagsSubmitResult';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
-import PageTitle from 'ui/shared/Page/PageTitle';
+import IconSvg from 'ui/shared/IconSvg';
+import { DetailCard, TitleRow } from 'ui/shared/scan';
 import useProfileQuery from 'ui/snippets/auth/useProfileQuery';
 
 type Screen = 'form' | 'result' | 'initializing' | 'error';
@@ -48,8 +50,12 @@ const PublicTagsSubmit = () => {
 
   return (
     <>
-      <PageTitle title="Request a public tag/label"/>
-      { content }
+      <TitleRow icon={ <IconSvg name="publictags" boxSize={ 6 }/> } kind="Request a public tag/label"/>
+      <Box mt={ 4 } maxW="720px">
+        <DetailCard>
+          { content }
+        </DetailCard>
+      </Box>
     </>
   );
 };

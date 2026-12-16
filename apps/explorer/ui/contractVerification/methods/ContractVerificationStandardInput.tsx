@@ -10,6 +10,7 @@ import ContractVerificationFieldCompiler from '../fields/ContractVerificationFie
 import ContractVerificationFieldName from '../fields/ContractVerificationFieldName';
 import ContractVerificationFieldSources from '../fields/ContractVerificationFieldSources';
 import ContractVerificationFieldZkCompiler from '../fields/ContractVerificationFieldZkCompiler';
+import VerificationHeading from '../VerificationHeading';
 
 const FILE_TYPES = [ '.json' as const ];
 const rollupFeature = config.features.rollup;
@@ -18,8 +19,10 @@ const ContractVerificationStandardInput = ({ config }: { config: SmartContractVe
   return (
     <ContractVerificationMethod title="Contract verification via Solidity (standard JSON input) " disableScroll={ config.verification_options.length === 1 }>
       { !config?.is_rust_verifier_microservice_enabled && <ContractVerificationFieldName/> }
+      <VerificationHeading>Compiler</VerificationHeading>
       <ContractVerificationFieldCompiler config={ config }/>
       { rollupFeature.isEnabled && rollupFeature.type === 'zkSync' && <ContractVerificationFieldZkCompiler config={ config }/> }
+      <VerificationHeading>Sources</VerificationHeading>
       <ContractVerificationFieldSources
         fileTypes={ FILE_TYPES }
         title="Standard Input JSON"

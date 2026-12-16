@@ -8,7 +8,6 @@ import React from 'react';
 import type { FormFields } from '../types';
 import type { SmartContractVerificationMethod, SmartContractVerificationConfig } from 'types/client/contract';
 
-import { Heading } from 'toolkit/chakra/heading';
 import { Link } from 'toolkit/chakra/link';
 import type { SelectOption } from 'toolkit/chakra/select';
 import { FormFieldSelect } from 'toolkit/components/forms/fields/FormFieldSelect';
@@ -16,6 +15,7 @@ import { Hint } from 'toolkit/components/Hint/Hint';
 import { nbsp } from 'toolkit/utils/htmlEntities';
 
 import { METHOD_LABELS } from '../utils';
+import VerificationHeading from '../VerificationHeading';
 
 interface Props {
   methods: SmartContractVerificationConfig['verification_options'];
@@ -80,7 +80,7 @@ const ContractVerificationFieldMethod = ({ methods }: Props) => {
 
   const tooltipContent = (
     <Box>
-      <span>Currently, Blockscout supports { methods.length } methods:</span>
+      <span>This explorer supports { methods.length } methods:</span>
       <List.Root as="ol" pl={ 5 }>
         { methods.map(renderPopoverListItem) }
       </List.Root>
@@ -89,8 +89,8 @@ const ContractVerificationFieldMethod = ({ methods }: Props) => {
 
   return (
     <>
-      <Heading level="2" mt={{ base: 10, lg: 6 }} gridColumn={{ lg: '1 / 3' }} textWrap="balance">
-        Currently, Blockscout supports { methods.length }{ nbsp }contract verification methods
+      <VerificationHeading>
+        Method ({ methods.length }{ nbsp }available)
         <Hint
           inline
           label={ tooltipContent }
@@ -98,7 +98,7 @@ const ContractVerificationFieldMethod = ({ methods }: Props) => {
           ml={ 1 }
           verticalAlign="middle"
         />
-      </Heading>
+      </VerificationHeading>
       <FormFieldSelect<FormFields, 'method'>
         name="method"
         placeholder="Verification method (compiler type)"

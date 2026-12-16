@@ -1,4 +1,4 @@
-import { Flex } from '@chakra-ui/react';
+import { Box, Flex } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
 import React from 'react';
 
@@ -17,7 +17,8 @@ import CsvExportForm from 'ui/csvExport/CsvExportForm';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import TokenEntity from 'ui/shared/entities/token/TokenEntity';
 import ChainIcon from 'ui/shared/externalChains/ChainIcon';
-import PageTitle from 'ui/shared/Page/PageTitle';
+import IconSvg from 'ui/shared/IconSvg';
+import { DetailCard, TitleRow } from 'ui/shared/scan';
 
 interface ExportTypeEntity {
   text: string;
@@ -198,9 +199,13 @@ const CsvExport = () => {
 
   return (
     <>
-      <PageTitle title="Export data to CSV file"/>
-      { description }
-      { content }
+      <TitleRow icon={ <IconSvg name="files/csv" boxSize={ 6 }/> } kind="Export data to CSV file"/>
+      <Box mt={ 4 } maxW="720px">
+        <DetailCard>
+          { description }
+          { content }
+        </DetailCard>
+      </Box>
     </>
   );
 };

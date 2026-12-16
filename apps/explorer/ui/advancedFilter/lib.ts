@@ -36,8 +36,7 @@ function getFilterValueWithNames(values?: Array<string>, names?: Array<string>) 
 }
 
 const filterParamNames: Record<keyof AdvancedFilterParams, string> = {
-  // we don't show address_relation as filter tag
-  address_relation: '',
+  address_relation: 'And/Or',
   age: 'Age',
   age_from: 'Date from',
   age_to: 'Date to',

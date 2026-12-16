@@ -5,13 +5,16 @@ import type { SmartContractVerificationConfig } from 'types/client/contract';
 import ContractVerificationMethod from '../ContractVerificationMethod';
 import ContractVerificationFieldCompiler from '../fields/ContractVerificationFieldCompiler';
 import ContractVerificationFieldSources from '../fields/ContractVerificationFieldSources';
+import VerificationHeading from '../VerificationHeading';
 
 const FILE_TYPES = [ '.json' as const ];
 
 const ContractVerificationVyperStandardInput = ({ config }: { config: SmartContractVerificationConfig }) => {
   return (
     <ContractVerificationMethod title="Contract verification via Vyper (standard JSON input) ">
+      <VerificationHeading>Compiler</VerificationHeading>
       <ContractVerificationFieldCompiler config={ config } isVyper/>
+      <VerificationHeading>Sources</VerificationHeading>
       <ContractVerificationFieldSources
         fileTypes={ FILE_TYPES }
         title="Standard Input JSON"

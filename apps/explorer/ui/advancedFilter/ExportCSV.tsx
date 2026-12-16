@@ -82,10 +82,9 @@ const ExportCSV = ({ filters }: Props) => {
       >
         <Button
           onClick={ handleExportCSV }
-          variant="outline"
+          variant="scan_control"
           loading={ isLoading }
-          size="sm"
-          mr={ 3 }
+          size="xs"
           disabled={ recaptcha.isInitError }
         >
           Export to CSV

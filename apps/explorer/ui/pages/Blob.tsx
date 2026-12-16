@@ -1,3 +1,4 @@
+import { Box } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
 import React from 'react';
 
@@ -8,10 +9,11 @@ import { BLOB } from 'stubs/blobs';
 import BlobInfo from 'ui/blob/BlobInfo';
 import TextAd from 'ui/shared/ad/TextAd';
 import isCustomAppError from 'ui/shared/AppError/isCustomAppError';
+import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
-import BlobEntity from 'ui/shared/entities/blob/BlobEntity';
+import IconSvg from 'ui/shared/IconSvg';
 import NetworkExplorers from 'ui/shared/NetworkExplorers';
-import PageTitle from 'ui/shared/Page/PageTitle';
+import { DetailCard, TitleRow } from 'ui/shared/scan';
 
 const BlobPageContent = () => {
   const router = useRouter();
@@ -31,7 +33,7 @@ const BlobPageContent = () => {
         throwOnResourceLoadError({ resource: 'general:blob', error, isError: true });
       }
 
-      return <DataFetchAlert/>;
+      return <DetailCard><DataFetchAlert/></DetailCard>;
     }
 
     if (!data) {
@@ -41,25 +43,21 @@ const BlobPageContent = () => {
     return <BlobInfo data={ data } isLoading={ isPlaceholderData }/>;
   })();
 
-  const titleSecondRow = (
-    <>
-      <BlobEntity hash={ hash } noLink variant="subheading"/>
-      <NetworkExplorers
-        type="blob"
-        pathParam={ hash }
-        ml={{ base: 3, lg: 'auto' }}
-      />
-    </>
-  );
-
   return (
     <>
-      <TextAd mb={ 6 }/>
-      <PageTitle
-        title="Blob details"
-        secondRow={ titleSecondRow }
+      <TitleRow
+        icon={ <IconSvg name="blob" boxSize={ 6 }/> }
+        kind="Blob details"
+        subject={ hash }
+        actions={ (
+          <>
+            <CopyToClipboard text={ hash }/>
+            <NetworkExplorers type="blob" pathParam={ hash }/>
+          </>
+        ) }
       />
-      { content }
+      <TextAd mt={ 4 }/>
+      <Box mt={ 4 }>{ content }</Box>
     </>
   );
 };

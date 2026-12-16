@@ -8,6 +8,7 @@ import ContractVerificationMethod from '../ContractVerificationMethod';
 import ContractVerificationFieldCompiler from '../fields/ContractVerificationFieldCompiler';
 import ContractVerificationFieldEvmVersion from '../fields/ContractVerificationFieldEvmVersion';
 import ContractVerificationFieldSources from '../fields/ContractVerificationFieldSources';
+import VerificationHeading from '../VerificationHeading';
 
 const MAIN_SOURCES_TYPES = [ '.vy' as const ];
 const INTERFACE_TYPES = [ '.vy' as const, '.json' as const ];
@@ -24,8 +25,10 @@ const ContractVerificationVyperMultiPartFile = ({ config }: { config: SmartContr
 
   return (
     <ContractVerificationMethod title="Contract verification via Vyper (multi-part files)">
+      <VerificationHeading>Compiler</VerificationHeading>
       <ContractVerificationFieldCompiler config={ config } isVyper/>
       <ContractVerificationFieldEvmVersion isVyper config={ config }/>
+      <VerificationHeading>Sources</VerificationHeading>
       <ContractVerificationFieldSources
         name="sources"
         fileTypes={ MAIN_SOURCES_TYPES }

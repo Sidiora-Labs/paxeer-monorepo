@@ -18,7 +18,7 @@ import PublicTagsSubmitFieldTagIcon from './PublicTagsSubmitFieldTagIcon';
 import PublicTagsSubmitFieldTagType from './PublicTagsSubmitFieldTagType';
 
 const CIRCLE_BG_COLOR_DEFAULT = {
-  bgColor: 'bg.surface',
+  bgColor: 'raised',
   textColor: 'text.primary',
 };
 
@@ -34,7 +34,7 @@ interface Props {
 
 const PublicTagsSubmitFieldTag = ({ index, isDisabled, errors, onAddClick, onRemoveClick, tagTypes, field }: Props) => {
   const isMobile = useIsMobile();
-  const bgColorDefault = 'bg.surface';
+  const bgColorDefault = 'raised';
   const bgColorError = 'feedback.error.bg';
 
   const handleAddClick = React.useCallback(() => {
@@ -51,7 +51,7 @@ const PublicTagsSubmitFieldTag = ({ index, isDisabled, errors, onAddClick, onRem
         <Grid
           rowGap={ 3 }
           columnGap={ 3 }
-          templateColumns={{ base: '1fr', lg: 'repeat(4, 1fr)' }}
+          templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }}
         >
           <GridItem colSpan={{ base: 1, lg: 2 }}>
             <FormFieldText<FormFields>
@@ -80,10 +80,10 @@ const PublicTagsSubmitFieldTag = ({ index, isDisabled, errors, onAddClick, onRem
             placeholder="Text (Hex)"
             sampleDefaultBgColor={ CIRCLE_BG_COLOR_DEFAULT.textColor }
           />
-          <GridItem colSpan={{ base: 1, lg: 4 }}>
+          <GridItem colSpan={{ base: 1, lg: 2 }}>
             <PublicTagsSubmitFieldTagIcon index={ index }/>
           </GridItem>
-          <GridItem colSpan={{ base: 1, lg: 4 }}>
+          <GridItem colSpan={{ base: 1, lg: 2 }}>
             <FormFieldText<FormFields>
               name={ `tags.${ index }.tooltipDescription` }
               placeholder="Label description (max 80 characters)"

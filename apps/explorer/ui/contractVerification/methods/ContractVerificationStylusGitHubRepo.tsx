@@ -10,13 +10,16 @@ import ContractVerificationMethod from '../ContractVerificationMethod';
 import ContractVerificationFieldCommit from '../fields/ContractVerificationFieldCommit';
 import ContractVerificationFieldCompiler from '../fields/ContractVerificationFieldCompiler';
 import ContractVerificationFieldGitHubRepo from '../fields/ContractVerificationFieldGitHubRepo';
+import VerificationHeading from '../VerificationHeading';
 
 const ContractVerificationStylusGitHubRepo = ({ config }: { config: SmartContractVerificationConfig }) => {
   const [ latestCommitHash, setLatestCommitHash ] = React.useState<string | undefined>(undefined);
 
   return (
     <ContractVerificationMethod title="Contract verification via Stylus (GitHub repository) ">
+      <VerificationHeading>Compiler</VerificationHeading>
       <ContractVerificationFieldCompiler config={ config } isStylus/>
+      <VerificationHeading>Sources</VerificationHeading>
       <ContractVerificationFieldGitHubRepo onCommitHashChange={ setLatestCommitHash }/>
       <ContractVerificationFieldCommit latestCommitHash={ latestCommitHash }/>
 

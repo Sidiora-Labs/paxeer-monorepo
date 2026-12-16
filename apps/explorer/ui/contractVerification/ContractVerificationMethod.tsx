@@ -20,10 +20,9 @@ const ContractVerificationMethod = ({ title, children, disableScroll }: Props) =
 
   return (
     <section ref={ ref }>
-      <Heading level="2" mt={ 12 } mb={ 5 }>{ title }</Heading>
+      <Heading level="2" mt={ 4 } mb={ 3 } fontSize="15px" fontWeight="semibold">{ title }</Heading>
       <Grid
-        columnGap={ 7.5 }
-        rowGap={{ base: 2, lg: 5 }}
+        gap={ 3 }
         templateColumns={ verificationColumns }
       >
         { children }

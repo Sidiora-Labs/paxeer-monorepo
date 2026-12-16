@@ -23,7 +23,7 @@ interface Props {
 const PublicTagsSubmitResult = ({ data }: Props) => {
   const groupedData = React.useMemo(() => groupSubmitResult(data), [ data ]);
 
-  if (!groupedData) {
+  if (!groupedData || !data) {
     return null;
   }
 
@@ -44,8 +44,16 @@ const PublicTagsSubmitResult = ({ data }: Props) => {
         </Alert>
       ) }
 
-      <Heading level="2">Company info</Heading>
-      <Grid rowGap={ 3 } columnGap={ 6 } gridTemplateColumns="var(--chakra-sizes-44) 1fr" mt={ 6 }>
+      { hasErrors && (
+        <Alert status="error" mb={ 4 }>
+          { data.filter(item => item.error !== null).length } of { data.length } requests failed.
+        </Alert>
+      ) }
+      <Heading level="2" fontSize="15px" fontWeight="semibold">Company info</Heading>
+      <Grid rowGap={ 3 } columnGap={ 6 } gridTemplateColumns={{ base: 'minmax(0, 1fr)', md: '176px minmax(0, 1fr)' }}
+        mt={ 3 }
+        overflowWrap="anywhere"
+        css={{ '& > :nth-child(odd)': { color: 'text.muted', mb: { base: -2, md: 0 } } }}>
         <GridItem>Your name</GridItem>
         <GridItem>{ groupedData.requesterName }</GridItem>
         <GridItem>Email</GridItem>
@@ -66,7 +74,9 @@ const PublicTagsSubmitResult = ({ data }: Props) => {
         ) }
       </Grid>
 
-      <Heading level="2" mt={ 8 } mb={ 5 }>Public tags/labels</Heading>
+      <Heading level="2" fontSize="15px" fontWeight="semibold" mt={ 4 } mb={ 3 } borderTopWidth="1px" borderColor="hairline" pt={ 4 }>
+        Public tags/labels
+      </Heading>
       { hasErrors ? <PublicTagsSubmitResultWithErrors data={ groupedData }/> : <PublicTagsSubmitResultSuccess data={ groupedData }/> }
 
       <Flex flexDir={{ base: 'column', lg: 'row' }} columnGap={ 6 } mt={ 8 } rowGap={ 3 }>

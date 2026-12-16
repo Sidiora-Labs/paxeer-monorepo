@@ -16,54 +16,54 @@ export const TABLE_COLUMNS: Array<TxTableColumn> = [
   {
     id: 'tx_hash',
     name: 'Tx hash',
-    width: 'var(--chakra-spacing-44)',
-  },
-  {
-    id: 'type',
-    name: 'Type',
-    width: 'var(--chakra-spacing-40)',
-  },
-  {
-    id: 'method',
-    name: 'Method',
-    width: 'var(--chakra-spacing-40)',
+    width: '136px',
   },
   {
     id: 'age',
     name: 'Age',
-    width: 'var(--chakra-spacing-48)',
+    width: '152px',
+  },
+  {
+    id: 'method',
+    name: 'Method',
+    width: '128px',
+  },
+  {
+    id: 'type',
+    name: 'Type',
+    width: '144px',
   },
   {
     id: 'from',
     name: 'From',
-    width: 'var(--chakra-spacing-40)',
+    width: '150px',
   },
   {
     id: 'or_and',
     name: '',
-    width: 'var(--chakra-spacing-16)',
+    width: '80px',
   },
   {
     id: 'to',
     name: 'To',
-    width: 'var(--chakra-spacing-40)',
+    width: '150px',
   },
   {
     id: 'amount',
     name: 'Amount',
     isNumeric: true,
-    width: 'var(--chakra-spacing-37\\.5)',
+    width: '128px',
   },
   {
     id: 'asset',
     name: 'Asset',
-    width: 'var(--chakra-spacing-30)',
+    width: '100px',
   },
   {
     id: 'fee',
     name: 'Fee',
     isNumeric: true,
-    width: 'var(--chakra-spacing-30)',
+    width: '110px',
   },
 ] as const;
 

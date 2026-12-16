@@ -14,7 +14,7 @@ import { Skeleton } from 'toolkit/chakra/skeleton';
 import { downloadBlob } from 'toolkit/utils/file';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import RawDataSnippet from 'ui/shared/RawDataSnippet';
-import * as DetailedInfo from 'ui/tx/ActivityDetails';
+import { DetailGroup, DetailRow } from 'ui/shared/scan';
 
 import BlobDataImage from './BlobDataImage';
 
@@ -115,14 +115,8 @@ const BlobData = ({ data, isLoading, hash }: Props) => {
   })();
 
   return (
-    <>
-      <DetailedInfo.ItemLabel
-        hint="Blob data"
-        isLoading={ isLoading }
-      >
-        Blob data
-      </DetailedInfo.ItemLabel>
-      <DetailedInfo.ItemValue flexWrap="wrap">
+    <DetailGroup>
+      <DetailRow label="Blob data" help="Blob data">
         <Flex alignItems="center" flexWrap="wrap" gap={ 2 } w="100%" mb={{ base: 1, lg: 3 }} mt={{ base: 1, lg: 0 }}>
           <Select
             flexShrink={ 0 }
@@ -148,8 +142,8 @@ const BlobData = ({ data, isLoading, hash }: Props) => {
           <CopyToClipboard text={ data } isLoading={ isLoading }/>
         </Flex>
         { content }
-      </DetailedInfo.ItemValue>
-    </>
+      </DetailRow>
+    </DetailGroup>
   );
 };
 
