@@ -88,14 +88,14 @@ func requireMergeUpgradeRestoredCalls(t *testing.T, a *App, ctx sdk.Context, bel
 		common.HexToAddress("0x1018"): {"getFeeDenom", []interface{}{owner}, []interface{}{a.EvmKeeper.GetAccountFeeDenom(ctx, owner)}},
 		common.HexToAddress("0x1019"): {"threshold", nil, []interface{}{a.XWebKeeper.Threshold(ctx)}},
 	}
-	// Full genesis enables the v6.12.0 contracts for ordinary execution. With
-	// only v6.9 recorded as done, tracing selects the historical versions at
-	// the exchange and launchpad addresses. Exercise both selected ABIs.
+	// Tracing still selects the historical launchpad. Both paths serve
+	// perps V1 at initialized genesis and the exchange below a recorded fork.
 	if ctx.IsTracing() {
 		launchpad := cases[common.HexToAddress("0x1017")]
 		launchpad.method = "getMarketCount"
 		cases[common.HexToAddress("0x1017")] = launchpad
-	} else {
+	}
+	if a.UpgradeKeeper.GetDoneHeight(ctx, V6120Upgrade) <= ctx.BlockHeight() {
 		exchange := cases[common.HexToAddress("0x1015")]
 		exchange.method = "totalMarkets"
 		exchange.args = nil

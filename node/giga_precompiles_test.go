@@ -31,12 +31,13 @@ func TestGigaCustomPrecompilesSwitchAtHeight(t *testing.T) {
 				}
 				if height < gigaLatePrecompileHeight {
 					if !mergedGenesis && height < 10 {
-						// Every latest contract carries the future merge version;
-						// only the historical fail-fast set remains below it.
+						// The initialized V1 venue is resolved independently of
+						// the future merge and must fall back to ordinary execution.
 						want = make(map[common.Address]vm.PrecompiledContract)
 						for _, addr := range gigaprecompiles.FailFastPrecompileAddresses {
 							want[addr] = gigaprecompiles.FailFastSingleton
 						}
+						want[v6120TestExchange] = gigaprecompiles.FailFastSingleton
 					} else if mergedGenesis {
 						// Fresh genesis activates table entries through their
 						// module versions, including absence of uninitialised modules.
