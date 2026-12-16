@@ -1,7 +1,274 @@
-import { SECURITY_MESSAGES } from './security-messages';
+import { ENTRY_MESSAGES, SECURITY_MESSAGES } from './security-messages';
 import type { MessageCatalog } from './messages';
+import type { Locale } from './index';
+
+export interface PriceAlertMessages {
+  title: string;
+  description: string;
+  token: string;
+  direction: string;
+  above: string;
+  below: string;
+  threshold: string;
+  add: string;
+  remove: string;
+  on: string;
+  off: string;
+  load: string;
+  enablePush: string;
+  empty: string;
+  noTokens: string;
+  noPrice: string;
+  invalid: string;
+  failed: string;
+  saved: string;
+  noticeAbove: string;
+  noticeBelow: string;
+}
+
+export const PRICE_ALERT_MESSAGES: Record<Locale, PriceAlertMessages> = {
+  en: {
+    title: 'Price alerts',
+    description: 'USD thresholds. One push per crossing, at least 15 minutes apart.',
+    token: 'Held token',
+    direction: 'Notify when the price moves',
+    above: 'Above',
+    below: 'Below',
+    threshold: 'Price in USD',
+    add: 'Add alert',
+    remove: 'Delete alert',
+    on: 'On',
+    off: 'Off',
+    load: 'Load alerts',
+    enablePush: 'Enable push notifications and connect the owning account to manage alerts.',
+    empty: 'No price alerts yet.',
+    noTokens: 'No held tokens available.',
+    noPrice: 'No market price available. This alert waits for price data.',
+    invalid: 'Choose a held token and enter a positive price.',
+    failed: 'Could not load or save alerts. Try again.',
+    saved: 'Price alerts saved',
+    noticeAbove: '{symbol} rose above {threshold} USD. Current price: {price} USD.',
+    noticeBelow: '{symbol} fell below {threshold} USD. Current price: {price} USD.',
+  },
+  es: {
+    title: 'Alertas de precio',
+    description:
+      'Umbrales en USD. Una notificación por cruce, con al menos 15 minutos entre ellas.',
+    token: 'Token en cartera',
+    direction: 'Avisar cuando el precio pase',
+    above: 'Por encima',
+    below: 'Por debajo',
+    threshold: 'Precio en USD',
+    add: 'Añadir alerta',
+    remove: 'Eliminar alerta',
+    on: 'Activada',
+    off: 'Desactivada',
+    load: 'Cargar alertas',
+    enablePush:
+      'Activa las notificaciones y conecta la cuenta propietaria para gestionar las alertas.',
+    empty: 'Aún no hay alertas de precio.',
+    noTokens: 'No hay tokens en cartera disponibles.',
+    noPrice: 'No hay precio de mercado. Esta alerta espera datos de precio.',
+    invalid: 'Elige un token en cartera e introduce un precio positivo.',
+    failed: 'No se pudieron cargar o guardar las alertas. Inténtalo de nuevo.',
+    saved: 'Alertas de precio guardadas',
+    noticeAbove: '{symbol} superó {threshold} USD. Precio actual: {price} USD.',
+    noticeBelow: '{symbol} bajó de {threshold} USD. Precio actual: {price} USD.',
+  },
+  fr: {
+    title: 'Alertes de prix',
+    description:
+      'Seuils en USD. Une notification par franchissement, espacée d’au moins 15 minutes.',
+    token: 'Jeton détenu',
+    direction: 'Avertir quand le prix passe',
+    above: 'Au-dessus',
+    below: 'En dessous',
+    threshold: 'Prix en USD',
+    add: 'Ajouter une alerte',
+    remove: 'Supprimer l’alerte',
+    on: 'Activée',
+    off: 'Désactivée',
+    load: 'Charger les alertes',
+    enablePush:
+      'Activez les notifications et connectez le compte propriétaire pour gérer les alertes.',
+    empty: 'Aucune alerte de prix.',
+    noTokens: 'Aucun jeton détenu disponible.',
+    noPrice: 'Prix du marché indisponible. Cette alerte attend des données de prix.',
+    invalid: 'Choisissez un jeton détenu et saisissez un prix positif.',
+    failed: 'Impossible de charger ou d’enregistrer les alertes. Réessayez.',
+    saved: 'Alertes de prix enregistrées',
+    noticeAbove: '{symbol} a dépassé {threshold} USD. Prix actuel : {price} USD.',
+    noticeBelow: '{symbol} est passé sous {threshold} USD. Prix actuel : {price} USD.',
+  },
+  de: {
+    title: 'Preisalarme',
+    description:
+      'Schwellen in USD. Eine Mitteilung pro Überschreitung, mindestens 15 Minuten Abstand.',
+    token: 'Gehaltener Token',
+    direction: 'Benachrichtigen, wenn der Preis liegt',
+    above: 'Über',
+    below: 'Unter',
+    threshold: 'Preis in USD',
+    add: 'Alarm hinzufügen',
+    remove: 'Alarm löschen',
+    on: 'Ein',
+    off: 'Aus',
+    load: 'Alarme laden',
+    enablePush:
+      'Aktiviere Push-Mitteilungen und verbinde das zugehörige Konto, um Alarme zu verwalten.',
+    empty: 'Noch keine Preisalarme.',
+    noTokens: 'Keine gehaltenen Token verfügbar.',
+    noPrice: 'Kein Marktpreis verfügbar. Dieser Alarm wartet auf Preisdaten.',
+    invalid: 'Wähle einen gehaltenen Token und gib einen positiven Preis ein.',
+    failed: 'Alarme konnten nicht geladen oder gespeichert werden. Versuche es erneut.',
+    saved: 'Preisalarme gespeichert',
+    noticeAbove: '{symbol} ist über {threshold} USD gestiegen. Aktueller Preis: {price} USD.',
+    noticeBelow: '{symbol} ist unter {threshold} USD gefallen. Aktueller Preis: {price} USD.',
+  },
+  pt: {
+    title: 'Alertas de preço',
+    description:
+      'Limites em USD. Uma notificação por cruzamento, com pelo menos 15 minutos de intervalo.',
+    token: 'Token na carteira',
+    direction: 'Notificar quando o preço passar',
+    above: 'Acima',
+    below: 'Abaixo',
+    threshold: 'Preço em USD',
+    add: 'Adicionar alerta',
+    remove: 'Excluir alerta',
+    on: 'Ativado',
+    off: 'Desativado',
+    load: 'Carregar alertas',
+    enablePush: 'Ative as notificações e conecte a conta proprietária para gerenciar alertas.',
+    empty: 'Ainda não há alertas de preço.',
+    noTokens: 'Nenhum token na carteira disponível.',
+    noPrice: 'Preço de mercado indisponível. Este alerta aguarda dados de preço.',
+    invalid: 'Escolha um token na carteira e insira um preço positivo.',
+    failed: 'Não foi possível carregar ou salvar os alertas. Tente novamente.',
+    saved: 'Alertas de preço salvos',
+    noticeAbove: '{symbol} subiu acima de {threshold} USD. Preço atual: {price} USD.',
+    noticeBelow: '{symbol} caiu abaixo de {threshold} USD. Preço atual: {price} USD.',
+  },
+  ar: {
+    title: 'تنبيهات الأسعار',
+    description: 'حدود بالدولار الأمريكي. إشعار واحد لكل عبور بفاصل لا يقل عن 15 دقيقة.',
+    token: 'الرمز المملوك',
+    direction: 'إشعاري عندما يصبح السعر',
+    above: 'أعلى من',
+    below: 'أقل من',
+    threshold: 'السعر بالدولار الأمريكي',
+    add: 'إضافة تنبيه',
+    remove: 'حذف التنبيه',
+    on: 'مفعّل',
+    off: 'متوقف',
+    load: 'تحميل التنبيهات',
+    enablePush: 'فعّل الإشعارات واربط الحساب المالك لإدارة التنبيهات.',
+    empty: 'لا توجد تنبيهات أسعار بعد.',
+    noTokens: 'لا توجد رموز مملوكة متاحة.',
+    noPrice: 'سعر السوق غير متاح. ينتظر هذا التنبيه بيانات السعر.',
+    invalid: 'اختر رمزًا مملوكًا وأدخل سعرًا موجبًا.',
+    failed: 'تعذر تحميل التنبيهات أو حفظها. حاول مجددًا.',
+    saved: 'تم حفظ تنبيهات الأسعار',
+    noticeAbove: 'ارتفع {symbol} فوق {threshold} دولار أمريكي. السعر الحالي: {price} دولار أمريكي.',
+    noticeBelow: 'انخفض {symbol} دون {threshold} دولار أمريكي. السعر الحالي: {price} دولار أمريكي.',
+  },
+  it: {
+    title: 'Avvisi di prezzo',
+    description:
+      'Soglie in USD. Una notifica per attraversamento, ad almeno 15 minuti di distanza.',
+    token: 'Token posseduto',
+    direction: 'Avvisa quando il prezzo passa',
+    above: 'Sopra',
+    below: 'Sotto',
+    threshold: 'Prezzo in USD',
+    add: 'Aggiungi avviso',
+    remove: 'Elimina avviso',
+    on: 'Attivo',
+    off: 'Disattivo',
+    load: 'Carica avvisi',
+    enablePush: 'Attiva le notifiche e collega il conto proprietario per gestire gli avvisi.',
+    empty: 'Nessun avviso di prezzo.',
+    noTokens: 'Nessun token posseduto disponibile.',
+    noPrice: 'Prezzo di mercato non disponibile. Questo avviso attende dati sul prezzo.',
+    invalid: 'Scegli un token posseduto e inserisci un prezzo positivo.',
+    failed: 'Impossibile caricare o salvare gli avvisi. Riprova.',
+    saved: 'Avvisi di prezzo salvati',
+    noticeAbove: '{symbol} è salito sopra {threshold} USD. Prezzo attuale: {price} USD.',
+    noticeBelow: '{symbol} è sceso sotto {threshold} USD. Prezzo attuale: {price} USD.',
+  },
+  hi: {
+    title: 'मूल्य अलर्ट',
+    description: 'सीमाएँ USD में। सीमा पार होने पर एक सूचना, कम से कम 15 मिनट के अंतर पर।',
+    token: 'आपके पास मौजूद टोकन',
+    direction: 'मूल्य होने पर सूचित करें',
+    above: 'से ऊपर',
+    below: 'से नीचे',
+    threshold: 'USD में मूल्य',
+    add: 'अलर्ट जोड़ें',
+    remove: 'अलर्ट हटाएँ',
+    on: 'चालू',
+    off: 'बंद',
+    load: 'अलर्ट लोड करें',
+    enablePush: 'अलर्ट प्रबंधित करने के लिए पुश सूचनाएँ चालू करें और मालिक का खाता जोड़ें।',
+    empty: 'अभी कोई मूल्य अलर्ट नहीं है।',
+    noTokens: 'कोई धारित टोकन उपलब्ध नहीं है।',
+    noPrice: 'बाज़ार मूल्य उपलब्ध नहीं है। यह अलर्ट मूल्य डेटा की प्रतीक्षा कर रहा है।',
+    invalid: 'अपने पास मौजूद टोकन चुनें और धनात्मक मूल्य दर्ज करें।',
+    failed: 'अलर्ट लोड या सहेजे नहीं जा सके। फिर कोशिश करें।',
+    saved: 'मूल्य अलर्ट सहेजे गए',
+    noticeAbove: '{symbol} का मूल्य {threshold} USD से ऊपर गया। वर्तमान मूल्य: {price} USD।',
+    noticeBelow: '{symbol} का मूल्य {threshold} USD से नीचे गया। वर्तमान मूल्य: {price} USD।',
+  },
+  ja: {
+    title: '価格アラート',
+    description: '基準はUSDです。しきい値を越えるたびに1回、15分以上の間隔で通知します。',
+    token: '保有トークン',
+    direction: '価格の通知条件',
+    above: '上回る',
+    below: '下回る',
+    threshold: '価格（USD）',
+    add: 'アラートを追加',
+    remove: 'アラートを削除',
+    on: 'オン',
+    off: 'オフ',
+    load: 'アラートを読み込む',
+    enablePush: 'プッシュ通知を有効にし、所有者のアカウントを接続してアラートを管理してください。',
+    empty: '価格アラートはまだありません。',
+    noTokens: '利用できる保有トークンがありません。',
+    noPrice: '市場価格を取得できません。このアラートは価格データを待っています。',
+    invalid: '保有トークンを選び、正の価格を入力してください。',
+    failed: 'アラートを読み込みまたは保存できませんでした。再試行してください。',
+    saved: '価格アラートを保存しました',
+    noticeAbove: '{symbol}が{threshold} USDを上回りました。現在の価格：{price} USD。',
+    noticeBelow: '{symbol}が{threshold} USDを下回りました。現在の価格：{price} USD。',
+  },
+  ko: {
+    title: '가격 알림',
+    description: '기준은 USD입니다. 기준을 넘을 때마다 한 번, 최소 15분 간격으로 알립니다.',
+    token: '보유 토큰',
+    direction: '가격 알림 조건',
+    above: '초과',
+    below: '미만',
+    threshold: '가격 (USD)',
+    add: '알림 추가',
+    remove: '알림 삭제',
+    on: '켜짐',
+    off: '꺼짐',
+    load: '알림 불러오기',
+    enablePush: '푸시 알림을 켜고 소유 계정을 연결하여 알림을 관리하세요.',
+    empty: '아직 가격 알림이 없습니다.',
+    noTokens: '사용 가능한 보유 토큰이 없습니다.',
+    noPrice: '시장 가격을 사용할 수 없습니다. 이 알림은 가격 데이터를 기다립니다.',
+    invalid: '보유 토큰을 선택하고 양수 가격을 입력하세요.',
+    failed: '알림을 불러오거나 저장하지 못했습니다. 다시 시도하세요.',
+    saved: '가격 알림이 저장되었습니다',
+    noticeAbove: '{symbol} 가격이 {threshold} USD를 넘었습니다. 현재 가격: {price} USD.',
+    noticeBelow: '{symbol} 가격이 {threshold} USD 아래로 내려갔습니다. 현재 가격: {price} USD.',
+  },
+};
 
 export const it: MessageCatalog = {
+  entry: ENTRY_MESSAGES.it,
   security: SECURITY_MESSAGES.it,
   common: {
     ok: 'Va bene',
@@ -883,6 +1150,7 @@ export const it: MessageCatalog = {
 };
 
 export const hi: MessageCatalog = {
+  entry: ENTRY_MESSAGES.hi,
   security: SECURITY_MESSAGES.hi,
   common: {
     ok: 'ठीक है',
@@ -1736,6 +2004,7 @@ export const hi: MessageCatalog = {
 };
 
 export const ja: MessageCatalog = {
+  entry: ENTRY_MESSAGES.ja,
   security: SECURITY_MESSAGES.ja,
   common: {
     ok: 'OK',
@@ -2608,6 +2877,7 @@ export const ja: MessageCatalog = {
 };
 
 export const ko: MessageCatalog = {
+  entry: ENTRY_MESSAGES.ko,
   security: SECURITY_MESSAGES.ko,
   common: {
     ok: '알았어',

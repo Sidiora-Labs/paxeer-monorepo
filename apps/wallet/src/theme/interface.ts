@@ -20,16 +20,18 @@ export const INTERFACE_POINTER_ATTRIBUTE = 'data-interface-pointer';
 export const PLATFORM_ATTRIBUTE = 'data-platform';
 export const INPUT_ATTRIBUTE = 'data-input';
 
-/** Coarse-pointer pages keep their painted interface; fine-pointer windows follow the query. */
+/** Every pointer type follows the interface query. */
 export function decideInterface(matches: boolean): Interface {
-  if (
-    typeof document !== 'undefined' &&
-    document.documentElement.getAttribute(INTERFACE_POINTER_ATTRIBUTE) === 'coarse'
-  ) {
-    const painted = readInterface();
-    if (painted !== null) return painted;
-  }
   return matches ? 'phone' : 'desktop';
+}
+
+/** Updates the live interface and notifies subscribers through the root observer. */
+export function writeInterfaceAttribute(next: Interface): void {
+  const root = document.documentElement;
+  const coarse =
+    typeof window.matchMedia === 'function' && window.matchMedia(COARSE_POINTER_QUERY).matches;
+  root.setAttribute(INTERFACE_POINTER_ATTRIBUTE, coarse ? 'coarse' : 'fine');
+  root.setAttribute(INTERFACE_ATTRIBUTE, next);
 }
 
 /** Platform signals include Android's desktop-site mode and iPadOS's desktop user agent. */

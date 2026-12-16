@@ -4,7 +4,7 @@
  * Receive sheet. With one network the root page is the address page; with more, the root lists the networks
  * and each opens its address page (`qr/:chain`). The QR code holds the plain address.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import type { ShellRoute } from '@/domains/shell';
 import {
@@ -18,7 +18,7 @@ import {
   Skeleton,
   TokenLogo,
 } from '@/components/ui';
-import { TYPE, shortForm } from '@/components/ui/kit-styles';
+import { TYPE } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
 import { getAvatarPath } from '@/lib/avatar';
 import type { Network } from '@/lib/networks';
@@ -77,23 +77,29 @@ export function ReceiveAddressView({
 
   const desktop = shell.interface === 'desktop';
   const [copied, setCopied] = useState(false);
-  useEffect(() => setCopied(false), [address, status]);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
+    setCopied(false);
+    return () => {
+      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+    };
+  }, [address, status]);
 
-  /* Copy confirms in place (a check and "Copied" for 1.2 s); only a refusal is told by a notice. */
+  const confirmCopy = () => {
+    if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+    setCopied(true);
+    copyTimer.current = setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
+    shell.toast({ title: t.settings.addressCopied, variant: 'success' });
+  };
   const copy = async () => {
     if (status !== 'ready' || !address) return;
-    if (await copyAddress(address)) setCopied(true);
+    if (await copyAddress(address)) confirmCopy();
     else shell.toast({ title: t.receive.copyFailed, variant: 'destructive' });
   };
   const share = async () => {
     if (status !== 'ready' || !address || typeof navigator.share !== 'function') return;
     const outcome = await shareAddress(address, t.receive.shareTitle);
-    if (outcome === 'copied') setCopied(true);
+    if (outcome === 'copied') confirmCopy();
     if (outcome === 'failed') shell.toast({ title: t.receive.copyFailed, variant: 'destructive' });
   };
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
@@ -172,8 +178,14 @@ export function ReceiveAddressView({
               className={cn('text-pax-secondary', TYPE.footnote)}
             >{`${t.receive.yourAddress} · ${network.name}`}</span>
             {address ? (
-              <span className={cn('font-mono text-pax-primary', TYPE.subhead)} title={address}>
-                {shortForm(address)}
+              <span
+                className={cn(
+                  'max-w-full select-text break-all font-mono text-pax-primary',
+                  TYPE.subhead
+                )}
+                title={address}
+              >
+                {address}
               </span>
             ) : (
               <span className={cn('text-pax-tertiary', TYPE.subhead)}>—</span>

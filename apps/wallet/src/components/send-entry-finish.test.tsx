@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, useLayoutEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
 import { mount, type Mounted } from '@/account/test/render';
 import type { FrameInfo, ShellCore } from '@/widgets/shell/context';
@@ -69,6 +69,9 @@ let portfolioReady: Promise<void> = Promise.resolve();
 let releasePortfolio: (() => void) | null = null;
 
 beforeAll(async () => {
+  vi.stubEnv('NEXT_PUBLIC_PNS_CONTROLLER', `0x${'11'.repeat(20)}`);
+  vi.stubEnv('NEXT_PUBLIC_PNS_PUBLIC_RESOLVER', `0x${'22'.repeat(20)}`);
+  vi.stubEnv('NEXT_PUBLIC_PNS_REVERSE_REGISTRAR', `0x${'33'.repeat(20)}`);
   server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', origin);
     requests.push(url.pathname);
@@ -164,6 +167,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  vi.unstubAllEnvs();
   if (originalRpcBase === undefined) delete process.env.NEXT_PUBLIC_PAXEER_RPC_URL;
   else process.env.NEXT_PUBLIC_PAXEER_RPC_URL = originalRpcBase;
   if (originalPnsBase === undefined) delete process.env.NEXT_PUBLIC_PNS_API_BASE;

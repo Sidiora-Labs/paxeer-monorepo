@@ -17,6 +17,112 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  wallet-services:
+    name: Wallet service (${{ matrix.directory }})
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-24.04' || vars.CI_LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        directory:
+          - services/wallet/connect
+          - services/wallet/browser/controller
+          - services/wallet/browser/agent
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 24.22.0
+      - name: Install pnpm
+        run: npm install --global pnpm@10.34.9
+      - name: Install service dependencies
+        working-directory: ${{ matrix.directory }}
+        run: pnpm install --ignore-workspace --frozen-lockfile
+      - name: Install PostgreSQL fixture binaries
+        if: matrix.directory == 'services/wallet/connect'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends postgresql-16
+      - name: Install browser fixture dependencies
+        if: matrix.directory == 'services/wallet/browser/controller'
+        working-directory: services/wallet/browser/agent
+        run: pnpm install --ignore-workspace --frozen-lockfile
+      - name: Install Chromium for browser fixtures
+        if: matrix.directory != 'services/wallet/connect'
+        working-directory: ${{ matrix.directory }}
+        run: pnpm exec playwright-core install --with-deps chromium
+      - name: Test connection broker with a local database
+        if: matrix.directory == 'services/wallet/connect'
+        working-directory: ${{ matrix.directory }}
+        shell: sh scripts/with-postgres.sh sh {0}
+        run: pnpm test
+      - name: Test browser service
+        if: matrix.directory != 'services/wallet/connect'
+        working-directory: ${{ matrix.directory }}
+        run: pnpm test
+
+  wallet-packages:
+    name: Wallet package (${{ matrix.directory }})
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-24.04' || vars.CI_LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        directory: [sdk/wallet-vault, sdk/wallet-core]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 24.22.0
+      - name: Install pnpm
+        run: npm install --global pnpm@10.34.9
+      - name: Install wallet package dependencies
+        working-directory: ${{ matrix.directory }}
+        run: pnpm install --ignore-workspace --frozen-lockfile
+      - name: Test wallet package
+        working-directory: ${{ matrix.directory }}
+        run: pnpm --ignore-workspace exec vitest run
+
+  wallet-android:
+    name: Wallet Android unit tests
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-24.04' || vars.CI_LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 24.22.0
+      - name: Set up Java
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK packages
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
+      - name: Install pnpm
+        run: npm install --global pnpm@10.34.9
+      - name: Install Android shell dependencies
+        working-directory: apps/wallet-android
+        run: pnpm install --ignore-workspace --frozen-lockfile
+      - name: Sync Android shell
+        working-directory: apps/wallet-android
+        run: pnpm --ignore-workspace exec cap sync android
+      - name: Test Android shell
+        working-directory: apps/wallet-android
+        run: pnpm --ignore-workspace test
+
   vitest:
     name: Vitest (${{ matrix.directory }})
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-24.04' || vars.CI_LINUX_RUNNER || 'ubuntu-24.04' }}
@@ -24,12 +130,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        directory: [apps/wallet, sdk/wallet]
+        directory: [apps/wallet, sdk/wallet, sdk/wallet-vault, sdk/wallet-core]
         include:
           - directory: apps/wallet
             command: pnpm exec vitest run
           - directory: sdk/wallet
             command: python3 ../../tools/ci/run_wallet_vitest.py
+          - directory: sdk/wallet-vault
+            command: pnpm --ignore-workspace exec vitest run
+          - directory: sdk/wallet-core
+            command: pnpm --ignore-workspace exec vitest run
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -70,6 +180,12 @@ jobs:
         if: matrix.directory == 'apps/wallet'
         working-directory: apps/wallet
         run: pnpm install --frozen-lockfile
+      - name: Install wallet vault dependencies
+        working-directory: sdk/wallet-vault
+        run: pnpm install --ignore-workspace --frozen-lockfile
+      - name: Install wallet core dependencies
+        working-directory: sdk/wallet-core
+        run: pnpm install --ignore-workspace --frozen-lockfile
       - name: Run Vitest suite
         working-directory: ${{ matrix.directory }}
         run: ${{ matrix.command }}

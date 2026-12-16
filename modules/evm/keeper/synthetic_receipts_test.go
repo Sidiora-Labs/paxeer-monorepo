@@ -37,9 +37,10 @@ func TestVenueSyntheticReceiptHash(t *testing.T) {
 	height := int64(41)
 	heightBytes := []byte{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x29}
 	want := map[keeper.SyntheticReceiptKind]string{
-		keeper.SyntheticReceiptPerps:      "perps-endblock",
-		keeper.SyntheticReceiptSpot:       "spot-endblock",
-		keeper.SyntheticReceiptActivation: "v6120-activation",
+		keeper.SyntheticReceiptPerps:              "perps-endblock",
+		keeper.SyntheticReceiptSpot:               "spot-endblock",
+		keeper.SyntheticReceiptActivation:         "v6120-activation",
+		keeper.SyntheticReceiptPricefeedAggregate: "pricefeed-aggregate",
 	}
 	require.Equal(t, keeper.SyntheticReceiptKind(1), keeper.SyntheticReceiptPerps)
 	require.Equal(t, keeper.SyntheticReceiptKind(2), keeper.SyntheticReceiptSpot)
@@ -60,7 +61,7 @@ func TestVenueSyntheticReceiptHash(t *testing.T) {
 		require.False(t, ok)
 	}
 	require.Equal(t, common.Hash{}, keeper.SyntheticReceiptHash(0, height))
-	require.Equal(t, common.Hash{}, keeper.SyntheticReceiptHash(4, height))
+	require.Equal(t, common.Hash{}, keeper.SyntheticReceiptHash(5, height))
 	_, ok := keeper.SyntheticReceiptKindOf(common.Hash{}, height)
 	require.False(t, ok)
 
@@ -72,7 +73,11 @@ func TestVenueSyntheticReceiptHash(t *testing.T) {
 	for kind := range want {
 		sctx := keeper.SyntheticReceiptContext(ctx, kind)
 		require.Equal(t, [32]byte(keeper.SyntheticReceiptHash(kind, height)), sctx.TxSum())
-		require.Equal(t, int(math.MaxUint32-3+uint32(kind)), sctx.TxIndex())
+		expected := uint32(math.MaxUint32 - 3 + uint32(kind))
+		if kind == keeper.SyntheticReceiptPricefeedAggregate {
+			expected = math.MaxUint32 - 4
+		}
+		require.Equal(t, int(expected), sctx.TxIndex())
 		require.Equal(t, 0, ctx.TxIndex())
 	}
 }
@@ -172,9 +177,10 @@ func TestVenueSyntheticReceiptIndex(t *testing.T) {
 		require.Equal(t, uint32(i), waitReceipt(h).TransactionIndex) //nolint:gosec
 	}
 	wantIndex := map[keeper.SyntheticReceiptKind]uint32{
-		keeper.SyntheticReceiptPerps:      3,
-		keeper.SyntheticReceiptSpot:       4,
-		keeper.SyntheticReceiptActivation: 5,
+		keeper.SyntheticReceiptPerps:              3,
+		keeper.SyntheticReceiptSpot:               4,
+		keeper.SyntheticReceiptActivation:         5,
+		keeper.SyntheticReceiptPricefeedAggregate: 6,
 	}
 	for _, kind := range keeper.SyntheticReceiptKinds {
 		hash := keeper.SyntheticReceiptHash(kind, height)

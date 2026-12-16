@@ -161,7 +161,17 @@ function settings_developer_search_matches_visible_controls() {
       ).toEqual(developerMode ? [id] : []);
     }
   }
-  for (const query of ['passkey', 'remove wallet', 'add network', 'developer mode']) {
+  for (const [query, id] of [
+    ['passkey', 'passkey'],
+    ['remove wallet', 'remove-wallet'],
+  ]) {
+    expect(
+      searchSettings(query, { mode: 'local', developerMode: true, hasPage: everyPage }).map(
+        (entry) => entry.id
+      )
+    ).toEqual([id]);
+  }
+  for (const query of ['add network', 'developer mode']) {
     expect(
       searchSettings(query, { mode: 'local', developerMode: true, hasPage: everyPage })
     ).toEqual([]);

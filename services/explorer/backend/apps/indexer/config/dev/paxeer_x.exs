@@ -39,3 +39,10 @@ config :indexer,
       fallback_url: ConfigHelper.parse_url_env_var("ETHEREUM_JSONRPC_FALLBACK_WS_URL")
     ]
   ]
+
+config :indexer, Indexer.Fetcher.PaxeerX.PoolEvents,
+  manager: System.get_env("EVOSWAP_POOL_MANAGER"),
+  start_block: 0,
+  batch_size: 100,
+  interval: 5_000,
+  disabled?: false

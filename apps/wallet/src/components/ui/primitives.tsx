@@ -849,6 +849,11 @@ function useDragDismiss(onDismiss: () => void) {
   const start = useRef<{ y: number; t: number; height: number } | null>(null);
   const [offset, setOffset] = useState(0);
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    if (
+      event.target instanceof Element &&
+      event.target.closest('button, a, input, select, textarea, [role="button"], [data-ui="close"]')
+    )
+      return;
     const sheet = event.currentTarget.closest('dialog');
     start.current = { y: event.clientY, t: event.timeStamp, height: sheet?.clientHeight ?? 1 };
     event.currentTarget.setPointerCapture?.(event.pointerId);

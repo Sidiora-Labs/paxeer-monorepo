@@ -206,7 +206,9 @@ def test_wallet_runs_unfiltered_vitest_in_both_directories():
     assert "if" not in job
     assert job.get("continue-on-error", "false") == "false"
     assert job["strategy"]["fail-fast"] == "false"
-    assert job["strategy"]["matrix"]["directory"] == ["apps/wallet", "sdk/wallet"]
+    assert job["strategy"]["matrix"]["directory"] == [
+        "apps/wallet", "sdk/wallet", "sdk/wallet-vault", "sdk/wallet-core",
+    ]
     steps = job["steps"]
     test = steps[-1]
     assert test["working-directory"] == "${{ matrix.directory }}"
@@ -220,6 +222,8 @@ def test_wallet_runs_unfiltered_vitest_in_both_directories():
     assert commands_by_directory == {
         "apps/wallet": ["pnpm", "exec", "vitest", "run"],
         "sdk/wallet": ["python3", "../../tools/ci/run_wallet_vitest.py"],
+        "sdk/wallet-vault": ["pnpm", "--ignore-workspace", "exec", "vitest", "run"],
+        "sdk/wallet-core": ["pnpm", "--ignore-workspace", "exec", "vitest", "run"],
     }
     runner = (ROOT / "tools/ci/run_wallet_vitest.py").read_text()
     assert (ROOT / "tools/ci/run_wallet_vitest.py").is_file()
@@ -248,6 +252,12 @@ def test_wallet_runs_unfiltered_vitest_in_both_directories():
     assert (ROOT / "services/wallet/pnpm-workspace.yaml").is_file()
     assert steps[app_install]["working-directory"] == "apps/wallet"
     assert steps[app_install]["if"] == "matrix.directory == 'apps/wallet'"
+    for directory in ("sdk/wallet-vault", "sdk/wallet-core"):
+        install, = [step for step in steps if step.get("working-directory") == directory]
+        assert install["run"] == "pnpm install --ignore-workspace --frozen-lockfile"
+        assert "if" not in install
+        assert install.get("continue-on-error", "false") == "false"
+        assert agent_build < steps.index(install) < len(steps) - 1
     assert "npm install --global pnpm@10.34.9" in commands
     node = next(
         step

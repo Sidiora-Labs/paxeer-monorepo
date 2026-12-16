@@ -239,7 +239,9 @@ async function get_pax_opens_receive_inside_the_wallet() {
 
 function AllowanceView() {
   const selection = selectionModule.useSwapQuoteSelection(options);
-  const { requirement, retry } = selectionModule.useSwapApprovalRequirement(selection.approval);
+  const { requirement, retry, build } = selectionModule.useSwapApprovalRequirement(
+    selection.approval
+  );
   return createElement(
     'main',
     null,
@@ -251,10 +253,11 @@ function AllowanceView() {
     createElement('button', { onClick: retry }, 'Check allowance'),
     createElement('output', { 'data-quote': true }, selection.quotes.bestQuote?.amountIn ?? ''),
     createElement('output', { 'data-requirement': true }, requirement.status),
+    createElement('output', { 'data-build': true }, build?.transactions.length ?? ''),
     createElement(reviewModule.SwapApprovalDetails, { requirement, onRetry: retry }),
     createElement(
       'button',
-      { disabled: !selectionModule.canConfirmSwapApproval(requirement) },
+      { disabled: !build || !selectionModule.canConfirmSwapApproval(requirement) },
       reviewModule.swapConfirmLabel(requirement, 'Confirm Swap')
     )
   );
@@ -264,6 +267,8 @@ async function openReview() {
   await render(createElement(AllowanceView));
   await until(() => expect(host.querySelector('[data-quote]')?.textContent).toBe('1000001'));
   await act(async () => host.querySelector('button')!.click());
+  expect(Array.from(host.querySelectorAll('button')).at(-1)!.disabled).toBe(true);
+  expect(host.querySelector('[data-build]')?.textContent).toBe('');
   await until(() =>
     expect(host.querySelector('[data-requirement]')?.textContent).not.toBe('checking')
   );
@@ -273,6 +278,8 @@ async function swap_review_shows_the_exact_approval_amount_from_the_quote() {
   await openReview();
   expect(host.querySelector('[data-requirement]')?.textContent).toBe('required');
   expect(host.textContent).toContain('Approval');
+  expect(host.textContent).toContain(CONTRACTS.Router);
+  expect(host.querySelector('[data-build]')?.textContent).toBe('2');
   expect(host.textContent).toContain('Allow 1.000001 FIRST for this swap');
   const confirm = Array.from(host.querySelectorAll('button')).find(
     (item) => item.textContent === 'Approve and swap'
@@ -291,6 +298,7 @@ async function swap_review_shows_the_exact_approval_amount_from_the_quote() {
     expect(host.querySelector('[data-requirement]')?.textContent).toBe('not-required')
   );
   expect(host.querySelector('dt')).toBeNull();
+  expect(host.querySelector('[data-build]')?.textContent).toBe('1');
   expect(
     Array.from(host.querySelectorAll('button')).find((item) => item.textContent === 'Confirm Swap')!
       .disabled

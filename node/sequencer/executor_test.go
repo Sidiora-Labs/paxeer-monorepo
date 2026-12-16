@@ -140,7 +140,7 @@ func transfer(t *testing.T, from utils.TestAcct, nonce uint64, to common.Address
 	return signEVM(t, from, config.DefaultChainID, nonce, to, value)
 }
 
-func signCosmos(t *testing.T, ctx sdk.Context, h *harness, from utils.TestAcct, gas uint64, msg sdk.Msg) []byte {
+func signCosmos(t *testing.T, ctx sdk.Context, h *harness, from utils.TestAcct, gas uint64, msg sdk.Msg, fees ...sdk.Coins) []byte {
 	t.Helper()
 	acct := h.app.AccountKeeper.GetAccount(ctx, from.AccountAddress)
 	require.NotNil(t, acct)
@@ -148,7 +148,11 @@ func signCosmos(t *testing.T, ctx sdk.Context, h *harness, from utils.TestAcct, 
 	builder := tc.NewTxBuilder()
 	require.NoError(t, builder.SetMsgs(msg))
 	builder.SetGasLimit(gas)
-	builder.SetFeeAmount(sdk.NewCoins(sdk.NewCoin("uhpx", sdk.NewInt(cosmosFee))))
+	fee := sdk.NewCoins(sdk.NewCoin("uhpx", sdk.NewInt(cosmosFee)))
+	if len(fees) > 0 {
+		fee = fees[0]
+	}
+	builder.SetFeeAmount(fee)
 	mode := tc.SignModeHandler().DefaultMode()
 	require.NoError(t, builder.SetSignatures(signing.SignatureV2{
 		PubKey:   from.PrivateKey.PubKey(),

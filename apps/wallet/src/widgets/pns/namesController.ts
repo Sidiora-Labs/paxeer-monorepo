@@ -14,14 +14,23 @@ import {
   PNS_CHAIN_ID,
   PNS_TLD,
   REGISTRATION_DURATION_1Y,
-  renewName,
-  setPrimaryName,
-  setWebsite,
-  transferName,
   type PNSDetailedDomain,
   type PNSDomain,
 } from '@/lib/pns';
-import { useNameSigner } from './approval-adapter';
+import {
+  buildRenewName,
+  buildTransferName,
+  buildSetWebsite,
+  buildSetPrimaryName,
+  NameBuildStaleError,
+  type NameSingleBuild,
+} from '@/lib/pns-build';
+import {
+  useNameSigner,
+  signReviewedName,
+  nameBuildProvider,
+  type NameRegister,
+} from './approval-adapter';
 import { configuredPnsController } from './pnsRegistration';
 import { usePnsSearch } from './usePnsSearch';
 import { usePnsRegistration, type PnsRegistrationContext } from './usePnsRegistration';
@@ -53,7 +62,7 @@ export function nameInitials(name: string): string {
   return labelOf(name).replace(/-/g, '').slice(0, 2).toUpperCase() || '?';
 }
 
-export function useNamesController() {
+export function useNamesController(register?: NameRegister) {
   const { activeAccount } = useWalletState();
   const getSigner = useNameSigner();
   const { chainId, writeEpoch, isWriteCurrent } = useWallet();
@@ -64,6 +73,7 @@ export function useNamesController() {
     chainId,
     client,
     getSigner,
+    register,
     isCurrent: () =>
       !!activeAccount &&
       chainId !== null &&
@@ -122,6 +132,71 @@ export function useNamesControllerState(context: PnsRegistrationContext) {
   const detailSequence = useRef(0);
   const [actionLoading, setActionLoading] = useState('');
   const [actionError, setActionError] = useState('');
+  const [actionBuild, setActionBuild] = useState<NameSingleBuild | null>(null);
+  const [actionBuilding, setActionBuilding] = useState(false);
+  const [actionRevision, setActionRevision] = useState(0);
+  const actionSequence = useRef(0);
+  const prepareAction = useCallback(
+    async (
+      operation: 'renew' | 'transfer' | 'website' | 'primary',
+      input: string,
+      domain?: PNSDetailedDomain | null
+    ) => {
+      const sequence = ++actionSequence.current;
+      setActionBuild(null);
+      setActionBuilding(true);
+      setActionError((previous) =>
+        previous.startsWith('The name transaction changed.') ? previous : ''
+      );
+      try {
+        if (!account || !latestContext.current.isCurrent()) return;
+        const provider = nameBuildProvider(client.provider);
+        const next =
+          operation === 'renew'
+            ? await buildRenewName(provider, account, input, REGISTRATION_DURATION_1Y)
+            : operation === 'transfer' && domain
+              ? await buildTransferName(provider, account, domain, input)
+              : operation === 'website' && domain
+                ? await buildSetWebsite(provider, account, labelOf(domain.name), input)
+                : operation === 'primary'
+                  ? await buildSetPrimaryName(provider, account, input)
+                  : null;
+        if (sequence === actionSequence.current && latestContext.current.isCurrent())
+          setActionBuild(next);
+      } catch (error) {
+        if (sequence === actionSequence.current)
+          setActionError(
+            error instanceof NameBuildStaleError
+              ? 'The name transaction changed. Review it again before confirming.'
+              : nameActionError(error, operation)
+          );
+      } finally {
+        if (sequence === actionSequence.current) setActionBuilding(false);
+      }
+    },
+    [account, client]
+  );
+  const latestContext = useRef(context);
+  latestContext.current = context;
+  useEffect(() => {
+    setActionBuild(null);
+    return () => {
+      actionSequence.current++;
+    };
+  }, [account, chainId, client]);
+  const signAction = async (build: NameSingleBuild) => {
+    if (!context.isCurrent()) throw new NameBuildStaleError('account');
+    try {
+      return await signReviewedName(await getSigner(), build, context.register);
+    } catch (error) {
+      if (error instanceof NameBuildStaleError) {
+        setActionBuild(null);
+        setActionRevision((value) => value + 1);
+        if (build.operation === 'primary') await prepareAction('primary', build.inputs.fullName);
+      }
+      throw error;
+    }
+  };
   const [websiteRecord, setWebsiteRecord] = useState<{ digest: string } | null>(null);
   const [websiteError, setWebsiteError] = useState('');
   const [websiteRevision, setWebsiteRevision] = useState(0);
@@ -221,6 +296,8 @@ export function useNamesControllerState(context: PnsRegistrationContext) {
   };
 
   const canStart = () => {
+    if (registration.intent && registration.reviewing)
+      return !!registration.build && !registration.busy;
     const validated = search.validated();
     return (
       !!validated?.available &&
@@ -259,15 +336,22 @@ export function useNamesControllerState(context: PnsRegistrationContext) {
   };
 
   const handleSetPrimary = async (fullName: string): Promise<boolean> => {
+    if (actionBuild?.operation !== 'primary' || actionBuild.inputs.fullName !== fullName) {
+      await prepareAction('primary', fullName);
+      return false;
+    }
     setActionLoading('primary');
     setActionError('');
     try {
-      const signer = await getSigner();
-      await setPrimaryName(signer, fullName);
+      await signAction(actionBuild);
       await loadMyNames();
       return true;
     } catch (err: unknown) {
-      setActionError(nameActionError(err, 'primary'));
+      setActionError(
+        err instanceof NameBuildStaleError
+          ? 'The name transaction changed. Review it again before confirming.'
+          : nameActionError(err, 'primary')
+      );
       return false;
     } finally {
       setActionLoading('');
@@ -275,16 +359,20 @@ export function useNamesControllerState(context: PnsRegistrationContext) {
   };
 
   const handleRenew = async (label: string): Promise<boolean> => {
+    if (actionBuild?.operation !== 'renew' || actionBuild.inputs.label !== label) return false;
     setActionLoading('renew');
     setActionError('');
     try {
-      const signer = await getSigner();
-      await renewName(signer, label, REGISTRATION_DURATION_1Y);
+      await signAction(actionBuild);
       await openDetail(`${label}.${PNS_TLD}`);
       await loadMyNames();
       return true;
     } catch (err: unknown) {
-      setActionError(nameActionError(err, 'renew'));
+      setActionError(
+        err instanceof NameBuildStaleError
+          ? 'The name transaction changed. Review it again before confirming.'
+          : nameActionError(err, 'renew')
+      );
       return false;
     } finally {
       setActionLoading('');
@@ -298,16 +386,21 @@ export function useNamesControllerState(context: PnsRegistrationContext) {
       transferTo.toLowerCase() === detailDomain.owner?.hash.toLowerCase()
     )
       return false;
+    if (actionBuild?.operation !== 'transfer' || actionBuild.inputs.newOwner !== transferTo)
+      return false;
     setActionLoading('transfer');
     setActionError('');
     try {
-      const signer = await getSigner();
-      await transferName(signer, detailDomain, transferTo);
+      await signAction(actionBuild);
       await loadMyNames();
       setTab('mynames');
       return true;
     } catch (err: unknown) {
-      setActionError(nameActionError(err, 'transfer'));
+      setActionError(
+        err instanceof NameBuildStaleError
+          ? 'The name transaction changed. Review it again before confirming.'
+          : nameActionError(err, 'transfer')
+      );
       return false;
     } finally {
       setActionLoading('');
@@ -316,16 +409,20 @@ export function useNamesControllerState(context: PnsRegistrationContext) {
 
   const handleSetWebsite = async (websiteDigest: string): Promise<boolean> => {
     if (!detailDomain || !WEBSITE_DIGEST.test(websiteDigest)) return false;
+    if (actionBuild?.operation !== 'website' || actionBuild.inputs.digest !== websiteDigest)
+      return false;
     setActionLoading('website');
     setActionError('');
     try {
-      const label = detailDomain.name.replace(/\.pax$/, '');
-      const signer = await getSigner();
-      await setWebsite(signer, label, websiteDigest);
+      await signAction(actionBuild);
       retryWebsite();
       return true;
     } catch (error: unknown) {
-      setActionError(nameActionError(error, 'website'));
+      setActionError(
+        error instanceof NameBuildStaleError
+          ? 'The name transaction changed. Review it again before confirming.'
+          : nameActionError(error, 'website')
+      );
       return false;
     } finally {
       setActionLoading('');
@@ -372,6 +469,11 @@ export function useNamesControllerState(context: PnsRegistrationContext) {
     detailDomain,
     loadingDetail,
     detailError,
+    actionBuild,
+    actionBuilding,
+    actionRevision,
+    prepareAction,
+    clearActionBuild: () => setActionBuild(null),
     actionLoading,
     actionError,
     setActionError,

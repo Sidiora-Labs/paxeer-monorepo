@@ -5,6 +5,9 @@
  */
 
 export const SURFACE_WORDS = {
+  bridge: {
+    unavailable: 'Bridging is currently unavailable.',
+  },
   failure: {
     generic: 'This did not go through. Try again.',
     form: 'This could not be prepared. Check the fields and try again.',

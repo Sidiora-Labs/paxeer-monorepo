@@ -25,8 +25,9 @@ import {
   VAULT_ADAPTER_ID,
   SIDIORA_ADAPTER_ID,
 } from '@/lib/swap/constants';
-import { setSwapNetwork } from '@/lib/swap/network';
-import { deriveSwapTransaction, swapApproval } from '@/lib/swap/build';
+import { quoteNetwork, setSwapNetwork } from '@/lib/swap/network';
+import { buildSwap, deriveSwapTransaction, swapApproval } from '@/lib/swap/build';
+import { createReviewedRegistry } from '@paxeer/wallet-core/approval';
 import type { SwapQuote, SwapParams, SwapProtocol } from '@/lib/swap/types';
 import {
   controllerAbi,
@@ -667,7 +668,10 @@ async function call_data_that_does_not_decode_under_its_selector_is_shown_as_not
 }
 
 async function prompt_decodes_with_the_interfaces_of_the_builders() {
-  const source = readFileSync(join(__dirname, 'call-facts.ts'), 'utf8');
+  const source = readFileSync(
+    join(__dirname, '../../../../../sdk/wallet-core/src/approval/call-facts.ts'),
+    'utf8'
+  );
   expect(source).not.toMatch(/['"`]\s*function\s+\w+\s*\(/);
   expect(source).not.toMatch(/['"`]0x[\da-f]{8}['"`]/i);
   const ast = ts.createSourceFile('call-facts.ts', source, ts.ScriptTarget.Latest, true);
@@ -682,10 +686,10 @@ async function prompt_decodes_with_the_interfaces_of_the_builders() {
         bindings.elements.map((entry) => entry.name.text)
       );
   }
-  expect(imports.get('@/lib/swap/sdk')).toEqual(
+  expect(imports.get('../swap/sdk/index.js')).toEqual(
     expect.arrayContaining(['ERC20_ABI', 'PECOR_ABI', 'SIDIORA_ROUTER_ABI', 'PECOR_ROUTER_ABI'])
   );
-  expect(imports.get('@/lib/pns')).toEqual(
+  expect(imports.get('../names/index.js')).toEqual(
     expect.arrayContaining(['controllerAbi', 'resolverAbi', 'reverseRegistrarAbi', 'erc721Abi'])
   );
   function checkNode(node: ts.Node) {
@@ -866,3 +870,25 @@ test(
   prompt_decodes_with_the_interfaces_of_the_builders
 );
 test(token_transfer_keeps_its_rows.name, token_transfer_keeps_its_rows);
+
+test('a swap builder transaction is decoded and consumed once without additional reads', async () => {
+  const source = {
+    ...quote('pecor', NATIVE_PAX, TOKENS.USDC),
+    network: quoteNetwork(Date.now() + 30000),
+  };
+  const build = await buildSwap(source, params(source), ACCOUNT);
+  const tx = build.transactions[0].transaction;
+  const reads = provider.reads;
+  expect(callFacts(tx)).toMatchObject({ kind: 'swap', request: 'Swap' });
+  const registry = createReviewedRegistry();
+  registry.registerReviewed(build);
+  expect(
+    registry.takeReviewed({ account: ACCOUNT, transaction: { ...tx, value: tx.value + 1n } })
+  ).toBe(false);
+  expect(registry.takeReviewed({ account: ACCOUNT, transaction: tx })).toBe(true);
+  expect(registry.takeReviewed({ account: ACCOUNT, transaction: tx })).toBe(false);
+  registry.registerReviewed(build);
+  vi.advanceTimersByTime(30000);
+  expect(registry.takeReviewed({ account: ACCOUNT, transaction: tx })).toBe(false);
+  expect(provider.reads).toBe(reads);
+});

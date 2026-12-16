@@ -11,7 +11,7 @@ import type { EnrichedRankedToken } from '@/lib/queries/rankings';
 import { compareDiscoverRowNames, type DiscoverRow } from './discoverRows';
 
 export const DISCOVER_TOKEN_WORDING = {
-  fallback: 'Showing all tokens: rankings are not available right now',
+  fallback: 'Tokens known to the explorer. Rankings are not available right now.',
   empty: 'No tokens in this list yet',
   refresh: 'Refresh',
   refreshing: 'Refreshing',

@@ -189,6 +189,54 @@ defmodule BlockScoutWeb.API.V2.PaxeerX.FeedController do
     })
   end
 
+  operation(:rounds,
+    summary: "List aggregate rounds of a price-feed market",
+    parameters:
+      [@market_id_path_param | base_params()] ++
+        [
+          %Parameter{
+            name: :limit,
+            in: :query,
+            schema: %Schema{type: :integer, minimum: 1, maximum: 100},
+            description: "Page size, defaults to 50"
+          },
+          %Parameter{
+            name: :block_number,
+            in: :query,
+            schema: %Schema{type: :integer, minimum: 0},
+            description: "Last block"
+          },
+          %Parameter{
+            name: :log_index,
+            in: :query,
+            schema: %Schema{type: :integer, minimum: 0},
+            description: "Last log index"
+          },
+          %Parameter{
+            name: :transaction_hash,
+            in: :query,
+            schema: General.FullHash,
+            description: "Last transaction hash"
+          }
+        ],
+    responses: [
+      unprocessable_entity: JsonErrorResponse.response(),
+      ok:
+        {"Aggregate rounds", "application/json",
+         paginated_response(items: Schemas.PaxeerX.PriceRound, next_page_params_example: %{limit: 50})}
+    ]
+  )
+
+  def rounds(conn, %{market_id: market_id} = params) do
+    with {:ok, paging} <- BlockScoutWeb.API.V2.PaxeerX.PoolsController.event_paging(params) do
+      rows = Explorer.Chain.PaxeerX.Pools.list_rounds(market_id, paging)
+      page = BlockScoutWeb.API.V2.PaxeerX.PoolsController.page(rows, params, :rounds)
+      conn |> put_view(FeedView) |> render(:rounds, page)
+    else
+      {:format, _} -> BlockScoutWeb.API.V2.PaxeerX.PoolsController.invalid_cursor(conn)
+    end
+  end
+
   defp paging_options(%{block_number: block_number, index: index}) when is_integer(block_number) and is_integer(index),
     do: %{default_paging_options() | key: {block_number, index}}
 

@@ -670,6 +670,16 @@ export async function signRoutes(
       if (err instanceof NonceUnresolvedError) {
         return refuse(503, 'nonce_unresolved', nonceUnresolvedBody(err));
       }
+      if (err instanceof NonceGapError) {
+        return refuse(409, 'nonce_gap', {
+          error: 'nonce_gap',
+          expected_nonce: err.expected,
+          supplied_nonce: err.nonce,
+        });
+      }
+      if (err instanceof NonceSigningBusyError) {
+        return refuse(409, 'send_in_progress', { error: 'send_in_progress' });
+      }
       if (err instanceof NonceBelowLatestError) {
         return refuse(409, 'nonce_below_latest', {
           error: 'nonce_below_latest',
@@ -955,12 +965,13 @@ export async function signRoutes(
       const valueWei = tx.value ? BigInt(tx.value) : 0n;
       const chainId = tx.chainId ?? env.HYPERPAXEER_CHAIN_ID;
       const requestHash = sendRequestHash(headers.data['idempotency-key']);
+      const requestId = randomUUID();
       return run(
         req,
         reply,
         {
           sendTx: tx,
-          requestId: randomUUID(),
+          requestId,
           subject: userId,
           route: '/v1/wallet/send',
           kind: 'transaction',
@@ -1056,7 +1067,12 @@ export async function signRoutes(
                       /insufficient funds/i.test(outcome.error.message)
                         ? 'insufficient_funds'
                         : 'send_failed',
-                      { legacy_code: 'send_rejected' }
+                      {
+                        legacy_code: 'send_rejected',
+                        ...(!/insufficient funds/i.test(outcome.error.message)
+                          ? { request_id: requestId }
+                          : {}),
+                      }
                     )
                   : {
                       error: 'outcome_unknown',

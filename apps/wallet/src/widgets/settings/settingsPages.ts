@@ -6,6 +6,8 @@
  */
 import { createElement, type ComponentType, type ReactNode } from 'react';
 import type { MessageCatalog } from '@/lib/locale/messages';
+import type { Locale } from '@/lib/locale';
+import { CONNECTED_APPS_MESSAGES } from '@/lib/locale/connected-apps-messages';
 import { useLocale } from '@/providers/LocaleProvider';
 import { ShellPinnedActions } from '@/widgets/shell/ShellPinnedActions';
 import { useShell, useShellHeader } from '@/widgets/shell/useShell';
@@ -14,6 +16,7 @@ import { AboutPage } from './pages/AboutPage';
 import { AdvancedPage } from './pages/AdvancedPage';
 import { AppearancePage } from './pages/AppearancePage';
 import { CurrencyPage } from './pages/CurrencyPage';
+import { ConnectedAppsPage } from './pages/ConnectedAppsPage';
 import { LanguagePage } from './pages/LanguagePage';
 import { NetworkPage } from './pages/NetworkPage';
 import { NotificationsPage } from './pages/NotificationsPage';
@@ -24,17 +27,23 @@ import type { SettingsPageProps } from './pages/SettingsPageFrame';
 /** A Settings page slug: one or two lowercase segments. */
 export const SETTINGS_SLUG_RE = /^[a-z][a-z-]*(?:\/[a-z][a-z-]*)?$/;
 
-type PageComponent = ComponentType<SettingsPageProps & { pinned?: (actions: ReactNode) => ReactNode }>;
+type PageComponent = ComponentType<
+  SettingsPageProps & { pinned?: (actions: ReactNode) => ReactNode }
+>;
 
 const pinned = (actions: ReactNode) => createElement(ShellPinnedActions, null, actions);
 
-function shellPage(title: (t: MessageCatalog) => string, page: PageComponent, withPinned = false) {
+function shellPage(
+  title: (t: MessageCatalog, locale: Locale) => string,
+  page: PageComponent,
+  withPinned = false
+) {
   function SettingsShellPage() {
-    const { t } = useLocale();
+    const { t, locale } = useLocale();
     const { pushSheetPage, toast, pop } = useShell();
     // The pinned bottom area is the phone's; in a desktop dialog or pane the actions stand inline.
     const phone = useInterface() === 'phone';
-    const heading = title(t);
+    const heading = title(t, locale);
     useShellHeader({ variant: 'sheet-pushed', title: heading, largeTitle: true }, [heading]);
     return createElement(page, {
       showHeading: false,
@@ -48,6 +57,10 @@ function shellPage(title: (t: MessageCatalog) => string, page: PageComponent, wi
 }
 
 export const SETTINGS_PAGES: Record<string, ComponentType> = {
+  'connected-apps': shellPage(
+    (_t, locale) => CONNECTED_APPS_MESSAGES[locale].title,
+    ConnectedAppsPage
+  ),
   preferences: shellPage((t) => t.settings.displayPreferences, PreferencesPage),
   'preferences/currency': shellPage((t) => t.settings.currency, CurrencyPage),
   'preferences/language': shellPage((t) => t.settings.language, LanguagePage),

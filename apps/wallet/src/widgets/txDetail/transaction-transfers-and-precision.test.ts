@@ -6,7 +6,16 @@ import { act, createElement, Fragment, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ethers } from 'ethers';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vitest';
 import { initBlockscout } from '@/lib/data/client';
 import { queryKeys } from '@/lib/queries/keys';
 import { shortenAddress } from '@/lib/format';
@@ -23,7 +32,7 @@ import type { Transaction } from '@/lib/data/types/transaction';
 import './shell-route';
 import { Dialog } from '@/components/ui/overlay';
 import { useToast } from '@/components/ui';
-import { preferencesRepository } from '@/platform/storage/repositories';
+import { pendingSendRepository, preferencesRepository } from '@/platform/storage/repositories';
 import { virtualNetwork } from '@/lib/networks';
 import { explorerUrl } from '@/lib/security/navigation';
 import { formatRawTokenAmount } from '@/lib/locale/formatters';
@@ -143,6 +152,7 @@ beforeEach(() => {
   transferResponseStatus = 200;
   shell = null;
   localStorage.clear();
+  sessionStorage.clear();
   injected.authorised = false;
   tx = transaction();
   transfers = [];
@@ -440,9 +450,21 @@ async function tick(ms: number) {
   });
 }
 
+function rememberPendingSend() {
+  pendingSendRepository.write({
+    symbol: 'PAX',
+    amount: '2',
+    decimals: 18,
+    recipient: router,
+    txHash: hash,
+    timestamp: Date.now(),
+  });
+}
+
 async function tx_detail_not_found_polls_as_pending_then_displays_indexed_record() {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   transactionStatus = 404;
+  rememberPendingSend();
   await mount({ settle: false });
   await until(() => container.textContent?.includes('Pending') === true);
   expect(container.textContent).not.toContain('Couldn’t load');
@@ -515,6 +537,7 @@ async function tx_detail_long_pending_slows_polling_and_explains_status() {
 async function tx_detail_not_found_grace_expires_after_five_minutes() {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   transactionStatus = 404;
+  rememberPendingSend();
   await mount({ settle: false });
   await until(() => container.textContent?.includes('Pending') === true);
   vi.setSystemTime(Date.now() + 5 * 60_000);
@@ -644,6 +667,16 @@ async function tx_detail_virtual_chain_uses_the_queried_network_explorer() {
 }
 
 async function tx_detail_desktop_actions_stay_outside_the_scrolling_body() {
+  const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText },
+  });
+  onTestFinished(() => {
+    if (clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  });
   dialogRoute = true;
   tx.value = ethers.parseEther('2').toString();
   await mount({ route: true });
@@ -663,6 +696,7 @@ async function tx_detail_desktop_actions_stay_outside_the_scrolling_body() {
   )!;
   const toastCount = container.querySelector('[data-toast-count]')!.textContent;
   await act(async () => copy.click());
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(hash);
   expect(copy.getAttribute('aria-label')).toBe('Copied');
   expect(panel.querySelector('dd [aria-live="polite"]')?.closest('dd')).not.toBeNull();
   expect(

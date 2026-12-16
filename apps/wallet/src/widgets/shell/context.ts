@@ -80,7 +80,7 @@ export interface ShellApi {
   pop(): void;
   replace(route: RouteInput): void;
   popToRoot(): void;
-  openSheet(route: RouteInput<SheetRoute>, opts?: { page?: string }): void;
+  openSheet(route: RouteInput<SheetRoute>, opts?: { page?: string; standalone?: boolean }): void;
   pushSheetPage(page: string | RouteInput<SheetRoute>): void;
   closeSheet(opts?: { all?: boolean }): void;
   setHeader(config: HeaderConfig): void;

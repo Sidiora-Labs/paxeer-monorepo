@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, useLayoutEffect, useRef } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
 import { mount, type Mounted } from '@/account/test/render';
 import type { FrameInfo, ShellCore } from '@/widgets/shell/context';
@@ -65,6 +65,9 @@ let nativeOnly: boolean;
 let requests: string[];
 
 beforeAll(async () => {
+  vi.stubEnv('NEXT_PUBLIC_PNS_CONTROLLER', `0x${'11'.repeat(20)}`);
+  vi.stubEnv('NEXT_PUBLIC_PNS_PUBLIC_RESOLVER', `0x${'22'.repeat(20)}`);
+  vi.stubEnv('NEXT_PUBLIC_PNS_REVERSE_REGISTRAR', `0x${'33'.repeat(20)}`);
   server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', origin);
     requests.push(url.pathname);
@@ -135,12 +138,10 @@ beforeAll(async () => {
   ({ addContact, loadContacts } = await import('@/lib/contacts'));
   ({ initBlockscout } = await import('@/lib/data'));
   ({ getMessages } = await import('@/lib/locale/messages'));
-  ({ parseWalletReadRequest, walletReadResponseHeaders } = await import(
-    '@/lib/wallet-read-contract'
-  ));
-  ({ custodyChoiceRepository, preferencesRepository } = await import(
-    '@/platform/storage/repositories'
-  ));
+  ({ parseWalletReadRequest, walletReadResponseHeaders } =
+    await import('@/lib/wallet-read-contract'));
+  ({ custodyChoiceRepository, preferencesRepository } =
+    await import('@/platform/storage/repositories'));
   ({ LocaleProvider } = await import('@/providers/LocaleProvider'));
   ({ ApprovedWalletProvider } = await import('@/wallet/approval/ApprovalHost'));
   ({ TestInjectedProvider, announceInjected } = await import('@/wallet/test/injected'));
@@ -150,9 +151,8 @@ beforeAll(async () => {
   ({ registryConfig } = await import('@/widgets/shell/registerShellRoute'));
   ({ useShellCore } = await import('@/widgets/shell/useShell'));
   ({ useSendFlow } = await import('@/widgets/send/SendFlowProvider'));
-  ({ sendAmountProblem, sendMaxAmount, tokenAmountFromUsd, usdAmountFromToken } = await import(
-    '@/widgets/send/steps/AmountStep'
-  ));
+  ({ sendAmountProblem, sendMaxAmount, tokenAmountFromUsd, usdAmountFromToken } =
+    await import('@/widgets/send/steps/AmountStep'));
   ({ shortAddress } = await import('@/widgets/send/sendEntry'));
   ({ QrScanner } = await import('./QrScanner'));
   ({ applyRecipientPaste } = await import('@/widgets/send/steps/RecipientStep'));
@@ -160,6 +160,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  vi.unstubAllEnvs();
   if (originalRpcBase === undefined) delete process.env.NEXT_PUBLIC_PAXEER_RPC_URL;
   else process.env.NEXT_PUBLIC_PAXEER_RPC_URL = originalRpcBase;
   if (originalPnsBase === undefined) delete process.env.NEXT_PUBLIC_PNS_API_BASE;

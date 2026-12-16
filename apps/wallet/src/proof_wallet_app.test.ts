@@ -17,7 +17,7 @@ The hosted success/reopen case replays bytes captured from the production human
 service fixture; record-22-33-152.py regenerates that recording at implementation time.
 */
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { act, createElement as h, useState } from 'react';
@@ -37,6 +37,7 @@ import {
   type ModuleTransaction,
 } from '@paxeer/wallet';
 import { WalletProvider } from './wallet/WalletProvider';
+import { QueryProvider } from './providers/QueryProvider';
 import { AccountProvider } from './account/AccountProvider';
 import { mount, type Mounted } from './account/test/render';
 import { HistoryView } from './account/HistoryView';
@@ -95,7 +96,11 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
-  for (const view of views.splice(0)) await view.unmount();
+  try {
+    for (const view of views.splice(0)) await view.unmount();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 afterAll(async () => {
@@ -341,6 +346,10 @@ function SendConsumer({ real }: { real: PaxeerProvider }) {
 }
 
 async function wallet_app_fee_and_send_hooks_reach_real_consumers_and_refuse_unsigned_writes() {
+  // Show the sponsored panel so the signed-out wallet reaches its refusal state.
+  vi.stubEnv('NEXT_PUBLIC_PAXEER_WALLET_API', url);
+  vi.stubEnv('NEXT_PUBLIC_PAXEER_GAS_SPONSOR', ADDRESS);
+  vi.stubEnv('NEXT_PUBLIC_PAXEER_GAS_PAYMASTER', ASSET);
   const real = provider();
   const before = requests;
   const view = await show(
@@ -411,21 +420,23 @@ test(
 
 async function wallet_app_real_surface_consumers_require_a_connected_wallet() {
   const view = await show(
-    h(WalletProvider, {
-      config: null,
-      identity: null,
-      children: h(
-        'div',
-        null,
-        h(BridgeView, { sidRate: null }),
-        h(ExchangeView, { sidRate: null }),
-        h(LaunchpadView, { sidRate: null }),
-        h(WebDataView, {
-          sidRate: null,
-          caps: { state: 'unavailable', reason: 'consensus_unavailable' },
-          refreshCaps: () => undefined,
-        })
-      ),
+    h(QueryProvider, {
+      children: h(WalletProvider, {
+        config: null,
+        identity: null,
+        children: h(
+          'div',
+          null,
+          h(BridgeView, { sidRate: null }),
+          h(ExchangeView, { sidRate: null }),
+          h(LaunchpadView, { sidRate: null }),
+          h(WebDataView, {
+            sidRate: null,
+            caps: { state: 'unavailable', reason: 'consensus_unavailable' },
+            refreshCaps: () => undefined,
+          })
+        ),
+      }),
     })
   );
   expect(view.all('[data-role="not-connected"]').map((node) => node.textContent)).toEqual([
@@ -435,6 +446,8 @@ async function wallet_app_real_surface_consumers_require_a_connected_wallet() {
     'Connect a wallet to use Web data',
   ]);
   expect(view.query('[data-action="send"]')).toBeNull();
+  expect(view.query('[data-surface-form]')).toBeNull();
+  expect(view.query('[data-role="bridge-unavailable"]')).toBeNull();
   const refused = renderToStaticMarkup(
     h(DrawCaps, { caps: { state: 'refused', reason: 'The account or its evidence was refused.' } })
   );

@@ -1,14 +1,10 @@
+import { configureSwapPorts } from '@paxeer/wallet-core/swap/ports';
 import { swapRecordsStorage } from '@/platform/storage/swap-records';
 
-export type SwapStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+configureSwapPorts({
+  storage: () => {
+    return typeof window === 'undefined' ? null : swapRecordsStorage;
+  },
+});
 
-export function swapStorage(): SwapStorage {
-  if (typeof window === 'undefined') throw new Error('Durable swap storage is unavailable');
-  return swapRecordsStorage;
-}
-
-export function writeSwapRecord(storage: SwapStorage, key: string, value: unknown): void {
-  const encoded = JSON.stringify(value);
-  storage.setItem(key, encoded);
-  if (storage.getItem(key) !== encoded) throw new Error('Swap record could not be persisted');
-}
+export * from '@paxeer/wallet-core/swap/storage';

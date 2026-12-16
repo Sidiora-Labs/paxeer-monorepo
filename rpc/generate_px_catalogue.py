@@ -29,17 +29,24 @@ catalogue = {
 }
 # These methods are served by the node itself, independently of hosted discovery.
 catalogue["services"].append({
-    "id": "node_rpc", "purpose": "Committed inference market reads",
+    "id": "node_rpc", "purpose": "Committed inference, oracle and pool reads",
     "exposure": "product", "discovery_path": "/", "transport": "json-rpc",
     "authentication": "none", "version": "1",
 })
 for name in (
-    "px_getInferenceRooms", "px_getInferenceRoom", "px_getInferenceDeal",
-    "px_getInferencePeer", "px_getInferenceReceipts",
+    "px_getInferenceRooms", "px_getInferenceRoom", "px_getInferenceRoomAt", "px_getInferenceDeal",
+    "px_getInferencePeer", "px_getInferencePeerAt", "px_getInferenceReceipts",
+    "px_getOracleRound", "px_getOracleRounds", "px_getPools",
+    "px_getPool", "px_quotePool",
 ):
     catalogue["routes"].append({
         "id": "node_rpc:" + name, "service": "node_rpc", "method": name,
         "path": "/", "transport": "json-rpc", "authentication": "none",
-        "version": "1", "consumers": ["wallet", "explorer", "developer"],
+        "version": "1", "consumers": (
+            ["developer"] if name in ("px_getInferenceRoomAt", "px_getInferencePeerAt")
+            else ["wallet", "explorer", "developer"]
+        ),
     })
+for name in ("px_getOracleRound", "px_getOracleRounds", "px_getPools", "px_getPool", "px_quotePool"):
+    assert sum(route.get("method") == name for route in catalogue["routes"]) == 1, name
 (root / "rpc/px_route_catalogue.json").write_text(json.dumps(catalogue, indent=2) + "\n")

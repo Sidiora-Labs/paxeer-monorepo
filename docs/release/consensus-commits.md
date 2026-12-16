@@ -1,5 +1,20 @@
 # Consensus-changing commits for v7.0.0
 
+## Goal 2 draft ledger
+
+The additional stage-2 plan is `GOAL2_PLAN_NAME` (`v7.3.0`), separate from
+the historical `v7.0` inventory below. It is unreleased and unscheduled;
+the implementation has no assigned commit hash or activation height yet.
+
+| Revision | Consensus change | Paths | Coordinated plan |
+| --- | --- | --- | --- |
+| Pending commit | Enable V2Live and optional first-in-block aggregation from validated plan info; serve pricefeed v2 and PMM math; add PMM fast-path fallback; wire aggregate synthetic receipts | `node/upgrades_goal2.go`, `node/upgrades.go`, `node/tags`, `node/precompiles_goal2.go`, `node/giga_goal2.go`, `node/app.go`, `precompiles/setup.go`, `modules/pricefeed/abci.go` | `GOAL2_PLAN_NAME` (`v7.3.0`), height unassigned |
+
+The [draft Goal 2 notes](goal-2-release-notes.md) describe plan info and
+required release qualification. This entry schedules and releases nothing.
+
+## Historical release identity
+
 The next release is **v7.0.0**, carrying plan **v7.0** (`MergeUpgrade`).
 The release identity belongs in
 [`tools/release/version.json`](../../tools/release/version.json). This ledger

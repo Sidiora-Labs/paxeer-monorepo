@@ -1,0 +1,26 @@
+{
+  "name": "@paxeer/wallet-android",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24",
+    "pnpm": "10.34.9"
+  },
+  "scripts": {
+    "check": "node scripts/check-shell.mjs",
+    "check:live": "node scripts/check-live.mjs",
+    "sync": "cap sync android",
+    "build:debug": "cap sync android && cd android && ./gradlew --no-daemon :app:assembleDebug",
+    "test": "node scripts/check-shell.mjs && cd android && ./gradlew --no-daemon :app:testDebugUnitTest"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3",
+    "typescript": "5.9.3"
+  }
+}

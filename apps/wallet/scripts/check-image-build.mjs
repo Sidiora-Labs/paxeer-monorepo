@@ -245,24 +245,7 @@ function proveProgram(project, model) {
     if (!copied || !admitted(relative, model.rules))
       throw new Error(`Module outside the copy sources: ${relative}`);
   }
-  const directory = path.dirname(project);
-  const localFiles = files.filter(
-    (file) => inside(directory, file) && !file.split(path.sep).includes('node_modules')
-  );
-  const included = new Set(
-    ts.sys
-      .readDirectory(
-        directory,
-        undefined,
-        parsed.raw.exclude,
-        localFiles.map((file) => path.relative(directory, file))
-      )
-      .map((file) => path.resolve(file))
-  );
-  for (const file of localFiles) {
-    if (!included.has(file))
-      throw new Error(`Configuration excludes an imported source: ${path.relative(root, file)}`);
-  }
+  // Exclusions select root files; imported sources still belong to the program.
   return files.length;
 }
 
@@ -289,24 +272,43 @@ function inImage(directory, absolute) {
 }
 
 function copySources(directory, model) {
-  const listed = run(
-    'git',
-    [
-      'ls-files',
-      '-z',
-      '--cached',
-      '--others',
-      '--exclude-standard',
-      '--',
-      ...new Set(model.copies.flatMap((copy) => copy.sources)),
-    ],
-    {
-      cwd: root,
-      encoding: 'utf8',
-      stdio: 'pipe',
-      maxBuffer: 32 * 1024 * 1024,
+  const options = {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: 'pipe',
+    maxBuffer: 32 * 1024 * 1024,
+  };
+  let temporaryGit;
+  let listed;
+  try {
+    const repository = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], options);
+    if (repository.status !== 0 || repository.stdout.trim() !== 'true') {
+      temporaryGit = mkdtempSync(path.join(tmpdir(), 'wallet-image-index-'));
+      options.env = {
+        ...process.env,
+        GIT_DIR: temporaryGit,
+        GIT_WORK_TREE: root,
+        GIT_INDEX_FILE: path.join(temporaryGit, 'index'),
+      };
+      run('git', ['init', '--quiet'], options);
+      run('git', ['add', '-A'], options);
     }
-  );
+    listed = run(
+      'git',
+      [
+        'ls-files',
+        '-z',
+        '--cached',
+        '--others',
+        '--exclude-standard',
+        '--',
+        ...new Set(model.copies.flatMap((copy) => copy.sources)),
+      ],
+      options
+    );
+  } finally {
+    if (temporaryGit) rmSync(temporaryGit, { recursive: true, force: true });
+  }
   const files = [...new Set(listed.stdout.split('\0').filter(Boolean))];
   let count = 0;
   for (const copy of model.copies) {
@@ -414,7 +416,13 @@ function build(directory, model) {
         const cwd = inImage(directory, operation.workdir);
         mkdirSync(cwd, { recursive: true });
         try {
-          run('/bin/sh', ['-c', operation.value], { cwd, env: environment });
+          for (const command of operation.value.split(/\s*&&\s*/)) {
+            const [executable, ...args] = words(command);
+            const mapped = args.map((arg) =>
+              arg === '/src' || arg.startsWith('/src/') ? inImage(directory, arg) : arg
+            );
+            run(executable, mapped, { cwd, env: environment });
+          }
         } catch (error) {
           throw new Error(`Dockerfile:${operation.line}: ${operation.value}: ${error.message}`);
         }

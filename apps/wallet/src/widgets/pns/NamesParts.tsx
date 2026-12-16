@@ -13,6 +13,16 @@ export function useNamesOverlay(id: string) {
   const shell = useShell();
   const open = shell.location.overlay === id;
   const close = useRef<(() => void) | null>(null);
+  const release = useRef<(() => void) | null>(null);
+  const { hold } = shell;
+  useEffect(() => {
+    if (!open) return;
+    release.current = hold('names-form');
+    return () => {
+      release.current?.();
+      release.current = null;
+    };
+  }, [open, hold]);
   useEffect(() => {
     if (!open) close.current = null;
   }, [open]);
@@ -22,6 +32,8 @@ export function useNamesOverlay(id: string) {
   const latest = useRef(shell);
   latest.current = shell;
   const hide = useCallback(() => {
+    release.current?.();
+    release.current = null;
     const done = close.current;
     close.current = null;
     if (done) done();
@@ -42,11 +54,22 @@ export function NameAvatar({ name, size = 40 }: { name: string; size?: 32 | 40 |
 }
 
 /** Inline error box of a failed action or read: destructive container, 20 icon, what happened. */
-export function ErrorBox({ title, children, className }: { title?: string; children: ReactNode; className?: string }) {
+export function ErrorBox({
+  title,
+  children,
+  className,
+}: {
+  title?: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <div
       role="alert"
-      className={cn('flex items-start gap-3 rounded-notice bg-pax-danger-container px-gutter py-3 text-pax-danger', className)}
+      className={cn(
+        'flex items-start gap-3 rounded-notice bg-pax-danger-container px-gutter py-3 text-pax-danger',
+        className
+      )}
     >
       <AlertTriangle aria-hidden="true" className="mt-0.5 size-glyph shrink-0" />
       <div className="min-w-0">
@@ -87,7 +110,13 @@ export function SectionTitle({ children, className }: { children: ReactNode; cla
  * The closing actions of a names page: pinned above the tab bar on the phone, at the end of the form on the
  * desktop (a desktop page has no pinned area).
  */
-export function NamesActions({ children, footnote }: { children: ReactNode; footnote?: ReactNode }) {
+export function NamesActions({
+  children,
+  footnote,
+}: {
+  children: ReactNode;
+  footnote?: ReactNode;
+}) {
   const shell = useShell();
   if (shell.interface === 'desktop') {
     return (

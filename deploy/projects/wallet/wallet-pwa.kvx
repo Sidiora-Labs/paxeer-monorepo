@@ -2,7 +2,7 @@
 kind = "repo"
 dockerfile = "docker/wallet-pwa/Dockerfile"
 root = "."
-watch = ["docker/wallet-pwa/**", "apps/wallet/**", "sdk/wallet/**", "services/wallet/**", "services/agent/sdk/typescript/**"]
+watch = ["docker/wallet-pwa/**", "apps/wallet/**", "sdk/wallet/**", "sdk/wallet-vault/**", "sdk/wallet-core/**", "services/wallet/**", "services/agent/sdk/typescript/**"]
 health = "/wallet/api/health/live"
 restart = "ON_FAILURE"
 replicas = 1
@@ -12,6 +12,8 @@ order = 12
 needs = ["wallet-gateway", "gas-station"]
 
 [vars.wallet-pwa]
+NEXT_PUBLIC_PAXEER_CONNECT_API = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_CONNECT_API"
+NEXT_PUBLIC_PAXEER_BROWSER_API = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_BROWSER_API"
 PORT = "3001"
 NEXT_PUBLIC_PAXEER_WALLET_API = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_WALLET_API"
 NEXT_PUBLIC_PAXEER_RPC_URL = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_RPC_URL"
@@ -73,6 +75,10 @@ TRUSTED_EDGE_CIDRS = "env:WALLET_WALLET_PWA_TRUSTED_EDGE_CIDRS"
 VAPID_PRIVATE_KEY = "env:WALLET_WALLET_PWA_VAPID_PRIVATE_KEY"
 
 [inputs.wallet-pwa]
+# Connection broker HTTP(S) origin without credentials, path, query or fragment; empty means the feature is not offered.
+WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_CONNECT_API = "operator"
+# Remote browser HTTP(S) origin without credentials, path, query or fragment; empty means the feature is not offered.
+WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_BROWSER_API = "operator"
 # Wallet gateway public base; absolute HTTP(S) URL without credentials.
 WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_WALLET_API = "operator"
 # Paxeer JSON-RPC endpoint; absolute HTTP(S) URL for chain ID 125.

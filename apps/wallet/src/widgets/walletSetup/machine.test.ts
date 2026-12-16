@@ -16,6 +16,22 @@ function run(state: MachineState, ...events: MachineEvent[]): MachineState {
 }
 
 describe('setup step machine', () => {
+  it('add_mode_skips_the_pin_step', () => {
+    for (const flow of ['create', 'restore', 'import'] as const) {
+      let state = startMachine(flow, { passkey: true, add: true });
+      expect(state.steps).toEqual(
+        flow === 'create' ? ['phrase', 'confirm', 'done'] : ['entry', 'done']
+      );
+      expect(withPasskey(state, true)).toBe(state);
+      if (flow === 'create') state = reduce(state, { type: 'forward' });
+      expect(reduce(state, { type: 'forward' })).toBe(state);
+      state = reduce(state, { type: 'written' });
+      expect(currentStep(state)).toBe('done');
+      expect(canGoBack(state)).toBe(false);
+      expect(indicator(state)).toBeNull();
+      expect(reduce(state, { type: 'forward' }).exit).toBe('done');
+    }
+  });
   it('lists the steps of each flow, with and without passkeys', () => {
     expect(stepsFor('create', { passkey: true })).toEqual([
       'phrase',

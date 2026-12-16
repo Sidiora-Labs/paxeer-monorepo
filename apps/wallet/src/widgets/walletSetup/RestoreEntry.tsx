@@ -8,7 +8,7 @@ import { Notice } from '@/components/ui/feedback';
 import { FOCUS, FOCUS_WITHIN } from '@/components/ui/kit-styles';
 import { Button, SegmentedControl } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
-import type { SetupFailure } from './errors';
+import { localizeSetupNotice, type SetupFailure } from './errors';
 import {
   firstUnknownWord,
   phraseProblem,
@@ -20,9 +20,9 @@ import {
 } from './phraseCheck';
 import type { FrameBase } from './PhraseSteps';
 import { SetupFrame, STEP_BODY, STEP_TITLE } from './SetupFrame';
-import { WORDING as W } from './wording';
+import { useSetupWords } from './wording';
 
-function problemLine(problem: PhraseProblem): string {
+function problemLine(problem: PhraseProblem, W: ReturnType<typeof useSetupWords>): string {
   if (problem.kind === 'missing') return W.wordMissing(problem.word);
   if (problem.kind === 'unknown') return W.wordUnknown(problem.word);
   return W.phraseChecksum;
@@ -36,7 +36,7 @@ export function RestoreEntry({
   onCount,
   onWords,
   onSubmit,
-  failure,
+  failure: givenFailure,
   onUnlock,
   busy,
 }: {
@@ -51,6 +51,8 @@ export function RestoreEntry({
   onUnlock(): void;
   busy: boolean;
 }) {
+  const W = useSetupWords();
+  const failure = localizeSetupNotice(givenFailure, W);
   const fields = useRef<(HTMLInputElement | null)[]>([]);
   const [committed, setCommitted] = useState<ReadonlySet<number>>(new Set());
   const [focused, setFocused] = useState<number | null>(null);
@@ -78,9 +80,13 @@ export function RestoreEntry({
     if (placed.count !== count) onCount(placed.count);
     onWords(placed.words);
     setProblem(null);
-    setCommitted(new Set(placed.words.map((word, index) => (word ? index : -1)).filter((index) => index >= 0)));
+    setCommitted(
+      new Set(placed.words.map((word, index) => (word ? index : -1)).filter((index) => index >= 0))
+    );
     const firstEmpty = placed.words.findIndex((word) => !word);
-    window.requestAnimationFrame(() => fields.current[firstEmpty >= 0 ? firstEmpty : placed.count - 1]?.focus());
+    window.requestAnimationFrame(() =>
+      fields.current[firstEmpty >= 0 ? firstEmpty : placed.count - 1]?.focus()
+    );
   };
 
   const pasteFromClipboard = async () => {
@@ -140,14 +146,21 @@ export function RestoreEntry({
     onSubmit();
   }
 
-  const line = problem ? problemLine(problem) : unknown ? W.wordUnknown(unknown) : null;
+  const line = problem ? problemLine(problem, W) : unknown ? W.wordUnknown(unknown) : null;
 
   return (
     <SetupFrame
       {...frame}
       view="setup-restore"
       pinned={
-        <Button disabled={!filled} loading={busy} busyLabel={W.saving} onClick={submit} size="block" data-setup-main="">
+        <Button
+          disabled={!filled}
+          loading={busy}
+          busyLabel={W.saving}
+          onClick={submit}
+          size="block"
+          data-setup-main=""
+        >
           {filled ? W.restoreAction : W.restoreNeed}
         </Button>
       }
@@ -206,6 +219,7 @@ export function RestoreEntry({
                 {index + 1}
               </span>
               <input
+                dir="ltr"
                 ref={(element) => {
                   fields.current[index] = element;
                 }}
@@ -235,7 +249,11 @@ export function RestoreEntry({
         })}
       </div>
       {suggestions.length > 0 && focused !== null && (
-        <div role="group" aria-label={W.suggestions(focused + 1)} className="mt-3 flex flex-wrap gap-2">
+        <div
+          role="group"
+          aria-label={W.suggestions(focused + 1)}
+          className="mt-3 flex flex-wrap gap-2"
+        >
           {suggestions.map((word) => (
             <button
               key={word}
@@ -248,7 +266,7 @@ export function RestoreEntry({
               }}
               className={cn(
                 'inline-flex h-control-sm items-center rounded-full bg-pax-control px-3 text-subhead font-semibold text-pax-primary active:bg-pax-pressed',
-                FOCUS,
+                FOCUS
               )}
             >
               {word}

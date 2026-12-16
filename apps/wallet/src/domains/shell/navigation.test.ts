@@ -48,6 +48,8 @@ export const ROUTES: ShellRoute[] = [
   { name: 'swap-review' },
   { name: 'manage-tokens' },
   { name: 'discover-tokens' },
+  { name: 'browser' },
+  { name: 'agent-wallets' },
 ];
 
 /** Routes carrying the parameters added with the shell: `page`, `amount`, `chain`. */
@@ -108,7 +110,7 @@ describe('canonical shell navigation', () => {
       '/wallet/?screen=send&to=alice.pax',
       '/wallet/?screen=tx-detail&hash=0x1234&page=details',
       '/wallet/?screen=token-detail&page=about',
-      '/wallet/?screen=browser',
+      '/wallet/?screen=browser&screen=browser',
       '/wallet/settings?screen=settings',
       '/privacy?screen=settings',
     ]) {
@@ -229,6 +231,9 @@ describe('canonical shell navigation', () => {
     expect(parseRouteQuery({ name: 'receive', amount: '1' }).ok).toBe(false);
     expect(parseRouteQuery({ name: 'settings', page: 'Bad' }).ok).toBe(false);
     expect(parseRouteQuery({ name: 'portfolio', unknown: 'value' }).ok).toBe(false);
+    for (const url of ['http://example.com', 'https://user:pass@example.com']) {
+      expect(parseRouteQuery({ name: 'browser', url }).ok).toBe(false);
+    }
     expect(parseRouteQuery({ name: 'settings', page: 'security/pin' })).toEqual({
       ok: true,
       value: { name: 'settings', page: 'security/pin' },

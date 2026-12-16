@@ -128,7 +128,7 @@ func TestActivationUpgradeIsRegisteredBesideTheTagList(t *testing.T) {
 
 func TestMergePlanIsRegisteredBesideTheTagList(t *testing.T) {
 	require.Equal(t, "v7.0", MergeUpgrade)
-	require.Equal(t, []string{"v6.9", "v6.10", "v6.12.0", "v7.0", "v7.0-anchor-store-delete"}, knownUpgradePlans())
+	require.Equal(t, []string{"v6.9", "v6.10", "v6.12.0", "v7.0", "v7.0-anchor-store-delete", GOAL2_PLAN_NAME}, knownUpgradePlans())
 
 	tags, err := f.ReadFile("tags")
 	require.NoError(t, err)

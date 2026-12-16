@@ -1,9 +1,10 @@
 import type { SetupFlow } from './types';
 
 /** The steps of a setup flow, in order. */
-export type StepId = 'phrase' | 'confirm' | 'entry' | 'pin' | 'passkey' | 'done';
+export type StepId = 'phrase' | 'confirm' | 'entry' | 'pin' | 'passkey' | 'remove-legacy' | 'done';
 
 export interface MachineState {
+  readonly add: boolean;
   readonly flow: SetupFlow;
   readonly steps: readonly StepId[];
   readonly index: number;
@@ -26,13 +27,19 @@ export type MachineEvent =
   | { readonly type: 'restart-create' };
 
 /** The steps of `flow`; the passkey step is dropped where passkeys are not supported. */
-export function stepsFor(flow: SetupFlow, options: { passkey: boolean }): StepId[] {
+export function stepsFor(flow: SetupFlow, options: { passkey: boolean; add?: boolean }): StepId[] {
+  if (flow === 'legacy') return ['entry', 'pin', 'remove-legacy', 'done'];
   const head: StepId[] = flow === 'create' ? ['phrase', 'confirm'] : ['entry'];
+  if (options.add) return [...head, 'done'];
   return [...head, 'pin', ...(options.passkey ? (['passkey'] as const) : []), 'done'];
 }
 
-export function startMachine(flow: SetupFlow, options: { passkey: boolean }): MachineState {
+export function startMachine(
+  flow: SetupFlow,
+  options: { passkey: boolean; add?: boolean }
+): MachineState {
   return {
+    add: options.add ?? false,
     flow,
     steps: stepsFor(flow, options),
     index: 0,
@@ -60,6 +67,8 @@ export function canGoBack(state: MachineState): boolean {
 
 /** Keeps the passkey step only when it is supported (support is known after the start). */
 export function withPasskey(state: MachineState, passkey: boolean): MachineState {
+  if (state.flow === 'legacy') return state;
+  if (state.add) return state;
   const has = state.steps.includes('passkey');
   if (has === passkey) return state;
   const step = currentStep(state);
@@ -86,13 +95,27 @@ export function reduce(state: MachineState, event: MachineEvent): MachineState {
     case 'forward': {
       if (currentStep(state) === 'done') return { ...state, exit: 'done' };
       // The step after the PIN is only reached by writing the wallet.
-      if (currentStep(state) === 'pin' && !state.written) return state;
+      if (
+        !state.written &&
+        (currentStep(state) === 'pin' || (state.add && state.index === state.steps.length - 2))
+      )
+        return state;
       return { ...state, index: Math.min(state.index + 1, state.steps.length - 1) };
     }
     case 'written': {
       if (state.written) return state;
       const pin = state.steps.indexOf('pin');
-      return { ...state, written: true, prompt: null, index: pin + 1 };
+      return {
+        ...state,
+        written: true,
+        prompt: null,
+        index:
+          state.flow === 'legacy'
+            ? state.steps.indexOf('remove-legacy')
+            : state.add
+              ? state.steps.indexOf('done')
+              : pin + 1,
+      };
     }
     case 'back': {
       if (state.written) return state;

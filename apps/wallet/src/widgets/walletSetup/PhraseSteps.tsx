@@ -13,9 +13,13 @@ import { cn } from '@/lib/cn';
 import { choicesFor, isRightPick, pickPositions } from './phraseCheck';
 import { SetupFrame, STEP_BODY, STEP_TITLE, type SetupFrameProps } from './SetupFrame';
 import { useRevealTimer } from './useRevealTimer';
-import { WORDING as W } from './wording';
+import { useSetupWords } from './wording';
+import { localizeSetupNotice, type SetupNotice } from './errors';
 
-export type FrameBase = Pick<SetupFrameProps, 'host' | 'embedded' | 'onBack' | 'closes' | 'steps'>;
+export type FrameBase = Pick<
+  SetupFrameProps,
+  'host' | 'embedded' | 'onBack' | 'closes' | 'steps' | 'notice'
+>;
 
 /** How long the copy control shows its tick (the kit's copy confirmation). */
 const COPIED_MS = 1200;
@@ -35,7 +39,7 @@ function EmptyCells({ count }: { count: number }) {
           key={index}
           className="flex h-hit min-w-0 items-center gap-2 rounded-control bg-pax-control px-3"
         >
-          <span className="w-5 shrink-0 text-right text-footnote tabular-nums text-pax-tertiary">
+          <span className="w-5 shrink-0 text-end text-footnote tabular-nums text-pax-tertiary">
             {index + 1}
           </span>
           <span className="h-2 w-12 rounded-full bg-pax-separator" />
@@ -54,12 +58,12 @@ export function PhraseShown({
   onContinue,
   wroteDown,
   onWroteDown,
-  failure,
+  failure: givenFailure,
   onUnlock,
 }: {
   frame: FrameBase;
   /** The phrase could not be drawn: what happened and what to do. */
-  failure?: { title: string; body: string; unlock?: boolean } | null;
+  failure?: SetupNotice | null;
   onUnlock(): void;
   /** Null while the phrase is drawn. */
   words: readonly string[] | null;
@@ -69,6 +73,8 @@ export function PhraseShown({
   wroteDown: boolean;
   onWroteDown(value: boolean): void;
 }) {
+  const W = useSetupWords();
+  const failure = localizeSetupNotice(givenFailure, W);
   const desktop = useInterface() === 'desktop';
   const { revealed, hiddenBy, reveal, hide } = useRevealTimer();
   const [seen, setSeen] = useState(false);
@@ -203,17 +209,19 @@ export function PhraseConfirm({
   words,
   onConfirmed,
   onRestart,
+  busy = false,
 }: {
   frame: FrameBase;
   words: readonly string[] | null;
   onConfirmed(): void;
   onRestart(): void;
+  busy?: boolean;
 }) {
   useEffect(() => {
     if (words === null) onRestart();
   }, [words, onRestart]);
   return words === null ? null : (
-    <PhraseChoices frame={frame} words={words} onConfirmed={onConfirmed} />
+    <PhraseChoices frame={frame} words={words} onConfirmed={onConfirmed} busy={busy} />
   );
 }
 
@@ -221,11 +229,14 @@ function PhraseChoices({
   frame,
   words,
   onConfirmed,
+  busy,
 }: {
   frame: FrameBase;
   words: readonly string[];
   onConfirmed(): void;
+  busy: boolean;
 }) {
+  const W = useSetupWords();
   const [positions] = useState(() => pickPositions(3, words.length));
   const [choices] = useState(() =>
     positions.map((position) => choicesFor(words, position, wordlist))
@@ -249,7 +260,14 @@ function PhraseChoices({
       {...frame}
       view="setup-confirm"
       pinned={
-        <Button disabled={left > 0} onClick={onConfirmed} size="block" data-setup-main="">
+        <Button
+          disabled={left > 0}
+          loading={busy}
+          busyLabel={W.saving}
+          onClick={onConfirmed}
+          size="block"
+          data-setup-main=""
+        >
           {left > 0 ? W.confirmNeed(left) : W.continueLabel}
         </Button>
       }

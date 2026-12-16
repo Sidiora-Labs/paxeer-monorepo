@@ -245,6 +245,10 @@ export interface DiscoverApp {
   about?: string;
 }
 
+export function appLeavesWallet(app: DiscoverApp, browser: boolean): boolean {
+  return !browser && (app.target.kind === 'external' || app.target.kind === 'explorer');
+}
+
 export const DISCOVER_APPS: readonly DiscoverApp[] = [
   {
     id: 'explorer',
@@ -261,6 +265,14 @@ export const DISCOVER_APPS: readonly DiscoverApp[] = [
     art: '/wallet/pns.svg',
     target: { kind: 'names' },
     leaves: false,
+  },
+  {
+    id: 'sidiora',
+    title: 'Sidiora DEX',
+    sub: 'app.hyperpax.xyz',
+    art: '/wallet/sidiora_swap_icon.svg',
+    target: { kind: 'external', url: 'https://app.hyperpax.xyz' },
+    leaves: true,
   },
   ...SURFACE_ROUTES.map((route) => ({
     id: `surface-${route.id}`,

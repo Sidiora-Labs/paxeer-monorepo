@@ -114,6 +114,10 @@ impl Rpc {
         )
     }
 
+    /// Reads a validator observation at an explicit committed height.
+    ///
+    /// # Errors
+    /// Returns transport failures from the consensus RPC.
     pub fn query_observation(
         &self,
         market_id: u64,
@@ -169,6 +173,49 @@ impl Rpc {
             return Err(format!("tx lookup: {error}"));
         }
         result_of(answer).map(TxLookup::Found)
+    }
+
+    fn mempool_contains(&self, hash: &str) -> Result<bool, String> {
+        let mut page = 1u64;
+        let mut read = 0u64;
+        let mut total = None;
+        loop {
+            let body =
+                self.consensus("unconfirmed_txs", &json!({"page": page, "per_page": 100}))?;
+            let result = rpc_result(&body)?;
+            let page_total =
+                json_u64(result.get("total")).ok_or("unconfirmed_txs: missing total")?;
+            if total.is_some_and(|total| total != page_total) {
+                return Err("unconfirmed_txs: changing mempool; submission fate unknown".to_owned());
+            }
+            total = Some(page_total);
+            let txs = match result.get("txs") {
+                Some(Value::Array(txs)) => txs.as_slice(),
+                Some(Value::Null) => &[],
+                _ => return Err("unconfirmed_txs: missing transactions".to_owned()),
+            };
+            read = read
+                .checked_add(txs.len() as u64)
+                .ok_or("unconfirmed_txs: transaction count overflow")?;
+            if read > page_total || txs.len() > 100 || (txs.is_empty() && read < page_total) {
+                return Err(
+                    "unconfirmed_txs: incomplete mempool; submission fate unknown".to_owned(),
+                );
+            }
+            for tx in txs {
+                let bytes = STANDARD
+                    .decode(tx.as_str().ok_or("unconfirmed_txs: invalid bytes")?)
+                    .map_err(|e| e.to_string())?;
+                if hex_encode(&Sha256::digest(bytes)) == hash {
+                    return Ok(true);
+                }
+            }
+            if read == page_total {
+                break;
+            }
+            page += 1;
+        }
+        Ok(false)
     }
 
     /// `eth_call` of `data` on 0x1020 at the latest block; returns the hex answer.
@@ -398,6 +445,10 @@ pub fn parse_account(body: &str, feeder: &str) -> Result<Account, String> {
     })
 }
 
+/// Decodes an observation sequence from a query at the requested height.
+///
+/// # Errors
+/// Refuses failed queries, malformed observations and mismatched heights.
 pub fn parse_observation(body: &str, requested_height: u64) -> Result<u64, String> {
     let result = rpc_result(body)?;
     let response = result.get("response").ok_or("abci_query: no response")?;
@@ -636,6 +687,21 @@ struct Pending {
     journal: Journal,
 }
 
+impl Pending {
+    fn observations_match(&self, committed: &Journal) -> bool {
+        self.journal
+            .markets
+            .iter()
+            .filter(|(_, record)| record.activity_id == self.hash)
+            .all(|(symbol, proposed)| {
+                committed
+                    .markets
+                    .get(symbol)
+                    .is_some_and(|record| record.sequence == proposed.sequence)
+            })
+    }
+}
+
 #[derive(Debug, Default, Serialize)]
 struct Progress {
     pending: Vec<Pending>,
@@ -729,6 +795,7 @@ pub struct Sidecar {
     journal: Journal,
     progress: Progress,
     wait_for_pending: bool,
+    stream: Option<layerx_oracle_feeder::stream::StreamSource>,
 }
 
 /// Checks the registration on 0x1020 and syncs every market's next sequence
@@ -777,12 +844,17 @@ impl Sidecar {
             journal,
             progress: Progress::default(),
             wait_for_pending: false,
+            stream: None,
         }
     }
 
     #[must_use]
     pub fn pending_count(&self) -> usize {
         self.progress.pending.len()
+    }
+
+    pub fn set_stream(&mut self, stream: layerx_oracle_feeder::stream::StreamSource) {
+        self.stream = Some(stream);
     }
 
     fn read_account(&self, rpc: &Rpc) -> Result<Account, String> {
@@ -869,6 +941,46 @@ impl Sidecar {
         Ok(())
     }
 
+    fn committed_outcome(&mut self, pending: &Pending, result: &Value) -> Result<Outcome, String> {
+        #[derive(Deserialize)]
+        struct ExecutionResult {
+            #[serde(default)]
+            code: u32,
+        }
+        let hash = result
+            .get("hash")
+            .and_then(Value::as_str)
+            .ok_or("tx: no hash")?;
+        let tx = result
+            .get("tx")
+            .and_then(Value::as_str)
+            .ok_or("tx: no bytes")?;
+        if !hash.eq_ignore_ascii_case(&pending.hash) || tx != pending.tx {
+            return Err("tx lookup does not match pending transaction".to_owned());
+        }
+        let height = json_u64(result.get("height"))
+            .filter(|h| *h > 0)
+            .ok_or("tx: invalid committed height")?;
+        let execution: ExecutionResult = serde_json::from_value(
+            result
+                .get("tx_result")
+                .cloned()
+                .ok_or("tx: missing execution result")?,
+        )
+        .map_err(|e| format!("tx: invalid execution result: {e}"))?;
+        Ok(if execution.code == 0 {
+            self.journal = pending.journal.clone();
+            self.progress.confirmed_height = height;
+            self.progress.confirmed_ms = now_ms();
+            Outcome::Committed {
+                hash: pending.hash.clone(),
+                height,
+            }
+        } else {
+            Outcome::Failed
+        })
+    }
+
     /// Reconciles durable submissions with committed execution and the mempool.
     ///
     /// # Errors
@@ -881,12 +993,6 @@ impl Sidecar {
         metrics: &Mutex<Metrics>,
         dir: &Path,
     ) -> Result<ReconcileReport, String> {
-        #[derive(Deserialize)]
-        struct ExecutionResult {
-            #[serde(default)]
-            code: u32,
-        }
-
         lock(metrics).confirmed(self.progress.confirmed_height, self.progress.confirmed_ms);
         let mut committed_read = false;
         loop {
@@ -908,40 +1014,7 @@ impl Sidecar {
             );
             let mut committed_journal = None;
             let outcome = match rpc.lookup_tx(&pending.hash)? {
-                TxLookup::Found(result) => {
-                    let hash = result
-                        .get("hash")
-                        .and_then(Value::as_str)
-                        .ok_or("tx: no hash")?;
-                    let tx = result
-                        .get("tx")
-                        .and_then(Value::as_str)
-                        .ok_or("tx: no bytes")?;
-                    if !hash.eq_ignore_ascii_case(&pending.hash) || tx != pending.tx {
-                        return Err("tx lookup does not match pending transaction".to_owned());
-                    }
-                    let height = json_u64(result.get("height"))
-                        .filter(|h| *h > 0)
-                        .ok_or("tx: invalid committed height")?;
-                    let execution: ExecutionResult = serde_json::from_value(
-                        result
-                            .get("tx_result")
-                            .cloned()
-                            .ok_or("tx: missing execution result")?,
-                    )
-                    .map_err(|e| format!("tx: invalid execution result: {e}"))?;
-                    if execution.code == 0 {
-                        self.journal = pending.journal.clone();
-                        self.progress.confirmed_height = height;
-                        self.progress.confirmed_ms = now_ms();
-                        Outcome::Committed {
-                            hash: pending.hash,
-                            height,
-                        }
-                    } else {
-                        Outcome::Failed
-                    }
-                }
+                TxLookup::Found(result) => self.committed_outcome(&pending, &result)?,
                 TxLookup::NotServed => {
                     let account = self.read_account(rpc)?;
                     if account.sequence < pending.journal.next_account_sequence
@@ -959,18 +1032,7 @@ impl Sidecar {
                     committed_read = true;
                     committed_journal = Some(committed.clone());
                     if account.sequence >= pending.journal.next_account_sequence {
-                        let observations_match = pending
-                            .journal
-                            .markets
-                            .iter()
-                            .filter(|(_, record)| record.activity_id == pending.hash)
-                            .all(|(symbol, proposed)| {
-                                committed
-                                    .markets
-                                    .get(symbol)
-                                    .is_some_and(|record| record.sequence == proposed.sequence)
-                            });
-                        if observations_match {
+                        if pending.observations_match(&committed) {
                             self.journal = pending.journal.clone();
                             self.progress.confirmed_height = account.height;
                             self.progress.confirmed_ms = now_ms();
@@ -986,56 +1048,11 @@ impl Sidecar {
                     }
                 }
                 TxLookup::NotFound => {
-                    let mut page = 1u64;
-                    let mut read = 0u64;
-                    let mut total = None;
-                    loop {
-                        let body = rpc.consensus(
-                            "unconfirmed_txs",
-                            &json!({"page": page, "per_page": 100}),
-                        )?;
-                        let result = rpc_result(&body)?;
-                        let page_total = json_u64(result.get("total"))
-                            .ok_or("unconfirmed_txs: missing total")?;
-                        if total.is_some_and(|total| total != page_total) {
-                            return Err(
-                                "unconfirmed_txs: changing mempool; submission fate unknown"
-                                    .to_owned(),
-                            );
-                        }
-                        total = Some(page_total);
-                        let txs = match result.get("txs") {
-                            Some(Value::Array(txs)) => txs.as_slice(),
-                            Some(Value::Null) => &[],
-                            _ => return Err("unconfirmed_txs: missing transactions".to_owned()),
-                        };
-                        read = read
-                            .checked_add(txs.len() as u64)
-                            .ok_or("unconfirmed_txs: transaction count overflow")?;
-                        if read > page_total
-                            || txs.len() > 100
-                            || (txs.is_empty() && read < page_total)
-                        {
-                            return Err(
-                                "unconfirmed_txs: incomplete mempool; submission fate unknown"
-                                    .to_owned(),
-                            );
-                        }
-                        for tx in txs {
-                            let bytes = STANDARD
-                                .decode(tx.as_str().ok_or("unconfirmed_txs: invalid bytes")?)
-                                .map_err(|e| e.to_string())?;
-                            if hex_encode(&Sha256::digest(bytes)) == pending.hash {
-                                return Ok(ReconcileReport {
-                                    could_read: true,
-                                    fate_open: true,
-                                });
-                            }
-                        }
-                        if read == page_total {
-                            break;
-                        }
-                        page += 1;
+                    if rpc.mempool_contains(&pending.hash)? {
+                        return Ok(ReconcileReport {
+                            could_read: true,
+                            fate_open: true,
+                        });
                     }
                     if !matches!(rpc.lookup_tx(&pending.hash)?, TxLookup::NotFound) {
                         return Err(
@@ -1167,13 +1184,19 @@ impl Sidecar {
         }
     }
 
+    fn submission_account(&self, rpc: &Rpc) -> Result<Account, Outcome> {
+        let body = rpc
+            .query_account(&self.feeder)
+            .map_err(Outcome::Transport)?;
+        parse_account(&body, &self.feeder).map_err(Outcome::Refused)
+    }
+
     fn attempt(
         &mut self,
         config: &Config,
         rpc: &Rpc,
         observations: &[Observation],
-        account: &mut Option<Account>,
-        reread: bool,
+        account: &mut Option<Result<Account, Outcome>>,
         pending_index: &mut Option<usize>,
         state_dir: &Path,
     ) -> Result<Outcome, String> {
@@ -1188,17 +1211,14 @@ impl Sidecar {
                 .broadcast(&tx)
                 .map_or_else(Outcome::Transport, |body| parse_broadcast(&body)));
         }
-        let read = match *account {
-            Some(read) if !reread => read,
-            _ => match rpc.query_account(&self.feeder) {
-                Err(error) => return Ok(Outcome::Transport(error)),
-                Ok(body) => match parse_account(&body, &self.feeder) {
-                    Ok(read) => read,
-                    Err(error) => return Ok(Outcome::Refused(error)),
-                },
-            },
+        let read = match account
+            .take()
+            .unwrap_or_else(|| self.submission_account(rpc))
+        {
+            Ok(read) => read,
+            Err(outcome) => return Ok(outcome),
         };
-        *account = Some(read);
+        *account = Some(Ok(read));
         let submission = self.next_submission(config, read, observations.to_vec());
         let tx = match encode_tx(&self.secret, &submission) {
             Ok(tx) => tx,
@@ -1224,6 +1244,37 @@ impl Sidecar {
             .map_or_else(Outcome::Transport, |body| parse_broadcast(&body)))
     }
 
+    fn report_submission(
+        &self,
+        outcome: &Outcome,
+        pending_index: Option<usize>,
+        metrics: &Mutex<Metrics>,
+        target_height: u64,
+        observation_count: usize,
+    ) -> Result<(), String> {
+        match outcome {
+            Outcome::Submitted { hash } => {
+                if let Some(pending) =
+                    pending_index.and_then(|index| self.progress.pending.get(index))
+                {
+                    if !hash.eq_ignore_ascii_case(&pending.hash) {
+                        return Err("broadcast hash does not match signed transaction".to_owned());
+                    }
+                    lock(metrics).pending(
+                        &pending.hash,
+                        pending.proposed_height,
+                        self.progress.pending.len(),
+                    );
+                }
+                eprintln!(
+                        "price-sidecar: submitted {hash}, {observation_count} observations, proposed target height {target_height}"
+                    );
+            }
+            other => eprintln!("price-sidecar: submission {}: {other:?}", other.label()),
+        }
+        Ok(())
+    }
+
     /// Submits observations with the current account and market sequences.
     ///
     /// # Errors
@@ -1237,12 +1288,23 @@ impl Sidecar {
         metrics: &Mutex<Metrics>,
         state_dir: &Path,
     ) -> Result<(), String> {
+        self.submit_with_account(config, rpc, observations, metrics, state_dir, None)
+    }
+
+    fn submit_with_account(
+        &mut self,
+        config: &Config,
+        rpc: &Rpc,
+        observations: &[Observation],
+        metrics: &Mutex<Metrics>,
+        state_dir: &Path,
+        mut account: Option<Result<Account, Outcome>>,
+    ) -> Result<(), String> {
         if self.wait_for_pending && !self.progress.pending.is_empty() {
             return Ok(());
         }
         let mut observations = observations.to_vec();
         let mut plan = RetryPlan::new(config.retry_backoff_ms, config.retry_max_attempts);
-        let mut account = None;
         let mut pending_index: Option<usize> = None;
         let mut last = None;
         while let Some(attempt) = plan.next(last.as_ref()) {
@@ -1276,14 +1338,18 @@ impl Sidecar {
                 rpc,
                 &observations,
                 &mut account,
-                attempt.reread,
                 &mut pending_index,
                 state_dir,
             )?;
             let target_height = pending_index
                 .and_then(|index| self.progress.pending.get(index))
                 .map_or_else(
-                    || account.map_or(0, |read| read.height.saturating_add(1)),
+                    || {
+                        account
+                            .as_ref()
+                            .and_then(|read| read.as_ref().ok())
+                            .map_or(0, |read| read.height.saturating_add(1))
+                    },
                     |pending| pending.proposed_height,
                 );
             if let Some(pending) = pending_index.and_then(|index| self.progress.pending.get(index))
@@ -1295,29 +1361,13 @@ impl Sidecar {
                 );
             }
             lock(metrics).submission(&outcome, target_height, now_ms());
-            match &outcome {
-                Outcome::Submitted { hash } => {
-                    if let Some(pending) =
-                        pending_index.and_then(|index| self.progress.pending.get(index))
-                    {
-                        if !hash.eq_ignore_ascii_case(&pending.hash) {
-                            return Err(
-                                "broadcast hash does not match signed transaction".to_owned()
-                            );
-                        }
-                        lock(metrics).pending(
-                            &pending.hash,
-                            pending.proposed_height,
-                            self.progress.pending.len(),
-                        );
-                    }
-                    eprintln!(
-                        "price-sidecar: submitted {hash}, {} observations, proposed target height {target_height}",
-                        observations.len()
-                    );
-                }
-                other => eprintln!("price-sidecar: submission {}: {other:?}", other.label()),
-            }
+            self.report_submission(
+                &outcome,
+                pending_index,
+                metrics,
+                target_height,
+                observations.len(),
+            )?;
             if let Some(index) = pending_index {
                 let pending = &self.progress.pending[index];
                 if outcome.refuses_ahead_sequence(pending.journal.next_account_sequence) {
@@ -1377,7 +1427,61 @@ pub fn run_round(
     {
         return Ok(());
     }
-    let results: Vec<(&MarketConfig, Result<Ticker, FetchError>)> = thread::scope(|scope| {
+    // Reconciliation must succeed before polling. Once it has, the quote
+    // requests and submission account read are independent network operations.
+    let (polled, account) = thread::scope(|scope| {
+        let fetch = scope.spawn(|| poll_round(config, agent, api_key));
+        let account = sidecar.submission_account(rpc);
+        let polled = fetch.join().unwrap_or_else(|_| {
+            config
+                .markets
+                .iter()
+                .map(|market| {
+                    (
+                        market,
+                        Err(FetchError::Transport("fetch panicked".to_owned())),
+                    )
+                })
+                .collect()
+        });
+        (polled, account)
+    });
+    let results = select_round(config, polled, sidecar.stream.as_ref());
+    let observations = {
+        let mut metrics = lock(metrics);
+        metrics.round();
+        sidecar.collect(&results, &mut metrics)
+    };
+    let Some(observations) = observations else {
+        return Ok(());
+    };
+    sidecar.submit_with_account(
+        config,
+        rpc,
+        &observations,
+        metrics,
+        state_dir,
+        Some(account),
+    )
+}
+
+/// Polls each market and chooses its newest fresh source at round assembly time.
+#[must_use]
+pub fn fetch_round<'a>(
+    config: &'a Config,
+    agent: &ureq::Agent,
+    api_key: &str,
+    stream: Option<&layerx_oracle_feeder::stream::StreamSource>,
+) -> Vec<(&'a MarketConfig, Result<Ticker, FetchError>)> {
+    select_round(config, poll_round(config, agent, api_key), stream)
+}
+
+fn poll_round<'a>(
+    config: &'a Config,
+    agent: &ureq::Agent,
+    api_key: &str,
+) -> Vec<(&'a MarketConfig, Result<Ticker, FetchError>)> {
+    thread::scope(|scope| {
         let handles: Vec<_> = config
             .markets
             .iter()
@@ -1397,16 +1501,34 @@ pub fn run_round(
                 (market, result)
             })
             .collect()
-    });
-    let observations = {
-        let mut metrics = lock(metrics);
-        metrics.round();
-        sidecar.collect(&results, &mut metrics)
-    };
-    let Some(observations) = observations else {
-        return Ok(());
-    };
-    sidecar.submit(config, rpc, &observations, metrics, state_dir)
+    })
+}
+
+fn select_round<'a>(
+    config: &Config,
+    results: Vec<(&'a MarketConfig, Result<Ticker, FetchError>)>,
+    stream: Option<&layerx_oracle_feeder::stream::StreamSource>,
+) -> Vec<(&'a MarketConfig, Result<Ticker, FetchError>)> {
+    let now = now_ms();
+    results
+        .into_iter()
+        .map(|(market, poll)| {
+            let quote = stream.and_then(|source| {
+                source
+                    .cache
+                    .fresh(&market.symbol, now, source.max_quote_age_ms)
+            });
+            (
+                market,
+                layerx_oracle_feeder::stream::newest_fresh(
+                    quote,
+                    poll,
+                    now,
+                    config.chainflow.max_quote_age_ms,
+                ),
+            )
+        })
+        .collect()
 }
 
 fn fetch_ticker(
@@ -1417,7 +1539,7 @@ fn fetch_ticker(
 ) -> Result<Ticker, FetchError> {
     #[cfg(test)]
     {
-        return config.fetch_ticker_loopback(agent, symbol, api_key, now_ms);
+        config.fetch_ticker_loopback(agent, symbol, api_key, now_ms)
     }
     #[cfg(not(test))]
     {
@@ -1652,7 +1774,11 @@ mod tests {
         let answer = json!({"result":{"response":{"height":"811","value":STANDARD.encode([0x08, 9, 0x12, 1, b'1', 0x1a, 1, b'1', 0x20, 1, 0x28, 1])}}}).to_string();
         let sequence = parse_observation(&answer, 811)?;
         assert_eq!(sequence, 9);
-        journal.markets.get_mut("BTC").unwrap().sequence = sequence;
+        journal
+            .markets
+            .get_mut("BTC")
+            .ok_or("missing BTC record")?
+            .sequence = sequence;
         assert_eq!(
             parse_observation(
                 &json!({"result":{"response":{"height":"811","value":""}}}).to_string(),

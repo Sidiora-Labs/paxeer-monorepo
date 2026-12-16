@@ -1,0 +1,25 @@
+# Deployment definition only. The controller creates and destroys session machines.
+# Build from the repository root; the owner supplies the app and image identifiers.
+# No public services, mounts or standing machines. Each profile dies with its machine.
+# The machine provider supplies PORT and HOST; Chromium is installed in the image.
+# runtime-env: PORT
+# runtime-env: HOST
+# runtime-env: CHROMIUM_EXECUTABLE_PATH
+# runtime-env: AGENT_TOKEN
+# AGENT_TOKEN authenticates machine-local API calls; the controller must supply a
+# distinct 32-byte hexadecimal token per machine and authenticate every request.
+# Never give this app wallet tokens, broker credentials or machine-provider credentials.
+kill_signal = "SIGTERM"
+kill_timeout = "10s"
+services = []
+
+[build]
+dockerfile = "../../../../docker/wallet-browser-session/Dockerfile"
+
+[[restart]]
+policy = "no"
+
+[[vm]]
+cpu_kind = "shared"
+cpus = 1
+memory = "1024mb"

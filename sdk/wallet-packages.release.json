@@ -1,0 +1,23 @@
+{
+  "packages": [
+    {
+      "name": "@paxeer/wallet",
+      "version": "0.2.0",
+      "file": "paxeer-wallet-0.2.0.tgz",
+      "integrity": "sha512-cfXicepENtZ8rfAfiy9a/JiK7LFvL0MjLZdpXoNE3ZJqWcHqjZgZyxbCYy2NAXvoRMu6pIRzLXrvIJyeHJDrYQ=="
+    },
+    {
+      "name": "@paxeer/wallet-vault",
+      "version": "0.1.1",
+      "file": "paxeer-wallet-vault-0.1.1.tgz",
+      "integrity": "sha512-OmeElzEosEIxazbUZ8BQ4iyouzGhWAvVl1gM+VCK5cB/QyvGrPuFqrpdRYMWuNY8J9D8kprmQ27I/As9TP1mxQ=="
+    },
+    {
+      "name": "@paxeer/wallet-core",
+      "version": "0.1.0",
+      "file": "paxeer-wallet-core-0.1.0.tgz",
+      "integrity": "sha512-7EWcCmxWH/V119/BhuyeCsvoPkygriGzkQJjo7bkv2ogfaquCxx1ovz1VBRFOkoCjRhyR63xzcP4Ya6c9NMf2A=="
+    }
+  ],
+  "source_revision": "sha256:c0134793bd65d0af9eaa41402e526b85b80bad7a8f59e8d7c1f5d1b9240269da"
+}

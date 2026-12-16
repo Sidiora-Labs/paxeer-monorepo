@@ -539,7 +539,6 @@ async function provider_session_binding_preserves_approved_sender_token_and_payl
   expect(sent.authorization).toBe('Bearer session-a');
   expect(sent.body).toEqual({
     tx: {
-      from: constructions.address,
       to: constructions.address,
       value: '1',
       chainId: 125,

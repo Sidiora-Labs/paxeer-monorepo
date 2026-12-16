@@ -283,6 +283,7 @@ async function embedded_choice_keeps_the_device_unlock_row_and_opens_the_real_lo
   await mount();
   await act(async () => {
     await wallet().createLocalWallet(generatePhrase(), '593827');
+    wallet().lockLocal();
   });
   await act(async () => {
     root.unmount();
@@ -314,10 +315,6 @@ test(
 async function restore_existing_wallet_unlock_it_leaves_setup_for_the_real_lock() {
   await mount();
   const phrase = generatePhrase();
-  await act(async () => {
-    await wallet().createLocalWallet(phrase, '593827');
-    await wallet().signOut();
-  });
   // The restore flow can discover an existing wallet after its entry page was opened.
   window.history.replaceState(null, '', '/wallet/');
   await act(async () => {
@@ -326,6 +323,9 @@ async function restore_existing_wallet_unlock_it_leaves_setup_for_the_real_lock(
   root = createRoot(container);
   custodyChoiceRepository.remove();
   await mount('restore-phrase');
+  await act(async () => {
+    await wallet().createLocalWallet(phrase, '593827');
+  });
   for (const [index, word] of phrase.split(' ').entries())
     await input(
       container.querySelector<HTMLInputElement>(`input[aria-label="Word ${index + 1}"]`)!,
@@ -335,10 +335,11 @@ async function restore_existing_wallet_unlock_it_leaves_setup_for_the_real_lock(
   await pin('593827');
   await pin('593827');
   await until(() => document.body.textContent!.includes('Replace the wallet on this device?'));
-  await click(button('Cancel'));
+  expect(setupHeld()).toBe('first-run');
+  expect(wallet().status).toBe('ready');
   await click(button('Unlock it'));
-  await until(() => setupHeld() === null && wallet().status === 'locked');
-  await pin('593827');
+  await until(() => setupHeld() === null && wallet().status === 'ready');
+  expect(container.querySelector('[data-part="lock-layer"]')).toBeNull();
   await until(
     () => wallet().status === 'ready' && container.querySelector('[data-action-band]') !== null
   );

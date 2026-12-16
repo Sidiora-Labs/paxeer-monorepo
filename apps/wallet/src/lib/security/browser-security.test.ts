@@ -21,7 +21,7 @@ describe('browser security policy', () => {
         'https://raw.githubusercontent.com/Paxeer-Network/brand/main/icon.png',
       ),
     ).toBe(
-      '/wallet/api/media?url=https%3A%2F%2Fraw.githubusercontent.com%2FPaxeer-Network%2Fbrand%2Fmain%2Ficon.png',
+      '/wallet/api/media/?url=https%3A%2F%2Fraw.githubusercontent.com%2FPaxeer-Network%2Fbrand%2Fmain%2Ficon.png',
     );
     expect(safeMediaPath('https://evil.example/payload.svg')).toBe(
       '/wallet/default_icon.webp',

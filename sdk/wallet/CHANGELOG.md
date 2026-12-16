@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.2.0
+
+- Contract C6 entry points (JavaScript and declarations from `dist`): `.` (wallet SDK), `./provider` (gateway provider), `./receipt` (receipt decoding and authentication), `./types` (shared types), `./owner` (owner client), `./react` (optional React hooks), and `./agent-client` (agent client).
+- Ship JavaScript and declarations for every public entry point, with the required agent SDK code bundled into the package.
+- Add `createGatewayProvider` with an access-token getter, confirmation callback, chain RPC discovery and typed gateway refusals.
+- Return accepted but unresolved sends as pending outcomes and retain their idempotency keys without resubmitting them.
+- Add `createOwnerClient` for owner operations using an existing session.
+- Export `PaxeerWallet`, `createGatewayProvider`, `createOwnerClient`, `OwnerClient` and `AgentClient` from the root; expose `OwnerClient` and `AgentClient` through their dedicated entry points too.
+- Keep React optional: `./react` provides `useSession`, `useWallet` and `usePaxeerWallet`; the other entry points import without React or browser globals.
+- Gate send idempotency and outcome lookup on the gateway capabilities in C1, and map both current and earlier refusal codes in C2.
+- Distribute with `@paxeer/wallet-vault` 0.1.0 and `@paxeer/wallet-core` 0.1.0 through the tarball names, SHA-512 integrity values and common source revision in `sdk/wallet-packages.release.json`.

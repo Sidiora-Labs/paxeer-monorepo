@@ -45,14 +45,13 @@ import { useOnboardingCopy } from './onboarding-copy';
 
 const SOCIAL_PROVIDERS = (
   [
-    { id: 'google', label: 'Google', Icon: BsGoogle },
-    { id: 'discord', label: 'Discord', Icon: BsDiscord },
-    { id: 'github', label: 'GitHub', Icon: BsGithub },
-    { id: 'apple', label: 'Apple', Icon: BsApple },
-    { id: 'twitter', label: 'X', Icon: BsTwitterX },
+    { id: 'google', Icon: BsGoogle },
+    { id: 'discord', Icon: BsDiscord },
+    { id: 'github', Icon: BsGithub },
+    { id: 'apple', Icon: BsApple },
+    { id: 'twitter', Icon: BsTwitterX },
   ] satisfies Array<{
     id: IdentityProvider;
-    label: string;
     Icon: ComponentType<{ className?: string }>;
   }>
 ).filter(({ id }) => isSignInMethodEnabled(id));
@@ -65,6 +64,25 @@ const NEED_ID = 'signin-needed';
 /** Danger stroke on the field box of the text field inside (the error line itself is drawn below as `#signin-error`). */
 const FIELD_IN_ERROR =
   '[&_[data-ui=text-field]>div]:shadow-[inset_0_0_0_1.5px_var(--color-status-danger)]';
+
+type SignInError =
+  | 'invalidEmail'
+  | 'invalidCode'
+  | 'codeExpired'
+  | 'tooManyRequests'
+  | 'codeRejected'
+  | 'signInFailed';
+
+function errorKey(cause: unknown): SignInError {
+  const kind = signInFailure(typeof cause === 'string' ? new Error(cause) : cause);
+  return kind === 'expired'
+    ? 'codeExpired'
+    : kind === 'limited'
+      ? 'tooManyRequests'
+      : kind === 'wrong'
+        ? 'codeRejected'
+        : 'signInFailed';
+}
 
 interface EmbeddedSignInProps {
   onBack: () => void;
@@ -151,7 +169,7 @@ export function EmbeddedSignIn({
   const [email, setEmail] = useState(() => signInDraftRepository.read()?.email ?? '');
   const [code, setCode] = useState('');
   const [ownCodeSent, setOwnCodeSent] = useState(false);
-  const [localError, setLocalError] = useState('');
+  const [localError, setLocalError] = useState<SignInError | null>(null);
   const [pending, setPending] = useState<SignInPending>(null);
   const [resent, setResent] = useState(false);
   const autoSubmitted = useRef('');
@@ -165,24 +183,14 @@ export function EmbeddedSignIn({
 
   const codeSent = codeStep ?? ownCodeSent;
   const busy = Boolean(wallet.busy) || pending !== null;
-  const anyError = localError || (wallet.error ? errorText(wallet.error) : '');
+  const shownError = localError ?? (wallet.error ? errorKey(wallet.error) : null);
+  const anyError = shownError ? copy[shownError] : '';
   const emailValid = EMAIL_PATTERN.test(email.trim());
   const codeValid = CODE_PATTERN.test(code.trim());
   const emailEnabled = isSignInMethodEnabled('email');
   const Heading = inline ? 'h2' : 'h1';
   // Typed text and a request on its way hold the first-run frame (no reload under the person's hands).
   useFirstRunHold('sign-in', Boolean(email.trim() || code.trim()) || pending !== null);
-
-  function errorText(cause: unknown): string {
-    const kind = signInFailure(typeof cause === 'string' ? new Error(cause) : cause);
-    return kind === 'expired'
-      ? copy.codeExpired
-      : kind === 'limited'
-        ? copy.tooManyRequests
-        : kind === 'wrong'
-          ? copy.codeRejected
-          : copy.signInFailed;
-  }
 
   useEffect(() => {
     if (inline && wallet.status === 'ready' && wallet.mode === 'embedded') finish();
@@ -227,9 +235,9 @@ export function EmbeddedSignIn({
 
   const handleSendCode = async () => {
     if (request.current || busy) return;
-    setLocalError('');
+    setLocalError(null);
     if (!emailValid) {
-      setLocalError(copy.invalidEmail);
+      setLocalError('invalidEmail');
       return;
     }
     request.current = true;
@@ -241,7 +249,7 @@ export function EmbeddedSignIn({
       if (onCodeSent) onCodeSent();
       else setOwnCodeSent(true);
     } catch (err) {
-      setLocalError(errorText(err));
+      setLocalError(errorKey(err));
     } finally {
       request.current = false;
       setPending(null);
@@ -250,10 +258,10 @@ export function EmbeddedSignIn({
 
   const handleVerify = async (value = code) => {
     if (request.current || busy) return;
-    setLocalError('');
+    setLocalError(null);
     value = normalizeEmailCode(value);
     if (!CODE_PATTERN.test(value.trim())) {
-      setLocalError(copy.invalidCode);
+      setLocalError('invalidCode');
       return;
     }
     request.current = true;
@@ -262,7 +270,7 @@ export function EmbeddedSignIn({
       await wallet.verifyEmailCode(email.trim(), value.trim());
       if (inline || onDone) finish();
     } catch (cause) {
-      setLocalError(signInFailure(cause) === 'failed' ? copy.codeRejected : errorText(cause));
+      setLocalError(signInFailure(cause) === 'failed' ? 'codeRejected' : errorKey(cause));
       if (signInFailure(cause) === 'expired') {
         setResendAt(0);
 
@@ -279,13 +287,13 @@ export function EmbeddedSignIn({
 
   const handleOAuth = async (id: IdentityProvider) => {
     if (busy) return;
-    setLocalError('');
+    setLocalError(null);
     setPending(id);
     try {
       rememberSignInReturn();
       await wallet.signInWithProvider(id);
     } catch (err) {
-      setLocalError(errorText(err));
+      setLocalError(errorKey(err));
       setPending(null);
     }
   };
@@ -310,7 +318,7 @@ export function EmbeddedSignIn({
   const resend = async () => {
     if (busy || request.current || resendSeconds(resendAt) > 0) return;
     request.current = true;
-    setLocalError('');
+    setLocalError(null);
     setResent(false);
     setPending('send');
     try {
@@ -320,7 +328,7 @@ export function EmbeddedSignIn({
       autoSubmitted.current = '';
       setResent(true);
     } catch (err) {
-      setLocalError(errorText(err));
+      setLocalError(errorKey(err));
     } finally {
       request.current = false;
       setPending(null);
@@ -328,7 +336,7 @@ export function EmbeddedSignIn({
   };
 
   const differentEmail = () => {
-    setLocalError('');
+    setLocalError(null);
     setEmail('');
     setCode('');
     setResendAt(0);
@@ -338,7 +346,7 @@ export function EmbeddedSignIn({
   };
 
   const back = () => {
-    setLocalError('');
+    setLocalError(null);
     if (codeSent && codeStep === undefined) setOwnCodeSent(false);
     else onBack();
   };
@@ -487,11 +495,11 @@ export function EmbeddedSignIn({
         <>
           {SOCIAL_PROVIDERS.length > 0 && (
             <ListGroup surface="raised" className="mt-6">
-              {SOCIAL_PROVIDERS.map(({ id, label, Icon }) => (
+              {SOCIAL_PROVIDERS.map(({ id, Icon }) => (
                 <ProviderRow
                   key={id}
-                  label={label}
-                  text={copy.continueWith.replace('{provider}', label)}
+                  label={copy[id]}
+                  text={copy.continueWith.replace('{provider}', copy[id])}
                   Icon={Icon}
                   loading={pending === id}
                   disabled={busy}
@@ -502,7 +510,7 @@ export function EmbeddedSignIn({
           )}
           {emailEnabled && (
             <>
-              {SOCIAL_PROVIDERS.length > 0 && <OrDivider className="mt-4" />}
+              {SOCIAL_PROVIDERS.length > 0 && <OrDivider className="mt-4">{copy.or}</OrDivider>}
               <div className={cn('mt-4', anyError && FIELD_IN_ERROR)}>
                 <TextField
                   type="email"
@@ -515,7 +523,7 @@ export function EmbeddedSignIn({
                   spellCheck={false}
                   autoComplete="email"
                   inputMode="email"
-                  placeholder="you@example.com"
+                  placeholder={copy.emailPlaceholder}
                   value={email}
                   readOnly={pending === 'send'}
                   onChange={(e) => {
@@ -523,11 +531,11 @@ export function EmbeddedSignIn({
                     try {
                       signInDraftRepository.write({ email: e.target.value, resendAt });
                     } catch (cause) {
-                      setLocalError(errorText(cause));
+                      setLocalError(errorKey(cause));
                     }
                   }}
                   onBlur={() => {
-                    if (email.trim() && !emailValid) setLocalError(copy.invalidEmail);
+                    if (email.trim() && !emailValid) setLocalError('invalidEmail');
                   }}
                   onKeyDown={(e) => {
                     if (submitsOnEnter(e)) void handleSendCode();

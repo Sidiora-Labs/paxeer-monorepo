@@ -6,7 +6,7 @@ import { useSecurityDeps } from './deps';
 import { SecurityColumn } from './parts';
 import { useSecurityWording } from './wording';
 
-export const IDLE_CHOICES: readonly IdleMinutes[] = [1, 5, 15, 30];
+export const IDLE_CHOICES: readonly IdleMinutes[] = [5, 15, 30, 60];
 
 /** Auto-lock: four tick rows; a choice applies at once (no Save) and confirms with a toast. */
 export function AutoLockPage() {

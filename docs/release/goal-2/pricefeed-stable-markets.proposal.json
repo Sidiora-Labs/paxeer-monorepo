@@ -1,0 +1,33 @@
+{
+  "title": "Append stable index markets to the price feed",
+  "status": "draft-unsubmitted",
+  "expected_market_count": 18,
+  "message_type": "/paxprotocol.paxchain.pricefeed.MsgSetParams",
+  "operation": "append_to_current_markets",
+  "markets": [
+    {
+      "id": 18,
+      "symbol": "USDC",
+      "chainflow_symbol": "USDC",
+      "min_price": "1",
+      "max_price": "1000000000000000000000000000000",
+      "enabled": true
+    },
+    {
+      "id": 19,
+      "symbol": "USDT",
+      "chainflow_symbol": "USDT",
+      "min_price": "1",
+      "max_price": "1000000000000000000000000000000",
+      "enabled": true
+    },
+    {
+      "id": 20,
+      "symbol": "USDL",
+      "chainflow_symbol": "USDL",
+      "min_price": "1",
+      "max_price": "1000000000000000000000000000000",
+      "enabled": true
+    }
+  ]
+}

@@ -5,7 +5,7 @@ import * as workerThreads from 'node:worker_threads';
 import { act, createElement, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ethers } from 'ethers';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { controllerAbi, REGISTRATION_DURATION_1Y } from '@/lib/pns';
 import {
   PnsController,
@@ -304,6 +304,9 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_PNS_CONTROLLER', deployment.controller);
+  vi.stubEnv('NEXT_PUBLIC_PNS_PUBLIC_RESOLVER', deployment.publicResolver);
+  vi.stubEnv('NEXT_PUBLIC_PNS_REVERSE_REGISTRAR', '0x0000000000000000000000000000000000000789');
   transactions.clear();
   receipts.clear();
   commitments.clear();
@@ -328,6 +331,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   for (const item of held.values()) item.release();
   await stop();
   container.remove();
@@ -413,6 +417,12 @@ function registration() {
   return registrationState;
 }
 
+async function startReviewed() {
+  await act(async () => registration().prepareReview(registrationQuery, registrationDuration));
+  expect(registration().build?.operation).toBe('commit');
+  await act(async () => registration().start(searchState!.validated));
+}
+
 async function mount() {
   await act(async () => {
     root = createRoot(container);
@@ -492,7 +502,7 @@ async function pns_stale_search_cannot_authorize_a_different_registration_identi
   registrationDuration = REGISTRATION_DURATION_1Y * 2;
   await act(async () => root!.render(createElement(RegistrationConsumer)));
   await until(() => searchState?.result?.label === 'winner');
-  await act(async () => registration().start(searchState!.validated));
+  await startReviewed();
   expect(journal().current()).toMatchObject({
     label: 'winner',
     duration: REGISTRATION_DURATION_1Y * 2,
@@ -503,7 +513,7 @@ async function pns_stale_search_cannot_authorize_a_different_registration_identi
 async function pns_registration_journal_recovers_original_secret_after_component_restart() {
   await mount();
   await until(() => searchState?.result?.label === 'restart');
-  await act(async () => registration().start(searchState!.validated));
+  await startReviewed();
   const original = journal().current()!;
   expect(original.status).toBe('waiting');
   expect(original.countdown).toBe(60);
@@ -539,6 +549,8 @@ async function pns_registration_journal_recovers_original_secret_after_component
   await mount();
   expect(registration().intent?.status).toBe('ready');
   expect(sent).toEqual(['commit']);
+  await act(async () => registration().prepareReview());
+  expect(registration().build).not.toBeNull();
   await act(async () => registration().resume());
   await until(() => registration().intent?.status === 'done');
   expect(sent).toEqual(['commit', 'register']);
@@ -683,7 +695,7 @@ async function pns_registration_cancel_returns_to_confirmation_without_an_error(
   await mount();
   await until(() => searchState?.result?.label === 'restart');
   signerRefusal = 'cancel';
-  await act(async () => registration().start(searchState!.validated));
+  await startReviewed();
   expect(registration().error).toBe('');
   expect(registration().reviewing).toBe(true);
   expect(registration().attempt).toEqual({ label: 'restart', duration: REGISTRATION_DURATION_1Y });
@@ -695,7 +707,7 @@ async function pns_registration_network_failure_uses_connection_wording() {
   await mount();
   await until(() => searchState?.result?.label === 'restart');
   signerRefusal = 'network';
-  await act(async () => registration().start(searchState!.validated));
+  await startReviewed();
   expect(registration().error).toBe(W.network);
   expect(registration().reviewing).toBe(false);
   expect(registration().intent).toBeNull();
@@ -770,13 +782,15 @@ async function pns_registration_cancelled_commit_can_be_confirmed_again() {
   await mount();
   await until(() => searchState?.result?.label === 'restart');
   rejectBroadcast = true;
-  await act(async () => registration().start(searchState!.validated));
+  await startReviewed();
   expect(registration().error).toBe('');
   expect(registration().reviewing).toBe(true);
   const intent = registration().intent!;
   expect(intent.transactions).toEqual([]);
   expect(sent).toEqual([]);
   rejectBroadcast = false;
+  await act(async () => registration().prepareReview());
+  expect(registration().build).not.toBeNull();
   await act(async () => registration().resume());
   await until(() => registration().intent?.status === 'waiting');
   expect(registration().intent?.commitmentHash).toBe(intent.commitmentHash);

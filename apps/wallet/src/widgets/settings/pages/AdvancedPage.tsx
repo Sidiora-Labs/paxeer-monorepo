@@ -5,7 +5,6 @@ import { ListRow, Notice, SegmentedControl, TextField } from '@/components/ui';
 import { TYPE } from '@/components/ui/kit-styles';
 import { preferencesRepository } from '@/platform/storage/repositories';
 import { useLocale } from '@/providers/LocaleProvider';
-import { settingsWording } from '../wording';
 import { SettingsGroup } from '../SettingsGroup';
 import { SettingsPageFrame, type SettingsPageProps } from './SettingsPageFrame';
 
@@ -24,10 +23,10 @@ const FEE_MODES = [
 ] as const;
 
 export function AdvancedPage({ showHeading }: SettingsPageProps) {
-  const { t, locale } = useLocale();
-  const wording = settingsWording(locale);
+  const { t } = useLocale();
   const initial = preferencesRepository.read();
-  const devMode = initial.developerMode;
+  const [devMode, setDevMode] = useState(initial.developerMode);
+  const [showHexData, setShowHexData] = useState(initial.showHexData);
   const storedNonce = initial.customNonce;
   const [nonceMode, setNonceMode] = useState<'auto' | 'manual'>(
     storedNonce !== null ? 'manual' : 'auto'
@@ -87,7 +86,17 @@ export function AdvancedPage({ showHeading }: SettingsPageProps) {
 
   return (
     <SettingsPageFrame title={t.settings.advanced} showHeading={showHeading}>
-      {!devMode && <Notice tone="info">{wording.advancedEmpty}</Notice>}
+      <SettingsGroup>
+        <ListRow
+          kind="toggle"
+          title={t.settings.developerMode}
+          checked={devMode}
+          onCheckedChange={(developerMode) => {
+            setDevMode(developerMode);
+            preferencesRepository.update((current) => ({ ...current, developerMode }));
+          }}
+        />
+      </SettingsGroup>
 
       {devMode && (
         <div className="flex flex-col gap-4" data-settings-row="fee">
@@ -182,6 +191,21 @@ export function AdvancedPage({ showHeading }: SettingsPageProps) {
             <p className={`px-1 text-pax-mid ${TYPE.footnote}`}>{t.settings.nonceManualNote}</p>
           )}
         </section>
+      )}
+      {devMode && (
+        <div data-settings-row="hex">
+          <SettingsGroup>
+            <ListRow
+              kind="toggle"
+              title={t.settings.showHexData}
+              checked={showHexData}
+              onCheckedChange={(next) => {
+                setShowHexData(next);
+                preferencesRepository.update((current) => ({ ...current, showHexData: next }));
+              }}
+            />
+          </SettingsGroup>
+        </div>
       )}
     </SettingsPageFrame>
   );

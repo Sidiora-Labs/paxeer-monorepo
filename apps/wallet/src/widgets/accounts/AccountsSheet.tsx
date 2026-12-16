@@ -7,7 +7,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { ListRow } from '@/components/ui';
+import { ListRow, Notice } from '@/components/ui';
+import { DERIVE_ONE_TAP_MESSAGES } from '@/lib/locale/derive-one-tap-messages';
 import type { HeaderConfig, ShellApi } from '@/widgets/shell/context';
 import { useFrameInfo, useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { useLocale } from '@/providers/LocaleProvider';
@@ -21,6 +22,7 @@ import {
 } from './AccountsPanel';
 import {
   ACCOUNT_WORDS as A,
+  accountActionCancelled,
   accountEditPage,
   useAccountAccess,
   useAccountFacts,
@@ -96,11 +98,35 @@ export function accountsHeader(
 export function AccountsSheet() {
   const shell = useShell();
   const frame = useFrameInfo();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const words = DERIVE_ONE_TAP_MESSAGES[locale];
   const facts = useAccountFacts();
   const wallet = useWallet();
   const access = useAccountAccess();
   const [refreshError, setRefreshError] = useState('');
+  const [deriving, setDeriving] = useState(false);
+  const [deriveFailed, setDeriveFailed] = useState(false);
+  const derivePending = useRef(false);
+  const phraseAccount =
+    wallet.activeAccount?.mode === 'local' && wallet.activeAccount.kind === 'phrase'
+      ? wallet.activeAccount
+      : wallet.accounts.find((account) => account.mode === 'local' && account.kind === 'phrase');
+  const derive = async () => {
+    if (derivePending.current || !phraseAccount?.secretId) return;
+    derivePending.current = true;
+    setDeriving(true);
+    setDeriveFailed(false);
+    try {
+      await access(async () => {
+        await wallet.addDerivedAccount(phraseAccount.secretId!);
+      });
+    } catch (error) {
+      if (!accountActionCancelled(error)) setDeriveFailed(true);
+    } finally {
+      derivePending.current = false;
+      setDeriving(false);
+    }
+  };
   const hold = useRef<(() => void) | null>(null);
   const { hold: holdShell } = shell;
   const onReorderChange = useCallback(
@@ -190,7 +216,20 @@ export function AccountsSheet() {
       onCopied={onCopied}
       addRow={
         facts.loading || !wallet.localAvailable ? null : (
-          <ListRow kind="nav" icon={<Plus />} title={A.add} onClick={() => pushSheetPage('add')} />
+          <>
+            {phraseAccount?.secretId && (
+              <ListRow
+                kind="action"
+                icon={<Plus aria-hidden="true" />}
+                title={words.newAccount}
+                loading={deriving}
+                disabled={deriving || wallet.busy}
+                onClick={() => void derive()}
+              />
+            )}
+            {deriveFailed && <Notice tone="error">{words.failed}</Notice>}
+            <ListRow kind="nav" icon={<Plus />} title={A.add} onClick={() => pushSheetPage('add')} />
+          </>
         )
       }
       desktop={

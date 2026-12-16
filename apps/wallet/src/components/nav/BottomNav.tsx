@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import type { TabRoute } from '@/domains/shell';
-import { TAB_ITEMS } from '@/components/nav/items';
+import { SETTINGS_ITEM, TAB_ITEMS } from '@/components/nav/items';
 import {
   CHROME,
   CHROME_TYPE,
@@ -19,6 +19,7 @@ export interface BottomNavProps {
   active: TabRoute;
   /** Tap of an inactive tab. */
   onNavigate: (tab: TabRoute) => void;
+  onOpenSettings?: () => void;
   /** Tap of the active tab (scroll to top, then pop to the root). */
   onRetap?: (tab: TabRoute) => void;
   /** Hidden (keyboard open or a view's reason): slides down out of view. */
@@ -35,12 +36,13 @@ const LEAVE = `translateY(calc(${CHROME.tabBar} + ${CHROME.tabBarInset} + ${CHRO
 
 /**
  * The floating tab bar: a glass capsule 64 high, 16 from the sides and from the bottom safe
- * edge, four labelled destinations, a capsule behind the current one. Pages keep the 96
+ * edge, five labelled destinations, a capsule behind the current tab. Pages keep the 96
  * clearance above the safe edge (published as `--bottom-nav-height` on the parent).
  */
 export function BottomNav({
   active,
   onNavigate,
+  onOpenSettings,
   onRetap,
   hidden = false,
   covered = false,
@@ -65,7 +67,7 @@ export function BottomNav({
     0,
     TAB_ITEMS.findIndex((item) => item.route === active)
   );
-  const count = TAB_ITEMS.length;
+  const count = TAB_ITEMS.length + 1;
   const style: CSSProperties = {
     position: 'fixed',
     left: 0,
@@ -118,7 +120,7 @@ export function BottomNav({
                 else onNavigate(route);
               }}
               className={cn(
-                'relative flex min-w-0 flex-col items-center justify-center rounded-full',
+                'relative flex min-w-hit flex-col items-center justify-center rounded-full',
                 FOCUS_RING,
                 CHROME_PRESS,
                 isActive ? 'text-pax-action-text' : 'text-pax-tertiary'
@@ -129,6 +131,22 @@ export function BottomNav({
             </button>
           );
         })}
+        <button
+          type="button"
+          data-tab="settings"
+          onClick={onOpenSettings}
+          className={cn(
+            'relative flex min-w-hit flex-col items-center justify-center rounded-full',
+            FOCUS_RING,
+            CHROME_PRESS,
+            'text-pax-tertiary'
+          )}
+        >
+          <KitTabGlyph name={SETTINGS_ITEM.icon} current={false} />
+          <span className={cn('whitespace-nowrap', CHROME_TYPE.tabLabel)}>
+            {PHONE_WORDING.tab(SETTINGS_ITEM.labelKey)}
+          </span>
+        </button>
       </div>
     </nav>
   );

@@ -9,6 +9,7 @@ import type { DiscoverList } from '@/lib/discover';
 import { queryKeys } from '@/lib/queries/keys';
 import { scopedQueryKey } from '@/lib/queries/scope';
 import { selectedWalletChainId } from '@/lib/wallet-read-contract';
+import { LocaleProvider } from '@/providers/LocaleProvider';
 import { FrameContext, type ShellCore, type ShellApi } from '@/widgets/shell/context';
 import { ShellProvider } from '@/widgets/shell/ShellProvider';
 import { useShell, useShellChrome, useShellCore } from '@/widgets/shell/useShell';
@@ -102,26 +103,28 @@ async function render(children: ReactNode, iface: 'phone' | 'desktop' = 'phone')
     root ??= createRoot(container);
     root.render(
       <QueryClientProvider client={client}>
-        <ShellProvider
-          config={registryConfig}
-          interface={iface}
-          routerPush={(path) => opened.push(path)}
-        >
-          <Probe />
-          <FrameContext.Provider
-            value={{
-              id: 'root:discover',
-              kind: 'tab-root',
-              isTop: true,
-              sheetId: null,
-              route: { name: 'discover' },
-              scrollRef: { current: null },
-            }}
+        <LocaleProvider>
+          <ShellProvider
+            config={registryConfig}
+            interface={iface}
+            routerPush={(path) => opened.push(path)}
           >
-            {iface === 'phone' && <Header />}
-            {children}
-          </FrameContext.Provider>
-        </ShellProvider>
+            <Probe />
+            <FrameContext.Provider
+              value={{
+                id: 'root:discover',
+                kind: 'tab-root',
+                isTop: true,
+                sheetId: null,
+                route: { name: 'discover' },
+                scrollRef: { current: null },
+              }}
+            >
+              {iface === 'phone' && <Header />}
+              {children}
+            </FrameContext.Provider>
+          </ShellProvider>
+        </LocaleProvider>
       </QueryClientProvider>
     );
   });

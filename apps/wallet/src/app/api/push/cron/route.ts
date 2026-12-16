@@ -1,13 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  processPendingCampaigns,
-  sendInactivityNudges,
-} from '@/server/push-service';
-import {
-  addCampaign,
-  getAllCampaigns,
-  parseCampaign,
-} from '@/server/push-store';
+import { watchTransfers } from '@/server/transfer-watch';
+import { processPendingCampaigns, sendInactivityNudges } from '@/server/push-service';
+import { addCampaign, getAllCampaigns, parseCampaign } from '@/server/push-store';
 import {
   boundaryErrorResponse,
   HttpBoundaryError,
@@ -18,18 +12,22 @@ import {
 export async function GET(request: NextRequest) {
   try {
     requirePushAdmin(request);
-    const [campaigns, inactivity] = await Promise.all([
+    const [campaigns, inactivity] = await Promise.allSettled([
       processPendingCampaigns(),
       sendInactivityNudges(3 * 24 * 60 * 60 * 1000),
     ]);
+    const transfers = await watchTransfers();
+    if (campaigns.status === 'rejected') throw campaigns.reason;
+    if (inactivity.status === 'rejected') throw inactivity.reason;
     return NextResponse.json(
       {
         ok: true,
-        campaigns,
-        inactivity,
+        campaigns: campaigns.value,
+        inactivity: inactivity.value,
+        transfers,
         timestamp: new Date().toISOString(),
       },
-      { headers: { 'Cache-Control': 'no-store' } },
+      { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (error) {
     return boundaryErrorResponse(error);
@@ -54,7 +52,7 @@ export async function POST(request: NextRequest) {
     await addCampaign(campaign);
     return NextResponse.json(
       { ok: true, campaign: campaign.id },
-      { headers: { 'Cache-Control': 'no-store' } },
+      { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (error) {
     return boundaryErrorResponse(error);

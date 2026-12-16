@@ -4,22 +4,29 @@ import { useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { ActionSheet, Button, ButtonPair, Checkbox, Dialog, Notice } from '@/components/ui';
 import { AlertDialog } from '@/components/ui/overlay';
+import type { Locale } from '@/lib/locale';
+import { REMOVE_ACCOUNT_NOTE_MESSAGES } from '@/lib/locale/remove-account-note-messages';
+import { useLocale } from '@/providers/LocaleProvider';
 import { useWallet, type ListedAccount } from '@/wallet/WalletProvider';
 import { useProof } from '@/widgets/lock';
 import { withProof } from '@/widgets/security/proof-retry';
 import { useShell } from '@/widgets/shell/useShell';
 import { ACCOUNT_WORDS as A, accountActionCancelled } from './accountFacts';
-import { W } from './wording';
 
-export function accountRemovalWarning(account: ListedAccount, lastOnDevice: boolean) {
+export function accountRemovalWarning(
+  account: ListedAccount,
+  lastOnDevice: boolean,
+  locale: Locale = 'en'
+) {
+  const words = REMOVE_ACCOUNT_NOTE_MESSAGES[locale];
   const backupRequired =
     account.kind === 'single-key' || (account.kind === 'phrase' && account.lastOfSecret);
   const message =
     account.kind === 'single-key'
-      ? A.keyLoss
+      ? words.keyLoss
       : account.lastOfSecret
-        ? A.phraseLoss
-        : `Remove ${account.name} from the list? The recovery phrase still holds it. Add it back with 'New account'.`;
+        ? words.phraseLoss
+        : words.reAdd;
   return {
     backupRequired,
     message,
@@ -42,6 +49,8 @@ export function RemoveAccountFlow({
   onRemoved(): void;
 }) {
   const wallet = useWallet();
+  const { locale, t } = useLocale();
+  const words = REMOVE_ACCOUNT_NOTE_MESSAGES[locale];
   const proof = useProof();
   const shell = useShell();
   const desktop = shell.interface === 'desktop';
@@ -51,7 +60,7 @@ export function RemoveAccountFlow({
   const [error, setError] = useState('');
   const running = useRef(false);
   const chosen = useRef(false);
-  const warning = accountRemovalWarning(account, lastOnDevice);
+  const warning = accountRemovalWarning(account, lastOnDevice, locale);
   useEffect(() => {
     setStep(open ? (desktop ? 'confirm' : 'sheet') : 'closed');
     setHaveBackup(false);
@@ -118,9 +127,9 @@ export function RemoveAccountFlow({
       <AlertDialog
         open={step === 'confirm'}
         onClose={close}
-        title={`${A.remove}: ${account.name}?`}
-        cancelLabel={W.cancel}
-        actionLabel={A.remove}
+        title={`${words.title} (${account.name})`}
+        cancelLabel={t.common.cancel}
+        actionLabel={words.remove}
         tone="destructive"
         busy={busy}
         actionDisabled={warning.backupRequired && !haveBackup}
@@ -139,10 +148,11 @@ export function RemoveAccountFlow({
             chosen.current = false;
           })
         }
-        title={A.remove}
+        title={words.title}
+        message={warning.message}
         actions={[
           {
-            label: A.remove,
+            label: words.remove,
             icon: <Trash2 />,
             destructive: true,
             onSelect: () => {
@@ -151,18 +161,18 @@ export function RemoveAccountFlow({
             },
           },
         ]}
-        cancelLabel={W.cancel}
+        cancelLabel={t.common.cancel}
       />
       <Dialog
         open={step === 'confirm'}
         onClose={close}
-        title={`${A.remove}: ${account.name}?`}
+        title={`${words.title} (${account.name})`}
         closeDisabled={busy}
       >
         {body}
         <ButtonPair destructive className="pt-4">
           <Button variant="secondary" disabled={busy} onClick={close}>
-            {W.cancel}
+            {t.common.cancel}
           </Button>
           <Button
             variant="danger"
@@ -171,7 +181,7 @@ export function RemoveAccountFlow({
             busyLabel={A.removing}
             onClick={() => void remove()}
           >
-            {A.remove}
+            {words.remove}
           </Button>
         </ButtonPair>
       </Dialog>

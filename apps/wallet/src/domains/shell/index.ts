@@ -20,6 +20,8 @@ export const SHELL_ROUTE_NAMES = [
   'swap-review',
   'manage-tokens',
   'discover-tokens',
+  'browser',
+  'agent-wallets',
 ] as const;
 
 export type ShellRouteName = (typeof SHELL_ROUTE_NAMES)[number];
@@ -37,6 +39,8 @@ export const ROUTE_KIND: Readonly<Record<ShellRouteName, ShellRouteKind>> = {
   'token-detail': 'pushed',
   pns: 'pushed',
   'discover-tokens': 'pushed',
+  browser: 'pushed',
+  'agent-wallets': 'pushed',
   accounts: 'sheet',
   settings: 'sheet',
   contacts: 'sheet',
@@ -56,6 +60,8 @@ export const ROUTE_PARENT: Readonly<Record<ShellRouteName, TabRoute | ShellRoute
   'token-detail': 'portfolio',
   pns: 'discover',
   'discover-tokens': 'discover',
+  browser: 'discover',
+  'agent-wallets': 'settings',
   accounts: 'portfolio',
   settings: 'accounts',
   contacts: 'settings',
@@ -86,6 +92,8 @@ export const DESKTOP_FORM: Readonly<
   discover: { layout: 'wide', form: 'page' },
   'token-detail': { layout: 'wide', form: 'page' },
   'discover-tokens': { layout: 'wide', form: 'page' },
+  browser: { layout: 'wide', form: 'page' },
+  'agent-wallets': { layout: 'wide', form: 'page' },
   pns: { layout: 'form', form: 'page' },
   accounts: { layout: 'form', form: 'popover' },
   settings: { layout: 'wide', form: 'page' },
@@ -113,6 +121,8 @@ export type PushedRoute =
       readonly symbol?: string;
     } & PageParam)
   | ({ readonly name: 'pns' } & PageParam)
+  | ({ readonly name: 'browser' } & PageParam)
+  | ({ readonly name: 'agent-wallets' } & PageParam)
   | ({ readonly name: 'discover-tokens' } & PageParam);
 
 export type SheetRoute =
@@ -200,6 +210,8 @@ export const ROUTE_POLICIES: Readonly<Record<ShellRouteName, RoutePolicy>> = {
   'swap-review': policy(ALL_CUSTODY, { recovery: 'swap', draftLifetime: 'route' }),
   'manage-tokens': policy(ALL_CUSTODY, { recovery: 'portfolio' }),
   'discover-tokens': policy(ALL_CUSTODY, { recovery: 'discover' }),
+  browser: policy(ALL_CUSTODY, { recovery: 'discover' }),
+  'agent-wallets': policy(ALL_CUSTODY, { recovery: 'settings' }),
 };
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
@@ -220,6 +232,8 @@ const ROUTE_PARAMS: Readonly<Record<ShellRouteName, readonly string[]>> = {
   'token-detail': ['token', 'symbol', 'page'],
   pns: ['page'],
   'discover-tokens': ['page'],
+  browser: ['page'],
+  'agent-wallets': ['page'],
   accounts: ['page'],
   settings: ['page'],
   contacts: [],

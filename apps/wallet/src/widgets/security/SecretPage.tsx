@@ -1,7 +1,7 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { Copy, EyeOff } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Copy, EyeOff } from 'lucide-react';
 import { Button, Notice, PhraseGrid, RevealCover } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { ShellPinnedActions } from '@/widgets/shell/ShellPinnedActions';
@@ -11,6 +11,9 @@ import { SecurityColumn } from './parts';
 import { withProof } from './proof-retry';
 import { REVEAL_MS, useSecretReveal } from './useSecretReveal';
 import { useSecurityWording } from './wording';
+import { COPY_FEEDBACK_MS } from '@/theme/motion';
+import { useLocale } from '@/providers/LocaleProvider';
+import { DERIVED_KEY_EXPORT_MESSAGES } from '@/lib/locale/derived-key-export-messages';
 
 export type SecretKind = 'phrase' | 'key';
 
@@ -33,6 +36,28 @@ export function scheduleClipboardClear(ms: number = REVEAL_MS): void {
   }, ms);
 }
 
+export function useSecretCopyFeedback(revealed: boolean) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reset = useCallback(() => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    setCopied(false);
+  }, []);
+  useEffect(() => {
+    if (!revealed) reset();
+    return () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    };
+  }, [revealed, reset]);
+  const markCopied = () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    setCopied(true);
+    timer.current = setTimeout(reset, COPY_FEEDBACK_MS);
+  };
+  return { copied, markCopied };
+}
+
 /**
  * Show recovery phrase / Show private key. Opens covered and holds no secret; Reveal asks the proof, then
  * reads the secret through the provider's view callback into component state. It hides again on Hide, on
@@ -42,6 +67,9 @@ export function SecretPage({ kind }: { kind: SecretKind }) {
   const W = useSecurityWording();
   const { wallet, proof, shell } = useSecurityDeps();
   const secret = useSecretReveal<readonly string[]>();
+  const { locale } = useLocale();
+  const messages = DERIVED_KEY_EXPORT_MESSAGES[locale];
+  const { copied, markCopied } = useSecretCopyFeedback(secret.revealed);
   const [busy, setBusy] = useState(false);
   const [missing, setMissing] = useState(false);
   const running = useRef(false);
@@ -88,6 +116,7 @@ export function SecretPage({ kind }: { kind: SecretKind }) {
       return;
     }
     scheduleClipboardClear();
+    markCopied();
     shell.toast({ title: W.toastCopiedSecret, description: W.toastCopiedSecretSub });
   };
 
@@ -159,16 +188,19 @@ export function SecretPage({ kind }: { kind: SecretKind }) {
             <Button
               variant="secondary"
               size="inline"
-              leading={<Copy />}
+              leading={copied ? <Check /> : <Copy />}
               onClick={() => void copy()}
             >
-              {W.copy}
+              {copied ? messages.copied : W.copy}
             </Button>
             <Button variant="text" size="inline" leading={<EyeOff />} onClick={secret.hide}>
               {W.hide}
             </Button>
           </div>
         ) : null}
+        <span role="status" aria-live="polite" className="sr-only">
+          {copied ? messages.copied : ''}
+        </span>
       </div>
       {desktop ? (
         <div className="flex justify-end">{done}</div>

@@ -150,13 +150,26 @@ const localizedHomeWords: Readonly<Record<Locale, typeof homeWords>> = {
 export type PortfolioWords = MessageCatalog['portfolio'] & typeof homeWords;
 export const AMOUNT_UNAVAILABLE = homeWords.amountUnavailable;
 
+const fallbackWords: PortfolioWords = { ...en.portfolio, ...homeWords };
+const wordsByCatalog = new WeakMap<MessageCatalog['portfolio'], Map<Locale, PortfolioWords>>();
+
 export function usePortfolioWords(): PortfolioWords {
   // `useLocale` reads its context first and throws only after it, so the hook order holds either way.
   try {
     const { t, locale } = useLocale();
-    return { ...t.portfolio, ...localizedHomeWords[locale] };
+    let wordsByLocale = wordsByCatalog.get(t.portfolio);
+    if (!wordsByLocale) {
+      wordsByLocale = new Map();
+      wordsByCatalog.set(t.portfolio, wordsByLocale);
+    }
+    let words = wordsByLocale.get(locale);
+    if (!words) {
+      words = { ...t.portfolio, ...localizedHomeWords[locale] };
+      wordsByLocale.set(locale, words);
+    }
+    return words;
   } catch {
-    return { ...en.portfolio, ...homeWords };
+    return fallbackWords;
   }
 }
 

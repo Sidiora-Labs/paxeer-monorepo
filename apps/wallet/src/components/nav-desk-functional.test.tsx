@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useLayoutEffect, type ReactNode } from 'react';
+import { act, useLayoutEffect, useState, type ReactNode } from 'react';
 import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mount, type Mounted } from '@/account/test/render';
 import { isShellRouteName, PAGE_RE } from '@/domains/shell';
@@ -7,6 +7,7 @@ import { announceRpcChanged, getActiveRpcUrl, PAXEER_CONFIG } from '@/lib/consta
 import { rootNetwork, virtualNetwork } from '@/lib/networks';
 import { explorerUrl } from '@/lib/security/navigation';
 import { currencyRatesRepository, preferencesRepository } from '@/platform/storage/repositories';
+import { LocaleProvider } from '@/providers/LocaleProvider';
 import { PWAProvider } from '@/providers/PWAProvider';
 import type { ContainerLike, RegistrationLike, WorkerLike } from '@/pwa/register';
 import { ThemeProvider } from '@/theme/ThemeProvider';
@@ -19,6 +20,7 @@ import { DesktopHeader } from './nav/DesktopHeader';
 import { NetworkControl } from './nav/NetworkControl';
 import { PageLinks } from './nav/PageLinks';
 import { UniversalHeader } from './nav/UniversalHeader';
+import { UpdateBanner } from './pwa/PWAComponents';
 
 const originalRpc = vi.hoisted(() => {
   const previous = process.env.NEXT_PUBLIC_PAXEER_RPC_URL;
@@ -323,23 +325,31 @@ test(
 async function desktop_footer_restart_activates_the_waiting_service_worker() {
   const originalServiceWorker = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
   const messages: unknown[] = [];
-  const waiting: WorkerLike = Object.assign(new EventTarget(), {
+  const active = Object.assign(new EventTarget(), {
+    state: 'activated',
+    scriptURL: new URL('/wallet/sw.js', window.location.origin).href,
+    postMessage: vi.fn<WorkerLike['postMessage']>(),
+  }) satisfies WorkerLike;
+  const waiting = Object.assign(new EventTarget(), {
     state: 'installed',
+    scriptURL: new URL('/wallet/sw.js', window.location.origin).href,
     postMessage(message: unknown) {
       messages.push(message);
     },
-  });
-  const registration: RegistrationLike = Object.assign(new EventTarget(), {
+  }) satisfies WorkerLike;
+  const registration = Object.assign(new EventTarget(), {
+    scope: new URL('/wallet/', window.location.origin).href,
+    active,
     waiting,
     installing: null,
-    async update() {},
-  });
-  const container: ContainerLike = Object.assign(new EventTarget(), {
-    controller: waiting,
-    async register() {
-      return registration;
-    },
-  });
+    update: vi.fn<RegistrationLike['update']>(async () => undefined),
+    unregister: vi.fn<RegistrationLike['unregister']>(async () => true),
+  }) satisfies RegistrationLike;
+  const container = Object.assign(new EventTarget(), {
+    controller: active,
+    register: vi.fn<ContainerLike['register']>(async () => registration),
+    getRegistrations: vi.fn<ContainerLike['getRegistrations']>(async () => [registration]),
+  }) satisfies ContainerLike;
   vi.useFakeTimers();
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubGlobal('matchMedia', (media: string) =>
@@ -353,29 +363,61 @@ async function desktop_footer_restart_activates_the_waiting_service_worker() {
   );
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: container });
   currencyRatesRepository.write({ base: 'USD', rates: { USD: 1 }, fetchedAt: Date.now() });
+  let showUpdateBanner: () => void;
+  function FooterWithUpdate() {
+    const [showBanner, setShowBanner] = useState(false);
+    useLayoutEffect(() => {
+      showUpdateBanner = () => setShowBanner(true);
+    }, []);
+    return (
+      <>
+        <DesktopFooter />
+        {showBanner && <UpdateBanner />}
+      </>
+    );
+  }
   try {
     const mounted = await mountShell(
-      <PWAProvider>
-        <DesktopFooter />
-      </PWAProvider>
+      <LocaleProvider>
+        <PWAProvider>
+          <FooterWithUpdate />
+        </PWAProvider>
+      </LocaleProvider>
     );
     const footer = mounted.query('footer')!;
-    const restart = Array.from(footer.querySelectorAll('button')).find(
+    expect(footer.querySelector('[data-footer-update]')).toBeNull();
+    expect(
+      Array.from(footer.querySelectorAll('button')).find((button) => button.textContent === 'Restart')
+    ).toBeUndefined();
+    await act(async () => showUpdateBanner());
+    const status = mounted.query('[data-pwa-update][role="status"]')!;
+    expect(status).not.toBeNull();
+    expect(mounted.all('[data-pwa-update][role="status"]')).toHaveLength(1);
+    const restart = Array.from(status.querySelectorAll('button')).find(
       (button) => button.textContent === 'Restart'
     );
     expect(restart).toBeDefined();
-    expect(footer.querySelector('[data-footer-update]')?.textContent).toBe('Update readyRestart');
+    expect(container.getRegistrations).toHaveBeenCalledOnce();
+    expect(container.register).toHaveBeenCalledExactlyOnceWith('/wallet/sw.js', {
+      scope: '/wallet/',
+      updateViaCache: 'none',
+    });
+    expect(registration.unregister).not.toHaveBeenCalled();
+    expect(footer.querySelector('[data-footer-update]')).toBeNull();
+    expect(status.textContent).toBe('Update readyRestart');
     restart!.focus();
     expect(document.activeElement).toBe(restart);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3200);
     });
     expect(footer.contains(restart!)).toBe(true);
+    expect(status.contains(restart!)).toBe(true);
     expect(restart!.textContent).toBe('Restart');
     expect(restart!.disabled).toBe(false);
     expect(messages).toEqual([]);
     await act(async () => restart!.click());
     expect(messages).toEqual([{ type: 'SKIP_WAITING' }]);
+    expect(active.postMessage).not.toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
   } finally {
     await view?.unmount();
     view = null;

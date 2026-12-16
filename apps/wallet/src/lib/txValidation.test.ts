@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   validateEvmAddress,
+  validateSend,
   validateSlippageBps,
   validateSpendableBalance,
   validateSwapQuote,
@@ -8,9 +9,23 @@ import {
 } from './txValidation';
 
 describe('transaction validation', () => {
+  it('exposes combined send validation through the existing module', () => {
+    expect(
+      validateSend({
+        address: '0xf8850b62ae017c55be7f571bbad840b4f3da7d49',
+        amount: '1.5',
+        decimals: 6,
+        balanceRaw: '1500000',
+      })
+    ).toEqual({
+      address: '0xf8850b62AE017c55be7f571BBad840b4f3DA7D49',
+      amountRaw: 1500000n,
+    });
+  });
+
   it('normalizes valid EVM addresses and rejects invalid addresses', () => {
     expect(validateEvmAddress('0xf8850b62AE017c55be7f571BBad840b4f3DA7D49')).toBe(
-      '0xf8850b62AE017c55be7f571BBad840b4f3DA7D49',
+      '0xf8850b62AE017c55be7f571BBad840b4f3DA7D49'
     );
     expect(() => validateEvmAddress('not-an-address')).toThrow('valid recipient');
   });
@@ -35,7 +50,7 @@ describe('transaction validation', () => {
         amountOut: '0',
         sufficient: true,
         priceImpact: 0.2,
-      }),
+      })
     ).toThrow('No output liquidity');
   });
 });

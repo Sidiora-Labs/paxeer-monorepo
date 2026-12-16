@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { KeyRound, Lock, ScrollText, Timer, Trash2 } from 'lucide-react';
+import { ExternalLink, KeyRound, Lock, ScrollText, Timer, Trash2 } from 'lucide-react';
 import { Button, ListGroup, ListRow, Notice } from '@/components/ui';
+import { useLocale } from '@/providers/LocaleProvider';
 import { useSecurityDeps } from './deps';
 import { reportFailure as report } from './errors';
 import { clearSixDigitPinMarker } from '@/widgets/lock';
@@ -11,8 +12,80 @@ import { withProof } from './proof-retry';
 import { devicePasskeyEnabled, devicePasskeySupport, useDeviceLockState } from './provider-gaps';
 import { RemoveWalletFlow } from './RemoveWalletFlow';
 import { useSecurityWording } from './wording';
+import { useNativeMessages } from '@/lib/locale/native-messages';
+import { codeOf } from './errors';
 
 export type PasskeySupport = 'checking' | 'yes' | 'no' | 'not-available';
+
+/** Inspect the injected facade before importing any native implementation. */
+export function nativeShellPresent(): boolean {
+  if (typeof window === 'undefined') return false;
+  const capacitor = window.Capacitor;
+  return Boolean(
+    capacitor?.Plugins?.PaxeerNative &&
+      capacitor.isNativePlatform?.() !== false &&
+      (!capacitor.getPlatform || capacitor.getPlatform() === 'android')
+  );
+}
+
+export function BiometricRow() {
+  const W = useNativeMessages();
+  const { wallet, proof, shell } = useSecurityDeps();
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  const toggle = async (next: boolean) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    const release = shell.hold('security-biometric');
+    try {
+      const result = await withProof(proof, 'device-lock', async (given) => {
+        if (!nativeShellPresent()) throw new Error('Biometric unlock is unavailable');
+        const native = await import('@/lib/native');
+        const plugin = native.getNativeBridge();
+        if (!plugin) throw new Error('Biometric unlock is unavailable');
+        if (next) await native.addBiometricSlot(plugin, wallet, given, W.reason);
+        else await native.removeBiometricSlot(plugin, wallet, given);
+      });
+      if (result.done) shell.toast({ title: next ? W.enabled : W.disabled, variant: 'success' });
+    } catch (error) {
+      const code = codeOf(error);
+      if (code !== 'AUTH_CANCELLED')
+        shell.toast({
+          title:
+            code === 'AUTH_UNAVAILABLE' || code === 'KEY_INVALIDATED' || code === 'KEY_NOT_FOUND'
+              ? W.unavailable
+              : W.failed,
+          variant: 'destructive',
+        });
+    } finally {
+      setBusy(false);
+      running.current = false;
+      release();
+    }
+  };
+  return (
+    <div data-settings-row="biometric">
+      <ListRow
+        kind="toggle"
+        title={W.title}
+        sub={W.description}
+        checked={wallet.localExternalSecretEnabled === true}
+        disabled={busy}
+        onCheckedChange={(next) => void toggle(next)}
+      />
+    </div>
+  );
+}
+
+function DeviceUnlockRow() {
+  const [native, setNative] = useState<boolean | null>(null);
+  useEffect(() => {
+    setNative(nativeShellPresent());
+  }, []);
+  if (native === null) return null;
+  return native ? <BiometricRow /> : <PasskeyRow />;
+}
 
 /** Reads the browser capability before offering passkey enrollment. */
 export function usePasskeySupport(): PasskeySupport {
@@ -127,7 +200,7 @@ export function LocalLockRows() {
   const { wallet, shell } = useSecurityDeps();
   return (
     <ListGroup variant="inset" surface="raised">
-      <PasskeyRow />
+      <DeviceUnlockRow />
       <div data-settings-row="pin">
         <ListRow
           kind="nav"
@@ -143,6 +216,25 @@ export function LocalLockRows() {
           title={W.autoLock}
           value={W.minutes(wallet.localIdleMinutes)}
           onClick={() => shell.pushSheetPage('security/auto-lock')}
+        />
+      </div>
+    </ListGroup>
+  );
+}
+
+function ExplorerRow() {
+  const { t } = useLocale();
+  const { wallet, shell } = useSecurityDeps();
+  const address = wallet.activeAccount?.address || wallet.address;
+  if (!address) return null;
+  return (
+    <ListGroup variant="inset" surface="raised">
+      <div data-settings-row="explorer">
+        <ListRow
+          kind="nav"
+          icon={<ExternalLink />}
+          title={t.settings.viewOnExplorer}
+          onClick={() => shell.openExplorer(`/address/${address}`)}
         />
       </div>
     </ListGroup>
@@ -188,6 +280,7 @@ function LocalSecurity() {
           />
         </div>
       </ListGroup>
+      <ExplorerRow />
       <RemoveWalletFlow open={removing} onClose={() => setRemoving(false)} />
     </SecurityColumn>
   );
@@ -257,6 +350,7 @@ function ManagedSecurity() {
           />
         </ListGroup>
       ) : null}
+      <ExplorerRow />
     </SecurityColumn>
   );
 }

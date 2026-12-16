@@ -38,7 +38,7 @@ describe('swap button state', () => {
     [{ intentOpen: true }, 'recovery', 'Swap in progress', true, false],
     [{ amount: '' }, 'enter', 'Enter an amount', true, false],
     [{ amount: '0' }, 'enter', 'Enter an amount', true, false],
-    [{ unsupported: true }, 'unsupported', 'No route', true, false],
+    [{ unsupported: true }, 'unsupported', 'Token not supported for swaps', true, false],
     [{ overBalance: true }, 'insufficient', 'Insufficient PAX', true, false],
     [{ quoting: true }, 'quoting', 'Getting best price', true, true],
     [{ hasQuote: false }, 'quoting', 'Getting best price', true, true],
@@ -46,11 +46,11 @@ describe('swap button state', () => {
     [
       { hasQuote: false, quoteError: 'No routes found for this pair' },
       'no-route',
-      'No route',
+      'No route for this pair',
       true,
       false,
     ],
-    [{ feesShort: true }, 'fees', 'Not enough for fees', true, false],
+    [{ feesShort: true }, 'fees', 'Not enough PAX for fees', true, false],
     [{ priceImpact: 3.5 }, 'swap-anyway', 'Swap anyway', false, false],
     [{}, 'review', 'Review', false, false],
   ] as const)('%o gives %s', (patch, kind, label, disabled, loading) => {
@@ -81,17 +81,21 @@ describe('slippage', () => {
     expect(formatSlippage(150)).toBe('1.50');
   });
 
-  it('accepts 0.01 % to 5 % with low and high notices', () => {
+  it('accepts 0.01 % to 49.99 % with low, high and very-high notices', () => {
     expect(checkSlippageInput('')).toEqual({ status: 'empty' });
     expect(checkSlippageInput('0.01')).toEqual({ status: 'ok', bps: 1, notice: 'low' });
     expect(checkSlippageInput('0.5')).toEqual({ status: 'ok', bps: 50, notice: null });
     expect(checkSlippageInput('3')).toEqual({ status: 'ok', bps: 300, notice: null });
+    expect(checkSlippageInput('3.01')).toEqual({ status: 'ok', bps: 301, notice: 'high' });
     expect(checkSlippageInput('3.5')).toEqual({ status: 'ok', bps: 350, notice: 'high' });
     expect(checkSlippageInput('5')).toEqual({ status: 'ok', bps: 500, notice: 'high' });
+    expect(checkSlippageInput('5.01')).toEqual({ status: 'ok', bps: 501, notice: 'very-high' });
+    expect(checkSlippageInput('10')).toEqual({ status: 'ok', bps: 1000, notice: 'very-high' });
+    expect(checkSlippageInput('49.99')).toEqual({ status: 'ok', bps: 4999, notice: 'very-high' });
   });
 
-  it.each(['0', '7', '5.01', '1.234', 'abc', '.'])('refuses %s with the range line', (text) => {
-    expect(checkSlippageInput(text)).toEqual({ status: 'invalid', message: 'Enter 0.01% to 5%' });
+  it.each(['0', '50', '100', '-1', '1.234', 'abc', '.'])('refuses %s with the range line', (text) => {
+    expect(checkSlippageInput(text)).toEqual({ status: 'invalid', message: 'Enter 0.01% to 49.99%' });
   });
 });
 

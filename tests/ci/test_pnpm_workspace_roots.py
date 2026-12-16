@@ -243,15 +243,15 @@ def test_sdk_wallet_vitest_ignores_root_workspace():
     ]
     manifest = json.loads((ROOT / "sdk/wallet/package.json").read_text())
     assert manifest["packageManager"].startswith("pnpm@")
-    for script in ("build", "test", "typecheck"):
-        commands = list(pnpm_commands(manifest["scripts"][script], ROOT / "sdk/wallet"))
-        assert commands, script
-        for _, args in commands:
-            assert args[:3] == ["--ignore-workspace", "run", "build:agent-sdk"], script
-    assert manifest["scripts"]["build:agent-sdk"] == (
-        "npm --prefix ../../services/agent/sdk/typescript ci --workspaces=false --no-audit --no-fund"
-        " && npm --prefix ../../services/agent/sdk/typescript run build --workspaces=false"
+    # The SDK bundles the agent locally without invoking the root workspace.
+    scripts = manifest["scripts"]
+    assert scripts["build"] == (
+        "node scripts/bundle-agent-sdk.mjs && tsc -p tsconfig.build.json"
+        " && node scripts/bundle-agent-sdk.mjs --rewrite"
     )
+    assert (ROOT / "sdk/wallet/scripts/bundle-agent-sdk.mjs").is_file()
+    assert scripts["test"] == "vitest run"
+    assert scripts["typecheck"] == "tsc -p tsconfig.json --noEmit"
 
 
 def test_sdk_wallet_workspace_install_resolves_from_services_wallet():
@@ -281,15 +281,19 @@ def test_sdk_wallet_job_runs_the_baseline_script():
     job = workflow["jobs"]["vitest"]
     suite, = [step for step in job["steps"] if step.get("name") == "Run Vitest suite"]
     rows = matrix_rows(job)
-    assert {row["directory"] for row in rows} == {"sdk/wallet", "apps/wallet"}
+    assert {row["directory"] for row in rows} == {
+        "sdk/wallet", "apps/wallet", "sdk/wallet-vault", "sdk/wallet-core",
+    }
     for row in rows:
         directory = run_directory(workflow, job, suite, row)
         command = shlex.split(expand_matrix(suite["run"], row))
         if row["directory"] == "sdk/wallet":
             assert command == ["python3", "../../tools/ci/run_wallet_vitest.py"]
             assert (directory / command[1]).resolve() == RUNNER
-        else:
+        elif row["directory"] == "apps/wallet":
             assert command == ["pnpm", "exec", "vitest", "run"]
+        else:
+            assert command == ["pnpm", "--ignore-workspace", "exec", "vitest", "run"]
 
     runner = wallet_runner()
     entries = runner.read_baseline()

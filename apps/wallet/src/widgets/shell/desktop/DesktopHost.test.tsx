@@ -383,7 +383,7 @@ describe('the desktop host', () => {
     expect(q('[data-settings-split]')?.hasAttribute('data-pane-open')).toBe(true);
   });
 
-  it('draws the pane title in the pane title role on the list title line, and marks no page link current', async () => {
+  it('draws the pane title on the list title line and marks the return tab current without naming it as the page', async () => {
     expect(q('[data-page-link][aria-current="page"]')).not.toBeNull();
     await run(() => api().openSheet({ name: 'settings' }));
     await run(() => (q('[data-settings-section="network"]') as HTMLButtonElement).click());
@@ -397,7 +397,14 @@ describe('the desktop host', () => {
     expect(paneBack.className).toContain('lg:invisible');
     expect(paneBack.className).not.toContain('lg:hidden');
     expect(q('[data-page-link][aria-current="page"]')).toBeNull();
-    expect(q('[data-page-link] [data-page-link-underline]:not(.hidden)')).toBeNull();
+    expect(q('[data-page-link][aria-current="true"]')?.getAttribute('data-page-link')).toBe(
+      'portfolio'
+    );
+    expect(
+      Array.from(container.querySelectorAll('[data-page-link-underline]:not(.hidden)')).map(
+        (underline) => underline.closest('[data-page-link]')?.getAttribute('data-page-link')
+      )
+    ).toEqual(['portfolio']);
   });
 
   it('lets Tab go from the list column into the top pane, and only a covered pane is inert', async () => {

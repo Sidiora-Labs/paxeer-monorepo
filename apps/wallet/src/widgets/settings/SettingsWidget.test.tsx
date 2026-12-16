@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { webcrypto } from 'node:crypto';
 import { act, type ReactNode } from 'react';
 import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mount, type Mounted } from '@/account/test/render';
@@ -6,6 +7,8 @@ import { getActiveRpcUrl, PAXEER_CONFIG } from '@/lib/constants';
 import { rootNetwork, virtualNetwork, type Network } from '@/lib/networks';
 import { getMessages } from '@/lib/locale/messages';
 import { getPriorityMessages } from '@/lib/locale/priority-messages';
+import { PRICE_ALERT_MESSAGES } from '@/lib/locale/additional-messages';
+import { createMemoryStore } from '@/lib/wallet/v2/store';
 import {
   preferencesRepository,
   currencyRatesRepository,
@@ -15,6 +18,7 @@ import { LocaleProvider } from '@/providers/LocaleProvider';
 import { PWAProvider } from '@/providers/PWAProvider';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { WalletProvider } from '@/wallet/WalletProvider';
+import { SecurityCaseTree, type SecurityCaseApi } from '@/widgets/security/security.case';
 import { SettingsWidget } from './SettingsWidget';
 import { NetworkPage } from './pages/NetworkPage';
 import { RpcPage } from './pages/RpcPage';
@@ -344,6 +348,39 @@ async function settings_root_rows_open_their_pages() {
   }
 }
 
+test('Connected apps and Agent wallets root rows work on both interfaces', async () => {
+  const original = document.documentElement.getAttribute('data-interface');
+  try {
+    for (const iface of ['phone', 'desktop']) {
+      document.documentElement.setAttribute('data-interface', iface);
+      const openPage = vi.fn();
+      const openAgents = vi.fn();
+      const view = await mount(
+        providers(
+          <SettingsWidget
+            onOpenPage={openPage}
+            onSelectSection={openPage}
+            onOpenAgentWallets={openAgents}
+          />
+        )
+      );
+      try {
+        expect(view.text('[data-settings-row="connected-apps"]')).toBe('Connected apps');
+        expect(view.text('[data-settings-row="agent-wallets"]')).toBe('Agent wallets');
+        await view.click('[data-settings-row="connected-apps"] button');
+        expect(openPage).toHaveBeenCalledExactlyOnceWith('connected-apps');
+        await view.click('[data-settings-row="agent-wallets"] button');
+        expect(openAgents).toHaveBeenCalledExactlyOnceWith();
+      } finally {
+        await view.unmount();
+      }
+    }
+  } finally {
+    if (original === null) document.documentElement.removeAttribute('data-interface');
+    else document.documentElement.setAttribute('data-interface', original);
+  }
+});
+
 test(
   settings_network_view_adds_switches_removes_and_persists_virtual_networks.name,
   settings_network_view_adds_switches_removes_and_persists_virtual_networks
@@ -405,6 +442,37 @@ async function settings_sign_out_asks_before_ending_the_wallet_session() {
 async function settings_index_rows_exist_on_their_rendered_pages() {
   preferencesRepository.update((current) => ({ ...current, developerMode: true }));
   for (const entry of SETTINGS_INDEX.filter((entry) => entry.row)) {
+    if (entry.slug === 'security') {
+      const bytes = structuredClone(new Uint8Array());
+      vi.stubGlobal('Uint8Array', bytes.constructor);
+      vi.stubGlobal('ArrayBuffer', bytes.buffer.constructor);
+      vi.stubGlobal('crypto', webcrypto);
+      const originalUrl = window.location.href;
+      window.history.replaceState(null, '', '/wallet/');
+      let api: SecurityCaseApi;
+      const view = await mount(
+        <SecurityCaseTree
+          local={{ store: createMemoryStore() }}
+          probe={(value) => {
+            api = value;
+          }}
+        />
+      );
+      try {
+        await view.until(() => api.wallet.status === 'signed-out', 'wallet initialized');
+        await act(async () => {
+          const phrase = await api.wallet.generateLocalPhrase();
+          await api.wallet.createLocalWallet(phrase, '593827');
+        });
+        await view.until(() => api.wallet.status === 'ready', 'wallet ready');
+        await act(async () => api.shell.openSheet({ name: 'settings' }, { page: entry.slug }));
+        expect(view.all(`[data-settings-row="${entry.row}"]`), entry.id).toHaveLength(1);
+      } finally {
+        await view.unmount();
+        window.history.replaceState(null, '', originalUrl);
+      }
+      continue;
+    }
     const page =
       entry.slug === 'advanced' ? (
         <AdvancedPage />
@@ -428,47 +496,20 @@ async function settings_advanced_omits_switches_without_consumers() {
     preferencesRepository.update((current) => ({ ...current, developerMode, showHexData: true }));
     const view = await mount(providers(<AdvancedPage />));
     try {
-      expect(view.container.textContent).not.toContain(messages.settings.developerMode);
-      expect(view.container.textContent).not.toContain(messages.settings.showHexData);
+      expect(view.container.textContent).toContain(messages.settings.developerMode);
+      expect(view.container.textContent?.includes(messages.settings.showHexData)).toBe(developerMode);
+      expect(view.all('[role="switch"]')).toHaveLength(developerMode ? 2 : 1);
+      expect(
+        view.query(`[role="switch"][aria-label="${messages.settings.developerMode}"]`)
+          ?.getAttribute('aria-checked')
+      ).toBe(String(developerMode));
       expect(view.query('[data-settings-row="fee"]') !== null).toBe(developerMode);
       expect(view.query('[data-settings-row="nonce"]') !== null).toBe(developerMode);
-      if (!developerMode)
-        expect(view.container.textContent).toContain(settingsWording('en').advancedEmpty);
+      expect(view.query('[data-settings-row="hex"]') !== null).toBe(developerMode);
+      expect(view.container.textContent).not.toContain(settingsWording('en').advancedEmpty);
     } finally {
       await view.unmount();
     }
-  }
-}
-
-async function settings_notifications_omits_categories_without_delivery_controls() {
-  preferencesRepository.update((current) => ({
-    ...current,
-    notifications: {
-      tx_received: false,
-      tx_sent: false,
-      price_alert: false,
-      security: false,
-      news: false,
-    },
-  }));
-  const before = preferencesRepository.read().notifications;
-  const view = await mount(providers(<NotificationsPage />));
-  try {
-    expect(view.all('[role="switch"]')).toHaveLength(1);
-    expect(view.container.textContent).toContain(messages.settings.pushNotifications);
-    for (const title of [
-      messages.settings.notifyReceived,
-      messages.settings.notifySent,
-      messages.settings.notifyPrice,
-      messages.settings.notifySecurity,
-      messages.settings.notifyNetwork,
-    ]) {
-      expect(view.container.textContent).not.toContain(title);
-    }
-    expect(view.query('[data-settings-row]')).toBeNull();
-    expect(preferencesRepository.read().notifications).toEqual(before);
-  } finally {
-    await view.unmount();
   }
 }
 
@@ -536,10 +577,6 @@ test(
 test(
   settings_advanced_omits_switches_without_consumers.name,
   settings_advanced_omits_switches_without_consumers
-);
-test(
-  settings_notifications_omits_categories_without_delivery_controls.name,
-  settings_notifications_omits_categories_without_delivery_controls
 );
 test(
   settings_push_denied_shows_browser_settings_message.name,

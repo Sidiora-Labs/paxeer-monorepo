@@ -1,0 +1,118 @@
+[
+  {
+    "type": "function",
+    "name": "integrate",
+    "stateMutability": "pure",
+    "inputs": [
+      {
+        "name": "v0",
+        "type": "uint256"
+      },
+      {
+        "name": "v1",
+        "type": "uint256"
+      },
+      {
+        "name": "v2",
+        "type": "uint256"
+      },
+      {
+        "name": "piWad",
+        "type": "uint256"
+      },
+      {
+        "name": "kWad",
+        "type": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "amountDown",
+        "type": "uint256"
+      },
+      {
+        "name": "amountUp",
+        "type": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "function",
+    "name": "solveTrade",
+    "stateMutability": "pure",
+    "inputs": [
+      {
+        "name": "v0",
+        "type": "uint256"
+      },
+      {
+        "name": "v1",
+        "type": "uint256"
+      },
+      {
+        "name": "delta",
+        "type": "uint256"
+      },
+      {
+        "name": "piWad",
+        "type": "uint256"
+      },
+      {
+        "name": "kWad",
+        "type": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "v2",
+        "type": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "function",
+    "name": "solveTarget",
+    "stateMutability": "pure",
+    "inputs": [
+      {
+        "name": "v",
+        "type": "uint256"
+      },
+      {
+        "name": "surplus",
+        "type": "uint256"
+      },
+      {
+        "name": "piWad",
+        "type": "uint256"
+      },
+      {
+        "name": "kWad",
+        "type": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "v0",
+        "type": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "function",
+    "name": "quoteSwap",
+    "stateMutability": "pure",
+    "inputs": [
+      {
+        "name": "input",
+        "type": "bytes"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "result",
+        "type": "bytes"
+      }
+    ]
+  }
+]

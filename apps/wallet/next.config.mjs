@@ -9,7 +9,12 @@ const walletSdk = path.resolve(appDir, '../../sdk/wallet/src/index.ts');
 const layerxSdk = path.resolve(appDir, '../../services/agent/sdk/typescript/src/index.ts');
 const layerxSdkBrowser = path.resolve(appDir, '../../services/agent/sdk/typescript/src/browser.ts');
 const walletSdkDir = path.resolve(appDir, '../../sdk/wallet');
+const walletVaultSrc = path.resolve(appDir, '../../sdk/wallet-vault/src');
+const walletCoreSrc = path.resolve(appDir, '../../sdk/wallet-core/src');
 const layerxSdkDir = path.resolve(appDir, '../../services/agent/sdk/typescript');
+// The preview of the new Paxport, served by its own service beside the wallet: /next/ on the wallet's own
+// address is proxied there, outside the wallet's /wallet/ scope, so the preview updates without a wallet deploy.
+const paxportNextOrigin = 'https://paxport-next-beta.up.railway.app';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -36,6 +41,8 @@ const nextConfig = {
     return {
       beforeFiles: [
         ...retiredWorkerRewrites,
+        { source: '/next', destination: `${paxportNextOrigin}/next/`, basePath: false },
+        { source: '/next/:path*', destination: `${paxportNextOrigin}/next/:path*`, basePath: false },
         {
           source: '/api/pns/api/v1/addresses\\:lookup/',
           destination: '/api/pns/api/v1/addresses-lookup/',
@@ -104,12 +111,14 @@ const nextConfig = {
     config.resolve.alias = {
       ...config.resolve.alias,
       '@paxeer/wallet$': walletSdk,
+      '@paxeer/wallet-vault': walletVaultSrc,
+      '@paxeer/wallet-core': walletCoreSrc,
       '@sidiora/layerx-sdk/browser$': layerxSdkBrowser,
       '@sidiora/layerx-sdk$': layerxSdk,
     };
     config.module.rules.push({
       test: /\.(m?js|tsx?)$/,
-      include: [walletSdkDir, layerxSdkDir],
+      include: [walletSdkDir, walletVaultSrc, walletCoreSrc, layerxSdkDir],
       exclude: /node_modules/,
       resolve: {
         modules: [

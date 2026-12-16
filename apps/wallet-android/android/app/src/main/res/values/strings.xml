@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Paxeer Wallet</string>
+    <string name="title_activity_main">Paxeer Wallet</string>
+    <string name="package_name">com.paxeer.wallet</string>
+    <string name="custom_url_scheme">com.paxeer.wallet</string>
+    <string name="browser_unavailable">No browser is available to open this link.</string>
+    <string name="biometric_title">Unlock Paxeer Wallet</string>
+    <string name="biometric_create_reason">Enable fingerprint or face unlock for this wallet.</string>
+    <string name="biometric_unlock_reason">Unlock your wallet to continue.</string>
+    <string name="biometric_cancel">Cancel</string>
+    <string name="biometric_failed">Biometric unlock could not be completed. Unlock with your PIN.</string>
+    <string name="resume_lock_cover">Wallet locked</string>
+</resources>

@@ -190,6 +190,7 @@ export function ShellLayout({ account }: { account: ShellHeaderAccount }) {
       <BottomNav
         active={location.tab}
         onNavigate={core.switchTab}
+        onOpenSettings={() => core.openSheet({ name: 'settings' }, { standalone: true })}
         onRetap={core.retap}
         hidden={chrome.tabBarHidden}
         covered={sheetsOpen}

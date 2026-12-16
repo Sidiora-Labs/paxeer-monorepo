@@ -455,7 +455,7 @@ afterEach(async () => {
 
 async function market_stats_window_is_independent_of_chart_period() {
   await mount('pax');
-  await until(() => metric('24h high') !== null);
+  await until(() => metric('24h high') === '$7.00');
   expect(metric('24h high')).toBe('$7.00');
   expect(metric('24h low')).toBe('$2.00');
   const market = client.getQueryData<MarketSeries>([
@@ -506,7 +506,7 @@ async function market_stats_window_reports_missing_coverage() {
 
 async function wpax_address_detection_uses_active_chain_and_exact_alias() {
   await mount(ethers.getAddress(TOKENS.WPAX9.address));
-  await until(() => metric('24h high') !== null);
+  await until(() => metric('24h high') === '$7.00');
   expect(metric('Symbol')).toBe('WPAX');
   expect(metric('Name')).toBe('Wrapped PAX');
   expect(metric('24h high')).toBe('$7.00');
@@ -678,9 +678,12 @@ async function token_detail_zero_balance_with_known_precision_keeps_send_enabled
         'success' && metric('Decimals') === '0'
   );
   expect(balanceCard()).toContain('0 ');
-  expect(balanceCard()).toContain('—');
-  expect(balanceCard()).not.toContain('$0.00');
-  expect(container.textContent).toContain('No price data');
+  expect(balanceCard()).toContain('$0.00');
+  expect(container.querySelector('[data-role="token-price"]')?.textContent).toBe('$2.00');
+  expect(container.textContent).toContain('Price history is not supported for this token');
+  expect(container.querySelector('[data-ui="price-chart"]')?.getAttribute('data-state')).toBe(
+    'unsupported'
+  );
   expect(tileEnabled('Send')).toBe(true);
   await act(async () => button('Send').click());
   expect(sent).toEqual([TOKEN_B.toLowerCase()]);
@@ -786,18 +789,21 @@ function walletContext(): WalletContextValue {
   return current;
 }
 
-async function candle_fetch_rejects_sets_isError_and_retry_recovers() {
+async function candle_fetch_failure_is_distinct_and_retry_recovers() {
   candleAnswer = 'unavailable';
   await mount('pax');
   await until(() => container.textContent!.includes('Chart unavailable'));
-  const key = scopedQueryKey(['tokenCandles', CHAIN_ID, 'pax', '1D', null, true, false]);
-  expect(client.getQueryState(key)?.status).toBe('error');
+  const key = scopedQueryKey(['tokenSeries', CHAIN_ID, 'pax', '1D', null]);
+  expect(client.getQueryData(key)).toMatchObject({ state: 'failed' });
+  expect(container.querySelector('[data-ui="price-chart"]')?.getAttribute('data-state')).toBe(
+    'failed'
+  );
   expect(container.textContent).toContain('Source: Price history');
   expect(balanceCard()).toContain('1 PAX');
   expect(tileEnabled('Send')).toBe(true);
   candleAnswer = 'ready';
   await act(async () => button('Try again').click());
-  await until(() => client.getQueryState(key)?.status === 'success');
+  await until(() => client.getQueryData<{ state: string }>(key)?.state === 'ok');
   expect(container.textContent).not.toContain('Chart unavailable');
 }
 
@@ -806,9 +812,11 @@ async function empty_candle_answer_shows_no_price_data_without_retry() {
   await mount('pax');
   await until(() => container.textContent!.includes('No price data'));
   expect(
-    client.getQueryState(scopedQueryKey(['tokenCandles', CHAIN_ID, 'pax', '1D', null, true, false]))
-      ?.status
-  ).toBe('success');
+    client.getQueryData(scopedQueryKey(['tokenSeries', CHAIN_ID, 'pax', '1D', null]))
+  ).toMatchObject({ state: 'empty', points: [] });
+  expect(container.querySelector('[data-ui="price-chart"]')?.getAttribute('data-state')).toBe(
+    'empty'
+  );
   expect(container.textContent).not.toContain('Chart unavailable');
   expect(container.textContent).not.toContain('Try again');
 }
@@ -853,7 +861,7 @@ async function token_logos_try_bundled_then_route_then_letter_disc() {
   expect(logo()?.querySelector('img')?.getAttribute('src')).toBe('/wallet/tokens/PAX.png');
   await openToken(TOKEN_A);
   expect(logo()?.querySelector('img')?.getAttribute('src')).toBe(
-    `/wallet/api/token-icon/${TOKEN_A.toLowerCase()}`
+    `/wallet/api/token-icon/${TOKEN_A.toLowerCase()}/`
   );
   await act(async () => logo()!.querySelector('img')!.dispatchEvent(new Event('error')));
   expect(logo()?.querySelector('img')).toBeNull();
@@ -949,8 +957,8 @@ async function contract_copy_control_exposes_full_address_and_polite_status() {
 }
 
 test(
-  candle_fetch_rejects_sets_isError_and_retry_recovers.name,
-  candle_fetch_rejects_sets_isError_and_retry_recovers
+  candle_fetch_failure_is_distinct_and_retry_recovers.name,
+  candle_fetch_failure_is_distinct_and_retry_recovers
 );
 test(
   empty_candle_answer_shows_no_price_data_without_retry.name,

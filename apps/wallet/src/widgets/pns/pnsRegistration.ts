@@ -9,6 +9,15 @@ import {
   isValidLabel,
   type PriceResult,
 } from '@/lib/pns';
+import {
+  buildRegisterName,
+  completeRegisterName,
+  NameBuildStaleError,
+  type NameBuild,
+  type NameRegistration,
+  type NameRegistrationBuild,
+} from '@/lib/pns-build';
+import { nameBuildProvider, signReviewedName, type NameRegister } from './approval-adapter';
 import { isNameCancellation } from './outcomes';
 import { defineStorageRepository, type StorageRepository } from '@/platform/storage/registry';
 
@@ -77,6 +86,7 @@ export interface PnsRegistrationIntent {
   resolver: string;
   label: string;
   duration: number;
+  registration?: Omit<NameRegistration, 'duration' | 'value'> & { duration: string; value: string };
   secret: string;
   data: string[];
   commitmentHash: string;
@@ -242,12 +252,14 @@ export class PnsRegistrationJournal {
 
 export class PnsRegistrationSession {
   private closed = false;
+  private commitBuild: NameRegistrationBuild | null = null;
 
   constructor(
     readonly journal: PnsRegistrationJournal,
     readonly client: PnsController,
     private readonly changed: (intent: PnsRegistrationIntent) => void,
-    private readonly isCurrent: () => boolean
+    private readonly isCurrent: () => boolean,
+    private readonly register?: NameRegister
   ) {}
 
   close(): void {
@@ -356,54 +368,120 @@ export class PnsRegistrationSession {
     return receipt;
   }
 
-  private async send(
-    signer: ethers.Signer,
-    intent: PnsRegistrationIntent,
-    kind: JournalTransaction['kind'],
-    data: string,
-    value = 0n
-  ) {
-    const provider = await this.bound(signer);
-    const [nonce, startBlock] = await Promise.all([
-      provider
-        .getTransactionCount(intent.account, 'pending')
-        .catch(() => provider.getTransactionCount(intent.account, 'latest')),
-      provider.getBlockNumber(),
-    ]);
-    const saved: JournalTransaction = {
-      kind,
-      nonce,
-      startBlock,
-      scannedThrough: Math.max(0, startBlock - 1),
-      data,
-      value: value.toString(),
-      hash: null,
-    };
+  async prepare(label: string, duration: number): Promise<NameRegistrationBuild> {
     this.check();
-    intent.transactions.push(saved);
-    intent.status = kind === 'commit' ? 'committing' : 'registering';
-    this.publish(intent);
+    const build = await buildRegisterName(
+      nameBuildProvider(this.client.provider),
+      this.journal.account,
+      label,
+      duration
+    );
     this.check();
-    try {
-      const tx = await signer.sendTransaction({
-        to: intent.controller,
-        from: intent.account,
-        chainId: BigInt(intent.chainId),
-        nonce,
-        data,
-        value,
-        gasLimit: kind === 'commit' ? 200000 : 500000,
-      });
-      saved.hash = tx.hash;
+    this.commitBuild = build;
+    return build;
+  }
+
+  async prepareReveal(fresh = false): Promise<NameBuild | null> {
+    this.check();
+    const intent = this.journal.current();
+    if (!intent) return null;
+    if (!intent.transactions.length)
+      return !fresh && this.commitBuild
+        ? this.commitBuild
+        : this.prepare(intent.label, intent.duration);
+    if (!intent.registration) {
+      const price = await this.client.price(intent.label, intent.duration);
+      this.check();
+      intent.registration = {
+        label: intent.label,
+        owner: intent.account,
+        duration: String(intent.duration),
+        secret: intent.secret,
+        resolver: intent.resolver,
+        data: [...intent.data],
+        reverseRecord: 1,
+        referrer: ethers.ZeroHash,
+        controller: intent.controller,
+        chainId: Number(intent.chainId),
+        commitment: intent.commitmentHash,
+        callData: this.client.contract.interface.encodeFunctionData('register', [
+          pnsRegistrationTuple(intent),
+        ]),
+        value: ((price.total * 110n) / 100n).toString(),
+      };
       this.publish(intent);
-      if (!this.matches(tx, saved))
-        throw new Error('Signer returned a different PNS transaction identity');
+    }
+    let registration: NameRegistration = {
+      ...intent.registration,
+      duration: BigInt(intent.registration.duration),
+      value: BigInt(intent.registration.value),
+    };
+    if (fresh) {
+      const price = await this.client.price(intent.label, intent.duration);
+      this.check();
+      registration = { ...registration, value: (price.total * 110n) / 100n };
+    }
+    const outcome = await completeRegisterName(
+      nameBuildProvider(this.client.provider),
+      intent.account,
+      registration
+    );
+    this.check();
+    if (outcome.status === 'blocked') throw new NameBuildStaleError(outcome.cause);
+    if (outcome.status === 'waiting') return null;
+    return outcome.build;
+  }
+
+  private async send(signer: ethers.Signer, intent: PnsRegistrationIntent, build: NameBuild) {
+    const provider = await this.bound(signer);
+    const kind = build.operation === 'commit' ? 'commit' : 'reveal';
+    let saved: JournalTransaction | undefined;
+    const pending = new Error('Name transaction is awaiting confirmation');
+    try {
+      await signReviewedName(signer, build, this.register, {
+        before: async (request) => {
+          const startBlock = await provider.getBlockNumber();
+          this.check();
+          if (build.operation === 'register') {
+            intent.registration = {
+              ...build.inputs,
+              duration: build.inputs.duration.toString(),
+              value: build.inputs.value.toString(),
+            };
+          }
+          saved = {
+            kind,
+            nonce: build.transaction.nonce,
+            startBlock,
+            scannedThrough: Math.max(0, startBlock - 1),
+            data: String(request.data),
+            value: build.transaction.value.toString(),
+            hash: null,
+          };
+          intent.transactions.push(saved);
+          intent.status = kind === 'commit' ? 'committing' : 'registering';
+          this.publish(intent);
+          this.check();
+        },
+        sent: async (response) => {
+          saved!.hash = response.hash;
+          this.publish(intent);
+          if (!this.matches(response, saved!))
+            throw new Error('Signer returned a different PNS transaction identity');
+        },
+        wait: async () => {
+          const receipt = await this.observe(provider, intent, saved!);
+          if (!receipt || receipt.status === 0) throw pending;
+          return receipt;
+        },
+      });
     } catch (error) {
-      if (object(error) && hash(error.hash)) {
+      if (error === pending) return;
+      if (saved && object(error) && hash(error.hash)) {
         saved.hash = error.hash;
         this.publish(intent);
       }
-      if (isNameCancellation(error) && saved.hash === null) {
+      if (saved && isNameCancellation(error) && saved.hash === null) {
         intent.transactions = intent.transactions.filter((entry) => entry !== saved);
         intent.status = kind === 'commit' ? 'committing' : 'ready';
         this.publish(intent);
@@ -412,51 +490,52 @@ export class PnsRegistrationSession {
     }
   }
 
-  async start(signer: ethers.Signer, label: string, duration: number): Promise<void> {
+  async start(
+    signer: ethers.Signer,
+    label: string,
+    duration: number,
+    reviewed?: NameRegistrationBuild
+  ): Promise<void> {
     await this.locked(async () => {
       await this.bound(signer);
       if (this.journal.current()) throw new Error('Resume the saved PNS registration first');
       if (!isValidLabel(label) || !uint(duration) || duration === 0)
         throw new Error('Invalid PNS registration');
-      const result = await this.client.search(label, duration);
-      this.check();
-      if (!result.available) throw new Error('The name is no longer available');
-      const resolver = this.client.deployment.publicResolver.toLowerCase();
-      const data = [
-        new ethers.Interface(resolverAbi).encodeFunctionData('setAddr', [
-          ethers.namehash(`${label}.${PNS_TLD}`),
-          this.journal.account,
-        ]),
-      ];
+      const build = reviewed ?? (await this.prepare(label, duration));
+      if (
+        build.account.toLowerCase() !== this.journal.account ||
+        build.inputs.label !== label ||
+        build.inputs.durationSeconds !== duration
+      )
+        throw new NameBuildStaleError('account');
+      this.commitBuild = build;
+      const value = build.registration;
       const intent: PnsRegistrationIntent = {
         account: this.journal.account,
         chainId: this.journal.chainId,
         controller: this.journal.controller,
-        resolver,
+        resolver: value.resolver,
         label,
         duration,
-        secret: ethers.hexlify(ethers.randomBytes(32)),
-        data,
-        commitmentHash: ethers.ZeroHash,
+        secret: value.secret,
+        data: [...value.data],
+        commitmentHash: value.commitment,
         status: 'committing',
         countdown: 0,
         transactions: [],
+        registration: {
+          ...value,
+          duration: value.duration.toString(),
+          value: value.value.toString(),
+        },
       };
-      intent.commitmentHash = await this.client.contract.makeCommitment(
-        pnsRegistrationTuple(intent)
-      );
       this.check();
       this.publish(intent);
-      await this.send(
-        signer,
-        intent,
-        'commit',
-        this.client.contract.interface.encodeFunctionData('commit', [intent.commitmentHash])
-      );
+      await this.send(signer, intent, build);
     });
   }
 
-  async resume(signer: ethers.Signer, reveal: boolean): Promise<void> {
+  async resume(signer: ethers.Signer, reveal: boolean, reviewed?: NameBuild): Promise<void> {
     await this.locked(async () => {
       const provider = await this.bound(signer);
       const intent = this.journal.current();
@@ -478,12 +557,20 @@ export class PnsRegistrationSession {
           throw new Error(
             'PNS commitment was saved before broadcast; reconcile it before retrying'
           );
-        await this.send(
-          signer,
-          intent,
-          'commit',
-          this.client.contract.interface.encodeFunctionData('commit', [intent.commitmentHash])
-        );
+        const build = reviewed ?? this.commitBuild;
+        if (!build || build.operation !== 'commit')
+          throw new Error('Review the commitment again before confirming.');
+        const value = build.registration;
+        intent.secret = value.secret;
+        intent.data = [...value.data];
+        intent.commitmentHash = value.commitment;
+        intent.registration = {
+          ...value,
+          duration: value.duration.toString(),
+          value: value.value.toString(),
+        };
+        this.publish(intent);
+        await this.send(signer, intent, build);
         return;
       }
       const receipt = await this.observe(provider, intent, commit);
@@ -513,17 +600,9 @@ export class PnsRegistrationSession {
       intent.status = age >= maxAge ? 'expired' : age < minAge ? 'waiting' : 'ready';
       this.publish(intent);
       if (intent.status !== 'ready' || !reveal) return;
-      const price = await this.client.price(intent.label, intent.duration);
-      this.check();
-      await this.send(
-        signer,
-        intent,
-        'reveal',
-        this.client.contract.interface.encodeFunctionData('register', [
-          pnsRegistrationTuple(intent),
-        ]),
-        (price.total * 110n) / 100n
-      );
+      const build = reviewed ?? (await this.prepareReveal());
+      if (!build) return;
+      await this.send(signer, intent, build);
     });
   }
 }

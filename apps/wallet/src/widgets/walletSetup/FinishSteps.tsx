@@ -6,10 +6,10 @@ import { Notice } from '@/components/ui/feedback';
 import { IconDisc } from '@/components/ui/identity';
 import { Button } from '@/components/ui/primitives';
 import { PasskeyOptIn, PinEntry, SetPinFlow } from '@/widgets/lock';
-import type { SetupFailure } from './errors';
+import { localizeSetupNotice, type SetupFailure } from './errors';
 import type { FrameBase } from './PhraseSteps';
 import { SetupFrame, STEP_BODY, STEP_TITLE } from './SetupFrame';
-import { WORDING as W } from './wording';
+import { useSetupWords } from './wording';
 
 type MessageFailure = Extract<SetupFailure, { kind: 'message' }>;
 
@@ -23,7 +23,7 @@ export function PinStep({
   deviceLock,
   onPin,
   onUnlock,
-  failure,
+  failure: givenFailure,
   busy,
 }: {
   frame: FrameBase;
@@ -33,12 +33,14 @@ export function PinStep({
   failure: MessageFailure | null;
   busy: boolean;
 }) {
+  const W = useSetupWords();
+  const failure = localizeSetupNotice(givenFailure, W);
   const [pin, setPin] = useState('');
   const [attempt, setAttempt] = useState(0);
   // A refused PIN is entered again from empty; nothing typed outlives the step.
   useEffect(() => {
-    if (failure?.pin) setPin('');
-  }, [failure]);
+    if (givenFailure?.pin) setPin('');
+  }, [givenFailure]);
   useEffect(() => () => setPin(''), []);
 
   const notice = failure && (
@@ -142,12 +144,15 @@ export function DoneStep({
   subject,
   idleMinutes,
   onOpen,
+  accountName,
 }: {
   frame: FrameBase;
   subject: 'phrase' | 'key';
   idleMinutes: number;
   onOpen(): void;
+  accountName?: string;
 }) {
+  const W = useSetupWords();
   return (
     <SetupFrame
       {...frame}
@@ -163,8 +168,8 @@ export function DoneStep({
         <Check aria-hidden="true" className="size-icon-40" />
       </IconDisc>
       <h1 className={`${STEP_TITLE} mt-6`}>{W.doneTitle}</h1>
-      <p className={STEP_BODY}>{W.doneBody}</p>
-      <ul className="mt-6 flex w-full flex-col gap-3 text-left">
+      <p className={STEP_BODY}>{accountName ? W.accountAdded(accountName) : W.doneBody}</p>
+      <ul className="mt-6 flex w-full flex-col gap-3 text-start">
         {[subject === 'key' ? W.doneKey : W.donePhrase, W.doneIdle(idleMinutes)].map((line) => (
           <li key={line} className="flex items-start gap-3 text-callout text-pax-primary">
             <Check aria-hidden="true" className="mt-0.5 size-glyph shrink-0 text-pax-success" />

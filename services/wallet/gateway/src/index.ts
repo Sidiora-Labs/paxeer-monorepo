@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
+import { corsOptions } from './cors.js';
 import sensible from '@fastify/sensible';
 import cluster from 'node:cluster';
 import { realpathSync } from 'node:fs';
@@ -86,21 +87,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   installRawBodyParser(app);
 
   await app.register(sensible);
-  await app.register(cors, {
-    origin: env.CORS_ORIGINS,
-    credentials: true,
-    allowedHeaders: [
-      'Content-Type',
-      'Authorization',
-      'X-Agent-Key',
-      'X-Agent-Nonce',
-      'X-Agent-Expires',
-      'X-Agent-Signature',
-      'X-Agent-Attestor-Authorization-Id',
-      'X-Agent-Attestor-Authorization',
-    ],
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  });
+  await app.register(cors, corsOptions(env.CORS_ORIGINS));
 
   // Health
   app.get('/healthz', async () => ({
@@ -108,6 +95,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     service: 'paxeer-wallet-api',
     version: '0.1.0',
     chain_id: env.HYPERPAXEER_CHAIN_ID,
+    capabilities: ['idempotency-key', 'send-outcome'],
   }));
 
   await app.register(readinessRoutes);

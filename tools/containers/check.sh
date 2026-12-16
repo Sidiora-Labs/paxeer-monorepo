@@ -29,6 +29,9 @@ layerx|docker/layerx/Dockerfile|Dockerfile|.
 wallet-pwa|docker/wallet-pwa/Dockerfile|apps/wallet/Dockerfile|.
 web|docker/web/Dockerfile|apps/web/Dockerfile|.
 wallet-gateway|docker/wallet-gateway/Dockerfile|services/wallet/gateway/Dockerfile|.
+wallet-connect|docker/wallet-connect/Dockerfile|services/wallet/connect/Dockerfile|.
+wallet-browser-controller|docker/wallet-browser-controller/Dockerfile|services/wallet/browser/controller/Dockerfile|.
+wallet-browser-session|docker/wallet-browser-session/Dockerfile|services/wallet/browser/agent/Dockerfile|.
 wallet-attestor|docker/wallet-attestor/Dockerfile|services/wallet/attestor/Dockerfile|.
 interop-gateway|docker/interop-gateway/Dockerfile|services/interop/deploy/gateway/Dockerfile|.
 interop-mirror|docker/interop-mirror/Dockerfile|services/interop/deploy/mirror/Dockerfile|.

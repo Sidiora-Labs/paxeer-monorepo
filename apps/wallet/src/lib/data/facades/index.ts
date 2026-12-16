@@ -1,3 +1,6 @@
+export { getWalletCollectibles } from './collectibles';
+export type { WalletCollectible, WalletCollectiblesPage, CollectiblesCursor } from './collectibles';
+
 export {
   getWalletPortfolio,
   getWalletHoldings,

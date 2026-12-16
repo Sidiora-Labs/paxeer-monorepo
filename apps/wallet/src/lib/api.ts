@@ -242,7 +242,7 @@ export const fetchPnlHistory = (address: string, days = 30): Promise<PnlHistoryR
 
 export const fetchPortfolioValueChart = (
   address: string,
-  period: ChartPeriod | 'all' = '30d'
+  period: ChartPeriod = '30d'
 ): Promise<ChartResponse> => apiGet(`/api/v1/portfolio/${address}/charts/value`, { period });
 
 export type PortfolioValueRange = '1d' | '7d' | '30d' | '1y' | 'all';
@@ -256,38 +256,23 @@ export async function fetchPortfolioValueHistory(
   address: string,
   range: PortfolioValueRange
 ): Promise<PortfolioValueHistory> {
-  try {
-    const chart = await fetchPortfolioValueChart(address, range);
-    const points = chart.data
-      .map((point) => {
-        const timestamp = Date.parse(point.date);
-        const value = point.value.trim() ? Number(point.value) : NaN;
-        if (!Number.isFinite(timestamp) || !Number.isFinite(value) || value < 0)
-          throw new Error('Invalid portfolio value history');
-        return { timestamp, value };
-      })
-      .sort((a, b) => a.timestamp - b.timestamp);
-    return { source: 'portfolio', points };
-  } catch (error) {
-    if (!(error instanceof PortfolioApiError) || ![404, 501].includes(error.status)) throw error;
-    const history = await getWalletCoinBalanceHistoryByDay(address);
-    if (history.items.length === 0) return { source: 'native', points: [] };
-    const days =
-      range === 'all'
-        ? Math.max(
-            1,
-            Math.ceil(
-              (Date.now() - Math.min(...history.items.map((item) => Date.parse(item.date)))) /
-                86400000
-            ) + 1
-          )
-        : { '1d': 2, '7d': 8, '30d': 31, '1y': 366 }[range];
-    const cutoff = range === 'all' ? -Infinity : Date.now() - days * 86400000;
-    const items = history.items.filter((item) => Date.parse(item.date) >= cutoff);
-    if (items.length === 0) return { source: 'native', points: [] };
-    const prices = await fetchPaxHistory('PAX', 1440, days);
-    return { source: 'native', points: nativeValueHistory({ ...history, items }, prices.ohlc) };
-  }
+  const history = await getWalletCoinBalanceHistoryByDay(address);
+  if (history.items.length === 0) return { source: 'native', points: [] };
+  const days =
+    range === 'all'
+      ? Math.max(
+          1,
+          Math.ceil(
+            (Date.now() - Math.min(...history.items.map((item) => Date.parse(item.date)))) /
+              86400000
+          ) + 1
+        )
+      : { '1d': 2, '7d': 8, '30d': 31, '1y': 366 }[range];
+  const cutoff = range === 'all' ? -Infinity : Date.now() - days * 86400000;
+  const items = history.items.filter((item) => Date.parse(item.date) >= cutoff);
+  if (items.length === 0) return { source: 'native', points: [] };
+  const prices = await fetchPaxHistory('PAX', 1440, days);
+  return { source: 'native', points: nativeValueHistory({ ...history, items }, prices.ohlc) };
 }
 
 export async function fetchPaxDayPrice(): Promise<number | null> {
@@ -830,16 +815,7 @@ function resolutionToSeconds(res: string): number {
 // Maps on-chain token address (lowercase) → crossverse symbol used in the
 // data-api.crossverse.app/api/{symbol}/* routes.
 // These tokens get their price + OHLC from the generic /api/candle/cv proxy.
-export const CROSSVERSE_TOKEN_MAP: Record<string, string> = {
-  '0xe5ccf339d1c89c7e6c6768b28507f78b861fc1de': 'pax', // PAX ERC-20
-  '0x38416f047c53c6d295aff15e2fd296b6c896e2d8': 'sol', // Bridged SOL
-  '0x5ba2f89f60f5805512a265bdfbb8984c85b4c9b7': 'eth', // Bridged ETH
-  '0x2ce6495af2f6cf20ea1b4d637dc2e882a0276f36': 'bnb', // Bridged BNB
-};
-
-export function getCrossverseSymbol(tokenId: string): string | null {
-  return CROSSVERSE_TOKEN_MAP[tokenId.toLowerCase()] ?? null;
-}
+export { CROSSVERSE_TOKEN_MAP, getCrossverseSymbol } from './market/crossverse';
 
 export async function fetchCrossverseHistory(
   cvSymbol: string,

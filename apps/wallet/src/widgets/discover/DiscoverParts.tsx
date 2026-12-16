@@ -4,25 +4,29 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, ChevronRight, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { openExplorerPath, openExternalUrl } from '@/lib/security/navigation';
+import { explorerUrl, openExplorerPath, openExternalUrl } from '@/lib/security/navigation';
+import { browserConfigured, useOpenInBrowser } from '@/widgets/browser/openInBrowser';
 import { useShell } from '@/widgets/shell/useShell';
 import { handPnsQuery } from '@/widgets/pns/handoff';
-import { DISCOVER_MESSAGES, type DiscoverApp } from './discoverApps';
+import { appLeavesWallet, DISCOVER_MESSAGES, type DiscoverApp } from './discoverApps';
 import { useLocale } from '@/providers/LocaleProvider';
 import { AppIcon } from './RankedTokenList';
 
-/** Opens wallet pages through the shell and external apps in a new tab. */
+/** Opens catalog apps in Browser when configured, otherwise in a new tab. */
 export function useOpenApp(): (app: DiscoverApp) => void {
   const shell = useShell();
+  const openInBrowser = useOpenInBrowser();
   return useCallback(
     (app: DiscoverApp) => {
       switch (app.target.kind) {
         case 'external':
-          openExternalUrl(app.target.url);
+          if (!openInBrowser(app.target.url)) openExternalUrl(app.target.url);
           return;
-        case 'explorer':
-          openExplorerPath('');
+        case 'explorer': {
+          const url = explorerUrl('');
+          if (!url || !openInBrowser(url)) openExplorerPath('');
           return;
+        }
         case 'names':
           handPnsQuery('', true);
           shell.push({ name: 'pns' });
@@ -34,7 +38,7 @@ export function useOpenApp(): (app: DiscoverApp) => void {
           return;
       }
     },
-    [shell]
+    [shell, openInBrowser]
   );
 }
 
@@ -258,7 +262,7 @@ export function FeaturedCard({
             className="inline-flex min-h-hit items-center gap-2 rounded-full bg-pax-control px-4 py-2 text-subhead font-semibold text-pax-primary"
           >
             {words.open}
-            {app.leaves ? (
+            {appLeavesWallet(app, browserConfigured()) ? (
               <ExternalLink className="size-chevron shrink-0" />
             ) : (
               <ChevronRight className="size-chevron shrink-0" />

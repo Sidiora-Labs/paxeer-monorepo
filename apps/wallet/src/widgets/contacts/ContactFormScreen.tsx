@@ -300,7 +300,10 @@ export function ContactForm({
             variant="text"
             size="compact"
             data-contact-edit-duplicate=""
-            onClick={() => shell.pushSheetPage(`contacts/edit/${duplicate.id}`)}
+            onClick={() => {
+              shell.setDirty(false);
+              shell.replace({ name: 'settings', page: `contacts/edit/${duplicate.id}` });
+            }}
           >
             {contactText(words.edit, duplicate.name)}
           </Button>

@@ -85,12 +85,14 @@ function LocalChangePin() {
       );
       if (!result.done) {
         given.current = null;
+        release();
         pop();
         return;
       }
       given.current = null;
       writeSixDigitPinMarker();
-      toast({ title: W.toastPinChanged, description: W.toastPinChangedSub, variant: 'success' });
+      toast({ title: W.toastPinChanged, variant: 'success' });
+      release();
       pop();
     } catch (error) {
       reportFailure(shell, error, pop, W);

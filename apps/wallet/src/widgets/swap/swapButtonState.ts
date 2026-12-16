@@ -2,6 +2,7 @@
  * The swap view's pinned button as one pure function of its inputs, plus the price-impact levels and the
  * slippage range shared by the swap view, its review and its slippage sheet.
  */
+import { HIGH_SWAP_SLIPPAGE_BPS, MAX_CUSTOM_SWAP_SLIPPAGE_BPS } from '@/lib/txValidation';
 
 /** Price impact above this percent shows the warning notice. */
 export const IMPACT_WARNING_PCT = 1;
@@ -112,7 +113,7 @@ export function swapButtonState(input: SwapButtonInputs): SwapButtonState {
 
 export const SLIPPAGE_PRESETS_BPS = [25, 50, 100, 200] as const;
 export const SLIPPAGE_MIN_BPS = 1;
-export const SLIPPAGE_MAX_BPS = 500;
+export const SLIPPAGE_MAX_BPS = MAX_CUSTOM_SWAP_SLIPPAGE_BPS;
 const SLIPPAGE_LOW_BPS = 50;
 const SLIPPAGE_HIGH_BPS = 300;
 
@@ -128,24 +129,25 @@ export function presetLabel(bps: number): string {
 export type SlippageCheck =
   | { status: 'empty' }
   | { status: 'invalid'; message: string }
-  | { status: 'ok'; bps: number; notice: 'low' | 'high' | null };
+  | { status: 'ok'; bps: number; notice: 'low' | 'high' | 'very-high' | null };
 
-/** Reads the custom field ("1.50", "7", "") into basis points within the range 0.01 % to 5 %. */
+/** Reads the custom field ("1.50", "7", "") into basis points within the range 0.01 % to 49.99 %. */
 export function checkSlippageInput(text: string): SlippageCheck {
   const value = text.trim();
   if (!value) return { status: 'empty' };
   if (!/^\d*\.?\d{0,2}$/.test(value) || value === '.') {
-    return { status: 'invalid', message: 'Enter 0.01% to 5%' };
+    return { status: 'invalid', message: 'Enter 0.01% to 49.99%' };
   }
   const bps = Math.round(Number.parseFloat(value) * 100);
   if (!Number.isFinite(bps) || bps < SLIPPAGE_MIN_BPS || bps > SLIPPAGE_MAX_BPS) {
-    return { status: 'invalid', message: 'Enter 0.01% to 5%' };
+    return { status: 'invalid', message: 'Enter 0.01% to 49.99%' };
   }
   return { status: 'ok', bps, notice: slippageNotice(bps) };
 }
 
-export function slippageNotice(bps: number): 'low' | 'high' | null {
+export function slippageNotice(bps: number): 'low' | 'high' | 'very-high' | null {
   if (bps < SLIPPAGE_LOW_BPS) return 'low';
+  if (bps > HIGH_SWAP_SLIPPAGE_BPS) return 'very-high';
   if (bps > SLIPPAGE_HIGH_BPS) return 'high';
   return null;
 }

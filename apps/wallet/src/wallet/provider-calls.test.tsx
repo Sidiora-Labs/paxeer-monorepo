@@ -150,7 +150,7 @@ async function stored_pin_length_reads_the_format_of_the_vault() {
   }
   await unmount();
   await mount();
-  expect(wallet().status).toBe('locked');
+  expect(wallet().status).toBe('ready');
   expect(await wallet().storedPinLength()).toBe(8);
   const record = (await store.get<{ id: string; lock: unknown; pinLength?: number }>(
     'vault-device-lock'

@@ -1,137 +1,158 @@
-/**
- * English wording of the wallet setup flows and the "Add or connect" choice (R30a: one wording file per module).
- * No secret, address or host ever enters a line built here.
- */
-export const WORDING = {
-  back: 'Back',
-  close: 'Close',
-  continueLabel: 'Continue',
-  stepLabel: (current: number, total: number) => `Step ${current} of ${total}`,
+'use client';
 
-  // Leaving a flow with entered values.
-  discardTitle: 'Leave wallet setup?',
-  discardBody: 'What you entered will be lost.',
-  discard: 'Leave',
-  keepEditing: 'Stay',
+import { useMemo } from 'react';
+import { en } from '@/lib/locale/messages';
+import { formatEntry, type EntryMessages } from '@/lib/locale/security-messages';
+import { useLocale } from '@/providers/LocaleProvider';
 
-  // Phrase shown (create).
-  phraseTitle: 'Your recovery phrase',
-  phraseBody:
-    'Write these words down in order and keep them offline. They are the only way back into this wallet.',
-  phraseWarning: 'Anyone with these words can take your funds. Never share them.',
-  phraseLength: 'Phrase length',
-  words12: '12 words',
-  words24: '24 words',
-  reveal: 'Tap to reveal',
-  revealDesktop: 'Click to reveal',
-  hide: 'Hide',
-  copy: 'Copy',
-  copied: 'Copied',
-  copyWarning: 'The phrase is on your clipboard. Clear it once you have stored the words.',
-  wroteDown: 'I wrote down my recovery phrase',
-  needReveal: 'Reveal the phrase to continue',
-  needWroteDown: 'Confirm you wrote it down',
-  hiddenAgain: 'The phrase is hidden again.',
-  wordLabel: (n: number) => `Word ${n}`,
+export function setupWords(messages: EntryMessages) {
+  return {
+    back: messages.lock_lock_back,
+    close: messages.lock_proof_close,
+    continueLabel: messages.lock_pin_continue,
+    stepLabel: (current: number, total: number) =>
+      formatEntry(messages.setup_stepLabel, { current, total }),
 
-  // Phrase confirmed (create).
-  confirmTitle: 'Confirm your phrase',
-  confirmBody: 'Pick the right word.',
-  confirmWord: (n: number) => `Word #${n}`,
-  confirmWrong: 'That is not the word at this position. Try again.',
-  confirmNeed: (left: number) => (left === 1 ? 'Pick 1 more word' : `Pick ${left} more words`),
-  confirmChoices: (n: number) => `Choices for word ${n}`,
+    // Leaving a flow with entered values.
+    discardTitle: messages.setup_discardTitle,
+    discardBody: messages.setup_discardBody,
+    discard: messages.setup_discard,
+    keepEditing: messages.setup_keepEditing,
 
-  // Restore.
-  restoreTitle: 'Restore your wallet',
-  restoreBody: 'Enter your recovery phrase.',
-  paste: 'Paste',
-  pasteFailed: 'Nothing could be read from the clipboard. Type the words instead.',
-  suggestions: (n: number) => `Suggestions for word ${n}`,
-  wordUnknown: (n: number) => `Word ${n} is not a recovery phrase word.`,
-  wordMissing: (n: number) => `Word ${n} is missing.`,
-  phraseChecksum:
-    'These words are all valid, but not in an order any wallet uses. Check each word and its position.',
-  restoreNeed: 'Enter every word',
-  restoreAction: 'Import',
+    // Phrase shown (create).
+    phraseTitle: messages.setup_phraseTitle,
+    phraseBody: messages.setup_phraseBody,
+    phraseWarning: messages.setup_phraseWarning,
+    phraseLength: messages.setup_phraseLength,
+    words12: messages.setup_words12,
+    words24: messages.setup_words24,
+    reveal: messages.setup_reveal,
+    revealDesktop: messages.setup_revealDesktop,
+    hide: messages.setup_hide,
+    copy: messages.setup_copy,
+    copied: messages.setup_copied,
+    copyWarning: messages.setup_copyWarning,
+    wroteDown: messages.setup_wroteDown,
+    needReveal: messages.setup_needReveal,
+    needWroteDown: messages.setup_needWroteDown,
+    hiddenAgain: messages.setup_hiddenAgain,
+    wordLabel: (n: number) => formatEntry(messages.setup_wordLabel, { n }),
 
-  // Import.
-  importTitle: 'Import a private key',
-  importBody: 'Paste the 64-character key of one account. It is encrypted on this device.',
-  keyLabel: 'Private key',
-  showKey: 'Show key',
-  hideKey: 'Hide key',
-  keyInvalid: 'Enter a 64-character hexadecimal key.',
-  importNeed: 'Enter the key',
-  importAction: 'Import',
+    // Phrase confirmed (create).
+    confirmTitle: messages.setup_confirmTitle,
+    confirmBody: messages.setup_confirmBody,
+    confirmWord: (n: number) => formatEntry(messages.setup_confirmWord, { n }),
+    confirmWrong: messages.setup_confirmWrong,
+    confirmNeed: (left: number) =>
+      left === 1 ? messages.setup_confirmNeed : formatEntry(messages.setup_confirmNeed2, { left }),
+    confirmChoices: (n: number) => formatEntry(messages.setup_confirmChoices, { n }),
 
-  // PIN.
-  devicePinTitle: 'Enter your device PIN',
-  devicePinBody: 'This device already has a PIN. The new wallet unlocks with the same PIN.',
-  devicePinLabel: 'Device PIN',
-  devicePinNeed: 'Enter your PIN',
-  saving: 'Saving',
+    // Restore.
+    restoreTitle: messages.setup_restoreTitle,
+    restoreBody: messages.setup_restoreBody,
+    paste: messages.setup_paste,
+    pasteFailed: messages.setup_pasteFailed,
+    suggestions: (n: number) => formatEntry(messages.setup_suggestions, { n }),
+    wordUnknown: (n: number) => formatEntry(messages.setup_wordUnknown, { n }),
+    wordMissing: (n: number) => formatEntry(messages.setup_wordMissing, { n }),
+    phraseChecksum: messages.setup_phraseChecksum,
+    restoreNeed: messages.setup_restoreNeed,
+    restoreAction: messages.setup_restoreAction,
 
-  // Replace.
-  replaceTitle: 'Replace the wallet on this device?',
-  replaceBodyPhrase: 'The wallet on this device is replaced by the one from this phrase.',
-  replaceBodyKey: 'The wallet on this device is replaced by the account of this key.',
-  replaceBodyCreate: 'The wallet on this device is replaced by the new one.',
-  replaceAction: 'Replace',
-  cancel: 'Cancel',
-  keepWallet: 'Keep it',
-  lossTitlePhrase: 'This phrase opens a different wallet',
-  lossTitleKey: 'This key opens a different wallet',
-  lossTitleCreate: 'The new wallet is a different wallet',
-  lossBody: 'The wallet on this device will be lost unless you hold its recovery phrase.',
-  lossCheckPhrase: 'I have the recovery phrase of the wallet on this device',
-  lossCheckKey: 'I have the private key of the wallet on this device',
+    // Import.
+    importTitle: messages.setup_importTitle,
+    importBody: messages.setup_importBody,
+    keyLabel: messages.setup_keyLabel,
+    showKey: messages.setup_showKey,
+    hideKey: messages.setup_hideKey,
+    keyInvalid: messages.setup_keyInvalid,
+    importNeed: messages.setup_importNeed,
+    importAction: messages.setup_restoreAction,
 
-  // All done.
-  doneTitle: 'Your wallet is ready',
-  doneBody: 'It is encrypted on this device and unlocks with your PIN.',
-  donePhrase: 'Keep your recovery phrase offline.',
-  doneKey: 'Keep your private key offline.',
-  doneIdle: (minutes: number) => `The wallet locks itself after ${minutes} minutes of inactivity.`,
-  openWallet: 'Open wallet',
+    // PIN.
+    devicePinTitle: messages.setup_devicePinTitle,
+    devicePinBody: messages.setup_devicePinBody,
+    devicePinLabel: messages.setup_devicePinLabel,
+    devicePinNeed: messages.lock_lock_enterPin,
+    saving: messages.setup_saving,
 
-  // Errors: what happened, then what you can do.
-  nothingChanged: 'Nothing on this device was changed.',
-  errorExistsTitle: 'A wallet is already on this device.',
-  errorExistsBody: 'Unlock it, or remove it in Settings first.',
-  unlockIt: 'Unlock it',
-  errorRefusedPhrase: 'This phrase was refused.',
-  errorRefusedKey: 'This key was refused.',
-  errorRefusedBody: 'Check it and try again.',
-  errorPinTitle: 'The PIN was not accepted.',
-  errorPinBody: 'Enter the PIN of this device again.',
-  errorWaitTitle: 'Too many wrong PINs.',
-  errorWaitBody: 'Wait a moment, then try again.',
-  errorLockedTitle: 'The device lock is closed.',
-  errorLockedBody: 'Unlock the device, then try again.',
-  errorUnknownTitle: 'The wallet could not be saved.',
-  errorUnknownBody: 'Try again. If it keeps failing, reload the page.',
-  errorStoreTitle: 'This browser cannot keep an encrypted wallet.',
-  errorStoreBody: 'Use another browser, or a browser wallet.',
-  notAvailableTitle: 'Not available on this device yet.',
-  notAvailableBody: 'Use another way to add a wallet for now.',
+    // Replace.
+    replaceTitle: messages.setup_replaceTitle,
+    replaceBodyPhrase: messages.setup_replaceBodyPhrase,
+    replaceBodyKey: messages.setup_replaceBodyKey,
+    replaceBodyCreate: messages.setup_replaceBodyCreate,
+    replaceAction: messages.setup_replaceAction,
+    cancel: messages.lock_lock_cancel,
+    keepWallet: messages.setup_keepWallet,
+    lossTitlePhrase: messages.setup_lossTitlePhrase,
+    lossTitleKey: messages.setup_lossTitleKey,
+    lossTitleCreate: messages.setup_lossTitleCreate,
+    lossBody: messages.setup_lossBody,
+    lossCheckPhrase: messages.setup_lossCheckPhrase,
+    lossCheckKey: messages.setup_lossCheckKey,
 
-  // Add or connect.
-  addTitle: 'Add or connect wallet',
-  addThisDevice: 'This device',
-  addCreate: 'Create a new wallet',
-  addCreateSub: 'A new 12- or 24-word recovery phrase',
-  addRestore: 'Restore a wallet',
-  addRestoreSub: 'With a 12- or 24-word recovery phrase',
-  addImport: 'Import a private key',
-  addImportSub: 'One account, from its private key',
-  addEmbedded: 'Sign in with email',
-  addEmbeddedSub: 'A wallet kept for you, opened with your account',
-  addBrowser: 'Browser wallet',
-  addBrowserSub: 'Connect the browser wallet you already hold the keys for.',
-  addBrowserNone: 'No browser wallet found in this browser.',
-  addFootnote:
-    'This device switches to the wallet you add. Sign out to return to the one you use now.',
-  addUnavailable: 'This browser cannot keep an encrypted wallet.',
-  connectFailed: 'The browser wallet did not connect. Open it, then try again.',
-} as const;
+    // All done.
+    doneTitle: messages.setup_doneTitle,
+    doneBody: messages.setup_doneBody,
+    donePhrase: messages.setup_donePhrase,
+    doneKey: messages.setup_doneKey,
+    doneIdle: (minutes: number) => formatEntry(messages.setup_doneIdle, { minutes }),
+    openWallet: messages.setup_openWallet,
+    accountAdded: (name: string) => formatEntry(messages.setup_accountAdded, { name }),
+    accountExists: messages.setup_accountExists,
+    switchToAccount: messages.setup_switchToAccount,
+    addDerived: (name: string) => formatEntry(messages.setup_addDerived, { name }),
+    addFailed: messages.setup_addFailed,
+
+    // Errors: what happened, then what you can do.
+    nothingChanged: messages.setup_nothingChanged,
+    errorExistsTitle: messages.setup_errorExistsTitle,
+    errorExistsBody: messages.setup_errorExistsBody,
+    unlockIt: messages.setup_unlockIt,
+    errorRefusedPhrase: messages.setup_errorRefusedPhrase,
+    errorRefusedKey: messages.setup_errorRefusedKey,
+    errorRefusedBody: messages.setup_errorRefusedBody,
+    errorPinTitle: messages.setup_errorPinTitle,
+    errorPinBody: messages.setup_errorPinBody,
+    errorWaitTitle: messages.setup_errorWaitTitle,
+    errorWaitBody: messages.setup_errorWaitBody,
+    errorLockedTitle: messages.setup_errorLockedTitle,
+    errorLockedBody: messages.setup_errorLockedBody,
+    errorUnknownTitle: messages.setup_errorUnknownTitle,
+    errorUnknownBody: messages.setup_errorUnknownBody,
+    errorStoreTitle: messages.setup_errorStoreTitle,
+    errorStoreBody: messages.setup_errorStoreBody,
+    notAvailableTitle: messages.lock_pin_notAvailable,
+    notAvailableBody: messages.setup_notAvailableBody,
+
+    // Add or connect.
+    addTitle: messages.setup_addTitle,
+    addThisDevice: messages.setup_addThisDevice,
+    addCreate: messages.setup_addCreate,
+    addCreateSub: messages.setup_addCreateSub,
+    addRestore: messages.setup_addRestore,
+    addRestoreSub: messages.setup_addRestoreSub,
+    addImport: messages.setup_importTitle,
+    addImportSub: messages.setup_addImportSub,
+    addEmbedded: messages.setup_addEmbedded,
+    addEmbeddedSub: messages.setup_addEmbeddedSub,
+    addBrowser: messages.setup_addBrowser,
+    addBrowserSub: messages.setup_addBrowserSub,
+    addBrowserNone: messages.setup_addBrowserNone,
+    addFootnote: messages.setup_addFootnote,
+    addUnavailable: messages.setup_errorStoreTitle,
+    connectFailed: messages.setup_connectFailed,
+  };
+}
+
+export const WORDING = setupWords(en.entry);
+
+export function useSetupWords() {
+  let messages = en.entry;
+  try {
+    messages = useLocale().t.entry ?? en.entry;
+  } catch {
+    // Standalone views use the English catalogue.
+  }
+  return useMemo(() => setupWords(messages), [messages]);
+}

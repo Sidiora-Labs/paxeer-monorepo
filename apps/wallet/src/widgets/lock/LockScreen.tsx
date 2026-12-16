@@ -14,10 +14,7 @@ import { usePasskeySupport } from './hooks';
 import { PinEntry } from './PinEntry';
 import { MAX_PIN_LENGTH, MIN_PIN_LENGTH } from './pin-input';
 import { accountHasPasskey, existingPinLength } from './provider-gaps';
-import { LOCK_WORDS } from './wording';
-
-const W = LOCK_WORDS.lock;
-const P = LOCK_WORDS.pin;
+import { LOCK_WORDS, useLockWords } from './wording';
 
 /** Loaded on the Forgot PIN path only (setup imports the shell; a static import would close a cycle). */
 const WalletSetup = lazy(() =>
@@ -28,6 +25,8 @@ const Onboarding = lazy(() =>
 );
 
 const PASSKEY_TRIES = 3;
+type PinFeedback = 'wrong' | 'failed';
+type PasskeyFeedback = 'passkeyUnavailable' | 'passkeyFallback' | 'passkeyFailed' | 'passkeyError';
 
 function codeOf(error: unknown): string | null {
   if (error instanceof VaultError) return error.code;
@@ -36,21 +35,26 @@ function codeOf(error: unknown): string | null {
   return null;
 }
 
-export function passkeyFailure(error: unknown, previousFailures: number) {
+function passkeyFeedback(error: unknown, previousFailures: number) {
   const code = codeOf(error);
   if (code === 'CANCELLED')
     return { method: 'passkey', line: null, failures: previousFailures } as const;
   if (code === 'UNAVAILABLE' || code === 'PRF_UNAVAILABLE' || code === 'PASSKEY_MISSING') {
-    return { method: 'pin', line: W.passkeyUnavailable, failures: previousFailures } as const;
+    return { method: 'pin', line: 'passkeyUnavailable', failures: previousFailures } as const;
   }
   const failures = previousFailures + 1;
   return failures >= PASSKEY_TRIES
-    ? ({ method: 'pin', line: W.passkeyFallback, failures } as const)
+    ? ({ method: 'pin', line: 'passkeyFallback', failures } as const)
     : ({
         method: 'passkey',
-        line: code === 'REFUSED' ? W.passkeyFailed : W.passkeyError,
+        line: code === 'REFUSED' ? 'passkeyFailed' : 'passkeyError',
         failures,
       } as const);
+}
+
+export function passkeyFailure(error: unknown, previousFailures: number, W = LOCK_WORDS.lock) {
+  const feedback = passkeyFeedback(error, previousFailures);
+  return { ...feedback, line: feedback.line === null ? null : W[feedback.line] };
 }
 
 /**
@@ -68,6 +72,9 @@ export function LockScreen({
   onAttempt(running: boolean): void;
   onNavigate?(running: boolean): void;
 }): JSX.Element {
+  const words = useLockWords();
+  const W = words.lock;
+  const P = words.pin;
   const desktop = useInterface() === 'desktop';
   const wallet = useWallet();
   const { activeAccount } = useWalletState();
@@ -79,19 +86,19 @@ export function LockScreen({
   const [method, setMethod] = useState<'pin' | 'passkey' | null>(null);
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [passkeyLine, setPasskeyLine] = useState<string | null>(null);
+  const [error, setError] = useState<PinFeedback | PasskeyFeedback | null>(null);
+  const [passkeyLine, setPasskeyLine] = useState<PasskeyFeedback | null>(null);
   const [passkeyFailures, setPasskeyFailures] = useState(0);
   const [forgot, setForgot] = useState(false);
   const [reset, setReset] = useState<'restore' | 'import' | null>(null);
   const [signInAgain, setSignInAgain] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [accountError, setAccountError] = useState<string | null>(null);
+  const [accountError, setAccountError] = useState(false);
   const [accounts, setAccounts] = useState(false);
   const [accountStep, setAccountStep] = useState<'welcome' | 'embedded-signin' | null>(null);
   const [remove, setRemove] = useState<'confirm' | 'pin' | null>(null);
   const [removePin, setRemovePin] = useState('');
-  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<'wrong' | 'removeFailed' | null>(null);
   const [removing, setRemoving] = useState(false);
   const live = useRef(true);
 
@@ -119,13 +126,13 @@ export function LockScreen({
 
   const signInWithEmail = async () => {
     setLeaving(true);
-    setAccountError(null);
+    setAccountError(false);
     onNavigate?.(true);
     try {
       if (wallet.embeddedLock !== null) await wallet.forgetEmbeddedSession();
       if (live.current) chooseAccount('embedded-signin');
     } catch {
-      if (live.current) setAccountError(W.accountFailed);
+      if (live.current) setAccountError(true);
       onNavigate?.(false);
     } finally {
       if (live.current) setLeaving(false);
@@ -134,12 +141,12 @@ export function LockScreen({
 
   const returnToLock = async () => {
     setLeaving(true);
-    setAccountError(null);
+    setAccountError(false);
     try {
       if (wallet.hasLocalWallet && wallet.status !== 'locked') await wallet.connectLocal();
       if (live.current) chooseAccount(null);
     } catch {
-      if (live.current) setAccountError(W.accountFailed);
+      if (live.current) setAccountError(true);
     } finally {
       if (live.current) setLeaving(false);
     }
@@ -159,12 +166,12 @@ export function LockScreen({
         try {
           await refreshLocalState();
         } catch {
-          if (live.current) setError(P.failed);
+          if (live.current) setError('failed');
           return;
         }
         if (!live.current) return;
-        if (code === 'PIN_REFUSED') setError(P.wrong);
-        else if (code !== 'PIN_WAITING') setError(P.failed);
+        if (code === 'PIN_REFUSED') setError('wrong');
+        else if (code !== 'PIN_WAITING') setError('failed');
       } finally {
         if (live.current) {
           setPin('');
@@ -185,7 +192,7 @@ export function LockScreen({
       else await wallet.unlockEmbeddedPasskey();
     } catch (caught) {
       if (!live.current) return;
-      const feedback = passkeyFailure(caught, passkeyFailures);
+      const feedback = passkeyFeedback(caught, passkeyFailures);
       setPasskeyFailures(feedback.failures);
       setMethod(feedback.method);
       if (feedback.method === 'pin') setError(feedback.line);
@@ -210,7 +217,7 @@ export function LockScreen({
         )}
         {accountError && (
           <p role="alert" className="text-footnote text-pax-danger">
-            {accountError}
+            {W.accountFailed}
           </p>
         )}
         <Suspense
@@ -305,7 +312,7 @@ export function LockScreen({
           data-part="pin-line"
           className={cn('mt-4 flex min-h-5 items-center text-pax-warning', TYPE.footnote)}
         >
-          {passkeyLine}
+          {passkeyLine && W[passkeyLine]}
         </p>
         <div className="mt-auto flex w-full flex-col gap-2 pt-8 desktop:mt-6 desktop:pt-0">
           <Button
@@ -346,7 +353,7 @@ export function LockScreen({
           minLength={known ?? MIN_PIN_LENGTH}
           label={W.enterPin}
           submitLabel={W.unlock}
-          error={error}
+          error={error && (error === 'wrong' || error === 'failed' ? P[error] : W[error])}
           busy={busy}
           busyText={P.checking}
           waitSeconds={localState.waitSeconds}
@@ -408,7 +415,7 @@ export function LockScreen({
           </Button>
           {accountError && (
             <p role="alert" className="text-footnote text-pax-danger">
-              {accountError}
+              {W.accountFailed}
             </p>
           )}
         </div>
@@ -448,6 +455,7 @@ export function LockScreen({
         title={remove === 'pin' ? W.removePin : W.removeTitle}
         description={W.removeBody}
         variant={desktop ? 'dialog' : 'sheet'}
+        closeLabel={words.proof.close}
         closeDisabled={removing}
       >
         <div className="mt-6 flex flex-col gap-2">
@@ -461,7 +469,7 @@ export function LockScreen({
               length={known ?? MAX_PIN_LENGTH}
               minLength={known ?? MIN_PIN_LENGTH}
               label={W.removePin}
-              error={removeError}
+              error={removeError && (removeError === 'wrong' ? P.wrong : W.removeFailed)}
               busy={removing}
               busyText={W.removing}
               submitLabel={W.removeConfirm}
@@ -481,16 +489,16 @@ export function LockScreen({
                     try {
                       await refreshLocalState();
                     } catch {
-                      if (live.current) setRemoveError(W.removeFailed);
+                      if (live.current) setRemoveError('removeFailed');
                       return;
                     }
                     if (live.current)
                       setRemoveError(
                         codeOf(cause) === 'PIN_REFUSED'
-                          ? P.wrong
+                          ? 'wrong'
                           : codeOf(cause) === 'PIN_WAITING'
                             ? null
-                            : W.removeFailed
+                            : 'removeFailed'
                       );
                   })
                   .finally(() => {
@@ -543,6 +551,7 @@ export function LockScreen({
         onClose={() => setSignInAgain(false)}
         title={W.signInAgainTitle}
         description={W.signInAgainBody}
+        closeLabel={words.proof.close}
         closeDisabled={leaving}
       >
         <div className="mt-6 flex flex-col gap-2">
@@ -552,11 +561,11 @@ export function LockScreen({
             data-part="lock-sign-in-again-confirm"
             onClick={() => {
               setLeaving(true);
-              setAccountError(null);
+              setAccountError(false);
               void wallet
                 .forgetEmbeddedSession()
                 .catch(() => {
-                  if (live.current) setAccountError(W.accountFailed);
+                  if (live.current) setAccountError(true);
                 })
                 .finally(() => {
                   if (!live.current) return;

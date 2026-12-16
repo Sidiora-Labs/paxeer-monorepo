@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Search } from 'lucide-react';
 import {
   Avatar,
@@ -23,6 +23,11 @@ import { DISCOVER_MESSAGES, matchApps, type DiscoverApp } from './discoverApps';
 import { AppRow, TokenRankingRow, TokenRowSkeleton, type OpenDiscoverRow } from './RankedTokenList';
 import { GroupRow, RowGroup } from './RowGroup';
 import type { DiscoverTokens, DiscoverViewRow } from './discoverTokens';
+import { getBrowserMessages } from '@/lib/locale/browser-messages';
+import { browserAddress, handBrowserAddress } from '@/widgets/browser/BrowserChrome';
+import { ShellCoreContext } from '@/widgets/shell/context';
+import { parseRouteQuery } from '@/domains/shell';
+import { browserConfigured } from '@/widgets/browser/openInBrowser';
 
 const EMPTY_RECENTS: readonly string[] = [];
 
@@ -311,6 +316,7 @@ export function DiscoverSearch({
   onOpenRow,
   onOpenApp,
   onOpenName,
+  onOpenBrowser,
 }: {
   query: string;
   onQuery: (value: string) => void;
@@ -321,9 +327,15 @@ export function DiscoverSearch({
   onOpenRow: OpenDiscoverRow;
   onOpenApp: (app: DiscoverApp) => void;
   onOpenName: (label: string) => void;
+  onOpenBrowser?: (address: string) => void;
 }) {
   const { locale } = useLocale();
   const words = DISCOVER_MESSAGES[locale];
+  const browserWords = getBrowserMessages(locale);
+  const shell = useContext(ShellCoreContext);
+  const browserRoute = parseRouteQuery({ name: 'browser' });
+  const canOpenBrowser =
+    browserConfigured() && Boolean(onOpenBrowser || (shell && browserRoute.ok));
   const pnsClient = useMemo(() => (pnsConfigured() ? configuredPnsController() : null), []);
   const recent = useRecentSearches();
   const settled = useDebounced(query, 250);
@@ -335,6 +347,7 @@ export function DiscoverSearch({
   const apps = useMemo(() => matchApps(settled), [settled]);
   const label = settled ? nameLabel(settled) : null;
   const names = label !== null && pnsConfigured();
+  const address = canOpenBrowser ? browserAddress(settled) : null;
   const tokensLoading = pool.some((list) => list.status === 'loading') && tokens.length === 0;
   const tokensFailed = !online || pool.every((list) => list.status === 'failed');
 
@@ -407,7 +420,7 @@ export function DiscoverSearch({
   const appsShown = expanded.apps ? apps : apps.slice(0, 3);
   const showTokens = tokens.length > 0 || tokensLoading || tokensFailed;
   const nothing =
-    !names && apps.length === 0 && tokens.length === 0 && !tokensLoading && !tokensFailed;
+    !address && !names && apps.length === 0 && tokens.length === 0 && !tokensLoading && !tokensFailed;
   const announce = [
     names ? '1 name' : '',
     apps.length ? `${apps.length} apps` : '',
@@ -429,6 +442,17 @@ export function DiscoverSearch({
         />
       ) : (
         <>
+          {address && (
+            <Group title={browserWords.title} count={1} open={false} onToggle={() => undefined}>
+              <GroupRow title={address} sub={browserWords.openBrowser} onClick={() => {
+                if (onOpenBrowser) { onOpenBrowser(address); return; }
+                if (shell && browserRoute.ok) {
+                  handBrowserAddress(address);
+                  shell.navigate(browserRoute.value);
+                }
+              }} chevron />
+            </Group>
+          )}
           {names && label && pnsClient && (
             <Group title={words.names} count={1} open={false} onToggle={() => undefined}>
               <NameResult

@@ -3,6 +3,7 @@ import { rootNetwork, type Network } from '@/lib/networks';
 
 export const EXTERNAL_NAVIGATION_ORIGINS: ReadonlySet<string> = new Set([
   'https://app.hyperpax.xyz',
+  'https://colosseum.hyperpaxeer.com',
   'https://kindlelaunch.com',
   'https://paxscan.io',
   'https://t.me',
@@ -14,6 +15,7 @@ export function validatedExternalUrl(input: string): URL | null {
   if (/[\\\u0000-\u0020]/.test(input)) return null;
   const parsed = parseHttpsUrl(input, {
     maxLength: 2048,
+    allowedOrigins: EXTERNAL_NAVIGATION_ORIGINS,
   });
   return parsed.ok ? parsed.value : null;
 }

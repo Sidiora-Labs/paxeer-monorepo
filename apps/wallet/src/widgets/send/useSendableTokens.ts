@@ -69,6 +69,7 @@ export function useSendableTokens(address: string | undefined): UseSendableToken
 
     if (portfolio.token_holdings) {
       portfolio.token_holdings.forEach((h) => {
+        if (h.decimals_known === false) return;
         const decimals = readTokenPrecision(h.decimals ?? null);
         if (decimals === null) return;
         const raw = h.balance_raw ?? '0';

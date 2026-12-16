@@ -1,8 +1,9 @@
-import { SECURITY_MESSAGES, type SecurityMessages } from './security-messages';
+import { ENTRY_MESSAGES, SECURITY_MESSAGES, type EntryMessages, type SecurityMessages } from './security-messages';
 import type { Locale } from './index';
 import { hi, it, ja, ko } from './additional-messages';
 
 export interface MessageCatalog {
+  readonly entry: EntryMessages;
   readonly security: SecurityMessages;
   readonly common: {
     readonly ok: string;
@@ -848,6 +849,7 @@ export interface MessageCatalog {
 }
 
 export const en: MessageCatalog = {
+  entry: ENTRY_MESSAGES.en,
   security: SECURITY_MESSAGES.en,
   common: {
     ok: 'OK',
@@ -1717,6 +1719,7 @@ export const en: MessageCatalog = {
 } as const;
 
 const es: MessageCatalog = {
+  entry: ENTRY_MESSAGES.es,
   security: SECURITY_MESSAGES.es,
   common: {
     ok: 'Aceptar',
@@ -2595,6 +2598,7 @@ const es: MessageCatalog = {
   },
 } as const;
 const ar: MessageCatalog = {
+  entry: ENTRY_MESSAGES.ar,
   security: SECURITY_MESSAGES.ar,
   common: {
     ok: 'موافق',
@@ -3449,6 +3453,7 @@ const ar: MessageCatalog = {
 } as const;
 
 const fr: MessageCatalog = {
+  entry: ENTRY_MESSAGES.fr,
   security: SECURITY_MESSAGES.fr,
   common: {
     ok: 'OK',
@@ -4331,6 +4336,7 @@ const fr: MessageCatalog = {
 } as const;
 
 const de: MessageCatalog = {
+  entry: ENTRY_MESSAGES.de,
   security: SECURITY_MESSAGES.de,
   common: {
     ok: 'OK',
@@ -5216,6 +5222,7 @@ const de: MessageCatalog = {
 } as const;
 
 const pt: MessageCatalog = {
+  entry: ENTRY_MESSAGES.pt,
   security: SECURITY_MESSAGES.pt,
   common: {
     ok: 'OK',

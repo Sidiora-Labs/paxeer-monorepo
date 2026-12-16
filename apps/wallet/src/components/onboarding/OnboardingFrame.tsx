@@ -14,7 +14,8 @@ import { useFirstRunHeld } from './first-run-hold';
 import { useOnboardingCopy } from './onboarding-copy';
 
 /** Page title of a step: large title on the phone, 24 in the desktop card. */
-export const FRAME_TITLE = 'text-large-title font-bold text-pax-strong desktop:text-size-24 desktop:font-semibold';
+export const FRAME_TITLE =
+  'text-large-title font-bold text-pax-strong desktop:text-size-24 desktop:font-semibold';
 /** Supporting line under a step title. */
 export const FRAME_BODY = 'mt-2 text-callout text-pax-secondary';
 
@@ -28,7 +29,10 @@ const MORPH_EASE_VAR = '--motion-ease-standard';
 let lastCardHeight = 0;
 
 function isDesktop(): boolean {
-  return typeof document !== 'undefined' && document.documentElement.getAttribute('data-interface') === 'desktop';
+  return (
+    typeof document !== 'undefined' &&
+    document.documentElement.getAttribute('data-interface') === 'desktop'
+  );
 }
 
 /** A layout effect in the browser; nothing on the server (no warning in a server render). */
@@ -47,7 +51,10 @@ function useCardMorph(card: React.RefObject<HTMLDivElement | null>) {
     const morph = (from: number, to: number) => {
       if (duration <= 0 || from <= 0 || Math.abs(from - to) < 1) return;
       animating?.cancel();
-      animating = element.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration, easing });
+      animating = element.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+        duration,
+        easing,
+      });
       animating.onfinish = animating.oncancel = () => {
         animating = null;
       };
@@ -118,19 +125,52 @@ export function OnboardingFrame({
   const keyboard = useKeyboardInset();
   const held = useFirstRunHeld();
   const card = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLElement>(null);
+  const pinnedHost = useRef<HTMLDivElement>(null);
   useCardMorph(card);
+  useClientLayoutEffect(() => {
+    const element = frame.current;
+    const actions = pinnedHost.current?.firstElementChild;
+    if (!fixed || !element || !(actions instanceof HTMLElement)) return;
+    const measure = () => {
+      const bottom = parseFloat(getComputedStyle(actions).bottom) || 0;
+      element.style.setProperty(
+        '--onboarding-pinned-height',
+        `${actions.getBoundingClientRect().height + bottom}px`
+      );
+      // An enclosing lock screen can place its return control above this frame.
+      element.style.setProperty(
+        '--onboarding-frame-top',
+        `${Math.max(0, element.getBoundingClientRect().top)}px`
+      );
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(actions);
+    observer?.observe(element);
+    if (element.parentElement) observer?.observe(element.parentElement);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [fixed, Boolean(pinned), keyboard]);
   const back = backLabel ?? copy.back;
   // The kit's pinned area sits 16 above `--safe-area-bottom`; with the keyboard open it sits 8 above it.
-  const pinnedStyle = keyboard > 0 ? ({ '--safe-area-bottom': `${keyboard - 8}px` } as CSSProperties) : undefined;
+  const pinnedStyle =
+    keyboard > 0 ? ({ '--safe-area-bottom': `${keyboard - 8}px` } as CSSProperties) : undefined;
   const pad = pinned ? (pinnedPad ?? 80) : 32;
   return (
     <main
+      ref={frame}
       data-view={view}
       data-first-run-hold={held ? '' : undefined}
       className={cn(
         'relative mx-auto flex w-full max-w-column flex-col bg-pax-surface text-pax-primary',
         // A fixed page fills the viewport; on a short landscape viewport it keeps a floor and the document scrolls.
-        fixed ? 'phone:h-dvh phone:min-h-[560px]' : 'min-h-dvh',
+        fixed
+          ? 'phone:h-[calc(100dvh-var(--onboarding-frame-top,0px))] phone:min-h-[560px]'
+          : 'min-h-dvh',
         'phone:pt-[var(--safe-area-top)]',
         'desktop:min-h-dvh desktop:max-w-none desktop:bg-pax-page',
         className
@@ -177,17 +217,24 @@ export function OnboardingFrame({
           <div className="contents desktop:flex desktop:flex-col desktop:p-6">
             <div
               className={cn(
-                'flex flex-1 flex-col px-4 desktop:px-0',
-                centred ? 'items-center justify-center text-center' : onBack ? 'pt-6 desktop:pt-0' : '',
-                !fixed && 'min-h-0',
+                'flex min-h-0 flex-1 flex-col px-4 desktop:px-0',
+                centred
+                  ? 'items-center justify-center text-center'
+                  : onBack
+                    ? 'pt-6 desktop:pt-0'
+                    : '',
                 !fixed && 'phone:pb-[var(--frame-pad)]'
               )}
-              style={fixed ? undefined : ({ '--frame-pad': `calc(var(--safe-area-bottom) + ${pad}px)` } as CSSProperties)}
+              style={
+                fixed
+                  ? undefined
+                  : ({ '--frame-pad': `calc(var(--safe-area-bottom) + ${pad}px)` } as CSSProperties)
+              }
             >
               {children}
             </div>
             {pinned && (
-              <div style={pinnedStyle} className="desktop:mt-6">
+              <div ref={pinnedHost} style={pinnedStyle} className="desktop:mt-6">
                 <PinnedActions
                   footnote={pinnedFootnote}
                   accessory={pinnedAccessory}

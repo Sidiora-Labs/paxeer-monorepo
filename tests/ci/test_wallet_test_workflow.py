@@ -98,12 +98,20 @@ def test_wallet_workflow_matrix_dirs_exist():
     job = workflow["jobs"]["vitest"]
     matrix = job["strategy"]["matrix"]
     assert matrix == {
-        "directory": ["apps/wallet", "sdk/wallet"],
+        "directory": ["apps/wallet", "sdk/wallet", "sdk/wallet-vault", "sdk/wallet-core"],
         "include": [
             {"directory": "apps/wallet", "command": "pnpm exec vitest run"},
             {
                 "directory": "sdk/wallet",
                 "command": "python3 ../../tools/ci/run_wallet_vitest.py",
+            },
+            {
+                "directory": "sdk/wallet-vault",
+                "command": "pnpm --ignore-workspace exec vitest run",
+            },
+            {
+                "directory": "sdk/wallet-core",
+                "command": "pnpm --ignore-workspace exec vitest run",
             },
         ],
     }
@@ -124,6 +132,42 @@ def test_wallet_workflow_matrix_dirs_exist():
     run = next(step for step in job["steps"] if step["name"] == "Run Vitest suite")
     assert "if" not in run
     assert run["run"] == "${{ matrix.command }}"
+
+
+def test_wallet_shared_packages_are_installed_before_every_suite():
+    steps = wallet_workflow()["jobs"]["vitest"]["steps"]
+    suite = next(step for step in steps if step["name"] == "Run Vitest suite")
+    for package in ("sdk/wallet-vault", "sdk/wallet-core"):
+        install, = [step for step in steps if step.get("working-directory") == package]
+        assert install["run"] == "pnpm install --ignore-workspace --frozen-lockfile"
+        assert "if" not in install
+        assert "continue-on-error" not in install
+        assert steps.index(install) < steps.index(suite)
+        manifest = json.loads((ROOT / package / "package.json").read_text())
+        assert manifest["packageManager"] == json.loads((WALLET / "package.json").read_text())["packageManager"]
+        lock = yaml.safe_load((ROOT / package / "pnpm-lock.yaml").read_text())
+        assert str(lock["lockfileVersion"]) == "9.0"
+        assert "." in lock["importers"]
+
+
+def test_wallet_package_job_runs_standalone_suites():
+    job = wallet_workflow()["jobs"]["wallet-packages"]
+    assert job["strategy"]["matrix"] == {
+        "directory": ["sdk/wallet-vault", "sdk/wallet-core"],
+    }
+    assert job["strategy"]["fail-fast"] == "false"
+    assert "if" not in job
+    assert "continue-on-error" not in job
+    steps = job["steps"]
+    install, = [step for step in steps if step["name"] == "Install wallet package dependencies"]
+    suite, = [step for step in steps if step["name"] == "Test wallet package"]
+    assert install["run"] == "pnpm install --ignore-workspace --frozen-lockfile"
+    assert suite["run"] == "pnpm --ignore-workspace exec vitest run"
+    assert steps.index(install) < steps.index(suite)
+    for step in (install, suite):
+        assert step["working-directory"] == "${{ matrix.directory }}"
+        assert "if" not in step
+        assert "continue-on-error" not in step
 
 
 def test_sdk_wallet_installs_gateway_dependencies_and_fixture_tools():

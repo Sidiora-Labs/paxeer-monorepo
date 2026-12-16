@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { once } from 'node:events';
 import * as workerThreads from 'node:worker_threads';
 import { ethers } from 'ethers';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { controllerAbi, REGISTRATION_DURATION_1Y } from '@/lib/pns';
 import { PnsController, PnsRegistrationJournal, PnsRegistrationSession } from './pnsRegistration';
 
@@ -265,6 +265,9 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_PNS_CONTROLLER', deployment.controller);
+  vi.stubEnv('NEXT_PUBLIC_PNS_PUBLIC_RESOLVER', deployment.publicResolver);
+  vi.stubEnv('NEXT_PUBLIC_PNS_REVERSE_REGISTRAR', '0x0000000000000000000000000000000000000789');
   requests.length = 0;
   transactions.clear();
   receipts.clear();
@@ -279,6 +282,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   expect(unexpectedErrors).toEqual([]);
 });
 
@@ -301,6 +305,8 @@ async function pns_commit_goes_out_when_the_node_refuses_the_pending_tag() {
   const boundary = session();
   await start(boundary);
   expect(counts()).toEqual([
+    { method: 'eth_getTransactionCount', tag: 'pending' },
+    { method: 'eth_getTransactionCount', tag: 'latest' },
     { method: 'eth_getTransactionCount', tag: 'pending' },
     { method: 'eth_getTransactionCount', tag: 'latest' },
   ]);
@@ -371,7 +377,10 @@ async function pns_count_stays_at_the_pending_tag_where_the_node_serves_it() {
   mined = false;
   const first = session();
   await expect(start(first)).rejects.toThrow('transaction response unavailable');
-  expect(counts()).toEqual([{ method: 'eth_getTransactionCount', tag: 'pending' }]);
+  expect(counts()).toEqual([
+    { method: 'eth_getTransactionCount', tag: 'pending' },
+    { method: 'eth_getTransactionCount', tag: 'pending' },
+  ]);
   expect(journal().current()!.transactions[0]).toMatchObject({ nonce: 9, hash: null });
   first.close();
   const reopened = session();
@@ -397,7 +406,7 @@ async function pns_commit_ends_when_no_count_can_be_read() {
   ]);
   expect(sends()).toEqual([]);
   expect(transactions.size).toBe(0);
-  expect(journal().current()!.transactions).toEqual([]);
+  expect(journal().current()).toBeNull();
   boundary.close();
 }
 

@@ -21,6 +21,7 @@ import { useRankingsQuery, type RankingCategory } from '@/lib/queries/rankings';
 import { useDiscoverListQuery } from '@/lib/discover';
 import { useLocale } from '@/providers/LocaleProvider';
 import { explorerUrl, openExplorerPath } from '@/lib/security/navigation';
+import { useOpenInBrowser } from '@/widgets/browser/openInBrowser';
 import { useFrame, useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { handPnsQuery } from '@/widgets/pns/handoff';
 import { DISCOVER_APPS, DISCOVER_MESSAGES } from './discoverApps';
@@ -76,19 +77,21 @@ export function useDiscoverTokensPage(rankingCategory: RankingCategory): Discove
   return useTokens(rankings, list);
 }
 
-/** A ranked pool opens its trade page; a token known only to the explorer opens its explorer page. */
+/** A ranked token opens Swap; a token known only to the explorer opens its explorer page. */
 export function useOpenDiscoverRow(): (row: DiscoverRow) => void {
   const shell = useShell();
+  const openInBrowser = useOpenInBrowser();
   return useCallback(
     (row: DiscoverRow) => {
       if (row.poolAddress !== null) {
-        shell.openTrade(row.poolAddress);
+        shell.navigate({ name: 'swap', token: row.tokenAddress });
         return;
       }
       const address = row.tokenAddress;
-      openExplorerPath(`/token/${address}`);
+      const url = explorerUrl(`/token/${address}`);
+      if (!url || !openInBrowser(url)) openExplorerPath(`/token/${address}`);
     },
-    [shell]
+    [shell, openInBrowser]
   );
 }
 
@@ -116,7 +119,7 @@ export const CATEGORY_OPTIONS: readonly FilterOption<DiscoverCategory>[] = DISCO
 );
 
 /** Shown above the rows while they are tokens known to the explorer. */
-export const EXPLORER_NOTE = 'Showing all tokens: rankings are not available right now';
+export const EXPLORER_NOTE = 'Tokens known to the explorer. Rankings are not available right now.';
 
 export const DISCOVER_DISCLAIMER = 'Market data from Paxeer pools. Prices are indicative.';
 
@@ -271,8 +274,25 @@ function DiscoverPhone() {
     [query, enterSearch, cancelSearch, changeQuery, shell, t]
   );
 
-  const scrollToApps = () =>
-    appsHeader.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const scrollToApps = () => {
+    const scroller = frame.scrollRef.current;
+    const section = appsHeader.current;
+    const header = scroller
+      ?.closest('[data-frame-id]')
+      ?.querySelector<HTMLElement>('header[data-shell-header="root-search"]');
+    if (!scroller || !section || !header) return;
+
+    const gap = parseFloat(getComputedStyle(section).marginTop) || 0;
+    const top =
+      scroller.scrollTop +
+      section.getBoundingClientRect().top -
+      header.getBoundingClientRect().bottom -
+      gap;
+    scroller.scrollTo({
+      top: Math.max(0, top),
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  };
 
   return (
     <div data-view="discover">
@@ -340,7 +360,10 @@ function DiscoverPhone() {
           note={EXPLORER_NOTE}
         />
 
-        <div ref={appsHeader} className="mt-section scroll-mt-section">
+        <div
+          ref={appsHeader}
+          className="mt-section scroll-mt-[calc(var(--shell-header-h)+var(--size-large-title)+var(--size-header)+var(--space-2)+var(--space-section))]"
+        >
           <SectionTitle title="Apps" />
         </div>
         <RowGroup label="Apps" className="px-gutter">

@@ -21,6 +21,7 @@ export const ONBOARDING_STEPS = [
   'create-confirm',
   'restore-phrase',
   'import-key',
+  'legacy-import',
   'all-done',
 ] as const;
 

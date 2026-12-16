@@ -105,7 +105,7 @@ async function rate_read_uses_the_rate_route_of_the_app_when_no_base_is_configur
     await ensureRates();
 
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(fetcher.mock.calls[0][0]).toBe('/wallet/api/fx/latest/USD');
+    expect(fetcher.mock.calls[0][0]).toBe('/wallet/api/fx/latest/USD/');
     expect(getRate('EUR')).toBe(rates.EUR);
     expect(getRate('EUR')).toBeGreaterThan(0);
   }
@@ -123,7 +123,7 @@ async function rate_read_uses_the_configured_base_when_one_is_set() {
   await ensureRates();
 
   expect(fetcher).toHaveBeenCalledTimes(1);
-  expect(fetcher.mock.calls[0][0]).toBe('https://rates.example/fiat/latest/USD');
+  expect(fetcher.mock.calls[0][0]).toBe('https://rates.example/fiat/latest/USD/');
   expect(getRate('EUR')).toBe(rates.EUR);
   expect(getRate('EUR')).toBeGreaterThan(0);
 }

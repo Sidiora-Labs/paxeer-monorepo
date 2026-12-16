@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import type { CustodyMode } from '@/domains/shell';
 import { RPC_CHANGED_EVENT } from '@/lib/constants';
+import { copyText } from '@/lib/copy-text';
 import { rootNetwork, type Network } from '@/lib/networks';
 import { preferencesRepository } from '@/platform/storage/repositories';
 
@@ -58,12 +59,7 @@ export function custodyLabel(mode: CustodyMode | null, words: CustodyWording): s
 
 /** Copies the address; false when the clipboard refused. */
 export async function copyAddress(address: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(address);
-    return true;
-  } catch {
-    return false;
-  }
+  return copyText(address);
 }
 
 /**

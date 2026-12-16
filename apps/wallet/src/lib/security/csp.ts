@@ -19,7 +19,10 @@ const IMAGE_ORIGINS: readonly string[] = [
 export function connectOrigins(env: PwaNetworkEnv = processPwaNetworkEnv()): ConfiguredOrigin[] {
   const origins = configuredOrigins(env);
   const realtime = origins
-    .filter((entry) => entry.variable === PWA_NETWORK_ENV.identity)
+    .filter(
+      (entry) =>
+        entry.variable === PWA_NETWORK_ENV.identity || entry.variable === PWA_NETWORK_ENV.browser
+    )
     .map((entry) => ({ variable: entry.variable, origin: entry.origin.replace(/^http/, 'ws') }));
   const seen = new Set<string>();
   return [...origins, ...realtime].filter((entry) => {

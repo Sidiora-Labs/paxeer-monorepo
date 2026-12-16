@@ -24,7 +24,7 @@ import { RenewSheet, TransferSheet, WebsiteSheet } from './NamesSheets';
 import { useNamesOverlay } from './NamesParts';
 import { PnsController } from './pnsRegistration';
 import { publishNames, useNamesControllerState, type NamesController } from './namesController';
-import { controllerAbi, resolverAbi } from '@/lib/pns';
+import { controllerAbi, resolverAbi, erc721Abi } from '@/lib/pns';
 import { NAMES_WORDING as W } from './wording';
 import { nameActionError, registrationError } from './outcomes';
 
@@ -78,7 +78,8 @@ test('the hand-over into the flow is read once', () => {
 
 test('every name transaction takes its signer from the one adapter', () => {
   const adapter = read('approval-adapter.ts');
-  expect(adapter).toContain('22.44.223');
+  expect(adapter).toContain('signNameBuild(boundary, build)');
+  expect(adapter).toContain('nameReviews(build)');
   expect(adapter).toContain('useWalletActions().getSigner');
   const views = readdirSync(__dirname).filter(
     (file) => /\.tsx?$/.test(file) && !file.includes('.test.') && file !== 'approval-adapter.ts'
@@ -91,10 +92,10 @@ test('every name transaction takes its signer from the one adapter', () => {
   const controller = read('namesController.ts');
   expect(controller).toContain('const getSigner = useNameSigner();');
   for (const call of [
-    'setPrimaryName(signer',
-    'renewName(signer',
-    'transferName(signer',
-    'setWebsite(signer',
+    'buildSetPrimaryName(provider',
+    'buildRenewName(provider',
+    'buildTransferName(provider',
+    'buildSetWebsite(provider',
   ]) {
     expect(controller).toContain(call);
   }
@@ -116,20 +117,27 @@ test('register and renew show their cost before anything is signed', () => {
   const sheets = read('NamesSheets.tsx');
   expect(sheets).toContain("label: 'Registration cost'");
   expect(sheets).toContain("label: 'Cost'");
-  expect(sheets).toContain('getRentPrice(label, REGISTRATION_DURATION_1Y)');
+  expect(sheets).toContain("prepare('renew', label)");
+  expect(sheets).toContain('build?.facts.price');
 });
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const owner = '0x0000000000000000000000000000000000000001';
 const other = '0x0000000000000000000000000000000000000002';
 const contracts = { controller: `0x${'11'.repeat(20)}`, publicResolver: `0x${'22'.repeat(20)}` };
-const contractInterface = new ethers.Interface([...controllerAbi, ...resolverAbi]);
+const contractInterface = new ethers.Interface([
+  ...controllerAbi,
+  ...resolverAbi,
+  ...erc721Abi,
+  'function maxCommitmentAge() view returns (uint256)',
+]);
 const domain = JSON.parse(
   readFileSync(
     join(__dirname, '../../../../../tools/ui-check/surfaces/wallet/pns-domain.json'),
     'utf8'
   )
 );
+domain.tokens = [{ id: '42', contract_hash: `0x${'66'.repeat(20)}`, type: 'NATIVE_DOMAIN_TOKEN' }];
 const ownedAnswer = JSON.parse(
   readFileSync(
     join(__dirname, '../../../../../tools/ui-check/surfaces/wallet/pns-owned.json'),
@@ -184,6 +192,7 @@ beforeAll(() => {
         error?: { code: number; message: string };
       } = { jsonrpc: '2.0', id: body.id };
       if (body.method === 'eth_chainId') answer.result = '0x7d';
+      else if (body.method === 'eth_getTransactionCount') answer.result = '0x0';
       else if (body.method === 'eth_accounts')
         answer.error = {
           code: accountRefusal === 'cancel' ? 4001 : -32000,
@@ -191,7 +200,17 @@ beforeAll(() => {
         };
       else if (body.method === 'eth_call') {
         const call = contractInterface.parseTransaction(body.params[0]);
-        if (call?.name === 'available')
+        if (call?.name === 'ownerOf')
+          answer.result = contractInterface.encodeFunctionResult('ownerOf', [owner]);
+        else if (call?.name === 'minCommitmentAge')
+          answer.result = contractInterface.encodeFunctionResult('minCommitmentAge', [60n]);
+        else if (call?.name === 'maxCommitmentAge')
+          answer.result = contractInterface.encodeFunctionResult('maxCommitmentAge', [86400n]);
+        else if (call?.name === 'makeCommitment')
+          answer.result = contractInterface.encodeFunctionResult('makeCommitment', [
+            ethers.id('commitment'),
+          ]);
+        else if (call?.name === 'available')
           answer.result = contractInterface.encodeFunctionResult('available', [true]);
         else if (call?.name === 'rentPrice') {
           await waitPrice;
@@ -450,8 +469,15 @@ async function names_actions_suppress_cancellation_and_use_plain_failures() {
     () => names.handleSetWebsite(`0x${'ab'.repeat(32)}`),
     () => names.handleTransfer(other),
   ];
+  const inputs = ['surface-holder.pax', 'surface-holder', `0x${'ab'.repeat(32)}`, other];
+  const operations = ['primary', 'renew', 'website', 'transfer'] as const;
+  websiteFails = false;
   accountRefusal = 'cancel';
-  for (const action of actions) {
+  for (const [index, action] of actions.entries()) {
+    await act(async () =>
+      names.prepareAction(operations[index], inputs[index], names.detailDomain)
+    );
+    expect(names.actionBuild?.operation).toBe(operations[index]);
     await act(async () => {
       expect(await action()).toBe(false);
     });
@@ -459,6 +485,10 @@ async function names_actions_suppress_cancellation_and_use_plain_failures() {
   }
   accountRefusal = 'failure';
   for (const [index, action] of actions.entries()) {
+    await act(async () =>
+      names.prepareAction(operations[index], inputs[index], names.detailDomain)
+    );
+    expect(names.actionBuild?.operation).toBe(operations[index]);
     await act(async () => {
       expect(await action()).toBe(false);
     });
@@ -509,11 +539,14 @@ async function names_renew_price_failure_disables_signing_and_can_retry_the_pric
 }
 
 async function names_website_submit_retains_digest_and_the_failure_in_the_form() {
+  websiteFails = false;
   await renderFlow('website');
   await act(async () => names.openDetail('surface-holder.pax'));
   await press('Open form');
   const digest = `0x${'ab'.repeat(32)}`;
   await type('pns-website-digest', digest);
+  await settle(() => names.actionBuild?.operation === 'website');
+  expect(button('Set website').disabled).toBe(false);
   await press('Set website');
   await settle(() => !!names.actionError);
   expect((document.getElementById('pns-website-digest') as HTMLInputElement).value).toBe(digest);
@@ -534,6 +567,8 @@ async function names_transfer_refuses_the_owner_and_preserves_input_when_dismiss
   await press('Keep editing');
   expect((document.getElementById('pns-transfer-recipient') as HTMLInputElement).value).toBe(other);
   await press('Continue');
+  await settle(() => names.actionBuild?.operation === 'transfer');
+  expect(button('Transfer').disabled).toBe(false);
   await press('Transfer');
   await settle(() => !!names.actionError);
   expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(W.transferFailed);
@@ -552,6 +587,8 @@ async function names_first_signature_failure_returns_to_confirmation_for_the_sam
     names.setDuration(DURATIONS[2]);
   });
   await settle(() => !!names.search.validated());
+  await act(async () => names.registration.prepareReview('alice', DURATIONS[2].seconds));
+  expect(names.registration.build?.operation).toBe('commit');
   await act(async () => {
     expect(await names.startRegistration()).toBe(true);
   });
@@ -651,6 +688,7 @@ async function names_retry_opens_one_confirmation_above_the_preserved_root() {
   await settle(() => !!names.search.validated());
   await press('Register alice.pax');
   expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+  await settle(() => !!names.registration.build && !button('Confirm').disabled);
   await press('Confirm');
   await settle(
     () => names.regStep === 'error' && !!container.querySelector('[data-view="pns-register"]')

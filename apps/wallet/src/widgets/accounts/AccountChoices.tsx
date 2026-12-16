@@ -16,7 +16,7 @@ export function accountOptions(wallet: {
   embeddedAvailable: boolean;
 }) {
   return {
-    device: wallet.localAvailable && !wallet.hasLocalWallet,
+    device: wallet.localAvailable,
     email: wallet.embeddedAvailable && wallet.mode !== 'embedded' && isSignInMethodEnabled('email'),
   };
 }
@@ -29,10 +29,7 @@ export function AccountChoices({
   onConnected(): void;
 }) {
   const wallet = useWallet();
-  const options = accountOptions({
-    ...wallet,
-    hasLocalWallet: wallet.hasLocalWallet || wallet.localState.hasWallet,
-  });
+  const options = accountOptions(wallet);
   const [connecting, setConnecting] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const connect = async (uuid: string) => {
@@ -72,11 +69,7 @@ export function AccountChoices({
           />
         </ListGroup>
       ) : (
-        <Notice tone="info">
-          {wallet.hasLocalWallet || wallet.localState.hasWallet
-            ? W.localExists
-            : W.localUnavailable}
-        </Notice>
+        <Notice tone="info">{W.localUnavailable}</Notice>
       )}
       {options.email ? (
         <ListGroup surface="raised">

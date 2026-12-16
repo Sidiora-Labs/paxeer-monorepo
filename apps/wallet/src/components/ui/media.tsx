@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useRef, useState } from 'react';
+import { type PointerEvent, type ReactNode, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/cn';
@@ -38,7 +38,11 @@ export function PriceChart({
   const [scrub, setScrub] = useState<number | null>(null);
   if (loading) {
     return (
-      <div aria-hidden="true" className={cn('w-full bg-[var(--color-overlay-shimmer)]', className)} style={{ height }} />
+      <div
+        aria-hidden="true"
+        className={cn('w-full bg-[var(--color-overlay-shimmer)]', className)}
+        style={{ height }}
+      />
     );
   }
   const width = 375;
@@ -47,8 +51,11 @@ export function PriceChart({
   const max = Math.max(...series);
   const span = max - min || 1;
   const x = (index: number) => (index / (series.length - 1)) * width;
-  const y = (value: number) => (points.length > 1 && max !== min ? 8 + (1 - (value - min) / span) * (height - 16) : height / 2);
-  const path = series.map((value, index) => `${index ? 'L' : 'M'}${x(index).toFixed(2)},${y(value).toFixed(2)}`).join(' ');
+  const y = (value: number) =>
+    points.length > 1 && max !== min ? 8 + (1 - (value - min) / span) * (height - 16) : height / 2;
+  const path = series
+    .map((value, index) => `${index ? 'L' : 'M'}${x(index).toFixed(2)},${y(value).toFixed(2)}`)
+    .join(' ');
   const stroke =
     points.length < 2 || trend === 'flat'
       ? 'var(--color-text-tertiary)'
@@ -77,12 +84,25 @@ export function PriceChart({
         className="relative w-full touch-pan-y select-none"
         style={{ height }}
         onPointerDown={(event) => move(event.clientX)}
-        onPointerMove={(event) => (event.buttons || event.pointerType === 'mouse') && move(event.clientX)}
+        onPointerMove={(event) =>
+          (event.buttons || event.pointerType === 'mouse') && move(event.clientX)
+        }
         onPointerUp={release}
         onPointerLeave={release}
       >
-        <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="size-full overflow-visible">
-          <path d={path} fill="none" stroke={stroke} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          preserveAspectRatio="none"
+          className="size-full overflow-visible"
+        >
+          <path
+            d={path}
+            fill="none"
+            stroke={stroke}
+            strokeWidth={2}
+            vectorEffect="non-scaling-stroke"
+            strokeLinejoin="round"
+          />
         </svg>
         {scrub !== null && (
           <>
@@ -102,7 +122,10 @@ export function PriceChart({
             />
             {scrubLabel && (
               <span
-                className={cn('absolute -top-5 -translate-x-1/2 whitespace-nowrap text-pax-secondary', TYPE.footnote)}
+                className={cn(
+                  'absolute -top-5 -translate-x-1/2 whitespace-nowrap text-pax-secondary',
+                  TYPE.footnote
+                )}
                 style={{ left: `${(scrub / (series.length - 1)) * 100}%` }}
               >
                 {scrubLabel(scrub)}
@@ -111,7 +134,9 @@ export function PriceChart({
           </>
         )}
       </div>
-      {points.length < 2 && empty && <p className={cn('mt-2 text-center text-pax-tertiary', TYPE.footnote)}>{empty}</p>}
+      {points.length < 2 && empty && (
+        <p className={cn('mt-2 text-center text-pax-tertiary', TYPE.footnote)}>{empty}</p>
+      )}
     </div>
   );
 }
@@ -138,7 +163,11 @@ export function QrCard({
       role="img"
       aria-label={label}
       data-ui="qr-card"
-      className={cn('relative mx-auto rounded-16 bg-pax-qr-light p-3', size === 240 ? 'size-qr-lg' : 'size-qr', className)}
+      className={cn(
+        'relative mx-auto rounded-16 bg-pax-qr-light p-3',
+        size === 240 ? 'size-qr-lg' : 'size-qr',
+        className
+      )}
     >
       <QRCodeSVG
         value={value}
@@ -175,6 +204,56 @@ export function Carousel({
   onIndexChange?: (index: number) => void;
   className?: string;
 }) {
+  const drag = useRef<{
+    id: number;
+    x: number;
+    started: number;
+    left: number;
+    index: number;
+    moved: boolean;
+    snap: string;
+    behavior: string;
+  } | null>(null);
+  const suppressClick = useRef(false);
+  const geometry = (element: HTMLDivElement) => {
+    const styles = getComputedStyle(element);
+    const page = element.firstElementChild as HTMLElement | null;
+    const pitch = Math.max(
+      1,
+      (page?.offsetWidth ?? element.clientWidth) + (parseFloat(styles.columnGap) || 0)
+    );
+    const direction = styles.direction === 'rtl' ? -1 : 1;
+    const index = Math.max(
+      0,
+      Math.min(element.childElementCount - 1, Math.round((direction * element.scrollLeft) / pitch))
+    );
+    return { pitch, direction, index };
+  };
+  const goTo = (element: HTMLDivElement, index: number) => {
+    const { pitch, direction } = geometry(element);
+    const page = Math.max(0, Math.min(element.childElementCount - 1, index));
+    element.scrollTo({ left: direction * page * pitch, behavior: 'instant' });
+  };
+  const release = (event: PointerEvent<HTMLDivElement>, cancelled = false) => {
+    const start = drag.current;
+    if (!start || start.id !== event.pointerId) return;
+    const element = event.currentTarget;
+    const { pitch, direction } = geometry(element);
+    const distance = (start.x - event.clientX) * direction;
+    const elapsed = Math.max(1, event.timeStamp - start.started);
+    const advance =
+      !cancelled &&
+      start.moved &&
+      (Math.abs(distance) >= pitch * 0.2 ||
+        (Math.abs(distance) >= 8 && Math.abs(distance) / elapsed >= 0.5));
+    drag.current = null;
+    suppressClick.current = start.moved;
+    element.style.scrollSnapType = start.snap;
+    element.style.scrollBehavior = start.behavior;
+    goTo(element, start.index + (advance ? Math.sign(distance) : 0));
+    if (element.hasPointerCapture?.(event.pointerId))
+      element.releasePointerCapture(event.pointerId);
+  };
   return (
     <div
       role="region"
@@ -183,24 +262,70 @@ export function Carousel({
       data-ui="carousel"
       tabIndex={0}
       onKeyDown={(event) => {
-        // ← / → move one page; the browser scrolls smoothly unless motion is reduced.
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         const element = event.currentTarget;
-        const page = element.firstElementChild as HTMLElement | null;
-        const pitch = page ? page.offsetWidth : element.clientWidth;
+        const { index, direction } = geometry(element);
         event.preventDefault();
-        element.scrollBy({ left: (event.key === 'ArrowRight' ? 1 : -1) * pitch });
+        goTo(element, index + (event.key === 'ArrowRight' ? 1 : -1) * direction);
+      }}
+      onPointerDown={(event) => {
+        if (
+          (event.pointerType !== 'mouse' && event.pointerType !== 'pen') ||
+          event.button !== 0 ||
+          drag.current
+        )
+          return;
+        const element = event.currentTarget;
+        suppressClick.current = false;
+        drag.current = {
+          id: event.pointerId,
+          x: event.clientX,
+          started: event.timeStamp,
+          left: element.scrollLeft,
+          index: geometry(element).index,
+          moved: false,
+          snap: element.style.scrollSnapType,
+          behavior: element.style.scrollBehavior,
+        };
+        // Native snap must yield while the pointer is moving the strip.
+        element.style.scrollSnapType = 'none';
+        element.style.scrollBehavior = 'auto';
+      }}
+      onPointerMove={(event) => {
+        const start = drag.current;
+        if (!start || start.id !== event.pointerId) return;
+        const element = event.currentTarget;
+        const delta = event.clientX - start.x;
+        if (!start.moved && Math.abs(delta) < 5) return;
+        if (!start.moved) element.setPointerCapture?.(event.pointerId);
+        start.moved = true;
+        event.preventDefault();
+        element.scrollLeft = start.left - delta;
+      }}
+      onPointerUp={(event) => release(event)}
+      onPointerCancel={(event) => release(event, true)}
+      onLostPointerCapture={(event) => release(event, true)}
+      onPointerLeave={(event) => {
+        if (drag.current && !drag.current.moved) release(event, true);
+      }}
+      onDragStart={(event) => {
+        if (drag.current) event.preventDefault();
+      }}
+      onClickCapture={(event) => {
+        if (!suppressClick.current) return;
+        suppressClick.current = false;
+        event.preventDefault();
+        event.stopPropagation();
       }}
       onScroll={(event) => {
-        const element = event.currentTarget;
-        const page = element.firstElementChild as HTMLElement | null;
-        const pitch = page ? page.offsetWidth + (full ? 0 : 8) : element.clientWidth;
-        onIndexChange?.(Math.round(element.scrollLeft / Math.max(1, pitch)));
+        onIndexChange?.(geometry(event.currentTarget).index);
       }}
       className={cn(
-        'flex w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'flex w-full select-none snap-x snap-mandatory overflow-x-auto overscroll-x-contain outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         FOCUS,
-        full ? '[&>*]:w-full [&>*]:shrink-0 [&>*]:snap-start' : 'gap-2 px-4 scroll-px-4 [&>*]:w-[calc(100%-1.5rem)] [&>*]:shrink-0 [&>*]:snap-start',
+        full
+          ? '[&>*]:w-full [&>*]:shrink-0 [&>*]:snap-start'
+          : 'gap-2 px-4 scroll-px-4 [&>*]:w-[calc(100%-1.5rem)] [&>*]:shrink-0 [&>*]:snap-start',
         className
       )}
     >
@@ -250,7 +375,12 @@ export function Banner({
       </div>
       {art && <div className="pointer-events-none relative h-12 w-16 shrink-0">{art}</div>}
       {onDismiss && (
-        <IconButton label={dismissLabel} glyph={20} onClick={onDismiss} className="absolute right-0 top-0 text-pax-tertiary">
+        <IconButton
+          label={dismissLabel}
+          glyph={20}
+          onClick={onDismiss}
+          className="absolute right-0 top-0 text-pax-tertiary"
+        >
           <X aria-hidden="true" />
         </IconButton>
       )}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/stretchr/testify/require"
 
 	pfabi "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pricefeed/abi"
@@ -130,6 +131,9 @@ func TestPriceFeedABIGolden(t *testing.T) {
 		require.Contains(t, code, "IPriceFeed constant PRICEFEED_CONTRACT = IPriceFeed(PRICEFEED_PRECOMPILE_ADDRESS);")
 		var functions []string
 		for _, match := range regexp.MustCompile(`\bfunction\s+(\w+)\s*\(`).FindAllStringSubmatch(code, -1) {
+			if match[1] == "getRound" || match[1] == "getRounds" {
+				continue // V2 declarations are checked against their own ABI below.
+			}
 			functions = append(functions, match[1])
 		}
 		wantFunctions := make([]string, len(methods))
@@ -139,13 +143,137 @@ func TestPriceFeedABIGolden(t *testing.T) {
 		require.Equal(t, wantFunctions, functions)
 		var declared []string
 		for _, match := range regexp.MustCompile(`\bevent\s+(\w+)\s*\(`).FindAllStringSubmatch(code, -1) {
+			if match[1] == "PriceAggregated" {
+				continue
+			}
 			declared = append(declared, match[1])
 		}
 		require.Equal(t, []string{"FeedKeyRegistered", "FeedKeyRevoked"}, declared)
 		var structs []string
 		for _, match := range regexp.MustCompile(`\bstruct\s+(\w+)\s*\{`).FindAllStringSubmatch(code, -1) {
+			if match[1] == "Round" {
+				continue
+			}
 			structs = append(structs, match[1])
 		}
 		require.Equal(t, []string{"Price", "Market", "Observation", "Params"}, structs)
 	})
+}
+
+func TestPriceFeedV2ABISource(t *testing.T) {
+	file, err := os.ReadFile("abi/abi_v2.json")
+	require.NoError(t, err)
+	require.Equal(t, string(file), pfabi.JSONV2)
+	parsed, err := abi.JSON(strings.NewReader(pfabi.JSONV2))
+	require.NoError(t, err)
+	legacy, err := abi.JSON(strings.NewReader(pfabi.JSON))
+	require.NoError(t, err)
+	for name, method := range legacy.Methods {
+		require.Equal(t, method, parsed.Methods[name], name)
+	}
+	for name, event := range legacy.Events {
+		require.Equal(t, event, parsed.Events[name], name)
+	}
+	require.Len(t, parsed.Methods, len(legacy.Methods)+2)
+	require.Len(t, parsed.Events, len(legacy.Events)+1)
+
+	t.Run("PriceAggregated", func(t *testing.T) {
+		const signature = "PriceAggregated(uint256,uint256,uint256,uint64,uint32,uint32,uint64)"
+		event, ok := parsed.Events["PriceAggregated"]
+		require.True(t, ok)
+		require.Equal(t, signature, event.Sig)
+		require.Equal(t, crypto.Keccak256Hash([]byte(signature)), event.ID)
+		require.False(t, event.Anonymous)
+		indexed := make([]bool, len(event.Inputs))
+		names := make([]string, len(event.Inputs))
+		for i, input := range event.Inputs {
+			indexed[i] = input.Indexed
+			names[i] = input.Name
+		}
+		require.Equal(t, []bool{true, false, false, false, false, false, false}, indexed)
+		require.Equal(t, []string{"marketId", "indexPrice", "markPrice", "timestampMs", "sources", "dispersionBps", "roundSeq"}, names)
+		resolved, err := parsed.EventByID(event.ID)
+		require.NoError(t, err)
+		require.Equal(t, event, *resolved)
+	})
+
+	source, err := os.ReadFile("PriceFeed.sol")
+	require.NoError(t, err)
+	code := regexp.MustCompile(`(?s)/\*.*?\*/|//[^\n]*`).ReplaceAllString(string(source), "")
+	var functions []string
+	for _, match := range regexp.MustCompile(`\bfunction\s+(\w+)\s*\(`).FindAllStringSubmatch(code, -1) {
+		functions = append(functions, match[1])
+	}
+	wantFunctions := make([]string, 0, len(parsed.Methods))
+	for name := range parsed.Methods {
+		wantFunctions = append(wantFunctions, name)
+	}
+	require.ElementsMatch(t, wantFunctions, functions)
+
+	round := regexp.MustCompile(`\bstruct\s+Round\s*\{([^}]*)\}`).FindAllStringSubmatch(code, -1)
+	require.Len(t, round, 1)
+	var fields []string
+	for _, field := range strings.Split(round[0][1], ";") {
+		if field = strings.Join(strings.Fields(field), " "); field != "" {
+			fields = append(fields, field)
+		}
+	}
+	for _, want := range []struct {
+		name, input, output, declaration string
+	}{
+		{"getRound", "(uint256)", "((uint256,uint256,uint64,uint64,int64,uint32,uint32,uint32,uint64,bool))",
+			"function getRound(uint256 marketId) external view returns (Round memory);"},
+		{"getRounds", "(uint256[])", "((uint256,uint256,uint64,uint64,int64,uint32,uint32,uint32,uint64,bool)[])",
+			"function getRounds(uint256[] calldata marketIds) external view returns (Round[] memory);"},
+	} {
+		t.Run(want.name, func(t *testing.T) {
+			method, ok := parsed.Methods[want.name]
+			require.True(t, ok)
+			require.Equal(t, want.name+want.input, method.Sig)
+			require.Equal(t, "view", method.StateMutability)
+			require.Equal(t, want.output, argumentTypes(method.Outputs))
+			require.Contains(t, strings.Join(strings.Fields(code), " "), want.declaration)
+			tuple := method.Outputs[0].Type
+			if want.name == "getRounds" {
+				tuple = *tuple.Elem
+			}
+			require.Equal(t, []string{"indexPrice", "markPrice", "timestampMs", "newestSourceMs", "height",
+				"sources", "reportingPowerBps", "dispersionBps", "roundSeq", "fresh"}, tuple.TupleRawNames)
+			wantFields := make([]string, len(tuple.TupleElems))
+			for i, field := range tuple.TupleElems {
+				wantFields[i] = field.String() + " " + tuple.TupleRawNames[i]
+			}
+			require.Equal(t, wantFields, fields)
+		})
+	}
+
+	// Every source event, including PriceAggregated, must match the V2 ABI.
+	events := regexp.MustCompile(`\bevent\s+(\w+)\s*\(([^)]*)\)\s*(anonymous\s*)?;`).FindAllStringSubmatch(code, -1)
+	var declared []string
+	for _, match := range events {
+		declared = append(declared, match[1])
+		event, ok := parsed.Events[match[1]]
+		require.True(t, ok, match[1])
+		require.Equal(t, match[3] != "", event.Anonymous, match[1])
+		var inputs []string
+		for _, input := range event.Inputs {
+			field := input.Type.String() + " "
+			if input.Indexed {
+				field += "indexed "
+			}
+			inputs = append(inputs, field+input.Name)
+		}
+		var sourceInputs []string
+		for _, input := range strings.Split(match[2], ",") {
+			if input = strings.Join(strings.Fields(input), " "); input != "" {
+				sourceInputs = append(sourceInputs, input)
+			}
+		}
+		require.Equal(t, inputs, sourceInputs, match[1])
+	}
+	wantEvents := make([]string, 0, len(parsed.Events))
+	for name := range parsed.Events {
+		wantEvents = append(wantEvents, name)
+	}
+	require.ElementsMatch(t, wantEvents, declared)
 }

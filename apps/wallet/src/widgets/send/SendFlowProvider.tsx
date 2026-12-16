@@ -21,6 +21,7 @@ import { ethers } from 'ethers';
 import type { ShellRoute } from '@/domains/shell';
 import { useFrameInfo, useShell } from '@/widgets/shell/useShell';
 import { useWallet } from '@/providers/WalletProvider';
+import { useContacts } from '@/hooks/useContacts';
 import { WalletNotReadyError } from '@/wallet/WalletProvider';
 import { getActiveRpcUrl } from '@/lib/constants';
 import { parseEip681 } from '@/lib/eip681';
@@ -28,6 +29,8 @@ import { readFeePreview, useSendWidgetState, type FeePreview } from './sendState
 import { useReviewedSendRequest } from './approval-adapter';
 import { sendRetryRoute } from './sendRetryRoute';
 import {
+  canPlanSendEntry,
+  continueEntry,
   feeShortfall,
   isRejection,
   pagesTo,
@@ -51,7 +54,7 @@ export type SendWidgetState = ReturnType<typeof useSendWidgetState>;
 
 export interface SendFlow {
   state: SendWidgetState;
-  /** Tokens, account and wallet chain are known; the opening step has been applied. */
+  /** The entry's required tokens and optional chain are known; the opening step has been applied. */
   resolved: boolean;
   recipientLabel: string;
   recipientError: string;
@@ -136,6 +139,7 @@ export function useSendFlowRoot(route: SendRoute): SendFlow {
   const id = frame?.sheetId ?? LOOSE;
   const shell = useShell();
   const wallet = useWallet();
+  const { contacts } = useContacts();
   const [tokenChoice, setTokenChoice] = useState<string | undefined>(route.token);
   const state = useSendWidgetState(tokenChoice);
   const { form, activeAccount, activeNetwork, tokens, tokensLoading, selectedToken } = state;
@@ -145,13 +149,17 @@ export function useSendFlowRoot(route: SendRoute): SendFlow {
   const [recipientError, setRecipientError] = useState('');
   const [notice, setNotice] = useState('');
   const [chainMismatch, setChainMismatch] = useState<string | null>(null);
-  const [held, setHeld] = useState<{ to?: string; amount?: string }>({});
+  const [held, setHeld] = useState<{ to?: string; amount?: string }>(() => ({
+    to: route.to,
+    amount: route.amount,
+  }));
   const [feePreview, setFeePreview] = useState<FeePreview | 'unavailable' | null>(null);
   const [sentFee, setSentFee] = useState<FeePreview | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [rejected, setRejected] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [resolved, setResolved] = useState(false);
+  const openingPagesPushed = useRef(false);
   const snapshot = useRef<Snapshot | null>(null);
   const finishing = useRef(false);
   const terminal = useRef(false);
@@ -211,7 +219,12 @@ export function useSendFlowRoot(route: SendRoute): SendFlow {
       }
       form.setTo(plan.to);
       form.setAmount(plan.amount);
-      setRecipientLabel('');
+      const recipient = (plan.to || plan.held.to)?.toLowerCase();
+      setRecipientLabel(
+        state.accounts.find((account) => account.address.toLowerCase() === recipient)?.name ||
+          contacts.find((contact) => contact.address.toLowerCase() === recipient)?.name ||
+          ''
+      );
       setRecipientError(plan.recipientError ?? '');
       setHeld(plan.held);
       setChainMismatch(plan.chainMismatch ?? null);
@@ -219,17 +232,25 @@ export function useSendFlowRoot(route: SendRoute): SendFlow {
     },
     // state.setSelectedToken is rebuilt every render; the plan applies once per call.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [form.setTo, form.setAmount, takeSnapshot, state.setSelectedToken]
+    [form.setTo, form.setAmount, takeSnapshot, state.setSelectedToken, state.accounts, contacts]
   );
 
-  /* Opening step: once tokens, account and wallet chain are known. */
+  /* Entries without an explicit chain can open while the wallet's chain answer is pending. */
   useEffect(() => {
     if (resolved) return;
-    if (!activeAccount || tokensLoading || wallet.chainId === null) return;
+    const context = {
+      tokens,
+      activeChainId: activeNetwork.chainId,
+      walletChainId: wallet.chainId,
+    };
+    if (!canPlanSendEntry(route, context, tokensLoading)) return;
     setResolved(true);
     if (form.transfer) {
       // Reload or reopen with a stored transfer: its result page shows.
-      if (frame?.isTop) shell.pushSheetPage('result');
+      if (frame?.isTop && !openingPagesPushed.current) {
+        openingPagesPushed.current = true;
+        shell.pushSheetPage('result');
+      }
       return;
     }
     const entry: SendEntryInput = {
@@ -239,13 +260,13 @@ export function useSendFlowRoot(route: SendRoute): SendFlow {
       chain: route.chain,
     };
     if (!entry.token && !entry.to && !entry.amount && !entry.chain) return;
-    const plan = planSendEntry(entry, {
-      tokens,
-      activeChainId: activeNetwork.chainId,
-      walletChainId: wallet.chainId,
-    });
+    const plan = planSendEntry(entry, context);
     applyPlan(plan);
-    if (frame?.isTop) pushAll(plan.step);
+    // Mount effects can replay; the opening entry adds its history only once.
+    if (frame?.isTop && !openingPagesPushed.current) {
+      openingPagesPushed.current = true;
+      pushAll(plan.step);
+    }
   }, [
     resolved,
     activeAccount,
@@ -368,16 +389,14 @@ export function useSendFlowRoot(route: SendRoute): SendFlow {
     failure,
     chooseToken(token) {
       setNotice('');
+      // A manual choice consumes the entry before a pending token read can reapply it.
+      if (route.chain === undefined) setResolved(true);
       setTokenChoice(tokenKey(token));
       state.setSelectedToken(token);
       if (held.to || held.amount) {
-        const plan = { ...planSendEntry({ token: tokenKey(token), ...held }, {
-          tokens,
-          activeChainId: activeNetwork.chainId,
-          walletChainId: wallet.chainId,
-        }) };
+        const plan = continueEntry(token, held);
         applyPlan(plan);
-        pushAll(plan.step === 'root' ? 'to' : plan.step);
+        pushAll(plan.step);
         return;
       }
       if (form.amount && selectedToken && tokenKey(selectedToken) !== tokenKey(token)) form.setAmount('');

@@ -146,6 +146,15 @@ describe('Token price chart', () => {
     expect(container.querySelector('[data-role="chart-line"]')).toBeNull();
   });
 
+  it('shows a single price point as available history', async () => {
+    await render(
+      <PriceChart points={RISING.slice(0, 1)} state="ok" positive label="Price chart" />
+    );
+    expect(chart().dataset.state).toBe('ok');
+    expect(container.querySelector('circle')).not.toBeNull();
+    expect(container.textContent).not.toContain('No price data');
+  });
+
   it('shows the error state with a retry', async () => {
     const onRetry = vi.fn();
     await render(
@@ -157,6 +166,19 @@ describe('Token price chart', () => {
     );
     await act(async () => retry!.click());
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows unsupported history separately from an empty read without a retry', async () => {
+    const onRetry = vi.fn();
+    await render(
+      <PriceChart points={[]} state="unsupported" positive label="Price chart" onRetry={onRetry} />
+    );
+    expect(chart().dataset.state).toBe('unsupported');
+    expect(container.textContent).toContain('Price history is not supported for this token');
+    expect(container.textContent).not.toContain('No price data');
+    expect(container.textContent).not.toContain('Chart unavailable');
+    expect(container.querySelector('button')).toBeNull();
+    expect(onRetry).not.toHaveBeenCalled();
   });
 
   it('keeps the previous line while a range loads', async () => {

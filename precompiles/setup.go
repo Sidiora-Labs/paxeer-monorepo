@@ -24,6 +24,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/oracle"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/p256"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/perps"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pmmmath"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pointer"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pointerview"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pricefeed"
@@ -55,6 +56,9 @@ const FeeTokenUpgrade = "v6.7"
 // node registers, and the merge entries carry a version at this plan so that
 // the keeper's activation entry for the plan withholds them below its height.
 const MergeUpgrade = pcommon.MergeUpgrade
+
+// GOAL2_PLAN_NAME is the single stage-2 consensus plan identity.
+const GOAL2_PLAN_NAME = "v7.3.0"
 
 // MergeAddress is one precompile address the merge plan brings online and the
 // name its precompile reports through GetName.
@@ -252,6 +256,9 @@ var mergeAgentInfoABIs = map[string]string{
  {"type":"event","name":"StreamRateUpdated","anonymous":false,"inputs":[{"name":"streamId","type":"uint256","indexed":true},{"name":"oldRate","type":"uint256","indexed":false},{"name":"newRate","type":"uint256","indexed":false}]}
  ]`,
 	"tee attestor": `[
+    {"type":"function","name":"bindPeer","stateMutability":"nonpayable","inputs":[{"name":"family","type":"uint8"},{"name":"envelope","type":"bytes"},{"name":"peerKey","type":"bytes32"},{"name":"modelDigest","type":"bytes32"},{"name":"runtimeDigest","type":"bytes32"}],"outputs":[{"name":"bound","type":"bool"}]},
+    {"type":"function","name":"peerBinding","stateMutability":"view","inputs":[{"name":"peerKey","type":"bytes32"}],"outputs":[{"name":"family","type":"uint8"},{"name":"modelDigest","type":"bytes32"},{"name":"runtimeDigest","type":"bytes32"},{"name":"blockHeight","type":"uint64"}]},
+    {"type":"event","name":"PeerAttestationBound","anonymous":false,"inputs":[{"name":"peerKey","type":"bytes32","indexed":true},{"name":"family","type":"uint8","indexed":false},{"name":"modelDigest","type":"bytes32","indexed":false},{"name":"runtimeDigest","type":"bytes32","indexed":false}]},
     {"type":"function","name":"verify","stateMutability":"view","inputs":[{"name":"family","type":"uint8"},{"name":"quote","type":"bytes"}],"outputs":[{"name":"att","type":"tuple","components":[{"name":"family","type":"uint8"},{"name":"mrtd","type":"bytes32"},{"name":"reportData","type":"bytes32"},{"name":"timestamp","type":"uint64"},{"name":"debug","type":"bool"}]}]},
     {"type":"function","name":"verifyAndExpect","stateMutability":"view","inputs":[{"name":"family","type":"uint8"},{"name":"quote","type":"bytes"},{"name":"expectedReportData","type":"bytes32"}],"outputs":[{"name":"att","type":"tuple","components":[{"name":"family","type":"uint8"},{"name":"mrtd","type":"bytes32"},{"name":"reportData","type":"bytes32"},{"name":"timestamp","type":"uint64"},{"name":"debug","type":"bool"}]}]},
     {"type":"function","name":"rootOf","stateMutability":"view","inputs":[{"name":"family","type":"uint8"},{"name":"index","type":"uint256"}],"outputs":[{"name":"root","type":"bytes"}]},
@@ -324,6 +331,18 @@ func GetCustomPrecompilesE(
 	}
 	for _, p := range merge {
 		custom[p.Address()] = utils.VersionedPrecompiles{latestUpgrade: p, MergeUpgrade: p}
+	}
+	if semver.Compare(latestUpgrade, GOAL2_PLAN_NAME) >= 0 {
+		for _, versions := range custom {
+			if _, found := versions[MergeUpgrade]; !found {
+				versions[MergeUpgrade] = versions[latestUpgrade]
+			}
+		}
+		p, err := pmmmath.NewPrecompile()
+		if err != nil {
+			return nil, err
+		}
+		custom[p.Address()] = utils.VersionedPrecompiles{latestUpgrade: p, GOAL2_PLAN_NAME: p}
 	}
 	return custom, nil
 }
@@ -416,6 +435,11 @@ func InitializePrecompiles(
 	if err != nil {
 		return err
 	}
+	pmmp, err := pmmmath.NewPrecompile()
+	if err != nil {
+		return err
+	}
+	PrecompileNamesToInfo[pmmp.GetName()] = PrecompileInfo{ABI: pmmp.GetABI(), Address: pmmp.Address()}
 
 	spotABIs := spot.PrecompileABIs()
 
@@ -536,6 +560,13 @@ func GetPrecompileInfo(name string) PrecompileInfo {
 func GetPrecompileInfoE(name string) (PrecompileInfo, error) {
 	if info, ok := PrecompileNamesToInfo[name]; ok {
 		return validatePrecompileInfo(name, info)
+	}
+	if name == pmmmath.PrecompileName {
+		p, err := pmmmath.NewPrecompile()
+		if err != nil {
+			return PrecompileInfo{}, err
+		}
+		return validatePrecompileInfo(name, PrecompileInfo{ABI: p.GetABI(), Address: p.Address()})
 	}
 	source, found := precompileInfoSources[name]
 	if !found {

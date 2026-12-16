@@ -215,7 +215,12 @@ func (k *Keeper) EndBlock(ctx sdk.Context, height int64, blockGasUsed int64) {
 		evmOnlyBlooms = append(evmOnlyBlooms, evmOnlyBloom)
 	}
 	for _, kind := range SyntheticReceiptKinds {
-		r, err := k.GetTransientReceipt(ctx, SyntheticReceiptHash(kind, ctx.BlockHeight()), uint64(SyntheticReceiptProvisionalIndex(kind)))
+		readCtx := ctx
+		if kind == SyntheticReceiptPricefeedAggregate {
+			// An absent optional receipt must not add a transient read charge.
+			readCtx = ctx.WithGasMeter(sdk.NewInfiniteGasMeter(1, 1))
+		}
+		r, err := k.GetTransientReceipt(readCtx, SyntheticReceiptHash(kind, ctx.BlockHeight()), uint64(SyntheticReceiptProvisionalIndex(kind)))
 		if errors.Is(err, receipt.ErrNotFound) {
 			continue
 		}

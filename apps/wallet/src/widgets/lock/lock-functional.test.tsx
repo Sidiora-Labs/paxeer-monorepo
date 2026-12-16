@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { webcrypto } from 'node:crypto';
-import { act, useLayoutEffect, useState, type ReactNode } from 'react';
+import { act, useLayoutEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createMemoryStore, type WalletStore } from '@/lib/wallet/v2/store';
 import { VaultError } from '@/lib/wallet/v2/vault';
@@ -9,6 +9,8 @@ import { clearPinFormat } from '@/platform/storage/pin-format';
 import { WalletProvider, useWallet, type WalletContextValue } from '@/wallet/WalletProvider';
 import { EMAIL, EMAIL_CODE, startGateway, type TestGateway } from '@/wallet/test/gateway';
 import { PinStep } from '@/widgets/walletSetup/FinishSteps';
+import { describeFailure } from '@/widgets/walletSetup/errors';
+import { WORDING } from '@/widgets/walletSetup/wording';
 import { collectPaletteItems } from '@/widgets/shell/desktop/palette/registry';
 import { LockGate } from './LockGate';
 import { PinEntry } from './PinEntry';
@@ -120,8 +122,10 @@ async function desktop_lock_with_unknown_length_shows_an_Unlock_button_that_subm
   await enter('74');
   expect(button.disabled).toBe(false);
   await click(button);
-  await vi.waitFor(() => expect(wallet().status).toBe('ready'));
-  expect(document.querySelector('[data-view=lock]')).toBeNull();
+  await vi.waitFor(() => {
+    expect(wallet().status).toBe('ready');
+    expect(document.querySelector('[data-view=lock]')).toBeNull();
+  });
   expect(document.querySelector('[data-portfolio]')?.textContent).toBe('Portfolio');
 }
 
@@ -129,8 +133,10 @@ async function desktop_Enter_submits_the_same_variable_length_PIN() {
   await createAndLock(LONG_PIN);
   await enter(LONG_PIN);
   await key(field(), 'Enter');
-  await vi.waitFor(() => expect(wallet().status).toBe('ready'));
-  expect(document.querySelector('[data-view=lock]')).toBeNull();
+  await vi.waitFor(() => {
+    expect(wallet().status).toBe('ready');
+    expect(document.querySelector('[data-view=lock]')).toBeNull();
+  });
 }
 
 async function desktop_variable_PIN_has_a_Continue_button() {
@@ -193,8 +199,10 @@ async function reload_lock_shows_six_dots_and_unlocks_on_the_sixth_digit() {
     await enter(PIN.slice(0, 5));
     expect(wallet().status).toBe('locked');
     await enter(PIN.slice(5));
-    await vi.waitFor(() => expect(wallet().status).toBe('ready'));
-    expect(document.querySelector('[data-view=lock]')).toBeNull();
+    await vi.waitFor(() => {
+      expect(wallet().status).toBe('ready');
+      expect(document.querySelector('[data-view=lock]')).toBeNull();
+    });
     await cleanup();
     localStorage.clear();
     store = createMemoryStore();
@@ -205,7 +213,10 @@ async function setup_lock_completes_six_digits_without_a_page_reload() {
   await createAndLock();
   expect(document.querySelector('[data-part=pin-dots]')?.children).toHaveLength(6);
   await enter(PIN);
-  await vi.waitFor(() => expect(wallet().status).toBe('ready'));
+  await vi.waitFor(() => {
+    expect(wallet().status).toBe('ready');
+    expect(document.querySelector('[data-view=lock]')).toBeNull();
+  });
 }
 
 async function rejected_PINs_show_the_provider_wait_and_disable_entry() {
@@ -314,6 +325,11 @@ async function Forgot_PIN_restore_keeps_the_lock_frame_and_returns_to_PIN() {
     await createAndLock();
     await click(buttonByText('Forgot PIN?'));
     await click(buttonByText('Restore with recovery phrase'));
+    await vi.waitFor(() => expect(buttonByText('Replace')).toBeDefined());
+    expect(document.body.textContent).toContain('Replace the wallet on this device?');
+    expect(document.querySelector('[data-view=setup-restore]')).toBeNull();
+    expect(wallet().status).toBe('locked');
+    await click(buttonByText('Replace'));
     await vi.waitFor(() =>
       expect(document.querySelector('[data-view=setup-restore]')).not.toBeNull()
     );
@@ -351,6 +367,10 @@ async function removing_the_device_wallet_requires_confirmation_and_a_provider_p
 
 async function setup_PIN_confirm_back_shows_the_enter_step() {
   let left = 0;
+  const onUnlock = vi.fn<ComponentProps<typeof PinStep>['onUnlock']>();
+  const onPin = vi.fn<ComponentProps<typeof PinStep>['onPin']>(async () => {
+    throw new Error('PIN has not been confirmed');
+  });
   await render(
     <PinStep
       frame={{
@@ -360,9 +380,8 @@ async function setup_PIN_confirm_back_shows_the_enter_step() {
         },
       }}
       deviceLock={false}
-      onPin={async () => {
-        throw new Error('PIN has not been confirmed');
-      }}
+      onUnlock={onUnlock}
+      onPin={onPin}
       failure={null}
       busy={false}
     />
@@ -374,12 +393,20 @@ async function setup_PIN_confirm_back_shows_the_enter_step() {
   expect(left).toBe(0);
   expect(document.querySelector('[data-view=set-pin]')?.getAttribute('data-step')).toBe('enter');
   expect(field().getAttribute('aria-label')).toContain('0 of 6');
+  expect(onPin).not.toHaveBeenCalled();
+  expect(onUnlock).not.toHaveBeenCalled();
   await click(buttonByText('Back'));
   expect(left).toBe(1);
+  expect(onPin).not.toHaveBeenCalled();
+  expect(onUnlock).not.toHaveBeenCalled();
 }
 
 async function desktop_setup_confirm_back_clears_confirmation_before_leaving_PIN() {
   let left = 0;
+  const onUnlock = vi.fn<ComponentProps<typeof PinStep>['onUnlock']>();
+  const onPin = vi.fn<ComponentProps<typeof PinStep>['onPin']>(async () => {
+    throw new Error('PIN has not been confirmed');
+  });
   await render(
     <PinStep
       frame={{
@@ -389,9 +416,8 @@ async function desktop_setup_confirm_back_clears_confirmation_before_leaving_PIN
         },
       }}
       deviceLock={false}
-      onPin={async () => {
-        throw new Error('PIN has not been confirmed');
-      }}
+      onUnlock={onUnlock}
+      onPin={onPin}
       failure={null}
       busy={false}
     />
@@ -406,8 +432,39 @@ async function desktop_setup_confirm_back_clears_confirmation_before_leaving_PIN
   expect(left).toBe(0);
   expect(document.querySelector('[data-view=set-pin]')?.getAttribute('data-step')).toBe('enter');
   expect(field().getAttribute('aria-label')).toContain('0 of 6');
+  expect(onPin).not.toHaveBeenCalled();
+  expect(onUnlock).not.toHaveBeenCalled();
   await click(buttons[0]);
   expect(left).toBe(1);
+  expect(onPin).not.toHaveBeenCalled();
+  expect(onUnlock).not.toHaveBeenCalled();
+}
+
+async function setup_PIN_locked_failure_unlocks_only_when_pressed() {
+  const onUnlock = vi.fn<ComponentProps<typeof PinStep>['onUnlock']>();
+  const onPin = vi.fn<ComponentProps<typeof PinStep>['onPin']>(async () => {
+    throw new Error('PIN has not been submitted');
+  });
+  const failure = describeFailure({ code: 'SESSION_LOCKED' }, 'phrase');
+  if (failure.kind !== 'message') throw new Error('Expected an unlock notice');
+  await render(
+    <PinStep
+      frame={{ host: 'first-run', onBack: vi.fn() }}
+      deviceLock={true}
+      onUnlock={onUnlock}
+      onPin={onPin}
+      failure={failure}
+      busy={false}
+    />
+  );
+  const unlock = buttonByText(WORDING.unlockIt);
+  expect(unlock).toBeDefined();
+  expect(unlock!.disabled).toBe(false);
+  expect(onUnlock).not.toHaveBeenCalled();
+  expect(onPin).not.toHaveBeenCalled();
+  await click(unlock);
+  expect(onUnlock).toHaveBeenCalledOnce();
+  expect(onPin).not.toHaveBeenCalled();
 }
 
 async function embedded_lock_without_passkey_ignores_the_device_wallet_passkey() {
@@ -533,6 +590,7 @@ for (const caseFunction of [
   removing_the_device_wallet_requires_confirmation_and_a_provider_proof,
   setup_PIN_confirm_back_shows_the_enter_step,
   desktop_setup_confirm_back_clears_confirmation_before_leaving_PIN,
+  setup_PIN_locked_failure_unlocks_only_when_pressed,
   embedded_lock_without_passkey_ignores_the_device_wallet_passkey,
   passkey_cancellation_keeps_the_choice_without_an_error,
   refused_passkey_names_the_PIN_alternative,

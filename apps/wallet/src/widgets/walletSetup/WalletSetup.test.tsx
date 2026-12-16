@@ -14,6 +14,8 @@ import { WORDING as W } from './wording';
 
 const TEST_PIN = '135790';
 
+const addedAccount = { name: 'Account 2' };
+
 const wallet = {
   localAvailable: true,
   hasLocalWallet: false,
@@ -31,9 +33,13 @@ const wallet = {
   injected: [],
   busy: false,
   generateLocalPhrase: vi.fn(async (words: 12 | 24 = 12) => generatePhrase(words)),
-  createLocalWallet: vi.fn(async () => undefined),
-  restoreLocalWallet: vi.fn(async () => undefined),
-  importLocalKey: vi.fn(async () => undefined),
+  accounts: [],
+  mode: null,
+  addPhraseAccount: vi.fn(async () => addedAccount),
+  addKeyAccount: vi.fn(async () => addedAccount),
+  resetWithSecret: vi.fn(async () => addedAccount),
+  addDerivedAccount: vi.fn(async () => addedAccount),
+  switchAccount: vi.fn(async (): Promise<void> => undefined),
   connectLocal: vi.fn(async () => undefined),
   connectInjected: vi.fn(async () => '0x0'),
 };
@@ -68,11 +74,14 @@ let root: Root | null = null;
 let container: HTMLDivElement;
 
 beforeEach(() => {
+  wallet.hasLocalWallet = false;
+  wallet.switchAccount.mockReset();
+  wallet.switchAccount.mockResolvedValue(undefined);
   container = document.createElement('div');
   document.body.appendChild(container);
-  for (const fn of [wallet.createLocalWallet, wallet.restoreLocalWallet, wallet.importLocalKey]) {
+  for (const fn of [wallet.addPhraseAccount, wallet.addKeyAccount, wallet.resetWithSecret]) {
     fn.mockReset();
-    fn.mockResolvedValue(undefined);
+    fn.mockResolvedValue(addedAccount);
   }
 });
 
@@ -125,63 +134,107 @@ async function click(element: Element) {
 
 const KEY = 'cd'.repeat(32);
 
+describe('WalletSetup existing account', () => {
+  it.each(['restore', 'import'] as const)(
+    '%s holds setup until the account switch completes',
+    async (flow) => {
+      wallet.hasLocalWallet = true;
+      const onDone = vi.fn();
+      const accountId = 'existing';
+      const add = flow === 'restore' ? wallet.addPhraseAccount : wallet.addKeyAccount;
+      add.mockRejectedValueOnce(Object.assign(vaultError('ACCOUNT_EXISTS'), { accountId }));
+      let finishSwitch!: () => void;
+      wallet.switchAccount.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishSwitch = resolve;
+          })
+      );
+      await mount(flow, { onDone });
+      if (flow === 'restore') {
+        const words = generatePhrase(12).split(' ');
+        const fields = document.querySelectorAll<HTMLInputElement>('[data-word-field]');
+        for (const [index, word] of words.entries())
+          await act(async () => type(fields[index], word));
+      } else {
+        await act(async () =>
+          type(document.querySelector('[data-key-field]') as HTMLInputElement, KEY)
+        );
+      }
+      await click(document.querySelector('[data-setup-main]') as Element);
+      await click(buttonNamed(W.switchToAccount));
+      expect(wallet.switchAccount).toHaveBeenCalledWith(`local:${accountId}`);
+      expect(document.querySelector('[data-wallet-setup]')).not.toBeNull();
+      expect(setupHeld()).toBe('first-run');
+      expect(onDone).not.toHaveBeenCalled();
+      expect(buttonNamed(W.switchToAccount).disabled).toBe(true);
+      expect(wallet.resetWithSecret).not.toHaveBeenCalled();
+
+      await act(async () => finishSwitch());
+      expect(document.querySelector('[data-wallet-setup]')).toBeNull();
+      expect(setupHeld()).toBeNull();
+      expect(onDone).toHaveBeenCalledTimes(1);
+    }
+  );
+});
+
 describe('WalletSetup replace path', () => {
-  it('states the replace, then waits for the loss tick before the provider gets confirmedLoss', async () => {
-    wallet.importLocalKey
-      .mockRejectedValueOnce(vaultError('WALLET_EXISTS'))
-      .mockRejectedValueOnce(vaultError('REPLACEMENT_CONFIRMATION_REQUIRED'))
-      .mockResolvedValueOnce(undefined);
+  it('states the replace, then waits for the loss tick before resetting', async () => {
+    wallet.resetWithSecret.mockRejectedValueOnce(
+      vaultError('REPLACEMENT_CONFIRMATION_REQUIRED')
+    );
+    await mount('import', { replace: true });
+    expect(document.body.textContent).toContain(W.replaceTitle);
+    expect(wallet.resetWithSecret).not.toHaveBeenCalled();
+    await click(buttonNamed(W.replaceAction));
+    await act(async () =>
+      type(document.querySelector('[data-key-field]') as HTMLInputElement, KEY)
+    );
+    await click(document.querySelector('[data-setup-main]') as Element);
+    await click(document.querySelector('[data-test-set-pin]') as Element);
+    expect(wallet.resetWithSecret).toHaveBeenLastCalledWith(
+      { privateKey: KEY },
+      TEST_PIN,
+      false
+    );
+    expect(document.body.textContent).toContain(W.lossTitleKey);
+    const replace = buttonNamed(W.replaceAction);
+    expect(replace.disabled).toBe(true);
+    await click(replace);
+    expect(wallet.resetWithSecret).toHaveBeenCalledTimes(1);
+    await click(document.querySelector('input[type="checkbox"]') as Element);
+    await click(buttonNamed(W.replaceAction));
+    expect(wallet.resetWithSecret).toHaveBeenLastCalledWith(
+      { privateKey: KEY },
+      TEST_PIN,
+      true
+    );
+    expect(wallet.addKeyAccount).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-setup-step]')?.getAttribute('data-setup-step')).toBe(
+      'done'
+    );
+  });
+
+  it('never offers replacement when an ordinary add finds an existing wallet', async () => {
+    wallet.addKeyAccount.mockRejectedValueOnce(vaultError('WALLET_EXISTS'));
     await mount('import');
     await act(async () =>
       type(document.querySelector('[data-key-field]') as HTMLInputElement, KEY)
     );
     await click(document.querySelector('[data-setup-main]') as Element);
     await click(document.querySelector('[data-test-set-pin]') as Element);
-    expect(wallet.importLocalKey).toHaveBeenLastCalledWith(KEY, TEST_PIN, false, false);
-    expect(document.body.textContent).toContain(W.replaceTitle);
-
-    await click(buttonNamed(W.replaceAction));
-    expect(wallet.importLocalKey).toHaveBeenLastCalledWith(KEY, TEST_PIN, true, false);
-    expect(document.body.textContent).toContain(W.lossTitleKey);
-    const replace = buttonNamed(W.replaceAction);
-    expect(replace.disabled).toBe(true);
-    await click(replace);
-    expect(wallet.importLocalKey).toHaveBeenCalledTimes(2);
-
-    const tick = document.querySelector('input[type="checkbox"]') as HTMLInputElement;
-    await click(tick);
-    await click(buttonNamed(W.replaceAction));
-    expect(wallet.importLocalKey).toHaveBeenLastCalledWith(KEY, TEST_PIN, true, true);
-    expect(document.querySelector('[data-setup-step]')?.getAttribute('data-setup-step')).toBe(
-      'done'
-    );
-  });
-
-  it('asks before input and the first call when the host opens the flow to replace', async () => {
-    await mount('import', { replace: true });
-    expect(document.querySelector('[data-key-field]')).toBeNull();
-    expect(wallet.importLocalKey).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain(W.replaceTitle);
-    await click(buttonNamed(W.replaceAction));
-    await act(async () =>
-      type(document.querySelector('[data-key-field]') as HTMLInputElement, KEY)
-    );
-    await click(document.querySelector('[data-setup-main]') as Element);
-    await click(document.querySelector('[data-test-set-pin]') as Element);
-    expect(wallet.importLocalKey).toHaveBeenLastCalledWith(KEY, TEST_PIN, true, false);
+    expect(wallet.addKeyAccount).toHaveBeenLastCalledWith(KEY, TEST_PIN);
+    expect(wallet.resetWithSecret).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(W.errorExistsTitle);
+    expect(document.body.textContent).not.toContain(W.replaceTitle);
   });
 
   it('leaving the replace path changes nothing and returns to the choice', async () => {
     const onCancel = vi.fn();
-    wallet.importLocalKey.mockRejectedValueOnce(vaultError('WALLET_EXISTS'));
-    await mount('import', { onCancel });
-    await act(async () =>
-      type(document.querySelector('[data-key-field]') as HTMLInputElement, KEY)
-    );
-    await click(document.querySelector('[data-setup-main]') as Element);
-    await click(document.querySelector('[data-test-set-pin]') as Element);
+    await mount('import', { replace: true, onCancel });
     await click(buttonNamed(W.keepWallet));
-    expect(wallet.importLocalKey).toHaveBeenCalledTimes(1);
+    expect(wallet.resetWithSecret).not.toHaveBeenCalled();
+    expect(wallet.addKeyAccount).not.toHaveBeenCalled();
     expect(document.querySelector('[data-setup-step]')).toBeNull();
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).not.toContain(W.errorExistsTitle);
@@ -270,11 +323,9 @@ describe('WalletSetup leaving and unmount', () => {
     for (let i = 0; i < 12; i += 1) await act(async () => type(fields[i], phrase[i]));
     await click(document.querySelector('[data-setup-main]') as Element);
     await click(document.querySelector('[data-test-set-pin]') as Element);
-    expect(wallet.restoreLocalWallet).toHaveBeenLastCalledWith(
-      phrase.join(' '),
-      TEST_PIN,
-      false,
-      false
+    expect(wallet.addPhraseAccount).toHaveBeenLastCalledWith(
+      { phrase: phrase.join(' ') },
+      TEST_PIN
     );
     expect(document.querySelector('[data-setup-step]')?.getAttribute('data-setup-step')).toBe(
       'done'

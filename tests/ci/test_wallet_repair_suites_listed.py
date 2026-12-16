@@ -12,6 +12,7 @@ from test_pnpm_workspace_roots import expand_matrix, matrix_rows, run_directory
 
 ROOT = Path(__file__).resolve().parents[2]
 WALLET = ROOT / "apps/wallet"
+CORE = ROOT / "sdk/wallet-core"
 SOURCE = WALLET / "src"
 RECORDS = ROOT / "spec/layerx-merge/programme/records"
 SOURCE_RECORDS = RECORDS / "apps/wallet/src"
@@ -22,6 +23,13 @@ ACCOUNT_RECORD = SOURCE_RECORDS / "account/test/repair-22-33-162.kvx"
 def repair_suites():
     records = sorted(SOURCE_RECORDS.rglob("repair*.kvx"))
     assert records, "Wallet repair inventory must not be empty"
+    moved_to_core = {
+        SOURCE / "lib/swap" / name: CORE / "src/swap" / name
+        for name in (
+            "atomic-bridge-confirmation.test.ts",
+            "sdk/swap-confirmation-and-order-records.test.ts",
+        )
+    }
     renames = {}
     for task in ("22.43.19", "22.43.20", "22.43.21"):
         manifest = tomllib.loads((RECORDS / "renames" / f"{task}.kvx").read_text())
@@ -61,7 +69,7 @@ def repair_suites():
             assert any(suite.parent == source_record.parent for suite in suites), (
                 f"{record.relative_to(ROOT)} must retain a colocated repair suite"
             )
-        inventory[record] = suites
+        inventory[record] = {moved_to_core.get(suite, suite) for suite in suites}
     return inventory
 
 
@@ -74,7 +82,7 @@ def test_wallet_repair_suites_exist():
                 f"{record.relative_to(ROOT)} references missing {suite.relative_to(ROOT)}"
             )
             assert suite.suffix in {".ts", ".tsx"}
-            assert suite.is_relative_to(SOURCE)
+            assert suite.is_relative_to(SOURCE) or suite.is_relative_to(CORE / "src")
 
 
 def test_wallet_repair_suites_named_in_workflow_scope():
@@ -90,31 +98,33 @@ def test_wallet_repair_suites_named_in_workflow_scope():
     run = next(step for step in job["steps"] if step.get("name") == "Run Vitest suite")
     assert run["working-directory"] == "${{ matrix.directory }}"
     assert run["run"] == "${{ matrix.command }}"
-    (wallet_row,) = [
-        row for row in matrix_rows(job) if row["directory"] == "apps/wallet"
-    ]
-    assert run_directory(workflow, job, run, wallet_row) == WALLET
-    assert shlex.split(expand_matrix(run["run"], wallet_row)) == [
-        "pnpm", "exec", "vitest", "run"
-    ]
     assert "if" not in run
     assert "continue-on-error" not in run
 
-    config = (WALLET / "vitest.config.ts").read_text()
-    include = re.search(r"\binclude:\s*\[([^]]+)\]", config)
-    assert include, "Vitest must explicitly include the wallet repair suites"
-    patterns = re.findall(r"['\"]([^'\"]+)['\"]", include[1])
-    assert patterns, "Vitest include patterns must not be empty"
-    assert "exclude:" not in config, "Repair suites must not be excluded from the public run"
-    included = {pattern: set(WALLET.glob(pattern)) for pattern in patterns}
+    included = set()
+    for directory, command in (
+        (WALLET, ["pnpm", "exec", "vitest", "run"]),
+        (CORE, ["pnpm", "--ignore-workspace", "exec", "vitest", "run"]),
+    ):
+        row, = [
+            row for row in matrix_rows(job)
+            if row["directory"] == directory.relative_to(ROOT).as_posix()
+        ]
+        assert run_directory(workflow, job, run, row) == directory
+        assert shlex.split(expand_matrix(run["run"], row)) == command
+        config = (directory / "vitest.config.ts").read_text()
+        include = re.search(r"\binclude:\s*\[([^]]+)\]", config)
+        assert include, "Vitest must explicitly include the wallet repair suites"
+        patterns = re.findall(r"['\"]([^'\"]+)['\"]", include[1])
+        assert patterns, "Vitest include patterns must not be empty"
+        assert "exclude:" not in config, "Repair suites must not be excluded from the public run"
+        for pattern in patterns:
+            included.update(directory.glob(pattern))
     inventory = repair_suites()
     assert any(ACCOUNT_SUITE in suites for suites in inventory.values())
     for record, suites in inventory.items():
         for suite in suites:
-            relative = suite.relative_to(WALLET)
-            matched_patterns = [
-                pattern for pattern, paths in included.items() if suite in paths
-            ]
-            assert matched_patterns, (
-                f"{record.relative_to(ROOT)} suite {relative} is outside Vitest workflow scope"
+            assert suite in included, (
+                f"{record.relative_to(ROOT)} suite {suite.relative_to(ROOT)} "
+                "is outside Vitest workflow scope"
             )

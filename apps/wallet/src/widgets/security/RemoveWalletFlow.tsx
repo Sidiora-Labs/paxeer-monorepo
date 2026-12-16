@@ -73,6 +73,7 @@ export function RemoveWalletFlow({ open, onClose }: { open: boolean; onClose(): 
       running.current = false;
       setStep('closed');
       onClose();
+      release();
       shell.closeSheet({ all: true });
       shell.popToRoot();
     } catch (error) {

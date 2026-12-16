@@ -117,7 +117,7 @@ async function price_falls_to_the_market_route_when_the_explorer_gives_no_rate()
       state: 'live',
     });
     expect(requests).toHaveLength(2);
-    expect(requests[1].pathname).toBe(`/wallet/api/market/${market}/price`);
+    expect(requests[1].pathname).toBe(`/wallet/api/market/${market}/price/`);
     expect(requests[1].searchParams.get('symbol')).toBe(symbol);
   }
 }

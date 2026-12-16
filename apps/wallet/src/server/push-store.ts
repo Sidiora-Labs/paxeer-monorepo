@@ -5,6 +5,7 @@ import { AtomicJsonStore, DurableStoreCorruptError } from './atomic-json-store';
 import { parseCampaignAnnouncement, type CampaignAnnouncement } from '../pwa/campaign-announcement';
 import { isWalletNotificationPath } from '../pwa/caching';
 import { HttpBoundaryError } from './http-error';
+import { parsePriceAlertSettings, type PriceAlertSettings } from '../pwa/notification-preferences';
 
 const DATA_DIR = process.env.PUSH_DATA_DIR ?? '/data/paxport/push';
 
@@ -67,6 +68,16 @@ export interface StoredSubscription {
   lastActiveAt: number;
   lastNotifiedAt?: number;
   tags?: string[];
+  priceAlerts?: StoredPriceAlerts;
+}
+
+export interface PriceAlertObservation {
+  price?: number;
+  lastNotifiedAt?: number;
+}
+
+export interface StoredPriceAlerts extends PriceAlertSettings {
+  observations: Record<string, PriceAlertObservation>;
 }
 
 export type RecipientStatus =
@@ -217,7 +228,34 @@ export function parseStoredSubscription(input: unknown): StoredSubscription {
         ? undefined
         : parseTimestamp(input.lastNotifiedAt, 'lastNotifiedAt'),
     tags: parseStringArray(input.tags, 'tags', 32, 64),
+    ...(input.priceAlerts === undefined
+      ? {}
+      : { priceAlerts: parseStoredPriceAlerts(input.priceAlerts) }),
   };
+}
+
+function parseStoredPriceAlerts(input: unknown): StoredPriceAlerts {
+  const settings = parsePriceAlertSettings(input);
+  if (!isRecord(input) || !isRecord(input.observations))
+    throw new TypeError('Price alert observations are invalid');
+  const observations: Record<string, PriceAlertObservation> = {};
+  for (const [id, state] of Object.entries(input.observations)) {
+    if (
+      !settings.alerts.some((alert) => alert.id === id) ||
+      !isRecord(state) ||
+      (state.price !== undefined &&
+        (typeof state.price !== 'number' || !Number.isFinite(state.price) || state.price < 0))
+    )
+      throw new TypeError('Price alert observation is invalid');
+    observations[id] = {
+      price: state.price as number | undefined,
+      lastNotifiedAt:
+        state.lastNotifiedAt === undefined
+          ? undefined
+          : parseTimestamp(state.lastNotifiedAt, 'lastNotifiedAt'),
+    };
+  }
+  return { ...settings, observations };
 }
 
 function parseRecipient(input: unknown): CampaignRecipient {
@@ -354,6 +392,11 @@ export function createPushStore(dataDirectory: string) {
               createdAt: now,
             }),
             keys: subscription.keys,
+            priceAlerts:
+              existing?.keys.p256dh === subscription.keys.p256dh &&
+              existing.keys.auth === subscription.keys.auth
+                ? existing.priceAlerts
+                : undefined,
             userAgent: subscription.userAgent,
             lastActiveAt: now,
           },
@@ -375,6 +418,27 @@ export function createPushStore(dataDirectory: string) {
   async function getSubscription(endpoint: string): Promise<StoredSubscription | null> {
     const store = await subscriptions.read();
     return store.records.find((item) => item.endpoint === endpoint) ?? null;
+  }
+
+  async function updatePriceAlerts(
+    endpoint: string,
+    mutate: (subscription: StoredSubscription) => StoredPriceAlerts | undefined
+  ): Promise<StoredSubscription | null> {
+    let updated: StoredSubscription | null = null;
+    await subscriptions.update((store) => ({
+      ...store,
+      updatedAt: Date.now(),
+      records: store.records.map((subscription) => {
+        if (subscription.endpoint !== endpoint) return subscription;
+        const alerts = mutate(subscription);
+        updated = {
+          ...subscription,
+          priceAlerts: alerts === undefined ? undefined : parseStoredPriceAlerts(alerts),
+        };
+        return updated;
+      }),
+    }));
+    return updated;
   }
 
   async function getSubscriptionsByWallet(walletAddress: string): Promise<StoredSubscription[]> {
@@ -677,6 +741,7 @@ export function createPushStore(dataDirectory: string) {
 
   return {
     upsertSubscription,
+    updatePriceAlerts,
     removeSubscription,
     getSubscription,
     getSubscriptionsByWallet,
@@ -718,6 +783,7 @@ export type PushStore = ReturnType<typeof createPushStore>;
 export const pushStore = createPushStore(DATA_DIR);
 export const {
   upsertSubscription,
+  updatePriceAlerts,
   removeSubscription,
   getSubscription,
   getSubscriptionsByWallet,

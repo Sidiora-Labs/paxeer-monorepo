@@ -9,17 +9,13 @@ import { ArrowUpRight } from 'lucide-react';
 import { useActiveNetwork } from '@/components/NetworkSwitcher';
 import { serializeRoute } from '@/domains/shell';
 import { explorerUrl } from '@/lib/security/navigation';
-import { Button } from '@/components/ui';
+import { WALLET_VERSION } from '@/lib/version';
 import { usePWA } from '@/providers/PWAProvider';
 import { useDesktopCopy } from '@/widgets/shell/desktop/copy';
 import { DESKTOP_VAR } from '@/widgets/shell/desktop/presentation';
 import { FOOTER_LINK } from '@/widgets/shell/desktop/styles';
 import { NetworkDot, useOnline } from './NetworkControl';
-import { useNavigationCopy } from './items';
-import packageInfo from '../../../package.json';
-
-/** The wallet's version, as the package states it. */
-export const WALLET_VERSION: string = packageInfo.version;
+export { WALLET_VERSION } from '@/lib/version';
 
 function useFooterPWA() {
   try {
@@ -35,7 +31,6 @@ export function DesktopFooter(p: { variant?: 'full' | 'privacy-only' }): JSX.Ele
   const network = useActiveNetwork();
   const online = useOnline();
   const pwa = useFooterPWA();
-  const words = useNavigationCopy();
   const explorer = explorerUrl('', network);
   const privacyHref = `${serializeRoute({ name: 'portfolio' })}privacy/`;
   return (
@@ -57,23 +52,6 @@ export function DesktopFooter(p: { variant?: 'full' | 'privacy-only' }): JSX.Ele
             >
               {copy.desktop.install}
             </button>
-          ) : null}
-          {variant === 'full' && pwa?.updateAvailable ? (
-            <span
-              data-footer-update=""
-              className="inline-flex flex-wrap items-center gap-2"
-              role="status"
-            >
-              {words.updateReady}
-              <Button
-                variant="text"
-                size="compact"
-                data-footer-restart=""
-                onClick={pwa.applyUpdate}
-              >
-                {words.restart}
-              </Button>
-            </span>
           ) : null}
           {variant === 'full' ? (
             <span data-footer-version="" className="tabular-nums">

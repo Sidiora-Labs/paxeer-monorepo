@@ -153,6 +153,10 @@ async function mount(embedded = false) {
       </WalletProvider>
     );
   });
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(wallet().status).not.toBe('loading');
+  });
 }
 
 async function unmount() {
@@ -224,7 +228,7 @@ async function pin_format_is_six_after_a_create_a_restore_and_an_import_with_a_p
     expect(wallet().status).toBe('ready');
     await unmount();
     await mount();
-    expect(wallet().status).toBe('locked');
+    expect(wallet().status).toBe('ready');
     expect(wallet().pinFormat()).toBe('six');
     const before = localStorage.getItem(KEY);
     await act(async () => wallet().unlockLocalPin(PIN));

@@ -1,0 +1,45 @@
+[meta]
+format = "hyperfide.sandbox-environment"
+schema_version = 1
+
+[environment]
+name = "paxeer-explorer"
+platform = "linux-amd64"
+workspace = "/workspace/project"
+isolation = "shared-kernel"
+network = "egress"
+rootfs = "railway-checkpoint-bigrun-explorer-0907dff48d"
+runtime = "railway-sandbox-8cpu-16gb-elixir1.19.4-otp27"
+
+[source]
+organisation = "8cc61bfe-a8d3-43c3-a907-50184e23efe3"
+repository = "d5991ec3-5876-4c4a-a641-ebf8983093a4"
+security_domain = "01cb7a39-b633-49a0-95b1-75894b3c2075"
+revision = "sha256:2bd117557cad33fec7371217f293312fa484aaa43e43ece24d45f230bd764fc5"
+files = ["services/explorer/backend/.tool-versions", "services/explorer/backend/mix.exs", "services/explorer/backend/mix.lock"]
+
+[toolchain.task_worker]
+kind = "script"
+version = "1.0.0"
+reference = "toolchain-ref:task-worker@1.0.0"
+sha256 = "sha256:c308880a8ae34eebc22a25c4e706f18f5219078751c718cedc6a30fc40cc8c3a"
+target = "/opt/workbox-platform/task-worker.mjs"
+mode = "0755"
+
+[toolchain.agent_worker]
+kind = "script"
+version = "1.0.0"
+reference = "toolchain-ref:agent-worker@1.0.0"
+sha256 = "sha256:88162f71845ff5950704c09bc36dee8a465d70176b772c7477408a5d4fc0be55"
+target = "/opt/workbox-platform/agent-worker.mjs"
+mode = "0755"
+
+[interfaces]
+reference = "interface-ref:workbox-platform@1"
+sha256 = "sha256:62596cb00ed5bd22e2e11e90dea97380e0296126a222ab7baebfb4fa9842e8fe"
+target = "/etc/workbox-platform/interfaces.kvx"
+
+[readiness]
+argv = ["/bin/sh", "-ec", "elixir --version | grep -q 'Elixir 1.19.4' && erl -noshell -eval 'io:format(erlang:system_info(otp_release)), halt().' | grep -qx 27 && ls $HOME/.mix/archives | grep -q hex && test -d $MIX_DEPS_PATH && test -d $MIX_BUILD_ROOT && test -x /usr/lib/postgresql/16/bin/initdb && node --version | grep -q ^v22."]
+expected_exit = 0
+timeout_seconds = 60

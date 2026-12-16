@@ -8,6 +8,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/rpc/config"
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/require"
 )
 
@@ -45,5 +46,27 @@ func TestConfigTemplateRendersReadKeys(t *testing.T) {
 				require.Equal(t, want, decoded["evm"][key], key)
 			}
 		})
+	}
+}
+
+func TestPxPoolsTemplateRoundTrip(t *testing.T) {
+	cfg := config.DefaultConfig
+	cfg.Pools = config.PoolsConfig{Manager: "0x1111111111111111111111111111111111111111", Quoter: "0x2222222222222222222222222222222222222222", StartBlock: 12345}
+	cfg.DenyList = []string{"px_getPools", "px_getPool", "px_quotePool", "px_getOracleRound", "px_getOracleRounds"}
+	for _, input := range []config.Config{config.DefaultConfig, cfg} {
+		tmpl, err := template.New("rpc").Parse(config.ConfigTemplate)
+		require.NoError(t, err)
+		var buf bytes.Buffer
+		require.NoError(t, tmpl.Execute(&buf, struct{ EVM config.Config }{input}))
+		options := viper.New()
+		options.SetConfigType("toml")
+		require.NoError(t, options.ReadConfig(&buf))
+		require.True(t, options.IsSet("pools.manager"))
+		require.True(t, options.IsSet("pools.quoter"))
+		require.True(t, options.IsSet("pools.startBlock"))
+		decoded, err := config.ReadConfig(options)
+		require.NoError(t, err)
+		require.Equal(t, input.Pools, decoded.Pools)
+		require.Equal(t, input.DenyList, decoded.DenyList)
 	}
 }

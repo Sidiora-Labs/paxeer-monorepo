@@ -15,7 +15,7 @@
 
 import { useCallback, useContext, useMemo, useRef } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import { useWalletState } from '@/providers/WalletProvider';
+import { useWallet, useWalletState } from '@/providers/WalletProvider';
 import { formatBalance } from '@/lib/format';
 import { SvgIcon } from '@/components/ui/SvgIcon';
 import { useInterface } from '@/theme/interface';
@@ -24,9 +24,11 @@ import type { AppRoute } from '@/widgets/shell/useAppRoute';
 import { TwoColumn } from '@/widgets/shell/desktop/TwoColumn';
 import { useFrameInfo } from '@/widgets/shell/useShell';
 import { HeroBalance } from './HeroBalance';
+import { NewWalletCard } from './NewWalletCard';
 import { ActionBand, BandIcon, type BandAction } from './ActionBand';
 import { TokenList } from './TokenList';
 import { TokenTable } from './TokenTable';
+import { Collectibles } from './Collectibles';
 import { RecentActivityCard, ValueChartCard } from './PortfolioSide';
 import { TokenFiltersScope } from './TokenFiltersScope';
 import { GhostPill, RegionMessage, RegionNote, SkeletonRows } from './states';
@@ -108,6 +110,7 @@ export function PortfolioWidget({
   onOpenPage,
 }: PortfolioWidgetProps) {
   const { activeAccount } = useWalletState();
+  const { chainId } = useWallet();
   const address = activeAccount?.address;
   const masked = useBalanceMasked();
   const w = usePortfolioWords();
@@ -283,6 +286,7 @@ export function PortfolioWidget({
                 <div className="min-w-0 flex-1 basis-80">{hero}</div>
                 <ActionBand actions={actions} label={w.actions} mark={actionMark} />
               </div>
+              <NewWalletCard />
               {stale && <RegionNote text={w.balancesStale} action={retryAction} />}
               <TwoColumn
                 main={
@@ -304,6 +308,7 @@ export function PortfolioWidget({
                     {footnote && (
                       <p className="px-4 text-footnote text-pax-secondary">{footnote}</p>
                     )}
+                    <Collectibles address={address} chainId={chainId} />
                   </div>
                 }
                 side={
@@ -326,6 +331,7 @@ export function PortfolioWidget({
           <div className="flex flex-col">
             {hero}
             <ActionBand actions={actions} label={w.actions} className="mt-6" mark={actionMark} />
+            <NewWalletCard className="mx-4 mt-6" />
             <div className="mt-8 flex flex-col gap-3">
               {stale && <RegionNote text={w.balancesStale} action={retryAction} className="px-5" />}
               {region ? (
@@ -381,6 +387,9 @@ export function PortfolioWidget({
                 </div>
               </>
             )}
+            <div className="mx-4 mt-6">
+              <Collectibles address={address} chainId={chainId} />
+            </div>
           </div>
         );
       }}

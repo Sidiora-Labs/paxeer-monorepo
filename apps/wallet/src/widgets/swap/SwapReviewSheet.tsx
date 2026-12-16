@@ -4,6 +4,7 @@
  * Swap review (page sheet "swap-review", root page). It reads the frozen quote the swap tab publishes; a cold link
  * without one goes back to the swap tab. Signing goes through the swap signing adapter (see swap-signing-adapter.ts).
  */
+import { SwapBuildStaleError } from '@/lib/swap/build';
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeftRight, X } from 'lucide-react';
 import {
@@ -18,6 +19,8 @@ import {
 } from '@/components/ui';
 import { rewriteLogoUrl } from '@/lib/mediaProxy';
 import { useLocale } from '@/providers/LocaleProvider';
+import { getSlippageMessages } from '@/lib/locale/slippage-messages';
+import { HIGH_SWAP_SLIPPAGE_BPS } from '@/lib/txValidation';
 import { FactsGroup, type Fact } from './FactsGroup';
 import { fill, SWAP_REVIEW_WORDS } from './wording';
 import { TYPE } from '@/components/ui/kit-styles';
@@ -26,7 +29,7 @@ import { useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { ShellPinnedActions } from '@/widgets/shell/ShellPinnedActions';
 import { useInterface } from '@/theme/interface';
 import { classifySwapError, describeSwapError } from './prettifyError';
-import { impactLevel } from './swapButtonState';
+import { formatSlippage, impactLevel } from './swapButtonState';
 import {
   formatTokenAmount,
   fiatText,
@@ -48,8 +51,9 @@ export function SwapReviewSheet() {
   const shell = useShell();
   const session = useSwapSession();
   const [consent, setConsent] = useState(false);
+  const [stale, setStale] = useState('');
   const moved = useRef(false);
-  const { t: catalog } = useLocale();
+  const { t: catalog, locale } = useLocale();
   const t = catalog.swap;
   const wasSigning = useRef(false);
   // Desktop: a 420 alertdialog, which carries no close control (Cancel closes it).
@@ -74,14 +78,19 @@ export function SwapReviewSheet() {
     if (moved.current) return;
     const ended = wasSigning.current && !signing;
     wasSigning.current = signing;
-    if ((signing && intent) || (ended && (intent || classifySwapError(execError)))) {
+    if (ended && (intent || classifySwapError(execError))) {
       moved.current = true;
       shell.replace({ name: 'swap-review', page: 'result' });
     }
   }, [signing, intent, execError, shell]);
 
   const frozen = session?.frozen ?? null;
-  const { requirement, retry: retryApproval } = useSwapApprovalRequirement(frozen);
+  const {
+    requirement,
+    retry: retryApproval,
+    build,
+    error: buildError,
+  } = useSwapApprovalRequirement(frozen);
   const quote = frozen?.quote ?? null;
   const level = impactLevel(quote?.priceImpact);
   useEffect(() => setConsent(false), [quote]);
@@ -102,6 +111,7 @@ export function SwapReviewSheet() {
   }
 
   const { actions, online, refreezing } = session;
+  const veryHighSlippage = frozen.slippageBps > HIGH_SWAP_SLIPPAGE_BPS;
   const expired = !session.approval && !signing;
   const payAmount = quoteInAmount(quote);
   const payFiat = fiatValue(quote.tokenIn, Number.parseFloat(payAmount), session.paxPrice);
@@ -146,7 +156,8 @@ export function SwapReviewSheet() {
     },
     {
       label: t.slippage,
-      value: `${(frozen.slippageBps / 100).toFixed(2)}%`,
+      value: `${formatSlippage(frozen.slippageBps)}%`,
+      tone: veryHighSlippage ? 'danger' : undefined,
       info: { label: t.aboutSlippage, onClick: () => actions.openInfo('slippage') },
     },
     { label: t.route, value: quote.protocolLabel },
@@ -158,7 +169,12 @@ export function SwapReviewSheet() {
   const errorLine = !online ? t.offline : '';
   const approvalReady = canConfirmSwapApproval(requirement);
   const confirmDisabled =
-    !online || expired || refreezing || !approvalReady || (level === 'danger' && !consent);
+    !build ||
+    !online ||
+    expired ||
+    refreezing ||
+    !approvalReady ||
+    (level === 'danger' && !consent);
 
   return (
     <div className="flex flex-col">
@@ -203,6 +219,19 @@ export function SwapReviewSheet() {
         <FactsGroup title={t.priceGroup} facts={price} />
         <FactsGroup title={t.detailsGroup} facts={details} />
         <SwapApprovalDetails requirement={requirement} onRetry={retryApproval} />
+        {build && (
+          <ol aria-label="Transactions">
+            {build.transactions.map((entry, index) => (
+              <li key={index}>
+                {index + 1}.{' '}
+                {entry.kind === 'approval'
+                  ? `Approval: ${entry.token} to ${entry.spender}`
+                  : 'Swap'}
+              </li>
+            ))}
+          </ol>
+        )}
+        {(buildError || stale) && <Notice tone="warning">{buildError || stale}</Notice>}
         {level === 'danger' ? (
           <Notice tone="error" title={t.impactVeryHigh}>
             {fill(t.impactBody, { percent: percentText(quote.priceImpact) })}
@@ -232,7 +261,18 @@ export function SwapReviewSheet() {
           </p>
         )}
       </div>
-      <ShellPinnedActions footnote={expired ? t.quoteExpired : undefined}>
+      <ShellPinnedActions
+        footnote={expired ? t.quoteExpired : undefined}
+        accessory={
+          veryHighSlippage && (
+            <Notice tone="error">
+              {fill(getSlippageMessages(locale).veryHigh, {
+                percent: formatSlippage(frozen.slippageBps),
+              })}
+            </Notice>
+          )
+        }
+      >
         {expired ? (
           <ButtonPair>
             <Button variant="secondary" onClick={actions.cancel}>
@@ -256,7 +296,21 @@ export function SwapReviewSheet() {
               variant={level === 'danger' ? 'danger' : 'primary'}
               loading={signing}
               disabled={confirmDisabled || signing}
-              onClick={() => void actions.confirm()}
+              onClick={() => {
+                if (!build) return;
+                void actions.confirm(build).catch((error: unknown) => {
+                  if (error instanceof SwapBuildStaleError) {
+                    setStale(
+                      error.sentTransactions > 0
+                        ? 'The approval is done. Review the updated swap before confirming again.'
+                        : 'The swap changed. Review the updated transaction before confirming again.'
+                    );
+                    if (error.cause === 'expired' || error.cause === 'network')
+                      actions.refreshQuote();
+                    else retryApproval();
+                  }
+                });
+              }}
             >
               {swapConfirmLabel(requirement, t.confirmSwap)}
             </Button>
@@ -300,16 +354,19 @@ export function SwapApprovalDetails({
     <div className="flex flex-col gap-4">
       <FactsGroup
         facts={[
+          ...(requirement.spender ? [{ label: 'Spender', value: requirement.spender }] : []),
           {
             label: SWAP_REVIEW_WORDS.approval,
             value: (
               <span className="whitespace-normal break-words">
                 {fill(SWAP_REVIEW_WORDS.approvalAmount, {
-                  amount: formatTokenAmount(
-                    requirement.amount,
-                    requirement.token.decimals,
-                    requirement.token.decimals
-                  ),
+                  amount: requirement.unlimited
+                    ? 'Unlimited'
+                    : formatTokenAmount(
+                        requirement.amount,
+                        requirement.token.decimals,
+                        requirement.token.decimals
+                      ),
                   symbol: requirement.token.symbol,
                 })}
               </span>

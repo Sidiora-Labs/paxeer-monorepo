@@ -38,6 +38,7 @@ export * from './receipt.js';
 export * from './modules/index.js';
 export * from './errors.js';
 export * from './provider.js';
+export * from './gateway-provider.js';
 export * from './eip6963.js';
 export * from './wallet.js';
 export * from './agent.js';

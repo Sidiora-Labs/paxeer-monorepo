@@ -13,7 +13,7 @@ import { usePasskeySupport } from './hooks';
 import { PinEntry } from './PinEntry';
 import { MIN_PIN_LENGTH, MAX_PIN_LENGTH, canSubmit, pinShape } from './pin-input';
 import { accountHasPasskey, existingPinLength } from './provider-gaps';
-import { LOCK_WORDS } from './wording';
+import { useLockWords } from './wording';
 
 export type ProofReason =
   | 'reveal-phrase'
@@ -135,7 +135,8 @@ function errorCode(error: unknown): string | null {
 }
 
 function ProofPrompt({ request }: { request: ProofRequest }) {
-  const W = LOCK_WORDS.proof;
+  const words = useLockWords();
+  const W = words.proof;
   const ui = useInterface();
   const desktop = ui === 'desktop';
   const wallet = useWallet();
@@ -147,11 +148,11 @@ function ProofPrompt({ request }: { request: ProofRequest }) {
   const pinError = previous === 'PIN_REFUSED' || previous === 'PIN_WAITING';
   const [method, setMethod] = useState<'passkey' | 'pin' | null>(pinError ? 'pin' : null);
   const [pin, setPin] = useState('');
-  const [error, setError] = useState<string | null>(
+  const [error, setError] = useState<'wrong' | 'failed' | null>(
     previous === 'PIN_REFUSED'
-      ? LOCK_WORDS.pin.wrong
+      ? 'wrong'
       : previous && previous !== 'CANCELLED' && !pinError
-        ? LOCK_WORDS.pin.failed
+        ? 'failed'
         : null
   );
   const known = existingPinLength(wallet);
@@ -212,7 +213,7 @@ function ProofPrompt({ request }: { request: ProofRequest }) {
           length={length}
           minLength={minLength}
           label={W.enterDigits}
-          error={error}
+          error={error && words.pin[error]}
           submitControl={!desktop}
           waitSeconds={localState.waitSeconds}
           passkey={

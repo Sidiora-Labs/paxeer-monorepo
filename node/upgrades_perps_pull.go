@@ -39,7 +39,7 @@ func (app *App) installVenueSet(xweb, live bool) {
 	if live && app.perpsV2 != nil && set[addr] != nil {
 		set[addr][PerpsV2Upgrade] = app.perpsV2
 	}
-	app.EvmKeeper.SetCustomPrecompiles(set, LatestUpgrade)
+	app.installGoal2Set(set)
 }
 
 func (app *App) exchangeVersion(ctx sdk.Context) (common.Address, string) {

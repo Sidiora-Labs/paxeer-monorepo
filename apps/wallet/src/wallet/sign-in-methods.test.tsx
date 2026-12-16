@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import {
   isSignInMethodEnabled,
   parseSignInMethods,
@@ -12,6 +12,10 @@ import {
 vi.mock('./WalletProvider', () => ({
   useWallet: () => ({ busy: false, error: null }),
 }));
+
+beforeAll(async () => {
+  await import('../components/onboarding/EmbeddedSignIn');
+});
 
 afterEach(() => {
   vi.doUnmock('./sign-in-methods');

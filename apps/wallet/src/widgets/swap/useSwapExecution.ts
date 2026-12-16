@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ethers } from 'ethers';
 import { useWallet, useWalletActions } from '@/providers/WalletProvider';
+import { SwapBuildStaleError, type SwapBuild } from '@/lib/swap/build';
 import type { SwapParams, SwapQuote, SwapToken } from '@/lib/swap';
 import { swapJournalStorage } from '@/platform/storage/swap-records';
 import {
   validateEvmAddress,
   validateSlippageBps,
+  MAX_CUSTOM_SWAP_SLIPPAGE_BPS,
   validateSpendableBalance,
   validateSwapQuote,
 } from '@/lib/txValidation';
@@ -32,7 +34,9 @@ export interface UseSwapExecutionResult {
     toToken: SwapToken,
     slippageBps: number,
     recipient: string,
-    balanceRaw?: bigint | null
+    balanceRaw?: bigint | null,
+    build?: SwapBuild,
+    isBuildCurrent?: () => boolean
   ) => Promise<void>;
   recover: () => Promise<void>;
   reset: () => void;
@@ -131,6 +135,7 @@ export function useJournaledSwapExecution(context: SwapExecutionContext): UseSwa
       try {
         await action(owner.execution, await getSigner());
       } catch (error) {
+        if (error instanceof SwapBuildStaleError) throw error;
         if (session.current === owner)
           setView((previous) => ({
             ...previous,
@@ -151,7 +156,9 @@ export function useJournaledSwapExecution(context: SwapExecutionContext): UseSwa
       toToken: SwapToken,
       slippageBps: number,
       recipient: string,
-      balanceRaw?: bigint | null
+      balanceRaw?: bigint | null,
+      build?: SwapBuild,
+      isBuildCurrent?: () => boolean
     ) =>
       run(async (execution, signer) => {
         if (execution.journal.current()) {
@@ -159,8 +166,8 @@ export function useJournaledSwapExecution(context: SwapExecutionContext): UseSwa
           return;
         }
         validateEvmAddress(recipient);
-        validateSlippageBps(slippageBps);
-        validateSwapQuote(bestQuote);
+        validateSlippageBps(slippageBps, { maxBps: MAX_CUSTOM_SWAP_SLIPPAGE_BPS });
+        if (!build) validateSwapQuote(bestQuote);
         validateSpendableBalance(BigInt(bestQuote.amountIn), balanceRaw);
         const params: SwapParams = {
           tokenIn: fromToken,
@@ -169,7 +176,7 @@ export function useJournaledSwapExecution(context: SwapExecutionContext): UseSwa
           slippageBps,
           recipient,
         };
-        await execution.execute(signer, bestQuote, params);
+        await execution.execute(signer, bestQuote, build?.params ?? params, build, isBuildCurrent);
       }),
     [run]
   );

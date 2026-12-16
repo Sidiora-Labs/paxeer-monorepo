@@ -48,7 +48,8 @@ import { ChangePinPage } from './ChangePinPage';
 import { RemoveWalletFlow } from './RemoveWalletFlow';
 import { SecurityPage } from './SecurityPage';
 import { DeviceLockPage } from './DeviceLockPage';
-import { AutoLockPage } from './AutoLockPage';
+import { AutoLockPage, IDLE_CHOICES } from './AutoLockPage';
+import { localIdleRepository } from '@/platform/storage/repositories';
 import { W } from './wording';
 
 function mount(node: ReactNode) {
@@ -410,8 +411,29 @@ describe('AutoLockPage', () => {
     view = await mount(<AutoLockPage />);
     const rows = view.all<HTMLButtonElement>('[role="radio"]');
     expect(rows).toHaveLength(4);
-    expect(rows[1].getAttribute('aria-checked')).toBe('true');
-    await press(rows[2]);
+    expect(rows[0].getAttribute('aria-checked')).toBe('true');
+    await press(rows[1]);
     expect(d.wallet.setLocalIdleMinutes).toHaveBeenCalledWith(15);
   });
+});
+
+test('idle_choices_and_migration_from_one_minute', async () => {
+  const key = localIdleRepository.registration.key;
+  localStorage.removeItem(key);
+  expect(localIdleRepository.read()).toBe(15);
+  expect(IDLE_CHOICES).toEqual([5, 15, 30, 60]);
+  localStorage.setItem(key, JSON.stringify({ version: 1, writtenAt: 1, value: 1 }));
+  expect(localIdleRepository.read()).toBe(5);
+  for (const minutes of IDLE_CHOICES) {
+    localIdleRepository.write(minutes);
+    expect(localIdleRepository.read()).toBe(minutes);
+    expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ version: 1, value: minutes });
+  }
+  const d = makeDeps();
+  view = await mount(<AutoLockPage />);
+  const rows = view.all<HTMLButtonElement>('[role="radio"]');
+  expect(rows.map((row) => row.textContent)).toEqual(IDLE_CHOICES.map(W.minutes));
+  await press(rows[3]);
+  expect(d.wallet.setLocalIdleMinutes).toHaveBeenCalledWith(60);
+  localStorage.removeItem(key);
 });

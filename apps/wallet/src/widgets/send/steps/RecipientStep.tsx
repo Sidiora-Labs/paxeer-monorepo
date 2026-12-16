@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ethers } from 'ethers';
 import type { Locale } from '@/lib/locale';
-import { fetchDomainDetail } from '@/lib/pns';
+import { fetchDomainDetail, pnsConfigured } from '@/lib/pns';
 import { toast } from '@/components/ui/use-toast';
 import { ScanLine, X } from 'lucide-react';
 import {
@@ -33,60 +33,80 @@ import { fill, recipientSections, shortAddress, type RecipientEntry } from '../s
 
 const WORDING = {
   en: {
+    unavailable: 'Names are not available. Enter an address instead.',
+    failed: 'The name could not be looked up. Try again.',
     placeholder: 'Address or name',
     sendingTo: 'Sending to {name}',
     missing: 'No address found for this name',
     self: 'This is your current account',
   },
   es: {
+    unavailable: 'Los nombres no están disponibles. Introduce una dirección.',
+    failed: 'No se pudo consultar el nombre. Inténtalo de nuevo.',
     placeholder: 'Dirección o nombre',
     sendingTo: 'Enviando a {name}',
     missing: 'No se encontró ninguna dirección para este nombre',
     self: 'Esta es tu cuenta actual',
   },
   ar: {
+    unavailable: 'الأسماء غير متاحة. أدخل عنوانًا بدلاً من ذلك.',
+    failed: 'تعذر البحث عن الاسم. حاول مرة أخرى.',
     placeholder: 'العنوان أو الاسم',
     sendingTo: 'الإرسال إلى {name}',
     missing: 'لم يتم العثور على عنوان لهذا الاسم',
     self: 'هذا هو حسابك الحالي',
   },
   fr: {
+    unavailable: 'Les noms ne sont pas disponibles. Saisissez une adresse.',
+    failed: 'La recherche du nom a échoué. Réessayez.',
     placeholder: 'Adresse ou nom',
     sendingTo: 'Envoi à {name}',
     missing: 'Aucune adresse trouvée pour ce nom',
     self: 'Ceci est votre compte actuel',
   },
   de: {
+    unavailable: 'Namen sind nicht verfügbar. Gib eine Adresse ein.',
+    failed: 'Der Name konnte nicht abgefragt werden. Versuche es erneut.',
     placeholder: 'Adresse oder Name',
     sendingTo: 'Senden an {name}',
     missing: 'Keine Adresse für diesen Namen gefunden',
     self: 'Dies ist dein aktuelles Konto',
   },
   pt: {
+    unavailable: 'Os nomes não estão disponíveis. Introduza um endereço.',
+    failed: 'Não foi possível consultar o nome. Tente novamente.',
     placeholder: 'Endereço ou nome',
     sendingTo: 'A enviar para {name}',
     missing: 'Nenhum endereço encontrado para este nome',
     self: 'Esta é a sua conta atual',
   },
   it: {
+    unavailable: 'I nomi non sono disponibili. Inserisci un indirizzo.',
+    failed: 'Impossibile cercare il nome. Riprova.',
     placeholder: 'Indirizzo o nome',
     sendingTo: 'Invio a {name}',
     missing: 'Nessun indirizzo trovato per questo nome',
     self: 'Questo è il tuo conto attuale',
   },
   hi: {
+    unavailable: 'नाम उपलब्ध नहीं हैं। इसके बजाय पता दर्ज करें।',
+    failed: 'नाम खोजा नहीं जा सका। फिर से कोशिश करें।',
     placeholder: 'पता या नाम',
     sendingTo: '{name} को भेज रहे हैं',
     missing: 'इस नाम के लिए कोई पता नहीं मिला',
     self: 'यह आपका मौजूदा खाता है',
   },
   ja: {
+    unavailable: '名前は利用できません。代わりにアドレスを入力してください。',
+    failed: '名前を検索できませんでした。もう一度お試しください。',
     placeholder: 'アドレスまたは名前',
     sendingTo: '{name} に送信',
     missing: 'この名前のアドレスが見つかりません',
     self: 'これは現在のアカウントです',
   },
   ko: {
+    unavailable: '이름을 사용할 수 없습니다. 주소를 입력하세요.',
+    failed: '이름을 조회하지 못했습니다. 다시 시도하세요.',
     placeholder: '주소 또는 이름',
     sendingTo: '{name}에게 보내기',
     missing: '이 이름의 주소를 찾을 수 없습니다',
@@ -94,7 +114,14 @@ const WORDING = {
   },
 } satisfies Record<
   Locale,
-  { placeholder: string; sendingTo: string; missing: string; self: string }
+  {
+    placeholder: string;
+    sendingTo: string;
+    missing: string;
+    self: string;
+    unavailable: string;
+    failed: string;
+  }
 >;
 
 export function applyRecipientPaste(
@@ -135,11 +162,16 @@ export function RecipientStep() {
   const [draft, setDraft] = useState<{ context: string; text: string; address?: string } | null>(
     null
   );
-  const [lookup, setLookup] = useState<{
-    context: string;
-    query: string;
-    address: string | null;
-  } | null>(null);
+  const [lookup, setLookup] = useState<
+    | ({
+        context: string;
+        query: string;
+      } & (
+        | { status: 'resolved'; address: string }
+        | { status: 'missing' | 'failed'; address: null }
+      ))
+    | null
+  >(null);
   const context = flow?.state.context ?? '';
   const currentTo = flow?.state.form.to ?? '';
   const value =
@@ -148,30 +180,41 @@ export function RecipientStep() {
       : currentTo;
   const query = value.trim();
   const isName = Boolean(query && !/^0x/i.test(query) && !ethers.isAddress(query));
-  const found = lookup?.context === context && lookup.query === query ? lookup : null;
+  const namesEnabled = pnsConfigured();
+  const found =
+    namesEnabled && lookup?.context === context && lookup.query === query ? lookup : null;
 
   useEffect(() => {
-    if (!isName || !active) return;
+    if (!isName || !active || !namesEnabled) return;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
-      const detail = await fetchDomainDetail(query);
-      if (cancelled || latest.current?.state.context !== context) return;
-      const resolved = detail?.resolved_address?.hash;
-      const address =
-        resolved && ethers.isAddress(resolved) && resolved !== ethers.ZeroAddress
-          ? resolved.toLowerCase()
-          : null;
-      setLookup({ context, query, address });
-      if (address) {
-        setDraft({ context, text: value, address });
-        latest.current.setRecipient(address, query);
+      try {
+        const detail = await fetchDomainDetail(query, { requireConfigured: true });
+        if (cancelled || latest.current?.state.context !== context) return;
+        const resolved = detail?.resolved_address?.hash;
+        const address =
+          resolved && ethers.isAddress(resolved) && resolved !== ethers.ZeroAddress
+            ? resolved.toLowerCase()
+            : null;
+        setLookup(
+          address
+            ? { context, query, status: 'resolved', address }
+            : { context, query, status: 'missing', address: null }
+        );
+        if (address) {
+          setDraft({ context, text: value, address });
+          latest.current.setRecipient(address, query);
+        }
+      } catch {
+        if (cancelled || latest.current?.state.context !== context) return;
+        setLookup({ context, query, status: 'failed', address: null });
       }
     }, 300);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, isName, context, value, active]);
+  }, [query, isName, context, value, active, namesEnabled]);
 
   useEffect(() => {
     if (!active) setShowScanError(false);
@@ -208,9 +251,13 @@ export function RecipientStep() {
   );
   const empty = !sections.accounts.length && !sections.recent.length && !sections.contacts.length;
   const error =
-    isName && found && !found.address
-      ? words.missing
-      : flow.recipientError || (showScanError ? scanError : '');
+    isName && !namesEnabled
+      ? words.unavailable
+      : isName && found?.status === 'failed'
+        ? words.failed
+        : isName && found?.status === 'missing'
+          ? words.missing
+          : flow.recipientError || (showScanError ? scanError : '');
   const recipient = isName ? (found?.address ?? '') : value.trim();
   const account = accounts.find((entry) => entry.address.toLowerCase() === recipient.toLowerCase());
   const contact = contacts.find((entry) => entry.address.toLowerCase() === recipient.toLowerCase());

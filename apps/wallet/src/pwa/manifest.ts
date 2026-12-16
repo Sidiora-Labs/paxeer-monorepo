@@ -25,6 +25,7 @@ export interface WebAppManifest {
   readonly dir: 'ltr';
   readonly categories: readonly string[];
   readonly prefer_related_applications: false;
+  readonly protocol_handlers: readonly { readonly protocol: string; readonly url: string }[];
   readonly icons: readonly ManifestIcon[];
 }
 
@@ -67,6 +68,7 @@ export function buildManifest(): WebAppManifest {
     dir: 'ltr',
     categories: ['finance', 'utilities'],
     prefer_related_applications: false,
+    protocol_handlers: [{ protocol: 'web+paxeer', url: '/wallet/?uri=%s' }],
     icons: MANIFEST_ICONS,
   };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  canPlanSendEntry,
   feeShortfall,
   fill,
   isRejection,
@@ -34,6 +35,19 @@ const TO = '0x0000000000000000000000000000000000000002';
 const context = { tokens: [PAX, USDX], activeChainId: 125, walletChainId: 125 };
 
 describe('prefilled send entry', () => {
+  test('entries without a chain need only the relevant tokens', () => {
+    const waiting = { ...context, walletChainId: null };
+    expect(canPlanSendEntry({ token: 'pax' }, waiting, true)).toBe(true);
+    expect(canPlanSendEntry({ to: TO }, waiting, true)).toBe(false);
+    expect(canPlanSendEntry({ to: TO }, waiting, false)).toBe(true);
+    expect(canPlanSendEntry({ token: TOKEN_ADDRESS }, { ...waiting, tokens: [PAX] }, true)).toBe(false);
+    expect(planSendEntry({ token: 'pax' }, waiting)).toMatchObject({ step: 'to', token: PAX });
+  });
+  test('an explicit chain still needs the wallet chain', () => {
+    expect(canPlanSendEntry({ token: 'pax', chain: '125' }, { ...context, walletChainId: null }, false)).toBe(false);
+    expect(canPlanSendEntry({ token: 'pax', chain: '125' }, context, false)).toBe(true);
+    expect(planSendEntry({ token: 'pax', chain: '125' }, { ...context, walletChainId: 7 }).chainMismatch).toBe('125');
+  });
   test('an empty entry opens on the token step', () => {
     expect(planSendEntry({}, context).step).toBe('root');
   });

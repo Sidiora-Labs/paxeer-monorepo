@@ -20,7 +20,7 @@ import { ROW_HAIRLINE, RowGroup } from '@/widgets/discover/RowGroup';
 import { useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { useNames, type NamesController } from './namesController';
 import { cut, ErrorBox, NamesActions, useNamesOverlay } from './NamesParts';
-import { ConfirmSheet } from './NamesSheets';
+import { ConfirmSheet, PrimaryNameReview } from './NamesSheets';
 import type { PnsRegistrationIntent } from './pnsRegistration';
 import { NAMES_WORDING as W } from './wording';
 
@@ -173,6 +173,7 @@ function NamesProgress({ names }: { names: NamesController }) {
   if (regStep === 'done') {
     return (
       <div data-view="pns-register" className="pb-48 desktop:pb-section">
+        <PrimaryNameReview names={names} />
         <Hero tone="success" title="Name registered" sub={`${label} is now yours`} />
         <div className="mt-section px-gutter desktop:px-0">
           <FactsCard rows={registrationFacts(intent)} />

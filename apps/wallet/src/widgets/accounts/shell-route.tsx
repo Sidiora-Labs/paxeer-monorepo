@@ -10,6 +10,14 @@ import { AccountsSheet } from './AccountsSheet';
 import { AccountSetupHost } from './setupWindow';
 import './palette';
 
+function AccountKeyPage() {
+  return <AccountSecretPage kind="key" />;
+}
+
+function AccountStoredSecretPage() {
+  return <AccountSecretPage />;
+}
+
 registerShellRoute({
   screen: 'accounts',
   kind: 'sheet',
@@ -18,7 +26,8 @@ registerShellRoute({
   pages: {
     account: AccountDetails,
     'edit/:id': AccountDetails,
-    'secret/:id': AccountSecretPage,
+    'secret/:id': AccountStoredSecretPage,
+    'key/:id': AccountKeyPage,
     add: AddAccount,
   },
   dirtyAware: true,
@@ -30,6 +39,7 @@ registerShellRoute({
       account: { form: 'dialog', width: 420 },
       'edit/:id': { form: 'dialog', width: 420 },
       'secret/:id': { form: 'dialog', width: 420 },
+      'key/:id': { form: 'dialog', width: 420 },
       add: { form: 'dialog', width: 420 },
     },
   },

@@ -7,9 +7,13 @@
 import type { ShellRoute, ShellRouteName } from '@/domains/shell';
 import type { DialogLabels } from '@/components/ui/overlay/wording';
 import { en, type MessageCatalog } from '@/lib/locale/messages';
+import type { Locale } from '@/lib/locale';
+import { BROWSER_MESSAGES } from '@/lib/locale/browser-messages';
+import { AGENT_WALLETS_MESSAGES } from '@/lib/locale/agent-wallets-messages';
 import { useLocale } from '@/providers/LocaleProvider';
 
 export interface DesktopCopy {
+  locale?: Locale;
   desktop: MessageCatalog['desktop'];
   nav: MessageCatalog['nav'];
   common: MessageCatalog['common'];
@@ -17,10 +21,11 @@ export interface DesktopCopy {
   dialog: Required<DialogLabels>;
 }
 
-function pick(t: MessageCatalog | undefined): DesktopCopy {
+function pick(t: MessageCatalog | undefined, locale: Locale = 'en'): DesktopCopy {
   const common = t?.common ?? en.common;
   const desktop = t?.desktop ?? en.desktop;
   return {
+    locale,
     desktop,
     nav: t?.nav ?? en.nav,
     common,
@@ -38,7 +43,8 @@ function pick(t: MessageCatalog | undefined): DesktopCopy {
 export function useDesktopCopy(): DesktopCopy {
   // useLocale throws outside its provider; it is called on every render, so the hook order holds.
   try {
-    return pick(useLocale().t);
+    const { t, locale } = useLocale();
+    return pick(t, locale);
   } catch {
     return pick(undefined);
   }
@@ -71,6 +77,8 @@ export function routeTitle(route: ShellRoute, copy: DesktopCopy): string {
     'swap-review': copy.desktop.review,
     'manage-tokens': copy.desktop.manageTokens,
     'discover-tokens': copy.desktop.tokens,
+    browser: BROWSER_MESSAGES[copy.locale ?? 'en'].title,
+    'agent-wallets': AGENT_WALLETS_MESSAGES[copy.locale ?? 'en'].title,
   };
   return titles[route.name];
 }

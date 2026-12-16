@@ -23,7 +23,7 @@ import type { WalletStatus } from '@/wallet/WalletProvider';
 import { Onboarding } from '@/components/onboarding/Onboarding';
 import { LockGate } from '@/widgets/lock';
 import { useScopedQuery, useWalletQueryScope } from '@/lib/queries/scope';
-import { buildSwap } from '@/lib/swap/build';
+import { buildSwap, type SwapBuild } from '@/lib/swap/build';
 import { Settings, SlidersHorizontal } from 'lucide-react';
 import { useWallet, useWalletState } from '@/providers/WalletProvider';
 import { getActiveRpcUrl } from '@/lib/constants';
@@ -34,6 +34,7 @@ import { usePaxPriceQuery } from '@/lib/queries';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import {
   validateSlippageBps,
+  MAX_CUSTOM_SWAP_SLIPPAGE_BPS,
   validateSpendableBalance,
   validateSwapQuote,
   validateTokenAmount,
@@ -53,7 +54,7 @@ import { SwapInfoSheet } from './SwapInfoSheet';
 import { SwapLegList } from './SwapLegList';
 import { SwapSlippageSheet } from './SwapSlippageSheet';
 import { sameToken, TokenChooserSheet, type ChooserSide } from './TokenChooserSheet';
-import { signReviewedSwap } from './swap-signing-adapter';
+import { SwapSigningAdapter, type SwapRegister } from './swap-signing-adapter';
 import { formatTokenAmount } from './swapFormat';
 import { swapButtonState, SWAP_FORM_WORDS } from './swapButtonState';
 import { loadSwapFormQuotes } from './useSwapQuotes';
@@ -64,6 +65,7 @@ import { useHeldTokenCatalogue } from './useHeldTokens';
 import { useOutputTokenCatalogue } from './useOutputTokens';
 import { useSwapBalances } from './useSwapBalances';
 import { useSwapQuoteSelection } from './useSwapQuoteSelection';
+import { useReviewedRequest } from '@/wallet/approval/ApprovalHost';
 import { useSwapExecution } from './useSwapExecution';
 
 export interface SwapWidgetProps {
@@ -269,7 +271,17 @@ export function SwapAmountShortcuts({
 
 const OVERLAY = { chooser: 'token-chooser', slippage: 'slippage', explain: 'explain' } as const;
 
-function ConnectedSwapWidget(_props: SwapWidgetProps) {
+function ConnectedSwapWidget(props: SwapWidgetProps) {
+  const { mode } = useWallet();
+  return mode === 'local' ? <LocalSwapWidget {...props} /> : <SwapFlow {...props} />;
+}
+
+function LocalSwapWidget(props: SwapWidgetProps) {
+  const register = useReviewedRequest();
+  return <SwapFlow {...props} register={register} />;
+}
+
+function SwapFlow({ register }: SwapWidgetProps & { register?: SwapRegister }) {
   const shell = useShell();
   const { setTabBarHidden } = shell;
   const { t: catalogue } = useLocale();
@@ -315,6 +327,8 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
   });
   const { quotes, approval, openApproval, closeApproval } = selection;
   const execution = useSwapExecution();
+  const signingAdapter = useMemo(() => new SwapSigningAdapter(), []);
+  useEffect(() => () => signingAdapter.release(), [signingAdapter, frozen]);
 
   const reviewOpen = shell.location.sheets.some((sheet) =>
     sheet.some((frame) => frame.route.name === 'swap-review')
@@ -412,7 +426,7 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
       if (!quotes.bestQuote) throw new Error('No route found.');
       validateTokenAmount(fromAmount, fromToken.decimals);
       validateSpendableBalance(BigInt(quotes.bestQuote.amountIn), balances.fromBalanceRaw);
-      validateSlippageBps(slippageBps);
+      validateSlippageBps(slippageBps, { maxBps: MAX_CUSTOM_SWAP_SLIPPAGE_BPS });
       validateSwapQuote(quotes.bestQuote);
       setPreflightError('');
       return true;
@@ -506,16 +520,19 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
     quotes.clear();
   }, [reviewOpen, execution, signing, quotes]);
 
-  const confirm = useCallback(async () => {
-    if (!approval || approval.expiresAt <= Date.now() || signing) return;
-    setSigning(true);
-    setSessionSwap(true);
-    try {
-      await signReviewedSwap(execution, approval, balances.fromBalanceRaw);
-    } finally {
-      setSigning(false);
-    }
-  }, [approval, balances.fromBalanceRaw, execution, signing]);
+  const confirm = useCallback(
+    async (build: SwapBuild) => {
+      if (!approval || approval.expiresAt <= Date.now() || signing) return;
+      setSigning(true);
+      setSessionSwap(true);
+      try {
+        await signingAdapter.sign(execution, build, balances.fromBalanceRaw, register);
+      } finally {
+        setSigning(false);
+      }
+    },
+    [approval, balances.fromBalanceRaw, execution, signing, signingAdapter, register]
+  );
 
   const refreshQuote = useCallback(() => {
     closeApproval();

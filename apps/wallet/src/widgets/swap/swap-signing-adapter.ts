@@ -1,23 +1,43 @@
+import { swapReviews, type SwapBuild } from '@/lib/swap/build';
+import type { useReviewedRequest } from '@/wallet/approval/ApprovalHost';
 import type { UseSwapExecutionResult } from './useSwapExecution';
-import type { SwapApproval } from './useSwapQuoteSelection';
 
-// Task 22.44.223 (approval host): the swap review cannot register what it showed through
-// `useReviewedRequest` yet. That interface takes one fully encoded transaction per registration
-// (to, value, data, chainId, matched byte for byte), while the swap's transactions (an ERC-20
-// approval that exists only when the on-chain allowance read at signing time is short, then one or
-// more swap legs) are encoded inside the swap executor at signing time. Until the interface can take
-// a reviewed swap, this keeps today's signing path.
-export function signReviewedSwap(
-  execution: UseSwapExecutionResult,
-  approval: SwapApproval,
-  balanceRaw: bigint | null
-): Promise<void> {
-  return execution.execute(
-    approval.quote,
-    approval.quote.tokenIn,
-    approval.quote.tokenOut,
-    approval.slippageBps,
-    approval.recipient,
-    balanceRaw
-  );
+export type SwapRegister = ReturnType<typeof useReviewedRequest>;
+
+export class SwapSigningAdapter {
+  private generation = 0;
+  private releases: (() => void)[] = [];
+
+  release = () => {
+    this.generation++;
+    this.releases.splice(0).forEach((release) => release());
+  };
+
+  async sign(
+    execution: UseSwapExecutionResult,
+    build: SwapBuild,
+    balanceRaw: bigint | null,
+    register?: SwapRegister
+  ): Promise<void> {
+    this.release();
+    const generation = this.generation;
+    try {
+      if (register) {
+        for (const review of swapReviews(build))
+          this.releases.push(register(review, { until: build.quote.network!.expiresAt }));
+      }
+      await execution.execute(
+        build.quote,
+        build.quote.tokenIn,
+        build.quote.tokenOut,
+        build.params.slippageBps,
+        build.account,
+        balanceRaw,
+        build,
+        () => generation === this.generation
+      );
+    } finally {
+      if (generation === this.generation) this.release();
+    }
+  }
 }

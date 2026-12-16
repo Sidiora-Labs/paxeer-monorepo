@@ -29,7 +29,7 @@ func TestAnchorStoreDeletedAtStep(t *testing.T) {
 	require.NotContains(t, remaining, retiredAnchorStoreName)
 	require.Equal(t, "v7.0-anchor-store-delete", AnchorStoreDeleteUpgrade)
 	plans := knownUpgradePlans()
-	require.Equal(t, []string{MergeUpgrade, AnchorStoreDeleteUpgrade}, plans[len(plans)-2:])
+	require.Equal(t, []string{MergeUpgrade, AnchorStoreDeleteUpgrade, GOAL2_PLAN_NAME}, plans[len(plans)-3:])
 	upgrades, ok := layerxStoreUpgrades(AnchorStoreDeleteUpgrade)
 	require.True(t, ok)
 	require.Equal(t, []string{retiredAnchorStoreName}, upgrades.Deleted)

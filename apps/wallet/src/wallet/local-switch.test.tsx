@@ -102,6 +102,21 @@ class ObservedStore implements WalletStore {
     this.keys.delete(key);
   }
 
+  async compareAndWrite(
+    key: string,
+    expected: string | undefined,
+    entries: readonly StoreEntry[]
+  ): Promise<boolean> {
+    const matched = await this.memory.compareAndWrite!(key, expected, entries);
+    if (matched)
+      for (const [entryKey, value] of entries) {
+        if (value === undefined) this.keys.delete(entryKey);
+        else this.keys.add(entryKey);
+        this.writes.push([entryKey, structuredClone(value)]);
+      }
+    return matched;
+  }
+
   async entries(): Promise<StoreEntry[]> {
     return Promise.all([...this.keys].map(async (key) => [key, await this.get(key)] as const));
   }
@@ -228,6 +243,8 @@ async function seedDevice(embeddedLock = false) {
       custodyChoiceRepository.write('embedded');
     }
   } finally {
+    device.session.lock();
+    await device.flush();
     device.session.dispose();
   }
 }
@@ -354,7 +371,9 @@ async function expectFailure(operation: () => Promise<void>, code: string) {
     });
   }
   expectUnchanged(before);
-  expect(wallet().error).toBe(code);
+  expect(wallet().error).toBe(
+    code === 'SESSION_LOCKED' ? 'The wallet locked. Unlock it and try again.' : 'That did not work'
+  );
   expect(wallet().busy).toBe(false);
   expect(await store.entries()).toEqual(records);
   await expectCallable(before);
@@ -636,7 +655,11 @@ async function failed_call_leaves_no_secret_in_the_provider_and_the_device_sessi
         await expect(operation()).rejects.toMatchObject({ code });
       });
       expectUnchanged(before);
-      expect(wallet().error).toBe(code);
+      expect(wallet().error).toBe(
+        code === 'SESSION_LOCKED'
+          ? 'The wallet locked. Unlock it and try again.'
+          : 'That did not work'
+      );
       expect(wallet().busy).toBe(false);
       expect(wallet().localState.locked).toBe(locked);
       expect(wallet().localSession?.snapshot.locked).toBe(locked);

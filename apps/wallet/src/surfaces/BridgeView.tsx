@@ -14,6 +14,7 @@ import {
   checkField,
   SendButton,
   SentResult,
+  RegionEmpty,
   SurfaceFrame,
   TransactionPreview,
   buildOrError,
@@ -25,6 +26,7 @@ import {
   useModuleSend,
   useSurfaceWallet,
 } from './useSurface';
+import { SURFACE_WORDS } from './wording';
 
 export interface BridgeViewProps {
   readonly sidRate: string | null;
@@ -49,7 +51,22 @@ export function buildBridgeOut(
   );
 }
 
-export function BridgeView({ sidRate, legs }: BridgeViewProps) {
+export function BridgeView(_props: BridgeViewProps) {
+  const { provider, address } = useSurfaceWallet();
+  if (provider === null || address === null) {
+    return <SurfaceFrame title="Bridge" connected={false} />;
+  }
+
+  return (
+    <SurfaceFrame title="Bridge" connected>
+      <div role="status">
+        <RegionEmpty data-role="bridge-unavailable">{SURFACE_WORDS.bridge.unavailable}</RegionEmpty>
+      </div>
+    </SurfaceFrame>
+  );
+}
+
+export function BridgeForm({ sidRate, legs }: BridgeViewProps) {
   const { provider, address } = useSurfaceWallet();
   const surfaceModule = useMemo(() => (provider ? bridge(provider) : null), [provider]);
   const fee = useFeeSelection(provider, address);

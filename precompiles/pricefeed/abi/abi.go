@@ -8,3 +8,8 @@ import _ "embed"
 //
 //go:embed abi.json
 var JSON string
+
+// JSONV2 adds the round views activated by the goal-2 upgrade plan.
+//
+//go:embed abi_v2.json
+var JSONV2 string

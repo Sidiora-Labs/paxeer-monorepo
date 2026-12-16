@@ -2,7 +2,8 @@
 
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FrameContext, ShellCoreContext } from '@/widgets/shell/context';
-import { describeFailure, EXISTS_NOTICE, type SetupFailure } from './errors';
+import { Button, Notice } from '@/components/ui';
+import { describeFailure, existsNotice, localizeSetupNotice, type SetupFailure } from './errors';
 import { DoneStep, PasskeyStep, PinStep } from './FinishSteps';
 import { holdSetup } from './hold';
 import { ImportKey } from './ImportKey';
@@ -21,6 +22,7 @@ import { DiscardPrompt, ReplacePrompt, type ReplaceSubject } from './Prompts';
 import { passkeySupported, useSetupProvider } from './provider';
 import { RestoreEntry } from './RestoreEntry';
 import type { SetupFlow, SetupHost } from './types';
+import { useSetupWords } from './wording';
 
 type MessageFailure = Extract<SetupFailure, { kind: 'message' }>;
 
@@ -49,11 +51,13 @@ export function WalletSetup({
   /** The flow replaces the wallet on this device: the replace confirmation comes before the write. */
   replace?: boolean;
 }): JSX.Element | null {
+  const W = useSetupWords();
+  const EXISTS_NOTICE = existsNotice(W);
   const provider = useSetupProvider();
   const shell = useContext(ShellCoreContext);
   const shellFrame = useContext(FrameContext);
   const [machine, setMachine] = useState<MachineState>(() =>
-    startMachine(flow, { passkey: false })
+    startMachine(flow, { passkey: false, add: provider.hasLocalWallet && !replace })
   );
   const send = useCallback(
     (event: MachineEvent) => setMachine((state) => reduce(state, event)),
@@ -68,12 +72,16 @@ export function WalletSetup({
     Array.from({ length: 12 }, () => '')
   );
   const [key, setKey] = useState('');
+  const [name, setName] = useState('');
   const pinRef = useRef<string | null>(null);
 
   const [failure, setFailure] = useState<MessageFailure | null>(null);
   const [writing, setWriting] = useState(false);
+  const writingRef = useRef(false);
+  const [existingId, setExistingId] = useState<string | null>(null);
+  const [addedName, setAddedName] = useState<string | undefined>();
   const [ask, setAsk] = useState<ReplaceAsk | null>(() =>
-    replace || provider.hasLocalWallet ? { stage: 'replace', beforeEntry: true } : null
+    replace ? { stage: 'replace', beforeEntry: true } : null
   );
   const confirmed = useRef({ replace: false, loss: false });
 
@@ -91,6 +99,7 @@ export function WalletSetup({
     setPhrase(null);
     setRestoreWords(Array.from({ length: 12 }, () => ''));
     setKey('');
+    setName('');
     setWroteDown(false);
   }, []);
   const drop = useCallback(() => {
@@ -103,7 +112,12 @@ export function WalletSetup({
   useEffect(() => (ended ? undefined : holdSetup(host)), [host, ended]);
   // Keyed on the stable `hold` callback: the context value itself changes with every hold.
   const shellHold = shell?.hold;
-  useEffect(() => (!ended && shellHold ? shellHold('setup') : undefined), [shellHold, ended]);
+  const sheetId = shellFrame?.sheetId;
+  // A sheet uses its dirty guard so Close can offer to discard the input.
+  useEffect(
+    () => (!ended && !sheetId && shellHold ? shellHold('setup') : undefined),
+    [shellHold, sheetId, ended]
+  );
   // Nothing entered survives the flow.
   useEffect(
     () => () => {
@@ -123,7 +137,6 @@ export function WalletSetup({
   }, []);
 
   // Create: draw a phrase of the chosen length.
-  const replacing = replace || provider.hasLocalWallet;
   const newPhrase = provider.newPhrase;
   useEffect(() => {
     if (flow !== 'create' || machine.written || ended || ask?.beforeEntry) return;
@@ -131,20 +144,19 @@ export function WalletSetup({
     setPhrase(null);
     setWroteDown(false);
     setFailure(null);
-    newPhrase(count, replacing).then(
+    newPhrase(count).then(
       (drawn) => {
         if (live) setPhrase(drawn.split(' '));
       },
       (cause: unknown) => {
         if (!live) return;
-        const described = describeFailure(cause, 'phrase');
+        const described = describeFailure(cause, 'phrase', W);
         setFailure(described.kind === 'message' ? described : EXISTS_NOTICE);
       }
     );
     return () => {
       live = false;
     };
-    // `replacing` is read once per length: a change of it mid-flow must not draw a new phrase.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow, count, newPhrase, ask?.beforeEntry, ended]);
 
@@ -172,7 +184,7 @@ export function WalletSetup({
       ? machine.index > 0 || wroteDown
       : flow === 'restore'
         ? restoreWords.some((word) => word.trim().length > 0)
-        : key.length > 0);
+        : key.length > 0 || name.trim().length > 0);
 
   // Inside the shell's window layer (desktop), its Close control and Escape leave through the flow: with something
   // entered they open the discard prompt instead of closing the layer at once.
@@ -182,7 +194,6 @@ export function WalletSetup({
     setEmbedded(Boolean(root.current?.closest('[data-part="lock-layer"]')));
   }, []);
   const setDirtyFor = shell?.setDirtyFor;
-  const sheetId = shellFrame?.sheetId;
   useEffect(() => {
     if (host !== 'shell' || !sheetId || !setDirtyFor) return;
     setDirtyFor(sheetId, dirty && !ended);
@@ -197,8 +208,8 @@ export function WalletSetup({
     const contains = (target: Node) =>
       Boolean(
         layer?.contains(target) ||
-          root.current?.contains(target) ||
-          (target instanceof Element && target.closest('[data-setup-layer]'))
+        root.current?.contains(target) ||
+        (target instanceof Element && target.closest('[data-setup-layer]'))
       );
     const held = () => guard.current.dirty && !guard.current.prompt;
     const onClick = (event: MouseEvent) => {
@@ -226,43 +237,59 @@ export function WalletSetup({
     };
   }, [host, send, ended]);
 
-  const entryStep = flow === 'create' ? 'pin' : 'entry';
+  const entryStep = flow === 'create' ? (machine.add ? 'confirm' : 'pin') : 'entry';
   const goTo = (target: typeof step) =>
     setMachine((state) => ({ ...state, index: Math.max(0, state.steps.indexOf(target)) }));
 
   /** Writes the wallet with the confirmations given so far. */
   const write = async () => {
-    const pin = pinRef.current;
-    if (pin === null) return;
+    const pin = machine.add ? undefined : pinRef.current;
+    if (pin === null || writingRef.current) return;
     const { replace: replaceOk, loss } = confirmed.current;
+    writingRef.current = true;
     setWriting(true);
     setFailure(null);
+    setExistingId(null);
     try {
-      if (flow === 'create') await provider.create((phrase ?? []).join(' '), pin, replaceOk, loss);
-      else if (flow === 'restore')
-        await provider.restore(restoreWords.join(' ').trim().toLowerCase(), pin, replaceOk, loss);
-      else await provider.importKey(key, pin, replaceOk, loss);
+      const account =
+        flow === 'create'
+          ? await provider.create((phrase ?? []).join(' '), pin, replace && replaceOk, loss)
+          : flow === 'restore'
+            ? await provider.restore(
+                restoreWords.join(' ').trim().toLowerCase(),
+                pin,
+                replace && replaceOk,
+                loss
+              )
+            : await provider.importKey(key, pin, replace && replaceOk, loss, name);
+      setAddedName(account.name);
       setAsk(null);
       dropEntries();
       send({ type: 'written' });
       settle(true);
     } catch (cause) {
-      const described = describeFailure(cause, flow === 'import' ? 'key' : 'phrase');
-      if (described.kind === 'exists') {
+      const described = describeFailure(cause, flow === 'import' ? 'key' : 'phrase', W);
+      if (described.kind === 'account-exists') {
+        setExistingId(described.accountId);
+        pinRef.current = null;
+        settle(false);
+        goTo(entryStep);
+      } else if (described.kind === 'exists' && replace) {
         setAsk({ stage: 'replace' });
-      } else if (described.kind === 'loss') {
+      } else if (described.kind === 'loss' && replace) {
         setAsk({ stage: 'loss' });
       } else {
         setAsk(null);
         pinRef.current = null;
         confirmed.current = { replace: false, loss: false };
-        setFailure(described);
+        setFailure(described.kind === 'message' ? described : EXISTS_NOTICE);
         settle(false);
         // A refused phrase or key is fixed where it was entered.
-        if (!described.pin && flow !== 'create') goTo(entryStep);
+        if (described.kind !== 'message' || !described.pin) goTo(entryStep);
       }
     } finally {
       setWriting(false);
+      writingRef.current = false;
     }
   };
 
@@ -299,20 +326,61 @@ export function WalletSetup({
     void provider.unlockExisting().then(
       () => send({ type: 'open-existing' }),
       (cause: unknown) => {
-        const described = describeFailure(cause, flow === 'import' ? 'key' : 'phrase');
+        const described = describeFailure(cause, flow === 'import' ? 'key' : 'phrase', W);
         setFailure(described.kind === 'message' ? described : EXISTS_NOTICE);
         setWriting(false);
       }
     );
   };
 
+  const switchExisting = async () => {
+    if (!existingId || writingRef.current) return;
+    writingRef.current = true;
+    setWriting(true);
+    try {
+      await provider.switchAccount(existingId);
+      send({ type: 'open-existing' });
+    } catch (cause) {
+      const described = describeFailure(cause, flow === 'import' ? 'key' : 'phrase', W);
+      setFailure(described.kind === 'message' ? described : EXISTS_NOTICE);
+    } finally {
+      writingRef.current = false;
+      setWriting(false);
+    }
+  };
+  const submitEntry = () => {
+    if (machine.add) void write();
+    else send({ type: 'forward' });
+  };
+
   const shown = indicator(machine);
+  const notice = localizeSetupNotice(failure, W);
   const frame: FrameBase = {
     host,
     embedded,
-    onBack: canGoBack(machine) ? () => send({ type: 'back', dirty }) : undefined,
+    onBack: canGoBack(machine) && !writing ? () => send({ type: 'back', dirty }) : undefined,
     closes: host === 'shell' && machine.index === 0,
     steps: shown ?? undefined,
+    notice: (
+      <>
+        {step === 'confirm' && notice && (
+          <Notice
+            tone="error"
+            title={notice.title}
+            action={notice.unlock ? { label: W.unlockIt, onClick: unlockExisting } : undefined}
+          >
+            {notice.body}
+          </Notice>
+        )}
+        {existingId && (
+          <Notice tone="info" title={W.accountExists} className="mt-4">
+            <Button variant="text" loading={writing} onClick={() => void switchExisting()}>
+              {W.switchToAccount}
+            </Button>
+          </Notice>
+        )}
+      </>
+    ),
   };
 
   if (ended) return null;
@@ -340,8 +408,9 @@ export function WalletSetup({
           <PhraseConfirm
             frame={frame}
             words={phrase}
-            onConfirmed={() => send({ type: 'forward' })}
+            onConfirmed={submitEntry}
             onRestart={() => send({ type: 'restart-create' })}
+            busy={writing}
           />
         );
         break;
@@ -350,12 +419,16 @@ export function WalletSetup({
           flow === 'import' ? (
             <ImportKey
               frame={frame}
+              name={name}
+              onName={setName}
+              nameFirst={machine.add}
               value={key}
               onValue={(value) => {
                 setKey(value);
                 setFailure(null);
+                setExistingId(null);
               }}
-              onSubmit={() => send({ type: 'forward' })}
+              onSubmit={submitEntry}
               failure={failure}
               onUnlock={unlockExisting}
               busy={writing}
@@ -369,8 +442,9 @@ export function WalletSetup({
               onWords={(words) => {
                 setRestoreWords(words);
                 setFailure(null);
+                setExistingId(null);
               }}
-              onSubmit={() => send({ type: 'forward' })}
+              onSubmit={submitEntry}
               failure={failure}
               onUnlock={unlockExisting}
               busy={writing}
@@ -407,6 +481,7 @@ export function WalletSetup({
             frame={frame}
             subject={flow === 'import' ? 'key' : 'phrase'}
             idleMinutes={provider.idleMinutes}
+            accountName={machine.add || flow === 'import' ? addedName : undefined}
             onOpen={() => send({ type: 'forward' })}
           />
         );

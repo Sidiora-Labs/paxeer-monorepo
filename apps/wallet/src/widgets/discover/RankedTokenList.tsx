@@ -18,7 +18,8 @@ import { EmptyState, IconDisc, Notice, RegionState, Skeleton, TokenLogo } from '
 import { cn } from '@/lib/cn';
 import { formatCompactUsd, formatPrice } from '@/lib/format';
 import type { SurfaceId } from '@/surfaces/routes';
-import type { DiscoverApp } from './discoverApps';
+import { appLeavesWallet, type DiscoverApp } from './discoverApps';
+import { browserConfigured } from '@/widgets/browser/openInBrowser';
 import type { DiscoverRow } from './discoverRows';
 import {
   changeText,
@@ -68,7 +69,7 @@ function rowSub(row: DiscoverViewRow): string {
   return row.marketCap && row.marketCap > 0 ? formatCompactUsd(row.marketCap) : row.symbol;
 }
 
-/** Opens a row: a ranked pool opens its trade page, a token known only to the explorer opens its explorer page. */
+/** A ranked token opens Swap; a token known only to the explorer opens its explorer page. */
 export type OpenDiscoverRow = (row: DiscoverRow) => void;
 
 /** One ranked token: rank, logo, name over market cap, price over the 24h change. A row of 56 in a group. */
@@ -506,7 +507,7 @@ export function AppRow({ app, onOpen }: { app: DiscoverApp; onOpen: (app: Discov
             </span>
             <span className="block truncate text-footnote text-pax-secondary">{app.sub}</span>
           </span>
-          {app.target.kind === 'external' || app.target.kind === 'explorer' ? (
+          {appLeavesWallet(app, browserConfigured()) ? (
             <ExternalLink aria-hidden="true" className="size-chevron shrink-0 text-pax-tertiary" />
           ) : (
             <ChevronRight aria-hidden="true" className="size-chevron shrink-0 text-pax-tertiary" />
@@ -538,7 +539,7 @@ export function AppCard({ app, onOpen }: { app: DiscoverApp; onOpen: (app: Disco
           </span>
           <span className="block truncate text-footnote text-pax-secondary">{app.sub}</span>
         </span>
-        {app.target.kind === 'external' || app.target.kind === 'explorer' ? (
+        {appLeavesWallet(app, browserConfigured()) ? (
           <ExternalLink aria-hidden="true" className="size-chevron shrink-0 text-pax-tertiary" />
         ) : (
           <ChevronRight aria-hidden="true" className="size-chevron shrink-0 text-pax-tertiary" />

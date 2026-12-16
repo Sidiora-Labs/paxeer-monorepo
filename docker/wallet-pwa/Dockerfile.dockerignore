@@ -4,6 +4,8 @@
 !apps/wallet
 !services/wallet
 !sdk/wallet
+!sdk/wallet-vault
+!sdk/wallet-core
 **/.git
 **/.github
 **/.cursor

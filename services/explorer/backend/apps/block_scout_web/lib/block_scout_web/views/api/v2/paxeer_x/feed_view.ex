@@ -43,6 +43,23 @@ defmodule BlockScoutWeb.API.V2.PaxeerX.FeedView do
     }
   end
 
+  def render("rounds.json", %{items: items, next_page_params: next}) do
+    %{
+      items:
+        Enum.map(items, fn round ->
+          %{
+            market_id: Decimal.to_string(round.market_id, :normal),
+            block_number: round.block_number,
+            block_hash: to_string(round.block_hash),
+            transaction_hash: to_string(round.transaction_hash),
+            log_index: round.log_index,
+            parameters: round.parameters
+          }
+        end),
+      next_page_params: next
+    }
+  end
+
   @doc """
   Renders one submission as a transaction list item; `symbols` maps market ids to symbols and
   `block_height` is the highest consensus block number.

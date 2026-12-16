@@ -328,8 +328,8 @@ function BalanceProbe() {
   return createElement('output', null, balances.fromBalance);
 }
 
-function OutputProbe() {
-  output = outputModule.useOutputTokens();
+function OutputProbe({ enabled = true }: { enabled?: boolean }) {
+  output = outputModule.useOutputTokenCatalogue(enabled).data;
   return createElement('output', null, output.map((token) => token.symbol).join(','));
 }
 
@@ -412,7 +412,7 @@ async function swap_output_cache_shape_reopens_merged_list_with_original_freshne
   expect(stored.tokens).toEqual(JSON.parse(JSON.stringify([...discovered])));
   writeSwapRecord(localStorage, recordKey, { ...stored, updatedAt: writtenAt });
   for (let mount = 0; mount < 2; ++mount) {
-    await render(createElement(OutputProbe));
+    await render(createElement(OutputProbe, { enabled: false }));
     expect(output[0].isNative).toBe(true);
     for (const standard of swap.SWAP_TOKENS) {
       expect(output.some((entry) => entry.address === standard.address)).toBe(true);
@@ -421,11 +421,23 @@ async function swap_output_cache_shape_reopens_merged_list_with_original_freshne
     expect(new Set(output.map((entry) => (entry.isNative ? 'native' : entry.address))).size).toBe(
       output.length
     );
-    expect(client.getQueryState(['swapOutputTokens'])?.dataUpdatedAt).toBe(writtenAt);
+    const catalogueKey = (await import('@/lib/queries/scope')).scopedQueryKey(['swapOutputTokens']);
+    await until(() => expect(client.getQueryState(catalogueKey)?.fetchStatus).toBe('idle'));
+    expect(client.getQueryData<{ tokens: SwapToken[] }>(catalogueKey)?.tokens).toEqual(output);
+    expect(swap.getCachedLaunchpadTokens()?.updatedAt).toBe(writtenAt);
+    expect(client.getQueryState(catalogueKey)!.dataUpdatedAt).toBe(writtenAt);
     await act(async () => root!.unmount());
     root = createRoot(host);
     client.clear();
   }
+  await render(createElement(OutputProbe));
+  const catalogueKey = (await import('@/lib/queries/scope')).scopedQueryKey(['swapOutputTokens']);
+  await until(() => expect(client.getQueryState(catalogueKey)?.fetchStatus).toBe('idle'));
+  await until(() =>
+    expect(client.getQueryData<{ tokens: SwapToken[] }>(catalogueKey)?.tokens).toEqual(output)
+  );
+  expect(swap.getCachedLaunchpadTokens()!.updatedAt).toBeGreaterThan(writtenAt);
+  expect(client.getQueryState(catalogueKey)!.dataUpdatedAt).toBeGreaterThan(writtenAt);
 }
 
 async function swap_stale_quote_after_clear_rejects_inflight_and_debounced_results() {

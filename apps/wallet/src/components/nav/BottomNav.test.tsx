@@ -25,6 +25,7 @@ afterEach(async () => {
 async function render(props: {
   active: TabRoute;
   onNavigate?: (tab: TabRoute) => void;
+  onOpenSettings?: () => void;
   onRetap?: (tab: TabRoute) => void;
   hidden?: boolean;
   covered?: boolean;
@@ -35,6 +36,7 @@ async function render(props: {
       <BottomNav
         active={props.active}
         onNavigate={props.onNavigate ?? (() => undefined)}
+        onOpenSettings={props.onOpenSettings ?? (() => undefined)}
         onRetap={props.onRetap}
         hidden={props.hidden}
         covered={props.covered}
@@ -54,26 +56,61 @@ function items(): HTMLButtonElement[] {
 }
 
 describe('tab bar', () => {
-  it('shows four labelled destinations in the order Wallet, Swap, Activity, Discover', async () => {
+  it('shows five labelled destinations in the order Wallet, Swap, Activity, Discover, Settings', async () => {
     await render({ active: 'portfolio' });
-    expect(items().map((b) => b.textContent)).toEqual(['Wallet', 'Swap', 'Activity', 'Discover']);
+    expect(items().map((b) => b.textContent)).toEqual([
+      'Wallet',
+      'Swap',
+      'Activity',
+      'Discover',
+      'Settings',
+    ]);
     expect(items().map((b) => b.dataset.tab)).toEqual([
       'portfolio',
       'swap',
       'transactions',
       'discover',
+      'settings',
     ]);
-    // The label is the accessible name: no separate aria-label, and Settings is not a tab.
+    // The visible label is the accessible name.
     expect(items().every((b) => b.getAttribute('aria-label') === null)).toBe(true);
-    expect(nav().textContent).not.toContain('Settings');
     expect(nav().getAttribute('aria-label')).toBe(PHONE_WORDING.primaryNavigation);
   });
 
   it('marks only the current destination with aria-current="page"', async () => {
     await render({ active: 'transactions' });
-    expect(items().map((b) => b.getAttribute('aria-current'))).toEqual([null, null, 'page', null]);
+    expect(items().map((b) => b.getAttribute('aria-current'))).toEqual([
+      null,
+      null,
+      'page',
+      null,
+      null,
+    ]);
     await render({ active: 'discover' });
-    expect(items().map((b) => b.getAttribute('aria-current'))).toEqual([null, null, null, 'page']);
+    expect(items().map((b) => b.getAttribute('aria-current'))).toEqual([
+      null,
+      null,
+      null,
+      'page',
+      null,
+    ]);
+  });
+
+  it('opens Settings without navigating or moving the indicator onto Settings', async () => {
+    const onNavigate = vi.fn();
+    const onRetap = vi.fn();
+    const onOpenSettings = vi.fn();
+    for (const active of ['portfolio', 'swap', 'transactions', 'discover'] as const) {
+      await render({ active, onNavigate, onRetap, onOpenSettings });
+      await act(async () => items()[4].click());
+      expect(
+        container.querySelector<HTMLElement>('[data-tab-indicator]')?.dataset.tabIndicator
+      ).toBe(active);
+      expect(items()[4].getAttribute('aria-current')).toBeNull();
+    }
+    expect(onOpenSettings).toHaveBeenCalledTimes(4);
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(onRetap).not.toHaveBeenCalled();
   });
 
   it('switches on another destination and reports a re-tap on the current one', async () => {
@@ -126,6 +163,8 @@ describe('tab bar', () => {
     await render({ active: 'swap' });
     const indicator = container.querySelector<HTMLElement>('[data-tab-indicator]');
     expect(indicator?.dataset.tabIndicator).toBe('swap');
+    expect(indicator?.style.width).toContain('/ 5');
+    expect(indicator?.parentElement?.style.gridTemplateColumns).toBe('repeat(5, minmax(0, 1fr))');
     await render({ active: 'discover' });
     expect(indicator?.dataset.tabIndicator).toBe('discover');
   });

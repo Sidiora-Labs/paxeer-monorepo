@@ -68,7 +68,7 @@ export function useInitialSettingsSection(split: boolean) {
 
 function SettingsRoute() {
   const { t } = useLocale();
-  const { pushSheetPage, replace, location } = useShell();
+  const { pushSheetPage, push, replace, location, toast } = useShell();
   const frame = useFrameInfo();
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -138,9 +138,11 @@ function SettingsRoute() {
       query={debounced}
       hasPage={hasSettingsPage}
       onOpenPage={openPage}
+      onOpenAgentWallets={() => push({ name: 'agent-wallets' })}
       onSelectResult={selectResult}
       currentPage={currentPage}
       onSelectSection={selectSection}
+      notify={(text) => toast({ title: text })}
     />
   );
 }

@@ -13,6 +13,7 @@ import (
 	tmproto "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/proto/tendermint/types"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/layerxproof/verify"
 	evmtypes "github.com/Sidiora-Labs/Paxeer-X-Network/modules/evm/types"
+	pricefeedtypes "github.com/Sidiora-Labs/Paxeer-X-Network/modules/pricefeed/types"
 	seqkeeper "github.com/Sidiora-Labs/Paxeer-X-Network/modules/sequencer/keeper"
 	seqtypes "github.com/Sidiora-Labs/Paxeer-X-Network/modules/sequencer/types"
 	app "github.com/Sidiora-Labs/Paxeer-X-Network/node"
@@ -65,6 +66,10 @@ func (s ApplyCheck) PrepareApplyCheckState(a *app.App, height int64) error {
 
 func (s ApplyCheck) BuildBlock(a *app.App, req *abci.RequestFinalizeBlock, home string, opts servertypes.AppOptions) error {
 	ctx := a.GetCheckCtx()
+	if a.OpenAggregationAtHeight(ctx, req.Header.Height) {
+		prices, rest := PriceLane(a.GetTxConfig().TxDecoder(), req.Txs)
+		req.Txs = append(prices, rest...)
+	}
 	if !a.Sequenced(ctx, req.Header.Height) {
 		return nil
 	}
@@ -179,15 +184,29 @@ func (ApplyCheck) Execute(ctx context.Context, a *app.App, req *abci.RequestFina
 	if sequenced {
 		first = 1
 	}
+	openLane := priceLanePending(floor)
 	for i, tx := range req.Txs[first:] {
 		if err := ctx.Err(); err != nil {
 			return nil, err
+		}
+		if openLane {
+			decoded, decodeErr := a.GetTxConfig().TxDecoder()(tx)
+			if decodeErr != nil || decoded == nil || !pricefeedtypes.IsSubmissionTx(decoded) {
+				if err := FinishPriceLane(floor); err != nil {
+					return nil, err
+				}
+			}
 		}
 		if _, err := floor.Accept(tx); err != nil {
 			if errors.Is(err, sdkerrors.ErrPanic) {
 				return nil, &app.ApplyCheckPanicError{Message: err.Error()}
 			}
 			return nil, &app.ApplyCheckTransactionError{Transaction: i + 1, Err: err}
+		}
+	}
+	if openLane {
+		if err := FinishPriceLane(floor); err != nil {
+			return nil, err
 		}
 	}
 	batch, err := floor.Seal(req.Header.Height)
@@ -210,7 +229,11 @@ func (ApplyCheck) Execute(ctx context.Context, a *app.App, req *abci.RequestFina
 		a.SetSequencerSource(&ConsensusSource{app: a, exec: floor, sealed: layer})
 		return a.FinalizeBlock(ctx, req)
 	}
-	return a.FinalizeApplyCheckLayer(ctx, batch.Ctx, req, batch.Results, append([]*evmtypes.MsgEVMTransaction(nil), batch.EVMMsgs...))
+	response, err := a.FinalizeApplyCheckLayer(ctx, batch.Ctx, req, batch.Results, append([]*evmtypes.MsgEVMTransaction(nil), batch.EVMMsgs...))
+	if openLane && err == nil {
+		response.Events = append(batch.BeginBlockEvents, response.Events...)
+	}
+	return response, err
 }
 
 var _ app.ApplyCheckSequencer = ApplyCheck{}

@@ -287,3 +287,28 @@ func TestProofPricefeedErrorsMalformedGenesisPanic(t *testing.T) {
 	}
 	require.Nil(t, ctx.KVStore(key).Get(types.ParamsKey))
 }
+
+func TestGoal2MidBlockReplayMatchesLegacyAggregation(t *testing.T) {
+	_, k, key, ctx, operators := newQuorumModule(t)
+	require.NoError(t, k.SetParams(ctx, types.DefaultParams(types.DefaultAuthority())))
+	submitModulePrices(t, k, ctx, operators)
+	legacy, _ := ctx.CacheContext()
+	legacy = legacy.WithEventManager(sdk.NewEventManager())
+	replay, _ := ctx.CacheContext()
+	replay = replay.WithEventManager(sdk.NewEventManager())
+	k.Aggregate(legacy)
+	pricefeed.MidBlocker(replay, k)
+	want, got := legacy.KVStore(key).Iterator(nil, nil), replay.KVStore(key).Iterator(nil, nil)
+	defer want.Close()
+	defer got.Close()
+	for ; want.Valid(); want.Next() {
+		require.True(t, got.Valid())
+		require.Equal(t, want.Key(), got.Key())
+		require.Equal(t, want.Value(), got.Value())
+		got.Next()
+	}
+	require.False(t, got.Valid())
+	require.Equal(t, legacy.EventManager().Events(), replay.EventManager().Events())
+	require.Nil(t, replay.KVStore(key).Get(types.Goal2FlagsKey))
+	require.Nil(t, replay.KVStore(key).Get(types.AggregateExtKey(0)))
+}

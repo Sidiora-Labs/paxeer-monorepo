@@ -55,7 +55,7 @@ func TestV610IsRegisteredBesideThePlansThatPrecedeIt(t *testing.T) {
 	require.Empty(t, activation.Deleted)
 	require.Empty(t, activation.Renamed)
 
-	require.Equal(t, []string{"v6.9", "v6.10", "v6.12.0", "v7.0", "v7.0-anchor-store-delete"}, knownUpgradePlans())
+	require.Equal(t, []string{"v6.9", "v6.10", "v6.12.0", "v7.0", "v7.0-anchor-store-delete", GOAL2_PLAN_NAME}, knownUpgradePlans())
 }
 
 func TestV610AttestorsAreTheSuppliedSetInAscendingOrder(t *testing.T) {

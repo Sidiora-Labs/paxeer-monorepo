@@ -1,0 +1,45 @@
+# Deployment definition only. App name, regions, DNS and credentials are owner settings.
+# Build from the repository root with this file selected as the configuration.
+# Runtime settings are supplied through Fly secrets, never literal env placeholders.
+# runtime-env: PORT
+# runtime-env: BROWSER_PUBLIC_URL
+# runtime-env: CONNECT_URL
+# runtime-env: CONNECT_INTERNAL_TOKEN
+# runtime-env: BROWSER_MAX_SESSIONS
+# runtime-env: BROWSER_WARM_POOL
+# runtime-env: BROWSER_REGIONS
+# runtime-env: FLY_API_TOKEN
+# runtime-env: BROWSER_FLY_APP
+# runtime-env: BROWSER_AGENT_IMAGE
+# platform-env: FLY_APP_NAME
+# platform-env: FLY_REGION
+# platform-env: PATH
+# PORT must match http_service.internal_port. BROWSER_WARM_POOL defaults to zero;
+# enabling a warm pool requires an owner decision. Session caps require one controller.
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
+
+[build]
+dockerfile = "../../../../docker/wallet-browser-controller/Dockerfile"
+
+[deploy]
+strategy = "immediate"
+
+[http_service]
+internal_port = 3102
+force_https = true
+auto_stop_machines = "off"
+auto_start_machines = false
+min_machines_running = 0
+
+[[http_service.checks]]
+interval = "15s"
+timeout = "5s"
+grace_period = "30s"
+method = "GET"
+path = "/healthz"
+
+[[vm]]
+cpu_kind = "shared"
+cpus = 1
+memory = "512mb"

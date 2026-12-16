@@ -1,4 +1,5 @@
 import { ethers } from 'ethers';
+import { SwapBuildStaleError, type SwapBuild } from '@/lib/swap/build';
 import { SwapRevertedError, executeSwap } from '@/lib/swap/executor';
 import { CONTRACTS, PECOR_ABI, PECOR_ROUTER_ABI, SIDIORA_ROUTER_ABI } from '@/lib/swap/sdk';
 import type { SwapParams, SwapQuote } from '@/lib/swap/types';
@@ -416,9 +417,16 @@ export class JournaledSwapExecution {
     });
   }
 
-  async execute(signer: ethers.Signer, quote: SwapQuote, params: SwapParams): Promise<void> {
+  async execute(
+    signer: ethers.Signer,
+    quote: SwapQuote,
+    params: SwapParams,
+    build?: SwapBuild,
+    isBuildCurrent: () => boolean = () => true
+  ): Promise<void> {
     await this.locked(async () => {
       const provider = await this.bound(signer);
+      if (!isBuildCurrent()) throw new SwapBuildStaleError('inputs');
       if (params.recipient.toLowerCase() !== this.journal.account)
         throw new Error('Swap recipient must be the connected account.');
       const intent = this.journal.begin(quote, params);
@@ -428,6 +436,8 @@ export class JournaledSwapExecution {
           if (property === 'sendTransaction')
             return async (request: ethers.TransactionRequest) => {
               await this.bound(signer);
+              if (!isBuildCurrent())
+                throw new SwapBuildStaleError('inputs', intent.transactions.length);
               const to = (await ethers.resolveAddress(request.to!, provider)).toLowerCase();
               const data = ethers.hexlify(request.data ?? '0x');
               const nonce =
@@ -449,18 +459,24 @@ export class JournaledSwapExecution {
                 receipt: null,
               };
               this.check();
+              if (!isBuildCurrent())
+                throw new SwapBuildStaleError('inputs', intent.transactions.length);
               intent.transactions.push(tx);
               this.publish(intent);
               let response: ethers.TransactionResponse;
               try {
-                response = await signer.sendTransaction({
-                  ...request,
-                  to,
-                  data,
-                  nonce,
-                  from: this.journal.account,
-                  chainId: BigInt(this.journal.chainId),
-                });
+                response = await signer.sendTransaction(
+                  build
+                    ? request
+                    : {
+                        ...request,
+                        to,
+                        data,
+                        nonce,
+                        from: this.journal.account,
+                        chainId: BigInt(this.journal.chainId),
+                      }
+                );
               } catch (error) {
                 if (isObject(error) && isHash(error.hash)) {
                   tx.hash = error.hash;
@@ -507,13 +523,21 @@ export class JournaledSwapExecution {
         },
       });
       try {
-        await executeSwap(boundary, quote, params);
+        await executeSwap(boundary, quote, params, { build });
         this.check();
         intent.error = '';
         this.publish(intent);
       } catch (error) {
         intent.error = error instanceof Error ? error.message : 'Swap execution interrupted';
         this.publish(intent);
+        if (
+          error instanceof SwapBuildStaleError &&
+          intent.transactions.every((tx) => tx.kind === 'approval' && tx.receipt?.status === 1)
+        ) {
+          intent.acknowledged = true;
+          this.journal.save(intent);
+          this.changed(null);
+        }
         throw error;
       }
     });

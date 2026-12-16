@@ -22,6 +22,8 @@ export const TAB_ITEMS: readonly {
   { route: 'discover', labelKey: 'nav.discover', label: 'Discover', icon: 'compass' },
 ];
 
+export const SETTINGS_ITEM = { labelKey: 'nav.settings', label: 'Settings', icon: 'settings' };
+
 export function useTabNavigation(): (tab: TabRoute) => void {
   const core = useContext(ShellCoreContext);
   const pendingHome = useRef(false);

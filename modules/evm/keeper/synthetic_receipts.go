@@ -10,17 +10,18 @@ import (
 )
 
 // SyntheticReceiptKind names one chain-generated receipt written once per block
-// outside every transaction: the perps and spot end-blockers and the v6.12.0 activation.
+// outside every transaction.
 type SyntheticReceiptKind uint8
 
 const (
-	SyntheticReceiptPerps      SyntheticReceiptKind = 1
-	SyntheticReceiptSpot       SyntheticReceiptKind = 2
-	SyntheticReceiptActivation SyntheticReceiptKind = 3
+	SyntheticReceiptPerps              SyntheticReceiptKind = 1
+	SyntheticReceiptSpot               SyntheticReceiptKind = 2
+	SyntheticReceiptActivation         SyntheticReceiptKind = 3
+	SyntheticReceiptPricefeedAggregate SyntheticReceiptKind = 4
 )
 
 // SyntheticReceiptKinds lists every kind in index order.
-var SyntheticReceiptKinds = [...]SyntheticReceiptKind{SyntheticReceiptPerps, SyntheticReceiptSpot, SyntheticReceiptActivation}
+var SyntheticReceiptKinds = [...]SyntheticReceiptKind{SyntheticReceiptPerps, SyntheticReceiptSpot, SyntheticReceiptActivation, SyntheticReceiptPricefeedAggregate}
 
 func (kind SyntheticReceiptKind) tag() (string, bool) {
 	switch kind {
@@ -30,6 +31,8 @@ func (kind SyntheticReceiptKind) tag() (string, bool) {
 		return "spot-endblock", true
 	case SyntheticReceiptActivation:
 		return "v6120-activation", true
+	case SyntheticReceiptPricefeedAggregate:
+		return "pricefeed-aggregate", true
 	default:
 		return "", false
 	}
@@ -49,8 +52,12 @@ func SyntheticReceiptHash(kind SyntheticReceiptKind, height int64) common.Hash {
 }
 
 // SyntheticReceiptProvisionalIndex is the transient index a kind writes at during the block:
-// math.MaxUint32 - 3 + kind, outside every real transaction index.
+// outside every real transaction index. Kind 4 has its own slot to avoid
+// overflowing the legacy formula; kinds 1 to 3 retain their original slots.
 func SyntheticReceiptProvisionalIndex(kind SyntheticReceiptKind) uint32 {
+	if kind == SyntheticReceiptPricefeedAggregate {
+		return math.MaxUint32 - 4
+	}
 	return math.MaxUint32 - 3 + uint32(kind)
 }
 

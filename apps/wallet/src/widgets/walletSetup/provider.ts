@@ -1,9 +1,9 @@
 'use client';
 
 import { useMemo } from 'react';
-import { generatePhrase } from '@/lib/wallet/v2/phrase';
 import { isPasskeySupported } from '@/lib/wallet/v2/passkey';
 import { useWallet } from '@/wallet/WalletProvider';
+import { isSignInMethodEnabled } from '@/wallet/sign-in-methods';
 
 /** A browser wallet the user can connect (EIP-6963 announcement), without its provider object. */
 export interface BrowserWalletChoice {
@@ -28,9 +28,14 @@ export function useSetupProvider() {
     injected,
     busy,
     generateLocalPhrase,
-    createLocalWallet,
-    restoreLocalWallet,
-    importLocalKey,
+    accounts,
+    mode,
+    addPhraseAccount,
+    addKeyAccount,
+    renameAccount,
+    addDerivedAccount,
+    switchAccount,
+    resetWithSecret,
     connectLocal,
     connectInjected,
   } = wallet;
@@ -41,28 +46,54 @@ export function useSetupProvider() {
       idleMinutes: localIdleMinutes as number,
       /** The device already has a PIN (the embedded wallet's lock): a new wallet takes that PIN. */
       deviceLock: embeddedLock !== null,
-      embeddedAvailable,
+      embeddedAvailable: embeddedAvailable && mode !== 'embedded' && isSignInMethodEnabled('email'),
+      accounts,
+      locked: localState.locked,
+      addDerivedAccount,
+      switchAccount,
       busy,
-      browserWallets: injected.map(
-        (detail): BrowserWalletChoice => ({
-          uuid: detail.info.uuid,
-          name: detail.info.name,
-          icon: detail.info.icon || null,
-        })
-      ),
-      /**
-       * A new phrase. With a wallet on the device the provider refuses to generate (it guards its create path),
-       * so the replace path draws the phrase from the same phrase library and writes it through restore.
-       */
-      newPhrase: (words: 12 | 24, replacing: boolean): Promise<string> =>
-        replacing ? Promise.resolve(generatePhrase(words)) : generateLocalPhrase(words),
-      /** Writes a new phrase wallet; the replace path goes through restore with the provider's confirmations. */
-      create: (phrase: string, pin: string, replace: boolean, confirmedLoss: boolean): Promise<void> =>
-        replace ? restoreLocalWallet(phrase, pin, true, confirmedLoss) : createLocalWallet(phrase, pin),
-      restore: (phrase: string, pin: string, replace: boolean, confirmedLoss: boolean): Promise<void> =>
-        restoreLocalWallet(phrase, pin, replace, confirmedLoss),
-      importKey: (key: string, pin: string, replace: boolean, confirmedLoss: boolean): Promise<void> =>
-        importLocalKey(key, pin, replace, confirmedLoss),
+      browserWallets: injected.map((detail): BrowserWalletChoice => ({
+        uuid: detail.info.uuid,
+        name: detail.info.name,
+        icon: detail.info.icon || null,
+      })),
+      newPhrase: generateLocalPhrase,
+      create: (
+        phrase: string,
+        pin: string | undefined,
+        replace: boolean,
+        confirmedLoss: boolean
+      ) =>
+        replace
+          ? resetWithSecret({ phrase }, pin!, confirmedLoss)
+          : addPhraseAccount({ phrase }, pin),
+      restore: (
+        phrase: string,
+        pin: string | undefined,
+        replace: boolean,
+        confirmedLoss: boolean
+      ) =>
+        replace
+          ? resetWithSecret({ phrase }, pin!, confirmedLoss)
+          : addPhraseAccount({ phrase }, pin),
+      importKey: async (
+        key: string,
+        pin: string | undefined,
+        replace: boolean,
+        confirmedLoss: boolean,
+        name?: string
+      ) => {
+        const accountName = name?.trim() || undefined;
+        if (!replace) {
+          return accountName === undefined
+            ? addKeyAccount(key, pin)
+            : addKeyAccount(key, pin, accountName);
+        }
+        const account = await resetWithSecret({ privateKey: key }, pin!, confirmedLoss);
+        if (accountName === undefined) return account;
+        await renameAccount(account.id, accountName);
+        return { ...account, name: accountName };
+      },
       unlockExisting: (): Promise<void> => connectLocal(),
       connectBrowserWallet: async (uuid: string): Promise<void> => {
         await connectInjected(uuid);
@@ -78,9 +109,15 @@ export function useSetupProvider() {
       busy,
       injected,
       generateLocalPhrase,
-      createLocalWallet,
-      restoreLocalWallet,
-      importLocalKey,
+      accounts,
+      mode,
+      localState.locked,
+      addPhraseAccount,
+      addKeyAccount,
+      renameAccount,
+      addDerivedAccount,
+      switchAccount,
+      resetWithSecret,
       connectLocal,
       connectInjected,
     ]
@@ -95,8 +132,11 @@ export async function passkeySupported(): Promise<boolean> {
   try {
     return await isPasskeySupported({
       credentials: navigator.credentials,
-      PublicKeyCredential: (window as { PublicKeyCredential?: Parameters<typeof isPasskeySupported>[0]['PublicKeyCredential'] })
-        .PublicKeyCredential,
+      PublicKeyCredential: (
+        window as {
+          PublicKeyCredential?: Parameters<typeof isPasskeySupported>[0]['PublicKeyCredential'];
+        }
+      ).PublicKeyCredential,
     });
   } catch {
     return false;
