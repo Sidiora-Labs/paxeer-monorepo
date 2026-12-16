@@ -41,6 +41,7 @@ PNL_PACKAGES = {
     'github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/production/l16',
     'github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/production/l17',
     'github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/production/l18',
+    'github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/production/settlement',
     'github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/reconcile',
     'github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/referral',
     'github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/rolecheck',
@@ -81,6 +82,7 @@ SERVICE_PACKAGES = {
     'trading-charts': {
         'github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/candlewire',
         'github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/candlewire/testfixture',
+        'github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/cmd/charts-marks',
         'github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/cmd/charts-measure',
         'github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/cmd/charts-rebuild',
         'github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/cmd/chartsd',
@@ -95,6 +97,7 @@ SERVICE_PACKAGES = {
         'github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/engine',
         'github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/httpapi',
         'github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/internaltest',
+        'github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/mark',
         'github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/migrate',
         'github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/safefile',
         'github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store',

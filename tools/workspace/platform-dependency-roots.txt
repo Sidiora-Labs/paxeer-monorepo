@@ -56,3 +56,13 @@ rust|services/platform/tools/workspace-gate/Cargo.toml|covered-by-platform-cargo
 python|services/platform/hosted/paxeer/requirements.txt|covered-by-python-source:services/platform/hosted/paxeer/evm.py
 rust|services/platform/perf-db/Cargo.toml|locked-independent
 rust|services/platform/perf-db/src/storage/durability_probe/Cargo.toml|covered-by-test:services/platform/perf-db/src/storage/durability_test.go
+go|services/platform/perps-mm/contract/go.mod|install-resolved
+go|services/platform/perps-mm/controls/go.mod|local-replacements
+go|services/platform/perps-mm/quote/go.mod|local-replacements
+go|services/platform/perps-mm/recorder/go.mod|local-replacements
+go|services/platform/perps-mm/reference/go.mod|install-resolved
+go|services/platform/perps-mm/replay/go.mod|local-replacements
+go|services/platform/perps-mm/risk/go.mod|local-replacements
+go|services/platform/perps-mm/runner/go.mod|local-replacements
+go|services/platform/perps-mm/sender/go.mod|local-replacements
+go|services/platform/perps-mm/sim/go.mod|local-replacements

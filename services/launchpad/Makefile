@@ -25,6 +25,7 @@ MODULES := \
 	../../sdk/launchpad/protocol \
 	api \
 	indexer \
+	explorer-link \
 	pnl-tracker \
 	ranking-algo \
 	stats-workers \

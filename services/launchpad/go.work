@@ -8,6 +8,7 @@ go 1.27.0
 use (
 	./api
 	./discovery
+	./explorer-link
 	./notifications
 	./indexer
 	./pnl-tracker

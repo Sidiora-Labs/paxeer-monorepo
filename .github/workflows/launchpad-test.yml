@@ -310,6 +310,7 @@ jobs:
           - sdk/launchpad/protocol
           - services/launchpad/api
           - services/launchpad/indexer
+          - services/launchpad/explorer-link
           - services/launchpad/pnl-tracker
           - services/launchpad/ranking-algo
           - services/launchpad/stats-workers
@@ -518,6 +519,7 @@ jobs:
           - sdk/launchpad/protocol
           - services/launchpad/api
           - services/launchpad/indexer
+          - services/launchpad/explorer-link
           - services/launchpad/pnl-tracker
           - services/launchpad/ranking-algo
           - services/launchpad/stats-workers
