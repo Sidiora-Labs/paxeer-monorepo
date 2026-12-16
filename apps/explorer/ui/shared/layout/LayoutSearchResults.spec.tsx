@@ -57,7 +57,15 @@ test('searchResultsRoutesKeepOneHeaderAndLiveSearch', async() => {
   const bootDescriptors = bootKeys.map(key => Object.getOwnPropertyDescriptor(window, key));
   const envs = dotenv.config({ path: './configs/envs/.env.vitest' });
   if (envs.error || !envs.parsed) throw envs.error || new Error('Missing explorer test environment');
-  fetchMock.disableMocks();
+  fetchMock.mockResponse(async(request) => {
+    const { pathname, searchParams } = new URL(request.url);
+    const headers = { 'Content-Type': 'application/json' };
+    const isSearch = pathname === '/api/v2/search' || pathname.startsWith('/api/v1/clusters/superchain/search/');
+    if (isSearch && searchParams.get('q')) {
+      return { headers, body: JSON.stringify({ items: [], next_page_params: null }) };
+    }
+    return { headers, body: '{}', status: 404 };
+  });
   if (!Element.prototype.scrollTo) {
     Object.defineProperty(Element.prototype, 'scrollTo', {
       configurable: true,
@@ -268,6 +276,6 @@ test('searchResultsRoutesKeepOneHeaderAndLiveSearch', async() => {
       if (descriptor) Object.defineProperty(window, key, descriptor);
       else Reflect.deleteProperty(window, key);
     });
-    fetchMock.enableMocks();
+    fetchMock.resetMocks();
   }
 }, 120_000);

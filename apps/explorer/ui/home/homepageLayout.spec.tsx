@@ -156,7 +156,7 @@ test('homeOrdersHeroSummaryListsAndTicker', async() => {
     .map((item) => item.getAttribute('data-label')))
     .toEqual([ 'hero', 'home-summary', 'home-stats-history', 'home-lists', 'ticker-strip' ]);
   expect(container.querySelector('[data-label="hero-search"] input')?.getAttribute('placeholder')).toBe(
-    'Search or ask: a transaction, address, block or token',
+    'Search by Address / Txn Hash / Block / Token',
   );
   const sections = container.querySelectorAll('[data-home-table]');
   expect(sections).toHaveLength(2);
