@@ -3,16 +3,19 @@ import React from 'react';
 
 import { useIsSticky } from 'toolkit/hooks/useIsSticky';
 
+import { ScanCardContext } from './scan/context';
+
 type Props = {
   children: React.ReactNode;
   className?: string;
   showShadow?: boolean;
 };
 
-export const ACTION_BAR_HEIGHT_DESKTOP = 24 + 32 + 12;
-export const ACTION_BAR_HEIGHT_MOBILE = 24 + 32 + 24;
+export const ACTION_BAR_HEIGHT_DESKTOP = 62;
+export const ACTION_BAR_HEIGHT_MOBILE = 62;
 
 const ActionBar = ({ children, className, showShadow }: Props) => {
+  const nested = React.useContext(ScanCardContext);
   const ref = React.useRef<HTMLDivElement>(null);
   const isSticky = useIsSticky(ref, 5);
 
@@ -23,18 +26,17 @@ const ActionBar = ({ children, className, showShadow }: Props) => {
   return (
     <Flex
       className={ className }
-      backgroundColor="bg.primary"
-      pt={ 6 }
-      mt={ -6 }
-      pb={{ base: 6, lg: 3 }}
-      mx={{ base: -3, lg: 0 }}
-      px={{ base: 3, lg: 0 }}
+      backgroundColor={ nested ? 'transparent' : 'surface' }
+      minH={ nested ? undefined : '62px' }
+      py={ nested ? 0 : 3 }
+      px={ nested ? 0 : 4 }
+      fontSize="14.5px"
       justifyContent="space-between"
       alignItems="center"
       flexWrap="wrap"
       columnGap={ 3 }
       rowGap={ 2 }
-      width={{ base: 'calc(100% + var(--chakra-spacing-6))', lg: 'unset' }}
+      width="100%"
       position="sticky"
       top={ 0 }
       transitionProperty="top,box-shadow,background-color,color"

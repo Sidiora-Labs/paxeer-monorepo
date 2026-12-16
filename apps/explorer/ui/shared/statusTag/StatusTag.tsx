@@ -35,21 +35,21 @@ const StatusTag = ({ type, text, errorText, mode = 'full', ...rest }: Props) => 
       break;
   }
 
-  const iconElement = <IconSvg name={ icon } boxSize={ 2.5 } display={ text ? 'inline-block' : 'block' }/>;
+  const iconElement = <IconSvg name={ icon } boxSize={ 4 } display={ text ? 'inline-block' : 'block' }/>;
   const capitalizedText = text ? capitalizeFirstLetter(text) : undefined;
 
   if (mode === 'compact') {
     const tooltipContent = errorText || capitalizedText;
     return (
       <Tooltip content={ tooltipContent } disabled={ !tooltipContent }>
-        <Badge colorPalette={ colorPalette } startElement={ iconElement } borderRadius="sm" px={ 1.5 } data-status={ type } { ...rest }/>
+        <Badge colorPalette={ colorPalette } startElement={ iconElement } borderRadius="pill" fontSize="12px" px={ 1.5 } data-status={ type } { ...rest }/>
       </Tooltip>
     );
   }
 
   if (!text) {
     return (
-      <Badge colorPalette={ colorPalette } borderRadius="sm" data-status={ type } { ...rest }>
+      <Badge colorPalette={ colorPalette } borderRadius="pill" fontSize="12px" data-status={ type } { ...rest }>
         { iconElement }
       </Badge>
     );
@@ -57,7 +57,7 @@ const StatusTag = ({ type, text, errorText, mode = 'full', ...rest }: Props) => 
 
   return (
     <Tooltip content={ errorText } disabled={ !errorText }>
-      <Badge colorPalette={ colorPalette } startElement={ iconElement } borderRadius="sm" data-status={ type } { ...rest }>
+      <Badge colorPalette={ colorPalette } startElement={ iconElement } borderRadius="pill" fontSize="12px" data-status={ type } { ...rest }>
         { capitalizedText }
       </Badge>
     </Tooltip>

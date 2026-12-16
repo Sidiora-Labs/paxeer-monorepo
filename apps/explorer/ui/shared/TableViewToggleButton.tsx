@@ -12,8 +12,13 @@ interface Props {
 const TableViewToggleButton = ({ value, onClick, loading }: Props) => {
   return (
     <IconButton
-      size="md"
-      variant="dropdown"
+      size="2xs"
+      data-compact
+      data-view-toggle
+      boxSize="30px"
+      aria-label="Toggle list view"
+      aria-pressed={ !value }
+      variant="scan_control"
       onClick={ onClick }
       selected={ !value }
       loadingSkeleton={ loading }

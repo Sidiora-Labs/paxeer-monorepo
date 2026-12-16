@@ -6,6 +6,7 @@ import { IconButton } from 'toolkit/chakra/icon-button';
 import { PopoverBody, PopoverContent, PopoverRoot, PopoverTrigger } from 'toolkit/chakra/popover';
 import IconSvg from 'ui/shared/IconSvg';
 
+import { ScanCardContext } from './context';
 import ScanPagination, { type ScanPaginationProps } from './ScanPagination';
 import ScanShowRows, { type ScanShowRowsProps } from './ScanShowRows';
 import ScanTableCard from './ScanTableCard';
@@ -37,14 +38,16 @@ export default function TableCard({ summary, note, actions, pagination, pageSize
   );
 
   return (
-    <ScanTableCard
-      title={ summary }
-      note={ note }
-      actions={ controls }
-      pagination={ pagination && <ScanPagination { ...pagination }/> }
-      showRows={ pageSize && <ScanShowRows label="Show:" suffix="Records" { ...pageSize }/> }
-    >
-      { children }
-    </ScanTableCard>
+    <ScanCardContext.Provider value>
+      <ScanTableCard
+        title={ summary }
+        note={ note }
+        actions={ controls }
+        pagination={ pagination && <ScanPagination { ...pagination }/> }
+        showRows={ pageSize && <ScanShowRows label="Show:" suffix="Records" { ...pageSize }/> }
+      >
+        { children }
+      </ScanTableCard>
+    </ScanCardContext.Provider>
   );
 }

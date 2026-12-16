@@ -1,13 +1,21 @@
-import { chakra } from '@chakra-ui/react';
+import { Box, chakra } from '@chakra-ui/react';
 import React from 'react';
 
-import { Alert } from 'toolkit/chakra/alert';
+import IconSvg from './IconSvg';
+import { cardSurface, ScanCardContext } from './scan/context';
+import EmptyState from './scan/EmptyState';
 
 const DataFetchAlert = ({ className }: { className?: string }) => {
+  const nested = React.useContext(ScanCardContext);
+
   return (
-    <Alert status="warning" width="fit-content" className={ className }>
-      Something went wrong. Try refreshing the page or come back later.
-    </Alert>
+    <Box role="alert" className={ className } { ...(!nested && cardSurface) }>
+      <EmptyState
+        icon={ <IconSvg name="status/error" color="negative" boxSize={ 7 }/> }
+        title="Something went wrong."
+        description="Try refreshing the page or come back later."
+      />
+    </Box>
   );
 };
 

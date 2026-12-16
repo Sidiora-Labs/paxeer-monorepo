@@ -69,7 +69,7 @@ beforeEach(() => {
   });
 });
 
-function entityHeaderRendersKindTitleIdentifierAndTags() {
+test('entityHeaderRendersKindTitleIdentifierAndTags', function entityHeaderRendersKindTitleIdentifierAndTags() {
   const { container, getByRole } = render(
     <PageTitle kind="transaction" title="Transaction 42" identifier={ transaction.hash } tags={ <><Tag>Success</Tag><Tag>Transfer</Tag></> }/>,
   );
@@ -82,9 +82,9 @@ function entityHeaderRendersKindTitleIdentifierAndTags() {
   const tags = container.querySelector('[data-entity-tags]') as HTMLElement;
   expect(tags.textContent).toBe('SuccessTransfer');
   expect(identifier.compareDocumentPosition(tags) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-}
+});
 
-function sectionGroupRendersLabelRowsAndResponsiveGrid() {
+test('sectionGroupRendersLabelRowsAndResponsiveGrid', function sectionGroupRendersLabelRowsAndResponsiveGrid() {
   const { container, getByRole } = render(
     <DetailedInfo.Group label="SUMMARY">
       <DetailedInfo.ItemLabel hint="The value sent by this transaction">Value</DetailedInfo.ItemLabel>
@@ -98,12 +98,12 @@ function sectionGroupRendersLabelRowsAndResponsiveGrid() {
   expect(Array.from(container.querySelectorAll('[data-detailed-info-value]')).map((row) => row.textContent)).toEqual([ '2 ETH', '0.001 ETH' ]);
   expect(container.querySelector('[data-detailed-info-label] svg')).not.toBeNull();
   const styles = Array.from(document.styleSheets).flatMap((sheet) => Array.from(sheet.cssRules).map((rule) => rule.cssText)).join('\n');
-  expect(styles).toContain('calc(var(--chakra-spacing-40) + var(--chakra-spacing-15)) minmax(0, 1fr)');
+  expect(styles).toContain('336px minmax(0, 1fr)');
   expect(styles).toContain('minmax(0, 1fr)');
   expect(styles).toContain('--chakra-colors-hairline');
-}
+});
 
-async function addressPageRendersEntityTabSetAndOverview() {
+test('addressPageRendersEntityTabSetAndOverview', async function addressPageRendersEntityTabSetAndOverview() {
   const { container } = render(<Address/>);
   await waitFor(() => expect(container.querySelector('[data-entity-kind-label]')?.textContent).toBe('CONTRACT'), { timeout: 15_000 });
   const tabs = container.querySelector('[data-entity-tabs]') as HTMLElement;
@@ -125,9 +125,9 @@ async function addressPageRendersEntityTabSetAndOverview() {
   await waitFor(() => expect(routerSpy.push).toHaveBeenCalledWith(
     { pathname: '/address/[hash]', query: { hash: addressMock.hash, tab: 'history' } }, undefined, { shallow: true },
   ), { timeout: 15_000 });
-}
+});
 
-async function addressLegacyTabIdsRemainReachable() {
+test('addressLegacyTabIdsRemainReachable', async function addressLegacyTabIdsRemainReachable() {
   const { container, rerender } = render(<Address/>);
   await waitFor(() => expect(container.querySelector('[data-entity-kind-label]')?.textContent).toBe('CONTRACT'), { timeout: 15_000 });
   const cases = [
@@ -159,9 +159,9 @@ async function addressLegacyTabIdsRemainReachable() {
   expect(paths.some((path) => path.includes('/internal-transactions'))).toBe(true);
   expect(paths.some((path) => path.includes('/nft'))).toBe(true);
   expect(paths.some((path) => path.includes('/logs'))).toBe(true);
-}
+});
 
-async function tokenMarketsShowDashesForMissingApiFields() {
+test('tokenMarketsShowDashesForMissingApiFields', async function tokenMarketsShowDashesForMissingApiFields() {
   routerState.pathname = '/token/[hash]';
   routerState.query = { hash: tokenInfo.address_hash };
   const { container } = render(<Token/>);
@@ -172,9 +172,9 @@ async function tokenMarketsShowDashesForMissingApiFields() {
   const topTabs = container.querySelector('[role="tablist"]') as HTMLElement;
   expect(Array.from(topTabs.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent)).toEqual([ 'Markets', 'History', 'Holders', 'Metadata' ]);
   expect(container.querySelector('[data-token-markets] svg')).toBeNull();
-}
+});
 
-async function tokenMarketsKeepSuppliedFieldsAndZeroValues() {
+test('tokenMarketsKeepSuppliedFieldsAndZeroValues', async function tokenMarketsKeepSuppliedFieldsAndZeroValues() {
   marketToken = { ...tokenInfo, exchange_rate: '0', circulating_market_cap: '0', volume_24h: '1234.56', holders_count: '0' };
   routerState.pathname = '/token/[hash]';
   routerState.query = { hash: tokenInfo.address_hash };
@@ -184,9 +184,9 @@ async function tokenMarketsKeepSuppliedFieldsAndZeroValues() {
       .toEqual([ '$0', '$0', '$1,234.56', '0' ]);
   }, { timeout: 15_000 });
   expect(container.textContent).not.toContain('Onchain market cap');
-}
+});
 
-async function transactionOverviewRendersAllLabelledGroups() {
+test('transactionOverviewRendersAllLabelledGroups', async function transactionOverviewRendersAllLabelledGroups() {
   routerState.pathname = '/tx/[hash]';
   routerState.query = { hash: transaction.hash };
   const { container } = render(<Transaction/>);
@@ -196,9 +196,9 @@ async function transactionOverviewRendersAllLabelledGroups() {
   const tabs = container.querySelector('[role="tablist"]') as HTMLElement;
   expect(Array.from(tabs.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent))
     .toEqual([ 'Overview', 'Token transfers', 'Internal', 'Logs', 'State', 'Raw' ]);
-}
+});
 
-async function blockDetailsRemainReachableThroughExistingIndexRoute() {
+test('blockDetailsRemainReachableThroughExistingIndexRoute', async function blockDetailsRemainReachableThroughExistingIndexRoute() {
   routerState.pathname = '/block/[height_or_hash]';
   routerState.query = { height_or_hash: String(block.height), tab: 'index' };
   const { container } = render(<Block/>);
@@ -207,9 +207,9 @@ async function blockDetailsRemainReachableThroughExistingIndexRoute() {
   expect(container.querySelector('[data-entity-kind-label]')?.textContent).toBe('BLOCK');
   expect(container.querySelector('[data-section-group="BLOCK INFO"]')?.textContent).toContain('Parent hash');
   expect(container.querySelector('[data-tab="index"]')?.getAttribute('aria-selected')).toBe('true');
-}
+});
 
-function entityColoursResolveInBothModes() {
+test('entityColoursResolveInBothModes', function entityColoursResolveInBothModes() {
   function atPath(source: unknown, path: string): unknown {
     return path.split('.').reduce<unknown>((node, part) => (
       typeof node === 'object' && node !== null ? (node as Record<string, unknown>)[part] : undefined
@@ -233,14 +233,4 @@ function entityColoursResolveInBothModes() {
       expect(resolve(`colors.${ role }`, mode)).toMatch(/^(#[\da-f]{3,8}|rgba?\([\d\s.,%]+\))$/i);
     }
   }
-}
-
-test(entityHeaderRendersKindTitleIdentifierAndTags.name, entityHeaderRendersKindTitleIdentifierAndTags);
-test(sectionGroupRendersLabelRowsAndResponsiveGrid.name, sectionGroupRendersLabelRowsAndResponsiveGrid);
-test(addressPageRendersEntityTabSetAndOverview.name, addressPageRendersEntityTabSetAndOverview);
-test(addressLegacyTabIdsRemainReachable.name, addressLegacyTabIdsRemainReachable);
-test(tokenMarketsShowDashesForMissingApiFields.name, tokenMarketsShowDashesForMissingApiFields);
-test(tokenMarketsKeepSuppliedFieldsAndZeroValues.name, tokenMarketsKeepSuppliedFieldsAndZeroValues);
-test(transactionOverviewRendersAllLabelledGroups.name, transactionOverviewRendersAllLabelledGroups);
-test(blockDetailsRemainReachableThroughExistingIndexRoute.name, blockDetailsRemainReachableThroughExistingIndexRoute);
-test(entityColoursResolveInBothModes.name, entityColoursResolveInBothModes);
+});

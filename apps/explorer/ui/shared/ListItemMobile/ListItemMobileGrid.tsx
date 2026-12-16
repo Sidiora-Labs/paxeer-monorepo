@@ -12,6 +12,7 @@ interface ContainerProps {
 const Container = chakra(({ animation, children, className }: ContainerProps) => {
   return (
     <Grid
+      data-list-item-mobile
       w="100%"
       animation={ animation }
       rowGap={ 2 }
@@ -21,11 +22,8 @@ const Container = chakra(({ animation, children, className }: ContainerProps) =>
       paddingY={ 4 }
       borderColor="border.divider"
       borderTopWidth="1px"
-      _last={{
-        borderBottomWidth: '1px',
-      }}
       className={ className }
-      textStyle="sm"
+      fontSize="14.5px"
     >
       { children }
     </Grid>
@@ -44,6 +42,7 @@ const Label = chakra(({ children, className, isLoading }: LabelProps) => {
       className={ className }
       loading={ isLoading }
       fontWeight="medium"
+      color="text.muted"
       my={ 1.25 }
       justifySelf="start"
     >

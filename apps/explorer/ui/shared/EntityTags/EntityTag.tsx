@@ -41,7 +41,7 @@ const EntityTag = ({ data, addressHash, isLoading, noLink, noColors, ...rest }: 
   }, [ linkParams?.href, data.slug ]);
 
   if (isLoading) {
-    return <Skeleton loading borderRadius="sm" w="100px" h="24px"/>;
+    return <Skeleton loading borderRadius="pill" w="100px" h="24px"/>;
   }
 
   const text = (() => {
@@ -63,6 +63,10 @@ const EntityTag = ({ data, addressHash, isLoading, noLink, noColors, ...rest }: 
         { ...rest }
       >
         <Tag
+          borderRadius="pill"
+          borderWidth="1px"
+          borderColor="hairline"
+          fontSize="12px"
           bg={ !noColors ? data.meta?.bgColor : undefined }
           color={ !noColors ? data.meta?.textColor : undefined }
           startElement={ <EntityTagIcon data={ data } noColors={ noColors }/> }

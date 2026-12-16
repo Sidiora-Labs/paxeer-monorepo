@@ -12,6 +12,7 @@ import { Button } from 'toolkit/chakra/button';
 import { Link } from 'toolkit/chakra/link';
 
 import AdBanner from '../ad/AdBanner';
+import { cardSurface, ScanCardContext } from '../scan/context';
 import AppErrorIcon from './AppErrorIcon';
 import AppErrorTitle from './AppErrorTitle';
 import AppErrorBlockConsensus from './custom/AppErrorBlockConsensus';
@@ -43,6 +44,7 @@ const ERROR_TEXTS: Record<string, { title: string; text: string }> = {
 };
 
 const AppError = ({ error, className }: Props) => {
+  const nested = React.useContext(ScanCardContext);
   const content = (() => {
     const resourceErrorPayload = getResourceErrorPayload(error);
     const cause = getErrorCause(error);
@@ -98,7 +100,7 @@ const AppError = ({ error, className }: Props) => {
               display="inline-flex"
               mt={ 8 }
               size="md"
-              variant="outline"
+              variant="scan_control"
             >
               <Link href={ route({ pathname: '/' }) } variant="plain">
                 Back to home
@@ -112,7 +114,7 @@ const AppError = ({ error, className }: Props) => {
   })();
 
   return (
-    <Box className={ className } mt={{ base: 'calc(var(--chakra-spacing-12) + var(--chakra-spacing-1))', lg: 'calc(var(--chakra-spacing-24) + var(--chakra-spacing-2))' }} maxW="var(--chakra-spacing-200)">
+    <Box className={ className } { ...(!nested && { ...cardSurface, p: 4 }) } role="alert" minW={ 0 } textAlign="center" fontSize="14.5px">
       { content }
     </Box>
   );

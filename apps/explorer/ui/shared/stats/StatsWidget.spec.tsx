@@ -16,7 +16,7 @@ test('sizes counts to the tile without growing the text', function sizesCountsTo
 
   expect(value.textContent).toBe('1,234,567,890');
   expect(window.getComputedStyle(value.parentElement!.parentElement!).containerType).toBe('inline-size');
-  expect(style.fontSize).toBe('var(--chakra-font-sizes-body)');
+  expect(style.fontSize).toBe('18px');
   expect(style.maxWidth).toBe('100%');
   expect(style.minWidth).toBe('0');
   expect(style.whiteSpace).toBe('pre-wrap');
@@ -37,7 +37,7 @@ test('keeps complete counts and separator nodes at the least step', function kee
     .toEqual(Array.from({ length: 9 }, () => 'inline'));
   expect(window.getComputedStyle(value).overflowWrap).toBe('anywhere');
   expect(window.getComputedStyle(value).fontSize)
-    .toBe('var(--chakra-font-sizes-body)');
+    .toBe('18px');
 });
 
 test('selects the largest fitting token for ten and thirteen characters', function selectsTheLargestFittingToken(): void {
@@ -92,8 +92,8 @@ test('preserves the label difference and period styles', function preservesTheLa
   const difference = Array.from(value.querySelectorAll('p')).find(element => element.textContent === '+4')!;
 
   expect(label.textContent).toBe('Total blocks');
-  expect(window.getComputedStyle(label.parentElement!).fontSize).toBe('0.6875rem');
-  expect(window.getComputedStyle(value).fontSize).toBe('1.5rem');
+  expect(window.getComputedStyle(label.parentElement!).fontSize).toBe('12px');
+  expect(window.getComputedStyle(value).fontSize).toBe('18px');
   expect(window.getComputedStyle(difference).fontSize).toBe('0.8125rem');
   expect(value.textContent).toBe('30,215,608+4(24h)(24h)');
 });

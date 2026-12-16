@@ -13,6 +13,8 @@ export function entityTabGroup(id: string, title: string, tabs: Array<TabItemReg
     id,
     title,
     subTabs: getEntityTabIds(tabs),
-    component: tabs.length ? <RoutedTabs tabs={ tabs } displayMode="entity"/> : <p>No additional sections are available for this entity.</p>,
+    component: tabs.length ? (
+      <RoutedTabs tabs={ tabs } displayMode="entity" variant="pill" size="sm"/>
+    ) : <p>No additional sections are available for this entity.</p>,
   };
 }
