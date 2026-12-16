@@ -25,7 +25,13 @@ const NetworkMenu = () => {
     >
       <PopoverTrigger>
         <IconButton { ...utilityControl } aria-label="Network menu">
-          <Image src={ src } alt="" boxSize={ 5 } fallback={ <IconSvg name="networks" boxSize={ 5 }/> }/>
+          <Image
+            src={ src }
+            alt=""
+            boxSize={ 5 }
+            filter={{ _light: icon.dark ? undefined : 'brightness(0)' }}
+            fallback={ <IconSvg name="networks" boxSize={ 5 }/> }
+          />
         </IconButton>
       </PopoverTrigger>
       <NetworkMenuContent items={ menu.data } tabs={ menu.availableTabs }/>
