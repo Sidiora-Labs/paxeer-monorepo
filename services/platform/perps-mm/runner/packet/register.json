@@ -1,0 +1,473 @@
+{
+  "Sender": {
+    "Head": 400000000,
+    "Decision": 100000000,
+    "Drain": 6000000000,
+    "Ack": 1200000000,
+    "TTL": 30000000000,
+    "Renew": 10000000000,
+    "MarketCap": 8,
+    "AccountCap": 60,
+    "AckBlocks": 2,
+    "Window": 1,
+    "VerifiedWidth": 1,
+    "Account": {
+      "Mixed": 60000,
+      "Cancel": 2500,
+      "Churn": 0,
+      "Tail": 800000000,
+      "Burst": 13
+    },
+    "Markets": {
+      "0": {
+        "Mixed": 8000,
+        "Cancel": 2500,
+        "Churn": 0,
+        "Tail": 800000000,
+        "Burst": 13
+      }
+    }
+  },
+  "Quote": {
+    "Market": 0,
+    "Tier": "M",
+    "Calendar": "continuous",
+    "Wire": {
+      "Symbol": "BTC",
+      "SizeDecimals": 5,
+      "PriceDecimals": 1
+    },
+    "MinUSD": 10,
+    "MaxUSD": 300000000,
+    "MarketMaxUSD": 30000000,
+    "Reference": {
+      "Symbol": "BTC",
+      "MinChecks": 1,
+      "MinSources": 1,
+      "AggregateAge": {
+        "Warn": 1500,
+        "Trip": 2500
+      },
+      "CheckAge": {
+        "Warn": 800,
+        "Trip": 1600
+      },
+      "Basis": {
+        "Warn": 10,
+        "Trip": 20
+      },
+      "Spread": {
+        "Warn": 3,
+        "Trip": 5
+      },
+      "ClockMS": 100,
+      "AlignMS": 1000,
+      "VenueCutoffMS": 15000,
+      "ShortMS": 60000,
+      "LongMS": 900000,
+      "FastMS": 10000,
+      "SlowMS": 120000,
+      "FloorDays": 30,
+      "Percentile": 25,
+      "BaselineDays": 7,
+      "Coverage": 0.8,
+      "Multiple": 3,
+      "Updates": 10,
+      "Ratio": [
+        1.5,
+        2.5,
+        4
+      ],
+      "Jump": [
+        3,
+        5,
+        8
+      ],
+      "Release": 0.8,
+      "DwellMS": [
+        30000,
+        120000,
+        300000
+      ],
+      "ReduceMS": 900000,
+      "PullMS": 120000,
+      "ResumeMS": 300000
+    },
+    "Fixed": {
+      "Decimals": 18,
+      "Limit": 0,
+      "PostOnly": 3,
+      "ExitIOC": 1,
+      "Leverage": 1,
+      "UnitUSD": 100000,
+      "MaxUnits": 10,
+      "Overlap": 1,
+      "Heights": 1,
+      "ExitReduceOnly": true,
+      "DailyUTC": true,
+      "NearestRank": true,
+      "MedianMiddleMean": true,
+      "RefitRequired": true,
+      "PositiveIncrement": true,
+      "Tau0Sec": 30,
+      "LagSec": 2,
+      "FeatureCap": 3,
+      "TargetSec": 2,
+      "TrainDays": 30,
+      "EvaluationDays": 7,
+      "ValidationPct": 95,
+      "ExitPercentile": 90,
+      "TightenPct": 10,
+      "CleanHours": 48
+    },
+    "Grid": [
+      9,
+      20,
+      40,
+      85,
+      170
+    ],
+    "Clip": [
+      100,
+      100,
+      100,
+      100,
+      100
+    ],
+    "Scale": 1,
+    "Stage": 1,
+    "StageWidth": 0,
+    "PilotBP": 50,
+    "Radius": 200,
+    "Prefix": 1,
+    "Pilot": false,
+    "HoldOnly": false,
+    "RiskUSD": 1200,
+    "OIUSD": 250000,
+    "DepthUSD": 1250000,
+    "ExitBP": 25,
+    "OrderBudget": {
+      "Normal": 10,
+      "Extra": 1,
+      "IMUSD": 1150
+    },
+    "Transport": {
+      "HeadMS": 400,
+      "DecisionMS": 100,
+      "DrainMS": 6000,
+      "AckBlocks": 2,
+      "AckMS": 1200,
+      "MarketRate": 8,
+      "AccountRate": 60
+    },
+    "Levels": [
+      5,
+      4,
+      2,
+      0
+    ],
+    "Mult": [
+      1,
+      1.4,
+      2,
+      0
+    ],
+    "Size": [
+      1,
+      0.65,
+      0.25,
+      0
+    ],
+    "LeanCap": [
+      0.25,
+      0.125,
+      0,
+      0
+    ],
+    "WidthGuard": {
+      "Warn": 25,
+      "Trip": 50
+    },
+    "MakerBP": 1.5,
+    "ExitFeeBP": 4.5,
+    "Confidence": 0.95,
+    "DelayPercentile": 0.99,
+    "SigmaGuard": 2,
+    "BufferBP": 1,
+    "UpdateLead": 1,
+    "UpdateDelay": 2,
+    "UpdateSize": 0.5,
+    "Skew": 0.5,
+    "SkewCap": 0.75,
+    "Lean": false,
+    "LeanError": 1.96,
+    "Gain": 0.5,
+    "LeanRisk": [
+      0.2,
+      0.5,
+      0.02
+    ],
+    "Move": [
+      0.35,
+      0.25,
+      0.15
+    ],
+    "QueueSec": 30,
+    "TTL": 30,
+    "Renew": 10,
+    "Fund": 60,
+    "QueueMinUSD": 0,
+    "Depletion": 0.5,
+    "FundSize": 0.5,
+    "Draws": 1000,
+    "Seed": 0
+  },
+  "Risk": {
+    "Stages": [
+      2500,
+      5000,
+      10000
+    ],
+    "Tier": [
+      0,
+      0,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      4,
+      4,
+      1,
+      1,
+      3,
+      3,
+      1
+    ],
+    "Budget": [
+      {
+        "H": 1200,
+        "OI": 250000,
+        "Depth": 1250000,
+        "OrderIM": 1150,
+        "ExitBP": 25,
+        "Slots": 10,
+        "Overlap": 1,
+        "Clips": [
+          100,
+          100,
+          100,
+          100,
+          100
+        ],
+        "GapBP": 1000
+      },
+      {
+        "H": 500,
+        "OI": 80000,
+        "Depth": 400000,
+        "OrderIM": 475,
+        "ExitBP": 50,
+        "Slots": 8,
+        "Overlap": 1,
+        "Clips": [
+          50,
+          50,
+          50,
+          50,
+          0
+        ],
+        "GapBP": 2000
+      },
+      {
+        "H": 400,
+        "OI": 60000,
+        "Depth": 300000,
+        "OrderIM": 375,
+        "ExitBP": 50,
+        "Slots": 8,
+        "Overlap": 1,
+        "Clips": [
+          30,
+          30,
+          40,
+          50,
+          0
+        ],
+        "GapBP": 2000
+      },
+      {
+        "H": 45,
+        "OI": 20000,
+        "Depth": 100000,
+        "OrderIM": 65,
+        "ExitBP": 100,
+        "Slots": 2,
+        "Overlap": 1,
+        "Clips": [
+          20,
+          0,
+          0,
+          0,
+          0
+        ],
+        "GapBP": 40000
+      },
+      {
+        "H": 0,
+        "OI": 0,
+        "Depth": 0,
+        "OrderIM": 0,
+        "ExitBP": 0,
+        "Slots": 0,
+        "Overlap": 0,
+        "Clips": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "GapBP": 0
+      }
+    ],
+    "Limits": {
+      "Inventory": [
+        2000,
+        6000,
+        8000,
+        10000
+      ],
+      "MarketLoss": {
+        "Warn": 10,
+        "Hard": 20
+      },
+      "GroupGross": {
+        "Warn": 900,
+        "Hard": 1200
+      },
+      "GroupFactor": {
+        "Warn": 600,
+        "Hard": 800
+      },
+      "Gross": {
+        "Warn": 2250,
+        "Hard": 3000
+      },
+      "Net": {
+        "Warn": 900,
+        "Hard": 1200
+      },
+      "MM": {
+        "Warn": 3500,
+        "Hard": 5000
+      },
+      "Distance": {
+        "Warn": 2000,
+        "Hard": 1000
+      },
+      "Daily": {
+        "Warn": 50,
+        "Hard": 100
+      },
+      "Total": {
+        "Warn": 100,
+        "Hard": 200
+      },
+      "Discount": {
+        "Warn": 100,
+        "Hard": 200
+      },
+      "OI": {
+        "Warn": 8000,
+        "Hard": 10000
+      },
+      "IM": [
+        2500,
+        3500,
+        4000
+      ],
+      "GroupLoss": 75,
+      "OIGrowth": 1000
+    },
+    "Unit": 100000,
+    "MaxUnits": 10,
+    "Haircut": 500,
+    "Delay": 300,
+    "Common": 800,
+    "Single": 1000,
+    "Factor": 1000,
+    "Residual": 100,
+    "Independent": 300,
+    "Funding": 400,
+    "Friction": 50,
+    "Impairment": 1000,
+    "SevereMajor": 2000,
+    "Hours": 24,
+    "HoldMax": 25,
+    "DepthBP": 500,
+    "OIDepthBP": 2000,
+    "OIShareBP": 2000,
+    "MinHorizonMS": 30000,
+    "ReviewMS": 900000,
+    "ResumeMS": 300000,
+    "ResetMS": 600000,
+    "WindowMS": 2000,
+    "FailureMS": 60000,
+    "AckMS": 1200,
+    "AckBlocks": 2,
+    "Episodes": {
+      "Warn": 3,
+      "Hard": 5
+    },
+    "FillBP": {
+      "Warn": 2500,
+      "Hard": 5000
+    },
+    "Failures": 3,
+    "Consecutive": 2,
+    "Ordinary": 136,
+    "Exits": 32,
+    "Spare": 32,
+    "RecoveryBP": 8000,
+    "RestartBP": 2500,
+    "ShrinkBP": 5000,
+    "CorrelationBP": 7000,
+    "DiagonalBP": 3000,
+    "HistoryMinutes": 10080,
+    "RadiusBP": 200,
+    "RenewMS": 10000,
+    "TTLMS": 30000
+  },
+  "ObservationMS": 10,
+  "ComputeMS": 10,
+  "InclusionExtra": 0,
+  "Capital": 100000,
+  "Depth": 2000000,
+  "Exit": 100000,
+  "ExitBudget": 100,
+  "GasUSD": 1,
+  "GasReserveWei": 1000000000,
+  "Gas": 300000,
+  "Wei": 2,
+  "EntryPPM": 150,
+  "ExitPPM": 450,
+  "HorizonMS": 30000,
+  "Slots": 1000,
+  "Floor": 0.00001,
+  "Baseline": 0.0001,
+  "DelaySec": 0.4,
+  "ExitSec": 20,
+  "SpreadBP": 1,
+  "Costs": {
+    "Spread": 0.25,
+    "Impact": 0.25,
+    "Gas": 0.1,
+    "Carry": 0.1,
+    "Adverse": 0.25
+  }
+}

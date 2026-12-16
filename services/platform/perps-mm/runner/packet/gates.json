@@ -1,0 +1,249 @@
+{
+  "Gates": [
+    {
+      "Name": "burst offline joins, dry equality and equity",
+      "Verdict": "PASS",
+      "File": "burst.json",
+      "Reason": "24 frames, 3 matched attempts, 1 fills, residue 0",
+      "SHA256": "66a667d2da9a1d03b688301130a6963e7e4d46bf428abbf94125fb4b4b9a37d1"
+    },
+    {
+      "Name": "calm offline joins, dry equality and equity",
+      "Verdict": "PASS",
+      "File": "calm.json",
+      "Reason": "6001 frames, 2 matched attempts, 0 fills, residue 0",
+      "SHA256": "90b0acba9589aa77170d22d308887cf53868d468eb6a19f708de7ba7f860d9ea"
+    },
+    {
+      "Name": "jump offline joins, dry equality and equity",
+      "Verdict": "PASS",
+      "File": "jump.json",
+      "Reason": "6001 frames, 2 matched attempts, 0 fills, residue 0",
+      "SHA256": "257bc09e894b7493bedbd794de74a224a5e3772b4b0cd55e910d41d88516c2b1"
+    },
+    {
+      "Name": "daily owner report",
+      "Verdict": "PASS",
+      "File": "owner.md",
+      "Reason": "controls.Page from the calm watchdog journal",
+      "SHA256": "e2bdc75eb893b47c2cee3fd0d9c53fb5fdb70b1ca7fa4eb0d41652320df3c521"
+    },
+    {
+      "Name": "source inventory",
+      "Verdict": "PASS",
+      "File": "versions.json",
+      "Reason": "content-addressed local modules",
+      "SHA256": "e6b9731473e15e14017a024d9b5d828514cd852150e8a79308a1827182ee116d"
+    },
+    {
+      "Name": "register",
+      "Verdict": "PASS",
+      "File": "register.json",
+      "Reason": "offline defaults",
+      "SHA256": "a3708e494fbbf49b86ab12bf501b5771a78d069a1a2d96b18ea90223af167851"
+    },
+    {
+      "Name": "TestOpen",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestReturn",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestUnprovenReturn",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestStale",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestHeld",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestLostReceipt",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestRewind",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestWrite",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestWatch",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestRestart",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestEpoch",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestClock",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestBound",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestTiming",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestTransferFailure",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestMissingEvidence",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "TestDayJoin",
+      "Verdict": "PASS",
+      "File": "tests.txt",
+      "Reason": "runner test result",
+      "SHA256": "37cbe146ea46544f1a52b0c5de10f6ed2b8efdb06213ea44267ccaeaccf9c40c"
+    },
+    {
+      "Name": "Simulator correctness",
+      "Verdict": "FAIL",
+      "File": "unproven.md",
+      "Reason": "Complete synthetic tapes only. Full 9.1 keeper edge matrix, historical parity, unsafe admissions and liquidation-free stresses remain unproven.",
+      "SHA256": "d0a3ab3de1b14fd37060540dd9b99b5e3bf9f86ec6ab5c66af964ed17a6631f8"
+    },
+    {
+      "Name": "Chronology and queues",
+      "Verdict": "FAIL",
+      "File": "unproven.md",
+      "Reason": "Missing warm-up plus 30/7/14 chronological days, queue bounds and 1/3/10 block latency comparisons with synchronized responsive flow.",
+      "SHA256": "d0a3ab3de1b14fd37060540dd9b99b5e3bf9f86ec6ab5c66af964ed17a6631f8"
+    },
+    {
+      "Name": "Stress",
+      "Verdict": "FAIL",
+      "File": "unproven.md",
+      "Reason": "Missing 1,000 paths per family, worst loss, worst percentile mean, stop overshoot and terminal exit.",
+      "SHA256": "d0a3ab3de1b14fd37060540dd9b99b5e3bf9f86ec6ab5c66af964ed17a6631f8"
+    },
+    {
+      "Name": "Service and execution",
+      "Verdict": "FAIL",
+      "File": "unproven.md",
+      "Reason": "Sparse days miss 99% presence. Need 90% band, 80% time at 90% depth, incumbent parity, p99 cancels within two blocks and 1200 ms, drain within 6 s and measured capacity.",
+      "SHA256": "d0a3ab3de1b14fd37060540dd9b99b5e3bf9f86ec6ab5c66af964ed17a6631f8"
+    },
+    {
+      "Name": "Quality windows",
+      "Verdict": "FAIL",
+      "File": "unproven.md",
+      "Reason": "No consecutive clean 15-minute windows at target. Roll back after two failures and pull immediately on safety failure.",
+      "SHA256": "d0a3ab3de1b14fd37060540dd9b99b5e3bf9f86ec6ab5c66af964ed17a6631f8"
+    },
+    {
+      "Name": "Economics",
+      "Verdict": "FAIL",
+      "File": "unproven.md",
+      "Reason": "Missing 200 episodes per side, calibrated 95% fill and markout intervals and positive paired lower bound net of unwind versus incumbent under central and adverse queues.",
+      "SHA256": "d0a3ab3de1b14fd37060540dd9b99b5e3bf9f86ec6ab5c66af964ed17a6631f8"
+    },
+    {
+      "Name": "Cold evidence exception",
+      "Verdict": "FAIL",
+      "File": "unproven.md",
+      "Reason": "No verified same-path costs, peer bounds, funded hold or executable exit proof. No trial authority.",
+      "SHA256": "d0a3ab3de1b14fd37060540dd9b99b5e3bf9f86ec6ab5c66af964ed17a6631f8"
+    },
+    {
+      "Name": "Real-chain dry",
+      "Verdict": "FAIL",
+      "File": "unproven.md",
+      "Reason": "Need 14 additional days without signing, contiguous account and decision comparison, active and funding boundaries, session reopen where applicable, restore, failover, stop, veto and return.",
+      "SHA256": "d0a3ab3de1b14fd37060540dd9b99b5e3bf9f86ec6ab5c66af964ed17a6631f8"
+    },
+    {
+      "Name": "BTC minimum live",
+      "Verdict": "FAIL",
+      "File": "unproven.md",
+      "Reason": "Needs explicit owner approval, exclusive handoff and attended 15-minute reviews for two hours. Actual inclusion, nonce, fees, gas, funding, queue and removal are unknown.",
+      "SHA256": "d0a3ab3de1b14fd37060540dd9b99b5e3bf9f86ec6ab5c66af964ed17a6631f8"
+    },
+    {
+      "Name": "BTC scale",
+      "Verdict": "FAIL",
+      "File": "unproven.md",
+      "Reason": "Need 100 episodes with 25 per side, positive net 5/30-block markouts, then separately approved quarter, half and full with 24 clean hours each and 48 before tightening.",
+      "SHA256": "d0a3ab3de1b14fd37060540dd9b99b5e3bf9f86ec6ab5c66af964ed17a6631f8"
+    },
+    {
+      "Name": "Major tier",
+      "Verdict": "FAIL",
+      "File": "unproven.md",
+      "Reason": "Needs seven clean BTC days, ETH gates and seven joint days with combined stress and drain.",
+      "SHA256": "d0a3ab3de1b14fd37060540dd9b99b5e3bf9f86ec6ab5c66af964ed17a6631f8"
+    },
+    {
+      "Name": "Remaining eligible markets",
+      "Verdict": "FAIL",
+      "File": "unproven.md",
+      "Reason": "A then S then T require individual proof, 14 clean days per tier, session and hedge evidence. N off. Lean and hedge unapproved.",
+      "SHA256": "d0a3ab3de1b14fd37060540dd9b99b5e3bf9f86ec6ab5c66af964ed17a6631f8"
+    }
+  ]
+}

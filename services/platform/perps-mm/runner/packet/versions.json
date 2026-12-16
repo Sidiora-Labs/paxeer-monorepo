@@ -1,0 +1,52 @@
+[
+  {
+    "Module": "contract",
+    "Version": "ca6f764f471ef7f5150b34f998f22697e8d324a2 + local source",
+    "SHA256": "5c49a880bed4bde8ff22e4bf20293c6209b42a76a23e2cd6e1f0a5419e77acfb"
+  },
+  {
+    "Module": "reference",
+    "Version": "ca6f764f471ef7f5150b34f998f22697e8d324a2 + local source",
+    "SHA256": "d368185819a38c6614317ee60f185c89ec80998e1d28896294e4fde037cd8b0e"
+  },
+  {
+    "Module": "recorder",
+    "Version": "ca6f764f471ef7f5150b34f998f22697e8d324a2 + local source",
+    "SHA256": "ee937f4e706e1fd598758fc4eca7a1b083bba5d02c445ed4c90a75193e239d0c"
+  },
+  {
+    "Module": "sim",
+    "Version": "ca6f764f471ef7f5150b34f998f22697e8d324a2 + local source",
+    "SHA256": "b6fdc513fc0dd726d422fcc4455623905dd52db3892fdde45a0b08854e662381"
+  },
+  {
+    "Module": "risk",
+    "Version": "ca6f764f471ef7f5150b34f998f22697e8d324a2 + local source",
+    "SHA256": "f4db3de4ba62881a0275ebedd90ed1330884dd9b94fbb345d47e3da067257258"
+  },
+  {
+    "Module": "quote",
+    "Version": "ca6f764f471ef7f5150b34f998f22697e8d324a2 + local source",
+    "SHA256": "140af0c081dc898e13292069bd231325234e2ac3be8a139d0ee1c9b081dba31f"
+  },
+  {
+    "Module": "sender",
+    "Version": "ca6f764f471ef7f5150b34f998f22697e8d324a2 + local source",
+    "SHA256": "4f22c3d8361e48763f1dadba70c8d9add8b49772ff6561d26ee21af55a3cdbcf"
+  },
+  {
+    "Module": "replay",
+    "Version": "ca6f764f471ef7f5150b34f998f22697e8d324a2 + local source",
+    "SHA256": "ef8590c95583bcddf82ecdc40bff90dc0e5cfa08e636c27160a724756c82d4fb"
+  },
+  {
+    "Module": "controls",
+    "Version": "ca6f764f471ef7f5150b34f998f22697e8d324a2 + local source",
+    "SHA256": "1c1939c8ebb3196b00bbb73a73755ede742c7c43d705b70a41b45a18fae7e5d4"
+  },
+  {
+    "Module": "runner",
+    "Version": "ca6f764f471ef7f5150b34f998f22697e8d324a2 + local source",
+    "SHA256": "0ac21dbb44a562a9e328faa541ef22555f0f948959b34b845ac18cbc8c9675ea"
+  }
+]

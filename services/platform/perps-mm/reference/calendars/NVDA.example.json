@@ -1,0 +1,53 @@
+{
+  "Example": true,
+  "Verified": false,
+  "Symbol": "NVDA",
+  "Zone": "America/New_York",
+  "From": "2026-01-01",
+  "Through": "2026-12-31",
+  "Weekly": {
+    "Mon": [
+      {
+        "Start": "09:30",
+        "End": "16:00"
+      }
+    ],
+    "Tue": [
+      {
+        "Start": "09:30",
+        "End": "16:00"
+      }
+    ],
+    "Wed": [
+      {
+        "Start": "09:30",
+        "End": "16:00"
+      }
+    ],
+    "Thu": [
+      {
+        "Start": "09:30",
+        "End": "16:00"
+      }
+    ],
+    "Fri": [
+      {
+        "Start": "09:30",
+        "End": "16:00"
+      }
+    ]
+  },
+  "Holidays": [
+    "2026-01-01",
+    "2026-12-25"
+  ],
+  "Overrides": {
+    "2026-11-27": [
+      {
+        "Start": "09:30",
+        "End": "13:00"
+      }
+    ]
+  },
+  "Breaks": []
+}

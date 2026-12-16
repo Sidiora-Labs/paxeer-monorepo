@@ -1,0 +1,250 @@
+{
+  "Name": "burst",
+  "Scenario": "bc158729b3294f7511b4c6b11334dd5b4f651c3ef98dcb78a9d654b9f3c1ea30",
+  "Manifest": "",
+  "Unchanged": "",
+  "FrameJournal": "4cdf511fd676d84883c09553b541bb39d1ec550603e1021088e79252ceab8329",
+  "SenderJournal": "fc6f621c35ace064b17f0098c831df662631071ff9b43e6312590efbc049a64f",
+  "DryJournal": "4cdf511fd676d84883c09553b541bb39d1ec550603e1021088e79252ceab8329",
+  "Final": "1a89c834c9b2d58950d21615b0e6a18a85ae64446b36e78286ee15504b4d295e",
+  "Stop": "lost survivor filled",
+  "Recorded": 0,
+  "Decisions": 24,
+  "DryCompared": 3,
+  "External": 3,
+  "IncumbentFills": 0,
+  "IncumbentAttempts": 0,
+  "FirstMS": 400,
+  "BothMS": 800,
+  "ElapsedMS": 2542,
+  "Gaps": 9,
+  "Orders": [
+    {
+      "Decision": "1/1/7df88e0acc5620f830525b7c1fab5323af25a18fc5afb2771267339e793886f4",
+      "Frame": "7df88e0acc5620f830525b7c1fab5323af25a18fc5afb2771267339e793886f4",
+      "Reference": "135e581834b53639656fca926a7bedc42a99277e2bd493876aeca760e0d6b8e5",
+      "Veto": "4e4799e13b58812fd14b358d9d51671a1c7c1dd345977c5a9436bba7f7c3d4a3",
+      "Policy": "neutral",
+      "Stop": "",
+      "Nonce": 0,
+      "Request": {
+        "Method": "placeOrder",
+        "Market": 0,
+        "Buy": true,
+        "ReduceOnly": false,
+        "Level": 0,
+        "Base": "830000000000000",
+        "Limit": "59946000000000000000000",
+        "Deadline": 1800057630,
+        "Target": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "Gas": 300000,
+        "PriceWei": "2",
+        "Priority": 2,
+        "Due": 0,
+        "Loss": "49755180000000000000"
+      },
+      "Client": "0000000000000000b000000000000001",
+      "Order": "3",
+      "Hash": "cd2af438e947503a5c1d58b65d6e0408de6c9f7efc7f9a7e285f982124326b81",
+      "Included": "3e6eb62385fbdcd2224352ab6d1fca26217cbba9bf12d2c6a82f1c8ee3943101"
+    },
+    {
+      "Decision": "1/2/3e6eb62385fbdcd2224352ab6d1fca26217cbba9bf12d2c6a82f1c8ee3943101",
+      "Frame": "3e6eb62385fbdcd2224352ab6d1fca26217cbba9bf12d2c6a82f1c8ee3943101",
+      "Reference": "35a66553cb7680cd3f61a6b7f272e0f951efe18ca71564a36e0f3097223ea3d5",
+      "Veto": "d2152e8f63f56c7cb01dc1740964a721b167361173630cf33d3f6973ac02cba4",
+      "Policy": "neutral",
+      "Stop": "",
+      "Nonce": 1,
+      "Request": {
+        "Method": "placeOrder",
+        "Market": 0,
+        "Buy": false,
+        "ReduceOnly": false,
+        "Level": 0,
+        "Base": "830000000000000",
+        "Limit": "60054000000000000000000",
+        "Deadline": 1800057630,
+        "Target": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "Gas": 300000,
+        "PriceWei": "2",
+        "Priority": 2,
+        "Due": 0,
+        "Loss": "49844820000000000000"
+      },
+      "Client": "0000000000000000b100000000000002",
+      "Order": "4",
+      "Hash": "78b54d96c87a9cbc9376344601b3aba4310f8b22d4d77c197dab8c4840b839fb",
+      "Included": "912239e7b89d5963b9a1d4660953d9b7603a2c2393b1df8008f1812380e7cffb"
+    },
+    {
+      "Decision": "1/18/43ecc9e396e80f03bbf84ee8893f11f87373c8e50b20ee1d45041208fe78bce7",
+      "Frame": "43ecc9e396e80f03bbf84ee8893f11f87373c8e50b20ee1d45041208fe78bce7",
+      "Reference": "b316323565dcaf353dc9086603441631c420a1c324a519b441f1747cfa73f3d7",
+      "Veto": "2c900f4968a46e511f796a28d9679b7de9d407aaebff917ac0322844ca53dc81",
+      "Policy": "neutral",
+      "Stop": "lost survivor filled",
+      "Nonce": 2,
+      "Request": {
+        "Method": "cancelOrder",
+        "Market": 0,
+        "Buy": false,
+        "ReduceOnly": false,
+        "Level": 0,
+        "Base": "",
+        "Limit": "",
+        "Deadline": 0,
+        "Target": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          177,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2
+        ],
+        "Gas": 300000,
+        "PriceWei": "2",
+        "Priority": 0,
+        "Due": 1800057630,
+        "Loss": "49844820000000000000"
+      },
+      "Client": "0000000000000000b100000000000002",
+      "Order": "4",
+      "Hash": "cdb79e429752071d6853430268183faa4c086b6942598afccd0a2bc0da508870",
+      "Included": "c2ba5ac824dccd493a6f5dbff678e6d2d2dde05c6a4a2b1b3bde9b03486dce08"
+    }
+  ],
+  "FillOrders": {
+    "43ecc9e396e80f03bbf84ee8893f11f87373c8e50b20ee1d45041208fe78bce7/0/2": "3"
+  },
+  "Ledger": {
+    "Day": "2027-01-16",
+    "Opening": "1000000000000000000000000",
+    "Closing": "1000000037355000000000000",
+    "Start": {
+      "0": {
+        "Base": "0",
+        "Fair": "60000000000000000000000",
+        "Mark": "60000000000000000000000"
+      }
+    },
+    "End": {
+      "0": {
+        "Base": "830000000000000",
+        "Fair": "60000000000000000000000",
+        "Mark": "59999999672444813148245"
+      }
+    },
+    "Fills": [
+      {
+        "ID": "43ecc9e396e80f03bbf84ee8893f11f87373c8e50b20ee1d45041208fe78bce7/0/2",
+        "Episode": "5",
+        "MS": 1800057606800,
+        "Market": 0,
+        "Base": "830000000000000",
+        "Price": "59946000000000000000000",
+        "Fair": "60000000000000000000000",
+        "Fee": "7463277000000000"
+      }
+    ],
+    "Funding": "0",
+    "Gas": "1800000",
+    "Transfers": "0",
+    "Collateral": "0",
+    "Deficit": "0",
+    "Rounding": "-1451129194913",
+    "Hedge": "0",
+    "RoundingEvidence": "signed USDL floor per fee, variation and posted funding"
+  },
+  "Bridge": {
+    "Opening": "1000000000000000000000000",
+    "Closing": "1000000037355000000000000",
+    "Spread": "44820000000000000",
+    "Inventory": "0",
+    "Fees": "7463277000000000",
+    "Funding": "0",
+    "Gas": "1800000",
+    "Basis": "-271870805087",
+    "Transfers": "0",
+    "Collateral": "0",
+    "Deficit": "0",
+    "Rounding": "-1451129194913",
+    "Hedge": "0",
+    "Net": "37354999998200000",
+    "Residue": "0",
+    "Bound": "0",
+    "Markets": {
+      "0": {
+        "Fills": 1,
+        "Spread": "44820000000000000",
+        "Inventory": "0",
+        "Fees": "7463277000000000",
+        "Volume": "49755180000000000000",
+        "Basis": "-271870805086"
+      }
+    },
+    "Stop": false,
+    "Gap": ""
+  },
+  "Residual": {
+    "Head": "1a89c834c9b2d58950d21615b0e6a18a85ae64446b36e78286ee15504b4d295e",
+    "Next": "verified zero",
+    "Digest": "41f0a93716d8997c0840394bda6751273946c1c7cb40b882c38cece631499e4a",
+    "CancelID": "",
+    "Height": 24,
+    "TimeMS": 1800057609200,
+    "Count": 0,
+    "Pending": 0,
+    "Positions": {
+      "0": "830000000000000"
+    },
+    "Orders": null,
+    "Clear": true,
+    "Page": false
+  },
+  "Baseline": null
+}
