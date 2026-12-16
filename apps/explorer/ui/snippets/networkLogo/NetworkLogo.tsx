@@ -45,7 +45,7 @@ const NetworkLogo = ({ className }: Props) => {
         h="28px"
         w="144px"
         src={ logoSrc }
-        alt={ `${ config.chain.name } network logo` }
+        alt={ `${ config.chain.name } logo` }
         fallback={ <LogoFallback/> }
         filter={{ _dark: !config.UI.navigation.logo.dark ? INVERT_FILTER : undefined }}
         objectFit="contain"

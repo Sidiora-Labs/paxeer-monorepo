@@ -86,7 +86,13 @@ const Stats = () => {
   return (
     <Box data-stats-source={ hasStatsService ? 'stats' : 'explorer' }>
       <TitleRow kind="Charts &amp; stats" icon={ <IconSvg name="navigation/chain_stats" boxSize={ 6 }/> }/>
-      <Box data-stats-section={ STATS_OVERVIEW_SECTION.id } my={ 5 }>
+      <Box data-stats-section={ STATS_OVERVIEW_SECTION.id } my={ 5 }
+        css={{
+          '& [data-scan-stat] > dt': { height: 'auto' },
+          '& [data-scan-stat] [data-label]': { lineClamp: 'unset' },
+          '& [data-scan-stat] [data-value][data-loading]': { width: '75%', height: '24px' },
+        }}
+      >
         <chakra.h2 id={ getStatsSectionAnchorId(STATS_OVERVIEW_SECTION.id) } scrollMarginTop={ 24 } mb={ 3 }
           fontSize="15.5px" fontWeight="semibold">
           <chakra.span data-section-title>{ STATS_OVERVIEW_SECTION.title }</chakra.span>

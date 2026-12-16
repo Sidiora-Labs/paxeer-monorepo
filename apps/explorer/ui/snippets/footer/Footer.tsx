@@ -43,6 +43,10 @@ const getSocialIcon = (url: string): IconName | undefined => {
   return SOCIAL_ICONS.find((item) => item.hosts.includes(host))?.icon;
 };
 
+function shortVersion(version: string) {
+  return version.replace(/\b[0-9a-f]{8,64}\b/gi, (hash) => hash.slice(0, 7));
+}
+
 const Footer = () => {
 
   const { data: backendVersionData } = useApiQuery('general:config_backend_version', {
@@ -163,7 +167,6 @@ const Footer = () => {
         >
           <Flex
             data-label="footer-social"
-            css={{ '& a': { fontSize: { base: '0', lg: '13.5px' }, gap: { base: '0', lg: '2' } } }}
             alignItems="center"
             columnGap={ 4 }
             rowGap={ 2 }
@@ -237,9 +240,13 @@ const Footer = () => {
         >
           <Text fontSize="12.5px" color="text.secondary">Paxscan { copy } { (new Date()).getFullYear() }</Text>
           { renderRecaptcha() }
-          <Flex gap={ 3 } fontSize="12.5px" color="text.secondary" flexWrap="wrap" _empty={{ display: 'none' }}>
-            { backendVersionData?.backend_version && <Text>Backend { backendVersionData.backend_version }</Text> }
-            { config.UI.footer.frontendVersion && <Text>Frontend { config.UI.footer.frontendVersion }</Text> }
+          <Flex maxW="100%" justify="center" gap={ 3 } fontSize="12.5px" color="text.secondary" flexWrap="wrap" _empty={{ display: 'none' }}>
+            { backendVersionData?.backend_version && (
+              <Text title={ backendVersionData.backend_version }>Backend { shortVersion(backendVersionData.backend_version) }</Text>
+            ) }
+            { config.UI.footer.frontendVersion && (
+              <Text title={ config.UI.footer.frontendVersion }>Frontend { shortVersion(config.UI.footer.frontendVersion) }</Text>
+            ) }
           </Flex>
         </Flex>
       </Box>

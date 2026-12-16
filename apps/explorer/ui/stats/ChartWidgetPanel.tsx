@@ -137,7 +137,7 @@ const ChartWidgetPanel = ({
               css={{ '--touch-line-size': 'var(--chakra-line-heights-label)' }}
               textStyle="text.xs" fontWeight="medium" display="inline-flex" alignItems="center" columnGap={ 1 }>
               View
-              <IconSvg name="arrows/east-mini" boxSize={ 3 }/>
+              <IconSvg name="arrows/east-mini" boxSize={ 3 } transform="rotate(180deg)"/>
             </Link>
           ) }
         </Flex>

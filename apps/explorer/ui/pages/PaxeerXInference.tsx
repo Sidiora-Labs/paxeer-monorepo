@@ -3,7 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import React from 'react';
 
 import type { InferenceDeal, InferenceRoom, InferenceReceipt, InferenceMethod } from 'lib/api/services/general/paxeerXInference';
-import { inferenceQueryKey, isInferenceId, isInferenceInactive, paxeerXInference } from 'lib/api/services/general/paxeerXInference';
+import {
+  GENERAL_API_PAXEER_X_INFERENCE_RESOURCES,
+  inferenceQueryKey, isInferenceId, isInferenceInactive, parseInferencePayload, paxeerXInference,
+} from 'lib/api/services/general/paxeerXInference';
 import { Button } from 'toolkit/chakra/button';
 import { Input } from 'toolkit/chakra/input';
 import { TableBody, TableCell, TableColumnHeader, TableHeader, TableRoot, TableRow } from 'toolkit/chakra/table';
@@ -182,6 +185,21 @@ async function readActiveInference<M extends InferenceMethod>(method: M, id: str
   return result;
 }
 
+// The generic RPC helper discards the HTTP status. Only the rooms endpoint treats 404 as empty.
+async function readRooms({ signal }: { signal: AbortSignal }) {
+  const { path, rpcMethod } = GENERAL_API_PAXEER_X_INFERENCE_RESOURCES.paxeer_x_inference_rooms;
+  const response = await fetch(`/explorer${ path }`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    signal,
+    body: JSON.stringify({ method: rpcMethod, params: [] }),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Inference data is unavailable.');
+  return parseInferencePayload(rpcMethod, await response.json());
+}
+
 export default function PaxeerXInference() {
   const dealInputRef = React.useRef<HTMLInputElement>(null);
   const [ selectedRoom, setSelectedRoom ] = React.useState<string>();
@@ -190,7 +208,7 @@ export default function PaxeerXInference() {
   const [ inputError, setInputError ] = React.useState(false);
   const rooms = useQuery({
     queryKey: inferenceQueryKey('px_getInferenceRooms'),
-    queryFn: ({ signal }) => paxeerXInference('px_getInferenceRooms', undefined, signal),
+    queryFn: readRooms,
     enabled: (query) => !isInferenceInactive(query.state.data),
     staleTime: (query) => isInferenceInactive(query.state.data) ? Infinity : 15000,
     retry: false,
@@ -247,6 +265,7 @@ export default function PaxeerXInference() {
         <>
           { rooms.isPending && <Text role="status">Loading inference rooms…</Text> }
           { rooms.isError && <Text role="alert">Could not load inference rooms. Please try again.</Text> }
+          { rooms.data === null && !rooms.isError && <EmptyState description="No inference rooms on this network yet."/> }
           { rooms.data && !isInferenceInactive(rooms.data) && <InferenceRoomsTable rooms={ rooms.data } onSelect={ setSelectedRoom }/> }
           { roomId && room.isPending && <Text role="status">Loading room profile…</Text> }
           { roomId && room.isError && <Text role="alert">Could not load the room profile.</Text> }
@@ -257,7 +276,7 @@ export default function PaxeerXInference() {
             <Flex gap={ 3 } flexWrap="wrap">
               <Input ref={ dealInputRef } id="inference-deal" name="deal_id" value={ dealInput } onChange={ handleDealInput }
                 autoCorrect="off" autoCapitalize="none" spellCheck={ false } enterKeyHint="search"
-                placeholder="64 lowercase hexadecimal characters" fontFamily="mono" maxLength={ 64 }
+                fontFamily="mono" maxLength={ 64 }
                 aria-invalid={ inputError } aria-describedby={ inputError ? 'inference-deal-hint inference-deal-error' : 'inference-deal-hint' }
                 flex="1 1 var(--chakra-spacing-65)" minW={ 0 }/>
               <Button type="submit">Look up deal</Button>

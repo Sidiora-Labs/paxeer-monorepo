@@ -15,7 +15,7 @@ function chainMetadata(
 
 test('chainDirectoryMetadataIncludesNetwork', function chainDirectoryMetadataIncludesNetwork() {
   const metadata = chainMetadata({ pathname: '/chains' });
-  const postfix = config.meta.promoteBlockscoutInTitle ? ' | Blockscout' : '';
+  const postfix = config.meta.promoteBlockscoutInTitle ? ' | Paxscan' : '';
 
   expect(config.chain.name).toBeTruthy();
   expect(metadata.title).toBe(`${ config.chain.name } chains${ postfix }`);
@@ -25,7 +25,7 @@ test('chainDirectoryMetadataIncludesNetwork', function chainDirectoryMetadataInc
 });
 
 test('chainDetailMetadataIncludesNetworkAndRouteId', function chainDetailMetadataIncludesNetworkAndRouteId() {
-  const postfix = config.meta.promoteBlockscoutInTitle ? ' | Blockscout' : '';
+  const postfix = config.meta.promoteBlockscoutInTitle ? ' | Paxscan' : '';
 
   for (const id of [ '1', '4294967295' ]) {
     const metadata = chainMetadata({ pathname: '/chains/[id]', query: { id } });
@@ -50,7 +50,7 @@ test('chainDetailMetadataUsesSelectedChainName', function chainDetailMetadataUse
       "bond": "100000000000000000000", "gas_allowance": 500000, "byte_allowance": 65536, "fee_share_bps": 100
     }]
   }`));
-  const postfix = config.meta.promoteBlockscoutInTitle ? ' | Blockscout' : '';
+  const postfix = config.meta.promoteBlockscoutInTitle ? ' | Paxscan' : '';
 
   for (const chain of chains) {
     const metadata = chainMetadata(

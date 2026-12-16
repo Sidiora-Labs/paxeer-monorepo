@@ -84,6 +84,13 @@ describe('Footer', () => {
     expect(within(columnOf(container, 'Developers')).getByText('Verify contract').closest('a')?.getAttribute('href')).toBe('/contract-verification');
   });
 
+  it('shortens a commit in the version line and preserves its title', async() => {
+    const hash = '1234567890abcdef1234567890abcdef12345678';
+    fetchMock.mockResponse(JSON.stringify({ backend_version: hash }), { headers: { 'Content-Type': 'application/json' } });
+    render(<Footer/>);
+    expect((await screen.findByText('Backend 1234567')).getAttribute('title')).toBe(hash);
+  });
+
   it('closes with the product name and the year and versions', () => {
     const { container } = render(<Footer/>);
 

@@ -39,7 +39,7 @@ const DeFiDropdown = () => {
       <PopoverTrigger>
         <Button size="2xs" gap={ 0 }>
           <chakra.span display={{ base: 'none', lg: 'inline' }} whiteSpace="pre-wrap">
-            Blockscout{ space }
+            Paxscan{ space }
           </chakra.span>
           DeFi
           <IconSvg aria-hidden={ true } name="arrows/east-mini" boxSize={ 4 } ml={ 1 } transform="rotate(-90deg)"/>

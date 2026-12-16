@@ -6,6 +6,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import generate from './generate';
 
+vi.hoisted(() => {
+  vi.stubEnv('NEXT_PUBLIC_NETWORK_NAME', 'Paxeer X Network');
+  vi.stubEnv('NEXT_PUBLIC_NETWORK_SHORT_NAME', 'PAX');
+});
+
 interface TestCase<Pathname extends Route['pathname']> {
   title: string;
   route: {

@@ -6,6 +6,7 @@ import type { Log } from 'types/api/log';
 import { LOG } from 'stubs/log';
 import { generateListStub } from 'stubs/utils';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
+import { LogVerificationGroup } from 'ui/shared/logs/LogVerification';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
 import { formatScanTableCount, ScanPagination, EmptyState } from 'ui/shared/scan';
 import TxPendingAlert from 'ui/tx/TxPendingAlert';
@@ -66,9 +67,11 @@ const TxLogs = ({ txQuery, logsFilter }: Props) => {
         </Box>
         <ScanPagination { ...pagination }/>
       </Flex>
-      { items.map((item, index) => (
-        <TxLogCard key={ index } log={ item } isLoading={ isPlaceholderData } isScilla={ txQuery.data?.zilliqa?.is_scilla }/>
-      )) }
+      <LogVerificationGroup logs={ items }>
+        { items.map((item, index) => (
+          <TxLogCard key={ index } log={ item } isLoading={ isPlaceholderData } isScilla={ txQuery.data?.zilliqa?.is_scilla }/>
+        )) }
+      </LogVerificationGroup>
       <ScanPagination { ...pagination } ml="auto"/>
     </Flex>
   );

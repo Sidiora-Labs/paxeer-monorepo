@@ -31,7 +31,7 @@ const TEMPLATE_MAP: Record<Route['pathname'], string> & Record<'/chains' | '/cha
   '/apps': `%network_name% ${ dappEntityName }s - Explore top ${ dappEntityName }s`,
   '/apps/[id]': `%network_name% marketplace ${ dappEntityName }`,
   '/essential-dapps/[id]': '%id_cap%',
-  '/stats': '%network_name% stats - %network_name% network insights',
+  '/stats': '%network_name% stats and insights',
   '/stats/[id]': '%network_name% stats - %id% chart',
   '/uptime': '%network_name% uptime',
   '/hot-contracts': '%network_name% hot contracts',
@@ -55,7 +55,7 @@ const TEMPLATE_MAP: Record<Route['pathname'], string> & Record<'/chains' | '/cha
   '/feed/update/[hash]': '%network_name% price update %hash%',
   '/feed/market/[id]': '%network_name% price feed market %id%',
   '/paxeer-x/inference': '%network_name% inference',
-  '/paxeer-x/account/[hash]': '%network_name% Paxeer X account %hash%',
+  '/paxeer-x/account/[hash]': '%network_name% account %hash%',
   '/dispute-games': '%network_name% dispute games',
   '/batches': '%network_name% txn batches',
   '/batches/[number]': `%network_name% ${ layerLabels.current } txn batch %number%`,
@@ -124,7 +124,7 @@ const TEMPLATE_MAP_ENHANCED: Partial<Record<keyof typeof TEMPLATE_MAP, string>> 
 
 export function make(pathname: Route['pathname'], isEnriched = false) {
   const template = (isEnriched ? TEMPLATE_MAP_ENHANCED[pathname] : undefined) ?? TEMPLATE_MAP[pathname];
-  const postfix = config.meta.promoteBlockscoutInTitle ? ' | Blockscout' : '';
+  const postfix = config.meta.promoteBlockscoutInTitle ? ' | Paxscan' : '';
 
   return (template + postfix).trim();
 }

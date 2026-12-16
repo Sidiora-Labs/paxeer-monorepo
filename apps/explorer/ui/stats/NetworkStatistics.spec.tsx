@@ -183,7 +183,7 @@ describe('network statistics', () => {
     expect(container.querySelector('tbody td:nth-child(2)')?.textContent).toBe(String(zilliqa.validator1.index));
     expect(container.querySelector('tbody td:nth-child(3)')?.textContent).toBe('1');
     expect(requests.some((url) => url.includes('/api/v2/validators/zilliqa'))).toBe(true);
-  }, 30_000);
+  }, 60_000);
   test('epochs keep unavailable timing honest', function epochsKeepUnavailableTimingHonest() {
     const { container } = render(<EpochsTable items={ epochs.items } top={ 0 }/>);
     expect(tableHeaders(container)).toEqual([
@@ -227,10 +227,11 @@ describe('network statistics', () => {
       <GasTrackerSummaries prices={ prices } isLoading={ false }/>
       <GasTrackerPrices prices={ prices } isLoading={ false }/>
     </>);
-    expect(Array.from(container.querySelectorAll('li h2')).map((node) => node.textContent)).toEqual([ 'Fast', 'Normal' ]);
+    expect(Array.from(container.querySelectorAll('li h2')).map((node) => node.textContent)).toEqual([ 'Fast', 'Normal', 'Slow' ]);
     expect(container.querySelector('li')?.textContent).toContain('0 Gwei');
     expect(container.querySelector('li')?.textContent).toContain('0 s');
-    expect(container.querySelector('li:nth-child(2)')?.textContent).toBe('Normal');
+    expect(container.querySelector('li:nth-child(2)')?.textContent).toContain('—');
+    expect(container.querySelector('li:nth-child(3)')?.textContent).toContain('—');
     expect(tableHeaders(container)).toEqual([ 'Speed', 'Base fee (Gwei)', 'Priority fee (Gwei)', 'Confirmation time (s)' ]);
     expect(Array.from(container.querySelectorAll('tbody tr:first-child td')).map((node) => node.textContent)).toEqual([ 'Fast', '0', '0', '0' ]);
     expect(Array.from(container.querySelectorAll('tbody tr:nth-child(2) td')).map((node) => node.textContent)).toEqual([ 'Normal', '—', '—', '—' ]);

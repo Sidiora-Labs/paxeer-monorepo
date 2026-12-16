@@ -24,16 +24,12 @@ import useStatsService from 'ui/stats/useStatsService';
 
 const GasTracker = () => {
   const hasStatsService = useStatsService();
-  const { data, isPlaceholderData, isError, error, dataUpdatedAt } = useApiQuery('general:stats', {
+  const { data, isPlaceholderData, dataUpdatedAt } = useApiQuery('general:stats', {
     queryOptions: {
       placeholderData: HOMEPAGE_STATS,
       refetchOnMount: false,
     },
   });
-
-  if (isError) {
-    throw new Error(undefined, { cause: error });
-  }
 
   const isLoading = isPlaceholderData;
 
@@ -79,8 +75,8 @@ const GasTracker = () => {
     <>
       <TitleRow kind="Gas tracker" icon={ <IconSvg name="gas" boxSize={ 6 }/> } actions={ <TextAd/> }/>
       <Box mt={ 5 }>
-        { hasPrices ? <GasTrackerSummaries prices={ prices } isLoading={ isLoading }/> :
-          !isLoading && <Alert status="warning">No recent data available</Alert> }
+        <GasTrackerSummaries prices={ prices } isLoading={ isLoading }/>
+        { !hasPrices && !isLoading && <Alert status="warning" mt={ 3 }>No recent data available</Alert> }
       </Box>
       { (data?.network_utilization_percentage != null || data?.gas_price_updated_at || data?.coin_price) && (
         <Box mt={ 3 }><Footnote>{ networkInfo }</Footnote></Box>

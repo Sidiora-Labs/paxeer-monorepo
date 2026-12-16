@@ -41,7 +41,16 @@ const spendLog: Log = {
 
 const response = (items: Array<Log>): LogsResponseTx => ({ items, next_page_params: null });
 
+const unverified = [ 1, 2, 3 ].map((index) => ({
+  ...transferLog,
+  index,
+  decoded: null,
+  address: { ...transferLog.address, is_verified: false, hash: '0x' + String(index).repeat(40) },
+}));
+const verified = { ...transferLog, decoded: null, address: { ...transferLog.address, is_verified: true } };
+
 const rejectEveryLog = () => false;
+const secondLog = (log: Log) => log.index === 2;
 
 const buildTxQuery = (data: typeof txMock.base | undefined, overrides: Partial<TxQuery> = {}): TxQuery => ({
   data,
@@ -62,6 +71,41 @@ describe('TxLogs', () => {
       JSON.stringify(response([ transferLog, spendLog ])),
       { headers: { 'Content-Type': 'application/json' } },
     );
+  });
+
+  it.each([
+    { name: 'none', items: [ verified, transferLog ], expected: [] },
+    { name: 'one', items: [ unverified[0] ], expected: [ unverified[0] ] },
+    { name: 'several', items: unverified, expected: unverified },
+    { name: 'mixed', items: [ unverified[0], verified, transferLog, unverified[2] ], expected: [ unverified[0], unverified[2] ] },
+  ])('shows verification only on the affected logs ($name)', async({ items, expected }) => {
+    fetchMock.mockResponse(JSON.stringify(response(items)), { headers: { 'Content-Type': 'application/json' } });
+    const { container } = render(<TxLogs txQuery={ buildTxQuery(txMock.base) }/>);
+    await waitFor(() => {
+      expect(container.querySelectorAll('dl')).toHaveLength(items.length);
+      expect(container.querySelectorAll('a[href$="/contract-verification"]')).toHaveLength(expected.length);
+    }, { timeout: 10_000 });
+    const alerts = container.querySelectorAll('[role="alert"]');
+    expect(alerts).toHaveLength(expected.length ? 1 : 0);
+    const links = Array.from(container.querySelectorAll('a[href$="/contract-verification"]'));
+    expect(links.map(link => link.getAttribute('href'))).toEqual(expected.map(log => `/address/${ log.address.hash }/contract-verification`));
+    if (expected.length === 1) {
+      expect(alerts[0].textContent).toContain('verified. Verify the contract here');
+      expect(alerts[0].parentElement?.querySelector('dl')).toBeTruthy();
+    } else if (expected.length > 1) {
+      expect(alerts[0].parentElement?.hasAttribute('data-receipt-logs')).toBe(true);
+      links.forEach((link, index) => {
+        expect(link.textContent).toBe('Not verified');
+        expect(link.closest('dd')?.querySelector('a')?.getAttribute('href')).toContain(expected[index].address.hash);
+      });
+    }
+  });
+
+  it('groups only the logs left by the filter', async() => {
+    fetchMock.mockResponse(JSON.stringify(response(unverified)), { headers: { 'Content-Type': 'application/json' } });
+    const { container } = render(<TxLogs txQuery={ buildTxQuery(txMock.base) } logsFilter={ secondLog }/>);
+    await waitFor(() => expect(container.textContent).toContain('Verify the contract here'));
+    expect(container.textContent).not.toContain('Not verified');
   });
 
   it('holds the logs in individual cards under its own count line', async() => {

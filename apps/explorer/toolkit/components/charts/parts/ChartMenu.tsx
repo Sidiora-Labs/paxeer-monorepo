@@ -138,7 +138,7 @@ const ChartMenu = ({
           })
           .then((dataUrl) => {
             const link = document.createElement('a');
-            link.download = `${ title }${ chainPostfix } (Blockscout chart).png`;
+            link.download = `${ title }${ chainPostfix } (Paxscan chart).png`;
             link.href = dataUrl;
             link.click();
             link.remove();
@@ -148,7 +148,7 @@ const ChartMenu = ({
   }, [ pngBackgroundColor, title, chainPostfix, chartRef ]);
 
   const handleSVGSavingClick = React.useCallback(() => {
-    downloadBlob(createChartCsv(charts), `${ title }${ chainPostfix } (Blockscout stats)`);
+    downloadBlob(createChartCsv(charts), `${ title }${ chainPostfix } (Paxscan stats)`);
   }, [ charts, title, chainPostfix ]);
 
   // TS thinks window.navigator.share can't be undefined, but it can

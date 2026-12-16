@@ -10,7 +10,7 @@ import { ScanStatCard } from 'ui/shared/scan';
 
 import useStatsService from './useStatsService';
 
-function formatCount(value: string | null | undefined): string | undefined {
+export function formatCount(value: string | null | undefined): string | undefined {
   if (value == null || value === '') {
     return undefined;
   }
@@ -39,10 +39,12 @@ const NetworkStatsHero = () => {
     { label: 'Latest block', value: formatCount(data?.total_blocks), isLoading: stats.isPending },
     {
       label: 'Average block time',
-      value: blockTime !== undefined && Number.isFinite(blockTime) ? `${ blockTime.toFixed(1) }s` : undefined,
+      value: blockTime !== undefined && Number.isFinite(blockTime) ? `${ blockTime }s` : undefined,
       isLoading: stats.isPending,
     },
-    { label: 'Transactions (24h)', value: formatCount(data?.transactions_today), isLoading: stats.isPending },
+    hasStatsService ?
+      { label: 'Transactions (24h)', value: formatCount(data?.transactions_today), isLoading: stats.isPending } :
+      { label: 'Total transactions', value: formatCount(data?.total_transactions), isLoading: stats.isPending },
     { label: 'Wallet addresses', value: formatCount(data?.total_addresses), isLoading: stats.isPending },
     {
       label: 'Transactions per second',
@@ -65,7 +67,7 @@ const NetworkStatsHero = () => {
     <>
       { ((hasStatsService && counters.isError) || stats.isError) && <DataFetchAlert/> }
       { items.length > 0 && (
-        <Grid data-network-stats-hero templateColumns={{ base: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }} gap={ 3 } mb={ 3 }>
+        <Grid data-network-stats-hero templateColumns={{ base: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }} gap={ 3 } mb={ 3 }>
           { items.map((item) => <ScanStatCard key={ item.label } { ...item }/>) }
         </Grid>
       ) }

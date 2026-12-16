@@ -29,13 +29,18 @@ const NativeTokenIcon = ({ isLoading, className, type }: Props) => {
 
   const src = type === 'secondary' ? statsQueryResult.data?.secondary_coin_image : statsQueryResult.data?.coin_image;
 
+  const networkIcon = config.UI.navigation.icon.default;
+  const alt = `${ config.chain.currency.symbol } logo`;
+
   return (
     <Image
       className={ className }
       borderRadius="base"
       src={ src || undefined }
-      alt={ `${ config.chain.currency.symbol } logo` }
-      fallback={ <TokenLogoPlaceholder/> }
+      alt={ alt }
+      fallback={ type !== 'secondary' && networkIcon && networkIcon !== src ?
+        <Image src={ networkIcon } alt={ alt } fallback={ <TokenLogoPlaceholder/> }/> :
+        <TokenLogoPlaceholder/> }
     />
   );
 };

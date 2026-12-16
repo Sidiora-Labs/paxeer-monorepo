@@ -200,7 +200,7 @@ const AddressVerificationStepSignature = ({ address, signingMessage, contractCre
       <form noValidate onSubmit={ onSubmit }>
         { rootError && <Alert status="warning" mb={ 6 } aria-live="assertive">{ rootError }</Alert> }
         <Box mb={ 8 } id="verification-signature-help">
-          <span>Please select the address to sign and copy the message and sign it using the Blockscout message provider of your choice. </span>
+          <span>Please select the address to sign and copy the message and sign it using the Paxscan message provider of your choice. </span>
           <Link href="https://docs.blockscout.com/using-blockscout/my-account/verified-addresses/copy-and-sign-message" external noIcon>
             Additional instructions
           </Link>

@@ -16,9 +16,9 @@ interface Props {
 
 const PRICE_ORDER: Array<keyof GasPrices> = [ 'fast', 'average', 'slow' ];
 
-export const GasTrackerSummaries = ({ prices, isLoading }: Props) => (
+export const GasTrackerSummaries = ({ prices, isLoading }: { prices?: GasPrices | null; isLoading: boolean }) => (
   <Grid as="ul" role="list" templateColumns={{ base: '1fr', lg: 'repeat(3, minmax(0, 1fr))' }} gap={ 3 }>
-    { PRICE_ORDER.map((type) => prices[type] && <GasTrackerPriceSnippet key={ type } type={ type } data={ prices[type] } isLoading={ isLoading }/>) }
+    { PRICE_ORDER.map((type) => <GasTrackerPriceSnippet key={ type } type={ type } data={ prices?.[type] } isLoading={ isLoading }/>) }
   </Grid>
 );
 

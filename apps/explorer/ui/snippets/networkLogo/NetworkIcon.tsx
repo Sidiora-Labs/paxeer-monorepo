@@ -43,7 +43,7 @@ const NetworkIcon = ({ className }: Props) => {
         w={ 'var(--chakra-spacing-7\\.5)' }
         h={ 'var(--chakra-spacing-7\\.5)' }
         src={ iconSrc }
-        alt={ `${ config.chain.name } network icon` }
+        alt={ `${ config.chain.name } icon` }
         fallback={ <IconFallback/> }
         filter={{ _dark: !config.UI.navigation.icon.dark ? INVERT_FILTER : undefined }}
         objectFit="contain"
