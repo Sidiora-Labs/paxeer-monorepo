@@ -187,7 +187,7 @@ printf '%s\n' "$pristine" > "$manifest"
 # the perps-web row carries exactly the non-empty values of the build args file
 want=$(grep -E '^NEXT_PUBLIC_[A-Z0-9_]+=.' "$perps_env" | sort)
 [ "$(args_of "$(run bash "$script" --matrix)" perps-web | sort)" = "$want" ] || fail "perps-web args differ from the build args file"
-grep -qx 'NEXT_PUBLIC_PAXSCAN_BASE_URL=https://paxscan.io' <<<"$want" || fail "perps-web lacks the explorer URL"
+grep -Fqx 'NEXT_PUBLIC_PAXSCAN_BASE_URL=https://paxscan.io/explorer' <<<"$want" || fail "perps-web lacks the explorer URL"
 
 # an empty value without a code fallback fails --check and is named; an empty fallback value does not
 sed -i 's|^NEXT_PUBLIC_PERPS_GATEWAY_URL=.*|NEXT_PUBLIC_PERPS_GATEWAY_URL=|' "$perps_env"
