@@ -36,7 +36,12 @@ func mergePlanInfoExample(t *testing.T) ([]byte, mergePlanState, int64) {
 
 func runUpgradeInfoTool(t *testing.T, success bool, args ...string) []byte {
 	t.Helper()
-	cmd := exec.Command("python3", append([]string{"../tools/release/upgrade_info.py"}, args...)...)
+	return runUpgradeInfoToolAt(t, "../tools/release/upgrade_info.py", success, args...)
+}
+
+func runUpgradeInfoToolAt(t *testing.T, tool string, success bool, args ...string) []byte {
+	t.Helper()
+	cmd := exec.Command("python3", append([]string{tool}, args...)...)
 	output, err := cmd.CombinedOutput()
 	if success {
 		require.NoError(t, err, "%s", output)
@@ -100,17 +105,19 @@ func TestMergeOperatorInfo(t *testing.T) {
 	_, _, height := mergePlanInfoExample(t)
 	dir := t.TempDir()
 	sums := filepath.Join(dir, "SHA256SUMS")
-	identityBytes, err := os.ReadFile("../tools/release/version.json")
+	// The tool reads its release identity beside the script. Pin the historical
+	// merge release here so later minor upgrades cannot change the plan type.
+	tool := filepath.Join(dir, "upgrade_info.py")
+	script, err := os.ReadFile("../tools/release/upgrade_info.py")
 	require.NoError(t, err)
-	var identity struct {
-		Version string `json:"version"`
-	}
-	require.NoError(t, json.Unmarshal(identityBytes, &identity))
+	require.NoError(t, os.WriteFile(tool, script, 0o600))
+	identity := []byte(`{"version":"v7.0.2","upgrade":"v7.0"}`)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "version.json"), identity, 0o600))
 	checksum := strings.Repeat("a", 64)
-	require.NoError(t, os.WriteFile(sums, []byte(fmt.Sprintf("%s  paxd-%s-linux-amd64\n", checksum, identity.Version)), 0o600))
+	require.NoError(t, os.WriteFile(sums, []byte(fmt.Sprintf("%s  paxd-v7.0.2-linux-amd64\n", checksum)), 0o600))
 	document := filepath.Join(dir, "release.json")
 	example := "../tools/release/upgradeinfo/merge-plan-info.example.json"
-	runUpgradeInfoTool(t, true, "release", "--sums", sums, "--plan-info", example, "--out", document)
+	runUpgradeInfoToolAt(t, tool, true, "release", "--sums", sums, "--plan-info", example, "--out", document)
 	proposalBytes, err := os.ReadFile(document)
 	require.NoError(t, err)
 	var proposal struct {
@@ -122,7 +129,7 @@ func TestMergeOperatorInfo(t *testing.T) {
 	var info map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal([]byte(proposal.Info), &info))
 	require.NotEmpty(t, info["binaries"])
-	regenerated := runUpgradeInfoTool(t, true, "plan-info", "--check", document, "--plan-height", strconv.FormatInt(height, 10))
+	regenerated := runUpgradeInfoToolAt(t, tool, true, "plan-info", "--check", document, "--plan-height", strconv.FormatInt(height, 10))
 	require.Empty(t, regenerated)
 
 	wrapper := NewTestWrapper(t, time.Now().UTC(), secp256k1.GenPrivKey().PubKey(), true)
@@ -136,7 +143,7 @@ func TestMergeOperatorInfo(t *testing.T) {
 		{"--release-doc", document, "--sha256", checksum},
 		{"--plan-info", example},
 	} {
-		runUpgradeInfoTool(t, true, append([]string{"node", "--home", home, "--height", strconv.FormatInt(height, 10)}, args...)...)
+		runUpgradeInfoToolAt(t, tool, true, append([]string{"node", "--home", home, "--height", strconv.FormatInt(height, 10)}, args...)...)
 		plan, err := a.resolveNamedUpgradePlan(ctx, MergeUpgrade, height)
 		require.NoError(t, err)
 		var state mergePlanState
@@ -151,16 +158,16 @@ func TestMergeOperatorInfo(t *testing.T) {
 		require.Equal(t, os.FileMode(0o600), stat.Mode().Perm())
 	}
 	// A node cannot silently discard genesis or accept a plan at another height.
-	runUpgradeInfoTool(t, false, "node", "--home", t.TempDir(), "--height", strconv.FormatInt(height, 10))
-	runUpgradeInfoTool(t, false, "node", "--home", t.TempDir(), "--height", strconv.FormatInt(height+1, 10), "--release-doc", document, "--sha256", checksum)
+	runUpgradeInfoToolAt(t, tool, false, "node", "--home", t.TempDir(), "--height", strconv.FormatInt(height, 10))
+	runUpgradeInfoToolAt(t, tool, false, "node", "--home", t.TempDir(), "--height", strconv.FormatInt(height+1, 10), "--release-doc", document, "--sha256", checksum)
 
 	// The other supported ordering starts with a binary-only release document.
 	binaryDoc := filepath.Join(dir, "binaries.json")
-	runUpgradeInfoTool(t, true, "release", "--sums", sums, "--out", binaryDoc)
+	runUpgradeInfoToolAt(t, tool, true, "release", "--sums", sums, "--out", binaryDoc)
 	_, state, _ := mergePlanInfoExample(t)
 	entry, err := json.Marshal(state.ReceiptKeys[0])
 	require.NoError(t, err)
-	merged := runUpgradeInfoTool(t, true, "plan-info", "--leader", base64.StdEncoding.EncodeToString(state.Leaders[0]),
+	merged := runUpgradeInfoToolAt(t, tool, true, "plan-info", "--leader", base64.StdEncoding.EncodeToString(state.Leaders[0]),
 		"--receipt-key", string(entry), "--activation-height", strconv.FormatUint(state.ActivationHeight, 10),
 		"--plan-height", strconv.FormatInt(height, 10), "--release-doc", binaryDoc)
 	var mergedInfo map[string]json.RawMessage
