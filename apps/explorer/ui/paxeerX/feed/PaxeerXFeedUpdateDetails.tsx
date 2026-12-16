@@ -4,12 +4,12 @@ import React from 'react';
 
 import type { PriceUpdateItem } from 'types/api/paxeerXFeed';
 
+import { Tag } from 'toolkit/chakra/tag';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
-import * as DetailedInfo from 'ui/shared/DetailedInfo/DetailedInfo';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import BlockEntity from 'ui/shared/entities/block/BlockEntity';
-import { ScanKeyValue, ScanTableCard } from 'ui/shared/scan';
-import TxStatus from 'ui/shared/statusTag/TxStatus';
+import IconSvg from 'ui/shared/IconSvg';
+import { DetailCard, DetailGroup, DetailRow, ExpandCard, StatusPill, TableCard } from 'ui/shared/scan';
 import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 
 import PaxeerXFeedObservationsTable from './PaxeerXFeedObservationsTable';
@@ -29,58 +29,69 @@ const PaxeerXFeedUpdateDetails = ({ data, isLoading }: Props) => {
       '& button': { },
       '& a, & button': { _motionReduce: { transitionProperty: 'none' } },
     }}>
-      <Box
-        bg="bg.surface"
-        borderWidth="1"
-        borderStyle="solid"
-        borderColor="border.divider"
-        borderRadius="md"
-        boxShadow="card"
-        px={{ base: 4, lg: 6 }}
-        py={{ base: 4, lg: 5 }}
-      >
-        <DetailedInfo.Container>
-          <ScanKeyValue label="Update hash" hint="The hash of the price submission transaction" isLoading={ isLoading }>
-            <Box minW={ 0 } overflowWrap="anywhere" data-field="hash">{ data.hash }</Box>
-            <CopyToClipboard text={ data.hash } isLoading={ isLoading }/>
-          </ScanKeyValue>
+      <DetailCard>
+        <DetailGroup>
+          <DetailRow label="Update hash" help="The hash of the price submission transaction">
+            <Flex align="center" gap={ 2 }>
+              <Box minW={ 0 } overflowWrap="anywhere" data-field="hash">{ data.hash }</Box>
+              <CopyToClipboard text={ data.hash } isLoading={ isLoading }/>
+            </Flex>
+          </DetailRow>
 
-          <ScanKeyValue label="Status" hint="Whether the chain accepted the submission" isLoading={ isLoading }>
-            <TxStatus status={ data.status } isLoading={ isLoading }/>
-          </ScanKeyValue>
+          <DetailRow label="Status" help="Whether the chain accepted the submission">
+            <StatusPill status={ data.status === 'ok' ? 'success' : 'failure' }>{ data.status === 'ok' ? 'Success' : 'Failed' }</StatusPill>
+          </DetailRow>
 
-          <ScanKeyValue label="Block" hint="The block that carries the submission" isLoading={ isLoading } withDivider>
-            <BlockEntity number={ data.block_number } isLoading={ isLoading } truncation="none" noIcon/>
-          </ScanKeyValue>
+          <DetailRow label="Block" help="The block that carries the submission">
+            <Flex gap={ 2 } align="center" wrap="wrap">
+              <BlockEntity number={ data.block_number } isLoading={ isLoading } truncation="none" noIcon/>
+              <Tag variant="outlined">{ data.confirmations.toLocaleString() } Block Confirmations</Tag>
+            </Flex>
+          </DetailRow>
 
-          <ScanKeyValue label="Timestamp" hint="The time the block was produced" isLoading={ isLoading }>
-            <TimeWithTooltip timestamp={ data.timestamp } isLoading={ isLoading } timeFormat="absolute"/>
-          </ScanKeyValue>
-
-          <ScanKeyValue label="Feeder" hint="The account that submitted the prices" isLoading={ isLoading } withDivider>
+          <DetailRow label="Timestamp" help="The time the block was produced">
+            <Flex gap={ 2 } align="center" wrap="wrap">
+              <IconSvg name="clock" boxSize={ 4 }/>
+              <TimeWithTooltip timestamp={ data.timestamp } isLoading={ isLoading } timeFormat="relative" enableIncrement/>
+              <TimeWithTooltip timestamp={ data.timestamp } isLoading={ isLoading } timeFormat="absolute"/>
+            </Flex>
+          </DetailRow>
+        </DetailGroup>
+        <DetailGroup>
+          <DetailRow label="Feeder" help="The account that submitted the prices">
             <Flex flexDir="column" rowGap={ 1 } minW={ 0 }>
               <AddressEntity address={{ hash: data.from.hash }} isLoading={ isLoading } truncation="constant" noIcon/>
               <Box color="text.secondary" minW={ 0 } overflowWrap="anywhere" data-field="feeder_bech32">
                 { summary.feeder_bech32 }
               </Box>
             </Flex>
-          </ScanKeyValue>
-
-          <ScanKeyValue label="Gas used" hint="Gas used by the submission out of its gas limit" isLoading={ isLoading }>
+          </DetailRow>
+        </DetailGroup>
+        <DetailGroup>
+          <DetailRow label="Markets" help="How many market prices the submission carries">
+            <Box data-field="observation_count">{ summary.observation_count }</Box>
+          </DetailRow>
+        </DetailGroup>
+      </DetailCard>
+      <ExpandCard>
+        <DetailGroup>
+          <DetailRow label="Gas used" help="Gas used by the submission out of its gas limit">
             <Box data-field="gas">
               { new BigNumber(data.gas_used).toFormat() } of { new BigNumber(data.gas_limit).toFormat() }
             </Box>
-          </ScanKeyValue>
+          </DetailRow>
 
-          <ScanKeyValue label="Markets" hint="How many market prices the submission carries" isLoading={ isLoading }>
-            <Box data-field="observation_count">{ summary.observation_count }</Box>
-          </ScanKeyValue>
-        </DetailedInfo.Container>
-      </Box>
-
-      <ScanTableCard title="Observations" note="Prices are shown at 18 decimals, ordered by market id">
+          <DetailRow label="Block hash"><Box overflowWrap="anywhere">{ data.block_hash }</Box></DetailRow>
+          <DetailRow label="Position in block">{ data.index }</DetailRow>
+          <DetailRow label="Method">{ data.method }</DetailRow>
+          <DetailRow label="Fee (base units)">{ data.fee.value }</DetailRow>
+          <DetailRow label="Value (base units)">{ data.value }</DetailRow>
+          <DetailRow label="Transaction type">{ data.type }</DetailRow>
+        </DetailGroup>
+      </ExpandCard>
+      <TableCard summary="Observations" note="Prices are shown at 18 decimals, ordered by market id">
         <PaxeerXFeedObservationsTable items={ observations }/>
-      </ScanTableCard>
+      </TableCard>
     </Flex>
   );
 };

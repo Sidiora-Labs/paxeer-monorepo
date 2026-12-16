@@ -1,4 +1,4 @@
-import { chakra, Flex } from '@chakra-ui/react';
+import { Flex } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
 import React from 'react';
 
@@ -6,10 +6,12 @@ import useApiQuery from 'lib/api/useApiQuery';
 import throwOnAbsentParamError from 'lib/errors/throwOnAbsentParamError';
 import throwOnResourceLoadError from 'lib/errors/throwOnResourceLoadError';
 import getQueryParamString from 'lib/router/getQueryParamString';
-import { Skeleton } from 'toolkit/chakra/skeleton';
 import PaxeerXFeedUpdateDetails from 'ui/paxeerX/feed/PaxeerXFeedUpdateDetails';
+import TextAd from 'ui/shared/ad/TextAd';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
-import PageTitle from 'ui/shared/Page/PageTitle';
+import HashStringShorten from 'ui/shared/HashStringShorten';
+import IconSvg from 'ui/shared/IconSvg';
+import { TitleRow } from 'ui/shared/scan';
 
 const PaxeerXFeedUpdate = () => {
   const router = useRouter();
@@ -24,20 +26,14 @@ const PaxeerXFeedUpdate = () => {
 
   const isLoading = updateQuery.isPending;
 
-  const titleAfter = (
-    <Flex alignItems="center" columnGap={ 2 } ml={{ base: 0, lg: 3 }} minW={ 0 }>
-      <Skeleton loading={ isLoading } overflow="hidden" minW={ 0 } flexShrink={ 1 }>
-        <chakra.span display="block" textStyle="lg" color="text.secondary" wordBreak="break-all" textWrap="balance">{ hash }</chakra.span>
-      </Skeleton>
-      <CopyToClipboard text={ hash } isLoading={ isLoading }/>
-    </Flex>
-  );
-
   return (
-    <>
-      <PageTitle title="Price update" afterTitle={ titleAfter } isLoading={ isLoading } withTextAd/>
+    <Flex direction="column" gap={ 4 }>
+      <TitleRow kind="Price update" subject={ <HashStringShorten hash={ hash } type="long"/> }
+        icon={ <IconSvg name="transactions" boxSize={ 7 } color="accent"/> }
+        actions={ <CopyToClipboard text={ hash } isLoading={ isLoading }/> }/>
+      <TextAd/>
       { updateQuery.data ? <PaxeerXFeedUpdateDetails data={ updateQuery.data }/> : null }
-    </>
+    </Flex>
   );
 };
 

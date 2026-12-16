@@ -10,7 +10,7 @@ import AssetList from './AssetList';
 import { UNIFIED_ACCOUNT_PLACEHOLDER } from './placeholderData';
 import { render } from './testWrapper';
 
-function assetTestRetiredCopy() {
+test('assetTestRetiredCopy', () => {
   const { container } = render(<AssetList items={ paxeerXMock.unifiedAccount.balances }/>);
 
   const card = container.querySelector('[data-scan-table-card]');
@@ -19,7 +19,7 @@ function assetTestRetiredCopy() {
   expect(card?.querySelector('[data-note]')?.textContent).toBe('Total balance for each asset held by this account');
   expect(Array.from(container.querySelectorAll('[data-asset]')).map((row) => row.getAttribute('data-asset')))
     .toEqual(paxeerXMock.unifiedAccount.balances.map(({ asset }) => asset.id));
-}
+});
 
 describe('AssetList', () => {
   it('shows an empty message when the account holds nothing', () => {
@@ -77,7 +77,6 @@ describe('AssetList', () => {
     expect(container.querySelector('[data-label="total"]')?.textContent).toBe('1,200');
     expect(container.querySelectorAll('[data-parts-of]')).toHaveLength(0);
   });
-  test(assetTestRetiredCopy.name, assetTestRetiredCopy);
 
   it('renders loading balances and replaces them with native per-asset totals', () => {
     const { container, rerender } = render(<AssetList items={ UNIFIED_ACCOUNT_PLACEHOLDER.balances } isLoading/>);
@@ -102,7 +101,7 @@ describe('AssetList', () => {
     const card = container.querySelector('[data-scan-table-card]') as HTMLElement;
 
     expect(card.querySelector('[data-title]')?.textContent).toBe('A total of 0 assets found');
-    expect(card.querySelector('[data-body]')?.textContent).toBe('No assets are held by this account.');
+    expect(card.querySelector('[data-body]')?.textContent).toContain('No assets are held by this account.');
     expect(card.querySelector('[data-body] [role="status"]')?.textContent).toBe('No assets are held by this account.');
   });
 

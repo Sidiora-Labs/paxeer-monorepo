@@ -22,7 +22,7 @@ describe('PaxeerXFeedMarketsTable', () => {
     const { container } = renderTable();
 
     expect(Array.from(container.querySelectorAll('thead th')).map((cell) => cell.textContent))
-      .toEqual([ 'Market', 'Index price', 'Mark price', 'Source time', 'Last update', 'Block' ]);
+      .toEqual([ 'Market', 'Index price', 'Mark price', 'Change', 'Updates (live)', 'Source time', 'Last update', 'Block' ]);
   });
 
   it('renders one row per market with its prices at 18 decimals', () => {
@@ -87,6 +87,6 @@ describe('PaxeerXFeedMarketsTable', () => {
 
     const cells = Array.from(container.querySelectorAll('[data-market="17"] td')).slice(1).map((cell) => cell.textContent);
 
-    expect(cells).toEqual([ '—', '—', '—', '—', '—' ]);
+    expect(cells).toEqual([ '—', '—', '—', '—', '—', '—', '—' ]);
   });
 });

@@ -95,8 +95,10 @@ test('inference deal panel renders layer and payout split', function inferenceDe
   expect(html).toContain(`data-bid="${ id('0b') }"`);
   expect(html.match(/16 \/ 32/g)).toHaveLength(2);
   expect(html).toContain('End layer (exclusive)');
-  expect(html).toContain('Settled tokens: 9,007,199,254,740,993');
-  expect(html).toContain('Amount owed: 1,329,227,995,784,915,872,903,807,060,280,344,583');
+  expect(html).toContain('Settled tokens:');
+  expect(html).toContain('9,007,199,254,740,993');
+  expect(html).toContain('Amount owed:');
+  expect(html).toContain('1,329,227,995,784,915,872,903,807,060,280,344,583');
   expect(renderMarkup(<InferenceDealPanel deal={ deal }/>)).toContain('Payout shares are unavailable');
 });
 

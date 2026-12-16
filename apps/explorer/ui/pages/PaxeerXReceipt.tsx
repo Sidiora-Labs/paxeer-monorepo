@@ -1,4 +1,4 @@
-import { chakra, Flex, Text } from '@chakra-ui/react';
+import { Box, Flex, Text } from '@chakra-ui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { pickBy } from 'es-toolkit';
 import { useRouter } from 'next/router';
@@ -15,13 +15,11 @@ import { useMultichainContext } from 'lib/contexts/multichain';
 import throwOnAbsentParamError from 'lib/errors/throwOnAbsentParamError';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { Link } from 'toolkit/chakra/link';
-import { Skeleton } from 'toolkit/chakra/skeleton';
 import PaxeerXReceiptDetails from 'ui/paxeerX/receipts/PaxeerXReceiptDetails';
 import TextAd from 'ui/shared/ad/TextAd';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import IconSvg from 'ui/shared/IconSvg';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import { ScanSectionTabs } from 'ui/shared/scan';
+import { ScanSectionTabs, TitleRow } from 'ui/shared/scan';
 
 const apiDocsFeature = config.features.apiDocs;
 
@@ -196,27 +194,17 @@ const ReceiptContent = ({ id, chainId }: { id: string; chainId?: string }) => {
     </Link>
   ) : null;
 
-  const titleAfter = (
-    <Flex alignItems="center" columnGap={ 2 } rowGap={ 2 } flexWrap="wrap" ml={{ base: 0, lg: 3 }} minW={ 0 } data-receipt-identifier>
-      <Skeleton loading={ isLoading } overflow="hidden" minW={ 0 }>
-        <chakra.span textStyle="lg" color="text.secondary" wordBreak="break-all">{ id }</chakra.span>
-      </Skeleton>
-      <CopyToClipboard text={ id } isLoading={ isLoading }/>
-    </Flex>
-  );
-
   return (
     <>
-      <TextAd mb={ 6 }/>
-      <PageTitle
-        title="Kernel receipt"
-        afterTitle={ titleAfter }
-        isLoading={ isLoading }
-      />
+      <Box data-receipt-identifier mb={ 4 }>
+        <TitleRow kind="Kernel receipt" subject={ id } icon={ <IconSvg name="docs" color="accent" boxSize={ 7 }/> }
+          actions={ <CopyToClipboard text={ id } isLoading={ isLoading }/> }/>
+      </Box>
+      <TextAd/>
       <Text color="text.secondary" mb={ 4 } data-archive-notice>
         Kernel archive. This receipt and its verification status are frozen historical evidence.
       </Text>
-      <Flex flexDir="column" rowGap={{ base: 3, lg: 4 }}>
+      <Flex flexDir="column" rowGap={ 3 }>
         <ScanSectionTabs
           items={ TABS }
           value="index"

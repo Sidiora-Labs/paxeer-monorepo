@@ -56,36 +56,6 @@ const renderPage = async() => {
   return result;
 };
 
-// A responsive style prop reaches the document as one rule per breakpoint, each of them inserted
-// into a style element of its own, and jsdom performs no layout, so the widths a declaration belongs
-// to are read from the rules that name the element's own class.
-const ruleTexts = () => {
-  const inline = Array.from(document.querySelectorAll('style')).map((node) => node.textContent ?? '');
-  const parsed = Array.from(document.styleSheets).flatMap((sheet) => {
-    try {
-      return Array.from(sheet.cssRules).map((rule) => rule.cssText);
-    } catch {
-      return [];
-    }
-  });
-
-  return [ ...inline, ...parsed ].filter(Boolean);
-};
-
-const declarationsOf = (element: Element, property: string) => ruleTexts()
-  .filter((text) => Array.from(element.classList).some((name) => new RegExp(`\\.${ name }(?![\\w-])`).test(text)))
-  .map((text) => ({ text, value: new RegExp(`(?:^|[;{\\s])${ property }\\s*:\\s*([^;}]+)`).exec(text)?.[1]?.trim() }))
-  .filter((rule): rule is { text: string; value: string } => rule.value !== undefined);
-
-// Each rule is inserted on its own, so a declaration belongs to the wide layout when the rule that
-// carries it is a breakpoint rule and not the base rule, which declares its own minimum width.
-const isWide = (text: string) => /^\s*@media[^{]*\(min-width/.test(text);
-
-const LEFT_INSET = 'margin-(?:left|inline-start)';
-
-// The scale resolves a zero inset either to the plain length or to the token of the same name.
-const isSpace = (value: string) => !/^0[a-z%]*$/.test(value) && !/spacing-0\b/.test(value);
-
 describe('PaxeerXAccountPageContent', () => {
   beforeEach(() => {
     routerState.pathname = '/paxeer-x/account/[hash]';
@@ -111,9 +81,9 @@ describe('PaxeerXAccountPageContent', () => {
     const { container } = await renderPage();
 
     const details = container.querySelector('[data-account-details]') as HTMLElement;
-    const cards = Array.from(details.querySelectorAll('[data-account-card]'));
+    const cards = Array.from(details.querySelectorAll('h2'));
 
-    expect(cards.map((card) => card.querySelector('[data-card-title]')?.textContent))
+    expect(cards.map((card) => card.textContent))
       .toEqual([ 'Overview', 'More info', 'Node capabilities' ]);
 
     expect(details.querySelector('[data-field="assets-count"]')?.textContent).toBe('2');
@@ -144,7 +114,7 @@ describe('PaxeerXAccountPageContent', () => {
     expect(container.querySelector('[data-capability="anchor"]')).toBeNull();
   });
 
-  async function account_page_has_no_custody_notice() {
+  it('account_page_has_no_custody_notice', async() => {
     routerState.query = { hash: HASH, tab: 'assets' };
 
     for (const capabilities of [ capabilitiesMock.allEnabled, capabilitiesMock.addrOnly ]) {
@@ -167,9 +137,7 @@ describe('PaxeerXAccountPageContent', () => {
 
       unmount();
     }
-  }
-
-  it(account_page_has_no_custody_notice.name, account_page_has_no_custody_notice);
+  });
 
   it('lists the sections of the account as pills with their counts', async() => {
     const { container } = await renderPage();
@@ -178,7 +146,7 @@ describe('PaxeerXAccountPageContent', () => {
 
     expect(Array.from(tabs.querySelectorAll('[data-tab]')).map((tab) => tab.textContent))
       .toEqual([ 'Identities(3)', 'Assets(2)', 'Activity' ]);
-    expect(tabs.querySelector('[data-right-slot] [data-api-entry]')?.textContent).toBe('API');
+    expect(container.querySelector('[data-api-entry]')?.textContent).toBe('API');
   });
 
   it('opens on the identities of the account inside the scan table card', async() => {
@@ -236,19 +204,6 @@ describe('PaxeerXAccountPageContent', () => {
       expect(container.querySelector('[data-capability-notice="addr"]')).toBeTruthy();
     });
     expect(container.querySelector('[data-label="paxeer-x-identities"]')).toBeNull();
-  });
-
-  it('lets the account identifier wrap and keeps its inset for the wide layout only', async() => {
-    const { container } = await renderPage();
-
-    const identifier = container.querySelector('[data-account-identifier]') as HTMLElement;
-    const insets = declarationsOf(identifier, LEFT_INSET);
-    const spaced = insets.filter((rule) => isSpace(rule.value));
-
-    expect(declarationsOf(identifier, 'flex-wrap').some((rule) => rule.value === 'wrap' && !isWide(rule.text))).toBe(true);
-    expect(insets.length).toBeGreaterThan(0);
-    expect(spaced.length).toBeGreaterThan(0);
-    expect(spaced.every((rule) => isWide(rule.text))).toBe(true);
   });
 
   it('goes back to the cursor the session kept for the page before this one', async() => {

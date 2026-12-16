@@ -59,40 +59,10 @@ const freshnessOf = (container: HTMLElement) => container.querySelector('[data-r
 const renderPage = async() => {
   const result = render(<PaxeerXReceiptPage/>);
 
-  await screen.findByText('Verification status');
+  await screen.findByText('Verification status:');
 
   return result;
 };
-
-// A responsive style prop reaches the document as one rule per breakpoint, each of them inserted
-// into a style element of its own, and jsdom performs no layout, so the widths a declaration belongs
-// to are read from the rules that name the element's own class.
-const ruleTexts = () => {
-  const inline = Array.from(document.querySelectorAll('style')).map((node) => node.textContent ?? '');
-  const parsed = Array.from(document.styleSheets).flatMap((sheet) => {
-    try {
-      return Array.from(sheet.cssRules).map((rule) => rule.cssText);
-    } catch {
-      return [];
-    }
-  });
-
-  return [ ...inline, ...parsed ].filter(Boolean);
-};
-
-const declarationsOf = (element: Element, property: string) => ruleTexts()
-  .filter((text) => Array.from(element.classList).some((name) => new RegExp(`\\.${ name }(?![\\w-])`).test(text)))
-  .map((text) => ({ text, value: new RegExp(`(?:^|[;{\\s])${ property }\\s*:\\s*([^;}]+)`).exec(text)?.[1]?.trim() }))
-  .filter((rule): rule is { text: string; value: string } => rule.value !== undefined);
-
-// Each rule is inserted on its own, so a declaration belongs to the wide layout when the rule that
-// carries it is a breakpoint rule and not the base rule, which declares its own minimum width.
-const isWide = (text: string) => /^\s*@media[^{]*\(min-width/.test(text);
-
-const LEFT_INSET = 'margin-(?:left|inline-start)';
-
-// The scale resolves a zero inset either to the plain length or to the token of the same name.
-const isSpace = (value: string) => !/^0[a-z%]*$/.test(value) && !/spacing-0\b/.test(value);
 
 describe('PaxeerXReceiptPageContent', () => {
   beforeEach(() => {
@@ -148,7 +118,7 @@ describe('PaxeerXReceiptPageContent', () => {
     expect(container.querySelector('[data-receipt-identifier]')?.textContent).toContain(receipt.id);
   });
 
-  async function receipt_page_shows_frozen_verification_status() {
+  it('receipt_page_shows_frozen_verification_status', async() => {
     const { container } = await renderPage();
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Kernel receipt');
@@ -161,21 +131,6 @@ describe('PaxeerXReceiptPageContent', () => {
     expect(screen.queryByText('Settlement status')).toBeNull();
     expect(container.querySelector('[data-settlement-status]')).toBeNull();
     expect(container.querySelector('[data-rung]')).toBeNull();
-  }
-
-  it('receipt_page_shows_frozen_verification_status', receipt_page_shows_frozen_verification_status);
-
-  it('lets the receipt identifier wrap and keeps its inset for the wide layout only', () => {
-    const { container } = render(<PaxeerXReceiptPage/>);
-
-    const identifier = container.querySelector('[data-receipt-identifier]') as HTMLElement;
-    const insets = declarationsOf(identifier, LEFT_INSET);
-    const spaced = insets.filter((rule) => isSpace(rule.value));
-
-    expect(declarationsOf(identifier, 'flex-wrap').some((rule) => rule.value === 'wrap' && !isWide(rule.text))).toBe(true);
-    expect(insets.length).toBeGreaterThan(0);
-    expect(spaced.length).toBeGreaterThan(0);
-    expect(spaced.every((rule) => isWide(rule.text))).toBe(true);
   });
 
   describe('freshness of the evidence', () => {

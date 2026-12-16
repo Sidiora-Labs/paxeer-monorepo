@@ -1,4 +1,4 @@
-import { Box } from '@chakra-ui/react';
+import { Box, Flex, Grid } from '@chakra-ui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
 import React from 'react';
@@ -12,14 +12,19 @@ import getQueryParamString from 'lib/router/getQueryParamString';
 import useSocketBuffer from 'lib/socket/useSocketBuffer';
 import useSocketMessage from 'lib/socket/useSocketMessage';
 import PaxeerXFeedMarketUpdatesTable from 'ui/paxeerX/feed/PaxeerXFeedMarketUpdatesTable';
+import PaxeerXFeedObservationsTable from 'ui/paxeerX/feed/PaxeerXFeedObservationsTable';
+import PriceChange from 'ui/paxeerX/feed/PriceChange';
+import PriceValue from 'ui/paxeerX/feed/PriceValue';
 import useFeedSocket, { FEED_HISTORY_BUFFER_LIMIT } from 'ui/paxeerX/feed/useFeedSocket';
-import DataListDisplay from 'ui/shared/DataListDisplay';
-import PageTitle from 'ui/shared/Page/PageTitle';
+import TextAd from 'ui/shared/ad/TextAd';
+import DataFetchAlert from 'ui/shared/DataFetchAlert';
+import BlockEntity from 'ui/shared/entities/block/BlockEntity';
+import IconSvg from 'ui/shared/IconSvg';
 import { usePageQuerySnapshot } from 'ui/shared/PageQuerySnapshot';
-import Pagination from 'ui/shared/pagination/Pagination';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { ScanTableCard } from 'ui/shared/scan';
+import { EmptyState, Footnote, ScanSectionTabs, SummaryCard, SummaryItem, TableCard, TitleRow } from 'ui/shared/scan';
 import SocketAlert from 'ui/shared/SocketAlert';
+import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 
 export const FEED_HISTORY_WINDOW_LIMIT = 2 * FEED_HISTORY_BUFFER_LIMIT;
 
@@ -109,35 +114,68 @@ const PaxeerXFeedMarket = () => {
     handler: handleNewUpdate,
   });
 
-  const title = market ? `${ market.symbol } price history` : `Market ${ id } price history`;
-  const paginationNode = pagination.isVisible ? <Pagination { ...pagination }/> : null;
+  const [ tab, setTab ] = React.useState('updates');
+  const items = data?.items ?? [];
+  const latest = isFirstPage && items[0] && (!market?.latest || byNewest(items[0], market.latest) <= 0) ? items[0] : market?.latest;
+  const previous = latest === items[0] ? items[1] : undefined;
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  const recent = items.filter(item => Date.parse(item.timestamp) >= cutoff).length;
+  const incomplete = Boolean(data?.next_page_params && recent === items.length);
+  const observations = tab === 'observations';
 
   return (
-    <>
-      <PageTitle title={ title } withTextAd isLoading={ marketsQuery.isPending || marketsQuery.isPlaceholderData }/>
-      { isSocketDown && (
-        <Box role="alert" mb={ 4 }>
-          <SocketAlert/>
-        </Box>
-      ) }
-      <DataListDisplay
-        isError={ isError }
-        itemsNum={ data?.items.length }
-        emptyText={ isPending ? null : 'There are no price updates for this market.' }
-      >
-        { data?.items && (
-          <ScanTableCard
-            title={ market ? `${ market.symbol } · ${ market.chainflow_symbol }` : `Market ${ id }` }
-            note={ `Showing page ${ pagination.page } of the submitted prices, newest first; change is against the previous update` }
-            pagination={ paginationNode }
-          >
+    <Flex direction="column" gap={ 4 }>
+      <TitleRow kind="Market" subject={ market?.symbol ?? `#${ id }` } icon={ <IconSvg name="pie_chart" color="accent" boxSize={ 7 }/> }/>
+      <TextAd/>
+      { isSocketDown && <Box role="alert"><SocketAlert/></Box> }
+      <Grid gap={ 3 } templateColumns={{ base: '1fr', lg: 'repeat(3, minmax(0, 1fr))' }}>
+        <SummaryCard title="Price">
+          <SummaryItem label="Index price">
+            { latest ? <PriceValue value={ latest.index_price }/> : '—' }
+          </SummaryItem>
+          <SummaryItem label="Change since previous update">
+            { latest ? <PriceChange current={ latest.index_price } previous={ previous?.index_price }/> : '—' }
+          </SummaryItem>
+          <SummaryItem label="Mark price">{ latest ? <PriceValue value={ latest.mark_price }/> : '—' }</SummaryItem>
+        </SummaryCard>
+        <SummaryCard title="Activity">
+          <SummaryItem label="Last update">{ latest ? <TimeWithTooltip timestamp={ latest.timestamp } enableIncrement/> : '—' }</SummaryItem>
+          <SummaryItem label="Updates in 24 h">
+            { isFirstPage && data && !isPlaceholderData ? `${ recent }${ incomplete ? '+' : '' }` : '—' }
+          </SummaryItem>
+          <SummaryItem label="Latest block">{ latest ? <BlockEntity number={ latest.block_number } noIcon/> : '—' }</SummaryItem>
+        </SummaryCard>
+        <SummaryCard title="Feed">
+          <SummaryItem label="Contract">— (native submissions)</SummaryItem>
+          <SummaryItem label="Source">{ market?.chainflow_symbol ?? '—' }</SummaryItem>
+          <SummaryItem label="Market ID">{ id }</SummaryItem>
+        </SummaryCard>
+      </Grid>
+      <Flex direction="column" mt={ 4 } gap={ 3 }>
+        <ScanSectionTabs items={ [ { id: 'updates', title: 'Updates' }, { id: 'observations', title: 'Observations' } ] }
+          value={ tab } onValueChange={ setTab }/>
+        <TableCard
+          summary={ market ? `${ market.symbol } · ${ market.chainflow_symbol }` : `Market ${ id }` }
+          note={ observations ? 'Source observations for the submissions on this page' :
+            `Showing page ${ pagination.page } of the submitted prices, newest first. Change is against the previous update.` }
+          pagination={ pagination.isVisible ? pagination : undefined }
+        >
+          { isError && <DataFetchAlert/> }
+          { !isError && items.length > 0 && (
             <Box { ...hoverProps }>
-              <PaxeerXFeedMarketUpdatesTable items={ data.items } isLoading={ isPlaceholderData }/>
+              { observations ? (
+                <PaxeerXFeedObservationsTable items={ items.map(item => ({
+                  ...item, market_id: Number(id), symbol: market?.symbol ?? null,
+                })) }/>
+              ) : <PaxeerXFeedMarketUpdatesTable items={ items } isLoading={ isPlaceholderData }/> }
             </Box>
-          </ScanTableCard>
-        ) }
-      </DataListDisplay>
-    </>
+          ) }
+          { !isError && !items.length && isPending && <Box p={ 4 } role="status">Loading updates…</Box> }
+          { !isError && !items.length && !isPending && <EmptyState description="There are no price updates for this market."/> }
+        </TableCard>
+        <Footnote>Market history shows submitted prices. A plus sign means the latest page covers only part of the last 24 hours.</Footnote>
+      </Flex>
+    </Flex>
   );
 };
 

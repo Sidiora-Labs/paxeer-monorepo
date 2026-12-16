@@ -30,7 +30,8 @@ describe('PaxeerXFeedMarket', () => {
     const { container } = render(<PaxeerXFeedMarket/>);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('BTC-USD price history');
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Market');
+      expect(screen.getByText('BTC-USD')).toBeTruthy();
     });
     await waitFor(() => {
       expect(Array.from(container.querySelectorAll('[data-update]')).map((row) => row.getAttribute('data-update')))

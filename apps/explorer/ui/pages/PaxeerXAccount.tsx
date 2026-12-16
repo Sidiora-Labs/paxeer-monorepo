@@ -1,4 +1,4 @@
-import { Box, chakra, Flex, Grid, Text } from '@chakra-ui/react';
+import { Box, Flex, Grid, Text } from '@chakra-ui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
 import React from 'react';
@@ -14,6 +14,7 @@ import getQueryParamString from 'lib/router/getQueryParamString';
 import { Button } from 'toolkit/chakra/button';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
+import { Tag } from 'toolkit/chakra/tag';
 import ActivityList from 'ui/paxeerX/account/ActivityList';
 import AssetList from 'ui/paxeerX/account/AssetList';
 import IdentityList from 'ui/paxeerX/account/IdentityList';
@@ -21,14 +22,12 @@ import { UNIFIED_ACCOUNT_PLACEHOLDER } from 'ui/paxeerX/account/placeholderData'
 import { listIdentities } from 'ui/paxeerX/account/utils';
 import TextAd from 'ui/shared/ad/TextAd';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
-import * as DetailedInfo from 'ui/shared/DetailedInfo/DetailedInfo';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import AddressIdenticon from 'ui/shared/entities/address/AddressIdenticon';
 import BlockEntity from 'ui/shared/entities/block/BlockEntity';
 import IconSvg from 'ui/shared/IconSvg';
-import PageTitle from 'ui/shared/Page/PageTitle';
 import type { ScanSectionTabItem } from 'ui/shared/scan';
-import { ScanKeyValue, ScanSectionTabs } from 'ui/shared/scan';
+import { ChipsRow, ScanSectionTabs, SummaryCard, SummaryItem, TitleRow } from 'ui/shared/scan';
 import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 
 const feature = config.features.paxeerXLists;
@@ -46,37 +45,6 @@ const capabilityLabel = (capabilities: PaxeerXCapabilities | undefined, key: key
 
   return capabilities[key] ? 'Available' : 'Not available';
 };
-
-interface CardProps {
-  title: string;
-  children: React.ReactNode;
-}
-
-const DetailsCard = ({ title, children }: CardProps) => (
-  <Box
-    data-account-card={ title }
-    bg="bg.surface"
-    borderWidth="1"
-    borderStyle="solid"
-    borderColor="border.divider"
-    borderRadius="md"
-    boxShadow="card"
-    px={ 4 }
-    py={ 4 }
-    minW={ 0 }
-    css={{ '& [data-detailed-info] > [data-detailed-info-value]': { borderTopWidth: { base: 0, lg: '1' } } }}
-  >
-    <chakra.h2 textStyle="sm" fontWeight="semibold" color="text.primary" mb={ 3 } data-card-title>{ title }</chakra.h2>
-    <DetailedInfo.Container
-      templateColumns="minmax(0, 1fr)"
-      columnGap={ 0 }
-      rowGap={ 2 }
-      textStyle="sm"
-    >
-      { children }
-    </DetailedInfo.Container>
-  </Box>
-);
 
 const PaxeerXAccountPageContent = () => {
   const router = useRouter();
@@ -184,55 +152,54 @@ const PaxeerXAccountPageContent = () => {
     <Grid
       data-account-details
       templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(3, minmax(0, 1fr))' }}
-      gap={ 4 }
-      mb={ 6 }
-      alignItems="start"
+      gap={ 3 }
+      mb={ 8 }
     >
-      <DetailsCard title="Overview">
-        <ScanKeyValue label="Assets held" hint="Number of assets the account holds on the chain" isLoading={ isLoading }>
+      <SummaryCard title="Overview">
+        <SummaryItem label={ <span title="Number of assets the account holds on the chain">Assets held</span> }>
           <Skeleton loading={ isLoading } data-field="assets-count">{ data.balances.length }</Skeleton>
-        </ScanKeyValue>
-        <ScanKeyValue label="Activity entries on this page" hint="Page-local count, not the complete account history" isLoading={ isLoading }>
+        </SummaryItem>
+        <SummaryItem label={ <span title="Page-local count, not the complete account history">Activity entries on this page</span> }>
           <Skeleton loading={ isLoading } data-field="activity-count">{ data.activity.length }</Skeleton>
-        </ScanKeyValue>
-        <ScanKeyValue label="Identities" hint="Number of spellings of this account the node answers for" isLoading={ isLoading }>
+        </SummaryItem>
+        <SummaryItem label={ <span title="Number of spellings of this account the node answers for">Identities</span> }>
           <Skeleton loading={ isLoading } data-field="identities-count">{ identities.length }</Skeleton>
-        </ScanKeyValue>
-      </DetailsCard>
+        </SummaryItem>
+      </SummaryCard>
 
-      <DetailsCard title="More info">
-        <ScanKeyValue label="Chain address" hint="The EVM address this account is bound to" isLoading={ isLoading } multiRow>
+      <SummaryCard title="More info">
+        <SummaryItem label={ <span title="The EVM address this account is bound to">Chain address</span> }>
           { data.identities.evm ? (
             <AddressEntity address={{ hash: data.identities.evm }} isLoading={ isLoading } truncation="constant" noIcon/>
           ) : (
             <Text color="text.secondary" data-field="chain-address">—</Text>
           ) }
-        </ScanKeyValue>
-        <ScanKeyValue label="Newest activity on this page" hint="Time of the first entry on this page" isLoading={ isLoading }>
+        </SummaryItem>
+        <SummaryItem label={ <span title="Time of the first entry on this page">Newest activity on this page</span> }>
           { latestActivity ? (
             <TimeWithTooltip timestamp={ latestActivity.timestamp } isLoading={ isLoading }/>
           ) : (
             <Text color="text.secondary" data-field="latest-activity">—</Text>
           ) }
-        </ScanKeyValue>
-        <ScanKeyValue label="Newest block on this page" hint="Block of the first entry on this page" isLoading={ isLoading }>
+        </SummaryItem>
+        <SummaryItem label={ <span title="Block of the first entry on this page">Newest block on this page</span> }>
           { latestActivity ? (
             <BlockEntity number={ latestActivity.block_number } isLoading={ isLoading } truncation="none" noIcon/>
           ) : (
             <Text color="text.secondary" data-field="latest-block">—</Text>
           ) }
-        </ScanKeyValue>
-      </DetailsCard>
+        </SummaryItem>
+      </SummaryCard>
 
-      <DetailsCard title="Node capabilities">
+      <SummaryCard title="Node capabilities">
         { CAPABILITY_ROWS.map(({ key, label, hint }) => (
-          <ScanKeyValue key={ key } label={ label } hint={ hint } isLoading={ capabilitiesQuery.isPending }>
+          <SummaryItem key={ key } label={ <span title={ hint }>{ label }</span> }>
             <Skeleton loading={ capabilitiesQuery.isPending } data-capability={ key }>
               { capabilityLabel(capabilities, key) }
             </Skeleton>
-          </ScanKeyValue>
+          </SummaryItem>
         )) }
-      </DetailsCard>
+      </SummaryCard>
     </Grid>
   ) : null;
 
@@ -260,7 +227,7 @@ const PaxeerXAccountPageContent = () => {
     {
       id: 'activity',
       title: 'Activity',
-      component: <ActivityList items={ data.activity } isLoading={ isLoading }
+      component: <ActivityList key={ data.page_cursor } items={ data.activity } isLoading={ isLoading }
         page={ data.page_number } total={ data.activity_total } hasNextPage={ Boolean(data.next_page_params) }
         canGoBackwards={ Boolean(previousCursor) } onNextPageClick={ handleNextPage }
         onPrevPageClick={ handlePrevPage }
@@ -277,24 +244,20 @@ const PaxeerXAccountPageContent = () => {
     </Link>
   ) : null;
 
-  const titleAfter = (
-    <Flex alignItems="center" columnGap={ 2 } rowGap={ 2 } flexWrap="wrap" ml={{ base: 0, lg: 3 }} minW={ 0 } data-account-identifier>
-      <Skeleton loading={ isLoading } overflow="hidden" minW={ 0 }>
-        <chakra.span textStyle="lg" color="text.secondary" wordBreak="break-all">{ hash }</chakra.span>
-      </Skeleton>
-      <CopyToClipboard text={ hash } isLoading={ isLoading }/>
-    </Flex>
-  );
-
   return (
     <>
-      <TextAd mb={ 6 }/>
-      <PageTitle
-        title="Unified account"
-        beforeTitle={ hash ? <AddressIdenticon size={ 30 } hash={ hash }/> : undefined }
-        afterTitle={ titleAfter }
-        isLoading={ isLoading }
-      />
+      <Box data-account-identifier>
+        <TitleRow kind="Unified account" subject={ hash }
+          icon={ hash ? <AddressIdenticon size={ 28 } hash={ hash }/> : undefined }
+          actions={ <CopyToClipboard text={ hash } isLoading={ isLoading }/> }/>
+      </Box>
+      <TextAd/>
+      <Box my={ 4 }>
+        <ChipsRow actions={ apiEntry }>
+          <Tag variant="outlined">Account</Tag>
+          <Tag colorPalette="blue">Paxeer X</Tag>
+        </ChipsRow>
+      </Box>
       { malformedCursor || accountQuery.isError || !data ? (
         <Box role="alert">
           <Text>Unable to load this history page. Its cursor may be invalid, expired, or refer to a changed account or chain snapshot.</Text>
@@ -305,12 +268,11 @@ const PaxeerXAccountPageContent = () => {
         <>
           { isLoading && <Box role="status" aria-live="polite">Loading this history page…</Box> }
           { summary }
-          <Flex flexDir="column" rowGap={{ base: 3, lg: 4 }}>
+          <Flex flexDir="column" rowGap={ 3 }>
             <ScanSectionTabs
               items={ tabs.map(({ id, title, count }) => ({ id, title, count })) }
               value={ activeTab?.id ?? 'identities' }
               onValueChange={ handleTabChange }
-              rightSlot={ apiEntry }
             />
             { activeTab?.component }
           </Flex>

@@ -9,11 +9,12 @@ import { publicClient } from 'lib/web3/client';
 import { Button } from 'toolkit/chakra/button';
 import { Link } from 'toolkit/chakra/link';
 import { TableBody, TableCell, TableColumnHeader, TableHeader, TableRoot, TableRow } from 'toolkit/chakra/table';
+import { Tag } from 'toolkit/chakra/tag';
 import TableScrollArea from 'ui/blocks/TableScrollArea';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import { ScanKeyValue, ScanTableCard } from 'ui/shared/scan';
+import IconSvg from 'ui/shared/IconSvg';
+import { DetailCard, DetailGroup, DetailRow, EmptyState, SummaryCard, SummaryItem, TableCard, TitleRow } from 'ui/shared/scan';
 
 import type { ActivityKind, ChainEvent, ChainTransfer } from './detail';
 import { addChainParams, parseActivityPage, parseChainRecord, parseSummary } from './detail';
@@ -47,14 +48,14 @@ function ActivityFeed({ id, kind }: { id: number; kind: ActivityKind }) {
   });
 
   return (
-    <ScanTableCard
-      title={ kind === 'transfers' ? 'Recent transfers' : 'Recent events' }
+    <TableCard
+      summary={ kind === 'transfers' ? 'Recent transfers' : 'Recent events' }
       note="Latest 20, newest first"
     >
       { query.isPending && <Text p={ 4 } role="status">Loading { kind }…</Text> }
       { query.isError && <DataFetchAlert/> }
-      { query.isSuccess && (query.data.length === 0 ? <Text p={ 4 }>No { kind } yet.</Text> : (
-        <TableScrollArea label={ `Recent ${ kind }` }>
+      { query.isSuccess && (query.data.length === 0 ? <EmptyState description={ `No ${ kind } yet.` }/> : (
+        <TableScrollArea minTableWidth="800px" label={ `Recent ${ kind }` }>
           <TableRoot variant="scan" aria-label={ kind }>
             <TableHeader>
               <TableRow>
@@ -88,7 +89,7 @@ function ActivityFeed({ id, kind }: { id: number; kind: ActivityKind }) {
           </TableRoot>
         </TableScrollArea>
       )) }
-    </ScanTableCard>
+    </TableCard>
   );
 }
 
@@ -127,17 +128,19 @@ function ChainRecordCard({ record }: { record: ChainRecord }) {
   }, [ wallet ]);
 
   return (
-    <ScanTableCard title={ record.name }>
-      <Grid templateColumns={{ base: '1fr', md: 'var(--chakra-spacing-40\\.5) 1fr' }} gap={ 3 } p={ 4 }>
-        <ScanKeyValue label="Virtual chain ID">{ record.id }</ScanKeyValue>
-        <ScanKeyValue label="Wallet chain ID">{ record.chain_id }</ScanKeyValue>
-        <ScanKeyValue label="Status">{ statusLabel(record.status) }</ScanKeyValue>
-        <ScanKeyValue label="Operator"><Text wordBreak="break-all">{ record.operator }</Text></ScanKeyValue>
-        <ScanKeyValue label="Created height">{ record.created_height }</ScanKeyValue>
-        <ScanKeyValue label="Bond (base units)">{ record.bond }</ScanKeyValue>
-        <ScanKeyValue label="Allowance">{ record.gas_allowance } gas · { record.byte_allowance } bytes</ScanKeyValue>
-        <ScanKeyValue label="Fee share">{ record.fee_share_bps } bps</ScanKeyValue>
-        <ScanKeyValue label="RPC URL">
+    <DetailCard>
+      <DetailGroup>
+        <DetailRow label="Virtual chain ID">{ record.id }</DetailRow>
+        <DetailRow label="Wallet chain ID">{ record.chain_id }</DetailRow>
+        <DetailRow label="Status"><Tag variant="outlined">{ statusLabel(record.status) }</Tag></DetailRow>
+        <DetailRow label="Operator"><Text wordBreak="break-all">{ record.operator }</Text></DetailRow>
+        <DetailRow label="Created height">{ record.created_height }</DetailRow>
+      </DetailGroup>
+      <DetailGroup>
+        <DetailRow label="Bond (base units)">{ record.bond }</DetailRow>
+        <DetailRow label="Allowance">{ record.gas_allowance } gas · { record.byte_allowance } bytes</DetailRow>
+        <DetailRow label="Fee share">{ record.fee_share_bps } bps</DetailRow>
+        <DetailRow label="RPC URL">
           { wallet.params && (
             <Flex alignItems="center" gap={ 2 }>
               <Text wordBreak="break-all">{ wallet.params.rpcUrls[0] }</Text>
@@ -145,40 +148,38 @@ function ChainRecordCard({ record }: { record: ChainRecord }) {
             </Flex>
           ) }
           { wallet.error && <Text role="alert">{ wallet.error }</Text> }
-        </ScanKeyValue>
-      </Grid>
-      <Flex px={ 4 } pb={ 4 } gap={ 4 } alignItems="center" flexWrap="wrap">
+        </DetailRow>
+      </DetailGroup>
+      <Flex mt={ 4 } gap={ 4 } alignItems="center" flexWrap="wrap">
         <Button onClick={ handleAdd } loading={ walletState === 'pending' } disabled={ !wallet.params }>Add to wallet</Button>
         <Link href={ `${ config.app.origin }/launchpad` } external>Launch a chain</Link>
         { walletState === 'added' && <Text role="status">Chain added to wallet.</Text> }
         { walletError && <Text role="alert">{ walletError }</Text> }
       </Flex>
-    </ScanTableCard>
+    </DetailCard>
   );
 }
 
 function LaunchSections({ launch }: { launch: ChainLaunchView }) {
   return (
     <>
-      <ScanTableCard title="Launch asset">
-        <Grid templateColumns={{ base: '1fr', md: 'var(--chakra-spacing-40\\.5) 1fr' }} gap={ 3 } p={ 4 }>
-          <ScanKeyValue label="Token">
-            <Link href={ `/token/${ launch.token }` } wordBreak="break-all">{ launch.tokenSymbol } · { launch.token }</Link>
-          </ScanKeyValue>
-          <ScanKeyValue label="Pool"><Link href={ `/address/${ launch.pool }` } wordBreak="break-all">{ launch.pool }</Link></ScanKeyValue>
-          <ScanKeyValue label="Fee right">#{ launch.feeRightId.toString() }</ScanKeyValue>
-          <ScanKeyValue label="Home chain">{ launch.homeChainId.toString() }</ScanKeyValue>
-        </Grid>
-      </ScanTableCard>
-      <ScanTableCard title="Revenue epochs">
+      <SummaryCard title="Launch asset">
+        <SummaryItem label="Token">
+          <Link href={ `/token/${ launch.token }` } wordBreak="break-all">{ launch.tokenSymbol } · { launch.token }</Link>
+        </SummaryItem>
+        <SummaryItem label="Pool"><Link href={ `/address/${ launch.pool }` } wordBreak="break-all">{ launch.pool }</Link></SummaryItem>
+        <SummaryItem label="Fee right">#{ launch.feeRightId.toString() }</SummaryItem>
+        <SummaryItem label="Home chain">{ launch.homeChainId.toString() }</SummaryItem>
+      </SummaryCard>
+      <SummaryCard title="Revenue epochs">
         { launch.lastEpoch ? (
-          <Grid templateColumns={{ base: '1fr', md: 'var(--chakra-spacing-40\\.5) 1fr' }} gap={ 3 } p={ 4 }>
-            <ScanKeyValue label="Last epoch">{ launch.lastEpoch.number.toString() }</ScanKeyValue>
-            <ScanKeyValue label="Epoch amount">{ launch.lastEpoch.amountPax } PAX</ScanKeyValue>
-            <ScanKeyValue label="Snapshot block">{ launch.lastEpoch.snapshotBlock.toString() }</ScanKeyValue>
-          </Grid>
-        ) : <Text p={ 4 }>No revenue epochs yet.</Text> }
-      </ScanTableCard>
+          <>
+            <SummaryItem label="Last epoch">{ launch.lastEpoch.number.toString() }</SummaryItem>
+            <SummaryItem label="Epoch amount">{ launch.lastEpoch.amountPax } PAX</SummaryItem>
+            <SummaryItem label="Snapshot block">{ launch.lastEpoch.snapshotBlock.toString() }</SummaryItem>
+          </>
+        ) : <Text>No revenue epochs yet.</Text> }
+      </SummaryCard>
     </>
   );
 }
@@ -206,27 +207,29 @@ export function ChainDetail({ id }: { id: number }) {
 
   return (
     <>
-      <Link href="/chains" display="inline-flex" alignItems="center">All chains</Link>
-      <PageTitle title={ record.data?.name || `Chain ${ id }` }/>
+      <TitleRow kind={ record.data?.name || `Chain ${ id }` } icon={ <IconSvg name="networks" boxSize={ 7 } color="accent"/> }/>
+      <Link my={ 4 } href="/chains" display="inline-flex" alignItems="center">All chains</Link>
       { record.isPending && <Text role="status">Loading chain…</Text> }
       { record.isError && (record.error.status === 404 ? <Text role="alert">Unknown virtual chain.</Text> : <DataFetchAlert/>) }
       { record.isSuccess && (
         <Flex direction="column" gap={ 6 }>
           <ChainRecordCard key={ id } record={ record.data }/>
-          { launch.isPending && <Text role="status">Loading launch asset…</Text> }
-          { launch.isError && <DataFetchAlert/> }
-          { launch.isSuccess && launch.data && <LaunchSections launch={ launch.data }/> }
-          <ScanTableCard title="Summary">
-            { summary.isPending && <Text p={ 4 } role="status">Loading summary…</Text> }
-            { summary.isError && <DataFetchAlert/> }
-            { summary.isSuccess && (
-              <Grid templateColumns={{ base: '1fr', md: 'var(--chakra-spacing-40\\.5) 1fr' }} gap={ 3 } p={ 4 }>
-                <ScanKeyValue label="Transactions">{ summary.data.tx_count.toLocaleString() }</ScanKeyValue>
-                <ScanKeyValue label="Gas used">{ summary.data.gas_used.toLocaleString() }</ScanKeyValue>
-                <ScanKeyValue label="Last height">{ summary.data.last_height }</ScanKeyValue>
-              </Grid>
-            ) }
-          </ScanTableCard>
+          <Grid templateColumns={{ base: 'minmax(0, 1fr)', lg: launch.data ? 'repeat(3, minmax(0, 1fr))' : '1fr' }} gap={ 3 }>
+            <SummaryCard title="Summary">
+              { summary.isPending && <Text role="status">Loading summary…</Text> }
+              { summary.isError && <DataFetchAlert/> }
+              { summary.isSuccess && (
+                <>
+                  <SummaryItem label="Transactions">{ summary.data.tx_count.toLocaleString() }</SummaryItem>
+                  <SummaryItem label="Gas used">{ summary.data.gas_used.toLocaleString() }</SummaryItem>
+                  <SummaryItem label="Last height">{ summary.data.last_height }</SummaryItem>
+                </>
+              ) }
+            </SummaryCard>
+            { launch.isPending && <Text role="status">Loading launch asset…</Text> }
+            { launch.isError && <DataFetchAlert/> }
+            { launch.isSuccess && launch.data && <LaunchSections launch={ launch.data }/> }
+          </Grid>
           <Text fontSize="lg" fontWeight="semibold">Chain activity</Text>
           <ActivityFeed key={ `${ id }:transfers` } id={ id } kind="transfers"/>
           <ActivityFeed key={ `${ id }:events` } id={ id } kind="events"/>

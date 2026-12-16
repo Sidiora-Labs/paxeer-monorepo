@@ -5,8 +5,8 @@ import { expect, test } from 'vitest';
 
 import applyPriceUpdates from './applyPriceUpdates';
 
-function keepsTheSameBlockSubmissionWithTheHigherUpdateIndexWhateverItsFeederSequence() {
-  expect.assertions(4);
+test('keeps the same-block submission with the higher update index whatever its feeder sequence', () => {
+  expect.assertions(6);
 
   const lowerIndex: PriceUpdateItem = {
     ...priceUpdate,
@@ -56,17 +56,13 @@ function keepsTheSameBlockSubmissionWithTheHigherUpdateIndexWhateverItsFeederSeq
     const batched = applyPriceUpdates(markets, updates);
     const successive = updates.reduce((data, update) => applyPriceUpdates(data, [ update ]), markets);
 
+    expect(batched.items[0]).toMatchObject({ previousPrice: '67100000000000000000000', updatesSeen: 2 });
     expect(batched.items[0].latest).toEqual(expectedLatest);
     expect(successive.items[0].latest).toEqual(expectedLatest);
   }
-}
+});
 
-test(
-  'keeps the same-block submission with the higher update index whatever its feeder sequence',
-  keepsTheSameBlockSubmissionWithTheHigherUpdateIndexWhateverItsFeederSequence,
-);
-
-function keepsTheAcceptedPriceWhenANewerSuccessfulSubmissionCarriesARefusedObservation() {
+test('keeps the accepted price when a newer successful submission carries a refused observation', () => {
   const observation = {
     accepted: false,
     market_id: 0,
@@ -112,9 +108,4 @@ function keepsTheAcceptedPriceWhenANewerSuccessfulSubmissionCarriesARefusedObser
     timestamp: update.timestamp,
   });
   expect(accepted.chain_head).toBe(34800124);
-}
-
-test(
-  'keeps the accepted price when a newer successful submission carries a refused observation',
-  keepsTheAcceptedPriceWhenANewerSuccessfulSubmissionCarriesARefusedObservation,
-);
+});
