@@ -368,6 +368,13 @@ func TestActivationServesTheForkPrecompilesOnlyFromItsHeight(t *testing.T) {
 	for _, tracing := range []bool{false, true} {
 		requireMergeUpgradeRestoredCalls(t, a, ctx.WithIsTracing(tracing), below, false)
 	}
+	// Replay the activation height with a later v6.12 fork on a discarded
+	// layer so the legacy exchange ABI is exercised on both paths too.
+	historical, _ := ctx.CacheContext()
+	a.UpgradeKeeper.SetDone(historical.WithBlockHeight(ctx.BlockHeight()+1), V6120Upgrade)
+	for _, tracing := range []bool{false, true} {
+		requireMergeUpgradeRestoredCalls(t, a, historical.WithIsTracing(tracing), below, false)
+	}
 	before := ctx.WithBlockHeight(ctx.BlockHeight() - 1)
 	servedBefore := a.EvmKeeper.CustomPrecompiles(before)
 	require.Len(t, servedBefore, len(at)-len(gate.Modules))
