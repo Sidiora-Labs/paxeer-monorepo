@@ -1,35 +1,42 @@
-import { Text } from '@chakra-ui/react';
+import { Box, Text } from '@chakra-ui/react';
 import React from 'react';
 
 import type { TabItemRegular } from 'toolkit/components/AdaptiveTabs/types';
 
 import config from 'configs/app';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
+import ApiEndpoint from 'ui/apiDocs/ApiEndpoint';
 import EthRpcApi from 'ui/apiDocs/EthRpcApi';
 import GraphQL from 'ui/apiDocs/GraphQL';
 import RestApi from 'ui/apiDocs/RestApi';
 import RpcApi from 'ui/apiDocs/RpcApi';
 import AlertWithExternalHtml from 'ui/shared/alerts/AlertWithExternalHtml';
-import PageTitle from 'ui/shared/Page/PageTitle';
+import IconSvg from 'ui/shared/IconSvg';
+import { DetailCard, TitleRow } from 'ui/shared/scan';
 
 const feature = config.features.apiDocs;
 
 const ApiDocs = () => {
 
   const tabs: Array<TabItemRegular> = [
-    { id: 'rest_api', title: 'REST API', component: <RestApi/> },
-    { id: 'eth_rpc_api', title: 'ETH RPC API', component: <EthRpcApi/> },
-    { id: 'rpc_api', title: 'RPC API endpoints', component: <RpcApi/> },
-    { id: 'graphql_api', title: 'GraphQL API', component: <GraphQL/> },
-  ].filter(({ id }) => feature.isEnabled && feature.tabs.includes(id));
+    { id: 'rest_api', path: '/api/v2', title: 'REST API', component: <RestApi/> },
+    { id: 'eth_rpc_api', path: '/api/eth-rpc', title: 'ETH RPC API', component: <EthRpcApi/> },
+    { id: 'rpc_api', path: '/api', title: 'RPC API endpoints', component: <RpcApi/> },
+    { id: 'graphql_api', path: '/api/v1/graphql', title: 'GraphQL API', component: <GraphQL/> },
+  ].filter(({ id }) => feature.isEnabled && feature.tabs.includes(id)).map(tab => ({
+    ...tab,
+    component: <DetailCard><ApiEndpoint path={ tab.path }/>{ tab.component }</DetailCard>,
+  }));
 
   return (
     <>
-      <PageTitle
-        title={ config.meta.seo.enhancedDataEnabled ? `${ config.chain.name } API documentation` : 'API documentation' }
+      <TitleRow icon={ <IconSvg name="API" boxSize={ 6 }/> }
+        kind={ config.meta.seo.enhancedDataEnabled ? `${ config.chain.name } API documentation` : 'API documentation' }
       />
-      { feature.isEnabled && feature.alertMessage ? <AlertWithExternalHtml html={ feature.alertMessage } status="info" showIcon mb={ 6 }/> : null }
-      { tabs.length > 0 ? <RoutedTabs tabs={ tabs }/> : <Text>No API documentation available</Text> }
+      { feature.isEnabled && feature.alertMessage ? <AlertWithExternalHtml html={ feature.alertMessage } status="info" showIcon mt={ 4 }/> : null }
+      <Box mt={ 8 } css={{ '& [role="tabpanel"]': { pt: 3 } }}>
+        { tabs.length > 0 ? <RoutedTabs displayMode="entity" tabs={ tabs }/> : <DetailCard><Text>No API documentation available</Text></DetailCard> }
+      </Box>
     </>
   );
 };

@@ -58,6 +58,18 @@ describe('SearchBarDesktop', () => {
     }, { timeout: 30_000, interval: 100 });
   });
 
+  it('narrows the current suggestions and restores them without a new term', async() => {
+    const { container } = render(<SearchBarDesktop isHeroBanner/>);
+    typeTerm(container);
+    const select = container.querySelector('select')!;
+    await vi.waitFor(() => expect(shownCategories()).toEqual([ 'address', 'transaction', 'block' ]));
+    fireEvent.change(select, { target: { value: 'address' } });
+    expect(shownCategories()).toEqual([ 'address' ]);
+    expect(document.activeElement).toBe(container.querySelector('input'));
+    fireEvent.change(select, { target: { value: 'all' } });
+    expect(shownCategories()).toEqual([ 'address', 'transaction', 'block' ]);
+  });
+
   it('passes the chosen category to the suggestions so only that category is listed', async() => {
     const { container } = render(<SearchBarDesktop isHeroBanner category="transaction"/>);
 

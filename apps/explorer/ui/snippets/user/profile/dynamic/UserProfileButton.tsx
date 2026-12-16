@@ -43,7 +43,7 @@ const UserProfileButton = ({ selected, email, ...rest }: Props) => {
       );
     }
 
-    return 'Log in';
+    return <HStack gap={ 2 }><IconSvg aria-hidden={ true } name="profile" boxSize={ 5 }/>Sign In</HStack>;
   })();
 
   return (

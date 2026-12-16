@@ -6,7 +6,6 @@ import type { AddressesItem } from 'types/api/addresses';
 import { currencyUnits } from 'lib/units';
 import { TableBody, TableColumnHeader, TableHeader, TableRoot, TableRow } from 'toolkit/chakra/table';
 import { ZERO } from 'toolkit/utils/consts';
-import { LIST_TABLE_STYLES } from 'ui/shared/Page/ListPage';
 
 import AddressesTableItem from './AddressesTableItem';
 
@@ -24,18 +23,17 @@ const AddressesTable = ({ items, totalSupply, pageStartIndex, isLoading }: Props
   return (
     <TableRoot
       variant="scan"
-      css={ LIST_TABLE_STYLES }
+      minW="760px"
       data-addresses-table
       aria-label="Accounts by balance"
     >
       <TableHeader>
         <TableRow>
-          <TableColumnHeader w={ 14 } isNumeric>#</TableColumnHeader>
-          <TableColumnHeader w={ hasPercentage ? '32%' : '40%' }>Address</TableColumnHeader>
-          <TableColumnHeader w={ hasPercentage ? '20%' : '22%' }>Name tag</TableColumnHeader>
+          <TableColumnHeader w={ 14 } isNumeric>Rank</TableColumnHeader>
+          <TableColumnHeader w={ hasPercentage ? '48%' : '56%' }>Address</TableColumnHeader>
           <TableColumnHeader w={ hasPercentage ? '22%' : '26%' } isNumeric>{ `Balance ${ currencyUnits.ether }` }</TableColumnHeader>
           { hasPercentage && <TableColumnHeader w="14%" isNumeric>Percentage</TableColumnHeader> }
-          <TableColumnHeader w="12%" isNumeric>Txn count</TableColumnHeader>
+          <TableColumnHeader w="12%" isNumeric>Txn Count</TableColumnHeader>
         </TableRow>
       </TableHeader>
       <TableBody>

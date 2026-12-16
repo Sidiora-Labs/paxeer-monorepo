@@ -1,4 +1,4 @@
-import { Flex } from '@chakra-ui/react';
+import { Box, Flex } from '@chakra-ui/react';
 import React from 'react';
 
 import type { TokenInfo, TokenInstance } from 'types/api/token';
@@ -6,12 +6,14 @@ import type { TokenInfo, TokenInstance } from 'types/api/token';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import { getTokenTypeName } from 'lib/token/tokenTypes';
 import { Link } from 'toolkit/chakra/link';
+import { Skeleton } from 'toolkit/chakra/skeleton';
 import * as regexp from 'toolkit/utils/regexp';
+import AddressQrCode from 'ui/address/details/AddressQrCode';
 import AccountActionsMenu from 'ui/shared/AccountActionsMenu/AccountActionsMenu';
 import AddressAddToWallet from 'ui/shared/address/AddressAddToWallet';
+import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import TokenEntityDefault, * as TokenEntity from 'ui/shared/entities/token/TokenEntity';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import { ScanMethodChip } from 'ui/shared/scan';
+import { ChipsRow, ScanMethodChip, TitleRow } from 'ui/shared/scan';
 
 interface Props {
   isLoading: boolean;
@@ -65,61 +67,54 @@ const TokenInstancePageTitle = ({ isLoading, token, instance, hash }: Props) => 
     }
   })();
 
-  const chipRow = (
-    <Flex
-      data-token-chip-row
-      alignItems="center"
-      justifyContent="space-between"
-      w="100%"
-      minW={ 0 }
-      columnGap={ 3 }
-      rowGap={ 3 }
-      flexWrap="wrap"
-    >
-      <Flex alignItems="center" minW={ 0 } columnGap={ 2 } rowGap={ 2 } flexWrap="wrap" data-token-chips>
-        { standard && <ScanMethodChip method={ standard } isLoading={ isLoading }/> }
-        { token && (
-          <TokenEntityDefault
-            token={ token }
-            isLoading={ isLoading }
-            noSymbol
-            noCopy
-            jointSymbol
-            variant="subheading"
-            w="auto"
-            maxW="96"
-            chain={ multichainContext?.chain }
-          />
-        ) }
-      </Flex>
-      <Flex alignItems="center" columnGap={ 2 } rowGap={ 2 } flexWrap="wrap" data-token-actions>
-        { appLink }
-        { !isLoading && token && <AddressAddToWallet token={ token } tokenId={ instance?.id } variant="button"/> }
-        <AccountActionsMenu isLoading={ isLoading } showUpdateMetadataItem/>
-      </Flex>
-    </Flex>
-  );
+  const identifier = hash;
 
   return (
-    <PageTitle
-      css={{
-        '& h1': { whiteSpace: 'normal', overflow: 'visible' },
-        '& [data-entity-identifier]': { flexWrap: 'nowrap' },
-      }}
-      kind="TOKEN"
-      title={ title }
-      identifier={ hash }
-      beforeTitle={ token ? (
-        <TokenEntity.Icon
-          token={ token }
-          isLoading={ isLoading }
-          variant="heading"
-          chain={ multichainContext?.chain }
-        />
-      ) : null }
-      tags={ chipRow }
-      isLoading={ isLoading }
-    />
+    <>
+      <TitleRow
+        kind="Token"
+        icon={ token && (
+          <TokenEntity.Icon token={ token } isLoading={ isLoading } variant="heading" boxSize="28px" marginRight={ 0 } chain={ multichainContext?.chain }/>
+        ) }
+        subject={ (
+          <Skeleton loading={ isLoading } data-token-subject whiteSpace="normal" overflowWrap="anywhere" overflow="visible">
+            { title }
+          </Skeleton>
+        ) }
+        actions={ (
+          <>
+            { identifier && <CopyToClipboard text={ identifier } isLoading={ isLoading }/> }
+            { identifier && <AddressQrCode hash={ identifier } isLoading={ isLoading }/> }
+          </>
+        ) }
+      />
+      <Box my={ 4 } data-token-chip-row>
+        <ChipsRow actions={ (
+          <Flex alignItems="center" columnGap={ 2 } rowGap={ 2 } flexWrap="wrap" data-token-actions>
+            { appLink }
+            { !isLoading && token && <AddressAddToWallet token={ token } tokenId={ instance?.id } variant="button"/> }
+            <AccountActionsMenu isLoading={ isLoading } showUpdateMetadataItem/>
+          </Flex>
+        ) }>
+          <Flex alignItems="center" minW={ 0 } columnGap={ 2 } rowGap={ 2 } flexWrap="wrap" data-token-chips>
+            { standard && <ScanMethodChip method={ standard } isLoading={ isLoading }/> }
+            { token && (
+              <TokenEntityDefault
+                token={ token }
+                isLoading={ isLoading }
+                noSymbol
+                noCopy
+                jointSymbol
+                variant="subheading"
+                w="auto"
+                maxW="96"
+                chain={ multichainContext?.chain }
+              />
+            ) }
+          </Flex>
+        </ChipsRow>
+      </Box>
+    </>
   );
 };
 

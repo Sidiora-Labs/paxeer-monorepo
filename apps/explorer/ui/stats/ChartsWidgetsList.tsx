@@ -1,4 +1,4 @@
-import { Box, chakra, Flex, Grid } from '@chakra-ui/react';
+import { Box, Card, chakra, Flex, Grid } from '@chakra-ui/react';
 import React, { useCallback, useState } from 'react';
 
 import type * as stats from '@blockscout/stats-types';
@@ -7,10 +7,10 @@ import type { StatsIntervalIds } from 'types/client/stats';
 import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
 import { useMultichainContext } from 'lib/contexts/multichain';
-import { EmptyState } from 'toolkit/chakra/empty-state';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import GasInfoTooltip from 'ui/shared/gas/GasInfoTooltip';
 import IconSvg from 'ui/shared/IconSvg';
+import { EmptyState } from 'ui/shared/scan';
 
 import ChartsLoadingErrorAlert from './ChartsLoadingErrorAlert';
 import ChartWidgetContainer from './ChartWidgetContainer';
@@ -65,10 +65,10 @@ const ChartsWidgetsList = ({ isError, isPlaceholderData, charts, interval, initi
   if (!hasDisplayedCharts) {
     const selectedSection = sections?.find((section) => section.id === selectedSectionId);
     return (
-      <EmptyState
-        type={ hasCharts ? 'query' : 'stats' }
-        term={ hasCharts ? 'chart' : selectedSection?.title }
-      />
+      <Card.Root>
+        <EmptyState description={ hasCharts ? 'Try a different chart name or section.' :
+          `No charts are available${ selectedSection ? ` in ${ selectedSection.title }` : '' }.` }/>
+      </Card.Root>
     );
   }
 
@@ -102,8 +102,8 @@ const ChartsWidgetsList = ({ isError, isPlaceholderData, charts, interval, initi
                   alignItems="center"
                   columnGap={ 2 }
                   scrollMarginTop={{ base: 20, lg: 24 }}
-                  textStyle="label"
-                  color="text.muted"
+                  fontSize="15.5px"
+                  fontWeight="semibold"
                 >
                   <chakra.span data-section-title>{ section.title }</chakra.span>
                   { isGasTrackerEnabled && section.id === 'gas' && homeStatsQuery.data && homeStatsQuery.data.gas_prices && (
@@ -116,15 +116,23 @@ const ChartsWidgetsList = ({ isError, isPlaceholderData, charts, interval, initi
 
               <Grid
                 data-stats-section-charts
-                templateColumns={{
-                  base: 'minmax(0, 1fr)',
-                  lg: 'repeat(auto-fit, minmax(min(100%, max(calc((100% - var(--chakra-spacing-4)) / 2), 32ch)), 1fr))',
-                }}
+                templateColumns={{ base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }}
+                css={{ '@media (min-width: 1200px)': { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' } }}
                 gap={{ base: 3, lg: 4 }}
               >
                 { section.charts.map((chart) => {
+                  if (isPlaceholderData) {
+                    return (
+                      <Card.Root key={ chart.id } p={ 4 } h="290px" gap={ 3 } aria-hidden>
+                        <Skeleton loading h={ 4 } w="45%"/>
+                        <Skeleton loading h={ 3 } w="75%"/>
+                        <Skeleton loading flexGrow={ 1 }/>
+                      </Card.Root>
+                    );
+                  }
                   const explorerChart = !hasStatsService && EXPLORER_CHARTS.find((item) => item.id === chart.id);
-                  return explorerChart ? <ExplorerChartWidget key={ chart.id } chart={ explorerChart } interval={ interval }/> : (
+                  const href = { pathname: '/stats/[id]', query: { id: chart.id, ...(chain?.id ? { chain_id: chain.id } : {}) } } as const;
+                  return explorerChart ? <ExplorerChartWidget href={ href } key={ chart.id } chart={ explorerChart } interval={ interval }/> : (
                     <ChartWidgetContainer
                       key={ chart.id }
                       id={ chart.id }
@@ -133,7 +141,7 @@ const ChartsWidgetsList = ({ isError, isPlaceholderData, charts, interval, initi
                       interval={ interval }
                       isPlaceholderData={ isPlaceholderData }
                       onLoadingError={ handleChartLoadingError }
-                      href={{ pathname: '/stats/[id]', query: { id: chart.id, ...(chain?.id ? { chain_id: chain.id } : {}) } }}
+                      href={ href }
                     />
                   );
                 }) }

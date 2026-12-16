@@ -9,7 +9,7 @@ import { Skeleton } from 'toolkit/chakra/skeleton';
 import { TableCell, TableRow } from 'toolkit/chakra/table';
 import { Tag } from 'toolkit/chakra/tag';
 import { ZERO } from 'toolkit/utils/consts';
-import AddressEntity from 'ui/shared/entities/address/AddressEntity';
+import { AddressCell } from 'ui/shared/scan';
 import SimpleValue from 'ui/shared/value/SimpleValue';
 
 type Props = {
@@ -64,16 +64,12 @@ const AddressesTableItem = ({
       </TableCell>
       <TableCell>
         <Flex alignItems="center" columnGap={ 2 }>
-          <AddressEntity
+          <AddressCell
             address={ item }
             isLoading={ isLoading }
-            fontWeight="semibold"
-            truncation="constant"
           />
+          { Boolean(item.public_tags?.length) && <AddressNameTag item={ item } isLoading={ isLoading }/> }
         </Flex>
-      </TableCell>
-      <TableCell>
-        <AddressNameTag item={ item } isLoading={ isLoading }/>
       </TableCell>
       <TableCell isNumeric>
         <SimpleValue

@@ -18,8 +18,8 @@ const COLUMNS = [
   '#',
   'Token',
   'Price',
-  'Market cap',
-  'Volume 24h',
+  'Volume (24 h)',
+  'Circulating Market Cap',
   'Holders',
 ];
 
@@ -56,11 +56,11 @@ describe('TokensTable', () => {
     const { container } = render(<TokensTable items={ mixedItems } page={ 1 }/>);
 
     expect(Array.from(container.querySelectorAll('thead th')).map((cell) => cell.textContent))
-      .toEqual([ '#', 'Token', 'Price', 'Change 24h', 'Market cap', 'Volume 24h', 'Holders' ]);
+      .toEqual([ '#', 'Token', 'Price', 'Volume (24 h)', 'Circulating Market Cap', 'Holders' ]);
     const cells = container.querySelectorAll('[data-market-field="change"]');
-    expect(Array.from(cells).map((cell) => cell.textContent)).toEqual([ TOKEN_VALUE_PLACEHOLDER, '3.25%', '0.00%' ]);
-    expect(cells[1].querySelector('[data-token-change="down"]')).not.toBeNull();
-    expect(cells[2].querySelector('[data-token-change="up"]')).not.toBeNull();
+    expect(Array.from(cells).map((cell) => cell.textContent)).toEqual([ '3.25%', '0.00%' ]);
+    expect(cells[0].querySelector('[data-token-change="down"]')).not.toBeNull();
+    expect(cells[1].querySelector('[data-token-change="up"]')).not.toBeNull();
     expect(container.querySelector('thead th:nth-child(4) button')).toBeNull();
   });
 
@@ -95,12 +95,13 @@ describe('TokensTable', () => {
 
     const cells = rowCells(container, 0);
 
-    expect(cells[1]).toContain('ARIANEE (ARIA)');
+    expect(cells[1]).toContain('ARIANEE');
+    expect(cells[1]).toContain('ARIA');
     expect(cells[1]).toContain('ERC-20');
     expect(cells[2]).toContain('$2.0101');
-    expect(cells[3]).toBe('$117,629,601.62');
+    expect(cells[4]).toBe('$117,629,601.62');
     expect(cells[5]).toBe('46,554');
-    expect(rowCells(container, 1)[3]).toBe('$115,060,192.36');
+    expect(rowCells(container, 1)[4]).toBe('$115,060,192.36');
   });
 
   it('dashes the columns the list endpoint answers with no figure', () => {
@@ -109,7 +110,7 @@ describe('TokensTable', () => {
     const cells = rowCells(container, 0);
 
     expect(container.querySelector('[data-market-field="change"]')).toBeNull();
-    expect(cells[4]).toBe(TOKEN_VALUE_PLACEHOLDER);
+    expect(cells[3]).toBe(TOKEN_VALUE_PLACEHOLDER);
   });
 
   it('keeps the API price without deriving a coin-denominated price', () => {
@@ -138,8 +139,8 @@ describe('TokensTable', () => {
       undefined,
       undefined,
       'fiat_value-desc',
-      'circulating_market_cap-desc',
       undefined,
+      'circulating_market_cap-desc',
       'holders_count-desc',
     ]);
   });

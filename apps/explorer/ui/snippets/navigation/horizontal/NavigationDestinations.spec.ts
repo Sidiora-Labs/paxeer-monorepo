@@ -24,7 +24,14 @@ vi.hoisted(() => {
 
 import NavLinkGroup from './NavLinkGroup';
 
-async function assertNativeNavigation(pathname: string) {
+test.each([
+  [ 'retiredNavigationContractUsesNativeDestinations', '/' ],
+  [ 'nativeBlockNavigationSelectsBlockchain', '/blocks' ],
+  [ 'nativeTransactionNavigationSelectsBlockchain', '/txs' ],
+  [ 'nativeAccountNavigationSelectsBlockchain', '/accounts' ],
+  [ 'retiredAnchorNavigationIsAbsent', '/paxeer-x/anchors' ],
+  [ 'retiredReceiptNavigationIsAbsent', '/paxeer-x/receipts' ],
+])('%s', async(_name, pathname) => {
   const initialData = window.__NEXT_DATA__;
   const middlewareMatchers = Object.getOwnPropertyDescriptor(window, '__DEV_MIDDLEWARE_MATCHERS');
   window.__NEXT_DATA__ = { props: {}, page: '/', query: {}, buildId: 'navigation-retirement' };
@@ -81,8 +88,8 @@ async function assertNativeNavigation(pathname: string) {
 
         for (const [ text, href ] of [ [ 'Blocks', '/blocks' ], [ 'Transactions', '/txs' ], [ 'Top accounts', '/accounts' ] ]) {
           const link = panel?.querySelector(`a[href="${ href }"]`);
-          expect(link?.querySelector('span > span')?.textContent?.trim()).toBe(text);
-          expect(link?.hasAttribute('data-selected')).toBe(pathname === href);
+          expect(link?.querySelector('span')?.textContent?.trim()).toBe(text);
+          expect(link?.hasAttribute('aria-current')).toBe(pathname === href);
         }
 
         expect(blockchain.hasAttribute('data-selected')).toBe([ '/blocks', '/txs', '/accounts' ].includes(pathname));
@@ -107,35 +114,4 @@ async function assertNativeNavigation(pathname: string) {
       Reflect.deleteProperty(window, '__DEV_MIDDLEWARE_MATCHERS');
     }
   }
-}
-
-function retiredNavigationContractUsesNativeDestinations() {
-  return assertNativeNavigation('/');
-}
-
-function nativeBlockNavigationSelectsBlockchain() {
-  return assertNativeNavigation('/blocks');
-}
-
-function nativeTransactionNavigationSelectsBlockchain() {
-  return assertNativeNavigation('/txs');
-}
-
-function nativeAccountNavigationSelectsBlockchain() {
-  return assertNativeNavigation('/accounts');
-}
-
-function retiredAnchorNavigationIsAbsent() {
-  return assertNativeNavigation('/paxeer-x/anchors');
-}
-
-function retiredReceiptNavigationIsAbsent() {
-  return assertNativeNavigation('/paxeer-x/receipts');
-}
-
-test('retiredNavigationContractUsesNativeDestinations', retiredNavigationContractUsesNativeDestinations);
-test('nativeBlockNavigationSelectsBlockchain', nativeBlockNavigationSelectsBlockchain);
-test('nativeTransactionNavigationSelectsBlockchain', nativeTransactionNavigationSelectsBlockchain);
-test('nativeAccountNavigationSelectsBlockchain', nativeAccountNavigationSelectsBlockchain);
-test('retiredAnchorNavigationIsAbsent', retiredAnchorNavigationIsAbsent);
-test('retiredReceiptNavigationIsAbsent', retiredReceiptNavigationIsAbsent);
+});

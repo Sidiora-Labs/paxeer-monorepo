@@ -98,7 +98,7 @@ test('carries market prices outside settings', function topBarCarriesMarketPrice
   expect(within(bar).getByLabelText('User settings')).toBeTruthy();
 });
 
-test('keeps both header prices unbroken in a compact column', function headerPricesUseACompactColumn() {
+test('keeps both header prices unbroken in one row', function headerPricesUseOneRow() {
   const client = createMarketQueryClient();
   const { container, unmount } = render(<QueryClientProvider client={ client }><TopBar/></QueryClientProvider>);
   try {
@@ -106,7 +106,7 @@ test('keeps both header prices unbroken in a compact column', function headerPri
     const pax = within(bar as HTMLElement).getByRole('group', { name: 'PAX market price' });
     const sid = within(bar as HTMLElement).getByRole('group', { name: 'SID market price' });
 
-    expect(marketStyleRules(pax.parentElement!)).toContain('flex-direction:column');
+    expect(marketStyleRules(pax.parentElement!)).toContain('flex-wrap:nowrap');
     expect(marketStyleRules(pax.parentElement!)).toContain('row-gap:var(--chakra-spacing-0)');
     for (const group of [ pax, sid ]) {
       expect(marketStyleRules(group)).toContain('flex-wrap:nowrap');

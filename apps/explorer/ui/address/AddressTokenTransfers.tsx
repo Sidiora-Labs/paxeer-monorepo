@@ -5,7 +5,6 @@ import React from 'react';
 import { route } from 'nextjs/routes';
 
 import config from 'configs/app';
-import useIsMobile from 'lib/hooks/useIsMobile';
 import useIsMounted from 'lib/hooks/useIsMounted';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { INTERCHAIN_TRANSFER } from 'stubs/interchainIndexer';
@@ -13,15 +12,15 @@ import { generateListStub } from 'stubs/utils';
 import { Link } from 'toolkit/chakra/link';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
 import TokenTransfersCrossChainContent from 'ui/crossChain/transfers/TokenTransfersCrossChainContent';
-import Pagination from 'ui/shared/pagination/Pagination';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { formatScanTableCount, ScanTableCard } from 'ui/shared/scan';
+import { formatScanTableCount, TableCard } from 'ui/shared/scan';
 import TokenTransferFilter from 'ui/shared/TokenTransfer/TokenTransferFilter';
 
 import AddressAdvancedFilterLink from './AddressAdvancedFilterLink';
 import AddressCsvExportLink from './AddressCsvExportLink';
 import AddressPageCsvExport from './AddressPageCsvExport';
-import AddressTokenTransfersLocal from './AddressTokenTransfersLocal';
+import AddressTransferTable from './AddressTransferTable';
+import useAddressRows from './useAddressRows';
 import useAddressTokenTransfersQuery from './useAddressTokenTransfersQuery';
 
 export const ADDRESS_TOKEN_TRANSFERS_TAB_IDS = [ 'token_transfers_local' as const, 'token_transfers_cross_chain' as const ];
@@ -37,7 +36,6 @@ interface Props {
 const AddressTokenTransfers = ({ shouldRender = true, overloadCount, isQueryEnabled = true, transfersCount }: Props) => {
   const router = useRouter();
   const isMounted = useIsMounted();
-  const isMobile = useIsMobile();
   const hash = getQueryParamString(router.query.hash);
   const tab = getQueryParamString(router.query.tab) as typeof ADDRESS_TOKEN_TRANSFERS_TAB_IDS[number] | 'token_transfers' | undefined;
 
@@ -64,21 +62,18 @@ const AddressTokenTransfers = ({ shouldRender = true, overloadCount, isQueryEnab
     }
   }, [ localQuery ]);
 
+  const rows = useAddressRows(localQuery.query.data?.items, localQuery.query.pagination);
   if (!isMounted || !shouldRender) {
     return null;
   }
 
-  const localItemsNum = localQuery.query.data?.items.length;
-  const localTitle = formatScanTableCount(
-    transfersCount !== undefined && localItemsNum !== undefined && localItemsNum < transfersCount ?
-      { kind: 'latest', value: transfersCount, itemsName: 'token transfers', shownValue: localItemsNum } :
-      { kind: 'total', value: transfersCount ?? localItemsNum ?? 0, itemsName: 'token transfers' },
-  );
-
-  const crossChainItemsNum = crossChainQuery.data?.items.length;
-  const crossChainTitle = formatScanTableCount({ kind: 'total', value: crossChainItemsNum ?? 0, itemsName: 'cross-chain transfers' });
-
   const numActiveFilters = (localQuery.filters.type?.length || 0) + (localQuery.filters.filter ? 1 : 0);
+  const shown = rows.items?.length ?? 0;
+  const countTitle = transfersCount !== undefined && transfersCount >= shown && !numActiveFilters && !localQuery.filters.token ?
+    formatScanTableCount({ kind: 'total', value: transfersCount, itemsName: 'token transfers' }) :
+    `${ shown } token ${ shown === 1 ? 'transfer' : 'transfers' } on this page`;
+  const crossChainTitle = crossChainQuery.isPlaceholderData ? 'Cross-chain transfers' :
+    `${ crossChainQuery.data?.items.length ?? 0 } visible cross-chain transfers`;
 
   const viewAllRow = (
     <Flex
@@ -97,7 +92,7 @@ const AddressTokenTransfers = ({ shouldRender = true, overloadCount, isQueryEnab
     </Flex>
   );
 
-  const localActions = !isMobile ? (
+  const localActions = (
     <>
       <TokenTransferFilter
         defaultTypeFilters={ localQuery.filters.type }
@@ -117,11 +112,11 @@ const AddressTokenTransfers = ({ shouldRender = true, overloadCount, isQueryEnab
       <AddressPageCsvExport
         address={ hash }
         type="token-transfers"
-        items={ localQuery.query.data?.items }
+        items={ rows.items }
         isLoading={ localQuery.query.isPlaceholderData }
       />
     </>
-  ) : null;
+  );
 
   const tabs = [
     {
@@ -129,21 +124,21 @@ const AddressTokenTransfers = ({ shouldRender = true, overloadCount, isQueryEnab
       title: 'Transfers',
       component: (
         <>
-          <ScanTableCard
-            title={ localTitle }
+          <TableCard
+            summary={ localQuery.query.isPlaceholderData ? 'Token transfers' : countTitle }
             actions={ localActions }
-            pagination={ !isMobile ? <Pagination { ...localQuery.query.pagination }/> : null }
+            pagination={ rows.pagination }
+            pageSize={ rows.pageSize }
           >
-            <AddressTokenTransfersLocal
+            <AddressTransferTable
               query={ localQuery.query }
               filters={ localQuery.filters }
-              onTypeFilterChange={ localQuery.onTypeFilterChange }
-              onAddressFilterChange={ localQuery.onAddressFilterChange }
+              items={ rows.items }
               addressHash={ hash }
               overloadCount={ overloadCount }
             />
-            { viewAllRow }
-          </ScanTableCard>
+            { Boolean(rows.items?.length) && viewAllRow }
+          </TableCard>
           <Flex justifyContent="flex-end" mt={ 3 }>
             <AddressCsvExportLink
               address={ hash }
@@ -159,9 +154,9 @@ const AddressTokenTransfers = ({ shouldRender = true, overloadCount, isQueryEnab
       id: 'token_transfers_cross_chain',
       title: 'Cross-chain transfers',
       component: (
-        <ScanTableCard
-          title={ crossChainTitle }
-          pagination={ <Pagination { ...crossChainQuery.pagination }/> }
+        <TableCard
+          summary={ crossChainTitle }
+          pagination={ crossChainQuery.pagination }
         >
           <TokenTransfersCrossChainContent
             items={ crossChainQuery.data?.items }
@@ -170,7 +165,7 @@ const AddressTokenTransfers = ({ shouldRender = true, overloadCount, isQueryEnab
             pagination={ crossChainQuery.pagination }
             currentAddress={ hash }
           />
-        </ScanTableCard>
+        </TableCard>
       ),
     },
   ].filter(Boolean);

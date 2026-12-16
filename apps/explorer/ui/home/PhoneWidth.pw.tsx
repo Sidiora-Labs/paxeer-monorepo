@@ -46,7 +46,7 @@ for (const width of [ 320, 390, 430 ]) {
       const home = await render(<Box p={ 4 }><Home/></Box>, { hooksConfig: { router: { pathname: '/', query: {}, isReady: true } } });
       await expect(home.locator('[data-stat="total_blocks"] [data-value]')).toHaveText('30,215,608');
       await page.evaluate(() => document.fonts.ready);
-      for (const value of await home.locator('[data-stat] [data-value] > span').all()) {
+      for (const value of await home.locator('[data-stat] [data-value]').all()) {
         await expectOneLine(value);
       }
       const search = home.locator('[data-label="hero-search"] button[aria-label="Search"]:visible');

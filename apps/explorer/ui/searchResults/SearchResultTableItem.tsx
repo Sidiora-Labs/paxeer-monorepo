@@ -22,6 +22,7 @@ import { Tag } from 'toolkit/chakra/tag';
 import { SECOND } from 'toolkit/utils/consts';
 import { ADDRESS_REGEXP } from 'toolkit/utils/regexp';
 import ContractCertifiedLabel from 'ui/shared/ContractCertifiedLabel';
+import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import * as AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import * as BlobEntity from 'ui/shared/entities/blob/BlobEntity';
 import * as BlockEntity from 'ui/shared/entities/block/BlockEntity';
@@ -32,10 +33,11 @@ import * as TxEntity from 'ui/shared/entities/tx/TxEntity';
 import * as UserOpEntity from 'ui/shared/entities/userOp/UserOpEntity';
 import HashStringShortenDynamic from 'ui/shared/HashStringShortenDynamic';
 import IconSvg from 'ui/shared/IconSvg';
+import { AddressCell, ScanPreviewButton } from 'ui/shared/scan';
 import type { SearchResultAppItem } from 'ui/shared/search/utils';
 import { getItemCategory, searchItemTitles } from 'ui/shared/search/utils';
 import TacOperationStatus from 'ui/shared/statusTag/TacOperationStatus';
-import Time from 'ui/shared/time/Time';
+import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 
 import SearchResultEntityTag from './SearchResultEntityTag';
 
@@ -45,6 +47,13 @@ interface Props {
   isLoading?: boolean;
   addressFormat?: AddressFormat;
 }
+
+const ResultAddress = ({ hash, robust, verified }: { hash: string; robust?: string | null; verified: boolean }) => (
+  <Flex align="center">
+    <AddressCell address={{ hash, filecoin: { robust } }}/>
+    { verified && <IconSvg name="status/success" boxSize="3.5" color="positive" ml={ 1 } flexShrink={ 0 }/> }
+  </Flex>
+);
 
 const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: Props) => {
 
@@ -79,7 +88,6 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
     switch (data.type) {
       case 'token': {
         const name = data.name + (data.symbol ? ` (${ data.symbol })` : '');
-        const hash = data.filecoin_robust_address || (addressFormat === 'bech32' ? toBech32Address(data.address_hash) : data.address_hash);
 
         return (
           <>
@@ -107,13 +115,10 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                 { data.reputation && <TokenEntity.Reputation value={ data.reputation }/> }
               </Flex>
             </TableCell>
-            <TableCell verticalAlign="middle">
-              <Skeleton loading={ isLoading } whiteSpace="nowrap" overflow="hidden" display="flex" alignItems="center">
-                <Box overflow="hidden" whiteSpace="nowrap" w={ data.is_smart_contract_verified ? 'calc(100% - var(--chakra-sizes-7))' : 'unset' }>
-                  <HashStringShortenDynamic hash={ hash }/>
-                </Box>
-                { data.is_smart_contract_verified && <IconSvg name="status/success" boxSize="3.5" color="positive" ml={ 1 } flexShrink={ 0 }/> }
-              </Skeleton>
+            <TableCell>
+              { data.address_hash && (
+                <ResultAddress hash={ data.address_hash } robust={ data.filecoin_robust_address } verified={ data.is_smart_contract_verified }/>
+              ) }
             </TableCell>
             <TableCell verticalAlign="middle" isNumeric>
               <Skeleton loading={ isLoading } whiteSpace="nowrap" overflow="hidden">
@@ -148,7 +153,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
 
         return (
           <>
-            <TableCell colSpan={ (addressName || data.type === 'metadata_tag') ? 1 : 3 } verticalAlign="middle">
+            <TableCell verticalAlign="middle">
               <AddressEntity.Container>
                 <AddressEntity.Icon address={ address }/>
                 <AddressEntity.Link
@@ -165,8 +170,8 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                 <AddressEntity.Copy address={{ ...address, hash }}/>
               </AddressEntity.Container>
             </TableCell>
-            { addressName && (
-              <TableCell colSpan={ data.type === 'metadata_tag' ? 1 : 2 } verticalAlign="middle">
+            <TableCell verticalAlign="middle">
+              { addressName && (
                 <Flex alignItems="center">
                   <Text
                     overflow="hidden"
@@ -185,19 +190,18 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                   </Text>
                   { data.certified && <ContractCertifiedLabel iconSize={ 4 } boxSize={ 4 } mx={ 1 }/> }
                 </Flex>
-              </TableCell>
-            ) }
-            { data.type === 'metadata_tag' && (
-              <TableCell colSpan={ addressName ? 1 : 2 } verticalAlign="middle" textAlign="right">
+              ) }
+            </TableCell>
+            <TableCell isNumeric>
+              { data.type === 'metadata_tag' && (
                 <SearchResultEntityTag metadata={ data.metadata } addressHash={ hash } searchTerm={ searchTerm }/>
-              </TableCell>
-            ) }
+              ) }
+            </TableCell>
           </>
         );
       }
 
       case 'label': {
-        const hash = data.filecoin_robust_address || (addressFormat === 'bech32' ? toBech32Address(data.address_hash) : data.address_hash);
 
         return (
           <>
@@ -215,15 +219,22 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                 </Link>
               </Flex>
             </TableCell>
-            <TableCell verticalAlign="middle">
-              <Flex alignItems="center" overflow="hidden">
-                <Box overflow="hidden" whiteSpace="nowrap" w={ data.is_smart_contract_verified ? 'calc(100% - var(--chakra-sizes-7))' : 'unset' }>
-                  <HashStringShortenDynamic hash={ hash }/>
-                </Box>
-                { data.is_smart_contract_verified && <IconSvg name="status/success" boxSize="3.5" color="positive" ml={ 1 } flexShrink={ 0 }/> }
-              </Flex>
+            <TableCell>
+              { data.address_hash && (
+                <ResultAddress hash={ data.address_hash } robust={ data.filecoin_robust_address } verified={ data.is_smart_contract_verified }/>
+              ) }
             </TableCell>
-            <TableCell/>
+          </>
+        );
+      }
+
+      case 'cluster': {
+        return (
+          <>
+            <TableCell>{ data.cluster_info.name }</TableCell>
+            <TableCell>
+              <ResultAddress hash={ data.address_hash } robust={ data.filecoin_robust_address } verified={ data.is_smart_contract_verified }/>
+            </TableCell>
           </>
         );
       }
@@ -255,7 +266,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                 </Link>
               </Flex>
             </TableCell>
-            <TableCell verticalAlign="middle" colSpan={ 2 }>
+            <TableCell verticalAlign="middle">
               <Text
                 overflow="hidden"
                 whiteSpace="nowrap"
@@ -302,16 +313,17 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                 <Flex columnGap={ 2 } alignItems="center">
                   { data.block_type === 'reorg' && !isLoading && <Tag flexShrink={ 0 }>Reorg</Tag> }
                   { data.block_type === 'uncle' && !isLoading && <Tag flexShrink={ 0 }>Uncle</Tag> }
-                  <Skeleton loading={ isLoading } overflow="hidden" whiteSpace="nowrap" display="block">
+                  <Link minW={ 0 } href={ href } onClick={ handleLinkClick }>
                     <HashStringShortenDynamic hash={ data.block_hash } as={ shouldHighlightHash ? 'mark' : 'span' }/>
-                  </Skeleton>
+                  </Link>
+                  <CopyToClipboard text={ data.block_hash }/>
                 </Flex>
               ) }
             </TableCell>
             { !isFutureBlock && data.timestamp && (
               <TableCell fontSize="sm" verticalAlign="middle" isNumeric>
                 <Skeleton loading={ isLoading } color="text.secondary">
-                  <Time timestamp={ data.timestamp } format="lll_s"/>
+                  <TimeWithTooltip timestamp={ data.timestamp }/>
                 </Skeleton>
               </TableCell>
             ) }
@@ -322,7 +334,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
       case 'price_update': {
         return (
           <>
-            <TableCell colSpan={ 2 } fontSize="sm">
+            <TableCell fontSize="sm">
               <TxEntity.Container>
                 <TxEntity.Icon/>
                 <TxEntity.Link
@@ -338,11 +350,12 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                     fontWeight="bold"
                   />
                 </TxEntity.Link>
+                <CopyToClipboard text={ data.hash }/>
                 <Badge colorPalette="green" ml={ 2 } flexShrink={ 0 }>Price update</Badge>
               </TxEntity.Container>
             </TableCell>
             <TableCell fontSize="sm" verticalAlign="middle" isNumeric>
-              <Time timestamp={ data.timestamp } color="text.secondary" format="lll_s"/>
+              <TimeWithTooltip timestamp={ data.timestamp } color="text.secondary"/>
             </TableCell>
           </>
         );
@@ -351,7 +364,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
       case 'transaction': {
         return (
           <>
-            <TableCell colSpan={ 2 } fontSize="sm">
+            <TableCell fontSize="sm">
               <TxEntity.Container>
                 <TxEntity.Icon/>
                 <TxEntity.Link
@@ -366,10 +379,11 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                     fontWeight="bold"
                   />
                 </TxEntity.Link>
+                <CopyToClipboard text={ data.transaction_hash }/>
               </TxEntity.Container>
             </TableCell>
             <TableCell fontSize="sm" verticalAlign="middle" isNumeric>
-              <Time timestamp={ data.timestamp } color="text.secondary" format="lll_s"/>
+              <TimeWithTooltip timestamp={ data.timestamp } color="text.secondary"/>
             </TableCell>
           </>
         );
@@ -378,7 +392,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
       case 'zetaChainCCTX': {
         return (
           <>
-            <TableCell colSpan={ 2 } fontSize="sm">
+            <TableCell fontSize="sm">
               <TxEntity.Container>
                 <IconSvg name="interop" boxSize={ 5 } marginRight={ 1 } color="text.secondary"/>
                 <TxEntity.Link
@@ -394,10 +408,11 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                     fontWeight="bold"
                   />
                 </TxEntity.Link>
+                <CopyToClipboard text={ data.cctx.index }/>
               </TxEntity.Container>
             </TableCell>
             <TableCell fontSize="sm" verticalAlign="middle" isNumeric>
-              <Time timestamp={ Number(data.cctx.last_update_timestamp) * SECOND } color="text.secondary" format="lll_s"/>
+              <TimeWithTooltip timestamp={ Number(data.cctx.last_update_timestamp) * SECOND } color="text.secondary"/>
             </TableCell>
           </>
         );
@@ -406,7 +421,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
       case 'tac_operation': {
         return (
           <>
-            <TableCell colSpan={ 2 } fontSize="sm">
+            <TableCell fontSize="sm">
               <OperationEntity.Container>
                 <OperationEntity.Icon type={ data.tac_operation.type }/>
                 <OperationEntity.Link
@@ -422,11 +437,12 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                     mr={ 2 }
                   />
                 </OperationEntity.Link>
+                <CopyToClipboard text={ data.tac_operation.operation_id }/>
                 <TacOperationStatus status={ data.tac_operation.type }/>
               </OperationEntity.Container>
             </TableCell>
             <TableCell fontSize="sm" verticalAlign="middle" isNumeric>
-              <Time timestamp={ data.tac_operation.timestamp } color="text.secondary" format="lll_s"/>
+              <TimeWithTooltip timestamp={ data.tac_operation.timestamp } color="text.secondary"/>
             </TableCell>
           </>
         );
@@ -434,7 +450,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
 
       case 'blob': {
         return (
-          <TableCell colSpan={ 3 } fontSize="sm">
+          <TableCell fontSize="sm">
             <BlobEntity.Container>
               <BlobEntity.Icon/>
               <BlobEntity.Link
@@ -449,6 +465,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                   fontWeight="bold"
                 />
               </BlobEntity.Link>
+              <CopyToClipboard text={ data.blob_hash }/>
             </BlobEntity.Container>
           </TableCell>
         );
@@ -457,7 +474,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
       case 'user_operation': {
         return (
           <>
-            <TableCell colSpan={ 2 } fontSize="sm">
+            <TableCell fontSize="sm">
               <UserOpEntity.Container>
                 <UserOpEntity.Icon/>
                 <UserOpEntity.Link
@@ -472,10 +489,11 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                     fontWeight="bold"
                   />
                 </UserOpEntity.Link>
+                <CopyToClipboard text={ data.user_operation_hash }/>
               </UserOpEntity.Container>
             </TableCell>
             <TableCell fontSize="sm" verticalAlign="middle" isNumeric>
-              <Time timestamp={ data.timestamp } color="text.secondary" format="lll_s"/>
+              <TimeWithTooltip timestamp={ data.timestamp } color="text.secondary"/>
             </TableCell>
           </>
         );
@@ -483,7 +501,6 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
 
       case 'ens_domain': {
         const expiresText = data.ens_info?.expiry_date ? ` expires ${ dayjs(data.ens_info.expiry_date).fromNow() }` : '';
-        const hash = data.filecoin_robust_address || (addressFormat === 'bech32' && data.address_hash ? toBech32Address(data.address_hash) : data.address_hash);
 
         return (
           <>
@@ -512,14 +529,9 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
               </EnsEntity.Container>
             </TableCell>
             <TableCell>
-              <Flex alignItems="center" overflow="hidden">
-                { hash && (
-                  <Box overflow="hidden" whiteSpace="nowrap" w={ data.is_smart_contract_verified ? 'calc(100% - var(--chakra-sizes-7))' : 'unset' }>
-                    <HashStringShortenDynamic hash={ hash }/>
-                  </Box>
-                ) }
-                { data.is_smart_contract_verified && <IconSvg name="status/success" boxSize="3.5" color="positive" ml={ 1 } flexShrink={ 0 }/> }
-              </Flex>
+              { data.address_hash && (
+                <ResultAddress hash={ data.address_hash } robust={ data.filecoin_robust_address } verified={ data.is_smart_contract_verified }/>
+              ) }
             </TableCell>
             <TableCell>
               { data.ens_info.names_count > 1 ?
@@ -536,6 +548,17 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
 
   return (
     <TableRow>
+      { (data.type === 'transaction' || data.type === 'price_update') && (
+        <TableCell>
+          <ScanPreviewButton label="Preview transaction">
+            <Box maxW="280px" overflowWrap="anywhere">
+              <Text fontWeight="semibold">{ data.type === 'transaction' ? 'Transaction' : `Price update in block ${ data.block_number }` }</Text>
+              { data.type === 'transaction' ? data.transaction_hash : data.hash }
+              <TimeWithTooltip timestamp={ data.timestamp } timeFormat="absolute"/>
+            </Box>
+          </ScanPreviewButton>
+        </TableCell>
+      ) }
       { content }
       <TableCell fontSize="sm" textTransform="capitalize" verticalAlign="middle">
         <Skeleton loading={ isLoading } color="text.secondary" display="inline-block">

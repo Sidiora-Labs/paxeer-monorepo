@@ -17,13 +17,16 @@ describe('PaxeerXFeedUpdateDetails', () => {
     fetchMock.mockResponse(JSON.stringify({}), { headers: { 'Content-Type': 'application/json' } });
   });
 
-  it('shows the hash, block, feeder, gas and market count of the update', () => {
+  it('shows the hash, block, feeder, gas and market count of the update', async() => {
     const { container } = render(<PaxeerXFeedUpdateDetails data={ feedMock.priceUpdate }/>);
 
     expect(container.querySelector('[data-field="hash"]')?.textContent).toBe(feedMock.updateHash);
     expect(container.querySelector('a[href="/block/34800123"]')?.textContent).toBe('34800123');
     expect(container.querySelector(`a[href="/address/${ feedMock.feederHash }"]`)).toBeTruthy();
     expect(container.querySelector('[data-field="feeder_bech32"]')?.textContent).toBe(feedMock.feederBech32);
+    expect(container.querySelector('[data-field="gas"]')).toBeNull();
+    screen.getByRole('button', { name: '+ Click to show more' }).click();
+    await screen.findByText('Gas used:');
     expect(container.querySelector('[data-field="gas"]')?.textContent).toBe('84,211 of 200,000');
     expect(container.querySelector('[data-field="observation_count"]')?.textContent).toBe('2');
     expect(screen.getByText('Success')).toBeTruthy();

@@ -6,12 +6,12 @@ import type { ClusterChainConfig } from 'types/multichain';
 
 import config from 'configs/app';
 import { AddressHighlightProvider } from 'lib/contexts/addressHighlight';
+import { useSettingsContext } from 'lib/contexts/settings';
 import useInitialList from 'lib/hooks/useInitialList';
 import getNetworkValidatorTitle from 'lib/networks/getNetworkValidatorTitle';
 import { TableBody, TableColumnHeader, TableHeaderSticky, TableRoot, TableRow } from 'toolkit/chakra/table';
 import BlocksTableItem from 'ui/blocks/BlocksTableItem';
 import TableScrollArea from 'ui/blocks/TableScrollArea';
-import { LIST_TABLE_STYLES } from 'ui/shared/Page/ListPage';
 import * as SocketNewItemsNotice from 'ui/shared/SocketNewItemsNotice';
 import TimeFormatToggle from 'ui/shared/time/TimeFormatToggle';
 
@@ -26,11 +26,6 @@ interface Props {
   chainData?: ClusterChainConfig;
 }
 
-const VALIDATOR_COL_WEIGHT = 23;
-const GAS_COL_WEIGHT = 33;
-const REWARD_COL_WEIGHT = 22;
-const FEES_COL_WEIGHT = 22;
-
 const BlocksTable = ({ data, isLoading, top, page, showSocketInfo, socketInfoNum, showSocketErrorAlert, chainData }: Props) => {
   const appConfig = chainData?.app_config ?? config;
   const currency = appConfig.chain.currency;
@@ -41,37 +36,26 @@ const BlocksTable = ({ data, isLoading, top, page, showSocketInfo, socketInfoNum
     enabled: !isLoading,
   });
 
-  const widthBase =
-    (!appConfig.UI.views.block.hiddenFields?.miner ? VALIDATOR_COL_WEIGHT : 0) +
-    GAS_COL_WEIGHT +
-    (!isRollup && !appConfig.UI.views.block.hiddenFields?.total_reward ? REWARD_COL_WEIGHT : 0) +
-    (!isRollup && !appConfig.UI.views.block.hiddenFields?.burnt_fees ? FEES_COL_WEIGHT : 0);
+  const settings = useSettingsContext();
+  const hidden = appConfig.UI.views.block.hiddenFields;
 
   return (
     <AddressHighlightProvider>
       <TableScrollArea label="Blocks">
-        <TableRoot aria-label="Blocks" variant="scan" css={ LIST_TABLE_STYLES } minWidth="full" fontWeight="medium">
+        <TableRoot aria-label="Blocks" variant="scan" whiteSpace="nowrap">
           <TableHeaderSticky top={ top }>
             <TableRow>
               { chainData && <TableColumnHeader width="var(--chakra-spacing-9)"/> }
-              <TableColumnHeader width="var(--chakra-spacing-40\.5)">
-                Block
-                <TimeFormatToggle/>
-              </TableColumnHeader>
-              <TableColumnHeader width="var(--chakra-spacing-30)" isNumeric>Size, bytes</TableColumnHeader>
-              { !appConfig.UI.views.block.hiddenFields?.miner && (
-                <TableColumnHeader width={ `${ VALIDATOR_COL_WEIGHT / widthBase * 100 }%` } minW="var(--chakra-spacing-40)">
-                  { capitalize(getNetworkValidatorTitle()) }
-                </TableColumnHeader>
-              ) }
-              <TableColumnHeader width="var(--chakra-spacing-16)" isNumeric>Txn</TableColumnHeader>
-              <TableColumnHeader width={ `${ GAS_COL_WEIGHT / widthBase * 100 }%` } isNumeric>Gas used</TableColumnHeader>
-              { !isRollup && !appConfig.UI.views.block.hiddenFields?.total_reward &&
-              <TableColumnHeader width={ `${ REWARD_COL_WEIGHT / widthBase * 100 }%` } isNumeric>Reward { currency.symbol || 'ETH' }</TableColumnHeader> }
-              { !isRollup && !appConfig.UI.views.block.hiddenFields?.burnt_fees &&
-              <TableColumnHeader width={ `${ FEES_COL_WEIGHT / widthBase * 100 }%` } isNumeric>Burnt fees { currency.symbol || 'ETH' }</TableColumnHeader> }
-              { !isRollup && !appConfig.UI.views.block.hiddenFields?.base_fee &&
-              <TableColumnHeader width="var(--chakra-spacing-37\.5)" isNumeric>Base fee</TableColumnHeader> }
+              <TableColumnHeader>Block</TableColumnHeader>
+              <TableColumnHeader>{ settings?.timeFormat === 'absolute' ? 'Date' : 'Age' }<TimeFormatToggle/></TableColumnHeader>
+              <TableColumnHeader isNumeric>Txn</TableColumnHeader>
+              { !hidden?.miner && <TableColumnHeader>{ capitalize(getNetworkValidatorTitle()) }</TableColumnHeader> }
+              <TableColumnHeader isNumeric>Gas Used</TableColumnHeader>
+              <TableColumnHeader isNumeric>Gas Limit</TableColumnHeader>
+              { !isRollup && !hidden?.base_fee && <TableColumnHeader isNumeric>Base Fee</TableColumnHeader> }
+              { !isRollup && !hidden?.total_reward && <TableColumnHeader isNumeric>Reward { currency.symbol || 'ETH' }</TableColumnHeader> }
+              { !isRollup && !hidden?.burnt_fees && <TableColumnHeader isNumeric>Burnt Fees { currency.symbol || 'ETH' }</TableColumnHeader> }
+              <TableColumnHeader isNumeric>Size, bytes</TableColumnHeader>
             </TableRow>
           </TableHeaderSticky>
           <TableBody>

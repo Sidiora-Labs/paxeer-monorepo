@@ -182,7 +182,7 @@ const TokensTableItem = ({
             <Skeleton loading data-touch-placeholder boxSize={ 5 } flexShrink={ 0 }/>
           </Flex>
         </TableCell>
-        { [ 'price', 'change', 'market-cap', 'volume', 'holders' ].map((field) => (
+        { [ 'price', 'volume', 'market-cap', 'holders' ].map((field) => (
           <TableCell key={ field } isNumeric data-market-field={ field }>
             <Skeleton loading display="inline-block" h="1lh" w={ 12 } maxW="100%"/>
           </TableCell>
@@ -202,9 +202,9 @@ const TokensTableItem = ({
         <Flex alignItems="center" columnGap={ 2 } overflow="hidden">
           <TokenEntity
             token={ token }
+            css={ token.symbol && token.symbol.length <= 8 ? { '& [data-token-symbol]': { maxW: 'none', flexShrink: 0 } } : undefined }
             chain={ chainInfo }
             isLoading={ isLoading }
-            jointSymbol
             textStyle="sm"
             fontWeight="semibold"
             noLink={ type === 'NATIVE' }
@@ -226,24 +226,24 @@ const TokensTableItem = ({
         </Flex>
       </TableCell>
       <TableCell isNumeric data-market-field="price">
-        <Flex flexDir="column" alignItems="flex-end" rowGap={ 1 } data-token-price>
+        <Flex flexDir="column" alignItems="flex-end" rowGap={ 0 } data-token-price>
           <TokenFiatValue
             value={ exchangeRate ? BigNumber(exchangeRate) : undefined }
             accuracy={ PRICE_ACCURACY }
             isLoading={ isLoading }
           />
+          { showChange && getTokenChange(token) && (
+            <Flex fontSize="12px" data-market-field="change" title="24 hour change">
+              <TokenChangePercent value={ getTokenChange(token)?.toNumber() }/>
+            </Flex>
+          ) }
         </Flex>
-      </TableCell>
-      { showChange && !isLoading && (
-        <TableCell isNumeric data-market-field="change">
-          <TokenChangePercent value={ getTokenChange(token)?.toNumber() }/>
-        </TableCell>
-      ) }
-      <TableCell isNumeric data-market-field="market-cap">
-        <TokenFiatValue value={ marketCap ? BigNumber(marketCap) : undefined } isLoading={ isLoading }/>
       </TableCell>
       <TableCell isNumeric data-market-field="volume">
         <TokenFiatValue value={ getTokenVolume(token) } isLoading={ isLoading }/>
+      </TableCell>
+      <TableCell isNumeric data-market-field="market-cap">
+        <TokenFiatValue value={ marketCap ? BigNumber(marketCap) : undefined } isLoading={ isLoading }/>
       </TableCell>
       <TableCell isNumeric>
         <Skeleton loading={ isLoading } display="inline-block" data-token-holders>

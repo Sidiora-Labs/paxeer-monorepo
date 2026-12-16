@@ -28,6 +28,18 @@ beforeAll(() => {
 afterEach(cleanup);
 
 describe('formatScanTableCount', () => {
+  it.each([
+    [ 'transactions', 'transaction' ],
+    [ 'token transfers', 'token transfer' ],
+    [ 'token balances', 'token balance' ],
+    [ 'identities', 'identity' ],
+    [ 'log', 'log' ],
+  ])('uses the singular of %s only for one', (itemsName, singular) => {
+    expect(formatScanTableCount({ kind: 'total', value: 1, itemsName })).toBe(`A total of 1 ${ singular } found`);
+    expect(formatScanTableCount({ kind: 'more_than', value: 1, itemsName })).toBe(`More than 1 ${ singular } found`);
+    expect(formatScanTableCount({ kind: 'latest', value: 2, shownValue: 1, itemsName })).toBe(`Latest 1 from a total of 2 ${ itemsName }`);
+  });
+
   it('reads "More than" for a count the indexer has not finished', () => {
     expect(formatScanTableCount({ kind: 'more_than', value: 1234567, itemsName: 'transactions' }))
       .toBe('More than 1,234,567 transactions found');

@@ -7,35 +7,34 @@ import { describe, expect, it, test } from 'vitest';
 
 import { answer, transaction as base, render, requests, TxInfo } from './signatureTestFixture';
 
-const SUMMARY_ROWS = '[data-tx-info] > [data-section-group="SUMMARY"] > [data-activity-details] > div > [data-detailed-info]';
+const SUMMARY_ROWS = '[data-tx-info] dl';
 
 const labels = (container: HTMLElement, scope: string) =>
-  Array.from(container.querySelectorAll(`${ scope } [data-detailed-info-label]`)).map((item) => item.textContent);
+  Array.from(container.querySelectorAll(`${ scope } dt, ${ scope } [data-detailed-info-label]`))
+    .map((item) => item.textContent?.replace(/^\?|:$/g, ''));
 
-async function tx_info_shows_sequencer_signature_row() {
+test('tx_info_shows_sequencer_signature_row', async() => {
   const { container, findByText } = render(<TxInfo data={ base } isLoading={ false }/>);
 
-  expect(await findByText('Sequencer signature')).toBeDefined();
+  act(() => (container.querySelector('[data-toggle]') as HTMLButtonElement).click());
+  expect(await findByText('Sequencer signature', {}, { timeout: 10000 })).toBeDefined();
   expect(await findByText(`Key id: ${ answer.receipt_key.key_id }`)).toBeDefined();
   const signature = await findByText(answer.signature);
   expect(signature.parentElement?.querySelector('[data-rung="receipted"]')?.textContent).toBe('Receipted');
   expect(labels(container, SUMMARY_ROWS).slice(0, 4))
-    .toEqual([ 'Transaction hash', 'Status and method', 'Sequencer signature', 'Block' ]);
+    .toEqual([ 'Transaction hash', 'Status and method', 'Block', 'Timestamp' ]);
   expect(requests.filter((path) => path?.endsWith('/signature')))
     .toEqual([ `/api/v2/transactions/${ base.hash }/signature` ]);
-}
+});
 
 describe('TxInfo', () => {
-  test(tx_info_shows_sequencer_signature_row.name, tx_info_shows_sequencer_signature_row);
 
   it('puts the detail card before the more details expander', () => {
     const { container } = render(<TxInfo data={ base } isLoading={ false }/>);
 
-    const blocks = Array.from(container.querySelectorAll('[data-tx-info] > [data-section-group]'));
-
-    expect(blocks.map((section) => section.getAttribute('data-section-group'))).toEqual([ 'SUMMARY', 'TRANSFERS', 'BALANCE CHANGES', 'DETAILS' ]);
-    expect(blocks[0].querySelector('[data-detailed-info]')).not.toBeNull();
-    expect(blocks[3].querySelector('[data-scan-expander]')).not.toBeNull();
+    const groups = container.querySelectorAll(SUMMARY_ROWS);
+    expect(groups.length).toBeGreaterThanOrEqual(3);
+    expect(groups[0].compareDocumentPosition(container.querySelector('[data-scan-expander]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('orders the overview rows from the hash down to the gas price', () => {
@@ -50,7 +49,7 @@ describe('TxInfo', () => {
   it('carries the hash with its copy control and the method beside the status', () => {
     const { container } = render(<TxInfo data={ base } isLoading={ false }/>);
 
-    const rows = container.querySelectorAll(`${ SUMMARY_ROWS } [data-scan-value]`);
+    const rows = container.querySelectorAll(`${ SUMMARY_ROWS } dd`);
 
     expect(rows[0].querySelector('[aria-label="copy"]')).not.toBeNull();
     expect(rows[1].textContent).toContain(base.method);
@@ -60,13 +59,13 @@ describe('TxInfo', () => {
     const { container } = render(<TxInfo data={ base } isLoading={ false }/>);
 
     expect(container.querySelector('[data-block-confirmations]')?.textContent)
-      .toBe(`${ base.confirmations } Block confirmations`);
+      .toBe(`${ base.confirmations } Block Confirmations`);
   });
 
   it('offers the timestamp together with its zone control', () => {
     const { container } = render(<TxInfo data={ base } isLoading={ false }/>);
 
-    const timestampRow = Array.from(container.querySelectorAll(`${ SUMMARY_ROWS } [data-scan-value]`))[3];
+    const timestampRow = Array.from(container.querySelectorAll(`${ SUMMARY_ROWS } dd`))[3];
 
     expect(timestampRow.querySelector('button')).not.toBeNull();
   });

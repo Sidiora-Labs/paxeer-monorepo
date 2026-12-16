@@ -119,11 +119,11 @@ describe.each([ 'light', 'dark' ] as const)('StatusTag in %s appearance', (appea
     expect(document.documentElement.classList.contains(appearance)).toBe(true);
     const declarations = declarationsOf(tag);
 
-    // the chip reads 14px text on a 20px line box, with 2px above and below it
+    // the 20px line box has 2px of padding and a 1px border on each side
     expect(declarations).toContain(`line-height:${ pillLineHeight('sm') }`);
     expect(declarations).toMatch(/padding-(?:block|top):2px/);
     expect(declarations).toMatch(/padding-(?:block|bottom):2px/);
-    expect(declarations).toContain('min-height:24px');
+    expect(declarations).toContain('min-height:26px');
     expect(declarations).toMatch(/(?:^|;)height:auto/);
     expect(declarations).not.toMatch(/(?:^|;)height:(?!auto(?:;|$))[^;]+/);
     expect(declarations).not.toMatch(/(?:^|;)max-height:/);
@@ -141,9 +141,9 @@ describe.each([ 'light', 'dark' ] as const)('StatusTag in %s appearance', (appea
     expect(document.documentElement.classList.contains(appearance)).toBe(true);
     const declarations = declarationsOf(tag);
 
-    // the small chip reads 12px text on a 16px line box, which the old fixed 18px height cut into
+    // the compact chip includes both borders around its 16px line and 4px of padding
     expect(declarations).toContain(`line-height:${ pillLineHeight('xs') }`);
-    expect(declarations).toContain('min-height:20px');
+    expect(declarations).toContain('min-height:22px');
     expect(declarations).toMatch(/padding-(?:block|top):2px/);
     expect(declarations).toMatch(/padding-(?:block|bottom):2px/);
     expect(declarations).toMatch(/(?:^|;)height:auto/);

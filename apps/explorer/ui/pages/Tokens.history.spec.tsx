@@ -79,7 +79,7 @@ afterAll(async() => {
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 });
 
-async function tokenCategoryHistoryRestoresFilters() {
+test('tokenCategoryHistoryRestoresFilters', async() => {
   const nft = 'ERC-721,ERC-1155,ERC-404';
   const fungible = 'ERC-20,ERC-7984';
   const initialType = `${ nft },invalid`;
@@ -88,10 +88,12 @@ async function tokenCategoryHistoryRestoresFilters() {
   window.history.replaceState(null, '', initialPath);
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0, refetchOnWindowFocus: false } } });
   let publish: (() => void) | undefined;
+  const renderApp: ConstructorParameters<typeof Router>[3]['App'] = ({ Component, router }) =>
+    React.createElement(NextApp, { Component, router, pageProps: {} });
   router = new Router('/tokens', query, initialPath, {
     initialProps: { pageProps: {} },
     pageLoader: new PageLoader('tokens-history', ''),
-    App: ({ Component, router }) => React.createElement(NextApp, { Component, router, pageProps: {} }),
+    App: renderApp,
     Component: Tokens,
     wrapApp: App => App,
     isFallback: false,
@@ -151,7 +153,7 @@ async function tokenCategoryHistoryRestoresFilters() {
     await waitFor(() => {
       expect(requests).toHaveLength(count);
       expect(client.isFetching()).toBe(0);
-      expect(screen.getByText('No results')).toBeDefined();
+      expect(screen.getByText('There are no matching entries')).toBeDefined();
     }, { timeout: 10_000 });
     await act(async() => {
       await new Promise(resolve => setTimeout(resolve, 150));
@@ -160,7 +162,7 @@ async function tokenCategoryHistoryRestoresFilters() {
     const request = requests.at(-1)!;
     const group = within(screen.getByRole('group', { name: 'Token category' }));
     for (const name of [ 'All', 'Fungible', 'NFT', 'Bridged' ]) {
-      expect(group.getByRole('button', { name }).getAttribute('aria-pressed')).toBe(String(name === label));
+      expect(group.getByRole('tab', { name }).getAttribute('aria-selected')).toBe(String(name === label));
     }
     expect(url.searchParams.get('type')).toBe(urlType);
     expect(router.query.type ?? null).toBe(urlType);
@@ -180,7 +182,7 @@ async function tokenCategoryHistoryRestoresFilters() {
   }
   async function click(label: string) {
     await act(async() => {
-      fireEvent.click(within(screen.getByRole('group', { name: 'Token category' })).getByRole('button', { name: label }));
+      fireEvent.click(within(screen.getByRole('group', { name: 'Token category' })).getByRole('tab', { name: label }));
     });
   }
   async function traverse(direction: 'back' | 'forward', expectedPath: string) {
@@ -229,6 +231,4 @@ async function tokenCategoryHistoryRestoresFilters() {
   await assertSelection('Bridged', null, 12, initialHistoryLength + 7);
   expect(router.query.type).toBeUndefined();
   expect(router.query.chain_ids).toBeUndefined();
-}
-
-test('tokenCategoryHistoryRestoresFilters', tokenCategoryHistoryRestoresFilters, 60_000);
+}, 60_000);

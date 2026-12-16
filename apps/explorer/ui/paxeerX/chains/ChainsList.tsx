@@ -7,10 +7,11 @@ import useApiQuery from 'lib/api/useApiQuery';
 import { publicClient } from 'lib/web3/client';
 import { Link } from 'toolkit/chakra/link';
 import { TableBody, TableCell, TableColumnHeader, TableHeader, TableRoot, TableRow } from 'toolkit/chakra/table';
+import { Tag } from 'toolkit/chakra/tag';
 import TableScrollArea from 'ui/blocks/TableScrollArea';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import { ScanTableCard } from 'ui/shared/scan';
+import IconSvg from 'ui/shared/IconSvg';
+import { EmptyState, Footnote, TableCard, TitleRow } from 'ui/shared/scan';
 
 import { readChainLaunch } from './launch';
 import type { ChainRecord } from './model';
@@ -38,7 +39,7 @@ function ChainRow({ chain }: { chain: ChainRecord }) {
       <TableCell isNumeric>{ row.chain_id }</TableCell>
       <TableCell>{ row.launchSymbol || (launch.isError ? 'Unavailable' : '') }</TableCell>
       <TableCell><Text wordBreak="break-all">{ row.operator }</Text></TableCell>
-      <TableCell>{ statusLabel(row.status) }</TableCell>
+      <TableCell><Tag variant="outlined">{ statusLabel(row.status) }</Tag></TableCell>
       <TableCell isNumeric>
         <Text>{ row.gas_allowance.toLocaleString() } gas</Text>
         <Text>{ row.byte_allowance.toLocaleString() } bytes</Text>
@@ -54,23 +55,23 @@ export function ChainsList() {
   });
 
   return (
-    <>
-      <Flex as="nav" aria-label={ paxeerX.navigation.text } gap={ 4 } mb={ 6 } alignItems="center" flexWrap="wrap">
+    <Flex direction="column" gap={ 4 }>
+      <TitleRow kind="Chains" icon={ <IconSvg name="networks" boxSize={ 7 } color="accent"/> }/>
+      <Flex as="nav" aria-label={ paxeerX.navigation.text } gap={ 4 } alignItems="center" flexWrap="wrap">
         <Text fontWeight="semibold">{ paxeerX.navigation.text }</Text>
         { paxeerX.navigation.items.map((item) => (
           <Link key={ item.href } href={ item.href }
             aria-current="page" display="inline-flex" alignItems="center">{ item.text }</Link>
         )) }
       </Flex>
-      <PageTitle title="Chains"/>
       { query.isError && <DataFetchAlert/> }
       { query.isPending && <Text role="status">Loading chains…</Text> }
       { query.isSuccess && (
-        <ScanTableCard title={ `${ query.data.length } chains` } note="Virtual chains, active first">
+        <TableCard summary={ `${ query.data.length } chains` } note="Virtual chains, active first">
           { query.data.length === 0 ? (
-            <Text px={ 4 } py={ 6 }>There are no virtual chains.</Text>
+            <EmptyState description="There are no virtual chains."/>
           ) : (
-            <TableScrollArea label="Virtual chains">
+            <TableScrollArea label="Virtual chains" minTableWidth="960px">
               <TableRoot variant="scan" aria-label="Virtual chains">
                 <TableHeader>
                   <TableRow>
@@ -89,9 +90,10 @@ export function ChainsList() {
               </TableRoot>
             </TableScrollArea>
           ) }
-        </ScanTableCard>
+        </TableCard>
       ) }
-    </>
+      <Footnote>Virtual chains share network infrastructure and have their own operator and resource allowances.</Footnote>
+    </Flex>
   );
 }
 

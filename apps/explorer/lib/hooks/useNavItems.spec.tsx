@@ -53,7 +53,7 @@ describe('useNavItems', () => {
 
     const texts = textsOf(result.current.mainNavItems);
 
-    expect(texts.slice(0, 4)).toEqual([ 'Home', 'Blockchain', 'Tokens', 'Kernel archive' ]);
+    expect(texts.slice(0, 4)).toEqual([ 'Home', 'Blockchain', 'Tokens', 'Paxeer X' ]);
     expect(texts).toContain('Resources');
     expect(texts[texts.length - 1]).toBe('More');
   });
@@ -95,12 +95,12 @@ describe('useNavItems', () => {
     expect(blockchain.isActive).toBe(true);
   });
 
-  it('collects the kernel pages in their own group', () => {
+  it('keeps the inference page under Paxeer X', () => {
     const { result } = renderNavItems();
 
-    const kernel = groupOf(result.current.mainNavItems, 'Kernel archive');
+    const paxeerX = groupOf(result.current.mainNavItems, 'Paxeer X');
 
-    expect(textsOf(kernel.subItems.flat())).toEqual([ 'Anchor checkpoints', 'Kernel receipts' ]);
+    expect(textsOf(paxeerX.subItems.flat())).toEqual([ 'Inference' ]);
   });
 
   it('gives the account pages their own column of the more group', () => {

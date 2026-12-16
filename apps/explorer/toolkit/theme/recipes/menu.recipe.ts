@@ -5,9 +5,11 @@ export const recipe = defineSlotRecipe({
   base: {
     content: {
       outline: 0,
-      bg: 'popover.bg',
-      boxShadow: 'popover',
-      color: 'initial',
+      bg: 'surface',
+      borderWidth: '1px',
+      borderColor: 'hairline',
+      boxShadow: 'overlay',
+      color: 'text.primary',
       maxHeight: 'var(--available-height)',
       '--menu-z-index': 'zIndex.popover',
       zIndex: 'calc(var(--menu-z-index) + var(--layer-index, 0))',
@@ -64,7 +66,7 @@ export const recipe = defineSlotRecipe({
     },
     separator: {
       height: 'var(--chakra-spacing-0\\.25)',
-      bg: 'bg.muted',
+      bg: 'hairline',
       my: '1',
       mx: '-1',
     },
@@ -72,6 +74,10 @@ export const recipe = defineSlotRecipe({
 
   variants: {
     variant: {
+      navigation: {
+        content: { width: '240px', borderTopWidth: '3px', borderTopColor: 'accent' },
+        item: { fontSize: '14.5px', _highlighted: { bg: 'raised', color: 'accent' } },
+      },
       subtle: {
         item: {
           _highlighted: {

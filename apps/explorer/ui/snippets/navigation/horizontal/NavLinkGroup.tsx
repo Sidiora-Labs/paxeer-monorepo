@@ -1,7 +1,7 @@
 import { chakra } from '@chakra-ui/react';
 import React from 'react';
 
-import type { NavGroupItem } from 'types/client/navigation';
+import type { NavGroupItem, NavItem } from 'types/client/navigation';
 
 import { Button } from 'toolkit/chakra/button';
 import { useDisclosure } from 'toolkit/hooks/useDisclosure';
@@ -17,28 +17,53 @@ interface Props {
 }
 
 const NavLinkGroup = ({ item }: Props) => {
-  const { open, onOpenChange, onClose, onToggle } = useDisclosure();
+  const { open, onOpenChange, onClose, onOpen } = useDisclosure();
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const panelId = React.useId();
   const anchorName = `--navigation-${ panelId.replace(/[^\w-]/g, '') }`;
   const isHighlighted = checkRouteHighlight(item.subItems);
 
+  const pinned = React.useRef(false);
+  const groups = Array.isArray(item.subItems[0]) ?
+    item.subItems as Array<Array<NavItem>> : [ item.subItems.flat() ];
+
+  const handleEnter = React.useCallback((event: React.PointerEvent) => {
+    if (event.pointerType === 'mouse') onOpen();
+  }, [ onOpen ]);
+  const handleLeave = React.useCallback((event: React.PointerEvent) => {
+    if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) onClose();
+  }, [ onClose ]);
+  const handleClick = React.useCallback(() => {
+    if (open && pinned.current) onClose();
+    else {
+      pinned.current = true;
+      onOpen();
+    }
+  }, [ open, onOpen, onClose ]);
+  React.useEffect(() => {
+    if (!open) pinned.current = false;
+  }, [ open ]);
+
   return (
-    <chakra.li listStyleType="none">
+    <chakra.li listStyleType="none" onPointerEnter={ handleEnter } onPointerLeave={ handleLeave }>
 
       <Button
         ref={ triggerRef }
-        onClick={ onToggle }
+        onClick={ handleClick }
         aria-controls={ panelId }
         aria-haspopup="dialog"
         css={{ anchorName }}
         data-label="nav-group"
         variant="plain"
         size="sm"
-        px={ 2 }
+        px={ 0 }
+        gap={ 1 }
+        h="55px"
+        fontSize="15px"
+        fontWeight="medium"
         color={ item.isActive ? 'accent' : 'text.primary' }
         bg="transparent"
-        _hover={{ bg: 'accent.soft' }}
+        _hover={{ color: 'accent' }}
         aria-label={ item.text }
         aria-expanded={ open }
         { ...(item.isActive ? { 'data-selected': true } : {}) }
@@ -63,20 +88,27 @@ const NavLinkGroup = ({ item }: Props) => {
         bg="raised"
         borderWidth="var(--chakra-border-widths-1)"
         borderColor="hairline"
-        borderRadius="card"
-        boxShadow="none"
-        w="calc(var(--chakra-spacing-100) + var(--chakra-spacing-40))"
-        maxW="calc(100dvw - var(--chakra-spacing-8))"
+        borderRadius="8px"
+        borderTopWidth="3px"
+        borderTopColor="accent"
+        boxShadow="md"
+        w="248px"
+        py={ 1 }
+        css={{
+          '@supports (position-area: bottom)': {
+            positionAnchor: anchorName,
+            positionArea: 'bottom span-left',
+            justifySelf: 'end',
+            inset: 'auto',
+            margin: 0,
+          },
+        }}
       >
-        <chakra.div p={ 2 } containerType="inline-size" containerName="navigation-panel">
-          <chakra.ul
-            display="grid"
-            gridTemplateColumns="repeat(auto-fit, minmax(min(100%, var(--chakra-spacing-40)), 1fr))"
-            gap={ 1 }
-          >
-            { item.subItems.flat().map((link) => <NavLink key={ link.text } item={ link } onClick={ onClose }/>) }
+        { groups.filter(group => group.length).map(group => (
+          <chakra.ul key={ group[0].text } _notFirst={{ borderTopWidth: '1px', borderColor: 'hairline' }}>
+            { group.map(link => <NavLink key={ link.text } item={ link } onClick={ onClose }/>) }
           </chakra.ul>
-        </chakra.div>
+        )) }
       </NativePopover>
     </chakra.li>
   );

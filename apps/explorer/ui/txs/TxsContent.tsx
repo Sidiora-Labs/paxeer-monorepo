@@ -1,3 +1,4 @@
+import { Box } from '@chakra-ui/react';
 import React from 'react';
 
 import type { TxsSocketType } from './socket/types';
@@ -11,19 +12,22 @@ import useTableViewValue from 'lib/hooks/useTableViewValue';
 import { HOMEPAGE_STATS } from 'stubs/stats';
 import AddressCsvExportLink from 'ui/address/AddressCsvExportLink';
 import { ACTION_BAR_HEIGHT_DESKTOP } from 'ui/shared/ActionBar';
+import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import DataListDisplay from 'ui/shared/DataListDisplay';
 import ListPage from 'ui/shared/Page/ListPage';
 import Pagination from 'ui/shared/pagination/Pagination';
-import { formatScanTableCount } from 'ui/shared/scan';
+import { EmptyState, Footnote, TableCard, formatScanTableCount } from 'ui/shared/scan';
 import getNextSortValue from 'ui/shared/sort/getNextSortValue';
 import TableViewToggleButton from 'ui/shared/TableViewToggleButton';
 
 import ActivityViews from './ActivityViews';
 import useDescribeTxs from './noves/useDescribeTxs';
+import TxsSocketNoticeTypeAll from './socket/TxsSocketNoticeTypeAll';
 import type { TransactionFeedItem } from './TxPriceUpdate';
 import TxsHeaderMobile from './TxsHeaderMobile';
 import TxsList from './TxsList';
 import TxsTable from './TxsTable';
+import useRecordPages from './useRecordPages';
 
 const SORT_SEQUENCE: Record<TransactionsSortingField, Array<TransactionsSortingValue>> = {
   value: [ 'value-desc', 'value-asc', 'default' ],
@@ -35,6 +39,7 @@ const ITEMS_NAME = 'transactions';
 
 type Props = {
   pagination: PaginationParams;
+  standalone?: boolean;
   showBlockInfo?: boolean;
   socketType?: TxsSocketType;
   currentAddress?: string;
@@ -54,6 +59,7 @@ type Props = {
 
 const TxsContent = ({
   pagination,
+  standalone,
   filter,
   filterValue,
   showBlockInfo = true,
@@ -92,6 +98,66 @@ const TxsContent = ({
   }, [ sort, setSorting ]);
 
   const translationQuery = useDescribeTxs(items, currentAddress, isPlaceholderData);
+
+  const { records, ...controls } = useRecordPages(items ?? [], pagination, isPlaceholderData);
+  if (standalone) {
+    const count = items?.length ?? 0;
+    const total = !statsQuery.isPlaceholderData && socketType === 'txs_validated' ? statsQuery.data?.total_transactions : undefined;
+    const summary = (() => {
+      if (isPlaceholderData || isError) {
+        return 'Transactions';
+      }
+      if (socketType === 'txs_pending') {
+        return `Pending transactions on this page: ${ records.length }`;
+      }
+      if (total && count && Number(total) >= count) {
+        return `A total of ${ BigInt(total).toLocaleString() } transactions found`;
+      }
+      if (pagination.hasNextPage || pagination.page > 1) {
+        return `${ records.length } transactions on this page`;
+      }
+      return formatScanTableCount({ kind: 'total', value: count, itemsName: ITEMS_NAME });
+    })();
+
+    return (
+      <>
+        <TableCard
+          summary={ (
+            <>
+              { summary }
+              { isChainWideList && <TxsSocketNoticeTypeAll type={ socketType } place="header" isLoading={ isPlaceholderData }/> }
+            </>
+          ) }
+          note={ total && Number(total) > count && count > 0 ? `Showing ${ records.length } records on this page` : undefined }
+          actions={ filter }
+          { ...controls }
+        >
+          { isError && <DataFetchAlert/> }
+          { !isError && records.length > 0 && (
+            <TxsTable
+              txs={ records }
+              sort={ sort }
+              onSortToggle={ setSorting ? onSortToggle : undefined }
+              showBlockInfo={ showBlockInfo }
+              top={ 0 }
+              enableTimeIncrement
+              isLoading={ isPlaceholderData }
+              stickyHeader={ false }
+              translationQuery={ translationQuery }
+              separateAddresses
+            />
+          ) }
+          { !isError && !records.length && <EmptyState description="There are no transactions."/> }
+        </TableCard>
+        <Box mt={ 4 }>
+          <Footnote>
+            { socketType === 'txs_pending' ? 'Pending transactions are waiting to be included in a block.' :
+              'Transactions record transfers, contract calls and other activity on the network.' }
+          </Footnote>
+        </Box>
+      </>
+    );
+  }
 
   const content = items && items.length > 0 ? (
     <ActivityViews

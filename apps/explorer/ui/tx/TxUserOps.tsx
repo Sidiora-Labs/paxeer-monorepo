@@ -4,9 +4,10 @@ import { USER_OPS_ITEM } from 'stubs/userOps';
 import { generateListStub } from 'stubs/utils';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
+import { EmptyState, TableCard } from 'ui/shared/scan';
 import TxPendingAlert from 'ui/tx/TxPendingAlert';
 import TxSocketAlert from 'ui/tx/TxSocketAlert';
-import UserOpsContent from 'ui/userOps/UserOpsContent';
+import UserOpsTable from 'ui/userOps/UserOpsTable';
 
 import type { TxQuery } from './useTxQuery';
 
@@ -33,7 +34,17 @@ const TxUserOps = ({ txQuery }: Props) => {
     return <DataFetchAlert/>;
   }
 
-  return <UserOpsContent query={ userOpsQuery } showTx={ false }/>;
+  const { data, pagination, isError, isPlaceholderData } = userOpsQuery;
+  if (isError) {
+    return <DataFetchAlert/>;
+  }
+  return (
+    <TableCard summary="User operations" pagination={ pagination.isVisible ? pagination : undefined }>
+      { data?.items.length ? (
+        <UserOpsTable items={ data.items } top={ 0 } isLoading={ isPlaceholderData } showTx={ false } showSender/>
+      ) : <EmptyState description="There are no user operations."/> }
+    </TableCard>
+  );
 };
 
 export default TxUserOps;

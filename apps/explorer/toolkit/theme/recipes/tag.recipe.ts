@@ -17,15 +17,17 @@ export const recipe = defineSlotRecipe({
       display: 'inline-flex',
       alignItems: 'center',
       verticalAlign: 'top',
+      borderWidth: '1px',
+      borderColor: 'hairline',
       maxWidth: '100%',
       minWidth: 'auto',
       height: 'auto',
       overflow: 'hidden',
       userSelect: 'text',
-      borderRadius: 'full',
+      borderRadius: 'pill',
       focusVisibleRing: 'outside',
       _loading: {
-        borderRadius: 'full',
+        borderRadius: 'pill',
       },
       _disabled: {
         opacity: 'control.disabled',
@@ -130,13 +132,14 @@ export const recipe = defineSlotRecipe({
         },
       },
       outlined: {
+        label: { fontSize: '12px' },
         root: {
           bgColor: 'transparent',
           color: 'text.secondary',
           borderWidth: 'var(--chakra-border-widths-1)',
           borderStyle: 'solid',
           borderColor: 'border.divider',
-          borderRadius: 'full',
+          borderRadius: 'pill',
           _hover: {
             borderColor: 'border.strong',
           },

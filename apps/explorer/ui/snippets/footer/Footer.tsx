@@ -17,6 +17,7 @@ import { Skeleton } from 'toolkit/chakra/skeleton';
 import { copy } from 'toolkit/utils/htmlEntities';
 import type { IconName } from 'ui/shared/IconSvg';
 import IconSvg from 'ui/shared/IconSvg';
+import { frameColumn } from 'ui/shared/layout/utils';
 import NetworkAddToWallet from 'ui/shared/NetworkAddToWallet';
 import NetworkLogo from 'ui/snippets/networkLogo/NetworkLogo';
 
@@ -41,6 +42,10 @@ const getSocialIcon = (url: string): IconName | undefined => {
 
   return SOCIAL_ICONS.find((item) => item.hosts.includes(host))?.icon;
 };
+
+function shortVersion(version: string) {
+  return version.replace(/\b[0-9a-f]{8,64}\b/gi, (hash) => hash.slice(0, 7));
+}
 
 const Footer = () => {
 
@@ -114,20 +119,22 @@ const Footer = () => {
     overflowWrap: 'anywhere',
     borderTopWidth: 'var(--chakra-border-widths-1)',
     borderTopColor: 'border.divider',
-    bgColor: 'bg.primary',
+    bgColor: 'surface',
   };
 
   const contentProps: HTMLChakraProps<'div'> = {
-    px: { base: 4, lg: 6 },
-    py: { base: 4, lg: 5 },
-    maxW: config.UI.maxContentWidth ? 'calc(var(--chakra-spacing-80) * 4)' : 'none',
-    mx: 'auto',
+    ...frameColumn,
+    pt: 8,
+    pb: 5,
   };
 
   const columnsProps: GridProps = {
-    gridTemplateColumns: { base: '1fr', md: 'repeat(3, minmax(0, 1fr))' },
+    gridTemplateColumns: { base: 'repeat(2, minmax(0, 1fr))', lg: '36% repeat(3, minmax(0, 1fr))' },
     columnGap: 6,
     rowGap: 4,
+    borderTopWidth: '1px',
+    borderColor: 'hairline',
+    pt: 6,
   };
 
   const renderRecaptcha = () => {
@@ -167,45 +174,34 @@ const Footer = () => {
             _empty={{ display: 'none' }}
           >
             { config.UI.navigation.otherLinks.map((link) => (
-              <FooterLinkItem key={ link.text } text={ link.text } url={ link.url } icon={ getSocialIcon(link.url) }/>
+              <FooterLinkItem key={ link.text } text={ link.text } url={ link.url } icon={ getSocialIcon(link.url) || 'globe' }/>
             )) }
           </Flex>
-          <Button data-label="back-to-top" variant="link" size="sm" onClick={ handleBackToTop } textStyle="xs">
+          <Button ml="auto" data-label="back-to-top" variant="link" size="sm" onClick={ handleBackToTop } textStyle="xs">
             Back to Top
             <IconSvg aria-hidden={ true } name="arrows/east-mini" boxSize={ 5 } transform="rotate(90deg)"/>
           </Button>
         </Flex>
 
-        <Flex align="center" justify="space-between" gap={ 4 } flexWrap="wrap" mb={ 4 }>
-          <Flex data-label="footer-brand" align="center" gap={ 4 } flexWrap="wrap" w="100%">
-            <NetworkLogo display="inline-block"/>
-            <Text textStyle="sm" fontWeight="medium" color="heading">{ config.chain.name }</Text>
-            <Text maxW="calc(var(--chakra-spacing-80) + var(--chakra-spacing-10))" textStyle="xs" color="text.secondary" textWrap="balance">
-              The block explorer for { config.chain.name }: search blocks, transactions, addresses, tokens
-              and kernel activity across the network.
-            </Text>
-            <Flex alignItems="center" flexWrap="wrap" columnGap={ 3 } rowGap={ 2 } _empty={{ display: 'none' }}>
-              { !config.UI.indexingAlert.intTxs.isHidden && <IntTxsIndexingStatus/> }
-              { !config.features.multichain.isEnabled && <NetworkAddToWallet source="Footer"/> }
-            </Flex>
-            <Box ml={{ lg: 'auto' }} textStyle="xs" color="text.secondary" _empty={{ display: 'none' }}>
-              { backendVersionData?.backend_version && <Text>Backend { backendVersionData.backend_version }</Text> }
-              { config.UI.footer.frontendVersion && <Text>Frontend { config.UI.footer.frontendVersion }</Text> }
-            </Box>
-          </Flex>
-        </Flex>
         <Grid { ...columnsProps } data-label="footer-columns">
+          <VStack data-label="footer-brand" align="start" gap={ 3 } gridColumn={{ base: '1 / -1', lg: 'auto' }}>
+            <NetworkLogo/>
+            <Text fontSize="15px" fontWeight="semibold">Powered by { config.chain.name }</Text>
+            <Text maxW="360px" fontSize="13.5px" color="text.secondary">
+              The block explorer for { config.chain.name } lets you search blocks, transactions, addresses, tokens and kernel activity.
+            </Text>
+            { !config.features.multichain.isEnabled && <NetworkAddToWallet source="Footer"/> }
+            { !config.UI.indexingAlert.intTxs.isHidden && <IntTxsIndexingStatus/> }
+          </VStack>
           { linkColumns.map((groups, index) => (
             <Box
               key={ index }
               data-label="footer-column"
-              borderTopWidth="var(--chakra-border-widths-1)"
-              borderColor="hairline"
-              pt={ 3 }
+              display={{ base: 'contents', lg: 'block' }}
             >
               { groups.map(({ group, isExternal }) => (
-                <Box key={ group.title } _notFirst={{ mt: 4 }}>
-                  <Skeleton as="h2" textStyle="label" color="text.muted" mb={ 2 } loading={ isLinksLoading }>{ group.title }</Skeleton>
+                <Box key={ group.title } _notFirst={{ mt: { lg: 4 } }}>
+                  <Skeleton as="h2" fontSize="15px" fontWeight="semibold" mb={ 2 } loading={ isLinksLoading }>{ group.title }</Skeleton>
                   <VStack gap={ 0 } alignItems="start">
                     { group.links.map((link) => isExternal ? (
                       <FooterLinkItem { ...link } key={ link.text } isLoading={ isLinksLoading }/>
@@ -215,9 +211,9 @@ const Footer = () => {
                         href={ link.url }
                         display="flex"
                         alignItems="center"
-                        minH={ 7 }
+                        minH="30px"
                         variant="subtle"
-                        textStyle="small"
+                        fontSize="13.5px"
                       >
                         { link.text }
                       </Link>
@@ -231,6 +227,7 @@ const Footer = () => {
 
         <Flex
           data-label="footer-bottom"
+          direction={{ base: 'column', lg: 'row' }}
           mt={ 4 }
           pt={ 4 }
           borderTopWidth="var(--chakra-border-widths-1)"
@@ -241,10 +238,16 @@ const Footer = () => {
           rowGap={ 2 }
           flexWrap="wrap"
         >
-          <Text textStyle="xs" color="text.secondary">
-            { config.chain.name } Block Explorer { copy } { (new Date()).getFullYear() }
-          </Text>
+          <Text fontSize="12.5px" color="text.secondary">Paxscan { copy } { (new Date()).getFullYear() }</Text>
           { renderRecaptcha() }
+          <Flex maxW="100%" justify="center" gap={ 3 } fontSize="12.5px" color="text.secondary" flexWrap="wrap" _empty={{ display: 'none' }}>
+            { backendVersionData?.backend_version && (
+              <Text title={ backendVersionData.backend_version }>Backend { shortVersion(backendVersionData.backend_version) }</Text>
+            ) }
+            { config.UI.footer.frontendVersion && (
+              <Text title={ config.UI.footer.frontendVersion }>Frontend { shortVersion(config.UI.footer.frontendVersion) }</Text>
+            ) }
+          </Flex>
         </Flex>
       </Box>
     </Box>

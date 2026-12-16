@@ -26,6 +26,7 @@ test('inference deal validation follows interaction', function inferenceDealVali
       </ChakraProvider>,
     );
     const input = screen.getByLabelText('Deal ID');
+    expect(input.hasAttribute('placeholder')).toBe(false);
     const submit = screen.getByRole('button', { name: 'Look up deal' });
     expect(input.getAttribute('aria-invalid')).toBe('false');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -123,5 +124,26 @@ test('inference inactive market stops reads', async function inferenceInactiveMa
     focusManager.setFocused(undefined);
     onlineManager.setOnline(true);
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test.each([ 404, 503 ])('inference rooms HTTP %i', async(status) => {
+  const client = new QueryClient();
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async() => new Response(null, { status });
+  try {
+    render(
+      <ChakraProvider value={ theme }>
+        <QueryClientProvider client={ client }><PaxeerXInference/></QueryClientProvider>
+      </ChakraProvider>,
+    );
+    const empty = 'No inference rooms on this network yet.';
+    const failure = 'Could not load inference rooms. Please try again.';
+    expect(await screen.findByText(status === 404 ? empty : failure)).toBeTruthy();
+    expect(screen.queryByText(status === 404 ? failure : empty)).toBeNull();
+    expect(screen.getByLabelText('Deal ID')).toBeTruthy();
+  } finally {
+    globalThis.fetch = previousFetch;
+    client.clear();
   }
 });

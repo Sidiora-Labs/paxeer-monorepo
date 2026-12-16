@@ -26,7 +26,7 @@ describe('BlocksTable', () => {
     const { container } = renderTable();
 
     expect(Array.from(container.querySelectorAll('thead th')).map((cell) => cell.textContent))
-      .toEqual([ 'Block', 'Size, bytes', 'Validator', 'Txn', 'Gas used', 'Reward ETH', 'Burnt fees ETH', 'Base fee' ]);
+      .toEqual([ 'Block', 'Age', 'Txn', 'Validator', 'Gas Used', 'Gas Limit', 'Base Fee', 'Reward ETH', 'Burnt Fees ETH', 'Size, bytes' ]);
   });
 
   it('takes the scan table styling from the table recipe', () => {
@@ -61,10 +61,14 @@ describe('BlocksTable', () => {
 
     const cells = Array.from(container.querySelectorAll('tbody tr')[0].querySelectorAll('td'));
 
-    expect(cells[1].textContent).toBe(blockMock.base.size?.toLocaleString());
-    expect(cells[3].textContent).toBe(String(blockMock.base.transactions_count));
+    expect(cells[9].textContent).toBe(blockMock.base.size?.toLocaleString());
+    expect(cells[2].textContent).toBe(String(blockMock.base.transactions_count));
   });
 });
 
-it(blockTableConfiguration, blockTableConfiguration);
-it(selectedRollupBlockConfiguration, selectedRollupBlockConfiguration);
+it('block table configuration', async() => {
+  await expect(blockTableConfiguration()).resolves.toBeUndefined();
+});
+it('selected rollup block configuration', async() => {
+  await expect(selectedRollupBlockConfiguration()).resolves.toBeUndefined();
+});

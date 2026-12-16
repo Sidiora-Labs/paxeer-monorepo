@@ -3,7 +3,6 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { spacing } from 'toolkit/theme/foundations/spacing';
 import { marketStyleRules } from 'ui/home/marketData.test-utils';
 import { render, Wrapper } from 'ui/shared/layout/testWrapper';
 import { describe, it, expect, vi } from 'vitest';
@@ -47,16 +46,15 @@ describe('search bar input', () => {
     [ hero, header ].forEach((container) => {
       const input = container.querySelector('input') as HTMLInputElement;
 
-      expect(input.placeholder).toBe(container === hero ? 'Search or ask: a transaction, address, block or token' : 'Search or ask…');
-      expect(window.getComputedStyle(input).borderWidth).toBe('var(--chakra-border-widths-1)');
+      expect(input.placeholder).toBe(container === hero ? 'Search by Address / Txn Hash / Block / Token' : 'Search or ask…');
+      expect(window.getComputedStyle(input.form!).borderWidth).toBe('1px');
       expect(input.name).toBe('q');
       expect(input.type).toBe('search');
-      expect(window.getComputedStyle(input).borderWidth).not.toBe('0px');
     });
   });
 });
 
-it('places text after the search mark before measurement in header and hero fields', function searchTextClearsTheMarkBeforeMeasurement() {
+it('places the search mark before header text and in the hero submit button', function searchMarkPlacement() {
   for (const isHeroBanner of [ false, true ]) {
     const container = document.createElement('div');
     container.innerHTML = renderToStaticMarkup(<Wrapper><SearchBarInput isHeroBanner={ isHeroBanner } value="PAX"/></Wrapper>);
@@ -67,11 +65,10 @@ it('places text after the search mark before measurement in header and hero fiel
     expect(input.className).toBe(mounted.querySelector('input')?.className);
 
     expect(input.value).toBe('PAX');
-    expect(input.placeholder).toBe(isHeroBanner ? 'Search or ask: a transaction, address, block or token' : 'Search or ask…');
-    expect(styles).toContain('padding-inline-start:var(--chakra-spacing-9)');
-    expect(styles).toContain('padding-inline-end:calc(var(--chakra-spacing-20)+var(--chakra-spacing-7)/4)');
-    const startPadding = parseFloat(spacing['9'].value);
-    const markWidthWithMargins = parseFloat(spacing['5'].value) + 2 * parseFloat(spacing['2'].value);
-    expect(startPadding).toBe(markWidthWithMargins);
+    expect(input.placeholder).toBe(isHeroBanner ? 'Search by Address / Txn Hash / Block / Token' : 'Search or ask…');
+    expect(styles).toContain('min-width:0');
+    expect(input.previousElementSibling?.tagName.toLowerCase()).toBe(isHeroBanner ? undefined : 'svg');
+    expect(Boolean(input.form?.querySelector('button[type="submit"] svg'))).toBe(isHeroBanner);
+    expect(input.form?.querySelector('kbd')?.textContent).toBe(isHeroBanner ? undefined : '/');
   }
 });

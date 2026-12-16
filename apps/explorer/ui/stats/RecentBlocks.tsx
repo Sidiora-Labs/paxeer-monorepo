@@ -17,7 +17,7 @@ const RecentBlocks = () => {
   });
 
   return (
-    <Box mb={ 8 } data-network-recent-blocks
+    <Box data-network-recent-blocks
       css={{ '& a': { _motionReduce: { transitionProperty: 'none' } } }}>
       <DetailedInfo.Section label="Recent blocks">
         <Flex justifyContent="flex-end" mb={ 2 }>
@@ -30,7 +30,7 @@ const RecentBlocks = () => {
               <TableRoot variant="scan"
                 css={{
                   '& th': { whiteSpace: 'nowrap', wordBreak: 'normal', overflowWrap: 'normal' },
-                  '& th:first-of-type, & td:first-of-type': { position: 'sticky', left: 0, bg: 'canvas' },
+                  '& th:first-of-type, & td:first-of-type': { position: 'sticky', left: 0, bg: 'surface' },
                   '& tbody td': { py: 0 },
                   '& tbody td a': { marginBlock: 'calc(var(--chakra-border-widths-1) / -2)' },
                 }}

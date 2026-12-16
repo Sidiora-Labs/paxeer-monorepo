@@ -57,8 +57,8 @@ async function assertDateRangeExportFromSecondPage(filter?: AddressFromToFilter)
 
   const view = render(withRoute(React.createElement(AddressTxs, { isQueryEnabled: false, txsCount: 100 })));
   try {
-    expect(view.container.querySelector('[data-control="page"]')?.textContent).toBe('Page 2');
-    expect(view.container.querySelector('[data-title]')?.textContent).toBe('Latest 1 from a total of 100 transactions');
+    expect(view.container.querySelector('[data-control="page"]')?.textContent).toBe('Page 3 of 3');
+    expect(view.container.querySelector('[data-title]')?.textContent).toBe(filter ? 'Transactions' : 'A total of 100 transactions found');
 
     const action = view.container.querySelector('[data-actions] a[href^="/csv-export?"]');
     expect(action?.textContent).toBe('Export CSV by date range');
@@ -95,18 +95,17 @@ async function assertDateRangeExportFromSecondPage(filter?: AddressFromToFilter)
   }
 }
 
-async function txPageCsvRetainsOutgoingFilterOnSecondPage() {
+test('txPageCsvRetainsOutgoingFilterOnSecondPage', async() => {
+  expect.hasAssertions();
   await assertDateRangeExportFromSecondPage('from');
-}
+});
 
-async function txPageCsvRetainsIncomingFilterOnSecondPage() {
+test('txPageCsvRetainsIncomingFilterOnSecondPage', async() => {
+  expect.hasAssertions();
   await assertDateRangeExportFromSecondPage('to');
-}
+});
 
-async function txPageCsvDoesNotInventAFilterOnSecondPage() {
+test('txPageCsvDoesNotInventAFilterOnSecondPage', async() => {
+  expect.hasAssertions();
   await assertDateRangeExportFromSecondPage();
-}
-
-test(txPageCsvRetainsOutgoingFilterOnSecondPage.name, txPageCsvRetainsOutgoingFilterOnSecondPage);
-test(txPageCsvRetainsIncomingFilterOnSecondPage.name, txPageCsvRetainsIncomingFilterOnSecondPage);
-test(txPageCsvDoesNotInventAFilterOnSecondPage.name, txPageCsvDoesNotInventAFilterOnSecondPage);
+});

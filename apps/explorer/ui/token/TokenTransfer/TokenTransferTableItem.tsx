@@ -1,4 +1,4 @@
-import { Flex, Box } from '@chakra-ui/react';
+import { Box } from '@chakra-ui/react';
 import React from 'react';
 
 import type { TokenInstance } from 'types/api/token';
@@ -8,18 +8,22 @@ import type { ClusterChainConfig } from 'types/multichain';
 import { hasTokenTransferValue, isConfidentialTokenType, NFT_TOKEN_TYPE_IDS } from 'lib/token/tokenTypes';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { TableCell, TableRow } from 'toolkit/chakra/table';
-import AddressFromTo from 'ui/shared/address/AddressFromTo';
+import AddressEntityWithTokenFilter from 'ui/shared/entities/address/AddressEntityWithTokenFilter';
+import BlockEntity from 'ui/shared/entities/block/BlockEntity';
 import NftEntity from 'ui/shared/entities/nft/NftEntity';
-import TxEntity from 'ui/shared/entities/tx/TxEntity';
 import ChainIcon from 'ui/shared/externalChains/ChainIcon';
-import { ScanMethodChip } from 'ui/shared/scan';
+import { AddressCell, DirectionChip, HashCell, ScanMethodChip, ScanPreviewButton } from 'ui/shared/scan';
 import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 import AssetValue from 'ui/shared/value/AssetValue';
+import ConfidentialTokenValue from 'ui/shared/value/ConfidentialTokenValue';
 import ConfidentialValue from 'ui/shared/value/ConfidentialValue';
+import TokenValue from 'ui/shared/value/TokenValue';
 
-type Props = TokenTransfer & { tokenId?: string; isLoading?: boolean; instance?: TokenInstance; chainData?: ClusterChainConfig };
+type Props = TokenTransfer & { allTokens?: boolean; tokenId?: string; isLoading?: boolean; instance?: TokenInstance; chainData?: ClusterChainConfig };
 
 const TokenTransferTableItem = ({
+  allTokens,
+  block_number: block,
   token,
   total,
   transaction_hash: txHash,
@@ -33,89 +37,78 @@ const TokenTransferTableItem = ({
   chainData,
 }: Props) => {
 
+  const party = (address: TokenTransfer['from']) => !allTokens && token?.symbol ? (
+    <AddressEntityWithTokenFilter
+      address={ address }
+      tokenHash={ token.address_hash }
+      tokenSymbol={ token.symbol }
+      noIcon
+      truncation="constant"
+      isLoading={ isLoading }
+      maxW="180px"
+    />
+  ) : <AddressCell address={ address } isLoading={ isLoading } chain={ chainData }/>;
+
+  const hash = txHash ? <HashCell hash={ txHash } isLoading={ isLoading } chain={ chainData }/> : <Skeleton loading={ isLoading }>—</Skeleton>;
+  const time = <TimeWithTooltip timestamp={ timestamp } enableIncrement isLoading={ isLoading }/>;
+  const methodChip = method && <ScanMethodChip method={ method } isLoading={ isLoading }/>;
+
+  const amount = (() => {
+    if (!token) {
+      return '—';
+    }
+    if (isConfidentialTokenType(token.type)) {
+      return allTokens ? <ConfidentialTokenValue token={ token } loading={ isLoading }/> : <ConfidentialValue loading={ isLoading }/>;
+    }
+    if (!total || !('value' in total) || total.value === null) {
+      return '—';
+    }
+    const props = { amount: total.value, decimals: total.decimals || '0', loading: isLoading, layout: 'vertical' as const };
+    return allTokens ?
+      <TokenValue { ...props } token={ token } tokenEntityProps={{ maxW: '110px', truncation: 'tail' }}/> :
+      <AssetValue { ...props } exchangeRate={ token.exchange_rate }/>;
+  })();
+
   return (
-    <TableRow alignItems="top" data-token-transfer-row>
-      { chainData && (
-        <TableCell>
-          <ChainIcon data={ chainData } isLoading={ isLoading } my="1.25"/>
-        </TableCell>
-      ) }
+    <TableRow data-token-transfer-row>
       <TableCell>
-        <Flex flexDirection="column" alignItems="flex-start" mt="1.25" rowGap={ 3 } minW={ 0 } maxW="100%">
-          { txHash ? (
-            <TxEntity
-              hash={ txHash }
-              isLoading={ isLoading }
-              fontWeight="semibold"
-              noIcon
-              truncation="dynamic"
-              maxW="100%"
-            />
-          ) : <Skeleton loading={ isLoading }>-</Skeleton> }
-          <TimeWithTooltip
-            timestamp={ timestamp }
-            enableIncrement
-            isLoading={ isLoading }
-            display="inline-block"
-            color="text.secondary"
-            fontWeight="normal"
-          />
-        </Flex>
-      </TableCell>
-      <TableCell>
-        { method ? (
-          <Box my={ 'calc(var(--chakra-spacing-1) - var(--chakra-spacing-0\\.25))' }>
-            <ScanMethodChip method={ method } isLoading={ isLoading }/>
+        <ScanPreviewButton label="Preview transfer" isLoading={ isLoading }>
+          <Box display="grid" gap={ 2 } w="260px" overflowWrap="anywhere">
+            { hash }
+            { methodChip }
+            <Box>Block <BlockEntity number={ block } noIcon/></Box>
+            { time }
+            <Box>From { party(from) }</Box>
+            <Box>To { party(to) }</Box>
+            { total && 'token_id' in total && total.token_id !== null && <Box>Token ID { total.token_id }</Box> }
+            { amount }
           </Box>
-        ) : null }
+        </ScanPreviewButton>
       </TableCell>
-      <TableCell>
-        <AddressFromTo
-          from={ from }
-          to={ to }
-          isLoading={ isLoading }
-          mt="1.25"
-          truncation="dynamic"
-          mode={{ lg: 'compact', xl: 'long' }}
-          tokenHash={ token?.address_hash }
-          tokenSymbol={ token?.symbol ?? undefined }
-        />
-      </TableCell>
-      { (token && NFT_TOKEN_TYPE_IDS.includes(token.type)) && (
+      { chainData && <TableCell><ChainIcon data={ chainData } isLoading={ isLoading }/></TableCell> }
+      <TableCell>{ hash }</TableCell>
+      <TableCell maxW="160px">{ methodChip }</TableCell>
+      <TableCell><BlockEntity number={ block } isLoading={ isLoading } noIcon/></TableCell>
+      <TableCell whiteSpace="nowrap">{ time }</TableCell>
+      <TableCell>{ party(from) }</TableCell>
+      <TableCell><DirectionChip/></TableCell>
+      <TableCell>{ party(to) }</TableCell>
+      { (allTokens || (token && NFT_TOKEN_TYPE_IDS.includes(token.type))) && (
         <TableCell>
           { total && 'token_id' in total && token && total.token_id !== null ? (
             <NftEntity
+              maxW="140px"
               hash={ token.address_hash }
               id={ total.token_id }
               instance={ instance || total.token_instance }
               noLink={ Boolean(tokenId && tokenId === total.token_id) }
               isLoading={ isLoading }
             />
-          ) : ''
+          ) : '—'
           }
         </TableCell>
       ) }
-      { token && (hasTokenTransferValue(token.type)) && (
-        <TableCell isNumeric verticalAlign="top">
-          { isConfidentialTokenType(token.type) ? (
-            <ConfidentialValue
-              loading={ isLoading }
-              mt={ 'calc(var(--chakra-spacing-2) - var(--chakra-spacing-0\\.25))' }
-              wordBreak="break-all"
-            />
-          ) : (
-            <AssetValue
-              amount={ total && 'value' in total ? total.value : null }
-              decimals={ total && 'decimals' in total ? total.decimals || '0' : '0' }
-              exchangeRate={ token?.exchange_rate }
-              loading={ isLoading }
-              layout="vertical"
-              mt={ 'calc(var(--chakra-spacing-2) - var(--chakra-spacing-0\\.25))' }
-              rowGap="2.5"
-            />
-          ) }
-        </TableCell>
-      ) }
+      { (allTokens || (token && hasTokenTransferValue(token.type))) && <TableCell isNumeric>{ amount }</TableCell> }
     </TableRow>
   );
 };

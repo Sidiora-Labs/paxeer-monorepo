@@ -19,12 +19,12 @@ const BlockCountdownTimerItem = ({ label, value }: Props) => {
       <TruncatedText
         text={ value }
         fontFamily="heading"
-        fontSize={{ base: 'fluidDisplay', lg: '5xl' }}
+        fontSize={{ base: '24px', lg: '5xl' }}
         lineHeight="var(--chakra-spacing-12)"
         fontWeight="semibold"
         w="100%"
       />
-      <Box textStyle="body" mt={ 1 } color="text.secondary">{ label }</Box>
+      <Box fontSize={{ base: '12px', lg: '14.5px' }} mt={ 1 } color="text.secondary">{ label }</Box>
     </Box>
   );
 };

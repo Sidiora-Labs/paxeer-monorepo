@@ -24,8 +24,10 @@ const Sort = (props: Props) => {
           <IconButton
             loadingSkeleton={ isInitialLoading }
             aria-label="sort"
-            size="md"
-            variant="dropdown"
+            size="2xs"
+            data-compact
+            boxSize="30px"
+            variant="scan_control"
             disabled={ isLoading }
           >
             <IconSvg name="arrows/up-down"/>
@@ -37,20 +39,27 @@ const Sort = (props: Props) => {
     return (
       <SelectControl
         loading={ isInitialLoading }
+        borderWidth="1px"
+        borderColor="hairline"
+        borderRadius="pill"
+        bg="surface"
+        fontSize="12.5px"
+        px={ 2 }
+        minH="30px"
         _hover={{ color: 'hover' }}
         _open={{ color: 'hover' }}
       >
         <chakra.span
           flexShrink={ 0 }
           fontWeight="normal"
-          color={{ _light: 'blackAlpha.600', _dark: 'whiteAlpha.600' }}
+          color="text.muted"
           _groupHover={{ color: 'inherit' }}
           _groupExpanded={{ color: 'inherit' }}
         >
           Sort by
         </chakra.span>
         <SelectValueText
-          color={{ _light: 'blackAlpha.800', _dark: 'whiteAlpha.800' }}
+          color="text.primary"
           _groupHover={{ color: 'inherit' }}
           _groupExpanded={{ color: 'inherit' }}
         />

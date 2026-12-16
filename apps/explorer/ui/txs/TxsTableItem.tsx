@@ -4,15 +4,17 @@ import React from 'react';
 import type { NovesDescribeTxsResponse } from 'types/api/noves';
 import type { ClusterChainConfig } from 'types/multichain';
 
+import { route } from 'nextjs/routes';
+
 import config from 'configs/app';
+import { Link } from 'toolkit/chakra/link';
 import { TableCell, TableRow } from 'toolkit/chakra/table';
 import AddressFromTo from 'ui/shared/address/AddressFromTo';
 import BlockPendingUpdateHint from 'ui/shared/block/BlockPendingUpdateHint';
 import BlockEntity from 'ui/shared/entities/block/BlockEntity';
-import TxEntity from 'ui/shared/entities/tx/TxEntity';
 import EntityTag from 'ui/shared/EntityTags/EntityTag';
 import ChainIcon from 'ui/shared/externalChains/ChainIcon';
-import { ScanMethodChip, ScanPreviewButton } from 'ui/shared/scan';
+import { AddressCell, DirectionChip, HashCell, ScanMethodChip, ScanPreviewButton } from 'ui/shared/scan';
 import StatusTag from 'ui/shared/statusTag/StatusTag';
 import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 import TxFee from 'ui/shared/tx/TxFee';
@@ -38,6 +40,7 @@ type Props = {
   chainData?: ClusterChainConfig;
   translationIsLoading?: boolean;
   translationData?: NovesDescribeTxsResponse;
+  separateAddresses?: boolean;
   isMobile?: boolean;
 };
 
@@ -51,11 +54,13 @@ const TxsTableItem = ({
   chainData,
   translationIsLoading,
   translationData,
+  separateAddresses,
   isMobile,
 }: Props) => {
   const priceUpdate = isPriceUpdate(tx);
   const evmTx = priceUpdate ? undefined : tx;
   const dataTo = priceUpdate ? null : tx.to ?? tx.created_contract;
+  const recipient = dataTo ? <AddressCell address={ dataTo } isLoading={ isLoading }/> : 'Contract creation';
 
   const protocolTag = evmTx?.to?.hash !== currentAddress && evmTx?.to?.metadata?.tags?.find(tag => tag.tagType === 'protocol');
 
@@ -66,9 +71,15 @@ const TxsTableItem = ({
     <TableRow
       key={ tx.hash }
       animation={ animation }
-      css={{ '& button[aria-label=copy]': { ml: -1, mr: -2 } }}
+      css={ separateAddresses ? undefined : { '& button[aria-label=copy]': { ml: -1, mr: -2 } } }
     >
       <TableCell textAlign="center" px={ 2 }>
+        { priceUpdate && separateAddresses && (
+          <ScanPreviewButton label="Price update preview" isLoading={ isLoading }>
+            <Link href={ priceUpdateHref(tx.hash) }>{ priceUpdateMethod(tx) }</Link>
+            <AddressCell address={ tx.from }/>
+          </ScanPreviewButton>
+        ) }
         { !priceUpdate && isMobile && <TxAdditionalInfo tx={ tx } isMobile isLoading={ isLoading }/> }
         { !priceUpdate && !isMobile && (
           <ScanPreviewButton label="Transaction preview" isLoading={ isLoading }>
@@ -82,7 +93,7 @@ const TxsTableItem = ({
         </TableCell>
       ) }
       <TableCell pr={ 2 }>
-        <Flex alignItems="center" columnGap={ 1 } lineHeight="var(--chakra-spacing-6)">
+        <Flex alignItems="center" columnGap={ 1 } lineHeight="var(--chakra-spacing-6)" fontWeight="medium">
           { tx.status !== undefined && tx.status !== 'ok' && (
             <StatusTag
               type={ tx.status === 'error' ? 'error' : 'pending' }
@@ -93,19 +104,15 @@ const TxsTableItem = ({
               flexShrink={ 0 }
             />
           ) }
-          <TxEntity
+          <HashCell
             hash={ tx.hash }
             href={ priceUpdate ? priceUpdateHref(tx.hash) : undefined }
             isLoading={ isLoading }
-            fontWeight="medium"
-            noIcon
-            maxW="100%"
-            truncation="constant"
           />
         </Flex>
       </TableCell>
       <TableCell title={ method }>
-        <VStack alignItems="flex-start">
+        <VStack alignItems="flex-start" gap={ separateAddresses ? 1 : 2 }>
           { (() => {
             if (translationIsLoading || translationData) {
               return (
@@ -151,20 +158,30 @@ const TxsTableItem = ({
           color="text.secondary"
         />
       </TableCell>
-      <TableCell css={{ '& [data-entity-kind=address]': { marginInline: 0 } }}>
-        { priceUpdate ? (
-          <PriceUpdateFromTo tx={ tx } current={ currentAddress } isLoading={ isLoading } mt="var(--chakra-spacing-0\.5)"/>
-        ) : (
-          <AddressFromTo
-            from={ tx.from }
-            to={ dataTo }
-            current={ currentAddress }
-            isLoading={ isLoading }
-            mt="var(--chakra-spacing-0\.5)"
-            mode="long"
-          />
-        ) }
-      </TableCell>
+      { separateAddresses ? (
+        <>
+          <TableCell><AddressCell address={ tx.from } isLoading={ isLoading }/></TableCell>
+          <TableCell px={ 2 }><DirectionChip/></TableCell>
+          <TableCell>
+            { priceUpdate ? <Link href={ route({ pathname: '/feed' }) }>Price feed</Link> : recipient }
+          </TableCell>
+        </>
+      ) : (
+        <TableCell css={{ '& [data-entity-kind=address]': { marginInline: 0 } }}>
+          { priceUpdate ? (
+            <PriceUpdateFromTo tx={ tx } current={ currentAddress } isLoading={ isLoading } mt="var(--chakra-spacing-0\.5)"/>
+          ) : (
+            <AddressFromTo
+              from={ tx.from }
+              to={ dataTo }
+              current={ currentAddress }
+              isLoading={ isLoading }
+              mt="var(--chakra-spacing-0\.5)"
+              mode="long"
+            />
+          ) }
+        </TableCell>
+      ) }
       { !config.UI.views.tx.hiddenFields?.value && (
         <TableCell isNumeric>
           { priceUpdate ? '-' : (

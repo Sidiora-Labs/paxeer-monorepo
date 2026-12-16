@@ -54,3 +54,19 @@ export function useChartAxisColors() {
   const gridColor = useChartColor('grid');
   return React.useMemo(() => ({ axisColor, gridColor }), [ axisColor, gridColor ]);
 }
+
+// The chart renderer draws its tooltip inside the SVG. Scope the overrides to our chart surfaces.
+export const chartStyles = {
+  '& svg[height="100%"]': { height: '100%', display: 'block' },
+  '& .tick text': { fill: 'text.secondary' },
+  '& .tick line': { stroke: 'chart.grid' },
+  '& .ChartTooltip__backdrop': {
+    fill: 'raised',
+    stroke: 'hairline',
+    filter: 'drop-shadow(0 2px 4px {colors.blackAlpha.200})',
+  },
+  '& .ChartTooltip__label': { fill: 'text.secondary' },
+  '& .ChartTooltip__title, & .ChartTooltip__value': { fill: 'text.primary' },
+  '& .ChartTooltip__line': { stroke: 'text.muted' },
+  '& .ChartTooltip__point': { fill: 'surface', stroke: 'accent' },
+};

@@ -2,10 +2,12 @@ import type { GridItemProps, GridProps } from '@chakra-ui/react';
 import { Box, Flex, Grid, GridItem, Text } from '@chakra-ui/react';
 import React from 'react';
 
+import { CollapsibleDetails, type CollapsibleDetailsProps } from 'toolkit/chakra/collapsible';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Hint } from 'toolkit/components/Hint/Hint';
 import { INLINE_CONTROL_STYLES } from 'toolkit/utils/inlineControl';
 import * as ContainerWithScrollY from 'ui/shared/ContainerWithScrollY';
+import { cardSurface, ScanCardContext } from 'ui/shared/scan/context';
 
 interface SectionProps {
   label: string;
@@ -15,10 +17,19 @@ interface SectionProps {
 
 export const Section = ({ label, children, className }: SectionProps) => {
   const id = React.useId();
+  const nested = React.useContext(ScanCardContext);
   return (
-    <Box as="section" aria-labelledby={ id } className={ className } minW={ 0 } data-section-group={ label }>
+    <Box
+      as="section"
+      aria-labelledby={ id }
+      className={ className }
+      minW={ 0 }
+      data-section-group={ label }
+      { ...(!nested && { ...cardSurface, p: 4 }) }
+      css={ nested ? { '& + [data-section-group]': { mt: 3, pt: 3, borderTopWidth: '1px', borderColor: 'hairline' } } : undefined }
+    >
       <Text as="h2" id={ id } textStyle="label" color="text.muted" textTransform="uppercase" mb={ 2 }>{ label }</Text>
-      { children }
+      <ScanCardContext.Provider value>{ children }</ScanCardContext.Provider>
     </Box>
   );
 };
@@ -31,24 +42,52 @@ export const Group = ({ label, children, className, ...props }: SectionProps & O
 
 export const ITEM_VALUE_LINE_HEIGHT = { base: 'var(--chakra-spacing-7\\.5)', lg: 'var(--chakra-spacing-8)' };
 
-export const Container = (props: GridProps) => {
+const DetailGrid = ({ css, ...props }: GridProps) => (
+  <Grid
+    { ...props }
+    columnGap={ 0 }
+    rowGap={ 0 }
+    templateColumns={{ base: 'minmax(0, 1fr)', lg: '336px minmax(0, 1fr)' }}
+    fontSize="14.5px"
+    data-detailed-info
+    css={{
+      ...css,
+      '& > [data-detailed-info-label]': { minW: 0, pt: 2, pr: 3 },
+      '& > [data-detailed-info-value]': { py: { base: 1, lg: 2 }, flexWrap: 'wrap' },
+      '& > [data-detailed-info-divider]': { gridColumn: '1 / -1' },
+      '& a': INLINE_CONTROL_STYLES,
+    }}
+  />
+);
+
+export const Container = ({ children, ...props }: GridProps) => {
+  const nested = React.useContext(ScanCardContext);
+  const rows = React.Children.toArray(children);
+  const last = rows.at(-1);
+  // Only the full-width trailing disclosure starts a new group. Inline disclosures belong to their value.
+  const details = React.isValidElement<CollapsibleDetailsProps>(last) && last.type === CollapsibleDetails ? last : null;
+  const surface = nested ? undefined : { ...cardSurface, p: 4 };
+
   return (
-    <Box minW={ 0 } containerType="inline-size" containerName="detailed-info">
-      <Grid
-        columnGap={{ base: 4, lg: 6 }}
-        rowGap={ 0 }
-        templateColumns={{ base: 'minmax(0, 1fr)', lg: 'calc(var(--chakra-spacing-40) + var(--chakra-spacing-15)) minmax(0, 1fr)' }}
-        textStyle={{ base: 'sm', lg: 'md' }}
-        data-detailed-info
-        css={{
-          '& > [data-detailed-info-label]': { borderTopWidth: 'var(--chakra-border-widths-1)', borderColor: 'hairline', pt: 2 },
-          '& > [data-detailed-info-value]': { borderTopWidth: { base: 0, lg: 'var(--chakra-border-widths-1)' }, borderColor: 'hairline', py: 2 },
-          '& > [data-detailed-info-divider]': { gridColumn: '1 / -1' },
-          '& a': INLINE_CONTROL_STYLES,
-        }}
-        { ...props }
-      />
-    </Box>
+    <ScanCardContext.Provider value>
+      <Box minW={ 0 } containerType="inline-size" containerName="detailed-info">
+        <Box { ...surface }>
+          <DetailGrid { ...props }>{ details ? rows.slice(0, -1) : children }</DetailGrid>
+        </Box>
+        { details && (
+          <Box mt={ 3 } { ...surface }>
+            <DetailGrid>
+              <Text color="text.muted" alignSelf="center">More Details:</Text>
+              { React.cloneElement(details, {
+                mt: 0,
+                gridColumn: 'auto',
+                text: details.props.text ?? [ '+ Click to show more', '- Click to show less' ],
+              }) }
+            </DetailGrid>
+          </Box>
+        ) }
+      </Box>
+    </ScanCardContext.Provider>
   );
 };
 
@@ -74,21 +113,22 @@ export const ItemLabel = ({ hint, children, isLoading, id, hasScroll, ...rest }:
       data-detailed-info-label
       { ...rest }
     >
-      <Box w="100%" color="text.secondary">
+      <Box w="100%" color="text.muted">
         <Flex
           columnGap={{ base: 1, lg: 2 }}
           alignItems="flex-start"
-          fontWeight={{ base: 'bold', lg: 'medium' }}
+          fontWeight="normal"
           py={{ base: 1.25, lg: 1 }}
           minH={ hint ? ITEM_VALUE_LINE_HEIGHT : undefined }
         >
-          <Skeleton loading={ isLoading } flexGrow={ 1 } minW={ 0 }>
+          <Skeleton loading={ isLoading } flexGrow={ 1 } minW={ 0 } _after={{ content: '":"' }}>
             { children }
             { hasScroll && <ItemLabelScrollText/> }
           </Skeleton>
           { hint && (
             <Box
               as="span"
+              order={ -1 }
               position="relative"
               boxSize={ 5 }
               flexShrink={ 0 }

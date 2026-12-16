@@ -4,7 +4,7 @@ import React from 'react';
 
 import config from 'configs/app';
 import { SECOND } from 'toolkit/utils/consts';
-import StatsWidget from 'ui/shared/stats/StatsWidget';
+import { StatCard } from 'ui/shared/scan';
 
 const flashblocksFeature = config.features.flashblocks;
 
@@ -29,15 +29,15 @@ const FlashblocksStats = ({ itemsNum, txsNum, initialTs }: Props) => {
       gap={{ base: 1, lg: 3 }}
       mb={ 6 }
     >
-      <StatsWidget
+      <StatCard
         label={ `${ upperFirst(flashblocksFeature.name) }s (sec)` }
         value={ timeElapsed ? Number(itemsNum / (timeElapsed / SECOND)).toLocaleString(undefined, { maximumFractionDigits: 0 }) : '-' }
       />
-      <StatsWidget
+      <StatCard
         label="TPS"
         value={ timeElapsed && txsNum > 0 ? Number(txsNum / (timeElapsed / SECOND)).toLocaleString(undefined, { maximumFractionDigits: 0 }) : '-' }
       />
-      <StatsWidget
+      <StatCard
         label={ `${ upperFirst(flashblocksFeature.name) } time` }
         value={
           timeElapsed && itemsNum > 0 ?

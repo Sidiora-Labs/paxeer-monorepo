@@ -7,16 +7,14 @@ import type { PaginationParams } from 'ui/shared/pagination/types';
 import { route } from 'nextjs/routes';
 
 import config from 'configs/app';
-import useIsMobile from 'lib/hooks/useIsMobile';
 import useIsMounted from 'lib/hooks/useIsMounted';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { ADDRESS_TOKEN_BALANCE_ERC_20 } from 'stubs/address';
 import { generateListStub } from 'stubs/utils';
 import { Link } from 'toolkit/chakra/link';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
-import Pagination from 'ui/shared/pagination/Pagination';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { formatScanTableCount, ScanTableCard } from 'ui/shared/scan';
+import { formatScanTableCount, TableCard } from 'ui/shared/scan';
 
 import AddressCollections from './tokens/AddressCollections';
 import AddressNftDisplayTypeRadio from './tokens/AddressNftDisplayTypeRadio';
@@ -25,6 +23,7 @@ import AddressNftTypeFilter from './tokens/AddressNftTypeFilter';
 import ERC20Tokens from './tokens/ERC20Tokens';
 import TokenBalances from './tokens/TokenBalances';
 import useAddressNftQuery from './tokens/useAddressNftQuery';
+import useAddressRows from './useAddressRows';
 
 type Props = {
   shouldRender?: boolean;
@@ -34,7 +33,6 @@ type Props = {
 
 const AddressTokens = ({ shouldRender = true, isQueryEnabled = true, tokensCount }: Props) => {
   const router = useRouter();
-  const isMobile = useIsMobile();
   const isMounted = useIsMounted();
 
   const scrollRef = React.useRef<HTMLDivElement>(null);
@@ -66,6 +64,8 @@ const AddressTokens = ({ shouldRender = true, isQueryEnabled = true, tokensCount
     enabled: isQueryEnabled && isNftTab,
     addressHash: hash,
   });
+
+  const rows = useAddressRows(erc20Query.data?.items, erc20Query.pagination);
 
   if (!isMounted || !shouldRender) {
     return null;
@@ -102,22 +102,23 @@ const AddressTokens = ({ shouldRender = true, isQueryEnabled = true, tokensCount
     </Flex>
   );
 
-  const erc20ItemsNum = erc20Query.data?.items.length;
-  const erc20Title = formatScanTableCount(
-    tokensCount !== undefined && erc20ItemsNum !== undefined && erc20ItemsNum < tokensCount ?
-      { kind: 'latest', value: tokensCount, itemsName: 'token balances', shownValue: erc20ItemsNum } :
-      { kind: 'total', value: tokensCount ?? erc20ItemsNum ?? 0, itemsName: 'token balances' },
-  );
+  const countTitle = tokensCount !== undefined ?
+    formatScanTableCount({
+      kind: tokensCount === 51 ? 'more_than' : 'total',
+      value: tokensCount === 51 ? 50 : tokensCount,
+      itemsName: 'token balances',
+    }) :
+    `${ rows.items?.length ?? 0 } visible token balances`;
 
   const nftItemsNum = nftDisplayType === 'list' ? nftsQuery.data?.items.length : collectionsQuery.data?.items.length;
-  const nftTitle = `${ (nftItemsNum ?? 0).toLocaleString() } visible ${ nftDisplayType === 'list' ? 'NFTs' : 'collections' }`;
+  const nftTitle = pagination.isLoading ? 'NFTs' : `${ (nftItemsNum ?? 0).toLocaleString() } visible ${ nftDisplayType === 'list' ? 'NFTs' : 'collections' }`;
 
   const nftActions = (
     <>
       { (hasNftData || hasActiveFilters) && (
         <AddressNftDisplayTypeRadio value={ nftDisplayType } onChange={ onDisplayTypeChange }/>
       ) }
-      { (hasNftData || hasActiveFilters) && !(isMobile && pagination.isVisible) && (
+      { (hasNftData || hasActiveFilters) && (
         <AddressNftTypeFilter value={ nftTokenTypes } onChange={ onTokenTypesChange }/>
       ) }
     </>
@@ -131,40 +132,41 @@ const AddressTokens = ({ shouldRender = true, isQueryEnabled = true, tokensCount
         ...config.chain.additionalTokenTypes.map((item) => item.name),
       ].join(' & '),
       component: (
-        <ScanTableCard
-          title={ erc20Title }
-          pagination={ !isMobile ? <Pagination { ...erc20Query.pagination }/> : null }
+        <TableCard
+          summary={ erc20Query.isPlaceholderData ? 'Token balances' : countTitle }
+          pagination={ rows.pagination }
+          pageSize={ rows.pageSize }
         >
           <ERC20Tokens
-            items={ erc20Query.data?.items }
+            items={ rows.items }
             isLoading={ erc20Query.isPlaceholderData }
-            pagination={ erc20Query.pagination }
             isError={ erc20Query.isError }
           />
-          { viewAllRow }
-        </ScanTableCard>
+          { Boolean(rows.items?.length) && viewAllRow }
+        </TableCard>
       ),
     },
     {
       id: [ 'tokens_nfts', 'tokens_nfts_collection', 'tokens_nfts_list' ],
       title: 'NFTs',
       component: (
-        <ScanTableCard
-          title={ nftTitle }
+        <TableCard
+          summary={ nftTitle }
           actions={ isNftTab ? nftActions : null }
-          pagination={ !isMobile ? <Pagination { ...pagination }/> : null }
+          pagination={ pagination }
         >
           { nftDisplayType === 'list' ?
-            <AddressNFTs tokensQuery={ nftsQuery } tokenTypes={ nftTokenTypes } onTokenTypesChange={ onTokenTypesChange }/> : (
+            <AddressNFTs inCard tokensQuery={ nftsQuery } tokenTypes={ nftTokenTypes } onTokenTypesChange={ onTokenTypesChange }/> : (
               <AddressCollections
+                inCard
                 collectionsQuery={ collectionsQuery }
                 address={ hash }
                 tokenTypes={ nftTokenTypes }
                 onTokenTypesChange={ onTokenTypesChange }
               />
             ) }
-          { viewAllRow }
-        </ScanTableCard>
+          { Boolean(nftItemsNum) && viewAllRow }
+        </TableCard>
       ),
     },
   ];
@@ -173,7 +175,7 @@ const AddressTokens = ({ shouldRender = true, isQueryEnabled = true, tokensCount
     <>
       <TokenBalances/>
       { /* should stay before tabs to scroll up with pagination */ }
-      <Box ref={ scrollRef }></Box>
+      <Box mt={ 3 } ref={ scrollRef }></Box>
       <RoutedTabs
         tabs={ tabs }
         displayMode="entity"

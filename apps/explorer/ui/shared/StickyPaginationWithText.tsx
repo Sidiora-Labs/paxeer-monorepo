@@ -12,22 +12,11 @@ type Props = {
 };
 
 const StickyPaginationWithText = ({ pagination, text }: Props) => {
-  if (!pagination.isVisible) {
-    return <Box mb={ 6 }>{ text }</Box>;
-  }
-
   return (
-    <>
-      <Box mb={ 6 } display={{ base: 'block', lg: 'none' }}>
-        { text }
-      </Box>
-      <ActionBar mt={ -6 } alignItems="center">
-        <Box display={{ base: 'none', lg: 'block' }}>
-          { text }
-        </Box>
-        { pagination.isVisible && <Pagination ml="auto" { ...pagination }/> }
-      </ActionBar>
-    </>
+    <ActionBar>
+      <Box minW={ 0 } data-list-summary>{ text }</Box>
+      <Pagination ml="auto" { ...pagination }/>
+    </ActionBar>
   );
 };
 

@@ -13,7 +13,7 @@ interface Props extends ButtonProps {
 
 const FilterButton = ({ isLoading, appliedFiltersNum, ...rest }: Props, ref: React.ForwardedRef<HTMLButtonElement>) => {
   if (isLoading) {
-    return <Skeleton loading w={{ base: 9, lg: '78px' }} h={ 8 } borderRadius="base" flexShrink={ 0 }/>;
+    return <Skeleton loading w={{ base: 9, lg: '78px' }} h={ 8 } borderRadius="pill" flexShrink={ 0 }/>;
   }
 
   const numElement = appliedFiltersNum ? (
@@ -39,7 +39,10 @@ const FilterButton = ({ isLoading, appliedFiltersNum, ...rest }: Props, ref: Rea
       size="sm"
       fontWeight="medium"
       gap={ 1 }
-      variant="dropdown"
+      variant="scan_control"
+      data-compact
+      h="30px"
+      fontSize="12.5px"
       selected={ Boolean(appliedFiltersNum) }
       flexShrink={ 0 }
       pointerEvents="all"

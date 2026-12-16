@@ -10,14 +10,18 @@ import AddressFromTo from 'ui/shared/address/AddressFromTo';
 import BlockEntity from 'ui/shared/entities/block/BlockEntity';
 import TxEntity from 'ui/shared/entities/tx/TxEntity';
 import ChainIcon from 'ui/shared/externalChains/ChainIcon';
+import { AddressCell, DirectionChip, HashCell } from 'ui/shared/scan';
 import TxStatus from 'ui/shared/statusTag/TxStatus';
 import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 import NativeCoinValue from 'ui/shared/value/NativeCoinValue';
 import { TX_INTERNALS_ITEMS } from 'ui/tx/internals/utils';
 
-type Props = InternalTransaction & { currentAddress?: string; isLoading?: boolean; showBlockInfo?: boolean; chainData?: ClusterChainConfig };
+type Props = InternalTransaction & {
+  separateAddresses?: boolean; currentAddress?: string; isLoading?: boolean; showBlockInfo?: boolean; chainData?: ClusterChainConfig;
+};
 
 const InternalTxsTableItem = ({
+  separateAddresses,
   type,
   from,
   to,
@@ -44,24 +48,26 @@ const InternalTxsTableItem = ({
         </TableCell>
       ) }
       <TableCell>
-        <Flex rowGap={ 3 } flexDir="column" my="var(--chakra-spacing-0\.5)">
-          <TxEntity
-            hash={ txnHash }
-            isLoading={ isLoading }
-            fontWeight="bold"
-            noIcon
-            truncation="constant_long"
-          />
-          <TimeWithTooltip
-            timestamp={ timestamp }
-            enableIncrement
-            isLoading={ isLoading }
-            color="text.secondary"
-            fontWeight="normal"
-            fontSize="sm"
-            w="fit-content"
-          />
-        </Flex>
+        { separateAddresses ? <HashCell hash={ txnHash } isLoading={ isLoading }/> : (
+          <Flex rowGap={ 3 } flexDir="column" my="var(--chakra-spacing-0\.5)">
+            <TxEntity
+              hash={ txnHash }
+              isLoading={ isLoading }
+              fontWeight="bold"
+              noIcon
+              truncation="constant_long"
+            />
+            <TimeWithTooltip
+              timestamp={ timestamp }
+              enableIncrement
+              isLoading={ isLoading }
+              color="text.secondary"
+              fontWeight="normal"
+              fontSize="sm"
+              w="fit-content"
+            />
+          </Flex>
+        ) }
       </TableCell>
       <TableCell>
         <Flex rowGap={ 2 } flexDir="column">
@@ -84,15 +90,24 @@ const InternalTxsTableItem = ({
           />
         </TableCell>
       ) }
-      <TableCell>
-        <AddressFromTo
-          from={ from }
-          to={ toData }
-          current={ currentAddress }
-          isLoading={ isLoading }
-          my="var(--chakra-spacing-0\.5)"
-        />
-      </TableCell>
+      { separateAddresses ? (
+        <>
+          <TableCell><TimeWithTooltip timestamp={ timestamp } enableIncrement isLoading={ isLoading } color="text.secondary"/></TableCell>
+          <TableCell><AddressCell address={ from } isLoading={ isLoading }/></TableCell>
+          <TableCell px={ 2 }><DirectionChip/></TableCell>
+          <TableCell>{ toData ? <AddressCell address={ toData } isLoading={ isLoading }/> : 'Contract creation' }</TableCell>
+        </>
+      ) : (
+        <TableCell>
+          <AddressFromTo
+            from={ from }
+            to={ toData }
+            current={ currentAddress }
+            isLoading={ isLoading }
+            my="var(--chakra-spacing-0\.5)"
+          />
+        </TableCell>
+      ) }
       <TableCell isNumeric>
         <NativeCoinValue
           amount={ value }

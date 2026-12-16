@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
+import { parse } from 'dotenv';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { parse } from 'dotenv';
 import React from 'react';
 
 import type { ChainIndicatorId } from 'types/homepage';
@@ -20,7 +20,7 @@ import { within } from 'vitest/lib';
 import ChainIndicators from './indicators/ChainIndicators';
 import useChartDataQuery from './indicators/useChartDataQuery';
 import { createMarketQueryClient, paxMarket, renderMarketData, sidMarket } from './marketData.test-utils';
-import Stats from './Stats';
+import Stats, { MarketCharts } from './Stats';
 
 vi.hoisted(() => {
   window.__envs = {
@@ -43,9 +43,10 @@ function ChartResponseValues({ id }: { id: ChainIndicatorId }) {
   );
 }
 
-function homeShowsFourMarketChartsBesideTransactions() {
+test('homeShowsFourMarketChartsBelowSummary', () => {
   const container = renderMarketData(<>
     <Stats/>
+    <MarketCharts/>
     { marketIndicators.map((id) => <ChartResponseValues key={ id } id={ id }/>) }
   </>);
   const panels = container.querySelectorAll('[data-indicator]');
@@ -55,8 +56,12 @@ function homeShowsFourMarketChartsBesideTransactions() {
     expect(panel.querySelector('[data-title]')?.textContent).toBe(titles[index]);
     expect(panel.querySelector('[data-label="chain-indicator-chart"]')?.getAttribute('data-points')).toBe('2');
     expect(panel.querySelector('[data-label="sparkline"]')).not.toBeNull();
-    expect(panel.getAttribute('class')).toBe(panels[0].getAttribute('class'));
-    expect(panel.parentElement).toBe(panels[0].parentElement);
+    if (index === 0) {
+      expect(panel.closest('[data-label="home-summary"]')).not.toBeNull();
+    } else {
+      expect(panel.parentElement).toBe(panels[1].parentElement);
+      expect(panel.parentElement).not.toBe(panels[0].parentElement);
+    }
   }
   const expected = {
     coin_price: [ [ '2026-01-01', 2 ], [ '2026-01-03', 2.125 ] ],
@@ -67,18 +72,16 @@ function homeShowsFourMarketChartsBesideTransactions() {
   for (const id of marketIndicators) {
     expect(container.querySelector(`[data-series="${ id }"]`)?.textContent).toBe(JSON.stringify(expected[id]));
   }
-}
+});
 
-test(homeShowsFourMarketChartsBesideTransactions.name, homeShowsFourMarketChartsBesideTransactions);
-
-function emptyMarketSeriesShareTheTransactionChartEmptyState() {
-  for (const chart_data of [ [], [ { date: '2026-01-01', closing_price: null, market_cap: null } ] ]) {
+test('emptyMarketSeriesShareTheTransactionChartEmptyState', () => {
+  for (const chartData of [ [], [ { date: '2026-01-01', closing_price: null, market_cap: null } ] ]) {
     const client = createMarketQueryClient({
-      pax: { available_supply: paxMarket.available_supply, chart_data },
-      sid: { available_supply: sidMarket.available_supply, chart_data },
+      pax: { available_supply: paxMarket.available_supply, chart_data: chartData },
+      sid: { available_supply: sidMarket.available_supply, chart_data: chartData },
       transactions: { chart_data: [] },
     });
-    const container = renderMarketData(<Stats/>, client);
+    const container = renderMarketData(<><Stats/><MarketCharts/></>, client);
     const panels = container.querySelectorAll('[data-indicator]');
     expect(panels).toHaveLength(5);
     for (const panel of panels) {
@@ -87,11 +90,9 @@ function emptyMarketSeriesShareTheTransactionChartEmptyState() {
       expect(panel.querySelector('[data-label="chain-indicator-chart"]')?.getAttribute('data-points')).toBe('0');
     }
   }
-}
+});
 
-test(emptyMarketSeriesShareTheTransactionChartEmptyState.name, emptyMarketSeriesShareTheTransactionChartEmptyState);
-
-function secondaryMarketValueDoesNotBorrowThePriceOrNativeMarketValue() {
+test('secondaryMarketValueDoesNotBorrowThePriceOrNativeMarketValue', () => {
   const sid = {
     ...sidMarket,
     chart_data: [
@@ -108,20 +109,16 @@ function secondaryMarketValueDoesNotBorrowThePriceOrNativeMarketValue() {
     .toBe(JSON.stringify([ [ '2026-01-01', 0 ], [ '2026-01-02', 0.075 ] ]));
   expect(container.querySelector('[data-series="secondary_coin_market_cap"]')?.textContent)
     .toBe(JSON.stringify([ [ '2026-01-01', 0 ], [ '2026-01-03', 75000000 ] ]));
-}
+});
 
-test(secondaryMarketValueDoesNotBorrowThePriceOrNativeMarketValue.name, secondaryMarketValueDoesNotBorrowThePriceOrNativeMarketValue);
-
-function secondaryMarketIndicatorUsesTheStatisticsFields() {
+test('secondaryMarketIndicatorUsesTheStatisticsFields', () => {
   const container = renderMarketData(<ChainIndicators/>);
   expect(container.textContent).toContain('SID market value');
   expect(container.textContent).toContain('$75M');
   expect(container.textContent).toContain('3.5%');
-}
+});
 
-test(secondaryMarketIndicatorUsesTheStatisticsFields.name, secondaryMarketIndicatorUsesTheStatisticsFields);
-
-function paxeerPresetEnablesBothCoinsAndMarketCharts() {
+test('paxeerPresetEnablesBothCoinsAndMarketCharts', () => {
   const preset = parse(readFileSync(path.resolve(__dirname, '../../configs/envs/paxeer-x.env')));
   expect(preset.NEXT_PUBLIC_NETWORK_CURRENCY_SYMBOL).toBe('PAX');
   expect(preset.NEXT_PUBLIC_NETWORK_SECONDARY_COIN_SYMBOL).toBe('SID');
@@ -134,20 +131,16 @@ function paxeerPresetEnablesBothCoinsAndMarketCharts() {
   expect(hasHomepageChartDependencies([ 'daily_operational_txs' ])).toBe(false);
   expect(hasHomepageChartDependencies([ 'daily_operational_txs' ], 'https://localhost:3004')).toBe(true);
   expect(hasHomepageChartDependencies([ 'secondary_coin_market_cap' ])).toBe(true);
-}
+});
 
-test(paxeerPresetEnablesBothCoinsAndMarketCharts.name, paxeerPresetEnablesBothCoinsAndMarketCharts);
-
-function marketIndicatorsUseThePublishedMarketRoutes() {
+test('marketIndicatorsUseThePublishedMarketRoutes', () => {
   expect(GENERAL_API_MISC_RESOURCES.stats_charts_market.path).toBe('/api/v2/stats/charts/market');
   expect(GENERAL_API_MISC_RESOURCES.stats_charts_secondary_coin_market.path).toBe('/api/v2/stats/charts/secondary-coin-market');
   expect(new URL(buildUrl('general:stats_charts_market')).pathname).toBe('/api/v2/stats/charts/market');
   expect(new URL(buildUrl('general:stats_charts_secondary_coin_market')).pathname).toBe('/api/v2/stats/charts/secondary-coin-market');
-}
+});
 
-test(marketIndicatorsUseThePublishedMarketRoutes.name, marketIndicatorsUseThePublishedMarketRoutes);
-
-function marketColoursResolveInBothModes() {
+test('marketColoursResolveInBothModes', () => {
   function atPath(source: unknown, key: string): unknown {
     return key.split('.').reduce<unknown>((node, part) => (
       node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined
@@ -165,9 +158,7 @@ function marketColoursResolveInBothModes() {
       'accent', 'positive', 'negative', 'bg.surface', 'border.divider', 'text.muted', 'text.secondary',
       'chart.grid', 'chart.area.start', 'chart.area.stop',
     ]) {
-      expect(resolve(`colors.${ token }`, mode), `${ token } ${ mode }`).toMatch(/^(#[0-9A-Fa-f]{6}|rgba\(.+\))$/);
+      expect(resolve(`colors.${ token }`, mode)).toMatch(/^(#[0-9A-Fa-f]{6}|rgba\(.+\))$/);
     }
   }
-}
-
-test(marketColoursResolveInBothModes.name, marketColoursResolveInBothModes);
+});

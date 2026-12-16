@@ -5,7 +5,7 @@ import { route } from 'nextjs-routes';
 import useApiQuery from 'lib/api/useApiQuery';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
-import * as DetailedInfo from 'ui/shared/DetailedInfo/DetailedInfo';
+import { SummaryItem } from 'ui/shared/scan';
 
 interface Props {
   hash: string;
@@ -37,24 +37,16 @@ const TokenInstanceTransfersCount = ({ hash, id, onClick }: Props) => {
     undefined;
 
   return (
-    <>
-      <DetailedInfo.ItemLabel
-        hint="Number of transfer for the token instance"
-        isLoading={ transfersCountQuery.isPlaceholderData }
-      >
-        Transfers
-      </DetailedInfo.ItemLabel>
-      <DetailedInfo.ItemValue>
-        <Skeleton loading={ transfersCountQuery.isPlaceholderData } display="inline-block">
-          <Link
-            href={ url }
-            onClick={ transfersCountQuery.data.transfers_count > 0 ? onClick : undefined }
-          >
-            { transfersCountQuery.data.transfers_count.toLocaleString() }
-          </Link>
-        </Skeleton>
-      </DetailedInfo.ItemValue>
-    </>
+    <SummaryItem label={ <span title="Number of transfer for the token instance">Transfers</span> }>
+      <Skeleton loading={ transfersCountQuery.isPlaceholderData } display="inline-block">
+        <Link
+          href={ url }
+          onClick={ transfersCountQuery.data.transfers_count > 0 ? onClick : undefined }
+        >
+          { transfersCountQuery.data.transfers_count.toLocaleString() }
+        </Link>
+      </Skeleton>
+    </SummaryItem>
   );
 };
 

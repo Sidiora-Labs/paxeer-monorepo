@@ -1,4 +1,4 @@
-import { Flex } from '@chakra-ui/react';
+import { Flex, Center, Box } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
 import React from 'react';
 
@@ -17,13 +17,11 @@ import { Link } from 'toolkit/chakra/link';
 import AccountActionsMenu from 'ui/shared/AccountActionsMenu/AccountActionsMenu';
 import AppActionButton from 'ui/shared/AppActionButton/AppActionButton';
 import useAppActionData from 'ui/shared/AppActionButton/useAppActionData';
+import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import { TX_ACTIONS_BLOCK_ID } from 'ui/shared/DetailedInfo/DetailedInfoActionsWrapper';
-import TxEntity from 'ui/shared/entities/tx/TxEntity';
 import IconSvg from 'ui/shared/IconSvg';
 import NetworkExplorers from 'ui/shared/NetworkExplorers';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import PrevNext from 'ui/shared/PrevNext';
-import TxStatus from 'ui/shared/statusTag/TxStatus';
+import { TitleRow, ChipsRow, DetailCard } from 'ui/shared/scan';
 import TxInterpretation from 'ui/shared/tx/interpretation/TxInterpretation';
 
 import { createNovesSummaryObject } from './assetFlows/utils/createNovesSummaryObject';
@@ -44,6 +42,11 @@ export const TxApiEntry = () => {
       columnGap={ 1 }
       textStyle="sm"
       fontWeight="medium"
+      borderWidth="1px"
+      borderColor="hairline"
+      borderRadius="6px"
+      px={ 2 }
+      h="30px"
       data-tx-api-entry
     >
       <IconSvg name="API" boxSize={ 4 }/>
@@ -62,12 +65,70 @@ type Props = {
 const TxSubHeading = ({ hash, hasTag, txQuery, titleContentAfter }: Props) => {
   const router = useRouter();
   const multichainContext = useMultichainContext();
+  const appActionData = useAppActionData(txQuery.data?.to?.hash, !txQuery.isPlaceholderData);
+
+  // A transaction's neighbours are the transactions beside it in its own block, so the previous and
+  // the next control resolve the hash at the neighbouring index through the node the frontend
+  // already reads for the degraded view, then open that transaction's page.
+  const blockNumber = txQuery.data?.block_number ?? null;
+  const position = txQuery.data?.position ?? null;
+  const hasNeighbours = Boolean(publicClient) && blockNumber !== null && position !== null && !txQuery.isPlaceholderData;
+
+  const handlePrevNextClick = React.useCallback((direction: 'prev' | 'next') => {
+    if (!publicClient || blockNumber === null || position === null) {
+      return;
+    }
+
+    const index = direction === 'next' ? position + 1 : position - 1;
+
+    if (index < 0) {
+      return;
+    }
+
+    publicClient
+      .getTransaction({ blockNumber: BigInt(blockNumber), index })
+      .then((neighbour) => router.push(
+        routeParams({ pathname: '/tx/[hash]', query: { hash: neighbour.hash } }, { chain: multichainContext?.chain }),
+      ))
+      .catch(() => undefined);
+  }, [ blockNumber, position, router, multichainContext ]);
+
+  const previous = React.useCallback(() => handlePrevNextClick('prev'), [ handlePrevNextClick ]);
+  const next = React.useCallback(() => handlePrevNextClick('next'), [ handlePrevNextClick ]);
+
+  return (
+    <Box data-tx-sub-heading>
+      <TitleRow
+        kind="Transaction Details"
+        icon={ <IconSvg name="transactions" boxSize={ 6 }/> }
+        subject={ hash }
+        actions={ <CopyToClipboard text={ hash }/> }
+        onPrevious={ hasNeighbours && position ? previous : undefined }
+        onNext={ hasNeighbours ? next : undefined }
+      />
+      <Box mt={ 3 }>
+        <ChipsRow actions={ (
+          <>
+            { !hasTag && <AccountActionsMenu isLoading={ txQuery.isPlaceholderData }/> }
+            { appActionData && <AppActionButton data={ appActionData } txHash={ hash } source="Txn"/> }
+            <NetworkExplorers type="tx" pathParam={ hash }/>
+          </>
+        ) }>
+          { txQuery.data?.method && <Badge loading={ txQuery.isPlaceholderData }>{ txQuery.data.method }</Badge> }
+          { titleContentAfter }
+        </ChipsRow>
+      </Box>
+    </Box>
+  );
+};
+
+export const TxSummary = ({ txQuery }: { txQuery: TxQuery }) => {
+  const hash = txQuery.isPlaceholderData ? undefined : txQuery.data?.hash;
+  const multichainContext = useMultichainContext();
   const feature = multichainContext?.chain?.app_config.features.txInterpretation || config.features.txInterpretation;
 
   const hasInterpretationFeature = feature.isEnabled;
   const isNovesInterpretation = hasInterpretationFeature && feature.provider === 'noves';
-
-  const appActionData = useAppActionData(txQuery.data?.to?.hash, !txQuery.isPlaceholderData);
 
   const txInterpretationQuery = useApiQuery('general:tx_interpretation', {
     pathParams: { hash },
@@ -101,32 +162,6 @@ const TxSubHeading = ({ hash, hasTag, txQuery, titleContentAfter }: Props) => {
       addressDataMap[data.hash] = data;
     });
 
-  // A transaction's neighbours are the transactions beside it in its own block, so the previous and
-  // the next control resolve the hash at the neighbouring index through the node the frontend
-  // already reads for the degraded view, then open that transaction's page.
-  const blockNumber = txQuery.data?.block_number ?? null;
-  const position = txQuery.data?.position ?? null;
-  const hasNeighbours = Boolean(publicClient) && blockNumber !== null && position !== null && !txQuery.isPlaceholderData;
-
-  const handlePrevNextClick = React.useCallback((direction: 'prev' | 'next') => {
-    if (!publicClient || blockNumber === null || position === null) {
-      return;
-    }
-
-    const index = direction === 'next' ? position + 1 : position - 1;
-
-    if (index < 0) {
-      return;
-    }
-
-    publicClient
-      .getTransaction({ blockNumber: BigInt(blockNumber), index })
-      .then((neighbour) => router.push(
-        routeParams({ pathname: '/tx/[hash]', query: { hash: neighbour.hash } }, { chain: multichainContext?.chain }),
-      ))
-      .catch(() => undefined);
-  }, [ blockNumber, position, router, multichainContext ]);
-
   const content = (() => {
     if (hasNovesInterpretation && novesInterpretationQuery.data) {
       const novesSummary = createNovesSummaryObject(novesInterpretationQuery.data);
@@ -135,7 +170,7 @@ const TxSubHeading = ({ hash, hasTag, txQuery, titleContentAfter }: Props) => {
           summary={ novesSummary }
           isLoading={ novesInterpretationQuery.isPlaceholderData || txQuery.isPlaceholderData }
           addressDataMap={ addressDataMap }
-          fontSize="lg"
+          fontSize="14.5px"
           mr={{ base: 0, lg: 2 }}
           isNoves
           chainData={ multichainContext?.chain }
@@ -148,7 +183,7 @@ const TxSubHeading = ({ hash, hasTag, txQuery, titleContentAfter }: Props) => {
             summary={ txInterpretationQuery.data?.data.summaries[0] }
             isLoading={ txInterpretationQuery.isPlaceholderData || txQuery.isPlaceholderData }
             addressDataMap={ addressDataMap }
-            fontSize="lg"
+            fontSize="14.5px"
             mr={ hasViewAllInterpretationsLink ? 3 : 0 }
             chainData={ multichainContext?.chain }
           />
@@ -176,74 +211,29 @@ const TxSubHeading = ({ hash, hasTag, txQuery, titleContentAfter }: Props) => {
               },
             },
           }}
-          fontSize="lg"
+          fontSize="14.5px"
           mr={{ base: 0, lg: 2 }}
           chainData={ multichainContext?.chain }
         />
       );
     } else {
-      return <TxEntity hash={ hash } noLink variant="subheading" mr={{ base: 0, lg: 2 }} chain={ multichainContext?.chain }/>;
+      return null;
     }
   })();
 
-  const isLoading =
-    txQuery.isPlaceholderData ||
-    (hasNovesInterpretation && novesInterpretationQuery.isPlaceholderData) ||
-    (hasInternalInterpretation && txInterpretationQuery.isPlaceholderData);
-
-  const secondRow = (
-    <Flex display={{ base: 'block', lg: 'flex' }} alignItems="center" w="100%" data-tx-sub-heading>
-      { content }
-      <Flex
-        alignItems="center"
-        justifyContent={{ base: 'start', lg: 'space-between' }}
-        flexGrow={ 1 }
-        gap={ 3 }
-        mt={{ base: 3, lg: 0 }}
-      >
-        { !hasTag && <AccountActionsMenu isLoading={ isLoading }/> }
-        { appActionData && (
-          <AppActionButton data={ appActionData } txHash={ hash } source="Txn"/>
-        ) }
-        <NetworkExplorers type="tx" pathParam={ hash } ml="auto"/>
+  return content ? (
+    <DetailCard>
+      <Flex gap={ 3 } align="center">
+        <Center rounded="full" boxSize="40px" flexShrink={ 0 } bg="accent.soft" color="accent">
+          <IconSvg name="transactions" boxSize={ 6 }/>
+        </Center>
+        <Box minW={ 0 }>
+          <Box fontSize="12px" textTransform="uppercase" color="text.muted">Transaction summary</Box>
+          { content }
+        </Box>
       </Flex>
-    </Flex>
-  );
-
-  return (
-    <PageTitle
-      kind="TRANSACTION"
-      title={ hash }
-      css={{
-        '& h1': { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-        '@media (max-width: 834px)': {
-          '& [data-entity-identifier]': { minH: 'touchTarget' },
-        },
-      }}
-      identifier={ hash }
-      tags={ (
-        <>
-          <TxStatus status={ txQuery.data?.status } isLoading={ txQuery.isPlaceholderData }/>
-          { txQuery.data?.method && (
-            <Badge borderRadius="full" loading={ txQuery.isPlaceholderData }>{ txQuery.data.method }</Badge>
-          ) }
-          { titleContentAfter }
-        </>
-      ) }
-      afterTitle={ (
-        <PrevNext
-          ml={{ base: 0, lg: 3 }}
-          onClick={ handlePrevNextClick }
-          prevLabel="View previous transaction of this block"
-          nextLabel="View next transaction of this block"
-          isPrevDisabled={ !hasNeighbours || position === 0 }
-          isNextDisabled={ !hasNeighbours }
-          isLoading={ txQuery.isPlaceholderData }
-        />
-      ) }
-      secondRow={ secondRow }
-    />
-  );
+    </DetailCard>
+  ) : null;
 };
 
 export default TxSubHeading;

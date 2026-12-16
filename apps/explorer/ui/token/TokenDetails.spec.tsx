@@ -31,12 +31,12 @@ const query = (data: TokenInfo) => ({
 }) as unknown as UseQueryResult<TokenInfo, ResourceError<unknown>>;
 
 const cardTitles = (container: HTMLElement) =>
-  Array.from(container.querySelectorAll('[data-token-card]')).map((card) => card.getAttribute('data-token-card'));
+  Array.from(container.querySelectorAll('h2')).map((card) => card.textContent);
 
 const cardRows = (container: HTMLElement, title: string) => {
-  const card = container.querySelector(`[data-token-card="${ title }"]`) as HTMLElement;
+  const card = Array.from(container.querySelectorAll('h2')).find((heading) => heading.textContent === title)?.parentElement as HTMLElement;
 
-  return Array.from(card.querySelectorAll('[data-scan-key]')).map((key) => key.textContent ?? '');
+  return Array.from(card.querySelectorAll(':scope > div > div:first-child')).map((key) => key.textContent ?? '');
 };
 
 describe('TokenDetails', () => {
@@ -47,27 +47,35 @@ describe('TokenDetails', () => {
     fetchMock.mockResponse(JSON.stringify(tokenCounters), { headers: { 'Content-Type': 'application/json' } });
   });
 
-  it('groups metadata into TOKEN INFO and CONTRACT INFO', () => {
+  it('groups metadata into Overview and Other Info', () => {
     const { container } = render(<TokenDetails tokenQuery={ query(tokenInfoERC20b) }/>);
 
-    expect(cardTitles(container)).toEqual([ 'TOKEN INFO', 'CONTRACT INFO' ]);
+    expect(cardTitles(container)).toEqual([ 'Overview', 'Market', 'Other Info' ]);
   });
 
   it('carries the supply, the holders and the transfers in the overview card', () => {
     const { container } = render(<TokenDetails tokenQuery={ query(tokenInfoERC20b) }/>);
 
-    expect(cardRows(container, 'TOKEN INFO')).toEqual([ 'Max total supply', 'Holders', 'Transfers' ]);
+    expect(cardRows(container, 'Overview')).toEqual([ 'Max total supply', 'Holders', 'Transfers' ]);
   });
 
   it('links the holders and the transfers to their counts once the counters answered', async() => {
     const { container } = render(<TokenDetails tokenQuery={ query(tokenInfoERC20b) }/>);
 
     await waitFor(() => {
-      const overview = container.querySelector('[data-token-card="TOKEN INFO"]') as HTMLElement;
+      const overview = Array.from(container.querySelectorAll('h2')).find((heading) => heading.textContent === 'Overview')?.parentElement as HTMLElement;
 
       expect(overview.textContent).toContain('8,838,883');
       expect(overview.textContent).toContain('88,282,281');
     });
+  });
+
+  it('omits unavailable market figures and shows a reported change under Market', () => {
+    const data = { ...tokenInfoERC20b, price_change_percentage_24h: -2.5, volume_24h: null };
+    const { container } = render(<TokenDetails tokenQuery={ query(data) }/>);
+
+    expect(cardRows(container, 'Market')).toEqual([ 'Price', 'Market cap' ]);
+    expect(container.querySelector('[data-token-change="down"]')?.textContent).toBe('2.50%');
   });
 
   it('shows API market data in tiles without deriving an onchain market cap', () => {
@@ -84,7 +92,7 @@ describe('TokenDetails', () => {
   it('names the token contract with its decimals in the other-info card', () => {
     const { container } = render(<TokenDetails tokenQuery={ query(tokenInfoERC20b) }/>);
 
-    expect(cardRows(container, 'CONTRACT INFO')[0]).toBe('Token contract (with 6 decimals)');
+    expect(cardRows(container, 'Other Info')[0]).toBe('Token contract (with 6 decimals)');
     expect(container.querySelector('[data-token-contract] [data-entity-kind="address"]')).not.toBeNull();
   });
 
@@ -100,6 +108,6 @@ describe('TokenDetails', () => {
   it('keeps the contract row without a decimals note when the token has no decimals', () => {
     const { container } = render(<TokenDetails tokenQuery={ query(tokenInfoERC721a) }/>);
 
-    expect(cardRows(container, 'CONTRACT INFO')[0]).toBe('Token contract');
+    expect(cardRows(container, 'Other Info')[0]).toBe('Token contract');
   });
 });

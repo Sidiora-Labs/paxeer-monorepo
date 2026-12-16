@@ -3,6 +3,7 @@ import React from 'react';
 
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Hint } from 'toolkit/components/Hint/Hint';
+import { cardSurface, ScanCardContext } from 'ui/shared/scan/context';
 
 interface Props {
   label: string;
@@ -11,16 +12,19 @@ interface Props {
   isLoading?: boolean;
 }
 
-const StatTile = ({ label, children, isLoading, hint }: Props) => (
-  <Box bg="bg.surface" borderWidth="1px" borderColor="hairline" borderRadius="card" p={ 4 } minW={ 0 } data-stat-tile={ label }>
-    <Text textStyle="label" color="text.muted" textTransform="uppercase" mb={ 2 } display="flex" alignItems="center" gap={ 2 }>
-      { label }
-      { hint && <Hint inline label={ hint } isLoading={ isLoading }/> }
-    </Text>
-    <Skeleton loading={ isLoading } textStyle="statValue" data-stat-value>
-      { children }
-    </Skeleton>
-  </Box>
-);
+const StatTile = ({ label, children, isLoading, hint }: Props) => {
+  const nested = React.useContext(ScanCardContext);
+  return (
+    <Box { ...(!nested && { ...cardSurface, p: 4, minH: '82px' }) } minW={ 0 } data-stat-tile={ label }>
+      <Text fontSize="12px" lineHeight="18px" color="text.muted" textTransform="uppercase" mb={ 1 } display="flex" alignItems="center" gap={ 2 }>
+        { label }
+        { hint && <Hint inline label={ hint } isLoading={ isLoading }/> }
+      </Text>
+      <Skeleton loading={ isLoading } fontSize="18px" lineHeight="24px" fontVariantNumeric="tabular-nums" data-stat-value>
+        { children }
+      </Skeleton>
+    </Box>
+  );
+};
 
 export default StatTile;

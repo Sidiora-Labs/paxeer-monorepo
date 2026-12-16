@@ -3,11 +3,8 @@ import React from 'react';
 import type { Props } from './types';
 
 import AppErrorBoundary from 'ui/shared/AppError/AppErrorBoundary';
-import HeaderMobile from 'ui/snippets/header/HeaderMobile';
 
 import * as Layout from './components';
-
-const HEADER_HEIGHT_MOBILE = 56;
 
 const LayoutApp = ({ children }: Props) => {
   return (
@@ -19,18 +16,13 @@ const LayoutApp = ({ children }: Props) => {
         flexDirection="column"
       >
         <Layout.NavBar/>
-        <HeaderMobile/>
         <Layout.MainArea
-          minH={{
-            base: `calc(100dvh - ${ HEADER_HEIGHT_MOBILE }px)`,
-            lg: `calc(100dvh - ${ HEADER_HEIGHT_MOBILE }px)`,
-          }}
+          minH={ 0 }
           flex={ 1 }
         >
           <Layout.MainColumn
             paddingTop={{ base: 0, lg: 0 }}
             paddingBottom={ 0 }
-            paddingX={{ base: 4, lg: 6 }}
           >
             <AppErrorBoundary>
               <Layout.Content pt={{ base: 0, lg: 2 }} flexGrow={ 1 }>

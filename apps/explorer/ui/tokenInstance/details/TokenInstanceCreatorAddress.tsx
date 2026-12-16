@@ -2,8 +2,8 @@ import React from 'react';
 
 import useApiQuery from 'lib/api/useApiQuery';
 import { ADDRESS_INFO } from 'stubs/address';
-import * as DetailedInfo from 'ui/shared/DetailedInfo/DetailedInfo';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
+import { SummaryItem } from 'ui/shared/scan';
 
 interface Props {
   hash: string;
@@ -36,20 +36,12 @@ const TokenInstanceCreatorAddress = ({ hash }: Props) => {
   };
 
   return (
-    <>
-      <DetailedInfo.ItemLabel
-        hint="Address that deployed this token contract"
+    <SummaryItem label={ <span title="Address that deployed this token contract">Creator</span> }>
+      <AddressEntity
+        address={ creatorAddress }
         isLoading={ addressQuery.isPlaceholderData }
-      >
-        Creator
-      </DetailedInfo.ItemLabel>
-      <DetailedInfo.ItemValue>
-        <AddressEntity
-          address={ creatorAddress }
-          isLoading={ addressQuery.isPlaceholderData }
-        />
-      </DetailedInfo.ItemValue>
-    </>
+      />
+    </SummaryItem>
   );
 };
 

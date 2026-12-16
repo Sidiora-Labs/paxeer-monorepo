@@ -1,5 +1,4 @@
 import { chakra, Flex } from '@chakra-ui/react';
-import { capitalize } from 'es-toolkit';
 import { useRouter } from 'next/router';
 import React from 'react';
 
@@ -11,16 +10,16 @@ import config from 'configs/app';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import throwOnAbsentParamError from 'lib/errors/throwOnAbsentParamError';
 import throwOnResourceLoadError from 'lib/errors/throwOnResourceLoadError';
-import getNetworkValidatorTitle from 'lib/networks/getNetworkValidatorTitle';
 import getQueryParamString from 'lib/router/getQueryParamString';
-import { Badge } from 'toolkit/chakra/badge';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
+import AddressQrCode from 'ui/address/details/AddressQrCode';
 import BlockCeloEpochTag from 'ui/block/BlockCeloEpochTag';
 import BlockDeposits from 'ui/block/BlockDeposits';
 import BlockDetails from 'ui/block/BlockDetails';
 import BlockInternalTxs from 'ui/block/BlockInternalTxs';
+import BlockTransactions from 'ui/block/BlockTransactions';
 import BlockWithdrawals from 'ui/block/BlockWithdrawals';
 import useBlockBlobTxsQuery from 'ui/block/useBlockBlobTxsQuery';
 import useBlockDepositsQuery from 'ui/block/useBlockDepositsQuery';
@@ -31,14 +30,12 @@ import useBlockWithdrawalsQuery from 'ui/block/useBlockWithdrawalsQuery';
 import TextAd from 'ui/shared/ad/TextAd';
 import ServiceDegradationWarning from 'ui/shared/alerts/ServiceDegradationWarning';
 import BlockPendingUpdateAlert from 'ui/shared/block/BlockPendingUpdateAlert';
-import AddressEntity from 'ui/shared/entities/address/AddressEntity';
+import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import * as BlockEntity from 'ui/shared/entities/block/BlockEntity';
 import IconSvg from 'ui/shared/IconSvg';
 import FooterPositionAnchor from 'ui/shared/layout/FooterPositionAnchor';
 import NetworkExplorers from 'ui/shared/NetworkExplorers';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import { entityTabGroup } from 'ui/shared/RoutedTabs/EntityTabs';
-import TxsWithFrontendSorting from 'ui/txs/TxsWithFrontendSorting';
+import { TitleRow } from 'ui/shared/scan';
 
 type BlockTab = TabItemRegular;
 
@@ -48,7 +45,7 @@ const apiDocsFeature = config.features.apiDocs;
 const BlockPageContent = () => {
   const router = useRouter();
   const heightOrHash = getQueryParamString(router.query.height_or_hash);
-  const tab = getQueryParamString(router.query.tab) || 'txs';
+  const tab = getQueryParamString(router.query.tab) || 'index';
   const multichainContext = useMultichainContext();
 
   const blockQuery = useBlockQuery({ heightOrHash });
@@ -64,7 +61,7 @@ const BlockPageContent = () => {
       title: 'Details',
       component: (
         <>
-          <Flex rowGap={{ base: 1, lg: 2 }} mb={{ base: 3, lg: 6 }} flexDir="column">
+          <Flex rowGap={{ base: 1, lg: 2 }} css={{ '&:not(:empty)': { mb: 3 } }} flexDir="column">
             { blockQuery.isDegradedData && <ServiceDegradationWarning isLoading={ blockQuery.isPlaceholderData }/> }
             { blockQuery.data?.is_pending_update && <BlockPendingUpdateAlert/> }
           </Flex>
@@ -78,7 +75,7 @@ const BlockPageContent = () => {
       component: (
         <>
           { blockTxsQuery.isDegradedData && <ServiceDegradationWarning isLoading={ blockTxsQuery.isPlaceholderData } mb={{ base: 3, lg: 6 }}/> }
-          <TxsWithFrontendSorting query={ blockTxsQuery } showBlockInfo={ false }/>
+          <BlockTransactions query={ blockTxsQuery } total={ blockQuery.data?.transactions_count }/>
         </>
       ),
     },
@@ -97,7 +94,7 @@ const BlockPageContent = () => {
         id: 'blob_txs',
         title: 'Blob txns',
         component: (
-          <TxsWithFrontendSorting query={ blockBlobTxsQuery } showBlockInfo={ false }/>
+          <BlockTransactions query={ blockBlobTxsQuery } total={ blockQuery.data?.blob_transactions_count }/>
         ),
       } : null,
     beaconChainFeature.isEnabled && !beaconChainFeature.withdrawalsOnly && Boolean(blockQuery.data?.beacon_deposits_count) ?
@@ -127,12 +124,14 @@ const BlockPageContent = () => {
     blockBlobTxsQuery, blockDepositsQuery, blockInternalTxsQuery, blockQuery, blockTxsQuery, blockWithdrawalsQuery,
   ]);
 
-  const transactionTabs = tabs.filter(({ id }) => [ 'txs', 'internal_txs', 'blob_txs', 'deposits' ].includes(String(id)));
-  const entityTabs = [
-    entityTabGroup('txs', 'Transactions', transactionTabs),
-    ...tabs.filter(({ id }) => id === 'withdrawals'),
-    ...tabs.filter(({ id }) => id === 'index'),
-  ];
+  const height = blockQuery.isPlaceholderData ? undefined : blockQuery.data?.height;
+  const identifier = blockQuery.data?.hash ?? heightOrHash;
+  const navigate = React.useCallback((number: number) => router.push(routeParams({
+    pathname: '/block/[height_or_hash]',
+    query: { height_or_hash: String(number) },
+  }, multichainContext)), [ multichainContext, router ]);
+  const previous = React.useCallback(() => height && navigate(height - 1), [ height, navigate ]);
+  const next = React.useCallback(() => height !== undefined && navigate(height + 1), [ height, navigate ]);
 
   throwOnAbsentParamError(heightOrHash);
 
@@ -159,89 +158,39 @@ const BlockPageContent = () => {
     }
   })();
 
-  const beforeTitleElement = multichainContext?.chain ? (
-    <BlockEntity.Icon variant="heading" chain={ multichainContext.chain } isLoading={ blockQuery.isPlaceholderData }/>
-  ) : null;
-
-  const titleSecondRow = (
-    <>
-      { !config.UI.views.block.hiddenFields?.miner && blockQuery.data?.miner && (
-        <Skeleton
-          loading={ blockQuery.isPlaceholderData }
-          fontFamily="heading"
-          display="flex"
-          alignItems="center"
-          minW={ 0 }
-          maxW="full"
-          flexWrap="wrap"
-          rowGap={ 2 }
-          columnGap={ 2 }
-          fontWeight="medium"
-        >
-          <chakra.span flexShrink={ 0 }>
-            { capitalize(getNetworkValidatorTitle()) }
-          </chakra.span>
-          <AddressEntity address={ blockQuery.data.miner }/>
-        </Skeleton>
-      ) }
-      <NetworkExplorers
-        type="block"
-        pathParam={ heightOrHash }
-        ml={{ base: config.UI.views.block.hiddenFields?.miner ? 0 : 3, lg: 'auto' }}
-      />
-    </>
-  );
-
   const apiEntry = apiDocsFeature.isEnabled ? (
-    <Link href={ route({ pathname: '/api-docs' }, multichainContext) } textStyle="sm" display="inline-flex" alignItems="center" data-api-entry>
+    <Link href={ route({ pathname: '/api-docs' }, multichainContext) }
+      borderWidth="1px" rounded="md" px={ 2 } h="32px" fontSize="12.5px" display="inline-flex" alignItems="center" data-api-entry>
       <IconSvg name="API" boxSize={ 4 } mr={ 1 }/>
       API
     </Link>
   ) : null;
 
-  const finality = (() => {
-    if (blockQuery.data?.is_pending_update) {
-      return { label: 'Pending', bg: 'bg.surface', color: 'text.muted' };
-    }
-    if (blockQuery.data?.type === 'block') {
-      return { label: 'Confirmed', bg: 'positiveSoft', color: 'positive' };
-    }
-    return { label: blockQuery.data?.type, bg: 'negativeSoft', color: 'negative' };
-  })();
-
   return (
     <FooterPositionAnchor>
-      <TextAd mb={ 6 }/>
-      <PageTitle
-        kind="BLOCK"
-        title={ `${ titleText } #${ blockQuery.data?.height ?? heightOrHash }` }
-        identifier={ blockQuery.data?.hash ?? heightOrHash }
-        tags={ (
+      <TitleRow
+        kind={ titleText }
+        icon={ multichainContext?.chain ?
+          <BlockEntity.Icon variant="heading" chain={ multichainContext.chain } isLoading={ blockQuery.isPlaceholderData }/> :
+          <IconSvg name="block" boxSize={ 6 }/> }
+        subject={ <Skeleton loading={ blockQuery.isPlaceholderData }>#{ height?.toLocaleString() ?? heightOrHash }</Skeleton> }
+        actions={ (
           <>
-            <Badge borderRadius="full" loading={ blockQuery.isPlaceholderData } bg={ finality.bg } color={ finality.color }>
-              { finality.label }
-            </Badge>
-            <BlockCeloEpochTag blockQuery={ blockQuery }/>
+            <CopyToClipboard text={ identifier } isLoading={ blockQuery.isPlaceholderData }/>
+            <AddressQrCode hash={ identifier } isLoading={ blockQuery.isPlaceholderData }/>
           </>
         ) }
-        beforeTitle={ beforeTitleElement }
-        secondRow={ titleSecondRow }
-        isLoading={ blockQuery.isPlaceholderData }
-        css={{
-          '& [data-entity-identifier]': { flexWrap: 'wrap' },
-          '& [data-entity-identifier] :is([aria-label="Show QR code"], [data-touch-placeholder])': {
-            '@media (max-width: 834px)': { marginBlock: 0 },
-          },
-        }}
+        onPrevious={ height ? previous : undefined }
+        onNext={ height !== undefined ? next : undefined }
       />
-      <chakra.div
-        display="contents"
-        css={{
-          '& [role="region"][aria-label="Transactions"]': { maxH: 'calc(100dvh - var(--chakra-spacing-24))' },
-        }}
-      >
-        <RoutedTabs tabs={ entityTabs } displayMode="entity" defaultTabId="txs" rightSlot={ apiEntry }/>
+      <Flex align="center" wrap="wrap" gap={ 2 } css={{ '&:not(:empty)': { mt: 3 } }}>
+        <BlockCeloEpochTag blockQuery={ blockQuery }/>
+        <NetworkExplorers type="block" pathParam={ heightOrHash }/>
+      </Flex>
+      <chakra.div mt={ 8 } css={{ '& [role="tabpanel"]': { pt: 3 }, '& [role="tab"]': { flexShrink: 0 } }}>
+        <RoutedTabs tabs={ tabs } displayMode="entity" defaultTabId="index" rightSlot={ apiEntry }/>
       </chakra.div>
+      <TextAd mt={ 6 }/>
     </FooterPositionAnchor>
   );
 };

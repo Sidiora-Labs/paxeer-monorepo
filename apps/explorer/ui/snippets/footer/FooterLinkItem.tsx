@@ -62,11 +62,11 @@ const FooterLinkItem = ({ icon, iconSize, iconUrl, text, url, isLoading }: Props
       href={ url }
       display="flex"
       alignItems="center"
-      minH={ 7 }
+      minH="30px"
       variant="subtle"
       external
       noIcon
-      textStyle="small"
+      fontSize="13.5px"
       columnGap={ 2 }
     >
       { iconElement }

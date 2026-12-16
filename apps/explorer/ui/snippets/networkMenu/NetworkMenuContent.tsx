@@ -27,7 +27,11 @@ const NetworkMenuContent = ({ items, tabs }: Props) => {
   }, []);
 
   const content = (() => {
-    if (!items || items.length === 0) {
+    if (items?.length === 0 || (!config.UI.featuredNetworks.items && !config.features.multichain.isEnabled)) {
+      return <Link href={ config.app.baseUrl }>{ config.chain.name }</Link>;
+    }
+
+    if (!items) {
       return (
         <>
           <Flex alignItems="center">

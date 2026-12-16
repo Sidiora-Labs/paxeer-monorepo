@@ -27,18 +27,25 @@ describe('AddressTokens', () => {
     fetchMock.mockResponse(JSON.stringify({ items: [], next_page_params: null }), { headers: { 'Content-Type': 'application/json' } });
   });
 
-  it('heads the token balances card with the shown slice against the tab counter', () => {
+  it('does not count placeholder balances while loading', () => {
     const { container } = render(<AddressTokens tokensCount={ 312 }/>);
 
     expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent)
-      .toBe('Latest 10 from a total of 312 token balances');
+      .toBe('Token balances');
   });
 
-  it('falls back to the total when no tab counter is available', () => {
+  it('does not count placeholder rows without a tab counter', () => {
     const { container } = render(<AddressTokens/>);
 
     expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent)
-      .toBe('A total of 10 token balances found');
+      .toBe('Token balances');
+  });
+
+  it('omits the view-all row and pagination footer when empty', async() => {
+    const { container } = render(<AddressTokens/>);
+    await waitFor(() => expect(container.textContent).toContain('There are no matching entries'));
+    expect(container.querySelector('[data-view-all]')).toBeNull();
+    expect(container.querySelector('[data-footer]')).toBeNull();
   });
 
   it('closes the card with the view-all row', () => {

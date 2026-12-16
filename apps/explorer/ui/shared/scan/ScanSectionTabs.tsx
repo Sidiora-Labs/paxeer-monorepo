@@ -35,7 +35,7 @@ const ScanSectionTabs = ({ items, value, onValueChange, rightSlot, className }: 
       w="100%"
     >
       <TabsRoot variant="pill" size="sm" value={ value } onValueChange={ handleValueChange } w="auto" maxW="100%" minW={ 0 }>
-        <TabsList flexWrap="wrap" overflowX="visible">
+        <TabsList flexWrap="nowrap" overflowX="auto">
           { items.map((item) => (
             <TabsTrigger
               key={ item.id }
@@ -47,7 +47,7 @@ const ScanSectionTabs = ({ items, value, onValueChange, rightSlot, className }: 
               borderWidth="var(--chakra-border-widths-1)"
               borderStyle="solid"
               borderColor="border.divider"
-              borderRadius="full"
+              borderRadius="control"
             >
               <chakra.span data-tab-title overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap" minW={ 0 }>
                 { item.title }

@@ -115,7 +115,7 @@ const { 'default': PageLoader } = await import('next/dist/client/page-loader');
 const { 'default': HeroBanner } = await import('./HeroBanner');
 const { 'default': PromotionalBanners } = await import('./PromotionalBanners');
 const { 'default': Highlights } = await import('./Highlights');
-const { 'default': Stats } = await import('./Stats');
+const { 'default': Stats, MarketCharts } = await import('./Stats');
 const { 'default': LatestBlocks } = await import('./LatestBlocks');
 const { HomeRpcDataContextProvider } = await import('./fallbacks/rpcDataContext');
 
@@ -271,8 +271,8 @@ registerTest('statsCoreTilesAndProducerValues', async function statsCoreTilesAnd
   await expect.poll(() => widgetValues(container).wallet_addresses).toBe(serviceTileValues.wallet_addresses);
   await expect.poll(() => widgetValues(container).total_blocks).toBe(serviceTileValues.total_blocks);
   await expect.poll(() => widgetValues(container)).toEqual(serviceTileValues);
-  expect(Array.from(container.querySelectorAll('[data-stat] h2'), (label) => label.textContent))
-    .toEqual([ 'Total blocks', 'Average block time', 'Total transactions', 'Wallet addresses', 'Gas price' ]);
+  expect(Array.from(container.querySelectorAll('[data-label="home-stats"] h2'), (label) => label.textContent))
+    .toEqual([ 'ETH price', 'ETH market cap', 'Transactions', 'Latest block', 'Wallet addresses', 'Gas price', 'Total blocks' ]);
   for (const id of [ 'btc_locked', 'current_epoch', 'total_operational_txs', 'latest_batch', 'latest_l1_state_batch' ]) {
     expect(container.querySelector(`[data-stat="${ id }"]`)).toBeNull();
   }
@@ -308,7 +308,7 @@ registerTest('statsConfiguredMarketChartsAndCoreTiles', async function statsConf
   expect(empty.container.querySelector('[data-label="home-market-history"]')).toBeNull();
   empty.unmount();
   config.UI.homepage.charts.push('coin_price', 'market_cap');
-  const { container } = render(React.createElement(Stats));
+  const { container } = render(React.createElement(React.Fragment, null, React.createElement(Stats), React.createElement(MarketCharts)));
   await expect.poll(() => widgetValues(container)).toEqual(serviceTileValues);
   for (const [ id, field, title ] of [ [ 'coin_price', 'closing_price', 'ETH price' ], [ 'market_cap', 'market_cap', 'ETH market value' ] ] as const) {
     const chart = container.querySelector(`[data-label="home-market-history"][data-indicator="${ id }"]`)!;

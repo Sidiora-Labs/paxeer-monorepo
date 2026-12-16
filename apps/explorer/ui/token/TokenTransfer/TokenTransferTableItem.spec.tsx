@@ -46,12 +46,14 @@ describe('TokenTransferTableItem', () => {
     expect(container.querySelector('[data-scan-method]')).toBeNull();
   });
 
-  it('links the transaction hash and keeps the timestamp under it', () => {
+  it('links the transaction hash and keeps the block link and preview in separate cells', () => {
     const { container } = renderRow(tokenTransferMock.erc20);
 
     const row = container.querySelector('[data-token-transfer-row]') as HTMLElement;
 
-    expect(row.querySelector('[data-entity-kind="tx"]')).not.toBeNull();
+    expect(row.querySelector('td:first-child [data-scan-preview]')).not.toBeNull();
+    expect(row.querySelector('td:nth-child(2) [data-entity-kind="tx"]')).not.toBeNull();
+    expect(row.querySelector('td:nth-child(4) a[href*="/block/"]')).not.toBeNull();
   });
 
   it('carries both parties of the transfer', () => {

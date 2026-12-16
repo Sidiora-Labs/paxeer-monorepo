@@ -21,13 +21,14 @@ const TableColumnFilterWrapper = ({ columnName, className, children, isLoading, 
         <Button
           display="inline-flex"
           aria-label={ `filter by ${ columnName }` }
-          variant="icon_secondary"
-          borderWidth="0"
+          variant="scan_control"
+          data-compact
+          minW="28px"
           disabled={ isLoading }
           selected={ selected }
-          borderRadius="sm"
+          borderRadius="pill"
           size="sm"
-          textStyle="sm"
+          fontSize="12.5px"
           fontWeight="medium"
           padding={ 0 }
         >

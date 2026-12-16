@@ -8,6 +8,7 @@ import { Tooltip } from 'toolkit/chakra/tooltip';
 import { useDisclosure } from 'toolkit/hooks/useDisclosure';
 import IconSvg from 'ui/shared/IconSvg';
 
+import { utilityControl } from '../control';
 import TopBarStats from '../TopBarStats';
 import SettingsAddressFormat from './SettingsAddressFormat';
 import SettingsColorTheme from './SettingsColorTheme';
@@ -43,12 +44,10 @@ const Settings = ({ children }: { children?: React.ReactNode }) => {
         <Flex alignItems="center">
           <PopoverTrigger>
             <IconButton
-              variant="link"
-              size="2xs"
-              borderRadius="sm"
+              { ...utilityControl }
               aria-label="User settings"
             >
-              <IconSvg aria-hidden={ true } name="gear"/>
+              <IconSvg aria-hidden={ true } name="gear" boxSize={ 5 }/>
             </IconButton>
           </PopoverTrigger>
         </Flex>

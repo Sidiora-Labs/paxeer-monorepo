@@ -21,7 +21,7 @@ test('regular block +@mobile +@dark-mode', async({ render, page }) => {
 
   const component = await render(<BlockDetails query={ query }/>, { hooksConfig });
 
-  await page.getByText('View details').click();
+  await page.locator('[data-scan-expander] [data-toggle]').click();
 
   await expect(component).toHaveScreenshot();
 });
@@ -34,7 +34,7 @@ test('genesis block +@dark-mode', async({ render, page }) => {
 
   const component = await render(<BlockDetails query={ query }/>, { hooksConfig });
 
-  await page.getByText('View details').click();
+  await page.locator('[data-scan-expander] [data-toggle]').click();
 
   await expect(component).toHaveScreenshot();
 });
@@ -50,7 +50,7 @@ test('with blob txs +@dark-mode', async({ render, page, mockEnvs }) => {
 
   const component = await render(<BlockDetails query={ query }/>, { hooksConfig });
 
-  await page.getByText('View details').click();
+  await page.locator('[data-scan-expander] [data-toggle]').click();
 
   await expect(component).toHaveScreenshot();
 });
@@ -64,7 +64,7 @@ test('rootstock custom fields +@dark-mode', async({ render, page, mockEnvs }) =>
 
   const component = await render(<BlockDetails query={ query }/>, { hooksConfig });
 
-  await page.getByText('View details').click();
+  await page.locator('[data-scan-expander] [data-toggle]').click();
 
   await expect(component).toHaveScreenshot();
 });

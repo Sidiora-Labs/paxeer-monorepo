@@ -71,13 +71,13 @@ describe('the statistics page', () => {
   it('heads the page and carries the filters above the content', async() => {
     const { container } = await renderPage();
 
-    expect(container.querySelector('h1')).not.toBeNull();
+    expect(container.querySelector('h1')?.textContent).toBe('Charts & stats');
     expect(container.querySelector('[data-stats-filters]')).not.toBeNull();
     expect(container.querySelectorAll('[data-network-stats-hero] [data-scan-stat]')).toHaveLength(4);
     expect(container.querySelector('[data-network-recent-blocks]')).not.toBeNull();
   });
 
-  it('lists the overview first and then every chart section in the side navigation', async() => {
+  it('lists the overview first and then every chart section in the section navigation', async() => {
     const { container } = await renderPage();
 
     const entries = Array.from(container.querySelectorAll('[data-stats-section-nav] [data-section-id]'));

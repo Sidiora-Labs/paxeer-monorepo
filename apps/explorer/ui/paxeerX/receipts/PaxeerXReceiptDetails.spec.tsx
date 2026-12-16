@@ -37,34 +37,34 @@ const receipt = {
 
 const rowValues = (container: HTMLElement) => {
   const card = container.querySelector('[data-receipt-details-card]') as HTMLElement;
-  const values = Array.from(card.querySelectorAll('[data-scan-value]'));
+  const values = Array.from(card.querySelectorAll('dd'));
 
-  return Object.fromEntries(Array.from(card.querySelectorAll('[data-scan-key]')).map((key, index) => [ key.textContent ?? '', values[index] ]));
+  return Object.fromEntries(Array.from(card.querySelectorAll('dt')).map((key, index) => [ key.textContent?.slice(1, -1) ?? '', values[index] ]));
 };
 
 describe('PaxeerXReceiptDetails', () => {
   it('renders every field the endpoint returns', () => {
     const { container } = render(<PaxeerXReceiptDetails data={ receipt }/>);
 
-    expect(screen.getByText('Receipt ID')).toBeTruthy();
+    expect(screen.getByText('Receipt ID:')).toBeTruthy();
     expect(container.querySelector('[data-field="id"]')?.textContent).toBe(receipt.id);
 
-    expect(screen.getByText('Kernel account')).toBeTruthy();
+    expect(screen.getByText('Kernel account:')).toBeTruthy();
     expect(container.querySelector('[data-field="account"]')?.textContent).toBe(receipt.account);
 
-    expect(screen.getByText('Verification status')).toBeTruthy();
+    expect(screen.getByText('Verification status:')).toBeTruthy();
     expect(container.querySelector('[data-field="verification_status"]')?.textContent).toBe('Checkpoint finalised');
 
-    expect(screen.getByText('Payload hash')).toBeTruthy();
+    expect(screen.getByText('Payload hash:')).toBeTruthy();
     expect(container.querySelector('[data-field="payload_hash"]')?.textContent).toBe(receipt.payload_hash);
 
-    expect(screen.getByText('Transaction')).toBeTruthy();
+    expect(screen.getByText('Transaction:')).toBeTruthy();
     expect(screen.getByText(receipt.transaction_hash)).toBeTruthy();
 
-    expect(screen.getByText('Block')).toBeTruthy();
+    expect(screen.getByText('Block:')).toBeTruthy();
     expect(screen.getByText(String(receipt.block_number))).toBeTruthy();
 
-    expect(screen.getByText('Timestamp')).toBeTruthy();
+    expect(screen.getByText('Timestamp:')).toBeTruthy();
     expect(screen.getByText(dayjs(receipt.timestamp).utc().format('lll'))).toBeTruthy();
   });
 
@@ -116,7 +116,7 @@ describe('PaxeerXReceiptDetails', () => {
 
     expect(card).toBeTruthy();
 
-    const keys = Array.from(card.querySelectorAll('[data-scan-key]')).map((key) => key.textContent);
+    const keys = Array.from(card.querySelectorAll('dt')).map((key) => key.textContent?.slice(1, -1));
 
     expect(keys).toEqual([
       'Receipt ID',
@@ -127,7 +127,7 @@ describe('PaxeerXReceiptDetails', () => {
       'Block',
       'Timestamp',
     ]);
-    expect(card.querySelectorAll('[data-scan-value]')).toHaveLength(keys.length);
+    expect(card.querySelectorAll('dd')).toHaveLength(keys.length);
   });
 
   it('puts a dash in place of the transaction, block and timestamp the endpoint returns as null', () => {
@@ -167,7 +167,7 @@ describe('PaxeerXReceiptDetails', () => {
   it('groups the rows with dividers after the account and the payload hash', () => {
     const { container } = render(<PaxeerXReceiptDetails data={ receipt }/>);
 
-    expect(container.querySelectorAll('[data-receipt-details-card] [data-scan-divider]')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-receipt-details-card] dl + dl')).toHaveLength(2);
   });
 
 });

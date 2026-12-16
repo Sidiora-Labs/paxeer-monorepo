@@ -3,8 +3,10 @@
 import React from 'react';
 
 import * as addressMock from 'mocks/address/address';
+import { base } from 'mocks/txs/internalTxs';
 import { render, routerState } from 'ui/shared/layout/testWrapper';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { waitFor } from 'vitest/lib';
 
 vi.hoisted(() => {
   window.__envs = {
@@ -31,11 +33,17 @@ describe('AddressInternalTxs', () => {
     fetchMock.mockResponse(JSON.stringify({ items: [], next_page_params: null }), { headers: { 'Content-Type': 'application/json' } });
   });
 
-  it('heads the table card with the shown slice against the tab counter', () => {
+  it.each([ undefined, 0 ])('counts the visible internal transactions when the total is %s', async(count) => {
+    fetchMock.mockResponse(JSON.stringify({ items: [ base ], next_page_params: null }), { headers: { 'Content-Type': 'application/json' } });
+    const { container } = render(<AddressInternalTxs internalTxsCount={ count }/>);
+    await waitFor(() => expect(container.querySelector('[data-title]')?.textContent).toBe('1 internal transaction on this page'));
+  });
+
+  it('does not count placeholder rows during loading', () => {
     const { container } = render(<AddressInternalTxs internalTxsCount={ 13120 }/>);
 
     expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent)
-      .toBe('Latest 50 from a total of 13,120 internal transactions');
+      .toBe('Internal transactions');
   });
 
   it('carries the filter and the page-data download in the card header', () => {
@@ -53,6 +61,13 @@ describe('AddressInternalTxs', () => {
     expect(container.querySelector('[data-scan-table-card] [data-actions] [data-direction]')).toBeNull();
     expect((container.querySelector('[data-scan-table-card] [data-actions]') as HTMLElement).textContent)
       .toContain('Download Page Data');
+  });
+
+  it('omits the view-all row and pagination footer when empty', async() => {
+    const { container } = render(<AddressInternalTxs/>);
+    await waitFor(() => expect(container.textContent).toContain('There are no matching entries'));
+    expect(container.querySelector('[data-view-all]')).toBeNull();
+    expect(container.querySelector('[data-footer]')).toBeNull();
   });
 
   it('closes the card with the view-all row and keeps the CSV export beneath it', () => {

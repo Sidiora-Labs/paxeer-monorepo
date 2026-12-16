@@ -78,15 +78,15 @@ describe('BlockWithdrawals', () => {
 
     expect(header?.querySelector('[data-scan-pagination]')).not.toBeNull();
     expect(footer?.querySelector('[data-scan-pagination]')).not.toBeNull();
-    expect(footer?.querySelector('[data-control="page"]')?.textContent).toBe('Page 2');
+    expect(footer?.querySelector('[data-control="page"]')?.textContent).toBe('Page 3');
   });
 
-  it('leaves the card without a footer when there is nothing to page through', () => {
+  it('keeps the row selector for a single page', () => {
     const { container } = render(
       <BlockWithdrawals blockWithdrawalsQuery={ query({ pagination: pagination({ isVisible: false }) }) }/>,
     );
 
-    expect(container.querySelector('[data-footer]')).toBeNull();
+    expect(container.querySelector('[data-footer] [data-scan-show-rows]')).not.toBeNull();
   });
 
   it('renders each withdrawal of the payload in the card body', () => {

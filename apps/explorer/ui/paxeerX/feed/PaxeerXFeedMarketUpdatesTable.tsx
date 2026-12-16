@@ -1,4 +1,3 @@
-import { Text } from '@chakra-ui/react';
 import React from 'react';
 
 import type { MarketUpdate } from 'types/api/paxeerXFeed';
@@ -10,28 +9,20 @@ import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { TableBody, TableCell, TableColumnHeader, TableHeaderSticky, TableRoot, TableRow } from 'toolkit/chakra/table';
 import TableScrollArea from 'ui/blocks/TableScrollArea';
+import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import BlockEntity from 'ui/shared/entities/block/BlockEntity';
 import HashStringShorten from 'ui/shared/HashStringShorten';
+import TimeFormatToggle from 'ui/shared/time/TimeFormatToggle';
 import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 
+import PriceChange from './PriceChange';
 import PriceValue from './PriceValue';
-import { formatChange, priceChange } from './utils';
 
 interface Props {
   items: Array<MarketUpdate>;
   top?: number;
   isLoading?: boolean;
 }
-
-const changeColor = (text: string) => {
-  if (text.startsWith('+')) {
-    return 'positive';
-  }
-  if (text.startsWith('-')) {
-    return 'negative';
-  }
-  return 'text.secondary';
-};
 
 // Rows come newest first, so each row's change is measured against the row below it; the oldest
 // row of a page has nothing below it on that page and shows a dash.
@@ -47,7 +38,7 @@ const PaxeerXFeedMarketUpdatesTable = ({ items, top = 0, isLoading }: Props) => 
           <TableRow>
             <TableColumnHeader width="22%">Update</TableColumnHeader>
             <TableColumnHeader width="12%" isNumeric>Block</TableColumnHeader>
-            <TableColumnHeader width="12%">Age</TableColumnHeader>
+            <TableColumnHeader width="12%">Age<TimeFormatToggle/></TableColumnHeader>
             <TableColumnHeader width="17%" isNumeric>Index price</TableColumnHeader>
             <TableColumnHeader width="12%" isNumeric>Change</TableColumnHeader>
             <TableColumnHeader width="17%" isNumeric>Mark price</TableColumnHeader>
@@ -56,9 +47,6 @@ const PaxeerXFeedMarketUpdatesTable = ({ items, top = 0, isLoading }: Props) => 
         </TableHeaderSticky>
         <TableBody>
           { items.map((item, index) => {
-            const change = priceChange(item.index_price, items[index + 1]?.index_price);
-            const changeText = change ? formatChange(change) : null;
-
             return (
               <TableRow
                 key={ item.update_hash + (isLoading ? `-${ index }` : '') }
@@ -66,10 +54,11 @@ const PaxeerXFeedMarketUpdatesTable = ({ items, top = 0, isLoading }: Props) => 
                 animation={ isLoading ? undefined : initialList.getAnimationProp(item) }
               >
                 <TableCell verticalAlign="middle">
-                  <Skeleton loading={ isLoading } fontWeight="semibold">
+                  <Skeleton loading={ isLoading } fontWeight="semibold" display="inline-flex" alignItems="center" whiteSpace="nowrap">
                     <Link href={ route({ pathname: '/feed/update/[hash]', query: { hash: item.update_hash } }) }>
-                      <HashStringShorten hash={ item.update_hash } type="long"/>
+                      <HashStringShorten hash={ item.update_hash } maxSymbols={ 12 }/>
                     </Link>
+                    <CopyToClipboard text={ item.update_hash } isLoading={ isLoading } ml={ 1 }/>
                   </Skeleton>
                 </TableCell>
                 <TableCell verticalAlign="middle" isNumeric>
@@ -82,9 +71,7 @@ const PaxeerXFeedMarketUpdatesTable = ({ items, top = 0, isLoading }: Props) => 
                   <PriceValue value={ item.index_price } isLoading={ isLoading }/>
                 </TableCell>
                 <TableCell verticalAlign="middle" isNumeric data-change>
-                  { changeText ? (
-                    <Skeleton loading={ isLoading } color={ changeColor(changeText) }>{ changeText }</Skeleton>
-                  ) : <Text color="text.secondary">—</Text> }
+                  <PriceChange current={ item.index_price } previous={ items[index + 1]?.index_price }/>
                 </TableCell>
                 <TableCell verticalAlign="middle" isNumeric>
                   <PriceValue value={ item.mark_price } isLoading={ isLoading }/>

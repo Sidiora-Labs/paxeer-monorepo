@@ -16,7 +16,9 @@ import {
 } from 'stubs/token';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
 import TextAd from 'ui/shared/ad/TextAd';
+import DetailedInfoSponsoredItem from 'ui/shared/DetailedInfo/DetailedInfoSponsoredItem';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
+import { Footnote, TableCard } from 'ui/shared/scan';
 import TokenHolders from 'ui/token/TokenHolders/TokenHolders';
 import TokenTransfer from 'ui/token/TokenTransfer/TokenTransfer';
 import { MetadataUpdateProvider } from 'ui/tokenInstance/contexts/metadataUpdate';
@@ -119,10 +121,12 @@ const TokenInstanceContent = () => {
       } :
       undefined,
     { id: 'metadata', title: 'Metadata', component: (
-      <TokenInstanceMetadata
-        data={ tokenInstanceQuery.data?.metadata }
-        isPlaceholderData={ isLoading }
-      />
+      <TableCard summary="Metadata">
+        <TokenInstanceMetadata
+          data={ tokenInstanceQuery.data?.metadata }
+          isPlaceholderData={ isLoading }
+        />
+      </TableCard>
     ) },
   ].filter(Boolean);
 
@@ -130,8 +134,6 @@ const TokenInstanceContent = () => {
 
   return (
     <MetadataUpdateProvider>
-      <TextAd mb={ 6 }/>
-
       <TokenInstancePageTitle
         isLoading={ isLoading }
         token={ tokenQuery.data }
@@ -142,15 +144,20 @@ const TokenInstanceContent = () => {
       <TokenInstanceDetails data={ tokenInstanceQuery?.data } isLoading={ isLoading } scrollRef={ scrollRef } token={ tokenQuery.data }/>
 
       { /* should stay before tabs to scroll up with pagination */ }
-      <Box ref={ scrollRef }></Box>
-
-      <RoutedTabs
-        tabs={ tabs }
-        displayMode="entity"
-        variant="pill"
-        size="sm"
-        isLoading={ isLoading }
-      />
+      <Box ref={ scrollRef } mt={ 8 } css={{ '& [role=tabpanel]': { pt: 3 } }}>
+        <RoutedTabs
+          tabs={ tabs }
+          displayMode="entity"
+          variant="pill"
+          size="sm"
+          isLoading={ isLoading }
+        />
+      </Box>
+      <Box mt={ 4 }><Footnote>This page shows the ownership, transfers and metadata of a single token ID.</Footnote></Box>
+      <Box mt={ 4 } overflowX="auto">
+        <TextAd/>
+        <DetailedInfoSponsoredItem isLoading={ isLoading }/>
+      </Box>
 
       <TokenInstanceMetadataFetcher hash={ hash } id={ id }/>
     </MetadataUpdateProvider>

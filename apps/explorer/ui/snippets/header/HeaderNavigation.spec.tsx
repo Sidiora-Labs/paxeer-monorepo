@@ -101,47 +101,43 @@ function renderShell(element: React.ReactElement) {
   );
 }
 
-function horizontalHeaderGroupsAndSearch() {
+test('horizontalHeaderGroupsAndSearch', () => {
   expect(resolveNavigationLayout('horizontal')).toBe('horizontal');
   const { container } = renderShell(<HeaderDesktop/>);
   const header = container.querySelector('header') as HTMLElement;
   const navigation = within(header).getByLabelText('Main navigation');
   expect(Array.from(navigation.querySelectorAll('[data-label="nav-group"]')).map((group) => group.textContent?.trim()))
-    .toEqual([ 'Explore', 'Network', 'Developers' ]);
+    .toEqual([ 'Blockchain', 'Tokens', 'Resources', 'Developers' ]);
   expect(within(header).getByLabelText('Search or ask').tagName).toBe('INPUT');
-  expect(header.querySelector('kbd')?.textContent).toMatch(/^(⌘K|Ctrl K)$/);
+  expect(header.querySelector('kbd')?.textContent).toBe('/');
   const networkName = config.chain.name;
   if (!networkName) {
     throw new Error('The configured network must have a name');
   }
-  expect(within(header).getByText(networkName)).toBeTruthy();
+  expect(header.querySelector('[data-label="header-brand"]')).toBeTruthy();
   expect(within(header).getByLabelText('Link to main page').getAttribute('href')).toBe('/');
   expect(within(header).getByLabelText(/^Switch to (light|dark) theme$/)).toBeTruthy();
   expect(within(header).getByLabelText('User settings')).toBeTruthy();
-}
+});
 
-test(horizontalHeaderGroupsAndSearch, horizontalHeaderGroupsAndSearch);
-
-function verticalSettingUsesTheSameHeader() {
+test('verticalSettingUsesTheSameHeader', () => {
   expect(window.__envs.NEXT_PUBLIC_NAVIGATION_LAYOUT).toBe('vertical');
   expect(config.UI.navigation.layout).toBe('horizontal');
   expect(resolveNavigationLayout('vertical')).toBe(resolveNavigationLayout('horizontal'));
   const { container } = renderShell(<Layout><div>Explorer page</div></Layout>);
   expect(container.querySelectorAll('[data-label="desktop-header"]')).toHaveLength(1);
-  expect(container.querySelector('[data-label="utility-bar"]')).toBeNull();
+  expect(container.querySelector('[data-label="utility-bar"]')).toBeTruthy();
   expect(container.querySelector('[data-label="content-search"]')).toBeNull();
   const header = container.querySelector('[data-label="desktop-header"]') as HTMLElement;
   expect(within(header).getByLabelText('Search or ask')).toBeTruthy();
   expect(within(container).getByRole('main').textContent).toBe('Explorer page');
   expect(SideBar()).toBeNull();
-}
+});
 
-test(verticalSettingUsesTheSameHeader, verticalSettingUsesTheSameHeader);
-
-async function groupPanelsUseTheHookLinks() {
+test('groupPanelsUseTheHookLinks', async() => {
   const { container } = renderShell(<><HeaderDesktop/><NavItemsProbe/></>);
   const producer = JSON.parse(screen.getByTestId('nav-items').textContent || '[]') as ReturnType<typeof useNavItems>['shellNavItems'];
-  expect(producer.map((item) => item.text)).toEqual([ 'Explore', 'Network', 'Developers' ]);
+  expect(producer.map((item) => item.text)).toEqual([ 'Blockchain', 'Tokens', 'Resources', 'Developers' ]);
   const header = container.querySelector('header') as HTMLElement;
   header.style.display = 'block';
 
@@ -166,19 +162,17 @@ async function groupPanelsUseTheHookLinks() {
     await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
   }
 
-  const explore = producer.find((item) => item.text === 'Explore');
+  const explore = producer.find((item) => item.text === 'Blockchain');
   expect(explore && isGroupItem(explore) && explore.subItems.flat().slice(0, 5).map((item) => item.text))
-    .toEqual([ 'Blocks', 'Transactions', 'Tokens', 'Accounts', 'Verified contracts' ]);
-  const network = producer.find((item) => item.text === 'Network');
+    .toEqual([ 'Transactions', 'Internal transactions', 'Blocks', 'Top accounts', 'Verified contracts' ]);
+  const network = producer.find((item) => item.text === 'Resources');
   expect(network && isGroupItem(network) && network.subItems.flat().some((item) => item.text === 'Validators'))
     .toBe(config.features.validators.isEnabled);
   expect(network && isGroupItem(network) && network.subItems.flat().some((item) => item.text === 'Epochs'))
     .toBe(config.features.celo.isEnabled);
-}
+});
 
-test(groupPanelsUseTheHookLinks, groupPanelsUseTheHookLinks);
-
-async function searchShortcutFocusesTheRealInput() {
+test('searchShortcutFocusesTheRealInput', async() => {
   const { container } = renderShell(<HeaderDesktop/>);
   const header = container.querySelector('[data-label="desktop-header"]') as HTMLElement;
   // jsdom does not apply the media query that shows the header at the wrapper's desktop viewport.
@@ -189,14 +183,12 @@ async function searchShortcutFocusesTheRealInput() {
   input.blur();
   fireEvent.keyDown(window, { key: 'k', metaKey: true });
   await waitFor(() => expect(document.activeElement).toBe(input));
-}
+});
 
-test(searchShortcutFocusesTheRealInput, searchShortcutFocusesTheRealInput);
-
-async function mobileGroupsAreAnAccordion() {
+test('mobileGroupsAreAnAccordion', async() => {
   renderShell(<NavigationMobile/>);
   const navigation = screen.getByRole('navigation', { name: 'Mobile navigation' });
-  const explore = within(navigation).getByText('Explore', { selector: 'summary' });
+  const explore = within(navigation).getByText('Blockchain', { selector: 'summary' });
   const developers = within(navigation).getByText('Developers', { selector: 'summary' });
   const explorePanel = explore.parentElement as HTMLDetailsElement;
   const developersPanel = developers.parentElement as HTMLDetailsElement;
@@ -211,11 +203,9 @@ async function mobileGroupsAreAnAccordion() {
   expect(explorePanel.getAttribute('name')?.length).toBeGreaterThan(0);
   expect(within(navigation).getByRole('link', { name: /Publish and verify contract source/ }).getAttribute('href'))
     .toBe('/contract-verification');
-}
+});
 
-test(mobileGroupsAreAnAccordion, mobileGroupsAreAnAccordion);
-
-async function footerKeepsEveryLinkInThreeColumns() {
+test('footerKeepsEveryLinkInThreeColumns', async() => {
   const { container } = renderShell(<Footer/>);
   const columns = container.querySelectorAll('[data-label="footer-column"]');
   expect(columns).toHaveLength(3);
@@ -229,6 +219,4 @@ async function footerKeepsEveryLinkInThreeColumns() {
   expect(within(columns[0] as HTMLElement).getByRole('link', { name: 'Blocks' }).getAttribute('href')).toBe('/blocks');
   expect(within(columns[2] as HTMLElement).getByRole('link', { name: 'Verify contract' }).getAttribute('href')).toBe('/contract-verification');
   expect(await within(container).findByText('10%')).toBeTruthy();
-}
-
-test(footerKeepsEveryLinkInThreeColumns, footerKeepsEveryLinkInThreeColumns);
+});

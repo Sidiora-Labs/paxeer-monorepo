@@ -1,5 +1,46 @@
 import { defineSlotRecipe } from '@chakra-ui/react';
 
+const pillSize = {
+  root: { '--tabs-height': '30px', '--tabs-content-padding': '12px' },
+  trigger: { py: '1', px: '10px', textStyle: 'sm' },
+};
+
+const pill = {
+  list: {
+    border: 'none',
+    gap: '8px',
+    flexWrap: 'nowrap',
+    overflowX: 'auto',
+    scrollbarWidth: 'none',
+    // The adaptive list measures this overflow trigger. With no trigger width it keeps all tabs inline.
+    '& > [role=tab] + [data-scope=popover][data-part=trigger]': { display: 'none' },
+    '&:has(> [role=tab] + [data-scope=popover][data-part=trigger])': { overflowX: 'auto !important' },
+    _horizontal: { _before: { display: 'none' } },
+  },
+  trigger: {
+    height: 'auto',
+    minH: 'var(--tabs-height)',
+    minW: 'auto',
+    flexShrink: 0,
+    whiteSpace: 'nowrap',
+    fontSize: '12.5px',
+    fontWeight: 'semibold',
+    borderRadius: 'control',
+    borderWidth: '0',
+    bg: 'raised',
+    color: 'text.primary',
+    _hover: { color: 'accent' },
+    _selected: {
+      color: 'white',
+      bg: 'accentFill',
+      _hover: { color: 'white' },
+      '& [data-tabs-count]': { color: 'inherit' },
+    },
+    _focusVisible: { outlineOffset: '-2px' },
+  },
+  indicator: { display: 'none' },
+} as const;
+
 export const recipe = defineSlotRecipe({
   slots: [ 'root', 'list', 'trigger', 'content', 'indicator' ],
   base: {
@@ -35,7 +76,7 @@ export const recipe = defineSlotRecipe({
       display: 'flex',
       alignItems: 'center',
       position: 'relative',
-      cursor: 'button',
+      cursor: 'pointer',
       gap: '2',
       _focusVisible: {
         zIndex: 1,
@@ -102,206 +143,18 @@ export const recipe = defineSlotRecipe({
     },
 
     size: {
-      sm: {
-        root: {
-          '--tabs-height': 'sizes.8',
-          '--tabs-content-padding': 'spacing.6',
-        },
-        trigger: {
-          py: '1',
-          px: '3',
-          textStyle: 'sm',
-        },
-      },
-      md: {
-        root: {
-          '--tabs-height': 'sizes.10',
-          '--tabs-content-padding': 'spacing.6',
-        },
-        trigger: {
-          py: '2',
-          px: '4',
-          textStyle: 'md',
-        },
-      },
+      sm: pillSize,
+      md: pillSize,
       free: {},
     },
-
     variant: {
-      solid: {
-        trigger: {
-          fontWeight: 'semibold',
-          gap: '1',
-          borderRadius: 'full',
-          color: 'tabs.solid.fg',
-          bg: 'transparent',
-          _selected: {
-            bg: 'selected.control.bg',
-            color: 'selected.control.text',
-            _hover: {
-              color: 'selected.control.text',
-            },
-          },
-          _hover: {
-            color: 'hover',
-          },
-        },
-      },
-      secondary: {
-        list: {
-          border: 'none',
-          columnGap: '2',
-          _horizontal: {
-            _before: {
-              display: 'none',
-            },
-          },
-        },
-        trigger: {
-          fontWeight: 'semibold',
-          color: 'tabs.secondary.fg',
-          bg: 'transparent',
-          borderWidth: 'var(--chakra-border-widths-2)',
-          borderStyle: 'solid',
-          borderColor: 'tabs.secondary.border',
-          borderRadius: 'full',
-          _selected: {
-            bg: 'selected.control.bg',
-            color: 'selected.control.text',
-            borderColor: 'transparent',
-            _hover: {
-              borderColor: 'transparent',
-            },
-          },
-          _hover: {
-            color: 'hover',
-            borderColor: 'hover',
-          },
-        },
-      },
-      pill: {
-        list: {
-          border: 'none',
-          columnGap: '2',
-          rowGap: '2',
-          flexWrap: 'wrap',
-          height: 'auto',
-          _horizontal: {
-            _before: {
-              display: 'none',
-            },
-          },
-        },
-        trigger: {
-          fontWeight: 'semibold',
-          gap: '1',
-          // the pill grows with its label instead of holding a height its text can outgrow
-          height: 'auto',
-          minH: 'var(--tabs-height)',
-          minW: 'auto',
-          whiteSpace: 'nowrap',
-          borderRadius: 'full',
-          borderWidth: 'var(--chakra-border-widths-1)',
-          borderStyle: 'solid',
-          borderColor: 'border.divider',
-          bg: 'bg.surface',
-          color: 'text.secondary',
-          _selected: {
-            bg: 'selected.control.bg',
-            color: 'selected.control.text',
-            borderColor: 'transparent',
-            _hover: {
-              color: 'selected.control.text',
-              borderColor: 'transparent',
-            },
-          },
-          _hover: {
-            color: 'hover',
-            borderColor: 'border.strong',
-          },
-        },
-      },
-      segmented: {
-        trigger: {
-          color: 'tabs.segmented.fg',
-          bg: 'transparent',
-          borderWidth: 'var(--chakra-border-widths-2)',
-          borderStyle: 'solid',
-          borderColor: 'selected.control.bg',
-          _hover: {
-            color: 'hover',
-          },
-          _selected: {
-            color: 'selected.control.text',
-            bg: 'selected.control.bg',
-            borderColor: 'selected.control.bg',
-            _hover: {
-              color: 'selected.control.text',
-            },
-            '& + *': {
-              borderLeftWidth: '0',
-            },
-          },
-          _notLast: {
-            borderRightWidth: '0',
-            _selected: {
-              borderRightWidth: 'var(--chakra-border-widths-2)',
-            },
-          },
-          _first: {
-            borderTopLeftRadius: 'full',
-            borderBottomLeftRadius: 'full',
-          },
-          _last: {
-            borderTopRightRadius: 'full',
-            borderBottomRightRadius: 'full',
-          },
-        },
-      },
+      solid: pill,
+      secondary: pill,
+      pill,
+      segmented: pill,
       unstyled: {},
     },
   },
-
-  compoundVariants: [
-    {
-      variant: [ 'solid', 'secondary', 'pill', 'segmented' ],
-      css: {
-        list: {
-          borderBottomWidth: 'var(--chakra-border-widths-1)',
-          borderColor: 'hairline',
-          flexWrap: 'nowrap',
-          overflowX: 'auto',
-          _horizontal: { _before: { display: 'none' } },
-        },
-        trigger: {
-          textStyle: 'body',
-          fontWeight: 'medium',
-          color: 'text.secondary',
-          bg: 'transparent',
-          borderWidth: '0',
-          borderBottomWidth: 'var(--chakra-border-widths-2)',
-          borderColor: 'transparent',
-          borderRadius: 'none',
-          flexShrink: 0,
-          whiteSpace: 'nowrap',
-          _first: { borderTopLeftRadius: 'none', borderBottomLeftRadius: 'none' },
-          _last: { borderTopRightRadius: 'none', borderBottomRightRadius: 'none' },
-          _notLast: { borderRightWidth: '0', _selected: { borderRightWidth: '0' } },
-          _hover: { color: 'text.primary', borderColor: 'transparent' },
-          _selected: {
-            color: 'accent',
-            bg: 'transparent',
-            borderColor: 'accent',
-            borderRightWidth: '0',
-            '& + *': { borderLeftWidth: '0' },
-            _hover: { color: 'accent', borderColor: 'accent' },
-          },
-        },
-        content: { _horizontal: { pt: 'var(--chakra-spacing-6)' }, _vertical: { ps: 'var(--chakra-spacing-6)' } },
-        indicator: { display: 'none' },
-      },
-    },
-  ],
 
   defaultVariants: {
     size: 'md',

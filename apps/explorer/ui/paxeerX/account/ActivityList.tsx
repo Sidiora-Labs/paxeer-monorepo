@@ -5,9 +5,11 @@ import type { PaxeerXActivityItem } from 'types/api/paxeerX';
 
 import { TableBody, TableColumnHeader, TableHeader, TableRoot, TableRow } from 'toolkit/chakra/table';
 import TableScrollArea from 'ui/blocks/TableScrollArea';
-import Pagination from 'ui/shared/pagination/Pagination';
+import useTablePage from 'ui/paxeerX/useTablePage';
+import { EmptyState, ScanPagination } from 'ui/shared/scan';
 import TimeFormatToggle from 'ui/shared/time/TimeFormatToggle';
 
+import AccountRowsSelect from './AccountRowsSelect';
 import AccountTableCard from './AccountTableCard';
 import ActivityListItem from './ActivityListItem';
 
@@ -26,18 +28,23 @@ export interface Props {
 // Native network activity, each row carrying its rung on the status ladder.
 const ActivityList = ({ items, isLoading, page, total, hasNextPage, canGoBackwards,
   onNextPageClick, onPrevPageClick, resetPage }: Props) => {
+  const { rows, pageSize, pagination } = useTablePage(items, isLoading);
   const paginationNode = (
-    <Pagination
-      page={ page }
-      onNextPageClick={ onNextPageClick }
-      onPrevPageClick={ onPrevPageClick }
-      resetPage={ resetPage }
-      hasPages={ hasNextPage || page > 1 }
-      hasNextPage={ hasNextPage }
-      canGoBackwards={ canGoBackwards }
-      isLoading={ Boolean(isLoading) }
-      isVisible
-    />
+    <>
+      { pagination.hasPages && <ScanPagination { ...pagination } aria-label="Rows on this activity page"/> }
+      <ScanPagination
+        aria-label="Activity history"
+        page={ page }
+        onNextPageClick={ onNextPageClick }
+        onPrevPageClick={ onPrevPageClick }
+        resetPage={ resetPage }
+        hasPages={ hasNextPage || page > 1 }
+        hasNextPage={ hasNextPage }
+        canGoBackwards={ canGoBackwards }
+        isLoading={ Boolean(isLoading) }
+        isVisible
+      />
+    </>
   );
 
   let title: string;
@@ -54,11 +61,14 @@ const ActivityList = ({ items, isLoading, page, total, hasNextPage, canGoBackwar
       title={ title }
       note="Native network activity, newest first"
       pagination={ paginationNode }
+      showRows={ <AccountRowsSelect { ...pageSize }/> }
     >
       { items.length === 0 ? (
-        <Text role="status" color="text.secondary" px={ 4 } py={ 6 }>
-          { page === 1 && total === 0 ? 'There is no Paxeer X activity for this account yet.' : 'There are no activity entries on this page.' }
-        </Text>
+        <EmptyState description={ (
+          <Text role="status">
+            { page === 1 && total === 0 ? 'There is no Paxeer X activity for this account yet.' : 'There are no activity entries on this page.' }
+          </Text>
+        ) }/>
       ) : (
         <TableScrollArea label="Account activity">
           <TableRoot aria-label="Account activity" variant="scan" minW="max-content" data-label="paxeer-x-activity">
@@ -75,7 +85,7 @@ const ActivityList = ({ items, isLoading, page, total, hasNextPage, canGoBackwar
               </TableRow>
             </TableHeader>
             <TableBody>
-              { items.map((item) => (
+              { rows.map((item) => (
                 <ActivityListItem key={ `${ item.hash }-${ item.kind }-${ item.block_number }-${ item.ordinal }` } item={ item } isLoading={ isLoading }/>
               )) }
             </TableBody>

@@ -81,11 +81,11 @@ test('keeps body cells free of vertical padding', async function keepsBodyCellsF
 
   for (const cell of table.querySelectorAll('tbody td')) {
     expect(window.getComputedStyle(cell).paddingBlock).toBe('var(--chakra-spacing-0)');
-    expect(matchingDeclaration(cell, 'padding-inline')).toBe('var(--chakra-spacing-1\\.5)');
+    expect(matchingDeclaration(cell, 'padding-inline')).toBe('var(--chakra-spacing-2)');
   }
-  expect(matchingDeclaration(table.querySelector('tbody td:first-child')!, 'padding-left', ':first-of-type')).toBe('var(--chakra-spacing-3)');
-  expect(matchingDeclaration(table.querySelector('tbody td:last-child')!, 'padding-right', ':last-of-type')).toBe('var(--chakra-spacing-3)');
-  expect(matchingDeclaration(table.querySelector('thead')!, 'height')).toBe('var(--chakra-spacing-9)');
+  expect(matchingDeclaration(table.querySelector('tbody td:first-child')!, 'padding-left', ':first-of-type')).toBe('var(--chakra-spacing-4)');
+  expect(matchingDeclaration(table.querySelector('tbody td:last-child')!, 'padding-right', ':last-of-type')).toBe('var(--chakra-spacing-4)');
+  expect(matchingDeclaration(table.querySelector('thead')!, 'height')).toBe('46px');
 });
 
 test('keeps block links intrinsic above the touch widths', async function keepsBlockLinksIntrinsicAboveTheTouchWidths(): Promise<void> {
@@ -97,7 +97,7 @@ test('keeps block links intrinsic above the touch widths', async function keepsB
   for (const link of links) {
     const style = window.getComputedStyle(link);
     expect(style.minHeight).toBe('');
-    expect(style.minWidth).toBe('');
+    expect(style.minWidth).toBe('0');
     expect(style.marginBlock).toBe('calc(var(--chakra-border-widths-1) / -2)');
   }
   const selector = Object.keys(globalCss!).find((key) => key.startsWith(':where(a[href], button,'))!;

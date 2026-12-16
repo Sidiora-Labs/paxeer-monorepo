@@ -21,13 +21,14 @@ export interface ScanTableCardProps {
 }
 
 export function formatScanTableCount({ kind, value, itemsName, shownValue }: ScanTableCount): string {
+  const name = value === 1 ? itemsName.replace(/ies$/, 'y').replace(/s$/, '') : itemsName;
   switch (kind) {
     case 'total':
-      return `A total of ${ value.toLocaleString() } ${ itemsName } found`;
+      return `A total of ${ value.toLocaleString() } ${ name } found`;
     case 'latest':
-      return `Latest ${ (shownValue ?? value).toLocaleString() } from a total of ${ value.toLocaleString() } ${ itemsName }`;
+      return `Latest ${ (shownValue ?? value).toLocaleString() } from a total of ${ value.toLocaleString() } ${ name }`;
     case 'more_than':
-      return `More than ${ value.toLocaleString() } ${ itemsName } found`;
+      return `More than ${ value.toLocaleString() } ${ name } found`;
   }
 }
 
@@ -35,6 +36,12 @@ export function formatScanTableCount({ kind, value, itemsName, shownValue }: Sca
 // inside the body, or the mobile list items, which carry no gutter of their own and would otherwise
 // sit flush against the card border on a narrow screen.
 const BODY_GUTTER = {
+  '& tr > :first-child:is(th, td)': {
+    position: { base: 'sticky', md: 'static' },
+    left: 0,
+    zIndex: 1,
+    bg: 'inherit',
+  },
   '& [data-action-bar]': {
     mt: 0,
     mx: 0,
@@ -60,13 +67,14 @@ const ScanTableCard = ({ title, note, actions, pagination, showRows, children, c
       borderWidth="var(--chakra-border-widths-1)"
       borderStyle="solid"
       borderColor="border.divider"
-      borderRadius="md"
+      borderRadius="card"
       boxShadow="card"
       overflow="clip"
     >
       <Flex
         data-header
-        alignItems="flex-start"
+        alignItems="center"
+        minH="62px"
         justifyContent="space-between"
         flexWrap="wrap"
         columnGap={ 3 }
@@ -82,7 +90,7 @@ const ScanTableCard = ({ title, note, actions, pagination, showRows, children, c
         <Flex alignItems="center" flexWrap="wrap" columnGap={ 2 } rowGap={ 2 } minW={ 0 } data-actions>
           { actions }
           { pagination && (
-            <Box hideBelow="md" data-header-pagination>{ pagination }</Box>
+            <Box data-header-pagination>{ pagination }</Box>
           ) }
         </Flex>
       </Flex>

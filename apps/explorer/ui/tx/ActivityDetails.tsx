@@ -11,7 +11,7 @@ export const Container = (props: GridProps) => (
   <Box containerType="inline-size" containerName="activity-details" minW={ 0 } w="full" data-activity-details>
     <DetailedInfo.Container
       { ...props }
-      templateColumns={{ base: 'minmax(0, 1fr)', lg: 'calc(var(--chakra-spacing-40) + var(--chakra-spacing-15)) minmax(0, 1fr)' }}
+      templateColumns={{ base: 'minmax(0, 1fr)', lg: '336px minmax(0, 1fr)' }}
       textStyle={{ base: 'sm', lg: 'md' }}
       css={{
         '& a': INLINE_CONTROL_STYLES,

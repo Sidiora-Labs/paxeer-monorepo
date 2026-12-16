@@ -67,13 +67,13 @@ describe('BlockInternalTxs', () => {
     const { container } = render(<BlockInternalTxs query={ query() }/>);
 
     expect(container.querySelector('[data-actions] [data-scan-pagination]')).not.toBeNull();
-    expect(container.querySelector('[data-footer-pagination] [data-control="page"]')?.textContent).toBe('Page 3');
+    expect(container.querySelector('[data-footer-pagination] [data-control="page"]')?.textContent).toBe('Page 5');
   });
 
-  it('leaves the card without a footer when there is nothing to page through', () => {
+  it('keeps the row selector for a single page', () => {
     const { container } = render(<BlockInternalTxs query={ query({ pagination: pagination({ isVisible: false }) }) }/>);
 
-    expect(container.querySelector('[data-footer]')).toBeNull();
+    expect(container.querySelector('[data-footer] [data-scan-show-rows]')).not.toBeNull();
   });
 
   it('says so when the block holds no internal transaction', () => {

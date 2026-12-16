@@ -51,7 +51,7 @@ export default function useChartQuery(id: string, resolution: Resolution, interv
 
   const items = React.useMemo(() => lineQuery.data?.chart?.map((item) => {
     return { date: new Date(item.date), date_to: new Date(item.date_to), value: Number(item.value), isApproximate: item.is_approximate };
-  }), [ lineQuery ]);
+  }), [ lineQuery.data?.chart ]);
 
   return {
     items,

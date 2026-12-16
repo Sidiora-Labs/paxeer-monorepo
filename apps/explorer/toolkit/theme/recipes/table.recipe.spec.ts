@@ -5,22 +5,22 @@ import { recipe } from './table.recipe';
 const scan = recipe.variants?.variant.scan;
 
 describe('table recipe, scan variant', () => {
-  it('draws the header row on the table header surface with the strong table border', () => {
+  it('draws the header row on the table header surface with the sortable accent', () => {
     expect(scan?.columnHeader).toMatchObject({
-      color: 'table.header.fg',
-      backgroundColor: 'table.header.bg',
-      borderBottomWidth: 'var(--chakra-border-widths-1)',
-      borderColor: 'border.strong',
+      '&[aria-sort]': { color: 'accent' },
+      bg: 'surface',
+      borderBottomWidth: '1px',
+      borderColor: 'hairline',
     });
   });
 
   it('separates every row with the divider border and drops it on the last one', () => {
-    expect(scan?.cell).toMatchObject({ borderBottomWidth: 'var(--chakra-border-widths-1)', borderColor: 'border.divider' });
-    expect(scan?.row).toMatchObject({ bg: 'bg.surface', _hover: { bg: 'table.row.hover' } });
+    expect(scan?.cell).toMatchObject({ borderBottomWidth: '1px', borderColor: 'hairline' });
+    expect(scan?.row).toMatchObject({ bg: 'surface', _hover: { bg: 'raised' } });
     expect(scan?.row?._last).toEqual({ '& td': { borderBottomWidth: '0' } });
   });
 
-  it('leaves the line variant the rest of the app uses untouched', () => {
+  it('keeps line as the default variant', () => {
     expect(recipe.variants?.variant.line).toBeDefined();
     expect(recipe.defaultVariants?.variant).toBe('line');
   });

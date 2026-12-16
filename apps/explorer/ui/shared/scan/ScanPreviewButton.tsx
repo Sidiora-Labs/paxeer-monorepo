@@ -18,7 +18,8 @@ const ScanPreviewButton = ({ label = 'Preview', children, isLoading, className }
       <PopoverTrigger>
         <IconButton
           aria-label={ label }
-          variant="icon_secondary"
+          variant="scan_control"
+          boxSize="28px"
           size="md"
           borderRadius="sm"
           loadingSkeleton={ isLoading }

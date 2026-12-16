@@ -12,7 +12,7 @@ import { Tooltip } from 'toolkit/chakra/tooltip';
 import type { TimeChartItem } from 'toolkit/components/charts';
 import { ChartWidgetContent, useChartZoom } from 'toolkit/components/charts';
 import { Hint } from 'toolkit/components/Hint/Hint';
-import { useChartsConfig, useDefaultBarColor } from 'ui/shared/chart/config';
+import { chartStyles, useChartsConfig } from 'ui/shared/chart/config';
 import IconSvg from 'ui/shared/IconSvg';
 import { STATS_INTERVALS } from 'ui/stats/constants';
 
@@ -49,7 +49,17 @@ const ChartWidgetPanel = ({
 }: Props) => {
   const chartsConfig = useChartsConfig();
   const { zoomRange, handleZoom, handleZoomReset } = useChartZoom();
-  const barColor = useDefaultBarColor();
+  const link = React.useRef<HTMLAnchorElement>(null);
+  const pointerStart = React.useRef(0);
+  const onPointerDown = React.useCallback((event: React.PointerEvent) => {
+    pointerStart.current = event.clientX;
+  }, []);
+  // Keep the SVG above the stretched link for tooltip and drag selection.
+  const onPlotClick = React.useCallback((event: React.MouseEvent) => {
+    if (!event.defaultPrevented && Math.abs(event.clientX - pointerStart.current) < 4 && !(event.target as Element).closest('a,button')) {
+      link.current?.click();
+    }
+  }, []);
 
   const charts = React.useMemo(() => {
     if (!items) {
@@ -82,19 +92,22 @@ const ChartWidgetPanel = ({
       borderRadius="card"
       boxShadow="card"
       p={ 4 }
-      minH="var(--chakra-spacing-75)"
-
-      css={{ '& button, & a': { _motionReduce: { transitionProperty: 'none' } }, '& .tick text': { color: 'text.muted' } }}
+      h="290px"
+      position="relative"
+      _hover={ href ? { borderColor: 'accent' } : undefined }
+      css={{ '& button, & a': { _motionReduce: { transitionProperty: 'none' } } }}
     >
       <Flex data-chart-card-header alignItems="flex-start" justifyContent="space-between" columnGap={ 3 } flexWrap="wrap">
         <Flex alignItems="center" columnGap={ 1.5 } minW={ 0 } flex="1 1 18ch">
-          <Skeleton loading={ isLoading } textStyle="label" color="text.muted" minW={ 0 } overflowWrap="anywhere">
+          <Skeleton loading={ isLoading } fontSize="14px" fontWeight="semibold" minW={ 0 } overflowWrap="anywhere">
             <chakra.span data-chart-title>
               { title } ({ STATS_INTERVALS[interval].shortTitle })
             </chakra.span>
           </Skeleton>
           { description && (
             <Hint
+              position="relative"
+              zIndex={ 1 }
               label={ description }
               isLoading={ isLoading }
               boxSize={ 4 }
@@ -108,6 +121,7 @@ const ChartWidgetPanel = ({
           { zoomRange && (
             <Tooltip content="Reset zoom">
               <IconButton
+                zIndex={ 1 }
                 aria-label="Reset zoom"
                 size="md"
                 variant="icon_background"
@@ -118,18 +132,23 @@ const ChartWidgetPanel = ({
             </Tooltip>
           ) }
           { href && (
-            <Link href={ route(href) } data-chart-view data-touch-inline
+            <Link ref={ link } href={ route(href) } aria-label={ `View ${ title }` } data-chart-view
+              position="static" _before={{ content: '""', position: 'absolute', inset: 0 }} data-touch-inline
               css={{ '--touch-line-size': 'var(--chakra-line-heights-label)' }}
               textStyle="text.xs" fontWeight="medium" display="inline-flex" alignItems="center" columnGap={ 1 }>
               View
-              <IconSvg name="arrows/east-mini" boxSize={ 3 }/>
+              <IconSvg name="arrows/east-mini" boxSize={ 3 } transform="rotate(180deg)"/>
             </Link>
           ) }
         </Flex>
       </Flex>
 
+      <Skeleton loading={ isLoading } fontSize="12.5px" color="text.muted" truncate mt={ 1 } title={ description } flexShrink={ 0 }>
+        { description }
+      </Skeleton>
+
       { (currentValue !== undefined || showMissingValue || isLoading) && (
-        <Skeleton loading={ isLoading } mt={ 1 } textStyle="statValue" fontWeight="semibold" color="text.primary" w="fit-content" minH="1lh" flexShrink={ 0 }>
+        <Skeleton loading={ isLoading } mt={ 1 } fontSize="18px" fontWeight="semibold" color="text.primary" w="fit-content" minH="1lh" flexShrink={ 0 }>
           <chakra.span data-chart-value color={ currentValue === undefined ? 'text.muted' : undefined }>{ !isLoading && (currentValue ?? '—') }</chakra.span>
         </Skeleton>
       ) }
@@ -140,13 +159,14 @@ const ChartWidgetPanel = ({
         flexDirection="column"
         flexGrow={ 1 }
         mt={ 3 }
-        minH="calc(var(--chakra-spacing-62\.5) - var(--chakra-spacing-5))"
-        css={{
-          '& svg text': { color: 'text.secondary' },
-          '--chart-bar-color': barColor,
-        }}
+        minH={ 0 }
+        position="relative"
+        onPointerDown={ onPointerDown }
+        onClick={ href ? onPlotClick : undefined }
+        css={ chartStyles }
       >
         <ChartWidgetContent
+          noWatermark
           charts={ charts }
           isError={ isError }
           isLoading={ isLoading }

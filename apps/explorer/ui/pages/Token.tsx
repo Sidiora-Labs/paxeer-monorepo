@@ -26,11 +26,13 @@ import useAddress3rdPartyWidgets from 'ui/address/address3rdPartyWidgets/useAddr
 import AddressContract from 'ui/address/AddressContract';
 import { CONTRACT_TAB_IDS } from 'ui/address/contract/utils';
 import TextAd from 'ui/shared/ad/TextAd';
+import DetailedInfoSponsoredItem from 'ui/shared/DetailedInfo/DetailedInfoSponsoredItem';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { entityTabGroup } from 'ui/shared/RoutedTabs/EntityTabs';
+import { Footnote, TableCard } from 'ui/shared/scan';
+import TokenDetails from 'ui/token/TokenDetails';
 import TokenHolders from 'ui/token/TokenHolders/TokenHolders';
 import TokenInventory from 'ui/token/TokenInventory';
-import TokenMarkets from 'ui/token/TokenMarkets';
+import TokenMarkets, { hasMarketValue } from 'ui/token/TokenMarkets';
 import TokenMetadata from 'ui/token/TokenMetadata';
 import TokenPageTitle from 'ui/token/TokenPageTitle';
 import TokenTransfer from 'ui/token/TokenTransfer/TokenTransfer';
@@ -148,12 +150,20 @@ const TokenPageContent = () => {
   const hasData = Boolean(tokenQuery.data && !tokenQuery.isPlaceholderData);
   const hasInventoryTab = tokenQuery.data?.type && NFT_TOKEN_TYPE_IDS.includes(tokenQuery.data.type);
 
+  const hasMarketData = !hasData || [
+    tokenQuery.data?.exchange_rate,
+    tokenQuery.data?.circulating_market_cap,
+    tokenQuery.data?.volume_24h,
+  ].some(hasMarketValue);
+  const showMarkets = hasMarketData || !hasInventoryTab;
+  const showTransfers = tab === 'token_transfers' || (!hasMarketData && (!tab || (tab === 'markets' && !showMarkets)));
+
   const transfersQuery = useQueryWithPages({
     resourceName: 'general:token_transfers',
     pathParams: { hash: hashString },
     scrollRef,
     options: {
-      enabled: Boolean(hasData && hashString && tab === 'token_transfers'),
+      enabled: Boolean(hasData && hashString && showTransfers),
       placeholderData: tokenStubs.getTokenTransfersStub(tokenQuery.data?.type),
     },
   });
@@ -205,7 +215,7 @@ const TokenPageContent = () => {
     } : undefined,
     {
       id: 'token_transfers',
-      title: 'History',
+      title: 'Transfers',
       component: (
         <TokenTransfer
           transfersQuery={ transfersQuery }
@@ -230,34 +240,35 @@ const TokenPageContent = () => {
     addressQuery.data?.is_contract ? {
       id: 'contract',
       title: 'Contract',
-      component: <AddressContract addressData={ addressQuery.data } isLoading={ isLoading }/>,
+      component: <TableCard summary="Contract"><Box p={ 4 }><AddressContract addressData={ addressQuery.data } isLoading={ isLoading }/></Box></TableCard>,
       subTabs: CONTRACT_TAB_IDS,
     } : undefined,
     (address3rdPartyWidgets.isEnabled && address3rdPartyWidgets.items.length > 0) ? {
       id: 'widgets',
       title: 'Widgets',
       count: address3rdPartyWidgets.items.length,
-      component: <Address3rdPartyWidgets shouldRender={ !isLoading } addressType="token" showAll/>,
+      component: <TableCard summary="Widgets"><Address3rdPartyWidgets shouldRender={ !isLoading } addressType="token" showAll/></TableCard>,
     } : undefined,
   ].filter(Boolean);
 
   const entityTabs: Array<TabItemRegular> = [
-    { id: 'markets', title: 'Markets', component: <TokenMarkets tokenQuery={ tokenQuery }/> },
-    ...tabs.filter(({ id }) => id === 'token_transfers' || id === 'holders'),
-    entityTabGroup('metadata', 'Metadata', [
-      {
-        id: 'metadata_info', title: 'Token info',
-        component: <TokenMetadata tokenQuery={ tokenQuery } verifiedInfoQuery={ verifiedInfoQuery }/>,
-      },
-      ...tabs.filter(({ id }) => id === 'contract' || id === 'widgets'),
-    ]),
+    showMarkets ? { id: 'markets', title: 'Markets', component: (
+      <TableCard summary="Markets"><Box p={ 4 }><TokenMarkets tokenQuery={ tokenQuery }/></Box></TableCard>
+    ) } : undefined,
+    ...tabs.filter(({ id }) => id !== 'inventory'),
+    {
+      id: 'metadata', title: 'Metadata', subTabs: [ 'metadata_info' ],
+      component: (
+        <TableCard summary="Token info">
+          <Box p={ 4 } overflowWrap="anywhere"><TokenMetadata tokenQuery={ tokenQuery } verifiedInfoQuery={ verifiedInfoQuery }/></Box>
+        </TableCard>
+      ),
+    },
     ...tabs.filter(({ id }) => id === 'inventory'),
-  ];
+  ].filter(Boolean);
 
   return (
     <>
-      <TextAd mb={ 6 }/>
-
       <TokenPageTitle
         tokenQuery={ tokenQuery }
         addressQuery={ addressQuery }
@@ -265,16 +276,24 @@ const TokenPageContent = () => {
         hash={ hashString }
       />
 
-      { /* should stay before tabs to scroll up with pagination */ }
-      <Box ref={ scrollRef }></Box>
+      <TokenDetails tokenQuery={ tokenQuery } verifiedInfoQuery={ verifiedInfoQuery }/>
 
-      <RoutedTabs
-        tabs={ entityTabs }
-        displayMode="entity"
-        variant="pill"
-        size="sm"
-        isLoading={ isLoading }
-      />
+      { /* should stay before tabs to scroll up with pagination */ }
+      <Box ref={ scrollRef } mt={ 8 } css={{ '& [role=tabpanel]': { pt: 3 } }}>
+        <RoutedTabs
+          tabs={ entityTabs }
+          defaultTabId={ hasMarketData ? 'markets' : 'token_transfers' }
+          displayMode="entity"
+          variant="pill"
+          size="sm"
+          isLoading={ isLoading }
+        />
+      </Box>
+      <Box mt={ 4 }><Footnote>This token page tracks its markets, transfers and holders.</Footnote></Box>
+      <Box mt={ 4 } overflowX="auto">
+        <TextAd/>
+        <DetailedInfoSponsoredItem isLoading={ isLoading }/>
+      </Box>
     </>
   );
 };

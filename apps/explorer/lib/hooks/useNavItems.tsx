@@ -45,7 +45,7 @@ export default function useNavItems(): ReturnType {
       text: 'Top accounts',
       nextRoute: { pathname: '/accounts' as const },
       icon: 'navigation/top_accounts',
-      isActive: pathname === '/accounts',
+      isActive: pathname === '/accounts' || pathname.startsWith('/address/'),
     } : null;
     const blocks: NavItem | null = {
       text: 'Blocks',
@@ -374,7 +374,8 @@ export default function useNavItems(): ReturnType {
     const paxeerXNavItems: Array<NavItem> = paxeerXListsFeature.isEnabled ? [
       {
         text: 'Inference',
-        url: '/explorer/paxeer-x/inference',
+        nextRoute: { pathname: '/paxeer-x/inference' },
+        isActive: pathname === '/paxeer-x/inference',
       },
     ] : [];
 
@@ -455,61 +456,56 @@ export default function useNavItems(): ReturnType {
       },
     ].filter(Boolean);
 
-    const shellLink = (item: NavItem): NavItem => {
-      const titles: Record<string, string> = {
-        'Top accounts': 'Accounts',
-        API: 'API docs',
-        'Verify contract': 'Contract verification',
-      };
-      return { ...item, text: titles[item.text] || item.text };
-    };
     const statsItems = statsNavItem?.subItems.flat() || [];
-    const networkItems = [
-      ...statsItems.filter((item) => item.text === 'Network stats'),
-      validators,
-      epochs,
-      ...statsItems.filter((item) => item.text === 'Gas tracker'),
-      ...statsItems.filter((item) => ![ 'Network stats', 'Gas tracker' ].includes(item.text)),
-    ].filter(Boolean);
-    const exploreItems = [
-      blocks,
-      txs,
-      tokensNavItems[0],
-      topAccounts,
-      verifiedContracts,
-      ...blockchainNavItems.flat().filter((item) => ![
-        blocks, txs, topAccounts, verifiedContracts, validators, epochs,
-      ].some((primaryItem) => primaryItem === item)),
-      ...tokensNavItems.slice(1),
-      marketplaceFeature.isEnabled ? {
-        text: marketplaceFeature.titles.menu_item,
-        nextRoute: { pathname: '/apps' as const },
-        icon: 'navigation/apps' as const,
-        isActive: pathname.startsWith('/app') || pathname.startsWith('/essential-dapps'),
-      } : null,
-    ].filter(Boolean);
-    const developerItems = [
-      apiNavItem,
-      otherNavItems.find((item) => item.text === 'Verify contract'),
-      config.features.stats.isEnabled ? {
-        text: 'Charts',
-        nextRoute: { pathname: '/stats' as const },
-        icon: 'navigation/stats' as const,
-        isActive: pathname.startsWith('/stats'),
-      } : null,
-      ...otherNavItems.filter((item) => item.text !== 'Verify contract'),
-    ].filter(Boolean);
-
+    const blockchain = blockchainNavItems.flat().filter(item => item !== validators && item !== epochs);
+    const primary: Array<NavItem> = [ txs, internalTxs, blocks, topAccounts, verifiedContracts ].filter(Boolean);
+    const resourceLinks = statsItems.filter(item => ![ 'Network stats', 'Gas tracker' ].includes(item.text));
+    const marketplace = mainNavItems.find((item): item is NavItem =>
+      !isGroupItem(item) && isInternalItem(item) && item.nextRoute.pathname === '/apps',
+    );
     const groups: Array<NavGroupItem> = [
-      { text: 'Explore', icon: 'navigation/blockchain', subItems: exploreItems },
-      ...(paxeerXNavItems.length > 0 ? [ { text: 'Paxeer X', subItems: paxeerXNavItems } ] : []),
-      { text: 'Network', icon: 'navigation/stats', subItems: networkItems },
-      { text: 'Developers', icon: 'navigation/api_docs', subItems: developerItems },
+      {
+        text: 'Blockchain',
+        subItems: [ primary, blockchain.filter(item => !primary.includes(item)) ],
+      },
+      {
+        text: 'Tokens',
+        subItems: [ { ...tokensNavItems[0], text: 'Top tokens' }, ...tokensNavItems.slice(1) ],
+      },
+      { text: 'Paxeer X', subItems: paxeerXNavItems },
+      {
+        text: 'Resources',
+        subItems: [
+          [
+            ...statsItems.filter(item => item.text === 'Network stats').map(item => ({ ...item, text: 'Charts and stats' })),
+            ...statsItems.filter(item => item.text === 'Gas tracker'),
+          ],
+          [ validators, epochs, ...resourceLinks ].filter(Boolean),
+        ],
+      },
+      {
+        text: 'Developers',
+        subItems: [
+          [
+            apiNavItem && { ...apiNavItem, text: 'API docs' },
+            otherNavItems.find(item => item.text === 'Verify contract'),
+            otherNavItems.find(item => item.text === 'Advanced filter'),
+          ].filter(Boolean),
+          otherNavItems.filter(item => isInternalItem(item) && ![ 'Verify contract', 'Advanced filter' ].includes(item.text)),
+        ],
+      },
+      {
+        text: 'More',
+        subItems: [
+          [ marketplace, ...config.UI.navigation.otherLinks ].filter(Boolean),
+          config.features.account.isEnabled ? accountNavItems : [],
+        ],
+      },
     ];
-    const shellNavItems = groups.map((item) => ({
-      ...item,
-      subItems: item.subItems.flat().map(shellLink),
-      isActive: item.text === 'Paxeer X' ? pathname.startsWith('/paxeer-x/') : item.subItems.flat().some((link) => isInternalItem(link) && link.isActive),
+    const shellNavItems = groups.filter(group => group.subItems.flat().length).map(group => ({
+      ...group,
+      isActive: group.text === 'Paxeer X' ? pathname.startsWith('/paxeer-x/') :
+        group.subItems.flat().some(link => isInternalItem(link) && link.isActive),
     }));
 
     return { mainNavItems, accountNavItems, shellNavItems };
@@ -520,15 +516,15 @@ export function getNavItemDescription(item: NavItem): string {
   const descriptions: Record<string, string> = {
     Blocks: 'Browse the latest blocks and finality',
     Transactions: 'Follow activity across the network',
-    Tokens: 'Discover tokens and their holders',
-    Accounts: 'Explore addresses and balances',
+    'Top tokens': 'Discover tokens and their holders',
+    'Top accounts': 'Explore addresses and balances',
     'Verified contracts': 'Inspect published contract source code',
-    'Network stats': 'See network activity and performance',
+    'Charts and stats': 'See network activity and performance',
     Validators: 'View validators and stake',
     Epochs: 'Browse network epochs',
     'Gas tracker': 'Check current network fees',
     'API docs': 'Build with the explorer API',
-    'Contract verification': 'Publish and verify contract source',
+    'Verify contract': 'Publish and verify contract source',
     Charts: 'Explore historical network metrics',
   };
 

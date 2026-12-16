@@ -39,10 +39,10 @@ const ScanExpander = ({
       borderWidth="var(--chakra-border-widths-1)"
       borderStyle="solid"
       borderColor="border.divider"
-      borderRadius="md"
+      borderRadius="card"
       boxShadow="card"
       px={ 4 }
-      py={ 3 }
+      py={ 4 }
     >
       <Flex alignItems="center" columnGap={ 2 } flexWrap="wrap">
         { hint && <Hint label={ hint } boxSize={ 4 } lineHeight="inherit" css={ INLINE_CONTROL_STYLES }/> }

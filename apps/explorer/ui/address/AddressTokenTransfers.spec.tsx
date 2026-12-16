@@ -3,6 +3,7 @@
 import React from 'react';
 
 import * as addressMock from 'mocks/address/address';
+import { erc20 } from 'mocks/tokens/tokenTransfer';
 import { render, routerState } from 'ui/shared/layout/testWrapper';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { waitFor } from 'vitest/lib';
@@ -39,11 +40,17 @@ describe('AddressTokenTransfers', () => {
     fetchMock.mockResponse(JSON.stringify({ items: [], next_page_params: null }), { headers: { 'Content-Type': 'application/json' } });
   });
 
-  it('heads the table card with the shown slice against the tab counter', () => {
+  it.each([ undefined, 0 ])('counts the visible token transfers when the total is %s', async(count) => {
+    fetchMock.mockResponse(JSON.stringify({ items: [ erc20 ], next_page_params: null }), { headers: { 'Content-Type': 'application/json' } });
+    const { container } = render(<AddressTokenTransfers transfersCount={ count }/>);
+    await waitFor(() => expect(container.querySelector('[data-title]')?.textContent).toBe('1 token transfer on this page'));
+  });
+
+  it('does not count placeholder rows during loading', () => {
     const { container } = render(<AddressTokenTransfers transfersCount={ 420 }/>);
 
     expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent)
-      .toBe('Latest 50 from a total of 420 token transfers');
+      .toBe('Token transfers');
   });
 
   it('carries the page-data download and the advanced filter in the card header', () => {
@@ -63,6 +70,13 @@ describe('AddressTokenTransfers', () => {
     expect(container.querySelector('[data-scan-table-card] [data-actions] [data-direction]')).toBeNull();
     expect((container.querySelector('[data-scan-table-card] [data-actions]') as HTMLElement).textContent)
       .toContain('Download Page Data');
+  });
+
+  it('omits the view-all row and pagination footer when empty', async() => {
+    const { container } = render(<AddressTokenTransfers/>);
+    await waitFor(() => expect(container.textContent).toContain('There are no matching entries'));
+    expect(container.querySelector('[data-view-all]')).toBeNull();
+    expect(container.querySelector('[data-footer]')).toBeNull();
   });
 
   it('closes the card with the view-all row and the CSV export beneath it', () => {

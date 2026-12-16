@@ -35,7 +35,7 @@ describe('semantic tokens on the data visualisation palette', () => {
       'colors.field.placeholder.DEFAULT.value',
       'colors.select.placeholder.fg.DEFAULT.value',
     ].forEach((path) => {
-      expect(walk(path)).toEqual({ _light: '{colors.text.muted}', _dark: '{colors.gray.500}' });
+      expect(walk(path)).toEqual({ _light: '{colors.text.muted}', _dark: '{colors.text.muted}' });
     });
   });
 

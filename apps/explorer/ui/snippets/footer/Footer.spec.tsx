@@ -67,9 +67,9 @@ describe('Footer', () => {
     const brand = container.querySelector('[data-label="footer-brand"]') as HTMLElement;
 
     expect(brand.querySelector('a[aria-label="Link to main page"]')?.getAttribute('href')).toBe('/');
-    expect(within(brand).getByText('Paxeer X Network')).toBeTruthy();
+    expect(within(brand).getByText('Powered by Paxeer X Network')).toBeTruthy();
     expect(within(brand).getByText(/^The block explorer for Paxeer X Network/)).toBeTruthy();
-    expect(within(brand).getByText('Frontend v1.0.11').closest('a')).toBeNull();
+    expect(within(container.querySelector<HTMLElement>('[data-label="footer-bottom"]')!).getByText('Frontend v1.0.11').closest('a')).toBeNull();
   });
 
   it('carries three columns of links to the pages of the explorer', () => {
@@ -84,12 +84,19 @@ describe('Footer', () => {
     expect(within(columnOf(container, 'Developers')).getByText('Verify contract').closest('a')?.getAttribute('href')).toBe('/contract-verification');
   });
 
-  it('closes with the product name and the year and nothing else', () => {
+  it('shortens a commit in the version line and preserves its title', async() => {
+    const hash = '1234567890abcdef1234567890abcdef12345678';
+    fetchMock.mockResponse(JSON.stringify({ backend_version: hash }), { headers: { 'Content-Type': 'application/json' } });
+    render(<Footer/>);
+    expect((await screen.findByText('Backend 1234567')).getAttribute('title')).toBe(hash);
+  });
+
+  it('closes with the product name and the year and versions', () => {
     const { container } = render(<Footer/>);
 
     const bottom = container.querySelector('[data-label="footer-bottom"]') as HTMLElement;
 
-    expect(within(bottom).getByText(`Paxeer X Network Block Explorer © ${ new Date().getFullYear() }`)).toBeTruthy();
+    expect(within(bottom).getByText(`Paxscan © ${ new Date().getFullYear() }`)).toBeTruthy();
     expect(screen.queryByText(/donat/i)).toBeNull();
   });
 });

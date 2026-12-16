@@ -11,6 +11,7 @@ function paletteRole(role: keyof typeof LIGHT) {
 }
 
 const DEFAULT_THEME_COLORS = {
+  accentFill: paletteRole('accentFill'),
   canvas: paletteRole('canvas'),
   surface: paletteRole('surface'),
   raised: paletteRole('raised'),
@@ -244,6 +245,38 @@ const DEFAULT_THEME_COLORS = {
   },
 };
 
+// Older network presets include a complete snapshot of the previous defaults.
+// Upgrade only those defaults, leaving partial themes and explicit custom colours alone.
+const previousDefaults: Record<string, string> = {
+  '#F7F8FA': '#FFFFFF', '#FFFFFF': '#F7F8FA', '#EDF0F5': '#FFFFFF', '#1D222D': '#171A21',
+  '#DFE4EC': 'rgba(16,18,24,0.08)', '#303645': 'rgba(255,255,255,0.08)',
+  '#59657A': '#667085', '#A1ABBE': '#8A94A6', '#87A8FF': '#4F7DFF',
+  '#EAF0FF': 'rgba(43,79,218,0.10)', '#1D2945': 'rgba(79,125,255,0.14)',
+  '#06663D': '#087645', '#E1F6EC': 'rgba(14,143,85,0.10)', '#113529': 'rgba(47,210,125,0.14)',
+  '#B32333': '#D1343B', '#FF838B': '#FF5C5C', '#FDE9EB': 'rgba(209,52,59,0.10)', '#3B1F29': 'rgba(255,92,92,0.14)',
+  '#824B00': '#945700', '#FFF2D9': 'rgba(180,106,0,0.10)', '#392C18': 'rgba(245,181,68,0.14)',
+};
+
+function upgradePreset(preset: Record<string, unknown>, defaults: Record<string, unknown>, role = ''): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(preset).map(([ key, value ]) => {
+    const current = defaults[key];
+    if (typeof current === 'string' && key === 'value') {
+      const oldHeader = current === LIGHT.headerBar ? 'rgba(255,255,255,0.85)' : 'rgba(11,12,16,0.85)';
+      const previous = role === 'headerBar' || role === 'topbar' ? oldHeader : previousDefaults[current];
+      return [ key, value === previous ? current : value ];
+    }
+    if (current && value && typeof current === 'object' && typeof value === 'object') {
+      return [ key, upgradePreset(value as Record<string, unknown>, current as Record<string, unknown>, role || key) ];
+    }
+    return [ key, value ];
+  }));
+}
+
+export function resolveTheme(overrides: Record<string, unknown>) {
+  const legacy = !overrides.accentFill && Object.keys(DEFAULT_THEME_COLORS).every(key => key === 'accentFill' || key in overrides);
+  return defaultsDeep({}, legacy ? upgradePreset(overrides, DEFAULT_THEME_COLORS) : overrides, DEFAULT_THEME_COLORS);
+}
+
 const colors = {
   // BASE COLORS
   green: {
@@ -460,7 +493,7 @@ const colors = {
   clusters: { value: '#DE6061' },
 
   // THEME COLORS
-  theme: defaultsDeep(config.UI.colorTheme.overrides, DEFAULT_THEME_COLORS),
+  theme: resolveTheme(config.UI.colorTheme.overrides),
 };
 
 export default colors;

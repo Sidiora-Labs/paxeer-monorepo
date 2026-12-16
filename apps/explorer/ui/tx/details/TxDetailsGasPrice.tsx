@@ -3,9 +3,9 @@ import React from 'react';
 import type { TokenInfo } from 'types/api/token';
 
 import config from 'configs/app';
+import { DetailRow } from 'ui/shared/scan';
 import GasPriceValue from 'ui/shared/value/GasPriceValue';
 import TokenValue from 'ui/shared/value/TokenValue';
-import * as DetailedInfo from 'ui/tx/ActivityDetails';
 
 interface Props {
   gasToken?: TokenInfo | null;
@@ -39,17 +39,10 @@ const TxDetailsGasPrice = ({ gasPrice, gasToken, isLoading }: Props) => {
   })();
 
   return (
-    <>
-      <DetailedInfo.ItemLabel
-        hint="Price per unit of gas specified by the sender. Higher gas prices can prioritize transaction inclusion during times of high usage"
-        isLoading={ isLoading }
-      >
-        Gas price
-      </DetailedInfo.ItemLabel>
-      <DetailedInfo.ItemValue multiRow>
-        { content }
-      </DetailedInfo.ItemValue>
-    </>
+    <DetailRow label="Gas price"
+      help="Price per unit of gas specified by the sender. Higher gas prices can prioritize transaction inclusion during times of high usage">
+      { content }
+    </DetailRow>
   );
 };
 

@@ -38,16 +38,18 @@ const TopBarCoinPrice = ({ symbol, price, change, isLoading, noWrap = false }: P
     >
       <Skeleton loading={ isLoading } minW={ 0 } maxW="100%">
         <chakra.span color="text.secondary">{ symbol } Price: </chakra.span>
-        <chakra.span data-price whiteSpace="nowrap" textStyle="number" color={ hasPrice ? 'accent' : 'text.muted' }>
+        <chakra.span data-price whiteSpace="nowrap" fontVariantNumeric="tabular-nums" color={ hasPrice ? 'accent' : 'text.muted' }>
           { hasPrice ? '$' + Number(price).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 }) : mdash }
         </chakra.span>
       </Skeleton>
       <Skeleton loading={ isLoading } minW={ 0 } maxW="100%">
         <chakra.span
+          _before={ hasChange ? { content: '"("' } : undefined }
+          _after={ hasChange ? { content: '")"' } : undefined }
           data-change
           data-trend={ changeTrend }
           aria-label={ `${ symbol } price change in 24 hours` }
-          textStyle="number"
+          fontVariantNumeric="tabular-nums"
           color={ changeColor }
         >
           { hasChange ? `${ change.toFixed(2) }%` : mdash }

@@ -6,6 +6,7 @@ import { Skeleton } from 'toolkit/chakra/skeleton';
 import AddressQrCode from 'ui/address/details/AddressQrCode';
 import TextAd from 'ui/shared/ad/TextAd';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
+import ChipsRow from 'ui/shared/scan/ChipsRow';
 
 type Props = {
   title: string;
@@ -28,81 +29,69 @@ const PageTitle = ({
 }: Props) => {
   return (
     <Flex className={ className } flexDir="column" rowGap={ 3 } mb={ 6 } minW={ 0 } maxW="100%" data-entity-header={ kind ? true : undefined }>
-      { kind && <Box textStyle="label" color="text.muted" data-entity-kind-label>{ kind.toUpperCase() }</Box> }
-      <Flex
-        flexDir="row"
-        flexWrap="wrap"
-        rowGap={ 3 }
-        columnGap={ 3 }
-        alignItems="center"
-      >
-        <Flex
-          maxW="100%"
-          minW={ 0 }
-          alignItems="center"
-          flexWrap="wrap"
-          columnGap={ 2 }
-          rowGap={ 2 }
-          data-title-row
-        >
+      <Flex align="center" wrap="wrap" gap={ 2 } minW={ 0 } pb="20px" borderBottomWidth="1px" borderColor="hairline">
+        <Flex data-title-row align="center" wrap="wrap" gap={ 2 } minW={ 0 } maxW="100%">
           { beforeTitle }
-          <Skeleton
-            loading={ isLoading }
-            flex={ isLoading && kind ? '1' : undefined }
-            minW={ 0 }
-            maxW="100%"
-          >
-            <Heading
-              level="1"
-              textStyle="h1"
-              whiteSpace={ isLoading && kind ? 'nowrap' : 'normal' }
-              overflow={ isLoading && kind ? 'hidden' : undefined }
-              overflowWrap="anywhere"
-            >
+          { kind && <Box fontSize="19px" fontWeight="bold" lineHeight="28px" color="text.muted" data-entity-kind-label>{ kind.toUpperCase() }</Box> }
+          <Skeleton loading={ isLoading } minW={ 0 } maxW="100%">
+            <Heading level="1" textStyle={ undefined } fontSize="19px" lineHeight="28px" fontWeight="bold" overflowWrap="anywhere">
               { title }
             </Heading>
           </Skeleton>
           { afterTitle && (
-            <Box minW={ 0 } maxW="100%" flexBasis={{ base: '100%', lg: 'auto' }} data-title-after>
+            <Box minW={ 0 } maxW="100%" fontSize={{ base: '13px', lg: '15px' }} overflowWrap="anywhere" data-title-after>
               { afterTitle }
             </Box>
           ) }
         </Flex>
-        { contentAfter }
-        { withTextAd && <TextAd order={{ base: -1, lg: 100 }} mb={{ base: 6, lg: 0 }} ml="auto" w={{ base: '100%', lg: 'auto' }}/> }
+        { identifier && (
+          <Flex
+            align="center"
+            wrap={ identifierContent ? 'wrap' : 'nowrap' }
+            gap={ 1 }
+            minW={ 0 }
+            maxW="100%"
+            fontSize={{ base: '13px', lg: '15px' }}
+            fontVariantNumeric="tabular-nums"
+            data-entity-identifier
+          >
+            { identifierContent ?? (
+              <>
+                <Box overflowWrap="anywhere" minW={ 0 }>{ identifier }</Box>
+                <CopyToClipboard text={ identifier } isLoading={ isLoading }/>
+                <AddressQrCode hash={ identifier } isLoading={ isLoading }/>
+              </>
+            ) }
+          </Flex>
+        ) }
+        { withTextAd && <TextAd order={{ base: -1, lg: 100 }} ml="auto" w={{ base: '100%', lg: 'auto' }}/> }
       </Flex>
-      { identifier && (
-        <Flex alignItems="center" flexWrap={ identifierContent ? 'wrap' : 'nowrap' } gap={ 2 } minW={ 0 } maxW="100%" fontFamily="mono" fontVariantNumeric="tabular-nums" data-entity-identifier>
-          { identifierContent ?? (
-            <>
-              <Box overflowWrap="anywhere" minW={ 0 }>{ identifier }</Box>
-              <CopyToClipboard text={ identifier } isLoading={ isLoading }/>
-              <AddressQrCode hash={ identifier } isLoading={ isLoading }/>
-            </>
+      { (tags || contentAfter || secondRow) && (
+        <ChipsRow actions={ contentAfter }>
+          { tags && (
+            <Flex gap={ 2 } wrap="wrap" align="center" data-entity-tags css={{ '& :is([data-scope="tag"], .chakra-badge)': { borderRadius: 'pill' } }}>
+              { tags }
+            </Flex>
           ) }
-        </Flex>
-      ) }
-      { tags && (
-        <Flex gap={ 2 } flexWrap="wrap" alignItems="center" data-entity-tags css={{ '& [data-scope="tag"]': { borderRadius: 'full' } }}>
-          { tags }
-        </Flex>
-      ) }
-      { secondRow && (
-        <Skeleton
-          loading={ isLoading }
-          alignItems="center"
-          minH={ 10 }
-          overflow={ isLoading ? 'hidden' : 'visible' }
-          display="flex"
-          flexWrap={{ base: 'wrap', lg: 'nowrap' }}
-          rowGap={ 2 }
-          minW={ 0 }
-          maxW="100%"
-          data-title-second-row
-          _empty={{ display: 'none' }}
-        >
-          { secondRow }
-        </Skeleton>
+          { secondRow && (
+            <Skeleton
+              loading={ isLoading }
+              alignItems="center"
+              minH={ 8 }
+              display="flex"
+              flexWrap="wrap"
+              gap={ 2 }
+              minW={ 0 }
+              maxW="100%"
+              fontSize={{ base: '13px', lg: '15px' }}
+              overflowWrap="anywhere"
+              data-title-second-row
+              _empty={{ display: 'none' }}
+            >
+              { secondRow }
+            </Skeleton>
+          ) }
+        </ChipsRow>
       ) }
     </Flex>
   );

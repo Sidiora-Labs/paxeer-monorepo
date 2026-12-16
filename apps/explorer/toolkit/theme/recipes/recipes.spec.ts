@@ -6,7 +6,7 @@ import sizes from '../foundations/sizes';
 import { BADGE_PILL_METRICS, recipe as badgeRecipe } from './badge.recipe';
 import { recipe as buttonRecipe } from './button.recipe';
 import type { PillMetrics } from './pillSizing';
-import { pillHeight, pillLineBox, pillPixels, pillSize, pillSpacing, productLineBox } from './pillSizing';
+import { pillHeight, pillLineBox, pillPixels, pillSpacing, productLineBox } from './pillSizing';
 import { recipe as statRecipe } from './stat.recipe';
 import { recipe as tableRecipe } from './table.recipe';
 import { recipe as tabsRecipe } from './tabs.recipe';
@@ -89,9 +89,9 @@ function tagSizeRoot(size: string): Declarations {
 
 describe('the pill and chip sizing', () => {
   it.each([
-    { size: 'sm', textStyle: 'xs', lineBox: 16, padding: 2, height: 20 },
-    { size: 'md', textStyle: 'sm', lineBox: 20, padding: 2, height: 24 },
-    { size: 'lg', textStyle: 'sm', lineBox: 20, padding: 4, height: 28 },
+    { size: 'sm', textStyle: 'xs', lineBox: 16, padding: 2, height: 22 },
+    { size: 'md', textStyle: 'sm', lineBox: 20, padding: 2, height: 26 },
+    { size: 'lg', textStyle: 'sm', lineBox: 20, padding: 4, height: 30 },
   ] as const)('keeps the $size badge at its independently specified metrics', ({ size, textStyle, lineBox, padding, height }) => {
     const metrics = BADGE_PILL_METRICS[size];
     const declarations = badgeSize(size);
@@ -99,11 +99,11 @@ describe('the pill and chip sizing', () => {
     expect(metrics.textStyle).toBe(textStyle);
     expect(pillLineBox(metrics.textStyle)).toBe(lineBox);
     expect(pillSpacing(metrics.paddingY)).toBe(padding);
-    expect(metrics.borderWidth ?? 0).toBe(0);
+    expect(metrics.borderWidth).toBe(1);
     expect(pillHeight(metrics)).toBe(height);
     expect(declarations.py).toBe(`${ padding }px`);
     expect(declarations.minH).toBe(`${ height }px`);
-    expect(height).toBe(lineBox + padding * 2);
+    expect(height).toBe(lineBox + padding * 2 + 2);
   });
 
   it.each([
@@ -228,40 +228,17 @@ describe('the pill and chip sizing', () => {
     expect(trigger.minH).toBe('var(--tabs-height)');
     expect(trigger.minW).toBe('auto');
     expect(trigger.whiteSpace).toBe('nowrap');
-    expect(trigger.borderWidth).toBe('var(--chakra-border-widths-1)');
+    expect(trigger.borderWidth).toBe('0');
   });
 
-  it.each([
-    { size: 'sm', height: 32 },
-    { size: 'md', height: 40 },
-  ] as const)('keeps the pill touch target at least as tall as the $size tab height', ({ size, height }) => {
-    const declarations = tabsRecipe.variants?.size[size] as unknown as Record<string, Declarations>;
-    const strip = String(declarations.root['--tabs-height']).replace('sizes.', '');
-    const touchTarget = pillPixels(sizes.touchTarget.value);
+  it.each([ 'sm', 'md' ] as const)('fits a line of text within each %s tab', (size) => {
+    const declarations = tabsRecipe.variants?.size[size];
+    const height = pillPixels(String(declarations?.root['--tabs-height']));
+    const padding = pillSpacing(String(declarations?.trigger.py));
 
-    expect(pillSize(strip)).toBe(height);
-    expect(touchTarget).toBe(44);
-    expect(touchTarget).toBeGreaterThanOrEqual(pillSize(strip));
-  });
-
-  it('keeps free tab sizing independent of a fixed desktop minimum', () => {
-    const trigger = (tabsRecipe.base as unknown as Record<string, Declarations>).trigger;
-
-    expect(tabsRecipe.variants?.size.free).toEqual({});
-    expect(trigger.minH).toBeUndefined();
+    expect(height).toBe(30);
+    expect(height).toBeGreaterThanOrEqual(pillLineBox('sm') + padding * 2);
     expect(pillPixels(sizes.touchTarget.value)).toBe(44);
-  });
-
-  it('runs the pill tab strip at a height that holds its line box, its padding and its border', () => {
-    const size = tabsRecipe.variants?.size.sm as unknown as Record<string, Declarations>;
-    const strip = String(size.root['--tabs-height']).replace('sizes.', '');
-    const padding = pillSpacing(String(size.trigger.py));
-
-    expect(size.trigger.textStyle).toBe('sm');
-    expect(pillLineBox('sm')).toBe(20);
-    expect(padding).toBe(4);
-    expect(pillSize(strip)).toBe(32);
-    expect(pillSize(strip)).toBeGreaterThanOrEqual(20 + 8 + 2);
-    expect(pillSize(strip)).toBeGreaterThanOrEqual(pillLineBox('sm') + padding * 2 + 2);
+    expect(tabsRecipe.variants?.size.free).toEqual({});
   });
 });

@@ -65,8 +65,8 @@ describe('TokenPageContent', () => {
   it('heads the page with its name and the TOKEN kind', async() => {
     const { container } = render(<TokenPageContent/>);
 
-    await waitFor(() => expect(container.querySelector('h1')?.textContent).toBe(`${ tokenInfo.name } (${ tokenInfo.symbol })`));
-    expect(container.querySelector('[data-entity-kind-label]')?.textContent).toBe('TOKEN');
+    await waitFor(() => expect(container.querySelector('[data-token-subject]')?.textContent).toBe(`${ tokenInfo.name } (${ tokenInfo.symbol })`));
+    expect(container.querySelector('h1')?.textContent).toBe('Token');
   });
 
   it('puts the Markets tiles below the tab strip', () => {
@@ -81,12 +81,31 @@ describe('TokenPageContent', () => {
     expect(tabList.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('opens on Markets and retains History, Holders and Metadata', () => {
+  it('opens on Markets and retains Transfers, Holders and Metadata', () => {
     const { container } = render(<TokenPageContent/>);
 
     const titles = tabTitles(container);
 
-    expect(titles).toEqual([ 'Markets', 'History', 'Holders', 'Metadata' ]);
+    expect(titles).toEqual([ 'Markets', 'Transfers', 'Holders', 'Contract', 'Metadata' ]);
+  });
+
+  it.each([ 'ERC-20', 'ERC-721', 'ERC-1155', 'ERC-404' ])('loads transfers by default for %s without market figures', async(type) => {
+    const token = { ...tokenInfo, type, exchange_rate: null, circulating_market_cap: null, volume_24h: null };
+    fetchMock.mockResponse(async(request) => {
+      const path = new URL(request.url).pathname;
+      return json(path.endsWith('/transfers') ? { items: [], next_page_params: null } : token);
+    });
+    const { container } = render(<TokenPageContent/>);
+    await waitFor(() => expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Transfers'));
+    expect(tabTitles(container).includes('Markets')).toBe(type === 'ERC-20');
+    expect(fetchMock.mock.calls.some(([ url ]) => String(url).endsWith('/transfers'))).toBe(true);
+  });
+
+  it('honors an explicit transfers tab even with market figures', async() => {
+    routerState.query = { hash: HASH, tab: 'token_transfers' };
+    const { container } = render(<TokenPageContent/>);
+    await waitFor(() => expect(fetchMock.mock.calls.some(([ url ]) => String(url).endsWith('/transfers'))).toBe(true));
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Transfers');
   });
 
   it('adds the contract tab once the address answered as a contract', async() => {

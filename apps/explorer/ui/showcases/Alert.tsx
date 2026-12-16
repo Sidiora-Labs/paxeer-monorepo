@@ -123,14 +123,14 @@ const AlertShowcase = () => {
           <Sample label="multiple lines, with title, inline=false">
             <Alert status="warning" title="Warning" inline={ false } maxWidth="calc(var(--chakra-spacing-1) * 125)" showIcon closable>
               <Box>
-                Participated in our recent Blockscout activities? Check your eligibility and claim your NFT Scout badges. More exciting things are coming soon!
+                Participated in our recent Paxscan activities? Check your eligibility and claim your NFT Scout badges. More exciting things are coming soon!
               </Box>
             </Alert>
           </Sample>
           <Sample label="multiple lines, no title">
             <Alert status="warning" maxWidth="calc(var(--chakra-spacing-1) * 125)">
               <Box>
-                Participated in our recent Blockscout activities? Check your eligibility and claim your NFT Scout badges. More exciting things are coming soon!
+                Participated in our recent Paxscan activities? Check your eligibility and claim your NFT Scout badges. More exciting things are coming soon!
               </Box>
             </Alert>
           </Sample>

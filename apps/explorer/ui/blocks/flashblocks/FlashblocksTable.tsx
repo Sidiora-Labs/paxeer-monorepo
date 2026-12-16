@@ -18,7 +18,7 @@ interface Props {
 const FlashblocksTable = ({ items, newItemsNum, showAlertError, onAlertLinkClick }: Props) => {
   return (
     <TableScrollArea label="Flashblocks">
-      <TableRoot aria-label="Flashblocks">
+      <TableRoot aria-label="Flashblocks" variant="scan">
         <TableHeaderSticky top={ 0 }>
           <TableRow>
             <TableColumnHeader width="50%">

@@ -1,17 +1,18 @@
-import { Grid } from '@chakra-ui/react';
 import { useQuery } from '@tanstack/react-query';
 import BigNumber from 'bignumber.js';
 import React from 'react';
 
 import dayjs from 'lib/date/dayjs';
 import { publicClient } from 'lib/web3/client';
-import FallbackRpcIcon from 'ui/shared/fallbacks/FallbackRpcIcon';
-import StatsWidget from 'ui/shared/stats/StatsWidget';
 import { GWEI } from 'ui/shared/value/utils';
 
 import { useHomeRpcDataContext } from './rpcDataContext';
 
-const StatsDegraded = () => {
+interface Props {
+  children: (figures: { blockTime?: number; gasPrice?: string; loading: boolean }) => React.ReactNode;
+}
+
+const StatsDegraded = ({ children }: Props) => {
   const { blocks, isLoading, enable } = useHomeRpcDataContext();
   const gasPriceQuery = useQuery({
     queryKey: [ 'RPC', 'gas-price' ],
@@ -31,27 +32,7 @@ const StatsDegraded = () => {
   });
   const averageBlockTime = durations.length > 0 ? durations.reduce((sum, duration) => sum + duration, 0) / durations.length : undefined;
   const gasPrice = gasPriceQuery.data != null ? `${ new BigNumber(gasPriceQuery.data.toString()).div(GWEI).toFormat() } Gwei` : undefined;
-  const items = [
-    { label: 'Total blocks', value: undefined },
-    { label: 'Average block time', value: averageBlockTime != null ? `${ averageBlockTime.toFixed(1) }s` : undefined },
-    { label: 'Total transactions', value: undefined },
-    { label: 'Wallet addresses', value: undefined },
-    { label: 'Gas price', value: gasPrice, isLoading: gasPriceQuery.isLoading },
-  ];
-
-  return (
-    <Grid data-label="home-stat-tiles" templateColumns={{ base: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(5, minmax(0, 1fr))' }} gap={ 4 }>
-      { items.map((item) => (
-        <StatsWidget
-          key={ item.label }
-          { ...item }
-          isFallback={ item.value === undefined }
-          isLoading={ isLoading || item.isLoading }
-          hint={ item.value !== undefined && !isLoading ? <FallbackRpcIcon/> : undefined }
-        />
-      )) }
-    </Grid>
-  );
+  return children({ blockTime: averageBlockTime, gasPrice, loading: isLoading || gasPriceQuery.isLoading });
 };
 
 export default React.memo(StatsDegraded);

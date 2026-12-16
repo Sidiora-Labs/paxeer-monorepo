@@ -15,7 +15,8 @@ const Container = ({ children, className, onSubmit }: Props) => {
       width="100%"
       minWidth={ 0 }
       m="0 auto"
-      bgColor="bg.primary"
+      bgColor="canvas"
+      containerType="inline-size"
     >
       { children }
     </Box>

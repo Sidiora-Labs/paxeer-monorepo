@@ -43,11 +43,11 @@ const AuthModalScreenSuccessEmail = ({ email, onConnectWallet, onClose, isAuth, 
     <Box>
       <Text>
         <chakra.span fontWeight="bold">{ email }</chakra.span>{ ' ' }
-        email has been successfully used to log in to your Blockscout account.
+        email has been successfully used to log in to your Paxscan account.
       </Text>
       { !profile?.address_hash && config.features.blockchainInteraction.isEnabled ? (
         <>
-          <Text mt={ 6 }>Add your web3 wallet to safely interact with smart contracts and dapps inside Blockscout.</Text>
+          <Text mt={ 6 }>Add your web3 wallet to safely interact with smart contracts and dapps inside Paxscan.</Text>
           <Button mt={ 6 } onClick={ handleConnectWalletClick }>Connect wallet</Button>
         </>
       ) : (

@@ -1,10 +1,12 @@
+import { Box } from '@chakra-ui/react';
 import React from 'react';
 
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
 import ContractVerificationForm from 'ui/contractVerification/ContractVerificationForm';
 import useFormConfigQuery from 'ui/contractVerification/useFormConfigQuery';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
-import PageTitle from 'ui/shared/Page/PageTitle';
+import IconSvg from 'ui/shared/IconSvg';
+import { DetailCard, TitleRow } from 'ui/shared/scan';
 
 const ContractVerification = () => {
   const configQuery = useFormConfigQuery(true);
@@ -25,8 +27,12 @@ const ContractVerification = () => {
 
   return (
     <>
-      <PageTitle title="Verify & publish contract"/>
-      { content }
+      <TitleRow icon={ <IconSvg name="contracts/verified" boxSize={ 6 }/> } kind="Verify & publish contract"/>
+      <Box mt={ 4 } maxW="720px">
+        <DetailCard>
+          { content }
+        </DetailCard>
+      </Box>
     </>
   );
 };

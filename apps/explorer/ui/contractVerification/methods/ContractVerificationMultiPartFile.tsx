@@ -8,15 +8,18 @@ import ContractVerificationFieldEvmVersion from '../fields/ContractVerificationF
 import ContractVerificationFieldLibraries from '../fields/ContractVerificationFieldLibraries';
 import ContractVerificationFieldOptimization from '../fields/ContractVerificationFieldOptimization';
 import ContractVerificationFieldSources from '../fields/ContractVerificationFieldSources';
+import VerificationHeading from '../VerificationHeading';
 
 const FILE_TYPES = [ '.sol' as const, '.yul' as const ];
 
 const ContractVerificationMultiPartFile = ({ config }: { config: SmartContractVerificationConfig }) => {
   return (
     <ContractVerificationMethod title="Contract verification via Solidity (multi-part files)">
+      <VerificationHeading>Compiler</VerificationHeading>
       <ContractVerificationFieldCompiler config={ config }/>
       <ContractVerificationFieldEvmVersion config={ config }/>
       <ContractVerificationFieldOptimization/>
+      <VerificationHeading>Sources</VerificationHeading>
       <ContractVerificationFieldSources
         fileTypes={ FILE_TYPES }
         multiple

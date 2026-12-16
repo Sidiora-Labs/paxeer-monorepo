@@ -10,29 +10,31 @@ import { ScanStatCard } from 'ui/shared/scan';
 
 import { formatCounterUnits, formatCounterValue } from './counterFormatting';
 import { explorerNumber } from './explorerCharts';
+import { formatCount } from './NetworkStatsHero';
 
 interface Counter {
   label: string;
   value: string | number | null | undefined;
   units?: string;
+  exact?: boolean;
 }
 
 function CounterGroup({ source, counters, isError, isPending }: {
   source: string;
   counters: Array<Counter>;
-  isError: boolean;
+  isError?: boolean;
   isPending: boolean;
 }) {
   return (
     <Box display="contents" data-stats-counter-source={ source }>
-      { isError ? <GridItem role="alert" colSpan={{ base: 1, sm: 2, lg: 4 }}><DataFetchAlert/></GridItem> : counters.map((counter) => {
+      { isError ? <GridItem role="alert" colSpan={{ base: 2, lg: 4 }}><DataFetchAlert/></GridItem> : counters.map((counter) => {
         const value = explorerNumber(counter.value);
         return (
           <ScanStatCard
             key={ counter.label }
             label={ counter.label }
             value={ value === undefined ? <chakra.span color="text.muted">—</chakra.span> :
-              `${ formatCounterValue(String(value)) }${ formatCounterUnits(counter.units) }` }
+              `${ counter.exact ? formatCount(String(counter.value)) : formatCounterValue(String(value)) }${ formatCounterUnits(counter.units) }` }
             isLoading={ isPending }
           />
         );
@@ -45,22 +47,26 @@ export default function ExplorerNumberWidgetsList() {
   const context = useMultichainContext();
   const currency = (context?.chain.app_config || config).chain.currency;
   const stats = useApiQuery('general:stats');
-  const transactions = useApiQuery('general:txs_stats');
+  const transactions = useApiQuery('general:txs_stats', { queryOptions: { retry: false } });
   const markets = useApiQuery('general:paxeer_x_feed_markets');
   const data = stats.data;
-  const txs = transactions.data;
-  const blockTime = explorerNumber(data?.average_block_time);
+  const txs = transactions.isError ? undefined : transactions.data;
+  const [ timedOut, setTimedOut ] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!transactions.isPending) {
+      setTimedOut(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setTimedOut(true), 30_000);
+    return () => window.clearTimeout(timer);
+  }, [ transactions.isPending ]);
 
   function fee(value: string | undefined): string | undefined {
     return explorerNumber(value) === undefined ? undefined : BigNumber(value!).shiftedBy(-currency.decimals).toFixed();
   }
 
   const networkCounters: Array<Counter> = [
-    { label: 'Total blocks', value: data?.total_blocks },
-    { label: 'Total addresses', value: data?.total_addresses },
-    { label: 'Total transactions', value: data?.total_transactions },
-    { label: 'Transactions today', value: data?.transactions_today },
-    { label: 'Average block time', value: blockTime === undefined ? undefined : blockTime / 1000, units: 's' },
     { label: 'Total gas used', value: data?.total_gas_used },
     { label: 'Gas used today', value: data?.gas_used_today },
     { label: 'Network utilisation', value: data?.network_utilization_percentage, units: '%' },
@@ -72,9 +78,11 @@ export default function ExplorerNumberWidgetsList() {
     { label: 'SID price', value: data?.secondary_coin_price, units: 'USD' },
     { label: 'SID market value', value: data?.secondary_coin_market_cap, units: 'USD' },
   ];
+  const waiting = transactions.isPending && !timedOut;
   const transactionCounters: Array<Counter> = [
-    { label: 'Transactions (24h)', value: txs?.transactions_count_24h },
-    { label: 'Total transactions (transaction statistics)', value: txs?.total_transactions_count },
+    !waiting && txs?.transactions_count_24h == null ?
+      { label: 'Transactions today', value: data?.transactions_today, exact: true } :
+      { label: 'Transactions (24h)', value: txs?.transactions_count_24h, exact: true },
     { label: 'Pending transactions', value: txs?.pending_transactions_count },
     { label: 'Total transaction fees (24h)', value: fee(txs?.transaction_fees_sum_24h), units: currency.symbol },
     { label: 'Average transaction fee (24h)', value: fee(txs?.transaction_fees_avg_24h), units: currency.symbol },
@@ -82,14 +90,20 @@ export default function ExplorerNumberWidgetsList() {
     { label: 'Total price updates', value: txs?.total_price_updates_count },
   ];
 
+  // Reserve the fallback total only when the hero cannot supply it.
+  if (!stats.isPending && !formatCount(data?.total_transactions)) {
+    transactionCounters.unshift({ label: 'Total transactions', value: txs?.total_transactions_count, exact: true });
+  }
+
   return (
     <Grid
       data-stats-number-widgets
-      gridTemplateColumns={{ base: 'repeat(1, minmax(0, 1fr))', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }}
+      css={{ '& [data-scan-stat] [data-label]': { lineClamp: { base: 3, lg: 2 } } }}
+      gridTemplateColumns={{ base: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }}
       gap={{ base: 2, lg: 3 }}
     >
       <CounterGroup source="stats" counters={ networkCounters } isError={ stats.isError } isPending={ stats.isPending }/>
-      <CounterGroup source="transactions" counters={ transactionCounters } isError={ transactions.isError } isPending={ transactions.isPending }/>
+      <CounterGroup source="transactions" counters={ transactionCounters } isPending={ waiting }/>
       <CounterGroup source="markets" counters={ [ { label: 'Price feed markets', value: markets.data?.items?.length } ] }
         isError={ markets.isError } isPending={ markets.isPending }/>
     </Grid>

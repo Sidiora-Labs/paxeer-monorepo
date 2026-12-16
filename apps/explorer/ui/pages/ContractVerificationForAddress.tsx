@@ -1,3 +1,4 @@
+import { Box } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
 import React from 'react';
 
@@ -12,7 +13,8 @@ import ContractVerificationForm from 'ui/contractVerification/ContractVerificati
 import useFormConfigQuery from 'ui/contractVerification/useFormConfigQuery';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
-import PageTitle from 'ui/shared/Page/PageTitle';
+import IconSvg from 'ui/shared/IconSvg';
+import { DetailCard, TitleRow } from 'ui/shared/scan';
 
 const ContractVerificationForAddress = () => {
   const router = useRouter();
@@ -67,18 +69,22 @@ const ContractVerificationForAddress = () => {
 
   return (
     <>
-      <PageTitle
-        title="New smart contract verification"
+      <TitleRow icon={ <IconSvg name="contracts/verified" boxSize={ 6 }/> }
+        kind="New smart contract verification"
+        subject={ (
+          <AddressEntity
+            address={{ hash, is_contract: true }}
+            noIcon
+            truncation="none"
+            css={{ '& [data-entity-content]': { whiteSpace: 'normal', overflowWrap: 'anywhere' } }}
+          />
+        ) }
       />
-      <AddressEntity
-        address={{ hash, is_contract: true }}
-        noLink
-        variant="subheading"
-        mb={ 12 }
-        w="min-content"
-        maxW="100%"
-      />
-      { content }
+      <Box mt={ 4 } maxW="720px">
+        <DetailCard>
+          { content }
+        </DetailCard>
+      </Box>
     </>
   );
 };

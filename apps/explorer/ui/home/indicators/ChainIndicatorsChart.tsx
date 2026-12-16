@@ -6,6 +6,7 @@ import { Hint } from 'toolkit/components/Hint/Hint';
 import { mdash } from 'toolkit/utils/htmlEntities';
 import IconSvg from 'ui/shared/IconSvg';
 
+import { homeLabel } from '../homeStyles';
 import ChainIndicatorChartContainer from './ChainIndicatorChartContainer';
 import type { UseFetchChartDataResult } from './useChartDataQuery';
 
@@ -16,9 +17,10 @@ interface Props {
   chartQuery: UseFetchChartDataResult;
   title: string;
   hint?: string;
+  compact?: boolean;
 }
 
-const ChainIndicatorsChart = ({ isLoading: isLoadingProp, value, valueDiff, chartQuery, title, hint }: Props) => {
+const ChainIndicatorsChart = ({ isLoading: isLoadingProp, value, valueDiff, chartQuery, title, hint, compact }: Props) => {
   const isLoading = isLoadingProp || chartQuery.isPending;
   const data = chartQuery.data;
 
@@ -56,7 +58,7 @@ const ChainIndicatorsChart = ({ isLoading: isLoadingProp, value, valueDiff, char
   if (chartQuery.isError) {
     return (
       <Flex flexDirection="column" gap={ 2 } color="text.muted" role="status">
-        <Text textStyle="label">{ title }</Text>
+        <Text { ...homeLabel }>{ title }</Text>
         <Text textStyle="statValue">—</Text>
         <Text textStyle="small">Network chart unavailable</Text>
       </Flex>
@@ -68,8 +70,7 @@ const ChainIndicatorsChart = ({ isLoading: isLoadingProp, value, valueDiff, char
       <Skeleton loading={ isLoading } display="flex" alignItems="center" w="fit-content" columnGap={ 1 }>
         <chakra.span
           data-title
-          textStyle="label"
-          color="text.muted"
+          { ...homeLabel }
         >
           { title }
         </chakra.span>
@@ -81,7 +82,8 @@ const ChainIndicatorsChart = ({ isLoading: isLoadingProp, value, valueDiff, char
           { valueDiffElement }
         </Flex>
       ) }
-      <Flex mt={ 2 } h={{ base: 'var(--chakra-spacing-40)', lg: 'calc(var(--chakra-spacing-40) + var(--chakra-spacing-10))' }} alignItems="flex-start" flexGrow={ 1 }>
+      <Flex mt={ 2 } h={ compact ? '106px' : { base: 'var(--chakra-spacing-40)', lg: 'calc(var(--chakra-spacing-40) + var(--chakra-spacing-10))' } }
+        alignItems="flex-start" flexGrow={ 1 }>
         <ChainIndicatorChartContainer data={ data } caption={ title } isError={ chartQuery.isError } isPending={ isLoading }/>
       </Flex>
     </Flex>

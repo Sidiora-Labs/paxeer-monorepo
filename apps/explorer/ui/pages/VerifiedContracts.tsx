@@ -1,20 +1,19 @@
-import { Box, createListCollection, HStack } from '@chakra-ui/react';
+import { createListCollection, Stack } from '@chakra-ui/react';
 import React from 'react';
 
 import config from 'configs/app';
-import ActionBar from 'ui/shared/ActionBar';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import Pagination from 'ui/shared/pagination/Pagination';
+import { FilterInput } from 'toolkit/components/filters/FilterInput';
+import useTablePage from 'ui/addresses/useTablePage';
+import TextAd from 'ui/shared/ad/TextAd';
+import DataFetchAlert from 'ui/shared/DataFetchAlert';
+import IconSvg from 'ui/shared/IconSvg';
+import { EmptyState, Footnote, TableCard, TitleRow } from 'ui/shared/scan';
 import Sort from 'ui/shared/sort/Sort';
 import useVerifiedContractsQuery from 'ui/verifiedContracts/useVerifiedContractsQuery';
 import { SORT_OPTIONS } from 'ui/verifiedContracts/utils';
 import VerifiedContractsCounters from 'ui/verifiedContracts/VerifiedContractsCounters';
 import VerifiedContractsFilter from 'ui/verifiedContracts/VerifiedContractsFilter';
-import VerifiedContractsList from 'ui/verifiedContracts/VerifiedContractsList';
 import VerifiedContractsTable from 'ui/verifiedContracts/VerifiedContractsTable';
-
-import PageDataListDisplay from './PageDataListDisplay';
-import { PageFilterInput } from './PageFilterInput';
 
 const sortCollection = createListCollection({
   items: SORT_OPTIONS,
@@ -33,11 +32,13 @@ const VerifiedContracts = () => {
   );
 
   const filterInput = (
-    <PageFilterInput
-      w={{ base: '100%', lg: 'var(--chakra-spacing-80)' }}
+    <FilterInput
+      w={{ base: 'min(300px, 76vw)', md: '350px' }}
+      name="search"
       size="sm"
       onChange={ onSearchTermChange }
-      placeholder="Search by contract name or address"
+      placeholder="Contract name or address"
+      inputProps={{ 'aria-label': 'Search by contract name or address' }}
       initialValue={ searchTerm }
     />
   );
@@ -45,63 +46,42 @@ const VerifiedContracts = () => {
   const sortButton = (
     <Sort
       name="verified_contracts_sorting"
-      defaultValue={ [ sort ] }
+      value={ [ sort ] }
+      hideFrom="md"
       collection={ sortCollection }
       onValueChange={ onSortChange }
       isLoading={ isPlaceholderData }
     />
   );
 
-  const actionBar = (
-    <>
-      <HStack gap={ 3 } mb={ 6 } display={{ base: 'flex', lg: 'none' }} flexWrap="wrap" minW={ 0 }>
-        { typeFilter }
-        { sortButton }
-        { filterInput }
-      </HStack>
-      <ActionBar w="100%" mx={ 0 } px={ 0 } mt={ -6 }>
-        <HStack gap={ 3 } display={{ base: 'none', lg: 'flex' }} flexWrap="wrap" minW={ 0 }>
-          { typeFilter }
-          { filterInput }
-        </HStack>
-        <Pagination ml="auto" { ...pagination } reserveSpace/>
-      </ActionBar>
-    </>
-  );
-
-  const content = data?.items ? (
-    <>
-      <Box hideFrom="lg">
-        <VerifiedContractsList data={ data.items } isLoading={ isPlaceholderData }/>
-      </Box>
-      <Box hideBelow="lg">
-        <VerifiedContractsTable data={ data.items } sort={ sort } setSorting={ onSortChange } isLoading={ isPlaceholderData }/>
-      </Box>
-    </>
-  ) : null;
+  const { items, summary, pageSize, pagination: pager } = useTablePage(data?.items, pagination, 'verified contracts',
+    [ type, sort, debouncedSearchTerm ].join('|'));
+  const filtered = Boolean(debouncedSearchTerm || type);
 
   return (
-    <Box>
-      <PageTitle
-        title={ config.meta.seo.enhancedDataEnabled ? `Verified ${ config.chain.name } contracts` : 'Verified contracts' }
-        withTextAd
+    <Stack gap={ 4 } minW={ 0 }>
+      <TitleRow
+        kind={ config.meta.seo.enhancedDataEnabled ? `Verified ${ config.chain.name } Contracts` : 'Verified Contracts' }
+        icon={ <IconSvg name="contracts/verified_many" boxSize={ 6 }/> }
       />
+      <TextAd/>
       <VerifiedContractsCounters/>
-      <PageDataListDisplay
-        isError={ isError }
-        itemsNum={ data?.items.length }
-        emptyText="There are no verified contracts."
-        hasActiveFilters={ Boolean(debouncedSearchTerm || type) }
-        emptyStateProps={{
-          term: 'contract',
-        }}
-        actionBar={ actionBar }
-        showActionBarIfEmpty
-        showActionBarIfError
+      <TableCard
+        summary={ isPlaceholderData ? 'Loading verified contracts…' : summary }
+        actions={ <>{ typeFilter }{ sortButton }{ filterInput }</> }
+        pagination={ pager }
+        pageSize={ pageSize }
       >
-        { content }
-      </PageDataListDisplay>
-    </Box>
+        { isError && <DataFetchAlert/> }
+        { !isError && items.length > 0 && (
+          <VerifiedContractsTable data={ items } sort={ sort } setSorting={ onSortChange } isLoading={ isPlaceholderData }/>
+        ) }
+        { !isError && !items.length && (
+          <EmptyState description={ filtered ? 'Try a different contract name, address or language.' : 'There are no verified contracts.' }/>
+        ) }
+      </TableCard>
+      <Footnote>Verified contracts have published source code that matches the deployed bytecode.</Footnote>
+    </Stack>
   );
 };
 

@@ -1,24 +1,24 @@
-import { Box, Text } from '@chakra-ui/react';
+import { Box, Flex } from '@chakra-ui/react';
 import React from 'react';
 
 import type { PaxeerXArchiveReceiptsResponse } from 'types/api/paxeerXArchive';
 
-import useIsMobile from 'lib/hooks/useIsMobile';
 import { PAXEER_X_RECEIPTS_ITEM } from 'stubs/paxeerXLists';
 import { generateListStub } from 'stubs/utils';
+import { Input } from 'toolkit/chakra/input';
 import PaxeerXReceiptsListItem from 'ui/paxeerX/receipts/PaxeerXReceiptsListItem';
 import PaxeerXReceiptsTable from 'ui/paxeerX/receipts/PaxeerXReceiptsTable';
-import ActionBar from 'ui/shared/ActionBar';
-import DataListDisplay from 'ui/shared/DataListDisplay';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import Pagination from 'ui/shared/pagination/Pagination';
+import TextAd from 'ui/shared/ad/TextAd';
+import DataFetchAlert from 'ui/shared/DataFetchAlert';
+import IconSvg from 'ui/shared/IconSvg';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { formatScanTableCount, ScanTableCard } from 'ui/shared/scan';
+import { EmptyState, Footnote, formatScanTableCount, TableCard, TitleRow } from 'ui/shared/scan';
 
 const ITEMS_NAME = 'kernel receipts';
 
 const PaxeerXReceipts = () => {
-  const isMobile = useIsMobile();
+  const [ filter, setFilter ] = React.useState('');
+  const handleFilter = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => setFilter(event.target.value), []);
 
   const { data, isError, isPlaceholderData, pagination } = useQueryWithPages<'general:paxeer_x_receipts'>({
     resourceName: 'general:paxeer_x_receipts',
@@ -36,10 +36,14 @@ const PaxeerXReceipts = () => {
     },
   });
 
-  const content = data?.items ? (
+  const search = filter.trim().toLowerCase();
+  const items = data?.items;
+  const filtered = items?.filter(item => [ item.id, item.account, item.transaction_hash, String(item.block_number ?? '') ]
+    .some(value => value?.toLowerCase().includes(search)));
+  const content = filtered?.length ? (
     <>
       <Box hideFrom="lg">
-        { data.items.map((item, index) => (
+        { filtered.map((item, index) => (
           <PaxeerXReceiptsListItem
             key={ item.id + (isPlaceholderData ? String(index) : '') }
             item={ item }
@@ -48,56 +52,43 @@ const PaxeerXReceipts = () => {
         )) }
       </Box>
       <Box hideBelow="lg">
-        <PaxeerXReceiptsTable items={ data.items } top={ 0 } isLoading={ isPlaceholderData }/>
+        <PaxeerXReceiptsTable items={ filtered } top={ 0 } isLoading={ isPlaceholderData }/>
       </Box>
     </>
   ) : null;
 
-  const actionBar = isMobile && pagination.isVisible ? (
-    <ActionBar w="100%" mx={ 0 } px={ 0 } mt={ -6 }>
-      <Pagination ml="auto" { ...pagination }/>
-    </ActionBar>
-  ) : null;
-
-  const paginationNode = !isMobile && pagination.isVisible ? <Pagination { ...pagination }/> : null;
-
-  const items = data?.items;
-
   const countLine = (() => {
+    if (search) return `${ filtered?.length ?? 0 } matching receipts on this page`;
     if (!items || items.length === 0) {
       return 'Kernel receipts';
     }
 
     if (pagination.hasNextPage || pagination.page > 1) {
-      return formatScanTableCount({ kind: 'more_than', value: pagination.page * items.length, itemsName: ITEMS_NAME });
+      return `${ items.length } kernel receipts on this page`;
     }
 
     return formatScanTableCount({ kind: 'total', value: items.length, itemsName: ITEMS_NAME });
   })();
 
   return (
-    <>
-      <PageTitle title="Kernel receipts (archive)" withTextAd/>
-      <Text data-archive-notice mb={ 6 } color="text.secondary">
-        This is a frozen archive of kernel receipts.
-      </Text>
-      <DataListDisplay
-        isError={ isError }
-        itemsNum={ data?.items.length }
-        emptyText="There are no kernel receipts."
-        actionBar={ actionBar }
-      >
-        { content && (
-          <ScanTableCard
-            title={ countLine }
-            note={ `Showing page ${ pagination.page } of the receipts the node returns, newest first` }
-            pagination={ paginationNode }
-          >
-            { content }
-          </ScanTableCard>
+    <Flex direction="column" gap={ 4 }>
+      <TitleRow kind="Kernel receipts (archive)" icon={ <IconSvg name="docs" color="accent" boxSize={ 7 }/> }/>
+      <TextAd/>
+      <TableCard
+        summary={ countLine }
+        note={ `Showing page ${ pagination.page } of the receipts the node returns, newest first` }
+        pagination={ pagination.isVisible ? pagination : undefined }
+        actions={ (
+          <Input aria-label="Filter receipts on this page" placeholder="Filter this page" type="search"
+            value={ filter } onChange={ handleFilter } w="200px" size="sm"/>
         ) }
-      </DataListDisplay>
-    </>
+      >
+        { isError ? <DataFetchAlert/> : content ?? (
+          <EmptyState description={ search ? 'Try another receipt, account, transaction or block.' : 'There are no kernel receipts.' }/>
+        ) }
+      </TableCard>
+      <Footnote><span data-archive-notice>This is a frozen archive of kernel receipts.</span></Footnote>
+    </Flex>
   );
 };
 

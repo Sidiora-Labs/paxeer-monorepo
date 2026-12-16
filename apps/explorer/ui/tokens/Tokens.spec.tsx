@@ -8,7 +8,7 @@ import * as tokenMock from 'mocks/tokens/tokenInfo';
 import { render } from 'ui/shared/layout/testWrapper';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { waitFor } from 'vitest/lib';
+import { fireEvent, waitFor } from 'vitest/lib';
 
 vi.mock('next/router', async() => (await import('ui/shared/layout/testWrapper')).nextRouterModule());
 
@@ -24,27 +24,20 @@ const items = [ tokenMock.tokenInfo, tokenMock.tokenInfoERC20b, scamToken ];
 
 const responseInit = { headers: { 'Content-Type': 'application/json' } };
 
-interface HarnessProps {
-  rowsCount?: number;
-}
-
-const Harness = ({ rowsCount }: HarnessProps) => {
+const Harness = () => {
   const query = useQueryWithPages({ resourceName: 'general:tokens' });
 
   return (
     <Tokens
       query={ query }
       hasActiveFilters={ false }
-      rowsCount={ rowsCount }
       actions={ <div data-test-actions>actions</div> }
-      pagination={ <div data-test-pagination>pagination</div> }
-      showRows={ <div data-test-show-rows>show rows</div> }
     />
   );
 };
 
-const renderList = async(props?: HarnessProps) => {
-  const result = render(<Harness rowsCount={ props?.rowsCount }/>);
+const renderList = async() => {
+  const result = render(<Harness/>);
 
   await waitFor(() => expect(result.container.querySelectorAll('[data-token-row]').length).toBeGreaterThan(0));
 
@@ -61,18 +54,10 @@ describe('Tokens', () => {
     const changedItems = [ items[0], { ...items[1], price_change_percentage_24h: 0 } ];
     fetchMock.resetMocks();
     fetchMock.mockResponse(JSON.stringify({ items: changedItems, next_page_params: null }), responseInit);
-    const { container, rerender } = await renderList({ rowsCount: 1 });
+    const { container } = await renderList();
 
-    await waitFor(() => expect(container.querySelector('[data-list-page] [data-title]')?.textContent)
-      .toBe('A total of 2 token contracts found'));
-    expect(container.querySelector('[data-market-field="change"]')).toBeNull();
-    expect(container.querySelector('[data-token-field="Change 24h"]')).toBeNull();
-
-    rerender(<Harness rowsCount={ 2 }/>);
-    expect(Array.from(container.querySelectorAll('[data-market-field="change"]')).map((cell) => cell.textContent))
-      .toEqual([ '—', '0.00%' ]);
-    expect(Array.from(container.querySelectorAll('[data-token-field="Change 24h"]')).map((row) => row.textContent))
-      .toEqual([ 'Change 24h—', 'Change 24h0.00%' ]);
+    expect(container.querySelectorAll('[data-token-price] [data-market-field="change"]')).toHaveLength(1);
+    expect(container.querySelector('[data-market-field="change"]')?.textContent).toBe('0.00%');
   });
 
   it('counts the token contracts found in the card header', async() => {
@@ -103,17 +88,24 @@ describe('Tokens', () => {
   });
 
   it('puts the actions and the pagination in the header and the row selector in the footer', async() => {
+    fetchMock.resetMocks();
+    fetchMock.mockResponse(JSON.stringify({ items, next_page_params: { items_count: 3 } }), responseInit);
     const { container } = await renderList();
 
     expect(container.querySelector('[data-list-page] [data-actions] [data-test-actions]')).not.toBeNull();
-    expect(container.querySelector('[data-list-page] [data-actions] [data-test-pagination]')).not.toBeNull();
-    expect(container.querySelector('[data-list-page] [data-footer-rows] [data-test-show-rows]')).not.toBeNull();
-    expect(container.querySelector('[data-list-page] [data-footer-pagination] [data-test-pagination]')).not.toBeNull();
+    expect(container.querySelector('[data-list-page] [data-actions] [data-scan-pagination]')).not.toBeNull();
+    expect(container.querySelector('[data-list-page] [data-footer-rows] [data-scan-show-rows]')).not.toBeNull();
+    expect(container.querySelector('[data-list-page] [data-footer-pagination] [data-scan-pagination]')).not.toBeNull();
   });
 
-  it('shows only as many rows as the row selector asks for', async() => {
-    const { container } = await renderList({ rowsCount: 2 });
-
-    expect(container.querySelectorAll('[data-token-row]')).toHaveLength(2);
+  it('keeps a second local page reachable when the page size shrinks', async() => {
+    const many = Array.from({ length: 26 }, (_, index) => ({ ...items[0], address_hash: '0x' + String(index).padStart(40, '0') }));
+    fetchMock.resetMocks();
+    fetchMock.mockResponse(JSON.stringify({ items: many, next_page_params: null }), responseInit);
+    const { container } = await renderList();
+    fireEvent.change(container.querySelector('[data-scan-show-rows] select')!, { target: { value: '25' } });
+    await waitFor(() => expect(container.querySelectorAll('[data-token-row]')).toHaveLength(25));
+    fireEvent.click(container.querySelector('[data-header-pagination] [data-control="next"]')!);
+    await waitFor(() => expect(container.querySelector('[data-token-rank]')?.textContent).toBe('26'));
   });
 });

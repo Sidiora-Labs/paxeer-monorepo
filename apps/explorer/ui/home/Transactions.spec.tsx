@@ -45,7 +45,7 @@ describe('Transactions', () => {
     await screen.findByRole('link', { name: 'View all transactions' });
 
     expect(container.querySelectorAll('[data-scan-table-card]')).toHaveLength(1);
-    expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent).toBe('Latest transactions');
+    expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent).toBe('Latest Transactions');
   });
 
   it('holds the transaction rows inside that section', async() => {

@@ -1,5 +1,5 @@
 import type { BoxProps } from '@chakra-ui/react';
-import { Box } from '@chakra-ui/react';
+import { Box, Flex } from '@chakra-ui/react';
 import BigNumber from 'bignumber.js';
 import React from 'react';
 
@@ -13,6 +13,7 @@ import getStatsLabelFromTitle from 'lib/stats/getStatsLabelFromTitle';
 import { HOMEPAGE_STATS } from 'stubs/stats';
 import { TXS_STATS, TXS_STATS_MICROSERVICE } from 'stubs/tx';
 import { Link } from 'toolkit/chakra/link';
+import { Skeleton } from 'toolkit/chakra/skeleton';
 import { thinsp } from 'toolkit/utils/htmlEntities';
 import type { ScanStatDelta } from 'ui/shared/scan';
 import { ScanStatCard } from 'ui/shared/scan';
@@ -113,12 +114,12 @@ const TxsStats = (props: Props) => {
 
   // in microservice data, fee values are already divided by 10^decimals
   const txFeeSum24h = isStatsFeatureEnabled ?
-    Number(txsStatsQuery.data?.transactions_fee_24h?.value) :
-    Number(txsStatsApiQuery.data?.transaction_fees_sum_24h) / (10 ** chainConfig.chain.currency.decimals);
+    Number(txsStatsQuery.data?.transactions_fee_24h?.value ?? NaN) :
+    Number(txsStatsApiQuery.data?.transaction_fees_sum_24h ?? NaN) / (10 ** chainConfig.chain.currency.decimals);
 
   const avgFee = isStatsFeatureEnabled ? txsStatsQuery.data?.average_transactions_fee_24h?.value : txsStatsApiQuery.data?.transaction_fees_avg_24h;
 
-  const txFeeAvg = avgFee ? calculateUsdValue({
+  const txFeeAvg = avgFee != null ? calculateUsdValue({
     amount: avgFee,
     exchangeRate: statsQuery.data?.coin_price,
     // in microservice data, fee values are already divided by 10^decimals
@@ -137,7 +138,7 @@ const TxsStats = (props: Props) => {
     undefined;
 
   const items = [
-    txCount24h ? {
+    txCount24h != null ? {
       label: `${ txsStatsQuery.data?.transactions_24h?.title ?
         getStatsLabelFromTitle(txsStatsQuery.data.transactions_24h.title) :
         'Transactions' } (24h)`,
@@ -146,46 +147,7 @@ const TxsStats = (props: Props) => {
       hint: 'The last day\'s transactions as a share of every transaction the chain has recorded',
       href: chartRoute('newTxns'),
     } : null,
-    {
-      label: 'Total transactions',
-      value: formatTransactionCount(totalTransactions),
-      delta: undefined,
-      hint: undefined,
-      href: undefined,
-    },
-    {
-      label: 'Price updates (24h)',
-      value: formatTransactionCount(txsStatsApiQuery.data.price_updates_count_24h),
-      delta: undefined,
-      hint: undefined,
-      href: undefined,
-    },
-    {
-      label: 'Total price updates',
-      value: formatTransactionCount(txsStatsApiQuery.data.total_price_updates_count),
-      delta: undefined,
-      hint: undefined,
-      href: undefined,
-    },
-    operationalTxns24hArbitrum ? {
-      label: `${ txsStatsQuery.data?.operational_transactions_24h?.title ?
-        getStatsLabelFromTitle(txsStatsQuery.data.operational_transactions_24h.title) :
-        'Daily op txns' } (24h)`,
-      value: Number(operationalTxns24hArbitrum).toLocaleString(),
-      delta: undefined,
-      hint: undefined,
-      href: undefined,
-    } : null,
-    operationalTxns24hOptimistic ? {
-      label: `${ txsStatsQuery.data?.op_stack_operational_transactions_24h?.title ?
-        getStatsLabelFromTitle(txsStatsQuery.data.op_stack_operational_transactions_24h.title) :
-        'Daily op txns' } (24h)`,
-      value: Number(operationalTxns24hOptimistic).toLocaleString(),
-      delta: undefined,
-      hint: undefined,
-      href: undefined,
-    } : null,
-    pendingTxns ? {
+    pendingTxns != null ? {
       label: `${ txsStatsQuery.data?.pending_transactions_30m?.title ?
         getStatsLabelFromTitle(txsStatsQuery.data.pending_transactions_30m.title) :
         'Pending transactions' } (last ${ pendingPeriod })`,
@@ -214,41 +176,79 @@ const TxsStats = (props: Props) => {
     } : null,
   ].filter(item => item !== null);
 
-  if (items.length === 0) {
-    return null;
-  }
+  const counters = [
+    {
+      label: 'Total transactions',
+      value: formatTransactionCount(totalTransactions),
+    },
+    {
+      label: 'Price updates (24h)',
+      value: formatTransactionCount(txsStatsApiQuery.data.price_updates_count_24h),
+    },
+    {
+      label: 'Total price updates',
+      value: formatTransactionCount(txsStatsApiQuery.data.total_price_updates_count),
+    },
+    operationalTxns24hArbitrum ? {
+      label: `${ txsStatsQuery.data?.operational_transactions_24h?.title ?
+        getStatsLabelFromTitle(txsStatsQuery.data.operational_transactions_24h.title) :
+        'Daily op txns' } (24h)`,
+      value: Number(operationalTxns24hArbitrum).toLocaleString(),
+    } : null,
+    operationalTxns24hOptimistic ? {
+      label: `${ txsStatsQuery.data?.op_stack_operational_transactions_24h?.title ?
+        getStatsLabelFromTitle(txsStatsQuery.data.op_stack_operational_transactions_24h.title) :
+        'Daily op txns' } (24h)`,
+      value: Number(operationalTxns24hOptimistic).toLocaleString(),
+    } : null,
+  ].filter(item => item !== null);
 
   return (
-    <Box
-      display="grid"
-      gridTemplateColumns={{
-        base: 'minmax(0, 1fr)',
-        md: 'repeat(2, minmax(0, 1fr))',
-        lg: `repeat(${ getTransactionStatsColumns(items.length) }, minmax(0, 1fr))`,
-      }}
-      rowGap={ 3 }
-      columnGap={ 3 }
-      mb={ 6 }
-      data-scan-stat-row
-      { ...props }
-    >
-      { items.map((item) => {
-        const card = (
-          <ScanStatCard
-            label={ item.label }
-            value={ item.value }
-            delta={ item.delta }
-            hint={ item.hint }
-            isLoading={ isLoading }
-          />
-        );
+    <Box { ...props }>
+      <Box
+        css={{
+          '& [data-scan-stat]': { minH: '82px', p: 4, bg: 'bg.surface', borderRadius: '12px', boxShadow: 'card', borderWidth: '1px', gap: 1 },
+          '& [data-label]': { textTransform: 'uppercase', fontSize: '12px', color: 'text.muted' },
+          '& [data-value]': { fontSize: '18px', lineHeight: '24px' },
+        }}
+        display="grid"
+        gridTemplateColumns={{
+          base: 'minmax(0, 1fr)',
+          md: 'repeat(2, minmax(0, 1fr))',
+          lg: `repeat(${ getTransactionStatsColumns(items.length || 1) }, minmax(0, 1fr))`,
+        }}
+        rowGap={ 3 }
+        columnGap={ 3 }
 
-        return item.href && !isLoading ? (
-          <Link key={ item.label } href={ route(item.href) } variant="plain" display="block">{ card }</Link>
-        ) : (
-          <React.Fragment key={ item.label }>{ card }</React.Fragment>
-        );
-      }) }
+        data-scan-stat-row
+
+      >
+        { items.map((item) => {
+          const card = (
+            <ScanStatCard
+              label={ item.label }
+              value={ item.value }
+              delta={ item.delta }
+              hint={ item.hint }
+              isLoading={ isLoading }
+            />
+          );
+
+          return item.href && !isLoading ? (
+            <Link key={ item.label } href={ route(item.href) } variant="plain" display="block">{ card }</Link>
+          ) : (
+            <React.Fragment key={ item.label }>{ card }</React.Fragment>
+          );
+        }) }
+      </Box>
+      <Flex gap={ 4 } rowGap={ 1 } wrap="wrap" mt={ 3 } color="text.muted" fontSize="12.5px">
+        { counters.map(({ label, value }) => (
+          <Flex key={ label } data-scan-stat={ label } gap={ 1 }>
+            { label }:
+            <Skeleton loading={ isLoading } data-value color="text.primary">{ value }</Skeleton>
+          </Flex>
+        )) }
+      </Flex>
     </Box>
   );
 };

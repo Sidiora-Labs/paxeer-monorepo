@@ -1,4 +1,4 @@
-import { Box, Text } from '@chakra-ui/react';
+import { Box, Flex, Text } from '@chakra-ui/react';
 import React from 'react';
 
 import type { Log } from 'types/api/log';
@@ -6,13 +6,13 @@ import type { Log } from 'types/api/log';
 import { LOG } from 'stubs/log';
 import { generateListStub } from 'stubs/utils';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
-import LogItem from 'ui/shared/logs/LogItem';
-import Pagination from 'ui/shared/pagination/Pagination';
+import { LogVerificationGroup } from 'ui/shared/logs/LogVerification';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { formatScanTableCount, ScanTableCard } from 'ui/shared/scan';
+import { formatScanTableCount, ScanPagination, EmptyState } from 'ui/shared/scan';
 import TxPendingAlert from 'ui/tx/TxPendingAlert';
 import TxSocketAlert from 'ui/tx/TxSocketAlert';
 
+import TxLogCard from './TxLogCard';
 import type { TxQuery } from './useTxQuery';
 
 interface Props {
@@ -49,31 +49,31 @@ const TxLogs = ({ txQuery, logsFilter }: Props) => {
   }
 
   if (!items.length) {
-    return <Text as="span">There are no logs for this transaction.</Text>;
+    return <EmptyState description={ <span>There are no logs for this transaction.</span> }/>;
   }
 
   return (
-    <ScanTableCard
-      title="Transaction receipt event logs"
-      note={ formatScanTableCount({
-        kind: pagination.isVisible ? 'more_than' : 'total',
-        value: items.length,
-        itemsName: items.length === 1 ? 'log' : 'logs',
-      }) }
-      pagination={ pagination.isVisible ? <Pagination { ...pagination }/> : null }
-    >
-      <Box px={ 4 } pb={ 2 }>
+    <Flex direction="column" gap={ 3 } data-receipt-logs>
+      <Flex align="center" justify="space-between" gap={ 2 } wrap="wrap">
+        <Box>
+          <Text data-title>Transaction receipt event logs</Text>
+          <Text color="text.muted" fontSize="12.5px" data-note>
+            { formatScanTableCount({
+              kind: pagination.isVisible ? 'more_than' : 'total',
+              value: items.length,
+              itemsName: items.length === 1 ? 'log' : 'logs',
+            }) }
+          </Text>
+        </Box>
+        <ScanPagination { ...pagination }/>
+      </Flex>
+      <LogVerificationGroup logs={ items }>
         { items.map((item, index) => (
-          <LogItem
-            key={ index }
-            { ...item }
-            type="transaction"
-            isLoading={ isPlaceholderData }
-            defaultDataType={ txQuery.data?.zilliqa?.is_scilla ? 'UTF-8' : undefined }
-          />
+          <TxLogCard key={ index } log={ item } isLoading={ isPlaceholderData } isScilla={ txQuery.data?.zilliqa?.is_scilla }/>
         )) }
-      </Box>
-    </ScanTableCard>
+      </LogVerificationGroup>
+      <ScanPagination { ...pagination } ml="auto"/>
+    </Flex>
   );
 };
 

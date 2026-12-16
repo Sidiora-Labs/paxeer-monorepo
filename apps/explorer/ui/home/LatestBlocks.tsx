@@ -6,10 +6,8 @@ import React from 'react';
 import type { SocketMessage } from 'lib/socket/types';
 import type { Block } from 'types/api/block';
 
-import config from 'configs/app';
 import useApiQuery, { getResourceKey } from 'lib/api/useApiQuery';
 import dayjs from 'lib/date/dayjs';
-import useIsMobile from 'lib/hooks/useIsMobile';
 import getNetworkUtilizationParams from 'lib/networks/getNetworkUtilizationParams';
 import useSocketBuffer from 'lib/socket/useSocketBuffer';
 import useSocketChannel from 'lib/socket/useSocketChannel';
@@ -17,7 +15,6 @@ import useSocketMessage from 'lib/socket/useSocketMessage';
 import { BLOCK } from 'stubs/block';
 import { HOMEPAGE_STATS } from 'stubs/stats';
 import { Skeleton } from 'toolkit/chakra/skeleton';
-import { TableBody } from 'toolkit/chakra/table';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import { nbsp } from 'toolkit/utils/htmlEntities';
 import { getNetworkUtilizationColor } from 'ui/blocks/networkUtilizationColors';
@@ -25,11 +22,11 @@ import FallbackRpcIcon from 'ui/shared/fallbacks/FallbackRpcIcon';
 
 import LatestBlocksDegraded from './fallbacks/LatestBlocksDegraded';
 import { useHomeRpcDataContext } from './fallbacks/rpcDataContext';
-import HomeTable from './HomeTable';
+import { HomeEmpty } from './HomeRow';
 import HomeTableSection from './HomeTableSection';
 import LatestBlocksItem from './LatestBlocksItem';
 
-const BLOCKS_MAX_COUNT_DESKTOP = 6;
+const blocksMaxCount = 6;
 
 function getBlockDurations(blocks: Array<Block>): Array<number | undefined> {
   return blocks.map((block, index) => {
@@ -46,15 +43,6 @@ function getBlockDurations(blocks: Array<Block>): Array<number | undefined> {
 }
 
 const LatestBlocks = () => {
-  const isMobile = useIsMobile();
-  let blocksMaxCount: number;
-  if (!isMobile) {
-    blocksMaxCount = BLOCKS_MAX_COUNT_DESKTOP;
-  } else if (config.features.rollup.isEnabled || config.UI.views.block.hiddenFields?.total_reward) {
-    blocksMaxCount = 4;
-  } else {
-    blocksMaxCount = 2;
-  }
   const { data, isPlaceholderData, isError } = useApiQuery('general:homepage_blocks', {
     queryOptions: {
       placeholderData: Array(blocksMaxCount).fill(BLOCK),
@@ -102,9 +90,9 @@ const LatestBlocks = () => {
         return prevData;
       }
 
-      return nextData.sort((b1, b2) => b2.height - b1.height).slice(0, blocksMaxCount);
+      return nextData.sort((b1, b2) => b2.height - b1.height).slice(0, blocksMaxCount + 1);
     });
-  }, [ queryClient, blocksMaxCount ]);
+  }, [ queryClient ]);
 
   const { push: pushBlock, hoverProps } = useSocketBuffer<Block>({
     onFlush: handleFlush,
@@ -125,8 +113,8 @@ const LatestBlocks = () => {
     handler: handleNewBlockMessage,
   });
 
-  const dataToShow = React.useMemo(() => data?.slice(0, blocksMaxCount) ?? [], [ data, blocksMaxCount ]);
-  const durations = React.useMemo(() => isPlaceholderData ? [] : getBlockDurations(dataToShow), [ dataToShow, isPlaceholderData ]);
+  const dataToShow = React.useMemo(() => data?.slice(0, blocksMaxCount) ?? [], [ data ]);
+  const durations = React.useMemo(() => isPlaceholderData ? [] : getBlockDurations(data?.slice(0, blocksMaxCount + 1) ?? []), [ data, isPlaceholderData ]);
 
   const utilization = statsQueryResult.data?.network_utilization_percentage;
   const networkUtilization = typeof utilization === 'number' ? getNetworkUtilizationParams(utilization) : undefined;
@@ -156,53 +144,30 @@ const LatestBlocks = () => {
 
   const content = (() => {
     if (isError) {
-      return <Box px={{ base: 3, lg: 4 }} py={ 3 }><LatestBlocksDegraded maxNum={ blocksMaxCount }/></Box>;
+      return <LatestBlocksDegraded maxNum={ blocksMaxCount }/>;
     }
 
-    if (dataToShow.length > 0) {
-      return (
-        <Box data-label="latest-blocks-rows" { ...hoverProps }>
-          { isMobile ? (
-            <Box>
-              { dataToShow.map((block, index) => (
-                <LatestBlocksItem
-                  key={ String(block.height) + (isPlaceholderData ? String(index) : '') }
-                  block={ block }
-                  duration={ durations[index] }
-                  isLoading={ isPlaceholderData }
-                />
-              )) }
-            </Box>
-          ) : (
-            <Box>
-              <HomeTable
-                label="Latest blocks"
-                columns={ [ { label: 'Block', width: '28%' }, { label: 'Hash / Transactions' }, { label: 'Reward', numeric: true, width: '25%' } ] }
-              >
-                <TableBody data-label="latest-blocks-table-rows">
-                  { dataToShow.map((block, index) => (
-                    <LatestBlocksItem
-                      key={ String(block.height) + (isPlaceholderData ? String(index) : '') }
-                      block={ block }
-                      duration={ durations[index] }
-                      isLoading={ isPlaceholderData }
-                      view="table"
-                    />
-                  )) }
-                </TableBody>
-              </HomeTable>
-            </Box>
-          ) }
-        </Box>
-      );
+    if (!dataToShow.length) {
+      return <HomeEmpty>No latest blocks found.</HomeEmpty>;
     }
 
-    return <Box px={{ base: 3, lg: 4 }} py={ 3 } textStyle="body">No latest blocks found.</Box>;
+    return (
+      <Box data-label="latest-blocks-rows" { ...hoverProps }>
+        { dataToShow.map((block, index) => (
+          <LatestBlocksItem
+            key={ String(block.height) + (isPlaceholderData ? String(index) : '') }
+            block={ block }
+            duration={ durations[index] }
+            isLoading={ isPlaceholderData }
+          />
+        )) }
+      </Box>
+    );
   })();
 
   return (
     <HomeTableSection
-      title="Latest blocks"
+      title="Latest Blocks"
       href={{ pathname: '/blocks' }}
       note={ note }
       actions={ isRpcData ? <FallbackRpcIcon/> : undefined }

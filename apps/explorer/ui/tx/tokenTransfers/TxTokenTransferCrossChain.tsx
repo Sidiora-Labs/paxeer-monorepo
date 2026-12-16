@@ -1,9 +1,6 @@
-import { Box } from '@chakra-ui/react';
 import React from 'react';
 
-import TokenTransfersCrossChainListItem from 'ui/crossChain/transfers/TokenTransfersCrossChainListItem';
 import TokenTransfersCrossChainTable from 'ui/crossChain/transfers/TokenTransfersCrossChainTable';
-import { getItemKey } from 'ui/crossChain/transfers/utils';
 import DataListDisplay from 'ui/shared/DataListDisplay';
 import type { QueryWithPagesResult } from 'ui/shared/pagination/useQueryWithPages';
 
@@ -18,24 +15,11 @@ interface Props {
 
 const TxTokenTransferCrossChain = ({ txQuery, crossChainQuery, isLoading, tableTop }: Props) => {
   const content = crossChainQuery.data?.items ? (
-    <>
-      <Box hideFrom="lg">
-        { crossChainQuery.data.items.map((item, index) => (
-          <TokenTransfersCrossChainListItem
-            key={ getItemKey(item, crossChainQuery.isPlaceholderData ? index : undefined) }
-            data={ item }
-            isLoading={ isLoading || crossChainQuery.isPlaceholderData }
-          />
-        )) }
-      </Box>
-      <Box hideBelow="lg">
-        <TokenTransfersCrossChainTable
-          data={ crossChainQuery.data.items }
-          isLoading={ isLoading || crossChainQuery.isPlaceholderData }
-          top={ tableTop }
-        />
-      </Box>
-    </>
+    <TokenTransfersCrossChainTable
+      data={ crossChainQuery.data.items }
+      isLoading={ isLoading || crossChainQuery.isPlaceholderData }
+      top={ tableTop }
+    />
   ) : null;
 
   return (

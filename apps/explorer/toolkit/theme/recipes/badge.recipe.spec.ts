@@ -7,7 +7,7 @@ const direction = recipe.variants?.variant.direction;
 describe('badge recipe, direction variant', () => {
   it('reads as a short upper-case marker', () => {
     expect(direction).toMatchObject({
-      borderRadius: 'sm',
+      borderRadius: 'pill',
       textStyle: 'xs',
       textTransform: 'uppercase',
       justifyContent: 'center',

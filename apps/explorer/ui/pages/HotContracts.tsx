@@ -1,4 +1,4 @@
-import { Box, createListCollection, Flex } from '@chakra-ui/react';
+import { Box, createListCollection, Stack } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
 import React from 'react';
 
@@ -7,16 +7,15 @@ import type { HotContractsInterval, HotContractsSorting, HotContractsSortingFiel
 import useApiQuery from 'lib/api/useApiQuery';
 import { HOT_CONTRACTS } from 'stubs/contract';
 import { HOMEPAGE_STATS } from 'stubs/stats';
-import { Skeleton } from 'toolkit/chakra/skeleton';
+import useTablePage from 'ui/addresses/useTablePage';
 import HotContractsIntervalSelect from 'ui/hotContracts/HotContractsIntervalSelect';
-import HotContractsListItem from 'ui/hotContracts/HotContractsListItem';
 import HotContractsTable from 'ui/hotContracts/HotContractsTable';
 import { getIntervalValueFromQuery, SORT_OPTIONS } from 'ui/hotContracts/utils';
-import ActionBar from 'ui/shared/ActionBar';
-import DataListDisplay from 'ui/shared/DataListDisplay';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import Pagination from 'ui/shared/pagination/Pagination';
+import TextAd from 'ui/shared/ad/TextAd';
+import DataFetchAlert from 'ui/shared/DataFetchAlert';
+import IconSvg from 'ui/shared/IconSvg';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
+import { EmptyState, Footnote, TableCard, TitleRow } from 'ui/shared/scan';
 import getSortParamsFromValue from 'ui/shared/sort/getSortParamsFromValue';
 import getSortValueFromQuery from 'ui/shared/sort/getSortValueFromQuery';
 import Sort from 'ui/shared/sort/Sort';
@@ -60,76 +59,45 @@ const HotContracts = () => {
     onFilterChange({ scale: newInterval });
   }, [ onFilterChange ]);
 
-  const content = (
-    <>
-      <Box hideFrom="lg">
-        { data?.items.map((item, index) => (
-          <HotContractsListItem
-            key={ item.contract_address.hash + (isPlaceholderData ? index : '') }
-            isLoading={ isPlaceholderData }
-            data={ item }
-            exchangeRate={ statsQuery.data?.coin_price ?? null }
-          />
-        )) }
-      </Box>
-      <Box hideBelow="lg">
-        <HotContractsTable
-          items={ data?.items }
-          isLoading={ isPlaceholderData }
-          sort={ sort }
-          setSorting={ handleSortChange }
-          exchangeRate={ statsQuery.data?.coin_price ?? null }
-        />
-      </Box>
-    </>
-  );
-
-  const actionBar = (
-    <ActionBar w="100%" mx={ 0 } px={ 0 } mt={ -6 }>
-      <Flex alignItems="center">
-        <HotContractsIntervalSelect
-          interval={ interval }
-          onIntervalChange={ handleIntervalChange }
-          isLoading={ isPlaceholderData }
-        />
-        { [ '1d', '7d', '30d' ].includes(interval) && (
-          <Skeleton loading={ isPlaceholderData } color="text.secondary" hideBelow="lg" textStyle="sm" ml={ 6 }>
-            <span>The data is updated once a day.</span>
-          </Skeleton>
-        ) }
-        <Sort
-          name="hot_contracts_sorting"
-          defaultValue={ [ sort ] }
-          collection={ sortCollection }
-          onValueChange={ handleSortChange }
-          isLoading={ isPlaceholderData }
-          hideFrom="lg"
-          ml={ 2 }
-        />
-      </Flex>
-      <Pagination { ...pagination } ml="auto"/>
-    </ActionBar>
+  const { items, summary, pageSize, pagination: pager } = useTablePage(data?.items, pagination, 'hot contracts', interval + sort);
+  const actions = (
+    <Sort
+      name="hot_contracts_sorting"
+      value={ [ sort ] }
+      collection={ sortCollection }
+      onValueChange={ handleSortChange }
+      isLoading={ isPlaceholderData }
+    />
   );
 
   return (
-    <>
-      <PageTitle
-        title="Hot contracts"
-        withTextAd
-      />
-      <DataListDisplay
-        isError={ isError }
-        itemsNum={ data?.items.length }
-        emptyText="There are no hot contracts."
-        actionBar={ actionBar }
-        hasActiveFilters={ Boolean(interval) }
-        emptyStateProps={{
-          term: 'hot contract',
-        }}
+    <Stack gap={ 3 } minW={ 0 }>
+      <TitleRow kind="Hot Contracts" icon={ <IconSvg name="flame" boxSize={ 6 }/> }/>
+      <TextAd/>
+      <Box mt={ 5 } css={{ '& [data-tab]': { flexShrink: 0 } }}>
+        <HotContractsIntervalSelect interval={ interval } onIntervalChange={ handleIntervalChange } isLoading={ isPlaceholderData }/>
+      </Box>
+      <TableCard
+        summary={ isPlaceholderData ? 'Loading hot contracts…' : summary }
+        note={ [ '1d', '7d', '30d' ].includes(interval) && 'The data is updated once a day.' }
+        actions={ actions }
+        pagination={ pager }
+        pageSize={ pageSize }
       >
-        { content }
-      </DataListDisplay>
-    </>
+        { isError && <DataFetchAlert/> }
+        { !isError && items.length > 0 && (
+          <HotContractsTable
+            items={ items }
+            isLoading={ isPlaceholderData }
+            sort={ sort }
+            setSorting={ handleSortChange }
+            exchangeRate={ statsQuery.data?.coin_price ?? null }
+          />
+        ) }
+        { !isError && !items.length && <EmptyState description="There are no hot contracts for this interval."/> }
+      </TableCard>
+      <Footnote>Hot contracts show transaction counts and gas used during the selected interval.</Footnote>
+    </Stack>
   );
 };
 

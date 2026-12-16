@@ -1,4 +1,4 @@
-import { createListCollection, Flex, Text } from '@chakra-ui/react';
+import { Box, Card, createListCollection, Flex } from '@chakra-ui/react';
 import type { NextRouter } from 'next/router';
 import { useRouter } from 'next/router';
 import React from 'react';
@@ -6,6 +6,8 @@ import React from 'react';
 import { Resolution } from '@blockscout/stats-types';
 import type { StatsIntervalIds } from 'types/client/stats';
 import { StatsIntervalId } from 'types/client/stats';
+
+import { route } from 'nextjs-routes';
 
 import config from 'configs/app';
 import { useMultichainContext } from 'lib/contexts/multichain';
@@ -16,6 +18,7 @@ import * as mixpanel from 'lib/mixpanel/index';
 import useRoutedChainSelect from 'lib/multichain/useRoutedChainSelect';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { Button } from 'toolkit/chakra/button';
+import { Link } from 'toolkit/chakra/link';
 import type { SelectOption } from 'toolkit/chakra/select';
 import { Select } from 'toolkit/chakra/select';
 import { Skeleton } from 'toolkit/chakra/skeleton';
@@ -23,14 +26,20 @@ import { ChartWidgetContent, useChartZoom } from 'toolkit/components/charts';
 import ChartMenu from 'toolkit/components/charts/parts/ChartMenu';
 import { isBrowser } from 'toolkit/utils/isBrowser';
 import ChainSelect from 'ui/multichain/components/ChainSelect';
+import TextAd from 'ui/shared/ad/TextAd';
 import isCustomAppError from 'ui/shared/AppError/isCustomAppError';
-import ChartIntervalSelect from 'ui/shared/chart/ChartIntervalSelect';
-import { useChartsConfig } from 'ui/shared/chart/config';
+import { chartStyles, useChartsConfig } from 'ui/shared/chart/config';
 import useChartQuery from 'ui/shared/chart/useChartQuery';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import IconSvg from 'ui/shared/IconSvg';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import { STATS_RESOLUTIONS } from 'ui/stats/constants';
+import { ScanSectionTabs, TitleRow } from 'ui/shared/scan';
+import ChartFigures from 'ui/stats/ChartFigures';
+import { STATS_INTERVALS, STATS_RESOLUTIONS } from 'ui/stats/constants';
+import { EXPLORER_CHARTS } from 'ui/stats/explorerCharts';
+import { useExplorerChart } from 'ui/stats/ExplorerChartWidget';
+import useStatsService from 'ui/stats/useStatsService';
+
+const intervalTabs = Object.entries(STATS_INTERVALS).map(([ id, range ]) => ({ id, title: range.shortTitle }));
 
 const DEFAULT_RESOLUTION = Resolution.DAY;
 
@@ -89,8 +98,8 @@ const Chart = () => {
   const chainSelect = useRoutedChainSelect();
   const multichainContext = useMultichainContext();
 
-  const onIntervalChange = React.useCallback((interval: StatsIntervalIds) => {
-    setIntervalState(interval);
+  const onIntervalChange = React.useCallback((interval: string) => {
+    setIntervalState(interval as StatsIntervalIds);
     router.push(
       {
         pathname: router.pathname,
@@ -117,7 +126,16 @@ const Chart = () => {
     onResolutionChange({ value: [ DEFAULT_RESOLUTION ] });
   }, [ handleZoomReset, onResolutionChange ]);
 
-  const { items, info, lineQuery } = useChartQuery(id, resolution, interval);
+  const hasStatsService = useStatsService();
+  const fallback = hasStatsService ? undefined : EXPLORER_CHARTS.find((chart) => chart.id === id);
+  const explorer = useExplorerChart(fallback, interval);
+  const service = useChartQuery(id, resolution, interval, !fallback);
+  const { lineQuery } = service;
+  const info = fallback ?? service.info;
+  const items = fallback ? explorer.items : service.items;
+  const isLoading = fallback ? explorer.query.isPending : lineQuery.isPlaceholderData;
+  const isError = fallback ? explorer.query.isError : lineQuery.isError;
+  const minPoints = fallback ? 2 : 3;
 
   const charts = React.useMemo(() => {
     if (!info || !items) {
@@ -135,7 +153,7 @@ const Chart = () => {
     ];
   }, [ chartsConfig, info, items ]);
 
-  const hasNonEmptyCharts = charts.some((chart) => chart.items.length > 2);
+  const hasNonEmptyCharts = charts.some((chart) => chart.items.length >= minPoints);
 
   React.useEffect(() => {
     if (info && !config.meta.seo.enhancedDataEnabled) {
@@ -154,28 +172,29 @@ const Chart = () => {
     } catch (error) {}
   }, [ info, id ]);
 
-  if (lineQuery.isError) {
+  if (!fallback && lineQuery.isError) {
     if (isCustomAppError(lineQuery.error)) {
       throwOnResourceLoadError({ resource: 'stats:line', error: lineQuery.error, isError: true });
     }
   }
 
-  const hasItems = (items && items.length > 2) || lineQuery.isPending;
+  const hasItems = Boolean(items?.length);
 
-  const isInfoLoading = !info && lineQuery.isPlaceholderData;
+  const isInfoLoading = !info && isLoading;
 
   const shareButton = (
     <Button
       size="sm"
       variant="outline"
       onClick={ onShare }
-      ml={ 6 }
-      loadingSkeleton={ lineQuery.isPlaceholderData }
+      loadingSkeleton={ isLoading }
     >
       <IconSvg name="share" w={ 4 } h={ 4 }/>
       Share
     </Button>
   );
+
+  const backLink = route({ pathname: '/stats', query: multichainContext?.chain ? { chain_id: multichainContext.chain.id } : {} });
 
   const resolutionCollection = React.useMemo(() => {
     const resolutions = lineQuery.data?.info?.resolutions || [];
@@ -188,15 +207,21 @@ const Chart = () => {
 
   return (
     <>
-      <PageTitle
-        title={ info?.title || lineQuery.data?.info?.title || '' }
-        mb={ 3 }
-        isLoading={ isInfoLoading }
-        secondRow={ info?.description || lineQuery.data?.info?.description }
-        withTextAd
+      <TitleRow
+        kind={ <Skeleton loading={ isInfoLoading }>{ info?.title || lineQuery.data?.info?.title || '' }</Skeleton> }
+        icon={ <IconSvg name="pie_chart" boxSize={ 6 }/> }
+        actions={ (
+          <Link fontSize="13px" href={ backLink }>
+            <IconSvg name="arrows/east-mini" boxSize={ 4 }/> Charts &amp; stats
+          </Link>
+        ) }
       />
-      <Flex alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={ 3 } minW={ 0 }>
-        <Flex alignItems="center" gap={{ base: 3, lg: 6 }} maxW="100%" minW={ 0 } flexWrap="wrap">
+      <Flex my={ 4 } alignItems="center" justifyContent="space-between" wrap="wrap" gap={ 2 }>
+        <Skeleton loading={ isInfoLoading } color="text.muted" fontSize="14px">{ info?.description || lineQuery.data?.info?.description }</Skeleton>
+        <TextAd/>
+      </Flex>
+      <Card.Root p={ 4 } mb={ 5 }>
+        <Flex alignItems="center" gap={ 3 } flexWrap="wrap" minW={ 0 }>
           { multichainContext?.chain && (
             <ChainSelect
               value={ chainSelect.value }
@@ -204,10 +229,6 @@ const Chart = () => {
               loading={ isInfoLoading }
             />
           ) }
-          <Flex alignItems="center" gap={ 3 }>
-            { !isMobile && <Text>Period</Text> }
-            <ChartIntervalSelect interval={ interval } onIntervalChange={ onIntervalChange }/>
-          </Flex>
           { (
             (info?.resolutions && info?.resolutions.length > 1) ||
             (!info && lineQuery.data?.info?.resolutions && lineQuery.data?.info?.resolutions.length > 1)
@@ -220,7 +241,7 @@ const Chart = () => {
                 collection={ resolutionCollection }
                 placeholder="Select resolution"
                 triggerProps={{ 'aria-label': 'Resolution' }}
-                defaultValue={ [ defaultResolution ] }
+                value={ [ resolution ] }
                 onValueChange={ onResolutionChange }
                 w={{ base: 'fit-content', lg: 'var(--chakra-spacing-40)' }}
                 loading={ isInfoLoading }
@@ -240,8 +261,9 @@ const Chart = () => {
               { !isMobile && 'Reset' }
             </Button>
           ) }
-        </Flex>
-        <Flex alignItems="center" gap={ 3 }>
+          <Box ml="auto" minW={ 0 } maxW="100%" order={{ base: 1, lg: 0 }} w={{ base: '100%', lg: 'auto' }}>
+            <ScanSectionTabs items={ intervalTabs } value={ interval } onValueChange={ onIntervalChange }/>
+          </Box>
           { /* TS thinks window.navigator.share can't be undefined, but it can */ }
           { /* eslint-disable-next-line @typescript-eslint/no-explicit-any */ }
           { !isMobile && (isInBrowser && ((window.navigator.share as any) ?
@@ -259,12 +281,12 @@ const Chart = () => {
               />
             )
           )) }
-          { (hasItems || lineQuery.isPlaceholderData) && (
+          { (hasItems || isLoading) && (
             <ChartMenu
               charts={ charts }
               title={ info?.title || '' }
               description={ info?.description || '' }
-              isLoading={ lineQuery.isPlaceholderData }
+              isLoading={ isLoading }
               chartRef={ ref }
               resolution={ resolution }
               zoomRange={ zoomRange }
@@ -274,26 +296,31 @@ const Chart = () => {
             />
           ) }
         </Flex>
-      </Flex>
-      <Flex
-        ref={ ref }
-        flexGrow={ 1 }
-        h="50dvh"
-        mt={ 3 }
-        position="relative"
-      >
-        <ChartWidgetContent
-          isError={ lineQuery.isError }
-          charts={ charts }
-          isEnlarged
-          isLoading={ lineQuery.isPlaceholderData }
-          zoomRange={ zoomRange }
-          handleZoom={ handleZoom }
-          empty={ !hasNonEmptyCharts }
-          emptyText="No data for the selected resolution & interval."
-          resolution={ resolution }
-        />
-      </Flex>
+        <Flex
+          css={ chartStyles }
+          ref={ ref }
+          flexGrow={ 1 }
+          h="50dvh"
+          mt={ 3 }
+          position="relative"
+        >
+          <ChartWidgetContent
+            noWatermark
+            isError={ isError }
+            charts={ charts }
+            isEnlarged
+            isLoading={ isLoading }
+            zoomRange={ zoomRange }
+            handleZoom={ handleZoom }
+            empty={ !hasNonEmptyCharts }
+            emptyText="No data for the selected resolution & interval."
+            resolution={ resolution }
+          />
+        </Flex>
+      </Card.Root>
+      { items && items.length > 0 && (
+        <ChartFigures key={ `${ id }-${ interval }-${ resolution }` } items={ items } units={ info?.units }/>
+      ) }
     </>
   );
 };

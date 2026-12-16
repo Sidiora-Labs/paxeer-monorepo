@@ -16,7 +16,7 @@ vi.setConfig({ testTimeout: 60_000 });
 import TxsTabs from './TxsTabs';
 
 const paginationsOutsideTheCard = (container: HTMLElement) =>
-  Array.from(container.querySelectorAll('[data-scan-pagination]')).filter((node) => !node.closest('[data-list-page]'));
+  Array.from(container.querySelectorAll('[data-scan-pagination]')).filter((node) => !node.closest('[data-scan-table-card]'));
 
 describe('TxsTabs', () => {
   beforeEach(() => {
@@ -39,19 +39,19 @@ describe('TxsTabs', () => {
     });
   });
 
-  it('keeps the advanced filter in the tab strip', () => {
+  it('keeps the advanced filter in the card header', () => {
     const { container } = render(<TxsTabs/>);
 
     const link = container.querySelector('a[href^="/advanced-filter"]');
 
     expect(link).not.toBeNull();
-    expect(link?.closest('[data-list-page]')).toBeNull();
+    expect(link?.closest('[data-scan-table-card]')).not.toBeNull();
   });
 
   it('leaves the pagination to the table card', () => {
     const { container } = render(<TxsTabs/>);
 
-    expect(container.querySelector('[data-list-page]')).not.toBeNull();
+    expect(container.querySelector('[data-scan-table-card]')).not.toBeNull();
     expect(paginationsOutsideTheCard(container)).toHaveLength(0);
   });
 

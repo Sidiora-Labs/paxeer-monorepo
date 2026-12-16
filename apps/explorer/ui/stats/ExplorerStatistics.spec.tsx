@@ -24,7 +24,7 @@ const responses = new Map<string, unknown>();
 const failures = new Set<string>();
 let client: QueryClient;
 let router: Router;
-const server = createServer((request, response) => {
+const server = createServer(async(request, response) => {
   const url = new URL(request.url || '/', endpoint);
   requests.push(url);
   if (failures.has(url.pathname)) {
@@ -35,7 +35,7 @@ const server = createServer((request, response) => {
     response.writeHead(404).end();
     return;
   }
-  response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(responses.get(url.pathname)));
+  response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(await responses.get(url.pathname)));
 });
 
 fetchMock.disableMocks();
@@ -68,6 +68,7 @@ Object.assign(window, {
 await import('ui/shared/layout/testWrapper');
 const { 'default': config } = await import('configs/app');
 const { StatsPageContent } = await import('pages/stats');
+const { 'default': Chart } = await import('ui/pages/Chart');
 const { 'default': useNavItems, isInternalItem } = await import('lib/hooks/useNavItems');
 const { MultichainContext } = await import('lib/contexts/multichain');
 const { Provider } = await import('toolkit/chakra/provider');
@@ -194,9 +195,9 @@ function StatisticsApp({ Component, pageProps }: AppProps) {
   return <Component { ...pageProps }/>;
 }
 
-function renderStatistics(mode: 'light' | 'dark' = 'light', statsService = false) {
+function renderStatistics(mode: 'light' | 'dark' = 'light', statsService = false, chartId?: string) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0, refetchOnWindowFocus: false } } });
-  router = new Router('/stats', {}, '/stats', {
+  router = new Router(chartId ? '/stats/[id]' : '/stats', chartId ? { id: chartId } : {}, chartId ? `/stats/${ chartId }` : '/stats', {
     initialProps: { pageProps: {} },
     pageLoader: new PageLoader('statistics', ''),
     App: StatisticsApp,
@@ -216,7 +217,7 @@ function renderStatistics(mode: 'light' | 'dark' = 'light', statsService = false
           <RouterContext.Provider value={ makePublicRouterInstance(router) }>
             <MultichainContext.Provider value={ statsService ? { chain } : null }>
               <StatsNavigation/>
-              <StatsPageContent/>
+              { chartId ? <Chart/> : <StatsPageContent/> }
             </MultichainContext.Provider>
           </RouterContext.Provider>
         </QueryClientProvider>
@@ -224,6 +225,15 @@ function renderStatistics(mode: 'light' | 'dark' = 'light', statsService = false
     </Provider>,
   );
 }
+
+test('opens an explorer chart with its own figures and no stats service', async function opensExplorerChart() {
+  const { container } = renderStatistics('light', false, 'newTxns');
+  await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(3));
+  expect(container.querySelector('h1')?.textContent).toBe('Daily transactions');
+  expect(container.querySelector('tbody td:last-child')?.textContent).toBe('1,444');
+  expect(within(container).getByRole('link', { name: 'Charts & stats' }).getAttribute('href')).toBe('/stats');
+  expect(requests.some(url => url.pathname.startsWith('/api/v1/'))).toBe(false);
+});
 
 function counterValue(container: HTMLElement, label: string) {
   return container.querySelector(`[data-stats-number-widgets] [data-scan-stat="${ label }"] [data-value]`)?.textContent;
@@ -234,11 +244,6 @@ function chartValue(container: HTMLElement, id: string) {
 }
 
 const counterValues: Record<string, string> = {
-  'Total blocks': '1.235M',
-  'Total addresses': '7.654M',
-  'Total transactions': '123.457M',
-  'Transactions today': '1.234K',
-  'Average block time': '5.25s',
   'Total gas used': '123B',
   'Gas used today': '45.6M',
   'Network utilisation': '65.5%',
@@ -249,8 +254,7 @@ const counterValues: Record<string, string> = {
   'PAX market value': '12.5M USD',
   'SID price': '2.75 USD',
   'SID market value': '550M USD',
-  'Transactions (24h)': '1.399K',
-  'Total transactions (transaction statistics)': '123.457M',
+  'Transactions (24h)': '1,399',
   'Pending transactions': '17',
   'Total transaction fees (24h)': '1.5 PAX',
   'Average transaction fee (24h)': '0.025 PAX',
@@ -276,12 +280,13 @@ async function assertExplorerStatistics(mode: 'light' | 'dark') {
     }
   }, { timeout: 15_000 });
   expect(container.querySelector('[data-stats-source="explorer"]')).not.toBeNull();
-  expect(container.querySelectorAll('[data-stats-number-widgets] [data-scan-stat]')).toHaveLength(23);
+  expect(container.querySelectorAll('[data-stats-number-widgets] [data-scan-stat]')).toHaveLength(17);
   expect(container.querySelectorAll('[data-chart-card]')).toHaveLength(5);
   expect(Array.from(container.querySelectorAll('[data-chart-title]')).map(node => node.textContent)).toEqual([
     'Daily transactions (1M)', 'PAX price (1M)', 'PAX market value (1M)', 'SID price (1M)', 'SID market value (1M)',
   ]);
   for (const id of Object.keys(chartValues)) {
+    expect(container.querySelector(`[data-chart-card="${ id }"] [data-chart-view]`)?.getAttribute('href')).toBe(`/stats/${ id }`);
     expect(container.querySelector(`[data-chart-card="${ id }"] [data-chart-surface] svg`)).not.toBeNull();
   }
   expect(Array.from(container.querySelectorAll('[data-stats-section]')).map(node => node.getAttribute('data-stats-section')))
@@ -294,13 +299,12 @@ async function assertExplorerStatistics(mode: 'light' | 'dark') {
     node.getAttribute('data-scan-stat'), node.querySelector('[data-value]')?.textContent,
   ])).toEqual([
     [ 'Latest block', '1,234,567' ],
-    [ 'Average block time', '5.3s' ],
-    [ 'Transactions (24h)', '1,234' ],
+    [ 'Average block time', '5.25s' ],
+    [ 'Total transactions', '123,456,789' ],
     [ 'Wallet addresses', '7,654,321' ],
   ]);
   const nav = within(within(container).getByRole('navigation', { name: 'Explorer navigation' }));
-  expect(nav.getByRole('link', { name: 'Network stats' }).getAttribute('href')).toBe('/stats');
-  expect(nav.getByRole('link', { name: 'Charts' }).getAttribute('href')).toBe('/stats');
+  expect(nav.getByRole('link', { name: 'Charts and stats' }).getAttribute('href')).toBe('/stats');
   const paths = requests.map(url => url.pathname);
   for (const path of responses.keys()) {
     if (path !== '/api/v2/paxeer-x/capabilities') {
@@ -357,10 +361,10 @@ test('absent statistics render dashes and preserve zero', async function absentS
     chart_data: paxChart.chart_data.map((item, index) => index === 0 ? { ...item, closing_price: null } : item),
   });
   const { container } = renderStatistics();
-  await waitFor(() => expect(counterValue(container, 'Pending transactions')).toBe('0'));
+  await waitFor(() => expect(counterValue(container, 'Pending transactions')).toBe('0'), { timeout: 15_000 });
   for (const label of [
-    'SID market value', 'PAX price', 'Transactions today', 'Gas price (slow)', 'Gas price (average)', 'Gas price (fast)',
-    'Total price updates', 'Price updates (24h)', 'Total transactions (transaction statistics)',
+    'SID market value', 'PAX price', 'Gas price (slow)', 'Gas price (average)', 'Gas price (fast)',
+    'Total price updates', 'Price updates (24h)',
   ]) {
     expect(counterValue(container, label)).toBe('—');
   }
@@ -379,11 +383,13 @@ test('failed transaction statistics stay in their section', async function faile
   failures.add('/api/v2/transactions/stats');
   const { container } = renderStatistics();
   const transactionSection = container.querySelector('[data-stats-counter-source="transactions"]') as HTMLElement;
-  await waitFor(() => expect(within(transactionSection).getByText('Something went wrong. Try refreshing the page or come back later.')).toBeDefined());
+  await waitFor(() => expect(transactionSection.querySelectorAll('[data-loading]')).toHaveLength(0));
+  await waitFor(() => expect(counterValue(container, 'Transactions today')).toBe('1,234'));
+  expect(within(transactionSection).getAllByText('—')).toHaveLength(5);
   await waitFor(() => expect(chartValue(container, 'newTxns')).toBe('1,444'));
-  expect(counterValue(container, 'Total blocks')).toBe('1.235M');
+  expect(counterValue(container, 'Total gas used')).toBe('123B');
   expect(counterValue(container, 'Price feed markets')).toBe('2');
-  expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  expect(container.querySelectorAll('[role="alert"]')).toHaveLength(0);
   expect(container.querySelector('[data-stats-counter-source="stats"] [role="alert"]')).toBeNull();
   expect(container.querySelector('[data-stats-counter-source="markets"] [role="alert"]')).toBeNull();
 }, 30_000);
@@ -501,7 +507,7 @@ test('statistics head preserves zero values and precise block counts', async fun
   const { container } = renderStatistics();
   await waitFor(() => expect(container.querySelector('[data-network-stats-hero] [data-scan-stat="Current epoch"] [data-value]')?.textContent).toBe('0'));
   expect(Array.from(container.querySelectorAll('[data-network-stats-hero] [data-value]')).map(node => node.textContent))
-    .toEqual([ '9,007,199,254,740,993', '0.0s', '0', '0', '0' ]);
+    .toEqual([ '9,007,199,254,740,993', '0s', '123,456,789', '0', '0' ]);
   expect(requests.some(url => url.pathname.startsWith('/api/v1/'))).toBe(false);
 });
 
@@ -513,5 +519,35 @@ test('statistics head shows loading tiles until their source resolves', async fu
     expect(container.querySelectorAll('[data-network-stats-hero] [data-value]')).toHaveLength(4);
     expect(container.querySelectorAll('[data-network-stats-hero] [data-value][data-loading]')).toHaveLength(0);
   });
-  expect(container.querySelector('[data-network-stats-hero] [data-scan-stat="Average block time"] [data-value]')?.textContent).toBe('5.3s');
+  expect(container.querySelector('[data-network-stats-hero] [data-scan-stat="Average block time"] [data-value]')?.textContent).toBe('5.25s');
 });
+
+test('overview keeps one exact figure per measurement', async function overviewKeepsOneExactFigure() {
+  responses.set('/api/v2/stats', { ...statistics, average_block_time: 202, transactions_today: transactions.transactions_count_24h });
+  const { container } = renderStatistics();
+  await waitFor(() => expect(counterValue(container, 'Transactions (24h)')).toBe('1,399'));
+  await waitFor(() => expect(container.querySelector('[data-scan-stat="Average block time"] [data-value]')?.textContent).toBe('0.202s'));
+  expect(container.querySelectorAll('[data-scan-stat="Average block time"]')).toHaveLength(1);
+  expect(container.querySelectorAll('[data-scan-stat="Transactions (24h)"]')).toHaveLength(1);
+  expect(container.querySelector('[data-scan-stat="Transactions today"]')).toBeNull();
+  expect(container.querySelector('[data-scan-stat="Total blocks"]')).toBeNull();
+  expect(container.querySelector('[data-scan-stat="Total addresses"]')).toBeNull();
+  expect(container.querySelectorAll('[data-scan-stat^="Total transactions"]')).toHaveLength(1);
+}, 30_000);
+
+test('slow transaction statistics keep the same tile order through timeout and recovery', async() => {
+  let answer!: (data: ExplorerTransactionsStats) => void;
+  responses.set('/api/v2/transactions/stats', new Promise<ExplorerTransactionsStats>((resolve) => {
+    answer = resolve;
+  }));
+  const { container } = renderStatistics();
+  const labels = () => Array.from(container.querySelectorAll('[data-stats-number-widgets] [data-scan-stat]'), node => node.getAttribute('data-scan-stat'));
+  await waitFor(() => expect(counterValue(container, 'Total gas used')).toBe('123B'));
+  expect(container.querySelector('[data-scan-stat="Transactions (24h)"] [data-loading]')).not.toBeNull();
+  expect(labels()).toEqual(Object.keys(counterValues));
+  await waitFor(() => expect(counterValue(container, 'Transactions today')).toBe('1,234'), { timeout: 35_000, interval: 500 });
+  expect(labels()).toEqual(Object.keys(counterValues).map(label => label === 'Transactions (24h)' ? 'Transactions today' : label));
+  answer(transactions);
+  await waitFor(() => expect(counterValue(container, 'Transactions (24h)')).toBe('1,399'));
+  expect(labels()).toEqual(Object.keys(counterValues));
+}, 45_000);

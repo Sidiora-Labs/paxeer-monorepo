@@ -84,7 +84,10 @@ const SocketNewItemsNotice = chakra(({ children, className, url, num, showErrorA
       status={ showErrorAlert || !num ? 'warning_table' : 'info' }
       px={ 4 }
       py="6px"
-      textStyle="sm"
+      fontSize="12.5px"
+      borderRadius="pill"
+      bg={ showErrorAlert ? 'raised' : 'accent.soft' }
+      color="text.primary"
     >
       { alertContent }
     </Alert>

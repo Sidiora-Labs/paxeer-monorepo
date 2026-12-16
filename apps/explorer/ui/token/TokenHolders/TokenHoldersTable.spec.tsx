@@ -35,7 +35,17 @@ describe('TokenHoldersTable', () => {
   it('heads a fungible holders table with the holder, the quantity and the percentage', () => {
     const { container } = render(<TokenHoldersTable data={ tokenHoldersERC20.items } token={ tokenInfo } top={ 0 }/>);
 
-    expect(headers(container)).toEqual([ 'Holder', 'Quantity', 'Percentage' ]);
+    expect(headers(container)).toEqual([ 'Rank', 'Address', 'Quantity', 'Percentage', 'Value' ]);
+  });
+
+  it('keeps rank across pages and prices the decimal-adjusted quantity', () => {
+    const holder = { ...tokenHoldersERC20.items[0], value: '125' };
+    const token = { ...tokenInfo, decimals: '2', exchange_rate: '2' };
+    const { container } = render(<TokenHoldersTable data={ [ holder ] } token={ token } top={ 0 } startRank={ 26 }/>);
+    const cells = container.querySelectorAll('tbody td');
+
+    expect(cells[0].textContent).toBe('26');
+    expect(cells[4].textContent).toContain('$2.5');
   });
 
   it('adds the token id column for a multi token', () => {

@@ -1,4 +1,5 @@
-import { chakra } from '@chakra-ui/react';
+import { chakra, Flex } from '@chakra-ui/react';
+import { useQueryClient } from '@tanstack/react-query';
 import React from 'react';
 
 import type * as visualizer from '@blockscout/visualizer-types';
@@ -7,7 +8,7 @@ import type { SmartContract } from 'types/api/contract';
 import type { ResourceError } from 'lib/api/resources';
 import useApiQuery from 'lib/api/useApiQuery';
 import throwOnAbsentParamError from 'lib/errors/throwOnAbsentParamError';
-import throwOnResourceLoadError from 'lib/errors/throwOnResourceLoadError';
+import { Button } from 'toolkit/chakra/button';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
 
@@ -31,11 +32,13 @@ function composeSources(contract: SmartContract | undefined): visualizer.Visuali
 }
 
 const Sol2UmlDiagram = ({ addressHash }: Props) => {
+  const client = useQueryClient();
   const contractQuery = useApiQuery<'general:contract', ResourceError>('general:contract', {
     pathParams: { hash: addressHash },
     queryOptions: {
       enabled: Boolean(addressHash),
       refetchOnMount: false,
+      retry: false,
     },
   });
 
@@ -50,8 +53,22 @@ const Sol2UmlDiagram = ({ addressHash }: Props) => {
       queryKey: [ 'solidity_contract', addressHash ],
       enabled: Boolean(contractQuery.data),
       refetchOnMount: false,
+      retry: false,
     },
   });
+
+  React.useEffect(() => {
+    if (!umlQuery.isFetching) return;
+    const timer = window.setTimeout(() => {
+      void client.cancelQueries({ queryKey: [ 'solidity_contract', addressHash ], exact: true });
+    }, 30_000);
+    return () => window.clearTimeout(timer);
+  }, [ client, addressHash, umlQuery.isFetching ]);
+
+  const { refetch, isFetching } = contractQuery.isError ? contractQuery : umlQuery;
+  const retry = React.useCallback(() => {
+    void refetch();
+  }, [ refetch ]);
 
   const imgUrl = `data:image/svg+xml;base64,${ umlQuery.data?.svg }`;
 
@@ -64,8 +81,14 @@ const Sol2UmlDiagram = ({ addressHash }: Props) => {
   }, [ imgUrl ]);
 
   throwOnAbsentParamError(addressHash);
-  throwOnResourceLoadError(contractQuery);
-  throwOnResourceLoadError(umlQuery);
+  if (contractQuery.isError || umlQuery.isError || (contractQuery.isSuccess && umlQuery.fetchStatus === 'idle' && !umlQuery.data?.svg)) {
+    return (
+      <Flex role="alert" direction="column" align="center" gap={ 3 } py={ 8 }>
+        <span>The diagram could not be loaded</span>
+        <Button loading={ isFetching } onClick={ retry }>Try again</Button>
+      </Flex>
+    );
+  }
 
   if (contractQuery.isPending || umlQuery.isPending) {
     return <ContentLoader width={ 800 } maxW="100%" aspectRatio="4 / 3"/>;

@@ -7,6 +7,7 @@ import { Checkbox } from 'toolkit/chakra/checkbox';
 import { useUpdateEffect } from 'toolkit/hooks/useUpdateEffect';
 
 import ContractVerificationFormRow from '../ContractVerificationFormRow';
+import VerificationHeading from '../VerificationHeading';
 import ContractVerificationFieldLibraryItem from './ContractVerificationFieldLibraryItem';
 
 const ContractVerificationFieldLibraries = () => {
@@ -44,10 +45,10 @@ const ContractVerificationFieldLibraries = () => {
 
   return (
     <>
+      <VerificationHeading>Libraries</VerificationHeading>
       <ContractVerificationFormRow>
         <Checkbox
           onChange={ handleCheckboxChange }
-          mt={ 9 }
           disabled={ formState.isSubmitting }
         >
           Add contract libraries

@@ -33,7 +33,7 @@ const renderDetails = (data = tokenInstanceMock.unique) => render(
 );
 
 const cardTitles = (container: HTMLElement) =>
-  Array.from(container.querySelectorAll('[data-token-card]')).map((card) => card.getAttribute('data-token-card'));
+  Array.from(container.querySelectorAll('h2')).map((card) => card.textContent);
 
 describe('TokenInstanceDetails', () => {
   beforeEach(() => {
@@ -58,14 +58,14 @@ describe('TokenInstanceDetails', () => {
   it('splits the instance details into the media, overview, other-info and metadata cards', () => {
     const { container } = renderDetails();
 
-    expect(cardTitles(container)).toEqual([ 'Media', 'Overview', 'Other info', 'Metadata' ]);
+    expect(cardTitles(container)).toEqual([ 'Media', 'Overview', 'Other Info', 'Metadata' ]);
   });
 
   it('keeps the owner and the token id in the overview card', () => {
     const { container } = renderDetails();
 
-    const overview = container.querySelector('[data-token-card="Overview"]') as HTMLElement;
-    const labels = Array.from(overview.querySelectorAll('[data-scan-key]')).map((key) => key.textContent ?? '');
+    const overview = Array.from(container.querySelectorAll('h2')).find((heading) => heading.textContent === 'Overview')?.parentElement as HTMLElement;
+    const labels = Array.from(overview.querySelectorAll(':scope > div > div:first-child')).map((key) => key.textContent ?? '');
 
     expect(labels).toContain('Owner');
     expect(labels).toContain('Token ID');
@@ -75,8 +75,8 @@ describe('TokenInstanceDetails', () => {
   it('drops the owner row for an instance that is not unique', () => {
     const { container } = renderDetails(tokenInstanceMock.base);
 
-    const overview = container.querySelector('[data-token-card="Overview"]') as HTMLElement;
-    const labels = Array.from(overview.querySelectorAll('[data-scan-key]')).map((key) => key.textContent ?? '');
+    const overview = Array.from(container.querySelectorAll('h2')).find((heading) => heading.textContent === 'Overview')?.parentElement as HTMLElement;
+    const labels = Array.from(overview.querySelectorAll(':scope > div > div:first-child')).map((key) => key.textContent ?? '');
 
     expect(labels).not.toContain('Owner');
   });
@@ -85,8 +85,8 @@ describe('TokenInstanceDetails', () => {
     const { container } = renderDetails();
 
     await waitFor(() => {
-      const overview = container.querySelector('[data-token-card="Overview"]') as HTMLElement;
-      const labels = Array.from(overview.querySelectorAll('[data-detailed-info-label]')).map((key) => key.textContent ?? '');
+      const overview = Array.from(container.querySelectorAll('h2')).find((heading) => heading.textContent === 'Overview')?.parentElement as HTMLElement;
+      const labels = Array.from(overview.querySelectorAll(':scope > div > div:first-child')).map((key) => key.textContent ?? '');
 
       expect(labels).toContain('Creator');
       expect(labels).toContain('Transfers');
@@ -94,11 +94,17 @@ describe('TokenInstanceDetails', () => {
     });
   });
 
+  it('omits the summary when the instance has no displayable metadata', () => {
+    const { container } = renderDetails({ ...tokenInstanceMock.unique, metadata: { attributes: [] } });
+    expect(cardTitles(container)).toEqual([ 'Media', 'Overview', 'Other Info' ]);
+  });
+
   it('puts the metadata card below the card row', () => {
     const { container } = renderDetails();
 
-    const grid = container.querySelector('[data-token-card="Overview"]')?.parentElement as HTMLElement;
-    const metadata = container.querySelector('[data-token-card="Metadata"]') as HTMLElement;
+    const grid = Array.from(container.querySelectorAll('h2'))
+      .find((heading) => heading.textContent === 'Overview')?.parentElement?.parentElement as HTMLElement;
+    const metadata = Array.from(container.querySelectorAll('h2')).find((heading) => heading.textContent === 'Metadata')?.parentElement as HTMLElement;
 
     expect(grid.contains(metadata)).toBe(false);
     expect(grid.compareDocumentPosition(metadata) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

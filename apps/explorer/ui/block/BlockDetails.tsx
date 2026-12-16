@@ -6,7 +6,7 @@ import React from 'react';
 
 import { ZKSYNC_L2_TX_BATCH_STATUSES } from 'types/api/zkSyncL2';
 
-import { route, routeParams } from 'nextjs/routes';
+import { route } from 'nextjs/routes';
 
 import config from 'configs/app';
 import getBlockReward from 'lib/block/getBlockReward';
@@ -15,14 +15,15 @@ import getNetworkValidatorTitle from 'lib/networks/getNetworkValidatorTitle';
 import * as arbitrum from 'lib/rollups/arbitrum';
 import { formatZkSyncL2TxnBatchStatus, layerLabels } from 'lib/rollups/utils';
 import getQueryParamString from 'lib/router/getQueryParamString';
+import { Badge } from 'toolkit/chakra/badge';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Textarea } from 'toolkit/chakra/textarea';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import { ZERO } from 'toolkit/utils/consts';
 import { space } from 'toolkit/utils/htmlEntities';
+import BlockGasUsage from 'ui/block/BlockGasUsage';
 import OptimisticL2TxnBatchDA from 'ui/shared/batch/OptimisticL2TxnBatchDA';
-import BlockGasUsed from 'ui/shared/block/BlockGasUsed';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import * as DetailedInfo from 'ui/shared/DetailedInfo/DetailedInfo';
 import DetailedInfoTimestamp from 'ui/shared/DetailedInfo/DetailedInfoTimestamp';
@@ -32,9 +33,8 @@ import BlockEntityL1 from 'ui/shared/entities/block/BlockEntityL1';
 import TxEntityL1 from 'ui/shared/entities/tx/TxEntityL1';
 import HashStringShortenDynamic from 'ui/shared/HashStringShortenDynamic';
 import IconSvg from 'ui/shared/IconSvg';
-import PrevNext from 'ui/shared/PrevNext';
 import RawDataSnippet from 'ui/shared/RawDataSnippet';
-import { ScanExpander, ScanKeyValue } from 'ui/shared/scan';
+import { DetailCard, DetailGroup, DetailRow, ExpandCard, StatusPill } from 'ui/shared/scan';
 import StatusTag from 'ui/shared/statusTag/StatusTag';
 import Utilization from 'ui/shared/Utilization/Utilization';
 import GasPriceValue from 'ui/shared/value/GasPriceValue';
@@ -68,17 +68,6 @@ const BlockDetails = ({ query }: Props) => {
   const handleExtraDataFocus = React.useCallback((event: React.FocusEvent<HTMLTextAreaElement>) => {
     event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   }, []);
-
-  const handlePrevNextClick = React.useCallback((direction: 'prev' | 'next') => {
-    if (!data) {
-      return;
-    }
-
-    const increment = direction === 'next' ? +1 : -1;
-    const nextId = String(data.height + increment);
-
-    router.push(routeParams({ pathname: '/block/[height_or_hash]', query: { height_or_hash: nextId } }, { chain: multichainContext?.chain }));
-  }, [ data, multichainContext, router ]);
 
   if (!data) {
     return null;
@@ -166,18 +155,9 @@ const BlockDetails = ({ query }: Props) => {
     }
   })();
 
-  const hasMoreDetails = Boolean(
-    (rollupFeature.isEnabled && rollupFeature.type === 'zkSync' && data.zksync) ||
-    data.blob_gas_price ||
-    data.bitcoin_merged_mining_header ||
-    data.bitcoin_merged_mining_coinbase_transaction ||
-    data.bitcoin_merged_mining_merkle_proof ||
-    data.hash_for_merged_mining ||
-    data.height > 0 ||
-    (rollupFeature.isEnabled && rollupFeature.type === 'arbitrum' && data.arbitrum?.send_count) ||
-    !config.UI.views.block.hiddenFields?.nonce ||
-    data.zilliqa,
-  );
+  const finality = data.type === 'block' ?
+    <StatusPill status="success">Confirmed</StatusPill> :
+    <StatusPill status="failure">{ blockTypeLabel }</StatusPill>;
 
   return (
     <Flex
@@ -185,6 +165,8 @@ const BlockDetails = ({ query }: Props) => {
       rowGap={{ base: 3, lg: 4 }}
       data-block-details
       css={{
+        '& dd': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', overflowWrap: 'anywhere', rowGap: 1 },
+        '& dd > *': { minW: 0, maxW: 'full' },
         '& a': { display: 'inline-flex', alignItems: 'center' },
         '& button, & a': { _motionReduce: { transitionProperty: 'none' } },
         '& [data-control]': { borderColor: 'border.strong', color: 'text.primary', '& svg': { color: 'text.primary' } },
@@ -208,175 +190,149 @@ const BlockDetails = ({ query }: Props) => {
       }}
     >
       <Box data-block-details-card>
-        <DetailedInfo.Group label="BLOCK INFO" templateColumns={ GRID_TEMPLATE_COLUMNS }>
-          <ScanKeyValue
-            label={ `${ blockTypeLabel } height` }
-            hint="The block height of a particular block is defined as the number of blocks preceding it in the blockchain"
-            isLoading={ isPlaceholderData }
-          >
-            <Skeleton loading={ isPlaceholderData }>
-              { data.height }
-            </Skeleton>
-            { data.height === 0 && <Text whiteSpace="pre"> - Genesis Block</Text> }
-            <PrevNext
-              ml={{ base: 0, lg: 6 }}
-              flexWrap="wrap"
-              maxW="full"
-              onClick={ handlePrevNextClick }
-              prevLabel="View previous block"
-              nextLabel="View next block"
-              isPrevDisabled={ data.height === 0 }
-              isLoading={ isPlaceholderData }
-            />
-          </ScanKeyValue>
-
-          { rollupFeature.isEnabled && rollupFeature.type === 'arbitrum' && data.arbitrum && (
-            <ScanKeyValue
-              label={ `${ layerLabels.parent } block height` }
-              hint={ `The most recent ${ layerLabels.parent } block height as of this ${ layerLabels.current } block` }
-              isLoading={ isPlaceholderData }
-            >
-              <BlockEntityL1 isLoading={ isPlaceholderData } number={ data.arbitrum.l1_block_number }/>
-            </ScanKeyValue>
-          ) }
-
-          { rollupFeature.isEnabled && rollupFeature.type === 'arbitrum' && data.arbitrum && !config.UI.views.block.hiddenFields?.batch && (
-            <ScanKeyValue label="Batch" hint="Batch number" isLoading={ isPlaceholderData }>
-              { data.arbitrum.batch_number ?
-                <BatchEntityL2 isLoading={ isPlaceholderData } number={ data.arbitrum.batch_number }/> :
-                <Skeleton loading={ isPlaceholderData }>Pending</Skeleton> }
-            </ScanKeyValue>
-          ) }
-
-          { rollupFeature.isEnabled && rollupFeature.type === 'optimistic' && data.optimism && !config.UI.views.block.hiddenFields?.batch && (
-            <ScanKeyValue label="Batch" hint="Batch number" isLoading={ isPlaceholderData }>
-              <Flex alignItems="center" columnGap={ 3 }>
-                { data.optimism.number ?
-                  <BatchEntityL2 isLoading={ isPlaceholderData } number={ data.optimism.number }/> :
-                  <Skeleton loading={ isPlaceholderData }>Pending</Skeleton> }
-                { data.optimism.batch_data_container && (
-                  <OptimisticL2TxnBatchDA
-                    container={ data.optimism.batch_data_container }
-                    isLoading={ isPlaceholderData }
-                  />
-                ) }
-              </Flex>
-            </ScanKeyValue>
-          ) }
-
-          { rollupFeature.isEnabled && rollupFeature.type === 'zkSync' && data.zksync && !config.UI.views.block.hiddenFields?.batch && (
-            <ScanKeyValue label="Batch" hint="Batch number" isLoading={ isPlaceholderData }>
-              { data.zksync.batch_number ?
-                <BatchEntityL2 isLoading={ isPlaceholderData } number={ data.zksync.batch_number }/> :
-                <Skeleton loading={ isPlaceholderData }>Pending</Skeleton> }
-            </ScanKeyValue>
-          ) }
-
-          { !config.UI.views.block.hiddenFields?.L1_status && rollupFeature.isEnabled &&
-            ((rollupFeature.type === 'zkSync' && data.zksync) || (rollupFeature.type === 'arbitrum' && data.arbitrum)) && (
-            <ScanKeyValue
-              label="Status"
-              hint="Status is the short interpretation of the batch lifecycle"
-              isLoading={ isPlaceholderData }
-            >
-              { rollupFeature.type === 'zkSync' && data.zksync && (
-                <VerificationSteps
-                  steps={ zkSyncVerificationSteps }
-                  currentStep={ formatZkSyncL2TxnBatchStatus(data.zksync.status) }
-                  isLoading={ isPlaceholderData }
-                />
-              ) }
-              { rollupFeature.type === 'arbitrum' && data.arbitrum && (
-                <VerificationSteps
-                  steps={ arbitrum.verificationSteps }
-                  currentStep={ arbitrum.VERIFICATION_STEPS_MAP[data.arbitrum.status] }
-                  currentStepPending={ arbitrum.getVerificationStepStatus(data.arbitrum) === 'pending' }
-                  isLoading={ isPlaceholderData }
-                />
-              ) }
-            </ScanKeyValue>
-          ) }
-
-          <ScanKeyValue
-            label="Timestamp"
-            hint="Date & time at which block was produced."
-            isLoading={ isPlaceholderData }
-          >
-            <DetailedInfoTimestamp timestamp={ data.timestamp } isLoading={ isPlaceholderData }/>
-          </ScanKeyValue>
-
-          <ScanKeyValue
-            label="Transactions"
-            hint="The number of transactions in the block"
-            isLoading={ isPlaceholderData }
-          >
-            <Skeleton loading={ isPlaceholderData }>
-              { txsNum }
-            </Skeleton>
-          </ScanKeyValue>
-
-          { config.features.beaconChain.isEnabled && Boolean(data.withdrawals_count) && (
-            <ScanKeyValue
-              label="Withdrawals"
-              hint="The number of beacon withdrawals in the block"
-              isLoading={ isPlaceholderData }
+        <DetailCard>
+          <DetailGroup>
+            <DetailRow
+              label={ `${ blockTypeLabel } height` }
+              help="The block height of a particular block is defined as the number of blocks preceding it in the blockchain"
             >
               <Skeleton loading={ isPlaceholderData }>
-                <Link
-                  href={ route({ pathname: '/block/[height_or_hash]', query: { height_or_hash: heightOrHash, tab: 'withdrawals' } }, multichainContext) }
-                >
-                  { data.withdrawals_count } withdrawal{ data.withdrawals_count === 1 ? '' : 's' }
-                </Link>
+                { data.height.toLocaleString() }
               </Skeleton>
-            </ScanKeyValue>
-          ) }
+              { data.height === 0 && <Text whiteSpace="pre"> - Genesis Block</Text> }
+            </DetailRow>
 
-          { !config.UI.views.block.hiddenFields?.miner && (
-            <ScanKeyValue
-              label={ capitalize(validatorTitle) }
-              hint="A block producer who successfully included the block onto the blockchain"
-              isLoading={ isPlaceholderData }
+            <DetailRow label="Status" help="Whether the block is confirmed on the canonical chain">
+              <Skeleton loading={ isPlaceholderData } display="inline-flex">
+                { data.is_pending_update ? <Badge>Pending</Badge> : finality }
+              </Skeleton>
+            </DetailRow>
+            <DetailRow
+              label="Timestamp"
+              help="Date & time at which block was produced."
             >
-              <AddressEntity
-                address={ data.miner }
-                isLoading={ isPlaceholderData }
-              />
-            </ScanKeyValue>
-          ) }
+              <DetailedInfoTimestamp flexWrap="wrap" timestamp={ data.timestamp } isLoading={ isPlaceholderData }/>
+            </DetailRow>
 
-          { rollupFeature.isEnabled && rollupFeature.type === 'arbitrum' &&
-            (data.arbitrum?.commitment_transaction.hash || data.arbitrum?.confirmation_transaction.hash) && (
-            <>
-              <DetailedInfo.ItemDivider/>
-              { data.arbitrum?.commitment_transaction.hash && (
-                <ScanKeyValue
-                  label="Commitment tx"
-                  hint={ `${ layerLabels.parent } transaction containing this batch commitment` }
+            { !config.UI.views.block.hiddenFields?.miner && (
+              <DetailRow
+                label={ validatorTitle === 'validator' ? 'Validated by' : capitalize(validatorTitle) }
+                help="A block producer who successfully included the block onto the blockchain"
+              >
+                <AddressEntity
+                  address={ data.miner }
                   isLoading={ isPlaceholderData }
-                >
-                  <TxEntityL1 hash={ data.arbitrum?.commitment_transaction.hash } isLoading={ isPlaceholderData }/>
-                  { data.arbitrum?.commitment_transaction.status === 'finalized' && <StatusTag type="ok" text="Finalized" ml={ 2 }/> }
-                </ScanKeyValue>
-              ) }
-              { data.arbitrum?.confirmation_transaction.hash && (
-                <ScanKeyValue
-                  label="Confirmation tx"
-                  hint={ `${ layerLabels.parent } transaction containing confirmation of this batch` }
-                  isLoading={ isPlaceholderData }
-                >
-                  <TxEntityL1 hash={ data.arbitrum?.confirmation_transaction.hash } isLoading={ isPlaceholderData }/>
-                  { data.arbitrum?.commitment_transaction.status === 'finalized' && <StatusTag type="ok" text="Finalized" ml={ 2 }/> }
-                </ScanKeyValue>
-              ) }
-            </>
-          ) }
+                />
+              </DetailRow>
+            ) }
 
-          <DetailedInfo.ItemDivider data-scan-divider/>
+            <DetailRow
+              label="Transactions"
+              help="The number of transactions in the block"
+            >
+              <Skeleton loading={ isPlaceholderData }>
+                { txsNum }
+              </Skeleton>
+            </DetailRow>
 
-          <ScanKeyValue
+          </DetailGroup>
+          <DetailGroup>
+            { !config.UI.views.block.hiddenFields?.miner && validatorTitle !== 'fee recipient' && (
+              <DetailRow label="Fee recipient" help="The beneficiary address in the block header">
+                <AddressEntity address={ data.miner } isLoading={ isPlaceholderData }/>
+              </DetailRow>
+            ) }
+            { !rollupFeature.isEnabled &&
+            data.rewards?.some(({ type }) => type === 'Miner Reward' || type === 'Validator Reward') && !config.UI.views.block.hiddenFields?.total_reward && (
+              <DetailRow
+                label="Block reward"
+                help={
+                  `For each block, the ${ validatorTitle } is rewarded with a finite amount of ${ config.chain.currency.symbol || 'native token' }
+          on top of the fees paid for all transactions in the block`
+                }
+              >
+                <NativeCoinValue amount={ totalReward.toString() } accuracy={ 0 } loading={ isPlaceholderData } mr={ 1 }/>
+                { rewardBreakDown }
+              </DetailRow>
+            ) }
+
+            { typeof data.size === 'number' && (
+              <DetailRow
+                label="Size"
+                help="Size of the block in bytes"
+              >
+                <Skeleton loading={ isPlaceholderData } data-size>
+                  { data.size.toLocaleString() } bytes
+                </Skeleton>
+              </DetailRow>
+            ) }
+
+          </DetailGroup>
+          <DetailGroup>
+            <DetailRow
+              label="Gas used"
+              help="The total gas amount used in the block and its percentage of gas filled in the block"
+            >
+              <BlockGasUsage block={ data } loading={ isPlaceholderData }/>
+            </DetailRow>
+
+            <DetailRow
+              label="Gas limit"
+              help="Total gas limit provided by all transactions in the block"
+            >
+              <Skeleton loading={ isPlaceholderData }>
+                { BigNumber(data.gas_limit).toFormat() }
+              </Skeleton>
+            </DetailRow>
+
+            { data.base_fee_per_gas && (
+              <DetailRow
+                label="Base fee per gas"
+                help="Minimum fee required per unit of gas. Fee adjusts based on network congestion"
+              >
+                <GasPriceValue
+                  amount={ data.base_fee_per_gas }
+                  loading={ isPlaceholderData }
+                />
+              </DetailRow>
+            ) }
+
+            { !config.UI.views.block.hiddenFields?.burnt_fees && data.burnt_fees != null && (
+              <DetailRow
+                label="Burnt fees"
+                help={
+                  `Amount of ${ config.chain.currency.symbol || 'native token' } burned from transactions included in the block.
+              Equals Block Base Fee per Gas * Gas Used`
+                }
+              >
+                <NativeCoinValue
+                  amount={ burntFees.toString() }
+                  accuracy={ 0 }
+                  loading={ isPlaceholderData }
+                  startElement={ <IconSvg name="flame" boxSize={ 5 } mr={{ base: 1, lg: 2 }} color="icon.primary" isLoading={ isPlaceholderData }/> }
+                  mr={ 4 }
+                />
+                { !txFees.isEqualTo(ZERO) && (
+                  <Tooltip content="Burnt fees / Txn fees * 100%">
+                    <Utilization
+                      css={{ '& .chakra-skeleton': { color: 'positive' }, '& .chakra-skeleton > div > div': { bg: 'positive' } }}
+                      value={ burntFees.dividedBy(txFees).toNumber() }
+                      isLoading={ isPlaceholderData }
+                    />
+                  </Tooltip>
+                ) }
+              </DetailRow>
+            ) }
+
+          </DetailGroup>
+        </DetailCard>
+      </Box>
+
+      <ExpandCard hint="The fields this block carries beyond the ones the overview shows">
+        <DetailGroup>
+          <DetailRow
             label="Hash"
-            hint="The SHA256 hash of the block"
-            isLoading={ isPlaceholderData }
+            help="The hash identifying this block"
           >
             <Flex alignItems="center" flexWrap="nowrap" minW={ 0 } w="100%">
               <Box overflow="hidden" data-hash>
@@ -384,184 +340,64 @@ const BlockDetails = ({ query }: Props) => {
               </Box>
               <CopyToClipboard text={ data.hash } isLoading={ isPlaceholderData }/>
             </Flex>
-          </ScanKeyValue>
+          </DetailRow>
 
-          { !rollupFeature.isEnabled && !totalReward.isEqualTo(ZERO) && !config.UI.views.block.hiddenFields?.total_reward && (
-            <ScanKeyValue
-              label="Block reward"
-              hint={
-                `For each block, the ${ validatorTitle } is rewarded with a finite amount of ${ config.chain.currency.symbol || 'native token' } 
-          on top of the fees paid for all transactions in the block`
-              }
-              isLoading={ isPlaceholderData }
-              multiRow
-            >
-              <NativeCoinValue amount={ totalReward.toString() } accuracy={ 0 } loading={ isPlaceholderData } mr={ 1 }/>
-              { rewardBreakDown }
-            </ScanKeyValue>
+          { data.height > 0 && (
+            <DetailRow label="Parent hash" help="The hash of the block from which this block was generated">
+              <Flex alignItems="center" flexWrap="nowrap" minW={ 0 } w="100%">
+                <Link
+                  href={ route({ pathname: '/block/[height_or_hash]', query: { height_or_hash: String(data.height - 1) } }, multichainContext) }
+                  overflow="hidden"
+                  whiteSpace="nowrap"
+                >
+                  <HashStringShortenDynamic
+                    hash={ data.parent_hash }
+                  />
+                </Link>
+                <CopyToClipboard text={ data.parent_hash }/>
+              </Flex>
+            </DetailRow>
           ) }
-
-          { data.rewards
-            ?.filter(({ type }) => type !== 'Validator Reward' && type !== 'Miner Reward')
-            .map(({ type, reward }) => (
-              <ScanKeyValue
-                key={ type }
-                label={ type }
-                hint={ `Amount of distributed reward. ${ capitalize(validatorTitle) }s receive a static block reward + Tx fees + uncle fees` }
-              >
-                <NativeCoinValue amount={ reward.toString() } accuracy={ 0 }/>
-              </ScanKeyValue>
-            ))
-          }
-
-          { typeof data.zilliqa?.view === 'number' && (
-            <ScanKeyValue
-              label="View"
-              hint="The iteration of the consensus round in which the block was proposed"
-              isLoading={ isPlaceholderData }
-            >
-              <Skeleton loading={ isPlaceholderData }>
-                { data.zilliqa.view }
-              </Skeleton>
-            </ScanKeyValue>
+          { data.state_root && (
+            <DetailRow label="State root" help="The root hash of the state after this block">
+              <Flex align="center" gap={ 1 }>
+                <Box overflowWrap="anywhere">{ data.state_root }</Box>
+                <CopyToClipboard text={ data.state_root }/>
+              </Flex>
+            </DetailRow>
+          ) }
+          { !config.UI.views.block.hiddenFields?.nonce && (
+            <DetailRow label="Nonce" help="Block nonce is a value used during mining to demonstrate proof of work for a block">
+              { data.nonce }
+            </DetailRow>
           ) }
 
           { data.difficulty && (
-            <ScanKeyValue
+            <DetailRow
               label="Difficulty"
-              hint={ `Block difficulty for ${ validatorTitle }, used to calibrate block generation time` }
-              isLoading={ isPlaceholderData }
+              help={ `Block difficulty for ${ validatorTitle }, used to calibrate block generation time` }
             >
               <Box overflow="hidden" data-difficulty>
                 <HashStringShortenDynamic hash={ BigNumber(data.difficulty).toFormat() }/>
               </Box>
-            </ScanKeyValue>
+            </DetailRow>
           ) }
 
           { data.total_difficulty && (
-            <ScanKeyValue
+            <DetailRow
               label="Total difficulty"
-              hint="Total difficulty of the chain until this block"
-              isLoading={ isPlaceholderData }
+              help="Total difficulty of the chain until this block"
             >
               <Box overflow="hidden" data-total-difficulty>
                 <HashStringShortenDynamic hash={ BigNumber(data.total_difficulty).toFormat() }/>
               </Box>
-            </ScanKeyValue>
-          ) }
-
-          { typeof data.size === 'number' && (
-            <ScanKeyValue
-              label="Size"
-              hint="Size of the block in bytes"
-              isLoading={ isPlaceholderData }
-            >
-              <Skeleton loading={ isPlaceholderData } data-size>
-                { data.size.toLocaleString() } bytes
-              </Skeleton>
-            </ScanKeyValue>
-          ) }
-
-          <DetailedInfo.ItemDivider data-scan-divider/>
-
-          { data.celo?.base_fee && <BlockDetailsBaseFeeCelo data={ data.celo.base_fee }/> }
-
-          <ScanKeyValue
-            label="Gas used"
-            hint="The total gas amount used in the block and its percentage of gas filled in the block"
-            isLoading={ isPlaceholderData }
-          >
-            <Skeleton loading={ isPlaceholderData } data-gas-used>
-              { BigNumber(data.gas_used || 0).toFormat() }
-            </Skeleton>
-            <BlockGasUsed
-              gasUsed={ data.gas_used || undefined }
-              gasLimit={ data.gas_limit }
-              isLoading={ isPlaceholderData }
-              ml={ 4 }
-              gasTarget={ data.gas_target_percentage || undefined }
-            />
-          </ScanKeyValue>
-
-          <ScanKeyValue
-            label="Gas limit"
-            hint="Total gas limit provided by all transactions in the block"
-            isLoading={ isPlaceholderData }
-          >
-            <Skeleton loading={ isPlaceholderData }>
-              { BigNumber(data.gas_limit).toFormat() }
-            </Skeleton>
-          </ScanKeyValue>
-
-          { data.minimum_gas_price && (
-            <ScanKeyValue
-              label="Minimum gas price"
-              hint="The minimum gas price a transaction should have in order to be included in this block"
-              isLoading={ isPlaceholderData }
-            >
-              <NativeCoinValue amount={ data.minimum_gas_price } units="gwei" loading={ isPlaceholderData }/>
-            </ScanKeyValue>
-          ) }
-
-          { data.base_fee_per_gas && (
-            <ScanKeyValue
-              label="Base fee per gas"
-              hint="Minimum fee required per unit of gas. Fee adjusts based on network congestion"
-              isLoading={ isPlaceholderData }
-              multiRow
-            >
-              <GasPriceValue
-                amount={ data.base_fee_per_gas }
-                loading={ isPlaceholderData }
-              />
-            </ScanKeyValue>
-          ) }
-
-          { !config.UI.views.block.hiddenFields?.burnt_fees && !burntFees.isEqualTo(ZERO) && (
-            <ScanKeyValue
-              label="Burnt fees"
-              hint={
-                `Amount of ${ config.chain.currency.symbol || 'native token' } burned from transactions included in the block. 
-              Equals Block Base Fee per Gas * Gas Used`
-              }
-              isLoading={ isPlaceholderData }
-              multiRow
-            >
-              <NativeCoinValue
-                amount={ burntFees.toString() }
-                accuracy={ 0 }
-                loading={ isPlaceholderData }
-                startElement={ <IconSvg name="flame" boxSize={ 5 } mr={{ base: 1, lg: 2 }} color="icon.primary" isLoading={ isPlaceholderData }/> }
-                mr={ 4 }
-              />
-              { !txFees.isEqualTo(ZERO) && (
-                <Tooltip content="Burnt fees / Txn fees * 100%">
-                  <Utilization
-                    css={{ '& .chakra-skeleton': { color: 'positive' }, '& .chakra-skeleton > div > div': { bg: 'positive' } }}
-                    value={ burntFees.dividedBy(txFees).toNumber() }
-                    isLoading={ isPlaceholderData }
-                  />
-                </Tooltip>
-              ) }
-            </ScanKeyValue>
-          ) }
-
-          { data.priority_fee !== null && BigNumber(data.priority_fee).gt(ZERO) && (
-            <ScanKeyValue
-              label="Priority fee / Tip"
-              hint="User-defined tips sent to validator for transaction priority/inclusion"
-              isLoading={ isPlaceholderData }
-            >
-              <NativeCoinValue amount={ data.priority_fee.toString() } accuracy={ 0 } loading={ isPlaceholderData }/>
-            </ScanKeyValue>
+            </DetailRow>
           ) }
 
           { typeof data.extra_data === 'string' && (
-            <ScanKeyValue
+            <DetailRow
               label="Extra data"
-              hint="Any data the block producer chose to include in the block, as the chain stores it"
-              isLoading={ isPlaceholderData }
-              multiRow
+              help="Any data the block producer chose to include in the block, as the chain stores it"
             >
               <Skeleton loading={ isPlaceholderData } w="100%">
                 <Textarea
@@ -589,134 +425,251 @@ const BlockDetails = ({ query }: Props) => {
                   onFocus={ handleExtraDataFocus }
                 />
               </Skeleton>
-            </ScanKeyValue>
+            </DetailRow>
           ) }
-          { data.height > 0 && (
-            <ScanKeyValue label="Parent hash" hint="The hash of the block from which this block was generated">
-              <Flex alignItems="center" flexWrap="nowrap" minW={ 0 } w="100%">
-                <Link
-                  href={ route({ pathname: '/block/[height_or_hash]', query: { height_or_hash: String(data.height - 1) } }, multichainContext) }
-                  overflow="hidden"
-                  whiteSpace="nowrap"
-                >
-                  <HashStringShortenDynamic
-                    hash={ data.parent_hash }
-                  />
-                </Link>
-                <CopyToClipboard text={ data.parent_hash }/>
-              </Flex>
-            </ScanKeyValue>
-          ) }
-        </DetailedInfo.Group>
-      </Box>
+          { data.rewards
+            ?.filter(({ type }) => type !== 'Validator Reward' && type !== 'Miner Reward')
+            .map(({ type, reward }) => (
+              <DetailRow
+                key={ type }
+                label={ type }
+                help={ `Amount of distributed reward. ${ capitalize(validatorTitle) }s receive a static block reward + Tx fees + uncle fees` }
+              >
+                <NativeCoinValue amount={ reward.toString() } accuracy={ 0 }/>
+              </DetailRow>
+            ))
+          }
 
-      { hasMoreDetails && (
-        <ScanExpander hint="The fields this block carries beyond the ones the overview shows">
-          <DetailedInfo.Container
-            templateColumns={ GRID_TEMPLATE_COLUMNS }
-          >
-            { rollupFeature.isEnabled && rollupFeature.type === 'zkSync' && data.zksync &&
+          { typeof data.zilliqa?.view === 'number' && (
+            <DetailRow
+              label="View"
+              help="The iteration of the consensus round in which the block was proposed"
+            >
+              <Skeleton loading={ isPlaceholderData }>
+                { data.zilliqa.view }
+              </Skeleton>
+            </DetailRow>
+          ) }
+
+          { data.minimum_gas_price && (
+            <DetailRow
+              label="Minimum gas price"
+              help="The minimum gas price a transaction should have in order to be included in this block"
+            >
+              <NativeCoinValue amount={ data.minimum_gas_price } units="gwei" loading={ isPlaceholderData }/>
+            </DetailRow>
+          ) }
+
+          { data.priority_fee !== null && BigNumber(data.priority_fee).gt(ZERO) && (
+            <DetailRow
+              label="Priority fee / Tip"
+              help="User-defined tips sent to validator for transaction priority/inclusion"
+            >
+              <NativeCoinValue amount={ data.priority_fee.toString() } accuracy={ 0 } loading={ isPlaceholderData }/>
+            </DetailRow>
+          ) }
+
+          { config.features.beaconChain.isEnabled && Boolean(data.withdrawals_count) && (
+            <DetailRow
+              label="Withdrawals"
+              help="The number of beacon withdrawals in the block"
+            >
+              <Skeleton loading={ isPlaceholderData }>
+                <Link
+                  href={ route({ pathname: '/block/[height_or_hash]', query: { height_or_hash: heightOrHash, tab: 'withdrawals' } }, multichainContext) }
+                >
+                  { data.withdrawals_count } withdrawal{ data.withdrawals_count === 1 ? '' : 's' }
+                </Link>
+              </Skeleton>
+            </DetailRow>
+          ) }
+
+          { rollupFeature.isEnabled && rollupFeature.type === 'arbitrum' && data.arbitrum && (
+            <DetailRow
+              label={ `${ layerLabels.parent } block height` }
+              help={ `The most recent ${ layerLabels.parent } block height as of this ${ layerLabels.current } block` }
+            >
+              <BlockEntityL1 isLoading={ isPlaceholderData } number={ data.arbitrum.l1_block_number }/>
+            </DetailRow>
+          ) }
+
+          { rollupFeature.isEnabled && rollupFeature.type === 'arbitrum' && data.arbitrum && !config.UI.views.block.hiddenFields?.batch && (
+            <DetailRow label="Batch" help="Batch number">
+              { data.arbitrum.batch_number ?
+                <BatchEntityL2 isLoading={ isPlaceholderData } number={ data.arbitrum.batch_number }/> :
+                <Skeleton loading={ isPlaceholderData }>Pending</Skeleton> }
+            </DetailRow>
+          ) }
+
+          { rollupFeature.isEnabled && rollupFeature.type === 'optimistic' && data.optimism && !config.UI.views.block.hiddenFields?.batch && (
+            <DetailRow label="Batch" help="Batch number">
+              <Flex alignItems="center" columnGap={ 3 }>
+                { data.optimism.number ?
+                  <BatchEntityL2 isLoading={ isPlaceholderData } number={ data.optimism.number }/> :
+                  <Skeleton loading={ isPlaceholderData }>Pending</Skeleton> }
+                { data.optimism.batch_data_container && (
+                  <OptimisticL2TxnBatchDA
+                    container={ data.optimism.batch_data_container }
+                    isLoading={ isPlaceholderData }
+                  />
+                ) }
+              </Flex>
+            </DetailRow>
+          ) }
+
+          { rollupFeature.isEnabled && rollupFeature.type === 'zkSync' && data.zksync && !config.UI.views.block.hiddenFields?.batch && (
+            <DetailRow label="Batch" help="Batch number">
+              { data.zksync.batch_number ?
+                <BatchEntityL2 isLoading={ isPlaceholderData } number={ data.zksync.batch_number }/> :
+                <Skeleton loading={ isPlaceholderData }>Pending</Skeleton> }
+            </DetailRow>
+          ) }
+
+          { !config.UI.views.block.hiddenFields?.L1_status && rollupFeature.isEnabled &&
+            ((rollupFeature.type === 'zkSync' && data.zksync) || (rollupFeature.type === 'arbitrum' && data.arbitrum)) && (
+            <DetailRow
+              label="Status"
+              help="Status is the short interpretation of the batch lifecycle"
+            >
+              { rollupFeature.type === 'zkSync' && data.zksync && (
+                <VerificationSteps
+                  steps={ zkSyncVerificationSteps }
+                  currentStep={ formatZkSyncL2TxnBatchStatus(data.zksync.status) }
+                  isLoading={ isPlaceholderData }
+                />
+              ) }
+              { rollupFeature.type === 'arbitrum' && data.arbitrum && (
+                <VerificationSteps
+                  steps={ arbitrum.verificationSteps }
+                  currentStep={ arbitrum.VERIFICATION_STEPS_MAP[data.arbitrum.status] }
+                  currentStepPending={ arbitrum.getVerificationStepStatus(data.arbitrum) === 'pending' }
+                  isLoading={ isPlaceholderData }
+                />
+              ) }
+            </DetailRow>
+          ) }
+
+          { rollupFeature.isEnabled && rollupFeature.type === 'arbitrum' &&
+            (data.arbitrum?.commitment_transaction.hash || data.arbitrum?.confirmation_transaction.hash) && (
+            <>
+              { data.arbitrum?.commitment_transaction.hash && (
+                <DetailRow
+                  label="Commitment tx"
+                  help={ `${ layerLabels.parent } transaction containing this batch commitment` }
+                >
+                  <TxEntityL1 hash={ data.arbitrum?.commitment_transaction.hash } isLoading={ isPlaceholderData }/>
+                  { data.arbitrum?.commitment_transaction.status === 'finalized' && <StatusTag type="ok" text="Finalized" ml={ 2 }/> }
+                </DetailRow>
+              ) }
+              { data.arbitrum?.confirmation_transaction.hash && (
+                <DetailRow
+                  label="Confirmation tx"
+                  help={ `${ layerLabels.parent } transaction containing confirmation of this batch` }
+                >
+                  <TxEntityL1 hash={ data.arbitrum?.confirmation_transaction.hash } isLoading={ isPlaceholderData }/>
+                  { data.arbitrum?.commitment_transaction.status === 'finalized' && <StatusTag type="ok" text="Finalized" ml={ 2 }/> }
+                </DetailRow>
+              ) }
+            </>
+          ) }
+
+          { data.bitcoin_merged_mining_header && (
+            <DetailRow label="Bitcoin merged mining header" help="Merged-mining field: Bitcoin header">
+              <Flex alignItems="center" flexWrap="nowrap" minW={ 0 } w="100%">
+                <Box whiteSpace="nowrap" overflow="hidden">
+                  <HashStringShortenDynamic hash={ data.bitcoin_merged_mining_header }/>
+                </Box>
+                <CopyToClipboard text={ data.bitcoin_merged_mining_header }/>
+              </Flex>
+            </DetailRow>
+          ) }
+
+          { data.bitcoin_merged_mining_coinbase_transaction && (
+            <DetailRow label="Bitcoin merged mining coinbase transaction" help="Merged-mining field: Coinbase transaction">
+              <RawDataSnippet
+                data={ data.bitcoin_merged_mining_coinbase_transaction }
+                isLoading={ isPlaceholderData }
+                showCopy={ false }
+                textareaMaxHeight="var(--chakra-spacing-24)"
+                w="100%"
+              />
+            </DetailRow>
+          ) }
+
+          { data.bitcoin_merged_mining_merkle_proof && (
+            <DetailRow label="Bitcoin merged mining Merkle proof" help="Merged-mining field: Merkle proof">
+              <RawDataSnippet
+                data={ data.bitcoin_merged_mining_merkle_proof }
+                isLoading={ isPlaceholderData }
+                showCopy={ false }
+                textareaMaxHeight="var(--chakra-spacing-24)"
+                w="100%"
+              />
+            </DetailRow>
+          ) }
+
+          { data.hash_for_merged_mining && (
+            <DetailRow label="Hash for merged mining" help="Merged-mining field: Rootstock block header hash">
+              <Flex alignItems="center" flexWrap="nowrap" minW={ 0 } w="100%">
+                <Box whiteSpace="nowrap" overflow="hidden">
+                  <HashStringShortenDynamic hash={ data.hash_for_merged_mining }/>
+                </Box>
+                <CopyToClipboard text={ data.hash_for_merged_mining }/>
+              </Flex>
+            </DetailRow>
+          ) }
+
+          { rollupFeature.isEnabled && rollupFeature.type === 'arbitrum' && data.arbitrum && data.arbitrum.send_count && (
+            <>
+              <DetailRow
+                label="Send count"
+                help={ `The cumulative number of ${ layerLabels.current } to ${ layerLabels.parent } transactions as of this block` }
+              >
+                { data.arbitrum.send_count.toLocaleString() }
+              </DetailRow>
+
+              <DetailRow
+                label="Send root"
+                help={
+                  `The root of the Merkle accumulator representing all ${ layerLabels.current } to ${ layerLabels.parent } transactions as of this block`
+                }
+              >
+                { data.arbitrum.send_root }
+              </DetailRow>
+
+              <DetailRow
+                label="Delayed messages"
+                help={ `The number of delayed ${ layerLabels.parent } to ${ layerLabels.current } messages read as of this block` }
+              >
+                { data.arbitrum.delayed_messages.toLocaleString() }
+              </DetailRow>
+            </>
+          ) }
+
+        </DetailGroup>
+        <DetailedInfo.Container
+          templateColumns={ GRID_TEMPLATE_COLUMNS }
+        >
+          { data.celo?.base_fee && <BlockDetailsBaseFeeCelo data={ data.celo.base_fee }/> }
+          { rollupFeature.isEnabled && rollupFeature.type === 'zkSync' && data.zksync &&
               <ZkSyncL2TxnBatchHashesInfo data={ data.zksync } isLoading={ isPlaceholderData }/> }
 
-            { !isPlaceholderData && <BlockDetailsBlobInfo data={ data }/> }
+          { !isPlaceholderData && <BlockDetailsBlobInfo data={ data }/> }
 
-            { data.bitcoin_merged_mining_header && (
-              <ScanKeyValue label="Bitcoin merged mining header" hint="Merged-mining field: Bitcoin header">
-                <Flex alignItems="center" flexWrap="nowrap" minW={ 0 } w="100%">
-                  <Box whiteSpace="nowrap" overflow="hidden">
-                    <HashStringShortenDynamic hash={ data.bitcoin_merged_mining_header }/>
-                  </Box>
-                  <CopyToClipboard text={ data.bitcoin_merged_mining_header }/>
-                </Flex>
-              </ScanKeyValue>
-            ) }
-
-            { data.bitcoin_merged_mining_coinbase_transaction && (
-              <ScanKeyValue label="Bitcoin merged mining coinbase transaction" hint="Merged-mining field: Coinbase transaction" multiRow>
-                <RawDataSnippet
-                  data={ data.bitcoin_merged_mining_coinbase_transaction }
-                  isLoading={ isPlaceholderData }
-                  showCopy={ false }
-                  textareaMaxHeight="var(--chakra-spacing-24)"
-                  w="100%"
-                />
-              </ScanKeyValue>
-            ) }
-
-            { data.bitcoin_merged_mining_merkle_proof && (
-              <ScanKeyValue label="Bitcoin merged mining Merkle proof" hint="Merged-mining field: Merkle proof" multiRow>
-                <RawDataSnippet
-                  data={ data.bitcoin_merged_mining_merkle_proof }
-                  isLoading={ isPlaceholderData }
-                  showCopy={ false }
-                  textareaMaxHeight="var(--chakra-spacing-24)"
-                  w="100%"
-                />
-              </ScanKeyValue>
-            ) }
-
-            { data.hash_for_merged_mining && (
-              <ScanKeyValue label="Hash for merged mining" hint="Merged-mining field: Rootstock block header hash">
-                <Flex alignItems="center" flexWrap="nowrap" minW={ 0 } w="100%">
-                  <Box whiteSpace="nowrap" overflow="hidden">
-                    <HashStringShortenDynamic hash={ data.hash_for_merged_mining }/>
-                  </Box>
-                  <CopyToClipboard text={ data.hash_for_merged_mining }/>
-                </Flex>
-              </ScanKeyValue>
-            ) }
-
-            { rollupFeature.isEnabled && rollupFeature.type === 'arbitrum' && data.arbitrum && data.arbitrum.send_count && (
-              <>
-                <ScanKeyValue
-                  label="Send count"
-                  hint={ `The cumulative number of ${ layerLabels.current } to ${ layerLabels.parent } transactions as of this block` }
-                  isLoading={ isPlaceholderData }
-                >
-                  { data.arbitrum.send_count.toLocaleString() }
-                </ScanKeyValue>
-
-                <ScanKeyValue
-                  label="Send root"
-                  hint={
-                    `The root of the Merkle accumulator representing all ${ layerLabels.current } to ${ layerLabels.parent } transactions as of this block`
-                  }
-                  isLoading={ isPlaceholderData }
-                >
-                  { data.arbitrum.send_root }
-                </ScanKeyValue>
-
-                <ScanKeyValue
-                  label="Delayed messages"
-                  hint={ `The number of delayed ${ layerLabels.parent } to ${ layerLabels.current } messages read as of this block` }
-                  isLoading={ isPlaceholderData }
-                >
-                  { data.arbitrum.delayed_messages.toLocaleString() }
-                </ScanKeyValue>
-              </>
-            ) }
-
-            { !config.UI.views.block.hiddenFields?.nonce && (
-              <ScanKeyValue label="Nonce" hint="Block nonce is a value used during mining to demonstrate proof of work for a block">
-                { data.nonce }
-              </ScanKeyValue>
-            ) }
-
-            { data.zilliqa && (
-              <>
-                <DetailedInfo.ItemDivider/>
-                <BlockDetailsZilliqaQuorumCertificate data={ data.zilliqa?.quorum_certificate }/>
-                { data.zilliqa?.aggregate_quorum_certificate && (
-                  <>
-                    <GridItem colSpan={{ base: undefined, lg: 2 }} mt={{ base: 1, lg: 2 }}/>
-                    <BlockDetailsZilliqaQuorumCertificate data={ data.zilliqa?.aggregate_quorum_certificate }/>
-                  </>
-                ) }
-              </>
-            ) }
-          </DetailedInfo.Container>
-        </ScanExpander>
-      ) }
+          { data.zilliqa && (
+            <>
+              <DetailedInfo.ItemDivider/>
+              <BlockDetailsZilliqaQuorumCertificate data={ data.zilliqa?.quorum_certificate }/>
+              { data.zilliqa?.aggregate_quorum_certificate && (
+                <>
+                  <GridItem colSpan={{ base: undefined, lg: 2 }} mt={{ base: 1, lg: 2 }}/>
+                  <BlockDetailsZilliqaQuorumCertificate data={ data.zilliqa?.aggregate_quorum_certificate }/>
+                </>
+              ) }
+            </>
+          ) }
+        </DetailedInfo.Container>
+      </ExpandCard>
     </Flex>
   );
 };

@@ -1,4 +1,3 @@
-import { chakra } from '@chakra-ui/react';
 import React from 'react';
 
 import { Button } from 'toolkit/chakra/button';
@@ -26,13 +25,13 @@ const ColumnsButton = ({ columns, onChange }: Props) => {
     <PopoverRoot autoFocus>
       <PopoverTrigger>
         <Button
-          variant="dropdown"
-          size="sm"
+          variant="scan_control"
+          size="xs"
           aria-label="Columns"
           px={{ base: 1, lg: 3 }}
         >
           <IconSvg name="columns" boxSize={ 5 } color="inherit"/>
-          <chakra.span hideBelow="lg">Columns</chakra.span>
+          Columns
         </Button>
       </PopoverTrigger>
       <PopoverContent

@@ -12,7 +12,7 @@ const ListItemMobile = ({ children, className, animation, ...rest }: Props) => {
   return (
     <Flex
       animation={ animation }
-      rowGap={ 6 }
+      rowGap={ 2 }
       alignItems="flex-start"
       flexDirection="column"
       paddingY={ 4 }
@@ -20,13 +20,10 @@ const ListItemMobile = ({ children, className, animation, ...rest }: Props) => {
       minW={ 0 }
       data-list-item-mobile
       borderColor="hairline"
-      bg="canvas"
+      bg="transparent"
       color="text.primary"
-      textStyle="small"
+      fontSize="14.5px"
       borderTopWidth="1px"
-      _last={{
-        borderBottomWidth: '1px',
-      }}
       className={ className }
       { ...rest }
     >

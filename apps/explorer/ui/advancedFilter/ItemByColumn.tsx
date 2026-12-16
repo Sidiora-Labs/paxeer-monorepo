@@ -9,10 +9,9 @@ import { isConfidentialTokenType } from 'lib/token/tokenTypes';
 import { Badge } from 'toolkit/chakra/badge';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import type { ColumnsIds } from 'ui/advancedFilter/constants';
-import AddressFromToIcon from 'ui/shared/address/AddressFromToIcon';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import TokenEntity from 'ui/shared/entities/token/TokenEntity';
-import TxEntity from 'ui/shared/entities/tx/TxEntity';
+import { DirectionChip, HashCell, ScanMethodChip } from 'ui/shared/scan';
 import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 import AssetValue from 'ui/shared/value/AssetValue';
 import ConfidentialValue from 'ui/shared/value/ConfidentialValue';
@@ -31,7 +30,7 @@ const ItemByColumn = ({ item, column, isLoading, chainConfig }: Props) => {
   const currency = (chainConfig ?? config).chain.currency;
   switch (column) {
     case 'tx_hash':
-      return <TxEntity truncation="constant" hash={ item.hash } isLoading={ isLoading } noIcon fontWeight="bold"/>;
+      return <HashCell hash={ item.hash } isLoading={ isLoading }/>;
     case 'type': {
       const type = getAdvancedFilterTypes(chainConfig).find(t => t.id === item.type);
       if (!type) {
@@ -40,7 +39,7 @@ const ItemByColumn = ({ item, column, isLoading, chainConfig }: Props) => {
       return <Badge loading={ isLoading }>{ type.name }</Badge>;
     }
     case 'method':
-      return item.method ? <Badge loading={ isLoading } truncated>{ item.method }</Badge> : null;
+      return item.method ? <ScanMethodChip method={ item.method } isLoading={ isLoading }/> : null;
     case 'age':
       return <TimeWithTooltip timestamp={ item.timestamp } isLoading={ isLoading } color="text.secondary" fontWeight="normal"/>;
     case 'from':
@@ -61,12 +60,7 @@ const ItemByColumn = ({ item, column, isLoading, chainConfig }: Props) => {
       );
     }
     case 'or_and':
-      return (
-        <AddressFromToIcon
-          isLoading={ isLoading }
-          type="unspecified"
-        />
-      );
+      return <Skeleton loading={ isLoading } w="fit-content" mx="auto"><DirectionChip/></Skeleton>;
     case 'amount': {
       if (item.token?.type === 'ERC-721') {
         return <Skeleton loading={ isLoading }>1</Skeleton>;

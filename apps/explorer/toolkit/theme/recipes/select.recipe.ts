@@ -31,7 +31,7 @@ export const recipe = defineSlotRecipe({
       minH: 'var(--select-trigger-height)',
       pr: 'var(--select-trigger-padding-right)',
       pl: 'var(--select-trigger-padding-left)',
-      borderRadius: 'base',
+      borderRadius: 'control',
       userSelect: 'none',
       textAlign: 'start',
       fontWeight: 'medium',
@@ -222,7 +222,7 @@ export const recipe = defineSlotRecipe({
     size: {
       sm: {
         root: {
-          '--select-trigger-height': 'sizes.8',
+          '--select-trigger-height': '38px',
           '--select-trigger-padding-right': 'spacing.8',
           '--select-trigger-padding-left': 'spacing.2',
         },

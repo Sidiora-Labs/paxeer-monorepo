@@ -12,27 +12,18 @@ import getQueryParamString from 'lib/router/getQueryParamString';
 import { getTokenTypes, isFungibleTokenType, NFT_TOKEN_TYPE_IDS } from 'lib/token/tokenTypes';
 import { TOKEN_INFO_ERC_20 } from 'stubs/token';
 import { generateListStub } from 'stubs/utils';
-import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
+import TextAd from 'ui/shared/ad/TextAd';
 import PopoverFilter from 'ui/shared/filters/PopoverFilter';
-import TokenCategoryFilter from 'ui/shared/filters/TokenCategoryFilter';
 import type { TokenCategory } from 'ui/shared/filters/TokenCategoryFilter';
 import TokenTypeFilter from 'ui/shared/filters/TokenTypeFilter';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import Pagination from 'ui/shared/pagination/Pagination';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { ScanShowRows } from 'ui/shared/scan';
+import { ScanSectionTabs, TitleRow } from 'ui/shared/scan';
 import getSortParamsFromValue from 'ui/shared/sort/getSortParamsFromValue';
 import getSortValueFromQuery from 'ui/shared/sort/getSortValueFromQuery';
-import useInitialLoadingReady from 'ui/shared/useInitialLoadingReady';
 import TokensList from 'ui/tokens/Tokens';
 import TokensActionBar from 'ui/tokens/TokensActionBar';
 import TokensBridgedChainsFilter from 'ui/tokens/TokensBridgedChainsFilter';
 import { SORT_OPTIONS, getTokenFilterValue, getBridgedChainsFilterValue } from 'ui/tokens/utils';
-
-// The list endpoint answers a fixed page, so the row selector chooses how much of that page the card
-// shows and never promises a page size the API cannot serve.
-const API_PAGE_SIZE = 50;
-const ROWS_OPTIONS = [ 25, API_PAGE_SIZE ];
 
 const bridgedTokensFeature = config.features.bridgedTokens;
 
@@ -46,7 +37,6 @@ const TokensContent = () => {
   const [ sort, setSort ] = React.useState<TokensSortingValue>(getSortValueFromQuery<TokensSortingValue>(router.query, SORT_OPTIONS) ?? 'default');
   const tokenTypes = React.useMemo(() => getTokenFilterValue(router.query.type), [ router.query.type ]);
   const bridgeChains = React.useMemo(() => getBridgedChainsFilterValue(router.query.chain_ids), [ router.query.chain_ids ]);
-  const [ rowsCount, setRowsCount ] = React.useState<number>(API_PAGE_SIZE);
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
 
@@ -69,8 +59,6 @@ const TokensContent = () => {
       ),
     },
   });
-
-  const isInitialContentReady = useInitialLoadingReady(tokensQuery.isPlaceholderData);
 
   const handleSearchTermChange = React.useCallback((value: string) => {
     tab === 'bridged' ?
@@ -109,7 +97,7 @@ const TokensContent = () => {
     return undefined;
   })();
 
-  const handleCategoryChange = React.useCallback((value: TokenCategory) => {
+  const handleCategoryChange = React.useCallback((value: string) => {
     let types: Array<TokenType> = [];
     if (value === 'fungible') {
       types = fungibleTypes;
@@ -165,17 +153,6 @@ const TokensContent = () => {
     />
   );
 
-  const pagination = <Pagination { ...tokensQuery.pagination }/>;
-
-  const showRows = (
-    <ScanShowRows
-      value={ rowsCount }
-      onValueChange={ setRowsCount }
-      options={ ROWS_OPTIONS }
-      isLoading={ tokensQuery.isPlaceholderData }
-    />
-  );
-
   const description = (() => {
     if (!bridgedTokensFeature.isEnabled) {
       return null;
@@ -195,29 +172,32 @@ const TokensContent = () => {
   const renderList = (hasActiveFilters: boolean, listDescription?: React.ReactNode) => (
     <TokensList
       query={ tokensQuery }
+      listKey={ JSON.stringify([ tab, debouncedSearchTerm, tokenTypes, bridgeChains, sort ]) }
       sort={ sort }
       onSortChange={ handleSortChange }
       hasActiveFilters={ hasActiveFilters }
       description={ listDescription }
       actions={ actions }
-      pagination={ pagination }
-      showRows={ showRows }
-      rowsCount={ rowsCount }
     />
   );
 
-  if (!isInitialContentReady) {
-    return <ContentLoader/>;
-  }
-
   return (
     <>
-      <PageTitle
-        title={ config.meta.seo.enhancedDataEnabled ? `Tokens on ${ config.chain.name }` : 'Tokens' }
-        withTextAd
-      />
-      <TokenCategoryFilter value={ category } onChange={ handleCategoryChange } withBridged={ bridgedTokensFeature.isEnabled }/>
+      <TitleRow kind="Tokens"/>
+      <Box mt={ 8 } mb={ 3 } role="group" aria-label="Token category">
+        <ScanSectionTabs
+          items={ [
+            { id: 'all', title: 'All' },
+            { id: 'fungible', title: 'Fungible' },
+            { id: 'nft', title: 'NFT' },
+            { id: 'bridged', title: 'Bridged', disabled: !bridgedTokensFeature.isEnabled },
+          ] }
+          value={ category ?? '' }
+          onValueChange={ handleCategoryChange }
+        />
+      </Box>
       { renderList(Boolean(searchTerm || tokenTypes?.length || bridgeChains?.length), tab === 'bridged' ? description : undefined) }
+      <TextAd mt={ 4 }/>
     </>
   );
 };

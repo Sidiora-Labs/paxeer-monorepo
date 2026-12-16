@@ -1,162 +1,79 @@
-import { Box, Center, chakra, Flex } from '@chakra-ui/react';
+import { Box, Flex } from '@chakra-ui/react';
 import React from 'react';
 
 import type { Block } from 'types/api/block';
 
+import { route } from 'nextjs/routes';
+
 import config from 'configs/app';
 import getBlockTotalReward from 'lib/block/getBlockTotalReward';
 import { currencyUnits } from 'lib/units';
+import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
-import { TableCell, TableRow } from 'toolkit/chakra/table';
-import { Tag } from 'toolkit/chakra/tag';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import { thinsp } from 'toolkit/utils/htmlEntities';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
-import BlockEntity, { Link as BlockEntityLink } from 'ui/shared/entities/block/BlockEntity';
-import HashStringShortenDynamic from 'ui/shared/HashStringShortenDynamic';
+import AddressEntity from 'ui/shared/entities/address/AddressEntity';
+import BlockEntity from 'ui/shared/entities/block/BlockEntity';
+import HashStringShorten from 'ui/shared/HashStringShorten';
 import IconSvg from 'ui/shared/IconSvg';
-import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 import SimpleValue from 'ui/shared/value/SimpleValue';
+
+import HomeAge from './HomeAge';
+import HomeRow from './HomeRow';
+import { homePill } from './homeStyles';
 
 type Props = {
   block: Block;
   duration?: number;
   isLoading?: boolean;
-  view?: 'mobile' | 'table';
 };
 
 const hasReward = !config.features.rollup.isEnabled && !config.UI.views.block.hiddenFields?.total_reward;
 
-const LatestBlocksItem = ({ block, duration, isLoading, view = 'mobile' }: Props) => {
+const LatestBlocksItem = ({ block, duration, isLoading }: Props) => {
   const totalReward = getBlockTotalReward(block);
-  const durationText = duration === undefined ? '' : ` in ${ duration < 1 ? '<1' : duration }s`;
+  const durationText = duration === undefined ? '' : ` in ${ duration < 1 ? '<1' : duration } ${ duration > 1 ? 'secs' : 'sec' }`;
 
-  if (view === 'table') {
-    return (
-      <TableRow data-latest-block={ block.height }>
-        <TableCell>
-          <BlockEntity isLoading={ isLoading } number={ block.height } noIcon tailLength={ 2 } textStyle="number"/>
-          <TimeWithTooltip
-            timestamp={ block.timestamp }
-            enableIncrement={ !isLoading }
-            timeFormat="relative"
-            isLoading={ isLoading }
-            color="text.secondary"
-            textStyle="small"
-            display="block"
-          />
-        </TableCell>
-        <TableCell data-label="block-hash">
-          <Flex alignItems="center" minW={ 0 } className="group">
-            <BlockEntityLink hash={ block.hash } isLoading={ isLoading } minW={ 0 }>
-              <HashStringShortenDynamic hash={ block.hash } textStyle="number"/>
-            </BlockEntityLink>
-            <CopyToClipboard
-              text={ block.hash }
-              isLoading={ isLoading }
-              boxSize={ 4 }
-            />
-          </Flex>
-          <Skeleton loading={ isLoading } textStyle="number" color="text.secondary">
-            { block.transactions_count ?? '—' } txns{ durationText }
+  return (
+    <HomeRow block={ block.height } isLoading={ isLoading }>
+      <Box gridArea="primary" data-label="block-height">
+        <BlockEntity isLoading={ isLoading } number={ block.height } noIcon tailLength={ 2 } fontWeight="medium"/>
+        <HomeAge timestamp={ block.timestamp } isLoading={ isLoading }/>
+      </Box>
+      <Box gridArea="details" data-label="block-validator">
+        <Flex alignItems="center" columnGap={ 1 } minW={ 0 }>
+          <Box flexShrink={ 0 }>Validated By</Box>
+          { block.miner ? <AddressEntity address={{ hash: block.miner.hash }} isLoading={ isLoading } noIcon truncation="constant"/> : '—' }
+        </Flex>
+        <Skeleton loading={ isLoading } color="text.muted" fontSize="13px" w="fit-content">
+          { isLoading ? <Box h="21px" w="98px"/> : (
+            <span>{ block.transactions_count ?? '—' } { block.transactions_count === 1 ? 'txn' : 'txns' }{ durationText }</span>
+          ) }
+        </Skeleton>
+      </Box>
+      <Flex gridArea="value" direction="column" alignItems="flex-end" gap="2px">
+        { hasReward && (
+          <Skeleton data-label="block-reward" loading={ isLoading } { ...homePill }>
+            { block.rewards != null ? (
+              <SimpleValue value={ totalReward } loading={ isLoading } endElement={ `${ thinsp }${ currencyUnits.ether }` }/>
+            ) : '—' }
           </Skeleton>
-        </TableCell>
-        <TableCell isNumeric>
-          { hasReward && block.rewards != null ? (
-            <SimpleValue value={ totalReward } loading={ isLoading } endElement={ `${ thinsp }${ currencyUnits.ether }` }/>
-          ) : <chakra.span color="text.muted">—</chakra.span> }
+        ) }
+        <Flex data-label="block-hash" alignItems="center" maxW="100%" className="group" fontSize="12px">
           { block.celo?.l1_era_finalized_epoch_number && (
             <Tooltip content={ `Finalized epoch #${ block.celo.l1_era_finalized_epoch_number }` }>
               <IconSvg name="checkered_flag" boxSize={ 4 } isLoading={ isLoading }/>
             </Tooltip>
           ) }
-        </TableCell>
-      </TableRow>
-    );
-  }
-
-  return (
-    <Flex
-      data-latest-block={ block.height }
-      data-wrap-row
-      alignItems="center"
-      flexWrap={{ base: 'wrap', md: 'nowrap' }}
-      columnGap={ 3 }
-      rowGap={ 2 }
-      px={{ base: 3, lg: 4 }}
-      py={ 2 }
-      _hover={{ bg: 'raised' }}
-      borderBottomWidth="1"
-      borderStyle="solid"
-      borderColor="border.divider"
-    >
-      <Center
-        boxSize={ 9 }
-        flexShrink={ 0 }
-        borderRadius="md"
-        borderWidth="1"
-        borderStyle="solid"
-        borderColor="border.divider"
-      >
-        <IconSvg name="block" boxSize={ 5 } color="icon.secondary" isLoading={ isLoading }/>
-      </Center>
-      <Box data-label="block-height" minW={ 0 } flexShrink={ 0 }>
-        <BlockEntity
-          isLoading={ isLoading }
-          number={ block.height }
-          noIcon
-          tailLength={ 2 }
-          textStyle="number"
-          fontWeight="medium"
-        />
-        <TimeWithTooltip
-          timestamp={ block.timestamp }
-          enableIncrement={ !isLoading }
-          timeFormat="relative"
-          isLoading={ isLoading }
-          color="text.secondary"
-          textStyle="text.xs"
-          display="block"
-          mt="var(--chakra-spacing-0\.5)"
-        />
-      </Box>
-      <Box
-        data-label="block-hash"
-        minW={ 0 }
-        flexGrow={ 1 }
-        flexBasis={{ base: '100%', md: 'auto' }}
-        order={{ base: 1, md: 0 }}
-      >
-        <Flex alignItems="center" columnGap={ 1 } minW={ 0 } textStyle="number" overflowX="clip" overflowY="visible">
-          <Skeleton loading={ isLoading } textStyle="number" fontWeight="medium" flexShrink={ 0 }>Hash</Skeleton>
-          <BlockEntityLink hash={ block.hash } isLoading={ isLoading }>
-            <HashStringShortenDynamic hash={ block.hash } fontWeight="medium" textStyle="number"/>
-          </BlockEntityLink>
+          <Link data-touch-inline href={ route({ pathname: '/block/[height_or_hash]', query: { height_or_hash: block.hash } }) }
+            loading={ isLoading } minW={ 0 } aria-label={ `Block hash ${ block.hash }` }>
+            <HashStringShorten hash={ block.hash } maxSymbols={ 10 }/>
+          </Link>
+          <CopyToClipboard text={ block.hash } isLoading={ isLoading } boxSize={ 4 }/>
         </Flex>
-        <Skeleton loading={ isLoading } textStyle="text.xs" color="text.secondary" w="fit-content" mt="var(--chakra-spacing-0\.5)">
-          <chakra.span>{ block.transactions_count ?? '—' } { block.transactions_count === 1 ? 'txn' : 'txns' }{ durationText }</chakra.span>
-        </Skeleton>
-      </Box>
-      { block.celo?.l1_era_finalized_epoch_number && (
-        <Tooltip content={ `Finalized epoch #${ block.celo.l1_era_finalized_epoch_number }` }>
-          <IconSvg name="checkered_flag" boxSize={ 5 } p="var(--chakra-spacing-0\.25)" isLoading={ isLoading } flexShrink={ 0 }/>
-        </Tooltip>
-      ) }
-      { hasReward && (
-        <Tag
-          variant="outlined"
-          loading={ isLoading }
-          flexShrink={ 0 }
-          maxW="100%"
-          ml={{ base: 'auto', md: 0 }}
-          data-label="block-reward"
-        >
-          { block.rewards != null ? (
-            <SimpleValue value={ totalReward } loading={ isLoading } endElement={ `${ thinsp }${ currencyUnits.ether }` }/>
-          ) : <chakra.span color="text.muted">—</chakra.span> }
-        </Tag>
-      ) }
-    </Flex>
+      </Flex>
+    </HomeRow>
   );
 };
 
@@ -167,7 +84,7 @@ const rewardsKey = (block: Block) => block.rewards?.map(({ type, reward }) => `$
 
 const areRowPropsEqual = (prev: Props, next: Props) => (
   prev.isLoading === next.isLoading &&
-  prev.view === next.view &&
+  prev.block.miner?.hash === next.block.miner?.hash &&
   prev.duration === next.duration &&
   prev.block.height === next.block.height &&
   prev.block.hash === next.block.hash &&

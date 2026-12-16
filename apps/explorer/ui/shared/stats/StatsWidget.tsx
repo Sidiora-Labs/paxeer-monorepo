@@ -7,8 +7,8 @@ import { route } from 'nextjs-routes';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Hint } from 'toolkit/components/Hint/Hint';
-import { getStatValueStyles, getStatValueText } from 'toolkit/utils/statValue';
 import IconSvg, { type IconName } from 'ui/shared/IconSvg';
+import { cardSurface, ScanCardContext } from 'ui/shared/scan/context';
 
 export type Props = {
   className?: string;
@@ -56,7 +56,7 @@ const StatsWidget = ({
   href,
   isFallback,
 }: Props) => {
-  const characters = Array.from(`${ valuePrefix ?? '' }${ getStatValueText(value ?? '—') }${ valuePostfix ?? '' }`).length;
+  const nested = React.useContext(ScanCardContext);
   let diffColor = 'text.muted';
   if (diff != null && Number(diff) !== 0) {
     diffColor = Number(diff) > 0 ? 'positive' : 'negative';
@@ -66,15 +66,10 @@ const StatsWidget = ({
       <Flex
         className={ href ? undefined : className }
         alignItems="center"
-        bgColor="bg.surface"
-        borderWidth="var(--chakra-border-widths-1)"
-        borderColor="border.divider"
-        p={ 4 }
-        borderRadius="card"
+        { ...(!nested && { ...cardSurface, p: 4, minH: '82px' }) }
         justifyContent="space-between"
         columnGap={ 2 }
         w="100%"
-        h="100%"
       >
         { icon && (
           <IconSvg
@@ -91,16 +86,15 @@ const StatsWidget = ({
         <Box
           flex={ 1 }
           minW={ 0 }
-          fontFamily="mono"
-          fontSize="textMd"
-          fontWeight="semibold"
           fontVariantNumeric="tabular-nums"
           css={{ containerType: 'inline-size' }}
         >
           <Skeleton
             loading={ isLoading }
             color="text.muted"
-            textStyle="label"
+            fontSize="12px"
+            lineHeight="18px"
+            textTransform="uppercase"
             w="fit-content"
             maxW="100%"
             overflowWrap="anywhere"
@@ -115,8 +109,9 @@ const StatsWidget = ({
             maxW="100%"
             alignItems="baseline"
             data-value
-            mt={ 2 }
-            textStyle="statValue"
+            mt={ 1 }
+            fontSize="18px"
+            lineHeight="24px"
             color={ isFallback || value == null ? 'text.muted' : 'text.primary' }
           >
             <chakra.span
@@ -125,7 +120,8 @@ const StatsWidget = ({
               whiteSpace="pre-wrap"
               overflow="visible"
               textOverflow="clip"
-              css={{ ...getStatValueStyles(characters), '& wbr': { display: 'inline' } }}
+              fontSize="18px"
+              css={{ '& wbr': { display: 'inline' } }}
               wordBreak="normal"
               overflowWrap="anywhere"
             >

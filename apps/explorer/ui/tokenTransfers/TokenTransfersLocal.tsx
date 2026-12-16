@@ -2,41 +2,18 @@ import React from 'react';
 
 import type { TokenType } from 'types/api/token';
 
-import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
-import ActionBar, { ACTION_BAR_HEIGHT_DESKTOP } from 'ui/shared/ActionBar';
-import DataListDisplay from 'ui/shared/DataListDisplay';
+import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import PopoverFilter from 'ui/shared/filters/PopoverFilter';
 import TokenTypeFilter from 'ui/shared/filters/TokenTypeFilter';
-import Pagination from 'ui/shared/pagination/Pagination';
-import useInitialLoadingReady from 'ui/shared/useInitialLoadingReady';
-import ActivityViews from 'ui/txs/ActivityViews';
+import { EmptyState, TableCard } from 'ui/shared/scan';
+import useTokenTransferPages, { getTokenTransferTitle } from 'ui/token/TokenTransfer/useTokenTransferPages';
 
-import TokenTransfersListItem from './TokenTransfersListItem';
 import TokenTransfersTable from './TokenTransfersTable';
 import useTokenTransfersQuery from './useTokenTransfersQuery';
 
 const TokenTransfersLocal = () => {
   const { query, typeFilter, onTokenTypesChange } = useTokenTransfersQuery({ enabled: true });
-  const isInitialContentReady = useInitialLoadingReady(query.isPlaceholderData);
-
-  const content = (
-    <ActivityViews
-      list={ query.data?.items.map((item, index) => (
-        <TokenTransfersListItem
-          key={ item.transaction_hash + item.log_index + (query.isPlaceholderData ? index : '') }
-          isLoading={ query.isPlaceholderData }
-          item={ item }
-        />
-      )) }
-      table={ (
-        <TokenTransfersTable
-          items={ query.data?.items }
-          top={ query.pagination.isVisible ? ACTION_BAR_HEIGHT_DESKTOP : 0 }
-          isLoading={ query.isPlaceholderData }
-        />
-      ) }
-    />
-  );
+  const { items = [], pagination, rowsToShow, onRowsChange } = useTokenTransferPages(query.data?.items, query.pagination, typeFilter.join(','));
 
   const filter = (
     <PopoverFilter
@@ -48,30 +25,23 @@ const TokenTransfersLocal = () => {
     </PopoverFilter>
   );
 
-  const actionBar = (
-    <ActionBar mt={ -6 }>
-      { filter }
-      <Pagination { ...query.pagination }/>
-    </ActionBar>
-  );
-
-  if (!isInitialContentReady) {
-    return <ContentLoader/>;
+  if (query.isError) {
+    return <DataFetchAlert/>;
   }
 
   return (
-    <DataListDisplay
-      isError={ query.isError }
-      itemsNum={ query.data?.items.length }
-      emptyText="There are no token transfers."
-      actionBar={ actionBar }
-      hasActiveFilters={ Boolean(typeFilter.length) }
-      emptyStateProps={{
-        term: 'token transfer',
-      }}
+    <TableCard
+      summary={ query.isPlaceholderData ? 'Loading transfers…' : getTokenTransferTitle(items.length) }
+      actions={ filter }
+      pagination={ pagination }
+      pageSize={{ value: rowsToShow, onValueChange: onRowsChange, options: [ 25, 50 ], isLoading: query.isPlaceholderData }}
     >
-      { content }
-    </DataListDisplay>
+      { items.length ? (
+        <TokenTransfersTable items={ items } top={ 0 } isLoading={ query.isPlaceholderData }/>
+      ) : (
+        <EmptyState description={ typeFilter.length ? 'Try another token type.' : 'There are no token transfers.' }/>
+      ) }
+    </TableCard>
   );
 };
 

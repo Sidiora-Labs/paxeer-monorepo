@@ -8,12 +8,11 @@ import type { ResourceError } from 'lib/api/resources';
 import { AddressHighlightProvider } from 'lib/contexts/addressHighlight';
 import useIsMobile from 'lib/hooks/useIsMobile';
 import useIsMounted from 'lib/hooks/useIsMounted';
-import DataListDisplay from 'ui/shared/DataListDisplay';
+import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
-import Pagination from 'ui/shared/pagination/Pagination';
 import type { QueryWithPagesResult } from 'ui/shared/pagination/useQueryWithPages';
 import ResetIconButton from 'ui/shared/ResetIconButton';
-import { ScanShowRows, ScanTableCard, SCAN_ROWS_PER_PAGE } from 'ui/shared/scan';
+import { EmptyState, TableCard, SCAN_ROWS_PER_PAGE } from 'ui/shared/scan';
 
 import getTokenInventoryTitle from './getTokenInventoryTitle';
 import TokenInventoryItem from './TokenInventoryItem';
@@ -129,34 +128,24 @@ const TokenInventory = ({ inventoryQuery, tokenQuery, ownerFilter, shouldRender 
   const itemsNum = items?.length ?? 0;
   const title = getTokenInventoryTitle({ itemsNum, hasNextPage: pagination.hasNextPage, inventoryCount });
 
+  if (inventoryQuery.isError) {
+    return <DataFetchAlert/>;
+  }
+
   return (
-    <ScanTableCard
-      title={ title }
+    <TableCard
+      summary={ title }
       actions={ ownerFilterComponent }
-      pagination={ pagination.isVisible ? <Pagination { ...pagination }/> : null }
-      showRows={ (
-        <ScanShowRows
-          value={ rowsToShow }
-          onValueChange={ handleRowsChange }
-          options={ ROWS_PER_PAGE }
-          label="Show"
-          suffix="Records"
-          isLoading={ inventoryQuery.isPlaceholderData }
-        />
-      ) }
+      pagination={{ ...pagination, pageCount: inventoryCount ? Math.ceil(inventoryCount / rowsToShow) : undefined }}
+      pageSize={{
+        value: rowsToShow,
+        onValueChange: handleRowsChange,
+        options: ROWS_PER_PAGE,
+        isLoading: inventoryQuery.isPlaceholderData,
+      }}
     >
-      <DataListDisplay
-        isError={ inventoryQuery.isError }
-        itemsNum={ itemsNum }
-        emptyText="There are no tokens."
-        hasActiveFilters={ Boolean(ownerFilter) }
-        emptyStateProps={{
-          description: 'No tokens found for the selected owner.',
-        }}
-      >
-        { content }
-      </DataListDisplay>
-    </ScanTableCard>
+      { itemsNum ? content : <EmptyState description={ ownerFilter ? 'No tokens found for the selected owner.' : 'There are no tokens.' }/> }
+    </TableCard>
   );
 };
 

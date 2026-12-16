@@ -1,14 +1,18 @@
-import { Box, chakra, Flex, Text } from '@chakra-ui/react';
+import { Box, Card, chakra, Flex, Text } from '@chakra-ui/react';
 import { useQuery } from '@tanstack/react-query';
 import React from 'react';
 
 import type { InferenceDeal, InferenceRoom, InferenceReceipt, InferenceMethod } from 'lib/api/services/general/paxeerXInference';
-import { inferenceQueryKey, isInferenceId, isInferenceInactive, paxeerXInference } from 'lib/api/services/general/paxeerXInference';
+import {
+  GENERAL_API_PAXEER_X_INFERENCE_RESOURCES,
+  inferenceQueryKey, isInferenceId, isInferenceInactive, parseInferencePayload, paxeerXInference,
+} from 'lib/api/services/general/paxeerXInference';
 import { Button } from 'toolkit/chakra/button';
-import { Heading } from 'toolkit/chakra/heading';
 import { Input } from 'toolkit/chakra/input';
 import { TableBody, TableCell, TableColumnHeader, TableHeader, TableRoot, TableRow } from 'toolkit/chakra/table';
-import { ScanTableCard } from 'ui/shared/scan';
+import { Tag } from 'toolkit/chakra/tag';
+import IconSvg from 'ui/shared/IconSvg';
+import { DetailCard, DetailGroup, DetailRow, EmptyState, Footnote, TableCard, TitleRow } from 'ui/shared/scan';
 
 const count = (value: string) => BigInt(value).toLocaleString('en-US');
 const percent = (bps: number) => `${ bps / 100 }%`;
@@ -23,13 +27,13 @@ export function InferenceRoomsTable({ rooms, onSelect }: { rooms: Array<Inferenc
   }, [ onSelect ]);
 
   return (
-    <ScanTableCard
-      title={ `${ rooms.length } inference rooms` }
+    <TableCard
+      summary={ `${ rooms.length } inference rooms` }
       note="Select a room to inspect its market profile. Peer and settlement totals are unavailable in the room view."
     >
       <Box overflowX="auto" maxW="100%" tabIndex={ 0 } role="region"
         _focusVisible={{ outlineOffset: 'calc(-1 * var(--chakra-border-widths-2))' }} aria-label="Inference rooms">
-        <TableRoot variant="scan" minW="var(--chakra-spacing-200)" aria-label="Inference rooms">
+        <TableRoot variant="scan" minW="980px" tableLayout="auto" aria-label="Inference rooms">
           <TableHeader>
             <TableRow>
               <TableColumnHeader>Room / model</TableColumnHeader>
@@ -53,29 +57,35 @@ export function InferenceRoomsTable({ rooms, onSelect }: { rooms: Array<Inferenc
                 <TableCell isNumeric title="Peer count is not included in the room view">—</TableCell>
                 <TableCell isNumeric fontFamily="mono">{ room.open_asks.length }</TableCell>
                 <TableCell isNumeric title="Settled tokens are available per deal below">—</TableCell>
-                <TableCell>{ room.state === 0 ? 'Open' : 'Closed' }</TableCell>
+                <TableCell><Tag variant="outlined">{ room.state === 0 ? 'Open' : 'Closed' }</Tag></TableCell>
               </TableRow>
             )) }
           </TableBody>
         </TableRoot>
       </Box>
-      { rooms.length === 0 && <Text p={ 4 }>There are no inference rooms.</Text> }
-    </ScanTableCard>
+      { rooms.length === 0 && <EmptyState description="There are no inference rooms."/> }
+    </TableCard>
   );
 }
 
 function RoomDetails({ room }: { room: InferenceRoom }) {
   return (
-    <ScanTableCard title="Room profile" note={ <Identifier value={ room.room_id }/> }>
-      <Box p={ 4 } textStyle="sm">
-        <Text>Model: <Identifier value={ room.model_digest }/></Text>
-        <Text>Runtime: <Identifier value={ room.runtime_digest }/></Text>
-        <Text>Host: <Identifier value={ room.host_key }/></Text>
-        <Text>Open asks: { room.open_asks.length } · Open bids: { room.open_bids.length }</Text>
-        <Text>Lap size: { count(room.profile.lap_size_tokens) } tokens · Challenge window: { count(room.profile.challenge_window_blocks) } blocks</Text>
-        <Text>Minimum bond: { count(room.profile.minimum_bond) }</Text>
-      </Box>
-    </ScanTableCard>
+    <DetailCard>
+      <Text as="h2" fontSize="15px" fontWeight="semibold" mb={ 2 }>Room profile</Text>
+      <DetailGroup>
+        <DetailRow label="Room"><Identifier value={ room.room_id }/></DetailRow>
+        <DetailRow label="Model"><Identifier value={ room.model_digest }/></DetailRow>
+        <DetailRow label="Runtime"><Identifier value={ room.runtime_digest }/></DetailRow>
+        <DetailRow label="Host"><Identifier value={ room.host_key }/></DetailRow>
+      </DetailGroup>
+      <DetailGroup>
+        <DetailRow label="Open asks">{ room.open_asks.length }</DetailRow>
+        <DetailRow label="Open bids">{ room.open_bids.length }</DetailRow>
+        <DetailRow label="Lap size">{ count(room.profile.lap_size_tokens) } tokens</DetailRow>
+        <DetailRow label="Challenge window">{ count(room.profile.challenge_window_blocks) } blocks</DetailRow>
+        <DetailRow label="Minimum bond">{ count(room.profile.minimum_bond) }</DetailRow>
+      </DetailGroup>
+    </DetailCard>
   );
 }
 
@@ -85,29 +95,33 @@ export function InferenceDealPanel({ deal, room }: { deal: InferenceDeal; room?:
   const peerBps = profile ? 10000 - profile.host_share_bps - profile.protocol_share_bps : undefined;
 
   return (
-    <ScanTableCard title="Deal" note={ <Identifier value={ deal.deal_id }/> }>
-      <Box p={ 4 } textStyle="sm" overflowWrap="anywhere" data-deal={ deal.deal_id }>
-        <Text>Room: <Identifier value={ deal.room_id }/></Text>
-        <Text>Ask: <Identifier value={ deal.ask_id }/></Text>
-        <Text>Roster: <Identifier value={ deal.roster_digest }/></Text>
-        <Flex gap={ 6 } flexWrap="wrap" mt={ 3 } fontFamily="mono" css={{ '& > p': { minWidth: 0, maxWidth: '100%' } }}>
-          <Text>Price / 1,000 tokens: { count(deal.agreed_price_per_thousand_tokens) }</Text>
-          <Text>Settled tokens: { count(deal.settled_tokens) }</Text>
-          <Text>Amount owed: { count(deal.settled_amount_owed) }</Text>
-          <Text>{ deal.state === 0 ? 'Open' : 'Settled' }</Text>
-        </Flex>
-        <Heading level="3" mt={ 4 } mb={ 2 }>Payout split</Heading>
-        { profile && peerBps !== undefined ? (
-          <Flex gap={ 6 } flexWrap="wrap" data-payout-split>
-            <Text>Host { percent(profile.host_share_bps) }</Text>
-            <Text>Protocol { percent(profile.protocol_share_bps) }</Text>
-            <Text>Peer pool { percent(peerBps) }</Text>
-          </Flex>
-        ) : <Text>Payout shares are unavailable until the room profile loads.</Text> }
-      </Box>
+    <DetailCard>
+      <Text as="h2" data-deal={ deal.deal_id } fontSize="15px" fontWeight="semibold" mb={ 2 }>Deal</Text>
+      <DetailGroup>
+        <DetailRow label="Deal ID"><Identifier value={ deal.deal_id }/></DetailRow>
+        <DetailRow label="Room"><Identifier value={ deal.room_id }/></DetailRow>
+        <DetailRow label="Ask"><Identifier value={ deal.ask_id }/></DetailRow>
+        <DetailRow label="Roster"><Identifier value={ deal.roster_digest }/></DetailRow>
+        <DetailRow label="State"><Tag variant="outlined">{ deal.state === 0 ? 'Open' : 'Settled' }</Tag></DetailRow>
+      </DetailGroup>
+      <DetailGroup>
+        <DetailRow label="Price / 1,000 tokens">{ count(deal.agreed_price_per_thousand_tokens) }</DetailRow>
+        <DetailRow label="Settled tokens">{ count(deal.settled_tokens) }</DetailRow>
+        <DetailRow label="Amount owed"><Text overflowWrap="anywhere">{ count(deal.settled_amount_owed) }</Text></DetailRow>
+        <DetailRow label="Payout split">
+          { profile && peerBps !== undefined ? (
+            <Flex gap={ 2 } flexWrap="wrap" data-payout-split>
+              <Tag variant="outlined">Host { percent(profile.host_share_bps) }</Tag>
+              <Tag variant="outlined">Protocol { percent(profile.protocol_share_bps) }</Tag>
+              <Tag colorPalette="blue">Peer pool { percent(peerBps) }</Tag>
+            </Flex>
+          ) : <Text>Payout shares are unavailable until the room profile loads.</Text> }
+        </DetailRow>
+      </DetailGroup>
       <Box overflowX="auto" maxW="100%" tabIndex={ 0 } role="region"
         _focusVisible={{ outlineOffset: 'calc(-1 * var(--chakra-border-widths-2))' }} aria-label="Deal layer split">
-        <TableRoot variant="scan" minW="var(--chakra-spacing-182)" aria-label="Deal layer split">
+        <TableRoot variant="scan" minW="820px" tableLayout="auto" aria-label="Deal layer split"
+          css={{ '& tr > :first-child': { position: 'sticky', left: 0, bg: 'bg.surface' } }}>
           <TableHeader>
             <TableRow>
               <TableColumnHeader>Bid</TableColumnHeader>
@@ -128,16 +142,16 @@ export function InferenceDealPanel({ deal, room }: { deal: InferenceDeal; room?:
           </TableBody>
         </TableRoot>
       </Box>
-    </ScanTableCard>
+    </DetailCard>
   );
 }
 
 export function InferenceReceiptsTable({ receipts }: { receipts: Array<InferenceReceipt> }) {
   return (
-    <ScanTableCard title={ `${ receipts.length } receipt batches` } note="Countersigned lap batches for the selected deal">
+    <TableCard summary={ `${ receipts.length } receipt batches` } note="Countersigned lap batches for the selected deal">
       <Box overflowX="auto" maxW="100%" tabIndex={ 0 } role="region"
         _focusVisible={{ outlineOffset: 'calc(-1 * var(--chakra-border-widths-2))' }} aria-label="Inference receipt batches">
-        <TableRoot variant="scan" minW="var(--chakra-spacing-182)" aria-label="Inference receipt batches">
+        <TableRoot variant="scan" minW="820px" tableLayout="auto" aria-label="Inference receipt batches">
           <TableHeader>
             <TableRow>
               <TableColumnHeader>Batch digest</TableColumnHeader>
@@ -160,8 +174,8 @@ export function InferenceReceiptsTable({ receipts }: { receipts: Array<Inference
           </TableBody>
         </TableRoot>
       </Box>
-      { receipts.length === 0 && <Text p={ 4 }>There are no receipt batches for this deal.</Text> }
-    </ScanTableCard>
+      { receipts.length === 0 && <EmptyState description="There are no receipt batches for this deal."/> }
+    </TableCard>
   );
 }
 
@@ -169,6 +183,21 @@ async function readActiveInference<M extends InferenceMethod>(method: M, id: str
   const result = await paxeerXInference(method, id, signal);
   if (isInferenceInactive(result)) throw new Error('Inference market is not active on this network.');
   return result;
+}
+
+// The generic RPC helper discards the HTTP status. Only the rooms endpoint treats 404 as empty.
+async function readRooms({ signal }: { signal: AbortSignal }) {
+  const { path, rpcMethod } = GENERAL_API_PAXEER_X_INFERENCE_RESOURCES.paxeer_x_inference_rooms;
+  const response = await fetch(`/explorer${ path }`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    signal,
+    body: JSON.stringify({ method: rpcMethod, params: [] }),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Inference data is unavailable.');
+  return parseInferencePayload(rpcMethod, await response.json());
 }
 
 export default function PaxeerXInference() {
@@ -179,7 +208,7 @@ export default function PaxeerXInference() {
   const [ inputError, setInputError ] = React.useState(false);
   const rooms = useQuery({
     queryKey: inferenceQueryKey('px_getInferenceRooms'),
-    queryFn: ({ signal }) => paxeerXInference('px_getInferenceRooms', undefined, signal),
+    queryFn: readRooms,
     enabled: (query) => !isInferenceInactive(query.state.data),
     staleTime: (query) => isInferenceInactive(query.state.data) ? Infinity : 15000,
     retry: false,
@@ -231,31 +260,29 @@ export default function PaxeerXInference() {
 
   return (
     <Flex direction="column" gap={ 5 } minW={ 0 }>
-      <Box>
-        <Heading level="1">Inference</Heading>
-        <Text mt={ 2 } color="text.secondary">Room markets, layer assignments and settled receipt batches.</Text>
-      </Box>
+      <TitleRow kind="Inference" icon={ <IconSvg name="networks" color="accent" boxSize={ 7 }/> }/>
       { inactive ? <Text>The inference market is not active on this network.</Text> : (
         <>
           { rooms.isPending && <Text role="status">Loading inference rooms…</Text> }
           { rooms.isError && <Text role="alert">Could not load inference rooms. Please try again.</Text> }
+          { rooms.data === null && !rooms.isError && <EmptyState description="No inference rooms on this network yet."/> }
           { rooms.data && !isInferenceInactive(rooms.data) && <InferenceRoomsTable rooms={ rooms.data } onSelect={ setSelectedRoom }/> }
           { roomId && room.isPending && <Text role="status">Loading room profile…</Text> }
           { roomId && room.isError && <Text role="alert">Could not load the room profile.</Text> }
           { room.data && <RoomDetails room={ room.data }/> }
-          <Box as="form" onSubmit={ handleDeal }>
+          <Card.Root p={ 4 }><Box as="form" onSubmit={ handleDeal }>
             <chakra.label htmlFor="inference-deal" display="block" mb={ 2 } textStyle="sm">Deal ID</chakra.label>
             <Text id="inference-deal-hint" textStyle="small" color="text.secondary" mb={ 2 }>64 lowercase hexadecimal characters</Text>
             <Flex gap={ 3 } flexWrap="wrap">
               <Input ref={ dealInputRef } id="inference-deal" name="deal_id" value={ dealInput } onChange={ handleDealInput }
                 autoCorrect="off" autoCapitalize="none" spellCheck={ false } enterKeyHint="search"
-                placeholder="64 lowercase hexadecimal characters" fontFamily="mono" maxLength={ 64 }
+                fontFamily="mono" maxLength={ 64 }
                 aria-invalid={ inputError } aria-describedby={ inputError ? 'inference-deal-hint inference-deal-error' : 'inference-deal-hint' }
                 flex="1 1 var(--chakra-spacing-65)" minW={ 0 }/>
               <Button type="submit">Look up deal</Button>
             </Flex>
             { inputError && <Text id="inference-deal-error" role="alert">Enter a nonzero deal ID of 64 lowercase hexadecimal characters.</Text> }
-          </Box>
+          </Box></Card.Root>
           { dealId && deal.isPending && <Text role="status">Loading deal…</Text> }
           { dealId && deal.isError && <Text role="alert">Could not load this deal. Check the ID and try again.</Text> }
           { deal.data && <InferenceDealPanel deal={ deal.data } room={ dealRoom.data }/> }
@@ -265,6 +292,7 @@ export default function PaxeerXInference() {
           { receipts.data && deal.data && <InferenceReceiptsTable receipts={ receipts.data }/> }
         </>
       ) }
+      <Footnote>Room markets, layer assignments and settled receipt batches.</Footnote>
     </Flex>
   );
 }

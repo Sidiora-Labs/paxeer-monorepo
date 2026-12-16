@@ -1,4 +1,4 @@
-import { Box, Center, Flex, Grid } from '@chakra-ui/react';
+import { Box, Center, Flex, SimpleGrid } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
 import React from 'react';
 
@@ -10,7 +10,6 @@ import dayjs from 'lib/date/dayjs';
 import throwOnResourceLoadError from 'lib/errors/throwOnResourceLoadError';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { Button } from 'toolkit/chakra/button';
-import { Heading } from 'toolkit/chakra/heading';
 import { Image } from 'toolkit/chakra/image';
 import { Link } from 'toolkit/chakra/link';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
@@ -20,7 +19,7 @@ import createGoogleCalendarLink from 'ui/blockCountdown/createGoogleCalendarLink
 import createIcsFileBlob from 'ui/blockCountdown/createIcsFileBlob';
 import ChainIcon from 'ui/shared/externalChains/ChainIcon';
 import IconSvg from 'ui/shared/IconSvg';
-import StatsWidget from 'ui/shared/stats/StatsWidget';
+import { DetailCard, StatCard, TitleRow } from 'ui/shared/scan';
 import Time from 'ui/shared/time/Time';
 
 import CapybaraRunner from '../games/CapybaraRunner';
@@ -70,24 +69,20 @@ const BlockCountdown = ({ hideCapybaraRunner }: Props) => {
   }
 
   return (
-    <Center h="100%" alignItems={{ base: 'flex-start', lg: 'center' }}>
-      <Flex flexDir="column" w={{ base: 'full', lg: 'fit-content' }}
-        maxW={{ base: '100%', lg: 'calc(var(--chakra-spacing-1) * 175)', xl: 'calc(var(--chakra-spacing-1) * 250)' }}>
-        <Flex gap={ 8 } alignItems="flex-start" justifyContent={{ base: 'space-between', lg: 'flex-start' }} w="100%" flexWrap="wrap">
-          <Box minW={ 0 }
-            maxW={{ base: 'calc(100% - var(--chakra-spacing-16) - var(--chakra-border-widths-1) - var(--chakra-spacing-8))',
-              lg: 'calc(100% - var(--chakra-spacing-30) - var(--chakra-spacing-1\\.25) - var(--chakra-spacing-8))' }}>
-            <Heading
-              level="1"
-              pb={{ base: 'calc(var(--chakra-spacing-1) * 1.5)', lg: 'calc(var(--chakra-spacing-2) - var(--chakra-border-widths-1))' }}
-            >
-              <Box as="span" display="inline-block" maxW="full" overflowWrap="anywhere">{ `Block #${ height }` }</Box>
-            </Heading>
-            <Box mt={ 2 } color="text.secondary">
+    <>
+      <TitleRow
+        icon={ multichainContext?.chain ? <ChainIcon data={ multichainContext.chain }/> : <IconSvg name="hourglass" boxSize={ 6 }/> }
+        kind="Block countdown"
+        subject={ `#${ height.replace(/\B(?=(?:\d{3})+(?!\d))/g, ',') }` }
+      />
+      <Flex direction="column" mt={ 4 } gap={ 3 } overflowWrap="anywhere">
+        <DetailCard>
+          <Flex align="center" justify="space-between" wrap="wrap" gap={ 3 }>
+            <Box color="text.secondary">
               <Box fontWeight="semibold">Estimated target date</Box>
               <Time timestamp={ dayjs().add(Number(data.result.EstimateTimeInSec), 's').valueOf() }/>
             </Box>
-            <Flex gap={ 2 } mt={ 3 } flexWrap="wrap">
+            <Flex gap={ 2 } flexWrap="wrap">
               <Link
                 external
                 variant="underlaid"
@@ -117,42 +112,21 @@ const BlockCountdown = ({ hideCapybaraRunner }: Props) => {
                 <span>Apple</span>
               </Button>
             </Flex>
-          </Box>
-          <Box position="relative" flexShrink={ 0 }>
-            <IconSvg
-              name="block"
-              w={{ base: 'calc(var(--chakra-spacing-16) + var(--chakra-border-widths-1))',
-                lg: 'calc(var(--chakra-spacing-30) + var(--chakra-spacing-1\\.25))' }}
-              h={{ base: 'calc(var(--chakra-spacing-1) * 18.75)', lg: 'calc(var(--chakra-spacing-1) * 35)' }}
-              color="icon.secondary"
-              flexShrink={ 0 }
+          </Flex>
+          { data.result.EstimateTimeInSec && (
+            <BlockCountdownTimer
+              value={ Math.ceil(Number(data.result.EstimateTimeInSec)) }
+              onFinish={ handleTimerFinish }
             />
-            { multichainContext?.chain && (
-              <ChainIcon
-                data={ multichainContext.chain }
-                position="absolute"
-                bottom={{ base: 'var(--chakra-spacing-1\\.25)', lg: 'var(--chakra-spacing-1\\.5)' }}
-                right={{ base: 'var(--chakra-spacing-11)', lg: 'var(--chakra-spacing-20)' }}
-                boxSize={{ lg: 'var(--chakra-spacing-15)' }}
-                bgColor="bg.primary"
-                borderRadius="full"
-              />
-            ) }
-          </Box>
-        </Flex>
-        { data.result.EstimateTimeInSec && (
-          <BlockCountdownTimer
-            value={ Math.ceil(Number(data.result.EstimateTimeInSec)) }
-            onFinish={ handleTimerFinish }
-          />
-        ) }
-        <Grid gridTemplateColumns="repeat(2, minmax(0, 1fr))" columnGap={ 2 } mt={ 2 }>
-          <StatsWidget label="Remaining blocks" value={ data.result.RemainingBlock } icon="apps"/>
-          <StatsWidget label="Current block" value={ data.result.CurrentBlock } icon="block"/>
-        </Grid>
+          ) }
+        </DetailCard>
+        <SimpleGrid columns={{ base: 1, lg: 2 }} gap={ 3 }>
+          <StatCard label="Remaining blocks" value={ data.result.RemainingBlock }/>
+          <StatCard label="Current block" value={ data.result.CurrentBlock }/>
+        </SimpleGrid>
         { !hideCapybaraRunner && <CapybaraRunner/> }
       </Flex>
-    </Center>
+    </>
   );
 };
 

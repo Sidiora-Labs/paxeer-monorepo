@@ -3,6 +3,7 @@
 import React from 'react';
 
 import * as addressMock from 'mocks/address/address';
+import * as tx from 'mocks/txs/tx';
 import { render, routerState } from 'ui/shared/layout/testWrapper';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { waitFor } from 'vitest/lib';
@@ -39,18 +40,24 @@ describe('AddressTxs', () => {
     fetchMock.mockResponse(JSON.stringify({ items: [], next_page_params: null }), { headers: { 'Content-Type': 'application/json' } });
   });
 
-  it('heads the table card with the shown slice against the tab counter', () => {
+  it.each([ undefined, 0 ])('counts the visible transactions when the total is %s', async(count) => {
+    fetchMock.mockResponse(JSON.stringify({ items: [ tx.base ], next_page_params: null }), { headers: { 'Content-Type': 'application/json' } });
+    const { container } = render(<AddressTxs txsCount={ count }/>);
+    await waitFor(() => expect(container.querySelector('[data-title]')?.textContent).toBe('1 transaction on this page'));
+  });
+
+  it('does not count placeholder rows during loading', () => {
     const { container } = render(<AddressTxs txsCount={ 741895 }/>);
 
     expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent)
-      .toBe('Latest 50 from a total of 741,895 transactions');
+      .toBe('Transactions');
   });
 
-  it('falls back to the total when no tab counter is available', () => {
+  it('does not count placeholder rows without a tab counter', () => {
     const { container } = render(<AddressTxs/>);
 
     expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent)
-      .toBe('A total of 50 transactions found');
+      .toBe('Transactions');
   });
 
   it('puts the date-range CSV export in the card header', () => {
@@ -79,6 +86,13 @@ describe('AddressTxs', () => {
     expect(container.querySelectorAll('[data-scan-table-card] [data-body] table').length).toBeGreaterThan(0);
   });
 
+  it('omits the view-all row and pagination footer when empty', async() => {
+    const { container } = render(<AddressTxs/>);
+    await waitFor(() => expect(container.textContent).toContain('There are no matching entries'));
+    expect(container.querySelector('[data-view-all]')).toBeNull();
+    expect(container.querySelector('[data-footer]')).toBeNull();
+  });
+
   it('closes the card with a centred view-all row and the CSV export beneath it', () => {
     const { container } = render(<AddressTxs txsCount={ 741895 }/>);
 
@@ -88,6 +102,25 @@ describe('AddressTxs', () => {
     expect(viewAll.textContent).toBe('View all transactions →');
     expect(Array.from(container.querySelectorAll('[data-csv-export-label]')).map((item) => item.textContent))
       .toEqual([ 'Export CSV by date range', 'CSV Export' ]);
+  });
+
+  it('relates direction to the current address, keeping both links and the preview', async() => {
+    fetchMock.mockResponse(JSON.stringify({
+      items: [
+        { ...tx.base, from: addressMock.withoutName, to: tx.base.from },
+        { ...tx.base2, from: tx.base.from, to: addressMock.withoutName },
+        { ...tx.base3, from: addressMock.withoutName, to: addressMock.withoutName },
+      ],
+      next_page_params: null,
+    }), { headers: { 'Content-Type': 'application/json' } });
+    const { container } = render(<AddressTxs txsCount={ 3 }/>);
+    await waitFor(() => expect(container.querySelector('[data-title]')?.textContent).toBe('A total of 3 transactions found'));
+    expect(container.querySelectorAll('[data-scan-preview]')).toHaveLength(3);
+    for (const direction of [ 'incoming', 'outgoing', 'neutral' ]) {
+      const row = container.querySelector(`[aria-label="${ direction }"]`)?.closest('tr');
+      expect(row?.querySelectorAll('a[href^="/address/"]')).toHaveLength(2);
+      expect(row?.querySelector('a[href^="/tx/"]')).toBeTruthy();
+    }
   });
 
   it('asks for the local list when the address page lands without a tab', async() => {

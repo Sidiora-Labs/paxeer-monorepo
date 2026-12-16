@@ -167,6 +167,7 @@ describe('TxsContent', () => {
         <SocketProvider url={ socket.url }>
           <TxsContent
             pagination={ paginationParams() }
+            standalone
             items={ [ txMock.priceUpdate, txMock.base ] }
             isPlaceholderData={ false }
             isError={ false }
@@ -183,7 +184,7 @@ describe('TxsContent', () => {
       socket.send('transactions:new_transaction', 'transaction', { transaction: 2 });
 
       await waitFor(() => {
-        expect(screen.getAllByText('2 more transactions').length).toBeGreaterThan(0);
+        expect(screen.getByText('2 new transactions').closest('[data-header]')).not.toBeNull();
       }, { timeout: 10_000 });
 
       expect(container.querySelector(`a[href="/feed/update/${ txMock.priceUpdate.hash }"]`)).not.toBeNull();

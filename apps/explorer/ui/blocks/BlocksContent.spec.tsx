@@ -24,7 +24,9 @@ const Harness = ({ type, isInsideTableCard }: { type: 'block' | 'reorg'; isInsid
 };
 
 describe('BlocksContent', () => {
-  it('refreshes the displayed native transaction count from a Phoenix block event without a refetch', nativeBlockRefresh, 120_000);
+  it('refreshes the displayed native transaction count from a Phoenix block event without a refetch', async() => {
+    await expect(nativeBlockRefresh()).resolves.toBeUndefined();
+  }, 120_000);
 
   beforeEach(() => {
     fetchMock.resetMocks();
@@ -46,7 +48,7 @@ describe('BlocksContent', () => {
 
     await waitFor(() => {
       expect(container.querySelector('[data-list-page] [data-title]')?.textContent)
-        .toBe('Latest 2 from a total of 30,215,608 blocks');
+        .toBe('Block #30,146,364 to #30,146,363 (Total of 30,215,608 blocks)');
     });
   });
 

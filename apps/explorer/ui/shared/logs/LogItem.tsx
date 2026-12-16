@@ -4,13 +4,7 @@ import React from 'react';
 import type { Log } from 'types/api/log';
 import type { ClusterChainConfig } from 'types/multichain';
 
-import { route } from 'nextjs-routes';
-
-// import searchIcon from 'icons/search.svg';
-import { Alert } from 'toolkit/chakra/alert';
-import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
-import { space } from 'toolkit/utils/htmlEntities';
 import DetailedInfoTimestamp from 'ui/shared/DetailedInfo/DetailedInfoTimestamp';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import TxEntity from 'ui/shared/entities/tx/TxEntity';
@@ -20,6 +14,7 @@ import type { DataType } from 'ui/shared/RawInputData';
 import RawInputData from 'ui/shared/RawInputData';
 
 import LogIndex from './LogIndex';
+import LogVerification, { needsVerification } from './LogVerification';
 
 type Props = Log & {
   type: 'address' | 'transaction';
@@ -63,12 +58,9 @@ const LogItem = ({
         pt: 0,
       }}
     >
-      { !decoded && !address.is_verified && type === 'transaction' && (
+      { type === 'transaction' && needsVerification({ address, decoded }) && (
         <GridItem colSpan={{ base: 1, lg: 2 }}>
-          <Alert status="warning" display="inline-table" whiteSpace="normal">
-            To see accurate decoded input data, the contract must be verified.{ space }
-            <Link href={ route({ pathname: '/address/[hash]/contract-verification', query: { hash: address.hash } }) }>Verify the contract here</Link>
-          </Alert>
+          <LogVerification hash={ address.hash }/>
         </GridItem>
       ) }
       { hasTxInfo ? <RowHeader isLoading={ isLoading }>Transaction</RowHeader> : <RowHeader isLoading={ isLoading }>Address</RowHeader> }

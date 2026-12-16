@@ -79,7 +79,7 @@ function TokenResponseState() {
   return query.isSuccess ? <output>Tokens loaded</output> : null;
 }
 
-async function tickerUsesOnlyReturnedRatesAndSignedChanges() {
+test('tickerUsesOnlyReturnedRatesAndSignedChanges', async() => {
   const { container } = render(<TickerStrip/>);
   const pendingStrip = screen.getByRole('region', { name: 'Token prices' });
   expect(pendingStrip.getAttribute('aria-busy')).toBe('true');
@@ -97,11 +97,9 @@ async function tickerUsesOnlyReturnedRatesAndSignedChanges() {
   expect(cssFor(chips[1].querySelector('[data-change]')!)).toContain('color:var(--chakra-colors-negative)');
   expect(screen.queryByText('NO_RATE')).toBeNull();
   expect(fetchMock.mock.calls.some(([ request ]) => String(request).includes('/api/v2/tokens'))).toBe(true);
-}
+});
 
-test(tickerUsesOnlyReturnedRatesAndSignedChanges.name, tickerUsesOnlyReturnedRatesAndSignedChanges);
-
-async function tickerIsAbsentWithoutPricedTokens() {
+test('tickerIsAbsentWithoutPricedTokens', async() => {
   for (const items of [ [ pricedTokens[2] ], [] ]) {
     tokenItems = items;
     const { container, unmount } = render(<><TickerStrip/><TokenResponseState/></>);
@@ -110,37 +108,31 @@ async function tickerIsAbsentWithoutPricedTokens() {
     expect(screen.queryByRole('region', { name: 'Token prices' })).toBeNull();
     unmount();
   }
-}
+});
 
-test(tickerIsAbsentWithoutPricedTokens.name, tickerIsAbsentWithoutPricedTokens);
-
-async function tickerDoesNotInventMissingChangesOrRoundSmallPricesToZero() {
+test('tickerDoesNotInventMissingChangesOrRoundSmallPricesToZero', async() => {
   tokenItems = [ { ...tokenInfoERC20b, symbol: 'UP', exchange_rate: '0.00000125' } ];
   const { container } = render(<TickerStrip/>);
   await screen.findByText('UP');
   expect(container.querySelector('[data-price]')?.textContent).toBe('$0.000001');
   expect(container.querySelector('[data-change]')).toBeNull();
-}
+});
 
-test(tickerDoesNotInventMissingChangesOrRoundSmallPricesToZero.name, tickerDoesNotInventMissingChangesOrRoundSmallPricesToZero);
-
-async function fiveTilesUseTheStatsResponse() {
+test('summaryUsesTheStatsResponse', async() => {
   const { container } = render(<Stats/>);
   await waitFor(() => expect(container.querySelector('[data-stat="total_blocks"] [data-value]')?.textContent).toBe('30,215,608'));
-  expect(Array.from(container.querySelectorAll('[data-stat] h2')).map((label) => label.textContent))
-    .toEqual([ 'Total blocks', 'Average block time', 'Total transactions', 'Wallet addresses', 'Gas price' ]);
+  expect(Array.from(container.querySelectorAll('[data-label="home-stats"] h2')).map((label) => label.textContent))
+    .toEqual([ 'ETH price', 'ETH market cap', 'Transactions', 'Latest block', 'Wallet addresses', 'Gas price', 'Total blocks' ]);
   expect(Array.from(container.querySelectorAll('[data-stat] [data-value]')).map((value) => value.textContent))
-    .toEqual([ '30,215,608', '6.2s', '82,258,122', '19,667,249', '23.75 Gwei' ]);
-  const label = container.querySelector('[data-stat] h2')!.parentElement!;
+    .toEqual([ '82,258,122', '6.2s', '19,667,249', '23.75 Gwei', '30,215,608' ]);
+  const label = container.querySelector('[data-label="home-stats"] h2')!;
   expect(cssFor(label)).toContain('text-transform:uppercase');
   expect(container.querySelector('[data-label="home-stats-history"]')).not.toBeNull();
   expect(container.querySelector('[data-label="sparkline"]')).toBeNull();
   await screen.findByLabelText('Network chart unavailable');
-}
+});
 
-test(fiveTilesUseTheStatsResponse.name, fiveTilesUseTheStatsResponse);
-
-async function absentStatsStayMutedDashesAndRealZeroStaysZero() {
+test('absentStatsStayMutedDashesAndRealZeroStaysZero', async() => {
   statsResponse = { ...statsMock.base, total_addresses: undefined, total_transactions: '0', average_block_time: null, gas_prices: null };
   const { container } = render(<Stats/>);
   await waitFor(() => expect(container.querySelector('[data-stat="total_txs"] [data-value]')?.textContent).toBe('0'));
@@ -150,38 +142,34 @@ async function absentStatsStayMutedDashesAndRealZeroStaysZero() {
     expect(cssFor(value)).toContain('color:var(--chakra-colors-text-muted)');
   }
   expect(container.querySelectorAll('[data-stat]')).toHaveLength(5);
-}
+});
 
-test(absentStatsStayMutedDashesAndRealZeroStaysZero.name, absentStatsStayMutedDashesAndRealZeroStaysZero);
-
-async function homeOrdersTickerHeroTilesChartAndTables() {
+test('homeOrdersHeroSummaryListsAndTicker', async() => {
   const { container } = render(<Home/>);
   await screen.findByText('UP');
   await waitFor(() => {
-    const row = container.querySelector('table[aria-label="Latest transactions"] [data-latest-tx]');
+    const row = container.querySelector('[data-home-table] [data-latest-tx]');
     expect(row?.getAttribute('data-latest-tx')).toBe(txMock.base.hash);
   });
-  const groups = [ 'ticker-strip', 'hero', 'home-stat-tiles', 'home-stats-history', 'home-lists' ];
+  const groups = [ 'hero', 'home-summary', 'home-stats-history', 'home-lists', 'ticker-strip' ];
   expect(Array.from(container.querySelectorAll(groups.map((group) => `[data-label="${ group }"]`).join(', ')))
     .map((item) => item.getAttribute('data-label')))
-    .toEqual([ 'ticker-strip', 'hero', 'home-stat-tiles', 'home-stats-history', 'home-lists' ]);
+    .toEqual([ 'hero', 'home-summary', 'home-stats-history', 'home-lists', 'ticker-strip' ]);
   expect(container.querySelector('[data-label="hero-search"] input')?.getAttribute('placeholder')).toBe(
-    'Search or ask: a transaction, address, block or token',
+    'Search by Address / Txn Hash / Block / Token',
   );
   const sections = container.querySelectorAll('[data-home-table]');
   expect(sections).toHaveLength(2);
   for (const [ index, name ] of [ 'View all blocks', 'View all transactions' ].entries()) {
     const link = within(sections[index] as HTMLElement).getByRole('link', { name });
-    expect(link.closest('[data-header]')).not.toBeNull();
+    expect(link.closest('[data-footer]')).not.toBeNull();
     expect(link.getAttribute('href')).toBe(index === 0 ? '/blocks' : '/txs');
-    expect(sections[index].querySelector('thead th')).not.toBeNull();
-    expect(sections[index].querySelector('tbody tr')).not.toBeNull();
+    expect(sections[index].querySelector('[data-header] [data-title]')).not.toBeNull();
+    expect(sections[index].querySelector('[data-latest-block], [data-latest-tx]')).not.toBeNull();
   }
-}
+});
 
-test(homeOrdersTickerHeroTilesChartAndTables.name, homeOrdersTickerHeroTilesChartAndTables);
-
-async function networkChartUsesReturnedSamples() {
+test('networkChartUsesReturnedSamples', async() => {
   chartResponse = { chart_data: [
     { date: '2026-01-01', transactions_count: 5 },
     { date: '2026-01-02', transactions_count: null },
@@ -195,15 +183,14 @@ async function networkChartUsesReturnedSamples() {
     { date: new Date('2026-01-02'), value: null },
     { date: new Date('2026-01-03'), value: 0 },
   ]).map(({ value }) => value)).toEqual([ 5, 0 ]);
-}
+});
 
-test(networkChartUsesReturnedSamples.name, networkChartUsesReturnedSamples);
-
-async function homeChartCalendarDayWindow() {
+test('homeChartCalendarDayWindow', async() => {
   type Sample = [ string, TimeChartItemRaw['value'] ];
   type Observation = [ string, number ];
+  const januaryValue = (index: number) => index === 19 ? 0 : index + 1;
   const january = Array.from({ length: 30 }, (_, index): Sample => [
-    `2026-01-${ String(index + 1).padStart(2, '0') }`, index === 28 ? null : index === 19 ? 0 : index + 1,
+    `2026-01-${ String(index + 1).padStart(2, '0') }`, index === 28 ? null : januaryValue(index),
   ]);
   const januaryExpected: Array<Observation> = [
     [ '2026-01-17', 17 ], [ '2026-01-18', 18 ], [ '2026-01-19', 19 ], [ '2026-01-20', 0 ],
@@ -272,12 +259,12 @@ async function homeChartCalendarDayWindow() {
   const expectedObservations = (items: Array<Observation>): Array<Observation> =>
     items.map(([ date, value ]) => [ new Date(date).toISOString(), value ]);
 
-  for (const { name, samples, expected } of cases) {
+  for (const { samples, expected } of cases) {
     const raw = samples.map(([ date, value ]) => ({ date: new Date(date), value }));
     const original = raw.slice();
-    expect(observations(prepareChartItems(raw, 14)), name).toEqual(expectedObservations(expected));
-    expect(observations(getChartData('daily_txs', raw, 14)[0].items), name).toEqual(expectedObservations(expected));
-    expect(raw, `${ name }: raw order is preserved`).toEqual(original);
+    expect(observations(prepareChartItems(raw, 14))).toEqual(expectedObservations(expected));
+    expect(observations(getChartData('daily_txs', raw, 14)[0].items)).toEqual(expectedObservations(expected));
+    expect(raw).toEqual(original);
   }
   expect(prepareChartItems([ { date: new Date('invalid'), value: 1 } ], 14)).toEqual([]);
   const fullJanuary = january.filter(([ , value ]) => value !== null).map(([ date, value ]): Observation => [ date, Number(value) ]);
@@ -342,7 +329,7 @@ async function homeChartCalendarDayWindow() {
           const homeChart = container.querySelector('[data-label="home-stats-history"]')!;
           await waitFor(() => {
             expect(requests).toContain(statsEnabled ? '/api/v1/pages/main' : '/api/v2/stats/charts/transactions');
-            expect(queryChart.querySelector('output[data-window]')?.textContent, scenario.name)
+            expect(queryChart.querySelector('output[data-window]')?.textContent)
               .toBe(JSON.stringify(expectedObservations(scenario.expected)));
             for (const chart of [ homeChart, queryChart ]) {
               if (scenario.expected.length < 2) {
@@ -371,22 +358,18 @@ async function homeChartCalendarDayWindow() {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     vi.resetModules();
   }
-}
+});
 
-test(homeChartCalendarDayWindow.name, homeChartCalendarDayWindow);
-
-function missingSeriesNeverBecomesZeroOrAnInventedCurve() {
+test('missingSeriesNeverBecomesZeroOrAnInventedCurve', () => {
   const date = new Date('2026-01-01T00:00:00Z');
   expect(prepareChartItems([ { date, value: null }, { date, value: 0 }, { date, value: 5 } ]).map(({ value }) => value)).toEqual([ 0, 5 ]);
   const data: TimeChartData = [ { id: 'daily_txs', name: 'Transactions', charts: [], items: [ { date, value: 5 } ] } ];
   const { container } = render(<ChainIndicatorChartContainer data={ data } isError={ false } isPending={ false }/>);
   expect(screen.getByLabelText('Network chart unavailable').textContent).toBe('—');
   expect(container.querySelector('svg')).toBeNull();
-}
+});
 
-test(missingSeriesNeverBecomesZeroOrAnInventedCurve.name, missingSeriesNeverBecomesZeroOrAnInventedCurve);
-
-function statDeltaHandlesBothSignsAndZero() {
+test('statDeltaHandlesBothSignsAndZero', () => {
   const { container } = render(<>
     <StatsWidget label="Increase" value="10" diff={ 2 }/>
     <StatsWidget label="Decrease" value="10" diff={ -2 }/>
@@ -395,11 +378,9 @@ function statDeltaHandlesBothSignsAndZero() {
   expect(cssFor(within(container).getByText('+2'))).toContain('color:var(--chakra-colors-positive)');
   expect(cssFor(within(container).getByText('-2'))).toContain('color:var(--chakra-colors-negative)');
   expect(cssFor(within(container).getByText('0'))).toContain('color:var(--chakra-colors-text-muted)');
-}
+});
 
-test(statDeltaHandlesBothSignsAndZero.name, statDeltaHandlesBothSignsAndZero);
-
-function homeColoursResolveInBothModes() {
+test('homeColoursResolveInBothModes', () => {
   function atPath(source: unknown, path: string): unknown {
     return path.split('.').reduce<unknown>((node, key) => node && typeof node === 'object' ? (node as Record<string, unknown>)[key] : undefined, source);
   }
@@ -412,9 +393,7 @@ function homeColoursResolveInBothModes() {
   }
   for (const mode of [ '_light', '_dark' ] as const) {
     for (const token of [ 'positive', 'negative', 'canvas', 'raised', 'bg.surface', 'text.primary', 'text.secondary', 'text.muted', 'border.divider' ]) {
-      expect(resolve(`colors.${ token }`, mode), `${ token } ${ mode }`).toMatch(/^(#[0-9A-Fa-f]{6}|rgba\(.+\))$/);
+      expect(resolve(`colors.${ token }`, mode)).toMatch(/^(#[0-9A-Fa-f]{6}|rgba\(.+\))$/);
     }
   }
-}
-
-test(homeColoursResolveInBothModes.name, homeColoursResolveInBothModes);
+});

@@ -38,7 +38,7 @@ const AccountPageDescription = ({ children, allowCut = true }: { children: React
   }, []);
 
   return (
-    <Box position="relative" marginBottom={{ base: 6, lg: 8 }}>
+    <Box position="relative" mb={ 4 } color="text.muted" fontSize="14.5px" lineHeight="24px">
       <Box
         ref={ ref }
         maxHeight={ needCut && !expanded ? `${ CUT_HEIGHT }px` : 'auto' }
@@ -49,6 +49,9 @@ const AccountPageDescription = ({ children, allowCut = true }: { children: React
       </Box>
       { needCut && !expanded && (
         <Box
+          as="button"
+          aria-label="Show full description"
+          cursor="pointer"
           position="absolute"
           bottom="-16px"
           left={ 0 }

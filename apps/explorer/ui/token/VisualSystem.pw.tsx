@@ -2,7 +2,6 @@ import React from 'react';
 
 import { token as contract } from 'mocks/address/address';
 import { tokenInfo, tokenCounters } from 'mocks/tokens/tokenInfo';
-import { expectExplorerColorMode } from 'playwright/helpers/expectExplorerColorMode';
 import { test, expect } from 'playwright/lib';
 import Token from 'ui/pages/Token';
 import Layout from 'ui/shared/layout/Layout';
@@ -17,7 +16,9 @@ test('token visual system +@dark-mode', async({ render, mockApiResponse, page })
     hooksConfig: { router: { pathname: '/token/[hash]', query: { hash, tab: 'markets' }, isReady: true } },
   });
   await expect(component.locator('[data-token-markets]')).toBeVisible();
-  await expect(component.locator('[data-entity-kind-label]')).toHaveText('TOKEN');
-  await expectExplorerColorMode(page);
+  await expect(component.locator('h1')).toHaveText('Token');
+  const mode = await page.evaluate(() => window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  await expect(page.locator('html')).toHaveClass(new RegExp(mode));
+  await expect(component.locator('[data-token-details] h2')).toHaveText([ 'Overview', 'Market', 'Other Info' ]);
   await expect(component).toHaveScreenshot();
 });

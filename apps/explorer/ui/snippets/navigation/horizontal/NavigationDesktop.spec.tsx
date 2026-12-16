@@ -13,6 +13,7 @@ vi.hoisted(() => {
     NEXT_PUBLIC_PAXEER_X_ENABLED: 'true',
     NEXT_PUBLIC_IS_ACCOUNT_SUPPORTED: 'false',
     NEXT_PUBLIC_MARKETPLACE_CONFIG_URL: '',
+    NEXT_PUBLIC_OTHER_LINKS: '[{"text":"Docs","url":"https://docs.paxeer.app"}]',
   };
 });
 
@@ -25,7 +26,7 @@ const menuTexts = () => {
 
   const list = menu.querySelector('ul');
 
-  return Array.from(list?.children ?? []).map((item) => item.querySelector('[data-label="nav-group"]')?.textContent?.trim());
+  return Array.from(list?.children ?? []).map((item) => item.querySelector('[data-label="nav-group"], a')?.textContent?.trim());
 };
 
 describe('NavigationDesktop', () => {
@@ -34,20 +35,20 @@ describe('NavigationDesktop', () => {
     routerState.query = {};
   });
 
-  it('carries the four navigation buttons in one row', () => {
+  it('carries the home link and six menu buttons in one row', () => {
     const { container } = render(<NavigationDesktop/>);
 
     const row = container.querySelector('nav');
 
     expect(row).toBeTruthy();
-    expect(row?.querySelectorAll('button')).toHaveLength(4);
+    expect(row?.querySelectorAll('button')).toHaveLength(6);
     expect(row?.getAttribute('aria-label')).toBe('Main navigation');
   });
 
   it('groups the menu the way the scan layout orders it', () => {
     render(<NavigationDesktop/>);
 
-    expect(menuTexts()).toEqual([ 'Explore', 'Paxeer X', 'Network', 'Developers' ]);
+    expect(menuTexts()).toEqual([ 'Home', 'Blockchain', 'Tokens', 'Paxeer X', 'Resources', 'Developers', 'More' ]);
   });
 
   it('marks the group the current page belongs to', () => {
@@ -58,12 +59,12 @@ describe('NavigationDesktop', () => {
     const groups = Array.from(container.querySelectorAll('[data-label="nav-group"]'));
     const selected = groups.filter((group) => group.hasAttribute('data-selected'));
 
-    expect(selected.map((group) => group.textContent?.trim())).toEqual([ 'Explore' ]);
+    expect(selected.map((group) => group.textContent?.trim())).toEqual([ 'Blockchain' ]);
   });
 
   it('leaves the sign in out while the account feature is off', () => {
     render(<NavigationDesktop/>);
 
-    expect(screen.queryByText('Sign in')).toBeNull();
+    expect(screen.queryByText('Sign In')).toBeNull();
   });
 });

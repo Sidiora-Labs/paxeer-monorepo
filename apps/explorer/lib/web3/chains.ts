@@ -28,7 +28,7 @@ const getChainInfo = (
     },
     blockExplorers: {
       'default': {
-        name: 'Blockscout',
+        name: 'Paxscan',
         url: config.app.baseUrl,
       },
     },

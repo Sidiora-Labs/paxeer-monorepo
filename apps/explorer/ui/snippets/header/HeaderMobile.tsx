@@ -1,11 +1,11 @@
 import { Box, Flex } from '@chakra-ui/react';
 import React from 'react';
 
-import NetworkIcon from 'ui/snippets/networkLogo/NetworkIcon';
+import { frameColumn } from 'ui/shared/layout/utils';
+import NetworkLogo from 'ui/snippets/networkLogo/NetworkLogo';
+import SearchBar from 'ui/snippets/searchBar/SearchBarDesktop';
+import UserProfileDesktop from 'ui/snippets/user/UserProfileDesktop';
 
-import RollupStageBadge from '../navigation/RollupStageBadge';
-import TestnetBadge from '../navigation/TestnetBadge';
-import SearchBarMobile from '../searchBar/SearchBarMobile';
 import Burger from './Burger';
 
 type Props = {
@@ -13,32 +13,31 @@ type Props = {
   onGoToSearchResults?: (searchTerm: string) => void;
 };
 
-const HeaderMobile = ({ hideSearchButton, onGoToSearchResults }: Props) => {
-  return (
-    <Box
-      as="header"
-      data-label="mobile-header"
-      display={{ base: 'block', lg: 'none' }}
-      position="sticky"
-      top={ 0 }
-      zIndex="sticky2"
-      bg="header.sticky.bg"
-      backdropFilter="blur(var(--chakra-blurs-header-bar))"
-      borderBottomWidth="var(--chakra-border-widths-1)"
-      borderColor="hairline"
-      minH="var(--chakra-spacing-14)"
-    >
-      <Flex px={ 4 } minH="calc(var(--chakra-spacing-14) - var(--chakra-border-widths-1))" py={ 1 } flexWrap="wrap" alignItems="center" gap={ 2 }>
-        <NetworkIcon/>
-        <TestnetBadge/>
-        <RollupStageBadge/>
-        <Flex ml="auto" gap={ 2 } align="center">
-          { !hideSearchButton && <SearchBarMobile onGoToSearchResults={ onGoToSearchResults }/> }
+const HeaderMobile = ({ hideSearchButton, onGoToSearchResults }: Props) => (
+  <Box
+    as="header"
+    data-label="mobile-header"
+    display={{ base: 'block', lg: 'none' }}
+    position="sticky"
+    top={ 0 }
+    zIndex="sticky2"
+    bg="surface"
+  >
+    <Box borderBottomWidth="1px" borderColor="hairline">
+      <Flex { ...frameColumn } data-label="header-row" h="59px" justify="space-between" align="center">
+        <NetworkLogo/>
+        <Flex align="center" gap={ 3 }>
+          <UserProfileDesktop buttonSize="sm" buttonVariant="header"/>
           <Burger/>
         </Flex>
       </Flex>
     </Box>
-  );
-};
+    { !hideSearchButton && (
+      <Box bg="canvas" pt={ 3 }>
+        <Box { ...frameColumn }><SearchBar onGoToSearchResults={ onGoToSearchResults }/></Box>
+      </Box>
+    ) }
+  </Box>
+);
 
 export default React.memo(HeaderMobile);

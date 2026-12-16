@@ -23,7 +23,7 @@ import ContractDetailsInfoCreator from './info/ContractDetailsInfoCreator';
 import ContractDetailsInfoImplementations from './info/ContractDetailsInfoImplementations';
 import useContractDetailsTabs from './useContractDetailsTabs';
 
-const TAB_LIST_PROPS = { flexWrap: 'wrap', rowGap: 2 };
+const TAB_LIST_PROPS = { flexWrap: 'wrap', rowGap: 2, bgColor: 'surface' };
 const LEFT_SLOT_PROPS = { w: { base: '100%', lg: 'auto' } };
 
 type Props = {

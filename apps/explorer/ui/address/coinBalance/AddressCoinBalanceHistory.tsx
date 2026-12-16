@@ -1,4 +1,3 @@
-import { Box } from '@chakra-ui/react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import React from 'react';
 
@@ -9,12 +8,8 @@ import type { ResourceError } from 'lib/api/resources';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import { currencyUnits } from 'lib/units';
 import { TableBody, TableColumnHeader, TableHeaderSticky, TableRoot, TableRow } from 'toolkit/chakra/table';
-import ActionBar, { ACTION_BAR_HEIGHT_DESKTOP } from 'ui/shared/ActionBar';
-import DataListDisplay from 'ui/shared/DataListDisplay';
-import Pagination from 'ui/shared/pagination/Pagination';
 import TimeFormatToggle from 'ui/shared/time/TimeFormatToggle';
 
-import AddressCoinBalanceListItem from './AddressCoinBalanceListItem';
 import AddressCoinBalanceTableItem from './AddressCoinBalanceTableItem';
 
 interface Props {
@@ -27,39 +22,24 @@ const AddressCoinBalanceHistory = ({ query }: Props) => {
   const multichainContext = useMultichainContext();
   const chainData = multichainContext?.chain;
 
-  const content = query.data?.items ? (
-    <>
-      <Box hideBelow="lg">
-        <TableRoot aria-label="Coin balance history" aria-busy={ query.isPlaceholderData }>
-          <TableHeaderSticky top={ query.pagination.isVisible ? ACTION_BAR_HEIGHT_DESKTOP : 0 }>
-            <TableRow>
-              { chainData && <TableColumnHeader width="calc({spacing.9} + {spacing.0.5})" aria-label="Chain"/> }
-              <TableColumnHeader width="20%">Block</TableColumnHeader>
-              <TableColumnHeader width="20%">Txn</TableColumnHeader>
-              <TableColumnHeader width="20%">
-                Timestamp
-                <TimeFormatToggle/>
-              </TableColumnHeader>
-              <TableColumnHeader width="20%" isNumeric pr={ 1 }>Balance { currencyUnits.ether }</TableColumnHeader>
-              <TableColumnHeader width="20%" isNumeric>Delta</TableColumnHeader>
-            </TableRow>
-          </TableHeaderSticky>
-          <TableBody>
-            { query.data.items.map((item, index) => (
-              <AddressCoinBalanceTableItem
-                key={ item.block_number + (query.isPlaceholderData ? String(index) : '') }
-                { ...item }
-                page={ query.pagination.page }
-                isLoading={ query.isPlaceholderData }
-                chainData={ chainData }
-              />
-            )) }
-          </TableBody>
-        </TableRoot>
-      </Box>
-      <Box hideFrom="lg">
+  return query.data?.items ? (
+    <TableRoot variant="scan" minW="780px" aria-label="Coin balance history" aria-busy={ query.isPlaceholderData }>
+      <TableHeaderSticky top={ 0 }>
+        <TableRow>
+          { chainData && <TableColumnHeader width="calc({spacing.9} + {spacing.0.5})" aria-label="Chain"/> }
+          <TableColumnHeader width="20%">Block</TableColumnHeader>
+          <TableColumnHeader width="20%">Txn</TableColumnHeader>
+          <TableColumnHeader width="20%">
+            Timestamp
+            <TimeFormatToggle/>
+          </TableColumnHeader>
+          <TableColumnHeader width="20%" isNumeric pr={ 1 }>Balance { currencyUnits.ether }</TableColumnHeader>
+          <TableColumnHeader width="20%" isNumeric>Delta</TableColumnHeader>
+        </TableRow>
+      </TableHeaderSticky>
+      <TableBody>
         { query.data.items.map((item, index) => (
-          <AddressCoinBalanceListItem
+          <AddressCoinBalanceTableItem
             key={ item.block_number + (query.isPlaceholderData ? String(index) : '') }
             { ...item }
             page={ query.pagination.page }
@@ -67,27 +47,9 @@ const AddressCoinBalanceHistory = ({ query }: Props) => {
             chainData={ chainData }
           />
         )) }
-      </Box>
-    </>
+      </TableBody>
+    </TableRoot>
   ) : null;
-
-  const actionBar = query.pagination.isVisible ? (
-    <ActionBar mt={ -6 }>
-      <Pagination ml="auto" { ...query.pagination }/>
-    </ActionBar>
-  ) : null;
-
-  return (
-    <DataListDisplay
-      mt={ 8 }
-      isError={ query.isError }
-      itemsNum={ query.data?.items.length }
-      emptyText="There is no coin balance history for this address."
-      actionBar={ actionBar }
-    >
-      { content }
-    </DataListDisplay>
-  );
 };
 
 export default React.memo(AddressCoinBalanceHistory);

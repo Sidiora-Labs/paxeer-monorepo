@@ -17,28 +17,37 @@ function contrastRatio(foreground: string, background: string): number {
     (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
 }
 
-function lightMutedLabelsMeetTextContrast() {
+test('light muted labels meet text contrast', () => {
   expect(contrastRatio(LIGHT_ROLES.textMuted, LIGHT_ROLES.surface)).toBeGreaterThanOrEqual(4.5);
-}
+});
 
-function darkMutedLabelsMeetTextContrast() {
+test('dark muted labels meet text contrast', () => {
   expect(contrastRatio(DARK_ROLES.textMuted, DARK_ROLES.surface)).toBeGreaterThanOrEqual(4.5);
-}
+});
 
-function formerLightMutedLabelFailsThreeToOneContrast() {
-  expect(contrastRatio('#8A91A0', LIGHT_ROLES.surface)).toBeLessThan(3);
-}
+test('former light muted label fails three to one contrast', () => {
+  expect(contrastRatio('#8A91A0', LIGHT_ROLES.canvas)).toBeLessThan(3);
+});
 
-function semanticStatusTextAndButtonLabelsMeetTextContrast() {
+test('semantic status text and button labels meet text contrast', () => {
   for (const palette of [ LIGHT_ROLES, DARK_ROLES ]) {
-    for (const foreground of [ palette.textMuted, palette.positive, palette.negative, palette.warning ]) {
-      expect(contrastRatio(foreground, palette.surface)).toBeGreaterThanOrEqual(4.5);
+    for (const background of [ palette.canvas, palette.surface, palette.raised, palette.headerBar ]) {
+      for (const foreground of [
+        palette.textPrimary, palette.textSecondary, palette.textMuted, palette.iconSecondary,
+        palette.accent, palette.positive, palette.negative, palette.warning,
+      ]) {
+        expect(contrastRatio(foreground, background)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    for (const [ foreground, background ] of [
+      [ palette.accent, palette.accentSoft ],
+      [ palette.positive, palette.positiveSoft ],
+      [ palette.negative, palette.negativeSoft ],
+      [ palette.warning, palette.warningSoft ],
+      [ '#FFFFFF', palette.accentFill ],
+    ]) {
+      expect(contrastRatio(foreground, background)).toBeGreaterThanOrEqual(4.5);
     }
     expect(contrastRatio(palette.onAccent, palette.accent)).toBeGreaterThanOrEqual(4.5);
   }
-}
-
-test(semanticStatusTextAndButtonLabelsMeetTextContrast, semanticStatusTextAndButtonLabelsMeetTextContrast);
-test(lightMutedLabelsMeetTextContrast, lightMutedLabelsMeetTextContrast);
-test(darkMutedLabelsMeetTextContrast, darkMutedLabelsMeetTextContrast);
-test(formerLightMutedLabelFailsThreeToOneContrast, formerLightMutedLabelFailsThreeToOneContrast);
+});

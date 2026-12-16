@@ -16,14 +16,14 @@ vi.hoisted(() => {
 
 import useNavItems, { isGroupItem, isInternalItem } from './useNavItems';
 
-test('nav_groups_kernel_pages_under_archive', async() => {
+test('navigation exposes inference and leaves retired archive routes out', async() => {
   const initialData = window.__NEXT_DATA__;
   const middlewareMatchers = Object.getOwnPropertyDescriptor(window, '__DEV_MIDDLEWARE_MATCHERS');
   window.__NEXT_DATA__ = { props: {}, page: '/', query: {}, buildId: 'navigation-archive' };
   Object.defineProperty(window, '__DEV_MIDDLEWARE_MATCHERS', { configurable: true, value: [] });
 
   try {
-    for (const pathname of [ '/', '/paxeer-x/anchors', '/paxeer-x/receipts', '/blocks' ]) {
+    for (const pathname of [ '/', '/paxeer-x/inference', '/blocks' ]) {
       const queryClient = new QueryClient();
       let navigation: ReturnType<typeof useNavItems> | undefined;
 
@@ -60,26 +60,17 @@ test('nav_groups_kernel_pages_under_archive', async() => {
           throw new Error('Navigation hook did not render');
         }
 
-        const archives = navigation.mainNavItems.filter((item) => item.text === 'Kernel archive');
-        expect(archives).toHaveLength(1);
-        expect(navigation.mainNavItems.map((item) => item.text)).not.toContain('Kernel');
-        const archive = archives[0];
-        if (!archive || !isGroupItem(archive)) {
-          throw new Error('Kernel archive must be a navigation group');
+        for (const items of [ navigation.mainNavItems, navigation.shellNavItems ]) {
+          const group = items.find(item => item.text === 'Paxeer X');
+          if (!group || !isGroupItem(group)) {
+            throw new Error('Paxeer X must be a navigation group');
+          }
+          const children = group.subItems.flat();
+          expect(children.map(item => item.text)).toEqual([ 'Inference' ]);
+          expect(children.map(item => isInternalItem(item) && item.nextRoute)).toEqual([ { pathname: '/paxeer-x/inference' } ]);
+          expect(group.isActive).toBe(pathname === '/paxeer-x/inference');
+          expect(items.map(item => item.text)).not.toContain('Kernel archive');
         }
-
-        const children = archive.subItems.flat();
-        expect(children.map((item) => item.text)).toEqual([ 'Anchor checkpoints', 'Kernel receipts' ]);
-        expect(children.map((item) => isInternalItem(item) && item.nextRoute)).toEqual([
-          { pathname: '/paxeer-x/anchors' },
-          { pathname: '/paxeer-x/receipts' },
-        ]);
-        expect(children.map((item) => isInternalItem(item) && item.isActive)).toEqual([
-          pathname === '/paxeer-x/anchors',
-          pathname === '/paxeer-x/receipts',
-        ]);
-        expect(archive.isActive).toBe(pathname === '/paxeer-x/anchors' || pathname === '/paxeer-x/receipts');
-        expect(navigation.mainNavItems.filter((item) => item.text === 'Anchor checkpoints' || item.text === 'Kernel receipts')).toEqual([]);
       } finally {
         window.removeEventListener('popstate', router.onPopState);
         queryClient.clear();

@@ -114,8 +114,8 @@ const TokensListItem = ({
             <Tag loading variant="outlined">{ getTokenTypeName(type, chainInfo?.app_config) }</Tag>
           </Flex>
         </Flex>
-        { [ 'Price', 'Change 24h', 'Market cap', 'Volume 24h', 'Holders' ].map((label) => (
-          <HStack key={ label } gap={ 3 } justifyContent="space-between" w="100%" alignItems="flex-start">
+        { [ 'Price', 'Market cap', 'Volume 24h', 'Holders' ].map((label) => (
+          <HStack data-token-field={ label } key={ label } gap={ 3 } justifyContent="space-between" w="100%" alignItems="flex-start">
             <Skeleton loading textStyle="sm" fontWeight="medium">{ label }</Skeleton>
             <Skeleton loading h="1lh" w={ 12 } maxW="100%"/>
           </HStack>

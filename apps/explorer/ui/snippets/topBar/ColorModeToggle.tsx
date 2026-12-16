@@ -10,6 +10,8 @@ import { IconButton } from 'toolkit/chakra/icon-button';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import IconSvg from 'ui/shared/IconSvg';
 
+import { utilityControl } from './control';
+
 // The color theme lives in two places at once: the color mode next-themes keeps and the page
 // background hex the settings menu writes onto the document, so the toggle has to move both.
 const applyColorTheme = (themeId: ColorThemeId) => {
@@ -46,13 +48,11 @@ const ColorModeToggle = () => {
   return (
     <Tooltip content={ label } disableOnMobile>
       <IconButton
-        variant="link"
-        size="2xs"
-        borderRadius="sm"
+        { ...utilityControl }
         aria-label={ label }
         onClick={ handleClick }
       >
-        <IconSvg aria-hidden={ true } name={ colorMode === 'dark' ? 'sun' : 'moon' }/>
+        <IconSvg aria-hidden={ true } boxSize={ 5 } name={ colorMode === 'dark' ? 'sun' : 'moon' }/>
       </IconButton>
     </Tooltip>
   );

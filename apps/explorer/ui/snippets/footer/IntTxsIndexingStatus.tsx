@@ -1,4 +1,4 @@
-import { Text } from '@chakra-ui/react';
+import { chakra, Text } from '@chakra-ui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import React from 'react';
 
@@ -78,6 +78,7 @@ const IntTxsIndexingStatus = () => {
       { data.indexed_internal_transactions_ratio && (
         <Text fontWeight="semibold" textStyle="xs" color="inherit">
           { Math.floor(Number(data.indexed_internal_transactions_ratio) * 100) + '%' }
+          <chakra.span hideFrom="lg"> of blocks indexed</chakra.span>
         </Text>
       ) }
     </Button>

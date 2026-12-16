@@ -12,7 +12,8 @@ test('block visual system +@dark-mode', async({ render, mockApiResponse, page })
   const component = await render(<Layout><Block/></Layout>, {
     hooksConfig: { router: { pathname: '/block/[height_or_hash]', query: { height_or_hash: height, tab: 'index' }, isReady: true } },
   });
-  await expect(component.locator('[data-section-group="BLOCK INFO"]')).toContainText(block.hash);
+  await component.locator('[data-scan-expander] [data-toggle]').click();
+  await expect(component.locator('[data-hash]')).toContainText(block.hash);
   await expectExplorerColorMode(page);
   await expect(component).toHaveScreenshot();
 });

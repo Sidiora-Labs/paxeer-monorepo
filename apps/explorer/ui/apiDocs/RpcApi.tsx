@@ -7,7 +7,7 @@ const RpcApi = () => {
   return (
     <Box>
       <Text>
-        This API is provided for developers transitioning applications from Etherscan to BlockScout and applications requiring general API and data support.
+        Use these endpoints to migrate an application or request general network data.
         It supports GET and POST requests.
       </Text>
       <Link href="https://docs.blockscout.com/devs/apis/rpc" external mt={ 6 }>View modules</Link>

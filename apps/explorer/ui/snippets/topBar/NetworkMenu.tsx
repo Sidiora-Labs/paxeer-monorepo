@@ -1,37 +1,38 @@
 import React from 'react';
 
-import { Button } from 'toolkit/chakra/button';
+import config from 'configs/app';
+import { useColorModeValue } from 'toolkit/chakra/color-mode';
+import { IconButton } from 'toolkit/chakra/icon-button';
+import { Image } from 'toolkit/chakra/image';
 import { PopoverRoot, PopoverTrigger } from 'toolkit/chakra/popover';
 import IconSvg from 'ui/shared/IconSvg';
 import NetworkMenuContent from 'ui/snippets/networkMenu/NetworkMenuContent';
 import useNetworkMenu from 'ui/snippets/networkMenu/useNetworkMenu';
 
+import { utilityControl } from './control';
+
 const NetworkMenu = () => {
   const menu = useNetworkMenu();
-
-  const handlePopoverOpenChange = React.useCallback(({ open }: { open: boolean }) => {
-    menu.onOpenChange({ open });
-  }, [ menu ]);
+  const icon = config.UI.navigation.icon;
+  const src = useColorModeValue(icon.default, icon.dark || icon.default);
 
   return (
     <PopoverRoot
-      positioning={{ placement: 'bottom-start', offset: { mainAxis: 6 } }}
+      positioning={{ placement: 'bottom-end', offset: { mainAxis: 6 } }}
       lazyMount
       open={ menu.open }
-      onOpenChange={ handlePopoverOpenChange }
+      onOpenChange={ menu.onOpenChange }
     >
       <PopoverTrigger>
-        <Button
-          variant="link"
-          aria-label="Network menu"
-          onClick={ menu.onToggle }
-          size="2xs"
-          fontWeight="medium"
-        >
-          <IconSvg aria-hidden={ true } name="networks" boxSize={ 'var(--chakra-spacing-3\\.5)' }/>
-          <span>Chains</span>
-          <IconSvg aria-hidden={ true } name="arrows/east-mini" boxSize={ 4 } transform="rotate(-90deg)"/>
-        </Button>
+        <IconButton { ...utilityControl } aria-label="Network menu">
+          <Image
+            src={ src }
+            alt=""
+            boxSize={ 5 }
+            filter={{ _light: icon.dark ? undefined : 'brightness(0)' }}
+            fallback={ <IconSvg name="networks" boxSize={ 5 }/> }
+          />
+        </IconButton>
       </PopoverTrigger>
       <NetworkMenuContent items={ menu.data } tabs={ menu.availableTabs }/>
     </PopoverRoot>

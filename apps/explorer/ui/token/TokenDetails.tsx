@@ -3,7 +3,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
 import React, { useCallback } from 'react';
 
-import type { TokenInfo } from 'types/api/token';
+import type { TokenInfo, TokenVerifiedInfo as VerifiedInfo } from 'types/api/token';
 
 import { route } from 'nextjs-routes';
 
@@ -21,38 +21,22 @@ import type { TokenTabs } from 'ui/pages/Token';
 import AppActionButton from 'ui/shared/AppActionButton/AppActionButton';
 import useAppActionData from 'ui/shared/AppActionButton/useAppActionData';
 import CopyToClipboard from 'ui/shared/CopyToClipboard';
-import * as DetailedInfo from 'ui/shared/DetailedInfo/DetailedInfo';
-import DetailedInfoSponsoredItem from 'ui/shared/DetailedInfo/DetailedInfoSponsoredItem';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
-import { ScanKeyValue } from 'ui/shared/scan';
+import { SummaryCard, SummaryItem } from 'ui/shared/scan';
 import AssetValue from 'ui/shared/value/AssetValue';
+import { getTokenChange } from 'ui/tokens/tokenChange';
+import { TokenChangePercent } from 'ui/tokens/TokensTableItem';
 
+import { formatMarketValue } from './TokenMarkets';
 import TokenNftMarketplaces from './TokenNftMarketplaces';
-
-interface CardProps {
-  title: string;
-  children: React.ReactNode;
-}
-
-const DetailsCard = ({ title, children }: CardProps) => (
-  <Box
-    data-token-card={ title }
-    css={{
-      '& [data-detailed-info]': {
-        '@media (max-width: 999px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
-        '& > [data-detailed-info-value]': { borderTopWidth: { base: 0, lg: 'var(--chakra-border-widths-1)' } },
-      },
-    }}
-  >
-    <DetailedInfo.Group label={ title }>{ children }</DetailedInfo.Group>
-  </Box>
-);
+import TokenVerifiedInfo from './TokenVerifiedInfo';
 
 interface Props {
+  verifiedInfoQuery?: UseQueryResult<VerifiedInfo, ResourceError<unknown>>;
   tokenQuery: UseQueryResult<TokenInfo, ResourceError<unknown>>;
 }
 
-const TokenDetails = ({ tokenQuery }: Props) => {
+const TokenDetails = ({ tokenQuery, verifiedInfoQuery }: Props) => {
   const router = useRouter();
   const isMounted = useIsMounted();
 
@@ -110,14 +94,9 @@ const TokenDetails = ({ tokenQuery }: Props) => {
   } = tokenQuery.data || {};
 
   const overviewCard = (
-    <DetailsCard title="TOKEN INFO">
+    <SummaryCard title="Overview">
       { type && !isConfidentialTokenType(type) && (
-        <ScanKeyValue
-          label="Max total supply"
-          hint="The total amount of tokens issued"
-          isLoading={ tokenQuery.isPlaceholderData }
-          multiRow
-        >
+        <SummaryItem label="Max total supply">
           <AssetValue
             amount={ totalSupply }
             asset={ <chakra.span maxW="50%" overflow="hidden" textOverflow="ellipsis"> { symbol }</chakra.span> }
@@ -126,56 +105,67 @@ const TokenDetails = ({ tokenQuery }: Props) => {
             loading={ tokenQuery.isPlaceholderData }
             w="100%"
           />
-        </ScanKeyValue>
+        </SummaryItem>
       ) }
 
-      <ScanKeyValue
-        label="Holders"
-        hint="Number of accounts holding the token"
-        isLoading={ tokenQuery.isPlaceholderData }
-      >
+      <SummaryItem label="Holders">
         <Skeleton loading={ tokenCountersQuery.isPlaceholderData }>
           { countersItem('token_holders_count') }
         </Skeleton>
-      </ScanKeyValue>
+      </SummaryItem>
 
-      <ScanKeyValue
-        label="Transfers"
-        hint="Number of transfers of the token"
-        isLoading={ tokenQuery.isPlaceholderData }
-      >
+      <SummaryItem label="Transfers">
         <Skeleton loading={ tokenCountersQuery.isPlaceholderData }>
           { countersItem('transfers_count') }
         </Skeleton>
-      </ScanKeyValue>
-    </DetailsCard>
+      </SummaryItem>
+    </SummaryCard>
+  );
+
+  const data = tokenQuery.isPlaceholderData ? undefined : tokenQuery.data;
+  const price = formatMarketValue(data?.exchange_rate);
+  const marketCap = formatMarketValue(data?.circulating_market_cap);
+  const volume = formatMarketValue(data?.volume_24h);
+  const change = data && getTokenChange(data);
+  const marketCard = (
+    <SummaryCard title="Market">
+      { price !== '—' && (
+        <SummaryItem label="Price">
+          <Flex align="center" gap={ 2 }>
+            { price }
+            { change && <TokenChangePercent value={ change.toNumber() }/> }
+          </Flex>
+        </SummaryItem>
+      ) }
+      { marketCap !== '—' && <SummaryItem label="Market cap">{ marketCap }</SummaryItem> }
+      { volume !== '—' && <SummaryItem label="Volume (24 h)">{ volume }</SummaryItem> }
+      { price === '—' && marketCap === '—' && volume === '—' && (
+        <Box color="text.muted">{ tokenQuery.isPlaceholderData ? 'Loading…' : 'No market data available.' }</Box>
+      ) }
+    </SummaryCard>
   );
 
   const otherInfoCard = (
-    <DetailsCard title="CONTRACT INFO">
+    <SummaryCard title="Other Info">
       { addressHash && (
-        <ScanKeyValue
-          label={ decimals ? `Token contract (with ${ decimals } decimals)` : 'Token contract' }
-          hint="The contract this token is issued by, and the number of digits that come after its decimal point"
-          isLoading={ tokenQuery.isPlaceholderData }
-        >
+        <SummaryItem label={ decimals ? `Token contract (with ${ decimals } decimals)` : 'Token contract' }>
           <Flex alignItems="center" minW={ 0 } data-token-contract>
             <AddressEntity address={{ hash: addressHash }} isLoading={ tokenQuery.isPlaceholderData } noCopy/>
             <CopyToClipboard text={ addressHash } isLoading={ tokenQuery.isPlaceholderData }/>
           </Flex>
-        </ScanKeyValue>
+        </SummaryItem>
       ) }
 
+      { data?.filecoin_robust_address && <SummaryItem label="Robust address">{ data.filecoin_robust_address }</SummaryItem> }
+      { verifiedInfoQuery?.data && (
+        <SummaryItem label="Project links"><TokenVerifiedInfo verifiedInfoQuery={ verifiedInfoQuery }/></SummaryItem>
+      ) }
       { zilliqa?.zrc2_address_hash && (
-        <ScanKeyValue
-          label="ZRC-2 address"
-          hint="ZRC-2 address of the token"
-          isLoading={ tokenQuery.isPlaceholderData }
-        >
+        <SummaryItem label="ZRC-2 address">
           <Skeleton loading={ tokenQuery.isPlaceholderData } display="inline-block">
             <AddressEntity address={{ hash: zilliqa.zrc2_address_hash }} isLoading={ tokenQuery.isPlaceholderData }/>
           </Skeleton>
-        </ScanKeyValue>
+        </SummaryItem>
       ) }
 
       { type !== 'ERC-20' && (
@@ -188,24 +178,22 @@ const TokenDetails = ({ tokenQuery }: Props) => {
       ) }
 
       { (type !== 'ERC-20' && config.UI.views.nft.marketplaces.length === 0 && appActionData) && (
-        <ScanKeyValue label="Dapp" hint="Link to the dapp">
+        <SummaryItem label="Dapp">
           <AppActionButton data={ appActionData } height={ 'var(--chakra-spacing-7\\.5)' } source="NFT collection"/>
-        </ScanKeyValue>
+        </SummaryItem>
       ) }
-
-      <DetailedInfoSponsoredItem isLoading={ tokenQuery.isPlaceholderData }/>
-    </DetailsCard>
+    </SummaryCard>
   );
 
   return (
     <Grid
       data-token-details
-      templateColumns="minmax(0, 1fr)"
-      gap={ 8 }
-      mb={ 6 }
-      alignItems="start"
+      templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(3, minmax(0, 1fr))' }}
+      gap={ 3 }
+      overflowWrap="anywhere"
     >
       { overviewCard }
+      { marketCard }
       { otherInfoCard }
     </Grid>
   );

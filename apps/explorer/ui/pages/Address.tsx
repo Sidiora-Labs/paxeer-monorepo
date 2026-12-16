@@ -24,7 +24,9 @@ import useFetchXStarScore from 'lib/xStarScore/useFetchXStarScore';
 import { ADDRESS_TABS_COUNTERS } from 'stubs/address';
 import { USER_OPS_ACCOUNT } from 'stubs/userOps';
 import { Badge } from 'toolkit/chakra/badge';
+import { Button } from 'toolkit/chakra/button';
 import { Link } from 'toolkit/chakra/link';
+import { PopoverBody, PopoverContent, PopoverRoot, PopoverTrigger } from 'toolkit/chakra/popover';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
 import Address3rdPartyWidgets from 'ui/address/Address3rdPartyWidgets';
 import useAddress3rdPartyWidgets from 'ui/address/address3rdPartyWidgets/useAddress3rdPartyWidgets';
@@ -68,8 +70,7 @@ import formatUserTags from 'ui/shared/EntityTags/formatUserTags';
 import sortEntityTags from 'ui/shared/EntityTags/sortEntityTags';
 import IconSvg from 'ui/shared/IconSvg';
 import NetworkExplorers from 'ui/shared/NetworkExplorers';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import { entityTabGroup } from 'ui/shared/RoutedTabs/EntityTabs';
+import { ChipsRow, Footnote, TitleRow } from 'ui/shared/scan';
 
 const TOKEN_TABS = [ 'tokens_erc20', 'tokens_nfts', 'tokens_nfts_collection', 'tokens_nfts_list' ];
 const PREDEFINED_TAG_PRIORITY = 100;
@@ -184,6 +185,7 @@ const AddressPageContent = () => {
 
   const xStarQuery = useFetchXStarScore({ hash });
 
+  const counters = !countersQuery.isPlaceholderData && !countersQuery.isDegradedData ? countersQuery.data : undefined;
   const tabs: Array<TabItemRegular> = React.useMemo(() => {
     return [
       {
@@ -194,7 +196,7 @@ const AddressPageContent = () => {
           <AddressTxs
             shouldRender={ !isTabsLoading }
             isQueryEnabled={ areQueriesEnabled }
-            txsCount={ addressTabsCountersQuery.data?.transactions_count ?? undefined }
+            txsCount={ counters?.transactions_count ? Number(counters.transactions_count) : undefined }
           />
         ),
         subTabs: ADDRESS_TXS_TAB_IDS,
@@ -219,7 +221,7 @@ const AddressPageContent = () => {
           <AddressTokenTransfers
             shouldRender={ !isTabsLoading }
             isQueryEnabled={ areQueriesEnabled }
-            transfersCount={ addressTabsCountersQuery.data?.token_transfers_count ?? undefined }
+            transfersCount={ counters?.token_transfers_count ? Number(counters.token_transfers_count) : undefined }
           />
         ),
         subTabs: ADDRESS_TOKEN_TRANSFERS_TAB_IDS,
@@ -255,6 +257,7 @@ const AddressPageContent = () => {
         },
         component: (
           <AddressContract
+            inCard
             addressData={ addressQuery.data }
             isLoading={ isTabsLoading }
             hasMudTab={ Boolean(config.features.mudFramework.isEnabled && mudTablesCountQuery.data && mudTablesCountQuery.data > 0) }
@@ -344,6 +347,7 @@ const AddressPageContent = () => {
   }, [
     addressQuery,
     addressTabsCountersQuery.data,
+    counters,
     userOpsAccountQuery.data,
     isTabsLoading,
     areQueriesEnabled,
@@ -352,22 +356,32 @@ const AddressPageContent = () => {
     addressType,
   ]);
 
-  const historyTabs = tabs.filter(({ id }) => id === 'txs' || id === 'internal_txns');
-  const portfolioTabs = tabs.filter(({ id }) => id === 'tokens' || id === 'coin_balance_history');
-  const moreTabs = tabs.filter(({ id }) => ![ 'txs', 'internal_txns', 'tokens', 'coin_balance_history', 'token_transfers', 'contract' ].includes(String(id)));
-  const entityTabs: Array<TabItemRegular> = [
-    {
-      id: 'overview',
-      title: 'Overview',
-      component: <AddressDetails addressQuery={ addressQuery } countersQuery={ countersQuery } isLoading={ isTabsLoading }/>,
-    },
-    entityTabGroup('history', 'History', historyTabs),
-    ...tabs.filter(({ id }) => id === 'token_transfers').map((item) => ({ ...item, title: 'Transfers' })),
-    entityTabGroup('portfolio', 'Portfolio', portfolioTabs),
-    { id: 'analytics', title: 'Analytics', component: <AddressAnalytics addressQuery={ addressQuery } countersQuery={ countersQuery }/> },
-    ...tabs.filter(({ id }) => id === 'contract').map((item) => ({ ...item, title: 'Contract' })),
-    entityTabGroup('more', 'More', moreTabs),
-  ];
+  // Keep links to the old group landing pages pointing at their first section.
+  const firstExtra = tabs.find(({ id }) => ![
+    'txs', 'internal_txns', 'tokens', 'coin_balance_history', 'token_transfers', 'contract',
+  ].includes(String(id)));
+  const entityTabs: Array<TabItemRegular> = tabs.map((tab) => {
+    const aliases: Array<string> = [];
+    if (tab.id === 'txs') {
+      aliases.push('overview', 'history');
+    } else if (tab.id === 'tokens') {
+      aliases.push('portfolio');
+    } else if (tab === firstExtra) {
+      aliases.push('more');
+    }
+    const subTabs = [ ...tab.subTabs ?? [], ...aliases ];
+    // The tab counters endpoint uses 51 to mean more than 50.
+    const title = tab.title;
+    if (!isTabsLoading && tab.count === 51 && typeof title === 'string') {
+      return { ...tab, subTabs, count: undefined, title: () => <>{ title }<span data-tab-count>(50+)</span></> };
+    }
+    return { ...tab, subTabs, count: isTabsLoading ? undefined : tab.count };
+  });
+  entityTabs.push({
+    id: 'analytics',
+    title: 'Analytics',
+    component: <AddressAnalytics addressQuery={ addressQuery } countersQuery={ countersQuery }/>,
+  });
 
   const usernameApiTag = userPropfileApiQuery.data?.user_profile?.username;
 
@@ -477,46 +491,8 @@ const AddressPageContent = () => {
     return addressQuery.data?.hash ?? getCheckedSummedAddress(hash);
   }, [ hash, addressQuery.data?.hash, isLoading ]);
 
-  const titleAfter = (
-    <Flex alignItems="center" columnGap={ 2 } rowGap={ 2 } flexWrap="wrap" minW={ 0 }>
-      { addressQuery.data?.ens_domain_name && (
-        <EnsEntity
-          domain={ addressQuery.data?.ens_domain_name }
-          protocol={ !addressEnsDomainsQuery.isPending ? addressMainDomain?.protocol : null }
-          variant="subheading"
-          maxW="var(--chakra-spacing-75)"
-        />
-      ) }
-      <AddressEntity
-        address={{
-          ...addressQuery.data,
-          hash: checkSummedHash,
-          name: '',
-          ens_domain_name: '',
-          implementations: null,
-        }}
-        isLoading={ isLoading }
-        variant="subheading"
-        noLink
-        noIcon
-        isSafeAddress={ isSafeAddress }
-      />
-      <AddressQrCode hash={ addressQuery.data?.filecoin?.robust ?? checkSummedHash } isLoading={ isLoading }/>
-    </Flex>
-  );
-
-  const titleSecondRow = (
-    <Flex
-      data-address-actions
-      alignItems="center"
-      w="100%"
-      columnGap={ 2 }
-      rowGap={ 2 }
-      flexWrap={{ base: 'wrap', lg: 'nowrap' }}
-      justifyContent={{ base: 'flex-start', lg: 'flex-end' }}
-    >
-      { !isLoading && addressQuery.data?.is_contract && addressQuery.data.token &&
-        <AddressAddToWallet token={ addressQuery.data.token } variant="button"/> }
+  const actions = (
+    <Flex data-address-actions align="center" gap={ 2 }>
       { !isLoading && !addressQuery.data?.is_contract && config.features.account.isEnabled && (
         <AddressFavoriteButton hash={ hash } watchListId={ addressQuery.data?.watchlist_address_id }/>
       ) }
@@ -524,6 +500,11 @@ const AddressPageContent = () => {
         <Link
           href={ route({ pathname: '/api-docs' }) }
           data-address-api-link
+          borderWidth="1px"
+          borderColor="hairline"
+          borderRadius="control"
+          h={{ base: '44px', lg: '32px' }}
+          px={ 2 }
           display="inline-flex"
           alignItems="center"
           columnGap={ 1 }
@@ -534,46 +515,104 @@ const AddressPageContent = () => {
           API
         </Link>
       ) }
-      <AddressMultichainInfoButton loading={ isLoading } addressData={ addressQuery.data }/>
-      { !isLoading && addressQuery.data?.is_contract && addressQuery.data?.is_verified && config.UI.views.address.solidityscanEnabled &&
-        <SolidityscanReport hash={ hash }/> }
-      { !isLoading && nameServicesFeature.isEnabled && nameServicesFeature.ens.isEnabled &&
-        <AddressEnsDomains query={ addressEnsDomainsQuery } addressHash={ hash } mainDomainName={ addressQuery.data?.ens_domain_name }/> }
-      { !isLoading && nameServicesFeature.isEnabled && nameServicesFeature.clusters.isEnabled &&
-        <AddressClusters query={ addressClustersQuery } addressHash={ hash }/> }
-      <NetworkExplorers type="address" pathParam={ hash }/>
-      <AccountActionsMenu isLoading={ isLoading }/>
+      <PopoverRoot positioning={{ placement: 'bottom-end' }}>
+        <PopoverTrigger>
+          <Button variant="scan_control" size="sm" h={{ base: '44px', lg: '32px' }}>
+            <IconSvg name="dots" boxSize={ 4 }/> More
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent w="fit-content">
+          <PopoverBody display="flex" gap={ 3 } flexDirection="column" alignItems="flex-start">
+            <AddressAdvancedFilterLink address={ hash } typeFilter={ [] } directionFilter={ undefined } isLoading={ isLoading }/>
+            { !isLoading && addressQuery.data?.is_contract && addressQuery.data.token &&
+              <AddressAddToWallet token={ addressQuery.data.token } variant="button"/> }
+            <AddressMultichainInfoButton loading={ isLoading } addressData={ addressQuery.data }/>
+            { !isLoading && addressQuery.data?.is_contract && addressQuery.data?.is_verified && config.UI.views.address.solidityscanEnabled &&
+              <SolidityscanReport hash={ hash }/> }
+            { !isLoading && nameServicesFeature.isEnabled && nameServicesFeature.ens.isEnabled &&
+              <AddressEnsDomains query={ addressEnsDomainsQuery } addressHash={ hash } mainDomainName={ addressQuery.data?.ens_domain_name }/> }
+            { !isLoading && nameServicesFeature.isEnabled && nameServicesFeature.clusters.isEnabled &&
+              <AddressClusters query={ addressClustersQuery } addressHash={ hash }/> }
+            <NetworkExplorers type="address" pathParam={ hash }/>
+            <AccountActionsMenu isLoading={ isLoading }/>
+          </PopoverBody>
+        </PopoverContent>
+      </PopoverRoot>
     </Flex>
-  );
-
-  const tabsRightSlot = (
-    <AddressAdvancedFilterLink address={ hash } typeFilter={ [] } directionFilter={ undefined } isLoading={ isLoading }/>
   );
 
   return (
     <>
-      <TextAd mb={ 6 }/>
-      <PageTitle
-        kind={ addressQuery.data?.is_contract && addressQuery.data?.proxy_type !== 'eip7702' ? 'CONTRACT' : 'ADDRESS' }
-        title={ addressQuery.data?.name || addressQuery.data?.ens_domain_name || checkSummedHash }
-        identifier={ checkSummedHash }
-        identifierContent={ titleAfter }
-        beforeTitle={ <AddressIdenticon size={ 30 } hash={ checkSummedHash }/> }
-        tags={ <>{ addressQuery.data?.is_verified && <Badge borderRadius="full" colorPalette="green">Verified</Badge> }{ titleContentAfter }</> }
-        secondRow={ titleSecondRow }
-        isLoading={ isLoading }
-      />
+      <Box data-title-row css={{
+        '& [data-entity-content]': { whiteSpace: 'normal', overflowWrap: 'anywhere', fontSize: 'inherit' },
+      }}>
+        <TitleRow
+          kind={ addressType === 'contract' ? 'Contract' : 'Address' }
+          icon={ <AddressIdenticon size={ 28 } hash={ checkSummedHash }/> }
+          subject={ (
+            <AddressEntity
+              address={{ hash: checkSummedHash, filecoin: addressQuery.data?.filecoin }}
+              truncation="none"
+              isLoading={ isLoading }
+              noLink
+              noIcon
+            />
+          ) }
+          actions={ (
+            <AddressQrCode
+              boxSize="28px"
+              minW="28px"
+              minH="28px"
+              hash={ addressQuery.data?.filecoin?.robust ?? checkSummedHash }
+              isLoading={ isLoading }
+            />
+          ) }
+        />
+      </Box>
+      <Box my={ 4 }>
+        <ChipsRow actions={ actions }>
+          { addressQuery.data?.is_verified && !isLoading && <Badge colorPalette="green">Verified</Badge> }
+          { addressQuery.data?.name && !isLoading && <Badge maxW="100%">{ addressQuery.data.name }</Badge> }
+          { addressQuery.data?.ens_domain_name && (
+            <EnsEntity
+              domain={ addressQuery.data?.ens_domain_name }
+              protocol={ !addressEnsDomainsQuery.isPending ? addressMainDomain?.protocol : null }
+              variant="subheading"
+              maxW="var(--chakra-spacing-75)"
+            />
+          ) }
+          { titleContentAfter }
+        </ChipsRow>
+      </Box>
       { !addressMetadataQuery.isPending &&
         <AddressAlerts tags={ addressMetadataQuery.data?.addresses?.[hash.toLowerCase()]?.tags }/> }
       { config.features.metasuites.isEnabled && <Box display="none" id="meta-suites__address" data-ready={ !isLoading }/> }
-      <RoutedTabs
-        tabs={ entityTabs }
-        displayMode="entity"
-        isLoading={ isTabsLoading }
-        variant="pill"
-        size="sm"
-        rightSlot={ tabsRightSlot }
+      <AddressDetails
+        addressQuery={ addressQuery }
+        countersQuery={ countersQuery }
+        isLoading={ isLoading }
+        nameTags={ tags.filter(tag => [ 'name', 'private_tag', 'watchlist' ].includes(tag.tagType)) }
       />
+      <Box mt={ 8 } css={{
+        '& [data-entity-tabs] > [role=tabpanel]': { pt: 3 },
+        '& [data-tab-count]': { fontSize: '11px', color: 'inherit', bg: 'blackAlpha.100', borderRadius: 'pill', px: 1 },
+        '& [data-tab-label]': { display: 'inline-flex', gap: 1, alignItems: 'center' },
+        '& [data-scan-table-card] tr > :first-child': { bg: 'bg.surface' },
+        '& [data-scan-table-card] [data-actions] a': {
+          display: 'inline-flex', alignItems: 'center', gap: 1, h: '30px', px: 2,
+          borderWidth: '1px', borderColor: 'hairline', borderRadius: 'pill', fontSize: '12.5px',
+        },
+        '& [data-scan-table-card] [data-actions] button': { minH: '30px', h: '30px', fontSize: '12.5px' },
+        '& [data-scan-table-card] [data-header] [data-actions]': { ml: 'auto' },
+        '& [data-scan-table-card] [data-footer-pagination]': { ml: 'auto' },
+        '& [data-scan-table-card] [data-footer-rows] button': { minH: '30px', h: '30px' },
+      }}>
+        <RoutedTabs tabs={ entityTabs } displayMode="entity" isLoading={ isTabsLoading } variant="pill" size="sm"/>
+      </Box>
+      <Box mt={ 3 }>
+        <Footnote>An address identifies an account or smart contract and lets you follow its balances and activity on the network.</Footnote>
+      </Box>
+      <TextAd mt={ 6 }/>
     </>
   );
 };

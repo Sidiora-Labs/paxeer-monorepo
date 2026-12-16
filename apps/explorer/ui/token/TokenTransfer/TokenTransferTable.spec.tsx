@@ -44,11 +44,10 @@ describe('TokenTransferTable', () => {
 
     const titles = headers(container);
 
-    expect(titles[0]).toContain('Txn hash');
-    expect(titles[1]).toBe('Method');
-    expect(titles[2]).toBe('From/To');
-    expect(titles[3]).toContain('HyFi');
-    expect(titles).toHaveLength(4);
+    expect(titles.slice(0, 8)).toEqual([ '', 'Txn hash', 'Method', 'Block', 'Age', 'From', '', 'To' ]);
+    expect(titles[8]).toContain('HyFi');
+    expect(container.querySelector('[data-scan-preview]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="neutral"]')).not.toBeNull();
   });
 
   it('adds the token id column for a non-fungible token', () => {
@@ -67,7 +66,7 @@ describe('TokenTransferTable', () => {
     const titles = headers(container);
 
     expect(titles).toContain('Token ID');
-    expect(titles[titles.length - 1]).toContain('Value');
+    expect(titles[titles.length - 1]).toContain('Amount');
   });
 
   it('renders one row per transfer', () => {
