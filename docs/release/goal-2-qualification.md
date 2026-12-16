@@ -8,7 +8,7 @@ schedule a release or submit a governance proposal.
 Run the closing gate from the repository root:
 
 ```sh
-sh /opt/paxeer-native/prepare.sh && python3 -m unittest tools/pools-rehearsal/test_scenarios.py && python3 tools/pools-rehearsal/scenarios.py --localnet --all
+make paxd-native-libs && python3 -m unittest tools/pools-rehearsal/test_scenarios.py && python3 tools/pools-rehearsal/scenarios.py --localnet --all
 ```
 
 Record the revision, command, exit code and retained log for each gate. A command

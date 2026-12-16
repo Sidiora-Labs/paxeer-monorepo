@@ -49,7 +49,7 @@ reason. Integrity checks and fixed regression inputs always use `testdata`.
 Run:
 
 ```sh
-sh /opt/paxeer-native/prepare.sh && go test ./precompiles/pmmmath/... && python3 tools/pools-contract/check.py --member spec/goal-2-network/contract/evoswap-pools-interface.md
+make paxd-native-libs && go test ./precompiles/pmmmath/... && python3 tools/pools-contract/check.py --member spec/goal-2-network/contract/evoswap-pools-interface.md
 ```
 
 Curve code is SPDX BUSL-1.1, with a change to GPL-3.0-or-later two years after the

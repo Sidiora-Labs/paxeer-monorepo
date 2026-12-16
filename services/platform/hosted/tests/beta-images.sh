@@ -6,7 +6,8 @@ IMAGE_NAMES=(layerx-testnet-control layerx-gateway layerx-faucet layerx-program-
     paxd-node paxd
     bridge-relayer bridge-web explorer-backend explorer-elixir-builder explorer-frontend explorer-sig-provider explorer-smart-contract-verifier flyci-controller flyci-runner
     gas-station hpx-registry kernel layerx localnode platform-indexer platform-registry-builder rpcnode
-    search-front wallet-attestor wallet-gateway wallet-inventory wallet-pwa names-web x-websearch redis feeder inference-peer-web ai-evaluator)
+    search-front wallet-attestor wallet-browser-controller wallet-browser-session wallet-connect
+    wallet-gateway wallet-inventory wallet-pwa names-web x-websearch redis feeder inference-peer-web ai-evaluator)
 
 core_image_version() {
     jq -er .version "${REPO_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)}/tools/release/version.json"
@@ -56,6 +57,9 @@ image_source() {
         rpcnode) printf 'ghcr.io/sidiora-labs/rpcnode:%s docker/rpcnode/Dockerfile' "$core_version" ;;
         search-front) printf 'ghcr.io/sidiora-labs/search-front:0.1.0 docker/search-front/Dockerfile' ;;
         wallet-attestor) printf 'ghcr.io/sidiora-labs/wallet-attestor:0.1.0 docker/wallet-attestor/Dockerfile' ;;
+        wallet-browser-controller) printf 'ghcr.io/sidiora-labs/wallet-browser-controller:0.1.0 docker/wallet-browser-controller/Dockerfile' ;;
+        wallet-browser-session) printf 'ghcr.io/sidiora-labs/wallet-browser-session:0.1.0 docker/wallet-browser-session/Dockerfile' ;;
+        wallet-connect) printf 'ghcr.io/sidiora-labs/wallet-connect:0.1.0 docker/wallet-connect/Dockerfile' ;;
         wallet-gateway) printf 'ghcr.io/sidiora-labs/wallet-gateway:0.1.0 docker/wallet-gateway/Dockerfile' ;;
         wallet-inventory) printf 'ghcr.io/sidiora-labs/wallet-inventory:0.1.0 docker/wallet-inventory/Dockerfile' ;;
         wallet-pwa) printf 'ghcr.io/sidiora-labs/wallet-pwa:0.1.0 docker/wallet-pwa/Dockerfile' ;;

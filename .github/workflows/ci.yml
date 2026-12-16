@@ -111,6 +111,8 @@ jobs:
           sudo service ssh start
           ssh-keyscan -H localhost 127.0.0.1 >> "$HOME/.ssh/known_hosts"
           ssh -o BatchMode=yes localhost true
+      - name: Test the pool contract and rehearsal tools
+        run: python3 -m pytest -q tools/pools-contract tools/pools-rehearsal
       - name: Run Python tools suites
         run: make test-tools-python
 

@@ -31,6 +31,7 @@ engine/tests/data/fixtures_general_state_tests.tgz	9304144	Archived Ethereum gen
 modules/launchpad/keeper/testdata/v6120/golden.json	26823030	Launchpad keeper upgrade golden state fixture.
 node/testdata/v6120-halt-export.height	7531285	Chain halt export fixture for upgrade verification.
 node/testdata/v6120-halt-export.json	3558199	Chain halt export fixture for upgrade verification.
+precompiles/pmmmath/testdata/oracle-swap.json	9732669	Generated oracle swap vectors. TestSwapVectors checks all 2,000 cases and TestVectorIntegrity pins the file digest.
 programs/vendor/icu_normalizer-2.3.0/tests/data/NormalizationTest.txt	2827429	Upstream Unicode normalization conformance test data.
 programs/vendor/windows_aarch64_gnullvm-0.52.6/lib/libwindows.0.52.0.a	3878066	Vendored Windows target import library for Rust builds.
 programs/vendor/windows_aarch64_msvc-0.52.6/lib/windows.0.52.0.lib	5210890	Vendored Windows target import library for Rust builds.
