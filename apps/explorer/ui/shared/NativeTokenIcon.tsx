@@ -39,7 +39,7 @@ const NativeTokenIcon = ({ isLoading, className, type }: Props) => {
       src={ src || undefined }
       alt={ alt }
       fallback={ type !== 'secondary' && networkIcon && networkIcon !== src ?
-        <Image src={ networkIcon } alt={ alt } fallback={ <TokenLogoPlaceholder/> }/> :
+        <Image src={ networkIcon } alt={ alt } filter={{ _light: 'brightness(0)' }} fallback={ <TokenLogoPlaceholder/> }/> :
         <TokenLogoPlaceholder/> }
     />
   );
