@@ -15,24 +15,22 @@ export const Image = React.forwardRef<HTMLImageElement, ImageProps>(
   function Image(props, ref) {
     const { fallback, src, srcSet, onLoad, onError, skeletonWidth, skeletonHeight, alt, ...rest } = props;
 
-    const [ loading, setLoading ] = React.useState(true);
-    const [ error, setError ] = React.useState(false);
-
-    React.useEffect(() => {
-      setLoading(true);
-      setError(false);
-    }, [ src, srcSet ]);
+    // The result is stored with the source it belongs to. A picture the browser already holds can finish
+    // loading before effects run, so resetting a flag in an effect would leave it hidden for good.
+    const source = JSON.stringify([ src, srcSet ]);
+    const [ result, setResult ] = React.useState<{ source: string; error: boolean }>();
+    const loading = result?.source !== source;
+    const error = !loading && result.error;
 
     const handleLoadError = React.useCallback((event: React.SyntheticEvent<HTMLImageElement>) => {
-      setError(true);
-      setLoading(false);
+      setResult({ source, error: true });
       onError?.(event);
-    }, [ onError ]);
+    }, [ onError, source ]);
 
     const handleLoadSuccess = React.useCallback((event: React.SyntheticEvent<HTMLImageElement>) => {
-      setLoading(false);
+      setResult({ source, error: false });
       onLoad?.(event);
-    }, [ onLoad ]);
+    }, [ onLoad, source ]);
 
     if (!src && fallback) {
       if (React.isValidElement(fallback)) {
@@ -58,7 +56,7 @@ export const Image = React.forwardRef<HTMLImageElement, ImageProps>(
       <>
         { loading && <Skeleton loading { ...skeletonProps }/> }
         <ChakraImage
-          key={ JSON.stringify([ src, srcSet ]) }
+          key={ source }
           ref={ ref }
           src={ src }
           srcSet={ srcSet }
