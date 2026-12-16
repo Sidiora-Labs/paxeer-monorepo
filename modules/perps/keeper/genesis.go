@@ -56,6 +56,10 @@ func (k *Keeper) initGenesis(ctx sdk.Context, gs types.GenesisState) error {
 		return types.ErrInvalidGenesis.Wrapf("%v", err)
 	}
 	store := k.store(ctx)
+	k.initQuotes(ctx, gs.Quotes)
+	if gs.PullV2 {
+		k.EnablePull(ctx)
+	}
 	for _, market := range gs.Markets {
 		bz, err := json.Marshal(market)
 		if err != nil {
@@ -265,6 +269,7 @@ func (k *Keeper) ExportGenesis(ctx sdk.Context) *types.GenesisState {
 
 func (k *Keeper) exportGenesis(ctx sdk.Context) (*types.GenesisState, error) {
 	gs := types.DefaultGenesis()
+	gs.PullV2 = k.PullEnabled(ctx)
 	params, err := k.GetParams(ctx)
 	if err != nil {
 		return nil, types.ErrInvalidGenesis.Wrapf("%v", err)
@@ -380,6 +385,10 @@ func (k *Keeper) exportGenesis(ctx sdk.Context) (*types.GenesisState, error) {
 	}
 	if err := k.exportSingletons(ctx, gs); err != nil {
 		return nil, err
+	}
+	gs.Quotes, err = k.exportQuotes(ctx)
+	if err != nil {
+		return nil, types.ErrInvalidGenesis.Wrap(err.Error())
 	}
 	full, err := rebuildIndexes(*gs)
 	if err != nil {

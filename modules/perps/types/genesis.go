@@ -107,6 +107,8 @@ type Counters struct {
 // 256-bit fields marshal to JSON only through a pointer, so export and import
 // a *GenesisState.
 type GenesisState struct {
+	Quotes                 *QuoteGenesis                `json:"quotes,omitempty"`
+	PullV2                 bool                         `json:"pull_v2,omitempty"`
 	Params                 Params                       `json:"params"`
 	Markets                []Market                     `json:"markets"`
 	MarketStates           []MarketState                `json:"market_states"`
@@ -175,7 +177,7 @@ func ValidateGenesis(gs GenesisState) error {
 	for _, check := range []func(GenesisState) error{
 		idx.validateMarkets, idx.validateAccounts, idx.validateOrders, idx.validateOrderIndexes,
 		idx.validatePositions, idx.validatePositionIndexes, idx.validateVolumes, validateCounters,
-		idx.validateOwnershipAndTotals,
+		idx.validateOwnershipAndTotals, idx.validateQuotes,
 	} {
 		if err := check(gs); err != nil {
 			return err

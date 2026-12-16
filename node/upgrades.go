@@ -226,6 +226,7 @@ func (app *App) RegisterUpgradeHandlers() {
 	// Only the scheduled SDK plan can activate caller payment. It needs no
 	// stores, so keep it out of the disk-driven knownUpgradePlans list. A
 	// stale upgrade-info file must not reinstate a cancelled plan.
+	app.UpgradeKeeper.SetUpgradeHandler(PerpsV2Upgrade, app.runPerpsV2Upgrade)
 	app.UpgradeKeeper.SetUpgradeHandler(CallerPaymentUpgrade, func(_ sdk.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
 		return fromVM, nil
 	})
@@ -314,7 +315,7 @@ func (app *App) setXWebPrecompile(live bool) {
 	if app.customPrecompiles == nil {
 		return
 	}
-	app.EvmKeeper.SetCustomPrecompiles(v6120PrecompileSet(app.customPrecompiles, app.v6120Next, live, app.v6120Live), LatestUpgrade)
+	app.installVenueSet(live, app.v6120Live)
 }
 
 // xwebPrecompileSet copies the custom precompile set, leaving out the xweb

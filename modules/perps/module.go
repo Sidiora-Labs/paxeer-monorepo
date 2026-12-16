@@ -112,6 +112,9 @@ func (AppModule) LegacyQuerierHandler(_ *codec.LegacyAmino) sdk.Querier { return
 // RegisterServices registers the governance Msg service; reads use the precompile.
 func (am AppModule) RegisterServices(cfg module.Configurator) {
 	types.RegisterMsgServer(cfg.MsgServer(), keeper.NewMsgServerImpl(am.keeper))
+	if err := cfg.RegisterMigration(types.ModuleName, 1, am.keeper.MigrateQuotes); err != nil {
+		panic(err)
+	}
 }
 
 func (am AppModule) RegisterInvariants(registry sdk.InvariantRegistry) {
