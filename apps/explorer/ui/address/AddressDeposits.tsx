@@ -1,4 +1,3 @@
-import { Box } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
 import React from 'react';
 
@@ -6,11 +5,8 @@ import useIsMounted from 'lib/hooks/useIsMounted';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { DEPOSIT } from 'stubs/deposits';
 import { generateListStub } from 'stubs/utils';
-import BeaconChainDepositsListItem from 'ui/deposits/beaconChain/BeaconChainDepositsListItem';
+import AddressListCard from 'ui/address/AddressListCard';
 import BeaconChainDepositsTable from 'ui/deposits/beaconChain/BeaconChainDepositsTable';
-import ActionBar, { ACTION_BAR_HEIGHT_DESKTOP } from 'ui/shared/ActionBar';
-import DataListDisplay from 'ui/shared/DataListDisplay';
-import Pagination from 'ui/shared/pagination/Pagination';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
 
 type Props = {
@@ -40,43 +36,23 @@ const AddressDeposits = ({ shouldRender = true, isQueryEnabled = true }: Props) 
   }
 
   const content = data?.items ? (
-    <>
-      <Box hideFrom="lg">
-        { data.items.map((item, index) => (
-          <BeaconChainDepositsListItem
-            key={ item.index + Number(isPlaceholderData ? index : '') }
-            item={ item }
-            view="address"
-            isLoading={ isPlaceholderData }
-          />
-        )) }
-      </Box>
-      <Box hideBelow="lg">
-        <BeaconChainDepositsTable
-          items={ data.items }
-          view="address"
-          top={ pagination.isVisible ? ACTION_BAR_HEIGHT_DESKTOP : 0 }
-          isLoading={ isPlaceholderData }
-        />
-      </Box>
-    </>
-  ) : null ;
-
-  const actionBar = pagination.isVisible ? (
-    <ActionBar mt={ -6 }>
-      <Pagination ml="auto" { ...pagination }/>
-    </ActionBar>
+    <BeaconChainDepositsTable
+      items={ data.items }
+      view="address"
+      top={ 0 }
+      isLoading={ isPlaceholderData }
+    />
   ) : null;
 
   return (
-    <DataListDisplay
+    <AddressListCard
+      name="deposits"
+      count={ data?.items.length }
+      pagination={ pagination }
       isError={ isError }
-      itemsNum={ data?.items?.length }
-      emptyText="There are no deposits for this address."
-      actionBar={ actionBar }
     >
       { content }
-    </DataListDisplay>
+    </AddressListCard>
   );
 };
 

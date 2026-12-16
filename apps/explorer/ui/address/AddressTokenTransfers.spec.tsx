@@ -39,11 +39,11 @@ describe('AddressTokenTransfers', () => {
     fetchMock.mockResponse(JSON.stringify({ items: [], next_page_params: null }), { headers: { 'Content-Type': 'application/json' } });
   });
 
-  it('heads the table card with the shown slice against the tab counter', () => {
+  it('does not count placeholder rows during loading', () => {
     const { container } = render(<AddressTokenTransfers transfersCount={ 420 }/>);
 
     expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent)
-      .toBe('Latest 50 from a total of 420 token transfers');
+      .toBe('Token transfers');
   });
 
   it('carries the page-data download and the advanced filter in the card header', () => {

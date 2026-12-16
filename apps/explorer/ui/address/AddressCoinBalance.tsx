@@ -9,9 +9,9 @@ import { ADDRESS_COIN_BALANCE } from 'stubs/address';
 import { generateListStub } from 'stubs/utils';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { ScanTableCard } from 'ui/shared/scan';
 import SocketAlert from 'ui/shared/SocketAlert';
 
+import AddressListCard from './AddressListCard';
 import AddressCoinBalanceHistory from './coinBalance/AddressCoinBalanceHistory';
 import useCoinBalanceReconciliation from './useCoinBalanceReconciliation';
 
@@ -94,9 +94,9 @@ const AddressCoinBalance = ({ shouldRender = true, isQueryEnabled = true }: Prop
         <AddressCoinBalanceChart addressHash={ addressHash }/>
       </Box>
       <div ref={ scrollRef }></div>
-      <ScanTableCard title={ `${ itemsNum.toLocaleString() } visible balance changes` }>
+      <AddressListCard name="balance changes" count={ itemsNum } pagination={ coinBalanceQuery.pagination } isError={ coinBalanceQuery.isError }>
         <AddressCoinBalanceHistory query={ coinBalanceQuery }/>
-      </ScanTableCard>
+      </AddressListCard>
     </>
   );
 };

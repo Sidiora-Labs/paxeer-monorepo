@@ -44,11 +44,11 @@ describe('AddressCoinBalance', () => {
     }, { timeout: 30_000 });
   });
 
-  it('heads the history card with the number of balance changes', () => {
+  it('keeps the loading history free of placeholder counts', () => {
     const { container } = render(<AddressCoinBalance/>);
 
     expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent)
-      .toBe('50 visible balance changes');
+      .toBe('balance changes');
   });
 
   it('renders nothing when the tab is not the one being shown', () => {

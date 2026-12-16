@@ -63,8 +63,9 @@ const AddressFavoriteButton = ({ className, hash, watchListId }: Props) => {
           <Tooltip content={ `${ watchListId ? 'Remove address from Watch list' : 'Add address to Watch list' }` } disableOnMobile>
             <IconButton
               className={ className }
-              aria-label="edit"
-              variant="icon_background"
+              aria-label={ watchListId ? 'Remove from watchlist' : 'Add to watchlist' }
+              variant="scan_control"
+              boxSize="32px"
               size="md"
               selected={ Boolean(watchListId) }
               onClick={ onClick }

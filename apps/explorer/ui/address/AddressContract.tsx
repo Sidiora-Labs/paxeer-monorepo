@@ -1,3 +1,4 @@
+import { Card } from '@chakra-ui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
 import React from 'react';
@@ -24,9 +25,10 @@ interface Props extends Pick<RoutedTabsProps, 'leftSlot' | 'leftSlotProps'> {
   addressData: Address | undefined;
   isLoading?: boolean;
   hasMudTab?: boolean;
+  inCard?: boolean;
 }
 
-const AddressContract = ({ addressData, isLoading = false, hasMudTab, ...rest }: Props) => {
+const AddressContract = ({ addressData, isLoading = false, hasMudTab, inCard, ...rest }: Props) => {
   const [ autoVerificationStatus, setAutoVerificationStatus ] = React.useState<TContractAutoVerificationStatus | null>(null);
 
   const router = useRouter();
@@ -79,7 +81,11 @@ const AddressContract = ({ addressData, isLoading = false, hasMudTab, ...rest }:
 
   return (
     <RoutedTabs
-      tabs={ contractTabs.tabs }
+      displayMode={ inCard ? 'entity' : 'adaptive' }
+      tabs={ inCard ? contractTabs.tabs.map((tab) => ({
+        ...tab,
+        component: <Card.Root p={ 4 } minW={ 0 } overflowX="auto">{ tab.component }</Card.Root>,
+      })) : contractTabs.tabs }
       variant="pill"
       size="sm"
       isLoading={ contractTabs.isLoading }

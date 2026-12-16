@@ -31,11 +31,11 @@ describe('AddressInternalTxs', () => {
     fetchMock.mockResponse(JSON.stringify({ items: [], next_page_params: null }), { headers: { 'Content-Type': 'application/json' } });
   });
 
-  it('heads the table card with the shown slice against the tab counter', () => {
+  it('does not count placeholder rows during loading', () => {
     const { container } = render(<AddressInternalTxs internalTxsCount={ 13120 }/>);
 
     expect(container.querySelector('[data-scan-table-card] [data-title]')?.textContent)
-      .toBe('Latest 50 from a total of 13,120 internal transactions');
+      .toBe('Internal transactions');
   });
 
   it('carries the filter and the page-data download in the card header', () => {

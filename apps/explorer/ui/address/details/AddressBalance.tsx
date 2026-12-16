@@ -10,7 +10,7 @@ import useSocketMessage from 'lib/socket/useSocketMessage';
 import { currencyUnits } from 'lib/units';
 import * as DetailedInfo from 'ui/shared/DetailedInfo/DetailedInfo';
 import NativeTokenIcon from 'ui/shared/NativeTokenIcon';
-import StatTile from 'ui/shared/Page/StatTile';
+import { SummaryItem } from 'ui/shared/scan';
 import NativeCoinValue from 'ui/shared/value/NativeCoinValue';
 
 interface Props {
@@ -76,7 +76,7 @@ const AddressBalance = ({ data, isLoading, asTile }: Props) => {
   );
 
   if (asTile) {
-    return <StatTile label="Balance" hint={ `${ currencyUnits.ether } balance` } isLoading={ isLoading }>{ value }</StatTile>;
+    return <SummaryItem label="Balance">{ value }</SummaryItem>;
   }
 
   return (

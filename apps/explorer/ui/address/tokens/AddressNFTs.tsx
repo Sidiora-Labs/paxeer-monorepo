@@ -15,11 +15,12 @@ import NFTItem from './NFTItem';
 
 type Props = {
   tokensQuery: QueryWithPagesResult<'general:address_nfts'>;
+  inCard?: boolean;
   tokenTypes: Array<NFTTokenType> | undefined;
   onTokenTypesChange: (value: Array<NFTTokenType>) => void;
 };
 
-const AddressNFTs = ({ tokensQuery, tokenTypes, onTokenTypesChange }: Props) => {
+const AddressNFTs = ({ tokensQuery, tokenTypes, onTokenTypesChange, inCard }: Props) => {
   const isMobile = useIsMobile();
   const multichainContext = useMultichainContext();
 
@@ -27,7 +28,7 @@ const AddressNFTs = ({ tokensQuery, tokenTypes, onTokenTypesChange }: Props) => 
 
   const hasActiveFilters = Boolean(tokenTypes?.length);
 
-  const actionBar = isMobile && pagination.isVisible && (
+  const actionBar = !inCard && isMobile && pagination.isVisible && (
     <ActionBar mt={ -6 }>
       <AddressNftTypeFilter value={ tokenTypes } onChange={ onTokenTypesChange }/>
       <Pagination ml="auto" { ...pagination }/>

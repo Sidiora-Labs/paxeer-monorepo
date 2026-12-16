@@ -32,7 +32,6 @@ type Props = {
   toggleSorting: (key: AddressMudRecordsSorting['sort']) => void;
   setFilters: React.Dispatch<React.SetStateAction<AddressMudRecordsFilter>>;
   filters: AddressMudRecordsFilter;
-  toggleTableHasHorizontalScroll: () => void;
   scrollRef?: React.RefObject<HTMLDivElement>;
   hash: string;
 };
@@ -44,7 +43,6 @@ const AddressMudRecordsTable = ({
   toggleSorting,
   filters,
   setFilters,
-  toggleTableHasHorizontalScroll,
   scrollRef,
   hash,
 }: Props) => {
@@ -62,8 +60,7 @@ const AddressMudRecordsTable = ({
   const toggleIsOpen = React.useCallback(() => {
     isOpened && tableRef.current?.scroll({ left: 0 });
     setIsOpened((prev) => !prev);
-    toggleTableHasHorizontalScroll();
-  }, [ setIsOpened, toggleTableHasHorizontalScroll, isOpened ]);
+  }, [ setIsOpened, isOpened ]);
 
   const onRecordClick = React.useCallback((e: React.MouseEvent) => {
     if (e.metaKey || e.ctrlKey) {
@@ -148,7 +145,7 @@ const AddressMudRecordsTable = ({
       role={ hasHorizontalScroll ? 'region' : undefined }
       aria-label={ hasHorizontalScroll ? 'MUD records' : undefined }
     >
-      <TableRoot tableLayout="fixed" aria-label="MUD records">
+      <TableRoot variant="scan" tableLayout="fixed" aria-label="MUD records">
         <TableHeaderSticky top={ hasHorizontalScroll ? 0 : top } display={ hasHorizontalScroll ? 'table' : 'table-header-group' } w="100%">
           <TableRow>
             { keys.map((keyName, index) => {

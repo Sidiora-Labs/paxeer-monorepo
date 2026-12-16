@@ -5,7 +5,6 @@ import React from 'react';
 import { route } from 'nextjs/routes';
 
 import config from 'configs/app';
-import useIsMobile from 'lib/hooks/useIsMobile';
 import useIsMounted from 'lib/hooks/useIsMounted';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { INTERCHAIN_MESSAGE } from 'stubs/interchainIndexer';
@@ -13,13 +12,16 @@ import { generateListStub } from 'stubs/utils';
 import { Link } from 'toolkit/chakra/link';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
 import AddressTxsCrossChain from 'ui/crossChain/address/AddressTxsCrossChain';
-import Pagination from 'ui/shared/pagination/Pagination';
+import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { formatScanTableCount, ScanTableCard } from 'ui/shared/scan';
-import TxsWithAPISorting from 'ui/txs/TxsWithAPISorting';
+import { EmptyState, formatScanTableCount, TableCard } from 'ui/shared/scan';
 
+import AddressAdvancedFilterLink from './AddressAdvancedFilterLink';
 import AddressCsvExportLink from './AddressCsvExportLink';
+import AddressPageCsvExport from './AddressPageCsvExport';
 import AddressTxsFilter from './AddressTxsFilter';
+import AddressTxsTable from './AddressTxsTable';
+import useAddressRows from './useAddressRows';
 import useAddressTxsQuery from './useAddressTxsQuery';
 
 export const ADDRESS_TXS_TAB_IDS = [ 'txs_local' as const, 'txs_cross_chain' as const ];
@@ -33,7 +35,6 @@ interface Props {
 const AddressTxs = ({ shouldRender = true, isQueryEnabled = true, txsCount }: Props) => {
   const router = useRouter();
   const isMounted = useIsMounted();
-  const isMobile = useIsMobile();
   const hash = getQueryParamString(router.query.hash);
   const tab = getQueryParamString(router.query.tab) as typeof ADDRESS_TXS_TAB_IDS[number] | 'txs' | undefined;
 
@@ -69,19 +70,18 @@ const AddressTxs = ({ shouldRender = true, isQueryEnabled = true, txsCount }: Pr
     />
   ) : null;
 
+  const { query, filterValue } = localQuery;
+  const rows = useAddressRows(query.data?.items, query.pagination);
   if (!isMounted || !shouldRender) {
     return null;
   }
 
-  const localItemsNum = localQuery.query.data?.items.length;
-  const localTitle = formatScanTableCount(
-    txsCount !== undefined && localItemsNum !== undefined && localItemsNum < txsCount ?
-      { kind: 'latest', value: txsCount, itemsName: 'transactions', shownValue: localItemsNum } :
-      { kind: 'total', value: txsCount ?? localItemsNum ?? 0, itemsName: 'transactions' },
-  );
-
-  const crossChainItemsNum = crossChainQuery.data?.items.length;
-  const crossChainTitle = formatScanTableCount({ kind: 'total', value: crossChainItemsNum ?? 0, itemsName: 'cross-chain messages' });
+  const count = !filterValue ? txsCount : undefined;
+  const total = count ?? (!query.pagination.hasNextPage && query.pagination.page === 1 ? query.data?.items.length : undefined);
+  const localTitle = query.isPlaceholderData || total === undefined ? 'Transactions' :
+    formatScanTableCount({ kind: 'total', value: total, itemsName: 'transactions' });
+  const crossChainTitle = crossChainQuery.isPlaceholderData ? 'Cross-chain messages' :
+    `${ crossChainQuery.data?.items.length ?? 0 } visible cross-chain messages`;
 
   const viewAllRow = (
     <Flex
@@ -100,9 +100,11 @@ const AddressTxs = ({ shouldRender = true, isQueryEnabled = true, txsCount }: Pr
     </Flex>
   );
 
-  const localActions = !isMobile ? (
+  const localActions = (
     <>
       { txsLocalFilter }
+      <AddressPageCsvExport address={ hash } type="transactions" items={ rows.items } isLoading={ query.isPlaceholderData }/>
+      <AddressAdvancedFilterLink address={ hash } typeFilter={ [] } directionFilter={ filterValue } isLoading={ query.isPlaceholderData }/>
       <AddressCsvExportLink
         address={ hash }
         label="Export CSV by date range"
@@ -110,34 +112,29 @@ const AddressTxs = ({ shouldRender = true, isQueryEnabled = true, txsCount }: Pr
         isLoading={ localQuery.query.pagination.isLoading }
       />
     </>
-  ) : null;
+  );
 
+  const note = query.pagination.hasNextPage ? 'Only records on this page are included in the page download.' : undefined;
+  const direction = filterValue === 'from' ? 'Outgoing transactions' : 'Incoming transactions';
   const tabs = [
     {
       id: [ 'txs_local', 'txs' ],
       title: 'Txns',
       component: (
         <>
-          <ScanTableCard
-            title={ localTitle }
+          <TableCard
+            summary={ localTitle }
+            note={ filterValue ? direction : note }
             actions={ localActions }
-            pagination={ !isMobile ? <Pagination { ...localQuery.query.pagination }/> : null }
+            pagination={ rows.pagination }
+            pageSize={ rows.pageSize }
           >
-            <TxsWithAPISorting
-              filter={ txsLocalFilter }
-              filterValue={ localQuery.filterValue }
-              query={ localQuery.query }
-              currentAddress={ hash }
-              enableTimeIncrement
-              socketType="address_txs"
-              sorting={ localQuery.sort }
-              setSort={ localQuery.setSort }
-              showBlockInfo
-              showTableViewButton
-              isInsideTableCard
-            />
+            { query.isError && <DataFetchAlert/> }
+            { !query.isError && (rows.items?.length ?
+              <AddressTxsTable address={ hash } local={ localQuery } items={ rows.items }/> :
+              <EmptyState description={ filterValue ? 'Try changing the direction filter.' : 'There are no transactions for this address.' }/>) }
             { viewAllRow }
-          </ScanTableCard>
+          </TableCard>
           <Flex justifyContent="flex-end" mt={ 3 }>
             <AddressCsvExportLink
               address={ hash }
@@ -153,9 +150,9 @@ const AddressTxs = ({ shouldRender = true, isQueryEnabled = true, txsCount }: Pr
       id: 'txs_cross_chain',
       title: 'Cross-chain txns',
       component: (
-        <ScanTableCard
-          title={ crossChainTitle }
-          pagination={ !isMobile ? <Pagination { ...crossChainQuery.pagination }/> : null }
+        <TableCard
+          summary={ crossChainTitle }
+          pagination={ crossChainQuery.pagination }
         >
           <AddressTxsCrossChain
             pagination={ crossChainQuery.pagination }
@@ -164,7 +161,7 @@ const AddressTxs = ({ shouldRender = true, isQueryEnabled = true, txsCount }: Pr
             isError={ crossChainQuery.isError }
             currentAddress={ hash }
           />
-        </ScanTableCard>
+        </TableCard>
       ),
     },
   ].filter(Boolean);

@@ -43,6 +43,7 @@ const AddressAdvancedFilterLink = ({ isLoading, address, typeFilter, directionFi
 
   return (
     <AdvancedFilterLink
+      adaptive={ false }
       query={ queryParams }
       routeParams={ routeParams || undefined }
       loading={ isInitialLoading }

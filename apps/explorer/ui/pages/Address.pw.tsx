@@ -63,8 +63,9 @@ test('entity overview +@mobile +@dark-mode', async({ render, mockApiResponse, pa
   await mockApiResponse('general:address', addressMock.contract, { pathParams: { hash: addressMock.hash } });
   await mockApiResponse('general:address_counters', addressCountersMock.forContract, { pathParams: { hash: addressMock.hash } });
   await mockApiResponse('general:address_tabs_counters', addressTabCountersMock.base, { pathParams: { hash: addressMock.hash } });
+  await mockApiResponse('general:address_txs', { items: [], next_page_params: null }, { pathParams: { hash: addressMock.hash } });
   const component = await render(<Address/>, { hooksConfig });
-  await expect(component.locator('[data-section-group="ADDRESS INFO"]')).toBeVisible();
+  await expect(component.locator('[data-address-card="More Info"]')).toBeVisible();
   await expect(component).toHaveScreenshot({
     mask: [ page.locator(pwConfig.adsBannerSelector) ],
     maskColor: pwConfig.maskColor,

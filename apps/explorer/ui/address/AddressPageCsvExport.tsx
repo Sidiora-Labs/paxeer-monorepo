@@ -6,7 +6,7 @@ import IconSvg from 'ui/shared/IconSvg';
 
 interface Props {
   address: string;
-  type: 'internal-transactions' | 'token-transfers';
+  type: 'transactions' | 'internal-transactions' | 'token-transfers';
   items: ReadonlyArray<object> | undefined;
   isLoading: boolean;
 }

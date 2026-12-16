@@ -1,4 +1,3 @@
-import { Box } from '@chakra-ui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
 import React from 'react';
@@ -15,14 +14,11 @@ import { currencyUnits } from 'lib/units';
 import { BLOCK } from 'stubs/block';
 import { generateListStub } from 'stubs/utils';
 import { TableBody, TableColumnHeader, TableHeaderSticky, TableRoot, TableRow } from 'toolkit/chakra/table';
-import ActionBar, { ACTION_BAR_HEIGHT_DESKTOP } from 'ui/shared/ActionBar';
-import DataListDisplay from 'ui/shared/DataListDisplay';
-import Pagination from 'ui/shared/pagination/Pagination';
+import AddressListCard from 'ui/address/AddressListCard';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
 import * as SocketNewItemsNotice from 'ui/shared/SocketNewItemsNotice';
 import TimeFormatToggle from 'ui/shared/time/TimeFormatToggle';
 
-import AddressBlocksValidatedListItem from './blocksValidated/AddressBlocksValidatedListItem';
 import AddressBlocksValidatedTableItem from './blocksValidated/AddressBlocksValidatedTableItem';
 
 const OVERLOAD_COUNT = 75;
@@ -102,77 +98,49 @@ const AddressBlocksValidated = ({ shouldRender = true, isQueryEnabled = true }: 
   }
 
   const content = query.data?.items ? (
-    <>
-      <Box hideBelow="lg">
-        <TableRoot tableLayout="auto" aria-label="Blocks validated" aria-busy={ query.isPlaceholderData }>
-          <TableHeaderSticky top={ query.pagination.isVisible ? ACTION_BAR_HEIGHT_DESKTOP : 0 }>
-            <TableRow>
-              <TableColumnHeader>Block</TableColumnHeader>
-              <TableColumnHeader>
-                Timestamp
-                <TimeFormatToggle/>
-              </TableColumnHeader>
-              <TableColumnHeader>Txn</TableColumnHeader>
-              <TableColumnHeader>Gas used</TableColumnHeader>
-              { !config.UI.views.block.hiddenFields?.total_reward && !config.features.rollup.isEnabled &&
-                <TableColumnHeader isNumeric>Reward { currencyUnits.ether }</TableColumnHeader> }
-            </TableRow>
-          </TableHeaderSticky>
-          <TableBody>
-            <SocketNewItemsNotice.Desktop
-              num={ newItemsCount }
-              showErrorAlert={ showSocketAlert }
-              type="block"
-              isLoading={ query.isPlaceholderData }
-            />
-            { query.data.items.map((item, index) => (
-              <AddressBlocksValidatedTableItem
-                key={ item.height + (query.isPlaceholderData ? String(index) : '') }
-                { ...item }
-                page={ query.pagination.page }
-                isLoading={ query.isPlaceholderData }
-              />
-            )) }
-          </TableBody>
-        </TableRoot>
-      </Box>
-      <Box hideFrom="lg">
-        { query.pagination.page === 1 && (
-          <SocketNewItemsNotice.Mobile
-            num={ newItemsCount }
-            showErrorAlert={ showSocketAlert }
-            type="block"
-            isLoading={ query.isPlaceholderData }
-          />
-        ) }
+    <TableRoot variant="scan" minW="760px" tableLayout="auto" aria-label="Blocks validated" aria-busy={ query.isPlaceholderData }>
+      <TableHeaderSticky top={ 0 }>
+        <TableRow>
+          <TableColumnHeader>Block</TableColumnHeader>
+          <TableColumnHeader>
+            Timestamp
+            <TimeFormatToggle/>
+          </TableColumnHeader>
+          <TableColumnHeader>Txn</TableColumnHeader>
+          <TableColumnHeader>Gas used</TableColumnHeader>
+          { !config.UI.views.block.hiddenFields?.total_reward && !config.features.rollup.isEnabled &&
+            <TableColumnHeader isNumeric>Reward { currencyUnits.ether }</TableColumnHeader> }
+        </TableRow>
+      </TableHeaderSticky>
+      <TableBody>
+        <SocketNewItemsNotice.Desktop
+          num={ newItemsCount }
+          showErrorAlert={ showSocketAlert }
+          type="block"
+          isLoading={ query.isPlaceholderData }
+        />
         { query.data.items.map((item, index) => (
-          <AddressBlocksValidatedListItem
+          <AddressBlocksValidatedTableItem
             key={ item.height + (query.isPlaceholderData ? String(index) : '') }
             { ...item }
             page={ query.pagination.page }
             isLoading={ query.isPlaceholderData }
           />
         )) }
-      </Box>
-    </>
-  ) : null;
-
-  const actionBar = query.pagination.isVisible ? (
-    <ActionBar mt={ -6 }>
-      <Pagination ml="auto" { ...query.pagination }/>
-    </ActionBar>
+      </TableBody>
+    </TableRoot>
   ) : null;
 
   return (
-    <DataListDisplay
+    <AddressListCard
+      name="validated blocks"
+      count={ query.data?.items.length }
+      pagination={ query.pagination }
       isError={ query.isError }
-      itemsNum={ query.data?.items.length }
-      emptyText="There are no validated blocks for this address."
-      actionBar={ actionBar }
     >
       { content }
-    </DataListDisplay>
+    </AddressListCard>
   );
 };
 
-export default React.memo(AddressBlocksValidated);
+export default AddressBlocksValidated;

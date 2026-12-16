@@ -5,10 +5,8 @@ import useIsMounted from 'lib/hooks/useIsMounted';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { LOG } from 'stubs/log';
 import { generateListStub } from 'stubs/utils';
-import ActionBar from 'ui/shared/ActionBar';
-import DataListDisplay from 'ui/shared/DataListDisplay';
+import AddressListCard from 'ui/address/AddressListCard';
 import LogItem from 'ui/shared/logs/LogItem';
-import Pagination from 'ui/shared/pagination/Pagination';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
 
 import AddressCsvExportLink from './AddressCsvExportLink';
@@ -40,17 +38,6 @@ const AddressLogs = ({ shouldRender = true, isQueryEnabled = true }: Props) => {
 
   const addressQuery = useAddressQuery({ hash });
 
-  const actionBar = (
-    <ActionBar mt={ -6 } showShadow justifyContent={{ base: 'space-between', lg: 'end' }}>
-      <AddressCsvExportLink
-        address={ hash }
-        isLoading={ pagination.isLoading }
-        params={{ type: 'logs' }}
-      />
-      <Pagination ml={{ base: 0, lg: 8 }} { ...pagination }/>
-    </ActionBar>
-  );
-
   if (!isMounted || !shouldRender) {
     return null;
   }
@@ -66,14 +53,21 @@ const AddressLogs = ({ shouldRender = true, isQueryEnabled = true }: Props) => {
   )) : null;
 
   return (
-    <DataListDisplay
+    <AddressListCard
+      name="logs"
+      count={ data?.items.length }
+      pagination={ pagination }
       isError={ isError }
-      itemsNum={ data?.items?.length }
-      emptyText="There are no logs for this address."
-      actionBar={ actionBar }
+      actions={ (
+        <AddressCsvExportLink
+          address={ hash }
+          isLoading={ pagination.isLoading }
+          params={{ type: 'logs' }}
+        />
+      ) }
     >
       { content }
-    </DataListDisplay>
+    </AddressListCard>
   );
 };
 

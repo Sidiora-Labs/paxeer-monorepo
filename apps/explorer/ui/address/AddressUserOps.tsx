@@ -5,8 +5,9 @@ import useIsMounted from 'lib/hooks/useIsMounted';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { USER_OPS_ITEM } from 'stubs/userOps';
 import { generateListStub } from 'stubs/utils';
+import AddressListCard from 'ui/address/AddressListCard';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import UserOpsContent from 'ui/userOps/UserOpsContent';
+import UserOpsTable from 'ui/userOps/UserOpsTable';
 
 type Props = {
   scrollRef?: React.RefObject<HTMLDivElement>;
@@ -37,7 +38,20 @@ const AddressUserOps = ({ scrollRef, shouldRender = true, isQueryEnabled = true 
     return null;
   }
 
-  return <UserOpsContent query={ userOpsQuery } showSender={ false }/>;
+  const content = userOpsQuery.data && (
+    <UserOpsTable items={ userOpsQuery.data.items } top={ 0 } isLoading={ userOpsQuery.isPlaceholderData } showTx showSender={ false }/>
+  );
+
+  return (
+    <AddressListCard
+      name="user operations"
+      count={ userOpsQuery.data?.items.length }
+      pagination={ userOpsQuery.pagination }
+      isError={ userOpsQuery.isError }
+    >
+      { content }
+    </AddressListCard>
+  );
 };
 
 export default AddressUserOps;

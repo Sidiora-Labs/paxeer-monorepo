@@ -1,26 +1,21 @@
-import { Box, HStack, chakra } from '@chakra-ui/react';
+import { HStack, chakra } from '@chakra-ui/react';
 import { useRouter } from 'next/router';
 import React from 'react';
 
 import type { AddressMudRecordsFilter, AddressMudRecordsSorting } from 'types/api/address';
 
-import useIsMobile from 'lib/hooks/useIsMobile';
 import getQueryParamString from 'lib/router/getQueryParamString';
 import { Tag } from 'toolkit/chakra/tag';
 import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
-import ActionBar, { ACTION_BAR_HEIGHT_DESKTOP } from 'ui/shared/ActionBar';
-import DataListDisplay from 'ui/shared/DataListDisplay';
-import Pagination from 'ui/shared/pagination/Pagination';
+import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
+import { EmptyState, TableCard } from 'ui/shared/scan';
 import { getNextOrderValue } from 'ui/shared/sort/getNextSortValue';
 import getSortParamsFromQuery from 'ui/shared/sort/getSortParamsFromQuery';
 
 import AddressMudBreadcrumbs from './AddressMudBreadcrumbs';
 import AddressMudRecordsTable from './AddressMudRecordsTable';
 import { getNameTypeText, SORT_SEQUENCE } from './utils';
-
-const BREADCRUMBS_HEIGHT = 60;
-const FILTERS_HEIGHT = 44;
 
 type Props = {
   isQueryEnabled?: boolean;
@@ -34,9 +29,6 @@ const AddressMudTable = ({ tableId, isQueryEnabled = true }: Props) => {
   const [ sorting, setSorting ] =
     React.useState<AddressMudRecordsSorting | undefined>(getSortParamsFromQuery<AddressMudRecordsSorting>(router.query, SORT_SEQUENCE));
   const [ filters, setFilters ] = React.useState<AddressMudRecordsFilter>({});
-  const isMobile = useIsMobile();
-  const [ tableHasHorizontalScroll, setTableHasHorizontalScroll ] = React.useState(isMobile);
-
   const hash = getQueryParamString(router.query.hash);
 
   const { data, isLoading, isError, pagination, onSortingChange } = useQueryWithPages({
@@ -49,10 +41,6 @@ const AddressMudTable = ({ tableId, isQueryEnabled = true }: Props) => {
       enabled: isQueryEnabled,
     },
   });
-
-  const handleTableHasHorizontalScroll = React.useCallback(() => {
-    setTableHasHorizontalScroll((prev) => !prev);
-  }, []);
 
   const toggleSorting = React.useCallback((val: AddressMudRecordsSorting['sort']) => {
     const newSorting = { sort: val, order: getNextOrderValue(sorting?.sort === val ? sorting.order : undefined) };
@@ -69,12 +57,6 @@ const AddressMudTable = ({ tableId, isQueryEnabled = true }: Props) => {
   }, []);
 
   const hasActiveFilters = Object.values(filters).some(Boolean);
-
-  const actionBarHeight = React.useMemo(() => {
-    const heightWithoutFilters = pagination.isVisible ? ACTION_BAR_HEIGHT_DESKTOP : BREADCRUMBS_HEIGHT;
-
-    return hasActiveFilters ? heightWithoutFilters + FILTERS_HEIGHT : heightWithoutFilters;
-  }, [ pagination.isVisible, hasActiveFilters ]);
 
   if (isLoading) {
     return <ContentLoader/>;
@@ -109,25 +91,14 @@ const AddressMudTable = ({ tableId, isQueryEnabled = true }: Props) => {
     />
   ) : null;
 
-  const actionBar = (!isMobile || hasActiveFilters || pagination.isVisible) && (
-    <ActionBar mt={ -6 } showShadow={ tableHasHorizontalScroll } justifyContent="space-between" alignItems={ hasActiveFilters ? 'start' : 'center' }>
-      <Box>
-        { !isMobile && breadcrumbs }
-        { filtersTags }
-      </Box>
-      <Pagination ml={{ base: 0, lg: 8 }} { ...pagination }/>
-    </ActionBar>
-  );
-
   const content = data?.items ? (
     <AddressMudRecordsTable
       data={ data }
-      top={ actionBarHeight }
+      top={ 0 }
       sorting={ sorting }
       toggleSorting={ toggleSorting }
       setFilters={ setFilters }
       filters={ filters }
-      toggleTableHasHorizontalScroll={ handleTableHasHorizontalScroll }
       hash={ hash }
     />
   ) : null;
@@ -141,23 +112,12 @@ const AddressMudTable = ({ tableId, isQueryEnabled = true }: Props) => {
 
   return (
     <>
-      { isMobile && (
-        <Box mb={ 6 }>{ breadcrumbs }</Box>
-      ) }
-      <DataListDisplay
-        isError={ isError }
-        itemsNum={ data?.items.length }
-        emptyText={ emptyText }
-        hasActiveFilters={ hasActiveFilters }
-        emptyStateProps={{
-          term: 'record',
-        }}
-        actionBar={ actionBar }
-        showActionBarIfEmpty={ !isMobile }
-        mt={ data?.items.length ? 0 : 2 }
-      >
-        { content }
-      </DataListDisplay>
+      { breadcrumbs }
+      { filtersTags }
+      <TableCard summary={ data?.table.table_full_name ?? 'Records' } pagination={ pagination }>
+        { isError && <DataFetchAlert/> }
+        { !isError && (data?.items.length ? content : <EmptyState description={ emptyText }/>) }
+      </TableCard>
     </>
   );
 };
