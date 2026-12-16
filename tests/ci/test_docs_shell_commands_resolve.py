@@ -326,9 +326,11 @@ def _expand_make(text, variables):
 
 
 @lru_cache(maxsize=None)
-def _make_targets(makefile):
+def _make_targets(makefile, build_dir=None):
     assert makefile.is_file(), f"Missing Makefile: {makefile}"
     variables = {"CURDIR": str(makefile.parent), "PAXEER_DIR": str(ROOT)}
+    if build_dir is not None:
+        variables["BUILD_DIR"] = build_dir
     targets = set()
     visited = set()
 
@@ -392,9 +394,12 @@ def test_doc_make_targets_exist():
         if not files:
             files = [next((name for name in ("GNUmakefile", "makefile", "Makefile")
                            if (directory / name).is_file()), "Makefile")]
+        # A command-line BUILD_DIR overrides the Makefile's conditional default.
+        build_dir = next((word.split("=", 1)[1] for word in reversed(words)
+                          if word.startswith("BUILD_DIR=")), None)
         targets = set()
         for name in files:
-            targets.update(_make_targets(_path(name, directory)))
+            targets.update(_make_targets(_path(name, directory), build_dir))
         for target in words:
             if target.startswith("-") or "=" in target or target.isdigit():
                 continue

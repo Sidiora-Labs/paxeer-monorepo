@@ -15,13 +15,13 @@ example regime calendar.
 ```sh
 go build ./... && go vet ./... && go test ./...
 go build -o "$LPW_OUT/lab" ./cmd/lab
-cd "$LPW_OUT"
+cd "$LPW_OUT" || exit 1
 for name in proof calm jump; do
-  ./lab record "$name" "$name" &&
-  ./lab plan "$name" "$name/manifest.json" &&
-  ./lab run "$name" "$name-report" || exit 1
+  "$PWD/lab" record "$name" "$name" &&
+  "$PWD/lab" plan "$name" "$name/manifest.json" &&
+  "$PWD/lab" run "$name" "$name-report" || exit 1
 done
-./lab sensitivity proof proof-sensitivity
+"$PWD/lab" sensitivity proof proof-sensitivity
 ```
 
 The original proof uses sim.RecordProof unchanged. The two 24-hour tapes

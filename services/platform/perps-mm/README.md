@@ -16,9 +16,10 @@ make -j6 BUILD_DIR="$LPW_OUT/c-archive" "$LPW_OUT/c-archive/liblayerx.a"
 (cd programs && cargo build --offline --locked --release --config 'profile.release.panic="unwind"' -p layerx-programs-sandbox --features host-ffi)
 export LIBRARY_PATH="$LPW_OUT/c-archive:$CARGO_TARGET_DIR/release"
 cd services/platform/perps-mm
-for m in reference contract recorder sim; do
-  (cd "$m" && go build ./... && go vet ./... && go test ./...) || exit 1
-done
+(cd reference && go build ./... && go vet ./... && go test ./...) || exit 1
+(cd contract && go build ./... && go vet ./... && go test ./...) || exit 1
+(cd recorder && go build ./... && go vet ./... && go test ./...) || exit 1
+(cd sim && go build ./... && go vet ./... && go test ./...) || exit 1
 b="$LPW_OUT/blocks"  # new directory
 (cd sim && go run ./cmd/proof "$b")
 (cd recorder && go run ./cmd/complete -blocks "$b" -early "$b/early.json" -late "$b/late.json" -to 320)
