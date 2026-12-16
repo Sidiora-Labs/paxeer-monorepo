@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -911,11 +912,22 @@ func (e *PreflightEngine) registeredPool(ctx context.Context, a deployment.Activ
 	return "", nil
 }
 
+// This identity is reviewed for API preflight only. Adding it to deployment
+// history would also end the indexer's current receipt epoch.
+//
+//go:embed paxeer125-v7.1.0.json
+var preflightV710 []byte
+
 func (e *PreflightEngine) nativeDeployment() (bool, error) {
 	if e.manifest.Roles[valueSidioraFactory].Kind == "erc1967" {
 		return false, nil
 	}
 	approved, ok := deployment.Approved(e.manifest.ActivationHeight)
+	if !ok && e.manifest.DeploymentVersion == "paxeer125-v7.1.0" {
+		var err error
+		approved, err = deployment.Parse(preflightV710)
+		ok = err == nil && approved.ActivationHeight == e.manifest.ActivationHeight
+	}
 	if !ok || approved.DeploymentVersion != e.manifest.DeploymentVersion || approved.SourceManifestSHA256 != e.manifest.SourceManifestSHA256 {
 		return false, refuse("identity_unverified", valueSidioraFactory)
 	}

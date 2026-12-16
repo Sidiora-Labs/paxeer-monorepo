@@ -511,6 +511,27 @@ func TestPreflightPoolNativePoolIdentity(t *testing.T) {
 	}
 }
 
+func TestPreflightOnlyDeployment(t *testing.T) {
+	m, err := deployment.Parse(preflightV710)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.ActivationHeight != 52_458_000 || m.DeploymentVersion != "paxeer125-v7.1.0" {
+		t.Fatal("unexpected preflight identity")
+	}
+	if _, ok := deployment.Approved(m.ActivationHeight); ok {
+		t.Fatal("preflight approval changed indexer receipt history")
+	}
+	engine := &PreflightEngine{manifest: m}
+	if native, err := engine.nativeDeployment(); err != nil || !native {
+		t.Fatalf("reviewed preflight deployment refused: %v", err)
+	}
+	engine.manifest.ActivationHeight++
+	if native, err := engine.nativeDeployment(); err == nil || native {
+		t.Fatal("unreviewed activation admitted")
+	}
+}
+
 func TestPreflightPoolDeploymentAuthority(t *testing.T) {
 	engine := &PreflightEngine{manifest: deployment.Current()}
 	if native, err := engine.nativeDeployment(); err != nil || !native {
