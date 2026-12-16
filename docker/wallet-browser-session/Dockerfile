@@ -16,7 +16,7 @@ COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/package.json ./package.json
 COPY --from=build --chown=node:node /app/dist ./dist
 # Only private machine peers reach the authenticated session API through this forwarder.
-COPY <<'START' /app/start.mjs
+RUN cat > /app/start.mjs <<'START'
 import { createServer, connect } from 'node:net';
 import { pathToFileURL } from 'node:url';
 

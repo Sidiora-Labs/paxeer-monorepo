@@ -14,7 +14,7 @@ COPY --from=build --chown=node:node /app/package.json ./package.json
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/src/db/migrations ./src/db/migrations
 # The service factory keeps the same configuration and shutdown hooks on the container listener.
-COPY <<'START' /app/start.mjs
+RUN cat > /app/start.mjs <<'START'
 import { readConfig } from './dist/config.js';
 import { createConnectService } from './dist/server.js';
 const config = readConfig();
