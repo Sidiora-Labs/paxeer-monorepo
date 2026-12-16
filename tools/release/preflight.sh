@@ -8,10 +8,10 @@ version_file=$script_dir/version.json
 usage() {
   cat <<'USAGE'
 Usage: preflight.sh --home DIRECTORY --binary FILE [--upgrade-info FILE] [--min-free-gib INTEGER]
-Read-only host checks for Paxeer before the v7.0 upgrade.
+Read-only host checks for Paxeer before the v7.1.0 upgrade.
 Requires Linux and Python 3.11 or newer; the release binary targets linux/amd64.
   --home           Node home containing config/ and data/.
-  --binary         New executable; also stage it in cosmovisor/upgrades/v7.0/bin/paxd.
+  --binary         New executable; also stage it in cosmovisor/upgrades/v7.1.0/bin/paxd.
   --upgrade-info   Optional release JSON containing the linux/amd64 SHA-256 checksum URL.
   --min-free-gib   Free space must exceed this many GiB on every configured data volume (default 10).
   PAXEER_CLOCK_PROBE names an optional executable clock probe. It must print
@@ -65,17 +65,14 @@ from urllib.parse import parse_qs, urlsplit
 version_file = Path(sys.argv[5]).absolute()
 try:
     identity = json.loads(version_file.read_text(encoding="utf-8"))
-    if (not isinstance(identity, dict) or set(identity) != {"upgrade", "version"}
-            or identity.get("upgrade") != "v7.0"
-            or not isinstance(identity.get("version"), str)
-            or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", identity["version"])):
+    if identity != {"upgrade": "v7.1.0", "version": "v7.1.0"}:
         raise ValueError
 except (OSError, ValueError, TypeError, json.JSONDecodeError):
     print("preflight: invalid release identity in tools/release/version.json", file=sys.stderr)
     raise SystemExit(1)
 RELEASE_VERSION = identity["version"]
 RELEASE_VERSION_UNPREFIXED = RELEASE_VERSION.removeprefix("v")
-UPGRADE = "v7.0"
+UPGRADE = identity["upgrade"]
 VERSIONS = (RELEASE_VERSION_UNPREFIXED, RELEASE_VERSION)
 APP_KEYS = {
     "state-commit": {"sc-enable": bool, "sc-directory": str},
@@ -150,7 +147,7 @@ def check_digest():
     document = json.loads(Path(upgrade_info).read_bytes())
     require(isinstance(document, dict), "upgrade information must be an object")
     if "name" in document:
-        require(document["name"] == UPGRADE, "upgrade information plan must be v7.0")
+        require(document["name"] == UPGRADE, "upgrade information plan must be v7.1.0")
     info = document.get("info", document)
     if isinstance(info, str):
         info = json.loads(info)
@@ -167,9 +164,9 @@ def check_digest():
 def check_layout():
     staged = home / "cosmovisor" / "upgrades" / UPGRADE / "bin" / "paxd"
     require(staged.is_file() and os.access(staged, os.X_OK),
-            "v7.0 cosmovisor binary is missing or not executable")
+            "v7.1.0 cosmovisor binary is missing or not executable")
     require(binary_digest is not None, "new binary could not be validated")
-    require(digest(staged) == binary_digest, "v7.0 cosmovisor binary differs from new binary")
+    require(digest(staged) == binary_digest, "v7.1.0 cosmovisor binary differs from new binary")
 
 
 def check_configuration():

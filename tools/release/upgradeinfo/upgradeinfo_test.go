@@ -20,10 +20,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const releaseName = "v6.12.0"
+const releaseName = "v7.1.0"
 const releaseTag = "paxeer-network/" + releaseName
 const releaseAsset = "paxd-" + releaseName + "-linux-amd64"
-const releaseURL = "https://github.com/Sidiora-Labs/Paxeer-X-Network/releases/download/" + releaseTag + "/" + releaseAsset
+const releaseURL = "https://github.com/Sidiora-Labs/paxeer-monorepo/releases/download/" + releaseTag + "/" + releaseAsset
 
 func checksumOf(value string) string {
 	sum := sha256.Sum256([]byte(value))
@@ -65,8 +65,12 @@ func assertNodeFile(t *testing.T, home string, height int64) {
 	contents := readFile(t, path)
 	var fields map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(contents, &fields))
-	require.Len(t, fields, 2)
-	require.JSONEq(t, `{"name":"`+releaseName+`","height":`+strconv.FormatInt(height, 10)+`}`, string(contents))
+	require.Len(t, fields, 3)
+	require.JSONEq(t, `"`+releaseName+`"`, string(fields["name"]))
+	require.Equal(t, strconv.FormatInt(height, 10), string(fields["height"]))
+	var plan string
+	require.NoError(t, json.Unmarshal(fields["info"], &plan))
+	require.JSONEq(t, `{"upgradeType":"minor"}`, plan)
 	stat, err := os.Stat(path)
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o600), stat.Mode().Perm())

@@ -5,7 +5,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 version_file=$root/tools/release/version.json
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-want=$(jq -er '.version' "$version_file")
+want=v7.1.0
 semver_re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
 
 # The comparison of .github/workflows/paxeer-release-check.yml:57-65 against the tags of repository $1.
@@ -28,7 +28,7 @@ version_and_upgrade_match_release_identity() {
   version=$(jq -er '.version' "$version_file") || return 1
   upgrade=$(jq -er '.upgrade' "$version_file") || return 1
   [ "$version" = "$want" ] || { echo "$version_file: version is $version, want $want" >&2; return 1; }
-  [ "$upgrade" = "v7.0" ] || { echo "$version_file: upgrade is $upgrade, want v7.0" >&2; return 1; }
+  [ "$upgrade" = "v7.1.0" ] || { echo "$version_file: upgrade is $upgrade, want v7.1.0" >&2; return 1; }
   [ "$(jq -er 'keys | join(",")' "$version_file")" = "upgrade,version" ] || { echo "$version_file carries keys beyond version and upgrade" >&2; return 1; }
 }
 
@@ -47,7 +47,7 @@ PY
   ) || return 1
   while read -r symbol name; do
     if [[ "$name" = "$upgrade" ]]; then
-      grep -qxF -- "const $symbol = \"$name\"" "$root/node/upgrades.go" "$root/precompiles/common/precompiles.go" ||
+      grep -qxF -- "const $symbol = \"$name\"" "$root/node/upgrades.go" "$root/precompiles/common/precompiles.go" "$root/precompiles/launchpad/order_payment.go" ||
         { echo "Upgrade name $upgrade is not declared as $symbol" >&2; return 1; }
       declared=1
     fi
@@ -55,14 +55,20 @@ PY
   [ "$declared" -eq 1 ] || { echo "Upgrade name $upgrade is not in the registered plan-name table" >&2; return 1; }
 }
 
+fixture_repo() {
+  local repo=$1 revision
+  revision=$(git -C "$root" rev-parse HEAD)
+  git init --bare -q "$repo"
+  git -C "$root" rev-parse --path-format=absolute --git-path objects > "$repo/objects/info/alternates"
+  git -C "$repo" tag paxeer-network/v6.8.0 "$revision"
+  git -C "$repo" tag paxeer-network/v6.10.0 "$revision"
+}
+
 version_is_newer_than_latest_tag() {
   local version repo=$work/tags
   version=$(jq -er '.version' "$version_file") || return 1
   [[ "$version" =~ $semver_re ]] || { echo "$version is not a semantic version" >&2; return 1; }
-  git init -q "$repo"
-  git -C "$repo" -c user.name=release-check -c user.email=release-check@invalid commit -q --allow-empty -m base
-  git -C "$repo" tag paxeer-network/v6.8.0
-  git -C "$repo" tag paxeer-network/v6.10.0
+  fixture_repo "$repo"
   [ "$(git -C "$repo" tag --list 'paxeer-network/v*' --sort=-v:refname | head -n 1)" = paxeer-network/v6.10.0 ] ||
     { echo "latest tag is not paxeer-network/v6.10.0" >&2; return 1; }
   newer_than_latest_tag "$repo" "$version" || { echo "$version is not newer than paxeer-network/v6.10.0" >&2; return 1; }
@@ -78,9 +84,7 @@ tag_is_free_and_derived() {
   version=$(jq -er '.version' "$version_file") || return 1
   tag="paxeer-network/$version"
   [ "$tag" = "paxeer-network/$want" ] || { echo "tag is $tag, want paxeer-network/$want" >&2; return 1; }
-  git init -q "$work/free"
-  git -C "$work/free" -c user.name=release-check -c user.email=release-check@invalid commit -q --allow-empty -m base
-  git -C "$work/free" tag paxeer-network/v6.10.0
+  fixture_repo "$work/free"
   if git -C "$work/free" rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then echo "scratch clone reports $tag present" >&2; return 1; fi
   if git -C "$root" rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then echo "release tag $tag already exists" >&2; return 1; fi
   grep -qF -- '--print-tag' "$root/tools/release/build-paxd.sh" ||

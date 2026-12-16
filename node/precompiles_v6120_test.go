@@ -275,7 +275,13 @@ func TestV6120ExchangeVersionSwitch(t *testing.T) {
 		require.NotContains(t, off, V6120Upgrade, sw.name)
 
 		on := sw.versioned(true)
-		require.Len(t, on, 3, sw.name)
+		if sw.name == "launchpad" {
+			require.Len(t, on, 4)
+			require.Same(t, sw.next, on[CallerPaymentUpgrade])
+		} else {
+			require.Len(t, on, 3)
+			require.NotContains(t, on, CallerPaymentUpgrade)
+		}
 		require.Same(t, sw.next, on[LatestUpgrade], sw.name)
 		require.Same(t, sw.legacy, on[ActivationUpgrade], sw.name)
 		require.Same(t, sw.next, on[V6120Upgrade], sw.name)

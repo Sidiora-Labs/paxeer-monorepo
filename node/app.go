@@ -1413,6 +1413,13 @@ func New(
 		}
 	}
 
+	// State sync restores the stores after startup, bypassing InitChain and
+	// LoadLatestVersion. Select the live precompiles and end blockers again.
+	app.SetLoadVersionHandler(func() error {
+		app.RefreshPrecompiles(app.NewUncachedContext(true, tmproto.Header{}))
+		return nil
+	})
+
 	loadVersionHandler := func() error {
 		if err := app.LoadLatestVersion(); err != nil {
 			tmos.Exit(err.Error())

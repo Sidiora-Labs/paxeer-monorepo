@@ -59,7 +59,9 @@ jobs:
           set -euo pipefail
           python3 -m pip install --user git-cliff==2.8.0
           git-cliff --config .github/cliff.toml --tag-pattern '^paxeer-network/v[0-9]' --current --strip header \
-            --output "$RUNNER_TEMP/release-notes.md"
+            --output "$RUNNER_TEMP/changes.md"
+          version=${RELEASE_TAG#paxeer-network/v}
+          cat "docs/release/$version-release-notes.md" "$RUNNER_TEMP/changes.md" > "$RUNNER_TEMP/release-notes.md"
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

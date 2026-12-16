@@ -2,7 +2,16 @@
 
 This directory holds the reproducible `paxd` release builder, artifact and checksum checks, upgrade metadata tools, rollout and rollback helpers, and local rehearsal programs. It supports the single Paxeer network: the kernel runs inside `paxd`, block commits establish receipt finality, and the EVM chain ID is 125.
 
-The current release is 7.0.2. Its version comes from `tools/release/version.json`, and release 7.0.2 keeps plan `v7.0`.
+For release and plan `v7.1.0` see [version.json](version.json), the
+[release notes](../../docs/release/7.1.0-release-notes.md) and the
+[operator runbook](../../docs/release/7.1.0-operator-runbook.md). Use
+`{"upgradeType":"minor"}` for governance after the earlier `v7.0` merge.
+The release checksum document is for `preflight.sh --upgrade-info`.
+`postflight.sh --upgrade-height H` checks both applied heights.
+
+Use manual service stops and whole-home backups. The generic `swap.sh`
+writes every home and validates merge keys. Do not use it for v7.1.0.
+The `upgrade_info.py node` command is for isolated rehearsal homes only.
 
 ## Layout
 
@@ -17,7 +26,7 @@ The current release is 7.0.2. Its version comes from `tools/release/version.json
 - `fleet_check.py` validates release inputs and runs the staged fleet checks and handoff checks.
 - `rehearse-v6120.sh` runs or checks the local four-validator upgrade rehearsal.
 - `reproducible-check.sh` builds twice and compares native-library and release checksums.
-- `snapshot.sh` archives and verifies stopped node homes at a halt height.
+- `snapshot.sh` archives and verifies stopped node data at a halt height.
 - `stage.sh` provides release identity, environment, locking, process, local staging, and fleet staging functions.
 - `swap.sh` verifies and installs a release binary and restarts selected node homes.
 - `rollback.sh` verifies or executes the local or fleet rollback path.
@@ -49,7 +58,7 @@ Rollback forward-recovery inputs are `RECOVERY_BIN` and `RECOVERY_SHA256`; isola
 
 The release tests additionally read `REHEARSE_OLD_BIN`, `REHEARSAL_ENV_FILE`, `REHEARSAL_RECEIPT`, `REHEARSAL_TEST_MODE`, `PAXD_BIN`, `SIDECAR_BIN`, `OLD_BIN`, `NEW_BIN`, and `WORK` when those test inputs are supplied.
 
-## Documentation
+## Historical merge documentation and references
 
 - [Candidate release report](../../docs/release/7.0.0-candidate-report.md)
 - [Readiness checklist](../../docs/release/7.0.0-readiness-checklist.md)

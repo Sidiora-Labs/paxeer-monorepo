@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# templates_declare_every_key: every key the release scripts, fleet_check.py and the rollout runbook
-# read is declared in tools/release/env/rehearsal.env.example or rollout.env.example (the runbook's in
-# rollout.env.example), and every declared key carries an empty value.
+# Check the rollout and rehearsal templates plus separate historical recovery
+# and programme inputs. Every declared key must carry an empty value.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -9,6 +8,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
+# The historical runbook also covers separately authorized forward recovery.
+# Those fields must not become required inputs to a normal fleet rollout.
+historical_fixture=tools/release/tests/v6120-optional.env.example
 runbook_path=spec/release-v6-12-0/docs/rollout-runbook.md
 release_scripts=(rehearse-v6120.sh stage.sh swap.sh snapshot.sh rollback.sh)
 shell_builtins=" BASH_REMATCH BASH_SOURCE BASHPID EPOCHSECONDS EUID FUNCNAME HOME HOSTNAME IFS LANG LC_ALL LINENO OLDPWD OPTARG OPTIND PATH PIPESTATUS PWD RANDOM SECONDS SHELL TERM TMPDIR UID USER "
@@ -106,13 +108,14 @@ require() {
 }
 
 templates_declare_every_key() {
-	local base=$1 rollout rehearsal both key script rc=0
+	local base=$1 rollout optional rehearsal both key script rc=0
 	rollout=$(template_keys "$base/tools/release/env/rollout.env.example") || return 1
+	optional=$(template_keys "$base/$historical_fixture") || return 1
 	rehearsal=$(template_keys "$base/tools/release/env/rehearsal.env.example") || return 1
-	both=$(printf '%s\n%s\n' "$rollout" "$rehearsal" | sort -u)
+	both=$(printf '%s\n%s\n' "$rollout" "$rehearsal" "$optional" | sort -u)
 	[ -r "$base/$runbook_path" ] || { echo "env_templates: $runbook_path is missing" >&2; return 1; }
 	for key in $(shell_keys "$base/$runbook_path" md); do
-		require "$key" "$runbook_path" "$rollout" rollout.env.example || rc=1
+		require "$key" "$runbook_path" "$rollout"$'\n'"$optional" "rollout or historical template" || rc=1
 	done
 	for script in "${release_scripts[@]}"; do
 		[ -e "$base/tools/release/$script" ] || continue
@@ -134,6 +137,8 @@ scratch() {
 	mkdir -p "$work/tree/tools/release/env" "$work/tree/$(dirname "$runbook_path")"
 	cp "$root/tools/release/env/rollout.env.example" "$root/tools/release/env/rehearsal.env.example" "$work/tree/tools/release/env/"
 	cp "$root/$runbook_path" "$work/tree/$runbook_path"
+	mkdir -p "$work/tree/tools/release/tests"
+	cp "$root/$historical_fixture" "$work/tree/$historical_fixture"
 }
 expect_refusal() {
 	local what=$1 key=$2
@@ -143,6 +148,10 @@ expect_refusal() {
 
 scratch
 templates_declare_every_key "$work/tree" || fail "the scratch copy of the tree was refused"
+
+scratch
+sed -i '/^RECOVERY_BIN=/d' "$work/tree/$historical_fixture"
+expect_refusal "a missing recovery input" RECOVERY_BIN
 
 scratch
 echo 'Run `"$UNDECLARED_PROBE_KEY"` first.' >>"$work/tree/$runbook_path"

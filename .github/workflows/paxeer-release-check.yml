@@ -63,9 +63,15 @@ jobs:
             exit 1
           fi
           upgrade=$(jq -er '.upgrade' tools/release/version.json)
-          if ! grep -hE '^[[:space:]]*const (MergeUpgrade|AnchorStoreDeleteUpgrade|V6120Upgrade)[[:space:]]*=' \
-            node/upgrades.go precompiles/common/precompiles.go | grep -qF -- "= \"$upgrade\""; then
-            echo "Upgrade name $upgrade is not declared as MergeUpgrade, AnchorStoreDeleteUpgrade or V6120Upgrade in node/upgrades.go or precompiles/common/precompiles.go"
+          if [[ "$version" != v7.1.0 || "$upgrade" != "$version" ]]; then
+            echo "Expected the v7.1.0 binary and caller payment plan together"
+            exit 1
+          fi
+          test -s "docs/release/${version#v}-release-notes.md"
+          grep -qxF "ARG PAXD_IMAGE=ghcr.io/sidiora-labs/paxd-node:$version" docker/paxeer/Dockerfile.paxd
+          if ! grep -hE '^[[:space:]]*const (MergeUpgrade|AnchorStoreDeleteUpgrade|V6120Upgrade|CallerPaymentUpgrade)[[:space:]]*=' \
+            node/upgrades.go precompiles/common/precompiles.go precompiles/launchpad/order_payment.go | grep -qF -- "= \"$upgrade\""; then
+            echo "Upgrade name $upgrade is not declared as a registered plan constant"
             exit 1
           fi
 

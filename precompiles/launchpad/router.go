@@ -100,7 +100,7 @@ func (p PrecompileExecutor) routerHandler(c *call) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		return p.routerEntry(c, nested)
+		return p.routerEntry(c, p.orderCaller(c, nested))
 	default:
 		return nil, fmt.Errorf("launchpad: %s is not a Router method", c.method.Name)
 	}
@@ -428,12 +428,8 @@ func (p PrecompileExecutor) registeredMarket(ctx sdk.Context, pool common.Addres
 	return market, nil
 }
 
-// pullInput pulls the trade input from the caller with the allowance it
-// granted 0x1017: USDL.transferFrom(caller, launchpad module EVM address,
-// amount) into HeldQuote(pool) for a buy, and token.transferFrom(caller, pool,
-// amount) called by 0x1017 for a sell, reverting TransferFromFailed() as
-// TransferHelper.safeTransferFrom does
-// (Launch-x:contracts/contracts/periphery/Router.sol:177-188).
+// pullInput pays custody or the input pool. Historical and permit orders
+// still use transferFrom with the precompile as spender.
 func (p PrecompileExecutor) pullInput(c *call, nested launchpadkeeper.NestedCaller, isBuy bool, pool,
 	token common.Address, amount *big.Int) error {
 	if isBuy {
@@ -444,6 +440,13 @@ func (p PrecompileExecutor) pullInput(c *call, nested launchpadkeeper.NestedCall
 		}
 		c.ctx = ctx
 		return nil
+	}
+	if payment, ok := nested.(launchpadkeeper.OrderPayment); ok {
+		next, err := payment.Transfer(c.ctx, token, pool, amount)
+		if err == nil {
+			c.ctx = next
+		}
+		return err
 	}
 	input, err := sidioraERC20ABI.Pack("transferFrom", c.caller, pool, amount)
 	if err != nil {
@@ -585,6 +588,14 @@ func (p PrecompileExecutor) factoryHandler(c *call) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		nested = p.orderCaller(c, nested)
+		if _, ok := nested.(launchpadkeeper.OrderPayment); ok {
+			release, err := p.keeper.EnterLock(c.evm.StateDB, launchpadkeeper.RouterLock)
+			if err != nil {
+				return nil, err
+			}
+			defer release()
+		}
 		market, err := p.createMarket(c, nested, c.caller, c.args[0].(string), c.args[1].(string),
 			c.args[2].(uint8), c.args[3].(common.Address), true)
 		if err != nil {
@@ -621,7 +632,7 @@ func packMarket(c *call, market types.Market) ([]byte, error) {
 
 // createMarket is SidioraFactory._createMarket for creator over
 // Keeper.CreateMarket, which charges the creation fee by
-// USDL.transferFrom(creator, launchpad module EVM address, fee), followed by
+// USDL into module custody for charged calls, followed by
 // the logs of the contract flow in contract order: Deposited at the
 // Treasury, Initialized(1) at the pool, Transfer and PoolNFTMinted at the
 // fee-right collection, NftMint, PoolRegistered at the PoolRegistry and in

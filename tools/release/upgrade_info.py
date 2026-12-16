@@ -14,6 +14,7 @@ MAX_HEIGHT = (1 << 63) - 1
 MAX_UINT64 = (1 << 64) - 1
 RELEASE_URL = "https://github.com/Sidiora-Labs/paxeer-monorepo/releases/download"
 REGISTERED_PLAN_NAMES = {
+    "CallerPaymentUpgrade": "v7.1.0",
     "MergeUpgrade": "v7.0",
     "AnchorStoreDeleteUpgrade": "v7.0-anchor-store-delete",
 }
@@ -296,6 +297,10 @@ def validate_height(height, label):
 
 
 def node_plan_info(release_doc, plan_path, plan_height, name):
+    if name == REGISTERED_PLAN_NAMES["CallerPaymentUpgrade"]:
+        if plan_path is not None:
+            raise ValueError("caller payment uses minor plan info without merge keys")
+        return {"upgradeType": "minor"}
     info = None if release_doc is None else read_plan_info(release_doc)
     if plan_path is not None:
         info = merge_plan_info({} if info is None else info, plan_path, plan_height)

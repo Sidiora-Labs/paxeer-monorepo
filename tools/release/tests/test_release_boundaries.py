@@ -41,6 +41,7 @@ ASSETS = (
     "libwasmvm152.x86_64.so",
     "libwasmvm155.x86_64.so",
     "native-libs.sha256",
+    "source-revision.txt",
     "upgrade-info.json",
 )
 
@@ -150,7 +151,7 @@ build_status=0
 def test_reproducible_distribution(tmp_path):
     source = (RELEASE / "tests/reproducible.test.sh").read_text()
     assert "PAXD_RELEASE_LAYERXD=1" not in source
-    assert '"$count" -eq 8' in source
+    assert '"$count" -eq 9' in source
     for assertion in (
         "native_libraries_rebuilt_clean",
         "paths_remapped",
@@ -225,7 +226,7 @@ def recorded_rpc():
                 result = {"response": {"version": state["version"]}}
             elif method == "abci_query":
                 assert params["path"] == "/cosmos.upgrade.v1beta1.Query/AppliedPlan"
-                assert params["data"] == programme_tests.P.pb_bytes(1, "v7.0").hex()
+                assert params["data"] == programme_tests.P.pb_bytes(1, "v7.1.0").hex()
                 result = {
                     "response": {
                         "code": 0,
@@ -333,7 +334,7 @@ def emit_environment(work, url, candidate_sha):
     )
     script = r"""
 work=$1; url=$2; new_sha=$3
-nodes=4; release_id=rehearsal; plan=v7.0; release_version=RELEASE_VERSION_PLACEHOLDER; sidecar_sha=$new_sha
+nodes=4; release_id=rehearsal; plan=v7.1.0; release_version=RELEASE_VERSION_PLACEHOLDER; sidecar_sha=$new_sha
 halt_height=20; chain_id=rehearsal_hyperpax_125-1; keyring_backend=test
 source_genesis=$work/source-genesis.json; bin_dir=$work/bin
 snapshots=$work/snapshots; credentials=$work/credentials; receipts=$work/receipts
@@ -350,7 +351,7 @@ evm_url() { printf '%s/%s\n' "$url" "$1"; }
 def publish_receipt(work, env, result="pass", checksum=None):
     script = r"""
 source "$1/rehearsal/receipt.sh"
-receipt=$2/receipts/rehearsal.json; plan=v7.0; release_version=RELEASE_VERSION_PLACEHOLDER; nodes=4; precompiles_served=8
+receipt=$2/receipts/rehearsal.json; plan=v7.1.0; release_version=RELEASE_VERSION_PLACEHOLDER; nodes=4; precompiles_served=8
 pools=1; markets=18; oracle_fresh=18; feed_keys=4; new_sha=$3
 write_receipt "$4"
 """.replace("RELEASE_VERSION_PLACEHOLDER", RELEASE_VERSION)
@@ -478,7 +479,7 @@ def test_rehearsal_requires_fresh_driver(tmp_path):
     rehearsal_shell("fresh", env_file, final, scratch, success=False)
     # This is the real producer's input refusal, after the empty-work guard. A
     # failed producer cannot publish or bind success, and its exit is memoized.
-    assert "--plan-info is required for plan v7.0" in (scratch / "full.log").read_text()
+    assert "SOURCE_DATA is required" in (scratch / "full.log").read_text()
     assert (scratch / "full.done").read_text().strip() == "1"
     assert not final.exists() and not (empty / "test-evidence-binding.json").exists()
     stale_work, stale_env = fresh_handoff_case(tmp_path / "stale")
@@ -509,7 +510,7 @@ def test_rehearsal_evidence_binding(tmp_path):
     start = source.index("{\n\tprintf 'upgrade=")
     end = source.index("\npassed=1", start)
     run_shell(
-        "work=$1; plan=v7.0; release_version=RELEASE_VERSION_PLACEHOLDER; halt_height=20; export_height=10; final_height=32; ".replace("RELEASE_VERSION_PLACEHOLDER", RELEASE_VERSION)
+        "work=$1; plan=v7.1.0; release_version=RELEASE_VERSION_PLACEHOLDER; halt_height=20; export_height=10; final_height=32; ".replace("RELEASE_VERSION_PLACEHOLDER", RELEASE_VERSION)
         + "old_sha=$2; new_sha=$3; pools=1; markets=18; oracle_fresh=18; feed_keys=4; precompiles_served=8\n"
         + source[start:end],
         work,
@@ -590,7 +591,7 @@ def test_rollback_forward_recovery(tmp_path):
     dump(signer, signing)
     (home / "config/app.toml").write_text("halt-height = 25\n")
     (home / "config/priv_validator_key.json").write_bytes(b"recorded validator key")
-    dump(home / "data/upgrade-info.json", {"name": "v7.0", "height": 21})
+    dump(home / "data/upgrade-info.json", {"name": "v7.1.0", "height": 21})
     store = home / "data/committer.db/history.sqlite"
     with sqlite3.connect(store) as database:
         database.execute("CREATE TABLE commits(height INTEGER PRIMARY KEY, hash TEXT)")
@@ -670,9 +671,6 @@ def test_programme_driver_consumes_rpc_evidence(tmp_path):
         assert [request["method"] for request in requests] == [
             "abci_query",
             "abci_info",
-            "eth_chainId",
-            "eth_call",
-            "px_getNetwork",
         ] * 4
         state["applied"] = 22
         result = programme_tests.exercise_driver_check(
@@ -680,7 +678,7 @@ def test_programme_driver_consumes_rpc_evidence(tmp_path):
         )
         assert result.returncode == 1
         assert "FAIL check_plan_and_version" in result.stdout
-        assert "applied v7.0 at 22, expected 21" in log.read_text()
+        assert "applied v7.1.0 at 22, expected 21" in log.read_text()
         state.update(applied=21, version="v6.11.0")
         result = programme_tests.exercise_driver_check(
             "check_plan_and_version", url, tmp_path

@@ -31,11 +31,13 @@ def run_release(tool, sums, *arguments):
 def test_plan_name_table_matches_node_declarations():
     node = (ROOT / "node/upgrades.go").read_text()
     common = (ROOT / "precompiles/common/precompiles.go").read_text()
-    symbols = "MergeUpgrade|AnchorStoreDeleteUpgrade"
+    payment = (ROOT / "precompiles/launchpad/order_payment.go").read_text()
+    symbols = "MergeUpgrade|AnchorStoreDeleteUpgrade|CallerPaymentUpgrade"
     declarations = dict(
-        re.findall(rf'^const ({symbols}) = "([^"]+)"$', node + "\n" + common, re.M)
+        re.findall(rf'^const ({symbols}) = "([^"]+)"$', node + "\n" + common + "\n" + payment, re.M)
     )
     assert declarations == {
+        "CallerPaymentUpgrade": "v7.1.0",
         "MergeUpgrade": "v7.0",
         "AnchorStoreDeleteUpgrade": "v7.0-anchor-store-delete",
     }
@@ -45,13 +47,13 @@ def test_plan_name_table_matches_node_declarations():
         assert f"SetUpgradeHandler({symbol}," in node
 
 
-def test_version_json_carries_release_and_merge_plan():
+def test_version_json_carries_caller_payment_plan():
     identity = json.loads(TOOL.with_name("version.json").read_text())
-    assert identity == RELEASE_IDENTITY
+    assert identity == {"version": "v7.1.0", "upgrade": "v7.1.0"}
     assert upgrade_info.release_identity() == identity
 
 
-def test_release_accepts_merge_plan_and_uses_monorepo_asset(tmp_path):
+def test_release_separates_minor_plan_from_monorepo_asset(tmp_path):
     binary = tmp_path / f"paxd-{RELEASE_VERSION}-linux-amd64"
     shutil.copy2(sys.executable, binary)
     checksums = subprocess.run(
@@ -64,11 +66,11 @@ def test_release_accepts_merge_plan_and_uses_monorepo_asset(tmp_path):
     sums = tmp_path / "SHA256SUMS"
     sums.write_text(checksums)
     output = tmp_path / "release.json"
-    for arguments in ((), ("--name", "v7.0")):
+    for arguments in ((), ("--name", "v7.1.0")):
         result = run_release(TOOL, sums, "--tag", f"paxeer-network/{RELEASE_VERSION}", *arguments)
         assert result.returncode == 0, result.stderr
         document = json.loads(result.stdout)
-        assert document["name"] == "v7.0"
+        assert document["name"] == "v7.1.0"
         assert json.loads(document["info"]) == {
             "binaries": {
                 "linux/amd64": (
@@ -81,7 +83,31 @@ def test_release_accepts_merge_plan_and_uses_monorepo_asset(tmp_path):
         output.write_text(result.stdout)
         assert upgrade_info.release_document_name(
             output, checksums.split()[0], upgrade_info.release_identity()
-        ) == "v7.0"
+        ) == "v7.1.0"
+    home = tmp_path / "home"
+    command = [sys.executable, str(TOOL), "node", "--home", str(home),
+               "--halt-height", "20", "--release-doc", str(output),
+               "--sha256", checksums.split()[0]]
+    subprocess.run(command, check=True)
+    assert json.loads((home / "data/upgrade-info.json").read_text()) == {
+        "name": "v7.1.0", "height": 21, "info": '{"upgradeType":"minor"}',
+    }
+    assert run_release(TOOL, sums, "--name", "v7.0").returncode == 1
+    result = subprocess.run(command + ["--plan-info", str(output)], capture_output=True)
+    assert result.returncode == 1 and b"without merge keys" in result.stderr
+
+
+def test_historical_merge_plan(tmp_path):
+    tool = tmp_path / TOOL.name
+    shutil.copy2(TOOL, tool)
+    tool.with_name("version.json").write_text(json.dumps({"version": "v7.0.2", "upgrade": "v7.0"}))
+    sums = tmp_path / "SHA256SUMS"
+    checksums = f"{'a' * 64}  paxd-v7.0.2-linux-amd64\n"
+    sums.write_text(checksums)
+    output = tmp_path / "release.json"
+    result = run_release(tool, sums, "--out", str(output))
+    assert result.returncode == 0, result.stderr
+    document = json.loads(output.read_text())
     example = json.loads(
         (TOOL.parent / "upgradeinfo/merge-plan-info.example.json").read_text()
     )
@@ -90,7 +116,7 @@ def test_release_accepts_merge_plan_and_uses_monorepo_asset(tmp_path):
     generated = subprocess.run(
         [
             sys.executable,
-            str(TOOL),
+            str(tool),
             "plan-info",
             "--leader",
             example["leaders"][0],
@@ -120,7 +146,7 @@ def test_release_accepts_merge_plan_and_uses_monorepo_asset(tmp_path):
     result = subprocess.run(
         [
             sys.executable,
-            str(TOOL),
+            str(tool),
             "node",
             "--home",
             str(home),
@@ -152,7 +178,7 @@ def test_release_refuses_v7_without_writing_output(tmp_path):
     output = tmp_path / "release.json"
     result = run_release(TOOL, sums, "--name", "v7", "--out", str(output))
     assert result.returncode == 1
-    assert "name v7 is not the release upgrade v7.0" in result.stderr
+    assert "name v7 is not the release upgrade v7.1.0" in result.stderr
     assert result.stdout == ""
     assert not output.exists()
 
@@ -210,7 +236,7 @@ def test_workflow_greps_declaring_lines():
     assert match is not None
     command = match[1]
     assert "^[[:space:]]*const " in command
-    assert "(MergeUpgrade|AnchorStoreDeleteUpgrade|V6120Upgrade)" in command
+    assert "(MergeUpgrade|AnchorStoreDeleteUpgrade|V6120Upgrade|CallerPaymentUpgrade)" in command
     assert "node/upgrades.go precompiles/common/precompiles.go" in command
     assert "node/upgrades_v6120.go" not in command
     for name in upgrade_info.REGISTERED_PLAN_NAMES.values():

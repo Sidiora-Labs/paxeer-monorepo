@@ -132,6 +132,8 @@ const MergeUpgrade = pcommon.MergeUpgrade
 
 const AnchorStoreDeleteUpgrade = "v7.0-anchor-store-delete"
 
+const CallerPaymentUpgrade = launchpadprecompile.CallerPaymentUpgrade
+
 // The governance voting periods the v6.10 plan writes. Every other governance
 // parameter, the deposit and the tally parameters among them, is left as the
 // plan finds it.
@@ -221,6 +223,12 @@ func (app *App) RegisterUpgradeHandlers() {
 	// carries.
 	app.UpgradeKeeper.SetUpgradeHandler(MergeUpgrade, app.mergeUpgradePlan)
 	app.UpgradeKeeper.SetUpgradeHandler(AnchorStoreDeleteUpgrade, app.runAnchorStoreDeleteUpgrade)
+	// Only the scheduled SDK plan can activate caller payment. It needs no
+	// stores, so keep it out of the disk-driven knownUpgradePlans list. A
+	// stale upgrade-info file must not reinstate a cancelled plan.
+	app.UpgradeKeeper.SetUpgradeHandler(CallerPaymentUpgrade, func(_ sdk.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
+		return fromVM, nil
+	})
 }
 
 func (app *App) runAnchorStoreDeleteUpgrade(ctx sdk.Context, plan upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {

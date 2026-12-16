@@ -301,13 +301,15 @@ func (k *Keeper) SweepPool(ctx sdk.Context, caller NestedCaller, pool common.Add
 		HeldQuoteLedger(pool), types.ErrTransferFailed)
 }
 
-// PullQuote pulls amount from user with USDL.transferFrom(user, launchpad
-// module EVM address, amount) called by 0x1017, spending the user's allowance
-// to 0x1017, and credits ledger with the rise of the custody balance.
+// PullQuote credits the custody ledger. Only a caller-bound order may pay
+// directly. All other flows retain the 0x1017 transferFrom allowance check.
 func (k *Keeper) PullQuote(ctx sdk.Context, caller NestedCaller, user common.Address, ledger QuoteLedger,
 	amount sdk.Int) (sdk.Context, sdk.Int, error) {
 	if err := positiveAmount(amount); err != nil {
 		return ctx, sdk.Int{}, err
+	}
+	if payment, ok := caller.(OrderPayment); ok {
+		return k.receiveOrder(ctx, payment, user, ledger, amount)
 	}
 	return k.receive(ctx, caller, common.HexToAddress(types.LaunchpadAddress),
 		erc20Call(erc20TransferFrom, addressWord(user), addressWord(k.ModuleEVMAddress(ctx)), amountWord(amount.BigInt())),

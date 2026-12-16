@@ -426,8 +426,8 @@ class FleetUnitTests(unittest.TestCase):
         directory = Path(directory)
         values = {key: "filled" for key in fleet.template_keys()}
         for name, key in (
-            ("paxd-v7.0.0-linux-amd64", "RELEASE_SHA256"),
-            ("price-sidecar-v7.0.0-linux-amd64", "SIDECAR_SHA256"),
+            (f"paxd-{fleet.VERSION}-linux-amd64", "RELEASE_SHA256"),
+            (f"price-sidecar-{fleet.VERSION}-linux-amd64", "SIDECAR_SHA256"),
         ):
             (directory / name).write_bytes(name.encode() * 64)
             values[key] = hashlib.sha256(name.encode() * 64).hexdigest()
@@ -445,7 +445,7 @@ class FleetUnitTests(unittest.TestCase):
             values[key] = "localhost"
         values.update(
             RELEASE_ID="20261020-v6120",
-            RELEASE_TAG="paxeer-network/v7.0.0",
+            RELEASE_TAG=f"paxeer-network/{fleet.VERSION}",
             HALT_HEIGHT="34800000",
             CHAIN_ID="hyperpax_125-1",
             BIN_DIR=str(bin_dir),
@@ -460,6 +460,14 @@ class FleetUnitTests(unittest.TestCase):
             self.assertEqual((code, errors), (0, []))
 
     def test_inputs_phase_complete_env_passes(self):
+        if not shutil.which("ssh"):
+            self.skipTest("inputs phase requires an SSH client")
+        probe = subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", "localhost", "true"],
+            capture_output=True, timeout=30,
+        )
+        if probe.returncode:
+            self.skipTest("inputs phase requires a localhost SSH server with BatchMode access")
         with tempfile.TemporaryDirectory() as directory:
             values = self.inputs_env(directory)
             code, receipt, errors = self.run_inputs(directory, values)
@@ -532,7 +540,7 @@ class FleetUnitTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertEqual(
                 errors,
-                ["inputs: paxd-v7.0.0-linux-amd64 does not match RELEASE_SHA256"],
+                [f"inputs: paxd-{fleet.VERSION}-linux-amd64 does not match RELEASE_SHA256"],
             )
 
     def test_market_phases_read_rehearsal_receipt_by_default(self):

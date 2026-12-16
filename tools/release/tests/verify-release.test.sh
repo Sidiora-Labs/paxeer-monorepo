@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exercises assets_match_build of tools/release/verify-release.sh on a fixture release directory of the
-# eight release files and its published copy, and the refusals for a differing sum, a missing asset and a
+# nine release files and its published copy, and the refusals for a differing sum, a missing asset and a
 # published asset whose bytes differ from its SHA256SUMS line.
 set -euo pipefail
 export LC_ALL=C
@@ -11,18 +11,19 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-version=v6.12.0
+version=$(jq -er .version "$root/tools/release/version.json")
 files=(
   "paxd-$version-linux-amd64"
   "price-sidecar-$version-linux-amd64"
   libwasmvm.x86_64.so
   libwasmvm152.x86_64.so
   libwasmvm155.x86_64.so
+  source-revision.txt
   native-libs.sha256
   upgrade-info.json
 )
 
-# A build host release directory $1 of the seven files and their SHA256SUMS, and its published copy $2.
+# A build host release directory $1 of the eight files and their SHA256SUMS, and its published copy $2.
 fixture() {
   local dist=$1 release=$2 f
   mkdir -p "$dist"
@@ -44,7 +45,7 @@ assets_match_build_on_fixture() {
   fixture "$dir/dist" "$dir/release"
   run_match "$dir/release" "$dir/dist"
   [ "$code" = 0 ] || { echo "exit $code, want 0: $err" >&2; return 1; }
-  [ "$out" = "verify-release: 8 assets match" ] || { echo "printed '$out'" >&2; return 1; }
+  [ "$out" = "verify-release: 9 assets match" ] || { echo "printed '$out'" >&2; return 1; }
   [ -z "$err" ] || { echo "stderr '$err'" >&2; return 1; }
 }
 
