@@ -186,18 +186,6 @@ const AddressPageContent = () => {
   const xStarQuery = useFetchXStarScore({ hash });
 
   const counters = !countersQuery.isPlaceholderData && !countersQuery.isDegradedData ? countersQuery.data : undefined;
-  const sections = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    // A direct link can select a pill outside the phone viewport. Only move the tab strip.
-    sections.current?.querySelectorAll<HTMLElement>('[data-tab][aria-selected="true"]').forEach((selected) => {
-      const strip = selected.closest('[role="tablist"]')?.parentElement;
-      if (strip) {
-        const bounds = strip.getBoundingClientRect();
-        const pill = selected.getBoundingClientRect();
-        strip.scrollLeft += Math.min(0, pill.left - bounds.left) + Math.max(0, pill.right - bounds.right);
-      }
-    });
-  }, [ router.query.tab, isTabsLoading ]);
   const tabs: Array<TabItemRegular> = React.useMemo(() => {
     return [
       {
@@ -515,7 +503,7 @@ const AddressPageContent = () => {
           borderWidth="1px"
           borderColor="hairline"
           borderRadius="control"
-          h="32px"
+          h={{ base: '44px', lg: '32px' }}
           px={ 2 }
           display="inline-flex"
           alignItems="center"
@@ -529,7 +517,7 @@ const AddressPageContent = () => {
       ) }
       <PopoverRoot positioning={{ placement: 'bottom-end' }}>
         <PopoverTrigger>
-          <Button variant="scan_control" size="sm" h="32px">
+          <Button variant="scan_control" size="sm" h={{ base: '44px', lg: '32px' }}>
             <IconSvg name="dots" boxSize={ 4 }/> More
           </Button>
         </PopoverTrigger>
@@ -605,7 +593,7 @@ const AddressPageContent = () => {
         isLoading={ isLoading }
         nameTags={ tags.filter(tag => [ 'name', 'private_tag', 'watchlist' ].includes(tag.tagType)) }
       />
-      <Box ref={ sections } mt={ 8 } css={{
+      <Box mt={ 8 } css={{
         '& [data-entity-tabs] > [role=tabpanel]': { pt: 3 },
         '& [data-tab-count]': { fontSize: '11px', color: 'inherit', bg: 'blackAlpha.100', borderRadius: 'pill', px: 1 },
         '& [data-tab-label]': { display: 'inline-flex', gap: 1, alignItems: 'center' },

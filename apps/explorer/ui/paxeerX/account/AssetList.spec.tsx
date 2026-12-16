@@ -34,7 +34,7 @@ describe('AssetList', () => {
 
     expect(container.querySelectorAll('[data-asset]')).toHaveLength(1);
     expect(container.querySelector(`[data-asset="${ paxeerXMock.nativeAsset.id }"] [data-label="total"]`)?.textContent).toBe('0');
-    expect(container.querySelector('[data-title]')?.textContent).toBe('A total of 1 assets found');
+    expect(container.querySelector('[data-title]')?.textContent).toBe('A total of 1 asset found');
     expect(screen.queryByText('No assets are held by this account.')).toBeNull();
   });
 

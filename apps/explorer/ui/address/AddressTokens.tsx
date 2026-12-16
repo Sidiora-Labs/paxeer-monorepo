@@ -142,7 +142,7 @@ const AddressTokens = ({ shouldRender = true, isQueryEnabled = true, tokensCount
             isLoading={ erc20Query.isPlaceholderData }
             isError={ erc20Query.isError }
           />
-          { viewAllRow }
+          { Boolean(rows.items?.length) && viewAllRow }
         </TableCard>
       ),
     },
@@ -165,7 +165,7 @@ const AddressTokens = ({ shouldRender = true, isQueryEnabled = true, tokensCount
                 onTokenTypesChange={ onTokenTypesChange }
               />
             ) }
-          { viewAllRow }
+          { Boolean(nftItemsNum) && viewAllRow }
         </TableCard>
       ),
     },
@@ -175,7 +175,7 @@ const AddressTokens = ({ shouldRender = true, isQueryEnabled = true, tokensCount
     <>
       <TokenBalances/>
       { /* should stay before tabs to scroll up with pagination */ }
-      <Box ref={ scrollRef }></Box>
+      <Box mt={ 3 } ref={ scrollRef }></Box>
       <RoutedTabs
         tabs={ tabs }
         displayMode="entity"

@@ -41,6 +41,13 @@ describe('AddressTokens', () => {
       .toBe('Token balances');
   });
 
+  it('omits the view-all row and pagination footer when empty', async() => {
+    const { container } = render(<AddressTokens/>);
+    await waitFor(() => expect(container.textContent).toContain('There are no matching entries'));
+    expect(container.querySelector('[data-view-all]')).toBeNull();
+    expect(container.querySelector('[data-footer]')).toBeNull();
+  });
+
   it('closes the card with the view-all row', () => {
     const { container } = render(<AddressTokens tokensCount={ 312 }/>);
 

@@ -71,7 +71,7 @@ const TokenInstanceDetails = ({ data, token, scrollRef, isLoading }: Props) => {
 
           <SummaryItem label={ <span title="This token instance unique token ID">Token ID</span> }>
             <Box display="flex" alignItems="center" minW={ 0 } data-token-instance-id>
-              <Skeleton loading={ isLoading } overflow="hidden" display="inline-block" w="100%">
+              <Skeleton loading={ isLoading } overflow="hidden" display="inline-block" minW={ 0 }>
                 <HashStringShortenDynamic hash={ data.id }/>
               </Skeleton>
               <CopyToClipboard text={ data.id } isLoading={ isLoading }/>

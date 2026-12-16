@@ -137,7 +137,7 @@ const AddressTokenTransfers = ({ shouldRender = true, overloadCount, isQueryEnab
               addressHash={ hash }
               overloadCount={ overloadCount }
             />
-            { viewAllRow }
+            { Boolean(rows.items?.length) && viewAllRow }
           </TableCard>
           <Flex justifyContent="flex-end" mt={ 3 }>
             <AddressCsvExportLink

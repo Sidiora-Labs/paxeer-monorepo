@@ -63,6 +63,13 @@ describe('AddressInternalTxs', () => {
       .toContain('Download Page Data');
   });
 
+  it('omits the view-all row and pagination footer when empty', async() => {
+    const { container } = render(<AddressInternalTxs/>);
+    await waitFor(() => expect(container.textContent).toContain('There are no matching entries'));
+    expect(container.querySelector('[data-view-all]')).toBeNull();
+    expect(container.querySelector('[data-footer]')).toBeNull();
+  });
+
   it('closes the card with the view-all row and keeps the CSV export beneath it', () => {
     const { container } = render(<AddressInternalTxs internalTxsCount={ 13120 }/>);
 

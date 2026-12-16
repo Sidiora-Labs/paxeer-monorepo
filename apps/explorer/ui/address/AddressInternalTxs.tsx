@@ -131,7 +131,7 @@ const AddressInternalTxs = ({ shouldRender = true, isQueryEnabled = true, intern
       >
         { isError && <DataFetchAlert/> }
         { !isError && (rows.items?.length ? content : <EmptyState description="There are no internal transactions for this selection."/>) }
-        { viewAllRow }
+        { Boolean(rows.items?.length) && viewAllRow }
       </TableCard>
       <Flex justifyContent="flex-end" mt={ 3 }>
         <AddressCsvExportLink

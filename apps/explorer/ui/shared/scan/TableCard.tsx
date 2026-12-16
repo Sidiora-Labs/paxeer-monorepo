@@ -46,7 +46,7 @@ export default function TableCard({ summary, note, actions, pagination, pageSize
         title={ summary }
         note={ note }
         actions={ controls }
-        pagination={ pagination && <ScanPagination { ...pagination }/> }
+        pagination={ pagination?.isVisible && <ScanPagination { ...pagination }/> }
         showRows={ pageSize && <ScanShowRows label="Show:" suffix="Records" { ...pageSize }/> }
       >
         { children }

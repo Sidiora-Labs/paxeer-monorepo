@@ -21,13 +21,14 @@ export interface ScanTableCardProps {
 }
 
 export function formatScanTableCount({ kind, value, itemsName, shownValue }: ScanTableCount): string {
+  const name = value === 1 ? itemsName.replace(/ies$/, 'y').replace(/s$/, '') : itemsName;
   switch (kind) {
     case 'total':
-      return `A total of ${ value.toLocaleString() } ${ itemsName } found`;
+      return `A total of ${ value.toLocaleString() } ${ name } found`;
     case 'latest':
-      return `Latest ${ (shownValue ?? value).toLocaleString() } from a total of ${ value.toLocaleString() } ${ itemsName }`;
+      return `Latest ${ (shownValue ?? value).toLocaleString() } from a total of ${ value.toLocaleString() } ${ name }`;
     case 'more_than':
-      return `More than ${ value.toLocaleString() } ${ itemsName } found`;
+      return `More than ${ value.toLocaleString() } ${ name } found`;
   }
 }
 

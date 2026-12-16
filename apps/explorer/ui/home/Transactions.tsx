@@ -65,6 +65,7 @@ const Transactions = () => {
   return (
     <HomeTableSection
       title="Latest Transactions"
+      stackNoteOnMobile
       note={ <div ref={ setNoticeTarget }/> }
       href={{ pathname: '/txs', query: zetachainFeature.isEnabled ? { tab: 'evm' } : undefined }}
       actions={ isRpcData ? <FallbackRpcIcon/> : undefined }

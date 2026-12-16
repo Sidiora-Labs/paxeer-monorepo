@@ -72,6 +72,13 @@ describe('AddressTokenTransfers', () => {
       .toContain('Download Page Data');
   });
 
+  it('omits the view-all row and pagination footer when empty', async() => {
+    const { container } = render(<AddressTokenTransfers/>);
+    await waitFor(() => expect(container.textContent).toContain('There are no matching entries'));
+    expect(container.querySelector('[data-view-all]')).toBeNull();
+    expect(container.querySelector('[data-footer]')).toBeNull();
+  });
+
   it('closes the card with the view-all row and the CSV export beneath it', () => {
     const { container } = render(<AddressTokenTransfers transfersCount={ 420 }/>);
 

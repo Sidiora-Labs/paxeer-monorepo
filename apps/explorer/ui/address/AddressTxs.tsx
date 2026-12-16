@@ -134,7 +134,7 @@ const AddressTxs = ({ shouldRender = true, isQueryEnabled = true, txsCount }: Pr
             { !query.isError && (rows.items?.length ?
               <AddressTxsTable address={ hash } local={ localQuery } items={ rows.items }/> :
               <EmptyState description={ filterValue ? 'Try changing the direction filter.' : 'There are no transactions for this address.' }/>) }
-            { viewAllRow }
+            { Boolean(rows.items?.length) && viewAllRow }
           </TableCard>
           <Flex justifyContent="flex-end" mt={ 3 }>
             <AddressCsvExportLink
