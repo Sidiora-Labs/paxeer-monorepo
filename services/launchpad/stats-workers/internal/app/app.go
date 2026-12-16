@@ -399,10 +399,12 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 					if envelope.EventType != sub.EventType || broker.EventID != envelope.EventID || broker.WireSHA256 != delivery.Hash(message.Wire) {
 						return delivery.ErrIntegrity
 					}
-					if sub.Kind == "invalidation" {
-						return searchService.ConsumeInvalidation(ctx, message.Subject, message.Wire, message, d.Policy)
-					}
-					return statsSearchProjectionConsumer(sub.Kind, searchProjection)(ctx, message.Subject, message.Wire, message)
+					return consumer.RetryDelivery(ctx, name, message, func() error {
+						if sub.Kind == "invalidation" {
+							return searchService.ConsumeInvalidation(ctx, message.Subject, message.Wire, message, d.Policy)
+						}
+						return statsSearchProjectionConsumer(sub.Kind, searchProjection)(ctx, message.Subject, message.Wire, message)
+					})
 				})
 			}, waitConsumerJob, systemConsumerJobClock{})})
 		}

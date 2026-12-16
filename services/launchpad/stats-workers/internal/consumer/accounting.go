@@ -317,7 +317,9 @@ func (c *SourceVerifiedAccountingConsumer) Run(ctx context.Context, driver *nats
 			continue
 		}
 		bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
-		err = c.ConsumeBatch(bounded, messages)
+		err = RetryDelivery(bounded, "market accounting", messages[0], func() error {
+			return c.ConsumeBatch(bounded, messages)
+		})
 		cancel()
 		if err != nil {
 			return err
