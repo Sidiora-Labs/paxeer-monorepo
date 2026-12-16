@@ -65,7 +65,7 @@ const NetworkStatsHero = () => {
     <>
       { ((hasStatsService && counters.isError) || stats.isError) && <DataFetchAlert/> }
       { items.length > 0 && (
-        <Grid data-network-stats-hero templateColumns={{ base: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }} gap={ 4 } mb={ 8 }>
+        <Grid data-network-stats-hero templateColumns={{ base: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }} gap={ 3 } mb={ 3 }>
           { items.map((item) => <ScanStatCard key={ item.label } { ...item }/>) }
         </Grid>
       ) }

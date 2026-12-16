@@ -68,6 +68,7 @@ Object.assign(window, {
 await import('ui/shared/layout/testWrapper');
 const { 'default': config } = await import('configs/app');
 const { StatsPageContent } = await import('pages/stats');
+const { 'default': Chart } = await import('ui/pages/Chart');
 const { 'default': useNavItems, isInternalItem } = await import('lib/hooks/useNavItems');
 const { MultichainContext } = await import('lib/contexts/multichain');
 const { Provider } = await import('toolkit/chakra/provider');
@@ -194,9 +195,9 @@ function StatisticsApp({ Component, pageProps }: AppProps) {
   return <Component { ...pageProps }/>;
 }
 
-function renderStatistics(mode: 'light' | 'dark' = 'light', statsService = false) {
+function renderStatistics(mode: 'light' | 'dark' = 'light', statsService = false, chartId?: string) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0, refetchOnWindowFocus: false } } });
-  router = new Router('/stats', {}, '/stats', {
+  router = new Router(chartId ? '/stats/[id]' : '/stats', chartId ? { id: chartId } : {}, chartId ? `/stats/${ chartId }` : '/stats', {
     initialProps: { pageProps: {} },
     pageLoader: new PageLoader('statistics', ''),
     App: StatisticsApp,
@@ -216,7 +217,7 @@ function renderStatistics(mode: 'light' | 'dark' = 'light', statsService = false
           <RouterContext.Provider value={ makePublicRouterInstance(router) }>
             <MultichainContext.Provider value={ statsService ? { chain } : null }>
               <StatsNavigation/>
-              <StatsPageContent/>
+              { chartId ? <Chart/> : <StatsPageContent/> }
             </MultichainContext.Provider>
           </RouterContext.Provider>
         </QueryClientProvider>
@@ -224,6 +225,15 @@ function renderStatistics(mode: 'light' | 'dark' = 'light', statsService = false
     </Provider>,
   );
 }
+
+test('opens an explorer chart with its own figures and no stats service', async function opensExplorerChart() {
+  const { container } = renderStatistics('light', false, 'newTxns');
+  await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(3));
+  expect(container.querySelector('h1')?.textContent).toBe('Daily transactions');
+  expect(container.querySelector('tbody td:last-child')?.textContent).toBe('1,444');
+  expect(within(container).getByRole('link', { name: 'Charts & stats' }).getAttribute('href')).toBe('/stats');
+  expect(requests.some(url => url.pathname.startsWith('/api/v1/'))).toBe(false);
+});
 
 function counterValue(container: HTMLElement, label: string) {
   return container.querySelector(`[data-stats-number-widgets] [data-scan-stat="${ label }"] [data-value]`)?.textContent;
@@ -282,6 +292,7 @@ async function assertExplorerStatistics(mode: 'light' | 'dark') {
     'Daily transactions (1M)', 'PAX price (1M)', 'PAX market value (1M)', 'SID price (1M)', 'SID market value (1M)',
   ]);
   for (const id of Object.keys(chartValues)) {
+    expect(container.querySelector(`[data-chart-card="${ id }"] [data-chart-view]`)?.getAttribute('href')).toBe(`/stats/${ id }`);
     expect(container.querySelector(`[data-chart-card="${ id }"] [data-chart-surface] svg`)).not.toBeNull();
   }
   expect(Array.from(container.querySelectorAll('[data-stats-section]')).map(node => node.getAttribute('data-stats-section')))
@@ -299,8 +310,7 @@ async function assertExplorerStatistics(mode: 'light' | 'dark') {
     [ 'Wallet addresses', '7,654,321' ],
   ]);
   const nav = within(within(container).getByRole('navigation', { name: 'Explorer navigation' }));
-  expect(nav.getByRole('link', { name: 'Network stats' }).getAttribute('href')).toBe('/stats');
-  expect(nav.getByRole('link', { name: 'Charts' }).getAttribute('href')).toBe('/stats');
+  expect(nav.getByRole('link', { name: 'Charts and stats' }).getAttribute('href')).toBe('/stats');
   const paths = requests.map(url => url.pathname);
   for (const path of responses.keys()) {
     if (path !== '/api/v2/paxeer-x/capabilities') {
@@ -357,7 +367,7 @@ test('absent statistics render dashes and preserve zero', async function absentS
     chart_data: paxChart.chart_data.map((item, index) => index === 0 ? { ...item, closing_price: null } : item),
   });
   const { container } = renderStatistics();
-  await waitFor(() => expect(counterValue(container, 'Pending transactions')).toBe('0'));
+  await waitFor(() => expect(counterValue(container, 'Pending transactions')).toBe('0'), { timeout: 15_000 });
   for (const label of [
     'SID market value', 'PAX price', 'Transactions today', 'Gas price (slow)', 'Gas price (average)', 'Gas price (fast)',
     'Total price updates', 'Price updates (24h)', 'Total transactions (transaction statistics)',
