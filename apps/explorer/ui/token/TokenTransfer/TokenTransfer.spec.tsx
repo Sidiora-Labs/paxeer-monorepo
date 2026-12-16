@@ -57,7 +57,7 @@ const tokenQuery = (data: TokenInfo = tokenInfoERC20a) => ({
   isPlaceholderData: false,
 }) as unknown as UseQueryResult<TokenInfo, ResourceError<unknown>>;
 
-async function tokenTransferLiveUpdatesFollowDisplayPage() {
+test('tokenTransferLiveUpdatesFollowDisplayPage', { timeout: 120_000 }, async() => {
   routerState.pathname = '/token/[hash]';
   routerState.query = { hash: HASH };
   fetchMock.resetMocks();
@@ -114,9 +114,8 @@ async function tokenTransferLiveUpdatesFollowDisplayPage() {
   const view = render(tree({ isPlaceholderData: true }));
   const notices = (text: string) => {
     const matches = within(view.container).getAllByText(text);
-    expect(matches).toHaveLength(2);
+    expect(matches).toHaveLength(1);
     expect(matches.filter((notice) => notice.closest('[data-token-transfer-table]'))).toHaveLength(1);
-    expect(matches.filter((notice) => !notice.closest('[data-token-transfer-table]'))).toHaveLength(1);
   };
   const joined = async(name: string) => {
     await waitFor(() => {
@@ -148,8 +147,8 @@ async function tokenTransferLiveUpdatesFollowDisplayPage() {
       process.stdout.write(`${ name } duration: ${ Math.round(performance.now() - started) } ms\n`);
     }
   };
-  const page = (value: number) => {
-    expect(view.container.querySelector('[data-control="page"]')?.textContent).toBe(`Page ${ value }`);
+  const page = (value: number, total = 2) => {
+    expect(view.container.querySelector('[data-control="page"]')?.textContent).toBe(`Page ${ value } of ${ total }`);
     expect(serverPagination.page).toBe(1);
     expect(serverPagination.onNextPageClick).not.toHaveBeenCalled();
     expect(serverPagination.onPrevPageClick).not.toHaveBeenCalled();
@@ -175,7 +174,7 @@ async function tokenTransferLiveUpdatesFollowDisplayPage() {
     page(1);
     expect(view.container.querySelectorAll('[data-token-transfer-table] tbody tr')).toHaveLength(26);
     await send(2, 'send 2 transfers on first display page');
-    await waitFor(() => notices('2 more token transfers'), stepOptions('both notices count 2'));
+    await waitFor(() => notices('2 more token transfers'), stepOptions('notice count 2'));
 
     await next();
     expect(firstChannel.state).not.toBe('joined');
@@ -188,17 +187,17 @@ async function tokenTransferLiveUpdatesFollowDisplayPage() {
     expect(returnedChannel).not.toBe(firstChannel);
     notices('2 more token transfers');
     await send(3, 'send 3 transfers after previous page return');
-    await waitFor(() => notices('5 more token transfers'), stepOptions('both notices count 5'));
+    await waitFor(() => notices('5 more token transfers'), stepOptions('notice count 5'));
 
     await next();
     await send(7, 'send 7 transfers before row-selection reset', 2_000);
     await selectRows(50);
-    await waitFor(() => page(1), stepOptions('row-selection reset page return'));
+    await waitFor(() => page(1, 1), stepOptions('row-selection reset page return'));
     expect(await joined('row-selection reset subscription')).not.toBe(returnedChannel);
     notices('5 more token transfers');
     expect(view.container.querySelectorAll('[data-token-transfer-table] tbody tr')).toHaveLength(51);
     await send(1, 'send 1 transfer after row-selection reset');
-    await waitFor(() => notices('6 more token transfers'), stepOptions('both notices count 6'));
+    await waitFor(() => notices('6 more token transfers'), stepOptions('notice count 6'));
 
     view.rerender(tree({ isPlaceholderData: true }));
     disabled();
@@ -207,7 +206,7 @@ async function tokenTransferLiveUpdatesFollowDisplayPage() {
     await joined('placeholder recovery subscription');
     notices('6 more token transfers');
     await send(1, 'send 1 transfer after placeholder recovery');
-    await waitFor(() => notices('7 more token transfers'), stepOptions('both notices count 7'));
+    await waitFor(() => notices('7 more token transfers'), stepOptions('notice count 7'));
 
     view.rerender(tree({ isError: true }));
     disabled();
@@ -216,7 +215,7 @@ async function tokenTransferLiveUpdatesFollowDisplayPage() {
     await joined('error recovery subscription');
     notices('7 more token transfers');
     await send(1, 'send 1 transfer after error recovery');
-    await waitFor(() => notices('8 more token transfers'), stepOptions('both notices count 8'));
+    await waitFor(() => notices('8 more token transfers'), stepOptions('notice count 8'));
   } finally {
     view.unmount();
     if (scrollToDescriptor) {
@@ -227,9 +226,7 @@ async function tokenTransferLiveUpdatesFollowDisplayPage() {
     disabled();
     void socket.close();
   }
-}
-
-test(tokenTransferLiveUpdatesFollowDisplayPage.name, { timeout: 120_000 }, tokenTransferLiveUpdatesFollowDisplayPage);
+});
 
 describe('TokenTransfer', () => {
   beforeEach(() => {

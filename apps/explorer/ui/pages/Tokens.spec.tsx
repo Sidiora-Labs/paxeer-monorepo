@@ -41,16 +41,16 @@ describe('TokensPageContent', () => {
     }));
   });
 
-  it('omits day changes in both views without reported values', async function pageOmitsUnavailableChanges() {
+  it('omits day changes in the price cell without reported values', async function pageOmitsUnavailableChanges() {
     const { container } = await renderPage();
 
     expect(container.querySelector('[data-market-field="change"]')).toBeNull();
     expect(container.querySelector('[data-token-field="Change 24h"]')).toBeNull();
     expect(Array.from(container.querySelectorAll('thead th')).map((cell) => cell.textContent))
-      .toEqual([ '#', 'Token', 'Price', 'Market cap', 'Volume 24h', 'Holders' ]);
+      .toEqual([ '#', 'Token', 'Price', 'Volume (24 h)', 'Circulating Market Cap', 'Holders' ]);
   });
 
-  it('shows reported day changes and missing values in both views', async function pageShowsReportedChanges() {
+  it('shows reported day changes and missing values in the price cell', async function pageShowsReportedChanges() {
     const changedItems = [
       items[0],
       { ...items[1], price_change_percentage_24h: '2.5' },
@@ -66,13 +66,11 @@ describe('TokensPageContent', () => {
     const { container } = await renderPage();
 
     expect(Array.from(container.querySelectorAll('thead th')).map((cell) => cell.textContent))
-      .toEqual([ '#', 'Token', 'Price', 'Change 24h', 'Market cap', 'Volume 24h', 'Holders' ]);
+      .toEqual([ '#', 'Token', 'Price', 'Volume (24 h)', 'Circulating Market Cap', 'Holders' ]);
     expect(Array.from(container.querySelectorAll('[data-market-field="change"]')).map((cell) => cell.textContent))
-      .toEqual([ '—', '2.50%', '1.25%' ]);
-    expect(Array.from(container.querySelectorAll('[data-token-field="Change 24h"]')).map((row) => row.textContent))
-      .toEqual([ 'Change 24h—', 'Change 24h2.50%', 'Change 24h1.25%' ]);
-    expect(container.querySelectorAll('[data-token-change="up"]')).toHaveLength(2);
-    expect(container.querySelectorAll('[data-token-change="down"]')).toHaveLength(2);
+      .toEqual([ '2.50%', '1.25%' ]);
+    expect(container.querySelectorAll('[data-token-change="up"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-token-change="down"]')).toHaveLength(1);
   });
 
   it('heads the page with the tokens title', async() => {
@@ -111,8 +109,8 @@ describe('TokensPageContent', () => {
       '#',
       'Token',
       'Price',
-      'Market cap',
-      'Volume 24h',
+      'Volume (24 h)',
+      'Circulating Market Cap',
       'Holders',
     ]);
     expect(container.querySelector('[data-token-row] [data-token-price]')?.textContent).toBe('$2.0101');

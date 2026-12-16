@@ -77,17 +77,17 @@ describe('TokenPageTitle', () => {
   it('heads the page with its name and symbol under the TOKEN kind', () => {
     const { container } = renderTitle();
 
-    expect(container.querySelector('[data-entity-kind-label]')?.textContent).toBe('TOKEN');
-    expect(container.querySelector('h1')?.textContent).toBe('ARIANEE (ARIA)');
+    expect(container.querySelector('h1')?.textContent).toBe('Token');
+    expect(container.querySelector('[data-token-subject]')?.textContent).toBe('ARIANEE (ARIA)');
   });
 
-  function tokenHeadingShowsWholeLongNameAndSymbol() {
+  test('tokenHeadingShowsWholeLongNameAndSymbol', () => {
     const name = 'A'.repeat(40);
     const symbol = 'LONG';
 
     for (const isPlaceholderData of [ false, true ]) {
       const { container } = renderTitle(tokenQuery({ data: { ...tokenInfo, name, symbol }, isPlaceholderData }));
-      const heading = container.querySelector('h1') as HTMLElement;
+      const heading = container.querySelector('[data-token-subject]') as HTMLElement;
 
       expect(heading.textContent).toBe(`${ name } (${ symbol })`);
       if (!isPlaceholderData) {
@@ -98,11 +98,9 @@ describe('TokenPageTitle', () => {
         expect(style.textOverflow).not.toBe('ellipsis');
         expect(style.overflowWrap).toBe('anywhere');
       }
-      expect(getComputedStyle(container.querySelector('[data-entity-identifier]') as HTMLElement).flexWrap).toBe('nowrap');
+      expect(container.querySelector('button[aria-label="copy"]')).not.toBeNull();
     }
-  }
-
-  test(tokenHeadingShowsWholeLongNameAndSymbol.name, tokenHeadingShowsWholeLongNameAndSymbol);
+  });
 
   it('marks the token as verified when the contract info service answered for it', () => {
     const { container } = renderTitle();
@@ -146,12 +144,11 @@ describe('TokenPageTitle', () => {
     expect(container.querySelector('[data-token-implementation]')).toBeNull();
   });
 
-  it('keeps the project link, the API entry and the menu on the right of the chip row', () => {
+  it('keeps the API entry and the menu on the right of the chip row', () => {
     const { container } = renderTitle();
 
     const actions = container.querySelector('[data-token-actions]') as HTMLElement;
 
-    expect(actions.querySelector('[data-token-project]')).not.toBeNull();
     expect(actions.querySelector('[data-token-api-link]')).not.toBeNull();
     expect(container.querySelector('[data-token-chip-row]')?.contains(actions)).toBe(true);
   });

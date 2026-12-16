@@ -11,13 +11,11 @@ import { getTokenTypes, isFungibleTokenType, NFT_TOKEN_TYPE_IDS } from 'lib/toke
 import { tokenInfo, tokenInfoERC20a, tokenInfoERC20c } from 'mocks/tokens/tokenInfo';
 import TokensPage from 'ui/pages/Tokens';
 import { render as renderWithProviders } from 'ui/shared/layout/testWrapper';
-import { LIST_TABLE_STYLES } from 'ui/shared/Page/ListPage';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { fireEvent, screen, waitFor, within } from 'vitest/lib';
 
 import colors from '../../toolkit/theme/foundations/colors';
 import semanticTokens from '../../toolkit/theme/foundations/semanticTokens';
-import spacing from '../../toolkit/theme/foundations/spacing';
 import TokensListItem from './TokensListItem';
 import TokensTable from './TokensTable';
 import { TokenChangePercent, TOKEN_VALUE_PLACEHOLDER } from './TokensTableItem';
@@ -92,10 +90,10 @@ test('markets page shows reported columns and values', async function marketsPag
   const { container } = await renderTokensPage();
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Tokens');
   expect(Array.from(container.querySelectorAll('thead th')).map((cell) => cell.textContent)).toEqual([
-    '#', 'Token', 'Price', 'Market cap', 'Volume 24h', 'Holders',
+    '#', 'Token', 'Price', 'Volume (24 h)', 'Circulating Market Cap', 'Holders',
   ]);
   expect(container.querySelector('[data-list-page] table')).toBeTruthy();
-  expect(container.querySelector('[data-scan-table-card]')).toBeNull();
+  expect(container.querySelector('[data-scan-table-card]')).not.toBeNull();
   const rows = container.querySelectorAll('[data-token-row]');
   expect(rows[0].querySelector('[data-market-field="price"]')?.textContent).toBe('—');
   expect(rows[0].querySelector('[data-market-field="change"]')).toBeNull();
@@ -112,24 +110,24 @@ test('markets page shows reported columns and values', async function marketsPag
 test('category chips use the existing api filters', async function categoryChipsUseTheExistingApiFilters() {
   await renderTokensPage();
   const chips = within(screen.getByRole('group', { name: 'Token category' }));
-  expect(chips.getAllByRole('button').map((chip) => chip.textContent)).toEqual([ 'All', 'Fungible', 'NFT', 'Bridged' ]);
-  const fungible = chips.getByRole('button', { name: 'Fungible' });
+  expect(chips.getAllByRole('tab').map((chip) => chip.textContent)).toEqual([ 'All', 'Fungible', 'NFT', 'Bridged' ]);
+  const fungible = chips.getByRole('tab', { name: 'Fungible' });
   fireEvent.click(fungible);
   const fungibleTypes = Object.keys(getTokenTypes(false)).filter(isFungibleTokenType);
   await waitFor(() => expect(requestedUrls.some((url) => url.searchParams.get('type') === fungibleTypes.join(','))).toBe(true));
-  expect(fungible.getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(chips.getByRole('button', { name: 'NFT' }));
+  expect(fungible.getAttribute('aria-selected')).toBe('true');
+  fireEvent.click(chips.getByRole('tab', { name: 'NFT' }));
   await waitFor(() => expect(requestedUrls.some((url) => url.searchParams.get('type') === NFT_TOKEN_TYPE_IDS.join(','))).toBe(true));
-  expect(chips.getByRole('button', { name: 'NFT' }).getAttribute('aria-pressed')).toBe('true');
+  expect(chips.getByRole('tab', { name: 'NFT' }).getAttribute('aria-selected')).toBe('true');
   const beforeReset = requestedUrls.length;
-  fireEvent.click(chips.getByRole('button', { name: 'All' }));
+  fireEvent.click(chips.getByRole('tab', { name: 'All' }));
   await waitFor(() => expect(requestedUrls.slice(beforeReset).some((url) => url.pathname.endsWith('/tokens') && !url.searchParams.has('type'))).toBe(true));
-  expect(chips.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
+  expect(chips.getByRole('tab', { name: 'All' }).getAttribute('aria-selected')).toBe('true');
 }, 60_000);
 
 test('numeric sorts reach the existing api sort hooks', async function numericSortsReachTheExistingApiSortHooks() {
   const { container } = await renderTokensPage();
-  for (const [ label, field ] of [ [ 'Price', 'fiat_value' ], [ 'Market cap', 'circulating_market_cap' ], [ 'Holders', 'holders_count' ] ]) {
+  for (const [ label, field ] of [ [ 'Price', 'fiat_value' ], [ 'Circulating Market Cap', 'circulating_market_cap' ], [ 'Holders', 'holders_count' ] ]) {
     const header = within(container).getByRole('columnheader', { name: label });
     fireEvent.click(within(header).getByRole('button'));
     await waitFor(() => expect(requestedUrls.some((url) => url.searchParams.get('sort') === field && url.searchParams.get('order') === 'desc')).toBe(true));
@@ -137,7 +135,7 @@ test('numeric sorts reach the existing api sort hooks', async function numericSo
     await waitFor(() => expect(requestedUrls.some((url) => url.searchParams.get('sort') === field && url.searchParams.get('order') === 'asc')).toBe(true));
   }
   expect(within(container).queryByRole('columnheader', { name: 'Change 24h' })).toBeNull();
-  expect(within(container).getByRole('columnheader', { name: 'Volume 24h' }).querySelector('button')).toBeNull();
+  expect(within(container).getByRole('columnheader', { name: 'Volume (24 h)' }).querySelector('button')).toBeNull();
 }, 60_000);
 
 function atPath(source: unknown, path: string): unknown {
@@ -204,17 +202,10 @@ test('mobile markets keep the fields and missing value policy', function mobileM
 
 test('tables use dense rows and accessible hover copy', function tablesUseDenseRowsAndAccessibleHoverCopy() {
   const { container } = render(<TokensTable items={ [ tokenInfo ] } page={ 1 }/>);
-  expect(LIST_TABLE_STYLES['& thead, & thead tr']).toMatchObject({ height: 'var(--chakra-spacing-9)' });
-  expect(LIST_TABLE_STYLES['& tbody tr']).toMatchObject({ height: 'var(--chakra-spacing-11)', bg: 'canvas', _hover: { bg: 'raised' } });
-  expect(LIST_TABLE_STYLES['& td[data-is-numeric]']).toMatchObject({ textStyle: 'number', textAlign: 'right' });
-  expect(LIST_TABLE_STYLES['& th:first-of-type, & td:first-of-type']).toMatchObject({ position: 'sticky', left: 0 });
-  expect(LIST_TABLE_STYLES['& tr:hover button[aria-label=copy], & tr:focus-within button[aria-label=copy]']).toMatchObject({ opacity: 1 });
   expect(container.querySelectorAll('[data-token-row] td[data-is-numeric]')).toHaveLength(5);
   expect(container.querySelector('[data-token-row] button[aria-label="copy"]')).toBeTruthy();
   const styles = Array.from(document.styleSheets).flatMap((sheet) => Array.from(sheet.cssRules).map((rule) => rule.cssText)).join('\n');
-  expect(styles).toContain('height: var(--chakra-spacing-11)');
-  expect(spacing['9'].value).toBe('2.25rem');
-  expect(spacing['11'].value).toBe('2.75rem');
-  expect(styles).toContain('text-transform: uppercase');
-  expect(styles).toContain('var(--chakra-fonts-mono)');
+  expect(styles).toContain('height: 48px');
+  expect(styles).toContain('height: 46px');
+  expect(styles).toContain('position: sticky');
 });

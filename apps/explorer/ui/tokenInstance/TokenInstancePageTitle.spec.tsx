@@ -33,11 +33,11 @@ describe('TokenInstancePageTitle', () => {
   it('heads the page the way the token page does', () => {
     const { container } = renderTitle();
 
-    expect(container.querySelector('h1')?.textContent).toBe(tokenInstanceMock.base.metadata?.name);
-    expect(container.querySelector('[data-entity-kind-label]')?.textContent).toBe('TOKEN');
+    expect(container.querySelector('[data-token-subject]')?.textContent).toBe(tokenInstanceMock.base.metadata?.name);
+    expect(container.querySelector('h1')?.textContent).toBe('Token');
   });
 
-  function tokenInstanceHeadingShowsWholeLongNameAndSymbol() {
+  test('tokenInstanceHeadingShowsWholeLongNameAndSymbol', () => {
     const name = 'A'.repeat(40);
     const symbol = 'LONG';
     const title = `${ name } (${ symbol })`;
@@ -47,7 +47,7 @@ describe('TokenInstancePageTitle', () => {
         ...tokenInstanceMock.base,
         metadata: { ...tokenInstanceMock.base.metadata, name: title },
       }, { ...tokenInfoERC721a, name, symbol }, isLoading);
-      const heading = container.querySelector('h1') as HTMLElement;
+      const heading = container.querySelector('[data-token-subject]') as HTMLElement;
 
       expect(heading.textContent).toBe(title);
       if (!isLoading) {
@@ -58,22 +58,20 @@ describe('TokenInstancePageTitle', () => {
         expect(style.textOverflow).not.toBe('ellipsis');
         expect(style.overflowWrap).toBe('anywhere');
       }
-      expect(getComputedStyle(container.querySelector('[data-entity-identifier]') as HTMLElement).flexWrap).toBe('nowrap');
+      expect(container.querySelector('button[aria-label="copy"]')).not.toBeNull();
     }
-  }
-
-  test(tokenInstanceHeadingShowsWholeLongNameAndSymbol.name, tokenInstanceHeadingShowsWholeLongNameAndSymbol);
+  });
 
   it('carries the instance name beside the heading', () => {
     const { container } = renderTitle();
 
-    expect(container.querySelector('h1')?.textContent).toBe(tokenInstanceMock.base.metadata?.name);
+    expect(container.querySelector('[data-token-subject]')?.textContent).toBe(tokenInstanceMock.base.metadata?.name);
   });
 
   it('falls back to the token name and the id when the metadata carries no name', () => {
     const { container } = renderTitle({ ...tokenInstanceMock.base, metadata: null });
 
-    expect(container.querySelector('h1')?.textContent).toBe(`HyFi Athena #${ tokenInstanceMock.base.id }`);
+    expect(container.querySelector('[data-token-subject]')?.textContent).toBe(`HyFi Athena #${ tokenInstanceMock.base.id }`);
   });
 
   it('puts the standard chip and the collection link on the row beneath the title', () => {

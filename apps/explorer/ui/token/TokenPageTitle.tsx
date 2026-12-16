@@ -1,4 +1,4 @@
-import { Flex, useToken } from '@chakra-ui/react';
+import { Box, chakra, Flex, useToken } from '@chakra-ui/react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import React from 'react';
 
@@ -14,11 +14,14 @@ import type { ResourceError } from 'lib/api/resources';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import { getTokenTypeName } from 'lib/token/tokenTypes';
 import { Link } from 'toolkit/chakra/link';
+import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tag } from 'toolkit/chakra/tag';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import AddressAlerts from 'ui/address/details/AddressAlerts';
+import AddressQrCode from 'ui/address/details/AddressQrCode';
 import AccountActionsMenu from 'ui/shared/AccountActionsMenu/AccountActionsMenu';
 import AddressAddToWallet from 'ui/shared/address/AddressAddToWallet';
+import CopyToClipboard from 'ui/shared/CopyToClipboard';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import * as TokenEntity from 'ui/shared/entities/token/TokenEntity';
 import EntityTags from 'ui/shared/EntityTags/EntityTags';
@@ -26,10 +29,7 @@ import formatUserTags from 'ui/shared/EntityTags/formatUserTags';
 import sortEntityTags from 'ui/shared/EntityTags/sortEntityTags';
 import IconSvg from 'ui/shared/IconSvg';
 import NetworkExplorers from 'ui/shared/NetworkExplorers';
-import PageTitle from 'ui/shared/Page/PageTitle';
-import { ScanMethodChip } from 'ui/shared/scan';
-
-import TokenVerifiedInfo from './TokenVerifiedInfo';
+import { ChipsRow, ScanMethodChip, TitleRow } from 'ui/shared/scan';
 
 const PREDEFINED_TAG_PRIORITY = 100;
 
@@ -102,6 +102,7 @@ const TokenPageTitle = ({ tokenQuery, addressQuery, verifiedInfoQuery, hash }: P
   const apiEntry = apiDocsFeature.isEnabled ? (
     <Link
       href={ route({ pathname: '/api-docs' }, multichainContext) }
+      borderWidth="1px" borderColor="hairline" rounded="8px" px={ 2 } h="32px"
       data-token-api-link
       display="inline-flex"
       alignItems="center"
@@ -114,74 +115,64 @@ const TokenPageTitle = ({ tokenQuery, addressQuery, verifiedInfoQuery, hash }: P
     </Link>
   ) : null;
 
-  const chipRow = (
-    <Flex
-      data-token-chip-row
-      alignItems="center"
-      justifyContent="space-between"
-      w="100%"
-      minW={ 0 }
-      columnGap={ 3 }
-      rowGap={ 3 }
-      flexWrap="wrap"
-    >
-      <Flex alignItems="center" minW={ 0 } columnGap={ 2 } rowGap={ 2 } flexWrap="wrap" data-token-chips>
-        { standard && <ScanMethodChip method={ standard } isLoading={ tokenQuery.isPlaceholderData }/> }
-        { addressQuery.data?.is_verified && (
-          <ScanMethodChip
-            method={ implementation ? 'Source Code (Proxy)' : 'Source Code' }
-            isLoading={ addressQuery.isPlaceholderData }
-          />
-        ) }
-        { implementation && (
-          <Tag variant="outlined" borderRadius="base" label="Implementation" loading={ addressQuery.isPlaceholderData } data-token-implementation>
-            <AddressEntity
-              address={{ hash: implementation.address_hash, name: implementation.name ?? null }}
-              isLoading={ addressQuery.isPlaceholderData }
-              noIcon
-              noCopy
-              truncation="constant"
-            />
-          </Tag>
-        ) }
-        <EntityTags
-          isLoading={ isLoading || (config.features.addressMetadata.isEnabled && addressMetadataQuery.isPending) }
-          tags={ tags }
-          addressHash={ addressQuery.data?.hash }
-        />
-      </Flex>
-      <Flex alignItems="center" columnGap={ 2 } rowGap={ 2 } flexWrap="wrap" data-token-actions>
-        <TokenVerifiedInfo verifiedInfoQuery={ verifiedInfoQuery }/>
-        { apiEntry }
-        { !isLoading && tokenQuery.data && <AddressAddToWallet token={ tokenQuery.data } variant="button"/> }
-        <NetworkExplorers type="token" pathParam={ addressHash }/>
-        <AccountActionsMenu isLoading={ isLoading }/>
-      </Flex>
-    </Flex>
-  );
+  const identifier = tokenQuery.data?.filecoin_robust_address || hash;
 
   return (
     <>
-      <PageTitle
-        css={{
-          '& h1': { whiteSpace: 'normal', overflow: 'visible' },
-          '& [data-entity-identifier]': { flexWrap: 'nowrap' },
-        }}
-        kind="TOKEN"
-        title={ `${ tokenQuery.data?.name || 'Unnamed token' }${ tokenSymbolText }` }
-        identifier={ tokenQuery.data?.filecoin_robust_address || hash }
-        isLoading={ tokenQuery.isPlaceholderData }
-        beforeTitle={ tokenQuery.data ? (
-          <TokenEntity.Icon
-            token={ tokenQuery.data }
-            isLoading={ tokenQuery.isPlaceholderData }
-            variant="heading"
-            chain={ multichainContext?.chain }
-          />
-        ) : null }
-        contentAfter={ contentAfter }
-        tags={ chipRow }
+      <TitleRow
+        kind="Token"
+        icon={ tokenQuery.data && (
+          <TokenEntity.Icon token={ tokenQuery.data } isLoading={ tokenQuery.isPlaceholderData } variant="heading" chain={ multichainContext?.chain }/>
+        ) }
+        subject={ (
+          <Skeleton loading={ tokenQuery.isPlaceholderData } data-token-subject whiteSpace="normal" overflowWrap="anywhere" overflow="visible">
+            { tokenQuery.data?.name || 'Unnamed token' }<chakra.span color="text.muted">{ tokenSymbolText }</chakra.span>
+          </Skeleton>
+        ) }
+        actions={ (
+          <>
+            { contentAfter }
+            { identifier && <CopyToClipboard text={ identifier } isLoading={ tokenQuery.isPlaceholderData }/> }
+            { identifier && <AddressQrCode hash={ identifier } isLoading={ tokenQuery.isPlaceholderData }/> }
+          </>
+        ) }
       />
+      <Box my={ 4 } data-token-chip-row>
+        <ChipsRow actions={ (
+          <Flex alignItems="center" columnGap={ 2 } rowGap={ 2 } flexWrap="wrap" data-token-actions>
+            { apiEntry }
+            { !isLoading && tokenQuery.data && <AddressAddToWallet token={ tokenQuery.data } variant="button"/> }
+            <NetworkExplorers type="token" pathParam={ addressHash }/>
+            <AccountActionsMenu isLoading={ isLoading }/>
+          </Flex>
+        ) }>
+          <Flex alignItems="center" minW={ 0 } columnGap={ 2 } rowGap={ 2 } flexWrap="wrap" data-token-chips>
+            { standard && <ScanMethodChip method={ standard } isLoading={ tokenQuery.isPlaceholderData }/> }
+            { addressQuery.data?.is_verified && (
+              <ScanMethodChip
+                method={ implementation ? 'Source Code (Proxy)' : 'Source Code' }
+                isLoading={ addressQuery.isPlaceholderData }
+              />
+            ) }
+            { implementation && (
+              <Tag variant="outlined" borderRadius="base" label="Implementation" loading={ addressQuery.isPlaceholderData } data-token-implementation>
+                <AddressEntity
+                  address={{ hash: implementation.address_hash, name: implementation.name ?? null }}
+                  isLoading={ addressQuery.isPlaceholderData }
+                  noIcon
+                  noCopy
+                  truncation="constant"
+                />
+              </Tag>
+            ) }
+            <EntityTags
+              isLoading={ isLoading || (config.features.addressMetadata.isEnabled && addressMetadataQuery.isPending) }
+              tags={ tags }
+              addressHash={ addressQuery.data?.hash }
+            />
+          </Flex>
+        </ChipsRow>
+      </Box>
       { !addressMetadataQuery.isPending && (
         <AddressAlerts
           tags={ addressMetadataQuery.data?.addresses?.[hash.toLowerCase()]?.tags }

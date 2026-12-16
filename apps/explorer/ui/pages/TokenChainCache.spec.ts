@@ -26,7 +26,7 @@ import Token from './Token';
 
 const peer = await vi.hoisted(async function() {
   const { createServer } = await import('node:http');
-  const documents = new Map<string, unknown | (() => Promise<unknown>)>();
+  const documents = new Map<string, unknown>();
   const requests: Array<string> = [];
   const unexpected: Array<string> = [];
   const server = createServer(async(request, response) => {
@@ -141,7 +141,7 @@ function queryTree(...pages: Array<React.ReactElement>) {
 function expectSupply(container: HTMLElement, chain: ClusterChainConfig, supply: string) {
   expect(client.getQueryData<TokenInfo>(tokenKey(chain))?.total_supply).toBe(supply);
   const displayed = new BigNumber(supply).shiftedBy(-Number(tokenInfo.decimals)).dp(3).toFormat();
-  expect(container.querySelector(`[data-chain="${ chain.id }"] [data-token-card="TOKEN INFO"]`)?.textContent)
+  expect(container.querySelector(`[data-chain="${ chain.id }"] [data-token-details]`)?.textContent)
     .toContain(`${ displayed } ${ tokenInfo.symbol }`);
 }
 
@@ -284,18 +284,24 @@ describe('Token chain cache isolation', () => {
     await client.cancelQueries();
     await Promise.all(sockets.map(socket => socket.close()));
     client.clear();
-    peer.server.closeAllConnections();
+    // Leave pooled HTTP connections open until the fixture shuts down in afterAll.
     fetchMock.enableMocks();
     routerState.pathname = '/';
     routerState.query = {};
     expect(peer.unexpected).toEqual([]);
   });
-  test.each(tokenSupplyTranscript)(
-    tokenChainCacheKeyLiveUpdatesIsolateTwoChainsWithTheSameHash.name,
-    tokenChainCacheKeyLiveUpdatesIsolateTwoChainsWithTheSameHash,
-  );
-  test(tokenChainCacheKeyBuffersLatestSupplyUntilItsOwnHttpResponse.name, tokenChainCacheKeyBuffersLatestSupplyUntilItsOwnHttpResponse);
-  test(tokenChainCacheKeyDiscardsPendingSupplyWhenTheActiveChainChanges.name, tokenChainCacheKeyDiscardsPendingSupplyWhenTheActiveChainChanges);
+  test.each(tokenSupplyTranscript)('tokenChainCacheKeyLiveUpdatesIsolateTwoChainsWithTheSameHash', async(payload) => {
+    await tokenChainCacheKeyLiveUpdatesIsolateTwoChainsWithTheSameHash(payload);
+    expect(peer.unexpected).toEqual([]);
+  });
+  test('tokenChainCacheKeyBuffersLatestSupplyUntilItsOwnHttpResponse', async() => {
+    await tokenChainCacheKeyBuffersLatestSupplyUntilItsOwnHttpResponse();
+    expect(peer.unexpected).toEqual([]);
+  });
+  test('tokenChainCacheKeyDiscardsPendingSupplyWhenTheActiveChainChanges', async() => {
+    await tokenChainCacheKeyDiscardsPendingSupplyWhenTheActiveChainChanges();
+    expect(peer.unexpected).toEqual([]);
+  });
 });
 
 afterAll(async() => {

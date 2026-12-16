@@ -1,18 +1,13 @@
-import { Box } from '@chakra-ui/react';
 import React from 'react';
 
 import type { TokenInfo } from 'types/api/token';
 
-import useIsMobile from 'lib/hooks/useIsMobile';
 import useIsMounted from 'lib/hooks/useIsMounted';
 import AddressCsvExportLink from 'ui/address/AddressCsvExportLink';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
-import DataListDisplay from 'ui/shared/DataListDisplay';
-import Pagination from 'ui/shared/pagination/Pagination';
 import type { QueryWithPagesResult } from 'ui/shared/pagination/useQueryWithPages';
-import { formatScanTableCount, ScanShowRows, ScanTableCard, SCAN_ROWS_PER_PAGE } from 'ui/shared/scan';
+import { formatScanTableCount, EmptyState, TableCard, SCAN_ROWS_PER_PAGE } from 'ui/shared/scan';
 
-import TokenHoldersList from './TokenHoldersList';
 import TokenHoldersTable from './TokenHoldersTable';
 
 const DEFAULT_ROWS_TO_SHOW = 50;
@@ -26,7 +21,6 @@ type Props = {
 };
 
 const TokenHolders = ({ holdersQuery, token, shouldRender = true, holdersCount }: Props) => {
-  const isMobile = useIsMobile();
   const isMounted = useIsMounted();
   const [ rowsToShow, setRowsToShow ] = React.useState(DEFAULT_ROWS_TO_SHOW);
   const [ localPage, setLocalPage ] = React.useState<{
@@ -88,23 +82,13 @@ const TokenHolders = ({ holdersQuery, token, shouldRender = true, holdersCount }
   const items = holdersQuery.data?.items.slice(localIndex * rowsToShow, (localIndex + 1) * rowsToShow);
 
   const content = items && token ? (
-    <>
-      <Box display={{ base: 'none', lg: 'block' }}>
-        <TokenHoldersTable
-          data={ items }
-          token={ token }
-          top={ 0 }
-          isLoading={ holdersQuery.isPlaceholderData }
-        />
-      </Box>
-      <Box display={{ base: 'block', lg: 'none' }}>
-        <TokenHoldersList
-          data={ items }
-          token={ token }
-          isLoading={ holdersQuery.isPlaceholderData }
-        />
-      </Box>
-    </>
+    <TokenHoldersTable
+      startRank={ (serverPagination.page - 1) * DEFAULT_ROWS_TO_SHOW + localIndex * rowsToShow + 1 }
+      data={ items }
+      token={ token }
+      top={ 0 }
+      isLoading={ holdersQuery.isPlaceholderData }
+    />
   ) : null;
 
   const itemsNum = items?.length ?? 0;
@@ -113,7 +97,7 @@ const TokenHolders = ({ holdersQuery, token, shouldRender = true, holdersCount }
       { kind: 'latest' as const, value: holdersCount, itemsName: 'holders', shownValue: itemsNum } :
       { kind: 'total' as const, value: holdersCount, itemsName: 'holders' });
 
-  const actions = !isMobile && token ? (
+  const actions = token ? (
     <AddressCsvExportLink
       address={ token.address_hash }
       label="Download Page Data"
@@ -123,29 +107,19 @@ const TokenHolders = ({ holdersQuery, token, shouldRender = true, holdersCount }
   ) : null;
 
   return (
-    <ScanTableCard
-      title={ title }
+    <TableCard
+      summary={ title }
       actions={ actions }
-      pagination={ pagination.isVisible ? <Pagination { ...pagination }/> : null }
-      showRows={ (
-        <ScanShowRows
-          value={ rowsToShow }
-          onValueChange={ handleRowsChange }
-          options={ ROWS_PER_PAGE }
-          label="Show"
-          suffix="Records"
-          isLoading={ holdersQuery.pagination.isLoading }
-        />
-      ) }
+      pagination={{ ...pagination, pageCount: holdersCount ? Math.ceil(holdersCount / rowsToShow) : undefined }}
+      pageSize={{
+        value: rowsToShow,
+        onValueChange: handleRowsChange,
+        options: ROWS_PER_PAGE,
+        isLoading: holdersQuery.pagination.isLoading,
+      }}
     >
-      <DataListDisplay
-        isError={ holdersQuery.isError }
-        itemsNum={ itemsNum }
-        emptyText="There are no holders for this token."
-      >
-        { content }
-      </DataListDisplay>
-    </ScanTableCard>
+      { itemsNum ? content : <EmptyState description="There are no holders for this token."/> }
+    </TableCard>
   );
 };
 

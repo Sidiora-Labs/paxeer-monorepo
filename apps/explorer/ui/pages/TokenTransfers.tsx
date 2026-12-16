@@ -1,3 +1,4 @@
+import { Box } from '@chakra-ui/react';
 import React from 'react';
 
 import type { TabItemRegular } from 'toolkit/components/AdaptiveTabs/types';
@@ -5,7 +6,8 @@ import type { TabItemRegular } from 'toolkit/components/AdaptiveTabs/types';
 import config from 'configs/app';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
 import TokenTransfersCrossChain from 'ui/crossChain/transfers/TokenTransfersCrossChain';
-import PageTitle from 'ui/shared/Page/PageTitle';
+import TextAd from 'ui/shared/ad/TextAd';
+import { Footnote, TableCard, TitleRow } from 'ui/shared/scan';
 import TokenTransfersLocal from 'ui/tokenTransfers/TokenTransfersLocal';
 
 const TokenTransfers = () => {
@@ -19,17 +21,18 @@ const TokenTransfers = () => {
     config.features.crossChainTxs.isEnabled && {
       id: 'cross_chain',
       title: 'Cross-chain transfers',
-      component: <TokenTransfersCrossChain/>,
+      component: <TableCard summary="Cross-chain transfers"><Box p={ 4 }><TokenTransfersCrossChain/></Box></TableCard>,
     },
   ].filter(Boolean);
 
   return (
     <>
-      <PageTitle
-        title="Token transfers"
-        withTextAd
-      />
-      <RoutedTabs tabs={ tabs }/>
+      <TitleRow kind="Token transfers"/>
+      <Box mt={ 8 } css={{ '& [role=tabpanel]': { pt: 3 } }}>
+        <RoutedTabs tabs={ tabs } displayMode="entity"/>
+      </Box>
+      <Box mt={ 4 }><Footnote>Token transfers record the movement of tokens between addresses.</Footnote></Box>
+      <TextAd mt={ 4 }/>
     </>
   );
 };

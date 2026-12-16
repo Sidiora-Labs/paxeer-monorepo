@@ -5,7 +5,6 @@ import type { TokensSortingField, TokensSortingValue } from 'types/api/tokens';
 import type { AggregatedTokenInfo } from 'types/client/multichainAggregator';
 
 import { TableBody, TableColumnHeader, TableColumnHeaderSortable, TableHeader, TableRoot, TableRow } from 'toolkit/chakra/table';
-import { LIST_TABLE_STYLES } from 'ui/shared/Page/ListPage';
 import { default as getNextSortValueShared } from 'ui/shared/sort/getNextSortValue';
 import { ResponsiveTableRegion } from 'ui/token/ResponsiveTableRegion';
 
@@ -21,7 +20,8 @@ const SORT_SEQUENCE: Record<TokensSortingField, Array<TokensSortingValue>> = {
 const getNextSortValue = (getNextSortValueShared<TokensSortingField, TokensSortingValue>).bind(undefined, SORT_SEQUENCE);
 
 type Props = {
-  items: Array<TokenInfo> | Array<AggregatedTokenInfo>;
+  items: Array<TokenInfo | AggregatedTokenInfo>;
+  offset?: number;
   page: number;
   sorting?: TokensSortingValue;
   setSorting?: (value: TokensSortingValue) => void;
@@ -29,7 +29,7 @@ type Props = {
   coinPrice?: string | null;
 };
 
-const TokensTable = ({ items, page, isLoading, sorting, setSorting }: Props) => {
+const TokensTable = ({ items, offset = 0, page, isLoading, sorting, setSorting }: Props) => {
 
   const hasSorting = setSorting && sorting;
   const showChange = !isLoading && hasTokenChanges(items);
@@ -43,16 +43,16 @@ const TokensTable = ({ items, page, isLoading, sorting, setSorting }: Props) => 
   }, [ sorting, setSorting, hasSorting ]);
 
   return (
-    <ResponsiveTableRegion label="Token markets" minWidth="100%">
-      <TableRoot variant="scan" css={ LIST_TABLE_STYLES } tableLayout="fixed" w="100%" data-tokens-table>
+    <ResponsiveTableRegion label="Token markets" minWidth="980px">
+      <TableRoot variant="scan" tableLayout="fixed" w="100%" data-tokens-table>
         <TableHeader>
           <TableRow>
             <TableColumnHeader w="14" isNumeric>#</TableColumnHeader>
-            <TableColumnHeader w={ showChange ? '26%' : '30%' }>Token</TableColumnHeader>
+            <TableColumnHeader w="30%">Token</TableColumnHeader>
             { hasSorting ? (
               <TableColumnHeaderSortable
                 isNumeric
-                w={ showChange ? '14%' : '17%' }
+                w="17%"
                 sortField="fiat_value"
                 sortValue={ sorting }
                 onSortToggle={ sort }
@@ -61,28 +61,27 @@ const TokensTable = ({ items, page, isLoading, sorting, setSorting }: Props) => 
                 Price
               </TableColumnHeaderSortable>
             ) : (
-              <TableColumnHeader isNumeric w={ showChange ? '14%' : '17%' }>
+              <TableColumnHeader isNumeric w="17%">
                 Price
               </TableColumnHeader>
             ) }
-            { showChange && <TableColumnHeader isNumeric w="12%">Change 24h</TableColumnHeader> }
+            <TableColumnHeader isNumeric w="16%">Volume (24 h)</TableColumnHeader>
             { hasSorting ? (
               <TableColumnHeaderSortable
                 isNumeric
-                w={ showChange ? '15%' : '18%' }
+                w="22%"
                 sortField="circulating_market_cap"
                 sortValue={ sorting }
                 onSortToggle={ sort }
                 indicatorPosition="right"
               >
-                Market cap
+                Circulating Market Cap
               </TableColumnHeaderSortable>
             ) : (
-              <TableColumnHeader isNumeric w={ showChange ? '15%' : '18%' }>
-                Market cap
+              <TableColumnHeader isNumeric w="22%">
+                Circulating Market Cap
               </TableColumnHeader>
             ) }
-            <TableColumnHeader isNumeric w={ showChange ? '14%' : '17%' }>Volume 24h</TableColumnHeader>
             { hasSorting ? (
               <TableColumnHeaderSortable
                 isNumeric
@@ -108,7 +107,7 @@ const TokensTable = ({ items, page, isLoading, sorting, setSorting }: Props) => 
               <TokensTableItem
                 key={ item.address_hash + (isLoading ? index : '') + (chainIds ? chainIds : '') }
                 token={ item }
-                index={ index }
+                index={ index + offset }
                 page={ page }
                 isLoading={ isLoading }
                 showChange={ showChange }

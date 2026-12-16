@@ -8,8 +8,6 @@ import { Link } from 'toolkit/chakra/link';
 import * as DetailedInfo from 'ui/shared/DetailedInfo/DetailedInfo';
 import { ScanKeyValue } from 'ui/shared/scan';
 
-import TokenDetails from './TokenDetails';
-
 interface Props {
   tokenQuery: UseQueryResult<TokenInfo, ResourceError<unknown>>;
   verifiedInfoQuery: UseQueryResult<TokenVerifiedInfo, ResourceError<unknown>>;
@@ -17,7 +15,11 @@ interface Props {
 
 const TokenMetadata = ({ tokenQuery, verifiedInfoQuery }: Props) => (
   <>
-    <TokenDetails tokenQuery={ tokenQuery }/>
+    <DetailedInfo.Group label="Token info">
+      <ScanKeyValue label="Name">{ tokenQuery.data?.name || 'Unnamed token' }</ScanKeyValue>
+      <ScanKeyValue label="Symbol">{ tokenQuery.data?.symbol || '—' }</ScanKeyValue>
+      <ScanKeyValue label="Contract">{ tokenQuery.data?.address_hash }</ScanKeyValue>
+    </DetailedInfo.Group>
     { verifiedInfoQuery.data && (
       <DetailedInfo.Group label="VERIFIED INFO">
         <ScanKeyValue label="Project">{ verifiedInfoQuery.data.projectName }</ScanKeyValue>

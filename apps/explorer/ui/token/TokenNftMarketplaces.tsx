@@ -9,7 +9,7 @@ import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import AppActionButton from 'ui/shared/AppActionButton/AppActionButton';
-import * as DetailedInfo from 'ui/shared/DetailedInfo/DetailedInfo';
+import { SummaryItem } from 'ui/shared/scan';
 import TextSeparator from 'ui/shared/TextSeparator';
 
 interface Props {
@@ -50,42 +50,32 @@ const TokenNftMarketplaces = ({ hash, id, isLoading, appActionData, source }: Pr
   }
 
   return (
-    <>
-      <DetailedInfo.ItemLabel
-        hint="Marketplaces trading this NFT"
-        isLoading={ isLoading }
-      >
-        Marketplaces
-      </DetailedInfo.ItemLabel>
-      <DetailedInfo.ItemValue
-        py={ appActionData ? '0.25' : '1.5' }
-      >
-        <Skeleton loading={ isLoading } display="flex" flexWrap="wrap" alignItems="center">
-          <HStack gap={ 3 }>
-            { items.map((item) => {
-              return (
-                <Tooltip content={ `View on ${ item.name }` } key={ item.name }>
-                  <Link href={ item.href } external noIcon>
-                    <Image
-                      src={ item.logo_url }
-                      alt={ `${ item.name } marketplace logo` }
-                      boxSize={ 5 }
-                      borderRadius="full"
-                    />
-                  </Link>
-                </Tooltip>
-              );
-            }) }
-          </HStack>
-          { appActionData && (
-            <>
-              <TextSeparator/>
-              <AppActionButton data={ appActionData } height={ 'var(--chakra-spacing-7\\.5)' } source={ source }/>
-            </>
-          ) }
-        </Skeleton>
-      </DetailedInfo.ItemValue>
-    </>
+    <SummaryItem label={ <span title="Marketplaces trading this NFT">Marketplaces</span> }>
+      <Skeleton loading={ isLoading } display="flex" flexWrap="wrap" alignItems="center">
+        <HStack gap={ 3 }>
+          { items.map((item) => {
+            return (
+              <Tooltip content={ `View on ${ item.name }` } key={ item.name }>
+                <Link href={ item.href } external noIcon>
+                  <Image
+                    src={ item.logo_url }
+                    alt={ `${ item.name } marketplace logo` }
+                    boxSize={ 5 }
+                    borderRadius="full"
+                  />
+                </Link>
+              </Tooltip>
+            );
+          }) }
+        </HStack>
+        { appActionData && (
+          <>
+            <TextSeparator/>
+            <AppActionButton data={ appActionData } height={ 'var(--chakra-spacing-7\\.5)' } source={ source }/>
+          </>
+        ) }
+      </Skeleton>
+    </SummaryItem>
   );
 };
 

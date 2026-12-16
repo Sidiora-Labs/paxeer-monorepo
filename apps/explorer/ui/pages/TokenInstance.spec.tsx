@@ -71,8 +71,8 @@ describe('TokenInstanceContent', () => {
   it('heads the page the way the token page does', async() => {
     const { container } = render(<TokenInstanceContent/>);
 
-    await waitFor(() => expect(container.querySelector('h1')?.textContent).toBe(tokenInstanceMock.base.metadata?.name));
-    expect(container.querySelector('[data-entity-kind-label]')?.textContent).toBe('TOKEN');
+    await waitFor(() => expect(container.querySelector('[data-token-subject]')?.textContent).toBe(tokenInstanceMock.base.metadata?.name));
+    expect(container.querySelector('h1')?.textContent).toBe('Token');
   });
 
   it('puts the instance cards above the tab strip once the instance answered', async() => {
@@ -82,7 +82,7 @@ describe('TokenInstanceContent', () => {
       const details = container.querySelector('[data-token-instance-details]') as HTMLElement;
 
       expect(details).not.toBeNull();
-      expect(details.querySelectorAll('[data-token-card]').length).toBe(4);
+      expect(details.querySelectorAll('h2').length).toBe(4);
     });
 
     const details = container.querySelector('[data-token-instance-details]') as HTMLElement;

@@ -6,31 +6,36 @@ import type { TokenHolder, TokenInfo } from 'types/api/token';
 import { hasTokenIds, isConfidentialTokenType } from 'lib/token/tokenTypes';
 import { TableCell, TableRow } from 'toolkit/chakra/table';
 import { TruncatedText } from 'toolkit/components/truncation/TruncatedText';
-import AddressEntity from 'ui/shared/entities/address/AddressEntity';
+import { AddressCell } from 'ui/shared/scan';
 import Utilization from 'ui/shared/Utilization/Utilization';
 import AssetValue from 'ui/shared/value/AssetValue';
 import ConfidentialValue from 'ui/shared/value/ConfidentialValue';
+import { TokenFiatValue } from 'ui/tokens/TokensTableItem';
 
 type Props = {
   holder: TokenHolder;
+  rank?: number;
   token: TokenInfo;
   isLoading?: boolean;
 };
 
-const TokenTransferTableItem = ({ holder, token, isLoading }: Props) => {
+const TokenHoldersTableItem = ({ holder, token, rank, isLoading }: Props) => {
+  const decimals = Number(token.decimals);
+  const value = token.exchange_rate && token.decimals && Number.isSafeInteger(decimals) && decimals >= 0 && !isConfidentialTokenType(token.type) ?
+    BigNumber(holder.value).shiftedBy(-decimals).times(token.exchange_rate) : undefined;
+
   return (
     <TableRow data-token-holders-row>
+      <TableCell>{ !isLoading && rank }</TableCell>
       <TableCell verticalAlign="middle">
-        <AddressEntity
+        <AddressCell
           address={ holder.address }
           isLoading={ isLoading }
-          flexGrow={ 1 }
-          fontWeight="bold"
         />
       </TableCell>
-      { (hasTokenIds(token.type)) && 'token_id' in holder && (
+      { hasTokenIds(token.type) && (
         <TableCell verticalAlign="middle">
-          <TruncatedText text={ holder.token_id } loading={ isLoading } w="100%"/>
+          { 'token_id' in holder ? <TruncatedText text={ holder.token_id } loading={ isLoading } w="100%"/> : '—' }
         </TableCell>
       ) }
       <TableCell verticalAlign="middle" isNumeric>
@@ -54,8 +59,11 @@ const TokenTransferTableItem = ({ holder, token, isLoading }: Props) => {
           />
         </TableCell>
       ) }
+      <TableCell isNumeric>
+        <TokenFiatValue value={ value?.isFinite() ? value : undefined } isLoading={ isLoading }/>
+      </TableCell>
     </TableRow>
   );
 };
 
-export default React.memo(TokenTransferTableItem);
+export default React.memo(TokenHoldersTableItem);
