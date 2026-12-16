@@ -2,7 +2,7 @@ import { FC, useContext, useMemo } from "react";
 import { useLocalStorage } from "@paxeer-network/hooks";
 import { Box, cn, Flex, Text } from "@paxeer-network/ui";
 import { getPrecisionByNumber } from "@paxeer-network/utils";
-import { CellBar } from "../../base/orderBook/cellBar";
+import { CellBar, CellBarDirection } from "../../base/orderBook/cellBar";
 import {
   ORDERBOOK_MOBILE_COIN_TYPE_KEY,
   OrderBookContext,
@@ -27,8 +27,7 @@ export const OrderBookCell: FC<OrderBookCellProps> = (props) => {
 
   const width = (accumulated / count) * 100;
 
-  const { cellHeight, onItemClick, depth, symbolInfo } =
-    useContext(OrderBookContext);
+  const { onItemClick, depth, symbolInfo } = useContext(OrderBookContext);
 
   const { base_dp, quote_dp, base, quote } = symbolInfo;
 
@@ -71,9 +70,8 @@ export const OrderBookCell: FC<OrderBookCellProps> = (props) => {
   return (
     <Box
       className={cn(
-        "oui-relative oui-w-full oui-cursor-pointer oui-overflow-auto oui-text-2xs oui-tabular-nums",
+        "oui-relative oui-h-row-book oui-w-full oui-cursor-pointer oui-overflow-hidden oui-text-2xs oui-font-normal oui-tabular-nums",
       )}
-      style={{ height: `${cellHeight}px` }}
       onClick={() => {
         if (Number.isNaN(price) || Number.isNaN(quantity)) {
           return;
@@ -81,7 +79,18 @@ export const OrderBookCell: FC<OrderBookCellProps> = (props) => {
         onItemClick?.([price, quantity]);
       }}
     >
-      <Flex itemAlign="center" justify={"between"}>
+      {/* Bids read amount then price towards the centre; asks price then
+          amount away from it. */}
+      <Flex
+        itemAlign="center"
+        justify={"between"}
+        className={cn(
+          "oui-relative oui-z-10 oui-h-full oui-gap-2",
+          type === OrderBookCellType.BID
+            ? "oui-flex-row-reverse oui-pe-1"
+            : "oui-ps-1",
+        )}
+      >
         <Text.numeral
           color={type === OrderBookCellType.BID ? "buy" : "sell"}
           dp={dp}
@@ -93,10 +102,15 @@ export const OrderBookCell: FC<OrderBookCellProps> = (props) => {
       {Number.isNaN(width) ? null : (
         <CellBar
           width={width}
+          direction={
+            type === OrderBookCellType.ASK
+              ? CellBarDirection.LEFT_TO_RIGHT
+              : CellBarDirection.RIGHT_TO_LEFT
+          }
           className={cn(
             type === OrderBookCellType.ASK
-              ? "oui-bg-trade-loss/20"
-              : "oui-bg-trade-profit/20",
+              ? "oui-bg-trade-loss/[0.12]"
+              : "oui-bg-trade-profit/[0.12]",
           )}
         />
       )}

@@ -137,13 +137,13 @@ export const QuantityInput: FC<QuantityInputProps> = (props) => {
 
   const prefix = (
     <Box>
-      <Box className="oui-absolute oui-top-0">
-        <Text size="2xs" intensity={36}>
+      <Box className="oui-absolute oui-top-2">
+        <Text size="xs" intensity={54}>
           {label || t("common.quantity")}
         </Text>
       </Box>
       {loading && (
-        <Box className="oui-absolute oui-bottom-1">
+        <Box className="oui-absolute oui-bottom-2">
           <Spinner size="sm" />
         </Box>
       )}
@@ -179,7 +179,7 @@ export const QuantityInput: FC<QuantityInputProps> = (props) => {
           style: { width },
           align: dir === "rtl" ? "start" : "end",
           sideOffset: 5,
-          className: "oui-border oui-border-line-6",
+          className: "",
         }}
       />
     </div>
@@ -198,7 +198,7 @@ export const QuantityInput: FC<QuantityInputProps> = (props) => {
           )}
         ></Box>
         <Text
-          size="2xs"
+          size="xs"
           className={cn(
             status === "error" && "oui-text-danger-light",
             status === "warning" && "oui-text-warning-light",
@@ -238,8 +238,8 @@ export const QuantityInput: FC<QuantityInputProps> = (props) => {
         classNames={{
           ...classNames,
           root: cn(
-            "oui-relative oui-h-[54px] oui-px-3",
-            "oui-rounded-lg",
+            "oui-relative oui-h-control-xl xl:oui-h-control-lg oui-px-4",
+            "oui-rounded",
             status === "error" &&
               "oui-outline-danger-light focus-within:oui-outline-danger-light",
             status === "warning" &&
@@ -247,7 +247,7 @@ export const QuantityInput: FC<QuantityInputProps> = (props) => {
             props.readOnly && "focus-within:oui-outline-0",
             classNames?.root,
           ),
-          input: cn("oui-absolute oui-bottom-0", classNames?.input),
+          input: cn("oui-absolute oui-bottom-1 oui-h-6", classNames?.input),
         }}
       />
       {hintMessage && message}

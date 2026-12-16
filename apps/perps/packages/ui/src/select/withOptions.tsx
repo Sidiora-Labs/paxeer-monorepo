@@ -41,12 +41,13 @@ export const defaultOptionRenderer = (
     >
       {option.label}
       {currentValue == option.value && (
+        // The selected row's check is drawn by the item itself.
         <Box
           width={4}
           height={4}
           gradient="brand"
           r="full"
-          className="oui-absolute oui-end-2 oui-top-1/2 -oui-translate-y-1/2"
+          className="oui-hidden"
         />
       )}
     </SelectItem>

@@ -80,7 +80,7 @@ export const FundingFeeButton: FC<FundingFeeButtonProps> = ({
           onOpenChange={setFalse}
           title={t("funding.fundingFee")}
           classNames={{
-            content: "lg:oui-max-w-[640px]",
+            content: "lg:oui-max-w-2xl",
             body: "oui-max-h-[80vh] oui-bg-base-8 lg:oui-py-0",
           }}
         >

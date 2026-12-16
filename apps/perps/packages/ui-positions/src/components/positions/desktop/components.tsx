@@ -60,7 +60,7 @@ export const TPSLEditIcon = () => {
     <EditIcon
       onClick={onEdit}
       opacity={1}
-      className="oui-cursor-pointer oui-text-base-contrast-54"
+      className="oui-cursor-pointer oui-text-base-contrast-54 hover:oui-text-base-contrast-80"
       size={16}
     />
     // </PositionTPSLPopover>
@@ -86,7 +86,7 @@ export const AddIcon = (props: { positionType: PositionType }) => {
   return (
     <Text
       className={cn(
-        "oui-cursor-pointer oui-text-base-contrast",
+        "oui-cursor-pointer oui-text-xs oui-font-semibold oui-text-base-contrast hover:oui-text-base-contrast-80",
         isMobile && "oui-text-base-contrast-80",
       )}
       onClick={onAdd}
@@ -121,9 +121,9 @@ export const LeverageBadge = (props: LeverageBadgeProps) => {
     <div className="oui-flex oui-items-center oui-gap-1">
       <div
         className={cn(
-          "oui-flex oui-h-[18px] oui-items-center",
-          "oui-rounded oui-bg-line-6 oui-px-2",
-          "oui-text-2xs oui-font-semibold oui-text-base-contrast-36",
+          "oui-flex oui-h-5 oui-items-center",
+          "oui-rounded-sm oui-bg-line-6 oui-px-1.5",
+          "oui-text-xs oui-font-semibold oui-text-base-contrast-54",
         )}
       >
         <Text>
@@ -136,9 +136,9 @@ export const LeverageBadge = (props: LeverageBadgeProps) => {
       </div>
       <div
         className={cn(
-          "oui-flex oui-h-[18px] oui-items-center oui-gap-1",
-          "oui-rounded oui-bg-line-6 oui-px-2",
-          "oui-text-2xs oui-font-semibold oui-text-base-contrast-36",
+          "oui-flex oui-h-5 oui-items-center oui-gap-1",
+          "oui-rounded-sm oui-bg-line-6 oui-px-1.5",
+          "oui-text-xs oui-font-semibold oui-text-base-contrast-54",
           "oui-cursor-pointer",
         )}
         onClick={showModal}
@@ -146,13 +146,13 @@ export const LeverageBadge = (props: LeverageBadgeProps) => {
         {leverage === undefined ? (
           <LeverageDisplay symbol={symbol} marginMode={marginMode} />
         ) : (
-          <Text.numeral dp={0} rm={Decimal.ROUND_DOWN} size="2xs" unit="X">
+          <Text.numeral dp={0} rm={Decimal.ROUND_DOWN} size="xs" unit="X">
             {leverage}
           </Text.numeral>
         )}
         <ChevronRightIcon
           size={12}
-          className="oui-text-base-contrast-36"
+          className="oui-text-base-contrast-54"
           opacity={1}
         />
       </div>
@@ -173,9 +173,9 @@ export const LeverageDisplay = ({
   return (
     <>
       {leverage === undefined ? (
-        <Text size="2xs">--</Text>
+        <Text size="xs">--</Text>
       ) : (
-        <Text.numeral dp={0} rm={Decimal.ROUND_DOWN} size="2xs" unit="X">
+        <Text.numeral dp={0} rm={Decimal.ROUND_DOWN} size="xs" unit="X">
           {leverage}
         </Text.numeral>
       )}

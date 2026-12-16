@@ -38,9 +38,7 @@ export function AdditionalConfigButton(props: AdditionalInfoProps) {
       <PopoverContent
         side={"top"}
         align={"end"}
-        className={
-          "oui-orderEntry-additionalInfo-popover-content oui-w-[230px]"
-        }
+        className={"oui-orderEntry-additionalInfo-popover-content oui-w-60"}
       >
         <AdditionalInfo {...props} />
       </PopoverContent>

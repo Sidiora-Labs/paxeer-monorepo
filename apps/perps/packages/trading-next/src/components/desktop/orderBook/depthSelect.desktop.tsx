@@ -16,10 +16,11 @@ export const DesktopDepthSelect: FC<DesktopDepthSelectProps> = (props) => {
   }, [props.depths]);
 
   return (
-    <Box pl={3} width={97} className="oui-py-[10px]">
+    <Box className="oui-min-w-14">
       <Select.options
         options={options}
         size={"xs"}
+        variant="contained"
         value={props.value}
         onValueChange={(value: any) => {
           props.onChange?.(value);

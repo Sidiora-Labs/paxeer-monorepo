@@ -98,31 +98,35 @@ const NotificationHeader: FC<{
   const icon = useMemo(() => {
     switch (type) {
       case AnnouncementType.Campaign:
-        return <BattleIcon color="white" />;
+        return <BattleIcon color="white" size={16} />;
 
       case AnnouncementType.Listing:
-        return <FundIcon color="success" />;
+        return <FundIcon color="success" size={16} />;
       case AnnouncementType.Maintenance:
-        return <SecurityIcon color="warning" />;
+        return <SecurityIcon color="warning" size={16} />;
       case AnnouncementType.Delisting:
       default:
-        return <AnnouncementIcon color="white" />;
+        return <AnnouncementIcon color="white" size={16} />;
     }
   }, [type]);
   return (
-    <Flex itemAlign="center" justify="between" className="oui-px-4 oui-py-3">
-      <div className="paxeer-network-notification-header oui-flex oui-items-center oui-gap-2">
+    <Flex
+      itemAlign="center"
+      justify="between"
+      className="oui-h-control-lg oui-ps-4 oui-pe-2"
+    >
+      <div className="paxeer-network-notification-header oui-flex oui-items-center oui-gap-2 oui-font-semibold">
         {icon}
         {title}
       </div>
       <button
         onClick={props.onExpandToggle}
-        className="oui-transition-transform oui-duration-300"
+        className="oui-flex oui-size-8 oui-items-center oui-justify-center oui-rounded-full oui-transition-transform oui-duration-300 hover:oui-bg-base-5"
         style={{
           transform: !expanded ? "rotate(180deg)" : "rotate(0deg)",
         }}
       >
-        <ChevronDownIcon size={18} color="white" />
+        <ChevronDownIcon size={16} color="white" />
       </button>
     </Flex>
   );
@@ -139,7 +143,7 @@ const NotificationFooter: FC<{
   const { t } = useTranslation();
   return (
     <Flex
-      className="paxeer-network-notification-footer oui-px-4 oui-py-2"
+      className="paxeer-network-notification-footer oui-h-control-lg oui-px-4"
       itemAlign="center"
       justify="between"
     >
@@ -147,23 +151,23 @@ const NotificationFooter: FC<{
         <button
           disabled={current - 1 < 0}
           onClick={onPrev}
-          className="oui-flex oui-size-[18px] oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 hover:oui-bg-base-5 disabled:oui-opacity-50"
+          className="oui-flex oui-size-6 oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 oui-transition-colors hover:oui-bg-base-5 disabled:oui-opacity-disabled"
         >
           <ChevronLeftIcon size={14} color="white" />
         </button>
-        <Text intensity={54} size="sm">
+        <Text intensity={54} size="xs">
           {current + 1}/{total}
         </Text>
         <button
           disabled={current + 1 >= total}
           onClick={onNext}
-          className="oui-flex oui-size-[18px] oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 hover:oui-bg-base-5 disabled:oui-opacity-50"
+          className="oui-flex oui-size-6 oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 oui-transition-colors hover:oui-bg-base-5 disabled:oui-opacity-disabled"
         >
           <ChevronRightIcon size={14} color="white" />
         </button>
       </Flex>
       <button onClick={onCloseAll}>
-        <Text size="xs" color="primary">
+        <Text size="xs" weight="semibold" color="primary">
           {t("notification.closeAll", { total })}
         </Text>
       </button>
@@ -254,7 +258,7 @@ export const NotificationUI: FC<
           setExpanded(!expanded);
         }}
       />
-      <Divider className="oui-mx-4" />
+      <Divider className="oui-mx-0" />
       <div
         className="oui-grid oui-transition-all oui-duration-300 oui-ease-in-out"
         style={{

@@ -60,11 +60,17 @@ function emptyNextPublicArgIsUnset() {
 test(emptyNextPublicArgIsUnset);
 
 function setNextPublicArgSurvives() {
+  const production = readFileSync(
+    fileURLToPath(new URL("../deploy/build-args.production.env", import.meta.url)),
+    "utf8",
+  );
+  const base = production.match(/^NEXT_PUBLIC_PAXSCAN_BASE_URL=(.*)$/m)?.[1];
+  assert.equal(base, "https://paxscan.io/explorer");
   const env = envAfterLoop({
-    NEXT_PUBLIC_PAXSCAN_BASE_URL: "https://paxscan.io",
+    NEXT_PUBLIC_PAXSCAN_BASE_URL: base,
     NEXT_PUBLIC_LOG_LEVEL: "warn",
   });
-  assert.equal(env.get("NEXT_PUBLIC_PAXSCAN_BASE_URL"), "https://paxscan.io");
+  assert.equal(env.get("NEXT_PUBLIC_PAXSCAN_BASE_URL"), base);
   assert.equal(env.get("NEXT_PUBLIC_LOG_LEVEL"), "warn");
 }
 test(setNextPublicArgSurvives);

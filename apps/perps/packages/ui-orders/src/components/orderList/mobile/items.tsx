@@ -46,9 +46,10 @@ export const SymbolToken: FC<OrderCellState> = (props) => {
       rule="symbol"
       formatString="base"
       size="sm"
+      weight="semibold"
       // @ts-ignore
       prefix={
-        <Badge color={isBuy ? "success" : "danger"} size="xs">
+        <Badge color={isBuy ? "success" : "danger"} variant="text" size="xs">
           {isBuy ? t("common.buy") : t("common.sell")}
         </Badge>
       }
@@ -129,7 +130,7 @@ export const OrderState: FC<OrderCellState> = (props) => {
   }, [t]);
 
   return (
-    <Text.formatted intensity={80} size="2xs">
+    <Text.formatted intensity={80} size="xs" weight="semibold">
       {statusMap[status as keyof typeof statusMap] ||
         upperCaseFirstLetter(status)}
     </Text.formatted>
@@ -145,8 +146,8 @@ export const Qty: FC<OrderCellState> = (props) => {
     <Statistic
       label={t("common.qty")}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral
@@ -174,8 +175,8 @@ export const Filled: FC<OrderCellState> = (props) => {
     <Statistic
       label={<Text>{t("orders.status.filled")}</Text>}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral
@@ -207,8 +208,8 @@ export const Notional: FC<OrderCellState> = (props) => {
         </Text>
       }
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral
@@ -258,8 +259,8 @@ export const EstTotal: FC<OrderCellState> = (props) => {
         </Text>
       }
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       {rendrerContent()}
@@ -312,8 +313,8 @@ export const TriggerPrice: FC<
     <Statistic
       label={isTrailingStop ? t("common.trigger") : t("common.triggerPrice")}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
       align={props.align}
     >
@@ -331,8 +332,8 @@ export const MarkPrice: FC<OrderCellState> = (props) => {
       label={t("common.markPrice")}
       align="end"
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral
@@ -379,8 +380,8 @@ export const LimitPrice: FC<OrderCellState> = (props) => {
     <Statistic
       label={t("common.limitPrice")}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       {rendrerContent()}
@@ -396,8 +397,8 @@ export const TPTrigger: FC<OrderCellState> = (props) => {
     <Statistic
       label={t("tpsl.tpTrigger")}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <MobileTooltip
@@ -453,8 +454,8 @@ export const SLTrigger: FC<OrderCellState> = (props) => {
     <Statistic
       label={t("tpsl.slTrigger")}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <MobileTooltip
@@ -526,8 +527,8 @@ export const TPPrice: FC<OrderCellState> = (props) => {
     <Statistic
       label={t("tpsl.tpPrice")}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       {renderOrderPrice}
@@ -561,8 +562,8 @@ export const SLPrice: FC<OrderCellState> = (props) => {
     <Statistic
       label={t("tpsl.slPrice")}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       {renderOrderPrice}
@@ -601,8 +602,8 @@ export const TPSLQuantity: FC<OrderCellState> = (props) => {
     <Statistic
       label={t("common.quantity")}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
       align="end"
     >
@@ -622,8 +623,8 @@ export const AvgPrice: FC<OrderCellState> = (props) => {
         </Text>
       }
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral
@@ -650,8 +651,8 @@ export const OrderPrice: FC<OrderCellState> = (props) => {
         </Text>
       }
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral
@@ -682,8 +683,8 @@ export const RealizedPnL: FC<OrderCellState> = (props) => {
         </Text>
       }
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
       align="end"
     >
@@ -753,8 +754,8 @@ export const TrailingCallback: FC<OrderCellState> = (props) => {
       label={t("orderEntry.trailing")}
       align="end"
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       {callback_rate ? (
@@ -786,8 +787,8 @@ export const TrailingPrice: FC<OrderCellState> = (props) => {
       label={t("common.price")}
       align="start"
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       {value ? (

@@ -30,8 +30,8 @@ export const LTVRiskTooltipUI: React.FC<LTVTooltipScriptReturn> = (props) => {
   } = props;
   return (
     <Flex
-      gap={1}
-      className="oui-orderEntry-ltvRiskTooltip oui-w-72 oui-max-w-72"
+      gap={2}
+      className="oui-orderEntry-ltvRiskTooltip oui-w-72 oui-max-w-72 oui-p-1"
       direction="column"
       itemAlign="start"
     >
@@ -74,13 +74,14 @@ export const LTVRiskTooltipUI: React.FC<LTVTooltipScriptReturn> = (props) => {
         <Text
           size="xs"
           intensity={36}
+          weight="semibold"
           className={cn("oui-select-none", calculateLTVColor(currentLtv))}
         >
           {currentLtv}%
         </Text>
       </Flex>
 
-      <Text className="oui-py-2" intensity={54} size="2xs">
+      <Text className="oui-py-1" intensity={54} size="2xs">
         {t("transfer.LTV.tooltip", {
           threshold: isThresholdLoading ? "-" : ltv_threshold,
           usdcThreshold: isThresholdLoading ? "-" : negative_usdc_threshold,

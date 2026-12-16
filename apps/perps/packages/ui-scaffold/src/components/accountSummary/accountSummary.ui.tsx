@@ -44,24 +44,24 @@ const TotalValue: FC<{
     <Flex
       direction={"column"}
       gap={0}
-      className="oui-text-2xs oui-text-base-contrast"
+      className="oui-text-xs oui-text-base-contrast"
       itemAlign={"start"}
     >
       <Flex gap={1} itemAlign={"center"}>
-        <Text intensity={54} className="oui-whitespace-nowrap">
+        <Text intensity={54} className="oui-whitespace-nowrap oui-font-normal">
           {t("common.totalValue")}
         </Text>
         {visibleAvailable && (
           <button onClick={() => onToggleVisibility?.()}>
             {visible ? (
               <EyeIcon
-                size={12}
+                size={16}
                 className="oui-text-primary-light"
                 opacity={1}
               />
             ) : (
               <EyeCloseIcon
-                size={12}
+                size={16}
                 className="oui-text-primary-light"
                 opacity={1}
               />
@@ -73,6 +73,7 @@ const TotalValue: FC<{
       </Flex>
       <Text.numeral
         intensity={98}
+        weight={"semibold"}
         visible={props.visible}
         unit="USDL"
         unitClassName="oui-text-base-contrast-20 oui-ms-1"
@@ -103,24 +104,24 @@ const FreeCollateral: FC<{
     <Flex
       direction={"column"}
       gap={0}
-      className="oui-text-2xs oui-text-base-contrast"
+      className="oui-text-xs oui-text-base-contrast"
       itemAlign={"start"}
     >
       <Flex gap={1} itemAlign={"center"}>
-        <Text intensity={54} className="oui-whitespace-nowrap">
+        <Text intensity={54} className="oui-whitespace-nowrap oui-font-normal">
           {t("trading.asset.freeCollateral")}
         </Text>
         {visibleAvailable && (
           <button onClick={() => onToggleVisibility?.()}>
             {visible ? (
               <EyeIcon
-                size={12}
+                size={16}
                 className="oui-text-primary-light"
                 opacity={1}
               />
             ) : (
               <EyeCloseIcon
-                size={12}
+                size={16}
                 className="oui-text-primary-light"
                 opacity={1}
               />
@@ -135,6 +136,7 @@ const FreeCollateral: FC<{
       </Box> */}
       <Text.numeral
         intensity={98}
+        weight={"semibold"}
         unit="USDL"
         unitClassName="oui-text-base-contrast-20 oui-ms-1"
         visible={visible}
@@ -157,15 +159,15 @@ const CurrentLeverage: FC<{
     <Flex
       direction={"column"}
       gap={0}
-      className="oui-text-2xs oui-text-base-contrast"
+      className="oui-text-xs oui-text-base-contrast"
       itemAlign={"start"}
     >
       <Box>
-        <Text intensity={54} className="oui-whitespace-nowrap">
+        <Text intensity={54} className="oui-whitespace-nowrap oui-font-normal">
           {t("leverage.currentLeverage")}
         </Text>
       </Box>
-      <Text.numeral as={"div"} unit="x" intensity={98}>
+      <Text.numeral as={"div"} unit="x" intensity={98} weight={"semibold"}>
         {currentLeverage ?? 0}
       </Text.numeral>
     </Flex>
@@ -187,24 +189,24 @@ const UnrealPnL: FC<{
     <Flex
       direction={"column"}
       gap={0}
-      className="oui-text-2xs oui-text-base-contrast"
+      className="oui-text-xs oui-text-base-contrast"
       itemAlign={"start"}
     >
       <Flex gap={1} itemAlign={"center"}>
-        <Text intensity={54} className="oui-whitespace-nowrap">
+        <Text intensity={54} className="oui-whitespace-nowrap oui-font-normal">
           {t("common.unrealizedPnl")}
         </Text>
         {visibleAvailable && (
           <button onClick={() => onToggleVisibility?.()}>
             {visible ? (
               <EyeIcon
-                size={12}
+                size={16}
                 className="oui-text-primary-light"
                 opacity={1}
               />
             ) : (
               <EyeCloseIcon
-                size={12}
+                size={16}
                 className="oui-text-primary-light"
                 opacity={1}
               />
@@ -358,9 +360,9 @@ const AccountInfoPopover = (props: {
 
   return (
     <Flex
-      className={"oui-text-2xs oui-font-semibold"}
+      className={"oui-text-xs oui-font-normal"}
       direction={"column"}
-      gapY={1}
+      gapY={0}
     >
       {elements}
     </Flex>
@@ -373,12 +375,12 @@ const DropdownMenu: FC<
   }>
 > = (props) => {
   return (
-    <div className="oui-group oui-relative oui-w-full oui-rounded oui-px-[6px] oui-py-1 hover:oui-bg-base-6">
+    <div className="oui-group oui-relative oui-flex oui-h-control-md oui-w-full oui-items-center oui-rounded oui-px-3 hover:oui-bg-base-5">
       <Flex justify={"between"} width={"100%"}>
         {props.children}
       </Flex>
       <button
-        className="oui-absolute oui-end-1 oui-top-1"
+        className="oui-absolute oui-end-3 oui-top-3"
         onClick={props.onSetTop}
       >
         <svg
@@ -532,7 +534,7 @@ export const AccountSummary: React.FC<AccountSummaryUi> = (props) => {
   });
 
   return (
-    <div className="oui-flex oui-items-center oui-gap-6">
+    <div className="oui-flex oui-items-center oui-gap-2">
       <Items elements={elements} />
       <Popover
         content={
@@ -552,11 +554,12 @@ export const AccountSummary: React.FC<AccountSummaryUi> = (props) => {
         contentProps={{
           onOpenAutoFocus: (event) => event.preventDefault(),
           sideOffset: 12,
-          className: "oui-p-1",
+          className:
+            "oui-w-80 oui-rounded oui-border oui-border-line oui-p-4",
         }}
         arrow
       >
-        <div className="oui-cursor-pointer oui-group">
+        <div className="oui-group oui-flex oui-size-9 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 hover:oui-bg-base-5">
           <Dot />
         </div>
       </Popover>
@@ -584,7 +587,7 @@ const Dot = () => {
       viewBox="0 0 20 20"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className="oui-fill-base-contrast-36 hover:oui-fill-primary-light group-data-[state=open]:oui-fill-primary-light"
+      className="oui-fill-base-contrast-80 hover:oui-fill-primary-light group-data-[state=open]:oui-fill-primary-light"
     >
       <path d="M10.007 8.335a1.666 1.666 0 1 1 0 3.333 1.666 1.666 0 0 1 0-3.333m-5.84 0a1.666 1.666 0 1 1 0 3.333 1.666 1.666 0 0 1 0-3.333m11.666 0a1.666 1.666 0 1 1 0 3.333 1.666 1.666 0 0 1 0-3.333" />
     </svg>

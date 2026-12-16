@@ -87,6 +87,7 @@ export const MobileLayout: React.FC<TradingState> = (props) => {
         justify="start"
         itemAlign="center"
         r="lg"
+        mx={4}
         mt={2}
         className="oui-bg-success/15 oui-text-xs oui-text-base-contrast-54"
       >
@@ -111,7 +112,7 @@ export const MobileLayout: React.FC<TradingState> = (props) => {
         <Flex
           direction={"column"}
           itemAlign={"end"}
-          className="oui-cursor-pointer oui-text-[11px]"
+          className="oui-cursor-pointer oui-text-2xs"
           onClick={props.onShowPortfolioSheet}
         >
           <Flex>
@@ -157,14 +158,14 @@ export const MobileLayout: React.FC<TradingState> = (props) => {
   /** Community-listed symbols: show broker risk strip above the symbol bar. */
   const topBar = (
     <Box>
-      <Flex mx={1}>
+      <Flex>
         <SymbolInfoBarRiskNotice
           visible={isCommunityListed}
           symbolWithBroker={symbolWithBroker}
           brokerName={brokerNameRaw ?? brokerName ?? ""}
           isPreTge={isPreTge}
           autoHeight
-          className="oui-my-1"
+          className="oui-my-0"
         />
       </Flex>
       {symbolInfoBar}
@@ -178,7 +179,7 @@ export const MobileLayout: React.FC<TradingState> = (props) => {
         contentProps={{
           side: "left",
           closeClassName:
-            "!oui-end-1 oui-flex oui-size-11 oui-items-center oui-justify-center",
+            "!oui-end-1 oui-flex oui-size-10 !oui-rounded-full oui-items-center oui-justify-center",
         }}
       >
         <MarketsSheetWidget
@@ -193,23 +194,26 @@ export const MobileLayout: React.FC<TradingState> = (props) => {
     </Box>
   );
 
+  // One vertical scroll on the page colour: market header and price, stats
+  // and chart, one tabbed panel (book, trades, lists); Buy and Sell pinned
+  // above the navigation open the order step.
   return (
-    <div className="oui-relative oui-grid oui-gap-1 oui-bg-base-10">
-      <main className="oui-hide-scrollbar oui-space-y-1 oui-overflow-y-auto">
+    <div className="oui-relative oui-bg-base-10">
+      <main className="oui-hide-scrollbar oui-overflow-y-auto">
         {topBar}
 
         <React.Suspense fallback={null}>
-          <TopTabWidget className="oui-mx-1 oui-rounded-xl oui-bg-base-9" />
-        </React.Suspense>
-        <React.Suspense fallback={null}>
-          <OrderBookAndEntryWidget />
+          <TopTabWidget className="oui-bg-base-10" />
         </React.Suspense>
         <React.Suspense fallback={null}>
           <DataListWidget
             symbol={props.symbol}
-            className="oui-mx-1 oui-rounded-xl"
+            className="oui-bg-base-10"
             sharePnLConfig={props.sharePnLConfig}
           />
+        </React.Suspense>
+        <React.Suspense fallback={null}>
+          <OrderBookAndEntryWidget />
         </React.Suspense>
       </main>
     </div>

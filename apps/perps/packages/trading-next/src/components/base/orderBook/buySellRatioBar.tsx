@@ -55,17 +55,11 @@ export const BuySellRatioBar: FC<BuySellRatioBarProps> = (props) => {
         <Text color="success">{buyPercentage.toFixed(1)}%</Text>
       </Flex>
       <div
-        style={{
-          flex: 1,
-          height: "4px",
-          position: "relative",
-          borderRadius: "2px",
-          overflow: "hidden",
-        }}
-        className="oui-bg-line-4"
+        style={{ flex: 1 }}
+        className="oui-relative oui-h-1 oui-overflow-hidden oui-rounded-full oui-bg-line-4"
       >
         <div
-          className="oui-bg-trade-profit oui-me-[2px] oui-rounded-sm"
+          className="oui-me-0.5 oui-rounded-full oui-bg-trade-profit"
           style={{
             position: "absolute",
             insetInlineStart: 0,
@@ -75,7 +69,7 @@ export const BuySellRatioBar: FC<BuySellRatioBarProps> = (props) => {
           }}
         />
         <div
-          className="oui-bg-trade-loss oui-ms-[2px] oui-rounded-sm"
+          className="oui-ms-0.5 oui-rounded-full oui-bg-trade-loss"
           style={{
             position: "absolute",
             insetInlineStart: `${buyPercentage}%`,

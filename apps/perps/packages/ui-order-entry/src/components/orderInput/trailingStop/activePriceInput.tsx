@@ -32,7 +32,7 @@ export const ActivePriceInput = memo<ActivePriceInputProps>((props) => {
         suffix={tokenDisplayName(symbolInfo.quote)}
         error={getErrorMsg("activated_price")}
         value={props.activated_price}
-        className="oui-orderEntry-activatedPriceInput"
+        className="oui-orderEntry-activatedPriceInput oui-h-control-xl group-first:oui-rounded group-last:oui-rounded"
         onChange={(val: string) => {
           setOrderValue("activated_price", val);
         }}

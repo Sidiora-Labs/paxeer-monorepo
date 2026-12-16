@@ -11,7 +11,7 @@ export type QuantityUnitProps = {
 
 const valueRenderer = (value: string) => {
   return (
-    <Text size="2xs" intensity={36}>
+    <Text size="sm" intensity={36}>
       {tokenDisplayName(value)}
     </Text>
   );

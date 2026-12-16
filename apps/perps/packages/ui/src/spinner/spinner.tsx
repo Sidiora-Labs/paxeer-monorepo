@@ -6,7 +6,7 @@ import {
 } from "../helpers/component-props";
 
 const spinnerVariants = tv({
-  base: "oui-text-gray-200 oui-animate-spin dark:oui-text-gray-600 oui-fill-primary-darken",
+  base: "oui-animate-spin oui-text-base-5 oui-fill-primary",
   variants: {
     size: {
       xs: "oui-w-3 oui-h-3",
@@ -16,12 +16,12 @@ const spinnerVariants = tv({
       xl: "oui-w-10 oui-h-10",
     },
     color: {
-      primary: "oui-fill-primary-darken",
+      primary: "oui-fill-primary",
       primaryContrast: "oui-fill-primary-contrast",
       success: "oui-fill-success",
       danger: "oui-fill-danger",
       warning: "oui-fill-warning-darken",
-      gray: "oui-fill-gray",
+      gray: "oui-fill-base-contrast-54",
       darkGray: "oui-fill-darkGray",
       white: "oui-fill-base-contrast",
     },

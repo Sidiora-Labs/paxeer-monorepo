@@ -19,15 +19,15 @@ export const Infos: FC<InfosProps> = ({
     <Flex
       direction="column"
       gap={1}
-      className="oui-w-full oui-rounded-[6px] oui-bg-base-6 oui-p-3 oui-text-2xs oui-font-semibold"
+      className="oui-w-full oui-rounded oui-bg-base-6 oui-p-4 oui-text-xs oui-font-semibold"
     >
       <Statistic
         label={t("positions.adjustMargin.currentMargin")}
         valueProps={{ dp: 2, unit: " USDL", padding: false }}
         classNames={{
-          root: "oui-flex-row oui-justify-between oui-items-center oui-w-full oui-gap-2 oui-text-2xs oui-h-5",
-          label: "oui-text-2xs oui-whitespace-nowrap",
-          value: "oui-shrink-0 oui-whitespace-nowrap",
+          root: "oui-flex-row oui-justify-between oui-items-center oui-w-full oui-gap-2 oui-text-xs oui-h-6",
+          label: "oui-text-xs oui-whitespace-nowrap",
+          value: "oui-shrink-0 oui-whitespace-nowrap oui-text-base-contrast-98",
         }}
       >
         {currentMargin}
@@ -36,9 +36,9 @@ export const Infos: FC<InfosProps> = ({
         label={t("positions.adjustMargin.liqPriceAfter")}
         valueProps={{ dp: 2, unit: " USDL", padding: false }}
         classNames={{
-          root: "oui-flex-row oui-justify-between oui-items-center oui-w-full oui-gap-2 oui-text-2xs oui-h-5",
-          label: "oui-text-2xs oui-whitespace-nowrap",
-          value: "oui-shrink-0 oui-whitespace-nowrap",
+          root: "oui-flex-row oui-justify-between oui-items-center oui-w-full oui-gap-2 oui-text-xs oui-h-6",
+          label: "oui-text-xs oui-whitespace-nowrap",
+          value: "oui-shrink-0 oui-whitespace-nowrap oui-text-base-contrast-98",
         }}
       >
         {liquidationPrice ?? "--"}
@@ -47,9 +47,9 @@ export const Infos: FC<InfosProps> = ({
         label={t("positions.adjustMargin.leverageAfter")}
         valueProps={{ dp: 2, unit: " x" }}
         classNames={{
-          root: "oui-flex-row oui-justify-between oui-items-center oui-w-full oui-gap-2 oui-text-2xs oui-h-5",
-          label: "oui-text-2xs oui-whitespace-nowrap",
-          value: "oui-shrink-0 oui-whitespace-nowrap",
+          root: "oui-flex-row oui-justify-between oui-items-center oui-w-full oui-gap-2 oui-text-xs oui-h-6",
+          label: "oui-text-xs oui-whitespace-nowrap",
+          value: "oui-shrink-0 oui-whitespace-nowrap oui-text-base-contrast-98",
         }}
       >
         {effectiveLeverage ?? "--"}

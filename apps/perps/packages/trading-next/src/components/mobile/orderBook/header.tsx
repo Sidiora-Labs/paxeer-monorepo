@@ -51,13 +51,15 @@ export const Header: FC<Props> = (props) => {
     <Flex
       justify={"between"}
       width={"100%"}
-      className="oui-py-[5px] oui-text-2xs oui-text-base-contrast-36"
+      itemAlign={"center"}
+      className="oui-relative oui-h-6 oui-flex-row-reverse oui-text-3xs oui-font-normal oui-text-base-contrast-54"
     >
       <Flex
-        direction={"column"}
-        itemAlign={"start"}
+        direction={"row"}
+        gap={1}
+        itemAlign={"center"}
         id="oui-order-book-header-price"
-        className="oui-orderBook-header-price"
+        className="oui-orderBook-header-price oui-absolute oui-start-1/2 -oui-translate-x-1/2"
       >
         <Text>{t("common.price")}</Text>
         <Text>{`(${tokenDisplayName(quote)})`}</Text>
@@ -71,7 +73,7 @@ export const Header: FC<Props> = (props) => {
           return (
             <Flex justify="between" itemAlign="center" gap={1}>
               {Array.isArray(data) && (
-                <Flex direction={"column"} itemAlign={"end"}>
+                <Flex direction={"row"} gap={1} itemAlign={"center"}>
                   {data[0] && <Text>{data[0]}</Text>}
                   {data[1] && <Text>({tokenDisplayName(data[1])})</Text>}
                 </Flex>

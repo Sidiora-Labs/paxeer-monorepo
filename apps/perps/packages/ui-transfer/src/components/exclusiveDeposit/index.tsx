@@ -83,7 +83,7 @@ export const ExclusiveDeposit: FC<ExclusiveDepositProps> = ({ active }) => {
     : "--";
 
   return (
-    <Box className="oui-flex oui-flex-col oui-items-center oui-rounded-xl oui-bg-base-8 oui-tracking-[0.03em]">
+    <Box className="oui-flex oui-flex-col oui-items-center oui-rounded-lg oui-bg-base-8 oui-font-normal">
       <WarningBanner message={warningMessage} />
 
       {confirmed && (
@@ -93,7 +93,7 @@ export const ExclusiveDeposit: FC<ExclusiveDepositProps> = ({ active }) => {
         </>
       )}
 
-      <Flex direction="column" gap={2} className="oui-mt-5 oui-w-full">
+      <Flex direction="column" gap={3} className="oui-mt-6 oui-w-full">
         <NetworkTokenSelect
           key={selectedNetwork}
           selectedNetwork={selectedNetwork}

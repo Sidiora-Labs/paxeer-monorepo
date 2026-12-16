@@ -25,7 +25,7 @@ import {
   isWalletChainChangePendingResult,
   NetworkId,
 } from "@paxeer-network/types";
-import { toast } from "@paxeer-network/ui";
+import { cue, toast } from "@paxeer-network/ui";
 import { useAuthGuard } from "@paxeer-network/ui-connector";
 import {
   Decimal,
@@ -378,6 +378,7 @@ export const useWithdrawFormScript = (options: WithdrawFormScriptOptions) => {
       return;
     }
 
+    cue("confirm");
     setLoading(true);
     return withdraw({
       amount: quantity,

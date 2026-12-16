@@ -36,7 +36,7 @@ export const useFundingColumns = () => {
             return (
               <Flex direction="column" itemAlign="start" gapY={1}>
                 <Flex gapX={1} itemAlign="center">
-                  <TokenIcon symbol={value} className="oui-size-[18px]" />
+                  <TokenIcon symbol={value} className="oui-size-5" />
                   <SymbolDisplay formatString="base" size="2xs">
                     {value}
                   </SymbolDisplay>
@@ -95,8 +95,8 @@ export const useFundingColumns = () => {
                 <img
                   src={imgSrc}
                   className={cn(
-                    "oui-size-6 oui-rounded-full oui-object-cover",
-                    isMobile ? "oui-size-[18px]" : "oui-size-6",
+                    "oui-shrink-0 oui-rounded-full oui-object-cover",
+                    isMobile ? "oui-size-4" : "oui-size-5",
                   )}
                 />
               )}

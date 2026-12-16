@@ -44,6 +44,8 @@ import {
   MarketsActiveIcon,
   MarketsInactiveIcon,
   PaxeerNetworkPluginProvider,
+  cue,
+  loadFeel,
 } from "@paxeer-network/ui";
 import { wagmiConfig } from "@paxeer-network/paxeer-backend/core/wagmi";
 import { paxeerChain } from "@paxeer-network/paxeer-backend/core/chain";
@@ -70,6 +72,11 @@ import { PerpsPrecompileABI } from "@paxeer-network/paxeer-backend/core/network/
 import Link from "next/link";
 import { CookieBanner } from "../legal/CookieBanner";
 import { WORKSPACE_THEME_CSS_VARS } from "../theme/workspaceTheme";
+import { CHART_DARK_COLOR_CONFIG } from "../theme/workspaceTheme";
+import {
+  CHART_LIGHT_COLOR_CONFIG,
+  WORKSPACE_LIGHT_THEME_CSS_VARS,
+} from "../theme/workspaceLightTheme";
 import {
   nativeLayoutBindings,
   registerNativeSplitLayout,
@@ -94,7 +101,19 @@ const theme = [
   {
     id: "dark",
     name: "Paxeer Xtrades",
+    displayName: "Dark",
+    mode: "dark",
+    isDefault: true,
     cssVars: WORKSPACE_THEME_CSS_VARS,
+    tradingViewColorConfig: CHART_DARK_COLOR_CONFIG,
+  },
+  {
+    id: "light",
+    name: "Paxeer Xtrades",
+    displayName: "Light",
+    mode: "light",
+    cssVars: WORKSPACE_LIGHT_THEME_CSS_VARS,
+    tradingViewColorConfig: CHART_LIGHT_COLOR_CONFIG,
   },
 ];
 const menus = [
@@ -106,7 +125,6 @@ const menus = [
 const chart = {
   scriptSRC: "/static/charting_library/charting_library.standalone.js",
   library_path: "/static/charting_library/",
-  theme: "dark" as const,
 };
 function PaxeerNetwork() {
   const [queryClient] = useState(
@@ -141,7 +159,7 @@ function useModalInertness() {
         ).filter(
           (element) =>
             !element.matches(
-              "[data-radix-focus-guard], .oui-dialog-overlay, .oui-sheet-overlay",
+              "[data-radix-focus-guard], [data-radix-popper-content-wrapper], .oui-dialog-overlay, .oui-sheet-overlay",
             ),
         ),
       );
@@ -157,7 +175,7 @@ function useModalInertness() {
             sibling instanceof HTMLElement &&
             sibling !== branch &&
             !sibling.matches(
-              "[data-radix-focus-guard], .oui-dialog-overlay, .oui-sheet-overlay",
+              "[data-radix-focus-guard], [data-radix-popper-content-wrapper], .oui-dialog-overlay, .oui-sheet-overlay",
             )
           ) {
             hidden.add(sibling);
@@ -201,6 +219,16 @@ function NativePages() {
     if (auth.isAuthenticated && path.startsWith("/auth/callback"))
       void router.replace("/trade");
   }, [auth.isAuthenticated, path, router]);
+  // Sound and haptic feedback adds nothing to the first load: its engine is
+  // asked for once, when the live page is first idle.
+  useEffect(() => {
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(() => loadFeel());
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(() => loadFeel(), 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
   const grid = path.startsWith("/trade/grid");
   const portfolio = path.startsWith("/portfolio");
   const markets = path === "/markets";
@@ -291,7 +319,7 @@ function NativePages() {
           Paxeer Xtrades
           <nav
             aria-label="Legal"
-            className="oui-flex oui-items-center oui-gap-2 oui-text-2xs oui-text-base-contrast-54"
+            className="oui-flex oui-items-center oui-gap-4 oui-text-xs oui-font-normal oui-text-base-contrast-54"
           >
             <Link href="/privacy" className="hover:oui-text-base-contrast">
               Privacy Policy
@@ -360,11 +388,13 @@ function NativePages() {
         >
           <TradingPage
             symbol={symbol}
-            onSymbolChange={(row) =>
+            onSymbolChange={(row) => {
+              // the person picked another market
+              if (row.symbol !== symbol) cue("mode-change");
               void router.push(
                 `${grid ? "/trade/grid" : "/trade"}?symbol=${row.symbol}`,
-              )
-            }
+              );
+            }}
             tradingViewConfig={chart}
           />
         </PaxeerNetworkPluginProvider>

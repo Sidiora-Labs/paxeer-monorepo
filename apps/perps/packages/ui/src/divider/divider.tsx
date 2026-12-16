@@ -3,6 +3,7 @@ import { VariantProps } from "tailwind-variants";
 import { tv } from "../utils/tv";
 
 const dividerVariants = tv({
+  // A 1px hairline in either direction; the colour comes from the `line` tokens.
   base: ["oui-pointer-events-none oui-box-content"],
   variants: {
     intensity: {
@@ -13,8 +14,8 @@ const dividerVariants = tv({
       16: "oui-border-line-16",
     },
     direction: {
-      horizontal: ["oui-border-b"],
-      vertical: ["oui-border-s"],
+      horizontal: ["oui-h-0 oui-border-b"],
+      vertical: ["oui-w-0 oui-border-s"],
     },
     lineStyle: {
       // solid: "oui-border-solid",
@@ -38,7 +39,7 @@ const dividerVariants = tv({
   },
   defaultVariants: {
     direction: "horizontal",
-    intensity: 4,
+    intensity: 8,
   },
 });
 

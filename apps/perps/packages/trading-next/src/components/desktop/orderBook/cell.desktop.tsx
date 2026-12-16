@@ -67,8 +67,10 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
 
   return (
     <div
-      className="oui-relative oui-flex oui-cursor-pointer oui-flex-row oui-justify-between oui-ps-3 oui-text-xs oui-tabular-nums oui-text-base-contrast-80"
-      style={{ height: `${cellHeight}px` }}
+      className="oui-relative oui-flex oui-h-row-book oui-cursor-pointer oui-flex-row oui-justify-between oui-overflow-hidden oui-ps-3 oui-text-xs oui-font-normal oui-tabular-nums oui-text-base-contrast-80 max-[1439px]:[.oui-layout-grid-item_&]:oui-text-2xs"
+      // Row pitch from the density token (oui-h-row-book), not the computed
+      // cell height, so the book keeps its 20px rows and hugs the spread.
+      style={{ minHeight: 0 }}
       onClick={() => {
         if (Number.isNaN(price) || Number.isNaN(quantity)) {
           return;
@@ -80,7 +82,7 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
     >
       <div
         className={cn(
-          "oui-me-2 oui-flex oui-basis-7/12 oui-flex-row oui-items-center",
+          "oui-relative oui-z-10 oui-me-2 oui-flex oui-basis-7/12 oui-flex-row oui-items-center max-[1439px]:[.oui-layout-grid-item_&]:oui-me-1",
           showTotal && "oui-basis-5/12",
         )}
       >
@@ -104,32 +106,54 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
       </div>
       <div
         className={cn(
-          "oui-fex-row oui-relative oui-flex oui-basis-5/12 oui-items-center oui-justify-end oui-overflow-auto",
+          // Not positioned: the depth bar below spans the whole row and
+          // grows from its right edge.
+          "oui-flex oui-basis-5/12 oui-flex-row oui-items-center oui-justify-end oui-overflow-auto",
           showTotal && "oui-basis-7/12",
         )}
       >
         {showTotal ? (
           <>
-            <div className={cn("oui-flex-1 oui-pe-3 oui-text-end")}>
-              <Text.numeral dp={base_dp} className="oui-z-10" dir="ltr">
+            <div
+              className={cn(
+                "oui-flex-1 oui-pe-3 oui-text-end [.oui-layout-grid-item_&]:oui-truncate max-[1439px]:[.oui-layout-grid-item_&]:oui-pe-1",
+              )}
+            >
+              <Text.numeral
+                dp={base_dp}
+                className="oui-relative oui-z-10"
+                dir="ltr"
+              >
                 {accumulated}
               </Text.numeral>
             </div>
-            <div className={cn("oui-flex-1 oui-pe-3 oui-text-end")}>
-              <Text.numeral dp={0} className="oui-z-10" dir="ltr">
+            <div
+              className={cn(
+                "oui-flex-1 oui-pe-3 oui-text-end [.oui-layout-grid-item_&]:oui-truncate max-[1439px]:[.oui-layout-grid-item_&]:oui-pe-1",
+              )}
+            >
+              <Text.numeral dp={0} className="oui-relative oui-z-10" dir="ltr">
                 {totalAmount}
               </Text.numeral>
             </div>
           </>
         ) : (
-          <div className={cn("oui-flex-1 oui-pe-3 oui-text-end")}>
+          <div
+            className={cn(
+              "oui-flex-1 oui-pe-3 oui-text-end [.oui-layout-grid-item_&]:oui-truncate max-[1439px]:[.oui-layout-grid-item_&]:oui-pe-1",
+            )}
+          >
             {coinType === base && (
-              <Text.numeral dp={base_dp} className="oui-z-10" dir="ltr">
+              <Text.numeral
+                dp={base_dp}
+                className="oui-relative oui-z-10"
+                dir="ltr"
+              >
                 {accumulated}
               </Text.numeral>
             )}
             {coinType === quote && (
-              <Text.numeral dp={0} className="oui-z-10" dir="ltr">
+              <Text.numeral dp={0} className="oui-relative oui-z-10" dir="ltr">
                 {totalAmount}
               </Text.numeral>
             )}
@@ -140,8 +164,8 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
           direction={CellBarDirection.LEFT_TO_RIGHT}
           className={
             props.type === OrderBookCellType.ASK
-              ? "oui-bg-trade-loss/10"
-              : "oui-bg-trade-profit/10"
+              ? "oui-bg-trade-loss/[0.12]"
+              : "oui-bg-trade-profit/[0.12]"
           }
         />
       </div>
@@ -149,16 +173,16 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
       {isPendingOrder && (
         <div
           className={cn(
-            "oui-pointer-events-none oui-absolute oui-start-[4px] oui-size-[4px] oui-rounded-full",
+            "oui-pointer-events-none oui-absolute oui-start-1 oui-z-10 oui-size-1 oui-rounded-full",
             props.type === OrderBookCellType.ASK && "oui-bg-trade-loss",
             props.type === OrderBookCellType.BID && "oui-bg-trade-profit",
           )}
-          style={{ top: `${cellHeight / 2 - 2}px` }}
+          style={{ top: "calc(50% - 2px)" }}
         />
       )}
 
       {props.isHover && (
-        <div className="oui-absolute oui-inset-0 oui-bg-base-contrast-12" />
+        <div className="oui-absolute oui-inset-0 oui-bg-base-contrast-6" />
       )}
       {currentHover && (
         <div

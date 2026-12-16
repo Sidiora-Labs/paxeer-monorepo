@@ -37,7 +37,8 @@ const MobileTopBar: React.FC<MobileTopBarProps> = ({
     <Flex
       gapX={2}
       width="100%"
-      justify="between"
+      justify="start"
+      itemAlign="center"
       className="oui-hide-scrollbar oui-overflow-x-scroll"
     >
       <React.Suspense fallback={null}>
@@ -47,7 +48,7 @@ const MobileTopBar: React.FC<MobileTopBarProps> = ({
         />
       </React.Suspense>
       <OperateButton onClick={openChartIndicators}>
-        <IndicatorsIcon />
+        <IndicatorsIcon width={16} height={16} />
       </OperateButton>
       <React.Suspense fallback={null}>
         <MobileDisplayControl
@@ -87,7 +88,7 @@ const DesktopTopBar: React.FC<DesktopTopBarProps> = ({
 }) => {
   return (
     <Flex justify={"between"} itemAlign={"center"} width={"100%"}>
-      <Flex>
+      <Flex itemAlign={"center"}>
         <React.Suspense fallback={null}>
           <TimeInterval
             interval={interval ?? "1"}
@@ -100,7 +101,7 @@ const DesktopTopBar: React.FC<DesktopTopBarProps> = ({
           mx={2}
           intensity={8}
         />
-        <Flex justify="start" itemAlign="center" gap={2}>
+        <Flex justify="start" itemAlign="center" gap={1}>
           <React.Suspense fallback={null}>
             <DesktopDisplayControl
               displayControlState={displayControlState}
@@ -108,25 +109,25 @@ const DesktopTopBar: React.FC<DesktopTopBarProps> = ({
             />
           </React.Suspense>
           <OperateButton onClick={openChartIndicators}>
-            <IndicatorsIcon />
+            <IndicatorsIcon width={16} height={16} />
           </OperateButton>
           <React.Suspense fallback={null}>
             <LineType lineType={lineType} changeLineType={changeLineType} />
           </React.Suspense>
           <OperateButton onClick={openChartSetting}>
-            <SettingIcon />
+            <SettingIcon width={16} height={16} />
           </OperateButton>
         </Flex>
       </Flex>
-      <Flex>
+      <Flex itemAlign={"center"}>
         {fullscreen ? (
           <ZoomOutIcon
-            className="oui-text-base-contrast-54 hover:oui-text-base-contrast oui-cursor-pointer"
+            className="oui-size-4 oui-cursor-pointer oui-text-base-contrast-54 hover:oui-text-base-contrast"
             onClick={onFullScreenChange}
           />
         ) : (
           <ZoomInIcon
-            className="oui-text-base-contrast-54 hover:oui-text-base-contrast oui-cursor-pointer"
+            className="oui-size-4 oui-cursor-pointer oui-text-base-contrast-54 hover:oui-text-base-contrast"
             onClick={onFullScreenChange}
           />
         )}
@@ -141,7 +142,7 @@ const OperateButton: React.FC<
   return (
     <Box
       onClick={onClick}
-      className="oui-cursor-pointer oui-w-[18px] oui-h-[18px] oui-text-base-contrast-36  hover:oui-text-base-contrast-80"
+      className="oui-flex oui-h-9 oui-shrink-0 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 oui-px-3 oui-text-base-contrast-80 hover:oui-bg-base-contrast-6 hover:oui-text-base-contrast xl:oui-h-control-xs xl:oui-bg-transparent xl:oui-px-2 xl:oui-text-base-contrast-54 xl:hover:oui-bg-base-contrast-6 xl:hover:oui-text-base-contrast"
     >
       {children}
     </Box>
@@ -152,8 +153,8 @@ export const ZoomOutIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) => {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      width="18"
-      height="18"
+      width="16"
+      height="16"
       viewBox="0 0 18 18"
       fill="currentColor"
       {...props}
@@ -167,8 +168,8 @@ export const ZoomInIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) => {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      width="18"
-      height="18"
+      width="16"
+      height="16"
       viewBox="0 0 18 18"
       fill="currentColor"
       {...props}

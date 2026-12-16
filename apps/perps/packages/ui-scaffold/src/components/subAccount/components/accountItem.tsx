@@ -42,7 +42,7 @@ const AccountIdForCopy = (props: AccountIdForCopyProps) => {
   const info = splitAccountIdForDisplay(props.accountId);
   return (
     <Flex
-      className="oui-min-h-[50px] oui-w-[180px]"
+      className="oui-min-h-control-lg oui-w-44"
       gap={2}
       justify="between"
       itemAlign="center"
@@ -111,10 +111,10 @@ export const AccountItem = (props: AccountItemProps) => {
       itemAlign="center"
       width="100%"
       className={cn(
-        "oui-relative oui-cursor-pointer oui-rounded-[6px] oui-bg-base-6 oui-px-3 oui-py-4",
-        "oui-border oui-border-base-6",
-        isCurrent && "oui-border-[rgb(var(--oui-gradient-brand-start))]",
-        !isCurrent && "hover:oui-border-base-contrast-16",
+        "oui-relative oui-min-h-control-md oui-cursor-pointer oui-rounded oui-bg-base-6 oui-px-3 oui-py-1",
+        "oui-border oui-border-line",
+        isCurrent && "oui-border-primary",
+        !isCurrent && "hover:oui-border-line-16 hover:oui-bg-base-5",
       )}
     >
       <div
@@ -124,27 +124,27 @@ export const AccountItem = (props: AccountItemProps) => {
       {isCurrent && (
         <div
           className={cn(
-            "oui-absolute -oui-end-[1px] -oui-top-[1px] oui-leading-3",
-            "oui-text-[10px] oui-font-semibold oui-text-base-10",
-            "oui-rounded-[6px] oui-rounded-ee-none oui-rounded-ss-none oui-bg-[rgb(var(--oui-gradient-brand-start))] oui-py-0.5 oui-ps-1 oui-pe-[5px]",
+            "oui-absolute -oui-end-px -oui-top-px",
+            "oui-text-3xs oui-font-semibold oui-text-primary-contrast",
+            "oui-rounded oui-rounded-ee-none oui-rounded-ss-none oui-bg-primary oui-px-1",
           )}
         >
           {t("subAccount.modal.current")}
         </div>
       )}
-      <Flex direction="column" itemAlign="start" gap={1} className="oui-z-[2]">
+      <Flex direction="column" itemAlign="start" gap={0} className="oui-z-10">
         {isMainAccount ? (
-          <Text className="oui-text-xs oui-leading-3 oui-text-base-contrast">
+          <Text className="oui-text-xs oui-font-semibold oui-text-base-contrast">
             {formatAddress(userAddress ?? "")}
           </Text>
         ) : (
           <Flex
             justify="start"
             itemAlign="center"
-            className="oui-cursor-pointer oui-gap-[2px] oui-fill-base-contrast-54 hover:oui-fill-base-contrast"
+            className="oui-cursor-pointer oui-gap-1 oui-fill-base-contrast-54 hover:oui-fill-base-contrast"
             onClick={handleEdit}
           >
-            <Text className="oui-text-xs oui-leading-3 oui-text-base-contrast">
+            <Text className="oui-text-xs oui-font-semibold oui-text-base-contrast">
               {description}
             </Text>
             <EditIcon className="oui-fill-base-contrast-54 hover:oui-fill-base-contrast" />
@@ -158,7 +158,7 @@ export const AccountItem = (props: AccountItemProps) => {
             className="oui-w-full"
             onClick={stopPropagation}
           >
-            <Text className="oui-text-2xs oui-leading-3 oui-text-base-contrast-36">
+            <Text className="oui-text-2xs oui-text-base-contrast-36">
               ID: {formatAddress(accountId)}
             </Text>
             <CopyIcon
@@ -173,7 +173,7 @@ export const AccountItem = (props: AccountItemProps) => {
               <AccountIdForCopy accountId={accountId} onCopy={copyAccountId} />
             }
           >
-            <Text className="oui-text-2xs oui-leading-3 oui-text-base-contrast-36 hover:oui-text-base-contrast">
+            <Text className="oui-text-2xs oui-text-base-contrast-36 hover:oui-text-base-contrast">
               ID: {formatAddress(accountId)}
             </Text>
           </Tooltip>

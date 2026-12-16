@@ -12,7 +12,7 @@ import {
   OrderType,
   TrackerEventName,
 } from "@paxeer-network/types";
-import { toast } from "@paxeer-network/ui";
+import { cue, toast } from "@paxeer-network/ui";
 
 /** Limit: 1 request per 1 second. Max 10 orders per batch. @see https://paxeer-network.network/docs/build-on-omnichain/evm-api/restful-api/private/batch-create-order */
 const MAX_BATCH_ORDER_SIZE = 10;
@@ -151,6 +151,7 @@ export const useCloseAllPositionsScript = (
       tracking(TrackerEventName.confirmCloseAllPositions, {
         positions_count: positionsToClose.length,
       });
+      cue("confirm");
       return closePositions(positionsToClose);
     },
     [openPositions, tracking, closePositions, t, onSuccess],

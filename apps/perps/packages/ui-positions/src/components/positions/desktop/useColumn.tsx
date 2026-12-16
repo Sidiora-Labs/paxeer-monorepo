@@ -59,12 +59,12 @@ export const useColumn = (config: ColumnConfig) => {
           // return r2.symbol.localeCompare(r1.symbol);
         },
         render: (value: string, record) => (
-          <Flex gap={2} className="oui-py-1">
+          <Flex gap={2} className="oui-text-sm oui-font-semibold">
             <Box
               width={4}
               height={24}
               className={cn(
-                "oui-h-[42px] oui-rounded-[1px]",
+                "oui-h-10 oui-rounded-full",
                 record.position_qty > 0
                   ? "oui-bg-trade-profit"
                   : "oui-bg-trade-loss",
@@ -98,7 +98,12 @@ export const useColumn = (config: ColumnConfig) => {
           return a.position_qty - b.position_qty;
         },
         width: 120,
-        className: "oui-ps-6",
+        // Below xl the pinned end cell (a later sibling, head and body alike)
+        // holds the phone close button: 113 + 2 x 16 padding = 145, plus the
+        // reverse icon and its gap (16 + 8) when reverse is on.
+        className: positionReverse
+          ? "oui-ps-6 max-xl:[&~*:last-child]:!oui-w-[169px] max-xl:[&~*:last-child]:!oui-min-w-[169px] max-xl:[:root:not([dir=rtl])_&~*:last-child]:!oui-w-[159px] max-xl:[:root:not([dir=rtl])_&~*:last-child]:!oui-min-w-[159px] max-xl:[:root:not([dir=rtl])_:has(+&)]:!oui-w-[160px] max-xl:[:root:not([dir=rtl])_:has(+&)]:!oui-pe-2 max-xl:[:root:not([dir=rtl])_&~*:last-child]:!oui-px-2 max-xl:[:root:not([dir=rtl])_&~*:last-child]:oui-relative max-xl:[:root:not([dir=rtl])_&~*:last-child]:oui-z-0 max-xl:[:root:not([dir=rtl])_&~*:last-child]:before:oui-hidden max-xl:[:root:not([dir=rtl])_&]:!oui-w-[clamp(120px,calc(100vw_-_240px),240px)] max-xl:[:root:not([dir=rtl])_:has(+&)]:before:!oui-w-[clamp(8px,calc(100vw_-_352px),32px)] max-xl:[:root:not([dir=rtl])_:has(+&)]:before:!-oui-end-[clamp(8px,calc(100vw_-_352px),32px)]"
+          : "oui-ps-6 max-xl:[&~*:last-child]:!oui-w-[145px] max-xl:[&~*:last-child]:!oui-min-w-[145px] max-xl:[:root:not([dir=rtl])_&~*:last-child]:!oui-w-[135px] max-xl:[:root:not([dir=rtl])_&~*:last-child]:!oui-min-w-[135px] max-xl:[:root:not([dir=rtl])_:has(+&)]:!oui-w-[160px] max-xl:[:root:not([dir=rtl])_:has(+&)]:!oui-pe-2 max-xl:[:root:not([dir=rtl])_&~*:last-child]:!oui-px-2 max-xl:[:root:not([dir=rtl])_&~*:last-child]:oui-relative max-xl:[:root:not([dir=rtl])_&~*:last-child]:oui-z-0 max-xl:[:root:not([dir=rtl])_&~*:last-child]:before:oui-hidden max-xl:[:root:not([dir=rtl])_&]:!oui-w-[clamp(120px,calc(100vw_-_240px),240px)]",
         // rule: "price",
         // numeralProps: {
         //   coloring: true,
@@ -117,7 +122,7 @@ export const useColumn = (config: ColumnConfig) => {
       },
       {
         title: t("common.avgOpen"),
-        className: "oui-h-[48px]",
+        className: "oui-tabular-nums",
         width: 120,
         onSort: true,
         dataIndex: "average_open_price",
@@ -133,7 +138,7 @@ export const useColumn = (config: ColumnConfig) => {
         dataIndex: "mark_price",
         width: 120,
         onSort: true,
-        className: "oui-h-[48px]",
+        className: "oui-tabular-nums",
         render: (value: string) => {
           return (
             <NumeralWithCtx rm={Decimal.ROUND_DOWN}>{value}</NumeralWithCtx>
@@ -143,7 +148,7 @@ export const useColumn = (config: ColumnConfig) => {
       {
         title: (
           <Tooltip
-            className="oui-max-w-[280px] oui-bg-base-8 oui-p-3 oui-text-2xs oui-text-base-contrast-54"
+            className="oui-max-w-72 oui-bg-base-8 oui-p-3 oui-text-xs oui-text-base-contrast-54"
             content={
               <div>
                 <div className="oui-text-pretty">
@@ -198,7 +203,7 @@ export const useColumn = (config: ColumnConfig) => {
             content={<UnrealizedPnLPopoverCard />}
             side="top"
             align="center"
-            className="oui-max-w-[280px] oui-text-2xs"
+            className="oui-max-w-72 oui-text-xs"
           >
             <Text className="oui-underline oui-decoration-dotted">
               {t("common.unrealizedPnl")}
@@ -274,7 +279,7 @@ export const useColumn = (config: ColumnConfig) => {
       {
         title: t("common.notional"),
         dataIndex: "notional",
-        className: "oui-h-[48px]",
+        className: "oui-tabular-nums",
         width: 100,
         onSort: true,
         render: (value: string) => (
@@ -286,7 +291,7 @@ export const useColumn = (config: ColumnConfig) => {
       {
         title: (
           <Tooltip
-            className="oui-max-w-[280px] oui-bg-base-8 oui-p-3 oui-text-2xs oui-text-base-contrast-54"
+            className="oui-max-w-72 oui-bg-base-8 oui-p-3 oui-text-xs oui-text-base-contrast-54"
             content={
               <Flex
                 direction={"column"}
@@ -325,7 +330,7 @@ export const useColumn = (config: ColumnConfig) => {
       {
         title: (
           <Tooltip
-            className="oui-max-w-[280px] oui-bg-base-8 oui-p-3 oui-text-2xs oui-text-base-contrast-54"
+            className="oui-max-w-72 oui-bg-base-8 oui-p-3 oui-text-xs oui-text-base-contrast-54"
             content={t("positions.unsettledFundingFee.tooltip")}
           >
             <Text className="oui-underline oui-decoration-dotted">

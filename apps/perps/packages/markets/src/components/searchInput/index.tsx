@@ -39,11 +39,15 @@ export const SearchInput: React.FC<SearchInputProps> = (props) => {
       onCompositionStart={handleCompositionStart}
       onCompositionEnd={handleCompositionEnd}
       placeholder={t("markets.search.placeholder")}
-      classNames={classNames}
+      classNames={{
+        ...classNames,
+        /** Pill: 40 tall under 1024, 32 from there up; caller classes win. */
+        root: `oui-rounded-full oui-h-control-md xl:oui-h-control-sm ${classNames?.root ?? ""}`,
+      }}
       size="sm"
       prefix={
-        <Box pl={3} pr={1}>
-          <SearchIcon className="oui-text-base-contrast-36" />
+        <Box pl={3} pr={2}>
+          <SearchIcon className="oui-size-4 oui-text-base-contrast-36" />
         </Box>
       }
       suffix={

@@ -36,10 +36,10 @@ export const FundingHistoryMobile: FC<FundingHistoryProps> = (props) => {
   const renderHistoryItem = (item: any) => {
     return (
       <Flex
-        p={2}
+        p={4}
         direction="column"
         gapY={2}
-        className="oui-rounded-xl oui-bg-base-9 oui-font-semibold"
+        className="oui-rounded oui-bg-base-9 oui-font-semibold"
       >
         <Flex direction="row" justify="between" width="100%" height="20px">
           <Text.formatted
@@ -66,7 +66,7 @@ export const FundingHistoryMobile: FC<FundingHistoryProps> = (props) => {
             {item.created_time}
           </Text.formatted>
         </Flex>
-        <div className="oui-w-full oui-h-[1px] oui-bg-base-6" />
+        <div className="oui-h-px oui-w-full oui-bg-line" />
         <Flex direction="row" justify="between" width="100%">
           <Flex direction="column">
             <Text className="oui-text-base-contrast-36 oui-text-2xs">
@@ -155,15 +155,15 @@ export const FundingHistoryMobile: FC<FundingHistoryProps> = (props) => {
         onFilter={(value) => {
           onFilter(value);
         }}
-        className="oui-px-3 oui-py-2 oui-sticky oui-top-[44px] oui-z-10 oui-bg-base-10"
+        className="oui-px-4 oui-py-2 oui-sticky oui-top-11 oui-z-10 oui-bg-base-10"
       />
       <ListView
         dataSource={dataSource}
         renderItem={renderHistoryItem}
-        contentClassName="!oui-space-y-1"
+        contentClassName="!oui-space-y-2"
         loadMore={loadMore}
         isLoading={isLoading}
-        className="oui-px-1"
+        className="oui-px-4"
       />
     </>
   );

@@ -6,7 +6,7 @@ import {
 } from "../helpers/component-props";
 
 const badgeVariants = tv({
-  base: "oui-inline-flex oui-items-center oui-rounded-md oui-font-semibold oui-transition-colors focus:oui-outline-none focus:oui-ring-2 focus:oui-ring-ring focus:oui-ring-offset-2",
+  base: "oui-inline-flex oui-shrink-0 oui-items-center oui-justify-center oui-whitespace-nowrap oui-rounded-sm oui-font-semibold oui-transition-colors",
 
   variants: {
     variant: {
@@ -24,12 +24,16 @@ const badgeVariants = tv({
       warning: "",
       sell: "",
       neutral: "",
+      leverage: "",
     },
     size: {
-      xs: "oui-px-2 oui-py-0.5 oui-text-2xs oui-rounded oui-h-[18px]",
-      sm: "oui-px-2 oui-py-0.5 oui-text-2xs oui-rounded",
-      md: "oui-px-2 oui-py-0.5 oui-text-sm",
-      lg: "oui-px-2 oui-py-1 oui-text-base",
+      // 18 tall: 11/16 type plus 1px block padding.
+      "2xs": "oui-px-1.5 oui-py-px oui-text-2xs",
+      // 20 tall, padding-x 6, 12/600.
+      xs: "oui-h-5 oui-px-1.5 oui-text-xs",
+      sm: "oui-h-5 oui-px-1.5 oui-text-xs",
+      md: "oui-h-5 oui-px-1.5 oui-text-xs",
+      lg: "oui-h-control-xs oui-px-2 oui-text-sm",
       // xl: "oui-px-4 oui-py-1.5 oui-text-sm",
     },
     // dot:{
@@ -41,42 +45,47 @@ const badgeVariants = tv({
     {
       variant: "contained",
       color: "primary",
-      className: ["oui-bg-primary/15", "oui-text-primary"],
+      className: ["oui-bg-primary/[0.12]", "oui-text-primary"],
     },
     {
       variant: "contained",
       color: "primaryLight",
-      className: ["oui-bg-primary-light/15", "oui-text-primary-light"],
+      className: ["oui-bg-primary-light/[0.12]", "oui-text-primary-light"],
     },
     {
       variant: "contained",
       color: "danger",
-      className: ["oui-bg-danger/15", "oui-text-danger"],
+      className: ["oui-bg-danger/[0.12]", "oui-text-danger"],
     },
     {
       variant: "contained",
       color: "sell",
-      className: ["oui-bg-danger/15", "oui-text-danger"],
+      className: ["oui-bg-danger/[0.12]", "oui-text-danger"],
     },
     {
       variant: "contained",
       color: "success",
-      className: ["oui-bg-success/15", "oui-text-success"],
+      className: ["oui-bg-success/[0.12]", "oui-text-success"],
     },
     {
       variant: "contained",
       color: "buy",
-      className: ["oui-bg-success/15", "oui-text-success"],
+      className: ["oui-bg-success/[0.12]", "oui-text-success"],
     },
     {
       variant: "contained",
       color: "warning",
-      className: ["oui-bg-warning-darken/15", "oui-text-warning-darken"],
+      className: ["oui-bg-warning/[0.12]", "oui-text-warning"],
     },
     {
       variant: "contained",
       color: "neutral",
-      className: ["oui-bg-line", "oui-text-base-contrast-36"],
+      className: ["oui-bg-base-contrast-12", "oui-text-base-contrast-54"],
+    },
+    {
+      variant: "contained",
+      color: "leverage",
+      className: ["oui-bg-base-5", "oui-text-base-contrast-80"],
     },
     {
       variant: "text",
@@ -96,12 +105,12 @@ const badgeVariants = tv({
     {
       variant: "text",
       color: "warning",
-      className: ["oui-text-warning-darken"],
+      className: ["oui-text-warning"],
     },
     {
       variant: "text",
       color: "neutral",
-      className: ["oui-text-base-contrast-36"],
+      className: ["oui-text-base-contrast-54"],
     },
   ],
   defaultVariants: {
@@ -112,7 +121,8 @@ const badgeVariants = tv({
 });
 
 export interface BadgeProps
-  extends ComponentPropsWithout<"div", RemovedProps>,
+  extends
+    ComponentPropsWithout<"div", RemovedProps>,
     VariantProps<typeof badgeVariants> {
   // dot?: boolean;
 }

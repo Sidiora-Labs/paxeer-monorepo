@@ -117,7 +117,7 @@ export const ConvertedAssetColumn = ({
       <Flex
         direction="column"
         gap={2}
-        className="oui-w-[275px] oui-font-semibold oui-text-base-contrast-80"
+        className="oui-w-72 oui-font-semibold oui-text-base-contrast-80"
       >
         <Flex
           itemAlign="center"

@@ -107,7 +107,7 @@ export const MarketsDataList: React.FC<MarketsDataListProps> = (props) => {
       id="oui-markets-list"
       intensity={900}
       p={6}
-      r="2xl"
+      r="md"
       className="oui-mt-6"
     >
       <Tabs
@@ -120,7 +120,7 @@ export const MarketsDataList: React.FC<MarketsDataListProps> = (props) => {
             <React.Suspense fallback={null}>
               <SearchInput
                 classNames={{
-                  root: "oui-min-w-0 oui-w-[240px]",
+                  root: "oui-h-control-sm oui-min-w-0 oui-w-60",
                 }}
               />
             </React.Suspense>
@@ -187,9 +187,9 @@ export const MarketsDataList: React.FC<MarketsDataListProps> = (props) => {
                       size="md"
                       classNames={{
                         tabsList: "oui-px-3 oui-pt-1 oui-pb-2",
-                        tabsContent: "oui-h-full",
+                        tabsContent: "oui-flex-1 oui-min-h-0",
                       }}
-                      className="oui-marketsDataList-community-tabs"
+                      className="oui-marketsDataList-community-tabs oui-flex oui-flex-1 oui-flex-col oui-min-h-0"
                       showScrollIndicator
                       renderPanel={(selected) => (
                         <React.Suspense fallback={null}>
@@ -207,9 +207,9 @@ export const MarketsDataList: React.FC<MarketsDataListProps> = (props) => {
                       size="md"
                       classNames={{
                         tabsList: "oui-px-3 oui-pt-1 oui-pb-2",
-                        tabsContent: "oui-h-full",
+                        tabsContent: "oui-flex-1 oui-min-h-0",
                       }}
-                      className="oui-marketsDataList-rwa-tabs"
+                      className="oui-marketsDataList-rwa-tabs oui-flex oui-flex-1 oui-flex-col oui-min-h-0"
                       showScrollIndicator
                       renderPanel={(_, dataFilter) => (
                         <React.Suspense fallback={null}>

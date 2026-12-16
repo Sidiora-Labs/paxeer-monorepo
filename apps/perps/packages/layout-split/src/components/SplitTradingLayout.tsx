@@ -76,7 +76,7 @@ export type SplitLayoutPanelRegistry = PanelRegistry;
 
 // ─── Layout constants ─────────────────────────────────────────────────────────
 
-/** Scroll-bar width reserve for min-width calculations. */
+/** Scroll-bar width reserve for min-width calculations. The literal 72 subtracted beside it below is the desktop shell's navigation rail. */
 const SCROLLBAR_WIDTH = 6;
 const TOP_BAR_HEIGHT = 48;
 const BOTTOM_BAR_HEIGHT = 29;
@@ -99,7 +99,7 @@ function orderEntrySortablePanelClassName(id: string): string | undefined {
     return "oui-trading-riskRate-container";
   }
   if (id === TRADING_PANEL_IDS.ASSETS || id === "assets") {
-    return "oui-trading-assetsView-container oui-border oui-border-line-12";
+    return "oui-trading-assetsView-container";
   }
   if (id === TRADING_PANEL_IDS.ORDER_ENTRY || id === "orderEntry") {
     return "oui-trading-orderEntry-container";
@@ -206,9 +206,13 @@ export function SplitTradingLayout(
    * community-listing banners or countdown increase row count — fixed constants mis-sized the chart/data-list split.
    */
   const symbolInfoBarChromeRef = useRef<React.ElementRef<typeof Box>>(null);
-  const [symbolBarChromeHeight, setSymbolBarChromeHeight] = useState(
+  const [symbolBarChromeState, setSymbolBarChromeHeight] = useState(
     SYMBOL_INFO_BAR_HEIGHT,
   );
+  // On desktop the market header sits in the top bar, so a registry without its panel adds no header row.
+  const symbolBarChromeHeight = panels.has(TRADING_PANEL_IDS.SYMBOL_INFO_BAR)
+    ? symbolBarChromeState
+    : 0;
 
   useLayoutEffect(() => {
     const el = symbolInfoBarChromeRef.current;
@@ -343,14 +347,14 @@ export function SplitTradingLayout(
     <Box
       className={cn(
         "oui-trading-markets-container",
-        "oui-bg-base-10",
-        "oui-sticky oui-z-30 oui-mb-[-8px] oui-py-2",
-        !max4XL && "oui-mt-[-8px]",
+        "oui-bg-canvas",
+        "oui-sticky oui-z-30 -oui-mb-3 oui-py-3",
+        !max4XL && "-oui-mt-3",
       )}
       style={{
         bottom: 0,
         minWidth:
-          (max4XL ? 1024 : 1440) - SCROLLBAR_WIDTH - containerPaddingX * 2,
+          (max4XL ? 1024 : 1440) - 72 - SCROLLBAR_WIDTH - containerPaddingX * 2,
       }}
     >
       {horizontalMarketsView}
@@ -359,11 +363,25 @@ export function SplitTradingLayout(
 
   const marketsWidget = getPanel(TRADING_PANEL_IDS.MARKETS);
 
+  /**
+   * Under 1280 the markets list takes its compact form (70 wide), so beside the 72 rail the chart keeps about 550 at
+   * 1024 and the workspace does not scroll sideways.
+   */
+  const marketsWidthSM = Math.min(marketsWidth, 70);
+  const marketsWidgetSM =
+    marketsWidthSM < marketsWidth && React.isValidElement(marketsWidget)
+      ? React.cloneElement(
+          marketsWidget as React.ReactElement<{ panelSize?: string }>,
+          { panelSize: "middle" },
+        )
+      : marketsWidget;
+
   const marketsView = (
     <Box
       intensity={900}
       pt={3}
-      r="2xl"
+      r="base"
+      border
       height="100%"
       width={marketsWidth}
       style={{ minWidth: marketsWidth }}
@@ -396,8 +414,26 @@ export function SplitTradingLayout(
       width="100%"
       height="100%"
       intensity={900}
-      r="2xl"
-      style={{ flex: 1, minWidth: TRADINGVIEW_MIN_WIDTH }}
+      r="base"
+      border
+      // The chart takes the rest of the row, at least 560. Up to 1680 the markets list shares the row, so the
+      // chart keeps whatever is left of 1440 after the markets list, order book 280, order entry 320 and gutters.
+      style={{
+        flex: 1,
+        minWidth:
+          max4XL && marketLayout === "left"
+            ? Math.min(
+                560,
+                1440 -
+                  72 -
+                  SCROLLBAR_WIDTH -
+                  marketsWidth -
+                  ORDERBOOK_MIN_WIDTH -
+                  320 -
+                  12 * 5,
+              )
+            : 560,
+      }}
       className="oui-trading-tradingview-container oui-overflow-auto"
     >
       {tradingviewWidget}
@@ -406,7 +442,9 @@ export function SplitTradingLayout(
 
   const orderbookView = (
     <Box
-      r="2xl"
+      intensity={900}
+      r="base"
+      border
       height="100%"
       style={{
         minWidth: ORDERBOOK_MIN_WIDTH,
@@ -424,7 +462,8 @@ export function SplitTradingLayout(
   const dataListView = (
     <Box
       intensity={900}
-      r="2xl"
+      r="base"
+      border
       p={2}
       style={{
         height: dataListSplitSize,
@@ -443,15 +482,17 @@ export function SplitTradingLayout(
   const orderEntryView = (
     <Flex
       className="oui-trading-orderEntry-container"
-      gapY={2}
+      gapY={3}
       direction="column"
       height="100%"
+      // Order entry opens 320 wide; a size stored by dragging the splitter is used as is.
       style={{
         minWidth: ORDER_ENTRY_MIN_WIDTH,
         maxWidth: horizontalDraggable
           ? ORDER_ENTRY_MAX_WIDTH
           : ORDER_ENTRY_MIN_WIDTH,
-        width: mainSplitSize,
+        width:
+          mainSplitSize === `${ORDER_ENTRY_MIN_WIDTH}px` ? 320 : mainSplitSize,
       }}
     >
       {sortableItems.map((id: string) => (
@@ -475,9 +516,25 @@ export function SplitTradingLayout(
     if (max4XL && layout === "right") {
       return (
         <Flex
-          gap={2}
+          gap={3}
           className="oui-flex-1 oui-overflow-auto"
-          style={{ minWidth: marketsWidth + TRADINGVIEW_MIN_WIDTH + SPACE }}
+          style={{
+            minWidth:
+              marketsWidth +
+              (marketLayout === "left"
+                ? Math.min(
+                    560,
+                    1440 -
+                      72 -
+                      SCROLLBAR_WIDTH -
+                      marketsWidth -
+                      ORDERBOOK_MIN_WIDTH -
+                      320 -
+                      12 * 5,
+                  )
+                : 560) +
+              12,
+          }}
         >
           {marketLayout === "left" && marketsView}
           {tradingView}
@@ -502,7 +559,7 @@ export function SplitTradingLayout(
     if (max4XL && layout === "left") {
       return (
         <Flex
-          gapX={2}
+          gapX={3}
           style={{ minHeight: ORDERBOOK_MIN_HEIGHT }}
           height="100%"
         >
@@ -518,14 +575,26 @@ export function SplitTradingLayout(
     <Flex
       direction="column"
       className="oui-min-h-0 oui-flex-1 oui-overflow-auto"
-      gap={2}
+      gap={3}
+      // Chart (min 560, see tradingView) + order book + the 12 gutters between them.
       style={{
         minWidth: max4XL
           ? marketsWidth +
-            TRADINGVIEW_MIN_WIDTH +
+            (marketLayout === "left"
+              ? Math.min(
+                  560,
+                  1440 -
+                    72 -
+                    SCROLLBAR_WIDTH -
+                    marketsWidth -
+                    ORDERBOOK_MIN_WIDTH -
+                    320 -
+                    12 * 5,
+                )
+              : 560) +
             ORDERBOOK_MIN_WIDTH +
-            SPACE * 2
-          : TRADINGVIEW_MIN_WIDTH + ORDERBOOK_MIN_WIDTH + SPACE,
+            12 * 2
+          : 560 + ORDERBOOK_MIN_WIDTH + 12,
       }}
     >
       {symbolInfoBarView}
@@ -557,7 +626,7 @@ export function SplitTradingLayout(
       id={activeId}
       showIndicator={showPositionIcon}
       dragOverlay
-      className="oui-shadow-lg oui-shadow-base-9"
+      className="oui-shadow-lg"
     >
       {getPanel(activeId)}
     </TradingSortablePanel>
@@ -584,7 +653,7 @@ export function SplitTradingLayout(
             {marketLayout === "top" && (
               <Box
                 className={cn(
-                  "oui-trading-markets-container oui-mt-2 oui-max-h-8 oui-px-3",
+                  "oui-trading-markets-container oui-mt-3 oui-max-h-8 oui-px-3",
                   className,
                 )}
               >
@@ -596,12 +665,12 @@ export function SplitTradingLayout(
               ref={max2XLSplitRef}
               style={{
                 minHeight: minScreenHeightSM,
-                minWidth: 1024 - SCROLLBAR_WIDTH,
+                minWidth: 1024 - 72 - SCROLLBAR_WIDTH,
               }}
               className={cn(
                 "oui-flex oui-flex-1",
-                "oui-size-full oui-min-w-[1018px]",
-                "oui-px-3 oui-py-2",
+                "oui-size-full oui-min-w-[946px]",
+                "oui-p-3",
                 className,
               )}
               onSizeChange={setDataListSplitHeightSM}
@@ -610,7 +679,7 @@ export function SplitTradingLayout(
             >
               {/* Top: symbol bar + TradingView/Orderbook split + order entry */}
               <Flex
-                gapX={2}
+                gapX={3}
                 itemAlign="stretch"
                 className={cn(
                   "oui-flex-1",
@@ -621,14 +690,14 @@ export function SplitTradingLayout(
                     symbolBarChromeHeight +
                       TRADINGVIEW_MIN_HEIGHT +
                       ORDERBOOK_MIN_HEIGHT +
-                      SPACE * 2,
+                      12 * 2,
                     orderEntryHeight,
                   ),
                   maxHeight:
                     symbolBarChromeHeight +
                     tradingviewMaxHeight +
                     ORDERBOOK_MAX_HEIGHT +
-                    SPACE * 2,
+                    12 * 2,
                 }}
               >
                 {/* Chart + orderbook column */}
@@ -636,7 +705,7 @@ export function SplitTradingLayout(
                   height="100%"
                   className="oui-min-h-0 oui-w-[calc(100%_-_280px_-_12px)] oui-flex-1"
                   direction="column"
-                  gapY={2}
+                  gapY={3}
                 >
                   {symbolInfoBarView}
                   {/*
@@ -645,14 +714,14 @@ export function SplitTradingLayout(
                    */}
                   <Flex
                     width="100%"
-                    gapX={2}
+                    gapX={3}
                     itemAlign="stretch"
                     style={{
                       flex: 1,
                       minHeight:
-                        TRADINGVIEW_MIN_HEIGHT + ORDERBOOK_MIN_HEIGHT + SPACE,
+                        TRADINGVIEW_MIN_HEIGHT + ORDERBOOK_MIN_HEIGHT + 12,
                       maxHeight:
-                        tradingviewMaxHeight + ORDERBOOK_MAX_HEIGHT + SPACE,
+                        tradingviewMaxHeight + ORDERBOOK_MAX_HEIGHT + 12,
                     }}
                     className={cn(
                       "oui-min-h-0 oui-flex-1",
@@ -663,25 +732,24 @@ export function SplitTradingLayout(
                       <Box
                         intensity={900}
                         pt={3}
-                        r="2xl"
-                        width={marketsWidth}
+                        r="base"
+                        border
+                        width={marketsWidthSM}
                         style={{
                           minHeight:
-                            TRADINGVIEW_MIN_HEIGHT +
-                            ORDERBOOK_MIN_HEIGHT +
-                            SPACE,
+                            TRADINGVIEW_MIN_HEIGHT + ORDERBOOK_MIN_HEIGHT + 12,
                           maxHeight:
-                            tradingviewMaxHeight + ORDERBOOK_MAX_HEIGHT + SPACE,
+                            tradingviewMaxHeight + ORDERBOOK_MAX_HEIGHT + 12,
                         }}
                       >
-                        {marketsWidget}
+                        {marketsWidgetSM}
                       </Box>
                     )}
                     {/* TradingView / orderbook vertical split */}
                     <TradingSplitLayout
                       ref={tradingviewAndOrderbookSplitRef}
                       mode="vertical"
-                      style={{ width: `calc(100% - ${marketsWidth}px)` }}
+                      style={{ width: `calc(100% - ${marketsWidthSM}px)` }}
                       className="oui-flex-1"
                       onSizeChange={setOrderbookSplitHeightSM}
                       onDragging={onTradingviewAndOrderbookDragging}
@@ -689,17 +757,22 @@ export function SplitTradingLayout(
                       <Box
                         width="100%"
                         intensity={900}
-                        r="2xl"
+                        r="base"
+                        border
                         style={{
                           minHeight: TRADINGVIEW_MIN_HEIGHT,
                           maxHeight: tradingviewMaxHeight,
                           height: 1200,
                         }}
+                        // as in the wide layout, the chart's toolbar scrolls inside the chart panel instead of drawing over the next panels
+                        className="oui-overflow-auto"
                       >
                         {tradingviewWidget}
                       </Box>
                       <Box
-                        r="2xl"
+                        intensity={900}
+                        r="base"
+                        border
                         height="100%"
                         width="100%"
                         style={{
@@ -728,7 +801,7 @@ export function SplitTradingLayout(
                   }}
                 >
                   <Flex
-                    gapY={2}
+                    gapY={3}
                     direction="column"
                     height="100%"
                     style={{
@@ -748,12 +821,11 @@ export function SplitTradingLayout(
                           id === TRADING_PANEL_IDS.MARGIN &&
                             "oui-trading-riskRate-container",
                           id === TRADING_PANEL_IDS.ASSETS &&
-                            "oui-trading-assetsView-container oui-border oui-border-line-12",
+                            "oui-trading-assetsView-container",
                           id === TRADING_PANEL_IDS.ORDER_ENTRY &&
                             "oui-trading-orderEntry-container",
                           id === "margin" && "oui-trading-riskRate-container",
-                          id === "assets" &&
-                            "oui-trading-assetsView-container oui-border oui-border-line-12",
+                          id === "assets" && "oui-trading-assetsView-container",
                           id === "orderEntry" &&
                             "oui-trading-orderEntry-container",
                         )}
@@ -769,7 +841,8 @@ export function SplitTradingLayout(
               {/* Data list (positions/orders) */}
               <Box
                 intensity={900}
-                r="2xl"
+                r="base"
+                border
                 p={2}
                 style={{
                   height: dataListSplitHeightSM,
@@ -811,7 +884,7 @@ export function SplitTradingLayout(
         <Flex
           style={{
             minHeight: minScreenHeight,
-            minWidth: 1440 - SCROLLBAR_WIDTH,
+            minWidth: 1440 - 72 - SCROLLBAR_WIDTH,
           }}
           className={cn(
             className,
@@ -820,8 +893,8 @@ export function SplitTradingLayout(
               "oui-relative oui-h-[calc(100vh-80px)] oui-w-screen oui-overflow-auto !oui-p-0",
           )}
           width="100%"
-          p={2}
-          gap={2}
+          p={3}
+          gap={3}
           itemAlign="stretch"
           direction="column"
         >
@@ -834,7 +907,7 @@ export function SplitTradingLayout(
               "oui-flex-1 oui-overflow-auto",
               layout === "left" && "oui-flex-row-reverse",
             )}
-            gap={2}
+            gap={3}
           >
             {!max4XL && marketLayout === "left" && marketsView}
 

@@ -12,7 +12,12 @@ export const Fade: FC<PropsWithChildren<FadeProps>> = (props) => {
   const Comp = asChild ? Slot : "div";
   return (
     <Comp
-      className={cnBase("oui-animate oui-fade-in oui-fade-out", className)}
+      className={cnBase(
+        inProp
+          ? "oui-animate-in oui-fade-in-0 oui-duration-200 oui-ease-out"
+          : "oui-animate-out oui-fade-out-0 oui-duration-150 oui-ease-in oui-fill-mode-forwards",
+        className,
+      )}
       {...rest}
     />
   );

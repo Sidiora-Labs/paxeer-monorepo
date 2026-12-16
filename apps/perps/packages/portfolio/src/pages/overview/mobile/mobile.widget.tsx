@@ -65,16 +65,16 @@ export const MobileOverview: FC<MobileOverviewProps> = (props) => {
 
   return (
     <>
-      <div className="oui-my-1 oui-px-3">
+      <div className="oui-px-4 oui-pb-2 oui-pt-1">
         <AccountStatusMobile />
       </div>
       <Flex
         direction={"column"}
         width={"100%"}
         height={"100%"}
-        className="oui-gap-5 oui-px-3"
+        className="oui-gap-6 oui-px-4 [&>div:first-child]:oui-contents"
       >
-        <Flex direction="column" width="100%" gapY={2}>
+        <Flex direction="column" width="100%" gapY={4}>
           <PortfolioValueMobile
             toggleVisible={toggleVisible}
             portfolioValue={portfolioValue}

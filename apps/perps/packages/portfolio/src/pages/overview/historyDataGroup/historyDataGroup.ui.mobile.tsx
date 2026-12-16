@@ -22,11 +22,33 @@ export const HistoryDataGroupMobile: React.FC<{
     <Tabs
       value={active}
       onValueChange={onTabChange}
-      variant="contained"
-      size="lg"
+      variant="text"
+      size="md"
       classNames={{
-        tabsList: "oui-px-3 oui-py-2",
-        scrollIndicator: "oui-pe-3",
+        tabsList: "oui-border-b oui-border-solid oui-border-line oui-px-4",
+        scrollIndicator: "oui-pe-4",
+        tabsContent: [
+          // Filters as dropdown chips above each history list: pill 36 tall on
+          // phones and 32 from 1024, control fill without a border, 14/600
+          // label, 8 apart.
+          "[&_.oui-data-filter-bar]:oui-gap-x-2 [&_.oui-data-filter-bar]:oui-py-2",
+          "[&_.oui-data-filter-bar_[role=combobox]]:oui-h-9 xl:[&_.oui-data-filter-bar_[role=combobox]]:oui-h-control-sm",
+          "[&_.oui-data-filter-bar_[role=combobox]]:oui-rounded-full",
+          "[&_.oui-data-filter-bar_[role=combobox]]:oui-border-0",
+          "[&_.oui-data-filter-bar_[role=combobox]]:!oui-bg-base-6",
+          "[&_.oui-data-filter-bar_[role=combobox]]:oui-px-3",
+          "[&_.oui-data-filter-bar_[role=combobox]]:oui-text-sm",
+          "[&_.oui-data-filter-bar_[role=combobox]]:oui-font-semibold",
+          "[&_.oui-data-filter-bar_[role=combobox]]:oui-text-base-contrast",
+          "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-h-9 xl:[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-h-control-sm",
+          "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-rounded-full",
+          "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-border-0",
+          "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:!oui-bg-base-6",
+          "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-px-3",
+          "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-text-sm",
+          "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-font-semibold",
+          "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-text-base-contrast",
+        ].join(" "),
       }}
       showScrollIndicator
     >

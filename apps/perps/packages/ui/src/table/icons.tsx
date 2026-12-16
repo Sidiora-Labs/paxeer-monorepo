@@ -4,8 +4,8 @@ const BaseSortIcon = (props: PropsWithChildren) => {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      width="10"
-      height="10"
+      width="12"
+      height="12"
       viewBox="0 0 10 10"
       fill="none"
     >

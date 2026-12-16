@@ -44,7 +44,7 @@ export const PriceInput = () => {
       />
       <DropdownMenuContent
         align="end"
-        className="oui-w-[96px] oui-min-w-[96px]"
+        className="oui-w-24 oui-min-w-24"
         onCloseAutoFocus={(e) => e.preventDefault()}
       >
         <DropdownMenuGroup>

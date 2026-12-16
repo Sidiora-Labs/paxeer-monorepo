@@ -31,20 +31,19 @@ export const PortfolioChartsMobileUI: React.FC<
   const colorId = useId();
   return (
     <Flex
-      p={4}
       width={"100%"}
       direction="column"
       className={cn(
-        "oui-relative oui-overflow-hidden oui-rounded-2xl oui-border oui-border-solid oui-border-line-12 oui-bg-base-9",
+        "oui-relative oui-overflow-hidden oui-border-t oui-border-solid oui-border-line oui-bg-transparent [&>div:first-child]:oui-min-h-14",
       )}
     >
-      <Flex width={"100%"} justify={"between"} itemAlign={"start"} mb={3}>
-        <Flex direction="column" gap={1}>
-          <Text size="sm" intensity={54}>
+      <Flex width={"100%"} justify={"between"} itemAlign={"center"} py={2}>
+        <Flex direction="column" gap={0}>
+          <Text size="xs" intensity={54}>
             {t("portfolio.overview.todaysPnl")}
           </Text>
           <Flex justify={"start"} itemAlign={"center"} gapX={1}>
-            <Text.pnl coloring size="base" weight="semibold" visible={visible}>
+            <Text.pnl coloring size="sm" weight="semibold" visible={visible}>
               {invisible || todaysPnl == null ? "--" : todaysPnl}
             </Text.pnl>
             <Text.roi
@@ -60,12 +59,13 @@ export const PortfolioChartsMobileUI: React.FC<
             </Text.roi>
           </Flex>
         </Flex>
-        <Flex direction="column" gap={1} itemAlign="end">
-          <Text size="sm" intensity={54}>
+        <Flex direction="column" gap={0} itemAlign="end">
+          <Text size="xs" intensity={54}>
             {t("portfolio.overview.todaysVol")}
           </Text>
           <Text.numeral
             size="sm"
+            weight="semibold"
             rule="human"
             dp={2}
             visible={visible}
@@ -80,11 +80,11 @@ export const PortfolioChartsMobileUI: React.FC<
         width={"100%"}
         justify={"center"}
         itemAlign={"center"}
-        mb={3}
-        className="oui-px-1"
+        mb={2}
+        className="oui-px-0"
       >
         {invisible || !data.length ? (
-          <EmptyDataState className="oui-h-[52px] oui-w-full oui-justify-center oui-gap-y-1 [&_svg]:oui-size-6" />
+          <EmptyDataState className="oui-h-row-dense oui-w-full oui-justify-center oui-gap-y-1 [&_svg]:oui-size-8" />
         ) : (
           <ResponsiveContainer width="100%" height={52}>
             <AreaChart data={data || EMPTY_LIST}>
@@ -120,15 +120,15 @@ export const PortfolioChartsMobileUI: React.FC<
         )}
       </Flex>
 
-      <Flex width={"100%"} justify={"start"} itemAlign={"center"} mt={1}>
+      <Flex width={"100%"} justify={"start"} itemAlign={"center"}>
         <Text
-          size="xs"
-          intensity={54}
-          className="oui-flex oui-items-center oui-justify-start oui-gap-1"
+          size="sm"
+          intensity={80}
+          className="oui-flex oui-h-14 oui-w-full oui-cursor-pointer oui-items-center oui-justify-between oui-gap-1 oui-border-y oui-border-solid oui-border-line oui-font-semibold"
           onClick={onPerformanceClick}
         >
           {t("portfolio.overview.performance")}
-          <ChevronRightIcon className="oui-text-base-contrast-54" />
+          <ChevronRightIcon className="oui-text-base-contrast-36" />
         </Text>
       </Flex>
     </Flex>

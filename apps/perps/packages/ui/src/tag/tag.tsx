@@ -7,14 +7,15 @@ import {
 } from "../helpers/component-props";
 
 const tagVariants = tv({
-  base: "tag",
+  // 20 tall, radius 4, padding-x 6, 12/600; status colour at 12% fill.
+  base: "tag oui-inline-flex oui-h-5 oui-shrink-0 oui-items-center oui-whitespace-nowrap oui-rounded-sm oui-px-1.5 oui-text-xs oui-font-semibold",
   variants: {
     color: {
-      primary: "oui-text-primary-darken",
+      primary: "oui-bg-primary/[0.12] oui-text-primary",
       //   secondary: "tag-secondary",
-      success: "oui-text-success",
-      warning: "oui-text-warning-darken",
-      danger: "oui-text-danger",
+      success: "oui-bg-success/[0.12] oui-text-success",
+      warning: "oui-bg-warning/[0.12] oui-text-warning",
+      danger: "oui-bg-danger/[0.12] oui-text-danger",
       //   info: "tag-info",
     },
     // size: {
@@ -26,7 +27,8 @@ const tagVariants = tv({
 });
 
 interface TagProps
-  extends ComponentPropsWithout<"div", RemovedProps>,
+  extends
+    ComponentPropsWithout<"div", RemovedProps>,
     VariantProps<typeof tagVariants> {
   asChild?: boolean;
   tag?: "span" | "div";

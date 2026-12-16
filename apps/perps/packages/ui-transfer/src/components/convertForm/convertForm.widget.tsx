@@ -28,7 +28,7 @@ const ConvertFormModalWidget: React.FC<ConvertFormScriptOptions> = (props) => {
 
 registerSimpleDialog(ConvertDialogId, ConvertFormModalWidget, {
   size: "md",
-  classNames: { content: "oui-border oui-border-line-6" },
+  classNames: { content: "oui-border oui-border-line" },
   title: () => i18n.t("transfer.convert"),
 });
 

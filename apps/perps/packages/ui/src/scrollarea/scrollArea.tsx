@@ -11,17 +11,18 @@ const scrollAreaVariants = tv({
       "oui-flex",
       "oui-touch-none",
       "oui-select-none",
+      "oui-bg-transparent",
       "oui-transition-colors",
     ],
-    tumb: "oui-relative oui-flex-1 oui-rounded-full oui-bg-base-10",
+    tumb: "oui-relative oui-flex-1 oui-rounded-full oui-bg-base-5",
   },
   variants: {
     orientation: {
       vertical: {
-        bar: "oui-h-full oui-w-2 oui-border-s oui-border-s-transparent oui-p-[1px]",
+        bar: "oui-h-full oui-w-1.5",
       },
       horizontal: {
-        bar: "oui-h-2 oui-flex-col oui-border-t oui-border-t-transparent oui-p-[1px]",
+        bar: "oui-h-1.5 oui-flex-col",
       },
     },
   },

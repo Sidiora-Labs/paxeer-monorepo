@@ -74,11 +74,11 @@ export function CookieBanner() {
       aria-label="Cookie consent"
       aria-describedby="cookie-consent-description"
       aria-modal="false"
-      className="cookie-consent-banner oui-z-40 oui-w-full oui-max-w-[560px] oui-px-4"
+      className="cookie-consent-banner oui-z-40 oui-w-full oui-px-2 max-xl:[&.cookie-consent-banner]:oui-bottom-[calc(theme(spacing.16)+theme(spacing.2)+env(safe-area-inset-bottom,0px))] max-xl:[&.cookie-consent-banner]:oui-mb-[calc(theme(spacing.16)+theme(spacing.2)+env(safe-area-inset-bottom,0px))] max-xl:[&.cookie-consent-banner]:oui-mt-2 xl:oui-max-w-lg xl:oui-px-0 xl:[&.cookie-consent-banner]:oui-left-6 xl:[&.cookie-consent-banner]:oui-transform-none"
     >
-      <div className="oui-rounded-xl oui-border oui-border-line-12 oui-bg-base-9 oui-shadow-2xl oui-p-5">
-        <div className="oui-flex oui-items-start oui-justify-between oui-gap-3 oui-mb-3">
-          <span className="oui-text-sm oui-font-semibold oui-text-base-contrast">
+      <div className="oui-rounded oui-border oui-border-line-12 oui-bg-base-9 oui-shadow-lg oui-p-4 xl:oui-p-5">
+        <div className="oui-flex oui-items-center oui-justify-between oui-gap-3 oui-mb-2">
+          <span className="oui-text-base oui-font-semibold oui-text-base-contrast">
             We use cookies
           </span>
           <Button
@@ -94,7 +94,7 @@ export function CookieBanner() {
         </div>
         <p
           id="cookie-consent-description"
-          className="oui-text-xs oui-text-base-contrast-54 oui-leading-relaxed oui-mb-4"
+          className="oui-text-sm oui-text-base-contrast-54 oui-mb-4"
         >
           HyperPax uses essential cookies required for the platform to function,
           and optional analytics cookies to help us understand how you use the

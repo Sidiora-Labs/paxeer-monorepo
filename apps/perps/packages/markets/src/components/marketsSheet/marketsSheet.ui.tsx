@@ -43,11 +43,12 @@ export const MarketsSheet: React.FC<MarketsSheetProps> = (props) => {
           storageKey="paxeerNetwork_markets_sheet_rwa_sel_sub_tab"
           classNames={{
             tabsList: "oui-px-3 oui-pt-1 oui-pb-2",
-            tabsContent: "oui-h-full",
+            tabsContent:
+              "oui-min-h-0 oui-flex-1 oui-flex-col data-[state=active]:oui-flex",
           }}
           className={cn(
             "oui-marketsSheet-rwa-tabs",
-            "oui-h-[calc(100%_-_36px)]",
+            "oui-flex oui-min-h-0 oui-flex-1 oui-flex-col",
           )}
           showScrollIndicator
           renderPanel={(_, dataFilter) => (
@@ -58,11 +59,11 @@ export const MarketsSheet: React.FC<MarketsSheetProps> = (props) => {
               onSort={onTabSort(tabType)}
               getColumns={getMarketsSheetColumns}
               tableClassNames={{
-                root: cn("oui-marketsSheet-list", "!oui-bg-base-8"),
-                scroll: cn(
-                  "oui-pb-[env(safe-area-inset-bottom,_20px)]",
-                  "oui-h-[calc(100%_-_40px)]",
+                root: cn(
+                  "oui-marketsSheet-list",
+                  "!oui-bg-base-8 oui-min-h-0 oui-flex-1",
                 ),
+                scroll: "oui-pb-[env(safe-area-inset-bottom,_20px)]",
               }}
             />
           )}
@@ -77,12 +78,13 @@ export const MarketsSheet: React.FC<MarketsSheetProps> = (props) => {
         onSort={onTabSort(tabType)}
         getColumns={getMarketsSheetColumns}
         tableClassNames={{
-          root: cn("oui-marketsSheet-list", "!oui-bg-base-8"),
+          root: cn(
+            "oui-marketsSheet-list",
+            "!oui-bg-base-8 oui-min-h-0 oui-flex-1",
+          ),
           scroll: cn(
             "oui-pb-[env(safe-area-inset-bottom,_20px)]",
-            isFavorites
-              ? "oui-h-[calc(100%_-_70px)]"
-              : "oui-h-[calc(100%_-_40px)]",
+            isFavorites ? "oui-min-h-0" : "oui-min-h-40",
           ),
         }}
         emptyView={renderEmptyView({
@@ -102,11 +104,12 @@ export const MarketsSheet: React.FC<MarketsSheetProps> = (props) => {
         storageKey="paxeerNetwork_markets_sheet_community_sel_sub_tab"
         classNames={{
           tabsList: "oui-px-3 oui-pt-1 oui-pb-2",
-          tabsContent: "oui-h-full",
+          tabsContent:
+            "oui-min-h-0 oui-flex-1 oui-flex-col data-[state=active]:oui-flex",
         }}
         className={cn(
           "oui-marketsSheet-community-tabs",
-          "oui-h-[calc(100%_-_36px)]",
+          "oui-flex oui-min-h-0 oui-flex-1 oui-flex-col",
         )}
         showScrollIndicator
         renderPanel={(selected) => (
@@ -116,11 +119,11 @@ export const MarketsSheet: React.FC<MarketsSheetProps> = (props) => {
             onSort={onTabSort(MarketsTabName.Community)}
             getColumns={getMarketsSheetColumns}
             tableClassNames={{
-              root: cn("oui-marketsSheet-list", "!oui-bg-base-8"),
-              scroll: cn(
-                "oui-pb-[env(safe-area-inset-bottom,_20px)]",
-                "oui-h-[calc(100%_-_40px)]",
+              root: cn(
+                "oui-marketsSheet-list",
+                "!oui-bg-base-8 oui-min-h-0 oui-flex-1",
               ),
+              scroll: "oui-pb-[env(safe-area-inset-bottom,_20px)]",
             }}
             dataFilter={createCommunityBrokerFilter(selected)}
           />
@@ -138,11 +141,11 @@ export const MarketsSheet: React.FC<MarketsSheetProps> = (props) => {
         onSort={onTabSort(key as MarketsTabName)}
         getColumns={getMarketsSheetColumns}
         tableClassNames={{
-          root: cn("oui-marketsSheet-list", "!oui-bg-base-8"),
-          scroll: cn(
-            "oui-pb-[env(safe-area-inset-bottom,_20px)]",
-            "oui-h-[calc(100%_-_40px)]",
+          root: cn(
+            "oui-marketsSheet-list",
+            "!oui-bg-base-8 oui-min-h-0 oui-flex-1",
           ),
+          scroll: "oui-pb-[env(safe-area-inset-bottom,_20px)]",
         }}
       />
     );
@@ -151,9 +154,21 @@ export const MarketsSheet: React.FC<MarketsSheetProps> = (props) => {
   return (
     <Box
       height="100%"
-      className={cn("oui-markets-marketsSheet", "oui-font-semibold", className)}
+      className={cn(
+        "oui-markets-marketsSheet",
+        "oui-flex oui-flex-col oui-font-semibold",
+        /** List rows 60 as on the markets page: coin 24, symbol and figures 14; leverage badge beside the symbol. */
+        "[&_.oui-marketsSheet-list_.oui-table-tbody-tr]:oui-h-row-dense [&_.oui-marketsSheet-list_.oui-table-tbody-td:first-child_.oui-text-xs:not(.oui-rounded-sm)]:oui-text-sm [&_.oui-marketsSheet-list_.oui-table-tbody_.oui-text-2xs:not(.oui-rounded-sm)]:oui-text-sm [&_.oui-marketsSheet-list_.oui-table-tbody_.oui-rounded-full.oui-shrink-0]:oui-size-6",
+        "[&_.oui-marketsSheet-list_.oui-table-tbody-td:first-child_.oui-flex-col]:oui-flex-row [&_.oui-marketsSheet-list_.oui-table-tbody-td:first-child_.oui-flex-col]:oui-items-center [&_.oui-marketsSheet-list_.oui-table-tbody-td:first-child_.oui-flex-col]:oui-gap-x-1",
+        className,
+      )}
     >
-      <Box className="oui-marketsSheet-header" px={3} mt={3} mb={2}>
+      <Box
+        className="oui-marketsSheet-header oui-shrink-0"
+        px={3}
+        mt={3}
+        mb={2}
+      >
         <Text size="base" intensity={80}>
           {t("common.markets")}
         </Text>
@@ -173,11 +188,15 @@ export const MarketsSheet: React.FC<MarketsSheetProps> = (props) => {
         value={props.activeTab}
         onValueChange={props.onTabChange as (tab: string) => void}
         classNames={{
-          tabsList: cn("oui-my-[6px]"),
-          tabsContent: "oui-h-full",
+          tabsList: cn("oui-py-2"),
+          tabsContent:
+            "oui-min-h-0 oui-flex-1 oui-flex-col data-[state=active]:oui-flex",
           scrollIndicator: "oui-mx-3",
         }}
-        className={cn("oui-marketsSheet-tabs", "oui-h-[calc(100%_-_92px)]")}
+        className={cn(
+          "oui-marketsSheet-tabs",
+          "oui-flex oui-min-h-0 oui-flex-1 oui-flex-col",
+        )}
         showScrollIndicator
       >
         {tabs?.map((tab, index) => {

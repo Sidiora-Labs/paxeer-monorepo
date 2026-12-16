@@ -35,11 +35,11 @@ export const MarginModeSwitch: FC<MarginModeSwitchProps> = (props) => {
   };
 
   const titleClassName = props.isMobile
-    ? "oui-text-lg oui-leading-[26px]"
-    : "oui-text-base oui-leading-6";
+    ? "oui-min-w-0 oui-truncate oui-text-lg"
+    : "oui-min-w-0 oui-truncate oui-text-lg";
 
-  const headerPadding = props.isMobile ? "oui-pt-3" : "oui-px-5 oui-pt-3";
-  const contentPadding = props.isMobile ? "oui-py-4" : "oui-p-5";
+  const headerPadding = props.isMobile ? "oui-pt-2" : "oui-px-6 oui-pt-2";
+  const contentPadding = props.isMobile ? "oui-py-4" : "oui-p-6";
 
   return (
     <Flex
@@ -48,7 +48,7 @@ export const MarginModeSwitch: FC<MarginModeSwitchProps> = (props) => {
         "oui-w-full",
         props.isMobile
           ? "oui-rounded-t-xl oui-bg-base-8"
-          : "oui-rounded-xl oui-bg-base-8",
+          : "oui-rounded-lg oui-border oui-border-line oui-bg-base-8 oui-shadow-lg",
       )}
       data-testid="oui-testid-marginModeSwitch"
     >
@@ -56,22 +56,19 @@ export const MarginModeSwitch: FC<MarginModeSwitchProps> = (props) => {
         <Flex
           itemAlign="center"
           justify="between"
-          className={cn(props.isMobile && "oui-px-4")}
+          className={cn("oui-min-h-control-lg", props.isMobile && "oui-px-4")}
         >
           {props.isMobile ? (
             <button
               type="button"
-              className="oui-size-[18px] oui-opacity-0"
+              className="oui-size-10 oui-opacity-0"
               aria-hidden="true"
               tabIndex={-1}
             />
           ) : null}
 
           <Text
-            className={cn(
-              "oui-font-semibold oui-tracking-[0.03em]",
-              titleClassName,
-            )}
+            className={cn("oui-font-semibold", titleClassName)}
             intensity={98}
           >
             {t("marginMode.switchMarginMode")}
@@ -79,15 +76,21 @@ export const MarginModeSwitch: FC<MarginModeSwitchProps> = (props) => {
 
           <IconButton
             color="light"
-            className="oui-size-[18px]"
+            className={cn(
+              // Icon button: 32 circle with a 16 icon at desktop, 40 with 20 on phones.
+              "oui-rounded-full oui-bg-base-6 oui-text-base-contrast-54 hover:oui-bg-base-5",
+              props.isMobile
+                ? "oui-size-10 [&>svg]:oui-size-5"
+                : "oui-size-8 [&>svg]:oui-size-4",
+            )}
             onClick={props.close}
             aria-label="Close"
             data-testid="oui-testid-marginModeSwitch-close"
           >
-            <CloseIcon size={18} color="white" opacity={0.98} />
+            <CloseIcon size={16} color="inherit" opacity={0.98} />
           </IconButton>
         </Flex>
-        <Divider className="oui-mt-[9px] oui-w-full" />
+        <Divider className="oui-mt-2 oui-w-full" />
       </div>
 
       <div
@@ -98,9 +101,9 @@ export const MarginModeSwitch: FC<MarginModeSwitchProps> = (props) => {
         )}
       >
         <Flex itemAlign="center" gap={2}>
-          <TokenIcon symbol={props.symbol} className="oui-size-5" />
+          <TokenIcon symbol={props.symbol} className="oui-size-6" />
           <Text.formatted
-            className="oui-tracking-[0.03em]"
+            className=""
             rule="symbol"
             formatString="base"
             size="base"
@@ -134,7 +137,7 @@ export const MarginModeSwitch: FC<MarginModeSwitchProps> = (props) => {
             className={cn(
               "oui-flex oui-items-center oui-gap-1",
               "oui-group",
-              "oui-text-xs oui-leading-[15px] oui-font-semibold oui-text-base-contrast-54 oui-tracking-[0.03em]",
+              "oui-h-control-sm oui-text-xs oui-font-semibold oui-text-base-contrast-54",
               props.onOpenSettings
                 ? "oui-cursor-pointer hover:oui-text-base-contrast-80 oui-transition-colors"
                 : "oui-cursor-default",
@@ -157,7 +160,7 @@ export const MarginModeSwitch: FC<MarginModeSwitchProps> = (props) => {
         </Flex>
 
         {props.isMobile ? (
-          <div className="oui-mt-4 oui-h-[34px] oui-w-full" />
+          <div className="oui-mt-4 oui-h-8 oui-w-full" />
         ) : null}
       </div>
     </Flex>
@@ -182,13 +185,14 @@ const OptionCard: FC<{
       role="button"
       tabIndex={props.disabled ? -1 : 0}
       className={cn(
-        "oui-relative oui-w-full oui-rounded-md oui-p-2",
-        "oui-bg-base-6",
+        // Choice row: 56 on desktop, 64 on phones (row-setting).
+        "oui-relative oui-flex oui-min-h-row-setting oui-w-full oui-items-center oui-rounded oui-px-4 oui-py-3",
+        "oui-bg-base-6 oui-transition-colors",
         "oui-text-start",
         props.disabled
           ? "oui-cursor-not-allowed oui-opacity-50 oui-border oui-border-transparent"
           : props.selected
-            ? "oui-border oui-border-primary"
+            ? "oui-border oui-border-primary oui-bg-primary/[0.08]"
             : "oui-border oui-border-transparent hover:oui-border-line-12",
         !props.disabled && "oui-cursor-pointer",
       )}
@@ -203,15 +207,12 @@ const OptionCard: FC<{
       aria-disabled={props.disabled}
       data-testid={`oui-testid-marginModeSwitch-option-${props.mode}`}
     >
-      <Flex direction="column" gap={2} itemAlign="start" className="oui-w-full">
-        <Text
-          className="oui-text-sm oui-font-semibold oui-leading-5 oui-tracking-[0.03em]"
-          intensity={98}
-        >
+      <Flex direction="column" gap={1} itemAlign="start" className="oui-w-full">
+        <Text className="oui-text-sm oui-font-semibold" intensity={98}>
           {title}
         </Text>
         {props.mode === MarginMode.ISOLATED ? (
-          <Text className="oui-text-2xs oui-leading-[15px] oui-text-base-contrast-36 oui-font-semibold oui-tracking-[0.03em]">
+          <Text className="oui-text-xs oui-text-base-contrast-54">
             <Trans
               i18nKey="marginMode.isolatedMarginDescription"
               components={[
@@ -227,7 +228,7 @@ const OptionCard: FC<{
             />
           </Text>
         ) : (
-          <Text className="oui-text-2xs oui-leading-[15px] oui-text-base-contrast-36 oui-font-semibold oui-tracking-[0.03em]">
+          <Text className="oui-text-xs oui-text-base-contrast-54">
             {t("marginMode.crossMarginDescription")}
           </Text>
         )}
@@ -237,11 +238,11 @@ const OptionCard: FC<{
         <div
           className={cn(
             "oui-absolute -oui-end-px -oui-top-px",
-            "oui-rounded-bl-md oui-rounded-tr-md",
+            "oui-rounded-bl oui-rounded-tr",
             "oui-bg-primary oui-px-1 oui-py-0.5",
           )}
         >
-          <Text className="oui-text-2xs oui-leading-none oui-font-semibold oui-text-primary-contrast">
+          <Text className="oui-text-2xs oui-font-semibold oui-text-primary-contrast">
             {t("marginMode.current")}
           </Text>
         </div>

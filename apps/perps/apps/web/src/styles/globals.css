@@ -21,7 +21,7 @@
   border-style: dashed;
   border-color: transparent;
   border-width: 1px;
-  background-color: rgb(var(--oui-color-base-7));
+  background-color: rgb(var(--oui-color-base-5));
   background-clip: padding-box;
 }
 
@@ -40,7 +40,7 @@
   *,
   :where(html) {
     scrollbar-width: thin;
-    scrollbar-color: rgb(var(--oui-color-base-7)) transparent;
+    scrollbar-color: rgb(var(--oui-color-base-5)) transparent;
   }
 
   .hide-scrollbar,
@@ -81,9 +81,17 @@
 }
 
 @font-face {
-  font-family: DIN2014;
-  src: url("/fonts/DIN2014/din-2014_regular.woff2") format("woff2");
-  font-weight: 400;
+  font-family: "Inter";
+  src: url("/fonts/Inter/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/Inter/InterVariable-Italic.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
   font-display: swap;
 }
 html,
@@ -97,12 +105,20 @@ body,
 body {
   font-family: var(--oui-font-family, sans-serif);
 }
+/* The wordmark keeps its own face; interface text uses --oui-font-family. */
+@font-face {
+  font-family: DIN2014;
+  src: url("/fonts/DIN2014/din-2014_demi.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
 .site-wordmark {
   display: inline-flex;
   align-items: center;
   gap: 9px;
   white-space: nowrap;
-  color: #fff;
+  color: rgb(var(--oui-color-base-foreground, 255 255 255) / 0.98);
+  font-family: DIN2014, var(--oui-font-family, sans-serif);
   font-size: 17px;
   font-weight: 600;
   line-height: 32px;
@@ -112,23 +128,29 @@ body {
   flex: none;
   object-fit: contain;
 }
-
-@font-face {
-  font-family: DIN2014;
-  src: url("/fonts/DIN2014/din-2014_demi.woff2") format("woff2");
-  font-weight: 600;
-  font-display: swap;
-}
-@font-face {
-  font-family: DIN2014;
-  src: url("/fonts/DIN2014/din-2014_bold.woff2") format("woff2");
-  font-weight: 700;
-  font-display: swap;
+/* The brand mark is drawn light; on the light theme it is shown dark. */
+[data-oui-theme="light"] .site-wordmark img,
+[data-oui-theme="light"] img[src="/paxeer-network-symbol.svg"],
+[data-oui-theme="light"] img[src="/brand/paxeer-x.png"],
+[data-oui-theme="light"] img[src$="/symbol_logo/PAX.png"] {
+  filter: invert(1);
 }
 
 :focus-visible {
   outline: 2px solid currentColor !important;
   outline-offset: -2px;
+}
+
+/* Fields draw their own focus border; containers and highlighted options are
+   not controls, so they take no ring when an overlay moves focus on open. */
+input:focus-visible,
+textarea:focus-visible,
+[role="dialog"]:focus-visible,
+[role="menu"]:focus-visible,
+[role="listbox"]:focus-visible,
+[role="option"]:focus-visible,
+[role="tabpanel"]:focus-visible {
+  outline: none !important;
 }
 
 .oui-transition-all {

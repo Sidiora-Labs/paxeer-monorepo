@@ -15,7 +15,7 @@ export const SymbolLeverage = (props: SymbolLeverageScriptReturns) => {
   const { t } = useTranslation();
 
   return (
-    <div className="oui-flex oui-flex-col oui-gap-3 lg:oui-gap-4">
+    <div className="oui-flex oui-flex-col oui-gap-4">
       <div className="oui-flex oui-items-center oui-gap-2">
         <TokenIcon symbol={props.symbol} className="oui-size-5" />
         <Text.formatted
@@ -46,7 +46,7 @@ export const SymbolLeverage = (props: SymbolLeverageScriptReturns) => {
         <LeverageInput {...props} />
         <LeverageSelector {...props} />
         <LeverageSlider {...props} />
-        <Divider className="oui-mb-3 oui-w-full" />
+        <Divider className="oui-mb-4 oui-w-full" />
         <div className="oui-flex oui-flex-col oui-gap-1 oui-pb-4 oui-text-xs oui-font-normal oui-text-base-contrast-54">
           {/* <div>
             <Trans
@@ -129,8 +129,8 @@ const LeverageBadge = ({
   return (
     <div
       className={cn(
-        "oui-flex oui-h-[18px] oui-items-center oui-gap-1",
-        "oui-cursor-pointer oui-rounded oui-bg-line-6 oui-px-2",
+        "oui-flex oui-h-5 oui-items-center oui-gap-1",
+        "oui-cursor-pointer oui-rounded-sm oui-bg-line-6 oui-px-2",
         "oui-text-2xs oui-font-semibold oui-text-base-contrast-36",
       )}
     >

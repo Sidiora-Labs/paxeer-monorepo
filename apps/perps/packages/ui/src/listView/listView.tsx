@@ -89,8 +89,8 @@ const ListViewInner = <T, D>(props: ListViewProps<T, D>, ref: ListViewRef) => {
     }
 
     return (
-      <div className="oui-flex oui-py-2 oui-justify-center oui-items-center">
-        <Spinner />
+      <div className="oui-flex oui-h-row-dense oui-items-center oui-justify-center">
+        <Spinner size="sm" />
       </div>
     );
   }, [props.isLoading, props.dataSource]);
@@ -112,7 +112,7 @@ const ListViewInner = <T, D>(props: ListViewProps<T, D>, ref: ListViewRef) => {
       style={props.style}
       ref={containerRef}
       className={cn(
-        "oui-custom-scrollbar oui-relative oui-min-h-[180px] oui-overflow-auto",
+        "oui-custom-scrollbar oui-relative oui-min-h-44 oui-overflow-auto",
         props.className,
       )({
         twMerge: true,
@@ -120,7 +120,7 @@ const ListViewInner = <T, D>(props: ListViewProps<T, D>, ref: ListViewRef) => {
     >
       <div
         className={cn(
-          "oui-space-y-3 oui-h-full oui-w-full",
+          "oui-h-full oui-w-full oui-space-y-3 [&>*:not(.oui-grid)]:oui-min-h-row-dense",
           emptyDataSouce &&
             "oui-absolute oui-bottom-0 oui-start-0 oui-end-0 oui-top-0",
           props.contentClassName,
@@ -130,7 +130,7 @@ const ListViewInner = <T, D>(props: ListViewProps<T, D>, ref: ListViewRef) => {
       </div>
       <div
         ref={sentinelRef}
-        className="oui-relative oui-invisible oui-h-[1px] oui-top-[-300px]"
+        className="oui-invisible oui-relative -oui-top-72 oui-h-px"
       />
       {loadingViewElement}
     </div>

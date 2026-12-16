@@ -64,10 +64,10 @@ export const TokenOption: React.FC<TokenOptionProps> = (props) => {
         r="base"
         className={cn(
           "group",
-          "oui-h-[30px]",
-          "oui-text-2xs oui-font-semibold",
+          "oui-h-control-sm",
+          "oui-text-xs oui-font-semibold",
           isActive && "oui-bg-base-5",
-          props.index !== 0 && "oui-mt-[2px]",
+          props.index !== 0 && "oui-mt-1",
           "oui-cursor-not-allowed",
         )}
       >
@@ -79,9 +79,9 @@ export const TokenOption: React.FC<TokenOptionProps> = (props) => {
           <TokenIcon
             url={(token as any).logo_uri}
             name={symbol}
-            className="oui-size-[16px] oui-opacity-50"
+            className="oui-size-4 oui-opacity-50"
           />
-          <Text intensity={36} className="oui-max-w-[200px] oui-truncate">
+          <Text intensity={36} className="oui-max-w-48 oui-truncate">
             {tokenDisplayName(token.label)}
           </Text>
           <Badge color="neutral" size="xs">
@@ -126,11 +126,11 @@ export const TokenOption: React.FC<TokenOptionProps> = (props) => {
       r="base"
       className={cn(
         "group",
-        "oui-h-[30px] hover:oui-bg-base-5",
-        "oui-text-2xs oui-font-semibold",
+        "oui-h-control-sm hover:oui-bg-base-5",
+        "oui-text-xs oui-font-semibold",
         "oui-cursor-pointer",
         isActive && "oui-bg-base-5",
-        props.index !== 0 && "oui-mt-[2px]",
+        props.index !== 0 && "oui-mt-1",
       )}
       onClick={() => {
         onTokenChange?.(token);
@@ -144,23 +144,22 @@ export const TokenOption: React.FC<TokenOptionProps> = (props) => {
         <TokenIcon
           name={symbol}
           url={(token as any).logo_uri}
-          className="oui-size-[16px]"
+          className="oui-size-4"
         />
         <Text
           className={cn(
             "oui-text-base-contrast-54 group-hover:oui-text-base-contrast-80",
             isActive && "oui-text-base-contrast-80",
-            "oui-max-w-[200px] oui-truncate",
+            "oui-max-w-48 oui-truncate",
           )}
         >
           {tokenDisplayName(token.label)}
         </Text>
         {showAPY && (
           <Box
-            height={18}
-            px={2}
+            px={1}
             r="sm"
-            className="oui-rounded-[4px] oui-bg-success/[0.15]"
+            className="oui-flex oui-h-4 oui-items-center oui-bg-success/15"
           >
             <Text size="2xs" className="oui-text-success">
               {apy!.toFixed(1)}% APY

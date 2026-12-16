@@ -45,24 +45,24 @@ export const NetworkTokenSelect: FC<NetworkTokenSelectProps> = ({
     <>
       {/* Network */}
       <Flex className="oui-w-full" justify="between" itemAlign="center">
-        <Text size="xs" intensity={36}>
+        <Text size="xs" intensity={54}>
           {t("common.network")}
         </Text>
         <Box className="oui-ms-auto">
           <Select
-            size="xs"
+            size="lg"
             value={selectedNetwork || undefined}
             onValueChange={onNetworkChange}
             placeholder={t("transfer.exclusiveDeposit.selectNetwork")}
-            variant="text"
-            classNames={{ trigger: "oui-pe-0" }}
+            variant="outlined"
+            classNames={{ trigger: "oui-min-w-48 oui-gap-x-2" }}
             maxHeight={128}
             contentProps={selectContentProps}
           >
             {networkOptions.map((opt) => (
               <SelectItem key={opt.value} value={opt.value}>
-                <Flex gap={1} itemAlign="center">
-                  <ChainIcon chainId={opt.chainId} size="2xs" />
+                <Flex gap={2} itemAlign="center">
+                  <ChainIcon chainId={opt.chainId} size="sm" />
                   {tokenDisplayName(opt.label)}
                 </Flex>
               </SelectItem>
@@ -73,24 +73,24 @@ export const NetworkTokenSelect: FC<NetworkTokenSelectProps> = ({
 
       {/* Token */}
       <Flex className="oui-w-full" justify="between" itemAlign="center">
-        <Text size="xs" intensity={36}>
+        <Text size="xs" intensity={54}>
           {t("common.token")}
         </Text>
         <Box className="oui-ms-auto">
           <Select
-            size="xs"
+            size="lg"
             value={selectedToken || undefined}
             onValueChange={onTokenChange}
             placeholder={t("transfer.exclusiveDeposit.selectToken")}
-            variant="text"
-            classNames={{ trigger: "oui-pe-0" }}
+            variant="outlined"
+            classNames={{ trigger: "oui-min-w-48 oui-gap-x-2" }}
             maxHeight={128}
             contentProps={selectContentProps}
           >
             {tokenOptions.map((opt) => (
               <SelectItem key={opt.value} value={opt.value}>
-                <Flex gap={1} itemAlign="center">
-                  <TokenIcon name={opt.value} size="2xs" />
+                <Flex gap={2} itemAlign="center">
+                  <TokenIcon name={opt.value} size="sm" />
                   {tokenDisplayName(opt.label)}
                 </Flex>
               </SelectItem>

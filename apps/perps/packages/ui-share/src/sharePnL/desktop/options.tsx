@@ -54,7 +54,7 @@ export const ShareOption: FC<{
       <Checkbox
         size={16}
         checked={isSelected}
-        className="oui-pt-[2px]"
+        className="oui-shrink-0"
         onCheckedChange={(checked: boolean) => {
           setShareOption((value: Set<ShareOptions>) => {
             const updateSet = new Set(value);

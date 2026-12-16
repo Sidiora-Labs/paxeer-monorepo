@@ -67,7 +67,7 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
           )
         }
         align="right"
-        size="md"
+        size="lg"
         fullWidth
         autoComplete="off"
         formatters={[
@@ -94,7 +94,6 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
         size="md"
         variant="outlined"
         className={cn(
-          "oui-text-2xs",
           isEntirePosition
             ? "oui-border-primary-light oui-text-primary-light hover:oui-bg-primary-light/20"
             : "oui-border-line-12 oui-bg-base-6 oui-text-base-contrast-54 hover:oui-bg-base-5",
@@ -129,7 +128,7 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
       }}
       contentProps={{
         align: "end",
-        className: "oui-border oui-border-line-6",
+        className: "",
       }}
     />
   );
@@ -139,7 +138,7 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
   const priceForm = (
     <Input.tooltip
       suffix={suffix}
-      size="md"
+      size="lg"
       fullWidth
       autoComplete="off"
       formatters={[
@@ -175,20 +174,20 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
             setPopoverOpen(true);
           }}
         >
-          <Button variant="outlined" size="sm" color="secondary">
+          <Button variant="text" size="xs" color="secondary">
             {t("positions.column.close")}
           </Button>
         </PopoverTrigger>
         <PopoverContent
           className={cn(
-            "oui-w-[360px] oui-p-5",
+            "oui-w-screen oui-max-w-md oui-rounded-lg oui-p-6 oui-shadow-lg",
             popoverOpen ? "oui-visible" : "oui-invisible",
           )}
           align="end"
           side="top"
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
-          <Flex gapY={2} direction="column">
+          <Flex gapY={3} direction="column">
             {quantityForm}
             <QuantitySlider
               value={props.sliderValue}
@@ -209,7 +208,7 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
         </PopoverContent>
       </PopoverRoot>
 
-      <SimpleDialog open={dialogOpen} onOpenChange={setDialogOpen} size="sm">
+      <SimpleDialog open={dialogOpen} onOpenChange={setDialogOpen} size="md">
         {isMarketClose ? (
           <MarketCloseConfirm
             base={base}

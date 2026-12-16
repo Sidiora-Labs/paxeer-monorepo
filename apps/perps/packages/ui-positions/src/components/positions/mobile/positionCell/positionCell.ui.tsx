@@ -26,14 +26,14 @@ export const PositionCell: FC<
   const { className, ...rest } = props;
 
   const header = (
-    <Flex justify={"between"} width={"100%"}>
+    <Flex justify={"between"} itemAlign={"start"} width={"100%"}>
       <SymbolToken {...props} />
       <UnrealPnL {...props} />
     </Flex>
   );
 
   const body = (
-    <Grid cols={3} rows={2} gap={2} width={"100%"}>
+    <Grid cols={3} rows={2} gapX={2} width={"100%"}>
       <Qty {...props} />
       <Margin {...props} />
       <Notional {...props} />
@@ -55,17 +55,18 @@ export const PositionCell: FC<
       direction={"column"}
       width={"100%"}
       gap={2}
-      p={2}
-      r="xl"
+      px={4}
+      py={3}
+      r="base"
       itemAlign={"start"}
-      className={cn(className, "oui-bg-base-9")}
+      className={cn(className, "oui-min-h-row-dense oui-bg-base-9")}
     >
       {header}
       <Divider intensity={6} className="oui-w-full" />
       {body}
       <TPSLPrice {...rest} />
       <FundingFee {...rest} />
-      <Flex justify={"between"} width={"100%"} gap={2}>
+      <Flex justify={"between"} itemAlign={"center"} width={"100%"} gap={2}>
         {buttons}
         {props.positionReverse && (
           <ReversePositionButton position={props.item} />

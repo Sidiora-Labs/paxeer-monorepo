@@ -12,6 +12,7 @@ import React, {
 } from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { cnBase, VariantProps } from "tailwind-variants";
+import { cue } from "../feel";
 import { Flex } from "../flex";
 import { useDocumentDirection } from "../hooks";
 import { usePaxeerNetworkTheme } from "../provider/paxeerNetworkThemeContext";
@@ -75,6 +76,7 @@ const Tabs: FC<TabsProps> = (props) => {
     showScrollIndicator,
     value,
     dir: dirProp,
+    onValueChange,
     ...rest
   } = props;
 
@@ -152,13 +154,24 @@ const Tabs: FC<TabsProps> = (props) => {
 
   return (
     <TabsContext.Provider value={memoizedValue}>
-      <TabsBase value={value} {...rest} dir={dir}>
+      <TabsBase
+        value={value}
+        {...rest}
+        // called only when a person picks another tab (a `value` set by code or
+        // the route never calls it); the cue follows the tabs' own handler, and
+        // held tabs with no handler (nothing changes) stay silent
+        onValueChange={(next) => {
+          onValueChange?.(next);
+          if (onValueChange || value === undefined) cue("select");
+        }}
+        dir={dir}
+      >
         <Flex
           justify="between"
           itemAlign="center"
           width="100%"
           className={cnBase(
-            tabsVariant !== "contained" && "oui-border-b oui-border-b-line-6",
+            tabsVariant !== "contained" && "oui-border-b oui-border-b-line",
             classNames?.tabsListContainer,
           )}
         >

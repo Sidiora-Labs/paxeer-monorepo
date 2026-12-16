@@ -45,13 +45,13 @@ const TotalValueInfo: React.FC<
   const { t } = useTranslation();
   const Icon = visible ? EyeIcon : EyeCloseIcon;
   return (
-    <Flex direction="column" gap={1} className="oui-text-2xs" itemAlign="start">
+    <Flex direction="column" gap={1} className="oui-text-xs" itemAlign="start">
       <Flex gap={1} justify="start" itemAlign="center">
-        <Text size="2xs" color="neutral" weight="semibold">
+        <Text size="xs" color="neutral" weight="semibold">
           {t("common.totalValue")}
         </Text>
         <button onClick={onToggleVisibility}>
-          <Icon size={18} className={cn("oui-text-base-contrast-54")} />
+          <Icon size={16} className={cn("oui-text-base-contrast-54")} />
         </button>
       </Flex>
       <Flex justify={"start"} itemAlign="end" gap={1}>
@@ -66,7 +66,7 @@ const TotalValueInfo: React.FC<
         >
           {totalValue ?? "--"}
         </Text.numeral>
-        <Text as="div" weight="bold" className="oui-leading-6">
+        <Text as="div" weight="semibold" size="base" className="oui-leading-6">
           USDL
         </Text>
       </Flex>
@@ -88,7 +88,7 @@ const DepositAndWithdrawButton: React.FC<
   const mergedDisabled = wrongNetwork || disabledConnect;
   return (
     <Flex
-      className="oui-text-2xs oui-text-base-contrast-54"
+      className="oui-text-sm oui-text-base-contrast-54"
       itemAlign="center"
       gap={3}
     >
@@ -100,7 +100,8 @@ const DepositAndWithdrawButton: React.FC<
         onClick={onDeposit}
       >
         <ArrowDownShortIcon
-          color="white"
+          size={16}
+          color="inherit"
           opacity={mergedDisabled ? 0.4 : 1}
           className="oui-rotate-0 oui-text-primary-contrast"
         />
@@ -115,7 +116,8 @@ const DepositAndWithdrawButton: React.FC<
         data-testid="oui-testid-assetView-withdraw-button"
       >
         <ArrowDownShortIcon
-          color="white"
+          size={16}
+          color="inherit"
           opacity={mergedDisabled ? 0.4 : 1}
           className="oui-rotate-180 oui-text-base-contrast"
         />
@@ -189,7 +191,19 @@ const DataFilterSection: React.FC<
 
   return (
     <DataFilter
-      className="oui-border-none oui-py-0"
+      className={[
+        // Filters as small dropdown chips: pill 32 tall, control fill in both
+        // themes (over the field's light fill), no border, 14/600 label, 8 apart.
+        "oui-gap-x-2 oui-border-none oui-py-0",
+        "[&_[role=combobox]]:oui-h-control-sm",
+        "[&_[role=combobox]]:oui-rounded-full",
+        "[&_[role=combobox]]:oui-border-0",
+        "[&_[role=combobox]]:!oui-bg-base-6",
+        "[&_[role=combobox]]:oui-px-3",
+        "[&_[role=combobox]]:oui-text-sm",
+        "[&_[role=combobox]]:oui-font-semibold",
+        "[&_[role=combobox]]:oui-text-base-contrast",
+      ].join(" ")}
       onFilter={onFilter}
       items={[
         {
@@ -232,7 +246,7 @@ export const AssetsDataTable: React.FC<
     return (
       <AuthGuardDataTable
         classNames={{
-          root: "oui-rounded-xl oui-font-semibold",
+          root: "oui-rounded oui-border oui-border-line oui-font-semibold",
         }}
         loading={props.canTrade}
         columns={[]}
@@ -260,7 +274,11 @@ export const AssetsDataTable: React.FC<
         return (
           <Flex
             key={`item-${index}`}
-            className={cn("oui-rounded-xl oui-bg-base-9 oui-p-6", scrollRoot)}
+            className={cn(
+              // One card per account table.
+              "oui-rounded oui-border oui-border-line oui-bg-base-9 oui-p-gutter",
+              scrollRoot,
+            )}
             direction={"column"}
             itemAlign={"start"}
             justify={"between"}
@@ -270,7 +288,7 @@ export const AssetsDataTable: React.FC<
               className={cn("oui-mb-4", desc)}
               intensity={98}
               weight="semibold"
-              size="lg"
+              size="base"
             >
               {item?.description || formatAddress(item?.id ?? "")}
             </Text>
@@ -297,19 +315,22 @@ export const AssetsDataTable: React.FC<
 export const AssetsTable: React.FC<AssetsWidgetProps> = (props) => {
   const { t } = useTranslation();
   return (
+    // The card holding the tabs and the table: radius 8, panel fill, 1px
+    // hairline, 24 padding.
     <Card
-      className="oui-border-none oui-bg-transparent oui-p-0 oui-shadow-none"
+      className="oui-rounded oui-border oui-border-line oui-bg-base-9 oui-shadow-none"
       classNames={{ content: "!oui-pt-0" }}
     >
       <Tabs
         defaultValue="assets"
-        variant="contained"
-        classNames={{ tabsList: "" }}
-        size="lg"
+        variant="text"
+        // Underline tabs: 44 tall, 14/600 on desktop and 16/600 below 1024.
+        classNames={{ tabsList: "", trigger: "max-xl:oui-text-base" }}
+        size="md"
       >
         <TabPanel value="assets" className="" title={t("common.assets")}>
           <Flex
-            className="oui-rounded-xl oui-bg-base-9 oui-p-6"
+            className="oui-border-b oui-border-line oui-pb-gutter"
             direction={"row"}
             itemAlign={"center"}
             justify={"between"}
@@ -338,24 +359,25 @@ export const AssetsTable: React.FC<AssetsWidgetProps> = (props) => {
               props,
             )}
             classNames={{
+              // Inside the page card the account tables sit flat on it.
               scrollRoot:
-                "oui-max-h-[700px] oui-overflow-y-auto oui-custom-scrollbar oui-w-full",
+                "oui-max-h-[70vh] oui-overflow-y-auto oui-custom-scrollbar oui-w-full !oui-rounded-none !oui-border-0 !oui-bg-transparent !oui-p-0",
             }}
           />
         </TabPanel>
         <TabPanel
           value="convertHistory"
-          className="oui-rounded-xl oui-bg-base-9 oui-px-6"
+          className="oui-mt-4"
           title={t("portfolio.overview.tab.convert.history")}
         >
           <React.Suspense fallback={null}>
             <Flex
               direction="column"
-              mt={4}
+              mt={0}
               itemAlign="center"
               className="oui-w-full"
             >
-              <Divider className="oui-w-full oui-border-b oui-border-line-4 oui-pt-6" />
+              <Divider className="oui-hidden" />
               <ConvertHistoryWidget />
             </Flex>
           </React.Suspense>

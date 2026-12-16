@@ -44,7 +44,7 @@ export const HistoryDataGroupDesktop: React.FC<{
       <Tabs
         value={active}
         onValueChange={onTabChange}
-        variant="contained"
+        variant="text"
         size="xl"
       >
         <TabPanel

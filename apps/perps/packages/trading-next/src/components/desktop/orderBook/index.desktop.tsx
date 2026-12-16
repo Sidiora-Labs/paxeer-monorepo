@@ -114,12 +114,19 @@ export const DesktopOrderBook: FC<DesktopOrderBookProps> = (props) => {
         className={cn(
           "oui-orderBook",
           "oui-relative oui-size-full",
+          // Rows: precision chip row, column heads, asks, spread, bids and
+          // the optional buy/sell ratio bar.
           showBuySellRatio
             ? "oui-grid-rows-[auto,auto,1fr,auto,1fr,auto]"
             : "oui-grid-rows-[auto,auto,1fr,auto,1fr]",
         )}
       >
-        <Flex justify="between" itemAlign="center" className="oui-pe-3">
+        <Flex
+          justify="between"
+          itemAlign="center"
+          gap={1}
+          className="oui-h-control-sm oui-px-3"
+        >
           <DesktopDepthSelect
             depths={props.depths}
             value={props.activeDepth}
@@ -157,11 +164,11 @@ export const DesktopOrderBook: FC<DesktopOrderBookProps> = (props) => {
         {showBuySellRatio && (
           <BuySellRatioBar
             ratio={buySellRatio || null}
-            className="oui-h-[38px] oui-px-3 oui-text-2xs"
+            className="oui-h-toolbar oui-border-t oui-border-line oui-px-3 oui-text-2xs"
           />
         )}
         {isLoading && (
-          <div className="oui-bg-bg-8/70 oui-absolute oui-inset-0 oui-z-10 oui-flex oui-items-center oui-justify-center">
+          <div className="oui-bg-base-9/70 oui-absolute oui-inset-0 oui-z-10 oui-flex oui-items-center oui-justify-center">
             <Spinner />
           </div>
         )}

@@ -15,7 +15,7 @@ import {
 } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { API, OrderSide, OrderType } from "@paxeer-network/types";
-import { toast } from "@paxeer-network/ui";
+import { cue, toast } from "@paxeer-network/ui";
 import { PositionsRowContext } from "./positionsRowContext";
 import type { PositionsRowContextState } from "./positionsRowContext";
 
@@ -147,6 +147,7 @@ export const PositionsRowProvider: FC<PositionsRowProviderProps> = (props) => {
       return;
     }
 
+    cue("confirm");
     return submit()
       .then((res) => {
         if (res.success) {

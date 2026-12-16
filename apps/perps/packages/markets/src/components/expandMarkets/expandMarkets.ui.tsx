@@ -28,7 +28,11 @@ const expandListTableClassNames = {
   root: cn(
     "oui-expandMarkets-list",
     /** min-w-0: flex/grid descendants may shrink so table-fixed + w-full respect parent width. */
-    "oui-flex oui-min-h-0 oui-w-full oui-min-w-0 oui-max-w-full oui-flex-1 oui-flex-col",
+    /**
+     * Rows 48: coin and symbol on the first line, the leverage badge on the line under it,
+     * starting under the symbol's text (coin 20 + gap 4). Volume and open interest read 12/16 from 1024.
+     */
+    "oui-flex oui-min-h-0 oui-w-full oui-min-w-0 oui-max-w-full oui-flex-1 oui-flex-col [&_.oui-table-tbody-tr]:oui-h-12 [&_.oui-table-tbody-td:first-child_.oui-flex-col>:nth-child(2)]:oui-ms-6 xl:[&_.oui-table-tbody-td:nth-child(2)_*]:oui-text-xs",
   ),
   scroll: cn("oui-min-h-0 oui-w-full oui-min-w-0 oui-max-w-full oui-flex-1"),
 } as const;
@@ -197,14 +201,14 @@ export const ExpandMarkets: React.FC<ExpandMarketsProps> = (props) => {
       height="100%"
     >
       <Box
-        className="oui-expandMarkets-header oui-flex oui-min-w-0 oui-items-center oui-gap-x-3 oui-pt-px"
+        className="oui-expandMarkets-header oui-flex oui-min-w-0 oui-flex-wrap oui-items-center oui-gap-x-3 oui-gap-y-2 oui-pt-px"
         px={3}
         pb={2}
       >
         <React.Suspense fallback={null}>
           <SearchInput
             classNames={{
-              root: "oui-expandMarkets-search-input oui-min-w-0 oui-flex-1",
+              root: "oui-expandMarkets-search-input oui-min-w-0 oui-flex-1 oui-basis-full",
             }}
           />
         </React.Suspense>
@@ -212,13 +216,13 @@ export const ExpandMarkets: React.FC<ExpandMarketsProps> = (props) => {
       </Box>
       <Tabs
         variant="contained"
-        size="md"
+        size="sm"
         value={activeTab}
         onValueChange={onTabChange}
         classNames={{
           /** Keep tab row from shrinking when Tabs root is a column flex container. */
           tabsListContainer: "oui-shrink-0",
-          tabsList: cn("oui-my-[6px]"),
+          tabsList: cn("oui-py-2"),
           /** Occupy remaining height under triggers; inner ExpandMarketsListPanel supplies flex column. */
           tabsContent:
             "oui-min-h-0 oui-min-w-0 oui-w-full oui-flex-1 oui-overflow-hidden",

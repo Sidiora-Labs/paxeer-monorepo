@@ -30,34 +30,34 @@ const LineType: React.FC<IProps> = (props) => {
   const lineTypeList = useMemo(() => {
     return [
       {
-        icon: <BarIcon fill="currentColor" className="oui-w-5 oui-h-5" />,
+        icon: <BarIcon fill="currentColor" className="oui-h-4 oui-w-4" />,
         label: t("tradingView.lineType.bars"),
         value: "0",
       },
       {
-        icon: <CandlesIcon fill="currentColor" className="oui-w-5 oui-h-5" />,
+        icon: <CandlesIcon fill="currentColor" className="oui-h-4 oui-w-4" />,
         label: t("tradingView.lineType.candles"),
         value: "1",
       },
       {
         icon: (
-          <HollowCandlesIcon fill="currentColor" className="oui-w-5 oui-h-5" />
+          <HollowCandlesIcon fill="currentColor" className="oui-h-4 oui-w-4" />
         ),
         label: t("tradingView.lineType.hollowCandles"),
         value: "9",
       },
       {
-        icon: <LineIcon fill="currentColor" className="oui-w-5 oui-h-5" />,
+        icon: <LineIcon fill="currentColor" className="oui-h-4 oui-w-4" />,
         label: t("tradingView.lineType.line"),
         value: "2",
       },
       {
-        icon: <AreaIcon fill="currentColor" className="oui-w-5 oui-h-5" />,
+        icon: <AreaIcon fill="currentColor" className="oui-h-4 oui-w-4" />,
         label: t("tradingView.lineType.area"),
         value: "3",
       },
       {
-        icon: <BaseLineIcon fill="currentColor" className="oui-w-5 oui-h-5" />,
+        icon: <BaseLineIcon fill="currentColor" className="oui-h-4 oui-w-4" />,
         label: t("tradingView.lineType.baseline"),
         value: "10",
       },
@@ -77,8 +77,8 @@ const LineType: React.FC<IProps> = (props) => {
       <DropdownMenuTrigger asChild>
         <Box
           className={cn(
-            "oui-w-[18px] oui-h-[18px] oui-cursor-pointer oui-text-base-contrast-36 hover:oui-text-base-contrast-80",
-            open && "oui-text-base-contrast-80",
+            "oui-flex oui-h-control-xs oui-shrink-0 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-px-2 oui-text-base-contrast-54 hover:oui-bg-base-contrast-6 hover:oui-text-base-contrast",
+            open && "oui-bg-base-contrast-6 oui-text-base-contrast",
           )}
         >
           {currentLineTypeIcon}
@@ -89,14 +89,14 @@ const LineType: React.FC<IProps> = (props) => {
           onCloseAutoFocus={(e) => e.preventDefault()}
           onClick={(e) => e.stopPropagation()}
           align="start"
-          sideOffset={20}
+          sideOffset={8}
           className="oui-bg-base-8"
         >
           <Flex
             direction="column"
-            gap={4}
-            px={5}
-            py={5}
+            gap={1}
+            px={2}
+            py={1}
             width={240}
             justify="start"
             itemAlign="start"
@@ -108,8 +108,9 @@ const LineType: React.FC<IProps> = (props) => {
                 itemAlign={"center"}
                 gap={2}
                 className={cn(
-                  "oui-text-base-contrast-36 oui-cursor-pointer oui-w-full hover:oui-text-base-contrast",
-                  props.lineType === item.value && "oui-text-base-contrast",
+                  "oui-h-control-sm oui-w-full oui-cursor-pointer oui-rounded oui-px-2 oui-text-base-contrast-54 hover:oui-bg-base-contrast-6 hover:oui-text-base-contrast",
+                  props.lineType === item.value &&
+                    "oui-bg-primary/[0.12] oui-text-primary hover:oui-text-primary",
                 )}
                 onClick={() => props.changeLineType(item.value)}
               >

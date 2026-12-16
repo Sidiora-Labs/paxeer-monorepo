@@ -86,7 +86,10 @@ export const useCombinePositionsScript = (props: PositionsProps) => {
 
   const subAccountPositions = useMemo(() => {
     return calculatePositions(
-      newPositions.filter((item) => item.account_id !== state.mainAccountId),
+      // rows without an account id are main-account rows, already listed from the position stream
+      newPositions.filter(
+        (item) => item.account_id && item.account_id !== state.mainAccountId,
+      ),
       symbolsInfo,
       accountInfo,
       tpslOrders,

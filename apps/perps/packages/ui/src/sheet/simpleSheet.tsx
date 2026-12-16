@@ -1,7 +1,8 @@
-import { FC, PropsWithChildren, ReactNode } from "react";
+import { FC, PropsWithChildren, ReactNode, useEffect, useRef } from "react";
 import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { Sheet, SheetContent, SheetHeader } from ".";
 import { Divider } from "../divider";
+import { cue } from "../feel";
 import { SheetBody, SheetContentProps, SheetTitle } from "./sheet";
 
 export interface SimpleSheetProps {
@@ -34,8 +35,27 @@ export const SimpleSheet: FC<PropsWithChildren<SimpleSheetProps>> = (props) => {
 
   const title = typeof props.title === "function" ? props.title() : props.title;
 
+  // the sheet opens when its owner sets `open`, so the open cue is taken from
+  // that rising edge (never from a first render that is already open)
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (open && !wasOpen.current) cue("sheet-open");
+    wasOpen.current = open;
+  }, [open]);
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      // the sheet's own close request (the X, the backdrop, Escape); a sheet
+      // closed by its owner when a flow finishes never passes through here
+      onOpenChange={
+        onOpenChange &&
+        ((next) => {
+          onOpenChange(next);
+          if (!next) cue("sheet-close");
+        })
+      }
+    >
       <SheetContent
         className={classNames?.content}
         overlayClassName={classNames?.overlay}

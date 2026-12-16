@@ -1,4 +1,5 @@
-import React, { ReactNode } from "react";
+import React, { ReactNode, useEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   useBadgeBySymbol,
   useFundingRate,
@@ -15,6 +16,7 @@ import {
   Box,
   Tooltip,
   WarningIcon,
+  useScreen,
 } from "@paxeer-network/ui";
 import { CloseIcon } from "@paxeer-network/ui";
 import { Decimal } from "@paxeer-network/utils";
@@ -76,7 +78,7 @@ export const SymbolInfoBarRiskNotice: React.FC<{
         itemAlign="center"
         gap={2}
         className={
-          autoHeight ? "oui-min-h-0 oui-py-2 oui-px-2" : "oui-h-[46px] oui-px-3"
+          autoHeight ? "oui-min-h-0 oui-py-2 oui-px-2" : "oui-h-12 oui-px-3"
         }
       >
         <WarningIcon className="oui-shrink-0 oui-size-4 oui-text-warning-darken" />
@@ -117,15 +119,11 @@ const SymbolInfoBarDesktop: React.FC<SymbolInfoBarDesktopProps> = ({
   onScroll,
 }) => (
   <Flex
-    intensity={900}
-    r="2xl"
-    // mt={1}
-    px={3}
+    px={4}
     className={cn(
       "oui-symbol-info-bar-desktop",
       "oui-font-semibold",
-      "oui-flex-1 oui-w-full",
-      "oui-py-2",
+      "oui-flex-1 oui-w-full oui-min-h-14",
       className,
     )}
     style={{
@@ -133,11 +131,21 @@ const SymbolInfoBarDesktop: React.FC<SymbolInfoBarDesktopProps> = ({
       willChange: "transform",
     }}
   >
-    <Flex gapX={6} className="oui-h-full oui-flex-1 oui-overflow-auto">
-      <Flex gapX={1} className="oui-flex-none oui-shrink-0">
+    <Flex
+      gapX={8}
+      className={cn(
+        "oui-h-full oui-min-w-0 oui-flex-1 oui-overflow-auto",
+        // in the top bar's band: 24 between pair, price and stats under 1680, 32 from 1680
+        "group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-gap-x-6 group-has-[.oui-main-nav-band:not(:empty)]/main-nav:4xl:oui-gap-x-8",
+      )}
+    >
+      <Flex
+        gapX={1}
+        className="oui-flex-none oui-shrink-0 group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-gap-x-0"
+      >
         {leftSection}
       </Flex>
-      <Divider className="oui-h-[26px]" direction="vertical" intensity={8} />
+      <Divider className="oui-hidden" direction="vertical" intensity={8} />
       {priceSection}
       <div className="oui-relative oui-h-full oui-overflow-auto">
         <div
@@ -150,7 +158,16 @@ const SymbolInfoBarDesktop: React.FC<SymbolInfoBarDesktopProps> = ({
         <ScrollIndicator tailing onClick={onScroll} visible={tailingVisible} />
       </div>
     </Flex>
-    {trailing}
+    {/* the trailing controls keep their width so they never cover a stat */}
+    {trailing && (
+      <Flex
+        itemAlign="center"
+        gapX={2}
+        className="oui-shrink-0 [&>*]:oui-ms-0 [&>*]:oui-ml-0"
+      >
+        {trailing}
+      </Flex>
+    )}
   </Flex>
 );
 
@@ -194,6 +211,55 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
   } = props;
 
   const { t } = useTranslation();
+  const { isDesktop } = useScreen();
+  // At 1024 and wider the bar row goes into the top bar's band target when the top bar provides one;
+  // the trading page mounts this widget only after the top bar is in the document.
+  const band = useMemo(
+    () =>
+      isDesktop && typeof document !== "undefined"
+        ? document.querySelector<HTMLElement>(".oui-main-nav-band")
+        : null,
+    [isDesktop],
+  );
+  // In the band the stats strip ends after the last stat that fits whole, with room for its arrow after it, so no stat
+  // shows cut; the rest stays behind the arrow. Only inline sizes of the strip are set; nothing re-renders.
+  useEffect(() => {
+    const scroller = containerRef.current;
+    const strip = scroller?.parentElement;
+    const row = strip?.parentElement;
+    const stats = scroller?.firstElementChild;
+    if (!band || !scroller || !strip || !row || !stats) return;
+    const fit = () => {
+      const room =
+        row.getBoundingClientRect().right -
+        scroller.getBoundingClientRect().left;
+      const start = stats.getBoundingClientRect().left;
+      const ends = Array.from(stats.children).map(
+        (item) => item.getBoundingClientRect().right - start,
+      );
+      if (!ends.length || ends[ends.length - 1] <= room) {
+        scroller.style.maxWidth = "";
+        strip.style.paddingInlineEnd = "";
+        return;
+      }
+      const whole = ends.filter((end) => end <= room - 16);
+      scroller.style.maxWidth = `${whole.length ? whole[whole.length - 1] : 0}px`;
+      strip.style.paddingInlineEnd = "16px";
+    };
+    fit();
+    // the band's width, the pair and price before the strip, and the stats' own width (sized to their content)
+    const observer = new ResizeObserver(fit);
+    observer.observe(row);
+    observer.observe(stats);
+    Array.from(row.children).forEach((item) => {
+      if (item !== strip) observer.observe(item);
+    });
+    return () => {
+      observer.disconnect();
+      scroller.style.maxWidth = "";
+      strip.style.paddingInlineEnd = "";
+    };
+  }, [band, containerRef]);
   const symbolsInfo = useSymbolsInfo();
   const { brokerId, brokerName, brokerNameRaw, displaySymbolName } =
     useBadgeBySymbol(symbol);
@@ -230,7 +296,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
       <Flex
         direction="column"
         itemAlign="start"
-        className="oui-shrink-0 oui-gap-y-[2px]"
+        className="oui-shrink-0 oui-gap-y-0.5"
       >
         <DropDownMarketsWidget
           contentClassName="oui-w-[620px] oui-h-[496px]"
@@ -238,17 +304,20 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
           onSymbolChange={props.onSymbolChange}
         >
           <Flex direction="column" gap={1}>
-            <Flex gapX={1} className="oui-cursor-pointer">
-              <TokenIcon symbol={symbol} className="oui-size-4" />
+            <Flex
+              gapX={2}
+              className="oui-h-control-sm oui-cursor-pointer oui-rounded-full oui-pe-2 hover:oui-bg-base-6"
+            >
+              <TokenIcon symbol={symbol} className="oui-size-6" />
               <SymbolDisplay
                 formatString="base"
-                size="xs"
-                className="oui-text-base-contrast"
+                size="base"
+                className="oui-text-base oui-font-semibold oui-text-base-contrast [&_span]:oui-text-base"
                 showBadge={false}
               >
                 {symbol}
               </SymbolDisplay>
-              <TriangleDownIcon className="oui-text-base-contrast-54" />
+              <TriangleDownIcon className="oui-size-3 oui-text-base-contrast-54" />
             </Flex>
           </Flex>
         </DropDownMarketsWidget>
@@ -272,9 +341,10 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
       dp={quotoDp ?? 2}
       tick={quoteTick}
       currency="$"
-      size="sm"
+      size="xl"
+      weight="semibold"
       intensity={98}
-      className="oui-data-value"
+      className="oui-data-value oui-num"
     >
       {data?.["24h_close"]}
     </Text.numeral>
@@ -307,7 +377,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
   const priceSection = (
     <Tooltip
       content={t("markets.symbolInfoBar.lastPrice.tooltip")}
-      className="oui-max-w-[240px]"
+      className="oui-max-w-60"
     >
       <span className="oui-cursor-pointer oui-border-b oui-border-dashed oui-border-line-12 oui-inline-block">
         {price}
@@ -316,7 +386,12 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
   );
 
   const scrollableContent = (
-    <Flex gapX={8} height="100%">
+    <Flex
+      gapX={8}
+      height="100%"
+      // in the top bar's band the stats sit 24 apart under 1680 and 32 from 1680, in a row as wide as its content
+      className="group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-w-max group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-gap-x-6 group-has-[.oui-main-nav-band:not(:empty)]/main-nav:4xl:oui-gap-x-8"
+    >
       <div ref={leadingElementRef}>
         <React.Suspense fallback={null}>
           <DataItem label={t("markets.column.24hChange")} value={change} />
@@ -385,8 +460,26 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
     </Flex>
   );
 
+  const barRow = (
+    <SymbolInfoBarDesktop
+      className={cn(props.className, band && "oui-px-1 oui-pe-0")}
+      trailing={props.trailing}
+      leftSection={leftSection}
+      priceSection={priceSection}
+      scrollableContent={scrollableContent}
+      containerRef={containerRef}
+      leadingVisible={leadingVisible}
+      tailingVisible={tailingVisible}
+      onScroll={onScoll}
+    />
+  );
+
   return (
-    <Flex direction="column" className="oui-h-full oui-w-full" gapY={1}>
+    <Flex
+      direction="column"
+      className={cn("oui-w-full", !band && "oui-h-full")}
+      gapY={1}
+    >
       {/* autoHeight: banner text can wrap — fixed 46px row spilled over the chart in compact hosts */}
       <SymbolInfoBarRiskNotice
         visible={isCommunityListed}
@@ -395,17 +488,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
         isPreTge={isPreTge}
         autoHeight
       />
-      <SymbolInfoBarDesktop
-        className={props.className}
-        trailing={props.trailing}
-        leftSection={leftSection}
-        priceSection={priceSection}
-        scrollableContent={scrollableContent}
-        containerRef={containerRef}
-        leadingVisible={leadingVisible}
-        tailingVisible={tailingVisible}
-        onScroll={onScoll}
-      />
+      {band ? createPortal(barRow, band) : barRow}
       {/* Part 3: RWA countdown */}
       {showCountdown && (
         <RwaCountdown
@@ -442,10 +525,12 @@ const ScrollIndicator: React.FC<ScrollIndicatorProps> = (props) => {
           "linear-gradient(90deg, rgb(var(--oui-color-base-10)) 0%, rgb(var(--oui-color-base-10) / 0.60) 65%, rgb(var(--oui-color-base-10) / 0.00) 100%)",
       }}
       className={cn(
-        "oui-flex oui-w-[80px] oui-items-center",
+        "oui-flex oui-w-20 oui-items-center",
         "oui-absolute oui-inset-y-0 oui-rounded-s",
         leading && "oui-start-0 oui-ps-1",
         tailing && "oui-end-0 oui-rotate-180 oui-pe-1",
+        // in the top bar's band the arrow is only its 16 icon, so it lies over no more than the strip's last 16
+        "group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-w-4 group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-p-0",
       )}
     >
       <ArrowLeftIcon className="oui-text-base-contrast-54 hover:oui-text-base-contrast-80" />
@@ -465,7 +550,7 @@ const FundingRate: React.FC<{ symbol: string }> = ({ symbol }) => {
       <Text.numeral unit="%" dp={4} intensity={98}>
         {data.est_funding_rate!}
       </Text.numeral>
-      <Text intensity={36} className="oui-tabular-nums">
+      <Text size="xs" intensity={54} className="oui-num oui-font-normal">
         {/* not need to translate  */}
         {` in ${data.countDown}`}
       </Text>
@@ -511,7 +596,7 @@ const RwaCountdown: React.FC<{
           <Flex className="oui-text-base-contrast-54 oui-text-xs oui-font-normal">
             <Box
               ml={2}
-              className="oui-bg-base-7 oui-px-1 oui-rounded-md oui-text-base-contrast oui-min-w-[22px] oui-text-center oui-text-xs"
+              className="oui-bg-base-7 oui-px-1 oui-rounded-md oui-text-base-contrast oui-min-w-6 oui-text-center oui-text-xs"
             >
               {minutesStr}
             </Box>
@@ -519,7 +604,7 @@ const RwaCountdown: React.FC<{
             {" : "}
             <Box
               ml={1}
-              className="oui-bg-base-7 oui-px-1 oui-rounded-md oui-text-base-contrast oui-min-w-[22px] oui-text-center oui-text-xs"
+              className="oui-bg-base-7 oui-px-1 oui-rounded-md oui-text-base-contrast oui-min-w-6 oui-text-center oui-text-xs"
             >
               {secondsStr}
             </Box>

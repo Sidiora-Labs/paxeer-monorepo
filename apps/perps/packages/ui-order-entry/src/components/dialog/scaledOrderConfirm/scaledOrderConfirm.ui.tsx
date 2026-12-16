@@ -8,6 +8,7 @@ import {
   Grid,
   DataTable,
   cn,
+  cue,
   Badge,
   TokenIcon,
   Tooltip,
@@ -38,6 +39,7 @@ export const ScaledOrderConfirm = (props: ScaledOrderConfirmProps) => {
   };
 
   const onConfirm = () => {
+    cue("confirm");
     props.resolve();
     props.close?.();
   };
@@ -53,7 +55,7 @@ export const ScaledOrderConfirm = (props: ScaledOrderConfirmProps) => {
             <Flex gap={2}>
               <div
                 className={cn(
-                  "oui-h-[42px] oui-w-1 oui-shrink-0 oui-rounded-[1px]",
+                  "oui-h-10 oui-w-1 oui-shrink-0 oui-rounded-sm",
                   record.side === OrderSide.BUY
                     ? "oui-bg-trade-profit"
                     : "oui-bg-trade-loss",
@@ -117,7 +119,7 @@ export const ScaledOrderConfirm = (props: ScaledOrderConfirmProps) => {
                   content={t(
                     "orderEntry.confirmScaledOrder.orderPrice.warning",
                   )}
-                  className="oui-w-[240px] oui-text-2xs oui-font-semibold oui-text-base-contrast-80"
+                  className="oui-w-60 oui-text-2xs oui-font-semibold oui-text-base-contrast-80"
                 >
                   <TooltipIcon className="oui-text-warning-darken" />
                 </Tooltip>
@@ -130,7 +132,19 @@ export const ScaledOrderConfirm = (props: ScaledOrderConfirmProps) => {
   }, [t, symbolInfo, askAndBid, base_dp, quote_dp]);
 
   return (
-    <div className="oui-orderEntry-scaledOrderConfirm oui-font-semibold">
+    <div
+      className={cn(
+        "oui-orderEntry-scaledOrderConfirm oui-font-semibold",
+        // 420 dialog on desktop; a bottom sheet below the desktop breakpoint.
+        "lg:[.oui-dialog-content:has(&)]:oui-max-w-md",
+        "max-lg:[.oui-dialog-content:has(&)]:oui-max-w-none",
+        "max-lg:[.oui-dialog-content:has(&)]:oui-top-auto",
+        "max-lg:[.oui-dialog-content:has(&)]:oui-bottom-0",
+        "max-lg:[.oui-dialog-content:has(&)]:oui-translate-y-0",
+        "max-lg:[.oui-dialog-content:has(&)]:oui-rounded-b-none",
+        "max-lg:[.oui-dialog-content:has(&)]:oui-rounded-t-xl",
+      )}
+    >
       <DataTable
         classNames={{
           root: cn(
@@ -140,28 +154,28 @@ export const ScaledOrderConfirm = (props: ScaledOrderConfirmProps) => {
             // need to set overflow hidden because table header will avoid the border radius
             "oui-overflow-hidden",
             // "oui-text-2xs lg:oui-text-xs",
-            // if orders is greater than 6, set the height to 320px to show scroll bar
-            order.orders?.length >= 6 && "oui-h-[320px]",
+            // if orders is greater than 6, set the height to 320 (oui-h-80) to show scroll bar
+            order.orders?.length >= 6 && "oui-h-80",
           ),
           // set the min height of the table to show 2 rows
-          scroll: "!oui-min-h-[130px]",
+          scroll: "!oui-min-h-32",
         }}
         dataSource={dataSource}
         columns={columns}
         bordered
         onRow={() => {
           return {
-            className: cn("oui-h-[50px]"),
+            className: cn("oui-h-row-table"),
           };
         }}
       />
-      <div className="oui-scaledOrderConfirm-content oui-mb-5 oui-mt-4 oui-text-2xs">
+      <div className="oui-scaledOrderConfirm-content oui-mb-6 oui-mt-4 oui-flex oui-flex-col oui-text-xs lg:oui-text-sm [&>*]:oui-min-h-10 lg:[&>*]:oui-min-h-8">
         <Flex justify="between">
           <Text>{t("orderEntry.totalOrders")}</Text>
           <Text intensity={80}>{order.orders?.length}</Text>
         </Flex>
 
-        <Flex justify="between" mt={2}>
+        <Flex justify="between">
           <Text>{t("orderEntry.totalQuantity")}</Text>
           <Text.numeral
             rule="price"
@@ -175,7 +189,7 @@ export const ScaledOrderConfirm = (props: ScaledOrderConfirmProps) => {
           </Text.numeral>
         </Flex>
 
-        <Flex justify="between" mt={2}>
+        <Flex justify="between">
           <Text>{t("common.notional")}</Text>
           <Text.numeral
             rule="price"
@@ -190,18 +204,24 @@ export const ScaledOrderConfirm = (props: ScaledOrderConfirmProps) => {
         </Flex>
       </div>
 
-      <Grid cols={2} gapX={3}>
+      <Grid cols={2} gapX={2}>
         <Button
           color={"secondary"}
-          size={"md"}
+          size={"lg"}
           className="oui-scaledOrderConfirm-cancel-btn"
           onClick={onCancel}
         >
           {t("common.cancel")}
         </Button>
         <Button
-          size={"md"}
-          className="oui-scaledOrderConfirm-confirm-btn"
+          size={"lg"}
+          className={cn(
+            "oui-scaledOrderConfirm-confirm-btn",
+            // Submit carries the side of the order: buy on profit, sell on loss.
+            order.side === OrderSide.BUY
+              ? "!oui-bg-trade-profit !oui-text-trade-profit-contrast hover:!oui-bg-trade-profit/80 active:!oui-bg-trade-profit/70"
+              : "!oui-bg-trade-loss !oui-text-trade-loss-contrast hover:!oui-bg-trade-loss/80 active:!oui-bg-trade-loss/70",
+          )}
           onClick={onConfirm}
         >
           {t("common.confirm")}

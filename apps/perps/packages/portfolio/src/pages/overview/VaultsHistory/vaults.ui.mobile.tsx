@@ -19,7 +19,7 @@ export const VaultsHistoryMobile = (props: useVaultsHistoryHookReturn) => {
       item.type === "deposit" ? t("common.deposit") : t("common.withdraw");
     const amountText = item.amount_change ? Math.abs(item.amount_change) : "-";
     return (
-      <div className="oui-flex oui-flex-col oui-rounded-xl oui-bg-base-9 oui-p-2 oui-font-semibold">
+      <div className="oui-flex oui-flex-col oui-rounded-xl oui-bg-base-9 oui-p-3 oui-font-semibold">
         <div className="oui-flex oui-items-center oui-justify-between oui-text-sm oui-text-base-contrast-80">
           <div>{item.vaultName}</div>
           <div>
@@ -71,15 +71,15 @@ export const VaultsHistoryMobile = (props: useVaultsHistoryHookReturn) => {
         onFilter={(value) => {
           onFilter(value);
         }}
-        className="oui-sticky oui-top-[44px] oui-z-10 oui-border-none oui-bg-base-10 oui-px-3 oui-py-2"
+        className="oui-sticky oui-top-11 oui-z-10 oui-border-none oui-bg-base-10 oui-px-4 oui-py-2"
       />
       <ListView
         dataSource={dataSource}
         renderItem={renderHistoryItem}
-        contentClassName="!oui-space-y-1"
+        contentClassName="!oui-space-y-2"
         loadMore={loadMore}
         isLoading={isLoading}
-        className="oui-px-1"
+        className="oui-px-4"
       />
     </>
   );

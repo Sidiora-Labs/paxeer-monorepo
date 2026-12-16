@@ -25,7 +25,7 @@ export const LastTrades: FC<
     <Box
       className={cn(
         "oui-lastTrades",
-        "oui-grid oui-grid-rows=[auto,1fr] oui-h-full oui-w-full",
+        "oui-grid oui-h-full oui-w-full oui-grid-rows-[auto,1fr]",
         props.classNames?.root,
       )}
       style={props.style}
@@ -81,7 +81,7 @@ const Row = (props: {
       cols={3}
       gapX={2}
       width="100%"
-      className={cn("oui-text-xs oui-tabular-nums", classNames?.root)}
+      className={cn("oui-items-center oui-tabular-nums", classNames?.root)}
     >
       <div className={cn("oui-flex-1", classNames?.left)}>{left}</div>
       <div className={cn("oui-flex-1", classNames?.mid)}>{mid}</div>
@@ -100,10 +100,7 @@ const Header = (props: { base: string; quote: string; className?: string }) => {
       mid={`${t("common.price")}(${tokenDisplayName(props.quote)})`}
       right={`${t("common.qty")}(${props.base})`}
       classNames={{
-        root: cn(
-          "oui-text-base-contrast-54 oui-h-[32px] oui-sticky",
-          props.className,
-        ),
+        root: cn("oui-micro oui-h-control-xs oui-sticky", props.className),
       }}
     />
   );
@@ -130,7 +127,7 @@ const List = (props: {
         props.className,
         "oui-overflow-auto",
       )}
-      contentClassName="!oui-space-y-0 -oui-me-[4px]"
+      contentClassName="!oui-space-y-0 -oui-me-1"
       renderItem={(item, index) => {
         return (
           <Row
@@ -143,7 +140,8 @@ const List = (props: {
             mid={commifyOptional(item?.price, { fix: props.quoteDp })}
             right={commifyOptional(item?.size, { fix: props.baseDp })}
             classNames={{
-              left: cn("oui-text-base-contrast-80", props.classNames?.left),
+              root: "oui-h-row-book oui-text-xs oui-font-normal",
+              left: cn("oui-text-base-contrast-54", props.classNames?.left),
               right: cn(
                 item.side === OrderSide.BUY
                   ? "oui-text-trade-profit"

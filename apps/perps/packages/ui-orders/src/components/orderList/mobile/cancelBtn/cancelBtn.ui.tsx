@@ -10,9 +10,9 @@ export const CancelBtn: FC<CancelBtnState> = (props) => {
     <Button
       variant="outlined"
       fullWidth
-      color="secondary"
+      color="danger"
       size="sm"
-      className="oui-border-base-contrast-36"
+      className="oui-border-danger"
       onClick={(e) => props.onCancel(e)}
     >
       {t("common.cancel")}

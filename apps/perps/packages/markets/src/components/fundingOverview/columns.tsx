@@ -54,7 +54,7 @@ export const useFundingOverviewColumns = (
             return (
               <Flex direction="column" itemAlign="start" gapY={1}>
                 <Flex gapX={1} itemAlign="center">
-                  <TokenIcon symbol={value} className="oui-size-[18px]" />
+                  <TokenIcon symbol={value} className="oui-size-5" />
                   <SymbolDisplay formatString="base" size="2xs">
                     {value}
                   </SymbolDisplay>
@@ -70,7 +70,7 @@ export const useFundingOverviewColumns = (
 
           return (
             <Flex gapX={1} itemAlign="center">
-              <TokenIcon symbol={value} className="oui-size-5" />
+              <TokenIcon symbol={value} className="oui-size-6" />
               <SymbolDisplay formatString="base" size="xs">
                 {value}
               </SymbolDisplay>
@@ -99,7 +99,7 @@ export const useFundingOverviewColumns = (
             >
               {value}
             </Text.numeral>
-            <span className="oui-text-base-contrast-54">
+            <span className="oui-ms-1 oui-text-base-contrast-54">
               {`/ ${record.fundingInterval}h`}
             </span>
           </div>
@@ -156,7 +156,7 @@ export const useFundingOverviewColumns = (
       },
       {
         title: (
-          <div className="oui-flex oui-gap-1">
+          <div className="oui-flex oui-items-center oui-gap-1">
             <FundingPeriodSelect
               value={selectedPeriod}
               onValueChange={setSelectedPeriod}

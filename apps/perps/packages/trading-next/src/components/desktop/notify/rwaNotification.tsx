@@ -28,17 +28,20 @@ const RwaOutsideMarketHoursNotify = () => {
   }, [isMobile]);
 
   return (
-    <Flex r="lg" className="oui-bg-base-6 oui-relative oui-max-w-[348px]">
+    <Flex
+      r="lg"
+      className="oui-bg-base-6 oui-relative oui-max-w-sm oui-overflow-hidden oui-shadow-lg"
+    >
       <Flex
         direction="column"
         justify="center"
         itemAlign="center"
-        className="oui-bg-warning-darken oui-px-[5px] oui-h-full oui-rounded-tl-[10px] oui-rounded-bl-[10px]"
+        className="oui-bg-warning-darken oui-px-1 oui-self-stretch oui-rounded-s-lg"
       >
         <ExclamationFillIcon
           opacity={1}
-          className="oui-text-base-6"
-          size={18}
+          className="oui-text-warning-contrast"
+          size={16}
         />
       </Flex>
       <Flex p={4} mr={1}>
@@ -48,7 +51,7 @@ const RwaOutsideMarketHoursNotify = () => {
       </Flex>
 
       <button
-        className="oui-w-6 oui-h-6 oui-end-0 oui-top-0 oui-absolute oui-bg-base-8 oui-rounded-tr-[10px] oui-rounded-bl-[10px] oui-inline-flex oui-justify-center oui-items-center oui-gap-2.5 oui-cursor-pointer"
+        className="oui-size-6 oui-end-0 oui-top-0 oui-absolute oui-bg-base-8 oui-rounded-se-lg oui-rounded-es-lg oui-inline-flex oui-justify-center oui-items-center oui-cursor-pointer"
         onClick={closeNotify}
       >
         <CloseIcon opacity={1} className="oui-text-base-contrast" size={16} />

@@ -65,7 +65,7 @@ export const CarouselBackgroundImage: FC<{
   }, [emblaApi, onSelect]);
 
   return (
-    <Flex mt={4} px={2}>
+    <Flex mt={4} px={0} gap={2} itemAlign={"center"}>
       {direction === "rtl" ? (
         <NextButton onClick={onNextButtonClick} />
       ) : (
@@ -73,7 +73,7 @@ export const CarouselBackgroundImage: FC<{
       )}
       <div
         ref={emblaRef}
-        className="oui-w-full oui-overflow oui-overflow-x-auto oui-scrollbar-hidden oui-hide-scrollbar oui-mx-0"
+        className="oui-w-full oui-min-w-0 oui-overflow oui-overflow-x-auto oui-scrollbar-hidden oui-hide-scrollbar oui-mx-0"
       >
         <Flex>
           {backgroundImages.map((e, index) => (
@@ -86,17 +86,17 @@ export const CarouselBackgroundImage: FC<{
                   setSelectedSnap(index);
                 }
               }}
-              mx={2}
+              mx={1}
               my={1}
-              r="base"
+              r="lg"
               // Use logical-end spacing so RTL/LTR have identical visual gap.
               className={cn(
-                "oui-shrink-0 oui-w-[162px] oui-me-6",
+                "oui-shrink-0 oui-w-28 oui-me-1 oui-overflow-hidden oui-cursor-pointer",
                 selectedSnap === index &&
-                  "oui-outline oui-outline-1 oui-outline-primary-darken",
+                  "oui-outline oui-outline-2 oui-outline-primary-darken",
               )}
             >
-              <img src={e} className="oui-rounded-sm" />
+              <img src={e} className="oui-block oui-w-full oui-rounded-lg" />
             </Box>
           ))}
         </Flex>

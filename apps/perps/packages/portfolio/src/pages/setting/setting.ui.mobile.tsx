@@ -65,7 +65,7 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
         <Flex
           direction="column"
           className={cn(
-            "oui-h-[160px] oui-w-[120px] oui-shrink-0 oui-overflow-hidden oui-rounded-[10px] oui-border-4 oui-border-base-5 oui-bg-base-10 oui-p-0.5",
+            "oui-h-40 oui-w-32 oui-shrink-0 oui-overflow-hidden oui-rounded-lg oui-border-2 oui-border-base-5 oui-bg-base-10 oui-p-1",
             "group-hover:oui-border-base-4",
             isSelected && "!oui-border-primary-light",
           )}
@@ -73,7 +73,7 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
           <Flex
             direction="row"
             itemAlign="stretch"
-            className="oui-h-[152px] oui-shrink-0 oui-gap-0.5"
+            className="oui-h-36 oui-shrink-0 oui-gap-1"
           >
             {position === "left" ? (
               <>
@@ -87,10 +87,10 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
               </>
             )}
           </Flex>
-          <div className="oui-min-h-[4px] oui-flex-1 oui-bg-base-10" />
+          <div className="oui-min-h-1 oui-flex-1 oui-bg-base-10" />
         </Flex>
         <Text
-          size="2xs"
+          size="xs"
           intensity={54}
           className={cn(
             "oui-text-center oui-text-base-contrast-54 group-hover:oui-text-base-contrast-80",
@@ -107,10 +107,10 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
 
   return (
     <>
-      <Flex mt={1} p={4} intensity={900} r="xl" itemAlign="center">
+      <Flex mt={2} mx={1} px={4} intensity={900} r="base" itemAlign="center">
         <LanguageSwitcherWidget open={open} onOpenChange={setOpen} />
         <Flex
-          className="oui-cursor-pointer"
+          className="oui-min-h-row-setting oui-cursor-pointer"
           itemAlign="center"
           width="100%"
           onClick={onLanguageChange}
@@ -124,7 +124,7 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
             {t("languageSwitcher.language")}
           </Text>
           <ChevronRightIcon
-            size={18}
+            size={16}
             className="oui-ms-auto oui-text-base-contrast-36"
           />
         </Flex>
@@ -138,8 +138,8 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
           </div>
         }
         id="portfolio-apikey-manager"
-        className="oui-mt-2 oui-bg-base-9 oui-font-semibold"
-        classNames={{ root: "oui-p-4", content: "!oui-pt-3" }}
+        className="oui-mx-1 oui-mt-2 oui-bg-base-9 oui-font-semibold"
+        classNames={{ root: "oui-px-4 oui-py-4", content: "!oui-pt-3" }}
       >
         <Flex
           direction={"row"}
@@ -147,22 +147,22 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
           width={"100%"}
           itemAlign={"center"}
           pt={3}
-          className="oui-border-t-2 oui-border-line-6 oui-font-semibold"
+          className="oui-min-h-row-setting oui-border-t oui-border-line-6 oui-font-semibold"
         >
           <Flex
             direction={"column"}
             itemAlign={"start"}
-            className="oui-flex-1 oui-gap-2"
+            className="oui-flex-1 !oui-grid oui-grid-cols-[1fr_auto] oui-gap-x-4 oui-gap-y-2 [&>*:last-child]:oui-col-start-2 [&>*:last-child]:oui-row-start-1 [&>*:last-child]:oui-row-span-2 [&>*:last-child]:oui-flex [&>*:last-child]:oui-self-center"
           >
-            <Text intensity={80} size="xs">
+            <Text intensity={80} size="base" weight="regular">
               {t("portfolio.setting.cancelOpenOrders")}
             </Text>
-            <Text intensity={36} size="2xs" className="oui-font-normal">
+            <Text intensity={54} size="xs" className="oui-font-normal">
               {t("portfolio.setting.cancelOpenOrders.description")}
             </Text>
             <AuthGuardTooltip>
               <Switch
-                className="oui-mt-1"
+                className="oui-shrink-0"
                 checked={props.maintenance_cancel_orders}
                 onCheckedChange={(e) => {
                   props.setMaintainConfig(e);
@@ -175,17 +175,15 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
         </Flex>
       </Card>
 
-      {(props.hasOrderFilledMedia || props.hasSoundOptions) && (
+      {props.showSounds && (
         <Card
           // @ts-ignore
           title={
-            <div className="oui-text-sm">
-              {t("portfolio.setting.soundAlerts")}
-            </div>
+            <div className="oui-text-sm">{t("portfolio.setting.feedback")}</div>
           }
           id="portfolio-sound-alert-setting"
-          className="oui-mt-2 oui-bg-base-9 oui-font-semibold"
-          classNames={{ root: "oui-p-4", content: "!oui-pt-3" }}
+          className="oui-mx-1 oui-mt-2 oui-bg-base-9 oui-font-semibold"
+          classNames={{ root: "oui-px-4 oui-py-4", content: "!oui-pt-3" }}
         >
           <Flex
             direction={"row"}
@@ -193,27 +191,25 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
             width={"100%"}
             itemAlign={"center"}
             pt={3}
-            className="oui-border-t-2 oui-border-line-6 oui-font-semibold"
+            className="oui-min-h-row-setting oui-border-t oui-border-line-6 oui-font-semibold"
           >
             <Flex
               direction={"column"}
               itemAlign={"start"}
-              className="oui-flex-1 oui-gap-2"
+              className="oui-flex-1 !oui-grid oui-grid-cols-[1fr_auto] oui-gap-x-4 oui-gap-y-2 [&>*:nth-child(2)]:oui-col-start-2 [&>*:nth-child(2)]:oui-row-start-1 [&>*:nth-child(2)]:oui-flex [&>*:nth-child(2)]:oui-self-center [&>*:nth-child(3)]:oui-col-span-2"
             >
-              <Text intensity={36} size="2xs" className="oui-font-normal">
-                {t("portfolio.setting.soundAlerts.description")}
+              <Text intensity={80} size="base" weight="regular">
+                {t("portfolio.setting.sounds")}
               </Text>
-              <AuthGuardTooltip>
-                <Switch
-                  className="oui-mt-1"
-                  checked={props.soundAlert}
-                  onCheckedChange={(e) => {
-                    props.setSoundAlert(e);
-                  }}
-                  disabled={!props.canTouch}
-                  data-testid="oui-testid-setting-sound-switch-btn"
-                />
-              </AuthGuardTooltip>
+              <Switch
+                className="oui-shrink-0"
+                aria-label={t("portfolio.setting.sounds")}
+                checked={props.soundOn}
+                onCheckedChange={(e) => {
+                  props.setSoundOn(e);
+                }}
+                data-testid="oui-testid-setting-sound-switch-btn"
+              />
 
               {props.hasSoundOptions &&
                 props.soundOptions?.length &&
@@ -238,6 +234,35 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
                 )}
             </Flex>
           </Flex>
+
+          {props.showHaptics && (
+            <Flex
+              direction={"row"}
+              gap={4}
+              width={"100%"}
+              itemAlign={"center"}
+              pt={3}
+              className="oui-min-h-row-setting oui-border-t oui-border-line-6 oui-font-semibold"
+            >
+              <Text
+                intensity={80}
+                size="base"
+                weight="regular"
+                className="oui-flex-1"
+              >
+                {t("portfolio.setting.haptics")}
+              </Text>
+              <Switch
+                className="oui-shrink-0"
+                aria-label={t("portfolio.setting.haptics")}
+                checked={props.hapticsOn}
+                onCheckedChange={(e) => {
+                  props.setHapticsOn(e);
+                }}
+                data-testid="oui-testid-setting-haptics-switch-btn"
+              />
+            </Flex>
+          )}
         </Card>
       )}
 
@@ -246,7 +271,7 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
         currentThemeId={props.currentThemeId}
         setCurrentThemeId={props.setCurrentThemeId}
         classNames={{
-          card: "oui-mt-2 oui-bg-base-9 oui-font-semibold oui-p-3",
+          card: "oui-mx-1 oui-mt-2 oui-bg-base-9 oui-font-semibold oui-p-4",
           content: "oui-pt-3",
         }}
       />
@@ -255,8 +280,8 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
         // @ts-ignore
         title={<div className="oui-text-sm">{t("trading.layout")}</div>}
         id="portfolio-order-panel-setting"
-        className="oui-mt-2 oui-bg-base-9 oui-font-semibold"
-        classNames={{ root: "oui-p-4", content: "!oui-pt-3" }}
+        className="oui-mx-1 oui-mt-2 oui-bg-base-9 oui-font-semibold"
+        classNames={{ root: "oui-px-4 oui-py-4", content: "!oui-pt-3" }}
       >
         <Flex
           direction="row"
@@ -264,7 +289,7 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
           width="100%"
           itemAlign="center"
           pt={3}
-          className="oui-border-t-2 oui-border-line-6 oui-font-semibold"
+          className="oui-min-h-row-setting oui-border-t oui-border-line-6 oui-font-semibold"
         >
           {renderItem("left")}
           {renderItem("right")}

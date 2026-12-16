@@ -36,7 +36,7 @@ export const TableBody: React.FC<TableBodyProps<any>> = (props) => {
             : {};
 
         const expandView = row.getIsExpanded() && (
-          <tr className="oui-table-expand-tr oui-z-0 [&>td:first-child]:oui-ps-3 [&>td:last-child]:oui-pe-3">
+          <tr className="oui-table-expand-tr oui-z-0 [&>td:first-child]:oui-ps-4 [&>td:last-child]:oui-pe-4">
             <td
               className="oui-table-expand-td"
               colSpan={row.getVisibleCells().length}
@@ -51,10 +51,12 @@ export const TableBody: React.FC<TableBodyProps<any>> = (props) => {
             <tr
               key={row.id}
               className={cnBase(
-                "oui-table-tbody-tr oui-group oui-h-10",
-                "[&>td:first-child]:oui-ps-3 [&>td:last-child]:oui-pe-3",
+                "oui-table-tbody-tr oui-group oui-h-row-table",
+                "[&>td:first-child]:oui-ps-4 [&>td:last-child]:oui-pe-4",
                 typeof onClick === "function" && "oui-cursor-pointer",
-                props.bordered && "oui-border-b oui-border-b-line-4",
+                // 1px hairline dividers in cards; none in trading panels
+                props.bordered &&
+                  "oui-border-b oui-border-line [.oui-table-micro_&]:oui-border-b-0 [.oui-trading-dataList-container_&]:oui-border-b-0 [.oui-trading-markets-container_&]:oui-border-b-0 [[data-panel-id]_&]:oui-border-b-0 [.oui-layout-grid-item_&]:oui-border-b-0",
                 className,
               )}
               onClick={onClick}
@@ -97,7 +99,7 @@ export const TableBody: React.FC<TableBodyProps<any>> = (props) => {
                     style={{ ...pinStyle, ...cellStyle }}
                     className={cnBase(
                       "oui-table-tbody-td oui-relative",
-                      "oui-px-1",
+                      "oui-px-4",
                       alignVariants({ align }),
                       // rowClassName,
                       typeof rowClassName === "function"
@@ -146,8 +148,8 @@ const CellHover: FC<CellHoverProps> = ({ selected, isFirst, isLast }) => {
       className={cnBase(
         "oui-absolute oui-start-0 oui-top-0 oui-z-[-1]",
         "oui-size-full",
-        "group-hover:oui-bg-line-4",
-        selected && "oui-bg-line-6 group-hover:oui-bg-line-6",
+        "group-hover:oui-bg-base-7",
+        selected && "oui-bg-base-6 group-hover:oui-bg-base-6",
         isFirst && "oui-rounded-l",
         isLast && "oui-rounded-r",
       )}

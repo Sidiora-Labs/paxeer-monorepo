@@ -20,7 +20,7 @@ export const DesktopMarkPrice: FC<DesktopMarkPriceProps> = (props) => {
   const { showTotal } = useOrderBookContext();
 
   return (
-    <div className="oui-flex oui-flex-row oui-ps-3 oui-tabular-nums oui-justify-between oui-text-base-contrast-80 oui-text-xs oui-relative oui-cursor-pointer oui-py-[6px]">
+    <div className="oui-relative oui-flex oui-h-control-sm oui-cursor-pointer oui-flex-row oui-items-center oui-justify-between oui-border-y oui-border-line oui-ps-3 oui-text-xs oui-tabular-nums oui-text-base-contrast">
       <div
         className={cn(
           "oui-basis-7/12 oui-flex oui-flex-row oui-items-center oui-me-2 oui-justify-between",
@@ -31,9 +31,14 @@ export const DesktopMarkPrice: FC<DesktopMarkPriceProps> = (props) => {
           markPrice={markPrice}
           lastPrice={lastPrice}
           quote_dp={symbolInfo.quote_dp}
-          className="oui-text-base"
+          className="oui-text-sm oui-font-semibold"
+          iconSize={16}
         />
-        <MarkPriceView markPrice={markPrice} quote_dp={symbolInfo.quote_dp} />
+        <MarkPriceView
+          markPrice={markPrice}
+          quote_dp={symbolInfo.quote_dp}
+          iconSize={12}
+        />
       </div>
       <div
         className={cn(
@@ -91,7 +96,7 @@ const Spread: FC<{
     <div>
       <Tooltip
         content={t("trading.orderBook.spreadRatio.tooltip")}
-        className="oui-max-w-[240px]"
+        className="oui-max-w-60"
       >
         <Text
           size="2xs"

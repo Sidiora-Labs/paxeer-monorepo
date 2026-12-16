@@ -95,7 +95,7 @@ export const DesktopSharePnLContent: FC<{
           return (
             <div>
               <div>{t("common.copy.failed")}</div>
-              <div className="oui-mt-2 oui-max-w-[396px] oui-text-2xs oui-text-base-contrast-54">
+              <div className="oui-mt-2 oui-max-w-sm oui-text-2xs oui-text-base-contrast-54">
                 {t("share.pnl.copy.failed.description")}
               </div>
             </div>
@@ -125,10 +125,13 @@ export const DesktopSharePnLContent: FC<{
 
   savePnlInfo(pnlFormat, shareOption, selectedSnap, message);
 
+  // The poster canvas pins its own pixel size; the scroll body scales it to
+  // the inner width of the 480 dialog (24 inset each side), keeping its ratio,
+  // and rounds it to the 16 card radius.
   return (
     <div className="oui-relative oui-flex oui-size-full oui-flex-col">
-      <div className="oui-h-full oui-flex-1 oui-overflow-y-auto">
-        <Box mt={9} height={422}>
+      <div className="oui-h-full oui-flex-1 oui-overflow-y-auto oui-px-6 [&_canvas]:oui-max-h-[calc((min(100vw,30rem)-3rem)*310/552)] [&_canvas]:oui-max-w-full [&_canvas]:oui-rounded-xl">
+        <Box mt={6}>
           <Flex itemAlign={"center"} justify={"center"}>
             <Poster
               // className="oui-mx-11"
@@ -153,7 +156,7 @@ export const DesktopSharePnLContent: FC<{
 
         <Flex
           direction={"column"}
-          px={10}
+          px={0}
           mt={6}
           justify={"start"}
           itemAlign={"start"}
@@ -162,7 +165,7 @@ export const DesktopSharePnLContent: FC<{
           <Text size="sm" intensity={80}>
             {t("share.pnl.displayFormat")}
           </Text>
-          <Flex pt={3} gap={3} itemAlign={"center"}>
+          <Flex pt={3} gap={4} itemAlign={"center"}>
             {formats.map((e, index) => (
               <PnlFormatView
                 key={index}
@@ -173,10 +176,10 @@ export const DesktopSharePnLContent: FC<{
             ))}
           </Flex>
 
-          <Divider className="oui-w-full oui-pt-6 oui-border-line-10" />
+          <Divider className="oui-w-full oui-pt-5 oui-border-line" />
 
           <Flex
-            mt={6}
+            mt={5}
             direction={"column"}
             justify={"start"}
             itemAlign={"start"}
@@ -184,7 +187,7 @@ export const DesktopSharePnLContent: FC<{
             <Text size="sm" intensity={80}>
               {t("share.pnl.optionalInfo")}
             </Text>
-            <Flex mt={3} gap={4} className="oui-flex-wrap">
+            <Flex mt={3} gap={4} className="oui-flex-wrap oui-gap-y-3">
               {options.map((item, index) => (
                 <ShareOption
                   key={index}

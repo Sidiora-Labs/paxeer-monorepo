@@ -45,7 +45,7 @@ export const ActivitedPriceInput = memo((props: ActivitedPriceInputProps) => {
       tooltip={error}
       tooltipProps={{
         content: {
-          className: "oui-bg-base-5 oui-max-w-[360px]",
+          className: "oui-bg-base-5 oui-max-w-sm",
         },
         arrow: {
           className: "oui-fill-base-5",
@@ -53,7 +53,6 @@ export const ActivitedPriceInput = memo((props: ActivitedPriceInputProps) => {
       }}
       classNames={{
         input: "oui-text-base-contrast",
-        root: cn("oui-outline-line-12", error && "oui-outline-danger"),
       }}
     />
   );

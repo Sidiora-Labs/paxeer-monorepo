@@ -45,7 +45,7 @@ export const PositionHistory: FC<PositionHistoryProps> = (props) => {
   return (
     <Flex direction="column" width="100%" height="100%" itemAlign="start">
       {/* <Divider className="oui-w-full" /> */}
-      <Flex gap={3}>
+      <Flex gap={2} itemAlign="center">
         {props.filterItems.length > 0 && (
           <DataFilter
             items={props.filterItems}
@@ -58,9 +58,9 @@ export const PositionHistory: FC<PositionHistoryProps> = (props) => {
           return (
             <button
               key={`item-${value}`}
-              className="oui-relative oui-px-2 oui-py-[2px] oui-text-sm"
+              className="oui-relative oui-flex oui-h-control-xs oui-items-center oui-rounded-full oui-px-3 oui-text-xs oui-font-semibold"
             >
-              <div className="oui-z-10">
+              <div className="oui-relative oui-z-10">
                 <Text.gradient
                   color={props.filterDays === value ? "brand" : undefined}
                   className={cn(
@@ -74,7 +74,7 @@ export const PositionHistory: FC<PositionHistoryProps> = (props) => {
                 </Text.gradient>
               </div>
               <div
-                className="oui-absolute oui-inset-0 oui-rounded oui-opacity-[.12] oui-gradient-primary"
+                className="oui-absolute oui-inset-0 oui-rounded-full oui-bg-base-6 hover:oui-bg-base-5"
                 onClick={() => {
                   props.updateFilterDays(value as any);
                 }}
@@ -132,7 +132,7 @@ export const MobilePositionHistory: FC<
     >
       <Flex gap={2} p={2} className="oui-rounded-b-xl oui-bg-base-9">
         <DataFilter
-          className="oui-border-none oui-py-0"
+          className="oui-border-none oui-py-0 [&_[role=combobox]]:oui-h-9 xl:[&_[role=combobox]]:oui-h-control-sm [&_[role=combobox]]:oui-rounded-full [&_[role=combobox]]:oui-border-0 [&_[role=combobox]]:!oui-bg-base-6 [&_[role=combobox]]:oui-px-3 [&_[role=combobox]]:oui-text-sm [&_[role=combobox]]:oui-font-semibold [&_[role=combobox]]:oui-text-base-contrast [&_.oui-datepicker-trigger]:oui-h-9 xl:[&_.oui-datepicker-trigger]:oui-h-control-sm [&_.oui-datepicker-trigger]:oui-rounded-full [&_.oui-datepicker-trigger]:oui-border-0 [&_.oui-datepicker-trigger]:!oui-bg-base-6 [&_.oui-datepicker-trigger]:oui-px-3 [&_.oui-datepicker-trigger]:oui-text-sm [&_.oui-datepicker-trigger]:oui-font-semibold [&_.oui-datepicker-trigger]:oui-text-base-contrast"
           items={props.filterItems}
           onFilter={(value: any) => {
             props.onFilter(value);

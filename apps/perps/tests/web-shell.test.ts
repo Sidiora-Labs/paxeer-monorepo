@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { test, type TestContext } from "node:test";
 import type { ComponentType, ReactNode } from "react";
 import { Window } from "happy-dom";
+import postcss from "postcss";
 import { APPLICATION_NAME } from "../apps/web/src/PageMetadata";
 import "./consent-privacy-native-venue-terms.test";
 
@@ -119,7 +120,7 @@ async function viewsCarryADescriptionAndAPreviewTitle(t: TestContext) {
     assert.equal(content('meta[name="twitter:card"]'), "summary");
     assert.equal(document.querySelectorAll("title").length, 1);
     if (!documentTitle) {
-      assert.equal(document.querySelectorAll('link[rel="preload"]').length, 3);
+      assert.equal(document.querySelectorAll('link[rel="preload"]').length, 1);
       assert.equal(
         document.querySelector('link[rel="icon"]')?.getAttribute("href"),
         "/brand/paxeer-x.png",
@@ -182,8 +183,11 @@ async function cookieNoticeLeavesTheBottomNavigationFree(t: TestContext) {
         ],
       }),
     );
-    const navHeight = nav.firstElementChild?.getAttribute("style");
-    assert.match(navHeight ?? "", /--oui-height:64px/);
+    const navStyle = nav.firstElementChild?.getAttribute("style") ?? "";
+    const navHeight = /--oui-height:(\d+)px/.exec(navStyle);
+    assert.ok(navHeight, `bottom navigation height missing: ${navStyle}`);
+    const navPx = Number(navHeight[1]);
+    assert.ok(navPx > 0);
 
     for (const width of [390, 1023]) {
       dom.happyDOM.setWindowSize({ width });
@@ -195,6 +199,12 @@ async function cookieNoticeLeavesTheBottomNavigationFree(t: TestContext) {
         "calc(64px + env(safe-area-inset-bottom, 0px) + 12px)",
       );
       assert.equal(mobile.marginBottom, mobile.bottom);
+      const reserved = /^calc\((\d+)px \+/.exec(mobile.bottom);
+      assert.ok(reserved);
+      assert.ok(
+        Number(reserved[1]) >= navPx,
+        `cookie notice reserves ${reserved[1]}px above a ${navPx}px bottom navigation`,
+      );
       assert.equal(mobile.transform, "none");
       assert.equal(mobile.overflowY, "auto");
       assert.equal(
@@ -241,6 +251,67 @@ async function cookieNoticeLeavesTheBottomNavigationFree(t: TestContext) {
   }
 }
 
+async function focusRingStaysOnControlsAndLeavesFieldsAndOverlays() {
+  const stylesheet = await readFile(
+    new URL("../apps/web/src/styles/globals.css", import.meta.url),
+    "utf8",
+  );
+  const rules: { selectors: string[]; outline: string; important: boolean }[] =
+    [];
+  postcss.parse(stylesheet).walkRules((rule) => {
+    if (rule.parent?.type !== "root") return;
+    rule.walkDecls("outline", (decl) => {
+      rules.push({
+        selectors: rule.selectors,
+        outline: decl.value,
+        important: decl.important,
+      });
+    });
+  });
+  const ring = rules.findIndex(
+    (rule) =>
+      rule.selectors.includes(":focus-visible") &&
+      rule.outline === "2px solid currentColor" &&
+      rule.important,
+  );
+  assert.ok(ring >= 0, "global keyboard focus ring missing");
+  const cleared = rules
+    .slice(ring + 1)
+    .filter((rule) => rule.outline === "none" && rule.important)
+    .flatMap((rule) => rule.selectors)
+    .filter((selector) => selector.endsWith(":focus-visible"))
+    .map((selector) => selector.slice(0, -":focus-visible".length));
+  assert.ok(cleared.length > 0, "no rule after the ring clears it");
+
+  const dom = new Window({ width: 1440, height: 900 });
+  try {
+    const body = dom.document.body;
+    body.innerHTML = [
+      '<button data-k="ring">Buy</button>',
+      '<a data-k="ring" href="/trade">Trade</a>',
+      '<button data-k="ring" role="tab">Book</button>',
+      '<button data-k="ring" role="switch">Reduce only</button>',
+      '<input data-k="clear" />',
+      '<textarea data-k="clear"></textarea>',
+      '<div data-k="clear" role="dialog"></div>',
+      '<div data-k="clear" role="menu"></div>',
+      '<div data-k="clear" role="listbox"></div>',
+      '<div data-k="clear" role="option"></div>',
+      '<div data-k="clear" role="tabpanel"></div>',
+    ].join("");
+    for (const element of body.querySelectorAll("[data-k]")) {
+      const clearedHere = cleared.some((selector) => element.matches(selector));
+      const label = element.outerHTML;
+      if (element.getAttribute("data-k") === "ring")
+        assert.equal(clearedHere, false, `${label} must keep the focus ring`);
+      else assert.equal(clearedHere, true, `${label} must draw no focus ring`);
+    }
+  } finally {
+    await dom.happyDOM.close();
+  }
+}
+
 test(legalPagesCarryATitleAndTheIcon);
 test(viewsCarryADescriptionAndAPreviewTitle);
 test(cookieNoticeLeavesTheBottomNavigationFree);
+test(focusRingStaysOnControlsAndLeavesFieldsAndOverlays);

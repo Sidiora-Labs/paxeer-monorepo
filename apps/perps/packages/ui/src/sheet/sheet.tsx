@@ -18,7 +18,7 @@ const SheetOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SheetPrimitive.Overlay
     className={cnBase(
-      "oui-sheet-overlay oui-fixed oui-inset-0 oui-z-50 oui-bg-black/50 oui-backdrop-blur-sm data-[state=open]:oui-animate-in data-[state=closed]:oui-animate-out data-[state=closed]:oui-fade-out-0 data-[state=open]:oui-fade-in-0",
+      "oui-sheet-overlay oui-fixed oui-inset-0 oui-z-50 oui-bg-scrim/[0.48] [[data-oui-theme=light]_&]:oui-bg-scrim/[0.26] data-[state=open]:oui-animate-in data-[state=closed]:oui-animate-out data-[state=closed]:oui-fade-out-0 data-[state=open]:oui-fade-in-0",
       className,
     )}
     {...props}
@@ -28,18 +28,23 @@ const SheetOverlay = React.forwardRef<
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName;
 
 const sheetVariants = tv({
-  base: "oui-sheet-content oui-fixed oui-z-50 oui-gap-4 oui-bg-base-8 oui-px-4 oui-shadow-lg oui-transition oui-ease-in-out data-[state=closed]:oui-duration-260 data-[state=open]:oui-duration-300 data-[state=open]:oui-animate-in data-[state=closed]:oui-animate-out",
+  base: "oui-sheet-content oui-fixed oui-z-50 oui-gap-4 oui-bg-base-8 oui-px-4 xl:oui-px-6 oui-shadow-lg oui-transition oui-ease-in-out data-[state=closed]:oui-duration-260 data-[state=open]:oui-duration-300 data-[state=open]:oui-animate-in data-[state=closed]:oui-animate-out",
   variants: {
     side: {
-      top: "oui-inset-x-0 oui-top-0 oui-border-b data-[state=closed]:oui-slide-out-to-top data-[state=open]:oui-slide-in-from-top",
-      bottom:
-        "oui-inset-x-0 oui-bottom-0 oui-rounded-t-2xl data-[state=closed]:oui-slide-out-to-bottom data-[state=open]:oui-slide-in-from-bottom",
+      top: "oui-inset-x-0 oui-top-0 oui-border-b oui-border-line data-[state=closed]:oui-slide-out-to-top data-[state=open]:oui-slide-in-from-top",
+      bottom: [
+        "oui-inset-x-0 oui-bottom-0 oui-w-full oui-max-h-[85dvh] oui-overflow-y-auto oui-rounded-t-xl",
+        "oui-border-t oui-border-line [[data-oui-theme=light]_&]:oui-border-t-0",
+        "oui-pt-6 oui-pb-[calc(env(safe-area-inset-bottom)+1rem)]",
+        "before:oui-absolute before:oui-start-1/2 before:oui-top-2 before:oui-h-1 before:oui-w-9 before:-oui-translate-x-1/2 before:oui-rounded-full before:oui-bg-base-contrast-20 before:oui-content-['']",
+        "data-[state=closed]:oui-slide-out-to-bottom data-[state=open]:oui-slide-in-from-bottom",
+      ],
       // Keep left/right sides on logical start/end. In RTL, callers expect
       // side="left" to attach to the visual start side; physical left/right
       // places drawers on the opposite side from their trigger.
       left: "oui-inset-y-0 oui-start-0 oui-h-full oui-w-3/4 sm:oui-max-w-sm",
       right:
-        "oui-inset-y-0 oui-end-0 oui-h-full oui-w-3/4 oui-border-s sm:oui-max-w-sm",
+        "oui-inset-y-0 oui-end-0 oui-h-full oui-w-3/4 oui-border-s oui-border-line sm:oui-max-w-sm",
     },
   },
   defaultVariants: {
@@ -116,10 +121,9 @@ const SheetContent = React.forwardRef<
           {...props}
         >
           {closeable && (
-            // TODO(theme): "oui-ring-offset-base-700" is an invalid token (the base scale only defines 1-10) and generates no CSS. Remove it or replace with a valid token (e.g. "oui-ring-offset-base-7") after visual comparison.
             <SheetPrimitive.Close
               className={cnBase(
-                "oui-sheet-close-btn oui-ring-offset-base-700 focus-visible:oui-ring-ring oui-absolute oui-end-4 oui-top-4 oui-z-10 oui-rounded-sm oui-transition-opacity focus-visible:oui-outline-none focus-visible:oui-ring-2 focus-visible:oui-ring-offset-2 active:oui-outline-none disabled:oui-pointer-events-none data-[state=open]:oui-bg-secondary",
+                "oui-sheet-close-btn oui-ring-offset-base-8 focus-visible:oui-ring-primary oui-absolute oui-end-2 oui-top-2 oui-z-10 oui-flex oui-size-10 oui-items-center oui-justify-center oui-rounded-full oui-transition-opacity focus-visible:oui-outline-none focus-visible:oui-ring-2 focus-visible:oui-ring-offset-2 active:oui-outline-none disabled:oui-pointer-events-none data-[state=open]:oui-bg-secondary",
                 props?.closeClassName,
               )}
             >
@@ -149,14 +153,14 @@ const SheetHeader = ({
 }) => (
   <div
     className={cnBase(
-      "oui-sheet-header oui-grid oui-min-h-12 oui-grid-cols-[40px_1fr_40px] oui-items-center",
+      "oui-sheet-header oui-grid oui-min-h-12 oui-grid-cols-[theme(spacing.10)_1fr_theme(spacing.10)] oui-items-center",
     )}
   >
     <div>{leading}</div>
     <div
       {...props}
       className={cnBase(
-        "oui-flex oui-flex-col oui-space-y-2 oui-text-center oui-text-lg oui-text-base-contrast",
+        "oui-flex oui-flex-col oui-space-y-2 oui-text-center oui-text-xl oui-font-semibold oui-text-base-contrast",
         className,
       )}
     />
@@ -199,12 +203,12 @@ const SheetTitle = React.forwardRef<
     leading?: React.ReactNode;
   }
 >(({ className, leading, children, ...props }, ref) => (
-  <div className="oui-sheet-header oui-grid oui-grid-cols-[40px_1fr_40px] oui-items-center">
+  <div className="oui-sheet-header oui-grid oui-grid-cols-[theme(spacing.10)_1fr_theme(spacing.10)] oui-items-center">
     <div>{leading}</div>
     <SheetPrimitive.Title
       ref={ref}
       className={cnBase(
-        "oui-flex oui-flex-col oui-space-y-2 oui-text-center oui-text-lg oui-text-base-contrast",
+        "oui-flex oui-flex-col oui-space-y-2 oui-text-center oui-text-xl oui-font-semibold oui-text-base-contrast",
         className,
       )}
       {...props}
@@ -222,7 +226,7 @@ const SheetDescription = React.forwardRef<
   <SheetPrimitive.Description
     ref={ref}
     className={cnBase(
-      "oui-sheet-description oui-text-2xs oui-text-base-contrast-54",
+      "oui-sheet-description oui-text-sm oui-text-base-contrast-54",
       className,
     )}
     {...props}

@@ -26,14 +26,14 @@ const MarketItemComponent: React.FC<MarketItemProps> = (props) => {
     <Flex
       direction="row"
       className={cn(
-        "oui-me-3 oui-h-[18px] oui-shrink-0 oui-cursor-pointer oui-items-center oui-rounded",
+        "oui-me-3 oui-h-5 oui-shrink-0 oui-cursor-pointer oui-items-center oui-rounded",
         "oui-transition-all oui-duration-200",
       )}
       onClick={handleClick}
     >
       {/* Symbol */}
-      <Flex gapX={1} itemAlign="center" className="oui-me-[6px]">
-        <TokenIcon symbol={symbol} className="oui-size-[18px]" />
+      <Flex gapX={1} itemAlign="center" className="oui-me-2">
+        <TokenIcon symbol={symbol} className="oui-size-5" />
         <SymbolDisplay
           formatString="base"
           size="2xs"
@@ -44,7 +44,7 @@ const MarketItemComponent: React.FC<MarketItemProps> = (props) => {
       </Flex>
 
       {/* Price */}
-      <Flex gapX={1} className="oui-me-[6px]">
+      <Flex gapX={1} className="oui-me-2">
         <Text.numeral
           dp={tickerData.quote_dp ?? 2}
           tick={tickerData.quote_tick}
@@ -69,7 +69,7 @@ const MarketItemComponent: React.FC<MarketItemProps> = (props) => {
       </Flex>
 
       {/* Divider */}
-      <Divider direction="vertical" className="oui-h-[18px] oui-border-line" />
+      <Divider direction="vertical" className="oui-h-5 oui-border-line" />
     </Flex>
   );
 };

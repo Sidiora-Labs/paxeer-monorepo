@@ -55,7 +55,8 @@ export const BaseButton = React.forwardRef<BaseButtonElement, BaseButtonProps>(
                       : size === "xl"
                         ? 18
                         : 12,
-            className: "oui-text-inherit",
+            // Marked so the button sizes its icon: 12 / 16 / 16 / 20 / 24.
+            className: "oui-text-inherit oui-button-icon",
             opacity: loading ? 0 : 1,
           })
         : null;
@@ -65,7 +66,7 @@ export const BaseButton = React.forwardRef<BaseButtonElement, BaseButtonProps>(
       if (!leading && !trailing && !iconElement) return children;
 
       return (
-        <Flex as="span" itemAlign={"center"} className="oui-gap-x-1">
+        <Flex as="span" itemAlign={"center"} className="oui-gap-x-2">
           {leading}
           {iconElement}
           <span>{children}</span>

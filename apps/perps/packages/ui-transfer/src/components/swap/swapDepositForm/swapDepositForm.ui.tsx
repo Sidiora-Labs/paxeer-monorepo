@@ -66,7 +66,7 @@ export const SwapDepositForm: FC<UseSwapDepositFormScriptReturn> = (props) => {
           />
           <QuantityInput
             classNames={{
-              root: "oui-mt-[2px] oui-rounded-t-sm oui-rounded-b-xl",
+              root: "oui-mt-2 oui-h-control-xl oui-rounded",
             }}
             value={quantity}
             onValueChange={onQuantityChange}

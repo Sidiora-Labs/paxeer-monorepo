@@ -30,20 +30,20 @@ export const QuantityDistributionInput: FC<QuantityDistributionInputProps> =
         direction="column"
         itemAlign="start"
         justify="center"
-        p={2}
+        p={3}
         r="base"
-        // gapY={1}
+        gapY={2}
         width="100%"
         intensity={600}
         className={cn(
           "oui-orderEntry-quantityDistribution",
-          "oui-t-rounded oui-text-base-contrast-36",
-          "oui-border oui-border-solid oui-border-line",
+          "oui-text-base-contrast-36",
+          "oui-border oui-border-solid oui-border-line-12",
           props.className,
         )}
       >
         <Text
-          size="2xs"
+          size="xs"
           className="oui-quantityDistribution-hint oui-cursor-pointer oui-border-b oui-border-dashed oui-border-line-12"
           onClick={showHint}
         >
@@ -110,7 +110,7 @@ const QuantityDistributionHint: FC<QuantityDistributionHintProps> = (props) => {
   }, [content, type]);
 
   return (
-    <div className="oui-text-2xs oui-font-semibold oui-text-base-contrast-54">
+    <div className="oui-text-xs oui-font-semibold oui-text-base-contrast-54">
       <Flex direction="column" itemAlign="start" gapY={1}>
         <Text intensity={80}>
           {t("orderEntry.quantityDistribution.description")}
@@ -123,7 +123,7 @@ const QuantityDistributionHint: FC<QuantityDistributionHintProps> = (props) => {
             <Box
               key={item.title}
               intensity={type === item.type ? 500 : 600}
-              width={78}
+              width={80}
               p={2}
               className="oui-cursor-pointer oui-rounded-s"
               onClick={() => {
@@ -193,7 +193,7 @@ const QuantityDistribution: FC<QuantityDistributionProps> = (props) => {
     <Flex
       className={cn(
         "oui-orderEntry-quantityDistribution-options",
-        "oui-gap-x-[6px] lg:oui-gap-x-2",
+        "oui-gap-x-2 oui-gap-y-1",
       )}
       wrap="wrap"
     >
@@ -212,7 +212,7 @@ const QuantityDistribution: FC<QuantityDistributionProps> = (props) => {
               htmlFor={`distribution-type-${type}`}
               className={cn(
                 "oui-quantityDistribution-option-label",
-                "oui-text-2xs",
+                "oui-text-xs",
                 "oui-ms-1",
                 "oui-whitespace-nowrap oui-break-normal",
               )}

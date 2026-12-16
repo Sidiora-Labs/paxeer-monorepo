@@ -47,7 +47,7 @@ const DesktopLayout: FC<{
   return (
     <Tooltip
       content={t("trading.orderBook.middlePrice.tooltip")}
-      className="oui-max-w-[240px]"
+      className="oui-max-w-60"
     >
       <span className={UNDERLINE_CLASS}>
         <Flex
@@ -57,10 +57,10 @@ const DesktopLayout: FC<{
             className,
           )}
         >
-          <Text.numeral dp={quote_dp} intensity={98}>
+          <Text.numeral dp={quote_dp} color="inherit">
             {middlePrice}
           </Text.numeral>
-          <Box width={19}>
+          <Box width={16}>
             {down && (
               <ArrowDownShortIcon size={iconSize} color="danger" opacity={1} />
             )}

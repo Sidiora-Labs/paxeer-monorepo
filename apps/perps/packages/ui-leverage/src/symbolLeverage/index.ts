@@ -22,6 +22,7 @@ registerSimpleSheet(SymbolLeverageSheetId, SymbolLeverageWidget, {
 registerSimpleDialog(SymbolLeverageDialogId, SymbolLeverageWidget, {
   title: () => i18n.t("leverage.adjustedLeverage"),
   classNames: {
-    content: "oui-w-[420px]",
+    // 420 dialog on desktop.
+    content: "oui-max-w-md",
   },
 });

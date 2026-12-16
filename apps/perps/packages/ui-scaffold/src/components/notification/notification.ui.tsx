@@ -74,7 +74,7 @@ export const NotificationUI: FC<{
       ref={notificationRef}
       data-state={showAnnouncement ? "open" : "closed"}
       className={cn(
-        "oui-fixed oui-bottom-[calc(env(safe-area-inset-bottom)+8px)] oui-start-2 oui-z-50 oui-w-[calc(100%_-_16px)] oui-translate-y-[120%] oui-rounded-lg oui-border oui-border-line-6 oui-bg-base-8 md:oui-bottom-10 md:oui-start-auto md:oui-end-3 md:oui-w-[420px]",
+        "oui-fixed oui-bottom-[calc(env(safe-area-inset-bottom)+8px)] oui-start-2 oui-z-50 oui-w-[calc(100%_-_16px)] oui-translate-y-[120%] oui-overflow-hidden oui-rounded oui-border oui-border-line oui-bg-base-8 oui-shadow-lg md:oui-bottom-10 md:oui-start-auto md:oui-end-4 md:oui-w-full md:oui-max-w-md",
         "oui-transition-all oui-duration-300 oui-ease-in-out",
         showAnnouncement ? "oui-visible" : "oui-invisible",
       )}

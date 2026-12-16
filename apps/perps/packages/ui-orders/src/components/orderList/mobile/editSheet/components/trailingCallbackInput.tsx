@@ -65,7 +65,7 @@ export const TrailingCallbackInput = memo(
         tooltipProps={{
           content: {
             // mobile max width
-            className: "oui-bg-base-5 oui-max-w-[360px]",
+            className: "oui-bg-base-5 oui-max-w-sm",
           },
           arrow: {
             className: "oui-fill-base-5",
@@ -73,7 +73,6 @@ export const TrailingCallbackInput = memo(
         }}
         classNames={{
           input: "oui-text-base-contrast",
-          root: cn("oui-outline-line-12", error && "oui-outline-danger"),
         }}
       />
     );

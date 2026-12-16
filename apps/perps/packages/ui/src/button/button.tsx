@@ -14,11 +14,20 @@ const buttonVariants = tv(
       "oui-items-center",
       "oui-justify-center",
       "oui-whitespace-nowrap",
+      // Every button is a pill; the label weight is the button's own, not
+      // inherited from the body text.
+      "oui-rounded-full",
+      "oui-font-semibold",
       "oui-transition-colors",
+      "focus-visible:oui-outline-none",
+      "focus-visible:oui-ring-2",
+      "focus-visible:oui-ring-primary",
+      "focus-visible:oui-ring-offset-2",
+      "focus-visible:oui-ring-offset-base-10",
+      "active:oui-opacity-[0.82]",
+      // Disabled keeps the shape and fill at half opacity.
       "disabled:oui-cursor-not-allowed",
-      "disabled:oui-bg-base-3",
-      "disabled:oui-text-base-contrast-36",
-      "disabled:hover:oui-bg-base-3",
+      "disabled:oui-opacity-disabled",
     ],
     variants: {
       variant: {
@@ -30,11 +39,36 @@ const buttonVariants = tv(
         gradient: "oui-gradient-brand oui-text-base-10",
       },
       size: {
-        xs: ["oui-px-2", "oui-rounded", "oui-h-6", "oui-text-2xs"], //24px
-        sm: ["oui-px-3", "oui-rounded", "oui-h-7", "oui-text-2xs"], //28px
-        md: ["oui-px-3", "oui-rounded-md", "oui-h-8", "oui-text-sm"], //32px
-        lg: ["oui-px-3", "oui-rounded-md", "oui-h-10", "oui-text-base"], //40px
-        xl: ["oui-px-4", "oui-rounded-lg", "oui-h-13", "oui-text-lg"], //54px
+        xs: [
+          "oui-px-2",
+          "oui-h-control-xs",
+          "oui-text-xs",
+          "[&_.oui-button-icon]:oui-size-3",
+        ], // 24px, 12/600, icon 12
+        sm: [
+          "oui-px-3",
+          "oui-h-control-sm",
+          "oui-text-sm",
+          "[&_.oui-button-icon]:oui-size-4",
+        ], // 32px, 14/600, icon 16
+        md: [
+          "oui-px-4",
+          "oui-h-control-md",
+          "oui-text-sm",
+          "[&_.oui-button-icon]:oui-size-4",
+        ], // 40px, 14/600, icon 16
+        lg: [
+          "oui-px-5",
+          "oui-h-control-lg",
+          "oui-text-base",
+          "[&_.oui-button-icon]:oui-size-5",
+        ], // 48px, 16/600, icon 20
+        xl: [
+          "oui-px-6",
+          "oui-h-control-xl",
+          "oui-text-base",
+          "[&_.oui-button-icon]:oui-size-6",
+        ], // 56px, 16/600, icon 24
       },
       color: {
         primary: [
@@ -42,9 +76,9 @@ const buttonVariants = tv(
         ],
         secondary: "hover:oui-bg-base-4/80 active:oui-bg-base-4/70",
         success: "hover:oui-bg-success/80 active:oui-bg-success/70",
-        buy: "hover:oui-bg-success/80 active:oui-bg-success/70",
+        buy: "hover:oui-bg-trade-profit/80 active:oui-bg-trade-profit/70",
         danger: "hover:oui-bg-danger/80 active:oui-bg-danger/70",
-        sell: "hover:oui-bg-danger/80 active:oui-bg-danger/70",
+        sell: "hover:oui-bg-trade-loss/80 active:oui-bg-trade-loss/70",
         warning:
           "hover:oui-bg-warning-darken/80 active:oui-bg-warning-darken/70",
         gray: "hover:oui-bg-base-2/80 active:oui-bg-base-2/70",
@@ -78,7 +112,7 @@ const buttonVariants = tv(
       {
         variant: "contained",
         color: "buy",
-        className: ["oui-bg-trade-profit", "oui-text-success-contrast"],
+        className: ["oui-bg-trade-profit", "oui-text-trade-profit-contrast"],
       },
       {
         variant: "contained",
@@ -93,7 +127,7 @@ const buttonVariants = tv(
       {
         variant: "contained",
         color: "sell",
-        className: ["oui-bg-trade-loss", "oui-text-danger-contrast"],
+        className: ["oui-bg-trade-loss", "oui-text-trade-loss-contrast"],
       },
       {
         variant: "contained",
@@ -114,7 +148,7 @@ const buttonVariants = tv(
         variant: "outlined",
         color: "primary",
         className: [
-          "oui-border-primary-darken",
+          "oui-border-line-16",
           "oui-text-primary-darken",
           "hover:oui-bg-primary-darken/20",
         ],
@@ -123,7 +157,7 @@ const buttonVariants = tv(
         variant: "outlined",
         color: "secondary",
         className: [
-          "oui-border-base-4",
+          "oui-border-line-16",
           "oui-text-base-contrast-54",
           "hover:oui-bg-base-4/20",
         ],
@@ -132,7 +166,7 @@ const buttonVariants = tv(
         variant: "outlined",
         color: "success",
         className: [
-          "oui-border-success",
+          "oui-border-line-16",
           "oui-text-success",
           "hover:oui-bg-success/20",
         ],
@@ -141,8 +175,8 @@ const buttonVariants = tv(
         variant: "outlined",
         color: "warning",
         className: [
-          "oui-border-warning-darken",
-          "oui-text-warning-contrast",
+          "oui-border-line-16",
+          "oui-text-warning-darken",
           "hover:oui-bg-warning-darken/20",
         ],
       },
@@ -150,7 +184,7 @@ const buttonVariants = tv(
         variant: "outlined",
         color: "danger",
         className: [
-          "oui-border-danger",
+          "oui-border-line-16",
           "oui-text-danger",
           "hover:oui-bg-danger/20",
         ],
@@ -158,7 +192,7 @@ const buttonVariants = tv(
       {
         variant: "outlined",
         color: "gray",
-        className: ["oui-border-base-2"],
+        className: ["oui-border-line-16"],
       },
       // outlined end
       // {
@@ -180,7 +214,7 @@ const buttonVariants = tv(
       {
         variant: "text",
         color: "warning",
-        className: ["oui-text-warning-contrast hover:oui-bg-warning-darken/10"],
+        className: ["oui-text-warning-darken hover:oui-bg-warning-darken/10"],
       },
       {
         variant: "text",

@@ -302,10 +302,10 @@ function instrument(option?: {
       const showGray = grayCell(record);
 
       return (
-        <Flex gap={2} className="oui-py-1">
+        <Flex gap={2} className="oui-items-stretch">
           <div
             className={cn(
-              "oui-h-[34px] oui-w-1 oui-shrink-0 oui-rounded-[1px]",
+              "oui-min-h-8 oui-w-1 oui-shrink-0 oui-self-stretch oui-rounded-sm",
               record.side === OrderSide.BUY
                 ? "oui-bg-trade-profit"
                 : "oui-bg-trade-loss",
@@ -936,7 +936,7 @@ function orderTime(option?: {
       <Text.formatted
         rule={"date"}
         formatString={option?.formatString || "yyyy-MM-dd HH:mm:ss"}
-        className="oui-break-normal oui-whitespace-nowrap oui-font-semibold"
+        className="oui-break-normal oui-whitespace-nowrap"
       >
         {value}
       </Text.formatted>
@@ -973,7 +973,7 @@ function notional(option?: {
       return commifyOptional(value, { fix: 2 });
     },
     render: (value?: string) => (
-      <Text.notional className="oui-break-normal oui-whitespace-nowrap oui-font-semibold">
+      <Text.notional className="oui-break-normal oui-whitespace-nowrap">
         {value ?? "--"}
       </Text.notional>
     ),
@@ -1009,7 +1009,7 @@ function tpslNotional(option?: {
       }
 
       return (
-        <Text.numeral className="oui-break-normal oui-whitespace-nowrap oui-font-semibold">
+        <Text.numeral className="oui-break-normal oui-whitespace-nowrap">
           {record.quantity === 0
             ? "--"
             : `${formatNum
@@ -1152,7 +1152,7 @@ function tpslAction(option?: {
     fixed: "end",
     render: (_: string, record: any) => {
       return (
-        <Flex gap={3}>
+        <Flex gap={1}>
           <TP_SLEditButton order={record} />
           <CancelButton order={record} />
         </Flex>

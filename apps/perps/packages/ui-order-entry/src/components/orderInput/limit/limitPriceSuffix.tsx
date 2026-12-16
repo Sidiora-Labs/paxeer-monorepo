@@ -19,24 +19,29 @@ export const LimitPriceSuffix = (props: LimitPriceSuffixProps) => {
 
   return (
     <Flex
-      direction="column"
+      direction="columnReverse"
       itemAlign="end"
-      className={cn("oui-orderEntry-limitPrice-suffix", "oui-text-2xs")}
+      className={cn(
+        "oui-orderEntry-limitPrice-suffix",
+        // BBO / Mid on the label line (8 from the top, 16 tall), the unit
+        // 14/20 centred on the 24 value line under it.
+        "oui-gap-y-0.5 oui-self-start oui-pt-2 oui-text-sm oui-text-base-contrast-54",
+      )}
     >
       {tokenDisplayName(quote)}
       <Flex justify={"end"} itemAlign="center" gap={2}>
         <Flex
-          px={3}
-          height={20}
+          px={0}
+          height={16}
           justify="center"
           itemAlign="center"
           r="base"
           className={cn(
             "oui-orderEntry-bboToggle",
-            "oui-mt-[2px] oui-cursor-pointer oui-select-none oui-border",
+            "oui-cursor-pointer oui-select-none",
             bbo.bboStatus === BBOStatus.ON
-              ? "oui-border-primary"
-              : "oui-border-line-12",
+              ? "oui-text-primary"
+              : "oui-text-base-contrast-54",
             bbo.bboStatus === BBOStatus.DISABLED && "oui-cursor-not-allowed",
           )}
           onClick={() => {
@@ -57,7 +62,7 @@ export const LimitPriceSuffix = (props: LimitPriceSuffixProps) => {
         >
           <Text
             className={cn(
-              "oui-orderEntry-bboToggle-label",
+              "oui-orderEntry-bboToggle-label oui-text-xs oui-font-semibold",
               bbo.bboStatus === BBOStatus.ON && "oui-text-primary",
               bbo.bboStatus === BBOStatus.OFF && "oui-text-base-contrast-54",
               bbo.bboStatus === BBOStatus.DISABLED &&
@@ -71,7 +76,7 @@ export const LimitPriceSuffix = (props: LimitPriceSuffixProps) => {
           className={cn(
             "oui-orderEntry-midPrice-btn",
             "oui-select-none",
-            "oui-cursor-pointer oui-text-primary",
+            "oui-cursor-pointer oui-text-xs oui-font-semibold oui-text-primary",
           )}
           onClick={fillMiddleValue}
         >

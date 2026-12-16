@@ -7,7 +7,7 @@ export const TradeData: FC<TradeDataState> = (props) => {
   const { t } = useTranslation();
 
   return (
-    <Flex direction={"column"} gap={2}>
+    <Flex direction={"row"} itemAlign={"center"} gapX={4}>
       <Row
         title={t("common.markPrice")}
         value={props.ticker?.mark_price}
@@ -55,13 +55,28 @@ const Row = (props: {
 }) => {
   const { title, value, showUSDC, dp, rule = "price" } = props;
   return (
-    <Flex justify={"between"} width={"100%"} className="oui-text-xs">
-      <Text intensity={36}>{title}</Text>
+    <Flex
+      direction={"row"}
+      itemAlign={"center"}
+      justify={"start"}
+      gap={1}
+      // One pair per 24 line; the strip holding the pairs (`:has(> pair)`)
+      // becomes a two-row grid flowing by column that scrolls sideways with
+      // no scrollbar when the pairs outgrow the view.
+      className="oui-h-6 oui-shrink-0 oui-whitespace-nowrap oui-text-2xs [:has(>&)]:oui-grid [:has(>&)]:oui-grid-flow-col [:has(>&)]:oui-grid-rows-2 [:has(>&)]:oui-auto-cols-max [:has(>&)]:oui-overflow-x-auto [:has(>&)]:oui-overflow-y-hidden [:has(>&)]:oui-hide-scrollbar [:has(>&)]:[scrollbar-width:none]"
+    >
+      <Text size="2xs" weight="semibold" intensity={54}>{title}</Text>
       <Flex gap={1}>
-        <Text.numeral rule={rule} dp={dp} intensity={80}>
+        <Text.numeral
+          rule={rule}
+          dp={dp}
+          size="2xs"
+          weight="semibold"
+          intensity={98}
+        >
           {value}
         </Text.numeral>
-        {showUSDC && <Text intensity={36}>USDL</Text>}
+        {showUSDC && <Text size="2xs" weight="semibold" intensity={54}>USDL</Text>}
       </Flex>
     </Flex>
   );

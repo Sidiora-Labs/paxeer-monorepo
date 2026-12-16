@@ -25,7 +25,7 @@ export const ScaledPriceInput = memo((props: ScaledPriceInputProps) => {
         label={t("orderEntry.startPrice")}
         suffix={tokenDisplayName(quote)}
         id="order_start_price_input"
-        className="oui-orderEntry-scaledOrder-startPriceInput"
+        className="oui-orderEntry-scaledOrder-startPriceInput oui-h-control-xl"
         value={props.start_price}
         error={getErrorMsg("start_price")}
         onChange={(e) => {
@@ -35,14 +35,14 @@ export const ScaledPriceInput = memo((props: ScaledPriceInputProps) => {
         onFocus={onFocus(InputType.START_PRICE)}
         onBlur={onBlur(InputType.START_PRICE)}
         classNames={{
-          root: "oui-rounded-t-xl",
+          root: "oui-rounded",
         }}
       />
       <CustomInput
         label={t("orderEntry.endPrice")}
         suffix={tokenDisplayName(quote)}
         id="order_end_price_input"
-        className="oui-orderEntry-scaledOrder-endPriceInput"
+        className="oui-orderEntry-scaledOrder-endPriceInput oui-h-control-xl oui-rounded"
         value={props.end_price}
         error={getErrorMsg("end_price")}
         onChange={(val) => {

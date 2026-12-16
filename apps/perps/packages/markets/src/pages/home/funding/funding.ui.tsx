@@ -17,17 +17,17 @@ export const Funding: React.FC<FundingScriptReturn> = (props) => {
       intensity={900}
       p={6}
       mt={4}
-      r="2xl"
+      r="base"
       className="oui-markets-funding-list"
     >
       <Tabs
         variant="contained"
-        size="lg"
+        size="md"
         value={props.activeTab}
         onValueChange={props.onTabChange as (value: string) => void}
         trailing={
           <React.Suspense fallback={null}>
-            <SearchInput classNames={{ root: "oui-my-1 oui-w-[240px]" }} />
+            <SearchInput classNames={{ root: "oui-my-1 oui-w-60" }} />
           </React.Suspense>
         }
       >

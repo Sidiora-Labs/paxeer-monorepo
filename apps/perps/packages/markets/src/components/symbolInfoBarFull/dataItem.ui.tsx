@@ -10,19 +10,17 @@ interface DataItemProps {
 export const DataItem: React.FC<DataItemProps> = (props) => {
   const { label, value, hint } = props;
   return (
-    <Flex direction="column" itemAlign="start">
+    <Flex direction="column" itemAlign="start" gapY={1}>
       <Tooltip
         open={hint ? undefined : false}
         content={hint}
-        className="oui-max-w-[330px] oui-bg-base-6 "
+        className="oui-max-w-xs oui-bg-base-6"
         arrow={{ className: "oui-fill-base-6" }}
         delayDuration={300}
       >
         <Text
-          size="2xs"
-          intensity={36}
           className={cn(
-            "oui-data-label",
+            "oui-data-label oui-micro",
             "oui-whitespace-nowrap oui-break-normal",
             hint &&
               "oui-cursor-pointer oui-border-b oui-border-dashed oui-border-line-12",
@@ -32,11 +30,12 @@ export const DataItem: React.FC<DataItemProps> = (props) => {
         </Text>
       </Tooltip>
       <Text
-        size="2xs"
+        size="sm"
+        weight="semibold"
         intensity={98}
         className={cn(
-          "oui-data-value",
-          "oui-whitespace-nowrap oui-break-normal oui-leading-[20px]",
+          "oui-data-value oui-num",
+          "oui-whitespace-nowrap oui-break-normal",
         )}
       >
         {value}

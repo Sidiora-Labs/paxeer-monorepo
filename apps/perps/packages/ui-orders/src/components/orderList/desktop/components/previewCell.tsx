@@ -19,7 +19,7 @@ export const PreviewCell = memo((props: PreviewCellProps) => {
     <div
       className={cn(
         "oui-flex oui-items-center oui-justify-start",
-        "oui-relative oui-max-w-[110px] oui-gap-1 oui-font-semibold",
+        "oui-relative oui-max-w-28 oui-gap-1",
         isGrayCell(status) && "oui-text-base-contrast-20",
         props.className,
       )}
@@ -34,11 +34,12 @@ export const PreviewCell = memo((props: PreviewCellProps) => {
       <Flex
         r="base"
         className={cn(
-          "oui-h-[28px] oui-min-w-[70px]",
-          !disabled && "oui-border oui-border-line-12 oui-bg-base-7 oui-px-2",
+          "oui-h-control-sm oui-min-w-20",
+          !disabled &&
+            "oui-border oui-border-line-12 oui-bg-base-6 oui-px-3 [[data-oui-theme=light]_&]:oui-bg-base-10",
         )}
       >
-        <Text size="2xs">
+        <Text size="sm">
           {commifyOptional(value)}
           {props.suffix}
         </Text>

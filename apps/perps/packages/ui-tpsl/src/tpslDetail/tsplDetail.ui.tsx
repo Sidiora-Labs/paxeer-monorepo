@@ -50,7 +50,7 @@ export const TPSLDetailUI = (props: TPSLDetailState) => {
           quoteDP={symbolInfo("quote_dp")}
           classNames={{
             root: cn("oui-mb-6 oui-gap-3 oui-px-5"),
-            container: "oui-gap-x-[30px]",
+            container: "oui-gap-x-8",
           }}
         />
         <FullPositionPart
@@ -152,7 +152,7 @@ const PartialPositionPart = (props: {
           "oui-flex oui-items-center oui-justify-between",
           "oui-px-5",
           isMobile
-            ? "oui-flex-col oui-items-start oui-justify-start oui-gap-[11px]"
+            ? "oui-flex-col oui-items-start oui-justify-start oui-gap-3"
             : "oui-flex-row oui-items-center oui-justify-between",
         )}
       >
@@ -191,7 +191,7 @@ const PartialPositionPart = (props: {
           />
         ) : (
           <OrdersTable
-            className="oui-h-[300px]"
+            className="oui-h-72"
             orders={orders}
             editTPSLOrder={(order) => {
               props.editTPSLOrder(order, PositionType.PARTIAL);
@@ -215,7 +215,7 @@ const PositionTypeDescription = (props: {
       gap={1}
       itemAlign={"center"}
       justify={"start"}
-      className="oui-text-2xs"
+      className="oui-text-xs oui-font-semibold oui-text-base-contrast-80"
     >
       <Flex
         itemAlign={"center"}
@@ -226,9 +226,8 @@ const PositionTypeDescription = (props: {
       >
         <ChevronDownIcon
           size={12}
-          color="white"
           className={cn(
-            "oui-cursor-pointer oui-transition-transform",
+            "oui-cursor-pointer oui-text-base-contrast-80 oui-transition-transform",
             props.open && "oui-rotate-180",
           )}
         />
@@ -239,7 +238,7 @@ const PositionTypeDescription = (props: {
         )}
       </Flex>
       <Tooltip
-        className="oui-w-[280px] oui-p-3"
+        className="oui-w-72 oui-p-3"
         content={
           props.positionType === PositionType.FULL
             ? t("tpsl.positionType.full.tips")
@@ -269,7 +268,7 @@ export const AddButton = (props: {
       variant="outlined"
       size="sm"
       color="gray"
-      className="oui-h-6 oui-w-[94px] oui-text-2xs"
+      className="oui-w-24"
       onClick={onAdd}
     >
       {t("tpsl.add")}
@@ -290,7 +289,7 @@ export const CancelAllBtn = (props: {
       disabled={!props.canCancelAll}
       size="sm"
       color="gray"
-      className="oui-h-6  oui-w-[94px] oui-text-2xs disabled:oui-border-base-contrast-16 disabled:oui-bg-transparent disabled:oui-text-base-contrast-20"
+      className="oui-w-24 disabled:oui-border-base-contrast-16 disabled:oui-bg-transparent disabled:oui-text-base-contrast-20"
       onClick={() => {
         setLoading(true);
         props

@@ -75,7 +75,7 @@ const AuthGuardTooltip = (props: PropsWithChildren<AuthGuardProps>) => {
       open={hint ? open : false}
       onOpenChange={setOpen}
       content={hint}
-      className="oui-text-2xs"
+      className="oui-text-xs"
       align={props.align}
       alignOffset={props.alignOffset}
       side={props.side}

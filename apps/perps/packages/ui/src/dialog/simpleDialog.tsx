@@ -1,6 +1,7 @@
-import { FC, PropsWithChildren, ReactNode } from "react";
+import { FC, PropsWithChildren, ReactNode, useEffect, useRef } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Divider } from "../divider";
+import { cue } from "../feel";
 import {
   Dialog,
   DialogBody,
@@ -43,8 +44,29 @@ type SimpleDialogProps = {
 const SimpleDialog: FC<PropsWithChildren<SimpleDialogProps>> = (props) => {
   const title = typeof props.title === "function" ? props.title() : props.title;
 
+  // the dialog opens when its owner sets `open`, so the open cue is taken from
+  // that rising edge (never from a first render that is already open)
+  const wasOpen = useRef(props.open);
+  useEffect(() => {
+    if (props.open && !wasOpen.current) cue("sheet-open");
+    wasOpen.current = props.open;
+  }, [props.open]);
+
+  const { onOpenChange } = props;
+
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog
+      open={props.open}
+      // the dialog's own close request (the X, the backdrop, Escape); a dialog
+      // closed by its owner when a flow finishes never passes through here
+      onOpenChange={
+        onOpenChange &&
+        ((next) => {
+          onOpenChange(next);
+          if (!next) cue("sheet-close");
+        })
+      }
+    >
       <DialogContent
         size={props.size}
         closable={props.closable}
@@ -60,7 +82,7 @@ const SimpleDialog: FC<PropsWithChildren<SimpleDialogProps>> = (props) => {
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
             </DialogHeader>
-            <Divider />
+            <Divider intensity={8} />
           </>
         ) : (
           <DialogPrimitive.Title className="oui-sr-only">

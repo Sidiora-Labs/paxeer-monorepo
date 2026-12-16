@@ -11,7 +11,7 @@ const TooltipButton: FC<{
 }> = (props) => {
   return (
     <Tooltip
-      className="oui-w-[275px] oui-bg-base-6"
+      className="oui-w-72 oui-bg-base-6"
       content={props.tooltip}
       arrow={{
         className: "oui-fill-base-6",

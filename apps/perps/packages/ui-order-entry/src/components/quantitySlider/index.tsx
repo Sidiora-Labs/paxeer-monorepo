@@ -104,7 +104,18 @@ export const QuantitySlider = memo((props: QuantitySliderProps) => {
   }, [order_quantity, maxQty]);
 
   return (
-    <div className="oui-orderEntry-quantitySlider">
+    <div
+      className={
+        // The slider reads in the primary colour on either side, like the
+        // leverage slider (thumb, filled range, reached marks and tip); the
+        // footer figures keep the side colour.
+        "oui-orderEntry-quantitySlider " +
+        "[&_span[class*=oui-bg-trade]:not([data-disabled])]:!oui-bg-primary " +
+        "[&_.oui-slider-thumb:focus-visible]:oui-ring-primary/20 " +
+        "[&_.oui-slider-thumb>span]:oui-text-primary-contrast " +
+        "[&_.oui-slider-thumb>span]:after:oui-border-t-primary"
+      }
+    >
       <Slider
         disabled={maxQty === 0 || !canTrade}
         value={[sliderValue]}
@@ -117,12 +128,9 @@ export const QuantitySlider = memo((props: QuantitySliderProps) => {
         min={SLIDER_MIN}
         max={SLIDER_MAX}
       />
-      <Flex
-        justify={"between"}
-        className="oui-quantitySlider-footer oui-pt-1 xl:oui-pt-2"
-      >
+      <Flex justify={"between"} className="oui-quantitySlider-footer oui-pt-2">
         <Text.numeral
-          size={"2xs"}
+          size={"xs"}
           color={color}
           dp={2}
           padding={false}
@@ -133,7 +141,7 @@ export const QuantitySlider = memo((props: QuantitySliderProps) => {
         <Flex>
           <button
             className={textVariants({
-              size: "2xs",
+              size: "xs",
               className: "oui-quantitySlider-maxQty-btn oui-me-1",
             })}
             onClick={onMax}
@@ -142,7 +150,7 @@ export const QuantitySlider = memo((props: QuantitySliderProps) => {
             {maxLabel}
           </button>
           <Text.numeral
-            size={"2xs"}
+            size={"xs"}
             color={color}
             dp={base_dp}
             padding={false}

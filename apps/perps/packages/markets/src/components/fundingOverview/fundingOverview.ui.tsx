@@ -19,11 +19,15 @@ export const FundingOverview: FC<FundingOverviewProps> = (props) => {
       bordered
       onRow={() => {
         return {
-          className: cn("oui-h-[48px] oui-cursor-pointer"),
+          className: cn(
+            "!oui-h-row-setting oui-cursor-pointer",
+            "[&>td:nth-child(1)_.oui-text-xs:not(.oui-rounded-sm)]:oui-text-sm",
+          ),
         };
       }}
       classNames={{
-        header: "oui-h-12",
+        header: "oui-h-10",
+        body: "oui-num oui-text-sm",
       }}
       pagination={pagination}
       onSort={onSort}

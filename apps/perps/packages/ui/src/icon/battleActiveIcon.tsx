@@ -10,7 +10,7 @@ export const BattleActiveIcon = (props: BaseIconProps) => {
         />
         <path
           d="M21.3574 2.5L17.6181 3.41756L13.0864 8.14158L15.6061 10.6183L20.4226 6.17025L21.3574 2.5Z"
-          className="oui-fill-base-contrast-36"
+          className="oui-fill-current oui-opacity-35"
         />
       </g>
       <defs>

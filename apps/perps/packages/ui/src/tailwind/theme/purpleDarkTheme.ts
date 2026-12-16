@@ -1,15 +1,15 @@
 import type { ThemeCssVars } from "./darkTheme";
+import { TOKEN_CSS_VARS } from "./tokens";
 
 /**
  * Purple dark palette retained as an optional preset.
  *
- * Keeps the previous default look: Manrope type stack, richer light/darken
+ * Keeps the previous default colours: richer light/darken
  * shade steps, and visible gradient pairs. Consumers opt in via
  * `ThemeConfig.cssVars`.
  */
 export const PURPLE_DARK_THEME_CSS_VARS: ThemeCssVars = {
-  "--oui-font-family":
-    '"Manrope","PingFang SC", "Noto Sans CJK SC", "Noto Sans", sans-serif',
+  ...TOKEN_CSS_VARS,
 
   /* colors */
   "--oui-color-primary": "176 132 233",
@@ -52,6 +52,10 @@ export const PURPLE_DARK_THEME_CSS_VARS: ThemeCssVars = {
   "--oui-color-base-8": "29 26 38",
   "--oui-color-base-9": "22 20 28",
   "--oui-color-base-10": "14 13 18",
+  // Desktop trading workspace backdrop: panels sit on it.
+  "--oui-color-canvas": "0 0 0",
+  // Colour behind sheets and dialogs, used with an alpha.
+  "--oui-color-scrim": "0 0 0",
 
   "--oui-color-base-foreground": "255 255 255",
   "--oui-color-line": "255 255 255",
@@ -88,20 +92,4 @@ export const PURPLE_DARK_THEME_CSS_VARS: ThemeCssVars = {
 
   "--oui-gradient-neutral-start": "27 29 24",
   "--oui-gradient-neutral-end": "38 41 46",
-
-  /* rounded */
-  "--oui-rounded-sm": "2px",
-  "--oui-rounded": "4px",
-  "--oui-rounded-md": "6px",
-  "--oui-rounded-lg": "8px",
-  "--oui-rounded-xl": "12px",
-  "--oui-rounded-2xl": "16px",
-  "--oui-rounded-full": "9999px",
-
-  /* spacing */
-  "--oui-spacing-xs": "20rem",
-  "--oui-spacing-sm": "22.5rem",
-  "--oui-spacing-md": "26.25rem",
-  "--oui-spacing-lg": "30rem",
-  "--oui-spacing-xl": "33.75rem",
 };

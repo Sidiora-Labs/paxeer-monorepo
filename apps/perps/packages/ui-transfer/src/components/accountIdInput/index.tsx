@@ -75,7 +75,7 @@ export const TextAreaInput = (props: TextAreaInputProps) => {
   }, [value, selectedAccount?.address]);
 
   const prefix = (
-    <div className="oui-absolute oui-start-3 oui-top-0.5 oui-z-[1]">
+    <div className="oui-absolute oui-start-3 oui-top-1 oui-z-10">
       <Text size="2xs" intensity={36}>
         {label}
       </Text>
@@ -94,7 +94,7 @@ export const TextAreaInput = (props: TextAreaInputProps) => {
         )}
       ></Box>
       <Text
-        size="2xs"
+        size="xs"
         className={cn(
           displayStatus === "error" && "oui-text-danger-light",
           displayStatus === "warning" && "oui-text-warning-light",
@@ -110,13 +110,16 @@ export const TextAreaInput = (props: TextAreaInputProps) => {
       {prefix}
       <div
         className={cn(
-          "oui-relative oui-w-full oui-rounded-lg oui-mb-1",
+          "oui-relative oui-mb-1 oui-w-full oui-rounded",
           "oui-bg-base-6 oui-text-sm oui-text-base-contrast",
-          "oui-outline oui-outline-1 oui-outline-offset-0 oui-outline-transparent focus-within:oui-outline-primary-light",
+          "[[data-oui-theme=light]_&]:oui-bg-base-10",
+          "oui-border oui-border-line-12",
+          "oui-outline oui-outline-1 oui-outline-offset-0 oui-outline-transparent",
+          "focus-within:oui-border-primary focus-within:oui-outline-primary",
           displayStatus === "error" &&
-            "oui-outline-danger-light focus-within:oui-outline-danger-light",
+            "oui-border-danger focus-within:oui-border-danger focus-within:oui-outline-transparent",
           displayStatus === "warning" &&
-            "oui-outline-warning-light focus-within:oui-outline-warning-light",
+            "oui-border-warning focus-within:oui-border-warning focus-within:oui-outline-transparent",
           "disabled:oui-cursor-not-allowed",
         )}
       >
@@ -129,9 +132,9 @@ export const TextAreaInput = (props: TextAreaInputProps) => {
             "oui-block oui-w-full oui-bg-transparent",
             "oui-px-3 oui-pt-5",
             selectedAccount?.address ? "oui-pb-0" : "oui-pb-2",
-            "oui-text-sm oui-text-base-contrast",
-            "oui-rounded-lg oui-outline-none",
-            "placeholder:oui-text-base-contrast-20",
+            "oui-text-base oui-text-base-contrast lg:oui-text-sm",
+            "oui-rounded oui-outline-none",
+            "placeholder:oui-text-base-contrast-36",
             props.className,
           )}
           rows={1}
@@ -149,7 +152,7 @@ export const TextAreaInput = (props: TextAreaInputProps) => {
             <Text
               size="2xs"
               intensity={36}
-              className="oui-truncate oui-leading-[15px]"
+              className="oui-truncate oui-leading-4"
             >
               ({t("common.address")}:{" "}
               <Text.formatted as="span" rule="address" range={[6, 4]}>
@@ -196,9 +199,10 @@ export const TextAreaInput = (props: TextAreaInputProps) => {
           <DropdownMenuContent
             align="start"
             className={cn(
-              "oui-bg-base-8",
-              "oui-rounded-md oui-shadow-lg",
-              "oui--mt-1 oui-w-[378px] oui-p-1",
+              "oui-border oui-border-line oui-bg-base-8",
+              "oui-rounded oui-shadow",
+              "oui--mt-1 oui-p-1",
+              "oui-w-[calc(var(--oui-spacing-md)-2.5rem)] oui-max-w-[calc(100vw-2rem)]",
             )}
             {...({
               onOpenAutoFocus: (event: any) => event.preventDefault(),
@@ -242,13 +246,13 @@ const AccountResultItem = ({
     <div
       className={cn(
         "oui-flex oui-w-full oui-items-center oui-justify-between",
-        "oui-gap-1.5 oui-rounded-[4px] oui-px-2 oui-py-1.5",
+        "oui-min-h-control-md oui-gap-2 oui-rounded-sm oui-px-2 oui-py-2",
         "oui-cursor-pointer hover:oui-bg-base-5",
         disabled && "oui-cursor-not-allowed oui-opacity-50",
       )}
       onClick={() => !disabled && onSelect(item)}
     >
-      <div className="oui-flex oui-flex-col oui-items-start oui-gap-0.5">
+      <div className="oui-flex oui-flex-col oui-items-start oui-gap-1">
         <Text
           size="sm"
           intensity={54}

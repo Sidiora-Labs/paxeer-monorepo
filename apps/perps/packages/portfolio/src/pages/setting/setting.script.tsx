@@ -5,14 +5,33 @@ import {
   useDebouncedCallback,
   useMutation,
   useLocalStorage,
+  useMediaQuery,
   usePaxeerNetworkContext,
 } from "@paxeer-network/hooks";
 import { useAppContext } from "@paxeer-network/react-app";
 import { AccountStatusEnum } from "@paxeer-network/types";
-import { toast, usePaxeerNetworkTheme } from "@paxeer-network/ui";
+import {
+  setHaptics,
+  setSound,
+  toast,
+  unlock,
+  usePaxeerNetworkTheme,
+} from "@paxeer-network/ui";
 
 const PAXEER_NETWORK_ORDER_SOUND_ALERT_KEY = "paxeerNetwork_order_sound_alert";
 const PAXEER_NETWORK_ORDER_SOUND_OPTION_KEY = "paxeerNetwork_order_sound_option";
+
+// The two feedback switches, kept per device; both are on until turned off.
+const PAXEER_NETWORK_FEEL_SOUND_KEY = "paxeerNetwork_feel_sound";
+const PAXEER_NETWORK_FEEL_HAPTICS_KEY = "paxeerNetwork_feel_haptics";
+
+// Sounds are offered wherever the browser can play them.
+const canPlaySound = () =>
+  typeof window !== "undefined" &&
+  typeof (
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext
+  ) === "function";
 
 const PAXEER_NETWORK_MWEB_ORDER_ENTRY_SIDE_MARKETS_LAYOUT =
   "paxeerNetwork_mweb_order_entry_side_markets_layout";
@@ -42,6 +61,33 @@ export const useSettingScript = () => {
   const [selectedSoundValue, setSelectedSoundValue] = useLocalStorage<
     string | null
   >(PAXEER_NETWORK_ORDER_SOUND_OPTION_KEY, defaultSoundValue ?? null);
+
+  const [storedSound, setStoredSound] = useLocalStorage<boolean>(
+    PAXEER_NETWORK_FEEL_SOUND_KEY,
+    true,
+  );
+  const [storedHaptics, setStoredHaptics] = useLocalStorage<boolean>(
+    PAXEER_NETWORK_FEEL_HAPTICS_KEY,
+    true,
+  );
+  // Haptics are offered only on a touch device that can vibrate; the phone
+  // layout alone shows the row. When the iPhone switch tick ships, this widens
+  // to touch devices without vibration as well.
+  const finePointer = useMediaQuery("(pointer: fine)");
+  const canVibrate =
+    typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
+
+  const setSoundOn = (on: boolean) => {
+    setSound(on);
+    // the tap that turns sound on is the gesture that starts audio
+    if (on) unlock();
+    setStoredSound(on);
+  };
+
+  const setHapticsOn = (on: boolean) => {
+    setHaptics(on);
+    setStoredHaptics(on);
+  };
 
   const [orderPanelLayout, setOrderPanelLayout] =
     useLocalStorage<OrderPanelLayout>(
@@ -90,6 +136,12 @@ export const useSettingScript = () => {
     hasSoundOptions,
     selectedSoundValue,
     setSelectedSoundValue,
+    showSounds: canPlaySound(),
+    soundOn: storedSound !== false,
+    setSoundOn,
+    showHaptics: canVibrate && !finePointer,
+    hapticsOn: storedHaptics !== false,
+    setHapticsOn,
     orderPanelLayout,
     setOrderPanelLayout,
     themes,

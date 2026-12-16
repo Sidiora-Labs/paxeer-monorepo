@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useEventEmitter } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
-import { toast } from "@paxeer-network/ui";
+import { cue, toast } from "@paxeer-network/ui";
 import { getDepositKnownErrorMessage } from "../../../utils";
 
 type Options = {
@@ -97,6 +97,7 @@ export function useDepositAction(options: Options) {
       return;
     }
 
+    cue("confirm");
     try {
       await runDeposit();
       toast.success(t("transfer.deposit.requested"));
@@ -130,6 +131,7 @@ export function useDepositAction(options: Options) {
     if (mutationLock.current) return;
     if (!isValidQuantity() || !startMutation()) return;
 
+    cue("confirm");
     try {
       await runApprove();
       await runDeposit();

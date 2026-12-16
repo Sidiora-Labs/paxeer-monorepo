@@ -5,7 +5,6 @@ import {
 } from "@paxeer-network/layout-core";
 import {
   SideMarketsWidget,
-  SymbolInfoBarFullWidget,
   HorizontalMarketsWidget,
 } from "@paxeer-network/markets";
 import { cn } from "@paxeer-network/ui";
@@ -72,14 +71,11 @@ export function createTradingPanelRegistry(
     symbol,
     onSymbolChange,
     tradingViewConfig,
-    showCountdown,
-    closeCountdown,
     tradingViewFullScreen,
     resizeable,
     sharePnLConfig,
     animating,
     setAnimating,
-    symbolInfoBarHeight,
   } = props;
 
   const config = (tradingViewConfig ?? {}) as {
@@ -93,28 +89,7 @@ export function createTradingPanelRegistry(
     { node: React.ReactNode; props?: Record<string, unknown> }
   >();
 
-  // symbolInfoBar — min-height reserves baseline; omit fixed height; flex column so full-width bar stacks predictably.
-  panels.set(TRADING_PANEL_IDS.SYMBOL_INFO_BAR, {
-    node: (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          minHeight: symbolInfoBarHeight,
-          height: symbolInfoBarHeight,
-          width: "100%",
-        }}
-      >
-        <SymbolInfoBarFullWidget
-          symbol={symbol}
-          onSymbolChange={onSymbolChange}
-          closeCountdown={closeCountdown}
-          showCountdown={showCountdown}
-        />
-      </div>
-    ),
-    props: {},
-  });
+  // The market header is not a panel on desktop: the trading page renders it once, and its bar row sits in the top bar.
 
   // tradingView (chart)
   const tradingviewWidget = (
@@ -122,12 +97,12 @@ export function createTradingPanelRegistry(
       classNames={{
         root: cn(
           tradingViewFullScreen
-            ? "!oui-absolute oui-top-0 oui-start-0 oui-end-0 oui-bottom-0 oui-z-[40] oui-bg-base-10"
+            ? "!oui-absolute oui-top-0 oui-start-0 oui-end-0 oui-bottom-0 oui-z-40 oui-bg-canvas"
             : "oui-z-1",
         ),
         content: cn(
           tradingViewFullScreen
-            ? "oui-top-3 oui-bottom-3 oui-start-3 oui-end-3 oui-bg-base-9 oui-rounded-[16px] oui-overflow-hidden"
+            ? "oui-top-3 oui-bottom-3 oui-start-3 oui-end-3 oui-bg-base-9 oui-rounded oui-border oui-border-line oui-overflow-hidden"
             : "",
         ),
       }}

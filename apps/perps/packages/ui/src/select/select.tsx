@@ -1,6 +1,7 @@
 import React, { FC, PropsWithChildren, ReactElement } from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { cnBase, VariantProps } from "tailwind-variants";
+import { cue } from "../feel";
 import { ScrollArea } from "../scrollarea";
 import {
   SelectContent,
@@ -42,18 +43,28 @@ export const Select = <T,>(props: PropsWithChildren<SelectProps<T>>) => {
     maxHeight,
     testid,
     classNames,
+    onValueChange,
     ...rest
   } = props;
 
   return (
-    <SelectRoot {...rest}>
+    <SelectRoot
+      {...rest}
+      // called only when a person picks a row with another value (re-picking the
+      // current one, or a `value` set by code, never calls it); a held select
+      // with no handler (nothing changes) stays silent
+      onValueChange={(next) => {
+        onValueChange?.(next);
+        if (onValueChange || rest.value === undefined) cue("select");
+      }}
+    >
       <SelectTrigger
         size={size}
         error={error}
         variant={variant}
         showCaret={showCaret}
         className={cnBase(
-          "oui-cursor-pointer oui-font-semibold focus:oui-ring-transparent",
+          "oui-cursor-pointer focus:oui-ring-transparent",
           // !showCaret && "oui-cursor-auto",
           classNames?.trigger,
         )}

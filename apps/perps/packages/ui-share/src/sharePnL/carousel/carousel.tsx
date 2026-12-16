@@ -247,8 +247,10 @@ const CarouselPrevious = React.forwardRef<
       ref={ref}
       variant={variant}
       // size={size}
+      // Height 32 comes from the Button primitive (size sm); the square keeps it a circle.
+      size="sm"
       className={cn(
-        "oui-absolute oui-size-8 oui-rounded-full",
+        "oui-absolute oui-aspect-square oui-rounded-full oui-px-0",
         orientation === "horizontal"
           ? "oui--start-12 oui-top-1/2 oui--translate-y-1/2"
           : "oui--top-12 oui-start-1/2 oui--translate-x-1/2 oui-rotate-90",
@@ -282,8 +284,10 @@ const CarouselNext = React.forwardRef<
       ref={ref}
       variant={variant}
       // size={size}
+      // Height 32 comes from the Button primitive (size sm); the square keeps it a circle.
+      size="sm"
       className={cn(
-        "oui-absolute oui-size-8 oui-rounded-full",
+        "oui-absolute oui-aspect-square oui-rounded-full oui-px-0",
         orientation === "horizontal"
           ? "oui--end-12 oui-top-1/2 oui--translate-y-1/2"
           : "oui--bottom-12 oui-start-1/2 oui--translate-x-1/2 oui-rotate-90",

@@ -4,6 +4,7 @@ import { MarginMode, OrderSide, OrderType } from "@paxeer-network/types";
 import {
   Button,
   cn,
+  cue,
   injectable,
   Select,
   Text,
@@ -118,19 +119,20 @@ const OrderTypeAdvancedSelect = (props: OrderTypeAdvancedSelectProps) => (
     onValueChange={(v: string) => props.onValueChange(v)}
     placeholder={props.placeholder}
     disabled={props.disabled}
-    contentProps={{ className: "oui-bg-base-8" }}
+    contentProps={{ className: "" }}
     classNames={{
-      trigger: "oui-bg-base-7 oui-border-none oui-h-8 oui-rounded-md",
+      trigger: "",
     }}
     valueFormatter={(value, option) => {
       const item = props.items.find((i) => i.value === value);
       return (
-        <Text size="xs" className="oui-text-base-contrast-80">
+        <Text className="oui-text-inherit">
           {item ? item.label : option.placeholder}
         </Text>
       );
     }}
-    size="md"
+    variant="contained"
+    size="sm"
   />
 );
 
@@ -150,18 +152,15 @@ const MobileTypeSelect = (props: MobileTypeSelectProps) => (
     onValueChange={(v: string) => props.onValueChange(v)}
     disabled={props.disabled}
     contentProps={{
-      className: cn("oui-orderEntry-orderTypeSelect-content", "oui-bg-base-8"),
+      className: cn("oui-orderEntry-orderTypeSelect-content"),
     }}
     classNames={{
-      trigger: cn(
-        "oui-orderEntry-orderTypeSelect-btn",
-        "oui-bg-base-7 oui-border-line-12 oui-h-8 oui-rounded-md",
-      ),
+      trigger: cn("oui-orderEntry-orderTypeSelect-btn"),
     }}
     valueFormatter={(value, option) => {
       const item = props.items.find((i) => i.value === value);
       return (
-        <Text size="xs" className="oui-text-base-contrast-80">
+        <Text size="base" weight="regular" className="oui-text-base-contrast">
           {item ? item.label : option.placeholder}
         </Text>
       );
@@ -208,22 +207,24 @@ export const OrderEntryBuySellSwitchInjectabled =
         <div
           className={cn(
             "oui-orderEntry-side",
-            "oui-grid oui-w-full oui-flex-1 oui-gap-x-2 xl:oui-flex xl:oui-gap-x-[6px]",
+            "oui-grid oui-w-full oui-flex-1 oui-gap-x-2 xl:oui-flex",
             "oui-grid-cols-2",
           )}
         >
           <Button
             onClick={() => {
+              if (props.side !== OrderSide.BUY) cue("side-change");
               props.onSideChange(OrderSide.BUY);
             }}
             size={"md"}
+            color={"buy"}
             fullWidth
             data-type={OrderSide.BUY}
             className={cn(
               "oui-orderEntry-side-buy-btn",
-              props.side === OrderSide.BUY && props.canTrade
-                ? "oui-bg-success-darken hover:oui-bg-success-darken/80 active:oui-bg-success-darken/80"
-                : "oui-bg-base-7 oui-text-base-contrast-36 hover:oui-bg-base-6 active:oui-bg-base-6",
+              props.side === OrderSide.BUY
+                ? "oui-bg-trade-profit oui-text-trade-profit-contrast"
+                : "oui-border oui-border-line-16 oui-bg-transparent oui-text-base-contrast-54 hover:oui-bg-base-4/20 active:oui-bg-base-4/70",
             )}
             data-testid="oui-testid-orderEntry-side-buy-button"
           >
@@ -231,16 +232,18 @@ export const OrderEntryBuySellSwitchInjectabled =
           </Button>
           <Button
             onClick={() => {
+              if (props.side !== OrderSide.SELL) cue("side-change");
               props.onSideChange(OrderSide.SELL);
             }}
             data-type={OrderSide.SELL}
             fullWidth
             size={"md"}
+            color={"sell"}
             className={cn(
               "oui-orderEntry-side-sell-btn",
-              props.side === OrderSide.SELL && props.canTrade
-                ? "oui-bg-danger-darken hover:oui-bg-danger-darken/80 active:oui-bg-danger-darken/80"
-                : "oui-bg-base-7 oui-text-base-contrast-36 hover:oui-bg-base-6 active:oui-bg-base-6",
+              props.side === OrderSide.SELL
+                ? "oui-bg-trade-loss oui-text-trade-loss-contrast"
+                : "oui-border oui-border-line-16 oui-bg-transparent oui-text-base-contrast-54 hover:oui-bg-base-4/20 active:oui-bg-base-4/70",
             )}
             data-testid="oui-testid-orderEntry-side-sell-button"
           >
@@ -288,13 +291,15 @@ export const OrderEntrySubmitSectionInjectabled =
           {/* Submit button */}
           <ThrottledButton
             fullWidth
+            size={"lg"}
+            color={"buy"}
             id={"order-entry-submit-button"}
             data-type={OrderSide.BUY}
             className={cn(
               "oui-orderEntry-submit-btn",
               props.side === OrderSide.BUY
-                ? "paxeer-network-order-entry-submit-button-buy oui-bg-success-darken hover:oui-bg-success-darken/80 active:oui-bg-success-darken/80"
-                : "paxeer-network-order-entry-submit-button-sell oui-bg-danger-darken hover:oui-bg-danger-darken/80 active:oui-bg-danger-darken/80",
+                ? "paxeer-network-order-entry-submit-button-buy"
+                : "paxeer-network-order-entry-submit-button-sell oui-bg-trade-loss oui-text-trade-loss-contrast hover:oui-bg-danger/80 active:oui-bg-danger/70",
             )}
             onClick={props.onSubmit}
             loading={props.isMutating}

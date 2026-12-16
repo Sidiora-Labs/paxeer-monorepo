@@ -91,20 +91,20 @@ export const RestrictedInfo: FC<RestrictedInfoProps> = (props) => {
       justify="center"
       className={cn(
         "oui-restricted-info",
-        "oui-rounded-xl oui-p-[7px]",
+        "oui-rounded oui-px-3 oui-py-2 lg:oui-px-4 lg:oui-py-3",
         "oui-text-warning-darken",
         props.className,
       )}
     >
       <Flex
         className={cn(
-          "oui-min-h-[20px] oui-gap-1",
-          "oui-text-2xs oui-leading-4 md:oui-text-sm",
+          "oui-min-h-5 oui-gap-2",
+          "oui-text-xs md:oui-text-sm",
           "oui-items-start lg:oui-justify-center",
           props.mutiLine ? "lg:oui-items-start" : "lg:oui-items-center",
         )}
       >
-        <InfoIcon size={20} className="oui-size-4 oui-shrink-0 lg:oui-size-5" />
+        <InfoIcon size={20} className="oui-size-4 oui-shrink-0 md:oui-mt-0.5" />
         {renderContent()}
       </Flex>
     </Flex>

@@ -24,7 +24,7 @@ export const PositionHistoryCell: FC<PositionHistoryCellState> = (props) => {
       width={"100%"}
       gap={2}
       itemAlign={"start"}
-      className={props.classNames?.root}
+      className={`oui-min-h-row-dense ${props.classNames?.root ?? ""}`}
     >
       <Header {...props} />
       <Divider intensity={6} className="oui-w-full" />
@@ -76,7 +76,7 @@ export const Header: FC<PositionHistoryCellState> = (props) => {
   };
 
   return (
-    <Flex gap={1} width={"100%"}>
+    <Flex gap={2} width={"100%"}>
       <Flex
         direction={"column"}
         itemAlign={"start"}
@@ -90,9 +90,9 @@ export const Header: FC<PositionHistoryCellState> = (props) => {
         <Text size="2xs" intensity={36}>
           {t("positions.history.column.netPnl")}
         </Text>
-        <Flex gapX={1}>
+        <Flex gapX={2} itemAlign={"center"}>
           <button onClick={showAlert}>
-            <Text.numeral size="xs" coloring>
+            <Text.numeral size="sm" weight="semibold" coloring>
               {props.item.netPnL ?? "--"}
             </Text.numeral>
           </button>
@@ -117,8 +117,8 @@ export const Body: FC<PositionHistoryCellState> = (props) => {
         cols={3}
         rows={2}
         width={"100%"}
-        gap={0}
-        className="oui-grid-cols-[1fr,1fr,135px]"
+        gapX={2}
+        className="oui-grid-cols-[1fr_1fr_auto]"
       >
         <ClosedQty {...props} />
         <MaxClosedQty {...props} />
