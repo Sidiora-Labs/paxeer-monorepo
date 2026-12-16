@@ -40,8 +40,8 @@ const TokenInstanceMetadata = ({ data, isPlaceholderData }: Props) => {
     return <ContentLoader/>;
   }
 
-  if (!data) {
-    return <Box>There is no metadata for this NFT</Box>;
+  if (!data || Object.keys(data).length === 0) {
+    return <Box px={ 4 } pb={ 4 }>No metadata</Box>;
   }
 
   const content = format[0] === 'Table' ?

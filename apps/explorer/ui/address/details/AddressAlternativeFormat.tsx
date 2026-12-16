@@ -3,8 +3,9 @@ import React from 'react';
 import config from 'configs/app';
 import { BECH_32_SEPARATOR, toBech32Address } from 'lib/address/bech32';
 import { useSettingsContext } from 'lib/contexts/settings';
-import * as DetailedInfo from 'ui/shared/DetailedInfo/DetailedInfo';
+import { Hint } from 'toolkit/components/Hint/Hint';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
+import { SummaryItem } from 'ui/shared/scan';
 
 interface Props {
   isLoading?: boolean;
@@ -23,23 +24,16 @@ const AddressAlternativeFormat = ({ isLoading, addressHash }: Props) => {
   const altHash = settingsContext.addressFormat === 'bech32' ? addressHash : toBech32Address(addressHash);
 
   return (
-    <>
-      <DetailedInfo.ItemLabel
-        hint={ hint }
+    <SummaryItem label={ <>{ label } <Hint label={ hint } inline isLoading={ isLoading }/></> }>
+      <AddressEntity
+        address={{ hash: altHash }}
         isLoading={ isLoading }
-      >
-        { label }
-      </DetailedInfo.ItemLabel>
-      <DetailedInfo.ItemValue>
-        <AddressEntity
-          address={{ hash: altHash }}
-          isLoading={ isLoading }
-          noIcon
-          noLink
-          noAltHash
-        />
-      </DetailedInfo.ItemValue>
-    </>
+        truncation="constant_long"
+        noIcon
+        noLink
+        noAltHash
+      />
+    </SummaryItem>
   );
 };
 

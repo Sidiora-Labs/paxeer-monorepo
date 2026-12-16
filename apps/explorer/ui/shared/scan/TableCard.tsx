@@ -1,5 +1,5 @@
 // Supply a summary, optional actions, pagination and page-size props. Pass a table or EmptyState as children.
-import { Flex } from '@chakra-ui/react';
+import { chakra, Flex } from '@chakra-ui/react';
 import React from 'react';
 
 import { IconButton } from 'toolkit/chakra/icon-button';
@@ -10,6 +10,8 @@ import { ScanCardContext } from './context';
 import ScanPagination, { type ScanPaginationProps } from './ScanPagination';
 import ScanShowRows, { type ScanShowRowsProps } from './ScanShowRows';
 import ScanTableCard from './ScanTableCard';
+
+const Card = chakra(ScanTableCard);
 
 export interface TableCardProps {
   summary: React.ReactNode;
@@ -39,7 +41,8 @@ export default function TableCard({ summary, note, actions, pagination, pageSize
 
   return (
     <ScanCardContext.Provider value>
-      <ScanTableCard
+      <Card
+        css={{ '& [role=region] thead, & [role=region] thead tr, & [role=region] thead tr > th': { bg: 'bg.surface' } }}
         title={ summary }
         note={ note }
         actions={ controls }
@@ -47,7 +50,7 @@ export default function TableCard({ summary, note, actions, pagination, pageSize
         showRows={ pageSize && <ScanShowRows label="Show:" suffix="Records" { ...pageSize }/> }
       >
         { children }
-      </ScanTableCard>
+      </Card>
     </ScanCardContext.Provider>
   );
 }

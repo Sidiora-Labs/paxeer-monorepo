@@ -14,6 +14,8 @@ vi.hoisted(() => {
   window.__envs = {
     ...window.__envs,
     NEXT_PUBLIC_PAXEER_X_ENABLED: 'true',
+    NEXT_PUBLIC_ADDRESS_3RD_PARTY_WIDGETS: JSON.stringify(Array.from({ length: 10 }, (_, i) => 'widget-' + i)),
+    NEXT_PUBLIC_ADDRESS_3RD_PARTY_WIDGETS_CONFIG_URL: 'https://localhost/widgets.json',
   };
 });
 
@@ -86,6 +88,26 @@ describe('AddressDetails', () => {
     fetchMock.resetMocks();
   });
 
+  it('keeps ten configured widgets out of the inactive account cards', async() => {
+    const account = {
+      ...addressMock.eoa, name: null, creator_address_hash: null, creation_transaction_hash: null, ens_domain_name: null, token: null, has_tokens: false,
+    };
+    fetchMock.mockResponse(async(request) => {
+      const path = new URL(request.url).pathname;
+      if (path.endsWith('/unified')) {
+        return json(paxeerXMock.nativeUnifiedAccount);
+      }
+      if (path.endsWith('/transactions')) {
+        return json({ items: [], next_page_params: null });
+      }
+      return json(account);
+    });
+    const { container } = render(<Harness/>);
+    await waitFor(() => expect(cardTitles(container)).toContain('Paxeer X account'));
+    expect(container.querySelector('[data-address-details]')?.textContent).not.toContain('Widgets');
+    expect(container.querySelector('[data-address-card="More Info"]')?.textContent).toContain('Transactions sentLatest—First—');
+  });
+
   it('places account facts alongside Overview and More Info', async() => {
     answer(addressMock.validator, false);
 
@@ -133,8 +155,9 @@ describe('AddressDetails', () => {
       expect(moreInfo.querySelector(`a[href="/tx/${ tx.base.hash }"]`)).toBeTruthy();
       expect(moreInfo.querySelector(`a[href="/tx/${ tx.base2.hash }"]`)).toBeTruthy();
     });
-    expect(moreInfo.textContent).toContain('Latest transaction sent');
-    expect(moreInfo.textContent).toContain('First transaction sent');
+    expect(moreInfo.textContent).toContain('Transactions sent');
+    expect(moreInfo.textContent).toContain('Latest');
+    expect(moreInfo.textContent).toContain('First');
   });
 
   it('names the creator instead of the funding source for a contract', async() => {

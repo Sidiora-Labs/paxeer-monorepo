@@ -32,7 +32,7 @@ import { Footnote, TableCard } from 'ui/shared/scan';
 import TokenDetails from 'ui/token/TokenDetails';
 import TokenHolders from 'ui/token/TokenHolders/TokenHolders';
 import TokenInventory from 'ui/token/TokenInventory';
-import TokenMarkets from 'ui/token/TokenMarkets';
+import TokenMarkets, { hasMarketValue } from 'ui/token/TokenMarkets';
 import TokenMetadata from 'ui/token/TokenMetadata';
 import TokenPageTitle from 'ui/token/TokenPageTitle';
 import TokenTransfer from 'ui/token/TokenTransfer/TokenTransfer';
@@ -150,12 +150,20 @@ const TokenPageContent = () => {
   const hasData = Boolean(tokenQuery.data && !tokenQuery.isPlaceholderData);
   const hasInventoryTab = tokenQuery.data?.type && NFT_TOKEN_TYPE_IDS.includes(tokenQuery.data.type);
 
+  const hasMarketData = !hasData || [
+    tokenQuery.data?.exchange_rate,
+    tokenQuery.data?.circulating_market_cap,
+    tokenQuery.data?.volume_24h,
+  ].some(hasMarketValue);
+  const showMarkets = hasMarketData || !hasInventoryTab;
+  const showTransfers = tab === 'token_transfers' || (!hasMarketData && (!tab || (tab === 'markets' && !showMarkets)));
+
   const transfersQuery = useQueryWithPages({
     resourceName: 'general:token_transfers',
     pathParams: { hash: hashString },
     scrollRef,
     options: {
-      enabled: Boolean(hasData && hashString && tab === 'token_transfers'),
+      enabled: Boolean(hasData && hashString && showTransfers),
       placeholderData: tokenStubs.getTokenTransfersStub(tokenQuery.data?.type),
     },
   });
@@ -244,9 +252,9 @@ const TokenPageContent = () => {
   ].filter(Boolean);
 
   const entityTabs: Array<TabItemRegular> = [
-    { id: 'markets', title: 'Markets', component: (
+    showMarkets ? { id: 'markets', title: 'Markets', component: (
       <TableCard summary="Markets"><Box p={ 4 }><TokenMarkets tokenQuery={ tokenQuery }/></Box></TableCard>
-    ) },
+    ) } : undefined,
     ...tabs.filter(({ id }) => id !== 'inventory'),
     {
       id: 'metadata', title: 'Metadata', subTabs: [ 'metadata_info' ],
@@ -257,7 +265,7 @@ const TokenPageContent = () => {
       ),
     },
     ...tabs.filter(({ id }) => id === 'inventory'),
-  ];
+  ].filter(Boolean);
 
   return (
     <>
@@ -274,6 +282,7 @@ const TokenPageContent = () => {
       <Box ref={ scrollRef } mt={ 8 } css={{ '& [role=tabpanel]': { pt: 3 } }}>
         <RoutedTabs
           tabs={ entityTabs }
+          defaultTabId={ hasMarketData ? 'markets' : 'token_transfers' }
           displayMode="entity"
           variant="pill"
           size="sm"

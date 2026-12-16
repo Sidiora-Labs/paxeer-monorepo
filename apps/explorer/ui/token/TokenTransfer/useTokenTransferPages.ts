@@ -5,7 +5,7 @@ import type { PaginationParams } from 'ui/shared/pagination/types';
 import { formatScanTableCount } from 'ui/shared/scan/ScanTableCard';
 
 export function getTokenTransferTitle(itemsNum: number, transfersCount?: number) {
-  if (transfersCount === undefined) {
+  if (transfersCount === undefined || transfersCount < itemsNum) {
     return `${ itemsNum.toLocaleString() } token transfers on this page`;
   }
 

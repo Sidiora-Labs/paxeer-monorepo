@@ -3,6 +3,7 @@
 import React from 'react';
 
 import * as addressMock from 'mocks/address/address';
+import { erc20 } from 'mocks/tokens/tokenTransfer';
 import { render, routerState } from 'ui/shared/layout/testWrapper';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { waitFor } from 'vitest/lib';
@@ -37,6 +38,12 @@ describe('AddressTokenTransfers', () => {
     routerState.query = { hash: HASH, tab: 'token_transfers_local' };
     fetchMock.resetMocks();
     fetchMock.mockResponse(JSON.stringify({ items: [], next_page_params: null }), { headers: { 'Content-Type': 'application/json' } });
+  });
+
+  it.each([ undefined, 0 ])('counts the visible token transfers when the total is %s', async(count) => {
+    fetchMock.mockResponse(JSON.stringify({ items: [ erc20 ], next_page_params: null }), { headers: { 'Content-Type': 'application/json' } });
+    const { container } = render(<AddressTokenTransfers transfersCount={ count }/>);
+    await waitFor(() => expect(container.querySelector('[data-title]')?.textContent).toBe('1 token transfer on this page'));
   });
 
   it('does not count placeholder rows during loading', () => {

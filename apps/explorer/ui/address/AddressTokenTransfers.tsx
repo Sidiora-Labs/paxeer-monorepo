@@ -68,9 +68,10 @@ const AddressTokenTransfers = ({ shouldRender = true, overloadCount, isQueryEnab
   }
 
   const numActiveFilters = (localQuery.filters.type?.length || 0) + (localQuery.filters.filter ? 1 : 0);
-  const countTitle = transfersCount !== undefined && !numActiveFilters && !localQuery.filters.token ?
+  const shown = rows.items?.length ?? 0;
+  const countTitle = transfersCount !== undefined && transfersCount >= shown && !numActiveFilters && !localQuery.filters.token ?
     formatScanTableCount({ kind: 'total', value: transfersCount, itemsName: 'token transfers' }) :
-    `${ rows.items?.length ?? 0 } visible token transfers`;
+    `${ shown } token ${ shown === 1 ? 'transfer' : 'transfers' } on this page`;
   const crossChainTitle = crossChainQuery.isPlaceholderData ? 'Cross-chain transfers' :
     `${ crossChainQuery.data?.items.length ?? 0 } visible cross-chain transfers`;
 

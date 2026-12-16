@@ -76,10 +76,11 @@ const AddressTxs = ({ shouldRender = true, isQueryEnabled = true, txsCount }: Pr
     return null;
   }
 
-  const count = !filterValue ? txsCount : undefined;
-  const total = count ?? (!query.pagination.hasNextPage && query.pagination.page === 1 ? query.data?.items.length : undefined);
-  const localTitle = query.isPlaceholderData || total === undefined ? 'Transactions' :
-    formatScanTableCount({ kind: 'total', value: total, itemsName: 'transactions' });
+  const shown = rows.items?.length ?? 0;
+  const countTitle = txsCount !== undefined && txsCount >= shown ?
+    formatScanTableCount({ kind: 'total', value: txsCount, itemsName: 'transactions' }) :
+    `${ shown } ${ shown === 1 ? 'transaction' : 'transactions' } on this page`;
+  const localTitle = query.isPlaceholderData || filterValue ? 'Transactions' : countTitle;
   const crossChainTitle = crossChainQuery.isPlaceholderData ? 'Cross-chain messages' :
     `${ crossChainQuery.data?.items.length ?? 0 } visible cross-chain messages`;
 

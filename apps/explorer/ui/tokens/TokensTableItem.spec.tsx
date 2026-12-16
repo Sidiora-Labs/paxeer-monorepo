@@ -43,6 +43,11 @@ describe('getNativePrice', () => {
 });
 
 describe('TokensTableItem', () => {
+  it('keeps an eight-character symbol separate from a long name', () => {
+    const { container } = renderItem({ ...tokenMock.tokenInfo, name: 'A very long token name', symbol: 'ABCDEFGH' });
+    expect(container.querySelector('[data-token-symbol]')?.textContent).toBe('(ABCDEFGH)');
+  });
+
   it('lays the token out over the reported market columns', () => {
     const { container } = renderItem(tokenMock.tokenInfo);
 

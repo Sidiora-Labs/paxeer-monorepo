@@ -122,7 +122,14 @@ const TokenPageTitle = ({ tokenQuery, addressQuery, verifiedInfoQuery, hash }: P
       <TitleRow
         kind="Token"
         icon={ tokenQuery.data && (
-          <TokenEntity.Icon token={ tokenQuery.data } isLoading={ tokenQuery.isPlaceholderData } variant="heading" chain={ multichainContext?.chain }/>
+          <TokenEntity.Icon
+            token={ tokenQuery.data }
+            isLoading={ tokenQuery.isPlaceholderData }
+            variant="heading"
+            boxSize="28px"
+            marginRight={ 0 }
+            chain={ multichainContext?.chain }
+          />
         ) }
         subject={ (
           <Skeleton loading={ tokenQuery.isPlaceholderData } data-token-subject whiteSpace="normal" overflowWrap="anywhere" overflow="visible">
@@ -155,7 +162,14 @@ const TokenPageTitle = ({ tokenQuery, addressQuery, verifiedInfoQuery, hash }: P
               />
             ) }
             { implementation && (
-              <Tag variant="outlined" borderRadius="base" label="Implementation" loading={ addressQuery.isPlaceholderData } data-token-implementation>
+              <Tag
+                variant="outlined"
+                borderRadius="base"
+                label="Implementation"
+                loading={ addressQuery.isPlaceholderData }
+                data-token-implementation
+                css={{ '& .chakra-tag__label': { display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' } }}
+              >
                 <AddressEntity
                   address={{ hash: implementation.address_hash, name: implementation.name ?? null }}
                   isLoading={ addressQuery.isPlaceholderData }

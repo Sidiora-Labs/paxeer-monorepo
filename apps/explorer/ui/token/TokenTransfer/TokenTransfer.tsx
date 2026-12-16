@@ -83,7 +83,7 @@ const TokenTransfer = ({ transfersQuery, tokenId, tokenQuery, tokenInstance, sho
   ) : null;
 
   const itemsNum = items?.length ?? 0;
-  const title = getTokenTransferTitle(itemsNum, transfersCount);
+  const title = isLoading ? 'Token transfers' : getTokenTransferTitle(itemsNum, transfersCount);
 
   if (isError || isTokenError) {
     return <DataFetchAlert/>;

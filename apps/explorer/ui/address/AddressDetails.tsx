@@ -29,8 +29,6 @@ import EntityTag from 'ui/shared/EntityTags/EntityTag';
 import { ScanKeyValue, SummaryCard, SummaryItem } from 'ui/shared/scan';
 import ContractCreationStatus from 'ui/shared/statusTag/ContractCreationStatus';
 
-import Address3rdPartyWidgets from './Address3rdPartyWidgets';
-import useAddress3rdPartyWidgets from './address3rdPartyWidgets/useAddress3rdPartyWidgets';
 import AddressAlternativeFormat from './details/AddressAlternativeFormat';
 import AddressBalance from './details/AddressBalance';
 import AddressCeloAccount from './details/AddressCeloAccount';
@@ -74,7 +72,6 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags }: Pr
   const addressHash = getQueryParamString(router.query.hash);
 
   const addressType = addressQuery.data?.is_contract && addressQuery.data?.proxy_type !== 'eip7702' ? 'contract' : 'eoa';
-  const address3rdPartyWidgets = useAddress3rdPartyWidgets(addressType, addressQuery.isPlaceholderData);
 
   const unifiedAccountQuery = useApiQuery('general:paxeer_x_unified_account', {
     pathParams: { hash: addressHash },
@@ -152,12 +149,7 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags }: Pr
           </Flex>
         </SummaryItem>
       ) }
-      { !isLoading && addressType === 'eoa' && addressQuery.data && (
-        <>
-          <AddressSent hash={ addressHash }/>
-          <AddressSent hash={ addressHash } first/>
-        </>
-      ) }
+      { !isLoading && addressType === 'eoa' && <AddressSent hash={ addressHash }/> }
       { (creatorAddressHash || data.creation_transaction_hash) && (
         <SummaryItem label={ data.is_contract ? 'Creator' : 'Funded by' }>
           <Flex align="center" wrap="wrap" gap={ 1 }>
@@ -207,6 +199,7 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags }: Pr
           <BlockEntity number={ data.block_number_balance_updated_at } isLoading={ isLoading }/>
         </SummaryItem>
       ) }
+      <AddressAlternativeFormat isLoading={ isLoading } addressHash={ addressHash }/>
       <DetailedInfo.Container templateColumns="minmax(0, 1fr)">
         { data.has_validated_blocks && countersQuery.data?.validations_count != null && !countersQuery.isError && (
           <ScanKeyValue
@@ -227,7 +220,6 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags }: Pr
           </ScanKeyValue>
         ) }
         { data.celo?.account && <AddressCeloAccount data={ data.celo.account } isLoading={ isLoading }/> }
-        <AddressAlternativeFormat isLoading={ isLoading } addressHash={ addressHash }/>
         { data.filecoin?.id && (
           <ScanKeyValue label="ID" hint="Short identifier of an address that may change with chain state updates">
             <Text>{ data.filecoin.id }</Text>
@@ -253,16 +245,6 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags }: Pr
             isLoading={ isLoading }
             proxyType={ data.proxy_type }
           />
-        ) }
-        { (address3rdPartyWidgets.isEnabled && address3rdPartyWidgets.items.length > 0) && (
-          <ScanKeyValue
-            label="Widgets"
-            hint="Metrics provided by third party partners"
-            isLoading={ address3rdPartyWidgets.configQuery.isPlaceholderData || addressQuery.isPlaceholderData }
-            multiRow
-          >
-            <Address3rdPartyWidgets addressType={ addressType } isLoading={ addressQuery.isPlaceholderData }/>
-          </ScanKeyValue>
         ) }
         <DetailedInfoSponsoredItem isLoading={ isLoading }/>
       </DetailedInfo.Container>

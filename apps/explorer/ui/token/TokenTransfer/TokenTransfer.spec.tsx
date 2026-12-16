@@ -250,6 +250,12 @@ describe('TokenTransfer', () => {
     expect(container.querySelector('[data-title]')?.textContent).toBe('Latest 3 from a total of 42 token transfers');
   });
 
+  it('counts the visible transfers when the total is stale', () => {
+    const { container } = render(<TokenTransfer transfersQuery={ transfersQuery() } tokenQuery={ tokenQuery() } transfersCount={ 0 }/>);
+
+    expect(container.querySelector('[data-title]')?.textContent).toBe('3 token transfers on this page');
+  });
+
   it('counts the current page when the token reports no total and a page follows', () => {
     const { container } = render(<TokenTransfer transfersQuery={ transfersQuery() } tokenQuery={ tokenQuery() }/>);
 

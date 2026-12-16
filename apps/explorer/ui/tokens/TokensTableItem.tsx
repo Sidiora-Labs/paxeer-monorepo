@@ -202,6 +202,7 @@ const TokensTableItem = ({
         <Flex alignItems="center" columnGap={ 2 } overflow="hidden">
           <TokenEntity
             token={ token }
+            css={ token.symbol && token.symbol.length <= 8 ? { '& [data-token-symbol]': { maxW: 'none', flexShrink: 0 } } : undefined }
             chain={ chainInfo }
             isLoading={ isLoading }
             textStyle="sm"

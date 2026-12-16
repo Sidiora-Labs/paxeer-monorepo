@@ -7,10 +7,9 @@ import TimeWithTooltip from 'ui/shared/time/TimeWithTooltip';
 
 interface Props {
   hash: string;
-  first?: boolean;
 }
 
-export default function AddressSent({ hash, first }: Props) {
+function SentTransaction({ hash, first }: Props & { first?: boolean }) {
   const query = useApiQuery('general:address_txs', {
     pathParams: { hash },
     queryParams: { filter: 'from', ...first && { sort: 'block_number', order: 'asc' } },
@@ -18,16 +17,26 @@ export default function AddressSent({ hash, first }: Props) {
   });
   const tx = query.data?.items[0];
 
-  if (!tx || tx.from.hash.toLowerCase() !== hash.toLowerCase()) {
-    return null;
-  }
+  const sent = tx?.from.hash.toLowerCase() === hash.toLowerCase() ? tx : undefined;
 
   return (
-    <SummaryItem label={ first ? 'First transaction sent' : 'Latest transaction sent' }>
-      <Flex gap={ 2 } wrap="wrap" align="center">
-        <HashCell hash={ tx.hash }/>
-        <TimeWithTooltip timestamp={ tx.timestamp } color="text.muted"/>
-      </Flex>
+    <Flex gap={ 2 } wrap="wrap" align="center">
+      <span>{ first ? 'First' : 'Latest' }</span>
+      { sent ? (
+        <>
+          <HashCell hash={ sent.hash }/>
+          <TimeWithTooltip timestamp={ sent.timestamp } color="text.muted"/>
+        </>
+      ) : <span>—</span> }
+    </Flex>
+  );
+}
+
+export default function AddressSent({ hash }: Props) {
+  return (
+    <SummaryItem label="Transactions sent">
+      <SentTransaction hash={ hash }/>
+      <SentTransaction hash={ hash } first/>
     </SummaryItem>
   );
 }

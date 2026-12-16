@@ -94,6 +94,11 @@ describe('TokenInstanceDetails', () => {
     });
   });
 
+  it('omits the summary when the instance has no displayable metadata', () => {
+    const { container } = renderDetails({ ...tokenInstanceMock.unique, metadata: { attributes: [] } });
+    expect(cardTitles(container)).toEqual([ 'Media', 'Overview', 'Other Info' ]);
+  });
+
   it('puts the metadata card below the card row', () => {
     const { container } = renderDetails();
 

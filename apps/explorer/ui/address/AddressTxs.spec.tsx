@@ -40,6 +40,12 @@ describe('AddressTxs', () => {
     fetchMock.mockResponse(JSON.stringify({ items: [], next_page_params: null }), { headers: { 'Content-Type': 'application/json' } });
   });
 
+  it.each([ undefined, 0 ])('counts the visible transactions when the total is %s', async(count) => {
+    fetchMock.mockResponse(JSON.stringify({ items: [ tx.base ], next_page_params: null }), { headers: { 'Content-Type': 'application/json' } });
+    const { container } = render(<AddressTxs txsCount={ count }/>);
+    await waitFor(() => expect(container.querySelector('[data-title]')?.textContent).toBe('1 transaction on this page'));
+  });
+
   it('does not count placeholder rows during loading', () => {
     const { container } = render(<AddressTxs txsCount={ 741895 }/>);
 

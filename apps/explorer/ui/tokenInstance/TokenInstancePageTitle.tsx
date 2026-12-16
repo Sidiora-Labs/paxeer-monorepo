@@ -74,7 +74,7 @@ const TokenInstancePageTitle = ({ isLoading, token, instance, hash }: Props) => 
       <TitleRow
         kind="Token"
         icon={ token && (
-          <TokenEntity.Icon token={ token } isLoading={ isLoading } variant="heading" chain={ multichainContext?.chain }/>
+          <TokenEntity.Icon token={ token } isLoading={ isLoading } variant="heading" boxSize="28px" marginRight={ 0 } chain={ multichainContext?.chain }/>
         ) }
         subject={ (
           <Skeleton loading={ isLoading } data-token-subject whiteSpace="normal" overflowWrap="anywhere" overflow="visible">

@@ -1,4 +1,4 @@
-import { Grid, GridItem } from '@chakra-ui/react';
+import { Box, Grid, GridItem } from '@chakra-ui/react';
 import React from 'react';
 
 import type { TokenInstance } from 'types/api/token';
@@ -9,6 +9,7 @@ import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { TruncatedText } from 'toolkit/components/truncation/TruncatedText';
 import * as DetailedInfo from 'ui/shared/DetailedInfo/DetailedInfo';
+import { SummaryCard } from 'ui/shared/scan';
 
 import { useMetadataUpdateContext } from '../contexts/metadataUpdate';
 
@@ -74,14 +75,14 @@ const TokenInstanceMetadataInfo = ({ data, isLoading: isLoadingProp }: Props) =>
 
   const metadata = React.useMemo(() => parseMetadata(data?.metadata), [ data ]);
 
-  const hasMetadata = metadata && Boolean((metadata.name || metadata.description || metadata.attributes));
-  if (!hasMetadata) {
+  const attributes = metadata?.attributes?.filter(attribute => attribute.value);
+  if (!metadata?.name && !metadata?.description && !attributes?.length) {
     return null;
   }
 
   const isLoading = isLoadingProp || refetchStatus === 'WAITING_FOR_RESPONSE';
 
-  return (
+  const content = (
     <>
       <DetailedInfo.ItemDivider colSpan={ 1 }/>
       { metadata?.name && (
@@ -120,7 +121,7 @@ const TokenInstanceMetadataInfo = ({ data, isLoading: isLoadingProp }: Props) =>
           </DetailedInfo.ItemValue>
         </>
       ) }
-      { metadata?.attributes && metadata.attributes.length > 0 && (
+      { attributes && attributes.length > 0 && (
         <>
           <DetailedInfo.ItemLabel
             hint="NFT attributes"
@@ -130,14 +131,18 @@ const TokenInstanceMetadataInfo = ({ data, isLoading: isLoadingProp }: Props) =>
           </DetailedInfo.ItemLabel>
           <DetailedInfo.ItemValue overflowX="auto" role="region" aria-label="NFT attributes" tabIndex={ 0 }>
             <Grid gap={ 2 } templateColumns="repeat(auto-fill,minmax(var(--chakra-sizes-40), 1fr))" w="100%" whiteSpace="normal">
-              { metadata.attributes
-                .filter((attribute) => attribute.value)
-                .map((attribute, index) => <Item key={ index } data={ attribute } isLoading={ isLoading }/>) }
+              { attributes.map((attribute, index) => <Item key={ index } data={ attribute } isLoading={ isLoading }/>) }
             </Grid>
           </DetailedInfo.ItemValue>
         </>
       ) }
     </>
+  );
+
+  return (
+    <Box mt={ 3 }>
+      <SummaryCard title="Metadata">{ content }</SummaryCard>
+    </Box>
   );
 };
 

@@ -89,6 +89,25 @@ describe('TokenPageContent', () => {
     expect(titles).toEqual([ 'Markets', 'Transfers', 'Holders', 'Contract', 'Metadata' ]);
   });
 
+  it.each([ 'ERC-20', 'ERC-721', 'ERC-1155', 'ERC-404' ])('loads transfers by default for %s without market figures', async(type) => {
+    const token = { ...tokenInfo, type, exchange_rate: null, circulating_market_cap: null, volume_24h: null };
+    fetchMock.mockResponse(async(request) => {
+      const path = new URL(request.url).pathname;
+      return json(path.endsWith('/transfers') ? { items: [], next_page_params: null } : token);
+    });
+    const { container } = render(<TokenPageContent/>);
+    await waitFor(() => expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Transfers'));
+    expect(tabTitles(container).includes('Markets')).toBe(type === 'ERC-20');
+    expect(fetchMock.mock.calls.some(([ url ]) => String(url).endsWith('/transfers'))).toBe(true);
+  });
+
+  it('honors an explicit transfers tab even with market figures', async() => {
+    routerState.query = { hash: HASH, tab: 'token_transfers' };
+    const { container } = render(<TokenPageContent/>);
+    await waitFor(() => expect(fetchMock.mock.calls.some(([ url ]) => String(url).endsWith('/transfers'))).toBe(true));
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Transfers');
+  });
+
   it('adds the contract tab once the address answered as a contract', async() => {
     routerState.query = { hash: HASH, tab: 'metadata' };
     const { container } = render(<TokenPageContent/>);

@@ -42,13 +42,14 @@ const AddressInternalTxs = ({ shouldRender = true, isQueryEnabled = true, intern
     return null;
   }
 
-  const countTitle = internalTxsCount !== undefined && !filterValue ?
+  const shown = rows.items?.length ?? 0;
+  const countTitle = internalTxsCount !== undefined && internalTxsCount >= shown && !filterValue ?
     formatScanTableCount({
       kind: internalTxsCount === 51 ? 'more_than' : 'total',
       value: internalTxsCount === 51 ? 50 : internalTxsCount,
       itemsName: 'internal transactions',
     }) :
-    `${ rows.items?.length ?? 0 } visible internal transactions`;
+    `${ shown } internal ${ shown === 1 ? 'transaction' : 'transactions' } on this page`;
 
   const content = (
     <ActivityTable label="Internal transactions" variant="scan" tableLayout="auto" minW="1080px" aria-busy={ isPlaceholderData }>

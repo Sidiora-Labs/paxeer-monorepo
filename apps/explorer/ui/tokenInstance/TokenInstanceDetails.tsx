@@ -105,11 +105,7 @@ const TokenInstanceDetails = ({ data, token, scrollRef, isLoading }: Props) => {
         </SummaryCard>
       </Grid>
 
-      <Box mt={ 3 }>
-        <SummaryCard title="Metadata">
-          <TokenInstanceMetadataInfo data={ data } isLoading={ isLoading }/>
-        </SummaryCard>
-      </Box>
+      <TokenInstanceMetadataInfo data={ data } isLoading={ isLoading }/>
     </Box>
   );
 };
