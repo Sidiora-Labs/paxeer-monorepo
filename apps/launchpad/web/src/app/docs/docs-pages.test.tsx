@@ -128,7 +128,7 @@ describe('/docs index', () => {
     expect(classesOf(heading.closest('[data-docs-heading-row]'))).toContain('sl-hairline');
     const intro = article.querySelector('[data-docs-intro]')!;
     expect(intro.tagName).toBe('P');
-    expect(intro.textContent).toBe('Policies and guidelines for using incipio');
+    expect(intro.textContent).toBe('incipio is a place to create and trade coins on the Paxeer network.');
 
     // One group, with a heading row of the same kind, holding every document we have.
     const groups = Array.from(article.querySelectorAll('section[data-docs-group]'));

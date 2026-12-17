@@ -21,7 +21,25 @@ export default function DocsIndexPage() {
       <div data-docs-heading-row="" className="sl-hairline pb-3">
         <h1 className="text-base font-semibold text-text">Documentation</h1>
       </div>
-      <p data-docs-intro="" className="mt-5 text-base text-text">Policies and guidelines for using incipio</p>
+      <p data-docs-intro="" className="mt-5 text-base text-text">incipio is a place to create and trade coins on the Paxeer network.</p>
+      <div className="mt-5 space-y-5 text-sm leading-relaxed text-text-muted">
+        <section>
+          <h2 className="mb-2 text-base font-semibold text-text">How prices move</h2>
+          <p>A new coin starts on a bonding curve. This is a rule that sets the price as people trade. Buying raises the price for the next buyer. Selling lowers it. The price can change before your trade goes through.</p>
+        </section>
+        <section>
+          <h2 className="mb-2 text-base font-semibold text-text">Start in three steps</h2>
+          <ol className="list-decimal space-y-2 pl-5">
+            <li>Choose Sign in. Use Paxeer Wallet with your email or connect a browser wallet.</li>
+            <li>Open Deposit to copy your address or scan the code. Send USDL for trading and PAX for network fees on Paxeer.</li>
+            <li>Open a coin, choose Buy and enter a USDL amount. Check the price and fees before you confirm. To launch your own coin, choose Create instead.</li>
+          </ol>
+        </section>
+        <section>
+          <h2 className="mb-2 text-base font-semibold text-text">Fees</h2>
+          <p>The trade price includes the trading fee. Creating a coin costs 1 USDL plus any first buy you choose. Network fees are paid separately in PAX.</p>
+        </section>
+      </div>
 
       <section data-docs-group="" aria-labelledby="docs-group-terms" className="mt-10">
         <div data-docs-heading-row="" className="sl-hairline pb-3">

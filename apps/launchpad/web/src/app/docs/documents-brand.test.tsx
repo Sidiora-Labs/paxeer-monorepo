@@ -143,7 +143,7 @@ test('documentsCallTheProductIncipio', () => {
   const index = render(<DocsLayout><DocsIndexPage /></DocsLayout>);
   const indexText = readText(index);
   expect(sidioraIn(indexText)).toEqual([]);
-  expect(index.querySelector('[data-docs-intro]')?.textContent).toBe('Policies and guidelines for using incipio');
+  expect(index.querySelector('[data-docs-intro]')?.textContent).toBe('incipio is a place to create and trade coins on the Paxeer network.');
   expect(Array.from(index.querySelectorAll('a')).find(link => link.getAttribute('href') === '/')?.textContent).toBe('Back to incipio');
   for (const { label, summary } of DOC_LINKS) expect(`${label} ${summary}`).not.toMatch(/sidiora/i);
 });
