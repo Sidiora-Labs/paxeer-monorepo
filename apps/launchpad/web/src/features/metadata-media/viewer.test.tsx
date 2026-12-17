@@ -17,4 +17,8 @@ it('filters unsafe response links at the rendering boundary',()=>{
  const data:MetadataV2Data={token:{address:'0x'+'1'.repeat(40),name:'Canonical token',symbol:'CAN',decimals:6,decimalsQuality:'verified',totalSupplyRaw:'1000000',supplyQuality:'verified',metadataRevision:'8',logoAssetId:null,sourcePosition:{chainId:'125',height:'1',blockHash:'0x'+'a'.repeat(64),transactionHash:'0x'+'b'.repeat(64),transactionIndex:'0',logIndex:'0'}},displayName:null,displaySymbol:null,description:'',tags:[],socialLinks:[{label:'unsafe',url:'javascript:alert(1)'},{label:'credentials',url:'https://user:password@example.com'},{label:'safe',url:'https://example.com'}],revision:'8'};
  const html=renderToStaticMarkup(<MetadataView tokenAddress={data.token.address} tradePanel={<button>Trade</button>} data={data} pending={false} error={false}/>);
  expect(html).not.toContain('javascript:');expect(html).not.toContain('user:password');expect(html).toContain('https://example.com');
+ const details=renderToStaticMarkup(<MetadataView tokenAddress={data.token.address} tradePanel={null} data={{...data,description:"Already shown"}} pending={false} error={false} descriptionShown/>);
+ expect(details).not.toContain("Already shown");
+ expect(details).not.toContain("https://example.com");
+ expect(details).toContain("Canonical token");
 });

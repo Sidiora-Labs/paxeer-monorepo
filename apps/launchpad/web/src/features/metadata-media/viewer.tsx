@@ -13,7 +13,7 @@ export function selectMetadataImage(image:MetadataMediaImage|null|undefined,safe
  return safeImage&&image&&image.variants['512']!==failedAddress?image:null;
 }
 
-export function MetadataView({tokenAddress,tradePanel,data,pending,error,image}:{tokenAddress:string;tradePanel:ReactNode;data:MetadataV2Data|null|undefined;pending:boolean;error:boolean;image?:MetadataMediaImage|null}){
+export function MetadataView({tokenAddress,tradePanel,data,pending,error,image,descriptionShown}:{descriptionShown?:boolean;tokenAddress:string;tradePanel:ReactNode;data:MetadataV2Data|null|undefined;pending:boolean;error:boolean;image?:MetadataMediaImage|null}){
  const [failedAddress,setFailedAddress]=useState<string|null>(null);
  const safeImage=!error&&!!image&&image.assetId===data?.token.logoAssetId;
  const displayedImage=selectMetadataImage(image,safeImage,failedAddress);
@@ -28,18 +28,18 @@ export function MetadataView({tokenAddress,tradePanel,data,pending,error,image}:
    {data ? <>
     <h2 className="min-w-0 truncate text-md font-semibold text-text" title={displayCoinText(data.displayName??data.token.name,tokenAddress)}>{displayCoinText(data.displayName??data.token.name,tokenAddress)}</h2>
     <p className="[overflow-wrap:anywhere] text-xs text-text-faint">Onchain name: {displayCoinText(data.token.name,tokenAddress)}</p>
-    <p className="break-words">{data.description}</p>
-    {data.socialLinks.filter(link=>safeLink(link.url)).map(link=><a key={link.url} href={link.url} rel="noopener noreferrer" target="_blank" className="self-start rounded-sm text-xs text-text-muted underline underline-offset-2">{link.label}</a>)}
+    {!descriptionShown && <p className="break-words">{data.description}</p>}
+    {!descriptionShown && data.socialLinks.filter(link=>safeLink(link.url)).map(link=><a key={link.url} href={link.url} rel="noopener noreferrer" target="_blank" className="self-start rounded-sm text-xs text-text-muted underline underline-offset-2">{link.label}</a>)}
     {displayedImage ? <img src={displayedImage.variants['512']} srcSet={`${displayedImage.variants['256']} 256w, ${displayedImage.variants['512']} 512w, ${displayedImage.variants['1024']} 1024w`} sizes="84px" width={displayedImage.width} height={displayedImage.height} className="size-avatar-profile shrink-0 rounded-coin object-cover" alt="Coin image" onError={()=>setFailedAddress(displayedImage.variants['512'])} /> : null}
    </> : null}
   </div>
  </section>
 
 }
-export function MetadataViewer({tokenAddress,tradePanel}:{tokenAddress:string;tradePanel:ReactNode}){
+export function MetadataViewer({tokenAddress,tradePanel,descriptionShown}:{descriptionShown?:boolean;tokenAddress:string;tradePanel:ReactNode}){
  const query=useMetadataV2(tokenAddress),media=useMetadataMedia(tokenAddress);
  const image=media.data&&query.data&&media.data.metadata.revision===query.data.revision?media.data.image:null;
- return <><MetadataView tokenAddress={tokenAddress} tradePanel={tradePanel} data={query.data} pending={query.isPending} error={query.isError} image={image}/>{media.isError&&query.data?.token.logoAssetId?<p role="alert">Can't load the coin image right now</p>:null}</>;
+ return <><MetadataView descriptionShown={descriptionShown} tokenAddress={tokenAddress} tradePanel={tradePanel} data={query.data} pending={query.isPending} error={query.isError} image={image}/>{media.isError&&query.data?.token.logoAssetId?<p role="alert">Can't load the coin image right now</p>:null}</>;
 }
 export function CreatorMetadataMedia({authority}:{authority:CreatorImageAuthority}){
  const [revision,setRevision]=useState(authority.revision);const cache=useQueryClient();
