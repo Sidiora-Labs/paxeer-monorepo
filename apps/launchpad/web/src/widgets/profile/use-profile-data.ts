@@ -1,5 +1,7 @@
 'use client';
 
+import { usePublicCoins, visibleCoin } from '@/core/market/use-public-coins';
+
 import { publicName } from '@/utils/public-name';
 import { useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -99,10 +101,11 @@ export function useProfileData(walletAddress: string) {
   const isValidWallet = isWalletAddress(walletAddress);
   const isOwner = !!auth.session && auth.session.session.wallet.toLowerCase() === walletAddress.toLowerCase();
   const profileQuery = useUserProfile(walletAddress);
+  const hidden = usePublicCoins(isOwner);
   const media = useProfileMedia(walletAddress, profileQuery.data);
   const refreshProfile = useCallback(() => { void profileQuery.refetch(); }, [profileQuery]);
   return {
-    profile: profileQuery.data ?? null,
+    profile: profileQuery.data ? { ...profileQuery.data, creatorPools: profileQuery.data.creatorPools.filter(coin => visibleCoin(hidden, coin.tokenAddress)) } : null,
     profileLoading: profileQuery.isPending && isValidWallet,
     profileError: profileQuery.error instanceof Error ? profileQuery.error.message : media.error instanceof Error ? media.error.message : null,
     refreshProfile,

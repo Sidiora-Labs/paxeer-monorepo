@@ -1,5 +1,6 @@
 'use client';
 
+import { usePublicCoins, visibleCoin } from '@/core/market/use-public-coins';
 import { useMemo } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query-keys';
@@ -202,7 +203,8 @@ export interface ActivityQuery {
 
 const emptyLedger: ActivityLedger = { events: [], hasMore: false, next: undefined };
 
-export function useActivityLedger(wallet: string): ActivityQuery {
+export function useActivityLedger(wallet: string, isOwner = false): ActivityQuery {
+  const hidden = usePublicCoins(isOwner);
   const address = wallet.toLowerCase();
   const query = useInfiniteQuery({
     queryKey: queryKeys.activity(address, null),
@@ -213,7 +215,11 @@ export function useActivityLedger(wallet: string): ActivityQuery {
     retry: false,
     staleTime: 15_000,
   });
-  const ledger = useMemo(() => (query.data ? mergeActivity(query.data.pages, address) : emptyLedger), [query.data, address]);
+  const ledger = useMemo(() => {
+    if (!query.data) return emptyLedger;
+    const page = mergeActivity(query.data.pages, address);
+    return { ...page, events: page.events.filter(event => visibleCoin(hidden, event.tokenAddress)) };
+  }, [query.data, address, hidden]);
 
   if (query.status === 'pending') return { state: 'loading', ledger, unavailable: null, error: null, loadingMore: false, moreError: false, loadMore: () => undefined, retry: () => undefined };
   if (query.status === 'error') {

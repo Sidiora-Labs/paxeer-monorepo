@@ -27,8 +27,8 @@ type traderFill struct {
 // (from, windowEnd], that pair's whole fill history up to windowEnd in
 // canonical chain order. Earlier buys are needed for the cost basis of the
 // in-window disposals.
-func traderRealizedRows(ctx context.Context, tx pgx.Tx, commits, projectionVersion string, from, windowEnd int64) ([]traderFill, error) {
-	rows, err := tx.Query(ctx, `WITH f AS (SELECT CASE WHEN fill->>'side'='buy' THEN COALESCE(fill->'attribution'->>'recipient',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') ELSE COALESCE(fill->'attribution'->>'payer',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') END AS wallet,pool,fill,(fill->>'blockTimestampSeconds')::bigint AS ts FROM `+commits+` WHERE projection_version=$1 AND (fill->>'blockTimestampSeconds')::bigint <= $3) SELECT fill FROM f WHERE (wallet,pool) IN (SELECT wallet,pool FROM f WHERE fill->>'side'='sell' AND ts > $2) ORDER BY wallet,pool,(fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric`, projectionVersion, from, windowEnd)
+func traderRealizedRows(ctx context.Context, tx pgx.Tx, commits, projectionVersion string, from, windowEnd int64, hidden []string) ([]traderFill, error) {
+	rows, err := tx.Query(ctx, `WITH f AS (SELECT CASE WHEN fill->>'side'='buy' THEN COALESCE(fill->'attribution'->>'recipient',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') ELSE COALESCE(fill->'attribution'->>'payer',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') END AS wallet,pool,fill,(fill->>'blockTimestampSeconds')::bigint AS ts FROM `+commits+` WHERE projection_version=$1 AND NOT (pool=ANY($4::text[])) AND (fill->>'blockTimestampSeconds')::bigint <= $3) SELECT fill FROM f WHERE (wallet,pool) IN (SELECT wallet,pool FROM f WHERE fill->>'side'='sell' AND ts > $2) ORDER BY wallet,pool,(fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric`, projectionVersion, from, windowEnd, hidden)
 	if err != nil {
 		return nil, err
 	}

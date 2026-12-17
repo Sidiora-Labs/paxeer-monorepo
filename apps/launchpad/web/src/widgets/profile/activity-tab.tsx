@@ -52,14 +52,13 @@ function ActivityTableHead() {
  * per-wallet trade history; the notice above the ledger says so.
  */
 export function ActivityTab({ wallet, isOwner = false }: ActivityTabProps) {
-  const activity = useActivityLedger(wallet);
+  const activity = useActivityLedger(wallet, isOwner);
   const collected = useProfileIssue('activity', activity.state === 'error' ? { label: 'Activity', error: activity.error, retry: activity.retry } : null);
   const [filter, setFilter] = useState<ActivityFilter>('all');
   const [search, setSearch] = useState('');
   const now = useNow();
   const searchId = useId();
   const { events, hasMore } = activity.ledger;
-
   const tokens = useMemo(() => [...new Set(events.map(event => event.tokenAddress))], [events]);
   const metadata = useTokenMetadataBatch(tokens);
 

@@ -112,12 +112,16 @@ func TestTraderRealizedRowsSelectsHistoryForWindowSellers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	rows, err := traderRealizedRows(ctx, tx, `realized.accounting_market_commits_v1`, "accounting-v2", 1000, 2000)
+	rows, err := traderRealizedRows(ctx, tx, `realized.accounting_market_commits_v1`, "accounting-v2", 1000, 2000, []string{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(rows) != 2 || rows[0].Wallet != realizedAlice || rows[0].Side != "buy" || rows[1].Side != "sell" || rows[1].USDLRaw != "80" || !rows[1].AttributionAvailable {
 		t.Fatalf("rows: %+v", rows)
+	}
+	hidden, err := traderRealizedRows(ctx, tx, `realized.accounting_market_commits_v1`, "accounting-v2", 1000, 2000, []string{realizedPool})
+	if err != nil || len(hidden) != 0 {
+		t.Fatalf("excluded pool contributed: %v %v", hidden, err)
 	}
 	entries, excluded, err := RealizedTraderPnL(rows, 1000, 2000)
 	if err != nil || excluded != 0 || len(entries) != 1 || entries[0].MetricSigned != "25" {
