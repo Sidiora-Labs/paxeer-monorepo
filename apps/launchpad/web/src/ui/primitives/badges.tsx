@@ -1,5 +1,6 @@
 'use client';
 
+import { formatUtc } from '@/utils/utc';
 import { useState, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
@@ -449,7 +450,7 @@ export function AgeChip({ iso, compact = true, now, className }: AgeChipProps) {
   return (
     <time
       dateTime={date ? date.toISOString() : undefined}
-      title={date ? date.toLocaleString() : undefined}
+      title={date ? formatUtc(date) : undefined}
       className={cn('text-xs text-text-faint tabular-nums', className)}
     >
       {compact ? age : `${age} ago`}

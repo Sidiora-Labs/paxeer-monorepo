@@ -1,4 +1,5 @@
 'use client';
+import { formatUtc } from '@/utils/utc';
 import { useEffect, useState } from 'react';
 import { Trophy } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -61,7 +62,7 @@ function Countdown({ lead, target }: { lead: string; target: string }) {
   );
 }
 
-const dateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const dateTime = (iso: string) => formatUtc(iso);
 
 /**
  * The competition in one card (16px corners) in every state, content centred:
@@ -105,7 +106,7 @@ export function CupHero({ cup, onRetry, className }: CupHeroProps) {
               <dd className="text-2xl font-semibold tabular-nums text-text" data-numeric>{formatUsdl(record.prizePoolRaw, { fractionDigits: 0 })}</dd>
             </dl>
             {record.status === 'finished' ? (
-              <p data-cup-part="countdown" className="text-sm tabular-nums text-text-muted">Ended {new Date(record.endsAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}, final results below</p>
+              <p data-cup-part="countdown" className="text-sm tabular-nums text-text-muted">Ended {formatUtc(record.endsAt)}, final results below</p>
             ) : (
               <Countdown lead={record.status === 'live' ? 'Ends in' : 'Starts in'} target={record.status === 'live' ? record.endsAt : record.startsAt} />
             )}

@@ -1,5 +1,6 @@
 'use client';
 
+import { formatUtc } from '@/utils/utc';
 import { useEffect, useState } from 'react';
 import { formatEther } from 'viem';
 import { Activity } from 'lucide-react';
@@ -26,7 +27,7 @@ export function AgentActivityPanel({ wallet, expected, did, refresh }: { wallet:
     {error ? <ErrorState message={error} onRetry={() => setTick(value => value + 1)} /> : null}
     {events?.length === 0 ? <EmptyState icon={Activity} title="No activity yet" body="Signing events will appear here when the agent acts." /> : null}
     {events?.map((event, index) => <div key={`${event.created_at}:${index}`} className="sl-hairline grid min-w-0 gap-1 py-3 text-sm sm:grid-cols-4">
-      <time dateTime={event.created_at} className="tabular-nums text-text-muted">{new Date(event.created_at).toLocaleString()}</time>
+      <time dateTime={event.created_at} className="tabular-nums text-text-muted">{formatUtc(event.created_at)}</time>
       <span className="break-words">{event.kind}</span>
       <span className="tabular-nums sm:text-right">{formatEther(BigInt(event.value_wei))} PAX</span>
       <div className="min-w-0 sm:text-right"><span>{event.tx_hash ? 'Submitted' : 'Signed'}</span>{event.tx_hash ? <p className="break-all text-xs text-text-muted">{event.tx_hash}</p> : null}</div>

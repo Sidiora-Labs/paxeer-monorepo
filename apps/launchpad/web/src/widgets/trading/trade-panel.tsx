@@ -1,4 +1,5 @@
 'use client';
+import { formatUtc } from '@/utils/utc';
 import { priceUnavailable } from '@/widgets/trading/transaction-controls/quote-refresh';
 
 import { permissionText } from '@/widgets/trading/permit-preference';
@@ -410,7 +411,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
             {t.switchError ? <NoticeBar tone="danger" surface={1} wrap>{plainTradeError(t.switchError)}</NoticeBar> : null}
             {tradeReady && t.balanceError ? (
               <NoticeBar tone="warning" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={t.refreshBalances}>Retry</Button>}>
-                Your balance can&apos;t load right now.{t.balanceTimestamp !== undefined ? ` Showing your balance from ${new Date(t.balanceTimestamp).toLocaleTimeString()}.` : ''}
+                Your balance can&apos;t load right now.{t.balanceTimestamp !== undefined ? ` Showing your balance from ${formatUtc(t.balanceTimestamp)}.` : ''}
               </NoticeBar>
             ) : null}
             {/* A missing trading deployment is already the action button's state once the viewer can trade; before that it is noise in the rail. */}
@@ -431,7 +432,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
             <div dir="auto" className="space-y-1.5 px-3 pb-3">
               {t.quote ? (
                 <>
-                  <p className="tabular-nums">Price from {t.quoteAge}s ago, good until {new Date(t.quote.expiresAt).toLocaleTimeString()} (block {t.quote.blockHeight.toString()})</p>
+                  <p className="tabular-nums">Price from {t.quoteAge}s ago, good until {formatUtc(t.quote.expiresAt)} (block {t.quote.blockHeight.toString()})</p>
                   <p className="tabular-nums">Raw amounts: receive {t.quote.outputRaw.toString()}, fees {t.feeAmt ?? '—'}, minimum {t.minOut ?? '—'}</p>
                 </>
               ) : (

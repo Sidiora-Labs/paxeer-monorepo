@@ -1,5 +1,6 @@
 'use client';
 
+import { formatUtc } from '@/utils/utc';
 import { explorerTransactionUrl } from '@/core/explorer';
 import { formatTokenAmount } from '@/utils/format';
 import type { TradeFeeAsset } from './transaction-controls/providers';
@@ -134,7 +135,7 @@ export default function TradeToast({ data, quick, tokenAsset, onDismiss, onShare
 
           <div className="space-y-1 rounded-sm bg-surface-2 p-2.5">
             <p className="text-sm text-text-muted">
-              {data.balanceObservedAt ? `Balance as of ${new Date(data.balanceObservedAt).toLocaleTimeString()}` : 'Updating balance...'}
+              {data.balanceObservedAt ? `Balance as of ${formatUtc(data.balanceObservedAt)}` : 'Updating balance...'}
             </p>
             <div className="flex items-center justify-between gap-3 text-xs">
               <span className="text-text-muted">USDL</span>

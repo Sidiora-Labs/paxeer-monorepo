@@ -1,5 +1,6 @@
 'use client';
 
+import { formatUtc } from '@/utils/utc';
 import { surfaceSpacing, launchpadGeometry } from '@/app/presentation-tokens';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { ArrowDownRight, ArrowDownToLine, ArrowUpRight, ChevronDown, CircleDollarSign } from 'lucide-react';
@@ -145,7 +146,7 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
       </div>
       {asOf && Number.isFinite(Date.parse(asOf.observedAt)) ? (
         <p dir="ltr" className="w-fit text-xs tabular-nums text-text-faint">
-          As of <time dateTime={asOf.observedAt}>{new Date(asOf.observedAt).toISOString().slice(0, 19).replace('T', ' ')} UTC</time><span className="sr-only"> · Block {asOf.height}</span>
+          As of <time dateTime={asOf.observedAt}>{formatUtc(asOf.observedAt)}</time><span className="sr-only"> · Block {asOf.height}</span>
         </p>
       ) : null}
       {stale || valueFailed || (portfolio.loadable.state === 'unsupported' && (portfolio.loadable.status ?? 500) >= 500)

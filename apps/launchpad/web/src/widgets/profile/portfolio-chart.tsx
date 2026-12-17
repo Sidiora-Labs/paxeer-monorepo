@@ -1,4 +1,5 @@
 'use client';
+import { formatUtc } from '@/utils/utc';
 import { launchpadGeometry } from '@/app/presentation-tokens';
 
 import { useEffect, useId, useMemo, useState, type PointerEvent } from 'react';
@@ -60,7 +61,7 @@ function exactUsd(raw: bigint): string {
 }
 
 function bucketLabel(iso: string): string {
-  return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: 'UTC', hour12: false }) + ' UTC';
+  return formatUtc(iso);
 }
 
 /** Inline SVG area chart of portfolio value: flat alpha fill under a sign-coloured line, hover readout, no axes. */

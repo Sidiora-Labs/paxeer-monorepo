@@ -1,5 +1,6 @@
 'use client';
 
+import { formatUtc } from '@/utils/utc';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot } from 'lucide-react';
 import { formatEther, formatUnits, type Address, type Hex } from 'viem';
@@ -180,7 +181,7 @@ export function AgentsWorkspace({ wallet, owner, userId, accessToken, reader, co
         <details className="min-w-0"><summary className="min-h-11 cursor-pointer py-2 text-sm">Saved rules and budgets</summary>
           <div className="flex min-w-0 flex-col gap-2 text-xs text-text-muted">
             {row.detail.rules.length === 0 ? <p>No custom rules.</p> : row.detail.rules.map(rule => <p key={rule.id} className="break-all">{rule.effect} {rule.subject}: {rule.value}{rule.max_value_wei !== undefined && rule.max_value_wei !== null ? `; cap ${rule.max_value_wei} base units` : ''}</p>)}
-            {row.detail.budgets.length === 0 ? <p>No extra budgets.</p> : row.detail.budgets.map(budget => <p key={budget.id} className="break-all">Extra budget: {budget.remaining_wei} base units remaining of {budget.cap_wei}; {budget.token ?? 'native PAX'}; {budget.target_contract ?? 'all contracts'}; expires {new Date(budget.expires_at).toLocaleString()}.</p>)}
+            {row.detail.budgets.length === 0 ? <p>No extra budgets.</p> : row.detail.budgets.map(budget => <p key={budget.id} className="break-all">Extra budget: {budget.remaining_wei} base units remaining of {budget.cap_wei}; {budget.token ?? 'native PAX'}; {budget.target_contract ?? 'all contracts'}; expires {formatUtc(budget.expires_at)}.</p>)}
           </div>
         </details>
       </Panel>

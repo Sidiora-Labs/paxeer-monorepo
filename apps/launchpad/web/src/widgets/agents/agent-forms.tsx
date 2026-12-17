@@ -1,5 +1,6 @@
 'use client';
 
+import { formatUtc } from '@/utils/utc';
 import { useEffect, useState } from 'react';
 import { formatUnits, type Address } from 'viem';
 import { Button, FormField, Panel, SelectPill, NoticeBar } from '@/ui/primitives';
@@ -66,7 +67,7 @@ export function AgentEnrollment({ ownerId, busy, hasKey, onCreate, onClaim }: {
       {instructions ? <>
         <p className="text-sm text-text-muted">Ask the agent to sign the 32 digest bytes with Ed25519. The SHA-256 digest binds its DID, your owner account and the expiry. Return JSON containing only expires and signature (128 hex characters without 0x).</p>
         <FormField id="agent-claim-instructions" label="Agent signing request" multiline mono textareaProps={{ value: JSON.stringify(instructions, null, 2), readOnly: true, rows: 7, spellCheck: false }} />
-        <p className="text-xs tabular-nums text-text-muted">Expires at {new Date(Number(instructions.expires) * 1000).toLocaleString()}. Prepare another request if it expires.</p>
+        <p className="text-xs tabular-nums text-text-muted">Expires at {formatUtc(Number(instructions.expires) * 1000)}. Prepare another request if it expires.</p>
         <FormField id="agent-claim-response" label="Signed claim JSON" multiline mono textareaProps={{ value: pasted, onChange: event => setPasted(event.target.value), maxLength: 2048, rows: 3, autoComplete: 'off', spellCheck: false }} />
         <Button disabled={busy || !pasted} onClick={() => { try { const claim = parseAgentClaim(pasted, instructions); setError(''); onClaim(instructions.did, claim); setPasted(''); } catch (cause) { setError(cause instanceof Error ? cause.message : 'The claim could not be read.'); } }}>Claim agent</Button>
       </> : null}

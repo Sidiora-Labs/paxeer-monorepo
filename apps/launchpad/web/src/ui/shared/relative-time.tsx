@@ -1,3 +1,4 @@
+import { formatUtc } from '@/utils/utc';
 import { relativeAge } from '@/utils/format';
 
 interface RelativeTimeProps {
@@ -16,7 +17,7 @@ export default function RelativeTime({ timestamp, compact = false, now, classNam
   return (
     <time
       dateTime={date ? date.toISOString() : undefined}
-      title={date ? date.toLocaleString() : undefined}
+      title={date ? formatUtc(date) : undefined}
       className={`text-text-faint tabular-nums ${className}`}
     >
       {compact || age === '—' ? age : `${age} ago`}

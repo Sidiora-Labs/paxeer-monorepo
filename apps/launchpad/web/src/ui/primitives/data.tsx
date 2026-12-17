@@ -1,5 +1,6 @@
 'use client';
 
+import { formatUtc } from '@/utils/utc';
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -490,7 +491,7 @@ export function CountdownProgress({
     <span className={cn('inline-flex flex-col gap-1', className)}>
       <span className={cn('inline-flex items-center gap-1 text-xs tabular-nums', textTone)}>
         {variant !== 'text' ? <Clock aria-hidden="true" className="size-icon-sm" /> : null}
-        <time dateTime={new Date(end).toISOString()} title={new Date(end).toLocaleString()}>
+        <time dateTime={new Date(end).toISOString()} title={formatUtc(end)}>
           {remainingLabel(remaining)}
         </time>
       </span>

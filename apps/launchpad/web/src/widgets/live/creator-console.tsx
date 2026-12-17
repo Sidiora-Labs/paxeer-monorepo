@@ -1,4 +1,5 @@
 'use client';
+import { formatUtc } from '@/utils/utc';
 import { launchpadMotion } from '@/app/presentation-tokens';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Check, Copy, Eye, EyeOff, KeyRound, Radio, RefreshCw, RotateCcw, Square } from 'lucide-react';
@@ -124,7 +125,7 @@ export function CreatorConsoleView({ poolAddress, stream, className }: CreatorCo
           <StatusTimeline steps={stream.timeline.steps} halted={stream.timeline.halted} />
           <p role="status" className={cn('text-sm', stream.timeline.halted ? 'text-danger' : 'text-text-muted')}>
             {statusLabel(operation.status)}
-            {operation.retryAt ? ` Try again after ${new Date(operation.retryAt).toLocaleTimeString()}` : ''}
+            {operation.retryAt ? ` Try again after ${formatUtc(operation.retryAt)}` : ''}
           </p>
           {stream.replacing ? <p role="status" className="text-xs text-text-faint">Resetting your stream key...</p> : null}
         </div>

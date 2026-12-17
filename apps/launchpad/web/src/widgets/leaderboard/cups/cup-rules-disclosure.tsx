@@ -1,4 +1,5 @@
 'use client';
+import { formatUtc } from '@/utils/utc';
 import { useState } from 'react';
 import { ChevronRight, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -11,7 +12,7 @@ export interface CupRulesDisclosureProps {
   className?: string;
 }
 
-const dateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const dateTime = (iso: string) => formatUtc(iso);
 
 /** Markdown from the cup record rendered as plain paragraphs; no markup is interpreted. */
 export function rulesParagraphs(markdown: string): string[] {

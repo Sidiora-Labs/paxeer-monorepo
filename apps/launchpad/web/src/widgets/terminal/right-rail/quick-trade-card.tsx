@@ -1,4 +1,5 @@
 'use client';
+import { formatUtc } from '@/utils/utc';
 import { priceUnavailable } from '@/widgets/trading/transaction-controls/quote-refresh';
 import { permissionText } from '@/widgets/trading/permit-preference';
 import { displayCoinText } from '@/utils/coin-text';
@@ -200,7 +201,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
           {instantNote ? <NoticeBar tone="warning" surface={1} onDismiss={() => setInstantNote(null)}>{instantNote}</NoticeBar> : null}
           {t.switchError ? <NoticeBar tone="danger" surface={1} wrap>{plainTradeError(t.switchError)}</NoticeBar> : null}
           {tradeReady && t.balanceError ? (
-            <NoticeBar tone="warning" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={t.refreshBalances}>Retry</Button>}>Your balance can&apos;t load right now.{t.balanceTimestamp !== undefined ? ` Showing your balance from ${new Date(t.balanceTimestamp).toLocaleTimeString()}.` : ''}</NoticeBar>
+            <NoticeBar tone="warning" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={t.refreshBalances}>Retry</Button>}>Your balance can&apos;t load right now.{t.balanceTimestamp !== undefined ? ` Showing your balance from ${formatUtc(t.balanceTimestamp)}.` : ''}</NoticeBar>
           ) : null}
           <QuickTradeQuoteNotice stale={!!t.staleQuote && !t.quote} cause={t.staleQuoteCause} onRefresh={t.retryQuote} />
           {t.approvalError ? (

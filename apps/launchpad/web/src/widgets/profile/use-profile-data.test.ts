@@ -22,7 +22,7 @@ describe('profile identity from GET /v3/profiles/{wallet}', () => {
     expect(profileCreatedAt({ ...presentation, createdAt: 42 })).toBeNull();
     expect(profileCreatedAt({ ...presentation, createdAt: '2026-10-12T09:30:00.000Z' })).toBe('2026-10-12T09:30:00.000Z');
     expect(toProfileIdentity({ ...presentation, createdAt: '2026-10-12T09:30:00.000Z' } as ExtendedProfile).createdAt).toBe('2026-10-12T09:30:00.000Z');
-    expect(formatJoinedDate('2026-10-12T09:30:00.000Z')).toMatch(/^Oct 1[12], 2026$/);
+    expect(formatJoinedDate('2026-10-12T09:30:00.000Z')).toBe('2026-10-12 09:30:00 UTC');
   });
   it('keeps an unknown saved locale selectable', () => {
     expect(localeOptions('en-US')[0].value).toBe('en-US');
