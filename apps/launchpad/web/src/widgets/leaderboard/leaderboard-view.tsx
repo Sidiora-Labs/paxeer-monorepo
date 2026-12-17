@@ -172,7 +172,7 @@ export function LeaderboardView({ rail, initialTab, initialPeriod, className }: 
           </div>
           <div className="mt-3">
             {tab === 'traders' ? (
-              <div {...panelProps('traders')} className="flex flex-col gap-3">
+              <div {...panelProps('traders')} className="flex flex-col gap-3 max-xl:min-h-88">
                 <CupHero cup={cup} onRetry={retryCup} />
                 {shownPeriod === 'cup' ? (
                   cup.state === 'ready' && cup.data !== null ? <CupResultsList cup={cup.data} sort={sort} /> : null
@@ -188,7 +188,7 @@ export function LeaderboardView({ rail, initialTab, initialPeriod, className }: 
           </div>
         </div>
         {rail ? (
-          <div className="min-w-0 self-start xl:sticky xl:top-[calc(var(--shell-top)+var(--sl-space-4))]">{rail}</div>
+          <div className="min-w-0 self-start max-xl:min-h-64 xl:sticky xl:top-[calc(var(--shell-top)+var(--sl-space-4))]">{rail}</div>
         ) : null}
       </div>
     </div>
