@@ -1,11 +1,11 @@
 'use client';
 import './explore-table.css';
 import { type ReactNode } from 'react';
-import { ChevronRight, Info } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { cn } from '@/lib/utils';
 import { marketLimits } from '@/page-modules/token/market-session';
-import { LoadMore, SortHeader, Tooltip } from '@/ui/primitives';
+import { LoadMore, SortHeader } from '@/ui/primitives';
 import type { ChangeWindow } from '@/core/market/pool-stats-display';
 import {
   phoneColumnSpecs,
@@ -18,7 +18,7 @@ import {
   type Density,
   type OptionalColumn,
 } from './column-settings';
-import { athUnavailableReason, ExploreRow, stickyCoinCell } from './explore-row';
+import { ExploreRow, stickyCoinCell } from './explore-row';
 import type { SortKey, SortState } from './sort';
 import type { ExploreRow as ExploreRowData } from './use-explore-rows';
 
@@ -177,19 +177,6 @@ export function ExploreTable({
                   const label =
                     spec.id === 'star' ? (
                       <span className="sr-only">{spec.label}</span>
-                    ) : spec.id === 'ath' ? (
-                      <span className="inline-flex items-center gap-1">
-                        <span>{text}</span>
-                        <Tooltip content={athUnavailableReason}>
-                          <button
-                            type="button"
-                            aria-label="About all-time high"
-                            className="inline-flex size-4 items-center justify-center rounded-xs text-text-faint hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
-                          >
-                            <Info aria-hidden="true" className="size-3" />
-                          </button>
-                        </Tooltip>
-                      </span>
                     ) : (
                       <>
                         <span aria-hidden={hint ? true : undefined}>{text}</span>
@@ -211,7 +198,7 @@ export function ExploreTable({
                         'whitespace-nowrap bg-surface-1 text-sm font-medium',
                         sortKey && sort?.key === sortKey ? 'text-text' : 'text-text-muted',
                         sortKey && sort?.key !== sortKey && '[&_button_svg]:invisible max-sm:[&_button_svg]:absolute',
-                        !sortKey && spec.id !== 'ath' && 'max-lg:hidden',
+                        !sortKey && 'max-lg:hidden',
                         spec.align === 'right' && 'max-sm:px-2 max-sm:[&_button>span]:flex-row-reverse',
                         spec.id === 'coin' && coinHeaderMinWidth,
                         spec.id === 'coin' && stickyCoinCell,

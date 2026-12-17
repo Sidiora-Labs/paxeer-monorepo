@@ -72,8 +72,8 @@ function headerTexts(node: HTMLElement): string[] {
   });
 }
 
-const desktopOrder = ['Coin', 'Last 24h', 'Market cap', 'Change 24h', 'ATH', 'Age', 'Volume 24h', 'Traders 24h', 'Trades 24h', ''];
-const phoneOrder = ['Coin', 'Market cap', 'Δ 24h', 'Last 24h', 'ATH', 'Age', 'Volume 24h', 'Traders 24h', 'Trades 24h', ''];
+const desktopOrder = ['Coin', 'Last 24h', 'Market cap', 'Change 24h', 'Age', 'Volume 24h', 'Traders 24h', 'Trades 24h', ''];
+const phoneOrder = ['Coin', 'Market cap', 'Δ 24h', 'Last 24h', 'Age', 'Volume 24h', 'Traders 24h', 'Trades 24h', ''];
 
 test('phoneTableShowsFiguresBeforeTheGraph', async () => {
   // Below sm: the market cap and the change come straight after the coin; the graph follows them.
@@ -83,7 +83,7 @@ test('phoneTableShowsFiguresBeforeTheGraph', async () => {
   let cells = [...node.querySelectorAll('tbody tr td')];
   expect(cells).toHaveLength(phoneOrder.length);
   expect(cells[1].textContent).toBe('$12.5K');
-  expect(cells[2].textContent).toContain('12.5%');
+  expect(cells[2].textContent).toContain('12.50%');
   expect(cells[3].querySelector('svg, .sl-skeleton')).not.toBeNull();
   await act(async () => { mounted!.root.unmount(); });
   mounted!.host.remove();

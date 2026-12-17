@@ -1,5 +1,4 @@
 'use client';
-import { surfaceSpacing } from '@/app/presentation-tokens';
 
 import { displayCoinText } from '@/utils/coin-text';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -8,7 +7,7 @@ import { Check, Copy, Star } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { MarketReadNotice } from '@/core/market/read-notice';
 import { useSparkline } from '@/core/market/use-sparkline';
-import { AgeChip, ProgressBar, Sparkline } from '@/ui/primitives';
+import { AgeChip, Sparkline } from '@/ui/primitives';
 import type { ChangeWindow, StatValue } from '@/core/market/pool-stats-display';
 import { StatChange, StatDash } from '@/ui/shared/stat-value';
 import { formatCompactUsd, formatCount } from '@/utils/format';
@@ -17,7 +16,6 @@ import type { ExploreRow as ExploreRowData } from './use-explore-rows';
 import { useVisible } from './use-visible';
 import { CoinIdentity } from './coin-identity';
 
-export const athUnavailableReason = 'All-time high is unavailable in this list';
 
 /** The coin column stays put while the other columns scroll sideways under it. */
 export const stickyCoinCell = 'sticky left-0 z-20 bg-surface-1 md:static md:z-auto md:bg-transparent';
@@ -81,25 +79,6 @@ export function GraphCell({ closes, startPrice, change, loading = false, label =
   }
   const direction = change.value === null || change.value === 0 ? 'auto' : change.value > 0 ? 'up' : 'down';
   return <Sparkline data={points} direction={direction} label={label} {...graphSize} />;
-}
-
-export interface AthCellProps {
-  /** Share of the all-time-high market cap the coin is at now, 0-100; null while it is not tracked. */
-  share: number | null;
-  value: number | null;
-}
-
-/** How near the coin is to its all-time high (a short bar) and the figure; a dash when unavailable. */
-export function AthCell({ share, value }: AthCellProps) {
-  if (share === null || value === null) {
-    return <StatDash subject="ATH" reason={athUnavailableReason} align="start" />;
-  }
-  return (
-    <span className="inline-flex items-center gap-2">
-      <ProgressBar value={share} size={4} label="share of all-time-high market cap" width={surfaceSpacing(10)} />
-      <span data-numeric className="text-base font-semibold tabular-nums text-text">{formatCompactUsd(value)}</span>
-    </span>
-  );
 }
 
 function CopyAddress({ address, name }: { address: string; name: string }) {
@@ -195,7 +174,6 @@ export function ExploreRow({ row, columns, density, starred, onToggleStar, perio
       ? <StatDash reason={row.mcapReason ?? 'No market cap yet'} subject="Market cap" />
       : <span data-numeric title={row.circulatingMcapRaw ? `Circulating market cap ${formatCompactUsd(row.circulatingMcapRaw, { raw: true, compact: true })}` : undefined} className="text-base font-semibold tabular-nums text-text">{formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}</span>,
     change: <StatChange change={change} variant="text" size="md" decimals={1} className="font-semibold" />,
-    ath: <AthCell share={null} value={null} />,
     age: <AgeChip iso={row.createdAtMs} className="text-sm text-text-muted" />,
     volume: <PeriodCount value={row.volume24h} subject="Volume" period={period} format={value => formatCompactUsd(value)} />,
     traders: <PeriodCount value={row.traders} subject="Traders" period={period} format={formatCount} />,

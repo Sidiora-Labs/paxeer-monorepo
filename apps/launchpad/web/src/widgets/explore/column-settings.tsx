@@ -6,7 +6,7 @@ import type { ChangeWindow } from '@/core/market/pool-stats-display';
 import type { SortKey } from './sort';
 import { useMediaQuery } from './use-visible';
 
-export type ColumnId = 'coin' | 'graph' | 'mcap' | 'change' | 'ath' | 'age' | 'volume' | 'traders' | 'txns' | 'star';
+export type ColumnId = 'coin' | 'graph' | 'mcap' | 'change' | 'age' | 'volume' | 'traders' | 'txns' | 'star';
 export type OptionalColumn = Exclude<ColumnId, 'coin' | 'mcap' | 'star'>;
 export type ColumnVisibility = Record<OptionalColumn, boolean>;
 export type Density = 'dense' | 'default' | 'comfortable';
@@ -32,7 +32,6 @@ export const columnSpecs: readonly ColumnSpec[] = Object.freeze([
   { id: 'graph', label: 'Last 24h', hint: '24 hour price', align: 'left', width: surfaceSpacing(31), responsive: '' },
   { id: 'mcap', label: 'Market cap', sortKey: 'mcap', align: 'right', width: surfaceSpacing(27.5), responsive: '' },
   { id: 'change', label: 'Change', hint: 'Price change', period: true, align: 'right', width: surfaceSpacing(25), responsive: '' },
-  { id: 'ath', label: 'ATH', hint: 'All-time-high market cap', align: 'left', width: surfaceSpacing(30), responsive: '' },
   { id: 'age', label: 'Age', sortKey: 'age', align: 'right', width: surfaceSpacing(17.5), responsive: '' },
   { id: 'volume', label: 'Volume', hint: 'Volume', period: true, align: 'right', width: surfaceSpacing(25), responsive: '' },
   { id: 'traders', label: 'Traders', hint: 'Unique traders', period: true, align: 'right', width: surfaceSpacing(25), responsive: '' },
@@ -45,7 +44,7 @@ export const tableColumnsWideQuery = '(min-width: 640px)';
 
 /** Below sm the figures come straight after the coin and the 24h graph follows them, so a phone's first screen shows numbers. */
 export const phoneColumnSpecs: readonly ColumnSpec[] = Object.freeze(
-  (['coin', 'mcap', 'change', 'graph', 'ath', 'age', 'volume', 'traders', 'txns', 'star'] as const).map(id => columnSpecs.find(spec => spec.id === id)!),
+  (['coin', 'mcap', 'change', 'graph', 'age', 'volume', 'traders', 'txns', 'star'] as const).map(id => columnSpecs.find(spec => spec.id === id)!),
 );
 
 /** Keep the first two columns stable on phones while hydrating the loading table. */
@@ -74,7 +73,7 @@ export function columnSortKey(spec: ColumnSpec, period: ChangeWindow): SortKey |
   return spec.sortKey;
 }
 
-const optionalColumns: readonly OptionalColumn[] = Object.freeze(['graph', 'change', 'ath', 'age', 'volume', 'traders', 'txns']);
+const optionalColumns: readonly OptionalColumn[] = Object.freeze(['graph', 'change', 'age', 'volume', 'traders', 'txns']);
 
 export interface ExploreSettings {
   columns: ColumnVisibility;
@@ -83,7 +82,7 @@ export interface ExploreSettings {
 }
 
 export const defaultSettings: ExploreSettings = Object.freeze({
-  columns: Object.freeze({ graph: true, change: true, ath: true, age: true, volume: true, traders: true, txns: true }),
+  columns: Object.freeze({ graph: true, change: true, age: true, volume: true, traders: true, txns: true }),
   density: 'default',
   view: 'table',
 });

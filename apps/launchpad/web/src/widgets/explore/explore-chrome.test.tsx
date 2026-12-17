@@ -339,7 +339,6 @@ describe('ExploreTable columns', () => {
     expect(headers.map((th) => th.textContent ?? '')).toEqual(
       expect.arrayContaining([
         expect.stringContaining('Last 24h'),
-        expect.stringContaining('ATH'),
         expect.stringContaining('Trades 24h'),
         expect.stringContaining('Traders 24h'),
       ]),
