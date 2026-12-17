@@ -8,8 +8,8 @@ export const RECOMMENDED_MIN_EDGE = 1000;
 export const MEDIA_RULES = {
   format: 'PNG, JPEG or WebP',
   size: 'Max 6 MB',
-  shape: 'Square (1:1) works best',
-  resolution: `${RECOMMENDED_MIN_EDGE} x ${RECOMMENDED_MIN_EDGE} px or larger works best`,
+  shape: 'Square (1:1)',
+  resolution: `${RECOMMENDED_MIN_EDGE} x ${RECOMMENDED_MIN_EDGE} px or larger`,
   video: 'Video is coming soon',
 } as const;
 

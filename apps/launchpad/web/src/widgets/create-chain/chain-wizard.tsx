@@ -355,12 +355,12 @@ export default function ChainWizard() {
                   : !connected ? 'Connect your wallet on Paxeer to check availability.' : ''}
               </p>
               {availability?.state === 'error' ? <Button disabled={busy} onClick={() => setValidation(value => value + 1)}>Retry name check</Button> : null}
-              <h2 className="text-base font-semibold text-text">Name your token</h2>
+              <h2 className="text-base font-semibold text-text">Name your coin</h2>
               <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,var(--sl-form-field-min-width)),1fr))] gap-4">
                 <FormField
                   id="chain-token-name"
                   label="Coin name"
-                  helper={<>Name must be 1 to {NAME_MAX_BYTES} bytes.</>}
+                  helper={<>1–{NAME_MAX_BYTES} bytes.</>}
                   describedBy={tokenName ? 'chain-token-name-count' : undefined}
                   trailing={<InlineCounter id="chain-token-name-count" count={byteLength(tokenName)} max={NAME_MAX_BYTES} />}
                   inputProps={{ name: 'tokenName', autoComplete: 'off', value: tokenName, maxLength: NAME_MAX_BYTES, disabled: locked, placeholder: 'Name your coin', onChange: event => setTokenName(event.target.value) }}
@@ -368,7 +368,7 @@ export default function ChainWizard() {
                 <FormField
                   id="chain-token-symbol"
                   label="Ticker"
-                  helper={<>Ticker must be 1 to {SYMBOL_MAX_BYTES} bytes.</>}
+                  helper={<>1–{SYMBOL_MAX_BYTES} bytes.</>}
                   describedBy={tokenSymbol ? 'chain-token-symbol-count' : undefined}
                   trailing={<InlineCounter id="chain-token-symbol-count" count={byteLength(tokenSymbol)} max={SYMBOL_MAX_BYTES} />}
                   inputProps={{ name: 'tokenSymbol', autoComplete: 'off', value: tokenSymbol, maxLength: SYMBOL_MAX_BYTES, disabled: locked, autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, placeholder: 'Add a coin ticker (e.g. PAXE)', onChange: event => setTokenSymbol(event.target.value) }}

@@ -195,7 +195,7 @@ export function FeeRightsNote() {
           Creator rewards
           <InfoTip label="About creator rewards" content={FEE_RIGHTS_DETAIL} />
         </p>
-        <p className="text-xs text-text-muted">Earn trading fees from your coin. You can change where they go from the coin page later.</p>
+        <p className="text-xs text-text-muted">A transferable pass is sent to your wallet.</p>
       </div>
     </div>
   );
