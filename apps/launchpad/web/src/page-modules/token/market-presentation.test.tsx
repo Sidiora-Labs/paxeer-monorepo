@@ -112,6 +112,20 @@ describe('schema-bound metric and fill presentation', () => {
     }
     await act(async () => root.unmount()); host.remove();
   });
+  it('distinguishes small fills and never shows a positive execution price as zero', async () => {
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    const rows = [
+      ['37013615', '2196117791048'], ['100000000', '5994480800553'],
+      ['1', '10000000000000'], ['1', '0'],
+    ].map(([usdlAmountRaw, tokenAmountRaw], i) => ({
+      ...trade, usdlAmountRaw, tokenAmountRaw, position: { ...position, logIndex: String(4 - i) },
+    }));
+    await act(async () => root.render(<MarketTradeFeed pool={pool} token={{ ...token, decimals: 6 }} rows={rows} watermark={watermark} contiguous />));
+    expect(Array.from(host.querySelectorAll('tbody td:nth-child(5)'), cell => cell.textContent))
+      .toEqual(['≈0.00001685', '≈0.00001668', '<0.000000000001', '—']);
+    await act(async () => root.unmount());
+  });
   it('renders deduplicated chain order, actual token decimals and execution price with explicit attribution', async () => {
     const second: Trade = { ...trade, eventId: 'event-2', position: { ...position, logIndex: '2' }, side: 'sell' };
     const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
