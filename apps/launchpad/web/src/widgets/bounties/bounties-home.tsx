@@ -100,6 +100,7 @@ export default function BountiesHome({ requestedTab }: { requestedTab: string | 
   const activeList = useBounties(tab === 'mine' ? {} : { state: tab }, { enabled: serviceUp });
   const serviceDown = availability.loadable.state === 'unsupported' || availability.loadable.state === 'error';
   const paidList = useBounties({ state: 'paid' }, { enabled: serviceUp });
+  const reviewingList = useBounties({ state: 'reviewing' }, { enabled: serviceUp });
   const stats = useBountiesStats(serviceUp);
   const sessionOperations = useGatewaySessionOperations();
   const sessionWallet = useSessionWallet();
@@ -107,7 +108,7 @@ export default function BountiesHome({ requestedTab }: { requestedTab: string | 
 
   const items = useMemo(() => (tab === 'mine' ? bountiesContract.mine(activeList.items, address) : activeList.items), [tab, activeList.items, address]);
   const statsOpenCount = stats.state === 'ready' ? stats.data.data.openCount : null;
-  const counts = bountyTabCounts({ statsOpenCount, open: openList, paid: paidList, active: { tab, complete: activeList.complete, count: items.length } });
+  const counts = bountyTabCounts({ statsOpenCount, open: openList, paid: paidList, reviewing: reviewingList, active: { tab, complete: activeList.complete, count: items.length } });
 
   const selectTab = useCallback((next: BountyTab) => {
     if (next === 'mine' && !address) { openModal('Connect wallet to see your bounties'); return; }
@@ -175,7 +176,7 @@ export default function BountiesHome({ requestedTab }: { requestedTab: string | 
         <div data-region="bounty-side-action" className="hidden min-w-0 xl:col-start-2 xl:row-start-1 xl:flex xl:self-end xl:pb-1.5">
           <CreateBountyButton gate={gate} label="Create bounty" className={sideActionClass} />
         </div>
-        <BountiesTabs active={tab} onChange={selectTab} counts={counts} mineLocked={!address} className="min-w-0 xl:col-start-1 xl:row-start-2" />
+        <BountiesTabs active={tab} onChange={selectTab} counts={counts} mineLocked={!address} className="min-w-0 max-sm:[&_[role=tablist]]:justify-between max-sm:[&_[role=tablist]]:gap-1 max-sm:[&_[role=tab]]:px-0 max-sm:[&_[role=tab]]:gap-1 max-sm:[&_[role=tab]]:text-sm xl:col-start-1 xl:row-start-2" />
         <div role="tabpanel" id={panelIds.panel} aria-labelledby={panelIds.tab} tabIndex={0} data-region="bounty-list" className="flex min-w-0 flex-col gap-4 xl:col-start-1 xl:row-start-3">
           {showControls ? <BountiesControls value={controls} onChange={setControls} /> : null}
           {content}

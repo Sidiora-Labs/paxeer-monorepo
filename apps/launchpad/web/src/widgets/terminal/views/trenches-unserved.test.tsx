@@ -112,8 +112,9 @@ describe('trenches board without served graduation data', () => {
       expect(notes[0].querySelector('h2,h3,button,svg')).toBeNull();
       // Only served change windows can be chosen: no 1M or 30M window that can only show a dash.
       const windows = Array.from(container.querySelectorAll('[role="radio"]')).map(radio => radio.textContent);
-      expect(windows).toEqual(['5M', '1H']);
-      for (const option of trenches.trenchTimeframes) expect(trenches.windowChange({ changes: { '5m': { value: 1, reason: null }, '1h': { value: 2, reason: null } } } as never, option.value).value).not.toBeNull();
+      expect(windows).toEqual(['5m', '1h', '6h', '24h']);
+      const changes = { '5m': { value: 1, reason: null }, '1h': { value: 2, reason: null }, '6h': { value: 3, reason: null }, '24h': { value: 4, reason: null } };
+      for (const option of trenches.trenchTimeframes) expect(trenches.windowChange({ changes } as never, option.value).value).not.toBeNull();
     } finally {
       act(() => root.unmount());
       queryClient.clear();

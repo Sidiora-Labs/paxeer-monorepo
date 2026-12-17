@@ -168,10 +168,6 @@ describe('trenches window change', () => {
     expect(trenches.windowChange(served(-2.25, 7.5), '1h')).toEqual({ value: 7.5, reason: null });
   });
   it('never fills a window that is not served, and passes the baseline reason through', () => {
-    const thirty = trenches.windowChange(served(-2.25, 7.5), '30m');
-    expect(thirty.value).toBeNull();
-    expect(thirty.reason).toMatch(/A 30-minute change is not available/);
-    expect(trenches.windowChange(served(-2.25, 7.5), '1m')).toEqual({ value: null, reason: expect.stringMatching(/A 1-minute change is not available/) });
     expect(trenches.windowChange(served(null, null), '5m')).toEqual({ value: null, reason: 'Not enough trades yet for a 5m change' });
     expect(trenches.windowChange(served(null, null), '1h').reason).toBe('Not enough trades yet for a 1h change');
   });
@@ -228,8 +224,8 @@ describe('trenches bucketing', () => {
       expect(text).not.toContain(trenches.graduationEvidence.operation);
       // Only the windows v2 PoolStats serves are offered.
       const radios = Array.from(mounted.container.querySelectorAll('[role="radio"]'));
-      expect(radios.map(radio => radio.textContent)).toEqual(['5M', '1H']);
-      const five = radios.find(radio => radio.textContent === '5M') as HTMLButtonElement;
+      expect(radios.map(radio => radio.textContent)).toEqual(['5m', '1h', '6h', '24h']);
+      const five = radios.find(radio => radio.textContent === '5m') as HTMLButtonElement;
       act(() => five.click());
       expect(items[0].querySelector('[aria-label^="Change not available yet. Not enough trades yet for a 5m change"]')).not.toBeNull();
       expect(BORDER.test(assertControlEdges(mounted.container.innerHTML))).toBe(false);
@@ -263,7 +259,7 @@ describe('track rows', () => {
       [followedA]: { wallet: followedA, displayName: 'hdegroot', avatarUrl: null, shortAddress: '', profile: null, resolution: 'profile' },
     });
     expect(rows[0]).toMatchObject({ wallet: followedA, label: 'hdegroot', hasName: true, href: `/profile/${followedA}` });
-    expect(rows[1]).toMatchObject({ wallet: followedB, label: '0x0707...0707', hasName: false, href: `/profile/${followedB}`, followedAt: null });
+    expect(rows[1]).toMatchObject({ wallet: followedB, label: '0x0707…0707', hasName: false, href: `/profile/${followedB}`, followedAt: null });
   });
   it('reads the following list from the gateway social route with the bearer session', async () => {
     // Signed out, nothing is sent: the route answers a session only.

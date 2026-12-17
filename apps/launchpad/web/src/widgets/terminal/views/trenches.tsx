@@ -16,33 +16,14 @@ import { userFacingMessage } from '@/core/user-facing-error';
 import { StatDash } from '@/ui/shared/stat-value';
 import { formatShare } from '@/core/market/pool-stats-display';
 
-export type TrenchTimeframe = '1m' | '5m' | '30m' | '1h';
+import { railTimeframes, type RailTimeframe } from '../left-rail/timeframe';
 
-/**
- * Change windows offered by the board: only the windows v2 PoolStats serves
- * (5M, 1H). 1M and 30M have no source, so they are not offered rather than
- * shown as a column of dashes.
- */
-export const trenchTimeframes: readonly { value: TrenchTimeframe; label: string }[] = [
-  { value: '5m', label: '5M' },
-  { value: '1h', label: '1H' },
-];
+export type TrenchTimeframe = RailTimeframe;
+export const trenchTimeframes = railTimeframes;
 
 export interface WindowChange { value: number | null; reason: string | null }
 
-const unservedWindow: Record<'1m' | '30m', string> = {
-  '1m': 'A 1-minute change is not available. Choose 5m or 1h.',
-  '30m': 'A 30-minute change is not available. Choose 5m or 1h.',
-};
-
-/**
- * Percent change for the selected window from the row's v2 statistics:
- * 5M and 1H read PoolStats.priceChangeBps5m / priceChangeBps1h, shown only on
- * a complete baseline (otherwise the baseline's reason, such as not enough
- * trading history). 1M and 30M have no v2 source at all.
- */
 export function windowChange(row: Pick<ExploreRow, 'changes'>, timeframe: TrenchTimeframe): WindowChange {
-  if (timeframe === '1m' || timeframe === '30m') return { value: null, reason: unservedWindow[timeframe] };
   const change = row.changes[timeframe];
   return change.value !== null && Number.isFinite(change.value) ? { value: change.value, reason: null } : { value: null, reason: change.reason ?? `No ${timeframe} change yet` };
 }
