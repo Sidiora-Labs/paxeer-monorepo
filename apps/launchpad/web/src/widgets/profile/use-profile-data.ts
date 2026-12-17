@@ -1,5 +1,6 @@
 'use client';
 
+import { publicName } from '@/utils/public-name';
 import { useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAccount } from 'wagmi';
@@ -42,7 +43,7 @@ export function profileCreatedAt(profile: unknown): string | null {
 export function toProfileIdentity(profile: ExtendedProfile): ProfileIdentity {
   return {
     wallet: profile.wallet.toLowerCase(),
-    displayName: profile.displayName?.trim() ? profile.displayName : null,
+    displayName: publicName(profile.displayName),
     bio: profile.bio ?? '',
     avatarAssetId: profile.avatarAssetId,
     bannerAssetId: profile.bannerAssetId,

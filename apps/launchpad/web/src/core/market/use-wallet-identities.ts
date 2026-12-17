@@ -1,4 +1,5 @@
 'use client';
+import { publicName } from '@/utils/public-name';
 import { QueryClient, useQueries } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query-keys';
 import { marketCachePolicy } from '@/core/cache-policy';
@@ -43,7 +44,7 @@ let scheduled = false;
 
 function viewFromBatch(profile: ProfilesBatchResponse['data']['items'][number]): ProfileView {
   const wallet = profile.wallet.toLowerCase();
-  return { wallet, displayName: profile.displayName || null, bio: profile.bio, avatarAssetId: profile.avatarAssetId, bannerAssetId: profile.bannerAssetId, avatarUrl: null, website: profile.website, socials: profile.website ? { website: profile.website } : {}, revision: profile.revision, source: 'v2' };
+  return { wallet, displayName: publicName(profile.displayName), bio: profile.bio, avatarAssetId: profile.avatarAssetId, bannerAssetId: profile.bannerAssetId, avatarUrl: null, website: profile.website, socials: profile.website ? { website: profile.website } : {}, revision: profile.revision, source: 'v2' };
 }
 
 /**
@@ -122,7 +123,7 @@ export function fallbackIdentity(wallet: string, resolution: WalletIdentity['res
 }
 
 export function identityFromProfile(wallet: string, profile: ProfileView | null): WalletIdentity {
-  return { ...fallbackIdentity(wallet, 'profile'), displayName: profile?.displayName ?? null, avatarUrl: profile?.avatarUrl ?? null, profile };
+  return { ...fallbackIdentity(wallet, 'profile'), displayName: publicName(profile?.displayName), avatarUrl: profile?.avatarUrl ?? null, profile };
 }
 
 /** Batched per-wallet identity lookups; every wallet always has a short-address fallback. */

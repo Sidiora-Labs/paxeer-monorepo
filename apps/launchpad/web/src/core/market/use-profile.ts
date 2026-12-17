@@ -1,4 +1,5 @@
 'use client';
+import { publicName } from '@/utils/public-name';
 import { useMarketQuery } from './use-market-query';
 import { type UseQueryResult } from '@tanstack/react-query';
 import { CapabilityUnavailableError, HttpError, type SdkClient } from '@kindle/sdk';
@@ -51,7 +52,7 @@ async function readProfile(wallet: string, client: SdkClient, signal?: AbortSign
     if (response.quality === 'quarantined' || profile.wallet.toLowerCase() !== wallet) throw new Error('Profile identity disagreement or integrity quarantine');
     const socials: Record<string, string> = {};
     for (const [key, value] of Object.entries(profile.socials)) if (typeof value === 'string' && value) socials[key] = value;
-    return { wallet, displayName: profile.displayName || null, bio: profile.bio, avatarAssetId: profile.avatarAssetId, bannerAssetId: profile.bannerAssetId, avatarUrl: null, website: profile.website, socials, revision: profile.revision, source: 'v3' };
+    return { wallet, displayName: publicName(profile.displayName), bio: profile.bio, avatarAssetId: profile.avatarAssetId, bannerAssetId: profile.bannerAssetId, avatarUrl: null, website: profile.website, socials, revision: profile.revision, source: 'v3' };
   } catch (error) {
     if (missing(error)) return null;
     if (!(error instanceof CapabilityUnavailableError)) throw error;
@@ -60,7 +61,7 @@ async function readProfile(wallet: string, client: SdkClient, signal?: AbortSign
     const response = await client.requestV2(`/v2/profiles/${wallet}`, 'ProfileGetResponse', { signal, service: 'media', idempotentRead: true });
     const profile = response.data.profile;
     if (response.quality === 'quarantined' || profile.wallet.toLowerCase() !== wallet) throw new Error('Profile identity disagreement or integrity quarantine');
-    return { wallet, displayName: profile.displayName || null, bio: profile.bio, avatarAssetId: profile.avatarAssetId, bannerAssetId: profile.bannerAssetId, avatarUrl: null, website: profile.website, socials: profile.website ? { website: profile.website } : {}, revision: profile.revision, source: 'v2' };
+    return { wallet, displayName: publicName(profile.displayName), bio: profile.bio, avatarAssetId: profile.avatarAssetId, bannerAssetId: profile.bannerAssetId, avatarUrl: null, website: profile.website, socials: profile.website ? { website: profile.website } : {}, revision: profile.revision, source: 'v2' };
   } catch (error) {
     if (missing(error) || error instanceof CapabilityUnavailableError && error.status === 404) return null;
     throw error;
