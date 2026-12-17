@@ -233,7 +233,7 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
       <div className="-mt-1 flex w-full flex-wrap items-center gap-2 bg-surface-1 px-3 py-1 text-sm tabular-nums lg:hidden">
         <strong>{stats.find(stat => stat.key === 'price')?.value ?? '-'}</strong>
         <span className="text-xs text-text-muted">24h</span>
-        {change.value !== null ? <PercentPill value={change.value} decimals={1} /> : <span title={change.reason ?? undefined}>-</span>}
+        {change.value !== null ? <PercentPill value={change.value} decimals={2} /> : <span title={change.reason ?? undefined}>-</span>}
       </div>
       <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 max-lg:order-last max-lg:bg-surface-1 max-lg:p-3">
         {stats.map(stat => <StripTile key={stat.key} stat={stat} />)}

@@ -31,7 +31,7 @@ function useMinuteClock(): number {
 }
 
 function usdlUnits(raw: bigint): number { return Number(raw) / 1e6; }
-function formatUnits(n: number): string { return formatCompactUsd(BigInt(Math.round(n * 1e6)), { raw: true, compact: true, trimFraction: true }); }
+function formatUnits(n: number): string { return formatCompactUsd(BigInt(Math.round(n * 1e6)), { raw: true, compact: true }); }
 
 /* ------------------------------------------------------------- audit */
 

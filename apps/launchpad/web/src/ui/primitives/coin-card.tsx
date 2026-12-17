@@ -12,7 +12,7 @@ import { Sparkline } from './data';
 import { ProgressLine } from './forms';
 
 /** The explore table, search and home lists show a change with one decimal; a card matches them. */
-const LIST_CHANGE_DECIMALS = 1;
+const LIST_CHANGE_DECIMALS = 2;
 
 export interface CoinCardStat {
   label: string;

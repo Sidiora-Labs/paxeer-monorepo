@@ -173,7 +173,7 @@ export function ExploreRow({ row, columns, density, starred, onToggleStar, perio
     mcap: row.mcap === null
       ? <StatDash reason={row.mcapReason ?? 'No market cap yet'} subject="Market cap" />
       : <span data-numeric title={row.circulatingMcapRaw ? `Circulating market cap ${formatCompactUsd(row.circulatingMcapRaw, { raw: true, compact: true })}` : undefined} className="text-base font-semibold tabular-nums text-text">{formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}</span>,
-    change: <StatChange change={change} variant="text" size="md" decimals={1} className="font-semibold" />,
+    change: <StatChange change={change} variant="text" size="md" decimals={2} className="font-semibold" />,
     age: <AgeChip iso={row.createdAtMs} className="text-sm text-text-muted" />,
     volume: <PeriodCount value={row.volume24h} subject="Volume" period={period} format={value => formatCompactUsd(value)} />,
     traders: <PeriodCount value={row.traders} subject="Traders" period={period} format={formatCount} />,

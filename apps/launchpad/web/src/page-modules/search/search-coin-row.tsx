@@ -38,7 +38,7 @@ export function SearchCoinRow({ id, active, name, symbol, logo, mcapRaw, change2
           {change24h !== null ? (
             <span className="inline-flex items-center gap-1">
               <span className="text-2xs font-medium text-text-faint">24H</span>
-              <PercentPill value={change24h} arrow decimals={1} />
+              <PercentPill value={change24h} arrow decimals={2} />
             </span>
           ) : null}
         </span>

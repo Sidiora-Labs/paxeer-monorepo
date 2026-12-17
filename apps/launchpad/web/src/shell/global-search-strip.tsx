@@ -81,7 +81,7 @@ export function CoinCard({
         </span>
       </span>
       <span className="flex items-center gap-1 text-xs text-text-muted">
-        <PercentPill value={coin.change24h ?? null} variant="text" size="md" decimals={1} className="font-semibold" />
+        <PercentPill value={coin.change24h ?? null} variant="text" size="md" decimals={2} className="font-semibold" />
         <span>24h</span>
       </span>
       <MoneyValue
