@@ -19,6 +19,7 @@ interface WalletModalProps {
   onTabChange: (tab: AccountMenuTab) => void;
   onClose: () => void;
   address: string;
+  usdlBalance?: bigint | null;
   displayName: string | null;
   avatarUrl: string | null;
   connectorName: string | null;
@@ -39,7 +40,7 @@ const tabs: { id: PanelTab; label: string }[] = [
  * Signed-in account surfaces. The account tab is the menu popover under the header avatar
  * (profile, rewards, account rows, Log out); Deposit, Send and Reconnect open in a sheet.
  */
-export default function WalletModal({ open, tab, onTabChange, onClose, address, displayName, avatarUrl, connectorName, connectorIcon, onLogOut, anchorRef }: WalletModalProps) {
+export default function WalletModal({ open, tab, onTabChange, onClose, address, usdlBalance, displayName, avatarUrl, connectorName, connectorIcon, onLogOut, anchorRef }: WalletModalProps) {
   const detached = useRef<HTMLButtonElement | null>(null);
   const name = displayName ?? shortAddress(address, 6, 4);
   const idPrefix = 'account-menu';
@@ -79,7 +80,7 @@ export default function WalletModal({ open, tab, onTabChange, onClose, address, 
         <TabStrip tabs={tabs} active={tab} onChange={onTabChange} label="Account sections" variant="filled" idPrefix={idPrefix} />
 
         <div id={`${idPrefix}-panel-${tab}`} role="tabpanel" aria-labelledby={`${idPrefix}-tab-${tab}`} className="flex flex-col gap-2">
-          {tab === 'receive' ? <FundingPanel /> : null}
+          {tab === 'receive' ? <FundingPanel headerBalance={usdlBalance} /> : null}
           {tab === 'send' ? <TransferPanel /> : null}
           {tab === 'reconnect' ? <ReconnectPanel /> : null}
         </div>

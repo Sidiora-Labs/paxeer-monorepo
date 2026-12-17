@@ -113,7 +113,9 @@ describe('sign-in dialog with the e-mail sign-in offered', () => {
     expect(dialog().querySelector('[data-slot="sign-in-rule"]')).toBeNull();
     expect(dialog().querySelector('[data-slot="sign-in-empty"]')).toBeNull();
     const note = dialog().querySelector<HTMLElement>('[data-slot="sign-in-wallet-note"]')!;
-    expect(note.textContent).toBe('No browser wallet found. Install one or continue with email');
+    expect(dialog().querySelector('[aria-label="Wallets"]')).toBeNull();
+    expect(dialog().textContent).toContain('Already use Paxport?');
+    expect(note.textContent).toBe('No browser wallet detected. Use Paxeer Wallet above.');
     expect(note.className).toContain('text-sm');
     expect(before(dialog().querySelector('form[aria-label="Email sign-in"]')!, note)).toBe(true);
   });

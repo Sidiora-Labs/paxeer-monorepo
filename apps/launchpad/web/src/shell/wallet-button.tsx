@@ -146,6 +146,11 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
         >
           Sign in
         </Button>
+        {menu === 'receive' && address && chainId === 125 ? (
+          <WalletModal open tab="receive" onTabChange={closeAccountMenu} onClose={closeAccountMenu}
+            address={address} displayName={null} avatarUrl={null} connectorName={connector?.name ?? null}
+            connectorIcon={connector?.icon} onLogOut={logOut} />
+        ) : null}
         <SignInModal />
       </div>
     );
@@ -255,6 +260,7 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
         onTabChange={openAccountMenu}
         onClose={closeAccountMenu}
         address={wallet}
+        usdlBalance={balance?.balance}
         displayName={displayName}
         avatarUrl={avatarUrl}
         connectorName={connector?.name ?? null}

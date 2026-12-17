@@ -1,5 +1,5 @@
 'use client';
-import { explorerAddressUrl } from '@/core/explorer';
+import { explorerAddressUrl, explorerTokenUrl } from '@/core/explorer';
 import { surfaceSpacing } from '@/app/presentation-tokens';
 import { Suspense } from 'react';
 import PremiumErrorBoundary from '@/ui/common/error-boundary';
@@ -19,7 +19,7 @@ export default function AboutTab({ poolAddress }: { poolAddress: string }) {
     {/* The creator's coin details (full address, name, onchain name, links, image), moved here from the side column. */}
     {snapshot.isError ? <TabUnavailable title="Coin details" error={snapshot.error} onRetry={() => { void snapshot.refetch(); }} /> : <MetadataViewer descriptionShown={!!data?.metadata} tokenAddress={data?.pool.tokenAddress ?? ''} tradePanel={null} />}
     <dl aria-label="Coin details" className="flex flex-col gap-1 rounded-sm bg-surface-2 px-3 py-2 [&>div]:border-0">
-      <KeyValueRow label="Coin address" loading={loading} value={data ? <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerAddressUrl(data.pool.tokenAddress)} className="text-text" /> : null} />
+      <KeyValueRow label="Coin address" loading={loading} value={data ? <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerTokenUrl(data.pool.tokenAddress)} className="text-text" /> : null} />
       <KeyValueRow label="Pool address" loading={loading} value={data ? <ShortAddress address={data.pool.poolAddress} explorerHref={explorerAddressUrl(data.pool.poolAddress)} className="text-text" /> : null} />
       <KeyValueRow label="Creator" loading={loading} value={data?.creator ? <ShortAddress address={data.creator} explorerHref={explorerAddressUrl(data.creator)} className="text-text" /> : null} />
       <KeyValueRow label="Created" loading={loading} value={data?.createdAt ? <AgeChip iso={data.createdAt} compact={false} className="text-text" /> : null} />

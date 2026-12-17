@@ -1,4 +1,5 @@
 'use client';
+import { GetUsdl } from '@/widgets/funding/get-usdl';
 import { priceUnavailable } from '@/widgets/trading/transaction-controls/quote-refresh';
 
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
@@ -495,6 +496,7 @@ export function TradeQuoteNotices({ priceMoved, staleQuoteCause, error, onRefres
       ) : null}
       {error ? (
         <NoticeBar tone="danger" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={onRefresh}>{error === priceUnavailable ? 'Try again' : 'Refresh'}</Button>}>
+          {plainTradeError(error).startsWith('Not enough') ? <GetUsdl /> : null}
           {error === priceUnavailable || error === actionFailed || error === grantFailed ? error : plainTradeError(error)}
         </NoticeBar>
       ) : null}
@@ -526,9 +528,12 @@ export function ActionButton({ onIntent, state, side, onClick }: ActionButtonPro
   const disabled = state.kind === 'deployment-unavailable' || state.kind === 'enter-amount' || state.kind === 'insufficient' || state.kind === 'quote-pending' || loading;
   if (state.kind === 'insufficient') {
     return (
+      <>
       <button type="button" disabled aria-disabled="true" className="min-h-control-height-md w-full cursor-not-allowed rounded-sm bg-danger-soft px-5 text-base font-bold text-danger">
         {label}
       </button>
+      {state.kind === 'insufficient' && side === 'buy' ? <GetUsdl /> : null}
+    </>
     );
   }
   const variant = state.kind === 'connect' || state.kind === 'sign-in' ? 'inverse' : side === 'sell' ? 'danger' : 'primary';
@@ -773,7 +778,8 @@ export function TradeMainAction({ onIntent, state, side, onClick, size = 'md' }:
   const waiting = state.kind === 'deployment-unavailable' || state.kind === 'enter-amount' || state.kind === 'insufficient';
   const disabled = waiting || state.kind === 'quote-pending' || loading;
   return (
-    <button
+    <>
+      <button
       type="button"
       data-trade-piece="action"
       onPointerDown={onIntent}
@@ -787,6 +793,8 @@ export function TradeMainAction({ onIntent, state, side, onClick, size = 'md' }:
       {loading ? <LoaderCircle aria-hidden="true" className="size-icon-md shrink-0 animate-spin" /> : null}
       <span dir="auto" className="min-w-0 whitespace-normal break-words">{label}</span>
     </button>
+      {state.kind === 'insufficient' && side === 'buy' ? <GetUsdl /> : null}
+    </>
   );
 }
 

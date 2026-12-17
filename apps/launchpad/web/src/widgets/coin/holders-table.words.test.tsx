@@ -103,16 +103,8 @@ function holdersFiguresStayOnOneLine() {
 }
 test(holdersFiguresStayOnOneLine.name, holdersFiguresStayOnOneLine);
 
-function holdersGroupHeadingWrapsBetweenItsTerms() {
-  const heading = renderHolders().querySelector('th[scope="colgroup"]');
-  expect(heading?.getAttribute('colspan')).toBe('3');
-  const terms = heading!.querySelectorAll('.whitespace-nowrap');
-  expect(Array.from(terms, term => term.textContent)).toEqual(['Profit /', 'Avg entry /', 'Bought']);
-  const group = terms[0].parentElement!;
-  expect(group.textContent).toBe('Profit / Avg entry / Bought');
-  expect(group.classList.contains('whitespace-nowrap')).toBe(false);
-  expect(group.childNodes).toHaveLength(5);
-  expect(group.childNodes[1].textContent).toBe(' ');
-  expect(group.childNodes[3].textContent).toBe(' ');
-}
-test(holdersGroupHeadingWrapsBetweenItsTerms.name, holdersGroupHeadingWrapsBetweenItsTerms);
+test('no placeholder profit column without cost basis', () => {
+  const table = renderHolders();
+  expect(table.querySelector('th[scope="colgroup"]')).toBeNull();
+  expect(table.querySelector('td[colspan="3"]')).toBeNull();
+});

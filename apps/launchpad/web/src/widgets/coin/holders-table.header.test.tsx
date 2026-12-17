@@ -63,9 +63,9 @@ function renderHolders() {
 function holdersHeaderIsSentenceCase() {
   const markup = renderHolders();
   const cells = Array.from(markup.querySelectorAll('thead th'));
-  expect(cells).toHaveLength(5);
+  expect(cells).toHaveLength(4);
   expect(cells.map(cell => cell.textContent)).toEqual([
-    'Rank / Holder', 'Held, sorted descending', '% supply, sortable', 'Position', 'Profit / Avg entry / Bought',
+    'Rank / Holder', 'Held, sorted descending', '% supply, sortable', 'Position',
   ]);
   for (const cell of cells) {
     const tokens = (cell.getAttribute('class') ?? '').split(/\s+/);

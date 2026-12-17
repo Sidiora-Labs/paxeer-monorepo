@@ -1,4 +1,5 @@
 'use client';
+import { useWalletAddress } from '@/shell/use-wallet-address';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { normalizeAddress } from '@/core/app-foundation/navigation';
@@ -11,7 +12,6 @@ import { Button, EmptyState, humanError } from '@/ui/primitives';
 import { SearchCoinRow as CoinRow, SearchCoinWaiting } from './search-coin-row';
 import { marketCapRaw, statsChanges } from '@/core/market/pool-stats-display';
 
-const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const MAX_QUERY = 80;
 
 interface Item { id: string; run: () => void; disabled?: boolean }
@@ -47,7 +47,7 @@ export function SearchView({ initialQuery }: { initialQuery: string }) {
 
   const trimmed = query.trim();
   const showIdle = trimmed.length < 2;
-  const addressQuery = ADDRESS.test(trimmed) ? trimmed.toLowerCase() : null;
+  const addressQuery = useWalletAddress(trimmed, coins);
 
   const change = useCallback((value: string) => {
     const next = value.slice(0, MAX_QUERY);

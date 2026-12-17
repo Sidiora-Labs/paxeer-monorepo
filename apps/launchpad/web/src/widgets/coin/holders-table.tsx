@@ -2,8 +2,8 @@
 import './coin-market.css';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CircleHelp, SearchX, Users } from 'lucide-react';
-import { Avatar, CountPill, EmptyState, ErrorState, LoadMore, NoticeBar, Skeleton, SortHeader, Tooltip, UnavailableState, type SortDirection } from '@/ui/primitives';
+import { SearchX, Users } from 'lucide-react';
+import { Avatar, CountPill, EmptyState, ErrorState, LoadMore, NoticeBar, Skeleton, SortHeader, UnavailableState, type SortDirection } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { PoolStats } from '@/core/market/pool-resolver';
 import { useHolders, type HoldersPage } from '@/core/market/use-holders';
@@ -25,9 +25,6 @@ export interface HolderRow {
 
 type SortKey = 'held' | 'supply';
 const defaultSort: { key: SortKey; direction: SortDirection } = { key: 'held', direction: 'desc' };
-const pnlOperation = 'Coming soon';
-const pnlReason = 'Profit, average entry and amount bought for each holder are coming soon.';
-
 export const HolderStatsContext = createContext<PoolStats | null>(null);
 
 export function holderValuationPrice(stats: PoolStats | null, livePrice: number | null): number | null {
@@ -195,7 +192,7 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
   return <div className="flex flex-col gap-3">
     {/* The count is on the Holders tab; the heading stays for assistive technology. */}
     <h3 className="sr-only">Holders {count !== null ? <CountPill count={count} label="holders" /> : null}</h3>
-    <HoldersFilters value={search} onChange={setSearch} pnlReason={pnlReason} chips={<>
+    <HoldersFilters value={search} onChange={setSearch} chips={<>
       {top10 ? <ShareChip label="Top 10" spoken="Top 10 holders hold" share={top10} /> : null}
       {devShare ? <ShareChip label="Creator" spoken="Creator holds" share={devShare} /> : null}
     </>} />
@@ -210,18 +207,10 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
             <SortHeader label="Held" align="right" className="text-text-muted whitespace-nowrap" sort={sort.key === 'held' ? sort.direction : null} onSort={() => cycle('held')} />
             <SortHeader label="% supply" align="right" className="text-text-muted whitespace-nowrap" sort={sort.key === 'supply' ? sort.direction : null} onSort={() => cycle('supply')} />
             <SortHeader label="Position" align="right" className="text-text-muted whitespace-nowrap" />
-            <th scope="colgroup" colSpan={3} className="h-table-header-height bg-canvas px-3 text-right text-sm font-normal text-text-muted">
-              <span className="inline-flex items-center justify-end gap-1">
-                <span><span className="whitespace-nowrap">Profit /</span>{' '}<span className="whitespace-nowrap">Avg entry /</span>{' '}<span className="whitespace-nowrap">Bought</span></span>
-                <Tooltip content={pnlReason}>
-                  <button type="button" aria-label="About profit, average entry and bought" className="inline-flex size-5 items-center justify-center rounded-xs text-text-faint transition-colors hover:text-text"><CircleHelp aria-hidden="true" className="size-icon-md" /></button>
-                </Tooltip>
-              </span>
-            </th>
           </tr>
         </thead>
         <tbody>
-          {visible.length === 0 ? <EmptyState variant="table" colSpan={7} icon={search.query ? SearchX : Users} title={search.query ? 'No holders match' : 'No holders yet'} body={search.query ? `Nothing matched "${search.query}".` : 'Holders appear here after the first buy.'} announce={Boolean(search.query)} className="p-3" /> : null}
+          {visible.length === 0 ? <EmptyState variant="table" colSpan={4} icon={search.query ? SearchX : Users} title={search.query ? 'No holders match' : 'No holders yet'} body={search.query ? `Nothing matched "${search.query}".` : 'Holders appear here after the first buy.'} announce={Boolean(search.query)} className="p-3" /> : null}
           {visible.map(row => {
             const identity = identities.identities[row.wallet];
             const name = identity?.displayName ?? shortAddress(row.wallet);
@@ -246,7 +235,6 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
               <td data-numeric className="whitespace-nowrap text-right font-semibold tabular-nums text-text">{decimals === null ? <span className="text-text-faint">—</span> : formatTokenAmount(row.balanceRaw, decimals)}</td>
               <td data-numeric className="whitespace-nowrap text-right tabular-nums text-text-muted">{row.supplyPercent === null ? <span className="text-text-faint">—</span> : <span className="coin-holder-share"><span>{formatPercent(row.supplyPercent, { sign: 'negative' })}</span><span aria-hidden="true" className="coin-holder-share-track"><span className="coin-holder-share-fill block" style={{ width: `${Math.min(100, Math.max(0, row.supplyPercent))}%` }} /></span></span>}</td>
               <td data-numeric className="whitespace-nowrap text-right tabular-nums text-text">{row.positionUsdlRaw === null ? <span className="text-text-faint">—</span> : formatCompactUsd(row.positionUsdlRaw, { raw: true, compact: true })}</td>
-              <td colSpan={3} className="text-right text-xs text-text-faint" title={pnlOperation}>—</td>
             </tr>;
           })}
         </tbody>
