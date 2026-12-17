@@ -1,9 +1,20 @@
 'use client';
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { getImageProps } from 'next/image';
 import { cn } from '@/lib/utils';
 
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'profile';
+
+const avatarPixels: Record<AvatarSize, number> = {
+  xs: 20, sm: 24, md: 32, lg: 40, xl: 48, '2xl': 64, profile: 84,
+};
+
+export function avatarImage(src: string, width: number) {
+  if (!/\/logo\/0x[0-9a-f]{40}\.png(?:\?|$)/i.test(src)) return { src };
+  const { props } = getImageProps({ src, alt: '', width, height: width });
+  return { src: props.src, srcSet: props.srcSet, loading: props.loading, decoding: props.decoding };
+}
 
 const avatarSizeClass: Record<AvatarSize, string> = {
   xs: 'size-avatar-xs text-2xs',
@@ -88,10 +99,10 @@ export function Avatar({
         <span aria-hidden="true" className={cn('sl-skeleton size-full', radius)} />
       ) : showImage ? (
         <img
-          src={src as string}
+          {...avatarImage(src as string, avatarPixels[size])}
           alt={decorative ? '' : name}
-          width={1}
-          height={1}
+          width={avatarPixels[size]}
+          height={avatarPixels[size]}
           onError={() => setFailed(true)}
           className={cn('size-full object-cover', radius)}
         />

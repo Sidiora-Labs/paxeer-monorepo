@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { avatarImage } from '@/ui/primitives/avatar';
 import { cn } from '@/lib/utils';
 import { metadataApiUrl } from '@/core/sdk-config';
 
@@ -39,7 +40,7 @@ export default function TokenLogo({ tokenAddress, symbol, size, className = '' }
 
   return (
     <img
-      src={src}
+      {...avatarImage(src, size ?? 32)}
       alt={symbol || ''}
       width={size}
       height={size}
