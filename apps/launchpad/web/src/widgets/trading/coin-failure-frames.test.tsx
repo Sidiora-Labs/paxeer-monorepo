@@ -46,7 +46,7 @@ const server = createServer((request, response) => {
   response.end(JSON.stringify(detail && detailStatus === 404 ? { ...outage, code: 'NOT_FOUND' } : outage));
 });
 const origin = await new Promise<string>(resolve => server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
-for (const name of ['DATA_API_URL', 'GATEWAY_URL', 'USER_API_URL', 'METADATA_API_URL', 'PNL_API_URL', 'SOCIAL_API_URL', 'RPC_URL']) process.env[`NEXT_PUBLIC_${name}`] = origin;
+for (const name of ['DATA_API_URL', 'STATS_API_URL', 'GATEWAY_URL', 'USER_API_URL', 'METADATA_API_URL', 'PNL_API_URL', 'SOCIAL_API_URL', 'RPC_URL']) process.env[`NEXT_PUBLIC_${name}`] = origin;
 process.env.NEXT_PUBLIC_STREAM_ORIGIN = 'ws://127.0.0.1:1';
 
 const { createRoot } = await import('react-dom/client');
@@ -121,9 +121,12 @@ describe('coin page when the snapshot fails', () => {
     const headerNotice = header.querySelector('[data-state="unavailable"]') as HTMLElement;
     expect(headerNotice?.textContent).toContain('This coin is not available yet');
     expect(headerNotice.className).toContain('flex-wrap'); // wraps to two lines at 390 instead of truncating
-    await waitFor(() => container.querySelector('[data-tab-unavailable="Holders"]') !== null);
-    const holdersFrame = container.querySelector('[data-tab-unavailable="Holders"]') as HTMLElement;
-    expect(holdersFrame.textContent).toContain('Holders are not available yet');
+    // Holders has its own stats read and can render independently of the pool snapshot.
+    const details = container.querySelector('section[aria-label="Coin details"]')!;
+    await waitFor(() => Array.from(details.querySelectorAll('[role="status"]')).some(
+      notice => notice.textContent?.includes('Holders are not available yet'),
+    ));
+    expect(seen.some(url => url.startsWith(`/v1/pools/${pool}/holders?`))).toBe(true);
     expect(container.querySelector('section[aria-label="Coin details"]')?.textContent).not.toMatch(/unavailable right now|Failed to fetch/i);
     for (const card of ['pool-info-title', 'creator-card-title', 'description-card-title']) {
       const section = rail.querySelector(`section[aria-labelledby="${card}"]`) as HTMLElement;
@@ -140,7 +143,12 @@ describe('coin page when the snapshot fails', () => {
     // Cards carry one low-contrast hairline edge; otherwise separation is by surface contrast only, no strokes.
     for (const node of Array.from(page.querySelectorAll('section, header, aside, [data-tab-unavailable], [data-state]'))) expect(node.className.replace(/(^|\s)border border-surface-3(?=\s|$)/, '$1')).not.toMatch(BORDER);
 
-    expect(Array.from(rail.querySelectorAll('[data-split-frame]')).map(frame => frame.getAttribute('data-split-frame'))).toEqual(['buy vol']);
+    // With neither total available the panel shows both placeholders, never a fabricated split.
+    expect(rail.querySelector('[data-split-frame]')).toBeNull();
+    const volumeLabels = Array.from(rail.querySelectorAll('dt')).filter(label => /^(Buy|Sell) vol$/.test(label.textContent ?? ''));
+    expect(volumeLabels.map(label => [label.textContent, label.nextElementSibling?.textContent])).toEqual([
+      ['Buy vol', '—'], ['Sell vol', '—'],
+    ]);
 
     // The frames mount snapshot observers; that must not turn into a refetch loop of the IF_POOL_DETAIL snapshot read.
     const snapshotReads = () => seen.filter(url => url === `/v2/pools/${pool}`).length;
