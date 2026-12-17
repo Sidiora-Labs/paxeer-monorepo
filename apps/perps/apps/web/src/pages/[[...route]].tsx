@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import type { GetServerSidePropsContext } from "next";
 import Head from "next/head";
 import { PageMetadata } from "../PageMetadata";
+import NotFound from "./404";
 const useClientLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -55,13 +56,21 @@ const workspaceRoutes = new Set([
   "/portfolio/setting",
 ]);
 
-export function getServerSideProps({ resolvedUrl }: GetServerSidePropsContext) {
+export function getServerSideProps({
+  resolvedUrl,
+  res,
+}: GetServerSidePropsContext) {
   const path = resolvedUrl.split("?")[0].replace(/\/$/, "") || "/";
-  if (!workspaceRoutes.has(path)) return { notFound: true };
-  return { props: {} };
+  if (workspaceRoutes.has(path)) return { props: {} };
+
+  // The standalone build lacks chunks for the framework's _not-found route.
+  res.statusCode = 404;
+  if (path.startsWith("/assets/static/")) res.end();
+  return { props: { missing: true } };
 }
 
-export default function Page() {
+export default function Page({ missing }: { missing?: boolean }) {
+  if (missing) return <NotFound />;
   return (
     <>
       <Head>
