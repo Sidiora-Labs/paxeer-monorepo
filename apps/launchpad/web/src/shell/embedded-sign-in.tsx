@@ -218,7 +218,7 @@ export default function EmbeddedSignIn({ disabled = false }: EmbeddedSignInProps
 
   return (
     <section aria-label="Email or social sign-in" className="flex flex-col gap-2">
-      <h3 className="text-lg font-semibold text-text">Paxeer Wallet</h3>
+      <h3 className="text-lg font-semibold text-text">Sign in with Paxport</h3>
       <p className="text-sm text-text-muted">Sign in with email or a social account. No extension needed.</p>
       <p className="text-sm text-text-muted">Already use Paxport? Sign in with the same account to open your wallet.</p>
       <div className="flex flex-col gap-2" role="group" aria-label="Social sign-in">

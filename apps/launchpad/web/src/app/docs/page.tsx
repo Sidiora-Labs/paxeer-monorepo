@@ -30,7 +30,7 @@ export default function DocsIndexPage() {
         <section>
           <h2 className="mb-2 text-base font-semibold text-text">Start in three steps</h2>
           <ol className="list-decimal space-y-2 pl-5">
-            <li>Choose Sign in. Use Paxeer Wallet with your email or connect a browser wallet.</li>
+            <li>Sign in with Paxport using your email or connect a browser wallet.</li>
             <li>Open Deposit to copy your address or scan the code. Send USDL for trading and PAX for network fees on Paxeer.</li>
             <li>Open a coin, choose Buy and enter a USDL amount. Check the price and fees before you confirm. To launch your own coin, choose Create instead.</li>
           </ol>

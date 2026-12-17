@@ -25,7 +25,7 @@ import { embeddedWalletConfigured } from '@/core/wagmi-config';
 import { createSingleMount } from './single-mount';
 import { NoWalletCard, SIGN_IN_FRAME_CLASS, SignInHeader, SignInRule } from './sign-in-layout';
 
-export const NO_BROWSER_WALLET_NOTE = 'No browser wallet detected. Use Paxeer Wallet above.';
+export const NO_BROWSER_WALLET_NOTE = 'No browser wallet detected. Use Paxport above.';
 export const NO_BROWSER_WALLET_NOTE_WALLET_ONLY = 'No browser wallet found. Install one to sign in';
 
 /** The no-wallet note only points at the embedded wallet when this deployment offers it. */
@@ -304,10 +304,10 @@ function SignInDialog() {
       trailing={<Button variant="ghost" size="sm" disabled={busy} onClick={() => { void changeWallet(); }}>Change</Button>} />
   ) : null;
 
-  const title = step === 'connect' && embeddedOffered ? 'Sign in' : connectOnly && step !== 'network' ? 'Connect wallet' : embedded ? 'Sign in with Paxeer' : step === 'sign' ? 'Sign in with your wallet' : step === 'network' ? 'Switch network' : 'Sign in';
+  const title = step === 'connect' && embeddedOffered ? 'Sign in' : connectOnly && step !== 'network' ? 'Connect wallet' : embedded ? 'Sign in with Paxport' : step === 'sign' ? 'Sign in with your wallet' : step === 'network' ? 'Switch network' : 'Sign in';
   const subtitle = step === 'connect' && embeddedOffered
-    ? (choices.length ? 'Use Paxeer Wallet or connect another wallet.' : 'Open your Paxeer Wallet or create one.')
-    : connectOnly && step !== 'network' ? 'Choose a wallet to connect.' : embedded ? 'Paxeer signs a free login message for you.' : step === 'connect' ? 'Connect a wallet to sign in' : step === 'network' ? 'Your wallet is on another network' : 'Sign one free message to log in. It is not a transaction';
+    ? (choices.length ? 'Sign in with Paxport or connect another wallet.' : 'Sign in with Paxport or create an account.')
+    : connectOnly && step !== 'network' ? 'Choose a wallet to connect.' : embedded ? 'Paxport signs a free login message for you.' : step === 'connect' ? 'Connect a wallet to sign in' : step === 'network' ? 'Your wallet is on another network' : 'Sign one free message to log in. It is not a transaction';
   // Nothing to press: no e-mail sign-in, and every wallet probe came back empty (no scan option either).
   const nothingToPress = step === 'connect' && !embeddedOffered && choices.length === 0;
   const walletNotReady = step === 'sign' && !runtime.wallet && Boolean(runtime.unavailableReason);
