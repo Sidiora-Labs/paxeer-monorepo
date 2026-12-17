@@ -497,7 +497,7 @@ func (a *App) Close() {
 	}
 }
 
-func runRollups(ctx context.Context, ticks <-chan time.Time, logger *slog.Logger, pass func(context.Context) error) error {
+func runRollups(ctx context.Context, ticks <-chan time.Time, logger *slog.Logger, pass func(context.Context) (int, error)) error {
 	const maxConsecutiveTimeouts = 3
 	var consecutive, total int
 	for {
@@ -507,7 +507,7 @@ func runRollups(ctx context.Context, ticks <-chan time.Time, logger *slog.Logger
 		case <-ticks:
 		}
 		bounded, stop := context.WithTimeout(ctx, 10*time.Second)
-		err := pass(bounded)
+		completed, err := pass(bounded)
 		stop()
 		if ctx.Err() != nil {
 			return nil
@@ -520,10 +520,14 @@ func runRollups(ctx context.Context, ticks <-chan time.Time, logger *slog.Logger
 		if !errors.Is(err, context.DeadlineExceeded) && !(errors.As(err, &pg) && pg.Code == "57014") {
 			return err
 		}
-		// Failed transactions leave the work pending for the next scheduled pass.
-		consecutive++
+		// Each rollup commits independently. Only count deadlines with no progress.
+		if completed > 0 {
+			consecutive = 0
+		} else {
+			consecutive++
+		}
 		total++
-		logger.Warn("chart rollup timed out", slog.Any("err", err), slog.Int("consecutive", consecutive), slog.Int("total", total))
+		logger.Warn("chart rollup timed out", slog.Any("err", err), slog.Int("completed", completed), slog.Int("consecutive", consecutive), slog.Int("total", total))
 		if consecutive >= maxConsecutiveTimeouts {
 			return err
 		}
@@ -609,9 +613,8 @@ func Run(parent context.Context) error {
 			defer release()
 			ticker := time.NewTicker(time.Duration(app.features.RollupIntervalMillis) * time.Millisecond)
 			defer ticker.Stop()
-			if err := runRollups(ctx, ticker.C, logger, func(ctx context.Context) error {
-				_, err := engine.RecomputeRollups(ctx, app.exact, app.features.RollupBatch)
-				return err
+			if err := runRollups(ctx, ticker.C, logger, func(ctx context.Context) (int, error) {
+				return engine.RecomputeRollups(ctx, app.exact, app.features.RollupBatch)
 			}); err != nil {
 				logger.Error("chart rollup failed", slog.Any("err", err))
 				failRuntime()

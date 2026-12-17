@@ -35,7 +35,7 @@ func TestRollupTimeoutStreak(t *testing.T) {
 			}
 			var log bytes.Buffer
 			calls := 0
-			err := runRollups(ctx, ticks, slog.New(slog.NewTextHandler(&log, nil)), func(pass context.Context) error {
+			err := runRollups(ctx, ticks, slog.New(slog.NewTextHandler(&log, nil)), func(pass context.Context) (int, error) {
 				if _, ok := pass.Deadline(); !ok {
 					t.Fatal("missing deadline")
 				}
@@ -43,11 +43,31 @@ func TestRollupTimeoutStreak(t *testing.T) {
 				if calls == len(tt.passes) && tt.want == nil {
 					cancel()
 				}
-				return tt.passes[calls-1]
+				return 0, tt.passes[calls-1]
 			})
 			if calls != len(tt.passes) || !errors.Is(err, tt.want) || strings.Count(log.String(), "chart rollup timed out") != tt.warnings {
 				t.Fatalf("calls=%d err=%v log=%s", calls, err, log.String())
 			}
 		})
+	}
+}
+
+func TestRollupPartialCommitResetsTimeoutStreak(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	ticks := make(chan time.Time, 6)
+	for range cap(ticks) {
+		ticks <- time.Now()
+	}
+	calls := 0
+	err := runRollups(ctx, ticks, slog.Default(), func(context.Context) (int, error) {
+		calls++
+		if calls == 3 {
+			return 1, context.DeadlineExceeded
+		}
+		return 0, context.DeadlineExceeded
+	})
+	if calls != 6 || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("calls=%d err=%v", calls, err)
 	}
 }
