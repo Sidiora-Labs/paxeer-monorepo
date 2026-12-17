@@ -7,7 +7,7 @@ import { CHART_UDF_ROUTES } from './udf-datafeed';
 
 const pool = '0x' + 'ab'.repeat(20);
 
-function boot(saved = {}, staged = false, atomic = false) {
+function boot(saved = {}, staged = false, atomic = false, phone = false) {
   let placed = () => {};
   const frame = {};
   const staging = { querySelector: () => frame, remove: vi.fn() };
@@ -30,7 +30,7 @@ function boot(saved = {}, staged = false, atomic = false) {
       createElement: (tag: string) => tag === 'div' ? staging : { remove() {} },
       body: { appendChild: vi.fn() },
     },
-    window: { TradingView: { widget } },
+    window: { TradingView: phone ? undefined : { widget }, matchMedia: () => ({ matches: phone }) },
     location: { origin: 'https://localhost' },
     localStorage: { getItem: () => JSON.stringify(saved) },
     Response, setTimeout, AbortController,
@@ -44,6 +44,13 @@ function boot(saved = {}, staged = false, atomic = false) {
   runInNewContext(code, environment);
   return { widget, canvas, ready, frame, staging, moveBefore, opening: canvas.opening!, place() { staged = false; placed(); } };
 }
+
+it('keeps the phone replay queue without injecting the library before hydration', () => {
+  const { widget, opening } = boot({}, false, false, true);
+  expect(widget).not.toHaveBeenCalled();
+  expect(opening.interval).toBe('5');
+  opening.cancel();
+});
 
 it('starts while staged and moves the same frame once when the browser preserves navigation', () => {
   const { widget, place, frame, staging, moveBefore } = boot({}, true, true);

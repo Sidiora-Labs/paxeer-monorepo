@@ -43,6 +43,7 @@ import { Operations, browserStreamTransportV2 } from '@kindle/sdk';
 import { resolvePoolIdentity } from '@/core/market/pool-resolver';
 import { browserMarketClient, useMarketClient } from '@/core/market/client';
 import { openingScript, startChart, watchChartOpening, type ChartCanvas, type ChartSeed } from './chart-opening';
+import { RULES_AGREED_EVENT } from '@/ui/shared/platform-rules-modal';
 import { chartLibraryPath, chartEntry } from './chart-scripts';
 import { chartModeFeed } from './chart-mode-feed';
 import {
@@ -768,8 +769,13 @@ export default function TvChart({
       currentScript = script;
       document.head.appendChild(script);
     }
-    tryLoad();
+    if (document.querySelector('dialog[aria-labelledby="platform-rules-title"][open]')) {
+      window.addEventListener(RULES_AGREED_EVENT, tryLoad, { once: true });
+    } else {
+      tryLoad();
+    }
     return () => {
+      window.removeEventListener(RULES_AGREED_EVENT, tryLoad);
       active = false;
       if (retryTimer !== undefined) clearTimeout(retryTimer);
       if (currentScript) {
