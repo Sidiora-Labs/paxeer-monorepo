@@ -105,7 +105,7 @@ function PositionRow({ position, identity, poolAddress, mode, owner }: { positio
   const reference = mark?.source.sourceReference;
   const pool = poolAddress ?? (reference?.startsWith('pool:') ? reference.slice(5) : null);
   const price = mark && decimals !== null && position.pricingQuality === 'priced' && BigInt(mark.denominator) > 0n
-    ? formatPriceFromDecimalString(formatUnitsExact(BigInt(mark.numerator) * 10n ** 18n / BigInt(mark.denominator), 18), 4) : null;
+    ? formatPriceFromDecimalString(formatUnitsExact(BigInt(mark.numerator) * 10n ** 18n / BigInt(mark.denominator), 18)) : null;
   const valueRaw = positionValueRaw(position);
   const result = mode === 'open' ? position.unrealizedPnlRaw : position.realizedPnlRaw;
   const resultRaw = result === null ? null : BigInt(result);
