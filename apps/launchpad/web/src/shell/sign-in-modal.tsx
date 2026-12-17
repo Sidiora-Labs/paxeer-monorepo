@@ -25,7 +25,7 @@ import { embeddedWalletConfigured } from '@/core/wagmi-config';
 import { createSingleMount } from './single-mount';
 import { NoWalletCard, SIGN_IN_FRAME_CLASS, SignInHeader, SignInRule } from './sign-in-layout';
 
-export const NO_BROWSER_WALLET_NOTE = 'No browser wallet found. Install one or continue with email';
+export const NO_BROWSER_WALLET_NOTE = 'No browser wallet detected. Use Paxeer Wallet above.';
 export const NO_BROWSER_WALLET_NOTE_WALLET_ONLY = 'No browser wallet found. Install one to sign in';
 
 /** The no-wallet note only points at the embedded wallet when this deployment offers it. */
@@ -304,8 +304,10 @@ function SignInDialog() {
       trailing={<Button variant="ghost" size="sm" disabled={busy} onClick={() => { void changeWallet(); }}>Change</Button>} />
   ) : null;
 
-  const title = connectOnly && step !== 'network' ? 'Connect wallet' : embedded ? 'Sign in with Paxeer' : step === 'sign' ? 'Sign in with your wallet' : step === 'network' ? 'Switch network' : 'Sign in';
-  const subtitle = connectOnly && step !== 'network' ? 'No sign-in message needed.' : embedded ? 'Paxeer signs a free login message for you.' : step === 'connect' ? (embeddedWalletConfigured ? 'Connect a wallet or continue with email' : 'Connect a wallet to sign in') : step === 'network' ? 'Your wallet is on another network' : 'Sign one free message to log in. It is not a transaction';
+  const title = step === 'connect' && embeddedOffered ? 'Sign in' : connectOnly && step !== 'network' ? 'Connect wallet' : embedded ? 'Sign in with Paxeer' : step === 'sign' ? 'Sign in with your wallet' : step === 'network' ? 'Switch network' : 'Sign in';
+  const subtitle = step === 'connect' && embeddedOffered
+    ? (choices.length ? 'Use Paxeer Wallet or connect another wallet.' : 'Open your Paxeer Wallet or create one.')
+    : connectOnly && step !== 'network' ? 'Choose a wallet to connect.' : embedded ? 'Paxeer signs a free login message for you.' : step === 'connect' ? 'Connect a wallet to sign in' : step === 'network' ? 'Your wallet is on another network' : 'Sign one free message to log in. It is not a transaction';
   // Nothing to press: no e-mail sign-in, and every wallet probe came back empty (no scan option either).
   const nothingToPress = step === 'connect' && !embeddedOffered && choices.length === 0;
   const walletNotReady = step === 'sign' && !runtime.wallet && Boolean(runtime.unavailableReason);
@@ -330,7 +332,7 @@ function SignInDialog() {
             <EmbeddedSignIn disabled={busy} />
             {embeddedOffered && choices.length > 0 ? <SignInRule>or connect a wallet</SignInRule> : null}
             {!connectOnly && choices.length > 0 ? <p className="text-center text-xs text-text-muted">Choose a wallet to sign one free login message. No transaction.</p> : null}
-            <div className="flex flex-col gap-2" role="list" aria-label="Wallets">
+            {choices.length > 0 ? <div className="flex flex-col gap-2" role="list" aria-label="Wallets">
               {primary.map(({ connector, badge }) => (
                 <div role="listitem" key={connector.uid}>
                   <SignInWalletRow name={displayName(connector)} icon={connector.icon} badge={badge} busy={pending === connector.uid} disabled={probing(connector) || (busy && pending !== connector.uid)}
@@ -350,14 +352,11 @@ function SignInDialog() {
                   </div>
                 </>
               ) : null}
-            </div>
+            </div> : null}
             {nothingToPress ? (
               <NoWalletCard />
             ) : (
-              <>
-                {noBrowserWallet ? <p role="note" data-slot="sign-in-wallet-note" className="text-sm text-text-muted">{noBrowserWalletNote(embeddedOffered)}</p> : null}
-                {choices.length === 0 && !noBrowserWallet ? <p role="status" className="text-sm text-text-muted">{embeddedWalletConfigured ? 'No browser wallet found. Continue with email above' : "No wallet found in this browser. Install one or open this page in your wallet's browser"}</p> : null}
-              </>
+              (noBrowserWallet || !choices.length) && <p role="note" data-slot="sign-in-wallet-note" className="text-sm text-text-muted">{noBrowserWalletNote(embeddedOffered)}</p>
             )}
             {!embeddedOffered && !walletConnectConfigured ? <p data-slot="sign-in-mobile-note" className="text-center text-xs text-text-faint">Mobile wallets are not supported yet. Use a browser wallet</p> : null}
           </>
