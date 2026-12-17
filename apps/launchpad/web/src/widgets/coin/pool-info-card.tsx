@@ -1,5 +1,5 @@
 'use client';
-import { explorerAddressUrl } from '@/core/explorer';
+import { explorerAddressUrl, explorerTokenUrl } from '@/core/explorer';
 import type { ReactNode } from 'react';
 import { AgeChip, KeyValueRow, ShortAddress, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
@@ -59,7 +59,7 @@ export default function PoolInfoCard({ poolAddress, liveStats, children }: { poo
         {stats ? <KeyValueRow className={rowClass} label="Circulating market cap" value={circulatingRow(stats)} /> : null}
         {stats?.indicativeTvlUsdlRaw ? <KeyValueRow className={rowClass} label="Total value locked" value={formatCompactUsd(stats.indicativeTvlUsdlRaw, { raw: true, compact: true })} /> : null}
         <KeyValueRow className={rowClass} label="Pool" loading={loading} value={data ? <ShortAddress address={data.pool.poolAddress} explorerHref={explorerAddressUrl(data.pool.poolAddress)} className="text-text" /> : null} />
-        <KeyValueRow className={rowClass} label="Coin" loading={loading} value={data ? <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerAddressUrl(data.pool.tokenAddress)} className="text-text" /> : null} />
+        <KeyValueRow className={rowClass} label="Coin" loading={loading} value={data ? <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerTokenUrl(data.pool.tokenAddress)} className="text-text" /> : null} />
         {data?.createdAt || loading ? <KeyValueRow className={rowClass} label="Created" loading={loading} value={data?.createdAt ? <AgeChip iso={data.createdAt} compact={false} className="text-text" /> : null} /> : null}
       </dl>
       {children}
