@@ -99,7 +99,7 @@ export function FilterPanel({ id, filters, onChange, loadedCount, matchCount, on
         ))}
       </div>
       <div className="flex items-center justify-end">
-        <Button variant="secondary" size="sm" disabled={active === 0} onClick={() => { setText(textOf(emptyFilters)); onChange({ ...emptyFilters }); }}>Clear all</Button>
+        <Button variant="secondary" size="sm" disabled={Object.values(text).every(value => value === '')} onClick={() => { setText(textOf(emptyFilters)); onChange({ ...emptyFilters }); }}>Clear all</Button>
       </div>
     </section>
   );
