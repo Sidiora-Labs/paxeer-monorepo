@@ -189,6 +189,10 @@ async function r017FiltersKeepInvalidTextAndSayWhatIsWrong() {
   expect(error('minHolders')).toBeNull();
   setInput(input('minMcap'), '1,250.5');
   expect(seen.at(-1)?.minMcap).toBe(1250.5);
+  setInput(input('maxMcap'), '100');
+  expect(error('maxMcap')?.textContent).toMatch(/minimum market cap/i);
+  setInput(input('maxMcap'), '1250.5');
+  expect(error('maxMcap')).toBeNull();
   expect(error('minMcap')).toBeNull();
   expect(error('minHolders')?.textContent ?? '').toBe('');
   setInput(input('minHolders'), '12.5');
