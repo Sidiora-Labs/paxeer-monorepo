@@ -73,6 +73,7 @@ function profile(wallet: string, pools: { poolAddress: string; tokenAddress: str
 const holder = '0x' + '36'.repeat(20);
 const missingScale = '0x' + '37'.repeat(20);
 const pnl = await serve(url => {
+  if (url === '/v2/public-coin-exclusions') return { status: 200, body: [] };
   if (url.endsWith('/portfolio/history')) return { status: 200, body: { wallet: seller, items: [] } };
   for (const wallet of [holder, missingScale]) {
     if (!url.startsWith(`/v3/wallets/${wallet}/portfolio`)) continue;

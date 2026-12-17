@@ -75,6 +75,7 @@ function failure(code: string, retryable: boolean) {
 }
 
 const pnl = await serve(url => {
+  if (url === '/v2/public-coin-exclusions') return { status: 200, body: [] };
   if (url === `/v3/wallets/${missing}/portfolio/history`) return { status: 200, body: { wallet: missing, items: [] } };
   if (url.endsWith('/portfolio/history')) return { status: 200, body: { wallet: trader, items: [
     { time: '2026-10-09T12:00:00Z', pricedSubtotalUsdlRaw: '1200000000', completeValueUsdlRaw: '1200000000' },
