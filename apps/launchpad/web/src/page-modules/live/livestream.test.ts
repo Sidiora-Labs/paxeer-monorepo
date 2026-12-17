@@ -128,8 +128,8 @@ describe('live page structure', () => {
     expect(card.streamTile(byPool(1))).toEqual({ kind: 'coin', src: 'https://cdn.example.net/alpha.png' });
     expect(card.streamTile(byPool(3))).toEqual({ kind: 'none' });
     expect(card.coinLabel(byPool(1))).toBe('Alpha');
-    expect(card.coinLabel(byPool(3))).toBe('0x3333...3333');
-    expect(card.streamCardLabel(byPool(4))).toBe('Broadcast 4, 0x4444...4444, live, 0 viewers');
+    expect(card.coinLabel(byPool(3))).toBe('0x3333…3333');
+    expect(card.streamCardLabel(byPool(4))).toBe('Broadcast 4, 0x4444…4444, live, 0 viewers');
     expect(card.streamCardLabel(byPool(3))).toContain('No viewer count yet');
   });
 

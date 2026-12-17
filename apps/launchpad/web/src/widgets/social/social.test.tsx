@@ -118,7 +118,7 @@ describe('social components render honest states without border utilities', () =
     expect(html).toContain('Holding 1,200 tokens');
     expect(html).toContain('$143K');
     expect(html).toContain('Position verified');
-    expect(html).toContain('aria-label="Follow 0xabcd...ef01"');
+    expect(html).toContain('aria-label="Follow 0xabcd…ef01"');
     expect(html).toContain('More actions for callout by');
     expect(html).toContain(`href="/coin/${pool}#trade"`);
     expect(assertControlEdges(html)).not.toMatch(BORDER);

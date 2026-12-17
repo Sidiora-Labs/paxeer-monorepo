@@ -1,3 +1,4 @@
+import { shortAddress } from '@/utils/format';
 import type { Token, Pool, PoolStats, RankingsResponse, HoldersResponse, Trade, Watermark } from '../../../../../../sdk/launchpad/packages/production-contracts/src/types.gen';
 export type { Token, Pool, PoolStats, RankingsResponse, HoldersResponse, Trade, Watermark };
 
@@ -135,7 +136,7 @@ export function bpsPercent(bps: string | null | undefined): number | null {
 /** 0x1234…abcd form for wallets and pools. */
 export function shortWallet(address: string, head = 4, tail = 4): string {
   if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return address;
-  return `${address.slice(0, 2 + head)}…${address.slice(-tail)}`;
+  return shortAddress(address, head, tail);
 }
 /** Compact human count: 1.2K, 3.4M, 5.6B. */
 export function compactCount(value: number | null | undefined): string {

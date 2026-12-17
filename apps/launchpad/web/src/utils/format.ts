@@ -63,23 +63,6 @@ export function from6dec(raw: string | number | undefined | null): number {
   return Number(intPart + '.' + fracPart);
 }
 
-const SUBSCRIPT_DIGITS = ['\u2080','\u2081','\u2082','\u2083','\u2084','\u2085','\u2086','\u2087','\u2088','\u2089'];
-
-/** Float-based price formatting — used only when the caller already holds a human number. */
-function formatPriceFromNumber(val: number): string {
-  if (val === 0) return formatCompactUsd('0.00', { numeral: true });
-  if (val >= 1) return formatCompactUsd(val.toFixed(2), { numeral: true });
-  if (val >= 0.01) return formatCompactUsd(val.toFixed(4), { numeral: true });
-  const s = val.toFixed(20);
-  const afterDot = s.slice(2);
-  let zeros = 0;
-  for (const ch of afterDot) { if (ch === '0') zeros++; else break; }
-  const sig = afterDot.slice(zeros, zeros + 4).replace(/0+$/, '');
-  if (zeros <= 3) return formatCompactUsd(`0.${'0'.repeat(zeros)}${sig}`, { numeral: true });
-  const sub = String(zeros).split('').map(d => SUBSCRIPT_DIGITS[Number(d)] ?? d).join('');
-  return formatCompactUsd(`0.0${sub}${sig}`, { numeral: true });
-}
-
 /**
  * Format a token price as USD. When given a RAW 18-decimal wad string, the value
  * is formatted EXACTLY from the integer string (BigInt path) so very small
@@ -88,7 +71,7 @@ function formatPriceFromNumber(val: number): string {
  */
 export function formatPrice(raw: string | number | undefined | null): string {
   if (raw === undefined || raw === null || raw === '') return formatCompactUsd('0.00', { numeral: true });
-  if (typeof raw === 'number') return formatPriceFromNumber(raw);
+  if (typeof raw === 'number') return formatPriceFromDecimalString(raw.toFixed(20));
   return formatPriceFromDecimalString(formatUnitsExact(raw, PRICE_DECIMALS));
 }
 
@@ -289,14 +272,16 @@ export function formatTokenAmount(
   return `${sign}${groupThousands(integer)}${trimmed ? '.' + trimmed : ''}`;
 }
 
-/** "0x1234...abcd": `head` hex digits after the 0x prefix, `tail` at the end. */
+/** "0x1234…abcd": `head` hex digits after the 0x prefix, `tail` at the end. */
 export function shortAddress(address: string | null | undefined, head = 4, tail = 4): string {
   if (!address) return '';
   const a = address.trim();
   const hasPrefix = /^0x/i.test(a);
   const body = hasPrefix ? a.slice(2) : a;
+  // Wallet and token labels always use four digits on each side. Hashes may be wider.
+  if (hasPrefix && /^[a-f0-9]{40}$/i.test(body)) head = tail = 4;
   if (body.length <= head + tail) return a;
-  return `${hasPrefix ? '0x' : ''}${body.slice(0, head)}...${body.slice(-tail)}`;
+  return `${hasPrefix ? '0x' : ''}${body.slice(0, head)}…${body.slice(-tail)}`;
 }
 
 function toEpochMs(input: string | number | Date): number | null {

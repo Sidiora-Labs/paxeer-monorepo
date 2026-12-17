@@ -1,5 +1,6 @@
 'use client';
 
+import { shortAddress } from '@/utils/format';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pnlApiUrl } from '@/core/sdk-config';
 import { useAuthModal } from '@/shell/auth-modal-store';
@@ -25,7 +26,7 @@ export function InvitedBy({ binding }: ReferralBinding) {
   if (binding?.attribution !== 'referred' || !/^0x[\da-f]{40}$/i.test(binding.referrer)) return null;
   const address = binding.referrer;
   return <dl><KeyValueRow label="Invited by" value={
-    <bdi dir="ltr" className="whitespace-nowrap">{address.slice(0, 6)}…{address.slice(-4)}</bdi>
+    <bdi dir="ltr" className="whitespace-nowrap">{shortAddress(address)}</bdi>
   } /></dl>;
 }
 

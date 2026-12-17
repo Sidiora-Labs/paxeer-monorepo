@@ -216,8 +216,8 @@ describe('formatTokenAmount (raw + decimals)', () => {
 
 describe('shortAddress', () => {
   it('keeps the prefix, head and tail', () => {
-    expect(shortAddress('0x1234567890abcdef1234567890abcdef12345678')).toBe('0x1234...5678');
-    expect(shortAddress('0x1234567890abcdef1234567890abcdef12345678', 6, 4)).toBe('0x123456...5678');
+    expect(shortAddress('0x1234567890abcdef1234567890abcdef12345678')).toBe('0x1234…5678');
+    expect(shortAddress('0x1234567890abcdef1234567890abcdef12345678', 6, 4)).toBe('0x1234…5678');
     expect(shortAddress('0x1234')).toBe('0x1234');
     expect(shortAddress('')).toBe('');
     expect(shortAddress(undefined)).toBe('');
