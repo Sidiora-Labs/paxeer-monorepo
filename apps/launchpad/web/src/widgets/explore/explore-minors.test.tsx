@@ -155,6 +155,15 @@ async function r017FiltersKeepInvalidTextAndSayWhatIsWrong() {
   const container = mount(<Harness />);
   const input = (field: keyof Filters) => container.querySelector<HTMLInputElement>(`#f-${field}`)!;
   const error = (field: keyof Filters) => container.querySelector<HTMLElement>(`#f-${field}-error`);
+  const clear = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Clear all')!;
+  expect(clear.disabled).toBe(true);
+  setInput(input('maxAgeHours'), '-1');
+  expect(clear.disabled).toBe(false);
+  act(() => { clear.click(); });
+  expect(input('maxAgeHours').value).toBe('');
+  expect(error('maxAgeHours')).toBeNull();
+  expect(clear.disabled).toBe(true);
+
   const cases: Array<[keyof Filters, string]> = [
     ['maxAgeHours', '-5'],
     ['maxAgeHours', '1e99'],
@@ -180,6 +189,10 @@ async function r017FiltersKeepInvalidTextAndSayWhatIsWrong() {
   expect(error('minHolders')).toBeNull();
   setInput(input('minMcap'), '1,250.5');
   expect(seen.at(-1)?.minMcap).toBe(1250.5);
+  setInput(input('maxMcap'), '100');
+  expect(error('maxMcap')?.textContent).toMatch(/minimum market cap/i);
+  setInput(input('maxMcap'), '1250.5');
+  expect(error('maxMcap')).toBeNull();
   expect(error('minMcap')).toBeNull();
   expect(error('minHolders')?.textContent ?? '').toBe('');
   setInput(input('minHolders'), '12.5');

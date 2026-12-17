@@ -65,6 +65,7 @@ export function FilterPanel({ id, filters, onChange, loadedCount, matchCount, on
   }
 
   const active = activeFilterCount(filters);
+  const invertedRange = filters.minMcap !== null && filters.maxMcap !== null && filters.maxMcap < filters.minMcap;
   return (
     <section id={id} aria-labelledby={headingId} className="flex flex-col gap-4 rounded-md bg-surface-2 p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -85,7 +86,9 @@ export function FilterPanel({ id, filters, onChange, loadedCount, matchCount, on
             id={`${id}-${field.id}`}
             label={field.label}
             helper={field.helper}
-            error={filterInputError(field.id, text[field.id])}
+            error={field.id === 'maxMcap' && invertedRange
+              ? 'Maximum must be at least the minimum market cap'
+              : filterInputError(field.id, text[field.id])}
             surface="surface-2"
             inputProps={{
               inputMode: field.id === 'minHolders' ? 'numeric' : 'decimal',
@@ -99,7 +102,7 @@ export function FilterPanel({ id, filters, onChange, loadedCount, matchCount, on
         ))}
       </div>
       <div className="flex items-center justify-end">
-        <Button variant="secondary" size="sm" disabled={active === 0} onClick={() => { setText(textOf(emptyFilters)); onChange({ ...emptyFilters }); }}>Clear all</Button>
+        <Button variant="secondary" size="sm" disabled={Object.values(text).every(value => value === '')} onClick={() => { setText(textOf(emptyFilters)); onChange({ ...emptyFilters }); }}>Clear all</Button>
       </div>
     </section>
   );
