@@ -8,8 +8,6 @@ interface ModalDialogProps extends Omit<ComponentPropsWithoutRef<'dialog'>, 'ope
   open: boolean;
   onClose?: () => void;
   closeOnScrim?: boolean;
-  /** Keep the native dialog in server markup for pre-hydration opening. */
-  inline?: boolean;
 }
 
 const TABBABLE = 'button, a[href], input, select, textarea, [tabindex]';
@@ -63,7 +61,6 @@ export function ModalDialog({
   open,
   onClose,
   closeOnScrim = true,
-  inline = false,
   children,
   className,
   ...props
@@ -88,9 +85,7 @@ export function ModalDialog({
     const preferred = dialog.querySelector<HTMLElement>('[data-autofocus]');
     const hadAutofocus = preferred?.hasAttribute('autofocus');
     preferred?.setAttribute('autofocus', '');
-    if (native) {
-      if (!dialog.open) dialog.showModal();
-    }
+    if (native) dialog.showModal();
     else {
       dialog.setAttribute('open', '');
       preferred?.focus();
@@ -104,7 +99,7 @@ export function ModalDialog({
     };
   }, [mounted, open, native]);
 
-  if (!inline && (!mounted || !open)) return null;
+  if (!mounted || !open) return null;
   const outside = (
     event: React.PointerEvent<HTMLDialogElement> | React.MouseEvent<HTMLDialogElement>
   ) => {
@@ -117,9 +112,9 @@ export function ModalDialog({
       event.clientY > bounds.bottom
     );
   };
-  const content = (
+  return createPortal(
     <>
-      {mounted && !native ? (
+      {!native ? (
         <div
           aria-hidden="true"
           className="fixed inset-0 z-[var(--sl-z-modal)] bg-[var(--sl-tint-scrim)]"
@@ -131,8 +126,7 @@ export function ModalDialog({
       <dialog
         {...props}
         ref={ref}
-        suppressHydrationWarning={inline}
-        open={mounted && !native ? true : undefined}
+        open={native ? undefined : true}
         role="dialog"
         aria-modal="true"
         className={`sl-native-dialog ${className ?? ''}`}
@@ -159,7 +153,7 @@ export function ModalDialog({
       >
         {children}
       </dialog>
-    </>
+    </>,
+    document.body
   );
-  return inline && (!mounted || native) ? content : createPortal(content, document.body);
 }
