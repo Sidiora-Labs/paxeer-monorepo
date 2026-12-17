@@ -24,13 +24,21 @@ function clearedTokenLogo() {
     return element;
   };
 
+  const expectThumbnail = (address: string) => {
+    const url = new URL(image().src, 'https://localhost');
+    expect(url.pathname).toBe('/_next/image');
+    expect(url.searchParams.get('url')).toBe(metadataApiUrl(`/logo/${address}.png`));
+    expect(image().getAttribute('loading')).toBe('lazy');
+    expect(image().srcset).toMatch(/ 1x, .* 2x$/);
+  };
+
   try {
     render(addressA);
-    expect(image().getAttribute('src')).toBe(metadataApiUrl(`/logo/${addressA}.png`));
+    expectThumbnail(addressA);
     render('');
     expect(image().getAttribute('src')).toBe('/shadcn.png');
     render(addressB);
-    expect(image().getAttribute('src')).toBe(metadataApiUrl(`/logo/${addressB}.png`));
+    expectThumbnail(addressB);
     expect(image().alt).toBe('TOKEN');
     expect(image().width).toBe(40);
     expect(image().height).toBe(40);
@@ -43,9 +51,9 @@ function clearedTokenLogo() {
     render('');
     expect(image().getAttribute('src')).toBe('/shadcn.png');
     render(addressB);
-    expect(image().getAttribute('src')).toBe(metadataApiUrl(`/logo/${addressB}.png`));
+    expectThumbnail(addressB);
     render(addressA);
-    expect(image().getAttribute('src')).toBe(metadataApiUrl(`/logo/${addressA}.png`));
+    expectThumbnail(addressA);
   } finally {
     act(() => root.unmount());
     container.remove();

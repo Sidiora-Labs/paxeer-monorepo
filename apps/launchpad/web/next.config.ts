@@ -79,6 +79,7 @@ const nextConfig: NextConfig = {
   },
 
   images: {
+    imageSizes: [16, 20, 24, 32, 40, 48, 64, 80, 96, 128, 168, 256, 384],
     remotePatterns: [
       ...backendImageHosts(),
       { protocol: 'https', hostname: 'api.dicebear.com' },

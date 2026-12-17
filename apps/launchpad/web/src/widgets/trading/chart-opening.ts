@@ -235,6 +235,10 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
       restore();
     }
   }
+  // Keep the seed and replay queue. On phones, leave the main thread free
+  // for hydration and let the mounted chart load the library.
+  if (document.querySelector?.('dialog[aria-labelledby="platform-rules-title"][open]') ||
+      (!window.TradingView && window.matchMedia?.('(max-width: 767px)').matches)) return;
   if (window.TradingView) mount();
   else {
     script.src = options.entry;

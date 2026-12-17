@@ -94,7 +94,7 @@ it('separates different blocks, sender-dependent calls and overrides', async () 
   expect(bodies.filter(b => b.params[0].to)).toHaveLength(2);
 });
 
-it('hedges a silent primary scoped read and cancels it when the second endpoint answers', async () => {
+it('fails over only after the primary times out', async () => {
   vi.stubEnv('NEXT_PUBLIC_RPC_URL', 'https://primary.example.test');
   vi.stubEnv('NEXT_PUBLIC_RPC_URL_FALLBACK', 'https://secondary.example.test');
   vi.useFakeTimers();
@@ -109,7 +109,7 @@ it('hedges a silent primary scoped read and cancels it when the second endpoint 
   try {
     const client = createWagmiConfig().getClient().scope({ signal: new AbortController().signal });
     const result = client.request({ method: 'eth_blockNumber' });
-    await vi.advanceTimersByTimeAsync(699);
+    await vi.advanceTimersByTimeAsync(3199);
     expect(fetch).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(await result).toBe('0x2a');
@@ -144,6 +144,31 @@ it('does not restart a single-node read while its caller still has time', async 
   } finally {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+
+it('does not duplicate a slow scoped read or deliver a stale result after cancellation', async () => {
+  vi.stubEnv('NEXT_PUBLIC_RPC_URL', 'https://primary.example.test');
+  vi.stubEnv('NEXT_PUBLIC_RPC_URL_FALLBACK', 'https://secondary.example.test');
+  vi.useFakeTimers();
+  const fetch = vi.fn(async () => {
+    await new Promise(resolve => setTimeout(resolve, 900));
+    return Response.json({ id: 1, jsonrpc: '2.0', result: '0x2a' });
+  });
+  vi.stubGlobal('fetch', fetch);
+  try {
+    const controller = new AbortController();
+    const client = createWagmiConfig().getClient().scope({ signal: controller.signal });
+    const result = client.request({ method: 'eth_blockNumber' });
+    const rejected = expect(result).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(800);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(100);
+    await rejected;
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
   }
 });

@@ -103,6 +103,23 @@ const RULES: { text: React.ReactNode }[] = [
   },
 ];
 
+// This script follows the closed dialog in the first HTML chunk. Use the
+// native top layer so the document stays inert even before React is ready.
+const showRules = `(() => {
+  const dialog = document.currentScript.previousElementSibling;
+  if (!dialog.showModal || ${DOCUMENTS_PATH}.test(location.pathname)) return;
+  try { if (localStorage.getItem('${RULES_AGREED_KEY}')) return; } catch {}
+  dialog.oncancel = event => event.preventDefault();
+  dialog.querySelector('button').onclick = () => {
+    try { localStorage.setItem('${RULES_AGREED_KEY}', String(Date.now())); } catch {}
+    dialog.returnValue = 'accepted';
+    dialog.close();
+    window.dispatchEvent(new Event('${RULES_AGREED_EVENT}'));
+  };
+  dialog.showModal();
+  dialog.querySelector('[data-autofocus]').focus();
+})();`;
+
 export default function PlatformRulesModal() {
   const [pending, setPending] = useState(false);
   const routerPath = usePathname();
@@ -115,7 +132,12 @@ export default function PlatformRulesModal() {
   }, [routerPath]);
 
   useEffect(() => {
-    if (!rulesAgreed()) setPending(true);
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[aria-labelledby="platform-rules-title"]');
+    if (dialog) {
+      dialog.oncancel = null;
+      dialog.querySelector('button')!.onclick = null;
+    }
+    if (dialog?.returnValue !== 'accepted' && !rulesAgreed()) setPending(true);
   }, []);
 
   // The policy documents stay readable, so the dialog waits until the visitor leaves them.
@@ -139,7 +161,7 @@ export default function PlatformRulesModal() {
     target?.focus({ preventScroll: true });
   }, [visible]);
 
-  if (!visible) return null;
+  if (path !== null && !visible) return null;
 
   // Tab and Shift+Tab wrap inside the dialog in every engine, including from the heading.
   function containTab(event: React.KeyboardEvent<HTMLDialogElement>) {
@@ -169,7 +191,9 @@ export default function PlatformRulesModal() {
   }
 
   return (
+    <>
     <ModalDialog
+      inline
       open={visible}
       closeOnScrim={false}
       aria-labelledby="platform-rules-title"
@@ -259,5 +283,7 @@ export default function PlatformRulesModal() {
         </p>
       </footer>
     </ModalDialog>
+    <script dangerouslySetInnerHTML={{ __html: showRules }} />
+    </>
   );
 }
