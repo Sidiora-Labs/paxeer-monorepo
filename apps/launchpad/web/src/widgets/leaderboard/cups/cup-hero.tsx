@@ -90,7 +90,7 @@ export function CupHero({ cup, onRetry, className }: CupHeroProps) {
           <span aria-hidden="true" className="sl-skeleton h-4 w-2/3" />
         </div>
       ) : empty ? (
-        <EmptyState headingLevel={2} icon={Trophy} title="No competition scheduled" body="Prizes and results show up here once cups start" className="w-full" />
+        <EmptyState headingLevel={2} icon={Trophy} title="No competition scheduled" body="Prizes and results appear here when a competition starts" className="w-full" />
       ) : cup.state === 'error' ? (
         <ErrorState headingLevel={2} title="Couldn't load the cup" error={cup.error} onRetry={cup.retry} className="w-full" />
       ) : cup.state === 'unsupported' ? (
