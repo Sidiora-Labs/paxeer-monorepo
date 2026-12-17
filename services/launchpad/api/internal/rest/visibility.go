@@ -11,7 +11,7 @@ import (
 
 // Search and discovery include upstream documents. Match only structured address
 // fields on list entries, never free text or an individual resource.
-func excluded(item map[string]any, v store.Visibility, top bool) bool {
+func excluded(item map[string]any, v store.Visibility) bool {
 	for key, value := range item {
 		address, ok := value.(string)
 		if !ok {
@@ -22,8 +22,8 @@ func excluded(item map[string]any, v store.Visibility, top bool) bool {
 			if v.Coins[strings.ToLower(address)] {
 				return true
 			}
-		case "wallet", "walletAddress", "authorWallet", "creatorWallet", "trader", "author":
-			if top && v.Accounts[strings.ToLower(address)] {
+		case "wallet", "walletAddress", "authorWallet", "creatorWallet", "trader", "author", "creator", "holderAddress", "traderAddress":
+			if v.Accounts[strings.ToLower(address)] {
 				return true
 			}
 		}
@@ -31,25 +31,25 @@ func excluded(item map[string]any, v store.Visibility, top bool) bool {
 	return false
 }
 
-func filterLists(value any, v store.Visibility, top bool) any {
+func filterLists(value any, v store.Visibility) any {
 	switch node := value.(type) {
 	case []any:
 		out := node[:0]
 		for _, item := range node {
 			if row, ok := item.(map[string]any); ok {
-				if excluded(row, v, top) {
+				if excluded(row, v) {
 					continue
 				}
 				if _, ranked := row["rank"].(json.Number); ranked {
 					row["rank"] = len(out) + 1
 				}
 			}
-			out = append(out, filterLists(item, v, top))
+			out = append(out, filterLists(item, v))
 		}
 		return out
 	case map[string]any:
 		for k, child := range node {
-			node[k] = filterLists(child, v, top || k == "leaderboards" || k == "topTraders")
+			node[k] = filterLists(child, v)
 		}
 	}
 	return value
@@ -76,8 +76,9 @@ func PublicLists(v store.Visibility) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			r = r.WithContext(store.WithVisibility(r.Context(), v))
 			path := r.URL.Path
-			top := strings.HasPrefix(path, "/v2/discovery/leaderboards") || strings.HasSuffix(path, "/standings")
-			if r.Method != "GET" || !(top || path == "/v2/search" || path == "/v2/search/expanded" || path == "/v2/discovery/feed" || path == "/v2/snapshots" || strings.HasPrefix(path, "/v2/rankings/") || path == "/v2/pools" || path == "/v2/holder-rewards/pools" || strings.HasSuffix(path, "/holders")) {
+			category, leaderboard := strings.CutPrefix(path, "/v2/leaderboards/")
+			top := (leaderboard && !strings.Contains(category, "/")) || strings.HasPrefix(path, "/v2/discovery/leaderboards") || strings.HasSuffix(path, "/standings")
+			if r.Method != "GET" || !(top || path == "/v2/search" || path == "/v2/search/expanded" || path == "/v2/discovery/feed" || path == "/v2/discovery/callouts" || path == "/v2/snapshots" || strings.HasPrefix(path, "/v2/rankings/") || path == "/v2/pools" || path == "/v2/holder-rewards/pools" || strings.HasSuffix(path, "/holders")) {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -100,7 +101,7 @@ func PublicLists(v store.Visibility) func(http.Handler) http.Handler {
 				http.Error(w, "Invalid list response", 502)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(filterLists(doc, v, top))
+			_ = json.NewEncoder(w).Encode(filterLists(doc, v))
 		})
 	}
 }

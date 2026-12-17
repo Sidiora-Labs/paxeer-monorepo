@@ -18,11 +18,12 @@ func TestPublicLists(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"data":{"snapshot":{"items":[{"rank":1,"poolAddress":"` + coin + `"},{"rank":2,"wallet":"` + wallet + `"},{"rank":3,"label":"visible"}]}}}`))
 	})
-	for _, path := range []string{"/v2/pools", "/v2/search", "/v2/search/expanded", "/v2/rankings/new", "/v2/holder-rewards/pools", "/v2/discovery/leaderboards", "/v2/snapshots", "/v2/pools/" + coin} {
+	for _, path := range []string{"/v2/pools", "/v2/search", "/v2/search/expanded", "/v2/rankings/new", "/v2/holder-rewards/pools", "/v2/discovery/leaderboards", "/v2/snapshots", "/v2/leaderboards/trader", "/v2/discovery/feed", "/v2/discovery/callouts", "/v2/pools/" + coin + "/holders", "/v2/pools/" + coin, "/v2/leaderboards/trader/" + wallet} {
 		w := httptest.NewRecorder()
 		PublicLists(v)(next).ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		got := w.Body.String()
-		if strings.Contains(got, coin) != (path == "/v2/pools/"+coin) || strings.Contains(got, wallet) == (path == "/v2/discovery/leaderboards") || !strings.Contains(got, "visible") {
+		direct := path == "/v2/pools/"+coin || path == "/v2/leaderboards/trader/"+wallet
+		if strings.Contains(got, coin) != direct || strings.Contains(got, wallet) != direct || !strings.Contains(got, "visible") {
 			t.Errorf("%s: %s", path, got)
 		}
 	}
