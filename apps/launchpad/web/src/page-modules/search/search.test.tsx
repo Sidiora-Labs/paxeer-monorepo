@@ -32,10 +32,15 @@ function serve(): Promise<{ server: Server; origin: string; paths: string[] }> {
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://local');
     paths.push(`${request.method} ${url.pathname}${url.search}`);
-    request.resume();
+    let payload = '';
+    request.on('data', chunk => { payload += chunk; });
     request.on('end', () => {
       let status = 404; let body: unknown = { code: 'NOT_FOUND', message: 'NOT_FOUND', requestId, retryable: false, retryAfterMs: null, fieldErrors: [], details: null };
-      if (url.pathname === '/v2/search') {
+      if (request.method === 'POST' && url.pathname === '/') {
+        const { id, params } = JSON.parse(payload);
+        status = 200;
+        body = { jsonrpc: '2.0', id, result: params[0] === pool ? '0x6000' : '0x' };
+      } else if (url.pathname === '/v2/search') {
         const q = url.searchParams.get('q'); const type = url.searchParams.get('type');
         status = 200;
         body = searchResponse((q === 'pax' || q === pool) && type === 'pool' ? [{ id: `125:${pool}`, kind: 'pool', label: 'Pax Coin', poolAddress: pool, tokenAddress: token, wallet: null, score: '1' }] : []);
@@ -54,6 +59,7 @@ function serve(): Promise<{ server: Server; origin: string; paths: string[] }> {
 }
 
 const served = await serve();
+process.env.NEXT_PUBLIC_RPC_URL = served.origin;
 process.env.NEXT_PUBLIC_DATA_API_URL = served.origin;
 process.env.NEXT_PUBLIC_METADATA_API_URL = served.origin;
 process.env.NEXT_PUBLIC_GATEWAY_URL = served.origin;
@@ -131,8 +137,8 @@ async function searchHeadlineAgreesWithTheWalletRow() {
 
   type(container.querySelector<HTMLInputElement>('input[role="combobox"]')!, pool);
   await waitFor(() => container.textContent?.includes('1 coin, 0 users') === true);
-  expect(container.querySelectorAll('[role="option"]')).toHaveLength(2);
-  expect(container.querySelector('[aria-label="Wallet"] [role="option"]')?.textContent).toContain('View profile');
+  expect(container.querySelectorAll('[role="option"]')).toHaveLength(1);
+  expect(container.querySelector('[aria-label="Wallet"]')).toBeNull();
   expect(container.textContent).not.toContain('No coins or named users match');
 
   type(container.querySelector<HTMLInputElement>('input[role="combobox"]')!, 'pax');

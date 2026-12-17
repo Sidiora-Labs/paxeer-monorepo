@@ -1,4 +1,5 @@
 'use client';
+import { useWalletAddress } from '@/shell/use-wallet-address';
 
 import {
   useCallback,
@@ -275,7 +276,7 @@ function SearchPalette({
     [push, navigate]
   );
 
-  const addressQuery = ADDRESS.test(trimmed) ? trimmed.toLowerCase() : null;
+  const addressQuery = useWalletAddress(trimmed, coins);
   const stripCoins = useMemo(() => hotCoins.slice(0, 8), [hotCoins]);
   const stripTraders = useMemo(() => (traders.state === 'ready' ? traders.traders : []), [traders]);
 
