@@ -100,6 +100,7 @@ const metadata = await serve(url => {
   return { status: 200, body: Object.fromEntries(addresses.map(address => [address, address === tokenB ? { token_address: tokenB, pool_address: poolB, name: 'Lantern', symbol: 'LNTN', decimals: 18 } : address === tokenA ? { token_address: tokenA, pool_address: poolA, decimals: 18 } : null])) };
 });
 process.env.NEXT_PUBLIC_PNL_API_URL = pnl.origin;
+process.env.NEXT_PUBLIC_DATA_API_URL = pnl.origin;
 process.env.NEXT_PUBLIC_METADATA_API_URL = metadata.origin;
 
 const { createRoot } = await import('react-dom/client');
@@ -207,7 +208,7 @@ describe('portfolio widgets against a real pnl-tracker origin (visitor)', () => 
     await waitFor(() => open.container.querySelector(`a[href="${poolPath(125, poolA)}"]`) !== null);
     const openRows = open.container.querySelectorAll('ul[aria-label="Open positions"] > li');
     expect(openRows).toHaveLength(1);
-    expect(openRows[0].textContent).toContain('0x1111...1111');
+    expect(openRows[0].textContent).toContain('0x1111…1111');
     const coinRow = openRows[0].querySelector('a')!;
     expect(openRows[0].querySelectorAll('a')).toHaveLength(1);
     expect(coinRow.textContent).toContain('Position value');

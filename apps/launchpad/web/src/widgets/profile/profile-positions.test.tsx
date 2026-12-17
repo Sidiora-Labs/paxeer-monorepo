@@ -113,6 +113,7 @@ const metadata = await serve(url => {
   return { status: 200, body: Object.fromEntries(addresses.map(address => [address, address === tokenC ? { token_address: tokenC, pool_address: poolC, name: 'Test coin', symbol: 'test', decimals: 18 } : address === tokenS ? { token_address: tokenS, name: 'Sold coin', symbol: 'SOLD', decimals: 18 } : null])) };
 });
 process.env.NEXT_PUBLIC_PNL_API_URL = pnl.origin;
+process.env.NEXT_PUBLIC_DATA_API_URL = pnl.origin;
 process.env.NEXT_PUBLIC_GATEWAY_URL = gateway.origin;
 process.env.NEXT_PUBLIC_STATS_API_URL = stats.origin;
 process.env.NEXT_PUBLIC_METADATA_API_URL = metadata.origin;
@@ -171,7 +172,7 @@ describe('wallet profile agrees with what the wallet holds and has sold', () => 
     expect(row.textContent).toContain('466.05M');
     expect(row.querySelector('details')?.textContent).toContain('Balance466049858.609121');
     expect(row.querySelector('details')?.textContent).toContain('Price$0.00004724051421845');
-    expect(row.textContent).toContain('$0.00004724 per coin');
+    expect(row.textContent).toContain('$0.0₄4724 per coin');
     expect(row.textContent).toContain('$22,016.43');
     unmount(view);
   });
