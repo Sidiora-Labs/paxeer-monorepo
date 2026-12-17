@@ -1,1 +1,0 @@
-export const profitDefinition = 'Realized profit is sale proceeds minus the proportional purchase cost, including buy fees. Partial sales count. Wallets with unknown cost basis are excluded. 1D, 1W and 1M cover the last 24 hours, 7 days and 30 days.';

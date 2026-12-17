@@ -57,7 +57,6 @@ function mount(node: React.ReactElement): HTMLDivElement {
   document.body.appendChild(container);
   const root = createRoot(container);
   const client = new QueryClient();
-  client.setQueryData(['trader-profit', wallet, '24h'], { profitRaw: null, coins: [] });
   act(() => root.render(<QueryClientProvider client={client}>{node}</QueryClientProvider>));
   mounted = { root, container };
   return container;
@@ -75,7 +74,7 @@ const tokens = (element: Element | null) => (element?.getAttribute('class') ?? '
 const wallet = '0x1dae78b53c9f39930a2ff2b6b7aac12ec75fb154';
 
 describe('money card', () => {
-  it('keeps the profit range available even without chart history', () => {
+  it('portfolioBlockRangeTopRightOnlyWithHistory', () => {
     fixture.owner = true;
     fixture.history = 'ready';
     const container = mount(<PortfolioBlock wallet={wallet} isOwner />);
@@ -96,7 +95,7 @@ describe('money card', () => {
     fixture.history = 'unsupported';
     const visitor = mount(<PortfolioBlock wallet={wallet} isOwner={false} />);
     const visitorControls = visitor.querySelector('[data-portfolio-controls]')!;
-    expect(visitorControls.querySelector('[role="radiogroup"][aria-label="Time range"]')).not.toBeNull();
+    expect(visitorControls.querySelector('[role="radiogroup"]')).toBeNull();
     expect(visitorControls.querySelector('button[aria-label="Collapse portfolio chart"]')).not.toBeNull();
   });
 
@@ -129,7 +128,7 @@ describe('person card blocks', () => {
       expect(tokens(title)).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
       expect(tokens(title)).not.toContain('uppercase');
     }
-    expect(rows[0].querySelector('dt')!.textContent).toBe('Realized (all time)');
+    expect(rows[0].querySelector('dt')!.textContent).toBe('Realized');
     expect(rows[0].querySelector('dd')!.textContent).toContain('+');
     expect(tokens(rows[0].querySelector('dd'))).toEqual(expect.arrayContaining(['font-semibold', 'tabular-nums', 'text-success']));
     expect(rows[1].querySelector('dt')!.textContent).toBe('Unrealized');
@@ -159,7 +158,7 @@ describe('right card', () => {
     const empty = container.querySelector('[data-top-trades-empty]')!;
     expect(tokens(empty)).toEqual(expect.arrayContaining(['flex-col', 'items-center', 'text-center']));
     const [title, body] = Array.from(empty.children);
-    expect(title.textContent).toBe('No ranked sales yet.');
+    expect(title.textContent).toBe('No fully closed positions yet.');
     expect(tokens(title)).toEqual(expect.arrayContaining(['text-base', 'font-semibold', 'text-text']));
     expect(tokens(body)).toEqual(expect.arrayContaining(['text-sm', 'text-text-muted']));
   });

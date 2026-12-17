@@ -73,8 +73,6 @@ function profile(wallet: string, pools: { poolAddress: string; tokenAddress: str
 const holder = '0x' + '36'.repeat(20);
 const missingScale = '0x' + '37'.repeat(20);
 const pnl = await serve(url => {
-  if (url === '/v2/public-coin-exclusions') return { status: 200, body: [] };
-  if (url === `/v2/leaderboards/trader/${seller}?window=24h`) return { status: 200, body: { profitRaw: '-140000', coins: [{ tokenAddress: tokenS, poolAddress: poolC, profitRaw: '-140000' }] } };
   if (url.endsWith('/portfolio/history')) return { status: 200, body: { wallet: seller, items: [] } };
   for (const wallet of [holder, missingScale]) {
     if (!url.startsWith(`/v3/wallets/${wallet}/portfolio`)) continue;
@@ -113,7 +111,6 @@ const metadata = await serve(url => {
   const addresses = decodeURIComponent(match[1]).split(',');
   return { status: 200, body: Object.fromEntries(addresses.map(address => [address, address === tokenC ? { token_address: tokenC, pool_address: poolC, name: 'Test coin', symbol: 'test', decimals: 18 } : address === tokenS ? { token_address: tokenS, name: 'Sold coin', symbol: 'SOLD', decimals: 18 } : null])) };
 });
-process.env.NEXT_PUBLIC_DATA_API_URL = pnl.origin;
 process.env.NEXT_PUBLIC_PNL_API_URL = pnl.origin;
 process.env.NEXT_PUBLIC_GATEWAY_URL = gateway.origin;
 process.env.NEXT_PUBLIC_STATS_API_URL = stats.origin;
@@ -173,7 +170,7 @@ describe('wallet profile agrees with what the wallet holds and has sold', () => 
     expect(row.textContent).toContain('466.05M');
     expect(row.querySelector('details')?.textContent).toContain('Balance466049858.609121');
     expect(row.querySelector('details')?.textContent).toContain('Price$0.00004724051421845');
-    expect(row.textContent).toContain('$0.0₄4724 per coin');
+    expect(row.textContent).toContain('$0.00004724 per coin');
     expect(row.textContent).toContain('$22,016.43');
     unmount(view);
   });
@@ -206,20 +203,20 @@ describe('wallet profile agrees with what the wallet holds and has sold', () => 
 
   it('profileTopTradesAgreeWithRealizedResult', async () => {
     const view = mount(<TopTrades wallet={seller} isOwner={false} />);
-    await waitFor(() => view.container.textContent?.includes('Sold coin') ?? false);
+    await waitFor(() => view.container.textContent?.includes('No fully closed positions yet.') ?? false);
     const text = view.container.textContent ?? '';
     // A realized result exists (a partial sale): the panel must not say nothing was sold.
-    expect(text).toContain('-$0.14');
+    expect(text).toContain('Partial sales count toward the realized result');
     expect(text).not.toContain('No closed trades yet');
     expect(text).not.toContain("Trades show up here once they're sold");
     unmount(view);
   });
 
-  it('profitRangeWorksEvenWithoutChart', async () => {
+  it('profileRangeControlHiddenWithoutChart', async () => {
     const view = mount(<PortfolioBlock wallet={seller} isOwner={false} />);
     await waitFor(() => view.container.textContent?.includes('No trades yet.') ?? false);
-    await waitFor(() => view.container.textContent?.includes('Profit -$0.14 1D') ?? false);
-    expect(view.container.querySelectorAll('[role="radio"]')).toHaveLength(3);
+    expect(view.container.querySelector('[role="radiogroup"][aria-label="Time range"]')).toBeNull();
+    expect(view.container.querySelectorAll('[role="radio"]')).toHaveLength(0);
     unmount(view);
   });
 

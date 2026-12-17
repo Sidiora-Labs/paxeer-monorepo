@@ -1,4 +1,3 @@
-import { profitDefinition } from '@/core/market/profit';
 import './ranking-table.css';
 import { Children, isValidElement, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
@@ -61,7 +60,7 @@ export function RankingTable({ label, children, state, sort = 'desc', paidThroug
           <tr className="sl-hairline h-8">
             <th scope="col" className="w-10 p-0 text-center font-normal">Rank</th>
             <th scope="col" className="pl-2 text-left font-normal">Trader</th>
-            <th scope="col" title={label.startsWith('Top traders') ? profitDefinition : undefined} aria-sort={sort === 'desc' ? 'descending' : 'ascending'} className="w-28 pl-2 pr-3 text-right font-normal sm:w-36">Profit</th>
+            <th scope="col" aria-sort={sort === 'desc' ? 'descending' : 'ascending'} className="w-28 pl-2 pr-3 text-right font-normal sm:w-36">Profit</th>
             <th scope="col" className="w-touch-target-min pr-2"><span className="sr-only">Follow</span></th>
           </tr>
         </thead>

@@ -44,7 +44,6 @@ const broken = '0x' + '77'.repeat(20);
 const failure = { code: 'INTERNAL', message: 'Portfolio request failed', requestId: 'AAAAAAAAAAAAAAAAAAAAAA', retryable: false, fieldErrors: [], details: null, retryAfterMs: null };
 const pnl = await serve(() => ({ status: 500, body: failure }));
 process.env.NEXT_PUBLIC_PNL_API_URL = pnl.origin;
-process.env.NEXT_PUBLIC_DATA_API_URL = pnl.origin;
 
 const { createRoot } = await import('react-dom/client');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');

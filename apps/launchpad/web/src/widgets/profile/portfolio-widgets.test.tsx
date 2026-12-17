@@ -75,9 +75,6 @@ function failure(code: string, retryable: boolean) {
 }
 
 const pnl = await serve(url => {
-  if (url === '/v2/public-coin-exclusions') return { status: 200, body: [] };
-  if (url.startsWith(`/v2/leaderboards/trader/${trader}?`)) return { status: 200, body: { profitRaw: '2500000', coins: [{ tokenAddress: tokenB, poolAddress: poolB, profitRaw: '2500000' }] } };
-  if (url.startsWith(`/v2/leaderboards/trader/${fresh}?`)) return { status: 200, body: { profitRaw: null, coins: [] } };
   if (url === `/v3/wallets/${missing}/portfolio/history`) return { status: 200, body: { wallet: missing, items: [] } };
   if (url.endsWith('/portfolio/history')) return { status: 200, body: { wallet: trader, items: [
     { time: '2026-10-09T12:00:00Z', pricedSubtotalUsdlRaw: '1200000000', completeValueUsdlRaw: '1200000000' },
@@ -101,7 +98,6 @@ const metadata = await serve(url => {
   const addresses = decodeURIComponent(match[1]).split(',');
   return { status: 200, body: Object.fromEntries(addresses.map(address => [address, address === tokenB ? { token_address: tokenB, pool_address: poolB, name: 'Lantern', symbol: 'LNTN', decimals: 18 } : address === tokenA ? { token_address: tokenA, pool_address: poolA, decimals: 18 } : null])) };
 });
-process.env.NEXT_PUBLIC_DATA_API_URL = pnl.origin;
 process.env.NEXT_PUBLIC_PNL_API_URL = pnl.origin;
 process.env.NEXT_PUBLIC_METADATA_API_URL = metadata.origin;
 
@@ -185,11 +181,10 @@ describe('portfolio widgets against a real pnl-tracker origin (visitor)', () => 
     const text = view.container.textContent ?? '';
     expect(text).toContain('.41');
     expect(text).not.toContain('Rank unavailable');
-    expect(text).toContain('Value change +$3.41 (+0.19%)');
-    await waitFor(() => view.container.textContent?.includes('Profit +$2.50 1D') ?? false);
+    expect(text).toContain('Profit +$3.41 (+0.19%)');
     const week = Array.from(view.container.querySelectorAll('button')).find(button => button.textContent === '1W')!;
     act(() => week.click());
-    expect(view.container.textContent).toContain('Value change +$643.41 partial');
+    expect(view.container.textContent).toContain('Profit +$643.41 partial');
     expect(Array.from(view.container.querySelectorAll('button')).some(button => button.textContent?.includes('Deposit'))).toBe(false);
     expect(assertControlEdges(view.container.innerHTML)).not.toMatch(BORDER);
     expect(pnl.paths.filter(path => path.endsWith('/portfolio/history'))).toEqual([`/v3/wallets/${trader}/portfolio/history`]);
@@ -211,7 +206,7 @@ describe('portfolio widgets against a real pnl-tracker origin (visitor)', () => 
     await waitFor(() => open.container.querySelector(`a[href="${poolPath(125, poolA)}"]`) !== null);
     const openRows = open.container.querySelectorAll('ul[aria-label="Open positions"] > li');
     expect(openRows).toHaveLength(1);
-    expect(openRows[0].textContent).toContain('0x1111…1111');
+    expect(openRows[0].textContent).toContain('0x1111...1111');
     const coinRow = openRows[0].querySelector('a')!;
     expect(openRows[0].querySelectorAll('a')).toHaveLength(1);
     expect(coinRow.textContent).toContain('Position value');
@@ -237,7 +232,7 @@ describe('portfolio widgets against a real pnl-tracker origin (visitor)', () => 
     unmount(closed);
   });
 
-  it('TopTrades ranks sales in the selected window and shows the empty sentence for a fresh wallet', async () => {
+  it('TopTrades ranks closed positions and shows the empty sentence for a fresh wallet', async () => {
     const ranked = mount(<TopTrades wallet={trader} />);
     await waitFor(() => ranked.container.textContent?.includes('+$2.50') === true && ranked.container.textContent.includes('Lantern'));
     expect(ranked.container.querySelectorAll('ol[aria-label="Top trades"] > li')).toHaveLength(1);
@@ -246,7 +241,7 @@ describe('portfolio widgets against a real pnl-tracker origin (visitor)', () => 
     unmount(ranked);
 
     const empty = mount(<TopTrades wallet={fresh} />);
-    await waitFor(() => empty.container.textContent?.includes('No sales with a known cost basis in this period.') ?? false);
+    await waitFor(() => empty.container.textContent?.includes('No closed trades yet.') ?? false);
     unmount(empty);
   });
 
@@ -271,7 +266,7 @@ describe('portfolio widgets against a real pnl-tracker origin (visitor)', () => 
   });
 
   it('renders the honest no-snapshot state for a wallet whose owner never signed in (404 NOT_FOUND)', async () => {
-    for (const node of [<PositionsOpenClosed key="o" wallet={missing} mode="open" isOwner={false} />, <PnlSummary key="p" wallet={missing} isOwner={false} />, <PortfolioBlock key="b" wallet={missing} isOwner={false} />]) {
+    for (const node of [<PositionsOpenClosed key="o" wallet={missing} mode="open" isOwner={false} />, <TopTrades key="t" wallet={missing} isOwner={false} />, <PnlSummary key="p" wallet={missing} isOwner={false} />, <PortfolioBlock key="b" wallet={missing} isOwner={false} />]) {
       const view = mount(node);
       await waitFor(() => view.container.textContent?.includes('No portfolio yet') ?? false);
       expect(view.container.textContent).toContain('this wallet signs in once');
@@ -292,7 +287,7 @@ describe('portfolio widgets against a real pnl-tracker origin (visitor)', () => 
 
   it('keeps the generic unavailable state for a 404 that is not the NOT_FOUND envelope (route not served)', async () => {
     const view = mount(<TopTrades wallet={unserved} />);
-    await waitFor(() => view.container.textContent?.includes("Can't load top trades right now") ?? false);
+    await waitFor(() => view.container.textContent?.includes('Top trades are not available yet') ?? false);
     expect(view.container.querySelector('[data-operation]')).toBeNull();
     unmount(view);
   });

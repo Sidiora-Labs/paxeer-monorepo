@@ -37,14 +37,7 @@ var leaderboardWindows = map[string]int64{"24h": 24 * 3600, "7d": 7 * 24 * 3600,
 
 var leaderboardSnapshotNamespace = uuid.NewSHA1(uuid.NameSpaceURL, []byte("sidiora:v2:leaderboards"))
 
-type RealizedCoin struct {
-	Token  string `json:"tokenAddress"`
-	Pool   string `json:"poolAddress"`
-	Profit string `json:"profitRaw"`
-}
-
 type LeaderboardEntry struct {
-	Coins        []RealizedCoin `json:"-"`
 	Wallet       string
 	MetricRaw    string
 	MetricSigned string

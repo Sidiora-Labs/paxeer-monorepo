@@ -170,33 +170,3 @@ func leaderboardsFrom(load func(ctx context.Context, category, window string, wi
 		writeComputedEnvelope(w, r, "LeaderboardsResponse", data, snapshot.Watermark, snapshot.Revision, snapshot.Quality, next)
 	}
 }
-
-// traderProfit uses the same snapshot as the rankings, including wallets past page one.
-func traderProfit(model *store.AccountingReadModel) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		wallet, err := store.Address(chi.URLParam(r, "wallet"))
-		window := r.URL.Query().Get("window")
-		if _, ok := store.LeaderboardWindowSeconds(window); !ok || err != nil {
-			WriteV2APIError(w, r, 422, literalFIELDINVALID)
-			return
-		}
-		snapshot, err := model.Leaderboard(r.Context(), "trader", window, 0)
-		if err != nil {
-			writeComputedReadError(w, r, err)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		for _, entry := range snapshot.Entries {
-			if entry.Wallet == wallet {
-				coins := entry.Coins
-				if len(coins) > 12 {
-					coins = coins[:12]
-				}
-				_ = json.NewEncoder(w).Encode(map[string]any{"profitRaw": entry.MetricSigned, "quality": entry.Quality, "coins": coins})
-				return
-			}
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"profitRaw": nil, "coins": []store.RealizedCoin{}})
-	}
-}

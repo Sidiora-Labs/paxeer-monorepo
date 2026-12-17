@@ -144,15 +144,6 @@ func TestLeaderboardProductionRead(t *testing.T) {
 
 	day := assertV2Success(t, getV2(t, f.srv.URL+"/v2/leaderboards/trader?window=24h"), "LeaderboardsResponse")
 	entries, snapshot := leaderboardEntries(t, day)
-	profit := getV2(t, f.srv.URL+"/v2/leaderboards/trader/"+walletA+"?window=24h")
-	var detail struct {
-		ProfitRaw string
-		Coins     []struct{ ProfitRaw, PoolAddress, TokenAddress string }
-	}
-	if profit.status != 200 || json.Unmarshal(profit.body, &detail) != nil || len(detail.Coins) != 1 || detail.ProfitRaw != entries[0]["metricSigned"] || detail.Coins[0].ProfitRaw != detail.ProfitRaw || detail.Coins[0].PoolAddress != f.first || detail.Coins[0].TokenAddress == "" {
-		t.Fatalf("profile disagrees with leaderboard: %s", profit.body)
-	}
-
 	if len(entries) != 2 || entries[0]["wallet"] != walletA || entries[0]["metricRaw"] != "1700000" || entries[0]["metricSigned"] != "1700000" || entries[0]["quality"] != "complete" || entries[0]["rank"] != float64(1) {
 		t.Fatalf("trader 24h first entry: %v", entries)
 	}
