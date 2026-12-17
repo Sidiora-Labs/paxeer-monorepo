@@ -116,7 +116,7 @@ export const Numeral: FC<NumeralProps> = (props) => {
   } = props;
   // TODO: check precision
 
-  const num = Number(props.children);
+  const num = props.children == null ? NaN : Number(props.children);
 
   const child = useMemo(() => {
     if (props.children === "-") return props.children;

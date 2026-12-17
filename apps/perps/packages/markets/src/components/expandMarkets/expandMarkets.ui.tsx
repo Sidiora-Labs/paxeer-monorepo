@@ -244,7 +244,7 @@ export const ExpandMarkets: React.FC<ExpandMarketsProps> = (props) => {
             <TabPanel
               key={key}
               classNames={{
-                trigger: `oui-tabs-${key}-trigger`,
+                trigger: `oui-tabs-${key}-trigger !oui-px-1`,
                 content: `oui-tabs-${key}-content`,
               }}
               title={resolveTabTitle(tab, builtInTitles, <RwaTab />)}

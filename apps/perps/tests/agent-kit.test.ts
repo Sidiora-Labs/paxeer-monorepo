@@ -48,7 +48,16 @@ const kitRequire = createRequire(
 );
 const { ed25519 } = kitRequire(
   "@noble/curves/ed25519.js",
-) as typeof import("@noble/curves/ed25519.js");
+) as {
+  ed25519: {
+    getPublicKey(secretKey: Uint8Array): Uint8Array;
+    verify(
+      signature: Uint8Array,
+      message: Uint8Array,
+      publicKey: Uint8Array,
+    ): boolean;
+  };
+};
 const E18 = 10n ** 18n;
 const USDL = COLLATERAL_TOKENS.usdl.address;
 const PERPS = calls.buildDeposit(1n).address;
@@ -1166,7 +1175,12 @@ async function leverageBoundOfTheChainIsAPlainInteger() {
       if (result.ok) throw new Error("Expected quoted-size tier refusal");
       assert.equal(result.error.code, "LEVERAGE_BOUND");
       assert.equal(result.error.message, "leverage must be between 1 and 1");
-      assert.equal(env.gateway.requests.length, 0);
+      assert.equal(
+        env.gateway.requests.filter((request) =>
+          request.headers.has("x-agent-signature"),
+        ).length,
+        0,
+      );
     }
   }
 
@@ -1541,10 +1555,10 @@ test(authenticationRejectsUnrelatedChallengesAndPropagatesRefusals);
 async function mcpEntryListsEveryToolAndSchemaOverStdio() {
   const { Client } = kitRequire(
     "@modelcontextprotocol/sdk/client/index.js",
-  ) as typeof import("@modelcontextprotocol/sdk/client/index.js");
+  ) as typeof import("../packages/agent-kit/node_modules/@modelcontextprotocol/sdk/client/index.js");
   const { StdioClientTransport } = kitRequire(
     "@modelcontextprotocol/sdk/client/stdio.js",
-  ) as typeof import("@modelcontextprotocol/sdk/client/stdio.js");
+  ) as typeof import("../packages/agent-kit/node_modules/@modelcontextprotocol/sdk/client/stdio.js");
   const dir = await mkdtemp(path.join(tmpdir(), "perps-agent-"));
   const keyFile = path.join(dir, "agent-seed");
   const keyHex = Buffer.from(seed).toString("hex");

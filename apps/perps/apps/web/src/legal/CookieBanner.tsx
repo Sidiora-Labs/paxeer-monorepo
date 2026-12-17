@@ -96,7 +96,7 @@ export function CookieBanner() {
           id="cookie-consent-description"
           className="oui-text-sm oui-text-base-contrast-54 oui-mb-4"
         >
-          HyperPax uses essential cookies required for the platform to function,
+          Paxeer Xtrades uses essential cookies required for the platform to function,
           and optional analytics cookies to help us understand how you use the
           app. We never sell your data or share it with advertisers. Read our{" "}
           <Link

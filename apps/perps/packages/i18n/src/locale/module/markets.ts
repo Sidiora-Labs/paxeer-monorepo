@@ -1,7 +1,7 @@
 export const markets = {
   "markets.favorites": "Favorites",
   "markets.recent": "Recent",
-  "markets.newListings": "New listings",
+  "markets.newListings": "New",
   "markets.community": "Community",
   "markets.crypto": "Crypto",
   "markets.tradFi": "TradFi",

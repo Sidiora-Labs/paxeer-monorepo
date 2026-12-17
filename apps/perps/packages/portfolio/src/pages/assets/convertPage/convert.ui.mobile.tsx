@@ -9,6 +9,7 @@ import {
   TokenIcon,
   Flex,
   DataFilter,
+  EmptyDataState,
   SimpleSheet,
   toast,
   ScrollIndicator,
@@ -116,6 +117,9 @@ export const ConvertMobileUI: React.FC<ConvertMobileUIProps> = ({
       <ScrollIndicator className="oui-pe-5">
         <Flex direction="row">{dataFilter}</Flex>
       </ScrollIndicator>
+      {!convertState.isLoading && convertState.dataSource.length === 0 && (
+        <EmptyDataState className="oui-mt-3 oui-justify-center" />
+      )}
       {convertState.dataSource.map((item) => (
         <ConvertMobileItem
           key={item.convert_id}

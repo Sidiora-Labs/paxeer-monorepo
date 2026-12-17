@@ -106,6 +106,7 @@ export declare namespace API {
    */
   export interface Symbol {
     symbol: string;
+    is_rwa?: boolean;
     quote_min: number;
     quote_max: number;
     quote_tick: number;

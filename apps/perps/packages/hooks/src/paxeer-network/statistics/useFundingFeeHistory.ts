@@ -54,13 +54,14 @@ export const useFundingFeeHistory = (
     });
 
   const parsedData = useMemo<
-    (API.FundingFeeRow & { annual_rate: number })[] | null
+    (API.FundingFeeRow & { annual_rate: number | undefined })[] | null
   >(() => {
     if (!data || !Array.isArray(data?.rows) || infos.isNil) {
       return null;
     }
 
     return data.rows.map((row: API.FundingFeeRow) => {
+      if (row.funding_rate == null) return { ...row, annual_rate: undefined };
       const config = infos[row.symbol];
       return {
         ...row,

@@ -67,10 +67,10 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
 
   return (
     <div
-      className="oui-relative oui-flex oui-h-row-book oui-cursor-pointer oui-flex-row oui-justify-between oui-overflow-hidden oui-ps-3 oui-text-xs oui-font-normal oui-tabular-nums oui-text-base-contrast-80 max-[1439px]:[.oui-layout-grid-item_&]:oui-text-2xs"
+      className="oui-relative oui-flex oui-h-row-book oui-flex-row oui-justify-between oui-overflow-hidden oui-ps-3 oui-text-xs oui-font-normal oui-tabular-nums oui-text-base-contrast-80 max-[1439px]:[.oui-layout-grid-item_&]:oui-text-2xs"
       // Row pitch from the density token (oui-h-row-book), not the computed
       // cell height, so the book keeps its 20px rows and hugs the spread.
-      style={{ minHeight: 0 }}
+      style={{ minHeight: 0, cursor: Number.isFinite(price) ? "pointer" : "default" }}
       onClick={() => {
         if (Number.isNaN(price) || Number.isNaN(quantity)) {
           return;
@@ -99,7 +99,7 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
           </Text.numeral>
         </div>
         <div className="oui-flex-1 oui-text-end oui-text-base-contrast-80">
-          <Text.numeral dp={base_dp} dir="ltr">
+          <Text.numeral padding={false} dp={base_dp} dir="ltr">
             {quantity}
           </Text.numeral>
         </div>
@@ -120,7 +120,7 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
               )}
             >
               <Text.numeral
-                dp={base_dp}
+                padding={false} dp={base_dp}
                 className="oui-relative oui-z-10"
                 dir="ltr"
               >
@@ -145,7 +145,7 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
           >
             {coinType === base && (
               <Text.numeral
-                dp={base_dp}
+                padding={false} dp={base_dp}
                 className="oui-relative oui-z-10"
                 dir="ltr"
               >

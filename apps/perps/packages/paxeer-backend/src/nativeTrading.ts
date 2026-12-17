@@ -280,6 +280,8 @@ export async function executeNativeOrder(
 export async function cancelNativeOrder(orderId: string) {
   if (!getConnectedAddress())
     throw new Error("Connect your wallet before cancelling an order.");
+  if (!/^\d+$/.test(orderId))
+    throw new Error("Choose the order to cancel from the Orders table.");
   const receipt = await usePerpsOrders().cancelOrder(BigInt(orderId));
   if (typeof window !== "undefined")
     window.dispatchEvent(new Event("paxeer-network:transaction"));

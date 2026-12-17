@@ -43,7 +43,7 @@ export const connector = {
   "connector.switchChain.failed": "Switch chain failed",
 
   "connector.trade.connectWallet.tooltip":
-    "Please connect wallet before starting to trade",
+    "Connect your wallet to start trading.",
   // "connector.trade.signIn.tooltip": "Please sign in before starting to trade",
   "connector.trade.createAccount.tooltip":
     "Please create account before starting to trade",

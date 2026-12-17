@@ -130,6 +130,7 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
     assert.equal(url.pathname, "/api/price-feed/eth/history");
     let bars: Bar[];
     if (seedHistory) {
+      assert.equal(url.searchParams.get("countback"), "10000");
       seedHistory = false;
       bars = [historyBar];
     } else {
@@ -152,6 +153,12 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
   const symbol = await new Promise<LibrarySymbolInfo>((resolve, reject) =>
     feed.resolveSymbol("ETH", resolve, reject),
   );
+  assert.ok(symbol.supported_resolutions?.includes("720" as ResolutionString));
+  assert.ok(symbol.supported_resolutions?.includes("1M" as ResolutionString));
+  assert.ok(symbol.intraday_multipliers?.includes("240"));
+  assert.ok(!symbol.intraday_multipliers?.includes("720"));
+  assert.equal(symbol.has_weekly_and_monthly, false);
+  assert.deepEqual(symbol.daily_multipliers, ["1"]);
   const historical = await new Promise<Bar[]>((resolve, reject) =>
     feed.getBars(
       { ...symbol, ticker: "PERP_ETH_USDC" },
@@ -159,7 +166,7 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
       {
         from: start / 1000 - 300,
         to: start / 1000,
-        countBack: 1,
+        countBack: 10_200,
         firstDataRequest: true,
       },
       resolve,

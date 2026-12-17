@@ -30,6 +30,7 @@ export const CustomInput = forwardRef<HTMLInputElement, CustomInputProps>(
 
     return (
       <Input.tooltip
+        inputMode="decimal"
         ref={ref}
         tooltip={errorMsgVisible ? props.error : undefined}
         autoComplete={"off"}

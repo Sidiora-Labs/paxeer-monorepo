@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
+import type { GetServerSidePropsContext } from "next";
 import Head from "next/head";
 import { PageMetadata } from "../PageMetadata";
 const useClientLayoutEffect =
@@ -36,7 +37,27 @@ function ClientWorkspace() {
   return <PaxeerNetwork />;
 }
 
-export function getServerSideProps() {
+const workspaceRoutes = new Set([
+  "/",
+  "/trade",
+  "/trade/grid",
+  "/perps",
+  "/markets",
+  "/auth/callback",
+  "/portfolio",
+  "/portfolio/positions",
+  "/portfolio/orders",
+  "/portfolio/assets",
+  "/portfolio/feeTier",
+  "/portfolio/apiKey",
+  "/portfolio/agents",
+  "/portfolio/history",
+  "/portfolio/setting",
+]);
+
+export function getServerSideProps({ resolvedUrl }: GetServerSidePropsContext) {
+  const path = resolvedUrl.split("?")[0].replace(/\/$/, "") || "/";
+  if (!workspaceRoutes.has(path)) return { notFound: true };
   return { props: {} };
 }
 

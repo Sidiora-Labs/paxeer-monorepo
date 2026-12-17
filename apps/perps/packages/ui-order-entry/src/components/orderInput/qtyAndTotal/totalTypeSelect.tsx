@@ -35,7 +35,7 @@ export const TotalTypeSelect: FC<TotalTypeSelectProps> = memo((props) => {
       value={props.value}
       valueFormatter={(value, option) => {
         const item = options.find((o) => o.value === value);
-        return item?.label + "≈";
+        return item?.label + " ≈";
       }}
       classNames={{
         trigger: cn(

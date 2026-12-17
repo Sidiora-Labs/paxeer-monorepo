@@ -366,7 +366,8 @@ const addFieldToMarkets = (
         close: item["24h_close"],
         open: item["24h_open"],
       }),
-      isRwa: !!rwaInfo,
+      // The native catalogue classifies markets even without session data.
+      isRwa: item.is_rwa ?? info("is_rwa") ?? !!rwaInfo,
       isPreTge: Boolean(item.is_pretge ?? info("is_pretge")),
       market_session: rwaInfo?.market_session,
       rwaNextOpen: rwaInfo?.next_open,

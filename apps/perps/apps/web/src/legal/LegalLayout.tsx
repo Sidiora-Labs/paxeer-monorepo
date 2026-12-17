@@ -34,7 +34,7 @@ export function LegalLayout({
           className="oui-inline-flex oui-items-center oui-gap-1 oui-text-sm oui-text-base-contrast-54 hover:oui-text-base-contrast oui-transition-colors oui-mb-8"
         >
           <ChevronLeftIcon size={16} />
-          Back to HyperPax
+          Back to Paxeer Xtrades
         </Link>
 
         {/* Masthead */}

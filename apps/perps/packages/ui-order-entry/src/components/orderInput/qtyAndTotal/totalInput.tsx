@@ -70,7 +70,7 @@ export const TotalInput: FC<TotalInputProps> = memo((props) => {
       <CustomInput
         id="order_margin_input"
         name="order_margin_input"
-        label={`${t("orderEntry.initialMargin")}≈`}
+        label={`${t("orderEntry.initialMargin")} ≈`}
         prefix={prefix}
         suffix={tokenDisplayName(quote)}
         error={getErrorMsg("total") ? "initial margin error" : ""}
@@ -93,7 +93,7 @@ export const TotalInput: FC<TotalInputProps> = memo((props) => {
     <CustomInput
       id="order_total_input"
       name="order_total_input"
-      label={`${t("orderEntry.orderSize")}≈`}
+      label={`${t("orderEntry.orderSize")} ≈`}
       prefix={prefix}
       suffix={tokenDisplayName(quote)}
       error={getErrorMsg("total")}

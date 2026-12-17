@@ -234,7 +234,7 @@ async function cookieNoticeLeavesTheBottomNavigationFree(t: TestContext) {
       close.querySelector("path")?.getAttribute("fill-opacity"),
       "1",
     );
-    assert.match(banner.textContent, /HyperPax uses essential cookies/);
+    assert.match(banner.textContent, /Paxeer Xtrades uses essential cookies/);
     assert.ok(banner.querySelector('a[href="/cookies"]'));
     assert.ok(banner.querySelector('a[href="/privacy"]'));
     await act(async () => close.click());

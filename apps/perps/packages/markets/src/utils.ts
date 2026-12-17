@@ -129,6 +129,7 @@ export function searchBySymbol<T extends Record<PropertyKey, any>>(
   searchValue = "",
   formatString?: string,
 ) {
+  searchValue = searchValue.trim();
   if (!searchValue) {
     return list;
   }

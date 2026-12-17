@@ -27,6 +27,17 @@ const getOrderRowKey = <T extends API.Order | API.AlgoOrder>(item: T) =>
     ? `algo-${item.algo_order_id}`
     : `order-${(item as API.Order).order_id}`;
 
+function OrderReadError({ refresh }: Pick<OrdersBuilderState, "refresh">) {
+  return (
+    <Flex gap={3} justify="center" width="100%" className="oui-py-6">
+      <span role="alert">Could not load orders.</span>
+      <Button size="sm" color="gray" onClick={refresh}>
+        Retry
+      </Button>
+    </Flex>
+  );
+}
+
 export const DesktopOrderList: FC<
   OrdersBuilderState & { testIds?: { tableBody?: string } }
 > = (props) => {
@@ -39,6 +50,8 @@ export const DesktopOrderList: FC<
     sharePnLConfig,
     symbolsInfo: props.symbolsInfo,
   });
+
+  if (props.readError) return <OrderReadError refresh={props.refresh} />;
 
   return (
     <OrderListProvider
@@ -129,6 +142,8 @@ export const MobileOrderList: FC<
   }
 > = (props) => {
   const { t } = useTranslation();
+
+  if (props.readError) return <OrderReadError refresh={props.refresh} />;
 
   return (
     <OrderListProvider

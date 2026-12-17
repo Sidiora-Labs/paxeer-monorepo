@@ -78,6 +78,7 @@ export interface PortfolioStats {
   maintenanceMarginUsd: AccountState["maintenanceMarginUsd"] | null;
   isLoading: boolean;
   isAccountLoading: boolean;
+  positionsStale: boolean;
   positions: any[];
 }
 
@@ -87,6 +88,7 @@ export interface PortfolioStats {
    ══════════════════════════════════════════════════════════════════════ */
 
 interface RawSnapshot {
+  positionsStale: boolean;
   positions: any[];
   account: AccountTotals;
   accountAddress: string | null;
@@ -96,6 +98,7 @@ interface RawSnapshot {
 }
 
 const EMPTY_RAW: RawSnapshot = {
+  positionsStale: false,
   positions: [],
   account: EMPTY_ACCOUNT,
   accountAddress: null,
@@ -112,6 +115,8 @@ interface PortfolioSession {
   address: string;
   liveVersion: number;
   snapshotRequest: number;
+  retry?: ReturnType<typeof setTimeout>;
+  retryDelay?: number;
 }
 let _session: PortfolioSession | null = null;
 let _accountTimer: CancelTask | null = null;
@@ -262,23 +267,32 @@ const POSITION_CHANGED_QUERY = /* GraphQL */ `
 `;
 
 async function _fetchPositionsOnce(session: PortfolioSession) {
+  clearTimeout(session.retry);
   const addr = session.address;
   const liveVersion = session.liveVersion;
   const request = ++session.snapshotRequest;
+  const current = () =>
+    _session === session &&
+    session.liveVersion === liveVersion &&
+    session.snapshotRequest === request;
   try {
     const positions = await fetchPortfolioPositions(addr);
     // A full-list push supersedes every snapshot already in flight. Session
     // identity also invalidates requests across a stop/reopen of the same account.
-    if (
-      _session !== session ||
-      session.liveVersion !== liveVersion ||
-      session.snapshotRequest !== request
-    )
-      return;
+    if (!current()) return;
     _reconcileLocallyClosed(positions);
-    _setRaw({ positions });
+    session.retryDelay = undefined;
+    _setRaw({ positions, positionsStale: false });
     _requestPositionDetails();
-  } catch {}
+  } catch {
+    if (!current()) return;
+    _setRaw({ positionsStale: true });
+    const delay = session.retryDelay ?? 1_000;
+    session.retryDelay = Math.min(delay * 2, 15_000);
+    session.retry = setTimeout(() => {
+      if (current()) void _fetchPositionsOnce(session);
+    }, delay);
+  }
 }
 
 /**
@@ -289,7 +303,7 @@ async function _fetchPositionsOnce(session: PortfolioSession) {
  * Issues an immediate HTTP fetch and schedules two backoff retries
  * (2 s and 6 s) so we still catch the indexer's state once it has
  * processed the on-chain event, even if it lagged behind our first
- * fetch. Silent: no spinner, no UI signal.
+ * fetch.
  *
  * Captures the active account session at call time so unmounting or
  * switching accounts mid-flight cancels remaining retries cleanly.
@@ -306,6 +320,7 @@ export function refreshPositions() {
 }
 
 function _stopPolling() {
+  clearTimeout(_session?.retry);
   _session = null;
   if (_accountTimer) {
     _accountTimer();
@@ -351,10 +366,12 @@ function _startPolling(addr: string) {
     variables: { userAddress: addr },
     onData: (data) => {
       if (_session !== session) return;
+      clearTimeout(session.retry);
+      session.retryDelay = undefined;
       session.liveVersion++;
       const positions = data.positionChanged ?? [];
       _reconcileLocallyClosed(positions);
-      _setRaw({ positions });
+      _setRaw({ positions, positionsStale: false });
       _requestPositionDetails();
     },
   });
@@ -426,6 +443,7 @@ export function usePortfolioStats(): PortfolioStats {
       (raw.isAccountLoading || raw.accountAddress !== wantedAddress),
     freeCollateral:
       raw.accountAddress === wantedAddress ? totals.freeCollateral : 0,
+    positionsStale: wantedAddress !== null && raw.positionsStale,
     positions: mergePositionDetails(visiblePositions, _positionDetails),
   };
 }

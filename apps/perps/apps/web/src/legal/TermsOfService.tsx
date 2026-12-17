@@ -6,7 +6,7 @@ export default function TermsOfService() {
     <LegalLayout title="Terms of Service" lastUpdated="4 November 2026">
       <p>
         These Terms of Service ("Terms") govern your access to and use of the
-        HyperPax interface (the "Interface") provided by{" "}
+        Paxeer Xtrades interface (the "Interface") provided by{" "}
         <strong>Paxeer Network Foundation</strong> ("Foundation", "we", "us", or
         "our"). By accessing or using the Interface, you agree to be bound by
         these Terms. If you do not agree, do not use the Interface.
@@ -21,13 +21,11 @@ export default function TermsOfService() {
       <h2>1. The Interface and the Protocol</h2>
       <p>
         The Interface provides access to the native perpetual futures venue (the
-        "Protocol") on the Paxeer Network blockchain (Chain ID 125). Perpetuals
-        execute in native Go chain software in <code>modules/perps</code>,
-        accessed from EVM transactions through the perps precompile at{" "}
-        <code>0x0000000000000000000000000000000000001015</code>. The Solidity
-        <code>Perps.sol</code> file defines the calling interface; it is not the
-        venue's execution implementation. USDL is a separate ERC20 collateral
-        token.
+        "Protocol") on the Paxeer Network blockchain (Chain ID 125). When you
+        submit an order, your wallet sends a transaction to the network. The
+        network itself executes perpetual futures trades. The smart contract
+        interface only defines how to send instructions to the network.
+        USDL is a separate ERC20 collateral token.
       </p>
       <p>
         Chain governance can change venue parameters, including fees, margin

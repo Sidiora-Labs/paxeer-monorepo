@@ -96,6 +96,9 @@ async function streamMetricsUseTheServiceNamesAndUnits() {
   assert.equal(market.open_interest, 220);
   assert.equal(market.high_24h, null);
   assert.equal(market.low_24h, null);
+  const range = normalizeMarket({ ...row, high_24h: 120, low_24h: 98 });
+  assert.equal(range?.high_24h, 120);
+  assert.equal(range?.low_24h, 98);
   const ticker = tickerFromSnapshot(market);
   assert.equal(ticker["24h_open"], 100);
   assert.equal(ticker["24h_amount"], 5);
@@ -190,8 +193,16 @@ async function workspaceRowsPreserveThePriceWindowAndNotionalUnits() {
       getNativeSnapshot().markets[0].price_updated_at,
     );
     updateNativeSnapshot({
-      markets: normalizeFeedMarkets([{ ...tickerRow(), price_24h: null }]),
+      markets: normalizeFeedMarkets([
+        { ...tickerRow(), price_24h: null, "24h_volume": 0 },
+      ]),
     });
+    assert.equal(
+      nativeMarketRows().find((market) => market.symbol === row.symbol)?.[
+        "24h_amount"
+      ],
+      null,
+    );
     assert.equal(
       nativeMarketRows().find((market) => market.symbol === row.symbol)?.[
         "24h_open"

@@ -19,7 +19,7 @@ export const Balance: FC<BalanceState> = (props) => {
         dp={2}
         padding={false}
         visible={!props.hideAssets}
-        unit="USDL"
+        unit={props.available != null ? "USDL" : undefined}
         unitClassName="oui-ms-1"
         className="oui-micro oui-num"
       >

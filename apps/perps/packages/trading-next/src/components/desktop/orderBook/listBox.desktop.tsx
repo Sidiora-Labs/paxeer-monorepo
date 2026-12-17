@@ -1,6 +1,6 @@
 import { tokenDisplayName } from "@paxeer-network/utils";
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import {
   TooltipContent,
@@ -43,28 +43,6 @@ export const DesktopListBox: React.FC<DesktopListBoxProps> = (props) => {
   const { data, type, countQty } = props;
   const { symbolInfo, depth } = useOrderBookContext();
 
-  const findMaxItem = useCallback(() => {
-    if (!data?.length) {
-      return null;
-    }
-    if (type === OrderBookCellType.ASK) {
-      const index = data.findIndex((item) => !Number.isNaN(item[0]));
-      if (index !== -1) {
-        return data[index];
-      }
-      return null;
-    } else {
-      const len = data.length;
-      for (let index = len - 1; index >= 0; index--) {
-        const item = data[index];
-        if (!Number.isNaN(item[0])) {
-          return item;
-        }
-      }
-      return null;
-    }
-  }, [data, type]);
-
   const priceDp = useMemo(() => {
     if (depth?.toString().includes(".")) {
       return depth.toString().split(".")[1].length;
@@ -101,7 +79,6 @@ export const DesktopListBox: React.FC<DesktopListBoxProps> = (props) => {
             maxQty={maxQty}
             priceDp={priceDp}
             symbolInfo={symbolInfo}
-            findMaxItem={findMaxItem}
           />
         );
       })}
@@ -122,7 +99,6 @@ const Tip: React.FC<{
   // quote: any;
   // baseDp: number;
   // quoteDp: number;
-  findMaxItem: () => number[] | null;
   symbolInfo: BasicSymbolInfo;
 }> = (props) => {
   const {
@@ -135,7 +111,6 @@ const Tip: React.FC<{
     priceDp,
     countQty,
     symbolInfo,
-    findMaxItem,
   } = props;
 
   const { base, quote, base_dp: baseDp, quote_dp: quoteDp } = symbolInfo;
@@ -150,13 +125,11 @@ const Tip: React.FC<{
 
   const [open, setOpen] = useState(false);
 
-  const hintInfo = useMemo(() => {
-    const info = calcHintInfo(item);
-    return info.avgPrice === 0 ? calcHintInfo(findMaxItem()) : info;
-  }, [item, findMaxItem]);
+  const hintInfo = useMemo(() => calcHintInfo(item), [item]);
+  const populated = Number.isFinite(item[0]) && Number.isFinite(item[1]);
 
   return (
-    <TooltipRoot open={open} onOpenChange={setOpen}>
+    <TooltipRoot open={populated && open} onOpenChange={setOpen}>
       <TooltipTrigger>
         <DesktopOrderBookCell
           background={""}
@@ -173,6 +146,7 @@ const Tip: React.FC<{
           base={base}
           quote={quote}
           onMouseEnter={() => {
+            if (!populated) return;
             setHoverIndex(index);
             setOpen(true);
           }}

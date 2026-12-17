@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { updateNativeSnapshot } from "../packages/paxeer-backend/src/runtime";
+
+process.env.NEXT_PUBLIC_PERPS_GATEWAY_URL = "http://127.0.0.1:3765";
+updateNativeSnapshot({
+  address: "0x000000000000000000000000000000000000bEEF",
+  connected: true,
+});
+
+test("vault history separates deposits and withdrawals before filtering and paging", async (t) => {
+  const { nativeRequest } =
+    await import("../packages/paxeer-backend/src/nativeClient");
+  const vaultEvents = [
+    "deposited",
+    "withdrawn",
+    "transferred_out",
+    "transferred_in",
+    "deposited",
+  ].map((eventType, id) => ({
+    eventType,
+    id,
+    amount: "125000000",
+    blockTimestamp: 10 - id,
+    tokenAddress: "0x85FcD13735F4309833A503EE804ea32395851479",
+  }));
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ data: { vaultEvents } }),
+  );
+  const history = async (query: string) =>
+    (await nativeRequest("/v1/asset/history?" + query)).data;
+  const deposits = await history("side=DEPOSIT&size=1&page=2");
+  assert.equal(deposits.meta.total, 2);
+  assert.equal(deposits.rows.length, 1);
+  assert.equal(deposits.rows[0].id, 4);
+  assert.equal(deposits.rows[0].amount, 125);
+  assert.deepEqual(
+    (await history("side=WITHDRAW")).rows.map((row: { id: number }) => row.id),
+    [1],
+  );
+  assert.equal((await history("start_t=6000&end_t=9000")).meta.total, 2);
+  assert.equal((await history("status=PENDING_REBALANCE")).rows.length, 0);
+});
+
+const orders = ["active", "active", "filled", "cancelled"].map((status, i) => ({
+  status,
+  orderId: String(i + 1),
+  marketId: 0,
+  isLong: i % 2 === 0,
+  orderType: 0,
+  orderTypeName: "limit",
+  sizeUsd: "1000000000000000000000",
+  triggerPrice: "50000000000000000000000",
+  remainingSize: ["600000000000000000000", "1000000000000000000000", "0", "0"][
+    i
+  ],
+  filledBase: [
+    "8000000000000000",
+    "0",
+    "20000000000000000",
+    "8000000000000000",
+  ][i],
+  placedAt: 10 - i,
+}));
+test("active fills are partial, terminal states survive and pending includes both open states", async (t) => {
+  const { nativeRequest } =
+    await import("../packages/paxeer-backend/src/nativeClient");
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ data: { orders } }),
+  );
+  const partial = (await nativeRequest("/v1/orders?status=PARTIAL_FILLED"))
+    .data;
+  assert.equal(partial.meta.total, 1);
+  assert.equal(partial.rows[0].total_executed_quantity, 0.008);
+  assert.equal(partial.rows[0].quantity, 0.02);
+  const pending = (await nativeRequest("/v1/orders?status=INCOMPLETE")).data;
+  assert.deepEqual(
+    pending.rows.map((r: { status: string }) => r.status),
+    ["PARTIAL_FILLED", "NEW"],
+  );
+});
+
+test("side and inclusive placement dates restrict order rows before paging", async (t) => {
+  const { nativeRequest } =
+    await import("../packages/paxeer-backend/src/nativeClient");
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ data: { orders } }),
+  );
+  const sells = (await nativeRequest("/v1/orders?side=SELL&page=2&size=1"))
+    .data;
+  assert.equal(sells.meta.total, 2);
+  assert.equal(sells.rows[0].order_id, "4");
+  const dated = (
+    await nativeRequest("/v1/orders?side=BUY&start_t=7000&end_t=8000")
+  ).data;
+  assert.equal(dated.meta.total, 1);
+  assert.equal(dated.rows[0].order_id, "3");
+});
+
+test("settled funding preserves paid and received amounts and never invents rates", async (t) => {
+  const { nativeRequest } =
+    await import("../packages/paxeer-backend/src/nativeClient");
+  const fundingPayments = ["-2000000000000000000", "3000000000000000000"].map(
+    (fundingPaymentUsd, i) => ({
+      marketId: 0,
+      id: i,
+      blockTimestamp: 10 - i,
+      fundingPaymentUsd,
+    }),
+  );
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ data: { fundingPayments } }),
+  );
+  const history = (
+    await nativeRequest("/v1/funding_fee/history?symbol=PERP_BTC_USDC")
+  ).data;
+  assert.equal(history.meta.total, 2);
+  assert.equal(history.rows[0].payment_type, "Pay");
+  assert.equal(history.rows[0].funding_fee, 2);
+  assert.equal(history.rows[1].payment_type, "Receive");
+  assert.equal(history.rows[1].funding_fee, -3);
+  assert.equal(history.rows[0].funding_rate, undefined);
+  assert.equal(
+    (await nativeRequest("/v1/funding_fee/history?end_t=9000")).data.meta.total,
+    1,
+  );
+});

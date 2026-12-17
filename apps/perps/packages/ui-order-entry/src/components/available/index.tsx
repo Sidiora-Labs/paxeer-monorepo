@@ -85,7 +85,7 @@ export const Available = (props: AvailableProps) => {
           />
         )}
         <Text.numeral
-          unit={tokenDisplayName(quote)}
+          unit={canTrade ? tokenDisplayName(quote) : undefined}
           size={"xs"}
           weight={"semibold"}
           className={"oui-available-value oui-text-base-contrast"}
@@ -93,7 +93,7 @@ export const Available = (props: AvailableProps) => {
           dp={2}
           padding={false}
         >
-          {canTrade ? freeCollateral : 0}
+          {canTrade ? freeCollateral : "--"}
         </Text.numeral>
         <Button
           variant="text"

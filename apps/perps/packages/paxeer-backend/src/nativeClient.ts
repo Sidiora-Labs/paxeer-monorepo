@@ -1,3 +1,4 @@
+import type { FundingPayment } from "./types/perps";
 import { formatUnits, parseUnits } from "viem";
 import {
   nativeSymbols,
@@ -30,6 +31,7 @@ import {
   ORDERS_QUERY,
   TRADES_QUERY,
   VAULT_EVENTS_QUERY,
+  FUNDING_PAYMENTS_QUERY,
 } from "./hooks/perps/useSubgraph";
 import { candleFeedUrl, MARKET_DATA_URL } from "./core/feeds";
 import { fetchJsonWithPolicy } from "./core/net/fetch";
@@ -233,9 +235,34 @@ export async function nativeRequest(
       throw new NativeCapabilityError(path);
     if (/\/(?:batch-order|batch_order)$/.test(path)) {
       const orders = body.orders ?? body;
-      const result: any[] = [];
+      const result: Awaited<ReturnType<typeof executeNativeOrder>>[] = [];
       if (!Array.isArray(orders)) throw new Error("Orders must be a list.");
-      for (const order of orders) result.push(await executeNativeOrder(order));
+      for (const [index, order] of orders.entries()) {
+        try {
+          result.push(await executeNativeOrder(order));
+        } catch (cause) {
+          const label = (item: any, i: number) =>
+            `#${i + 1} (${item?.symbol ?? "unknown"} ${item?.side ?? ""})`;
+          const placed = orders.slice(0, index).map(label);
+          const unattempted = orders.slice(index + 1);
+          const summary = [
+            placed.length
+              ? `Placed ${placed.join(", ")}.`
+              : "No orders confirmed.",
+            `#${index + 1} failed (${order?.symbol ?? "unknown"}).`,
+          ];
+          if (unattempted.length) {
+            const skipped = unattempted.map((_, i) => `#${index + 2 + i}`);
+            summary.push(`${skipped.join(", ")} not attempted.`);
+          }
+          summary.push(cause instanceof Error ? cause.message : String(cause));
+          throw Object.assign(new Error(summary.join(" "), { cause }), {
+            placed: result,
+            failedIndex: index,
+            unattempted,
+          });
+        }
+      }
       return success({ rows: result });
     }
     if (/\/order$/.test(path) && method === "DELETE")
@@ -392,6 +419,9 @@ export async function nativeRequest(
           (market) => market.symbol === toNativeSymbol(wantedInfo.symbol),
         )?.marketId
       : undefined;
+    const side = location.searchParams.get("side");
+    const start = location.searchParams.get("start_t");
+    const end = location.searchParams.get("end_t");
     const wanted = location.searchParams.get("status");
     const result = await readOrderWindows(async (window) => {
       const batch = await subgraphQuery<{ orders: any[] }>(
@@ -422,7 +452,7 @@ export async function nativeRequest(
           .replace(/ /g, "_")
           .toUpperCase();
         const rawStatus = String(row.status).toUpperCase();
-        const status =
+        const normalizedStatus =
           rawStatus === "PENDING" || rawStatus === "ACTIVE"
             ? "NEW"
             : rawStatus === "EXECUTED"
@@ -438,8 +468,17 @@ export async function nativeRequest(
           row.filledBase !== null && row.filledBase !== undefined
             ? BigInt(row.filledBase)
             : undefined;
+        const sizeUsd = BigInt(row.sizeUsd);
+        const hasFill =
+          filledBase !== undefined
+            ? filledBase > 0n
+            : remainingSize !== undefined && remainingSize < sizeUsd;
+        const status =
+          normalizedStatus === "NEW" && hasFill
+            ? "PARTIAL_FILLED"
+            : normalizedStatus;
         const { quantity, executed } = orderQuantities({
-          sizeUsd: BigInt(row.sizeUsd),
+          sizeUsd,
           triggerPrice: BigInt(row.triggerPrice),
           remainingSize,
           filledBase,
@@ -474,6 +513,13 @@ export async function nativeRequest(
       .filter(
         (row) =>
           (!wantedSymbol || row.symbol === wantedSymbol) &&
+          (!side || row.side === side) &&
+          (!start ||
+            (row.created_time !== undefined &&
+              row.created_time >= Number(start))) &&
+          (!end ||
+            (row.created_time !== undefined &&
+              row.created_time <= Number(end))) &&
           (!wanted ||
             wanted === "ALL" ||
             (wanted === "INCOMPLETE"
@@ -516,26 +562,113 @@ export async function nativeRequest(
       })),
     });
   }
-  if (/\/asset\/history$/.test(path)) {
-    const result = await subgraphQuery<{ vaultEvents: any[] }>(
-      VAULT_EVENTS_QUERY,
-      { userAddress: state.address!.toLowerCase(), limit: 100, offset: 0 },
-    );
+  if (path.endsWith("/funding_fee/history")) {
+    const params = location.searchParams;
+    const page = Math.max(1, Number(params.get("page") ?? 1));
+    const size = Math.max(1, Number(params.get("size") ?? 10));
+    const start = Number(params.get("start_t") ?? 0);
+    const end = Number(params.get("end_t") ?? Infinity);
+    const symbol = params.get("symbol");
+    const symbols = nativeSymbols();
+    const market = symbols.find((info) => info.symbol === symbol);
+    const rows = [];
+    if (!symbol || market) {
+      const limit = 500;
+      for (let offset = 0; offset <= 100000; offset += limit) {
+        const { fundingPayments } = await subgraphQuery<{
+          fundingPayments: FundingPayment[];
+        }>(FUNDING_PAYMENTS_QUERY, {
+          userAddress: state.address!.toLowerCase(),
+          marketId: market?.marketId,
+          limit,
+          offset,
+        });
+        for (const row of fundingPayments) {
+          const time = indexTimeMs(row.blockTimestamp);
+          if (time === undefined || time < start || time > end) continue;
+          const info = symbols.find((item) => item.marketId === row.marketId);
+          if (!info || (symbol && symbol !== info.symbol)) continue;
+          // Settlement deltas are negative for payments. The fee column negates a cost.
+          const delta = Number(formatUnits(BigInt(row.fundingPaymentUsd), 18));
+          rows.push({
+            ...row,
+            symbol: info.symbol,
+            created_time: time,
+            payment_type: delta < 0 ? "Pay" : "Receive",
+            funding_fee: -delta,
+          });
+        }
+        if (
+          fundingPayments.length < limit ||
+          (indexTimeMs(fundingPayments[limit - 1].blockTimestamp) ?? Infinity) <
+            start
+        )
+          break;
+      }
+    }
     return success({
-      rows: result.vaultEvents.map((row) => {
-        const token = nativeToken(row.tokenAddress);
-        return {
-          ...row,
-          token: token.symbol,
-          amount: Number(formatUnits(BigInt(row.amount), token.decimals)),
-          side: String(row.eventType).toLowerCase().includes("withdraw")
-            ? "WITHDRAW"
-            : "DEPOSIT",
-          trans_status: "COMPLETED",
-          tx_id: row.txHash,
-          created_time: indexTimeMs(row.blockTimestamp),
-        };
-      }),
+      rows: rows.slice((page - 1) * size, page * size),
+      meta: { current_page: page, records_per_page: size, total: rows.length },
+    });
+  }
+  if (/\/asset\/history$/.test(path)) {
+    const params = location.searchParams;
+    const side = params.get("side");
+    const eventType =
+      side === "DEPOSIT"
+        ? "deposited"
+        : side === "WITHDRAW"
+          ? "withdrawn"
+          : undefined;
+    const page = Math.max(1, Number(params.get("page") ?? 1));
+    const size = Math.max(1, Number(params.get("size") ?? 100));
+    const status = params.get("status");
+    const start = Number(params.get("start_t") ?? 0);
+    const end = Number(params.get("end_t") ?? Infinity);
+    const rows = [];
+    // The index returns newest first and also includes internal transfers.
+    if (!status || status === "COMPLETED") {
+      const limit = 500;
+      for (let offset = 0; offset <= 100000; offset += limit) {
+        const { vaultEvents } = await subgraphQuery<{ vaultEvents: any[] }>(
+          VAULT_EVENTS_QUERY,
+          {
+            userAddress: state.address!.toLowerCase(),
+            eventType,
+            limit,
+            offset,
+          },
+        );
+        for (const row of vaultEvents) {
+          if (eventType && row.eventType !== eventType) continue;
+          if (row.eventType !== "deposited" && row.eventType !== "withdrawn")
+            continue;
+          const time = indexTimeMs(row.blockTimestamp);
+          if (time === undefined || time < start || time > end) continue;
+          const token = nativeToken(row.tokenAddress);
+          if (params.has("token") && params.get("token") !== token.symbol)
+            continue;
+          rows.push({
+            ...row,
+            token: token.symbol,
+            amount: Number(formatUnits(BigInt(row.amount), token.decimals)),
+            side: row.eventType === "withdrawn" ? "WITHDRAW" : "DEPOSIT",
+            trans_status: "COMPLETED",
+            tx_id: row.txHash,
+            created_time: time,
+          });
+        }
+        if (
+          vaultEvents.length < limit ||
+          (indexTimeMs(vaultEvents[limit - 1].blockTimestamp) ?? Infinity) <
+            start
+        )
+          break;
+      }
+    }
+    return success({
+      rows: rows.slice((page - 1) * size, page * size),
+      meta: { current_page: page, records_per_page: size, total: rows.length },
     });
   }
   if (path.endsWith("/client/statistics/daily") && state.dailyPnl)
@@ -577,9 +710,9 @@ export async function nativeDeposit(inputs: {
   decimals: number;
 }) {
   const token = nativeToken(inputs.address ?? inputs.token ?? "USDL");
-  const vault = await getNativeVault(true);
   const amount = parseUnits(inputs.amount, token.decimals);
   if (amount <= 0n) throw new Error("Enter a positive deposit amount.");
+  const vault = await getNativeVault(true);
   const receipt = await deposit(vault, token.address, amount);
   return { ...receipt, hash: receipt.transactionHash };
 }
@@ -590,13 +723,22 @@ export async function nativeWithdraw(inputs: {
   chainId?: number;
 }) {
   const address = getNativeSnapshot().address;
+  if (!address) throw new Error("Connect your wallet first.");
   if (
     inputs.receiver &&
-    inputs.receiver.toLowerCase() !== address?.toLowerCase()
+    inputs.receiver.toLowerCase() !== address.toLowerCase()
   )
     throw new Error("Paxeer vault withdrawals return to the connected wallet.");
   const token = nativeToken(inputs.token);
-  const amount = parseUnits(String(inputs.amount), token.decimals);
+  const value = String(inputs.amount);
+  if (
+    !/^(?:\d+\.?\d*|\.\d+)$/.test(value) ||
+    (value.split(".")[1]?.length ?? 0) > token.decimals
+  )
+    throw new Error(
+      `Enter a positive withdrawal amount with at most ${token.decimals} decimal places.`,
+    );
+  const amount = parseUnits(value, token.decimals);
   if (amount <= 0n) throw new Error("Enter a positive withdrawal amount.");
   const receipt = await withdraw(await getNativeVault(), token.address, amount);
   return { ...receipt, hash: receipt.transactionHash };

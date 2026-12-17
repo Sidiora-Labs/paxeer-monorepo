@@ -90,7 +90,7 @@ const useCurrentStatusText = (): StatusInfo => {
       },
       connectWallet: {
         title: t("connector.connectWallet"),
-        description: t("connector.trade.connectWallet.tooltip"),
+        description: "",
         titleColor: "primary",
       },
       createAccount: {

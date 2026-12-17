@@ -540,3 +540,14 @@ test(topListsHoldOnlyMarketsOfTheirDirection);
 test(pricesPrintAtTheTickOfTheirMarket);
 test(headerRendersNoControlWithoutContent);
 test(signedOutPortfolioShowsNoEmptyChartFrames);
+
+test("missing figures show the empty mark and book sizes keep significant digits", () => {
+  const figure = (value: number | null) =>
+    React.createElement(ui.Text.numeral, { dp: 8, padding: false }, value);
+  const view = testing.render(figure(null));
+  assert.equal(view.container.textContent, "--");
+  for (const value of [0, 0.5979, 0.59790001]) {
+    view.rerender(figure(value));
+    assert.equal(view.container.textContent, String(value));
+  }
+});
