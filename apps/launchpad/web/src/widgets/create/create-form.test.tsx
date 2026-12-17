@@ -1,13 +1,13 @@
 import { assertControlEdges } from '@/core/app-foundation/control-edges.test-support';
 // @vitest-environment jsdom
 import React from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { webcrypto } from 'node:crypto';
 import { verifyCost } from './creation-domain';
 import { creationFunding, type FundingRead } from './creation-adapters';
 import { validateCreationDraft, type CreationDraftV2 } from './creation-storage';
-import { MEDIA_MAX_BYTES, MEDIA_RULES, checkMediaRules, dimensionWarnings, sha256Hex, validateStagedMediaDescriptor } from './media-validation';
+import { MEDIA_MAX_BYTES, MEDIA_RULES, MediaValidationError, checkMediaRules, dimensionWarnings, sha256Hex, stageMedia, validateStagedMediaDescriptor } from './media-validation';
 import { strategyFromQuery } from './use-create-prefill';
 import { linkProblem, linksFromSlots, slotsFromLinks } from './social-links-disclosure';
 import { STRATEGY_MUTABILITY_NOTE, StrategyPicker, feeStrategies } from './strategy-picker';
@@ -27,6 +27,32 @@ function draft(overrides: Partial<CreationDraftV2> = {}): CreationDraftV2 {
 }
 
 describe('media rules', () => {
+  it('keeps file rule failures distinguishable from unexpected errors', async () => {
+    const empty = new File([], 'empty.png', { type: 'image/png' });
+    await expect(stageMedia(empty)).rejects.toThrow(MediaValidationError);
+    await expect(stageMedia(empty)).rejects.toThrow('This file is empty');
+  });
+
+  it('rejects undecodable image bytes and releases the temporary URL', async () => {
+    const revoke = vi.fn();
+    vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('invalid image')));
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = () => 'blob:temporary';
+      static revokeObjectURL = revoke;
+    });
+    vi.stubGlobal('Image', class {
+      onerror?: () => void;
+      set src(_url: string) { this.onerror?.(); }
+    });
+    try {
+      const broken = new File(['hello'], 'broken.png', { type: 'image/png' });
+      await expect(stageMedia(broken)).rejects.toThrow("This image can't be opened");
+      expect(revoke).toHaveBeenCalledWith('blob:temporary');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('rejects a 7 MiB PNG with the legend rule text and accepts a small WebP', () => {
     const big = checkMediaRules({ size: 7 * 1024 * 1024, type: 'image/png' });
     expect(big.ok).toBe(false);

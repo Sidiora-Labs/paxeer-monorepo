@@ -5,7 +5,7 @@ import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { CircleAlert, ImagePlus, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/primitives';
-import { MEDIA_TYPES, formatMiB, stageMedia, type StagedMedia, type StagedMediaDescriptor } from './media-validation';
+import { MEDIA_TYPES, MediaValidationError, formatMiB, stageMedia, type StagedMedia, type StagedMediaDescriptor } from './media-validation';
 
 export interface MediaDropzoneProps {
   id: string;
@@ -36,6 +36,10 @@ export function MediaDropzone({ id, staged, onStaged, onClear, remembered = null
     try {
       onStaged(await stageMedia(file));
     } catch (cause) {
+      if (cause instanceof MediaValidationError) {
+        setError(cause.message);
+        return;
+      }
       console.error('[create] media', cause);
       setError("This file can't be used. Try another one.");
     } finally {

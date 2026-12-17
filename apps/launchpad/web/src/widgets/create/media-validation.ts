@@ -78,7 +78,7 @@ export async function readImageDimensions(blob: Blob): Promise<{ width: number; 
       bitmap.close();
       return dimensions;
     } catch {
-      return null;
+      // Some browsers support more formats in an image element than in ImageBitmap.
     }
   }
   if (typeof Image === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
@@ -112,18 +112,22 @@ export function validateStagedMediaDescriptor(value: unknown): string | null {
   return null;
 }
 
+export class MediaValidationError extends Error {}
+
 export async function stageMedia(file: File): Promise<StagedMedia> {
   const rule = checkMediaRules(file);
-  if (!rule.ok) throw new Error(rule.reason);
+  if (!rule.ok) throw new MediaValidationError(rule.reason);
   const [sha256, dimensions] = await Promise.all([sha256Hex(file), readImageDimensions(file)]);
+  if (!dimensions) throw new MediaValidationError("This image can't be opened. Choose another PNG, JPEG or WebP.");
   const descriptor: StagedMediaDescriptor = {
     name: (file.name || 'image').slice(0, 255),
     size: file.size,
     type: file.type as MediaType,
     sha256,
-    ...(dimensions ? { width: dimensions.width, height: dimensions.height } : {}),
+    width: dimensions.width,
+    height: dimensions.height,
   };
   const problem = validateStagedMediaDescriptor(descriptor);
-  if (problem) throw new Error(problem);
+  if (problem) throw new MediaValidationError(problem);
   return { file, previewUrl: URL.createObjectURL(file), descriptor, warnings: dimensionWarnings(dimensions) };
 }
