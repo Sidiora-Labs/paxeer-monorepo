@@ -1,10 +1,6 @@
 import { HttpRequestError, TimeoutError, http, type Transport } from 'viem';
 
 const reads = new Set(['eth_call', 'eth_getStorageAt', 'eth_blockNumber']);
-// Normal eth_call responses take 300-400 ms. Leave headroom so only slow
-// reads race the network's sole archive node, even with browser overhead.
-const readHedgeDelayMs = 700;
-
 export function transportFailure(error: unknown) {
   for (let cause = error; cause instanceof Error; cause = cause.cause) {
     if (cause instanceof TimeoutError || cause instanceof HttpRequestError) return true;
@@ -12,8 +8,7 @@ export function transportFailure(error: unknown) {
   return false;
 }
 
-// Race complete RPC responses, including the body. A revert is an answer.
-// Only scoped reads may be duplicated. Leave the wallet transport alone.
+// Only fail over a scoped read on transport failure. A revert is an answer.
 export function readTransport(normal: Transport, primary: string, secondary?: string): Transport {
   return options => {
     const original = normal(options);
@@ -29,34 +24,17 @@ export function readTransport(normal: Transport, primary: string, secondary?: st
         const parent = config?.signal;
         if (!parent || !reads.has(args.method)) return original.request(args, config);
         parent.throwIfAborted();
-        const controller = new AbortController();
-        const cancel = () => controller.abort(parent.reason);
-        parent.addEventListener('abort', cancel, { once: true });
-        const request = (send: typeof first) => send(args, {
-          ...config, signal: controller.signal, retryCount: 0, dedupe: false,
-        });
-        let timer: ReturnType<typeof setTimeout> | undefined;
+        const request = async (send: typeof first) => {
+          const result = await send(args, { ...config, retryCount: 0, dedupe: false });
+          parent.throwIfAborted();
+          return result;
+        };
         try {
-          if (!second) return await request(first);
-          return await new Promise<unknown>((resolve, reject) => {
-            let started = false;
-            let failures = 0;
-            const failed = (error: unknown) => {
-              if (parent.aborted || !transportFailure(error) || ++failures === 2) reject(error);
-              else startSecond();
-            };
-            const startSecond = () => {
-              if (started || controller.signal.aborted) return;
-              started = true;
-              void request(second).then(resolve, failed);
-            };
-            timer = setTimeout(startSecond, readHedgeDelayMs);
-            void request(first).then(resolve, failed);
-          });
-        } finally {
-          clearTimeout(timer);
-          parent.removeEventListener('abort', cancel);
-          controller.abort();
+          return await request(first);
+        } catch (error) {
+          parent.throwIfAborted();
+          if (!second || !transportFailure(error)) throw error;
+          return request(second);
         }
       }) as typeof original.request,
     };
