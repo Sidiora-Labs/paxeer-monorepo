@@ -25,6 +25,24 @@ export class FundingTracker {
   private readonly pending = new Map<string, Promise<FundingSnapshot>>();
   private serial: Promise<unknown> = Promise.resolve();
   constructor(private readonly client: WalletPublicClient, private readonly sessions: WalletSessionController, readonly intent: DepositIntent, private readonly committedHead?: (signal: AbortSignal) => Promise<CommittedWalletHeadV2>, private readonly onDetected?: (snapshot: FundingSnapshot) => void) {}
+  /** Display only. A live balance never proves an incoming transfer. */
+  async displayBalance(): Promise<FundingSnapshot> {
+    const scope = this.sessions.capture();
+    if (scope.account !== this.intent.wallet) throw new Error('Funding destination differs from selected wallet');
+    for (let attempt = 0; ; attempt++) {
+      this.sessions.assertCurrent(scope, true);
+      try {
+        const balance = await readAssetBalance(this.client, this.intent.assetRef, scope.account, 'latest');
+        this.sessions.assertCurrent(scope, true);
+        return { state: 'balance_confirmed', balanceRaw: balance.toString() };
+      } catch (error) {
+        this.sessions.assertCurrent(scope);
+        const missing = error instanceof Error && /BlockNotFoundError|block.*(?:not found|could not be found)|header not found/i.test(String(error));
+        if (!missing || attempt >= 2) return { state: 'checking_paused' };
+        await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+      }
+    }
+  }
   refresh(hash?: Hex): Promise<FundingSnapshot> {
     if (hash !== undefined && !/^0x[0-9a-fA-F]{64}$/.test(hash)) return Promise.reject(new Error('Invalid incoming transaction hash'));
     const key = hash?.toLowerCase() ?? 'balance';

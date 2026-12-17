@@ -58,7 +58,8 @@ export async function assertAssetOnChain(client: WalletPublicClient, asset: Asse
     catch (error) { if (verifiedDecimals.get(key) === entry) verifiedDecimals.delete(key); throw error; }
   }
 }
-export async function readAssetBalance(client: WalletPublicClient, asset: AssetRef, account: Address, blockNumber: bigint) {
-  await assertAssetOnChain(client, asset, blockNumber);
-  return asset.kind === 'native' ? client.getBalance({ address: account, blockNumber }) : client.readContract({ address: asset.address, abi: erc20Abi, functionName: 'balanceOf', args: [account], blockNumber });
+export async function readAssetBalance(client: WalletPublicClient, asset: AssetRef, account: Address, blockNumber: bigint | 'latest') {
+  const block = blockNumber === 'latest' ? { blockTag: blockNumber } : { blockNumber };
+  await assertAssetOnChain(client, asset, blockNumber === 'latest' ? undefined : blockNumber);
+  return asset.kind === 'native' ? client.getBalance({ address: account, ...block }) : client.readContract({ address: asset.address, abi: erc20Abi, functionName: 'balanceOf', args: [account], ...block });
 }
