@@ -13,6 +13,18 @@ export type TradeFeedToken = Pick<Token, 'address' | 'decimals' | 'decimalsQuali
 type SideFilter = 'all' | 'buy' | 'sell';
 const sideFilters: ReadonlyArray<{ value: SideFilter; label: string }> = [{ value: 'all', label: 'All' }, { value: 'buy', label: 'Buys' }, { value: 'sell', label: 'Sells' }];
 
+function executionPrice(row: Trade, decimals: number): string {
+  const quote = BigInt(row.usdlAmountRaw) * 10n ** BigInt(decimals);
+  const amount = BigInt(row.tokenAmountRaw) * 1_000_000n;
+  if (!amount) return '—';
+  if (!quote) return '0';
+  // Preserve at least four significant digits for sub-cent fills.
+  let places = 6;
+  while (places < 12 && quote * 10n ** BigInt(places) < amount * 1000n) places++;
+  if (quote * 10n ** BigInt(places) < amount) return '<0.000000000001';
+  return exactRatio(quote.toString(), amount.toString(), places);
+}
+
 export function MarketTradeFeed({ pool, token, rows, watermark, contiguous }: { pool: TradeFeedPool | null; token: TradeFeedToken | null; rows: readonly Trade[] | null; watermark: Watermark | null; contiguous: boolean; }) {
   const [filter, setFilter] = useState<SideFilter>('all');
   const [start, setStart] = useState(0);
@@ -94,7 +106,7 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous }: { 
               <td className={row.side === 'buy' ? 'font-semibold capitalize text-percent-up' : 'font-semibold capitalize text-percent-down'}>{row.side}</td>
               <td data-numeric className="text-right tabular-nums text-text">{formatUsdl(row.usdlAmountRaw)}</td>
               <td data-numeric className="text-right tabular-nums text-text">{decimals === null ? <span className="text-text-faint">—</span> : formatTokenAmount(row.tokenAmountRaw, decimals)}</td>
-              <td data-numeric className="text-right tabular-nums text-text-muted">{decimals === null ? <span className="text-text-faint">—</span> : exactRatio((BigInt(row.usdlAmountRaw) * 10n ** BigInt(decimals)).toString(), (BigInt(row.tokenAmountRaw) * 1000000n).toString())}</td>
+              <td data-numeric className="text-right tabular-nums text-text-muted">{decimals === null ? <span className="text-text-faint">—</span> : executionPrice(row, decimals)}</td>
               <td data-numeric className="font-mono text-xs tabular-nums text-text-muted">{row.position.height}</td>
               <td className="text-right">
                 <span className="inline-flex w-max flex-col items-end leading-tight">
