@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { CircleAlert, CircleCheck, Info, LoaderCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { GetUsdl } from '@/widgets/funding/get-usdl';
 import { KeyValueRow } from '@/ui/primitives';
 import { formatTokenAmount, formatUsdl } from '@/utils/format';
 import { CREATION_FEE_RAW } from './creation-domain';
@@ -67,6 +68,7 @@ export function FeeSummary({ read, plan, firstBuyRaw, stale = false, submitted =
             <span>Creating a coin costs 1 USDL plus a small network fee in PAX</span>
           </p>
         )}
+        {plan?.state === 'insufficient_usdl' || plan?.state === 'insufficient_gas' || error?.startsWith('Not enough') ? <GetUsdl /> : null}
         {action}
       </div>
     </div>
