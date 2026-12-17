@@ -411,6 +411,24 @@
   }
 }
 
+@container trades (width < 26rem) {
+  .coin-trades-table tr:not([aria-hidden]) {
+    min-width: 20rem;
+  }
+
+  .coin-trades-table :is(th, td) {
+    padding-inline: var(--sl-space-1);
+  }
+
+  .coin-trades-table :is(th, td):nth-child(6) {
+    grid-area: 1 / 12 / 2 / 16;
+  }
+
+  .coin-trades-table :is(th, td):nth-child(7) {
+    grid-area: 1 / 16 / 2 / 25;
+  }
+}
+
 .coin-activity:dir(rtl) .coin-holder-share {
   align-items: flex-start;
 }
