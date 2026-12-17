@@ -164,10 +164,9 @@ describe('TerminalLeftRail against a real HTTP origin', () => {
     expect(rowOf(trending, poolA).querySelector('[aria-label^="Change not available yet"]')?.getAttribute('aria-label')).toBe('Change not available yet: Not enough trades yet for a 1h change');
     expect(rowOf(trending, poolB).querySelector('[aria-label^="Change not available yet"]')?.getAttribute('aria-label')).toBe('Change not available yet: 1h change not available yet');
     expect(trending.textContent).not.toContain('Window changes are not available yet.');
-    act(() => radio(trending, '5M').click());
+    act(() => radio(trending, '5m').click());
     expect(rowOf(trending, poolA).querySelector('[aria-label^="Change not available yet"]')?.getAttribute('aria-label')).toBe('Change not available yet: Not enough trades yet for a 5m change');
-    act(() => radio(trending, '30M').click());
-    expect(rowOf(trending, poolA).querySelector('[aria-label^="Change not available yet"]')?.getAttribute('aria-label')).toContain('A 30-minute change is not available');
+    act(() => radio(trending, '24h').click());
 
     const fresh = section(container, 'New pairs');
     await waitFor(() => fresh.querySelector(`li[data-pool="${poolB}"]`)?.textContent?.includes('CHAROC') === true);

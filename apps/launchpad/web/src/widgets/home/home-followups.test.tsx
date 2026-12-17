@@ -120,7 +120,7 @@ function homeRowNameIsNoSeparateTouchTarget() {
   expect(person.link.getAttribute('href')).toBe(`/profile/${wallet}`);
   // Without a display name the short address is the title.
   const anonymous = render(<ol><LeaderboardRow rank={5} wallet={wallet} name={null} avatarUrl={null} metric={{ text: '$1K', tone: 'neutral' }} partial={false} /></ol>);
-  expectRowIsTheTouchTarget(anonymous.querySelector('li')!, '0xcccc...cccc');
+  expectRowIsTheTouchTarget(anonymous.querySelector('li')!, '0xcccc…cccc');
 }
 
 function setBox(element: HTMLElement, box: { scrollWidth: number; clientWidth: number; scrollLeft: number }) {

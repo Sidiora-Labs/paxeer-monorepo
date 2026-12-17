@@ -112,15 +112,32 @@ func TestTraderRealizedRowsSelectsHistoryForWindowSellers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	rows, err := traderRealizedRows(ctx, tx, `realized.accounting_market_commits_v1`, "accounting-v2", 1000, 2000)
+	rows, err := traderRealizedRows(ctx, tx, `realized.accounting_market_commits_v1`, "accounting-v2", 1000, 2000, []string{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(rows) != 2 || rows[0].Wallet != realizedAlice || rows[0].Side != "buy" || rows[1].Side != "sell" || rows[1].USDLRaw != "80" || !rows[1].AttributionAvailable {
 		t.Fatalf("rows: %+v", rows)
 	}
+	hidden, err := traderRealizedRows(ctx, tx, `realized.accounting_market_commits_v1`, "accounting-v2", 1000, 2000, []string{realizedPool})
+	if err != nil || len(hidden) != 0 {
+		t.Fatalf("excluded pool contributed: %v %v", hidden, err)
+	}
 	entries, excluded, err := RealizedTraderPnL(rows, 1000, 2000)
 	if err != nil || excluded != 0 || len(entries) != 1 || entries[0].MetricSigned != "25" {
 		t.Fatalf("entries: %+v %d %v", entries, excluded, err)
+	}
+}
+
+func TestProfitIncludesPartialSalesInWindow(t *testing.T) {
+	fills := []traderFill{
+		{Wallet: realizedAlice, Pool: realizedPool, Side: "buy", TokenRaw: "100", PaidRaw: "200", USDLRaw: "200", Timestamp: 800, AttributionAvailable: true},
+		{Wallet: realizedAlice, Pool: realizedPool, Side: "sell", TokenRaw: "10", PaidRaw: "10", USDLRaw: "80", Timestamp: 1000, AttributionAvailable: true},
+		{Wallet: realizedAlice, Pool: realizedPool, Side: "sell", TokenRaw: "10", PaidRaw: "10", USDLRaw: "45", Timestamp: 1200, AttributionAvailable: true},
+		{Wallet: realizedAlice, Pool: realizedPool, Side: "sell", TokenRaw: "20", PaidRaw: "20", USDLRaw: "35", Timestamp: 2000, AttributionAvailable: true},
+	}
+	rows, _, err := RealizedTraderPnL(fills, 1000, 2000)
+	if err != nil || len(rows) != 1 || rows[0].MetricSigned != "20" || len(rows[0].Coins) != 1 || rows[0].Coins[0].Profit != "20" {
+		t.Fatalf("profit mismatch: %+v %v", rows, err)
 	}
 }

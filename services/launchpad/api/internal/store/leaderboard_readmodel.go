@@ -37,7 +37,14 @@ var leaderboardWindows = map[string]int64{"24h": 24 * 3600, "7d": 7 * 24 * 3600,
 
 var leaderboardSnapshotNamespace = uuid.NewSHA1(uuid.NameSpaceURL, []byte("sidiora:v2:leaderboards"))
 
+type RealizedCoin struct {
+	Token  string `json:"tokenAddress"`
+	Pool   string `json:"poolAddress"`
+	Profit string `json:"profitRaw"`
+}
+
 type LeaderboardEntry struct {
+	Coins        []RealizedCoin `json:"-"`
 	Wallet       string
 	MetricRaw    string
 	MetricSigned string
@@ -120,9 +127,14 @@ func (s *AccountingReadModel) Leaderboard(ctx context.Context, category, window 
 	var rows pgx.Rows
 	entries := []LeaderboardEntry{}
 	unknownBasis := 0
+	hidden := []string{}
+	for address := range PublicVisibility(ctx).Coins {
+		hidden = append(hidden, address)
+	}
+
 	switch category {
 	case literalTrader:
-		fills, loadErr := traderRealizedRows(ctx, tx, commits, s.config.ProjectionVersion, from, windowEnd)
+		fills, loadErr := traderRealizedRows(ctx, tx, commits, s.config.ProjectionVersion, from, windowEnd, hidden)
 		if loadErr != nil {
 			return nil, loadErr
 		}
@@ -130,9 +142,9 @@ func (s *AccountingReadModel) Leaderboard(ctx context.Context, category, window 
 			return nil, err
 		}
 	case literalVolume:
-		rows, err = tx.Query(ctx, `SELECT wallet, sum(usdl)::text, '0', bool_and(complete) FROM (SELECT COALESCE(fill->'attribution'->>'trader', fill->'attribution'->>'transactionSender') AS wallet, (fill->>'usdlAmountRaw')::numeric AS usdl, fill->'attribution'->>'quality' <> 'unavailable' AS complete FROM `+commits+` WHERE projection_version=$1 AND (fill->>'blockTimestampSeconds')::bigint > $2 AND (fill->>'blockTimestampSeconds')::bigint <= $3) f GROUP BY wallet`, s.config.ProjectionVersion, from, windowEnd)
+		rows, err = tx.Query(ctx, `SELECT wallet, sum(usdl)::text, '0', bool_and(complete) FROM (SELECT COALESCE(fill->'attribution'->>'trader', fill->'attribution'->>'transactionSender') AS wallet, (fill->>'usdlAmountRaw')::numeric AS usdl, fill->'attribution'->>'quality' <> 'unavailable' AS complete FROM `+commits+` WHERE projection_version=$1 AND NOT (pool=ANY($4::text[])) AND (fill->>'blockTimestampSeconds')::bigint > $2 AND (fill->>'blockTimestampSeconds')::bigint <= $3) f GROUP BY wallet`, s.config.ProjectionVersion, from, windowEnd, hidden)
 	case literalCreator:
-		rows, err = tx.Query(ctx, `SELECT c.creator, sum(CASE WHEN f.fill->>'side'='buy' THEN (f.fill->>'feeRaw')::numeric ELSE 0 END)::text, '0', bool_and(f.fill->'execution'->>'quality' <> 'unavailable' AND (f.fill->>'side'='buy' OR (f.fill->>'feeRaw')::numeric = 0)) FROM `+commits+` f JOIN indexer.indexer_canonical_creations_v1 c ON c.pool=f.pool WHERE f.projection_version=$1 AND (f.fill->>'blockTimestampSeconds')::bigint > $2 AND (f.fill->>'blockTimestampSeconds')::bigint <= $3 GROUP BY c.creator`, s.config.ProjectionVersion, from, windowEnd)
+		rows, err = tx.Query(ctx, `SELECT c.creator, sum(CASE WHEN f.fill->>'side'='buy' THEN (f.fill->>'feeRaw')::numeric ELSE 0 END)::text, '0', bool_and(f.fill->'execution'->>'quality' <> 'unavailable' AND (f.fill->>'side'='buy' OR (f.fill->>'feeRaw')::numeric = 0)) FROM `+commits+` f JOIN indexer.indexer_canonical_creations_v1 c ON c.pool=f.pool WHERE f.projection_version=$1 AND NOT (f.pool=ANY($4::text[])) AND (f.fill->>'blockTimestampSeconds')::bigint > $2 AND (f.fill->>'blockTimestampSeconds')::bigint <= $3 GROUP BY c.creator`, s.config.ProjectionVersion, from, windowEnd, hidden)
 	}
 	if err != nil {
 		return nil, err

@@ -280,7 +280,9 @@ func poolList(o ProductionReadOptions) http.HandlerFunc {
 				WriteV2APIError(w, r, 503, literalINTEGRITYQUARANTINED)
 				return
 			}
-			ranked = append(ranked, pool)
+			if !store.PublicVisibility(r.Context()).Coins[pool] {
+				ranked = append(ranked, pool)
+			}
 		}
 		offset := 0
 		if request.hasCursor {

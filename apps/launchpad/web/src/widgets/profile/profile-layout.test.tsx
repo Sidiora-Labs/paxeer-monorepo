@@ -95,7 +95,7 @@ describe('profile header anatomy', () => {
     // The actions are no longer on the avatar's row.
     expect(avatar.textContent).not.toContain('Follow');
     const heading = container.querySelector('h1')!;
-    expect(heading.textContent).toMatch(/^0x1dae78/);
+    expect(heading.textContent).toMatch(/^0x1dae…b154/);
     expect(tokens(heading)).toEqual(expect.arrayContaining(['text-lg', 'font-bold']));
     expect(tokens(heading.closest('[data-profile-identity]')!)).toEqual(expect.arrayContaining(['items-center', 'text-center']));
   });

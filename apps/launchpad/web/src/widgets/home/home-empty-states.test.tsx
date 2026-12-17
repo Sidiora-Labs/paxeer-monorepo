@@ -190,7 +190,7 @@ describe('home widgets on a successful empty answer', () => {
       const pool = ranking.data.snapshot.items[0].poolAddress;
       await waitFor(() => view.container.querySelector(`li[data-pool="${pool}"] a[href="/coin/${pool}"]`) !== null);
       const row = view.container.querySelector(`li[data-pool="${pool}"]`)!;
-      expect(row.textContent).toContain('0x1111...1111');
+      expect(row.textContent).toContain('0x1111…1111');
       // Rows are separated by space, not by rules: 56 px with 16 px side padding.
       expect(row.classList.contains('sl-hairline')).toBe(false);
       expect(row.classList.contains('min-h-list-row')).toBe(true);

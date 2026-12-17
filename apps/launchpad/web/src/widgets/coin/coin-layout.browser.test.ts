@@ -168,7 +168,7 @@ async function coinFirstTradeAndPhoneComposition() {
               return {
                 rows: rows.length,
                 named: rows.some(row => row.textContent?.includes('Science community')),
-                anonymous: rows.some(row => row.textContent?.includes('0x5555...5555')),
+                anonymous: rows.some(row => row.textContent?.includes('0x5555…5555')),
                 headingsFit,
                 sortDescriptions: sortDescriptions.map(description => description.textContent),
                 sortDescriptionsClipped: sortDescriptions.every(description => {

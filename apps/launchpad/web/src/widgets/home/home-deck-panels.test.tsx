@@ -252,7 +252,7 @@ function leaderboardRowsAre56pxRankedPeople() {
   const [name, address] = Array.from(text.children);
   expect(name.textContent).toBe('Harbour Pilot');
   expect(classes(name)).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
-  expect(address.textContent).toBe('0xcccc...cccc');
+  expect(address.textContent).toBe('0xcccc…cccc');
   expect(classes(address)).toEqual(expect.arrayContaining(['text-sm', 'text-text-muted']));
   expect(metric.textContent).toBe('+$12.4K');
   expect(classes(metric)).toEqual(expect.arrayContaining(['text-base', 'font-semibold', 'text-success']));

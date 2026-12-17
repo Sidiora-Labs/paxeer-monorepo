@@ -210,7 +210,7 @@ describe('trending row', () => {
     // The market cap is a plain figure; the accessible text names it.
     expect(html).toContain('<span class="sr-only">Market cap </span>$29.7K');
     expect(html).not.toContain('$29.7K MC');
-    expect(html).toContain('+12.5%');
+    expect(html).toContain('+12.50%');
     expect(html).toContain('https://x.com/pepe');
     expect(html).not.toContain('sl-row-wash-up');
     expect(html).toContain('text-percent-up');
@@ -257,7 +257,7 @@ describe('widget helpers', () => {
       const trending = toTrendingRow(row, window, null);
       expect(trending.change).toBe(Number(members[index]) / 100);
       expect(trending.changeReason).toBeNull();
-      expect(render(<TrendingRow row={trending} />)).toContain('+1.2%');
+      expect(render(<TrendingRow row={trending} />)).toContain(`+${(Number(members[index]) / 100).toFixed(2)}%`);
     });
     const missing = decodeV2Contract('StatsBatchResponse', recordedMarket.v2Reads.responses.statsBatch.body).data.items.find(item => item.poolAddress === recordedMarket.v2Reads.pools.example)!;
     const missingRow = buildExploreRow({ poolAddress: missing.poolAddress, rank: 1, stats: missing, metadata: null, now: 0 });

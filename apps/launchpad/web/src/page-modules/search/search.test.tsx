@@ -116,7 +116,7 @@ async function searchHeadlineAgreesWithTheWalletRow() {
   await waitFor(() => container.textContent?.includes('No coins or named users match; open this wallet') === true);
   expect(container.textContent).not.toContain('No coins or users match');
   const wallet = container.querySelector('[aria-label="Wallet"] [role="option"]');
-  expect(wallet?.textContent).toContain('Open wallet 0xc3c3c3...c3c3');
+  expect(wallet?.textContent).toContain('Open wallet 0xc3c3…c3c3');
   expect(wallet?.textContent).toContain('View profile');
   expect(wallet?.hasAttribute('disabled')).toBe(false);
   expect(container.querySelectorAll('[role="option"]')).toHaveLength(1);

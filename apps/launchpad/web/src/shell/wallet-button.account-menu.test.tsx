@@ -140,10 +140,10 @@ async function menuListsTheAccountEntriesInReferenceOrder() {
   const profile = menu.querySelector<HTMLAnchorElement>('[data-account-entry="profile"]')!;
   expect(profile.getAttribute('href')).toBe(`/profile/${NAVIGATION_ACCOUNT}`);
   expect(profile.textContent).toContain('Mara Quill');
-  expect(profile.textContent).toContain('0x111111...1111');
+  expect(profile.textContent).toContain('0x1111…1111');
   expect(profile.querySelector('svg.lucide-chevron-right')).not.toBeNull();
   expect([...menu.querySelectorAll('[role="menuitem"]')].map(item => item.textContent?.trim())).toEqual([
-    'MQMara Quill0x111111...1111', 'Claim', 'Watchlist', 'Deposit', 'Send', 'Reconnect wallet', 'Copy address', 'Log out', 'Help', 'Legal',
+    'MQMara Quill0x1111…1111', 'Claim', 'Watchlist', 'Deposit', 'Send', 'Reconnect wallet', 'Copy address', 'Log out', 'Help', 'Legal',
   ]);
   expect(menu.querySelector('[data-account-entry="watchlist"]')!.getAttribute('href')).toBe('/watchlist');
   expect(menu.querySelector('[data-account-entry="rewards"]')!.getAttribute('href')).toBe('/rewards');

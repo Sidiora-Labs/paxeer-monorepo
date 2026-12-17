@@ -1,5 +1,7 @@
 'use client';
 
+import { usePublicCoins, visibleCoin } from '@/core/market/use-public-coins';
+
 import { displayCoinText } from '@/utils/coin-text';
 import { useMemo } from 'react';
 import Link from 'next/link';
@@ -105,7 +107,7 @@ function PositionRow({ position, identity, poolAddress, mode, owner }: { positio
   const reference = mark?.source.sourceReference;
   const pool = poolAddress ?? (reference?.startsWith('pool:') ? reference.slice(5) : null);
   const price = mark && decimals !== null && position.pricingQuality === 'priced' && BigInt(mark.denominator) > 0n
-    ? formatPriceFromDecimalString(formatUnitsExact(BigInt(mark.numerator) * 10n ** 18n / BigInt(mark.denominator), 18), 4) : null;
+    ? formatPriceFromDecimalString(formatUnitsExact(BigInt(mark.numerator) * 10n ** 18n / BigInt(mark.denominator), 18)) : null;
   const valueRaw = positionValueRaw(position);
   const result = mode === 'open' ? position.unrealizedPnlRaw : position.realizedPnlRaw;
   const resultRaw = result === null ? null : BigInt(result);
@@ -183,7 +185,8 @@ export function PositionsOpenClosed({ wallet, mode, isOwner, className }: Positi
   const portfolio = usePortfolio(wallet, isOwner);
   const first = portfolio.loadable.state === 'ready' ? portfolio.loadable.data : null;
   const pages = usePositionPages(first, wallet, portfolio.owner, true);
-  const rows = useMemo(() => pages.positions.filter(position => (mode === 'open' ? isOpenPosition(position) : !isOpenPosition(position))), [pages.positions, mode]);
+  const hidden = usePublicCoins(portfolio.owner);
+  const rows = useMemo(() => pages.positions.filter(position => visibleCoin(hidden, position.tokenAddress) && (mode === 'open' ? isOpenPosition(position) : !isOpenPosition(position))), [pages.positions, mode, hidden]);
   const tokens = useMemo(() => rows.map(row => row.tokenAddress.toLowerCase()), [rows]);
   const metadata = useTokenMetadataBatch(tokens);
   const issue = portfolioIssue(portfolio.loadable, portfolio.owner);

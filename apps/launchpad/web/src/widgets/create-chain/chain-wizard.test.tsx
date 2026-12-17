@@ -404,8 +404,8 @@ async function chain_wizard_counters_count_utf8_bytes_and_keep_the_bounds() {
   expect(container.querySelector('#chain-token-symbol-count')?.textContent).toBe('2/10');
   expect(container.querySelector('#chain-token-name')?.getAttribute('aria-describedby')).toBe('chain-token-name-count chain-token-name-helper');
   expect(container.querySelector('#chain-token-symbol')?.getAttribute('aria-describedby')).toBe('chain-token-symbol-count chain-token-symbol-helper');
-  expect(container.querySelector('#chain-token-name-helper')?.textContent).toBe('Name must be 1 to 50 bytes.');
-  expect(container.querySelector('#chain-token-symbol-helper')?.textContent).toBe('Ticker must be 1 to 10 bytes.');
+  expect(container.querySelector('#chain-token-name-helper')?.textContent).toBe('1–50 bytes.');
+  expect(container.querySelector('#chain-token-symbol-helper')?.textContent).toBe('1–10 bytes.');
   expect(button('Next').disabled).toBe(false);
   await typeInput('#chain-token-symbol', 'ééééé');
   expect(container.querySelector('#chain-token-symbol-count')?.textContent).toBe('10/10');

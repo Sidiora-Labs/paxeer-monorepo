@@ -418,6 +418,10 @@ func (a *App) registerREST(ctx context.Context, router chi.Router, st *store.Sto
 	if a.cfg.APIRole == literalSockets {
 		return nil
 	}
+	visibility, err := st.PublicVisibility(ctx, os.Getenv("LAUNCHPAD_PUBLIC_EXCLUSIONS"))
+	if err != nil {
+		return err
+	}
 	var registrationErr error
 	router.Group(func(gr chi.Router) {
 		gr.Use(a.limiter.Middleware)
@@ -427,6 +431,8 @@ func (a *App) registerREST(ctx context.Context, router chi.Router, st *store.Sto
 			Redis:   a.redis,
 			KeyFunc: ratelimit.ClientKey,
 		}))
+		gr.Use(rest.PublicLists(visibility))
+		gr.Get("/v2/public-coin-exclusions", rest.PublicCoinExclusions(visibility))
 		gr.Get("/status", a.statusHandler)
 		if a.cfg.NodeEnv != literalProduction {
 			registrationErr = registerDevelopmentReads(gr, developmentReadDeps{cfg: &a.cfg, store: st, cache: a.cache, admission: a.admission})

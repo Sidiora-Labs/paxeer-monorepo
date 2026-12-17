@@ -1,5 +1,6 @@
 'use client';
 
+import { ProfitWindow } from '@/widgets/profile/profit-window';
 import { poolPath } from '@/core/app-foundation/navigation';
 import { shortAddress } from '@/utils/format';
 import { useState, type ReactNode } from 'react';
@@ -160,9 +161,9 @@ export default function ProfileView({ walletAddress, blocks }: ProfileViewProps)
 
   return (
     <BalanceVisibilityProvider>
-      <ProfileIssuesProvider>
+      <ProfileIssuesProvider><ProfitWindow>
         <ProfileLayout className={owner ? ownerCardSizes : undefined} person={person} money={money} right={right} rightLabel={owner ? 'Account and top trades' : 'Top trades'} />
-      </ProfileIssuesProvider>
+      </ProfitWindow></ProfileIssuesProvider>
       {owner ? (
         <ProfileEditModal
           key={`${auth.session?.session.sessionId}:${auth.session?.epoch}`}

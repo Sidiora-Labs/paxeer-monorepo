@@ -5,7 +5,7 @@ import { buildExploreRow } from '@/widgets/explore/use-explore-rows';
 import { clearRecentPools, parseRecentPools, recentPoolsLimit, recentPoolsStorageKey, recordRecentPool, removeRecentPool } from '../recent-pools';
 import { formatRailPrice, railSocials, toRailPairRow, toRecentRow } from './rows';
 import { terminalPoolPath } from '../sub-nav';
-import { missingRowReason, railTimeframes, timeframeServed, unservedWindowReason, windowChange } from './timeframe';
+import { missingRowReason, railTimeframes, windowChange } from './timeframe';
 import { matchesRailFilter } from './discovery-panel';
 import { pageCount } from './recent-panel';
 
@@ -63,19 +63,11 @@ describe('recent pools store', () => {
 });
 
 describe('timeframe mapping', () => {
-  it('maps 5M and 1H to the v2 window fields and refuses 1M and 30M', () => {
-    expect(railTimeframes.map(t => t.label)).toEqual(['1M', '5M', '30M', '1H']);
-    expect(timeframeServed('5m')).toBe(true);
-    expect(timeframeServed('1h')).toBe(true);
-    expect(timeframeServed('1m')).toBe(false);
-    expect(timeframeServed('30m')).toBe(false);
+  it('uses the same change windows as Explore', () => {
+    expect(railTimeframes.map(t => t.label)).toEqual(['5m', '1h', '6h', '24h']);
     const row = buildExploreRow({ poolAddress: pool(0xab), rank: 1, stats, listing, metadata: null, now });
     expect(windowChange(row, '5m')).toEqual({ value: 3.25, reason: null });
     expect(windowChange(row, '1h')).toEqual({ value: 12.5, reason: null });
-    expect(windowChange(row, '1m')).toEqual({ value: null, reason: unservedWindowReason('1m') });
-    expect(windowChange(row, '30m')).toEqual({ value: null, reason: unservedWindowReason('30m') });
-    expect(unservedWindowReason('30m')).toContain('A 30-minute change is not available');
-    expect(unservedWindowReason('30m')).not.toMatch(/IF_|\/stats/);
   });
 
   it('never invents a value while the baseline is incomplete, the field is not served or the row is missing', () => {

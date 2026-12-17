@@ -21,7 +21,7 @@ test('profileTitleNamesTheBrandOnce', async () => {
 
   vi.stubGlobal('fetch', async () => new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }));
   const byAddress = await titleFor(WALLET);
-  expect(byAddress).toBe(`0x1dae78...b154 | ${BRAND}`);
+  expect(byAddress).toBe(`0x1dae…b154 | ${BRAND}`);
   expect(occurrences(byAddress, BRAND)).toBe(1);
 
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: { profile: { displayName: ' Ada ' } } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));

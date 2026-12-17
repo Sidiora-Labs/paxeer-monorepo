@@ -151,7 +151,7 @@ describe('cup hero and rules', () => {
     expect(html).toContain('No competition scheduled');
     expect(html).not.toContain('IF_CUP_CURRENT');
     expect(html).not.toContain('404');
-    expect(html).toContain('Prizes and results show up here once cups start');
+    expect(html).toContain('Prizes and results appear here when a competition starts');
     expect(html).not.toContain('Try again');
     const doc = new DOMParser().parseFromString(html, 'text/html');
     expect(doc.querySelectorAll('h2')).toHaveLength(1);
@@ -162,7 +162,7 @@ describe('cup hero and rules', () => {
   it('renders a served null cup as a genuine empty answer without a retry', () => {
     const html = render(<CupHero cup={{ state: 'ready', data: null }} onRetry={() => {}} />);
     expect(html).toContain('No competition scheduled');
-    expect(html).toContain('Prizes and results show up here once cups start');
+    expect(html).toContain('Prizes and results appear here when a competition starts');
     expect(html).not.toContain('IF_CUP_CURRENT');
     expect(html).not.toContain('Try again');
   });

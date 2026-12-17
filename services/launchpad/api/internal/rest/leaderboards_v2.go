@@ -133,31 +133,70 @@ func leaderboardsFrom(load func(ctx context.Context, category, window string, wi
 			writeComputedReadError(w, r, err)
 			return
 		}
+		entriesForPage := snapshot.Entries
+		if hidden := store.PublicVisibility(r.Context()).Accounts; len(hidden) > 0 {
+			entriesForPage = make([]store.LeaderboardEntry, 0, len(snapshot.Entries))
+			for _, row := range snapshot.Entries {
+				if !hidden[row.Wallet] {
+					entriesForPage = append(entriesForPage, row)
+				}
+			}
+		}
 		offset := 0
 		if hasCursor {
 			if cursor.SnapshotID != snapshot.SnapshotID {
 				WriteV2APIError(w, r, 409, "RESNAPSHOT_REQUIRED")
 				return
 			}
-			if cursor.Offset > len(snapshot.Entries) {
+			if cursor.Offset > len(entriesForPage) {
 				WriteV2APIError(w, r, 400, literalCURSORINVALID)
 				return
 			}
 			offset = cursor.Offset
 		}
 		end := offset + limit
-		if end > len(snapshot.Entries) {
-			end = len(snapshot.Entries)
+		if end > len(entriesForPage) {
+			end = len(entriesForPage)
 		}
 		entries := []map[string]any{}
-		for i, entry := range snapshot.Entries[offset:end] {
+		for i, entry := range entriesForPage[offset:end] {
 			entries = append(entries, entry.PublicEntry(offset+i+1))
 		}
 		var next any
-		if end < len(snapshot.Entries) {
+		if end < len(entriesForPage) {
 			next = encodeLeaderboardCursor(leaderboardCursor{SnapshotID: snapshot.SnapshotID, Offset: end, WindowEnd: snapshot.WindowEnd})
 		}
 		data := map[string]any{literalSnapshot: map[string]any{literalSnapshotId: snapshot.SnapshotID, literalCategory: snapshot.Category, "methodologyVersion": snapshot.MethodologyVersion, literalWindow: snapshot.Window, "entries": entries, literalWatermark: snapshot.Watermark}}
 		writeComputedEnvelope(w, r, "LeaderboardsResponse", data, snapshot.Watermark, snapshot.Revision, snapshot.Quality, next)
+	}
+}
+
+// traderProfit uses the same snapshot as the rankings, including wallets past page one.
+func traderProfit(model *store.AccountingReadModel) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		wallet, err := store.Address(chi.URLParam(r, "wallet"))
+		window := r.URL.Query().Get("window")
+		if _, ok := store.LeaderboardWindowSeconds(window); !ok || err != nil {
+			WriteV2APIError(w, r, 422, literalFIELDINVALID)
+			return
+		}
+		snapshot, err := model.Leaderboard(r.Context(), "trader", window, 0)
+		if err != nil {
+			writeComputedReadError(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		for _, entry := range snapshot.Entries {
+			if entry.Wallet == wallet {
+				coins := entry.Coins
+				if len(coins) > 12 {
+					coins = coins[:12]
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"profitRaw": entry.MetricSigned, "quality": entry.Quality, "coins": coins})
+				return
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"profitRaw": nil, "coins": []store.RealizedCoin{}})
 	}
 }

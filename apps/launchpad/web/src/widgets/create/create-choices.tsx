@@ -177,7 +177,7 @@ export function RewardsChoice({ id, value, onChange, disabled = false, error }: 
   );
 }
 
-export const REWARDS_PASS_LINE = 'Earn trading fees from your coin. You can change where they go from the coin page later.';
+export const REWARDS_PASS_LINE = 'A transferable pass is sent to your wallet.';
 
 /** Information, not a choice: a card of its own with a round icon, a bold line and a muted line. */
 export function InfoCard({ icon: Icon, title, children, tip }: { icon: LucideIcon; title: string; children: ReactNode; tip?: ReactNode }) {

@@ -1431,9 +1431,9 @@ describe('Avatar fallback for address names', () => {
       unmount(view.root, view.container);
       expect(initialsOf(name)).not.toMatch(/0x/i);
     }
-    expect(html(<Avatar src={null} name={full} />)).toContain('>1f2e<');
+    expect(html(<Avatar src={null} name={full} />)).toContain('>2e<');
     expect(html(<Avatar src={null} name={full} size="xs" decorative />)).toContain('>2e<');
-    expect(html(<Avatar src={null} name="0x1234…5678" />)).toContain('>5678<');
+    expect(html(<Avatar src={null} name="0x1234…5678" />)).toContain('>78<');
     expect(initialsOf(full)).toBe('2e');
   });
 
@@ -1451,7 +1451,7 @@ describe('Avatar fallback for address names', () => {
     expect(style(full.toLowerCase())).toEqual(a);
     expect(a.bg).not.toBe('');
     const b = style(other);
-    expect(b.text).toBe('5678');
+    expect(b.text).toBe('78');
     expect(addressMarkOf(full).hue).not.toBe(addressMarkOf(other).hue);
     expect(addressMarkOf(full)).toEqual(addressMarkOf(full.toUpperCase().replace('0X', '0x')));
   });
@@ -1493,8 +1493,8 @@ describe('Avatar fallback for address names', () => {
       return out;
     };
     for (const size of ['md', 'lg', 'xl', '2xl', 'profile'] as const) {
-      // Without a badge the larger sizes keep four digits; with one they drop to the last two.
-      expect(markOf(<Avatar src={null} name={full} size={size} />).text).toBe('1f2e');
+      // Address marks stay the same at all sizes.
+      expect(markOf(<Avatar src={null} name={full} size={size} />).text).toBe('2e');
       expect(markOf(<Avatar src={null} name={full} size={size} badge={badge} />)).toEqual({ text: '2e', badged: true });
       expect(markOf(<Avatar src={null} name="0x1234…5678" size={size} decorative badge={badge} />).text).toBe('78');
     }
@@ -1507,7 +1507,7 @@ describe('Avatar fallback for address names', () => {
       `--sl-address-hue:${addressMarkOf(full).hue}`
     );
     // A falsy badge is no badge; names and images are unaffected by the rule.
-    expect(markOf(<Avatar src={null} name={full} size="md" badge={null} />).text).toBe('1f2e');
+    expect(markOf(<Avatar src={null} name={full} size="md" badge={null} />).text).toBe('2e');
     expect(html(<Avatar src={null} name="Ada Lovelace" size="md" badge={badge} />)).toContain('>AL<');
     expect(html(<Avatar src="/icons/token-fallback.svg" name={full} size="md" badge={badge} />)).toContain('<img');
   });

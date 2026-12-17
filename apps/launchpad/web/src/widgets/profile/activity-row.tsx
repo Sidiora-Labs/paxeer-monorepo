@@ -1,5 +1,6 @@
 'use client';
 
+import { formatUtc } from '@/utils/utc';
 import { displayCoinText } from '@/utils/coin-text';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
@@ -35,7 +36,7 @@ export function activityValueText(value: ActivityValue | null): string {
 }
 
 function absoluteTime(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return formatUtc(ms);
 }
 
 export function ActivityRow({ event, identity, now, wallet }: { wallet?: string; event: ActivityEvent; identity: ActivityTokenIdentity; now: number }) {

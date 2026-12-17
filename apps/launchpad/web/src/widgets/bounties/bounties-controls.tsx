@@ -82,8 +82,8 @@ export interface BountiesControlsProps {
 /**
  * One control row under the tabs: search at the left; the orders, the
  * filters button and the list and grid toggle at the right. On phones the
- * search takes the full width and the orders, like the reward filter below
- * them, scroll sideways under it.
+ * search takes the full width and the filters button wraps below
+ * the sort options when space runs out.
  */
 export function BountiesControls({ value, onChange, className }: BountiesControlsProps) {
   const searchId = useId();
@@ -109,8 +109,8 @@ export function BountiesControls({ value, onChange, className }: BountiesControl
             className="min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-text-faint"
           />
         </div>
-        <div ref={sortRow.ref} {...edgeFadeAttributes(sortRow)} className={cn('-mx-4 flex min-w-0 items-center gap-2 overflow-x-auto scrollbar-none px-4 lg:mx-0 lg:overflow-visible lg:px-0', edgeFadeClass)}>
-          <div role="group" aria-label="Sort bounties" className="flex shrink-0 items-center gap-2">
+        <div ref={sortRow.ref} {...edgeFadeAttributes(sortRow)} className={cn('-mx-4 flex min-w-0 flex-wrap items-center gap-2 overflow-x-auto lg:flex-nowrap scrollbar-none px-4 lg:mx-0 lg:overflow-visible lg:px-0', edgeFadeClass)}>
+          <div role="group" aria-label="Sort bounties" className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
             {bountySortOptions.map(option => (
               <button
                 key={option.id}

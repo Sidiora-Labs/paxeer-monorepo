@@ -73,6 +73,7 @@ const server = createServer((request, response) => {
   const text = (status: number, body: string) => { response.statusCode = status; response.setHeader('Content-Type', 'text/plain; charset=utf-8'); response.end(`${body}\n`); };
   const json = (status: number, body: unknown) => { response.statusCode = status; response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(body)); };
   if (method === 'OPTIONS') { response.setHeader('Access-Control-Allow-Headers', '*'); response.statusCode = 204; response.end(); return; }
+  if (url === `/v2/leaderboards/trader/${me}?window=24h`) return json(200, { profitRaw: '-1200000', coins: [{ tokenAddress: tokenB, poolAddress: '0x' + '33'.repeat(20), profitRaw: '-1200000' }] });
   if (url === `/v3/wallets/${me}/portfolio/history`) return json(200, { wallet: me, items: [
     { time: '2026-10-13T08:30:00Z', pricedSubtotalUsdlRaw: '2000000', completeValueUsdlRaw: '2000000' },
     { time: '2026-10-13T09:00:00Z', pricedSubtotalUsdlRaw: '3000000', completeValueUsdlRaw: '3000000', windows: {
@@ -91,7 +92,7 @@ const server = createServer((request, response) => {
   return json(404, notFound);
 });
 const origin = await new Promise<string>(resolve => server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
-for (const name of ['PNL_API_URL', 'METADATA_API_URL', 'GATEWAY_URL']) process.env[`NEXT_PUBLIC_${name}`] = origin;
+for (const name of ['DATA_API_URL', 'PNL_API_URL', 'METADATA_API_URL', 'GATEWAY_URL']) process.env[`NEXT_PUBLIC_${name}`] = origin;
 
 const { createRoot } = await import('react-dom/client');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
@@ -183,7 +184,7 @@ describe('owner portfolio on the production routes', () => {
     unmount(view);
   });
 
-  it('ranks the owner closed position from the same snapshot in Top trades', async () => {
+  it('ranks the owner sales from the ranking snapshot in Top trades', async () => {
     signIn('access-fresh');
     const view = mount(<TopTrades wallet={me} isOwner />);
     await waitFor(() => view.container.querySelectorAll('ol[aria-label="Top trades"] > li').length === 1);

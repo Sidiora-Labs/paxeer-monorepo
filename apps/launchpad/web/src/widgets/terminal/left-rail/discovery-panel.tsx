@@ -8,7 +8,7 @@ import { Button, EmptyState, ErrorState, IconButton, LoadMore, SegmentedControl,
 import { TableRowsSkeleton } from '@/ui/shared/skeletons';
 import { PairRow } from './pair-row';
 import { toRailPairRow, type RailPairRow } from './rows';
-import { railTimeframes, timeframeServed, unservedWindowReason, type RailTimeframe } from './timeframe';
+import { railTimeframes, type RailTimeframe } from './timeframe';
 import { useNow } from './use-now';
 
 export type DiscoveryCategory = 'trending' | 'new';
@@ -81,7 +81,7 @@ export function DiscoveryPanel({ title, category, activePool, className }: Disco
           className="shrink-0"
           size="sm"
           shape="sm"
-          options={railTimeframes.map(option => ({ value: option.value, label: option.label, ariaLabel: timeframeServed(option.value) ? `${option.label} change` : `${option.label} change, coming soon` }))}
+          options={railTimeframes.map(option => ({ value: option.value, label: option.label, ariaLabel: `${option.label} change` }))}
           value={timeframe}
           onChange={setTimeframe}
         />
@@ -95,9 +95,7 @@ export function DiscoveryPanel({ title, category, activePool, className }: Disco
         />
       </header>
       <p className="sr-only">
-        {timeframeServed(timeframe)
-          ? `Price change over the last ${timeframe}.`
-          : unservedWindowReason(timeframe)}
+        Price change over the last {timeframe}.
       </p>
       {filterOpen
         ? (

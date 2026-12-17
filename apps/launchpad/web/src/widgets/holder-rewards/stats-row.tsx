@@ -1,5 +1,6 @@
 'use client';
 
+import { formatUtc } from '@/utils/utc';
 import type { ReactNode } from 'react';
 import type { Loadable } from '@/core/market/unsupported';
 import { cn } from '@/lib/utils';
@@ -77,7 +78,7 @@ export default function StatsRow({ stats }: StatsRowProps) {
           <ErrorState variant="chip" message="Totals can't load right now" onRetry={stats.retry} className="self-start" />
         ) : data ? (
           <p className="text-xs text-text-faint">
-            Valued in dollars. Updated <time dateTime={data.generatedAt}>{new Date(data.generatedAt).toLocaleString()}</time>
+            Valued in dollars. Updated <time dateTime={data.generatedAt}>{formatUtc(data.generatedAt)}</time>
           </p>
         ) : null}
       </div>

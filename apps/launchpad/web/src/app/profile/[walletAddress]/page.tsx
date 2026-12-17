@@ -1,3 +1,4 @@
+import { publicName } from '@/utils/public-name';
 import type { Metadata } from 'next';
 import { gatewayUrl } from '@/core/sdk-config';
 import { shortAddress } from '@/utils/format';
@@ -17,7 +18,7 @@ async function publishedDisplayName(wallet: string): Promise<string | null> {
     if (!response.ok) return null;
     const body: unknown = await response.json();
     const profile = (body as { data?: { profile?: { displayName?: unknown } } })?.data?.profile;
-    return typeof profile?.displayName === 'string' && profile.displayName.trim() ? profile.displayName.trim() : null;
+    return publicName(profile?.displayName);
   } catch {
     return null;
   }

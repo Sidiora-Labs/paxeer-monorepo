@@ -128,7 +128,7 @@ export function TrendingRow({ row, density = 'comfortable', starred = false, onT
         {row.change === null ? (
           <span data-numeric title={row.changeReason ?? 'No change yet'} aria-label={`Change: ${row.changeReason ?? 'No change yet'}`} className="text-sm tabular-nums text-text-faint">—</span>
         ) : (
-          <StatChange change={{ value: row.change, reason: row.changeReason }} variant="text" size="md" flash={flash} />
+          <StatChange change={{ value: row.change, reason: row.changeReason }} variant="text" size="md" decimals={2} flash={flash} />
         )}
       </div>
       {onToggleStar ? (

@@ -73,7 +73,7 @@ describe('live hero', () => {
     for (const value of ['text-base', 'font-semibold']) expect(classes(name)).toContain(value);
     expect(mcap.textContent).toContain('$297K');
     for (const value of ['bg-success-soft', 'text-success']) expect(classes(mcap)).toContain(value);
-    expect(address.textContent).toBe('0xaaaa...aaaa');
+    expect(address.textContent).toBe('0xaaaa…aaaa');
     for (const value of ['text-sm', 'text-text-muted']) expect(classes(address)).toContain(value);
     // About 290 x 80 without axes; with no price data yet it holds that size as a placeholder.
     const line = sparkline.querySelector(':scope > :not(p)');

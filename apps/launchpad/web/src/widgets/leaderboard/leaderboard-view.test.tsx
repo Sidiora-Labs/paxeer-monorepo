@@ -139,7 +139,7 @@ describe('leaderboard view without a backend', () => {
     expect(panel.firstElementChild).toBe(frame.closest('[data-card]'));
     expect(competitionSwitch(view.container)).not.toBeNull();
     expect(frame.querySelector('[data-state="unavailable"], [role="alert"], details')).toBeNull();
-    expect(frame.textContent).toContain('Prizes and results show up here once cups start');
+    expect(frame.textContent).toContain('Prizes and results appear here when a competition starts');
     expect(frame.querySelectorAll('h2')).toHaveLength(1);
     expect(frame.querySelector('button')).toBeNull();
     expect(frame.className).not.toContain('overflow-hidden');

@@ -303,8 +303,8 @@ describe('explore table', () => {
     expect(card.className).not.toMatch(/shadow/);
     const headers = [...node.querySelectorAll('thead th')];
     const visible = headers.map(th => [...th.querySelectorAll('span')].find(span => !span.className.includes('sr-only') && span.children.length === 0)?.textContent ?? th.textContent);
-    expect(visible.slice(0, 9)).toEqual(['Coin', 'Last 24h', 'Market cap', 'Change 1h', 'ATH', 'Age', 'Volume 1h', 'Traders 1h', 'Trades 1h']);
-    expect(headers).toHaveLength(10);
+    expect(visible.slice(0, 8)).toEqual(['Coin', 'Last 24h', 'Market cap', 'Change 1h', 'Age', 'Volume 1h', 'Traders 1h', 'Trades 1h']);
+    expect(headers).toHaveLength(9);
     expect(headers.every(th => !/(^|\s)uppercase(\s|$)/.test(th.className) && th.className.includes('text-sm'))).toBe(true);
     // Every header cell and a sortable header's button compute to sentence case: no text transform, no tracking.
     const sortable = headers.filter(th => th.querySelector('button[type="button"]:not([aria-label])'));
@@ -319,7 +319,7 @@ describe('explore table', () => {
   it('exploreHeaderNeedsNoCaseWorkaround', async () => {
     const node = await mount(table([coin(0), coin(1)], '1h'));
     const headers = [...node.querySelectorAll('thead th')];
-    expect(headers).toHaveLength(10);
+    expect(headers).toHaveLength(9);
     // The shared sort header sets no case: the header carries no utility that undoes one.
     const workaround = headers.flatMap(th => th.className.split(/\s+/)).filter(token => /(^|:)(normal-case|uppercase|tracking-[a-z0-9-]+)$/.test(token));
     expect(workaround).toEqual([]);
@@ -334,8 +334,8 @@ describe('explore table', () => {
     const row = node.querySelector('tbody tr')!;
     expect(row.className).toContain('h-15');
     const cells = [...row.querySelectorAll('td')];
-    expect(cells).toHaveLength(10);
-    const [coinCell, graph, mcap, change, ath, age, volume, traders, trades, star] = cells;
+    expect(cells).toHaveLength(9);
+    const [coinCell, graph, mcap, change, age, volume, traders, trades, star] = cells;
     // No visible rank; 36 px avatar; name, copy control, ticker alone under it.
     expect(coinCell.querySelector('[data-numeric]')).toBeNull();
     expect(coinCell.querySelector('img')!.closest('.size-control-height-md')).not.toBeNull();
@@ -347,9 +347,8 @@ describe('explore table', () => {
     expect(mcap.textContent).toBe('$12.5K');
     expect(mcap.querySelector('[data-numeric]')!.className).toContain('font-semibold');
     // The change is coloured text with no chip behind it.
-    expect(change.textContent).toContain('4.5%');
+    expect(change.textContent).toContain('4.50%');
     expect(change.querySelector('[class*="bg-"]')).toBeNull();
-    expect(ath.textContent).toBe('—');
     expect(age.textContent).not.toBe('');
     // 1h volume, traders and trades are not served: the not-available mark with its reason, never a zero.
     for (const cell of [volume, traders, trades]) {
@@ -404,10 +403,10 @@ describe('explore table', () => {
     expect(headers.some(text => text.startsWith('Volume 24h'))).toBe(true);
     expect(headers.some(text => /Change (1h|6h|5m)/.test(text))).toBe(false);
     const cells = [...node.querySelectorAll('tbody tr td')];
-    expect(cells[3].textContent).toContain('12.5%');
-    expect(cells[6].textContent).toBe('$3.4K');
-    expect(cells[7].textContent).toBe('17');
-    expect(cells[8].textContent).toBe('42');
+    expect(cells[3].textContent).toContain('12.50%');
+    expect(cells[5].textContent).toBe('$3.4K');
+    expect(cells[6].textContent).toBe('17');
+    expect(cells[7].textContent).toBe('42');
   });
 
   it('noticeAndEmptyStateSitInsideTheCard', async () => {
@@ -446,17 +445,6 @@ describe('explore table', () => {
     expect(line.getAttribute('class')).toContain('stroke-text-faint');
   });
 
-  it('athCellShowsDashWithoutAnEmptyBar', async () => {
-    const AthCell = (rowModule as unknown as { AthCell: React.ComponentType<Record<string, unknown>> }).AthCell;
-    expect(AthCell).toBeTypeOf('function');
-    const untracked = await mount(<AthCell share={null} value={null} />);
-    expect(untracked.querySelector('progress')).toBeNull();
-    expect(untracked.textContent).toBe('—');
-    expect(untracked.querySelector('[data-unavailable]')?.getAttribute('aria-label')).toContain('ATH');
-    const tracked = await mount(<AthCell share={64} value={20_000} />);
-    expect(tracked.querySelector('progress')).not.toBeNull();
-    expect(tracked.textContent).toContain('$20K');
-  });
 });
 
 describe('explore grid', () => {

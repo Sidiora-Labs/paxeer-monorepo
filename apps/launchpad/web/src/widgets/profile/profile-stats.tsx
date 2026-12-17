@@ -1,5 +1,6 @@
 'use client';
 
+import { formatUtc } from '@/utils/utc';
 import { surfaceSpacing } from '@/app/presentation-tokens';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
@@ -16,7 +17,7 @@ export interface ProfileStatsProps {
 }
 
 export function formatJoinedDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return formatUtc(iso);
 }
 
 function Stat({ value, label }: { value: ReactNode; label: string }) {

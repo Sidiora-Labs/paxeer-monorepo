@@ -69,7 +69,7 @@ export function PairRow({ row, active, now }: PairRowProps) {
       <div className="flex shrink-0 flex-col items-end justify-center gap-0.5">
         <span data-numeric className={cn('text-sm font-bold tabular-nums', row.mcap === null ? 'text-text-faint' : 'text-text')}>{formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}</span>
         {change.reason === null
-          ? <PercentPill value={change.value} decimals={1} />
+          ? <PercentPill value={change.value} decimals={2} />
           : (
             <Tooltip content={change.reason} align="end" className="relative z-10">
               <span data-numeric className="text-xs text-text-faint" aria-label={`Change not available yet: ${change.reason}`}>-</span>

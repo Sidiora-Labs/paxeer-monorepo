@@ -57,6 +57,9 @@ describe('parseUnitsExact', () => {
 });
 
 describe('formatPriceFromDecimalString', () => {
+  it('compresses four leading fractional zeros', () => {
+    expect(formatPriceFromDecimalString('0.00001681')).toBe('$0.0₄1681');
+  });
   it('formats >= $1 with two decimals', () => {
     expect(formatPriceFromDecimalString('12.5')).toBe('$12.50');
     expect(formatPriceFromDecimalString('1')).toBe('$1.00');

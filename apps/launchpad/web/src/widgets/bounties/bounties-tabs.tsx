@@ -30,10 +30,11 @@ export interface CompleteList { complete: boolean; items: readonly unknown[] }
  * complete list (every page loaded, no further cursor). Anything else shows no
  * badge rather than a partial number.
  */
-export function bountyTabCounts(input: { statsOpenCount: number | null; open: CompleteList; paid: CompleteList; active: { tab: BountyTab; complete: boolean; count: number } }): Partial<Record<BountyTab, number>> {
+export function bountyTabCounts(input: { statsOpenCount: number | null; open: CompleteList; paid: CompleteList; reviewing?: CompleteList; active: { tab: BountyTab; complete: boolean; count: number } }): Partial<Record<BountyTab, number>> {
   const result: Partial<Record<BountyTab, number>> = {};
   if (input.active.complete) result[input.active.tab] = input.active.count;
   if (input.paid.complete) result.paid = input.paid.items.length;
+  if (input.reviewing?.complete) result.reviewing = input.reviewing.items.length;
   if (input.statsOpenCount !== null) result.open = input.statsOpenCount;
   else if (input.open.complete) result.open = input.open.items.length;
   return result;

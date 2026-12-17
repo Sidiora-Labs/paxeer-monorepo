@@ -1,3 +1,4 @@
+import { formatUtc } from '@/utils/utc';
 import type { OperationInput, Operations, V2ContractTypes } from '@kindle/sdk';
 
 export type PlatformData = V2ContractTypes['PlatformData'];
@@ -45,7 +46,8 @@ export function dataAsOfTime(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const at = Date.parse(iso);
   if (!Number.isFinite(at)) return null;
-  return new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  // Keep the freshness clock beside the retry control on narrow charts.
+  return formatUtc(at).slice(11, 16) + ' UTC';
 }
 
 /** "Data as of <time>" for figures served from a source that is behind; null when the time is not a valid instant. */

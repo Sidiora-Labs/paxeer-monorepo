@@ -15,20 +15,20 @@ import (
 // traderFill is one committed fill seen from the wallet whose inventory it
 // moves: the recipient of a buy, the payer of a sell.
 type traderFill struct {
-	Wallet, Pool, Side   string
-	TokenRaw, PaidRaw    string
-	USDLRaw              string
-	Timestamp            int64
-	AttributionAvailable bool
-	BasisUnknown         bool
+	Wallet, Pool, Token, Side string
+	TokenRaw, PaidRaw         string
+	USDLRaw                   string
+	Timestamp                 int64
+	AttributionAvailable      bool
+	BasisUnknown              bool
 }
 
 // traderRealizedRows loads, for every wallet/pool pair with a sell inside
 // (from, windowEnd], that pair's whole fill history up to windowEnd in
 // canonical chain order. Earlier buys are needed for the cost basis of the
 // in-window disposals.
-func traderRealizedRows(ctx context.Context, tx pgx.Tx, commits, projectionVersion string, from, windowEnd int64) ([]traderFill, error) {
-	rows, err := tx.Query(ctx, `WITH f AS (SELECT CASE WHEN fill->>'side'='buy' THEN COALESCE(fill->'attribution'->>'recipient',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') ELSE COALESCE(fill->'attribution'->>'payer',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') END AS wallet,pool,fill,(fill->>'blockTimestampSeconds')::bigint AS ts FROM `+commits+` WHERE projection_version=$1 AND (fill->>'blockTimestampSeconds')::bigint <= $3) SELECT fill FROM f WHERE (wallet,pool) IN (SELECT wallet,pool FROM f WHERE fill->>'side'='sell' AND ts > $2) ORDER BY wallet,pool,(fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric`, projectionVersion, from, windowEnd)
+func traderRealizedRows(ctx context.Context, tx pgx.Tx, commits, projectionVersion string, from, windowEnd int64, hidden []string) ([]traderFill, error) {
+	rows, err := tx.Query(ctx, `WITH f AS (SELECT CASE WHEN fill->>'side'='buy' THEN COALESCE(fill->'attribution'->>'recipient',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') ELSE COALESCE(fill->'attribution'->>'payer',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') END AS wallet,pool,fill,(fill->>'blockTimestampSeconds')::bigint AS ts FROM `+commits+` WHERE projection_version=$1 AND NOT (pool=ANY($4::text[])) AND (fill->>'blockTimestampSeconds')::bigint <= $3) SELECT fill FROM f WHERE (wallet,pool) IN (SELECT wallet,pool FROM f WHERE fill->>'side'='sell' AND ts > $2) ORDER BY wallet,pool,(fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric`, projectionVersion, from, windowEnd, hidden)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +237,7 @@ func traderProjectionRows(fills []accounting.FillV1, movements []traderTokenTran
 			}
 			unknown = unknown || !proven[f.SourceFillID]
 			timestamp, _ := strconv.ParseInt(f.BlockTimestampSeconds, 10, 64)
-			out = append(out, traderFill{Wallet: owner, Pool: f.PoolAddress, Side: f.Side, TokenRaw: f.TokenAmountRaw, PaidRaw: f.PaidInputRaw, USDLRaw: f.USDLAmountRaw, Timestamp: timestamp, AttributionAvailable: f.Attribution.Quality != "unavailable", BasisUnknown: unknown})
+			out = append(out, traderFill{Wallet: owner, Pool: f.PoolAddress, Token: f.Token.Address, Side: f.Side, TokenRaw: f.TokenAmountRaw, PaidRaw: f.PaidInputRaw, USDLRaw: f.USDLAmountRaw, Timestamp: timestamp, AttributionAvailable: f.Attribution.Quality != "unavailable", BasisUnknown: unknown})
 		}
 	}
 	return out, nil
@@ -259,6 +259,7 @@ func RealizedTraderPnL(fills []traderFill, from, windowEnd int64) ([]Leaderboard
 	type state struct{ known, cost *big.Int }
 	type wallet struct {
 		realized              *big.Int
+		coins                 map[string]RealizedCoin
 		disposals             int
 		unknownBasis, partial bool
 	}
@@ -290,7 +291,7 @@ func RealizedTraderPnL(fills []traderFill, from, windowEnd int64) ([]Leaderboard
 		inWindow := f.Timestamp > from && f.Timestamp <= windowEnd
 		w := wallets[address]
 		if inWindow && w == nil {
-			w = &wallet{realized: new(big.Int)}
+			w = &wallet{realized: new(big.Int), coins: make(map[string]RealizedCoin)}
 			wallets[address] = w
 			order = append(order, address)
 		}
@@ -311,7 +312,13 @@ func RealizedTraderPnL(fills []traderFill, from, windowEnd int64) ([]Leaderboard
 		p.known.Sub(p.known, token)
 		p.cost.Sub(p.cost, basis)
 		if inWindow {
-			w.realized.Add(w.realized, new(big.Int).Sub(usdl, basis))
+			profit := new(big.Int).Sub(usdl, basis)
+			w.realized.Add(w.realized, profit)
+			if previous, ok := w.coins[f.Pool]; ok {
+				prior, _ := new(big.Int).SetString(previous.Profit, 10)
+				profit.Add(profit, prior)
+			}
+			w.coins[f.Pool] = RealizedCoin{Token: f.Token, Pool: f.Pool, Profit: profit.String()}
 			w.disposals++
 			if !f.AttributionAvailable {
 				w.partial = true
@@ -330,6 +337,18 @@ func RealizedTraderPnL(fills []traderFill, from, windowEnd int64) ([]Leaderboard
 			continue
 		}
 		entry := LeaderboardEntry{Wallet: address, MetricRaw: new(big.Int).Abs(w.realized).String(), MetricSigned: w.realized.String(), Quality: literalComplete, signed: w.realized}
+		for _, coin := range w.coins {
+			entry.Coins = append(entry.Coins, coin)
+		}
+		sort.Slice(entry.Coins, func(i, j int) bool {
+			a, b := entry.Coins[i], entry.Coins[j]
+			if a.Profit == b.Profit {
+				return a.Pool < b.Pool
+			}
+			x, _ := new(big.Int).SetString(a.Profit, 10)
+			y, _ := new(big.Int).SetString(b.Profit, 10)
+			return x.Cmp(y) > 0
+		})
 		if w.partial {
 			entry.Quality = literalPartial
 		}

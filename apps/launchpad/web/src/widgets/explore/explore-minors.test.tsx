@@ -214,7 +214,7 @@ async function r019ChangesUseOnePrecisionAcrossExploreSearchAndHome() {
   expect(percentDecimals(explore).length).toBeGreaterThanOrEqual(1);
   expect(percentDecimals(search)).toHaveLength(1);
   expect(percentDecimals(home)).toHaveLength(1);
-  expect(new Set(decimals)).toEqual(new Set([1]));
+  expect(new Set(decimals)).toEqual(new Set([2]));
 }
 
 describe('explore minors', () => {
