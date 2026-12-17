@@ -1,5 +1,7 @@
 'use client';
 
+import { useProfit } from './profit-window';
+import { profitDefinition } from '@/core/market/profit';
 import { formatUtc } from '@/utils/utc';
 import { surfaceSpacing, launchpadGeometry } from '@/app/presentation-tokens';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
@@ -52,7 +54,7 @@ const deltaClass = { gain: 'bg-percent-up-soft text-percent-up', loss: 'bg-perce
 export function PortfolioBlock({ wallet, isOwner, className, notice }: PortfolioBlockProps) {
   const portfolio = usePortfolio(wallet, isOwner);
   const owner = portfolio.owner;
-  const [range, setRange] = useState<PortfolioWindow>('1D');
+  const { range, setRange, query: profit } = useProfit(wallet);
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => { setCollapsed(readCollapsed()); }, []);
   const book = portfolio.loadable.state === 'ready' ? portfolio.loadable.data : null;
@@ -81,7 +83,7 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
   const historyCollected = useProfileIssue('portfolio-history', historyFailed && history.state === 'error' ? { label: 'Portfolio chart', error: history.error, retry: history.retry } : null);
 
   const toggleCollapsed = () => setCollapsed(value => { persistCollapsed(!value); return !value; });
-  const rangeAvailable = points.length > 0;
+  const rangeAvailable = points.length > 0 || !!profit.data;
 
   return (
     <section aria-labelledby="portfolio-value-title" className={cn('flex flex-col gap-3 rounded-lg bg-surface-1 p-4', className)} data-profile-section="portfolio">
@@ -112,12 +114,17 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
           ) : null}
           {partialValue && summary ? <p className="text-sm text-warning [unicode-bidi:plaintext]">{summary.unpricedAssetCount} {summary.unpricedAssetCount === 1 ? 'coin has' : 'coins have'} no price yet, so this total leaves them out.</p> : null}
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
+            {profit.data?.profitRaw != null ? (
+              <span title={profitDefinition}>
+                <MaskedAmount>Profit {formatCompactUsd(profit.data.profitRaw, { raw: true, signed: true })} {range}{profit.data.quality === 'partial' ? ' partial' : ''}</MaskedAmount>
+              </span>
+            ) : null}
             {history.state === 'loading' ? (
-              <Skeleton width={surfaceSpacing(35)} height={surfaceSpacing(4)} label="Loading profit" />
+              <Skeleton width={surfaceSpacing(35)} height={surfaceSpacing(4)} label="Loading value change" />
             ) : delta ? (
               <>
                 <MaskedAmount className={cn('inline-flex whitespace-nowrap [direction:ltr] items-center gap-1 rounded-xs px-1.5 py-0.5 text-num-sm tabular-nums', deltaClass[delta.tone])}>
-                  {delta.tone === 'gain' ? <ArrowUpRight aria-hidden="true" className="size-3" /> : delta.tone === 'loss' ? <ArrowDownRight aria-hidden="true" className="size-3" /> : null}Profit {formatCompactUsd(delta.absRaw, { raw: true, decimals, signed: true })}{delta.pct !== null ? ` (${formatPercent(delta.pct)})` : ''}{delta.partial ? ' partial' : ''}
+                  {delta.tone === 'gain' ? <ArrowUpRight aria-hidden="true" className="size-3" /> : delta.tone === 'loss' ? <ArrowDownRight aria-hidden="true" className="size-3" /> : null}Value change {formatCompactUsd(delta.absRaw, { raw: true, decimals, signed: true })}{delta.pct !== null ? ` (${formatPercent(delta.pct)})` : ''}{delta.partial ? ' partial' : ''}
                 </MaskedAmount>
                 <span className="text-xs text-text-faint">{range}</span>
               </>

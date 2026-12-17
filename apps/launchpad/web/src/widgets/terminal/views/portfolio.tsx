@@ -1,5 +1,6 @@
 'use client';
 
+import { ProfitWindow } from '@/widgets/profile/profit-window';
 import { useState } from 'react';
 import { Wallet } from 'lucide-react';
 import { openAuthModal } from '@/shell/auth-modal-store';
@@ -33,7 +34,7 @@ export default function TerminalPortfolioView() {
     );
   }
   return (
-    <BalanceVisibilityProvider>
+    <BalanceVisibilityProvider><ProfitWindow>
       <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto">
         <div className="flex min-h-12 shrink-0 items-center justify-between rounded-sm border border-surface-3 bg-surface-1 px-3">
           <h2 className="text-base font-semibold text-text">Portfolio</h2>
@@ -53,6 +54,6 @@ export default function TerminalPortfolioView() {
           </div>
         </section>
       </div>
-    </BalanceVisibilityProvider>
+    </ProfitWindow></BalanceVisibilityProvider>
   );
 }

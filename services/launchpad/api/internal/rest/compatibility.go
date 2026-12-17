@@ -121,6 +121,7 @@ func RegisterProductionReads(r chi.Router, o ProductionReadOptions) error {
 	register("GET", "/v2/rankings/{category}", AdmissionAggregate, projectionRankings(o.Model))
 	register("GET", "/v2/platform/metrics", AdmissionCached, platformMetricsV2(o.Store))
 	register("GET", "/v2/leaderboards/{category}", AdmissionAggregate, leaderboards(o.Model))
+	register("GET", "/v2/leaderboards/trader/{wallet}", AdmissionAggregate, traderProfit(o.Model))
 	register("GET", "/v2/holder-rewards/stats", AdmissionCached, holderRewardsStats(o.Store))
 	register("GET", "/v2/holder-rewards/pools", AdmissionAggregate, holderRewardsPools(o.Store))
 	if o.RegisterSnapshots {

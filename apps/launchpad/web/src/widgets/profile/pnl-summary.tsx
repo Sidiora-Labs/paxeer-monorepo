@@ -63,7 +63,7 @@ export function PnlSummary({ wallet, isOwner, className }: PnlSummaryProps) {
     <section aria-label="Profit and loss summary" className={cn('rounded-lg bg-surface-1 px-4 py-3', className)}>
       <dl className="flex flex-col gap-3">
         <PnlRow
-          label="Realized"
+          label="Realized (all time)"
           loading={portfolioLoading}
           tone={pnlTone(realizedRaw)}
           value={realizedRaw !== null ? <MaskedAmount>{formatCompactUsd(realizedRaw, { raw: true, signed: true })}</MaskedAmount> : null}
