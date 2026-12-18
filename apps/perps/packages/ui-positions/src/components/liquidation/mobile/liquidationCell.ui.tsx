@@ -101,7 +101,7 @@ export const Body: FC<LiquidationCellState> = (props) => {
         />
         <DataItem
           label={t("positions.Liquidation.column.liquidationFeeRate")}
-          value={props.item.liquidationFeeRate!}
+          value={props.item.liquidationFeeRate ?? "--"}
           className="oui-flex-1"
           align="end"
         />

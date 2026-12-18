@@ -58,6 +58,11 @@ export const useMaxWithdrawal = (token: string) => {
       return 0;
     }
 
+    // Native free collateral is already getAccount.withdrawable in USDL.
+    if (token === "USDL") {
+      return Math.max(0, freeCollateral.todp(6, Decimal.ROUND_DOWN).toNumber());
+    }
+
     let quantity = 0;
 
     if (token === "USDC") {

@@ -212,7 +212,8 @@ export const useOrderColumn = (props: {
             width: 200,
             onSymbolChange: onSymbolChange,
           }),
-          // side({ width: 124 }),
+          side({ width: 100 }),
+          status({ width: 225 }),
           fillAndQuantity({
             width: 124,
             disableEdit: true,
@@ -223,7 +224,6 @@ export const useOrderColumn = (props: {
           triggerPrice({ width: 124, disableEdit: true }),
           estTotal({ width: 124 }),
           fee({ width: 124 }),
-          status({ width: 124 }),
           reduceOnly({ width: 124 }),
           hidden({ width: 124 }),
           orderTime({ width: 176 }),
@@ -1054,6 +1054,16 @@ function status(option?: {
     },
     render: (value: string, record: any) => {
       const status = value || record.algo_status;
+      if (status === OrderStatus.REJECTED && record.failureReason) {
+        return (
+          <Flex direction="column" itemAlign="start">
+            <Text>{statusMap[OrderStatus.REJECTED]}</Text>
+            <Text size="2xs" intensity={80} className="oui-whitespace-normal oui-break-words">
+              {record.failureReason}
+            </Text>
+          </Flex>
+        );
+      }
       return (
         statusMap[status as keyof typeof statusMap] ||
         upperCaseFirstLetter(status)

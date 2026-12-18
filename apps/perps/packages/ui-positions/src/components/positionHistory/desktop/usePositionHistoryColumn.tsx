@@ -52,6 +52,16 @@ export const usePositionHistoryColumn = (props: {
           width: 200,
           render: (value: string, record) => <Quantity record={record} />,
         },
+        {
+          title: t("common.realizedPnl"),
+          dataIndex: "realized_pnl",
+          width: 140,
+          render: (value) => (
+            <Text.pnl dp={pnlNotionalDecimalPrecision}>
+              {value ?? "--"}
+            </Text.pnl>
+          ),
+        },
         // net pnl
         {
           title: t("positions.history.column.netPnl"),
@@ -67,12 +77,14 @@ export const usePositionHistoryColumn = (props: {
                 record={record}
                 pnlNotionalDecimalPrecision={pnlNotionalDecimalPrecision}
               />
-              <ShareButtonWidget
-                position={record}
-                sharePnLConfig={props.sharePnLConfig}
-                modalId={SharePnLDialogId}
-                isPositionHistory
-              />
+              {record.netPnL != null && (
+                <ShareButtonWidget
+                  position={record}
+                  sharePnLConfig={props.sharePnLConfig}
+                  modalId={SharePnLDialogId}
+                  isPositionHistory
+                />
+              )}
             </Flex>
           ),
         },
@@ -118,6 +130,7 @@ export const usePositionHistoryColumn = (props: {
           title: t("funding.fundingFee"),
           dataIndex: "accumulated_funding_fee",
           render: (value, record) => {
+            if (value == null) return "--";
             return (
               <FundingFeeButton
                 fee={-value}
@@ -335,10 +348,14 @@ export const Quantity = (props: { record: PositionHistoryExt }) => {
       className="oui-truncate"
     >
       <Text.numeral dp={base_dp} padding={false}>
-        {Math.abs(record.closed_position_qty)}
+        {record.closed_position_qty == null
+          ? "--"
+          : Math.abs(record.closed_position_qty)}
       </Text.numeral>
       <Text.numeral dp={base_dp} padding={false} className="oui-truncate">
-        {Math.abs(record.max_position_qty)}
+        {record.max_position_qty == null
+          ? "--"
+          : Math.abs(record.max_position_qty)}
       </Text.numeral>
       {/* <Text className="oui-truncate">{`${record.symbol.split("_")[1]}`}</Text> */}
     </Flex>
@@ -382,7 +399,7 @@ export const NetPnL = (props: {
       // @ts-ignore
       content={
         <Flex direction={"column"} itemAlign={"start"} className="oui-text-2xs">
-          <Text intensity={80}>{t("positions.history.column.netPnl")}</Text>
+          <Text intensity={80}>{t("common.realizedPnl")}</Text>
           <Flex justify={"between"} width={"100%"} gap={2}>
             <Text intensity={54}>{t("common.realizedPnl")}</Text>
             <Text

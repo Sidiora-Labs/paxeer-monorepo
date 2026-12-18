@@ -71,6 +71,7 @@ export async function fetchPortfolioPositions(addr: string) {
 }
 
 export interface PortfolioStats {
+  equityUsd: number;
   totalVaultUsd: number;
   freeCollateral: number;
   unrealizedPnl: number;

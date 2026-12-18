@@ -125,7 +125,9 @@ export const useSettingScript = () => {
       state.status === AccountStatusEnum.EnableTradingWithoutConnected);
 
   return {
-    maintenance_cancel_orders: checked, //data?.maintenance_cancel_orders,
+    // Native accounts do not offer automatic cancellation during upgrades.
+    supportsMaintenance: typeof data?.maintenance_cancel_orders === "boolean",
+    maintenance_cancel_orders: checked,
     setMaintainConfig,
     isSetting: false,
     canTouch,

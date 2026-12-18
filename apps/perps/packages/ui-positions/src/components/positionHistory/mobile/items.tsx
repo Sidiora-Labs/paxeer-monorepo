@@ -328,15 +328,19 @@ export const FundingFee: FC<PositionHistoryCellState> = (props) => {
       className="oui-mt-1 oui-min-h-6 oui-w-full oui-gap-1 oui-text-2xs"
     >
       <Text intensity={36}>{t("funding.fundingFee")}: </Text>
-      <FundingFeeButton
-        fee={-props.item.accumulated_funding_fee}
-        symbol={props.item.symbol}
-        start_t={props.item.open_timestamp.toString()}
-        end_t={(
-          props.item.close_timestamp ?? props.item.last_update_time
-        ).toString()}
-        marginMode={props.item.margin_mode}
-      />
+      {props.item.accumulated_funding_fee == null ? (
+        "--"
+      ) : (
+        <FundingFeeButton
+          fee={-props.item.accumulated_funding_fee}
+          symbol={props.item.symbol}
+          start_t={props.item.open_timestamp.toString()}
+          end_t={(
+            props.item.close_timestamp ?? props.item.last_update_time
+          ).toString()}
+          marginMode={props.item.margin_mode}
+        />
+      )}
     </Flex>
   );
 };

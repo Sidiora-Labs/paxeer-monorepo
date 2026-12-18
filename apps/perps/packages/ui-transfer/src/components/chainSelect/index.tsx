@@ -50,11 +50,13 @@ export const ChainSelect: React.FC<ChainSelectProps> = (props) => {
         U
       </Text>
     </Flex>
-  ) : (
-    <ChainIcon className="oui-size-6" chainId={value?.id} />
-  );
+  ) : value?.id != null ? (
+    <ChainIcon className="oui-size-6" chainId={value.id} />
+  ) : null;
 
-  const chainName = wrongNetwork ? "Unknown" : value?.info?.network_infos?.name;
+  const chainName = wrongNetwork
+    ? "Unknown"
+    : (value?.info?.network_infos?.name ?? "--");
 
   const currentChain = chains.find((chain) => chain.chain_id === value?.id);
   const extendedCurrentChain = currentChain as API.NetworkInfos & {

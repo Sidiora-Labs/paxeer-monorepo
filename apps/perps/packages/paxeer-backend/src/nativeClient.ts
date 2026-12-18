@@ -29,6 +29,8 @@ import {
 import { collateralHoldingRows } from "./core/perps/holdingRows";
 import {
   subgraphQuery,
+  CLOSED_POSITIONS_QUERY,
+  LIQUIDATIONS_QUERY,
   ORDERS_QUERY,
   TRADES_QUERY,
   VAULT_EVENTS_QUERY,
@@ -216,6 +218,10 @@ export function nativeAccountInfo() {
     maker_fee_rate: 0,
   };
 }
+function historyAmount(raw: string | null) {
+  return raw == null ? undefined : Number(formatUnits(BigInt(raw), 18));
+}
+
 export async function nativeRequest(
   url: string,
   init: RequestInit = {},
@@ -464,7 +470,9 @@ export async function nativeRequest(
               ? "FILLED"
               : rawStatus === "CANCELED"
                 ? "CANCELLED"
-                : rawStatus;
+                : rawStatus === "FAILED"
+                  ? "REJECTED"
+                  : rawStatus;
         const remainingSize =
           row.remainingSize !== null && row.remainingSize !== undefined
             ? BigInt(row.remainingSize)
@@ -565,6 +573,98 @@ export async function nativeRequest(
         executed_price: Number(formatUnits(BigInt(row.price), 18)),
         created_time: indexTimeMs(row.blockTimestamp),
       })),
+    });
+  }
+  if (path.endsWith("/position_history")) {
+    const symbol = location.searchParams.get("symbol");
+    const symbols = nativeSymbols();
+    const rows = [];
+    const limit = 500;
+    for (let offset = 0; offset < 1000; offset += limit) {
+      const { positions } = await subgraphQuery<{ positions: {
+        positionId: string;
+        marketId: number;
+        isLong: boolean;
+        entryPrice: string;
+        exitPrice: string | null;
+        leverage: string;
+        realizedPnl: string | null;
+        openedAt: string;
+        closedAt: string;
+      }[] }>(CLOSED_POSITIONS_QUERY, {
+        userAddress: state.address!.toLowerCase(), limit, offset,
+      });
+      for (const position of positions) {
+        const info = symbols.find((item) => item.marketId === position.marketId);
+        if (!info || (symbol && info.symbol !== symbol)) continue;
+        const open = indexTimeMs(position.openedAt);
+        const close = indexTimeMs(position.closedAt);
+        if (open === undefined || close === undefined) continue;
+        rows.push({
+          position_id: position.positionId,
+          symbol: info.symbol,
+          side: position.isLong ? "LONG" : "SHORT",
+          position_status: "closed",
+          margin_mode: 0,
+          avg_open_price: historyAmount(position.entryPrice),
+          avg_close_price: historyAmount(position.exitPrice),
+          realized_pnl: historyAmount(position.realizedPnl),
+          leverage: historyAmount(position.leverage),
+          open_timestamp: open,
+          close_timestamp: close,
+          last_update_time: close,
+        });
+      }
+      if (positions.length < limit) break;
+    }
+    return success({ rows });
+  }
+  if (path.endsWith("/liquidations")) {
+    const params = location.searchParams;
+    const page = Math.max(1, Number(params.get("page") ?? 1));
+    const size = Math.max(1, Number(params.get("size") ?? 10));
+    const start = Number(params.get("start_t") ?? 0);
+    const end = Number(params.get("end_t") ?? Infinity);
+    const symbol = params.get("symbol");
+    const symbols = nativeSymbols();
+    const rows = [];
+    const limit = 500;
+    for (let offset = 0; offset <= 100000; offset += limit) {
+      const { liquidations } = await subgraphQuery<{
+        liquidations: {
+          id: string;
+          marketId: number;
+          price: string;
+          penalty: string;
+          blockTimestamp: string;
+        }[];
+      }>(LIQUIDATIONS_QUERY, {
+        userAddress: state.address!.toLowerCase(),
+        limit,
+        offset,
+      });
+      for (const event of liquidations) {
+        const timestamp = indexTimeMs(event.blockTimestamp);
+        if (timestamp === undefined || timestamp < start || timestamp > end) continue;
+        const info = symbols.find((item) => item.marketId === event.marketId);
+        if (!info || (symbol && symbol !== info.symbol)) continue;
+        const price = historyAmount(event.price);
+        rows.push({
+          liquidation_id: event.id,
+          timestamp,
+          positions_by_perp: [{
+            symbol: info.symbol,
+            mark_price: price,
+            transfer_price: price,
+            abs_liquidation_fee: historyAmount(event.penalty),
+          }],
+        });
+      }
+      if (liquidations.length < limit) break;
+    }
+    return success({
+      rows: rows.slice((page - 1) * size, page * size),
+      meta: { current_page: page, records_per_page: size, total: rows.length },
     });
   }
   if (path.endsWith("/funding_fee/history")) {

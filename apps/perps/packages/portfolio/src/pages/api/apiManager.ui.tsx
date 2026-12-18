@@ -11,6 +11,7 @@ import {
   Column,
   Text,
   Tooltip,
+  useScreen,
 } from "@paxeer-network/ui";
 import {
   AuthGuardEmpty,
@@ -132,10 +133,13 @@ const AccountInfo: React.FC<ApiManagerScriptReturns> = (props) => {
 
 const Subtitle: React.FC<ApiManagerScriptReturns> = (props) => {
   const { t } = useTranslation();
+  const { isMobile } = useScreen();
   return (
     <Flex
       width={"100%"}
-      direction={"row"}
+      direction={isMobile ? "column" : "row"}
+      itemAlign={isMobile ? "start" : "center"}
+      gap={3}
       className="oui-text-sm oui-border-b oui-border-line oui-pb-4"
     >
       <Flex direction={"column"} itemAlign={"start"} width={"100%"} gap={1}>
