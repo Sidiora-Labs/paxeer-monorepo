@@ -90,6 +90,8 @@ const SwaggerUI = ({ url, requestInterceptor }: Props) => {
     },
     '& .swagger-ui .opblock .opblock-section-header': {
       background: raisedColor,
+      flexWrap: 'wrap',
+      rowGap: 2,
     },
     '& .swagger-ui .response-col_description__inner p, & .swagger-ui .parameters-col_description p': {
       margin: 0,
@@ -101,6 +103,8 @@ const SwaggerUI = ({ url, requestInterceptor }: Props) => {
       color: accentColor,
     },
     '& .swagger-ui .btn.try-out__btn': {
+      whiteSpace: 'nowrap',
+      marginLeft: { base: 0, md: '1.25rem' },
       borderColor: useToken('colors', 'link.primary'),
       color: useToken('colors', 'link.primary'),
       borderRadius: 'sm',
