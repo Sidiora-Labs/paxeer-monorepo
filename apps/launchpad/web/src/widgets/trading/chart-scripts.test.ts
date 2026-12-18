@@ -1,7 +1,8 @@
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
-import { chartEntry, chartLibraryPath } from './chart-scripts';
+import { chartEntry, chartLibraryPath, chartLoader } from './chart-scripts';
 import { openingScript, watchChartOpening, type ChartCanvas, type ChartSeed } from './chart-opening';
 import { CHART_UDF_ROUTES } from './udf-datafeed';
 
@@ -12,7 +13,14 @@ function boot(saved = {}, staged = false, atomic = false, phone = false) {
   const frame = {};
   const staging = { querySelector: () => frame, remove: vi.fn() };
   const moveBefore = atomic ? vi.fn() : undefined;
+  const line = { setAttribute: vi.fn() };
+  const label = { textContent: '' };
+  const preview = {
+    hidden: true, style: {}, hasAttribute: () => true,
+    querySelector: (selector: string) => selector === 'span' ? label : line,
+  };
   const canvas = {
+    previousElementSibling: preview,
     moveBefore, isConnected: true, hasAttribute: () => true, closest: () => staged, dataset: {}, style: {},
   } as unknown as ChartCanvas;
   const ready = vi.fn();
@@ -23,11 +31,14 @@ function boot(saved = {}, staged = false, atomic = false, phone = false) {
     entry: chartEntry, path: chartLibraryPath, key: 'settings', intervals: ['1', '5', '1D'],
     look: {}, frames: [],
   }, () => () => {});
+  const append = vi.fn();
   const environment = {
     document: {
+      querySelector: () => null,
+      head: { appendChild: append },
       currentScript: { previousElementSibling: canvas },
       documentElement: { getAttribute: () => 'dark' },
-      createElement: (tag: string) => tag === 'div' ? staging : { remove() {} },
+      createElement: (tag: string) => tag === 'div' ? staging : { dataset: {}, addEventListener: vi.fn(), remove() {} },
       body: { appendChild: vi.fn() },
     },
     window: { TradingView: phone ? undefined : { widget }, matchMedia: () => ({ matches: phone }) },
@@ -42,11 +53,12 @@ function boot(saved = {}, staged = false, atomic = false, phone = false) {
   };
   runInNewContext(code, environment);
   runInNewContext(code, environment);
-  return { widget, canvas, ready, frame, staging, moveBefore, opening: canvas.opening!, place() { staged = false; placed(); } };
+  return { append, widget, canvas, preview, label, line, ready, frame, staging, moveBefore, opening: canvas.opening!, place() { staged = false; placed(); } };
 }
 
-it('keeps the phone replay queue without injecting the library before hydration', () => {
-  const { widget, opening } = boot({}, false, false, true);
+it('starts one versioned loader before phone hydration and keeps the replay queue', () => {
+  const { widget, opening, append } = boot({}, false, false, true);
+  expect(append).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ src: chartEntry }));
   expect(widget).not.toHaveBeenCalled();
   expect(opening.interval).toBe('5');
   opening.cancel();
@@ -82,7 +94,8 @@ it('waits for the root shell to move the host before navigating its only frame',
 });
 
 it('opens one frame before identity and hands each document to the saved interval once', async () => {
-  expect(existsSync(new URL('../../../public' + chartEntry, import.meta.url))).toBe(true);
+  const loader = readFileSync(new URL('../../../public' + chartLoader, import.meta.url));
+  expect(chartEntry).toBe(chartLoader + '?v=' + createHash('sha256').update(loader).digest('hex').slice(0, 16));
   const { widget, canvas, ready, opening } = boot({ interval: '1D', mode: 'mcap' });
   expect(widget).toHaveBeenCalledTimes(1);
   expect(widget).toHaveBeenCalledWith(expect.objectContaining({ container: canvas, interval: '1D' }));
@@ -183,4 +196,41 @@ it('falls back once after six seconds unless readiness or cleanup cancels it', (
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('renders the validated close and reuses both history answers when the phone mounts late', async () => {
+  const { opening, preview, label, line } = boot({}, false, false, true);
+  const bars = [
+    { time: 1000, open: 2, high: 4, low: 2, close: 3, volume: 1 },
+    { time: 2000, open: 3, high: 4, low: 3, close: 4, volume: 1 },
+  ];
+  opening.receive({
+    interval: '5', pool, now: 2, documents: [], bars, labels: { '4': '$4.00' },
+    config: { supported_resolutions: [], supports_marks: false, supports_timescale_marks: false,
+      supports_time: true, exchanges: [], symbols_types: [] },
+    info: { ticker: pool } as ChartSeed['info'],
+  });
+  expect(preview.hidden).toBe(false);
+  expect(label.textContent).toBe('C $4.00');
+  expect(line.setAttribute).toHaveBeenCalledWith('points', '0,92 100,8');
+  const live = { symbol: () => pool, getBars: vi.fn() };
+  opening.attach(live as unknown as Parameters<typeof opening.attach>[0]);
+  const result = vi.fn();
+  opening.getBars!({}, '5', { firstDataRequest: true, from: 0, to: 3 }, result, vi.fn());
+  await vi.waitFor(() => expect(result).toHaveBeenCalledWith(bars, { noData: false }));
+  opening.getBars!({}, '5', { firstDataRequest: false, from: 0, to: 1 }, result, vi.fn());
+  await vi.waitFor(() => expect(result).toHaveBeenCalledWith([], { noData: true }));
+  expect(live.getBars).not.toHaveBeenCalled();
+  opening.cancel();
+  expect(preview.hidden).toBe(true);
+});
+
+it.each([{ mode: 'mcap' }, { interval: '1' }])('never previews another unit or interval for %o', settings => {
+  const { opening, preview } = boot(settings);
+  opening.receive({
+    interval: '5', pool, now: 1, documents: [], labels: { '3': '$3.00' },
+    bars: [{ time: 1000, open: 2, high: 4, low: 2, close: 3, volume: 1 }],
+  });
+  expect(preview.hidden).toBe(true);
+  opening.cancel();
 });

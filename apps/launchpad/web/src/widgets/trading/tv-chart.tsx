@@ -44,7 +44,7 @@ import { resolvePoolIdentity } from '@/core/market/pool-resolver';
 import { browserMarketClient, useMarketClient } from '@/core/market/client';
 import { openingScript, startChart, watchChartOpening, type ChartCanvas, type ChartSeed } from './chart-opening';
 import { RULES_AGREED_EVENT } from '@/ui/shared/platform-rules-modal';
-import { chartLibraryPath, chartEntry } from './chart-scripts';
+import { chartLibraryPath, chartEntry, loadChartEntry } from './chart-scripts';
 import { chartModeFeed } from './chart-mode-feed';
 import {
   createReplayUdfDatafeed,
@@ -577,6 +577,15 @@ export function CoinChartHost({ children, grid }: { children: ReactNode; grid: s
               <div className="h-68 sm:h-44 lg:h-40" />
               <div className="h-26 sm:h-16" />
               <div className="relative [&>[data-chart-canvas]:not([inert])]:pointer-events-auto" style={{ height: CHART_DEFAULT_HEIGHT }}>
+                <div
+                  data-chart-preview hidden suppressHydrationWarning
+                  className="absolute inset-0 z-10 bg-[var(--sl-chart-surface)] p-3 text-sm font-semibold tabular-nums"
+                >
+                  <span suppressHydrationWarning dangerouslySetInnerHTML={frameContent} />
+                  <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="mt-4 h-3/4 w-full">
+                    <polyline suppressHydrationWarning fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                  </svg>
+                </div>
                 <Canvas container={host} hidden />
                 <script suppressHydrationWarning dangerouslySetInnerHTML={{
                   __html: openingScript(chartOptions, prepareChartFrames),
@@ -594,7 +603,12 @@ export function CoinChartHost({ children, grid }: { children: ReactNode; grid: s
 export function ChartDocuments({ seed }: { seed: ChartSeed }) {
   const host = useContext(RouteCanvas);
   useLayoutEffect(() => {
-    host?.current?.opening?.receive(seed);
+    const node = host?.current;
+    if (!node) return;
+    // A client navigation can commit the seed before the layout effect of
+    // its parent. The inline script only executes on document navigation.
+    if (!node.opening && !node.childElementCount) startChart(chartOptions, prepareChartFrames, node);
+    node.opening?.receive(seed);
   }, [host, seed]);
   const json = JSON.stringify(seed).replaceAll('<', '\\u003c');
   return <script suppressHydrationWarning dangerouslySetInnerHTML={{
@@ -747,27 +761,16 @@ export default function TvChart({
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
     const maxAttempts = 3;
-    let currentScript: HTMLScriptElement | null = null;
     function tryLoad() {
       if (!active) return;
       attempts++;
-      if (currentScript?.parentNode) currentScript.parentNode.removeChild(currentScript);
-      const script = document.createElement('script');
-      script.src = chartEntry;
-      script.async = true;
-      script.onload = () => {
-        if (active) {
-          if (window.TradingView) setLoaded(true);
-          else setError("Chart can't load right now");
-        }
-      };
-      script.onerror = () => {
+      void loadChartEntry(chartEntry).then(() => {
+        if (active) setLoaded(true);
+      }, () => {
         if (!active) return;
         if (attempts < maxAttempts) retryTimer = setTimeout(tryLoad, 1000 * attempts);
         else setError("Chart can't load right now");
-      };
-      currentScript = script;
-      document.head.appendChild(script);
+      });
     }
     if (document.querySelector('dialog[aria-labelledby="platform-rules-title"][open]')) {
       window.addEventListener(RULES_AGREED_EVENT, tryLoad, { once: true });
@@ -778,11 +781,6 @@ export default function TvChart({
       window.removeEventListener(RULES_AGREED_EVENT, tryLoad);
       active = false;
       if (retryTimer !== undefined) clearTimeout(retryTimer);
-      if (currentScript) {
-        currentScript.onload = null;
-        currentScript.onerror = null;
-      }
-      if (currentScript?.parentNode) currentScript.parentNode.removeChild(currentScript);
     };
   }, [retryGeneration]);
 
@@ -967,7 +965,7 @@ export default function TvChart({
       delete containerRef.current.opening;
       const widget = early?.widget ?? new constructor.widget({
         container,
-        datafeed: feed,
+        datafeed: early?.getBars ? { ...feed, getBars: early.getBars } : feed,
         custom_formatters: { priceFormatterFactory: (info: unknown) => datafeed.formatter(info) },
         symbol: datafeed.symbol(),
         interval: startInterval as ResolutionString,
@@ -990,7 +988,7 @@ export default function TvChart({
         stopWatching = watchChartOpening(() => {
           if (!active || early.historyAnswered || chartReadyRef.current || widgetRef.current !== widget) return;
           setRetryGeneration(value => value + 1);
-        });
+        }, window.matchMedia('(max-width: 767px)').matches);
       }
       const ready = () => {
         if (!active || widgetRef.current !== widget || chartReadyRef.current ||
@@ -1087,6 +1085,11 @@ export default function TvChart({
         if (!early?.widget) container.dataset.chartPath = retryGeneration ? 'replaced' : 'ordinary';
         else container.dataset.chartPath ??= 'ordinary';
         container.dataset.chartReady = 'true';
+        chart.dataReady(() => {
+          const preview = container.previousElementSibling;
+          if (active && preview instanceof HTMLElement && preview.hasAttribute('data-chart-preview'))
+            preview.hidden = true;
+        });
         setAccessibleGeneration((value) => value + 1);
       };
       // CL v28 inserts the frame synchronously, then bridges innerWindowLoad to
@@ -1296,10 +1299,13 @@ export default function TvChart({
     if (!node) return;
     if (error || stalled || noTrades || valuationBlocked || answer === 'answered')
       delete node.dataset.chartPainted;
+    const preview = node.previousElementSibling;
+    if ((error || stalled || noTrades || valuationBlocked || mode !== 'price' || interval !== '5') &&
+        preview instanceof HTMLElement && preview.hasAttribute('data-chart-preview')) preview.hidden = true;
     node.inert = hidden;
     node.setAttribute('aria-hidden', String(hidden));
     node.style.visibility = hidden && !node.dataset.chartPainted ? 'hidden' : 'visible';
-  }, [route, hidden, answer, error, stalled, noTrades, valuationBlocked]);
+  }, [route, hidden, answer, error, stalled, noTrades, valuationBlocked, mode, interval]);
 
   useLayoutEffect(() => {
     const node = route?.current;
@@ -1311,10 +1317,14 @@ export default function TvChart({
     const fit = () => {
       const a = box.getBoundingClientRect();
       const b = target.getBoundingClientRect();
-      node.style.left = (b.left - a.left) + 'px';
-      node.style.top = (b.top - a.top) + 'px';
-      node.style.width = b.width + 'px';
-      node.style.height = b.height + 'px';
+      const preview = node.previousElementSibling;
+      const boxes = preview instanceof HTMLElement && preview.hasAttribute('data-chart-preview') ? [node, preview] : [node];
+      for (const element of boxes) {
+        element.style.left = (b.left - a.left) + 'px';
+        element.style.top = (b.top - a.top) + 'px';
+        element.style.width = b.width + 'px';
+        element.style.height = b.height + 'px';
+      }
     };
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     observer?.observe(target);

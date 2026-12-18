@@ -1,5 +1,8 @@
 'use client';
 import { ReceiptMarket, FinishDetails, useLaunchReceipt } from '@/widgets/create/receipt-market';
+import { statsMarketCap } from '@/core/market/pool-stats-display';
+import type { PoolStats } from '@/core/market/pool-resolver';
+import { formatCompactUsd, formatCount } from '@/utils/format';
 import { surfaceSpacing } from '@/app/presentation-tokens';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
@@ -71,7 +74,8 @@ export function CoinChartLayout({ children }: { children: ReactNode }) {
 }
 
 /** The coin route keeps its market sections in place while the server resolves the address. */
-export function TokenMarketLoading({ launch }: { launch?: ReturnType<typeof useLaunchReceipt> } = {}) {
+export function TokenMarketLoading({ launch, figures }: { launch?: ReturnType<typeof useLaunchReceipt>; figures?: PoolStats | null } = {}) {
+  const cap = statsMarketCap(figures).value;
   return (
     <div aria-busy="true" aria-label="Loading coin market" className="@container/market flex w-full min-w-0 flex-col gap-2 p-2 pb-36 motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:transition-none sm:p-3 lg:pb-3">
       {launch && <ReceiptMarket launch={launch}><FinishDetails launch={launch} /></ReceiptMarket>}
@@ -81,9 +85,15 @@ export function TokenMarketLoading({ launch }: { launch?: ReturnType<typeof useL
         </aside>
         <div className="flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-start-1 xl:col-start-2">
           <div className={chartCardClass}>
-            <header className={`${headerSpace} flex items-start gap-3 p-3`}>
+            <header className={`${headerSpace} flex flex-wrap content-start items-start gap-3 p-3`}>
               <Skeleton variant="block" width={surfaceSpacing(16)} height={surfaceSpacing(16)} label="coin image" />
               <div className="flex min-w-0 flex-1 flex-col gap-2 [&>*]:max-w-full"><Skeleton variant="text" width={surfaceSpacing(40)} /><Skeleton variant="text" width={surfaceSpacing(60)} /></div>
+              {cap !== null && figures?.holderCount != null && (
+                <dl className="flex w-full gap-6 text-xs text-text-muted">
+                  <div><dt>Market cap</dt><dd className="text-xl font-bold text-text">{formatCompactUsd(cap, { raw: true, compact: true })}</dd></div>
+                  <div><dt>Holders</dt><dd className="text-base font-semibold text-text">{formatCount(figures.holderCount)}</dd></div>
+                </dl>
+              )}
             </header>
             {launch ? <Skeleton variant="block" className="h-48 lg:h-[calc(var(--sl-space)*150)]" label="price chart" /> : <PriceChartSkeleton />}
           </div>

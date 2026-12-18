@@ -1,3 +1,4 @@
+import { chartEntry, chartLoader } from './widgets/trading/chart-scripts';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
@@ -123,4 +124,10 @@ test('middlewareKnowsEveryStaticSiblingOfACheckedRoute', async () => {
   // Today the create-bounty page is the one static sibling.
   expect(routes.find(route => route.pattern === '/bounties/*')?.staticSegments).toEqual(['new']);
   expect(fetches).not.toHaveBeenCalled();
+});
+
+test('only the versioned chart loader gets immutable caching', async () => {
+  expect((await call(chartEntry)).headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+  expect((await call(chartLoader)).headers.get('Cache-Control')).toBeNull();
+  expect((await call(chartLoader + '?v=old')).headers.get('Cache-Control')).toBeNull();
 });
