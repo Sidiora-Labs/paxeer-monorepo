@@ -209,9 +209,12 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 	budget := min(source.DefaultLiveDeadline, p.deps.CanonicalReadTimeout)
 	previous := last
 	passStarted := false
+	progress := newCommitProgress()
+	var times passTimes
 	p.standingHeightPasses.Store(0)
 	finishPass := func() {
 		if passStarted {
+			progress.record(p.deps.Logger, &times, size)
 			p.recordStandingHeight(previous, last)
 			previous = last
 			passStarted = false
@@ -219,7 +222,6 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 	}
 	defer finishPass()
 	snapshotsStarted := false
-	progress := newCommitProgress()
 	retriedHeight := int64(-1)
 	for {
 		finishPass()
@@ -227,8 +229,11 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			return err
 		}
 		passStarted = true
+		times = passTimes{start: time.Now()}
+		times.limitBefore = size
 		if p.deps.QualifiedBatchSource != nil && p.canonicalFence == 0 {
 			fence, err := p.deps.Store.AcquireLease(ctx, p.deps.ChainID, p.deps.CanonicalStreamID, p.deps.CanonicalOwner, canonicalLeaseTTL)
+			times.lease += time.Since(times.start)
 			if err != nil {
 				if ctx.Err() != nil {
 					return ctx.Err()
@@ -236,6 +241,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 				if !errors.Is(err, store.ErrFenced) && !store.IsLockTimeout(err) {
 					p.deps.Logger.Error("canonical lease acquisition failed, retrying", slog.String("err", err.Error()))
 				}
+				progress.record(p.deps.Logger, &times, size)
 				if !sleep(ctx, canonicalLeaseRetryInterval) {
 					return ctx.Err()
 				}
@@ -253,7 +259,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			size = p.deps.BatchSize
 		}
 		if p.deps.QualifiedBatchSource != nil && p.leaseLost == nil {
-			p.startHeartbeat(ctx)
+			p.startHeartbeat(ctx, progress)
 		}
 		select {
 		case <-p.leaseLost:
@@ -279,6 +285,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			committed, err := p.reconcilePendingCanonical(ctx)
 			if err != nil {
 				p.deps.Logger.Error("canonical commit reconciliation failed, retrying", slog.String("err", err.Error()))
+				progress.record(p.deps.Logger, &times, size)
 				if !sleep(ctx, p.deps.PollInterval) {
 					return ctx.Err()
 				}
@@ -295,8 +302,10 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 		}
 		started := time.Now()
 		head, err := p.deps.Head.Head(ctx)
+		times.head = time.Since(started)
 		if err != nil {
 			p.deps.Logger.Error("get head failed, retrying", slog.String("err", err.Error()))
+			progress.record(p.deps.Logger, &times, size)
 			if !sleep(ctx, p.deps.PollInterval) {
 				return ctx.Err()
 			}
@@ -304,6 +313,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 		}
 		from := last + 1
 		if from > head {
+			progress.record(p.deps.Logger, &times, size)
 			// Poll start-to-start. A slow head read already spent this interval.
 			if wait := p.deps.PollInterval - time.Since(started); wait > 0 && !sleep(ctx, wait) {
 				return ctx.Err()
@@ -322,8 +332,11 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			to = head
 		}
 		attempted := int(to - from + 1) // bounded by size
+		times.from, times.blocks, times.waiting = from, to-from+1, head-last
+		times.limitBefore = size
+		batchCtx := times.context(ctx)
 		batchStart := time.Now()
-		if err := p.ProcessBatch(ctx, from, to); err != nil {
+		if err := p.ProcessBatch(batchCtx, from, to); err != nil {
 			p.deps.Logger.Error("block processing error, retrying", slog.Int64("height", from), slog.Int64("from", from), slog.Int64("to", to), slog.String("err", err.Error()))
 			progress.failedBatch()
 			// Shrink the attempted prefix, even when head clipped the window.
@@ -351,6 +364,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 					delay = p.deps.PollInterval
 				}
 			}
+			progress.record(p.deps.Logger, &times, size)
 			if !sleep(ctx, delay) {
 				return ctx.Err()
 			}
@@ -362,7 +376,9 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			size = min(p.deps.BatchSize, size*2)
 		}
 		last = to
-		progress.committed(p.deps.Logger.With("lastPassMs", time.Since(started).Milliseconds(), "lastPassBlocks", to-from+1), from, to)
+		lastPassMs := time.Since(started).Milliseconds()
+		progress.record(p.deps.Logger, &times, size)
+		progress.committed(p.deps.Logger.With("lastPassMs", lastPassMs, "lastPassBlocks", to-from+1), from, to)
 	}
 }
 
@@ -402,6 +418,8 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 				return store.ErrWatermark
 			}
 		}
+		times := passFrom(ctx)
+		leaseStart := time.Now()
 		if p.canonicalFence == 0 {
 			fence, err := p.deps.Store.AcquireLease(ctx, p.deps.ChainID, p.deps.CanonicalStreamID, p.deps.CanonicalOwner, 30*time.Second)
 			if err != nil {
@@ -412,6 +430,9 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 			p.canonicalRenewed = time.Now()
 		} else if err := p.renewStandalone(ctx); err != nil {
 			return err
+		}
+		if times != nil {
+			times.lease += time.Since(leaseStart)
 		}
 		checkpoint, err := p.deps.Store.GetCanonicalWatermark(ctx, p.deps.ChainID, p.deps.CanonicalStreamID)
 		if err != nil {
@@ -428,7 +449,12 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 		if conversionErr != nil {
 			return conversionErr
 		}
+		readStart := time.Now()
 		batch, receipts, err := p.fetchQualifiedWithLease(ctx, fromUint64, toUint64)
+		if times != nil {
+			// Pins overlap the block fetch. Only charge the exposed wait.
+			times.receipts += time.Since(readStart) - times.reads.Blocks
+		}
 		if err != nil {
 			if errors.Is(err, store.ErrFenced) {
 				return err
@@ -447,8 +473,12 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 		if batch.ChainID != p.deps.ChainID || len(batch.Blocks) == 0 || batch.Blocks[0].Height != from || batch.Blocks[len(batch.Blocks)-1].Height != to {
 			return fmt.Errorf("qualified source range mismatch")
 		}
+		leaseStart = time.Now()
 		if err = p.renewStandalone(ctx); err != nil {
 			return err
+		}
+		if times != nil {
+			times.lease += time.Since(leaseStart)
 		}
 		batch.StreamID = p.deps.CanonicalStreamID
 		batch.Owner = p.deps.CanonicalOwner

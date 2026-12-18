@@ -2,6 +2,7 @@ package processor
 
 import (
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/receipt"
@@ -16,13 +17,16 @@ const progressLogInterval = 10 * time.Second
 // and the node requests, repeated requests and rate-limit refusals of the
 // qualification transport in that time.
 type commitProgress struct {
-	since    time.Time
-	from, to int64
-	blocks   int64
-	failed   int
-	base     receipt.TransportCounters
-	now      func() time.Time
-	counters func() receipt.TransportCounters
+	window      passWindow
+	lastWarning time.Time
+	renewNanos  atomic.Int64
+	since       time.Time
+	from, to    int64
+	blocks      int64
+	failed      int
+	base        receipt.TransportCounters
+	now         func() time.Time
+	counters    func() receipt.TransportCounters
 }
 
 func newCommitProgress() *commitProgress {
@@ -53,7 +57,12 @@ func (c *commitProgress) committed(logger *slog.Logger, from, to int64) {
 	}
 	counters := c.counters()
 	if logger != nil {
-		logger.Info("canonical range committed",
+		w := c.window
+		logger.With(w.sum.fields()...).Info("canonical range committed",
+			slog.Int("passes", w.passes), slog.Int("batchPasses", w.batchPasses),
+			slog.Int("limit", w.limit), slog.Int64("maxWaiting", w.maxWaiting),
+			slog.Int64("backgroundRenewMs", time.Duration(c.renewNanos.Swap(0)).Milliseconds()),
+			slog.Group("slowest", w.slowest.fields()...),
 			slog.Int64("from", c.from), slog.Int64("to", c.to), slog.Int64("blocks", c.blocks),
 			slog.Int64("ms", elapsed.Milliseconds()),
 			slog.Uint64("requests", counters.Requests-c.base.Requests),
@@ -62,5 +71,6 @@ func (c *commitProgress) committed(logger *slog.Logger, from, to int64) {
 			slog.Uint64("inconsistentAnswers", counters.Inconsistent-c.base.Inconsistent),
 			slog.Int("failedBatches", c.failed))
 	}
+	c.window = passWindow{}
 	c.since, c.base, c.blocks, c.failed = now, counters, 0, 0
 }
