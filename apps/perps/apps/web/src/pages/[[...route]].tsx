@@ -1,31 +1,15 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { GetServerSidePropsContext } from "next";
 import Head from "next/head";
+import { useRouter } from "next/compat/router";
 import { PageMetadata } from "../PageMetadata";
 import NotFound from "./404";
-const useClientLayoutEffect =
-  typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 function ClientWorkspace() {
   const [mounted, setMounted] = useState(false);
-  const [fontError, setFontError] = useState<Error | null>(null);
-  useClientLayoutEffect(() => {
-    let active = true;
-    Promise.all(
-      [400, 600].map((weight) => document.fonts.load(`${weight} 16px Inter`)),
-    ).then(
-      () => {
-        if (active) setMounted(true);
-      },
-      (error: Error) => {
-        if (active) setFontError(error);
-      },
-    );
-    return () => {
-      active = false;
-    };
+  useEffect(() => {
+    setMounted(true);
   }, []);
-  if (fontError) throw fontError;
   if (!mounted) {
     return (
       <div role="status" aria-label="Loading workspace" aria-busy="true">
@@ -70,10 +54,19 @@ export function getServerSideProps({
 }
 
 export default function Page({ missing }: { missing?: boolean }) {
+  const asPath = useRouter()?.asPath ?? "";
+  const path = asPath.split(/[?#]/)[0].replace(/\/$/, "") || "/";
   if (missing) return <NotFound />;
   return (
     <>
       <Head>
+        {["/", "/trade", "/trade/grid", "/perps"].includes(path) && (
+          <link
+            rel="preload"
+            href="/static/charting_library/charting_library.standalone.js"
+            as="script"
+          />
+        )}
         <link
           rel="preload"
           href="/fonts/Inter/InterVariable.woff2"

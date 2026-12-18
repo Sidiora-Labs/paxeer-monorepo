@@ -41,3 +41,11 @@ export function fundingRateDisplay(
     countDown,
   };
 }
+
+// Same UTC boundary as perps-data/internal/rest/markets.go. A ticker
+// carries the settled hourly rate but no next settlement timestamp.
+export function fundingDeadline(row: FundingRateRow | undefined, now: number) {
+  if (row?.next_funding_time != null) return row.next_funding_time;
+  if (row?.last_funding_rate_hourly == null) return undefined;
+  return (Math.floor(now / 3_600_000) + 1) * 3_600_000;
+}

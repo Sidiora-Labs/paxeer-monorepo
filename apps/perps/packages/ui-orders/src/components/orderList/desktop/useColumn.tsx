@@ -830,10 +830,11 @@ function realizedPnL(option?: {
     width: option?.width,
     className: option?.className,
     renderPlantText: (_value: string, record: any) => {
+      if (_value == null) return "--";
       const info = option?.symbolsInfo?.[record.symbol];
       const quote_dp = info?.("quote_dp");
       const dp = option?.pnlNotionalDecimalPrecision ?? quote_dp;
-      const value = new Decimal(_value ?? 0)
+      const value = new Decimal(_value)
         .toDecimalPlaces(dp, Decimal.ROUND_DOWN)
         .toNumber();
 
@@ -845,7 +846,8 @@ function realizedPnL(option?: {
       // TODO(hooks): Extract this render body into a cell component before using hooks.
       const { quote_dp } = useSymbolContext();
       const dp = option?.pnlNotionalDecimalPrecision ?? quote_dp;
-      const value = new Decimal(_value ?? 0).toNumber();
+      if (_value == null) return "--";
+      const value = new Decimal(_value).toNumber();
       // wraper flex
       return (
         <Flex gap={1}>
@@ -952,6 +954,8 @@ function fee(option?: {
   return {
     title: i18n.t("common.fee"),
     dataIndex: "total_fee",
+    renderPlantText: (value) => value ?? "--",
+    render: (value) => value ?? "--",
     width: option?.width,
     onSort: option?.enableSort,
     className: option?.className,

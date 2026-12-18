@@ -13,7 +13,11 @@ export const FundingOverview: FC<FundingOverviewProps> = (props) => {
 
   return (
     <DataTable
-      columns={columns}
+      columns={
+        dataSource.some((row) => row.estFunding != null)
+          ? columns
+          : columns.filter((column) => column.dataIndex !== "estFunding")
+      }
       dataSource={dataSource}
       loading={isLoading}
       bordered

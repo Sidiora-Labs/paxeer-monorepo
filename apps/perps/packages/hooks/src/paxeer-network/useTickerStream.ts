@@ -3,6 +3,7 @@ import { API, SDKError } from "@paxeer-network/types";
 import {
   infoFieldsOfTicker,
   priceWindowChange,
+  dailyPriceRange,
 } from "@paxeer-network/paxeer-backend/core/perps/priceWindow";
 import { useQuery } from "../useQuery";
 import { useWS } from "../useWS";
@@ -11,8 +12,11 @@ import { useMarkPrice } from "./useMarkPrice";
 import { useMarkPricesStream } from "./useMarkPricesStream";
 import { useMarketMap } from "./useMarket/market.store";
 import { useOpenInterest } from "./useOpenInterest";
+import { candleFeedUrl } from "@paxeer-network/paxeer-backend/core/feeds";
+import { activePoll } from "@paxeer-network/paxeer-backend/core/net/realtime";
+import { fetchWithPolicy } from "@paxeer-network/paxeer-backend/core/net/fetch";
 
-export const useTickerStream = (symbol: string) => {
+export const useTickerStream = (symbol: string, includeRange = false) => {
   if (!symbol) {
     throw new SDKError("Symbol is required");
   }
@@ -82,5 +86,60 @@ export const useTickerStream = (symbol: string) => {
     return config;
   }, [info, symbol, ticker, openInterest, marketMap]);
 
+  const [range, setRange] = useState<{
+    symbol: string;
+    high: number;
+    low: number;
+  }>();
+  const needsRange =
+    includeRange &&
+    value?.symbol === symbol &&
+    (value["24h_high"] == null || value["24h_low"] == null);
+  useEffect(() => {
+    setRange(undefined);
+    if (!needsRange) return;
+    const controller = new AbortController();
+    const stop = activePoll(
+      async () => {
+        const now = Math.floor(Date.now() / 1000);
+        const params = new URLSearchParams({
+          resolution: "1",
+          from: String(now - 86460),
+          to: String(now + 1),
+          countback: "1441",
+        });
+        try {
+          const response = await fetchWithPolicy(
+            candleFeedUrl("history", symbol, params),
+            {
+              signal: controller.signal,
+              retries: 0,
+            },
+          );
+          const result = response.ok
+            ? dailyPriceRange(await response.json(), Date.now())
+            : undefined;
+          if (!controller.signal.aborted)
+            setRange(result && { symbol, ...result });
+        } catch {
+          if (!controller.signal.aborted) setRange(undefined);
+        }
+      },
+      60000,
+      "now",
+    );
+    return () => {
+      controller.abort();
+      stop();
+    };
+  }, [symbol, needsRange]);
+
+  if (needsRange && range?.symbol === symbol) {
+    return {
+      ...value,
+      "24h_high": value["24h_high"] ?? range.high,
+      "24h_low": value["24h_low"] ?? range.low,
+    };
+  }
   return value as API.MarketInfo & { change?: number; "24h_change"?: number };
 };

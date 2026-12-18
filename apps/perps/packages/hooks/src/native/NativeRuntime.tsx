@@ -58,37 +58,33 @@ export function NativeRuntime() {
   useLayoutEffect(() => {
     if (feedMarkets.length) return;
     let active = true;
-    let stop = () => {};
-    const timer = setTimeout(() => {
-      stop = activePoll(
-        async () => {
+    const stop = activePoll(
+      async () => {
+        try {
           try {
-            try {
-              const { readAuthenticatedFeedMarkets } =
-                await import("@paxeer-network/paxeer-backend/nativeFeedMarkets");
-              const rows = await readAuthenticatedFeedMarkets();
-              if (rows.length) {
-                if (active) setChainMarkets(rows);
-                return;
-              }
-            } catch {
-              /* Native quotes remain an independent fallback. */
+            const { readAuthenticatedFeedMarkets } =
+              await import("@paxeer-network/paxeer-backend/nativeFeedMarkets");
+            const rows = await readAuthenticatedFeedMarkets();
+            if (rows.length) {
+              if (active) setChainMarkets(rows);
+              return;
             }
-            const { readNativeChainMarkets } =
-              await import("@paxeer-network/paxeer-backend/nativeChainMarkets");
-            const rows = await readNativeChainMarkets();
-            if (active) setChainMarkets(rows);
-          } finally {
-            if (active) setQuotesPending(false);
+          } catch {
+            /* Native quotes remain an independent fallback. */
           }
-        },
-        10000,
-        "now",
-      );
-    }, 500);
+          const { readNativeChainMarkets } =
+            await import("@paxeer-network/paxeer-backend/nativeChainMarkets");
+          const rows = await readNativeChainMarkets();
+          if (active) setChainMarkets(rows);
+        } finally {
+          if (active) setQuotesPending(false);
+        }
+      },
+      10000,
+      "now",
+    );
     return () => {
       active = false;
-      clearTimeout(timer);
       stop();
     };
   }, [feedMarkets.length]);
@@ -224,7 +220,9 @@ export function NativeRuntime() {
   useEffect(() => {
     if (!wallet.address) return;
     let cancelled = false;
-    const stop = activePoll(async () => {
+    let latest = 0;
+    const refresh = async () => {
+      const request = ++latest;
       const results = await Promise.allSettled(
         Object.values(COLLATERAL_TOKENS).map(
           async (token) =>
@@ -237,7 +235,7 @@ export function NativeRuntime() {
             ] as const,
         ),
       );
-      if (cancelled) return;
+      if (cancelled || request !== latest) return;
       updateNativeSnapshot({
         walletBalances: Object.fromEntries(
           results.map((result, index) =>
@@ -247,8 +245,11 @@ export function NativeRuntime() {
           ),
         ),
       });
-    }, 15000);
+    };
+    const stop = activePoll(refresh, 15000);
+    window.addEventListener("paxeer-network:transaction", refresh);
     return () => {
+      window.removeEventListener("paxeer-network:transaction", refresh);
       cancelled = true;
       stop();
     };

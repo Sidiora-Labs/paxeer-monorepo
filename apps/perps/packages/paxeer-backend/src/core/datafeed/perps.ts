@@ -56,33 +56,18 @@ export class PerpsDatafeed implements IBasicDataFeed {
   private subscribers: Record<string, BarSubscription> = {};
 
   onReady(callback: OnReadyCallback): void {
-    Promise.resolve()
-      .then(() => fetch(candleFeedUrl("config")))
-      .then((r) => r.json())
-      .then((cfg) => {
-        setTimeout(
-          () =>
-            callback({
-              supported_resolutions: resolutions,
-              supports_marks: cfg.supports_marks ?? false,
-              supports_time: cfg.supports_time ?? true,
-              supports_timescale_marks: cfg.supports_timescale_marks ?? false,
-            }),
-          0,
-        );
-      })
-      .catch(() => {
-        setTimeout(
-          () =>
-            callback({
-              supported_resolutions: resolutions,
-              supports_marks: false,
-              supports_time: true,
-              supports_timescale_marks: false,
-            }),
-          0,
-        );
-      });
+    // These are the capabilities implemented by this adapter. Resolving a
+    // market need not wait for a different market's configuration endpoint.
+    setTimeout(
+      () =>
+        callback({
+          supported_resolutions: resolutions,
+          supports_marks: false,
+          supports_time: true,
+          supports_timescale_marks: false,
+        }),
+      0,
+    );
   }
 
   searchSymbols(

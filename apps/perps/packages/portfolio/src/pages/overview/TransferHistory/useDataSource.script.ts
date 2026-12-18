@@ -28,7 +28,7 @@ export const useTransferHistoryHook = () => {
 
   const [side, setSide] = React.useState<"IN" | "OUT">("OUT");
 
-  const [data, { isLoading, meta }] = useTransferHistory({
+  const [data, { isLoading, meta, isValidating, error, mutate }] = useTransferHistory({
     dataRange: [
       dateRange[0]?.getTime(),
       set(dateRange[1], {
@@ -41,7 +41,6 @@ export const useTransferHistoryHook = () => {
     side: side,
     size: pageSize,
     page: page,
-    main_sub_only: true,
   });
 
   const filteredData = React.useMemo(() => {
@@ -86,6 +85,9 @@ export const useTransferHistoryHook = () => {
 
   return {
     dataSource: filteredData,
+    isValidating,
+    retry: mutate,
+    failed: Boolean(error),
     isLoading,
     // onDateRangeChange,
     queryParameter: {

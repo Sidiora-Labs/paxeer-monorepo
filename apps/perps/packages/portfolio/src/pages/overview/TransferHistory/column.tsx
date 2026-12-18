@@ -42,11 +42,13 @@ export const useColumns = () => {
       {
         title: `${t("transfer.internalTransfer.from")} (${t("common.accountId")})`,
         dataIndex: "from_account_id",
+        width: 200,
         render(val: string) {
+          if (!val) return "--";
           const isMainAccount = val === state.mainAccountId;
           const subAccount = sub.find((item) => item.id === val);
           return (
-            <Flex itemAlign="center" gap={2} direction="row">
+            <Flex itemAlign="center" gap={2} direction="row" className="oui-flex-wrap">
               <Text.formatted onCopy={onCopy} copyable rule="address">
                 {val}
               </Text.formatted>
@@ -62,11 +64,13 @@ export const useColumns = () => {
       {
         title: `${t("transfer.internalTransfer.to")} (${t("common.accountId")})`,
         dataIndex: "to_account_id",
+        width: 200,
         render(val: string) {
+          if (!val) return "--";
           const isMainAccount = val === state.mainAccountId;
           const subAccount = sub.find((item) => item.id === val);
           return (
-            <Flex itemAlign="center" gap={2} direction="row">
+            <Flex itemAlign="center" gap={2} direction="row" className="oui-flex-wrap">
               <Text.formatted onCopy={onCopy} copyable rule="address">
                 {val}
               </Text.formatted>

@@ -32,7 +32,7 @@ export const useFundingRateHintScript = (symbol: string) => {
 
   const fundingPeriod = useMemo(() => {
     if (!fundingDetails || isFundingLoading) {
-      return "-";
+      return "1h";
     }
     return `${fundingDetails.funding_period}h`;
   }, [fundingDetails, isFundingLoading]);
@@ -91,7 +91,7 @@ export const useFundingRateHintScript = (symbol: string) => {
   }, [last_funding_rate, fundingDetails?.funding_period]);
 
   const settlementIntervalHours = useMemo(() => {
-    if (!next_funding_time || !last_funding_rate_timestamp) return 8;
+    if (!next_funding_time || !last_funding_rate_timestamp) return 1;
     const diff = next_funding_time - last_funding_rate_timestamp;
     return diff / 3_600_000;
   }, [next_funding_time, last_funding_rate_timestamp]);

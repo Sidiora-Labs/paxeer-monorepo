@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { EMPTY_LIST, type API } from "@paxeer-network/types";
 import { usePrivateQuery } from "../../usePrivateQuery";
-import { useSymbolsInfo } from "../useSymbolsInfo";
 
 interface TransferHistorySearchParams {
   dataRange?: number[];
@@ -21,7 +20,6 @@ interface TransferHistorySearchParams {
 
 export const useTransferHistory = (parmas: TransferHistorySearchParams) => {
   const { dataRange, page, size, side, fromId, toId, main_sub_only } = parmas;
-  const infos = useSymbolsInfo();
 
   const memoizedQueryKey = useMemo<string>(() => {
     const search = new URLSearchParams();
@@ -36,9 +34,9 @@ export const useTransferHistory = (parmas: TransferHistorySearchParams) => {
       search.set("end_t", dataRange[1].toString());
     }
     return `/v1/internal_transfer_history?${search.toString()}`;
-  }, [page, size, fromId, toId, dataRange, main_sub_only]);
+  }, [page, size, side, fromId, toId, dataRange, main_sub_only]);
 
-  const { data, isLoading, mutate } = usePrivateQuery<API.TransferHistory>(
+  const { data, isLoading, mutate, isValidating, error } = usePrivateQuery<API.TransferHistory>(
     memoizedQueryKey,
     {
       // initialSize: 1,
@@ -49,19 +47,19 @@ export const useTransferHistory = (parmas: TransferHistorySearchParams) => {
   );
 
   const parsedData = useMemo<API.TransferHistoryRow[]>(() => {
-    if (!Array.isArray(data?.rows) || !data?.rows.length || infos.isNil) {
+    if (!Array.isArray(data?.rows) || !data?.rows.length) {
       return [];
     }
     return data.rows;
-  }, [data, infos]);
+  }, [data]);
 
   return useMemo(
     () =>
       [
         parsedData ?? EMPTY_LIST,
-        { meta: data?.meta, isLoading, mutate },
+        { meta: data?.meta, isLoading, mutate, isValidating, error },
       ] as const,
-    [parsedData, data?.meta, isLoading, mutate],
+    [parsedData, data?.meta, isLoading, mutate, isValidating, error],
   );
 };
 

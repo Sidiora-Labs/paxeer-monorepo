@@ -120,7 +120,16 @@ async function viewsCarryADescriptionAndAPreviewTitle(t: TestContext) {
     assert.equal(content('meta[name="twitter:card"]'), "summary");
     assert.equal(document.querySelectorAll("title").length, 1);
     if (!documentTitle) {
-      assert.equal(document.querySelectorAll('link[rel="preload"]').length, 1);
+      const preloads = document.querySelectorAll('link[rel="preload"]');
+      assert.equal(preloads.length, 2);
+      assert.equal(
+        document.querySelector('link[rel="preload"][as="font"]')?.getAttribute("href"),
+        "/fonts/Inter/InterVariable.woff2",
+      );
+      assert.equal(
+        document.querySelector('link[rel="preload"][as="script"]')?.getAttribute("href"),
+        "/static/charting_library/charting_library.standalone.js",
+      );
       assert.equal(
         document.querySelector('link[rel="icon"]')?.getAttribute("href"),
         "/brand/paxeer-x.png",

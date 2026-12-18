@@ -108,9 +108,16 @@ export const useFundingOverviewColumns = (
       {
         title: t("markets.funding.column.lastFunding"),
         dataIndex: "lastFunding",
-        width: 90,
+        width: 130,
         onSort: true,
-        render: createFundingRenderer(),
+        render: (value, record) => record.hourly ? (
+          <span className="oui-whitespace-nowrap">
+            <Text.numeral rule="percentages" dp={5} coloring showIdentifier>
+              {value}
+            </Text.numeral>
+            <span className="oui-ms-1 oui-text-base-contrast-54">/ 1h</span>
+          </span>
+        ) : createFundingRenderer()(value),
       },
       {
         title: t("markets.funding.column.1dAvg"),

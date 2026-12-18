@@ -19,18 +19,17 @@ export const FundingRate: FC<FundingRateState> = (props) => {
       >
         {t("trading.fundingRate.predFundingRate")}
       </Text>
-      {predFundingRate === null ? (
-        "--"
-      ) : (
-        <div className="paxeer-network-flex paxeer-network-gap-1 oui-flex oui-gap-1 oui-text-2xs oui-font-semibold oui-text-base-contrast-54">
-          {/* <span className="paxeer-network-text-warning-darken">{`${predFundingRate}%`}</span> */}
+
+      <div className="paxeer-network-flex paxeer-network-gap-1 oui-flex oui-gap-1 oui-text-2xs oui-font-semibold oui-text-base-contrast-54">
+        {predFundingRate === null ? (
+          "--"
+        ) : (
           <Text.numeral suffix="%" dp={4} weight="semibold" intensity={98}>
-            {predFundingRate ?? "--"}
+            {predFundingRate}
           </Text.numeral>
-          <span>{" in"}</span>
-          <span>{" " + countDown}</span>
-        </div>
-      )}
+        )}
+        {data.showCountdown && <span>{` in ${countDown}`}</span>}
+      </div>
     </Flex>
   );
 };

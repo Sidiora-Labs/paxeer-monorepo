@@ -1,6 +1,6 @@
 import { tokenDisplayName } from "@paxeer-network/utils";
 import { useTranslation } from "@paxeer-network/i18n";
-import { Flex, cn, modal, Text } from "@paxeer-network/ui";
+import { Flex, cn, Text } from "@paxeer-network/ui";
 import { OrderEntryScriptReturn } from "../../../orderEntry.script";
 import { BBOStatus } from "../../../utils";
 
@@ -30,48 +30,19 @@ export const LimitPriceSuffix = (props: LimitPriceSuffixProps) => {
     >
       {tokenDisplayName(quote)}
       <Flex justify={"end"} itemAlign="center" gap={2}>
-        <Flex
-          px={0}
-          height={16}
-          justify="center"
-          itemAlign="center"
-          r="base"
-          className={cn(
-            "oui-orderEntry-bboToggle",
-            "oui-cursor-pointer oui-select-none",
-            bbo.bboStatus === BBOStatus.ON
-              ? "oui-text-primary"
-              : "oui-text-base-contrast-54",
-            bbo.bboStatus === BBOStatus.DISABLED && "oui-cursor-not-allowed",
-          )}
-          onClick={() => {
-            if (bbo.bboStatus === BBOStatus.DISABLED) {
-              modal.dialog({
-                title: t("common.tips"),
-                size: "xs",
-                content: (
-                  <Text intensity={54}>
-                    {t("orderEntry.bbo.disabled.tips")}
-                  </Text>
-                ),
-              });
-            } else {
-              bbo.toggleBBO();
-            }
-          }}
-        >
+        {bbo.bboStatus !== BBOStatus.DISABLED && (
           <Text
             className={cn(
-              "oui-orderEntry-bboToggle-label oui-text-xs oui-font-semibold",
-              bbo.bboStatus === BBOStatus.ON && "oui-text-primary",
-              bbo.bboStatus === BBOStatus.OFF && "oui-text-base-contrast-54",
-              bbo.bboStatus === BBOStatus.DISABLED &&
-                "oui-text-base-contrast-20",
+              "oui-orderEntry-bboToggle oui-cursor-pointer oui-select-none oui-text-xs oui-font-semibold",
+              bbo.bboStatus === BBOStatus.ON
+                ? "oui-text-primary"
+                : "oui-text-base-contrast-54",
             )}
+            onClick={bbo.toggleBBO}
           >
             {t("orderEntry.bbo")}
           </Text>
-        </Flex>
+        )}
         <Text
           className={cn(
             "oui-orderEntry-midPrice-btn",

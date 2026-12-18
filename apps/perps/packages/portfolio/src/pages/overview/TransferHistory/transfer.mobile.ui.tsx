@@ -144,45 +144,53 @@ export const TransferHistoryMobileUI: React.FC<
             <Text className="oui-text-base-contrast-36 oui-text-2xs">
               {t("transfer.internalTransfer.from")} ({t("common.accountId")})
             </Text>
-            <Flex direction="column" gap={1} itemAlign={"start"}>
-              <Flex direction="row" itemAlign="center" gap={1}>
-                <Text.formatted
-                  rule="address"
-                  copyable
-                  onCopy={onCopy}
-                  className="oui-text-base-contrast-80 oui-text-xs"
-                >
-                  {item.from_account_id}
-                </Text.formatted>
+            {!item.from_account_id ? (
+              "--"
+            ) : (
+              <Flex direction="column" gap={1} itemAlign={"start"}>
+                <Flex direction="row" itemAlign="center" gap={1}>
+                  <Text.formatted
+                    rule="address"
+                    copyable
+                    onCopy={onCopy}
+                    className="oui-text-base-contrast-80 oui-text-xs"
+                  >
+                    {item.from_account_id}
+                  </Text.formatted>
+                </Flex>
+                <Badge color="neutral" size="xs">
+                  {isFromMainAccount
+                    ? t("common.mainAccount")
+                    : fromSubAccount?.description || t("common.subAccount")}
+                </Badge>
               </Flex>
-              <Badge color="neutral" size="xs">
-                {isFromMainAccount
-                  ? t("common.mainAccount")
-                  : fromSubAccount?.description || t("common.subAccount")}
-              </Badge>
-            </Flex>
+            )}
           </Flex>
           <Flex direction="column" itemAlign="end" gap={1}>
             <Text className="oui-text-base-contrast-36 oui-text-2xs">
               {t("transfer.internalTransfer.to")} ({t("common.accountId")})
             </Text>
-            <Flex direction="column" itemAlign="end" gap={1}>
-              <Flex direction="row" itemAlign="center" gap={1}>
-                <Text.formatted
-                  rule="address"
-                  copyable
-                  onCopy={onCopy}
-                  className="oui-text-base-contrast-80 oui-text-xs"
-                >
-                  {item.to_account_id}
-                </Text.formatted>
+            {!item.to_account_id ? (
+              "--"
+            ) : (
+              <Flex direction="column" itemAlign="end" gap={1}>
+                <Flex direction="row" itemAlign="center" gap={1}>
+                  <Text.formatted
+                    rule="address"
+                    copyable
+                    onCopy={onCopy}
+                    className="oui-text-base-contrast-80 oui-text-xs"
+                  >
+                    {item.to_account_id}
+                  </Text.formatted>
+                </Flex>
+                <Badge color="neutral" size="xs">
+                  {isToMainAccount
+                    ? t("common.mainAccount")
+                    : toSubAccount?.description || t("common.subAccount")}
+                </Badge>
               </Flex>
-              <Badge color="neutral" size="xs">
-                {isToMainAccount
-                  ? t("common.mainAccount")
-                  : toSubAccount?.description || t("common.subAccount")}
-              </Badge>
-            </Flex>
+            )}
           </Flex>
         </Flex>
       </Flex>

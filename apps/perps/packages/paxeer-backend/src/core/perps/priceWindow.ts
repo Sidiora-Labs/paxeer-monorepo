@@ -77,3 +77,42 @@ export function infoFieldsOfTicker(ticker: unknown): TickerInfoFields {
 
   return fields;
 }
+
+// The history endpoint may return older candles to satisfy countback.
+// Only include minute bars in the trailing day, never a partial short page.
+export function dailyPriceRange(
+  history: { s?: string; t?: number[]; h?: number[]; l?: number[] },
+  now: number,
+) {
+  const { s, t, h, l } = history;
+  if (
+    s !== "ok" ||
+    !t?.length ||
+    h?.length !== t.length ||
+    l?.length !== t.length
+  )
+    return;
+  const end = Math.floor(now / 60000) * 60;
+  const start = end - 86400;
+  let first = Infinity;
+  let last = -Infinity;
+  let high = 0;
+  let low = Infinity;
+  for (let i = 0; i < t.length; i++) {
+    if (!Number.isSafeInteger(t[i]) || (i && t[i] <= t[i - 1])) return;
+    if (t[i] <= start || t[i] > end) continue;
+    if (
+      !Number.isFinite(h[i]) ||
+      !Number.isFinite(l[i]) ||
+      l[i] <= 0 ||
+      h[i] < l[i]
+    )
+      return;
+    first = Math.min(first, t[i]);
+    last = t[i];
+    high = Math.max(high, h[i]);
+    low = Math.min(low, l[i]);
+  }
+  if (first > start + 60 || last < end - 120) return;
+  return { high, low };
+}

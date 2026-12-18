@@ -289,6 +289,10 @@ export async function nativeRequest(
     }
     throw new NativeCapabilityError(`${method} ${path}`);
   }
+  // Native accounts share collateral across positions.
+  if (path.endsWith("/public/feature_flags"))
+    return success([{ key: "isolated-margin", description: "Cross margin only" }]);
+  if (path.endsWith("/feature_flags")) return success([]);
   if (path.endsWith("/public/info")) return success({ rows: nativeSymbols() });
   if (/\/public\/futures(?:\/[^/]+)?$/.test(path)) {
     const rows = nativeMarketRows();
@@ -612,11 +616,13 @@ export async function nativeRequest(
       meta: { current_page: page, records_per_page: size, total: rows.length },
     });
   }
-  if (/\/asset\/history$/.test(path)) {
+  const transfers = path.endsWith("/internal_transfer_history");
+  if (transfers || /\/asset\/history$/.test(path)) {
     const params = location.searchParams;
     const side = params.get("side");
-    const eventType =
-      side === "DEPOSIT"
+    const eventType = transfers
+      ? side === "IN" ? "transferred_in" : "transferred_out"
+      : side === "DEPOSIT"
         ? "deposited"
         : side === "WITHDRAW"
           ? "withdrawn"
@@ -642,7 +648,7 @@ export async function nativeRequest(
         );
         for (const row of vaultEvents) {
           if (eventType && row.eventType !== eventType) continue;
-          if (row.eventType !== "deposited" && row.eventType !== "withdrawn")
+          if (!transfers && row.eventType !== "deposited" && row.eventType !== "withdrawn")
             continue;
           const time = indexTimeMs(row.blockTimestamp);
           if (time === undefined || time < start || time > end) continue;
@@ -653,7 +659,16 @@ export async function nativeRequest(
             ...row,
             token: token.symbol,
             amount: Number(formatUnits(BigInt(row.amount), token.decimals)),
-            side: row.eventType === "withdrawn" ? "WITHDRAW" : "DEPOSIT",
+            ...(transfers
+              ? {
+                  // Vault events identify only the wallet whose ledger we read.
+                  from_account_id: side === "OUT" ? state.address : "",
+                  to_account_id: side === "IN" ? state.address : "",
+                  updated_time: time,
+                  status: "COMPLETED",
+                  side,
+                }
+              : { side: row.eventType === "withdrawn" ? "WITHDRAW" : "DEPOSIT" }),
             trans_status: "COMPLETED",
             chain_id: paxeerChain.id,
             tx_id: row.txHash,
@@ -716,6 +731,8 @@ export async function nativeDeposit(inputs: {
   if (amount <= 0n) throw new Error("Enter a positive deposit amount.");
   const vault = await getNativeVault(true);
   const receipt = await deposit(vault, token.address, amount);
+  if (typeof window !== "undefined")
+    window.dispatchEvent(new Event("paxeer-network:transaction"));
   return { ...receipt, hash: receipt.transactionHash };
 }
 export async function nativeWithdraw(inputs: {
@@ -743,5 +760,7 @@ export async function nativeWithdraw(inputs: {
   const amount = parseUnits(value, token.decimals);
   if (amount <= 0n) throw new Error("Enter a positive withdrawal amount.");
   const receipt = await withdraw(await getNativeVault(), token.address, amount);
+  if (typeof window !== "undefined")
+    window.dispatchEvent(new Event("paxeer-network:transaction"));
   return { ...receipt, hash: receipt.transactionHash };
 }

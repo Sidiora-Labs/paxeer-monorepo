@@ -442,11 +442,9 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     setSelectedExtraId(null);
   }, [props.symbol]);
 
-  const showReduceOnlySection =
-    (isMobile &&
-      formattedOrder.order_type !== OrderType.LIMIT &&
-      formattedOrder.order_type !== OrderType.MARKET) ||
-    !isMobile;
+  // Native closes are market orders. Exits attach to a confirmed position.
+  const showReduceOnlySection = formattedOrder.order_type === OrderType.MARKET;
+  const allowAttachedExits = false;
 
   const showSoundSection =
     (Boolean(notification?.orderFilled?.media) ||
@@ -462,8 +460,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     setHidden,
     onValueChange: manualSetOrderValue,
     orderTypeExtra: formattedOrder["order_type_ext"],
-    showExtra:
-      formattedOrder["order_type"] === OrderType.LIMIT && !props.tpslSwitch,
+    showExtra: false,
+    allowHidden: false,
   };
   // Additional info （fok，ioc、post only， order confirm hidden）
   const extraButton = !pinned && (
@@ -578,7 +576,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           <Divider className="oui-w-full" />
 
           {/* TP SL switch and content */}
-          {hasAdvancedTPSLResult ? (
+          {allowAttachedExits && (hasAdvancedTPSLResult ? (
             <AdvancedTPSLResult
               order={formattedOrder}
               symbolInfo={props.symbolInfo}
@@ -637,9 +635,9 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
                 setOrderValue(key, value);
               }}
             />
-          )}
+          ))}
 
-          {showReduceOnlySection && (
+          {(showReduceOnlySection || (!showSoundSection && !pinned)) && (
             <Flex
               justify={"between"}
               itemAlign={"center"}
@@ -648,12 +646,14 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
                 "oui-min-h-control-md xl:oui-min-h-control-sm",
               )}
             >
-              <ReduceOnlySwitch
-                checked={formattedOrder.reduce_only ?? false}
-                onCheckedChange={(checked) => {
-                  manualSetOrderValue("reduce_only", checked);
-                }}
-              />
+              {showReduceOnlySection && (
+                <ReduceOnlySwitch
+                  checked={formattedOrder.reduce_only ?? false}
+                  onCheckedChange={(checked) => {
+                    manualSetOrderValue("reduce_only", checked);
+                  }}
+                />
+              )}
               {!showSoundSection && extraButton}
             </Flex>
           )}

@@ -1,3 +1,4 @@
+import { HistoryError } from "../historyError";
 import React from "react";
 import { useAccount } from "@paxeer-network/hooks";
 import { useScreen } from "@paxeer-network/ui";
@@ -9,6 +10,9 @@ export const TransferHistoryWidget: React.FC = () => {
   const state = useTransferHistoryHook();
   const accountState = useAccount();
   const { isMobile } = useScreen();
+  if (state.failed) {
+    return <HistoryError retry={state.retry} busy={state.isValidating} />;
+  }
   if (isMobile) {
     return <TransferHistoryMobileUI {...state} {...accountState} />;
   }

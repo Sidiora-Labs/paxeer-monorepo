@@ -3,7 +3,7 @@ import { API, SDKError } from "@paxeer-network/types";
 import { getTimestamp } from "@paxeer-network/utils";
 import { useQuery } from "../useQuery";
 import { useMarketMap } from "./useMarket/market.store";
-import { fundingRateDisplay } from "./fundingRateDisplay";
+import { fundingDeadline, fundingRateDisplay } from "./fundingRateDisplay";
 
 export const useFundingRate = (symbol: string) => {
   if (!symbol) {
@@ -17,7 +17,7 @@ export const useFundingRate = (symbol: string) => {
 
   const marketMap = useMarketMap();
   const data = marketMap?.[symbol] ?? queried;
-  const nextFundingTime = data?.next_funding_time;
+  const nextFundingTime = fundingDeadline(data, now);
 
   useEffect(() => {
     const current = getTimestamp();
@@ -34,6 +34,7 @@ export const useFundingRate = (symbol: string) => {
 
   return {
     ...data,
-    ...fundingRateDisplay(data, now),
+    ...fundingRateDisplay({ ...data, next_funding_time: nextFundingTime }, now),
+    showCountdown: nextFundingTime != null && nextFundingTime > now,
   };
 };
