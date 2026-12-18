@@ -93,9 +93,9 @@ describe("AbstractWalletProvider connection errors", () => {
     const callbacks = mocks.connect.mock.calls[0][1];
     act(() => callbacks.onError(new Error("abstract failed")));
 
-    expect(mocks.emit).toHaveBeenCalledWith(WALLET_CONNECT_ERROR, {
+    expect(mocks.emit).toHaveBeenCalledExactlyOnceWith(WALLET_CONNECT_ERROR, {
       walletType: WalletConnectType.ABSTRACT,
-      message: "abstract failed",
+      message: "We couldn't complete your request. Please try again shortly.",
     });
   });
 });
