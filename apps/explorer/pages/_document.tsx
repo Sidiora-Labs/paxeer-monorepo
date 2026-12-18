@@ -44,13 +44,14 @@ class MyDocument extends Document {
               line-gap-override: 0%;
             }
           ` }</style>
-          <link
-            href={ config.UI.fonts.body?.url ?? 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap' }
-            rel="stylesheet"
-          />
+          { config.UI.fonts.body?.url ? (
+            <link href={ config.UI.fonts.body.url } rel="stylesheet"/>
+          ) : (
+            <link rel="preload" as="font" type="font/woff2" crossOrigin="anonymous" href="/explorer/static/fonts/Inter-latin.woff2"/>
+          ) }
 
-          { /* eslint-disable-next-line @next/next/no-sync-scripts */ }
-          <script src="/explorer/assets/envs.js"/>
+          { /* Deferred classic scripts execute in document order before the application bundles. */ }
+          <script defer src="/explorer/assets/envs.js"/>
           { config.features.multichain.isEnabled && (
             <>
               { /* eslint-disable-next-line @next/next/no-sync-scripts */ }

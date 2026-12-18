@@ -4,10 +4,26 @@ import React from 'react';
 import config from 'configs/app';
 import Hero from 'ui/home/Hero';
 import { homeCard, homeLabel } from 'ui/home/homeStyles';
-import IconSvg from 'ui/shared/IconSvg';
 import { SearchDraft } from 'ui/snippets/searchBar/SearchDraft';
 
 import { frameColumn } from './utils';
+
+function Magnifier() {
+  return (
+    <svg aria-hidden width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+      <circle cx="9" cy="9" r="5.5"/>
+      <path d="m13 13 4 4"/>
+    </svg>
+  );
+}
+
+function Chevron() {
+  return (
+    <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <path d="m4 6 4 4 4-4"/>
+    </svg>
+  );
+}
 
 const titles: Record<string, string> = {
   '/tx/[hash]': 'Transaction details',
@@ -50,9 +66,9 @@ function Search({ home }: { home: boolean }) {
       color={ home ? 'theme.text.primary._light' : 'text.primary' }>
       { home ? (
         <Flex display={{ base: 'none', lg: 'flex' }} w="150px" px={ 4 } justify="space-between" fontSize="14px">
-          All Filters <IconSvg name="arrows/east-mini" boxSize={ 5 } transform="rotate(-90deg)"/>
+          All Filters <Chevron/>
         </Flex>
-      ) : <IconSvg name="search" boxSize={ 5 } ml={ 3 }/> }
+      ) : <Box ml={ 3 }><Magnifier/></Box> }
       <chakra.input ref={ capture } name="q" type="search" aria-label="Search" flex={ 1 } minW={ 0 } h="full" px={ 3 }
         fontSize={{ base: '16px', lg: '14px' }} bg="transparent" enterKeyHint="search"
         placeholder={ home ? 'Search by Address / Txn Hash / Block / Token' : 'Search or ask…' }
@@ -60,7 +76,7 @@ function Search({ home }: { home: boolean }) {
       { home && (
         <chakra.button type="submit" aria-label="Submit search" boxSize="36px" mr="7px" display="grid"
           placeItems="center" bg="accent" color="onAccent" borderRadius="8px">
-          <IconSvg name="search" boxSize={ 5 }/>
+          <Magnifier/>
         </chakra.button>
       ) }
     </chakra.form>
@@ -81,19 +97,23 @@ function Header({ home }: { home: boolean }) {
       <Box borderBottomWidth="1px" borderColor="hairline">
         <Flex { ...frameColumn } align="center" justify="space-between" h={{ base: '59px', lg: '55px' }}>
           <chakra.a href="/explorer" aria-label="Home" display="flex">
-            <chakra.img src={ logo.default } alt={ config.chain.name } w="144px" h="28px" display={{ _dark: logo.dark ? 'none' : undefined }}/>
+            <chakra.img src={ logo.default } alt={ config.chain.name } w="144px" h="28px" _dark={{ display: logo.dark ? 'none' : undefined }}/>
             { logo.dark && <chakra.img src={ logo.dark } alt={ config.chain.name } w="144px" h="28px" display="none" _dark={{ display: 'block' }}/> }
           </chakra.a>
           <Flex as="nav" display={{ base: 'none', lg: 'flex' }} gap={ 6 } fontSize="15px" fontWeight="medium">
             { links.map(([ label, path ]) => (
               <chakra.a key={ label } href={ '/explorer' + path } display="flex" alignItems="center" gap={ 1 }
                 color={ home && !path ? 'accent' : undefined }>
-                { label }{ path && <IconSvg name="arrows/east-mini" boxSize={ 4 } transform="rotate(-90deg)"/> }
+                { label }{ path && <Chevron/> }
               </chakra.a>
             )) }
           </Flex>
           <chakra.details display={{ lg: 'none' }} position="relative" zIndex="dropdown">
-            <chakra.summary listStyle="none" aria-label="Menu" p={ 2 }><IconSvg name="burger" boxSize={ 6 }/></chakra.summary>
+            <chakra.summary listStyle="none" aria-label="Menu" p={ 2 }>
+              <svg aria-hidden width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M4 7h13M4 12h10M4 17h16"/>
+              </svg>
+            </chakra.summary>
             <Box as="nav" position="absolute" right={ 0 } bg="surface" p={ 4 }>
               { links.map(([ label, path ]) => <chakra.a key={ label } display="block" py={ 2 } href={ '/explorer' + path }>{ label }</chakra.a>) }
             </Box>
@@ -107,7 +127,7 @@ function Header({ home }: { home: boolean }) {
 
 function Summary() {
   return (
-    <Grid { ...homeCard } mt="-48px" position="relative" p={ 4 } templateColumns={{ lg: 'repeat(3, minmax(0, 1fr))' }}>
+    <Grid { ...homeCard } minH={{ base: '462px', lg: '166px' }} mt="-48px" position="relative" p={ 4 } templateColumns={{ lg: 'repeat(3, minmax(0, 1fr))' }}>
       { [ [ config.chain.currency.symbol + ' price', config.chain.currency.symbol + ' market cap' ], [ 'Transactions', 'Latest block' ] ].map((labels, i) => (
         <Box key={ i } pr={{ lg: 4 }} pl={{ lg: i * 4 }}>
           { labels.map(label => (
@@ -141,6 +161,10 @@ function Rows({ title }: { title?: string }) {
 }
 
 export default function InitialFrame({ pathname }: { pathname: string }) {
+  // Error documents are static and may be built without runtime chain settings.
+  if (pathname === '/404' || pathname === '/_error') {
+    return <Box as="main" p={ 6 }>{ titles[pathname] ?? 'Something went wrong' }</Box>;
+  }
   const home = pathname === '/';
   const title = titles[pathname] ?? config.chain.name;
   return (
