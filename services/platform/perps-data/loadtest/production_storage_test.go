@@ -646,7 +646,7 @@ func (c *profileStorageConn) QueryContext(ctx context.Context, query string, nam
 			return nil, errors.New("fixture only supports unpriced markets")
 		}
 		return profileStorageResult(4), nil
-	case strings.HasPrefix(q, "SELECT (SELECT long_oi /"):
+	case strings.HasPrefix(q, "SELECT oi.long_oi /"):
 		if len(c.memory.tables["open_interest"])+len(c.memory.tables["funding_settlements"]) != 0 {
 			return nil, errors.New("fixture only supports unset OI/funding")
 		}

@@ -737,7 +737,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "1"
@@ -833,7 +833,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "2"
@@ -929,7 +929,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "3"
@@ -2223,7 +2223,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "1"
@@ -2326,7 +2326,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "2"
@@ -2422,7 +2422,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "3"
@@ -3790,7 +3790,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "1"
@@ -3893,7 +3893,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "2"
@@ -3989,7 +3989,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "3"
@@ -5388,7 +5388,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "1"
@@ -5491,7 +5491,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "2"
@@ -5587,7 +5587,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "3"
@@ -7046,7 +7046,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "1"
@@ -7149,7 +7149,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "2"
@@ -7245,7 +7245,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "3"
@@ -8769,7 +8769,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "1"
@@ -8872,7 +8872,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "2"
@@ -8968,7 +8968,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "3"
@@ -10528,7 +10528,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "1"
@@ -10631,7 +10631,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "2"
@@ -10727,7 +10727,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "3"
@@ -12317,7 +12317,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "1"
@@ -12420,7 +12420,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "2"
@@ -12516,7 +12516,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "3"
@@ -13949,7 +13949,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "1"
@@ -14052,7 +14052,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "2"
@@ -14148,7 +14148,7 @@
             ]
           ],
           "name": "recordsState",
-          "sql": "SELECT\n\t(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\t(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
+          "sql": "SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,\n\tfs.hourly, fs.funding_rate / $2::numeric\n\tFROM (SELECT 1) one\n\tLEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true\n\tLEFT JOIN LATERAL (SELECT funding_rate, trim_scale(funding_rate * 0.000000000000000001)::text AS hourly\n\t\tFROM perps.funding_settlements WHERE market_id = $1\n\t\tORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true",
           "args": [
             {
               "value": "3"
