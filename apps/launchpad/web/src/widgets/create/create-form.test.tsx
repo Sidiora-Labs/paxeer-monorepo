@@ -7,7 +7,7 @@ import { webcrypto } from 'node:crypto';
 import { verifyCost } from './creation-domain';
 import { creationFunding, type FundingRead } from './creation-adapters';
 import { validateCreationDraft, type CreationDraftV2 } from './creation-storage';
-import { MEDIA_MAX_BYTES, MEDIA_RULES, MediaValidationError, checkMediaRules, dimensionWarnings, sha256Hex, stageMedia, validateStagedMediaDescriptor } from './media-validation';
+import { MEDIA_MAX_BYTES, MEDIA_RULES, MediaValidationError, checkMediaRules, dimensionWarnings, formatMiB, sha256Hex, stageMedia, validateStagedMediaDescriptor } from './media-validation';
 import { strategyFromQuery } from './use-create-prefill';
 import { linkProblem, linksFromSlots, slotsFromLinks } from './social-links-disclosure';
 import { STRATEGY_MUTABILITY_NOTE, StrategyPicker, feeStrategies } from './strategy-picker';
@@ -57,6 +57,8 @@ describe('media rules', () => {
     const big = checkMediaRules({ size: 7 * 1024 * 1024, type: 'image/png' });
     expect(big.ok).toBe(false);
     if (!big.ok) expect(big.reason).toContain(MEDIA_RULES.size);
+    expect(checkMediaRules({ size: MEDIA_MAX_BYTES + 1, type: 'image/png' })).toEqual({ ok: false, reason: 'This file is too big. Max 6 MB.' });
+    expect(formatMiB(512)).toBe('1 KB');
     expect(checkMediaRules({ size: MEDIA_MAX_BYTES, type: 'image/webp' })).toEqual({ ok: true });
     const video = checkMediaRules({ size: 10, type: 'video/mp4' });
     expect(video.ok).toBe(false);
