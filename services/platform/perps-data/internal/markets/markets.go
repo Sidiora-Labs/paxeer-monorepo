@@ -20,6 +20,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/ethclient"
+	"github.com/lib/pq"
 	"github.com/prometheus/client_golang/prometheus"
 
 	perpsabi "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/perps/abi"
@@ -456,17 +457,40 @@ func writeMarkets(ctx context.Context, tx *sql.Tx, list []chainMarket, height in
 				return fmt.Errorf("markets: insert market %s: %w", m.id, err)
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM perps.market_tiers WHERE market_id = $1`, m.id); err != nil {
-			return fmt.Errorf("markets: delete tiers for market %s: %w", m.id, err)
-		}
-		for i, tier := range m.tiers {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO perps.market_tiers (market_id, tier, lower_bound_usd, max_leverage, maintenance_bps, deduction_usd, refreshed_block) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-				m.id, i, tier.LowerBoundUsd.String(), tier.MaxLeverage.String(), tier.MaintenanceBps.String(), tier.DeductionUsd.String(), height); err != nil {
-				return fmt.Errorf("markets: insert tier %d for market %s: %w", i, m.id, err)
-			}
+		if err := writeTiers(ctx, tx, m.id, m.tiers, height); err != nil {
+			return fmt.Errorf("markets: write tiers for market %s: %w", m.id, err)
 		}
 	}
 	return nil
+}
+
+// Tiers are numbered from zero. Trimming the old tail and upserting
+// the new prefix touch disjoint keys, including when the list is empty.
+const writeTiersSQL = `WITH trimmed AS (
+ DELETE FROM perps.market_tiers WHERE market_id=$1 AND tier >= cardinality($2::numeric[])
+)
+INSERT INTO perps.market_tiers AS t
+ (market_id,tier,lower_bound_usd,max_leverage,maintenance_bps,deduction_usd,refreshed_block)
+SELECT $1,ord-1,lo,lev,bps,ded,$6
+FROM unnest($2::numeric[],$3::numeric[],$4::numeric[],$5::numeric[])
+ WITH ORDINALITY AS v(lo,lev,bps,ded,ord)
+ON CONFLICT (market_id,tier) DO UPDATE SET
+ lower_bound_usd=excluded.lower_bound_usd,max_leverage=excluded.max_leverage,
+ maintenance_bps=excluded.maintenance_bps,deduction_usd=excluded.deduction_usd,
+ refreshed_block=excluded.refreshed_block
+WHERE (t.lower_bound_usd,t.max_leverage,t.maintenance_bps,t.deduction_usd,t.refreshed_block)
+ IS DISTINCT FROM (excluded.lower_bound_usd,excluded.max_leverage,excluded.maintenance_bps,
+                   excluded.deduction_usd,excluded.refreshed_block)`
+
+func writeTiers(ctx context.Context, tx *sql.Tx, id string, tiers []marginTier, height int64) error {
+	lo, lev := make([]string, len(tiers)), make([]string, len(tiers))
+	bps, ded := make([]string, len(tiers)), make([]string, len(tiers))
+	for i, t := range tiers {
+		lo[i], lev[i] = t.LowerBoundUsd.String(), t.MaxLeverage.String()
+		bps[i], ded[i] = t.MaintenanceBps.String(), t.DeductionUsd.String()
+	}
+	_, err := tx.ExecContext(ctx, writeTiersSQL, id, pq.Array(lo), pq.Array(lev), pq.Array(bps), pq.Array(ded), height)
+	return err
 }
 
 type execer interface {
