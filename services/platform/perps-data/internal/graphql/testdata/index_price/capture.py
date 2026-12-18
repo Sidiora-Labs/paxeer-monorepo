@@ -143,7 +143,7 @@ baseline_window = re.search(r"columns\[i\] = (.*?)(?=\n\t})", baseline_perps, re
 baseline_env["joined"] = ", ".join(expression(baseline_window, {**baseline_env, "w": w}) for w in
     ["5 minutes", "30 minutes", "1 hour", "4 hours", "24 hours", "3 days", "7 days", "30 days"])
 record_env = {"LastFundingRateHourlySQL": "trim_scale(funding_rate * 0.000000000000000001)::text"}
-for name in ("LiquidationFill", "latestMarkSQL", "fillWindowSQL", "marketStateSQL"):
+for name in ("LiquidationFill", "LatestMarketMarkSQL", "LatestMarketIndexSQL", "latestMarkSQL", "fillWindowSQL", "marketStateSQL"):
     record_env[name] = constant(records, name, record_env)
 
 anchor = dt.datetime(2026, 11, 4, 7, 0, tzinfo=dt.timezone.utc)

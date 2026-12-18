@@ -641,7 +641,7 @@ func (c *profileStorageConn) QueryContext(ctx context.Context, query string, nam
 			return profileStorageResult(1), nil
 		}
 		return profileStorageResult(1, []driver.Value{at}), nil
-	case strings.HasPrefix(q, "WITH m AS ( SELECT mark_price"):
+	case strings.HasPrefix(q, "SELECT mp.mark_price / $2::numeric, i.index_price"):
 		if len(c.memory.tables["mark_prices"])+len(c.memory.tables["index_prices"]) != 0 {
 			return nil, errors.New("fixture only supports unpriced markets")
 		}
