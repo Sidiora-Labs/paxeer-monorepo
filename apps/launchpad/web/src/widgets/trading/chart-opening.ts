@@ -20,6 +20,7 @@ export interface ChartOpening {
   seed?: ChartSeed;
   ordinary?: () => void;
   historyAnswered?: boolean;
+  getBars?: Feed['getBars'];
   receive: (seed: ChartSeed) => void;
   take: (url: URL, signal: AbortSignal) => Promise<Response> | undefined;
   attach: (feed: Feed) => void;
@@ -55,6 +56,30 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
     // Storage may be unavailable or corrupt.
   }
 
+  // Keep the preview outside the widget's container. The library replaces
+  // its children while constructing the frame.
+  const preview = host.previousElementSibling as HTMLElement | null;
+  function previewPrice(seed: ChartSeed) {
+    const bars = seed.bars;
+    if (!preview?.hasAttribute('data-chart-preview') || cap || seed.interval !== interval ||
+        !bars?.length || !seed.labels || host.dataset.chartReady === 'true') return;
+    const closes = bars.map(bar => bar.close);
+    const last = closes[closes.length - 1];
+    const low = Math.min(...closes);
+    const span = Math.max(...closes) - low;
+    const line = preview.querySelector('polyline');
+    const label = preview.querySelector('span');
+    if (!line || !label || !seed.labels[last]) return;
+    // Occupied buckets, like the interactive chart. Center a flat market.
+    const points = closes.map((value, i) =>
+      (100 * i / Math.max(1, closes.length - 1)) + ',' + (span ? 92 - 84 * (value - low) / span : 50)
+    );
+    line.setAttribute('points', points.length === 1 ? '0,50 100,50' : points.join(' '));
+    preview.style.color = last >= closes[0] ? 'var(--sl-candle-up)' : 'var(--sl-candle-down)';
+    label.textContent = 'C ' + seed.labels[last];
+    preview.hidden = false;
+  }
+
   let feed: Feed | undefined;
   let fallback: Feed | undefined;
   let recovery: AbortController | undefined;
@@ -69,6 +94,7 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
     receive(seed) {
       if (cancelled || feed || opening.seed) return;
       opening.seed = seed;
+      previewPrice(seed);
       for (const [path, body] of seed.documents) documents.set(path, body);
       if (cap || seed.interval !== interval || !seed.config || !seed.info || !seed.bars?.length) {
         openingHistory = false;
@@ -102,6 +128,7 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
     },
     cancel() {
       cancelled = true;
+      if (preview?.hasAttribute('data-chart-preview')) preview.hidden = true;
       recovery?.abort();
       fallback?.dispose();
       placement?.disconnect();
@@ -188,6 +215,10 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
     }
     send();
   }]));
+
+  // A widget constructed after hydration needs the same opening pair as
+  // one mounted by the inline script, including the proven end of history.
+  opening.getBars = datafeed.getBars;
 
   function mount() {
     if (cancelled || host.opening !== opening || !window.TradingView) return;
