@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY "delivery_archive_stream_span" ON "indexer"."delivery_archive_manifests" ("source_stream", "from_height", "to_height");
