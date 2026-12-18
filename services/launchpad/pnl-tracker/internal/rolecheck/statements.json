@@ -1817,8 +1817,7 @@
     "sequences": [],
     "functions": [
       "pg_catalog.convert_from",
-      "pg_catalog.left",
-      "pg_catalog.length"
+      "pg_catalog.starts_with"
     ],
     "columns": [
       "e.leg_identity",
@@ -1833,7 +1832,7 @@
       "s.revision",
       "s.state"
     ],
-    "sha256": "488f28b6ca47789aea34b1163fd7c32b0d1df8a2c3ef28a416c6db236b547eca"
+    "sha256": "0e55eb0ed903220716588777d17573b9d551dbadbfa8fe61972861e8b55a2cc6"
   },
   {
     "id": "internal/production/l16/ledger.go:AccountingConsumer.appendPortfolioTx:1:bounded",
@@ -1851,8 +1850,7 @@
     "sequences": [],
     "functions": [
       "pg_catalog.convert_from",
-      "pg_catalog.left",
-      "pg_catalog.length"
+      "pg_catalog.starts_with"
     ],
     "columns": [
       "e.leg_identity",
@@ -1867,7 +1865,7 @@
       "s.revision",
       "s.state"
     ],
-    "sha256": "603513913cf7ce5b101656a8400977f194db68f9278d87a7fffeac42e4bff8c3"
+    "sha256": "0bc9a8272cb84aaa228471d205254624db952fb095d81c8c1dd16ddf890859ff"
   },
   {
     "id": "internal/production/l16/ledger.go:AccountingConsumer.appendPortfolioTx:2",

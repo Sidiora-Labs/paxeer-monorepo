@@ -595,7 +595,7 @@ func (c *AccountingConsumer) appendPortfolioTx(ctx context.Context, tx pgx.Tx, g
 		return err
 	}
 	prefix := "125:" + leg.Wallet + ":"
-	query := `SELECT e.partition,s.revision,s.state,e.position,f.payload,f.source_fact_digest FROM inventory_l16 s JOIN inventory_l16_effects e ON e.projection_generation=$1 AND s.partition=$2||':'||e.partition AND e.leg_identity=s.last_identity JOIN indexer.indexer_accounting_fills_v1 f ON f.source_fill_id=convert_from(e.position,'UTF8')::jsonb->>'sourceEventId' WHERE left(e.partition,length($3))=$3 ORDER BY e.partition`
+	query := `SELECT e.partition,s.revision,s.state,e.position,f.payload,f.source_fact_digest FROM inventory_l16 s JOIN inventory_l16_effects e ON e.projection_generation=$1 AND s.partition=$2||':'||e.partition AND e.leg_identity=s.last_identity JOIN indexer.indexer_accounting_fills_v1 f ON f.source_fill_id=convert_from(e.position,'UTF8')::jsonb->>'sourceEventId' WHERE e.partition ^@ $3 ORDER BY e.partition`
 	if c.portfolioRepository == nil {
 		query += " LIMIT 101"
 	}
