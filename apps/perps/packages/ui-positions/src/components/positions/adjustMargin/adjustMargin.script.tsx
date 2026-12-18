@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -183,14 +184,14 @@ export const useAdjustMarginScript = (
       const response = await updateMargin(payload);
 
       if (!response?.success) {
-        toast.error(response?.message || t("positions.adjustMargin.failed"));
+        toast.error(errorMessageForDisplay(response));
         return;
       }
 
       toast.success(t("positions.adjustMargin.success"));
       close();
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : undefined;
+      const message = errorMessageForDisplay(error);
       toast.error(message || t("positions.adjustMargin.failed"));
     }
   }, [close, inputValue, symbol, t, tab, updateMargin, maxAmount]);

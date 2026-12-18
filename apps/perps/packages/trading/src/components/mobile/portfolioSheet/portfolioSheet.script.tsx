@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useMemo, useState } from "react";
 import {
   useAccount,
@@ -153,7 +154,7 @@ const useMarginRatioAndLeverage = () => {
           toast.success(t("leverage.updated"));
         },
         (err: Error) => {
-          toast.error(err.message);
+          toast.error(errorMessageForDisplay(err));
         },
       );
     } catch {

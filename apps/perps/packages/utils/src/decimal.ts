@@ -242,3 +242,14 @@ export const formatWithPrecision = (
     .toSignificantDigits(precision, Decimal.ROUND_DOWN)
     .toFixed();
 };
+
+/** Expand exponential notation while retaining display suffixes such as ETH. */
+export function plainLimit<T extends string | number | undefined>(
+  value: T,
+): T | string {
+  if (value == null) return value;
+  return String(value).replace(
+    /^([-+]?\d+(?:\.\d+)?[eE][+-]?\d+)(?=\s|$)/,
+    (amount) => new Decimal(amount).toFixed(),
+  );
+}

@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useMemo, useState } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { toast } from "@paxeer-network/ui";
@@ -21,13 +22,7 @@ export const useRefereeDescriptionFormScript = (
 
   const buttonDisabled = !isValid;
 
-  const getErrorMessage = (err: unknown): string | undefined => {
-    if (typeof err === "object" && err !== null && "message" in err) {
-      const msg = (err as { message?: unknown }).message;
-      return typeof msg === "string" ? msg : undefined;
-    }
-    return undefined;
-  };
+  const getErrorMessage = errorMessageForDisplay;
 
   const onConfirm = async () => {
     if (!isValid) return;
@@ -50,7 +45,7 @@ export const useRefereeDescriptionFormScript = (
         toast.success(t("affiliate.refereeNote.save.success"));
         options.close?.();
       } else {
-        toast.error(res.message || t("common.somethingWentWrong"));
+        toast.error(errorMessageForDisplay(res));
       }
     } catch (err) {
       toast.error(getErrorMessage(err) || t("common.somethingWentWrong"));

@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useEffect, useState } from "react";
 import {
   useAccount,
@@ -53,7 +54,7 @@ export function NativeWalletDialog() {
       setRequest(null);
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Unable to connect wallet.",
+        errorMessageForDisplay(error),
       );
     }
   };
@@ -102,7 +103,7 @@ export function NativeWalletDialog() {
               onClick={() =>
                 void auth
                   .signInWithOAuth("google")
-                  .catch((error) => toast.error(error.message))
+                  .catch((error) => toast.error(errorMessageForDisplay(error)))
               }
             >
               Google
@@ -114,7 +115,7 @@ export function NativeWalletDialog() {
               onClick={() =>
                 void auth
                   .signInWithOAuth("github")
-                  .catch((error) => toast.error(error.message))
+                  .catch((error) => toast.error(errorMessageForDisplay(error)))
               }
             >
               GitHub

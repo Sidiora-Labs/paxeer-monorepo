@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useMemo, useState } from "react";
 import {
   formatReferralCodeInput,
@@ -33,13 +34,7 @@ export const useBindReferralCodeScript = (
 
   const { bindReferralCode, isMutating } = useReferralCode();
 
-  const getErrorMessage = (err: unknown): string | undefined => {
-    if (typeof err === "object" && err !== null && "message" in err) {
-      const msg = (err as { message?: unknown }).message;
-      return typeof msg === "string" ? msg : undefined;
-    }
-    return undefined;
-  };
+  const getErrorMessage = errorMessageForDisplay;
 
   const handleError = (err: unknown) => {
     toast.error(getErrorMessage(err) || t("common.somethingWentWrong"));

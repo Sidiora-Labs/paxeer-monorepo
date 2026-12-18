@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useMemo } from "react";
 import {
   TWType,
@@ -111,11 +112,11 @@ export const useAccountSheetScript = (
             },
           });
         }
-        res.message && toast.error(res.message);
+        res.message && toast.error(errorMessageForDisplay(res));
         // return Promise.reject(res);
       },
       (error: Error) => {
-        toast.error(error.message);
+        toast.error(errorMessageForDisplay(error));
       },
     );
   };

@@ -268,12 +268,9 @@ export const useWalletStateHandle = (options: {
             label: walletInfo.label,
             disableModals: true,
           },
-        }).then(
-          (res) => {
-            console.log("silent connect wallet successes", res);
-          },
-          (error) => console.log("connect error", error),
-        );
+        }).catch((error) => {
+          if (process.env.NODE_ENV === "development") console.log("connect error", error);
+        });
       }
     });
   }, [connectedWallet, account.address, storageChain?.namespace]);

@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useAccount,
@@ -63,7 +64,7 @@ const CONVERT_DELAY_WARNING_TIMEOUT = 20_000;
 const CONVERT_HISTORY_URL = "/v1/asset/convert_history?page=1&size=20";
 
 const getQuoteErrorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
+  errorMessageForDisplay(error);
 
 export interface ConvertFormScriptOptions {
   token?: string;
@@ -367,9 +368,9 @@ export const useConvertFormScript = (options: ConvertFormScriptOptions) => {
       })
       .catch((err: Error) => {
         toast.error(
-          err.message?.includes("user rejected")
+          err?.message?.includes("user rejected")
             ? t("transfer.convert.failed")
-            : err.message,
+            : errorMessageForDisplay(err),
         );
       })
       .finally(() => {

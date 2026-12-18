@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useMemo } from "react";
 import {
   useChains,
@@ -75,7 +76,7 @@ export function useChainSelect() {
         .catch((error) => {
           if (error && error.message) {
             toast.error(
-              `${t("connector.switchChain.failed")}: ${error.message}`,
+              `${t("connector.switchChain.failed")}: ${errorMessageForDisplay(error)}`,
             );
           }
         });

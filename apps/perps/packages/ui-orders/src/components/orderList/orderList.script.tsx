@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import {
   useCallback,
   useEffect,
@@ -181,7 +182,7 @@ export const useOrderListScript = (props: useOrderListScriptOptions) => {
           // @ts-ignore
           if (error?.message !== undefined) {
             // @ts-ignore
-            toast.error(error.message);
+            toast.error(errorMessageForDisplay(error));
           }
           return Promise.resolve(false);
         } finally {

@@ -9,6 +9,7 @@ import {
 import { PerpsPrecompileABI } from "../packages/paxeer-backend/src/core/network/abi/PerpsPrecompile";
 import {
   closeEmptyBookText,
+  closeRestingOrderText,
   closeOutOfReachText,
   readableCloseFailure,
 } from "../packages/paxeer-backend/src/core/perps/closeRefusal";
@@ -17,6 +18,7 @@ function venueFailure(
   errorName:
     | "PerpsSlippageExceeded"
     | "PerpsNoLiquidity"
+    | "PerpsInvalidTriggerPrice"
     | "PerpsDeadlineExpired",
 ) {
   return Object.assign(new Error("Request failed."), {
@@ -161,3 +163,31 @@ function theCloseBranchReadsNoQuoteOfItsOwn() {
 }
 
 test(theCloseBranchReadsNoQuoteOfItsOwn);
+
+test("full and partial closes explain the resting order without diagnostics", () => {
+  const revert = venueFailure("PerpsInvalidTriggerPrice");
+  assert.equal(classifyError(revert).code, "TRADE_TP_SL_INVALID");
+  for (const raw of [
+    new Error("quoteClosePosition", { cause: revert }),
+    { data: { errorName: "PerpsInvalidTriggerPrice" } },
+    {
+      shortMessage:
+        "quotePartialClose reverted. Error: PerpsInvalidTriggerPrice() Docs: https://example.org Version: 2",
+    },
+  ]) {
+    const shown = classifyError(readableCloseFailure(raw));
+    assert.equal(shown.message, closeRestingOrderText);
+    assert.match(shown.message, /resting order.*unchanged.*try again shortly/i);
+    assert.doesNotMatch(shown.message, /limit|quote|perps|docs|version/i);
+  }
+});
+
+test("unknown errors never expose diagnostic text", () => {
+  const raw = new Error(
+    "quoteClosePosition 0x1015 Docs: https://example.org Version: 2",
+  );
+  assert.equal(
+    classifyError(readableCloseFailure(raw)).message,
+    "We couldn't complete your request. Please try again shortly.",
+  );
+});

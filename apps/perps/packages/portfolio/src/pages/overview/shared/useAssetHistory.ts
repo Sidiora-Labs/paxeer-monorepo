@@ -47,6 +47,7 @@ export const useAssetsHistoryData = (
       op?: "add" | "sub";
     }): Decimal => {
       const { token, amount, value, op = "sub" } = inputs;
+      if (!token || amount == null || amount === "") return value;
       if (token.toUpperCase() === "USDC") {
         return op === "add" ? value.add(amount) : value.sub(amount);
       } else {
@@ -124,7 +125,7 @@ export const useAssetsHistoryData = (
       },
     );
 
-  const [data] = useStatisticsDaily(
+  const [history] = useStatisticsDaily(
     {
       startDate: startDate.toISOString().split("T")[0],
       endDate: endDate.toISOString().split("T")[0],
@@ -132,6 +133,13 @@ export const useAssetsHistoryData = (
     {
       ignoreAggregation: true,
     },
+  );
+
+  // Daily P&L feeds can omit the balance. Only snapshots with a balance
+  // can anchor today's change or the return over the selected period.
+  const data = useMemo(
+    () => (history ?? []).filter((row) => row?.account_value != null),
+    [history],
   );
 
   const [userStatistics] = useUserStatistics();
@@ -176,7 +184,7 @@ export const useAssetsHistoryData = (
 
   const totalDepositForROI = useMemo(() => {
     return allDepositHistory
-      ?.filter((item) => item.trans_status === "COMPLETED")
+      ?.filter((item) => item?.trans_status === "COMPLETED")
       .reduce((acc, item) => {
         return acc.add(
           // item.amount
@@ -195,7 +203,7 @@ export const useAssetsHistoryData = (
       return zero;
     }
     return transferInHistory
-      ?.filter((item) => item.status === "COMPLETED")
+      ?.filter((item) => item?.status === "COMPLETED")
       .reduce((acc, item) => {
         return acc.add(
           convertToUSDCAndOperate({
@@ -226,13 +234,13 @@ export const useAssetsHistoryData = (
     if (
       lastItem == null ||
       transferInHistory?.length === 0 ||
-      typeof lastItem.snapshot_time === "undefined"
+      lastItem.snapshot_time == null
     ) {
       return zero;
     }
     const list = transferInHistory?.filter((item) => {
       return (
-        item.status === "COMPLETED" &&
+        item?.status === "COMPLETED" &&
         item.created_time > lastItem?.snapshot_time
       );
     });
@@ -255,13 +263,13 @@ export const useAssetsHistoryData = (
     if (
       lastItem == null ||
       transferOutHistory?.length === 0 ||
-      typeof lastItem.snapshot_time === "undefined"
+      lastItem.snapshot_time == null
     ) {
       return zero;
     }
     const list = transferOutHistory?.filter((item) => {
       return (
-        item.status === "COMPLETED" &&
+        item?.status === "COMPLETED" &&
         item.created_time > lastItem?.snapshot_time
       );
     });
@@ -291,20 +299,22 @@ export const useAssetsHistoryData = (
       return null;
     }
     // today daily pnl = totalValue - lastItem.account_value - deposit + withdraw
-    let value = new Decimal(totalValue).sub(inputs.lastItem.account_value);
+    let value = new Decimal(inputs.totalValue ?? 0).sub(
+      inputs.lastItem.account_value ?? 0,
+    );
 
     // subtraction of deposit and withdraw
     if (
       Array.isArray(inputs.assetHistory) &&
       inputs.assetHistory.length > 0 &&
-      typeof inputs.lastItem.snapshot_time !== "undefined"
+      inputs.lastItem.snapshot_time != null
     ) {
       // find a list with the timestamp greater than the last item timestamp and trans_status = success;
       const list = [];
 
       for (let i = 0; i < inputs.assetHistory.length; i++) {
         const item = inputs.assetHistory[i];
-        if (item.created_time > inputs.lastItem.snapshot_time) {
+        if (item && item.created_time > inputs.lastItem.snapshot_time) {
           list.push(item);
         }
       }
@@ -313,7 +323,7 @@ export const useAssetsHistoryData = (
       for (let i = 0; i < list.length; i++) {
         const item = list[i];
         if (item.side === "DEPOSIT") {
-          if (item.trans_status === "COMPLETED") {
+          if (item?.trans_status === "COMPLETED") {
             value = convertToUSDCAndOperate({
               token: item.token,
               amount: item.amount,
@@ -329,7 +339,7 @@ export const useAssetsHistoryData = (
             });
           }
         } else if (item.side === "WITHDRAW") {
-          if (item.trans_status !== "FAILED") {
+          if (item?.trans_status !== "FAILED") {
             value = convertToUSDCAndOperate({
               token: item.token,
               amount: item.amount,
@@ -423,7 +433,7 @@ export const useAssetsHistoryData = (
     /**
      * need the totalValue and data are all ready, else return null;
      */
-    if (totalValue === null) {
+    if (totalValue == null) {
       return [];
     }
     // if the transferOutHistory or transferInHistory is not ready, return null;
@@ -473,7 +483,7 @@ export const useAssetsHistoryData = (
 
     let roi = zero;
     if (baseAccountValue) {
-      roi = new Decimal(todayRow.pnl).div(baseAccountValue);
+      roi = new Decimal(todayRow.pnl ?? 0).div(baseAccountValue);
     }
 
     return {
@@ -491,7 +501,7 @@ export const useAssetsHistoryData = (
     if (Array.isArray(calculatedData) && calculatedData.length) {
       calculatedData.forEach((d) => {
         vol = vol.add(d.perp_volume ?? 0);
-        pnl = pnl.add(d.pnl);
+        pnl = pnl.add(d.pnl ?? 0);
       });
 
       const tail = calculatedData[0];
@@ -500,11 +510,13 @@ export const useAssetsHistoryData = (
 
       const lastAccountValue = data[dataTailIndex - 1]?.account_value;
 
-      if (typeof lastAccountValue === "undefined" || lastAccountValue === 0) {
+      if (lastAccountValue == null || lastAccountValue === 0) {
         roi = zero;
       } else {
         roi = pnl.div(
-          totalTransferInForROI.add(lastAccountValue).add(totalDepositForROI),
+          totalTransferInForROI
+            .add(lastAccountValue)
+            .add(totalDepositForROI ?? zero),
         );
       }
     }

@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useState } from "react";
 import { API } from "@paxeer-network/types";
 import { Popover, toast, inputFormatter } from "@paxeer-network/ui";
@@ -74,7 +75,7 @@ export const TriggerPriceCell = (props: {
         setValue(value);
       })
       .catch((err: any) => {
-        toast.error(err.message);
+        toast.error(errorMessageForDisplay(err));
         cancelPopover();
       })
       .finally(() => setIsSubmitting(false));

@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useEffect, useMemo, useRef } from "react";
 import {
   type ComputedAlgoOrder,
@@ -389,14 +390,12 @@ export const useTPSLBuilder = (
             }
 
             if (res.message) {
-              toast.error(res.message);
+              toast.error(errorMessageForDisplay(res));
             }
 
             return false;
           } catch (err: any) {
-            if (err?.message) {
-              toast.error(err.message);
-            }
+            toast.error(errorMessageForDisplay(err));
             return false;
           }
         },
@@ -439,9 +438,7 @@ export const useTPSLBuilder = (
           return submit({ accountId: position?.account_id })
             .then(() => true)
             .catch((err) => {
-              if (err?.message) {
-                toast.error(err.message);
-              }
+              toast.error(errorMessageForDisplay(err));
               throw false;
             });
         }

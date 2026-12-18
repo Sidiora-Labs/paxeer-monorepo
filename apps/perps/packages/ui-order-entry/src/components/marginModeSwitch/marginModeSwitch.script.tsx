@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useEffect, useState } from "react";
 import { useMarginModeBySymbol } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -53,9 +54,7 @@ export const useMarginModeSwitchScript = (
         })
         .catch((error) => {
           toast.error(
-            error instanceof Error
-              ? error.message
-              : "Failed to update margin mode",
+            errorMessageForDisplay(error),
           );
         });
     },

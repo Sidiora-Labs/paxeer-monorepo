@@ -430,7 +430,7 @@ export const ERROR_CATALOG: Record<ErrorCode, CatalogEntry> = {
     code: "UNKNOWN",
     title: "Something went wrong",
     message:
-      "We hit an unexpected error. We've logged it, but a quick report from you helps a lot.",
+      "We couldn't complete your request. Please try again shortly.",
     suggestedFix: "Try again — if it keeps happening, send us a report.",
     severity: "error",
     isReportable: true,

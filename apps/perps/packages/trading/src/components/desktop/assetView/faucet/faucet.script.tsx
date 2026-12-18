@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useMemo, useState } from "react";
 import {
   useAccount,
@@ -59,10 +60,10 @@ export function useFaucetScript() {
             },
           });
         }
-        res.message && toast.error(res.message);
+        res.message && toast.error(errorMessageForDisplay(res));
       },
       (error: Error) => {
-        toast.error(error.message);
+        toast.error(errorMessageForDisplay(error));
       },
     );
   };

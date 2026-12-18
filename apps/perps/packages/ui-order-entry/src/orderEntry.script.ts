@@ -230,7 +230,6 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
     ) => {
       // Manually triggered updates should mark the user as active for estLiqPrice window calculations.
       lastUserActiveTimeRef.current = Date.now();
-      console.log("manualSetOrderValue----", key, value, options);
       setOrderValue(key, value, options);
     },
   );

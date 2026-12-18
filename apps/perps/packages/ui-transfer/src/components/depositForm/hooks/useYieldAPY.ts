@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useEffect, useState } from "react";
 import { getYieldBearingAsset } from "../../../constants/yieldBearingAssets";
 
@@ -73,7 +74,7 @@ export function useYieldAPY(symbol?: string): YieldAPYData {
         if (err.name === "AbortError") {
           setError("timeout");
         } else {
-          setError(err.message);
+          setError(errorMessageForDisplay(err));
         }
       } else {
         setError("unknown_error");

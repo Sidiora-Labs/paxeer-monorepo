@@ -5,7 +5,7 @@ import {
   OrderValidationResult,
 } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
-import { Decimal } from "@paxeer-network/utils";
+import { Decimal, plainLimit } from "@paxeer-network/utils";
 
 type Keys = keyof OrderValidationResult;
 type ErrorType = Partial<OrderValidationItem["type"]>;
@@ -147,7 +147,11 @@ export function useOrderEntryFormErrorMsg(
         return getMessage(
           key,
           type,
-          { value: customValue || value, min, max },
+          {
+            value: plainLimit(customValue || value),
+            min: plainLimit(min),
+            max: plainLimit(max),
+          },
           isZeroMax,
         );
       }

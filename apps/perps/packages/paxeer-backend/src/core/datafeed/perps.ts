@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { fetchWithPolicy as fetch } from "@paxeer-network/paxeer-backend/core/net/fetch";
 import { activePoll } from "@paxeer-network/paxeer-backend/core/net/realtime";
 /**
@@ -140,7 +141,7 @@ export class PerpsDatafeed implements IBasicDataFeed {
         onResolve(symbolInfo);
       })
       .catch((err) =>
-        onError(`Candle feed unavailable for ${symbolName}: ${err.message}`),
+        onError(`Candle feed unavailable for ${symbolName}: ${errorMessageForDisplay(err)}`),
       );
   }
 
@@ -211,7 +212,7 @@ export class PerpsDatafeed implements IBasicDataFeed {
       })
       .catch((err) =>
         onError(
-          `Candle feed unavailable for ${symbolInfo.ticker ?? symbolInfo.name}: ${err.message}`,
+          `Candle feed unavailable for ${symbolInfo.ticker ?? symbolInfo.name}: ${errorMessageForDisplay(err)}`,
         ),
       );
   }

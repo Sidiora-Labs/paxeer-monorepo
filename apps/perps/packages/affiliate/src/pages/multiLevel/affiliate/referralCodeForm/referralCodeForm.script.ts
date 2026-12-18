@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useMemo, useState } from "react";
 import {
   formatReferralCodeInput,
@@ -95,13 +96,7 @@ export const useReferralCodeFormScript = (
     );
   }, [referrerRebatePercentage, referrerRebateRate, newCode]);
 
-  const getErrorMessage = (err: unknown): string | undefined => {
-    if (typeof err === "object" && err !== null && "message" in err) {
-      const msg = (err as { message?: unknown }).message;
-      return typeof msg === "string" ? msg : undefined;
-    }
-    return undefined;
-  };
+  const getErrorMessage = errorMessageForDisplay;
 
   const handleError = (err: unknown) => {
     console.error("handleError", err);
@@ -114,7 +109,7 @@ export const useReferralCodeFormScript = (
       toast.success(t("affiliate.confirmChanges.success"));
       options.close?.();
     } else {
-      toast.error(res.message || t("common.somethingWentWrong"));
+      toast.error(errorMessageForDisplay(res));
     }
   };
 
@@ -140,7 +135,7 @@ export const useReferralCodeFormScript = (
       if (codeChanged && rateChanged) {
         const codeRes = await editReferralCode(editReferralCodeParams);
         if (!codeRes.success) {
-          toast.error(codeRes.message);
+          toast.error(errorMessageForDisplay(codeRes));
           return;
         }
         const rateRes = await updateRebateRate(updateRebateRateParams);
@@ -175,7 +170,7 @@ export const useReferralCodeFormScript = (
         options.onSuccess?.();
         options.close?.();
       } else {
-        toast.error(res.message);
+        toast.error(errorMessageForDisplay(res));
       }
     } catch (err) {
       handleError(err);

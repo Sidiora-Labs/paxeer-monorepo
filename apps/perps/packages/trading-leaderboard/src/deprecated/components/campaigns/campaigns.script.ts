@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useMemo, useCallback } from "react";
 import { useQuery, useMutation, useAccount } from "@paxeer-network/hooks";
 import { AccountStatusEnum } from "@paxeer-network/types";
@@ -78,7 +79,7 @@ export const useCampaignsScript = () => {
           toast.success(result?.message || "Campaign joined successfully");
           return result;
         } else {
-          toast.error(result?.message || "Failed to join campaign");
+          toast.error(errorMessageForDisplay(result));
         }
       } catch (error) {
         console.error("Failed to join campaign:", error);

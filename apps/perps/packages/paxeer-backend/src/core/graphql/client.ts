@@ -503,9 +503,10 @@ function getOrCreateConnection(endpoint: GraphQLEndpoint): WsConnection | null {
   };
   connections.set(key, conn);
   const created = conn;
-  queueMicrotask(() => {
+  // Let first-render effects settle before starting a handshake.
+  setTimeout(() => {
     if (created.subs.size && !created.ws) openSocket(created);
-  });
+  }, 0);
   return conn;
 }
 
@@ -743,13 +744,19 @@ export function subscribeStream<T>(
         /* ignore */
       }
     }
-    // Last subscriber for this endpoint? Close the socket so we don't
-    // hold an idle connection forever.
-    if (conn.subs.size === 0 && conn.endpoint.wsUrl) {
+    // A provider can remount while the handshake is in progress. Reuse
+    // the pending connection for the next subscriber in the same turn.
+    if (conn.subs.size) return;
+    setTimeout(() => {
+      if (conn.subs.size || connections.get(conn.key) !== conn) return;
       const oldSocket = conn.ws;
       conn.ws = null;
       try {
-        oldSocket?.close();
+        if (oldSocket?.readyState === WebSocket.CONNECTING) {
+          oldSocket.onopen = () => oldSocket.close();
+        } else {
+          oldSocket?.close();
+        }
       } catch {
         /* ignore */
       }
@@ -758,6 +765,6 @@ export function subscribeStream<T>(
         conn.reconnectTimer = null;
       }
       connections.delete(conn.key);
-    }
+    }, 0);
   };
 }

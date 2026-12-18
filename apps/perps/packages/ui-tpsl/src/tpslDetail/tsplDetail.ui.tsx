@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useState } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { API, MarginMode, PositionType } from "@paxeer-network/types";
@@ -297,7 +298,7 @@ export const CancelAllBtn = (props: {
           .then(
             () => {},
             (error) => {
-              toast.error(error.message);
+              toast.error(errorMessageForDisplay(error));
             },
           )
           .finally(() => {

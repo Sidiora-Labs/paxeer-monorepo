@@ -116,21 +116,15 @@ class DefaultSolanaWalletAdapter extends BaseWalletAdapter<SolanaAdapterOption> 
     }
   }
 
-  private lifecycleName(name: string, data: any) {
-    console.log("lifecycle", name, data);
-  }
 
   active(config: SolanaAdapterOption): void {
     this.setConfig(config);
-    this.lifecycleName("active", config);
   }
 
   deactivate(): void {
-    this.lifecycleName("deactivate", {});
   }
 
   update(config: SolanaAdapterOption): void {
-    this.lifecycleName("update", config);
     this.setConfig(config);
   }
 

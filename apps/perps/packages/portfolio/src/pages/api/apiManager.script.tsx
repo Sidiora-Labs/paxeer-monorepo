@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useEffect, useMemo, useState } from "react";
 import {
   APIKeyItem,
@@ -123,7 +124,7 @@ export const useApiManagerScript = (props?: {
         createdSuccess(generateKeyRes, undefined);
       }
     } catch (err: any) {
-      if (err?.message) toast.error(err?.message);
+      if (err?.message) toast.error(errorMessageForDisplay(err));
     }
 
     return Promise.resolve(0);
@@ -181,7 +182,7 @@ export const useApiManagerScript = (props?: {
       refresh();
       return Promise.resolve();
     } else {
-      toast.error(data.message);
+      toast.error(errorMessageForDisplay(data));
     }
     return Promise.reject();
   };

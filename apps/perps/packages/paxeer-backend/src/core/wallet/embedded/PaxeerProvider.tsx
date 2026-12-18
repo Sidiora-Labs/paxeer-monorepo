@@ -12,6 +12,7 @@
  */
 "use client";
 
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import {
   createContext,
   useCallback,
@@ -121,7 +122,7 @@ export function PaxeerProvider({ children }: PaxeerProviderProps) {
         setPublicWallet(r.wallet);
         setAuthError(null);
       } catch (err) {
-        if (alive) setAuthError((err as Error).message);
+        if (alive) setAuthError(errorMessageForDisplay(err));
       } finally {
         if (alive) setIsLoading(false);
       }
@@ -143,8 +144,8 @@ export function PaxeerProvider({ children }: PaxeerProviderProps) {
           getAuthRedirectUrl(),
         );
         if (error) {
-          setAuthError(error.message);
-          return { ok: false, error: error.message };
+          setAuthError(errorMessageForDisplay(error));
+          return { ok: false, error: errorMessageForDisplay(error) };
         }
         return { ok: true };
       } finally {
@@ -166,7 +167,7 @@ export function PaxeerProvider({ children }: PaxeerProviderProps) {
         await wallet.signInWithOAuth(provider, getAuthRedirectUrl());
         // Browser redirects away — control never returns here on success.
       } catch (err) {
-        setAuthError((err as Error).message);
+        setAuthError(errorMessageForDisplay(err));
         setAuthBusy(false);
         throw err;
       }

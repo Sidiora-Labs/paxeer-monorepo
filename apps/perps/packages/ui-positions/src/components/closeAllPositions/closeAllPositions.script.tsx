@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useMemo } from "react";
 import {
   usePositionStream,
@@ -121,9 +122,7 @@ export const useCloseAllPositionsScript = (
 
         return true;
       } catch (error: any) {
-        if (error?.message !== undefined) {
-          toast.error(error.message);
-        }
+        toast.error(errorMessageForDisplay(error));
         return false;
       }
     },

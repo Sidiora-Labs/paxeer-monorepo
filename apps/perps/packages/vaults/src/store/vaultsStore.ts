@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { create } from "zustand";
 import {
   getVaultInfo,
@@ -179,9 +180,7 @@ export const useVaultsStore = create<VaultsState>((set, get) => ({
           ...state.vaultInfo,
           loading: false,
           error:
-            error instanceof Error
-              ? error.message
-              : "Failed to fetch vault info",
+            errorMessageForDisplay(error),
         },
       }));
     }
@@ -248,9 +247,7 @@ export const useVaultsStore = create<VaultsState>((set, get) => ({
           ...state.vaultLpPerformance,
           loading: false,
           error:
-            error instanceof Error
-              ? error.message
-              : "Failed to fetch vault LP performance",
+            errorMessageForDisplay(error),
         },
       }));
     }
@@ -315,9 +312,7 @@ export const useVaultsStore = create<VaultsState>((set, get) => ({
           ...state.vaultLpInfo,
           loading: false,
           error:
-            error instanceof Error
-              ? error.message
-              : "Failed to fetch vault LP info",
+            errorMessageForDisplay(error),
         },
       }));
     }
@@ -384,9 +379,7 @@ export const useVaultsStore = create<VaultsState>((set, get) => ({
           ...state.vaultOverallInfo,
           loading: false,
           error:
-            error instanceof Error
-              ? error.message
-              : "Failed to fetch vault overall info",
+            errorMessageForDisplay(error),
         },
       }));
     }

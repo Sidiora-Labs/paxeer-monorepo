@@ -50,6 +50,10 @@ export function nativeSymbols() {
     const market = entry ?? builtIn.get(symbol)!;
     if (entry?.enabled === false) return [];
     const price = prices.get(toNativeSymbol(market.symbol)) ?? 0;
+    const lot =
+      entry?.lotSize && BigInt(entry.lotSize) > 0n
+        ? Number(formatUnits(BigInt(entry.lotSize), 18))
+        : undefined;
     const tick =
       entry?.tickSize != null && BigInt(entry.tickSize) > 0n
         ? new Decimal(formatUnits(BigInt(entry.tickSize), 18))
@@ -61,8 +65,8 @@ export function nativeSymbols() {
         marketId: market.marketId,
         symbol: toTradingSymbol(market.symbol),
         display_symbol_name: market.symbol,
-        base_tick: 0.00000001,
-        base_min: 0.00000001,
+        base_tick: lot ?? 10 ** -(entry?.szDecimals ?? 8),
+        base_min: lot ?? 0,
         base_max: Number.MAX_SAFE_INTEGER,
         quote_tick: tick.toNumber(),
         quote_dp: tick.decimalPlaces(),
@@ -105,9 +109,10 @@ export function nativeMarketRows() {
       "24h_low": row?.low_24h ?? undefined,
       "24h_volumn": row?.amount_24h ?? undefined,
       "24h_volume": row?.amount_24h ?? undefined,
-      "24h_amount": Number.isFinite(row?.volume_24h) && row.volume_24h >= 0
-        ? row.volume_24h
-        : null,
+      "24h_amount":
+        Number.isFinite(row?.volume_24h) && row.volume_24h >= 0
+          ? row.volume_24h
+          : null,
       open_interest:
         row?.open_interest != null && row?.index_price > 0
           ? row.open_interest / row.index_price

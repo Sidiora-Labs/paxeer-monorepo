@@ -1,11 +1,6 @@
 // Layer 2 — RPC endpoint list + viem fallback transport factory.
 //
-// Defaults are api1 through api14 and the api-mainnet-beta aggregate
-// endpoint, all serving chain-125 JSON-RPC at the root path. viem's
-// `fallback()` ranks these endpoints and rotates between healthy nodes.
-// The aggregate endpoint is the public alias; inclusion in this configured
-// set does not assert availability measured by a live probe.
-//
+// Only advertise public hosts known to accept browser preflights.
 // Order of precedence:
 //
 //   1. `NEXT_PUBLIC_PAXEER_RPC_URLS` (comma-separated) — full override.
@@ -18,13 +13,9 @@
 
 import { fallback, http, type Transport } from "viem";
 
-const DEFAULT_PAXEER_RPCS: readonly string[] = [
-  ...Array.from(
-    { length: 14 },
-    (_, i) => `https://api${i + 1}.mainnet-beta.paxeer.network`,
-  ),
-  "https://api-mainnet-beta.paxeer.network",
-];
+const DEFAULT_PAXEER_RPCS = [1, 2, 3, 9, 10, 14].map(
+  (id) => `https://api${id}.mainnet-beta.paxeer.network`,
+);
 
 // JSON-RPC endpoints that must never serve reads, no matter what a
 // deploy env pins:
@@ -47,10 +38,16 @@ const LEGACY_RPC_HOSTS = [
 
 function isLegacyRpcUrl(url: string): boolean {
   try {
-    const host = new URL(url).hostname;
+    const endpoint = new URL(url);
+    const host = endpoint.hostname.replace(/\.$/, "");
+    if (
+      /^api(?:\d+\.mainnet-beta|-mainnet-beta)\.paxeer\.network$/.test(host)
+    ) {
+      return !DEFAULT_PAXEER_RPCS.includes(endpoint.origin);
+    }
     return LEGACY_RPC_HOSTS.some((h) => host === h || host.endsWith(h));
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -96,19 +93,19 @@ export function getPaxeerRpcUrls(): string[] {
  * the only retry surface — otherwise both layers retry and we burn
  * 9 × the budget on a slow node.
  */
-export function buildPaxeerTransport(): Transport {
+export function buildPaxeerTransport(rank = true): Transport {
   const urls = getPaxeerRpcUrls();
   // viem accepts a single transport when the array has one element,
   // but using fallback() unconditionally simplifies upgrade paths
   // (adding a second URL is just an env change).
   const transports = urls.map((url) =>
     http(url, {
-      timeout: 10_000,
+      timeout: 3_000,
       retryCount: 0,
     }),
   );
   return fallback(transports, {
-    rank: {
+    rank: rank && {
       interval: 30_000,
       sampleCount: 3,
       timeout: 1_000,

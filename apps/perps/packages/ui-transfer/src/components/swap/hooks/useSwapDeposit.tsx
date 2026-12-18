@@ -120,7 +120,7 @@ export const useSwapDeposit = (options: SwapDepositOptions) => {
         }
       })
       .catch((error) => {
-        // toast.error(error?.message || "Error");
+        // toast.error(error.message);
       });
   }, [quantity, needCrossSwap, dst, currentChain, slippage, depositFee]);
 

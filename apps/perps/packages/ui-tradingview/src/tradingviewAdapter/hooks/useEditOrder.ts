@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback } from "react";
 import { useEventEmitter, useOrderStream } from "@paxeer-network/hooks";
 import { OrderStatus } from "@paxeer-network/types";
@@ -37,7 +38,7 @@ export default function useEditOrder(onToast: any) {
             .then((res) => {})
             .catch((e) => {
               if (onToast) {
-                onToast.error(e.message);
+                onToast.error(errorMessageForDisplay(e));
               }
             });
         } else if (BracketAlgoType.includes(order.algo_type)) {
@@ -48,7 +49,7 @@ export default function useEditOrder(onToast: any) {
             .then((res) => {})
             .catch((e) => {
               if (onToast) {
-                onToast.error(e.message);
+                onToast.error(errorMessageForDisplay(e));
               }
             });
         } else {
@@ -80,7 +81,7 @@ export default function useEditOrder(onToast: any) {
             .then((res) => {})
             .catch((e) => {
               if (onToast) {
-                onToast.error(e.message);
+                onToast.error(errorMessageForDisplay(e));
               }
             });
         }
@@ -117,7 +118,7 @@ export default function useEditOrder(onToast: any) {
       return updateOrder(order.order_id, values)
         .then((res) => {})
         .catch((e) => {
-          onToast.error(e.message);
+          onToast.error(errorMessageForDisplay(e));
         });
     },
     [updateOrder, updateAlgoOrder, updateTPSLOrder, onToast],

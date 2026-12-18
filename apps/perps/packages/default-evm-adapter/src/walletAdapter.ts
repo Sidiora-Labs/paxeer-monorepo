@@ -63,15 +63,12 @@ class DefaultEVMWalletAdapter extends BaseWalletAdapter<EVMAdapterOptions> {
 
   active(config: EVMAdapterOptions): void {
     this.setConfig(config);
-    this.lifecycleName("active", config);
   }
 
   deactivate(): void {
-    this.lifecycleName("deactivate", {});
   }
 
   update(config: EVMAdapterOptions): void {
-    this.lifecycleName("update", config);
     this.setConfig(config);
   }
 
@@ -85,9 +82,6 @@ class DefaultEVMWalletAdapter extends BaseWalletAdapter<EVMAdapterOptions> {
     return secretKey;
   }
 
-  private lifecycleName(name: string, data: any) {
-    console.log("lifecycle", name, data);
-  }
 
   private async signTypedData(toSignatureMessage: Record<string, any>) {
     console.log("toSignatureMessage", this.address);

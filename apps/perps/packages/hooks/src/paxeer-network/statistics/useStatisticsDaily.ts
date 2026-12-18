@@ -60,7 +60,7 @@ export const useStatisticsDaily = (
 
   const { data } = usePrivateQuery<API.DailyRow[]>(key, {
     formatter: (data) => {
-      let rows = data.rows || [];
+      let rows = (data?.rows ?? []).filter(Boolean);
 
       // remove the first item if the account_value, perp_volume, pnl are all 0
       if (rows.length > 0 && rows[0].date === endDate) {
@@ -85,13 +85,13 @@ export const useStatisticsDaily = (
     let roi = zero;
 
     if (Array.isArray(data) && data.length) {
-      const prevDate = data.shift();
-      data.forEach((d) => {
-        vol = vol.add(d.perp_volume);
-        pnl = pnl.add(d.pnl);
+      const [prevDate, ...days] = data;
+      days.forEach((d) => {
+        vol = vol.add(d.perp_volume ?? 0);
+        pnl = pnl.add(d.pnl ?? 0);
       });
 
-      roi = pnl.div(prevDate!.account_value);
+      if (prevDate?.account_value) roi = pnl.div(prevDate.account_value);
     }
 
     return { vol: vol.toNumber(), pnl: pnl.toNumber(), roi: roi.toNumber() };
