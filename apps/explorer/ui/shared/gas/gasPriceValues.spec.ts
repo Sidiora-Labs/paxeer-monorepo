@@ -116,3 +116,9 @@ function gasZeroFormat() {
 test(gasZeroFallback);
 test(gasMissingPrices);
 test(gasZeroFormat);
+
+test('prefers exact wei over a rounded gas quote and falls back for invalid wei', () => {
+  const quote = { ...zeroPrice, price: 2.11 };
+  expect(formatGasValue({ ...quote, wei: '2100000000' }, 'gwei')).toBe('2.1 Gwei');
+  expect(formatGasValue({ ...quote, wei: '' }, 'gwei')).toBe('2.11 Gwei');
+});

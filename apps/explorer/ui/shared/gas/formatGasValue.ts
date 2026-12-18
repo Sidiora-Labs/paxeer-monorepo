@@ -2,20 +2,22 @@ import type { GasPriceInfo } from 'types/api/stats';
 import type { GasUnit } from 'types/client/gasTracker';
 
 import { formatMoney } from 'lib/formatMarket';
+import gasPriceGwei from 'lib/gasPriceGwei';
 import { currencyUnits } from 'lib/units';
 
 export default function formatGasValue(data: GasPriceInfo, unit: GasUnit) {
   switch (unit) {
     case 'gwei': {
-      if (data.price == null) {
+      const price = gasPriceGwei(data);
+      if (price == null) {
         return `N/A ${ currencyUnits.gwei }`;
       }
 
-      if (Number(data.price) < 0.1) {
+      if (price < 0.1) {
         return `< 0.1 ${ currencyUnits.gwei }`;
       }
 
-      return `${ Number(data.price).toLocaleString(undefined, { maximumFractionDigits: 3 }) } ${ currencyUnits.gwei }`;
+      return `${ price.toLocaleString(undefined, { maximumFractionDigits: 3 }) } ${ currencyUnits.gwei }`;
     }
 
     case 'usd': {
