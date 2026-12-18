@@ -1,3 +1,4 @@
+import { chartEntry } from './widgets/trading/chart-scripts';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { PublicShareError, readPublicShare } from '@/widgets/pnl/share-transport';
@@ -155,8 +156,9 @@ export async function middleware(request: NextRequest) {
 
   response.headers.set('Permissions-Policy', 'clipboard-write=(self), clipboard-read=(self), unload=(self)');
 
-  // Only fingerprinted chunks survive version changes. Revalidate the loader and frame.
-  if (/^\/charting_library\/bundles\/[\w.-]+\.[a-f0-9]{20}\.(js|css)$/.test(pathname)) {
+  // Only immutable bundles and the content-versioned loader survive upgrades.
+  if (pathname + request.nextUrl.search === chartEntry ||
+      /^\/charting_library\/bundles\/[\w.-]+\.[a-f0-9]{20}\.(js|css)$/.test(pathname)) {
     response.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   } else if (/^\/brand\/incipio-mark-\d+\.png$/.test(pathname)) {
     response.headers.set('Cache-Control', 'public, max-age=86400');

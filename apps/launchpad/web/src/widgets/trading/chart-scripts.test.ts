@@ -1,7 +1,8 @@
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
-import { chartEntry, chartLibraryPath } from './chart-scripts';
+import { chartEntry, chartLibraryPath, chartLoader, chartBundle } from './chart-scripts';
 import { openingScript, watchChartOpening, type ChartCanvas, type ChartSeed } from './chart-opening';
 import { CHART_UDF_ROUTES } from './udf-datafeed';
 
@@ -30,11 +31,14 @@ function boot(saved = {}, staged = false, atomic = false, phone = false) {
     entry: chartEntry, path: chartLibraryPath, key: 'settings', intervals: ['1', '5', '1D'],
     look: {}, frames: [],
   }, () => () => {});
+  const append = vi.fn();
   const environment = {
     document: {
+      querySelector: () => null,
+      head: { appendChild: append },
       currentScript: { previousElementSibling: canvas },
       documentElement: { getAttribute: () => 'dark' },
-      createElement: (tag: string) => tag === 'div' ? staging : { remove() {} },
+      createElement: (tag: string) => tag === 'div' ? staging : { dataset: {}, addEventListener: vi.fn(), remove() {} },
       body: { appendChild: vi.fn() },
     },
     window: { TradingView: phone ? undefined : { widget }, matchMedia: () => ({ matches: phone }) },
@@ -49,11 +53,12 @@ function boot(saved = {}, staged = false, atomic = false, phone = false) {
   };
   runInNewContext(code, environment);
   runInNewContext(code, environment);
-  return { widget, canvas, preview, label, line, ready, frame, staging, moveBefore, opening: canvas.opening!, place() { staged = false; placed(); } };
+  return { append, widget, canvas, preview, label, line, ready, frame, staging, moveBefore, opening: canvas.opening!, place() { staged = false; placed(); } };
 }
 
-it('keeps the phone replay queue without injecting the library before hydration', () => {
-  const { widget, opening } = boot({}, false, false, true);
+it('starts one versioned loader before phone hydration and keeps the replay queue', () => {
+  const { widget, opening, append } = boot({}, false, false, true);
+  expect(append).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ src: chartEntry }));
   expect(widget).not.toHaveBeenCalled();
   expect(opening.interval).toBe('5');
   opening.cancel();
@@ -89,7 +94,9 @@ it('waits for the root shell to move the host before navigating its only frame',
 });
 
 it('opens one frame before identity and hands each document to the saved interval once', async () => {
-  expect(existsSync(new URL('../../../public' + chartEntry, import.meta.url))).toBe(true);
+  const loader = readFileSync(new URL('../../../public' + chartLoader, import.meta.url));
+  expect(chartEntry).toBe(chartLoader + '?v=' + createHash('sha256').update(loader).digest('hex').slice(0, 16));
+  expect(loader.toString()).toContain(chartBundle.split('/').at(-1));
   const { widget, canvas, ready, opening } = boot({ interval: '1D', mode: 'mcap' });
   expect(widget).toHaveBeenCalledTimes(1);
   expect(widget).toHaveBeenCalledWith(expect.objectContaining({ container: canvas, interval: '1D' }));

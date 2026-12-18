@@ -44,7 +44,7 @@ import { resolvePoolIdentity } from '@/core/market/pool-resolver';
 import { browserMarketClient, useMarketClient } from '@/core/market/client';
 import { openingScript, startChart, watchChartOpening, type ChartCanvas, type ChartSeed } from './chart-opening';
 import { RULES_AGREED_EVENT } from '@/ui/shared/platform-rules-modal';
-import { chartLibraryPath, chartEntry } from './chart-scripts';
+import { chartLibraryPath, chartEntry, loadChartEntry } from './chart-scripts';
 import { chartModeFeed } from './chart-mode-feed';
 import {
   createReplayUdfDatafeed,
@@ -761,27 +761,16 @@ export default function TvChart({
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
     const maxAttempts = 3;
-    let currentScript: HTMLScriptElement | null = null;
     function tryLoad() {
       if (!active) return;
       attempts++;
-      if (currentScript?.parentNode) currentScript.parentNode.removeChild(currentScript);
-      const script = document.createElement('script');
-      script.src = chartEntry;
-      script.async = true;
-      script.onload = () => {
-        if (active) {
-          if (window.TradingView) setLoaded(true);
-          else setError("Chart can't load right now");
-        }
-      };
-      script.onerror = () => {
+      void loadChartEntry(chartEntry).then(() => {
+        if (active) setLoaded(true);
+      }, () => {
         if (!active) return;
         if (attempts < maxAttempts) retryTimer = setTimeout(tryLoad, 1000 * attempts);
         else setError("Chart can't load right now");
-      };
-      currentScript = script;
-      document.head.appendChild(script);
+      });
     }
     if (document.querySelector('dialog[aria-labelledby="platform-rules-title"][open]')) {
       window.addEventListener(RULES_AGREED_EVENT, tryLoad, { once: true });
@@ -792,11 +781,6 @@ export default function TvChart({
       window.removeEventListener(RULES_AGREED_EVENT, tryLoad);
       active = false;
       if (retryTimer !== undefined) clearTimeout(retryTimer);
-      if (currentScript) {
-        currentScript.onload = null;
-        currentScript.onerror = null;
-      }
-      if (currentScript?.parentNode) currentScript.parentNode.removeChild(currentScript);
     };
   }, [retryGeneration]);
 

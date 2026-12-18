@@ -1,3 +1,4 @@
+import { loadChartEntry } from './chart-scripts';
 import type { IChartingLibraryWidget } from '../../../public/charting_library/charting_library';
 import type { chartModeFeed } from './chart-mode-feed';
 import type { ChartInterval } from '../coin/use-chart-settings';
@@ -43,7 +44,8 @@ interface Options {
 // This runs in the first HTML chunk, before the market or even the pool is
 // known. The symbol is local to the widget. Only resolveSymbol binds a pool.
 export function startChart(options: Options, prepare: (element: HTMLElement) => () => void,
-                           canvas = document.currentScript?.previousElementSibling as ChartCanvas | null) {
+                           canvas = document.currentScript?.previousElementSibling as ChartCanvas | null,
+                           load = loadChartEntry) {
   if (!canvas?.hasAttribute('data-chart-canvas') || canvas.opening) return;
   const host = canvas;
   let interval: ChartInterval = '5';
@@ -86,7 +88,6 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   let cancelled = false;
   const queue: (() => void)[] = [];
   const documents = new Map<string, unknown>();
-  const script = document.createElement('script');
   let staging: HTMLDivElement | undefined;
   let placement: MutationObserver | undefined;
   const opening: ChartOpening = {
@@ -135,7 +136,6 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
       staging?.remove();
       queue.length = 0;
       documents.clear();
-      script.remove();
       if (host.opening === opening) delete host.opening;
     },
   };
@@ -266,21 +266,17 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
       restore();
     }
   }
-  // Keep the seed and replay queue. On phones, leave the main thread free
-  // for hydration and let the mounted chart load the library.
-  if (document.querySelector?.('dialog[aria-labelledby="platform-rules-title"][open]') ||
-      (!window.TradingView && window.matchMedia?.('(max-width: 767px)').matches)) return;
+  if (document.querySelector?.('dialog[aria-labelledby="platform-rules-title"][open]')) return;
   if (window.TradingView) mount();
-  else {
-    script.src = options.entry;
-    script.onload = mount;
-    document.head.appendChild(script);
-  }
+  else void load(options.entry).then(mount, () => {
+    // Hydration owns retries and the accessible error state.
+  });
+
 }
 
 export function openingScript(options: Options, prepare: (element: HTMLElement) => () => void) {
   const json = JSON.stringify(options).replaceAll('<', '\\u003c');
-  return `(${startChart.toString()})(${json},${prepare.toString()})`;
+  return `(${startChart.toString()})(${json},${prepare.toString()},undefined,${loadChartEntry.toString()})`;
 }
 
 // Only an adopted widget gets this timer. Its replacement uses the normal
