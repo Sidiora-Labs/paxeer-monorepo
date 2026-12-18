@@ -739,43 +739,42 @@ func riskInputsQuery(s *riskInputsState, sql string, args []string) riskInputsRe
 			}
 		}
 		return r
-	case strings.HasPrefix(q, "SELECT count(*) FILTER(WHERE side='buy')"):
-		var buy, sell int64
-		bn, sn := new(big.Int), new(big.Int)
-		start, _ := strconv.ParseInt(a(2), 10, 64)
-		end, _ := strconv.ParseInt(a(3), 10, 64)
-		for _, trade := range s.Trades {
-			f := trade.Fill
-			ts, _ := strconv.ParseInt(f.BlockTimestampSeconds, 10, 64)
-			if f.PoolAddress != a(1) || ts <= start || ts > end {
-				continue
+	case strings.HasPrefix(q, "SELECT count(*) FILTER(WHERE side='buy' AND event_time>$4)"):
+		// Evaluate each interval independently as a reference for the batched SQL.
+		interval := func(startArg string) []any {
+			var buy, sell int64
+			bn, sn := new(big.Int), new(big.Int)
+			start, _ := strconv.ParseInt(startArg, 10, 64)
+			end, _ := strconv.ParseInt(a(3), 10, 64)
+			for _, trade := range s.Trades {
+				f := trade.Fill
+				ts, _ := strconv.ParseInt(f.BlockTimestampSeconds, 10, 64)
+				if f.PoolAddress != a(1) || ts <= start || ts > end {
+					continue
+				}
+				n, _ := new(big.Int).SetString(f.USDLAmountRaw, 10)
+				if f.Side == "buy" {
+					buy++
+					bn.Add(bn, n)
+				} else {
+					sell++
+					sn.Add(sn, n)
+				}
 			}
-			n, _ := new(big.Int).SetString(f.USDLAmountRaw, 10)
-			if f.Side == "buy" {
-				buy++
-				bn.Add(bn, n)
-			} else {
-				sell++
-				sn.Add(sn, n)
-			}
+			return []any{buy, sell, bn.String(), sn.String()}
 		}
-		return riskInputsRows(buy, sell, bn.String(), sn.String())
-	case strings.HasPrefix(q, "SELECT payload->'inputs_watermark'->>'blockHash' FROM stats.analytics_snapshots"):
+		return riskInputsRows(append(interval(a(4)), interval(a(2))...)...)
+	case strings.HasPrefix(q, "SELECT payload->'inputs_watermark'->>'blockHash',revision=$4::numeric,CASE WHEN revision=$4::numeric THEN payload=$5::jsonb"):
 		r, ok := s.Snapshots[key(a(1), a(2))]
 		if !ok || r.Watermark.Height != a(3) {
 			return riskInputsEmpty()
 		}
-		return riskInputsRows(r.Watermark.BlockHash)
-	case strings.HasPrefix(q, "SELECT payload=$3::jsonb FROM stats.analytics_snapshots"):
-		r, ok := s.Snapshots[key(a(1), a(2))]
-		if !ok || r.Watermark.Height != a(4) || r.Watermark.ProjectionRevision != a(5) {
-			return riskInputsEmpty()
-		}
+		sameRevision := r.Watermark.ProjectionRevision == a(4)
 		var expected analytics.Snapshot
-		if err := json.Unmarshal([]byte(a(3)), &expected); err != nil {
+		if err := json.Unmarshal([]byte(a(5)), &expected); err != nil {
 			return fail(err)
 		}
-		return riskInputsRows(reflect.DeepEqual(r, expected))
+		return riskInputsRows(r.Watermark.BlockHash, sameRevision, sameRevision && reflect.DeepEqual(r, expected))
 	case strings.HasPrefix(q, "INSERT INTO stats.analytics_snapshots"):
 		var in analytics.Snapshot
 		if err := json.Unmarshal([]byte(a(5)), &in); err != nil {

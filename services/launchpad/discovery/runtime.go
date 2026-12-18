@@ -118,7 +118,14 @@ func (r Runtime) EvaluateBatch(ctx context.Context, limit int, now time.Time) (i
 		if e != nil {
 			return e
 		}
-		rows, e := tx.QueryContext(ctx, `SELECT document FROM narrative_discovery.rules WHERE document->>'Disabled'='false' ORDER BY (id>$1) DESC,id LIMIT $2`, cursor, limit)
+		previous := cursor
+		rows, e := tx.QueryContext(ctx, `SELECT document FROM (
+ (SELECT id,document,0 AS part FROM narrative_discovery.rules
+  WHERE document->>'Disabled'='false' AND id>$1 ORDER BY id LIMIT $2)
+ UNION ALL
+ (SELECT id,document,1 AS part FROM narrative_discovery.rules
+  WHERE document->>'Disabled'='false' AND id<=$1 ORDER BY id LIMIT $2)
+) AS batch ORDER BY part,id LIMIT $2`, cursor, limit)
 		if e != nil {
 			return e
 		}
@@ -142,13 +149,13 @@ func (r Runtime) EvaluateBatch(ctx context.Context, limit int, now time.Time) (i
 			// Pre-migration rules have no denomination. They remain explicitly held
 			// until their owner replaces them with a price-qualified rule.
 			if rule.Price == nil {
-				if _, e = tx.ExecContext(ctx, `UPDATE narrative_discovery.rules SET last_reason='price_context_missing' WHERE id=$1`, rule.ID); e != nil {
+				if _, e = tx.ExecContext(ctx, `UPDATE narrative_discovery.rules SET last_reason='price_context_missing' WHERE id=$1 AND last_reason IS DISTINCT FROM 'price_context_missing'`, rule.ID); e != nil {
 					return e
 				}
 			} else {
 				metric, e := canonicalPrice(ctx, tx, rule.PoolAddress)
 				if errors.Is(e, ErrUnavailable) {
-					if _, e = tx.ExecContext(ctx, `UPDATE narrative_discovery.rules SET last_reason='price_unavailable' WHERE id=$1`, rule.ID); e != nil {
+					if _, e = tx.ExecContext(ctx, `UPDATE narrative_discovery.rules SET last_reason='price_unavailable' WHERE id=$1 AND last_reason IS DISTINCT FROM 'price_unavailable'`, rule.ID); e != nil {
 						return e
 					}
 				} else if e != nil {
@@ -159,6 +166,9 @@ func (r Runtime) EvaluateBatch(ctx context.Context, limit int, now time.Time) (i
 			}
 			cursor = rule.ID
 			count++
+		}
+		if cursor == previous {
+			return nil
 		}
 		_, e = tx.ExecContext(ctx, `UPDATE narrative_discovery.evaluation_cursor SET last_rule_id=$1 WHERE id=true`, cursor)
 		return e

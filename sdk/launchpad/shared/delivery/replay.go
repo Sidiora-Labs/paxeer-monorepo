@@ -329,6 +329,44 @@ func (r *ReplayEngine) Promote(ctx context.Context, expectedRevision int64) erro
 		return nil
 	})
 }
+
+// Detect the versioned interface in the existing watermark read so a rolling
+// upgrade and standalone installations keep using their original grants.
+const replayWatermarkSQL = `SELECT typed_complete_height,
+ COALESCE(has_column_privilege(to_regclass('indexer.indexer_complete_ranges_v1'),'last_height','SELECT'),false)
+ FROM indexer.indexer_ingest_watermarks_v1 WHERE chain_id=125 AND stream_id=$1`
+
+// Only the run beginning at or before the requested start can certify the
+// prefix. In particular a later complete run must not hide an earlier hole.
+const replayRangeSQL = `SELECT COALESCE((
+ SELECT GREATEST($2::bigint-1,LEAST(last_height,$3::bigint))
+ FROM indexer.indexer_complete_ranges_v1
+ WHERE chain_id=125 AND stream_id=$1 AND first_height<=$2
+ ORDER BY first_height DESC LIMIT 1),$2::bigint-1)`
+
+// On older schemas use the ordered primary key to locate the first
+// discontinuity. Include a missing tail even when no row follows it.
+const replayPrefixSQL = `SELECT COALESCE(min(expected) FILTER (WHERE height<>expected)-1, max(height), $2::bigint-1)
+ FROM (
+  SELECT height, $2::bigint + (row_number() OVER (ORDER BY height)-1) AS expected
+  FROM indexer.indexer_block_completeness_v1
+  WHERE chain_id=125 AND stream_id=$1 AND height BETWEEN $2 AND $3
+    AND fetch_complete AND required_decode_complete
+ ) blocks`
+
+func (s *Store) completeThrough(ctx context.Context, stream string, first, last int64, ranges bool) (int64, error) {
+	if last < first {
+		return last, nil
+	}
+	query := replayPrefixSQL
+	if ranges {
+		query = replayRangeSQL
+	}
+	var through int64
+	err := s.pool.QueryRow(ctx, query, stream, first, last).Scan(&through)
+	return through, err
+}
+
 func (r *ReplayEngine) Status(ctx context.Context, lagBudget int64) (ReplayStatus, error) {
 	var s ReplayStatus
 	s.Generation = r.generation
@@ -339,16 +377,35 @@ func (r *ReplayEngine) Status(ctx context.Context, lagBudget int64) (ReplayStatu
 	if err != nil {
 		return s, err
 	}
-	err = r.archive.store.pool.QueryRow(ctx, "SELECT typed_complete_height FROM indexer.indexer_ingest_watermarks_v1 WHERE chain_id=125 AND stream_id=$1", r.archive.stream).Scan(&s.SourceHeight)
-	if err != nil {
-		return s, err
+	// Promotion and restart verify just the frontier. Keep the single-height
+	// contract there, without a capability probe or a range lookup.
+	if lagBudget == 0 {
+		err = r.archive.store.pool.QueryRow(ctx, "SELECT typed_complete_height FROM indexer.indexer_ingest_watermarks_v1 WHERE chain_id=125 AND stream_id=$1", r.archive.stream).Scan(&s.SourceHeight)
+		if err != nil {
+			return s, err
+		}
+		var missing int64
+		err = r.archive.store.pool.QueryRow(ctx, `SELECT count(*) FROM generate_series(GREATEST(0,$2::bigint- $3::bigint),$2::bigint) h LEFT JOIN indexer.indexer_block_completeness_v1 b ON b.chain_id=125 AND b.stream_id=$1 AND b.height=h WHERE b.height IS NULL OR NOT b.fetch_complete OR NOT b.required_decode_complete`, r.archive.stream, s.SourceHeight, lagBudget).Scan(&missing)
+		if err != nil {
+			return s, err
+		}
+		s.Gap = missing != 0
+	} else {
+		var ranges bool
+		err = r.archive.store.pool.QueryRow(ctx, replayWatermarkSQL, r.archive.stream).Scan(&s.SourceHeight, &ranges)
+		if err != nil {
+			return s, err
+		}
+		first := int64(0)
+		if s.SourceHeight > lagBudget {
+			first = s.SourceHeight - lagBudget
+		}
+		through, err := r.archive.store.completeThrough(ctx, r.archive.stream, first, s.SourceHeight, ranges)
+		if err != nil {
+			return s, err
+		}
+		s.Gap = through < s.SourceHeight
 	}
-	var missing int64
-	err = r.archive.store.pool.QueryRow(ctx, `SELECT count(*) FROM generate_series(GREATEST(0,$2::bigint- $3::bigint),$2::bigint) h LEFT JOIN indexer.indexer_block_completeness_v1 b ON b.chain_id=125 AND b.stream_id=$1 AND b.height=h WHERE b.height IS NULL OR NOT b.fetch_complete OR NOT b.required_decode_complete`, r.archive.stream, s.SourceHeight, lagBudget).Scan(&missing)
-	if err != nil {
-		return s, err
-	}
-	s.Gap = missing != 0
 	s.Ready = !s.Gap && (s.Status == valueVerified || s.Status == valueActive) && s.NextHeight-1 >= s.SourceHeight-lagBudget
 	return s, nil
 }
@@ -542,7 +599,8 @@ func (s *Store) ConsumerReplayStatus(ctx context.Context, key ConsumerKey, sourc
 	if err != nil {
 		return out, ErrIntegrity
 	}
-	err = s.pool.QueryRow(ctx, "SELECT typed_complete_height FROM indexer.indexer_ingest_watermarks_v1 WHERE chain_id=125 AND stream_id=$1", sourceStream).Scan(&out.SourceHeight)
+	var ranges bool
+	err = s.pool.QueryRow(ctx, replayWatermarkSQL, sourceStream).Scan(&out.SourceHeight, &ranges)
 	if err != nil {
 		return out, err
 	}
@@ -552,12 +610,11 @@ func (s *Store) ConsumerReplayStatus(ctx context.Context, key ConsumerKey, sourc
 	if out.SourceHeight-height > 10000 {
 		return out, errors.New("delivery: consumer reconciliation range exceeds bounded readiness admission")
 	}
-	var missing int64
-	err = s.pool.QueryRow(ctx, `SELECT count(*) FILTER(WHERE b.height IS NULL),COALESCE(min(h) FILTER(WHERE b.height IS NULL)-1,$3::bigint) FROM generate_series($2::bigint,$3::bigint) h LEFT JOIN indexer.indexer_block_completeness_v1 b ON b.chain_id=125 AND b.stream_id=$1 AND b.height=h AND b.fetch_complete AND b.required_decode_complete`, sourceStream, height, out.SourceHeight).Scan(&missing, &out.ManifestHeight)
+	out.ManifestHeight, err = s.completeThrough(ctx, sourceStream, height, out.SourceHeight, ranges)
 	if err != nil {
 		return out, err
 	}
-	out.Gap = missing > 0
+	out.Gap = out.ManifestHeight < out.SourceHeight
 	out.Ready = !out.Gap && height <= out.SourceHeight && height >= out.SourceHeight-lagBudget
 	return out, nil
 }

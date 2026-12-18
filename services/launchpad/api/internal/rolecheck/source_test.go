@@ -206,6 +206,15 @@ func (s *sourceFile) evaluate(expr ast.Expr, definitions map[string]ast.Expr, bi
 				}
 				args := make([]any, 0, len(e.Args)-1)
 				for _, arg := range e.Args[1:] {
+					// Use the inventory's example startup budgets as integers for %d.
+					switch s.text(arg) {
+					case "startup.budget.statement.Milliseconds()":
+						args = append(args, int64(5000))
+						continue
+					case "startup.budget.lock.Milliseconds()":
+						args = append(args, int64(2000))
+						continue
+					}
 					value, err := evaluate(arg)
 					if err != nil {
 						return "", err
@@ -228,6 +237,10 @@ func (s *sourceFile) sqlExpressions(fn *ast.FuncDecl) map[string]bool {
 			return true
 		}
 		if literal, ok := node.(*ast.BasicLit); ok && literal.Kind == token.STRING {
+			// Startup progress labels describe the next query but are never executed.
+			if call, ok := stack[len(stack)-1].(*ast.CallExpr); ok && s.text(call.Fun) == "startup.mark" && len(call.Args) == 2 && call.Args[1] == literal {
+				return false
+			}
 			value, err := strconv.Unquote(literal.Value)
 			if err == nil && sqlStart.MatchString(value) && !strings.HasPrefix(value, "DELETE /") {
 				var root ast.Node = literal

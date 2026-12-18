@@ -107,7 +107,7 @@ func runStreamRelayQuietPasses(t *testing.T, oldFrames, passes int) (string, []i
 			t.Error(err)
 		}
 	}()
-	document := streamRelayDocument{Routes: []delivery.StreamRoute{{Stream: stream, Subjects: []string{"market.>", "private.portfolio.*"}}}, Epoch: db.Epoch, Region: db.Region, Batch: 50, MaxAttempts: 3, LeaseDuration: time.Minute, PublishTimeout: time.Second, RetryDelay: time.Second, IdleInterval: 100 * time.Millisecond, MaxLag: time.Minute, Concurrency: 1, EventsPerSecond: 500, Burst: 50}
+	document := streamRelayDocument{RetentionEnabled: true, Routes: []delivery.StreamRoute{{Stream: stream, Subjects: []string{"market.>", "private.portfolio.*"}}}, Epoch: db.Epoch, Region: db.Region, Batch: 50, MaxAttempts: 3, LeaseDuration: time.Minute, PublishTimeout: time.Second, RetryDelay: time.Second, IdleInterval: 100 * time.Millisecond, MaxLag: time.Minute, Concurrency: 1, EventsPerSecond: 500, Burst: 50}
 	relay, err := newStreamRelay(ctx, runtimePool, nc, "quiet_relay", document)
 	if err != nil {
 		t.Fatal(err)
@@ -181,7 +181,11 @@ func runStreamRelayQuietPasses(t *testing.T, oldFrames, passes int) (string, []i
 			}
 			removed = append(removed, count)
 			if len(removed) < passes {
-				if _, err = admin.Exec(ctx, "UPDATE api_stream.stream_delivery_offsets SET retention_next_at=clock_timestamp() WHERE retention_epoch=$1", epoch); err != nil {
+				// Advancing the fixture's retention clock does not insert a frame.
+				// Wake the idle relay at commit so it observes the new deadline.
+				if _, err = admin.Exec(ctx, `UPDATE api_stream.stream_delivery_offsets
+SET retention_next_at=clock_timestamp() WHERE retention_epoch=$1
+RETURNING pg_notify('api_stream_delivery', '')`, epoch); err != nil {
 					t.Fatal(err)
 				}
 			}

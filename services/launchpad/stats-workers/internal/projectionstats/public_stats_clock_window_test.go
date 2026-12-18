@@ -354,3 +354,30 @@ func TestPublicStatsClockWindowDatabaseClock(t *testing.T) {
 		t.Fatal(frame, err)
 	}
 }
+
+func TestPublicStatsClockWindowActivityExpiry(t *testing.T) {
+	f, anchor := publicStatsClockBuy(t)
+	// Match the opening mark to the buy so the return stays at zero
+	// when the trade leaves each window.
+	reserves := f.real.ReservesAt[anchor.Height]
+	f.openingState(reserves.VirtualUSDL, reserves.RealUSDL, reserves.TokenReserve, f.real.Transactions[0].BlockNumber, 14)
+	p := f.projector()
+	refresh := func(seconds int64, want int) {
+		t.Helper()
+		now := time.Unix(anchor.timestamp+seconds, 0)
+		result, err := p.RefreshOnce(f.ctx, now)
+		if err != nil || int(result.Appended) != want {
+			t.Fatalf("after %ds: %+v, %v, want %d publications", seconds, result, err, want)
+		}
+	}
+	refresh(120, 1)
+	for _, duration := range []int64{300, 3600, 21600} {
+		refresh(duration, 0)
+		refresh(duration+60, 1)
+		payload := f.frame(f.real.Pool).frame.Payload
+		if payload.WindowEnd != publicTime((anchor.timestamp+duration+60)/60*60) || payload.Buys24h != "1" {
+			t.Fatalf("after %ds: %+v", duration, payload)
+		}
+		refresh(duration+120, 0)
+	}
+}

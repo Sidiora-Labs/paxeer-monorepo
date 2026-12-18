@@ -168,3 +168,55 @@ func TestAuditPayloadValidationAndConfiguration(t *testing.T) {
 		t.Fatal("audit integrity classification is inconsistent")
 	}
 }
+
+// A sequence is allocated before commit. A receipt for a newer ID must
+// neither hide an older transaction nor survive a failed delivery.
+func TestAuditPendingAcrossCommitOrderAndRollback(t *testing.T) {
+	ctx := context.Background()
+	pool, _ := auditCoverageDatabase(t)
+	bridge := AuditBridge{Pool: pool}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	const add = `INSERT INTO security_audit_outbox(request_id,actor_pseudonym,action,result,policy_version,request_digest) VALUES(gen_random_uuid(),repeat('a',64),'sign_in','denied','2',repeat('b',64)) RETURNING id`
+	var first, second int64
+	if err = tx.QueryRow(ctx, add).Scan(&first); err != nil {
+		t.Fatal(err)
+	}
+	if err = pool.QueryRow(ctx, add).Scan(&second); err != nil {
+		t.Fatal(err)
+	}
+	const receive = `INSERT INTO security_audit_delivery_receipts(audit_id,event_id) VALUES($1,$2)`
+	if _, err = pool.Exec(ctx, receive, second, "second"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want int64) {
+		t.Helper()
+		if count, _, err := bridge.Pending(ctx); err != nil || count != want {
+			t.Fatalf("pending %d want %d: %v", count, want, err)
+		}
+	}
+	check(0)
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+	receipt, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer receipt.Rollback(ctx)
+	if _, err = receipt.Exec(ctx, receive, first, "first"); err != nil {
+		t.Fatal(err)
+	}
+	if err = receipt.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+	if _, err = pool.Exec(ctx, receive, first, "first"); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+}

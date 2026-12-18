@@ -348,6 +348,9 @@ func (p *PublicStatsProjector) emittersTx(ctx context.Context, tx pgx.Tx) ([]str
 
 // PublicPoolStats is the frozen IF_POOLSTATS document.
 type PublicPoolStats struct {
+	// Internal only. A short activity count can change without moving the rounded price.
+	lastActivityExpiry int64
+
 	PoolAddress                 string          `json:"poolAddress"`
 	Volume24hRaw                string          `json:"volume24hRaw"`
 	Buys24h                     string          `json:"buys24h"`
@@ -794,20 +797,34 @@ func (p *PublicStatsProjector) holdingsAtAnchorTx(ctx context.Context, tx pgx.Tx
 	if err = tx.QueryRow(ctx, "SELECT count(*) FROM "+p.table(p.holders, "balances")+" WHERE token=$1 AND balance>0", token).Scan(&out.count); err != nil {
 		return nil, err
 	}
+	// Fetch only the addresses needed to reverse post-anchor changes.
+	wallets := make([]string, 0, len(deltas)+2)
+	wallets = append(wallets, pool, creator)
+	for wallet := range deltas {
+		wallets = append(wallets, wallet)
+	}
+	balances, err := tx.Query(ctx, "SELECT address,balance::text FROM "+p.table(p.holders, "balances")+" WHERE token=$1 AND address=ANY($2::text[])", token, wallets)
+	if err != nil {
+		return nil, err
+	}
+	byAddress, err := pgx.CollectRows(balances, pgx.RowToStructByPos[struct{ Address, Balance string }])
+	if err != nil {
+		return nil, err
+	}
+	currentBalances := make(map[string]string, len(byAddress))
+	for _, b := range byAddress {
+		currentBalances[b.Address] = b.Balance
+	}
 	current := func(wallet string) (*big.Int, error) {
-		var raw string
-		err := tx.QueryRow(ctx, "SELECT balance::text FROM "+p.table(p.holders, "balances")+" WHERE token=$1 AND address=$2", token, wallet).Scan(&raw)
-		if errors.Is(err, pgx.ErrNoRows) {
+		raw, ok := currentBalances[wallet]
+		if !ok {
 			return new(big.Int), nil
 		}
-		if err != nil {
-			return nil, err
-		}
-		value, err := Uint(raw)
-		if err != nil {
+		v, e := Uint(raw)
+		if e != nil {
 			return nil, ErrIntegrity
 		}
-		return value, nil
+		return v, nil
 	}
 	// Balances at the anchor of every wallet a post-anchor transfer touched.
 	historical := map[string]*big.Int{}
@@ -985,7 +1002,12 @@ func (p *PublicStatsProjector) poolStatsTx(ctx context.Context, tx pgx.Tx, ancho
 	start := end - publicStatsWindowSeconds
 	doc := PublicPoolStats{PoolAddress: pool, WindowStart: publicTime(start), WindowEnd: publicTime(end), SourceUpperPosition: anchor.Position, SupplyValuationQuality: valueUnavailable}
 	schema := p.reads.repository.schema
-	err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(SUM(t.volume),0)::text,COUNT(*) FILTER(WHERE t.side='buy')::text,COUNT(*) FILTER(WHERE t.side='sell')::text,COUNT(DISTINCT t.actor)::text,COUNT(*)::text FROM %[1]s.trade_facts t JOIN %[1]s.accounting_market_commits c ON c.projection_version=t.projection_version AND c.pool=t.pool AND c.fill->'position'->>'transactionHash'=t.payload->'position'->>'transactionHash' AND (c.fill->'position'->>'logIndex')::numeric=t.log_index WHERE t.projection_version=$1 AND t.pool=$2 AND (t.height,t.transaction_index,t.log_index)<=($3::numeric,$4::numeric,$5::numeric) AND t.block_timestamp>=$6 AND t.block_timestamp<$7`, schema), p.reads.config.ProjectionVersion, pool, anchor.Height, anchor.TransactionIndex, anchor.LogIndex, start, end).Scan(&doc.Volume24hRaw, &doc.Buys24h, &doc.Sells24h, &doc.UniqueTraders24h, &doc.TxCount24h)
+	err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(SUM(t.volume),0)::text,COUNT(*) FILTER(WHERE t.side='buy')::text,COUNT(*) FILTER(WHERE t.side='sell')::text,COUNT(DISTINCT t.actor)::text,COUNT(*)::text,
+ GREATEST(0,
+   MAX(t.block_timestamp) FILTER (WHERE t.block_timestamp < $7 - $8::bigint) + $8,
+   MAX(t.block_timestamp) FILTER (WHERE t.block_timestamp < $7 - $9::bigint) + $9,
+   MAX(t.block_timestamp) FILTER (WHERE t.block_timestamp < $7 - $10::bigint) + $10)
+ FROM %[1]s.trade_facts t JOIN %[1]s.accounting_market_commits c ON c.projection_version=t.projection_version AND c.pool=t.pool AND c.fill->'position'->>'transactionHash'=t.payload->'position'->>'transactionHash' AND (c.fill->'position'->>'logIndex')::numeric=t.log_index WHERE t.projection_version=$1 AND t.pool=$2 AND (t.height,t.transaction_index,t.log_index)<=($3::numeric,$4::numeric,$5::numeric) AND t.block_timestamp>=$6 AND t.block_timestamp<$7`, schema), p.reads.config.ProjectionVersion, pool, anchor.Height, anchor.TransactionIndex, anchor.LogIndex, start, end, publicChangeWindows[0], publicChangeWindows[1], publicChangeWindows[2]).Scan(&doc.Volume24hRaw, &doc.Buys24h, &doc.Sells24h, &doc.UniqueTraders24h, &doc.TxCount24h, &doc.lastActivityExpiry)
 	if err != nil {
 		return doc, nil, err
 	}
@@ -1175,7 +1197,14 @@ func (p *PublicStatsProjector) appendTx(ctx context.Context, tx pgx.Tx, anchor p
 		if err != nil {
 			return false, err
 		}
-		if bytes.Equal(was, next) {
+		// Activity uses [end-duration, end). At equality a fill still counts.
+		// Publish once when the lower bound passes it, even if the stats
+		// payload is unchanged, so /activity moves to the new window.
+		previousEnd, err := time.Parse(time.RFC3339Nano, previous.Payload.WindowEnd)
+		if err != nil {
+			return false, ErrIntegrity
+		}
+		if bytes.Equal(was, next) && doc.lastActivityExpiry < previousEnd.Unix() {
 			return false, nil
 		}
 		revision.Add(previousRevision, big.NewInt(1))

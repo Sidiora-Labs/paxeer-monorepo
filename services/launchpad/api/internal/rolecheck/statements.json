@@ -290,10 +290,33 @@
     "ctes": []
   },
   {
-    "id": "production/migrations.CheckReadiness.1",
+    "id": "production/migrations.checkSchema.1",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
-    "line": 459,
+    "function": "checkSchema",
+    "line": 461,
+    "expression": "fmt.Sprintf(\"SET LOCAL statement_timeout = %d; SET LOCAL lock_timeout = %d\", startup.budget.statement.Milliseconds(), startup.budget.lock.Milliseconds())",
+    "sql": "SET LOCAL statement_timeout = 5000; SET LOCAL lock_timeout = 2000",
+    "bindings": {},
+    "roles": [
+      "api_runtime",
+      "api_rest_runtime",
+      "api_sockets_runtime"
+    ],
+    "package": "sdk/launchpad/shared/db/production",
+    "kinds": [
+      "SET"
+    ],
+    "tables": [],
+    "sequences": [],
+    "functions": [],
+    "columns": [],
+    "ctes": []
+  },
+  {
+    "id": "production/migrations.checkSchema.2",
+    "file": "sdk/launchpad/shared/db/production/migrations.go",
+    "function": "checkSchema",
+    "line": 478,
     "expression": "\"SET LOCAL search_path TO public\"",
     "sql": "SET LOCAL search_path TO public",
     "bindings": {},
@@ -313,10 +336,10 @@
     "ctes": []
   },
   {
-    "id": "production/migrations.CheckReadiness.2",
+    "id": "production/migrations.checkSchema.3",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
-    "line": 464,
+    "function": "checkSchema",
+    "line": 484,
     "expression": "`SELECT current_user,r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolbypassrls OR EXISTS(SELECT 1 FROM pg_class c WHERE c.relowner=r.oid AND c.relnamespace NOT IN (SELECT oid FROM pg_namespace WHERE nspname LIKE 'pg_%')) OR EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname NOT LIKE 'pg_%' AND (pg_has_role(current_user,n.nspowner,'MEMBER') OR has_schema_privilege(current_user,n.oid,'CREATE'))) FROM pg_roles r WHERE r.rolname=current_user`",
     "sql": "SELECT current_user,r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolbypassrls OR EXISTS(SELECT 1 FROM pg_class c WHERE c.relowner=r.oid AND c.relnamespace NOT IN (SELECT oid FROM pg_namespace WHERE nspname LIKE 'pg_%')) OR EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname NOT LIKE 'pg_%' AND (pg_has_role(current_user,n.nspowner,'MEMBER') OR has_schema_privilege(current_user,n.oid,'CREATE'))) FROM pg_roles r WHERE r.rolname=current_user",
     "bindings": {},
@@ -357,10 +380,10 @@
     "ctes": []
   },
   {
-    "id": "production/migrations.CheckReadiness.3",
+    "id": "production/migrations.checkSchema.4",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
-    "line": 474,
+    "function": "checkSchema",
+    "line": 495,
     "expression": "\"SELECT registry_digest,interface_digest,reader_min_version,migrations FROM migration_control.readiness($1)\"",
     "sql": "SELECT registry_digest,interface_digest,reader_min_version,migrations FROM migration_control.readiness($1)",
     "bindings": {},
@@ -387,10 +410,10 @@
     "ctes": []
   },
   {
-    "id": "production/migrations.CheckReadiness.4",
+    "id": "production/migrations.checkSchema.5",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
-    "line": 498,
+    "function": "checkSchema",
+    "line": 520,
     "expression": "\"SELECT has_schema_privilege(current_user,$1,'CREATE') OR EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname=$1 AND pg_has_role(current_user,n.nspowner,'MEMBER'))\"",
     "sql": "SELECT has_schema_privilege(current_user,$1,'CREATE') OR EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname=$1 AND pg_has_role(current_user,n.nspowner,'MEMBER'))",
     "bindings": {},
@@ -418,10 +441,10 @@
     "ctes": []
   },
   {
-    "id": "production/migrations.CheckReadiness.5",
+    "id": "production/migrations.checkSchema.6",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
-    "line": 514,
+    "function": "checkSchema",
+    "line": 538,
     "expression": "\"SELECT epoch,region FROM recovery.current_epoch()\"",
     "sql": "SELECT epoch,region FROM recovery.current_epoch()",
     "bindings": {},
@@ -449,7 +472,7 @@
     "id": "production/migrations.checkPrivilege.1",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
     "function": "checkPrivilege",
-    "line": 541,
+    "line": 568,
     "expression": "\"SELECT has_function_privilege($1,$2,$3)\"",
     "sql": "SELECT has_function_privilege($1,$2,$3)",
     "bindings": {},
@@ -474,7 +497,7 @@
     "id": "production/migrations.checkPrivilege.2",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
     "function": "checkPrivilege",
-    "line": 543,
+    "line": 570,
     "expression": "\"SELECT has_sequence_privilege($1,$2,$3)\"",
     "sql": "SELECT has_sequence_privilege($1,$2,$3)",
     "bindings": {},
@@ -499,7 +522,7 @@
     "id": "production/migrations.checkPrivilege.3",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
     "function": "checkPrivilege",
-    "line": 549,
+    "line": 576,
     "expression": "\"SELECT has_column_privilege($1,$2,$3,$4)\"",
     "sql": "SELECT has_column_privilege($1,$2,$3,$4)",
     "bindings": {},
@@ -524,7 +547,7 @@
     "id": "production/migrations.checkPrivilege.4",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
     "function": "checkPrivilege",
-    "line": 555,
+    "line": 582,
     "expression": "\"SELECT has_table_privilege($1,$2,$3)\"",
     "sql": "SELECT has_table_privilege($1,$2,$3)",
     "bindings": {},
@@ -549,7 +572,7 @@
     "id": "production/migrations.checkUnexpectedPrivileges.1",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
     "function": "checkUnexpectedPrivileges",
-    "line": 824,
+    "line": 851,
     "expression": "`SELECT n.nspname,c.relname,p.privilege,has_table_privilege($1,c.oid,p.privilege),has_table_privilege($1,c.oid,p.privilege||' WITH GRANT OPTION') FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('DELETE'),('TRUNCATE'),('REFERENCES'),('TRIGGER')) p(privilege) WHERE n.nspname=ANY($2) AND c.relkind IN ('r','p','v')`",
     "sql": "SELECT n.nspname,c.relname,p.privilege,has_table_privilege($1,c.oid,p.privilege),has_table_privilege($1,c.oid,p.privilege||' WITH GRANT OPTION') FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('DELETE'),('TRUNCATE'),('REFERENCES'),('TRIGGER')) p(privilege) WHERE n.nspname=ANY($2) AND c.relkind IN ('r','p','v')",
     "bindings": {},
@@ -585,7 +608,7 @@
     "id": "production/migrations.checkUnexpectedPrivileges.2",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
     "function": "checkUnexpectedPrivileges",
-    "line": 844,
+    "line": 871,
     "expression": "`SELECT n.nspname,c.relname,a.attname,p.privilege,has_column_privilege($1,c.oid,a.attnum,p.privilege),has_column_privilege($1,c.oid,a.attnum,p.privilege||' WITH GRANT OPTION') FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) p(privilege) WHERE n.nspname=ANY($2) AND c.relkind IN ('r','p','v') AND a.attnum>0 AND NOT a.attisdropped`",
     "sql": "SELECT n.nspname,c.relname,a.attname,p.privilege,has_column_privilege($1,c.oid,a.attnum,p.privilege),has_column_privilege($1,c.oid,a.attnum,p.privilege||' WITH GRANT OPTION') FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) p(privilege) WHERE n.nspname=ANY($2) AND c.relkind IN ('r','p','v') AND a.attnum>0 AND NOT a.attisdropped",
     "bindings": {},
@@ -626,7 +649,7 @@
     "id": "production/migrations.checkUnexpectedPrivileges.3",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
     "function": "checkUnexpectedPrivileges",
-    "line": 865,
+    "line": 892,
     "expression": "`SELECT n.nspname,p.proname,oidvectortypes(p.proargtypes),has_function_privilege($1,p.oid,'EXECUTE'),has_function_privilege($1,p.oid,'EXECUTE WITH GRANT OPTION') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=ANY($2)`",
     "sql": "SELECT n.nspname,p.proname,oidvectortypes(p.proargtypes),has_function_privilege($1,p.oid,'EXECUTE'),has_function_privilege($1,p.oid,'EXECUTE WITH GRANT OPTION') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=ANY($2)",
     "bindings": {},
@@ -662,7 +685,7 @@
     "id": "production/migrations.checkUnexpectedPrivileges.4",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
     "function": "checkUnexpectedPrivileges",
-    "line": 885,
+    "line": 912,
     "expression": "`SELECT n.nspname,c.relname,p.privilege,has_sequence_privilege($1,c.oid,p.privilege),has_sequence_privilege($1,c.oid,p.privilege||' WITH GRANT OPTION') FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN (VALUES ('USAGE'),('SELECT'),('UPDATE')) p(privilege) WHERE n.nspname=ANY($2) AND c.relkind='S'`",
     "sql": "SELECT n.nspname,c.relname,p.privilege,has_sequence_privilege($1,c.oid,p.privilege),has_sequence_privilege($1,c.oid,p.privilege||' WITH GRANT OPTION') FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN (VALUES ('USAGE'),('SELECT'),('UPDATE')) p(privilege) WHERE n.nspname=ANY($2) AND c.relkind='S'",
     "bindings": {},
@@ -1088,7 +1111,7 @@
     "id": "queue/queue.EpochGuard.Assert.1",
     "file": "sdk/launchpad/shared/queue/queue.go",
     "function": "EpochGuard.Assert",
-    "line": 105,
+    "line": 135,
     "expression": "\"SELECT \"+g.schema+\".assert_epoch($1,$2)\"",
     "sql": "SELECT \"recovery\".assert_epoch($1,$2)",
     "bindings": {},
@@ -1111,7 +1134,7 @@
     "id": "app/authority.networkAuthority.head.1",
     "file": "services/launchpad/api/internal/app/authority.go",
     "function": "networkAuthority.head",
-    "line": 293,
+    "line": 300,
     "expression": "\"SELECT height::text,block_hash,integrity FROM \"+pgx.Identifier{a.config.SourceSchema, \"indexer_committed_heads_v2\"}.Sanitize()+\" AS heads WHERE chain_id=125 ORDER BY heads.height DESC LIMIT 1\"",
     "sql": "SELECT height::text,block_hash,integrity FROM \"indexer\".\"indexer_committed_heads_v2\" AS heads WHERE chain_id=125 ORDER BY heads.height DESC LIMIT 1",
     "bindings": {},
@@ -1139,7 +1162,7 @@
     "id": "app/authority.networkAuthority.acceptsHead.1",
     "file": "services/launchpad/api/internal/app/authority.go",
     "function": "networkAuthority.acceptsHead",
-    "line": 348,
+    "line": 355,
     "expression": "\"SELECT EXISTS(SELECT 1 FROM \"+pgx.Identifier{a.config.SourceSchema, \"indexer_committed_heads_v2\"}.Sanitize()+\" AS heads WHERE heads.chain_id=125 AND heads.height=$1 AND lower(heads.block_hash)=lower($2) AND heads.integrity='healthy')\"",
     "sql": "SELECT EXISTS(SELECT 1 FROM \"indexer\".\"indexer_committed_heads_v2\" AS heads WHERE heads.chain_id=125 AND heads.height=$1 AND lower(heads.block_hash)=lower($2) AND heads.integrity='healthy')",
     "bindings": {},
@@ -1162,6 +1185,33 @@
       "chain_id",
       "height",
       "integrity"
+    ],
+    "ctes": []
+  },
+  {
+    "id": "app/stream_wakeup.streamRelay.listen.1",
+    "file": "services/launchpad/api/internal/app/stream_wakeup.go",
+    "function": "streamRelay.listen",
+    "line": 20,
+    "expression": "`SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='api_stream.stream_delivery_outbox'::regclass AND tgname='stream_delivery_wakeup' AND tgenabled IN ('O','A'))`",
+    "sql": "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='api_stream.stream_delivery_outbox'::regclass AND tgname='stream_delivery_wakeup' AND tgenabled IN ('O','A'))",
+    "bindings": {},
+    "roles": [
+      "api_rest_runtime"
+    ],
+    "package": "services/launchpad/api/internal/app",
+    "kinds": [
+      "SELECT"
+    ],
+    "tables": [
+      "pg_catalog.pg_trigger"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "tgenabled",
+      "tgname",
+      "tgrelid"
     ],
     "ctes": []
   },
@@ -1552,7 +1602,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.vector.1.candles",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.vector",
-    "line": 163,
+    "line": 169,
     "expression": "`SELECT o.checkpoint_digest,c.sequence,c.position FROM `+q+`.delivery_partition_offsets_v1 o JOIN `+q+`.delivery_partition_commits_v1 c USING(consumer_id,projection_generation,partition_kind,partition_key) WHERE o.consumer_id=$1 AND o.projection_generation=$2 AND o.partition_kind='market' AND o.partition_key=$3 AND c.sequence=COALESCE($4::bigint,o.next_sequence-1) AND c.sequence<o.next_sequence AND ($4::bigint IS NOT NULL OR c.effect_identity=o.previous_effect_identity)`",
     "sql": "SELECT o.checkpoint_digest,c.sequence,c.position FROM \"candles\".delivery_partition_offsets_v1 o JOIN \"candles\".delivery_partition_commits_v1 c USING(consumer_id,projection_generation,partition_kind,partition_key) WHERE o.consumer_id=$1 AND o.projection_generation=$2 AND o.partition_kind='market' AND o.partition_key=$3 AND c.sequence=COALESCE($4::bigint,o.next_sequence-1) AND c.sequence<o.next_sequence AND ($4::bigint IS NOT NULL OR c.effect_identity=o.previous_effect_identity)",
     "bindings": {
@@ -1593,7 +1643,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.head.1.candles",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.head",
-    "line": 192,
+    "line": 198,
     "expression": "`SELECT o.checkpoint_digest,o.next_sequence,c.sequence,c.position,EXISTS(SELECT 1 FROM `+q+`.delivery_ordered_quarantine_v1 WHERE consumer_id=$1 AND projection_generation=$2 AND $3=ANY(affected_pools)) FROM (SELECT 1) seed LEFT JOIN `+q+`.delivery_partition_offsets_v1 o ON o.consumer_id=$1 AND o.projection_generation=$2 AND o.partition_kind='market' AND o.partition_key=$4 LEFT JOIN `+q+`.delivery_partition_commits_v1 c ON c.consumer_id=o.consumer_id AND c.projection_generation=o.projection_generation AND c.partition_kind=o.partition_kind AND c.partition_key=o.partition_key AND c.sequence=o.next_sequence-1 AND c.effect_identity=o.previous_effect_identity`",
     "sql": "SELECT o.checkpoint_digest,o.next_sequence,c.sequence,c.position,EXISTS(SELECT 1 FROM \"candles\".delivery_ordered_quarantine_v1 WHERE consumer_id=$1 AND projection_generation=$2 AND $3=ANY(affected_pools)) FROM (SELECT 1) seed LEFT JOIN \"candles\".delivery_partition_offsets_v1 o ON o.consumer_id=$1 AND o.projection_generation=$2 AND o.partition_kind='market' AND o.partition_key=$4 LEFT JOIN \"candles\".delivery_partition_commits_v1 c ON c.consumer_id=o.consumer_id AND c.projection_generation=o.projection_generation AND c.partition_kind=o.partition_kind AND c.partition_key=o.partition_key AND c.sequence=o.next_sequence-1 AND c.effect_identity=o.previous_effect_identity",
     "bindings": {
@@ -1638,7 +1688,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.vector.1.stats",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.vector",
-    "line": 163,
+    "line": 169,
     "expression": "`SELECT o.checkpoint_digest,c.sequence,c.position FROM `+q+`.delivery_partition_offsets_v1 o JOIN `+q+`.delivery_partition_commits_v1 c USING(consumer_id,projection_generation,partition_kind,partition_key) WHERE o.consumer_id=$1 AND o.projection_generation=$2 AND o.partition_kind='market' AND o.partition_key=$3 AND c.sequence=COALESCE($4::bigint,o.next_sequence-1) AND c.sequence<o.next_sequence AND ($4::bigint IS NOT NULL OR c.effect_identity=o.previous_effect_identity)`",
     "sql": "SELECT o.checkpoint_digest,c.sequence,c.position FROM \"stats\".delivery_partition_offsets_v1 o JOIN \"stats\".delivery_partition_commits_v1 c USING(consumer_id,projection_generation,partition_kind,partition_key) WHERE o.consumer_id=$1 AND o.projection_generation=$2 AND o.partition_kind='market' AND o.partition_key=$3 AND c.sequence=COALESCE($4::bigint,o.next_sequence-1) AND c.sequence<o.next_sequence AND ($4::bigint IS NOT NULL OR c.effect_identity=o.previous_effect_identity)",
     "bindings": {
@@ -1679,7 +1729,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.head.1.stats",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.head",
-    "line": 192,
+    "line": 198,
     "expression": "`SELECT o.checkpoint_digest,o.next_sequence,c.sequence,c.position,EXISTS(SELECT 1 FROM `+q+`.delivery_ordered_quarantine_v1 WHERE consumer_id=$1 AND projection_generation=$2 AND $3=ANY(affected_pools)) FROM (SELECT 1) seed LEFT JOIN `+q+`.delivery_partition_offsets_v1 o ON o.consumer_id=$1 AND o.projection_generation=$2 AND o.partition_kind='market' AND o.partition_key=$4 LEFT JOIN `+q+`.delivery_partition_commits_v1 c ON c.consumer_id=o.consumer_id AND c.projection_generation=o.projection_generation AND c.partition_kind=o.partition_kind AND c.partition_key=o.partition_key AND c.sequence=o.next_sequence-1 AND c.effect_identity=o.previous_effect_identity`",
     "sql": "SELECT o.checkpoint_digest,o.next_sequence,c.sequence,c.position,EXISTS(SELECT 1 FROM \"stats\".delivery_ordered_quarantine_v1 WHERE consumer_id=$1 AND projection_generation=$2 AND $3=ANY(affected_pools)) FROM (SELECT 1) seed LEFT JOIN \"stats\".delivery_partition_offsets_v1 o ON o.consumer_id=$1 AND o.projection_generation=$2 AND o.partition_kind='market' AND o.partition_key=$4 LEFT JOIN \"stats\".delivery_partition_commits_v1 c ON c.consumer_id=o.consumer_id AND c.projection_generation=o.projection_generation AND c.partition_kind=o.partition_kind AND c.partition_key=o.partition_key AND c.sequence=o.next_sequence-1 AND c.effect_identity=o.previous_effect_identity",
     "bindings": {
@@ -1724,7 +1774,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.vector.2.candles",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.vector",
-    "line": 177,
+    "line": 183,
     "expression": "`SELECT EXISTS(SELECT 1 FROM `+q+`.delivery_ordered_quarantine_v1 WHERE consumer_id=$1 AND projection_generation=$2 AND $3=ANY(affected_pools))`",
     "sql": "SELECT EXISTS(SELECT 1 FROM \"candles\".delivery_ordered_quarantine_v1 WHERE consumer_id=$1 AND projection_generation=$2 AND $3=ANY(affected_pools))",
     "bindings": {
@@ -1753,7 +1803,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.vector.2.stats",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.vector",
-    "line": 177,
+    "line": 183,
     "expression": "`SELECT EXISTS(SELECT 1 FROM `+q+`.delivery_ordered_quarantine_v1 WHERE consumer_id=$1 AND projection_generation=$2 AND $3=ANY(affected_pools))`",
     "sql": "SELECT EXISTS(SELECT 1 FROM \"stats\".delivery_ordered_quarantine_v1 WHERE consumer_id=$1 AND projection_generation=$2 AND $3=ANY(affected_pools))",
     "bindings": {
@@ -1782,7 +1832,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.untradedPage.2",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.untradedPage",
-    "line": 226,
+    "line": 232,
     "expression": "`SELECT transaction_timestamp()`",
     "sql": "SELECT transaction_timestamp()",
     "bindings": {},
@@ -1805,7 +1855,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.snapshot.1",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.snapshot",
-    "line": 274,
+    "line": 298,
     "expression": "`SELECT frozen FROM `+pgx.Identifier{s.config.ChartsSchema}.Sanitize()+`.chart_pool_fences_v1 WHERE chain_id='125' AND pool=$1`",
     "sql": "SELECT frozen FROM \"candles\".chart_pool_fences_v1 WHERE chain_id='125' AND pool=$1",
     "bindings": {},
@@ -1832,7 +1882,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.snapshot.2",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.snapshot",
-    "line": 281,
+    "line": 305,
     "expression": "`SELECT frozen FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_pool_fences_v1 WHERE pool=$1`",
     "sql": "SELECT frozen FROM \"stats\".accounting_pool_fences_v1 WHERE pool=$1",
     "bindings": {},
@@ -1858,7 +1908,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.snapshot.3",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.snapshot",
-    "line": 305,
+    "line": 332,
     "expression": "`SELECT transaction_timestamp()`",
     "sql": "SELECT transaction_timestamp()",
     "bindings": {},
@@ -1881,7 +1931,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.sourceFills.1",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.sourceFills",
-    "line": 361,
+    "line": 394,
     "expression": "`SELECT source_fill_id,source_fact_digest,fill FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND source_fill_id=ANY($3) AND sequence<=$4 LIMIT $5`",
     "sql": "SELECT source_fill_id,source_fact_digest,fill FROM \"stats\".accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND source_fill_id=ANY($3) AND sequence<=$4 LIMIT $5",
     "bindings": {},
@@ -1911,7 +1961,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.Candles.1",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.Candles",
-    "line": 472,
+    "line": 510,
     "expression": "\"SET LOCAL statement_timeout = '150ms'\"",
     "sql": "SET LOCAL statement_timeout = '150ms'",
     "bindings": {},
@@ -1932,7 +1982,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.Candles.2",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.Candles",
-    "line": 486,
+    "line": 527,
     "expression": "`SELECT start,snapshot FROM `+pgx.Identifier{s.config.ChartsSchema}.Sanitize()+`.chart_exact_v1 WHERE chain_id='125' AND pool=$1 AND interval=$2 AND start>=$3 AND start<$4 ORDER BY start ASC LIMIT $5`",
     "sql": "SELECT start,snapshot FROM \"candles\".chart_exact_v1 WHERE chain_id='125' AND pool=$1 AND interval=$2 AND start>=$3 AND start<$4 ORDER BY start ASC LIMIT $5",
     "bindings": {},
@@ -1961,7 +2011,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.Trades.1",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.Trades",
-    "line": 569,
+    "line": 625,
     "expression": "\"SET LOCAL statement_timeout = '150ms'\"",
     "sql": "SET LOCAL statement_timeout = '150ms'",
     "bindings": {},
@@ -1982,7 +2032,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.Trades.2",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.Trades",
-    "line": 590,
+    "line": 650,
     "expression": "`SELECT fill,source_fact_digest,sequence FROM `+pgx.Identifier{s.config.StatsSchema}.Sanitize()+`.accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND sequence<=$3 AND ($4::bigint IS NULL OR sequence<$4) AND ($5='' OR fill->>'side'=$5) ORDER BY sequence DESC LIMIT $6`",
     "sql": "SELECT fill,source_fact_digest,sequence FROM \"stats\".accounting_market_commits_v1 WHERE pool=$1 AND projection_version=$2 AND sequence<=$3 AND ($4::bigint IS NULL OR sequence<$4) AND ($5='' OR fill->>'side'=$5) ORDER BY sequence DESC LIMIT $6",
     "bindings": {},
@@ -2011,7 +2061,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.PublicProjections.1",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.PublicProjections",
-    "line": 697,
+    "line": 773,
     "expression": "\"SET LOCAL statement_timeout = '150ms'\"",
     "sql": "SET LOCAL statement_timeout = '150ms'",
     "bindings": {},
@@ -2032,7 +2082,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.PublicProjections.2",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.PublicProjections",
-    "line": 700,
+    "line": 776,
     "expression": "\"SELECT topic,sequence::text,frame FROM \"+pgx.Identifier{s.config.StreamSchema, literalStreamProjection}.Sanitize()+\" WHERE topic=ANY($1) ORDER BY topic\"",
     "sql": "SELECT topic,sequence::text,frame FROM \"api_stream\".\"stream_projection\" WHERE topic=ANY($1) ORDER BY topic",
     "bindings": {},
@@ -2059,7 +2109,7 @@
     "id": "store/accounting_readmodel.AccountingReadModel.TopicSnapshotAt.1",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.TopicSnapshotAt",
-    "line": 765,
+    "line": 841,
     "expression": "\"SET LOCAL statement_timeout = '150ms'\"",
     "sql": "SET LOCAL statement_timeout = '150ms'",
     "bindings": {},
@@ -2080,9 +2130,9 @@
     "id": "store/accounting_readmodel.AccountingReadModel.TopicSnapshotAt.2",
     "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
     "function": "AccountingReadModel.TopicSnapshotAt",
-    "line": 791,
-    "expression": "\"SELECT frame FROM \"+pgx.Identifier{s.config.StreamSchema, \"stream_delivery_outbox\"}.Sanitize()+\" WHERE partition_id=$1 AND sequence=$2\"",
-    "sql": "SELECT frame FROM \"api_stream\".\"stream_delivery_outbox\" WHERE partition_id=$1 AND sequence=$2",
+    "line": 869,
+    "expression": "`SELECT o.frame,transaction_timestamp()\nFROM unnest($1::bigint[],$2::bigint[]) WITH ORDINALITY AS requested(partition_id,sequence,ord)\nLEFT JOIN `+pgx.Identifier{s.config.StreamSchema, \"stream_delivery_outbox\"}.Sanitize()+` o USING(partition_id,sequence)\nORDER BY requested.ord`",
+    "sql": "SELECT o.frame,transaction_timestamp()\nFROM unnest($1::bigint[],$2::bigint[]) WITH ORDINALITY AS requested(partition_id,sequence,ord)\nLEFT JOIN \"api_stream\".\"stream_delivery_outbox\" o USING(partition_id,sequence)\nORDER BY requested.ord",
     "bindings": {},
     "roles": [
       "api_rest_runtime"
@@ -2095,35 +2145,16 @@
       "api_stream.stream_delivery_outbox"
     ],
     "sequences": [],
-    "functions": [],
+    "functions": [
+      "transaction_timestamp",
+      "unnest"
+    ],
     "columns": [
       "frame",
+      "ord",
       "partition_id",
       "sequence"
     ],
-    "ctes": []
-  },
-  {
-    "id": "store/accounting_readmodel.AccountingReadModel.TopicSnapshotAt.3",
-    "file": "services/launchpad/api/internal/store/accounting_readmodel.go",
-    "function": "AccountingReadModel.TopicSnapshotAt",
-    "line": 801,
-    "expression": "\"SELECT transaction_timestamp()\"",
-    "sql": "SELECT transaction_timestamp()",
-    "bindings": {},
-    "roles": [
-      "api_rest_runtime"
-    ],
-    "package": "services/launchpad/api/internal/store",
-    "kinds": [
-      "SELECT"
-    ],
-    "tables": [],
-    "sequences": [],
-    "functions": [
-      "transaction_timestamp"
-    ],
-    "columns": [],
     "ctes": []
   },
   {
@@ -2541,9 +2572,9 @@
     "id": "store/leaderboard_readmodel.AccountingReadModel.Leaderboard.4",
     "file": "services/launchpad/api/internal/store/leaderboard_readmodel.go",
     "function": "AccountingReadModel.Leaderboard",
-    "line": 133,
-    "expression": "`SELECT wallet, sum(usdl)::text, '0', bool_and(complete) FROM (SELECT COALESCE(fill->'attribution'->>'trader', fill->'attribution'->>'transactionSender') AS wallet, (fill->>'usdlAmountRaw')::numeric AS usdl, fill->'attribution'->>'quality' <> 'unavailable' AS complete FROM `+commits+` WHERE projection_version=$1 AND (fill->>'blockTimestampSeconds')::bigint > $2 AND (fill->>'blockTimestampSeconds')::bigint <= $3) f GROUP BY wallet`",
-    "sql": "SELECT wallet, sum(usdl)::text, '0', bool_and(complete) FROM (SELECT COALESCE(fill->'attribution'->>'trader', fill->'attribution'->>'transactionSender') AS wallet, (fill->>'usdlAmountRaw')::numeric AS usdl, fill->'attribution'->>'quality' <> 'unavailable' AS complete FROM \"stats\".accounting_market_commits_v1 WHERE projection_version=$1 AND (fill->>'blockTimestampSeconds')::bigint > $2 AND (fill->>'blockTimestampSeconds')::bigint <= $3) f GROUP BY wallet",
+    "line": 138,
+    "expression": "`SELECT wallet, sum(usdl)::text, '0', bool_and(complete) FROM (SELECT COALESCE(fill->'attribution'->>'trader', fill->'attribution'->>'transactionSender') AS wallet, (fill->>'usdlAmountRaw')::numeric AS usdl, fill->'attribution'->>'quality' <> 'unavailable' AS complete FROM `+commits+` WHERE projection_version=$1 AND NOT (pool=ANY($4::text[])) AND (fill->>'blockTimestampSeconds')::bigint > $2 AND (fill->>'blockTimestampSeconds')::bigint <= $3) f GROUP BY wallet`",
+    "sql": "SELECT wallet, sum(usdl)::text, '0', bool_and(complete) FROM (SELECT COALESCE(fill->'attribution'->>'trader', fill->'attribution'->>'transactionSender') AS wallet, (fill->>'usdlAmountRaw')::numeric AS usdl, fill->'attribution'->>'quality' <> 'unavailable' AS complete FROM \"stats\".accounting_market_commits_v1 WHERE projection_version=$1 AND NOT (pool=ANY($4::text[])) AND (fill->>'blockTimestampSeconds')::bigint > $2 AND (fill->>'blockTimestampSeconds')::bigint <= $3) f GROUP BY wallet",
     "bindings": {},
     "roles": [
       "api_rest_runtime"
@@ -2573,9 +2604,9 @@
     "id": "store/leaderboard_readmodel.AccountingReadModel.Leaderboard.5",
     "file": "services/launchpad/api/internal/store/leaderboard_readmodel.go",
     "function": "AccountingReadModel.Leaderboard",
-    "line": 135,
-    "expression": "`SELECT c.creator, sum(CASE WHEN f.fill->>'side'='buy' THEN (f.fill->>'feeRaw')::numeric ELSE 0 END)::text, '0', bool_and(f.fill->'execution'->>'quality' <> 'unavailable' AND (f.fill->>'side'='buy' OR (f.fill->>'feeRaw')::numeric = 0)) FROM `+commits+` f JOIN indexer.indexer_canonical_creations_v1 c ON c.pool=f.pool WHERE f.projection_version=$1 AND (f.fill->>'blockTimestampSeconds')::bigint > $2 AND (f.fill->>'blockTimestampSeconds')::bigint <= $3 GROUP BY c.creator`",
-    "sql": "SELECT c.creator, sum(CASE WHEN f.fill->>'side'='buy' THEN (f.fill->>'feeRaw')::numeric ELSE 0 END)::text, '0', bool_and(f.fill->'execution'->>'quality' <> 'unavailable' AND (f.fill->>'side'='buy' OR (f.fill->>'feeRaw')::numeric = 0)) FROM \"stats\".accounting_market_commits_v1 f JOIN indexer.indexer_canonical_creations_v1 c ON c.pool=f.pool WHERE f.projection_version=$1 AND (f.fill->>'blockTimestampSeconds')::bigint > $2 AND (f.fill->>'blockTimestampSeconds')::bigint <= $3 GROUP BY c.creator",
+    "line": 140,
+    "expression": "`SELECT c.creator, sum(CASE WHEN f.fill->>'side'='buy' THEN (f.fill->>'feeRaw')::numeric ELSE 0 END)::text, '0', bool_and(f.fill->'execution'->>'quality' <> 'unavailable' AND (f.fill->>'side'='buy' OR (f.fill->>'feeRaw')::numeric = 0)) FROM `+commits+` f JOIN indexer.indexer_canonical_creations_v1 c ON c.pool=f.pool WHERE f.projection_version=$1 AND NOT (f.pool=ANY($4::text[])) AND (f.fill->>'blockTimestampSeconds')::bigint > $2 AND (f.fill->>'blockTimestampSeconds')::bigint <= $3 GROUP BY c.creator`",
+    "sql": "SELECT c.creator, sum(CASE WHEN f.fill->>'side'='buy' THEN (f.fill->>'feeRaw')::numeric ELSE 0 END)::text, '0', bool_and(f.fill->'execution'->>'quality' <> 'unavailable' AND (f.fill->>'side'='buy' OR (f.fill->>'feeRaw')::numeric = 0)) FROM \"stats\".accounting_market_commits_v1 f JOIN indexer.indexer_canonical_creations_v1 c ON c.pool=f.pool WHERE f.projection_version=$1 AND NOT (f.pool=ANY($4::text[])) AND (f.fill->>'blockTimestampSeconds')::bigint > $2 AND (f.fill->>'blockTimestampSeconds')::bigint <= $3 GROUP BY c.creator",
     "bindings": {},
     "roles": [
       "api_rest_runtime"
@@ -2607,8 +2638,8 @@
     "file": "services/launchpad/api/internal/store/leaderboard_realized.go",
     "function": "traderRealizedRows",
     "line": 31,
-    "expression": "`WITH f AS (SELECT CASE WHEN fill->>'side'='buy' THEN COALESCE(fill->'attribution'->>'recipient',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') ELSE COALESCE(fill->'attribution'->>'payer',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') END AS wallet,pool,fill,(fill->>'blockTimestampSeconds')::bigint AS ts FROM `+commits+` WHERE projection_version=$1 AND (fill->>'blockTimestampSeconds')::bigint <= $3) SELECT fill FROM f WHERE (wallet,pool) IN (SELECT wallet,pool FROM f WHERE fill->>'side'='sell' AND ts > $2) ORDER BY wallet,pool,(fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric`",
-    "sql": "WITH f AS (SELECT CASE WHEN fill->>'side'='buy' THEN COALESCE(fill->'attribution'->>'recipient',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') ELSE COALESCE(fill->'attribution'->>'payer',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') END AS wallet,pool,fill,(fill->>'blockTimestampSeconds')::bigint AS ts FROM \"stats\".\"accounting_market_commits_v1\" WHERE projection_version=$1 AND (fill->>'blockTimestampSeconds')::bigint <= $3) SELECT fill FROM f WHERE (wallet,pool) IN (SELECT wallet,pool FROM f WHERE fill->>'side'='sell' AND ts > $2) ORDER BY wallet,pool,(fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric",
+    "expression": "`WITH f AS (SELECT CASE WHEN fill->>'side'='buy' THEN COALESCE(fill->'attribution'->>'recipient',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') ELSE COALESCE(fill->'attribution'->>'payer',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') END AS wallet,pool,fill,(fill->>'blockTimestampSeconds')::bigint AS ts FROM `+commits+` WHERE projection_version=$1 AND NOT (pool=ANY($4::text[])) AND (fill->>'blockTimestampSeconds')::bigint <= $3) SELECT fill FROM f WHERE (wallet,pool) IN (SELECT wallet,pool FROM f WHERE fill->>'side'='sell' AND ts > $2) ORDER BY wallet,pool,(fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric`",
+    "sql": "WITH f AS (SELECT CASE WHEN fill->>'side'='buy' THEN COALESCE(fill->'attribution'->>'recipient',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') ELSE COALESCE(fill->'attribution'->>'payer',fill->'attribution'->>'trader',fill->'attribution'->>'transactionSender') END AS wallet,pool,fill,(fill->>'blockTimestampSeconds')::bigint AS ts FROM \"stats\".\"accounting_market_commits_v1\" WHERE projection_version=$1 AND NOT (pool=ANY($4::text[])) AND (fill->>'blockTimestampSeconds')::bigint <= $3) SELECT fill FROM f WHERE (wallet,pool) IN (SELECT wallet,pool FROM f WHERE fill->>'side'='sell' AND ts > $2) ORDER BY wallet,pool,(fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric",
     "bindings": {},
     "roles": [
       "api_rest_runtime"
@@ -3935,9 +3966,9 @@
     "id": "discovery/runtime.Runtime.EvaluateBatch.2",
     "file": "services/launchpad/discovery/runtime.go",
     "function": "Runtime.EvaluateBatch",
-    "line": 121,
-    "expression": "`SELECT document FROM narrative_discovery.rules WHERE document->>'Disabled'='false' ORDER BY (id>$1) DESC,id LIMIT $2`",
-    "sql": "SELECT document FROM narrative_discovery.rules WHERE document->>'Disabled'='false' ORDER BY (id>$1) DESC,id LIMIT $2",
+    "line": 122,
+    "expression": "`SELECT document FROM (\n (SELECT id,document,0 AS part FROM narrative_discovery.rules\n  WHERE document->>'Disabled'='false' AND id>$1 ORDER BY id LIMIT $2)\n UNION ALL\n (SELECT id,document,1 AS part FROM narrative_discovery.rules\n  WHERE document->>'Disabled'='false' AND id<=$1 ORDER BY id LIMIT $2)\n) AS batch ORDER BY part,id LIMIT $2`",
+    "sql": "SELECT document FROM (\n (SELECT id,document,0 AS part FROM narrative_discovery.rules\n  WHERE document->>'Disabled'='false' AND id>$1 ORDER BY id LIMIT $2)\n UNION ALL\n (SELECT id,document,1 AS part FROM narrative_discovery.rules\n  WHERE document->>'Disabled'='false' AND id<=$1 ORDER BY id LIMIT $2)\n) AS batch ORDER BY part,id LIMIT $2",
     "bindings": {},
     "roles": [
       "api_rest_runtime"
@@ -3961,9 +3992,9 @@
     "id": "discovery/runtime.Runtime.EvaluateBatch.3",
     "file": "services/launchpad/discovery/runtime.go",
     "function": "Runtime.EvaluateBatch",
-    "line": 145,
-    "expression": "`UPDATE narrative_discovery.rules SET last_reason='price_context_missing' WHERE id=$1`",
-    "sql": "UPDATE narrative_discovery.rules SET last_reason='price_context_missing' WHERE id=$1",
+    "line": 152,
+    "expression": "`UPDATE narrative_discovery.rules SET last_reason='price_context_missing' WHERE id=$1 AND last_reason IS DISTINCT FROM 'price_context_missing'`",
+    "sql": "UPDATE narrative_discovery.rules SET last_reason='price_context_missing' WHERE id=$1 AND last_reason IS DISTINCT FROM 'price_context_missing'",
     "bindings": {},
     "roles": [
       "api_rest_runtime"
@@ -3987,9 +4018,9 @@
     "id": "discovery/runtime.Runtime.EvaluateBatch.4",
     "file": "services/launchpad/discovery/runtime.go",
     "function": "Runtime.EvaluateBatch",
-    "line": 151,
-    "expression": "`UPDATE narrative_discovery.rules SET last_reason='price_unavailable' WHERE id=$1`",
-    "sql": "UPDATE narrative_discovery.rules SET last_reason='price_unavailable' WHERE id=$1",
+    "line": 158,
+    "expression": "`UPDATE narrative_discovery.rules SET last_reason='price_unavailable' WHERE id=$1 AND last_reason IS DISTINCT FROM 'price_unavailable'`",
+    "sql": "UPDATE narrative_discovery.rules SET last_reason='price_unavailable' WHERE id=$1 AND last_reason IS DISTINCT FROM 'price_unavailable'",
     "bindings": {},
     "roles": [
       "api_rest_runtime"
@@ -4013,7 +4044,7 @@
     "id": "discovery/runtime.Runtime.EvaluateBatch.5",
     "file": "services/launchpad/discovery/runtime.go",
     "function": "Runtime.EvaluateBatch",
-    "line": 163,
+    "line": 173,
     "expression": "`UPDATE narrative_discovery.evaluation_cursor SET last_rule_id=$1 WHERE id=true`",
     "sql": "UPDATE narrative_discovery.evaluation_cursor SET last_rule_id=$1 WHERE id=true",
     "bindings": {},

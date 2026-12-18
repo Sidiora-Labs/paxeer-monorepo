@@ -46,16 +46,53 @@ func (m ArchiveManifest) Validate() error {
 	}
 	return nil
 }
-func verifyArchiveSourceTx(ctx context.Context, tx pgx.Tx, segment ReplaySegment) error {
-	for _, b := range segment.Blocks {
-		var same bool
-		err := tx.QueryRow(ctx, `SELECT block_hash=$3 AND raw_count=$4 AND fetch_complete AND required_decode_complete FROM indexer.indexer_block_completeness WHERE chain_id=125 AND stream_id=$1 AND height=$2`, segment.SourceStream, b.Height, b.Hash, b.RawCount).Scan(&same)
-		if err != nil {
+
+// Check a bounded batch in input order. A missing archive row has a
+// distinct error from a mismatched hash, including when both occur.
+func verifyBlocks(ctx context.Context, tx pgx.Tx, chain int32, stream string, blocks []BlockCompleteness) error {
+	heights := make([]int64, len(blocks))
+	for i := range blocks {
+		heights[i] = blocks[i].Height
+	}
+	rows, err := tx.Query(ctx, `SELECT b.block_hash,b.raw_count,b.fetch_complete,b.required_decode_complete
+ FROM unnest($3::bigint[]) WITH ORDINALITY AS expected(height,ord)
+ LEFT JOIN indexer.indexer_block_completeness b
+ ON b.chain_id=$1 AND b.stream_id=$2 AND b.height=expected.height
+ ORDER BY expected.ord`, chain, stream, heights)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for _, b := range blocks {
+		if !rows.Next() {
+			if err = rows.Err(); err != nil {
+				return err
+			}
+			return pgx.ErrNoRows
+		}
+		var hash *string
+		var count *int
+		var fetched, decoded *bool
+		if err = rows.Scan(&hash, &count, &fetched, &decoded); err != nil {
 			return err
 		}
-		if !same {
+		if hash == nil {
+			return pgx.ErrNoRows
+		}
+		if count == nil || fetched == nil || decoded == nil ||
+			*hash != b.Hash || *count != b.RawCount || !*fetched || !*decoded {
 			return ErrIntegrity
 		}
+	}
+	if rows.Next() {
+		return ErrIntegrity
+	}
+	return rows.Err()
+}
+
+func verifyArchiveSourceTx(ctx context.Context, tx pgx.Tx, segment ReplaySegment) error {
+	if err := verifyBlocks(ctx, tx, 125, segment.SourceStream, segment.Blocks); err != nil {
+		return err
 	}
 	for _, r := range segment.Records {
 		var same bool
@@ -179,6 +216,9 @@ func (s *Store) RetentionEligible(ctx context.Context, scope OperationScope) (bo
 		return false, err
 	}
 	var covered bool
-	err = tx.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM generate_series($2::bigint,$3::bigint) h WHERE NOT EXISTS(SELECT 1 FROM indexer.indexer_archive_segments a WHERE a.source_stream=$1 AND h BETWEEN a.from_height AND a.to_height AND verified_at IS NOT NULL))`, scope.Target, scope.From, scope.To).Scan(&covered)
+	err = tx.QueryRow(ctx, `SELECT COALESCE(range_agg(numrange(a.from_height,a.to_height+1::numeric,'[)'))
+ @> numrange($2::bigint,$3::bigint+1::numeric,'[)'),false)
+ FROM indexer.indexer_archive_segments a
+ WHERE a.source_stream=$1 AND a.from_height<=$3 AND a.to_height>=$2 AND a.verified_at IS NOT NULL`, scope.Target, scope.From, scope.To).Scan(&covered)
 	return covered, err
 }

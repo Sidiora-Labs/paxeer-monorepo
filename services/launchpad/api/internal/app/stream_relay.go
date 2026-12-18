@@ -43,7 +43,8 @@ type streamRelayDocument struct {
 	// IdleInterval is the poll period once the outbox is drained.
 	IdleInterval time.Duration `json:"idleInterval"`
 	// MaxLag is the readiness budget for the oldest unpublished frame.
-	MaxLag time.Duration `json:"maxLag"`
+	MaxLag           time.Duration `json:"maxLag"`
+	RetentionEnabled bool          `json:"retentionEnabled,omitempty"`
 	// RetentionWindow preserves the reader replay window; zero uses the default.
 	RetentionWindow time.Duration `json:"retentionWindow,omitempty"`
 
@@ -200,11 +201,22 @@ func newStreamRelay(ctx context.Context, pool *pgxpool.Pool, nc *nats.Conn, owne
 // an empty outbox waits IdleInterval, a failure backs off (bounded) and is
 // reported through Ready until a later pass succeeds.
 func (s *streamRelay) Run(ctx context.Context, logger *slog.Logger) {
+	listener := s.listen(ctx)
+	defer func() { closeListener(listener) }()
+	reconnect := time.Now().Add(time.Minute)
 	backoff := s.doc.IdleInterval
 	for ctx.Err() == nil {
+		if listener == nil && time.Now().After(reconnect) {
+			listener = s.listen(ctx)
+			reconnect = time.Now().Add(time.Minute)
+		}
 		before, statsErr := s.relay.Stats(ctx)
 		err := s.relay.RunOnce(ctx)
-		removed, pruneErr := s.relay.Prune(ctx)
+		var removed int64
+		var pruneErr error
+		if s.doc.RetentionEnabled {
+			removed, pruneErr = s.relay.Prune(ctx)
+		}
 		err = errors.Join(err, pruneErr)
 		if logger != nil && removed > 0 {
 			logger.Info("stream relay retention pass", slog.Int64("removed_frames", removed))
@@ -231,6 +243,18 @@ func (s *streamRelay) Run(ctx context.Context, logger *slog.Logger) {
 			}
 		} else {
 			backoff = s.doc.IdleInterval
+			// A nonempty ledger can include future retries or an active
+			// lease. Keep polling those even without new inserts.
+			if listener != nil && before.PendingRows == 0 && before.GapPartitions == 0 {
+				bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
+				_, listenErr := listener.WaitForNotification(bounded)
+				cancel()
+				if listenErr != nil && !errors.Is(listenErr, context.DeadlineExceeded) {
+					closeListener(listener)
+					listener = nil
+				}
+				continue
+			}
 			if before.PendingRows > int64(s.doc.Batch) {
 				continue
 			}

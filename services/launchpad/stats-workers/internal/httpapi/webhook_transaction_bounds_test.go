@@ -793,21 +793,25 @@ func (d *webhookTransactionDB) query(sql string, a []string) historyPaginationRe
 		d.Tables.Snapshots[a[0]+"|"+a[1]] = a[2]
 		return historyPaginationResult{tag: "INSERT 0 1"}
 	}
-	if strings.HasPrefix(q, "SELECT price FROM stats.price_snapshots") {
-		var selected int64
-		var price string
-		for key, p := range d.Tables.Snapshots {
-			parts := strings.Split(key, "|")
-			ts := historyPaginationInt(parts[1])
-			if parts[0] == a[0] && ts >= historyPaginationInt(a[1]) && (price == "" || ts < selected) {
-				selected = ts
-				price = p
+	if strings.HasPrefix(q, "WITH targets(i,start_at) AS") {
+		var rows [][]any
+		for i, start := range a[2:] {
+			var selected int64
+			var price string
+			for key, p := range d.Tables.Snapshots {
+				parts := strings.Split(key, "|")
+				ts := historyPaginationInt(parts[1])
+				if parts[0] == a[0] && ts >= historyPaginationInt(start) && ts <= historyPaginationInt(a[1]) && (price == "" || ts < selected) {
+					selected = ts
+					price = p
+				}
 			}
+			if price == "" {
+				price = "0"
+			}
+			rows = append(rows, []any{int64(i + 1), price})
 		}
-		if price == "" {
-			return historyPaginationRows()
-		}
-		return historyPaginationRows([]any{price})
+		return historyPaginationRows(rows...)
 	}
 	if strings.HasPrefix(q, "SELECT high_24h, low_24h FROM stats.pool_stats") {
 		row, ok := d.Tables.Pools[a[0]]

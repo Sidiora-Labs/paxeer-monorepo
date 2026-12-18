@@ -18,7 +18,15 @@ import (
 )
 
 const AuditDeliveryDDL = `CREATE TABLE security_audit_delivery_receipts(audit_id bigint PRIMARY KEY REFERENCES security_audit_outbox(id),event_id text NOT NULL UNIQUE,enqueued_at timestamptz NOT NULL DEFAULT clock_timestamp());
-CREATE TABLE security_audit_sink(request_id uuid NOT NULL,action text NOT NULL,payload_hash text NOT NULL,payload bytea NOT NULL,revision bigint NOT NULL CHECK(revision>0),PRIMARY KEY(request_id,action));`
+CREATE TABLE security_audit_sink(request_id uuid NOT NULL,action text NOT NULL,payload_hash text NOT NULL,payload bytea NOT NULL,revision bigint NOT NULL CHECK(revision>0),PRIMARY KEY(request_id,action));
+ALTER TABLE security_audit_outbox ADD COLUMN delivery_pending boolean NOT NULL DEFAULT true;
+CREATE INDEX security_audit_pending ON security_audit_outbox(id) INCLUDE (created_at) WHERE delivery_pending;
+CREATE FUNCTION finish_security_audit() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+BEGIN
+ UPDATE security_audit_outbox SET delivery_pending=false WHERE id=NEW.audit_id;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER finish_security_audit AFTER INSERT ON security_audit_delivery_receipts FOR EACH ROW EXECUTE FUNCTION finish_security_audit();`
 
 type AuditPayload struct {
 	Version        int       `json:"version"`
@@ -63,7 +71,7 @@ func (b AuditBridge) Stage(ctx context.Context, limit int) (int, error) {
 	if b.Pool == nil || b.Delivery == nil || b.Subject == "" || b.EventType == "" || limit < 1 || limit > 1000 {
 		return 0, fmt.Errorf("audit delivery configuration")
 	}
-	rows, err := b.Pool.Query(ctx, `SELECT a.id FROM security_audit_outbox a LEFT JOIN security_audit_delivery_receipts d ON d.audit_id=a.id WHERE d.audit_id IS NULL ORDER BY a.id LIMIT $1`, limit)
+	rows, err := b.Pool.Query(ctx, `SELECT a.id FROM security_audit_outbox a LEFT JOIN security_audit_delivery_receipts d ON d.audit_id=a.id WHERE a.delivery_pending AND d.audit_id IS NULL ORDER BY a.id LIMIT $1`, limit)
 	if err != nil {
 		return 0, err
 	}
@@ -145,7 +153,7 @@ func (b AuditBridge) Pending(ctx context.Context) (int64, time.Duration, error) 
 	}
 	var count int64
 	var seconds float64
-	err := b.Pool.QueryRow(ctx, `SELECT count(*),COALESCE(EXTRACT(EPOCH FROM (clock_timestamp()-min(a.created_at))),0)::double precision FROM security_audit_outbox a LEFT JOIN security_audit_delivery_receipts d ON d.audit_id=a.id WHERE d.audit_id IS NULL`).Scan(&count, &seconds)
+	err := b.Pool.QueryRow(ctx, `SELECT count(*),COALESCE(EXTRACT(EPOCH FROM (clock_timestamp()-min(a.created_at))),0)::double precision FROM security_audit_outbox a LEFT JOIN security_audit_delivery_receipts d ON d.audit_id=a.id WHERE a.delivery_pending AND d.audit_id IS NULL`).Scan(&count, &seconds)
 	return count, time.Duration(seconds * float64(time.Second)), err
 }
 

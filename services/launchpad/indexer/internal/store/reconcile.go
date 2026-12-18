@@ -57,15 +57,11 @@ func (s *Store) ReconcileCanonicalCommit(ctx context.Context, b CanonicalBatch) 
 	if previous != b.PreviousHeight || last != final.Height || blockHash != final.Hash || recordCount != len(b.Records) {
 		return false, ErrIntegrity
 	}
-	for _, block := range b.Blocks {
-		var same bool
-		err = tx.QueryRow(ctx, `SELECT block_hash=$4 AND raw_count=$5 AND fetch_complete AND required_decode_complete FROM indexer.indexer_block_completeness WHERE chain_id=$1 AND stream_id=$2 AND height=$3`, b.ChainID, b.StreamID, block.Height, block.Hash, block.RawCount).Scan(&same)
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && !same {
+	if err = verifyBlocks(ctx, tx, b.ChainID, b.StreamID, b.Blocks); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return false, ErrIntegrity
 		}
-		if err != nil {
-			return false, err
-		}
+		return false, err
 	}
 	var actual []OutboxIntent
 	for _, record := range b.Records {

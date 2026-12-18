@@ -65,6 +65,12 @@ type CanonicalWatermark struct {
 }
 
 func (s *ReadService) coherentTx(ctx context.Context, tx pgx.Tx, pool string, now int64) (CanonicalWatermark, error) {
+	return s.verifyTx(ctx, tx, pool, now, false)
+}
+
+// For a shared sweep the matching source and commit must also agree on pool.
+// This implies both directions of every pool-specific completeness check.
+func (s *ReadService) verifyTx(ctx context.Context, tx pgx.Tx, pool string, now int64, sweep bool) (CanonicalWatermark, error) {
 	var w CanonicalWatermark
 	var raw, typed int64
 	var alive bool
@@ -109,7 +115,7 @@ func (s *ReadService) coherentTx(ctx context.Context, tx pgx.Tx, pool string, no
 		return w, ErrIntegrity
 	}
 	var healthy bool
-	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT NOT EXISTS(SELECT 1 FROM %s f WHERE f.chain_id=125 AND (f.payload->'position'->>'height')::numeric<=$2 AND ($3='' OR f.pool_address=$3) AND NOT EXISTS(SELECT 1 FROM %s.accounting_market_commits c WHERE c.projection_version=$1 AND c.source_fill_id=f.source_fill_id AND c.source_fact_digest=f.source_fact_digest AND c.fill=f.payload)) AND NOT EXISTS(SELECT 1 FROM %s.accounting_pool_fences WHERE frozen AND ($3='' OR pool=$3)) AND NOT EXISTS(SELECT 1 FROM %s.accounting_market_commits c WHERE c.projection_version=$1 AND (c.fill->'position'->>'height')::numeric<=$2 AND ($3='' OR c.pool=$3) AND NOT EXISTS(SELECT 1 FROM %s f WHERE f.chain_id=125 AND f.source_fill_id=c.source_fill_id AND f.source_fact_digest=c.source_fact_digest AND f.payload=c.fill))`, s.source("indexer_accounting_fills_v1"), s.repository.schema, s.repository.schema, s.repository.schema, s.source("indexer_accounting_fills_v1")), s.config.ProjectionVersion, typed, pool).Scan(&healthy)
+	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT NOT EXISTS(SELECT 1 FROM %s f WHERE f.chain_id=125 AND (f.payload->'position'->>'height')::numeric<=$2 AND ($3='' OR f.pool_address=$3) AND NOT EXISTS(SELECT 1 FROM %s.accounting_market_commits c WHERE c.projection_version=$1 AND c.source_fill_id=f.source_fill_id AND c.source_fact_digest=f.source_fact_digest AND c.fill=f.payload AND (NOT $4 OR c.pool=f.pool_address))) AND NOT EXISTS(SELECT 1 FROM %s.accounting_pool_fences WHERE frozen AND ($3='' OR pool=$3)) AND NOT EXISTS(SELECT 1 FROM %s.accounting_market_commits c WHERE c.projection_version=$1 AND (c.fill->'position'->>'height')::numeric<=$2 AND ($3='' OR c.pool=$3) AND NOT EXISTS(SELECT 1 FROM %s f WHERE f.chain_id=125 AND f.source_fill_id=c.source_fill_id AND f.source_fact_digest=c.source_fact_digest AND f.payload=c.fill AND (NOT $4 OR f.pool_address=c.pool)))`, s.source("indexer_accounting_fills_v1"), s.repository.schema, s.repository.schema, s.repository.schema, s.source("indexer_accounting_fills_v1")), s.config.ProjectionVersion, typed, pool, sweep).Scan(&healthy)
 	if err != nil {
 		return w, err
 	}
@@ -328,6 +334,16 @@ func (s *ReadService) Window(ctx context.Context, pool string, seconds, now int6
 	if pool != "" && !address.MatchString(pool) || seconds < 1 || seconds > 86400 || now < 0 {
 		return out, ErrInvalid
 	}
+	return s.windows(ctx, pool, []int64{seconds}, now)
+}
+
+// The scheduler evaluates all durations against one repeatable-read snapshot.
+// Never reuse a completeness or fence result across transactions.
+func (s *ReadService) windows(ctx context.Context, pool string, durations []int64, now int64) (WindowSnapshot, error) {
+	var out WindowSnapshot
+	if pool != "" && !address.MatchString(pool) {
+		return out, ErrInvalid
+	}
 	tx, err := s.repository.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return out, err
@@ -337,23 +353,41 @@ func (s *ReadService) Window(ctx context.Context, pool string, seconds, now int6
 	if err != nil {
 		return out, err
 	}
+	for _, seconds := range durations {
+		out, err = s.windowTx(ctx, tx, pool, seconds, now, w)
+		if err != nil {
+			return out, err
+		}
+	}
+	return out, tx.Commit(ctx)
+}
+
+func (s *ReadService) windowTx(ctx context.Context, tx pgx.Tx, pool string, seconds, now int64, w CanonicalWatermark) (WindowSnapshot, error) {
+	var out WindowSnapshot
 	out = WindowSnapshot{PoolAddress: pool, TraderPopulation: valueSenderActor, UserActionUnavailableReason: "qualified_route_identity_unavailable", Fees: []CanonicalAssetFee{}, WindowStart: now - seconds, WindowEnd: now, ComputedAt: now, Watermark: w}
 	args := []any{s.config.ProjectionVersion, w.Height, out.WindowStart, now, pool}
 	where := `t.projection_version=$1 AND t.height<=$2::numeric AND t.block_timestamp>$3 AND t.block_timestamp<=$4 AND ($5='' OR t.pool=$5)`
 	join := fmt.Sprintf(` FROM %s.trade_facts t JOIN %s.accounting_market_commits c ON c.projection_version=t.projection_version AND c.pool=t.pool AND c.fill->'position'->>'transactionHash'=t.payload->'position'->>'transactionHash' AND c.fill->'position'->>'blockHash'=t.payload->'position'->>'blockHash' AND (c.fill->'position'->>'height')::numeric=t.height AND (c.fill->'position'->>'transactionIndex')::numeric=t.transaction_index AND (c.fill->'position'->>'logIndex')::numeric=t.log_index JOIN %s p ON p.pool=t.pool AND p.height<=t.height WHERE `, s.repository.schema, s.repository.schema, s.source("indexer_canonical_creations_v1"))
-	err = tx.QueryRow(ctx, "SELECT COALESCE(SUM(t.volume),0)::text,COUNT(*)::text,COUNT(DISTINCT t.actor)::text"+join+where, args...).Scan(&out.VolumeUSDLRaw, &out.PoolFillCount, &out.UniqueActors)
-	if err != nil {
-		return out, err
-	}
-	rows, err := tx.Query(ctx, "SELECT t.fee_asset,t.fee_decimals,t.disposition,SUM(t.fee)::text"+join+where+" GROUP BY t.fee_asset,t.fee_decimals,t.disposition ORDER BY t.fee_asset,t.fee_decimals,t.disposition", args...)
+	// The empty grouping set supplies the overall totals even for zero fills.
+	rows, err := tx.Query(ctx, `SELECT GROUPING(t.fee_asset),COALESCE(t.fee_asset,''),COALESCE(t.fee_decimals,0),
+ COALESCE(t.disposition,''),COALESCE(SUM(t.fee),0)::text,COALESCE(SUM(t.volume),0)::text,
+ COUNT(*)::text,COUNT(DISTINCT t.actor)::text`+join+where+`
+ GROUP BY GROUPING SETS ((),(t.fee_asset,t.fee_decimals,t.disposition))
+ ORDER BY t.fee_asset,t.fee_decimals,t.disposition`, args...)
 	if err != nil {
 		return out, err
 	}
 	for rows.Next() {
 		fee := CanonicalAssetFee{ChainID: "125", FeeType: valueTradingFee, QuoteUnavailableReason: "valuation_source_unavailable"}
-		if err = rows.Scan(&fee.Asset, &fee.Decimals, &fee.Disposition, &fee.Raw); err != nil {
+		var total int
+		var volume, count, actors string
+		if err = rows.Scan(&total, &fee.Asset, &fee.Decimals, &fee.Disposition, &fee.Raw, &volume, &count, &actors); err != nil {
 			rows.Close()
 			return out, err
+		}
+		if total == 1 {
+			out.VolumeUSDLRaw, out.PoolFillCount, out.UniqueActors = volume, count, actors
+			continue
 		}
 		out.Fees = append(out.Fees, fee)
 	}
@@ -368,11 +402,8 @@ func (s *ReadService) Window(ctx context.Context, pool string, seconds, now int6
 	if err != nil {
 		return out, err
 	}
-	_, err = tx.Exec(ctx, "INSERT INTO "+s.repository.schema+".phase2_windows AS existing VALUES($1,$2,$3,$4,$5) ON CONFLICT(pool,seconds,projection_version) DO UPDATE SET observed_at=excluded.observed_at,payload=excluded.payload WHERE existing.observed_at<=excluded.observed_at", pool, seconds, s.config.ProjectionVersion, now, payload)
+	_, err = tx.Exec(ctx, "INSERT INTO "+s.repository.schema+".phase2_windows AS existing VALUES($1,$2,$3,$4,$5) ON CONFLICT(pool,seconds,projection_version) DO UPDATE SET observed_at=excluded.observed_at,payload=excluded.payload WHERE existing.observed_at<excluded.observed_at OR (existing.observed_at=excluded.observed_at AND existing.payload IS DISTINCT FROM excluded.payload)", pool, seconds, s.config.ProjectionVersion, now, payload)
 	if err != nil {
-		return out, err
-	}
-	if err = tx.Commit(ctx); err != nil {
 		return out, err
 	}
 	return out, nil

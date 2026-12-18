@@ -36,3 +36,29 @@ func TestCanonicalWindowExpiryRefreshesPoolAndPlatform(t *testing.T) {
 		t.Fatalf("short interval: %v", err)
 	}
 }
+
+func TestSharedExpiryMatchesIndividualWindows(t *testing.T) {
+	ctx, db, s, pool := localReadFixture(t)
+	e := ExpiryScheduler{Service: s, Windows: []int64{1, 60, 86400}}
+	if err := e.refreshTogether(ctx, 200); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"", pool} {
+		for _, seconds := range e.Windows {
+			var before, after string
+			read := func(dest *string) {
+				if err := db.QueryRow(ctx, "SELECT xmin::text||':'||ctid::text||':'||payload::text FROM stats_local.phase2_windows WHERE pool=$1 AND seconds=$2", p, seconds).Scan(dest); err != nil {
+					t.Fatal(err)
+				}
+			}
+			read(&before)
+			if _, err := s.Window(ctx, p, seconds, 200); err != nil {
+				t.Fatal(err)
+			}
+			read(&after)
+			if before != after {
+				t.Fatalf("window %s %d changed on identical refresh", p, seconds)
+			}
+		}
+	}
+}

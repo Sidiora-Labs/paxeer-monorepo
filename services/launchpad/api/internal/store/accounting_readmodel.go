@@ -856,16 +856,38 @@ func (s *AccountingReadModel) TopicSnapshotAt(ctx context.Context, topics []stri
 		partitions = append(partitions, partition)
 	}
 	sort.Strings(partitions)
-	for _, partition := range partitions {
+	ids, sequences := make([]int64, len(partitions)), make([]int64, len(partitions))
+	for i, partition := range partitions {
+		id, idErr := strconv.ParseInt(partition, 10, 64)
+		seq, seqErr := strconv.ParseInt(offsets[partition], 10, 64)
+		if idErr == nil && seqErr == nil && id > 0 && seq > 0 {
+			ids[i], sequences[i] = id, seq
+		}
+	}
+	// Preserve lexical cursor order, including missing rows and aliases for
+	// the same numeric partition. Validate in that order as before.
+	rows, err := tx.Query(ctx, `SELECT o.frame,transaction_timestamp()
+FROM unnest($1::bigint[],$2::bigint[]) WITH ORDINALITY AS requested(partition_id,sequence,ord)
+LEFT JOIN `+pgx.Identifier{s.config.StreamSchema, "stream_delivery_outbox"}.Sanitize()+` o USING(partition_id,sequence)
+ORDER BY requested.ord`, ids, sequences)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var observed time.Time
+	for rows.Next() {
+		i := len(frames)
+		partition := partitions[i]
 		sequence := offsets[partition]
-		id, parseErr := strconv.ParseInt(partition, 10, 64)
-		seq, seqErr := strconv.ParseInt(sequence, 10, 64)
-		if parseErr != nil || seqErr != nil || id < 1 || seq < 1 {
+		if ids[i] == 0 {
 			return nil, ErrDataIntegrity
 		}
 		var raw []byte
-		if err = tx.QueryRow(ctx, "SELECT frame FROM "+pgx.Identifier{s.config.StreamSchema, "stream_delivery_outbox"}.Sanitize()+" WHERE partition_id=$1 AND sequence=$2", id, seq).Scan(&raw); err != nil {
+		if err = rows.Scan(&raw, &observed); err != nil {
 			return nil, err
+		}
+		if raw == nil {
+			return nil, pgx.ErrNoRows
 		}
 		total += len(raw)
 		if total > PublicJSONMaxBytes {
@@ -873,8 +895,7 @@ func (s *AccountingReadModel) TopicSnapshotAt(ctx context.Context, topics []stri
 		}
 		frames = append(frames, snapshotRow{sequence: sequence, raw: raw})
 	}
-	var observed time.Time
-	if err = tx.QueryRow(ctx, "SELECT transaction_timestamp()").Scan(&observed); err != nil {
+	if err = rows.Err(); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

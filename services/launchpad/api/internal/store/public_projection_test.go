@@ -15,6 +15,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/core/api/migrations"
 	sharedauth "github.com/Sidiora-Technologies/KindleLaunch/shared/auth"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 func TestPublicProjectionAndSnapshotReadCommittedFrame(t *testing.T) {
@@ -88,6 +89,13 @@ func TestPublicProjectionAndSnapshotReadCommittedFrame(t *testing.T) {
 	if err != nil || !bytes.Contains(page, []byte(topic)) {
 		t.Fatalf("snapshot %s: %v", page, err)
 	}
+	// Distinct cursor strings can address the same numeric key. Keep
+	// both ordinals and preserve the first error in cursor order.
+	alias := "0" + partition
+	page, err = model.TopicSnapshotAt(ctx, []string{topic}, map[string]string{alias: "1", partition: "1"}, snapshotID, snapshot.ResumeCursor)
+	if err != nil || bytes.Count(page, []byte(topic)) < 2 {
+		t.Fatalf("ordered frames %s: %v", page, err)
+	}
 	for _, tc := range []struct {
 		name    string
 		topics  []string
@@ -95,6 +103,7 @@ func TestPublicProjectionAndSnapshotReadCommittedFrame(t *testing.T) {
 		id      string
 		want    error
 	}{
+		{"missing before malformed", []string{topic}, map[string]string{partition: "999", "z": "1"}, snapshotID, pgx.ErrNoRows},
 		{"invalid partition", []string{topic}, map[string]string{"invalid": "1"}, snapshotID, store.ErrDataIntegrity},
 		{"invalid sequence", []string{topic}, map[string]string{partition: "0"}, snapshotID, store.ErrDataIntegrity},
 		{"unlisted topic", []string{"market.rankings.volume"}, map[string]string{partition: "1"}, snapshotID, store.ErrDataIntegrity},
