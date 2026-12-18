@@ -1682,7 +1682,8 @@ func (r *Resolver) MarkPriceHistory(ctx context.Context, args struct {
 	limit, offset := paging(args.Limit, args.Offset)
 	return collect(ctx, r.DB, "markPriceHistory", `SELECT row_id, market_id, mark_price::text, index_price::text, '0', '0', block,
     `+hexSQL(txHashField)+`, block_time
-FROM perps.mark_prices WHERE market_id = $1::numeric ORDER BY `+newest+` LIMIT $2 OFFSET $3`,
+FROM perps.mark_prices WHERE market_id >= $1::numeric AND market_id <= $1::numeric
+ORDER BY market_id DESC, `+newest+` LIMIT $2 OFFSET $3`,
 		[]any{int64(args.MarketID), limit, offset},
 		func(m *MarkPriceRecord) []any {
 			return []any{&m.ID, &m.MarketID, &m.MarkPrice, &m.IndexPrice, &m.BaseReserve, &m.QuoteReserve, &m.BlockNumber,
