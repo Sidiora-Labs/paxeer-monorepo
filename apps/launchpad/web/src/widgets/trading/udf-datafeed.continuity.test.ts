@@ -395,6 +395,10 @@ async function pageBoundaryKeepsContinuity() {
     const feed = feedFor(peer);
     try {
       const newest = await history(feed, base + 250 * minute, base + 310 * minute);
+      // Only the initial oldest-first probe (including its cursor) may
+      // start before launch. Never walk forward from 1970 by halving.
+      const beforeLaunch = peer.candleReads.filter(({ from }) => Date.parse(from) < base * 1000);
+      expect(beforeLaunch.every(({ from }) => Date.parse(from) === 0)).toBe(true);
       const handed = structuredClone(newest);
       const reads = peer.candleReads.length;
       const older = await history(feed, base, base + 250 * minute);
