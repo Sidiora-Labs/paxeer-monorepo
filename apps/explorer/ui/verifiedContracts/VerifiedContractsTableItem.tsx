@@ -68,7 +68,7 @@ const VerifiedContractsTableItem = ({ data, isLoading, chainData }: Props) => {
       </TableCell>
       <TableCell isNumeric>
         <Skeleton loading={ isLoading } display="inline-block">
-          { data.transactions_count ? data.transactions_count.toLocaleString() : '0' }
+          { data.transactions_count?.toLocaleString() ?? '—' }
         </Skeleton>
       </TableCell>
       <TableCell>
