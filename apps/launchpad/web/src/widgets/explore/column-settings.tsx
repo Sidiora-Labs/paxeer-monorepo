@@ -19,8 +19,8 @@ export interface ColumnSpec {
   /** Spoken suffix that the compact header omits, e.g. "in the last 24 hours". */
   hint?: string;
   sortKey?: SortKey;
-  /** The column shows the chosen statistics window. */
-  period?: boolean;
+  /** Activity is only available for 24h. Price change follows the selected window. */
+  period?: 'selected' | '24h';
   align: 'left' | 'right' | 'center';
   width: number | string;
   /** Tailwind classes hiding the column below a breakpoint. Every other column stays and the table scrolls inside its card. */
@@ -31,11 +31,11 @@ export const columnSpecs: readonly ColumnSpec[] = Object.freeze([
   { id: 'coin', label: 'Coin', align: 'left', width: 'auto', responsive: '' },
   { id: 'graph', label: 'Last 24h', hint: '24 hour price', align: 'left', width: surfaceSpacing(31), responsive: '' },
   { id: 'mcap', label: 'Market cap', sortKey: 'mcap', align: 'right', width: surfaceSpacing(27.5), responsive: '' },
-  { id: 'change', label: 'Change', hint: 'Price change', period: true, align: 'right', width: surfaceSpacing(25), responsive: '' },
+  { id: 'change', label: 'Change', hint: 'Price change', period: 'selected', align: 'right', width: surfaceSpacing(25), responsive: '' },
   { id: 'age', label: 'Age', sortKey: 'age', align: 'right', width: surfaceSpacing(17.5), responsive: '' },
-  { id: 'volume', label: 'Volume', hint: 'Volume', period: true, align: 'right', width: surfaceSpacing(25), responsive: '' },
-  { id: 'traders', label: 'Traders', hint: 'Unique traders', period: true, align: 'right', width: surfaceSpacing(25), responsive: '' },
-  { id: 'txns', label: 'Trades', hint: 'Trades', period: true, align: 'right', width: surfaceSpacing(25), responsive: '' },
+  { id: 'volume', label: 'Volume', hint: 'Volume', period: '24h', sortKey: 'volume24h', align: 'right', width: surfaceSpacing(25), responsive: '' },
+  { id: 'traders', label: 'Traders', hint: 'Unique traders', period: '24h', sortKey: 'traders', align: 'right', width: surfaceSpacing(25), responsive: '' },
+  { id: 'txns', label: 'Trades', hint: 'Trades', period: '24h', sortKey: 'txns', align: 'right', width: surfaceSpacing(25), responsive: '' },
   { id: 'star', label: 'Watchlist', align: 'center', width: surfaceSpacing(11), responsive: '' },
 ]);
 
@@ -56,20 +56,17 @@ const periodWords: Record<ChangeWindow, string> = { '5m': '5 minutes', '1h': 'ho
 
 /** The header a column shows for the chosen period. */
 export function columnLabel(spec: ColumnSpec, period: ChangeWindow): string {
-  return spec.period ? `${spec.label} ${period}` : spec.label;
+  return spec.period ? `${spec.label} ${spec.period === 'selected' ? period : spec.period}` : spec.label;
 }
 
 /** The spoken suffix for the chosen period, e.g. "Volume in the last 24 hours". */
 export function columnHint(spec: ColumnSpec, period: ChangeWindow): string | undefined {
-  return spec.period && spec.hint ? `${spec.hint} in the last ${periodWords[period]}` : spec.hint;
+  return spec.period && spec.hint ? `${spec.hint} in the last ${periodWords[spec.period === 'selected' ? period : spec.period]}` : spec.hint;
 }
 
 /** Only the 24h window serves volume, traders and trades; the change sorts in every window. */
 export function columnSortKey(spec: ColumnSpec, period: ChangeWindow): SortKey | undefined {
   if (spec.id === 'change') return `change${period}`;
-  if (spec.id === 'volume') return period === '24h' ? 'volume24h' : undefined;
-  if (spec.id === 'traders') return period === '24h' ? 'traders' : undefined;
-  if (spec.id === 'txns') return period === '24h' ? 'txns' : undefined;
   return spec.sortKey;
 }
 
