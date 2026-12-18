@@ -11,7 +11,8 @@ import { BrandMark } from './brand-logo';
  * under the handle while the close button stays alone at the top right.
  */
 export const SIGN_IN_FRAME_CLASS = [
-  'relative',
+  // Keep the dialog fixed to the viewport even when opened from a scrolled form.
+  'fixed',
   // WebKit collapses a zero-basis scroller inside an auto-height dialog.
   '[&>div:last-child]:flex-auto',
   '[&>div:first-of-type]:pointer-events-none [&>div:first-of-type]:absolute [&>div:first-of-type]:inset-x-0 [&>div:first-of-type]:top-0 [&>div:first-of-type]:z-[var(--sl-z-raised)]',

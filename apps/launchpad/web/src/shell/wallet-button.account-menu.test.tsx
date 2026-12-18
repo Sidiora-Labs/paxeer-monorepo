@@ -13,6 +13,7 @@ import { accountSession } from '@/widgets/profile/account-transport';
 import { clearNavigationSession, installNavigationSession, makeNavigationConfig, NAVIGATION_ACCOUNT } from './navigation-session.fixture';
 import { closeAccountMenu } from './account-menu-store';
 import WalletButton from './wallet-button';
+import { BalanceVisibilityProvider, BalanceVisibilityToggle } from '@/widgets/profile/balance-visibility';
 
 const signOut = vi.hoisted(() => ({ fn: vi.fn(async () => {}) }));
 
@@ -78,7 +79,12 @@ async function renderSignedIn(rewards?: RewardRow[]) {
     <WagmiProvider config={config}>
       <QueryClientProvider client={queries}>
         <PathnameContext.Provider value="/">
-          <WalletRuntimeProvider><WalletButton /></WalletRuntimeProvider>
+          <WalletRuntimeProvider>
+            <BalanceVisibilityProvider>
+              <WalletButton />
+              <BalanceVisibilityToggle />
+            </BalanceVisibilityProvider>
+          </WalletRuntimeProvider>
         </PathnameContext.Provider>
       </QueryClientProvider>
     </WagmiProvider>,
@@ -99,6 +105,17 @@ async function renderSignedIn(rewards?: RewardRow[]) {
   expect(avatar()).not.toBeNull();
   return { container, avatar };
 }
+
+test('hiding the portfolio also hides the header figure and its accessible text', async () => {
+  const { container } = await renderSignedIn();
+  const pair = container.querySelector<HTMLElement>('[data-balance-pair]')!;
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Hide balances"]')!.click());
+  expect(pair.title).toBe('USDL balance hidden');
+  expect(pair.getAttribute('aria-label')).toBe('USDL balance hidden, open account menu');
+  expect(pair.textContent).toContain('••••••');
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Show balances"]')!.click());
+  expect(pair.textContent).not.toContain('••••••');
+});
 
 async function openMenu(avatar: () => HTMLButtonElement | null) {
   await act(async () => {

@@ -1617,10 +1617,11 @@ export function createReplayUdfDatafeed(
               });
             return chartStartingReference(await response.json(), poolAddress);
           },
-          lifetime.signal,
+          // Pool detail only improves the first open. Keep a slow lookup or
+          // a shared retry delay from blocking a validated interval change.
+          AbortSignal.any([lifetime.signal, AbortSignal.timeout(800)]),
           marketResourcePaceKey(url),
-          onHistoryRetry,
-          true
+          onHistoryRetry
         );
       } catch {
         starting = null;
@@ -1687,7 +1688,7 @@ export function createReplayUdfDatafeed(
    * Return its last candle for continuity or the start of the requested tail for countBack. The
    * candle route answers oldest first, so this reads the 50 intervals before the page (one read
    * in the usual case), then the whole earlier range, and halves that range only while it holds
-   * more than two pages.
+   * more than two pages. Never bisect the empty time before the first returned candle.
    */
   async function readPredecessor(
     resolution: string,
@@ -1712,6 +1713,7 @@ export function createReplayUdfDatafeed(
         throw new Error('Authoritative history is stale or quarantined');
       return {
         boundary: page.data.items[Math.max(0, page.data.items.length - count)],
+        first: page.data.items[0],
         more: page.nextCursor !== null,
       };
     };
@@ -1728,7 +1730,9 @@ export function createReplayUdfDatafeed(
       const earlier = await read(0, near);
       if (!earlier.boundary) return null;
       if (!earlier.more) return earlier.boundary;
-      lo = 0;
+      // Pages are oldest first. Even a partial prefix proves everything
+      // before it empty, often decades for a recently launched market.
+      lo = Date.parse(earlier.first.start) / 1000;
       hi = near;
     }
     for (;;) {
@@ -1736,7 +1740,7 @@ export function createReplayUdfDatafeed(
       if (mid >= hi) throw new Error('Earlier candle search did not converge');
       const upper = await read(mid, hi);
       if (upper.boundary && !upper.more) return upper.boundary;
-      if (upper.boundary) lo = mid;
+      if (upper.boundary) lo = Math.max(mid, Date.parse(upper.first.start) / 1000);
       else hi = mid;
     }
   }

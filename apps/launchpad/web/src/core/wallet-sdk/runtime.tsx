@@ -112,7 +112,9 @@ export function WalletRuntimeProvider({ children, authority }: { children: React
   }, [isConnected, isReconnecting, address, chainId, connector?.uid, sessions]);
   const configured = useMemo(() => {
     if (!authority) return { assets: emptyAssets, reason: 'Your wallet is still loading, try again in a moment' };
-    try { return { assets: approvedWalletAssets(authority), client: session ? getPublicClient(authority.network.publicRPC, sessions.capture().signal) : undefined }; }
+    // The manifest RPC may be outside this deployment's connect-src policy.
+    // Use the configured browser transport while retaining authority and head checks.
+    try { return { assets: approvedWalletAssets(authority), client: session ? getPublicClient(undefined, sessions.capture().signal) : undefined }; }
     catch (error) { return { assets: emptyAssets, reason: reportUserFacingError(error, 'Funding is not available yet, try again in a moment', 'wallet-assets') }; }
   }, [authority, session?.sessionEpoch, sessions]);
   const value: WalletRuntimeV2 = { sessions, session: selectedSession, wallet: selectedSession ? wallet : undefined, identity: selectedSession ? identity : undefined, authority, publicClient: selectedSession ? configured.client : undefined, assets: configured.assets, unavailableReason: providerError || configured.reason,
