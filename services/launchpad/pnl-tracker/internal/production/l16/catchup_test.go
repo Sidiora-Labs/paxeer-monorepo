@@ -56,6 +56,16 @@ func catchUpPublication(t *testing.T, frame delivery.Envelope) accounting.Public
 
 func catchUpBrokerDelivery(t *testing.T, ctx context.Context, frame delivery.Envelope) (*natsdriver.Message, jetstream.Consumer) {
 	t.Helper()
+	transport, broker := catchUpBroker(t, ctx, []delivery.Envelope{frame})
+	messages, err := transport.Fetch(ctx)
+	if err != nil || len(messages) != 1 {
+		t.Fatal(len(messages), err)
+	}
+	return messages[0], broker
+}
+
+func catchUpBroker(t *testing.T, ctx context.Context, frames []delivery.Envelope) (*natsdriver.Consumer, jetstream.Consumer) {
+	t.Helper()
 	nc, err := nats.Connect(realMarketEnv(t, "PNL_TEST_NATS_URL"))
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +86,7 @@ func catchUpBrokerDelivery(t *testing.T, ctx context.Context, frame delivery.Env
 			t.Error(err)
 		}
 	})
-	cfg := natsdriver.ConsumerConfig{Stream: name, Durable: "inventory", Subject: accounting.InventorySubject, Batch: 1, MaxAckPending: 8, MaxWaiting: 1, MaxDeliver: 100, FetchWait: time.Second, AckWait: 30 * time.Second}
+	cfg := natsdriver.ConsumerConfig{Stream: name, Durable: "inventory", Subject: accounting.InventorySubject, Batch: len(frames), MaxAckPending: 8, MaxWaiting: 1, MaxDeliver: 100, FetchWait: time.Second, AckWait: 30 * time.Second}
 	brokerCfg, err := cfg.BrokerConsumerConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -91,19 +101,17 @@ func catchUpBrokerDelivery(t *testing.T, ctx context.Context, frame delivery.Env
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = publisher.Publish(ctx, accounting.InventorySubject, frame.EventID, catchUpWire(t, frame)); err != nil {
-		t.Fatal(err)
+	for _, frame := range frames {
+		if _, err = publisher.Publish(ctx, accounting.InventorySubject, frame.EventID, catchUpWire(t, frame)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	transport, err := natsdriver.NewConsumer(ctx, nc, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(transport.Close)
-	messages, err := transport.Fetch(ctx)
-	if err != nil || len(messages) != 1 {
-		t.Fatal(len(messages), err)
-	}
-	return messages[0], broker
+	return transport, broker
 }
 
 func assertCatchUpAcknowledged(t *testing.T, ctx context.Context, broker jetstream.Consumer) {
@@ -394,4 +402,76 @@ func TestInventoryCatchUpPassKeepsTheAgeAndTheNumber(t *testing.T) {
 		}
 	}
 	assertCatchUpInventory(t, ctx, consumer, frames)
+}
+
+func TestInventoryCatchUpSkipsRefusedPartitionThenRestartsInOrder(t *testing.T) {
+	consumer, admin, frames := catchUpTwoPartitions(t)
+	ctx := context.Background()
+	first := catchUpPublication(t, frames[0]).Positions[0]
+	// Hold the first partition under a different owner in this private fixture.
+	if _, err := admin.Exec(ctx, `UPDATE pnl.delivery_partition_leases SET owner='another',expires_at=clock_timestamp()+interval '1 minute' WHERE partition_key=$1`, first.PartitionKey); err != nil {
+		t.Fatal(err)
+	}
+	var refused []string
+	consumer.OnRefusal = func(_ context.Context, key string, attempt uint64, err error) {
+		if attempt != 0 || !errors.Is(err, delivery.ErrLease) {
+			t.Fatal(attempt, err)
+		}
+		refused = append(refused, key)
+	}
+	pass := NewInventoryCatchUp(consumer)
+	pass.MinAge = 0
+	pass.Now = func() time.Time { return frames[2].EmittedAt.Add(time.Hour) }
+	if applied, err := pass.RunOnce(ctx); applied != 1 || !errors.Is(err, delivery.ErrLease) || !reflect.DeepEqual(refused, []string{first.PartitionKey}) {
+		t.Fatal(applied, err, refused)
+	}
+	assertCatchUpCommits(t, ctx, consumer, frames[1:2])
+	// A new sweep has no process-local state and needs no broker delivery.
+	consumer.owner = "another"
+	consumer.authority.(*BaselineAuthority).owner = consumer.owner
+	restarted := NewInventoryCatchUp(consumer)
+	restarted.Now = pass.Now
+	if applied, err := restarted.RunOnce(ctx); applied != 2 || err != nil {
+		t.Fatal(applied, err)
+	}
+	assertCatchUpCommits(t, ctx, consumer, []delivery.Envelope{frames[1], frames[0], frames[2]})
+	assertCatchUpInventory(t, ctx, consumer, []delivery.Envelope{frames[0], frames[2]})
+}
+
+func TestInventoryBrokerContinuesPullAfterRefusal(t *testing.T) {
+	consumer, admin, frames := catchUpTwoPartitions(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	first := catchUpPublication(t, frames[0]).Positions[0]
+	if _, err := admin.Exec(ctx, `UPDATE pnl.delivery_partition_leases SET owner='another',expires_at=clock_timestamp()+interval '1 minute' WHERE partition_key=$1`, first.PartitionKey); err != nil {
+		t.Fatal(err)
+	}
+	consumer.StopOnError = func(err error) bool { return !errors.Is(err, delivery.ErrLease) }
+	refused := make(chan string, 2)
+	consumer.OnRefusal = func(_ context.Context, key string, n uint64, _ error) { refused <- fmt.Sprintf("%s/%d", key, n) }
+	transport, broker := catchUpBroker(t, ctx, frames[:2])
+	running, stop := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- consumer.Run(running, transport) }()
+	defer func() { stop(); <-done }()
+	for {
+		info, err := broker.Info(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Delivered.Consumer == 2 && info.NumAckPending == 1 && info.AckFloor.Consumer == 0 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	stop()
+	// The broker still owes the first message. Only the second committed.
+	assertCatchUpCommits(t, ctx, consumer, frames[1:2])
+	if len(refused) != 1 || <-refused != first.PartitionKey+"/1" {
+		t.Fatal("missing partition or broker delivery count")
+	}
 }

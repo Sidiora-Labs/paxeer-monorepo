@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"regexp"
+	"sync"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
@@ -109,5 +110,36 @@ func runInventoryAgain(ctx context.Context, logger *slog.Logger, run func(contex
 			return err
 		}
 		delay = min(delay*2, stable)
+	}
+}
+
+// The broker and the offset sweep can refuse the same partition concurrently.
+func inventoryRefusalLogger(logger *slog.Logger, maxDeliver int, now func() time.Time) func(context.Context, string, uint64, error) {
+	var mu sync.Mutex
+	last := make(map[string]time.Time)
+	var cleanup time.Time
+	return func(ctx context.Context, partition string, attempts uint64, err error) {
+		mu.Lock()
+		at := now()
+		if !at.Before(cleanup) {
+			for key, when := range last {
+				if at.Sub(when) >= time.Minute {
+					delete(last, key)
+				}
+			}
+			cleanup = at.Add(time.Minute)
+		}
+		when, seen := last[partition]
+		warn := !seen || at.Sub(when) >= time.Minute
+		if warn {
+			last[partition] = at
+		}
+		mu.Unlock()
+		if warn {
+			logger.WarnContext(ctx, "inventory event refused", "partition", partition, "err", inventoryRunErrorText(err))
+		}
+		if attempts != 0 && attempts == uint64(maxDeliver) {
+			logger.ErrorContext(ctx, "inventory broker attempts exhausted", "partition", partition, "attempts", attempts, "err", inventoryRunErrorText(err))
+		}
 	}
 }

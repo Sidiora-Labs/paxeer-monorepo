@@ -30,6 +30,8 @@ type FreshBaselineAuthority interface {
 }
 
 type AccountingConsumer struct {
+	OnRefusal                                        func(context.Context, string, uint64, error)
+	StopOnError                                      func(error) bool
 	QueueRewards                                     func() bool
 	OnCommit                                         func()
 	Progress                                         *consumerhealth.State
@@ -404,6 +406,15 @@ func (c *AccountingConsumer) PrepareAndConsume(ctx context.Context, subject stri
 		return c.Consume(ctx, subject, wire, message)
 	}
 	partition := publication.Positions[0].PartitionKey
+	defer func() {
+		if result != nil && ctx.Err() == nil && c.OnRefusal != nil {
+			var attempts uint64
+			if m, ok := message.(*natsdriver.Message); ok {
+				attempts = m.Deliveries
+			}
+			c.OnRefusal(ctx, partition, attempts, result)
+		}
+	}()
 	var exists bool
 	err = c.pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM "+c.schema+".delivery_partition_offsets WHERE consumer_id=$1 AND projection_generation=$2 AND partition_kind='inventory' AND partition_key=$3)", c.consumerID, c.generation, partition).Scan(&exists)
 	if err != nil {
@@ -422,7 +433,13 @@ func (c *AccountingConsumer) Run(ctx context.Context, transport *natsdriver.Cons
 		return errors.New("actual inventory transport required")
 	}
 	return transport.Run(ctx, func(ctx context.Context, message *natsdriver.Message) error {
-		return c.PrepareAndConsume(ctx, message.Subject, message.Wire, message)
+		err := c.PrepareAndConsume(ctx, message.Subject, message.Wire, message)
+		// The transaction owns the ack. Leave a refused event pending for
+		// redelivery without abandoning the other messages in this pull.
+		if err != nil && ctx.Err() == nil && c.StopOnError != nil && !c.StopOnError(err) {
+			return nil
+		}
+		return err
 	})
 }
 

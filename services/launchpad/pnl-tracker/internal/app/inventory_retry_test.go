@@ -433,3 +433,37 @@ func TestInventoryRunAgainWritesTheErrorTextWithoutAddresses(t *testing.T) {
 		}
 	}
 }
+
+func TestInventoryRefusalPerPartitionAndFinalDelivery(t *testing.T) {
+	clock := new(inventoryRunTestClock)
+	lines := make(inventoryRunLog, 110)
+	log := inventoryRefusalLogger(slog.New(slog.NewJSONHandler(lines, nil)), 100, clock.now)
+	err := errors.New("portfolio summary differs from computed inventory")
+	ctx := context.Background()
+	log(ctx, "a", 1, err)
+	log(ctx, "b", 1, err)
+	clock.advance(59 * time.Second)
+	for i := 2; i <= 100; i++ {
+		log(ctx, "a", uint64(i), err)
+	}
+	clock.advance(time.Second)
+	log(ctx, "a", 0, err)
+	close(lines)
+	var got []string
+	for line := range lines {
+		var entry struct {
+			Level, Partition, Err, Msg string
+			Attempts                   int
+		}
+		if e := json.Unmarshal([]byte(line), &entry); e != nil || entry.Err != err.Error() {
+			t.Fatal(line, e)
+		}
+		if entry.Level == "ERROR" && (entry.Attempts != 100 || entry.Msg != "inventory broker attempts exhausted") {
+			t.Fatal(line)
+		}
+		got = append(got, entry.Level+":"+entry.Partition)
+	}
+	if !reflect.DeepEqual(got, []string{"WARN:a", "WARN:b", "ERROR:a", "WARN:a"}) {
+		t.Fatal(got)
+	}
+}
