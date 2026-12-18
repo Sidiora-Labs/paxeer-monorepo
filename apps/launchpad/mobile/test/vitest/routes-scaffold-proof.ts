@@ -9,6 +9,7 @@ import {
 import * as market from '../../src/runtime/routes/market.ts';
 import * as account from '../../src/runtime/routes/account.ts';
 import * as notifications from '../../src/runtime/routes/notifications.ts';
+import { conversationHistory } from '../../src/runtime/chat-session.ts';
 import * as chat from '../../src/runtime/routes/chat.ts';
 import * as activity from '../../src/runtime/routes/activity.ts';
 
@@ -46,16 +47,6 @@ export async function routeModulesPreserveHeadPaths() {
     revision: '1',
     watermark,
   } as const;
-  const message = {
-    authorWallet: address,
-    body: 'Hello, route!',
-    createdAt: time,
-    deletedAt: null,
-    editedAt: null,
-    messageId: id,
-    revision: '1',
-    roomId: room,
-  } satisfies V2ContractTypes['Message'];
   const notification = {
     ID: notificationId,
     Identity: {
@@ -113,8 +104,7 @@ export async function routeModulesPreserveHeadPaths() {
     ConnectedNotificationListResponse: [notification],
     ConnectedReadResponse: { read: true },
     ConnectedChatConversationsResponse: { conversations: [conversation] },
-    MessagesListResponse: { ...envelope, data: { items: [message] } },
-    MessageSendResponse: { ...envelope, data: { message } },
+    ConnectedFanoutHistoryPage: { messages: [], next_cursor: '', read_through_sequence: '0', reset_required: false },
     StreamListResponse: streams,
     TxStatusResponse: {
       ...envelope,
@@ -129,8 +119,7 @@ export async function routeModulesPreserveHeadPaths() {
       | 'ConnectedNotificationListResponse'
       | 'ConnectedReadResponse'
       | 'ConnectedChatConversationsResponse'
-      | 'MessagesListResponse'
-      | 'MessageSendResponse'
+      | 'ConnectedFanoutHistoryPage'
       | 'StreamListResponse'
       | 'TxStatusResponse']: V2ContractTypes[N];
   };
@@ -143,8 +132,7 @@ export async function routeModulesPreserveHeadPaths() {
     ['GET', '/v2/discovery/notifications'],
     ['PATCH', `/v2/discovery/notifications/${notificationId}`],
     ['GET', '/v2/chat/conversations'],
-    ['GET', `/v2/rooms/${room}/messages?limit=50`],
-    ['POST', `/v2/rooms/${room}/messages`],
+    ['GET', `/v2/chat/history?conversation_id=${room}&limit=50`],
     ['GET', '/v2/streams?status=live&limit=50'],
     ['GET', `/v2/transactions/${hash}`],
   ];
@@ -253,8 +241,7 @@ export async function routeModulesPreserveHeadPaths() {
       () => notifications.notifications(sdk, signal),
       () => notifications.readNotification(sdk, notificationId, signal),
       () => chat.conversations(sdk, signal),
-      () => chat.messages(sdk, room, signal),
-      () => chat.sendMessage(sdk, room, message.body, id, signal),
+      () => conversationHistory(sdk, room, signal),
       () => activity.streams(sdk, signal),
       () => activity.receipt(sdk, hash, signal),
     ];
@@ -273,7 +260,6 @@ export async function routeModulesPreserveHeadPaths() {
       JSON.stringify({ read: true }),
       '',
       '',
-      JSON.stringify({ body: message.body, clientMessageId: id }),
       '',
       '',
     ]);
@@ -286,7 +272,6 @@ export async function routeModulesPreserveHeadPaths() {
       'route-csrf',
       undefined,
       undefined,
-      'route-csrf',
       undefined,
       undefined,
     ]);
@@ -296,17 +281,14 @@ export async function routeModulesPreserveHeadPaths() {
     expect(() =>
       notifications.readNotification(sdk, '../invalid', signal),
     ).toThrow('Invalid resource identifier');
-    await expect(chat.messages(sdk, '../invalid', signal)).rejects.toThrow(
-      'Invalid IF_MESSAGES_LIST path',
+    await expect(conversationHistory(sdk, '../invalid', signal)).rejects.toThrow(
+      'Invalid IF_CONNECTED_CHAT_HISTORY query',
     );
-    await expect(
-      chat.sendMessage(sdk, '../invalid', message.body, id, signal),
-    ).rejects.toThrow('Invalid IF_MESSAGE_SEND path');
-    expect(() => activity.receipt(sdk, '0x123', signal)).toThrow(
+    await expect(activity.receipt(sdk, '0x123', signal)).rejects.toThrow(
       'Invalid transaction hash',
     );
     expect(observed.map(({ idempotencyKey }) => idempotencyKey)).toEqual(
-      expectedPairs.map((_, index) => (index === 8 ? id : undefined)),
+      expectedPairs.map(() => undefined),
     );
     expect(observed.map(({ authorization }) => authorization)).toEqual(
       expectedPairs.map(() => undefined),
@@ -315,7 +297,6 @@ export async function routeModulesPreserveHeadPaths() {
       'omit',
       'omit',
       'omit',
-      'same-origin',
       'same-origin',
       'same-origin',
       'same-origin',
@@ -331,8 +312,7 @@ export async function routeModulesPreserveHeadPaths() {
       () =>
         notifications.readNotification(anonymous, notificationId, signal),
       () => chat.conversations(anonymous, signal),
-      () => chat.messages(anonymous, room, signal),
-      () => chat.sendMessage(anonymous, room, message.body, id, signal),
+      () => conversationHistory(anonymous, room, signal),
     ];
     for (const call of privateCalls)
       await expect(call()).rejects.toThrow('Session required');
@@ -347,9 +327,6 @@ export async function routeModulesPreserveHeadPaths() {
     await expect(
       notifications.readNotification(noCsrf, notificationId, signal),
     ).rejects.toThrow('CSRF token required');
-    await expect(
-      chat.sendMessage(noCsrf, room, message.body, id, signal),
-    ).rejects.toThrow('CSRF token required');
     const cancelled = AbortSignal.abort();
     const cancelledCalls = [
       () => market.pools(sdk, cancelled),
@@ -359,8 +336,7 @@ export async function routeModulesPreserveHeadPaths() {
       () => notifications.notifications(sdk, cancelled),
       () => notifications.readNotification(sdk, notificationId, cancelled),
       () => chat.conversations(sdk, cancelled),
-      () => chat.messages(sdk, room, cancelled),
-      () => chat.sendMessage(sdk, room, message.body, id, cancelled),
+      () => conversationHistory(sdk, room, cancelled),
       () => activity.streams(sdk, cancelled),
       () => activity.receipt(sdk, hash, cancelled),
     ];

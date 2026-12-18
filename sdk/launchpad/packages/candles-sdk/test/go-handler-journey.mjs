@@ -72,7 +72,7 @@ export async function finding3GoHandlerJourney() {
     assert.deepEqual(config.supported_resolutions, ['1', '5', '15', '60', '240', '1D', 'D', '1W', 'W']);
     assert.equal(config.supports_search, false);
     assert.equal(config.supports_time, true);
-    assert.deepEqual(config.exchanges, [{ value: 'sidiora', name: 'Sidiora', desc: 'Sidiora Launchpad' }]);
+    assert.deepEqual(config.exchanges, [{ value: 'sidiora', name: 'incipio', desc: 'incipio' }]);
 
     const resolved = await client.getSymbol(symbol);
     assert.deepEqual(resolved, {

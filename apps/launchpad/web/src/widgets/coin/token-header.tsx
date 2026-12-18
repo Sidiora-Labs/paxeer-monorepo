@@ -1,5 +1,5 @@
 'use client';
-import { explorerAddressUrl, explorerTokenUrl } from '@/core/explorer';
+import { explorerTokenUrl, explorerTokenUrl } from '@/core/explorer';
 import { displayCoinText } from '@/utils/coin-text';
 import './coin-market.css';
 import { surfaceSpacing } from '@/app/presentation-tokens';
@@ -41,6 +41,15 @@ function socialIcon(label: string, url: string) {
 
 function socialHref(url: string): string | null {
   return safeExternalDestination(url) ?? safeSocialUrl(url);
+}
+
+async function copyCoinAddress(address: string) {
+  try {
+    await navigator.clipboard.writeText(address);
+    toast.success('Address copied');
+  } catch {
+    toast.error("Couldn't copy address, try again");
+  }
 }
 
 async function shareCurrentPage(title: string) {
@@ -178,11 +187,11 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
         <div data-coin-header-row="identity" className="coin-header-identity flex min-w-0 items-center gap-3">
           <span aria-hidden="true" className="flex size-avatar-lg shrink-0 items-center justify-center rounded-md bg-surface-3 text-text-faint"><Coins className="size-6" /></span>
           <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text" title={poolAddress}><span className="sr-only">Coin </span>{shortAddress(poolAddress)}</h1>
-          <span className="hidden md:inline-flex"><ShortAddress address={poolAddress} explorerHref={explorerAddressUrl(poolAddress)} onCopied={() => toast.success('Address copied')} /></span>
+          <span className="hidden md:inline-flex"><ShortAddress address={poolAddress} explorerHref={explorerTokenUrl(poolAddress)} onCopied={() => toast.success('Address copied')} /></span>
           <IconButton label={starredByUrl ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starredByUrl} icon={<Star className={starredByUrl ? 'fill-current text-accent' : undefined} />} size="sm" onClick={() => watchlist.toggle(poolAddress)} />
           <IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage(`Coin on ${PRODUCT_NAME}`); }} />
           <DropdownMenu label="Coin address" size="sm" items={[
-            { id: 'address', label: 'View pool address', href: explorerAddressUrl(poolAddress) ?? undefined },
+            { id: 'address', label: 'View pool address', href: explorerTokenUrl(poolAddress) ?? undefined },
             { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage(`Coin on ${PRODUCT_NAME}`); } },
           ]} />
         </div>
@@ -208,7 +217,7 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
               <IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage(`${symbol} on ${PRODUCT_NAME}`); }} />
               <ReportMenu subject={{ targetType: 'token', targetId: data.pool.tokenAddress, label: symbol }} size="sm" items={[
                 { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage(`${symbol} on ${PRODUCT_NAME}`); } },
-                { id: 'copy-address', label: 'Copy coin address', icon: <Copy />, onSelect: () => { void navigator.clipboard.writeText(data.pool.tokenAddress).then(() => toast.success('Address copied')).catch(() => toast.error("Couldn't copy address, try again")); } },
+                { id: 'copy-address', label: 'Copy coin address', icon: <Copy />, onSelect: () => { void copyCoinAddress(data.pool.tokenAddress); } },
                 ...(explorerTokenUrl(data.pool.tokenAddress) ? [{ id: 'explorer', label: 'View coin address', icon: <LinkIcon />, href: explorerTokenUrl(data.pool.tokenAddress)! }] : []),
                 ...socials.map(link => { const Icon = socialIcon(link.label, link.url); return { id: link.url, label: link.label, icon: <Icon />, href: link.href! }; }),
               ]} />

@@ -76,6 +76,11 @@ function failure(code: string, retryable: boolean) {
 
 const pnl = await serve(url => {
   if (url === '/v2/public-coin-exclusions') return { status: 200, body: [] };
+  if (url.includes('cursor=page-a') || url.includes('cursor=page-b')) {
+    const page = portfolio(trader, [position(trader, tokenB, '1', '0', '0')], '0', '0');
+    page.data.next = url.includes('cursor=page-a') ? 'page-b' : 'page-a';
+    return { status: 200, body: page };
+  }
   if (url === `/v3/wallets/${missing}/portfolio/history`) return { status: 200, body: { wallet: missing, items: [] } };
   if (url.endsWith('/portfolio/history')) return { status: 200, body: { wallet: trader, items: [
     { time: '2026-10-09T12:00:00Z', pricedSubtotalUsdlRaw: '1200000000', completeValueUsdlRaw: '1200000000' },
@@ -160,6 +165,23 @@ async function waitFor(check: () => boolean, timeoutMs = 4000): Promise<void> {
 function classesOf(container: HTMLElement): string[] {
   return Array.from(container.querySelectorAll('[class]')).flatMap(element => (element.getAttribute('class') ?? '').split(/\s+/));
 }
+
+it('stops loading positions when a later page returns an earlier cursor', async () => {
+  const { usePositionPages } = await import('./portfolio-transport');
+  const first = portfolio(trader, [position(trader, tokenA, '1', '0', '0')], '0', '0');
+  first.data.next = 'page-a';
+  function Pages() {
+    const pages = usePositionPages(first, trader, false, true);
+    return <output>{pages.positions.length} {pages.moreError?.message}</output>;
+  }
+  const view = mount(<Pages />);
+  try {
+    await waitFor(() => !!view.container.querySelector('output')?.textContent?.includes('Refresh'));
+    expect(view.container.querySelector('output')?.textContent).toBe('2 Your positions changed. Refresh to see more');
+  } finally {
+    unmount(view);
+  }
+});
 
 describe('pure helpers', () => {
   it('splits the formatted value into integer and fraction parts', () => {

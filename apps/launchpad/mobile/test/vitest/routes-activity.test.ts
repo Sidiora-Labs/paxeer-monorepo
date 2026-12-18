@@ -154,7 +154,7 @@ async function receiptUsesV2TransactionStatus() {
         `0x${'g'.repeat(64)}`,
         `${hash}/../other`,
       ]) {
-        expect(() => activityRoutes.receipt(sdk, invalid, signal)).toThrow(
+        await expect(activityRoutes.receipt(sdk, invalid, signal)).rejects.toThrow(
           'Invalid transaction hash',
         );
       }

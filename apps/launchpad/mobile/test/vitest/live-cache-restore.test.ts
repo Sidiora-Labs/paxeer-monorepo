@@ -404,6 +404,8 @@ async function mobileLiveRestoreVersion() {
     expect(container.textContent).not.toContain(value.data.items[0].title);
   } finally {
     root?.unmount();
+    // Let scheduled cleanup finish before restoring the browser globals.
+    await new Promise<void>(resolve => setImmediate(resolve));
     await stopServer?.();
     await storage?.close();
     dom.window.close();

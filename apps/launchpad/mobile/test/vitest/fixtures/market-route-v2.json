@@ -192,6 +192,7 @@
       "items": [
         {
           "chainId": "125",
+          "homeChain": "0",
           "createdAt": "2025-10-09T08:53:20.000Z",
           "createdPosition": {
             "blockHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
@@ -214,6 +215,7 @@
         },
         {
           "chainId": "125",
+          "homeChain": "0",
           "createdAt": "2025-10-09T08:53:20.000Z",
           "createdPosition": {
             "blockHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
@@ -254,6 +256,7 @@
     "data": {
       "pool": {
         "chainId": "125",
+        "homeChain": "0",
         "createdAt": "2025-10-09T08:53:20.000Z",
         "createdPosition": {
           "blockHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",

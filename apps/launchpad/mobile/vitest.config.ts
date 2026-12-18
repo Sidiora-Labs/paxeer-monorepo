@@ -5,7 +5,7 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: /^\.\/(validators-(?:v1|v2|operations)\.gen\.js)$/,
+        find: /^\.\/(validators-(?:v1|v2|operations|market)\.gen\.js)$/,
         replacement: fileURLToPath(
           new URL('../../../sdk/launchpad/packages/sdk/dist/$1', import.meta.url),
         ),
