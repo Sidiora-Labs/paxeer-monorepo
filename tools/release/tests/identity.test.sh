@@ -5,7 +5,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 version_file=$root/tools/release/version.json
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-want=v7.1.0
+want=v7.2.0
 semver_re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
 
 # The comparison of .github/workflows/paxeer-release-check.yml:57-65 against the tags of repository $1.
@@ -28,7 +28,7 @@ version_and_upgrade_match_release_identity() {
   version=$(jq -er '.version' "$version_file") || return 1
   upgrade=$(jq -er '.upgrade' "$version_file") || return 1
   [ "$version" = "$want" ] || { echo "$version_file: version is $version, want $want" >&2; return 1; }
-  [ "$upgrade" = "v7.1.0" ] || { echo "$version_file: upgrade is $upgrade, want v7.1.0" >&2; return 1; }
+  [ "$upgrade" = "v7.2.0" ] || { echo "$version_file: upgrade is $upgrade, want v7.2.0" >&2; return 1; }
   [ "$(jq -er 'keys | join(",")' "$version_file")" = "upgrade,version" ] || { echo "$version_file carries keys beyond version and upgrade" >&2; return 1; }
 }
 

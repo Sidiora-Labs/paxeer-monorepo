@@ -45,7 +45,8 @@ def result(value):
 base = {'get': {}, 'rpc': {}}
 applied = '/cosmos/upgrade/v1beta1/applied_plan/'
 base['get'][applied + 'v7.0'] = {'height': '50'}
-base['get'][applied + 'v7.1.0'] = {'height': '100'}
+base['get'][applied + 'v7.1.0'] = {'height': '75'}
+base['get'][applied + 'v7.2.0'] = {'height': '100'}
 labels = ['version', 'upgrade history', 'height', 'catching_up', 'chain_id']
 base['get']['/cosmos/base/tendermint/v1beta1/node_info'] = {'application_version': {'version': release_version}}
 base['status'] = [{'result': {'sync_info': {'latest_block_height': str(height), 'catching_up': False}}}
@@ -116,7 +117,8 @@ def variant(name, change):
 save('passing', base)
 variant('no_merge', lambda f: f['get'][applied + 'v7.0'].update(height='0'))
 variant('late_merge', lambda f: f['get'][applied + 'v7.0'].update(height='100'))
-variant('wrong_plan_height', lambda f: f['get'][applied + 'v7.1.0'].update(height='99'))
+variant('late_payment', lambda f: f['get'][applied + 'v7.1.0'].update(height='100'))
+variant('wrong_plan_height', lambda f: f['get'][applied + 'v7.2.0'].update(height='99'))
 variant('unprefixed_version', lambda f: f['get']['/cosmos/base/tendermint/v1beta1/node_info']['application_version'].update(version=release_version_unprefixed))
 variant('wrong_version', lambda f: f['get']['/cosmos/base/tendermint/v1beta1/node_info']['application_version'].update(version='v6.12.0'))
 variant('suffix_version', lambda f: f['get']['/cosmos/base/tendermint/v1beta1/node_info']['application_version'].update(version=release_version + '-rc1'))
@@ -180,17 +182,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         record = {'case': case, 'verb': verb, 'path': path.path, 'query': query}
         body = None
         if verb == 'GET':
-            if path.path == '/status' and not query:
-                index = counts.get(case, 0)
-                counts[case] = index + 1
-                if index < len(fixture['status']):
-                    body = fixture['status'][index]
-            elif path.path == '/abci_query' and set(query) == {'path', 'data', 'prove'}:
-                store = json.loads(query['path'][0])
-                for module in ('layerxledger', 'layerxauth', 'layerxchains'):
-                    if store == f'/store/{module}/key' and query['data'] == ['0x01'] and query['prove'] == ['false']:
-                        body = fixture['get'][module]
-            elif path.path == '/cosmos/params/v1beta1/params' and query.get('subspace') == ['sequencer'] and set(query) == {'subspace', 'key'}:
+            if path.path == '/cosmos/params/v1beta1/params' and query.get('subspace') == ['sequencer'] and set(query) == {'subspace', 'key'}:
                 body = fixture['get'].get(query['key'][0])
             elif not query:
                 body = fixture['get'].get(path.path)
@@ -200,6 +192,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if request.get('jsonrpc') == '2.0' and type(request.get('id')) is int and request['id'] == 1 and set(request) == {'jsonrpc', 'id', 'method', 'params'}:
                 key = json.dumps([request['method'], request['params']], sort_keys=True)
                 body = fixture['rpc'].get(key)
+                if request['method'] == 'status' and request['params'] == {}:
+                    index = counts.get(case, 0)
+                    counts[case] = index + 1
+                    body = fixture['status'][index]
+                if request['method'] == 'abci_query':
+                    for module in ('layerxledger', 'layerxauth', 'layerxchains'):
+                        if request['params'] == {'path': f'/store/{module}/key', 'data': '01', 'prove': False}:
+                            body = fixture['get'][module]
         record['matched'] = body is not None
         with (work / 'requests.jsonl').open('a') as log:
             log.write(json.dumps(record) + '\n')
@@ -250,11 +250,11 @@ for case in ('passing', 'unprefixed_version'):
     requests = [r for r in records if r['case'] == case]
     fixture = json.loads((work / (case + '.json')).read_text())
     assert all(r['matched'] for r in requests), requests
-    assert sum(r['path'] == '/status' for r in requests) == 2
+    assert sum(r.get('request', {}).get('method') == 'status' for r in requests) == 2
     actual = {json.dumps([r['request']['method'], r['request']['params']], sort_keys=True)
-              for r in requests if r['verb'] == 'POST'}
+              for r in requests if r['verb'] == 'POST' and r['request']['method'] not in ('status', 'abci_query')}
     assert actual == set(fixture['rpc']), (actual, fixture['rpc'])
-    assert len(requests) == 38, len(requests)
+    assert len(requests) == 39, len(requests)
 PY
 }
 
@@ -273,8 +273,9 @@ version_checks() {
 
 height_checks() {
   assert_failure no_merge 'upgrade history: missing or invalid applied height for v7.0' || return 1
-  assert_failure late_merge 'upgrade history: v7.0 must have applied before the upgrade' || return 1
-  assert_failure wrong_plan_height 'upgrade history: v7.1.0 must have applied at 100' || return 1
+  assert_failure late_merge 'upgrade history: v7.0 must have applied before v7.1.0' || return 1
+  assert_failure late_payment 'upgrade history: v7.1.0 must have applied before the upgrade' || return 1
+  assert_failure wrong_plan_height 'upgrade history: v7.2.0 must have applied at 100' || return 1
   assert_failure below_height 'height: heights 99, 102 must be above upgrade height 100' || return 1
   assert_failure at_height 'height: heights 100, 102 must be above upgrade height 100' || return 1
   assert_failure stalled_height 'height: height did not rise (101 -> 101)' || return 1
@@ -391,7 +392,7 @@ for record in records:
     assert record['matched'], record
     if record['verb'] == 'POST':
         assert record['request']['method'] in {
-            'eth_call', 'eth_chainId', 'eth_blockNumber', 'rpc_modules', 'debug_traceCall',
+            'status', 'abci_query', 'eth_call', 'eth_chainId', 'eth_blockNumber', 'rpc_modules', 'debug_traceCall',
             'echo_echo', 'net_version', 'pax_getBlockByNumber', 'pax2_getBlockByNumber',
             'px_getNetwork', 'txpool_status', 'web3_clientVersion',
         }, record
