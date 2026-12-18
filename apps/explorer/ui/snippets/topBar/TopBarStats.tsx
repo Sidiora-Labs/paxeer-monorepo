@@ -7,6 +7,7 @@ import useIsMobile from 'lib/hooks/useIsMobile';
 import { HOMEPAGE_STATS } from 'stubs/stats';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
+import { gasPriceGwei } from 'ui/shared/gas/formatGasValue';
 import GasInfoTooltip from 'ui/shared/gas/GasInfoTooltip';
 import GasPrice from 'ui/shared/gas/GasPrice';
 import IconSvg from 'ui/shared/IconSvg';
@@ -36,8 +37,9 @@ const TopBarStats = ({ showGasInfo = true, noWrap = false }: { showGasInfo?: boo
   const hasSecondaryCoinPrice = Boolean(secondarySymbol);
   const gasTracker = config.features.gasTracker;
   const average = data?.gas_prices?.average;
-  const gasPrice = noWrap && average?.price != null && gasTracker.isEnabled && gasTracker.units.includes('gwei') ?
-    `${ Number(average.price).toLocaleString(undefined, { maximumFractionDigits: 6 }) } Gwei` :
+  const gwei = gasPriceGwei(average);
+  const gasPrice = noWrap && gwei != null && gasTracker.isEnabled && gasTracker.units.includes('gwei') ?
+    `${ gwei.toLocaleString(undefined, { maximumFractionDigits: 6 }) } Gwei` :
     <GasPrice data={ average ?? null }/>;
   const hasGasInfo = showGasInfo && data?.gas_prices && data.gas_prices.average !== null && config.features.gasTracker.isEnabled && (noWrap || !isMobile);
 

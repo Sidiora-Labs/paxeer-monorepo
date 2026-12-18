@@ -4,18 +4,27 @@ import type { GasUnit } from 'types/client/gasTracker';
 import { formatMoney } from 'lib/formatMarket';
 import { currencyUnits } from 'lib/units';
 
+// The display price can be rounded up even when the wei estimate is exact.
+export function gasPriceGwei(data?: GasPriceInfo | null) {
+  if (data?.wei && /^\d+$/.test(data.wei) && Number.isSafeInteger(Number(data.wei))) {
+    return Number(data.wei) / 1e9;
+  }
+  return data?.price;
+}
+
 export default function formatGasValue(data: GasPriceInfo, unit: GasUnit) {
   switch (unit) {
     case 'gwei': {
-      if (data.price == null) {
+      const price = gasPriceGwei(data);
+      if (price == null) {
         return `N/A ${ currencyUnits.gwei }`;
       }
 
-      if (Number(data.price) < 0.1) {
+      if (price < 0.1) {
         return `< 0.1 ${ currencyUnits.gwei }`;
       }
 
-      return `${ Number(data.price).toLocaleString(undefined, { maximumFractionDigits: 3 }) } ${ currencyUnits.gwei }`;
+      return `${ price.toLocaleString(undefined, { maximumFractionDigits: 3 }) } ${ currencyUnits.gwei }`;
     }
 
     case 'usd': {

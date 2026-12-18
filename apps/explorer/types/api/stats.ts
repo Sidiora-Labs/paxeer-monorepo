@@ -34,6 +34,7 @@ export type GasPrices = {
 };
 
 export interface GasPriceInfo {
+  wei?: string | null;
   fiat_price: string | null;
   price: number | null;
   time: number | null;

@@ -116,3 +116,10 @@ function gasZeroFormat() {
 test(gasZeroFallback);
 test(gasMissingPrices);
 test(gasZeroFormat);
+
+test('gas quotes use exact wei before the rounded display price', () => {
+  const quote = { ...zeroPrice, price: 2.11, wei: '2100000000' };
+  expect(formatGasValue(quote, 'gwei')).toBe('2.1 Gwei');
+  expect(formatGasValue({ ...quote, wei: '1875000000' }, 'gwei')).toBe('1.875 Gwei');
+  expect(formatGasValue({ ...quote, wei: '' }, 'gwei')).toBe('2.11 Gwei');
+});

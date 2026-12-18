@@ -14,6 +14,7 @@ import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import FallbackRpcIcon from 'ui/shared/fallbacks/FallbackRpcIcon';
+import { gasPriceGwei } from 'ui/shared/gas/formatGasValue';
 import IconSvg from 'ui/shared/IconSvg';
 import NativeTokenIcon from 'ui/shared/NativeTokenIcon';
 import useStatsService from 'ui/stats/useStatsService';
@@ -179,7 +180,7 @@ const Stats = () => {
   const loading = apiQuery.isPlaceholderData || apiQuery.isPending || (hasStatsService && (statsQuery.isPlaceholderData || statsQuery.isPending));
   const rawBlockTime = stats?.average_block_time?.value;
   const blockTime = api?.average_block_time != null ? api.average_block_time / 1000 : undefined;
-  const gasPrice = api?.gas_prices?.average?.price;
+  const gasPrice = gasPriceGwei(api?.gas_prices?.average);
   const daily = api?.transactions_today;
 
   return (
