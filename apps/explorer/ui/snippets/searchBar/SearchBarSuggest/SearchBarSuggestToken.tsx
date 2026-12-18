@@ -7,6 +7,7 @@ import type { SearchResultToken } from 'types/api/search';
 import type * as multichain from 'types/client/multichainAggregator';
 
 import { toBech32Address } from 'lib/address/bech32';
+import { formatPrice } from 'lib/formatMarket';
 import highlightText from 'lib/highlightText';
 import * as contract from 'lib/multichain/contract';
 import ContractCertifiedLabel from 'ui/shared/ContractCertifiedLabel';
@@ -65,7 +66,7 @@ const SearchBarSuggestToken = ({ data, searchTerm, addressFormat, chainInfo }: I
   );
   const additionalInfo = (
     <Text overflow="hidden" whiteSpace="nowrap" textStyle="number">
-      { data.token_type === 'ERC-20' && 'exchange_rate' in data && data.exchange_rate && `$${ Number(data.exchange_rate).toLocaleString() }` }
+      { data.token_type === 'ERC-20' && 'exchange_rate' in data && data.exchange_rate && (formatPrice(data.exchange_rate) ?? '—') }
       { data.token_type !== 'ERC-20' && data.total_supply && `Items ${ Number(data.total_supply).toLocaleString() }` }
     </Text>
   );
