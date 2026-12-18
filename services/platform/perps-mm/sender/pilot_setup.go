@@ -93,7 +93,18 @@ func (p *pilot) setup(ctx context.Context) error {
 			return err
 		}
 		fmt.Printf("setup simulated step=%d nonce=%d hash=%s\n", i+1, nonce, tx.Hash())
-		if err = p.rpc.SendTransaction(ctx, tx); err != nil {
+		for retry := 0; ; retry++ {
+			err = p.rpc.SendTransaction(ctx, tx)
+			if !blockClosed(err) || retry == 3 {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+		if err != nil {
 			return err
 		}
 		for {

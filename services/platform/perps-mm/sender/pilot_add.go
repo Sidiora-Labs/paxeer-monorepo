@@ -140,7 +140,11 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		if a.Intent.Request.Gas == 0 {
 			continue
 		}
-		if ctx.Err() != nil || p.stopped() || !s.fresh(p.cfg) {
+		// Discard unissued approvals and pin a new snapshot.
+		if !s.fresh(p.cfg) {
+			return nil
+		}
+		if ctx.Err() != nil || p.stopped() {
 			return fmt.Errorf("placement revoked head_age_ms=%d price_age_ms=%d: %w", time.Now().UnixMilli()-int64(s.Head.Timestamp)*1000, time.Now().UnixMilli()-int64(s.Feed.TimestampMs), ErrApproval)
 		}
 		a.Intent.Nonce = p.state.Next + uint64(len(signed))
@@ -152,8 +156,12 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		signed = append(signed, tx)
 		window = append(window, a)
 	}
+sendLoop:
 	for i, a := range window {
-		if ctx.Err() != nil || p.stopped() || time.Now().UnixMilli() > int64(s.Feed.TimestampMs+p.cfg.PriceSeconds*1000) {
+		if !sendTimeLeft(ctx, s, p.cfg) {
+			break
+		}
+		if ctx.Err() != nil || p.stopped() {
 			return ErrApproval
 		}
 		tx := signed[i]
@@ -163,7 +171,29 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 			return err
 		}
 		// A held submission still commits once the sequencer processes its predecessor.
-		if err = p.rpc.SendTransaction(ctx, tx); err != nil && !strings.Contains(err.Error(), "held at submitted awaiting nonce") {
+		for {
+			err = p.rpc.SendTransaction(ctx, tx)
+			if !blockClosed(err) {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(50 * time.Millisecond):
+			}
+			// Both admission attempts were refused before entering the sequencer.
+			// Only this exact refusal permits discarding an issued journal entry.
+			if !sendTimeLeft(ctx, s, p.cfg) || !s.fresh(p.cfg) || p.stopped() {
+				p.state.Attempts = p.state.Attempts[:len(p.state.Attempts)-1]
+				delete(p.state.Owned, a.Intent.Client.String())
+				if err = p.save(); err != nil {
+					return err
+				}
+				break sendLoop
+			}
+
+		}
+		if err != nil && !strings.Contains(err.Error(), "held at submitted awaiting nonce") {
 			return fmt.Errorf("ambiguous placement %s: %w", a.Hash, err)
 		}
 	}
@@ -171,4 +201,21 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		return nil
 	}
 	return p.finishWindow(ctx, p.state.Attempts[start:], false)
+}
+
+// Leave time for the issued prefix to settle. The next tick recomputes
+// capacity and simulates only the missing levels on a new pinned head.
+func sendTimeLeft(ctx context.Context, s bookState, cfg PilotConfig) bool {
+	deadline, ok := ctx.Deadline()
+	return ctx.Err() == nil && (!ok || time.Until(deadline) > 3*time.Second) && time.Now().UnixMilli()+500 < int64(s.Feed.TimestampMs+cfg.PriceSeconds*1000)
+}
+
+// rpc/send.go returns this only after both Accept calls report ErrLayerNotOpen.
+// Transport errors and other server errors remain ambiguous.
+func blockClosed(err error) bool {
+	var e interface {
+		error
+		ErrorCode() int
+	}
+	return errors.As(err, &e) && e.ErrorCode() == -32000 && e.Error() == "no block is open; retry"
 }

@@ -179,3 +179,41 @@ func TestWindowCapacity(t *testing.T) {
 		t.Fatal("wrong side clipped")
 	}
 }
+
+type admissionError struct {
+	code    int
+	message string
+}
+
+func (e admissionError) Error() string  { return e.message }
+func (e admissionError) ErrorCode() int { return e.code }
+
+func TestClosedBlockRefusal(t *testing.T) {
+	const message = "no block is open; retry"
+	if !blockClosed(admissionError{-32000, message}) {
+		t.Fatal("missed explicit refusal")
+	}
+	for _, err := range []error{nil, context.DeadlineExceeded, errors.New(message), admissionError{-32001, message}, admissionError{-32000, "sequencer: no block is open"}} {
+		if blockClosed(err) {
+			t.Fatalf("unsafe retry for %v", err)
+		}
+	}
+}
+
+func TestPlacementTimeReserve(t *testing.T) {
+	cfg := PilotDefaults()
+	s := bookState{}
+	s.Feed.TimestampMs = uint64(time.Now().UnixMilli())
+	if !sendTimeLeft(context.Background(), s, cfg) {
+		t.Fatal("fresh price declined")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if sendTimeLeft(ctx, s, cfg) {
+		t.Fatal("no reconciliation reserve")
+	}
+	s.Feed.TimestampMs -= cfg.PriceSeconds * 1000
+	if sendTimeLeft(context.Background(), s, cfg) {
+		t.Fatal("expired price")
+	}
+}

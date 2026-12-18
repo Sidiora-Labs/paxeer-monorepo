@@ -54,12 +54,13 @@ func readAt[T any](ctx context.Context, rpc *ethclient.Client, n *big.Int, arg a
 }
 
 type bookState struct {
-	Head     pilotHead
-	Mark     *big.Int
-	Feed     c.FeedGetPriceResultValue
-	Account  c.GetAccountResultState
-	Position c.GetPositionDetailsResultDetails
-	Orders   []c.GetOrderDetailsResultDetails
+	validAtReadStart bool
+	Head             pilotHead
+	Mark             *big.Int
+	Feed             c.FeedGetPriceResultValue
+	Account          c.GetAccountResultState
+	Position         c.GetPositionDetailsResultDetails
+	Orders           []c.GetOrderDetailsResultDetails
 }
 
 func (s bookState) lookup(id Client) *c.GetOrderDetailsResultDetails {
@@ -73,6 +74,7 @@ func (s bookState) lookup(id Client) *c.GetOrderDetailsResultDetails {
 
 func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 	var s bookState
+	started := time.Now().UnixMilli()
 	h, err := headAt(ctx, p.rpc, "latest")
 	if err != nil {
 		return s, err
@@ -134,6 +136,7 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 		return s, fmt.Errorf("unexpected BTC grid %s %d %d", m.Symbol, m.SzDecimals, m.PxDecimals)
 	}
 	s.Mark, s.Feed = mark.MarkPrice, feed.Value
+	s.validAtReadStart = quote.PilotIndex(0, uint64(h.Number), uint64(h.Timestamp)*1000, uint64(started), p.cfg.PriceSeconds*1000, m, s.Feed, mark) == nil
 	s.Feed.Fresh = quote.PilotIndex(0, uint64(h.Number), uint64(h.Timestamp)*1000, uint64(time.Now().UnixMilli()), p.cfg.PriceSeconds*1000, m, s.Feed, mark) == nil
 	check, err := headAt(ctx, p.rpc, hexutil.EncodeBig(n))
 	if err != nil {

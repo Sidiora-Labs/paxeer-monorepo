@@ -19,6 +19,7 @@ func (p *pilot) stopped() bool {
 // Keep ten seconds for renewal. Overlapping full orders would breach
 // the three-level limit, so verify cancellation before refilling.
 func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
+
 	s, err := p.snapshot(ctx)
 	if err != nil {
 		return err
@@ -32,6 +33,27 @@ func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 	report, trip, err := p.observe(s)
 	if err != nil {
 		return err
+	}
+	// A pinned head can age out during the detail reads. Never use it for
+	// admission. Repin once under the same watchdog only when the complete
+	// index validation passed at read start. A stale source at acquisition,
+	// loss trip or operator stop must never be retried.
+	if trip == "stale price" && s.validAtReadStart && p.state.Halt == "" {
+		old := s.Head
+		s, err = p.snapshot(ctx)
+		if err != nil {
+			return err
+		}
+		if s.Head.Number < old.Number || s.Head.Number == old.Number && s.Head.Hash != old.Hash {
+			return errors.New("head regression on refresh")
+		}
+		if p.stopped() {
+			p.stop("operator stop")
+		}
+		report, trip, err = p.observe(s)
+		if err != nil {
+			return err
+		}
 	}
 	if trip != "" {
 		p.stop(trip)
@@ -96,9 +118,9 @@ func (p *pilot) serve(ctx context.Context) error {
 	}
 	var last pilotHead
 	for {
-		step, cancel := context.WithTimeout(ctx, time.Duration(p.cfg.PriceSeconds)*time.Second)
 		var err error
 		if last.Number == 0 {
+			step, cancel := context.WithTimeout(ctx, time.Duration(p.cfg.PriceSeconds)*time.Second)
 			err = p.recover(step)
 			if err == nil {
 				action := "pull"
@@ -107,7 +129,10 @@ func (p *pilot) serve(ctx context.Context) error {
 				}
 				_, err = p.round(step, action)
 			}
+			cancel()
 		}
+		// Recovery and fresh admission each have their own bounded watchdog.
+		step, cancel := context.WithTimeout(ctx, time.Duration(p.cfg.PriceSeconds)*time.Second)
 		if err == nil {
 			p.broadcasts = 0
 			err = p.tick(step, &last)
