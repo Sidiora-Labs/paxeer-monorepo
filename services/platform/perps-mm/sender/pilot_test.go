@@ -76,14 +76,14 @@ func TestPilotLossBoundaries(t *testing.T) {
 	s.Head.Number = 1
 	s.Feed = c.FeedGetPriceResultValue{IndexPrice: s.Mark, Sources: 1, Fresh: true, TimestampMs: uint64(now.UnixMilli())}
 	s.Account = c.GetAccountResultState{EquityUsd: dollars(10000), Collateral: big.NewInt(10000000000), InitialMarginUsd: new(big.Int), MaintenanceMarginUsd: new(big.Int)}
-	p := pilot{cfg: cfg, state: pilotJournal{Started: now.Unix(), Open: dollars(10000), Peak: dollars(10000), GasUSD: dollars(10)}}
+	p := pilot{cfg: cfg, state: pilotJournal{Started: now.Unix(), Open: dollars(10000), Peak: dollars(10000), GasUSD: dollars(200)}}
 	_, trip, err := p.observe(s)
 	must(t, err)
 	if trip != "daily loss" {
 		t.Fatal(trip)
 	}
 	p.state.GasUSD = new(big.Int)
-	p.state.Peak = dollars(10020)
+	p.state.Peak = dollars(10400)
 	_, trip, err = p.observe(s)
 	must(t, err)
 	if trip != "total loss" {
@@ -105,5 +105,54 @@ func TestPilotStopsBeforeSigning(t *testing.T) {
 	s.Feed = c.FeedGetPriceResultValue{IndexPrice: s.Mark, Sources: 1, Fresh: true, TimestampMs: uint64(time.Now().UnixMilli())}
 	if err := p.approve(s, Request{Deadline: uint64(s.Head.Timestamp) + 10, Limit: dollars(59900).String(), Buy: true}); !errors.Is(err, ErrApproval) {
 		t.Fatal(err)
+	}
+}
+
+func TestFundedDryPortfolio(t *testing.T) {
+	cfg := PilotDefaults()
+	d := dryReport{Head: pilotHead{Number: 1, Timestamp: 100}, AtMS: 100500}
+	for id, price := range []int64{45000, 1400, 55} {
+		m := c.Seed()[id]
+		tick, lot, err := m.Steps()
+		must(t, err)
+		fair := dollars(price)
+		d.Markets = append(d.Markets, dryMarket{
+			Config: c.GetMarketConfigResultConfig{MarketId: big.NewInt(int64(id)), Symbol: m.Symbol, OracleSymbol: m.Symbol, Enabled: true, TickSize: tick, LotSize: lot},
+			Feed:   c.FeedGetPriceResultValue{IndexPrice: fair, MarkPrice: fair, Height: 1, TimestampMs: 100000, Sources: 1, Fresh: true},
+			Mark:   c.GetMarkPriceDetailsResult{IndexPrice: fair, MarkPrice: fair, Fresh: true},
+		})
+	}
+	d.decide(cfg)
+	if len(d.Levels) != 18 {
+		t.Fatal(len(d.Levels))
+	}
+	for _, row := range d.Levels {
+		size, ok := amount(row.USD)
+		if row.Refusal != "" || !ok || size.Cmp(dollars(1000)) > 0 {
+			t.Fatalf("bad level %+v", row)
+		}
+	}
+	d.Levels = nil
+	d.AtMS += 5000
+	d.decide(cfg)
+	for _, row := range d.Levels {
+		if row.Refusal == "" {
+			t.Fatal("approved stale quote")
+		}
+	}
+	d.Levels = nil
+	d.AtMS -= 5000
+	cfg.CapitalUSD = 1000
+	d.decide(cfg)
+	for _, row := range d.Levels {
+		if row.Refusal == "" {
+			t.Fatal("approved beyond haircut equity")
+		}
+	}
+}
+
+func TestPilotCrossOnly(t *testing.T) {
+	if !postOnlyCross(errors.New("execution reverted: LXP_PERPS_POST_ONLY_WOULD_CROSS")) || postOnlyCross(errors.New("execution reverted")) {
+		t.Fatal("wrong post-only classification")
 	}
 }

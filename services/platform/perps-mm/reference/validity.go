@@ -279,3 +279,9 @@ func sameSnapshot(a, b Book) bool {
 	a.Reader = b.Reader
 	return reflect.DeepEqual(a, b)
 }
+
+// PilotAge accounts for whole-second block clocks and millisecond feeds.
+// It is only a freshness gate for the single venue crypto pilot.
+func PilotAge(clock Clock, stamp, bound int64) bool {
+	return clock.ChainMS > 0 && stamp > 0 && clock.ChainMS <= clock.WallMS && stamp <= clock.WallMS && stamp-clock.ChainMS < 1000 && age(clock, stamp) <= bound && age(clock, clock.ChainMS) <= bound
+}

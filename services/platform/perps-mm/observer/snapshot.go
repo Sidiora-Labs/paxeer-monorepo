@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/observer/read"
 	"math/big"
 	"sync"
 	"time"
@@ -41,7 +42,7 @@ func parallel(ctx context.Context, n int, fn func(context.Context, int) error) e
 }
 
 type observer struct {
-	*client
+	*read.Client
 	house common.Address
 	start time.Time
 	dir   string
@@ -62,7 +63,7 @@ func (o *observer) latest(ctx context.Context) (r.Head, error) {
 	return r.Head{Height: uint64(b.Number), Unix: uint64(b.Timestamp), Hash: b.Hash.Hex(), Parent: b.ParentHash.Hex()}, nil
 }
 func (o *observer) check(ctx context.Context, h r.Head) error {
-	now, err := (r.Node{Client: o.client}).Header(ctx, h.Height)
+	now, err := (r.Node{Client: o.Client}).Header(ctx, h.Height)
 	if err != nil {
 		return err
 	}
@@ -96,7 +97,7 @@ func (o *observer) snapshot(ctx context.Context, h r.Head, n int) (dry.View, err
 				arg = c.GetMarkPriceDetailsArgs{MarketId: ids[(j-4)/2]}
 			}
 		}
-		x, _, err := o.view(ctx, h.Height, arg)
+		x, _, err := o.View(ctx, h.Height, arg)
 		if err != nil {
 			return err
 		}
@@ -147,7 +148,7 @@ func (o *observer) snapshot(ctx context.Context, h r.Head, n int) (dry.View, err
 	err = parallel(ctx, len(orders)+len(positions), func(ctx context.Context, i int) error {
 		if i < len(orders) {
 			id := orders[i]
-			x, _, err := o.view(ctx, h.Height, c.GetOrderDetailsArgs{OrderId: id})
+			x, _, err := o.View(ctx, h.Height, c.GetOrderDetailsArgs{OrderId: id})
 			if err != nil {
 				return err
 			}
@@ -159,7 +160,7 @@ func (o *observer) snapshot(ctx context.Context, h r.Head, n int) (dry.View, err
 		} else {
 			i -= len(orders)
 			id := positions[i]
-			x, _, err := o.view(ctx, h.Height, c.GetPositionDetailsArgs{PositionId: id})
+			x, _, err := o.View(ctx, h.Height, c.GetPositionDetailsArgs{PositionId: id})
 			if err != nil {
 				return err
 			}

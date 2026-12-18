@@ -1,4 +1,4 @@
-package main
+package read
 
 import (
 	"bytes"
@@ -19,17 +19,17 @@ import (
 
 var denied = errors.New("dry read denied")
 
-type client struct {
+type Client struct {
 	url            string
 	http           *http.Client
 	slots          chan struct{}
 	mu             sync.Mutex
 	next           time.Time
-	calls, retries atomic.Uint64
+	Calls, Retries atomic.Uint64
 }
 
-func newClient(url string) *client {
-	return &client{url: url, slots: make(chan struct{}, 3), http: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return denied }}}
+func New(url string) *Client {
+	return &Client{url: url, slots: make(chan struct{}, 3), http: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return denied }}}
 }
 func allowed(method string, args []any) bool {
 	switch method {
@@ -91,7 +91,7 @@ func allowed(method string, args []any) bool {
 	}
 	return false
 }
-func wait(ctx context.Context, d time.Duration) error {
+func Wait(ctx context.Context, d time.Duration) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -99,7 +99,7 @@ func wait(ctx context.Context, d time.Duration) error {
 		return nil
 	}
 }
-func (p *client) CallContext(ctx context.Context, out any, method string, args ...any) error {
+func (p *Client) CallContext(ctx context.Context, out any, method string, args ...any) error {
 	if !allowed(method, args) {
 		return denied
 	}
@@ -112,8 +112,8 @@ func (p *client) CallContext(ctx context.Context, out any, method string, args .
 	}
 	for attempt := 0; attempt < 5; attempt++ {
 		if attempt > 0 {
-			p.retries.Add(1)
-			if err = wait(ctx, time.Second<<(attempt-1)); err != nil {
+			p.Retries.Add(1)
+			if err = Wait(ctx, time.Second<<(attempt-1)); err != nil {
 				return err
 			}
 		}
@@ -130,19 +130,19 @@ func (p *client) CallContext(ctx context.Context, out any, method string, args .
 	}
 	return fmt.Errorf("%s: %w", method, err)
 }
-func (p *client) once(ctx context.Context, out any, payload []byte) error {
+func (p *Client) once(ctx context.Context, out any, payload []byte) error {
 	req, err := http.NewRequestWithContext(ctx, "POST", p.url, bytes.NewReader(payload))
 	if err != nil {
 		return denied
 	}
 	req.Header.Set("Content-Type", "application/json")
 	p.mu.Lock()
-	if err = wait(ctx, time.Until(p.next)); err != nil {
+	if err = Wait(ctx, time.Until(p.next)); err != nil {
 		p.mu.Unlock()
 		return err
 	}
 	p.next = time.Now().Add(115 * time.Millisecond)
-	p.calls.Add(1)
+	p.Calls.Add(1)
 	p.mu.Unlock()
 	resp, err := p.http.Do(req)
 	if err != nil {
@@ -168,7 +168,7 @@ func (p *client) once(ctx context.Context, out any, payload []byte) error {
 	}
 	return json.Unmarshal(env.Result, out)
 }
-func (p *client) view(ctx context.Context, h uint64, args any) (any, hexutil.Bytes, error) {
+func (p *Client) View(ctx context.Context, h uint64, args any) (any, hexutil.Bytes, error) {
 	codec, to := c.Venue, c.Perps
 	if _, ok := args.(c.FeedGetPricesArgs); ok {
 		codec, to = c.PriceFeed, c.Feed

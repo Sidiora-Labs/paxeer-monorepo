@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/quote"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/risk"
 	"io"
 	"math/big"
 	"os"
@@ -15,7 +17,7 @@ import (
 
 	c "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/common/hexutil"
+
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient"
 )
@@ -32,7 +34,7 @@ type PilotConfig struct {
 }
 
 func PilotDefaults() PilotConfig {
-	return PilotConfig{CapitalUSD: 10000, LevelUSD: 11, MaxPositionUSD: 25, GasTokenUSD: 1, Levels: 1, FirstBP: 30, StepBP: 15, MaxTransactions: 2, DailyPPM: 1000, TotalPPM: 2000, QuoteSeconds: 20, PriceSeconds: 5, MaxGas: 600000, MaxWei: 1000000000000}
+	return PilotConfig{CapitalUSD: 20000, LevelUSD: 1000, MaxPositionUSD: 3000, GasTokenUSD: 1, Levels: 3, FirstBP: 30, StepBP: 15, MaxTransactions: 2, DailyPPM: 10000, TotalPPM: 20000, QuoteSeconds: 20, PriceSeconds: 5, MaxGas: 600000, MaxWei: 1000000000000}
 }
 
 func (cfg PilotConfig) validate() error {
@@ -64,7 +66,7 @@ func (p *pilot) plan(s bookState) error {
 	if len(s.Orders) == 0 {
 		p.state.AskFirst = !ask
 	}
-	market := c.Seed()[0]
+
 	for i := 1; i <= p.cfg.Levels; i++ {
 		for _, buy := range []bool{!ask, ask} {
 			step := pilotStep{Level: byte(i), Buy: buy}
@@ -77,14 +79,7 @@ func (p *pilot) plan(s bookState) error {
 				}
 			}
 			d := p.cfg.FirstBP + (i-1)*p.cfg.StepBP
-			if buy {
-				d = -d
-			}
-			limit, err := market.RoundPrice(new(big.Int).Mul(s.Feed.IndexPrice, big.NewInt(int64(10000+d))), big.NewInt(10000), buy)
-			if err != nil {
-				return err
-			}
-			base, err := market.Base(dollars(p.cfg.LevelUSD), limit)
+			limit, base, err := p.cfg.level(0, buy, d, s.Feed.IndexPrice, s.Mark)
 			if err != nil {
 				return err
 			}
@@ -121,10 +116,7 @@ func (p *pilot) approve(s bookState, r Request) error {
 	if err != nil {
 		return err
 	}
-	if port.Gross.Raw().Cmp(dollars(p.cfg.MaxPositionUSD)) > 0 || port.IM.Raw().Cmp(port.E.Raw()) >= 0 || port.Keeper.Raw().Cmp(s.Account.EquityUsd) != 0 {
-		return fmt.Errorf("position, equity or IM veto: gross=%s IM=%s keeper=%s equity=%s", port.Gross, port.IM, port.Keeper, s.Account.EquityUsd)
-	}
-	return nil
+	return risk.PilotAdmission(port, risk.Raw(s.Account.EquityUsd), risk.Units(p.cfg.MaxPositionUSD))
 }
 
 func (p *pilot) stop(reason string) {
@@ -237,25 +229,8 @@ func (p *pilot) round(ctx context.Context, action string) (PilotReport, error) {
 				}
 				return report, nil
 			}
-			if p.broadcasts >= p.cfg.MaxTransactions {
-				return report, nil
-			}
-			// No additions while pulling. Confirm each cancel and recheck its
-			// unique target through estimation at the preceding receipt block.
-			// Enumerate the account again after the drain, not after each cancel.
-			for _, o := range s.Orders {
-				if p.broadcasts >= p.cfg.MaxTransactions {
-					break
-				}
-				if err = p.send(ctx, s, cancelPilot(o)); err != nil {
-					return report, err
-				}
-
-				last := p.state.Attempts[len(p.state.Attempts)-1]
-				if last.Reverted {
-					return report, errors.New("cancel reverted")
-				}
-				s.Head.Number = hexutil.Uint64(last.Block)
+			if err = p.cancelWindow(ctx, s.Orders); err != nil {
+				return report, err
 			}
 			continue
 		}
@@ -324,7 +299,11 @@ func (p *pilot) round(ctx context.Context, action string) (PilotReport, error) {
 			e = Envelope{Request: r, Client: step.New}
 			p.state.Owned[step.New.String()] = true
 		}
-		if err = p.send(ctx, s, e); err != nil {
+		if err = p.send(ctx, s, e); errors.Is(err, errCross) {
+			delete(p.state.Owned, step.New.String())
+			p.state.Wave = p.state.Wave[1:]
+			continue
+		} else if err != nil {
 			return report, err
 		}
 
@@ -343,7 +322,7 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 		return empty, err
 	}
 	switch action {
-	case "enroll", "quote", "resume", "pull", "reset":
+	case "serve", "enroll", "quote", "resume", "pull", "reset":
 	default:
 		return empty, ErrInvalid
 	}
@@ -389,7 +368,7 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 	}
 	p := pilot{cfg: cfg, dir: dir, rpc: rpc, key: key, owner: owner, afterSend: afterSend}
 	raw, err := os.ReadFile(filepath.Join(cfg.Directory, "journal.json"))
-	if action == "enroll" && errors.Is(err, os.ErrNotExist) {
+	if (action == "enroll" || action == "serve") && errors.Is(err, os.ErrNotExist) {
 		p.state = pilotJournal{Owner: owner, Next: cfg.EnrollNonce, Owned: map[string]bool{}, GasUSD: new(big.Int), Started: time.Now().Unix()}
 		if err = p.nonce(ctx); err != nil {
 			return empty, err
@@ -412,6 +391,9 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 		}
 	}
 	p.state.Epoch++
+	if action == "serve" {
+		return empty, p.serve(ctx)
+	}
 	// Reconcile a sent hash, but never re-sign a pending addition after a pull.
 	if action == "pull" {
 		p.state.Pulling = true
@@ -424,4 +406,9 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 		return empty, err
 	}
 	return p.round(ctx, action)
+}
+
+func (cfg PilotConfig) level(id int, buy bool, bp int, fair, mark *big.Int) (*big.Int, *big.Int, error) {
+	share := new(big.Int).Quo(dollars(cfg.MaxPositionUSD), big.NewInt(int64(cfg.Levels)))
+	return quote.PilotLevel(id, buy, bp, fair, mark, dollars(cfg.LevelUSD), share, risk.Defaults().Delay)
 }

@@ -1,9 +1,39 @@
-# BTC sender on a disposable validator
+# Dedicated BTC pilot
 
-The pilot is a single-round signing component for the private proof. Keep
-the incumbent running separately. Never supply an incumbent key, shared
-wallet, live endpoint or a copy of another writer's state. A network ID
-alone cannot distinguish the private validator from chain 125.
+Build the container upload with ./package.sh after setting LPW_OUT and
+the library path in ../README.md. Use one replica and a persistent 0700
+directory at /opt/mm/data owned by 10001. No port is required. Keep the
+incumbent separate. Never use its account or a shared writer.
+
+MODE=dry reads only. MARKETS defaults to BTC, or use BTC,ETH,SOL for
+a combined portfolio. CAPITAL_USDL defaults to 20000. The simulated flat
+deposit is independent of the house. dry.jsonl contains raw 18-decimal
+prices and amounts, reasons and intended calls assuming no fills.
+
+MODE=live accepts only BTC and 20000. Supply MM_RPC for a trusted chain
+125 endpoint, PILOT_ACCOUNT, ENROLL_NONCE, GAS_TOKEN_USD (conservative
+whole-dollar upper bound) and the PILOT_KEY secret. Set OWNER_APPROVED
+to BTC_PILOT_20000 only after explicit owner approval. The launcher
+places the key in a private file on tmpfs and removes the variable.
+Live enrollment requires a flat account, venue funding and exclusive
+journal ownership. Enrollment cannot deposit or withdraw.
+
+Each new snapshot checks feed validity and account risk. The single
+venue index at par is the pilot reference. This profile cannot certify
+independent prices, depth, historical costs or exits. Orders are 1x
+post-only, with a 20 second deadline and a 5 second data limit. The
+three levels use 30, 45 and 60 bp. Each has a 1000 USDL ceiling and
+an equal share of the 3000 USDL shocked position allowance. Refresh
+drains first. Treat a partial ladder as degraded service.
+
+A stop file in the journal directory, TERM, INT, stale state, inventory
+or loss trips revoke additions. The service drains and halts. Inspect
+journal.json for outstanding hashes, StopID and residuals. Keep the
+same directory and key. Remove stop only after resolving the incident.
+A 0600 file named reset must contain the current StopID. Restart consumes
+it only after verification. Reset leaves equity anchors unchanged.
+No transfers during a session. The 24 hour session limit requires
+operator review. A live incident may need independent position handling.
 
 ## Reproduce
 
@@ -41,38 +71,7 @@ Keep the validator and feed running through the test. Use a new fixture for
 another run. Never export or print the contents of localnode.env.
 
 TestPilotChain runs the same round implementation as cmd/pilot. Only the test
-binary signs the taker's IOC and injects SIGKILL. The test uses longer
+binary signs the taker's IOC and injects SIGKILL. Set MM_FAST=1 to omit the earlier crash drill. The test uses longer
 deadlines (900 seconds), 15 second feed age, 72 sends, $200 per level,
 $5,000 position ceiling and $1/$3 stops on $10,000. These settings exercise
-serial delivery and both latches. They are unsuitable for real quoting.
-
-## Operating model
-
-PILOT_CONFIG points to a JSON object over PilotDefaults in pilot.go. Supply
-RPC, Account, KeyFile, Directory and the independently verified EnrollNonce.
-Use a single 0700 persistent directory and a single 0400 or 0600 regular
-hex private key file. Keep both outside the tree. Locks fence cooperating
-local processes only. Never replace the key or directory while running.
-Freeze the configuration for the session. No transfers during the session.
-
-* enroll checks a flat account, capital and nonce, and records opening equity.
-* quote starts a BTC wave or continues the outstanding plan. One overlap
-  at a time. The successor must be resting at full size before cancellation.
-* resume reconciles the outbox and risk, then continues unfinished work.
-  Run it on every new head and after interruptions. Monitor Orders, Remaining,
-  Halt and the return error. A round can end partway through a drain.
-* pull discards unsent work and drains using cancelByCloid. Repeat until
-  the pinned read reports zero. A nonce gap or RPC error requires immediate
-  investigation. Unresolved signed additions can block cancellation.
-* reset requires zero orders, a cleared trip and an operator-created private
-  file named reset in Directory containing the exact StopID. The file is
-  consumed. Reset separately from any quote request. Positions remain open.
-
-journal.json is replaced via fsync and rename. It stores the attempt history,
-current plan, ID high water, gas, account anchors and latch. Do not truncate,
-reinitialize or roll back the directory. An ambiguous result requires
-reconciliation against the same endpoint. No fee bumps. The one-session
-loss model assumes a flat start, no transfers, USDL at par and a conservative
-fixed USD gas conversion. It stops after 24 hours. It cannot substitute for
-continuous observation, inventory exits, a watchdog, account-wide risk
-approval or the full production loss ledger.
+placement and the cancel window and both latches. They are unsuitable for real quoting.

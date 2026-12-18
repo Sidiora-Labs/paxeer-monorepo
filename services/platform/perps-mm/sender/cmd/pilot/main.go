@@ -1,47 +1,82 @@
-// Command pilot runs a single journalled round on a dedicated BTC account.
+// Command pilot runs one dedicated BTC account or a keyless public simulation.
 package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"net/url"
 	"os"
-	"time"
+	"os/signal"
+	"strconv"
+	"syscall"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/sender"
+	"github.com/ethereum/go-ethereum/common"
 )
 
-func run() error {
-	if len(os.Args) != 2 {
-		return errors.New("usage: pilot enroll|quote|resume|pull|reset (set PILOT_CONFIG)")
+func setting(name, fallback string) string {
+	if s := os.Getenv(name); s != "" {
+		return s
 	}
+	return fallback
+}
+func run(ctx context.Context) error {
 	cfg := sender.PilotDefaults()
-	f, err := os.Open(os.Getenv("PILOT_CONFIG"))
-	if err != nil {
+	cfg.Directory = setting("MM_DATA", "data")
+	cfg.RPC = setting("MM_RPC", "https://api9.mainnet-beta.paxeer.network")
+	endpoint, err := url.Parse(cfg.RPC)
+	if err != nil || endpoint.Host == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || endpoint.Scheme != "https" && !(endpoint.Scheme == "http" && endpoint.Hostname() == "127.0.0.1") {
+		return errors.New("invalid RPC endpoint")
+	}
+	if os.Getenv("PILOT_KEY") != "" {
+		return errors.New("unexpected key in environment")
+	}
+	if err = os.MkdirAll(cfg.Directory, 0700); err != nil {
 		return err
 	}
-	defer f.Close()
-	decoder := json.NewDecoder(f)
-	decoder.DisallowUnknownFields()
-	if err = decoder.Decode(&cfg); err != nil {
+	markets := setting("MARKETS", "BTC")
+	switch setting("MODE", "dry") {
+	case "dry":
+		if os.Getenv("PILOT_KEY_FILE") != "" {
+			return errors.New("dry forbids keys")
+		}
+		n := 1
+		if markets == "BTC,ETH,SOL" {
+			n = 3
+		} else if markets != "BTC" {
+			return errors.New("invalid markets")
+		}
+		cfg.CapitalUSD, err = strconv.ParseInt(setting("CAPITAL_USDL", "20000"), 10, 64)
+		if err != nil || cfg.CapitalUSD <= 0 {
+			return errors.New("invalid capital")
+		}
+		return sender.RunDry(ctx, cfg, n)
+	case "live":
+		cfg.Account = os.Getenv("PILOT_ACCOUNT")
+		cfg.KeyFile = os.Getenv("PILOT_KEY_FILE")
+		if markets != "BTC" || setting("CAPITAL_USDL", "20000") != "20000" || os.Getenv("OWNER_APPROVED") != "BTC_PILOT_20000" || cfg.KeyFile == "" || !common.IsHexAddress(cfg.Account) || common.HexToAddress(cfg.Account) == (common.Address{}) || common.HexToAddress(cfg.Account) == common.HexToAddress("0x42d59d050510fb089a3e91b9fe47f369694113b3") {
+			return errors.New("live needs dedicated BTC account, key and approval")
+		}
+		cfg.EnrollNonce, err = strconv.ParseUint(os.Getenv("ENROLL_NONCE"), 10, 64)
+		if err != nil {
+			return errors.New("need independently verified enrollment nonce")
+		}
+		cfg.GasTokenUSD, err = strconv.ParseInt(setting("GAS_TOKEN_USD", "1"), 10, 64)
+		if err != nil || cfg.GasTokenUSD <= 0 {
+			return errors.New("invalid gas conversion")
+		}
+		_, err = sender.RunPilot(ctx, cfg, "serve")
 		return err
+	default:
+		return errors.New("invalid mode")
 	}
-	if decoder.Decode(new(any)) != io.EOF {
-		return errors.New("trailing config data")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	report, err := sender.RunPilot(ctx, cfg, os.Args[1])
-	if e := json.NewEncoder(os.Stdout).Encode(report); e != nil {
-		return e
-	}
-	return err
 }
 func main() {
-	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	if err := run(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, "pilot stopped", err)
 		os.Exit(1)
 	}
 }

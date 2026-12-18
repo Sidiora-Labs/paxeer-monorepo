@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/quote"
 	"golang.org/x/sync/errgroup"
 	"math/big"
 	"time"
@@ -133,7 +134,7 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 		return s, fmt.Errorf("unexpected BTC grid %s %d %d", m.Symbol, m.SzDecimals, m.PxDecimals)
 	}
 	s.Mark, s.Feed = mark.MarkPrice, feed.Value
-	s.Feed.Fresh = s.Feed.Fresh && m.Enabled && mark.Fresh
+	s.Feed.Fresh = quote.PilotIndex(0, uint64(h.Number), uint64(h.Timestamp)*1000, uint64(time.Now().UnixMilli()), p.cfg.PriceSeconds*1000, m, s.Feed, mark) == nil
 	check, err := headAt(ctx, p.rpc, hexutil.EncodeBig(n))
 	if err != nil {
 		return s, err
@@ -141,6 +142,7 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 	if check.Hash != h.Hash {
 		return s, errors.New("head changed under snapshot")
 	}
+	p.state.Resting = s.Orders
 	return s, nil
 }
 
@@ -162,8 +164,7 @@ func (p *pilot) portfolio(s bookState, extra *Request) (risk.Portfolio, error) {
 	economic := new(big.Int).Sub(s.Account.EquityUsd, p.state.GasUSD)
 	cap := risk.Units(p.cfg.CapitalUSD)
 	a := risk.Account{Collateral: risk.Raw(collateral), Economic: risk.Raw(economic), Allocation: cap, DayOpen: cap, DayMinimum: cap, Original: cap, UTC: risk.Raw(p.state.Open), Trailing: risk.Raw(p.state.Open), Peak: risk.Raw(p.state.Peak), Inception: risk.Raw(p.state.Open), Valued: true}
-	m := risk.Market{Wire: c.Seed()[0], Mark: risk.Raw(s.Mark), Leverage: risk.Units(1), MinUSD: risk.Units(10), MaxUSD: risk.Units(300000000), Tiers: []risk.MarginTier{{MaintenanceBP: 5, MaxLeverage: 1}}}
-	m.Session.Symbol = "BTC"
+	m := pilotMarket(0, s.Feed.IndexPrice, s.Mark)
 	if s.Position.SizeBase != nil {
 		q := new(big.Int).Set(s.Position.SizeBase)
 		if !s.Position.IsLong {
@@ -198,4 +199,10 @@ func query[T any](ctx context.Context, rpc *ethclient.Client, n *big.Int, arg an
 		*dst = v
 		return err
 	}
+}
+
+func pilotMarket(id int, fair, mark *big.Int) risk.Market {
+	m := risk.Market{ID: id, Wire: c.Seed()[id], F: risk.Raw(fair), Mark: risk.Raw(mark), Leverage: risk.Units(1), MinUSD: risk.Units(10), MaxUSD: risk.Units(300000000), Tiers: []risk.MarginTier{{MaintenanceBP: 5, MaxLeverage: 1}}}
+	m.Session.Symbol = m.Wire.Symbol
+	return m
 }

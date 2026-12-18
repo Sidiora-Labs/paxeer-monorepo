@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+
 	"strings"
 	"syscall"
 	"time"
@@ -25,6 +26,8 @@ import (
 	"github.com/ethereum/go-ethereum/ethclient"
 )
 
+var errCross = errors.New("post-only would cross")
+
 type pilotAttempt struct {
 	Intent          Envelope
 	Epoch, Estimate uint64
@@ -34,6 +37,7 @@ type pilotAttempt struct {
 	Reverted        bool
 }
 type pilotJournal struct {
+	Resting                 []c.GetOrderDetailsResultDetails
 	Owner                   common.Address
 	Epoch, Next, Generation uint64
 	Open, Peak, GasUSD      *big.Int
@@ -125,34 +129,13 @@ func (p *pilot) nonce(ctx context.Context) error {
 		}
 		return fmt.Errorf("committed nonce %d, journal %d", latest, p.state.Next)
 	}
-	pending, err := p.rpc.PendingNonceAt(ctx, p.owner)
-	if err != nil {
-		msg := strings.ToLower(err.Error())
-		if !strings.Contains(msg, "pending") || !(strings.Contains(msg, "unsupported") || strings.Contains(msg, "not supported") || strings.Contains(msg, "pending served by sequencer")) {
-			return err
-		}
-		// Only a reconciled, exclusive writer can proceed without pending reads.
-		if len(p.state.Attempts) == 0 && latest != p.cfg.EnrollNonce {
-			return errors.New("no enrollment anchor")
-		}
-		return nil
-	}
-	if pending != latest {
-		if p.state.Open != nil {
-			p.stop("nonce mismatch")
-			if err := p.save(); err != nil {
-				return err
-			}
-		}
-		return errors.New("unexplained pending nonce")
-	}
 	return nil
 }
 
-func (p *pilot) sign(e Envelope) (*types.Transaction, error) {
+func (p *pilot) signAt(e Envelope, nonce uint64) (*types.Transaction, error) {
 	data, err := e.wire()
 	price, ok := amount(e.Request.PriceWei)
-	if err != nil || !ok || e.Digest != hash(data) || e.Account != p.owner.Hex() || e.Nonce != p.state.Next || e.Request.Market != 0 || (e.Request.Method != Place && e.Request.Method != CancelClient) || e.Request.Gas > p.cfg.MaxGas || price.Cmp(new(big.Int).SetUint64(p.cfg.MaxWei)) > 0 {
+	if err != nil || !ok || e.Digest != hash(data) || e.Account != p.owner.Hex() || e.Nonce != nonce || e.Request.Market != 0 || (e.Request.Method != Place && e.Request.Method != CancelClient) || e.Request.Gas > p.cfg.MaxGas || price.Cmp(new(big.Int).SetUint64(p.cfg.MaxWei)) > 0 {
 		return nil, ErrInvalid
 	}
 	tx := types.NewTransaction(e.Nonce, common.HexToAddress(c.Perps), new(big.Int), e.Request.Gas, price, data)
@@ -181,6 +164,9 @@ func (p *pilot) send(ctx context.Context, s bookState, e Envelope) error {
 	dst := common.HexToAddress(c.Perps)
 	estimate, err := p.rpc.EstimateGasAtBlock(ctx, ethereum.CallMsg{From: p.owner, To: &dst, GasPrice: price, Data: data}, new(big.Int).SetUint64(uint64(s.Head.Number)))
 	if err != nil {
+		if e.Request.Method == Place && postOnlyCross(err) {
+			return errCross
+		}
 		return fmt.Errorf("estimate %s: %w", e.Request.Method, err)
 	}
 	if estimate < 21000 || estimate > p.cfg.MaxGas || estimate+estimate/5 > p.cfg.MaxGas {
@@ -203,6 +189,9 @@ func (p *pilot) send(ctx context.Context, s bookState, e Envelope) error {
 	if err = p.nonce(ctx); err != nil {
 		return err
 	}
+	if e.Request.Method == Place && (!s.fresh(p.cfg) || p.stopped() || ctx.Err() != nil) {
+		return ErrApproval
+	}
 	p.state.Attempts = append(p.state.Attempts, pilotAttempt{Intent: e, Epoch: p.state.Epoch, Estimate: estimate})
 	if err = p.save(); err != nil {
 		return err
@@ -212,7 +201,7 @@ func (p *pilot) send(ctx context.Context, s bookState, e Envelope) error {
 
 func (p *pilot) broadcast(ctx context.Context) error {
 	a := &p.state.Attempts[len(p.state.Attempts)-1]
-	tx, err := p.sign(a.Intent)
+	tx, err := p.signAt(a.Intent, p.state.Next)
 	if err != nil {
 		return err
 	}
@@ -282,6 +271,13 @@ func (p *pilot) recover(ctx context.Context) error {
 		return p.nonce(ctx)
 	}
 	a := history[len(history)-1]
+	if p.state.Pulling && a.Block == 0 && a.Intent.Request.Method == CancelClient {
+		start := len(history) - 1
+		for start > 0 && history[start-1].Block == 0 {
+			start--
+		}
+		return p.finishWindow(ctx, history[start:], false)
+	}
 	if a.Block != 0 {
 		h, err := headAt(ctx, p.rpc, hexutil.EncodeUint64(a.Block))
 		if err != nil {
@@ -289,6 +285,9 @@ func (p *pilot) recover(ctx context.Context) error {
 		}
 		if h.Hash != a.BlockHash || a.Intent.Nonce+1 != p.state.Next {
 			return errors.New("journal diverged")
+		}
+		if p.state.Pulling && len(p.state.Resting) > 0 {
+			return p.cancelWindow(ctx, p.state.Resting)
 		}
 		return p.nonce(ctx)
 	}
@@ -340,4 +339,9 @@ func (p *pilot) recover(ctx context.Context) error {
 		return errors.New("cancel target changed")
 	}
 	return p.broadcast(ctx)
+}
+
+func postOnlyCross(err error) bool {
+	data, ok := ethclient.RevertErrorData(err)
+	return ok && len(data) >= 4 && hexutil.Encode(data[:4]) == "0x096e07cd" || strings.Contains(err.Error(), "LXP_PERPS_POST_ONLY_WOULD_CROSS")
 }

@@ -1,4 +1,4 @@
-package main
+package read
 
 import (
 	"encoding/json"
@@ -23,7 +23,7 @@ func TestNoSend(t *testing.T) {
 		fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":"0x7d"}`)
 	}))
 	defer srv.Close()
-	p := newClient(srv.URL)
+	p := New(srv.URL)
 	ctx := t.Context()
 	var id hexutil.Uint64
 	if err := p.CallContext(ctx, &id, "eth_chainId"); err != nil || id != 125 {
@@ -57,7 +57,7 @@ func TestNoSend(t *testing.T) {
 	if err = p.CallContext(ctx, &id, "eth_getBlockByNumber", "pending", false); !errors.Is(err, denied) {
 		t.Fatal(err)
 	}
-	if hits.Load() != 1 || p.calls.Load() != 1 {
+	if hits.Load() != 1 || p.Calls.Load() != 1 {
 		t.Fatal("denied request reached transport")
 	}
 }
@@ -76,10 +76,10 @@ func TestBusy(t *testing.T) {
 		fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":"0x7d"}`)
 	}))
 	defer srv.Close()
-	p := newClient(srv.URL)
+	p := New(srv.URL)
 	var id hexutil.Uint64
 	start := time.Now()
-	if err := p.CallContext(t.Context(), &id, "eth_chainId"); err != nil || id != 125 || p.calls.Load() != 2 || p.retries.Load() != 1 || time.Since(start) < time.Second {
+	if err := p.CallContext(t.Context(), &id, "eth_chainId"); err != nil || id != 125 || p.Calls.Load() != 2 || p.Retries.Load() != 1 || time.Since(start) < time.Second {
 		t.Fatal(err, id)
 	}
 }

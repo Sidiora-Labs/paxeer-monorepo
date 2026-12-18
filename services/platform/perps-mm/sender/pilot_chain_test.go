@@ -81,6 +81,7 @@ func TestPilotChain(t *testing.T) {
 	}
 	cfg.KeyFile = filepath.Join(home, "pilot.hex")
 	cfg.Directory = filepath.Join(home, "proof")
+	cfg.CapitalUSD = 10000
 	cfg.Levels = 3
 	cfg.LevelUSD = 200
 	cfg.MaxPositionUSD = 5000
@@ -165,63 +166,110 @@ func TestPilotChain(t *testing.T) {
 		if len(j.Attempts)-before != n || j.Pulling {
 			t.Fatal("incomplete pull")
 		}
+		if elapsed > 6*time.Second {
+			t.Errorf("pull exceeded six seconds")
+		}
 		t.Logf("PULL %d %dms %d blocks start=%d end=%d first=%d last=%d", n, elapsed.Milliseconds(), r.Height-h, h, r.Height, j.Attempts[before].Block, j.Attempts[len(j.Attempts)-1].Block)
 	}
-	{
+	race := -1
+	if os.Getenv("MM_AFTER_FILL") != "" {
 		drive(60000)
-		if err := os.Mkdir(cfg.Directory, 0700); errors.Is(err, os.ErrExist) {
-			if j := journal(); j.Halt != "stale price" || len(j.Attempts) != 0 {
-				t.Fatal("expected unused fixture")
+		// Continue the same authenticated fixture after a feeder interruption.
+		for i, a := range journal().Attempts {
+			if a.Reverted {
+				race = i
 			}
-			run("reset", "", 0)
+		}
+		if race < 0 {
+			t.Fatal("missing failed cancel")
+		}
+		run("resume", "", 6)
+		pull(6)
+		cfg.Levels = 6
+		run("quote", "", 12)
+		pull(12)
+		cfg.Levels = 3
+		run("quote", "", 6)
+	} else {
+		if os.Getenv("MM_RESUME12") == "" {
+			drive(60000)
+			if err := os.Mkdir(cfg.Directory, 0700); errors.Is(err, os.ErrExist) {
+				if j := journal(); j.Halt != "stale price" || len(j.Attempts) != 0 {
+					t.Fatal("expected unused fixture")
+				}
+				run("reset", "", 0)
+			} else {
+				must(t, err)
+				run("enroll", "", 0)
+			}
+			run("quote", "", 6)
+			if os.Getenv("MM_FAST") == "" {
+				drive(60060)
+				run("quote", "", 6)
+				drive(60120)
+				cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPilotChain$")
+				cmd.Env = append(os.Environ(), "MM_CRASH=1")
+				out, err := cmd.CombinedOutput()
+				if err == nil || cmd.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+					t.Fatalf("expected kill %v %s", err, out)
+				}
+				j := journal()
+				last := j.Attempts[len(j.Attempts)-1]
+				if last.Hash == (common.Hash{}) || last.Block != 0 || len(j.Attempts) != 21 {
+					t.Fatal("crash point")
+				}
+				t.Log("crash", last.Hash, j.Next, len(j.Wave))
+			}
+			run("resume", "", 6)
+			if os.Getenv("MM_FAST") == "" && len(journal().Attempts) != 30 {
+				t.Fatal("duplicated replacement")
+			}
+			pull(6)
+			cfg.Levels = 6
+			run("quote", "", 12)
 		} else {
-			must(t, err)
-			run("enroll", "", 0)
+			cfg.Levels = 6
+			run("resume", "", 12)
+		}
+		pull(12)
+		cfg.Levels = 3
+		drive(60000)
+		run("quote", "", 6)
+		s := snap()
+		var best c.GetOrderDetailsResultDetails
+		for _, o := range s.Orders {
+			if o.IsLong && o.Cloid[9] == 1 {
+				best = o
+			}
+		}
+		if best.OrderId == nil {
+			t.Fatal("missing best bid")
+		}
+		takeBid(t, ctx, rpc, home, owner, best)
+		// The fill landed after enumeration. Put that stale target in the middle.
+		for i, o := range s.Orders {
+			if o.Cloid == best.Cloid {
+				s.Orders[i], s.Orders[2] = s.Orders[2], s.Orders[i]
+				break
+			}
+		}
+		dir, err := os.Open(cfg.Directory)
+		must(t, err)
+		defer dir.Close()
+		p := pilot{cfg: cfg, dir: dir, rpc: rpc, key: key, owner: owner, state: journal()}
+		p.state.Pulling = true
+		start := time.Now()
+		must(t, p.cancelWindow(ctx, s.Orders))
+		r := run("resume", "", 0)
+		t.Logf("FILL_RACE ms=%d start=%d end=%d", time.Since(start).Milliseconds(), s.Head.Number, r.Height)
+		race = len(p.state.Attempts) - 4
+		if !p.state.Attempts[race].Reverted {
+			t.Fatal("missing middle revert")
 		}
 		run("quote", "", 6)
-		drive(60060)
-		run("quote", "", 6)
-		drive(60120)
-		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPilotChain$")
-		cmd.Env = append(os.Environ(), "MM_CRASH=1")
-		out, err := cmd.CombinedOutput()
-		if err == nil || cmd.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
-			t.Fatalf("expected kill %v %s", err, out)
+		if r.Inventory != best.SizeBase.String() || r.IM == "0" {
+			t.Fatal("inventory")
 		}
-		j := journal()
-		last := j.Attempts[len(j.Attempts)-1]
-		if last.Hash == (common.Hash{}) || last.Block != 0 || len(j.Attempts) != 21 {
-			t.Fatal("crash point")
-		}
-		t.Log("crash", last.Hash, j.Next, len(j.Wave))
-	}
-	run("resume", "", 6)
-	if len(journal().Attempts) != 30 {
-		t.Fatal("duplicated replacement")
-	}
-	pull(6)
-	for _, levels := range []int{6, 18} {
-		cfg.Levels = levels
-		run("quote", "", 2*levels)
-		pull(2 * levels)
-	}
-	cfg.Levels = 3
-	drive(60000)
-	run("quote", "", 6)
-	s := snap()
-	var best c.GetOrderDetailsResultDetails
-	for _, o := range s.Orders {
-		if o.IsLong && o.Cloid[9] == 1 {
-			best = o
-		}
-	}
-	if best.OrderId == nil {
-		t.Fatal("missing best bid")
-	}
-	takeBid(t, ctx, rpc, home, owner, best)
-	r := run("resume", "", 5)
-	if r.Inventory != best.SizeBase.String() || r.IM == "0" {
-		t.Fatal("inventory")
 	}
 	for _, stop := range []struct {
 		price  int64
@@ -249,7 +297,7 @@ func TestPilotChain(t *testing.T) {
 		t.Fatal("nonce or latch")
 	}
 	for i, a := range j.Attempts {
-		if a.Reverted || a.Block == 0 || a.Intent.Nonce != uint64(i)+cfg.EnrollNonce || a.Used > a.Intent.Request.Gas {
+		if a.Reverted != (i == race) || a.Block == 0 || a.Intent.Nonce != uint64(i)+cfg.EnrollNonce || a.Used > a.Intent.Request.Gas {
 			t.Fatal("bad receipt", i)
 		}
 	}

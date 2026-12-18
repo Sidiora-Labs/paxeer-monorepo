@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/observer/read"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -71,7 +72,7 @@ func (a archive) Read(ctx context.Context, h uint64, live []string) (r.Capture, 
 func (o *observer) evidence(ctx context.Context, h r.Head) (r.Evidence, error) {
 	owner := r.Participant(o.house)
 	e := r.Evidence{Software: "observer/1", Rules: scope, House: owner, Fair: map[string]string{}}
-	_, raw, err := o.view(ctx, h.Height, c.GetAccountArgs{Account: o.house})
+	_, raw, err := o.View(ctx, h.Height, c.GetAccountArgs{Account: o.house})
 	if err != nil {
 		return e, err
 	}
@@ -80,7 +81,7 @@ func (o *observer) evidence(ctx context.Context, h r.Head) (r.Evidence, error) {
 	for i := range ids {
 		ids[i] = big.NewInt(int64(i))
 	}
-	x, feed, err := o.view(ctx, h.Height, c.FeedGetPricesArgs{MarketIds: ids})
+	x, feed, err := o.View(ctx, h.Height, c.FeedGetPricesArgs{MarketIds: ids})
 	if err != nil {
 		return e, err
 	}
@@ -118,7 +119,7 @@ func (o *observer) follow(ctx context.Context, v dry.View) error {
 	if err != nil {
 		return err
 	}
-	src := archive{r.Node{Client: o.client, Observe: o.evidence}, dir}
+	src := archive{r.Node{Client: o.Client, Observe: o.evidence}, dir}
 	for ctx.Err() == nil {
 		h := reader.State.Head.Height
 		if err = save(filepath.Join(dir, fmt.Sprintf("state-%d.json", h)), reader.State); err != nil {
@@ -127,7 +128,7 @@ func (o *observer) follow(ctx context.Context, v dry.View) error {
 		fmt.Printf("checkpoint height=%d open=%d invalid=%t\n", h, len(reader.State.Orders), reader.Invalid)
 		if err = reader.Sync(ctx, src, h+1); err != nil {
 			fmt.Println("audit interrupted", err)
-			if wait(ctx, 15*time.Second) != nil {
+			if read.Wait(ctx, 15*time.Second) != nil {
 				return ctx.Err()
 			}
 		}

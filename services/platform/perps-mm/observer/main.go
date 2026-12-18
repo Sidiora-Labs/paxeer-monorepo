@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	c "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/observer/read"
 	r "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/recorder"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/runner/dry"
 	"github.com/ethereum/go-ethereum/common"
@@ -44,7 +45,7 @@ func run(ctx context.Context) error {
 	if !common.IsHexAddress(house) || common.HexToAddress(house) == (common.Address{}) {
 		return errors.New("invalid MM_HOUSE")
 	}
-	o := observer{client: newClient(endpoint), house: common.HexToAddress(house), dir: setting("MM_DATA", "data"), start: time.Now()}
+	o := observer{Client: read.New(endpoint), house: common.HexToAddress(house), dir: setting("MM_DATA", "data"), start: time.Now()}
 	if err = os.MkdirAll(o.dir, 0700); err != nil {
 		return err
 	}
@@ -70,8 +71,8 @@ func run(ctx context.Context) error {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
-				count := o.calls.Load()
-				fmt.Printf("health dry height=%d reads_min=%d retries_total=%d elapsed_ms=%d\n", height.Load(), count-prev, o.retries.Load(), time.Since(o.start).Milliseconds())
+				count := o.Calls.Load()
+				fmt.Printf("health dry height=%d reads_min=%d retries_total=%d elapsed_ms=%d\n", height.Load(), count-prev, o.Retries.Load(), time.Since(o.start).Milliseconds())
 				prev = count
 			}
 		}
@@ -94,7 +95,7 @@ func run(ctx context.Context) error {
 		for ctx.Err() == nil {
 			if failure := o.events(ctx, start); failure != nil && ctx.Err() == nil {
 				fmt.Println("events interrupted", failure)
-				if wait(ctx, 15*time.Second) != nil {
+				if read.Wait(ctx, 15*time.Second) != nil {
 					return
 				}
 			}
@@ -120,7 +121,7 @@ func run(ctx context.Context) error {
 						for ctx.Err() == nil {
 							if failure := o.follow(ctx, v); failure != nil && ctx.Err() == nil {
 								fmt.Println("audit paused", failure)
-								if wait(ctx, 15*time.Second) != nil {
+								if read.Wait(ctx, 15*time.Second) != nil {
 									return
 								}
 							}
@@ -128,7 +129,7 @@ func run(ctx context.Context) error {
 					})
 				}
 				height.Store(h.Height)
-				fmt.Printf("report dry height=%d markets=%d orders=%d positions=%d BTC_index18=%s age_ms=%s risk=%q candidates=%d reads=%d elapsed_ms=%d\n", h.Height, n, len(v.Orders), len(v.Positions), v.Markets[0].Feed.IndexPrice, records[2].Intent.Features["age_ms"], records[2].Intent.Stop, len(records)-2-n, o.calls.Load(), time.Since(o.start).Milliseconds())
+				fmt.Printf("report dry height=%d markets=%d orders=%d positions=%d BTC_index18=%s age_ms=%s risk=%q candidates=%d reads=%d elapsed_ms=%d\n", h.Height, n, len(v.Orders), len(v.Positions), v.Markets[0].Feed.IndexPrice, records[2].Intent.Features["age_ms"], records[2].Intent.Stop, len(records)-2-n, o.Calls.Load(), time.Since(o.start).Milliseconds())
 			}
 		}
 		if err != nil {
@@ -136,7 +137,7 @@ func run(ctx context.Context) error {
 				return ctx.Err()
 			}
 			fmt.Println("read interrupted", err)
-			if wait(ctx, 5*time.Second) != nil {
+			if read.Wait(ctx, 5*time.Second) != nil {
 				return ctx.Err()
 			}
 		}

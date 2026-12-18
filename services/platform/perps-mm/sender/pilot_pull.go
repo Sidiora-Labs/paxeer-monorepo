@@ -1,0 +1,156 @@
+package sender
+
+import (
+	"context"
+	"errors"
+	"math/big"
+	"time"
+
+	c "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
+	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/core/types"
+	"golang.org/x/sync/errgroup"
+)
+
+// Persist the whole contiguous window before the first network write. Never
+// estimate individual cancels: a concurrent fill must not strand later nonces.
+func (p *pilot) cancelWindow(ctx context.Context, orders []c.GetOrderDetailsResultDetails) error {
+	if !p.state.Pulling || len(orders) == 0 {
+		return ErrInvalid
+	}
+	var fee *big.Int
+	var preflight errgroup.Group
+	preflight.Go(func() error { return p.nonce(ctx) })
+	preflight.Go(func() error { var e error; fee, e = p.rpc.SuggestGasPrice(ctx); return e })
+	if err := preflight.Wait(); err != nil {
+		return err
+	}
+	if fee.Sign() <= 0 || !fee.IsUint64() || fee.Uint64() > p.cfg.MaxWei {
+		return ErrBudget
+	}
+	window := make([]pilotAttempt, 0, len(orders))
+	for i, o := range orders {
+		e := cancelPilot(o)
+		e.Chain, e.To, e.Account, e.Nonce = 125, c.Perps, p.owner.Hex(), p.state.Next+uint64(i)
+		e.Request.Gas, e.Request.PriceWei = min(120000, p.cfg.MaxGas), fee.String()
+		data, err := e.wire()
+		if err != nil {
+			return err
+		}
+		e.Digest = hash(data)
+		tx, err := p.signAt(e, p.state.Next+uint64(i))
+		if err != nil {
+			return err
+		}
+		window = append(window, pilotAttempt{Intent: e, Epoch: p.state.Epoch, Hash: tx.Hash()})
+	}
+	p.state.Attempts = append(p.state.Attempts, window...)
+	if err := p.save(); err != nil {
+		return err
+	}
+	return p.finishWindow(ctx, p.state.Attempts[len(p.state.Attempts)-len(window):], true)
+}
+
+// Recover by hash, including when killed after admission of a prefix.
+// Admission is ordered. No receipt wait occurs between submissions.
+func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) error {
+	first := p.state.Next
+	txs := make([]*types.Transaction, len(w))
+	for i, a := range w {
+		if a.Intent.Request.Method != CancelClient || a.Block != 0 {
+			return ErrInvalid
+		}
+		tx, err := p.signAt(a.Intent, first+uint64(i))
+		if err != nil || tx.Hash() != a.Hash {
+			return errors.New("invalid cancel window")
+		}
+		txs[i] = tx
+	}
+	end := first + uint64(len(w))
+	var retry time.Time
+	for {
+		committed := first
+		if !fresh {
+			var err error
+			committed, err = p.rpc.NonceAt(ctx, p.owner, nil)
+			if err != nil {
+				return err
+			}
+		}
+		fresh = false
+		if committed < first || committed > end {
+			return errors.New("nonce outside cancel window")
+		}
+		if committed == end {
+			break
+		}
+		if time.Now().After(retry) {
+			for _, tx := range txs[committed-first:] {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				// Even a failed RPC can mean accepted. Reconcile the entire suffix.
+				if err := p.rpc.SendTransaction(ctx, tx); err == nil && p.afterSend != nil {
+					p.afterSend()
+				}
+			}
+			retry = time.Now().Add(400 * time.Millisecond)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(45 * time.Millisecond):
+		}
+	}
+	receipts := make([]*types.Receipt, len(w))
+	var g errgroup.Group
+	g.SetLimit(6)
+	for i := range w {
+		g.Go(func() error {
+			r, err := p.rpc.TransactionReceipt(ctx, w[i].Hash)
+			if err != nil {
+				return err
+			}
+			if r.TxHash != w[i].Hash || r.BlockNumber == nil || r.BlockNumber.Sign() <= 0 || r.EffectiveGasPrice == nil {
+				return errors.New("invalid cancel receipt")
+			}
+			receipts[i] = r
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return err
+	}
+	blocks := map[uint64]bool{}
+	for _, r := range receipts {
+		n := r.BlockNumber.Uint64()
+		if blocks[n] {
+			continue
+		}
+		blocks[n] = true
+		g.Go(func() error {
+			h, err := headAt(ctx, p.rpc, hexutil.EncodeUint64(n))
+			if err != nil {
+				return err
+			}
+			for _, v := range receipts {
+				if v.BlockNumber.Uint64() == n && v.BlockHash != h.Hash {
+					return errors.New("noncanonical cancel")
+				}
+			}
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return err
+	}
+	for i, r := range receipts {
+		a := &w[i]
+		a.Block, a.BlockHash, a.Used, a.EffectiveWei, a.Reverted = r.BlockNumber.Uint64(), r.BlockHash, r.GasUsed, r.EffectiveGasPrice, r.Status != 1
+		cost := new(big.Int).Mul(r.EffectiveGasPrice, new(big.Int).SetUint64(r.GasUsed))
+		p.state.GasUSD.Add(p.state.GasUSD, cost.Mul(cost, big.NewInt(p.cfg.GasTokenUSD)))
+	}
+	p.state.Resting = nil
+	p.state.Next = end
+	return p.save()
+}

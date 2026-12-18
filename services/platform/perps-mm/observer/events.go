@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/observer/read"
 	"path/filepath"
 	"sort"
 	"time"
@@ -131,14 +132,14 @@ func (o *observer) events(ctx context.Context, start uint64) error {
 			return err
 		}
 		if end.Height < next {
-			if err = wait(ctx, 5*time.Second); err != nil {
+			if err = read.Wait(ctx, 5*time.Second); err != nil {
 				return err
 			}
 			continue
 		}
 		catching := end.Height-next >= 500
 		if catching {
-			end, err = (r.Node{Client: o.client}).Header(ctx, next+499)
+			end, err = (r.Node{Client: o.Client}).Header(ctx, next+499)
 			if err != nil {
 				return err
 			}
@@ -157,7 +158,7 @@ func (o *observer) events(ctx context.Context, start uint64) error {
 		history = append(history, end)
 		fmt.Printf("events from=%d through=%d logs=%d\n", next, end.Height, len(w.Logs))
 		if !catching {
-			if err = wait(ctx, 15*time.Second); err != nil {
+			if err = read.Wait(ctx, 15*time.Second); err != nil {
 				return err
 			}
 		}

@@ -33,6 +33,8 @@ require (
 	github.com/RaduBerinde/axisds v0.0.0-20250419182453-5135a0650657 // indirect
 	github.com/RaduBerinde/btreemap v0.0.0-20250419174037-3d62b7205d54 // indirect
 	github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract v0.0.0
+	github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/observer v0.0.0
+	github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/quote v0.0.0
 	github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/recorder v0.0.0
 	github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/reference v0.0.0
 	github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/risk v0.0.0
@@ -201,3 +203,7 @@ replace github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/cont
 replace github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/risk => ../risk
 
 replace github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/reference => ../reference
+
+replace github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/observer => ../observer
+
+replace github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/quote => ../quote
