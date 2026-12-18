@@ -79,7 +79,8 @@ func (l *Ledger) ReconcileRewards(ctx context.Context, p Program) (installed, re
 		}
 	}
 	_, err = tx.Exec(ctx, `UPDATE pnl.l18_reward_cursor SET last_source=$3,last_deferred=$4,ready=$5
- WHERE program=$1 AND version=$2`, p.ID, p.Version, last, retry, ready)
+ WHERE program=$1 AND version=$2
+ AND (last_source,last_deferred,ready) IS DISTINCT FROM ($3,$4,$5)`, p.ID, p.Version, last, retry, ready)
 	if err != nil {
 		return true, false, err
 	}

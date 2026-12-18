@@ -595,7 +595,7 @@ func (c *AccountingConsumer) appendPortfolioTx(ctx context.Context, tx pgx.Tx, g
 		return err
 	}
 	prefix := "125:" + leg.Wallet + ":"
-	query := `SELECT e.partition,s.revision,s.state,e.position,f.payload,f.source_fact_digest FROM inventory_l16 s JOIN inventory_l16_effects e ON e.projection_generation=$1 AND s.partition=$2||':'||e.partition AND e.leg_identity=s.last_identity JOIN indexer.indexer_accounting_fills_v1 f ON f.source_fill_id=convert_from(e.position,'UTF8')::jsonb->>'sourceEventId' WHERE left(e.partition,length($3))=$3 ORDER BY e.partition`
+	query := `SELECT e.partition,s.revision,s.state,e.position,f.payload,f.source_fact_digest FROM inventory_l16 s JOIN inventory_l16_effects e ON e.projection_generation=$1 AND s.partition=$2||':'||e.partition AND e.leg_identity=s.last_identity JOIN indexer.indexer_accounting_fills_v1 f ON f.source_fill_id=convert_from(e.position,'UTF8')::jsonb->>'sourceEventId' WHERE e.partition ^@ $3 ORDER BY e.partition`
 	if c.portfolioRepository == nil {
 		query += " LIMIT 101"
 	}
@@ -676,7 +676,7 @@ func (c *AccountingConsumer) commitFullPortfolioTx(ctx context.Context, tx pgx.T
 	if len(rows) == 0 || len(rows) > 100000 {
 		return update, wireWatermark, "", ErrCostAllocationUnavailable
 	}
-	activeRows, err := tx.Query(ctx, `SELECT p.payload,p.snapshot_digest FROM inventory_l16_active_v2 a JOIN inventory_l16_snapshots_v2 p USING(generation,partition,snapshot_digest) WHERE a.generation=$1 AND left(a.partition,length($2))=$2`, c.generation, "125:"+leg.Wallet+":")
+	activeRows, err := tx.Query(ctx, `SELECT p.payload,p.snapshot_digest FROM inventory_l16_active_v2 a JOIN inventory_l16_snapshots_v2 p USING(generation,partition,snapshot_digest) WHERE a.generation=$1 AND a.partition ^@ $2`, c.generation, "125:"+leg.Wallet+":")
 	if err != nil {
 		return update, wireWatermark, "", err
 	}
@@ -836,7 +836,7 @@ func (c *AccountingConsumer) commitPortfolioHistoryTx(ctx context.Context, tx pg
 		return err
 	}
 	prefix := "125:" + wallet + ":"
-	rows, err := tx.Query(ctx, `SELECT i.identity,i.payload,f.payload,f.source_fact_digest FROM inventory_l16_inbox i JOIN inventory_l16_effects e ON e.projection_generation=$1 AND e.partition=i.partition AND e.leg_identity=i.identity JOIN indexer.indexer_accounting_fills_v1 f ON f.source_fill_id=convert_from(e.position,'UTF8')::jsonb->>'sourceEventId' WHERE i.consumer_version=$2 AND left(i.partition,length($3))=$3 ORDER BY (i.payload->>'Height')::numeric,(i.payload->>'TransactionIndex')::bigint,(i.payload->'Identity'->>'Log')::bigint`, c.generation, version, prefix)
+	rows, err := tx.Query(ctx, `SELECT i.identity,i.payload,f.payload,f.source_fact_digest FROM inventory_l16_inbox i JOIN inventory_l16_effects e ON e.projection_generation=$1 AND e.partition=i.partition AND e.leg_identity=i.identity JOIN indexer.indexer_accounting_fills_v1 f ON f.source_fill_id=convert_from(e.position,'UTF8')::jsonb->>'sourceEventId' WHERE i.consumer_version=$2 AND i.partition ^@ $3 ORDER BY (i.payload->>'Height')::numeric,(i.payload->>'TransactionIndex')::bigint,(i.payload->'Identity'->>'Log')::bigint`, c.generation, version, prefix)
 	if err != nil {
 		return err
 	}
