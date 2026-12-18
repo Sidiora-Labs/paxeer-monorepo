@@ -177,6 +177,8 @@ interface IPerps {
     );
     event OrderCancelled(uint256 indexed orderId, address indexed user);
     event OrderExpired(uint256 indexed orderId, address indexed user, uint256 indexed marketId);
+    /// A proposed TP or SL could not be attached on the resting order's first fill.
+    event OrderTriggerRejected(uint256 indexed orderId, uint8 orderType);
     event OrderTriggered(uint256 indexed orderId, uint256 indexed marketId, uint256 markPrice);
     event OrderExecuted(uint256 indexed orderId, uint256 indexed positionId, uint256 executionPrice);
     event Fill(

@@ -40,6 +40,7 @@ func TestPackEveryEvent(t *testing.T) {
 		{"OrderOptions", []interface{}{n(1), uint8(0), false, e18(59000), n(0), uint64(0), cloid}},
 		{"OrderCancelled", []interface{}{n(1), userA}},
 		{"OrderExpired", []interface{}{n(4), userA, n(0)}},
+		{"OrderTriggerRejected", []interface{}{n(3), uint8(3)}},
 		{"OrderTriggered", []interface{}{n(3), n(0), e18(61050)}},
 		{"OrderExecuted", []interface{}{n(5), n(7), e18(60050)}},
 		{"Fill", []interface{}{n(0), n(1), n(5), userA, userB, true, e18(60000), e18(600), milli18(90), milli18(270)}},
@@ -63,8 +64,8 @@ func TestPackEveryEvent(t *testing.T) {
 		{"ADLExecuted", []interface{}{n(7), e18(600)}},
 		{"ADLMatched", []interface{}{n(0), n(8), userB, e18(600), e18(60000), n(42)}},
 	}
-	require.Len(t, records, 30)
-	require.Len(t, parsed.Events, 30)
+	require.Len(t, records, 31)
+	require.Len(t, parsed.Events, 31)
 
 	seen := make(map[string]bool, len(records))
 	for _, record := range records {

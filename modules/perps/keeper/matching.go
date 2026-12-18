@@ -524,7 +524,7 @@ func (k *Keeper) fillMaker(ctx sdk.Context, marketID uint64, maker, taker types.
 	events = append(events, reconciled...)
 	events = append(events, orderExecuted(maker.ID, makerPosition, price))
 	if firstFill {
-		attached, err := k.attachOrderTpSl(ctx, maker)
+		attached, err := k.attachMakerTpSl(ctx, maker)
 		if err != nil {
 			return FillResult{}, nil, err
 		}

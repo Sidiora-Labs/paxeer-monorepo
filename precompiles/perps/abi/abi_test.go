@@ -12,7 +12,7 @@ func TestABIEmbedLoads(t *testing.T) {
 	parsed, err := perpsabi.ABI()
 	require.NoError(t, err)
 	require.Len(t, parsed.Methods, 67)
-	require.Len(t, parsed.Events, 30)
+	require.Len(t, parsed.Events, 31)
 	require.Len(t, parsed.Errors, 44)
 	for _, name := range []string{"getBalance", "getBalance0", "getLockedBalance", "getLockedBalance0", "getAccountSummary", "getAccountSummary0", "getMarginMode", "getMarginMode0"} {
 		require.Contains(t, parsed.Methods, name)
