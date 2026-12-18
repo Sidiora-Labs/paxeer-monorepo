@@ -81,6 +81,12 @@ func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 	if len(s.Orders) == 2*p.cfg.Levels {
 		return nil
 	}
+	// Do not enter approval on a pin without time for even one
+	// preflight, simulation and send. Existing orders retain their expiry.
+	if !p.fits(ctx, s, 0, 3) {
+		fmt.Println("skip plan budget")
+		return nil
+	}
 	p.state.Wave = nil
 	if err = p.plan(s); err != nil {
 		return err
@@ -106,7 +112,7 @@ func (p *pilot) serve(ctx context.Context) error {
 		var err error
 		startupLatch := last.Number == 0 && p.state.Halt != ""
 		if last.Number == 0 {
-			_, read := p.timing.stats()
+			_, read, _ := p.timing.stats()
 			step, cancel := context.WithTimeout(ctx, p.budget(read))
 			err = p.recover(step)
 			if err == nil {
@@ -224,7 +230,7 @@ func (p *pilot) heal(ctx context.Context, last *pilotHead) error {
 		if p.stopped() || !transient(p.state.Halt) || !p.settled() {
 			return ErrStopped
 		}
-		_, read := p.timing.stats()
+		_, read, _ := p.timing.stats()
 		step, cancel := context.WithTimeout(ctx, p.budget(read))
 		s, err := p.snapshot(step)
 		if err == nil {

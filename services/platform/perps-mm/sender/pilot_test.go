@@ -232,13 +232,13 @@ func TestMeasuredPilotBudget(t *testing.T) {
 	for i := 0; i < 100; i++ {
 		p.timing.record(time.Duration(i+1) * time.Millisecond)
 	}
-	if n, d := p.timing.stats(); n != 100 || d != 95*time.Millisecond {
+	if n, d, _ := p.timing.stats(); n != 100 || d != 95*time.Millisecond {
 		t.Fatal(n, d)
 	}
 	for i := 0; i < 6; i++ {
 		p.timing.record(time.Second)
 	}
-	if n, d := p.timing.stats(); n != 106 || d != time.Second {
+	if n, d, _ := p.timing.stats(); n != 106 || d != time.Second {
 		t.Fatal(n, d)
 	}
 	for d, want := range map[time.Duration]time.Duration{15 * time.Millisecond: 4 * time.Second, 300 * time.Millisecond: 7800 * time.Millisecond, time.Second: 10 * time.Second} {

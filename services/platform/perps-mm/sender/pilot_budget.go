@@ -33,16 +33,16 @@ func (t *pilotTiming) record(d time.Duration) {
 	t.reads++
 }
 
-func (t *pilotTiming) stats() (int, time.Duration) {
+func (t *pilotTiming) stats() (int, time.Duration, time.Duration) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.reads == 0 {
-		return 0, 300 * time.Millisecond
+		return 0, 300 * time.Millisecond, 300 * time.Millisecond
 	}
 	v := t.samples
 	n := min(len(v), t.reads)
 	slices.Sort(v[:n])
-	return t.reads, v[(95*n-1)/100]
+	return t.reads, v[(95*n-1)/100], v[(n-1)/2]
 }
 
 func waves(n int) int { return (n + 2) / 3 }
@@ -59,13 +59,13 @@ func (p *pilot) budget(read time.Duration) time.Duration {
 }
 
 func (p *pilot) measuredTick(ctx context.Context, last *pilotHead) error {
-	count, read := p.timing.stats()
+	count, read, _ := p.timing.stats()
 	budget := p.budget(read)
 	start := time.Now()
 	step, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	err := p.tick(step, last)
-	end, _ := p.timing.stats()
+	end, _, _ := p.timing.stats()
 	fmt.Printf("step_ms=%d budget_ms=%d p95_ms=%d reads=%d\n", time.Since(start).Milliseconds(), budget.Milliseconds(), read.Milliseconds(), end-count)
 	return err
 }
@@ -73,8 +73,10 @@ func (p *pilot) measuredTick(ctx context.Context, last *pilotHead) error {
 // A write must fit both freshness clocks. Only settlement can extend
 // beyond those clocks. Never start a prefix we expect to time out.
 func (p *pilot) fits(ctx context.Context, s bookState, issued, remaining int) bool {
-	_, read := p.timing.stats()
-	send := time.Duration(remaining) * read
+	_, read, typical := p.timing.stats()
+	// The watchdog and receipt reserve cover tail reads. Forecast the
+	// ordered prefix at typical latency, then re-evaluate after each RPC.
+	send := time.Duration(remaining) * typical
 	settle := time.Duration(1+2*waves(issued+remaining))*read + 500*time.Millisecond
 	deadline, ok := ctx.Deadline()
 	now := time.Now()

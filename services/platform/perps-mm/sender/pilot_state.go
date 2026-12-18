@@ -93,8 +93,6 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 	group.Go(query(ctx, p.rpc, n, c.GetAccountArgs{Account: p.owner}, &a))
 	group.Go(query(ctx, p.rpc, n, c.GetUserOrderIdsArgs{User: p.owner}, &ids))
 	group.Go(query(ctx, p.rpc, n, c.GetMarketConfigArgs{MarketId: btc}, &cfg))
-	group.Go(query(ctx, p.rpc, n, c.GetMarkPriceDetailsArgs{MarketId: btc}, &mark))
-	group.Go(query(ctx, p.rpc, n, c.FeedGetPriceArgs{MarketId: btc}, &feed))
 	if err := group.Wait(); err != nil {
 		return s, err
 	}
@@ -118,6 +116,8 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 			return query(ctx, p.rpc, n, c.GetPositionDetailsArgs{PositionId: pos.PositionIds[0]}, &position)()
 		})
 	}
+	group.Go(query(ctx, p.rpc, n, c.GetMarkPriceDetailsArgs{MarketId: btc}, &mark))
+	group.Go(query(ctx, p.rpc, n, c.FeedGetPriceArgs{MarketId: btc}, &feed))
 	rows := make([]c.GetOrderDetailsResult, len(ids.OrderIds))
 	for i, id := range ids.OrderIds {
 		group.Go(query(ctx, p.rpc, n, c.GetOrderDetailsArgs{OrderId: id}, &rows[i]))
