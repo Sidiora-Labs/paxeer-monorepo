@@ -247,3 +247,27 @@ func TestMeasuredPilotBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestPilotRestartLimits(t *testing.T) {
+	var p pilot
+	for i := 0; i < 12; i++ {
+		if !p.restartSlot(10000 + int64(i)) {
+			t.Fatal(i)
+		}
+	}
+	if p.restartSlot(13599) || !p.restartSlot(13600) || p.restartSlot(13600) {
+		t.Fatal("rolling hour")
+	}
+	p.state.Attempts = []pilotAttempt{{}}
+	if p.settled() {
+		t.Fatal("unresolved nonce")
+	}
+	for _, reason := range []string{"daily loss", "total loss", "nonce mismatch", "operator stop", "signal", "placement revert", "admission failure"} {
+		p.state.Halt = "stale price"
+		p.stop(reason)
+		p.stop("watchdog timeout")
+		if p.state.Halt != reason || transient(reason) {
+			t.Fatal(reason)
+		}
+	}
+}

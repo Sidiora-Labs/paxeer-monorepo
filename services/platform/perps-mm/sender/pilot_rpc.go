@@ -37,6 +37,7 @@ type pilotAttempt struct {
 	Reverted        bool
 }
 type pilotJournal struct {
+	Restarts                []int64
 	Resting                 []c.GetOrderDetailsResultDetails
 	Owner                   common.Address
 	Epoch, Next, Generation uint64

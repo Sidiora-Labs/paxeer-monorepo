@@ -73,6 +73,9 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		}
 		r := Request{Method: Place, Buy: step.Buy, Level: step.Level, Base: b.String(), Limit: step.Limit, Deadline: uint64(s.Head.Timestamp) + p.cfg.QuoteSeconds, Priority: Renewal}
 		if err = p.approve(s, r, prior...); err != nil {
+			if errors.Is(err, ErrApproval) && !s.fresh(p.cfg) {
+				return errExpiredApproval
+			}
 			return err
 		}
 		prior = append(prior, &r)

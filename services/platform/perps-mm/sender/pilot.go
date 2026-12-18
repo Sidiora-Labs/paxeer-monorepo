@@ -124,7 +124,7 @@ func (p *pilot) approve(s bookState, r Request, prior ...*Request) error {
 }
 
 func (p *pilot) stop(reason string) {
-	if p.state.Halt == "" {
+	if p.state.Halt == "" || transient(p.state.Halt) && !transient(reason) {
 		p.state.Halt = reason
 		p.state.StopID = hash([]byte(fmt.Sprintf("%s/%d/%d/%s", p.owner, p.state.Epoch, p.state.Next, reason)))
 	}

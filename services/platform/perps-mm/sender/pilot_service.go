@@ -104,6 +104,7 @@ func (p *pilot) serve(ctx context.Context) error {
 	var last pilotHead
 	for {
 		var err error
+		startupLatch := last.Number == 0 && p.state.Halt != ""
 		if last.Number == 0 {
 			_, read := p.timing.stats()
 			step, cancel := context.WithTimeout(ctx, p.budget(read))
@@ -114,6 +115,9 @@ func (p *pilot) serve(ctx context.Context) error {
 					action = "reset"
 				}
 				_, err = p.round(step, action)
+				if err == nil {
+					startupLatch = false
+				}
 			}
 			cancel()
 		}
@@ -123,18 +127,32 @@ func (p *pilot) serve(ctx context.Context) error {
 		}
 		if err != nil || ctx.Err() != nil {
 			fmt.Printf("draining cause=%v\n", err)
-			reason := "watchdog or admission failure"
+			reason := "admission failure"
 			if ctx.Err() != nil {
 				reason = "signal"
 			} else if p.stopped() {
 				reason = "operator stop"
+			} else if p.state.Halt != "" {
+				reason = p.state.Halt
+			} else if errors.Is(err, context.DeadlineExceeded) {
+				reason = "watchdog timeout"
+			} else if errors.Is(err, errExpiredApproval) {
+				reason = "expired approval"
 			}
+			canHeal := !startupLatch && p.settled() && transient(reason)
 			p.stop(reason)
 			if e := p.save(); e != nil {
 				return e
 			}
 			fmt.Printf("halt=%q incident=%s\n", p.state.Halt, p.state.StopID)
-			return p.emergency()
+			clean := p.emergency()
+			if !clean || !canHeal || !transient(p.state.Halt) {
+				return ErrStopped
+			}
+			if err = p.heal(ctx, &last); err != nil {
+				return err
+			}
+			continue
 		}
 		select {
 		case <-ctx.Done():
@@ -143,21 +161,123 @@ func (p *pilot) serve(ctx context.Context) error {
 	}
 }
 
-func (p *pilot) emergency() error {
+func (p *pilot) emergency() bool {
+	clean := true
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		err := p.recover(ctx)
 		if err == nil {
 			var r PilotReport
 			r, err = p.round(ctx, "pull")
-			if errors.Is(err, ErrStopped) && r.Orders == 0 {
+			if errors.Is(err, ErrStopped) && r.Height != 0 && r.Orders == 0 {
 				cancel()
 				fmt.Printf("halt verified zero height=%d inventory=%s\n", r.Height, r.Inventory)
-				return ErrStopped
+				return clean
 			}
 		}
+		clean = false
 		cancel()
 		fmt.Println("unverified drain, retrying", err)
 		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+var errExpiredApproval = errors.New("expired approval")
+
+func transient(reason string) bool {
+	switch reason {
+	case "watchdog timeout", "stale price", "expired approval":
+		return true
+	}
+	return false
+}
+
+func (p *pilot) settled() bool {
+	a := p.state.Attempts
+	return len(a) == 0 || a[len(a)-1].Block != 0
+}
+
+func (p *pilot) restartSlot(now int64) bool {
+	recent := p.state.Restarts[:0]
+	for _, t := range p.state.Restarts {
+		if t > now-3600 {
+			recent = append(recent, t)
+		}
+	}
+	p.state.Restarts = recent
+	if len(recent) >= 12 {
+		return false
+	}
+	p.state.Restarts = append(recent, now)
+	return true
+}
+
+// Only the process which verified a clean drain may release its own
+// transient latch. A restart with any existing incident requires reset.
+func (p *pilot) heal(ctx context.Context, last *pilotHead) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return ErrStopped
+		case <-time.After(250 * time.Millisecond):
+		}
+		if p.stopped() || !transient(p.state.Halt) || !p.settled() {
+			return ErrStopped
+		}
+		_, read := p.timing.stats()
+		step, cancel := context.WithTimeout(ctx, p.budget(read))
+		s, err := p.snapshot(step)
+		if err == nil {
+			err = p.nonce(step)
+		}
+		cancel()
+		if err != nil {
+			return err
+		}
+		if len(s.Orders) != 0 {
+			p.stop("orders after drain")
+			if err = p.save(); err != nil {
+				return err
+			}
+			p.emergency()
+			return ErrStopped
+		}
+		if s.Head.Number <= last.Number {
+			return ErrStopped
+		}
+		_, trip, err := p.observe(s)
+		if err != nil {
+			return err
+		}
+		if trip == "stale price" {
+			if err = p.save(); err != nil {
+				return err
+			}
+			continue
+		}
+		if trip != "" {
+			p.stop(trip)
+			if err = p.save(); err != nil {
+				return err
+			}
+			return ErrStopped
+		}
+		port, err := p.portfolio(s)
+		if err != nil {
+			return err
+		}
+		if err = risk.PilotAdmission(port, risk.Raw(s.Account.EquityUsd), risk.Units(p.cfg.MaxPositionUSD)); err != nil {
+			return err
+		}
+		if ctx.Err() != nil || p.stopped() || !s.fresh(p.cfg) || !p.restartSlot(time.Now().Unix()) {
+			return ErrStopped
+		}
+		*last = s.Head
+		p.state.Halt, p.state.StopID = "", ""
+		if err = p.save(); err != nil {
+			return err
+		}
+		fmt.Printf("resuming height=%d restarts_hour=%d\n", s.Head.Number, len(p.state.Restarts))
+		return nil
 	}
 }
