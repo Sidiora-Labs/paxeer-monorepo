@@ -26,13 +26,13 @@ function MyApp(props: AppProps & { Component: NextPageWithLayout }) {
     <>
       <PageMetadata
         pathname={ router.pathname as Route['pathname'] }
-        query={ pageProps.query }
+        query={ router.pathname === '/search-results' ? router.query : pageProps.query }
         apiData={ pageProps.apiData }
       />
       <ChakraProvider>
         <SearchDraft.Provider value={ draft }>
           <Box data-layout-viewport minW="0" maxW="100%" overflowX="clip">
-            { !ready && <InitialFrame pathname={ router.pathname }/> }
+            { !ready && <InitialFrame pathname={ router.pathname } chartTitle={ router.pathname === '/stats/[id]' ? pageProps.apiData?.title : undefined }/> }
             <ClientRuntime { ...props } onReady={ setReady }/>
           </Box>
         </SearchDraft.Provider>

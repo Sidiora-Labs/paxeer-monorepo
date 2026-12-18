@@ -120,6 +120,14 @@ describe('TxLogs', () => {
       .toBe('Transaction receipt event logs');
   });
 
+  it('waits for the receipt before counting events', async() => {
+    fetchMock.mockResponse(JSON.stringify(response([])), { headers: { 'Content-Type': 'application/json' } });
+    const { container } = render(<TxLogs txQuery={ buildTxQuery(txMock.base) }/>);
+    expect(container.textContent).toContain('Loading transaction logs');
+    expect(container.textContent).not.toContain('logs found');
+    await waitFor(() => expect(container.textContent).toContain('There are no logs for this transaction.'));
+  });
+
   it('counts a single log in the singular', async() => {
     fetchMock.resetMocks();
     fetchMock.mockResponse(JSON.stringify(response([ transferLog ])), { headers: { 'Content-Type': 'application/json' } });

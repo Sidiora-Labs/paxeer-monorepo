@@ -3,8 +3,6 @@ import React from 'react';
 
 import type { Log } from 'types/api/log';
 
-import { LOG } from 'stubs/log';
-import { generateListStub } from 'stubs/utils';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import { LogVerificationGroup } from 'ui/shared/logs/LogVerification';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
@@ -12,6 +10,7 @@ import { formatScanTableCount, ScanPagination, EmptyState } from 'ui/shared/scan
 import TxPendingAlert from 'ui/tx/TxPendingAlert';
 import TxSocketAlert from 'ui/tx/TxSocketAlert';
 
+import ActivityLoading from './ActivityLoading';
 import TxLogCard from './TxLogCard';
 import type { TxQuery } from './useTxQuery';
 
@@ -26,7 +25,6 @@ const TxLogs = ({ txQuery, logsFilter }: Props) => {
     pathParams: { hash: txQuery.data?.hash },
     options: {
       enabled: !txQuery.isPlaceholderData && Boolean(txQuery.data?.hash) && Boolean(txQuery.data?.status),
-      placeholderData: generateListStub<'general:tx_logs'>(LOG, 3, { next_page_params: null }),
     },
   });
 
@@ -38,16 +36,11 @@ const TxLogs = ({ txQuery, logsFilter }: Props) => {
     return <DataFetchAlert/>;
   }
 
-  let items: Array<Log> = [];
-
-  if (data?.items) {
-    if (isPlaceholderData) {
-      items = data?.items;
-    } else {
-      items = logsFilter ? data.items.filter(logsFilter) : data.items;
-    }
+  if (!data || isPlaceholderData || txQuery.isPlaceholderData) {
+    return <ActivityLoading label="Loading transaction logs"/>;
   }
 
+  const items = logsFilter ? data.items.filter(logsFilter) : data.items;
   if (!items.length) {
     return <EmptyState description={ <span>There are no logs for this transaction.</span> }/>;
   }
