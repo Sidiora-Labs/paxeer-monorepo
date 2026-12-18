@@ -1,9 +1,12 @@
 import { Box } from '@chakra-ui/react';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
 import React from 'react';
+import { createPublicClient, erc721Abi, http, isAddress, zeroAddress } from 'viem';
 
 import type { TabItemRegular } from 'toolkit/components/AdaptiveTabs/types';
 
+import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
 import throwOnResourceLoadError from 'lib/errors/throwOnResourceLoadError';
 import * as metadata from 'lib/metadata';
@@ -17,8 +20,9 @@ import {
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
 import TextAd from 'ui/shared/ad/TextAd';
 import DetailedInfoSponsoredItem from 'ui/shared/DetailedInfo/DetailedInfoSponsoredItem';
+import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { Footnote, TableCard } from 'ui/shared/scan';
+import { Footnote, SummaryCard, SummaryItem, TableCard } from 'ui/shared/scan';
 import TokenHolders from 'ui/token/TokenHolders/TokenHolders';
 import TokenTransfer from 'ui/token/TokenTransfer/TokenTransfer';
 import { MetadataUpdateProvider } from 'ui/tokenInstance/contexts/metadataUpdate';
@@ -129,6 +133,36 @@ const TokenInstanceContent = () => {
       </TableCard>
     ) },
   ].filter(Boolean);
+
+  const rpcUrl = config.chain.rpcUrls[0];
+  const missingInstance = tokenInstanceQuery.error?.status === 404;
+  const checkOwner = missingInstance && tokenQuery.data?.type === 'ERC-721' &&
+    Boolean(rpcUrl) && isAddress(hash) && /^\d{1,78}$/.test(id);
+  const owner = useQuery({
+    queryKey: [ 'unindexed-erc721-owner', config.chain.id, hash, id ],
+    enabled: checkOwner,
+    retry: false,
+    queryFn: () => createPublicClient({ transport: http(rpcUrl, { retryCount: 0 }) }).readContract({
+      address: hash as `0x${ string }`,
+      abi: erc721Abi,
+      functionName: 'ownerOf',
+      args: [ BigInt(id) ],
+    }),
+  });
+
+  if (missingInstance && (tokenQuery.isPending || (checkOwner && owner.isPending))) {
+    return <Box role="status">Checking token ownership...</Box>;
+  }
+
+  if (checkOwner && owner.isSuccess && owner.data !== zeroAddress) {
+    return (
+      <SummaryCard title={ `${ tokenQuery.data?.name || 'Token' } #${ id }` }>
+        <SummaryItem label="Owner (on-chain)"><AddressEntity address={{ hash: owner.data }}/></SummaryItem>
+        <SummaryItem label="Contract"><AddressEntity address={{ hash }}/></SummaryItem>
+        <Footnote>This token is missing from the index. Metadata and transfer history are unavailable.</Footnote>
+      </SummaryCard>
+    );
+  }
 
   throwOnResourceLoadError(tokenInstanceQuery);
 

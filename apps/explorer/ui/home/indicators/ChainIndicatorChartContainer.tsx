@@ -1,4 +1,5 @@
 import { chakra, Box } from '@chakra-ui/react';
+import dynamic from 'next/dynamic';
 import React from 'react';
 
 import type { TimeChartData } from 'toolkit/components/charts/types';
@@ -6,7 +7,10 @@ import type { TimeChartData } from 'toolkit/components/charts/types';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 
-import ChainIndicatorChartContent from './ChainIndicatorChartContent';
+const ChainIndicatorChartContent = dynamic(() => import('./ChainIndicatorChartContent'), {
+  ssr: false,
+  loading: () => <Skeleton loading w="full" h="full"/>,
+});
 
 type Props = {
   data: TimeChartData;

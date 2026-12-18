@@ -1,10 +1,7 @@
-import mixpanel from 'mixpanel-browser';
-
-import config from 'configs/app';
-
+import mixpanel from './client';
 import type { EventTypes, EventPayload } from './utils';
 
-type TrackFnArgs = Parameters<typeof mixpanel.track>;
+type TrackFnArgs = Parameters<NonNullable<typeof mixpanel>['track']>;
 
 export default function logEvent<EventType extends EventTypes>(
   type: EventType,
@@ -12,7 +9,7 @@ export default function logEvent<EventType extends EventTypes>(
   optionsOrCallback?: TrackFnArgs[2],
   callback?: TrackFnArgs[3],
 ) {
-  if (!config.features.mixpanel.isEnabled) {
+  if (!mixpanel) {
     return;
   }
   mixpanel.track(type, properties, optionsOrCallback, callback);

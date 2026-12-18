@@ -1,6 +1,5 @@
 import { capitalize } from 'es-toolkit';
 import type { Config } from 'mixpanel-browser';
-import mixpanel from 'mixpanel-browser';
 import { useRouter } from 'next/router';
 import React from 'react';
 import { deviceType } from 'react-device-detect';
@@ -10,6 +9,7 @@ import * as cookies from 'lib/cookies';
 import dayjs from 'lib/date/dayjs';
 import getQueryParamString from 'lib/router/getQueryParamString';
 
+import mixpanel from './client';
 import * as userProfile from './userProfile';
 
 const multichainFeature = config.features.multichain;
@@ -21,7 +21,7 @@ export default function useMixpanelInit() {
 
   React.useEffect(() => {
     const feature = config.features.mixpanel;
-    if (!feature.isEnabled) {
+    if (!feature.isEnabled || !mixpanel) {
       return;
     }
 

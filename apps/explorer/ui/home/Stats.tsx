@@ -9,6 +9,7 @@ import { route } from 'nextjs-routes';
 import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
 import { formatCount, formatMoney, formatPrice } from 'lib/formatMarket';
+import gasPriceGwei from 'lib/gasPriceGwei';
 import { HOMEPAGE_STATS, HOMEPAGE_STATS_MICROSERVICE } from 'stubs/stats';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
@@ -179,7 +180,7 @@ const Stats = () => {
   const loading = apiQuery.isPlaceholderData || apiQuery.isPending || (hasStatsService && (statsQuery.isPlaceholderData || statsQuery.isPending));
   const rawBlockTime = stats?.average_block_time?.value;
   const blockTime = api?.average_block_time != null ? api.average_block_time / 1000 : undefined;
-  const gasPrice = api?.gas_prices?.average?.price;
+  const gasPrice = gasPriceGwei(api?.gas_prices?.average);
   const daily = api?.transactions_today;
 
   return (
