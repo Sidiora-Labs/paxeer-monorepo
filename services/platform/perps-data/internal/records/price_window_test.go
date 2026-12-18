@@ -71,7 +71,7 @@ func TestPriceWindowPlan(t *testing.T) {
    SELECT n, decode(md5(n::text),'hex') || decode(md5(n::text),'hex'), 0, 0, 0,
     decode(md5(n::text),'hex') || decode(md5(n::text),'hex'), 'tx',
     $1::timestamptz - interval '48 hours' + n * interval '1 second',
-    decode(repeat('00',20),'hex'), '%s', decode(repeat('00',20),'hex'), n %% 18, %s
+    decode(repeat('00',20),'hex'), '%s', decode(repeat('00',20),'hex'), n %% 17, %s
    FROM generate_series(1,200000) n`, table, columns, kind, values), now)
 		testdb.Exec(t, db, `ANALYZE perps.`+table)
 		var count int
@@ -92,7 +92,10 @@ func TestPriceWindowPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	timeSeek, marketSeek := map[string]bool{}, map[string]bool{}
-	marketEquality := regexp.MustCompile(`\bmarket_id\)*\s*(?:::\w+\s*)?=`)
+	// Both inclusive bounds must use the same outer market. Leave one
+	// catalog market without observations to expose backward history walks.
+	marketLower := regexp.MustCompile(`market_id\)*\s*(?:::\w+\s*)?>= \(*m\.market_id`)
+	marketUpper := regexp.MustCompile(`market_id\)*\s*(?:::\w+\s*)?<= \(*m\.market_id`)
 	var walk func(map[string]any)
 	walk = func(node map[string]any) {
 		table, _ := node["Relation Name"].(string)
@@ -105,7 +108,7 @@ func TestPriceWindowPlan(t *testing.T) {
 			if strings.Contains(cond, "block_time <=") {
 				timeSeek[table] = true
 			}
-			if marketEquality.MatchString(cond) && strings.Contains(cond, "block <=") {
+			if marketLower.MatchString(cond) && marketUpper.MatchString(cond) && strings.Contains(cond, "block <=") {
 				marketSeek[table] = true
 			}
 		}

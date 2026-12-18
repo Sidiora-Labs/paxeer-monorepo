@@ -27,12 +27,12 @@ SELECT m.market_id::text, i.index_price / $2::numeric, mp.mark_price / $2::numer
 FROM perps.markets m
 LEFT JOIN LATERAL (
  SELECT block FROM perps.mark_prices
- WHERE market_id = m.market_id AND block <= (SELECT block FROM mark_bound)
- ORDER BY block DESC LIMIT 1
+ WHERE market_id >= m.market_id AND market_id <= m.market_id AND block <= (SELECT block FROM mark_bound)
+ ORDER BY market_id DESC, block DESC LIMIT 1
 ) mb ON true
 LEFT JOIN LATERAL (
  SELECT block, tx_index, log_index, sub, mark_price, index_price
- FROM perps.mark_prices WHERE market_id = m.market_id AND block = mb.block
+ FROM perps.mark_prices WHERE market_id >= m.market_id AND market_id <= m.market_id AND block = mb.block
  ORDER BY tx_index DESC, log_index DESC, sub DESC LIMIT 1
 ) mp ON true
 LEFT JOIN LATERAL (
@@ -40,9 +40,9 @@ LEFT JOIN LATERAL (
   SELECT mp.block, mp.tx_index, mp.log_index, mp.sub, mp.index_price
   UNION ALL
   (SELECT block, tx_index, log_index, sub, index_price FROM perps.index_prices
-   WHERE market_id = m.market_id AND block <= (SELECT block FROM index_bound)
+   WHERE market_id >= m.market_id AND market_id <= m.market_id AND block <= (SELECT block FROM index_bound)
     AND kind = 'aggregate' AND index_price IS NOT NULL
-   ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1)
+   ORDER BY market_id, block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1)
  ) candidates WHERE index_price IS NOT NULL
  ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1
 ) i ON true
