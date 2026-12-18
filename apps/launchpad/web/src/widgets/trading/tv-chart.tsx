@@ -45,6 +45,8 @@ import { browserMarketClient, useMarketClient } from '@/core/market/client';
 import { openingScript, startChart, watchChartOpening, type ChartCanvas, type ChartSeed } from './chart-opening';
 import { RULES_AGREED_EVENT } from '@/ui/shared/platform-rules-modal';
 import { chartLibraryPath, chartEntry, loadChartEntry } from './chart-scripts';
+import { claimCoinTap } from './chart-tap';
+import { openingReader, previewTap, previewSnapshot } from './chart-preview';
 import { chartModeFeed } from './chart-mode-feed';
 import {
   createReplayUdfDatafeed,
@@ -533,6 +535,10 @@ export function CoinChartHost({ children, grid }: { children: ReactNode; grid: s
     // A streamed page can keep the market boundary pending even though the
     // frame is complete. Resolve aliases before reading any history ourselves.
     const opening = node.opening;
+    const tap = claimCoinTap(location.pathname.split('/')[2] ?? '');
+    if (tap && opening?.interval === '5') {
+      opening.tap = { ...tap, page: previewTap(opening, tap) };
+    }
     const ordinary = () => {
       if (!opening || node.opening !== opening || !opening.widget) return;
       const address = location.pathname.split('/').filter(Boolean).at(-1);
@@ -563,6 +569,7 @@ export function CoinChartHost({ children, grid }: { children: ReactNode; grid: s
     const timer = setTimeout(ordinary, 8000);
     return () => {
       clearTimeout(timer);
+      tap?.controller.abort();
       const pending = node.opening;
       pending?.cancel();
       pending?.widget?.remove();
@@ -608,9 +615,12 @@ export function ChartDocuments({ seed }: { seed: ChartSeed }) {
     // A client navigation can commit the seed before the layout effect of
     // its parent. The inline script only executes on document navigation.
     if (!node.opening && !node.childElementCount) startChart(chartOptions, prepareChartFrames, node);
-    node.opening?.receive(seed);
+    if (node.opening) node.opening.receive(seed);
+    else node.preview?.(seed);
   }, [host, seed]);
-  const json = JSON.stringify(seed).replaceAll('<', '\\u003c');
+  // The raw replay pages already travel in the component props. Only the
+  // opening bars and symbol are needed before React attaches the live feed.
+  const json = JSON.stringify({ ...seed, documents: [] }).replaceAll('<', '\\u003c');
   return <script suppressHydrationWarning dangerouslySetInnerHTML={{
     __html: `document.querySelector('[data-chart-canvas]')?.opening?.receive(${json})`,
   }} />;
@@ -811,6 +821,9 @@ export default function TvChart({
       }, Math.max(0, deadline - Date.now()) + CHART_ANSWER_BUDGET_MS);
     };
     armStallTimer();
+    const pool = poolAddress.toLowerCase();
+    const tap = opening?.tap?.pool === pool && startInterval === '5' && !seed?.bars?.length
+      ? opening.tap : undefined;
     const replay = createReplayUdfDatafeed(
       poolAddress,
       'price',
@@ -845,7 +858,7 @@ export default function TvChart({
       },
       market,
       armStallTimer,
-      seed?.pool === poolAddress.toLowerCase() ? opening?.take : undefined
+      opening ? openingReader(opening, pool, tap) : undefined
     );
     replay.prepareMetadata();
     const datafeed = chartModeFeed(replay, poolAddress);
@@ -855,10 +868,12 @@ export default function TvChart({
     accessibleIntervalRef.current = null;
     const now = matches ? seed.now : Math.floor(Date.now() / 1000);
     if (viewportRef.current?.interval !== startInterval) viewportRef.current = null;
-    // Cover the library's opening 300 slots with room for clock skew.
+    // Replay includes one preceding bucket. Match the tapped window exactly
+    // and let countBack prepend older bars. Other opens use 300 slots.
     const range =
       viewportRef.current?.pool === poolAddress
         ? viewportRef.current
+        : tap ? { from: tap.start + resolutionToSeconds(startInterval), to: tap.end }
         : { from: Math.max(0, now - resolutionToSeconds(startInterval) * 301), to: now + 120 };
     const startAccessibleStream = () => {
       if (!active || widgetRef.current || accessibleIntervalRef.current !== null) return;
@@ -891,10 +906,24 @@ export default function TvChart({
       retryRef.current = null;
       datafeedRef.current = null;
       accessibleIntervalRef.current = null;
+      delete canvas.preview;
       opening?.cancel();
       datafeed.dispose();
     };
   }, [hydrated, poolAddress, retryGeneration, market, containerRef, route]);
+
+  // Join only the existing five-minute topic. The regular feed owns it
+  // once the frame is ready, including all later resolution changes.
+  useEffect(() => {
+    const opening = containerRef.current?.opening;
+    if (!hydrated || frameReady || !opening || interval !== '5' || mode !== 'price' || opening.seed?.bars?.length) return;
+    const pool = poolAddress.toLowerCase();
+    return market?.subscribeCandles?.({
+      topics: ['market.candles.' + pool + '.5m'],
+      onSnapshot: snapshot => previewSnapshot(opening, pool, snapshot),
+      onEvent: () => {},
+    });
+  }, [hydrated, frameReady, interval, mode, poolAddress, market, containerRef]);
 
   useEffect(() => {
     datafeedRef.current?.setSnapshotStats(snapshot.data?.stats ?? null);
@@ -962,6 +991,9 @@ export default function TvChart({
       const look = chartWidgetLook(palette, margins);
       const feed: IBasicDataFeed = datafeed;
       const early = containerRef.current.opening;
+      // The widget can be adopted before streamed route data arrives.
+      // Keep only the preview callback available to late documents.
+      containerRef.current.preview = early?.preview;
       delete containerRef.current.opening;
       const widget = early?.widget ?? new constructor.widget({
         container,
@@ -1087,8 +1119,11 @@ export default function TvChart({
         container.dataset.chartReady = 'true';
         chart.dataReady(() => {
           const preview = container.previousElementSibling;
-          if (active && preview instanceof HTMLElement && preview.hasAttribute('data-chart-preview'))
-            preview.hidden = true;
+          // dataReady can precede the frame that draws the first candles.
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            if (active && preview instanceof HTMLElement && preview.hasAttribute('data-chart-preview'))
+              preview.hidden = true;
+          }));
         });
         setAccessibleGeneration((value) => value + 1);
       };

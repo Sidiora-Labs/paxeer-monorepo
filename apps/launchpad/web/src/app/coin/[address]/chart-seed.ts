@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import type { PoolStats } from '@/core/market/pool-resolver';
 import { CHART_UDF_ROUTES } from '@/core/charts-udf';
 import { chartFormatter } from '@/widgets/trading/chart-quote';
 import type { ChartSeed } from '@/widgets/trading/chart-opening';
@@ -27,15 +28,19 @@ async function read(origin: string | undefined, path: string, candle = false) {
 // React cache is request-scoped. Metadata and the market share identity
 // resolution, but the chart stream never waits for the panel promises.
 export const chartStream = cache((_address: string) => {
-  let resolve!: (pool: string | null) => void;
-  const identity = new Promise<string | null>(done => { resolve = done; });
-  return { resolve, identity };
+  type Detail = { pool: string | null; stats: PoolStats | null };
+  let publish!: (value: Detail) => void;
+  const identity = new Promise<Detail>(done => { publish = done; });
+  return {
+    identity,
+    resolve: (pool: string | null, stats: PoolStats | null = null) => publish({ pool, stats }),
+  };
 });
 
 export async function readChartSeed(address: string): Promise<ChartSeed | null> {
   const charts = process.env.WEB_CHARTS_UPSTREAM;
   const config = read(charts, CHART_UDF_ROUTES.config);
-  const pool = await chartStream(address).identity;
+  const { pool } = await chartStream(address).identity;
   if (!pool || !/^0x[0-9a-f]{40}$/.test(pool)) return null;
   const now = Math.floor(Date.now() / 1000);
   const interval = '5';

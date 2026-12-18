@@ -22,6 +22,7 @@ import TickerStrip from './ticker-strip';
 import MobileBottomNav from './mobile-bottom-nav';
 import { SHELL_TOP_VARS } from './nav-config';
 import { ShellFooter } from './platform-metrics';
+import { startCoinTap } from '@/widgets/trading/chart-tap';
 import './shell.css';
 
 export default function AppShell({ children }: { children: ReactNode }) {
@@ -136,6 +137,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
   return (
     <div
       ref={shellRef}
+      onClickCapture={event => {
+        if (event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+        const link = event.target instanceof Element ? event.target.closest('a') : null;
+        if (link?.origin === location.origin && !link.target && !link.hasAttribute('download'))
+          startCoinTap(link.pathname);
+      }}
       onFocusCapture={(event) => {
         const control = event.target;
         if (
