@@ -121,18 +121,18 @@ func expiredLeaderboardAccounts(ctx context.Context, tx *sql.Tx, at time.Time) (
 ), windows ("window", span) AS (
     VALUES ('7d', interval '168 hours'), ('30d', interval '720 hours')
 )
-SELECT DISTINCT b.account FROM perps.leaderboard b JOIN windows w USING ("window")
-WHERE EXISTS (
-    SELECT 1 FROM perps.position_events c
-    WHERE c.account = b.account AND c.kind = 'closed'
-      AND c.block_time <= $1::timestamptz - w.span
-      AND c.block_time > coalesce((SELECT time FROM previous), '-infinity'::timestamptz) - w.span
-) OR EXISTS (
-    SELECT 1 FROM perps.trade_settlements s
-    WHERE s.account = b.account
-      AND s.block_time <= $1::timestamptz - w.span
-      AND s.block_time > coalesce((SELECT time FROM previous), '-infinity'::timestamptz) - w.span
-)
+SELECT DISTINCT b.account
+FROM windows w
+CROSS JOIN LATERAL (
+    SELECT account FROM perps.position_events
+    WHERE kind = 'closed' AND block_time <= $1::timestamptz - w.span
+      AND block_time > coalesce((SELECT time FROM previous), '-infinity'::timestamptz) - w.span
+    UNION ALL
+    SELECT account FROM perps.trade_settlements
+    WHERE block_time <= $1::timestamptz - w.span
+      AND block_time > coalesce((SELECT time FROM previous), '-infinity'::timestamptz) - w.span
+) expired
+JOIN perps.leaderboard b ON b."window" = w."window" AND b.account = expired.account
 ORDER BY b.account`, at.UTC())
 	if err != nil {
 		return nil, fmt.Errorf("store: select expired leaderboard accounts: %w", err)
