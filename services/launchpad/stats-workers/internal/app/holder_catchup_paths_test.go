@@ -157,7 +157,8 @@ func canonicalHolderJob(t *testing.T, withoutMetadata bool) {
 	}
 }
 
-func TestHolderIdlePassJobPreservesTwoTokens(t *testing.T) {
+func twoHolderTokens(t *testing.T) (context.Context, *pgxpool.Pool, *holdings.Repository, string, string) {
+	t.Helper()
 	ctx, db, repository, token, _, transactionHash := canonicalHolderJobFixture(t)
 	second := fmt.Sprintf("0x%040x", 88)
 	secondHash := "0x" + strings.Repeat("c", 64)
@@ -173,6 +174,27 @@ func TestHolderIdlePassJobPreservesTwoTokens(t *testing.T) {
 	if _, err := db.Exec(ctx, `UPDATE indexer.indexer_block_completeness SET raw_count=4; UPDATE indexer.indexer_ingest_commits SET record_count=4`); err != nil {
 		t.Fatal(err)
 	}
+	return ctx, db, repository, token, second
+}
+
+func TestHolderGapDoesNotStarveNextCoin(t *testing.T) {
+	ctx, db, repository, first, second := twoHolderTokens(t)
+	if _, err := db.Exec(ctx, "UPDATE indexer.indexer_canonical_creations SET payload=jsonb_set(payload,'{metadata,totalSupply}',to_jsonb('101'::text)) WHERE token=$1", first); err != nil {
+		t.Fatal(err)
+	}
+	cursor := statsHolderCursor{}
+	var refreshed []string
+	err := catchUpStatsHolders(ctx, db, repository, "canonical", nil, 2, 10, &cursor, func(_ context.Context, coin string) error {
+		refreshed = append(refreshed, coin)
+		return nil
+	})
+	if err != nil || cursor.problem == nil || !strings.Contains(cursor.problem.Error(), first) || cursor.after != second || len(refreshed) != 1 || refreshed[0] != second {
+		t.Fatalf("cursor=%+v refreshed=%v err=%v", cursor, refreshed, err)
+	}
+}
+
+func TestHolderIdlePassJobPreservesTwoTokens(t *testing.T) {
+	ctx, db, repository, token, second := twoHolderTokens(t)
 	cursor := statsHolderCursor{}
 	if err := catchUpStatsHolders(ctx, db, repository, "canonical", nil, 3, 10, &cursor); err != nil || cursor.after != second {
 		t.Fatalf("initial scan cursor=%s: %v", cursor.after, err)

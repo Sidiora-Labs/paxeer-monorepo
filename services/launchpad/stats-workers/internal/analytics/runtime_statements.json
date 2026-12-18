@@ -963,7 +963,7 @@
       "function": "statsSourceReadiness",
       "call": 1,
       "expression": "`SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1`",
-      "line": 953,
+      "line": 951,
       "sql": "SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1",
       "kind": "SELECT",
       "tables": [
@@ -986,7 +986,7 @@
       ],
       "sequences": [],
       "id": "app_app_statsSourceReadiness_1",
-      "source_sha256": "28f1ff0a0a3d54340f97439a5c8a8f8a4b625b911de1c57bc61bda71c8df6c22"
+      "source_sha256": "5baf208e5538834fb8c2e8da6fbf57b2e0c49e95c0ea1013d3634d229fc51bc8"
     },
     {
       "file": "services/launchpad/stats-workers/internal/search/readiness.go",
@@ -1016,7 +1016,7 @@
       "function": "catchUpStatsHolders",
       "call": 1,
       "expression": "`SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1`",
-      "line": 1219,
+      "line": 1264,
       "sql": "SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1",
       "kind": "SELECT",
       "tables": [
@@ -1039,14 +1039,14 @@
       ],
       "sequences": [],
       "id": "app_app_catchUpStatsHolders_1",
-      "source_sha256": "28f1ff0a0a3d54340f97439a5c8a8f8a4b625b911de1c57bc61bda71c8df6c22"
+      "source_sha256": "5baf208e5538834fb8c2e8da6fbf57b2e0c49e95c0ea1013d3634d229fc51bc8"
     },
     {
       "file": "services/launchpad/stats-workers/internal/app/app.go",
       "function": "catchUpStatsHolders",
       "call": 2,
       "expression": "`SELECT k.token FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=125 AND c.stream_id=$1 AND c.height=k.height AND c.block_hash=k.block_hash WHERE k.token>$2 AND ($5::text='' OR k.token=$5) AND k.height<=$3 AND c.fetch_complete AND c.required_decode_complete AND k.payload->'metadata' IS NOT NULL AND k.payload->'metadata'<>'null'::jsonb ORDER BY k.token LIMIT $4`",
-      "line": 1230,
+      "line": 1275,
       "sql": "SELECT k.token FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=125 AND c.stream_id=$1 AND c.height=k.height AND c.block_hash=k.block_hash WHERE k.token>$2 AND ($5::text='' OR k.token=$5) AND k.height<=$3 AND c.fetch_complete AND c.required_decode_complete AND k.payload->'metadata' IS NOT NULL AND k.payload->'metadata'<>'null'::jsonb ORDER BY k.token LIMIT $4",
       "kind": "SELECT",
       "tables": [
@@ -1068,7 +1068,7 @@
       "functions": [],
       "sequences": [],
       "id": "app_app_catchUpStatsHolders_2",
-      "source_sha256": "28f1ff0a0a3d54340f97439a5c8a8f8a4b625b911de1c57bc61bda71c8df6c22"
+      "source_sha256": "5baf208e5538834fb8c2e8da6fbf57b2e0c49e95c0ea1013d3634d229fc51bc8"
     },
     {
       "file": "services/launchpad/stats-workers/internal/app/canonical_multihop.go",
@@ -2040,7 +2040,7 @@
       "function": "Repository.ApplyCanonicalTransferTx",
       "call": 1,
       "expression": "`SELECT r.emitter,r.block_hash,r.height::text,r.transaction_index::text,r.log_index::text,r.topics,r.data FROM indexer.indexer_raw_logs_v1 r JOIN indexer.indexer_token_transfers_v1 t ON t.chain_id=r.chain_id AND t.transaction_hash=r.transaction_hash AND t.log_index=r.log_index JOIN indexer.indexer_canonical_creations_v1 k ON k.token=t.token JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=r.chain_id AND c.height=r.height AND c.block_hash=r.block_hash AND c.stream_id=$3 WHERE r.chain_id=125 AND r.transaction_hash=$1 AND r.log_index=$2::bigint AND c.fetch_complete AND c.required_decode_complete AND t.token=$4 AND t.from_address=$5 AND t.to_address=$6 AND t.amount_raw=$7::numeric AND t.height=r.height AND t.transaction_index=r.transaction_index AND t.block_hash=r.block_hash AND EXISTS(SELECT 1 FROM indexer.indexer_ingest_watermarks_v1 w WHERE w.chain_id=125 AND w.stream_id=$3 AND w.typed_complete_height>=r.height) AND EXISTS(WITH bounds AS MATERIALIZED (SELECT r.height::bigint height) SELECT 1 FROM indexer.indexer_ingest_commits_v1 a WHERE a.chain_id=125 AND a.stream_id=$3 AND a.previous_height<(SELECT height FROM bounds) AND a.last_complete_height>=(SELECT height FROM bounds) AND numrange(least(a.previous_height,a.last_complete_height)::numeric,greatest(a.previous_height,a.last_complete_height)::numeric,'[]') @> r.height::numeric)`",
-      "line": 71,
+      "line": 72,
       "sql": "SELECT r.emitter,r.block_hash,r.height::text,r.transaction_index::text,r.log_index::text,r.topics,r.data FROM indexer.indexer_raw_logs_v1 r JOIN indexer.indexer_token_transfers_v1 t ON t.chain_id=r.chain_id AND t.transaction_hash=r.transaction_hash AND t.log_index=r.log_index JOIN indexer.indexer_canonical_creations_v1 k ON k.token=t.token JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=r.chain_id AND c.height=r.height AND c.block_hash=r.block_hash AND c.stream_id=$3 WHERE r.chain_id=125 AND r.transaction_hash=$1 AND r.log_index=$2::bigint AND c.fetch_complete AND c.required_decode_complete AND t.token=$4 AND t.from_address=$5 AND t.to_address=$6 AND t.amount_raw=$7::numeric AND t.height=r.height AND t.transaction_index=r.transaction_index AND t.block_hash=r.block_hash AND EXISTS(SELECT 1 FROM indexer.indexer_ingest_watermarks_v1 w WHERE w.chain_id=125 AND w.stream_id=$3 AND w.typed_complete_height>=r.height) AND EXISTS(WITH bounds AS MATERIALIZED (SELECT r.height::bigint height) SELECT 1 FROM indexer.indexer_ingest_commits_v1 a WHERE a.chain_id=125 AND a.stream_id=$3 AND a.previous_height<(SELECT height FROM bounds) AND a.last_complete_height>=(SELECT height FROM bounds) AND numrange(least(a.previous_height,a.last_complete_height)::numeric,greatest(a.previous_height,a.last_complete_height)::numeric,'[]') @> r.height::numeric)",
       "kind": "SELECT",
       "tables": [
@@ -2094,14 +2094,14 @@
       ],
       "sequences": [],
       "id": "holdings_ingestion_Repository.ApplyCanonicalTransferTx_1",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.enrichActorTx",
       "call": 1,
       "expression": "\"SELECT digest FROM \"+r.schema+\".transfers WHERE identity=$1 FOR UPDATE\"",
-      "line": 107,
+      "line": 108,
       "sql": "SELECT digest FROM stats_transfer_holdings.transfers WHERE identity=$1 FOR UPDATE",
       "kind": "SELECT",
       "tables": [
@@ -2114,14 +2114,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.enrichActorTx_1",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.enrichActorTx",
       "call": 2,
       "expression": "\"SELECT payload FROM \"+r.schema+\".provenance WHERE identity=$1 FOR UPDATE\"",
-      "line": 115,
+      "line": 116,
       "sql": "SELECT payload FROM stats_transfer_holdings.provenance WHERE identity=$1 FOR UPDATE",
       "kind": "SELECT",
       "tables": [
@@ -2134,14 +2134,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.enrichActorTx_2",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.enrichActorTx",
       "call": 3,
       "expression": "\"UPDATE \"+r.schema+\".provenance SET payload=$2 WHERE identity=$1\"",
-      "line": 134,
+      "line": 135,
       "sql": "UPDATE stats_transfer_holdings.provenance SET payload=$2 WHERE identity=$1",
       "kind": "UPDATE",
       "tables": [
@@ -2153,14 +2153,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.enrichActorTx_3",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.enrichActorTx",
       "call": 4,
       "expression": "\"UPDATE \"+r.schema+\".tokens SET revision=revision+1 WHERE token=$1\"",
-      "line": 137,
+      "line": 138,
       "sql": "UPDATE stats_transfer_holdings.tokens SET revision=revision+1 WHERE token=$1",
       "kind": "UPDATE",
       "tables": [
@@ -2173,14 +2173,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.enrichActorTx_4",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.ImportLegacyRowsTx",
       "call": 1,
       "expression": "\"SELECT holder_address,balance FROM stats.pool_holders WHERE pool_address=$1 AND holder_address>$2 ORDER BY holder_address LIMIT 1000\"",
-      "line": 151,
+      "line": 152,
       "sql": "SELECT holder_address,balance FROM stats.pool_holders WHERE pool_address=$1 AND holder_address>$2 ORDER BY holder_address LIMIT 1000",
       "kind": "SELECT",
       "tables": [
@@ -2194,14 +2194,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.ImportLegacyRowsTx_1",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.ImportLegacyRowsTx",
       "call": 2,
       "expression": "\"INSERT INTO \"+r.schema+\".legacy_rows(pool,address,raw,normalized_address,numeric_balance,reason) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(pool,address) DO UPDATE SET raw=excluded.raw,normalized_address=excluded.normalized_address,numeric_balance=excluded.numeric_balance,reason=excluded.reason\"",
-      "line": 187,
+      "line": 188,
       "sql": "INSERT INTO stats_transfer_holdings.legacy_rows(pool,address,raw,normalized_address,numeric_balance,reason) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(pool,address) DO UPDATE SET raw=excluded.raw,normalized_address=excluded.normalized_address,numeric_balance=excluded.numeric_balance,reason=excluded.reason",
       "kind": "INSERT",
       "tables": [
@@ -2216,14 +2216,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.ImportLegacyRowsTx_2",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.EnrichCanonicalActorTx",
       "call": 1,
       "expression": "`SELECT f.source_fact_digest=$2 AND f.payload=$3::jsonb AND r.block_hash=$4 AND r.height=$5::bigint AND r.emitter=$6 AND c.fetch_complete AND c.required_decode_complete AND EXISTS(WITH bounds AS MATERIALIZED (SELECT r.height::bigint height) SELECT 1 FROM indexer.indexer_ingest_commits_v1 a WHERE a.chain_id=125 AND a.stream_id=$7 AND a.previous_height<(SELECT height FROM bounds) AND a.last_complete_height>=(SELECT height FROM bounds) AND numrange(least(a.previous_height,a.last_complete_height)::numeric,greatest(a.previous_height,a.last_complete_height)::numeric,'[]') @> r.height::numeric) FROM indexer.indexer_accounting_fills_v1 f JOIN indexer.indexer_raw_logs_v1 r USING(chain_id,transaction_hash,log_index) JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=r.chain_id AND c.height=r.height AND c.block_hash=r.block_hash AND c.stream_id=$7 WHERE f.source_fill_id=$1`",
-      "line": 218,
+      "line": 219,
       "sql": "SELECT f.source_fact_digest=$2 AND f.payload=$3::jsonb AND r.block_hash=$4 AND r.height=$5::bigint AND r.emitter=$6 AND c.fetch_complete AND c.required_decode_complete AND EXISTS(WITH bounds AS MATERIALIZED (SELECT r.height::bigint height) SELECT 1 FROM indexer.indexer_ingest_commits_v1 a WHERE a.chain_id=125 AND a.stream_id=$7 AND a.previous_height<(SELECT height FROM bounds) AND a.last_complete_height>=(SELECT height FROM bounds) AND numrange(least(a.previous_height,a.last_complete_height)::numeric,greatest(a.previous_height,a.last_complete_height)::numeric,'[]') @> r.height::numeric) FROM indexer.indexer_accounting_fills_v1 f JOIN indexer.indexer_raw_logs_v1 r USING(chain_id,transaction_hash,log_index) JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=r.chain_id AND c.height=r.height AND c.block_hash=r.block_hash AND c.stream_id=$7 WHERE f.source_fill_id=$1",
       "kind": "SELECT",
       "tables": [
@@ -2262,14 +2262,14 @@
       ],
       "sequences": [],
       "id": "holdings_ingestion_Repository.EnrichCanonicalActorTx_1",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.DiscoverCanonical",
       "call": 1,
       "expression": "`SELECT k.payload,k.height::text,k.transaction_hash FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_raw_logs_v1 r ON r.chain_id=125 AND r.transaction_hash=k.transaction_hash AND r.log_index=k.log_index AND r.block_hash=k.block_hash AND r.height=k.height JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=r.chain_id AND c.height=r.height AND c.block_hash=r.block_hash AND c.stream_id=$2 WHERE k.token=$1 AND c.fetch_complete AND c.required_decode_complete`",
-      "line": 242,
+      "line": 243,
       "sql": "SELECT k.payload,k.height::text,k.transaction_hash FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_raw_logs_v1 r ON r.chain_id=125 AND r.transaction_hash=k.transaction_hash AND r.log_index=k.log_index AND r.block_hash=k.block_hash AND r.height=k.height JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=r.chain_id AND c.height=r.height AND c.block_hash=r.block_hash AND c.stream_id=$2 WHERE k.token=$1 AND c.fetch_complete AND c.required_decode_complete",
       "kind": "SELECT",
       "tables": [
@@ -2299,14 +2299,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.DiscoverCanonical_1",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.DiscoverCanonical",
       "call": 2,
       "expression": "\"SELECT COALESCE(expected_initial_supply=$2::numeric AND creation_transaction_hash=$3,false),expected_initial_supply IS NULL OR creation_transaction_hash IS NULL FROM \"+r.schema+\".tokens WHERE token=$1\"",
-      "line": 266,
+      "line": 267,
       "sql": "SELECT COALESCE(expected_initial_supply=$2::numeric AND creation_transaction_hash=$3,false),expected_initial_supply IS NULL OR creation_transaction_hash IS NULL FROM stats_transfer_holdings.tokens WHERE token=$1",
       "kind": "SELECT",
       "tables": [
@@ -2322,14 +2322,14 @@
       ],
       "sequences": [],
       "id": "holdings_ingestion_Repository.DiscoverCanonical_2",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.DiscoverCanonical",
       "call": 3,
       "expression": "\"UPDATE \"+r.schema+\".tokens SET expected_initial_supply=$2,creation_transaction_hash=$3 WHERE token=$1 AND (expected_initial_supply IS NULL OR creation_transaction_hash IS NULL) AND (expected_initial_supply IS NULL OR expected_initial_supply=$2::numeric) AND (creation_transaction_hash IS NULL OR creation_transaction_hash=$3)\"",
-      "line": 275,
+      "line": 276,
       "sql": "UPDATE stats_transfer_holdings.tokens SET expected_initial_supply=$2,creation_transaction_hash=$3 WHERE token=$1 AND (expected_initial_supply IS NULL OR creation_transaction_hash IS NULL) AND (expected_initial_supply IS NULL OR expected_initial_supply=$2::numeric) AND (creation_transaction_hash IS NULL OR creation_transaction_hash=$3)",
       "kind": "UPDATE",
       "tables": [
@@ -2343,14 +2343,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.DiscoverCanonical_3",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.DiscoverCanonical",
       "call": 4,
       "expression": "\"SELECT expected_initial_supply=$2::numeric AND creation_transaction_hash=$3 FROM \"+r.schema+\".tokens WHERE token=$1\"",
-      "line": 280,
+      "line": 281,
       "sql": "SELECT expected_initial_supply=$2::numeric AND creation_transaction_hash=$3 FROM stats_transfer_holdings.tokens WHERE token=$1",
       "kind": "SELECT",
       "tables": [
@@ -2364,14 +2364,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.DiscoverCanonical_4",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.catchUpCanonicalAtOnce",
       "call": 1,
       "expression": "\"SELECT creation_height::text,last_event,revision,coverage FROM \"+r.schema+\".tokens WHERE token=$1 FOR UPDATE\"",
-      "line": 350,
+      "line": 351,
       "sql": "SELECT creation_height::text,last_event,revision,coverage FROM stats_transfer_holdings.tokens WHERE token=$1 FOR UPDATE",
       "kind": "SELECT",
       "tables": [
@@ -2387,14 +2387,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.catchUpCanonicalAtOnce_1",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.catchUpCanonicalAtOnce",
       "call": 2,
       "expression": "\"SELECT typed_complete_height FROM indexer.indexer_ingest_watermarks_v1 WHERE chain_id=125 AND stream_id=$1\"",
-      "line": 358,
+      "line": 359,
       "sql": "SELECT typed_complete_height FROM indexer.indexer_ingest_watermarks_v1 WHERE chain_id=125 AND stream_id=$1",
       "kind": "SELECT",
       "tables": [
@@ -2408,14 +2408,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.catchUpCanonicalAtOnce_2",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.catchUpCanonicalAtOnce",
       "call": 3,
       "expression": "`SELECT token,from_address,to_address,amount_raw::text,height::text,transaction_index::text,log_index::text,transaction_hash,block_hash FROM indexer.indexer_token_transfers_v1 t WHERE chain_id=125 AND token=$1 AND height>=$2::numeric AND height<=$3 AND (height,transaction_index,log_index)>($4::numeric,$5::numeric,$6::numeric) ORDER BY t.height,t.transaction_index,t.log_index LIMIT $7`",
-      "line": 384,
+      "line": 393,
       "sql": "SELECT token,from_address,to_address,amount_raw::text,height::text,transaction_index::text,log_index::text,transaction_hash,block_hash FROM indexer.indexer_token_transfers_v1 t WHERE chain_id=125 AND token=$1 AND height>=$2::numeric AND height<=$3 AND (height,transaction_index,log_index)>($4::numeric,$5::numeric,$6::numeric) ORDER BY t.height,t.transaction_index,t.log_index LIMIT $7",
       "kind": "SELECT",
       "tables": [
@@ -2436,14 +2436,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.catchUpCanonicalAtOnce_3",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.catchUpCanonicalAtOnce",
       "call": 4,
       "expression": "\"UPDATE \"+r.schema+\".tokens SET coverage='incomplete' WHERE token=$1\"",
-      "line": 406,
+      "line": 425,
       "sql": "UPDATE stats_transfer_holdings.tokens SET coverage='incomplete' WHERE token=$1",
       "kind": "UPDATE",
       "tables": [
@@ -2455,14 +2455,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.catchUpCanonicalAtOnce_4",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.catchUpCanonicalAtOnce",
       "call": 5,
       "expression": "\"SELECT count(DISTINCT height)::text FROM indexer.indexer_block_completeness_v1 WHERE chain_id=125 AND stream_id=$1 AND height BETWEEN $2 AND $3 AND fetch_complete AND required_decode_complete\"",
-      "line": 431,
+      "line": 450,
       "sql": "SELECT count(DISTINCT height)::text FROM indexer.indexer_block_completeness_v1 WHERE chain_id=125 AND stream_id=$1 AND height BETWEEN $2 AND $3 AND fetch_complete AND required_decode_complete",
       "kind": "SELECT",
       "tables": [
@@ -2480,14 +2480,14 @@
       ],
       "sequences": [],
       "id": "holdings_ingestion_Repository.catchUpCanonicalAtOnce_5",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.catchUpCanonicalAtOnce",
       "call": 6,
       "expression": "\"SELECT t.expected_initial_supply IS NOT NULL AND t.expected_initial_supply=COALESCE((SELECT sum(CASE WHEN x.from_address=$2 THEN x.amount_raw WHEN x.to_address=$2 THEN -x.amount_raw ELSE 0 END) FROM indexer.indexer_token_transfers_v1 x WHERE x.chain_id=125 AND x.token=t.token AND x.transaction_hash=t.creation_transaction_hash),0) FROM \"+r.schema+\".tokens t WHERE t.token=$1\"",
-      "line": 438,
+      "line": 457,
       "sql": "SELECT t.expected_initial_supply IS NOT NULL AND t.expected_initial_supply=COALESCE((SELECT sum(CASE WHEN x.from_address=$2 THEN x.amount_raw WHEN x.to_address=$2 THEN -x.amount_raw ELSE 0 END) FROM indexer.indexer_token_transfers_v1 x WHERE x.chain_id=125 AND x.token=t.token AND x.transaction_hash=t.creation_transaction_hash),0) FROM stats_transfer_holdings.tokens t WHERE t.token=$1",
       "kind": "SELECT",
       "tables": [
@@ -2510,14 +2510,14 @@
       ],
       "sequences": [],
       "id": "holdings_ingestion_Repository.catchUpCanonicalAtOnce_6",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.catchUpCanonicalAtOnce",
       "call": 7,
       "expression": "\"UPDATE \"+r.schema+\".tokens SET coverage=$2 WHERE token=$1\"",
-      "line": 448,
+      "line": 467,
       "sql": "UPDATE stats_transfer_holdings.tokens SET coverage=$2 WHERE token=$1",
       "kind": "UPDATE",
       "tables": [
@@ -2529,14 +2529,14 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.catchUpCanonicalAtOnce_7",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/ingestion.go",
       "function": "Repository.catchUpCanonicalAtOnce",
       "call": 8,
       "expression": "\"UPDATE \"+r.schema+\".tokens SET revision=revision+1 WHERE token=$1 RETURNING revision\"",
-      "line": 453,
+      "line": 472,
       "sql": "UPDATE stats_transfer_holdings.tokens SET revision=revision+1 WHERE token=$1 RETURNING revision",
       "kind": "UPDATE",
       "tables": [
@@ -2549,7 +2549,7 @@
       "functions": [],
       "sequences": [],
       "id": "holdings_ingestion_Repository.catchUpCanonicalAtOnce_8",
-      "source_sha256": "84881913beb7c999fdb5e276bdd789fc0725f75a166690df6a957c855c7a7a47"
+      "source_sha256": "5f57ac77df15c4b94328a4caeb6c41f9481f69d9c0e3a85a9b7ef7ab3e0daf96"
     },
     {
       "file": "services/launchpad/stats-workers/internal/holdings/postgres.go",

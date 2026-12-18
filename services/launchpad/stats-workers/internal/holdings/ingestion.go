@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"strconv"
 	"strings"
@@ -371,21 +372,29 @@ func (r *Repository) catchUpCanonicalAtOnce(ctx context.Context, token, stream, 
 	priorCoverage := out.Coverage
 	storedCoverage := priorCoverage
 	height, ti, li := "-1", "-1", "-1"
+	readLimit := limit + 1
+	var anchor Transfer
 	if len(previous) > 0 {
-		var e Transfer
-		if err = json.Unmarshal(previous, &e); err != nil {
+		if err = json.Unmarshal(previous, &anchor); err != nil {
 			return out, err
 		}
-		height, ti, li = e.Height, e.TransactionIndex, e.LogIndex
+		// Include the committed position in the same bounded index scan.
+		// A new lease may resume only from the exact same canonical event.
+		logIndex, parseErr := UInt(anchor.LogIndex)
+		if parseErr != nil {
+			return out, ErrIntegrity
+		}
+		height, ti, li = anchor.Height, anchor.TransactionIndex, logIndex.Sub(logIndex, big.NewInt(1)).String()
+		readLimit++
 		if n, parseErr := strconv.ParseInt(height, 10, 64); parseErr != nil || n > watermark {
 			return out, ErrOrder
 		}
 	}
-	rows, err := tx.Query(ctx, `SELECT token,from_address,to_address,amount_raw::text,height::text,transaction_index::text,log_index::text,transaction_hash,block_hash FROM indexer.indexer_token_transfers_v1 t WHERE chain_id=125 AND token=$1 AND height>=$2::numeric AND height<=$3 AND (height,transaction_index,log_index)>($4::numeric,$5::numeric,$6::numeric) ORDER BY t.height,t.transaction_index,t.log_index LIMIT $7`, token, creation, watermark, height, ti, li, limit+1)
+	rows, err := tx.Query(ctx, `SELECT token,from_address,to_address,amount_raw::text,height::text,transaction_index::text,log_index::text,transaction_hash,block_hash FROM indexer.indexer_token_transfers_v1 t WHERE chain_id=125 AND token=$1 AND height>=$2::numeric AND height<=$3 AND (height,transaction_index,log_index)>($4::numeric,$5::numeric,$6::numeric) ORDER BY t.height,t.transaction_index,t.log_index LIMIT $7`, token, creation, watermark, height, ti, li, readLimit)
 	if err != nil {
 		return out, err
 	}
-	events := make([]Transfer, 0, limit+1)
+	events := make([]Transfer, 0, readLimit)
 	for rows.Next() {
 		e := Transfer{ChainID: "125"}
 		if err = rows.Scan(&e.Token, &e.From, &e.To, &e.Amount, &e.Height, &e.TransactionIndex, &e.LogIndex, &e.TransactionHash, &e.BlockHash); err != nil {
@@ -397,6 +406,16 @@ func (r *Repository) catchUpCanonicalAtOnce(ctx context.Context, token, stream, 
 	rows.Close()
 	if err = rows.Err(); err != nil {
 		return out, err
+	}
+	var conflict bool
+	if len(previous) > 0 {
+		if len(events) == 0 || events[0] != anchor {
+			conflict = true
+			events = nil
+			out.Coverage = valueIncomplete
+		} else {
+			events = events[1:]
+		}
 	}
 	if len(events) > limit {
 		out.More = true
@@ -425,7 +444,7 @@ func (r *Repository) catchUpCanonicalAtOnce(ctx context.Context, token, stream, 
 			out.Applied++
 		}
 	}
-	if !out.More && !out.Incident && out.Coverage != valueComplete {
+	if !conflict && !out.More && !out.Incident && out.Coverage != valueComplete {
 		if start, parseErr := strconv.ParseInt(creation, 10, 64); parseErr == nil {
 			var count string
 			if err = tx.QueryRow(ctx, "SELECT count(DISTINCT height)::text FROM indexer.indexer_block_completeness_v1 WHERE chain_id=125 AND stream_id=$1 AND height BETWEEN $2 AND $3 AND fetch_complete AND required_decode_complete", stream, start, watermark).Scan(&count); err != nil {
@@ -462,6 +481,9 @@ func (r *Repository) catchUpCanonicalAtOnce(ctx context.Context, token, stream, 
 	if err = tx.Commit(ctx); err != nil {
 		r.observer.Failed(ctx)
 		return out, err
+	}
+	if conflict {
+		return out, fmt.Errorf("last_event differs at height=%s tx_index=%s log_index=%s: %w", height, ti, anchor.LogIndex, ErrConflict)
 	}
 	for i, result := range results {
 		r.observer.Committed(ctx, events[i], result)
