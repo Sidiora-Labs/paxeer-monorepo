@@ -116,6 +116,7 @@ const { 'default': HeroBanner } = await import('./HeroBanner');
 const { 'default': PromotionalBanners } = await import('./PromotionalBanners');
 const { 'default': Highlights } = await import('./Highlights');
 const { 'default': Stats, MarketCharts } = await import('./Stats');
+await import('./indicators/ChainIndicatorChartContent');
 const { 'default': LatestBlocks } = await import('./LatestBlocks');
 const { HomeRpcDataContextProvider } = await import('./fallbacks/rpcDataContext');
 
