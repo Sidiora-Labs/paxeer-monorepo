@@ -33,6 +33,7 @@ export type MediaRuleCheck = { ok: true } | { ok: false; reason: string };
 
 export function formatMiB(bytes: number): string {
   const mib = bytes / 1048576;
+  if (bytes > 0 && mib < 0.01) return `${Math.ceil(bytes / 1024)} KB`;
   return `${mib.toFixed(mib >= 1 ? 1 : 2)} MB`;
 }
 
@@ -42,7 +43,7 @@ export function checkMediaRules(file: { size: number; type: string }): MediaRule
     return { ok: false, reason: `${lead} Use ${MEDIA_RULES.format}.` };
   }
   if (!Number.isSafeInteger(file.size) || file.size < 1) return { ok: false, reason: 'This file is empty. Pick another one.' };
-  if (file.size > MEDIA_MAX_BYTES) return { ok: false, reason: `This file is too big (${formatMiB(file.size)}). ${MEDIA_RULES.size}.` };
+  if (file.size > MEDIA_MAX_BYTES) return { ok: false, reason: `This file is too big. ${MEDIA_RULES.size}.` };
   return { ok: true };
 }
 

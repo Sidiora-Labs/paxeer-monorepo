@@ -1003,7 +1003,7 @@ try {
   try {
   let releaseVendorFailure;
   const vendorFailure = new Promise(resolve => { releaseVendorFailure = resolve; });
-  await page.route('**/charting_library/charting_library.standalone.js', async route => { await vendorFailure; await route.abort(); });
+  await page.route('**/charting_library/charting_library.standalone.js*', async route => { await vendorFailure; await route.abort(); });
   await page.goto(new URL('/coin/' + pool, origin).href, { waitUntil: 'load' });
   await completeFirstVisit(page, touch);
   const inspect = page.locator('button[aria-controls="canonical-chart-table"]');

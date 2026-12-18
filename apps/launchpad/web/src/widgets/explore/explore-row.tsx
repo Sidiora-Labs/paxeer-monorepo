@@ -138,13 +138,7 @@ function CoinCell({ row }: CoinCellProps) {
   );
 }
 
-/** Why a period figure is a dash: only the 24h window serves volume, traders and trades. */
-export function periodUnservedReason(subject: string, period: ChangeWindow): string {
-  return `${period} ${subject} isn't served yet, only 24h`;
-}
-
-function PeriodCount({ value, subject, period, format }: { value: number | null; subject: string; period: ChangeWindow; format: (value: number | null) => string }) {
-  if (period !== '24h') return <StatDash reason={periodUnservedReason(subject.toLowerCase(), period)} subject={`${subject} ${period}`} />;
+function ActivityValue({ value, format }: { value: number | null; format: (value: number | null) => string }) {
   return <span data-numeric className={cn('text-base font-semibold tabular-nums', value === null ? 'text-text-faint' : 'text-text')}>{format(value)}</span>;
 }
 
@@ -154,7 +148,7 @@ export interface ExploreRowProps {
   density: Density;
   starred: boolean;
   onToggleStar: (poolAddress: string) => void;
-  /** Statistics window of the period columns. */
+  /** Price change window. */
   period?: ChangeWindow;
 }
 
@@ -169,15 +163,20 @@ export function ExploreRow({ row, columns, density, starred, onToggleStar, perio
     coin: <CoinCell row={row} />,
     graph: sparkline.status === 'pending'
       ? <GraphCell closes={[]} change={row.changes['24h']} loading />
-      : <span className="inline-flex items-center"><GraphCell closes={sparkline.data?.closes ?? []} startPrice={sparkline.data?.startPrice} change={row.changes['24h']} /><MarketReadNotice title="Price chart" failed={sparkline.isError} retained={sparkline.data !== undefined} error={sparkline.error} onRetry={() => { void sparkline.refetch(); }} /></span>,
+      : <div className="flex flex-col items-start whitespace-normal">
+          {(!sparkline.isError || sparkline.data !== undefined) && (
+            <GraphCell closes={sparkline.data?.closes ?? []} startPrice={sparkline.data?.startPrice} change={row.changes['24h']} />
+          )}
+          <MarketReadNotice title="Price chart" failed={sparkline.isError} retained={sparkline.data !== undefined} error={sparkline.error} onRetry={() => { void sparkline.refetch(); }} />
+        </div>,
     mcap: row.mcap === null
       ? <StatDash reason={row.mcapReason ?? 'No market cap yet'} subject="Market cap" />
       : <span data-numeric title={row.circulatingMcapRaw ? `Circulating market cap ${formatCompactUsd(row.circulatingMcapRaw, { raw: true, compact: true })}` : undefined} className="text-base font-semibold tabular-nums text-text">{formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}</span>,
     change: <StatChange change={change} variant="text" size="md" decimals={2} className="font-semibold" />,
     age: <AgeChip iso={row.createdAtMs} className="text-sm text-text-muted" />,
-    volume: <PeriodCount value={row.volume24h} subject="Volume" period={period} format={value => formatCompactUsd(value)} />,
-    traders: <PeriodCount value={row.traders} subject="Traders" period={period} format={formatCount} />,
-    txns: <PeriodCount value={row.txns} subject="Trades" period={period} format={formatCount} />,
+    volume: <ActivityValue value={row.volume24h} format={value => formatCompactUsd(value)} />,
+    traders: <ActivityValue value={row.traders} format={formatCount} />,
+    txns: <ActivityValue value={row.txns} format={formatCount} />,
     star: <StarButton name={displayCoinText(row.name, row.tokenAddress ?? row.poolAddress)} starred={starred} onToggle={() => onToggleStar(row.poolAddress)} />,
   };
 

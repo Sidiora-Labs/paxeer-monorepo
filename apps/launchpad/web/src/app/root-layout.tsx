@@ -1,3 +1,5 @@
+import { getPaxeerRpcUrl } from '@/core/rpc';
+import { chartHints } from '@/widgets/trading/chart-scripts';
 import { Suspense, type ReactNode } from 'react';
 import { ReferralCapture } from '@/core/referrals/arrival';
 import { recoveryScript } from '@/core/wallet-sdk/early-refresh';
@@ -46,7 +48,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     import('@/ui/shared/platform-rules-modal'),
     import('@/ui/shared/cookie-banner'),
   ]);
-  const { data, gateway } = backendOrigins();
+  const { data, gateway, stats } = backendOrigins();
+  const connections = new Set([data, gateway, stats, getPaxeerRpcUrl()]);
   const hdrs = await headers();
   const cookie = hdrs.get('cookie') ?? '';
   const config = createWagmiConfig();
@@ -67,9 +70,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="en" data-color-mode={defaultMode} data-color-mode-default={defaultMode} suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: chartHints }} />
         {recovery && <script dangerouslySetInnerHTML={{ __html: recovery }} />}
-        <link rel="preconnect" href={data} crossOrigin="anonymous" />
-        {gateway !== data && <link rel="preconnect" href={gateway} crossOrigin="anonymous" />}
+        {[...connections].map(origin => origin && (
+          <link key={origin} rel="preconnect" href={origin} crossOrigin="anonymous" />
+        ))}
         <script dangerouslySetInnerHTML={{ __html: colorModeScript(defaultMode) }} />
       </head>
       <body className="bg-canvas text-text">

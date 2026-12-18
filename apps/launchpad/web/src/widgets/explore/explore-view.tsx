@@ -53,11 +53,10 @@ export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, on
 
   const onPeriodChange = useCallback((next: ChangeWindow) => {
     setPeriod(next);
-    /* A header sort follows its column into the new period; a column the period does not serve stops ordering. */
+    /* Only price change follows the selected period. */
     setUserSort(current => {
       if (current === null) return current;
       if (current.key.startsWith('change')) return { key: `change${next}`, direction: current.direction };
-      if (next !== '24h' && (current.key === 'volume24h' || current.key === 'traders' || current.key === 'txns')) return null;
       return current;
     });
   }, []);
