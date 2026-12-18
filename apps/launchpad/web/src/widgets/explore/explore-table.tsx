@@ -41,7 +41,7 @@ export interface ExploreTableProps {
   /** Visible sort / filter disclosure under the header. */
   disclosure: string | null;
   caption: string;
-  /** Statistics window of the period columns (change, volume, traders, trades). */
+  /** Price change window. */
   period?: ChangeWindow;
   /** Shown inside the card above the coins, e.g. to say the list is a fallback. */
   notice?: ReactNode;

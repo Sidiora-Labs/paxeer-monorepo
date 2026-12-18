@@ -303,7 +303,7 @@ describe('explore table', () => {
     expect(card.className).not.toMatch(/shadow/);
     const headers = [...node.querySelectorAll('thead th')];
     const visible = headers.map(th => [...th.querySelectorAll('span')].find(span => !span.className.includes('sr-only') && span.children.length === 0)?.textContent ?? th.textContent);
-    expect(visible.slice(0, 8)).toEqual(['Coin', 'Last 24h', 'Market cap', 'Change 1h', 'Age', 'Volume 1h', 'Traders 1h', 'Trades 1h']);
+    expect(visible.slice(0, 8)).toEqual(['Coin', 'Last 24h', 'Market cap', 'Change 1h', 'Age', 'Volume 24h', 'Traders 24h', 'Trades 24h']);
     expect(headers).toHaveLength(9);
     expect(headers.every(th => !/(^|\s)uppercase(\s|$)/.test(th.className) && th.className.includes('text-sm'))).toBe(true);
     // Every header cell and a sortable header's button compute to sentence case: no text transform, no tracking.
@@ -350,13 +350,8 @@ describe('explore table', () => {
     expect(change.textContent).toContain('4.50%');
     expect(change.querySelector('[class*="bg-"]')).toBeNull();
     expect(age.textContent).not.toBe('');
-    // 1h volume, traders and trades are not served: the not-available mark with its reason, never a zero.
-    for (const cell of [volume, traders, trades]) {
-      const mark = cell.querySelector('[data-unavailable]')!;
-      expect(mark).not.toBeNull();
-      expect(mark.getAttribute('aria-label')).toMatch(/1h/);
-      expect(cell.textContent).not.toMatch(/\b0\b/);
-    }
+    expect([volume, traders, trades].map(cell => cell.textContent)).toEqual(['$3.4K', '17', '42']);
+    expect([volume, traders, trades].map(cell => cell.dataset.label)).toEqual(['Volume 24h', 'Traders 24h', 'Trades 24h']);
     expect(star.querySelector('button[aria-pressed]')!.className).toContain('size-control-height-sm');
   });
 
