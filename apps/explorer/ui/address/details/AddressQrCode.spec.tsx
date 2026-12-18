@@ -70,6 +70,16 @@ describe('AddressQrCode', () => {
     }, { timeout: MODULE_TIMEOUT });
   });
 
+  it('identifies a block hash when opened from a block', async() => {
+    const { container } = render(<AddressQrCode hash={ '0x' + 'a'.repeat(64) } dialogTitle="Block hash QR code"/>);
+
+    fireEvent.click(control(container) as HTMLElement);
+
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('Block hash QR code');
+    });
+  });
+
   it('shows the skeleton instead of the control while the address is loading', () => {
     const { container } = render(<AddressQrCode hash={ HASH } isLoading/>);
 

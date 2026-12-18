@@ -36,6 +36,13 @@ describe('TxInternals', () => {
     );
   });
 
+  it('hides the count and page controls while showing placeholder data', () => {
+    const { container } = render(<TxInternals txQuery={ buildTxQuery(txMock.base) }/>);
+
+    expect(container.querySelector('[data-scan-table-card] [data-note]')).toBeNull();
+    expect(container.querySelector('[data-scan-pagination]')).toBeNull();
+  });
+
   it('holds the internal transactions in the shared table card under its own count line', async() => {
     const { container } = render(<TxInternals txQuery={ buildTxQuery(txMock.base) }/>);
 

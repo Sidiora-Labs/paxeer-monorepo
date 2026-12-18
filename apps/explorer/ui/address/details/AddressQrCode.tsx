@@ -22,10 +22,11 @@ const SVG_OPTIONS = {
 interface Props {
   className?: string;
   hash: string;
+  dialogTitle?: string;
   isLoading?: boolean;
 }
 
-const AddressQrCode = ({ hash, className, isLoading }: Props) => {
+const AddressQrCode = ({ hash, className, dialogTitle = 'Address QR code', isLoading }: Props) => {
   const { open, onOpen, onOpenChange } = useDisclosure();
 
   const router = useRouter();
@@ -122,7 +123,7 @@ const AddressQrCode = ({ hash, className, isLoading }: Props) => {
       { !error && (
         <DialogRoot open={ open } onOpenChange={ onOpenChange } size={{ lgDown: 'full', lg: 'sm' }}>
           <DialogContent className="light">
-            <DialogHeader>Address QR code</DialogHeader>
+            <DialogHeader>{ dialogTitle }</DialogHeader>
             <DialogBody>
               <AddressEntity
                 mb={ 3 }
