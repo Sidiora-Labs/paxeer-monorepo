@@ -218,7 +218,7 @@ const TxInfo = ({ data, tacOperations, isLoading, socketStatus, transfers, balan
           >
             { !data.status || isLoading ? <TxStatus status={ data.status } isLoading={ isLoading }/> :
               <StatusPill status={ data.status === 'ok' ? 'success' : 'failure' }>{ data.status === 'ok' ? 'Success' : 'Failed' }</StatusPill> }
-            <TxStatusLadderBadge hash={ data.hash } ml={ 3 }/>
+            { !isLoading && <TxStatusLadderBadge hash={ data.hash } ml={ 3 }/> }
             { data.method && (
               <Badge colorPalette={ data.method === 'Multicall' ? 'teal' : 'gray' } loading={ isLoading } truncated ml={ 3 }>
                 { data.method }
@@ -342,7 +342,8 @@ const TxInfo = ({ data, tacOperations, isLoading, socketStatus, transfers, balan
             </Flex>
             { (data.revert_reason || data.status === 'error') && (
               <Box color="text.error" w="full" overflowWrap="anywhere" mt={ 1 }>
-                { data.revert_reason ? <TxRevertReason { ...data.revert_reason }/> : data.result }
+                { data.revert_reason ? <TxRevertReason { ...data.revert_reason }/> :
+                  data.result === 'awaiting_internal_transactions' ? 'Waiting for internal transaction details.' : data.result }
               </Box>
             ) }
           </DetailRow>

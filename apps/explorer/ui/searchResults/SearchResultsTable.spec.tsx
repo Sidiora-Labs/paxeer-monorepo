@@ -43,3 +43,21 @@ it('switches columns and rows together when a result kind is selected', async() 
   expect(getByText('Name tag')).toBeTruthy();
   expect(container.querySelector('table')?.textContent).not.toContain('$1.11');
 }, 30_000);
+
+it('shows launch provenance only for the tagged token and keeps sub-cent quotes distinct', () => {
+  const pagination = {
+    page: 1, hasPages: false, hasNextPage: false, isVisible: false, isLoading: false, canGoBackwards: false,
+    onNextPageClick: vi.fn(), onPrevPageClick: vi.fn(), resetPage: vi.fn(),
+  };
+  const flip = { ...mock.token2, name: 'CoinFlip', symbol: 'FLIP' };
+  const coins = [
+    { ...flip, exchange_rate: '0.000701155848436298', launched_on_incipio: true },
+    { ...flip, address_hash: mock.token1.address_hash, exchange_rate: '0.00294' },
+  ];
+  const { container } = render(<SearchResultsTable items={ coins } searchTerm="FLIP" pagination={ pagination } isLoading={ false }/>);
+  const rows = container.querySelectorAll('tbody tr');
+  expect(rows[0].textContent).toContain('incipio');
+  expect(rows[0].textContent).toContain('$0.0007012');
+  expect(rows[1].textContent).not.toContain('incipio');
+  expect(rows[1].textContent).toContain('$0.00294');
+});

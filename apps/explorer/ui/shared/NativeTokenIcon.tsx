@@ -36,7 +36,7 @@ const NativeTokenIcon = ({ isLoading, className, type }: Props) => {
     <Image
       className={ className }
       borderRadius="base"
-      src={ src || undefined }
+      src={ src === 'https://docs.paxeer.app/brand/pax-white.svg' ? undefined : src || undefined }
       alt={ alt }
       fallback={ type !== 'secondary' && networkIcon && networkIcon !== src ?
         <Image src={ networkIcon } alt={ alt } filter={{ _light: 'brightness(0)' }} fallback={ <TokenLogoPlaceholder/> }/> :

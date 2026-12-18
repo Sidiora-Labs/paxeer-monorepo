@@ -168,7 +168,12 @@ test('archiveReceiptNullabilityTransportsBothOriginsToConsumers', async function
       expect(detail.origin).toBe(item.origin);
       expect(detail.provenance).toEqual(item.provenance);
       const mobile = render(React.createElement(PaxeerXReceiptsListItem, { item: detail }));
-      expect(mobile.container.querySelector(`a[href="/paxeer-x/receipts/${ item.id }"]`)).toBeTruthy();
+      expect(mobile.container.textContent).toContain('Receipt ID');
+      if (detail.transaction_hash) {
+        expect(mobile.container.querySelector(`a[href="/tx/${ detail.transaction_hash }"]`)).toBeTruthy();
+      } else {
+        expect(mobile.container.querySelector('a[href^="/tx/"]')).toBeNull();
+      }
       if (detail.origin === 'kernel') {
         expect(mobile.container.textContent).toContain('Pending');
         expect(mobile.container.querySelector('a[href^="/block/"]')).toBeNull();
@@ -180,7 +185,7 @@ test('archiveReceiptNullabilityTransportsBothOriginsToConsumers', async function
       expect(rendered.container.querySelector('[data-field="id"]')?.textContent).toBe(item.id);
       expect(rendered.container.querySelector('[data-verification-status]')?.getAttribute('data-verification-status'))
         .toBe(item.verification_status);
-      const values = Array.from(rendered.container.querySelectorAll('[data-scan-value]'));
+      const values = Array.from(rendered.container.querySelectorAll('[data-receipt-details-card] dd'));
       expect(values[6]?.textContent).toBe('—');
       if (detail.origin === 'kernel') {
         expect(values[4]?.textContent).toBe('—');

@@ -76,7 +76,7 @@ const PaxeerXReceipts = () => {
       <TextAd/>
       <TableCard
         summary={ countLine }
-        note={ `Showing page ${ pagination.page } of the receipts the node returns, newest first` }
+        note="Receipts are shown newest first."
         pagination={ pagination.isVisible ? pagination : undefined }
         actions={ (
           <Input aria-label="Filter receipts on this page" placeholder="Filter this page" type="search"

@@ -16,6 +16,7 @@ import { BLOCK } from 'stubs/block';
 import { HOMEPAGE_STATS } from 'stubs/stats';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
+import { useReducedMotion } from 'toolkit/hooks/useReducedMotion';
 import { nbsp } from 'toolkit/utils/htmlEntities';
 import { getNetworkUtilizationColor } from 'ui/blocks/networkUtilizationColors';
 import FallbackRpcIcon from 'ui/shared/fallbacks/FallbackRpcIcon';
@@ -95,6 +96,7 @@ const LatestBlocks = () => {
   }, [ queryClient ]);
 
   const { push: pushBlock, hoverProps } = useSocketBuffer<Block>({
+    isPaused: useReducedMotion(),
     onFlush: handleFlush,
     limit: blocksMaxCount,
   });

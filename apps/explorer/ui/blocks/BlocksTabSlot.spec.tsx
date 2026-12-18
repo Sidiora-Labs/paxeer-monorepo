@@ -26,6 +26,12 @@ describe('BlocksTabSlot', () => {
     expect(container.textContent).toContain('Total blocks');
   });
 
+  it('includes the latest canonical block when statistics lag behind', async() => {
+    const { findByText } = render(<BlocksTabSlot height={ 53355304 }/>);
+
+    expect(await findByText('53,355,304')).toBeTruthy();
+  });
+
   it('leaves the pagination to the table card', () => {
     const { container } = render(<BlocksTabSlot/>);
 

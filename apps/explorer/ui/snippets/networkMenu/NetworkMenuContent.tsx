@@ -177,6 +177,7 @@ const NetworkMenuContent = ({ items, tabs }: Props) => {
 
   return (
     <PopoverContent
+      aria-label="Network menu dialog"
       w="calc(var(--chakra-spacing-65) + var(--chakra-spacing-7) + var(--chakra-spacing-1) / 2)"
       maxH="var(--available-height)"
       overflowY="auto"

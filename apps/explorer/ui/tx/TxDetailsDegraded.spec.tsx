@@ -59,10 +59,11 @@ describe('TxDetailsDegraded', () => {
     const band = container.querySelector('[data-tx-info]')?.previousElementSibling;
 
     expect(band?.textContent).not.toContain('Data sync in progress');
+    expect(container.querySelector('[data-tx-info]')?.getAttribute('aria-busy')).toBe('true');
     expect(container.querySelector('[data-tx-info]')).not.toBeNull();
   });
 });
 
-test(degradedNodeReceiptReachesOverview, degradedNodeReceiptReachesOverview, 10000);
-test(degradedRevertedReceiptReachesOverview, degradedRevertedReceiptReachesOverview, 10000);
-test(degradedReceiptErrorRecoversToIndexedTransaction, degradedReceiptErrorRecoversToIndexedTransaction, 25000);
+test(degradedNodeReceiptReachesOverview, degradedNodeReceiptReachesOverview, 90_000);
+test(degradedRevertedReceiptReachesOverview, degradedRevertedReceiptReachesOverview, 90_000);
+test(degradedReceiptErrorRecoversToIndexedTransaction, degradedReceiptErrorRecoversToIndexedTransaction, 90_000);

@@ -191,10 +191,10 @@ test('search colours resolve in both modes', function searchColoursResolveInBoth
       expect(resolveColour(`colors.${ role }`, mode)).toMatch(/^(#[\da-f]{6}|rgba?\()/i);
     }
   }
-  expect(resolveColour('colors.raised', '_light')).toBe('#FFFFFF');
-  expect(resolveColour('colors.raised', '_dark')).toBe('#171A21');
+  expect(resolveColour('colors.raised', '_light')).toBe('#EDF0F5');
+  expect(resolveColour('colors.raised', '_dark')).toBe('#1D222D');
   expect(resolveColour('colors.accent', '_light')).toBe('#2B4FDA');
-  expect(resolveColour('colors.accent', '_dark')).toBe('#4F7DFF');
+  expect(resolveColour('colors.accent', '_dark')).toBe('#87A8FF');
 });
 
 test('mobile hero uses an accessible search trigger', async function mobileHeroUsesAnAccessibleSearchTrigger(): Promise<void> {

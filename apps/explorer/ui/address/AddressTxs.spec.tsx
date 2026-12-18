@@ -14,6 +14,7 @@ vi.hoisted(() => {
     ...window.__envs,
     NEXT_PUBLIC_RE_CAPTCHA_APP_SITE_KEY: 'test-site-key',
     NEXT_PUBLIC_CROSS_CHAIN_TXS_ENABLED: 'true',
+    NEXT_PUBLIC_PAXEER_X_ENABLED: 'true',
     NEXT_PUBLIC_INTERCHAIN_INDEXER_API_HOST: 'http://localhost:8051',
   };
 });
@@ -86,9 +87,24 @@ describe('AddressTxs', () => {
     expect(container.querySelectorAll('[data-scan-table-card] [data-body] table').length).toBeGreaterThan(0);
   });
 
+  it('shows native submissions for a feeder without ordinary transactions', async() => {
+    fetchMock.mockResponse(async(request) => {
+      const url = new URL(request.url);
+      const isFeed = url.pathname.endsWith('/feed/updates') && url.searchParams.get('feeder') === HASH;
+      return {
+        body: JSON.stringify({ items: isFeed ? [ { ...tx.priceUpdate, from: { hash: HASH } } ] : [], next_page_params: null }),
+        headers: { 'Content-Type': 'application/json' },
+      };
+    });
+    const { container } = render(<AddressTxs txsCount={ 0 }/>);
+    await waitFor(() => expect(container.textContent).toContain('Price update'));
+    expect(container.textContent).not.toContain('0 transactions found');
+    expect(container.querySelector(`a[href="/feed/update/${ tx.priceUpdate.hash }"]`)).not.toBeNull();
+  });
+
   it('omits the view-all row and pagination footer when empty', async() => {
     const { container } = render(<AddressTxs/>);
-    await waitFor(() => expect(container.textContent).toContain('There are no matching entries'));
+    await waitFor(() => expect(container.textContent).toContain('No transactions for this address'));
     expect(container.querySelector('[data-view-all]')).toBeNull();
     expect(container.querySelector('[data-footer]')).toBeNull();
   });

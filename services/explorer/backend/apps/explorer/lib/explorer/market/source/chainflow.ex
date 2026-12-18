@@ -52,12 +52,17 @@ defmodule Explorer.Market.Source.Chainflow do
            {:ok, hash} <- Address.cast(address),
            %ChainToken{} = token <- Repo.get(ChainToken, hash),
            {:ok, quote} <- fetch_coin(symbol, token_supply(token)) do
+        # A native quote supplies a wrapper's unit price only. Its market-wide
+        # volume and circulating supply belong to the underlying coin.
+        native? = symbol == config(:coin_symbol)
+
         params = %{
           contract_address_hash: hash,
           type: token.type,
           fiat_value: quote.fiat_value,
-          circulating_market_cap: quote.market_cap,
-          volume_24h: quote.volume_24h
+          circulating_market_cap:
+            if(native?, do: multiply(quote.fiat_value, token_supply(token)), else: quote.market_cap),
+          volume_24h: unless(native?, do: quote.volume_24h)
         }
 
         {:cont, {:ok, [params | tokens]}}

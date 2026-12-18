@@ -7,6 +7,7 @@ import type { AggregatedTokenInfo } from 'types/client/multichainAggregator';
 
 import config from 'configs/app';
 import multichainConfig from 'configs/multichain';
+import { formatHolders, formatPrice } from 'lib/formatMarket';
 import getItemIndex from 'lib/getItemIndex';
 import { getTokenTypeName } from 'lib/token/tokenTypes';
 import { Skeleton } from 'toolkit/chakra/skeleton';
@@ -25,8 +26,6 @@ export type TokensTableToken = TokenInfo | AggregatedTokenInfo;
 // The token list carries no figure for every column the scan layout shows, and a figure the payload
 // never sent reads as this dash rather than as a number nobody measured.
 export const TOKEN_VALUE_PLACEHOLDER = '—';
-
-const PRICE_ACCURACY = 4;
 
 // The onchain capitalisation is the supply the contract reports taken at the price the list carries,
 // which is the capitalisation the chain itself can answer for.
@@ -116,15 +115,16 @@ export const TokenChangePercent = ({ value, isLoading }: TokenChangePercentProps
 interface TokenFiatValueProps {
   value?: BigNumber;
   isLoading?: boolean;
-  accuracy?: number;
+  isPrice?: boolean;
 }
 
-export const TokenFiatValue = ({ value, isLoading, accuracy = DEFAULT_ACCURACY_USD }: TokenFiatValueProps) => {
+export const TokenFiatValue = ({ value, isLoading, isPrice }: TokenFiatValueProps) => {
   if (!value) {
     return <TokenValuePlaceholder isLoading={ isLoading }/>;
   }
 
-  return <SimpleValue value={ value } loading={ isLoading } prefix="$" accuracy={ accuracy }/>;
+  const displayValue = isPrice ? formatPrice(value) : undefined;
+  return <SimpleValue value={ value } loading={ isLoading } prefix="$" accuracy={ DEFAULT_ACCURACY_USD } displayValue={ displayValue }/>;
 };
 
 type Props = {
@@ -229,7 +229,7 @@ const TokensTableItem = ({
         <Flex flexDir="column" alignItems="flex-end" rowGap={ 0 } data-token-price>
           <TokenFiatValue
             value={ exchangeRate ? BigNumber(exchangeRate) : undefined }
-            accuracy={ PRICE_ACCURACY }
+            isPrice
             isLoading={ isLoading }
           />
           { showChange && getTokenChange(token) && (
@@ -247,7 +247,7 @@ const TokensTableItem = ({
       </TableCell>
       <TableCell isNumeric>
         <Skeleton loading={ isLoading } display="inline-block" data-token-holders>
-          { (holdersCount === null || holdersCount === undefined) ? TOKEN_VALUE_PLACEHOLDER : Number(holdersCount).toLocaleString() }
+          { formatHolders(holdersCount, marketCap, getTokenVolume(token)) ?? TOKEN_VALUE_PLACEHOLDER }
         </Skeleton>
       </TableCell>
     </TableRow>

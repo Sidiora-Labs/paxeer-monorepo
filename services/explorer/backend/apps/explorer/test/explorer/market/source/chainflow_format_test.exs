@@ -109,8 +109,8 @@ defmodule Explorer.Market.Source.ChainflowFormatTest do
     assert wrapped.type == wpax.type
     assert secondary.type == sid.type
     assert Decimal.equal?(wrapped.fiat_value, "2.5")
-    assert Decimal.equal?(wrapped.circulating_market_cap, 123_456)
-    assert Decimal.equal?(wrapped.volume_24h, "987.65")
+    assert Decimal.equal?(wrapped.circulating_market_cap, 625)
+    assert is_nil(wrapped.volume_24h)
     assert Decimal.equal?(secondary.fiat_value, 4)
     assert Decimal.equal?(secondary.circulating_market_cap, 654_321)
     assert Decimal.equal?(secondary.volume_24h, "987.65")

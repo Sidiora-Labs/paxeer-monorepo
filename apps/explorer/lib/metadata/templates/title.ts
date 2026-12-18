@@ -124,7 +124,6 @@ const TEMPLATE_MAP_ENHANCED: Partial<Record<keyof typeof TEMPLATE_MAP, string>> 
 
 export function make(pathname: Route['pathname'], isEnriched = false) {
   const template = (isEnriched ? TEMPLATE_MAP_ENHANCED[pathname] : undefined) ?? TEMPLATE_MAP[pathname];
-  const postfix = config.meta.promoteBlockscoutInTitle ? ' | Paxscan' : '';
 
-  return (template + postfix).trim();
+  return `${ template.trim() } | Paxscan`;
 }

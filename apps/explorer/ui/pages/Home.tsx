@@ -34,7 +34,7 @@ const Home = () => {
 
   return (
     <HomeRpcDataContextProvider>
-      <Box minW={ 0 }>
+      <Box as="main" minW={ 0 }>
         <BannersInFooter.Provider value={ true }>
           <HeroBanner/>
         </BannersInFooter.Provider>

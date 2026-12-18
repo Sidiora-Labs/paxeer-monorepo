@@ -110,7 +110,8 @@ const SearchResultsPageContent = () => {
     event.preventDefault();
   }, [ ]);
 
-  const isLoading = marketplaceApps.isPlaceholderData || isPlaceholderData;
+  const hasQuery = Boolean(debouncedSearchTerm.trim());
+  const isLoading = hasQuery && (marketplaceApps.isPlaceholderData || isPlaceholderData);
   const isInitialContentReady = useInitialLoadingReady(isLoading);
 
   const displayedItems: Array<SearchResultItem | SearchResultAppItem> = React.useMemo(() => {
@@ -172,7 +173,9 @@ const SearchResultsPageContent = () => {
   const fallback = regexp.BLOCK_HEIGHT.test(debouncedSearchTerm) ? <SearchBarSuggestBlockCountdown blockHeight={ debouncedSearchTerm }/> :
     'Check the spelling or try a different address, transaction hash, block or token.';
 
-  const content = displayedItems.length ? (
+  const content = !hasQuery ? (
+    <EmptyState title="Start a search" description="Enter an address, transaction hash, block or token in the search bar."/>
+  ) : displayedItems.length ? (
     <SearchResultsTable
       key={ debouncedSearchTerm }
       items={ displayedItems }

@@ -41,7 +41,6 @@ import useTokenQuery from 'ui/token/useTokenQuery';
 export type TokenTabs = 'markets' | 'token_transfers' | 'holders' | 'metadata' | 'inventory';
 
 const TokenPageContent = () => {
-  const [ isQueryEnabled, setIsQueryEnabled ] = React.useState(false);
   const [ totalSupplySocket, setTotalSupplySocket ] = React.useState<{
     hash: string;
     chainId: string | undefined;
@@ -113,13 +112,9 @@ const TokenPageContent = () => {
     });
   }, [ queryClient, tokenQueryKey, hashString, chainId ]);
 
-  const enableQuery = React.useCallback(() => setIsQueryEnabled(true), []);
-
   const channel = useSocketChannel({
     topic: `tokens:${ hashString?.toLowerCase() }`,
     isDisabled: !hashString,
-    onJoin: enableQuery,
-    onSocketError: enableQuery,
   });
   useSocketMessage({
     channel,
@@ -189,12 +184,12 @@ const TokenPageContent = () => {
     },
   });
 
-  const address3rdPartyWidgets = useAddress3rdPartyWidgets('token', false, isQueryEnabled);
+  const address3rdPartyWidgets = useAddress3rdPartyWidgets('token');
 
+  // Widget configuration and supply updates are independent of the core tabs.
   const isLoading =
     tokenQuery.isPlaceholderData ||
-    addressQuery.isPlaceholderData ||
-    (address3rdPartyWidgets.isEnabled && address3rdPartyWidgets.configQuery.isPlaceholderData);
+    addressQuery.isPlaceholderData;
 
   const counters = tokenCountersQuery.isPlaceholderData ? undefined : tokenCountersQuery.data;
   const transfersCount = counters?.transfers_count !== undefined ? Number(counters.transfers_count) : undefined;
@@ -243,7 +238,7 @@ const TokenPageContent = () => {
       component: <TableCard summary="Contract"><Box p={ 4 }><AddressContract addressData={ addressQuery.data } isLoading={ isLoading }/></Box></TableCard>,
       subTabs: CONTRACT_TAB_IDS,
     } : undefined,
-    (address3rdPartyWidgets.isEnabled && address3rdPartyWidgets.items.length > 0) ? {
+    (address3rdPartyWidgets.isEnabled && !address3rdPartyWidgets.configQuery.isPlaceholderData && address3rdPartyWidgets.items.length > 0) ? {
       id: 'widgets',
       title: 'Widgets',
       count: address3rdPartyWidgets.items.length,

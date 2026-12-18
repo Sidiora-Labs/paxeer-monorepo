@@ -90,7 +90,7 @@ test('markets page shows reported columns and values', async function marketsPag
   const { container } = await renderTokensPage();
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Tokens');
   expect(Array.from(container.querySelectorAll('thead th')).map((cell) => cell.textContent)).toEqual([
-    '#', 'Token', 'Price', 'Volume (24 h)', 'Circulating Market Cap', 'Holders',
+    '#', 'Token', 'Price', 'Volume (24h)', 'Circulating Market Cap', 'Holders',
   ]);
   expect(container.querySelector('[data-list-page] table')).toBeTruthy();
   expect(container.querySelector('[data-scan-table-card]')).not.toBeNull();
@@ -135,7 +135,7 @@ test('numeric sorts reach the existing api sort hooks', async function numericSo
     await waitFor(() => expect(requestedUrls.some((url) => url.searchParams.get('sort') === field && url.searchParams.get('order') === 'asc')).toBe(true));
   }
   expect(within(container).queryByRole('columnheader', { name: 'Change 24h' })).toBeNull();
-  expect(within(container).getByRole('columnheader', { name: 'Volume (24 h)' }).querySelector('button')).toBeNull();
+  expect(within(container).getByRole('columnheader', { name: 'Volume (24h)' }).querySelector('button')).toBeNull();
 }, 60_000);
 
 function atPath(source: unknown, path: string): unknown {
@@ -194,7 +194,7 @@ test('mobile markets keep the fields and missing value policy', function mobileM
   const { container } = render(<TokensListItem token={ tokenInfoERC20a } page={ 1 } index={ 0 }/>);
   expect(container.querySelector('[data-list-item-mobile]')).toBeTruthy();
   expect(Array.from(container.querySelectorAll('[data-token-field]')).map((row) => row.getAttribute('data-token-field')))
-    .toEqual([ 'Price', 'Market cap', 'Volume 24h', 'Holders' ]);
+    .toEqual([ 'Price', 'Market cap', 'Volume (24h)', 'Holders' ]);
   expect(container.querySelector('[data-token-field="Price"]')?.textContent).toBe(`Price${ TOKEN_VALUE_PLACEHOLDER }`);
   expect(container.querySelector('[data-token-field="Change 24h"]')).toBeNull();
   expect(container.querySelector('[data-token-native-price]')).toBeNull();

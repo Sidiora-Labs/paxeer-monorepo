@@ -53,9 +53,10 @@ const BlocksPageContent = () => {
   return (
     <>
       <TitleRow kind="Blocks" icon={ <IconSvg name="block" boxSize={ 6 }/> }/>
-      <BlocksTabSlot/>
+      <BlocksTabSlot height={ isFlashblocksTab || blocksQuery.isPlaceholderData ? undefined : blocksQuery.data?.items[0]?.height }/>
       <Box mt={ 8 } mb={ 3 }>
         <ScanSectionTabs
+          panelId="blocks-results"
           items={ tabs }
           value={ isFlashblocksTab ? flashblocksTabId : 'blocks' }
           onValueChange={ changeTab }
@@ -67,7 +68,9 @@ const BlocksPageContent = () => {
           ) }
         />
       </Box>
-      { isFlashblocksTab ? <Flashblocks/> : <BlocksContent type="block" query={ blocksQuery }/> }
+      <Box id="blocks-results" role="tabpanel" aria-label="Blocks">
+        { isFlashblocksTab ? <Flashblocks/> : <BlocksContent type="block" query={ blocksQuery }/> }
+      </Box>
       <TextAd mt={ 6 }/>
     </>
   );

@@ -88,6 +88,13 @@ describe('TxsStats', () => {
     });
   });
 
+  it('keeps sample figures out of the loading state', () => {
+    const { container } = render(<TxsStats/>);
+
+    expect(container.textContent).not.toContain('100,000,000');
+    expect(container.textContent).not.toContain('0.99%');
+  });
+
   it('opens the page with the four primary figures followed by the chain counters', async() => {
     const { container } = render(<TxsStats/>);
 
@@ -192,7 +199,7 @@ describe('TxsStats', () => {
     const { container } = render(<TxsStats/>);
 
     await waitFor(() => {
-      expect(container.querySelectorAll('[data-scan-stat]').length).toBeGreaterThan(0);
+      expect(container.querySelectorAll('[data-scan-stat-row] [data-scan-stat]')).toHaveLength(4);
     });
 
     const row = container.querySelector('[data-scan-stat-row]') as HTMLElement;

@@ -105,45 +105,45 @@ test('sectionGroupRendersLabelRowsAndResponsiveGrid', function sectionGroupRende
 
 test('addressPageRendersEntityTabSetAndOverview', async function addressPageRendersEntityTabSetAndOverview() {
   const { container } = render(<Address/>);
-  await waitFor(() => expect(container.querySelector('[data-entity-kind-label]')?.textContent).toBe('CONTRACT'), { timeout: 15_000 });
+  await waitFor(() => expect(container.querySelector('h1')?.textContent).toBe('Contract'), { timeout: 15_000 });
   const tabs = container.querySelector('[data-entity-tabs]') as HTMLElement;
   const topTabs = tabs.querySelector('[role="tablist"]') as HTMLElement;
   await waitFor(() => {
-    expect(Array.from(topTabs.querySelectorAll('[data-tab-label]')).map((label) => label.textContent)).toEqual([
-      'Overview', 'History', 'Transfers', 'Portfolio', 'Analytics', 'Contract', 'More',
-    ]);
+    expect(Array.from(topTabs.querySelectorAll('[data-tab]')).map((tab) => tab.getAttribute('data-tab'))).toEqual(expect.arrayContaining([
+      'txs', 'internal_txns', 'token_transfers', 'tokens', 'coin_balance_history', 'contract', 'logs', 'analytics',
+    ]));
     expect(topTabs.querySelector('[data-tab="token_transfers"] [data-tab-count]')?.textContent)
       .toBe(`(${ addressTabCounters.token_transfers_count })`);
   }, { timeout: 15_000 });
   expect(container.querySelector('[data-section-group="ADDRESS INFO"]')).not.toBeNull();
   expect(container.querySelector('[data-address-balances]')).not.toBeNull();
-  expect(topTabs.compareDocumentPosition(container.querySelector('[data-address-details]') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(topTabs.compareDocumentPosition(container.querySelector('[data-address-details]') as Node) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
 
-  const historyTab = topTabs.querySelector('[data-tab="history"]') as HTMLButtonElement;
-  await waitFor(() => expect(historyTab.disabled).toBe(false), { timeout: 15_000 });
-  fireEvent.click(historyTab);
+  const transfersTab = topTabs.querySelector('[data-tab="token_transfers"]') as HTMLButtonElement;
+  await waitFor(() => expect(transfersTab.disabled).toBe(false), { timeout: 15_000 });
+  fireEvent.click(transfersTab);
   await waitFor(() => expect(routerSpy.push).toHaveBeenCalledWith(
-    { pathname: '/address/[hash]', query: { hash: addressMock.hash, tab: 'history' } }, undefined, { shallow: true },
+    { pathname: '/address/[hash]', query: { hash: addressMock.hash, tab: 'token_transfers' } }, undefined, { shallow: true },
   ), { timeout: 15_000 });
 });
 
 test('addressLegacyTabIdsRemainReachable', async function addressLegacyTabIdsRemainReachable() {
   const { container, rerender } = render(<Address/>);
-  await waitFor(() => expect(container.querySelector('[data-entity-kind-label]')?.textContent).toBe('CONTRACT'), { timeout: 15_000 });
+  await waitFor(() => expect(container.querySelector('h1')?.textContent).toBe('Contract'), { timeout: 15_000 });
   const cases = [
-    [ 'txs', 'history' ],
-    [ 'txs_local', 'history' ],
-    [ 'internal_txns', 'history' ],
+    [ 'history', 'txs' ],
+    [ 'txs_local', 'txs' ],
+    [ 'internal_txns', 'internal_txns' ],
     [ 'token_transfers', 'token_transfers' ],
     [ 'token_transfers_local', 'token_transfers' ],
-    [ 'tokens', 'portfolio' ],
-    [ 'tokens_erc20', 'portfolio' ],
-    [ 'tokens_nfts', 'portfolio' ],
-    [ 'tokens_nfts_collection', 'portfolio' ],
-    [ 'tokens_nfts_list', 'portfolio' ],
-    [ 'coin_balance_history', 'portfolio' ],
-    [ 'logs', 'more' ],
-    [ 'blocks_validated', 'more' ],
+    [ 'portfolio', 'tokens' ],
+    [ 'tokens_erc20', 'tokens' ],
+    [ 'tokens_nfts', 'tokens' ],
+    [ 'tokens_nfts_collection', 'tokens' ],
+    [ 'tokens_nfts_list', 'tokens' ],
+    [ 'coin_balance_history', 'coin_balance_history' ],
+    [ 'logs', 'logs' ],
+    [ 'blocks_validated', 'blocks_validated' ],
   ];
   for (const [ legacyId, groupId ] of cases) {
     routerState.query = { hash: addressMock.hash, tab: legacyId };
@@ -163,14 +163,16 @@ test('addressLegacyTabIdsRemainReachable', async function addressLegacyTabIdsRem
 
 test('tokenMarketsShowDashesForMissingApiFields', async function tokenMarketsShowDashesForMissingApiFields() {
   routerState.pathname = '/token/[hash]';
-  routerState.query = { hash: tokenInfo.address_hash };
+  routerState.query = { hash: tokenInfo.address_hash, tab: 'markets' };
   const { container } = render(<Token/>);
-  await waitFor(() => expect(container.querySelector('h1')?.textContent).toBe(`${ tokenInfo.name } (${ tokenInfo.symbol })`), { timeout: 15_000 });
-  expect(container.querySelector('[data-entity-kind-label]')?.textContent).toBe('TOKEN');
+  await waitFor(() => expect(container.querySelector('[data-token-subject]')?.textContent)
+    .toBe(`${ tokenInfo.name } (${ tokenInfo.symbol })`), { timeout: 15_000 });
+  expect(container.querySelector('h1')?.textContent).toBe('Token');
   const values = container.querySelectorAll('[data-token-markets] [data-stat-value]');
   expect(Array.from(values).map((value) => value.textContent)).toEqual([ '—', '—', '—', '—' ]);
   const topTabs = container.querySelector('[role="tablist"]') as HTMLElement;
-  expect(Array.from(topTabs.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent)).toEqual([ 'Markets', 'History', 'Holders', 'Metadata' ]);
+  expect(Array.from(topTabs.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent))
+    .toEqual([ 'Markets', 'Transfers', 'Holders', 'Contract', 'Metadata' ]);
   expect(container.querySelector('[data-token-markets] svg')).toBeNull();
 });
 
@@ -181,7 +183,7 @@ test('tokenMarketsKeepSuppliedFieldsAndZeroValues', async function tokenMarketsK
   const { container } = render(<Token/>);
   await waitFor(() => {
     expect(Array.from(container.querySelectorAll('[data-token-markets] [data-stat-value]')).map((value) => value.textContent))
-      .toEqual([ '$0', '$0', '$1,234.56', '0' ]);
+      .toEqual([ '$0.00', '$0.00', '$1,234.56', 'Not counted yet' ]);
   }, { timeout: 15_000 });
   expect(container.textContent).not.toContain('Onchain market cap');
 });
@@ -190,22 +192,27 @@ test('transactionOverviewRendersAllLabelledGroups', async function transactionOv
   routerState.pathname = '/tx/[hash]';
   routerState.query = { hash: transaction.hash };
   const { container } = render(<Transaction/>);
-  await waitFor(() => expect(container.querySelector('[data-section-group="SUMMARY"]')).not.toBeNull(), { timeout: 15_000 });
-  expect(Array.from(container.querySelectorAll('[data-section-group]')).map((group) => group.getAttribute('data-section-group')))
-    .toEqual([ 'SUMMARY', 'TRANSFERS', 'BALANCE CHANGES', 'DETAILS' ]);
+  await waitFor(() => expect(container.querySelector('[data-tx-info][aria-busy="false"]')).not.toBeNull(), { timeout: 15_000 });
+  const details = container.querySelector('[data-tx-details]') as HTMLElement;
+  expect(details.textContent).toContain('Status');
+  expect(details.textContent).toContain('Block');
+  expect(details.textContent).toContain('From');
+  expect(details.textContent).toContain('To');
   const tabs = container.querySelector('[role="tablist"]') as HTMLElement;
   expect(Array.from(tabs.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent))
-    .toEqual([ 'Overview', 'Token transfers', 'Internal', 'Logs', 'State', 'Raw' ]);
+    .toEqual([ 'Details', 'Token transfers', 'Internal txns', 'Logs', 'State', 'Raw trace' ]);
 });
 
 test('blockDetailsRemainReachableThroughExistingIndexRoute', async function blockDetailsRemainReachableThroughExistingIndexRoute() {
   routerState.pathname = '/block/[height_or_hash]';
   routerState.query = { height_or_hash: String(block.height), tab: 'index' };
   const { container } = render(<Block/>);
-  await waitFor(() => expect(container.querySelector('[data-section-group="BLOCK INFO"]')?.textContent).toContain(block.hash), { timeout: 15_000 });
-  expect(container.querySelector('h1')?.textContent).toBe(`Block #${ block.height }`);
-  expect(container.querySelector('[data-entity-kind-label]')?.textContent).toBe('BLOCK');
-  expect(container.querySelector('[data-section-group="BLOCK INFO"]')?.textContent).toContain('Parent hash');
+  await waitFor(() => expect(container.querySelector('h1')?.nextElementSibling?.textContent)
+    .toContain(`#${ block.height.toLocaleString() }`), { timeout: 15_000 });
+  expect(container.querySelector('h1')?.textContent).toBe('Block');
+  fireEvent.click(container.querySelector('[data-block-details] [data-toggle]') as HTMLElement);
+  expect(container.querySelector('[data-block-details] [data-hash]')?.textContent).toContain(block.hash);
+  expect(container.querySelector('[data-block-details]')?.textContent).toContain('Parent hash');
   expect(container.querySelector('[data-tab="index"]')?.getAttribute('aria-selected')).toBe('true');
 });
 

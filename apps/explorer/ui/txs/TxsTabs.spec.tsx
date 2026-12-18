@@ -13,12 +13,20 @@ vi.mock('next/router', async() => (await import('ui/shared/layout/testWrapper'))
 // the default per-test budget.
 vi.setConfig({ testTimeout: 60_000 });
 
-import TxsTabs from './TxsTabs';
+import TxsTabs, { isBlobTransaction } from './TxsTabs';
 
 const paginationsOutsideTheCard = (container: HTMLElement) =>
   Array.from(container.querySelectorAll('[data-scan-pagination]')).filter((node) => !node.closest('[data-scan-table-card]'));
 
 describe('TxsTabs', () => {
+  it('rejects ordinary rows from an unfiltered blob response', () => {
+    const tx = { ...txMock.base, type: 2, transaction_types: [], blob_versioned_hashes: [] };
+    expect(isBlobTransaction(tx)).toBe(false);
+    expect(isBlobTransaction({ ...tx, type: 127 })).toBe(false);
+    expect(isBlobTransaction({ ...tx, type: 3 })).toBe(true);
+    expect(isBlobTransaction({ ...tx, transaction_types: [ 'blob_transaction' ] })).toBe(true);
+  });
+
   beforeEach(() => {
     routerState.pathname = '/txs';
     routerState.query = {};

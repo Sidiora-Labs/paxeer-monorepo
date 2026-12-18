@@ -42,6 +42,70 @@ defmodule BlockScoutWeb.API.V2.PaxeerX.PriceUpdateList do
     PriceFeed.list_updates(%PagingOptions{paging_options | key: update_key(key)})
   end
 
+  @doc "Merge outgoing submissions using the address endpoint's full sorting cursor."
+  def address_page(transactions, address, options) do
+    paging = options[:paging_options]
+    sorting = options[:sorting] || []
+
+    updates =
+      case {options[:direction], address_key(paging.key, sorting)} do
+        {:to, _} ->
+          []
+
+        {_, :skip} ->
+          []
+
+        {_, key} ->
+          page = %{paging | key: update_key(key)}
+
+          if match?([{:asc, :block_number} | _], sorting),
+            do: PriceFeed.ascending_updates(address, page),
+            else: PriceFeed.list_updates(page, feeder: address)
+      end
+
+    # A submission has zero value and fee. Preserve the database order of
+    # non-zero transactions and interleave only the zero-valued group.
+    {before, rest} = Enum.split_while(transactions, &(relative_position(&1, sorting) == :before))
+    {equal, after_group} = Enum.split_while(rest, &(relative_position(&1, sorting) == :equal))
+    order = if match?([{:asc, :block_number} | _], sorting), do: :asc, else: :desc
+    Enum.take(before ++ merge(equal, updates, order, paging.page_size) ++ after_group, paging.page_size)
+  end
+
+  @doc "Address cursors also carry the value, fee and insertion time."
+  def address_params(%Transaction{} = tx), do: Transaction.address_transactions_next_page_params(tx)
+
+  def address_params(%PriceUpdate{} = update) do
+    Map.merge(paging_params(update), %{value: "0", fee: "0", inserted_at: update.inserted_at, hash: update.hash})
+  end
+
+  defp address_key(%{} = cursor, sorting) do
+    case relative_position(cursor, sorting) do
+      :before -> nil
+      :after -> :skip
+      :equal -> {cursor.block_number, cursor.index}
+    end
+  end
+
+  defp address_key(key, _sorting), do: key
+
+  defp relative_position(%Transaction{} = tx, [{:dynamic, :fee, _, _}] = sorting),
+    do: relative_position(%{fee: elem(Transaction.fee(tx, :wei), 1)}, sorting)
+
+  defp relative_position(%{fee: fee}, [{:dynamic, :fee, order, _}]),
+    do: zero_group(fee, order == :asc_nulls_first)
+
+  defp relative_position(%{value: %Explorer.Chain.Wei{value: value}}, [{order, :value}]),
+    do: zero_group(value, order == :asc)
+
+  defp relative_position(%{value: value}, [{order, :value}]), do: zero_group(value, order == :asc)
+  defp relative_position(_, _), do: :equal
+
+  defp zero_group(nil, asc?), do: if(asc?, do: :before, else: :after)
+
+  defp zero_group(value, asc?) do
+    if Decimal.equal?(value, 0), do: :equal, else: if(asc?, do: :after, else: :before)
+  end
+
   @doc """
   The submissions of a consensus block above the paging key, in transaction order.
   """

@@ -3,7 +3,6 @@ import React from 'react';
 
 import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
-import dayjs from 'lib/date/dayjs';
 import useIsMobile from 'lib/hooks/useIsMobile';
 import { HOMEPAGE_STATS } from 'stubs/stats';
 import { Link } from 'toolkit/chakra/link';
@@ -11,6 +10,7 @@ import { Skeleton } from 'toolkit/chakra/skeleton';
 import GasInfoTooltip from 'ui/shared/gas/GasInfoTooltip';
 import GasPrice from 'ui/shared/gas/GasPrice';
 import IconSvg from 'ui/shared/IconSvg';
+import { statsRefreshDelay } from 'ui/shared/scan/statsSnapshot';
 
 import GetGasButton from './GetGasButton';
 import TopBarCoinPrice from './TopBarCoinPrice';
@@ -18,33 +18,13 @@ import TopBarCoinPrice from './TopBarCoinPrice';
 const TopBarStats = ({ showGasInfo = true, noWrap = false }: { showGasInfo?: boolean; noWrap?: boolean }) => {
   const isMobile = useIsMobile();
 
-  const { data, isPlaceholderData, isError, refetch, dataUpdatedAt } = useApiQuery('general:stats', {
+  const { data, dataUpdatedAt, isPlaceholderData, isError } = useApiQuery('general:stats', {
     queryOptions: {
       placeholderData: HOMEPAGE_STATS,
       refetchOnMount: false,
+      refetchInterval: (query) => statsRefreshDelay(query.state.data?.gas_prices_update_in),
     },
   });
-
-  React.useEffect(() => {
-    if (isPlaceholderData || !data?.gas_price_updated_at) {
-      return;
-    }
-
-    const endDate = dayjs(dataUpdatedAt).add(data.gas_prices_update_in, 'ms');
-    const timeout = endDate.diff(dayjs(), 'ms');
-
-    if (timeout <= 0) {
-      return;
-    }
-
-    const timeoutId = window.setTimeout(() => {
-      refetch();
-    }, timeout);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-    };
-  }, [ isPlaceholderData, data?.gas_price_updated_at, dataUpdatedAt, data?.gas_prices_update_in, refetch ]);
 
   if (isError) {
     return <div/>;

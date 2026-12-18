@@ -47,7 +47,7 @@ describe('TokensPageContent', () => {
     expect(container.querySelector('[data-market-field="change"]')).toBeNull();
     expect(container.querySelector('[data-token-field="Change 24h"]')).toBeNull();
     expect(Array.from(container.querySelectorAll('thead th')).map((cell) => cell.textContent))
-      .toEqual([ '#', 'Token', 'Price', 'Volume (24 h)', 'Circulating Market Cap', 'Holders' ]);
+      .toEqual([ '#', 'Token', 'Price', 'Volume (24h)', 'Circulating Market Cap', 'Holders' ]);
   });
 
   it('shows reported day changes and missing values in the price cell', async function pageShowsReportedChanges() {
@@ -66,7 +66,7 @@ describe('TokensPageContent', () => {
     const { container } = await renderPage();
 
     expect(Array.from(container.querySelectorAll('thead th')).map((cell) => cell.textContent))
-      .toEqual([ '#', 'Token', 'Price', 'Volume (24 h)', 'Circulating Market Cap', 'Holders' ]);
+      .toEqual([ '#', 'Token', 'Price', 'Volume (24h)', 'Circulating Market Cap', 'Holders' ]);
     expect(Array.from(container.querySelectorAll('[data-market-field="change"]')).map((cell) => cell.textContent))
       .toEqual([ '2.50%', '1.25%' ]);
     expect(container.querySelectorAll('[data-token-change="up"]')).toHaveLength(1);
@@ -109,7 +109,7 @@ describe('TokensPageContent', () => {
       '#',
       'Token',
       'Price',
-      'Volume (24 h)',
+      'Volume (24h)',
       'Circulating Market Cap',
       'Holders',
     ]);

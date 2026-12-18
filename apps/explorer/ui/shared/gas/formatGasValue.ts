@@ -1,6 +1,7 @@
 import type { GasPriceInfo } from 'types/api/stats';
 import type { GasUnit } from 'types/client/gasTracker';
 
+import { formatMoney } from 'lib/formatMarket';
 import { currencyUnits } from 'lib/units';
 
 export default function formatGasValue(data: GasPriceInfo, unit: GasUnit) {
@@ -14,7 +15,7 @@ export default function formatGasValue(data: GasPriceInfo, unit: GasUnit) {
         return `< 0.1 ${ currencyUnits.gwei }`;
       }
 
-      return `${ Number(data.price).toLocaleString(undefined, { maximumFractionDigits: 1 }) } ${ currencyUnits.gwei }`;
+      return `${ Number(data.price).toLocaleString(undefined, { maximumFractionDigits: 3 }) } ${ currencyUnits.gwei }`;
     }
 
     case 'usd': {
@@ -26,7 +27,7 @@ export default function formatGasValue(data: GasPriceInfo, unit: GasUnit) {
         return `< $0.01`;
       }
 
-      return `$${ Number(data.fiat_price).toLocaleString(undefined, { maximumFractionDigits: 2 }) }`;
+      return formatMoney(data.fiat_price) ?? '$N/A';
     }
   }
 }

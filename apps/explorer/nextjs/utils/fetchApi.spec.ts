@@ -15,6 +15,7 @@ let server: Server;
 let status = 200;
 let body = JSON.stringify(averageGasPrice);
 const requests: Array<URL> = [];
+let gasOracleHeader: string | Array<string> | undefined;
 const mockedFetch = globalThis.fetch;
 let fetchApi: typeof fetchApiFunction;
 let getServerSideProps: typeof statsServerSideProps;
@@ -23,6 +24,11 @@ let generateMetadata: typeof generateMetadataFunction;
 beforeAll(async() => {
   fetchMock.disableMocks();
   server = createServer((request, response) => {
+    if (request.url === '/api/v2/stats') {
+      gasOracleHeader = request.headers['updated-gas-oracle'];
+      response.end('{}');
+      return;
+    }
     requests.push(new URL(request.url ?? '/', 'http://localhost'));
     response.writeHead(status, { 'content-type': 'application/json' });
     response.end(body);
@@ -31,6 +37,9 @@ beforeAll(async() => {
   const origin = `http://127.0.0.1:${ (server.address() as AddressInfo).port }`;
 
   vi.stubEnv('NEXT_PUBLIC_STATS_API_HOST', origin);
+  vi.stubEnv('NEXT_PUBLIC_API_HOST', '127.0.0.1');
+  vi.stubEnv('NEXT_PUBLIC_API_PROTOCOL', 'http');
+  vi.stubEnv('NEXT_PUBLIC_API_PORT', String((server.address() as AddressInfo).port));
   vi.stubEnv('NEXT_PUBLIC_STATS_API_BASE_PATH', '');
   vi.stubEnv('NEXT_PUBLIC_SEO_ENHANCED_DATA_ENABLED', 'true');
   vi.resetModules();
@@ -111,3 +120,8 @@ async function httpErrorsAsPayloads() {
 }
 
 test(httpErrorsAsPayloads, httpErrorsAsPayloads);
+
+test('server stats request asks for detailed gas prices', async() => {
+  await fetchApi({ resource: 'general:stats' });
+  expect(gasOracleHeader).toBe('true');
+});

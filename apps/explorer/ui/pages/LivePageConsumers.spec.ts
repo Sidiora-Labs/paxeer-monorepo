@@ -345,7 +345,7 @@ async function tokenSupplyStringsCrossPhoenixLosslesslyIncludingBufferedZero() {
       await waitFor(() => {
         expect(client.getQueryData<TokenInfo>(tokenKey)?.total_supply).toBe(payload.total_supply);
         const displayed = new BigNumber(payload.total_supply).shiftedBy(-Number(tokenInfo.decimals)).dp(3).toFormat();
-        expect(container.querySelector('[data-token-card="TOKEN INFO"]')?.textContent).toContain(`${ displayed } ARIA`);
+        expect(container.querySelector('[data-token-details]')?.textContent).toContain(`${ displayed } ARIA`);
       });
     }
     const notifier = readFileSync(path.join(root, 'services/explorer/backend/apps/block_scout_web/lib/block_scout_web/notifier.ex'), 'utf8');

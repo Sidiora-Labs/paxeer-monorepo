@@ -65,7 +65,7 @@ const TokensTable = ({ items, offset = 0, page, isLoading, sorting, setSorting }
                 Price
               </TableColumnHeader>
             ) }
-            <TableColumnHeader isNumeric w="16%">Volume (24 h)</TableColumnHeader>
+            <TableColumnHeader isNumeric w="16%">Volume (24h)</TableColumnHeader>
             { hasSorting ? (
               <TableColumnHeaderSortable
                 isNumeric

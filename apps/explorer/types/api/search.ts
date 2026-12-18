@@ -31,6 +31,7 @@ export interface SearchResultToken {
   address_url: string;
   icon_url: string | null;
   token_type: TokenType;
+  launched_on_incipio?: boolean;
   exchange_rate: string | null;
   total_supply: string | null;
   is_verified_via_admin_panel: boolean;

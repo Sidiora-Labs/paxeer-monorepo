@@ -20,6 +20,13 @@ import (
 
 const schema = `
 CREATE ROLE guest LOGIN;
+CREATE TABLE public.address_tags (
+ id serial PRIMARY KEY, label varchar NOT NULL UNIQUE, display_name varchar, inserted_at timestamp NOT NULL, updated_at timestamp NOT NULL
+);
+CREATE TABLE public.address_to_tags (
+ id serial PRIMARY KEY, address_hash bytea NOT NULL, tag_id integer NOT NULL REFERENCES public.address_tags(id),
+ inserted_at timestamp NOT NULL, updated_at timestamp NOT NULL, UNIQUE(address_hash, tag_id)
+);
 CREATE TABLE public.tokens (
  name text, symbol text, total_supply numeric, decimals numeric, type varchar NOT NULL,
  cataloged boolean, contract_address_hash bytea PRIMARY KEY, inserted_at timestamp NOT NULL,
@@ -170,7 +177,7 @@ func TestPostgres(t *testing.T) {
 	var valid bool
 	if err = db.QueryRow(`SELECT count(*)=13 AND count(fiat_value)=9 AND count(icon_url)=7
  AND bool_and(updated_at=inserted_at AND metadata_updated_at IS NULL AND holder_count=7)
- AND bool_or(contract_address_hash=decode($1,'hex') AND fiat_value=0.000013906511282243 AND circulating_market_cap=13906.511282 AND volume_24h=1848.028039 AND icon_url=$2)
+ AND bool_or(contract_address_hash=decode($1,'hex') AND fiat_value=0.000013906511282243 AND circulating_market_cap=2113.924084 AND volume_24h=1848.028039 AND icon_url=$2)
  AND bool_or(contract_address_hash=decode($3,'hex') AND name='Original' AND symbol='OLD' AND icon_url='https://example.org/existing')
  AND bool_or(name='Launch Test' AND symbol='LTEST') FROM public.tokens`, first[2:], *names[first].Images.Logo, second[2:]).Scan(&valid); err != nil || !valid {
 		t.Fatal("initial values", err)
@@ -195,12 +202,12 @@ func TestPostgres(t *testing.T) {
 		}
 	}
 	*price = "15000000000000"
-	cap := r.stats.Data.Items[0].TotalSupplyValuationUsdlRaw
-	r.stats.Data.Items[0].TotalSupplyValuationUsdlRaw = nil
+	cap := r.stats.Data.Items[0].CirculatingMarketCapUsdlRaw
+	r.stats.Data.Items[0].CirculatingMarketCapUsdlRaw = nil
 	if n = cycle("missing", nil); n.Missing != 3 || state("") != stable {
 		t.Fatal("missing figure")
 	}
-	r.stats.Data.Items[0].TotalSupplyValuationUsdlRaw = cap
+	r.stats.Data.Items[0].CirculatingMarketCapUsdlRaw = cap
 	down := httptest.NewServer(r)
 	down.Close()
 	l.api = down.URL
@@ -338,5 +345,60 @@ func TestPostgres(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Public FLIP readings from chain 125, stats height 53240648.
+func TestCoinFlip(t *testing.T) {
+	const token = "0x81602dcc84bd6987d9e68e5b445e28a67584d6ba"
+	const pool = "0xb30172d04acc3be49c5671a912ab84cbffbb8c78"
+	const other = "0xeb5272560d247df28646abb17e9a42737eea0092"
+	db, dsn := postgres(t)
+	_, err := db.Exec(`INSERT INTO tokens(contract_address_hash,name,symbol,type,decimals,total_supply,holder_count,fiat_value,circulating_market_cap,volume_24h,inserted_at,updated_at)
+ VALUES(decode($1,'hex'),'CoinFlip','FLIP','ERC-20',6,1000000000000000,16,0.000701155848436298,701155.848436,23838.613915,now(),now()),
+ (decode($2,'hex'),'CoinFlip','FLIP','ERC-20',6,1000000000000000,4,0.00294,2940000,NULL,now(),now())`, token[2:], other[2:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := recorded(t)
+	r.list.Data.Items = r.list.Data.Items[:1]
+	r.list.Data.Items[0].TokenAddress = token
+	r.list.Data.Items[0].PoolAddress = pool
+	r.stats.Data.Items = r.stats.Data.Items[:1]
+	s := &r.stats.Data.Items[0]
+	s.PoolAddress = pool
+	*s.SpotPriceWad.Value = "701155848436298"
+	*s.TotalSupplyValuationUsdlRaw = "701155848436"
+	*s.CirculatingMarketCapUsdlRaw = "617359620844"
+	s.Volume24hRaw = "23838613915"
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := link{config: config{api: srv.URL, metadata: srv.URL, interval: time.Minute, dry: true}, db: database(cfg)}
+	defer l.db.Close()
+	for _, dry := range []bool{true, false, false} {
+		l.dry = dry
+		start := time.Now()
+		n, err := l.cycle(t.Context())
+		t.Logf("dry=%v %.2f ms %+v", dry, float64(time.Since(start))/float64(time.Millisecond), n)
+		if err != nil || n.Found != 1 {
+			t.Fatal(err, n)
+		}
+		var tags int
+		if err = db.QueryRow("SELECT count(*) FROM address_to_tags").Scan(&tags); err != nil || dry && tags != 0 || !dry && tags != 2 {
+			t.Fatal(err, tags)
+		}
+	}
+	var ok bool
+	err = db.QueryRow(`SELECT
+ EXISTS (SELECT FROM tokens WHERE contract_address_hash=decode($1,'hex') AND fiat_value=0.000701155848436298 AND circulating_market_cap=617359.620844 AND volume_24h=23838.613915)
+ AND EXISTS (SELECT FROM tokens WHERE contract_address_hash=decode($2,'hex') AND fiat_value=0.00294 AND circulating_market_cap=2940000 AND volume_24h IS NULL)
+ AND EXISTS (SELECT FROM address_to_tags a JOIN address_tags t ON a.tag_id=t.id WHERE a.address_hash=decode($1,'hex') AND t.label='incipio')
+ AND EXISTS (SELECT FROM address_to_tags a JOIN address_tags t ON a.tag_id=t.id WHERE a.address_hash=decode($3,'hex') AND t.label='incipio-pool')`, token[2:], other[2:], pool[2:]).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal(err, ok)
 	}
 }

@@ -52,14 +52,8 @@ export const sortTokenGroups = (groupA: TokenGroup, groupB: TokenGroup) => {
 };
 
 const sortErc1155or404Tokens = (sort: Sort) => (dataA: AddressTokenBalance, dataB: AddressTokenBalance) => {
-  if (dataA.value === dataB.value) {
-    return 0;
-  }
-  if (sort === 'desc') {
-    return Number(dataA.value) > Number(dataB.value) ? -1 : 1;
-  }
-
-  return Number(dataA.value) > Number(dataB.value) ? 1 : -1;
+  const comparison = BigNumber(dataA.value).comparedTo(dataB.value) ?? 0;
+  return comparison && sort === 'desc' ? -comparison : comparison;
 };
 
 const sortErc20Tokens = (sort: Sort) => (dataA: TokenEnhancedData, dataB: TokenEnhancedData) => {
@@ -72,14 +66,11 @@ const sortErc20Tokens = (sort: Sort) => (dataA: TokenEnhancedData, dataB: TokenE
     return -1;
   }
   if (!dataA.usd) {
-    return 0;
+    return 1;
   }
 
-  if (sort === 'desc') {
-    return dataA.usd.gt(dataB.usd) ? -1 : 1;
-  }
-
-  return dataA.usd.gt(dataB.usd) ? 1 : -1;
+  const comparison = dataA.usd.comparedTo(dataB.usd) ?? 0;
+  return comparison && sort === 'desc' ? -comparison : comparison;
 };
 
 const sortErc721Tokens = () => () => 0;
@@ -118,7 +109,7 @@ export const calculateUsdValue = (data: AddressTokenBalance): TokenEnhancedData 
   const decimals = Number(data.token.decimals || '18');
   return {
     ...data,
-    usd: BigNumber(data.value).div(BigNumber(10 ** decimals)).multipliedBy(BigNumber(exchangeRate)),
+    usd: BigNumber(data.value).shiftedBy(-decimals).multipliedBy(BigNumber(exchangeRate)),
   };
 };
 

@@ -19,7 +19,7 @@ export const ChartAxis = React.memo(({ type, scale, ticks, tickFormatGenerator, 
   const reducedMotion = useReducedMotion();
   const ref = React.useRef<SVGGElement>(null);
 
-  const textColor = useToken('colors', useColorModeValue('blackAlpha.600', 'whiteAlpha.500'));
+  const textColor = useToken('colors', useColorModeValue('blackAlpha.800', 'whiteAlpha.700'));
 
   React.useEffect(() => {
     if (!ref.current) {

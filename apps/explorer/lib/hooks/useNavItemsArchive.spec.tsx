@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 
 vi.hoisted(() => {
-  window.__envs = { ...window.__envs, NEXT_PUBLIC_PAXEER_X_ENABLED: 'true' };
+  window.__envs = { ...window.__envs, NEXT_PUBLIC_PAXEER_X_ENABLED: 'true', NEXT_PUBLIC_INFERENCE_ENABLED: 'true' };
 });
 
 import useNavItems, { isGroupItem, isInternalItem } from './useNavItems';

@@ -23,6 +23,7 @@ const nodeTestModules = new Set([
   'lib/socket/socketRecovery.spec.ts',
   'ui/snippets/searchBar/SearchBarAssistant.spec.tsx',
   'ui/pages/PaxeerXInference.spec.tsx',
+  'ui/pages/PaxeerXInference.form.spec.tsx',
 ]);
 
 function explorerSources(directory: string): Array<string> {

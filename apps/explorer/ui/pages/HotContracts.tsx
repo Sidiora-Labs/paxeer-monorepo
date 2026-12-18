@@ -79,7 +79,6 @@ const HotContracts = () => {
       </Box>
       <TableCard
         summary={ isPlaceholderData ? 'Loading hot contracts…' : summary }
-        note={ [ '1d', '7d', '30d' ].includes(interval) && 'The data is updated once a day.' }
         actions={ actions }
         pagination={ pager }
         pageSize={ pageSize }

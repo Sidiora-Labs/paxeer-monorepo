@@ -54,14 +54,7 @@ const ContractMethodForm = ({ data, attempt, onSubmit, onReset, isOpen }: Props)
     const callStrategy = event?.currentTarget.getAttribute('data-call-strategy');
     setCallStrategy(callStrategy as MethodCallStrategy);
     callStrategyRef.current = callStrategy as MethodCallStrategy;
-
-    if (callStrategy === 'copy_calldata') {
-      calldataButtonTooltip.onOpen();
-      window.setTimeout(() => {
-        calldataButtonTooltip.onClose();
-      }, SECOND);
-    }
-  }, [ calldataButtonTooltip ]);
+  }, []);
 
   const methodType = isReadMethod(data) ? 'read' : 'write';
 
@@ -77,19 +70,20 @@ const ContractMethodForm = ({ data, attempt, onSubmit, onReset, isOpen }: Props)
       // we need to slice it off
       const argsToPass = args.slice(0, data.inputs.length);
 
-      if (!('name' in data)) {
-        // this condition means that the fallback method acts as a read method with inputs
-        const data = typeof argsToPass[0] === 'string' && argsToPass[0].startsWith('0x') ? argsToPass[0] as `0x${ string }` : '0x';
-        await navigator.clipboard.writeText(data);
-        return;
+      try {
+        const fallbackData = typeof argsToPass[0] === 'string' && argsToPass[0].startsWith('0x') ? argsToPass[0] : '0x';
+        const callData = 'name' in data ? encodeFunctionData({
+          abi: [ data ],
+          functionName: data.name,
+          args: argsToPass,
+        }) : fallbackData;
+        await navigator.clipboard.writeText(callData);
+        calldataButtonTooltip.onOpen();
+        window.setTimeout(calldataButtonTooltip.onClose, SECOND);
+      } catch {
+        calldataButtonTooltip.onClose();
+        setResult({ source: 'public_client', data: new Error('Unable to copy calldata.') });
       }
-
-      const callData = encodeFunctionData({
-        abi: [ data ],
-        functionName: data.name,
-        args: argsToPass,
-      });
-      await navigator.clipboard.writeText(callData);
       return;
     }
 
@@ -113,7 +107,7 @@ const ContractMethodForm = ({ data, attempt, onSubmit, onReset, isOpen }: Props)
           'Method name': 'name' in data ? data.name : 'Fallback',
         });
       });
-  }, [ data, methodType, onSubmit ]);
+  }, [ calldataButtonTooltip, data, methodType, onSubmit ]);
 
   React.useEffect(() => {
     if (isOpen && !callStrategyRef.current && attempt === 0) {

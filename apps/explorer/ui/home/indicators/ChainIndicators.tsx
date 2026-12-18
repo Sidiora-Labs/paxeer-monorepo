@@ -143,7 +143,7 @@ const ChainIndicators = () => {
       },
       {
         id: 'secondary_coin_market_cap' as const,
-        title: `${ config.chain.secondaryCoin.symbol } market value`,
+        title: `${ config.chain.secondaryCoin.symbol } market cap`,
         value: typeof statsApiQueryResult.data?.secondary_coin_market_cap !== 'string' ?
           '$N/A' :
           '$' + Number(statsApiQueryResult.data.secondary_coin_market_cap).toLocaleString(undefined, { maximumFractionDigits: 2, notation: 'compact' }),

@@ -5,18 +5,19 @@ import React from 'react';
 import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
 import { useMultichainContext } from 'lib/contexts/multichain';
+import { formatCount, formatMoney, formatPrice } from 'lib/formatMarket';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import { ScanStatCard } from 'ui/shared/scan';
 
 import { formatCounterUnits, formatCounterValue } from './counterFormatting';
 import { explorerNumber } from './explorerCharts';
-import { formatCount } from './NetworkStatsHero';
 
 interface Counter {
   label: string;
   value: string | number | null | undefined;
   units?: string;
-  exact?: boolean;
+  format?: typeof formatCount;
+  uncounted?: boolean;
 }
 
 function CounterGroup({ source, counters, isError, isPending }: {
@@ -29,12 +30,14 @@ function CounterGroup({ source, counters, isError, isPending }: {
     <Box display="contents" data-stats-counter-source={ source }>
       { isError ? <GridItem role="alert" colSpan={{ base: 2, lg: 4 }}><DataFetchAlert/></GridItem> : counters.map((counter) => {
         const value = explorerNumber(counter.value);
+        const formatted = value === undefined ? undefined : (counter.format || formatCounterValue)(String(counter.value));
         return (
           <ScanStatCard
             key={ counter.label }
             label={ counter.label }
-            value={ value === undefined ? <chakra.span color="text.muted">—</chakra.span> :
-              `${ counter.exact ? formatCount(String(counter.value)) : formatCounterValue(String(value)) }${ formatCounterUnits(counter.units) }` }
+            value={ counter.uncounted || formatted === undefined ?
+              <chakra.span color="text.muted">{ counter.uncounted ? 'Not counted yet' : '—' }</chakra.span> :
+              `${ formatted }${ formatCounterUnits(counter.units) }` }
             isLoading={ isPending }
           />
         );
@@ -67,32 +70,36 @@ export default function ExplorerNumberWidgetsList() {
   }
 
   const networkCounters: Array<Counter> = [
-    { label: 'Total gas used', value: data?.total_gas_used },
+    {
+      label: 'Total gas used',
+      value: data?.total_gas_used,
+      uncounted: BigNumber(data?.total_gas_used ?? '').lt(data?.gas_used_today ?? ''),
+    },
     { label: 'Gas used today', value: data?.gas_used_today },
-    { label: 'Network utilisation', value: data?.network_utilization_percentage, units: '%' },
+    { label: 'Network utilization', value: data?.network_utilization_percentage?.toFixed(2), format: String, units: '%' },
     { label: 'Gas price (slow)', value: data?.gas_prices?.slow?.price, units: 'Gwei' },
-    { label: 'Gas price (average)', value: data?.gas_prices?.average?.price, units: 'Gwei' },
+    { label: 'Gas price (normal)', value: data?.gas_prices?.average?.price, units: 'Gwei' },
     { label: 'Gas price (fast)', value: data?.gas_prices?.fast?.price, units: 'Gwei' },
-    { label: 'PAX price', value: data?.coin_price, units: 'USD' },
-    { label: 'PAX market value', value: data?.market_cap, units: 'USD' },
-    { label: 'SID price', value: data?.secondary_coin_price, units: 'USD' },
-    { label: 'SID market value', value: data?.secondary_coin_market_cap, units: 'USD' },
+    { label: 'PAX price', value: data?.coin_price, format: formatPrice },
+    { label: 'PAX market cap', value: data?.market_cap, format: formatMoney },
+    { label: 'SID price', value: data?.secondary_coin_price, format: formatPrice },
+    { label: 'SID market cap', value: data?.secondary_coin_market_cap, format: formatMoney },
   ];
   const waiting = transactions.isPending && !timedOut;
   const transactionCounters: Array<Counter> = [
     !waiting && txs?.transactions_count_24h == null ?
-      { label: 'Transactions today', value: data?.transactions_today, exact: true } :
-      { label: 'Transactions (24h)', value: txs?.transactions_count_24h, exact: true },
-    { label: 'Pending transactions', value: txs?.pending_transactions_count },
+      { label: 'Transactions today', value: data?.transactions_today, format: formatCount } :
+      { label: 'Transactions (24h)', value: txs?.transactions_count_24h, format: formatCount },
+    { label: 'Pending transactions', value: txs?.pending_transactions_count, format: formatCount },
     { label: 'Total transaction fees (24h)', value: fee(txs?.transaction_fees_sum_24h), units: currency.symbol },
     { label: 'Average transaction fee (24h)', value: fee(txs?.transaction_fees_avg_24h), units: currency.symbol },
-    { label: 'Price updates (24h)', value: txs?.price_updates_count_24h },
-    { label: 'Total price updates', value: txs?.total_price_updates_count },
+    { label: 'Price updates (24h)', value: txs?.price_updates_count_24h, format: formatCount },
+    { label: 'Total price updates', value: txs?.total_price_updates_count, format: formatCount },
   ];
 
   // Reserve the fallback total only when the hero cannot supply it.
   if (!stats.isPending && !formatCount(data?.total_transactions)) {
-    transactionCounters.unshift({ label: 'Total transactions', value: txs?.total_transactions_count, exact: true });
+    transactionCounters.unshift({ label: 'Total transactions', value: txs?.total_transactions_count, format: formatCount });
   }
 
   return (

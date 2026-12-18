@@ -16,6 +16,21 @@ defmodule BlockScoutWeb.API.V2.SearchControllerTest do
       end)
     end
 
+    test "the incipio tag outranks a larger cap without duplicating tagged tokens", %{conn: conn} do
+      other = insert(:token, name: "CoinFlip", symbol: "FLIP", circulating_market_cap: 2_940_000)
+      coin = insert(:token, name: "CoinFlip", symbol: "FLIP", circulating_market_cap: 617_360)
+      insert(:address_to_tag, address: coin.contract_address, tag: build(:address_tag, label: "incipio"))
+      insert(:address_to_tag, address: coin.contract_address)
+      insert(:address_to_tag, address: other.contract_address)
+
+      response = conn |> get("/api/v2/search?q=FLIP") |> json_response(200)
+      assert [first, second] = Enum.filter(response["items"], &(&1["type"] == "token"))
+      assert first["address_hash"] == Address.checksum(coin.contract_address_hash)
+      assert first["launched_on_incipio"]
+      assert second["address_hash"] == Address.checksum(other.contract_address_hash)
+      refute second["launched_on_incipio"]
+    end
+
     test "get token-transfers with ok reputation", %{conn: conn} do
       init_value = Application.get_env(:block_scout_web, :hide_scam_addresses)
       Application.put_env(:block_scout_web, :hide_scam_addresses, true)

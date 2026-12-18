@@ -9,7 +9,7 @@ import { fireEvent } from 'vitest/lib';
 vi.hoisted(() => {
   window.__envs = {
     ...window.__envs,
-    NEXT_PUBLIC_NETWORK_NAME: 'Paxeer X Network',
+    NEXT_PUBLIC_NETWORK_NAME: 'Paxeer',
     NEXT_PUBLIC_NAVIGATION_LAYOUT: 'horizontal',
     NEXT_PUBLIC_IS_ACCOUNT_SUPPORTED: 'false',
     NEXT_PUBLIC_MARKETPLACE_CONFIG_URL: '',
@@ -34,7 +34,7 @@ describe('HeroBanner', () => {
     const title = container.querySelector('[data-label="hero-title"]') as HTMLElement;
     const search = container.querySelector('[data-label="hero-search"]') as HTMLElement;
 
-    expect(title.textContent).toBe('Paxeer X Network Explorer');
+    expect(title.textContent).toBe('Paxscan - Paxeer Explorer');
     expect(title.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

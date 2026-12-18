@@ -29,6 +29,13 @@ test('tx_info_shows_sequencer_signature_row', async() => {
 
 describe('TxInfo', () => {
 
+  it('explains a pending trace on a failed transaction', () => {
+    const data = { ...base, status: 'error' as const, result: 'awaiting_internal_transactions', revert_reason: null };
+    const { container } = render(<TxInfo data={ data } isLoading={ false }/>);
+
+    expect(container.textContent).toContain('Waiting for internal transaction details.');
+  });
+
   it('puts the detail card before the more details expander', () => {
     const { container } = render(<TxInfo data={ base } isLoading={ false }/>);
 

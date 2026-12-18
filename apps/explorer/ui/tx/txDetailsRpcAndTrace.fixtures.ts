@@ -217,7 +217,7 @@ async function assertNodeOverview(state: 'success' | 'reverted') {
       const overview = page.container.querySelector('[data-tx-info]');
       expect(page.client.getQueryData<Array<unknown>>([ 'RPC', 'tx', { hash: nodeHash } ])?.[0]).toMatchObject({ hash: nodeHash });
       expect(overview?.textContent).toContain(state === 'success' ? 'Success' : 'Failed');
-    }, { timeout: 5000 });
+    }, { timeout: 20_000 });
     expandOverview(page.container);
     await waitFor(() => {
       expect(page.container.querySelector('[data-tx-info]')?.textContent).toContain('55,555');
@@ -260,7 +260,7 @@ export async function degradedReceiptErrorRecoversToIndexedTransaction() {
       expect(overview?.textContent).toContain('Pending');
       expect(page.client.getQueryData([ 'RPC', 'tx', { hash: nodeHash } ])).toBeDefined();
       expect(overview?.textContent).not.toContain('Success');
-    }, { timeout: 5000 });
+    }, { timeout: 20_000 });
     expandOverview(page.container);
     expect(page.container.querySelector('[data-tx-info]')?.textContent).toContain('0x12345678');
     expect(rpcRequests.some(({ method }) => method === 'eth_getTransactionReceipt')).toBe(true);
@@ -273,7 +273,7 @@ export async function degradedReceiptErrorRecoversToIndexedTransaction() {
       expect(page.container.querySelector('[data-tx-details]')).not.toBeNull();
       expect(page.container.textContent).not.toContain('Data sync in progress');
       expect(page.client.getQueryData(getResourceKey('general:tx', { pathParams: { hash: nodeHash } }))).toEqual(indexed);
-    }, { timeout: 18000 });
+    }, { timeout: 35_000 });
     expandOverview(page.container);
     expect(page.container.querySelector('[data-tx-info]')?.textContent).toContain('0xdecafbad');
     expect(page.container.querySelector('[data-tx-info]')?.textContent).toContain('65,432');

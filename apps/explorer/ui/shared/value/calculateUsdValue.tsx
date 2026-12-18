@@ -13,7 +13,7 @@ export interface Params {
 }
 
 export default function calculateUsdValue({ amount, accuracy = DEFAULT_ACCURACY, accuracyUsd = DEFAULT_ACCURACY_USD, decimals, exchangeRate }: Params) {
-  const valueBn = BigNumber(amount).div(BigNumber(10 ** Number(decimals || '0')));
+  const valueBn = BigNumber(amount).shiftedBy(-Number(decimals || '0'));
 
   const valueStr = (() => {
     if (!accuracy) {

@@ -38,6 +38,18 @@ const Link = chakra((props: LinkProps) => {
 
 type IconProps = Pick<EntityProps, 'token' | 'className'> & EntityBase.IconBaseProps;
 
+function tokenIconUrl(url: string | null) {
+  if (!url || url.startsWith('https://metadata.kindlelaunch.com/logo/')) {
+    return;
+  }
+
+  if (url === 'https://docs.paxeer.app/brand/pax-white.svg') {
+    return config.UI.navigation.icon.default;
+  }
+
+  return url;
+}
+
 const Icon = (props: IconProps) => {
   if (props.noIcon) {
     return null;
@@ -62,7 +74,7 @@ const Icon = (props: IconProps) => {
     <EntityBase.Icon
       { ...styles }
       className={ props.className }
-      src={ props.token.icon_url ?? undefined }
+      src={ tokenIconUrl(props.token.icon_url) }
       alt={ `${ props.token.name || 'token' } logo` }
       fallback={ <TokenLogoPlaceholder/> }
       shield={ shield }

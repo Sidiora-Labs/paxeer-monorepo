@@ -13,6 +13,7 @@ import config from 'configs/app';
 import { MultichainProvider } from 'lib/contexts/multichain';
 import dayjs from 'lib/date/dayjs';
 import getQueryParamString from 'lib/router/getQueryParamString';
+import { EXPLORER_CHARTS } from 'ui/stats/explorerCharts';
 
 const Chart = dynamic(() => import('ui/pages/Chart'), { ssr: false });
 
@@ -42,9 +43,15 @@ export const getServerSideProps: GetServerSideProps<Props<typeof pathname>> = as
       config.meta.seo.enhancedDataEnabled ||
       (config.meta.og.enhancedDataEnabled && detectBotRequest(ctx.req)?.type === 'social_preview')
     ) {
+      const id = getQueryParamString(ctx.query.id);
+      if (!config.apis.stats) {
+        const chart = EXPLORER_CHARTS.find(item => item.id === id);
+        (await baseResponse.props).apiData = chart ?? null;
+        return baseResponse;
+      }
       const chartData = await fetchApi({
         resource: 'stats:line',
-        pathParams: { id: getQueryParamString(ctx.query.id) },
+        pathParams: { id },
         queryParams: { from: dayjs().format('YYYY-MM-DD'), to: dayjs().format('YYYY-MM-DD') },
         timeout: 1000,
       });

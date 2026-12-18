@@ -18,7 +18,7 @@ const COLUMNS = [
   '#',
   'Token',
   'Price',
-  'Volume (24 h)',
+  'Volume (24h)',
   'Circulating Market Cap',
   'Holders',
 ];
@@ -56,7 +56,7 @@ describe('TokensTable', () => {
     const { container } = render(<TokensTable items={ mixedItems } page={ 1 }/>);
 
     expect(Array.from(container.querySelectorAll('thead th')).map((cell) => cell.textContent))
-      .toEqual([ '#', 'Token', 'Price', 'Volume (24 h)', 'Circulating Market Cap', 'Holders' ]);
+      .toEqual([ '#', 'Token', 'Price', 'Volume (24h)', 'Circulating Market Cap', 'Holders' ]);
     const cells = container.querySelectorAll('[data-market-field="change"]');
     expect(Array.from(cells).map((cell) => cell.textContent)).toEqual([ '3.25%', '0.00%' ]);
     expect(cells[0].querySelector('[data-token-change="down"]')).not.toBeNull();

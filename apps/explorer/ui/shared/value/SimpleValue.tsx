@@ -14,6 +14,7 @@ const TOOLTIP_CONTENT_PROPS = { maxW: { base: 'calc(100vw - 8px)', lg: '400px' }
 export interface Props extends Omit<BoxProps, 'prefix' | 'postfix'> {
   value: BigNumber;
   accuracy?: number;
+  displayValue?: string;
   prefix?: string;
   postfix?: string;
   startElement?: React.ReactNode;
@@ -28,6 +29,7 @@ export interface Props extends Omit<BoxProps, 'prefix' | 'postfix'> {
 const SimpleValue = ({
   value,
   accuracy = DEFAULT_ACCURACY,
+  displayValue,
   prefix,
   postfix,
   startElement,
@@ -62,7 +64,7 @@ const SimpleValue = ({
         interactive
       >
         <chakra.span display="inline-block" maxW="100%" overflow="hidden" textOverflow="ellipsis">
-          { formatBnValue({ value, accuracy, prefix, postfix, overflowed }) }
+          { displayValue ?? formatBnValue({ value, accuracy, prefix, postfix, overflowed }) }
         </chakra.span>
       </Tooltip>
       { typeof endElement === 'string' ? <span>{ endElement }</span> : endElement }

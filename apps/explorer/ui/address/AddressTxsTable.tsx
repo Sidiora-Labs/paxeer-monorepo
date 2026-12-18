@@ -1,7 +1,7 @@
 import { Flex } from '@chakra-ui/react';
 import React from 'react';
 
-import type { Transaction, TransactionsSortingField, TransactionsSortingValue } from 'types/api/transaction';
+import type { TransactionsSortingField, TransactionsSortingValue } from 'types/api/transaction';
 
 import config from 'configs/app';
 import { AddressHighlightProvider } from 'lib/contexts/addressHighlight';
@@ -25,6 +25,7 @@ import ActivityTable from 'ui/txs/ActivityTable';
 import useDescribeTxs from 'ui/txs/noves/useDescribeTxs';
 import TxsSocketNoticeTypeAddress from 'ui/txs/socket/TxsSocketNoticeTypeAddress';
 import TxAdditionalInfoContent from 'ui/txs/TxAdditionalInfoContent';
+import type { TransactionFeedItem } from 'ui/txs/TxPriceUpdate';
 import { isPriceUpdate, PriceUpdateFromTo, priceUpdateHref, priceUpdateMethod } from 'ui/txs/TxPriceUpdate';
 import TxTranslationType from 'ui/txs/TxTranslationType';
 import TxType from 'ui/txs/TxType';
@@ -41,7 +42,7 @@ const SORT_SEQUENCE: Record<TransactionsSortingField, Array<TransactionsSortingV
 interface Props {
   address: string;
   local: ReturnType<typeof useAddressTxsQuery>;
-  items: Array<Transaction>;
+  items: Array<TransactionFeedItem>;
 }
 
 export default function AddressTxsTable({ address, local, items }: Props) {
@@ -57,7 +58,8 @@ export default function AddressTxsTable({ address, local, items }: Props) {
     setSort(next);
     query.onSortingChange(getSortParamsFromValue(next));
   }, [ query, sort, setSort ]);
-  const sortable = (field: TransactionsSortingField, title: string) => (
+  const priceOnly = items.length > 0 && items.every(isPriceUpdate);
+  const sortable = (field: TransactionsSortingField, title: string) => priceOnly ? <TableColumnHeader>{ title }</TableColumnHeader> : (
     <TableColumnHeaderSortable sortField={ field } sortValue={ sort } onSortToggle={ toggle } isNumeric={ field !== 'block_number' }>
       { title }
     </TableColumnHeaderSortable>

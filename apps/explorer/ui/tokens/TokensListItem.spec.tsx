@@ -14,7 +14,7 @@ import { TOKEN_VALUE_PLACEHOLDER } from './TokensTableItem';
 const FIELDS = [
   'Price',
   'Market cap',
-  'Volume 24h',
+  'Volume (24h)',
   'Holders',
 ];
 
@@ -34,7 +34,7 @@ describe('TokensListItem', () => {
       );
 
       expect(Array.from(container.querySelectorAll('[data-token-field]')).map((row) => row.getAttribute('data-token-field')))
-        .toEqual([ 'Price', 'Change 24h', 'Market cap', 'Volume 24h', 'Holders' ]);
+        .toEqual([ 'Price', 'Change 24h', 'Market cap', 'Volume (24h)', 'Holders' ]);
       expect(container.querySelector(`[data-token-field="Change 24h"] [data-token-change="${ direction }"]`)?.textContent).toBe(expected);
       unmount();
     }
@@ -76,8 +76,8 @@ describe('TokensListItem', () => {
     expect(container.querySelector('[data-token-field="Price"]')?.textContent)
       .toBe('Price$2.0101');
     expect(container.querySelector('[data-token-field="Change 24h"]')).toBeNull();
-    expect(container.querySelector('[data-token-field="Volume 24h"]')?.textContent)
-      .toBe(`Volume 24h${ TOKEN_VALUE_PLACEHOLDER }`);
+    expect(container.querySelector('[data-token-field="Volume (24h)"]')?.textContent)
+      .toBe(`Volume (24h)${ TOKEN_VALUE_PLACEHOLDER }`);
     expect(container.querySelector('[data-token-field="Market cap"]')?.textContent)
       .toBe('Market cap$117,629,601.62');
     expect(container.querySelector('[data-token-field="Holders"]')?.textContent).toBe('Holders46,554');

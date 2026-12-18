@@ -12,6 +12,8 @@ vi.hoisted(() => {
   window.__envs = {
     ...window.__envs,
     NEXT_PUBLIC_NAVIGATION_LAYOUT: 'horizontal',
+    NEXT_PUBLIC_ADDRESS_3RD_PARTY_WIDGETS: '["bubblemaps"]',
+    NEXT_PUBLIC_ADDRESS_3RD_PARTY_WIDGETS_CONFIG_URL: 'https://example.com/widgets.json',
   };
 });
 
@@ -44,6 +46,10 @@ describe('TokenPageContent', () => {
     routerState.query = { hash: HASH };
     fetchMock.resetMocks();
     fetchMock.mockResponse((request) => {
+      if (request.url.includes('address_3rd_party_widgets')) {
+        // Keep the optional config pending throughout the page render.
+        return new Promise<never>(() => {});
+      }
       const { pathname } = new URL(request.url);
 
       if (pathname === `/api/v2/tokens/${ HASH }`) {
@@ -101,9 +107,11 @@ describe('TokenPageContent', () => {
     expect(fetchMock.mock.calls.some(([ url ]) => String(url).endsWith('/transfers'))).toBe(true);
   });
 
-  it('honors an explicit transfers tab even with market figures', async() => {
+  it('renders explicit transfers without a socket join or widget response', async() => {
     routerState.query = { hash: HASH, tab: 'token_transfers' };
     const { container } = render(<TokenPageContent/>);
+    await waitFor(() => expect(container.textContent).toContain('There are no token transfers.'), { timeout: 15_000 });
+    expect(fetchMock.mock.calls.some(([ url ]) => String(url).includes('address_3rd_party_widgets'))).toBe(true);
     await waitFor(() => expect(fetchMock.mock.calls.some(([ url ]) => String(url).endsWith('/transfers'))).toBe(true));
     expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Transfers');
   });

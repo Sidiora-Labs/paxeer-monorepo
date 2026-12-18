@@ -7,6 +7,7 @@ import type { AggregatedTokenInfo } from 'types/client/multichainAggregator';
 
 import config from 'configs/app';
 import multichainConfig from 'configs/multichain';
+import { formatHolders } from 'lib/formatMarket';
 import getItemIndex from 'lib/getItemIndex';
 import { getTokenTypeName } from 'lib/token/tokenTypes';
 import { Skeleton } from 'toolkit/chakra/skeleton';
@@ -31,8 +32,6 @@ type Props = {
   coinPrice?: string | null;
   showChange?: boolean;
 };
-
-const PRICE_ACCURACY = 4;
 
 const bridgedTokensFeature = config.features.bridgedTokens;
 
@@ -86,7 +85,7 @@ const TokensListItem = ({
     <Flex flexDir="column" alignItems="flex-end" rowGap={ 1 } data-token-price>
       <TokenFiatValue
         value={ exchangeRate ? BigNumber(exchangeRate) : undefined }
-        accuracy={ PRICE_ACCURACY }
+        isPrice
         isLoading={ isLoading }
       />
     </Flex>
@@ -94,7 +93,7 @@ const TokensListItem = ({
 
   const holders = (
     <Skeleton loading={ isLoading } textStyle="sm" color="text.secondary" data-token-holders>
-      <span>{ (holdersCount === null || holdersCount === undefined) ? TOKEN_VALUE_PLACEHOLDER : Number(holdersCount).toLocaleString() }</span>
+      <span>{ formatHolders(holdersCount, marketCap, getTokenVolume(token)) ?? TOKEN_VALUE_PLACEHOLDER }</span>
     </Skeleton>
   );
 
@@ -114,7 +113,7 @@ const TokensListItem = ({
             <Tag loading variant="outlined">{ getTokenTypeName(type, chainInfo?.app_config) }</Tag>
           </Flex>
         </Flex>
-        { [ 'Price', 'Market cap', 'Volume 24h', 'Holders' ].map((label) => (
+        { [ 'Price', 'Market cap', 'Volume (24h)', 'Holders' ].map((label) => (
           <HStack data-token-field={ label } key={ label } gap={ 3 } justifyContent="space-between" w="100%" alignItems="flex-start">
             <Skeleton loading textStyle="sm" fontWeight="medium">{ label }</Skeleton>
             <Skeleton loading h="1lh" w={ 12 } maxW="100%"/>
@@ -152,7 +151,7 @@ const TokensListItem = ({
       { renderRow('Price', price) }
       { showChange && !isLoading && renderRow('Change 24h', <TokenChangePercent value={ getTokenChange(token)?.toNumber() }/>) }
       { renderRow('Market cap', <TokenFiatValue value={ marketCap ? BigNumber(marketCap) : undefined } isLoading={ isLoading }/>) }
-      { renderRow('Volume 24h', <TokenFiatValue value={ getTokenVolume(token) } isLoading={ isLoading }/>) }
+      { renderRow('Volume (24h)', <TokenFiatValue value={ getTokenVolume(token) } isLoading={ isLoading }/>) }
       { renderRow('Holders', holders) }
     </ListItemMobile>
   );

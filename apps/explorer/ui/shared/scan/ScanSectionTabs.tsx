@@ -14,11 +14,12 @@ export interface ScanSectionTabsProps {
   items: Array<ScanSectionTabItem>;
   value: string;
   onValueChange: (value: string) => void;
+  panelId?: string;
   rightSlot?: React.ReactNode;
   className?: string;
 }
 
-const ScanSectionTabs = ({ items, value, onValueChange, rightSlot, className }: ScanSectionTabsProps) => {
+const ScanSectionTabs = ({ items, value, onValueChange, panelId, rightSlot, className }: ScanSectionTabsProps) => {
   const handleValueChange = React.useCallback(({ value: next }: { value: string }) => {
     onValueChange(next);
   }, [ onValueChange ]);
@@ -34,7 +35,16 @@ const ScanSectionTabs = ({ items, value, onValueChange, rightSlot, className }: 
       flexWrap="wrap"
       w="100%"
     >
-      <TabsRoot variant="pill" size="sm" value={ value } onValueChange={ handleValueChange } w="auto" maxW="100%" minW={ 0 }>
+      <TabsRoot
+        variant="pill"
+        size="sm"
+        value={ value }
+        onValueChange={ handleValueChange }
+        ids={ panelId ? { content: () => panelId } : undefined }
+        w="auto"
+        maxW="100%"
+        minW={ 0 }
+      >
         <TabsList flexWrap="nowrap" overflowX="auto">
           { items.map((item) => (
             <TabsTrigger

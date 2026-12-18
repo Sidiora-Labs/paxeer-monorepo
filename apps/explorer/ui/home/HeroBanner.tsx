@@ -46,7 +46,7 @@ const HeroBanner = () => (
       />
     </Box>
     <Box as="h1" position="relative" data-label="hero-title" fontSize="20px" fontWeight="semibold" color="theme.onAccent._light">
-      { config.chain.name } Explorer
+      Paxscan - { config.chain.name } Explorer
     </Box>
     <Box data-label="hero-search" w="100%" maxW="668px">
       <SearchBar isHeroBanner/>

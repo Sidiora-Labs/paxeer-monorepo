@@ -1,3 +1,4 @@
+import { HydrationBoundary, QueryClient, dehydrate, type DehydratedState } from '@tanstack/react-query';
 import type { GetServerSideProps, NextPage } from 'next';
 import React from 'react';
 
@@ -9,38 +10,43 @@ import detectBotRequest from 'nextjs/utils/detectBotRequest';
 import fetchApi from 'nextjs/utils/fetchApi';
 
 import config from 'configs/app';
+import { getResourceKey } from 'lib/api/useApiQuery';
 import getQueryParamString from 'lib/router/getQueryParamString';
+import { ADDRESS_REGEXP } from 'toolkit/utils/regexp';
 import MultichainAddress from 'ui/multichain/address/MultichainAddress';
 import Address from 'ui/pages/Address';
 
 const pathname: Route['pathname'] = '/address/[hash]';
 
-const Page: NextPage<Props<typeof pathname>> = (props: Props<typeof pathname>) => {
+type PageProps = Props<typeof pathname> & { snapshot?: DehydratedState };
+
+const Page: NextPage<PageProps> = (props: PageProps) => {
   return (
     <PageNextJs pathname={ pathname } query={ props.query } apiData={ props.apiData }>
-      { config.features.multichain.isEnabled ? <MultichainAddress/> : <Address/> }
+      { config.features.multichain.isEnabled ? <MultichainAddress/> : <HydrationBoundary state={ props.snapshot }><Address/></HydrationBoundary> }
     </PageNextJs>
   );
 };
 
 export default Page;
 
-export const getServerSideProps: GetServerSideProps<Props<typeof pathname>> = async(ctx) => {
+export const getServerSideProps: GetServerSideProps<PageProps> = async(ctx) => {
+  const hash = getQueryParamString(ctx.query.hash);
+  if (/^0x/i.test(hash) && !ADDRESS_REGEXP.test(hash) && !hash.includes('.')) {
+    return { notFound: true };
+  }
+
   const baseResponse = await gSSP.base<typeof pathname>(ctx);
-
-  if (config.meta.og.enhancedDataEnabled && 'props' in baseResponse && !config.features.multichain.isEnabled) {
-    const botInfo = detectBotRequest(ctx.req);
-
-    if (botInfo?.type === 'social_preview') {
-      const addressData = await fetchApi({
-        resource: 'general:address',
-        pathParams: { hash: getQueryParamString(ctx.query.hash) },
-        timeout: 1_000,
-      });
-
-      (await baseResponse.props).apiData = addressData && addressData.ens_domain_name ? {
-        domain_name: addressData.ens_domain_name,
-      } : null;
+  if ('props' in baseResponse && !config.features.multichain.isEnabled && /^0x[0-9a-f]{40}$/i.test(hash)) {
+    const address = await fetchApi({ resource: 'general:address', pathParams: { hash }, timeout: 500 });
+    if (address) {
+      const props = await baseResponse.props;
+      const client = new QueryClient();
+      client.setQueryData(getResourceKey('general:address', { pathParams: { hash } }), address);
+      if (config.meta.og.enhancedDataEnabled && detectBotRequest(ctx.req)?.type === 'social_preview') {
+        props.apiData = address.ens_domain_name ? { domain_name: address.ens_domain_name } : null;
+      }
+      return { props: { ...props, snapshot: dehydrate(client) } };
     }
   }
 

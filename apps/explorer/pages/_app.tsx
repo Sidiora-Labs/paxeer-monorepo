@@ -1,5 +1,4 @@
 import { Box, type HTMLChakraProps } from '@chakra-ui/react';
-import { GrowthBookProvider } from '@growthbook/growthbook-react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import type { AppProps } from 'next/app';
@@ -18,7 +17,7 @@ import { AppContextProvider } from 'lib/contexts/app';
 import { FallbackProvider } from 'lib/contexts/fallback';
 import { MarketplaceContextProvider } from 'lib/contexts/marketplace';
 import { SettingsContextProvider } from 'lib/contexts/settings';
-import { initGrowthBook } from 'lib/growthbook/init';
+import { experiments, initGrowthBook } from 'lib/growthbook/init';
 import useLoadFeatures from 'lib/growthbook/useLoadFeatures';
 import { clientConfig as rollbarConfig, Provider as RollbarProvider } from 'lib/rollbar';
 import { SocketProvider } from 'lib/socket/context';
@@ -30,6 +29,7 @@ import GoogleAnalytics from 'ui/shared/GoogleAnalytics';
 import Layout from 'ui/shared/layout/Layout';
 import Web3Provider from 'ui/shared/web3/Web3Provider';
 
+const GrowthBookProvider = experiments?.GrowthBookProvider ?? FallbackProvider;
 const RewardsContextProvider = dynamic(() => import('lib/contexts/rewards').then(module => module.RewardsContextProvider), { ssr: false });
 const RewardsLoginModal = dynamic(() => import('ui/rewards/login/RewardsLoginModal'), { ssr: false });
 const RewardsActivityTracker = dynamic(() => import('ui/rewards/RewardsActivityTracker'), { ssr: false });
@@ -63,7 +63,7 @@ const CONSOLE_SCAM_WARNING_DELAY_MS = 500;
 
 function MyApp({ Component, pageProps, router }: AppPropsWithLayout) {
 
-  const growthBook = initGrowthBook(pageProps.uuid);
+  const growthBook = React.useMemo(() => initGrowthBook(pageProps.uuid), [ pageProps.uuid ]);
   useLoadFeatures(growthBook);
 
   const queryClient = useQueryClientConfig();

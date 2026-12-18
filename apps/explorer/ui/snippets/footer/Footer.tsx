@@ -9,7 +9,6 @@ import { route } from 'nextjs-routes';
 
 import config from 'configs/app';
 import type { ResourceError } from 'lib/api/resources';
-import useApiQuery from 'lib/api/useApiQuery';
 import useFetch from 'lib/hooks/useFetch';
 import { Button } from 'toolkit/chakra/button';
 import { Link } from 'toolkit/chakra/link';
@@ -48,14 +47,6 @@ function shortVersion(version: string) {
 }
 
 const Footer = () => {
-
-  const { data: backendVersionData } = useApiQuery('general:config_backend_version', {
-    queryOptions: {
-      staleTime: Infinity,
-      enabled: !config.features.multichain.isEnabled,
-      refetchOnMount: false,
-    },
-  });
 
   const fetch = useFetch();
 
@@ -241,9 +232,6 @@ const Footer = () => {
           <Text fontSize="12.5px" color="text.secondary">Paxscan { copy } { (new Date()).getFullYear() }</Text>
           { renderRecaptcha() }
           <Flex maxW="100%" justify="center" gap={ 3 } fontSize="12.5px" color="text.secondary" flexWrap="wrap" _empty={{ display: 'none' }}>
-            { backendVersionData?.backend_version && (
-              <Text title={ backendVersionData.backend_version }>Backend { shortVersion(backendVersionData.backend_version) }</Text>
-            ) }
             { config.UI.footer.frontendVersion && (
               <Text title={ config.UI.footer.frontendVersion }>Frontend { shortVersion(config.UI.footer.frontendVersion) }</Text>
             ) }

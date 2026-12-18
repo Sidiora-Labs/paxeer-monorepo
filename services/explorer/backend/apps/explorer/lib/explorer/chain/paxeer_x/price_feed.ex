@@ -58,6 +58,32 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
     |> limit(^page_size(paging_options))
   end
 
+  @doc "Count retained canonical submissions by sender, optionally stopping at the tab limit."
+  def feeder_count(feeder, limit \\ nil) do
+    query = consensus_updates_query() |> filter_feeder(feeder) |> exclude(:order_by) |> select([u], u.hash)
+    query = if limit, do: limit(query, ^limit), else: query
+    Repo.aggregate(query, :count)
+  end
+
+  @doc "Page a sender's submissions in ascending block order."
+  def ascending_updates(feeder, %PagingOptions{key: key} = paging) do
+    query =
+      consensus_updates_query()
+      |> filter_feeder(feeder)
+      |> reverse_order()
+
+    query =
+      case key do
+        {number, index} ->
+          where(query, [u], u.block_number >= ^number and (u.block_number > ^number or u.index > ^index))
+
+        nil ->
+          query
+      end
+
+    query |> limit(^page_size(paging)) |> preload_observations() |> Repo.all()
+  end
+
   @doc """
   The submission with the given hash, or `nil`.
   """

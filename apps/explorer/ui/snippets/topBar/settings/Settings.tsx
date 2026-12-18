@@ -52,7 +52,7 @@ const Settings = ({ children }: { children?: React.ReactNode }) => {
           </PopoverTrigger>
         </Flex>
       </Tooltip>
-      <PopoverContent overflowY="auto" maxH="var(--available-height)" w="auto" textStyle="small">
+      <PopoverContent aria-label="User settings dialog" overflowY="auto" maxH="var(--available-height)" w="auto" textStyle="small">
         <PopoverBody>
           { !config.features.multichain.isEnabled && (
             <Flex

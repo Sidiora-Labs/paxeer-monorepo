@@ -63,15 +63,23 @@ const ContractAbiItem = ({ data, index, id, addressHash, sourceAddress, tab, onS
           px={ 0 }
           py={ 3 }
           _hover={{ bgColor: 'inherit' }}
-          wordBreak="break-all"
           textAlign="left"
           cursor="pointer"
           display="flex"
+          flexWrap={{ base: 'wrap', md: 'nowrap' }}
           alignItems="center"
           columnGap={ 2 }
+          rowGap={ 1 }
         >
           <CopyToClipboard text={ url } type="link" ml={ 0 } as="div"/>
-          <Box fontWeight={ 500 } display="flex" alignItems="center">
+          <Box
+            fontWeight={ 500 }
+            display="flex"
+            alignItems="center"
+            flexBasis={{ base: 'calc(100% - 40px)', md: 'auto' }}
+            overflowWrap="anywhere"
+            minW={ 0 }
+          >
             { index + 1 }. { data.type === 'fallback' || data.type === 'receive' ? data.type : data.name }
             { data.type === 'fallback' && (
               <Hint

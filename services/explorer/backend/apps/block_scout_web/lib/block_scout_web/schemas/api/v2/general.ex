@@ -52,11 +52,6 @@ defmodule BlockScoutWeb.Schemas.API.V2.General do
     "price_update"
   ]
 
-  @transaction_type_alternatives Enum.join(["blob_transaction" | @base_transaction_types], "|")
-  @transaction_type_pattern Regex.compile!(
-                              "^(#{@transaction_type_alternatives})(,(#{@transaction_type_alternatives}))*$"
-                            )
-
   case @chain_type do
     :ethereum ->
       @allowed_transaction_types ["blob_transaction" | @base_transaction_types]
@@ -64,6 +59,11 @@ defmodule BlockScoutWeb.Schemas.API.V2.General do
     _ ->
       @allowed_transaction_types @base_transaction_types
   end
+
+  @transaction_type_alternatives Enum.join(@allowed_transaction_types, "|")
+  @transaction_type_pattern Regex.compile!(
+                              "^(#{@transaction_type_alternatives})(,(#{@transaction_type_alternatives}))*$"
+                            )
 
   @doc """
   Returns a parameter definition for an address hash in the path.

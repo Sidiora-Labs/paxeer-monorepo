@@ -5,8 +5,8 @@ import type { SelectOption } from 'toolkit/chakra/select';
 
 export const SORT_OPTIONS: Array<SelectOption<HotContractsSortingValue>> = [
   { label: 'Default', value: 'default' },
-  { label: 'Txs count descending', value: 'transactions_count-desc' },
-  { label: 'Txs count ascending', value: 'transactions_count-asc' },
+  { label: 'Txn Count descending', value: 'transactions_count-desc' },
+  { label: 'Txn Count ascending', value: 'transactions_count-asc' },
   { label: 'Gas used descending', value: 'total_gas_used-desc' },
   { label: 'Gas used ascending', value: 'total_gas_used-asc' },
 ];

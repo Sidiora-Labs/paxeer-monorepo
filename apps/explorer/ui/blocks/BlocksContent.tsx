@@ -9,6 +9,7 @@ import useBlockRows from 'ui/block/useBlockRows';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import type { QueryWithPagesResult } from 'ui/shared/pagination/useQueryWithPages';
 import { EmptyState, Footnote, formatScanTableCount, TableCard } from 'ui/shared/scan';
+import { consensusHeight } from 'ui/shared/scan/statsSnapshot';
 
 import BlocksTable from './BlocksTable';
 import useBlocksNewBlock from './useBlocksNewBlock';
@@ -25,8 +26,11 @@ const BlocksContent = ({ type, query, enableSocket = true, top, isInsideTableCar
   const context = useMultichainContext();
   const main = (!type || type === 'block') && enableSocket;
   const stats = useApiQuery('general:stats', { queryOptions: { enabled: main } });
-  const total = main && !stats.isPlaceholderData ? Number(stats.data?.total_blocks) : undefined;
   const items = query.data?.items ?? [];
+  const total = main ? consensusHeight(
+    stats.isPlaceholderData ? undefined : stats.data?.total_blocks,
+    query.isPlaceholderData ? undefined : items[0]?.height,
+  ) : undefined;
   const { rows, pagination, pageSize } = useBlockRows(items, query.pagination, total);
   const live = enableSocket && pagination.page === 1;
   const { newItemsCount, showSocketAlert } = useBlocksNewBlock({
@@ -66,7 +70,7 @@ const BlocksContent = ({ type, query, enableSocket = true, top, isInsideTableCar
   const notes = {
     reorg: 'Blocks replaced by a competing block at the same height',
     uncle: 'Blocks that were produced but left out of the canonical chain',
-    block: `Showing page ${ pagination.page } of the records the node returns, newest first`,
+    block: 'Blocks are shown newest first.',
   };
 
   return (

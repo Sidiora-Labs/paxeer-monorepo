@@ -5,6 +5,11 @@ export const GENERAL_API_PAXEER_X_FEED_RESOURCES = {
   paxeer_x_feed_markets: {
     path: '/api/v2/paxeer-x/feed/markets',
   },
+  paxeer_x_feed_updates: {
+    path: '/api/v2/paxeer-x/feed/updates',
+    filterFields: [ 'feeder' as const ],
+    paginated: true,
+  },
   paxeer_x_feed_update: {
     path: '/api/v2/paxeer-x/feed/updates/:hash',
     pathParams: [ 'hash' as const ],
@@ -21,6 +26,7 @@ export type GeneralApiPaxeerXFeedResourceName = `general:${ keyof typeof GENERAL
 
 export type GeneralApiPaxeerXFeedResourcePayload<R extends GeneralApiPaxeerXFeedResourceName> =
   R extends 'general:paxeer_x_feed_markets' ? FeedMarketsResponse :
-    R extends 'general:paxeer_x_feed_update' ? PriceUpdateItem :
-      R extends 'general:paxeer_x_feed_market_updates' ? MarketUpdatesResponse :
-        never;
+    R extends 'general:paxeer_x_feed_updates' ? { items: Array<PriceUpdateItem>; next_page_params: Record<string, unknown> | null } :
+      R extends 'general:paxeer_x_feed_update' ? PriceUpdateItem :
+        R extends 'general:paxeer_x_feed_market_updates' ? MarketUpdatesResponse :
+          never;

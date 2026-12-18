@@ -15,6 +15,7 @@ export const addressDetailFixtures = new Map<string, unknown>([
   [ `/api/v2/addresses/${ addressMock.hash }/unified`, unifiedAccount ],
   [ `/api/v2/addresses/${ addressMock.hash }/tokens`, erc20List ],
   [ `/api/v2/addresses/${ addressMock.hash }/transactions`, { items: [], next_page_params: null } ],
+  [ '/api/v2/paxeer-x/feed/updates', { items: [], next_page_params: null } ],
   [ '/v1/trpc/names.getNamesByOwnerAddress', { result: { data: [] } } ],
   [ `/api/v1/chains/1/token-infos/${ addressMock.hash }`, TOKEN_INFO_APPLICATION.APPROVED ],
 ]);

@@ -35,7 +35,7 @@ const ERROR_TEXTS: Record<string, { title: string; text: string }> = {
   },
   '422': {
     title: 'Request cannot be processed',
-    text: 'Your request contained an error, perhaps a mistyped tx/block/address hash. Try again, and check the developer tools console for more info.',
+    text: 'Check the transaction hash, block number or address and try again.',
   },
   '500': {
     title: 'Oops! Something went wrong',

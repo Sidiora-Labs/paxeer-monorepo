@@ -4,6 +4,7 @@ import React from 'react';
 import type { NavItemInternal, NavItem, NavGroupItem } from 'types/client/navigation';
 
 import config from 'configs/app';
+import { getEnvValue } from 'configs/app/utils';
 import useApiQuery from 'lib/api/useApiQuery';
 import { layerLabels } from 'lib/rollups/utils';
 import { rightLineArrow } from 'toolkit/utils/htmlEntities';
@@ -371,7 +372,7 @@ export default function useNavItems(): ReturnType {
       ...config.UI.navigation.otherLinks,
     ].filter(Boolean);
 
-    const paxeerXNavItems: Array<NavItem> = paxeerXListsFeature.isEnabled ? [
+    const paxeerXNavItems: Array<NavItem> = paxeerXListsFeature.isEnabled && getEnvValue('NEXT_PUBLIC_INFERENCE_ENABLED') === 'true' ? [
       {
         text: 'Inference',
         nextRoute: { pathname: '/paxeer-x/inference' },

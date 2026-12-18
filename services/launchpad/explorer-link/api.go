@@ -192,19 +192,19 @@ func (l *link) snapshot(ctx context.Context, n *counts) ([]quote, error) {
 				return nil, errData
 			}
 			s := byPool[item.pool]
-			if s.SpotPriceWad.Value == nil || s.TotalSupplyValuationUsdlRaw == nil || s.Volume24hRaw == "" || s.SupplyValuationQuality == "unavailable" {
+			if s.SpotPriceWad.Value == nil || s.CirculatingMarketCapUsdlRaw == nil || s.Volume24hRaw == "" || s.SupplyValuationQuality == "unavailable" {
 				n.Missing++
 				continue
 			}
 			q := quote{
 				Hash:   item.token[2:],
 				Price:  scale(string(*s.SpotPriceWad.Value), 18),
-				Cap:    scale(string(*s.TotalSupplyValuationUsdlRaw), 6),
+				Cap:    scale(string(*s.CirculatingMarketCapUsdlRaw), 6),
 				Volume: scale(string(s.Volume24hRaw), 6),
 				Name:   field(m.Name), Symbol: field(m.Symbol),
 			}
 			if unsafeSource("", &s.Watermark) || q.Price == "" || *s.SpotPriceWad.Value == "0" ||
-				q.Cap == "" || *s.TotalSupplyValuationUsdlRaw == "0" || q.Volume == "" {
+				q.Cap == "" || q.Volume == "" {
 				n.Invalid++
 				continue
 			}

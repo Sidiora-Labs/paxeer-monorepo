@@ -67,7 +67,7 @@ const TxDetailsDegraded = ({ hash, txQuery }: Props) => {
     placeholderData: [ GET_TRANSACTION, null, null, null ],
     refetchOnMount: false,
     enabled: Boolean(hash),
-    retry: 2,
+    retry: originalError?.status === 404 ? false : 2,
     retryDelay: 5 * SECOND,
   });
 
@@ -99,7 +99,7 @@ const TxDetailsDegraded = ({ hash, txQuery }: Props) => {
         <TestnetWarning isLoading={ query.isPlaceholderData }/>
         { originalError?.status !== 404 && <ServiceDegradationWarning isLoading={ query.isPlaceholderData }/> }
       </Flex>
-      <TxInfo data={ query.data } isLoading={ query.isPlaceholderData && query.data.status !== null }/>
+      <TxInfo data={ query.data } isLoading={ query.isPlaceholderData }/>
     </>
   );
 };

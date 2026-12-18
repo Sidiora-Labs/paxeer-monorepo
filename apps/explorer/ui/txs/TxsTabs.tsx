@@ -4,6 +4,8 @@ import React from 'react';
 
 import type { TabItemRegular } from 'toolkit/components/AdaptiveTabs/types';
 
+import type { Transaction } from 'types/api/transaction';
+
 import config from 'configs/app';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import useIsInitialLoading from 'lib/hooks/useIsInitialLoading';
@@ -17,10 +19,15 @@ import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
 import AdvancedFilterLink from 'ui/shared/links/AdvancedFilterLink';
 import { usePageQuerySnapshot } from 'ui/shared/PageQuerySnapshot';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
+import { EmptyState } from 'ui/shared/scan';
 import useIsAuth from 'ui/snippets/auth/useIsAuth';
 import TxsWithFrontendSorting from 'ui/txs/TxsWithFrontendSorting';
 
 import TxsWatchlist from './TxsWatchlist';
+
+export function isBlobTransaction(tx: Transaction) {
+  return tx.type === 3 || Boolean(tx.blob_versioned_hashes?.length) || Boolean(tx.transaction_types?.includes('blob_transaction'));
+}
 
 type TabId = 'validated' | 'pending' | 'blob_txs' | 'watchlist';
 export const getTabId = (id: TabId, prefix?: string) => prefix ? `${ prefix }_${ id }` : id;
@@ -37,6 +44,7 @@ const TxsTabs = ({ parentTab, tabsHeight, ...rest }: Props) => {
   const multichainContext = useMultichainContext();
 
   const chainConfig = multichainContext?.chain.app_config ?? config;
+  const supportsBlobs = chainConfig?.chain.id !== '125' && chainConfig?.features.dataAvailability.isEnabled;
 
   const validatedSnapshot = usePageQuerySnapshot('general:txs_validated', { queryParams: { filter: 'validated' } });
 
@@ -47,7 +55,7 @@ const TxsTabs = ({ parentTab, tabsHeight, ...rest }: Props) => {
       enabled: tab === getTabId('validated', parentTab) ||
         (parentTab ? tab === parentTab : true) ||
         !tab ||
-        (!chainConfig?.features.dataAvailability.isEnabled && tab === getTabId('blob_txs', parentTab)),
+        (!supportsBlobs && tab === getTabId('blob_txs', parentTab)),
       placeholderData: validatedSnapshot ?? generateListStub<'general:txs_validated'>(TX, 50, { next_page_params: {
         block_number: 9005713,
         index: 5,
@@ -74,7 +82,7 @@ const TxsTabs = ({ parentTab, tabsHeight, ...rest }: Props) => {
     resourceName: 'general:txs_with_blobs',
     filters: { type: 'blob_transaction' },
     options: {
-      enabled: chainConfig?.features.dataAvailability.isEnabled && tab === getTabId('blob_txs', parentTab),
+      enabled: supportsBlobs && tab === getTabId('blob_txs', parentTab),
       placeholderData: generateListStub<'general:txs_with_blobs'>(TX, 50, { next_page_params: {
         block_number: 10602877,
         index: 8,
@@ -127,10 +135,12 @@ const TxsTabs = ({ parentTab, tabsHeight, ...rest }: Props) => {
         />
       ),
     },
-    chainConfig?.features.dataAvailability.isEnabled && {
+    supportsBlobs && {
       id: getTabId('blob_txs', parentTab),
       title: 'Blob txns',
-      component: (
+      component: !txsWithBlobsQuery.isPlaceholderData && txsWithBlobsQuery.data?.items.some(tx => !isBlobTransaction(tx)) ? (
+        <EmptyState title="Blob transactions unavailable" description="The network returned transactions that do not match this filter."/>
+      ) : (
         <TxsWithFrontendSorting
           standalone={ !parentTab }
           filter={ !parentTab ? actions : undefined }
@@ -155,7 +165,7 @@ const TxsTabs = ({ parentTab, tabsHeight, ...rest }: Props) => {
         return txsWatchlistQuery;
       };
       case getTabId('blob_txs', parentTab): {
-        if (chainConfig?.features.dataAvailability.isEnabled) {
+        if (supportsBlobs) {
           return txsWithBlobsQuery;
         }
         return txsValidatedQuery;
