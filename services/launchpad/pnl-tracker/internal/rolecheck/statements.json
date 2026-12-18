@@ -2294,15 +2294,14 @@
     ],
     "sequences": [],
     "functions": [
-      "pg_catalog.left",
-      "pg_catalog.length"
+      "pg_catalog.starts_with"
     ],
     "columns": [
       "generation",
       "height",
       "partition"
     ],
-    "sha256": "c771321eb525732fbe04c5cee9f1e25a27c891e2c92beadd99ce36f0a65d20ff"
+    "sha256": "bdda3f53a566b5a673a67d4e783bf68eb9540b021ec8e360ffc1c887163c1b2b"
   },
   {
     "id": "internal/production/l16/live_transfers.go:LiveTransferWorker.processWallet:5",

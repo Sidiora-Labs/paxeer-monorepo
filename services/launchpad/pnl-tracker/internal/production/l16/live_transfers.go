@@ -1487,7 +1487,7 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 		return false, diagnostic(delivery.ErrIntegrity, "head_regression", "", "")
 	}
 	var quarantined bool
-	if e = tx.QueryRow(bounded, `SELECT EXISTS(SELECT 1 FROM inventory_l16_quarantine_v2 WHERE generation=$1 AND left(partition,length($2))=$2 AND height<=$3)`, a.generation, "125:"+p.Wallet+":", head).Scan(&quarantined); e != nil {
+	if e = tx.QueryRow(bounded, `SELECT EXISTS(SELECT 1 FROM inventory_l16_quarantine_v2 WHERE generation=$1 AND partition ^@ $2 AND height<=$3)`, a.generation, "125:"+p.Wallet+":", head).Scan(&quarantined); e != nil {
 		return false, diagnostic(e, "quarantine_read", "", "")
 	}
 	if quarantined {
