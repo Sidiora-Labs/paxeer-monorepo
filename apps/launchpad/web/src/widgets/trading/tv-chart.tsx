@@ -581,7 +581,7 @@ export function CoinChartHost({ children, grid }: { children: ReactNode; grid: s
                   data-chart-preview hidden suppressHydrationWarning
                   className="absolute inset-0 z-10 bg-[var(--sl-chart-surface)] p-3 text-sm font-semibold tabular-nums"
                 >
-                  <span suppressHydrationWarning />
+                  <span suppressHydrationWarning dangerouslySetInnerHTML={frameContent} />
                   <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="mt-4 h-3/4 w-full">
                     <polyline suppressHydrationWarning fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
                   </svg>
