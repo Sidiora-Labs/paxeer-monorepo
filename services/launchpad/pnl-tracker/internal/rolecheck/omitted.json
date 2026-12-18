@@ -110,6 +110,11 @@
     "reason": "The connected pnl runtime uses ordered inventory consumption, partition fences, portfolio stream appends, outbox relay and schema readiness; this operation belongs to another caller."
   },
   {
+    "file": "sdk/launchpad/shared/delivery/replay.go",
+    "function": "Store.completeThrough",
+    "reason": "Only ReplayEngine.Status and Store.ConsumerReplayStatus query replay completeness. The connected pnl runtime calls neither status method."
+  },
+  {
     "file": "sdk/launchpad/shared/delivery/shadow.go",
     "function": "Store.BindGenerationPathTx",
     "reason": "The connected pnl runtime uses ordered inventory consumption, partition fences, portfolio stream appends, outbox relay and schema readiness; this operation belongs to another caller."
