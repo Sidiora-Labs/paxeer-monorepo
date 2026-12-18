@@ -63,7 +63,7 @@ const TEMPLATE_MAP: Record<Route['pathname'], string> & Record<'/chains' | '/cha
   '/blobs/[hash]': '%network_name% blob %hash% details',
   '/ops': 'User operations on %network_name% - %network_name% explorer',
   '/op/[hash]': '%network_name% user operation %hash%',
-  '/404': '%network_name% error - page not found',
+  '/404': 'Page not found',
   '/name-services': '%network_name% name services - %network_name% explorer',
   '/name-services/domains/[name]': '%network_name% %name% domain details',
   '/name-services/clusters/[name]': '%network_name% %name% cluster details',

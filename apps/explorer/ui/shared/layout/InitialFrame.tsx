@@ -4,6 +4,7 @@ import React from 'react';
 import config from 'configs/app';
 import Hero from 'ui/home/Hero';
 import { homeCard, homeLabel } from 'ui/home/homeStyles';
+import { INVERT_FILTER } from 'ui/snippets/networkLogo/consts';
 import { SearchDraft } from 'ui/snippets/searchBar/SearchDraft';
 
 import { frameColumn } from './utils';
@@ -36,6 +37,7 @@ const titles: Record<string, string> = {
   '/accounts': 'Top Accounts',
   '/search-results': 'Search results',
   '/stats': 'Charts & stats',
+  '/api-docs': config.meta.seo.enhancedDataEnabled ? `${ config.chain.name } API documentation` : 'API documentation',
   '/gas-tracker': 'Gas tracker',
   '/404': 'Page not found',
 };
@@ -97,7 +99,8 @@ function Header({ home }: { home: boolean }) {
       <Box borderBottomWidth="1px" borderColor="hairline">
         <Flex { ...frameColumn } align="center" justify="space-between" h={{ base: '59px', lg: '55px' }}>
           <chakra.a href="/explorer" aria-label="Home" display="flex">
-            <chakra.img src={ logo.default } alt={ config.chain.name } w="144px" h="28px" _dark={{ display: logo.dark ? 'none' : undefined }}/>
+            <chakra.img src={ logo.default } alt={ config.chain.name } w="144px" h="28px"
+              _dark={{ display: logo.dark ? 'none' : undefined, filter: logo.dark ? undefined : INVERT_FILTER }}/>
             { logo.dark && <chakra.img src={ logo.dark } alt={ config.chain.name } w="144px" h="28px" display="none" _dark={{ display: 'block' }}/> }
           </chakra.a>
           <Flex as="nav" display={{ base: 'none', lg: 'flex' }} gap={ 6 } fontSize="15px" fontWeight="medium">
@@ -160,13 +163,13 @@ function Rows({ title }: { title?: string }) {
   );
 }
 
-export default function InitialFrame({ pathname }: { pathname: string }) {
+export default function InitialFrame({ pathname, chartTitle }: { pathname: string; chartTitle?: string }) {
   // Error documents are static and may be built without runtime chain settings.
   if (pathname === '/404' || pathname === '/_error') {
     return <Box as="main" p={ 6 }>{ titles[pathname] ?? 'Something went wrong' }</Box>;
   }
   const home = pathname === '/';
-  const title = titles[pathname] ?? config.chain.name;
+  const title = chartTitle || titles[pathname] || config.chain.name;
   return (
     <Box data-initial-frame bg="canvas" minH="100dvh" containerType="inline-size">
       <Header home={ home }/>
