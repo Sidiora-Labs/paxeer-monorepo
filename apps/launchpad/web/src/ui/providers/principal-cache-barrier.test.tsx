@@ -102,6 +102,29 @@ describe('PrincipalCacheBarrier', () => {
     expect(blocked).toEqual([]);
   });
 
+  it('marks only an anonymous wallet connection for draft handoff and still clears private queries', async () => {
+    (window as unknown as EthereumWindow).ethereum = new TestBrowserWallet();
+    const config = makeConfig();
+    const queries = new QueryClient();
+    mount(config, queries);
+    await settle();
+    queries.setQueryData(['portfolio', ACCOUNT], { private: true });
+    const transitions: boolean[] = [];
+    const record = (event: Event) => transitions.push((event as CustomEvent).detail.firstWallet);
+    window.addEventListener('kindle:private-state-cleared', record);
+    try {
+      await act(async () => { await connect(config, { connector: config.connectors[0]! }); });
+      await settle();
+      expect(queries.getQueryData(['portfolio', ACCOUNT])).toBeUndefined();
+      expect(transitions).toEqual([true]);
+      await act(async () => { await disconnect(config); });
+      await settle();
+      expect(transitions).toEqual([true, false]);
+    } finally {
+      window.removeEventListener('kindle:private-state-cleared', record);
+    }
+  });
+
   it('hides the app while it clears the private cache of a principal that signed out, then restores it', async () => {
     (window as unknown as EthereumWindow).ethereum = new TestBrowserWallet();
     const config = makeConfig();

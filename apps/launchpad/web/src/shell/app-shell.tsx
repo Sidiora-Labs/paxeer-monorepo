@@ -65,8 +65,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const clear = (event: Event) => {
       if (event instanceof CustomEvent && event.detail?.restoring) return;
-      // Keep the anonymous draft and its in-memory File only on the first wallet connection.
-      if (event instanceof CustomEvent && event.detail?.firstConnection && pathname === '/create') return;
+      // The anonymous create form already carries its draft into the first wallet.
+      if (event instanceof CustomEvent && event.detail?.firstWallet && pathname === '/create') return;
       setPrivateEpoch((epoch) => epoch + 1);
     };
     const restored = (event: PageTransitionEvent) => {

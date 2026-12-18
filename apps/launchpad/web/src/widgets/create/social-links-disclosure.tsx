@@ -92,7 +92,7 @@ function slotProblems(slots: SocialSlots): Array<string | null> {
 
 export interface SocialLinksDisclosureProps {
   links: string[];
-  onChange: (links: string[]) => void;
+  onChange: (links: string[], accepted: string[]) => void;
   disabled?: boolean;
   error?: string | null;
   defaultOpen?: boolean;
@@ -108,10 +108,16 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
   function update(patch: Partial<SocialSlots>) {
     const next = { ...slots, ...patch };
     setSlots(next);
-    onChange(linksFromSlots(next));
+    const problems = slotProblems(next);
+    const accepted = [next.x, next.telegram, next.website, ...next.others]
+      .map(value => value.trim())
+      .filter((value, index) => value && !problems[index]);
+    onChange(linksFromSlots(next), accepted);
   }
 
   const count = linksFromSlots(slots).length;
+  const extras = [...slots.others];
+  if (count < 5 && extras.length < 2 && extras.every(value => value.trim()) && count >= 3) extras.push('');
   const problem = error || slotProblems(slots).find(Boolean) || null;
   const [open, setOpen] = useState(defaultOpen || Boolean(problem));
   // A link a field refuses opens the row, so the message is never folded away.
@@ -156,7 +162,7 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
           helper="https://yourcoin.com"
           inputProps={{ value: slots.website, disabled, inputMode: 'url', dir: 'ltr', autoComplete: 'off', spellCheck: false, placeholder: 'https://', onChange: event => update({ website: event.target.value }) }}
         />
-        {slots.others.map((link, index) => (
+        {extras.map((link, index) => (
           <FormField
             key={`other-${index}`}
             id={`create-link-other-${index}`}
@@ -164,7 +170,7 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
             optional
             surface="surface-2"
             error={slotLinkProblem('other', link)}
-            inputProps={{ value: link, disabled, inputMode: 'url', dir: 'ltr', autoComplete: 'off', spellCheck: false, onChange: event => update({ others: slots.others.map((value, i) => (i === index ? event.target.value : value)) }) }}
+            inputProps={{ value: link, disabled, inputMode: 'url', dir: 'ltr', autoComplete: 'off', spellCheck: false, onChange: event => update({ others: extras.map((value, i) => (i === index ? event.target.value : value)) }) }}
           />
         ))}
         <p className="text-xs text-text-faint">Add up to 5 links. You can edit them later.</p>

@@ -267,6 +267,10 @@ export default function CreateWizard() {
   const [draft, setDraft] = useState<CreationDraftV2 | null>(() =>
     blankDraft(''),
   );
+  // Drafts store URLs without field names. Keep field-specific refusals tied to this edit.
+  const [socialEdit, setSocialEdit] = useState<{ links: string[]; accepted: string[] } | null>(null);
+  const refusedLinks = socialEdit && socialEdit.links === draft?.socialLinks &&
+    socialEdit.accepted.length !== socialEdit.links.length ? socialEdit : null;
   const draftRef = useRef<CreationDraftV2 | null>(null);
   draftRef.current = draft;
   const [state, setState] = useState<LaunchState>(idle);
@@ -618,6 +622,7 @@ export default function CreateWizard() {
 
   const rawErrors: Record<string, string> = {
     ...(draft ? validateCreationDraft(draft) : {}),
+    ...(refusedLinks ? { socialLinks: 'Fix the highlighted links' } : {}),
     ...(state.fieldErrors ?? {}),
     ...(amountError ? { firstBuyRaw: amountError } : {}),
   };
@@ -1293,7 +1298,7 @@ export default function CreateWizard() {
       image={staged?.previewUrl ?? null}
       creator={address ? shortAddress(address) : 'Your wallet'}
       strategy={draft?.feeStrategy ?? 0}
-      socialLinks={draft?.socialLinks ?? []}
+      socialLinks={refusedLinks?.accepted ?? draft?.socialLinks ?? []}
     />
   );
   const showProgress = Boolean(attempt || reviewed || lastRead || state.busy || state.approvalStage);
@@ -1323,6 +1328,10 @@ export default function CreateWizard() {
               errors={visibleErrors}
               locked={locked}
               onEdit={edit}
+              onSocialChange={(links, accepted) => {
+                setSocialEdit({ links, accepted });
+                edit('socialLinks', links);
+              }}
               registeredOpticals={registeredOpticals}
               registry={registry}
               opticalReason={opticalReason}
