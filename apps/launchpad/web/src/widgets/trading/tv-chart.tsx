@@ -988,7 +988,7 @@ export default function TvChart({
         stopWatching = watchChartOpening(() => {
           if (!active || early.historyAnswered || chartReadyRef.current || widgetRef.current !== widget) return;
           setRetryGeneration(value => value + 1);
-        });
+        }, window.matchMedia('(max-width: 767px)').matches);
       }
       const ready = () => {
         if (!active || widgetRef.current !== widget || chartReadyRef.current ||

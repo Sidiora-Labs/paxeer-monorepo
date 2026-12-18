@@ -271,7 +271,6 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   else void load(options.entry).then(mount, () => {
     // Hydration owns retries and the accessible error state.
   });
-
 }
 
 export function openingScript(options: Options, prepare: (element: HTMLElement) => () => void) {
@@ -281,7 +280,9 @@ export function openingScript(options: Options, prepare: (element: HTMLElement) 
 
 // Only an adopted widget gets this timer. Its replacement uses the normal
 // constructor and cannot start another fallback.
-export function watchChartOpening(retry: () => void) {
-  const timer = setTimeout(retry, 6000);
+export function watchChartOpening(retry: () => void, phone = false) {
+  // The phone can still be parsing the first frame at six seconds.
+  // Do not tear down a healthy widget in the middle of its first load.
+  const timer = setTimeout(retry, phone ? 20000 : 6000);
   return () => clearTimeout(timer);
 }

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
-import { chartEntry, chartLibraryPath, chartLoader, chartBundle } from './chart-scripts';
+import { chartEntry, chartLibraryPath, chartLoader } from './chart-scripts';
 import { openingScript, watchChartOpening, type ChartCanvas, type ChartSeed } from './chart-opening';
 import { CHART_UDF_ROUTES } from './udf-datafeed';
 
@@ -96,7 +96,6 @@ it('waits for the root shell to move the host before navigating its only frame',
 it('opens one frame before identity and hands each document to the saved interval once', async () => {
   const loader = readFileSync(new URL('../../../public' + chartLoader, import.meta.url));
   expect(chartEntry).toBe(chartLoader + '?v=' + createHash('sha256').update(loader).digest('hex').slice(0, 16));
-  expect(loader.toString()).toContain(chartBundle.split('/').at(-1));
   const { widget, canvas, ready, opening } = boot({ interval: '1D', mode: 'mcap' });
   expect(widget).toHaveBeenCalledTimes(1);
   expect(widget).toHaveBeenCalledWith(expect.objectContaining({ container: canvas, interval: '1D' }));

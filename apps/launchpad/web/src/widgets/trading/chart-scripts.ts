@@ -1,7 +1,6 @@
 export const chartLibraryPath = '/charting_library/';
 export const chartLoader = chartLibraryPath + 'charting_library.standalone.js';
 export const chartEntry = chartLoader + '?v=0b0e7d540d185b10';
-export const chartBundle = chartLibraryPath + 'bundles/library.f5eaeb6901219f861981.js';
 
 // The bootstrap and hydrated component can overlap. Both observe one script,
 // even if the first route unmounts while the request is in flight.
@@ -31,16 +30,14 @@ export function loadChartEntry(entry: string) {
 
 // Only request scripts for an actual coin visit. Do not execute the frame
 // bundle in the page or speculate on every link visible on the home screen.
-function warmCoinChart(scripts: string[]) {
+function warmCoinChart(entry: string) {
   function warm(path: string) {
     if (!/^\/coin\/0x[\da-f]{40}\/?$/i.test(path)) return;
-    for (const src of scripts) {
-      const hint = document.createElement('link');
-      hint.rel = 'preload';
-      hint.as = 'script';
-      hint.href = src;
-      document.head.appendChild(hint);
-    }
+    const hint = document.createElement('link');
+    hint.rel = 'preload';
+    hint.as = 'script';
+    hint.href = entry;
+    document.head.appendChild(hint);
     document.removeEventListener('click', onClick, true);
   }
   function onClick(event: MouseEvent) {
@@ -52,4 +49,4 @@ function warmCoinChart(scripts: string[]) {
   warm(location.pathname);
 }
 
-export const chartHints = `(${warmCoinChart.toString()})(${JSON.stringify([chartEntry, chartBundle])})`;
+export const chartHints = `(${warmCoinChart.toString()})(${JSON.stringify(chartEntry)})`;
