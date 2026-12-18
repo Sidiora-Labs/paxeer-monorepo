@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY "indexer_archive_stream_span" ON "indexer"."indexer_archive_segments" ("source_stream", "from_height", "to_height");
