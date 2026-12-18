@@ -18,6 +18,14 @@ places the key in a private file on tmpfs and removes the variable.
 Live enrollment requires a flat account, venue funding and exclusive
 journal ownership. Enrollment cannot deposit or withdraw.
 
+MM_MAX_OPEN limits concurrent RPC calls per pilot process. It defaults
+to 2 and accepts 1, 2 or 3. Allow capacity for other clients on the node.
+The signer retries a busy simulation or read (the exact node rate-limit
+error, HTTP 429 or 503) after 20, 40, 80 then 160 ms, capped at 160 ms.
+When time runs short it skips the step. Stale prices still trigger a drain.
+An outstanding signed window still requires nonce and receipt verification
+before any new quotes. Never retry an ambiguous submission as a read.
+
 Each new snapshot checks feed validity and account risk. The single
 venue index at par is the pilot reference. This profile cannot certify
 independent prices, depth, historical costs or exits. Orders are 1x
@@ -32,6 +40,11 @@ journal.json for outstanding hashes, StopID and residuals. Keep the
 same directory and key. Remove stop only after resolving the incident.
 A 0600 file named reset must contain the current StopID. Restart consumes
 it only after verification. Reset leaves equity anchors unchanged.
+For an earlier busy incident, stop automatic restarts and independently
+check the empty book, position and committed nonce against the journal.
+Put the incident ID alone in MM_DATA/reset beside journal.json. Restart
+in live mode with the same account and look for "reset accepted" with
+the matching incident and nonce. Do not repeat setup.
 No transfers during a session. The 24 hour session limit requires
 operator review. A live incident may need independent position handling.
 
