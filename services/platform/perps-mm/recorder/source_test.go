@@ -163,3 +163,25 @@ func TestChangedSuffix(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestConsensusIndex(t *testing.T) {
+	b := empty(11)
+	mark := c.MarkPriceUpdated{MarketId: word(0), MarkPrice: units(10), IndexPrice: units(10), MidPrice: units(10)}
+	logEvent(t, &b, true, mark)
+	b.Logs[0].TransactionIndex = 4
+	batch, err := Reduce(opening(), b)
+	must(t, err)
+	if got := batch.Records[0].Block.Receipts[0]; got.Index != 4 || got.Kind != "perps-endblock" {
+		t.Fatal(got)
+	}
+	logEvent(t, &b, true, mark)
+	b.Logs[1].TransactionIndex = 5
+	if _, err = Reduce(opening(), b); err == nil {
+		t.Fatal("split suffix")
+	}
+	b.Logs[1].TransactionIndex = 4
+	b.Logs[1].TransactionHash = id(100)
+	if _, err = Reduce(opening(), b); err == nil {
+		t.Fatal("foreign suffix")
+	}
+}

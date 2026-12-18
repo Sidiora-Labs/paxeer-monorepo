@@ -217,6 +217,9 @@ func Reduce(s State, b Capture) (Batch, error) {
 		return Batch{}, fmt.Errorf("%w: unmatched placement or detail", ErrEvidence)
 	}
 	endAt := Location{Height: h.Height, Hash: h.Hash, Tx: uint64(len(b.Body.Transactions)) + 3}
+	if n := len(b.Logs); n > 0 {
+		endAt.Tx = max(endAt.Tx, uint64(b.Logs[n-1].TransactionIndex)+1)
+	}
 	for _, id := range keys(work) {
 		got, want := work[id], after[id]
 		if got != want && got.ReduceOnly && got.Filled == want.Filled && positive(want.Size) && num(got.Size).Cmp(num(want.Size)) > 0 {

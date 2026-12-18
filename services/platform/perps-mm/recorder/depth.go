@@ -228,3 +228,6 @@ func exact(events []any, b Capture, before, after map[string]Order) (map[int]*bi
 	}
 	return result, nil
 }
+
+// OpeningOrder validates a pinned getOrderDetails response for a checkpoint.
+func OpeningOrder(id string, raw []byte) (Order, error) { return detail(id, raw) }

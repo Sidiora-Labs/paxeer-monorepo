@@ -356,7 +356,19 @@ func (b Capture) block() (Block, []Lifecycle, error) {
 			}
 			continue
 		}
+		// Native consensus transactions are absent from the EVM body.
+		// Identify the perps suffix by its height-bound hash, keeping
+		// the actual consensus index and rejecting a split receipt.
+		if uint64(l.TransactionIndex) < uint64(len(w.Transactions)) {
+			return bad("synthetic overlaps body")
+		}
 		offset := uint64(l.TransactionIndex) - uint64(len(w.Transactions))
+		if l.TransactionHash == Synthetic("perps-endblock", out.Head.Height) {
+			offset = 0
+			if i > len(ordinary) && l.TransactionIndex != b.Logs[i-1].TransactionIndex {
+				return bad("split perps suffix")
+			}
+		}
 		tags := []string{"perps-endblock", "spot-endblock", "v6120-activation"}
 		if offset >= uint64(len(tags)) || l.TransactionHash != Synthetic(tags[offset], out.Head.Height) || seen[l.TransactionHash] {
 			return bad("synthetic identity")
