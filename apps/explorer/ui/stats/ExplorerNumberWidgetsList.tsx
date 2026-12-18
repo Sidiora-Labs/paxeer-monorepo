@@ -6,6 +6,7 @@ import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import { formatCount, formatMoney, formatPrice } from 'lib/formatMarket';
+import gasPriceGwei from 'lib/gasPriceGwei';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import { ScanStatCard } from 'ui/shared/scan';
 
@@ -77,9 +78,9 @@ export default function ExplorerNumberWidgetsList() {
     },
     { label: 'Gas used today', value: data?.gas_used_today },
     { label: 'Network utilization', value: data?.network_utilization_percentage?.toFixed(2), format: String, units: '%' },
-    { label: 'Gas price (slow)', value: data?.gas_prices?.slow?.price, units: 'Gwei' },
-    { label: 'Gas price (normal)', value: data?.gas_prices?.average?.price, units: 'Gwei' },
-    { label: 'Gas price (fast)', value: data?.gas_prices?.fast?.price, units: 'Gwei' },
+    { label: 'Gas price (slow)', value: gasPriceGwei(data?.gas_prices?.slow), units: 'Gwei' },
+    { label: 'Gas price (normal)', value: gasPriceGwei(data?.gas_prices?.average), units: 'Gwei' },
+    { label: 'Gas price (fast)', value: gasPriceGwei(data?.gas_prices?.fast), units: 'Gwei' },
     { label: 'PAX price', value: data?.coin_price, format: formatPrice },
     { label: 'PAX market cap', value: data?.market_cap, format: formatMoney },
     { label: 'SID price', value: data?.secondary_coin_price, format: formatPrice },
