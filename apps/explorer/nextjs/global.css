@@ -30,6 +30,16 @@
   color-scheme: dark;
 }
 
+/* Reserve the two-line phone heading while the variable font replaces the fallback. */
+@media (max-width: 400px) {
+  [data-label="hero-title"] {
+    width: 100%;
+    min-height: 40px;
+    line-height: 20px;
+    text-wrap: balance;
+  }
+}
+
 html {
   min-width: 0;
   text-size-adjust: 100%;
