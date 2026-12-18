@@ -141,6 +141,7 @@ type committedEndpoint struct {
 }
 type CommittedSource struct {
 	headTx          ethTxWire
+	emptyHead       batchBlock
 	opts            CommittedOptions
 	endpoints       []*committedEndpoint
 	client          *http.Client
@@ -644,6 +645,8 @@ func parseCommittedTimestamp(value string) (int64, error) {
 	return checked.Convert[int64](n)
 }
 
+var zeroBloom = "0x" + strings.Repeat("0", 2*ethtypes.BloomByteLength)
+
 type blockWire struct {
 	Number, Hash, ParentHash, Timestamp string
 	Transactions                        []ethTxWire
@@ -776,6 +779,7 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
 	type observation struct {
+		empty batchBlock
 		tx    ethTxWire
 		block BlockRecord
 		err   error
@@ -804,12 +808,17 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 					tx.Input = tx.Input[:10]
 				}
 			}
-			results <- observation{tx, block, err}
+			var empty batchBlock
+			if err == nil && !bulk && len(wire.Transactions) == 0 && wire.LogsBloom == zeroBloom {
+				empty = batchBlock{wire, block}
+			}
+			results <- observation{empty, tx, block, err}
 		}(endpoint)
 	}
 	defer func() { cancel(); wg.Wait() }()
 	var best BlockRecord
 	var first ethTxWire
+	var empty batchBlock
 	var last error
 	var settle <-chan time.Time
 	var timer *time.Timer
@@ -834,6 +843,7 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 			if best.Hash == (common.Hash{}) || result.block.Height > best.Height {
 				best = result.block
 				first = result.tx
+				empty = result.empty
 			}
 			if timer == nil {
 				timer = time.NewTimer(50 * time.Millisecond)
@@ -865,6 +875,7 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 		return s.authoritative, nil
 	}
 	s.headTx = first
+	s.emptyHead = empty
 	s.authoritative = HeadObservation{125, best.Height, best.Hash, time.Now().UTC(), best.SourceID}
 	return s.authoritative, nil
 }
@@ -1039,6 +1050,15 @@ func (s *CommittedSource) fetch(ctx context.Context, e *committedEndpoint, o Fet
 		}
 		s.dropAheadBelow(oFromBlockUint643)
 	}
+	// Reuse the full latest read only for a proven empty block on the
+	// selected live endpoint. PinLive still independently verifies the hash.
+	s.mu.Lock()
+	occupied := s.authoritative.Height == uint64(o.ToBlock) && s.headTx.Hash != ""
+	if b := s.emptyHead; o.independentPins && !bulk && b.record.SourceID == e.id && b.record.Height == uint64(o.ToBlock) && b.record.Hash == s.authoritative.Hash && b.wire.Transactions != nil {
+		prefetched[b.record.Height] = b
+		s.metrics.cacheHits.Add(1)
+	}
+	s.mu.Unlock()
 	go func() {
 		prefetchErr = s.prefetchBlocks(ctx, e, o.FromBlock, o.ToBlock, bulk, prefetched)
 		close(prefetchDone)
@@ -1077,9 +1097,6 @@ func (s *CommittedSource) fetch(ctx context.Context, e *committedEndpoint, o Fet
 	}
 	// When the observed head has a transaction, start logs with the
 	// numbered reads. The log validator still joins the independent pins.
-	s.mu.Lock()
-	occupied := s.authoritative.Height == uint64(o.ToBlock) && s.headTx.Hash != ""
-	s.mu.Unlock()
 	if o.independentPins && !bulk && !occupied {
 		// The authority independently pins every height. Only a full empty
 		// transaction list AND a zero bloom prove there is no log to query.
@@ -1089,7 +1106,7 @@ func (s *CommittedSource) fetch(ctx context.Context, e *committedEndpoint, o Fet
 		}
 		empty := true
 		for _, b := range batch {
-			if len(b.wire.Transactions) != 0 || b.wire.LogsBloom != "0x"+strings.Repeat("0", 2*ethtypes.BloomByteLength) {
+			if len(b.wire.Transactions) != 0 || b.wire.LogsBloom != zeroBloom {
 				empty = false
 				break
 			}
@@ -1262,6 +1279,9 @@ func (s *CommittedSource) prefetchBlocks(ctx context.Context, e *committedEndpoi
 		nUint643, conversionErr := checked.Convert[uint64](n)
 		if conversionErr != nil {
 			return conversionErr
+		}
+		if _, ok := batch[nUint643]; ok {
+			continue
 		}
 		wg.Add(1)
 		go func(height uint64) {

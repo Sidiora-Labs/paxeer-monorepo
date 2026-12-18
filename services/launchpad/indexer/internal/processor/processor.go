@@ -228,6 +228,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			return err
 		}
 		passStarted = true
+		passStart := time.Now()
 		if p.deps.QualifiedBatchSource != nil && p.canonicalFence == 0 {
 			fence, err := p.deps.Store.AcquireLease(ctx, p.deps.ChainID, p.deps.CanonicalStreamID, p.deps.CanonicalOwner, canonicalLeaseTTL)
 			if err != nil {
@@ -312,7 +313,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			}
 			continue
 		}
-		headElapsed := time.Since(started)
+		times := &passTimes{head: time.Since(started), lease: started.Sub(passStart)}
 		sizeInt64, conversionErr := checked.Convert[int64](size)
 		if conversionErr != nil {
 			return conversionErr
@@ -322,7 +323,11 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			to = head
 		}
 		attempted := int(to - from + 1) // bounded by size
-		if err := p.ProcessBatch(ctx, from, to); err != nil {
+		batchCtx := ctx
+		if p.deps.QualifiedBatchSource != nil {
+			batchCtx = source.WithLiveReadTimes(context.WithValue(ctx, passKey{}, times), &times.reads)
+		}
+		if err := p.ProcessBatch(batchCtx, from, to); err != nil {
 			p.deps.Logger.Error("block processing error, retrying", slog.Int64("height", from), slog.Int64("from", from), slog.Int64("to", to), slog.String("err", err.Error()))
 			progress.failedBatch()
 			// Shrink the attempted prefix, even when head clipped the window.
@@ -356,12 +361,12 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			continue
 		}
 		if p.deps.QualifiedBatchSource != nil {
-			size = window.completed(attempted, p.deps.BatchSize, time.Since(started), headElapsed, budget)
+			size = window.completed(attempted, p.deps.BatchSize, time.Since(started), times.head, budget)
 		} else {
 			size = min(p.deps.BatchSize, size*2)
 		}
 		last = to
-		progress.committed(p.deps.Logger.With("lastPassMs", time.Since(started).Milliseconds(), "lastPassBlocks", to-from+1), from, to)
+		progress.committed(times.logger(p.deps.Logger, time.Since(passStart), attempted), from, to)
 	}
 }
 
@@ -389,6 +394,8 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 				return store.ErrWatermark
 			}
 		}
+		times := passFrom(ctx)
+		leaseStart := time.Now()
 		if p.canonicalFence == 0 {
 			fence, err := p.deps.Store.AcquireLease(ctx, p.deps.ChainID, p.deps.CanonicalStreamID, p.deps.CanonicalOwner, 30*time.Second)
 			if err != nil {
@@ -415,7 +422,16 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 		if conversionErr != nil {
 			return conversionErr
 		}
+		if times != nil {
+			times.lease += time.Since(leaseStart)
+		}
+		readStart := time.Now()
 		batch, receipts, err := p.fetchQualifiedWithLease(ctx, fromUint64, toUint64)
+		if times != nil {
+			// Independent pins overlap the block fetch. Count only their
+			// exposed wait plus market recovery and receipt qualification.
+			times.receipts = time.Since(readStart) - times.reads.Blocks
+		}
 		if err != nil {
 			if errors.Is(err, store.ErrFenced) {
 				return err
@@ -434,8 +450,12 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 		if batch.ChainID != p.deps.ChainID || len(batch.Blocks) == 0 || batch.Blocks[0].Height != from || batch.Blocks[len(batch.Blocks)-1].Height != to {
 			return fmt.Errorf("qualified source range mismatch")
 		}
+		leaseStart = time.Now()
 		if err = p.renewStandalone(ctx); err != nil {
 			return err
+		}
+		if times != nil {
+			times.lease += time.Since(leaseStart)
 		}
 		batch.StreamID = p.deps.CanonicalStreamID
 		batch.Owner = p.deps.CanonicalOwner

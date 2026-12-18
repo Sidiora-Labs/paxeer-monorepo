@@ -8,6 +8,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/checked"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/decode"
@@ -178,9 +179,11 @@ func (p *Processor) processQualifiedCanonicalBatch(ctx context.Context, b store.
 		cmp, _ := accounting.CompareSourcePosition(a.Position, z.Position)
 		return cmp < 0
 	})
+	times := passFrom(ctx)
 	var reserves []reserveSnapshot
 	if p.deps.LegacyProjection {
 		var err error
+		readStart := time.Now()
 		if reserves, err = p.readCreationReserves(ctx, receipts); err != nil {
 			return err
 		}
@@ -189,6 +192,13 @@ func (p *Processor) processQualifiedCanonicalBatch(ctx context.Context, b store.
 			return err
 		}
 		reserves = append(reserves, swaps...)
+		if times != nil {
+			times.receipts += time.Since(readStart)
+		}
+	}
+	if times != nil {
+		start := time.Now()
+		defer func() { times.commit = time.Since(start) - times.publication }()
 	}
 	return commit(ctx, b, func(ctx context.Context, canonical store.CanonicalTx) ([]store.OutboxIntent, error) {
 		if err := receipt.ValidateBindings(ctx, b, receipts); err != nil {
@@ -199,9 +209,15 @@ func (p *Processor) processQualifiedCanonicalBatch(ctx context.Context, b store.
 				return nil, err
 			}
 		}
+		// Publication in this pass is transactional staging. Delivery runs
+		// asynchronously in the relay and is not part of commit latency.
+		stageStart := time.Now()
 		creationIntents, err := stageQualifiedSourceFacts(ctx, canonical, b, receipts, p.deps.Durable)
 		if err != nil {
 			return nil, err
+		}
+		if times != nil {
+			times.publication += time.Since(stageStart)
 		}
 		if p.deps.LegacyProjection {
 			if err = p.projectQualifiedLegacy(ctx, canonical.Store, b, receipts, reserves); err != nil {
@@ -257,6 +273,10 @@ func (p *Processor) processQualifiedCanonicalBatch(ctx context.Context, b store.
 			cmp, _ := accounting.CompareSourcePosition(a.fill.Position, z.fill.Position)
 			return cmp < 0
 		})
+		if times != nil && len(plans) > 0 {
+			start := time.Now()
+			defer func() { times.publication += time.Since(start) }()
+		}
 		for _, entry := range plans {
 			evidence := accounting.Digest("")
 			if entry.enrichment != nil {

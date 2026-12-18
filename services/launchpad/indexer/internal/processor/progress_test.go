@@ -51,3 +51,23 @@ func TestCommitProgressLogsAtMostOncePerInterval(t *testing.T) {
 		t.Fatal("a second line inside the interval")
 	}
 }
+
+func TestNewestPassTimesOnProgressLine(t *testing.T) {
+	var out bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&out, nil))
+	times := passTimes{head: time.Millisecond, lease: 2 * time.Millisecond, commit: 5 * time.Millisecond, publication: 6 * time.Millisecond}
+	times.reads.Blocks = 3 * time.Millisecond
+	times.receipts = 4 * time.Millisecond
+	progress := newCommitProgress()
+	progress.since = time.Now().Add(-2 * progressLogInterval)
+	progress.committed(times.logger(log, 18*time.Millisecond, 2), 10, 11)
+	var fields map[string]any
+	if err := json.Unmarshal(out.Bytes(), &fields); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]float64{"headMs": 1, "leaseMs": 2, "blocksLogsMs": 3, "receiptsPinnedMs": 4, "commitMs": 5, "publicationMs": 6, "lastPassMs": 18, "lastPassBlocks": 2} {
+		if fields[name] != want {
+			t.Errorf("%s = %v want %v", name, fields[name], want)
+		}
+	}
+}

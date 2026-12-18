@@ -150,3 +150,60 @@ func TestLiveRangeBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveEmptyHeadReuseRequiresIndependentPins(t *testing.T) {
+	var numbered atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			ID     uint64
+			Method string
+			Params []json.RawMessage
+		}
+		if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+			t.Error(err)
+			return
+		}
+		var response any
+		switch q.Method {
+		case "eth_chainId":
+			response = "0x7d"
+		case "eth_getBlockByNumber":
+			var tag string
+			if err := json.Unmarshal(q.Params[0], &tag); err != nil {
+				t.Error(err)
+				return
+			}
+			if tag == "latest" {
+				tag = "0x64"
+			} else if tag == "0x64" {
+				numbered.Add(1)
+			}
+			b := committedFixtureBlock(tag, []any{})
+			b["logsBloom"] = zeroBloom
+			response = b
+		case "eth_getLogs":
+			response = []any{}
+		default:
+			t.Errorf("unexpected method %s", q.Method)
+		}
+		json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": response})
+	}))
+	defer srv.Close()
+	ctx := t.Context()
+	s, err := NewCommittedSource(ctx, fopts(srv.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err = s.ObserveHead(ctx, 99); err != nil {
+		t.Fatal(err)
+	}
+	opts := FetchOptions{FromBlock: 100, ToBlock: 100, independentPins: true}
+	for want := int32(0); want <= 1; want++ {
+		got, err := s.FetchCommitted(ctx, opts, false, nil)
+		if err != nil || !got.Complete || got.Blocks[100].Hash != committedFixtureHash(100) || numbered.Load() != want {
+			t.Fatalf("pins=%v numbered=%d result=%+v err=%v", opts.independentPins, numbered.Load(), got, err)
+		}
+		opts.independentPins = false
+	}
+}

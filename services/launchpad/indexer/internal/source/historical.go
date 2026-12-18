@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/checked"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/receipt"
@@ -305,6 +306,14 @@ func DiscoveredAddressEpochs(authority *receipt.RPCQualification, manifestDigest
 // are then absent from the first committed fetch, so the range is fetched and
 // qualified once more with the grown discovery set.
 func qualifyWithDiscoveries(ctx context.Context, authority *receipt.RPCQualification, manifestDigest string, from, to uint64, prefix string, fetch func([]AddressEpoch) (FetchResult, error)) (store.CanonicalBatch, []*receipt.QualifiedReceipt, error) {
+	times, _ := ctx.Value(liveTimesKey{}).(*LiveReadTimes)
+	timedFetch := func(epochs []AddressEpoch) (FetchResult, error) {
+		if times != nil {
+			start := time.Now()
+			defer func() { times.Blocks += time.Since(start) }()
+		}
+		return fetch(epochs)
+	}
 	before := DiscoveredAddressEpochs(authority, manifestDigest)
 	var qualifier batchQualifier = authority
 	var result FetchResult
@@ -319,7 +328,7 @@ func qualifyWithDiscoveries(ctx context.Context, authority *receipt.RPCQualifica
 			qualifier = pins
 			done <- e
 		}()
-		result, err = fetch(before)
+		result, err = timedFetch(before)
 		if err != nil {
 			cancel()
 		}
@@ -327,7 +336,7 @@ func qualifyWithDiscoveries(ctx context.Context, authority *receipt.RPCQualifica
 			err = pinErr
 		}
 	} else {
-		result, err = fetch(before)
+		result, err = timedFetch(before)
 	}
 	if err != nil {
 		return store.CanonicalBatch{}, nil, err
@@ -340,7 +349,7 @@ func qualifyWithDiscoveries(ctx context.Context, authority *receipt.RPCQualifica
 	if len(after) <= len(before) {
 		return store.CanonicalBatch{}, nil, err
 	}
-	if result, err = fetch(after); err != nil {
+	if result, err = timedFetch(after); err != nil {
 		return store.CanonicalBatch{}, nil, err
 	}
 	return qualifyFetch(ctx, result, qualifier, from, to, prefix)
