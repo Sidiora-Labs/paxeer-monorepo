@@ -84,15 +84,14 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 	if len(candidates) > p.cfg.MaxTransactions {
 		return ErrBudget
 	}
-	fee, err := p.rpc.SuggestGasPrice(ctx)
-	if err != nil {
-		return err
-	}
-	if fee.Sign() <= 0 || !fee.IsUint64() || fee.Uint64() > p.cfg.MaxWei {
-		return ErrBudget
-	}
+	var fee *big.Int
 	var checks errgroup.Group
-	checks.SetLimit(6)
+	checks.SetLimit(3)
+	checks.Go(func() error {
+		var err error
+		fee, err = p.rpc.SuggestGasPrice(ctx)
+		return err
+	})
 	checks.Go(func() error { return p.nonce(ctx) })
 	checks.Go(func() error {
 		balance, e := p.rpc.BalanceAt(ctx, p.owner, nil)
@@ -105,6 +104,12 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		}
 		return nil
 	})
+	if err := checks.Wait(); err != nil {
+		return err
+	}
+	if fee.Sign() <= 0 || !fee.IsUint64() || fee.Uint64() > p.cfg.MaxWei {
+		return ErrBudget
+	}
 	for i := range candidates {
 		checks.Go(func() error {
 			a := &candidates[i]
@@ -128,7 +133,7 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 			return nil
 		})
 	}
-	if err = checks.Wait(); err != nil {
+	if err := checks.Wait(); err != nil {
 		return err
 	}
 	// Assign nonces only to successful probes. Journal the issued prefix so
@@ -156,6 +161,7 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		signed = append(signed, tx)
 		window = append(window, a)
 	}
+	var err error
 sendLoop:
 	for i, a := range window {
 		if !sendTimeLeft(ctx, s, p.cfg) {

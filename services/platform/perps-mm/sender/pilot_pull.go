@@ -107,7 +107,7 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 	}
 	receipts := make([]*types.Receipt, len(w))
 	var g errgroup.Group
-	g.SetLimit(6)
+	g.SetLimit(3)
 	for i := range w {
 		g.Go(func() error {
 			r, err := p.rpc.TransactionReceipt(ctx, w[i].Hash)

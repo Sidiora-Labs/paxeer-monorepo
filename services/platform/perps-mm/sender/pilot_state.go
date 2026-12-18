@@ -84,15 +84,14 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 	btc := new(big.Int)
 	var a c.GetAccountResult
 	var ids c.GetUserOrderIdsResult
-	var pos c.GetUserPositionIdsResult
+	var position c.GetPositionDetailsResult
 	var cfg c.GetMarketConfigResult
 	var mark c.GetMarkPriceDetailsResult
 	var feed c.FeedGetPriceResult
 	var group errgroup.Group
-	group.SetLimit(6)
+	group.SetLimit(3)
 	group.Go(query(ctx, p.rpc, n, c.GetAccountArgs{Account: p.owner}, &a))
 	group.Go(query(ctx, p.rpc, n, c.GetUserOrderIdsArgs{User: p.owner}, &ids))
-	group.Go(query(ctx, p.rpc, n, c.GetUserPositionIdsArgs{User: p.owner}, &pos))
 	group.Go(query(ctx, p.rpc, n, c.GetMarketConfigArgs{MarketId: btc}, &cfg))
 	group.Go(query(ctx, p.rpc, n, c.GetMarkPriceDetailsArgs{MarketId: btc}, &mark))
 	group.Go(query(ctx, p.rpc, n, c.FeedGetPriceArgs{MarketId: btc}, &feed))
@@ -102,6 +101,22 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 	s.Account = a.State
 	if s.Account.OpenOrderCount.Int64() != int64(len(ids.OrderIds)) {
 		return s, errors.New("inconsistent order count")
+	}
+	// Account counts and all details are from the same pinned state.
+	if !s.Account.PositionCount.IsUint64() || s.Account.PositionCount.Uint64() > 1 {
+		return s, errors.New("unexpected positions")
+	}
+	if s.Account.PositionCount.Sign() != 0 {
+		group.Go(func() error {
+			pos, err := readAt[c.GetUserPositionIdsResult](ctx, p.rpc, n, c.GetUserPositionIdsArgs{User: p.owner})
+			if err != nil {
+				return err
+			}
+			if len(pos.PositionIds) != 1 {
+				return errors.New("unexpected positions")
+			}
+			return query(ctx, p.rpc, n, c.GetPositionDetailsArgs{PositionId: pos.PositionIds[0]}, &position)()
+		})
 	}
 	rows := make([]c.GetOrderDetailsResult, len(ids.OrderIds))
 	for i, id := range ids.OrderIds {
@@ -118,15 +133,8 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 		}
 		s.Orders = append(s.Orders, o)
 	}
-	if len(pos.PositionIds) > 1 || s.Account.PositionCount.Int64() != int64(len(pos.PositionIds)) {
-		return s, errors.New("unexpected positions")
-	}
-	if len(pos.PositionIds) == 1 {
-		v, err := readAt[c.GetPositionDetailsResult](ctx, p.rpc, n, c.GetPositionDetailsArgs{PositionId: pos.PositionIds[0]})
-		if err != nil {
-			return s, err
-		}
-		s.Position = v.Details
+	if s.Account.PositionCount.Sign() != 0 {
+		s.Position = position.Details
 		if s.Position.User != p.owner || s.Position.MarketId.Sign() != 0 {
 			return s, errors.New("unexpected position")
 		}
