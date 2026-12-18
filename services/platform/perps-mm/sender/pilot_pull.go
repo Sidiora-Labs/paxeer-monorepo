@@ -23,7 +23,11 @@ func (p *pilot) cancelWindow(ctx context.Context, orders []c.GetOrderDetailsResu
 	var preflight errgroup.Group
 	preflight.SetLimit(p.cfg.MaxOpen)
 	preflight.Go(func() error { return p.nonce(ctx) })
-	preflight.Go(func() error { var e error; fee, e = p.rpc.SuggestGasPrice(ctx); return e })
+	preflight.Go(func() error {
+		var e error
+		fee, e = retryRead(ctx, func() (*big.Int, error) { return p.rpc.SuggestGasPrice(ctx) })
+		return e
+	})
 	if err := preflight.Wait(); err != nil {
 		return err
 	}
@@ -56,6 +60,7 @@ func (p *pilot) cancelWindow(ctx context.Context, orders []c.GetOrderDetailsResu
 // Recover by hash, including when killed after admission of a prefix.
 // Admission is ordered. No receipt wait occurs between submissions.
 func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) error {
+	ctx = context.WithValue(ctx, retryUntil{}, time.Time{})
 	placing := w[0].Intent.Request.Method == Place
 	first := p.state.Next
 	txs := make([]*types.Transaction, len(w))
@@ -75,7 +80,7 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 		committed := first
 		if !fresh {
 			var err error
-			committed, err = p.rpc.NonceAt(ctx, p.owner, nil)
+			committed, err = retryRead(ctx, func() (uint64, error) { return p.rpc.NonceAt(ctx, p.owner, nil) })
 			if err != nil {
 				return err
 			}
@@ -111,7 +116,7 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 	g.SetLimit(p.cfg.MaxOpen)
 	for i := range w {
 		g.Go(func() error {
-			r, err := p.rpc.TransactionReceipt(ctx, w[i].Hash)
+			r, err := retryRead(ctx, func() (*types.Receipt, error) { return p.rpc.TransactionReceipt(ctx, w[i].Hash) })
 			if err != nil {
 				return err
 			}

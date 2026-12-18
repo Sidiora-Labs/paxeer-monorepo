@@ -37,11 +37,11 @@ func (p *pilot) setup(ctx context.Context) error {
 	}
 	token, venue := common.HexToAddress(usdl), common.HexToAddress(c.Perps)
 	data := append(common.FromHex("0x70a08231"), common.LeftPadBytes(p.owner.Bytes(), 32)...)
-	raw, err := p.rpc.CallContract(ctx, ethereum.CallMsg{To: &token, Data: data}, n)
+	raw, err := retryRead(ctx, func() ([]byte, error) { return p.rpc.CallContract(ctx, ethereum.CallMsg{To: &token, Data: data}, n) })
 	if err != nil || len(raw) != 32 {
 		return fmt.Errorf("USDL balance unavailable: %v", err)
 	}
-	native, err := p.rpc.BalanceAt(ctx, p.owner, n)
+	native, err := retryRead(ctx, func() (*big.Int, error) { return p.rpc.BalanceAt(ctx, p.owner, n) })
 	if err != nil {
 		return err
 	}
@@ -54,7 +54,7 @@ func (p *pilot) setup(ctx context.Context) error {
 	if balance.Cmp(amount) < 0 {
 		return errors.New("short USDL balance")
 	}
-	fee, err := p.rpc.SuggestGasPrice(ctx)
+	fee, err := retryRead(ctx, func() (*big.Int, error) { return p.rpc.SuggestGasPrice(ctx) })
 	if err != nil {
 		return err
 	}
@@ -64,7 +64,7 @@ func (p *pilot) setup(ctx context.Context) error {
 	if native.Cmp(new(big.Int).Mul(fee, new(big.Int).SetUint64(2*p.cfg.MaxGas))) < 0 {
 		return errors.New("short native balance")
 	}
-	nonce, err := p.rpc.NonceAt(ctx, p.owner, n)
+	nonce, err := retryRead(ctx, func() (uint64, error) { return p.rpc.NonceAt(ctx, p.owner, n) })
 	if err != nil {
 		return err
 	}
@@ -77,14 +77,14 @@ func (p *pilot) setup(ctx context.Context) error {
 	// Deposit simulation depends on the allowance committed by the first call.
 	for i, call := range []ethereum.CallMsg{{To: &token, Data: approve}, {To: &venue, Data: deposit}} {
 		call.From, call.Gas, call.GasPrice = p.owner, p.cfg.MaxGas, fee
-		result, err := p.rpc.CallContract(ctx, call, nil)
+		result, err := retryRead(ctx, func() ([]byte, error) { return p.rpc.CallContract(ctx, call, nil) })
 		if err != nil {
 			return fmt.Errorf("setup simulation %d: %w", i, err)
 		}
 		if i == 0 && (len(result) != 32 || new(big.Int).SetBytes(result).Cmp(big.NewInt(1)) != 0) {
 			return errors.New("approval simulated false")
 		}
-		current, err := p.rpc.NonceAt(ctx, p.owner, nil)
+		current, err := retryRead(ctx, func() (uint64, error) { return p.rpc.NonceAt(ctx, p.owner, nil) })
 		if err != nil || current != nonce {
 			return errors.New("setup nonce changed")
 		}
@@ -108,7 +108,7 @@ func (p *pilot) setup(ctx context.Context) error {
 			return err
 		}
 		for {
-			r, err := p.rpc.TransactionReceipt(ctx, tx.Hash())
+			r, err := retryRead(ctx, func() (*types.Receipt, error) { return p.rpc.TransactionReceipt(ctx, tx.Hash()) })
 			if errors.Is(err, ethereum.NotFound) {
 				time.Sleep(100 * time.Millisecond)
 				continue
@@ -135,7 +135,7 @@ func (p *pilot) setup(ctx context.Context) error {
 	if verified.State.Collateral.Cmp(amount) != 0 {
 		return errors.New("deposit verification failed")
 	}
-	committed, err := p.rpc.NonceAt(ctx, p.owner, nil)
+	committed, err := retryRead(ctx, func() (uint64, error) { return p.rpc.NonceAt(ctx, p.owner, nil) })
 	if err != nil || committed != nonce {
 		return errors.New("setup nonce unverified")
 	}

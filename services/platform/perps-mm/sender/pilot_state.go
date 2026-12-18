@@ -24,8 +24,11 @@ type pilotHead struct {
 }
 
 func headAt(ctx context.Context, rpc *ethclient.Client, tag string) (pilotHead, error) {
-	var h pilotHead
-	err := rpc.Client().CallContext(ctx, &h, "eth_getBlockByNumber", tag, false)
+	h, err := retryRead(ctx, func() (pilotHead, error) {
+		var value pilotHead
+		err := rpc.Client().CallContext(ctx, &value, "eth_getBlockByNumber", tag, false)
+		return value, err
+	})
 	if err == nil && (h.Hash == (common.Hash{}) || h.Number == 0 || h.Timestamp == 0) {
 		err = errors.New("missing block")
 	}
@@ -42,7 +45,7 @@ func readAt[T any](ctx context.Context, rpc *ethclient.Client, n *big.Int, arg a
 	if err != nil {
 		return zero, err
 	}
-	raw, err := rpc.CallContract(ctx, ethereum.CallMsg{To: &to, Data: data}, n)
+	raw, err := retryRead(ctx, func() ([]byte, error) { return rpc.CallContract(ctx, ethereum.CallMsg{To: &to, Data: data}, n) })
 	if err != nil {
 		return zero, fmt.Errorf("%T: %w", arg, err)
 	}
@@ -80,6 +83,8 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 		return s, err
 	}
 	s.Head = h
+	// A new snapshot can discover a newer price, but its pin still ages.
+	ctx = context.WithValue(ctx, retryUntil{}, time.Unix(int64(h.Timestamp)+5, 0))
 	n := new(big.Int).SetUint64(uint64(h.Number))
 	btc := new(big.Int)
 	var a c.GetAccountResult
@@ -153,6 +158,7 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 	if check.Hash != h.Hash {
 		return s, errors.New("head changed under snapshot")
 	}
+	p.priceUntil = time.UnixMilli(int64(s.Feed.TimestampMs + p.cfg.PriceSeconds*1000))
 	p.state.Resting = s.Orders
 	return s, nil
 }

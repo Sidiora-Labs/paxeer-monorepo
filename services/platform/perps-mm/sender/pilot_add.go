@@ -92,12 +92,12 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 	checks.SetLimit(p.cfg.MaxOpen)
 	checks.Go(func() error {
 		var err error
-		fee, err = p.rpc.SuggestGasPrice(ctx)
+		fee, err = retryRead(ctx, func() (*big.Int, error) { return p.rpc.SuggestGasPrice(ctx) })
 		return err
 	})
 	checks.Go(func() error { return p.nonce(ctx) })
 	checks.Go(func() error {
-		balance, e := p.rpc.BalanceAt(ctx, p.owner, nil)
+		balance, e := retryRead(ctx, func() (*big.Int, error) { return p.rpc.BalanceAt(ctx, p.owner, nil) })
 		if e != nil {
 			return e
 		}
@@ -132,7 +132,9 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 			}
 			e.Digest = hash(data)
 			dst := common.HexToAddress(c.Perps)
-			_, err = p.rpc.CallContract(ctx, ethereum.CallMsg{Gas: p.cfg.MaxGas, From: p.owner, To: &dst, GasPrice: fee, Data: data}, new(big.Int).SetUint64(uint64(s.Head.Number)))
+			_, err = retryRead(ctx, func() ([]byte, error) {
+				return p.rpc.CallContract(ctx, ethereum.CallMsg{Gas: p.cfg.MaxGas, From: p.owner, To: &dst, GasPrice: fee, Data: data}, new(big.Int).SetUint64(uint64(s.Head.Number)))
+			})
 			if err != nil {
 				if postOnlyCross(err) {
 					e.Request.Gas = 0

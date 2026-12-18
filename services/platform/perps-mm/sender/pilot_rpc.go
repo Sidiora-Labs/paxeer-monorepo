@@ -53,6 +53,7 @@ type pilotJournal struct {
 	Pulling                 bool
 }
 type pilot struct {
+	priceUntil time.Time
 	timing     *pilotTiming
 	cfg        PilotConfig
 	dir        *os.File
@@ -119,7 +120,7 @@ func (p *pilot) save() error {
 }
 
 func (p *pilot) nonce(ctx context.Context) error {
-	latest, err := p.rpc.NonceAt(ctx, p.owner, nil)
+	latest, err := retryRead(ctx, func() (uint64, error) { return p.rpc.NonceAt(ctx, p.owner, nil) })
 	if err != nil {
 		return err
 	}
@@ -150,7 +151,7 @@ func (p *pilot) send(ctx context.Context, s bookState, e Envelope) error {
 	e.Chain = 125
 	e.To = c.Perps
 	e.Nonce = p.state.Next
-	price, err := p.rpc.SuggestGasPrice(ctx)
+	price, err := retryRead(ctx, func() (*big.Int, error) { return p.rpc.SuggestGasPrice(ctx) })
 	if err != nil {
 		return err
 	}
@@ -165,7 +166,9 @@ func (p *pilot) send(ctx context.Context, s bookState, e Envelope) error {
 	}
 	e.Digest = hash(data)
 	dst := common.HexToAddress(c.Perps)
-	estimate, err := p.rpc.EstimateGasAtBlock(ctx, ethereum.CallMsg{From: p.owner, To: &dst, GasPrice: price, Data: data}, new(big.Int).SetUint64(uint64(s.Head.Number)))
+	estimate, err := retryRead(ctx, func() (uint64, error) {
+		return p.rpc.EstimateGasAtBlock(ctx, ethereum.CallMsg{From: p.owner, To: &dst, GasPrice: price, Data: data}, new(big.Int).SetUint64(uint64(s.Head.Number)))
+	})
 	if err != nil {
 		if e.Request.Method == Place && postOnlyCross(err) {
 			return errCross
@@ -177,7 +180,7 @@ func (p *pilot) send(ctx context.Context, s bookState, e Envelope) error {
 	}
 	e.Request.Gas = estimate + estimate/5
 	if e.Request.Method == Place {
-		balance, err := p.rpc.BalanceAt(ctx, p.owner, nil)
+		balance, err := retryRead(ctx, func() (*big.Int, error) { return p.rpc.BalanceAt(ctx, p.owner, nil) })
 		if err != nil {
 			return err
 		}
@@ -232,7 +235,7 @@ func (p *pilot) broadcast(ctx context.Context) error {
 func (p *pilot) confirm(ctx context.Context) error {
 	a := &p.state.Attempts[len(p.state.Attempts)-1]
 	for {
-		r, err := p.rpc.TransactionReceipt(ctx, a.Hash)
+		r, err := retryRead(ctx, func() (*types.Receipt, error) { return p.rpc.TransactionReceipt(ctx, a.Hash) })
 		if err == nil {
 			if r.TxHash != a.Hash || r.BlockNumber == nil || r.BlockNumber.Sign() == 0 || r.EffectiveGasPrice == nil {
 				return errors.New("incomplete receipt")
@@ -311,14 +314,14 @@ func (p *pilot) recover(ctx context.Context) error {
 		if !errors.Is(err, context.DeadlineExceeded) {
 			return err
 		}
-		_, err = p.rpc.TransactionReceipt(ctx, a.Hash)
+		_, err = retryRead(ctx, func() (*types.Receipt, error) { return p.rpc.TransactionReceipt(ctx, a.Hash) })
 		if err == nil {
 			return p.confirm(ctx)
 		}
 		if !errors.Is(err, ethereum.NotFound) {
 			return err
 		}
-		_, _, err = p.rpc.TransactionByHash(ctx, a.Hash)
+		_, err = p.lookupHash(ctx, a.Hash)
 		if err == nil {
 			return p.confirm(ctx)
 		}
@@ -366,7 +369,7 @@ func (p *pilot) retireExpired(ctx context.Context, start int) error {
 		return err
 	}
 	n := new(big.Int).SetUint64(uint64(h.Number))
-	next, err := p.rpc.NonceAt(ctx, p.owner, n)
+	next, err := retryRead(ctx, func() (uint64, error) { return p.rpc.NonceAt(ctx, p.owner, n) })
 	if err != nil {
 		return err
 	}
@@ -386,7 +389,7 @@ func (p *pilot) retireExpired(ctx context.Context, start int) error {
 		if a.Intent.Request.Deadline >= uint64(h.Timestamp) {
 			return nil
 		}
-		if _, _, err = p.rpc.TransactionByHash(ctx, a.Hash); !errors.Is(err, ethereum.NotFound) {
+		if _, err = p.lookupHash(ctx, a.Hash); !errors.Is(err, ethereum.NotFound) {
 			return errors.New("expired submission still unresolved")
 		}
 	}
@@ -399,4 +402,11 @@ func (p *pilot) retireExpired(ctx context.Context, start int) error {
 	p.state.Attempts = p.state.Attempts[:cut]
 	fmt.Printf("expired uncommitted first_nonce=%d count=%d height=%d\n", next, len(suffix), h.Number)
 	return p.save()
+}
+
+func (p *pilot) lookupHash(ctx context.Context, h common.Hash) (*types.Transaction, error) {
+	return retryRead(ctx, func() (*types.Transaction, error) {
+		tx, _, err := p.rpc.TransactionByHash(ctx, h)
+		return tx, err
+	})
 }

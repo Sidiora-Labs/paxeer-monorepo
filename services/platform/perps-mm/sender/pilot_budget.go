@@ -64,7 +64,19 @@ func (p *pilot) measuredTick(ctx context.Context, last *pilotHead) error {
 	start := time.Now()
 	step, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	err := p.tick(step, last)
+	var err error
+	if !p.settled() {
+		// A busy receipt read can defer settlement. Never start another
+		// tick or reissue a placement until the entire suffix is verified.
+		w := p.state.Attempts
+		start := len(w)
+		for start > 0 && w[start-1].Block == 0 {
+			start--
+		}
+		err = p.finishWindow(step, w[start:], false)
+	} else {
+		err = p.tick(step, last)
+	}
 	end, _, _ := p.timing.stats()
 	fmt.Printf("step_ms=%d budget_ms=%d p95_ms=%d reads=%d\n", time.Since(start).Milliseconds(), budget.Milliseconds(), read.Milliseconds(), end-count)
 	return err

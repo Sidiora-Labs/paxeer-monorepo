@@ -149,9 +149,14 @@ func (p *pilot) reset() error {
 	if err = os.Remove(path); err != nil {
 		return err
 	}
+	incident, reason := p.state.StopID, p.state.Halt
 	p.state.Halt = ""
 	p.state.StopID = ""
-	return p.save()
+	if err := p.save(); err != nil {
+		return err
+	}
+	fmt.Printf("reset accepted incident=%s prior_halt=%q verified_empty=true nonce=%d\n", incident, reason, p.state.Next)
+	return nil
 }
 
 type PilotReport struct {
@@ -365,7 +370,7 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 	}
 	rpc := ethclient.NewClient(client)
 	defer rpc.Close()
-	chain, err := rpc.ChainID(ctx)
+	chain, err := retryRead(ctx, func() (*big.Int, error) { return rpc.ChainID(ctx) })
 	if err != nil {
 		return empty, err
 	}

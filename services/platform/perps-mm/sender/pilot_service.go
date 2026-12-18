@@ -61,6 +61,13 @@ func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 	if err = risk.PilotAdmission(port, risk.Raw(s.Account.EquityUsd), risk.Units(p.cfg.MaxPositionUSD)); err != nil {
 		return err
 	}
+	// Bound preflight and probe retries by both clocks. A committed
+	// prefix must still be reconciled even after these prices expire.
+	bound := time.Unix(int64(s.Head.Timestamp)+5, 0)
+	if p.priceUntil.Before(bound) {
+		bound = p.priceUntil
+	}
+	ctx = context.WithValue(ctx, retryUntil{}, bound)
 	for _, o := range s.Orders {
 		if o.Deadline <= uint64(time.Now().Unix())+p.cfg.renewLead() ||
 			(o.IsLong && o.LimitPrice.Cmp(s.Feed.IndexPrice) >= 0) || (!o.IsLong && o.LimitPrice.Cmp(s.Feed.IndexPrice) <= 0) {
@@ -130,6 +137,16 @@ func (p *pilot) serve(ctx context.Context) error {
 		if err == nil {
 			p.broadcasts = 0
 			err = p.measuredTick(ctx, &last)
+		}
+		if errors.Is(err, errReadBusy) && ctx.Err() == nil && !p.stopped() {
+			// Keep an existing incident intact. On startup repeat recovery,
+			// including the operator reset check, before any normal tick.
+			if !p.priceUntil.IsZero() && !time.Now().Before(p.priceUntil) {
+				p.stop("stale price")
+			} else {
+				fmt.Println("skip busy step")
+				err = nil
+			}
 		}
 		if err != nil || ctx.Err() != nil {
 			fmt.Printf("draining cause=%v\n", err)
@@ -237,6 +254,9 @@ func (p *pilot) heal(ctx context.Context, last *pilotHead) error {
 			err = p.nonce(step)
 		}
 		cancel()
+		if errors.Is(err, errReadBusy) {
+			continue
+		}
 		if err != nil {
 			return err
 		}
