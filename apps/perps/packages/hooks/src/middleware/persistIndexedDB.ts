@@ -89,96 +89,52 @@ export const createIndexedDBStorage = <T = unknown>(
 ): IndexedDBStorage<T> => {
   const { dbName, storeName } = config;
 
-  /**
-   * Gets database connection from manager with automatic initialization
-   * Uses Promise-based initialization to prevent race conditions
-   */
-  const getDB = async (): Promise<IDBDatabase> => {
-    // The manager now handles initialization automatically with Promise caching
-    return indexedDBManager.getConnection(dbName, storeName);
-  };
+  // A failed cache is optional for the rest of this session. Never replace
+  // unserved data with a fallback, even if a later write would succeed.
+  let unavailable = false;
 
-  /**
-   * Executes a transaction with proper error handling
-   */
   const executeTransaction = async <R>(
-    operation: (store: IDBObjectStore) => R,
-    mode: IDBTransactionMode = "readwrite",
-  ): Promise<R> => {
-    const dbInstance = await getDB();
-    const transaction = dbInstance.transaction(storeName, mode);
-    const store = transaction.objectStore(storeName);
-
-    return new Promise((resolve, reject) => {
-      const result = operation(store);
-
-      transaction.oncomplete = () => resolve(result);
-      transaction.onerror = () => {
-        console.error(
-          `Transaction failed for ${storeName}:`,
-          transaction.error,
-        );
-        reject(transaction.error);
-      };
-      transaction.onabort = () => {
-        console.error(`Transaction aborted for ${storeName}`);
-        reject(new Error("Transaction was aborted"));
-      };
-    });
-  };
-
-  /**
-   * Retrieves all data from the store
-   */
-  const getItem = async (): Promise<Array<T> | null> => {
+    mode: IDBTransactionMode,
+    operation: (store: IDBObjectStore) => IDBRequest<R> | undefined,
+  ): Promise<R | null> => {
+    if (unavailable) return null;
     try {
-      const allValues = await executeTransaction((store) => {
-        return new Promise<Array<T>>((resolve, reject) => {
-          const request = store.getAll();
-          request.onsuccess = () => {
-            const result = request.result as Array<T>;
-            resolve(result.length > 0 ? result : []);
-          };
-          request.onerror = () => reject(request.error);
-        });
-      }, "readonly");
-
-      return allValues.length > 0 ? allValues : null;
-    } catch (error) {
-      console.error(`Failed to get items from ${storeName}:`, error);
+      const db = await indexedDBManager.getConnection(dbName, storeName);
+      return await new Promise<R | null>((resolve, reject) => {
+        const tx = db.transaction(storeName, mode);
+        tx.onabort = () => reject(tx.error);
+        try {
+          const request = operation(tx.objectStore(storeName));
+          tx.oncomplete = () => resolve(request?.result ?? null);
+        } catch (error) {
+          // A synchronous put failure must roll back the preceding clear.
+          tx.abort();
+          reject(error);
+        }
+      });
+    } catch {
+      unavailable = true;
       return null;
     }
   };
 
-  /**
-   * Replaces all data in the store (clear + insert)
-   */
-  const setItem = async (value: Array<T>): Promise<void> => {
-    try {
-      await executeTransaction((store) => {
-        store.clear();
-        value.forEach((item) => store.put(item));
-        return undefined;
-      }, "readwrite");
-    } catch (error) {
-      console.error(`Failed to set items in ${storeName}:`, error);
-      throw error;
-    }
+  const getItem = async (): Promise<Array<T> | null> => {
+    const rows = await executeTransaction<T[]>("readonly", (store) =>
+      store.getAll(),
+    );
+    return rows?.length ? rows : null;
   };
 
-  /**
-   * Clears all data from the store
-   */
+  const setItem = async (value: Array<T>): Promise<void> => {
+    await executeTransaction("readwrite", (store) => {
+      store.clear();
+      value.forEach((item) => store.put(item));
+      return undefined;
+    });
+  };
+
   const removeItem = async (): Promise<void> => {
-    try {
-      await executeTransaction((store) => {
-        store.clear();
-        return undefined;
-      }, "readwrite");
-    } catch (error) {
-      console.error(`Failed to remove items from ${storeName}:`, error);
-      throw error;
-    }
+    await executeTransaction("readwrite", (store) => store.clear());
   };
 
   return {
@@ -221,8 +177,8 @@ export const adaptToStateStorage = <T>(
             version: 0,
           })
         : null;
-    } catch (error) {
-      console.error("Failed to get item from IndexedDB storage:", error);
+    } catch {
+      // Persistence is optional. Never log account data.
       return null;
     }
   },
@@ -259,17 +215,16 @@ export const adaptToStateStorage = <T>(
       // If the `state` key is absent (undefined), do nothing and preserve the
       // existing data. Stores use this to skip persisting error-path fallback
       // data so IndexedDB only ever holds successful responses.
-    } catch (error) {
-      console.error("Failed to set item in IndexedDB storage:", error);
-      console.warn("Raw value that failed to parse:", _name, value);
+    } catch {
+      // Persistence is optional. Never log account data.
     }
   },
 
   removeItem: async (): Promise<void> => {
     try {
       await indexedDBStorage.removeItem();
-    } catch (error) {
-      console.error("Failed to remove item from IndexedDB storage:", error);
+    } catch {
+      // Persistence is optional. Never log account data.
     }
   },
 });

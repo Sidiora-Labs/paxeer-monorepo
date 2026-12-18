@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   useMarkets,
@@ -196,9 +197,7 @@ export const useMarginModeSettingsScript = (
         toast.success(t("marginMode.updatedSuccessfully"));
       } catch (error) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t("marginMode.failedToUpdateMarginMode"),
+          errorMessageForDisplay(error),
         );
       } finally {
         setIsOperationLoading(false);

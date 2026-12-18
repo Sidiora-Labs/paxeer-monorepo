@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   useAccountInfo,
@@ -126,11 +127,11 @@ export const useSymbolLeverageScript = (
             options?.close?.();
             toast.success(t("leverage.updated"));
           } else {
-            toast.error(res.message);
+            toast.error(errorMessageForDisplay(res));
           }
         },
         (err: Error) => {
-          toast.error(err.message);
+          toast.error(errorMessageForDisplay(err));
         },
       );
     } catch (err) {

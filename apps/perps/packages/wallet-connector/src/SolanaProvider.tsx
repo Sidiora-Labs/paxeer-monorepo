@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import React, { createContext, useContext, useMemo } from "react";
 import {
   createDefaultAddressSelector,
@@ -80,7 +81,7 @@ export function SolanaProvider({ children, ...props }: SolanaInitialProps) {
     } else {
       ee.emit("wallet:connect-error", {
         message:
-          error?.message || "Please switch to a wallet with Solana address.",
+          errorMessageForDisplay(error),
       });
     }
   };

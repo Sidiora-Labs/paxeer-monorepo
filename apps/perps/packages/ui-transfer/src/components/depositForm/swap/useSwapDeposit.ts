@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback } from "react";
 import { utils } from "@paxeer-network/core";
 import { useAccount, useConfig } from "@paxeer-network/hooks";
@@ -108,7 +109,7 @@ export const useSwapDeposit = (options: SwapDepositOptions) => {
       return result;
     } catch (err: any) {
       console.error("swap deposit error", err);
-      toast.error(err.message || t("common.somethingWentWrong"));
+      toast.error(errorMessageForDisplay(err));
       throw err;
     }
   }, [account, brokerId, depositFee, sourceToken, swapData, t, targetToken]);

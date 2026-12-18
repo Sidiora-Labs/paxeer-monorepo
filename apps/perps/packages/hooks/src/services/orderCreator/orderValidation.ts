@@ -1,3 +1,4 @@
+import { plainLimit } from "@paxeer-network/utils";
 import { PaxeerNetworkOrder } from "@paxeer-network/types";
 import { OrderValidationItem } from "./interface";
 
@@ -55,7 +56,7 @@ export class OrderValidation {
   static min(key: keyof PaxeerNetworkOrder, value: number | string) {
     return {
       type: "min",
-      message: `${this.getLabel(key)} must be greater than ${value}`,
+      message: `${this.getLabel(key)} must be at least ${plainLimit(value)}`,
       value,
     } as OrderValidationItem;
   }
@@ -63,7 +64,7 @@ export class OrderValidation {
   static max(key: keyof PaxeerNetworkOrder, value: number | string) {
     return {
       type: "max",
-      message: `${this.getLabel(key)} must be less than ${value}`,
+      message: `${this.getLabel(key)} must be less than ${plainLimit(value)}`,
       value,
     } as OrderValidationItem;
   }
@@ -75,7 +76,7 @@ export class OrderValidation {
   ) {
     return {
       type: "range",
-      message: `${this.getLabel(key)} must be in the range of ${min} to ${max}`,
+      message: `${this.getLabel(key)} must be in the range of ${plainLimit(min)} to ${plainLimit(max)}`,
       min,
       max,
     } as OrderValidationItem;

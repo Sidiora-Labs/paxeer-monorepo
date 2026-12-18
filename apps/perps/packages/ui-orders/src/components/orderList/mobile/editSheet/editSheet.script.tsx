@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useMemo, useState } from "react";
 import { useLocalStorage } from "@paxeer-network/hooks";
 import { API, OrderEntity, OrderType } from "@paxeer-network/types";
@@ -104,7 +105,7 @@ export const useEditSheetScript = (props: {
         await future;
         onClose();
       } catch (err: any) {
-        toast.error(err?.message ?? `${err}`);
+        toast.error(errorMessageForDisplay(err));
       } finally {
         setSubmitting(false);
       }

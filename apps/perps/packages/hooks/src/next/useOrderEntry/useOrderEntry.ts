@@ -7,6 +7,7 @@ import {
   type PaxeerNetworkOrder,
 } from "@paxeer-network/types";
 import { Decimal } from "@paxeer-network/utils";
+import { OrderValidation } from "../../services/orderCreator/orderValidation";
 import type { OrderValidationResult } from "../../services/orderCreator/interface";
 import { useOrderStore, type FullOrderState } from "./orderEntry.store";
 import { useMemoizedFn } from "../../shared/useMemoizedFn";
@@ -280,7 +281,15 @@ const useOrderEntry = (
       errors: null,
     }));
   };
+  const belowLot =
+    info?.base_min &&
+    entry.order_quantity !== "" &&
+    entry.order_quantity != null &&
+    Number(entry.order_quantity) < info.base_min
+      ? { order_quantity: OrderValidation.min("order_quantity", info.base_min) }
+      : null;
   const validate = async () => {
+    if (belowLot) throw belowLot;
     try {
       await nativeEntry.helper.validate();
     } catch (error) {
@@ -330,7 +339,7 @@ const useOrderEntry = (
     setValues,
     setValuesRaw,
     symbolInfo,
-    metaState: meta,
+    metaState: belowLot ? { ...meta, errors: belowLot, validated: true } : meta,
     markPrice,
   };
 };

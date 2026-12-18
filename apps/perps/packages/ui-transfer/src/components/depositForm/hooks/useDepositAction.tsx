@@ -1,8 +1,8 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useRef, useState } from "react";
 import { useEventEmitter } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { cue, toast } from "@paxeer-network/ui";
-import { getDepositKnownErrorMessage } from "../../../utils";
 
 type Options = {
   quantity: string;
@@ -33,21 +33,9 @@ export function useDepositAction(options: Options) {
       setDepositError("");
     } catch (err: any) {
       console.error("paxeer-network deposit error", err);
-      const knownErrorMessage = getDepositKnownErrorMessage(err.message);
-      if (knownErrorMessage) {
-        setDepositError(knownErrorMessage);
-        toast.error(
-          <div>
-            {t("common.somethingWentWrong")}
-            <br />
-            <div className="paxeer-network-text-white/[0.54] paxeer-network-text-xs">
-              {t("common.details")}: {knownErrorMessage}
-            </div>
-          </div>,
-        );
-      } else {
-        toast.error(err.message || t("common.somethingWentWrong"));
-      }
+      const message = errorMessageForDisplay(err);
+      setDepositError(message);
+      toast.error(message);
       throw err;
     }
   }, [deposit, needSwap, swapDeposit, t]);
@@ -59,7 +47,7 @@ export function useDepositAction(options: Options) {
     } catch (err: any) {
       console.error("approve error", err);
       toast.error(
-        err.message || err?.errorCode || t("transfer.deposit.approve.failed"),
+        errorMessageForDisplay(err),
       );
       throw err;
     }

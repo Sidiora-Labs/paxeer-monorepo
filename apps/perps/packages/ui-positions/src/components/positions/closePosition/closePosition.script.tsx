@@ -121,6 +121,7 @@ export const useClosePositionScript = (props: ClosePositionScriptProps) => {
 
   const onConfirm = useCallback(() => {
     return onSubmit().then((res) => {
+      if (!res) return;
       setSheetOpen(false);
       setDialogOpen(false);
       setPopoverOpen(false);

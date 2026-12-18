@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import {
   createContext,
   FC,
@@ -148,25 +149,15 @@ export const PositionsRowProvider: FC<PositionsRowProviderProps> = (props) => {
     }
 
     cue("confirm");
-    return submit()
-      .then((res) => {
-        if (res.success) {
-          mutatePositions?.();
-          return res;
-        }
-
-        if (res.message) {
-          toast.error(res.message);
-        }
-
-        throw true;
-      })
-      .catch((err) => {
-        if (err.message) {
-          toast.error(err.message);
-        }
-        return false;
-      });
+    try {
+      const result = await submit();
+      if (!result.success) throw result;
+      mutatePositions?.();
+      return result;
+    } catch (error) {
+      toast.error(errorMessageForDisplay(error));
+      return false;
+    }
   }, [mutatePositions, quantity, submit, symbol, symbolInfo, t]);
 
   const memoizedValue = useMemo<PositionsRowContextState>(() => {

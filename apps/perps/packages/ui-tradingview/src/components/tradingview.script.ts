@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useAccount,
@@ -228,9 +229,9 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
       onConfirm: async () => {
         return onSubmit(order).catch((error) => {
           if (typeof error === "string") {
-            toast.error(error);
+            toast.error(errorMessageForDisplay(error));
           } else {
-            toast.error(error.message);
+            toast.error(errorMessageForDisplay(error));
           }
         });
       },

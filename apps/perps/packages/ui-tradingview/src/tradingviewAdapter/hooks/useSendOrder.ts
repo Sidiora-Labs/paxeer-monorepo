@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useOrderEntry_deprecated } from "@paxeer-network/hooks";
 import { OrderSide, OrderType } from "@paxeer-network/types";
 import { Decimal } from "@paxeer-network/utils";
@@ -23,7 +24,7 @@ export default function useSendOrder(symbol: string) {
     data.reduce_only = false;
     return _sendMarketOrder(data).catch((e) => {
       console.log("--- e", e);
-      toast.error(e);
+      toast.error(errorMessageForDisplay(e));
     });
   };
 

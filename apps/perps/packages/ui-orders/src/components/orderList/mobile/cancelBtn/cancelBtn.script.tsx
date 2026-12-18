@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { FC, useState } from "react";
 import { OrderCellState } from "../orderCell.script";
 import { useOrderListContext } from "../../orderListContext";
@@ -21,7 +22,7 @@ export const useCancelBtnScript = (props: { state: OrderCellState }) => {
           setOpen(false);
         },
         (error: any) => {
-          toast.error(error.message);
+          toast.error(errorMessageForDisplay(error));
         }
       ).finally(() => {
         setIsLoading(false);

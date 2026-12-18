@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useMemo } from "react";
 import {
   useAccount,
@@ -48,7 +49,7 @@ export const useSettlePnl = (options?: SettlePnlOptions) => {
         } else if (e.message.indexOf("user rejected") !== -1) {
           toast.error(t("transfer.rejectTransaction"));
         } else {
-          toast.error(e.message);
+          toast.error(errorMessageForDisplay(e));
           return Promise.reject(e);
         }
       });

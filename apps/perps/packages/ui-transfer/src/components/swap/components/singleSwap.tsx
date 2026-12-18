@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { FC, useCallback, useEffect, useMemo, useState } from "react";
 import { useEventEmitter } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -86,7 +87,7 @@ export const SingleSwap: FC<SwapProps> = (props) => {
       })
       .catch((error: any) => {
         setStatus(SwapProcessStatus.DepositFailed);
-        toast.error(error?.message || "Error");
+        toast.error(errorMessageForDisplay(error));
       });
   }, [chain, depositFee, dst, ee, mode, src, t, transaction]);
 

@@ -1,3 +1,4 @@
+import { PanelBoundary } from "../PanelBoundary";
 import { FC } from "react";
 import { ENVType, useGetEnv } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -66,7 +67,9 @@ export const MobileOverview: FC<MobileOverviewProps> = (props) => {
   return (
     <>
       <div className="oui-px-4 oui-pb-2 oui-pt-1">
-        <AccountStatusMobile />
+        <PanelBoundary>
+          <AccountStatusMobile />
+        </PanelBoundary>
       </div>
       <Flex
         direction={"column"}
@@ -75,27 +78,35 @@ export const MobileOverview: FC<MobileOverviewProps> = (props) => {
         className="oui-gap-6 oui-px-4 [&>div:first-child]:oui-contents"
       >
         <Flex direction="column" width="100%" gapY={4}>
-          <PortfolioValueMobile
-            toggleVisible={toggleVisible}
-            portfolioValue={portfolioValue}
-            unrealPnL={unrealPnL}
-            unrealROI={unrealROI}
-            visible={visible}
-            canTrade={canTrade}
-            routerAdapter={layoutContext?.routerAdapter}
-          />
-          <DepositStatusWidget onClick={navigateToPortfolioHistory} />
-          <PortfolioChartsMobileWidget />
+          <PanelBoundary>
+            <PortfolioValueMobile
+              toggleVisible={toggleVisible}
+              portfolioValue={portfolioValue}
+              unrealPnL={unrealPnL}
+              unrealROI={unrealROI}
+              visible={visible}
+              canTrade={canTrade}
+              routerAdapter={layoutContext?.routerAdapter}
+            />
+          </PanelBoundary>
+          <PanelBoundary>
+            <DepositStatusWidget onClick={navigateToPortfolioHistory} />
+          </PanelBoundary>
+          <PanelBoundary>
+            <PortfolioChartsMobileWidget />
+          </PanelBoundary>
         </Flex>
-        <PortfolioHandleMobile
-          disabled={!canTrade}
-          onWithdraw={onWithdraw}
-          onDeposit={onDeposit}
-          onTransfer={onTransfer}
-          isMainAccount={isMainAccount}
-          routerAdapter={layoutContext?.routerAdapter}
-          hasSubAccount={hasSubAccount}
-        />
+        <PanelBoundary>
+          <PortfolioHandleMobile
+            disabled={!canTrade}
+            onWithdraw={onWithdraw}
+            onDeposit={onDeposit}
+            onTransfer={onTransfer}
+            isMainAccount={isMainAccount}
+            routerAdapter={layoutContext?.routerAdapter}
+            hasSubAccount={hasSubAccount}
+          />
+        </PanelBoundary>
         {(!hideAffiliateCard || !hideTraderCard) && (
           <Flex
             direction={"row"}
@@ -105,16 +116,20 @@ export const MobileOverview: FC<MobileOverviewProps> = (props) => {
           >
             <Flex direction="row" className="oui-flex-1 oui-gap-3">
               {!hideAffiliateCard && (
-                <AffiliateCardMobile
-                  referralInfo={rewardsData.referralInfo}
-                  routerAdapter={layoutContext?.routerAdapter}
-                />
+                <PanelBoundary>
+                  <AffiliateCardMobile
+                    referralInfo={rewardsData.referralInfo}
+                    routerAdapter={layoutContext?.routerAdapter}
+                  />
+                </PanelBoundary>
               )}
               {!hideTraderCard && (
-                <TraderCardMobile
-                  referralInfo={rewardsData.referralInfo}
-                  routerAdapter={layoutContext?.routerAdapter}
-                />
+                <PanelBoundary>
+                  <TraderCardMobile
+                    referralInfo={rewardsData.referralInfo}
+                    routerAdapter={layoutContext?.routerAdapter}
+                  />
+                </PanelBoundary>
               )}
             </Flex>
             {/* Disable trading rewards card for now. Set to row */}
@@ -123,7 +138,9 @@ export const MobileOverview: FC<MobileOverviewProps> = (props) => {
           </Flex> */}
           </Flex>
         )}
-        <SettingRouterMobile routerAdapter={layoutContext?.routerAdapter} />
+        <PanelBoundary>
+          <SettingRouterMobile routerAdapter={layoutContext?.routerAdapter} />
+        </PanelBoundary>
       </Flex>
     </>
   );

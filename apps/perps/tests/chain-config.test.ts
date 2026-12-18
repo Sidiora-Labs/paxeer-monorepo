@@ -119,3 +119,35 @@ describe("chain config", () => {
     ]);
   });
 });
+
+it("only advertises browser-ready public nodes, even with an old override", async () => {
+  const { getPaxeerRpcUrls, buildPaxeerTransport } =
+    await import("../packages/paxeer-backend/src/core/rpc");
+  const urls = [1, 2, 3, 9, 10, 14].map(
+    (id) => `https://api${id}.mainnet-beta.paxeer.network`,
+  );
+  const previous = process.env.NEXT_PUBLIC_PAXEER_RPC_URLS;
+  const original = globalThis.fetch;
+  try {
+    process.env.NEXT_PUBLIC_PAXEER_RPC_URLS =
+      "https://api7.mainnet-beta.paxeer.network";
+    assert.deepEqual(getPaxeerRpcUrls(), urls);
+    const seen: string[] = [];
+    globalThis.fetch = async (input) => {
+      const origin = new URL(
+        input instanceof Request ? input.url : String(input),
+      ).origin;
+      seen.push(origin);
+      if (origin === urls[0]) throw new TypeError("Failed to fetch");
+      return Response.json({ jsonrpc: "2.0", id: 1, result: "0x7d" });
+    };
+    // Disable periodic ranking in this test so no timer survives the request.
+    const transport = buildPaxeerTransport(false)({});
+    assert.equal(await transport.request({ method: "eth_chainId" }), "0x7d");
+    assert.deepEqual(seen, urls.slice(0, 2));
+  } finally {
+    globalThis.fetch = original;
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_PAXEER_RPC_URLS;
+    else process.env.NEXT_PUBLIC_PAXEER_RPC_URLS = previous;
+  }
+});

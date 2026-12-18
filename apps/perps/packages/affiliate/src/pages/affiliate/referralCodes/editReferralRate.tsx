@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useEffect, useRef, useState } from "react";
 import { cleanStringStyle, useMutation } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -69,7 +70,7 @@ export const EditReferralRate = modal.create<{
       hide();
     } catch (e) {
       // @ts-ignore
-      toast.error(e?.message || e || "");
+      toast.error(errorMessageForDisplay(e));
     }
   };
 

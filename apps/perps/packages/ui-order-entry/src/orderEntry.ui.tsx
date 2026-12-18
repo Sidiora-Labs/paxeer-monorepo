@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   ERROR_MSG_CODES,
@@ -289,7 +290,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           usdcBorrowLimit,
         }).then((result: any) => {
           if (!result.success && result.message) {
-            toast.error(result.message);
+            toast.error(errorMessageForDisplay(result));
           } else if (result.success && isScaledOrder) {
             const message = getScaledPlaceOrderMessage(result);
             if (message) {
@@ -312,13 +313,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           });
           return;
         }
-        // submit order error
-        if (error?.message) {
-          toast.error(error.message);
-          // toast.error(`Error:${error.message}`);
-
-          // if (error instanceof ApiError) {
-          // toast.error(error.message);
+        if (!error?.order_quantity && !error?.order_price) {
+          toast.error(errorMessageForDisplay(error));
         }
       });
   });

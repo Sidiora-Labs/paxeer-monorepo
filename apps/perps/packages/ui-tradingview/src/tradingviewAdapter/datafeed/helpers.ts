@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 export interface RequestParams {
   [paramName: string]: string | string[] | number;
 }
@@ -34,9 +35,5 @@ export function getErrorMessage(error: string | Error | undefined): string {
   if (error === undefined) {
     return "";
   }
-  if (typeof error === "string") {
-    return error;
-  }
-
-  return error.message;
+  return errorMessageForDisplay(error);
 }

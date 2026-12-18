@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useEffect } from "react";
 import {
   useAccount,
@@ -19,7 +20,7 @@ export function useWalletConnectError() {
 
   useEffect(() => {
     const handleConnectError = (data: { message: string }) => {
-      toast.error(data.message);
+      toast.error(errorMessageForDisplay(data));
     };
 
     const handleLedgerError = (data: {
@@ -35,7 +36,7 @@ export function useWalletConnectError() {
           "Unable to enable Ledger signing without a Solana adapter name",
           { userAddress: data.userAddress },
         );
-        toast.error(data.message);
+        toast.error(errorMessageForDisplay(data));
         return;
       }
 
@@ -53,7 +54,7 @@ export function useWalletConnectError() {
             },
             okLabel: t("common.ok"),
             onCancel: async () => {
-              toast.error(data.message);
+              toast.error(errorMessageForDisplay(data));
               return Promise.resolve();
             },
             cancelLabel: t("common.no"),

@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useMemo, useState } from "react";
 import {
   isReferralCodeLengthValid,
@@ -70,7 +71,7 @@ export const useAsTraderScript = () => {
     } catch (e: any) {
       let errorText = `${e}`;
       if ("message" in e) {
-        errorText = e.message;
+        errorText = errorMessageForDisplay(e);
       }
 
       if ("referral code not exist" === errorText) {

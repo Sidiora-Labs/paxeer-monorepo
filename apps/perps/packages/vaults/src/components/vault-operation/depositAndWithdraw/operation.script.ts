@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useMemo } from "react";
 import { useAccount, useGetEnv, useTrack } from "@paxeer-network/hooks";
 import { useMutation } from "@paxeer-network/hooks";
@@ -93,7 +94,7 @@ export const useOperationScript = (props: OperationScript) => {
             msg: res.message,
           });
         }
-        toast.error(res.message);
+        toast.error(errorMessageForDisplay(res));
         return;
       }
 
@@ -115,7 +116,7 @@ export const useOperationScript = (props: OperationScript) => {
       toast.success(`${props.type} successful`);
     } catch (error: unknown) {
       const errorMessage =
-        error instanceof Error ? error.message : String(error);
+        errorMessageForDisplay(error);
 
       // Track error event
       if (props.type === OperationType.DEPOSIT) {

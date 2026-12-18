@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useMemo, useState } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { toast } from "@paxeer-network/ui";
@@ -63,7 +64,7 @@ export const useTradingFeeRebateScript = (
       });
 
       if (!response.success) {
-        toast.error(response.message || t("common.somethingWentWrong"));
+        toast.error(errorMessageForDisplay(response));
         return;
       }
 
@@ -73,7 +74,7 @@ export const useTradingFeeRebateScript = (
       options.close?.();
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : t("common.somethingWentWrong");
+        errorMessageForDisplay(error);
       toast.error(message);
     } finally {
       setIsRefreshing(false);

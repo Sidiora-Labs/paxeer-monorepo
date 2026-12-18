@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBoolean, useDebouncedCallback } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -119,9 +120,7 @@ export function useSwapEnquiry(props: useSwapEnquiryProps) {
       cleanTransactionInfo();
     } else {
       setWarningMessage("");
-      if (error?.message) {
-        toast.error(error.message);
-      }
+      toast.error(errorMessageForDisplay(error));
     }
   };
 

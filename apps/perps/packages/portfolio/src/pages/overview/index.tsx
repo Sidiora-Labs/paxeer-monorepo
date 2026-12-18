@@ -1,3 +1,4 @@
+export { PanelBoundary } from "./PanelBoundary";
 export { AssetWidget, AssetsUI } from "./assets";
 export { HistoryDataGroupWidget } from "./historyDataGroup";
 

@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import React, {
   useCallback,
   useEffect,
@@ -46,9 +47,7 @@ function failedLoad<T>(current: Load<T>, error: unknown): Load<T> {
     : { status: "error", message };
 }
 function errorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : "Unable to load agent wallets";
+  return errorMessageForDisplay(error);
 }
 const stack =
   "oui-flex oui-flex-col oui-gap-4 oui-min-w-0 oui-text-sm oui-font-normal [&>h2]:oui-text-base [&>h2]:oui-font-semibold [&>h2]:oui-text-base-contrast [&>h3]:oui-text-sm [&>h3]:oui-font-semibold [&>h3]:oui-text-base-contrast [&>label]:oui-text-xs [&>label]:oui-text-base-contrast-54";

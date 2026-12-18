@@ -367,7 +367,7 @@ export type PrecompileErrorName = Extract<
 
 export interface PrecompileErrorEntry {
   code: ErrorCode;
-  /** Replaces the catalog message; an RPC_REVERT entry without one names the error. */
+  /** Replaces the catalog message; otherwise use the safe catalog description. */
   message?: string;
 }
 
@@ -545,6 +545,15 @@ function decodePrecompileError(raw: unknown): DecodedPrecompileError | null {
   for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth++) {
     if (!node || typeof node !== "object") return null;
     const o = node as Record<string, unknown>;
+    // Some providers decode the revert and omit the original bytes.
+    const decodedName = (o.data as { errorName?: unknown } | null)?.errorName;
+    if (
+      typeof decodedName === "string" &&
+      Object.hasOwn(PRECOMPILE_ERROR_CODES, decodedName)
+    ) {
+      const name = decodedName as PrecompileErrorName;
+      return { name, entry: PRECOMPILE_ERROR_CODES[name] };
+    }
     for (const candidate of revertDataCandidates(o)) {
       if (typeof candidate === "string" && isHex(candidate)) {
         const decoded = decodePrecompileData(candidate);
@@ -586,11 +595,7 @@ export function classifyError(
   if (precompile) {
     const { code } = precompile.entry;
     const entry = getCatalogEntry(code);
-    const message =
-      precompile.entry.message ??
-      (code === "RPC_REVERT"
-        ? `The contract rejected this transaction with ${precompile.name}.`
-        : entry.message);
+    const message = precompile.entry.message ?? entry.message;
     return {
       ...entry,
       message,
@@ -660,4 +665,20 @@ export function isUserFacingError(v: unknown): v is UserFacingError {
       (Array.isArray(error.fingerprint) &&
         error.fingerprint.every((part) => typeof part === "string")))
   );
+}
+
+/** Keep diagnostic text in the cause, never in a toast or form field. */
+export function errorMessageForDisplay(raw: unknown): string {
+  return classifyError(raw).message;
+}
+
+export function isInvalidTriggerPrice(raw: unknown): boolean {
+  const decoded = decodePrecompileError(raw);
+  if (decoded) return decoded.name === "PerpsInvalidTriggerPrice";
+  let node = raw;
+  for (let depth = 0; node && depth < MAX_CAUSE_DEPTH; depth++) {
+    if (/\bPerpsInvalidTriggerPrice\b/.test(asString(node))) return true;
+    node = (node as { cause?: unknown }).cause;
+  }
+  return false;
 }

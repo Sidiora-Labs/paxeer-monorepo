@@ -1,3 +1,4 @@
+import { PanelBoundary } from "./PanelBoundary";
 import React, { FC } from "react";
 import { Grid, useScreen } from "@paxeer-network/ui";
 import { MobileOverview } from "./mobile";
@@ -26,19 +27,27 @@ export const OverviewPage: FC<OverviewPageProps> = (props) => {
       ) : (
         <Grid cols={2} gap={6}>
           <React.Suspense fallback={null}>
-            <AssetWidget />
+            <PanelBoundary>
+              <AssetWidget />
+            </PanelBoundary>
           </React.Suspense>
           <React.Suspense fallback={null}>
-            <AssetsChartWidget />
+            <PanelBoundary>
+              <AssetsChartWidget />
+            </PanelBoundary>
           </React.Suspense>
           <Grid.span colSpan={2}>
             <React.Suspense fallback={null}>
-              <PerformanceWidget />
+              <PanelBoundary>
+                <PerformanceWidget />
+              </PanelBoundary>
             </React.Suspense>
           </Grid.span>
           <Grid.span colSpan={2}>
             <React.Suspense fallback={null}>
-              <HistoryDataGroupWidget />
+              <PanelBoundary>
+                <HistoryDataGroupWidget />
+              </PanelBoundary>
             </React.Suspense>
           </Grid.span>
         </Grid>

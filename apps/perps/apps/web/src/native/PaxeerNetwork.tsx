@@ -377,7 +377,7 @@ function NativePages() {
     if (path.endsWith("/setting")) page = <SettingModule.SettingPage />;
     content = (
       <PortfolioLayoutWidget {...scaffold} leftSideProps={{ current: path }}>
-        {page}
+        <OverviewModule.PanelBoundary key={path}>{page}</OverviewModule.PanelBoundary>
       </PortfolioLayoutWidget>
     );
   } else

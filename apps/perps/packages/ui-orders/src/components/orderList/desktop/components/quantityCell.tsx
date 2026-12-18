@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMaxQty, utils } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -204,7 +205,7 @@ export const QuantityCell = (props: {
           setQuantity(value.toString());
         },
         (err: any) => {
-          toast.error(err.message);
+          toast.error(errorMessageForDisplay(err));
           setQuantity(order.quantity?.toString() ?? "");
           cancelPopover();
         },

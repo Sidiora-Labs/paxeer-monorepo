@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useEffect, useMemo, useState } from "react";
 import {
   formatReferralCodeInput,
@@ -84,7 +85,7 @@ export const EditCodeModal = modal.create<{
                 onOpenChange(false);
                 return;
               }
-              toast.error(res.message);
+              toast.error(errorMessageForDisplay(res));
             } catch (e) {
               console.error("edit referral code error", e);
             }

@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import type { WalletState } from "@paxeer-network/hooks";
 import type { WalletConnectType } from "./types";
 
@@ -97,19 +98,5 @@ export const getWalletConnectErrorMessage = (
   error: unknown,
   fallback: string,
 ) => {
-  if (error && typeof error === "object") {
-    const value = error as { message?: unknown; shortMessage?: unknown };
-    if (typeof value.shortMessage === "string" && value.shortMessage) {
-      return value.shortMessage;
-    }
-    if (typeof value.message === "string" && value.message) {
-      return value.message;
-    }
-  }
-
-  if (typeof error === "string" && error) {
-    return error;
-  }
-
-  return fallback;
+  return error ? errorMessageForDisplay(error) : fallback;
 };

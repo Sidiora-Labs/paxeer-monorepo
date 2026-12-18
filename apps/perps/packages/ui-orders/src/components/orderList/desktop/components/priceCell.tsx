@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useMemo, useState } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { API } from "@paxeer-network/types";
@@ -139,7 +140,7 @@ export const PriceCell = (props: {
         setValue(value);
       })
       .catch((err: any) => {
-        toast.error(err.message);
+        toast.error(errorMessageForDisplay(err));
         cancelPopover();
       })
       .finally(() => setSubmitting(false));

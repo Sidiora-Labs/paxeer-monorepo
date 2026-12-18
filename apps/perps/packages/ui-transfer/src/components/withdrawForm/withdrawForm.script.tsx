@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { tokenDisplayName } from "@paxeer-network/utils";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PublicKey } from "@solana/web3.js";
@@ -346,7 +347,7 @@ export const useWithdrawFormScript = (options: WithdrawFormScriptOptions) => {
           }
         })
         .catch((error) => {
-          toast.error(`${t("connector.switchChain.failed")}: ${error.message}`);
+          toast.error(`${t("connector.switchChain.failed")}: ${errorMessageForDisplay(error)}`);
         });
     },
     [currentChain, switchChain, findByChainId, t],
@@ -410,7 +411,7 @@ export const useWithdrawFormScript = (options: WithdrawFormScriptOptions) => {
           return;
         }
 
-        toast.error(e.message);
+        toast.error(errorMessageForDisplay(e));
       })
       .finally(() => {
         setLoading(false);

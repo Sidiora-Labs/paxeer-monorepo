@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   getNativeSnapshot,
@@ -21,7 +22,6 @@ import {
   nativeFormLeverage,
   toNativeSymbol,
 } from "@paxeer-network/paxeer-backend/nativeMetadata";
-import { classifyError } from "@paxeer-network/paxeer-backend/core/errors/classify";
 export function useNativeOrderEntry(
   order: any,
   selectedLeverage: number | undefined,
@@ -70,14 +70,7 @@ export function useNativeOrderEntry(
         })
         .catch((reason) => {
           if (!cancelled) {
-            const classified = classifyError(reason);
-            setError(
-              classified.code !== "UNKNOWN"
-                ? classified.message
-                : reason instanceof Error
-                  ? reason.message
-                  : "Quote unavailable.",
-            );
+            setError(errorMessageForDisplay(reason));
           }
         });
     }, 300);

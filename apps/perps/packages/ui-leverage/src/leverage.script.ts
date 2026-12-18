@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useMemo, useState } from "react";
 import { useLeverage } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -56,7 +57,7 @@ export const useLeverageScript = (options?: UseLeverageScriptOptions) => {
           toast.success(t("leverage.updated"));
         },
         (err: Error) => {
-          toast.error(err.message);
+          toast.error(errorMessageForDisplay(err));
         },
       );
     } catch (err) {

@@ -1,3 +1,4 @@
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useState } from "react";
 import { useOrderStream } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -74,7 +75,7 @@ export const useDataListScript = (props: {
           // @ts-ignore
           if (error?.message !== undefined) {
             // @ts-ignore
-            toast.error(error.message);
+            toast.error(errorMessageForDisplay(error));
           }
           return Promise.resolve(false);
         } finally {
