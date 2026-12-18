@@ -1965,8 +1965,7 @@
     "sequences": [],
     "functions": [
       "pg_catalog.convert_from",
-      "pg_catalog.left",
-      "pg_catalog.length"
+      "pg_catalog.starts_with"
     ],
     "columns": [
       "e.leg_identity",
@@ -1981,7 +1980,7 @@
       "i.partition",
       "i.payload"
     ],
-    "sha256": "ce7002c54d40fc06ca44836e438a413a81245387ade432ee5fb983752d172d2d"
+    "sha256": "9170f49ab92ef4825d434e9ae9829b44755f97217596250187ab213f334e50cb"
   },
   {
     "id": "internal/production/l16/live_transfers.go:Service.liveRebuildTx:1",

@@ -836,7 +836,7 @@ func (c *AccountingConsumer) commitPortfolioHistoryTx(ctx context.Context, tx pg
 		return err
 	}
 	prefix := "125:" + wallet + ":"
-	rows, err := tx.Query(ctx, `SELECT i.identity,i.payload,f.payload,f.source_fact_digest FROM inventory_l16_inbox i JOIN inventory_l16_effects e ON e.projection_generation=$1 AND e.partition=i.partition AND e.leg_identity=i.identity JOIN indexer.indexer_accounting_fills_v1 f ON f.source_fill_id=convert_from(e.position,'UTF8')::jsonb->>'sourceEventId' WHERE i.consumer_version=$2 AND left(i.partition,length($3))=$3 ORDER BY (i.payload->>'Height')::numeric,(i.payload->>'TransactionIndex')::bigint,(i.payload->'Identity'->>'Log')::bigint`, c.generation, version, prefix)
+	rows, err := tx.Query(ctx, `SELECT i.identity,i.payload,f.payload,f.source_fact_digest FROM inventory_l16_inbox i JOIN inventory_l16_effects e ON e.projection_generation=$1 AND e.partition=i.partition AND e.leg_identity=i.identity JOIN indexer.indexer_accounting_fills_v1 f ON f.source_fill_id=convert_from(e.position,'UTF8')::jsonb->>'sourceEventId' WHERE i.consumer_version=$2 AND i.partition ^@ $3 ORDER BY (i.payload->>'Height')::numeric,(i.payload->>'TransactionIndex')::bigint,(i.payload->'Identity'->>'Log')::bigint`, c.generation, version, prefix)
 	if err != nil {
 		return err
 	}
