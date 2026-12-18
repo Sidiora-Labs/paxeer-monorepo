@@ -165,6 +165,10 @@ func (b *BaselineAhead) candidates(ctx context.Context) ([]baselineCandidate, er
 // baselineCandidatesQuery reads only the reviewed pnl_runtime grants: the
 // indexer lease, watermark, canonical creation, raw log, accounting fill,
 // accounting publication and token transfer views, and pnl's own tables.
+// The two index ranges exclude rows that themselves prove the current
+// binding. Keep the final anti-lookup for older rows, other candidate
+// sources and noncanonical partitions. OFFSET 0 keeps the probes local
+// to a token or partition even with a generic prepared plan.
 // Pending fills are found through the raw log canonical-order index (height)
 // joined to the fills' unique (chain_id, transaction_hash, log_index) key.
 func baselineCandidatesQuery(a *BaselineAuthority) string {
@@ -194,13 +198,23 @@ func baselineCandidatesQuery(a *BaselineAuthority) string {
   FROM ` + a.table("delivery_partition_offsets") + ` o WHERE o.consumer_id=$2 AND o.projection_generation=$3 AND o.partition_kind='inventory' AND o.partition_key ~ '^125:0x[0-9a-f]{40}:0x[0-9a-f]{40}$'
  UNION ALL SELECT r.wallet,r.token,` + strconv.Itoa(baselinePriorityOpenPartition) + `,r.height,r.height,true FROM recovery r
  UNION ALL SELECT r.creator,r.token,` + strconv.Itoa(baselinePriorityCreation) + `,NULL::bigint,r.height,false FROM recent r
- UNION ALL SELECT DISTINCT b.wallet,b.token,` + strconv.Itoa(baselinePriorityCreation) + `,NULL::bigint,r.height,true FROM ` + a.table("inventory_l16_baselines") + ` b JOIN recent r ON r.token=b.token WHERE b.consumer_id=$2 AND b.projection_generation=$3 AND b.source_stream=$1
+ UNION ALL SELECT DISTINCT b.wallet,r.token,` + strconv.Itoa(baselinePriorityCreation) + `,NULL::bigint,r.height,true
+ FROM recent r CROSS JOIN lease l CROSS JOIN LATERAL (
+  SELECT wallet FROM ` + a.table("inventory_l16_baselines") + `
+  WHERE consumer_id=$2 AND projection_generation=$3 AND source_stream=$1 AND token=r.token
+   AND (CASE WHEN partition='125:'||wallet||':'||token THEN source_epoch ELSE 0 END,source_owner)<(l.fence_token,l.owner_instance)
+  UNION ALL
+  SELECT wallet FROM ` + a.table("inventory_l16_baselines") + `
+  WHERE consumer_id=$2 AND projection_generation=$3 AND source_stream=$1 AND token=r.token
+   AND (CASE WHEN partition='125:'||wallet||':'||token THEN source_epoch ELSE 0 END,source_owner)>(l.fence_token,l.owner_instance)
+  OFFSET 0
+ ) b
  UNION ALL SELECT o.wallet,r.token,` + strconv.Itoa(baselinePriorityEnrollee) + `,NULL::bigint,r.height,false FROM ` + a.table("inventory_l16_live_owners_v1") + ` o CROSS JOIN recent r WHERE o.cancelled_at IS NULL AND o.expires_at>clock_timestamp()
 )
 SELECT c.wallet,c.token,min(c.priority) FROM candidates c,lease
 WHERE c.wallet ~ '^0x[0-9a-f]{40}$' AND c.token ~ '^0x[0-9a-f]{40}$'
  AND NOT ('125:'||c.wallet||':'||c.token = ANY($5::text[]))
- AND NOT EXISTS(SELECT 1 FROM ` + a.table("inventory_l16_baselines") + ` x WHERE x.consumer_id=$2 AND x.projection_generation=$3 AND x.partition='125:'||c.wallet||':'||c.token AND x.source_stream=$1 AND x.source_owner=lease.owner_instance AND x.source_epoch=lease.fence_token)
+ AND NOT EXISTS(SELECT 1 FROM ` + a.table("inventory_l16_baselines") + ` x WHERE x.consumer_id=$2 AND x.projection_generation=$3 AND x.partition='125:'||c.wallet||':'||c.token AND x.source_stream=$1 AND x.source_owner=lease.owner_instance AND x.source_epoch=lease.fence_token OFFSET 0)
  AND (c.exempt OR NOT EXISTS(SELECT 1 FROM indexer.indexer_token_transfers_v1 t WHERE t.chain_id=125 AND t.token=c.token AND (t.from_address=c.wallet OR t.to_address=c.wallet)))
 GROUP BY c.wallet,c.token
 ORDER BY min(c.priority),min(c.urgent) NULLS LAST,max(c.height) DESC,c.wallet,c.token

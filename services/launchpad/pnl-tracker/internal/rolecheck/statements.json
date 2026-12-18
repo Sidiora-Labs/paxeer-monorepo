@@ -1464,10 +1464,6 @@
       "pg_catalog.split_part"
     ],
     "columns": [
-      "b.consumer_id",
-      "b.projection_generation",
-      "b.source_stream",
-      "b.token",
       "b.wallet",
       "c.creator",
       "c.exempt",
@@ -1477,6 +1473,7 @@
       "c.urgent",
       "c.wallet",
       "chain_id",
+      "consumer_id",
       "exempt",
       "expires_at",
       "f.chain_id",
@@ -1488,6 +1485,8 @@
       "h",
       "head.h",
       "height",
+      "l.fence_token",
+      "l.owner_instance",
       "lease.fence_token",
       "lease.owner_instance",
       "o.cancelled_at",
@@ -1502,7 +1501,9 @@
       "p.payload",
       "p.token",
       "p.wallet",
+      "partition",
       "priority",
+      "projection_generation",
       "r.chain_id",
       "r.creator",
       "r.height",
@@ -1510,6 +1511,9 @@
       "r.token",
       "r.transaction_hash",
       "raw_complete_height",
+      "source_epoch",
+      "source_owner",
+      "source_stream",
       "stream_id",
       "t.chain_id",
       "t.from_address",
@@ -1526,7 +1530,7 @@
       "x.source_owner",
       "x.source_stream"
     ],
-    "sha256": "e9a0651e2499f33a52b03f6bdbc0e1fe6a6746b579f8f8df02dddbbd1517c253"
+    "sha256": "1df6ad639d94ab2d4e12e05a8e73169ecb2eaad414ddc64605f266cac0e4d000"
   },
   {
     "id": "internal/production/l16/consumer.go:ReadSourceFillTx:1",
