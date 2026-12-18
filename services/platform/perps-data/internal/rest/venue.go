@@ -228,16 +228,8 @@ const venueTickersSQL = `SELECT m.symbol, m.market_id::text, mp.block_time,
     (s.high_24h / $1::numeric)::text, (s.low_24h / $1::numeric)::text,
     COALESCE(amount.contracts, 0)::text, (COALESCE(s.volume_24h, 0) / $1::numeric)::text
 FROM perps.markets m
-LEFT JOIN LATERAL (SELECT mark_price, block_time FROM perps.mark_prices WHERE market_id = m.market_id
-    ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) mp ON true
-LEFT JOIN LATERAL (SELECT index_price FROM (
-    (SELECT block, tx_index, log_index, sub, index_price FROM perps.mark_prices
-        WHERE market_id = m.market_id ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1)
-    UNION ALL
-    (SELECT block, tx_index, log_index, sub, index_price FROM perps.index_prices
-        WHERE market_id = m.market_id AND kind = 'aggregate' AND index_price IS NOT NULL
-        ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1)
-) latest_index ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) ip ON true
+LEFT JOIN LATERAL (` + records.LatestMarketMarkSQL + `) mp ON true
+LEFT JOIN LATERAL (` + records.LatestMarketIndexSQL + `) ip ON true
 LEFT JOIN LATERAL (SELECT funding_rate, ` + lastFundingRateHourlySQL + ` AS hourly FROM perps.funding_settlements WHERE market_id = m.market_id
     ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true
 LEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = m.market_id
