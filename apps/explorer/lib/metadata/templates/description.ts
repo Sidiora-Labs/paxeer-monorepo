@@ -59,7 +59,7 @@ const TEMPLATE_MAP: Record<Route['pathname'], string> = {
   '/blobs/[hash]': DEFAULT_TEMPLATE,
   '/ops': DEFAULT_TEMPLATE,
   '/op/[hash]': DEFAULT_TEMPLATE,
-  '/404': DEFAULT_TEMPLATE,
+  '/404': 'Check the link or search for a block, transaction or address.',
   '/name-services': DEFAULT_TEMPLATE,
   '/name-services/domains/[name]': DEFAULT_TEMPLATE,
   '/name-services/clusters/[name]': DEFAULT_TEMPLATE,

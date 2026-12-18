@@ -16,3 +16,10 @@ test('resolves network details in shared page descriptions', () => {
 test('an empty search has a complete page title', () => {
   expect(generate({ pathname: '/search-results' }).title).toBe('Paxeer X Network search results');
 });
+
+test('the static missing page needs no runtime network settings', () => {
+  const page = generate({ pathname: '/404' });
+  expect(page.title).toBe('Page not found | Paxscan');
+  expect(page.opengraph.title).toBe(page.title);
+  expect(page.description).toContain('Check the link');
+});
