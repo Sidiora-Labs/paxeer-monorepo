@@ -90,12 +90,18 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   const documents = new Map<string, unknown>();
   let staging: HTMLDivElement | undefined;
   let placement: MutationObserver | undefined;
+  // On a phone document navigation the frame can execute from cache while
+  // React is still revealing the streamed header. Give the seed a paint first.
+  let entryReady = false;
+  const deferFrame = document.currentScript?.previousElementSibling === host &&
+    window.matchMedia('(max-width: 767px)').matches;
   const opening: ChartOpening = {
     interval,
     receive(seed) {
       if (cancelled || feed || opening.seed) return;
       opening.seed = seed;
       previewPrice(seed);
+      if (deferFrame && entryReady) afterPaint();
       for (const [path, body] of seed.documents) documents.set(path, body);
       if (cap || seed.interval !== interval || !seed.config || !seed.info || !seed.bars?.length) {
         openingHistory = false;
@@ -266,9 +272,18 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
       restore();
     }
   }
+  function afterPaint() {
+    requestAnimationFrame(() => requestAnimationFrame(mount));
+  }
+  function loaded() {
+    entryReady = true;
+    if (!deferFrame) mount();
+    else if (opening.seed) afterPaint();
+    // With no seed, hydration constructs the ordinary widget.
+  }
   if (document.querySelector?.('dialog[aria-labelledby="platform-rules-title"][open]')) return;
-  if (window.TradingView) mount();
-  else void load(options.entry).then(mount, () => {
+  if (window.TradingView) loaded();
+  else void load(options.entry).then(loaded, () => {
     // Hydration owns retries and the accessible error state.
   });
 }
