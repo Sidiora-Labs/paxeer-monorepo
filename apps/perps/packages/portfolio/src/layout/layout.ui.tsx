@@ -39,7 +39,7 @@ export const PortfolioLayout: FC<PropsWithChildren<PortfolioLayoutProps>> = (
           </h1>
         </div>
         {props.hideSideBar ? null : (
-          <LeftSidebar
+          <PortfolioTabs
             current={props.routerAdapter?.currentPath}
             routerAdapter={props.routerAdapter}
             items={props.items}
@@ -60,11 +60,14 @@ type LeftSidebarProps = SideBarProps & {
 };
 
 /** The portfolio sub-pages as an underline tab strip that scrolls sideways; same items, order and routing. */
-const LeftSidebar: FC<LeftSidebarProps> = (props) => {
+export const PortfolioTabs: FC<LeftSidebarProps> = (props) => {
   const { t } = useTranslation();
   const items = (props.items ?? []).filter((item) => !item?.hide);
   return (
-    <nav aria-label={t("common.portfolio")} className="oui-portfolio-subnav oui-mt-4">
+    <nav
+      aria-label={t("common.portfolio")}
+      className="oui-portfolio-subnav max-xl:oui-px-4 xl:oui-mt-4"
+    >
       <TabsBase
         value={props.current ?? ""}
         activationMode="manual"
@@ -78,7 +81,11 @@ const LeftSidebar: FC<LeftSidebarProps> = (props) => {
           });
         }}
       >
-        <TabsList variant="text" size="md" className="oui-w-full oui-flex-nowrap">
+        <TabsList
+          variant="text"
+          size="md"
+          className="oui-w-full oui-flex-nowrap max-xl:oui-overflow-x-auto"
+        >
           {items.map((item) => (
             <TabsTrigger
               key={item.href ?? item.name}

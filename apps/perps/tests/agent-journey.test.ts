@@ -39,7 +39,12 @@ const kitRequire = createRequire(
 );
 const { ed25519 } = kitRequire(
   "@noble/curves/ed25519.js",
-) as typeof import("@noble/curves/ed25519.js");
+) as {
+  ed25519: {
+    getPublicKey(secretKey: Uint8Array): Uint8Array;
+    sign(message: Uint8Array, secretKey: Uint8Array): Uint8Array;
+  };
+};
 const {
   AgentGatewayClient,
   PerpsDataClient,

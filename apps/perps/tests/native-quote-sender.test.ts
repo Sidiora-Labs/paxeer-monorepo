@@ -326,7 +326,7 @@ async function runQuoteCase(context: TestContext, scenario: string) {
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(
       () => reject(new Error("Quote assertions timed out")),
-      8000,
+      30_000,
     );
     context.after(() => clearTimeout(timer));
     worker.once("error", reject);

@@ -44,6 +44,7 @@ export const useFundingHistoryColumns = () => {
         dataIndex: "funding_rate",
         width: 80,
         render: (value: any, record) => {
+          if (record.funding_rate == null || record.annual_rate == null) return "-- / --";
           return (
             <Flex gap={1}>
               {/* <span>{`${record.funding_rate * 100}%`}</span> */}
@@ -90,7 +91,7 @@ export const useFundingHistoryColumns = () => {
           ignoreDP: true,
         },
       },
-    ] as Column<API.FundingFeeRow & { annual_rate: number }>[];
+    ] as Column<API.FundingFeeRow & { annual_rate: number | undefined }>[];
   }, [t]);
 
   return columns;

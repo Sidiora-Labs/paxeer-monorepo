@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import {
   useFundingDetails,
+  useFundingRate,
   useFundingRateBySymbol,
   usePositionStream,
 } from "@paxeer-network/hooks";
@@ -21,6 +22,7 @@ interface FundingRateOptions {
 
 export const useFundingRateModalScript = (options: FundingRateOptions) => {
   const { data, isLoading } = useFundingDetails(options.symbol);
+  const { est_funding_rate: displayedRate } = useFundingRate(options.symbol);
   const {
     last_funding_rate,
     est_funding_rate,
@@ -115,6 +117,7 @@ export const useFundingRateModalScript = (options: FundingRateOptions) => {
   }, [est_funding_rate, settlementIntervalHours]);
 
   return {
+    displayedRate,
     fundingPeriod,
     capFunding,
     floorFunding,

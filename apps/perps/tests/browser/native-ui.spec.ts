@@ -284,7 +284,7 @@ test("native market search selects the paxeer-network symbol", async ({
   page,
 }) => {
   await openTrade(page);
-  await page.getByPlaceholder("Search market", { exact: true }).fill("XAU");
+  await page.getByPlaceholder("Search market", { exact: true }).fill(" xau ");
   await page.getByText("XAU", { exact: true }).first().click();
   await expect(page).toHaveURL(/symbol=PERP_XAU_USDC/);
 });

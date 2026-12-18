@@ -366,7 +366,7 @@ function NativePages() {
       </Scaffold>
     );
   else if (portfolio) {
-    let page = <OverviewModule.OverviewPage />;
+    let page = <OverviewModule.OverviewPage hideAffiliateCard hideTraderCard />;
     if (path.endsWith("/positions")) page = <PositionsModule.PositionsPage />;
     if (path.endsWith("/orders")) page = <OrdersModule.OrdersPage />;
     if (path.endsWith("/assets")) page = <AssetsModule.AssetsPage />;

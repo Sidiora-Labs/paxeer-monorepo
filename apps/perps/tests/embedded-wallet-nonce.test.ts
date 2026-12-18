@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
-import type { Session } from "@supabase/supabase-js";
+import type { Session } from "../packages/paxeer-backend/node_modules/@supabase/supabase-js";
 import { zeroAddress } from "viem";
 import {
   createPaxeerEIP1193Provider,

@@ -130,6 +130,7 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
     assert.equal(url.pathname, "/api/price-feed/eth/history");
     let bars: Bar[];
     if (seedHistory) {
+      assert.equal(url.searchParams.get("countback"), "10000");
       seedHistory = false;
       bars = [historyBar];
     } else {
@@ -152,6 +153,12 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
   const symbol = await new Promise<LibrarySymbolInfo>((resolve, reject) =>
     feed.resolveSymbol("ETH", resolve, reject),
   );
+  assert.ok(symbol.supported_resolutions?.includes("720" as ResolutionString));
+  assert.ok(symbol.supported_resolutions?.includes("1M" as ResolutionString));
+  assert.ok(symbol.intraday_multipliers?.includes("240"));
+  assert.ok(!symbol.intraday_multipliers?.includes("720"));
+  assert.equal(symbol.has_weekly_and_monthly, false);
+  assert.deepEqual(symbol.daily_multipliers, ["1"]);
   const historical = await new Promise<Bar[]>((resolve, reject) =>
     feed.getBars(
       { ...symbol, ticker: "PERP_ETH_USDC" },
@@ -159,7 +166,7 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
       {
         from: start / 1000 - 300,
         to: start / 1000,
-        countBack: 1,
+        countBack: 10_200,
         firstDataRequest: true,
       },
       resolve,
@@ -221,6 +228,30 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
   await advance(10_000);
   assert.equal(requests.length, 4);
   assert.equal(ticks.length, 2);
+  // A long candle can open well before the last five minutes.
+  for (const [interval, seconds] of [
+    ["15", 900],
+    ["60", 3600],
+    ["240", 14400],
+    ["1D", 86400],
+  ] as const) {
+    liveBars.push([historyBar]);
+    feed.subscribeBars(
+      symbol,
+      interval as ResolutionString,
+      () => {},
+      "live",
+      () => {},
+    );
+    await advance(250);
+    feed.unsubscribeBars("live");
+    const request = requests.at(-1)!;
+    assert.equal(request.url.searchParams.get("resolution"), interval);
+    assert.equal(
+      Number(request.url.searchParams.get("from")),
+      Math.floor(request.time / 1000) - seconds,
+    );
+  }
   const pong = once(socket!, "pong");
   socket!.ping();
   await pong;

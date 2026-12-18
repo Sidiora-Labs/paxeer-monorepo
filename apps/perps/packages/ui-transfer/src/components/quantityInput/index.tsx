@@ -218,6 +218,7 @@ export const QuantityInput: FC<QuantityInputProps> = (props) => {
   return (
     <>
       <Input
+        inputMode="decimal"
         ref={inputRef}
         autoComplete="off"
         placeholder={_placeholder}

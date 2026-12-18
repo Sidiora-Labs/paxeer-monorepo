@@ -33,7 +33,7 @@ const TotalValue: FC<{
   visibleAvailable?: boolean;
 }> = (props) => {
   const {
-    totalValue = 0,
+    totalValue,
     visible = true,
     onToggleVisibility,
     visibleAvailable = true,
@@ -69,17 +69,17 @@ const TotalValue: FC<{
           </button>
         )}
 
-        <Text intensity={54}>≈</Text>
+        {totalValue != null && <Text intensity={54}>≈</Text>}
       </Flex>
       <Text.numeral
         intensity={98}
         weight={"semibold"}
         visible={props.visible}
-        unit="USDL"
+        unit={totalValue != null ? "USDL" : undefined}
         unitClassName="oui-text-base-contrast-20 oui-ms-1"
         as="div"
       >
-        {totalValue ?? "-"}
+        {totalValue ?? "--"}
       </Text.numeral>
     </Flex>
   );

@@ -69,7 +69,11 @@ export function AssetInfo(props: {
           }
         />
         <Text.numeral
-          unit={tokenDisplayName(props.quote)}
+          unit={
+            canTrade && displayEstLiqPrice != null
+              ? tokenDisplayName(props.quote)
+              : undefined
+          }
           size={"xs"}
           dp={props.dp}
           className={"oui-estLiqPrice-value oui-text-base-contrast-80"}

@@ -7,7 +7,7 @@ export const TradeData: FC<TradeDataState> = (props) => {
   const { t } = useTranslation();
 
   return (
-    <Flex direction={"row"} itemAlign={"center"} gapX={4}>
+    <Flex direction={"row"} itemAlign={"center"} gapX={3}>
       <Row
         title={t("common.markPrice")}
         value={props.ticker?.mark_price}
@@ -61,9 +61,9 @@ const Row = (props: {
       justify={"start"}
       gap={1}
       // One pair per 24 line; the strip holding the pairs (`:has(> pair)`)
-      // becomes a two-row grid flowing by column that scrolls sideways with
+      // becomes a two-row grid (three rows on narrow screens) flowing by column that scrolls sideways with
       // no scrollbar when the pairs outgrow the view.
-      className="oui-h-6 oui-shrink-0 oui-whitespace-nowrap oui-text-2xs [:has(>&)]:oui-grid [:has(>&)]:oui-grid-flow-col [:has(>&)]:oui-grid-rows-2 [:has(>&)]:oui-auto-cols-max [:has(>&)]:oui-overflow-x-auto [:has(>&)]:oui-overflow-y-hidden [:has(>&)]:oui-hide-scrollbar [:has(>&)]:[scrollbar-width:none]"
+      className="oui-h-6 oui-shrink-0 oui-whitespace-nowrap oui-text-2xs [:has(>&)]:oui-grid [:has(>&)]:oui-grid-flow-col [:has(>&)]:oui-grid-rows-2 max-[460px]:[:has(>&)]:oui-grid-rows-3 [:has(>&)]:oui-auto-cols-max [:has(>&)]:oui-overflow-x-auto [:has(>&)]:oui-overflow-y-hidden [:has(>&)]:oui-hide-scrollbar [:has(>&)]:[scrollbar-width:none]"
     >
       <Text size="2xs" weight="semibold" intensity={54}>{title}</Text>
       <Flex gap={1}>
@@ -76,7 +76,7 @@ const Row = (props: {
         >
           {value}
         </Text.numeral>
-        {showUSDC && <Text size="2xs" weight="semibold" intensity={54}>USDL</Text>}
+        {showUSDC && value != null && <Text size="2xs" weight="semibold" intensity={54}>USDL</Text>}
       </Flex>
     </Flex>
   );

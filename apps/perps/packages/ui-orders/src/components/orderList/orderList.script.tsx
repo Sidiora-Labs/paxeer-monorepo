@@ -123,6 +123,7 @@ export const useOrderListScript = (props: useOrderListScriptOptions) => {
     data,
     {
       isLoading,
+      readError,
       loadMore,
       cancelOrder,
       updateOrder,
@@ -222,6 +223,8 @@ export const useOrderListScript = (props: useOrderListScriptOptions) => {
     type,
     dataSource,
     isLoading,
+    readError,
+    refresh,
     loadMore,
     cancelOrder,
     updateOrder,

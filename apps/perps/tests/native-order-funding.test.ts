@@ -606,6 +606,42 @@ async function exerciseNativeOrderFunding() {
     renderer = create(React.createElement(Probe));
   });
   assert.equal(latest!.freeCollateral, 1000);
+  const { nativeRequest } =
+    await import("../packages/paxeer-backend/src/nativeClient");
+  const batchOrder = { ...formOrder, leverage: 3 };
+  await assert.rejects(
+    nativeRequest("/v1/batch-order", {
+      method: "POST",
+      body: JSON.stringify({
+        orders: [
+          batchOrder,
+          { ...batchOrder, order_quantity: "0" },
+          batchOrder,
+        ],
+      }),
+    }),
+    (error: any) => {
+      assert.equal(calls.length, 1);
+      assert.match(error.message, /Placed #1.*#2 failed.*#3 not attempted/);
+      assert.ok(error.placed[0].data.transaction_hash);
+      assert.equal(error.failedIndex, 1);
+      return true;
+    },
+  );
+  calls.length = 0;
+  for (const order_type of ["LIMIT", "STOP_LIMIT"]) {
+    await balances("1000", "0");
+    Object.assign(formOrder, { order_type, trigger_price: "3100" });
+    await act(async () => {
+      renderer!.update(React.createElement(Probe));
+    });
+    await act(async () => {
+      await Promise.all([latest!.submit(), latest!.submit()]);
+    });
+    assert.equal(calls.length, 1, order_type);
+    assert.equal(latest!.isMutating, false);
+  }
+  calls.length = 0;
   assert.ok(latest!.maxQty > 0 && latest!.maxQty <= 1);
   await act(async () => {
     updateNativeSnapshot({
@@ -622,6 +658,10 @@ async function exerciseNativeOrderFunding() {
     updateNativeSnapshot({ freeCollateral: 0, walletBalances: { USDC: "0" } });
   });
   assert.equal(latest!.maxQty, 0);
+  await act(async () => {
+    await assert.rejects(latest!.submit(), NativeInsufficientBalanceError);
+  });
+  assert.equal(latest!.isMutating, false);
   await assert.rejects(
     latest!.helper.validate(),
     NativeInsufficientBalanceError,

@@ -253,5 +253,13 @@ export function NativeRuntime() {
       stop();
     };
   }, [wallet.address]);
-  return null;
+  return portfolio.positionsStale ? (
+    <div
+      role="status"
+      className="oui-fixed oui-inset-x-0 oui-bottom-20 md:oui-bottom-auto md:oui-top-14 oui-z-50 oui-mx-auto oui-w-fit oui-rounded oui-bg-base-7 oui-px-3 oui-py-2 oui-text-xs oui-text-warning oui-pointer-events-none"
+    >
+      Positions could not refresh. Portfolio figures may be out of date.
+      Retrying…
+    </div>
+  ) : null;
 }

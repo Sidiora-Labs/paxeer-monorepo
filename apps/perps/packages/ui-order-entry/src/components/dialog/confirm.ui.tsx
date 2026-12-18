@@ -446,6 +446,11 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
 
       {tpslTriggerPrice}
 
+      {order_type === OrderType.MARKET && !order.reduce_only && (
+        <Text size="xs" color="warning">
+          {t("orderEntry.nativeFunding.walletSlippage")}
+        </Text>
+      )}
       {orderConfirmCheckbox}
 
       {buttons}

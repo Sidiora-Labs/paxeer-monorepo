@@ -31,7 +31,7 @@ type FeeTierTableProps = {
   pageSize?: number;
   dataCount?: number;
   tier?: number | null;
-  vol?: number | null;
+  vol?: number | string | null;
   onRow?: (
     record: any,
     index: number,
@@ -60,12 +60,13 @@ export const FeeTierTable: React.FC<FeeTierTableProps> = (props) => {
         typeof onRow === "function"
           ? onRow(record, index)
           : { normal: undefined, active: undefined };
-      const active = tier !== undefined && tier !== null && tier === index + 1;
+      const active =
+        tier !== undefined && tier !== null && tier === record.tier;
       if (active) {
         return {
           "data-state": "active",
           className: cn(
-            "oui-pointer-events-none !oui-h-control-xl xl:!oui-h-row-table oui-text-base-contrast-80 oui-gradient-brand",
+            "oui-pointer-events-none !oui-h-control-xl xl:!oui-h-row-table oui-text-base-contrast oui-bg-base-6",
           ),
           ...config.active,
         };
@@ -90,7 +91,8 @@ export const FeeTierTable: React.FC<FeeTierTableProps> = (props) => {
         typeof onCell === "function"
           ? onCell(column, record, index)
           : { normal: undefined, active: undefined };
-      const active = tier !== undefined && tier !== null && tier === index + 1;
+      const active =
+        tier !== undefined && tier !== null && tier === record.tier;
       const isFirstColumn = column.getIsFirstColumn();
       const isLastColumn = column.getIsLastColumn();
       if (active) {
@@ -134,29 +136,12 @@ export const FeeTierTable: React.FC<FeeTierTableProps> = (props) => {
 const CardTitle: React.FC = () => {
   const { t } = useTranslation();
   const { isMobile } = useScreen();
-  if (isMobile) {
-    return (
-      <Flex itemAlign={"center"} justify={"center"} gap={2}>
-        <Text size="xs" intensity={54}>
-          {t("portfolio.feeTier.updatedDailyBy")}
-        </Text>
-        <Text size="xs" intensity={80}>
-          ~2:15 UTC
-        </Text>
-      </Flex>
-    );
-  }
   return (
-    <Flex itemAlign={"center"} justify={"between"}>
-      <Text size={"lg"}>{t("portfolio.feeTier")}</Text>
-      <Flex itemAlign={"center"} justify={"center"} gap={1}>
-        <Text size="xs" intensity={54}>
-          {t("portfolio.feeTier.updatedDailyBy")}
-        </Text>
-        <Text size="xs" intensity={80}>
-          ~2:15 UTC
-        </Text>
-      </Flex>
+    <Flex itemAlign="center" justify="between">
+      {!isMobile && <Text size="lg">{t("portfolio.feeTier")}</Text>}
+      <Text size="xs" intensity={54}>
+        {t("portfolio.feeTier.defaults")}
+      </Text>
     </Flex>
   );
 };
@@ -171,12 +156,16 @@ export const FeeTier: React.FC<FeeTierProps> = (props) => {
       id="oui-portfolio-fee-tier"
       className="oui-w-full"
       classNames={{
-        root: isMobile ? "oui-bg-transparent oui-border-0 oui-px-4 oui-py-2" : "oui-bg-base-9",
+        root: isMobile
+          ? "oui-bg-transparent oui-border-0 oui-px-4 oui-py-2"
+          : "oui-bg-base-9",
       }}
     >
       {!isMobile && <Divider />}
       <React.Suspense fallback={null}>
         <FeeTierHeader
+          maker={props.maker}
+          taker={props.taker}
           vol={vol}
           tier={tier}
           headerDataAdapter={headerDataAdapter}

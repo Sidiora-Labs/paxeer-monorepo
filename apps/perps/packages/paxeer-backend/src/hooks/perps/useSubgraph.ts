@@ -446,8 +446,8 @@ export const LATEST_PRICES_QUERY = /* GraphQL */ `
 `;
 
 export const VAULT_EVENTS_QUERY = /* GraphQL */ `
-  query GetVaultEvents($userAddress: String!, $limit: Int, $offset: Int) {
-    vaultEvents(userAddress: $userAddress, limit: $limit, offset: $offset) {
+  query GetVaultEvents($userAddress: String!, $eventType: String, $limit: Int, $offset: Int) {
+    vaultEvents(userAddress: $userAddress, eventType: $eventType, limit: $limit, offset: $offset) {
       id
       eventType
       tokenAddress

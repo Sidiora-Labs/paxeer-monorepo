@@ -105,7 +105,7 @@ export function nativeMarketRows() {
       "24h_low": row?.low_24h ?? undefined,
       "24h_volumn": row?.amount_24h ?? undefined,
       "24h_volume": row?.amount_24h ?? undefined,
-      "24h_amount": row?.volume_24h ?? undefined,
+      "24h_amount": row?.volume_24h > 0 ? row.volume_24h : null,
       open_interest:
         row?.open_interest != null && row?.index_price > 0
           ? row.open_interest / row.index_price

@@ -176,6 +176,7 @@ export const BaseInput = forwardRef<HTMLInputElement, BaseInputProps>(
     return (
       <input
         type="text"
+        inputMode={inputMode === "amount" ? "decimal" : inputMode}
         {...inputProps}
         ref={innerInputRef}
         onBlur={onInputBlur}

@@ -154,7 +154,7 @@ export function NativeWalletDialog() {
         </Button>
       )}
       <Text size="xs" intensity={54}>
-        Connect your wallet to use paxeer-network on Paxeer.
+        Connect your wallet to trade on Paxeer Xtrades.
       </Text>
     </Flex>
   );

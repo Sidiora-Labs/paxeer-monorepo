@@ -140,7 +140,7 @@ export const DepositForm: FC<DepositFormScriptReturn> = (props) => {
         variant="contained"
         classNames={{
           tabsList: "oui-w-full [&>*]:oui-flex-1 [&>*]:oui-min-w-0",
-          trigger: "[&>span]:oui-min-w-0 [&>span]:oui-truncate",
+          trigger: "!oui-h-auto oui-self-stretch oui-min-h-11 oui-py-1 [&>span]:oui-min-w-0 [&>span]:oui-whitespace-normal [&>span]:oui-break-words [&>span]:oui-leading-tight",
         }}
       >
         <TabPanel

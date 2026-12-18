@@ -1,6 +1,7 @@
 import { FC } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { OrderType } from "@paxeer-network/types";
+import { tokenDisplayName } from "@paxeer-network/utils";
 import { cn, inputFormatter } from "@paxeer-network/ui";
 import { OrderEntryScriptReturn } from "../../../orderEntry.script";
 import { InputType } from "../../../types";
@@ -47,7 +48,7 @@ export const PriceInput: FC<PriceInputProps> = (props) => {
         fillMiddleValue={props.fillMiddleValue}
       />
     ) : (
-      quote
+      tokenDisplayName(quote)
     );
 
   return (

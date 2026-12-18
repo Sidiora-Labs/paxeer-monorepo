@@ -141,10 +141,14 @@ export const MobileLayout: React.FC<TradingState> = (props) => {
                 />
               )}
             </button>
-            <MaybeEqual />
+            {props.canTrade && props.total != null && <MaybeEqual />}
           </Flex>
           <Text.numeral
-            suffix={<Text intensity={20}>&nbsp;USDL</Text>}
+            suffix={
+              props.canTrade && props.total != null ? (
+                <Text intensity={20}>&nbsp;USDL</Text>
+              ) : undefined
+            }
             dp={2}
             visible={!props.hideAssets}
           >

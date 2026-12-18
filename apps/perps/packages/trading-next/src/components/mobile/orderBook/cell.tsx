@@ -48,7 +48,7 @@ export const OrderBookCell: FC<OrderBookCellProps> = (props) => {
     switch (coinUnit) {
       case "base":
         return (
-          <Text.numeral className="oui-text-base-contrast-80" dp={base_dp}>
+          <Text.numeral className="oui-text-base-contrast-80" padding={false} dp={base_dp}>
             {accumulated}
           </Text.numeral>
         );
@@ -60,7 +60,7 @@ export const OrderBookCell: FC<OrderBookCellProps> = (props) => {
         );
       default:
         return (
-          <Text.numeral className="oui-text-base-contrast-80" dp={base_dp}>
+          <Text.numeral className="oui-text-base-contrast-80" padding={false} dp={base_dp}>
             {Number.isNaN(quantity) ? "-" : quantity}
           </Text.numeral>
         );

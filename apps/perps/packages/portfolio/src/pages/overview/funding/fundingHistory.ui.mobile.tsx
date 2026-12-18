@@ -77,7 +77,7 @@ export const FundingHistoryMobile: FC<FundingHistoryProps> = (props) => {
               dp={6}
               className="oui-text-base-contrast-80 oui-text-xs"
             >
-              {item.funding_rate}
+              {item.funding_rate ?? "--"}
             </Text.numeral>
           </Flex>
           <Flex direction="column">
@@ -89,7 +89,7 @@ export const FundingHistoryMobile: FC<FundingHistoryProps> = (props) => {
               dp={6}
               className="oui-text-base-contrast-80 oui-text-xs"
             >
-              {item.annual_rate}
+              {item.annual_rate ?? "--"}
             </Text.numeral>
           </Flex>
           <Flex direction="column">
@@ -158,7 +158,7 @@ export const FundingHistoryMobile: FC<FundingHistoryProps> = (props) => {
         className="oui-px-4 oui-py-2 oui-sticky oui-top-11 oui-z-10 oui-bg-base-10"
       />
       <ListView
-        dataSource={dataSource}
+        dataSource={dataSource ?? (isLoading ? null : [])}
         renderItem={renderHistoryItem}
         contentClassName="!oui-space-y-2"
         loadMore={loadMore}

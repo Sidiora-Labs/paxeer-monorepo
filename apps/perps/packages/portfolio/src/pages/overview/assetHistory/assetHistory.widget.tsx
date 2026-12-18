@@ -1,3 +1,4 @@
+import { HistoryError } from "../historyError";
 import React from "react";
 import { AssetHistorySideEnum } from "@paxeer-network/types";
 import { useScreen } from "@paxeer-network/ui";
@@ -14,6 +15,9 @@ export const AssetHistoryWidget: React.FC<AssetHistoryWidgetProps> = (
 ) => {
   const state = useAssetHistoryScript({ side: props.side });
   const { isMobile } = useScreen();
+  if (state.failed) {
+    return <HistoryError retry={state.retry} busy={state.isValidating} />;
+  }
   if (isMobile) {
     return <AssetHistoryMobile {...state} />;
   }

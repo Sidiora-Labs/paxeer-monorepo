@@ -25,7 +25,7 @@ export const RegularFeesUI: React.FC<{ taker: string; maker: string }> = (
         <AuthGuard
           fallback={() => (
             <Text className="oui-truncate" size="xs">
-              {t("dmm.taker")}: --% / {t("dmm.maker")}: --%
+              --
             </Text>
           )}
         >

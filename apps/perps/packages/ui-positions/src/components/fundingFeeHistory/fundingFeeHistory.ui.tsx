@@ -285,9 +285,9 @@ const HistoryDataListView: FC<ListProps> = ({
       {
         title: <FundingFeeLabel label={t("funding.fundingRate")} size={12} />,
         dataIndex: "funding_rate",
-        formatter: (value: string) => new Decimal(value).mul(100).toString(),
+        formatter: (value: string) => value == null ? "--" : new Decimal(value).mul(100).toString(),
         render: (value: string) => {
-          return <span>{`${value}%`}</span>;
+          return <span>{value === "--" ? value : `${value}%`}</span>;
         },
       },
       {
@@ -392,7 +392,7 @@ const FundingFeeItem: FC<{
             suffix: "%",
           }}
         >
-          {new Decimal(item.funding_rate).mul(100).toNumber()}
+          {item.funding_rate == null ? "--" : new Decimal(item.funding_rate).mul(100).toNumber()}
         </Statistic>
         <Statistic
           label={

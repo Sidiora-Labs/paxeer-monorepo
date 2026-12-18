@@ -51,7 +51,7 @@ function parseToDecimal(num?: number | Decimal | string): Decimal | undefined {
     if (num instanceof Decimal) {
       return num;
     }
-    if (!num) {
+    if (num == null) {
       return undefined;
     }
     if (typeof num === "number") {

@@ -1,4 +1,6 @@
-import { FC, useEffect, useRef } from "react";
+import { FC, useEffect, useRef, useState } from "react";
+import { useTranslation } from "@paxeer-network/i18n";
+import { Button } from "@paxeer-network/ui";
 import jsQR from "jsqr";
 
 type ScannerProps = {
@@ -14,6 +16,9 @@ const RATIO = 2;
  * reference https://github.com/cozmo/jsQR/blob/master/docs/index.html
  */
 export const QRCodeScanner: FC<ScannerProps> = (props) => {
+  const { t } = useTranslation();
+  const [failed, setFailed] = useState(false);
+  const frame = useRef<number>();
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -66,60 +71,67 @@ export const QRCodeScanner: FC<ScannerProps> = (props) => {
       });
 
       if (res?.data) {
-        console.log("scan result", res.data);
         props.onSuccess?.(res.data);
       }
     }
-    requestAnimationFrame(tick);
+    frame.current = requestAnimationFrame(tick);
   };
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!open || !video) return;
-
-    // Use facingMode: environment to attemt to get the front camera on phones
-    navigator?.mediaDevices
-      ?.getUserMedia({
-        video: {
-          facingMode: "environment",
-          width: { ideal: QRCODE_WIDTH * RATIO },
-          height: { ideal: QRCODE_HEIGHT * RATIO },
-        },
-      })
-      .then((stream) => {
-        video.srcObject = stream;
-        // required to tell iOS safari we don't want fullscreen
-        video.setAttribute("playsinline", "true");
-        video.play();
-
-        video.onloadeddata = () => {
-          console.log("Video data loaded.");
-          // const videoTrack = stream.getVideoTracks()[0];
-          // const settings = videoTrack.getSettings();
-          // console.log("video size", `${settings.width}x${settings.height}`);
-
-          requestAnimationFrame(tick);
-        };
-      })
-      .catch((err) => {
-        console.error("Error accessing camera:", err);
-      });
-
-    return () => {
-      // Cleanup: stop video stream when component unmounts
-      const stream = video.srcObject as MediaStream;
-      if (stream) {
-        const tracks = stream.getTracks();
-        tracks.forEach((track: any) => track.stop());
-      }
-      video.srcObject = null;
+    if (failed || !video) return;
+    let disposed = false;
+    let stream: MediaStream | undefined;
+    const stop = () => {
+      stream?.getTracks().forEach((track) => track.stop());
+      if (video.srcObject === stream) video.srcObject = null;
     };
-  }, [videoRef, canvasRef]);
+
+    async function startCamera(element: HTMLVideoElement) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "environment",
+            width: { ideal: QRCODE_WIDTH * RATIO },
+            height: { ideal: QRCODE_HEIGHT * RATIO },
+          },
+        });
+        // Permission may arrive after the sheet has closed.
+        if (disposed) return stop();
+        element.srcObject = stream;
+        await element.play();
+        if (!disposed) frame.current = requestAnimationFrame(tick);
+      } catch {
+        stop();
+        if (!disposed) setFailed(true);
+      }
+    }
+
+    void startCamera(video);
+    return () => {
+      disposed = true;
+      if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+      stop();
+    };
+  }, [failed]);
+
+  if (failed) {
+    return (
+      <div className="oui-relative oui-z-10 oui-flex oui-h-full oui-flex-col oui-items-center oui-justify-center oui-gap-4 oui-rounded-2xl oui-bg-base-10 oui-px-6 oui-text-center">
+        <p role="alert">{t("linkDevice.scanQRCode.cameraUnavailable")}</p>
+        <Button color="gray" size="sm" onClick={() => setFailed(false)}>
+          {t("linkDevice.scanQRCode.retry")}
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <>
       <video
         ref={videoRef}
+        muted
+        playsInline
         width={QRCODE_WIDTH}
         height={QRCODE_HEIGHT}
         className="oui-hidden oui-rounded-2xl oui-bg-base-10"

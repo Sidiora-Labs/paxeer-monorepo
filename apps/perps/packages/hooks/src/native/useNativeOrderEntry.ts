@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   getNativeSnapshot,
   subscribeNativeSnapshot,
@@ -107,26 +107,27 @@ export function useNativeOrderEntry(
     }
     return order;
   };
-  const submit = async (options?: { resetOnSuccess?: boolean }) => {
-    await validate();
-    if (
-      error &&
-      !order.reduce_only &&
-      (order.order_type ?? "MARKET") === "MARKET"
-    )
-      throw new Error(error);
-    if (
-      !order.reduce_only &&
-      (order.order_type ?? "MARKET") === "MARKET" &&
-      !current
-    )
-      throw new Error("Wait for a fresh Paxeer quote before submitting.");
-    if (order.tp_trigger_price || order.sl_trigger_price)
-      throw new Error(
-        "Attach TP/SL to the confirmed native position after opening it.",
-      );
+  const pending = useRef<ReturnType<typeof executeNativeOrder> | null>(null);
+  const place = async (options?: { resetOnSuccess?: boolean }) => {
     setIsMutating(true);
     try {
+      await validate();
+      if (
+        error &&
+        !order.reduce_only &&
+        (order.order_type ?? "MARKET") === "MARKET"
+      )
+        throw new Error(error);
+      if (
+        !order.reduce_only &&
+        (order.order_type ?? "MARKET") === "MARKET" &&
+        !current
+      )
+        throw new Error("Wait for a fresh Paxeer quote before submitting.");
+      if (order.tp_trigger_price || order.sl_trigger_price)
+        throw new Error(
+          "Attach TP/SL to the confirmed native position after opening it.",
+        );
       const result = await executeNativeOrder(
         {
           ...order,
@@ -138,9 +139,12 @@ export function useNativeOrderEntry(
       if (options?.resetOnSuccess !== false) reset();
       return result;
     } finally {
+      pending.current = null;
       setIsMutating(false);
     }
   };
+  const submit = (options?: { resetOnSuccess?: boolean }) =>
+    (pending.current ??= place(options));
   const referencePrice =
     (order.order_type ?? order.type ?? "MARKET").toUpperCase() === "MARKET"
       ? markPrice

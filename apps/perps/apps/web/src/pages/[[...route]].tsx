@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useState } from "react";
+import type { GetServerSidePropsContext } from "next";
 import Head from "next/head";
 import { PageMetadata } from "../PageMetadata";
+import NotFound from "./404";
 const useClientLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -36,11 +38,39 @@ function ClientWorkspace() {
   return <PaxeerNetwork />;
 }
 
-export function getServerSideProps() {
-  return { props: {} };
+const workspaceRoutes = new Set([
+  "/",
+  "/trade",
+  "/trade/grid",
+  "/perps",
+  "/markets",
+  "/auth/callback",
+  "/portfolio",
+  "/portfolio/positions",
+  "/portfolio/orders",
+  "/portfolio/assets",
+  "/portfolio/feeTier",
+  "/portfolio/apiKey",
+  "/portfolio/agents",
+  "/portfolio/history",
+  "/portfolio/setting",
+]);
+
+export function getServerSideProps({
+  resolvedUrl,
+  res,
+}: GetServerSidePropsContext) {
+  const path = resolvedUrl.split("?")[0].replace(/\/$/, "") || "/";
+  if (workspaceRoutes.has(path)) return { props: {} };
+
+  // The standalone build lacks chunks for the framework's _not-found route.
+  res.statusCode = 404;
+  if (path.startsWith("/assets/static/")) res.end();
+  return { props: { missing: true } };
 }
 
-export default function Page() {
+export default function Page({ missing }: { missing?: boolean }) {
+  if (missing) return <NotFound />;
   return (
     <>
       <Head>

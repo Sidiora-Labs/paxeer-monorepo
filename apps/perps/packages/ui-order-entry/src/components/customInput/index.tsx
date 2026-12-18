@@ -3,6 +3,12 @@ import { EMPTY_LIST } from "@paxeer-network/types";
 import { cn, inputFormatter, Input, InputProps } from "@paxeer-network/ui";
 import { useOrderEntryContext } from "../orderEntryContext";
 
+// Run before the numeric formatter can turn a pasted "-1" into "1".
+const unsignedOrderValue = {
+  onRenderBefore: String,
+  onSendBefore: (value: string) => /[-\u2212]/.test(value) ? "" : value,
+};
+
 export type CustomInputProps = {
   label: string;
   suffix?: ReactNode;
@@ -30,6 +36,7 @@ export const CustomInput = forwardRef<HTMLInputElement, CustomInputProps>(
 
     return (
       <Input.tooltip
+        inputMode="decimal"
         ref={ref}
         tooltip={errorMsgVisible ? props.error : undefined}
         autoComplete={"off"}
@@ -62,6 +69,7 @@ export const CustomInput = forwardRef<HTMLInputElement, CustomInputProps>(
             inputFormatter.numberFormatter,
             inputFormatter.currencyFormatter,
             inputFormatter.decimalPointFormatter,
+            unsignedOrderValue,
           ]
         }
         classNames={{

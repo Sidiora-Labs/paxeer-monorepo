@@ -4,10 +4,6 @@ import type { Column } from "@paxeer-network/ui";
 import { numberToHumanStyle } from "@paxeer-network/utils";
 import type { FeeDataType } from "./feeTier.script";
 
-const textStyle: React.CSSProperties = {
-  fontVariantLigatures: "none",
-};
-
 export const useFeeTierColumns = () => {
   const { t } = useTranslation();
   return useMemo<Column<FeeDataType>[]>(() => {
@@ -19,45 +15,27 @@ export const useFeeTierColumns = () => {
         width: 100,
       },
       {
-        title: `${t("portfolio.feeTier.column.30dVolume")} (USDL)`,
+        title: `${t("common.select.14d")} ${t("common.volume")} (USDL)`,
         dataIndex: "volume",
         align: "center",
         width: 180,
         render: (val, record) => {
-          const { volume_min, volume_max, volume_node } = record;
-          if (volume_node) {
-            return volume_node;
-          }
-          if (!volume_min && !volume_max) {
-            return <div style={textStyle}>--</div>;
-          }
-          if (volume_min && !volume_max) {
-            return t("portfolio.feeTier.column.30dVolume.above", {
-              volume: numberToHumanStyle(
-                volume_min,
-                volume_min === 2500000 ? 1 : 0,
-              ),
-            });
-          }
           return (
-            <div>
-              {volume_min &&
-                numberToHumanStyle(volume_min, volume_min === 2500000 ? 1 : 0)}
-              {` - `}
-              {volume_max &&
-                numberToHumanStyle(volume_max, volume_max === 2500000 ? 1 : 0)}
-            </div>
+            record.volume_node ??
+            (record.volume_min == null
+              ? "--"
+              : "≥ " + numberToHumanStyle(record.volume_min, 0))
           );
         },
       },
       {
-        title: t("portfolio.feeTier.column.maker"),
+        title: t("portfolio.feeTier.header.makerFeeRate"),
         dataIndex: "maker_fee",
         align: "right",
         width: 150,
       },
       {
-        title: t("portfolio.feeTier.column.taker"),
+        title: t("portfolio.feeTier.header.takerFeeRate"),
         dataIndex: "taker_fee",
         align: "right",
         width: 150,

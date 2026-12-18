@@ -8,8 +8,8 @@ export default function PrivacyPolicy() {
         This Privacy Policy explains how{" "}
         <strong>Paxeer Network Foundation</strong> ("we", "us", or "our")
         collects, uses, and protects information when you access or use the
-        HyperPax decentralised exchange interface (the "Interface") available at
-        hyperpax.io and associated subdomains (collectively, the "Services").
+        Paxeer Xtrades decentralised exchange interface (the "Interface") available at
+        perps.paxeer.app and associated subdomains (collectively, the "Services").
       </p>
       <p>
         <strong>The Interface does not hold your private keys.</strong>{" "}

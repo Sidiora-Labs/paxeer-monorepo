@@ -52,7 +52,7 @@ const useMobileTimeIntervalMoreMap = () => {
           label: t("tradingView.timeInterval.12h"),
         },
         {
-          value: "3d",
+          value: "3D",
           label: t("tradingView.timeInterval.3d"),
         },
         {

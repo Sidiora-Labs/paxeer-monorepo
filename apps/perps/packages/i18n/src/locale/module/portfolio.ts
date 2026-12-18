@@ -1,4 +1,5 @@
 export const portfolio = {
+  "portfolio.feeTier.defaults": "Default schedule before maker rebates",
   "portfolio.feeTier": "Fee tier",
   "portfolio.apiKeys": "API Keys",
   "portfolio.setting": "Settings",

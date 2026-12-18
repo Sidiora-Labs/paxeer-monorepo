@@ -44,28 +44,18 @@ function barSeriesKey(symbol: string, resolution: ResolutionString): string {
   return `${normalizeFeedSymbol(symbol)}:${interval}`;
 }
 
+// The history API supplies up to 8h intraday bars and daily bars.
+// Let the chart build 12h from 4h and calendar weeks/months from days.
+const intraday = ["1", "2", "3", "5", "15", "30", "60", "240", "480"];
+const resolutions = [
+  ...intraday, "120", "360", "720", "1D", "3D", "1W", "1M",
+] as ResolutionString[];
+
 export class PerpsDatafeed implements IBasicDataFeed {
   private lastBarCache: Record<string, Bar> = {};
   private subscribers: Record<string, BarSubscription> = {};
 
   onReady(callback: OnReadyCallback): void {
-    // Matches the per-symbol candle servers' `/config.supported_resolutions`.
-    // Kept in sync with `INTERVALS` in `Chart.tsx` and
-    // `tvResolutionToKlineInterval` in `useSidPaxMarketStream.ts`.
-    const DEFAULT_RESOLUTIONS = [
-      "1",
-      "2",
-      "3",
-      "5",
-      "15",
-      "30",
-      "60",
-      "240",
-      "480",
-      "D",
-      "W",
-    ] as ResolutionString[];
-
     Promise.resolve()
       .then(() => fetch(candleFeedUrl("config")))
       .then((r) => r.json())
@@ -73,8 +63,7 @@ export class PerpsDatafeed implements IBasicDataFeed {
         setTimeout(
           () =>
             callback({
-              supported_resolutions:
-                cfg.supported_resolutions ?? DEFAULT_RESOLUTIONS,
+              supported_resolutions: resolutions,
               supports_marks: cfg.supports_marks ?? false,
               supports_time: cfg.supports_time ?? true,
               supports_timescale_marks: cfg.supports_timescale_marks ?? false,
@@ -86,7 +75,7 @@ export class PerpsDatafeed implements IBasicDataFeed {
         setTimeout(
           () =>
             callback({
-              supported_resolutions: DEFAULT_RESOLUTIONS,
+              supported_resolutions: resolutions,
               supports_marks: false,
               supports_time: true,
               supports_timescale_marks: false,
@@ -157,19 +146,10 @@ export class PerpsDatafeed implements IBasicDataFeed {
           minmov: data.minmov || 1,
           has_intraday: data.has_intraday !== false,
           has_daily: data.has_daily !== false,
-          has_weekly_and_monthly: data.has_weekly_and_monthly !== false,
-          supported_resolutions:
-            data.supported_resolutions ||
-            ([
-              "1",
-              "5",
-              "15",
-              "30",
-              "60",
-              "240",
-              "D",
-              "W",
-            ] as ResolutionString[]),
+          intraday_multipliers: intraday,
+          daily_multipliers: ["1"],
+          has_weekly_and_monthly: false,
+          supported_resolutions: resolutions,
           data_status: data.data_status || "streaming",
         };
         onResolve(symbolInfo);
@@ -197,7 +177,8 @@ export class PerpsDatafeed implements IBasicDataFeed {
       from: String(from),
       to: String(to),
     });
-    if (countBack) qs.set("countback", String(countBack));
+    // Calendar aggregation can request more than the history route's page limit.
+    if (countBack) qs.set("countback", String(Math.min(countBack, 10_000)));
 
     let url: string;
     try {
@@ -268,12 +249,14 @@ export class PerpsDatafeed implements IBasicDataFeed {
       }
     };
 
+    // History filters by candle open time. Calendar bars are built from days.
+    const lookback = Math.max(300, (Number(resolution) || 1440) * 60);
     const poll = () => {
       const now = Math.floor(Date.now() / 1000);
       const qs = new URLSearchParams({
         symbol: symbolKey,
         resolution: String(resolution),
-        from: String(now - 300),
+        from: String(now - lookback),
         to: String(now + 1),
         countback: "1",
       });

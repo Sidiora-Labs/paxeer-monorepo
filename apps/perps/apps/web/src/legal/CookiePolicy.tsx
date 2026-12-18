@@ -49,7 +49,7 @@ export default function CookiePolicy() {
       <p>
         This Cookie Policy explains what cookies are, how{" "}
         <strong>Paxeer Network Foundation</strong> ("we", "us", or "our") uses
-        them on the HyperPax Interface, and how you can control them. Optional
+        them on the Paxeer Xtrades Interface, and how you can control them. Optional
         cookie choices also control browser error reporting as described below.
       </p>
 
@@ -86,11 +86,7 @@ export default function CookiePolicy() {
         </li>
         <li>
           <strong>Cookie consent preference.</strong> Stores your response to
-          this cookie banner in localStorage (key:{" "}
-          <code className="oui-text-sm oui-bg-base-8 oui-px-1 oui-rounded-sm">
-            hyperpax_cookie_consent
-          </code>
-          ).
+          this cookie banner in localStorage.
         </li>
         <li>
           <strong>Trading settings.</strong> Stores locally-configured

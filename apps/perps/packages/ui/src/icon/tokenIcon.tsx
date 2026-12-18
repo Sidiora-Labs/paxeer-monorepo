@@ -2,6 +2,7 @@ import { tokenDisplayName } from "@paxeer-network/utils";
 import { FC, useEffect, useMemo, useState } from "react";
 import { Avatar } from "../avatar";
 import { AvatarSizeType } from "../avatar/avatar";
+import { AssetIcon } from "./assetIcon";
 
 export type TokenIconProps = {
   size?: AvatarSizeType;
@@ -14,7 +15,7 @@ export type TokenIconProps = {
 const BASE_URL = "/assets/static";
 
 export const TokenIcon: FC<TokenIconProps> = (props) => {
-  const { primaryUrl, fallbackUrl } = useMemo(() => {
+  const { primaryUrl, fallbackUrl, useGenericIcon } = useMemo(() => {
     if (props.url) {
       return { primaryUrl: props.url, fallbackUrl: props.url };
     }
@@ -33,12 +34,16 @@ export const TokenIcon: FC<TokenIconProps> = (props) => {
     if (!name) {
       return { primaryUrl: undefined, fallbackUrl: undefined };
     }
-    const symbolUrl = `${BASE_URL}/symbol_logo/${name}.png`;
+    const useGenericIcon = name === "HYPE";
+    const symbolUrl = useGenericIcon
+      ? undefined
+      : `${BASE_URL}/symbol_logo/${name}.png`;
     const brokerName = hasBroker && brokerId ? `${name}_${brokerId}` : name;
     const brokerUrl = `${BASE_URL}/broker_symbol_logo/${brokerName}.png`;
     return {
       primaryUrl: hasBroker ? brokerUrl : symbolUrl,
       fallbackUrl: symbolUrl,
+      useGenericIcon,
     };
   }, [props.name, props.symbol, props.url]);
 
@@ -52,6 +57,7 @@ export const TokenIcon: FC<TokenIconProps> = (props) => {
     <Avatar
       size={props.size}
       src={currentSrc}
+      fallback={useGenericIcon && !currentSrc ? <AssetIcon /> : undefined}
       alt={tokenDisplayName(props.name)}
       className={props.className}
       onLoadingStatusChange={(status) => {

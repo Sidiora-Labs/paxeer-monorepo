@@ -284,12 +284,9 @@ async function termsNativeVenueDisclosesExecutionGovernanceAndCustody(
     await import("../apps/web/src/legal/TermsOfService");
   const { html, text } = pageText(TermsOfService);
   assert.match(html, /<h1[^>]*>Terms of Service<\/h1>/);
-  assert.match(text, /native Go chain software in modules\/perps/);
-  assert.match(text, /0x0000000000000000000000000000000000001015/);
-  assert.match(
-    text,
-    /Perps.sol file defines the calling interface; it is not the venue's execution implementation/,
-  );
+  assert.match(text, /network itself executes perpetual futures trades/);
+  assert.match(text, /smart contract interface only defines how to send instructions/);
+  assert.doesNotMatch(text, /modules\/perps|Perps\.sol|0x[0-9a-f]{40}/i);
   assert.match(text, /USDL is a separate ERC20 collateral token/);
   assert.match(
     text,

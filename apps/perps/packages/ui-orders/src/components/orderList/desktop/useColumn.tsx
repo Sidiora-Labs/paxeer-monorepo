@@ -1110,7 +1110,9 @@ function cancelBtn(option?: {
 
       if (
         record.status === OrderStatus.NEW ||
-        record.algo_status === OrderStatus.NEW
+        record.status === OrderStatus.PARTIAL_FILLED ||
+        record.algo_status === OrderStatus.NEW ||
+        record.algo_status === OrderStatus.PARTIAL_FILLED
       ) {
         return <CancelButton order={record} />;
       }

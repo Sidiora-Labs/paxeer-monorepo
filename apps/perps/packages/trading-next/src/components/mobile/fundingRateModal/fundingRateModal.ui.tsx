@@ -50,6 +50,11 @@ export const FundingRateModal: React.FC<FundingRateModalState> = (props) => {
   };
   return (
     <Flex width={"100%"} itemAlign={"center"} direction="column" gap={0}>
+      {estFundingRateByTimeframe.length === 0 && props.displayedRate != null &&
+        renderRow(
+          t("trading.fundingRate.predFundingRate"),
+          `${props.displayedRate}%`,
+        )}
       <Flex
         justify="between"
         itemAlign={"center"}

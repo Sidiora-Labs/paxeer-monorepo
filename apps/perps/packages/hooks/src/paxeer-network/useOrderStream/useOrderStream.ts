@@ -660,6 +660,7 @@ export const useOrderStream = (
     orders,
     {
       total,
+      readError: normalOrdersResponse.error || algoOrdersResponse.error,
       isLoading: normalOrdersResponse.isLoading || algoOrdersResponse.isLoading,
       refresh,
       loadMore,
