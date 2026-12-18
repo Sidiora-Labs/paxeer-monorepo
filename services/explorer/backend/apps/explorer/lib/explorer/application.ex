@@ -92,6 +92,10 @@ defmodule Explorer.Application do
       Uncles,
       AddressTabsElementsCount,
       con_cache_child_spec(MarketHistoryCache.cache_name()),
+      con_cache_child_spec(Explorer.Chain.Cache.Counters.AddressActivity,
+        ttl_check_interval: 1_000,
+        global_ttl: 30_000
+      ),
       con_cache_child_spec(RSK.cache_name(), ttl_check_interval: :timer.minutes(1), global_ttl: :timer.minutes(30)),
       {Redix, redix_opts()},
       {Explorer.Utility.ReplicaAccessibilityManager, []},
