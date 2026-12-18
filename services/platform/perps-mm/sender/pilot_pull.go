@@ -21,6 +21,7 @@ func (p *pilot) cancelWindow(ctx context.Context, orders []c.GetOrderDetailsResu
 	}
 	var fee *big.Int
 	var preflight errgroup.Group
+	preflight.SetLimit(p.cfg.MaxOpen)
 	preflight.Go(func() error { return p.nonce(ctx) })
 	preflight.Go(func() error { var e error; fee, e = p.rpc.SuggestGasPrice(ctx); return e })
 	if err := preflight.Wait(); err != nil {
@@ -107,7 +108,7 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 	}
 	receipts := make([]*types.Receipt, len(w))
 	var g errgroup.Group
-	g.SetLimit(3)
+	g.SetLimit(p.cfg.MaxOpen)
 	for i := range w {
 		g.Go(func() error {
 			r, err := p.rpc.TransactionReceipt(ctx, w[i].Hash)

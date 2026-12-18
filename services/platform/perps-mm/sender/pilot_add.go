@@ -89,7 +89,7 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 	}
 	var fee *big.Int
 	var checks errgroup.Group
-	checks.SetLimit(3)
+	checks.SetLimit(p.cfg.MaxOpen)
 	checks.Go(func() error {
 		var err error
 		fee, err = p.rpc.SuggestGasPrice(ctx)
@@ -114,7 +114,7 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		return ErrBudget
 	}
 	// Choose the largest step that fits before spending time on probes.
-	for len(candidates) > 0 && !p.fits(ctx, s, 0, len(candidates)+waves(len(candidates))) {
+	for len(candidates) > 0 && !p.fits(ctx, s, 0, len(candidates)+p.waves(len(candidates))) {
 		candidates = candidates[:len(candidates)-1]
 	}
 	if len(candidates) == 0 {

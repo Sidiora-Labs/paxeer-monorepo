@@ -45,15 +45,15 @@ func (t *pilotTiming) stats() (int, time.Duration, time.Duration) {
 	return t.reads, v[(95*n-1)/100], v[(n-1)/2]
 }
 
-func waves(n int) int { return (n + 2) / 3 }
+func (p *pilot) waves(n int) int { return (n + p.cfg.MaxOpen - 1) / p.cfg.MaxOpen }
 
 // Budget the more expensive of refill and renewal. Include a position,
 // a nonce poll, all canonical receipts and distinct receipt blocks.
 func (p *pilot) budget(read time.Duration) time.Duration {
 	n := 2 * p.cfg.Levels
-	frame := 4 + waves(n+2)
-	preflight := 1 + waves(n)
-	settle := 1 + 2*waves(n)
+	frame := 3 + p.waves(3) + p.waves(n+3)
+	preflight := p.waves(3) + p.waves(n)
+	settle := 1 + 2*p.waves(n)
 	return min(time.Duration(p.cfg.PriceSeconds)*time.Second, max(4*time.Second,
 		time.Duration(frame+preflight+n+settle)*read+1500*time.Millisecond))
 }
@@ -77,7 +77,7 @@ func (p *pilot) fits(ctx context.Context, s bookState, issued, remaining int) bo
 	// The watchdog and receipt reserve cover tail reads. Forecast the
 	// ordered prefix at typical latency, then re-evaluate after each RPC.
 	send := time.Duration(remaining) * typical
-	settle := time.Duration(1+2*waves(issued+remaining))*read + 500*time.Millisecond
+	settle := time.Duration(1+2*p.waves(issued+remaining))*read + 500*time.Millisecond
 	deadline, ok := ctx.Deadline()
 	now := time.Now()
 	return ctx.Err() == nil && s.fresh(p.cfg) &&

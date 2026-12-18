@@ -241,7 +241,7 @@ func TestMeasuredPilotBudget(t *testing.T) {
 	if n, d, _ := p.timing.stats(); n != 106 || d != time.Second {
 		t.Fatal(n, d)
 	}
-	for d, want := range map[time.Duration]time.Duration{15 * time.Millisecond: 4 * time.Second, 300 * time.Millisecond: 7800 * time.Millisecond, time.Second: 10 * time.Second} {
+	for d, want := range map[time.Duration]time.Duration{15 * time.Millisecond: 4 * time.Second, 300 * time.Millisecond: 9900 * time.Millisecond, time.Second: 10 * time.Second} {
 		if got := p.budget(d); got != want {
 			t.Fatal(d, got, want)
 		}

@@ -89,7 +89,7 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 	var mark c.GetMarkPriceDetailsResult
 	var feed c.FeedGetPriceResult
 	var group errgroup.Group
-	group.SetLimit(3)
+	group.SetLimit(p.cfg.MaxOpen)
 	group.Go(query(ctx, p.rpc, n, c.GetAccountArgs{Account: p.owner}, &a))
 	group.Go(query(ctx, p.rpc, n, c.GetUserOrderIdsArgs{User: p.owner}, &ids))
 	group.Go(query(ctx, p.rpc, n, c.GetMarketConfigArgs{MarketId: btc}, &cfg))

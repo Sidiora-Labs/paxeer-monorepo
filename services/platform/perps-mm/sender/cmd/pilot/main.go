@@ -30,6 +30,10 @@ func run(ctx context.Context) error {
 	if err != nil || endpoint.Host == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || endpoint.Scheme != "https" && !(endpoint.Scheme == "http" && endpoint.Hostname() == "127.0.0.1") {
 		return errors.New("invalid RPC endpoint")
 	}
+	cfg.MaxOpen, err = strconv.Atoi(setting("MM_MAX_OPEN", strconv.Itoa(cfg.MaxOpen)))
+	if err != nil || cfg.MaxOpen < 1 || cfg.MaxOpen > 3 {
+		return errors.New("MM_MAX_OPEN must be 1, 2 or 3")
+	}
 	if os.Getenv("PILOT_KEY") != "" {
 		return errors.New("unexpected key in environment")
 	}

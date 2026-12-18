@@ -30,7 +30,7 @@ type PilotConfig struct {
 	RPC, KeyFile, Directory, Account                  string
 	EnrollNonce                                       uint64
 	CapitalUSD, LevelUSD, MaxPositionUSD, GasTokenUSD int64
-	Levels, FirstBP, StepBP, MaxTransactions          int
+	Levels, FirstBP, StepBP, MaxTransactions, MaxOpen int
 	DailyPPM, TotalPPM                                int64
 	QuoteSeconds, PriceSeconds, MaxGas, MaxWei        uint64
 }
@@ -38,14 +38,14 @@ type PilotConfig struct {
 // BTC publishes every 5s. Measured p99 age 7616ms plus 2s rounded up,
 // capped at two publication intervals. The head limit stays at 5s.
 func PilotDefaults() PilotConfig {
-	return PilotConfig{CapitalUSD: 20000, LevelUSD: 1000, MaxPositionUSD: 3000, GasTokenUSD: 1, Levels: 3, FirstBP: 30, StepBP: 15, MaxTransactions: 6, DailyPPM: 10000, TotalPPM: 20000, QuoteSeconds: 60, PriceSeconds: 10, MaxGas: 600000, MaxWei: 1000000000000}
+	return PilotConfig{CapitalUSD: 20000, LevelUSD: 1000, MaxPositionUSD: 3000, GasTokenUSD: 1, Levels: 3, FirstBP: 30, StepBP: 15, MaxTransactions: 6, MaxOpen: 2, DailyPPM: 10000, TotalPPM: 20000, QuoteSeconds: 60, PriceSeconds: 10, MaxGas: 600000, MaxWei: 1000000000000}
 }
 
 func (cfg PilotConfig) validate() error {
 	if !common.IsHexAddress(cfg.Account) || cfg.RPC == "" || cfg.Directory == "" || cfg.KeyFile == "" ||
 		cfg.CapitalUSD <= 0 || cfg.LevelUSD < 10 || cfg.LevelUSD > cfg.MaxPositionUSD || cfg.MaxPositionUSD > cfg.CapitalUSD ||
 		cfg.GasTokenUSD <= 0 || cfg.Levels < 1 || cfg.Levels > 18 || cfg.FirstBP < 1 || cfg.StepBP < 1 || cfg.FirstBP > 9999 || cfg.StepBP > 9999 || cfg.FirstBP+(cfg.Levels-1)*cfg.StepBP >= 10000 ||
-		cfg.MaxTransactions < 1 || cfg.MaxTransactions > 72 || cfg.DailyPPM < 1 || cfg.DailyPPM > 10000 || cfg.TotalPPM < 1 || cfg.TotalPPM > 20000 ||
+		cfg.MaxOpen < 1 || cfg.MaxOpen > 3 || cfg.MaxTransactions < 1 || cfg.MaxTransactions > 72 || cfg.DailyPPM < 1 || cfg.DailyPPM > 10000 || cfg.TotalPPM < 1 || cfg.TotalPPM > 20000 ||
 		cfg.QuoteSeconds < 3 || cfg.QuoteSeconds > 1200 || cfg.PriceSeconds < 1 || cfg.PriceSeconds > 15 || cfg.MaxGas < 21000 || cfg.MaxGas > 2000000 || cfg.MaxWei == 0 {
 		return ErrInvalid
 	}

@@ -40,7 +40,7 @@ type dryReport struct {
 	Places, Cancels int
 }
 
-func sample(ctx context.Context, r *read.Client, n int) (dryReport, error) {
+func sample(ctx context.Context, r *read.Client, n, maxOpen int) (dryReport, error) {
 	var d dryReport
 	if err := r.CallContext(ctx, &d.Head, "eth_getBlockByNumber", "latest", false); err != nil {
 		return d, err
@@ -52,6 +52,7 @@ func sample(ctx context.Context, r *read.Client, n int) (dryReport, error) {
 	d.Markets = make([]dryMarket, n)
 	ids := make([]*big.Int, n)
 	var g errgroup.Group
+	g.SetLimit(maxOpen)
 	for i := range n {
 		ids[i] = big.NewInt(int64(i))
 		g.Go(func() error {
@@ -146,7 +147,7 @@ func (d *dryReport) decide(cfg PilotConfig) {
 }
 
 func RunDry(ctx context.Context, cfg PilotConfig, n int) error {
-	if n < 1 || n > 3 || cfg.CapitalUSD <= 0 || cfg.KeyFile != "" {
+	if cfg.MaxOpen < 1 || cfg.MaxOpen > 3 || n < 1 || n > 3 || cfg.CapitalUSD <= 0 || cfg.KeyFile != "" {
 		return ErrInvalid
 	}
 	r := read.New(cfg.RPC)
@@ -165,7 +166,7 @@ func RunDry(ctx context.Context, cfg PilotConfig, n int) error {
 	var resting int
 	var renew int64
 	for ctx.Err() == nil {
-		d, err := sample(ctx, r, n)
+		d, err := sample(ctx, r, n, cfg.MaxOpen)
 		if ctx.Err() != nil {
 			break
 		}
