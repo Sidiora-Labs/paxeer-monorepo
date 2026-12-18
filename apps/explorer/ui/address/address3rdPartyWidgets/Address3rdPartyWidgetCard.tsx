@@ -28,7 +28,7 @@ function formatUrl(tpl: string, ctx: Record<string, string>) {
 }
 
 const Address3rdPartyWidgetCard = ({ name, config, address, isLoading }: Props) => {
-  const { data, isLoading: isDataLoading } = useWidgetData(name, config?.valuePath, address, isLoading);
+  const { data, isLoading: isDataLoading, isError } = useWidgetData(name, config?.valuePath, address, isLoading);
 
   const handleClick = useCallback(() => {
     mixpanel.logEvent(mixpanel.EventTypes.ADDRESS_WIDGET, { Name: name });
@@ -78,6 +78,8 @@ const Address3rdPartyWidgetCard = ({ name, config, address, isLoading }: Props) 
               </>
             ) }
           </Text>
+        ) : isError ? (
+          <Text textStyle="sm" color="text.secondary">Data unavailable</Text>
         ) : (
           <Text textStyle="heading.xl" color="text.secondary" opacity={ 0.2 }>{ ndash }</Text>
         ) }

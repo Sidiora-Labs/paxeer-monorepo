@@ -60,7 +60,7 @@ describe('TokenHolders', () => {
   it('counts the holders the token reports', () => {
     const { container } = render(<TokenHolders holdersQuery={ holdersQuery() } token={ tokenInfo } holdersCount={ 8838883 }/>);
 
-    expect(container.querySelector('[data-title]')?.textContent).toBe('Latest 2 from a total of 8,838,883 holders');
+    expect(container.querySelector('[data-title]')?.textContent).toBe('Ranks 1–2 of 8,838,883 holders');
   });
 
   it('labels the current page count when no total was reported', () => {
