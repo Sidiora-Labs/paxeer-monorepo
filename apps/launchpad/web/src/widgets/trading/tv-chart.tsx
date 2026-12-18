@@ -615,7 +615,8 @@ export function ChartDocuments({ seed }: { seed: ChartSeed }) {
     // A client navigation can commit the seed before the layout effect of
     // its parent. The inline script only executes on document navigation.
     if (!node.opening && !node.childElementCount) startChart(chartOptions, prepareChartFrames, node);
-    node.opening?.receive(seed);
+    if (node.opening) node.opening.receive(seed);
+    else node.preview?.(seed);
   }, [host, seed]);
   // The raw replay pages already travel in the component props. Only the
   // opening bars and symbol are needed before React attaches the live feed.
@@ -823,12 +824,6 @@ export default function TvChart({
     const pool = poolAddress.toLowerCase();
     const tap = opening?.tap?.pool === pool && startInterval === '5' && !seed?.bars?.length
       ? opening.tap : undefined;
-    const releasePreview = opening && startInterval === '5' && !seed?.bars?.length
-      ? market?.subscribeCandles?.({
-          topics: ['market.candles.' + pool + '.5m'],
-          onSnapshot: snapshot => previewSnapshot(opening, pool, snapshot),
-          onEvent: () => {},
-        }) : undefined;
     const replay = createReplayUdfDatafeed(
       poolAddress,
       'price',
@@ -911,11 +906,24 @@ export default function TvChart({
       retryRef.current = null;
       datafeedRef.current = null;
       accessibleIntervalRef.current = null;
-      releasePreview?.();
+      delete canvas.preview;
       opening?.cancel();
       datafeed.dispose();
     };
   }, [hydrated, poolAddress, retryGeneration, market, containerRef, route]);
+
+  // Join only the existing five-minute topic. The regular feed owns it
+  // once the frame is ready, including all later resolution changes.
+  useEffect(() => {
+    const opening = containerRef.current?.opening;
+    if (!hydrated || frameReady || !opening || interval !== '5' || mode !== 'price' || opening.seed?.bars?.length) return;
+    const pool = poolAddress.toLowerCase();
+    return market?.subscribeCandles?.({
+      topics: ['market.candles.' + pool + '.5m'],
+      onSnapshot: snapshot => previewSnapshot(opening, pool, snapshot),
+      onEvent: () => {},
+    });
+  }, [hydrated, frameReady, interval, mode, poolAddress, market, containerRef]);
 
   useEffect(() => {
     datafeedRef.current?.setSnapshotStats(snapshot.data?.stats ?? null);
@@ -983,6 +991,9 @@ export default function TvChart({
       const look = chartWidgetLook(palette, margins);
       const feed: IBasicDataFeed = datafeed;
       const early = containerRef.current.opening;
+      // The widget can be adopted before streamed route data arrives.
+      // Keep only the preview callback available to late documents.
+      containerRef.current.preview = early?.preview;
       delete containerRef.current.opening;
       const widget = early?.widget ?? new constructor.widget({
         container,

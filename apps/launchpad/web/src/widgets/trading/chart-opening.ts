@@ -32,7 +32,7 @@ export interface ChartOpening {
   cancel: () => void;
 }
 
-export type ChartCanvas = HTMLDivElement & { opening?: ChartOpening };
+export type ChartCanvas = HTMLDivElement & { opening?: ChartOpening; preview?: ChartOpening['preview'] };
 
 interface Options {
   entry: string;
@@ -99,8 +99,8 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   // On a phone document navigation the frame can execute from cache while
   // React is still revealing the streamed header. Give the seed a paint first.
   let entryReady = false;
-  const deferFrame = document.currentScript?.previousElementSibling === host &&
-    window.matchMedia('(max-width: 767px)').matches;
+  const phone = window.matchMedia?.('(max-width: 767px)').matches;
+  const deferFrame = phone && document.currentScript?.previousElementSibling === host;
   const opening: ChartOpening = {
     interval,
     preview: previewPrice,
@@ -300,8 +300,10 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   }
   function loaded() {
     entryReady = true;
-    if (!deferFrame) mount();
-    else if (opening.seed) afterPaint();
+    if (!phone) mount();
+    // On a tap the route and the direct read can both be ready during
+    // this commit. Let the browser paint before constructing the iframe.
+    else if (!deferFrame || opening.seed) afterPaint();
     // With no seed, hydration constructs the ordinary widget.
   }
   if (document.querySelector?.('dialog[aria-labelledby="platform-rules-title"][open]')) return;

@@ -66,3 +66,13 @@ it('accepts only the matching candle topic and revision as a preview', () => {
   previewSnapshot(opening, pool, snapshot);
   expect(opening.preview).toHaveBeenCalledOnce();
 });
+
+it('keeps a route page usable after the browser moves to the data origin', async () => {
+  vi.stubGlobal('location', new URL('https://site.example/coin/' + pool));
+  const path = '/v2/pools/' + pool + '/candles?interval=5m';
+  const take = vi.fn().mockResolvedValue(Response.json(recent));
+  const read = openingReader({ ...opening, seed: { pool, interval: '5', documents: [], now: 1 }, take }, pool);
+  const signal = new AbortController().signal;
+  await read(new URL(path, 'https://read.example'), signal);
+  expect(take).toHaveBeenCalledWith(new URL(path, 'https://site.example'), signal);
+});

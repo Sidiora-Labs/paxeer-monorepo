@@ -1,4 +1,5 @@
 import { decodeV2Contract, type V2ContractTypes } from '@kindle/sdk';
+import { dataApiUrl } from '@/core/sdk-config';
 import { chartFormatter } from './chart-quote';
 import type { ChartOpening } from './chart-opening';
 import type { ChartTap } from './chart-tap';
@@ -43,7 +44,7 @@ export function openingReader(opening: ChartOpening, pool: string, tap?: ChartOp
   let pending = tap;
   return (url, signal) => {
     if (pending && pending.pool === pool && url.pathname === pending.url.pathname &&
-        url.search === pending.url.search && (url.origin === pending.url.origin || url.origin === location.origin)) {
+        url.search === pending.url.search && url.origin === pending.url.origin) {
       const request = pending;
       pending = undefined;
       return request.page.then(page => {
@@ -53,6 +54,10 @@ export function openingReader(opening: ChartOpening, pool: string, tap?: ChartOp
         });
       });
     }
-    return opening.seed?.pool === pool ? opening.take(url, signal) : undefined;
+    if (opening.seed?.pool !== pool) return;
+    // Route documents are indexed by the original same-origin path.
+    if (url.pathname === '/v2/pools/' + pool + '/candles' && url.origin === new URL(dataApiUrl('/')).origin)
+      return opening.take(new URL(url.pathname + url.search, location.origin), signal);
+    return opening.take(url, signal);
   };
 }

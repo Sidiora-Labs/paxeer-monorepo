@@ -1230,8 +1230,8 @@ export function tradingViewChartMark(
 
 /**
  * `authority.apiOrigin` is core/api (canonical candles, trades); `authority.valuationOrigin`
- * is core/trading-charts, which serves every CHART_UDF_ROUTES document. Without it both
- * resolve through the page origin's rewrites.
+ * is core/trading-charts, which serves every CHART_UDF_ROUTES document. Only UDF
+ * documents need the page rewrite. Candle reads use the public data origin.
  */
 export function createReplayUdfDatafeed(
   poolAddress: string,
@@ -1973,7 +1973,7 @@ export function createReplayUdfDatafeed(
       seriesFirst.set(candle.interval, candle.start);
       if (!starting) {
         const generation = sub.generation;
-        void readStartingReference(authority?.apiOrigin ?? globalThis.location?.origin).then(() => {
+        void readStartingReference(authority?.apiOrigin ?? dataApiUrl('/')).then(() => {
           if (!current(sub) || generation !== sub.generation || !starting) return;
           const latest = visibleCandles.get(candleIdentity(candle));
           if (!latest || latest.revision !== candle.revision) return;
@@ -2005,8 +2005,7 @@ export function createReplayUdfDatafeed(
     // still require the bounded search across an older gap.
     const lower = opening ? Math.max(0, from - resolutionToSeconds(resolution)) : from;
     const items: CanonicalCandle[] = [];
-    const origin =
-      authority?.apiOrigin ?? (typeof window === 'undefined' ? undefined : window.location.origin);
+    const origin = authority?.apiOrigin ?? dataApiUrl('/');
     let cursor: string | undefined;
     let watermark: V2ContractTypes['Watermark'] | null = null;
     let snapshotId: string | undefined;
@@ -2161,6 +2160,10 @@ export function createReplayUdfDatafeed(
       if (opening.resolution === resolution && (from >= opening.from || period.countBack) &&
           to > opening.from && to <= opening.to) {
         return opening.promise.then(page => {
+          // An empty short window says nothing about older trades. Read the
+          // uncovered part rather than skipping it when countBack expands.
+          if (from < opening.from && !page.items.length)
+            return readHistory(resolution, from, opening.from, controller);
           const available = page.items.filter(candle => Date.parse(candle.start) < to * 1000);
           const inside = available.findIndex(candle => Date.parse(candle.start) >= from * 1000);
           const index = Math.max(0, Math.min(
@@ -2761,7 +2764,7 @@ export function createReplayUdfDatafeed(
           // prepend disjoint ranges, including on resetData and scroll requests.
           const { seconds } = chartResolution(resolution);
           const count = period.countBack ?? 0;
-          const origin = authority?.apiOrigin ?? globalThis.location?.origin;
+          const origin = authority?.apiOrigin ?? dataApiUrl('/');
           if (!count && !page.items.length) {
             // A range-only caller needs a pointer across a gap, not out-of-range bars.
             const prior = page.anchor ?? await readPredecessor(resolution, period.from, controller.signal, origin);

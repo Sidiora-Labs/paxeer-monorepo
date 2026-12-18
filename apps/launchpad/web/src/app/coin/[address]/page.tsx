@@ -68,8 +68,8 @@ const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Pr
   try {
     const data = await queries.fetchQuery({
       queryKey: queryKeys.poolSnapshot(poolAddress),
-      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations }, signal, pool => {
-        chartStream(poolAddress).resolve(pool);
+      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations }, signal, (pool, stats) => {
+        chartStream(poolAddress).resolve(pool, stats);
         // Overlap these with metadata. The page awaits this same request-scoped promise.
         void readPanels(pool, referrer, true).catch(() => undefined);
       }),
@@ -144,8 +144,14 @@ async function Opening({ address }: { address: string }) {
 
 async function Market({ poolAddress, searchParams }: { poolAddress: string; searchParams: Props['searchParams'] }) {
   const referrer = await referringUrl(poolAddress, searchParams);
-  const read = await readPoolSnapshot(poolAddress, referrer);
-  const stats = read.data?.quality === 'stale' ? null : read.data?.stats;
+  // Validated detail already contains the figures. Keep metadata and the
+  // three panels in flight while the route displays those figures.
+  const read = readPoolSnapshot(poolAddress, referrer);
+  let { stats } = await chartStream(poolAddress).identity;
+  if (!stats) {
+    const { data } = await read;
+    stats = data && data.quality !== 'stale' ? data.stats : null;
+  }
   const fallback = <Loading stats={stats} />;
   const panels = <Panels poolAddress={poolAddress} referrer={referrer} read={read} />;
   return (
@@ -155,9 +161,10 @@ async function Market({ poolAddress, searchParams }: { poolAddress: string; sear
   );
 }
 
-async function Panels({ poolAddress, referrer, read }: {
-  poolAddress: string; referrer: string; read: Awaited<ReturnType<typeof readPoolSnapshot>>;
+async function Panels({ poolAddress, referrer, read: pending }: {
+  poolAddress: string; referrer: string; read: ReturnType<typeof readPoolSnapshot>;
 }) {
+  const read = await pending;
   const extras = read.data
     ? await readPanels(read.data.pool.poolAddress, referrer, true)
     : read.failure?.kind !== 'not-found' ? await readPanels(poolAddress, referrer, false) : {};

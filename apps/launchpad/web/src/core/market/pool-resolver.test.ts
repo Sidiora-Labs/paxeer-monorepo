@@ -61,7 +61,12 @@ describe('pool resolver over served v2 routes', () => {
 
   it('resolves a pool address through IF_POOL_DETAIL with stats, registry facts and metadata', async () => {
     const { deps, calls } = harness();
-    const snapshot = await resolvePoolSnapshot(pool.toUpperCase().replace('0X', '0x'), deps);
+    const snapshot = await resolvePoolSnapshot(pool.toUpperCase().replace('0X', '0x'), deps, undefined,
+      (identity, figures) => {
+        expect(identity).toBe(pool);
+        expect(figures?.volume24hRaw).toBe('147278912');
+        expect(calls()).not.toContain(`GET /v2/tokens/${token}/metadata`);
+      });
     const detail = recorded.poolDetailReal.body as V2ContractTypes['PoolDetailResponse'];
     expect(snapshot.resolvedBy).toBe('detail');
     expect(snapshot.pool).toEqual({ chainId: '125', poolAddress: pool, tokenAddress: token });
