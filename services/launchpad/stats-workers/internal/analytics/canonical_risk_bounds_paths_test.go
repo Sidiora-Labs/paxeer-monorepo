@@ -36,7 +36,7 @@ func canonicalRiskPostgresFixture(t *testing.T) (analytics.CanonicalRiskInputs, 
 	}
 	exec("CREATE SCHEMA indexer; CREATE SCHEMA risk_authority")
 	root := "../../../../../"
-	for _, id := range []string{"60000", "190001"} {
+	for _, id := range []string{"60000", "190001", "60012"} {
 		if id == "190001" {
 			ddl, err := delivery.PartitionSchemaDDL("indexer")
 			if err != nil {
