@@ -1,7 +1,10 @@
-# Offline house sender
+# Perps sender
 
-This module owns one simulated chain 125 account. It contains no network
-client, key reader, real signing implementation or production entry point.
+The existing Manager runs the offline scenarios below. The separate
+[BTC pilot](PILOT.md) signs real chain 125 transactions with a dedicated
+key. Keep it on the disposable validator until the release gates pass.
+
+## Simulator
 Use the same native build and LIBRARY_PATH as [sim](../sim/README.md).
 From this directory run
 

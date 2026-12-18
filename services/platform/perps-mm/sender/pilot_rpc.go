@@ -1,0 +1,343 @@
+package sender
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	c "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
+	"github.com/ethereum/go-ethereum"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/ethclient"
+)
+
+type pilotAttempt struct {
+	Intent          Envelope
+	Epoch, Estimate uint64
+	Hash, BlockHash common.Hash
+	Block, Used     uint64
+	EffectiveWei    *big.Int
+	Reverted        bool
+}
+type pilotJournal struct {
+	Owner                   common.Address
+	Epoch, Next, Generation uint64
+	Open, Peak, GasUSD      *big.Int
+	Started                 int64
+	Owned                   map[string]bool
+	Attempts                []pilotAttempt
+	Halt                    string
+	StopID                  string
+	Wave                    []pilotStep
+	AskFirst                bool
+	Pulling                 bool
+}
+type pilot struct {
+	cfg        PilotConfig
+	dir        *os.File
+	rpc        *ethclient.Client
+	key        *ecdsa.PrivateKey
+	owner      common.Address
+	state      pilotJournal
+	afterSend  func()
+	broadcasts int
+}
+
+func privateFile(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || (st.Mode().Perm() != 0400 && st.Mode().Perm() != 0600) || st.Size() > 256 {
+		f.Close()
+		return nil, errors.New("expected small private regular file")
+	}
+	return f, nil
+}
+
+func pilotKey(f *os.File) (*ecdsa.PrivateKey, error) {
+	raw, err := io.ReadAll(io.LimitReader(f, 257))
+	defer clear(raw)
+	if err != nil {
+		return nil, err
+	}
+	data := bytes.TrimPrefix(bytes.TrimSpace(raw), []byte("0x"))
+	var buf [32]byte
+	defer clear(buf[:])
+	if len(data) == 64 {
+		if _, err := hex.Decode(buf[:], data); err == nil {
+			return crypto.ToECDSA(buf[:])
+		}
+	}
+	return nil, errors.New("invalid pilot key")
+}
+
+func (p *pilot) save() error {
+	name := filepath.Join(p.dir.Name(), "journal.json")
+	f, err := os.CreateTemp(p.dir.Name(), ".next-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	err = json.NewEncoder(f).Encode(p.state)
+	if err == nil {
+		err = f.Sync()
+	}
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if err = os.Rename(f.Name(), name); err != nil {
+		return err
+	}
+	return p.dir.Sync()
+}
+
+func (p *pilot) nonce(ctx context.Context) error {
+	latest, err := p.rpc.NonceAt(ctx, p.owner, nil)
+	if err != nil {
+		return err
+	}
+	if latest != p.state.Next {
+		if p.state.Open != nil {
+			p.stop("nonce mismatch")
+			if err := p.save(); err != nil {
+				return err
+			}
+		}
+		return fmt.Errorf("committed nonce %d, journal %d", latest, p.state.Next)
+	}
+	pending, err := p.rpc.PendingNonceAt(ctx, p.owner)
+	if err != nil {
+		msg := strings.ToLower(err.Error())
+		if !strings.Contains(msg, "pending") || !(strings.Contains(msg, "unsupported") || strings.Contains(msg, "not supported") || strings.Contains(msg, "pending served by sequencer")) {
+			return err
+		}
+		// Only a reconciled, exclusive writer can proceed without pending reads.
+		if len(p.state.Attempts) == 0 && latest != p.cfg.EnrollNonce {
+			return errors.New("no enrollment anchor")
+		}
+		return nil
+	}
+	if pending != latest {
+		if p.state.Open != nil {
+			p.stop("nonce mismatch")
+			if err := p.save(); err != nil {
+				return err
+			}
+		}
+		return errors.New("unexplained pending nonce")
+	}
+	return nil
+}
+
+func (p *pilot) sign(e Envelope) (*types.Transaction, error) {
+	data, err := e.wire()
+	price, ok := amount(e.Request.PriceWei)
+	if err != nil || !ok || e.Digest != hash(data) || e.Account != p.owner.Hex() || e.Nonce != p.state.Next || e.Request.Market != 0 || (e.Request.Method != Place && e.Request.Method != CancelClient) || e.Request.Gas > p.cfg.MaxGas || price.Cmp(new(big.Int).SetUint64(p.cfg.MaxWei)) > 0 {
+		return nil, ErrInvalid
+	}
+	tx := types.NewTransaction(e.Nonce, common.HexToAddress(c.Perps), new(big.Int), e.Request.Gas, price, data)
+	return types.SignTx(tx, types.LatestSignerForChainID(big.NewInt(125)), p.key)
+}
+
+func (p *pilot) send(ctx context.Context, s bookState, e Envelope) error {
+	e.Account = p.owner.Hex()
+	e.Chain = 125
+	e.To = c.Perps
+	e.Nonce = p.state.Next
+	price, err := p.rpc.SuggestGasPrice(ctx)
+	if err != nil {
+		return err
+	}
+	if price.Sign() <= 0 || !price.IsUint64() || price.Uint64() > p.cfg.MaxWei {
+		return errors.New("fee cap")
+	}
+	e.Request.PriceWei = price.String()
+	e.Request.Gas = p.cfg.MaxGas
+	data, err := e.wire()
+	if err != nil {
+		return err
+	}
+	e.Digest = hash(data)
+	dst := common.HexToAddress(c.Perps)
+	estimate, err := p.rpc.EstimateGasAtBlock(ctx, ethereum.CallMsg{From: p.owner, To: &dst, GasPrice: price, Data: data}, new(big.Int).SetUint64(uint64(s.Head.Number)))
+	if err != nil {
+		return fmt.Errorf("estimate %s: %w", e.Request.Method, err)
+	}
+	if estimate < 21000 || estimate > p.cfg.MaxGas || estimate+estimate/5 > p.cfg.MaxGas {
+		return errors.New("gas cap")
+	}
+	e.Request.Gas = estimate + estimate/5
+	if e.Request.Method == Place {
+		balance, err := p.rpc.BalanceAt(ctx, p.owner, nil)
+		if err != nil {
+			return err
+		}
+		reserve := new(big.Int).Mul(new(big.Int).SetUint64(p.cfg.MaxWei), new(big.Int).SetUint64(p.cfg.MaxGas*uint64(4*p.cfg.Levels+5)))
+		if balance.Cmp(reserve) < 0 {
+			return errors.New("gas reserve")
+		}
+		if !s.fresh(p.cfg) {
+			return errors.New("stale before signing")
+		}
+	}
+	if err = p.nonce(ctx); err != nil {
+		return err
+	}
+	p.state.Attempts = append(p.state.Attempts, pilotAttempt{Intent: e, Epoch: p.state.Epoch, Estimate: estimate})
+	if err = p.save(); err != nil {
+		return err
+	}
+	return p.broadcast(ctx)
+}
+
+func (p *pilot) broadcast(ctx context.Context) error {
+	a := &p.state.Attempts[len(p.state.Attempts)-1]
+	tx, err := p.sign(a.Intent)
+	if err != nil {
+		return err
+	}
+	if a.Hash != (common.Hash{}) && tx.Hash() != a.Hash {
+		return errors.New("reconstruction mismatch")
+	}
+	a.Hash = tx.Hash()
+	if err = p.save(); err != nil {
+		return err
+	}
+	if p.broadcasts >= p.cfg.MaxTransactions {
+		return ErrBudget
+	}
+	p.broadcasts++
+	err = p.rpc.SendTransaction(ctx, tx)
+	if err == nil && p.afterSend != nil {
+		p.afterSend()
+	}
+	if err != nil {
+		return fmt.Errorf("ambiguous broadcast %s: %w", a.Hash, err)
+	}
+	return p.confirm(ctx)
+}
+
+func (p *pilot) confirm(ctx context.Context) error {
+	a := &p.state.Attempts[len(p.state.Attempts)-1]
+	for {
+		r, err := p.rpc.TransactionReceipt(ctx, a.Hash)
+		if err == nil {
+			if r.TxHash != a.Hash || r.BlockNumber == nil || r.BlockNumber.Sign() == 0 || r.EffectiveGasPrice == nil {
+				return errors.New("incomplete receipt")
+			}
+			h, err := headAt(ctx, p.rpc, hexutil.EncodeBig(r.BlockNumber))
+			if err != nil {
+				return err
+			}
+			if h.Hash != r.BlockHash {
+				return errors.New("noncanonical receipt")
+			}
+			a.Block = r.BlockNumber.Uint64()
+			a.BlockHash = r.BlockHash
+			a.Used = r.GasUsed
+			a.EffectiveWei = r.EffectiveGasPrice
+			a.Reverted = r.Status != 1
+			cost := new(big.Int).Mul(r.EffectiveGasPrice, new(big.Int).SetUint64(r.GasUsed))
+			p.state.GasUSD.Add(p.state.GasUSD, cost.Mul(cost, big.NewInt(p.cfg.GasTokenUSD)))
+			p.state.Next++
+			if a.Reverted {
+				p.stop("revert")
+			}
+			return p.save()
+		}
+		if !errors.Is(err, ethereum.NotFound) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(40 * time.Millisecond):
+		}
+	}
+}
+
+func (p *pilot) recover(ctx context.Context) error {
+	history := p.state.Attempts
+	if len(history) == 0 {
+		return p.nonce(ctx)
+	}
+	a := history[len(history)-1]
+	if a.Block != 0 {
+		h, err := headAt(ctx, p.rpc, hexutil.EncodeUint64(a.Block))
+		if err != nil {
+			return err
+		}
+		if h.Hash != a.BlockHash || a.Intent.Nonce+1 != p.state.Next {
+			return errors.New("journal diverged")
+		}
+		return p.nonce(ctx)
+	}
+	if a.Hash != (common.Hash{}) {
+		// Sequencer admission can advance pending before hash lookup is visible.
+		// Wait for this exact receipt before considering identical rebroadcast.
+		wait, cancel := context.WithTimeout(ctx, 3*time.Second)
+		err := p.confirm(wait)
+		cancel()
+		if !errors.Is(err, context.DeadlineExceeded) {
+			return err
+		}
+		_, err = p.rpc.TransactionReceipt(ctx, a.Hash)
+		if err == nil {
+			return p.confirm(ctx)
+		}
+		if !errors.Is(err, ethereum.NotFound) {
+			return err
+		}
+		_, _, err = p.rpc.TransactionByHash(ctx, a.Hash)
+		if err == nil {
+			return p.confirm(ctx)
+		}
+		if !errors.Is(err, ethereum.NotFound) {
+			return err
+		}
+	}
+	if err := p.nonce(ctx); err != nil {
+		return err
+	}
+	s, err := p.snapshot(ctx)
+	if err != nil {
+		return err
+	}
+	if a.Intent.Request.Method == Place {
+		if _, trip, err := p.observe(s); err != nil {
+			return err
+		} else if trip != "" {
+			p.stop(trip)
+			if err := p.save(); err != nil {
+				return err
+			}
+			return ErrStopped
+		}
+		if err = p.approve(s, a.Intent.Request); err != nil {
+			return fmt.Errorf("held placement: %w", err)
+		}
+	} else if o := s.lookup(a.Intent.Client); o == nil || o.OrderId.String() != a.Intent.OrderID {
+		return errors.New("cancel target changed")
+	}
+	return p.broadcast(ctx)
+}

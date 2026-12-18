@@ -1,0 +1,427 @@
+package sender
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	c "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/ethclient"
+)
+
+// PilotConfig is for a dedicated, newly enrolled BTC account. USD settings
+// are whole dollars. Stop fractions use millionths of approved capital.
+type PilotConfig struct {
+	RPC, KeyFile, Directory, Account                  string
+	EnrollNonce                                       uint64
+	CapitalUSD, LevelUSD, MaxPositionUSD, GasTokenUSD int64
+	Levels, FirstBP, StepBP, MaxTransactions          int
+	DailyPPM, TotalPPM                                int64
+	QuoteSeconds, PriceSeconds, MaxGas, MaxWei        uint64
+}
+
+func PilotDefaults() PilotConfig {
+	return PilotConfig{CapitalUSD: 10000, LevelUSD: 11, MaxPositionUSD: 25, GasTokenUSD: 1, Levels: 1, FirstBP: 30, StepBP: 15, MaxTransactions: 2, DailyPPM: 1000, TotalPPM: 2000, QuoteSeconds: 20, PriceSeconds: 5, MaxGas: 600000, MaxWei: 1000000000000}
+}
+
+func (cfg PilotConfig) validate() error {
+	if !common.IsHexAddress(cfg.Account) || cfg.RPC == "" || cfg.Directory == "" || cfg.KeyFile == "" ||
+		cfg.CapitalUSD <= 0 || cfg.LevelUSD < 10 || cfg.LevelUSD > cfg.MaxPositionUSD || cfg.MaxPositionUSD > cfg.CapitalUSD ||
+		cfg.GasTokenUSD <= 0 || cfg.Levels < 1 || cfg.Levels > 18 || cfg.FirstBP < 1 || cfg.StepBP < 1 || cfg.FirstBP > 9999 || cfg.StepBP > 9999 || cfg.FirstBP+(cfg.Levels-1)*cfg.StepBP >= 10000 ||
+		cfg.MaxTransactions < 1 || cfg.MaxTransactions > 72 || cfg.DailyPPM < 1 || cfg.DailyPPM > 10000 || cfg.TotalPPM < 1 || cfg.TotalPPM > 20000 ||
+		cfg.QuoteSeconds < 3 || cfg.QuoteSeconds > 1200 || cfg.PriceSeconds < 1 || cfg.PriceSeconds > 15 || cfg.MaxGas < 21000 || cfg.MaxGas > 2000000 || cfg.MaxWei == 0 {
+		return ErrInvalid
+	}
+	return nil
+}
+
+type pilotStep struct {
+	Old, New    Client
+	Buy         bool
+	Level       byte
+	Limit, Base string
+}
+
+func (p *pilot) plan(s bookState) error {
+	if len(s.Orders) > 2*p.cfg.Levels {
+		return errors.New("pull before reducing depth")
+	}
+	ask := p.state.AskFirst
+	if s.Position.SizeBase != nil {
+		ask = s.Position.IsLong
+	}
+	if len(s.Orders) == 0 {
+		p.state.AskFirst = !ask
+	}
+	market := c.Seed()[0]
+	for i := 1; i <= p.cfg.Levels; i++ {
+		for _, buy := range []bool{!ask, ask} {
+			step := pilotStep{Level: byte(i), Buy: buy}
+			for _, o := range s.Orders {
+				if o.Cloid[9] == byte(i) && o.IsLong == buy {
+					if step.Old != (Client{}) {
+						return errors.New("unresolved overlap")
+					}
+					step.Old = o.Cloid
+				}
+			}
+			d := p.cfg.FirstBP + (i-1)*p.cfg.StepBP
+			if buy {
+				d = -d
+			}
+			limit, err := market.RoundPrice(new(big.Int).Mul(s.Feed.IndexPrice, big.NewInt(int64(10000+d))), big.NewInt(10000), buy)
+			if err != nil {
+				return err
+			}
+			base, err := market.Base(dollars(p.cfg.LevelUSD), limit)
+			if err != nil {
+				return err
+			}
+			if p.state.Generation >= maxGeneration {
+				return ErrInvalid
+			}
+			p.state.Generation++
+			step.New = client(0, buy, byte(i), p.state.Generation)
+			step.Limit = limit.String()
+			step.Base = base.String()
+			p.state.Wave = append(p.state.Wave, step)
+		}
+	}
+	return p.save()
+}
+
+func (p *pilot) approve(s bookState, r Request) error {
+	if !s.fresh(p.cfg) || r.Deadline <= uint64(s.Head.Timestamp)+1 || p.state.Halt != "" || p.state.Pulling {
+		return ErrApproval
+	}
+	price, ok := amount(r.Limit)
+	if !ok {
+		return ErrInvalid
+	}
+	if (r.Buy && price.Cmp(s.Feed.IndexPrice) >= 0) || (!r.Buy && price.Cmp(s.Feed.IndexPrice) <= 0) {
+		return ErrApproval
+	}
+	for _, o := range s.Orders {
+		if o.IsLong != r.Buy && ((r.Buy && price.Cmp(o.LimitPrice) >= 0) || (!r.Buy && price.Cmp(o.LimitPrice) <= 0)) {
+			return ErrApproval
+		}
+	}
+	port, err := p.portfolio(s, &r)
+	if err != nil {
+		return err
+	}
+	if port.Gross.Raw().Cmp(dollars(p.cfg.MaxPositionUSD)) > 0 || port.IM.Raw().Cmp(port.E.Raw()) >= 0 || port.Keeper.Raw().Cmp(s.Account.EquityUsd) != 0 {
+		return fmt.Errorf("position, equity or IM veto: gross=%s IM=%s keeper=%s equity=%s", port.Gross, port.IM, port.Keeper, s.Account.EquityUsd)
+	}
+	return nil
+}
+
+func (p *pilot) stop(reason string) {
+	if p.state.Halt == "" {
+		p.state.Halt = reason
+		p.state.StopID = hash([]byte(fmt.Sprintf("%s/%d/%d/%s", p.owner, p.state.Epoch, p.state.Next, reason)))
+	}
+	p.state.Wave = nil
+	p.state.Pulling = true
+}
+
+func (p *pilot) reset() error {
+	path := filepath.Join(p.cfg.Directory, "reset")
+	f, err := privateFile(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 257))
+	if err != nil {
+		return err
+	}
+	if p.state.StopID == "" || strings.TrimSpace(string(b)) != p.state.StopID {
+		return errors.New("reset does not match this incident")
+	}
+	if err = os.Remove(path); err != nil {
+		return err
+	}
+	p.state.Halt = ""
+	p.state.StopID = ""
+	return p.save()
+}
+
+type PilotReport struct {
+	Height, Next                                              uint64
+	Orders                                                    int
+	Halt, StopID                                              string
+	Remaining                                                 int
+	Inventory, IM, MM, Equity, Daily, Peak, Inception, GasUSD string
+}
+
+func (p *pilot) observe(s bookState) (PilotReport, string, error) {
+	a := s.Account
+	economic := new(big.Int).Sub(a.EquityUsd, p.state.GasUSD)
+	if economic.Cmp(p.state.Peak) > 0 {
+		p.state.Peak = economic
+	}
+	port, err := p.portfolio(s, nil)
+	if err != nil {
+		return PilotReport{}, "", err
+	}
+	report := PilotReport{uint64(s.Head.Number), p.state.Next, len(s.Orders), p.state.Halt, p.state.StopID, len(p.state.Wave), port.Markets[0].Q.String(), a.InitialMarginUsd.String(), a.MaintenanceMarginUsd.String(), a.EquityUsd.String(), port.Daily.String(), port.Peak.String(), port.Inception.String(), p.state.GasUSD.String()}
+	hit := func(loss *big.Int, ppm int64) bool {
+		return loss.Cmp(new(big.Int).Mul(big.NewInt(p.cfg.CapitalUSD), big.NewInt(ppm*1000000000000))) >= 0
+	}
+	switch {
+	case hit(port.Peak.Raw(), p.cfg.TotalPPM) || hit(port.Inception.Raw(), p.cfg.TotalPPM):
+		return report, "total loss", nil
+	case hit(port.Daily.Raw(), p.cfg.DailyPPM):
+		return report, "daily loss", nil
+	case !s.fresh(p.cfg):
+		return report, "stale price", nil
+	case time.Now().Unix()-p.state.Started >= 86400:
+		return report, "session ended", nil
+	}
+	return report, "", nil
+}
+
+func cancelPilot(o c.GetOrderDetailsResultDetails) Envelope {
+	return Envelope{Client: o.Cloid, OrderID: o.OrderId.String(), Request: Request{Method: CancelClient, Target: o.Cloid}}
+}
+
+func (p *pilot) round(ctx context.Context, action string) (PilotReport, error) {
+	var report PilotReport
+	for {
+		s, err := p.snapshot(ctx)
+		if err != nil {
+			return report, err
+		}
+		report, trip, err := p.observe(s)
+		if err != nil {
+			return report, err
+		}
+		if trip != "" {
+			p.stop(trip)
+		}
+
+		if err = p.save(); err != nil {
+			return report, err
+		}
+		report.Remaining = len(p.state.Wave)
+		report.Halt = p.state.Halt
+		report.StopID = p.state.StopID
+		if p.state.Pulling {
+			if len(s.Orders) == 0 {
+				p.state.Pulling = false
+				if err = p.save(); err != nil {
+					return report, err
+				}
+				if action == "reset" && trip == "" {
+					if err := p.reset(); err != nil {
+						return report, err
+					}
+					report.Halt = ""
+					report.StopID = ""
+					return report, nil
+				}
+				if p.state.Halt != "" {
+					return report, ErrStopped
+				}
+				return report, nil
+			}
+			if p.broadcasts >= p.cfg.MaxTransactions {
+				return report, nil
+			}
+			// No additions while pulling. Confirm each cancel and recheck its
+			// unique target through estimation at the preceding receipt block.
+			// Enumerate the account again after the drain, not after each cancel.
+			for _, o := range s.Orders {
+				if p.broadcasts >= p.cfg.MaxTransactions {
+					break
+				}
+				if err = p.send(ctx, s, cancelPilot(o)); err != nil {
+					return report, err
+				}
+
+				last := p.state.Attempts[len(p.state.Attempts)-1]
+				if last.Reverted {
+					return report, errors.New("cancel reverted")
+				}
+				s.Head.Number = hexutil.Uint64(last.Block)
+			}
+			continue
+		}
+		if p.state.Halt != "" {
+			if action == "reset" && len(s.Orders) == 0 {
+				if err := p.reset(); err != nil {
+					return report, err
+				}
+				report.Halt = ""
+				report.StopID = ""
+				return report, nil
+			}
+			return report, ErrStopped
+		}
+		if action == "quote" && len(p.state.Wave) == 0 {
+			if err = p.plan(s); err != nil {
+				return report, err
+			}
+		}
+		action = "resume"
+		if len(p.state.Wave) == 0 {
+			return report, p.nonce(ctx)
+		}
+		step := p.state.Wave[0]
+		old, next := s.lookup(step.Old), s.lookup(step.New)
+		if next != nil && (next.SizeBase.String() != step.Base || next.FilledBase.Sign() != 0 || next.LimitPrice.String() != step.Limit || next.IsLong != step.Buy || next.Deadline <= uint64(s.Head.Timestamp)+1) {
+			p.stop("successor changed")
+			if err = p.save(); err != nil {
+				return report, err
+			}
+			continue
+		}
+		if next != nil && old == nil {
+			p.state.Wave = p.state.Wave[1:]
+			if err = p.save(); err != nil {
+				return report, err
+			}
+			report.Remaining = len(p.state.Wave)
+			if report.Remaining == 0 {
+				return report, p.nonce(ctx)
+			}
+			step = p.state.Wave[0]
+			old, next = s.lookup(step.Old), s.lookup(step.New)
+			if next != nil {
+				return report, errors.New("unexpected future successor")
+			}
+		}
+		if p.broadcasts >= p.cfg.MaxTransactions {
+			return report, nil
+		}
+		var e Envelope
+		if next != nil {
+			e = cancelPilot(*old)
+		} else {
+			if p.state.Owned[step.New.String()] {
+				p.stop("missing successor")
+				if err = p.save(); err != nil {
+					return report, err
+				}
+				continue
+			}
+			r := Request{Method: Place, Buy: step.Buy, Level: step.Level, Base: step.Base, Limit: step.Limit, Deadline: uint64(s.Head.Timestamp) + p.cfg.QuoteSeconds, Priority: Renewal}
+			if err = p.approve(s, r); err != nil {
+				return report, err
+			}
+			e = Envelope{Request: r, Client: step.New}
+			p.state.Owned[step.New.String()] = true
+		}
+		if err = p.send(ctx, s, e); err != nil {
+			return report, err
+		}
+
+	}
+}
+
+// RunPilot executes at most one bounded round. Resume unfinished work before
+// planning a new wave. A pull overrides all unsent work.
+func RunPilot(ctx context.Context, cfg PilotConfig, action string) (PilotReport, error) {
+	return runPilot(ctx, cfg, action, nil)
+}
+
+func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend func()) (PilotReport, error) {
+	var empty PilotReport
+	if err := cfg.validate(); err != nil {
+		return empty, err
+	}
+	switch action {
+	case "enroll", "quote", "resume", "pull", "reset":
+	default:
+		return empty, ErrInvalid
+	}
+	f, err := privateFile(cfg.KeyFile)
+	if err != nil {
+		return empty, err
+	}
+	defer f.Close()
+	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return empty, err
+	}
+	key, err := pilotKey(f)
+	if err != nil {
+		return empty, err
+	}
+	owner := crypto.PubkeyToAddress(key.PublicKey)
+	if owner != common.HexToAddress(cfg.Account) {
+		return empty, errors.New("wrong pilot key")
+	}
+	dir, err := os.Open(cfg.Directory)
+	if err != nil {
+		return empty, err
+	}
+	defer dir.Close()
+	info, err := dir.Stat()
+	if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+		return empty, errors.New("need private journal directory")
+	}
+	if err = syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return empty, err
+	}
+	rpc, err := ethclient.DialContext(ctx, cfg.RPC)
+	if err != nil {
+		return empty, err
+	}
+	defer rpc.Close()
+	chain, err := rpc.ChainID(ctx)
+	if err != nil {
+		return empty, err
+	}
+	if chain.Cmp(big.NewInt(125)) != 0 {
+		return empty, ErrInvalid
+	}
+	p := pilot{cfg: cfg, dir: dir, rpc: rpc, key: key, owner: owner, afterSend: afterSend}
+	raw, err := os.ReadFile(filepath.Join(cfg.Directory, "journal.json"))
+	if action == "enroll" && errors.Is(err, os.ErrNotExist) {
+		p.state = pilotJournal{Owner: owner, Next: cfg.EnrollNonce, Owned: map[string]bool{}, GasUSD: new(big.Int), Started: time.Now().Unix()}
+		if err = p.nonce(ctx); err != nil {
+			return empty, err
+		}
+		s, err := p.snapshot(ctx)
+		if err != nil {
+			return empty, err
+		}
+		if len(s.Orders) > 0 || s.Position.SizeBase != nil || s.Account.EquityUsd.Cmp(dollars(cfg.CapitalUSD)) < 0 {
+			return empty, errors.New("need funded flat pilot")
+		}
+		p.state.Open = s.Account.EquityUsd
+		p.state.Peak = p.state.Open
+	} else {
+		if err != nil {
+			return empty, err
+		}
+		if action == "enroll" || json.Unmarshal(raw, &p.state) != nil || p.state.Owner != owner || p.state.Owned == nil || p.state.Open == nil || p.state.Peak == nil || p.state.GasUSD == nil {
+			return empty, errors.New("invalid enrollment")
+		}
+	}
+	p.state.Epoch++
+	// Reconcile a sent hash, but never re-sign a pending addition after a pull.
+	if action == "pull" {
+		p.state.Pulling = true
+		p.state.Wave = nil
+		if err = p.save(); err != nil {
+			return empty, err
+		}
+	}
+	if err = p.recover(ctx); err != nil {
+		return empty, err
+	}
+	return p.round(ctx, action)
+}
