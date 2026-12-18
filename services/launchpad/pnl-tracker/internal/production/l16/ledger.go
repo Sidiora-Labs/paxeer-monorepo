@@ -460,6 +460,12 @@ type portfolioRow struct {
 }
 
 func portfolioBatch(generation, wallet, effectIdentity string, rows []portfolioRow) (interfaces.PortfolioUpdate, interfaces.Watermark, string, error) {
+	return portfolioBatchAfter(generation, wallet, effectIdentity, rows, new(big.Int))
+}
+
+// Both delivery paths must match append_portfolio. Closed positions still
+// contribute realized PnL and revisions, but need no market price.
+func portfolioBatchAfter(generation, wallet, effectIdentity string, rows []portfolioRow, prior *big.Int) (interfaces.PortfolioUpdate, interfaces.Watermark, string, error) {
 	var update interfaces.PortfolioUpdate
 	var watermark interfaces.Watermark
 	if !regexpToken(generation) || !address.MatchString(wallet) || !partitionHash(effectIdentity) || len(rows) == 0 || len(rows) > 100 {
@@ -538,6 +544,9 @@ func portfolioBatch(generation, wallet, effectIdentity string, rows []portfolioR
 				newest = row
 			}
 		}
+	}
+	if revision.Cmp(prior) <= 0 {
+		revision.Add(prior, big.NewInt(1))
 	}
 	if revision.BitLen() > 256 {
 		return update, watermark, "", delivery.ErrIntegrity
@@ -729,21 +738,6 @@ func (c *AccountingConsumer) commitFullPortfolioTx(ctx context.Context, tx pgx.T
 			return update, wireWatermark, "", fmt.Errorf("portfolio replay without ledger row: %w", delivery.ErrGap)
 		}
 	}
-	revision := new(big.Int)
-	newest := rows[0]
-	for _, row := range rows {
-		if row.Revision <= 0 {
-			return update, wireWatermark, "", delivery.ErrIntegrity
-		}
-		revision.Add(revision, big.NewInt(row.Revision))
-		cmp, err := accounting.CompareSourcePosition(row.Position.SourceOrder, newest.Position.SourceOrder)
-		if err != nil {
-			return update, wireWatermark, "", err
-		}
-		if cmp > 0 {
-			newest = row
-		}
-	}
 	var latest string
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(max(revision),0)::text FROM portfolio_snapshots WHERE wallet=$1`, leg.Wallet).Scan(&latest); err != nil {
 		return update, wireWatermark, "", err
@@ -752,41 +746,33 @@ func (c *AccountingConsumer) commitFullPortfolioTx(ctx context.Context, tx pgx.T
 	if err != nil {
 		return update, wireWatermark, "", err
 	}
-	if revision.Cmp(prior) <= 0 {
-		revision.Add(prior, big.NewInt(1))
-	}
-	if revision.BitLen() > 256 {
-		return update, wireWatermark, "", delivery.ErrIntegrity
-	}
-	seconds, err := strconv.ParseInt(newest.Fill.BlockTimestampSeconds, 10, 64)
+	update, wireWatermark, occurred, err := portfolioBatchAfter(c.generation, leg.Wallet, g.Position.EffectIdentity, rows, prior)
 	if err != nil {
 		return update, wireWatermark, "", err
 	}
-	observed := time.Unix(seconds, 0).UTC()
-	watermark := l17.Watermark{ChainID: "125", Height: newest.Position.SourceOrder.Height, BlockHash: newest.Position.SourceOrder.BlockHash, ProjectionRevision: revision.String(), ObservedAt: observed.Format("2006-01-02T15:04:05.000Z"), Integrity: statusHealthy}
+	observed, err := time.Parse(time.RFC3339, occurred)
+	if err != nil {
+		return update, wireWatermark, "", err
+	}
+	watermark := l17.Watermark{ChainID: "125", Height: string(wireWatermark.Height), BlockHash: wireWatermark.BlockHash, ProjectionRevision: string(update.SummaryRevision), ObservedAt: occurred, Integrity: statusHealthy}
 	positions := make([]l17.Position, 0, len(rows))
-	streamPositions := make([]l17.Position, 0, len(rows))
-	seen := map[string]bool{}
-	for _, row := range rows {
-		parts := strings.Split(row.LogicalPartition, ":")
-		if len(parts) != 3 || parts[0] != "125" || parts[1] != leg.Wallet || parts[2] != row.Fill.Token.Address || seen[row.LogicalPartition] || accounting.ValidatePartitionPosition(row.Position) != nil || row.Position.SourceOrder != row.Fill.Position {
-			return update, wireWatermark, "", delivery.ErrIntegrity
+	newest := rows[0]
+	for i, row := range rows {
+		if cmp, e := accounting.CompareSourcePosition(row.Position.SourceOrder, newest.Position.SourceOrder); e != nil {
+			return update, wireWatermark, "", e
+		} else if cmp > 0 {
+			newest = row
 		}
-		seen[row.LogicalPartition] = true
 		own := watermark
 		own.Height = row.Fill.Position.Height
 		own.BlockHash = row.Fill.Position.BlockHash
-		own.ProjectionRevision = strconv.FormatInt(row.Revision, 10)
-		timestamp, e := strconv.ParseInt(row.Fill.BlockTimestampSeconds, 10, 64)
-		if e != nil {
-			return update, wireWatermark, "", e
-		}
-		own.ObservedAt = time.Unix(timestamp, 0).UTC().Format("2006-01-02T15:04:05.000Z")
+		own.ProjectionRevision = string(update.Changes[i].Revision)
+		own.ObservedAt = update.Changes[i].Position.SourceWatermark.ObservedAt
 		height, e := strconv.ParseInt(own.Height, 10, 64)
 		if e != nil {
 			return update, wireWatermark, "", e
 		}
-		mark, e := indexedMarkPriceTx(ctx, tx, parts[2], height)
+		mark, e := indexedMarkPriceTx(ctx, tx, row.Fill.Token.Address, height)
 		if e != nil {
 			return update, wireWatermark, "", e
 		}
@@ -794,78 +780,31 @@ func (c *AccountingConsumer) commitFullPortfolioTx(ctx context.Context, tx pgx.T
 		if mark != nil {
 			quality = statusPriced
 		}
-		p, e := ProjectPosition(leg.Wallet, parts[2], row.Inventory, own, mark, quality)
+		p, e := ProjectPosition(leg.Wallet, row.Fill.Token.Address, row.Inventory, own, mark, quality)
 		if e != nil {
 			return update, wireWatermark, "", e
 		}
 		positions = append(positions, p)
-		streamPosition, e := ProjectPosition(leg.Wallet, parts[2], row.Inventory, own, nil, statusUnpriced)
-		if e != nil {
-			return update, wireWatermark, "", e
-		}
-		streamPositions = append(streamPositions, streamPosition)
 	}
-	snapshot := uuid.NewSHA1(uuid.NameSpaceOID, []byte("portfolio:"+c.generation+":"+leg.Wallet+":"+revision.String()+":"+g.Position.EffectIdentity)).String()
+	snapshot := update.SnapshotId
 	summary, err := l17.Aggregate(leg.Wallet, snapshot, watermark, positions)
 	if err != nil {
 		return update, wireWatermark, "", err
 	}
-	notice := l17.Notice{Wallet: leg.Wallet, SnapshotID: snapshot, Revision: revision.String(), Algorithm: Algorithm}
+	notice := l17.Notice{Wallet: leg.Wallet, SnapshotID: snapshot, Revision: string(update.SummaryRevision), Algorithm: Algorithm}
 	payload, err := json.Marshal(notice)
 	if err != nil {
 		return update, wireWatermark, "", err
 	}
 	eventID := delivery.Hash([]byte("portfolio:" + c.generation + ":" + g.Position.EffectIdentity))
-	envelope := delivery.Envelope{EventID: eventID, EventType: c.portfolioSubject, SchemaVersion: 1, ChainID: 125, SourceOrder: delivery.SourceOrder{Height: newest.Fill.Position.Height, TransactionIndex: newest.Fill.Position.TransactionIndex, LogIndex: newest.Fill.Position.LogIndex}, EmittedAt: observed, TraceID: eventID, PayloadHash: delivery.Hash(payload), Payload: payload}
+	envelope := delivery.Envelope{EventID: eventID, EventType: c.portfolioSubject, SchemaVersion: 1, ChainID: 125, SourceOrder: delivery.SourceOrder{Height: watermark.Height, TransactionIndex: newest.Fill.Position.TransactionIndex, LogIndex: newest.Fill.Position.LogIndex}, EmittedAt: observed, TraceID: eventID, PayloadHash: delivery.Hash(payload), Payload: payload}
 	if _, err = c.portfolioRepository.CommitFullProjectionDeliveryTx(ctx, tx, c.portfolioOutbox, c.portfolioSubject, g.Position.EffectIdentity, summary, positions, time.Now().UTC().Add(24*time.Hour), envelope); err != nil {
 		return update, wireWatermark, "", err
 	}
 	if err = c.commitPortfolioHistoryTx(ctx, tx, leg.Wallet, snapshot, g.Position.EffectIdentity); err != nil {
 		return update, wireWatermark, "", err
 	}
-	streamSummary, err := l17.Aggregate(leg.Wallet, snapshot, watermark, streamPositions)
-	if err != nil {
-		return update, wireWatermark, "", err
-	}
-	raw, err := json.Marshal(streamSummary)
-	if err != nil {
-		return update, wireWatermark, "", err
-	}
-	var wireSummary interfaces.PortfolioSummary
-	if err = json.Unmarshal(raw, &wireSummary); err != nil {
-		return update, wireWatermark, "", err
-	}
-	raw, err = json.Marshal(watermark)
-	if err != nil {
-		return update, wireWatermark, "", err
-	}
-	if err = json.Unmarshal(raw, &wireWatermark); err != nil {
-		return update, wireWatermark, "", err
-	}
-	changes := make([]interfaces.PositionChange, 0, 100)
-	for _, p := range streamPositions {
-		if len(streamPositions) > 100 && p.TokenAddress != leg.Token {
-			continue
-		}
-		raw, e := json.Marshal(p)
-		if e != nil {
-			return update, wireWatermark, "", e
-		}
-		var wire interfaces.PortfolioPosition
-		if e = json.Unmarshal(raw, &wire); e != nil {
-			return update, wireWatermark, "", e
-		}
-		changes = append(changes, interfaces.PositionChange{Operation: "upsert", PositionId: p.PositionID, Revision: interfaces.PositiveUInt256(p.SourceWatermark.ProjectionRevision), Position: &wire})
-	}
-	update = interfaces.PortfolioUpdate{SnapshotId: snapshot, SummaryRevision: interfaces.PositiveUInt256(revision.String()), Summary: wireSummary, Changes: changes, CompleteBatch: len(streamPositions) <= 100}
-	raw, err = json.Marshal(update)
-	if err != nil {
-		return update, wireWatermark, "", err
-	}
-	if err = interfaces.ValidateJSON("PortfolioUpdate", raw); err != nil {
-		return update, wireWatermark, "", err
-	}
-	return update, wireWatermark, watermark.ObservedAt, nil
+	return update, wireWatermark, occurred, nil
 }
 
 func portfolioReplayBehindTx(ctx context.Context, tx pgx.Tx, wallet, partition string, last *accounting.SourcePosition, replayHeight int64) (bool, error) {
