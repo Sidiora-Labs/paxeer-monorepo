@@ -34,7 +34,7 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   @default_page_size 50
   @total_update_counter "paxeer_x_price_update_total"
   @last_successful_scan_counter "paxeer_x_price_feed_last_successful_scan"
-  @update_count_24h_cache_key {__MODULE__, :update_count_24h}
+  @day_counter "paxeer_x_price_updates_24h"
 
   @type filters :: [feeder: Hash.Address.t() | nil, market_id: non_neg_integer() | nil]
 
@@ -58,11 +58,23 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
     |> limit(^page_size(paging_options))
   end
 
-  @doc """
-  Capped contribution to address transactions. Bound the index walk *before*
-  checking consensus, allowing a second page for orphaned submissions.
-  """
-  def feeder_count(feeder, limit \\ 51) do
+  @doc "Canonical submissions, with the bounded fallback only until backfill completes."
+  def feeder_count(%Hash{bytes: bytes} = feeder, fallback_limit \\ 51) do
+    case Repo.query!(
+           """
+           SELECT coalesce(c.submissions, 0)
+           FROM paxeer_x_feeder_progress p
+           LEFT JOIN paxeer_x_feeder_counts c ON c.feeder_hash = $1
+           WHERE p.complete
+           """,
+           [bytes]
+         ).rows do
+      [[count]] -> count
+      [] -> min(bounded_feeder_count(feeder), fallback_limit)
+    end
+  end
+
+  defp bounded_feeder_count(feeder) do
     AddressActivity.fetch({:feeder, feeder}, fn ->
       candidates =
         from(u in PriceUpdate,
@@ -80,7 +92,6 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
       |> Repo.one(timeout: 500)
       |> min(51)
     end)
-    |> min(limit)
   end
 
   @doc "Page a sender's submissions in ascending block order."
@@ -677,47 +688,19 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
 
   @spec update_count_24h() :: non_neg_integer()
   def update_count_24h do
-    period = Application.get_env(:explorer, __MODULE__, []) |> Keyword.get(:update_count_24h_cache_period, 60_000)
-
-    if period == 0 do
-      count_updates_24h()
-    else
-      case cached_update_count_24h(period) do
-        {:ok, count} ->
-          count
-
-        :expired ->
-          :global.trans({@update_count_24h_cache_key, self()}, fn -> refresh_update_count_24h(period) end, [node()])
-      end
-    end
+    @day_counter |> LastFetchedCounter.get() |> Decimal.to_integer()
   end
 
-  defp cached_update_count_24h(period) do
-    now = System.monotonic_time(:millisecond)
-
-    case :persistent_term.get(@update_count_24h_cache_key, nil) do
-      {count, fetched_at} when now - fetched_at < period -> {:ok, count}
-      _ -> :expired
-    end
-  end
-
-  defp refresh_update_count_24h(period) do
-    case cached_update_count_24h(period) do
-      {:ok, count} ->
-        count
-
-      :expired ->
-        count = count_updates_24h()
-        :persistent_term.put(@update_count_24h_cache_key, {count, System.monotonic_time(:millisecond)})
-        count
-    end
-  end
-
-  @doc false
-  @spec clear_update_count_24h_cache() :: :ok
-  def clear_update_count_24h_cache do
-    :persistent_term.erase(@update_count_24h_cache_key)
-    :ok
+  @doc "Refresh the stored day count from a background worker, once across concurrent replicas."
+  def refresh_update_count_24h do
+    Repo.transaction(
+      fn ->
+        if Repo.query!("SELECT pg_try_advisory_xact_lock(hashtext($1))", [@day_counter]).rows == [[true]] do
+          {:ok, _} = LastFetchedCounter.upsert(%{counter_type: @day_counter, value: count_updates_24h()})
+        end
+      end,
+      timeout: 120_000
+    )
   end
 
   defp count_updates_24h do
@@ -737,7 +720,7 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
       where: b.consensus and b.timestamp >= ago(24, "hour"),
       select: count()
     )
-    |> Repo.one()
+    |> Repo.one(timeout: 120_000)
   end
 
   defp cast_hashes(%{hash: hash, feeder_hash: feeder_hash} = update) do

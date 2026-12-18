@@ -160,6 +160,7 @@ defmodule Explorer.Application do
         configure(Explorer.Chain.Cache.OptimismFinalizationPeriod),
         configure(Explorer.Chain.Cache.CeloEpochs),
         configure(Explorer.Chain.PaxeerX.Capabilities),
+        price_counter_workers(),
         configure_mode_dependent_process(Explorer.Migrator.TransactionsDenormalization, :indexer),
         configure_mode_dependent_process(Explorer.Migrator.AddressCurrentTokenBalanceTokenType, :indexer),
         configure_mode_dependent_process(Explorer.Migrator.AddressTokenBalanceTokenType, :indexer),
@@ -363,6 +364,15 @@ defmodule Explorer.Application do
       |> List.flatten()
 
     repos_by_chain_type() ++ account_repo() ++ mud_repo() ++ event_notification_repo() ++ configurable_children_set
+  end
+
+  defp price_counter_workers do
+    if Application.get_env(:explorer, :chain_type) == :paxeer_x and
+         Application.fetch_env!(:explorer, Explorer.Chain.PaxeerX.PriceFeed)[:update_count_24h_cache_period] > 0 do
+      [{Explorer.Chain.PaxeerX.PriceCounters, :daily}, {Explorer.Chain.PaxeerX.PriceCounters, :feeders}]
+    else
+      []
+    end
   end
 
   defp repos_by_chain_type do

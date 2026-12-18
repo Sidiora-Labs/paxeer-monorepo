@@ -1185,7 +1185,7 @@ defmodule BlockScoutWeb.API.V2.AddressController do
 
   defp with_feeder_count(counters, address_hash) do
     count = counters[:transactions_count] || 0
-    updates = if count < 51, do: PriceFeed.feeder_count(address_hash, 51 - count), else: 0
+    updates = PriceFeed.feeder_count(address_hash, max(51 - count, 0))
     if updates > 0, do: Map.put(counters, :transactions_count, count + updates), else: counters
   end
 
