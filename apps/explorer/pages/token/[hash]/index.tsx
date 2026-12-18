@@ -29,6 +29,7 @@ export const getServerSideProps: GetServerSideProps<Props<typeof pathname>> = as
 
   if ('props' in baseResponse && !config.features.multichain.isEnabled) {
     if (
+      /^0x[0-9a-f]{40}$/i.test(getQueryParamString(ctx.query.hash)) ||
       config.meta.seo.enhancedDataEnabled ||
       (config.meta.og.enhancedDataEnabled && detectBotRequest(ctx.req)?.type === 'social_preview')
     ) {

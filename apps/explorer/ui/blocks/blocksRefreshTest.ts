@@ -266,3 +266,14 @@ export async function mixedListCanonicalPromotion() {
     expect(fetches()).toBe(1);
   });
 }
+
+export async function skippedHeightsStayInNotice() {
+  await withBlocks(51, 'block', async({ producer, client, container, key }) => {
+    const before = client.getQueryData<BlocksResponse>(key);
+    await producer.publish(blockEvent(blockAt(54)));
+    await waitFor(() => expect(container.querySelector('[data-new-blocks]')?.textContent).toBe('1'));
+    expect(client.getQueryData(key)).toEqual(before);
+    await producer.publish(blockEvent(blockAt(52)));
+    await waitFor(() => expect(client.getQueryData<BlocksResponse>(key)?.items[0].height).toBe(52));
+  });
+}

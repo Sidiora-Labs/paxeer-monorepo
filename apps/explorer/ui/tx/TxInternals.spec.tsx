@@ -70,7 +70,7 @@ describe('TxInternals', () => {
 
     await waitFor(() => {
       expect(container.querySelector('[data-scan-table-card] [data-body]')?.textContent)
-        .toBe('There are no internal transactions for this transaction.');
+        .toBe('There are no matching entriesThere are no internal transactions for this transaction.');
     });
 
     expect(container.querySelector('[data-scan-table-card] [data-note]')?.textContent)

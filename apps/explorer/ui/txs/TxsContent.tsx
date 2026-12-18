@@ -102,16 +102,12 @@ const TxsContent = ({
   const { records, ...controls } = useRecordPages(items ?? [], pagination, isPlaceholderData);
   if (standalone) {
     const count = items?.length ?? 0;
-    const total = !statsQuery.isPlaceholderData && socketType === 'txs_validated' ? statsQuery.data?.total_transactions : undefined;
     const summary = (() => {
       if (isPlaceholderData || isError) {
         return 'Transactions';
       }
       if (socketType === 'txs_pending') {
         return `Pending transactions on this page: ${ records.length }`;
-      }
-      if (total && count && Number(total) >= count) {
-        return `A total of ${ BigInt(total).toLocaleString() } transactions found`;
       }
       if (pagination.hasNextPage || pagination.page > 1) {
         return `${ records.length } transactions on this page`;
@@ -128,7 +124,7 @@ const TxsContent = ({
               { isChainWideList && <TxsSocketNoticeTypeAll type={ socketType } place="header" isLoading={ isPlaceholderData }/> }
             </>
           ) }
-          note={ total && Number(total) > count && count > 0 ? `Showing ${ records.length } records on this page` : undefined }
+          note={ socketType === 'txs_validated' && sort === 'default' ? 'Transactions are shown newest first.' : undefined }
           actions={ filter }
           { ...controls }
         >
@@ -253,7 +249,7 @@ const TxsContent = ({
       return 'Transactions waiting to be included in a block';
     }
 
-    return `Showing page ${ pagination.page } of the records the node returns, newest first`;
+    return 'Transactions are shown newest first.';
   })();
 
   return (

@@ -89,8 +89,8 @@ const TxsTable = ({
       >
         <TableHeaderComponent top={ stickyHeader ? top : undefined }>
           <TableRow>
-            <TableColumnHeader width="var(--chakra-spacing-12)"></TableColumnHeader>
-            { chainData && <TableColumnHeader width="var(--chakra-spacing-8)"></TableColumnHeader> }
+            <TableColumnHeader aria-label="Transaction preview" width="var(--chakra-spacing-12)"></TableColumnHeader>
+            { chainData && <TableColumnHeader aria-label="Network" width="var(--chakra-spacing-8)"></TableColumnHeader> }
             <TableColumnHeader width="var(--chakra-spacing-40)">{ separateAddresses ? 'Txn Hash' : 'Transaction hash' }</TableColumnHeader>
             <TableColumnHeader width={ separateAddresses ? '11rem' : '14rem' }>{ separateAddresses ? 'Method' : 'Action' }</TableColumnHeader>
             { showBlockInfo && (
@@ -117,7 +117,7 @@ const TxsTable = ({
             { separateAddresses ? (
               <>
                 <TableColumnHeader>From</TableColumnHeader>
-                <TableColumnHeader width="38px"/>
+                <TableColumnHeader aria-label="Direction" width="38px"/>
                 <TableColumnHeader>To</TableColumnHeader>
               </>
             ) : <TableColumnHeader>From / To</TableColumnHeader> }

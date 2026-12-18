@@ -1,9 +1,9 @@
-import { GrowthBook } from '@growthbook/growthbook-react';
-
 import config from 'configs/app';
 import * as mixpanel from 'lib/mixpanel';
 
 import { STORAGE_KEY, STORAGE_LIMIT } from './consts';
+
+export const experiments = config.features.growthBook.isEnabled ? await import('@growthbook/growthbook-react') : undefined;
 
 export interface GrowthBookFeatures {
   test_value: string;
@@ -13,11 +13,11 @@ export interface GrowthBookFeatures {
 export const initGrowthBook = (uuid: string) => {
   const feature = config.features.growthBook;
 
-  if (!feature.isEnabled) {
+  if (!feature.isEnabled || !experiments) {
     return;
   }
 
-  return new GrowthBook<GrowthBookFeatures>({
+  return new experiments.GrowthBook<GrowthBookFeatures>({
     apiHost: 'https://cdn.growthbook.io',
     clientKey: feature.clientKey,
     enableDevMode: config.app.isDev,

@@ -138,7 +138,7 @@ func TestReplay(t *testing.T) {
 	if err != nil || len(quotes) != 11 || n.Read != 11 || n.Missing != 2 {
 		t.Fatalf("%+v %v", n, err)
 	}
-	if q := quotes[9]; q.Name != "Launch Test" || q.Symbol != "LTEST" || q.Price != "0.000011748967557044" || q.Cap != "11748.967557" || q.Volume != "3849.765595" {
+	if q := quotes[9]; q.Name != "Launch Test" || q.Symbol != "LTEST" || q.Price != "0.000011748967557044" || q.Cap != "873.105956" || q.Volume != "3849.765595" {
 		t.Fatalf("%+v", q)
 	}
 	if quotes[6].Volume != "0.000000" {

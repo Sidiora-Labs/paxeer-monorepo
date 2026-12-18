@@ -22,7 +22,7 @@ export const EXPLORER_CHARTS: Array<ExplorerChart> = [
     resource: 'general:stats_charts_market', field: 'closing_price', resolutions: [ Resolution.DAY ],
   },
   {
-    id: 'marketCap', title: 'PAX market value', description: 'Daily PAX market capitalization', units: 'USD',
+    id: 'marketCap', title: 'PAX market cap', description: 'Daily PAX market capitalization', units: 'USD',
     resource: 'general:stats_charts_market', field: 'market_cap', resolutions: [ Resolution.DAY ],
   },
   {
@@ -30,7 +30,7 @@ export const EXPLORER_CHARTS: Array<ExplorerChart> = [
     resource: 'general:stats_charts_secondary_coin_market', field: 'closing_price', resolutions: [ Resolution.DAY ],
   },
   {
-    id: 'secondaryCoinMarketCap', title: 'SID market value', description: 'Daily SID market capitalization', units: 'USD',
+    id: 'secondaryCoinMarketCap', title: 'SID market cap', description: 'Daily SID market capitalization', units: 'USD',
     resource: 'general:stats_charts_secondary_coin_market', field: 'market_cap', resolutions: [ Resolution.DAY ],
   },
 ];

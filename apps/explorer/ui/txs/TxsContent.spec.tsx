@@ -64,7 +64,7 @@ describe('TxsContent', () => {
     });
 
     expect(container.querySelector('[data-list-page] [data-note]')?.textContent)
-      .toBe('Showing page 1 of the records the node returns, newest first');
+      .toBe('Transactions are shown newest first.');
   });
 
   it('carries the pagination in the card header and repeats it in the footer', () => {

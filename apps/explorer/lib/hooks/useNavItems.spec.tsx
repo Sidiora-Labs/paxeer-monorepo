@@ -53,7 +53,7 @@ describe('useNavItems', () => {
 
     const texts = textsOf(result.current.mainNavItems);
 
-    expect(texts.slice(0, 4)).toEqual([ 'Home', 'Blockchain', 'Tokens', 'Paxeer X' ]);
+    expect(texts.slice(0, 4)).toEqual([ 'Home', 'Blockchain', 'Tokens', 'Resources' ]);
     expect(texts).toContain('Resources');
     expect(texts[texts.length - 1]).toBe('More');
   });
@@ -95,12 +95,11 @@ describe('useNavItems', () => {
     expect(blockchain.isActive).toBe(true);
   });
 
-  it('keeps the inference page under Paxeer X', () => {
+  it('hides the inference menu without an enabled service', () => {
     const { result } = renderNavItems();
 
-    const paxeerX = groupOf(result.current.mainNavItems, 'Paxeer X');
-
-    expect(textsOf(paxeerX.subItems.flat())).toEqual([ 'Inference' ]);
+    expect(textsOf(result.current.mainNavItems)).not.toContain('Paxeer X');
+    expect(textsOf(result.current.shellNavItems)).not.toContain('Paxeer X');
   });
 
   it('gives the account pages their own column of the more group', () => {

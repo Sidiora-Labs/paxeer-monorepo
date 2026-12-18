@@ -122,11 +122,12 @@ test('ticker keeps dashes for non finite rates', function tickerKeepsDashesForNo
   }
 });
 
-test('ticker rounds prices half up at six fraction digits', function tickerRoundsPricesHalfUpAtSixFractionDigits() {
+test('ticker keeps small prices and rounds ordinary prices half up', function tickerPricePrecision() {
   for (const [ rate, expected ] of [
     [ '1.2345645', '$1.234565' ],
-    [ '0.0000005', '$0.000001' ],
-    [ '999.9999995', '$1,000.000000' ],
+    [ '0.0000005', '$0.0000005' ],
+    [ '0.000257412615971493', '$0.0002574' ],
+    [ '999.9999995', '$1,000.00' ],
     [ '0', '$0.00' ],
     [ '1.234', '$1.234' ],
   ]) {

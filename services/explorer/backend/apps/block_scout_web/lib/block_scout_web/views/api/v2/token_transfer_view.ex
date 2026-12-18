@@ -56,12 +56,26 @@ defmodule BlockScoutWeb.API.V2.TokenTransferView do
           do: TransactionView.block_timestamp(token_transfer.transaction),
           else: TransactionView.block_timestamp(token_transfer.block)
         ),
-      "method" => Transaction.method_name(token_transfer.transaction, decoded_input, true),
+      "method" => transfer_method(token_transfer.transaction, decoded_input),
       "block_hash" => to_string(token_transfer.block_hash),
       "block_number" => token_transfer.block_number,
       "log_index" => token_transfer.log_index,
       "token_type" => token_transfer.token_type
     }
+  end
+
+  # The chain 125 router now forwards to the native launchpad. Keep decoded
+  # names and never interpret matching selectors sent to unrelated contracts.
+  defp transfer_method(transaction, decoded_input) do
+    method = Transaction.method_name(transaction, decoded_input, true)
+
+    if method in ["0x1622dbe4", "0x92cdbac5"] and
+         to_string(transaction.to_address_hash) == "0x78fb06f525cd964388f2305a489035263e31c6e4" and
+         Explorer.Chain.Cache.ChainId.get_id() == 125 do
+      if method == "0x1622dbe4", do: "buy", else: "sell"
+    else
+      method
+    end
   end
 
   @doc """

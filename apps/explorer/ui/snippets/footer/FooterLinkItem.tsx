@@ -24,7 +24,8 @@ const FooterLinkItemIconExternal = ({ iconUrl, text }: { iconUrl: Array<string>;
 
   return (
     <Image
-      src={ imageSrc }
+      src={ imageSrc?.startsWith('/explorer/') ? imageSrc : undefined }
+      fallback={ <IconSvg name="globe" aria-hidden={ true }/> }
       alt={ `${ text } icon` }
       boxSize={ 5 }
       objectFit="contain"

@@ -42,6 +42,7 @@ const createMediaQueryList = (query: string): MediaQueryList => ({
 // the search input group waits for its own visibility before it measures its paddings, and the
 // overflowing menus watch their own size.
 class TestIntersectionObserver implements IntersectionObserver {
+  readonly scrollMargin = '0px';
   readonly root = null;
   readonly rootMargin = '';
   readonly thresholds: ReadonlyArray<number> = [];

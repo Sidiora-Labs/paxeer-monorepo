@@ -4,6 +4,7 @@ import React from 'react';
 
 import type { PaginationParams } from 'ui/shared/pagination/types';
 
+import { formatCount } from 'lib/formatMarket';
 import { Button } from 'toolkit/chakra/button';
 import { IconButton } from 'toolkit/chakra/icon-button';
 import IconSvg from 'ui/shared/IconSvg';
@@ -86,7 +87,7 @@ const ScanPagination = (props: ScanPaginationProps) => {
         data-control="page"
       >
         <chakra.span hideBelow="md" whiteSpace="pre">Page </chakra.span>
-        { pageCount === undefined ? page : `${ page } of ${ pageCount }` }
+        { pageCount === undefined ? formatCount(page) : `${ formatCount(page) } of ${ formatCount(pageCount) }` }
       </chakra.span>
       <IconButton
         aria-label="Next page"

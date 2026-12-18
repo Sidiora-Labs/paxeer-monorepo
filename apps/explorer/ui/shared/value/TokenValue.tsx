@@ -21,7 +21,7 @@ const TokenValue = ({ token, tokenEntityProps, layer, ...rest }: Props) => {
 
   const asset = (
     <TokenComponent
-      token={ token }
+      token={ token.symbol === 'PAX' ? { ...token, symbol: 'PAX (token)' } : token }
       noCopy
       onlySymbol
       flexShrink={ 0 }

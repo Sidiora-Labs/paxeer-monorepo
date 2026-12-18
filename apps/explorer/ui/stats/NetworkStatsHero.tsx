@@ -1,22 +1,14 @@
 import { Grid } from '@chakra-ui/react';
-import BigNumber from 'bignumber.js';
 import React from 'react';
 
 import type * as stats from '@blockscout/stats-types';
 
 import useApiQuery from 'lib/api/useApiQuery';
+import { formatCount } from 'lib/formatMarket';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import { ScanStatCard } from 'ui/shared/scan';
 
 import useStatsService from './useStatsService';
-
-export function formatCount(value: string | null | undefined): string | undefined {
-  if (value == null || value === '') {
-    return undefined;
-  }
-  const number = new BigNumber(value);
-  return number.isFinite() ? number.toFormat(0) : undefined;
-}
 
 export function getNetworkCounter(counters: Array<stats.Counter> | undefined, label: string): string | undefined {
   const counter = counters?.find((item) => item.title.toLowerCase() === label.toLowerCase());

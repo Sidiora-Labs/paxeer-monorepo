@@ -119,7 +119,7 @@ const TxsStats = (props: Props) => {
 
   const avgFee = isStatsFeatureEnabled ? txsStatsQuery.data?.average_transactions_fee_24h?.value : txsStatsApiQuery.data?.transaction_fees_avg_24h;
 
-  const txFeeAvg = avgFee != null ? calculateUsdValue({
+  const txFeeAvg = avgFee != null && !statsQuery.isPlaceholderData ? calculateUsdValue({
     amount: avgFee,
     exchangeRate: statsQuery.data?.coin_price,
     // in microservice data, fee values are already divided by 10^decimals
@@ -227,8 +227,8 @@ const TxsStats = (props: Props) => {
           const card = (
             <ScanStatCard
               label={ item.label }
-              value={ item.value }
-              delta={ item.delta }
+              value={ isLoading ? '—' : item.value }
+              delta={ isLoading || statsQuery.isPlaceholderData ? undefined : item.delta }
               hint={ item.hint }
               isLoading={ isLoading }
             />
@@ -245,7 +245,7 @@ const TxsStats = (props: Props) => {
         { counters.map(({ label, value }) => (
           <Flex key={ label } data-scan-stat={ label } gap={ 1 }>
             { label }:
-            <Skeleton loading={ isLoading } data-value color="text.primary">{ value }</Skeleton>
+            <Skeleton loading={ isLoading } data-value color="text.primary">{ isLoading ? '—' : value }</Skeleton>
           </Flex>
         )) }
       </Flex>

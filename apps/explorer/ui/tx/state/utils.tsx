@@ -89,12 +89,12 @@ export function getStateElements(data: TxStateChange, isLoading?: boolean) {
           w="auto"
         />
       );
-      const beforeBn = BigNumber(data.balance_before || '0').div(BigNumber(10 ** (Number(data.token.decimals))));
-      const afterBn = BigNumber(data.balance_after || '0').div(BigNumber(10 ** (Number(data.token.decimals))));
+      const beforeBn = BigNumber(data.balance_before || '0').shiftedBy(-Number(data.token.decimals));
+      const afterBn = BigNumber(data.balance_after || '0').shiftedBy(-Number(data.token.decimals));
       const change = (() => {
         let differenceBn;
         if (typeof data.change === 'string') {
-          differenceBn = BigNumber(data.change || '0').div(BigNumber(10 ** (Number(data.token.decimals))));
+          differenceBn = BigNumber(data.change || '0').shiftedBy(-Number(data.token.decimals));
         } else {
           differenceBn = afterBn.minus(beforeBn);
         }

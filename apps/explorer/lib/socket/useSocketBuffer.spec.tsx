@@ -44,6 +44,21 @@ describe('useSocketBuffer', () => {
     expect(onFlush.mock.calls[0][0][19]).toBe(19);
   });
 
+  it('keeps focused rows stable even after the pointer leaves', () => {
+    vi.useFakeTimers();
+    const onFlush = vi.fn();
+    const { result } = renderHook(() => useSocketBuffer<number>({ onFlush }));
+    act(() => {
+      result.current.hoverProps.onFocus();
+      result.current.hoverProps.onMouseLeave();
+      result.current.push(1);
+    });
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    expect(onFlush).not.toHaveBeenCalled();
+  });
+
   it('flushes nothing while no message arrives', () => {
     vi.useFakeTimers();
 

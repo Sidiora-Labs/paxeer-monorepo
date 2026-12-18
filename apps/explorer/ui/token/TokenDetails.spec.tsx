@@ -56,7 +56,7 @@ describe('TokenDetails', () => {
   it('carries the supply, the holders and the transfers in the overview card', () => {
     const { container } = render(<TokenDetails tokenQuery={ query(tokenInfoERC20b) }/>);
 
-    expect(cardRows(container, 'Overview')).toEqual([ 'Max total supply', 'Holders', 'Transfers' ]);
+    expect(cardRows(container, 'Overview')).toEqual([ 'Total supply', 'Holders', 'Transfers' ]);
   });
 
   it('links the holders and the transfers to their counts once the counters answered', async() => {
@@ -81,12 +81,21 @@ describe('TokenDetails', () => {
   it('shows API market data in tiles without deriving an onchain market cap', () => {
     const { container } = render(<TokenMarkets tokenQuery={ query(tokenInfoERC20b) }/>);
     expect(Array.from(container.querySelectorAll('[data-stat-tile]')).map((tile) => tile.getAttribute('data-stat-tile')))
-      .toEqual([ 'Price', 'Market cap', 'Volume 24h', 'Holders' ]);
+      .toEqual([ 'Price', 'Market cap', 'Volume (24h)', 'Holders' ]);
     expect(container.querySelector('[data-stat-tile="Price"] [data-stat-value]')?.textContent).toBe('$0.982');
-    expect(container.querySelector('[data-stat-tile="Market cap"] [data-stat-value]')?.textContent).toBe('$115,060,192.36105014');
-    expect(container.querySelector('[data-stat-tile="Volume 24h"] [data-stat-value]')?.textContent).toBe('—');
+    expect(container.querySelector('[data-stat-tile="Market cap"] [data-stat-value]')?.textContent).toBe('$115,060,192.36');
+    expect(container.querySelector('[data-stat-tile="Volume (24h)"] [data-stat-value]')?.textContent).toBe('—');
     expect(container.querySelector('[data-onchain-market-cap]')).toBeNull();
 
+  });
+
+  it('shows small prices, circulating valuation and volume without rounding the holder count', () => {
+    const data = {
+      ...tokenInfoERC20b, exchange_rate: '0.000701155848436298', circulating_market_cap: '617359.620844', volume_24h: '23838.613915', holders_count: '10001',
+    };
+    const { container } = render(<TokenMarkets tokenQuery={ query(data) }/>);
+    expect(Array.from(container.querySelectorAll('[data-stat-value]'), (tile) => tile.textContent))
+      .toEqual([ '$0.0007012', '$617,359.62', '$23,838.61', '10,001' ]);
   });
 
   it('names the token contract with its decimals in the other-info card', () => {
@@ -101,7 +110,7 @@ describe('TokenDetails', () => {
     expect(container.querySelectorAll('[data-stat-tile]')).toHaveLength(4);
     expect(container.querySelector('[data-stat-tile="Price"] [data-stat-value]')?.textContent).toBe('—');
     expect(container.querySelector('[data-stat-tile="Market cap"] [data-stat-value]')?.textContent).toBe('—');
-    expect(container.querySelector('[data-stat-tile="Volume 24h"] [data-stat-value]')?.textContent).toBe('—');
+    expect(container.querySelector('[data-stat-tile="Volume (24h)"] [data-stat-value]')?.textContent).toBe('—');
 
   });
 

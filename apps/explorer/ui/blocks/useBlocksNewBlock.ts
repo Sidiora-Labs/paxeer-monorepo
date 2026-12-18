@@ -58,7 +58,10 @@ export default function useBlocksNewBlock({ type, isDisabled }: Params) {
         return prevData;
       }
 
-      if (prevData.items.length >= OVERLOAD_COUNT) {
+      // Keep a paginated snapshot contiguous if the socket joined after the first fetch.
+      const head = prevData.items[0];
+      const gap = type === 'block' && prevData.next_page_params && head && payload.block.height > head.height + 1;
+      if (gap || prevData.items.length >= OVERLOAD_COUNT) {
         setNewItemsCount(prev => prev + 1);
         return prevData;
       }

@@ -28,6 +28,7 @@ import TxEntity from 'ui/shared/entities/tx/TxEntity';
 import EntityTag from 'ui/shared/EntityTags/EntityTag';
 import { ScanKeyValue, SummaryCard, SummaryItem } from 'ui/shared/scan';
 import ContractCreationStatus from 'ui/shared/statusTag/ContractCreationStatus';
+import IncipioLink from 'ui/token/IncipioLink';
 
 import AddressAlternativeFormat from './details/AddressAlternativeFormat';
 import AddressBalance from './details/AddressBalance';
@@ -166,6 +167,7 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags }: Pr
         </SummaryItem>
       ) }
       { data.token && <SummaryItem label="Token tracker"><TokenEntity token={ data.token } isLoading={ isLoading } noCopy/></SummaryItem> }
+      { !isLoading && <IncipioLink token={ data.token }/> }
     </DetailsCard>
   );
 
@@ -256,6 +258,7 @@ const AddressDetails = ({ addressQuery, countersQuery, isLoading, nameTags }: Pr
       { addressQuery.isDegradedData && <ServiceDegradationWarning isLoading={ isLoading } mb={ 6 }/> }
       <Grid
         data-address-details
+        css={{ '& > *': { minH: { base: '12rem', lg: paxeerXFeature.isEnabled ? '20rem' : '12rem' } } }}
         templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(3, minmax(0, 1fr))' }}
         gap={ 3 }
       >

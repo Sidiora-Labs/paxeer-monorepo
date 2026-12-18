@@ -37,6 +37,7 @@ defmodule BlockScoutWeb.API.V2.SearchView do
       "address_url" => address_path(Endpoint, :show, search_result.address_hash),
       "icon_url" => search_result.icon_url,
       "token_type" => search_result.token_type,
+      "launched_on_incipio" => not is_nil(search_result[:incipio_tag_id]),
       "is_smart_contract_verified" => search_result.verified,
       "exchange_rate" => search_result.exchange_rate && to_string(search_result.exchange_rate),
       "total_supply" => search_result.total_supply,

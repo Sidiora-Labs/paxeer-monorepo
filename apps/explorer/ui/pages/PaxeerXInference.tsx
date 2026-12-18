@@ -195,6 +195,12 @@ async function readRooms({ signal }: { signal: AbortSignal }) {
     signal,
     body: JSON.stringify({ method: rpcMethod, params: [] }),
   });
+  if (response.status === 503) {
+    const payload: unknown = await response.json();
+    if (payload && typeof payload === 'object' && 'error' in payload && payload.error === 'Inference is not configured') {
+      return parseInferencePayload(rpcMethod, { state: 'not_active', code: 'inference_program_not_configured' });
+    }
+  }
   if (response.status === 404) return null;
   if (!response.ok) throw new Error('Inference data is unavailable.');
   return parseInferencePayload(rpcMethod, await response.json());

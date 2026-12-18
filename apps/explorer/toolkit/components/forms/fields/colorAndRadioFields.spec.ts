@@ -20,6 +20,7 @@ class TestResizeObserver implements ResizeObserver {
 
 globalThis.ResizeObserver = TestResizeObserver;
 class TestIntersectionObserver implements IntersectionObserver {
+  readonly scrollMargin = '0px';
   readonly root = null;
   readonly rootMargin = '0px';
   readonly thresholds = [ 0 ];

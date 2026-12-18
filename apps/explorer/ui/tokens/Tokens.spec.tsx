@@ -71,7 +71,7 @@ describe('Tokens', () => {
     const { container } = await renderList();
 
     expect(container.querySelector('[data-list-page] [data-note]')?.textContent)
-      .toBe('Showing 2 tokens with an ok or a neutral reputation');
+      .toBe('Showing 2 tokens not flagged as scams');
   });
 
   it('counts past the page it is on when another page follows', async() => {

@@ -9,6 +9,7 @@ import { route } from 'nextjs-routes';
 
 import { toBech32Address } from 'lib/address/bech32';
 import dayjs from 'lib/date/dayjs';
+import { formatPrice } from 'lib/formatMarket';
 import highlightText from 'lib/highlightText';
 import * as mixpanel from 'lib/mixpanel/index';
 import { saveToRecentKeywords } from 'lib/recentSearchKeywords';
@@ -101,6 +102,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
                 textOverflow="ellipsis"
               />
             </Link>
+            { data.launched_on_incipio && <Badge ml={ 1 } flexShrink={ 0 } colorPalette="green">incipio</Badge> }
             { data.certified && <ContractCertifiedLabel iconSize={ 4 } boxSize={ 4 } ml={ 1 }/> }
             { data.is_verified_via_admin_panel && !data.certified && <IconSvg name="certified" boxSize={ 4 } ml={ 1 } color="positive"/> }
             { data.reputation && <TokenEntity.Reputation value={ data.reputation }/> }
@@ -389,7 +391,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
               { data.is_smart_contract_verified && <IconSvg name="status/success" boxSize="3.5" color="positive" ml={ 1 } flexShrink={ 0 }/> }
             </Skeleton>
             <Skeleton loading={ isLoading } overflow="hidden" whiteSpace="nowrap" textOverflow="ellipsis" fontWeight="bold">
-              { data.token_type === 'ERC-20' && data.exchange_rate && `$${ Number(data.exchange_rate).toLocaleString() }` }
+              { data.token_type === 'ERC-20' && data.exchange_rate && (formatPrice(data.exchange_rate) ?? '—') }
               { data.token_type !== 'ERC-20' && data.total_supply && `Items ${ Number(data.total_supply).toLocaleString() }` }
             </Skeleton>
           </Grid>

@@ -26,7 +26,9 @@ export default function generate<Pathname extends Route['pathname']>(route: Rout
     id_cap: idCap,
   };
 
-  const title = compileValue(templates.title.make(route.pathname, Boolean(apiData)), params);
+  const title = route.pathname === '/search-results' && !('q' in params && String(params.q ?? '').trim()) ?
+    `${ config.chain.name } search results` :
+    compileValue(templates.title.make(route.pathname, Boolean(apiData)), params);
   const description = compileValue(templates.description.make(route.pathname, Boolean(apiData)), params);
 
   const pageOgType = getPageOgType(route.pathname);
@@ -37,7 +39,7 @@ export default function generate<Pathname extends Route['pathname']>(route: Rout
     description,
     opengraph: {
       title: title,
-      description: pageOgType !== 'Regular page' ? config.meta.og.description : '',
+      description: pageOgType !== 'Regular page' ? compileValue(config.meta.og.description, params) : '',
       imageUrl: pageOgType !== 'Regular page' ? config.meta.og.imageUrl : '',
     },
     canonical: getCanonicalUrl(route.pathname),

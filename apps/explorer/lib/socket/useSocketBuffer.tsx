@@ -20,6 +20,8 @@ export interface SocketBufferParams<T> {
 }
 
 export interface SocketBufferHoverProps {
+  onFocus: () => void;
+  onBlur: React.FocusEventHandler;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
 }
@@ -73,8 +75,9 @@ export default function useSocketBuffer<T>({
   coalesceRef.current = coalesce;
 
   const [ isHovered, setIsHovered ] = React.useState(false);
+  const [ hasFocus, setHasFocus ] = React.useState(false);
   const isDocumentVisible = useIsDocumentVisible();
-  const isHeld = isHovered || Boolean(isPaused) || !isDocumentVisible;
+  const isHeld = hasFocus || isHovered || Boolean(isPaused) || !isDocumentVisible;
 
   const push = React.useCallback((item: T) => {
     const buffer = bufferRef.current;
@@ -93,6 +96,12 @@ export default function useSocketBuffer<T>({
   }, [ limit ]);
 
   const hoverProps = React.useMemo(() => ({
+    onFocus: () => setHasFocus(true),
+    onBlur: (event: React.FocusEvent) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) {
+        setHasFocus(false);
+      }
+    },
     onMouseEnter: () => setIsHovered(true),
     onMouseLeave: () => setIsHovered(false),
   }), []);

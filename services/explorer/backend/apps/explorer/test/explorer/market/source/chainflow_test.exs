@@ -87,7 +87,7 @@ defmodule Explorer.Market.Source.ChainflowTest do
               "symbol" => if(market == "sid", do: "sid", else: "pax"),
               "market_data" => %{
                 "current_price" => %{"usd" => price},
-                "market_cap" => %{"usd" => nil},
+                "market_cap" => %{"usd" => Map.get(values, :cap)},
                 "total_volume" => %{"usd" => values.volume},
                 "circulating_supply" => if(market == "sid", do: values.sid_supply),
                 "last_updated" => "2026-01-02T00:00:00Z"
@@ -145,14 +145,24 @@ defmodule Explorer.Market.Source.ChainflowTest do
     assert Decimal.equal?(secondary.market_cap, 1600)
   end
 
+  test "a native market cap and volume never cross into the wrapper", %{data: data} do
+    Agent.update(data, &Map.put(&1, :cap, "2270000000"))
+    assert {:ok, native} = Chainflow.fetch_native_coin()
+    assert Decimal.equal?(native.market_cap, 2_270_000_000)
+    assert Decimal.equal?(native.volume_24h, 120)
+    assert {:ok, _, false, [wrapper]} = Chainflow.fetch_tokens(nil, 1)
+    assert Decimal.equal?(wrapper.circulating_market_cap, 625)
+    assert is_nil(wrapper.volume_24h)
+  end
+
   test "token intervals import WPAX and SID prices, scaled market caps and volume", context do
     state = token_state()
     assert {:noreply, state} = TokenFetcher.handle_info({:fetch, 0}, state)
-    assert_token(context.wpax, "2.5", 625, 120)
+    assert_token(context.wpax, "2.5", 625, nil)
     assert_token(context.sid, 4, 1600, 120)
     Agent.update(context.data, &%{&1 | pax: "3", sid: "5", volume: "240"})
     assert {:noreply, _} = TokenFetcher.handle_info({:fetch, 0}, state)
-    assert_token(context.wpax, 3, 750, 240)
+    assert_token(context.wpax, 3, 750, nil)
     assert_token(context.sid, 5, 2000, 240)
     assert Repo.get!(ChainToken, context.wpax.contract_address_hash).symbol == "WPAX"
   end
@@ -279,7 +289,7 @@ defmodule Explorer.Market.Source.ChainflowTest do
     stored = Repo.get!(ChainToken, token.contract_address_hash)
     assert Decimal.equal?(stored.fiat_value, price)
     assert Decimal.equal?(stored.circulating_market_cap, cap)
-    assert Decimal.equal?(stored.volume_24h, volume)
+    if volume, do: assert(Decimal.equal?(stored.volume_24h, volume)), else: assert(is_nil(stored.volume_24h))
   end
 
   defp restore(app, key, nil), do: Application.delete_env(app, key)

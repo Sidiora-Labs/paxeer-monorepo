@@ -263,6 +263,42 @@ defmodule BlockScoutWeb.API.V2.PaxeerX.FeedControllerTest do
     end
   end
 
+  describe "feeder addresses" do
+    test "counts outgoing consensus submissions even without an EVM account", %{conn: conn} do
+      block = insert(:block)
+      [hash, _] = store(block, [submission(0), submission(1, feeder: @other_feeder)])
+      store(insert(:block, consensus: false), [submission(0)])
+      path = "/api/v2/addresses/#{@feeder}"
+
+      assert %{"transactions_count" => "1"} = json_response(get(conn, path <> "/counters"), 200)
+      assert %{"transactions_count" => 1} = json_response(get(conn, path <> "/tabs-counters"), 200)
+
+      assert %{"items" => [%{"hash" => ^hash, "type" => 127}]} =
+               json_response(get(conn, path <> "/transactions", %{"filter" => "from"}), 200)
+
+      assert %{"items" => []} = json_response(get(conn, path <> "/transactions", %{"filter" => "to"}), 200)
+    end
+
+    test "a mixed address page continues across a submission cursor in the same block", %{conn: conn} do
+      sender = insert(:address, hash: @feeder)
+      block = insert(:block)
+      tx = insert(:transaction, from_address: sender) |> with_block(block)
+      hashes = store(block, Enum.map(0..49, &submission/1))
+      path = "/api/v2/addresses/#{@feeder}"
+      assert %{"transactions_count" => 51} = json_response(get(conn, path <> "/tabs-counters"), 200)
+      first = json_response(get(conn, path <> "/transactions"), 200)
+      assert Enum.map(first["items"], & &1["hash"]) == Enum.reverse(hashes)
+      second = json_response(get(conn, path <> "/transactions", first["next_page_params"]), 200)
+      assert Enum.map(second["items"], & &1["hash"]) == [to_string(tx.hash)]
+      assert is_nil(second["next_page_params"])
+
+      ascending = json_response(get(conn, path <> "/transactions", %{"sort" => "block_number", "order" => "asc"}), 200)
+      assert hd(ascending["items"])["hash"] == to_string(tx.hash)
+      last = json_response(get(conn, path <> "/transactions", ascending["next_page_params"]), 200)
+      assert Enum.map(last["items"], & &1["hash"]) == [List.last(hashes)]
+    end
+  end
+
   describe "GET /api/v2/transactions" do
     test "interleaves submissions with EVM transactions and pages across a block boundary", %{conn: conn} do
       older = insert(:block, number: 100)
@@ -290,6 +326,14 @@ defmodule BlockScoutWeb.API.V2.PaxeerX.FeedControllerTest do
                [older_first | older_transactions |> Enum.reverse() |> Enum.map(&to_string(&1.hash))]
 
       assert second["next_page_params"] == nil
+    end
+
+    unless Application.compile_env(:explorer, :chain_type) == :ethereum do
+      test "unsupported blob filters cannot silently become all transactions", %{conn: conn} do
+        for type <- ["blob_transaction", "blob_transaction,price_update"] do
+          assert json_response(get(conn, "/api/v2/transactions", %{"type" => type}), 422)
+        end
+      end
     end
 
     test "type price_update lists only submissions", %{conn: conn} do

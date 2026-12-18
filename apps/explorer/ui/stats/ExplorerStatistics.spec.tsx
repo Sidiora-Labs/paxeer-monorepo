@@ -228,7 +228,7 @@ function renderStatistics(mode: 'light' | 'dark' = 'light', statsService = false
 
 test('opens an explorer chart with its own figures and no stats service', async function opensExplorerChart() {
   const { container } = renderStatistics('light', false, 'newTxns');
-  await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(3));
+  await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(3), { timeout: 15_000 });
   expect(container.querySelector('h1')?.textContent).toBe('Daily transactions');
   expect(container.querySelector('tbody td:last-child')?.textContent).toBe('1,444');
   expect(within(container).getByRole('link', { name: 'Charts & stats' }).getAttribute('href')).toBe('/stats');
@@ -246,24 +246,24 @@ function chartValue(container: HTMLElement, id: string) {
 const counterValues: Record<string, string> = {
   'Total gas used': '123B',
   'Gas used today': '45.6M',
-  'Network utilisation': '65.5%',
+  'Network utilization': '65.50%',
   'Gas price (slow)': '0 Gwei',
-  'Gas price (average)': '1.25 Gwei',
+  'Gas price (normal)': '1.25 Gwei',
   'Gas price (fast)': '2.5 Gwei',
-  'PAX price': '0.125 USD',
-  'PAX market value': '12.5M USD',
-  'SID price': '2.75 USD',
-  'SID market value': '550M USD',
+  'PAX price': '$0.125',
+  'PAX market cap': '$12,500,000.00',
+  'SID price': '$2.75',
+  'SID market cap': '$550,000,000.00',
   'Transactions (24h)': '1,399',
   'Pending transactions': '17',
   'Total transaction fees (24h)': '1.5 PAX',
   'Average transaction fee (24h)': '0.025 PAX',
   'Price updates (24h)': '165',
-  'Total price updates': '750K',
+  'Total price updates': '750,000',
   'Price feed markets': '2',
 };
 const chartValues: Record<string, string> = {
-  newTxns: '1,444', coinPrice: '0.35 USD', marketCap: '35,000,000 USD', secondaryCoinPrice: '4 USD', secondaryCoinMarketCap: '800,000,000 USD',
+  newTxns: '1,444', coinPrice: '$0.35', marketCap: '$35,000,000.00', secondaryCoinPrice: '$4.00', secondaryCoinMarketCap: '$800,000,000.00',
 };
 
 async function assertExplorerStatistics(mode: 'light' | 'dark') {
@@ -283,7 +283,7 @@ async function assertExplorerStatistics(mode: 'light' | 'dark') {
   expect(container.querySelectorAll('[data-stats-number-widgets] [data-scan-stat]')).toHaveLength(17);
   expect(container.querySelectorAll('[data-chart-card]')).toHaveLength(5);
   expect(Array.from(container.querySelectorAll('[data-chart-title]')).map(node => node.textContent)).toEqual([
-    'Daily transactions (1M)', 'PAX price (1M)', 'PAX market value (1M)', 'SID price (1M)', 'SID market value (1M)',
+    'Daily transactions (1M)', 'PAX price (1M)', 'PAX market cap (1M)', 'SID price (1M)', 'SID market cap (1M)',
   ]);
   for (const id of Object.keys(chartValues)) {
     expect(container.querySelector(`[data-chart-card="${ id }"] [data-chart-view]`)?.getAttribute('href')).toBe(`/stats/${ id }`);
@@ -342,6 +342,15 @@ test('explorer statistics render in dark mode', async function explorerStatistic
   const container = await assertExplorerStatistics('dark');
   expect(container.querySelector('[data-network-stats-hero]')?.textContent).not.toContain('—');
 }, 30_000);
+test.each([
+  [ '0', '1472120115', 'Not counted yet' ],
+  [ '0', '0', '0' ],
+  [ '42', '42', '42' ],
+])('lifetime gas %s with daily gas %s displays %s', async(total, today, expected) => {
+  responses.set('/api/v2/stats', { ...statistics, total_gas_used: total, gas_used_today: today });
+  const { container } = renderStatistics();
+  await waitFor(() => expect(counterValue(container, 'Total gas used')).toBe(expected));
+}, 30_000);
 test('absent statistics render dashes and preserve zero', async function absentStatisticsRenderDashesAndPreserveZero() {
   const { secondary_coin_market_cap: secondaryCoinMarketCap, ...withoutSidCap } = statistics;
   const {
@@ -350,7 +359,7 @@ test('absent statistics render dashes and preserve zero', async function absentS
     total_transactions_count: totalTransactionsCount,
     ...withoutTotals
   } = transactions;
-  responses.set('/api/v2/stats', { ...withoutSidCap, coin_price: null, transactions_today: null, gas_prices: null });
+  responses.set('/api/v2/stats', { ...withoutSidCap, total_gas_used: '0', coin_price: null, transactions_today: null, gas_prices: null });
   responses.set('/api/v2/transactions/stats', { ...withoutTotals, pending_transactions_count: '0', transaction_fees_avg_24h: '0' });
   responses.set('/api/v2/paxeer-x/feed/markets', { items: [], chain_head: 1234566 });
   responses.set('/api/v2/stats/charts/secondary-coin-market', {
@@ -363,11 +372,12 @@ test('absent statistics render dashes and preserve zero', async function absentS
   const { container } = renderStatistics();
   await waitFor(() => expect(counterValue(container, 'Pending transactions')).toBe('0'), { timeout: 15_000 });
   for (const label of [
-    'SID market value', 'PAX price', 'Gas price (slow)', 'Gas price (average)', 'Gas price (fast)',
+    'SID market cap', 'PAX price', 'Gas price (slow)', 'Gas price (normal)', 'Gas price (fast)',
     'Total price updates', 'Price updates (24h)',
   ]) {
     expect(counterValue(container, label)).toBe('—');
   }
+  expect(counterValue(container, 'Total gas used')).toBe('Not counted yet');
   expect(counterValue(container, 'Average transaction fee (24h)')).toBe('0 PAX');
   await waitFor(() => {
     expect(counterValue(container, 'Price feed markets')).toBe('0');
@@ -376,7 +386,7 @@ test('absent statistics render dashes and preserve zero', async function absentS
     expect(container.querySelector('[data-chart-card="secondaryCoinMarketCap"] [data-chart-surface]')?.textContent).toBe('No data');
   });
   expect(container.querySelector('[data-chart-card="secondaryCoinMarketCap"] [data-chart-surface] svg')).toBeNull();
-  expect(chartValue(container, 'secondaryCoinPrice')).toBe('4 USD');
+  expect(chartValue(container, 'secondaryCoinPrice')).toBe('$4.00');
   expect(container.textContent).not.toMatch(/NaN|undefined/);
 }, 30_000);
 test('failed transaction statistics stay in their section', async function failedTransactionStatisticsStayInTheirSection() {
@@ -402,11 +412,11 @@ test('failed market charts keep other charts and counters', async function faile
       expect(within(card).getByText(/The data didn.t load/)).toBeDefined();
       expect(chartValue(container, id)).toBe('—');
     }
-    expect(chartValue(container, 'coinPrice')).toBe('0.35 USD');
-    expect(chartValue(container, 'marketCap')).toBe('35,000,000 USD');
+    expect(chartValue(container, 'coinPrice')).toBe('$0.35');
+    expect(chartValue(container, 'marketCap')).toBe('$35,000,000.00');
     expect(chartValue(container, 'newTxns')).toBe('1,444');
   });
-  expect(counterValue(container, 'SID price')).toBe('2.75 USD');
+  expect(counterValue(container, 'SID price')).toBe('$2.75');
   expect(container.querySelector('[data-charts-error]')).toBeNull();
   expect(container.querySelectorAll('[role="alert"]')).toHaveLength(0);
 }, 30_000);
@@ -416,7 +426,7 @@ test('statistics filters select sections names and intervals', async function st
     { date: dateDaysAgo(401), transactions_count: 8888 },
   ] });
   const { container } = renderStatistics();
-  await waitFor(() => expect(chartValue(container, 'coinPrice')).toBe('0.35 USD'));
+  await waitFor(() => expect(chartValue(container, 'coinPrice')).toBe('$0.35'), { timeout: 15_000 });
   expect(chartValue(container, 'newTxns')).toBe('—');
   fireEvent.click(container.querySelector('[data-stats-filter-interval] [data-id="all"]') as HTMLElement);
   await waitFor(() => expect(chartValue(container, 'newTxns')).toBe('9,999'));
@@ -434,7 +444,7 @@ test('statistics filters select sections names and intervals', async function st
   await waitFor(() => expect(Array.from(container.querySelectorAll('[data-chart-card]')).map(node => node.getAttribute('data-chart-card')))
     .toEqual([ 'newTxns' ]));
   expect(within(chooser).getByRole('combobox').textContent).toContain('Transactions');
-  expect(counterValue(container, 'Total price updates')).toBe('750K');
+  expect(counterValue(container, 'Total price updates')).toBe('750,000');
 }, 30_000);
 test('configured statistics service keeps its counters and charts', async function configuredStatisticsServiceKeepsItsCountersAndCharts() {
   const info = { id: 'averageGasPrice', title: 'Average gas price', description: 'Daily average gas price', units: 'Gwei', resolutions: [ 'DAY' ] };

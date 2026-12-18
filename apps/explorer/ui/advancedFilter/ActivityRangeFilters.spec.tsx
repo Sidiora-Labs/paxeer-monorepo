@@ -91,8 +91,8 @@ test('ageRangeRejectsFutureAndReversedDates', function ageRangeRejectsFutureAndR
   expect(apply.disabled).toBe(false);
   fireEvent.click(apply);
   expect(changes).toEqual([
-    [ 'age_from', '2020-01-02T00:00:00.000Z' ],
-    [ 'age_to', '2020-01-03T23:59:59.999Z' ],
+    [ 'age_from', new Date(2020, 0, 2).toISOString() ],
+    [ 'age_to', new Date(2020, 0, 3, 23, 59, 59, 999).toISOString() ],
     [ 'age', undefined ],
   ]);
 });

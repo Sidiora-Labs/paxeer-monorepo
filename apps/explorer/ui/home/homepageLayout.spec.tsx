@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import React from 'react';
 
 import type { TimeChartData, TimeChartItemRaw } from 'toolkit/components/charts/types';
@@ -114,7 +112,7 @@ test('tickerDoesNotInventMissingChangesOrRoundSmallPricesToZero', async() => {
   tokenItems = [ { ...tokenInfoERC20b, symbol: 'UP', exchange_rate: '0.00000125' } ];
   const { container } = render(<TickerStrip/>);
   await screen.findByText('UP');
-  expect(container.querySelector('[data-price]')?.textContent).toBe('$0.000001');
+  expect(container.querySelector('[data-price]')?.textContent).toBe('$0.00000125');
   expect(container.querySelector('[data-change]')).toBeNull();
 });
 
@@ -275,31 +273,28 @@ test('homeChartCalendarDayWindow', async() => {
   const originalEnvs = window.__envs;
   let samples: Array<Sample> = [];
   const requests: Array<string> = [];
-  const server = createServer((request, response) => {
-    requests.push(request.url || '');
-    response.setHeader('Content-Type', 'application/json');
-    if (request.url === '/api/v2/stats/charts/transactions') {
-      response.end(JSON.stringify({ chart_data: samples.map(([ date, value ]) => ({ date, transactions_count: value })) }));
-    } else if (request.url === '/api/v1/pages/main') {
-      response.end(JSON.stringify({ daily_new_transactions: { chart: samples.map(([ date, value ]) => ({ date, value })) } }));
-    } else if (request.url === '/api/v2/stats') {
-      response.end(JSON.stringify(statsMock.base));
-    } else {
-      response.statusCode = 404;
-      response.end(JSON.stringify({ error: 'Unexpected resource' }));
+  fetchMock.mockResponse((request) => {
+    const path = new URL(request.url).pathname;
+    requests.push(path);
+    const headers = { 'Content-Type': 'application/json' };
+    if (path === '/api/v2/stats/charts/transactions') {
+      const chart = samples.map(([ date, value ]) => ({ date, transactions_count: value }));
+      return { headers, body: JSON.stringify({ chart_data: chart }) };
     }
+    if (path === '/api/v1/pages/main') {
+      const chart = samples.map(([ date, value ]) => ({ date, value }));
+      return { headers, body: JSON.stringify({ daily_new_transactions: { chart } }) };
+    }
+    if (path === '/api/v2/stats') {
+      return { headers, body: JSON.stringify(statsMock.base) };
+    }
+    return { headers, status: 404, body: '{}' };
   });
-  fetchMock.disableMocks();
   try {
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const port = String((server.address() as AddressInfo).port);
     for (const statsEnabled of [ false, true ]) {
       window.__envs = {
         ...originalEnvs,
-        NEXT_PUBLIC_API_HOST: '127.0.0.1',
-        NEXT_PUBLIC_API_PORT: port,
-        NEXT_PUBLIC_API_PROTOCOL: 'http',
-        NEXT_PUBLIC_STATS_API_HOST: statsEnabled ? `http://127.0.0.1:${ port }` : '',
+        NEXT_PUBLIC_STATS_API_HOST: statsEnabled ? 'https://stats.example.org' : '',
       };
       vi.resetModules();
       const { 'default': HomeStats } = await import('./Stats');
@@ -354,8 +349,7 @@ test('homeChartCalendarDayWindow', async() => {
     }
   } finally {
     window.__envs = originalEnvs;
-    fetchMock.enableMocks();
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    fetchMock.resetMocks();
     vi.resetModules();
   }
 });

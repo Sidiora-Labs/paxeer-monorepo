@@ -31,6 +31,7 @@ const transcript = JSON.parse(gunzipSync(new Uint8Array(readFileSync(join(__dirn
 const receipts = new Map(transcript.receipts.map((receipt) => [ receipt.transactionHash, receipt ]));
 let currentBlock = transcript.blocks[0];
 let blockRequests = 0;
+let rejectBlock = false;
 const receiptRequests = new Set<string>();
 const unexpectedRequests: Array<string> = [];
 let holdReceipts = false;
@@ -52,6 +53,10 @@ const server = createServer(async(request, response) => {
   let result: RpcBlock<'latest', true> | RpcTransactionReceipt | undefined;
   if (rpc.method === 'eth_getBlockByNumber' && rpc.params[0] === 'latest' && rpc.params[1] === true) {
     blockRequests += 1;
+    if (rejectBlock) {
+      response.end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, error: { code: -32602, message: 'Unavailable' } }));
+      return;
+    }
     result = currentBlock;
   } else if (rpc.method === 'eth_getTransactionReceipt') {
     receiptRequests.add(String(rpc.params[0]));
@@ -144,6 +149,7 @@ async function observeBlock(block: Transcript['blocks'][number]) {
 beforeEach(() => {
   currentBlock = transcript.blocks[0];
   blockRequests = 0;
+  rejectBlock = false;
   receiptRequests.clear();
   unexpectedRequests.length = 0;
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -266,3 +272,11 @@ test(rpcFeedStopsUpdating, { timeout: 30_000 });
 test(rpcEmptyBlockLoading, { timeout: 15_000 });
 test(rpcRevertedStatus, { timeout: 15_000 });
 test(rpcSubscriberLifecycle, { timeout: 30_000 });
+
+test('rpcDataContext recovers after a failed poll', { timeout: 15_000 }, async() => {
+  rejectBlock = true;
+  render(tree(true, false));
+  await waitFor(() => expect(state().isError).toBe(true), { timeout: 5_000 });
+  rejectBlock = false;
+  await observeBlock(transcript.blocks[0]);
+});

@@ -4,6 +4,7 @@ import type { TokenTransfer } from 'types/api/tokenTransfer';
 import type { ClusterChainConfig } from 'types/multichain';
 
 import { isConfidentialTokenType, NFT_TOKEN_TYPE_IDS } from 'lib/token/tokenTypes';
+import transferMethod from 'lib/token/transferMethod';
 import { Badge } from 'toolkit/chakra/badge';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { TableCell, TableRow } from 'toolkit/chakra/table';
@@ -79,7 +80,7 @@ const TokenTransferTableItem = ({ item, isLoading, chainData }: Props) => {
         />
       </TableCell>
       <TableCell maxW="var(--chakra-spacing-30)">
-        { item.method && <Badge loading={ isLoading }>{ item.method }</Badge> }
+        { item.method && <Badge loading={ isLoading } title={ item.method }>{ transferMethod(item.method) }</Badge> }
       </TableCell>
       <TableCell isNumeric>
         <BlockEntity number={ item.block_number } isLoading={ isLoading } noIcon/>

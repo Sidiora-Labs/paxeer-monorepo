@@ -31,6 +31,8 @@ defmodule BlockScoutWeb.API.V2.AddressController do
   import Explorer.MicroserviceInterfaces.Metadata, only: [maybe_preload_metadata: 1]
   import Explorer.Chain.Address.Reputation, only: [reputation_association: 0]
 
+  alias BlockScoutWeb.API.V2.PaxeerX.PriceUpdateList
+  alias Explorer.Chain.PaxeerX.PriceFeed
   alias BlockScoutWeb.API.V2.RestrictedAccessHelper
   alias BlockScoutWeb.AccessHelper
 
@@ -280,7 +282,7 @@ defmodule BlockScoutWeb.API.V2.AddressController do
         {:ok, address} ->
           {validation_count} = Counters.address_counters(address, @api_true)
 
-          transactions_from_db = address.transactions_count || 0
+          transactions_from_db = (address.transactions_count || 0) + PriceFeed.feeder_count(address_hash)
           token_transfers_from_db = address.token_transfers_count || 0
           address_gas_usage_from_db = address.gas_used || 0
 
@@ -293,7 +295,7 @@ defmodule BlockScoutWeb.API.V2.AddressController do
 
         _ ->
           json(conn, %{
-            transactions_count: to_string(0),
+            transactions_count: to_string(PriceFeed.feeder_count(address_hash)),
             token_transfers_count: to_string(0),
             gas_usage_count: to_string(0),
             validations_count: to_string(0)
@@ -388,7 +390,7 @@ defmodule BlockScoutWeb.API.V2.AddressController do
       ok:
         {"All transactions for the specified address.", "application/json",
          paginated_response(
-           items: Schemas.Transaction,
+           items: %OpenApiSpex.Schema{anyOf: [Schemas.Transaction, Schemas.PaxeerX.PriceFeed.Update]},
            next_page_params_example: %{
              "block_number" => 22_566_361,
              "fee" => "19206937428000",
@@ -420,43 +422,27 @@ defmodule BlockScoutWeb.API.V2.AddressController do
   @spec transactions(Plug.Conn.t(), map()) :: {:format, :error} | {:restricted_access, true} | Plug.Conn.t()
   def transactions(conn, %{address_hash_param: address_hash_string} = params) do
     with {:ok, address_hash} <- validate_address_hash(address_hash_string, params) do
-      case Chain.hash_to_address(address_hash, hash_to_address_options(@address_options)) do
-        {:ok, _address} ->
-          options =
-            @transaction_necessity_by_association
-            |> Keyword.merge(paging_options(params))
-            |> Keyword.merge(current_filter(params))
-            |> Keyword.merge(address_transactions_sorting(params))
+      options =
+        @transaction_necessity_by_association
+        |> Keyword.merge(paging_options(params))
+        |> Keyword.merge(current_filter(params))
+        |> Keyword.merge(address_transactions_sorting(params))
 
-          results_plus_one = Transaction.address_to_transactions_without_rewards(address_hash, options, false)
-          {transactions, next_page} = split_list_by_page(results_plus_one)
+      transactions =
+        case Chain.hash_to_address(address_hash, hash_to_address_options(@address_options)) do
+          {:ok, _address} -> Transaction.address_to_transactions_without_rewards(address_hash, options, false)
+          _ -> []
+        end
 
-          next_page_params =
-            next_page
-            |> next_page_params(
-              transactions,
-              params,
-              false,
-              &Transaction.address_transactions_next_page_params/1
-            )
+      {page, next_page} =
+        transactions
+        |> PriceUpdateList.address_page(address_hash, options)
+        |> split_list_by_page()
 
-          conn
-          |> put_status(200)
-          |> put_view(TransactionView)
-          |> render(:transactions, %{
-            transactions: transactions |> maybe_preload_ens() |> maybe_preload_metadata(),
-            next_page_params: next_page_params
-          })
-
-        _ ->
-          conn
-          |> put_status(200)
-          |> put_view(TransactionView)
-          |> render(:transactions, %{
-            transactions: [],
-            next_page_params: nil
-          })
-      end
+      json(conn, %{
+        items: PriceUpdateList.render_items(conn, page),
+        next_page_params: next_page_params(next_page, page, params, false, &PriceUpdateList.address_params/1)
+      })
     end
   end
 
@@ -1181,7 +1167,7 @@ defmodule BlockScoutWeb.API.V2.AddressController do
 
           conn
           |> put_status(200)
-          |> json(counters_json)
+          |> json(with_feeder_count(counters_json, address_hash))
 
         _ ->
           counters_json =
@@ -1192,9 +1178,15 @@ defmodule BlockScoutWeb.API.V2.AddressController do
 
           conn
           |> put_status(200)
-          |> json(counters_json)
+          |> json(with_feeder_count(counters_json, address_hash))
       end
     end
+  end
+
+  defp with_feeder_count(counters, address_hash) do
+    count = counters[:transactions_count] || 0
+    updates = if count < 51, do: PriceFeed.feeder_count(address_hash, 51 - count), else: 0
+    if updates > 0, do: Map.put(counters, :transactions_count, count + updates), else: counters
   end
 
   operation :nft_list,

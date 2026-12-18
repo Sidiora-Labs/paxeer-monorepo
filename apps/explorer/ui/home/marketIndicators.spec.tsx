@@ -51,7 +51,7 @@ test('homeShowsFourMarketChartsBelowSummary', () => {
   </>);
   const panels = container.querySelectorAll('[data-indicator]');
   expect(Array.from(panels, (panel) => panel.getAttribute('data-indicator'))).toEqual([ 'daily_txs', ...marketIndicators ]);
-  const titles = [ 'Blockscout transaction history in 14 days', 'PAX price', 'PAX market value', 'SID price', 'SID market value' ];
+  const titles = [ 'Blockscout transaction history in 14 days', 'PAX price', 'PAX market cap', 'SID price', 'SID market cap' ];
   for (const [ index, panel ] of Array.from(panels).entries()) {
     expect(panel.querySelector('[data-title]')?.textContent).toBe(titles[index]);
     expect(panel.querySelector('[data-label="chain-indicator-chart"]')?.getAttribute('data-points')).toBe('2');
@@ -113,7 +113,7 @@ test('secondaryMarketValueDoesNotBorrowThePriceOrNativeMarketValue', () => {
 
 test('secondaryMarketIndicatorUsesTheStatisticsFields', () => {
   const container = renderMarketData(<ChainIndicators/>);
-  expect(container.textContent).toContain('SID market value');
+  expect(container.textContent).toContain('SID market cap');
   expect(container.textContent).toContain('$75M');
   expect(container.textContent).toContain('3.5%');
 });

@@ -145,7 +145,8 @@ test('approvalsErrorDisplayRetriesFailedScan', async function approvalsErrorDisp
   const { view, client, store } = openInventory(failure, true);
   await waitFor(() => expect(client.getQueryState(QUERY_KEY)?.status).toBe('error'));
   await view.findByText('Unable to complete the approval scan. Your account may still have active approvals.');
-  expect(view.getByText('Something went wrong. Try refreshing the page or come back later.')).toBeTruthy();
+  expect(view.getByRole('alert').textContent).toContain('Something went wrong.');
+  expect(view.getByText('Try refreshing the page or come back later.')).toBeTruthy();
   expect(view.getAllByText('Unavailable')).toHaveLength(2);
   expectNoEmptyInventory(view);
   expect(store.reads).toBe(1);
@@ -173,7 +174,8 @@ test('approvalsErrorDisplayRejectsIncompleteEmptyScan', async function approvals
   await view.findByText('Unable to complete the approval scan. Your account may still have active approvals.');
   expectNoEmptyInventory(view);
   expect(view.getAllByText('Unavailable')).toHaveLength(2);
-  expect(view.getByText('Something went wrong. Try refreshing the page or come back later.')).toBeTruthy();
+  expect(view.getByRole('alert').textContent).toContain('Something went wrong.');
+  expect(view.getByText('Try refreshing the page or come back later.')).toBeTruthy();
 
   store.snapshot = { approvals: [], isIncomplete: false };
   fireEvent.click(view.getByRole('button', { name: 'Retry scan' }));

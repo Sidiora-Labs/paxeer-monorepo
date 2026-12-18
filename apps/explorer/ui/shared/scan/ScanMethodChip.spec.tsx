@@ -67,14 +67,14 @@ describe.each([ 'light', 'dark' ] as const)('ScanMethodChip in %s appearance', (
     expect(chip?.textContent).toBe('transfer');
   });
 
-  it('renders a bare selector the same way', () => {
+  it('labels a known selector and retains its raw value', () => {
     const { container } = render(
       <Provider forcedTheme={ appearance } enableSystem={ false }>
         <ScanMethodChip method="0xa9059cbb"/>
       </Provider>,
     );
 
-    expect(container.querySelector('[data-scan-method="0xa9059cbb"]')?.textContent).toBe('0xa9059cbb');
+    expect(container.querySelector('[data-scan-method="0xa9059cbb"]')?.textContent).toBe('transfer');
   });
 
   it('stands as tall as its label, its padding and its border', () => {

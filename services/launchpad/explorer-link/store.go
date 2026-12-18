@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"math/big"
@@ -163,11 +164,19 @@ func (l *link) apply(ctx context.Context, quotes []quote, previous map[string]re
 		for _, q := range batch {
 			byHash[q.Hash] = q
 		}
+		var tokens, pools [][]byte
 		for _, c := range changes {
 			q := byHash[c.hash]
 			if c.jump && !l.confirmJump(q, previous[c.hash]) {
 				n.JumpHeld++
 				continue
+			}
+			// Tag healthy listings even when a previous run already wrote their figures.
+			if !l.dry {
+				token, _ := hex.DecodeString(q.Hash)
+				pool, _ := hex.DecodeString(q.source.pool[2:])
+				tokens = append(tokens, token)
+				pools = append(pools, pool)
 			}
 			if !slices.Contains(c.fields[:], true) {
 				n.Unchanged++
@@ -192,6 +201,11 @@ func (l *link) apply(ctx context.Context, quotes []quote, previous map[string]re
 				if changed {
 					*counters[i]++
 				}
+			}
+		}
+		if len(tokens) > 0 {
+			if _, err := l.db.ExecContext(ctx, "SELECT public.tag_incipio_pairs($1,$2)", tokens, pools); err != nil {
+				return errDB
 			}
 		}
 	}

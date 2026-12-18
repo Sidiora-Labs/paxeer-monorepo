@@ -26,6 +26,10 @@ const Page: NextPage<PageProps> = (props: PageProps) => {
 export default Page;
 
 export const getServerSideProps: GetServerSideProps<PageProps> = async(context) => {
+  if (typeof context.params?.hash !== 'string' || !/^0x[0-9a-f]{64}$/i.test(context.params.hash)) {
+    return { notFound: true };
+  }
+
   const result = await gSSP.tx(context);
   if (!('props' in result)) {
     return result;

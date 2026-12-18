@@ -1,6 +1,7 @@
 import buildUrl from 'nextjs/utils/buildUrl';
 import { httpLogger } from 'nextjs/utils/logger';
 
+import getResourceParams from 'lib/api/getResourceParams';
 import type { ResourceName, ResourcePathParams, ResourcePayload } from 'lib/api/resources';
 import metrics from 'lib/monitoring/metrics';
 import { SECOND } from 'toolkit/utils/consts';
@@ -23,7 +24,8 @@ export default async function fetchApi<R extends ResourceName = never, S = Resou
   const end = metrics?.apiRequestDuration.startTimer();
 
   try {
-    const response = await fetch(url, { signal: controller.signal });
+    const { resource } = getResourceParams(params.resource);
+    const response = await fetch(url, { signal: controller.signal, headers: resource.headers });
 
     const duration = end?.({ route: params.resource, code: response.status });
     if (response.status === 200) {

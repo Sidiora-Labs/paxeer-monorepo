@@ -5,6 +5,7 @@ import React from 'react';
 import { route } from 'nextjs-routes';
 
 import useApiQuery from 'lib/api/useApiQuery';
+import { formatPrice } from 'lib/formatMarket';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { getTokenChange } from 'ui/tokens/tokenChange';
@@ -42,7 +43,7 @@ const TickerStrip = () => {
     >
       { isLoading && <Skeleton loading h="var(--chakra-line-heights-small)" w="full"/> }
       { !isLoading && tokens.map((token) => {
-        const price = new BigNumber(token.exchange_rate!);
+        const price = formatPrice(token.exchange_rate);
         const change = getTokenChange(token);
         let changeColor = 'text.muted';
         if (change && !change.isZero()) {
@@ -53,8 +54,8 @@ const TickerStrip = () => {
             <Link href={ route({ pathname: '/token/[hash]', query: { hash: token.address_hash } }) } textStyle="small" color="text.primary">
               { token.symbol ?? '—' }
             </Link>
-            <Text data-price textStyle="number" color={ price.isFinite() ? 'text.primary' : 'text.muted' }>
-              { price.isFinite() ? `$${ price.toFormat(Math.min(6, Math.max(2, price.decimalPlaces() ?? 2)), BigNumber.ROUND_HALF_UP) }` : '—' }
+            <Text data-price textStyle="number" color={ price ? 'text.primary' : 'text.muted' }>
+              { price ?? '—' }
             </Text>
             { change && (
               <Text data-change textStyle="number" color={ changeColor } aria-label="24 hour change">

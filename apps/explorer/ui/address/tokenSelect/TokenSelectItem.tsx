@@ -50,7 +50,7 @@ const TokenSelectItem = ({ data }: Props) => {
 
     if (isFungibleToken) {
       const tokenDecimals = Number(data.token.decimals ?? 18);
-      const text = `${ BigNumber(data.value).dividedBy(10 ** tokenDecimals).toFormat() } ${ data.token.symbol || '' }`;
+      const text = `${ BigNumber(data.value).shiftedBy(-tokenDecimals).toFormat() } ${ data.token.symbol || '' }`;
 
       return (
         <>

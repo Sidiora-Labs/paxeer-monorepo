@@ -191,7 +191,8 @@ const AddressPageContent = () => {
       {
         id: 'txs',
         title: 'Transactions',
-        count: addressTabsCountersQuery.data?.transactions_count,
+        count: config.features.paxeerXLists.isEnabled && !Number(addressTabsCountersQuery.data?.transactions_count) ?
+          undefined : addressTabsCountersQuery.data?.transactions_count,
         component: (
           <AddressTxs
             shouldRender={ !isTabsLoading }

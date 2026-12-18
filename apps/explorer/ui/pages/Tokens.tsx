@@ -186,6 +186,7 @@ const TokensContent = () => {
       <TitleRow kind="Tokens"/>
       <Box mt={ 8 } mb={ 3 } role="group" aria-label="Token category">
         <ScanSectionTabs
+          panelId="tokens-results"
           items={ [
             { id: 'all', title: 'All' },
             { id: 'fungible', title: 'Fungible' },
@@ -196,7 +197,9 @@ const TokensContent = () => {
           onValueChange={ handleCategoryChange }
         />
       </Box>
-      { renderList(Boolean(searchTerm || tokenTypes?.length || bridgeChains?.length), tab === 'bridged' ? description : undefined) }
+      <Box id="tokens-results" role="tabpanel" aria-label="Tokens">
+        { renderList(Boolean(searchTerm || tokenTypes?.length || bridgeChains?.length), tab === 'bridged' ? description : undefined) }
+      </Box>
       <TextAd mt={ 4 }/>
     </>
   );

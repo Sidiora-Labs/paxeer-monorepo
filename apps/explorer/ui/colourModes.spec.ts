@@ -149,10 +149,10 @@ async function pageBodyBackground(Page: typeof Home | typeof Address | typeof Tr
     await screen.findByText(tokenInfoERC20b.symbol!);
     await waitFor(() => expect(rendered.container.querySelector('[data-latest-tx]')?.getAttribute('data-latest-tx')).toBe(transaction.hash));
   } else if (Page === Transaction) {
-    await waitFor(() => expect(rendered.container.querySelector('[data-section-group="SUMMARY"]')).not.toBeNull());
-    expect(rendered.container.querySelector('h1')?.textContent).toBe(transaction.hash);
+    await waitFor(() => expect(rendered.container.querySelector('[data-tx-info]')).not.toBeNull());
+    expect(rendered.container.querySelector('[data-tx-sub-heading]')?.textContent).toContain(transaction.hash);
   } else {
-    await waitFor(() => expect(rendered.container.querySelector('[data-entity-kind-label]')?.textContent).toBe('CONTRACT'));
+    await waitFor(() => expect(rendered.container.querySelector('h1')?.textContent).toBe('Contract'));
     expect(rendered.container.querySelector('[data-section-group="ADDRESS INFO"]')).not.toBeNull();
   }
   const rules = Array.from(document.styleSheets).flatMap((sheet) => cssRules(sheet.cssRules));

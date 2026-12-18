@@ -12,7 +12,7 @@ import type { ResourceError } from 'lib/api/resources';
 import useApiQuery from 'lib/api/useApiQuery';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import throwOnResourceLoadError from 'lib/errors/throwOnResourceLoadError';
-import useIsMounted from 'lib/hooks/useIsMounted';
+import { formatHolders, formatMoney, formatPrice } from 'lib/formatMarket';
 import { isConfidentialTokenType } from 'lib/token/tokenTypes';
 import { TOKEN_COUNTERS } from 'stubs/token';
 import { Link } from 'toolkit/chakra/link';
@@ -27,7 +27,7 @@ import AssetValue from 'ui/shared/value/AssetValue';
 import { getTokenChange } from 'ui/tokens/tokenChange';
 import { TokenChangePercent } from 'ui/tokens/TokensTableItem';
 
-import { formatMarketValue } from './TokenMarkets';
+import IncipioLink from './IncipioLink';
 import TokenNftMarketplaces from './TokenNftMarketplaces';
 import TokenVerifiedInfo from './TokenVerifiedInfo';
 
@@ -38,7 +38,6 @@ interface Props {
 
 const TokenDetails = ({ tokenQuery, verifiedInfoQuery }: Props) => {
   const router = useRouter();
-  const isMounted = useIsMounted();
 
   const hash = router.query.hash?.toString();
 
@@ -58,7 +57,8 @@ const TokenDetails = ({ tokenQuery, verifiedInfoQuery }: Props) => {
       return 'N/A';
     }
     if (itemValue === '0') {
-      return itemValue;
+      return item === 'token_holders_count' ?
+        formatHolders(itemValue, tokenQuery.data?.circulating_market_cap, tokenQuery.data?.volume_24h) : itemValue;
     }
 
     const tab: TokenTabs = item === 'token_holders_count' ? 'holders' : 'token_transfers';
@@ -76,13 +76,9 @@ const TokenDetails = ({ tokenQuery, verifiedInfoQuery }: Props) => {
         { Number(itemValue).toLocaleString() }
       </Link>
     );
-  }, [ tokenCountersQuery.data, tokenCountersQuery.isPlaceholderData, chainSlug, hash ]);
+  }, [ tokenCountersQuery.data, tokenCountersQuery.isPlaceholderData, chainSlug, hash, tokenQuery.data ]);
 
   throwOnResourceLoadError(tokenQuery);
-
-  if (!isMounted) {
-    return null;
-  }
 
   const {
     address_hash: addressHash,
@@ -96,7 +92,7 @@ const TokenDetails = ({ tokenQuery, verifiedInfoQuery }: Props) => {
   const overviewCard = (
     <SummaryCard title="Overview">
       { type && !isConfidentialTokenType(type) && (
-        <SummaryItem label="Max total supply">
+        <SummaryItem label="Total supply">
           <AssetValue
             amount={ totalSupply }
             asset={ <chakra.span maxW="50%" overflow="hidden" textOverflow="ellipsis"> { symbol }</chakra.span> }
@@ -123,13 +119,14 @@ const TokenDetails = ({ tokenQuery, verifiedInfoQuery }: Props) => {
   );
 
   const data = tokenQuery.isPlaceholderData ? undefined : tokenQuery.data;
-  const price = formatMarketValue(data?.exchange_rate);
-  const marketCap = formatMarketValue(data?.circulating_market_cap);
-  const volume = formatMarketValue(data?.volume_24h);
+  const price = formatPrice(data?.exchange_rate);
+  const marketCap = formatMoney(data?.circulating_market_cap);
+  const volume = formatMoney(data?.volume_24h);
   const change = data && getTokenChange(data);
   const marketCard = (
     <SummaryCard title="Market">
-      { price !== '—' && (
+      <IncipioLink token={ data }/>
+      { price && (
         <SummaryItem label="Price">
           <Flex align="center" gap={ 2 }>
             { price }
@@ -137,9 +134,9 @@ const TokenDetails = ({ tokenQuery, verifiedInfoQuery }: Props) => {
           </Flex>
         </SummaryItem>
       ) }
-      { marketCap !== '—' && <SummaryItem label="Market cap">{ marketCap }</SummaryItem> }
-      { volume !== '—' && <SummaryItem label="Volume (24 h)">{ volume }</SummaryItem> }
-      { price === '—' && marketCap === '—' && volume === '—' && (
+      { marketCap && <SummaryItem label="Market cap">{ marketCap }</SummaryItem> }
+      { volume && <SummaryItem label="Volume (24h)">{ volume }</SummaryItem> }
+      { !price && !marketCap && !volume && (
         <Box color="text.muted">{ tokenQuery.isPlaceholderData ? 'Loading…' : 'No market data available.' }</Box>
       ) }
     </SummaryCard>
@@ -188,6 +185,7 @@ const TokenDetails = ({ tokenQuery, verifiedInfoQuery }: Props) => {
   return (
     <Grid
       data-token-details
+      css={{ '& > *': { minH: '10rem' } }}
       templateColumns={{ base: 'minmax(0, 1fr)', lg: 'repeat(3, minmax(0, 1fr))' }}
       gap={ 3 }
       overflowWrap="anywhere"

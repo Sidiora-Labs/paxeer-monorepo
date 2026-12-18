@@ -89,7 +89,7 @@ describe('TxState', () => {
 
     await waitFor(() => {
       expect(container.querySelector('[data-scan-table-card] [data-body]')?.textContent)
-        .toBe('There are no state changes for this transaction.');
+        .toBe('There are no matching entriesThere are no state changes for this transaction.');
     });
   });
 

@@ -1,5 +1,6 @@
 import React from 'react';
 
+import transferMethod from 'lib/token/transferMethod';
 import { Tag } from 'toolkit/chakra/tag';
 
 export interface ScanMethodChipProps {
@@ -17,8 +18,9 @@ const ScanMethodChip = ({ method, isLoading, className }: ScanMethodChipProps) =
       maxW="100%"
       className={ className }
       data-scan-method={ method }
+      title={ method }
     >
-      { method }
+      { transferMethod(method) }
     </Tag>
   );
 };

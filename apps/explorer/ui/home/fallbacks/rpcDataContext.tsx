@@ -77,6 +77,7 @@ export function HomeRpcDataContextProvider({ children }: { children: React.React
               observedHashes,
             };
           });
+          setIsError(false);
           setHasObservedBlock(true);
         } catch (_) {
           setIsError(true);

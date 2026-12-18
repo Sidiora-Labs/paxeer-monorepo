@@ -3,15 +3,17 @@ import { upperFirst } from 'es-toolkit';
 import React from 'react';
 
 import useApiQuery from 'lib/api/useApiQuery';
+import { formatCount } from 'lib/formatMarket';
 import getNetworkUtilizationParams from 'lib/networks/getNetworkUtilizationParams';
 import { HOMEPAGE_STATS } from 'stubs/stats';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { Tooltip } from 'toolkit/chakra/tooltip';
 import { StatCard } from 'ui/shared/scan';
+import { consensusHeight } from 'ui/shared/scan/statsSnapshot';
 
 import { getNetworkUtilizationColor } from './networkUtilizationColors';
 
-const BlocksTabSlot = () => {
+const BlocksTabSlot = ({ height = 0 }: { height?: number }) => {
   const { data, isPlaceholderData } = useApiQuery('general:stats', { queryOptions: { placeholderData: HOMEPAGE_STATS } });
   const utilization = data?.network_utilization_percentage;
   const { load } = getNetworkUtilizationParams(utilization ?? 0);
@@ -34,7 +36,10 @@ const BlocksTabSlot = () => {
         <StatCard label="Average block time" value={ <Skeleton loading={ isPlaceholderData }>{ data.average_block_time / 1000 }s</Skeleton> }/>
       ) }
       { data?.total_blocks != null && (
-        <StatCard label="Total blocks" value={ <Skeleton loading={ isPlaceholderData }>{ Number(data.total_blocks).toLocaleString() }</Skeleton> }/>
+        <StatCard
+          label="Total blocks"
+          value={ <Skeleton loading={ isPlaceholderData }>{ formatCount(consensusHeight(data.total_blocks, height)) }</Skeleton> }
+        />
       ) }
     </SimpleGrid>
   );

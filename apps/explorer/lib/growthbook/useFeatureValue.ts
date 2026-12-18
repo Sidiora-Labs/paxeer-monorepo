@@ -1,12 +1,12 @@
-import type { WidenPrimitives } from '@growthbook/growthbook';
-import { useFeatureValue, useGrowthBook } from '@growthbook/growthbook-react';
+import { experiments, type GrowthBookFeatures } from './init';
 
-import type { GrowthBookFeatures } from './init';
+const useFeatureValue = experiments?.useFeatureValue ?? ((name: string, fallback: string) => fallback);
+const useGrowthBook = experiments?.useGrowthBook ?? (() => undefined);
 
 export default function useGbFeatureValue<Name extends keyof GrowthBookFeatures>(
   name: Name,
   fallback: GrowthBookFeatures[Name],
-): { value: WidenPrimitives<GrowthBookFeatures[Name]>; isLoading: boolean } {
+): { value: string; isLoading: boolean } {
   const value = useFeatureValue(name, fallback);
   const growthBook = useGrowthBook();
 

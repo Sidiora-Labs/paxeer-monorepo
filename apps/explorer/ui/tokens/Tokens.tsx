@@ -57,7 +57,7 @@ const Tokens = ({
   });
 
   const note = allItems.length > 0 ?
-    `Showing ${ countReputableTokens(items).toLocaleString() } tokens with an ok or a neutral reputation` :
+    `Showing ${ countReputableTokens(items).toLocaleString() } tokens not flagged as scams` :
     undefined;
 
   return (

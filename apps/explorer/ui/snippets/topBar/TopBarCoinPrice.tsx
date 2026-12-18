@@ -2,6 +2,7 @@ import { Flex, chakra } from '@chakra-ui/react';
 import React from 'react';
 
 import type { GeneralApiMiscResourcePayload } from 'lib/api/services/general/misc';
+import { formatPrice } from 'lib/formatMarket';
 import { Skeleton } from 'toolkit/chakra/skeleton';
 import { mdash } from 'toolkit/utils/htmlEntities';
 
@@ -39,7 +40,7 @@ const TopBarCoinPrice = ({ symbol, price, change, isLoading, noWrap = false }: P
       <Skeleton loading={ isLoading } minW={ 0 } maxW="100%">
         <chakra.span color="text.secondary">{ symbol } Price: </chakra.span>
         <chakra.span data-price whiteSpace="nowrap" fontVariantNumeric="tabular-nums" color={ hasPrice ? 'accent' : 'text.muted' }>
-          { hasPrice ? '$' + Number(price).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 }) : mdash }
+          { hasPrice ? formatPrice(price) : mdash }
         </chakra.span>
       </Skeleton>
       <Skeleton loading={ isLoading } minW={ 0 } maxW="100%">

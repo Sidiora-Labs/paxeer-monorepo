@@ -28,6 +28,7 @@ async function listen(server: Server) {
 }
 
 beforeAll(async() => {
+  fetchMock.disableMocks();
   privateServer = createServer((_request, response) => {
     privateRequests++;
     response.writeHead(302, { location: redirectLocation, 'content-type': 'image/png' });
@@ -59,6 +60,7 @@ beforeAll(async() => {
 });
 
 afterAll(async() => {
+  fetchMock.enableMocks();
   envNames.forEach((name, index) => {
     const value = previousEnv[index];
     if (value === undefined) {

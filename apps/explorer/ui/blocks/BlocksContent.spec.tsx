@@ -57,7 +57,7 @@ describe('BlocksContent', () => {
 
     await waitFor(() => {
       expect(container.querySelector('[data-list-page] [data-note]')?.textContent)
-        .toBe('Showing page 1 of the records the node returns, newest first');
+        .toBe('Blocks are shown newest first.');
     });
   });
 

@@ -4,6 +4,7 @@ import type { TokenTransfer } from 'types/api/tokenTransfer';
 import type { ClusterChainConfig } from 'types/multichain';
 
 import { hasTokenTransferValue, isConfidentialTokenType, NFT_TOKEN_TYPE_IDS } from 'lib/token/tokenTypes';
+import transferMethod from 'lib/token/transferMethod';
 import { Badge } from 'toolkit/chakra/badge';
 import AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import BlockEntity from 'ui/shared/entities/block/BlockEntity';
@@ -46,7 +47,7 @@ const TokenTransfersListItem = ({ item, isLoading, chainData }: Props) => {
       { item.method && (
         <>
           <ListItemMobileGrid.Label isLoading={ isLoading }>Method</ListItemMobileGrid.Label><ListItemMobileGrid.Value>
-            <Badge loading={ isLoading }>{ item.method }</Badge>
+            <Badge loading={ isLoading } title={ item.method }>{ transferMethod(item.method) }</Badge>
           </ListItemMobileGrid.Value>
         </>
       ) }

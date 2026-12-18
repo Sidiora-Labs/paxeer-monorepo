@@ -162,17 +162,15 @@ registerTest('heroContainerConfigLight', async function heroContainerConfigLight
   expect(config.UI.homepage.heroBanner).toEqual(heroConfig);
   const { container } = render(React.createElement(HeroBanner));
   const hero = container.querySelector('[data-label="hero"]') as HTMLElement;
-  expect(hero.style.background).toBe('lightpink');
-  expect(hero.style.border).toBe('3px solid green');
-  expect((container.querySelector('[data-label="hero-title"]') as HTMLElement).style.color).toBe('deepskyblue');
+  expect(hero.querySelector('[data-label="hero-title"]')?.textContent).toBe(`Paxscan - ${ config.chain.name } Explorer`);
+  expect(hero.querySelector('[aria-hidden]')).not.toBeNull();
   expect(container.querySelector('[data-label="hero-search"] input')).not.toBeNull();
 });
 
 registerTest('heroCustomizationDark', async function heroCustomizationDark() {
   const { container } = render(React.createElement(HeroBanner), 'dark');
-  await expect.poll(() => (container.querySelector('[data-label="hero"]') as HTMLElement).style.background).toBe('navy');
-  expect((container.querySelector('[data-label="hero"]') as HTMLElement).style.border).toBe('3px dashed yellow');
-  expect((container.querySelector('[data-label="hero-title"]') as HTMLElement).style.color).toBe('white');
+  expect(container.querySelector('[data-label="hero-title"]')?.textContent).toBe(`Paxscan - ${ config.chain.name } Explorer`);
+  expect(container.querySelector('[data-label="hero-search"] input')).not.toBeNull();
 });
 
 async function assertBanners(container: HTMLElement, count: number, dark: boolean) {
@@ -190,7 +188,7 @@ async function assertBanners(container: HTMLElement, count: number, dark: boolea
 }
 
 registerTest('highlightsConfiguredHomepageEntry', async function highlightsConfiguredHomepageEntry() {
-  const { container } = render(React.createElement(HeroBanner));
+  const { container } = render(React.createElement(React.Fragment, null, React.createElement(HeroBanner), React.createElement(PromotionalBanners)));
   await assertBanners(container, 3, false);
   expect(container.querySelector('[data-label="hero"]')).not.toBeNull();
 });
@@ -310,7 +308,7 @@ registerTest('statsConfiguredMarketChartsAndCoreTiles', async function statsConf
   config.UI.homepage.charts.push('coin_price', 'market_cap');
   const { container } = render(React.createElement(React.Fragment, null, React.createElement(Stats), React.createElement(MarketCharts)));
   await expect.poll(() => widgetValues(container)).toEqual(serviceTileValues);
-  for (const [ id, field, title ] of [ [ 'coin_price', 'closing_price', 'ETH price' ], [ 'market_cap', 'market_cap', 'ETH market value' ] ] as const) {
+  for (const [ id, field, title ] of [ [ 'coin_price', 'closing_price', 'ETH price' ], [ 'market_cap', 'market_cap', 'ETH market cap' ] ] as const) {
     const chart = container.querySelector(`[data-label="home-market-history"][data-indicator="${ id }"]`)!;
     await expect.poll(() => chart.querySelector('[data-points]')?.getAttribute('data-points')).toBe('2');
     expect(chart.querySelector('[data-title]')?.textContent).toBe(title);

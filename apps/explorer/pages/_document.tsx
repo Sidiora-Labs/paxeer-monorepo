@@ -6,7 +6,6 @@ import logRequestFromBot from 'nextjs/utils/logRequestFromBot';
 import * as serverTiming from 'nextjs/utils/serverTiming';
 
 import config from 'configs/app';
-import * as svgSprite from 'ui/shared/IconSvg';
 
 const marketplaceFeature = config.features.marketplace;
 
@@ -72,7 +71,6 @@ class MyDocument extends Document {
           <link rel="shortcut icon" href="/explorer/assets/favicon/favicon.ico"/>
           <link rel="apple-touch-icon" sizes="180x180" href="/explorer/assets/favicon/apple-touch-icon-180x180.png"/>
           <link rel="icon" type="image/png" sizes="192x192" href="/explorer/assets/favicon/android-chrome-192x192.png"/>
-          <link rel="preload" as="image" href={ svgSprite.href }/>
         </Head>
         <body>
           <Main/>

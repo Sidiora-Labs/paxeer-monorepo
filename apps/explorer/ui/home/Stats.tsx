@@ -8,6 +8,7 @@ import { route } from 'nextjs-routes';
 
 import config from 'configs/app';
 import useApiQuery from 'lib/api/useApiQuery';
+import { formatCount, formatMoney, formatPrice } from 'lib/formatMarket';
 import { HOMEPAGE_STATS, HOMEPAGE_STATS_MICROSERVICE } from 'stubs/stats';
 import { Link } from 'toolkit/chakra/link';
 import { Skeleton } from 'toolkit/chakra/skeleton';
@@ -26,17 +27,6 @@ const HISTORY_DAYS = 14;
 const symbol = config.chain.currency.symbol;
 const secondary = config.chain.secondaryCoin.symbol;
 
-function formatCount(value: string | number | null | undefined) {
-  if (value == null || value === '') return undefined;
-  const number = new BigNumber(value);
-  return number.isFinite() ? number.toFormat(0) : undefined;
-}
-
-function dollars(value?: string | null, digits = 2) {
-  if (!value || !Number.isFinite(Number(value))) return;
-  return '$' + Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: digits });
-}
-
 const StatsHistory = React.memo(function StatsHistory({ indicatorId, title }: { indicatorId: ChainIndicatorId; title: string }) {
   const chartQuery = useChartDataQuery(indicatorId, HISTORY_DAYS);
   return <ChainIndicatorsChart isLoading={ false } title={ title } compact={ indicatorId === 'daily_txs' } chartQuery={ chartQuery }/>;
@@ -45,9 +35,9 @@ const StatsHistory = React.memo(function StatsHistory({ indicatorId, title }: { 
 export const MarketCharts = () => {
   const charts = [
     { id: 'coin_price' as const, title: `${ symbol } price` },
-    { id: 'market_cap' as const, title: `${ symbol } market value` },
+    { id: 'market_cap' as const, title: `${ symbol } market cap` },
     { id: 'secondary_coin_price' as const, title: `${ secondary } price` },
-    { id: 'secondary_coin_market_cap' as const, title: `${ secondary } market value` },
+    { id: 'secondary_coin_market_cap' as const, title: `${ secondary } market cap` },
   ].filter(({ id }) => config.UI.homepage.charts.includes(id));
 
   if (!charts.length) return null;
@@ -82,11 +72,16 @@ const Metric = ({ label, icon, loading, children }: MetricProps) => (
   </Flex>
 );
 
-const LatestHeight = () => {
+function useLatestHeight() {
   // Observe the list cache, including its socket flushes, without starting a second request.
   const { data, isFetching } = useApiQuery('general:homepage_blocks', {
     queryOptions: { enabled: false, select: blocks => blocks[0]?.height },
   });
+  return { data, isFetching };
+}
+
+const LatestHeight = () => {
+  const { data, isFetching } = useLatestHeight();
   if (data == null) return <Skeleton loading={ isFetching } display="inline-block" minW={ isFetching ? '80px' : undefined }>—</Skeleton>;
   return <Link data-touch-inline href={ route({ pathname: '/block/[height_or_hash]', query: { height_or_hash: String(data) } }) }>{ formatCount(data) }</Link>;
 };
@@ -109,10 +104,12 @@ interface Figures {
 
 const Summary = (props: Figures) => {
   const { total, addresses, transactions, blockTime, gasPrice, loading, fallback, price, change, cap, secondaryPrice, secondaryCap, tps } = props;
+  const { data: height } = useLatestHeight();
+  const blockTotal = height != null && total && BigNumber(total.replaceAll(',', '')).lt(height) ? formatCount(height) : total;
   const pills = [
     { id: 'wallet_addresses', label: 'Wallet addresses', value: addresses, href: route({ pathname: '/accounts' }) },
     { id: 'gas_tracker', label: 'Gas price', value: gasPrice },
-    { id: 'total_blocks', label: 'Total blocks', value: total, href: route({ pathname: '/blocks' }) },
+    { id: 'total_blocks', label: 'Total blocks', value: blockTotal, href: route({ pathname: '/blocks' }) },
   ];
   const showPrice = !config.UI.nativeCoinPrice.isHidden;
   return (
@@ -195,11 +192,11 @@ const Stats = () => {
           transactions={ formatCount(stats?.total_transactions?.value ?? api?.total_transactions) }
           blockTime={ rawBlockTime ? Number(rawBlockTime) : blockTime }
           gasPrice={ gasPrice != null && Number.isFinite(gasPrice) ? `${ new BigNumber(gasPrice).toFormat() } Gwei` : undefined }
-          price={ dollars(api?.coin_price, 6) }
+          price={ formatPrice(api?.coin_price) }
           change={ api?.coin_price_change_percentage }
-          cap={ dollars(api?.market_cap) }
-          secondaryPrice={ dollars(api?.secondary_coin_price, 6) }
-          secondaryCap={ dollars(api?.secondary_coin_market_cap) }
+          cap={ formatMoney(api?.market_cap) }
+          secondaryPrice={ formatPrice(api?.secondary_coin_price) }
+          secondaryCap={ formatMoney(api?.secondary_coin_market_cap) }
           tps={ daily && Number.isFinite(Number(daily)) ? (Number(daily) / 86400).toFixed(1) : undefined }
         />
       ) }

@@ -1,6 +1,7 @@
 import BigNumber from 'bignumber.js';
 
 import config from 'configs/app';
+import { formatMoney } from 'lib/formatMarket';
 import { currencyUnits } from 'lib/units';
 import { ZERO } from 'toolkit/utils/consts';
 import { thinsp } from 'toolkit/utils/htmlEntities';
@@ -23,6 +24,9 @@ export const formatBnValue = ({ value, accuracy, prefix, postfix, overflowed }: 
   }
 
   const formattedValue = value.dp(accuracy).toFormat();
+  if (prefix === '$' && accuracy === DEFAULT_ACCURACY_USD && (formattedValue !== '0' || value.isZero())) {
+    return `${ overflowed ? '>' + thinsp : '' }${ formatMoney(value) }${ postfix ?? '' }`;
+  }
 
   return formattedValue === '0' && !value.isEqualTo(ZERO) && !overflowed ?
     `<${ thinsp }${ prefix ?? '' }0.${ '0'.repeat(accuracy - 1) }1${ postfix ?? '' }` :

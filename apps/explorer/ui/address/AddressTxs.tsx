@@ -15,6 +15,7 @@ import AddressTxsCrossChain from 'ui/crossChain/address/AddressTxsCrossChain';
 import DataFetchAlert from 'ui/shared/DataFetchAlert';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
 import { EmptyState, formatScanTableCount, TableCard } from 'ui/shared/scan';
+import type { TransactionFeedItem } from 'ui/txs/TxPriceUpdate';
 
 import AddressAdvancedFilterLink from './AddressAdvancedFilterLink';
 import AddressCsvExportLink from './AddressCsvExportLink';
@@ -70,8 +71,16 @@ const AddressTxs = ({ shouldRender = true, isQueryEnabled = true, txsCount }: Pr
     />
   ) : null;
 
-  const { query, filterValue } = localQuery;
-  const rows = useAddressRows(query.data?.items, query.pagination);
+  const { query: transactions, filterValue } = localQuery;
+  const checkFeed = config.features.paxeerXLists.isEnabled && isLocalTab && isQueryEnabled && Boolean(hash) &&
+    filterValue !== 'to' && !transactions.isPlaceholderData && transactions.data?.items.length === 0;
+  const updates = useQueryWithPages({
+    resourceName: 'general:paxeer_x_feed_updates',
+    queryParams: { feeder: hash },
+    options: { enabled: checkFeed, retry: false },
+  });
+  const query = checkFeed ? updates : transactions;
+  const rows = useAddressRows<TransactionFeedItem>(query.data?.items, query.pagination);
   if (!isMounted || !shouldRender) {
     return null;
   }
@@ -80,7 +89,7 @@ const AddressTxs = ({ shouldRender = true, isQueryEnabled = true, txsCount }: Pr
   const countTitle = txsCount !== undefined && txsCount >= shown ?
     formatScanTableCount({ kind: 'total', value: txsCount, itemsName: 'transactions' }) :
     `${ shown } ${ shown === 1 ? 'transaction' : 'transactions' } on this page`;
-  const localTitle = query.isPlaceholderData || filterValue ? 'Transactions' : countTitle;
+  const localTitle = query.isPlaceholderData || filterValue || !shown ? 'Transactions' : countTitle;
   const crossChainTitle = crossChainQuery.isPlaceholderData ? 'Cross-chain messages' :
     `${ crossChainQuery.data?.items.length ?? 0 } visible cross-chain messages`;
 
@@ -131,9 +140,14 @@ const AddressTxs = ({ shouldRender = true, isQueryEnabled = true, txsCount }: Pr
             pageSize={ rows.pageSize }
           >
             { query.isError && <DataFetchAlert/> }
-            { !query.isError && (rows.items?.length ?
+            { !query.isError && !query.isPending && (rows.items?.length ?
               <AddressTxsTable address={ hash } local={ localQuery } items={ rows.items }/> :
-              <EmptyState description={ filterValue ? 'Try changing the direction filter.' : 'There are no transactions for this address.' }/>) }
+              (
+                <EmptyState
+                  title={ filterValue ? undefined : 'No transactions for this address' }
+                  description={ filterValue ? 'Try changing the direction filter.' : null }
+                />
+              )) }
             { Boolean(rows.items?.length) && viewAllRow }
           </TableCard>
           <Flex justifyContent="flex-end" mt={ 3 }>
