@@ -111,7 +111,7 @@ function expectJoined(bars: Bar[], candles: Candle[], mode: ChartMode = 'price')
 }
 
 /** Canonical candles, the pool record, the valuation route and the candle topic, all on one local peer. */
-async function chartsPeer(options: { poolRecord?: boolean } = {}) {
+async function chartsPeer(options: { poolRecord?: boolean | 'unavailable' } = {}) {
   let candles: Candle[] = [];
   let snapshotCandle = candleTemplate;
   let sequence = 1;
@@ -154,6 +154,11 @@ async function chartsPeer(options: { poolRecord?: boolean } = {}) {
       return;
     }
     if (url.pathname === `/v2/pools/${pool}` && options.poolRecord) {
+      if (options.poolRecord === 'unavailable') {
+        response.writeHead(503);
+        json({ code: 'DEPENDENCY_UNAVAILABLE', retryable: true, retryAfterMs: 5000 });
+        return;
+      }
       json(poolDetail);
       return;
     }
@@ -311,7 +316,7 @@ function feedFor(peer: Peer, mode: ChartMode = 'price', views: ChartAccessibleVi
     (view) => views.push(view)
   );
 }
-async function withPeer(run: (peer: Peer) => Promise<void>, options?: { poolRecord?: boolean }) {
+async function withPeer(run: (peer: Peer) => Promise<void>, options?: Parameters<typeof chartsPeer>[0]) {
   const peer = await chartsPeer(options);
   try {
     await run(peer);
@@ -337,6 +342,20 @@ async function barsOpenAtThePreviousClose() {
   });
 }
 test(barsOpenAtThePreviousClose, barsOpenAtThePreviousClose);
+
+test('minute candles render before the pool detail retry window', async () => {
+  await withPeer(async (peer) => {
+    peer.setCandles(sixSingleTrades);
+    const feed = feedFor(peer);
+    try {
+      const bars = await history(feed, base - 10 * minute, base + 20 * minute);
+      expect(bars[0]).toEqual(served(sixSingleTrades[0]));
+      expectJoined(bars, sixSingleTrades);
+    } finally {
+      feed.dispose();
+    }
+  }, { poolRecord: 'unavailable' });
+}, 3000);
 
 async function firstBarOpensAtTheStartingPrice() {
   const virtual = BigInt(poolDetail.data.pool.virtualUsdlReserveRaw);

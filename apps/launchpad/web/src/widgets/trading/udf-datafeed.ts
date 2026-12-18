@@ -1617,10 +1617,11 @@ export function createReplayUdfDatafeed(
               });
             return chartStartingReference(await response.json(), poolAddress);
           },
-          lifetime.signal,
+          // Pool detail only improves the first open. Keep a slow lookup or
+          // a shared retry delay from blocking a validated interval change.
+          AbortSignal.any([lifetime.signal, AbortSignal.timeout(800)]),
           marketResourcePaceKey(url),
-          onHistoryRetry,
-          true
+          onHistoryRetry
         );
       } catch {
         starting = null;
