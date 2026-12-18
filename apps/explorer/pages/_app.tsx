@@ -26,6 +26,9 @@ import { Toaster } from 'toolkit/chakra/toaster';
 import AppErrorBoundary from 'ui/shared/AppError/AppErrorBoundary';
 import AppErrorGlobalContainer from 'ui/shared/AppError/AppErrorGlobalContainer';
 import GoogleAnalytics from 'ui/shared/GoogleAnalytics';
+import InitialFrame from 'ui/shared/layout/InitialFrame';
+import type { Draft } from 'ui/snippets/searchBar/SearchDraft';
+import { SearchDraft } from 'ui/snippets/searchBar/SearchDraft';
 import Layout from 'ui/shared/layout/Layout';
 import Web3Provider from 'ui/shared/web3/Web3Provider';
 
@@ -61,8 +64,17 @@ If you don't understand what this console is for, close it now and stay safe.`;
 
 const CONSOLE_SCAM_WARNING_DELAY_MS = 500;
 
+// Commit the handoff in the same batch as Layout.Root's mount effect.
+// Some optional providers load additional chunks before mounting their children.
+function Ready({ onReady }: { onReady: (ready: boolean) => void }) {
+  React.useEffect(() => onReady(true), [ onReady ]);
+  return null;
+}
+
 function MyApp({ Component, pageProps, router }: AppPropsWithLayout) {
 
+  const [ ready, setReady ] = React.useState(false);
+  const draft = React.useRef<Draft | null>(null);
   const growthBook = React.useMemo(() => initGrowthBook(pageProps.uuid), [ pageProps.uuid ]);
   useLoadFeatures(growthBook);
 
@@ -83,6 +95,7 @@ function MyApp({ Component, pageProps, router }: AppPropsWithLayout) {
 
     return (
       <>
+        <Ready onReady={ setReady }/>
         { getLayout(<Component { ...pageProps }/>) }
         <Toaster/>
         { config.features.rewards.isEnabled && (
@@ -107,34 +120,37 @@ function MyApp({ Component, pageProps, router }: AppPropsWithLayout) {
         apiData={ pageProps.apiData }
       />
       <ChakraProvider>
-        <Box data-layout-viewport minW="0" maxW="100%" overflowX="clip">
-          <RollbarProvider config={ rollbarConfig }>
-            <AppErrorBoundary
-              { ...ERROR_SCREEN_STYLES }
-              Container={ AppErrorGlobalContainer }
-            >
-              <QueryClientProvider client={ queryClient }>
-                <Web3Provider>
-                  <AppContextProvider pageProps={ pageProps }>
-                    <GrowthBookProvider growthbook={ growthBook }>
-                      <SocketProvider url={ socketUrl }>
-                        <RewardsProvider>
-                          <MarketplaceContextProvider>
-                            <SettingsContextProvider>
-                              { content }
-                            </SettingsContextProvider>
-                          </MarketplaceContextProvider>
-                        </RewardsProvider>
-                      </SocketProvider>
-                    </GrowthBookProvider>
-                    <ReactQueryDevtools buttonPosition="bottom-left" position="left"/>
-                    <GoogleAnalytics/>
-                  </AppContextProvider>
-                </Web3Provider>
-              </QueryClientProvider>
-            </AppErrorBoundary>
-          </RollbarProvider>
-        </Box>
+        <SearchDraft.Provider value={ draft }>
+          <Box data-layout-viewport minW="0" maxW="100%" overflowX="clip">
+            { !ready && <InitialFrame pathname={ router.pathname }/> }
+            <RollbarProvider config={ rollbarConfig }>
+              <AppErrorBoundary
+                { ...ERROR_SCREEN_STYLES }
+                Container={ AppErrorGlobalContainer }
+              >
+                <QueryClientProvider client={ queryClient }>
+                  <Web3Provider>
+                    <AppContextProvider pageProps={ pageProps }>
+                      <GrowthBookProvider growthbook={ growthBook }>
+                        <SocketProvider url={ socketUrl }>
+                          <RewardsProvider>
+                            <MarketplaceContextProvider>
+                              <SettingsContextProvider>
+                                { content }
+                              </SettingsContextProvider>
+                            </MarketplaceContextProvider>
+                          </RewardsProvider>
+                        </SocketProvider>
+                      </GrowthBookProvider>
+                      <ReactQueryDevtools buttonPosition="bottom-left" position="left"/>
+                      <GoogleAnalytics/>
+                    </AppContextProvider>
+                  </Web3Provider>
+                </QueryClientProvider>
+              </AppErrorBoundary>
+            </RollbarProvider>
+          </Box>
+        </SearchDraft.Provider>
       </ChakraProvider>
     </>
   );
