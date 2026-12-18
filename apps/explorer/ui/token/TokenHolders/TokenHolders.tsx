@@ -81,9 +81,10 @@ const TokenHolders = ({ holdersQuery, token, shouldRender = true, holdersCount }
 
   const items = holdersQuery.data?.items.slice(localIndex * rowsToShow, (localIndex + 1) * rowsToShow);
 
+  const startRank = (serverPagination.page - 1) * DEFAULT_ROWS_TO_SHOW + localIndex * rowsToShow + 1;
   const content = items && token ? (
     <TokenHoldersTable
-      startRank={ (serverPagination.page - 1) * DEFAULT_ROWS_TO_SHOW + localIndex * rowsToShow + 1 }
+      startRank={ startRank }
       data={ items }
       token={ token }
       top={ 0 }
@@ -93,9 +94,9 @@ const TokenHolders = ({ holdersQuery, token, shouldRender = true, holdersCount }
 
   const itemsNum = items?.length ?? 0;
   const title = holdersCount === undefined ? `${ itemsNum.toLocaleString() } holders on this page` :
-    formatScanTableCount(itemsNum < holdersCount ?
-      { kind: 'latest' as const, value: holdersCount, itemsName: 'holders', shownValue: itemsNum } :
-      { kind: 'total' as const, value: holdersCount, itemsName: 'holders' });
+    itemsNum && itemsNum < holdersCount ?
+      `Ranks ${ startRank.toLocaleString() }–${ (startRank + itemsNum - 1).toLocaleString() } of ${ holdersCount.toLocaleString() } holders` :
+      formatScanTableCount({ kind: 'total', value: holdersCount, itemsName: 'holders' });
 
   const actions = token ? (
     <AddressCsvExportLink

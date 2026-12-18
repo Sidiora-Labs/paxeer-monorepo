@@ -177,7 +177,7 @@ const BlockPageContent = () => {
         actions={ (
           <>
             <CopyToClipboard text={ identifier } isLoading={ blockQuery.isPlaceholderData }/>
-            <AddressQrCode hash={ identifier } isLoading={ blockQuery.isPlaceholderData }/>
+            <AddressQrCode hash={ identifier } dialogTitle="Block hash QR code" isLoading={ blockQuery.isPlaceholderData }/>
           </>
         ) }
         onPrevious={ height ? previous : undefined }

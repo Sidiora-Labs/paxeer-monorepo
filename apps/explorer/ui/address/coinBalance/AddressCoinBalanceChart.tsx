@@ -40,6 +40,7 @@ const AddressCoinBalanceChart = ({ addressHash }: Props) => {
     <ChartWidget
       isError={ isError }
       title="Balances"
+      noWatermark
       charts={ charts }
       isLoading={ isPending }
       h="300px"

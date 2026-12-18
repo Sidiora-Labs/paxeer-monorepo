@@ -36,6 +36,13 @@ describe('TxState', () => {
     );
   });
 
+  it('hides the count and page controls while showing placeholder data', () => {
+    const { container } = render(<TxState txQuery={ buildTxQuery(txMock.base) }/>);
+
+    expect(container.querySelector('[data-scan-table-card] [data-note]')).toBeNull();
+    expect(container.querySelector('[data-scan-pagination]')).toBeNull();
+  });
+
   it('explains the state changes above the shared table card', async() => {
     const { container } = render(<TxState txQuery={ buildTxQuery(txMock.base) }/>);
 

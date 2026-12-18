@@ -28,7 +28,7 @@ import { CONTRACT_TAB_IDS } from 'ui/address/contract/utils';
 import TextAd from 'ui/shared/ad/TextAd';
 import DetailedInfoSponsoredItem from 'ui/shared/DetailedInfo/DetailedInfoSponsoredItem';
 import useQueryWithPages from 'ui/shared/pagination/useQueryWithPages';
-import { Footnote, TableCard } from 'ui/shared/scan';
+import { DetailCard, Footnote, TableCard } from 'ui/shared/scan';
 import TokenDetails from 'ui/token/TokenDetails';
 import TokenHolders from 'ui/token/TokenHolders/TokenHolders';
 import TokenInventory from 'ui/token/TokenInventory';
@@ -254,9 +254,9 @@ const TokenPageContent = () => {
     {
       id: 'metadata', title: 'Metadata', subTabs: [ 'metadata_info' ],
       component: (
-        <TableCard summary="Token info">
-          <Box p={ 4 } overflowWrap="anywhere"><TokenMetadata tokenQuery={ tokenQuery } verifiedInfoQuery={ verifiedInfoQuery }/></Box>
-        </TableCard>
+        <DetailCard>
+          <Box overflowWrap="anywhere"><TokenMetadata tokenQuery={ tokenQuery } verifiedInfoQuery={ verifiedInfoQuery }/></Box>
+        </DetailCard>
       ),
     },
     ...tabs.filter(({ id }) => id === 'inventory'),

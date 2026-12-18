@@ -265,10 +265,10 @@ async function totalHolderLabelsTheFinalPageWithoutInventingAGlobalTotal() {
 async function totalHolderPreservesAnAuthoritativeTotalAcrossPages() {
   const view = await openHolders(records.length, records.length);
   try {
-    expect(view.container.querySelector('[data-title]')?.textContent).toBe('Latest 50 from a total of 57 holders');
+    expect(view.container.querySelector('[data-title]')?.textContent).toBe('Ranks 1–50 of 57 holders');
     fireEvent.click(control(view.container, 'next'));
     await waitFor(() => expect(visibleHolders(view.container)).toEqual(records.slice(50).map(item => item.address.name)));
-    expect(view.container.querySelector('[data-title]')?.textContent).toBe('Latest 7 from a total of 57 holders');
+    expect(view.container.querySelector('[data-title]')?.textContent).toBe('Ranks 51–57 of 57 holders');
   } finally {
     await view.close();
   }

@@ -36,3 +36,15 @@ test('names the first section core api and keeps its identifier', function coreA
     swagger: { url: CORE_API_SPEC_PUBLIC_URL },
   });
 });
+
+test('routes operations from the configured spec host to the explorer API', () => {
+  const intercept = REST_API_SECTIONS[0].swagger.requestInterceptor;
+  const api = config.apis.general!;
+  const path = '/api/v2/search?q=a%20b';
+  const expected = api.endpoint + (api.basePath ?? '') + path;
+
+  expect(intercept({ url: 'https://example.com' + path }).url).toBe(expected);
+  expect(intercept({ url: path }).url).toBe(expected);
+  expect(intercept({ url: 'https://example.com/api', loadSpec: true }).url).toBe('https://example.com/api');
+  expect(intercept({ url: 'https://other.example/api' }).url).toBe('https://other.example/api');
+});

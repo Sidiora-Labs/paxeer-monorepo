@@ -39,13 +39,17 @@ export const getServerSideProps: GetServerSideProps<Props<typeof pathname>> = as
   const baseResponse = await gSSP.base<typeof pathname>(ctx);
 
   if ('props' in baseResponse) {
+    const id = getQueryParamString(ctx.query.id);
+    const chart = EXPLORER_CHARTS.find(item => item.id === id);
+    if (!config.apis.stats && !config.features.multichain.isEnabled && !chart) {
+      return { notFound: true };
+    }
+
     if (
       config.meta.seo.enhancedDataEnabled ||
       (config.meta.og.enhancedDataEnabled && detectBotRequest(ctx.req)?.type === 'social_preview')
     ) {
-      const id = getQueryParamString(ctx.query.id);
       if (!config.apis.stats) {
-        const chart = EXPLORER_CHARTS.find(item => item.id === id);
         (await baseResponse.props).apiData = chart ?? null;
         return baseResponse;
       }
