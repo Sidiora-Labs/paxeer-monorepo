@@ -114,9 +114,13 @@ func (s *Store) commitCanonical(ctx context.Context, b CanonicalBatch, project f
 		_ = tx.Rollback(rollbackCtx)
 	}()
 	var fence int64
+	fenceStart := time.Now()
 	err = s.leaseRead(ctx, tx, "commit", func() error {
 		return tx.QueryRow(ctx, `SELECT fence_token FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND expires_at>clock_timestamp() FOR SHARE`, b.ChainID, b.StreamID, b.Owner).Scan(&fence)
 	})
+	if stats, _ := ctx.Value(commitStatsKey{}).(*CommitStats); stats != nil {
+		stats.FenceWait += time.Since(fenceStart)
+	}
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && fence != b.Fence {
 		return ErrFenced
 	}
@@ -598,6 +602,9 @@ func (d *canonicalEpochDB) BeginTx(ctx context.Context, options pgx.TxOptions) (
 	tx, err := d.Pool.BeginTx(ctx, options)
 	if err != nil {
 		return nil, err
+	}
+	if stats, _ := ctx.Value(commitStatsKey{}).(*CommitStats); stats != nil {
+		tx = countingTx{Tx: tx, stats: stats}
 	}
 	if err = d.assert(ctx, tx); err != nil {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)

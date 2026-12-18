@@ -10,7 +10,7 @@ import (
 
 // One worker per acquired fence. Only the processing loop changes the
 // processor's ownership state. Join this worker before release or takeover.
-func (p *Processor) startHeartbeat(ctx context.Context) {
+func (p *Processor) startHeartbeat(ctx context.Context, progress *commitProgress) {
 	ctx, cancel := context.WithCancel(ctx)
 	lost, done := make(chan struct{}), make(chan struct{})
 	p.leaseLost = lost
@@ -22,6 +22,7 @@ func (p *Processor) startHeartbeat(ctx context.Context) {
 		for sleep(ctx, delay) {
 			started := time.Now()
 			err := p.deps.Store.RenewLease(ctx, p.deps.ChainID, p.deps.CanonicalStreamID, p.deps.CanonicalOwner, fence, canonicalLeaseTTL)
+			progress.renewNanos.Add(time.Since(started).Nanoseconds())
 			switch {
 			case ctx.Err() != nil:
 				return
