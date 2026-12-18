@@ -26,7 +26,7 @@ function MyApp(props: AppProps & { Component: NextPageWithLayout }) {
     <>
       <PageMetadata
         pathname={ router.pathname as Route['pathname'] }
-        query={ pageProps.query }
+        query={ router.pathname === '/search-results' ? router.query : pageProps.query }
         apiData={ pageProps.apiData }
       />
       <ChakraProvider>
