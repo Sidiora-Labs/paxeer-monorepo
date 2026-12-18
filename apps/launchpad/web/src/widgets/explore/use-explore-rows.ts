@@ -174,10 +174,14 @@ const listSorts: ReadonlySet<string> = new Set<PoolListSort>(['new', 'volume', '
  */
 export function useExploreRows(category: RankingCategory, enabled = true): ExploreRowsState {
   const [cursor, setCursor] = useState<string | null>(null);
-  const [snapshot, setSnapshot] = useState<RankingsResponse | null>(null);
+  const [accumulated, setSnapshot] = useState<RankingsResponse | null>(null);
   const [conflict, setConflict] = useState<Error | null>(null);
   const snapshotRef = useRef<RankingsResponse | null>(null);
   const query = useRankings(category, cursor, undefined, enabled);
+  // A dehydrated first page can render on the server. Effects only run in the browser.
+  const snapshot = cursor === null && query.data?.data.snapshot.category === category
+    ? query.data
+    : accumulated;
 
   useEffect(() => {
     setCursor(null); setSnapshot(null); setConflict(null); snapshotRef.current = null;
@@ -245,7 +249,6 @@ export function useExploreRows(category: RankingCategory, enabled = true): Explo
     rows,
     snapshot,
     ranking,
-    // Until the first page lands in `snapshot` (one effect after the query resolves) the view is still loading, not empty.
     loading: snapshot === null && conflict === null && query.status !== 'error',
     hasMore: snapshot !== null && snapshot.nextCursor !== null && conflict === null,
     loadingMore: cursor !== null && query.isFetching,

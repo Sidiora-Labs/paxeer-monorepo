@@ -5,8 +5,8 @@ import { backendConfiguration } from '@/core/backend-origins';
 import { queryKeys } from '@/core/query-keys';
 import { appendRankingPage, marketLimits } from '@/page-modules/token/market-session';
 
-/** Stream the pending public query alongside the shell. Never share a user's query cache. */
-export function TrendingBoundary({ children }: { children: ReactNode }) {
+/** Home streams the first rows under the route loading boundary. Explore streams the query. */
+export async function TrendingBoundary({ children, renderRows = false }: { children: ReactNode; renderRows?: boolean }) {
   const { origins } = backendConfiguration();
   if (!origins) return children;
   const operations = new Operations(new SdkClient({
@@ -18,7 +18,7 @@ export function TrendingBoundary({ children }: { children: ReactNode }) {
     production: process.env.NODE_ENV === 'production',
   }, (input, init) => fetch(input, { ...init, cache: 'no-store' })));
   const client = new QueryClient();
-  void client.prefetchQuery({
+  const ranking = client.prefetchQuery({
     queryKey: queryKeys.rankings(origins.data, 'trending', null, marketLimits.rankingPage),
     queryFn: async () => {
       const response = await operations.call('IF_RANKINGS', { path: { category: 'trending' } },
@@ -28,6 +28,7 @@ export function TrendingBoundary({ children }: { children: ReactNode }) {
     },
     retry: false,
   });
+  if (renderRows) await ranking;
   const state = dehydrate(client, { shouldDehydrateQuery: query => query.state.status !== 'error' });
   return <HydrationBoundary state={state}>{children}</HydrationBoundary>;
 }

@@ -108,6 +108,7 @@ test('manifestAndHeadNameIncipio', async () => {
 
   const { metadata } = await import('./layout');
   expect(metadata.applicationName).toBe('incipio');
+  expect(metadata.metadataBase?.origin).toBe(new URL(process.env.NEXT_PUBLIC_CANONICAL_ORIGIN || 'https://launchpad.paxeer.app').origin);
   const openGraph = metadata.openGraph as { siteName?: string; images?: { url: string }[] };
   expect(openGraph.siteName).toBe('incipio');
   expect(openGraph.images?.map(image => image.url)).toEqual([brand.BRAND_ICONS.share]);

@@ -83,11 +83,11 @@ export default function PasteAddress({ className }: { className?: string } = {})
         aria-haspopup="dialog"
         aria-expanded={fallbackOpen}
         aria-busy={reading || undefined}
-        disabled={reading}
+        aria-disabled={reading || undefined}
         onClick={() => {
           void paste();
         }}
-        className="group inline-flex shrink-0 items-center justify-center rounded-xs disabled:cursor-progress"
+        className="group inline-flex shrink-0 items-center justify-center rounded-xs aria-disabled:cursor-progress"
       >
         <span
           data-paste-face=""

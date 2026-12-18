@@ -20,6 +20,7 @@ const manrope = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_CANONICAL_ORIGIN || 'https://launchpad.paxeer.app'),
   // The template is written out because route title tests read it from this file; the type keeps it
   // equal to the brand module's.
   title: { default: PRODUCT_NAME, template: '%s | incipio' satisfies typeof TITLE_TEMPLATE },
