@@ -29,44 +29,46 @@ export const SettingDesktop: FC<SettingScriptReturns> = (props) => {
 
   return (
     <>
-      <Card
-        title={t("portfolio.setting.systemUpgrade")}
-        id="portfolio-apikey-manager"
-        className="oui-rounded oui-bg-base-9 oui-font-normal"
-      >
-        <Flex
-          direction={"row"}
-          gap={4}
-          width={"100%"}
-          itemAlign={"center"}
-          className="oui-min-h-row-setting oui-border-t oui-border-line oui-py-2"
+      {props.supportsMaintenance && (
+        <Card
+          title={t("portfolio.setting.systemUpgrade")}
+          id="portfolio-apikey-manager"
+          className="oui-rounded oui-bg-base-9 oui-font-normal"
         >
           <Flex
-            direction={"column"}
-            itemAlign={"start"}
-            gap={1}
-            className="oui-min-w-0 oui-flex-1"
+            direction={"row"}
+            gap={4}
+            width={"100%"}
+            itemAlign={"center"}
+            className="oui-min-h-row-setting oui-border-t oui-border-line oui-py-2"
           >
-            <Text intensity={98} size="sm" weight="semibold">
-              {t("portfolio.setting.cancelOpenOrders")}
-            </Text>
-            <Text intensity={54} size="xs">
-              {t("portfolio.setting.cancelOpenOrders.description")}
-            </Text>
-          </Flex>
+            <Flex
+              direction={"column"}
+              itemAlign={"start"}
+              gap={1}
+              className="oui-min-w-0 oui-flex-1"
+            >
+              <Text intensity={98} size="sm" weight="semibold">
+                {t("portfolio.setting.cancelOpenOrders")}
+              </Text>
+              <Text intensity={54} size="xs">
+                {t("portfolio.setting.cancelOpenOrders.description")}
+              </Text>
+            </Flex>
 
-          <AuthGuardTooltip align="end">
-            <Switch
-              checked={props.maintenance_cancel_orders}
-              onCheckedChange={(e) => {
-                props.setMaintainConfig(e);
-              }}
-              disabled={props.isSetting || !props.canTouch}
-              data-testid="oui-testid-setting-switch-btn"
-            />
-          </AuthGuardTooltip>
-        </Flex>
-      </Card>
+            <AuthGuardTooltip align="end">
+              <Switch
+                checked={props.maintenance_cancel_orders}
+                onCheckedChange={(e) => {
+                  props.setMaintainConfig(e);
+                }}
+                disabled={props.isSetting || !props.canTouch}
+                data-testid="oui-testid-setting-switch-btn"
+              />
+            </AuthGuardTooltip>
+          </Flex>
+        </Card>
+      )}
 
       {props.showSounds && (
         <Card

@@ -96,7 +96,7 @@ const useLiquidation = (props: {
           let liquidationFeeRate = null;
           const firstPosition = item.positions_by_perp[0];
 
-          if (firstPosition) {
+          if (firstPosition?.liquidator_fee != null && firstPosition.insurance_fund_fee != null) {
             liquidationFeeRate = new Decimal(firstPosition.liquidator_fee)
               .add(firstPosition.insurance_fund_fee)
               .toNumber();

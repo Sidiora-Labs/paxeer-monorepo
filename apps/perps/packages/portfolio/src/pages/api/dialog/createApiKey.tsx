@@ -158,7 +158,7 @@ export const Checkbox: FC<{
     >
       {props.checked ? (
         <svg
-          width={"props.size"}
+          width={props.size}
           height={props.size}
           viewBox="0 0 24 24"
           fill="none"

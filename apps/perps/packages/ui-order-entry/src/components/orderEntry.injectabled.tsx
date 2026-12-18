@@ -9,7 +9,9 @@ import {
   Select,
   Text,
   ThrottledButton,
+  useScreen,
 } from "@paxeer-network/ui";
+import { AuthGuard } from "@paxeer-network/ui-connector";
 import { AssetInfo } from "./assetInfo";
 import { Available } from "./available";
 import { OrderTypeSelect } from "./orderTypeSelect";
@@ -286,27 +288,31 @@ export const OrderEntryQuantitySliderInjectabled =
 export const OrderEntrySubmitSectionInjectabled =
   injectable<OrderEntrySubmitSectionProps>(
     (props: OrderEntrySubmitSectionProps) => {
+      const { isMobile } = useScreen();
       return (
         <>
-          {/* Submit button */}
-          <ThrottledButton
-            fullWidth
-            size={"lg"}
-            color={"buy"}
-            id={"order-entry-submit-button"}
-            data-type={OrderSide.BUY}
-            className={cn(
-              "oui-orderEntry-submit-btn",
-              props.side === OrderSide.BUY
-                ? "paxeer-network-order-entry-submit-button-buy"
-                : "paxeer-network-order-entry-submit-button-sell oui-bg-trade-loss oui-text-trade-loss-contrast hover:oui-bg-danger/80 active:oui-bg-danger/70",
-            )}
-            onClick={props.onSubmit}
-            loading={props.isMutating}
-            disabled={!props.canTrade}
-          >
-            {props.buttonLabel}
-          </ThrottledButton>
+          {isMobile && !props.canTrade ? (
+            <AuthGuard buttonProps={{ fullWidth: true, size: "lg" }} />
+          ) : (
+            <ThrottledButton
+              fullWidth
+              size={"lg"}
+              color={"buy"}
+              id={"order-entry-submit-button"}
+              data-type={OrderSide.BUY}
+              className={cn(
+                "oui-orderEntry-submit-btn",
+                props.side === OrderSide.BUY
+                  ? "paxeer-network-order-entry-submit-button-buy"
+                  : "paxeer-network-order-entry-submit-button-sell oui-bg-trade-loss oui-text-trade-loss-contrast hover:oui-bg-danger/80 active:oui-bg-danger/70",
+              )}
+              onClick={props.onSubmit}
+              loading={props.isMutating}
+              disabled={!props.canTrade}
+            >
+              {props.buttonLabel}
+            </ThrottledButton>
+          )}
 
           {/* Asset info */}
           <AssetInfo

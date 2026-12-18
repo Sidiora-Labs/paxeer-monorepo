@@ -88,22 +88,26 @@ export const Header: FC<PositionHistoryCellState> = (props) => {
       </Flex>
       <Flex direction={"column"} itemAlign={"end"}>
         <Text size="2xs" intensity={36}>
-          {t("positions.history.column.netPnl")}
+          {props.item.netPnL == null
+            ? t("common.realizedPnl")
+            : t("positions.history.column.netPnl")}
         </Text>
         <Flex gapX={2} itemAlign={"center"}>
-          <button onClick={showAlert}>
+          <button disabled={props.item.netPnL == null} onClick={showAlert}>
             <Text.numeral size="sm" weight="semibold" coloring>
-              {props.item.netPnL ?? "--"}
+              {props.item.netPnL ?? props.item.realized_pnl ?? "--"}
             </Text.numeral>
           </button>
 
-          <ShareButtonWidget
-            position={props.item}
-            sharePnLConfig={props.sharePnLConfig}
-            modalId={SharePnLBottomSheetId}
-            iconSize={12}
-            isPositionHistory
-          />
+          {props.item.netPnL != null && (
+            <ShareButtonWidget
+              position={props.item}
+              sharePnLConfig={props.sharePnLConfig}
+              modalId={SharePnLBottomSheetId}
+              iconSize={12}
+              isPositionHistory
+            />
+          )}
         </Flex>
       </Flex>
     </Flex>

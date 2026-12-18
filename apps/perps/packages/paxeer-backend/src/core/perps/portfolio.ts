@@ -16,6 +16,7 @@ export interface PortfolioPosition {
 }
 
 export interface PortfolioTotals {
+  equityUsd: number;
   /** Account collateral in USD. */
   totalVaultUsd: number;
   /** getAccount(account).withdrawable in USD. */
@@ -43,6 +44,7 @@ export function portfolioFromAccount(
     totalSize += size;
   }
   return {
+    equityUsd: usd(accountState.equityUsd, USD_DECIMALS),
     totalVaultUsd: usd(accountState.collateral, USDL_DECIMALS),
     freeCollateral: usd(accountState.withdrawable, USDL_DECIMALS),
     unrealizedPnl: usd(

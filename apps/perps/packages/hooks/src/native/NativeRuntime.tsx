@@ -153,23 +153,23 @@ export function NativeRuntime() {
     const state = getNativeSnapshot();
     const app = useAppStore.getState().actions;
     if (wallet.isConnected) {
+      const equity = portfolio.isAccountLoading ? null : portfolio.equityUsd;
+      const rows = nativePositionRows();
+      const totals = nativePositionTotals(rows, equity);
       app.setAccountInfo(nativeAccountInfo() as any);
       app.batchUpdateForPortfolio({
         holding: nativeHoldingRows(),
         totalCollateral: new Decimal(state.totalVaultUsd ?? 0),
         freeCollateral: new Decimal(state.freeCollateral ?? 0),
         freeCollateralUSDCOnly: new Decimal(state.freeCollateral ?? 0),
-        totalValue:
-          state.totalVaultUsd === null
-            ? null
-            : new Decimal(state.totalVaultUsd),
+        totalValue: equity === null ? null : new Decimal(equity),
         availableBalance: state.freeCollateral ?? 0,
         unsettledPnL: state.unrealizedPnl ?? 0,
+        totalUnrealizedROI: totals.unrealPnlROI,
       } as any);
-      const rows = nativePositionRows();
       usePositionStore.getState().actions.setPositions("all", {
         ...POSITION_EMPTY,
-        ...nativePositionTotals(rows, state.totalVaultUsd),
+        ...totals,
         rows,
         free_collateral: state.freeCollateral ?? 0,
         total_collateral_value: state.totalVaultUsd ?? 0,
@@ -179,7 +179,7 @@ export function NativeRuntime() {
           ...POSITION_EMPTY,
           ...nativePositionTotals(
             rows.filter((row) => row.symbol === symbol),
-            state.totalVaultUsd,
+            equity,
           ),
           rows: rows.filter((row) => row.symbol === symbol),
         } as any);
@@ -207,6 +207,7 @@ export function NativeRuntime() {
     markets,
     quotesPending,
     feedMarkets.length,
+    portfolio.equityUsd,
     portfolio.positions,
     portfolio.totalVaultUsd,
     portfolio.freeCollateral,

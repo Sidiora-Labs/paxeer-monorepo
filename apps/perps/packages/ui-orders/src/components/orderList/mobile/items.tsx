@@ -129,6 +129,9 @@ export const OrderState: FC<OrderCellState> = (props) => {
     };
   }, [t]);
 
+  if (status === OrderStatus.REJECTED && "failureReason" in item && typeof item.failureReason === "string") {
+    return <Text size="xs">{statusMap[OrderStatus.REJECTED]} · {item.failureReason}</Text>;
+  }
   return (
     <Text.formatted intensity={80} size="xs" weight="semibold">
       {statusMap[status as keyof typeof statusMap] ||

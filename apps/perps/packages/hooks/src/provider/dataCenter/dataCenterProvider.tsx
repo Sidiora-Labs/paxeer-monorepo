@@ -19,7 +19,7 @@ export function DataCenterProvider({ children }: PropsWithChildren) {
       void mutate(
         (key) =>
           typeof key === "string" &&
-          /\/(?:orders|algo\/orders|trades|asset\/history|positions)(?:\?|$)/.test(
+          /\/(?:orders|algo\/orders|trades|asset\/history|positions|position_history|liquidations)(?:\?|$)/.test(
             key,
           ),
       );

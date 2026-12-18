@@ -129,33 +129,45 @@ const List = (props: {
       )}
       contentClassName="!oui-space-y-0 -oui-me-1"
       renderItem={(item, index) => {
+        const startsDay =
+          index === 0 ||
+          new Date(item.ts).toDateString() !==
+            new Date(props.data?.[index - 1]?.ts).toDateString();
         return (
-          <Row
-            key={index}
-            left={
-              <Text.formatted rule={"date"} formatString="HH:mm:ss">
-                {item?.ts}
-              </Text.formatted>
-            }
-            mid={commifyOptional(item?.price, { fix: props.quoteDp })}
-            right={commifyOptional(item?.size, { fix: props.baseDp })}
-            classNames={{
-              root: "oui-h-row-book oui-text-xs oui-font-normal",
-              left: cn("oui-text-base-contrast-54", props.classNames?.left),
-              right: cn(
-                item.side === OrderSide.BUY
-                  ? "oui-text-trade-profit"
-                  : "oui-text-trade-loss",
-                props.classNames?.mid,
-              ),
-              mid: cn(
-                item.side === OrderSide.BUY
-                  ? "oui-text-trade-profit"
-                  : "oui-text-trade-loss",
-                props.classNames?.right,
-              ),
-            }}
-          />
+          <React.Fragment key={index}>
+            {startsDay && (
+              <div className="oui-text-xs oui-text-base-contrast-54 oui-py-1">
+                <Text.formatted rule="date" formatString="yyyy-MM-dd">
+                  {item.ts}
+                </Text.formatted>
+              </div>
+            )}
+            <Row
+              left={
+                <Text.formatted rule={"date"} formatString="HH:mm:ss">
+                  {item?.ts}
+                </Text.formatted>
+              }
+              mid={commifyOptional(item?.price, { fix: props.quoteDp })}
+              right={commifyOptional(item?.size, { fix: props.baseDp })}
+              classNames={{
+                root: "oui-h-row-book oui-text-xs oui-font-normal",
+                left: cn("oui-text-base-contrast-54", props.classNames?.left),
+                right: cn(
+                  item.side === OrderSide.BUY
+                    ? "oui-text-trade-profit"
+                    : "oui-text-trade-loss",
+                  props.classNames?.mid,
+                ),
+                mid: cn(
+                  item.side === OrderSide.BUY
+                    ? "oui-text-trade-profit"
+                    : "oui-text-trade-loss",
+                  props.classNames?.right,
+                ),
+              }}
+            />
+          </React.Fragment>
         );
       }}
     />

@@ -382,3 +382,23 @@ if (isMainThread) {
     parentPort.postMessage("assertions-passed");
   })();
 }
+
+if (isMainThread)
+  test("account equity includes open profit while withdrawable and collateral stay distinct", async () => {
+    const { portfolioFromAccount } =
+      await import("../packages/paxeer-backend/src/core/perps/portfolio");
+    const { nativePositionTotals } = await nativeBinding();
+    const totals = portfolioFromAccount(
+      {
+        collateral: 1000_000000n,
+        equityUsd: parseUnits("1100", 18),
+        withdrawable: 500_000000n,
+      },
+      [],
+    );
+    assert.equal(totals.totalVaultUsd, 1000);
+    assert.equal(totals.freeCollateral, 500);
+    assert.equal(totals.equityUsd, 1100);
+    const rows = [{ unrealized_pnl: totals.unrealizedPnl }];
+    closeTo(nativePositionTotals(rows, totals.equityUsd).unrealPnlROI, 0.1);
+  });

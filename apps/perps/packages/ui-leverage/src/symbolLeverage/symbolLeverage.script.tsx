@@ -421,8 +421,10 @@ function useCalc(inputs: {
   ]);
 
   const overRequiredMargin = useMemo(() => {
+    // With no positions or pending orders, the preference requires no margin.
+    if (positions?.rows.length === 0 && freeCollateral.eq(0)) return false;
     return freeCollateral.eq(0) || freeCollateral.isNegative();
-  }, [freeCollateral]);
+  }, [freeCollateral, positions]);
 
   return {
     position,

@@ -29,6 +29,7 @@ import {
 import { buildGetMarketConfig, type PerpsCall } from "./core/perps/calls";
 import { planCloseSize, type CloseSizePlan } from "./core/perps/closeSize";
 import { readableCloseFailure } from "./core/perps/closeRefusal";
+import { classifyError } from "./core/errors/classify";
 import { openToleranceBps } from "./core/perps/openTolerance";
 import { highestPerpsFeeTier } from "./core/perps/feeTier";
 import {
@@ -39,6 +40,19 @@ import {
 import { nativeDeposit } from "./nativeClient";
 export { planNativeOrder, type NativeOrder } from "./nativeOrderPlan";
 export async function executeNativeOrder(
+  order: NativeOrder & { slippage?: number },
+  options?: { beforeDeposit?: () => Promise<void> },
+) {
+  try {
+    return await submitNativeOrder(order, options);
+  } catch (error) {
+    const failure = classifyError(error);
+    if (failure.code !== "WALLET_USER_REJECTED") throw error;
+    throw Object.assign(new Error(failure.message, { cause: error }), failure);
+  }
+}
+
+async function submitNativeOrder(
   order: NativeOrder & { slippage?: number },
   options?: { beforeDeposit?: () => Promise<void> },
 ) {

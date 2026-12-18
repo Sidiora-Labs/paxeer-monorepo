@@ -125,6 +125,7 @@ export const useLiquidationColumn = (props: {}) => {
           dataIndex: "liquidationFeeRate",
           // width: 202,
           render: (value) => {
+            if (value == null) return "--";
             return <Text.numeral rule="percentages">{value}</Text.numeral>;
             // return <Text>{commifyOptional(value)}</Text>;
           },

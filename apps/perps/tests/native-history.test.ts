@@ -163,3 +163,51 @@ test("transfer history selects the wallet side before paging without inventing a
   assert.equal(incoming.rows[0].status, "COMPLETED");
   assert.equal((await history("side=OUT&start_t=8000")).meta.total, 1);
 });
+
+test("closed positions retain signed realized results and filter by market", async (t) => {
+  const { nativeRequest } = await import("../packages/paxeer-backend/src/nativeClient");
+  const position = {
+    positionId: "2", marketId: 1, isLong: true,
+    entryPrice: "1000000000000000000000", exitPrice: "950000000000000000000",
+    realizedPnl: "-100000000000000000000", leverage: "2000000000000000000",
+    openedAt: "10", closedAt: "20",
+  };
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    data: { positions: [position, { ...position, marketId: 0 }] },
+  }));
+  const { rows } = (await nativeRequest("/v1/position_history?symbol=PERP_ETH_USDC")).data;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].realized_pnl, -100);
+  assert.equal(rows[0].avg_close_price, 950);
+  assert.equal(rows[0].close_timestamp, 20000);
+  assert.equal(rows[0].trading_fee, undefined);
+});
+
+test("liquidations filter before paging without inventing margin or fee rates", async (t) => {
+  const { nativeRequest } = await import("../packages/paxeer-backend/src/nativeClient");
+  const event = {
+    id: "509", marketId: 1, price: "510000000000000000000",
+    penalty: "5000000000000000000", blockTimestamp: "20",
+  };
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    data: { liquidations: [{ ...event, marketId: 0 }, event, { ...event, blockTimestamp: "10" }] },
+  }));
+  const data = (await nativeRequest("/v1/liquidations?size=1&start_t=20000&symbol=PERP_ETH_USDC")).data;
+  assert.equal(data.meta.total, 1);
+  assert.equal(data.rows[0].liquidation_id, "509");
+  assert.equal(data.rows[0].positions_by_perp[0].mark_price, 510);
+  assert.equal(data.rows[0].positions_by_perp[0].abs_liquidation_fee, 5);
+  assert.equal(data.rows[0].margin_ratio, undefined);
+});
+
+test("failed orders appear under rejected with the venue explanation", async (t) => {
+  const { nativeRequest } = await import("../packages/paxeer-backend/src/nativeClient");
+  const failed = { ...orders[1], status: "failed", failureReason: "Insufficient margin" };
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ data: { orders: [orders[0], failed] } }),
+  );
+  const { rows } = (await nativeRequest("/v1/orders?status=REJECTED")).data;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].status, "REJECTED");
+  assert.equal(rows[0].failureReason, "Insufficient margin");
+});
