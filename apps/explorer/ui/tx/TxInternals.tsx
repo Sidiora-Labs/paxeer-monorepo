@@ -106,17 +106,17 @@ const TxInternals = ({ txQuery }: Props) => {
     />
   ) : null;
 
-  const itemsNum = data?.items.length ?? 0;
+  const itemsNum = isPlaceholderData || isError || txQuery.isError ? undefined : data?.items.length;
 
   return (
     <TableCard
       summary="Internal transactions"
-      note={ formatScanTableCount({
+      note={ itemsNum !== undefined && formatScanTableCount({
         kind: pagination.isVisible ? 'more_than' : 'total',
         value: itemsNum,
         itemsName: itemsNum === 1 ? 'internal transaction' : 'internal transactions',
       }) }
-      pagination={ pagination.isVisible ? pagination : undefined }
+      pagination={ itemsNum !== undefined && pagination.isVisible ? pagination : undefined }
     >
       <DataListDisplay
         isError={ isError || txQuery.isError }

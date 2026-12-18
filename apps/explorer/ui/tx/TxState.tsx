@@ -41,7 +41,7 @@ const TxState = ({ txQuery }: Props) => {
   ) : null;
   const content = isPlaceholderData ? <ActivityLoading label="Loading state changes"/> : loadedContent;
 
-  const itemsNum = data?.items.length ?? 0;
+  const itemsNum = isPlaceholderData || isError || txQuery.isError ? undefined : data?.items.length;
 
   return (
     <>
@@ -53,12 +53,12 @@ const TxState = ({ txQuery }: Props) => {
       ) }
       <TableCard
         summary="State changes"
-        note={ formatScanTableCount({
+        note={ itemsNum !== undefined && formatScanTableCount({
           kind: pagination.isVisible ? 'more_than' : 'total',
           value: itemsNum,
           itemsName: itemsNum === 1 ? 'state change' : 'state changes',
         }) }
-        pagination={ pagination.isVisible ? pagination : undefined }
+        pagination={ itemsNum !== undefined && pagination.isVisible ? pagination : undefined }
       >
         <DataListDisplay
           isError={ isError || txQuery.isError }
