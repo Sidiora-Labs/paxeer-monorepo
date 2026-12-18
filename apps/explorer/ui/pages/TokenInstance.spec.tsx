@@ -74,7 +74,7 @@ describe('TokenInstanceContent', () => {
     fetchMock.mockResponse(async(request) => {
       const { pathname, hostname } = new URL(request.url);
       if (hostname === 'rpc.example.org') {
-        const { id, method } = JSON.parse(await request.text());
+        const { id, method } = JSON.parse(await request.text()) as { id: number; method: string };
         calls.push(method);
         return json({ jsonrpc: '2.0', id, result: '0x' + '1'.padStart(64, '0') });
       }
