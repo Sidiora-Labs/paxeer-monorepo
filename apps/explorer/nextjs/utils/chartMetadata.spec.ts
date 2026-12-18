@@ -20,6 +20,10 @@ test.each([ [ 'coinPrice', 'PAX price' ], [ 'newTxns', 'Daily transactions' ], [
       resolvedUrl: '/stats/' + id,
     };
     const result = await getServerSideProps(ctx);
+    if (!title) {
+      expect(result).toEqual({ notFound: true });
+      return;
+    }
     if (!('props' in result)) {
       throw new Error('Missing chart props');
     }
