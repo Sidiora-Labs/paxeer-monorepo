@@ -148,7 +148,7 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 
 func (s bookState) fresh(cfg PilotConfig) bool {
 	now := uint64(time.Now().UnixMilli())
-	return s.Feed.Fresh && s.Mark.Sign() > 0 && s.Feed.IndexPrice.Sign() > 0 && s.Feed.Sources > 0 && s.Feed.TimestampMs <= now && now-s.Feed.TimestampMs <= cfg.PriceSeconds*1000 && uint64(s.Head.Timestamp)+cfg.PriceSeconds >= now/1000
+	return s.Feed.Fresh && s.Mark.Sign() > 0 && s.Feed.IndexPrice.Sign() > 0 && s.Feed.Sources > 0 && s.Feed.TimestampMs <= now && now-s.Feed.TimestampMs <= cfg.PriceSeconds*1000 && uint64(s.Head.Timestamp)*1000+5000 >= now
 }
 
 func dollars(n int64) *big.Int { return new(big.Int).Mul(big.NewInt(n), big.NewInt(c.Scale)) }

@@ -33,8 +33,10 @@ type PilotConfig struct {
 	QuoteSeconds, PriceSeconds, MaxGas, MaxWei        uint64
 }
 
+// BTC publishes every 5s. Measured p99 age 7616ms plus 2s rounded up,
+// capped at two publication intervals. The head limit stays at 5s.
 func PilotDefaults() PilotConfig {
-	return PilotConfig{CapitalUSD: 20000, LevelUSD: 1000, MaxPositionUSD: 3000, GasTokenUSD: 1, Levels: 3, FirstBP: 30, StepBP: 15, MaxTransactions: 2, DailyPPM: 10000, TotalPPM: 20000, QuoteSeconds: 20, PriceSeconds: 5, MaxGas: 600000, MaxWei: 1000000000000}
+	return PilotConfig{CapitalUSD: 20000, LevelUSD: 1000, MaxPositionUSD: 3000, GasTokenUSD: 1, Levels: 3, FirstBP: 30, StepBP: 15, MaxTransactions: 2, DailyPPM: 10000, TotalPPM: 20000, QuoteSeconds: 20, PriceSeconds: 10, MaxGas: 600000, MaxWei: 1000000000000}
 }
 
 func (cfg PilotConfig) validate() error {

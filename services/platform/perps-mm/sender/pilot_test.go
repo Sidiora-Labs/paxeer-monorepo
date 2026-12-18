@@ -133,7 +133,7 @@ func TestFundedDryPortfolio(t *testing.T) {
 		}
 	}
 	d.Levels = nil
-	d.AtMS += 5000
+	d.AtMS += int64(cfg.PriceSeconds) * 1000
 	d.decide(cfg)
 	for _, row := range d.Levels {
 		if row.Refusal == "" {
@@ -141,7 +141,7 @@ func TestFundedDryPortfolio(t *testing.T) {
 		}
 	}
 	d.Levels = nil
-	d.AtMS -= 5000
+	d.AtMS -= int64(cfg.PriceSeconds) * 1000
 	cfg.CapitalUSD = 1000
 	d.decide(cfg)
 	for _, row := range d.Levels {
