@@ -131,6 +131,22 @@ it('opens one frame before identity and hands each document to the saved interva
   expect(canvas.opening).toBeUndefined();
 });
 
+it('fills the inline seed from matching hydration props only once', async () => {
+  const { opening } = boot();
+  const url = new URL('/candles', 'https://localhost');
+  const signal = new AbortController().signal;
+  const seed: ChartSeed = { interval: '5', pool, now: 1, documents: [[url.pathname, { pool }]] };
+  opening.receive({ ...seed, documents: [] });
+  opening.receive({ ...seed, pool: 'other' });
+  opening.receive({ ...seed, now: 2 });
+  expect(opening.take(url, signal)).toBeUndefined();
+  opening.receive(seed);
+  expect(await (await opening.take(url, signal))?.json()).toEqual({ pool });
+  opening.receive(seed);
+  expect(opening.take(url, signal)).toBeUndefined();
+  opening.cancel();
+});
+
 it('answers the first bars even if panels never settle and the market never attaches', async () => {
   const { canvas, widget, ready, opening } = boot();
   const datafeed = widget.mock.calls[0][0].datafeed;

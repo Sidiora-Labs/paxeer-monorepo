@@ -610,7 +610,9 @@ export function ChartDocuments({ seed }: { seed: ChartSeed }) {
     if (!node.opening && !node.childElementCount) startChart(chartOptions, prepareChartFrames, node);
     node.opening?.receive(seed);
   }, [host, seed]);
-  const json = JSON.stringify(seed).replaceAll('<', '\\u003c');
+  // The raw replay pages already travel in the component props. Only the
+  // opening bars and symbol are needed before React attaches the live feed.
+  const json = JSON.stringify({ ...seed, documents: [] }).replaceAll('<', '\\u003c');
   return <script suppressHydrationWarning dangerouslySetInnerHTML={{
     __html: `document.querySelector('[data-chart-canvas]')?.opening?.receive(${json})`,
   }} />;

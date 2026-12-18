@@ -98,7 +98,17 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   const opening: ChartOpening = {
     interval,
     receive(seed) {
-      if (cancelled || feed || opening.seed) return;
+      if (cancelled || feed) return;
+      const initial = opening.seed;
+      if (initial) {
+        // Hydration supplies the documents omitted from the inline preview.
+        // Never replenish a consumed page or mix two different snapshots.
+        if (initial.documents.length || initial.pool !== seed.pool ||
+            initial.now !== seed.now || initial.interval !== seed.interval) return;
+        opening.seed = seed;
+        for (const [path, body] of seed.documents) documents.set(path, body);
+        return;
+      }
       opening.seed = seed;
       previewPrice(seed);
       if (deferFrame && entryReady) afterPaint();
@@ -273,7 +283,12 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
     }
   }
   function afterPaint() {
-    requestAnimationFrame(() => requestAnimationFrame(mount));
+    // A cached bundle can monopolize the main thread during the streamed
+    // header reveal. Let hydration adopt first if the document is busy.
+    const schedule = () => requestAnimationFrame(() => requestAnimationFrame(mount));
+    if (document.readyState === 'loading')
+      document.addEventListener('DOMContentLoaded', schedule, { once: true });
+    else schedule();
   }
   function loaded() {
     entryReady = true;

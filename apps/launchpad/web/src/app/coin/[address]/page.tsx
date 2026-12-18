@@ -3,6 +3,7 @@ import { cache, Suspense } from 'react';
 import { ChartDocuments } from '@/widgets/trading/tv-chart';
 import { chartStream, readChartSeed } from './chart-seed';
 import Loading from './loading';
+import { FirstMarketPaint } from '@/widgets/trading/token-market-layout';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { shouldServeStreamingMetadata } from 'next/dist/server/lib/streaming-metadata';
@@ -145,9 +146,11 @@ async function Market({ poolAddress, searchParams }: { poolAddress: string; sear
   const referrer = await referringUrl(poolAddress, searchParams);
   const read = await readPoolSnapshot(poolAddress, referrer);
   const stats = read.data?.quality === 'stale' ? null : read.data?.stats;
+  const fallback = <Loading stats={stats} />;
+  const panels = <Panels poolAddress={poolAddress} referrer={referrer} read={read} />;
   return (
-    <Suspense fallback={<Loading stats={stats} />}>
-      <Panels poolAddress={poolAddress} referrer={referrer} read={read} />
+    <Suspense fallback={fallback}>
+      {stats ? <FirstMarketPaint fallback={fallback}>{panels}</FirstMarketPaint> : panels}
     </Suspense>
   );
 }
