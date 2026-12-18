@@ -324,7 +324,7 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 		return empty, err
 	}
 	switch action {
-	case "serve", "enroll", "quote", "resume", "pull", "reset":
+	case "setup", "serve", "enroll", "quote", "resume", "pull", "reset":
 	default:
 		return empty, ErrInvalid
 	}
@@ -370,6 +370,15 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 	}
 	p := pilot{cfg: cfg, dir: dir, rpc: rpc, key: key, owner: owner, afterSend: afterSend}
 	raw, err := os.ReadFile(filepath.Join(cfg.Directory, "journal.json"))
+	if action == "setup" {
+		if os.Getenv("OWNER_APPROVED") != "BTC_PILOT_20000" || cfg.CapitalUSD != 20000 {
+			return empty, ErrApproval
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return empty, errors.New("setup requires unused journal directory")
+		}
+		return empty, p.setup(ctx)
+	}
 	if (action == "enroll" || action == "serve") && errors.Is(err, os.ErrNotExist) {
 		p.state = pilotJournal{Owner: owner, Next: cfg.EnrollNonce, Owned: map[string]bool{}, GasUSD: new(big.Int), Started: time.Now().Unix()}
 		if err = p.nonce(ctx); err != nil {

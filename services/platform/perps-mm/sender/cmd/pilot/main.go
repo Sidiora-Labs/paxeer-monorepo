@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/sender"
@@ -52,11 +53,18 @@ func run(ctx context.Context) error {
 			return errors.New("invalid capital")
 		}
 		return sender.RunDry(ctx, cfg, n)
-	case "live":
+	case "live", "setup":
 		cfg.Account = os.Getenv("PILOT_ACCOUNT")
 		cfg.KeyFile = os.Getenv("PILOT_KEY_FILE")
 		if markets != "BTC" || setting("CAPITAL_USDL", "20000") != "20000" || os.Getenv("OWNER_APPROVED") != "BTC_PILOT_20000" || cfg.KeyFile == "" || !common.IsHexAddress(cfg.Account) || common.HexToAddress(cfg.Account) == (common.Address{}) || common.HexToAddress(cfg.Account) == common.HexToAddress("0x42d59d050510fb089a3e91b9fe47f369694113b3") {
 			return errors.New("live needs dedicated BTC account, key and approval")
+		}
+		if os.Getenv("MM_RPC") == "" {
+			return errors.New("explicit signing RPC required")
+		}
+		if os.Getenv("MODE") == "setup" {
+			_, err = sender.RunPilot(ctx, cfg, "setup")
+			return err
 		}
 		cfg.EnrollNonce, err = strconv.ParseUint(os.Getenv("ENROLL_NONCE"), 10, 64)
 		if err != nil {
@@ -72,11 +80,16 @@ func run(ctx context.Context) error {
 		return errors.New("invalid mode")
 	}
 }
-func main() {
+func execute() int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	if path := os.Getenv("PILOT_KEY_FILE"); strings.HasPrefix(path, "/dev/shm/pilot.") && !strings.Contains(path[len("/dev/shm/"):], "/") {
+		defer os.Remove(path)
+	}
 	if err := run(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "pilot stopped", err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
+func main() { os.Exit(execute()) }
