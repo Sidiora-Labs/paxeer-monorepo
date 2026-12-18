@@ -1460,12 +1460,13 @@ CROSS JOIN LATERAL (
 WHERE m.market_id = $1::numeric`, []any{int64(args.MarketID)}, marketStatsDest)
 }
 
-const globalStatsSQL = `SELECT (SELECT count(*) FROM perps.markets), (SELECT count(*) FROM perps.positions_current),
-    (SELECT count(*) FROM perps.positions_current WHERE status = 'open'),
+const globalStatsSQL = `SELECT (SELECT count(*) FROM perps.markets), count(*),
+    count(*) FILTER (WHERE status = 'open'),
     (SELECT COALESCE(sum(trades_count), 0) FROM perps.market_stats_rolling),
     (SELECT count(*) FROM perps.liquidations), (SELECT COALESCE(sum(size_usd), 0)::text FROM perps.fills),
-    (SELECT count(DISTINCT account) FROM perps.positions_current),
-    COALESCE((SELECT height FROM perps.cursors WHERE name = $1), 0)`
+    count(DISTINCT account),
+    COALESCE((SELECT height FROM perps.cursors WHERE name = $1), 0)
+FROM perps.positions_current`
 
 func (r *Resolver) GlobalStats(ctx context.Context) (*GlobalStats, error) {
 	return first(ctx, r.DB, "globalStats", globalStatsSQL, []any{headCursor},
