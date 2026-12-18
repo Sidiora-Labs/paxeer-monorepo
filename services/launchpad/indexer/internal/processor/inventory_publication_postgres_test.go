@@ -824,3 +824,31 @@ func evidenceNames(t *testing.T, ctx context.Context, h inventoryHarness, public
 	}
 	return publication.Enrichment.EvidenceDigest == accounting.Digest(accounting.HashTuple("fresh-inventory-evidence-v1", baseline.digest, baseline.att.MovementDigest, fill.digest, string(movementBytes)))
 }
+
+// Recovery must start with the timed-out buy even if the next commit
+// already contains its sale. Re-evaluating the audit trail is idempotent.
+func TestLateBaselineRecoversTimedOutBuyBeforeSellPostgres(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	h := newInventoryHarnessWithWait(t, ctx, 2)
+	h.batch(t, ctx, 33963716, 33963716)
+	h.batch(t, ctx, 33963717, 33963733)
+	h.batch(t, ctx, 33963734, 33963736)
+	decisions := h.inventoryDecisions(t, ctx)
+	if len(decisions) != 1 || !strings.HasSuffix(decisions[0], ":baseline-unissued-timeout") {
+		t.Fatalf("expected one timeout: %v", decisions)
+	}
+	baseline := h.issueBaseline(t, ctx, realMarketTrader, realMarketToken)
+	h.batch(t, ctx, 33963737, 33963740)
+	h.batch(t, ctx, 33963741, 33963749)
+	got := h.consumeAsPnl(t, ctx, baseline)
+	if len(got) != 2 || got[0].Positions[0].Sequence != "1" || got[1].Positions[0].Sequence != "2" || got[1].Positions[0].PreviousEffectIdentity != got[0].Positions[0].EffectIdentity {
+		t.Fatalf("broken recovered chain: %+v", got)
+	}
+	if market := h.frames(t, ctx, accounting.MarketSubject); len(market) != 2 {
+		t.Fatalf("market replayed: %d", len(market))
+	}
+	if after := h.inventoryDecisions(t, ctx); len(after) != 1 || after[0] != decisions[0] {
+		t.Fatalf("audit trail changed: %v", after)
+	}
+}

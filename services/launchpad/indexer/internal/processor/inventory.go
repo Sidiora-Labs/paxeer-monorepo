@@ -64,7 +64,7 @@ const inventoryWindowCap = 4096
 // it is taken inside that commit's fenced transaction, so single-writer and
 // fencing semantics are those of the canonical commit itself. While the
 // indexer catches up, W blocks pass faster than pnl may issue baselines; such
-// pairs stay market-only.
+// pairs stay market-only until a matching baseline allows gap-free replay.
 type inventoryPlan struct {
 	fill       accounting.FillV1
 	enrichment accounting.EnrichmentV1
@@ -87,7 +87,7 @@ func planInventory(ctx context.Context, c store.CanonicalTx, b store.CanonicalBa
 	if low < 0 {
 		low = 0
 	}
-	candidates, err := inventoryCandidates(ctx, c, b.StreamID, low, to)
+	candidates, err := inventoryCandidates(ctx, c, b, generation, low, to)
 	if err != nil {
 		return nil, err
 	}
@@ -155,16 +155,38 @@ func planInventory(ctx context.Context, c store.CanonicalTx, b store.CanonicalBa
 	return plans, nil
 }
 
-// inventoryCandidates lists, in source order, the accounting fills at heights
-// [low, to] that have neither an accounting.inventory.v1 publication nor an
-// inventory degradation decision.
-func inventoryCandidates(ctx context.Context, c store.CanonicalTx, stream string, low, to int64) ([]inventoryCandidate, error) {
-	rows, err := c.Tx.Query(ctx, `SELECT f.payload,r.transaction_hash,r.log_index,r.height,r.transaction_index,r.block_hash,r.emitter,r.topics,r.data
-FROM indexer.indexer_raw_logs r JOIN indexer.indexer_accounting_fills f ON f.chain_id=r.chain_id AND f.transaction_hash=r.transaction_hash AND f.log_index=r.log_index
-WHERE r.chain_id=125 AND r.height BETWEEN $1 AND $2
+// Allow a small independent recovery budget per commit. A late baseline
+// reopens only missing inventory facets, never permanent economic refusals.
+// Merge before planning so a new fill cannot jump its recovered prefix.
+const inventoryRecoveryCap = 8
+
+func inventoryCandidates(ctx context.Context, c store.CanonicalTx, b store.CanonicalBatch, generation string, low, to int64) ([]inventoryCandidate, error) {
+	rows, err := c.Tx.Query(ctx, `WITH current_fills AS (
+ SELECT r.transaction_hash,r.log_index
+ FROM indexer.indexer_raw_logs r JOIN indexer.indexer_accounting_fills f USING(chain_id,transaction_hash,log_index)
+ WHERE r.chain_id=125 AND r.height BETWEEN $1 AND $2
  AND NOT EXISTS(SELECT 1 FROM indexer.indexer_ingest_outbox o WHERE o.chain_id=125 AND o.transaction_hash=r.transaction_hash AND o.log_index=r.log_index AND o.event_kind=$3)
  AND NOT EXISTS(SELECT 1 FROM indexer.indexer_capability_degradation d WHERE d.chain_id=125 AND d.stream_id=$4 AND d.transaction_hash=r.transaction_hash AND d.log_index=r.log_index AND starts_with(d.requirement,$3||':'))
-ORDER BY r.height,r.transaction_index,r.log_index LIMIT $5`, low, to, accounting.InventorySubject, stream, inventoryWindowCap)
+ ORDER BY r.height,r.transaction_index,r.log_index LIMIT $5
+), recovery AS (
+ SELECT DISTINCT r.transaction_hash,r.log_index,d.raw_digest,r.height,r.transaction_index
+ FROM indexer.indexer_capability_degradation d
+ JOIN indexer.indexer_raw_logs r USING(chain_id,transaction_hash,log_index)
+ JOIN indexer.indexer_accounting_fills f USING(chain_id,transaction_hash,log_index)
+ WHERE d.chain_id=125 AND d.stream_id=$4 AND r.height<=$2
+ AND d.requirement IN ($3||':baseline-unissued-timeout',$3||':earlier-fill-market-only',$3||':movement-range-incomplete-timeout')
+ AND NOT EXISTS(SELECT 1 FROM indexer.indexer_ingest_outbox o WHERE o.chain_id=125 AND o.transaction_hash=r.transaction_hash AND o.log_index=r.log_index AND o.event_kind=$3)
+ AND EXISTS(SELECT 1 FROM pnl.inventory_l16_baselines_v1 b WHERE b.projection_generation=$6 AND b.source_stream=$4 AND b.source_owner=$7 AND b.source_epoch=$8 AND b.wallet=f.payload->'attribution'->>'payer' AND b.token=f.payload->'token'->>'address')
+ AND NOT EXISTS(SELECT 1 FROM indexer.indexer_capability_degradation x
+  WHERE x.chain_id=d.chain_id AND x.stream_id=d.stream_id AND x.transaction_hash=d.transaction_hash AND x.log_index=d.log_index
+  AND starts_with(x.requirement,$3||':') AND x.requirement NOT IN ($3||':baseline-unissued-timeout',$3||':earlier-fill-market-only',$3||':movement-range-incomplete-timeout'))
+ ORDER BY r.height,r.transaction_index,r.log_index LIMIT $9
+)
+SELECT f.payload,r.transaction_hash,r.log_index,r.height,r.transaction_index,r.block_hash,r.emitter,r.topics,r.data,c.raw_digest
+FROM (SELECT transaction_hash,log_index,NULL::text AS raw_digest FROM current_fills UNION ALL SELECT transaction_hash,log_index,raw_digest FROM recovery) c
+JOIN indexer.indexer_raw_logs r ON r.chain_id=125 AND r.transaction_hash=c.transaction_hash AND r.log_index=c.log_index
+JOIN indexer.indexer_accounting_fills f ON f.chain_id=r.chain_id AND f.transaction_hash=r.transaction_hash AND f.log_index=r.log_index
+ORDER BY r.height,r.transaction_index,r.log_index`, low, to, accounting.InventorySubject, b.StreamID, inventoryWindowCap, generation, b.Owner, b.Fence, inventoryRecoveryCap)
 	if err != nil {
 		return nil, err
 	}
@@ -173,8 +195,9 @@ ORDER BY r.height,r.transaction_index,r.log_index LIMIT $5`, low, to, accounting
 	for rows.Next() {
 		var payload, topics []byte
 		var candidate inventoryCandidate
+		var digest *string
 		var logIndex, txIndex int64
-		if err = rows.Scan(&payload, &candidate.raw.TransactionHash, &logIndex, &candidate.raw.Height, &txIndex, &candidate.raw.BlockHash, &candidate.raw.Emitter, &topics, &candidate.raw.Data); err != nil {
+		if err = rows.Scan(&payload, &candidate.raw.TransactionHash, &logIndex, &candidate.raw.Height, &txIndex, &candidate.raw.BlockHash, &candidate.raw.Emitter, &topics, &candidate.raw.Data, &digest); err != nil {
 			return nil, err
 		}
 		if logIndex < 0 || logIndex > 1<<32-1 || txIndex < 0 || txIndex > 1<<32-1 {
@@ -197,6 +220,12 @@ ORDER BY r.height,r.transaction_index,r.log_index LIMIT $5`, low, to, accounting
 		}
 		if candidate.fill.Position.TransactionHash != candidate.raw.TransactionHash || candidate.fill.Position.LogIndex != strconv.FormatInt(logIndex, 10) || candidate.fill.Position.Height != strconv.FormatInt(candidate.raw.Height, 10) || candidate.fill.Position.BlockHash != candidate.raw.BlockHash {
 			return nil, store.ErrIntegrity
+		}
+		if digest != nil {
+			actual, err := store.RawDigest(candidate.raw)
+			if err != nil || actual != *digest {
+				return nil, store.ErrIntegrity
+			}
 		}
 		out = append(out, candidate)
 	}

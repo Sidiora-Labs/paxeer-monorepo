@@ -349,9 +349,13 @@ func walletActivity(ctx context.Context, tx pgx.Tx, wallet string, seeds map[str
 
 // A router multicall can buy immediately after the factory seeds the pool.
 // Only remove an exact, independently settled buy from the creation proof.
-// The original movement is still folded, including its cost and gas. Capture
-// deliberately retains its stricter zero-activity bootstrap requirement.
+// The original movement is still folded, including its cost and gas.
 func verifyReplayCreation(ctx context.Context, tx pgx.Tx, facts creationFacts, token, factory string, settlements map[string]receiptSettlement) error {
+	_, err := verifiedCreationSupply(ctx, tx, facts, token, factory, settlements)
+	return err
+}
+
+func verifiedCreationSupply(ctx context.Context, tx pgx.Tx, facts creationFacts, token, factory string, settlements map[string]receiptSettlement) (*big.Int, error) {
 	block := make([]movement, 0, 2)
 	var seed movement
 	count := 0
@@ -370,7 +374,7 @@ func verifyReplayCreation(ctx context.Context, tx pgx.Tx, facts creationFacts, t
 			continue
 		}
 		if m.TransactionIndex != seed.TransactionIndex || m.LogIndex <= seed.LogIndex || m.From != facts.pool || m.To == zeroAddress {
-			return unavailable("creation_extra_transfer", token, facts.creationTx)
+			return nil, unavailable("creation_extra_transfer", token, facts.creationTx)
 		}
 		key := m.TransactionHash + ":" + strconv.FormatUint(uint64(m.LogIndex), 10)
 		settled, ok := settlements[key]
@@ -379,7 +383,7 @@ func verifyReplayCreation(ctx context.Context, tx pgx.Tx, facts creationFacts, t
 			// history. Verify against the digest-bound indexed transaction instead.
 			logs, fills, err := indexedTransaction(ctx, tx, m)
 			if err != nil {
-				return diagnostic(err, "creation_transaction", token, facts.creationTx)
+				return nil, diagnostic(err, "creation_transaction", token, facts.creationTx)
 			}
 			for _, f := range fills {
 				if f.Token.Address != token || f.PoolAddress != facts.pool || f.Side != sideBuy {
@@ -387,7 +391,7 @@ func verifyReplayCreation(ctx context.Context, tx pgx.Tx, facts creationFacts, t
 				}
 				candidate, err := settlementFromLogs(f, fills, logs, "", false)
 				if err != nil {
-					return diagnostic(err, "creation_settlement", token, facts.creationTx)
+					return nil, diagnostic(err, "creation_settlement", token, facts.creationTx)
 				}
 				if candidate.tokenMovement == m {
 					settled = candidate
@@ -396,8 +400,8 @@ func verifyReplayCreation(ctx context.Context, tx pgx.Tx, facts creationFacts, t
 			}
 		}
 		if settled.fill.Token.Address != token || settled.fill.PoolAddress != facts.pool || settled.fill.Side != sideBuy || settled.tokenMovement != m {
-			return unavailable("creation_buy_unmatched", token, facts.creationTx)
+			return nil, unavailable("creation_buy_unmatched", token, facts.creationTx)
 		}
 	}
-	return rebuildCreationPath(block, facts.height, facts.blockHash, facts.creationTx, factory, facts.pool)
+	return factoryCreationSupply(block, facts.creationTx, factory, facts.pool)
 }
