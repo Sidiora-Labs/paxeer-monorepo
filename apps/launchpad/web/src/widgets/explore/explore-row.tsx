@@ -163,7 +163,12 @@ export function ExploreRow({ row, columns, density, starred, onToggleStar, perio
     coin: <CoinCell row={row} />,
     graph: sparkline.status === 'pending'
       ? <GraphCell closes={[]} change={row.changes['24h']} loading />
-      : <span className="inline-flex items-center"><GraphCell closes={sparkline.data?.closes ?? []} startPrice={sparkline.data?.startPrice} change={row.changes['24h']} /><MarketReadNotice title="Price chart" failed={sparkline.isError} retained={sparkline.data !== undefined} error={sparkline.error} onRetry={() => { void sparkline.refetch(); }} /></span>,
+      : <div className="flex flex-col items-start whitespace-normal">
+          {(!sparkline.isError || sparkline.data !== undefined) && (
+            <GraphCell closes={sparkline.data?.closes ?? []} startPrice={sparkline.data?.startPrice} change={row.changes['24h']} />
+          )}
+          <MarketReadNotice title="Price chart" failed={sparkline.isError} retained={sparkline.data !== undefined} error={sparkline.error} onRetry={() => { void sparkline.refetch(); }} />
+        </div>,
     mcap: row.mcap === null
       ? <StatDash reason={row.mcapReason ?? 'No market cap yet'} subject="Market cap" />
       : <span data-numeric title={row.circulatingMcapRaw ? `Circulating market cap ${formatCompactUsd(row.circulatingMcapRaw, { raw: true, compact: true })}` : undefined} className="text-base font-semibold tabular-nums text-text">{formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}</span>,
