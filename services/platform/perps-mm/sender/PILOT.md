@@ -10,7 +10,7 @@ a combined portfolio. CAPITAL_USDL defaults to 20000. The simulated flat
 deposit is independent of the house. dry.jsonl contains raw 18-decimal
 prices and amounts, reasons and intended calls assuming no fills.
 
-MODE=live accepts only BTC and 20000. Supply MM_RPC for a trusted chain
+See RUNBOOK.md for keyless watch and one-time setup. MODE=live accepts only BTC and 20000. Supply MM_RPC for a trusted chain
 125 endpoint, PILOT_ACCOUNT, ENROLL_NONCE, GAS_TOKEN_USD (conservative
 whole-dollar upper bound) and the PILOT_KEY secret. Set OWNER_APPROVED
 to BTC_PILOT_20000 only after explicit owner approval. The launcher
@@ -21,12 +21,12 @@ journal ownership. Enrollment cannot deposit or withdraw.
 Each new snapshot checks feed validity and account risk. The single
 venue index at par is the pilot reference. This profile cannot certify
 independent prices, depth, historical costs or exits. Orders are 1x
-post-only, with a 20 second deadline and a 5 second data limit. The
+post-only, with a 60 second deadline, 10 second price limit and 5 second head limit. The
 three levels use 30, 45 and 60 bp. Each has a 1000 USDL ceiling and
-an equal share of the 3000 USDL shocked position allowance. Refresh
-drains first. Treat a partial ladder as degraded service.
+an inventory-adjusted share of the 3000 USDL shocked position allowance.
+Refresh drains first at 50 seconds. Treat a partial ladder as degraded service.
 
-A stop file in the journal directory, TERM, INT, stale state, inventory
+A stop file in the journal directory, TERM, INT, stale state, excess exposure
 or loss trips revoke additions. The service drains and halts. Inspect
 journal.json for outstanding hashes, StopID and residuals. Keep the
 same directory and key. Remove stop only after resolving the incident.
@@ -70,7 +70,7 @@ check prices.log for admission failure and restart feed.sh after commitment.
 Keep the validator and feed running through the test. Use a new fixture for
 another run. Never export or print the contents of localnode.env.
 
-TestPilotChain runs the same round implementation as cmd/pilot. Only the test
+TestPilotChain exercises the bounded round driver separately from live service. Only the test
 binary signs the taker's IOC and injects SIGKILL. Set MM_FAST=1 to omit the earlier crash drill. The test uses longer
 deadlines (900 seconds), 15 second feed age, 72 sends, $200 per level,
 $5,000 position ceiling and $1/$3 stops on $10,000. These settings exercise

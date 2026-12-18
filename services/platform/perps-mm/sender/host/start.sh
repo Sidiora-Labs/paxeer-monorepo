@@ -5,8 +5,8 @@ cd "$(dirname "$0")"
 export LD_LIBRARY_PATH="$PWD/lib"
 unset PILOT_KEY_FILE
 case "${MODE:-dry}" in
-  dry)
-    [ -z "${PILOT_KEY:-}" ] || { echo "dry forbids a key" >&2; exit 1; }
+  dry|watch)
+    [ -z "${PILOT_KEY:-}" ] || { echo "$MODE forbids a key" >&2; exit 1; }
     ;;
   live|setup)
     [ "${OWNER_APPROVED:-}" = BTC_PILOT_20000 ] && [ -n "${PILOT_ACCOUNT:-}" ] && [ -n "${PILOT_KEY:-}" ] ||

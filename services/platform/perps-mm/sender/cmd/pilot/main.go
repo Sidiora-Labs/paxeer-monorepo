@@ -38,6 +38,12 @@ func run(ctx context.Context) error {
 	}
 	markets := setting("MARKETS", "BTC")
 	switch setting("MODE", "dry") {
+	case "watch":
+		cfg.Account = os.Getenv("PILOT_ACCOUNT")
+		if markets != "BTC" || os.Getenv("PILOT_KEY_FILE") != "" || setting("CAPITAL_USDL", "20000") != "20000" {
+			return errors.New("watch needs BTC, 20000 and no key")
+		}
+		return sender.RunWatch(ctx, cfg)
 	case "dry":
 		if os.Getenv("PILOT_KEY_FILE") != "" {
 			return errors.New("dry forbids keys")
