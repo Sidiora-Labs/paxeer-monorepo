@@ -471,12 +471,29 @@ func (s *Store) CheckAttemptBudgetBatch(ctx context.Context, leases []Lease, max
 		return nil, nil, errors.New("delivery: invalid retry bound")
 	}
 	ids, owners, fences := leaseKeys(leases)
-	// overBudget reads the row before the update, as every SET expression does.
-	const overBudget = "(o.state='pending' AND o.attempts>$4::integer)"
+	// Keep the fence and row lock for every valid lease. Only exhaustion
+	// changes durable state. EXISTS also keeps duplicate lease keys from
+	// returning a row twice, as in UPDATE ... FROM.
+	query := `WITH valid AS MATERIALIZED (
+ SELECT o.event_id,o.perps_seq,o.failure_class,
+        (o.state='pending' AND o.attempts>$4::integer) AS exhausted
+ FROM ` + s.table("delivery_outbox") + ` o
+ WHERE o.event_id=ANY($1::text[]) AND o.lease_until>clock_timestamp() AND ` + openRow + `
+ AND EXISTS (SELECT 1 FROM unnest($1::text[],$2::text[],$3::bigint[]) AS l(event_id,owner,fence)
+             WHERE o.event_id=l.event_id AND o.lease_owner=l.owner AND o.fence=l.fence)
+ FOR UPDATE OF o),
+ changed AS (
+ UPDATE ` + s.table("delivery_outbox") + ` o
+ SET state='quarantined',failure_class='exhausted',available_at=clock_timestamp(),
+     lease_owner=NULL,lease_until=NULL
+ WHERE o.event_id=ANY(ARRAY(SELECT event_id FROM valid WHERE exhausted))
+ RETURNING perps_seq,event_id,failure_class)
+ SELECT perps_seq,event_id,COALESCE(failure_class,''),false FROM valid WHERE NOT exhausted
+ UNION ALL SELECT perps_seq,event_id,failure_class,true FROM changed`
 	exhausted := make(map[string]bool, len(leases))
 	var quarantined []Quarantine
 	err := s.mutate(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "UPDATE "+s.table("delivery_outbox")+" o SET state=CASE WHEN "+overBudget+" THEN 'quarantined' ELSE o.state END,failure_class=CASE WHEN "+overBudget+" THEN 'exhausted' ELSE o.failure_class END,available_at=CASE WHEN "+overBudget+" THEN clock_timestamp() ELSE o.available_at END,lease_owner=CASE WHEN "+overBudget+" THEN NULL ELSE o.lease_owner END,lease_until=CASE WHEN "+overBudget+" THEN NULL ELSE o.lease_until END FROM unnest($1::text[],$2::text[],$3::bigint[]) AS l(event_id,owner,fence), "+s.table("delivery_outbox")+" p WHERE p.event_id=l.event_id AND o.event_id=l.event_id AND o.lease_owner=l.owner AND o.fence=l.fence AND o.lease_until>clock_timestamp() AND "+openRow+quarantineReturning, ids, owners, fences, maxAttempts)
+		rows, err := tx.QueryContext(ctx, query, ids, owners, fences, maxAttempts)
 		if err != nil {
 			return err
 		}
