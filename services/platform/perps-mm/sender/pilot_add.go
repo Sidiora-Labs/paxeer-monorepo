@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"strings"
+	"time"
 
 	c "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/risk"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -112,19 +115,15 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 			}
 			e.Digest = hash(data)
 			dst := common.HexToAddress(c.Perps)
-			gas, err := p.rpc.EstimateGasAtBlock(ctx, ethereum.CallMsg{From: p.owner, To: &dst, GasPrice: fee, Data: data}, new(big.Int).SetUint64(uint64(s.Head.Number)))
+			_, err = p.rpc.CallContract(ctx, ethereum.CallMsg{Gas: p.cfg.MaxGas, From: p.owner, To: &dst, GasPrice: fee, Data: data}, new(big.Int).SetUint64(uint64(s.Head.Number)))
 			if err != nil {
 				if postOnlyCross(err) {
+					e.Request.Gas = 0
 					fmt.Printf("skip post-only cross level=%d buy=%t\n", e.Request.Level, e.Request.Buy)
 					return nil
 				}
-				return fmt.Errorf("estimate placement: %w", err)
+				return fmt.Errorf("simulate placement: %w", err)
 			}
-			if gas < 21000 || gas > p.cfg.MaxGas || gas+gas/5 > p.cfg.MaxGas {
-				return ErrBudget
-			}
-			a.Estimate = gas
-			e.Request.Gas = gas + gas/5
 			return nil
 		})
 	}
@@ -133,26 +132,37 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 	}
 	// Assign nonces only to successful probes. Journal the issued prefix so
 	// interruption never requires broadcasting an unsent addition to recover.
+	var signed []*types.Transaction
+	var window []pilotAttempt
 	start := len(p.state.Attempts)
 	for _, a := range candidates {
-		if a.Estimate == 0 {
+		if a.Intent.Request.Gas == 0 {
 			continue
 		}
 		if ctx.Err() != nil || p.stopped() || !s.fresh(p.cfg) {
-			return ErrApproval
+			return fmt.Errorf("placement revoked head_age_ms=%d price_age_ms=%d: %w", time.Now().UnixMilli()-int64(s.Head.Timestamp)*1000, time.Now().UnixMilli()-int64(s.Feed.TimestampMs), ErrApproval)
 		}
-		a.Intent.Nonce = p.state.Next + uint64(len(p.state.Attempts)-start)
+		a.Intent.Nonce = p.state.Next + uint64(len(signed))
 		tx, err := p.signAt(a.Intent, a.Intent.Nonce)
 		if err != nil {
 			return err
 		}
 		a.Hash = tx.Hash()
+		signed = append(signed, tx)
+		window = append(window, a)
+	}
+	for i, a := range window {
+		if ctx.Err() != nil || p.stopped() || time.Now().UnixMilli() > int64(s.Feed.TimestampMs+p.cfg.PriceSeconds*1000) {
+			return ErrApproval
+		}
+		tx := signed[i]
 		p.state.Owned[a.Intent.Client.String()] = true
 		p.state.Attempts = append(p.state.Attempts, a)
 		if err = p.save(); err != nil {
 			return err
 		}
-		if err = p.rpc.SendTransaction(ctx, tx); err != nil {
+		// A held submission still commits once the sequencer processes its predecessor.
+		if err = p.rpc.SendTransaction(ctx, tx); err != nil && !strings.Contains(err.Error(), "held at submitted awaiting nonce") {
 			return fmt.Errorf("ambiguous placement %s: %w", a.Hash, err)
 		}
 	}
