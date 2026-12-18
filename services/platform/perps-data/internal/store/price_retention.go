@@ -24,11 +24,15 @@ const retainPricesSQL = `WITH lease AS MATERIALIZED (
         AND (block_time, row_id) > ($2, $3)
         AND EXISTS (SELECT 1 FROM lease)
     ORDER BY block_time, row_id LIMIT 1000
+), latest AS MATERIALIZED (
+    SELECT m.market_id, (
+        SELECT n.row_id FROM perps.index_prices n WHERE n.market_id = m.market_id
+        ORDER BY n.block DESC, n.tx_index DESC, n.log_index DESC, n.sub DESC LIMIT 1
+    ) AS row_id
+    FROM (SELECT DISTINCT market_id FROM picked) m
 ), doomed AS MATERIALIZED (
-    SELECT p.row_id FROM picked p
-    WHERE p.row_id <> (SELECT n.row_id FROM perps.index_prices n
-        WHERE n.market_id = p.market_id
-        ORDER BY n.block DESC, n.tx_index DESC, n.log_index DESC, n.sub DESC LIMIT 1)
+    SELECT p.row_id FROM picked p JOIN latest l USING (market_id)
+    WHERE p.row_id <> l.row_id
     AND (p.kind = 'skipped' OR p.row_id <> (
         SELECT n.row_id FROM perps.index_prices n
         WHERE n.market_id = p.market_id AND n.kind = 'aggregate' AND n.block_time < $1
