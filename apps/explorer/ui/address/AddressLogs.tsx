@@ -54,7 +54,7 @@ const AddressLogs = ({ shouldRender = true, isQueryEnabled = true }: Props) => {
 
   return (
     <AddressListCard
-      name="logs"
+      name={ data?.items.length === 1 && !isError ? 'log' : 'logs' }
       count={ data?.items.length }
       pagination={ pagination }
       isError={ isError }
