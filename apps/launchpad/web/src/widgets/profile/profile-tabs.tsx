@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, type ReactNode } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { DropdownMenu, TabStrip } from '@/ui/primitives';
 
 export type ProfileTabKey = 'open' | 'closed' | 'replies' | 'activity' | 'rewards' | 'referrals' | 'watchlist' | 'accounting' | 'settings';
@@ -53,15 +53,15 @@ export interface ProfileTabsProps {
 }
 
 export default function ProfileTabs({ isOwner, panels, idPrefix = 'profile-tabs', className }: ProfileTabsProps) {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const active = parseProfileTab(searchParams.get(TAB_PARAM), isOwner);
   const search = searchParams.toString();
 
   const select = useCallback((tab: ProfileTabKey) => {
-    router.replace(profileTabHref(pathname, search, tab), { scroll: false });
-  }, [router, pathname, search]);
+    // Next syncs useSearchParams with native history without fetching the profile again.
+    window.history.replaceState(null, '', profileTabHref(pathname, search, tab) + window.location.hash);
+  }, [pathname, search]);
 
   const inMore = (MORE_TABS as readonly string[]).includes(active);
   const panelId = `${idPrefix}-panel-${active}`;

@@ -14,7 +14,7 @@ export default function AboutTab({ poolAddress }: { poolAddress: string }) {
   const data = snapshot.data ?? null;
   const loading = snapshot.isPending;
   return <div className="flex flex-col gap-3">
-    {/* The side card already shows the snapshot description, tags and links. */}
+    {/* The Description card already shows the snapshot copy and links. Keep the metadata fallback. */}
     {snapshot.isError ? <TabUnavailable title="Coin details" error={snapshot.error} onRetry={() => { void snapshot.refetch(); }} /> : <MetadataViewer descriptionShown={!!data?.metadata} tokenAddress={data?.pool.tokenAddress ?? ''} tradePanel={null} />}
     <dl aria-label="Coin details" className="flex flex-col gap-1 rounded-sm bg-surface-2 px-3 py-2 [&>div]:border-0">
       <KeyValueRow label="Coin address" loading={loading} value={data ? <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerTokenUrl(data.pool.tokenAddress)} className="text-text" /> : null} />

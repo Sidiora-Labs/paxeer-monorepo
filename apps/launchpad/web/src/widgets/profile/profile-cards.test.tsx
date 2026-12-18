@@ -107,6 +107,17 @@ describe('money card', () => {
     expect(tokens(fraction.previousElementSibling)).toEqual(expect.arrayContaining(['font-bold']));
   });
 
+  it('switches profile sections through local history', () => {
+    const container = mount(<ProfileTabs isOwner={false} panels={{}} />);
+    const replace = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
+    try {
+      act(() => container.querySelector<HTMLButtonElement>('#profile-tabs-tab-activity')!.click());
+      expect(replace).toHaveBeenCalledWith(null, '', `/profile/${wallet}?tab=activity`);
+    } finally {
+      replace.mockRestore();
+    }
+  });
+
   it('profileTabsSemiboldUnderlineTabs', () => {
     const container = mount(<ProfileTabs isOwner={false} panels={{ open: <p>Nothing open</p> }} />);
     const strip = container.querySelector('[role="tablist"]')!.parentElement!;
