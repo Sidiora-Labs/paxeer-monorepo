@@ -19,9 +19,11 @@ export interface ChartSeed {
 export interface ChartOpening {
   interval: ChartInterval;
   seed?: ChartSeed;
+  tap?: import('./chart-tap').ChartTap & { page: ReturnType<typeof import('./chart-preview').previewTap> };
   ordinary?: () => void;
   historyAnswered?: boolean;
   getBars?: Feed['getBars'];
+  preview: (seed: ChartSeed) => void;
   receive: (seed: ChartSeed) => void;
   take: (url: URL, signal: AbortSignal) => Promise<Response> | undefined;
   attach: (feed: Feed) => void;
@@ -62,9 +64,13 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   // its children while constructing the frame.
   const preview = host.previousElementSibling as HTMLElement | null;
   function previewPrice(seed: ChartSeed) {
+    if (cancelled || (feed && feed.symbol() !== seed.pool) ||
+        (opening.seed && opening.seed.pool !== seed.pool) ||
+        (host.dataset.chartPool && host.dataset.chartPool !== seed.pool)) return;
     const bars = seed.bars;
     if (!preview?.hasAttribute('data-chart-preview') || cap || seed.interval !== interval ||
         !bars?.length || !seed.labels || host.dataset.chartReady === 'true') return;
+    if (!preview.hidden) return;
     const closes = bars.map(bar => bar.close);
     const last = closes[closes.length - 1];
     const low = Math.min(...closes);
@@ -97,8 +103,10 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
     window.matchMedia('(max-width: 767px)').matches;
   const opening: ChartOpening = {
     interval,
+    preview: previewPrice,
     receive(seed) {
-      if (cancelled || feed) return;
+      if (cancelled) return;
+      if (feed) return previewPrice(seed);
       const initial = opening.seed;
       if (initial) {
         // Hydration supplies the documents omitted from the inline preview.

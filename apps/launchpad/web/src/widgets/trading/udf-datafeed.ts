@@ -1,3 +1,4 @@
+import { CANDLE_PAGE_LIMIT } from './chart-tap';
 import type { ChartOpening } from './chart-opening';
 import { chartFormatter, chartQuote } from './chart-quote';
 import { displayCoinText } from '@/utils/coin-text';
@@ -21,7 +22,7 @@ import type {
 const POLL_INTERVAL = 1000;
 export const CHART_WINDOW_CANDLES = 5000;
 // A populated candle takes about 5 KB before compression. Leave room for the envelope and cursor.
-export const CANDLE_PAGE_LIMIT = 18;
+export { CANDLE_PAGE_LIMIT };
 const RETRY_PAGE_LIMIT = Math.max(1, Math.floor(CANDLE_PAGE_LIMIT / 2));
 export const CHART_METADATA_DEADLINE_MS = 15000;
 
@@ -2156,7 +2157,9 @@ export function createReplayUdfDatafeed(
     const opening = openingHistory;
     if (opening && period.firstDataRequest !== false) {
       openingHistory = undefined;
-      if (opening.resolution === resolution && from >= opening.from && to <= opening.to) {
+      // A countBack request already prepends older, disjoint windows below.
+      if (opening.resolution === resolution && (from >= opening.from || period.countBack) &&
+          to > opening.from && to <= opening.to) {
         return opening.promise.then(page => {
           const available = page.items.filter(candle => Date.parse(candle.start) < to * 1000);
           const inside = available.findIndex(candle => Date.parse(candle.start) >= from * 1000);
