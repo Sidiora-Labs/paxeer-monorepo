@@ -105,11 +105,18 @@ const AddressPageContent = () => {
     },
   });
 
-  const countersQuery = useAddressCountersQuery({
+  const addressCounters = useAddressCountersQuery({
     hash,
     isLoading: addressQuery.isPlaceholderData,
     isDegradedData: addressQuery.isDegradedData,
   });
+
+  // The aggregate can omit a contract's creation. The tab returns an exact count only up to 50.
+  const tabTransactions = addressTabsCountersQuery.data?.transactions_count;
+  const countersQuery = !addressTabsCountersQuery.isPlaceholderData && tabTransactions && tabTransactions <= 50 &&
+    addressCounters.isSuccess && addressCounters.data.transactions_count === '0' ?
+    { ...addressCounters, data: { ...addressCounters.data, transactions_count: String(tabTransactions) } } :
+    addressCounters;
 
   const userOpsAccountQuery = useApiQuery('general:user_ops_account', {
     pathParams: { hash },

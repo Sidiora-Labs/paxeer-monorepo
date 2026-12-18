@@ -13,6 +13,7 @@ vi.hoisted(() => {
   window.__envs = {
     ...window.__envs,
     NEXT_PUBLIC_NAVIGATION_LAYOUT: 'horizontal',
+    NEXT_PUBLIC_NETWORK_RPC_URL: 'https://rpc.example.org',
   };
 });
 
@@ -66,6 +67,30 @@ describe('TokenInstanceContent', () => {
 
       return Promise.resolve(json({ items: [], next_page_params: null }));
     });
+  });
+
+  it('reads the owner when an ERC-721 instance is missing from the index', async() => {
+    const calls: Array<string> = [];
+    fetchMock.mockResponse(async(request) => {
+      const { pathname, hostname } = new URL(request.url);
+      if (hostname === 'rpc.example.org') {
+        const { id, method } = JSON.parse(await request.text());
+        calls.push(method);
+        return json({ jsonrpc: '2.0', id, result: '0x' + '1'.padStart(64, '0') });
+      }
+      if (pathname === `/api/v2/tokens/${ HASH }`) {
+        return json(tokenInfoERC721a);
+      }
+      if (pathname.endsWith(`/instances/${ ID }`)) {
+        return { ...json({ message: 'Not found' }), status: 404 };
+      }
+      return json({ items: [], next_page_params: null });
+    });
+
+    const { container } = render(<TokenInstanceContent/>);
+    await waitFor(() => expect(container.textContent).toContain('Owner (on-chain)'));
+    expect(container.querySelector('a[href*="0x0000000000000000000000000000000000000001"]')).not.toBeNull();
+    expect(calls).toEqual([ 'eth_call' ]);
   });
 
   it('heads the page the way the token page does', async() => {

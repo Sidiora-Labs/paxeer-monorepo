@@ -61,6 +61,22 @@ describe('AddressPageContent', () => {
     expect(unexpectedRequests).toEqual([]);
   });
 
+  it('includes the creation transaction in analytics when the aggregate is zero', async() => {
+    routerState.query = { hash: HASH, tab: 'analytics' };
+    const counters = `/api/v2/addresses/${ HASH }/counters`;
+    const tabs = `/api/v2/addresses/${ HASH }/tabs-counters`;
+    const previous = addressDetailFixtures.get(counters);
+    addressDetailFixtures.set(counters, { transactions_count: '0', token_transfers_count: '0', gas_usage_count: '0' });
+    addressDetailFixtures.set(tabs, { ...addressTabCounters, transactions_count: 1 });
+    try {
+      const { container } = await renderLoadedAddress();
+      await waitFor(() => expect(container.querySelector('a[href*="tab=txs"]')?.textContent).toBe('1'));
+    } finally {
+      addressDetailFixtures.set(counters, previous);
+      addressDetailFixtures.set(tabs, addressTabCounters);
+    }
+  });
+
   it('heads the page with the kind and complete address', async() => {
     const { container } = await renderLoadedAddress();
 
