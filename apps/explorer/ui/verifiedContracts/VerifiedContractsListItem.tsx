@@ -64,7 +64,7 @@ const VerifiedContractsListItem = ({ data, isLoading }: Props) => {
       <Flex columnGap={ 3 }>
         <Skeleton loading={ isLoading } fontWeight="medium">Txs count</Skeleton>
         <Skeleton loading={ isLoading } color="text.secondary">
-          <span>{ data.transactions_count ? data.transactions_count.toLocaleString() : '0' }</span>
+          <span>{ data.transactions_count?.toLocaleString() ?? '—' }</span>
         </Skeleton>
       </Flex>
       <Flex columnGap={ 3 }>
