@@ -123,6 +123,7 @@ defmodule BlockScoutWeb.TransactionPriceUpdateStatisticsTest do
   end
 
   defp consolidate_counts do
+    PriceFeed.refresh_update_count_24h()
     Transactions24hCount.consolidate()
     NewPendingTransactionsCount.consolidate()
     TransactionsCount.set_count(Repo.aggregate(Transaction, :count, :hash))

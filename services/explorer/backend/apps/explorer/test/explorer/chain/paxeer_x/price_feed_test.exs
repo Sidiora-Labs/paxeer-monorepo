@@ -5,7 +5,16 @@ defmodule Explorer.Chain.PaxeerX.PriceFeedTest do
 
   alias Explorer.Chain.Block
   alias Explorer.Chain.Cache.Counters.LastFetchedCounter
-  alias Explorer.Chain.PaxeerX.{PriceFeed, PriceFeedScannedBlock, PriceMarket, PriceObservation, PriceUpdate}
+
+  alias Explorer.Chain.PaxeerX.{
+    PriceCounters,
+    PriceFeed,
+    PriceFeedScannedBlock,
+    PriceMarket,
+    PriceObservation,
+    PriceUpdate
+  }
+
   alias Explorer.PagingOptions
   alias Explorer.PaxeerX.CosmosRest
 
@@ -44,6 +53,39 @@ defmodule Explorer.Chain.PaxeerX.PriceFeedTest do
     assert PriceFeed.feeder_count(other) == 0
     assert PriceFeed.feeder_count(feeder) == 51
     assert PriceFeed.feeder_count(feeder, 7) == 7
+    assert PriceCounters.step(30) == :more
+    assert PriceFeed.feeder_count(feeder) == 51
+    assert PriceCounters.step() == :done
+    assert PriceCounters.step() == :done
+    assert PriceFeed.feeder_count(feeder) == 60
+    assert PriceFeed.feeder_count(other) == 0
+
+    assert {1, _} = Repo.update_all(from(b in Block, where: b.hash == ^block.hash), set: [consensus: false])
+    assert PriceFeed.feeder_count(feeder) == 0
+    assert {1, _} = Repo.update_all(from(b in Block, where: b.hash == ^block.hash), set: [consensus: true])
+    assert PriceFeed.feeder_count(feeder) == 60
+    assert {:ok, 1} = PriceFeed.replace_block_updates(block, [%{update | hash: random_hash(), feeder_hash: other}])
+    assert PriceFeed.feeder_count(feeder) == 0
+    assert PriceFeed.feeder_count(other) == 1
+    Repo.delete!(block)
+    assert PriceFeed.feeder_count(other) == 0
+  end
+
+  test "resuming across a replacement and a reorg counts each submission once", %{update: update} do
+    feeder = build(:address).hash
+    other = build(:address).hash
+    first = insert(:block, number: 801)
+    second = insert(:block, number: 802)
+    submission = %{update | feeder_hash: feeder}
+    assert {:ok, 1} = PriceFeed.replace_block_updates(first, [submission])
+    assert {:ok, 1} = PriceFeed.replace_block_updates(second, [%{submission | hash: random_hash()}])
+    assert PriceCounters.step(1) == :more
+    assert {:ok, 1} = PriceFeed.replace_block_updates(first, [%{submission | feeder_hash: other}])
+    Repo.update_all(from(b in Block, where: b.hash == ^second.hash), set: [consensus: false])
+    assert PriceCounters.step(1) == :more
+    assert PriceCounters.step(1) == :done
+    assert PriceFeed.feeder_count(feeder) == 0
+    assert PriceFeed.feeder_count(other) == 1
   end
 
   test "scanned_any? stays true after compaction empties the scanned table", %{update: update} do
@@ -325,10 +367,13 @@ defmodule Explorer.Chain.PaxeerX.PriceFeedTest do
       assert {:ok, 1} = PriceFeed.replace_block_updates(old, [%{update | hash: random_hash()}])
       assert {:ok, 1} = PriceFeed.replace_block_updates(fork, [%{update | hash: random_hash()}])
 
+      PriceFeed.refresh_update_count_24h()
       assert PriceFeed.update_count_24h() == 2
       assert PriceFeed.total_update_count() == 4
 
       assert {1, _} = Repo.update_all(from(b in Block, where: b.hash == ^recent.hash), set: [consensus: false])
+      assert PriceFeed.update_count_24h() == 2
+      PriceFeed.refresh_update_count_24h()
       assert PriceFeed.update_count_24h() == 0
     end
 
@@ -369,25 +414,7 @@ defmodule Explorer.Chain.PaxeerX.PriceFeedTest do
     end
   end
 
-  describe "cached day count" do
-    setup context do
-      config = Application.fetch_env!(:explorer, PriceFeed)
-
-      on_exit(fn ->
-        Application.put_env(:explorer, PriceFeed, config)
-        PriceFeed.clear_update_count_24h_cache()
-      end)
-
-      Application.put_env(
-        :explorer,
-        PriceFeed,
-        Keyword.put(config, :update_count_24h_cache_period, Map.get(context, :cache_period, 60_000))
-      )
-
-      PriceFeed.clear_update_count_24h_cache()
-      :ok
-    end
-
+  describe "stored day count" do
     test "calls within the period reuse the count across processes", %{update: update} do
       block = insert(:block, timestamp: DateTime.utc_now())
       assert PriceFeed.update_count_24h() == 0
@@ -396,15 +423,15 @@ defmodule Explorer.Chain.PaxeerX.PriceFeedTest do
       assert Task.async(fn -> PriceFeed.update_count_24h() end) |> Task.await() == 0
     end
 
-    test "clearing the count includes newly stored submissions", %{update: update} do
+    test "background refresh includes newly stored submissions", %{update: update} do
       block = insert(:block, timestamp: DateTime.utc_now())
       assert PriceFeed.update_count_24h() == 0
       assert {:ok, 1} = PriceFeed.replace_block_updates(block, [update])
-      assert :ok = PriceFeed.clear_update_count_24h_cache()
+      assert {:ok, _} = PriceFeed.refresh_update_count_24h()
       assert PriceFeed.update_count_24h() == 1
     end
 
-    test "concurrent calls refresh the count once", %{update: update} do
+    test "concurrent calls never run the aggregate", %{update: update} do
       block = insert(:block, timestamp: DateTime.utc_now())
       assert {:ok, 1} = PriceFeed.replace_block_updates(block, [update])
       reference = make_ref()
@@ -418,6 +445,7 @@ defmodule Explorer.Chain.PaxeerX.PriceFeedTest do
         )
 
       try do
+        PriceFeed.refresh_update_count_24h()
         results = 1..8 |> Task.async_stream(fn _ -> PriceFeed.update_count_24h() end) |> Enum.to_list()
         assert results == List.duplicate({:ok, 1}, 8)
         assert_receive {:day_count_query, ^reference}
@@ -427,30 +455,27 @@ defmodule Explorer.Chain.PaxeerX.PriceFeedTest do
       end
     end
 
-    @tag cache_period: 20
-    test "an expired count is replaced with the current count", %{update: update} do
+    test "worker refreshes on start and expiry and a restart keeps the previous value", %{update: update} do
+      config = Application.fetch_env!(:explorer, PriceFeed)
+      on_exit(fn -> Application.put_env(:explorer, PriceFeed, config) end)
+      Application.put_env(:explorer, PriceFeed, update_count_24h_cache_period: 50)
       block = insert(:block, timestamp: DateTime.utc_now())
-      assert PriceFeed.update_count_24h() == 0
       assert {:ok, 1} = PriceFeed.replace_block_updates(block, [update])
-      Process.sleep(30)
+      worker = start_supervised!({PriceCounters, :daily})
+      assert :daily = :sys.get_state(worker)
       assert PriceFeed.update_count_24h() == 1
-
-      Application.put_env(:explorer, PriceFeed, update_count_24h_cache_period: 60_000)
+      stop_supervised!({PriceCounters, :daily})
       assert {:ok, 0} = PriceFeed.replace_block_updates(block, [])
       assert PriceFeed.update_count_24h() == 1
-    end
-
-    @tag cache_period: 0
-    test "a zero period counts every call even with a previously kept count", %{update: update} do
-      block = insert(:block, timestamp: DateTime.utc_now())
-      Application.put_env(:explorer, PriceFeed, update_count_24h_cache_period: 60_000)
+      restarted = start_supervised!({PriceCounters, :daily})
+      assert :daily = :sys.get_state(restarted)
       assert PriceFeed.update_count_24h() == 0
       assert {:ok, 1} = PriceFeed.replace_block_updates(block, [update])
 
-      Application.put_env(:explorer, PriceFeed, update_count_24h_cache_period: 0)
-      assert PriceFeed.update_count_24h() == 1
-      assert {:ok, 0} = PriceFeed.replace_block_updates(block, [])
-      assert PriceFeed.update_count_24h() == 0
+      assert Enum.any?(1..100, fn _ ->
+               Process.sleep(10)
+               PriceFeed.update_count_24h() == 1
+             end)
     end
   end
 

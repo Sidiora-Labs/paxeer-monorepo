@@ -532,6 +532,15 @@ defmodule BlockScoutWeb.API.V2.AddressControllerTest do
   end
 
   describe "/addresses/{address_hash}/counters" do
+    test "completed feeder counts are not capped on counters or tabs", %{conn: conn} do
+      address = build(:address)
+      Explorer.Repo.query!("UPDATE paxeer_x_feeder_progress SET complete = true")
+      Explorer.Repo.query!("INSERT INTO paxeer_x_feeder_counts VALUES ($1, 12000000)", [address.hash.bytes])
+      path = "/api/v2/addresses/#{address.hash}"
+      assert %{"transactions_count" => "12000000"} = conn |> get(path <> "/counters") |> json_response(200)
+      assert %{"transactions_count" => 12_000_000} = conn |> get(path <> "/tabs-counters") |> json_response(200)
+    end
+
     test "a blocked feeder refresh leaves the other counters available", %{conn: conn} do
       address = insert(:address, transactions_count: 9, token_transfers_count: 2)
       cache = Explorer.Chain.Cache.Counters.AddressActivity
