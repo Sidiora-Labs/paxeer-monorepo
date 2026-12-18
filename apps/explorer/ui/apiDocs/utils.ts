@@ -69,7 +69,7 @@ export const REST_API_SECTIONS = [
             try {
               const DEFAULT_SERVER = 'blockscout.com/poa/core';
               const DEFAULT_SERVER_NEW = 'http://localhost/api';
-              const backendApiUrl = `${ config.apis.general.endpoint }${ config.apis.general.basePath }/api`;
+              const backendApiUrl = `${ config.apis.general.endpoint }${ config.apis.general.basePath ?? '' }/api`;
 
               if (req.url.includes(DEFAULT_SERVER)) {
                 const url = new URL(req.url.replace(DEFAULT_SERVER, config.apis.general.host));
@@ -86,11 +86,13 @@ export const REST_API_SECTIONS = [
                 return new URL(req.url.replace(DEFAULT_SERVER_NEW, backendApiUrl));
               }
 
-              // a spec served from the frontend origin declares the server as "/",
-              // so requests land on the frontend host and have to be sent to the backend instead
+              // A root-relative server resolves against the spec host, which may only serve files.
               if (typeof window !== 'undefined') {
-                const url = new URL(req.url, window.location.origin);
-                if (url.origin === window.location.origin && url.pathname.startsWith('/api/')) {
+                const origin = window.location.origin;
+                const url = new URL(req.url, origin);
+                const specUrl = getFeaturePayload(config.features.apiDocs)?.coreApiSpecUrl;
+                const fromSpec = specUrl && url.origin === new URL(specUrl, origin).origin;
+                if ((url.origin === origin || fromSpec) && (url.pathname === '/api' || url.pathname.startsWith('/api/'))) {
                   return new URL(`${ backendApiUrl }${ url.pathname.slice('/api'.length) }${ url.search }`);
                 }
               }
