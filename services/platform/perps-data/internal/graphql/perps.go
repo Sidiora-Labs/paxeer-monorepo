@@ -1445,8 +1445,7 @@ func marketStatsDest(m *MarketStats) []any {
 // latest funding rate per second.
 func (r *Resolver) MarketStats(ctx context.Context, args struct{ MarketID int32 }) (*MarketStats, error) {
 	return first(ctx, r.DB, "marketStats", `SELECT m.market_id, m.symbol,
-    (SELECT count(*) FROM perps.positions_current p WHERE p.market_id = m.market_id),
-    (SELECT count(*) FROM perps.positions_current p WHERE p.market_id = m.market_id AND p.status = 'open'),
+    positions.total, positions.active,
     COALESCE(s.trades_count, 0),
     (SELECT count(*) FROM perps.liquidations l WHERE l.market_id = m.market_id),
     (SELECT COALESCE(sum(f.size_usd), 0)::text FROM perps.fills f WHERE f.market_id = m.market_id),
@@ -1454,6 +1453,10 @@ func (r *Resolver) MarketStats(ctx context.Context, args struct{ MarketID int32 
     (SELECT fr.new_rate_per_second::text FROM perps.funding_rates fr WHERE fr.market_id = m.market_id
         ORDER BY fr.block DESC, fr.tx_index DESC, fr.log_index DESC, fr.sub DESC LIMIT 1)
 FROM perps.markets m LEFT JOIN perps.market_stats_rolling s ON s.market_id = m.market_id
+CROSS JOIN LATERAL (
+    SELECT count(*) AS total, count(*) FILTER (WHERE status = 'open') AS active
+    FROM perps.positions_current WHERE market_id = m.market_id
+) positions
 WHERE m.market_id = $1::numeric`, []any{int64(args.MarketID)}, marketStatsDest)
 }
 
