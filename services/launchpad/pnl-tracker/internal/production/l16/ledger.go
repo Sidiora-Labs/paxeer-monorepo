@@ -676,7 +676,7 @@ func (c *AccountingConsumer) commitFullPortfolioTx(ctx context.Context, tx pgx.T
 	if len(rows) == 0 || len(rows) > 100000 {
 		return update, wireWatermark, "", ErrCostAllocationUnavailable
 	}
-	activeRows, err := tx.Query(ctx, `SELECT p.payload,p.snapshot_digest FROM inventory_l16_active_v2 a JOIN inventory_l16_snapshots_v2 p USING(generation,partition,snapshot_digest) WHERE a.generation=$1 AND left(a.partition,length($2))=$2`, c.generation, "125:"+leg.Wallet+":")
+	activeRows, err := tx.Query(ctx, `SELECT p.payload,p.snapshot_digest FROM inventory_l16_active_v2 a JOIN inventory_l16_snapshots_v2 p USING(generation,partition,snapshot_digest) WHERE a.generation=$1 AND a.partition ^@ $2`, c.generation, "125:"+leg.Wallet+":")
 	if err != nil {
 		return update, wireWatermark, "", err
 	}

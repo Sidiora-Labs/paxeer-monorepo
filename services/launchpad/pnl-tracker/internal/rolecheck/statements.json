@@ -1920,8 +1920,7 @@
     ],
     "sequences": [],
     "functions": [
-      "pg_catalog.left",
-      "pg_catalog.length"
+      "pg_catalog.starts_with"
     ],
     "columns": [
       "a.generation",
@@ -1929,7 +1928,7 @@
       "p.payload",
       "p.snapshot_digest"
     ],
-    "sha256": "fb077943a964a1e8dca111c923d5df4b6ec2453f1943be62c7c795ed07044b30"
+    "sha256": "8d2adc9beca3b2f3e4108f81dcfd879c7c06b7972dfe9eafde3e61d8bda8c3de"
   },
   {
     "id": "internal/production/l16/ledger.go:AccountingConsumer.commitFullPortfolioTx:2",
