@@ -17,6 +17,7 @@ import (
 const inventoryPageSize = 16
 
 type InventoryCatchUp struct {
+	skipped  int
 	Consumer *AccountingConsumer
 	Period   time.Duration
 	MinAge   time.Duration
@@ -117,13 +118,15 @@ func (c *AccountingConsumer) catchUpBefore(ctx context.Context, position account
 	return nil
 }
 
-func (p InventoryCatchUp) RunOnce(ctx context.Context) (int, error) {
+func (p *InventoryCatchUp) RunOnce(ctx context.Context) (int, error) {
 	if p.Consumer == nil || p.MinAge < 0 || p.Limit <= 0 || p.Now == nil {
 		return 0, errors.New("invalid inventory catch up configuration")
 	}
 	c := p.Consumer
 	cutoff := p.Now().Add(-p.MinAge).Unix()
-	for applied := 0; applied < p.Limit; applied++ {
+	var firstErr error
+	applied := 0
+	for attempts := 0; attempts < p.Limit; attempts++ {
 		var raw []byte
 		err := c.pool.QueryRow(ctx, `SELECT p.payload FROM indexer.indexer_accounting_publications_v1 p
 JOIN indexer.indexer_accounting_fills_v1 f ON f.source_fill_id=p.payload->>'sourceFillId'
@@ -132,9 +135,10 @@ WHERE p.payload->>'facet'='inventory' AND p.payload->'positions'->0->>'projectio
 AND (p.payload->'positions'->0->>'sequence')::numeric=COALESCE(o.next_sequence,1)
 AND (f.payload->>'blockTimestampSeconds')::numeric<$4
 ORDER BY (p.payload->'positions'->0->'sourceOrder'->>'height')::numeric,(p.payload->'positions'->0->'sourceOrder'->>'transactionIndex')::numeric,(p.payload->'positions'->0->'sourceOrder'->>'logIndex')::numeric,p.publication_id
-LIMIT 1`, c.consumerID, c.generation, c.projectionVersion, cutoff).Scan(&raw)
+LIMIT 1 OFFSET $5`, c.consumerID, c.generation, c.projectionVersion, cutoff, p.skipped).Scan(&raw)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return applied, nil
+			p.skipped = 0
+			return applied, firstErr
 		}
 		if err != nil {
 			c.recordProgress(ctx, err, nil)
@@ -143,11 +147,24 @@ LIMIT 1`, c.consumerID, c.generation, c.projectionVersion, cutoff).Scan(&raw)
 		wire, err := c.inventoryRecordWire(ctx, raw)
 		if err != nil {
 			c.recordProgress(ctx, err, nil)
-			return applied, err
+		} else {
+			err = c.PrepareAndConsume(ctx, accounting.InventorySubject, wire, inventoryRecordDelivery{})
 		}
-		if err = c.PrepareAndConsume(ctx, accounting.InventorySubject, wire, inventoryRecordDelivery{}); err != nil {
-			return applied, err
+		if err == nil {
+			applied++
+			continue
+		}
+		if ctx.Err() != nil {
+			return applied, ctx.Err()
+		}
+		// Only the next sequence per partition is eligible. A rollback
+		// leaves that row in the result, whereas a commit removes it.
+		// Carry skips across bounded pages and rewind at the end. A
+		// concurrent broker commit can defer work until the next sweep.
+		p.skipped++
+		if firstErr == nil {
+			firstErr = err
 		}
 	}
-	return p.Limit, nil
+	return applied, firstErr
 }

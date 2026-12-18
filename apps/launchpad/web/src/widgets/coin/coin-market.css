@@ -309,6 +309,17 @@
     row-gap: var(--sl-space-1);
   }
 
+  .coin-holders-table tbody tr:has(> td:only-child) {
+    display: block;
+    height: auto;
+  }
+
+  .coin-holders-table td:only-child {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .coin-holders-table :is(th, td):first-child {
     grid-column: 1 / -1;
   }

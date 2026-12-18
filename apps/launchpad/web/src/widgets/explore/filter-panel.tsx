@@ -66,6 +66,7 @@ export function FilterPanel({ id, filters, onChange, loadedCount, matchCount, on
 
   const active = activeFilterCount(filters);
   const invertedRange = filters.minMcap !== null && filters.maxMcap !== null && filters.maxMcap < filters.minMcap;
+  const invalid = invertedRange || fields.some(({ id }) => filterInputError(id, text[id]) !== null);
   return (
     <section id={id} aria-labelledby={headingId} className="flex flex-col gap-4 rounded-md bg-surface-2 p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -77,7 +78,7 @@ export function FilterPanel({ id, filters, onChange, loadedCount, matchCount, on
               : `${matchCount} of ${loadedCount} coins match`}
           </p>
         </div>
-        <Button variant="ghost" size="sm" onClick={onClose}>Done</Button>
+        <Button variant="ghost" size="sm" disabled={invalid} onClick={onClose}>Done</Button>
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,var(--sl-form-field-min-width)),1fr))] gap-3">
         {fields.map(field => (

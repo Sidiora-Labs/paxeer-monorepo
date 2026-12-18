@@ -247,6 +247,11 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if e != nil {
 			return nil, e
 		}
+		accountingConsumer.OnRefusal = inventoryRefusalLogger(logger, d.Consumer.MaxDeliver, time.Now)
+		accountingConsumer.StopOnError = func(err error) bool {
+			_, permanent := inventoryRunErrorClass(err)
+			return permanent
+		}
 		natsOptions, e := cfg.RuntimeNATSOptions()
 		if e != nil {
 			return nil, e

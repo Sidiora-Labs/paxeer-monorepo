@@ -155,6 +155,7 @@ async function r017FiltersKeepInvalidTextAndSayWhatIsWrong() {
   const container = mount(<Harness />);
   const input = (field: keyof Filters) => container.querySelector<HTMLInputElement>(`#f-${field}`)!;
   const error = (field: keyof Filters) => container.querySelector<HTMLElement>(`#f-${field}-error`);
+  const done = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Done')!;
   const clear = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Clear all')!;
   expect(clear.disabled).toBe(true);
   setInput(input('maxAgeHours'), '-1');
@@ -180,7 +181,9 @@ async function r017FiltersKeepInvalidTextAndSayWhatIsWrong() {
     expect(input(field).getAttribute('aria-invalid'), `${field} ${text}`).toBe('true');
     expect(error(field)?.textContent?.trim(), `${field} ${text}`).toBeTruthy();
     expect(seen.at(-1)?.[field], `${field} ${text}`).toBeNull();
+    expect(done.disabled).toBe(true);
     setInput(input(field), '');
+    expect(done.disabled).toBe(false);
     expect(error(field)).toBeNull();
   }
   // Valid values still apply and show no error; holders take whole numbers.
@@ -191,7 +194,9 @@ async function r017FiltersKeepInvalidTextAndSayWhatIsWrong() {
   expect(seen.at(-1)?.minMcap).toBe(1250.5);
   setInput(input('maxMcap'), '100');
   expect(error('maxMcap')?.textContent).toMatch(/minimum market cap/i);
+  expect(done.disabled).toBe(true);
   setInput(input('maxMcap'), '1250.5');
+  expect(done.disabled).toBe(false);
   expect(error('maxMcap')).toBeNull();
   expect(error('minMcap')).toBeNull();
   expect(error('minHolders')?.textContent ?? '').toBe('');
