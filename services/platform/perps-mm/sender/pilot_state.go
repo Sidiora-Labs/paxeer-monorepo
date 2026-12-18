@@ -155,7 +155,7 @@ func dollars(n int64) *big.Int { return new(big.Int).Mul(big.NewInt(n), big.NewI
 
 // A dedicated account has one BTC position, no other collateral and no external
 // cash flows. The short pilot session never rolls its loss anchors forward.
-func (p *pilot) portfolio(s bookState, extra *Request) (risk.Portfolio, error) {
+func (p *pilot) portfolio(s bookState, extras ...*Request) (risk.Portfolio, error) {
 	now := time.Now().UnixMilli()
 	collateral, err := c.USDFromCollateral(s.Account.Collateral)
 	if err != nil {
@@ -184,7 +184,7 @@ func (p *pilot) portfolio(s bookState, extra *Request) (risk.Portfolio, error) {
 	for _, o := range s.Orders {
 		f.Orders = append(f.Orders, risk.Order{ConfirmedID: o.OrderId.String(), Buy: o.IsLong, Base: risk.Raw(new(big.Int).Sub(o.SizeBase, o.FilledBase)), Limit: risk.Raw(o.LimitPrice), Leverage: risk.Raw(o.Leverage)})
 	}
-	if extra != nil {
+	for _, extra := range extras {
 		b, _ := amount(extra.Base)
 		l, _ := amount(extra.Limit)
 		f.Orders = append(f.Orders, risk.Order{Buy: extra.Buy, Base: risk.Raw(b), Limit: risk.Raw(l), Leverage: risk.Units(1)})

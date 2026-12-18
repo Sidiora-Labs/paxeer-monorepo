@@ -3,6 +3,7 @@ package sender
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/big"
 	"time"
 
@@ -54,15 +55,16 @@ func (p *pilot) cancelWindow(ctx context.Context, orders []c.GetOrderDetailsResu
 // Recover by hash, including when killed after admission of a prefix.
 // Admission is ordered. No receipt wait occurs between submissions.
 func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) error {
+	placing := w[0].Intent.Request.Method == Place
 	first := p.state.Next
 	txs := make([]*types.Transaction, len(w))
 	for i, a := range w {
-		if a.Intent.Request.Method != CancelClient || a.Block != 0 {
+		if a.Intent.Request.Method != w[0].Intent.Request.Method || a.Block != 0 {
 			return ErrInvalid
 		}
 		tx, err := p.signAt(a.Intent, first+uint64(i))
 		if err != nil || tx.Hash() != a.Hash {
-			return errors.New("invalid cancel window")
+			return errors.New("invalid nonce window")
 		}
 		txs[i] = tx
 	}
@@ -79,12 +81,13 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 		}
 		fresh = false
 		if committed < first || committed > end {
-			return errors.New("nonce outside cancel window")
+			return errors.New("nonce outside nonce window")
 		}
 		if committed == end {
 			break
 		}
-		if time.Now().After(retry) {
+		// Never replay a placement after an interruption or an ambiguous write.
+		if !placing && time.Now().After(retry) {
 			for _, tx := range txs[committed-first:] {
 				if ctx.Err() != nil {
 					return ctx.Err()
@@ -112,7 +115,7 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 				return err
 			}
 			if r.TxHash != w[i].Hash || r.BlockNumber == nil || r.BlockNumber.Sign() <= 0 || r.EffectiveGasPrice == nil {
-				return errors.New("invalid cancel receipt")
+				return errors.New("invalid window receipt")
 			}
 			receipts[i] = r
 			return nil
@@ -135,7 +138,7 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 			}
 			for _, v := range receipts {
 				if v.BlockNumber.Uint64() == n && v.BlockHash != h.Hash {
-					return errors.New("noncanonical cancel")
+					return errors.New("noncanonical receipt")
 				}
 			}
 			return nil
@@ -147,6 +150,12 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 	for i, r := range receipts {
 		a := &w[i]
 		a.Block, a.BlockHash, a.Used, a.EffectiveWei, a.Reverted = r.BlockNumber.Uint64(), r.BlockHash, r.GasUsed, r.EffectiveGasPrice, r.Status != 1
+		if a.Reverted {
+			fmt.Printf("revert method=%s nonce=%d hash=%s\n", a.Intent.Request.Method, a.Intent.Nonce, a.Hash)
+			if placing {
+				p.stop("placement revert")
+			}
+		}
 		cost := new(big.Int).Mul(r.EffectiveGasPrice, new(big.Int).SetUint64(r.GasUsed))
 		p.state.GasUSD.Add(p.state.GasUSD, cost.Mul(cost, big.NewInt(p.cfg.GasTokenUSD)))
 	}

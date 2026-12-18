@@ -36,7 +36,7 @@ type PilotConfig struct {
 // BTC publishes every 5s. Measured p99 age 7616ms plus 2s rounded up,
 // capped at two publication intervals. The head limit stays at 5s.
 func PilotDefaults() PilotConfig {
-	return PilotConfig{CapitalUSD: 20000, LevelUSD: 1000, MaxPositionUSD: 3000, GasTokenUSD: 1, Levels: 3, FirstBP: 30, StepBP: 15, MaxTransactions: 2, DailyPPM: 10000, TotalPPM: 20000, QuoteSeconds: 20, PriceSeconds: 10, MaxGas: 600000, MaxWei: 1000000000000}
+	return PilotConfig{CapitalUSD: 20000, LevelUSD: 1000, MaxPositionUSD: 3000, GasTokenUSD: 1, Levels: 3, FirstBP: 30, StepBP: 15, MaxTransactions: 6, DailyPPM: 10000, TotalPPM: 20000, QuoteSeconds: 60, PriceSeconds: 10, MaxGas: 600000, MaxWei: 1000000000000}
 }
 
 func (cfg PilotConfig) validate() error {
@@ -98,7 +98,7 @@ func (p *pilot) plan(s bookState) error {
 	return p.save()
 }
 
-func (p *pilot) approve(s bookState, r Request) error {
+func (p *pilot) approve(s bookState, r Request, prior ...*Request) error {
 	if !s.fresh(p.cfg) || r.Deadline <= uint64(s.Head.Timestamp)+1 || p.state.Halt != "" || p.state.Pulling {
 		return ErrApproval
 	}
@@ -114,7 +114,7 @@ func (p *pilot) approve(s bookState, r Request) error {
 			return ErrApproval
 		}
 	}
-	port, err := p.portfolio(s, &r)
+	port, err := p.portfolio(s, append(prior, &r)...)
 	if err != nil {
 		return err
 	}
@@ -166,7 +166,7 @@ func (p *pilot) observe(s bookState) (PilotReport, string, error) {
 	if economic.Cmp(p.state.Peak) > 0 {
 		p.state.Peak = economic
 	}
-	port, err := p.portfolio(s, nil)
+	port, err := p.portfolio(s)
 	if err != nil {
 		return PilotReport{}, "", err
 	}

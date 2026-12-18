@@ -16,8 +16,8 @@ func (p *pilot) stopped() bool {
 	return !errors.Is(err, os.ErrNotExist)
 }
 
-// Each admission starts with a new pinned portfolio. A completed wave
-// rests until half life, then drains before renewal (no overlap capacity).
+// Keep ten seconds for renewal. Overlapping full orders would breach
+// the three-level limit, so verify cancellation before refilling.
 func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 	s, err := p.snapshot(ctx)
 	if err != nil {
@@ -47,19 +47,15 @@ func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 	if err = p.save(); err != nil {
 		return err
 	}
-	port, err := p.portfolio(s, nil)
+	port, err := p.portfolio(s)
 	if err != nil {
 		return err
 	}
 	if err = risk.PilotAdmission(port, risk.Raw(s.Account.EquityUsd), risk.Units(p.cfg.MaxPositionUSD)); err != nil {
 		return err
 	}
-	// Stop adding on a fill. An operator must review any residual position.
-	if s.Position.SizeBase != nil {
-		return errors.New("inventory review")
-	}
 	for _, o := range s.Orders {
-		if o.Deadline <= uint64(time.Now().Unix())+p.cfg.QuoteSeconds/2 ||
+		if o.Deadline <= uint64(time.Now().Unix())+p.cfg.renewLead() ||
 			(o.IsLong && o.LimitPrice.Cmp(s.Feed.IndexPrice) >= 0) || (!o.IsLong && o.LimitPrice.Cmp(s.Feed.IndexPrice) <= 0) {
 			p.state.Pulling = true
 			p.state.Wave = nil
@@ -84,28 +80,10 @@ func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 	}
 	steps := p.state.Wave
 	p.state.Wave = nil
-	for _, step := range steps {
-		if step.Old != (Client{}) {
-			continue
-		}
-		r := Request{Method: Place, Buy: step.Buy, Level: step.Level, Base: step.Base, Limit: step.Limit, Deadline: uint64(s.Head.Timestamp) + p.cfg.QuoteSeconds, Priority: Renewal}
-		if err = p.approve(s, r); err != nil {
-			return err
-		}
-		if p.stopped() {
-			return ErrStopped
-		}
-		p.state.Owned[step.New.String()] = true
-		err = p.send(ctx, s, Envelope{Request: r, Client: step.New})
-		if errors.Is(err, errCross) {
-			delete(p.state.Owned, step.New.String())
-			fmt.Printf("skip post-only cross level=%d buy=%t\n", step.Level, step.Buy)
-			continue
-		}
-		return err
-	}
-	return nil
+	return p.addWindow(ctx, s, steps)
 }
+
+func (cfg PilotConfig) renewLead() uint64 { return min(10, cfg.QuoteSeconds/2) }
 
 func (p *pilot) serve(ctx context.Context) error {
 	// A restart always reconciles and clears old quotes before new approvals.
@@ -134,6 +112,7 @@ func (p *pilot) serve(ctx context.Context) error {
 		}
 		cancel()
 		if err != nil || ctx.Err() != nil {
+			fmt.Printf("draining cause=%v\n", err)
 			reason := "watchdog or admission failure"
 			if ctx.Err() != nil {
 				reason = "signal"
@@ -168,7 +147,7 @@ func (p *pilot) emergency() error {
 			}
 		}
 		cancel()
-		fmt.Println("unverified drain, retrying")
+		fmt.Println("unverified drain, retrying", err)
 		time.Sleep(250 * time.Millisecond)
 	}
 }

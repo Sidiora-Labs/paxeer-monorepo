@@ -156,3 +156,26 @@ func TestPilotCrossOnly(t *testing.T) {
 		t.Fatal("wrong post-only classification")
 	}
 }
+
+func TestWindowCapacity(t *testing.T) {
+	p := pilot{cfg: PilotDefaults()}
+	s := bookState{Mark: dollars(60000)}
+	s.Feed.IndexPrice = s.Mark
+	flat, err := p.room(s, true)
+	must(t, err)
+	s.Position.SizeBase = flat
+	s.Position.IsLong = true
+	for range 2 {
+		s.Orders = append(s.Orders, c.GetOrderDetailsResultDetails{IsLong: true, SizeBase: flat, FilledBase: new(big.Int)})
+	}
+	room, err := p.room(s, true)
+	must(t, err)
+	if room.Cmp(flat) >= 0 {
+		t.Fatal("replaced a filled bid without capacity")
+	}
+	opposite, err := p.room(s, false)
+	must(t, err)
+	if opposite.Cmp(flat) != 0 {
+		t.Fatal("wrong side clipped")
+	}
+}

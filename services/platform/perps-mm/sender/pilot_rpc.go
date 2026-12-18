@@ -271,7 +271,7 @@ func (p *pilot) recover(ctx context.Context) error {
 		return p.nonce(ctx)
 	}
 	a := history[len(history)-1]
-	if p.state.Pulling && a.Block == 0 && a.Intent.Request.Method == CancelClient {
+	if p.state.Pulling && a.Block == 0 && a.Hash != (common.Hash{}) {
 		start := len(history) - 1
 		for start > 0 && history[start-1].Block == 0 {
 			start--

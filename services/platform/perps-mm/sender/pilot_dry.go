@@ -186,7 +186,7 @@ func RunDry(ctx context.Context, cfg PilotConfig, n int) error {
 		if approved != resting || d.AtMS >= renew {
 			d.Places, d.Cancels = approved, resting
 			resting = approved
-			renew = d.AtMS + int64(cfg.QuoteSeconds)*500
+			renew = d.AtMS + int64(cfg.QuoteSeconds-cfg.renewLead())*1000
 		}
 		if err := json.NewEncoder(file).Encode(d); err != nil {
 			return err
