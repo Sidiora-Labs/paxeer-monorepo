@@ -550,6 +550,65 @@ func (k *Keeper) attachPositionTpSl(ctx sdk.Context, params types.Params, market
 	}), nil
 }
 
+// attachMakerTpSl isolates a resting maker's optional protection from the
+// match. Keep the ordinary pair replacement (including its event order) on
+// success. A failed replacement may already have removed the previous pair
+// or allocated an ID, so discard its writes before trying a single leg.
+func (k *Keeper) attachMakerTpSl(ctx sdk.Context, maker types.Order) ([]types.EventRecord, error) {
+	tp, sl := maker.TakeProfitPrice, maker.StopLossPrice
+	if maker.ReduceOnly || (tp.IsZero() && sl.IsZero()) {
+		return nil, nil
+	}
+	try := func(order types.Order) ([]types.EventRecord, bool, error) {
+		cache, write := ctx.CacheContext()
+		events, err := k.attachOrderTpSl(cache, order)
+		if errors.Is(err, types.ErrInvalidTriggerPrice) || errors.Is(err, types.ErrTooManyOpenOrders) {
+			return nil, false, nil
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		write()
+		return events, true, nil
+	}
+	events, ok, err := try(maker)
+	if err != nil || ok {
+		return events, err
+	}
+
+	rejected := func(kind types.OrderType) types.EventRecord {
+		return types.EventRecord{Name: types.EventOrderTriggerRejected, Args: []any{maker.ID.ToBig(), uint8(kind)}}
+	}
+	if !tp.IsZero() && !sl.IsZero() {
+		// At most one can fit. Prefer loss protection if capacity is the constraint.
+		single := maker
+		single.TakeProfitPrice.Clear()
+		events, ok, err = try(single)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			return append(events, rejected(types.OrderTypeTakeProfit)), nil
+		}
+		single = maker
+		single.StopLossPrice.Clear()
+		events, ok, err = try(single)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			return append(events, rejected(types.OrderTypeStopLoss)), nil
+		}
+	}
+	if !tp.IsZero() {
+		events = append(events, rejected(types.OrderTypeTakeProfit))
+	}
+	if !sl.IsZero() {
+		events = append(events, rejected(types.OrderTypeStopLoss))
+	}
+	return events, nil
+}
+
 // attachOrderTpSl attaches the TakeProfitPrice/StopLossPrice of an order that
 // is not reduce-only to the account's position once its fills leave one.
 func (k *Keeper) attachOrderTpSl(ctx sdk.Context, order types.Order) ([]types.EventRecord, error) {

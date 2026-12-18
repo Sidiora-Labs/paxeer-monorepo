@@ -122,6 +122,14 @@ func TestMakerProtection(t *testing.T) {
 			require.NoError(t, err)
 			events, err := k.quotePlace(ctx, order, order.SizeBase)
 			require.NoError(t, err)
+			var rejected []types.EventRecord
+			if tc.tp != 0 && tc.wantTP == 0 && !tc.flat {
+				rejected = append(rejected, types.EventRecord{Name: types.EventOrderTriggerRejected, Args: []any{makerID.ToBig(), uint8(types.OrderTypeTakeProfit)}})
+			}
+			if tc.sl != 0 && tc.wantSL == 0 && !tc.flat {
+				rejected = append(rejected, types.EventRecord{Name: types.EventOrderTriggerRejected, Args: []any{makerID.ToBig(), uint8(types.OrderTypeStopLoss)}})
+			}
+			require.Equal(t, rejected, adlEvents(events, types.EventOrderTriggerRejected))
 			for _, name := range []string{types.EventFill, types.EventTradeSettled, types.EventFeeCollected, types.EventOrderExecuted} {
 				require.Equal(t, adlEvents(control, name), adlEvents(events, name), name)
 			}
@@ -134,6 +142,7 @@ func TestMakerProtection(t *testing.T) {
 			require.NoError(t, err)
 			t.Logf("state %x", f.hash(t))
 			if tc.flat {
+				require.Equal(t, control, events)
 				require.False(t, exists)
 				require.Equal(t, types.OrderStatusCancelled, previous.Status)
 				require.Contains(t, events, orderCancelled(previous))
@@ -179,6 +188,41 @@ func TestMakerProtection(t *testing.T) {
 			check(pair.StopLossOrderID, types.OrderTypeStopLoss, tc.wantSL)
 		})
 	}
+}
+
+func TestMakerProtectionAtOrderLimit(t *testing.T) {
+	f := newQuotesFixture(t)
+	k, ctx := f.keeper, f.ctx
+	params := types.DefaultParams()
+	params.MaxOpenOrdersPerAccount = 2
+	quotesJSON(t, ctx, f.perpsKey, types.ParamsKey, params)
+	maker, taker := common.Address{19: 2}, common.Address{19: 3}
+	bid, err := k.PlaceOrder(ctx, maker, OrderParams{
+		IsLong: true, OrderType: uint8(types.OrderTypeLimit), TimeInForce: uint8(types.TimeInForceGTC),
+		LimitPrice: adlUSD(60000), SizeBase: adlUSD(2), Leverage: adlUSD(10),
+		TakeProfitPrice: adlUSD(65000), StopLossPrice: adlUSD(55000),
+	})
+	require.NoError(t, err)
+	sell := OrderParams{OrderType: uint8(types.OrderTypeMarket), TimeInForce: uint8(types.TimeInForceIOC),
+		SizeBase: adlUSD(1), Leverage: adlUSD(10)}
+	first, err := k.PlaceOrder(ctx, taker, sell)
+	require.NoError(t, err)
+	require.Contains(t, first.Events, types.EventRecord{Name: types.EventOrderTriggerRejected,
+		Args: []any{bid.OrderID.ToBig(), uint8(types.OrderTypeTakeProfit)}})
+	pos, ok, err := k.positionOf(ctx, maker, 0)
+	require.NoError(t, err)
+	require.True(t, ok)
+	pair, err := k.GetAttachedTpSl(ctx, pos.ID)
+	require.NoError(t, err)
+	require.True(t, pair.TakeProfitOrderID.IsZero())
+	// The failed pair must not consume an order ID.
+	require.Equal(t, *new(uint256.Int).AddUint64(&first.OrderID, 1), pair.StopLossOrderID)
+	second, err := k.PlaceOrder(ctx, taker, sell)
+	require.NoError(t, err)
+	require.Empty(t, adlEvents(second.Events, types.EventOrderTriggerRejected))
+	after, err := k.GetAttachedTpSl(ctx, pos.ID)
+	require.NoError(t, err)
+	require.Equal(t, pair, after)
 }
 
 // ADL reduces a ranked counterparty directly, without taking its resting bid.
