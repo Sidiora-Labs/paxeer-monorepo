@@ -461,3 +461,33 @@ func TestLiquidationHealthyRefused(t *testing.T) {
 	_, err = e.k.Liquidate(e.ctx, e.address(3), *uint256.NewInt(999))
 	require.ErrorIs(t, err, types.ErrUnknownPosition)
 }
+
+func TestMakerProtectionLiquidation(t *testing.T) {
+	mark := usdAmount(60000)
+	e := newLiquidationEnv(t, mark)
+	holder := e.address(1)
+	id := e.pair(7, holder, 29000000, baseAmount(100000), mark)
+	// A third account's short is twice the liquidation size.
+	e.pair(8, e.address(2), 1000000000000, baseAmount(200000), mark)
+	maker := e.address(9000008)
+	bid, err := e.k.PlaceOrder(e.ctx, maker, keeper.OrderParams{IsLong: true, OrderType: uint8(types.OrderTypeLimit),
+		TimeInForce: uint8(types.TimeInForceGTC), LimitPrice: mark, SizeBase: baseAmount(100000),
+		Leverage: usdAmount(10), StopLossPrice: usdAmount(55000)})
+	require.NoError(t, err)
+	events, err := e.k.Liquidate(e.ctx, e.address(3), id)
+	require.NoError(t, err)
+	require.Len(t, eventsNamed(events, types.EventLiquidation), 1)
+	require.Len(t, eventsNamed(events, types.EventFill), 1)
+	_, open := e.positionSize(id)
+	require.False(t, open)
+	after, err := e.k.GetOrder(e.ctx, bid.OrderID)
+	require.NoError(t, err)
+	require.Equal(t, types.OrderStatusFilled, after.Status)
+	positionID := *uint256.NewInt(1000008)
+	size, open := e.positionSize(positionID)
+	require.True(t, open)
+	require.Equal(t, baseAmount(100000), size)
+	pair, err := e.k.GetAttachedTpSl(e.ctx, positionID)
+	require.NoError(t, err)
+	require.Equal(t, keeper.AttachedTpSl{}, pair)
+}
