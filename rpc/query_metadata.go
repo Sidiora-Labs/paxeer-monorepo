@@ -1,11 +1,13 @@
 package evmrpc
 
 import (
+	"bytes"
 	"maps"
 	"sync"
 
 	tmproto "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/proto/tendermint/types"
 	sdk "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/types"
+	upgrade "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/x/upgrade/types"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/vm"
 )
@@ -56,7 +58,50 @@ func (b *Backend) queryContracts(ctx sdk.Context) map[common.Address]vm.Precompi
 	entry.contractsMu.Lock()
 	defer entry.contractsMu.Unlock()
 	if entry.contracts == nil {
-		entry.contracts = b.keeper.CustomPrecompiles(ctx)
+		entry.contracts = b.keeper.CustomPrecompiles(ctx.WithMultiStore(&planStores{MultiStore: ctx.MultiStore()}))
 	}
 	return maps.Clone(entry.contracts)
+}
+
+// planStores lives only for one synchronous CustomPrecompiles lookup at a
+// committed height. Leave gas accounting, module versions and all other
+// stores on their normal paths. Never attach this view to the EVM state.
+type planStores struct {
+	sdk.MultiStore
+	plans *completedPlans
+}
+
+func (s *planStores) GetKVStore(key sdk.StoreKey) sdk.KVStore {
+	if key.Name() != upgrade.StoreKey {
+		return s.MultiStore.GetKVStore(key)
+	}
+	if s.plans == nil {
+		s.plans = &completedPlans{KVStore: s.MultiStore.GetKVStore(key)}
+	}
+	return s.plans
+}
+
+type completedPlans struct {
+	sdk.KVStore
+	values map[string][]byte
+}
+
+// Each contract tests many of the same upgrade names, including absent
+// plans. Read the completed-plan prefix once from this exact historical view.
+func (s *completedPlans) Get(key []byte) []byte {
+	if len(key) < 2 || key[0] != upgrade.DoneByte {
+		return s.KVStore.Get(key)
+	}
+	if s.values == nil {
+		it := sdk.KVStorePrefixIterator(s.KVStore, []byte{upgrade.DoneByte})
+		defer it.Close()
+		s.values = make(map[string][]byte)
+		for ; it.Valid(); it.Next() {
+			s.values[string(it.Key())] = bytes.Clone(it.Value())
+		}
+		if err := it.Error(); err != nil {
+			panic(err)
+		}
+	}
+	return bytes.Clone(s.values[string(key)])
 }

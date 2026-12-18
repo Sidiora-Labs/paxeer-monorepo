@@ -126,5 +126,6 @@ func TestBatchWireParity(t *testing.T) {
 	defer l.stop()
 	limited := l.wrap(parallelReads(srv, RPCEndpointConfig{}))
 	require.Contains(t, run(limited, "["+first+","+second+"]"), "200 ")
+	require.Contains(t, run(limited, first), "200 ")
 	require.Contains(t, run(limited, first), "429 ")
 }

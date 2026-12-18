@@ -57,10 +57,6 @@ func newIPRateLimiter(rps float64, burst int) *ipRateLimiter {
 }
 
 func (l *ipRateLimiter) allow(r *http.Request) bool {
-	return l.allowN(r, 1)
-}
-
-func (l *ipRateLimiter) allowN(r *http.Request, n int) bool {
 	if l == nil {
 		return true
 	}
@@ -79,7 +75,7 @@ func (l *ipRateLimiter) allowN(r *http.Request, n int) bool {
 		l.entries[host] = entry
 	}
 	entry.lastSeen = now
-	return entry.limiter.AllowN(now, n)
+	return entry.limiter.AllowN(now, 1)
 }
 
 func (l *ipRateLimiter) evictIdle(now time.Time) {
