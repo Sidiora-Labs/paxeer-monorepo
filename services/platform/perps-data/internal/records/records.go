@@ -216,13 +216,12 @@ const fillWindowSQL = `SELECT (array_agg(f.price ORDER BY f.block, f.tx_index, f
 	COALESCE(sum(f.size_usd) FILTER (WHERE ` + LiquidationFill + `), 0) / $3::numeric
 	FROM perps.fills f WHERE f.market_id = $1 AND f.block_time >= $2`
 
-const marketStateSQL = `SELECT
-	(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1
-		ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),
-	(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1
-		ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),
+const marketStateSQL = `SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,
 	fs.hourly, fs.funding_rate / $2::numeric
-	FROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, ` + LastFundingRateHourlySQL + ` AS hourly
+	FROM (SELECT 1) one
+	LEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1
+		ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true
+	LEFT JOIN LATERAL (SELECT funding_rate, ` + LastFundingRateHourlySQL + ` AS hourly
 		FROM perps.funding_settlements WHERE market_id = $1
 		ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true`
 
