@@ -205,6 +205,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 	}
 	p.deps.Logger.Info("starting block processor", slog.Int64("lastProcessed", last), slog.String("logSource", logSource), slog.String("headSource", p.deps.Head.Name()))
 
+	var window liveWindow
 	size := p.deps.BatchSize
 	budget := min(source.DefaultLiveDeadline, p.deps.CanonicalReadTimeout)
 	previous := last
@@ -250,7 +251,8 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 				return fmt.Errorf("processor: canonical watermark: %w", err)
 			}
 			last = checkpoint
-			size = p.deps.BatchSize
+			size = min(64, p.deps.BatchSize)
+			window = liveWindow{}
 		}
 		if p.deps.QualifiedBatchSource != nil && p.leaseLost == nil {
 			p.startHeartbeat(ctx)
@@ -310,9 +312,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			}
 			continue
 		}
-		if p.deps.QualifiedBatchSource != nil {
-			size = min(size, source.LiveRangeLimit(budget, time.Since(started)))
-		}
+		headElapsed := time.Since(started)
 		sizeInt64, conversionErr := checked.Convert[int64](size)
 		if conversionErr != nil {
 			return conversionErr
@@ -322,7 +322,6 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			to = head
 		}
 		attempted := int(to - from + 1) // bounded by size
-		batchStart := time.Now()
 		if err := p.ProcessBatch(ctx, from, to); err != nil {
 			p.deps.Logger.Error("block processing error, retrying", slog.Int64("height", from), slog.Int64("from", from), slog.Int64("to", to), slog.String("err", err.Error()))
 			progress.failedBatch()
@@ -357,25 +356,13 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			continue
 		}
 		if p.deps.QualifiedBatchSource != nil {
-			size = nextLiveSize(size, attempted, p.deps.BatchSize, time.Since(batchStart), budget)
+			size = window.completed(attempted, p.deps.BatchSize, time.Since(started), headElapsed, budget)
 		} else {
 			size = min(p.deps.BatchSize, size*2)
 		}
 		last = to
 		progress.committed(p.deps.Logger.With("lastPassMs", time.Since(started).Milliseconds(), "lastPassBlocks", to-from+1), from, to)
 	}
-}
-
-// A clipped pass can only demonstrate capacity for the heights it read.
-// Include commit time as a conservative allowance for local contention.
-func nextLiveSize(size, attempted, limit int, elapsed, budget time.Duration) int {
-	if elapsed >= budget*3/4 {
-		return max(1, attempted/2)
-	}
-	if elapsed <= budget/3 {
-		return min(limit, max(size, attempted*2))
-	}
-	return size
 }
 
 // ProcessBatch fetches, decodes, persists, and fans out the events for the

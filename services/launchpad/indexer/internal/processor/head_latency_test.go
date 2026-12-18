@@ -72,11 +72,37 @@ func TestHeadRetryShrinksClippedRangeImmediately(t *testing.T) {
 }
 
 func TestHeadWindowUsesElapsedBudget(t *testing.T) {
-	for _, tc := range []struct{ size, attempted, ms, want int }{
-		{12, 12, 1600, 6}, {6, 6, 1000, 6}, {6, 6, 400, 12}, {12, 1, 300, 12}, {48, 48, 100, 64},
-	} {
-		if got := nextLiveSize(tc.size, tc.attempted, 64, time.Duration(tc.ms)*time.Millisecond, 2*time.Second); got != tc.want {
-			t.Errorf("%+v got %d", tc, got)
+	const budget = 2 * time.Second
+	var w liveWindow
+	for _, ms := range []int{1600, 1100, 900, 800, 1000} {
+		if size := w.completed(1, 64, time.Duration(ms)*time.Millisecond, 20*time.Millisecond, budget); size != 64 {
+			t.Fatalf("clipped pass after %d ms limited backlog to %d", ms, size)
 		}
+	}
+	if got := w.completed(7, 64, budget+1, 0, budget); got != 3 {
+		t.Fatalf("overrun got %d", got)
+	}
+	if got := w.completed(3, 64, 900*time.Millisecond, 0, budget); got != 64 {
+		t.Fatalf("healthy retry got %d", got)
+	}
+}
+
+func TestLiveWindowEstimatesFixedAndMarginalCost(t *testing.T) {
+	var w liveWindow
+	var size int
+	for _, blocks := range []int{1, 4, 8, 2, 10} {
+		size = w.completed(blocks, 64, time.Duration(500+blocks*75)*time.Millisecond, 100*time.Millisecond, 2*time.Second)
+	}
+	if size != 20 {
+		t.Fatalf("500 ms + 75 ms/block: got %d", size)
+	}
+	for range len(w.samples) {
+		size = w.completed(1, 64, 600*time.Millisecond, 300*time.Millisecond, 2*time.Second)
+	}
+	if size != 12 {
+		t.Fatalf("constant heights, slow endpoint: got %d", size)
+	}
+	if size = w.completed(1, 7, time.Second, 0, 2*time.Second); size != 7 {
+		t.Fatalf("configured cap: got %d", size)
 	}
 }
