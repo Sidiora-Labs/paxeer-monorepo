@@ -4,6 +4,7 @@ import React from 'react';
 import config from 'configs/app';
 import Hero from 'ui/home/Hero';
 import { homeCard, homeLabel } from 'ui/home/homeStyles';
+import { INVERT_FILTER } from 'ui/snippets/networkLogo/consts';
 import { SearchDraft } from 'ui/snippets/searchBar/SearchDraft';
 
 import { frameColumn } from './utils';
@@ -97,7 +98,8 @@ function Header({ home }: { home: boolean }) {
       <Box borderBottomWidth="1px" borderColor="hairline">
         <Flex { ...frameColumn } align="center" justify="space-between" h={{ base: '59px', lg: '55px' }}>
           <chakra.a href="/explorer" aria-label="Home" display="flex">
-            <chakra.img src={ logo.default } alt={ config.chain.name } w="144px" h="28px" _dark={{ display: logo.dark ? 'none' : undefined }}/>
+            <chakra.img src={ logo.default } alt={ config.chain.name } w="144px" h="28px"
+              _dark={{ display: logo.dark ? 'none' : undefined, filter: logo.dark ? undefined : INVERT_FILTER }}/>
             { logo.dark && <chakra.img src={ logo.dark } alt={ config.chain.name } w="144px" h="28px" display="none" _dark={{ display: 'block' }}/> }
           </chakra.a>
           <Flex as="nav" display={{ base: 'none', lg: 'flex' }} gap={ 6 } fontSize="15px" fontWeight="medium">
