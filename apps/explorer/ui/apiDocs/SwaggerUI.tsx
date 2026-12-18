@@ -41,8 +41,14 @@ const SwaggerUI = ({ url, requestInterceptor }: Props) => {
   ]);
 
   const swaggerStyle: SystemStyleObject = {
-    '& .swagger-ui .scheme-container, & .opblock-tag': {
+    '& .swagger-ui .scheme-container': {
       display: 'none',
+    },
+    '& .swagger-ui .opblock-tag, & .swagger-ui .opblock-tag small, & .swagger-ui .opblock-body h3': {
+      color: mainColor,
+    },
+    '& .swagger-ui .expand-operation svg, & .swagger-ui .opblock-control-arrow svg': {
+      fill: mainColor,
     },
     '& .swagger-ui': {
       color: mainColor,
@@ -72,7 +78,8 @@ const SwaggerUI = ({ url, requestInterceptor }: Props) => {
     '& .swagger-ui .opblock .opblock-summary-path, & .swagger-ui .opblock .opblock-summary-description, & .swagger-ui div, & .swagger-ui p, & .swagger-ui h5, & .swagger-ui .response-col_links, & .swagger-ui h4, & .swagger-ui table thead tr th, & .swagger-ui table thead tr td, & .swagger-ui .parameter__name, & .swagger-ui .parameter__type, & .swagger-ui .response-col_status, & .swagger-ui .tab li, & .swagger-ui .opblock .opblock-section-header h4': {
       color: 'unset',
     },
-    '& .swagger-ui input': {
+    '& .swagger-ui .opblock input': {
+      background: mainBgColor,
       color: mainColor,
     },
     '& .swagger-ui .opblock .opblock-section-header': {
