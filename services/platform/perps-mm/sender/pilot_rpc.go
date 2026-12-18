@@ -44,6 +44,7 @@ type pilotJournal struct {
 	Started                 int64
 	Owned                   map[string]bool
 	Attempts                []pilotAttempt
+	ExpiredUncommitted      []pilotAttempt
 	Halt                    string
 	StopID                  string
 	Wave                    []pilotStep
@@ -276,7 +277,15 @@ func (p *pilot) recover(ctx context.Context) error {
 		for start > 0 && history[start-1].Block == 0 {
 			start--
 		}
-		return p.finishWindow(ctx, history[start:], false)
+		if a.Intent.Request.Method == Place {
+			if err := p.retireExpired(ctx, start); err != nil {
+				return err
+			}
+			if len(p.state.Attempts) == start {
+				return p.nonce(ctx)
+			}
+		}
+		return p.finishWindow(ctx, p.state.Attempts[start:], false)
 	}
 	if a.Block != 0 {
 		h, err := headAt(ctx, p.rpc, hexutil.EncodeUint64(a.Block))
@@ -344,4 +353,48 @@ func (p *pilot) recover(ctx context.Context) error {
 func postOnlyCross(err error) bool {
 	data, ok := ethclient.RevertErrorData(err)
 	return ok && len(data) >= 4 && hexutil.Encode(data[:4]) == "0x096e07cd" || strings.Contains(err.Error(), "LXP_PERPS_POST_ONLY_WOULD_CROSS")
+}
+
+// A timed-out RPC can leave a durable placement that never entered the
+// sequencer. Only a canonical block beyond every deadline makes it safe to
+// retire an absent suffix. Its hashes remain in the journal for review.
+func (p *pilot) retireExpired(ctx context.Context, start int) error {
+	h, err := headAt(ctx, p.rpc, "latest")
+	if err != nil {
+		return err
+	}
+	n := new(big.Int).SetUint64(uint64(h.Number))
+	next, err := p.rpc.NonceAt(ctx, p.owner, n)
+	if err != nil {
+		return err
+	}
+	w := p.state.Attempts[start:]
+	if next < p.state.Next || next-p.state.Next > uint64(len(w)) {
+		return ErrInvalid
+	}
+	cut := start + int(next-p.state.Next)
+	if cut == len(p.state.Attempts) {
+		return nil
+	}
+	suffix := p.state.Attempts[cut:]
+	for i, a := range suffix {
+		if a.Intent.Request.Method != Place || a.Intent.Nonce != next+uint64(i) || a.Intent.Request.Deadline == 0 {
+			return ErrInvalid
+		}
+		if a.Intent.Request.Deadline >= uint64(h.Timestamp) {
+			return nil
+		}
+		if _, _, err = p.rpc.TransactionByHash(ctx, a.Hash); !errors.Is(err, ethereum.NotFound) {
+			return errors.New("expired submission still unresolved")
+		}
+	}
+	check, err := headAt(ctx, p.rpc, hexutil.EncodeBig(n))
+	if err != nil || check != h {
+		return errors.New("expired window head changed")
+	}
+	p.stop("expired uncommitted placement")
+	p.state.ExpiredUncommitted = append(p.state.ExpiredUncommitted, suffix...)
+	p.state.Attempts = p.state.Attempts[:cut]
+	fmt.Printf("expired uncommitted first_nonce=%d count=%d height=%d\n", next, len(suffix), h.Number)
+	return p.save()
 }

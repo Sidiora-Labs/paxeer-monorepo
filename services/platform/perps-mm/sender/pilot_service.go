@@ -87,6 +87,8 @@ func (cfg PilotConfig) renewLead() uint64 { return min(10, cfg.QuoteSeconds/2) }
 
 func (p *pilot) serve(ctx context.Context) error {
 	// A restart always reconciles and clears old quotes before new approvals.
+	// Crash recovery must re-enumerate. Cached IDs may have expired offline.
+	p.state.Resting = nil
 	p.state.Pulling = true
 	p.state.Wave = nil
 	if err := p.save(); err != nil {
