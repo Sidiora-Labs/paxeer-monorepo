@@ -457,6 +457,13 @@ func (a *BaselineAuthority) Capture(ctx context.Context, wallet, token string) (
 	if err != nil {
 		return "", err
 	}
+	// Verify bundled launch buys against the same indexed settlement proof
+	// as wallet replay. Keep the full movement list for node parity and the
+	// zero-activity check below, including the launch buyer's transfer.
+	supply, err := verifiedCreationSupply(bounded, tx, facts, token, a.factory, nil)
+	if err != nil {
+		return "", err
+	}
 	if err = tx.Commit(bounded); err != nil {
 		return "", err
 	}
@@ -470,10 +477,6 @@ func (a *BaselineAuthority) Capture(ctx context.Context, wallet, token string) (
 		if m.From == wallet || m.To == wallet {
 			return "", unavailable("capture_wallet_movement", token, m.TransactionHash)
 		}
-	}
-	supply, err := factoryCreationSupply(movements, creationTx, a.factory, pool)
-	if err != nil {
-		return "", err
 	}
 	before, err := a.rpc.CodeAt(bounded, common.HexToAddress(token), big.NewInt(height-1))
 	if err != nil {

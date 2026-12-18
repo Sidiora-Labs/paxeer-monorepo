@@ -24,7 +24,7 @@ const BaselineAheadWindowBlocks = 1_000_000
 // (core/indexer/internal/processor/inventory.go): the indexer holds a
 // same-owner fill's accounting.inventory.v1 facet while its height is in
 // [from-300, to] of the committing batch, i.e. above watermark-300, and then
-// records the pair market-only for good (requirement
+// records the pair market-only (requirement
 // accounting.inventory.v1:<code>-timeout). Fills inside this window that have
 // no inventory publication are the most urgent baseline candidates.
 const BaselineAheadFillWindowBlocks = 300
@@ -49,7 +49,7 @@ const (
 // It holds a wallet's unpublished same-owner fills for up to
 // BaselineAheadFillWindowBlocks canonical blocks waiting for that baseline
 // (and an open partition's next fill likewise after a fence change); past the
-// bound the pair is recorded market-only permanently. Every tick therefore
+// bound the pair is recorded market-only until recovery. Every tick therefore
 // binds, in this order:
 //
 //   - wallets whose same-owner fill inside BaselineAheadFillWindowBlocks of
@@ -181,10 +181,18 @@ func baselineCandidatesQuery(a *BaselineAuthority) string {
    AND f.payload->'attribution'->>'payer'=f.payload->'attribution'->>'recipient'
    AND NOT EXISTS(SELECT 1 FROM indexer.indexer_accounting_publications_v1 p WHERE p.payload->>'facet'='inventory' AND p.payload->>'sourceFillId'=f.source_fill_id)
   GROUP BY 1,2
+), recovery AS (
+ SELECT o.wallet,f.payload->'token'->>'address' AS token,min((f.payload->'position'->>'height')::bigint) AS height
+ FROM ` + a.table("inventory_l16_live_owners_v1") + ` o JOIN indexer.indexer_accounting_fills_v1 f
+ ON f.payload->'attribution'->>'payer'=o.wallet AND f.payload->'attribution'->>'recipient'=o.wallet
+ WHERE o.cancelled_at IS NULL AND o.expires_at>clock_timestamp() AND f.chain_id=125
+ AND NOT EXISTS(SELECT 1 FROM indexer.indexer_accounting_publications_v1 p WHERE p.payload->>'facet'='inventory' AND p.payload->>'sourceFillId'=f.source_fill_id)
+ GROUP BY 1,2
 ), candidates AS (
  SELECT p.wallet,p.token,` + strconv.Itoa(baselinePriorityPendingFill) + ` AS priority,p.height AS urgent,p.height,true AS exempt FROM pending p
  UNION ALL SELECT split_part(o.partition_key,':',2),split_part(o.partition_key,':',3),` + strconv.Itoa(baselinePriorityOpenPartition) + `,NULL::bigint,0::bigint,true
   FROM ` + a.table("delivery_partition_offsets") + ` o WHERE o.consumer_id=$2 AND o.projection_generation=$3 AND o.partition_kind='inventory' AND o.partition_key ~ '^125:0x[0-9a-f]{40}:0x[0-9a-f]{40}$'
+ UNION ALL SELECT r.wallet,r.token,` + strconv.Itoa(baselinePriorityOpenPartition) + `,r.height,r.height,true FROM recovery r
  UNION ALL SELECT r.creator,r.token,` + strconv.Itoa(baselinePriorityCreation) + `,NULL::bigint,r.height,false FROM recent r
  UNION ALL SELECT DISTINCT b.wallet,b.token,` + strconv.Itoa(baselinePriorityCreation) + `,NULL::bigint,r.height,true FROM ` + a.table("inventory_l16_baselines") + ` b JOIN recent r ON r.token=b.token WHERE b.consumer_id=$2 AND b.projection_generation=$3 AND b.source_stream=$1
  UNION ALL SELECT o.wallet,r.token,` + strconv.Itoa(baselinePriorityEnrollee) + `,NULL::bigint,r.height,false FROM ` + a.table("inventory_l16_live_owners_v1") + ` o CROSS JOIN recent r WHERE o.cancelled_at IS NULL AND o.expires_at>clock_timestamp()

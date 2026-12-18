@@ -51,6 +51,10 @@ func TestCreationBuySettlement(t *testing.T) {
 		}
 		facts.movements = append(facts.movements, m)
 	}
+	supply, err := verifiedCreationSupply(context.Background(), nil, facts, realMarketToken, realMarketFactory, map[string]receiptSettlement{realCreationTx + ":4": settled})
+	if err != nil || supply.Cmp(big.NewInt(100)) != 0 || len(facts.movements) != 3 {
+		t.Fatalf("bundled buy changed supply or lost movement: %v %v", supply, err)
+	}
 	verify := func(s receiptSettlement) error {
 		return verifyReplayCreation(context.Background(), nil, facts, realMarketToken, realMarketFactory, map[string]receiptSettlement{realCreationTx + ":4": s})
 	}
