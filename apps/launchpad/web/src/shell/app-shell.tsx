@@ -65,6 +65,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const clear = (event: Event) => {
       if (event instanceof CustomEvent && event.detail?.restoring) return;
+      // The anonymous create form already carries its draft into the first wallet.
+      if (event instanceof CustomEvent && event.detail?.firstWallet && pathname === '/create') return;
       setPrivateEpoch((epoch) => epoch + 1);
     };
     const restored = (event: PageTransitionEvent) => {
@@ -76,7 +78,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       window.removeEventListener('kindle:private-state-cleared', clear);
       window.removeEventListener('pageshow', restored);
     };
-  }, [queryClient]);
+  }, [queryClient, pathname]);
   useEffect(() => {
     const guard = (event: MouseEvent) => {
       const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;

@@ -20,8 +20,8 @@ import type {
 
 const POLL_INTERVAL = 1000;
 export const CHART_WINDOW_CANDLES = 5000;
-// Larger candle responses can exceed the API's response budget.
-export const CANDLE_PAGE_LIMIT = 40;
+// A populated candle takes about 5 KB before compression. Leave room for the envelope and cursor.
+export const CANDLE_PAGE_LIMIT = 18;
 const RETRY_PAGE_LIMIT = Math.max(1, Math.floor(CANDLE_PAGE_LIMIT / 2));
 export const CHART_METADATA_DEADLINE_MS = 15000;
 

@@ -4,12 +4,12 @@ import {
   SdkClient,
   type V2ContractTypes,
 } from '../../../../../sdk/launchpad/packages/sdk/src/index.ts';
+import { conversationHistory, sendDirectMessage } from '../../src/runtime/chat-session.ts';
 import { chatRoutes } from '../../src/runtime/routes/chat.ts';
 
 const roomId = '123e4567-e89b-42d3-a456-426614174001';
 const clientMessageId = '123e4567-e89b-42d3-a456-426614174002';
 const peer = `0x${'ab'.repeat(20)}`;
-const time = '2026-01-01T00:00:00.000Z';
 const conversationResponse = {
   conversations: [
     {
@@ -30,43 +30,12 @@ const conversationResponse = {
     },
   ],
 } satisfies V2ContractTypes['ConnectedChatConversationsResponse'];
-const message = {
-  authorWallet: peer,
-  body: 'Hello, served chat! 🌍',
-  createdAt: time,
-  deletedAt: null,
-  editedAt: null,
-  messageId: '123e4567-e89b-72d3-a456-426614174005',
-  revision: '1',
-  roomId,
-} satisfies V2ContractTypes['Message'];
-const envelope = {
-  generatedAt: time,
-  nextCursor: null,
-  quality: 'complete',
-  requestId: '123e4567-e89b-72d3-a456-426614174006',
-  revision: '1',
-  watermark: null,
-} as const;
 const messagesResponse = {
-  ...envelope,
-  data: {
-    items: [
-      message,
-      {
-        ...message,
-        messageId: '123e4567-e89b-72d3-a456-426614174004',
-        body: '',
-        deletedAt: time,
-        editedAt: time,
-      },
-    ],
-  },
-} satisfies V2ContractTypes['MessagesListResponse'];
-const sendResponse = {
-  ...envelope,
-  data: { message },
-} satisfies V2ContractTypes['MessageSendResponse'];
+  messages: [],
+  next_cursor: '',
+  read_through_sequence: '0',
+  reset_required: false,
+} satisfies V2ContractTypes['ConnectedFanoutHistoryPage'];
 
 async function chatServer() {
   const requests: {
@@ -92,15 +61,13 @@ async function chatServer() {
         request.method === 'GET' && request.url === '/v2/chat/conversations'
           ? conversationResponse
           : request.method === 'GET' &&
-              request.url === `/v2/rooms/${roomId}/messages?limit=50`
+              request.url === `/v2/chat/history?conversation_id=${roomId}&limit=50`
             ? messagesResponse
-            : request.method === 'POST' &&
-                request.url === `/v2/rooms/${roomId}/messages`
-              ? sendResponse
+            : request.method === 'POST' && request.url === '/v2/stream/tickets'
+              ? { code: 'UNAVAILABLE' }
               : undefined;
-      response.writeHead(payload ? 200 : 404, {
-        'Content-Type': 'application/json',
-      });
+      const status = request.method === 'POST' ? 403 : payload ? 200 : 404;
+      response.writeHead(status, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify(payload ?? { error: 'Unknown route' }));
     });
   });
@@ -111,8 +78,9 @@ async function chatServer() {
   const bound = server.address();
   if (!bound || typeof bound === 'string')
     throw new Error('Loopback port missing');
-  const origin = `http://127.0.0.1:${bound.port}`;
-  const streamOrigin = `ws://127.0.0.1:${bound.port}`;
+  const local = `http://127.0.0.1:${bound.port}`;
+  const origin = 'https://mobile.example.com';
+  const streamOrigin = 'wss://mobile.example.com';
   const sdk = new SdkClient({
     apiOrigin: origin,
     identityOrigin: origin,
@@ -125,6 +93,10 @@ async function chatServer() {
       applicationOrigin: origin,
       csrfToken: () => 'chat-csrf',
     },
+  }, (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    expect(url.origin).toBe(origin);
+    return fetch(local + url.pathname + url.search, init);
   });
   return {
     sdk,
@@ -153,7 +125,7 @@ async function chatReadsUseServedRoutes() {
         })),
       },
     });
-    expect(await chatRoutes.messages(server.sdk, roomId, signal)).toEqual(
+    expect(await conversationHistory(server.sdk, roomId, signal)).toEqual(
       messagesResponse,
     );
     expect(
@@ -172,19 +144,19 @@ async function chatReadsUseServedRoutes() {
       },
       {
         method: 'GET',
-        path: `/v2/rooms/${roomId}/messages?limit=50`,
+        path: `/v2/chat/history?conversation_id=${roomId}&limit=50`,
         body: '',
         csrf: undefined,
       },
     ]);
     await expect(
-      chatRoutes.messages(server.sdk, '../invalid', signal),
-    ).rejects.toThrow('Invalid IF_MESSAGES_LIST path');
+      conversationHistory(server.sdk, '../invalid', signal),
+    ).rejects.toThrow('Invalid IF_CONNECTED_CHAT_HISTORY query');
     await expect(
       chatRoutes.conversations(server.sdk, AbortSignal.abort()),
     ).rejects.toThrow();
     await expect(
-      chatRoutes.messages(server.sdk, roomId, AbortSignal.abort()),
+      conversationHistory(server.sdk, roomId, AbortSignal.abort()),
     ).rejects.toThrow();
     expect(server.requests).toHaveLength(2);
   } finally {
@@ -192,57 +164,27 @@ async function chatReadsUseServedRoutes() {
   }
 }
 
-async function chatSendUsesRoomMessagesRoute() {
+async function chatSendRequiresStreamAuthorization() {
   const server = await chatServer();
   try {
     const signal = new AbortController().signal;
-    expect(
-      await chatRoutes.sendMessage(
-        server.sdk,
-        roomId,
-        message.body,
-        clientMessageId,
-        signal,
-      ),
-    ).toEqual(sendResponse);
+    const wallet = `0x${'cd'.repeat(20)}`;
+    const send = (id: string, abort: AbortSignal) =>
+      sendDirectMessage(server.sdk, wallet, roomId, peer, 'Hello', id, abort);
+    await expect(send(clientMessageId, signal)).rejects.toThrow();
     expect(server.requests).toHaveLength(1);
-    const request = server.requests[0];
+    const [request] = server.requests;
     expect(request.method).toBe('POST');
-    expect(request.path).toBe(`/v2/rooms/${roomId}/messages`);
-    expect(JSON.parse(request.body)).toEqual({
-      body: message.body,
-      clientMessageId,
+    expect(request.path).toBe('/v2/stream/tickets');
+    expect(JSON.parse(request.body)).toMatchObject({
+      topics: [`private.chat.${wallet}`],
+      endpoint: '/v2/stream',
     });
-    expect(request.headers['content-type']).toBe('application/json');
     expect(request.headers['x-csrf-token']).toBe('chat-csrf');
-    expect(request.headers['idempotency-key']).toBe(clientMessageId);
-    await expect(
-      chatRoutes.sendMessage(
-        server.sdk,
-        '../invalid',
-        message.body,
-        clientMessageId,
-        signal,
-      ),
-    ).rejects.toThrow('Invalid IF_MESSAGE_SEND path');
-    await expect(
-      chatRoutes.sendMessage(
-        server.sdk,
-        roomId,
-        message.body,
-        'invalid-client-message-id',
-        signal,
-      ),
-    ).rejects.toThrow('Invalid v2 contract MessageSendBody');
-    await expect(
-      chatRoutes.sendMessage(
-        server.sdk,
-        roomId,
-        message.body,
-        clientMessageId,
-        AbortSignal.abort(),
-      ),
-    ).rejects.toThrow();
+    await expect(send('invalid-client-message-id', signal)).rejects.toThrow(
+      'Invalid v2 contract MessageSendBody',
+    );
+    await expect(send(clientMessageId, AbortSignal.abort())).rejects.toThrow();
     expect(server.requests).toHaveLength(1);
   } finally {
     await server.close();
@@ -250,4 +192,4 @@ async function chatSendUsesRoomMessagesRoute() {
 }
 
 test(chatReadsUseServedRoutes, chatReadsUseServedRoutes);
-test(chatSendUsesRoomMessagesRoute, chatSendUsesRoomMessagesRoute);
+test(chatSendRequiresStreamAuthorization, chatSendRequiresStreamAuthorization);

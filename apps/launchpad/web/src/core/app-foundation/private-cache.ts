@@ -7,8 +7,8 @@ export function isPrivateFoundationQuery(query: { queryKey: readonly unknown[]; 
 // A verified account can already be reading while the injected wallet reconnects.
 type RestoringAccount = { sessionId: string; wallet: string; epoch: number };
 type WalletFilter = (query: Parameters<typeof isPrivateFoundationQuery>[0]) => boolean;
-export async function clearPrivateFoundationCache(client: QueryClient, restoring?: RestoringAccount, walletFilter?: WalletFilter): Promise<void> {
-  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('kindle:private-state-cleared', { detail: { restoring: !!restoring } }));
+export async function clearPrivateFoundationCache(client: QueryClient, restoring?: RestoringAccount, walletFilter?: WalletFilter, firstWallet = false): Promise<void> {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('kindle:private-state-cleared', { detail: { restoring: !!restoring, firstWallet } }));
   const filters = { predicate: (query: Parameters<typeof isPrivateFoundationQuery>[0]) => {
     const [resource, session, wallet, chain, epoch] = query.queryKey;
     if (restoring && resource === 'private-account' && session === restoring.sessionId &&
@@ -20,8 +20,8 @@ export async function clearPrivateFoundationCache(client: QueryClient, restoring
   client.removeQueries(filters);
   await canceled;
 }
-export async function changeFoundationPrincipal(client: QueryClient, publishNext: () => void, restoring?: RestoringAccount, walletFilter?: WalletFilter): Promise<void> {
-  await clearPrivateFoundationCache(client, restoring, walletFilter);
+export async function changeFoundationPrincipal(client: QueryClient, publishNext: () => void, restoring?: RestoringAccount, walletFilter?: WalletFilter, firstWallet = false): Promise<void> {
+  await clearPrivateFoundationCache(client, restoring, walletFilter, firstWallet);
   publishNext();
 }
 export async function invalidateFoundationDeployment(client: QueryClient, previousDeployment: string): Promise<void> {

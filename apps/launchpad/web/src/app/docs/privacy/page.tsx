@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { DocArticle, DocSection } from '../doc-article';
 
-export const metadata: Metadata = { title: 'Privacy Policy' };
+export const metadata: Metadata = { title: 'Privacy Notice' };
 
 export default function PrivacyPage() {
   return (

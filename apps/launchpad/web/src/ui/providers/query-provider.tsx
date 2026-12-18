@@ -143,7 +143,8 @@ export function PrincipalCacheBarrier({ children }: { children: ReactNode }) {
         const scope = previousPrincipal.current?.anonymous && !principal && runtime.session?.chainId === 125 ? accountSession() : null;
         const restoring = scope && scope.session.wallet.toLowerCase() === account
           ? { sessionId: scope.session.sessionId, wallet: account, epoch: scope.epoch } : undefined;
-        await changeFoundationPrincipal(client, publish, restoring, filters.predicate);
+        const firstWallet = previousPrincipal.current?.anonymous === true && !principal && account !== null && runtime.session?.chainId === 125;
+        await changeFoundationPrincipal(client, publish, restoring, filters.predicate, firstWallet);
       }
     };
     void transition().catch(() => { if (active) setFailure('Something went wrong, reload the page'); });

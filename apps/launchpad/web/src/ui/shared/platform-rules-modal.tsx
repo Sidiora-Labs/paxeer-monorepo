@@ -185,7 +185,8 @@ export default function PlatformRulesModal() {
       // Opaque backdrop: no page control shows around the dialog. On a phone it fills the viewport.
       className="max-w-notice-max flex-col overflow-hidden rounded-xl bg-surface-1 backdrop:bg-canvas max-md:m-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-full max-md:rounded-none max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]"
     >
-      <div data-slot="dialog-body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {/* A zero flex basis collapses the rules in WebKit's auto-height desktop dialog. */}
+      <div data-slot="dialog-body" className="min-h-0 flex-auto overflow-y-auto overscroll-contain">
         <header data-slot="dialog-banner" className="bg-surface-2 px-6 pb-7 pt-8 text-center">
           <p className="text-sm font-bold text-text-muted">
             Launch, earn, <span className="text-accent">enjoy</span>

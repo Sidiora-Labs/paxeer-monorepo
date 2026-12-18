@@ -14,6 +14,7 @@ import { chartModeFeed } from './chart-mode-feed';
 import {
   canonicalCandleToDisplayBar,
   CHART_RESOLUTIONS,
+  CANDLE_PAGE_LIMIT,
   createReplayUdfDatafeed,
   registerChartReplayTransport,
   resolutionToWsTimeframe,
@@ -397,7 +398,7 @@ async function pageBoundaryKeepsContinuity() {
       const handed = structuredClone(newest);
       const reads = peer.candleReads.length;
       const older = await history(feed, base, base + 250 * minute);
-      expect(peer.candleReads.length - reads, 'one page and at most two small reads for its predecessor').toBeLessThanOrEqual(4);
+      expect(peer.candleReads.length - reads, 'at most two extra predecessor reads').toBeLessThanOrEqual(Math.ceil(early.length / CANDLE_PAGE_LIMIT) + 2);
       expect(newest[0].open, 'the newest page already opened at the close before it').toBe(older.at(-1)!.close);
       expectJoined(older, early);
       expectJoined([...older, ...newest], [...early, ...late]);
@@ -670,7 +671,7 @@ test('refused backfill retries the same range and keeps the accepted tail on res
         feed.getBars({}, '1', { from: late, to: late + minute, countBack: 300 },
           (items, meta) => meta.noData ? reject(new Error('Lost tail')) : resolve(items), reject)
       );
-      expect(failed.map(url => url.searchParams.get('limit'))).toEqual(['40', '20']);
+      expect(failed.map(url => url.searchParams.get('limit'))).toEqual(['18', '9']);
       expect(failed[0].searchParams.get('to')).toBe(failed[1].searchParams.get('to'));
       expect(bars.map(bar => bar.time)).toEqual([late * 1000]);
       peer.refusePages(() => true);
@@ -703,7 +704,7 @@ test('a smaller retry binds subsequent cursors and a failed reset retains the fu
         return reads.length === 1;
       });
       const bars = await history(feed, base, base + 51 * minute);
-      expect(reads).toEqual([['40', ''], ['20', ''], ['20', '20'], ['20', '40']]);
+      expect(reads).toEqual([['18', ''], ['9', ''], ['9', '9'], ['9', '18'], ['9', '27'], ['9', '36'], ['9', '45']]);
       expect(bars).toHaveLength(51);
       peer.refusePages(url => url.searchParams.has('cursor'));
       expect(await history(feed, base, base + 51 * minute)).toEqual(bars);
@@ -727,7 +728,7 @@ test('a failed cursor keeps the validated prefix and retries with the bound limi
     const feed = feedFor(peer);
     try {
       const bars = await history(feed, base, base + 51 * minute);
-      expect(bars.map(bar => bar.time)).toEqual(candles.slice(0, 40).map(c => Date.parse(c.start)));
+      expect(bars.map(bar => bar.time)).toEqual(candles.slice(0, 18).map(c => Date.parse(c.start)));
       expect(failed).toHaveLength(2);
       expect(failed[1]).toBe(failed[0]);
     } finally {

@@ -318,14 +318,17 @@ export function usePositionPages(first: TrackedPortfolio | null, wallet: string,
       retry: false,
     }).then(page => {
       if (current.current !== key || flight.current !== request) return;
-      if (page.data.next === next || page.data.summary.snapshotId !== first.data.summary.snapshotId) throw new Error('Your positions changed. Refresh to see more');
+      if (page.data.summary.snapshotId !== first.data.summary.snapshotId ||
+          (page.data.next && pages.some(previous => previous.data.next === page.data.next))) {
+        throw new Error('Your positions changed. Refresh to see more');
+      }
       setExtra(previous => ({ key, pages: previous.key === key ? [...previous.pages, page] : [page] }));
     }).catch((error: unknown) => {
       if (current.current === key && flight.current === request) setMoreError(error instanceof Error ? error : new Error("Couldn't load more positions"));
     }).finally(() => {
       if (current.current === key && flight.current === request) { flight.current = null; setLoadingMore(false); }
     });
-  }, [next, first, owner, wallet, key, account, client, snapshot]);
+  }, [next, first, owner, wallet, key, account, client, snapshot, pages]);
   useEffect(() => {
     if (allPages && next && !loadingMore && !moreError) loadMore();
   }, [allPages, next, loadingMore, moreError, loadMore]);

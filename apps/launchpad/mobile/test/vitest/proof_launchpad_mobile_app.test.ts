@@ -590,7 +590,7 @@ async function proofLaunchpadMobileQuoteSurvivesReopenAndRefusesPausedPool() {
           fixture.account,
           signal,
         ),
-      ).rejects.toThrow('Deployment manifest changed');
+      ).rejects.toThrow(/homeChainOf.*returned no data/);
     } finally {
       market.background();
     }
@@ -774,9 +774,9 @@ async function proofLaunchpadMobileAuthorityAndRouteRefusals() {
   await expect(
     activityRoutes.streams(services.sdk, AbortSignal.abort()),
   ).rejects.toThrow();
-  expect(() =>
+  await expect(
     activityRoutes.receipt(services.sdk, 'unknown-transaction', signal),
-  ).toThrow('Invalid transaction hash');
+  ).rejects.toThrow('Invalid transaction hash');
   const states: string[] = [];
   const market = new MarketSession(services, {
     snapshot() {

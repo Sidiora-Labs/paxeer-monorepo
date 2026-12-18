@@ -86,7 +86,7 @@ describe('platform rules modal', () => {
     const body = dialog.querySelector<HTMLElement>('[data-slot="dialog-body"]')!;
     const footer = dialog.querySelector<HTMLElement>('[data-slot="dialog-footer"]')!;
     expect(body.className).toMatch(/\bmin-h-0\b/);
-    expect(body.className).toMatch(/\bflex-1\b/);
+    expect(body.className).toMatch(/\bflex-auto\b/);
     expect(body.className).toContain('overflow-y-auto');
     expect(footer.className).toMatch(/\bshrink-0\b/);
     expect(footer.parentElement).toBe(dialog);

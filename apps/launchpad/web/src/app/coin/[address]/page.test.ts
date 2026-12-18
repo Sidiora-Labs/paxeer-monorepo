@@ -31,6 +31,22 @@ async function titleFor(address: string): Promise<string> {
 
 beforeEach(() => { resolver.resolvePoolSnapshot.mockReset(); request.userAgent = ''; });
 
+test('the coin preview uses the published logo and description, retaining inherited images without a logo', async () => {
+  const coin = snapshot({ name: 'Moon Cat', symbol: 'MCAT' });
+  const props = { params: Promise.resolve({ address: POOL }), searchParams: Promise.resolve({}) };
+  resolver.resolvePoolSnapshot.mockResolvedValue({
+    ...coin, token: { ...coin.token, logoAssetId: 'published' }, metadata: { description: ' A lunar cat ' },
+  });
+  const preview = await generateMetadata(props);
+  expect(preview.description).toBe('A lunar cat');
+  expect(preview.openGraph).toMatchObject({
+    title: 'Moon Cat (MCAT)', description: 'A lunar cat',
+    images: [{ url: expect.stringContaining(`/logo/${TOKEN}.png`), alt: 'Moon Cat (MCAT)' }],
+  });
+  resolver.resolvePoolSnapshot.mockResolvedValue(coin);
+  expect((await generateMetadata(props)).openGraph).toBeUndefined();
+});
+
 test('coinTitleNamesTheCoin', async () => {
   resolver.resolvePoolSnapshot.mockResolvedValue(snapshot({ name: 'Moon Cat', symbol: 'MCAT' }));
   expect(await titleFor(POOL.toUpperCase().replace('0X', '0x'))).toBe('Moon Cat (MCAT) | incipio');

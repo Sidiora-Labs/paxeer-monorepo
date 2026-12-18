@@ -17,7 +17,7 @@ function titleTemplate(): string {
 const DOCUMENTS: ReadonlyArray<{ title: string; load: () => Promise<{ metadata: Metadata }> }> = [
   { title: 'Documentation', load: () => import('./page') },
   { title: 'Terms of Use', load: () => import('./terms/page') },
-  { title: 'Privacy Policy', load: () => import('./privacy/page') },
+  { title: 'Privacy Notice', load: () => import('./privacy/page') },
   { title: 'DMCA Guidelines', load: () => import('./dmca/page') },
   { title: 'Trademark Guidelines', load: () => import('./trademark-guidelines/page') },
   { title: 'Do Not Sell My Data', load: () => import('./do-not-sell/page') },

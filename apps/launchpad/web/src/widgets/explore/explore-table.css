@@ -39,6 +39,8 @@
 
   .explore-table td[data-column='coin'] {
     grid-column: 1 / -1;
+    /* A static grid item still honors the sticky cell's z-index and covers the star. */
+    z-index: auto;
     min-width: 0;
     padding-inline-end: var(--sl-touch-target-min);
   }

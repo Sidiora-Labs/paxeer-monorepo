@@ -54,9 +54,10 @@ test('socialSlotsCheckTheirHost shows the refusal on the field and the row', () 
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
+  let preview: string[] = [];
   function Harness() {
     const [links, setLinks] = React.useState<string[]>([]);
-    return <SocialLinksDisclosure links={links} onChange={setLinks} defaultOpen />;
+    return <SocialLinksDisclosure links={links} onChange={(next, accepted) => { setLinks(next); preview = accepted; }} defaultOpen />;
   }
   act(() => root!.render(<Harness />));
   const input = host.querySelector<HTMLInputElement>('#create-link-telegram')!;
@@ -65,9 +66,15 @@ test('socialSlotsCheckTheirHost shows the refusal on the field and the row', () 
     setter.call(input, 'https://x.com/paxe');
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
+  expect(preview).toEqual([]);
   expect(host.querySelector('#create-link-telegram')!.getAttribute('aria-invalid')).toBe('true');
   expect(host.textContent).toContain(slotLinkProblem('telegram', 'https://x.com/paxe')!);
   expect(host.querySelector<HTMLInputElement>('#create-link-telegram')!.value).toBe('https://x.com/paxe');
+  act(() => {
+    setter.call(input, 'https://t.me/paxe');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(preview).toEqual(['https://t.me/paxe']);
 });
 
 test('linkWithWhitespaceIsRefusedBeforeParsing', () => {
@@ -102,4 +109,33 @@ test('linkWithWhitespaceIsRefusedBeforeParsing', () => {
   }
   expect(linkProblem('https://mycoin.com/path?q=1#top')).toBeNull();
   expect(linkProblem('https://mycoin.com:8443/a')).toBeNull();
+});
+
+test('a fresh draft accepts five links and keeps the fifth when the fourth is cleared', () => {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  let saved: string[] = [];
+  function Harness() {
+    const [links, setLinks] = React.useState<string[]>([]);
+    return <SocialLinksDisclosure links={links} onChange={next => { saved = next; setLinks(next); }} defaultOpen />;
+  }
+  act(() => root!.render(<Harness />));
+  function fill(slot: string, value: string) {
+    const input = host!.querySelector<HTMLInputElement>(`#create-link-${slot}`)!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  fill('x', 'https://x.com/lake');
+  fill('telegram', 'https://t.me/lake');
+  fill('website', 'https://example.com');
+  fill('other-0', 'https://example.org');
+  fill('other-1', 'https://example.net');
+  expect(saved).toHaveLength(5);
+  expect(host.querySelectorAll('input')).toHaveLength(5);
+  fill('other-0', '');
+  expect(saved).toHaveLength(4);
+  expect(saved[3]).toBe('https://example.net');
 });

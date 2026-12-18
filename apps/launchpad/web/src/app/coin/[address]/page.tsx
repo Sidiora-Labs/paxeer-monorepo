@@ -20,6 +20,8 @@ import { readChainRevenue } from '@/widgets/holder-rewards/chain-revenue-reader'
 import { homeChainClient } from '@/widgets/trade/home-chain';
 import { getPaxeerRpcUrl } from '@/core/rpc';
 import { userFacingMessage } from '@/core/user-facing-error';
+import { PRODUCT_DESCRIPTION, PRODUCT_NAME } from '@/core/brand';
+import { metadataApiUrl } from '@/core/sdk-config';
 import { displayCoinText } from '@/utils/coin-text';
 import type { Address } from 'viem';
 
@@ -108,7 +110,17 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const token = data?.token;
   if (!token) return { title: FALLBACK_TITLE };
   const tokenAddress = token.address ?? data.pool.tokenAddress;
-  return { title: `${displayCoinText(token.name, tokenAddress)} (${displayCoinText(token.symbol, tokenAddress)})` };
+  const title = `${displayCoinText(token.name, tokenAddress)} (${displayCoinText(token.symbol, tokenAddress)})`;
+  const description = data.metadata?.description?.trim() || PRODUCT_DESCRIPTION;
+  // The public logo route serves the approved asset by token address.
+  const logo = token.logoAssetId ? metadataApiUrl(`/logo/${tokenAddress.toLowerCase()}.png`) : null;
+  return {
+    title,
+    description,
+    ...(logo && {
+      openGraph: { title, description, siteName: PRODUCT_NAME, type: 'website', images: [{ url: logo, alt: title }] },
+    }),
+  };
 }
 
 export default async function CoinPage({ params, searchParams }: Props) {

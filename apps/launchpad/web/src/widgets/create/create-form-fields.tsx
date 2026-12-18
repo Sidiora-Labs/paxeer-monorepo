@@ -69,6 +69,7 @@ export interface CreateFormFieldsProps {
   errors: Record<string, string>;
   locked: boolean;
   onEdit: <K extends keyof CreationDraftV2>(key: K, value: CreationDraftV2[K]) => void;
+  onSocialChange?: (links: string[], accepted: string[]) => void;
   registeredOpticals: readonly string[];
   registry: OpticalRegistryState;
   opticalReason: (presetId: string) => string | null;
@@ -87,7 +88,7 @@ export function InlineCounter({ id, count, max, unit }: { id: string; count: num
   );
 }
 
-export function CreateFormFields({ draft, errors, locked, onEdit, registeredOpticals, registry, opticalReason, media }: CreateFormFieldsProps) {
+export function CreateFormFields({ draft, errors, locked, onEdit, onSocialChange, registeredOpticals, registry, opticalReason, media }: CreateFormFieldsProps) {
   const descriptionCount = [...draft.description].length;
   const [tickerLeftOut, setTickerLeftOut] = useState(false);
   // A ticker restored from an older draft is put in the same form as a typed one.
@@ -147,7 +148,7 @@ export function CreateFormFields({ draft, errors, locked, onEdit, registeredOpti
           />
           <SocialLinksDisclosure
             links={draft.socialLinks}
-            onChange={links => onEdit('socialLinks', links)}
+            onChange={onSocialChange ?? (links => onEdit('socialLinks', links))}
             disabled={locked}
             error={fieldMessage('socialLinks', errors.socialLinks)}
           />

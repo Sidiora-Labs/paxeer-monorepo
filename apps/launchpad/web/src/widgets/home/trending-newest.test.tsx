@@ -159,6 +159,24 @@ const props = { columnId: 'home-1', filter: '', density: 'comfortable' as const,
 const failure = "Couldn't load trending coins";
 const lateNotice = 'Rankings may be a little behind right now';
 
+test('a server-rendered first ranking contains coin links before browser effects', async () => {
+  const { renderToString } = await import('react-dom/server');
+  const { queryKeys } = await import('@/core/query-keys');
+  const { marketLimits } = await import('@/page-modules/token/market-session');
+  const client = new SdkClient({ apiOrigin: origin, identityOrigin: origin, mediaOrigin: origin, streamOrigin: 'ws://127.0.0.1:1', approvedStreamOrigins: ['ws://127.0.0.1:1'], production: false });
+  const queries = new QueryClient();
+  queries.setQueryData(queryKeys.rankings(origin, 'trending', null, marketLimits.rankingPage), rankingPage('trending', [poolA]));
+  const html = renderToString(
+    <WagmiProvider config={wagmiConfig}>
+      <QueryClientProvider client={queries}>
+        <MarketClientContext.Provider value={client}><TrendingWidget {...props} /></MarketClientContext.Provider>
+      </QueryClientProvider>
+    </WagmiProvider>,
+  );
+  queries.clear();
+  expect(html).toContain(`href="/coin/${poolA.toLowerCase()}"`);
+});
+
 function shownPools(container: HTMLElement) {
   return Array.from(container.querySelectorAll('ol > li[data-pool]'), row => row.getAttribute('data-pool'));
 }
