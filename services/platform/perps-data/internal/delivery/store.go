@@ -184,8 +184,8 @@ func (s *Store) claim(ctx context.Context, owner string, limit int, duration tim
 }
 
 // claimSQL first locks a bounded sequence window through a partial index.
-// The ordered barrier read visits only that window and stops at its first
-// blocked row; an empty barrier never scans the remaining backlog.
+// Find the first blocked row in the locked window itself. Its columns
+// already include every value needed to decide whether a lease can start.
 func (s *Store) claimSQL(relay bool) string {
 	open := "o.state='pending'"
 	if relay {
@@ -197,9 +197,8 @@ func (s *Store) claimSQL(relay bool) string {
   FROM ` + s.table("delivery_outbox") + ` o WHERE ` + open + `
   ORDER BY o.perps_seq LIMIT $1 FOR UPDATE),
  barrier AS (
-  SELECT o.perps_seq FROM ` + s.table("delivery_outbox") + ` o
-  WHERE ` + open + ` AND o.perps_seq<=(SELECT perps_seq FROM candidates ORDER BY perps_seq DESC LIMIT 1)
-  AND (o.available_at>(SELECT at FROM instant) OR o.lease_until>(SELECT at FROM instant)
+  SELECT o.perps_seq FROM candidates o
+  WHERE (o.available_at>(SELECT at FROM instant) OR o.lease_until>(SELECT at FROM instant)
      OR (o.state='quarantined' AND o.failure_class='transient'))
   ORDER BY o.perps_seq LIMIT 1),
  picked AS (
