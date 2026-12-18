@@ -120,5 +120,7 @@ test(gasZeroFormat);
 test('prefers exact wei over a rounded gas quote and falls back for invalid wei', () => {
   const quote = { ...zeroPrice, price: 2.11 };
   expect(formatGasValue({ ...quote, wei: '2100000000' }, 'gwei')).toBe('2.1 Gwei');
+  expect(formatGasValue({ ...quote, wei: '1875000000' }, 'gwei')).toBe('1.875 Gwei');
+  expect(formatGasValue({ ...quote, wei: '9007199254740992' }, 'gwei')).toBe('2.11 Gwei');
   expect(formatGasValue({ ...quote, wei: '' }, 'gwei')).toBe('2.11 Gwei');
 });

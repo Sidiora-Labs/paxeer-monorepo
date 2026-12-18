@@ -6,9 +6,7 @@ import React from 'react';
 import config from 'configs/app';
 import buildUrl from 'lib/api/buildUrl';
 import 'graphiql/graphiql.css';
-import useApiQuery from 'lib/api/useApiQuery';
 import { useColorMode } from 'toolkit/chakra/color-mode';
-import { ContentLoader } from 'toolkit/components/loaders/ContentLoader';
 import { ZERO_ADDRESS } from 'toolkit/utils/consts';
 
 const feature = config.features.apiDocs;
@@ -26,35 +24,13 @@ const graphQLStyle = {
 };
 
 const GraphQL = () => {
-
-  const latestTxsQuery = useApiQuery('general:homepage_txs', {
-    queryOptions: {
-      enabled: feature.isEnabled,
-    },
-  });
-
   const { colorMode } = useColorMode();
 
   if (!feature.isEnabled) {
     return null;
   }
 
-  if (latestTxsQuery.isPending) {
-    return <ContentLoader/>;
-  }
-
-  const latestTxHash = latestTxsQuery.data?.[0]?.hash;
-
-  const initialQuery = latestTxHash ? `{
-    transaction(
-      hash: "${ latestTxHash }"
-    ) {
-      hash
-      blockNumber
-      value
-      gasUsed
-    }
-  }` : `{
+  const initialQuery = `{
     address(
       hash: "${ ZERO_ADDRESS }"
     ) {

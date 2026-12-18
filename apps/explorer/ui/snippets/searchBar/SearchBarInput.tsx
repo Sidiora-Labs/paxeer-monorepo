@@ -96,6 +96,7 @@ const SearchBarInput = (
         aria-controls={ isSuggestOpen ? suggestionId : undefined }
         aria-haspopup="dialog"
         type="search"
+        css={{ '&::-webkit-search-cancel-button': { display: 'none' } }}
         autoCapitalize="none"
         spellCheck={ false }
         h="full"
