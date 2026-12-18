@@ -18,6 +18,7 @@ import { accountSession, subscribeAccount } from '@/widgets/profile/account-tran
 import { RegionBoundary } from './region-boundary';
 import SidebarNav, { useRailState } from './sidebar-nav';
 import TopBar from './top-bar';
+import { BalanceVisibilityProvider } from '@/widgets/profile/balance-visibility';
 import TickerStrip from './ticker-strip';
 import MobileBottomNav from './mobile-bottom-nav';
 import { SHELL_TOP_VARS } from './nav-config';
@@ -26,6 +27,10 @@ import { startCoinTap } from '@/widgets/trading/chart-tap';
 import './shell.css';
 
 export default function AppShell({ children }: { children: ReactNode }) {
+  return <BalanceVisibilityProvider><ShellContent>{children}</ShellContent></BalanceVisibilityProvider>;
+}
+
+function ShellContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   // Prefetch only on intent. The board can contain hundreds of coin links.

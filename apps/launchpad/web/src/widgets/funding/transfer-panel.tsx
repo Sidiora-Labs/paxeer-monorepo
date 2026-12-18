@@ -70,9 +70,17 @@ export default function TransferPanel() {
   };
   const preview = async () => {
     if (!transfer || !asset || !session || pending) return;
+    let amountRaw: bigint;
+    try {
+      amountRaw = parseAssetAmount(asset, amount);
+    } catch {
+      setError(`Enter a positive ${asset.symbol} amount with up to ${asset.decimals} decimal places`);
+      return;
+    }
+    if (!amountRaw) { setError('Enter an amount greater than zero'); return; }
     const scope = runtime.sessions.capture();
     setPending(true); setError(undefined);
-    try { const value = await transfer.preview(crypto.randomUUID(), asset, recipient, parseAssetAmount(asset, amount).toString()); runtime.sessions.assertCurrent(scope, true); setReview(value); }
+    try { const value = await transfer.preview(crypto.randomUUID(), asset, recipient, amountRaw.toString()); runtime.sessions.assertCurrent(scope, true); setReview(value); }
     catch (failure) { if (!scope.signal.aborted) setError(plainTransferError(failure)); }
     finally { if (!scope.signal.aborted) setPending(false); }
   };

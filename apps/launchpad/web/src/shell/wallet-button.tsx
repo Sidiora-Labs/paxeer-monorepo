@@ -26,6 +26,7 @@ import SignInModal from './sign-in-modal';
 import { closeAccountMenu, openAccountMenu, useAccountMenu } from './account-menu-store';
 import { WalletMark } from './sign-in-wallet-row';
 import { useLiveBalances } from '@/widgets/trading/use-live-balances';
+import { useBalanceVisibility } from '@/widgets/profile/balance-visibility';
 import { useTradeExecutionDeployment } from '@/widgets/trading/transaction-controls/deployment-context';
 
 const loadWalletMenu = () => import('./wallet-modal');
@@ -78,6 +79,7 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   const { openModal, open: signInWaiting } = useAuthModal();
   const pathname = usePathname();
   const menu = useAccountMenu();
+  const { hidden } = useBalanceVisibility();
   const avatarRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     closeAccountMenu();
@@ -165,10 +167,10 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
     );
   }
 
-  const balanceFigure = balance?.balance !== null && balance?.balance !== undefined
+  const balanceFigure = hidden ? '••••••' : balance?.balance !== null && balance?.balance !== undefined
     ? formatUsdl(balance.balance, { compact: true, unit: false })
     : null;
-  const balanceText = balanceFigure !== null ? `${balanceFigure} USDL` : null;
+  const balanceText = hidden ? 'hidden' : balanceFigure !== null ? `${balanceFigure} USDL` : null;
   const balanceTitle = balanceText !== null
     ? `USDL balance ${balanceText}`
     : balance?.failed
