@@ -228,6 +228,30 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
   await advance(10_000);
   assert.equal(requests.length, 4);
   assert.equal(ticks.length, 2);
+  // A long candle can open well before the last five minutes.
+  for (const [interval, seconds] of [
+    ["15", 900],
+    ["60", 3600],
+    ["240", 14400],
+    ["1D", 86400],
+  ] as const) {
+    liveBars.push([historyBar]);
+    feed.subscribeBars(
+      symbol,
+      interval as ResolutionString,
+      () => {},
+      "live",
+      () => {},
+    );
+    await advance(250);
+    feed.unsubscribeBars("live");
+    const request = requests.at(-1)!;
+    assert.equal(request.url.searchParams.get("resolution"), interval);
+    assert.equal(
+      Number(request.url.searchParams.get("from")),
+      Math.floor(request.time / 1000) - seconds,
+    );
+  }
   const pong = once(socket!, "pong");
   socket!.ping();
   await pong;

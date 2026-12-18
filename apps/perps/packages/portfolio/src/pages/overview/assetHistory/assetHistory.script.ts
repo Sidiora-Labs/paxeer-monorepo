@@ -54,7 +54,7 @@ export const useAssetHistoryScript = (options: AssetHistoryScriptOptions) => {
     return { startTime, endTime };
   }, [dateRange]);
 
-  const [assetData, { meta: assetMeta, isLoading: assetLoading }] =
+  const [assetData, { meta: assetMeta, isLoading: assetLoading, isValidating, error, retry }] =
     useAssetsHistory(
       {
         startTime,
@@ -128,6 +128,9 @@ export const useAssetHistoryScript = (options: AssetHistoryScriptOptions) => {
 
   return {
     dataSource,
+    isValidating,
+    failed: isWeb3Wallet && Boolean(error),
+    retry,
     total: meta?.total,
     isLoading,
     queryParameter: {

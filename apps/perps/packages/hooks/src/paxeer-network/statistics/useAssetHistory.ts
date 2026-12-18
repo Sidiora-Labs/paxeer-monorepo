@@ -76,7 +76,7 @@ export const useAssetsHistory = (
     return `/v1/asset/history?${searchParams.toString()}`;
   };
 
-  const { data, isLoading, mutate } = usePrivateQuery<API.AssetHistory>(
+  const { data, isLoading, isValidating, error, mutate } = usePrivateQuery<API.AssetHistory>(
     getKey(),
     {
       formatter: (data) => data,
@@ -109,7 +109,7 @@ export const useAssetsHistory = (
   }, []);
 
   return useMemo(
-    () => [data?.rows ?? EMPTY_LIST, { meta: data?.meta, isLoading }] as const,
-    [data?.rows, data?.meta, isLoading],
+    () => [data?.rows ?? EMPTY_LIST, { meta: data?.meta, isLoading, isValidating, error, retry: mutate }] as const,
+    [data?.rows, data?.meta, isLoading, isValidating, error, mutate],
   );
 };

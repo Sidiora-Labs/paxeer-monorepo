@@ -249,12 +249,14 @@ export class PerpsDatafeed implements IBasicDataFeed {
       }
     };
 
+    // History filters by candle open time. Calendar bars are built from days.
+    const lookback = Math.max(300, (Number(resolution) || 1440) * 60);
     const poll = () => {
       const now = Math.floor(Date.now() / 1000);
       const qs = new URLSearchParams({
         symbol: symbolKey,
         resolution: String(resolution),
-        from: String(now - 300),
+        from: String(now - lookback),
         to: String(now + 1),
         countback: "1",
       });

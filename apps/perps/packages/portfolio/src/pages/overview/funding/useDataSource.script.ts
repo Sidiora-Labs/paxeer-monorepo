@@ -22,7 +22,7 @@ export const useFundingHistoryHook = () => {
   const [symbol, setSymbol] = useState<string>("All");
   const { page, pageSize, setPage, parsePagination } = usePagination();
 
-  const [data, { isLoading, meta, isValidating }] = useFundingFeeHistory(
+  const [data, { isLoading, meta, isValidating, error, retry }] = useFundingFeeHistory(
     {
       // dataRange: dateRange.map((date) => date.getTime()),
       dataRange: [
@@ -65,6 +65,8 @@ export const useFundingHistoryHook = () => {
 
   return {
     dataSource: data,
+    failed: Boolean(error),
+    retry,
     isLoading,
     isValidating,
     // onDateRangeChange,

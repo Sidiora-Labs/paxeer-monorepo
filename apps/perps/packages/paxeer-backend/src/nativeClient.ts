@@ -1,3 +1,4 @@
+import { paxeerChain } from "./core/chain";
 import type { FundingPayment } from "./types/perps";
 import { formatUnits, parseUnits } from "viem";
 import {
@@ -654,6 +655,7 @@ export async function nativeRequest(
             amount: Number(formatUnits(BigInt(row.amount), token.decimals)),
             side: row.eventType === "withdrawn" ? "WITHDRAW" : "DEPOSIT",
             trans_status: "COMPLETED",
+            chain_id: paxeerChain.id,
             tx_id: row.txHash,
             created_time: time,
           });

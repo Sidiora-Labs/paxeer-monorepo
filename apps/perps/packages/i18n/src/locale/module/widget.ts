@@ -20,6 +20,8 @@ export const widget = {
   "linkDevice.scanQRCode": "Scan QR Code",
   "linkDevice.scanQRCode.description":
     "Click the <0/> icon in the top right corner on desktop to generate a QR code to scan.",
+  "linkDevice.scanQRCode.cameraUnavailable": "Camera unavailable. Check camera access in your browser settings.",
+  "linkDevice.scanQRCode.retry": "Try again",
   "linkDevice.scanQRCode.tooltip": "Link to Desktop via QR Code",
   "linkDevice.scanQRCode.connected.description":
     "You are connected via another device. This mode is for trading only. To switch networks, deposit or withdraw assets, please disconnect and reconnect your wallet on this device.",

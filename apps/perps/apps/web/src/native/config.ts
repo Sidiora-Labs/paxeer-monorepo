@@ -13,7 +13,7 @@ export class NativeConfigStore implements ConfigStore {
       operatorUrl: "",
       domain: "paxeer-network",
       brokerId: "paxeer-network",
-      brokerName: "paxeer-network",
+      brokerName: "Paxeer Xtrades",
       networkId: "mainnet",
       env: "prod",
       chainNamespace: ChainNamespace.evm,

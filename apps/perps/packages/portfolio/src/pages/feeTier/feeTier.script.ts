@@ -1,15 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { useEffect, useMemo, useState } from "react";
-import { on } from "events";
-import {
-  useAccount,
-  useAccountInfo,
-  usePrivateQuery,
-} from "@paxeer-network/hooks";
-import { useDataTap } from "@paxeer-network/react-app";
-import { AccountStatusEnum, API } from "@paxeer-network/types";
+import React, { useMemo } from "react";
+import { useAccountFeeTier } from "@paxeer-network/hooks";
 import type { Column, TanstackColumn } from "@paxeer-network/ui";
-import { Decimal } from "@paxeer-network/utils";
+
 import { useFeeTierColumns } from "./column";
 import { dataSource as defaultDataSource } from "./dataSource";
 
@@ -54,32 +47,11 @@ export interface FeeDataType {
   taker_fee: string;
 }
 
-const findCurrentTier = (feeList: FeeDataType[], data: API.AccountInfo) => {
-  const { futures_taker_fee_rate = 0, futures_maker_fee_rate = 0 } = data;
-  const takerRate = new Decimal(futures_taker_fee_rate).mul(0.01);
-  const makerRate = new Decimal(futures_maker_fee_rate).mul(0.01);
-  const findItem = feeList.find((item) => {
-    const itemTakerRate = item.taker_fee.split("/")?.[0].trim();
-    const itemMakerRate = item.maker_fee.split("/")?.[0].trim();
-    return (
-      itemTakerRate === `${takerRate.toNumber()}%` &&
-      itemMakerRate === `${makerRate.toNumber()}%`
-    );
-  });
-  return findItem?.tier;
-};
-
 export const useFeeTierScript = (options?: UseFeeTierScriptOptions) => {
   const { dataAdapter, headerDataAdapter, onRow, onCell } = options || {};
-  const [tier, setTier] = useState<number | null>();
-  const { data, isLoading } = useAccountInfo();
-  const { state } = useAccount();
-
+  const account = useAccountFeeTier();
+  const tier = account?.tier;
   const cols = useFeeTierColumns();
-
-  const { data: volumeStatistics } = usePrivateQuery<{
-    perp_volume_last_30_days: number;
-  }>("/v1/volume/user/stats");
 
   const { columns, dataSource } = useMemo(() => {
     return typeof dataAdapter === "function"
@@ -87,28 +59,11 @@ export const useFeeTierScript = (options?: UseFeeTierScriptOptions) => {
       : { columns: cols, dataSource: defaultDataSource };
   }, [dataAdapter, cols, tier]);
 
-  useEffect(() => {
-    if (!data || isLoading) {
-      return;
-    }
-    setTier(findCurrentTier(dataSource, data));
-  }, [data, isLoading, dataSource]);
-
-  const authData = useDataTap(
-    {
-      tier: tier,
-      vol: volumeStatistics?.perp_volume_last_30_days,
-    },
-    {
-      accountStatus:
-        state.status === AccountStatusEnum.EnableTradingWithoutConnected
-          ? AccountStatusEnum.EnableTradingWithoutConnected
-          : AccountStatusEnum.EnableTrading,
-    },
-  );
-
   return {
-    ...authData,
+    tier,
+    vol: account?.volume,
+    maker: account?.maker,
+    taker: account?.taker,
     columns: columns,
     dataSource: dataSource,
     onRow: onRow,

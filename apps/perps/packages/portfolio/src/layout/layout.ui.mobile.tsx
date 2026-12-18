@@ -6,7 +6,8 @@ import {
   type ScaffoldProps,
 } from "@paxeer-network/ui-scaffold";
 import { LayoutProvider } from "./context";
-import { usePortfolioLayoutScriptType } from "./layout.script";
+import { PortfolioLeftSidebarPath, type usePortfolioLayoutScriptType } from "./layout.script";
+import { PortfolioTabs } from "./layout.ui";
 
 export const PortfolioLayoutMobile: FC<
   PropsWithChildren<
@@ -44,6 +45,13 @@ export const PortfolioLayoutMobile: FC<
             paddingBottom: contentBottomPadding,
           }}
         >
+          {props.current === PortfolioLeftSidebarPath.Overview && (
+            <PortfolioTabs
+              current={props.current}
+              items={props.items}
+              routerAdapter={props.routerAdapter}
+            />
+          )}
           {props.children}
         </Box>
         <footer className="oui-scaffold-bottomNav oui-fixed oui-bottom-0 oui-z-10 oui-w-full oui-bg-base-9 oui-pb-[calc(env(safe-area-inset-bottom))]">

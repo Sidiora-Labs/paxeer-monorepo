@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMemo } from "react";
-import { useFeeState } from "@paxeer-network/hooks";
+
 import { useTranslation } from "@paxeer-network/i18n";
 import { Box, Flex, Text, useScreen } from "@paxeer-network/ui";
 import { Decimal } from "@paxeer-network/utils";
@@ -14,7 +14,9 @@ export type FeeTierHeaderItemProps = {
 
 export type FeeTierHeaderProps = {
   tier?: number | null;
-  vol?: number | null;
+  vol?: number | string | null;
+  maker?: number;
+  taker?: number;
   headerDataAdapter?: (original: any[]) => any[];
 };
 
@@ -70,7 +72,7 @@ export const FeeTierHeader: React.FC<FeeTierHeaderProps> = (props) => {
   const { t } = useTranslation();
   const { tier, vol, headerDataAdapter } = props;
   const { isMobile } = useScreen();
-  const { takerFee, makerFee, rwaTakerFee, rwaMakerFee } = useFeeState();
+  const { maker, taker } = props;
 
   const mergedData = useMemo<FeeTierHeaderItemProps[]>(() => {
     const baseItems: FeeTierHeaderItemProps[] = [
@@ -83,12 +85,12 @@ export const FeeTierHeader: React.FC<FeeTierHeaderProps> = (props) => {
             angle={270}
             size={isMobile ? "xs" : "base"}
           >
-            {tier || "--"}
+            {tier ?? "--"}
           </Text.gradient>
         ),
       },
       {
-        label: `${t("portfolio.feeTier.header.30dVolume")} (USDL)`,
+        label: `${t("common.select.14d")} ${t("common.volume")} (USDL)`,
         interactive: false,
         value: (
           <Text.numeral
@@ -110,7 +112,9 @@ export const FeeTierHeader: React.FC<FeeTierHeaderProps> = (props) => {
             angle={270}
             size={isMobile ? "xs" : "base"}
           >
-            {takerFee || "--"} (RWA: {rwaTakerFee || "--"})
+            {taker === undefined
+              ? "--"
+              : new Decimal(taker).div(100).toString() + "%"}
           </Text.gradient>
         ),
       },
@@ -123,7 +127,9 @@ export const FeeTierHeader: React.FC<FeeTierHeaderProps> = (props) => {
             angle={270}
             size={isMobile ? "xs" : "base"}
           >
-            {makerFee || "--"} (RWA: {rwaMakerFee || "--"})
+            {maker === undefined
+              ? "--"
+              : new Decimal(maker).div(100).toString() + "%"}
           </Text.gradient>
         ),
       },
@@ -133,17 +139,7 @@ export const FeeTierHeader: React.FC<FeeTierHeaderProps> = (props) => {
       return headerDataAdapter(baseItems);
     }
     return baseItems;
-  }, [
-    headerDataAdapter,
-    isMobile,
-    makerFee,
-    rwaMakerFee,
-    rwaTakerFee,
-    t,
-    takerFee,
-    tier,
-    vol,
-  ]);
+  }, [headerDataAdapter, isMobile, maker, t, taker, tier, vol]);
 
   if (!Array.isArray(mergedData)) {
     return null;

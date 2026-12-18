@@ -34,6 +34,8 @@ test("vault history separates deposits and withdrawals before filtering and pagi
   assert.equal(deposits.rows.length, 1);
   assert.equal(deposits.rows[0].id, 4);
   assert.equal(deposits.rows[0].amount, 125);
+  assert.equal(deposits.rows[0].chain_id, 125);
+  assert.equal((await history("side=WITHDRAW")).rows[0].chain_id, 125);
   assert.deepEqual(
     (await history("side=WITHDRAW")).rows.map((row: { id: number }) => row.id),
     [1],

@@ -43,7 +43,7 @@ export const useFundingFeeHistory = (
 
     return `/v1/funding_fee/history?${search.toString()}`;
   };
-  const { data, isLoading, isValidating } =
+  const { data, isLoading, isValidating, error, mutate } =
     usePrivateQuery<API.FundingFeeHistory>(getKey(), {
       // initialSize: 1,
       formatter: (data) => data,
@@ -71,8 +71,8 @@ export const useFundingFeeHistory = (
   }, [data, infos]);
 
   return useMemo(
-    () => [parsedData, { meta: data?.meta, isLoading, isValidating }] as const,
-    [parsedData, data?.meta, isLoading, isValidating],
+    () => [parsedData, { meta: data?.meta, isLoading, isValidating, error, retry: mutate }] as const,
+    [parsedData, data?.meta, isLoading, isValidating, error, mutate],
   );
 };
 
