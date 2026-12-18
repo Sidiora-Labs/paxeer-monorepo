@@ -20,6 +20,7 @@ export type AdditionalInfoProps = {
   onValueChange?: (key: keyof PaxeerNetworkOrder, value: any) => void;
   orderTypeExtra?: OrderType;
   showExtra?: boolean;
+  allowHidden?: boolean;
 };
 
 export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
@@ -37,8 +38,9 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
   };
 
   useEffect(() => {
-    props.onValueChange?.("visible_quantity", props.hidden ? 0 : 1);
-  }, [props.hidden]);
+    if (props.allowHidden)
+      props.onValueChange?.("visible_quantity", props.hidden ? 0 : undefined);
+  }, [props.hidden, props.allowHidden]);
 
   return (
     <div
@@ -47,7 +49,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
         "oui-text-base-contrast-54",
       )}
     >
-      <Flex
+      {props.showExtra && <Flex
         justify={pinned ? "start" : "between"}
         mb={3}
         width={pinned ? "unset" : "100%"}
@@ -136,7 +138,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
             </label>
           </Tooltip>
         </Flex>
-      </Flex>
+      </Flex>}
 
       <Flex gapX={6}>
         <Flex>
@@ -157,7 +159,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
             {t("orderEntry.orderConfirm")}
           </label>
         </Flex>
-        <Flex>
+        {props.allowHidden && <Flex>
           <Checkbox
             data-testid="oui-testid-orderEntry-hidden-checkBox"
             id={"toggle_order_hidden"}
@@ -181,7 +183,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
               {t("orderEntry.hidden")}
             </label>
           </Tooltip>
-        </Flex>
+        </Flex>}
       </Flex>
       {!pinned && (
         <>

@@ -34,10 +34,11 @@ export const TokenIcon: FC<TokenIconProps> = (props) => {
     if (!name) {
       return { primaryUrl: undefined, fallbackUrl: undefined };
     }
-    const useGenericIcon = name === "HYPE";
+    const useGenericIcon = name === "USDL";
+    const extension = name === "HYPE" ? "svg" : "png";
     const symbolUrl = useGenericIcon
       ? undefined
-      : `${BASE_URL}/symbol_logo/${name}.png`;
+      : `${BASE_URL}/symbol_logo/${name}.${extension}`;
     const brokerName = hasBroker && brokerId ? `${name}_${brokerId}` : name;
     const brokerUrl = `${BASE_URL}/broker_symbol_logo/${brokerName}.png`;
     return {

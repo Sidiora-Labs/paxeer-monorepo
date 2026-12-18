@@ -541,19 +541,18 @@ const ScrollIndicator: React.FC<ScrollIndicatorProps> = (props) => {
 const FundingRate: React.FC<{ symbol: string }> = ({ symbol }) => {
   const data = useFundingRate(symbol);
 
-  if (data?.est_funding_rate === null) {
-    return "--";
-  }
-
   return (
     <div>
-      <Text.numeral unit="%" dp={4} intensity={98}>
-        {data.est_funding_rate!}
-      </Text.numeral>
-      <Text size="xs" intensity={54} className="oui-num oui-font-normal">
-        {/* not need to translate  */}
-        {` in ${data.countDown}`}
-      </Text>
+      {data.est_funding_rate === null ? "--" : (
+        <Text.numeral unit="%" dp={4} intensity={98}>
+          {data.est_funding_rate}
+        </Text.numeral>
+      )}
+      {data.showCountdown && (
+        <Text size="xs" intensity={54} className="oui-num oui-font-normal">
+          {` in ${data.countDown}`}
+        </Text>
+      )}
     </div>
   );
 };

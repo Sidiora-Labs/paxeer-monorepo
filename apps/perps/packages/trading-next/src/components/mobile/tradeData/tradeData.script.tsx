@@ -5,7 +5,7 @@ import { useTradingPageContext } from "../../../provider/tradingPageContext";
 
 export const useTradeDataScript = (props: { symbol: string }) => {
   const { symbol } = props;
-  const ticker = useTickerStream(symbol);
+  const ticker = useTickerStream(symbol, true);
   const { symbolInfo } = useTradingPageContext();
   const vol_24h = useMemo(() => {
     const volume = ticker?.["24h_amount"];

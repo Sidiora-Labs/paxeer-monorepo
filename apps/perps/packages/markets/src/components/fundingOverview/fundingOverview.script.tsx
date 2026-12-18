@@ -14,6 +14,7 @@ export type ProcessedFundingData = {
   leverage?: number;
   estFunding: number;
   lastFunding: number;
+  hourly: boolean;
   fundingInterval: number;
   funding1d: number | string;
   funding3d: number | string;
@@ -76,7 +77,10 @@ export const useFundingOverviewScript = () => {
         symbol,
         leverage: item.leverage,
         estFunding: fundingRate("est_funding_rate"),
-        lastFunding: fundingRate("last_funding_rate"),
+        hourly: item.settledHourly != null,
+        lastFunding: item.settledHourly != null
+          ? Number(item.settledHourly)
+          : fundingRate("last_funding_rate"),
         fundingInterval,
         funding1d: history?.funding?.["1d"]?.rate ?? 0,
         funding3d: history?.funding?.["3d"]?.rate ?? 0,

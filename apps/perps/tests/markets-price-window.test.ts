@@ -201,7 +201,7 @@ async function workspaceRowsPreserveThePriceWindowAndNotionalUnits() {
       nativeMarketRows().find((market) => market.symbol === row.symbol)?.[
         "24h_amount"
       ],
-      null,
+      0,
     );
     assert.equal(
       nativeMarketRows().find((market) => market.symbol === row.symbol)?.[
@@ -271,3 +271,42 @@ test(freshTickersUseTheMarkPriceWindowAndKeepNullMetrics);
 test(tickersWithoutAFreshPriceTimeAreDropped);
 test(workspaceRowsPreserveThePriceWindowAndNotionalUnits);
 test(serviceFieldListsCarryThePriceWindowAndTickerTime);
+
+test("trailing day excludes older and future candles and rejects incomplete history", async () => {
+  const { dailyPriceRange } =
+    await import("../packages/paxeer-backend/src/core/perps/priceWindow");
+  const bars = {
+    s: "ok",
+    t: [0, 60, 86340, 86400, 86460],
+    h: [999, 80, 100, 93, 400],
+    l: [1, 70, 90, 89, 5],
+  };
+  assert.deepEqual(dailyPriceRange(bars, 86400000), { high: 100, low: 70 });
+  assert.equal(dailyPriceRange(bars, 172860000), undefined);
+  assert.equal(dailyPriceRange({ ...bars, l: [0] }, 86400000), undefined);
+  assert.equal(
+    dailyPriceRange({ ...bars, t: [900, 960, 1020, 1080, 1140] }, 86400000),
+    undefined,
+  );
+  assert.equal(dailyPriceRange({ s: "no_data" }, 86400000), undefined);
+});
+
+test("day range excludes older bars and rejects short or malformed history", async () => {
+  const { dailyPriceRange } =
+    await import("../packages/paxeer-backend/src/core/perps/priceWindow");
+  const bars = {
+    s: "ok",
+    t: [0, 60, 120, 86400],
+    h: [500, 105, 115, 110],
+    l: [1, 95, 98, 97],
+  };
+  assert.deepEqual(dailyPriceRange(bars, 86400000), { high: 115, low: 95 });
+  assert.equal(dailyPriceRange({ ...bars, s: "no_data" }, 86400000), undefined);
+  assert.equal(dailyPriceRange({ ...bars, h: [10] }, 86400000), undefined);
+  assert.equal(dailyPriceRange({ ...bars, l: [1, 0, 1, 2] }, 86400000), undefined);
+  assert.equal(
+    dailyPriceRange({ ...bars, t: [0, 60, 120, 86040] }, 86400000),
+    undefined,
+  );
+  assert.equal(dailyPriceRange(bars, 86580000), undefined);
+});

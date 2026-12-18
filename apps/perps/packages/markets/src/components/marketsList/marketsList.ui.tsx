@@ -77,6 +77,16 @@ export const MarketsList: FC<MarketsListProps> = (props) => {
         onRow={(record) => {
           return {
             className: cn("oui-h-row-dense", props.rowClassName),
+            onMouseDown: (event: React.MouseEvent<HTMLTableRowElement>) => {
+              // Blurring the search field can scroll the row away before click.
+              if (
+                event.button === 0 &&
+                document.activeElement?.closest(".oui-expandMarkets-search-input") &&
+                !(event.target as Element).closest("button, a, [role=button]")
+              ) {
+                event.preventDefault();
+              }
+            },
             onClick: () => {
               onSymbolChange?.(record);
               favorite.addToHistory(record);

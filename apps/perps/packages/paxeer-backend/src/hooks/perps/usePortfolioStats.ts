@@ -115,6 +115,7 @@ interface PortfolioSession {
   address: string;
   liveVersion: number;
   snapshotRequest: number;
+  accountRequest: number;
   retry?: ReturnType<typeof setTimeout>;
   retryDelay?: number;
 }
@@ -219,25 +220,27 @@ const _requestPositionDetails = oneWaveAtATime(async () => {
 async function _fetchAccount(session: PortfolioSession) {
   const addr = session.address;
   if (!isPageActive()) return;
+  const request = ++session.accountRequest;
+  const current = () => _session === session && request === session.accountRequest;
   try {
     const account = await getPublicClient().readContract(
       buildGetAccount(addr as `0x${string}`),
     );
-    if (_session !== session) return;
+    if (!current()) return;
     _setRaw({
       account,
       accountAddress: addr,
       maintenanceMarginUsd: account.maintenanceMarginUsd,
     });
   } catch {
-    if (_session === session)
+    if (current())
       _setRaw({
         account: EMPTY_ACCOUNT,
         accountAddress: addr,
         maintenanceMarginUsd: null,
       });
   } finally {
-    if (_session === session) {
+    if (current()) {
       _setRaw({ isAccountLoading: false });
       _requestPositionDetails();
     }
@@ -319,7 +322,13 @@ export function refreshPositions() {
   }
 }
 
+function refreshAccount() {
+  if (_session) void _fetchAccount(_session);
+}
+
 function _stopPolling() {
+  if (typeof window !== "undefined")
+    window.removeEventListener("paxeer-network:transaction", refreshAccount);
   clearTimeout(_session?.retry);
   _session = null;
   if (_accountTimer) {
@@ -341,6 +350,7 @@ function _startPolling(addr: string) {
     address: addr,
     liveVersion: 0,
     snapshotRequest: 0,
+    accountRequest: 0,
   };
   _session = session;
   _positionDetails = {};
@@ -351,6 +361,8 @@ function _startPolling(addr: string) {
       if (_session === session) _setRaw({ isLoading: false });
     },
   );
+  if (typeof window !== "undefined")
+    window.addEventListener("paxeer-network:transaction", refreshAccount);
   _accountTimer = activePoll(() => _fetchAccount(session), 15_000, false);
   _resyncCleanup = onStreamResync((url) => {
     if (url === INDEXER_GRAPHQL.wsUrl && _session === session) {
@@ -369,6 +381,7 @@ function _startPolling(addr: string) {
       clearTimeout(session.retry);
       session.retryDelay = undefined;
       session.liveVersion++;
+      refreshAccount();
       const positions = data.positionChanged ?? [];
       _reconcileLocallyClosed(positions);
       _setRaw({ positions, positionsStale: false });

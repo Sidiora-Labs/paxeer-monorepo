@@ -1,5 +1,6 @@
 import { useContext, useEffect, useId, useMemo, useState } from "react";
 import { API, WSMessage } from "@paxeer-network/types";
+import { fundingWadDecimal } from "@paxeer-network/paxeer-backend/core/perps/fundingRate";
 import { Decimal } from "@paxeer-network/utils";
 import { PaxeerNetworkContext } from "../../paxeerNetworkContext";
 import { getSymbolDisplayName } from "../../useBadgeBySymbol";
@@ -80,6 +81,7 @@ export type MarketsItem = {
   sum_unitary_funding: number;
   est_funding_rate: number;
   last_funding_rate: number;
+  settledHourly?: string | null;
   next_funding_time: number;
   open_interest: number;
   "24h_open": number;
@@ -351,6 +353,7 @@ const addFieldToMarkets = (
     return {
       ...item,
       broker_id: item.broker_id,
+      settledHourly: fundingWadDecimal(item.last_funding_rate_hourly ?? null),
       display_symbol_name: getSymbolDisplayName(
         item.symbol,
         info("display_symbol_name"),

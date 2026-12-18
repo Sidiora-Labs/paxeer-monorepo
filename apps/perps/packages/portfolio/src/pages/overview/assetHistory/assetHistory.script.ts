@@ -68,7 +68,7 @@ export const useAssetHistoryScript = (options: AssetHistoryScriptOptions) => {
       },
     );
 
-  const [transferData, { isLoading: transferLoading, meta: transferMeta }] =
+  const [transferData, { isLoading: transferLoading, meta: transferMeta, isValidating: checkingTransfers, error: transferError, mutate: retryTransfers }] =
     useTransferHistory({
       dataRange: [startTime, endTime],
       side: isDeposit ? "IN" : "OUT",
@@ -128,9 +128,9 @@ export const useAssetHistoryScript = (options: AssetHistoryScriptOptions) => {
 
   return {
     dataSource,
-    isValidating,
-    failed: isWeb3Wallet && Boolean(error),
-    retry,
+    isValidating: isWeb3Wallet ? isValidating : checkingTransfers,
+    failed: Boolean(isWeb3Wallet ? error : transferError),
+    retry: isWeb3Wallet ? retry : retryTransfers,
     total: meta?.total,
     isLoading,
     queryParameter: {

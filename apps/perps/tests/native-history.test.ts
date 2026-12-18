@@ -127,3 +127,39 @@ test("settled funding preserves paid and received amounts and never invents rate
     1,
   );
 });
+
+test("transfer history selects the wallet side before paging without inventing a counterparty", async (t) => {
+  const { nativeRequest } =
+    await import("../packages/paxeer-backend/src/nativeClient");
+  const vaultEvents = [
+    "transferred_out",
+    "deposited",
+    "transferred_in",
+    "transferred_out",
+  ].map((eventType, id) => ({
+    eventType,
+    id,
+    amount: "1250000",
+    blockTimestamp: 10 - id,
+    tokenAddress: "0x85FcD13735F4309833A503EE804ea32395851479",
+  }));
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ data: { vaultEvents } }),
+  );
+  const history = async (query: string) =>
+    (await nativeRequest("/v1/internal_transfer_history?" + query)).data;
+  const outgoing = await history("side=OUT&page=2&size=1");
+  assert.equal(outgoing.meta.total, 2);
+  assert.equal(outgoing.rows[0].id, 3);
+  assert.equal(outgoing.rows[0].amount, 1.25);
+  assert.equal(outgoing.rows[0].updated_time, 7000);
+  assert.equal(outgoing.rows[0].to_account_id, "");
+  const incoming = await history("side=IN");
+  assert.equal(incoming.meta.total, 1);
+  assert.equal(
+    incoming.rows[0].to_account_id,
+    outgoing.rows[0].from_account_id,
+  );
+  assert.equal(incoming.rows[0].status, "COMPLETED");
+  assert.equal((await history("side=OUT&start_t=8000")).meta.total, 1);
+});

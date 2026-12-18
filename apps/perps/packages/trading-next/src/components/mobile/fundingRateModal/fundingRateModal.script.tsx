@@ -22,7 +22,9 @@ interface FundingRateOptions {
 
 export const useFundingRateModalScript = (options: FundingRateOptions) => {
   const { data, isLoading } = useFundingDetails(options.symbol);
-  const { est_funding_rate: displayedRate } = useFundingRate(options.symbol);
+  const rate = useFundingRate(options.symbol);
+  const displayedRate = rate.est_funding_rate;
+  const hourly = "last_funding_rate_hourly" in rate ? rate.last_funding_rate_hourly : null;
   const {
     last_funding_rate,
     est_funding_rate,
@@ -35,11 +37,12 @@ export const useFundingRateModalScript = (options: FundingRateOptions) => {
   const { notional } = aggregated ?? {};
 
   const fundingPeriod = useMemo(() => {
+    if (hourly != null) return "1h";
     if (!data || isLoading) {
-      return "-";
+      return "1h";
     }
     return `${data.funding_period}h`;
-  }, [data, isLoading]);
+  }, [data, isLoading, hourly]);
 
   const capFunding = useMemo(() => {
     if (!data || isLoading) {
@@ -56,11 +59,12 @@ export const useFundingRateModalScript = (options: FundingRateOptions) => {
   }, [data, isLoading]);
 
   const lastFundingRate = useMemo(() => {
+    if (hourly != null) return new Decimal(hourly.toString()).div("1e16").toFixed() + "%";
     if (!last_funding_rate) {
       return undefined;
     }
     return `${new Decimal(last_funding_rate).mul(100).toNumber()}%`;
-  }, [last_funding_rate]);
+  }, [last_funding_rate, hourly]);
 
   const estFundingFee = useMemo(() => {
     if (!est_funding_rate || !notional || rows.length === 0) {
@@ -83,16 +87,16 @@ export const useFundingRateModalScript = (options: FundingRateOptions) => {
   };
 
   const lastFundingRateAnnualized = useMemo(() => {
-    if (!last_funding_rate || !data?.funding_period) {
+    if (hourly != null || !last_funding_rate || !data?.funding_period) {
       return undefined;
     }
     const rate = new Decimal(last_funding_rate).mul(100).toNumber();
     const annualized = calculateAnnualizedRate(rate, data.funding_period);
     return annualized ? `${annualized}%` : undefined;
-  }, [last_funding_rate, data?.funding_period]);
+  }, [hourly, last_funding_rate, data?.funding_period]);
 
   const settlementIntervalHours = useMemo(() => {
-    if (!next_funding_time || !last_funding_rate_timestamp) return 8;
+    if (!next_funding_time || !last_funding_rate_timestamp) return 1;
     const diff = next_funding_time - last_funding_rate_timestamp;
     return diff / 3_600_000;
   }, [next_funding_time, last_funding_rate_timestamp]);

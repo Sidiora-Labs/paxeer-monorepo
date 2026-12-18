@@ -77,7 +77,7 @@ export function nativeSymbols() {
         floor_funding: undefined,
         liquidation_fee: undefined,
         max_leverage: market.maxLeverage ?? 20,
-        funding_period: 8,
+        funding_period: 1,
         category: getMarketCategory(market.marketId),
         is_rwa: ["stocks", "indices", "commodities"].includes(
           getMarketCategory(market.marketId),
@@ -105,14 +105,17 @@ export function nativeMarketRows() {
       "24h_low": row?.low_24h ?? undefined,
       "24h_volumn": row?.amount_24h ?? undefined,
       "24h_volume": row?.amount_24h ?? undefined,
-      "24h_amount": row?.volume_24h > 0 ? row.volume_24h : null,
+      "24h_amount": Number.isFinite(row?.volume_24h) && row.volume_24h >= 0
+        ? row.volume_24h
+        : null,
       open_interest:
         row?.open_interest != null && row?.index_price > 0
           ? row.open_interest / row.index_price
           : undefined,
       est_funding_rate: row?.est_funding_rate ?? undefined,
       last_funding_rate: row?.funding_8h ?? undefined,
-      last_funding_rate_hourly: row?.last_funding_rate_hourly ?? null,
+      last_funding_rate_hourly:
+        row?.last_funding_rate_hourly ?? row?.perp_funding_rate ?? null,
       next_funding_time: row?.perp_next_funding_ms ?? null,
       timestamp: row?.price_updated_at ?? undefined,
     };

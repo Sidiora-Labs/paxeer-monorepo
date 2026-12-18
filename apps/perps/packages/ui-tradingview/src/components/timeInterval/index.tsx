@@ -285,6 +285,7 @@ const DropDownTimeInterval: React.FC<React.PropsWithChildren<IProps>> = (
                   )}
                   key={item.value}
                   onClick={() => {
+                    setOpen(false);
                     props.changeInterval(item.value);
                   }}
                 >

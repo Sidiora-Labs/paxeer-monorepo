@@ -32,38 +32,12 @@ export const OrderTypeSelect = (props: {
         label: t("orderEntry.orderType.stopLimit"),
         value: OrderType.STOP_LIMIT,
       },
-      {
-        label: t("orderEntry.orderType.stopMarket"),
-        value: OrderType.STOP_MARKET,
-      },
-      {
-        label: t("orderEntry.orderType.scaledOrder"),
-        value: OrderType.SCALED,
-      },
-      {
-        label: t("orderEntry.orderType.trailingStop"),
-        value: OrderType.TRAILING_STOP,
-      },
     ];
   }, [t]);
 
-  const advancedOptions = useMemo(() => {
-    return [
-      {
-        label: t("orderEntry.orderType.stopLimit"),
-        value: OrderType.STOP_LIMIT,
-      },
-      {
-        label: t("orderEntry.orderType.stopMarket"),
-        value: OrderType.STOP_MARKET,
-      },
-      { label: t("orderEntry.orderType.scaledOrder"), value: OrderType.SCALED },
-      {
-        label: t("orderEntry.orderType.trailingStop"),
-        value: OrderType.TRAILING_STOP,
-      },
-    ];
-  }, [t]);
+  const advancedOptions = allOptions.filter(
+    (option) => option.value === OrderType.STOP_LIMIT,
+  );
 
   // Single source of truth: built-in types are exactly what appears in the
   // type dropdown. Anything else is treated as a plugin custom-type id.

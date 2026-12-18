@@ -15,12 +15,14 @@ import {
 } from "../utils";
 
 export function useBBOState({
+  supported = true,
   tpslSwitch,
   order_type,
   order_type_ext,
   side,
   setOrderValues,
 }: {
+  supported?: boolean;
   tpslSwitch: boolean;
   order_type?: OrderType;
   order_type_ext?: OrderType;
@@ -37,6 +39,7 @@ export function useBBOState({
 
   const bboStatus = useMemo(() => {
     if (
+      !supported ||
       tpslSwitch ||
       [OrderType.POST_ONLY, OrderType.IOC, OrderType.FOK].includes(
         order_type_ext!,
@@ -48,7 +51,7 @@ export function useBBOState({
     return localBBOType && order_type === OrderType.LIMIT
       ? BBOStatus.ON
       : BBOStatus.OFF;
-  }, [tpslSwitch, order_type_ext, order_type, localBBOType]);
+  }, [supported, tpslSwitch, order_type_ext, order_type, localBBOType]);
 
   const toggleBBO = () => {
     track(TrackerEventName.clickBBOButton);
@@ -71,7 +74,7 @@ export function useBBOState({
   };
 
   useEffect(() => {
-    if (bboStatus === BBOStatus.DISABLED) {
+    if (bboStatus === BBOStatus.DISABLED && isBBOOrder({ order_type_ext })) {
       setOrderValues({
         // if order_type_ext is not bbo(ask, bid), keep previous value
         order_type_ext: isBBOOrder({ order_type_ext })

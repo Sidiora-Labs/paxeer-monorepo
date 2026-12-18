@@ -15,7 +15,11 @@ export const MobileFundingOverview: FC<MobileFundingOverviewProps> = (
 
   return (
     <DataTable
-      columns={columns}
+      columns={
+        dataSource.some((row) => row.estFunding != null)
+          ? columns
+          : columns.filter((column) => column.dataIndex !== "estFunding")
+      }
       dataSource={dataSource}
       loading={isLoading}
       onRow={() => {

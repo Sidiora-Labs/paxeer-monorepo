@@ -107,6 +107,16 @@ async function nativeRowsCarryTheMarketTimeAndSettledHourlyRate() {
       countDown: "00:00:00",
     });
 
+    updateNativeSnapshot({
+      markets: [{ ...market, last_funding_rate_hourly: null }],
+    });
+    const fallback = nativeMarketRows().find((item) => item.symbol === row.symbol);
+    assert.equal(fallback?.last_funding_rate_hourly, market.perp_funding_rate);
+    assert.deepEqual(fundingRateDisplay(fallback, now), {
+      est_funding_rate: "-0.0012",
+      countDown: "01:02:03",
+    });
+
     const missing = normalizeMarket({
       ...marketRecord(),
       perp_next_funding_ms: null,
@@ -257,3 +267,12 @@ test(marketFundingTimeIsNullableWithoutDroppingTheRecord);
 test(nativeRowsCarryTheMarketTimeAndSettledHourlyRate);
 test(tickerSnapshotsHaveNoNextFundingTime);
 test(fundingFigureAndCountdownUseIndependentMarketFields);
+
+test("ticker deadline rolls at the UTC hour and respects an explicit settlement", async () => {
+  const { fundingDeadline } = await fundingModules();
+  const ticker = { last_funding_rate_hourly: 0n };
+  assert.equal(fundingDeadline(ticker, 3_599_999), 3_600_000);
+  assert.equal(fundingDeadline(ticker, 3_600_000), 7_200_000);
+  assert.equal(fundingDeadline({ ...ticker, next_funding_time: 123 }, 100), 123);
+  assert.equal(fundingDeadline(undefined, 100), undefined);
+});

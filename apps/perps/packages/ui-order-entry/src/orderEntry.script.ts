@@ -98,7 +98,9 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
     },
     initialOrder: {
       symbol,
-      order_type: localOrderType,
+      order_type: [OrderType.LIMIT, OrderType.MARKET, OrderType.STOP_LIMIT].includes(localOrderType)
+        ? localOrderType
+        : OrderType.LIMIT,
       position_type: PositionType.PARTIAL,
       side: localOrderSide,
       margin_mode: marginMode,
@@ -120,6 +122,8 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
 
   const { bboStatus, bboType, setBBOType, onBBOChange, toggleBBO } =
     useBBOState({
+      // Native limit orders require an explicit price.
+      supported: false,
       tpslSwitch,
       order_type: formattedOrder.order_type,
       order_type_ext: formattedOrder.order_type_ext,
@@ -186,7 +190,8 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
         };
 
         if (key === "order_type") {
-          (data as Record<string, unknown>)["order_type_ext"] = "";
+          data.order_type_ext = "";
+          data.reduce_only = false;
         }
 
         setOrderValues(data as Partial<typeof formattedOrder>);
@@ -194,8 +199,9 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
         return;
       }
 
-      if (key === "order_type" && value !== OrderType.LIMIT) {
+      if (key === "order_type") {
         const data: Record<string, unknown> = {
+          reduce_only: false,
           level: undefined,
           order_type_ext: undefined,
           [key]: value,
@@ -203,15 +209,6 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
 
         setOrderValues(data as Partial<typeof formattedOrder>);
 
-        return;
-      }
-
-      if (key === "order_type" && value === OrderType.SCALED) {
-        const data: Record<string, unknown> = {
-          distribution_type: DistributionType.FLAT,
-          [key]: value,
-        };
-        setOrderValues(data as Partial<typeof formattedOrder>);
         return;
       }
 
@@ -287,6 +284,7 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
 
         setOrderValues({
           order_type_ext: undefined,
+          reduce_only: false,
           level: undefined,
         });
 
