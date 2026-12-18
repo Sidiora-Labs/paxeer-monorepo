@@ -23,7 +23,8 @@ func (p *pilot) room(s bookState, buy bool) (*big.Int, error) {
 	if s.Feed.IndexPrice.Cmp(price) > 0 {
 		price = s.Feed.IndexPrice
 	}
-	usd := new(big.Int).Mul(dollars(p.cfg.MaxPositionUSD), big.NewInt(10000))
+	// Leave 1% of the ceiling unused for mark movement as our own ladder rests.
+	usd := new(big.Int).Mul(dollars(p.cfg.MaxPositionUSD), big.NewInt(9900))
 	usd.Quo(usd, big.NewInt(10000+risk.Defaults().Delay))
 	m := c.Seed()[0]
 	base, err := m.Base(usd, price)
