@@ -361,11 +361,11 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		jobs = append(jobs, statsRuntimeJob{name: "canonical window expiry", run: func(ctx context.Context) error {
 			return retryStatsJob(ctx, expiry.Interval, runtimeHealth, "canonical windows", func(ctx context.Context) error { return expiry.Refresh(ctx, time.Now().Unix()) })
 		}})
-		runtimeHealth.set("transfer holders", errors.New("transfer holders awaiting canonical catchup"))
-		holderCursor := statsHolderCursor{}
+		runtimeHealth.set(holderProjection, errors.New("transfer holders awaiting canonical catchup"))
+		advisories["transfer_holders"] = runtimeHealth.holderAdvisory
 		jobs = append(jobs, statsRuntimeJob{name: "canonical transfer holders", run: func(ctx context.Context) error {
-			return retryStatsJob(ctx, time.Duration(d.Phase2.HolderIntervalMS)*time.Millisecond, runtimeHealth, "transfer holders", func(ctx context.Context) error {
-				return catchUpStatsHolders(ctx, pool, holders, d.SourceStream, sourceGate, d.Phase2.HolderTokenBatch, d.Phase2.HolderTransferBatch, &holderCursor, projector.RefreshTokenInputs)
+			return runHolderSweeps(ctx, time.Duration(d.Phase2.HolderIntervalMS)*time.Millisecond, runtimeHealth, logger, func(ctx context.Context, cursor *statsHolderCursor) error {
+				return catchUpStatsHolders(ctx, pool, holders, d.SourceStream, sourceGate, d.Phase2.HolderTokenBatch, d.Phase2.HolderTransferBatch, cursor, projector.RefreshTokenInputs)
 			})
 		}})
 		jobs = append(jobs, statsRuntimeJob{name: "analytics expiry", run: func(ctx context.Context) error {
@@ -450,11 +450,9 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		jobs = append(jobs, statsRuntimeJob{name: "committed market refresh", run: func(ctx context.Context) error {
 			return refreshCommitted(ctx, fast, func(ctx context.Context, change marketChange) error {
 				cursor := statsHolderCursor{target: change.token}
-				holderErr := catchUpStatsHolders(ctx, pool, holders, d.SourceStream, sourceGate, d.Phase2.HolderTokenBatch, d.Phase2.HolderTransferBatch, &cursor)
-				// Missing holder coverage leaves valuation unavailable, never estimated.
-				if holderErr != nil {
-					logger.Warn("committed holder refresh deferred", slog.Any("error", holderErr))
-				}
+				// The sweep owns retries and diagnostics. A missing verified
+				// balance leaves valuation unavailable even on this fast path.
+				_ = catchUpStatsHolders(ctx, pool, holders, d.SourceStream, sourceGate, d.Phase2.HolderTokenBatch, d.Phase2.HolderTransferBatch, &cursor)
 				return publicStats.RefreshPool(ctx, change.pool)
 			}, notify, requestRecovery)
 		}})
@@ -1008,7 +1006,7 @@ func (h *statsRuntimeHealth) check(ctx context.Context) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for name, err := range h.failures {
-		if err != nil {
+		if name != holderProjection && err != nil {
 			return fmt.Errorf("stats %s unavailable: %w", name, err)
 		}
 	}
@@ -1203,7 +1201,54 @@ type holderRefreshState struct {
 	coverage string
 }
 
+const holderProjection = "transfer holders"
+
+func (h *statsRuntimeHealth) holderAdvisory(context.Context) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.failures[holderProjection]
+}
+
+// Finish a scan in bounded transactions. Keep a failed coin visible through
+// the whole sweep, including the empty page that wraps the cursor.
+func runHolderSweeps(ctx context.Context, interval time.Duration, health *statsRuntimeHealth, logger *slog.Logger, page func(context.Context, *statsHolderCursor) error) error {
+	var cursor statsHolderCursor
+	var lastWarning time.Time
+	for ctx.Err() == nil {
+		bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
+		err := page(bounded, &cursor)
+		cancel()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err == nil && cursor.more {
+			continue
+		}
+		if err == nil {
+			cursor.after = ""
+			err = cursor.problem
+			cursor.problem = nil
+		}
+		health.set(holderProjection, err)
+		if err == nil {
+			health.succeeded(holderProjection)
+		} else if time.Since(lastWarning) >= time.Minute {
+			lastWarning = time.Now()
+			logger.WarnContext(ctx, "transfer holders verification deferred", "error", err)
+		}
+		timer := time.NewTimer(interval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+		case <-timer.C:
+		}
+	}
+	return ctx.Err()
+}
+
 type statsHolderCursor struct {
+	more      bool
+	problem   error
 	target    string
 	after     string
 	refreshed map[string]holderRefreshState
@@ -1217,14 +1262,14 @@ func catchUpStatsHolders(ctx context.Context, pool *pgxpool.Pool, repository *ho
 	var owner string
 	var alive bool
 	if err := pool.QueryRow(ctx, `SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1`, stream).Scan(&raw, &typed, &fence, &owner, &alive); err != nil {
-		return err
+		return fmt.Errorf("read chain 125 watermark and lease for stream=%s: %w", stream, err)
 	}
 	if raw < 0 || raw != typed || fence <= 0 || owner == "" || !alive {
-		return consumer.ErrAccountingSourceUnavailable
+		return fmt.Errorf("%w: stream=%s raw=%d typed=%d fence=%d leased=%t alive=%t", consumer.ErrAccountingSourceUnavailable, stream, raw, typed, fence, owner != "", alive)
 	}
 	if gate != nil {
-		if _, err := gate.Check(ctx, pool, "transfer holders"); err != nil {
-			return fmt.Errorf("%w: %w", consumer.ErrAccountingSourceUnavailable, err)
+		if _, err := gate.Check(ctx, pool, ""); err != nil {
+			return fmt.Errorf("%w: stream=%s: %w", consumer.ErrAccountingSourceUnavailable, stream, err)
 		}
 	}
 	rows, err := pool.Query(ctx, `SELECT k.token FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=125 AND c.stream_id=$1 AND c.height=k.height AND c.block_hash=k.block_hash WHERE k.token>$2 AND ($5::text='' OR k.token=$5) AND k.height<=$3 AND c.fetch_complete AND c.required_decode_complete AND k.payload->'metadata' IS NOT NULL AND k.payload->'metadata'<>'null'::jsonb ORDER BY k.token LIMIT $4`, stream, cursor.after, typed, tokenLimit, cursor.target)
@@ -1247,22 +1292,32 @@ func catchUpStatsHolders(ctx context.Context, pool *pgxpool.Pool, repository *ho
 	if len(tokens) == 0 {
 		cursor.after = ""
 	}
+	cursor.more = len(tokens) == tokenLimit
 	for _, token := range tokens {
-		if err = repository.DiscoverCanonical(ctx, token, stream); errors.Is(err, holdings.ErrUnknownToken) {
+		result, err := refreshHolderToken(ctx, repository, token, stream, typed, transferLimit)
+		if errors.Is(err, holdings.ErrUnknownToken) {
 			cursor.after = token
 			continue
-		} else if err != nil {
-			return err
 		}
-		result, catchErr := repository.CatchUpCanonicalAt(ctx, token, stream, strconv.FormatInt(typed, 10), transferLimit)
-		if catchErr != nil {
-			return catchErr
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			problem := fmt.Errorf("stream=%s fence=%d token=%s through=%d: %w", stream, fence, token, typed, err)
+			if cursor.target != "" {
+				return problem
+			}
+			if cursor.problem == nil {
+				cursor.problem = problem
+			}
+			cursor.after = token
+			continue
 		}
-		if result.Incident || result.Coverage == "quarantined" {
-			return holdings.ErrIntegrity
-		}
-		if result.More || result.Coverage != "complete" {
-			return consumer.ErrAccountingSourceUnavailable
+		if result.More {
+			// This token committed a partial ledger. Resume at its verified
+			// last event before notifying any downstream projection.
+			cursor.more = true
+			return nil
 		}
 		state := holderRefreshState{revision: result.Revision, coverage: result.Coverage}
 		previous, refreshed := cursor.refreshed[token]
@@ -1291,10 +1346,24 @@ func catchUpStatsHolders(ctx context.Context, pool *pgxpool.Pool, repository *ho
 	if _, err = repository.DeleteExpiredSnapshots(ctx, 100); err != nil {
 		return err
 	}
-	if len(tokens) == tokenLimit {
-		return consumer.ErrAccountingSourceUnavailable
-	}
 	return nil
+}
+
+func refreshHolderToken(ctx context.Context, repository *holdings.Repository, token, stream string, typed int64, limit int) (holdings.CanonicalBatch, error) {
+	if err := repository.DiscoverCanonical(ctx, token, stream); err != nil {
+		return holdings.CanonicalBatch{}, fmt.Errorf("verify creation: %w", err)
+	}
+	result, err := repository.CatchUpCanonicalAt(ctx, token, stream, strconv.FormatInt(typed, 10), limit)
+	if err != nil {
+		return result, fmt.Errorf("verify ordered transfers: %w", err)
+	}
+	if result.Incident || result.Coverage == "quarantined" {
+		return result, fmt.Errorf("check holdings incidents: %w", holdings.ErrIntegrity)
+	}
+	if !result.More && result.Coverage != "complete" {
+		return result, fmt.Errorf("coverage=%s revision=%d: check block completeness and creation mint supply", result.Coverage, result.Revision)
+	}
+	return result, nil
 }
 
 // NewAnalyticsProjector is shared by the live market effect and expiry worker;
