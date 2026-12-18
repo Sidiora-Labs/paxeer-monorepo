@@ -52,6 +52,7 @@ type pilotJournal struct {
 	Pulling                 bool
 }
 type pilot struct {
+	timing     *pilotTiming
 	cfg        PilotConfig
 	dir        *os.File
 	rpc        *ethclient.Client

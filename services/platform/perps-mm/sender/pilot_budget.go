@@ -1,0 +1,85 @@
+package sender
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"slices"
+	"sync"
+	"time"
+)
+
+// One sampler per signer. Never keep request bodies or count writes as reads.
+type pilotTiming struct {
+	mu      sync.Mutex
+	samples [100]time.Duration
+	reads   int
+}
+type submission struct{}
+
+func (t *pilotTiming) RoundTrip(req *http.Request) (*http.Response, error) {
+	start := time.Now()
+	resp, err := http.DefaultTransport.RoundTrip(req)
+	if req.Context().Value(submission{}) == nil {
+		t.record(time.Since(start))
+	}
+	return resp, err
+}
+
+func (t *pilotTiming) record(d time.Duration) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.samples[t.reads%len(t.samples)] = d
+	t.reads++
+}
+
+func (t *pilotTiming) stats() (int, time.Duration) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.reads == 0 {
+		return 0, 300 * time.Millisecond
+	}
+	v := t.samples
+	n := min(len(v), t.reads)
+	slices.Sort(v[:n])
+	return t.reads, v[(95*n-1)/100]
+}
+
+func waves(n int) int { return (n + 2) / 3 }
+
+// Budget the more expensive of refill and renewal. Include a position,
+// a nonce poll, all canonical receipts and distinct receipt blocks.
+func (p *pilot) budget(read time.Duration) time.Duration {
+	n := 2 * p.cfg.Levels
+	frame := 4 + waves(n+2)
+	preflight := 1 + waves(n)
+	settle := 1 + 2*waves(n)
+	return min(time.Duration(p.cfg.PriceSeconds)*time.Second, max(4*time.Second,
+		time.Duration(frame+preflight+n+settle)*read+1500*time.Millisecond))
+}
+
+func (p *pilot) measuredTick(ctx context.Context, last *pilotHead) error {
+	count, read := p.timing.stats()
+	budget := p.budget(read)
+	start := time.Now()
+	step, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	err := p.tick(step, last)
+	end, _ := p.timing.stats()
+	fmt.Printf("step_ms=%d budget_ms=%d p95_ms=%d reads=%d\n", time.Since(start).Milliseconds(), budget.Milliseconds(), read.Milliseconds(), end-count)
+	return err
+}
+
+// A write must fit both freshness clocks. Only settlement can extend
+// beyond those clocks. Never start a prefix we expect to time out.
+func (p *pilot) fits(ctx context.Context, s bookState, issued, remaining int) bool {
+	_, read := p.timing.stats()
+	send := time.Duration(remaining) * read
+	settle := time.Duration(1+2*waves(issued+remaining))*read + 500*time.Millisecond
+	deadline, ok := ctx.Deadline()
+	now := time.Now()
+	return ctx.Err() == nil && s.fresh(p.cfg) &&
+		now.Add(send).Before(time.Unix(int64(s.Head.Timestamp)+5, 0)) &&
+		now.Add(send).Before(time.UnixMilli(int64(s.Feed.TimestampMs+p.cfg.PriceSeconds*1000))) &&
+		(!ok || now.Add(send+settle).Before(deadline))
+}

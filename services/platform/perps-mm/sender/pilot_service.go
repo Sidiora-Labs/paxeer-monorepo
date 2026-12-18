@@ -34,26 +34,11 @@ func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 	if err != nil {
 		return err
 	}
-	// A pinned head can age out during the detail reads. Never use it for
-	// admission. Repin once under the same watchdog only when the complete
-	// index validation passed at read start. A stale source at acquisition,
-	// loss trip or operator stop must never be retried.
-	if trip == "stale price" && s.validAtReadStart && p.state.Halt == "" {
-		old := s.Head
-		s, err = p.snapshot(ctx)
-		if err != nil {
-			return err
-		}
-		if s.Head.Number < old.Number || s.Head.Number == old.Number && s.Head.Hash != old.Hash {
-			return errors.New("head regression on refresh")
-		}
-		if p.stopped() {
-			p.stop("operator stop")
-		}
-		report, trip, err = p.observe(s)
-		if err != nil {
-			return err
-		}
+	// Discard an aged pin without a second frame inside the same step.
+	// A stale source still requires a verified pull.
+	if trip == "stale price" && s.validAtReadStart && p.state.Halt == "" &&
+		time.Now().UnixMilli() < int64(s.Feed.TimestampMs+p.cfg.PriceSeconds*1000) {
+		return p.save()
 	}
 	if trip != "" {
 		p.stop(trip)
@@ -120,7 +105,8 @@ func (p *pilot) serve(ctx context.Context) error {
 	for {
 		var err error
 		if last.Number == 0 {
-			step, cancel := context.WithTimeout(ctx, time.Duration(p.cfg.PriceSeconds)*time.Second)
+			_, read := p.timing.stats()
+			step, cancel := context.WithTimeout(ctx, p.budget(read))
 			err = p.recover(step)
 			if err == nil {
 				action := "pull"
@@ -131,13 +117,10 @@ func (p *pilot) serve(ctx context.Context) error {
 			}
 			cancel()
 		}
-		// Recovery and fresh admission each have their own bounded watchdog.
-		step, cancel := context.WithTimeout(ctx, time.Duration(p.cfg.PriceSeconds)*time.Second)
 		if err == nil {
 			p.broadcasts = 0
-			err = p.tick(step, &last)
+			err = p.measuredTick(ctx, &last)
 		}
-		cancel()
 		if err != nil || ctx.Err() != nil {
 			fmt.Printf("draining cause=%v\n", err)
 			reason := "watchdog or admission failure"

@@ -93,7 +93,7 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 					return ctx.Err()
 				}
 				// Even a failed RPC can mean accepted. Reconcile the entire suffix.
-				if err := p.rpc.SendTransaction(ctx, tx); err == nil && p.afterSend != nil {
+				if err := p.rpc.SendTransaction(context.WithValue(ctx, submission{}, true), tx); err == nil && p.afterSend != nil {
 					p.afterSend()
 				}
 			}

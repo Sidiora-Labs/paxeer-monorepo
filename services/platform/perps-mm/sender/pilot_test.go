@@ -201,19 +201,49 @@ func TestClosedBlockRefusal(t *testing.T) {
 }
 
 func TestPlacementTimeReserve(t *testing.T) {
-	cfg := PilotDefaults()
-	s := bookState{}
+	p := pilot{cfg: PilotDefaults(), timing: new(pilotTiming)}
+	s := bookState{Mark: big.NewInt(1)}
+	s.Head.Timestamp = hexutil.Uint64(time.Now().Unix())
 	s.Feed.TimestampMs = uint64(time.Now().UnixMilli())
-	if !sendTimeLeft(context.Background(), s, cfg) {
+	s.Feed.IndexPrice = big.NewInt(1)
+	s.Feed.Sources = 1
+	s.Feed.Fresh = true
+	if !p.fits(context.Background(), s, 0, 6) {
 		t.Fatal("fresh price declined")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if sendTimeLeft(ctx, s, cfg) {
-		t.Fatal("no reconciliation reserve")
+	if p.fits(ctx, s, 0, 1) {
+		t.Fatal("no settlement reserve")
 	}
-	s.Feed.TimestampMs -= cfg.PriceSeconds * 1000
-	if sendTimeLeft(context.Background(), s, cfg) {
-		t.Fatal("expired price")
+	s.Head.Timestamp -= 5
+	if p.fits(context.Background(), s, 0, 1) {
+		t.Fatal("expired head")
+	}
+	s.Head.Timestamp += 5
+	s.Feed.TimestampMs -= 9800
+	if p.fits(context.Background(), s, 0, 1) {
+		t.Fatal("price expires during submission")
+	}
+}
+
+func TestMeasuredPilotBudget(t *testing.T) {
+	p := pilot{cfg: PilotDefaults(), timing: new(pilotTiming)}
+	for i := 0; i < 100; i++ {
+		p.timing.record(time.Duration(i+1) * time.Millisecond)
+	}
+	if n, d := p.timing.stats(); n != 100 || d != 95*time.Millisecond {
+		t.Fatal(n, d)
+	}
+	for i := 0; i < 6; i++ {
+		p.timing.record(time.Second)
+	}
+	if n, d := p.timing.stats(); n != 106 || d != time.Second {
+		t.Fatal(n, d)
+	}
+	for d, want := range map[time.Duration]time.Duration{15 * time.Millisecond: 4 * time.Second, 300 * time.Millisecond: 7800 * time.Millisecond, time.Second: 10 * time.Second} {
+		if got := p.budget(d); got != want {
+			t.Fatal(d, got, want)
+		}
 	}
 }

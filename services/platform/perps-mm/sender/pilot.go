@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/quote"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/risk"
+	gethrpc "github.com/ethereum/go-ethereum/rpc"
 	"io"
 	"math/big"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -356,10 +358,12 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 	if err = syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return empty, err
 	}
-	rpc, err := ethclient.DialContext(ctx, cfg.RPC)
+	timing := new(pilotTiming)
+	client, err := gethrpc.DialOptions(ctx, cfg.RPC, gethrpc.WithHTTPClient(&http.Client{Transport: timing}))
 	if err != nil {
 		return empty, err
 	}
+	rpc := ethclient.NewClient(client)
 	defer rpc.Close()
 	chain, err := rpc.ChainID(ctx)
 	if err != nil {
@@ -368,7 +372,7 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 	if chain.Cmp(big.NewInt(125)) != 0 {
 		return empty, ErrInvalid
 	}
-	p := pilot{cfg: cfg, dir: dir, rpc: rpc, key: key, owner: owner, afterSend: afterSend}
+	p := pilot{timing: timing, cfg: cfg, dir: dir, rpc: rpc, key: key, owner: owner, afterSend: afterSend}
 	raw, err := os.ReadFile(filepath.Join(cfg.Directory, "journal.json"))
 	if action == "setup" {
 		if os.Getenv("OWNER_APPROVED") != "BTC_PILOT_20000" || cfg.CapitalUSD != 20000 {

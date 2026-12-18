@@ -110,6 +110,14 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 	if fee.Sign() <= 0 || !fee.IsUint64() || fee.Uint64() > p.cfg.MaxWei {
 		return ErrBudget
 	}
+	// Choose the largest step that fits before spending time on probes.
+	for len(candidates) > 0 && !p.fits(ctx, s, 0, len(candidates)+waves(len(candidates))) {
+		candidates = candidates[:len(candidates)-1]
+	}
+	if len(candidates) == 0 {
+		fmt.Println("skip placement budget")
+		return nil
+	}
 	for i := range candidates {
 		checks.Go(func() error {
 			a := &candidates[i]
@@ -164,7 +172,7 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 	var err error
 sendLoop:
 	for i, a := range window {
-		if !sendTimeLeft(ctx, s, p.cfg) {
+		if !p.fits(ctx, s, i, len(window)-i) {
 			break
 		}
 		if ctx.Err() != nil || p.stopped() {
@@ -176,20 +184,10 @@ sendLoop:
 		if err = p.save(); err != nil {
 			return err
 		}
-		// A held submission still commits once the sequencer processes its predecessor.
+		// Check again after the durable write and before every retry. Only
+		// unissued or explicitly refused entries can be withdrawn here.
 		for {
-			err = p.rpc.SendTransaction(ctx, tx)
-			if !blockClosed(err) {
-				break
-			}
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(50 * time.Millisecond):
-			}
-			// Both admission attempts were refused before entering the sequencer.
-			// Only this exact refusal permits discarding an issued journal entry.
-			if !sendTimeLeft(ctx, s, p.cfg) || !s.fresh(p.cfg) || p.stopped() {
+			if !p.fits(ctx, s, i, 1) || p.stopped() {
 				p.state.Attempts = p.state.Attempts[:len(p.state.Attempts)-1]
 				delete(p.state.Owned, a.Intent.Client.String())
 				if err = p.save(); err != nil {
@@ -197,7 +195,14 @@ sendLoop:
 				}
 				break sendLoop
 			}
-
+			err = p.rpc.SendTransaction(context.WithValue(ctx, submission{}, true), tx)
+			if !blockClosed(err) {
+				break
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(50 * time.Millisecond):
+			}
 		}
 		if err != nil && !strings.Contains(err.Error(), "held at submitted awaiting nonce") {
 			return fmt.Errorf("ambiguous placement %s: %w", a.Hash, err)
@@ -207,13 +212,6 @@ sendLoop:
 		return nil
 	}
 	return p.finishWindow(ctx, p.state.Attempts[start:], false)
-}
-
-// Leave time for the issued prefix to settle. The next tick recomputes
-// capacity and simulates only the missing levels on a new pinned head.
-func sendTimeLeft(ctx context.Context, s bookState, cfg PilotConfig) bool {
-	deadline, ok := ctx.Deadline()
-	return ctx.Err() == nil && (!ok || time.Until(deadline) > 3*time.Second) && time.Now().UnixMilli()+500 < int64(s.Feed.TimestampMs+cfg.PriceSeconds*1000)
 }
 
 // rpc/send.go returns this only after both Accept calls report ErrLayerNotOpen.
