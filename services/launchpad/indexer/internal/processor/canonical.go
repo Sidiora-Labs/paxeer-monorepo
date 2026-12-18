@@ -8,6 +8,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/checked"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/decode"
@@ -178,17 +179,32 @@ func (p *Processor) processQualifiedCanonicalBatch(ctx context.Context, b store.
 		cmp, _ := accounting.CompareSourcePosition(a.Position, z.Position)
 		return cmp < 0
 	})
+	times := passFrom(ctx)
 	var reserves []reserveSnapshot
 	if p.deps.LegacyProjection {
 		var err error
-		if reserves, err = p.readCreationReserves(ctx, receipts); err != nil {
+		readStart := time.Now()
+		reserves, err = p.readCreationReserves(ctx, receipts)
+		if times != nil {
+			times.receipts += time.Since(readStart)
+		}
+		if err != nil {
 			return err
 		}
+		readStart = time.Now()
 		swaps, err := p.readSwapReserves(ctx, fills)
+		if times != nil {
+			times.receipts += time.Since(readStart)
+		}
 		if err != nil {
 			return err
 		}
 		reserves = append(reserves, swaps...)
+	}
+	if times != nil {
+		start := time.Now()
+		ctx = store.WithCommitStats(ctx, &times.db)
+		defer func() { times.commit = time.Since(start) - times.publication - times.db.FenceWait }()
 	}
 	return commit(ctx, b, func(ctx context.Context, canonical store.CanonicalTx) ([]store.OutboxIntent, error) {
 		if err := receipt.ValidateBindings(ctx, b, receipts); err != nil {
@@ -199,7 +215,13 @@ func (p *Processor) processQualifiedCanonicalBatch(ctx context.Context, b store.
 				return nil, err
 			}
 		}
+		// Publication in this pass is transactional staging. Delivery runs
+		// asynchronously in the relay and is not part of commit latency.
+		stageStart := time.Now()
 		creationIntents, err := stageQualifiedSourceFacts(ctx, canonical, b, receipts, p.deps.Durable)
+		if times != nil {
+			times.publication += time.Since(stageStart)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -257,6 +279,10 @@ func (p *Processor) processQualifiedCanonicalBatch(ctx context.Context, b store.
 			cmp, _ := accounting.CompareSourcePosition(a.fill.Position, z.fill.Position)
 			return cmp < 0
 		})
+		if times != nil && len(plans) > 0 {
+			start := time.Now()
+			defer func() { times.publication += time.Since(start) }()
+		}
 		for _, entry := range plans {
 			evidence := accounting.Digest("")
 			if entry.enrichment != nil {

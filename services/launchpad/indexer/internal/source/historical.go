@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/checked"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/receipt"
@@ -462,7 +463,11 @@ func (s *LiveQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to 
 		if conversionErr != nil {
 			return FetchResult{}, conversionErr
 		}
+		start := time.Now()
 		fetch, err := s.RPC.FetchCommitted(ctx, FetchOptions{FromBlock: fromInt642, ToBlock: toInt642, independentPins: true}, false, discoveries)
+		if times, _ := ctx.Value(liveTimesKey{}).(*LiveReadTimes); times != nil {
+			times.Blocks += time.Since(start)
+		}
 		if err == nil {
 			first = fetch.Blocks[from]
 		}

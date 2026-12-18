@@ -2627,6 +2627,22 @@
         },
         {
           "schema": "indexer",
+          "object": "indexer_complete_heights_v1",
+          "object_kind": "view",
+          "privileges": [
+            "SELECT"
+          ],
+          "columns": [
+            "chain_id",
+            "stream_id",
+            "heights"
+          ],
+          "argument_types": [],
+          "grant_option": false,
+          "view": true
+        },
+        {
+          "schema": "indexer",
           "object": "indexer_ingest_leases_v1",
           "object_kind": "view",
           "privileges": [

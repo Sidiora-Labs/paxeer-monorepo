@@ -4,7 +4,7 @@ import { statsMarketCap } from '@/core/market/pool-stats-display';
 import type { PoolStats } from '@/core/market/pool-resolver';
 import { formatCompactUsd, formatCount } from '@/utils/format';
 import { surfaceSpacing } from '@/app/presentation-tokens';
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import PremiumErrorBoundary from '@/ui/common/error-boundary';
 import { Hourglass, SearchX } from 'lucide-react';
@@ -71,6 +71,25 @@ const calloutColumnClass = 'xl:flex xl:max-h-[calc(100dvh-var(--shell-top))] xl:
 
 export function CoinChartLayout({ children }: { children: ReactNode }) {
   return <CoinChartHost grid={gridClass}>{children}</CoinChartHost>;
+}
+
+const subscribe = () => () => {};
+const showDocument = () => true;
+const showImmediately = () => !window.matchMedia('(max-width: 767px)').matches;
+
+// Keep the streamed document on hydration. On a phone tap, commit the
+// figures and chart before mounting the rest of the market in a second pass.
+export function FirstMarketPaint({ fallback, children }: { fallback: ReactNode; children: ReactNode }) {
+  const initial = useSyncExternalStore(subscribe, showImmediately, showDocument);
+  const [ready, setReady] = useState(initial);
+  useEffect(() => {
+    if (ready) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setReady(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ready]);
+  return ready ? children : fallback;
 }
 
 /** The coin route keeps its market sections in place while the server resolves the address. */

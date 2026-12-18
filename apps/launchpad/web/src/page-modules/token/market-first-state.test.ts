@@ -70,6 +70,9 @@ const server = createServer((request, response) => {
 });
 const origin = await new Promise<string>(resolve => server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
 dom.reconfigure({ url: origin });
+// The chart reads candles directly at the data origin. Point both routes
+// at this test's ephemeral server so they share its history and retry clock.
+vi.stubEnv('NEXT_PUBLIC_DATA_API_URL', origin);
 
 const { createRoot } = await import('react-dom/client');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
@@ -126,6 +129,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 afterAll(async () => {
+  vi.unstubAllEnvs();
   server.closeAllConnections();
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 });

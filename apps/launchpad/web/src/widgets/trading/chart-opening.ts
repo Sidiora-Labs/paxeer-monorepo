@@ -19,9 +19,11 @@ export interface ChartSeed {
 export interface ChartOpening {
   interval: ChartInterval;
   seed?: ChartSeed;
+  tap?: import('./chart-tap').ChartTap & { page: ReturnType<typeof import('./chart-preview').previewTap> };
   ordinary?: () => void;
   historyAnswered?: boolean;
   getBars?: Feed['getBars'];
+  preview: (seed: ChartSeed) => void;
   receive: (seed: ChartSeed) => void;
   take: (url: URL, signal: AbortSignal) => Promise<Response> | undefined;
   attach: (feed: Feed) => void;
@@ -30,7 +32,7 @@ export interface ChartOpening {
   cancel: () => void;
 }
 
-export type ChartCanvas = HTMLDivElement & { opening?: ChartOpening };
+export type ChartCanvas = HTMLDivElement & { opening?: ChartOpening; preview?: ChartOpening['preview'] };
 
 interface Options {
   entry: string;
@@ -62,9 +64,13 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   // its children while constructing the frame.
   const preview = host.previousElementSibling as HTMLElement | null;
   function previewPrice(seed: ChartSeed) {
+    if (cancelled || (feed && feed.symbol() !== seed.pool) ||
+        (opening.seed && opening.seed.pool !== seed.pool) ||
+        (host.dataset.chartPool && host.dataset.chartPool !== seed.pool)) return;
     const bars = seed.bars;
     if (!preview?.hasAttribute('data-chart-preview') || cap || seed.interval !== interval ||
         !bars?.length || !seed.labels || host.dataset.chartReady === 'true') return;
+    if (!preview.hidden) return;
     const closes = bars.map(bar => bar.close);
     const last = closes[closes.length - 1];
     const low = Math.min(...closes);
@@ -90,12 +96,30 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   const documents = new Map<string, unknown>();
   let staging: HTMLDivElement | undefined;
   let placement: MutationObserver | undefined;
+  // On a phone document navigation the frame can execute from cache while
+  // React is still revealing the streamed header. Give the seed a paint first.
+  let entryReady = false;
+  const phone = window.matchMedia?.('(max-width: 767px)').matches;
+  const deferFrame = phone && document.currentScript?.previousElementSibling === host;
   const opening: ChartOpening = {
     interval,
+    preview: previewPrice,
     receive(seed) {
-      if (cancelled || feed || opening.seed) return;
+      if (cancelled) return;
+      if (feed) return previewPrice(seed);
+      const initial = opening.seed;
+      if (initial) {
+        // Hydration supplies the documents omitted from the inline preview.
+        // Never replenish a consumed page or mix two different snapshots.
+        if (initial.documents.length || initial.pool !== seed.pool ||
+            initial.now !== seed.now || initial.interval !== seed.interval) return;
+        opening.seed = seed;
+        for (const [path, body] of seed.documents) documents.set(path, body);
+        return;
+      }
       opening.seed = seed;
       previewPrice(seed);
+      if (deferFrame && entryReady) afterPaint();
       for (const [path, body] of seed.documents) documents.set(path, body);
       if (cap || seed.interval !== interval || !seed.config || !seed.info || !seed.bars?.length) {
         openingHistory = false;
@@ -266,9 +290,25 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
       restore();
     }
   }
+  function afterPaint() {
+    // A cached bundle can monopolize the main thread during the streamed
+    // header reveal. Let hydration adopt first if the document is busy.
+    const schedule = () => requestAnimationFrame(() => requestAnimationFrame(mount));
+    if (document.readyState === 'loading')
+      document.addEventListener('DOMContentLoaded', schedule, { once: true });
+    else schedule();
+  }
+  function loaded() {
+    entryReady = true;
+    if (!phone) mount();
+    // On a tap the route and the direct read can both be ready during
+    // this commit. Let the browser paint before constructing the iframe.
+    else if (!deferFrame || opening.seed) afterPaint();
+    // With no seed, hydration constructs the ordinary widget.
+  }
   if (document.querySelector?.('dialog[aria-labelledby="platform-rules-title"][open]')) return;
-  if (window.TradingView) mount();
-  else void load(options.entry).then(mount, () => {
+  if (window.TradingView) loaded();
+  else void load(options.entry).then(loaded, () => {
     // Hydration owns retries and the accessible error state.
   });
 }

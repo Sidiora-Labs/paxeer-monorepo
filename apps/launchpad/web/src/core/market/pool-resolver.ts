@@ -188,11 +188,11 @@ async function optionalMetadata(token: string, deps: ResolverDeps, signal?: Abor
  * facts (IF_POOL_DETAIL), stats (from the detail, else IF_STATS), metadata
  * (IF_METADATA_GET, else the detail token).
  */
-export async function resolvePoolSnapshot(input: string, deps: ResolverDeps, signal?: AbortSignal, onIdentity?: (pool: string) => void): Promise<PoolSnapshot> {
+export async function resolvePoolSnapshot(input: string, deps: ResolverDeps, signal?: AbortSignal, onIdentity?: (pool: string, stats: PoolStats | null) => void): Promise<PoolSnapshot> {
   const resolved = await resolvePoolIdentity(input, deps, signal);
   const { poolAddress: pool, tokenAddress: token } = resolved.identity;
-  onIdentity?.(pool);
   const detail = resolved.detail;
+  onIdentity?.(pool, detail && detail.quality !== 'stale' ? detail.data.stats : null);
   const [stats, metadata] = await Promise.all([
     detail
       ? Promise.resolve({ value: { data: { stats: detail.data.stats }, generatedAt: detail.generatedAt, quality: detail.quality, watermark: detail.watermark }, unavailable: null })

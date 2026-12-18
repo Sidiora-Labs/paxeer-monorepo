@@ -8,7 +8,7 @@ import { CHART_UDF_ROUTES } from './udf-datafeed';
 
 const pool = '0x' + 'ab'.repeat(20);
 
-function boot(saved = {}, staged = false, atomic = false, phone = false) {
+function boot(saved = {}, staged = false, atomic = false, phone = false, cached = false) {
   let placed = () => {};
   const frame = {};
   const staging = { querySelector: () => frame, remove: vi.fn() };
@@ -32,7 +32,9 @@ function boot(saved = {}, staged = false, atomic = false, phone = false) {
     look: {}, frames: [],
   }, () => () => {});
   const append = vi.fn();
+  const paints: FrameRequestCallback[] = [];
   const environment = {
+    requestAnimationFrame: (callback: FrameRequestCallback) => paints.push(callback),
     document: {
       querySelector: () => null,
       head: { appendChild: append },
@@ -41,7 +43,7 @@ function boot(saved = {}, staged = false, atomic = false, phone = false) {
       createElement: (tag: string) => tag === 'div' ? staging : { dataset: {}, addEventListener: vi.fn(), remove() {} },
       body: { appendChild: vi.fn() },
     },
-    window: { TradingView: phone ? undefined : { widget }, matchMedia: () => ({ matches: phone }) },
+    window: { TradingView: phone && !cached ? undefined : { widget }, matchMedia: () => ({ matches: phone }) },
     location: { origin: 'https://localhost' },
     localStorage: { getItem: () => JSON.stringify(saved) },
     Response, setTimeout, AbortController,
@@ -53,7 +55,7 @@ function boot(saved = {}, staged = false, atomic = false, phone = false) {
   };
   runInNewContext(code, environment);
   runInNewContext(code, environment);
-  return { append, widget, canvas, preview, label, line, ready, frame, staging, moveBefore, opening: canvas.opening!, place() { staged = false; placed(); } };
+  return { paints, append, widget, canvas, preview, label, line, ready, frame, staging, moveBefore, opening: canvas.opening!, place() { staged = false; placed(); } };
 }
 
 it('starts one versioned loader before phone hydration and keeps the replay queue', () => {
@@ -61,6 +63,21 @@ it('starts one versioned loader before phone hydration and keeps the replay queu
   expect(append).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ src: chartEntry }));
   expect(widget).not.toHaveBeenCalled();
   expect(opening.interval).toBe('5');
+  opening.cancel();
+});
+
+it('gives the document preview a paint before starting the cached phone frame', () => {
+  const { opening, widget, paints, preview } = boot({}, false, false, true, true);
+  expect(widget).not.toHaveBeenCalled();
+  opening.receive({
+    interval: '5', pool, now: 1, documents: [], labels: { '3': '$3.00' },
+    bars: [{ time: 1000, open: 2, high: 4, low: 2, close: 3, volume: 1 }],
+  });
+  paints.shift()!(0);
+  expect(preview.hidden).toBe(false);
+  expect(widget).not.toHaveBeenCalled();
+  paints.shift()!(16);
+  expect(widget).toHaveBeenCalledOnce();
   opening.cancel();
 });
 
@@ -112,6 +129,22 @@ it('opens one frame before identity and hands each document to the saved interva
   expect(opening.take(url, signal)).toBeUndefined();
   opening.cancel();
   expect(canvas.opening).toBeUndefined();
+});
+
+it('fills the inline seed from matching hydration props only once', async () => {
+  const { opening } = boot();
+  const url = new URL('/candles', 'https://localhost');
+  const signal = new AbortController().signal;
+  const seed: ChartSeed = { interval: '5', pool, now: 1, documents: [[url.pathname, { pool }]] };
+  opening.receive({ ...seed, documents: [] });
+  opening.receive({ ...seed, pool: 'other' });
+  opening.receive({ ...seed, now: 2 });
+  expect(opening.take(url, signal)).toBeUndefined();
+  opening.receive(seed);
+  expect(await (await opening.take(url, signal))?.json()).toEqual({ pool });
+  opening.receive(seed);
+  expect(opening.take(url, signal)).toBeUndefined();
+  opening.cancel();
 });
 
 it('answers the first bars even if panels never settle and the market never attaches', async () => {
@@ -232,5 +265,19 @@ it.each([{ mode: 'mcap' }, { interval: '1' }])('never previews another unit or i
     bars: [{ time: 1000, open: 2, high: 4, low: 2, close: 3, volume: 1 }],
   });
   expect(preview.hidden).toBe(true);
+  opening.cancel();
+});
+
+it('can still show a late route price after the live feed attaches', () => {
+  const { opening, preview, label } = boot();
+  const live = { symbol: () => pool, onReady: vi.fn(), getBars: vi.fn() };
+  opening.attach(live as unknown as Parameters<typeof opening.attach>[0]);
+  opening.receive({
+    interval: '5', pool, now: 2, documents: [], labels: { '3': '$3.00' },
+    bars: [{ time: 1000, open: 2, high: 4, low: 2, close: 3, volume: 1 }],
+  });
+  expect(preview.hidden).toBe(false);
+  expect(label.textContent).toBe('C $3.00');
+  expect(live.getBars).not.toHaveBeenCalled();
   opening.cancel();
 });
