@@ -58,7 +58,7 @@ func TestOutboxBoundedReaderReplay(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	document := streamRelayDocument{Routes: []delivery.StreamRoute{{Stream: "BOUNDED_REPLAY", Subjects: []string{"market.>", "private.portfolio.*"}}}, Epoch: db.Epoch, Region: db.Region, Batch: 50, MaxAttempts: 3, LeaseDuration: time.Minute, PublishTimeout: time.Second, RetryDelay: time.Second, IdleInterval: 100 * time.Millisecond, MaxLag: time.Minute, Concurrency: 1, EventsPerSecond: 500, Burst: 50}
+	document := streamRelayDocument{RetentionEnabled: true, Routes: []delivery.StreamRoute{{Stream: "BOUNDED_REPLAY", Subjects: []string{"market.>", "private.portfolio.*"}}}, Epoch: db.Epoch, Region: db.Region, Batch: 50, MaxAttempts: 3, LeaseDuration: time.Minute, PublishTimeout: time.Second, RetryDelay: time.Second, IdleInterval: 100 * time.Millisecond, MaxLag: time.Minute, Concurrency: 1, EventsPerSecond: 500, Burst: 50}
 	relay, err := newStreamRelay(ctx, runtimePool, nc, "bounded_relay", document)
 	if err != nil {
 		t.Fatal(err)

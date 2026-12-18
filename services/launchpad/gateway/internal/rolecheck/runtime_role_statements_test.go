@@ -55,6 +55,22 @@ func TestRuntimeRoleStatements(t *testing.T) {
 	database := coordinatortest.Bootstrap(t, admin, "identity_runtime", "control_runtime")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	// Until the coordinator registers the proposal, exercise it under the
+	// real schema owner and keep the runtime grants unchanged.
+	if _, applied := database.Applied[340010]; !applied {
+		migration, err := os.ReadFile(filepath.Join(root, "migrations", "340010.sql"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		adminConn, err := pgx.Connect(ctx, database.AdminDSN)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer adminConn.Close(ctx)
+		if _, err = adminConn.Exec(ctx, "BEGIN; SET LOCAL ROLE "+pgx.Identifier{database.Rename("users_owner")}.Sanitize()+";"+string(migration)+"COMMIT;"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	connections := make(map[string]*pgx.Conn, 2)
 	for _, role := range []string{"identity_runtime", "control_runtime"} {
 		runtime, ok := database.Runtimes[role]

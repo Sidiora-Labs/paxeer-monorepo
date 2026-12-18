@@ -183,7 +183,7 @@ func (s *Store) UpsertPriceSnapshot(ctx context.Context, poolAddress string, min
 	_, err := s.db.Exec(ctx, `
 		INSERT INTO stats.price_snapshots (pool_address, minute_ts, price)
 		VALUES ($1,$2,$3)
-		ON CONFLICT (pool_address, minute_ts) DO UPDATE SET price = excluded.price`,
+		ON CONFLICT (pool_address, minute_ts) DO UPDATE SET price = excluded.price WHERE stats.price_snapshots.price IS DISTINCT FROM excluded.price`,
 		poolAddress, minuteTs, price)
 	if err != nil {
 		return fmt.Errorf("store: upsert price snapshot: %w", err)
@@ -201,21 +201,27 @@ func (s *Store) ComputePriceChanges(ctx context.Context, poolAddress, currentPri
 		return nil, fmt.Errorf("store: invalid current price %q", currentPrice)
 	}
 
+	targets := make([]int64, len(priceChangeWindows))
+	for i, w := range priceChangeWindows {
+		targets[i] = ((now-w.seconds)/60)*60 - 60
+	}
+	rows, err := s.db.Query(ctx, `WITH targets(i,start_at) AS (
+ VALUES (1,CAST($3 AS bigint)),(2,CAST($4 AS bigint)),(3,CAST($5 AS bigint)),(4,CAST($6 AS bigint)),(5,CAST($7 AS bigint)))
+ SELECT i,COALESCE((SELECT price FROM stats.price_snapshots
+ WHERE pool_address=$1 AND minute_ts>=targets.start_at AND minute_ts<=$2
+ ORDER BY minute_ts LIMIT 1),'0') FROM targets`, poolAddress, now, targets[0], targets[1], targets[2], targets[3], targets[4])
+	if err != nil {
+		return nil, fmt.Errorf("store: read snapshot: %w", err)
+	}
+	defer rows.Close()
 	out := map[string]string{}
-	for _, w := range priceChangeWindows {
-		targetTs := ((now - w.seconds) / 60) * 60
-
+	for rows.Next() {
+		var i int
 		var oldPriceStr string
-		err := s.db.QueryRow(ctx, `
-			SELECT price FROM stats.price_snapshots
-			WHERE pool_address = $1 AND minute_ts >= $2 AND minute_ts <= $3
-			ORDER BY minute_ts ASC LIMIT 1`, poolAddress, targetTs-60, now).Scan(&oldPriceStr)
-		if errors.Is(err, pgx.ErrNoRows) {
-			continue
-		}
-		if err != nil {
+		if err = rows.Scan(&i, &oldPriceStr); err != nil {
 			return nil, fmt.Errorf("store: read snapshot: %w", err)
 		}
+		w := priceChangeWindows[i-1]
 		if oldPriceStr == "0" {
 			continue
 		}
@@ -233,6 +239,9 @@ func (s *Store) ComputePriceChanges(ctx context.Context, poolAddress, currentPri
 		dollar := new(big.Int).Mul(delta, supplyWadFactor)
 		dollar.Quo(dollar, wad)
 		out[w.dollarCol] = dollar.String()
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: read snapshot: %w", err)
 	}
 	return out, nil
 }
@@ -345,7 +354,8 @@ func (s *Store) refreshIdlePool(ctx context.Context, pool string, now int64) err
 		return fmt.Errorf("store: idle window clock regressed")
 	}
 	st := s.WithTx(tx)
-	if err = st.refreshRollingTransactions(ctx, pool, now); err != nil {
+	rolling, err := st.rollingTransactions(ctx, pool, now)
+	if err != nil {
 		return err
 	}
 	changes, err := st.ComputePriceChanges(ctx, pool, price, now)
@@ -383,8 +393,9 @@ func (s *Store) refreshIdlePool(ctx context.Context, pool string, now int64) err
 	if err = rows.Err(); err != nil {
 		return err
 	}
-	query := `UPDATE stats.pool_stats SET high_24h=$2,low_24h=$3,updated_at=$4`
-	args := []any{pool, high.String(), low.String(), now}
+	columns := "high_24h,low_24h,updated_at,volume_5m,volume_1h,volume_24h,buy_count_24h,sell_count_24h,unique_traders_24h"
+	values := "$2,$3,$4,$5,$6,$7,$8,$9,$10"
+	args := []any{pool, high.String(), low.String(), now, rolling.volumes[0], rolling.volumes[1], rolling.volumes[2], rolling.buys, rolling.sells, rolling.traders}
 	for _, window := range priceChangeWindows {
 		for _, col := range []string{window.pctCol, window.dollarCol} {
 			value, exists := changes[col]
@@ -392,22 +403,30 @@ func (s *Store) refreshIdlePool(ctx context.Context, pool string, now int64) err
 				value = "0"
 			}
 			args = append(args, value)
-			query += fmt.Sprintf(", %s=$%d", col, len(args))
+			columns += "," + col
+			values += fmt.Sprintf(",$%d", len(args))
 		}
 	}
-	if _, err = tx.Exec(ctx, query+` WHERE pool_address=$1`, args...); err != nil {
+	// updated_at is observable even when no trades aged out.
+	query := "UPDATE stats.pool_stats SET (" + columns + ")=(" + values + ") WHERE pool_address=$1 AND (" + columns + ") IS DISTINCT FROM (" + values + ")"
+	if _, err = tx.Exec(ctx, query, args...); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
 }
 
+type rollingTotals struct {
+	volumes              [3]string
+	buys, sells, traders int
+}
+
 // Idle refreshes use full event timestamps so the boundary is independent of
 // minute-bucket rounding and agrees with platform settlement totals.
-func (s *Store) refreshRollingTransactions(ctx context.Context, pool string, now int64) error {
+func (s *Store) rollingTransactions(ctx context.Context, pool string, now int64) (rollingTotals, error) {
 	rows, err := s.db.Query(ctx, `SELECT sender,is_buy,amount_in,amount_out,block_timestamp
         FROM stats.pool_transactions WHERE pool_address=$1 AND block_timestamp >= $2 AND block_timestamp <= $3`, pool, now-86400, now)
 	if err != nil {
-		return err
+		return rollingTotals{}, err
 	}
 	totals := [3]*big.Int{new(big.Int), new(big.Int), new(big.Int)}
 	buys, sells := 0, 0
@@ -418,7 +437,7 @@ func (s *Store) refreshRollingTransactions(ctx context.Context, pool string, now
 		var at int64
 		if err = rows.Scan(&sender, &buy, &input, &output, &at); err != nil {
 			rows.Close()
-			return err
+			return rollingTotals{}, err
 		}
 		raw := output
 		if buy {
@@ -430,7 +449,7 @@ func (s *Store) refreshRollingTransactions(ctx context.Context, pool string, now
 		amount, valid := new(big.Int).SetString(raw, 10)
 		if !valid || amount.Sign() < 0 {
 			rows.Close()
-			return fmt.Errorf("store: invalid rolling settlement amount")
+			return rollingTotals{}, fmt.Errorf("store: invalid rolling settlement amount")
 		}
 		for i, window := range rollingWindows {
 			if at >= now-window.seconds {
@@ -441,9 +460,7 @@ func (s *Store) refreshRollingTransactions(ctx context.Context, pool string, now
 	}
 	rows.Close()
 	if err = rows.Err(); err != nil {
-		return err
+		return rollingTotals{}, err
 	}
-	_, err = s.db.Exec(ctx, `UPDATE stats.pool_stats SET volume_5m=$2,volume_1h=$3,volume_24h=$4,
-        buy_count_24h=$5,sell_count_24h=$6,unique_traders_24h=$7,updated_at=$8 WHERE pool_address=$1`, pool, totals[0].String(), totals[1].String(), totals[2].String(), buys, sells, len(traders), now)
-	return err
+	return rollingTotals{[3]string{totals[0].String(), totals[1].String(), totals[2].String()}, buys, sells, len(traders)}, nil
 }

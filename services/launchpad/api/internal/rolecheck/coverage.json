@@ -19,7 +19,7 @@
     {
       "file": "sdk/launchpad/shared/db/production/migrations.go",
       "functions": [
-        "CheckReadiness",
+        "checkSchema",
         "CatalogFingerprint",
         "checkPrivilege",
         "checkUnexpectedPrivileges"
@@ -45,6 +45,9 @@
     },
     {
       "file": "services/launchpad/api/internal/app/authority.go"
+    },
+    {
+      "file": "services/launchpad/api/internal/app/stream_wakeup.go"
     },
     {
       "file": "services/launchpad/api/internal/broker/handoff.go"

@@ -190,20 +190,24 @@ func (p *Projector) recompute(ctx context.Context, tx pgx.Tx, pool string, wm Wa
 		return err
 	}
 	t, _ := p.Authority.table("analytics_trades")
-	window := func(seconds int64) (Pressure, error) {
-		var buys, sells int64
-		var buyRaw, sellRaw string
-		err := tx.QueryRow(ctx, "SELECT count(*) FILTER(WHERE side='buy'),count(*) FILTER(WHERE side='sell'),COALESCE(sum(usdl_raw) FILTER(WHERE side='buy'),0)::text,COALESCE(sum(usdl_raw) FILTER(WHERE side='sell'),0)::text FROM "+t+" WHERE pool=$1 AND event_time>$2 AND event_time<=$3", pool, now.Unix()-seconds, now.Unix()).Scan(&buys, &sells, &buyRaw, &sellRaw)
-		if err != nil {
-			return Pressure{}, err
-		}
-		return CalculatePressure(buys, sells, buyRaw, sellRaw, inputs.SuspectedWash)
-	}
-	one, err := window(3600)
+	var hourBuys, hourSells, dayBuys, daySells int64
+	var hourBuyRaw, hourSellRaw, dayBuyRaw, daySellRaw string
+	err = tx.QueryRow(ctx, `SELECT
+ count(*) FILTER(WHERE side='buy' AND event_time>$4),count(*) FILTER(WHERE side='sell' AND event_time>$4),
+ COALESCE(sum(usdl_raw) FILTER(WHERE side='buy' AND event_time>$4),0)::text,
+ COALESCE(sum(usdl_raw) FILTER(WHERE side='sell' AND event_time>$4),0)::text,
+ count(*) FILTER(WHERE side='buy'),count(*) FILTER(WHERE side='sell'),
+ COALESCE(sum(usdl_raw) FILTER(WHERE side='buy'),0)::text,
+ COALESCE(sum(usdl_raw) FILTER(WHERE side='sell'),0)::text FROM `+t+`
+ WHERE pool=$1 AND event_time>$2 AND event_time<=$3`, pool, now.Unix()-86400, now.Unix(), now.Unix()-3600).Scan(&hourBuys, &hourSells, &hourBuyRaw, &hourSellRaw, &dayBuys, &daySells, &dayBuyRaw, &daySellRaw)
 	if err != nil {
 		return err
 	}
-	day, err := window(86400)
+	one, err := CalculatePressure(hourBuys, hourSells, hourBuyRaw, hourSellRaw, inputs.SuspectedWash)
+	if err != nil {
+		return err
+	}
+	day, err := CalculatePressure(dayBuys, daySells, dayBuyRaw, daySellRaw, inputs.SuspectedWash)
 	if err != nil {
 		return err
 	}

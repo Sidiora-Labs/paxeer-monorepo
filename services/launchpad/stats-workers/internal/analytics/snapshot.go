@@ -100,22 +100,16 @@ func (a ReactionAuthority) PersistSnapshot(ctx context.Context, tx pgx.Tx, s Sna
 		return e
 	}
 	var existingHash string
-	e = tx.QueryRow(ctx, "SELECT payload->'inputs_watermark'->>'blockHash' FROM "+t+" WHERE pool=$1 AND model=$2 AND height=$3::numeric", s.Pool, s.Model, s.Watermark.Height).Scan(&existingHash)
-	if e == nil && existingHash != s.Watermark.BlockHash {
-		return ErrConflict
-	}
-	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
-		return e
-	}
-	var same bool
-	e = tx.QueryRow(ctx, "SELECT payload=$3::jsonb FROM "+t+" WHERE pool=$1 AND model=$2 AND height=$4::numeric AND revision=$5::numeric", s.Pool, s.Model, string(raw), s.Watermark.Height, s.Watermark.ProjectionRevision).Scan(&same)
+	var sameRevision, samePayload bool
+	e = tx.QueryRow(ctx, "SELECT payload->'inputs_watermark'->>'blockHash',revision=$4::numeric,CASE WHEN revision=$4::numeric THEN payload=$5::jsonb ELSE false END FROM "+t+" WHERE pool=$1 AND model=$2 AND height=$3::numeric", s.Pool, s.Model, s.Watermark.Height, s.Watermark.ProjectionRevision, string(raw)).Scan(&existingHash, &sameRevision, &samePayload)
 	if e == nil {
-		if same {
+		if existingHash != s.Watermark.BlockHash || (sameRevision && !samePayload) {
+			return ErrConflict
+		}
+		if sameRevision {
 			return nil
 		}
-		return ErrConflict
-	}
-	if !errors.Is(e, pgx.ErrNoRows) {
+	} else if !errors.Is(e, pgx.ErrNoRows) {
 		return e
 	}
 	tag, e := tx.Exec(ctx, "INSERT INTO "+t+"(pool,model,height,revision,payload) VALUES($1,$2,$3::numeric,$4::numeric,$5::jsonb) ON CONFLICT(pool,model) DO UPDATE SET height=EXCLUDED.height,revision=EXCLUDED.revision,payload=EXCLUDED.payload WHERE (EXCLUDED.height,EXCLUDED.revision)>("+t+".height,"+t+".revision)", s.Pool, s.Model, s.Watermark.Height, s.Watermark.ProjectionRevision, string(raw))

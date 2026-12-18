@@ -786,7 +786,7 @@ func (s *Store) CheckIngestAdmissionTx(ctx context.Context, tx pgx.Tx, policy Ad
 		return out, err
 	}
 	out.ReservedConcurrentBytes = policy.MaxBatchBytes * policy.MaxConcurrentBatches
-	err := tx.QueryRow(ctx, "SELECT pg_database_size(current_database()),COALESCE(sum(octet_length(envelope)) FILTER(WHERE state<>'published'),0)::bigint FROM "+s.table("delivery_outbox")).Scan(&out.DatabaseBytes, &out.BacklogBytes)
+	err := tx.QueryRow(ctx, "SELECT pg_database_size(current_database()),COALESCE(sum(octet_length(envelope)),0)::bigint FROM "+s.table("delivery_outbox")+" WHERE state<>'published'").Scan(&out.DatabaseBytes, &out.BacklogBytes)
 	if err != nil {
 		return out, err
 	}
