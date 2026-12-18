@@ -1,4 +1,3 @@
-import { WagmiAdapter } from '@reown/appkit-adapter-wagmi';
 import type { AppKitNetwork } from '@reown/appkit/networks';
 import type { Chain, Transport } from 'viem';
 import { fallback, http } from 'viem';
@@ -45,7 +44,7 @@ const reduceExternalChainsToTransportConfig = (readOnly: boolean): Record<string
     }, {} as Record<string, Transport>);
 };
 
-const wagmi = (() => {
+const wagmi = await (async() => {
 
   if (!feature.isEnabled || feature.connectorType === 'dynamic') {
     const wagmiConfig = createConfig({
@@ -63,6 +62,7 @@ const wagmi = (() => {
     return { config: wagmiConfig, adapter: null };
   }
 
+  const { WagmiAdapter } = await import('@reown/appkit-adapter-wagmi');
   const wagmiAdapter = new WagmiAdapter({
     networks: chains as Array<AppKitNetwork>,
     multiInjectedProviderDiscovery: true,

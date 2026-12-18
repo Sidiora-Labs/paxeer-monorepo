@@ -1,3 +1,4 @@
+import dynamic from 'next/dynamic';
 import React from 'react';
 
 import type { NextPageWithLayout } from 'nextjs/types';
@@ -5,9 +6,10 @@ import type { NextPageWithLayout } from 'nextjs/types';
 import PageNextJs from 'nextjs/PageNextJs';
 
 import config from 'configs/app';
-import MultichainHome from 'ui/multichain/home/MultichainHome';
 import Home from 'ui/pages/Home';
 import LayoutHome from 'ui/shared/layout/LayoutHome';
+
+const MultichainHome = dynamic(() => import('ui/multichain/home/MultichainHome'));
 
 const Page: NextPageWithLayout = () => {
   return (
