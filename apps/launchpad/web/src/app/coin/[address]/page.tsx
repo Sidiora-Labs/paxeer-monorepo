@@ -144,6 +144,17 @@ async function Opening({ address }: { address: string }) {
 async function Market({ poolAddress, searchParams }: { poolAddress: string; searchParams: Props['searchParams'] }) {
   const referrer = await referringUrl(poolAddress, searchParams);
   const read = await readPoolSnapshot(poolAddress, referrer);
+  const stats = read.data?.quality === 'stale' ? null : read.data?.stats;
+  return (
+    <Suspense fallback={<Loading stats={stats} />}>
+      <Panels poolAddress={poolAddress} referrer={referrer} read={read} />
+    </Suspense>
+  );
+}
+
+async function Panels({ poolAddress, referrer, read }: {
+  poolAddress: string; referrer: string; read: Awaited<ReturnType<typeof readPoolSnapshot>>;
+}) {
   const extras = read.data
     ? await readPanels(read.data.pool.poolAddress, referrer, true)
     : read.failure?.kind !== 'not-found' ? await readPanels(poolAddress, referrer, false) : {};
