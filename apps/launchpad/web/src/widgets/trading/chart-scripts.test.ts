@@ -234,3 +234,17 @@ it.each([{ mode: 'mcap' }, { interval: '1' }])('never previews another unit or i
   expect(preview.hidden).toBe(true);
   opening.cancel();
 });
+
+it('can still show a late route price after the live feed attaches', () => {
+  const { opening, preview, label } = boot();
+  const live = { symbol: () => pool, onReady: vi.fn(), getBars: vi.fn() };
+  opening.attach(live as unknown as Parameters<typeof opening.attach>[0]);
+  opening.receive({
+    interval: '5', pool, now: 2, documents: [], labels: { '3': '$3.00' },
+    bars: [{ time: 1000, open: 2, high: 4, low: 2, close: 3, volume: 1 }],
+  });
+  expect(preview.hidden).toBe(false);
+  expect(label.textContent).toBe('C $3.00');
+  expect(live.getBars).not.toHaveBeenCalled();
+  opening.cancel();
+});
