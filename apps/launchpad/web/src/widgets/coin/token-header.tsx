@@ -1,5 +1,5 @@
 'use client';
-import { explorerTokenUrl, explorerTokenUrl } from '@/core/explorer';
+import { explorerAddressUrl, explorerTokenUrl } from '@/core/explorer';
 import { displayCoinText } from '@/utils/coin-text';
 import './coin-market.css';
 import { surfaceSpacing } from '@/app/presentation-tokens';
@@ -206,11 +206,11 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
         <div data-coin-header-row="identity" className="coin-header-identity flex min-w-0 items-center gap-3">
           <span aria-hidden="true" className="flex size-avatar-lg shrink-0 items-center justify-center rounded-md bg-surface-3 text-text-faint"><Coins className="size-6" /></span>
           <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text" title={poolAddress}><span className="sr-only">Coin </span>{shortAddress(poolAddress)}</h1>
-          <span className="hidden md:inline-flex"><ShortAddress address={poolAddress} explorerHref={explorerTokenUrl(poolAddress)} onCopied={() => toast.success('Address copied')} /></span>
+          <span className="hidden md:inline-flex"><ShortAddress address={poolAddress} explorerHref={explorerAddressUrl(poolAddress)} onCopied={() => toast.success('Address copied')} /></span>
           <IconButton label={starredByUrl ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starredByUrl} icon={<Star className={starredByUrl ? 'fill-current text-accent' : undefined} />} size="sm" onClick={() => watchlist.toggle(poolAddress)} />
           <IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage(`Coin on ${PRODUCT_NAME}`); }} />
           <DropdownMenu label="Coin address" size="sm" items={[
-            { id: 'address', label: 'View pool address', href: explorerTokenUrl(poolAddress) ?? undefined },
+            { id: 'address', label: 'View pool address', href: explorerAddressUrl(poolAddress) ?? undefined },
             { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage(`Coin on ${PRODUCT_NAME}`); } },
           ]} />
         </div>
