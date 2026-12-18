@@ -40,6 +40,10 @@
   }
 }
 
+[data-initial-frame] [data-label="hero-search"] {
+  position: relative;
+}
+
 html {
   min-width: 0;
   text-size-adjust: 100%;
