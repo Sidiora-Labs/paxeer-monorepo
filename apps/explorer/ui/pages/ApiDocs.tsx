@@ -1,4 +1,5 @@
 import { Box, Text } from '@chakra-ui/react';
+import dynamic from 'next/dynamic';
 import React from 'react';
 
 import type { TabItemRegular } from 'toolkit/components/AdaptiveTabs/types';
@@ -6,13 +7,14 @@ import type { TabItemRegular } from 'toolkit/components/AdaptiveTabs/types';
 import config from 'configs/app';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
 import ApiEndpoint from 'ui/apiDocs/ApiEndpoint';
-import EthRpcApi from 'ui/apiDocs/EthRpcApi';
-import GraphQL from 'ui/apiDocs/GraphQL';
-import RestApi from 'ui/apiDocs/RestApi';
-import RpcApi from 'ui/apiDocs/RpcApi';
 import AlertWithExternalHtml from 'ui/shared/alerts/AlertWithExternalHtml';
 import IconSvg from 'ui/shared/IconSvg';
 import { DetailCard, TitleRow } from 'ui/shared/scan';
+
+const EthRpcApi = dynamic(() => import('ui/apiDocs/EthRpcApi'));
+const GraphQL = dynamic(() => import('ui/apiDocs/GraphQL'));
+const RpcApi = dynamic(() => import('ui/apiDocs/RpcApi'));
+const RestApi = dynamic(() => import('ui/apiDocs/RestApi'));
 
 const feature = config.features.apiDocs;
 

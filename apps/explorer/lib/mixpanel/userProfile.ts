@@ -1,6 +1,6 @@
-import mixpanel from 'mixpanel-browser';
-
 import type { PickByType } from 'types/utils';
+
+import mixpanel from './client';
 
 interface UserProfileProperties {
   'With Account': boolean;
@@ -12,13 +12,13 @@ interface UserProfileProperties {
 type UserProfilePropertiesNumerable = PickByType<UserProfileProperties, number>;
 
 export function set(props: Partial<UserProfileProperties>) {
-  mixpanel.people.set(props);
+  mixpanel?.people.set(props);
 }
 
 export function setOnce(props: Partial<UserProfileProperties>) {
-  mixpanel.people.set_once(props);
+  mixpanel?.people.set_once(props);
 }
 
 export function increment(props: UserProfilePropertiesNumerable) {
-  mixpanel.people.increment(props);
+  mixpanel?.people.increment(props);
 }

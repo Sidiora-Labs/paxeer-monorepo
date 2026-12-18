@@ -116,6 +116,7 @@ const { 'default': HeroBanner } = await import('./HeroBanner');
 const { 'default': PromotionalBanners } = await import('./PromotionalBanners');
 const { 'default': Highlights } = await import('./Highlights');
 const { 'default': Stats, MarketCharts } = await import('./Stats');
+await import('./indicators/ChainIndicatorChartContent');
 const { 'default': LatestBlocks } = await import('./LatestBlocks');
 const { HomeRpcDataContextProvider } = await import('./fallbacks/rpcDataContext');
 
@@ -312,7 +313,8 @@ registerTest('statsConfiguredMarketChartsAndCoreTiles', async function statsConf
     const chart = container.querySelector(`[data-label="home-market-history"][data-indicator="${ id }"]`)!;
     await expect.poll(() => chart.querySelector('[data-points]')?.getAttribute('data-points')).toBe('2');
     expect(chart.querySelector('[data-title]')?.textContent).toBe(title);
-    expect(chart.querySelector('svg')?.getAttribute('aria-label')).toBe(title);
+    // The data can arrive before the chart module has rendered its SVG.
+    await expect.poll(() => chart.querySelector('svg')?.getAttribute('aria-label'), { timeout: 10_000 }).toBe(title);
     expect(chart.querySelector('desc')?.textContent?.trim()).toBe(marketChart.chart_data.map((sample) => (
       `${ new Date(sample.date).toLocaleDateString() }: ${ Number(sample[field]).toLocaleString(undefined, { maximumSignificantDigits: 21 }) }`
     )).join('; '));

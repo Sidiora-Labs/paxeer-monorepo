@@ -18,6 +18,7 @@ import SearchBarBackdrop from './SearchBarBackdrop';
 import SearchBarInput from './SearchBarInput';
 import SearchBarRecentKeywords from './SearchBarRecentKeywords';
 import SearchBarSuggest from './SearchBarSuggest/SearchBarSuggest';
+import { SearchDraft } from './SearchDraft';
 import type { Filter } from './SearchFilter';
 import { useSearchAssistant } from './useSearchQuery';
 import useSearchWithClusters from './useSearchWithClusters';
@@ -140,9 +141,13 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact, onGoToSearchResults
   }, [ searchGuard, router.pathname, searchTerm, onClose ]);
 
   const routePath = router.asPath?.split('?')?.[0];
+  const draft = React.useContext(SearchDraft);
   React.useEffect(() => {
-    handleTermChange('');
-  }, [ routePath, handleTermChange ]);
+    const initial = draft?.current;
+    if (draft) draft.current = null;
+    handleTermChange(initial?.value ?? '');
+    if (initial?.focused) inputRef.current?.querySelector('input')?.focus({ preventScroll: true });
+  }, [ routePath, handleTermChange, draft ]);
 
   const showAllResultsLink = searchTerm.trim().length > 0 && (
     (query.data && query.data.length >= 50) ||

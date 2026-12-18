@@ -1,9 +1,7 @@
-import mixpanel from 'mixpanel-browser';
-
-import config from 'configs/app';
+import mixpanel from './client';
 
 export default function reset() {
-  if (!config.features.mixpanel.isEnabled) {
+  if (!mixpanel) {
     return;
   }
   mixpanel.reset();
