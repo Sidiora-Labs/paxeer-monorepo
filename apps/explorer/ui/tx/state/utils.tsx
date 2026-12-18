@@ -53,21 +53,21 @@ export function getStateElements(data: TxStateChange, isLoading?: boolean) {
 
   switch (data.type) {
     case 'coin': {
-      const beforeBn = BigNumber(data.balance_before || '0').div(10 ** config.chain.currency.decimals);
-      const afterBn = BigNumber(data.balance_after || '0').div(10 ** config.chain.currency.decimals);
-      const differenceBn = afterBn.minus(beforeBn);
-      const changeColor = beforeBn.lte(afterBn) ? 'positive' : 'negative';
-      const changeSign = beforeBn.lte(afterBn) ? '+' : '-';
+      const formatBalance = (value: string | null) => value === null ?
+        '—' : `${ BigNumber(value).shiftedBy(-config.chain.currency.decimals).toFormat() } ${ currencyUnits.ether }`;
+      const differenceBn = BigNumber(data.change).shiftedBy(-config.chain.currency.decimals);
+      const changeColor = differenceBn.isNegative() ? 'negative' : 'positive';
+      const changeSign = differenceBn.isNegative() ? '-' : '+';
 
       return {
         before: (
           <Skeleton loading={ isLoading } wordBreak="break-all" display="inline-block">
-            { beforeBn.toFormat() } { currencyUnits.ether }
+            { formatBalance(data.balance_before) }
           </Skeleton>
         ),
         after: (
           <Skeleton loading={ isLoading } wordBreak="break-all" display="inline-block">
-            { afterBn.toFormat() } { currencyUnits.ether }
+            { formatBalance(data.balance_after) }
           </Skeleton>
         ),
         change: (
