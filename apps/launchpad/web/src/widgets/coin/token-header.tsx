@@ -6,7 +6,7 @@ import { surfaceSpacing } from '@/app/presentation-tokens';
 import { useState, type ReactNode } from 'react';
 import { ArrowLeftRight, AtSign, Coins, Copy, Globe, Link as LinkIcon, MessageCircle, Send, Share2, Star } from 'lucide-react';
 import { toast } from 'sonner';
-import { AgeChip, Avatar, DropdownMenu, IconButton, ShortAddress, Skeleton, UnavailableState } from '@/ui/primitives';
+import { AgeChip, Avatar, DropdownMenu, IconButton, ModalFrame, ShortAddress, Skeleton, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { PoolStats } from '@/core/market/pool-resolver';
 import { formatShare, formatSpotPrice, statsChange, statsCirculatingMarketCap, statsMarketCap, statsShare, statsSpotPrice, type StatValue } from '@/core/market/pool-stats-display';
@@ -52,7 +52,7 @@ async function copyCoinAddress(address: string) {
   }
 }
 
-async function shareCurrentPage(title: string) {
+async function shareCoin(title: string, showLink: (url: string) => void) {
   const url = window.location.href;
   try {
     if (typeof navigator.share === 'function') { await navigator.share({ title, url }); return; }
@@ -60,7 +60,7 @@ async function shareCurrentPage(title: string) {
     toast.success('Link copied');
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return;
-    toast.error("Couldn't share this link, try again");
+    showLink(url);
   }
 }
 
@@ -134,6 +134,24 @@ function ValuationCluster({ headline, onToggle, value, reason, secondary, change
 export default function TokenHeader({ poolAddress, liveStats, livePrice, now, notice, noTradesYet = false }: TokenHeaderProps) {
   const snapshot = usePoolSnapshot(poolAddress);
   const watchlist = useWatchlist();
+  const [manualLink, setManualLink] = useState<string | null>(null);
+  const shareCurrentPage = (title: string) => shareCoin(title, setManualLink);
+  const shareDialog = manualLink && (
+    <ModalFrame open title="Share coin link" size="sm" onClose={() => setManualLink(null)}>
+      <label className="flex min-w-0 flex-col gap-2 text-sm text-text">
+        Copy this link to share the coin
+        <textarea
+          data-autofocus
+          readOnly
+          rows={3}
+          value={manualLink}
+          onFocus={event => event.currentTarget.select()}
+          onClick={event => event.currentTarget.select()}
+          className="w-full resize-none rounded-sm bg-surface-2 p-2 font-mono text-xs"
+        />
+      </label>
+    </ModalFrame>
+  );
   const [headline, setHeadline] = useState<Headline>('mcap');
   const data = snapshot.data ?? null;
   const token = data?.token ?? null;
@@ -184,6 +202,7 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
     const starredByUrl = watchlist.check(poolAddress);
     return (
       <header data-coin-header="degraded" aria-label="Coin header" className={headerClass}>
+        {shareDialog}
         <div data-coin-header-row="identity" className="coin-header-identity flex min-w-0 items-center gap-3">
           <span aria-hidden="true" className="flex size-avatar-lg shrink-0 items-center justify-center rounded-md bg-surface-3 text-text-faint"><Coins className="size-6" /></span>
           <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text" title={poolAddress}><span className="sr-only">Coin </span>{shortAddress(poolAddress)}</h1>
@@ -207,6 +226,7 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
   const socials = (data.metadata?.socialLinks ?? []).map(link => ({ ...link, href: socialHref(link.url) })).filter(link => link.href !== null);
   return (
     <header data-coin-header="ready" aria-label={`${symbol} header`} className={headerClass}>
+      {shareDialog}
       <div data-coin-header-row="identity" className="coin-header-identity flex min-w-0 items-center gap-3 lg:max-w-full lg:shrink-0">
         <Avatar src={logo} name={symbol} size="lg" className="font-semibold text-text" shape="square" decorative />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">

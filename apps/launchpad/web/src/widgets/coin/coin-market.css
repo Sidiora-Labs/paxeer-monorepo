@@ -338,6 +338,12 @@
 }
 
 @container trades (width < 44rem) {
+  /* The static SortHeader wrapper otherwise keeps the wide table's flex alignment. */
+  .coin-trades-table th > div {
+    display: block;
+    text-align: inherit;
+  }
+
   .coin-trades-table,
   .coin-trades-table :is(thead, tbody) {
     display: block;

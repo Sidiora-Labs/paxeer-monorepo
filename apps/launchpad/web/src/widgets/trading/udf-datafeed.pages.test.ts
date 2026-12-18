@@ -45,9 +45,9 @@ test.each([
     const status = items.length >= 48 || (items.length === 47 && more) ? 503 : 200;
     reads.push({ from, to, limit, offset, status });
     if (status === 503) return Response.json(refusal, { status });
-    return Response.json({
-      ...five, data: { ...five.data, items }, nextCursor: more ? String(offset + items.length) : null,
-    });
+    const page = { ...five, data: { ...five.data, items }, nextCursor: more ? String(offset + items.length) : null };
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(100_000);
+    return Response.json(page);
   });
   const feed = createReplayUdfDatafeed(pool, 'price', undefined, undefined, { apiOrigin: origin, valuationOrigin: origin });
   try {
@@ -63,12 +63,12 @@ test.each([
       expect(bar.close).toBe(canonicalCandleToDisplayBar(candles[i]).close);
       if (i) expect(bar.open).toBe(bars[i - 1].close);
     });
-    expect(reads.every(read => read.limit === 40)).toBe(true);
-    expect(reads.some(read => read.offset === 40)).toBe(true);
+    expect(reads.every(read => read.limit === 18)).toBe(true);
+    expect(reads.some(read => read.offset === 18)).toBe(true);
     if (resolution === '1') {
       expect(reads[1]).toMatchObject({ from: '2026-12-14T18:06:00.000Z', to: '2026-12-14T18:56:00.000Z' });
       expect(reads[2]).toMatchObject({ from: new Date(0).toISOString(), to: reads[1].from, status: 200 });
-      expect(reads[3]).toEqual({ ...reads[2], offset: 40 });
+      expect(reads[3]).toEqual({ ...reads[2], offset: 18 });
     }
   } finally {
     feed.dispose();
