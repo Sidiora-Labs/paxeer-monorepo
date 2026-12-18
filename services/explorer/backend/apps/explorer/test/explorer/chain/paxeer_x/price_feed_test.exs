@@ -31,6 +31,21 @@ defmodule Explorer.Chain.PaxeerX.PriceFeedTest do
     %{update: update}
   end
 
+  test "feeder counts exclude forks, cap at 51 and share the tab budget", %{update: update} do
+    feeder = build(:address).hash
+    other = build(:address).hash
+    fork = insert(:block, consensus: false, number: 100)
+    block = insert(:block, number: 99)
+
+    assert {:ok, 1} = PriceFeed.replace_block_updates(fork, [%{update | feeder_hash: other}])
+
+    updates = for index <- 1..60, do: %{update | hash: random_hash(), index: index, feeder_hash: feeder}
+    assert {:ok, 60} = PriceFeed.replace_block_updates(block, updates)
+    assert PriceFeed.feeder_count(other) == 0
+    assert PriceFeed.feeder_count(feeder) == 51
+    assert PriceFeed.feeder_count(feeder, 7) == 7
+  end
+
   test "scanned_any? stays true after compaction empties the scanned table", %{update: update} do
     refute PriceFeed.scanned_any?()
 

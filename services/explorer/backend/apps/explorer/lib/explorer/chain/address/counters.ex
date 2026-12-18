@@ -13,6 +13,7 @@ defmodule Explorer.Chain.Address.Counters do
   alias Explorer.{Chain, PagingOptions, Repo}
 
   alias Explorer.Chain.Cache.Counters.{
+    AddressActivity,
     AddressTabsElementsCount,
     AddressTokenTransfersCount,
     AddressTransactionsCount,
@@ -109,7 +110,7 @@ defmodule Explorer.Chain.Address.Counters do
   def address_to_validation_count(hash, options) do
     query = from(block in Block, where: block.miner_hash == ^hash, select: fragment("COUNT(*)"))
 
-    select_repo(options).one(query)
+    select_repo(options).one(query, timeout: 500)
   end
 
   @doc """
@@ -254,40 +255,11 @@ defmodule Explorer.Chain.Address.Counters do
   end
 
   def address_counters(address, options \\ []) do
-    validation_count_task =
-      Task.async(fn ->
-        address_to_validation_count(address.hash, options)
-      end)
+    for refresh <- [&transactions_count/1, &token_transfers_count/1, &gas_usage_count/1] do
+      Task.Supervisor.start_child(Explorer.TaskSupervisor, fn -> refresh.(address) end)
+    end
 
-    Task.start_link(fn ->
-      transactions_count(address)
-    end)
-
-    Task.start_link(fn ->
-      token_transfers_count(address)
-    end)
-
-    Task.start_link(fn ->
-      gas_usage_count(address)
-    end)
-
-    [
-      validation_count_task
-    ]
-    |> Task.yield_many(:infinity)
-    |> Enum.map(fn {_task, res} ->
-      case res do
-        {:ok, result} ->
-          result
-
-        {:exit, reason} ->
-          raise "Query fetching address counters terminated: #{inspect(reason)}"
-
-        nil ->
-          raise "Query fetching address counters timed out."
-      end
-    end)
-    |> List.to_tuple()
+    {AddressActivity.fetch({:validations, address.hash}, fn -> address_to_validation_count(address.hash, options) end)}
   end
 
   def transactions_count(address) do

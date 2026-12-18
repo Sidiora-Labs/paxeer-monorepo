@@ -27,7 +27,7 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   import Ecto.Query
 
   alias Explorer.Chain.{Block, Hash}
-  alias Explorer.Chain.Cache.Counters.LastFetchedCounter
+  alias Explorer.Chain.Cache.Counters.{AddressActivity, Helper, LastFetchedCounter}
   alias Explorer.Chain.PaxeerX.{PriceFeedScannedBlock, PriceMarket, PriceObservation, PriceUpdate}
   alias Explorer.{Chain, PagingOptions, Repo}
 
@@ -58,11 +58,29 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
     |> limit(^page_size(paging_options))
   end
 
-  @doc "Count retained canonical submissions by sender, optionally stopping at the tab limit."
-  def feeder_count(feeder, limit \\ nil) do
-    query = consensus_updates_query() |> filter_feeder(feeder) |> exclude(:order_by) |> select([u], u.hash)
-    query = if limit, do: limit(query, ^limit), else: query
-    Repo.aggregate(query, :count)
+  @doc """
+  Capped contribution to address transactions. Bound the index walk *before*
+  checking consensus, allowing a second page for orphaned submissions.
+  """
+  def feeder_count(feeder, limit \\ 51) do
+    AddressActivity.fetch({:feeder, feeder}, fn ->
+      candidates =
+        from(u in PriceUpdate,
+          where: u.feeder_hash == ^feeder,
+          order_by: [desc: u.block_number, desc: u.index],
+          limit: 102,
+          select: %{block_hash: u.block_hash}
+        )
+
+      from(u in subquery(candidates),
+        join: b in Block,
+        on: b.hash == u.block_hash and b.consensus,
+        select: count()
+      )
+      |> Repo.one(timeout: 500)
+      |> min(51)
+    end)
+    |> min(limit)
   end
 
   @doc "Page a sender's submissions in ascending block order."
@@ -353,7 +371,7 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   def unscanned_block_numbers_query(from_block) do
     from(block in Block,
       left_join: scanned in PriceFeedScannedBlock,
-      on: scanned.block_number == block.number,
+      on: scanned.block_number == block.number and scanned.block_number >= ^from_block,
       where: block.consensus == true and block.number >= ^from_block and is_nil(scanned.block_number),
       order_by: [asc: block.number],
       select: block.number
@@ -646,9 +664,15 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   @spec total_update_count() :: non_neg_integer()
   def total_update_count do
     case LastFetchedCounter.get(@total_update_counter, nullable: true) do
-      nil -> Repo.aggregate(PriceUpdate, :count)
+      nil -> retained_count_estimate()
       value -> value |> Decimal.to_integer() |> max(0)
     end
+  end
+
+  # Never scan the archive on a stats request while the durable total is absent.
+  defp retained_count_estimate do
+    sample = Repo.aggregate(from(u in PriceUpdate, limit: 1001), :count)
+    if sample <= 1000, do: sample, else: max(sample, Helper.estimated_count_from("paxeer_x_price_updates") || 0)
   end
 
   @spec update_count_24h() :: non_neg_integer()
@@ -697,9 +721,23 @@ defmodule Explorer.Chain.PaxeerX.PriceFeed do
   end
 
   defp count_updates_24h do
-    consensus_updates_query()
-    |> where([update], update.timestamp >= ago(24, "hour"))
-    |> Repo.aggregate(:count)
+    # replace_block_updates copies the block timestamp. Walk the existing
+    # timestamp index and probe only those hashes, even on a cold stats cache.
+    submissions =
+      from(u in PriceUpdate,
+        where: u.block_hash == parent_as(:block).hash,
+        select: %{hash: u.block_hash},
+        offset: 0
+      )
+
+    from(b in Block,
+      as: :block,
+      inner_lateral_join: u in subquery(submissions),
+      on: true,
+      where: b.consensus and b.timestamp >= ago(24, "hour"),
+      select: count()
+    )
+    |> Repo.one()
   end
 
   defp cast_hashes(%{hash: hash, feeder_hash: feeder_hash} = update) do

@@ -532,6 +532,17 @@ defmodule BlockScoutWeb.API.V2.AddressControllerTest do
   end
 
   describe "/addresses/{address_hash}/counters" do
+    test "a blocked feeder refresh leaves the other counters available", %{conn: conn} do
+      address = insert(:address, transactions_count: 9, token_transfers_count: 2)
+      cache = Explorer.Chain.Cache.Counters.AddressActivity
+
+      ConCache.isolated(cache, {:feeder, address.hash}, fn ->
+        {elapsed, request} = :timer.tc(fn -> get(conn, "/api/v2/addresses/#{address.hash}/counters") end)
+        assert elapsed < 2_000_000
+        assert %{"transactions_count" => "9", "token_transfers_count" => "2"} = json_response(request, 200)
+      end)
+    end
+
     test "get 200 on non existing address", %{conn: conn} do
       address = build(:address)
 
