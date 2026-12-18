@@ -37,6 +37,7 @@ const titles: Record<string, string> = {
   '/accounts': 'Top Accounts',
   '/search-results': 'Search results',
   '/stats': 'Charts & stats',
+  '/api-docs': config.meta.seo.enhancedDataEnabled ? `${ config.chain.name } API documentation` : 'API documentation',
   '/gas-tracker': 'Gas tracker',
   '/404': 'Page not found',
 };
@@ -162,13 +163,13 @@ function Rows({ title }: { title?: string }) {
   );
 }
 
-export default function InitialFrame({ pathname }: { pathname: string }) {
+export default function InitialFrame({ pathname, chartTitle }: { pathname: string; chartTitle?: string }) {
   // Error documents are static and may be built without runtime chain settings.
   if (pathname === '/404' || pathname === '/_error') {
     return <Box as="main" p={ 6 }>{ titles[pathname] ?? 'Something went wrong' }</Box>;
   }
   const home = pathname === '/';
-  const title = titles[pathname] ?? config.chain.name;
+  const title = chartTitle || titles[pathname] || config.chain.name;
   return (
     <Box data-initial-frame bg="canvas" minH="100dvh" containerType="inline-size">
       <Header home={ home }/>

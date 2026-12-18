@@ -18,6 +18,7 @@ it.each([
   [ '/tokens', 'Tokens' ],
   [ '/accounts', 'Top Accounts' ],
   [ '/stats', 'Charts & stats' ],
+  [ '/api-docs', 'API documentation' ],
   [ '/search-results', 'Search results' ],
 ])('renders the %s document without mounting providers for data or wallets', (pathname, title) => {
   const html = renderToString(<Provider><InitialFrame pathname={ pathname }/></Provider>);
@@ -25,4 +26,10 @@ it.each([
   expect(page.querySelector('header nav')).toBeTruthy();
   expect(page.querySelector('main[aria-busy] h1')?.textContent).toContain(title);
   expect(page.querySelector('form[action="/explorer/search-results"] input[name=q]')).toBeTruthy();
+});
+
+it('uses the chart name from the server on first paint', () => {
+  const html = renderToString(<Provider><InitialFrame pathname="/stats/[id]" chartTitle="SID price"/></Provider>);
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  expect(page.querySelector('main h1')?.textContent).toBe('SID price');
 });
