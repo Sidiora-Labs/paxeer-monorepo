@@ -4,14 +4,19 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;examples/**</DefaultItemExcludes>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <Authors>Sidiora Labs</Authors>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/Sidiora-Labs/paxeer-monorepo</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/platform/dotnet</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageId>LayerX.Sdk</PackageId>
     <Version>0.1.0</Version>
     <Description>Production LayerX Agent and Human API SDK.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="README.md;LICENSE;NOTICE;CHANGELOG.md" Pack="true" PackagePath="/" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
   </ItemGroup>
 </Project>
