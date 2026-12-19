@@ -5,7 +5,16 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Local Paxeer gateway emulator for program and wallet integration tests"
+repository = "https://github.com/Sidiora-Labs/paxeer-monorepo"
+homepage = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/tools/platform/emulator"
+documentation = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/tools/platform/emulator#readme"
+readme = "README.md"
+include = ["src/**", "LICENSE", "NOTICE", "README.md", "CHANGELOG.md", "examples/quickstart.sh", "build.rs", "core/*.c", "core/*.h"]
 build = "build.rs"
+
+[package.metadata]
+issues = "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
 
 [lib]
 name = "layerx_platform_emulator"
@@ -17,10 +26,10 @@ serde_json.workspace = true
 sha2.workspace = true
 subtle.workspace = true
 ed25519-dalek = "=2.2.0"
-layerx-types = { path = "../../../services/agent/crates/layerx-types" }
+layerx-types = { version = "=0.1.0", path = "../../../services/agent/crates/layerx-types" }
 # The core still needs these host FFI exports for state and snapshot handling.
-layerx-programs-runtime = { path = "../../../programs/crates/layerx-programs-runtime", features = ["host-ffi"] }
-layerx-programs-sandbox = { path = "../../../programs/crates/layerx-programs-sandbox", features = ["host-ffi"] }
+layerx-programs-runtime = { version = "=0.1.0", path = "../../../programs/crates/layerx-programs-runtime", features = ["host-ffi"] }
+layerx-programs-sandbox = { version = "=0.1.0", path = "../../../programs/crates/layerx-programs-sandbox", features = ["host-ffi"] }
 
 [lints.clippy]
 all = { level = "deny", priority = -1 }

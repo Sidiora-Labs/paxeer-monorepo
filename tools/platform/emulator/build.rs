@@ -13,11 +13,14 @@ fn main() {
     let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| {
         panic!("Cargo did not provide CARGO_MANIFEST_DIR");
     }));
-    let root = manifest
-        .join("../../..")
+    println!("cargo:rerun-if-env-changed=LAYERX_CORE_DIR");
+    let native = env::var_os("LAYERX_CORE_DIR").map(PathBuf::from);
+    let root = native
+        .clone()
+        .unwrap_or_else(|| manifest.join("../../.."))
         .canonicalize()
         .unwrap_or_else(|error| {
-            panic!("could not resolve repository root: {error}");
+            panic!("could not resolve LayerX core directory: {error}");
         });
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_else(|| {
         panic!("Cargo did not provide OUT_DIR");
@@ -25,13 +28,19 @@ fn main() {
     let object = out.join("emulator_core.o");
     let archive = out.join("liblayerx_emulator_core.a");
 
-    let mut make = Command::new("make");
-    make.current_dir(&root)
-        .env("OPT_LEVEL", "-O2")
-        .env_remove("CARGO_TARGET_DIR")
-        .env_remove("CARGO_BUILD_TARGET_DIR")
-        .arg("build/liblayerx.a");
-    run(make, "LayerX core build");
+    if native.is_some() {
+        let library = root.join("build/liblayerx.a");
+        assert!(library.is_file(), "missing {}", library.display());
+        println!("cargo:rerun-if-changed={}", library.display());
+    } else {
+        let mut make = Command::new("make");
+        make.current_dir(&root)
+            .env("OPT_LEVEL", "-O2")
+            .env_remove("CARGO_TARGET_DIR")
+            .env_remove("CARGO_BUILD_TARGET_DIR")
+            .arg("build/liblayerx.a");
+        run(make, "LayerX core build");
+    }
 
     let mut compiler = Command::new(env::var_os("CC").unwrap_or_else(|| "cc".into()));
     compiler
