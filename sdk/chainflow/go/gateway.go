@@ -78,7 +78,7 @@ func (r *GatewayService) ListHealth(ctx context.Context, opts ...option.RequestO
 //		panic(err)
 //	}
 //
-//	fmt.Println(gateway)
+//	fmt.Println(gateway.ExpiresAt)
 func (r *GatewayService) NewWebSocketToken(ctx context.Context, body GatewayNewWebSocketTokenParams, opts ...option.RequestOption) (res *WsToken, err error) {
 	opts = slices.Concat(r.Options, opts)
 	path := "auth/ws-token"
@@ -166,4 +166,12 @@ type GatewayNewWebSocketTokenParams struct {
 
 func (r GatewayNewWebSocketTokenParams) MarshalJSON() (data []byte, err error) {
 	return apijson.MarshalRoot(r)
+}
+
+// GatewayCreateWebSocketTokenParams specifies the requested stream scope.
+type GatewayCreateWebSocketTokenParams = GatewayNewWebSocketTokenParams
+
+// CreateWebSocketToken mints a short-lived credential for a single scope.
+func (r *GatewayService) CreateWebSocketToken(ctx context.Context, body GatewayCreateWebSocketTokenParams, opts ...option.RequestOption) (*WsToken, error) {
+	return r.NewWebSocketToken(ctx, body, opts...)
 }

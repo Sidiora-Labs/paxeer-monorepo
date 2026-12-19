@@ -1,4 +1,4 @@
-package chainflowdatagateway_test
+package chainflowexample_test
 
 import (
 	"bytes"
@@ -24,7 +24,7 @@ import (
 
 func readConsumerExampleFile(t *testing.T, path string) string {
 	t.Helper()
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Join("../..", path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func assertConsumerExampleInstallation(t *testing.T, path string) {
 			t.Fatalf("consumer manifest lacks %q", directive)
 		}
 	}
-	replaced, err := os.ReadFile(filepath.Join(filepath.Dir(manifestPath), "../..", "go.mod"))
+	replaced, err := os.ReadFile("../../go.mod")
 	if err != nil || string(replaced) != module {
 		t.Fatalf("consumer replacement does not resolve the SDK: %v", err)
 	}
@@ -92,7 +92,7 @@ func assertConsumerExampleInstallation(t *testing.T, path string) {
 	if alias, ok := imports["chainflow-data-gateway"]; !ok || alias != "sdk" {
 		t.Fatal("consumer must import the declared module with the documented sdk alias")
 	}
-	if _, ok := imports["chainflow-data-gateway/option"]; !ok {
+	if _, ok := imports["chainflow-data-gateway/option"]; path != "README.md" && !ok {
 		t.Fatal("consumer must import options from the same module")
 	}
 	calls := map[string]bool{}
@@ -105,7 +105,13 @@ func assertConsumerExampleInstallation(t *testing.T, path string) {
 		}
 		return true
 	})
-	for _, name := range []string{"NewClient", "WithRestAPIKey", "WithQueryDel", "ListHealth"} {
+	required := []string{"NewClient", "ListHealth"}
+	if path != "README.md" {
+		required = append(required, "WithRestAPIKey", "WithQueryDel")
+	} else if strings.TrimSpace(readConsumerExampleFile(t, "examples/quickstart/main.go")) != source {
+		t.Fatal("README differs from quickstart")
+	}
+	for _, name := range required {
 		if !calls[name] {
 			t.Fatalf("documented consumer does not call %s", name)
 		}
@@ -118,8 +124,8 @@ func assertConsumerExampleInstallation(t *testing.T, path string) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if r.Header.Get("X-API-Key") != "fixture-rest-key" {
-			t.Error("consumer did not apply the explicit REST key")
+		if r.Header.Get("X-API-Key") != "" {
+			t.Error("public health request included a key")
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}

@@ -1,41 +1,10 @@
-# Chainflow Data Gateway
+# Chainflow Data Gateway for Go
 
-This library provides access to the Chainflow Data Gateway REST API from Go.
-It includes price feeds, market summaries, TradingView data, explorer observations
-and local CoinGecko/CMC-compatible adapters.
-
-The client defaults to `https://data.feed.chainflowtrading.com/` for the
-Chainflow REST data gateway. Paxeer mainnet-beta runs `paxd` with EVM chain ID
-125 (`0x7d`). The LayerX kernel inside `paxd` executes and orders each
-transaction and builds each block; validators check and commit it. A transaction receipt is final when its block commits. Gateway
-explorer snapshots are observations, not a separate finality source.
-
-For chain JSON-RPC, use the root of a public node such as
-`https://api1.mainnet-beta.paxeer.network` (also `api2` through `api14` on the
-same domain, and `https://api-mainnet-beta.paxeer.network`). Those node URLs
-are not substitutes for this client's data gateway base URL. Hosted `px_`
-methods have their own [gateway contract](../../../services/platform/hosted/gateway/openrpc.json).
-Sub-chains are tenant domains in the database, not additional chains to deploy.
-
-The full API of this library can be found in [api.md](./api.md).
-
-<br />
-
-## Contents
-
-- [Installation](#installation)
-- [Usage](#usage)
-- [API Reference](./api.md)
-- [Authentication](#authentication)
-- [Errors](#errors)
-- [Client Options](#client-options)
-- [Request Options](#request-options)
-- [Retries and Timeouts](#retries-and-timeouts)
-- [Helpers](#helpers)
-- [Logging](#logging)
-- [Requirements](#requirements)
-
-<br />
+Use this client to read prices, TradingView history, market summaries and
+explorer activity on Paxeer v7.2.0 (chain ID 125). The default gateway
+is `https://data.feed.chainflowtrading.com`, defined in
+[`sdk/chainflow/go/option/requestoption.go`](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/go/option/requestoption.go).
+Configure node JSON-RPC separately.
 
 ## Installation
 
@@ -68,14 +37,11 @@ go mod tidy
 go build ./...
 ```
 
-The regression fixture in `testdata/consumer_example` is a separate consumer
-module with the same requirement, imports and local replacement. The SDK
-workspace links it for the focused tests without adding consumer dependencies
-to the SDK module.
+## Quickstart
 
-<br />
-
-## Usage
+Save this as `main.go` and run `go run .` after installation.
+The public `GET /health` returns `ok` without a key. It checks the gateway
+only. It cannot confirm data freshness or upstream availability.
 
 ```go
 package main
@@ -83,32 +49,36 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
+	"log"
+	"strings"
 
 	sdk "chainflow-data-gateway"
-	"chainflow-data-gateway/option"
 )
 
 func main() {
-	client := sdk.NewClient(
-		option.WithRestAPIKey(os.Getenv("REST_API_KEY")),
-		option.WithQueryDel("token"),
-	)
-
-	gateway, err := client.Gateway.ListHealth(context.Background())
+	client := sdk.NewClient()
+	health, err := client.Gateway.ListHealth(context.Background())
 	if err != nil {
-		panic(err)
+		log.Fatal(err)
 	}
-
-	fmt.Println(*gateway)
+	fmt.Println(strings.TrimSpace(*health))
 }
 ```
 
-The examples in the following sections assume a `client` configured as shown above.
+## Main calls
 
-See the [API reference](./api.md) for every available operation.
+| Operation | Client method |
+| --- | --- |
+| Gateway liveness | `Gateway.ListHealth` |
+| Current price | `PriceFeeds.List` |
+| Market summaries | `Markets.List` |
+| Recent blocks | `Explorer.ListBlocks` |
+| Mint a scoped token | `Gateway.CreateWebSocketToken` |
+| Open a markets stream | `WebSockets.ConnectMarkets` |
 
-<br />
+See the [API reference](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/go/api.md) for parameters and response types.
+Keep `REST_API_KEY` and `WS_MINT_KEY` on the server. Only the scoped
+`WS_TOKEN` belongs in a WebSocket handshake. Never log the upgrade URL.
 
 ## Authentication
 
@@ -120,18 +90,14 @@ that upstream services or the database are healthy.
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `option.WithRestAPIKey` | `func(string) option.RequestOption` | - | REST key; not the WS minting key. Defaults to REST_API_KEY. |
-| `option.WithWsMintKey` | `func(string) option.RequestOption` | - | WS minting key; sets the shared authentication header for the client or request. Defaults to WS_MINT_KEY. |
+| `option.WithWsMintKey` | `func(string) option.RequestOption` | - | WS minting key; used only for token issuance. Defaults to WS_MINT_KEY. |
 | `option.WithWsToken` | `func(string) option.RequestOption` | - | Opaque 300-second, scope-bound token from POST /auth/ws-token. Checked at handshake, not forcibly expired mid-session. Defaults to WS_TOKEN. |
 
-Both key options set the same `X-API-Key` header; the last applied option wins.
-If both key environment variables are set, the minting key overwrites the REST
-key in the defaults. Explicitly select `WithRestAPIKey` for REST calls as in
-Usage, and apply `WithWsMintKey` on the token-mint operation as shown in the
-[API reference](./api.md#mint-a-scoped-websocket-token). `WithWsToken` adds a
-query parameter to every request on which it is applied: leave `WS_TOKEN`
-unset for REST clients, or remove that query using `option.WithQueryDel("token")`.
-The Go client has no generated WebSocket connection manager; use a WebSocket
-transport for the handshake with the minted token and matching scope.
+Each operation selects its own credential. `Gateway.NewWebSocketToken`
+also remains available as an alias for `Gateway.CreateWebSocketToken`.
+Use `WebSockets.ConnectPriceFeed`, `ConnectMarkets`, `ConnectExplorer`
+or `ConnectExplorerAlias` with a scoped token. Close the returned connection
+when finished.
 
 Declared schemes:
 
@@ -184,7 +150,7 @@ client := sdk.NewClient(
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `option.WithRestAPIKey` | `func(string) option.RequestOption` | `os.Getenv("REST_API_KEY")` | REST key; not the WS minting key. |
-| `option.WithWsMintKey` | `func(string) option.RequestOption` | `os.Getenv("WS_MINT_KEY")` | WS minting key; sets the shared authentication header for the client or request. |
+| `option.WithWsMintKey` | `func(string) option.RequestOption` | `os.Getenv("WS_MINT_KEY")` | WS minting key; used only for token issuance. |
 | `option.WithWsToken` | `func(string) option.RequestOption` | `os.Getenv("WS_TOKEN")` | Opaque 300-second, scope-bound token from POST /auth/ws-token. Checked at handshake, not forcibly expired mid-session. |
 | `option.WithEnvironmentProductionHttpsGatewayUseWssForWebSocketUpgrades` | `func() option.RequestOption` | - | Select the production_https_gateway_use_wss_for_web_socket_upgrades API environment. |
 | `option.WithBaseURL` | `func(string) option.RequestOption` | `SIDIORALABS_BASE_URL`, otherwise the production data gateway | Override with a trusted gateway URL. |
@@ -235,3 +201,8 @@ response-body deadline.
 ## Requirements
 
 - Go 1.25 or newer
+
+## License
+
+Apache-2.0. See [LICENSE](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/go/LICENSE) and [NOTICE](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/go/NOTICE).
+[Source](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/go) · [Report an issue](https://github.com/Sidiora-Labs/paxeer-monorepo/issues/new?title=%5Bsdk%2Fchainflow%2Fgo%5D%20)

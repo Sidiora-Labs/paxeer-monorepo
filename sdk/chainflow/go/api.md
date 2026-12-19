@@ -6,8 +6,23 @@ merged network context. Requests go to the Chainflow data gateway at
 `https://data.feed.chainflowtrading.com/`; chain JSON-RPC uses public node roots
 and EVM chain ID 125. Explorer data here is a snapshot of observations.
 
-The Go client provides REST calls and token minting; it does not include a
-WebSocket connection manager. Never log token responses or handshake URLs.
+Use `client.Gateway.CreateWebSocketToken` (also named `NewWebSocketToken`)
+and pass `option.WithWsToken(credential.Token)` as the final option to an upgrade.
+The following calls return a connection and an error. Close the connection after use.
+
+| Method | Scope | Path |
+| --- | --- | --- |
+| `client.WebSockets.ConnectPriceFeed(ctx, sdk.MarketBtc, opts...)` | btc | /ws/btc |
+| `client.WebSockets.ConnectMarkets(ctx, opts...)` | markets | /ws/markets |
+| `client.WebSockets.ConnectExplorer(ctx, opts...)` | explorer | /ws/explorer |
+| `client.WebSockets.ConnectExplorerAlias(ctx, opts...)` | explorer | /explorer |
+
+ Never log token responses or handshake URLs.
+
+The `Retrieve` methods also accept their original Go names. For example,
+`Markets.Retrieve` and `Markets.Get` call the same endpoint. This applies
+to `Markets.RetrieveTicker`, `CoinGecko.Retrieve`, `PriceFeeds.RetrieveRecentSpotTrades`
+and `PriceFeeds.RetrieveRecentPerpetualTrades` as well.
 
 ## Contents
 

@@ -268,6 +268,9 @@ func WithEnvironmentProductionHttpsGatewayUseWssForWebSocketUpgrades() RequestOp
 func WithRestAPIKey(value string) RequestOption {
 	return requestconfig.RequestOptionFunc(func(r *requestconfig.RequestConfig) error {
 		r.RestAPIKey = value
+		if r.Request.URL.Path == "health" || r.Request.URL.Path == "auth/ws-token" {
+			return nil
+		}
 		return r.Apply(WithHeader("X-API-Key", r.RestAPIKey))
 	})
 }
@@ -276,6 +279,9 @@ func WithRestAPIKey(value string) RequestOption {
 func WithWsMintKey(value string) RequestOption {
 	return requestconfig.RequestOptionFunc(func(r *requestconfig.RequestConfig) error {
 		r.WsMintKey = value
+		if r.Request.URL.Path != "auth/ws-token" {
+			return nil
+		}
 		return r.Apply(WithHeader("X-API-Key", r.WsMintKey))
 	})
 }
@@ -284,9 +290,6 @@ func WithWsMintKey(value string) RequestOption {
 func WithWsToken(value string) RequestOption {
 	return requestconfig.RequestOptionFunc(func(r *requestconfig.RequestConfig) error {
 		r.WsToken = value
-		query := r.Request.URL.Query()
-		query.Set("token", value)
-		r.Request.URL.RawQuery = query.Encode()
 		return nil
 	})
 }

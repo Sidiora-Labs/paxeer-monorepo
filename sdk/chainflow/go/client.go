@@ -19,6 +19,7 @@ import (
 type Client struct {
 	Options       []option.RequestOption
 	Gateway       *GatewayService
+	WebSockets    *WebSocketService
 	PriceFeeds    *PriceFeedService
 	TradingView   *TradingViewService
 	Markets       *MarketService
@@ -64,6 +65,7 @@ func NewClient(opts ...option.RequestOption) (r *Client) {
 	r = &Client{Options: opts}
 
 	r.Gateway = NewGatewayService(opts...)
+	r.WebSockets = &WebSocketService{options: opts}
 	r.PriceFeeds = NewPriceFeedService(opts...)
 	r.TradingView = NewTradingViewService(opts...)
 	r.Markets = NewMarketService(opts...)

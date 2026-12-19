@@ -4,7 +4,7 @@ This directory holds Go, Python, Rust and TypeScript clients for the Chainflow D
 
 ## Layout
 
-- [`go/`](go/) — Go client, request options, API reference, tests and a consumer module linked by its Go workspace.
+- [`go/`](go/) — Go client, request options, API reference, tests and a separate consumer test module.
 - [`python/`](python/) — synchronous and asynchronous Python clients, response models, WebSocket helpers and tests.
 - [`rust/`](rust/) — asynchronous Rust client, transport interfaces, resource builders, examples and tests.
 - [`typescript/`](typescript/) — TypeScript and JavaScript client, Node.js and browser WebSocket transports, build scripts and smoke tests.
@@ -19,9 +19,9 @@ Each language package has its own manifest. Run the following commands in the di
 | [`go/`](go/go.mod) | `go build ./...` | `go test ./...` |
 | [`python/`](python/pyproject.toml) | `python -m pip install '.[websockets]'` | `python -m pytest tests` |
 | [`rust/`](rust/Cargo.toml) | `cargo build --all-features` | `cargo test --all-features` |
-| [`typescript/`](typescript/package.json) | `npm run build` | `npm run typecheck` |
+| [`typescript/`](typescript/package.json) | `npm run build` | `npm run typecheck && npm test` |
 
-The Python manifest selects Hatchling as the package build backend. Install `pytest` in the Python environment to run its tests; the `websockets` extra supplies the WebSocket transport used by the tests. The Go package uses [`go.work`](go/go.work) to include its local consumer module. Rust's [SDK workflow](rust/.github/workflows/sdk-ci.yml) declares the build and test commands above; all features include the feature-gated transport tests. The TypeScript manifest builds ES modules and CommonJS output using [`tsconfig.json`](typescript/tsconfig.json), [`tsconfig.cjs.json`](typescript/tsconfig.cjs.json) and [`scripts/finalize-build.mjs`](typescript/scripts/finalize-build.mjs).
+The Python manifest selects Hatchling as the package build backend. Install `.[test]` in the Python environment to run its tests; the `websockets` extra supplies the WebSocket transport used by the tests. Run `go test ./...` again in [the consumer module](go/testdata/consumer_example) to test installation separately. Rust's [SDK workflow](rust/.github/workflows/sdk-ci.yml) declares the build and test commands above; all features include the feature-gated transport tests. The TypeScript manifest builds ES modules and CommonJS output using [`tsconfig.json`](typescript/tsconfig.json), [`tsconfig.cjs.json`](typescript/tsconfig.cjs.json) and [`scripts/finalize-build.mjs`](typescript/scripts/finalize-build.mjs).
 
 The generated smoke scripts also declare `go run tests/smoke-test.go` from `go/`, `python tests/smoke-test.py` from `python/`, and `bun tests/smoke-test.ts` from `typescript/`. These scripts call gateway operations and need a configured gateway and operation credentials. The TypeScript smoke script uses the built package exports. Rust's [`tests/smoke.rs`](rust/tests/smoke.rs) sends requests when `SIDIORALABS_BASE_URL` is configured.
 

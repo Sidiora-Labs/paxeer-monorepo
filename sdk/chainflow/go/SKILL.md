@@ -40,11 +40,6 @@ go mod tidy
 go build ./...
 ```
 
-The regression fixture in `testdata/consumer_example` is a separate consumer
-module with the same requirement, imports and local replacement. The SDK
-workspace links it for the focused tests without adding consumer dependencies
-to the SDK module.
-
 ## Client setup and authentication
 
 `NewClient` reads `REST_API_KEY`, `WS_MINT_KEY`, `WS_TOKEN` and
@@ -56,11 +51,8 @@ base URL is `https://data.feed.chainflowtrading.com/`.
 - `option.WithWsToken` — opaque, scope-bound handshake query token, valid for
   300 seconds. An established socket is not closed just because it expires.
 
-Both key options write the same header, so the last option wins. If both key
-environment variables are set, explicitly select the REST key for ordinary
-calls and apply the minting key on the token-mint request. Keep both keys
-server-side. Leave `WS_TOKEN` unset for REST clients; its default adds `token`
-to every request. `option.WithQueryDel("token")` removes it for an operation.
+The SDK selects the credential for each operation. Keep both keys server-side.
+Only WebSocket upgrades use the scoped token.
 
 ## Calling operations
 
@@ -92,8 +84,7 @@ func main() {
 `/health` checks Nginx only. Read the exact operation signature and response
 caveats in [api.md](./api.md), including the
 [token-mint example](./api.md#mint-a-scoped-websocket-token). Do not print a
-`WsToken`, its raw JSON, or a handshake URL. The Go SDK mints tokens but has
-no generated WebSocket connection manager.
+`WsToken`, its raw JSON, or a handshake URL. Use `client.WebSockets` to open a stream.
 
 The data gateway provides market data and explorer observations. Paxeer is one
 BFT `paxd` network with the kernel proposing blocks within it, chain ID 125
