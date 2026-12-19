@@ -21,9 +21,9 @@ const retainPricesSQL = `WITH lease AS MATERIALIZED (
 ), picked AS MATERIALIZED (
     SELECT row_id, market_id, kind, block_time FROM perps.index_prices
     WHERE kind IN ('aggregate', 'skipped') AND block_time < $1
-        AND (block_time, row_id) > ($2, $3)
+        AND (block_time, row_id) < ($2, $3) AND block_time >= $6
         AND EXISTS (SELECT 1 FROM lease)
-    ORDER BY block_time, row_id LIMIT 1000
+    ORDER BY block_time DESC, row_id DESC LIMIT 1000
 ), latest AS MATERIALIZED (
     SELECT m.market_id, (
         SELECT n.row_id FROM perps.index_prices n WHERE n.market_id = m.market_id
@@ -44,8 +44,8 @@ const retainPricesSQL = `WITH lease AS MATERIALIZED (
     RETURNING row_id
 )
 SELECT EXISTS (SELECT 1 FROM lease), (SELECT count(*) FROM picked), (SELECT count(*) FROM removed),
-    (SELECT block_time FROM picked ORDER BY block_time DESC, row_id DESC LIMIT 1),
-    (SELECT row_id FROM picked ORDER BY block_time DESC, row_id DESC LIMIT 1)`
+    (SELECT block_time FROM picked ORDER BY block_time, row_id LIMIT 1),
+    (SELECT row_id FROM picked ORDER BY block_time, row_id LIMIT 1)`
 
 const retainPriceEventsSQL = `WITH lease AS MATERIALIZED (
     SELECT 1 FROM perps.writer_lease
@@ -61,18 +61,28 @@ const retainPriceEventsSQL = `WITH lease AS MATERIALIZED (
 )
 SELECT EXISTS (SELECT 1 FROM lease), (SELECT count(*) FROM removed)`
 
-// PriceRetention walks old index observations by (block_time, row_id). Its zero
-// value starts at the beginning; use one instance in the writer's maintenance
-// loop, without concurrent calls. A restart safely starts a new sweep.
+// PriceRetention walks backwards from the cutoff using the retention time
+// index. Use one zero value per writer without concurrent calls.
 type PriceRetention struct {
-	afterTime time.Time
-	afterID   int64
+	history priceWindow
+	recent  priceWindow
+	cutoff  time.Time
 }
 
-// PriceRetentionResult counts the rows removed by committed statements.
+// A window shrinks from the right after each committed statement. Identity
+// values start at one, so (cutoff, 0) excludes the cutoff itself.
+type priceWindow struct {
+	from, before time.Time
+	beforeID     int64
+}
+
+// PriceRetentionResult reports committed work, even on a partial pass.
+// Position is the oldest price picked by the history sweep this pass.
 type PriceRetentionResult struct {
 	PriceRows int64
 	EventRows int64
+	Scanned   int64
+	Position  time.Time
 }
 
 // Pass keeps the last aggregate in each UTC minute of each market before
@@ -89,12 +99,31 @@ func (p *PriceRetention) Pass(ctx context.Context, db *sql.DB, cutoff time.Time,
 	if p == nil || db == nil || cutoff.IsZero() || name == "" || holder == "" {
 		return result, errors.New("store: price retention needs a database, cutoff and writer lease")
 	}
-	for range PriceRetentionBatches {
+	// Reserve the first statement for history so a busy moving cutoff
+	// cannot starve replays. After one clean batch leave cold samples for
+	// the next tick. Spend the remaining budget on newly expired rows first.
+	next := *p
+	cutoff = cutoff.UTC()
+	if next.history.before.IsZero() {
+		next = PriceRetention{history: priceWindow{before: cutoff}, cutoff: cutoff}
+	} else if next.recent.before.IsZero() && cutoff.After(next.cutoff) {
+		// Recheck the previous partial minute: its winner may have changed.
+		next.recent = priceWindow{from: next.cutoff.Truncate(time.Minute), before: cutoff}
+		next.cutoff = cutoff
+	}
+	historyDone := false
+	for i := range PriceRetentionBatches {
+		window := &next.history
+		if i > 0 && !next.recent.before.IsZero() {
+			window = &next.recent
+		} else if historyDone {
+			break
+		}
 		var held bool
 		var scanned, removed int64
 		var at sql.NullTime
 		var id sql.NullInt64
-		err := db.QueryRowContext(ctx, retainPricesSQL, cutoff.UTC(), p.afterTime, p.afterID, name, holder).
+		err := db.QueryRowContext(ctx, retainPricesSQL, cutoff, window.before, window.beforeID, name, holder, window.from).
 			Scan(&held, &scanned, &removed, &at, &id)
 		if err != nil {
 			return result, fmt.Errorf("store: retain index prices: %w", err)
@@ -103,16 +132,24 @@ func (p *PriceRetention) Pass(ctx context.Context, db *sql.DB, cutoff time.Time,
 			return result, ErrLeaseHeld
 		}
 		result.PriceRows += removed
-		if scanned < PriceRetentionBatch {
-			p.afterTime, p.afterID = time.Time{}, 0
-			break
+		result.Scanned += scanned
+		if window == &next.history {
+			historyDone = removed == 0 || scanned < PriceRetentionBatch
+			if at.Valid {
+				result.Position = at.Time.UTC()
+			}
 		}
-		p.afterTime, p.afterID = at.Time, id.Int64
+		if scanned < PriceRetentionBatch {
+			*window = priceWindow{}
+		} else {
+			window.before, window.beforeID = at.Time, id.Int64
+		}
+		*p = next
 	}
 	for range PriceRetentionBatches {
 		var held bool
 		var removed int64
-		if err := db.QueryRowContext(ctx, retainPriceEventsSQL, cutoff.UTC(), name, holder).Scan(&held, &removed); err != nil {
+		if err := db.QueryRowContext(ctx, retainPriceEventsSQL, cutoff, name, holder).Scan(&held, &removed); err != nil {
 			return result, fmt.Errorf("store: retain pricefeed events: %w", err)
 		}
 		if !held {

@@ -195,7 +195,7 @@ func TestPriceRetentionExactRows(t *testing.T) {
 		t.Fatal("retention changed another table")
 	}
 	result, err = p.Pass(context.Background(), db, cutoff, "indexer", "writer")
-	if err != nil || result != (PriceRetentionResult{}) {
+	if err != nil || result.PriceRows != 0 || result.EventRows != 0 {
 		t.Fatalf("second pass %+v: %v", result, err)
 	}
 	// Recovery reads accept the sparse surviving facts in source order.
@@ -273,8 +273,7 @@ func TestPriceRetentionBoundedContinuation(t *testing.T) {
 	migrate(t, db)
 	at := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	n := PriceRetentionBatch*PriceRetentionBatches + 5
-	// All earlier candidates are already minute samples. Work must continue
-	// past those samples to reach the redundant tail.
+	// The redundant tail must be reached before the retained samples.
 	retentionBulk(t, db, n, at, true)
 	retentionExec(t, db, `INSERT INTO perps.index_prices
         (block,block_hash,tx_index,log_index,sub,tx_hash,receipt_kind,block_time,emitter,kind,account,market_id,index_price,mark_price,basis,timestamp_ms,sources,required)
@@ -286,10 +285,10 @@ func TestPriceRetentionBoundedContinuation(t *testing.T) {
 	cutoff := at.AddDate(2, 0, 0)
 	p := &PriceRetention{}
 	first, err := p.Pass(context.Background(), db, cutoff, "indexer", "writer")
-	if err != nil || first.PriceRows != 0 || first.EventRows != int64(PriceRetentionBatch*PriceRetentionBatches) {
+	if err != nil || first.PriceRows != 1 || first.Scanned != 2*PriceRetentionBatch || first.EventRows != int64(PriceRetentionBatch*PriceRetentionBatches) {
 		t.Fatalf("first pass %+v: %v", first, err)
 	}
-	cursorAt, cursorID := p.afterTime, p.afterID
+	cursorAt, cursorID := p.history.before, p.history.beforeID
 	if cursorAt.IsZero() || cursorID == 0 {
 		t.Fatal("full pass discarded its cursor")
 	}
@@ -298,25 +297,34 @@ func TestPriceRetentionBoundedContinuation(t *testing.T) {
 	if _, err := p.Pass(cancelled, db, cutoff, "indexer", "writer"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled pass: %v", err)
 	}
-	if p.afterTime != cursorAt || p.afterID != cursorID {
+	if p.history.before != cursorAt || p.history.beforeID != cursorID {
 		t.Fatal("cancelled statement advanced cursor")
 	}
 	second, err := p.Pass(context.Background(), db, cutoff, "indexer", "writer")
-	if err != nil || second.PriceRows != 1 || second.EventRows != 5 {
+	if err != nil || second.PriceRows != 0 || second.Scanned != PriceRetentionBatch || second.EventRows != 5 {
 		t.Fatalf("continued pass %+v: %v", second, err)
 	}
 	// An insertion behind the cursor is visited after the sweep wraps.
 	retentionExec(t, db, `INSERT INTO perps.index_prices
         (block,block_hash,tx_index,log_index,sub,tx_hash,receipt_kind,block_time,emitter,kind,account,market_id,sources,required)
         VALUES(0,decode(repeat('cd',32),'hex'),-1,0,0,decode(repeat('cd',32),'hex'),'block_event',$1,
-        decode(repeat('00',20),'hex'),'skipped',decode(repeat('00',20),'hex'),0,1,2)`, at)
+        decode(repeat('00',20),'hex'),'skipped',decode(repeat('00',20),'hex'),0,1,2)`, at.Add(time.Duration(n)*time.Minute))
+	for i := 0; !p.history.before.IsZero(); i++ {
+		if i >= n/PriceRetentionBatch {
+			t.Fatal("history did not wrap")
+		}
+		r, err := p.Pass(context.Background(), db, cutoff, "indexer", "writer")
+		if err != nil || r.PriceRows != 0 || r.Scanned > PriceRetentionBatch {
+			t.Fatalf("clean history %+v: %v", r, err)
+		}
+	}
 	third, err := p.Pass(context.Background(), db, cutoff, "indexer", "writer")
 	if err != nil || third.PriceRows != 1 || third.EventRows != 0 {
 		t.Fatalf("wrapped pass %+v: %v", third, err)
 	}
 	for range 2 {
 		result, err := p.Pass(context.Background(), db, cutoff, "indexer", "writer")
-		if err != nil || result != (PriceRetentionResult{}) {
+		if err != nil || result.PriceRows != 0 || result.EventRows != 0 {
 			t.Fatalf("idempotent sweep %+v: %v", result, err)
 		}
 	}
@@ -343,9 +351,9 @@ func TestPriceRetentionIndexedPlans(t *testing.T) {
 		name, sql string
 		args      []any
 	}{
-		{"prices", retainPricesSQL, []any{cutoff, time.Time{}, int64(0), "indexer", "writer"}},
+		{"prices", retainPricesSQL, []any{cutoff, cutoff, int64(0), "indexer", "writer", time.Time{}}},
 		{"events", retainPriceEventsSQL, []any{cutoff, "indexer", "writer"}},
-		{"prices_cursor", retainPricesSQL, []any{cutoff, at.Add(100000 * time.Second), int64(100000), "indexer", "writer"}},
+		{"prices_cursor", retainPricesSQL, []any{cutoff, at.Add(100000 * time.Second), int64(100000), "indexer", "writer", at.Add(time.Hour)}},
 	}
 	for _, q := range queries {
 		t.Run(q.name, func(t *testing.T) {
@@ -430,5 +438,30 @@ func TestPriceRetentionMinuteAndSourceOrder(t *testing.T) {
 	}
 	if want := [][3]int{{1, 1, 0}, {2, 1, 0}, {2, 2, 1}}; !slices.Equal(keys, want) {
 		t.Fatalf("minute source keys %v, want %v", keys, want)
+	}
+}
+
+// An advancing cutoff must not wait for a wrap through retained samples.
+// Only half the final minute had expired at the first pass.
+func TestPriceRetentionMovingCutoff(t *testing.T) {
+	db := testDB(t)
+	migrate(t, db)
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	retentionBulk(t, db, 3*PriceRetentionBatch, at, true)
+	retentionLease(t, db)
+	last := at.Add(3 * PriceRetentionBatch * time.Minute)
+	retentionExec(t, db, `INSERT INTO perps.index_prices
+        (block,block_hash,tx_index,log_index,sub,tx_hash,receipt_kind,block_time,emitter,kind,account,market_id,index_price,mark_price,basis,timestamp_ms,sources,required)
+        SELECT block+100000,block_hash,tx_index,log_index+1,sub,tx_hash,receipt_kind,
+        block_time+interval '45 seconds',emitter,kind,account,market_id,index_price,mark_price,basis,timestamp_ms,sources,required
+        FROM perps.index_prices ORDER BY block DESC LIMIT 1`)
+	var p PriceRetention
+	first, err := p.Pass(context.Background(), db, last.Add(30*time.Second), "indexer", "writer")
+	if err != nil || first.PriceRows != 0 || first.Scanned != PriceRetentionBatch || !first.Position.Equal(last.Add(-(PriceRetentionBatch-1)*time.Minute)) {
+		t.Fatalf("start %+v: %v", first, err)
+	}
+	second, err := p.Pass(context.Background(), db, last.Add(time.Minute), "indexer", "writer")
+	if err != nil || second.PriceRows != 1 || second.Scanned != PriceRetentionBatch+2 || !second.Position.Before(first.Position) {
+		t.Fatalf("moving cutoff %+v: %v", second, err)
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/config"
@@ -270,6 +271,17 @@ func (ix *Indexer) Run(ctx context.Context) error {
 	return err
 }
 
+// lib/pq may surface the server's response to a context cancellation.
+// Keep unrelated errors visible even if the deadline also elapsed.
+func maintenanceTimeout(pass context.Context, err error) bool {
+	if pass.Err() != context.DeadlineExceeded {
+		return false
+	}
+	var pg *pq.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+		(errors.As(err, &pg) && pg.Code == "57014" && pg.Message == "canceling statement due to user request")
+}
+
 // pruneOutbox runs only while this process holds the writer lease. Each
 // statement fences that lease independently of block writes and claims.
 func (ix *Indexer) pruneOutbox(ctx context.Context) error {
@@ -278,6 +290,7 @@ func (ix *Indexer) pruneOutbox(ctx context.Context) error {
 	for {
 		passCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		_, err := ix.outbox.PrunePublished(passCtx, leaseName, ix.holder)
+		timedOut := maintenanceTimeout(passCtx, err)
 		cancel()
 		if errors.Is(err, delivery.ErrLease) {
 			ix.held.Store(false)
@@ -286,7 +299,7 @@ func (ix *Indexer) pruneOutbox(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err != nil {
+		if err != nil && !timedOut {
 			ix.logger.Warn("perps outbox cleanup failed", slog.Any("err", err))
 		}
 		select {
@@ -297,15 +310,38 @@ func (ix *Indexer) pruneOutbox(ctx context.Context) error {
 	}
 }
 
+type retentionProgress struct {
+	last                    time.Time
+	scanned, prices, events int64
+	position                time.Time
+}
+
+func (p *retentionProgress) log(logger *slog.Logger, now time.Time, result store.PriceRetentionResult) {
+	p.scanned += result.Scanned
+	p.prices += result.PriceRows
+	p.events += result.EventRows
+	if !result.Position.IsZero() {
+		p.position = result.Position
+	}
+	if now.Sub(p.last) < 10*time.Minute {
+		return
+	}
+	logger.Info("perps price retention progress", slog.Int64("scanned", p.scanned),
+		slog.Int64("removed", p.prices), slog.Int64("events_removed", p.events), slog.Time("position", p.position))
+	*p = retentionProgress{last: now, position: p.position}
+}
+
 // prunePrices bounds each pass by time as well as the store's row and statement
 // limits. The stateful sweep continues on the next maintenance tick.
 func (ix *Indexer) prunePrices(ctx context.Context) error {
+	var progress retentionProgress
 	ticker := time.NewTicker(PruneInterval)
 	defer ticker.Stop()
 	for {
 		passCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		_, err := ix.priceRetention.Pass(passCtx, ix.db,
+		result, err := ix.priceRetention.Pass(passCtx, ix.db,
 			time.Now().UTC().AddDate(0, 0, -ix.priceRetentionDays), leaseName, ix.holder)
+		timedOut := maintenanceTimeout(passCtx, err)
 		cancel()
 		if errors.Is(err, store.ErrLeaseHeld) {
 			ix.held.Store(false)
@@ -314,7 +350,8 @@ func (ix *Indexer) prunePrices(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err != nil {
+		progress.log(ix.logger, time.Now(), result)
+		if err != nil && !timedOut {
 			ix.logger.Warn("perps price retention failed", slog.Any("err", err))
 		}
 		select {
