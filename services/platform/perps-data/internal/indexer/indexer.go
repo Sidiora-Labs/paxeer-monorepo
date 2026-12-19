@@ -477,11 +477,26 @@ func (ix *Indexer) follow(ctx context.Context, next uint64) error {
 			}
 			continue
 		}
-		if n == next && !sleep(ctx, IdleInterval+rand.N(2*IdleJitter+time.Millisecond)-IdleJitter) {
+		if n == next && !ix.waitForHead(ctx, next) {
 			return ctx.Err()
 		}
 		next = n
 	}
+}
+
+// waitForHead probes only the node between ordinary cursor checks.
+// Always return to the full step on the original schedule or on failure.
+func (ix *Indexer) waitForHead(ctx context.Context, next uint64) bool {
+	limit := IdleInterval + rand.N(2*IdleJitter+time.Millisecond) - IdleJitter
+	probe, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	for sleep(probe, 25*time.Millisecond) {
+		head, err := ix.rpc.Head(probe)
+		if err != nil || head >= next {
+			break
+		}
+	}
+	return ctx.Err() == nil
 }
 
 // step runs one follower step, which writes its blocks through write and
