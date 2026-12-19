@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# hpx — HyperPax Node Manager v3
+# hpx — Paxeer Node Manager v3
 #
 # Native paxd binary + systemd. One node per host. Everything (binary,
 # libwasmvm, genesis, config variants, peer list) is pulled from the
@@ -457,7 +457,7 @@ flow_setup() {
     banner
     ensure_deps
     fetch_chain_info
-    prn "${C_BOLD}Install a HyperPax node${C_RST}"
+    prn "${C_BOLD}Install a Paxeer node${C_RST}"
     prn "${C_DIM}chain=${CHAIN_ID}  paxd=${CI_VERSION}  mirror=${MIRROR}${C_RST}"
     blank
 
@@ -955,10 +955,20 @@ interactive_main() {
     done
 }
 
+cmd_chain_id() {
+    curl --disable --fail --silent --show-error --max-time 10 \
+        -H 'Content-Type: application/json' \
+        -d '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}' \
+        https://api-mainnet-beta.paxeer.network |
+        jq -er 'if .jsonrpc == "2.0" and .id == 1 and .result == "0x7d" and (has("error") | not)
+                then "125" else error("expected Paxeer chain ID 125") end'
+}
+
 usage() {
-    prn "${C_BOLD}hpx${C_RST} — HyperPax Node Manager v${VERSION}"; blank
+    prn "${C_BOLD}hpx${C_RST} — Paxeer Node Manager v${VERSION}"; blank
     prn "${C_BOLD}Usage:${C_RST}"
     prn "  hpx                         interactive menu"
+    prn "  hpx chain-id                verify the public EVM chain ID (read only)"
     prn "  hpx setup                   install a node (fullnode or validator)"
     prn "  hpx status | info           health + endpoints"
     prn "  hpx logs [n]                follow journald logs"
@@ -980,6 +990,7 @@ main() {
     local cmd="${1:-}"
     case "$cmd" in
         "")                   interactive_main ;;
+        chain-id)             cmd_chain_id ;;
         setup|install)        flow_setup ;;
         status)               cmd_status ;;
         info)                 cmd_info ;;
