@@ -1245,7 +1245,7 @@ const rollingSQL = `SELECT m.market_id::text, m.symbol, m.name, s.volume_7d / $1
 	(s.last_price - s.open_24h) / NULLIF(s.open_24h, 0), b.time,
 	(SELECT COALESCE(sum(f.size_usd / NULLIF(f.price, 0)), 0) FROM perps.fills f
 		WHERE f.market_id = m.market_id AND f.block_time >= $2), ` + OIContractsSQL + `,
-	fs.hourly, fs.eight
+	fs.hourly, fs.eight, s.last_price / $1::numeric
 	FROM perps.markets m
 	LEFT JOIN perps.market_stats_rolling s ON s.market_id = m.market_id
 	LEFT JOIN LATERAL (` + records.LatestMarketMarkSQL + `) mp ON true
@@ -1290,18 +1290,21 @@ func (p *Providers) records(ctx context.Context, syms []string) (result0 []recor
 	var out []records.MarketRecord
 	for rows.Next() {
 		var (
-			r                                records.MarketRecord
-			vol7, vol30, change, volContract sql.NullString
-			oiContracts, hourly, funding8h   sql.NullString
-			trades                           sql.NullInt64
-			updated                          sql.NullTime
+			r                                    records.MarketRecord
+			vol7, vol30, change, volContract     sql.NullString
+			oiContracts, hourly, funding8h, last sql.NullString
+			trades                               sql.NullInt64
+			updated                              sql.NullTime
 		)
 		if err := rows.Scan(&r.MarketID, &r.Symbol, &r.SymbolFull, &vol7, &vol30, &trades, &change, &updated, &volContract,
-			&oiContracts, &hourly, &funding8h); err != nil {
+			&oiContracts, &hourly, &funding8h, &last); err != nil {
 			return nil, err
 		}
 		if !slices.Contains(syms, r.Symbol) {
 			continue
+		}
+		if r.LastPrice, err = optFloat(last); err != nil {
+			return nil, err
 		}
 		if r.Change24h, err = optFloat(change); err != nil {
 			return nil, err

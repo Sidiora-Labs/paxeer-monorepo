@@ -193,8 +193,8 @@ export function NativeRuntime() {
       .actions.updateMarkPrice(
         Object.fromEntries(
           markets
-            .filter((row) => row.price > 0)
-            .map((row) => [`PERP_${row.symbol}_USDC`, row.price]),
+            .filter((row) => row.mark_price > 0)
+            .map((row) => [`PERP_${row.symbol}_USDC`, row.mark_price]),
         ),
       );
   }, [

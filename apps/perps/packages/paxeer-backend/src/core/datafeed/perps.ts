@@ -1,11 +1,7 @@
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { fetchWithPolicy as fetch } from "@paxeer-network/paxeer-backend/core/net/fetch";
 import { activePoll } from "@paxeer-network/paxeer-backend/core/net/realtime";
-import {
-  subscribeLiveTrades,
-  type SidPaxTrade,
-} from "../../hooks/perps/useSidPaxMarketStream";
-
+// Paxeer Xtrades uses the same index candles for history and live updates.
 import type {
   IBasicDataFeed,
   LibrarySymbolInfo,
@@ -26,9 +22,6 @@ import {
   getCandleFeedSymbols,
   normalizeFeedSymbol,
 } from "@paxeer-network/paxeer-backend/core/feeds";
-
-// Read the public gateway directly. App-domain /api routing must not be a
-// dependency for charts. Browser Origin authorizes these keyless requests.
 
 interface BarSubscription {
   cleanup: () => void;
@@ -53,26 +46,6 @@ const resolutions = [
   "1W",
   "1M",
 ] as ResolutionString[];
-
-export function addFill(
-  previous: Bar | undefined,
-  resolution: string,
-  trade: SidPaxTrade,
-): Bar | undefined {
-  const width = (Number(resolution) || 1440) * 60000;
-  const time = Math.floor(trade.trade_time / width) * width;
-  if (previous && time < previous.time) return;
-  const current = previous?.time === time ? previous : undefined;
-  const open = current?.open ?? previous?.close ?? trade.price;
-  return {
-    time,
-    open,
-    high: Math.max(current?.high ?? open, trade.price),
-    low: Math.min(current?.low ?? open, trade.price),
-    close: trade.price,
-    volume: (current?.volume ?? 0) + trade.contracts,
-  };
-}
 
 export class PerpsDatafeed implements IBasicDataFeed {
   private lastBarCache: Record<string, Bar> = {};
@@ -252,65 +225,60 @@ export class PerpsDatafeed implements IBasicDataFeed {
     const seriesKey = barSeriesKey(symbolKey, resolution);
 
     this.unsubscribeBars(listenerGuid);
-    let current = this.lastBarCache[seriesKey];
-    let revision = 0;
-    let closed = false;
+    let active = true;
     const pushBar = (bar: Bar) => {
-      if (!closed && (!current || bar.time >= current.time)) {
-        current = bar;
+      const cached = this.lastBarCache[seriesKey];
+      if (!active || (cached && bar.time < cached.time)) return;
+      if (
+        !cached ||
+        bar.time !== cached.time ||
+        bar.open !== cached.open ||
+        bar.high !== cached.high ||
+        bar.low !== cached.low ||
+        bar.close !== cached.close ||
+        bar.volume !== cached.volume
+      ) {
         this.lastBarCache[seriesKey] = bar;
         onTick(bar);
       }
     };
 
-    // History filters by candle open time. Calendar bars are built from days.
+    // Read the closing interval again before advancing to the next candle.
     const lookback = Math.max(300, (Number(resolution) || 1440) * 60);
-    const repair = () => {
-      const requested = ++revision;
+    const poll = () => {
       const now = Math.floor(Date.now() / 1000);
       const qs = new URLSearchParams({
         symbol: symbolKey,
         resolution: String(resolution),
-        from: String(now - lookback),
+        from: String(now - 2 * lookback),
         to: String(now + 1),
-        countback: "1",
+        countback: "2",
       });
 
       return fetch(candleFeedUrl("history", symbolKey, qs))
         .then((r) => r.json())
         .then((data) => {
-          if (requested !== revision || data.s !== "ok" || !data.t?.length)
-            return;
+          if (data.s !== "ok" || !data.t?.length) return;
 
-          const idx = data.t.length - 1;
-          pushBar({
-            time: data.t[idx] * 1000,
-            open: data.o[idx],
-            high: data.h[idx],
-            low: data.l[idx],
-            close: data.c[idx],
-            volume: data.v?.[idx],
-          });
+          for (let idx = 0; idx < data.t.length; idx++) {
+            pushBar({
+              time: data.t[idx] * 1000,
+              open: data.o[idx],
+              high: data.h[idx],
+              low: data.l[idx],
+              close: data.c[idx],
+              volume: data.v?.[idx],
+            });
+          }
         })
         .catch(() => {});
     };
 
-    const stop =
-      subscribeLiveTrades(normalizeFeedSymbol(symbolKey), (trade) => {
-        if (!trade) {
-          void repair();
-          return;
-        }
-        const bar = addFill(current, String(resolution), trade);
-        if (bar) {
-          revision++;
-          pushBar(bar);
-        }
-      }) ?? activePoll(repair, 2000);
+    const stopPoll = activePoll(poll, 2000);
     this.subscribers[listenerGuid] = {
       cleanup: () => {
-        closed = true;
-        stop();
+        active = false;
+        stopPoll();
       },
     };
   }

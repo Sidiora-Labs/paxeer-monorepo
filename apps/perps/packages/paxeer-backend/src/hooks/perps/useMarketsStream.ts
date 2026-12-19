@@ -43,6 +43,8 @@ export interface MarketSnapshot {
   symbol: string;
   symbol_full: string;
   price: number | null;
+  mark_price: number | null;
+  last_price: number | null;
   index_price: number | null;
   /** 24h % change as a percentage number (e.g. 1.23 means +1.23%). */
   change_24h: number | null;
@@ -429,6 +431,8 @@ export function normalizeMarket(raw: unknown): MarketSnapshot | null {
     symbol,
     symbol_full: typeof r.symbol_full === "string" ? r.symbol_full : symbol,
     price,
+    mark_price: num(r.perp_mark_price) > 0 ? num(r.perp_mark_price) : null,
+    last_price: num(r.last_price) > 0 ? num(r.last_price) : null,
     index_price: r.perp_index_price == null ? null : num(r.perp_index_price),
     change_24h: priceWindowChange(price, price24h),
     volume_24h: num(r.volume_24h),

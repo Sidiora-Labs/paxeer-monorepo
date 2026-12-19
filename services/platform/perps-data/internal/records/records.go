@@ -80,6 +80,7 @@ type MarketRecord struct {
 	TradesCount           int64    `json:"trades_count"`
 	LastUpdated           *int64   `json:"last_updated"`
 
+	LastPrice              *float64 `json:"last_price,omitempty"`
 	PerpMarkPrice          *float64 `json:"perp_mark_price"`
 	PerpIndexPrice         *float64 `json:"perp_index_price"`
 	PerpBasisBps           *float64 `json:"perp_basis_bps"`

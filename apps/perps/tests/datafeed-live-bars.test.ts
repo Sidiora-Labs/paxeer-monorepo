@@ -10,7 +10,7 @@ import type {
   ResolutionString,
 } from "../packages/paxeer-backend/src/types/tradingview";
 
-async function liveBarsFollowTape(t: TestContext) {
+async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
   const server = new WebSocketServer({ port: 0, host: "localhost" });
   await once(server, "listening");
   const address = server.address();
@@ -112,7 +112,13 @@ async function liveBarsFollowTape(t: TestContext) {
     volume: 12,
   };
   const liveBars: Bar[][] = [
+    [{ ...historyBar, time: start - 120_000 }],
+    [
+      { ...historyBar, volume: 13 },
+      { ...historyBar, time: start, close: 106 },
+    ],
     [{ ...historyBar, time: start, close: 108, volume: 14 }],
+    [{ ...historyBar, time: start - 60_000, close: 99 }],
   ];
   const requests: { url: URL; time: number }[] = [];
   let seedHistory = true;
@@ -187,64 +193,76 @@ async function liveBarsFollowTape(t: TestContext) {
     t.mock.timers.tick(ms);
     await setImmediate();
   }
-
-  await advance(3000);
-  assert.equal(requests.length, 0);
-  let seq = 0;
-  async function send(data: unknown, snapshot = false) {
-    const pong = once(socket!, "pong");
-    socket!.send(
-      JSON.stringify({
-        topic: "ETH@perp_trade",
-        seq: ++seq,
-        ts: start,
-        data,
-        snapshot,
-      }),
-    );
-    socket!.ping();
-    await pong;
-    await advance(0);
-  }
-  for (const price of [110, 90, 108]) {
-    await send({
-      trade: {
-        side: "BUY",
-        id: seq,
-        price,
-        contracts: 2,
-        notional: 2 * price,
-        trade_time: start + seq,
-      },
+  await advance(250);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(ticks, []);
+  await advance(1999);
+  assert.equal(requests.length, 1);
+  await advance(1);
+  await advance(200);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(ticks, [
+    { ...historyBar, volume: 13 },
+    { ...historyBar, time: start, close: 106 },
+  ]);
+  await advance(2000);
+  await advance(200);
+  assert.equal(requests.length, 3);
+  assert.deepEqual(ticks.at(-1), {
+    ...historyBar,
+    time: start,
+    close: 108,
+    volume: 14,
+  });
+  await advance(2000);
+  await advance(200);
+  assert.equal(requests.length, 4);
+  assert.equal(ticks.length, 3);
+  assert.equal(liveBars.length, 0);
+  assert.equal(resets, 0);
+  for (const { url, time } of requests) {
+    const now = Math.floor(time / 1000);
+    assert.deepEqual(Object.fromEntries(url.searchParams), {
+      symbol: "ETH",
+      resolution: "5",
+      from: String(now - 600),
+      to: String(now + 1),
+      countback: "2",
     });
   }
-  assert.deepEqual(ticks.at(-1), {
-    time: start,
-    open: 105,
-    high: 110,
-    low: 90,
-    close: 108,
-    volume: 6,
-  });
-  await send({ trades: [] }, true);
-  assert.equal(requests.length, 1);
-  assert.equal(ticks.at(-1)?.volume, 14);
-  await advance(5000);
-  assert.equal(requests.length, 1);
+
   feed.unsubscribeBars("live");
-  await send({
-    trade: {
-      side: "BUY",
-      id: seq,
-      price: 88,
-      contracts: 2,
-      notional: 176,
-      trade_time: start + seq,
-    },
-  });
-  assert.equal(ticks.length, 4);
-  assert.equal(resets, 0);
+  await advance(10_000);
+  assert.equal(requests.length, 4);
+  assert.equal(ticks.length, 3);
+  // A long candle can open well before the last five minutes.
+  for (const [interval, seconds] of [
+    ["15", 900],
+    ["60", 3600],
+    ["240", 14400],
+    ["1D", 86400],
+  ] as const) {
+    liveBars.push([historyBar]);
+    feed.subscribeBars(
+      symbol,
+      interval as ResolutionString,
+      () => {},
+      "live",
+      () => {},
+    );
+    await advance(250);
+    feed.unsubscribeBars("live");
+    const request = requests.at(-1)!;
+    assert.equal(request.url.searchParams.get("resolution"), interval);
+    assert.equal(
+      Number(request.url.searchParams.get("from")),
+      Math.floor(request.time / 1000) - 2 * seconds,
+    );
+  }
+  const pong = once(socket!, "pong");
+  socket!.ping();
+  await pong;
   assert.deepEqual(frames, expectedTopics);
 }
 
-test(liveBarsFollowTape);
+test(symbolSocketMarketsPollCandleHistoryForLiveBars);

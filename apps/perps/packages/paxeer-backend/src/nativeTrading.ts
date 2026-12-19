@@ -141,7 +141,11 @@ async function submitNativeOrder(
       timestamp: Date.now(),
     };
   }
-  const planned = planNativeOrder(order, live?.price ?? Number.NaN, leverage);
+  const planned = planNativeOrder(
+    order,
+    live?.mark_price ?? Number.NaN,
+    leverage,
+  );
   const fundingForAccount = () => {
     const current = getNativeSnapshot();
     if (

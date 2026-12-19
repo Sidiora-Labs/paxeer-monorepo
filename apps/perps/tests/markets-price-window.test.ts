@@ -100,6 +100,15 @@ async function streamMetricsUseTheServiceNamesAndUnits() {
   assert.equal(range?.high_24h, 120);
   assert.equal(range?.low_24h, 98);
   const ticker = tickerFromSnapshot(market);
+  assert.equal(ticker.mark_price, 111);
+  assert.equal(ticker.index_price, 110);
+  assert.equal(normalizeMarket({ ...row, last_price: 109 })?.last_price, 109);
+  for (const perp_mark_price of [null, undefined, 0, -1]) {
+    const missing = normalizeMarket({ ...row, perp_mark_price });
+    assert.ok(missing);
+    assert.equal(missing.mark_price, null);
+    assert.throws(() => tickerFromSnapshot(missing));
+  }
   assert.equal(ticker["24h_open"], 100);
   assert.equal(ticker["24h_amount"], 5);
   assert.equal(ticker["24h_volume"], 550);
@@ -303,10 +312,74 @@ test("day range excludes older bars and rejects short or malformed history", asy
   assert.deepEqual(dailyPriceRange(bars, 86400000), { high: 115, low: 95 });
   assert.equal(dailyPriceRange({ ...bars, s: "no_data" }, 86400000), undefined);
   assert.equal(dailyPriceRange({ ...bars, h: [10] }, 86400000), undefined);
-  assert.equal(dailyPriceRange({ ...bars, l: [1, 0, 1, 2] }, 86400000), undefined);
+  assert.equal(
+    dailyPriceRange({ ...bars, l: [1, 0, 1, 2] }, 86400000),
+    undefined,
+  );
   assert.equal(
     dailyPriceRange({ ...bars, t: [0, 60, 120, 86040] }, 86400000),
     undefined,
   );
   assert.equal(dailyPriceRange(bars, 86580000), undefined);
+});
+test("position risk and last trade stay separate from the index", async () => {
+  const {
+    normalizeMarket,
+    updateNativeSnapshot,
+    getNativeSnapshot,
+    nativeMarketRows,
+  } = await marketModules();
+  const { nativePositionRows } =
+    await import("../packages/paxeer-backend/src/nativeClient");
+  const { liqPrice } = await import("../packages/perp/src/positions/liqPrice");
+  const previous = getNativeSnapshot();
+  const units = (n: number) => String(BigInt(n) * 10n ** 18n);
+  try {
+    const market = normalizeMarket({ ...streamRow(), last_price: 109 });
+    assert.ok(market);
+    updateNativeSnapshot({ markets: [market] });
+    const ticker = nativeMarketRows().find(
+      (row) => row.symbol === "PERP_BTC_USDC",
+    );
+    assert.ok(ticker);
+    assert.equal(ticker.mark_price, 111);
+    assert.equal(ticker.index_price, 110);
+    assert.equal(ticker.last_price, 109);
+    updateNativeSnapshot({
+      positions: [
+        {
+          marketId: ticker.marketId,
+          positionId: "1",
+          isLong: true,
+          sizeUsd: units(200),
+          entryPrice: units(100),
+          collateralUsd: units(20),
+          leverage: units(10),
+          openedAt: null,
+        },
+      ],
+    });
+    const [position] = nativePositionRows();
+    assert.equal(position.mark_price, 111);
+    assert.equal(position.notional, 222);
+    assert.equal(position.unrealized_pnl, 22);
+    assert.equal(position.unrealized_pnl_index, 20);
+    const estimate = (markPrice: number) =>
+      liqPrice({
+        symbol: position.symbol!,
+        markPrice,
+        positionQty: position.position_qty,
+        totalCollateral: 20,
+        positions: [],
+        MMR: 0.05,
+        baseMMR: 0.05,
+        baseIMR: 0.1,
+        IMRFactor: 0,
+        costPosition: position.cost_position,
+      });
+    assert.equal(estimate(position.mark_price), estimate(111));
+    assert.notEqual(estimate(position.mark_price), estimate(110));
+  } finally {
+    updateNativeSnapshot(previous);
+  }
 });
