@@ -1,22 +1,14 @@
-# Chainflow Data Gateway
+# Chainflow Data Gateway for Rust
 
-Asynchronous Rust client for the Chainflow Data Gateway REST API and WebSocket
-streams. The default gateway is selected by [`Environment`](src/client.rs).
-
-For Paxeer integrations, the network is one chain with chain ID 125 (`0x7d`).
-The LayerX kernel inside paxd executes and orders each transaction and builds
-each block; validators check and commit it. A receipt is final when the
-validators commit its block.
-Node JSON-RPC uses the public node root path. Configure node access separately
-from this market-data client; see [public RPC](../../../docs/readme/PUBLIC-RPC.md).
-
-See [api.md](./api.md) for operations, [reference.md](./reference.md) for routes
-and models, and the [Python guide](../python/SKILL.md) and
-[Python API reference](../python/api.md) for the same gateway's Python client.
+Use this client to read prices, TradingView history, market summaries and
+explorer activity on Paxeer v7.2.0 (chain ID 125). The default gateway
+is `https://data.feed.chainflowtrading.com`, defined in
+[`sdk/chainflow/rust/src/client.rs`](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/rust/src/client.rs).
+Configure node JSON-RPC separately.
 
 ## Installation
 
-Add this to your `Cargo.toml`:
+In a new binary project (`cargo new feed`, then `cd feed`), add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
@@ -31,33 +23,44 @@ cargo add chainflow-data-gateway
 cargo add tokio --features rt-multi-thread,macros
 ```
 
-## Usage
+## Quickstart
 
-The client is asynchronous, with `reqwest` as the default HTTP backend
-(swappable — see "Bring your own HTTP client" below):
+Save this as `src/main.rs` and run `cargo run` after installation.
+The public `GET /health` returns `ok` without a key. It checks the gateway
+only. It cannot confirm data freshness or upstream availability.
 
 ```rust,no_run
-use chainflow_data_gateway::*;
+use chainflow_data_gateway::ChainflowDataGatewayClient;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = ChainflowDataGatewayClient::builder()
-        .rest_api_key(std::env::var("REST_API_KEY")?)
-        .build()?;
-
+    let client = ChainflowDataGatewayClient::builder().build()?;
     let response = client.gateway().list_health().send().await?;
-
-    println!("{:?}", response);
-
+    println!("{}", std::str::from_utf8(&response)?.trim());
     Ok(())
 }
 ```
+
+## Main calls
+
+| Operation | Client method |
+| --- | --- |
+| Gateway liveness | `gateway().list_health` |
+| Current price | `price_feeds().list` |
+| Market summaries | `markets().list` |
+| Recent blocks | `explorer().list_blocks` |
+| Mint a scoped token | `gateway().create_web_socket_token` |
+| Open a markets stream | `web_sockets().connect_markets` |
+
+See the [API reference](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/rust/api.md) for parameters and response types.
+Keep `REST_API_KEY` and `WS_MINT_KEY` on the server. Only the scoped
+`WS_TOKEN` belongs in a WebSocket handshake. Never log the upgrade URL.
 
 REST operations return request builders; set optional parameters fluently and
 finish with `.send().await`. WebSocket builders finish with `.open().await`.
 Gateway health checks liveness only, not the readiness of backing data services.
 Some data operations return application errors within HTTP 200 responses; inspect
-the response variant as well as the HTTP result. The [Python API reference](../python/api.md)
+the response variant as well as the HTTP result. The [Python API reference](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/python/api.md)
 also records the gateway's text UDF time, history and display/raw ticker caveats.
 
 Set only the credentials needed for the operations you call. The builder stores
@@ -349,5 +352,10 @@ Response bodies are untrusted, so the runtime bounds them by default:
 ## API reference
 
 See [api.md](./api.md) for Rust resources and operations and
-[the Python operation catalogue](../python/api.md) for gateway routes and response
+[the Python operation catalogue](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/python/api.md) for gateway routes and response
 caveats shared by both clients.
+
+## License
+
+Apache-2.0. See [LICENSE](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/rust/LICENSE) and [NOTICE](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/rust/NOTICE).
+[Source](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/rust) · [Report an issue](https://github.com/Sidiora-Labs/paxeer-monorepo/issues/new?title=%5Bsdk%2Fchainflow%2Frust%5D%20)

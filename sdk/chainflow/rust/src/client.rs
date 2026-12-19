@@ -47,6 +47,7 @@ impl Environment {
 /// The security scheme declared by an operation.
 #[derive(Clone, Copy)]
 pub(crate) enum SecurityScheme {
+    Public,
     RestApiKey,
     WsMintKey,
     #[cfg(feature = "websocket")]
@@ -71,6 +72,7 @@ impl Auth {
     /// the URL's form-urlencoded serializer.
     fn apply(&self, scheme: SecurityScheme, headers: &mut http::HeaderMap, url: &mut url::Url) -> Result<(), Error> {
         match scheme {
+            SecurityScheme::Public => {}
             SecurityScheme::RestApiKey => {
                 if let Some(value) = &self.rest_api_key {
                     headers.insert(header_name("X-API-Key")?, auth_value(value)?);

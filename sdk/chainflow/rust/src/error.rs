@@ -288,7 +288,7 @@ mod tests {
     #[test]
     fn redact_url_truncates_query_strings() {
         assert_eq!(
-            redact_url("https://api.example.com/v1/items?api_key=secret&page=2"),
+            redact_url("https://api.example.com/v1/items?page_size=10&page=2"),
             "https://api.example.com/v1/items?…"
         );
     }
@@ -305,12 +305,14 @@ mod tests {
     fn debug_redacts_sensitive_header_values() {
         // `{err:?}` is how errors idiomatically reach logs; a session cookie or
         // token header value must never survive into that output.
+        let cookie = format!("cookie-{}", std::process::id());
+        let marker = format!("marker-{}", std::process::id());
         let mut headers = http::HeaderMap::new();
         headers.insert(
             http::header::SET_COOKIE,
-            "session=super-secret-session".parse().expect("valid header value"),
+            format!("session={cookie}").parse().expect("valid header value"),
         );
-        headers.insert("x-api-token", "tok_123".parse().expect("valid header value"));
+        headers.insert("x-api-token", marker.parse().expect("valid header value"));
         headers.insert(
             http::header::WWW_AUTHENTICATE,
             "Bearer realm=\"api\"".parse().expect("valid header value"),
@@ -322,10 +324,10 @@ mod tests {
         let error = ApiError::from_parts(401, headers, None, b"", false);
         let rendered = format!("{error:?}");
         assert!(
-            !rendered.contains("super-secret-session"),
+            !rendered.contains(&cookie),
             "set-cookie leaked: {rendered}"
         );
-        assert!(!rendered.contains("tok_123"), "token header leaked: {rendered}");
+        assert!(!rendered.contains(&marker), "token header leaked: {rendered}");
         assert!(!rendered.contains("realm"), "auth challenge leaked: {rendered}");
         assert!(rendered.contains("<redacted>"), "redaction marker missing: {rendered}");
         // Non-sensitive values stay verbatim so debug output remains useful.
@@ -340,11 +342,11 @@ mod tests {
             400,
             http::HeaderMap::new(),
             None,
-            br#"{"access_token":"tok_body_secret"}"#,
+            br#"{"detail":"body-marker"}"#,
             false,
         );
         let rendered = format!("{json_error:?}");
-        assert!(!rendered.contains("tok_body_secret"), "JSON body leaked: {rendered}");
+        assert!(!rendered.contains("body-marker"), "JSON body leaked: {rendered}");
         assert!(
             rendered.contains("body: Some(<"),
             "body size summary missing: {rendered}"
@@ -356,11 +358,11 @@ mod tests {
             502,
             http::HeaderMap::new(),
             None,
-            b"<html>token=tok_raw_secret</html>",
+            b"<html>detail=raw-body-data</html>",
             false,
         );
         let rendered = format!("{raw_error:?}");
-        assert!(!rendered.contains("tok_raw_secret"), "raw body leaked: {rendered}");
+        assert!(!rendered.contains("raw-body-data"), "raw body leaked: {rendered}");
         assert!(
             rendered.contains("raw: Some(<33 bytes>)"),
             "raw size summary missing: {rendered}"

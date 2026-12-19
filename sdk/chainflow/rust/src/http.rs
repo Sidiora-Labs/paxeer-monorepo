@@ -1556,7 +1556,7 @@ mod tests {
 
         /// Every event the runtime emits for a retried request and a failed
         /// decode, captured on one thread.
-        fn capture_request_and_decode_events() -> String {
+        fn capture_request_and_decode_events(key: &str, token: &str) -> String {
             capture(|| {
                 let runtime = tokio::runtime::Builder::new_current_thread()
                     .build()
@@ -1566,8 +1566,8 @@ mod tests {
                     // header: the two places credentials actually ride.
                     let request = http::Request::builder()
                         .method(http::Method::GET)
-                        .uri("https://api.example.com/v1/items?api_key=super-secret-key&page=2")
-                        .header(http::header::AUTHORIZATION, "Bearer super-secret-token")
+                        .uri(format!("https://api.example.com/v1/items?api_key={key}&page=2"))
+                        .header(http::header::AUTHORIZATION, format!("Bearer {token}"))
                         .body(SdkBody::from_bytes("{}"))
                         .expect("statically valid request parts must build");
                     let transport =
@@ -1580,7 +1580,7 @@ mod tests {
                     // decode-failure event must not carry the body.
                     let response = http::Response::builder()
                         .status(200)
-                        .body(SdkBody::from_bytes(r#"{"api_key":"super-secret-key"}"#))
+                        .body(SdkBody::from_bytes(serde_json::json!({"api_key": key}).to_string()))
                         .expect("statically valid response parts must build");
                     decode_json::<u64>(response, 1024)
                         .await
@@ -1591,16 +1591,18 @@ mod tests {
 
         #[test]
         fn events_redact_credentials_and_never_carry_headers_or_bodies() {
-            let rendered = capture_request_and_decode_events();
+            let key = format!("query-{}", std::process::id());
+            let token = format!("header-{}", std::process::id());
+            let rendered = capture_request_and_decode_events(&key, &token);
 
             // The whole point: nothing a caller configured as a credential may
             // reach a log line.
             assert!(
-                !rendered.contains("super-secret-key"),
+                !rendered.contains(&key),
                 "query credential leaked: {rendered}"
             );
             assert!(
-                !rendered.contains("super-secret-token"),
+                !rendered.contains(&token),
                 "header credential leaked: {rendered}"
             );
             assert!(

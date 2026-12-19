@@ -82,7 +82,7 @@ impl ListHealthRequestBuilder {
                 &query,
                 &headers,
                 body,
-                crate::client::SecurityScheme::RestApiKey,
+                crate::client::SecurityScheme::Public,
                 overrides,
             )
             .await

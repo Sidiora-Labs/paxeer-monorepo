@@ -3,6 +3,7 @@
 //! client builder through the auth, retry, deadline, decode, and size-cap
 //! paths without a network. Requires the `mock` and `tokio` cargo features
 //! (declared via `required-features` in Cargo.toml).
+#![cfg(all(feature = "mock", feature = "tokio"))]
 #![allow(unused)]
 
 use std::time::Duration;
@@ -168,4 +169,22 @@ fn default_headers_replacement_clears_invalid_entry() {
         "replacement should clear the invalid-header record: {:?}",
         client.err()
     );
+}
+
+#[tokio::test]
+async fn health_is_public_even_when_credentials_are_set() {
+    let mock = MockTransport::new();
+    mock.enqueue(200, "ok");
+    let client = ChainflowDataGatewayClient::builder()
+        .transport(mock.clone())
+        .sleeper(InstantSleep)
+        .rest_api_key("unused")
+        .ws_mint_key("unused")
+        .ws_token("unused")
+        .build()
+        .unwrap();
+    assert_eq!(client.gateway().list_health().send().await.unwrap(), "ok");
+    let requests = mock.requests();
+    assert!(!requests[0].headers.contains_key("X-API-Key"));
+    assert!(requests[0].uri.query().is_none());
 }
