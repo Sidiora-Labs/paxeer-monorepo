@@ -528,6 +528,24 @@ fn main() {
         env::var_os("CARGO_MANIFEST_DIR")
             .unwrap_or_else(|| panic!("CARGO_MANIFEST_DIR is unavailable")),
     );
+    let out_dir =
+        PathBuf::from(env::var_os("OUT_DIR").unwrap_or_else(|| panic!("OUT_DIR is unavailable")));
+    let packaged = crate_dir.join("packaged");
+    // Cargo stores the original manifest next to the normalized registry manifest.
+    let registry_build = crate_dir.join("Cargo.toml.orig").is_file();
+    let tables = [
+        "result_codes.rs",
+        "guest_abi.rs",
+        "programs_activity.rs",
+        "programs_module_abi.rs",
+    ];
+    if registry_build {
+        for name in tables {
+            fs::copy(packaged.join(name), out_dir.join(name))
+                .unwrap_or_else(|error| panic!("cannot install {name}: {error}"));
+        }
+        return;
+    }
     let header = crate_dir.join("../../../../include/layerx/lxp_result.h");
     let registry = crate_dir.join("../../../../spec/layerx-merge/contracts/address-table.md");
     println!("cargo:rerun-if-changed={}", header.display());
@@ -545,8 +563,6 @@ fn main() {
     parity(&header_list, &generated_codes).unwrap_or_else(|error| {
         panic!("protocol result-code parity failure: {error}");
     });
-    let out_dir =
-        PathBuf::from(env::var_os("OUT_DIR").unwrap_or_else(|| panic!("OUT_DIR is unavailable")));
     let generated = out_dir.join("result_codes.rs");
     fs::write(&generated, table)
         .unwrap_or_else(|error| panic!("failed to write {}: {error}", generated.display()));
@@ -573,4 +589,24 @@ pub const MAX_VERSION: u16 = {maximum};\n"
     let generated = out_dir.join("programs_module_abi.rs");
     fs::write(&generated, programs_module_abi_body(&module_abi))
         .unwrap_or_else(|error| panic!("failed to write {}: {error}", generated.display()));
+
+    println!("cargo:rerun-if-changed={}", packaged.display());
+    for name in tables {
+        assert_eq!(
+            read_file(&packaged.join(name)),
+            read_file(&out_dir.join(name)),
+            "refresh packaged/{name} from {}",
+            out_dir.display()
+        );
+    }
+    for name in ["deny.toml", "unsafe-allowlist.toml"] {
+        let policy = crate_dir.join("../..").join(name);
+        println!("cargo:rerun-if-changed={}", policy.display());
+        assert_eq!(
+            read_file(&packaged.join(name)),
+            read_file(&policy),
+            "refresh packaged/{name} from {}",
+            policy.display()
+        );
+    }
 }
