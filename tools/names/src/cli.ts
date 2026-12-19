@@ -2,15 +2,16 @@
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { getAddress, type Hex } from 'viem';
+import { namehash, normalize } from '@paxeer/names';
+import { createPublicClient, getAddress, http, type Hex } from 'viem';
 import { publish } from './publish.ts';
 import { verify } from './verify.ts';
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
-  if (command !== 'publish' && command !== 'verify') {
+  if (command !== 'inspect' && command !== 'publish' && command !== 'verify') {
     throw new Error(
-      'Usage: paxnames <publish|verify> --name NAME --bucket-url URL --rpc URL --resolver ADDRESS'
+      'Usage: paxnames <inspect|publish|verify> --name NAME --bucket-url URL --rpc URL --resolver ADDRESS'
     );
   }
   const { values } = parseArgs({
@@ -33,6 +34,14 @@ async function main(): Promise<void> {
     const value = values[key];
     if (!value) throw new Error(`Missing --${key}`);
     return value;
+  }
+  if (command === 'inspect') {
+    const name = normalize(required('name'));
+    const client = createPublicClient({ transport: http(required('rpc'), { retryCount: 0 }) });
+    const chainId = await client.getChainId();
+    if (chainId !== 125) throw new Error('Expected Paxeer chain 125');
+    console.log(JSON.stringify({ chainId, name, node: namehash(name) }));
+    return;
   }
   const shared = {
     name: required('name'),

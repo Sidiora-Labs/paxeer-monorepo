@@ -6,25 +6,41 @@
   "packageManager": "pnpm@10.15.1",
   "type": "module",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=22.0.0"
   },
   "bin": {
     "paxnames": "./dist/src/cli.js"
   },
   "files": [
-    "dist/src"
+    "dist/src/*.js",
+    "NOTICE",
+    "CHANGELOG.md",
+    "examples/quickstart.*"
   ],
   "scripts": {
-    "prepare": "pnpm --ignore-workspace --dir ../../sdk/names exec tsc -p tsconfig.json --outDir ../../tools/names/node_modules/@paxeer/names/dist && tsc -p tsconfig.json",
-    "build": "tsc -p tsconfig.json"
+    "build": "node -e \"require('node:fs').rmSync('dist', {recursive:true, force:true})\" && tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test dist/test/*.test.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.922.0",
-    "@paxeer/names": "file:../../sdk/names",
+    "@paxeer/names": "0.1.0",
     "viem": "^2.38.5"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "typescript": "^5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo.git",
+    "directory": "tools/names"
+  },
+  "bugs": {
+    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
+  },
+  "homepage": "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/tools/names#readme",
+  "publishConfig": {
+    "access": "public"
   }
 }

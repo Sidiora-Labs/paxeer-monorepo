@@ -1,0 +1,5 @@
+packages:
+  - "."
+# Build the sibling first when developing from the repository.
+overrides:
+  "@paxeer/names": "link:../../sdk/names"
