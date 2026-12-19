@@ -47,14 +47,15 @@ export const navStructure = [
       { title: 'Perpetuals', href: '/perpetuals' },
       { title: 'Oracle & risk', href: '/oracle-risk' },
       { title: 'Assets', href: '/assets' },
-      { title: 'Launchpad', href: '/launchpad' },
+      { title: 'incipio', href: '/launchpad' },
       { title: 'Settlement', href: '/settlement' },
     ],
   },
   {
     section: 'Build applications',
     items: [
-      { title: 'SDKs & developer tools', href: '/xdk' },
+      { title: 'Connect to the network', href: '/connect' },
+      { title: 'Platform API families', href: '/xdk' },
       { title: 'SDK quickstarts', href: '/sdk-quickstarts' },
       { title: 'Local emulator', href: '/emulator' },
       { title: 'Developer funding', href: '/developer-funding' },

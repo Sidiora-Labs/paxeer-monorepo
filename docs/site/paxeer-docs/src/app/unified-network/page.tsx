@@ -47,13 +47,13 @@ export default function UnifiedNetwork() {
         <thead><tr><th>Precompile</th><th>Address suffix</th><th>Role</th></tr></thead>
         <tbody>
           <tr><td>Addr</td><td><code>0x1004</code></td><td>Resolve Paxeer and EVM identities; bind and resolve LayerX DIDs and unified accounts.</td></tr>
-          <tr><td>Perps</td><td><code>0x1015</code></td><td>Perpetuals interface selected by the v6.12.0 precompile set in <code>node/precompiles_v6120.go</code>.</td></tr>
+          <tr><td>Paxeer Xtrades</td><td><code>0x1015</code></td><td>Perpetuals interface for trading perpetual contracts.</td></tr>
           <tr><td>LayerXBridge</td><td><code>0x1016</code></td><td>Mint and burn bridged assets under registered-chain, attestor, threshold and cap rules.</td></tr>
-          <tr><td>Launchpad</td><td><code>0x1017</code></td><td>Token launch interface selected by the v6.12.0 precompile set.</td></tr>
+          <tr><td>incipio</td><td><code>0x1017</code></td><td>Token launch interface for creating markets.</td></tr>
           <tr><td>FeeToken / XWeb</td><td><code>0x1018</code> / <code>0x1019</code></td><td>Fee-token preferences and attested web requests, respectively.</td></tr>
           <tr><td>layerxledger, layerxpay, layerxauth, layerxprograms, layerxchains</td><td><code>0x101A</code>–<code>0x101E</code></td><td>Merge precompiles for ledger, payment, authorization, programs, and tenant domains.</td></tr>
           <tr><td>orob, clearing, oracle aggregator, pofq, scheduler, streams, tee attestor, eip712</td><td><code>0x0901</code>–<code>0x0908</code></td><td>Remaining merge precompiles.</td></tr>
-          <tr><td>Pricefeed and spot</td><td><code>0x1020</code>–<code>0x1025</code></td><td><code>pricefeed</code> at <code>0x1020</code>; <code>spot_pecor</code>, <code>spot_orders</code>, <code>spot_stoporders</code>, <code>spot_quoter</code> and <code>spot_vault</code> at <code>0x1021</code>–<code>0x1025</code> in the v6.12.0 set.</td></tr>
+          <tr><td>Pricefeed and spot</td><td><code>0x1020</code>–<code>0x1025</code></td><td><code>pricefeed</code> at <code>0x1020</code>; <code>spot_pecor</code>, <code>spot_orders</code>, <code>spot_stoporders</code>, <code>spot_quoter</code> and <code>spot_vault</code> at <code>0x1021</code>–<code>0x1025</code> on Paxeer X.</td></tr>
         </tbody>
       </table>
       <p>Each suffix identifies a 20-byte address padded with leading zeros. See <Link href="/precompiles">Precompiles</Link> for contract interfaces.</p>
@@ -80,7 +80,7 @@ export default function UnifiedNetwork() {
         <li>Compose agent commerce from identity, budgets, escrow, delivery attestations and receipt-backed payment.</li>
         <li>Build programmable businesses with WASM programs, program-owned accounts and bounded spending grants.</li>
         <li>Connect Solidity applications to verified agent execution and committed LayerX state.</li>
-        <li>Combine token launches, spot and perps activity, and external-chain assets under their own verification rules.</li>
+        <li>Combine token launches, spot and perpetual trading, and external-chain assets under their own verification rules.</li>
       </ul>
       <p>Continue with <Link href="/paxeer-vs-layerx">Paxeer X and LayerX</Link>, <Link href="/modules">Modules</Link>, <Link href="/contracts">Contracts</Link>, and <Link href="/consensus">Consensus</Link>.</p>
       <div className="prev-next">

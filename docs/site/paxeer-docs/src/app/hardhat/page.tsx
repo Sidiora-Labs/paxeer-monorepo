@@ -39,7 +39,7 @@ export default function Guide() {
       <pre><code className="language-bash">{"const network = await ethers.provider.getNetwork();\nnetwork.chainId;"}</code></pre>
       <p>Retain the contract address, transaction receipt, source, and compiler settings. Read the result through the <Link href="/querying-evm">querying guide</Link>. Hardhat writes the Box artifact to <code>contracts/artifacts/src/Box.sol/Box.json</code>.</p>
       <p><code>contracts/package.json</code> declares <code>@openzeppelin/contracts ^5.4.0</code>. Its <code>TestToken</code> source imports <code>@openzeppelin/contracts/token/ERC20/ERC20.sol</code>.</p>
-      <p>References: <a href="https://hardhat.org/hardhat2/hardhat-runner/docs/config">Hardhat 2 configuration</a>, <a href="https://hardhat.org/hardhat2/hardhat-runner/docs/guides/test-contracts">contract tests</a>, and <a href="https://hardhat.org/hardhat2/hardhat-runner/docs/guides/deploying">contract deployment</a>.</p>
+      <p>See the <a href="https://hardhat.org/hardhat2">Hardhat 2 documentation</a> for project configuration, testing and deployment.</p>
       <div className="source-note"><strong>Paxeer source:</strong> <code>contracts/hardhat.config.js</code>, <code>contracts/package.json</code>, <code>contracts/src/Box.sol</code>, <code>contracts/src/TestToken.sol</code>, and <code>contracts/test/hardhat_solc_parity.test.js</code>.</div>
       <div className="prev-next">
         <Link href="/foundry"><div className="prev-next-label">Previous</div><div className="prev-next-title">Build with Foundry</div></Link>
