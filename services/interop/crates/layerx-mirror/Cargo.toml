@@ -4,17 +4,30 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Archive commitments, retrieval and verification for Paxeer batch mirrors on Ethereum and Solana"
+repository = "https://github.com/Sidiora-Labs/paxeer-monorepo"
+homepage = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/services/interop/crates/layerx-mirror"
+documentation = "https://docs.rs/layerx-mirror"
+readme = "README.md"
+include = [
+    "/src/**/*.rs",
+    "/examples/quickstart.rs",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE",
+    "/NOTICE",
+]
 
 [dependencies]
 base64.workspace = true
 ed25519-dalek.workspace = true
 k256.workspace = true
-layerx-crypto.workspace = true
-layerx-proof.workspace = true
-layerx-wire.workspace = true
+layerx-crypto = { path = "../../../agent/crates/layerx-crypto", version = "=0.1.0" }
+layerx-proof = { path = "../../../agent/crates/layerx-proof", version = "=0.1.0" }
+layerx-wire = { path = "../../../agent/crates/layerx-wire", version = "=0.1.0" }
 openssl.workspace = true
 rustls.workspace = true
-serde.workspace = true
+serde = { version = "1.0.228", features = ["derive"] }
 serde_json.workspace = true
 sha2.workspace = true
 sha3.workspace = true
@@ -26,3 +39,11 @@ layerx-mirror-signer = { path = "../layerx-mirror-signer" }
 
 [lints]
 workspace = true
+
+[package.metadata]
+bugs = "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
+directory = "services/interop/crates/layerx-mirror"
+
+[[example]]
+name = "layerx-mirror-quickstart"
+path = "examples/quickstart.rs"
