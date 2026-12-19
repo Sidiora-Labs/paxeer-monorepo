@@ -1,16 +1,77 @@
 # layerx-agentd
 
+Agent owner library for applications embedding session, policy, approval and offline verification services. Version 0.1.0 targets Paxeer v7.2.0 on chain 125.
+
+## Install and read the chain ID
+
+Use Rust 1.91.1 or later on Linux. In a Cargo binary project, add the crate
+and the extra dependency for this example after publication.
+
+```sh
+cargo add layerx-agentd@0.1.0
+cargo add serde_json@1
+```
+
+The example uses curl 7.82 or later for the network read.
+The [public node list](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/docs/platform/content/install.md)
+gives the root URL for `eth_chainId`. Save this as `src/main.rs` and run
+`cargo run`. Expect `Paxeer chain 125`. No wallet is needed.
+
+```rust
+const URL: &str = "https://api-mainnet-beta.paxeer.network/";
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let reply = std::process::Command::new("curl")
+        .args([
+            "-fsS",
+            "--max-time",
+            "15",
+            "--json",
+            r#"{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}"#,
+            URL,
+        ])
+        .output()?;
+    if !reply.status.success() {
+        return Err("node request failed".into());
+    }
+    let json: serde_json::Value = serde_json::from_slice(&reply.stdout)?;
+    let id = json["result"].as_str().ok_or("missing chain ID")?;
+    let chain = u64::from_str_radix(id.strip_prefix("0x").ok_or("invalid quantity")?, 16)?;
+    if chain != 125 {
+        return Err("unexpected chain ID".into());
+    }
+    layerx_agentd::compat::verify_published().map_err(|e| format!("{e:?}"))?;
+    println!("Daemon {}", layerx_agentd::compat::DAEMON_VERSION);
+    println!("Paxeer chain {chain}");
+    Ok(())
+}
+```
+
+## Main calls
+
+| API | Use |
+| --- | --- |
+| `compat::matrix` | List supported versions |
+| `compat::verify_published` | Check the published matrix |
+| `export::verify` | Verify an offline export against independent trust |
+
+CompatibilityError identifies the unsupported dimension. Keep receipt and validator trust independent of the submitted export.
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). [Report an issue](https://github.com/Sidiora-Labs/paxeer-monorepo/issues).
+
+## Operating guide
+
 This crate is the non-authoritative agent owner library. The `layerx-agentd`
-binary is declared by [`layerx-agentd-host`](../layerx-agentd-host/Cargo.toml)
+binary is declared by [`layerx-agentd-host`](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/services/agent/crates/layerx-agentd-host/Cargo.toml)
 and built from this crate's [`src/main.rs`](src/main.rs). It provides local
 sessions, policy, approvals and verified network access; it does not run
 consensus or determine finality. The LayerX kernel inside paxd executes and
 orders each transaction and builds each block; validators check and commit it.
 A committed block makes its receipts final.
 
-See the [workspace README](../../README.md) for the node boundary and test
-prerequisites, the [compatibility matrix](../../../../docs/agent/COMPATIBILITY.md) for Agent API
-major 2, and the [MCP README](../layerx-mcp/README.md) for session bindings.
+See the [workspace README](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/services/agent/README.md) for the node boundary and test
+prerequisites, the [compatibility matrix](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/docs/agent/COMPATIBILITY.md) for Agent API
+major 2, and the [MCP README](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/services/agent/crates/layerx-mcp/README.md) for session bindings.
 
 ## Modes
 
@@ -109,7 +170,7 @@ HTTPS. Programs endpoints allow HTTPS or HTTP on a loopback host. See
 
 The registered library TLS test is
 `outbound_tls::private_ca_checks_the_actual_server_identity`. It uses the
-shared [`tls_boundary.rs`](../../../platform/tests/support/tls_boundary.rs)
+shared [`tls_boundary.rs`](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/services/platform/tests/support/tls_boundary.rs)
 harness, which invokes the `openssl` executable and a real
 `layerx-paxeer-boundary` binary. `make agent-test` builds that binary; the
 harness accepts its location through `LAYERX_PAXEER_BOUNDARY_BIN`. It launches

@@ -22,7 +22,7 @@ use layerx_programs::hex;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
-#[path = "../../../../../tools/platform/cli/src/install/binding_shape.rs"]
+#[path = "../packaged/binding_shape.rs"]
 pub mod binding_shape;
 
 // Expose the daemon's existing TLS implementation to in-process transport consumers.
