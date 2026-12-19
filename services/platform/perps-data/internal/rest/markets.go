@@ -146,16 +146,8 @@ const marketRecordsSQL = `SELECT m.market_id::text, m.symbol, m.name,
 	` + oiContractsSQL + `
 FROM perps.markets m
 LEFT JOIN perps.market_stats_rolling s ON s.market_id = m.market_id
-LEFT JOIN LATERAL (SELECT mark_price FROM perps.mark_prices WHERE market_id = m.market_id
-	ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) mp ON true
-LEFT JOIN LATERAL (SELECT index_price, block_time FROM (
-	(SELECT block, tx_index, log_index, sub, index_price, block_time FROM perps.mark_prices
-		WHERE market_id = m.market_id ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1)
-	UNION ALL
-	(SELECT block, tx_index, log_index, sub, index_price, block_time FROM perps.index_prices
-		WHERE market_id = m.market_id AND kind = 'aggregate' AND index_price IS NOT NULL
-		ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1)
-) latest_index ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) ip ON true
+LEFT JOIN LATERAL (` + records.LatestMarketMarkSQL + `) mp ON true
+LEFT JOIN LATERAL (` + records.LatestMarketIndexSQL + `) ip ON true
 LEFT JOIN LATERAL (SELECT ` + lastFundingRateHourlySQL + ` AS hourly, ` + funding8hSQL + ` AS eight
 	FROM perps.funding_settlements WHERE market_id = m.market_id
 	ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true

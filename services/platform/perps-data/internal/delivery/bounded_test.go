@@ -352,3 +352,33 @@ func TestOutboxBoundedRelayControlsAndBudget(t *testing.T) {
 		t.Fatalf("resolved head: %s %v", age, err)
 	}
 }
+
+func TestBudgetLocksWithoutRewritingValidLeases(t *testing.T) {
+	db := boundedDatabase(t)
+	ctx := context.Background()
+	s, err := delivery.NewStore(db, "perps", testPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	enqueueCommitted(t, ctx, db, s, fillSubject, testEnvelope("allowed", "fill", 1), testEnvelope("stale", "fill", 2))
+	leases, err := s.Claim(ctx, "owner", 2, time.Minute)
+	if err != nil || len(leases) != 2 {
+		t.Fatalf("claim: %v %v", leases, err)
+	}
+	version := func() string {
+		var v string
+		if err := db.QueryRow("SELECT xmin::text FROM perps.delivery_outbox WHERE event_id='allowed'").Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	before := version()
+	leases[1].Fence++
+	allowed, quarantined, err := s.CheckAttemptBudgetBatch(ctx, leases, 1)
+	if !errors.Is(err, delivery.ErrLease) || len(allowed) != 1 || allowed[0].EventID != "allowed" || len(quarantined) != 0 {
+		t.Fatalf("mixed lease result: %v %v %v", allowed, quarantined, err)
+	}
+	if version() != before {
+		t.Fatal("valid budget check wrote a new row version")
+	}
+}

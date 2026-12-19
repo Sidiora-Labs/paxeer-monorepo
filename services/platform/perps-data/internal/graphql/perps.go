@@ -1445,8 +1445,7 @@ func marketStatsDest(m *MarketStats) []any {
 // latest funding rate per second.
 func (r *Resolver) MarketStats(ctx context.Context, args struct{ MarketID int32 }) (*MarketStats, error) {
 	return first(ctx, r.DB, "marketStats", `SELECT m.market_id, m.symbol,
-    (SELECT count(*) FROM perps.positions_current p WHERE p.market_id = m.market_id),
-    (SELECT count(*) FROM perps.positions_current p WHERE p.market_id = m.market_id AND p.status = 'open'),
+    positions.total, positions.active,
     COALESCE(s.trades_count, 0),
     (SELECT count(*) FROM perps.liquidations l WHERE l.market_id = m.market_id),
     (SELECT COALESCE(sum(f.size_usd), 0)::text FROM perps.fills f WHERE f.market_id = m.market_id),
@@ -1454,15 +1453,20 @@ func (r *Resolver) MarketStats(ctx context.Context, args struct{ MarketID int32 
     (SELECT fr.new_rate_per_second::text FROM perps.funding_rates fr WHERE fr.market_id = m.market_id
         ORDER BY fr.block DESC, fr.tx_index DESC, fr.log_index DESC, fr.sub DESC LIMIT 1)
 FROM perps.markets m LEFT JOIN perps.market_stats_rolling s ON s.market_id = m.market_id
+CROSS JOIN LATERAL (
+    SELECT count(*) AS total, count(*) FILTER (WHERE status = 'open') AS active
+    FROM perps.positions_current WHERE market_id = m.market_id
+) positions
 WHERE m.market_id = $1::numeric`, []any{int64(args.MarketID)}, marketStatsDest)
 }
 
-const globalStatsSQL = `SELECT (SELECT count(*) FROM perps.markets), (SELECT count(*) FROM perps.positions_current),
-    (SELECT count(*) FROM perps.positions_current WHERE status = 'open'),
+const globalStatsSQL = `SELECT (SELECT count(*) FROM perps.markets), count(*),
+    count(*) FILTER (WHERE status = 'open'),
     (SELECT COALESCE(sum(trades_count), 0) FROM perps.market_stats_rolling),
     (SELECT count(*) FROM perps.liquidations), (SELECT COALESCE(sum(size_usd), 0)::text FROM perps.fills),
-    (SELECT count(DISTINCT account) FROM perps.positions_current),
-    COALESCE((SELECT height FROM perps.cursors WHERE name = $1), 0)`
+    count(DISTINCT account),
+    COALESCE((SELECT height FROM perps.cursors WHERE name = $1), 0)
+FROM perps.positions_current`
 
 func (r *Resolver) GlobalStats(ctx context.Context) (*GlobalStats, error) {
 	return first(ctx, r.DB, "globalStats", globalStatsSQL, []any{headCursor},
@@ -1678,7 +1682,8 @@ func (r *Resolver) MarkPriceHistory(ctx context.Context, args struct {
 	limit, offset := paging(args.Limit, args.Offset)
 	return collect(ctx, r.DB, "markPriceHistory", `SELECT row_id, market_id, mark_price::text, index_price::text, '0', '0', block,
     `+hexSQL(txHashField)+`, block_time
-FROM perps.mark_prices WHERE market_id = $1::numeric ORDER BY `+newest+` LIMIT $2 OFFSET $3`,
+FROM perps.mark_prices WHERE market_id >= $1::numeric AND market_id <= $1::numeric
+ORDER BY market_id DESC, `+newest+` LIMIT $2 OFFSET $3`,
 		[]any{int64(args.MarketID), limit, offset},
 		func(m *MarkPriceRecord) []any {
 			return []any{&m.ID, &m.MarketID, &m.MarkPrice, &m.IndexPrice, &m.BaseReserve, &m.QuoteReserve, &m.BlockNumber,

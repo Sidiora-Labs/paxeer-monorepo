@@ -180,26 +180,35 @@ const LiquidationFill = `EXISTS (SELECT 1 FROM perps.liquidations l
 				AND g.log_index < l.log_index
 			ORDER BY g.log_index DESC, g.sub DESC LIMIT 1))`
 
+// LatestMarketMarkSQL uses the (market_id, block) index to locate one
+// block before comparing source positions. Equal range endpoints keep
+// market_id in the sort key, so the planner cannot walk the block primary
+// key backwards through all history looking for an inactive market.
+const LatestMarketMarkSQL = `SELECT block, tx_index, log_index, sub, mark_price, index_price, block_time
+ FROM perps.mark_prices
+ WHERE market_id >= m.market_id AND market_id <= m.market_id AND block = (
+    SELECT block FROM perps.mark_prices WHERE market_id >= m.market_id AND market_id <= m.market_id ORDER BY market_id DESC, block DESC LIMIT 1)
+ ORDER BY tx_index DESC, log_index DESC, sub DESC LIMIT 1`
+
+// LatestMarketIndexSQL compares the already selected mark with one aggregate.
+const LatestMarketIndexSQL = `SELECT index_price, block_time FROM (
+    SELECT mp.block, mp.tx_index, mp.log_index, mp.sub, mp.index_price, mp.block_time
+    WHERE mp.block IS NOT NULL
+    UNION ALL
+    (SELECT block, tx_index, log_index, sub, index_price, block_time FROM perps.index_prices
+     WHERE market_id >= m.market_id AND market_id <= m.market_id AND kind = 'aggregate' AND index_price IS NOT NULL
+     ORDER BY market_id, block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1)
+ ) u ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1`
+
 // latestMarkSQL reads the latest mark of perps.mark_prices and the latest index
 // of either a MarkPriceUpdated row or a successful pricefeed aggregate: the
 // pricefeed emits an aggregate for every updated aggregate, while perps logs
 // MarkPriceUpdated only when its mark changes (contracts/pricefeed.md, Events).
-const latestMarkSQL = `WITH m AS (
-	SELECT mark_price FROM perps.mark_prices WHERE market_id = $1
-	ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1
-), i AS (
-	SELECT index_price, block_time FROM (
-		(SELECT block, tx_index, log_index, sub, index_price, block_time FROM perps.mark_prices WHERE market_id = $1
-			ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1)
-		UNION ALL
-		(SELECT block, tx_index, log_index, sub, index_price, block_time FROM perps.index_prices
-			WHERE market_id = $1 AND kind = 'aggregate' AND index_price IS NOT NULL
-			ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1)
-	) u ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1
-)
-SELECT m.mark_price / $2::numeric, i.index_price / $2::numeric,
-	round((m.mark_price - i.index_price) * 10000 / NULLIF(i.index_price, 0), 3), i.block_time
-	FROM i LEFT JOIN m ON true`
+const latestMarkSQL = `SELECT mp.mark_price / $2::numeric, i.index_price / $2::numeric,
+ round((mp.mark_price - i.index_price) * 10000 / NULLIF(i.index_price, 0), 3), i.block_time
+ FROM (SELECT $1::numeric AS market_id) m
+ LEFT JOIN LATERAL (` + LatestMarketMarkSQL + `) mp ON true
+ CROSS JOIN LATERAL (` + LatestMarketIndexSQL + `) i`
 
 const fillWindowSQL = `SELECT (array_agg(f.price ORDER BY f.block, f.tx_index, f.log_index, f.sub))[1] / $3::numeric,
 	max(f.price) / $3::numeric, min(f.price) / $3::numeric,
@@ -207,13 +216,12 @@ const fillWindowSQL = `SELECT (array_agg(f.price ORDER BY f.block, f.tx_index, f
 	COALESCE(sum(f.size_usd) FILTER (WHERE ` + LiquidationFill + `), 0) / $3::numeric
 	FROM perps.fills f WHERE f.market_id = $1 AND f.block_time >= $2`
 
-const marketStateSQL = `SELECT
-	(SELECT long_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1
-		ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),
-	(SELECT short_oi / $2::numeric FROM perps.open_interest WHERE market_id = $1
-		ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1),
+const marketStateSQL = `SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,
 	fs.hourly, fs.funding_rate / $2::numeric
-	FROM (SELECT 1) one LEFT JOIN LATERAL (SELECT funding_rate, ` + LastFundingRateHourlySQL + ` AS hourly
+	FROM (SELECT 1) one
+	LEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1
+		ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true
+	LEFT JOIN LATERAL (SELECT funding_rate, ` + LastFundingRateHourlySQL + ` AS hourly
 		FROM perps.funding_settlements WHERE market_id = $1
 		ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true`
 
