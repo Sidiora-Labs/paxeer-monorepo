@@ -162,9 +162,10 @@ type topicMarkets struct {
 // the timed frames keep it current, and Held answers a subscribe snapshot
 // from it without IO. State is kept only for topics with a subscriber.
 type Providers struct {
-	db      *sql.DB
-	logger  *slog.Logger
-	markets atomic.Pointer[topicMarkets]
+	bookWake chan struct{}
+	db       *sql.DB
+	logger   *slog.Logger
+	markets  atomic.Pointer[topicMarkets]
 
 	// mu guards the held state; Message and the book frames read the
 	// database under it, Load and Snapshot read outside it.
@@ -202,7 +203,7 @@ func NewProviders(ctx context.Context, db *sql.DB, logger *slog.Logger, metrics 
 	if logger == nil {
 		logger = slog.Default()
 	}
-	p := &Providers{
+	p := &Providers{bookWake: make(chan struct{}, 1),
 		db: db, logger: logger,
 		watched: map[string]int{}, books: map[string]*bookState{}, cursors: map[string]*cursor{}, bodies: map[string]json.RawMessage{},
 		loading: map[string]*load{}, pre: map[string]*prefetch{}, spotTokens: map[string][]byte{},
@@ -707,6 +708,7 @@ func (p *Providers) Message(ctx context.Context, subject string, env delivery.En
 					}
 				}
 				b.marks, b.dirty, b.snap = m, true, nil
+				p.wakeBook()
 			}
 		}
 	}
@@ -734,6 +736,7 @@ func (p *Providers) applyAt(ctx context.Context, b *bookState, at delivery.Sourc
 	}
 	if len(rows) > 0 {
 		b.dirty, b.snap = true, nil
+		p.wakeBook()
 	}
 	return nil
 }
@@ -971,23 +974,33 @@ func bookBody(b *bookState, depth int, withChecksum bool) (json.RawMessage, erro
 func (p *Providers) Run(ctx context.Context, emit func(Frame)) error {
 	var refresh sync.WaitGroup
 	defer refresh.Wait()
-	refresh.Go(func() { p.every(ctx, emit, p.bodyFrames) })
-	p.every(ctx, emit, p.bookFrames)
+	refresh.Go(func() { p.every(ctx, emit, p.bodyFrames, nil) })
+	p.every(ctx, emit, p.bookFrames, p.bookWake)
 	return ctx.Err()
 }
 
+// wakeBook is called with mu held. Keep the spacing check and periodic
+// fallback for changes within a frame and for checksums.
+func (p *Providers) wakeBook() {
+	select {
+	case p.bookWake <- struct{}{}:
+	default:
+	}
+}
+
 // every emits the frames of next at every BookInterval until ctx ends.
-func (p *Providers) every(ctx context.Context, emit func(Frame), next func(context.Context, time.Time) []Frame) {
+func (p *Providers) every(ctx context.Context, emit func(Frame), next func(context.Context, time.Time) []Frame, wake <-chan struct{}) {
 	t := time.NewTicker(BookInterval)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case now := <-t.C:
-			for _, f := range next(ctx, now) {
-				emit(f)
-			}
+		case <-t.C:
+		case <-wake:
+		}
+		for _, f := range next(ctx, time.Now()) {
+			emit(f)
 		}
 	}
 }
