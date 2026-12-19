@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/graph-gophers/graphql-go"
 	"github.com/lib/pq"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/bigint"
@@ -1334,6 +1335,15 @@ ORDER BY `+newest+` LIMIT $4 OFFSET $5`,
 // CollateralTokens answers the one collateral token, USDL with 6 decimals,
 // added at the activation block.
 func (r *Resolver) CollateralTokens(ctx context.Context) ([]*CollateralToken, error) {
+	// Only addedAt depends on event history. Keep the complete result for
+	// direct resolver calls, which have no GraphQL selection context.
+	if len(graphql.SelectedFieldNames(ctx)) > 0 && !graphql.HasSelectedField(ctx, "addedAt") {
+		return []*CollateralToken{{
+			TokenAddress: strings.ToLower(store.USDL.Hex()),
+			Decimals:     6,
+			IsActive:     true,
+		}}, nil
+	}
 	return collect(ctx, r.DB, "collateralTokens", `SELECT `+hexSQL(accountParameter)+`, 6, true,
     (SELECT block_time FROM perps.protocol_events WHERE receipt_kind = 'activation' ORDER BY block, tx_index, log_index, sub LIMIT 1)`,
 		[]any{store.USDL.Bytes()},

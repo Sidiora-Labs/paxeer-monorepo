@@ -556,6 +556,18 @@ func TestPerpsResolvers(t *testing.T) {
 	})
 
 	t.Run("collateralTokens", func(t *testing.T) {
+		var queries atomic.Int64
+		cs := countingSchema(t, os.Getenv("PERPS_DATA_TEST_DATABASE_URL"), &queries)
+		check(t, cs, `{ collateralTokens { tokenAddress decimals isActive } }`,
+			fmt.Sprintf(`{"collateralTokens":[{"tokenAddress":%q,"decimals":6,"isActive":true}]}`, usdl))
+		if queries.Load() != 0 {
+			t.Fatal("static collateral fields queried event history")
+		}
+		check(t, cs, `{ collateralTokens { ... on CollateralToken { activation: addedAt } } }`,
+			`{"collateralTokens":[{"activation":null}]}`)
+		if queries.Load() != 1 {
+			t.Fatal("aliased activation time did not query event history once")
+		}
 		check(t, s, `{ collateralTokens { tokenAddress decimals isActive addedAt } }`,
 			fmt.Sprintf(`{"collateralTokens":[{"tokenAddress":%q,"decimals":6,"isActive":true,"addedAt":null}]}`, usdl))
 	})
