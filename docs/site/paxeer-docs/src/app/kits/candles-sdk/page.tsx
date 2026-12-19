@@ -1,0 +1,27 @@
+import Link from 'next/link'
+import { DocsLayout } from '@/components/DocsLayout'
+import { metadataFor } from '@/lib/seo'
+
+export const metadata = metadataFor('/kits/candles-sdk')
+
+export default function Page() {
+  return (
+    <DocsLayout>
+      <div className="page-header">
+        <h1 className="page-title">Candles</h1>
+        <p className="page-description">Choose a supported chart resolution before requesting history.</p>
+      </div>
+      <p><Link href="/kits">SDKs and tools</Link> / incipio</p>
+      <h2>Install</h2>
+      <p>The next release will include <code>candles-sdk</code>. The current workspace manifest is private.</p>
+      <pre><code>{"npm init -y\nnpm install candles-sdk"}</code></pre>
+      <h2>Quickstart</h2>
+      <p>Use Node.js 22 in an empty directory. Save this as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
+      <pre><code>{"import { supportedResolutions } from 'candles-sdk'\nconsole.log(supportedResolutions.includes('15'))"}</code></pre>
+      <h2>Main calls</h2>
+      <p>Configure the chart service URL. Use <code>getSymbol</code> to resolve a market and <code>getHistory</code> to request bars.</p>
+      <h2>Source and changes</h2>
+      <p>In the <a href="https://github.com/Sidiora-Labs/paxeer-monorepo">public repository</a>, open <code>sdk/launchpad/packages/candles-sdk</code>. See <code>CHANGELOG.md</code> for the changelog and the directory history for individual changes.</p>
+    </DocsLayout>
+  )
+}

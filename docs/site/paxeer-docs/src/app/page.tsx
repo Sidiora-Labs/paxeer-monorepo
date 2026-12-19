@@ -43,7 +43,7 @@ export default function Home() {
       <section className="cd-strip" aria-label="Network interfaces">
         <p className="eyebrow">NETWORK INTERFACES</p>
         <div className="cd-strip-grid">
-          <Link href="/xdk"><strong>XDK</strong><span>Developer toolkit</span></Link>
+          <Link href="/kits"><strong>SDKs and tools</strong><span>Install and get started</span></Link>
           <Link href="/sdk-quickstarts"><strong>7 SDKs</strong><span>Language quickstarts</span></Link>
           <Link href="/mcp"><strong>MCP</strong><span>Scoped daemon tools</span></Link>
           <Link href="/json-rpc"><strong>JSON-RPC</strong><span>EVM chain 125</span></Link>

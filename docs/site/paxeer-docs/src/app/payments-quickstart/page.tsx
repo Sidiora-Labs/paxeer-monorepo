@@ -14,6 +14,7 @@ export default function PaymentsQuickstart() {
       <h2>Choose your integration</h2>
       <p>Use the application SDK when you want account-level payment journeys and bearer-token authentication. Use the native CLI when you control the wallet identity and its EVM key and need explicit transaction signing, receipt policy, fee limits, and commitment selection. The CLI submits ledger calls as signed EIP-1559 transactions on chain ID 125.</p>
       <h2>1. Install the application packages</h2>
+      <p>Both packages are planned for publication in the next release. See <Link href="/kits/typescript">Platform for TypeScript</Link> for a local example.</p>
       <pre><code>{`npm install @sidiora/layerx-sdk@0.1.0 @sidiora/layerx-buyer-middleware@0.1.0`}</code></pre>
       <p>The packages require Node.js 22 or newer. Their sources are <code>services/agent/sdk/typescript</code> and <code>services/platform/middleware/buyer</code>. In the sample under <code>services/platform/examples/samples/first-payment-typescript</code>, configure <code>LAYERX_API_URL</code> with your environment&apos;s API base URL and <code>LAYERX_API_TOKEN</code> with its account bearer token. Use HTTPS outside a loopback emulator. These credentials identify your API account; do not embed them in browser bundles or logs.</p>
       <h2>2. Quote and commit the payment</h2>

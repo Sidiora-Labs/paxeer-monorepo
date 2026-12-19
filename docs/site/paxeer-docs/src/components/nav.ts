@@ -54,6 +54,7 @@ export const navStructure = [
   {
     section: 'Build applications',
     items: [
+      { title: 'SDKs and tools', href: '/kits' },
       { title: 'Connect to the network', href: '/connect' },
       { title: 'Platform API families', href: '/xdk' },
       { title: 'SDK quickstarts', href: '/sdk-quickstarts' },

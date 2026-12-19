@@ -8,7 +8,7 @@ import { Sidebar } from './Sidebar'
 import { CopyForAgent } from './CopyForAgent'
 import { navStructure, pageTitleForPath } from './nav'
 import { Icon } from './Icon'
-import { jsonLd } from '@/lib/seo'
+import { jsonLd, pageInfo } from '@/lib/seo'
 import { DocFigure, figureForTopic } from './DocFigure'
 
 type Heading = { id: string; text: string; level: number }
@@ -18,7 +18,8 @@ export function DocsLayout({ children }: { children: ReactNode }) {
   const [headings, setHeadings] = useState<Heading[]>([])
   const [active, setActive] = useState('')
   const article = useRef<HTMLElement>(null)
-  const pageTitle = pageTitleForPath(pathname)
+  const kit = pathname.startsWith('/kits/')
+  const pageTitle = kit ? pageInfo(pathname).title : pageTitleForPath(pathname)
   const topicFigure = figureForTopic(pathname)
   const related = navStructure.find(group => group.items.some(item => item.href === pathname))?.items.filter(item => item.href !== pathname).slice(0, 2) || []
   const section = navStructure.find(group => group.items.some(item => item.href === pathname))?.section
@@ -59,7 +60,7 @@ export function DocsLayout({ children }: { children: ReactNode }) {
   return <div className="docs-shell">
     <Sidebar open={navigationOpen} onClose={() => setNavigationOpen(false)} />
     <main id="main-content" className="docs-main">
-      <div className="docs-toolbar"><div className="breadcrumbs"><button type="button" className="docs-menu-button" aria-controls="mobile-docs-navigation" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(true)}><Icon name="menu" />Menu</button><Link href="/">Docs</Link><span>/</span><span>{section}</span></div><CopyForAgent pageTitle={pageTitle}>{children}</CopyForAgent></div>
+      <div className="docs-toolbar"><div className="breadcrumbs"><button type="button" className="docs-menu-button" aria-controls="mobile-docs-navigation" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(true)}><Icon name="menu" />Menu</button><Link href="/">Docs</Link><span>/</span>{kit ? <Link href="/kits">SDKs and tools</Link> : <span>{section}</span>}</div><CopyForAgent pageTitle={pageTitle}>{children}</CopyForAgent></div>
       <div className="docs-reading-grid">
         <div className="article-column">
           <details className="mobile-toc"><summary>On this page</summary>{contents}</details>
