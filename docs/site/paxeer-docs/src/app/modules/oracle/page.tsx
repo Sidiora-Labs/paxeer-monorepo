@@ -15,7 +15,8 @@ export default function Oracle() {
       <div className="source-note"><strong>Source:</strong> <code>precompiles/oracle/oracle.go</code>, <code>modules/oracle/</code>, <code>node/wasmbinding/queries.go</code>, and <code>node/app.go</code>.</div>
       <h2>EVM price queries are retired</h2>
       <p>The Oracle precompile remains registered at <code>0x0000000000000000000000000000000000001008</code>, but both <code>getExchangeRates</code> and <code>getOracleTwaps</code> revert with:</p>
-      <pre><code>oracle precompile is retired; oracle data queries are disabled</code></pre>
+      <p>Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.</p>
+    <pre><code>oracle precompile is retired; oracle data queries are disabled</code></pre>
       <p>For EVM applications, choose an active price-data integration for your network and configure its asset identifiers, units, and freshness checks.</p>
 
       <h2>Native Oracle interfaces</h2>
@@ -42,11 +43,11 @@ export default function Oracle() {
 paxd query oracle vote-targets
 paxd query oracle actives
 paxd query oracle exchange-rates
-paxd query oracle exchange-rates <denom>
+paxd query oracle exchange-rates "$DENOM"
 paxd query oracle price-snapshot-history
-paxd query oracle twaps <lookback-seconds>
-paxd query oracle feeder <validator-operator-address>
-paxd query oracle vote-penalty-counter <validator-operator-address>`}</code></pre>
+paxd query oracle twaps "$LOOKBACK_SECONDS"
+paxd query oracle feeder "$VALIDATOR_OPERATOR_ADDRESS"
+paxd query oracle vote-penalty-counter "$VALIDATOR_OPERATOR_ADDRESS"`}</code></pre>
       <p>The optional denomination belongs to <code>exchange-rates</code>; there is no separate singular <code>exchange-rate</code> command in this CLI. Validator operator addresses use the <code>paxvaloper</code> prefix.</p>
 
       <h2>CosmWasm query boundary</h2>

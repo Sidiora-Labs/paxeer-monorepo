@@ -17,13 +17,14 @@ export default function AgentRuntime() {
     </tbody></table>
     <h2>1. Configure the network profile</h2>
     <p>Only the profile name is positional. To configure a profile, supply the endpoint, network identifier, and receipt trust anchor together. Omitting all three reuses a configured profile. Supply either a literal trust anchor or a trust-anchor file. The CLI retains the implementation name <code>layerx</code>.</p>
+    <p>Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.</p>
     <pre><code>{`layerx environment use beta \\
-  --endpoint <https-endpoint> \\
-  --network-id <network-id> \\
-  --sequencer-trust-anchor <hex>
+  --endpoint "$HTTPS_ENDPOINT" \\
+  --network-id "$NETWORK_ID" \\
+  --sequencer-trust-anchor "$ANCHOR_HEX"
 
 # The trust anchor may instead be read from a file:
-#   --sequencer-trust-anchor-file <path>`}</code></pre>
+#   --sequencer-trust-anchor-file "$INPUT_PATH"`}</code></pre>
     <p>The profile names are <code>emulator</code>, <code>beta</code>, and <code>production</code>. Non-loopback endpoints use HTTPS. A profile controls CLI network access. The daemon configuration uses <code>node_endpoint</code> or <code>LAYERX_NODE_ENDPOINT</code> for the node root HTTP(S) URL.</p>
     <h2>2. Enrol the daemon identity</h2>
     <p>Configure the agent DID, tenant, authority, capability, session identity, and binding output under the daemon&apos;s <code>LAYERX_AGENT_MCP_*</code> settings. Setting <code>LAYERX_AGENT_MCP_BINDING_ROOT</code> enables binding publication. The daemon resolves the DID through the human authority, registers the identity, restores the named capability, opens a session, and publishes the runtime binding before accepting requests. These are daemon lifecycle operations, not a <code>layerx</code> session-opening command. A publication failure closes the newly opened session; restart restores the named session and its matching document instead of creating duplicate credentials.</p>

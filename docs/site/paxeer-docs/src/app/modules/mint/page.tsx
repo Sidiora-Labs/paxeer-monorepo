@@ -30,7 +30,8 @@ export default function Mint() {
         On each epoch end, the hook (<code>modules/mint/keeper/hooks.go</code>) loads or updates the current minter from the release schedule, then computes today&apos;s release from the <em>ending epoch&apos;s start time</em> — not the current block time:
       </p>
 
-      <pre><code>{`coinsToMint := latestMinter.GetReleaseAmountToday(epoch.CurrentEpochStartTime.UTC())`}</code></pre>
+      <p>Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.</p>
+    <pre><code>{`coinsToMint := latestMinter.GetReleaseAmountToday(epoch.CurrentEpochStartTime.UTC())`}</code></pre>
 
       <p><code>GetReleaseAmountToday</code> (<code>modules/mint/types/minter.go</code>) applies these rules, in order:</p>
 
@@ -148,8 +149,8 @@ type ScheduledTokenRelease struct {
       </p>
 
       <pre><code>{`paxd tx gov submit-proposal update-minter ./minter_prop.json \\
-  --deposit <deposit-coin> --from <key-name> -b block -y \\
-  --gas 200000 --fees <fee-coin>`}</code></pre>
+  --deposit "$DEPOSIT_COIN" --from "$KEY_NAME" -b block -y \\
+  --gas 200000 --fees "$FEE_COIN"`}</code></pre>
 
       <p>
         The amounts above are base units of the configured denom. Choose a deposit, fee, and signing key for your network. After the proposal executes, <code>paxd q mint minter</code> returns the stored minter; subsequent epoch processing can update it.
@@ -195,7 +196,7 @@ type ScheduledTokenRelease struct {
       </p>
 
       <pre><code>{`paxd tx gov submit-proposal param-change ./param_change_prop.json \\
-  --from <key-name> -b block -y --gas 200000 --fees <fee-coin>`}</code></pre>
+  --from "$KEY_NAME" -b block -y --gas 200000 --fees "$FEE_COIN"`}</code></pre>
 
       <div className="source-note">
         <strong>Note:</strong> Changes to <code>total_mint_amount</code> or <code>remaining_mint_amount</code> after the start date do not affect tokens already minted.

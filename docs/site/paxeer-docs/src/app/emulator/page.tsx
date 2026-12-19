@@ -21,14 +21,15 @@ export default function EmulatorPage() {
       <tr><td>Local receipt reads</td><td>Existing receipt entries return HTTP 410; an unknown receipt returns HTTP 404.</td></tr>
     </tbody></table>
     <h2>Provision a sequencer identity</h2>
+    <p>Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.</p>
     <pre><code>{`layerx --json emulator provision`}</code></pre>
     <p>Provisioning generates a sequencer seed from operating-system randomness and publishes its public trust anchor. It creates <code>emulator/sequencer.seed</code> and <code>emulator/sequencer.anchor</code> under the CLI profile directory using owner-only storage and atomic identity publication. Retain the paths returned by the command. The seed is secret; the anchor is the public verification identity.</p>
     <p>Existing files cause <code>sequencer_seed_exists</code> or <code>sequencer_trust_anchor_exists</code>. Use <code>layerx emulator provision --force</code> only when deliberately replacing the local identity, then rebind clients to the new anchor.</p>
     <h2>Start the gateway</h2>
     <pre><code>{`layerx emulator up \
-  --listen <loopback-socket> \
+  --listen "$LOOPBACK_SOCKET" \
   --network-id 402 \
-  --sequencer-seed-file <provisioned-seed-path>`}</code></pre>
+  --sequencer-seed-file "$PROVISIONED_SEED_PATH"`}</code></pre>
     <p>Run the gateway in a dedicated terminal. Set the listener to a loopback socket; its default port is 9402. Emulator control routes provide local development authority. Network ID 402 is the local default, separate from the merged network&apos;s EVM chain ID 125. Network ID zero is reserved.</p>
     <table><thead><tr><th>Option</th><th>Use</th></tr></thead><tbody>
       <tr><td><code>--sequencer-seed-file</code></td><td>Required provisioned signing seed.</td></tr>
@@ -40,9 +41,9 @@ export default function EmulatorPage() {
     </tbody></table>
     <h2>Bind the CLI to that identity</h2>
     <pre><code>{`layerx environment use emulator \
-  --endpoint <emulator-url> \
+  --endpoint "$EMULATOR_URL" \
   --network-id 402 \
-  --sequencer-trust-anchor-file <provisioned-anchor-path>
+  --sequencer-trust-anchor-file "$PROVISIONED_ANCHOR_PATH"
 layerx --json environment current`}</code></pre>
     <p>Supply endpoint, network ID and one trust-anchor input together. The CLI waits for the listener and reads <code>/v1/sequencer</code>, then checks the network and public identity before accepting the profile. A profile can also use <code>--sequencer-trust-anchor &lt;hex&gt;</code> in place of the file. Subsequent selection uses <code>layerx environment use emulator</code>.</p>
     <h3>Diagnose handshake failures</h3>
@@ -59,20 +60,20 @@ layerx key default payer
 layerx account create --key payer --initial-amount 1000000
 layerx key create payee
 layerx account create --key payee --initial-amount 0
-layerx account get --did <payer-did>`}</code></pre>
+layerx account get --did "$PAYER_DID"`}</code></pre>
     <p>Key creation stores secret material in the selected credential store. Account creation in the emulator uses its prefunding route. Read public DIDs and account identifiers from the returned metadata instead of inventing bindings. This account setup is local to the emulator; it does not fund an EVM address on the merged network.</p>
     <h3>Prefund at startup</h3>
-    <pre><code>{`layerx emulator up --sequencer-seed-file <seed-path> \
-  --prefund '<did>,<64-hex-public-key>,1000000'`}</code></pre>
+    <pre><code>{`layerx emulator up --sequencer-seed-file "$SEED_PATH" \
+  --prefund "$DID,$PUBLIC_KEY,1000000"`}</code></pre>
     <p>Prefunding binds the supplied DID and 32-byte public key to the local account setup. The amount accepts a decimal low component or an explicit high:low pair. Keep the signing key, public binding and DID consistent across setup and activity construction.</p>
     <h2>Read merged-network receipts</h2>
-    <pre><code>{`layerx --json --rpc <node-url> receipt get <0x-prefixed-transaction-hash>`}</code></pre>
+    <pre><code>{`layerx --json --rpc "$NODE_URL" receipt get "$TX_HASH"`}</code></pre>
     <p>Point <code>--rpc</code> at the merged node&apos;s root JSON-RPC origin. <code>receipt get</code> calls <code>pax_sequencerReceipt</code> with the transaction hash. Preserve the response and independently verify its receipt authority and block-commit evidence. A receipt is final once its block is committed.</p>
     <h2>Build programs and query the merged node</h2>
     <pre><code>{`layerx new local-program
 layerx program build --manifest-path local-program/Cargo.toml
-layerx --rpc <node-url> program discover <program-id>
-layerx --rpc <node-url> program interface get <program-id>`}</code></pre>
+layerx --rpc "$NODE_URL" program discover "$PROGRAM_ID"
+layerx --rpc "$NODE_URL" program interface get "$PROGRAM_ID"`}</code></pre>
     <p>Scaffolding and building create local artifacts. Discovery and interface reads query the program precompile through the selected node. Program lifecycle transactions, simulation and calls use the merged network rather than the emulator&apos;s inspection routes. Preserve code hashes, ABI versions, interface digests and execution receipts.</p>
     <h2>Move the application to a hosted profile</h2>
     <p>Keep emulator prefunding and local signing keys in the development environment. Configure the node origin for merged-network commands and a hosted profile for authenticated hosted APIs. A2A installation uses a hosted beta or production profile; MCP installation follows its enrolled daemon binding.</p>

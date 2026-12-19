@@ -25,8 +25,9 @@ export default function Mirrors() {
     </tbody></table>
     <p>Retain target-chain identity and canonical position with each observation. On Ethereum this includes the observed block and reference head; on Solana it includes the rooted slot and block hash.</p>
     <h2>Publish an archive</h2>
-    <pre><code>{`layerx-mirror-publisher <publisher-config.json>
-layerx-mirror-publisher --probe <configured-status-listener>`}</code></pre>
+    <p>Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.</p>
+    <pre><code>{`layerx-mirror-publisher "$PUBLISHER_CONFIG_JSON"
+layerx-mirror-publisher --probe "$CONFIGURED_STATUS_LISTENER"`}</code></pre>
     <p>The second form probes the publisher&apos;s status listener for readiness instead of starting the service. Any other argument shape exits with a usage error.</p>
     <ol><li>Read committed blocks from the configured Paxeer source, starting at the configured first height.</li><li>Build and validate the archive, preserving its exact canonical bytes and content commitment.</li><li>Persist publication intent, obtain target-chain signatures and broadcast.</li><li>Observe configured chain confirmation or rooting, retrieve the published archive and verify the bytes.</li><li>Advance the durable publication cursor only through the recorded publication workflow.</li></ol>
     <p>Publisher configuration includes the state directory, first height, polling interval, committed-block freshness budget, status listener address, and the Paxeer committed-source section. The Ethereum target is configured explicitly; the Solana section is optional and validated when present.</p>
@@ -56,7 +57,7 @@ layerx-mirror-publisher --probe <configured-status-listener>`}</code></pre>
     }
   }
 }`}</code></pre>
-    <pre><code>{`layerx-mirror-verify <verifier-config.json> < receipt-request.json`}</code></pre>
+    <pre><code>{`layerx-mirror-verify "$VERIFIER_CONFIG_JSON" < receipt-request.json`}</code></pre>
     <p>The verifier fetches the archive from the pinned source, checks its commitment and batch, and verifies the sequencer signature over the archived receipt bytes against the receipt key whose height window covers the batch. It does not take receipt bytes from the caller: a request carrying fields such as <code>canonical_hex</code> is refused, because unknown request members are denied. There is no state-proof request in this command; the only other evidence kind is <code>committed</code>, which verifies the archive&apos;s committed coordinate without selecting a receipt.</p>
     <p>Batch numbers are nonzero canonical decimal strings without leading zeros. Receipt indices at or above 1,048,576 are out of bounds, and the request body is capped at 40 MiB.</p>
     <h2>Interpret the result</h2>

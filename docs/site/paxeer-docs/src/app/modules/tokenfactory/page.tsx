@@ -34,7 +34,8 @@ export default function TokenFactory() {
         Tokenfactory denoms follow the format:
       </p>
 
-      <pre><code>{`factory/{creator_address}/{subdenom}`}</code></pre>
+      <p>Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.</p>
+    <pre><code>{`factory/{creator_address}/{subdenom}`}</code></pre>
 
       <p>
         Example:
@@ -101,7 +102,7 @@ export default function TokenFactory() {
         CLI:
       </p>
 
-      <pre><code>{`paxd tx tokenfactory mint 100000000000<factory-denom> --from mylocalwallet`}</code></pre>
+      <pre><code>{`paxd tx tokenfactory mint 100000000000"$FACTORY_DENOM" --from mylocalwallet`}</code></pre>
 
       <p>
         Checks: the denom was created via tokenfactory, the sender is the admin, and the denom is not paused. The amount is minted via the bank module to the sender&apos;s account; distributing it further is a separate bank send.
@@ -150,7 +151,7 @@ export default function TokenFactory() {
     AllowList allow_list = 3;  // bank AllowList type
 }`}</code></pre>
 
-      <pre><code>{`paxd tx tokenfactory update-denom <denom> --allow-list <allow-list-file> --from mylocalwallet`}</code></pre>
+      <pre><code>{`paxd tx tokenfactory update-denom "$DENOM" --allow-list "$ALLOW_LIST_FILE" --from mylocalwallet`}</code></pre>
 
       <p>
         The allow-list file is a JSON object with an addresses array; an empty array clears the list. The stored allow list must be defined, contain only valid bech32 addresses, and not exceed the <code>denom_allowlist_max_size</code> parameter (default <code>2000</code>).
@@ -162,7 +163,7 @@ export default function TokenFactory() {
         Set the denom&apos;s bank metadata from a file:
       </p>
 
-      <pre><code>{`paxd tx tokenfactory set-denom-metadata <metadata-file> --from mylocalwallet`}</code></pre>
+      <pre><code>{`paxd tx tokenfactory set-denom-metadata "$METADATA_FILE" --from mylocalwallet`}</code></pre>
 
       <h3>SetDenomPaused</h3>
 
@@ -170,7 +171,7 @@ export default function TokenFactory() {
         Pause or unpause a denom:
       </p>
 
-      <pre><code>{`paxd tx tokenfactory set-denom-paused <denom> true --from mylocalwallet`}</code></pre>
+      <pre><code>{`paxd tx tokenfactory set-denom-paused "$DENOM" true --from mylocalwallet`}</code></pre>
 
       <p>
         While a denom is paused, tokenfactory mint and burn reject with <code>ErrDenomPaused</code>. This CLI message applies to denoms without an issuer DID; issuer-bound denoms use the issuer authorization path.
@@ -196,12 +197,12 @@ export default function TokenFactory() {
       <h2>Queries</h2>
 
       <pre><code>{`paxd query tokenfactory params
-paxd query tokenfactory denom-authority-metadata <denom>
-paxd query tokenfactory denom-paused <denom>
-paxd query tokenfactory denoms-from-creator <creator-address>
-paxd query tokenfactory denom-metadata <denom>
-paxd query tokenfactory denom-allow-list <denom>
-paxd query bank denom-metadata --denom <factory-denom>`}</code></pre>
+paxd query tokenfactory denom-authority-metadata "$DENOM"
+paxd query tokenfactory denom-paused "$DENOM"
+paxd query tokenfactory denoms-from-creator "$CREATOR_ADDRESS"
+paxd query tokenfactory denom-metadata "$DENOM"
+paxd query tokenfactory denom-allow-list "$DENOM"
+paxd query bank denom-metadata --denom "$FACTORY_DENOM"`}</code></pre>
 
       <h2>Parameters</h2>
 

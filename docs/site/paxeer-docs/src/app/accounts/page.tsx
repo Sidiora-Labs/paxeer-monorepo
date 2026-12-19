@@ -15,12 +15,13 @@ export default function Accounts() {
       <tr><td>LayerX identity</td><td>SLIP-0010 Ed25519</td><td><code>m/44&apos;/19544&apos;/i&apos;/0&apos;</code></td></tr>
     </tbody></table>
     <p>The index is below 2³¹ and is identical on both paths. LayerX derivation is entirely hardened. Coin type <code>19544</code> is the fixed version-1 branch value <code>0x4c58</code>, the ASCII bytes LX. Rust, TypeScript, Python, and the CLI use shared derivation vectors.</p>
+    <p>Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.</p>
     <pre><code>{`# Read the mnemonic through standard input or a file.
 layerx wallet derive --index 0 < phrase.txt
 layerx wallet derive --mnemonic-file phrase.txt --passphrase-file pass.txt
 
 # Bind the derived pair using the configured Paxeer RPC.
-layerx wallet derive --bind --rpc <endpoint> < phrase.txt`}</code></pre>
+layerx wallet derive --bind --rpc "$ENDPOINT" < phrase.txt`}</code></pre>
     <p>Derivation prints the EVM address and DID. Private-key export requires the explicit <code>--export-private-keys &lt;file&gt;</code> option; it creates an owner-readable file and refuses to overwrite an existing file.</p>
     <h3>External-wallet derivation</h3>
     <p>A browser wallet that keeps its seed private can derive the LayerX key from a fixed EIP-712 signature. The domain is <code>Paxeer X Network</code>, version <code>1</code>, with the connected chain identifier. The primary type is <code>LayerXKeyDerivation</code>; the message binds purpose, warning, address, index, and version.</p>
