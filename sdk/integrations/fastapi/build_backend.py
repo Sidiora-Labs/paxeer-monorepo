@@ -4,7 +4,8 @@ import base64
 import csv
 import hashlib
 import io
-import tomllib
+import tarfile
+import gzip
 from pathlib import Path
 import tomllib
 import zipfile
@@ -14,15 +15,13 @@ VERSION = "0.1.0"
 DIST_INFO = f"{NAME}-{VERSION}.dist-info"
 WHEEL_NAME = f"{NAME}-{VERSION}-py3-none-any.whl"
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
-REQUIRES = ("fastapi>=0.110", "layerx-sdk>=0.1.0")
+ROOT = Path(__file__).resolve().parent
+PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
 
 
 def _metadata() -> bytes:
-    with Path(__file__).with_name("pyproject.toml").open("rb") as manifest:
-        license_expression = tomllib.load(manifest)["project"]["license"]
-    requires = "".join(f"Requires-Dist: {value}\n" for value in REQUIRES)
-    project_path = Path(__file__).resolve().parent / "pyproject.toml"
-    project = tomllib.loads(project_path.read_text(encoding="utf-8"))["project"]
+    project = PROJECT
+    requires = "".join(f"Requires-Dist: {value}\n" for value in project["dependencies"])
     for extra, dependencies in sorted(project.get("optional-dependencies", {}).items()):
         requires += f"Provides-Extra: {extra}\n"
         for value in dependencies:
@@ -31,6 +30,9 @@ def _metadata() -> bytes:
             requires += (
                 f"Requires-Dist: {dependency.strip()}; {condition}extra == \"{extra}\"\n"
             )
+    fields = "".join(f"Project-URL: {k}, {v}\n" for k, v in project["urls"].items())
+    fields += "".join(f"Classifier: {v}\n" for v in project["classifiers"])
+    fields += "".join(f"License-File: {v}\n" for v in project["license-files"])
     return (
         "Metadata-Version: 2.4\n"
         "Name: layerx-fastapi\n"
@@ -38,8 +40,10 @@ def _metadata() -> bytes:
         "Summary: Receipt-gated x402 FastAPI integration for the LayerX protocol\n"
         "Requires-Python: >=3.11\n"
         f"{requires}"
-        f"License-Expression: {license_expression}\n"
-        "\n"
+        f"License-Expression: {project['license']}\n"
+        f"Author: {project['authors'][0]['name']}\n"
+        f"{fields}Description-Content-Type: text/markdown\n\n"
+        + (ROOT / project["readme"]).read_text(encoding="utf-8")
     ).encode()
 
 
@@ -53,14 +57,39 @@ def _wheel() -> bytes:
     ).encode()
 
 
+def _runtime_files() -> dict[str, bytes]:
+    return {
+        f"{NAME}/{path.name}": path.read_bytes()
+        for path in sorted((ROOT / NAME).iterdir())
+        if path.name == "py.typed" or (path.suffix == ".py" and not path.name.startswith("test_"))
+    }
+
+
+def build_sdist(sdist_directory: str, config_settings=None) -> str:
+    stem = f"{NAME}-{VERSION}"
+    archive = Path(sdist_directory) / f"{stem}.tar.gz"
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    files = _runtime_files()
+    for name in ("build_backend.py", "pyproject.toml", "README.md", "CHANGELOG.md",
+                 "examples/quickstart.py", *PROJECT["license-files"]):
+        files[name] = (ROOT / name).read_bytes()
+    files["PKG-INFO"] = _metadata()
+    with gzip.GzipFile(str(archive), "wb", mtime=0) as stream:
+        with tarfile.open(fileobj=stream, mode="w") as tar:
+            for name, data in sorted(files.items()):
+                info = tarfile.TarInfo(f"{stem}/{name}")
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+    return archive.name
+
+
 def _source_files(root: Path) -> dict[str, bytes]:
-    files: dict[str, bytes] = {}
-    for path in sorted((root / NAME).rglob("*")):
-        if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc":
-            files[path.relative_to(root).as_posix()] = path.read_bytes()
-    data_root = f"{NAME}-{VERSION}.data/data/share/layerx-fastapi/examples"
-    for path in sorted((root / "examples").glob("*.py")):
-        files[f"{data_root}/{path.name}"] = path.read_bytes()
+    files = _runtime_files()
+    for name in PROJECT["license-files"]:
+        files[f"{DIST_INFO}/licenses/{name}"] = (root / name).read_bytes()
+    data = f"{NAME}-{VERSION}.data/data/share/layerx-fastapi"
+    for name in ("examples/quickstart.py", "CHANGELOG.md"):
+        files[f"{data}/{name}"] = (root / name).read_bytes()
     files[f"{DIST_INFO}/METADATA"] = _metadata()
     files[f"{DIST_INFO}/WHEEL"] = _wheel()
     return files

@@ -53,3 +53,21 @@ def test_wheel_metadata_declares_test_extra(tmp_path: Path) -> None:
             assert not requirement.marker.evaluate({"extra": "other"})
 
     assert wheels[0] == wheels[1]
+
+
+def test_distribution_contents(tmp_path: Path) -> None:
+    import tarfile
+
+    root = Path(__file__).resolve().parents[1]
+    backend = runpy.run_path(str(root / "build_backend.py"))
+    with tarfile.open(tmp_path / backend["build_sdist"](str(tmp_path))) as archive:
+        source = {name.split("/", 1)[1] for name in archive.getnames()}
+    assert {"LICENSE", "NOTICE", "pyproject.toml", "build_backend.py", "PKG-INFO"} <= source
+    with zipfile.ZipFile(tmp_path / backend["build_wheel"](str(tmp_path))) as wheel:
+        names = set(wheel.namelist())
+        for filename in ("LICENSE", "NOTICE"):
+            assert any(name.endswith(f".dist-info/licenses/{filename}") for name in names)
+    for files in (source, names):
+        assert "layerx_fastapi/py.typed" in files
+        assert any(name.endswith("examples/quickstart.py") for name in files)
+        assert not any("test_" in name or "__pycache__" in name or name.endswith(".mjs") for name in files)
