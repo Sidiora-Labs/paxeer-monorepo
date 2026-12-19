@@ -1019,6 +1019,7 @@ dependencies = [
  "layerx-client",
  "layerx-proof",
  "layerx-types",
+ "serde_json",
 ]
 
 [[package]]

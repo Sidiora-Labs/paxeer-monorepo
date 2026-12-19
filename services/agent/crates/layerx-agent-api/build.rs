@@ -186,7 +186,7 @@ fn generated_source(entries: &BTreeMap<String, String>) -> Result<String, String
         r#"//! Generated from `services/agent/schema/agent-api/v1.kvx`; do not hand-edit.
 
 /// Exact source schema used to generate this module.
-pub const AGENT_API_V1_SOURCE: &str = include_str!("../../../schema/agent-api/v1.kvx");
+pub const AGENT_API_V1_SOURCE: &str = include_str!("../packaged/v1.kvx");
 
 /// Contract metadata pinned into every generated consumer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -396,6 +396,17 @@ fn main() {
     let (schema, baseline) = schema_paths(&crate_dir);
     let committed = crate_dir.join("src/generated.rs");
     println!("cargo:rerun-if-changed={}", committed.display());
+    if crate_dir.join("Cargo.toml.orig").is_file() {
+        // Registry builds compile the checked-in contract module directly.
+        return;
+    }
+    let packaged = crate_dir.join("packaged/v1.kvx");
+    println!("cargo:rerun-if-changed={}", packaged.display());
+    assert_eq!(
+        read_file(&packaged),
+        read_file(&schema),
+        "refresh packaged/v1.kvx"
+    );
     let fresh = checked_source(&schema, &baseline, true);
 
     let out =

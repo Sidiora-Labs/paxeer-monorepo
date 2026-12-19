@@ -1,7 +1,7 @@
 //! Generated from `services/agent/schema/agent-api/v1.kvx`; do not hand-edit.
 
 /// Exact source schema used to generate this module.
-pub const AGENT_API_V1_SOURCE: &str = include_str!("../../../schema/agent-api/v1.kvx");
+pub const AGENT_API_V1_SOURCE: &str = include_str!("../packaged/v1.kvx");
 
 /// Contract metadata pinned into every generated consumer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
