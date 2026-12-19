@@ -837,3 +837,16 @@ func TestFeeds(t *testing.T) {
 		}
 	})
 }
+
+func TestNextBookFrame(t *testing.T) {
+	now := time.Now()
+	b := &bookState{lastFrame: now.Add(-80 * time.Millisecond), dirty: true}
+	p := &Providers{books: map[string]*bookState{"PAX@perp_orderbook": b}}
+	if got := p.nextBookFrame(now).Sub(now); got != 20*time.Millisecond {
+		t.Fatal(got)
+	}
+	b.dirty = false
+	if got := p.nextBookFrame(now).Sub(now); got != BookInterval {
+		t.Fatal(got)
+	}
+}

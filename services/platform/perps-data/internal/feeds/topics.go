@@ -974,9 +974,40 @@ func bookBody(b *bookState, depth int, withChecksum bool) (json.RawMessage, erro
 func (p *Providers) Run(ctx context.Context, emit func(Frame)) error {
 	var refresh sync.WaitGroup
 	defer refresh.Wait()
-	refresh.Go(func() { p.every(ctx, emit, p.bodyFrames, nil) })
-	p.every(ctx, emit, p.bookFrames, p.bookWake)
-	return ctx.Err()
+	refresh.Go(func() { p.every(ctx, emit, p.bodyFrames) })
+	// A change inside the spacing window is due at the end of that
+	// window, even when it falls between two fallback ticks.
+	timer := time.NewTimer(BookInterval)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-p.bookWake:
+		case <-timer.C:
+		}
+		now := time.Now()
+		for _, f := range p.bookFrames(ctx, now) {
+			emit(f)
+		}
+		timer.Reset(time.Until(p.nextBookFrame(now)))
+	}
+}
+
+func (p *Providers) nextBookFrame(now time.Time) time.Time {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	next := now.Add(BookInterval)
+	for _, b := range p.books {
+		if !b.dirty || b.token != nil {
+			continue
+		}
+		due := b.lastFrame.Add(BookInterval)
+		if due.After(now) && due.Before(next) {
+			next = due
+		}
+	}
+	return next
 }
 
 // wakeBook is called with mu held. Keep the spacing check and periodic
@@ -989,18 +1020,17 @@ func (p *Providers) wakeBook() {
 }
 
 // every emits the frames of next at every BookInterval until ctx ends.
-func (p *Providers) every(ctx context.Context, emit func(Frame), next func(context.Context, time.Time) []Frame, wake <-chan struct{}) {
+func (p *Providers) every(ctx context.Context, emit func(Frame), next func(context.Context, time.Time) []Frame) {
 	t := time.NewTicker(BookInterval)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
-		case <-wake:
-		}
-		for _, f := range next(ctx, time.Now()) {
-			emit(f)
+		case now := <-t.C:
+			for _, f := range next(ctx, now) {
+				emit(f)
+			}
 		}
 	}
 }
