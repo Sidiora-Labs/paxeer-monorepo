@@ -31,8 +31,8 @@ var ErrPerformanceBounds = errors.New("performance bounds violated")
 func NewCommand() (*cobra.Command, error) {
 	rootCmd := &cobra.Command{
 		Use:   "paxload",
-		Short: "Pax Chain Load Test v2",
-		Long: `A load test generator for Pax Chain.
+		Short: "Paxeer load generator",
+		Long: `A load test generator for isolated Paxeer networks.
 
 Supports both contract and non-contract scenarios with factory
 and weighted scenario selection mechanisms. Features sharded sending
@@ -126,7 +126,7 @@ func RunLoadTest(ctx context.Context, cmd *cobra.Command, args []string) error {
 		cfg.Endpoints = cfg.Endpoints[:nodes]
 	}
 
-	log.Printf("🚀 Starting Pax Chain Load Test v2")
+	log.Printf("🚀 Starting Paxeer load generator")
 	log.Printf("📁 Config file: %s", configFile)
 	log.Printf("🎯 Endpoints: %d", len(cfg.Endpoints))
 	log.Printf("👥 Workers per endpoint: %d", settings.Workers)

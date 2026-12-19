@@ -21,6 +21,20 @@ func NewCommand() (*cobra.Command, error) {
 	if err != nil {
 		return nil, err
 	}
+	cmd.Version = "0.0.1-pax.1"
+	cmd.AddCommand(&cobra.Command{
+		Use:   "chain-id URL",
+		Short: "Verify Paxeer chain ID 125 with a single read",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg := config.LoadConfig{ChainID: 125}
+			if err := validateEndpoint(cmd.Context(), args[0], &cfg); err != nil {
+				return err
+			}
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), cfg.ChainID)
+			return err
+		},
+	})
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		filename, err := cmd.Flags().GetString("config")
 		if err != nil {

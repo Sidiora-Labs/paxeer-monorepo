@@ -1,8 +1,37 @@
-# pax-load
+# paxload 0.0.1-pax.1
 
-`tools/loadtest` holds the Go `paxload` generator, its workload contracts and profiles, and its tests. It signs EVM transactions, distributes them across configured node endpoints, and collects submission, receipt, and block metrics for Paxeer mainnet-beta with EVM chain ID **125** (`0x7d`). The LayerX kernel inside `paxd` executes and orders each transaction and builds each block; validators check and commit it. Receipts are final when their block is committed, and the tool connects to the node's root JSON-RPC surface.
+Paxeer operators use paxload to measure submission and receipt performance on an isolated network. A workload can deploy contracts and send signed transactions. Never point a workload at a public endpoint. The chain-id command only reads the network identity.
 
-## Layout
+## Install
+
+With Go 1.25 or newer, extract the module zip, enter the directory containing go.mod and run `go build -tags=purego -trimpath -o "$HOME/.local/bin/paxload" .` with `$HOME/.local/bin` on PATH. The version follows the source tag in VENDOR.kvx.
+
+## Quickstart
+
+On Paxeer X v7.2.0 the EVM chain ID **125** (0x7d). This read uses the public HTTPS endpoint in [docs/readme/PUBLIC-RPC.md](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/docs/readme/PUBLIC-RPC.md). No account or local node is required.
+
+```sh
+paxload chain-id https://api-mainnet-beta.paxeer.network
+```
+
+## Commands
+
+| Command | Effect |
+| --- | --- |
+| `chain-id URL` | Call eth_chainId once and print 125 after validation. |
+| `--config FILE` | Start a workload on your own test network. |
+| `scaffold --help` | Show scenario generation options. |
+| `--version` | Print the release version. |
+
+Failures print an error on stderr and return a nonzero status. A workload can fail a performance bound after submitting transactions. Solidity workloads carry MIT headers.
+
+## Project
+
+[Repository](https://github.com/Sidiora-Labs/paxeer-monorepo) · [Homepage](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/tools/loadtest) · [Bugs](https://github.com/Sidiora-Labs/paxeer-monorepo/issues)
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Reference
 
 - [config/](config/) — JSON profile types, validation, settings, gas pickers, and the CLI implementation.
 - [generator/](generator/) — weighted workload generation, account prewarming, Solidity contracts, bindings, and transaction scenarios.
