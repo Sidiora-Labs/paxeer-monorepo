@@ -10,8 +10,8 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@sidiora/layerx-express": "file:..",
-    "@sidiora/layerx-seller-middleware": "file:../../../../services/platform/middleware/seller",
+    "@sidiora/layerx-express": "0.1.0",
+    "@sidiora/layerx-seller-middleware": "0.1.0",
     "express": "5.2.1"
   },
   "engines": {
