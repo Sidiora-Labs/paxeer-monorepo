@@ -5,8 +5,7 @@
   "license": "Apache-2.0",
   "packageManager": "pnpm@10.15.1",
   "engines": {
-    "node": ">=22.0.0",
-    "pnpm": "^10.15.1"
+    "node": ">=22.0.0"
   },
   "type": "module",
   "main": "./dist/index.js",
@@ -19,12 +18,16 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "NOTICE",
+    "CHANGELOG.md",
+    "examples/quickstart.*"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', {recursive:true, force:true})\" && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@confio/ics23": "^0.6.8",
@@ -44,5 +47,17 @@
     "overrides": {
       "protobufjs": "7.6.5"
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo.git",
+    "directory": "sdk/names"
+  },
+  "bugs": {
+    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
+  },
+  "homepage": "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/names#readme",
+  "publishConfig": {
+    "access": "public"
   }
 }
