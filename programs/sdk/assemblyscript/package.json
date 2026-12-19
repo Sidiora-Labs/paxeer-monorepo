@@ -7,18 +7,29 @@
   "license": "Apache-2.0",
   "ascMain": "assembly/index.ts",
   "exports": {
-    ".": "./assembly/index.ts",
+    ".": {
+      "types": "./assembly/index.ts",
+      "default": "./assembly/index.ts"
+    },
     "./asconfig.json": "./asconfig.json",
     "./toolchain.json": "./toolchain.json",
     "./determinism-lint": "./tools/determinism-lint.mjs"
   },
   "files": [
+    "index.ts",
     "assembly",
-    "tools",
+    "tools/determinism-lint.mjs",
     "abi-manifest.tsv",
     "asconfig.json",
     "toolchain.json",
-    "tsconfig.json"
+    "tsconfig.json",
+    "examples/quickstart",
+    "examples/paid-counter/assembly/index.ts",
+    "examples/paid-counter/asconfig.json",
+    "examples/paid-counter/layerx-program.json",
+    "LICENSE",
+    "NOTICE",
+    "CHANGELOG.md"
   ],
   "bin": {
     "layerx-determinism-lint": "tools/determinism-lint.mjs"
@@ -26,12 +37,26 @@
   "scripts": {
     "lint": "node tools/determinism-lint.mjs --abi-version 4 assembly",
     "test:package": "node --test tests/packed-package.test.mjs",
-    "test:source": "node tools/check-capability-fixture.mjs && asc tests/safety.ts --config asconfig.json --target release --outFile build/safety.wasm"
+    "test:source": "node tools/check-capability-fixture.mjs && asc tests/safety.ts --config asconfig.json --target release --outFile build/safety.wasm",
+    "test": "npm run lint && npm run test:source && npm run test:package"
   },
   "devDependencies": {
     "assemblyscript": "0.27.31"
   },
   "engines": {
     "node": ">=22"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sidiora-Labs/paxeer-monorepo.git",
+    "directory": "programs/sdk/assemblyscript"
+  },
+  "homepage": "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/programs/sdk/assemblyscript",
+  "bugs": {
+    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "types": "./assembly/index.ts"
 }

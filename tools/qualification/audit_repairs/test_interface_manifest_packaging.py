@@ -34,8 +34,10 @@ def test_014_package_ships_the_canonical_manifest():
     }
     assert manifest["exports"]["./determinism-lint"] == "./tools/determinism-lint.mjs"
     assert manifest["files"] == [
-        "assembly", "tools", "abi-manifest.tsv", "asconfig.json",
-        "toolchain.json", "tsconfig.json",
+        "index.ts", "assembly", "tools/determinism-lint.mjs", "abi-manifest.tsv",
+        "asconfig.json", "toolchain.json", "tsconfig.json", "examples/quickstart",
+        "examples/paid-counter/assembly/index.ts", "examples/paid-counter/asconfig.json",
+        "examples/paid-counter/layerx-program.json", "LICENSE", "NOTICE", "CHANGELOG.md",
     ]
     for entry in manifest["files"]:
         assert (SDK / entry).exists(), entry

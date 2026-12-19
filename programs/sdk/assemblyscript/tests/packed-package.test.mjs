@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-function installedLintUsesBundledManifestForSourceAndWasm(t) {
+async function installedLintUsesBundledManifestForSourceAndWasm(t) {
   const sdk = fileURLToPath(new URL("../", import.meta.url));
   const workspace = mkdtempSync(join(tmpdir(), "layerx-sdk-package-"));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
@@ -22,6 +22,10 @@ function installedLintUsesBundledManifestForSourceAndWasm(t) {
     "pack", "--offline", "--ignore-scripts", "--json", "--pack-destination", workspace
   ], { cwd: producer, encoding: "utf8" }));
   assert.ok(packed.files.some((entry) => entry.path === "abi-manifest.tsv"));
+  assert.ok(!packed.files.some((entry) => entry.path === "tools/check-capability-fixture.mjs"));
+  for (const path of ["index.ts", "LICENSE", "NOTICE", "CHANGELOG.md", "examples/quickstart/guest.ts"]) {
+    assert.ok(packed.files.some((entry) => entry.path === path), path);
+  }
   writeFileSync(join(consumer, "package.json"), JSON.stringify({ private: true }));
   execFileSync("npm", [
     "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
@@ -39,6 +43,26 @@ function installedLintUsesBundledManifestForSourceAndWasm(t) {
   const wasm = join(consumer, "guest.wasm");
   cpSync(new URL("fixtures/packed-package/guest.ts", import.meta.url), source);
   const compiler = fileURLToPath(new URL("../node_modules/assemblyscript/bin/asc.js", import.meta.url));
+  await t.test("compile and run a guest importing the installed SDK", () => {
+    const example = join(installed, "examples/quickstart/guest.ts");
+    const guest = join(consumer, "quickstart.ts");
+    const artifact = join(consumer, "quickstart.wasm");
+    cpSync(example, guest);
+    assert.ok(readFileSync(join(sdk, "README.md"), "utf8").includes(readFileSync(guest, "utf8")));
+    execFileSync(process.execPath, [
+      compiler, guest, "--config", join(installed, "asconfig.json"), "--outFile", artifact
+    ], { cwd: consumer });
+    execFileSync(bin, [guest, artifact], { cwd: consumer });
+    const module = new WebAssembly.Module(readFileSync(artifact));
+    const api = new WebAssembly.Instance(module).exports;
+    assert.equal(api.layerx_main(257n), 1n);
+    const ptr = api.layerx_reserve(3);
+    assert.ok(ptr > 0);
+    assert.equal(api.layerx_call(ptr, 3), 3);
+    assert.ok(api.layerx_call(ptr + 1, 3) < 0);
+    assert.ok(api.layerx_reserve(8193) < 0);
+  });
+
   execFileSync(process.execPath, [
     compiler, source, "--config", join(installed, "asconfig.json"), "--outFile", wasm
   ], { cwd: consumer, encoding: "utf8" });
