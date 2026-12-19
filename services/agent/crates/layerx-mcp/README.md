@@ -1,5 +1,66 @@
 # layerx-mcp
 
+Model Context Protocol server and tool definitions for Paxeer agent developers. Version 0.1.0 targets Paxeer v7.2.0 on chain 125.
+
+## Install and read the chain ID
+
+Use Rust 1.91.1 or later on Linux. In a Cargo binary project, add the crate
+and the extra dependency for this example after publication.
+
+```sh
+cargo add layerx-mcp@0.1.0
+cargo add serde_json@1
+cargo install layerx-mcp --version 0.1.0
+```
+
+The example uses curl 7.82 or later for the network read.
+The [public node list](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/docs/platform/content/install.md)
+gives the root URL for `eth_chainId`. Save this as `src/main.rs` and run
+`cargo run`. Expect `Paxeer chain 125`. No wallet is needed.
+
+```rust
+const URL: &str = "https://api-mainnet-beta.paxeer.network/";
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let reply = std::process::Command::new("curl")
+        .args([
+            "-fsS",
+            "--max-time",
+            "15",
+            "--json",
+            r#"{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}"#,
+            URL,
+        ])
+        .output()?;
+    if !reply.status.success() {
+        return Err("node request failed".into());
+    }
+    let json: serde_json::Value = serde_json::from_slice(&reply.stdout)?;
+    let id = json["result"].as_str().ok_or("missing chain ID")?;
+    let chain = u64::from_str_radix(id.strip_prefix("0x").ok_or("invalid quantity")?, 16)?;
+    if chain != 125 {
+        return Err("unexpected chain ID".into());
+    }
+    println!("Tool definitions {}", layerx_mcp::server::catalogue().len());
+    println!("Paxeer chain {chain}");
+    Ok(())
+}
+```
+
+## Main calls
+
+| API | Use |
+| --- | --- |
+| **server::catalogue** | List available tool definitions |
+| **Binding::open_daemon_client** | Open a bound daemon connection |
+| **listener** | Serve a scoped session |
+
+Binding and listener errors stop startup. The example only inspects definitions. Serving tools requires a daemon session.
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). [Report an issue](https://github.com/Sidiora-Labs/paxeer-monorepo/issues).
+
+## Operating guide
+
 Tenant- and scope-bound Model Context Protocol tools for agents on Paxeer
 mainnet-beta. Each server uses one daemon-owned session and capability; model
 arguments cannot expand its authority. Tenant domains share the same network.
@@ -16,11 +77,11 @@ not connect directly to node storage or the consensus core.
 
 | Surface | Location |
 | --- | --- |
-| Agent workspace and network boundary | [Workspace README](../../README.md) |
-| Agent owner | [layerx-agentd README](../layerx-agentd/README.md) |
-| MCP / A2A interop transports | [services/interop](../../../interop/README.md) |
-| CLI install and serve commands | [tools/platform/cli](../../../../tools/platform/cli/README.md) |
-| Contract versions and evidence | [SDK compatibility](../../sdk/COMPATIBILITY.md) |
+| Agent workspace and network boundary | [Workspace README](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/services/agent/README.md) |
+| Agent owner | [layerx-agentd README](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/services/agent/crates/layerx-agentd/README.md) |
+| MCP / A2A interop transports | [services/interop](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/services/interop/README.md) |
+| CLI install and serve commands | [tools/platform/cli](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/tools/platform/cli/README.md) |
+| Contract versions and evidence | [SDK compatibility](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/services/agent/sdk/COMPATIBILITY.md) |
 
 ## Tools in this crate
 
@@ -117,7 +178,7 @@ make agent-test-mcp-readonly
 These wrap Cargo with the runtime clock helper. Cargo discovers the crate's
 `tests/` targets; `injection` is explicitly registered from
 `services/agent/tests/mcp/injection.rs`. The full `make agent-test` also needs
-the native and TLS prerequisites in the [workspace guide](../../README.md#tests).
+the native and TLS prerequisites in the [workspace guide](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/services/agent/README.md#tests).
 
 ## Serving
 

@@ -4,6 +4,19 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Model Context Protocol server and tool definitions for Paxeer agent developers"
+repository = "https://github.com/Sidiora-Labs/paxeer-monorepo"
+homepage = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/services/agent/crates/layerx-mcp"
+documentation = "https://docs.rs/layerx-mcp"
+readme = "README.md"
+include = [
+    "/src/**/*.rs",
+    "/examples/quickstart.rs",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE",
+    "/NOTICE",
+]
 
 [[bin]]
 name = "layerx-mcp"
@@ -11,16 +24,16 @@ path = "src/bin/layerx-mcp.rs"
 
 [dependencies]
 base64 = "=0.23.1"
-layerx-sdk = { path = "../layerx-sdk" }
-layerx-types = { path = "../layerx-types" }
-layerx-agent-api = { path = "../layerx-agent-api" }
-layerx-agentd = { path = "../layerx-agentd" }
-layerx-crypto = { path = "../layerx-crypto" }
-layerx-interop-gateway = { path = "../../../../services/interop/crates/layerx-interop-gateway" }
-layerx-proof = { path = "../layerx-proof" }
-layerx-x402 = { path = "../../../../services/interop/crates/layerx-x402" }
+layerx-sdk = { version = "=0.1.0", path = "../layerx-sdk" }
+layerx-types = { version = "=0.1.0", path = "../layerx-types" }
+layerx-agent-api = { version = "=0.1.0", path = "../layerx-agent-api" }
+layerx-agentd = { version = "=0.1.0", path = "../layerx-agentd" }
+layerx-crypto = { version = "=0.1.0", path = "../layerx-crypto" }
+layerx-interop-gateway = { version = "=0.1.0", path = "../../../../services/interop/crates/layerx-interop-gateway" }
+layerx-proof = { version = "=0.1.0", path = "../layerx-proof" }
+layerx-x402 = { version = "=0.1.0", path = "../../../../services/interop/crates/layerx-x402" }
 rustix = { version = "=1.1.4", features = ["net"] }
-serde = "=1.0.229"
+serde = "1.0.228"
 serde_json = "=1.0.151"
 sha2 = "0.10"
 sha3 = "=0.10.8"
@@ -44,3 +57,11 @@ path = "../../tests/mcp/injection.rs"
 [[test]]
 name = "support_lints"
 path = "tests/support/lib.rs"
+
+[package.metadata]
+bugs = "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
+directory = "services/agent/crates/layerx-mcp"
+
+[[example]]
+name = "layerx-mcp-quickstart"
+path = "examples/quickstart.rs"
