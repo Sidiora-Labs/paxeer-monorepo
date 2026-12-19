@@ -129,7 +129,7 @@ func (m *Markets) serveHealth(w http.ResponseWriter, r *http.Request) {
 // from either price producer (the same selection as records.Symbol), the settled
 // hourly rate and eight times it of the latest FundingSettled as exact decimal
 // strings, the 24 hour contract and liquidation volumes from the
-// fills since $2, and the open interest in contracts from the open positions.
+// fills since $2, and the open interest in contracts at the event mark.
 const oiContractsSQL = feeds.OIContractsSQL
 const lastFundingRateHourlySQL = records.LastFundingRateHourlySQL
 const funding8hSQL = records.Funding8hSQL

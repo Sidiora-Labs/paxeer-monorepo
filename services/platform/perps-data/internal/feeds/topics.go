@@ -1137,11 +1137,11 @@ func totalsOf(recs []records.MarketRecord) records.Totals {
 	return t
 }
 
-// OIContractsSQL is the open interest in contracts of market m.market_id: the
-// base size of its open positions, size_usd (the cost basis) over entry_price
-// (the base-weighted average entry the chain holds) per position.
-const OIContractsSQL = `(SELECT COALESCE(sum(p.size_usd / p.entry_price), 0) FROM perps.positions_current p
-	WHERE p.market_id = m.market_id AND p.status = 'open' AND p.entry_price > 0)`
+// OIContractsSQL uses the mark at the change to recover both sides in base
+// units. Fall back to position estimates only until the source pair exists.
+const OIContractsSQL = `COALESCE(oi.contracts, (SELECT COALESCE(sum(p.size_usd / p.entry_price), 0)
+ FROM perps.positions_current p
+ WHERE p.market_id = m.market_id AND p.status = 'open' AND p.entry_price > 0))`
 
 // rollingSQL reads the rolling market statistics, the 24-hour change of the
 // last fill price, the time of the block that last updated them, the 24-hour
@@ -1157,6 +1157,8 @@ const rollingSQL = `SELECT m.market_id::text, m.symbol, m.name, s.volume_7d / $1
 	fs.hourly, fs.eight
 	FROM perps.markets m
 	LEFT JOIN perps.market_stats_rolling s ON s.market_id = m.market_id
+	LEFT JOIN LATERAL (` + records.LatestMarketMarkSQL + `) mp ON true
+	LEFT JOIN LATERAL (` + records.CurrentInterestSQL + `) oi ON true
 	LEFT JOIN LATERAL (SELECT ` + lastFundingRateHourlySQL + ` AS hourly, ` + funding8hSQL + ` AS eight
 		FROM perps.funding_settlements WHERE market_id = m.market_id
 		ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true

@@ -597,10 +597,8 @@ func TestFeeds(t *testing.T) {
 		exec(t, db, `INSERT INTO perps.market_stats_rolling (market_id, volume_24h, volume_7d, volume_30d, trades_count, open_interest_long,
 			open_interest_short, last_price, open_24h, updated_block) VALUES (0, $1, $2, $3, 7, 0, 0, $4, $5, 5)`,
 			e18(t, "250"), e18(t, "700"), e18(t, "900"), e18(t, "110"), e18(t, "100"))
-		// Open interest in contracts is the base size of the open positions,
-		// size_usd / entry_price each: 300/100 + 100/50 = 5. The closed
-		// position and the other market's position are not counted, and the
-		// mark (100.5) plays no part.
+		// The position estimate is 5. The authoritative event at mark 100.5
+		// represents 400/100.5 contracts instead.
 		for _, pos := range []struct {
 			id, market  int
 			long        bool
@@ -624,7 +622,7 @@ func TestFeeds(t *testing.T) {
 			"funding_8h": "0.0001", "last_funding_rate_hourly": "0.0000125", "volume_7d": 700.0, "volume_30d": 900.0, "trades_count": 7.0,
 			"last_updated": float64(time.Unix(1_700_000_005, 0).UnixMilli()), "perp_mark_price": 100.5, "perp_index_price": 100.0,
 			"perp_basis_bps": 50.0, "perp_funding_rate": "0.0000125", "perp_next_funding_ms": next, "perp_long_short_ratio": 3.0,
-			"perp_liq_volume_24h": 0.0, "perp_oi_contracts": 5.0, "perp_oi_usd": 400.0, "perp_volume_24h_contracts": 2.5,
+			"perp_liq_volume_24h": 0.0, "perp_oi_contracts": 400.0 / 100.5, "perp_oi_usd": 400.0, "perp_volume_24h_contracts": 2.5,
 			"perp_volume_24h_usd": 250.0,
 		}
 		if !reflect.DeepEqual(rec, want) {

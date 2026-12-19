@@ -222,7 +222,8 @@ const fillWindowSQL = `SELECT (array_agg(f.price ORDER BY f.block, f.tx_index, f
 // Keep the event value when the earlier mark is missing during backfill.
 const CurrentInterestSQL = `SELECT
  COALESCE(e.long_oi * mp.mark_price / NULLIF(b.mark_price, 0), e.long_oi) AS long_oi,
- COALESCE(e.short_oi * mp.mark_price / NULLIF(b.mark_price, 0), e.short_oi) AS short_oi
+ COALESCE(e.short_oi * mp.mark_price / NULLIF(b.mark_price, 0), e.short_oi) AS short_oi,
+ (e.long_oi + e.short_oi) / NULLIF(b.mark_price, 0) AS contracts
  FROM (SELECT block, tx_index, log_index, sub, long_oi, short_oi
        FROM perps.open_interest WHERE market_id = m.market_id
        ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) e

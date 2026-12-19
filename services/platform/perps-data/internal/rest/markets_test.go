@@ -448,6 +448,7 @@ func TestMarketInterestFollowsMark(t *testing.T) {
 	rec := field[map[string]json.RawMessage](t, serveOK(t, mux, "/api/markets/BTC"), "market")
 	wantNumber(t, rec, "open_interest", 480)
 	wantNumber(t, rec, "perp_oi_usd", 480)
+	wantNumber(t, rec, "perp_oi_contracts", 4)
 	wantNumber(t, field[map[string]json.RawMessage](t, serveOK(t, mux, "/api/totals"), "totals"), "total_oi", 480)
 	wantNumber(t, field[map[string]json.RawMessage](t, serveOK(t, mux, "/api/ticker/BTC"), "data"), "open_interest", 480)
 	sides := field[[]map[string]json.RawMessage](t, serveOK(t, mux, "/api/open-interest"), "data")
