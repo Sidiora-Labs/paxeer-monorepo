@@ -1,9 +1,10 @@
 [project]
 name = "chainflow-data-gateway"
 version = "0.1.0" # x-release-please-version
-description = "API-key-protected SDK contract for the Chainflow public data gateway. Covers all 18 price feeds, TradingView UDF history, books/trades/stats, market summaries, EVM block observations, explorer activity, CoinGecko/CMC-compatible adapters, and WebSocket handshakes/messages. AUTHENTICATION: REST requires the REST X-API-Key. POST /auth/ws-token requires a separate WS X-API-Key. Keep both keys server-side. WebSocket clients exchange the WS key for an opaque, short-lived, scope-bound token, then connect using"
+description = "Chainflow Data Gateway client for Paxeer price feeds, market data, explorer observations and WebSocket streams."
 readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 authors = [
   { name = "Sidiora Labs" },
 ]
@@ -17,16 +18,28 @@ dependencies = [
   "sniffio",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/python"
+Repository = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/python"
+Issues = "https://github.com/Sidiora-Labs/paxeer-monorepo/issues/new?title=%5Bsdk%2Fchainflow%2Fpython%5D%20"
+
 [project.optional-dependencies]
+test = ["pytest", "pytest-asyncio", "websockets>=13,<16"]
 aiohttp = ["aiohttp", "httpx_aiohttp>=0.1.9"]
 websockets = ["websockets >= 13, < 16"]
 
 [build-system]
-requires = ["hatchling>=1.18.0"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/chainflow_data_gateway"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src/chainflow_data_gateway", "/examples/quickstart.py", "/README.md", "/CHANGELOG.md", "/api.md", "/LICENSE", "/NOTICE"]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 120

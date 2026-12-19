@@ -1,44 +1,10 @@
-# Chainflow Data Gateway
+# Chainflow Data Gateway for Python
 
-This library provides synchronous and asynchronous access to the Chainflow
-Data Gateway from Python.
-
-The generated client targets `https://data.feed.chainflowtrading.com`, the
-REST and WebSocket data gateway for price feeds, markets, explorer observations
-and local CoinGecko/CMC-compatible adapters.
-
-Paxeer mainnet-beta is one `paxd` network. The LayerX kernel inside paxd executes
-and orders each transaction and builds each block; validators check and commit
-it. The EVM chain ID is 125 (`0x7d`) and a receipt is final when the validators
-commit its block. Explorer snapshots from this SDK are observations, not
-an additional finality mechanism. Sub-chains are tenant domains in the database.
-
-Chain JSON-RPC uses public node roots such as
-`https://api1.mainnet-beta.paxeer.network`, `api2` through `api14` on the same
-domain, and `https://api-mainnet-beta.paxeer.network`. Those endpoints cannot
-serve as this SDK's REST base URL. Hosted `px_` methods are declared separately
-in the [hosted gateway contract](../../../services/platform/hosted/gateway/openrpc.json).
-
-The full API of this library can be found in [api.md](./api.md).
-
-<br />
-
-## Contents
-
-- [Installation](#installation)
-- [Usage](#usage)
-- [API Reference](./api.md)
-- [Async](#async)
-- [WebSockets](#websockets)
-- [Authentication](#authentication)
-- [Errors](#errors)
-- [Client Options](#client-options)
-- [Retries and Timeouts](#retries-and-timeouts)
-- [Helpers](#helpers)
-- [Logging](#logging)
-- [Requirements](#requirements)
-
-<br />
+Use this client to read prices, TradingView history, market summaries and
+explorer activity on Paxeer v7.2.0 (chain ID 125). The default gateway
+is `https://data.feed.chainflowtrading.com`, defined in
+[`sdk/chainflow/python/src/chainflow_data_gateway/_client.py`](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/python/src/chainflow_data_gateway/_client.py).
+Configure node JSON-RPC separately.
 
 ## Installation
 
@@ -57,27 +23,33 @@ For REST-only use, omit `[websockets]`.
 
 <br />
 
-## Usage
+## Quickstart
+
+Save this as `quickstart.py` and run `python quickstart.py` after installation.
+The public `GET /health` returns `ok` without a key. It checks the gateway
+only. It cannot confirm data freshness or upstream availability.
 
 ```python
-import os
-
 from chainflow_data_gateway import ChainflowDataGateway
 
-client = ChainflowDataGateway(
-    rest_api_key=os.environ["REST_API_KEY"],
-)
-
-gateway = client.gateway.list_health()
-
-print(gateway)
+with ChainflowDataGateway() as client:
+    print(client.gateway.list_health().strip())
 ```
 
-The examples in the following sections assume a `client` configured as shown above.
+## Main calls
 
-See the [API reference](./api.md) for every available operation.
+| Operation | Client method |
+| --- | --- |
+| Gateway liveness | `gateway.list_health` |
+| Current price | `price_feeds.list` |
+| Market summaries | `markets.list` |
+| Recent blocks | `explorer.list_blocks` |
+| Mint a scoped token | `gateway.create_web_socket_token` |
+| Open a markets stream | `web_sockets.connect_markets` |
 
-<br />
+See the [API reference](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/python/api.md) for parameters and response types.
+Keep `REST_API_KEY` and `WS_MINT_KEY` on the server. Only the scoped
+`WS_TOKEN` belongs in a WebSocket handshake. Never log the upgrade URL.
 
 ## Async
 
@@ -263,3 +235,8 @@ WebSocket retries use the separate connection options and callback described abo
 ## Requirements
 
 - Python 3.11 or newer
+
+## License
+
+Apache-2.0. See [LICENSE](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/python/LICENSE) and [NOTICE](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/python/NOTICE).
+[Source](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/python) · [Report an issue](https://github.com/Sidiora-Labs/paxeer-monorepo/issues/new?title=%5Bsdk%2Fchainflow%2Fpython%5D%20)
