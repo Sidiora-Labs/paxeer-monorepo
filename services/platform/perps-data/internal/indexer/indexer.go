@@ -213,7 +213,7 @@ func New(ctx context.Context, d Deps) (*Indexer, error) {
 	}
 	follower, err := source.NewFollower(ctx, source.FollowerOptions{
 		DB: d.DB, RPC: d.RPC, Comet: d.Comet, Outbox: d.Outbox, ChainID: d.ChainID, StartHeight: uint64(d.StartHeight),
-		Logger: logger, Write: ix.write, Rebuild: ix.rebuild,
+		Logger: logger, Write: ix.write, Committed: ix.publisher.Wake, Rebuild: ix.rebuild,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("indexer: follower: %w", err)

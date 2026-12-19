@@ -122,6 +122,8 @@ type Affected struct {
 // Rebuild recomputes the projections of the affected accounts and markets;
 // both run inside the follower's transaction.
 type FollowerOptions struct {
+	// Committed runs only after a durable block commit. It must not block.
+	Committed   func()
 	DB          *sql.DB
 	RPC         *RPC
 	Comet       *Comet
@@ -801,5 +803,11 @@ func (f *Follower) commit(ctx context.Context, b *Block) error {
 	if _, err := tx.ExecContext(ctx, "INSERT INTO perps.cursors(name, height, hash, updated_at) VALUES($1, $2, $3, now()) ON CONFLICT (name) DO UPDATE SET height = EXCLUDED.height, hash = EXCLUDED.hash, updated_at = now()", headCursor, int64(b.Number), b.Hash.Bytes()); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if f.opts.Committed != nil {
+		f.opts.Committed()
+	}
+	return nil
 }
