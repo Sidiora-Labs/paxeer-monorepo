@@ -13,15 +13,14 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Programs</p>
       <h2>Install</h2>
-      <p>Publication is planned for the next release of <code>@sidiora/layerx-program-sdk</code>.</p>
-      <pre><code>{"npm init -y\nnpm install assemblyscript@0.27.31 @sidiora/layerx-program-sdk"}</code></pre>
+      <p>Use the following commands after the next release.</p>
+      <pre><code>{"npm init -y\nnpm install --save-dev assemblyscript@0.27.31 @sidiora/layerx-program-sdk@0.1.0"}</code></pre>
       <h2>Quickstart</h2>
-      <p>Save this as <code>check.ts</code> and run <code>npx asc check.ts -o check.wasm</code> with Node.js 22. The exported function returns true.</p>
-      <pre><code>{"import { Amount } from \"./node_modules/@sidiora/layerx-program-sdk/assembly/index\";\nexport function empty(): bool {\n  return Amount.zero().isZero();\n}"}</code></pre>
-      <h2>Main calls</h2>
-      <p>Use <code>Amount.fromU64</code> for small amounts and <code>Amount.fromParts</code> for high and low words. <code>isZero()</code> tests the result.</p>
-      <h2>Source and changes</h2>
-      <p>In the <a href="https://github.com/Sidiora-Labs/paxeer-monorepo">public repository</a>, open <code>programs/sdk/assemblyscript</code>. See <code>CHANGELOG.md</code> for the changelog and the directory history for individual changes.</p>
+      <p>Save as guest.ts and compile with the supplied settings.</p>
+      <pre><code>{"import { acceptCallInput, reserveCallInput } from \"@sidiora/layerx-program-sdk\";\n\nexport function layerx_main(input: i64): i64 { return input & 255; }\nexport function layerx_reserve(length: i32): i32 { return reserveCallInput(length); }\nexport function layerx_call(ptr: i32, length: i32): i32 {\n  return acceptCallInput(ptr, length);\n}"}</code></pre>
+      <pre><code>{"npx asc guest.ts --config node_modules/@sidiora/layerx-program-sdk/asconfig.json --outFile guest.wasm\nnpx layerx-determinism-lint --abi-version 1 guest.ts guest.wasm"}</code></pre>
+      <h2>Source</h2>
+      <p>See <code>programs/sdk/assemblyscript</code> for the package, examples and changelog.</p>
     </DocsLayout>
   )
 }

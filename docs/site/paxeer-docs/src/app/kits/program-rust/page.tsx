@@ -13,15 +13,14 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Programs</p>
       <h2>Install</h2>
-      <p>Publication is planned for the next release of <code>layerx-program-sdk</code>.</p>
-      <pre><code>{"cargo new demo\ncd demo\ncargo add layerx-program-sdk"}</code></pre>
+      <p>Use the following commands after the next release.</p>
+      <pre><code>{"rustup target add wasm32-unknown-unknown\ncargo new --lib --edition 2021 guest\ncd guest\ncargo add layerx-program-sdk@=0.1.0"}</code></pre>
       <h2>Quickstart</h2>
-      <p>With a current stable Rust toolchain, replace <code>src/main.rs</code> with this example and run <code>cargo run</code>.</p>
-      <pre><code>{"use layerx_program_sdk::Amount;\nfn main() {\n    let units = Amount::from_u128(125);\n    assert_eq!(units.value(), 125);\n}"}</code></pre>
-      <h2>Main calls</h2>
-      <p>Use <code>from_be_bytes</code> and <code>to_be_bytes</code> at the ABI boundary. See <Link href="/program-workspace">Program workspace</Link> to build a guest.</p>
-      <h2>Source and changes</h2>
-      <p>In the <a href="https://github.com/Sidiora-Labs/paxeer-monorepo">public repository</a>, open <code>programs/sdk/rust</code>. See <code>CHANGELOG.md</code> for the changelog and the directory history for individual changes.</p>
+      <p>Set crate-type to ["cdylib"] under [lib] in Cargo.toml. Save as src/lib.rs.</p>
+      <pre><code>{"#![no_std]\n\nuse layerx_program_sdk::{entrypoint, program, trap_on_panic, CallResult, ProgramError};\n\ntrap_on_panic!();\nprogram!(low_byte);\nentrypoint!(length);\n\nfn low_byte(input: i64) -> Result<i64, ProgramError> {\n    Ok(input & 255)\n}\n\nfn length(input: &[u8]) -> Result<CallResult, ProgramError> {\n    // The SDK admits at most 1 MiB.\n    CallResult::new(input.len() as u32)\n}"}</code></pre>
+      <pre><code>{"cargo build --release --target wasm32-unknown-unknown"}</code></pre>
+      <h2>Source</h2>
+      <p>See <code>programs/sdk/rust</code> for the package, examples and changelog.</p>
     </DocsLayout>
   )
 }

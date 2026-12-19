@@ -8,27 +8,24 @@ Inspect gateway resources for market data and price feeds.
 
 ## Install
 
-Publication is planned for the next release of `@sidioralabs/chainflow-data-gateway`.
+Use the following commands after the next release.
 
 ```
 npm init -y
-npm install @sidioralabs/chainflow-data-gateway
+npm install @sidioralabs/chainflow-data-gateway@0.1.0
 ```
 
 ## Quickstart
 
-With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
+Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import ChainflowDataGateway from '@sidioralabs/chainflow-data-gateway'
-const client = new ChainflowDataGateway({ restAPIKey: '', wsMintKey: null, wsToken: null })
-console.log(typeof client.gateway.listHealth)
+import ChainflowDataGateway from '@sidioralabs/chainflow-data-gateway';
+
+const client = new ChainflowDataGateway();
+console.log((await client.gateway.listHealth()).trim());
 ```
 
-## Main calls
+## Source
 
-The empty key is for offline inspection only. For `gateway.listHealth()` use a server-side REST credential. Streaming uses separate WebSocket authorization.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/chainflow/typescript`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `sdk/chainflow/typescript` for the package, examples and changelog.

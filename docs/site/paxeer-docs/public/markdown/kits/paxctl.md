@@ -8,27 +8,10 @@ Inspect available node and workflow management commands.
 
 ## Install
 
-Publication is planned for the next release of `github.com/sei-protocol/seictl`.
+Build the 0.0.70 source archive with Go 1.26. The upstream module path installs a different client.
 
 ```
-git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
-cd paxeer-monorepo
-cd tools/paxctl
-go build -o seictl .
+go build -trimpath -o paxctl .
+./paxctl --version
+./paxctl chain-id https://api-mainnet-beta.paxeer.network
 ```
-
-## Quickstart
-
-Use Git and Go. The executable retains its original name. Help requires no cluster credentials.
-
-```
-./seictl --help
-```
-
-## Main calls
-
-Use the command list to locate configuration and reporting tools. Operations that change resources require operator authorization.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `tools/paxctl`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.

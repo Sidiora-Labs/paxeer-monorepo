@@ -8,7 +8,7 @@ Explore the local environment without connecting to a live network.
 
 ## Install
 
-Publication is planned for the next release of `layerx-platform-emulator`. The emulator ships as a library in the CLI, with no standalone executable.
+This platform package has a separate release schedule. Check `tools/platform/emulator` for availability before installing.
 
 ```
 cargo install layerx-platform-cli

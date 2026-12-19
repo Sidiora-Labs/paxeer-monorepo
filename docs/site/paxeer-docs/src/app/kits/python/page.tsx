@@ -13,15 +13,13 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
       <h2>Install</h2>
-      <p>Publication is planned for the next release of <code>layerx-sdk</code>.</p>
-      <pre><code>{"python3 -m venv .venv\n. .venv/bin/activate\npython -m pip install layerx-sdk"}</code></pre>
+      <p>Use the following commands after the next release.</p>
+      <pre><code>{"python3 -m venv .venv\n. .venv/bin/activate\npython -m pip install layerx-sdk==0.1.0"}</code></pre>
       <h2>Quickstart</h2>
-      <p>Use Python 3.11 or later on a Unix shell. Save the example as <code>check.py</code> and run <code>python check.py</code>.</p>
-      <pre><code>{"from layerx_sdk import IdempotencyKey\nkey = IdempotencyKey(\"checkout-125\")\nprint(type(key).__name__)"}</code></pre>
-      <h2>Main calls</h2>
-      <p>Pass the key to <code>ProductionClient.human</code> for a single logical operation. Use <code>PaymentRpc</code> for node requests.</p>
-      <h2>Source and changes</h2>
-      <p>In the <a href="https://github.com/Sidiora-Labs/paxeer-monorepo">public repository</a>, open <code>services/agent/sdk/python</code>. See <code>CHANGELOG.md</code> for the changelog and the directory history for individual changes.</p>
+      <p>Save as check.py and run python check.py.</p>
+      <pre><code>{"from layerx_sdk import PxClient\n\nchain_id = PxClient(\"https://api-mainnet-beta.paxeer.network\").get_chain_id()\nif chain_id != 125:\n    raise RuntimeError(\"Unexpected chain\")\nprint(\"Paxeer X\", chain_id)"}</code></pre>
+      <h2>Source</h2>
+      <p>See <code>services/agent/sdk/python</code> for the package, examples and changelog.</p>
     </DocsLayout>
   )
 }

@@ -8,26 +8,34 @@ Inspect the factory ABI and connect to a verified deployment.
 
 ## Install
 
-Publication is planned for the next release of `sidiora-launchpad-v3`. The current workspace manifest is private.
+Use the following commands after the next release.
 
 ```
 npm init -y
-npm install sidiora-launchpad-v3
+npm install sidiora-launchpad-v3@0.1.0
 ```
 
 ## Quickstart
 
-With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
+Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { factoryAbi } from 'sidiora-launchpad-v3'
-console.log(factoryAbi.length)
+import { connectIncipio } from 'sidiora-launchpad-v3';
+
+const api = await connectIncipio();
+const { items } = await api.coins(1);
+console.log('chain', api.chainId, 'pools', items.length);
+if (items.length) {
+  const { poolAddress } = items[0];
+  const coin = await api.coin(poolAddress);
+  console.log('spotPriceUsdlRaw', coin.spotPriceUsdlRaw, coin.quality);
+  console.log('trades', (await api.trades(poolAddress, 1)).items.length);
+  const end = new Date();
+  const bars = await api.candles(poolAddress, '1d', new Date(end.getTime() - 7 * 86400000), end, 1);
+  console.log('candles', bars.items.length);
+}
 ```
 
-## Main calls
+## Source
 
-`deploymentFromManifest` reads deployment data. Use `validateDeployment` before `createLaunchpadClient` with a viem public client.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/packages/sidiora-launchpad-v3`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `sdk/launchpad/packages/sidiora-launchpad-v3` for the package, examples and changelog.

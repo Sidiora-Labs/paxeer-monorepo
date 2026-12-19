@@ -8,7 +8,7 @@ Inspect commands for accounts, receipts and program workspaces.
 
 ## Install
 
-Publication is planned for the next release of `layerx-platform-cli`.
+This platform package has a separate release schedule. Check `tools/platform/cli` for availability before installing.
 
 ```
 cargo install layerx-platform-cli

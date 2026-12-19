@@ -8,30 +8,42 @@ Represent program amounts exactly with checked integer arithmetic.
 
 ## Install
 
-Publication is planned for the next release of `layerx-program-sdk`.
+Use the following commands after the next release.
 
 ```
-cargo new demo
-cd demo
-cargo add layerx-program-sdk
+rustup target add wasm32-unknown-unknown
+cargo new --lib --edition 2021 guest
+cd guest
+cargo add layerx-program-sdk@=0.1.0
 ```
 
 ## Quickstart
 
-With a current stable Rust toolchain, replace `src/main.rs` with this example and run `cargo run`.
+Set crate-type to ["cdylib"] under [lib] in Cargo.toml. Save as src/lib.rs.
 
 ```
-use layerx_program_sdk::Amount;
-fn main() {
-    let units = Amount::from_u128(125);
-    assert_eq!(units.value(), 125);
+#![no_std]
+
+use layerx_program_sdk::{entrypoint, program, trap_on_panic, CallResult, ProgramError};
+
+trap_on_panic!();
+program!(low_byte);
+entrypoint!(length);
+
+fn low_byte(input: i64) -> Result<i64, ProgramError> {
+    Ok(input & 255)
+}
+
+fn length(input: &[u8]) -> Result<CallResult, ProgramError> {
+    // The SDK admits at most 1 MiB.
+    CallResult::new(input.len() as u32)
 }
 ```
 
-## Main calls
+```
+cargo build --release --target wasm32-unknown-unknown
+```
 
-Use `from_be_bytes` and `to_be_bytes` at the ABI boundary. See [Program workspace](https://docs.paxeer.app/program-workspace) to build a guest.
+## Source
 
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `programs/sdk/rust`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `programs/sdk/rust` for the package, examples and changelog.

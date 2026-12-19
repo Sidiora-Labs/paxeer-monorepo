@@ -11,7 +11,7 @@ export default function Page() {
         <h1 className="page-title">SDKs and tools</h1>
         <p className="page-description">Choose a client for your language, connect a wallet, build a program or integrate incipio.</p>
       </div>
-      <p>Start with <Link href="/connect">Connect to the network</Link> to check chain ID 125. Registry commands apply from the next release. Each page names its source and shows what you can check locally.</p>
+      <p>Start with <Link href="/connect">Connect to the network</Link> to check chain ID 125. Use registry commands after the listed version ships. Check each page for source-only packages and release dependencies.</p>
       <h2>Chain and contracts</h2>
       <ul>
         <li><Link href="/kits/cosmos">Cosmos client</Link> — Encode native messages and query REST services from JavaScript.</li>
@@ -67,24 +67,11 @@ export default function Page() {
         <li><Link href="/kits/names-cli">Names CLI</Link> — Check that a published site matches its registry entry.</li>
         <li><Link href="/kits/layerxctl">Node client CLI</Link> — Read pending EVM state or inspect a specific block.</li>
         <li><Link href="/kits/paxctl">Node operations CLI</Link> — Inspect available node and workflow management commands.</li>
-        <li><Link href="/kits/cosmovisor">Cosmovisor</Link> — Supervise a node binary across scheduled upgrades.</li>
         <li><Link href="/kits/lint">Program linter</Link> — Check a guest project and its compiled artifact against the program ABI.</li>
       </ul>
       <h2>incipio</h2>
       <ul>
-        <li><Link href="/kits/sdk">Market SDK</Link> — Check raw amounts before formatting them for display.</li>
-        <li><Link href="/kits/agent-kit">Agent kit</Link> — List the available incipio tools before granting an agent access.</li>
-        <li><Link href="/kits/production-contracts">API contracts</Link> — Validate an API payload against the version one schema.</li>
-        <li><Link href="/kits/sdk-v2">Market SDK v2</Link> — Type-check a version two request before passing it to a transport.</li>
-        <li><Link href="/kits/production-contracts-v2">API contracts v2</Link> — Type-check a version two body before passing it to a transport.</li>
         <li><Link href="/kits/sidiora-launchpad-v3">Contract client v3</Link> — Inspect the factory ABI and connect to a verified deployment.</li>
-        <li><Link href="/kits/candles-sdk">Candles</Link> — Choose a supported chart resolution before requesting history.</li>
-        <li><Link href="/kits/ranking-algo-sdk">Rankings</Link> — Discover supported ranking categories for market lists.</li>
-        <li><Link href="/kits/indexer-sdk">Trade indexer</Link> — Read recent trades for a pool through the indexer.</li>
-        <li><Link href="/kits/metadata-sdk">Token metadata</Link> — Check response size limits before uploading token metadata.</li>
-        <li><Link href="/kits/stats-sdk">Pool statistics</Link> — Read one or several pool summaries through the statistics service.</li>
-        <li><Link href="/kits/users-sdk">Public profiles</Link> — Look up public wallet profiles and manage watchlists in incipio.</li>
-        <li><Link href="/kits/protocol">Go contract bindings</Link> — Check the incipio chain identifier and inspect deployment roles.</li>
       </ul>
     </DocsLayout>
   )

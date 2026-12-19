@@ -8,26 +8,28 @@ Apply budgets and receipt checks to agent spending.
 
 ## Install
 
-Publication is planned for the next release of `@sidiora/layerx-agent-middleware`.
+Use the following commands after the next release.
 
 ```
 npm init -y
-npm install @sidiora/layerx-agent-middleware
+npm install @sidiora/layerx-agent-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
 ```
 
 ## Quickstart
 
-With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
+Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { platform_mw_agent } from '@sidiora/layerx-agent-middleware'
-console.log(platform_mw_agent())
+import { PxClient } from "@sidiora/layerx-sdk";
+import { platform_mw_agent } from "@sidiora/layerx-agent-middleware";
+
+const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
+const chainId = await client.getChainId();
+if (chainId !== 125n) throw new Error("Unexpected chain");
+console.log("Paxeer X", String(chainId));
+console.log(platform_mw_agent());
 ```
 
-## Main calls
+## Source
 
-`platform_mw_agent()` identifies the installed adapter. Use `AgentMiddleware` to connect your application transport.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `services/platform/middleware/agent`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `services/platform/middleware/agent` for the package, examples and changelog.

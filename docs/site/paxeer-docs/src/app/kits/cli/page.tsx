@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
       <h2>Install</h2>
-      <p>Publication is planned for the next release of <code>layerx-platform-cli</code>.</p>
+      <p>This platform package has a separate release schedule. Check <code>tools/platform/cli</code> for availability before installing.</p>
       <pre><code>{"cargo install layerx-platform-cli"}</code></pre>
       <h2>Quickstart</h2>
       <p>Use a current stable Rust toolchain. Check the available options before creating any local state.</p>

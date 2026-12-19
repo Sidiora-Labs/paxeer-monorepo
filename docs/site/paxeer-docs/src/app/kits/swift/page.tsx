@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
       <h2>Install</h2>
-      <p>Publication is planned for the next release of <code>LayerXSDK</code>. Use Git and Swift 5.9 or newer on macOS for this source install.</p>
+      <p>This platform package has a separate release schedule. Check <code>sdk/platform/swift</code> for availability before installing.</p>
       <pre><code>{"git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git\ncd paxeer-monorepo\nswift build --package-path sdk/platform/swift"}</code></pre>
       <h2>Quickstart</h2>
       <p>Stay in the repository root to exercise the library through its tests. In a Swift package, use a local path dependency pointing to the source directory.</p>

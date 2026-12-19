@@ -8,26 +8,28 @@ Review EVM requests and access a signed-in wallet through Paxport.
 
 ## Install
 
-Publication is planned for the next release of `@paxeer/wallet`.
+Use the following commands after the next release.
 
 ```
 npm init -y
-npm install @paxeer/wallet
+npm install @paxeer/wallet@0.2.0
 ```
 
 ## Quickstart
 
-With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
+Save as check.mjs and run node check.mjs with Node.js 24 or later.
 
 ```
-import { PaxeerWallet } from '@paxeer/wallet'
-console.log(typeof PaxeerWallet.prototype.reviewEvmTransaction)
+import { JsonRpcClient } from '@paxeer/wallet';
+
+const rpc = new JsonRpcClient({
+  url: 'https://api1.mainnet-beta.paxeer.network', timeoutMs: 10000,
+});
+const chain = await rpc.call('eth_chainId');
+if (chain !== '0x7d') throw new Error('Expected Paxeer');
+console.log('Chain', Number(chain));
 ```
 
-## Main calls
+## Source
 
-Expect `function`. On a configured instance, call `getSession()` before `getWallet()`. Show the result of `reviewEvmTransaction()` to the user before requesting approval.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/wallet`. See `sdk/wallet/CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `sdk/wallet` for the package, examples and changelog.

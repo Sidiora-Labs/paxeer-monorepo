@@ -8,26 +8,28 @@ Evaluate payment offers and check receipt evidence.
 
 ## Install
 
-Publication is planned for the next release of `@sidiora/layerx-buyer-middleware`.
+Use the following commands after the next release.
 
 ```
 npm init -y
-npm install @sidiora/layerx-buyer-middleware
+npm install @sidiora/layerx-buyer-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
 ```
 
 ## Quickstart
 
-With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
+Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { platform_mw_buyer } from '@sidiora/layerx-buyer-middleware'
-console.log(platform_mw_buyer())
+import { PxClient } from "@sidiora/layerx-sdk";
+import { evidenceRung } from "@sidiora/layerx-buyer-middleware";
+
+const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
+const chainId = await client.getChainId();
+if (chainId !== 125n) throw new Error("Unexpected chain");
+console.log("Paxeer X", String(chainId));
+console.log(evidenceRung("receipt-verified"));
 ```
 
-## Main calls
+## Source
 
-`platform_mw_buyer()` identifies the installed adapter. Use `BuyerMiddleware` to connect your application transport.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `services/platform/middleware/buyer`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `services/platform/middleware/buyer` for the package, examples and changelog.

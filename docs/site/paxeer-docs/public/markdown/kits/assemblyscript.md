@@ -8,28 +8,32 @@ Compile a deterministic amount check to WebAssembly.
 
 ## Install
 
-Publication is planned for the next release of `@sidiora/layerx-program-sdk`.
+Use the following commands after the next release.
 
 ```
 npm init -y
-npm install assemblyscript@0.27.31 @sidiora/layerx-program-sdk
+npm install --save-dev assemblyscript@0.27.31 @sidiora/layerx-program-sdk@0.1.0
 ```
 
 ## Quickstart
 
-Save this as `check.ts` and run `npx asc check.ts -o check.wasm` with Node.js 22. The exported function returns true.
+Save as guest.ts and compile with the supplied settings.
 
 ```
-import { Amount } from "./node_modules/@sidiora/layerx-program-sdk/assembly/index";
-export function empty(): bool {
-  return Amount.zero().isZero();
+import { acceptCallInput, reserveCallInput } from "@sidiora/layerx-program-sdk";
+
+export function layerx_main(input: i64): i64 { return input & 255; }
+export function layerx_reserve(length: i32): i32 { return reserveCallInput(length); }
+export function layerx_call(ptr: i32, length: i32): i32 {
+  return acceptCallInput(ptr, length);
 }
 ```
 
-## Main calls
+```
+npx asc guest.ts --config node_modules/@sidiora/layerx-program-sdk/asconfig.json --outFile guest.wasm
+npx layerx-determinism-lint --abi-version 1 guest.ts guest.wasm
+```
 
-Use `Amount.fromU64` for small amounts and `Amount.fromParts` for high and low words. `isZero()` tests the result.
+## Source
 
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `programs/sdk/assemblyscript`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `programs/sdk/assemblyscript` for the package, examples and changelog.

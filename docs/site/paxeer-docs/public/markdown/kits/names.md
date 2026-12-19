@@ -8,27 +8,29 @@ Normalize a name and derive its registry key without connecting a wallet.
 
 ## Install
 
-Publication is planned for the next release of `@paxeer/names`.
+Use the following commands after the next release.
 
 ```
 npm init -y
-npm install @paxeer/names
+npm install @paxeer/names@0.1.0
 ```
 
 ## Quickstart
 
-With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
+Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { normalize, namehash } from '@paxeer/names'
-const name = normalize('Alice.pax')
-console.log(name, namehash(name))
+import { namehash, contenthashSlot } from '@paxeer/names'
+const response = await fetch('https://api-mainnet-beta.paxeer.network', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_chainId', params: [], id: 1 }),
+  signal: AbortSignal.timeout(15000)
+})
+const { result } = await response.json()
+if (!response.ok || result !== '0x7d') throw new Error('Expected Paxeer chain 125')
+console.log(Number(result), contenthashSlot(namehash('example.pax')))
 ```
 
-## Main calls
+## Source
 
-`normalize` checks each label. `labelhash` hashes a single label. `namehash` combines labels into a registry key. Expect `alice.pax` and a 32-byte hex string.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/names`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `sdk/names` for the package, examples and changelog.

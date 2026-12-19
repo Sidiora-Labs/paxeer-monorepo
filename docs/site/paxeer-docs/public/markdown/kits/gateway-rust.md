@@ -8,30 +8,31 @@ Configure an asynchronous gateway client and retry policy.
 
 ## Install
 
-Publication is planned for the next release of `chainflow-data-gateway`.
+Use the following commands after the next release.
 
 ```
 cargo new demo
 cd demo
-cargo add chainflow-data-gateway
+cargo add chainflow-data-gateway@=0.1.0
+cargo add tokio --features macros,rt-multi-thread
 ```
 
 ## Quickstart
 
-With a current stable Rust toolchain, replace `src/main.rs` with this example and run `cargo run`.
+Save as src/main.rs and run cargo run.
 
 ```
 use chainflow_data_gateway::ChainflowDataGatewayClient;
-fn main() {
-    let _builder = ChainflowDataGatewayClient::builder().max_retries(0);
-    println!("{}", chainflow_data_gateway::VERSION);
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = ChainflowDataGatewayClient::builder().build()?;
+    let response = client.gateway().list_health().send().await?;
+    println!("{}", std::str::from_utf8(&response)?.trim());
+    Ok(())
 }
 ```
 
-## Main calls
+## Source
 
-Set `rest_api_key` on the server before `build()`. Use `gateway().list_health().send().await` to check availability.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/chainflow/rust`. See `sdk/chainflow/rust/CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `sdk/chainflow/rust` for the package, examples and changelog.

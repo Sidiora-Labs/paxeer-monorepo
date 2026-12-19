@@ -6,26 +6,10 @@ Check a guest project and its compiled artifact against the program ABI.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Command-line tools
 
-## Install
+## Source build
 
-Publication is planned for the next release of `layerx-program-lint`.
-
-```
-cargo install layerx-program-lint
-```
-
-## Quickstart
-
-Use stable Rust. Print the ABI before choosing the version for a project.
+Publication of `layerx-program-lint 0.1.0` is on hold until the programs runtime and registry dependencies are published. From the repository root, check the local package with
 
 ```
-layerx-program-lint --abi
+cargo test --manifest-path programs/sdk/rust/lint/Cargo.toml
 ```
-
-## Main calls
-
-Pass a project directory to check sources. Use `--abi-version` and `--artifact` to check a compiled guest.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `programs/sdk/rust/lint`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.

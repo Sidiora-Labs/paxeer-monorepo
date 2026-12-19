@@ -4,7 +4,7 @@
 
 Choose a client for your language, connect a wallet, build a program or integrate incipio.
 
-Start with [Connect to the network](https://docs.paxeer.app/connect) to check chain ID 125. Registry commands apply from the next release. Each page names its source and shows what you can check locally.
+Start with [Connect to the network](https://docs.paxeer.app/connect) to check chain ID 125. Use registry commands after the listed version ships. Check each page for source-only packages and release dependencies.
 
 ## Chain and contracts
 
@@ -90,34 +90,8 @@ Start with [Connect to the network](https://docs.paxeer.app/connect) to check ch
 
 - [Node operations CLI](https://docs.paxeer.app/kits/paxctl) — Inspect available node and workflow management commands.
 
-- [Cosmovisor](https://docs.paxeer.app/kits/cosmovisor) — Supervise a node binary across scheduled upgrades.
-
 - [Program linter](https://docs.paxeer.app/kits/lint) — Check a guest project and its compiled artifact against the program ABI.
 
 ## incipio
 
-- [Market SDK](https://docs.paxeer.app/kits/sdk) — Check raw amounts before formatting them for display.
-
-- [Agent kit](https://docs.paxeer.app/kits/agent-kit) — List the available incipio tools before granting an agent access.
-
-- [API contracts](https://docs.paxeer.app/kits/production-contracts) — Validate an API payload against the version one schema.
-
-- [Market SDK v2](https://docs.paxeer.app/kits/sdk-v2) — Type-check a version two request before passing it to a transport.
-
-- [API contracts v2](https://docs.paxeer.app/kits/production-contracts-v2) — Type-check a version two body before passing it to a transport.
-
 - [Contract client v3](https://docs.paxeer.app/kits/sidiora-launchpad-v3) — Inspect the factory ABI and connect to a verified deployment.
-
-- [Candles](https://docs.paxeer.app/kits/candles-sdk) — Choose a supported chart resolution before requesting history.
-
-- [Rankings](https://docs.paxeer.app/kits/ranking-algo-sdk) — Discover supported ranking categories for market lists.
-
-- [Trade indexer](https://docs.paxeer.app/kits/indexer-sdk) — Read recent trades for a pool through the indexer.
-
-- [Token metadata](https://docs.paxeer.app/kits/metadata-sdk) — Check response size limits before uploading token metadata.
-
-- [Pool statistics](https://docs.paxeer.app/kits/stats-sdk) — Read one or several pool summaries through the statistics service.
-
-- [Public profiles](https://docs.paxeer.app/kits/users-sdk) — Look up public wallet profiles and manage watchlists in incipio.
-
-- [Go contract bindings](https://docs.paxeer.app/kits/protocol) — Check the incipio chain identifier and inspect deployment roles.

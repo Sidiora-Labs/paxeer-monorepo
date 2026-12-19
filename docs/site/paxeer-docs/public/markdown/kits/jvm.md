@@ -8,7 +8,7 @@ Connect Java and Kotlin services to the Human and agent APIs.
 
 ## Install
 
-Publication is planned for the next release of `com.sidiora.layerx:layerx-sdk:0.1.0`.
+Use this coordinate after the next release of `com.sidiora.layerx:layerx-sdk:0.1.0`.
 
 ```
 mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-sdk:0.1.0

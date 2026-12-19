@@ -8,26 +8,41 @@ Protect Express resources with payment and webhook middleware.
 
 ## Install
 
-Publication is planned for the next release of `@sidiora/layerx-express`.
+Use the following commands after the next release.
 
 ```
 npm init -y
-npm install @sidiora/layerx-express
+npm install @sidiora/layerx-express@0.1.0
 ```
 
 ## Quickstart
 
-With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
+Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { WEBHOOK_ID_HEADER } from '@sidiora/layerx-express'
-console.log(WEBHOOK_ID_HEADER)
+import express from "express";
+import { once } from "node:events";
+import { assertNoPublishedSecrets, offerPurposeHash } from "@sidiora/layerx-express";
+
+assertNoPublishedSecrets(process.env);
+const rpc = "https://api-mainnet-beta.paxeer.network";
+const response = await fetch(rpc, {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
+  signal: AbortSignal.timeout(10000),
+});
+if (!response.ok || (await response.json()).result !== "0x7d") throw Error("Check Paxeer RPC");
+const app = express();
+app.get("/network", (_, res) => res.json({ network: "eip155:125", purpose: offerPurposeHash(rpc) }));
+const server = app.listen(0, "127.0.0.1");
+await once(server, "listening");
+try {
+  console.log(await (await fetch(`http://127.0.0.1:${server.address().port}/network`)).json());
+} finally {
+  server.close();
+}
 ```
 
-## Main calls
+## Source
 
-Use `createLayerXMount` to prepare handlers and `mountLayerX` to register them with the router.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/integrations/express`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `sdk/integrations/express` for the package, examples and changelog.

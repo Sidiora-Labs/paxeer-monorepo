@@ -13,15 +13,13 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Command-line tools</p>
       <h2>Install</h2>
-      <p>Publication is planned for the next release of <code>@paxeer/names-cli</code>.</p>
-      <pre><code>{"npm install --global @paxeer/names-cli"}</code></pre>
+      <p>Use the following commands after the next release.</p>
+      <pre><code>{"npm init -y\nnpm install @paxeer/names-cli@0.1.0"}</code></pre>
       <h2>Quickstart</h2>
-      <p>Use Node.js 24 or later. Set NAME to an existing registered name, BUCKET_URL to its public content origin and RESOLVER to its deployed resolver address. Set PAXEER_RPC_URL from <Link href="/connect">Connect to the network</Link>.</p>
-      <pre><code>{"paxnames verify --name \"$NAME\" --bucket-url \"$BUCKET_URL\" --rpc \"$PAXEER_RPC_URL\" --resolver \"$RESOLVER\""}</code></pre>
-      <h2>Main calls</h2>
-      <p><code>verify</code> checks the existing site. <code>publish</code> requires signing authority and write access.</p>
-      <h2>Source and changes</h2>
-      <p>In the <a href="https://github.com/Sidiora-Labs/paxeer-monorepo">public repository</a>, open <code>tools/names</code>. See <code>CHANGELOG.md</code> for the changelog and the directory history for individual changes.</p>
+      <p>Check the network and compute a name locally.</p>
+      <pre><code>{"npx paxnames inspect --name example.pax --rpc https://api-mainnet-beta.paxeer.network"}</code></pre>
+      <h2>Source</h2>
+      <p>See <code>tools/names</code> for the package, examples and changelog.</p>
     </DocsLayout>
   )
 }

@@ -8,28 +8,29 @@ Inspect Solidity interfaces and compile chain contracts locally.
 
 ## Install
 
-Publication is planned for the next release of `pax-chain`. The manifest points to a missing index.js, so use the source project for development.
+Use the following commands after the next release.
 
 ```
-npm install pax-chain
+npm init -y
+npm install pax-chain@0.1.0
 ```
 
 ## Quickstart
 
-In a separate empty directory with Git and Node.js, inspect the locked toolchain.
+Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
-cd paxeer-monorepo
-cd contracts
-npm ci
-npx hardhat --version
+import { chainId, precompiles } from 'pax-chain'
+const response = await fetch('https://api-mainnet-beta.paxeer.network', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_chainId', params: [], id: 1 }),
+  signal: AbortSignal.timeout(15000)
+})
+const { result } = await response.json()
+if (!response.ok || result !== '0x7d') throw new Error('Expected Paxeer chain 125')
+console.log(chainId, precompiles.bank.address, precompiles.bank.abi.length)
 ```
 
-## Main calls
+## Source
 
-Use `hardhat compile` to produce artifacts and `hardhat test` for local tests. See [the Hardhat guide](https://docs.paxeer.app/hardhat).
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `contracts`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `contracts` for the package, examples and changelog.

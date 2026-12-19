@@ -8,26 +8,29 @@ Share contacts and approval models between wallet clients.
 
 ## Install
 
-Publication is planned for the next release of `@paxeer/wallet-core`. Import a named subpath because the root module exports no values.
+Use the following commands after the next release.
 
 ```
 npm init -y
-npm install @paxeer/wallet-core
+npm install @paxeer/wallet-core@0.1.0
 ```
 
 ## Quickstart
 
-With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
+Save as check.mjs and run node check.mjs with Node.js 24 or later.
 
 ```
-import { createContacts } from '@paxeer/wallet-core/contacts'
-console.log(typeof createContacts)
+import { validateTokenAmount } from '@paxeer/wallet-core/payment';
+
+const response = await fetch('https://api1.mainnet-beta.paxeer.network', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),
+  signal: AbortSignal.timeout(10000),
+});
+if (!response.ok || (await response.json()).result !== '0x7d') throw new Error('Expected Paxeer');
+console.log('Chain 125, atomic units:', validateTokenAmount('1.25', 18).toString());
 ```
 
-## Main calls
+## Source
 
-Pass a contacts store to `createContacts`. Use `hasContactChanges` to compare edited values before saving.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/wallet-core`. See `sdk/wallet-core/CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `sdk/wallet-core` for the package, examples and changelog.

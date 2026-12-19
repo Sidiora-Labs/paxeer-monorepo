@@ -8,7 +8,7 @@ Connect a mobile app to the Human API with brokered sessions.
 
 ## Install
 
-Publication is planned for the next release of `com.sidiora.layerx:layerx-android:0.1.0`.
+Use this coordinate after the next release of `com.sidiora.layerx:layerx-android:0.1.0`.
 
 ```
 mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-android:0.1.0
@@ -21,7 +21,7 @@ Use Git, Maven and JDK 21 to run the source examples in the test suite. The inst
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
 cd paxeer-monorepo
-mvn -f sdk/integrations/android/pom.xml test
+mvn -f sdk/integrations/android/examples/quickstart/pom.xml compile exec:java
 ```
 
 ## Main calls

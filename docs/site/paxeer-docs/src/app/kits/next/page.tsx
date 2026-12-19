@@ -13,15 +13,13 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Server and agent integrations</p>
       <h2>Install</h2>
-      <p>Publication is planned for the next release of <code>@sidiora/layerx-next</code>.</p>
-      <pre><code>{"npm init -y\nnpm install @sidiora/layerx-next"}</code></pre>
+      <p>Use the following commands after the next release.</p>
+      <pre><code>{"npm init -y\nnpm install @sidiora/layerx-next@0.1.0"}</code></pre>
       <h2>Quickstart</h2>
-      <p>With Node.js 22, save this in the installation directory as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
-      <pre><code>{"import { WEBHOOK_TIMESTAMP_HEADER } from '@sidiora/layerx-next'\nconsole.log(WEBHOOK_TIMESTAMP_HEADER)"}</code></pre>
-      <h2>Main calls</h2>
-      <p>Export handlers from <code>createLayerXResourceRoute</code> and <code>createLayerXWebhookRoute</code>. Keep credentials on the server.</p>
-      <h2>Source and changes</h2>
-      <p>In the <a href="https://github.com/Sidiora-Labs/paxeer-monorepo">public repository</a>, open <code>sdk/integrations/next</code>. See <code>CHANGELOG.md</code> for the changelog and the directory history for individual changes.</p>
+      <p>Save as check.mjs and run node check.mjs with Node.js 22 or later.</p>
+      <pre><code>{"import { assertNoPublishedSecrets } from \"@sidiora/layerx-next\";\nimport { scanBundleArtifacts } from \"@sidiora/layerx-next/scan\";\n\nassertNoPublishedSecrets(process.env);\nconst rpc = \"https://api-mainnet-beta.paxeer.network\";\nconst response = await fetch(rpc, {\n  method: \"POST\", headers: { \"content-type\": \"application/json\" },\n  body: JSON.stringify({ jsonrpc: \"2.0\", id: 1, method: \"eth_chainId\", params: [] }),\n  signal: AbortSignal.timeout(10000),\n});\nif (!response.ok || (await response.json()).result !== \"0x7d\") throw Error(\"Check Paxeer RPC\");\nexport function GET() {\n  return Response.json({ network: \"eip155:125\" });\n}\nconst bytes = new Uint8Array(await GET().arrayBuffer());\nconst artifacts = [{ path: \"network.json\", bytes }];\nconst findings = scanBundleArtifacts({ artifacts, secretNames: [\"LAYERX_TOKEN\"], secretValues: [] });\nconsole.log(new TextDecoder().decode(bytes), findings);"}</code></pre>
+      <h2>Source</h2>
+      <p>See <code>sdk/integrations/next</code> for the package, examples and changelog.</p>
     </DocsLayout>
   )
 }

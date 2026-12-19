@@ -8,7 +8,7 @@ Validate an idempotency key before sending a payment request.
 
 ## Install
 
-Publication is planned for the next release of `github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go`.
+This platform package has a separate release schedule. Check `sdk/platform/go` for availability before installing.
 
 ```
 go mod init demo

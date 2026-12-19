@@ -8,27 +8,41 @@ Protect Python routes and validate webhook configuration.
 
 ## Install
 
-Publication is planned for the next release of `layerx-fastapi`.
+Use the following commands after the next release.
 
 ```
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install layerx-fastapi
+python -m pip install layerx-fastapi==0.1.0 httpx
 ```
 
 ## Quickstart
 
-Use Python 3.11 or later on a Unix shell. Save the example as `check.py` and run `python check.py`.
+Save as check.py and run python check.py.
 
 ```
-from layerx_fastapi import DECLARED_KEYS
-print(DECLARED_KEYS)
+import json
+from urllib.request import Request, urlopen
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from layerx_fastapi import canonical_json
+
+app = FastAPI()
+
+@app.get("/network")
+def network():
+    body = canonical_json({"jsonrpc": "2.0", "id": 1, "method": "eth_chainId", "params": []})
+    request = Request("https://api-mainnet-beta.paxeer.network", body.encode(),
+                      {"Content-Type": "application/json"})
+    with urlopen(request, timeout=10) as response:
+        if json.load(response).get("result") != "0x7d":
+            raise RuntimeError("Check Paxeer RPC")
+    return {"network": "eip155:125"}
+
+with TestClient(app) as client:
+    print(client.get("/network").raise_for_status().json())
 ```
 
-## Main calls
+## Source
 
-Use `read_declared_config` to parse environment settings and `assert_no_published_secrets` to reject exposed credentials.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/integrations/fastapi`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `sdk/integrations/fastapi` for the package, examples and changelog.

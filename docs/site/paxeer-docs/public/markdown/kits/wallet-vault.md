@@ -8,26 +8,21 @@ Apply local PIN checks and retry delays in a wallet client.
 
 ## Install
 
-Publication is planned for the next release of `@paxeer/wallet-vault`.
+Use the following commands after the next release.
 
 ```
 npm init -y
-npm install @paxeer/wallet-vault
+npm install @paxeer/wallet-vault@0.1.1
 ```
 
 ## Quickstart
 
-With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
+Check the public interface without creating an account.
 
 ```
-import { pinWaitSeconds } from '@paxeer/wallet-vault'
-console.log(pinWaitSeconds(0))
+node --input-type=module -e "import {deriveAccount} from '@paxeer/wallet-vault'; console.log(typeof deriveAccount)"
 ```
 
-## Main calls
+## Source
 
-`isValidPin` checks the input format. `pinWaitSeconds` computes a delay from the failure count. Use `attemptPin` with persistent storage to enforce retries.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/wallet-vault`. See `sdk/wallet-vault/CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `sdk/wallet-vault` for the package, examples and changelog.

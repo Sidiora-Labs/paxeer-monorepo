@@ -13,15 +13,13 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Chain and contracts</p>
       <h2>Install</h2>
-      <p>Publication is planned for the next release of <code>pax-chain</code>. The manifest points to a missing index.js, so use the source project for development.</p>
-      <pre><code>{"npm install pax-chain"}</code></pre>
+      <p>Use the following commands after the next release.</p>
+      <pre><code>{"npm init -y\nnpm install pax-chain@0.1.0"}</code></pre>
       <h2>Quickstart</h2>
-      <p>In a separate empty directory with Git and Node.js, inspect the locked toolchain.</p>
-      <pre><code>{"git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git\ncd paxeer-monorepo\ncd contracts\nnpm ci\nnpx hardhat --version"}</code></pre>
-      <h2>Main calls</h2>
-      <p>Use <code>hardhat compile</code> to produce artifacts and <code>hardhat test</code> for local tests. See <Link href="/hardhat">the Hardhat guide</Link>.</p>
-      <h2>Source and changes</h2>
-      <p>In the <a href="https://github.com/Sidiora-Labs/paxeer-monorepo">public repository</a>, open <code>contracts</code>. See <code>CHANGELOG.md</code> for the changelog and the directory history for individual changes.</p>
+      <p>Save as check.mjs and run node check.mjs with Node.js 22 or later.</p>
+      <pre><code>{"import { chainId, precompiles } from 'pax-chain'\nconst response = await fetch('https://api-mainnet-beta.paxeer.network', {\n  method: 'POST', headers: { 'Content-Type': 'application/json' },\n  body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_chainId', params: [], id: 1 }),\n  signal: AbortSignal.timeout(15000)\n})\nconst { result } = await response.json()\nif (!response.ok || result !== '0x7d') throw new Error('Expected Paxeer chain 125')\nconsole.log(chainId, precompiles.bank.address, precompiles.bank.abi.length)"}</code></pre>
+      <h2>Source</h2>
+      <p>See <code>contracts</code> for the package, examples and changelog.</p>
     </DocsLayout>
   )
 }

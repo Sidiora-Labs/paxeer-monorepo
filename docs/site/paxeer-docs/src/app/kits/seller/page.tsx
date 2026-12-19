@@ -13,15 +13,13 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Server and agent integrations</p>
       <h2>Install</h2>
-      <p>Publication is planned for the next release of <code>@sidiora/layerx-seller-middleware</code>.</p>
-      <pre><code>{"npm init -y\nnpm install @sidiora/layerx-seller-middleware"}</code></pre>
+      <p>Use the following commands after the next release.</p>
+      <pre><code>{"npm init -y\nnpm install @sidiora/layerx-seller-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0"}</code></pre>
       <h2>Quickstart</h2>
-      <p>With Node.js 22, save this in the installation directory as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
-      <pre><code>{"import { platform_mw_seller } from '@sidiora/layerx-seller-middleware'\nconsole.log(platform_mw_seller())"}</code></pre>
-      <h2>Main calls</h2>
-      <p><code>platform_mw_seller()</code> identifies the installed adapter. Use <code>SellerMiddleware</code> to connect your application transport.</p>
-      <h2>Source and changes</h2>
-      <p>In the <a href="https://github.com/Sidiora-Labs/paxeer-monorepo">public repository</a>, open <code>services/platform/middleware/seller</code>. See <code>CHANGELOG.md</code> for the changelog and the directory history for individual changes.</p>
+      <p>Save as check.mjs and run node check.mjs with Node.js 22 or later.</p>
+      <pre><code>{"import { PxClient } from \"@sidiora/layerx-sdk\";\nimport { paymentCommitment } from \"@sidiora/layerx-seller-middleware\";\n\nconst client = new PxClient({ endpoint: \"https://api-mainnet-beta.paxeer.network\" });\nconst chainId = await client.getChainId();\nif (chainId !== 125n) throw new Error(\"Unexpected chain\");\nconsole.log(\"Paxeer X\", String(chainId));\nconsole.log(paymentCommitment({ layerx: { commitment: \"committed\" } }));"}</code></pre>
+      <h2>Source</h2>
+      <p>See <code>services/platform/middleware/seller</code> for the package, examples and changelog.</p>
     </DocsLayout>
   )
 }

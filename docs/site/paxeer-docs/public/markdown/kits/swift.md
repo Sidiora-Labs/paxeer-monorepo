@@ -8,7 +8,7 @@ Quote payments and verify execution receipts from Swift.
 
 ## Install
 
-Publication is planned for the next release of `LayerXSDK`. Use Git and Swift 5.9 or newer on macOS for this source install.
+This platform package has a separate release schedule. Check `sdk/platform/swift` for availability before installing.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git

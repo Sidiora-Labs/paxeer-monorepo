@@ -8,26 +8,38 @@ Expose payment and webhook routes from a server application.
 
 ## Install
 
-Publication is planned for the next release of `@sidiora/layerx-next`.
+Use the following commands after the next release.
 
 ```
 npm init -y
-npm install @sidiora/layerx-next
+npm install @sidiora/layerx-next@0.1.0
 ```
 
 ## Quickstart
 
-With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
+Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { WEBHOOK_TIMESTAMP_HEADER } from '@sidiora/layerx-next'
-console.log(WEBHOOK_TIMESTAMP_HEADER)
+import { assertNoPublishedSecrets } from "@sidiora/layerx-next";
+import { scanBundleArtifacts } from "@sidiora/layerx-next/scan";
+
+assertNoPublishedSecrets(process.env);
+const rpc = "https://api-mainnet-beta.paxeer.network";
+const response = await fetch(rpc, {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
+  signal: AbortSignal.timeout(10000),
+});
+if (!response.ok || (await response.json()).result !== "0x7d") throw Error("Check Paxeer RPC");
+export function GET() {
+  return Response.json({ network: "eip155:125" });
+}
+const bytes = new Uint8Array(await GET().arrayBuffer());
+const artifacts = [{ path: "network.json", bytes }];
+const findings = scanBundleArtifacts({ artifacts, secretNames: ["LAYERX_TOKEN"], secretValues: [] });
+console.log(new TextDecoder().decode(bytes), findings);
 ```
 
-## Main calls
+## Source
 
-Export handlers from `createLayerXResourceRoute` and `createLayerXWebhookRoute`. Keep credentials on the server.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/integrations/next`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `sdk/integrations/next` for the package, examples and changelog.

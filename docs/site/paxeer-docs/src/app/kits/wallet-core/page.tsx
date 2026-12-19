@@ -13,15 +13,13 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Paxport</p>
       <h2>Install</h2>
-      <p>Publication is planned for the next release of <code>@paxeer/wallet-core</code>. Import a named subpath because the root module exports no values.</p>
-      <pre><code>{"npm init -y\nnpm install @paxeer/wallet-core"}</code></pre>
+      <p>Use the following commands after the next release.</p>
+      <pre><code>{"npm init -y\nnpm install @paxeer/wallet-core@0.1.0"}</code></pre>
       <h2>Quickstart</h2>
-      <p>With Node.js 22, save this in the installation directory as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
-      <pre><code>{"import { createContacts } from '@paxeer/wallet-core/contacts'\nconsole.log(typeof createContacts)"}</code></pre>
-      <h2>Main calls</h2>
-      <p>Pass a contacts store to <code>createContacts</code>. Use <code>hasContactChanges</code> to compare edited values before saving.</p>
-      <h2>Source and changes</h2>
-      <p>In the <a href="https://github.com/Sidiora-Labs/paxeer-monorepo">public repository</a>, open <code>sdk/wallet-core</code>. See <code>sdk/wallet-core/CHANGELOG.md</code> for the changelog and the directory history for individual changes.</p>
+      <p>Save as check.mjs and run node check.mjs with Node.js 24 or later.</p>
+      <pre><code>{"import { validateTokenAmount } from '@paxeer/wallet-core/payment';\n\nconst response = await fetch('https://api1.mainnet-beta.paxeer.network', {\n  method: 'POST', headers: { 'Content-Type': 'application/json' },\n  body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),\n  signal: AbortSignal.timeout(10000),\n});\nif (!response.ok || (await response.json()).result !== '0x7d') throw new Error('Expected Paxeer');\nconsole.log('Chain 125, atomic units:', validateTokenAmount('1.25', 18).toString());"}</code></pre>
+      <h2>Source</h2>
+      <p>See <code>sdk/wallet-core</code> for the package, examples and changelog.</p>
     </DocsLayout>
   )
 }

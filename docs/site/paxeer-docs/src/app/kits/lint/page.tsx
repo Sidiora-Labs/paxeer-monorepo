@@ -12,16 +12,9 @@ export default function Page() {
         <p className="page-description">Check a guest project and its compiled artifact against the program ABI.</p>
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Command-line tools</p>
-      <h2>Install</h2>
-      <p>Publication is planned for the next release of <code>layerx-program-lint</code>.</p>
-      <pre><code>{"cargo install layerx-program-lint"}</code></pre>
-      <h2>Quickstart</h2>
-      <p>Use stable Rust. Print the ABI before choosing the version for a project.</p>
-      <pre><code>{"layerx-program-lint --abi"}</code></pre>
-      <h2>Main calls</h2>
-      <p>Pass a project directory to check sources. Use <code>--abi-version</code> and <code>--artifact</code> to check a compiled guest.</p>
-      <h2>Source and changes</h2>
-      <p>In the <a href="https://github.com/Sidiora-Labs/paxeer-monorepo">public repository</a>, open <code>programs/sdk/rust/lint</code>. See <code>CHANGELOG.md</code> for the changelog and the directory history for individual changes.</p>
+      <h2>Source build</h2>
+      <p>Publication of <code>layerx-program-lint 0.1.0</code> is on hold until the programs runtime and registry dependencies are published. From the repository root, check the local package with</p>
+      <pre><code>{"cargo test --manifest-path programs/sdk/rust/lint/Cargo.toml"}</code></pre>
     </DocsLayout>
   )
 }

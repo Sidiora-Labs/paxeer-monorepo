@@ -8,28 +8,25 @@ Prepare a synchronous or asynchronous market data client.
 
 ## Install
 
-Publication is planned for the next release of `chainflow-data-gateway`.
+Use the following commands after the next release.
 
 ```
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install chainflow-data-gateway
+python -m pip install chainflow-data-gateway==0.1.0
 ```
 
 ## Quickstart
 
-Use Python 3.11 or later on a Unix shell. Save the example as `check.py` and run `python check.py`.
+Save as check.py and run python check.py.
 
 ```
 from chainflow_data_gateway import ChainflowDataGateway
+
 with ChainflowDataGateway() as client:
-    print(callable(client.gateway.list_health))
+    print(client.gateway.list_health().strip())
 ```
 
-## Main calls
+## Source
 
-Expect True. For a real request set the REST credential on the server before calling `gateway.list_health()`. Use `AsyncChainflowDataGateway` in an event loop.
-
-## Source and changes
-
-In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/chainflow/python`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+See `sdk/chainflow/python` for the package, examples and changelog.

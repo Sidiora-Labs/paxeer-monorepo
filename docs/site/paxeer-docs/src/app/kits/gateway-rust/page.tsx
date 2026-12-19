@@ -13,15 +13,13 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Chainflow data gateway</p>
       <h2>Install</h2>
-      <p>Publication is planned for the next release of <code>chainflow-data-gateway</code>.</p>
-      <pre><code>{"cargo new demo\ncd demo\ncargo add chainflow-data-gateway"}</code></pre>
+      <p>Use the following commands after the next release.</p>
+      <pre><code>{"cargo new demo\ncd demo\ncargo add chainflow-data-gateway@=0.1.0\ncargo add tokio --features macros,rt-multi-thread"}</code></pre>
       <h2>Quickstart</h2>
-      <p>With a current stable Rust toolchain, replace <code>src/main.rs</code> with this example and run <code>cargo run</code>.</p>
-      <pre><code>{"use chainflow_data_gateway::ChainflowDataGatewayClient;\nfn main() {\n    let _builder = ChainflowDataGatewayClient::builder().max_retries(0);\n    println!(\"{}\", chainflow_data_gateway::VERSION);\n}"}</code></pre>
-      <h2>Main calls</h2>
-      <p>Set <code>rest_api_key</code> on the server before <code>build()</code>. Use <code>gateway().list_health().send().await</code> to check availability.</p>
-      <h2>Source and changes</h2>
-      <p>In the <a href="https://github.com/Sidiora-Labs/paxeer-monorepo">public repository</a>, open <code>sdk/chainflow/rust</code>. See <code>sdk/chainflow/rust/CHANGELOG.md</code> for the changelog and the directory history for individual changes.</p>
+      <p>Save as src/main.rs and run cargo run.</p>
+      <pre><code>{"use chainflow_data_gateway::ChainflowDataGatewayClient;\n\n#[tokio::main]\nasync fn main() -> Result<(), Box<dyn std::error::Error>> {\n    let client = ChainflowDataGatewayClient::builder().build()?;\n    let response = client.gateway().list_health().send().await?;\n    println!(\"{}\", std::str::from_utf8(&response)?.trim());\n    Ok(())\n}"}</code></pre>
+      <h2>Source</h2>
+      <p>See <code>sdk/chainflow/rust</code> for the package, examples and changelog.</p>
     </DocsLayout>
   )
 }

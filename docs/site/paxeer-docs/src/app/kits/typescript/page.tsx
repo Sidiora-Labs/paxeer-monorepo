@@ -13,15 +13,13 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
       <h2>Install</h2>
-      <p>Publication is planned for the next release of <code>@sidiora/layerx-sdk</code>.</p>
-      <pre><code>{"npm init -y\nnpm install @sidiora/layerx-sdk"}</code></pre>
+      <p>Use the following commands after the next release.</p>
+      <pre><code>{"npm init -y\nnpm install @sidiora/layerx-sdk@0.1.0"}</code></pre>
       <h2>Quickstart</h2>
-      <p>With Node.js 22, save this in the installation directory as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
-      <pre><code>{"import { idempotencyKey } from '@sidiora/layerx-sdk'\nconsole.log(idempotencyKey('checkout-125'))"}</code></pre>
-      <h2>Main calls</h2>
-      <p>Use a unique key per operation and reuse it on retries. <code>ProductionClient.human</code> sends requests through a configured transport. <code>JsonRpcClient</code> handles node methods.</p>
-      <h2>Source and changes</h2>
-      <p>In the <a href="https://github.com/Sidiora-Labs/paxeer-monorepo">public repository</a>, open <code>services/agent/sdk/typescript</code>. See <code>CHANGELOG.md</code> for the changelog and the directory history for individual changes.</p>
+      <p>Save as check.mjs and run node check.mjs with Node.js 22 or later.</p>
+      <pre><code>{"import { PxClient } from \"@sidiora/layerx-sdk\";\n\nconst client = new PxClient({ endpoint: \"https://api-mainnet-beta.paxeer.network\" });\nconst chainId = await client.getChainId();\nif (chainId !== 125n) throw new Error(\"Unexpected chain\");\nconsole.log(\"Paxeer X\", String(chainId));"}</code></pre>
+      <h2>Source</h2>
+      <p>See <code>services/agent/sdk/typescript</code> for the package, examples and changelog.</p>
     </DocsLayout>
   )
 }
