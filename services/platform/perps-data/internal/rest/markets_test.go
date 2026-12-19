@@ -425,3 +425,32 @@ func ProofRESTObserveMarkets(t *testing.T, client *http.Client, base string, mar
 		t.Fatal(body)
 	}
 }
+
+func TestMarketInterestFollowsMark(t *testing.T) {
+	db := openDB(t)
+	now := time.Now()
+	markPrice(t, db, 0, 1, now, "100", "99")
+	insert(t, db, row{table: "open_interest", kind: "oi", block: 2, at: now, emitter: perpsAddr, account: perpsAddr,
+		args: []string{"market_id", "long_oi", "short_oi", "delta_usd", "is_increase"}, values: []any{0, e18(t, "200"), e18(t, "200"), e18(t, "200"), true}})
+	rollingStats(t, db, 0, "0", "0", "0", 0, "200", "200", "0")
+	markPrice(t, db, 0, 3, now, "120", "110")
+	m, err := NewMarkets(db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	m.Register(mux)
+	v, err := NewVenue(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Register(mux)
+	rec := field[map[string]json.RawMessage](t, serveOK(t, mux, "/api/markets/BTC"), "market")
+	wantNumber(t, rec, "open_interest", 480)
+	wantNumber(t, rec, "perp_oi_usd", 480)
+	wantNumber(t, field[map[string]json.RawMessage](t, serveOK(t, mux, "/api/totals"), "totals"), "total_oi", 480)
+	wantNumber(t, field[map[string]json.RawMessage](t, serveOK(t, mux, "/api/ticker/BTC"), "data"), "open_interest", 480)
+	sides := field[[]map[string]json.RawMessage](t, serveOK(t, mux, "/api/open-interest"), "data")
+	wantNumber(t, sides[0], "long_oi", 240)
+	wantNumber(t, sides[0], "short_oi", 240)
+}

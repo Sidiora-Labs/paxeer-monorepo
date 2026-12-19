@@ -133,8 +133,8 @@ type venueOI struct {
 
 const venueOpenInterestSQL = `SELECT m.symbol, (oi.long_oi / $1::numeric)::text, (oi.short_oi / $1::numeric)::text
 FROM perps.markets m
-LEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = m.market_id
-    ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true
+LEFT JOIN LATERAL (` + records.LatestMarketMarkSQL + `) mp ON true
+LEFT JOIN LATERAL (` + records.CurrentInterestSQL + `) oi ON true
 ORDER BY m.market_id`
 
 func (v *Venue) openInterest(w http.ResponseWriter, r *http.Request) {
@@ -232,8 +232,7 @@ LEFT JOIN LATERAL (` + records.LatestMarketMarkSQL + `) mp ON true
 LEFT JOIN LATERAL (` + records.LatestMarketIndexSQL + `) ip ON true
 LEFT JOIN LATERAL (SELECT funding_rate, ` + lastFundingRateHourlySQL + ` AS hourly FROM perps.funding_settlements WHERE market_id = m.market_id
     ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true
-LEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = m.market_id
-    ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true
+LEFT JOIN LATERAL (` + records.CurrentInterestSQL + `) oi ON true
 LEFT JOIN perps.market_stats_rolling s ON s.market_id = m.market_id
 LEFT JOIN LATERAL (SELECT sum(size_usd / price) AS contracts FROM perps.fills
     WHERE market_id = m.market_id AND price > 0 AND block_time > CURRENT_TIMESTAMP - interval '24 hours') amount ON true

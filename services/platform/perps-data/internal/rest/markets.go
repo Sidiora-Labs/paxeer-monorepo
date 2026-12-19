@@ -123,7 +123,7 @@ func (m *Markets) serveHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 // marketRecordsSQL builds the records of perps.markets ($3 null) or of the
-// market whose symbol is $3: windows, open interest and the 24 hour change of
+// market whose symbol is $3: windows and the 24 hour change of
 // the last fill price against the first fill of the window from
 // perps.market_stats_rolling, the latest mark and the latest successful index
 // from either price producer (the same selection as records.Symbol), the settled
@@ -138,7 +138,7 @@ const marketRecordsSQL = `SELECT m.market_id::text, m.symbol, m.name,
 	(s.last_price - s.open_24h) / NULLIF(s.open_24h, 0),
 	COALESCE(s.volume_24h, 0) / $1::numeric, COALESCE(s.volume_7d, 0) / $1::numeric, COALESCE(s.volume_30d, 0) / $1::numeric,
 	COALESCE(s.trades_count, 0),
-	COALESCE(s.open_interest_long, 0) / $1::numeric, COALESCE(s.open_interest_short, 0) / $1::numeric,
+	COALESCE(oi.long_oi, s.open_interest_long, 0) / $1::numeric, COALESCE(oi.short_oi, s.open_interest_short, 0) / $1::numeric,
 	mp.mark_price / $1::numeric, ip.index_price / $1::numeric,
 	round((mp.mark_price - ip.index_price) * 10000 / NULLIF(ip.index_price, 0), 3), ip.block_time,
 	fs.hourly, fs.eight,
@@ -147,6 +147,7 @@ const marketRecordsSQL = `SELECT m.market_id::text, m.symbol, m.name,
 FROM perps.markets m
 LEFT JOIN perps.market_stats_rolling s ON s.market_id = m.market_id
 LEFT JOIN LATERAL (` + records.LatestMarketMarkSQL + `) mp ON true
+LEFT JOIN LATERAL (` + records.CurrentInterestSQL + `) oi ON true
 LEFT JOIN LATERAL (` + records.LatestMarketIndexSQL + `) ip ON true
 LEFT JOIN LATERAL (SELECT ` + lastFundingRateHourlySQL + ` AS hourly, ` + funding8hSQL + ` AS eight
 	FROM perps.funding_settlements WHERE market_id = m.market_id
@@ -253,11 +254,13 @@ func (m *Markets) records(ctx context.Context, symbol *string) (result0 []Market
 
 const totalsSQL = `SELECT COALESCE(sum(trades_count), 0), COALESCE(sum(volume_24h), 0) / $1::numeric,
 	COALESCE(sum(volume_7d), 0) / $1::numeric, COALESCE(sum(volume_30d), 0) / $1::numeric,
-	COALESCE(sum(open_interest_long + open_interest_short), 0) / $1::numeric
-	FROM perps.market_stats_rolling`
+	COALESCE(sum(COALESCE(oi.long_oi + oi.short_oi, s.open_interest_long + s.open_interest_short)), 0) / $1::numeric
+	FROM perps.markets m
+	LEFT JOIN perps.market_stats_rolling s ON s.market_id = m.market_id
+	LEFT JOIN LATERAL (` + records.LatestMarketMarkSQL + `) mp ON true
+	LEFT JOIN LATERAL (` + records.CurrentInterestSQL + `) oi ON true`
 
-// Totals sums trades, the three volume windows and both open interest sides of
-// perps.market_stats_rolling.
+// Totals sums rolling trades and volumes and both sides at current marks.
 func (m *Markets) Totals(ctx context.Context) (Totals, error) {
 	var (
 		out Totals

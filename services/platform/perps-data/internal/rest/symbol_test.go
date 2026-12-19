@@ -373,8 +373,9 @@ func TestSymbolREST(t *testing.T) {
 		markPrice(t, db, 0, 103, now.Add(-30*time.Minute), "77182.4", "77173")
 		insert(t, db, row{table: "open_interest", kind: "oi", block: 101, at: now.Add(-2 * time.Hour), emitter: perpsAddr, account: perpsAddr,
 			args: []string{"market_id", "long_oi", "short_oi", "delta_usd", "is_increase"}, values: []any{0, e18(t, "1"), e18(t, "1"), e18(t, "1"), true}})
+		// At the block 101 mark of 77000 these sides hold 15 and 10 contracts.
 		insert(t, db, row{table: "open_interest", kind: "oi", block: 102, at: now.Add(-time.Hour), emitter: perpsAddr, account: perpsAddr,
-			args: []string{"market_id", "long_oi", "short_oi", "delta_usd", "is_increase"}, values: []any{0, e18(t, "600000"), e18(t, "400000"), e18(t, "500"), false}})
+			args: []string{"market_id", "long_oi", "short_oi", "delta_usd", "is_increase"}, values: []any{0, e18(t, "1155000"), e18(t, "770000"), e18(t, "500"), false}})
 		insert(t, db, row{table: "funding_rates", kind: "rate", block: 103, at: now.Add(-30 * time.Minute), emitter: perpsAddr, account: perpsAddr,
 			args: []string{"market_id", "new_rate_per_second", "funding_rate24h"}, values: []any{0, "3472222222", e18(t, "0.0003")}})
 		insert(t, db, row{table: "funding_settlements", kind: "settled", block: 103, logIndex: 1, at: now.Add(-30 * time.Minute), emitter: perpsAddr, account: perpsAddr,
@@ -419,7 +420,7 @@ func TestSymbolREST(t *testing.T) {
 		}
 		wantKeys(t, body, "symbol", "volume_24h", "open_interest", "last_funding_rate_hourly", "last_funding_rate")
 		wantNumber(t, body, "volume_24h", 3500)
-		wantNumber(t, body, "open_interest", 1000000)
+		wantNumber(t, body, "open_interest", 25*77182.4)
 		if got := field[string](t, body, "last_funding_rate_hourly"); got != "0.0000125" {
 			t.Fatalf("last_funding_rate_hourly %q, want 0.0000125", got)
 		}
@@ -441,7 +442,7 @@ func TestSymbolREST(t *testing.T) {
 		wantKeys(t, body, "symbol", "volume_24h", "open_interest", "last_funding_rate_hourly", "last_funding_rate",
 			"mark_price", "index_price", "basis_bps", "long_short_ratio", "liq_volume_24h")
 		wantNumber(t, body, "volume_24h", 3500)
-		wantNumber(t, body, "open_interest", 1000000)
+		wantNumber(t, body, "open_interest", 25*77182.4)
 		wantNumber(t, body, "mark_price", 77182.4)
 		wantNumber(t, body, "index_price", 77173)
 		wantNumber(t, body, "basis_bps", 1.218)

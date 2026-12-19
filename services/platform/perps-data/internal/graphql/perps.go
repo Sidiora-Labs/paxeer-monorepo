@@ -14,6 +14,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/bigint"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/records"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
 )
 
@@ -1853,11 +1854,12 @@ func latestSQL(table, columns string) string {
 
 var orderlyTickersSQL = `SELECT ` + orderlySymbolSQL + `, mp.mark_price / 1e18, ip.index_price / 1e18, NULL::float8,
     trim_scale(` + latestSQL("funding_settlements", "funding_rate") + ` * 0.000000000000000001)::text, ` + latestSQL("funding_settlements", "funding_rate") + ` / 1e18,
-    NULL::float8, (s.open_interest_long + s.open_interest_short) / 1e18, h.open / 1e18, h.close / 1e18, h.high / 1e18,
+    NULL::float8, COALESCE(oi.long_oi + oi.short_oi, s.open_interest_long + s.open_interest_short) / 1e18, h.open / 1e18, h.close / 1e18, h.high / 1e18,
     h.low / 1e18, h.amount / 1e18, h.volume
 FROM perps.markets m
 LEFT JOIN perps.market_stats_rolling s ON s.market_id = m.market_id
 LEFT JOIN LATERAL (` + newestMarkObservationSQL("m.market_id", "") + `) mp ON true
+LEFT JOIN LATERAL (` + records.CurrentInterestSQL + `) oi ON true
 LEFT JOIN LATERAL (` + newestIndexObservationSQL("m.market_id", "", "") + `) ip ON true
 LEFT JOIN LATERAL (SELECT (array_agg(price ORDER BY block, tx_index, log_index, sub))[1] AS open,
     (array_agg(price ORDER BY ` + newest + `))[1] AS close, max(price) AS high, min(price) AS low, sum(size_usd) AS amount,
@@ -1868,7 +1870,7 @@ ORDER BY m.market_id`
 // OrderlyTickers answers every market in the Orderly ticker shape, in USD:
 // the latest mark and index price, the hourly rate of the latest
 // FundingSettled exactly as a decimal string and as a float, the open interest of
-// market_stats_rolling and the 24 hour window of fills.
+// both sides at the latest mark and the 24 hour window of fills.
 func (r *Resolver) OrderlyTickers(ctx context.Context) ([]*OrderlyTicker, error) {
 	return collect(ctx, r.DB, "orderlyTickers", orderlyTickersSQL, []any{time.Now().Add(-24 * time.Hour).UTC()},
 		func(t *OrderlyTicker) []any {
@@ -1930,8 +1932,8 @@ func (r *Resolver) OrderlyPriceChanges(ctx context.Context) ([]*OrderlyPriceChan
 func (r *Resolver) OrderlyOpenInterests(ctx context.Context) ([]*OrderlyOpenInterest, error) {
 	return collect(ctx, r.DB, "orderlyOpenInterests", `SELECT `+orderlySymbolSQL+`, oi.long_oi / 1e18, oi.short_oi / 1e18
 FROM perps.markets m
-JOIN LATERAL (SELECT x.long_oi, x.short_oi FROM perps.open_interest x WHERE x.market_id = m.market_id
-    ORDER BY x.block DESC, x.tx_index DESC, x.log_index DESC, x.sub DESC LIMIT 1) oi ON true
+LEFT JOIN LATERAL (` + records.LatestMarketMarkSQL + `) mp ON true
+JOIN LATERAL (` + records.CurrentInterestSQL + `) oi ON true
 ORDER BY m.market_id`, nil,
 		func(o *OrderlyOpenInterest) []any { return []any{&o.Symbol, &o.PaxeerSymbol, &o.LongOi, &o.ShortOi} })
 }

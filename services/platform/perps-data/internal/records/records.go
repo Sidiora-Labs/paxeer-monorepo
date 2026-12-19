@@ -216,11 +216,28 @@ const fillWindowSQL = `SELECT (array_agg(f.price ORDER BY f.block, f.tx_index, f
 	COALESCE(sum(f.size_usd) FILTER (WHERE ` + LiquidationFill + `), 0) / $3::numeric
 	FROM perps.fills f WHERE f.market_id = $1 AND f.block_time >= $2`
 
+// CurrentInterestSQL values the last OpenInterestChanged sides at the latest
+// mark mp for market m. The event reports USD at the mark in force at its
+// source position. A later mark, even in that block, must not set the basis.
+// Keep the event value when the earlier mark is missing during backfill.
+const CurrentInterestSQL = `SELECT
+ COALESCE(e.long_oi * mp.mark_price / NULLIF(b.mark_price, 0), e.long_oi) AS long_oi,
+ COALESCE(e.short_oi * mp.mark_price / NULLIF(b.mark_price, 0), e.short_oi) AS short_oi
+ FROM (SELECT block, tx_index, log_index, sub, long_oi, short_oi
+       FROM perps.open_interest WHERE market_id = m.market_id
+       ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) e
+ LEFT JOIN LATERAL (
+    SELECT mark_price FROM perps.mark_prices
+    WHERE market_id >= m.market_id AND market_id <= m.market_id AND block <= e.block
+      AND (block, tx_index, log_index, sub) <= (e.block, e.tx_index, e.log_index, e.sub)
+    ORDER BY market_id DESC, block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1
+ ) b ON true`
+
 const marketStateSQL = `SELECT oi.long_oi / $2::numeric, oi.short_oi / $2::numeric,
 	fs.hourly, fs.funding_rate / $2::numeric
-	FROM (SELECT 1) one
-	LEFT JOIN LATERAL (SELECT long_oi, short_oi FROM perps.open_interest WHERE market_id = $1
-		ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) oi ON true
+	FROM (SELECT $1::numeric AS market_id) m
+	LEFT JOIN LATERAL (` + LatestMarketMarkSQL + `) mp ON true
+	LEFT JOIN LATERAL (` + CurrentInterestSQL + `) oi ON true
 	LEFT JOIN LATERAL (SELECT funding_rate, ` + LastFundingRateHourlySQL + ` AS hourly
 		FROM perps.funding_settlements WHERE market_id = $1
 		ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true`
