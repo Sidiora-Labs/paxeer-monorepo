@@ -6,7 +6,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prebuild": "npm --prefix ../../../.. run build:dependencies -- @sidiora/layerx-example-next",
     "dev": "next dev --port ${PORT:-8080}",
     "build": "next build",
     "start": "next start --port ${PORT:-8080}",
@@ -15,10 +14,11 @@
     "test:fulfillment": "node --test test/fulfillment.test.mjs"
   },
   "dependencies": {
-    "@sidiora/layerx-next": "file:..",
+    "@sidiora/layerx-next": "0.1.0",
     "next": "16.4.6",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "@sidiora/layerx-seller-middleware": "0.1.0"
   },
   "engines": {
     "node": ">=22"
