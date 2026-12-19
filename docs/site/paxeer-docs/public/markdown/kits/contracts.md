@@ -8,7 +8,7 @@ Inspect Solidity interfaces and compile chain contracts locally.
 
 ## Install
 
-The next release will include `pax-chain`. The manifest points to a missing index.js, so use the source project for development.
+Publication is planned for the next release of `pax-chain`. The manifest points to a missing index.js, so use the source project for development.
 
 ```
 npm install pax-chain

@@ -34,8 +34,9 @@ export default function Epoch() {
         The epoch module maintains a single epoch state object. Query it with the command below; the JSON illustrates default genesis values before initialization. Initialization replaces these default timestamps with consensus block time; a running chain returns its stored epoch:
       </p>
 
-      <pre><code>{`paxd query epoch epoch --output json
-{
+      <pre><code>{`paxd query epoch epoch --output json`}</code></pre>
+      <p>Example response</p>
+      <pre><code>{`{
   "epoch": {
     "genesis_time": "1970-01-01T00:00:01Z",
     "epoch_duration": "60s",

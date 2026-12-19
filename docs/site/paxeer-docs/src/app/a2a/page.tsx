@@ -53,8 +53,9 @@ GET /.well-known/agent.json`}</code></pre>
     <p><code>raw_transaction</code> is the sole argument. There are no destination, amount, account-sequence, validity-window, fee-limit, or idempotency-key arguments: destination, amount, nonce, and fees are whatever the caller signed into the transaction. The returned hash must match the raw transaction, and the caller retains it for receipt lookup.</p>
     <DocArt name="task-queue" />
     <h2>Track task state and protocol state</h2>
-    <pre><code>{`{"jsonrpc":"2.0","id":2,"method":"tasks/get","params":{"id":"<task-id>"}}
-{"jsonrpc":"2.0","id":3,"method":"tasks/cancel","params":{"id":"<task-id>"}}`}</code></pre>
+    <pre><code>{`{"jsonrpc":"2.0","id":2,"method":"tasks/get","params":{"id":"<task-id>"}}`}</code></pre>
+    <p>To request cancellation, send a separate message with the same task ID.</p>
+    <pre><code>{`{"jsonrpc":"2.0","id":3,"method":"tasks/cancel","params":{"id":"<task-id>"}}`}</code></pre>
     <table><thead><tr><th>Task state</th><th>Meaning</th><th>Next step</th></tr></thead><tbody>
       <tr><td><code>completed</code></td><td>The skill returned its result.</td><td>Inspect the artifact and verify the monetary outcome evidence.</td></tr>
       <tr><td><code>submitted</code></td><td>Gateway state is acknowledged or pending.</td><td>Retain the existing transaction hash and reconcile its receipt.</td></tr>

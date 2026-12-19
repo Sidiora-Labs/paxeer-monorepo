@@ -2,13 +2,13 @@
 
 # Merchant middleware
 
-Handle checkout sessions and settlement webhooks.
+Handle merchant checkout sessions and settlement webhooks.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
 
 ## Install
 
-The next release will include `@sidiora/layerx-merchant-middleware`.
+Publication is planned for the next release of `@sidiora/layerx-merchant-middleware`.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install @sidiora/layerx-merchant-middleware
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { platform_mw_merchant } from '@sidiora/layerx-merchant-middleware'

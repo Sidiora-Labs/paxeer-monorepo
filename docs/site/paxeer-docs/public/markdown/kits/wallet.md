@@ -8,7 +8,7 @@ Review EVM requests and access a signed-in wallet through Paxport.
 
 ## Install
 
-The next release will include `@paxeer/wallet`.
+Publication is planned for the next release of `@paxeer/wallet`.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install @paxeer/wallet
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { PaxeerWallet } from '@paxeer/wallet'

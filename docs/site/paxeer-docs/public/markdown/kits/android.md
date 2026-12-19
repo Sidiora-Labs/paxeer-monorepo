@@ -8,7 +8,7 @@ Connect a mobile app to the Human API with brokered sessions.
 
 ## Install
 
-The next release will include `com.sidiora.layerx:layerx-android:0.1.0`.
+Publication is planned for the next release of `com.sidiora.layerx:layerx-android:0.1.0`.
 
 ```
 mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-android:0.1.0

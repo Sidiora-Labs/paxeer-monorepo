@@ -34,7 +34,7 @@ Install Docker Engine and Docker Compose:
 
 - Docker: [docs.docker.com/engine/install/ubuntu/](https://docs.docker.com/engine/install/ubuntu/)
 
-- Docker Compose: [docs.docker.com/compose/install/other/](https://docs.docker.com/compose/install/other/)
+- Docker Compose: [docs.docker.com/compose/install/](https://docs.docker.com/compose/install/)
 
 ## Four-Node Local Cluster
 

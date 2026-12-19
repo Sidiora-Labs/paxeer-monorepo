@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Chain and contracts</p>
       <h2>Install</h2>
-      <p>The next release will include <code>@pax-js/cosmos</code>. This checkout has no usable runtime entry point because the declared dist files are missing.</p>
+      <p>Publication is planned for the next release of <code>@pax-js/cosmos</code>. This checkout has no usable runtime entry point because the declared dist files are missing.</p>
       <pre><code>{"npm init -y\nnpm install @pax-js/cosmos"}</code></pre>
       <h2>Quickstart</h2>
       <p>After publication, check the REST exports with Node.js 22. A missing module means the build lacks generated files.</p>

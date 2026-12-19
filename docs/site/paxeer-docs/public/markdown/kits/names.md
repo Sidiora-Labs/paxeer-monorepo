@@ -8,7 +8,7 @@ Normalize a name and derive its registry key without connecting a wallet.
 
 ## Install
 
-The next release will include `@paxeer/names`.
+Publication is planned for the next release of `@paxeer/names`.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install @paxeer/names
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { normalize, namehash } from '@paxeer/names'

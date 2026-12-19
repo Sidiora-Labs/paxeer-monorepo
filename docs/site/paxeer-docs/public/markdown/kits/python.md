@@ -8,7 +8,7 @@ Prepare Python payment requests and read execution evidence.
 
 ## Install
 
-The next release will include `layerx-sdk`.
+Publication is planned for the next release of `layerx-sdk`.
 
 ```
 python3 -m venv .venv

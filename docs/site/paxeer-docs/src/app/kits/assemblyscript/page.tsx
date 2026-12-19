@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Programs</p>
       <h2>Install</h2>
-      <p>The next release will include <code>@sidiora/layerx-program-sdk</code>. </p>
+      <p>Publication is planned for the next release of <code>@sidiora/layerx-program-sdk</code>.</p>
       <pre><code>{"npm init -y\nnpm install assemblyscript@0.27.31 @sidiora/layerx-program-sdk"}</code></pre>
       <h2>Quickstart</h2>
       <p>Save this as <code>check.ts</code> and run <code>npx asc check.ts -o check.wasm</code> with Node.js 22. The exported function returns true.</p>

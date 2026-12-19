@@ -13,10 +13,10 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Server and agent integrations</p>
       <h2>Install</h2>
-      <p>The next release will include <code>@sidiora/layerx-express</code>. </p>
+      <p>Publication is planned for the next release of <code>@sidiora/layerx-express</code>.</p>
       <pre><code>{"npm init -y\nnpm install @sidiora/layerx-express"}</code></pre>
       <h2>Quickstart</h2>
-      <p>Use Node.js 22 in an empty directory. Save this as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
+      <p>With Node.js 22, save this in the installation directory as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
       <pre><code>{"import { WEBHOOK_ID_HEADER } from '@sidiora/layerx-express'\nconsole.log(WEBHOOK_ID_HEADER)"}</code></pre>
       <h2>Main calls</h2>
       <p>Use <code>createLayerXMount</code> to prepare handlers and <code>mountLayerX</code> to register them with the router.</p>

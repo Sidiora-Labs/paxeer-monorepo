@@ -8,7 +8,7 @@ Expose payment and webhook routes from a server application.
 
 ## Install
 
-The next release will include `@sidiora/layerx-next`.
+Publication is planned for the next release of `@sidiora/layerx-next`.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install @sidiora/layerx-next
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { WEBHOOK_TIMESTAMP_HEADER } from '@sidiora/layerx-next'

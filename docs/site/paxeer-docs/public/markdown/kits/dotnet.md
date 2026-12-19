@@ -8,7 +8,7 @@ Prepare JSON values for Human API operations in C#.
 
 ## Install
 
-The next release will include `LayerX.Sdk`.
+Publication is planned for the next release of `LayerX.Sdk`.
 
 ```
 dotnet new console

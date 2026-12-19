@@ -71,9 +71,9 @@ Paxeer X connects EVM applications with LayerX identities, payments, markets, bu
 - [iOS](https://docs.paxeer.app/kits/ios/): Check payment evidence on iOS before displaying a settled state.
 - [Platform for Java and Kotlin](https://docs.paxeer.app/kits/jvm/): Connect Java and Kotlin services to the Human and agent APIs.
 - [Node client CLI](https://docs.paxeer.app/kits/layerxctl/): Read pending EVM state or inspect a specific block.
-- [Program linter](https://docs.paxeer.app/kits/lint/): Check a guest project against the program ABI.
-- [Merchant middleware](https://docs.paxeer.app/kits/merchant/): Handle checkout sessions and settlement webhooks.
-- [Token metadata](https://docs.paxeer.app/kits/metadata-sdk/): Check upload limits before preparing token media.
+- [Program linter](https://docs.paxeer.app/kits/lint/): Check a guest project and its compiled artifact against the program ABI.
+- [Merchant middleware](https://docs.paxeer.app/kits/merchant/): Handle merchant checkout sessions and settlement webhooks.
+- [Token metadata](https://docs.paxeer.app/kits/metadata-sdk/): Check response size limits before uploading token metadata.
 - [Names CLI](https://docs.paxeer.app/kits/names-cli/): Check that a published site matches its registry entry.
 - [Paxeer Names](https://docs.paxeer.app/kits/names/): Normalize a name and derive its registry key without connecting a wallet.
 - [Next.js](https://docs.paxeer.app/kits/next/): Expose payment and webhook routes from a server application.
@@ -88,13 +88,13 @@ Paxeer X connects EVM applications with LayerX identities, payments, markets, bu
 - [Platform for Rust](https://docs.paxeer.app/kits/rust/): Select a registration tenant and prepare a node connection.
 - [Market SDK v2](https://docs.paxeer.app/kits/sdk-v2/): Type-check a version two request before passing it to a transport.
 - [Market SDK](https://docs.paxeer.app/kits/sdk/): Check raw amounts before formatting them for display.
-- [Seller middleware](https://docs.paxeer.app/kits/seller/): Gate paid content on verified payment evidence.
+- [Seller middleware](https://docs.paxeer.app/kits/seller/): Release paid content only after checking payment evidence.
 - [Contract client v3](https://docs.paxeer.app/kits/sidiora-launchpad-v3/): Inspect the factory ABI and connect to a verified deployment.
 - [Spring Boot](https://docs.paxeer.app/kits/spring/): Protect endpoints with a payment gate in a Spring application.
 - [Pool statistics](https://docs.paxeer.app/kits/stats-sdk/): Read one or several pool summaries through the statistics service.
-- [Platform for Swift](https://docs.paxeer.app/kits/swift/): Quote payments and verify receipts from Swift.
+- [Platform for Swift](https://docs.paxeer.app/kits/swift/): Quote payments and verify execution receipts from Swift.
 - [Platform for TypeScript](https://docs.paxeer.app/kits/typescript/): Prepare an idempotent operation for the Human API.
-- [Public profiles](https://docs.paxeer.app/kits/users-sdk/): Look up wallet profiles and watchlists.
+- [Public profiles](https://docs.paxeer.app/kits/users-sdk/): Look up public wallet profiles and manage watchlists in incipio.
 - [Wallet core](https://docs.paxeer.app/kits/wallet-core/): Share contacts and approval models between wallet clients.
 - [Wallet vault](https://docs.paxeer.app/kits/wallet-vault/): Apply local PIN checks and retry delays in a wallet client.
 - [Paxport wallet](https://docs.paxeer.app/kits/wallet/): Review EVM requests and access a signed-in wallet through Paxport.
@@ -246,6 +246,11 @@ Set the example shell variables to the installed listener URL and its local auth
 
 ```
 {"jsonrpc":"2.0","id":2,"method":"tasks/get","params":{"id":"<task-id>"}}
+```
+
+To request cancellation, send a separate message with the same task ID.
+
+```
 {"jsonrpc":"2.0","id":3,"method":"tasks/cancel","params":{"id":"<task-id>"}}
 ```
 
@@ -2742,7 +2747,7 @@ Install Docker Engine and Docker Compose:
 
 - Docker: [docs.docker.com/engine/install/ubuntu/](https://docs.docker.com/engine/install/ubuntu/)
 
-- Docker Compose: [docs.docker.com/compose/install/other/](https://docs.docker.com/compose/install/other/)
+- Docker Compose: [docs.docker.com/compose/install/](https://docs.docker.com/compose/install/)
 
 ## Four-Node Local Cluster
 
@@ -5173,7 +5178,7 @@ List the available incipio tools before granting an agent access.
 
 ## Install
 
-The next release will include `@kindle/agent-kit`. The current workspace manifest is private.
+Publication is planned for the next release of `@kindle/agent-kit`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -5182,7 +5187,7 @@ npm install @kindle/agent-kit
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { TOOL_NAMES } from '@kindle/agent-kit'
@@ -5209,7 +5214,7 @@ Apply budgets and receipt checks to agent spending.
 
 ## Install
 
-The next release will include `@sidiora/layerx-agent-middleware`.
+Publication is planned for the next release of `@sidiora/layerx-agent-middleware`.
 
 ```
 npm init -y
@@ -5218,7 +5223,7 @@ npm install @sidiora/layerx-agent-middleware
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { platform_mw_agent } from '@sidiora/layerx-agent-middleware'
@@ -5245,7 +5250,7 @@ Connect agent tools to an authenticated transport.
 
 ## Install
 
-The next release will include `@sidiora/layerx-agent-integrations`.
+Publication is planned for the next release of `@sidiora/layerx-agent-integrations`.
 
 ```
 npm init -y
@@ -5254,7 +5259,7 @@ npm install @sidiora/layerx-agent-integrations
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { DECLARED_KEYS } from '@sidiora/layerx-agent-integrations'
@@ -5281,7 +5286,7 @@ Connect a mobile app to the Human API with brokered sessions.
 
 ## Install
 
-The next release will include `com.sidiora.layerx:layerx-android:0.1.0`.
+Publication is planned for the next release of `com.sidiora.layerx:layerx-android:0.1.0`.
 
 ```
 mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-android:0.1.0
@@ -5317,7 +5322,7 @@ Compile a deterministic amount check to WebAssembly.
 
 ## Install
 
-The next release will include `@sidiora/layerx-program-sdk`.
+Publication is planned for the next release of `@sidiora/layerx-program-sdk`.
 
 ```
 npm init -y
@@ -5355,7 +5360,7 @@ Evaluate payment offers and check receipt evidence.
 
 ## Install
 
-The next release will include `@sidiora/layerx-buyer-middleware`.
+Publication is planned for the next release of `@sidiora/layerx-buyer-middleware`.
 
 ```
 npm init -y
@@ -5364,7 +5369,7 @@ npm install @sidiora/layerx-buyer-middleware
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { platform_mw_buyer } from '@sidiora/layerx-buyer-middleware'
@@ -5391,7 +5396,7 @@ Choose a supported chart resolution before requesting history.
 
 ## Install
 
-The next release will include `candles-sdk`. The current workspace manifest is private.
+Publication is planned for the next release of `candles-sdk`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -5400,7 +5405,7 @@ npm install candles-sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { supportedResolutions } from 'candles-sdk'
@@ -5427,7 +5432,7 @@ Inspect commands for accounts, receipts and program workspaces.
 
 ## Install
 
-The next release will include `layerx-platform-cli`.
+Publication is planned for the next release of `layerx-platform-cli`.
 
 ```
 cargo install layerx-platform-cli
@@ -5461,7 +5466,7 @@ Inspect Solidity interfaces and compile chain contracts locally.
 
 ## Install
 
-The next release will include `pax-chain`. The manifest points to a missing index.js, so use the source project for development.
+Publication is planned for the next release of `pax-chain`. The manifest points to a missing index.js, so use the source project for development.
 
 ```
 npm install pax-chain
@@ -5499,7 +5504,7 @@ Encode native messages and query REST services from JavaScript.
 
 ## Install
 
-The next release will include `@pax-js/cosmos`. This checkout has no usable runtime entry point because the declared dist files are missing.
+Publication is planned for the next release of `@pax-js/cosmos`. This checkout has no usable runtime entry point because the declared dist files are missing.
 
 ```
 npm init -y
@@ -5534,7 +5539,7 @@ Supervise a node binary across scheduled upgrades.
 
 ## Install
 
-The next release will include `github.com/Sidiora-Labs/Paxeer-X-Network/sdk/cosmovisor`.
+Publication is planned for the next release of `github.com/Sidiora-Labs/Paxeer-X-Network/sdk/cosmovisor`.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
@@ -5570,7 +5575,7 @@ Prepare JSON values for Human API operations in C#.
 
 ## Install
 
-The next release will include `LayerX.Sdk`.
+Publication is planned for the next release of `LayerX.Sdk`.
 
 ```
 dotnet new console
@@ -5607,7 +5612,7 @@ Explore the local environment without connecting to a live network.
 
 ## Install
 
-The next release will include `layerx-platform-emulator`. The emulator ships as a library in the CLI, with no standalone executable.
+Publication is planned for the next release of `layerx-platform-emulator`. The emulator ships as a library in the CLI, with no standalone executable.
 
 ```
 cargo install layerx-platform-cli
@@ -5641,7 +5646,7 @@ Protect Express resources with payment and webhook middleware.
 
 ## Install
 
-The next release will include `@sidiora/layerx-express`.
+Publication is planned for the next release of `@sidiora/layerx-express`.
 
 ```
 npm init -y
@@ -5650,7 +5655,7 @@ npm install @sidiora/layerx-express
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { WEBHOOK_ID_HEADER } from '@sidiora/layerx-express'
@@ -5677,7 +5682,7 @@ Protect Python routes and validate webhook configuration.
 
 ## Install
 
-The next release will include `layerx-fastapi`.
+Publication is planned for the next release of `layerx-fastapi`.
 
 ```
 python3 -m venv .venv
@@ -5714,7 +5719,7 @@ Access market, explorer and price feed services from Go.
 
 ## Install
 
-The next release will include `chainflow-data-gateway`.
+Publication is planned for the next release of `chainflow-data-gateway`.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
@@ -5752,7 +5757,7 @@ Prepare a synchronous or asynchronous market data client.
 
 ## Install
 
-The next release will include `chainflow-data-gateway`.
+Publication is planned for the next release of `chainflow-data-gateway`.
 
 ```
 python3 -m venv .venv
@@ -5790,7 +5795,7 @@ Configure an asynchronous gateway client and retry policy.
 
 ## Install
 
-The next release will include `chainflow-data-gateway`.
+Publication is planned for the next release of `chainflow-data-gateway`.
 
 ```
 cargo new demo
@@ -5830,7 +5835,7 @@ Inspect gateway resources for market data and price feeds.
 
 ## Install
 
-The next release will include `@sidioralabs/chainflow-data-gateway`.
+Publication is planned for the next release of `@sidioralabs/chainflow-data-gateway`.
 
 ```
 npm init -y
@@ -5839,7 +5844,7 @@ npm install @sidioralabs/chainflow-data-gateway
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import ChainflowDataGateway from '@sidioralabs/chainflow-data-gateway'
@@ -5867,7 +5872,7 @@ Validate an idempotency key before sending a payment request.
 
 ## Install
 
-The next release will include `github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go`.
+Publication is planned for the next release of `github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go`.
 
 ```
 go mod init demo
@@ -5910,7 +5915,7 @@ Read recent trades for a pool through the indexer.
 
 ## Install
 
-The next release will include `indexer-sdk`. The current workspace manifest is private.
+Publication is planned for the next release of `indexer-sdk`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -5919,7 +5924,7 @@ npm install indexer-sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { HttpClient } from 'indexer-sdk'
@@ -5946,7 +5951,7 @@ Check payment evidence on iOS before displaying a settled state.
 
 ## Install
 
-The next release will include `LayerXMobile`. Use Git and Swift 5.9 or newer on macOS for this source install.
+Publication is planned for the next release of `LayerXMobile`. Use Git and Swift 5.9 or newer on macOS for this source install.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
@@ -5982,7 +5987,7 @@ Connect Java and Kotlin services to the Human and agent APIs.
 
 ## Install
 
-The next release will include `com.sidiora.layerx:layerx-sdk:0.1.0`.
+Publication is planned for the next release of `com.sidiora.layerx:layerx-sdk:0.1.0`.
 
 ```
 mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-sdk:0.1.0
@@ -6018,7 +6023,7 @@ Read pending EVM state or inspect a specific block.
 
 ## Install
 
-The next release will include `layerxctl`. This crate disables registry publication. Build it from source.
+The next release includes `layerxctl` as source. This crate disables registry publication. Build it from source.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
@@ -6048,13 +6053,13 @@ URL: https://docs.paxeer.app/kits/lint/
 
 # Program linter
 
-Check a guest project against the program ABI.
+Check a guest project and its compiled artifact against the program ABI.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Command-line tools
 
 ## Install
 
-The next release will include `layerx-program-lint`.
+Publication is planned for the next release of `layerx-program-lint`.
 
 ```
 cargo install layerx-program-lint
@@ -6082,13 +6087,13 @@ URL: https://docs.paxeer.app/kits/merchant/
 
 # Merchant middleware
 
-Handle checkout sessions and settlement webhooks.
+Handle merchant checkout sessions and settlement webhooks.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
 
 ## Install
 
-The next release will include `@sidiora/layerx-merchant-middleware`.
+Publication is planned for the next release of `@sidiora/layerx-merchant-middleware`.
 
 ```
 npm init -y
@@ -6097,7 +6102,7 @@ npm install @sidiora/layerx-merchant-middleware
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { platform_mw_merchant } from '@sidiora/layerx-merchant-middleware'
@@ -6118,13 +6123,13 @@ URL: https://docs.paxeer.app/kits/metadata-sdk/
 
 # Token metadata
 
-Check upload limits before preparing token media.
+Check response size limits before uploading token metadata.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / incipio
 
 ## Install
 
-The next release will include `metadata-sdk`. The current workspace manifest is private.
+Publication is planned for the next release of `metadata-sdk`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -6133,7 +6138,7 @@ npm install metadata-sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { METADATA_RESPONSE_LIMITS } from 'metadata-sdk'
@@ -6160,7 +6165,7 @@ Check that a published site matches its registry entry.
 
 ## Install
 
-The next release will include `@paxeer/names-cli`.
+Publication is planned for the next release of `@paxeer/names-cli`.
 
 ```
 npm install --global @paxeer/names-cli
@@ -6194,7 +6199,7 @@ Normalize a name and derive its registry key without connecting a wallet.
 
 ## Install
 
-The next release will include `@paxeer/names`.
+Publication is planned for the next release of `@paxeer/names`.
 
 ```
 npm init -y
@@ -6203,7 +6208,7 @@ npm install @paxeer/names
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { normalize, namehash } from '@paxeer/names'
@@ -6231,7 +6236,7 @@ Expose payment and webhook routes from a server application.
 
 ## Install
 
-The next release will include `@sidiora/layerx-next`.
+Publication is planned for the next release of `@sidiora/layerx-next`.
 
 ```
 npm init -y
@@ -6240,7 +6245,7 @@ npm install @sidiora/layerx-next
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { WEBHOOK_TIMESTAMP_HEADER } from '@sidiora/layerx-next'
@@ -6293,9 +6298,9 @@ Start with [Connect to the network](https://docs.paxeer.app/connect) to check ch
 
 - [Buyer middleware](https://docs.paxeer.app/kits/buyer) — Evaluate payment offers and check receipt evidence.
 
-- [Merchant middleware](https://docs.paxeer.app/kits/merchant) — Handle checkout sessions and settlement webhooks.
+- [Merchant middleware](https://docs.paxeer.app/kits/merchant) — Handle merchant checkout sessions and settlement webhooks.
 
-- [Seller middleware](https://docs.paxeer.app/kits/seller) — Gate paid content on verified payment evidence.
+- [Seller middleware](https://docs.paxeer.app/kits/seller) — Release paid content only after checking payment evidence.
 
 - [FastAPI](https://docs.paxeer.app/kits/fastapi) — Protect Python routes and validate webhook configuration.
 
@@ -6333,7 +6338,7 @@ Start with [Connect to the network](https://docs.paxeer.app/connect) to check ch
 
 - [Platform for Java and Kotlin](https://docs.paxeer.app/kits/jvm) — Connect Java and Kotlin services to the Human and agent APIs.
 
-- [Platform for Swift](https://docs.paxeer.app/kits/swift) — Quote payments and verify receipts from Swift.
+- [Platform for Swift](https://docs.paxeer.app/kits/swift) — Quote payments and verify execution receipts from Swift.
 
 - [Platform for .NET](https://docs.paxeer.app/kits/dotnet) — Prepare JSON values for Human API operations in C#.
 
@@ -6351,7 +6356,7 @@ Start with [Connect to the network](https://docs.paxeer.app/connect) to check ch
 
 - [Cosmovisor](https://docs.paxeer.app/kits/cosmovisor) — Supervise a node binary across scheduled upgrades.
 
-- [Program linter](https://docs.paxeer.app/kits/lint) — Check a guest project against the program ABI.
+- [Program linter](https://docs.paxeer.app/kits/lint) — Check a guest project and its compiled artifact against the program ABI.
 
 ## incipio
 
@@ -6373,11 +6378,11 @@ Start with [Connect to the network](https://docs.paxeer.app/connect) to check ch
 
 - [Trade indexer](https://docs.paxeer.app/kits/indexer-sdk) — Read recent trades for a pool through the indexer.
 
-- [Token metadata](https://docs.paxeer.app/kits/metadata-sdk) — Check upload limits before preparing token media.
+- [Token metadata](https://docs.paxeer.app/kits/metadata-sdk) — Check response size limits before uploading token metadata.
 
 - [Pool statistics](https://docs.paxeer.app/kits/stats-sdk) — Read one or several pool summaries through the statistics service.
 
-- [Public profiles](https://docs.paxeer.app/kits/users-sdk) — Look up wallet profiles and watchlists.
+- [Public profiles](https://docs.paxeer.app/kits/users-sdk) — Look up public wallet profiles and manage watchlists in incipio.
 
 - [Go contract bindings](https://docs.paxeer.app/kits/protocol) — Check the incipio chain identifier and inspect deployment roles.
 
@@ -6393,7 +6398,7 @@ Inspect available node and workflow management commands.
 
 ## Install
 
-The next release will include `github.com/sei-protocol/seictl`.
+Publication is planned for the next release of `github.com/sei-protocol/seictl`.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
@@ -6430,7 +6435,7 @@ Type-check a version two body before passing it to a transport.
 
 ## Install
 
-The next release will include `@kindle/production-contracts-v2`. This private package has a types-only entry point and no runtime calls.
+Publication is planned for the next release of `@kindle/production-contracts-v2`. This private package has a types-only entry point and no runtime calls.
 
 ```
 npm init -y
@@ -6467,7 +6472,7 @@ Validate an API payload against the version one schema.
 
 ## Install
 
-The next release will include `@kindle/production-contracts`. The current workspace manifest is private.
+Publication is planned for the next release of `@kindle/production-contracts`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -6476,7 +6481,7 @@ npm install @kindle/production-contracts
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { validateContract } from '@kindle/production-contracts'
@@ -6503,7 +6508,7 @@ Represent program amounts exactly with checked integer arithmetic.
 
 ## Install
 
-The next release will include `layerx-program-sdk`.
+Publication is planned for the next release of `layerx-program-sdk`.
 
 ```
 cargo new demo
@@ -6543,7 +6548,7 @@ Check the incipio chain identifier and inspect deployment roles.
 
 ## Install
 
-The next release will include `github.com/Sidiora-Technologies/KindleLaunch/protocol`.
+Publication is planned for the next release of `github.com/Sidiora-Technologies/KindleLaunch/protocol`.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
@@ -6581,7 +6586,7 @@ Prepare Python payment requests and read execution evidence.
 
 ## Install
 
-The next release will include `layerx-sdk`.
+Publication is planned for the next release of `layerx-sdk`.
 
 ```
 python3 -m venv .venv
@@ -6619,7 +6624,7 @@ Discover supported ranking categories for market lists.
 
 ## Install
 
-The next release will include `ranking-algo-sdk`. The current workspace manifest is private.
+Publication is planned for the next release of `ranking-algo-sdk`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -6628,7 +6633,7 @@ npm install ranking-algo-sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { rankingCategories } from 'ranking-algo-sdk'
@@ -6655,7 +6660,7 @@ Select a registration tenant and prepare a node connection.
 
 ## Install
 
-The next release will include `layerx-sdk`.
+Publication is planned for the next release of `layerx-sdk`.
 
 ```
 cargo new demo
@@ -6692,7 +6697,7 @@ Type-check a version two request before passing it to a transport.
 
 ## Install
 
-The next release will include `@kindle/sdk-v2`. This private package has a types-only entry point and no runtime calls.
+Publication is planned for the next release of `@kindle/sdk-v2`. This private package has a types-only entry point and no runtime calls.
 
 ```
 npm init -y
@@ -6729,7 +6734,7 @@ Check raw amounts before formatting them for display.
 
 ## Install
 
-The next release will include `@kindle/sdk`. The current workspace manifest is private.
+Publication is planned for the next release of `@kindle/sdk`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -6738,7 +6743,7 @@ npm install @kindle/sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { usdl6 } from '@kindle/sdk'
@@ -6759,13 +6764,13 @@ URL: https://docs.paxeer.app/kits/seller/
 
 # Seller middleware
 
-Gate paid content on verified payment evidence.
+Release paid content only after checking payment evidence.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
 
 ## Install
 
-The next release will include `@sidiora/layerx-seller-middleware`.
+Publication is planned for the next release of `@sidiora/layerx-seller-middleware`.
 
 ```
 npm init -y
@@ -6774,7 +6779,7 @@ npm install @sidiora/layerx-seller-middleware
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { platform_mw_seller } from '@sidiora/layerx-seller-middleware'
@@ -6801,7 +6806,7 @@ Inspect the factory ABI and connect to a verified deployment.
 
 ## Install
 
-The next release will include `sidiora-launchpad-v3`. The current workspace manifest is private.
+Publication is planned for the next release of `sidiora-launchpad-v3`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -6810,7 +6815,7 @@ npm install sidiora-launchpad-v3
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { factoryAbi } from 'sidiora-launchpad-v3'
@@ -6837,7 +6842,7 @@ Protect endpoints with a payment gate in a Spring application.
 
 ## Install
 
-The next release will include `com.sidiora.layerx:layerx-spring-boot-starter:0.1.0`.
+Publication is planned for the next release of `com.sidiora.layerx:layerx-spring-boot-starter:0.1.0`.
 
 ```
 mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-spring-boot-starter:0.1.0
@@ -6873,7 +6878,7 @@ Read one or several pool summaries through the statistics service.
 
 ## Install
 
-The next release will include `stats-sdk`. The current workspace manifest is private.
+Publication is planned for the next release of `stats-sdk`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -6882,7 +6887,7 @@ npm install stats-sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { StatsHttpClient } from 'stats-sdk'
@@ -6903,13 +6908,13 @@ URL: https://docs.paxeer.app/kits/swift/
 
 # Platform for Swift
 
-Quote payments and verify receipts from Swift.
+Quote payments and verify execution receipts from Swift.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
 ## Install
 
-The next release will include `LayerXSDK`. Use Git and Swift 5.9 or newer on macOS for this source install.
+Publication is planned for the next release of `LayerXSDK`. Use Git and Swift 5.9 or newer on macOS for this source install.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
@@ -6945,7 +6950,7 @@ Prepare an idempotent operation for the Human API.
 
 ## Install
 
-The next release will include `@sidiora/layerx-sdk`.
+Publication is planned for the next release of `@sidiora/layerx-sdk`.
 
 ```
 npm init -y
@@ -6954,7 +6959,7 @@ npm install @sidiora/layerx-sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { idempotencyKey } from '@sidiora/layerx-sdk'
@@ -6975,13 +6980,13 @@ URL: https://docs.paxeer.app/kits/users-sdk/
 
 # Public profiles
 
-Look up wallet profiles and watchlists.
+Look up public wallet profiles and manage watchlists in incipio.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / incipio
 
 ## Install
 
-The next release will include `users-sdk`. The current workspace manifest is private.
+Publication is planned for the next release of `users-sdk`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -6990,7 +6995,7 @@ npm install users-sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { UsersHttpClient } from 'users-sdk'
@@ -7017,7 +7022,7 @@ Share contacts and approval models between wallet clients.
 
 ## Install
 
-The next release will include `@paxeer/wallet-core`. Import a named subpath because the root module exports no values.
+Publication is planned for the next release of `@paxeer/wallet-core`. Import a named subpath because the root module exports no values.
 
 ```
 npm init -y
@@ -7026,7 +7031,7 @@ npm install @paxeer/wallet-core
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { createContacts } from '@paxeer/wallet-core/contacts'
@@ -7053,7 +7058,7 @@ Apply local PIN checks and retry delays in a wallet client.
 
 ## Install
 
-The next release will include `@paxeer/wallet-vault`.
+Publication is planned for the next release of `@paxeer/wallet-vault`.
 
 ```
 npm init -y
@@ -7062,7 +7067,7 @@ npm install @paxeer/wallet-vault
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { pinWaitSeconds } from '@paxeer/wallet-vault'
@@ -7089,7 +7094,7 @@ Review EVM requests and access a signed-in wallet through Paxport.
 
 ## Install
 
-The next release will include `@paxeer/wallet`.
+Publication is planned for the next release of `@paxeer/wallet`.
 
 ```
 npm init -y
@@ -7098,7 +7103,7 @@ npm install @paxeer/wallet
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { PaxeerWallet } from '@paxeer/wallet'
@@ -7695,6 +7700,11 @@ The epoch module maintains a single epoch state object. Query it with the comman
 
 ```
 paxd query epoch epoch --output json
+```
+
+Example response
+
+```
 {
   "epoch": {
     "genesis_time": "1970-01-01T00:00:01Z",

@@ -13,10 +13,10 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Paxport</p>
       <h2>Install</h2>
-      <p>The next release will include <code>@paxeer/wallet</code>. </p>
+      <p>Publication is planned for the next release of <code>@paxeer/wallet</code>.</p>
       <pre><code>{"npm init -y\nnpm install @paxeer/wallet"}</code></pre>
       <h2>Quickstart</h2>
-      <p>Use Node.js 22 in an empty directory. Save this as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
+      <p>With Node.js 22, save this in the installation directory as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
       <pre><code>{"import { PaxeerWallet } from '@paxeer/wallet'\nconsole.log(typeof PaxeerWallet.prototype.reviewEvmTransaction)"}</code></pre>
       <h2>Main calls</h2>
       <p>Expect <code>function</code>. On a configured instance, call <code>getSession()</code> before <code>getWallet()</code>. Show the result of <code>reviewEvmTransaction()</code> to the user before requesting approval.</p>

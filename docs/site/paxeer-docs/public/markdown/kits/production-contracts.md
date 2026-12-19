@@ -8,7 +8,7 @@ Validate an API payload against the version one schema.
 
 ## Install
 
-The next release will include `@kindle/production-contracts`. The current workspace manifest is private.
+Publication is planned for the next release of `@kindle/production-contracts`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install @kindle/production-contracts
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { validateContract } from '@kindle/production-contracts'

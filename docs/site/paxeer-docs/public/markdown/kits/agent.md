@@ -8,7 +8,7 @@ Apply budgets and receipt checks to agent spending.
 
 ## Install
 
-The next release will include `@sidiora/layerx-agent-middleware`.
+Publication is planned for the next release of `@sidiora/layerx-agent-middleware`.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install @sidiora/layerx-agent-middleware
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { platform_mw_agent } from '@sidiora/layerx-agent-middleware'

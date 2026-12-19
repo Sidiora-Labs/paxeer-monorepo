@@ -8,7 +8,7 @@ Apply local PIN checks and retry delays in a wallet client.
 
 ## Install
 
-The next release will include `@paxeer/wallet-vault`.
+Publication is planned for the next release of `@paxeer/wallet-vault`.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install @paxeer/wallet-vault
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { pinWaitSeconds } from '@paxeer/wallet-vault'

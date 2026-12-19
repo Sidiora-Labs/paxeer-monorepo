@@ -8,7 +8,7 @@ Represent program amounts exactly with checked integer arithmetic.
 
 ## Install
 
-The next release will include `layerx-program-sdk`.
+Publication is planned for the next release of `layerx-program-sdk`.
 
 ```
 cargo new demo

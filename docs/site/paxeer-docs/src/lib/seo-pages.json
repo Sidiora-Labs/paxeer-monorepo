@@ -261,15 +261,15 @@
   },
   "/kits/lint": {
     "title": "Program linter",
-    "description": "Check a guest project against the program ABI."
+    "description": "Check a guest project and its compiled artifact against the program ABI."
   },
   "/kits/merchant": {
     "title": "Merchant middleware",
-    "description": "Handle checkout sessions and settlement webhooks."
+    "description": "Handle merchant checkout sessions and settlement webhooks."
   },
   "/kits/metadata-sdk": {
     "title": "Token metadata",
-    "description": "Check upload limits before preparing token media."
+    "description": "Check response size limits before uploading token metadata."
   },
   "/kits/names-cli": {
     "title": "Names CLI",
@@ -329,7 +329,7 @@
   },
   "/kits/seller": {
     "title": "Seller middleware",
-    "description": "Gate paid content on verified payment evidence."
+    "description": "Release paid content only after checking payment evidence."
   },
   "/kits/sidiora-launchpad-v3": {
     "title": "Contract client v3",
@@ -345,7 +345,7 @@
   },
   "/kits/swift": {
     "title": "Platform for Swift",
-    "description": "Quote payments and verify receipts from Swift."
+    "description": "Quote payments and verify execution receipts from Swift."
   },
   "/kits/typescript": {
     "title": "Platform for TypeScript",
@@ -353,7 +353,7 @@
   },
   "/kits/users-sdk": {
     "title": "Public profiles",
-    "description": "Look up wallet profiles and watchlists."
+    "description": "Look up public wallet profiles and manage watchlists in incipio."
   },
   "/kits/wallet-core": {
     "title": "Wallet core",

@@ -8,7 +8,7 @@ Supervise a node binary across scheduled upgrades.
 
 ## Install
 
-The next release will include `github.com/Sidiora-Labs/Paxeer-X-Network/sdk/cosmovisor`.
+Publication is planned for the next release of `github.com/Sidiora-Labs/Paxeer-X-Network/sdk/cosmovisor`.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git

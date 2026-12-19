@@ -71,9 +71,9 @@ Paxeer X connects EVM applications with LayerX identities, payments, markets, bu
 - [iOS](https://docs.paxeer.app/kits/ios/): Check payment evidence on iOS before displaying a settled state.
 - [Platform for Java and Kotlin](https://docs.paxeer.app/kits/jvm/): Connect Java and Kotlin services to the Human and agent APIs.
 - [Node client CLI](https://docs.paxeer.app/kits/layerxctl/): Read pending EVM state or inspect a specific block.
-- [Program linter](https://docs.paxeer.app/kits/lint/): Check a guest project against the program ABI.
-- [Merchant middleware](https://docs.paxeer.app/kits/merchant/): Handle checkout sessions and settlement webhooks.
-- [Token metadata](https://docs.paxeer.app/kits/metadata-sdk/): Check upload limits before preparing token media.
+- [Program linter](https://docs.paxeer.app/kits/lint/): Check a guest project and its compiled artifact against the program ABI.
+- [Merchant middleware](https://docs.paxeer.app/kits/merchant/): Handle merchant checkout sessions and settlement webhooks.
+- [Token metadata](https://docs.paxeer.app/kits/metadata-sdk/): Check response size limits before uploading token metadata.
 - [Names CLI](https://docs.paxeer.app/kits/names-cli/): Check that a published site matches its registry entry.
 - [Paxeer Names](https://docs.paxeer.app/kits/names/): Normalize a name and derive its registry key without connecting a wallet.
 - [Next.js](https://docs.paxeer.app/kits/next/): Expose payment and webhook routes from a server application.
@@ -88,13 +88,13 @@ Paxeer X connects EVM applications with LayerX identities, payments, markets, bu
 - [Platform for Rust](https://docs.paxeer.app/kits/rust/): Select a registration tenant and prepare a node connection.
 - [Market SDK v2](https://docs.paxeer.app/kits/sdk-v2/): Type-check a version two request before passing it to a transport.
 - [Market SDK](https://docs.paxeer.app/kits/sdk/): Check raw amounts before formatting them for display.
-- [Seller middleware](https://docs.paxeer.app/kits/seller/): Gate paid content on verified payment evidence.
+- [Seller middleware](https://docs.paxeer.app/kits/seller/): Release paid content only after checking payment evidence.
 - [Contract client v3](https://docs.paxeer.app/kits/sidiora-launchpad-v3/): Inspect the factory ABI and connect to a verified deployment.
 - [Spring Boot](https://docs.paxeer.app/kits/spring/): Protect endpoints with a payment gate in a Spring application.
 - [Pool statistics](https://docs.paxeer.app/kits/stats-sdk/): Read one or several pool summaries through the statistics service.
-- [Platform for Swift](https://docs.paxeer.app/kits/swift/): Quote payments and verify receipts from Swift.
+- [Platform for Swift](https://docs.paxeer.app/kits/swift/): Quote payments and verify execution receipts from Swift.
 - [Platform for TypeScript](https://docs.paxeer.app/kits/typescript/): Prepare an idempotent operation for the Human API.
-- [Public profiles](https://docs.paxeer.app/kits/users-sdk/): Look up wallet profiles and watchlists.
+- [Public profiles](https://docs.paxeer.app/kits/users-sdk/): Look up public wallet profiles and manage watchlists in incipio.
 - [Wallet core](https://docs.paxeer.app/kits/wallet-core/): Share contacts and approval models between wallet clients.
 - [Wallet vault](https://docs.paxeer.app/kits/wallet-vault/): Apply local PIN checks and retry delays in a wallet client.
 - [Paxport wallet](https://docs.paxeer.app/kits/wallet/): Review EVM requests and access a signed-in wallet through Paxport.

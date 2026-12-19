@@ -80,6 +80,11 @@ Set the example shell variables to the installed listener URL and its local auth
 
 ```
 {"jsonrpc":"2.0","id":2,"method":"tasks/get","params":{"id":"<task-id>"}}
+```
+
+To request cancellation, send a separate message with the same task ID.
+
+```
 {"jsonrpc":"2.0","id":3,"method":"tasks/cancel","params":{"id":"<task-id>"}}
 ```
 

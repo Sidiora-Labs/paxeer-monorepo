@@ -8,7 +8,7 @@ Check the incipio chain identifier and inspect deployment roles.
 
 ## Install
 
-The next release will include `github.com/Sidiora-Technologies/KindleLaunch/protocol`.
+Publication is planned for the next release of `github.com/Sidiora-Technologies/KindleLaunch/protocol`.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git

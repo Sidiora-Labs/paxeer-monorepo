@@ -8,7 +8,7 @@ Prepare a synchronous or asynchronous market data client.
 
 ## Install
 
-The next release will include `chainflow-data-gateway`.
+Publication is planned for the next release of `chainflow-data-gateway`.
 
 ```
 python3 -m venv .venv

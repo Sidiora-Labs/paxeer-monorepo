@@ -8,7 +8,7 @@ Check payment evidence on iOS before displaying a settled state.
 
 ## Install
 
-The next release will include `LayerXMobile`. Use Git and Swift 5.9 or newer on macOS for this source install.
+Publication is planned for the next release of `LayerXMobile`. Use Git and Swift 5.9 or newer on macOS for this source install.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git

@@ -8,7 +8,7 @@ Check that a published site matches its registry entry.
 
 ## Install
 
-The next release will include `@paxeer/names-cli`.
+Publication is planned for the next release of `@paxeer/names-cli`.
 
 ```
 npm install --global @paxeer/names-cli

@@ -8,7 +8,7 @@ Protect Express resources with payment and webhook middleware.
 
 ## Install
 
-The next release will include `@sidiora/layerx-express`.
+Publication is planned for the next release of `@sidiora/layerx-express`.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install @sidiora/layerx-express
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { WEBHOOK_ID_HEADER } from '@sidiora/layerx-express'

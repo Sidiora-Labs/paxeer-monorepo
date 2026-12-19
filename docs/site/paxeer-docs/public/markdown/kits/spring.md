@@ -8,7 +8,7 @@ Protect endpoints with a payment gate in a Spring application.
 
 ## Install
 
-The next release will include `com.sidiora.layerx:layerx-spring-boot-starter:0.1.0`.
+Publication is planned for the next release of `com.sidiora.layerx:layerx-spring-boot-starter:0.1.0`.
 
 ```
 mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-spring-boot-starter:0.1.0

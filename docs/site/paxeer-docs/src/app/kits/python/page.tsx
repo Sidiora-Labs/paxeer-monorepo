@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
       <h2>Install</h2>
-      <p>The next release will include <code>layerx-sdk</code>. </p>
+      <p>Publication is planned for the next release of <code>layerx-sdk</code>.</p>
       <pre><code>{"python3 -m venv .venv\n. .venv/bin/activate\npython -m pip install layerx-sdk"}</code></pre>
       <h2>Quickstart</h2>
       <p>Use Python 3.11 or later on a Unix shell. Save the example as <code>check.py</code> and run <code>python check.py</code>.</p>

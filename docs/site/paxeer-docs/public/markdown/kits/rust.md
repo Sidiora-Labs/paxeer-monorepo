@@ -8,7 +8,7 @@ Select a registration tenant and prepare a node connection.
 
 ## Install
 
-The next release will include `layerx-sdk`.
+Publication is planned for the next release of `layerx-sdk`.
 
 ```
 cargo new demo

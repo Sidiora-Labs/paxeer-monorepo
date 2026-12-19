@@ -9,11 +9,11 @@ export default function Page() {
     <DocsLayout>
       <div className="page-header">
         <h1 className="page-title">Platform for Swift</h1>
-        <p className="page-description">Quote payments and verify receipts from Swift.</p>
+        <p className="page-description">Quote payments and verify execution receipts from Swift.</p>
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
       <h2>Install</h2>
-      <p>The next release will include <code>LayerXSDK</code>. Use Git and Swift 5.9 or newer on macOS for this source install.</p>
+      <p>Publication is planned for the next release of <code>LayerXSDK</code>. Use Git and Swift 5.9 or newer on macOS for this source install.</p>
       <pre><code>{"git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git\ncd paxeer-monorepo\nswift build --package-path sdk/platform/swift"}</code></pre>
       <h2>Quickstart</h2>
       <p>Stay in the repository root to exercise the library through its tests. In a Swift package, use a local path dependency pointing to the source directory.</p>

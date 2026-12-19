@@ -2,13 +2,13 @@
 
 # Program linter
 
-Check a guest project against the program ABI.
+Check a guest project and its compiled artifact against the program ABI.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Command-line tools
 
 ## Install
 
-The next release will include `layerx-program-lint`.
+Publication is planned for the next release of `layerx-program-lint`.
 
 ```
 cargo install layerx-program-lint

@@ -8,7 +8,7 @@ Read one or several pool summaries through the statistics service.
 
 ## Install
 
-The next release will include `stats-sdk`. The current workspace manifest is private.
+Publication is planned for the next release of `stats-sdk`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install stats-sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { StatsHttpClient } from 'stats-sdk'

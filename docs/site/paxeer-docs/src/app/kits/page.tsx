@@ -31,8 +31,8 @@ export default function Page() {
         <li><Link href="/kits/next">Next.js</Link> — Expose payment and webhook routes from a server application.</li>
         <li><Link href="/kits/agent">Agent middleware</Link> — Apply budgets and receipt checks to agent spending.</li>
         <li><Link href="/kits/buyer">Buyer middleware</Link> — Evaluate payment offers and check receipt evidence.</li>
-        <li><Link href="/kits/merchant">Merchant middleware</Link> — Handle checkout sessions and settlement webhooks.</li>
-        <li><Link href="/kits/seller">Seller middleware</Link> — Gate paid content on verified payment evidence.</li>
+        <li><Link href="/kits/merchant">Merchant middleware</Link> — Handle merchant checkout sessions and settlement webhooks.</li>
+        <li><Link href="/kits/seller">Seller middleware</Link> — Release paid content only after checking payment evidence.</li>
         <li><Link href="/kits/fastapi">FastAPI</Link> — Protect Python routes and validate webhook configuration.</li>
         <li><Link href="/kits/spring">Spring Boot</Link> — Protect endpoints with a payment gate in a Spring application.</li>
         <li><Link href="/kits/android">Android</Link> — Connect a mobile app to the Human API with brokered sessions.</li>
@@ -57,7 +57,7 @@ export default function Page() {
         <li><Link href="/kits/rust">Platform for Rust</Link> — Select a registration tenant and prepare a node connection.</li>
         <li><Link href="/kits/go">Platform for Go</Link> — Validate an idempotency key before sending a payment request.</li>
         <li><Link href="/kits/jvm">Platform for Java and Kotlin</Link> — Connect Java and Kotlin services to the Human and agent APIs.</li>
-        <li><Link href="/kits/swift">Platform for Swift</Link> — Quote payments and verify receipts from Swift.</li>
+        <li><Link href="/kits/swift">Platform for Swift</Link> — Quote payments and verify execution receipts from Swift.</li>
         <li><Link href="/kits/dotnet">Platform for .NET</Link> — Prepare JSON values for Human API operations in C#.</li>
         <li><Link href="/kits/cli">Platform CLI</Link> — Inspect commands for accounts, receipts and program workspaces.</li>
         <li><Link href="/kits/emulator">Local emulator</Link> — Explore the local environment without connecting to a live network.</li>
@@ -68,7 +68,7 @@ export default function Page() {
         <li><Link href="/kits/layerxctl">Node client CLI</Link> — Read pending EVM state or inspect a specific block.</li>
         <li><Link href="/kits/paxctl">Node operations CLI</Link> — Inspect available node and workflow management commands.</li>
         <li><Link href="/kits/cosmovisor">Cosmovisor</Link> — Supervise a node binary across scheduled upgrades.</li>
-        <li><Link href="/kits/lint">Program linter</Link> — Check a guest project against the program ABI.</li>
+        <li><Link href="/kits/lint">Program linter</Link> — Check a guest project and its compiled artifact against the program ABI.</li>
       </ul>
       <h2>incipio</h2>
       <ul>
@@ -81,9 +81,9 @@ export default function Page() {
         <li><Link href="/kits/candles-sdk">Candles</Link> — Choose a supported chart resolution before requesting history.</li>
         <li><Link href="/kits/ranking-algo-sdk">Rankings</Link> — Discover supported ranking categories for market lists.</li>
         <li><Link href="/kits/indexer-sdk">Trade indexer</Link> — Read recent trades for a pool through the indexer.</li>
-        <li><Link href="/kits/metadata-sdk">Token metadata</Link> — Check upload limits before preparing token media.</li>
+        <li><Link href="/kits/metadata-sdk">Token metadata</Link> — Check response size limits before uploading token metadata.</li>
         <li><Link href="/kits/stats-sdk">Pool statistics</Link> — Read one or several pool summaries through the statistics service.</li>
-        <li><Link href="/kits/users-sdk">Public profiles</Link> — Look up wallet profiles and watchlists.</li>
+        <li><Link href="/kits/users-sdk">Public profiles</Link> — Look up public wallet profiles and manage watchlists in incipio.</li>
         <li><Link href="/kits/protocol">Go contract bindings</Link> — Check the incipio chain identifier and inspect deployment roles.</li>
       </ul>
     </DocsLayout>

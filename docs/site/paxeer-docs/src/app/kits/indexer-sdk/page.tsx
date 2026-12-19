@@ -13,10 +13,10 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / incipio</p>
       <h2>Install</h2>
-      <p>The next release will include <code>indexer-sdk</code>. The current workspace manifest is private.</p>
+      <p>Publication is planned for the next release of <code>indexer-sdk</code>. The current workspace manifest is private.</p>
       <pre><code>{"npm init -y\nnpm install indexer-sdk"}</code></pre>
       <h2>Quickstart</h2>
-      <p>Use Node.js 22 in an empty directory. Save this as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
+      <p>With Node.js 22, save this in the installation directory as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
       <pre><code>{"import { HttpClient } from 'indexer-sdk'\nconsole.log(typeof HttpClient.prototype.recentTrades)"}</code></pre>
       <h2>Main calls</h2>
       <p>Call <code>configure</code> on the client with the indexer base URL. Pass the pool address to <code>recentTrades</code>.</p>

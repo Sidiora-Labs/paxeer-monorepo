@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Command-line tools</p>
       <h2>Install</h2>
-      <p>The next release will include <code>github.com/sei-protocol/seictl</code>. </p>
+      <p>Publication is planned for the next release of <code>github.com/sei-protocol/seictl</code>.</p>
       <pre><code>{"git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git\ncd paxeer-monorepo\ncd tools/paxctl\ngo build -o seictl ."}</code></pre>
       <h2>Quickstart</h2>
       <p>Use Git and Go. The executable retains its original name. Help requires no cluster credentials.</p>

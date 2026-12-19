@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Command-line tools</p>
       <h2>Install</h2>
-      <p>The next release will include <code>@paxeer/names-cli</code>. </p>
+      <p>Publication is planned for the next release of <code>@paxeer/names-cli</code>.</p>
       <pre><code>{"npm install --global @paxeer/names-cli"}</code></pre>
       <h2>Quickstart</h2>
       <p>Use Node.js 24 or later. Set NAME to an existing registered name, BUCKET_URL to its public content origin and RESOLVER to its deployed resolver address. Set PAXEER_RPC_URL from <Link href="/connect">Connect to the network</Link>.</p>

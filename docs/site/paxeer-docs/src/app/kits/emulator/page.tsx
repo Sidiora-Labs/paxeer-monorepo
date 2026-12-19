@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
       <h2>Install</h2>
-      <p>The next release will include <code>layerx-platform-emulator</code>. The emulator ships as a library in the CLI, with no standalone executable.</p>
+      <p>Publication is planned for the next release of <code>layerx-platform-emulator</code>. The emulator ships as a library in the CLI, with no standalone executable.</p>
       <pre><code>{"cargo install layerx-platform-cli"}</code></pre>
       <h2>Quickstart</h2>
       <p>Use a current stable Rust toolchain. Check the available options before creating any local state.</p>

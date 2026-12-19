@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Programs</p>
       <h2>Install</h2>
-      <p>The next release will include <code>layerx-program-sdk</code>. </p>
+      <p>Publication is planned for the next release of <code>layerx-program-sdk</code>.</p>
       <pre><code>{"cargo new demo\ncd demo\ncargo add layerx-program-sdk"}</code></pre>
       <h2>Quickstart</h2>
       <p>With a current stable Rust toolchain, replace <code>src/main.rs</code> with this example and run <code>cargo run</code>.</p>

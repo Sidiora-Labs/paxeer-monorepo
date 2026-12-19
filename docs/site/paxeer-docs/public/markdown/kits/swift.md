@@ -2,13 +2,13 @@
 
 # Platform for Swift
 
-Quote payments and verify receipts from Swift.
+Quote payments and verify execution receipts from Swift.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
 ## Install
 
-The next release will include `LayerXSDK`. Use Git and Swift 5.9 or newer on macOS for this source install.
+Publication is planned for the next release of `LayerXSDK`. Use Git and Swift 5.9 or newer on macOS for this source install.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git

@@ -8,7 +8,7 @@ Discover supported ranking categories for market lists.
 
 ## Install
 
-The next release will include `ranking-algo-sdk`. The current workspace manifest is private.
+Publication is planned for the next release of `ranking-algo-sdk`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install ranking-algo-sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { rankingCategories } from 'ranking-algo-sdk'

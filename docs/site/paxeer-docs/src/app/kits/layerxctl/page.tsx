@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Command-line tools</p>
       <h2>Install</h2>
-      <p>The next release will include <code>layerxctl</code>. This crate disables registry publication. Build it from source.</p>
+      <p>The next release includes <code>layerxctl</code> as source. This crate disables registry publication. Build it from source.</p>
       <pre><code>{"git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git\ncd paxeer-monorepo\ncargo install --path cmd/layerxctl"}</code></pre>
       <h2>Quickstart</h2>
       <p>Use Git and Rust on Unix. Set CONTRACT to a 20-byte target in hex, CALLDATA to ABI-encoded read input and ROOT_DER to a trusted DER certificate file for the HTTPS node. See <Link href="/connect">Connect to the network</Link>.</p>

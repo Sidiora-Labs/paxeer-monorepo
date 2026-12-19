@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
       <h2>Install</h2>
-      <p>The next release will include <code>github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go</code>. </p>
+      <p>Publication is planned for the next release of <code>github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go</code>.</p>
       <pre><code>{"go mod init demo\ngo get github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"}</code></pre>
       <h2>Quickstart</h2>
       <p>With Go 1.25, save this as <code>main.go</code> and run <code>go run .</code>. Expect true.</p>

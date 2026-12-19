@@ -8,7 +8,7 @@ Type-check a version two request before passing it to a transport.
 
 ## Install
 
-The next release will include `@kindle/sdk-v2`. This private package has a types-only entry point and no runtime calls.
+Publication is planned for the next release of `@kindle/sdk-v2`. This private package has a types-only entry point and no runtime calls.
 
 ```
 npm init -y

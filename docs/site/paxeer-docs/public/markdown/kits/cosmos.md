@@ -8,7 +8,7 @@ Encode native messages and query REST services from JavaScript.
 
 ## Install
 
-The next release will include `@pax-js/cosmos`. This checkout has no usable runtime entry point because the declared dist files are missing.
+Publication is planned for the next release of `@pax-js/cosmos`. This checkout has no usable runtime entry point because the declared dist files are missing.
 
 ```
 npm init -y

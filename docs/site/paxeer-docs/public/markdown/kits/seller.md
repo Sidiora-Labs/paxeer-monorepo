@@ -2,13 +2,13 @@
 
 # Seller middleware
 
-Gate paid content on verified payment evidence.
+Release paid content only after checking payment evidence.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
 
 ## Install
 
-The next release will include `@sidiora/layerx-seller-middleware`.
+Publication is planned for the next release of `@sidiora/layerx-seller-middleware`.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install @sidiora/layerx-seller-middleware
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { platform_mw_seller } from '@sidiora/layerx-seller-middleware'

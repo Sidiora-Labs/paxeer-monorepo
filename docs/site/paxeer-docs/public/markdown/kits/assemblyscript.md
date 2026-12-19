@@ -8,7 +8,7 @@ Compile a deterministic amount check to WebAssembly.
 
 ## Install
 
-The next release will include `@sidiora/layerx-program-sdk`.
+Publication is planned for the next release of `@sidiora/layerx-program-sdk`.
 
 ```
 npm init -y

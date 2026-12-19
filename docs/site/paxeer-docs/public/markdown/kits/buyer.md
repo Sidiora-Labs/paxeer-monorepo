@@ -8,7 +8,7 @@ Evaluate payment offers and check receipt evidence.
 
 ## Install
 
-The next release will include `@sidiora/layerx-buyer-middleware`.
+Publication is planned for the next release of `@sidiora/layerx-buyer-middleware`.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install @sidiora/layerx-buyer-middleware
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { platform_mw_buyer } from '@sidiora/layerx-buyer-middleware'

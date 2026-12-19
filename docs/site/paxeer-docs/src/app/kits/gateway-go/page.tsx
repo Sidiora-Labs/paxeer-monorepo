@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Chainflow data gateway</p>
       <h2>Install</h2>
-      <p>The next release will include <code>chainflow-data-gateway</code>. </p>
+      <p>Publication is planned for the next release of <code>chainflow-data-gateway</code>.</p>
       <pre><code>{"git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git\ncd paxeer-monorepo\ncd sdk/chainflow/go\ngo mod download"}</code></pre>
       <h2>Quickstart</h2>
       <p>Use Git and Go 1.25. The module path has no host, so use the checked-in workspace and inspect the services on Client. The consumer example under testdata shows the local module replacement.</p>

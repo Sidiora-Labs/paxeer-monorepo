@@ -13,10 +13,10 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / incipio</p>
       <h2>Install</h2>
-      <p>The next release will include <code>@kindle/production-contracts</code>. The current workspace manifest is private.</p>
+      <p>Publication is planned for the next release of <code>@kindle/production-contracts</code>. The current workspace manifest is private.</p>
       <pre><code>{"npm init -y\nnpm install @kindle/production-contracts"}</code></pre>
       <h2>Quickstart</h2>
-      <p>Use Node.js 22 in an empty directory. Save this as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
+      <p>With Node.js 22, save this in the installation directory as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
       <pre><code>{"import { validateContract } from '@kindle/production-contracts'\nconsole.log(validateContract('UInt256', '125'))"}</code></pre>
       <h2>Main calls</h2>
       <p>Expect true. <code>validateContract</code> returns a boolean for a known schema. <code>decodeContract</code> returns typed data or throws.</p>

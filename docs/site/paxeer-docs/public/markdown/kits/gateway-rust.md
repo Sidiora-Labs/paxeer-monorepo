@@ -8,7 +8,7 @@ Configure an asynchronous gateway client and retry policy.
 
 ## Install
 
-The next release will include `chainflow-data-gateway`.
+Publication is planned for the next release of `chainflow-data-gateway`.
 
 ```
 cargo new demo

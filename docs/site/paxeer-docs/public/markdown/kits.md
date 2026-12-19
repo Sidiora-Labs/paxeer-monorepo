@@ -34,9 +34,9 @@ Start with [Connect to the network](https://docs.paxeer.app/connect) to check ch
 
 - [Buyer middleware](https://docs.paxeer.app/kits/buyer) — Evaluate payment offers and check receipt evidence.
 
-- [Merchant middleware](https://docs.paxeer.app/kits/merchant) — Handle checkout sessions and settlement webhooks.
+- [Merchant middleware](https://docs.paxeer.app/kits/merchant) — Handle merchant checkout sessions and settlement webhooks.
 
-- [Seller middleware](https://docs.paxeer.app/kits/seller) — Gate paid content on verified payment evidence.
+- [Seller middleware](https://docs.paxeer.app/kits/seller) — Release paid content only after checking payment evidence.
 
 - [FastAPI](https://docs.paxeer.app/kits/fastapi) — Protect Python routes and validate webhook configuration.
 
@@ -74,7 +74,7 @@ Start with [Connect to the network](https://docs.paxeer.app/connect) to check ch
 
 - [Platform for Java and Kotlin](https://docs.paxeer.app/kits/jvm) — Connect Java and Kotlin services to the Human and agent APIs.
 
-- [Platform for Swift](https://docs.paxeer.app/kits/swift) — Quote payments and verify receipts from Swift.
+- [Platform for Swift](https://docs.paxeer.app/kits/swift) — Quote payments and verify execution receipts from Swift.
 
 - [Platform for .NET](https://docs.paxeer.app/kits/dotnet) — Prepare JSON values for Human API operations in C#.
 
@@ -92,7 +92,7 @@ Start with [Connect to the network](https://docs.paxeer.app/connect) to check ch
 
 - [Cosmovisor](https://docs.paxeer.app/kits/cosmovisor) — Supervise a node binary across scheduled upgrades.
 
-- [Program linter](https://docs.paxeer.app/kits/lint) — Check a guest project against the program ABI.
+- [Program linter](https://docs.paxeer.app/kits/lint) — Check a guest project and its compiled artifact against the program ABI.
 
 ## incipio
 
@@ -114,10 +114,10 @@ Start with [Connect to the network](https://docs.paxeer.app/connect) to check ch
 
 - [Trade indexer](https://docs.paxeer.app/kits/indexer-sdk) — Read recent trades for a pool through the indexer.
 
-- [Token metadata](https://docs.paxeer.app/kits/metadata-sdk) — Check upload limits before preparing token media.
+- [Token metadata](https://docs.paxeer.app/kits/metadata-sdk) — Check response size limits before uploading token metadata.
 
 - [Pool statistics](https://docs.paxeer.app/kits/stats-sdk) — Read one or several pool summaries through the statistics service.
 
-- [Public profiles](https://docs.paxeer.app/kits/users-sdk) — Look up wallet profiles and watchlists.
+- [Public profiles](https://docs.paxeer.app/kits/users-sdk) — Look up public wallet profiles and manage watchlists in incipio.
 
 - [Go contract bindings](https://docs.paxeer.app/kits/protocol) — Check the incipio chain identifier and inspect deployment roles.

@@ -8,7 +8,7 @@ Access market, explorer and price feed services from Go.
 
 ## Install
 
-The next release will include `chainflow-data-gateway`.
+Publication is planned for the next release of `chainflow-data-gateway`.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git

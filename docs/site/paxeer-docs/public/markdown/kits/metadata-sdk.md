@@ -2,13 +2,13 @@
 
 # Token metadata
 
-Check upload limits before preparing token media.
+Check response size limits before uploading token metadata.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / incipio
 
 ## Install
 
-The next release will include `metadata-sdk`. The current workspace manifest is private.
+Publication is planned for the next release of `metadata-sdk`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install metadata-sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { METADATA_RESPONSE_LIMITS } from 'metadata-sdk'

@@ -8,7 +8,7 @@ Read pending EVM state or inspect a specific block.
 
 ## Install
 
-The next release will include `layerxctl`. This crate disables registry publication. Build it from source.
+The next release includes `layerxctl` as source. This crate disables registry publication. Build it from source.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git

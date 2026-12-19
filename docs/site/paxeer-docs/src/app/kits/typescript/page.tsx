@@ -13,10 +13,10 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
       <h2>Install</h2>
-      <p>The next release will include <code>@sidiora/layerx-sdk</code>. </p>
+      <p>Publication is planned for the next release of <code>@sidiora/layerx-sdk</code>.</p>
       <pre><code>{"npm init -y\nnpm install @sidiora/layerx-sdk"}</code></pre>
       <h2>Quickstart</h2>
-      <p>Use Node.js 22 in an empty directory. Save this as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
+      <p>With Node.js 22, save this in the installation directory as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
       <pre><code>{"import { idempotencyKey } from '@sidiora/layerx-sdk'\nconsole.log(idempotencyKey('checkout-125'))"}</code></pre>
       <h2>Main calls</h2>
       <p>Use a unique key per operation and reuse it on retries. <code>ProductionClient.human</code> sends requests through a configured transport. <code>JsonRpcClient</code> handles node methods.</p>

@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Server and agent integrations</p>
       <h2>Install</h2>
-      <p>The next release will include <code>layerx-fastapi</code>. </p>
+      <p>Publication is planned for the next release of <code>layerx-fastapi</code>.</p>
       <pre><code>{"python3 -m venv .venv\n. .venv/bin/activate\npython -m pip install layerx-fastapi"}</code></pre>
       <h2>Quickstart</h2>
       <p>Use Python 3.11 or later on a Unix shell. Save the example as <code>check.py</code> and run <code>python check.py</code>.</p>

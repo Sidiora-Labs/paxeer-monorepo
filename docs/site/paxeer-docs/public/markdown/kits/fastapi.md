@@ -8,7 +8,7 @@ Protect Python routes and validate webhook configuration.
 
 ## Install
 
-The next release will include `layerx-fastapi`.
+Publication is planned for the next release of `layerx-fastapi`.
 
 ```
 python3 -m venv .venv

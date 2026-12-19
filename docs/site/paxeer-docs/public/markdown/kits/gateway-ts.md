@@ -8,7 +8,7 @@ Inspect gateway resources for market data and price feeds.
 
 ## Install
 
-The next release will include `@sidioralabs/chainflow-data-gateway`.
+Publication is planned for the next release of `@sidioralabs/chainflow-data-gateway`.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install @sidioralabs/chainflow-data-gateway
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import ChainflowDataGateway from '@sidioralabs/chainflow-data-gateway'

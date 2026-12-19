@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Command-line tools</p>
       <h2>Install</h2>
-      <p>The next release will include <code>github.com/Sidiora-Labs/Paxeer-X-Network/sdk/cosmovisor</code>. </p>
+      <p>Publication is planned for the next release of <code>github.com/Sidiora-Labs/Paxeer-X-Network/sdk/cosmovisor</code>.</p>
       <pre><code>{"git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git\ncd paxeer-monorepo\nmake -C sdk cosmovisor"}</code></pre>
       <h2>Quickstart</h2>
       <p>Use Git, Make and Go. Inspect the built executable without starting a node.</p>

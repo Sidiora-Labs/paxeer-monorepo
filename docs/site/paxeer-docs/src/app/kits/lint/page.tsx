@@ -9,11 +9,11 @@ export default function Page() {
     <DocsLayout>
       <div className="page-header">
         <h1 className="page-title">Program linter</h1>
-        <p className="page-description">Check a guest project against the program ABI.</p>
+        <p className="page-description">Check a guest project and its compiled artifact against the program ABI.</p>
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Command-line tools</p>
       <h2>Install</h2>
-      <p>The next release will include <code>layerx-program-lint</code>. </p>
+      <p>Publication is planned for the next release of <code>layerx-program-lint</code>.</p>
       <pre><code>{"cargo install layerx-program-lint"}</code></pre>
       <h2>Quickstart</h2>
       <p>Use stable Rust. Print the ABI before choosing the version for a project.</p>

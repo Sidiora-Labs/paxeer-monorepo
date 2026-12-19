@@ -8,7 +8,7 @@ Inspect the factory ABI and connect to a verified deployment.
 
 ## Install
 
-The next release will include `sidiora-launchpad-v3`. The current workspace manifest is private.
+Publication is planned for the next release of `sidiora-launchpad-v3`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install sidiora-launchpad-v3
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { factoryAbi } from 'sidiora-launchpad-v3'

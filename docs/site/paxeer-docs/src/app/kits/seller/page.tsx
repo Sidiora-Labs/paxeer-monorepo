@@ -9,14 +9,14 @@ export default function Page() {
     <DocsLayout>
       <div className="page-header">
         <h1 className="page-title">Seller middleware</h1>
-        <p className="page-description">Gate paid content on verified payment evidence.</p>
+        <p className="page-description">Release paid content only after checking payment evidence.</p>
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Server and agent integrations</p>
       <h2>Install</h2>
-      <p>The next release will include <code>@sidiora/layerx-seller-middleware</code>. </p>
+      <p>Publication is planned for the next release of <code>@sidiora/layerx-seller-middleware</code>.</p>
       <pre><code>{"npm init -y\nnpm install @sidiora/layerx-seller-middleware"}</code></pre>
       <h2>Quickstart</h2>
-      <p>Use Node.js 22 in an empty directory. Save this as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
+      <p>With Node.js 22, save this in the installation directory as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
       <pre><code>{"import { platform_mw_seller } from '@sidiora/layerx-seller-middleware'\nconsole.log(platform_mw_seller())"}</code></pre>
       <h2>Main calls</h2>
       <p><code>platform_mw_seller()</code> identifies the installed adapter. Use <code>SellerMiddleware</code> to connect your application transport.</p>

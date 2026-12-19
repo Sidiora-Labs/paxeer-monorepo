@@ -13,10 +13,10 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / incipio</p>
       <h2>Install</h2>
-      <p>The next release will include <code>candles-sdk</code>. The current workspace manifest is private.</p>
+      <p>Publication is planned for the next release of <code>candles-sdk</code>. The current workspace manifest is private.</p>
       <pre><code>{"npm init -y\nnpm install candles-sdk"}</code></pre>
       <h2>Quickstart</h2>
-      <p>Use Node.js 22 in an empty directory. Save this as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
+      <p>With Node.js 22, save this in the installation directory as <code>check.mjs</code> and run <code>node check.mjs</code>.</p>
       <pre><code>{"import { supportedResolutions } from 'candles-sdk'\nconsole.log(supportedResolutions.includes('15'))"}</code></pre>
       <h2>Main calls</h2>
       <p>Configure the chart service URL. Use <code>getSymbol</code> to resolve a market and <code>getHistory</code> to request bars.</p>

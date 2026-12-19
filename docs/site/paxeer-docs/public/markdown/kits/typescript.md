@@ -8,7 +8,7 @@ Prepare an idempotent operation for the Human API.
 
 ## Install
 
-The next release will include `@sidiora/layerx-sdk`.
+Publication is planned for the next release of `@sidiora/layerx-sdk`.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install @sidiora/layerx-sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { idempotencyKey } from '@sidiora/layerx-sdk'

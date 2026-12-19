@@ -8,7 +8,7 @@ Inspect available node and workflow management commands.
 
 ## Install
 
-The next release will include `github.com/sei-protocol/seictl`.
+Publication is planned for the next release of `github.com/sei-protocol/seictl`.
 
 ```
 git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git

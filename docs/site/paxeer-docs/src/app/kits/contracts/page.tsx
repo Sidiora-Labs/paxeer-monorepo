@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Chain and contracts</p>
       <h2>Install</h2>
-      <p>The next release will include <code>pax-chain</code>. The manifest points to a missing index.js, so use the source project for development.</p>
+      <p>Publication is planned for the next release of <code>pax-chain</code>. The manifest points to a missing index.js, so use the source project for development.</p>
       <pre><code>{"npm install pax-chain"}</code></pre>
       <h2>Quickstart</h2>
       <p>In a separate empty directory with Git and Node.js, inspect the locked toolchain.</p>

@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / incipio</p>
       <h2>Install</h2>
-      <p>The next release will include <code>github.com/Sidiora-Technologies/KindleLaunch/protocol</code>. </p>
+      <p>Publication is planned for the next release of <code>github.com/Sidiora-Technologies/KindleLaunch/protocol</code>.</p>
       <pre><code>{"git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git\ncd paxeer-monorepo\ncd sdk/launchpad/protocol\ngo mod download"}</code></pre>
       <h2>Quickstart</h2>
       <p>Use Git and Go 1.25. The constant should be 125.</p>

@@ -2,13 +2,13 @@
 
 # Public profiles
 
-Look up wallet profiles and watchlists.
+Look up public wallet profiles and manage watchlists in incipio.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / incipio
 
 ## Install
 
-The next release will include `users-sdk`. The current workspace manifest is private.
+Publication is planned for the next release of `users-sdk`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install users-sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { UsersHttpClient } from 'users-sdk'

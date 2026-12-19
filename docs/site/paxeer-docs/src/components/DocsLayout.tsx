@@ -64,7 +64,7 @@ export function DocsLayout({ children }: { children: ReactNode }) {
       <div className="docs-reading-grid">
         <div className="article-column">
           <details className="mobile-toc"><summary>On this page</summary>{contents}</details>
-          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(pathname) }} /><DocFigure key={pathname} {...topicFigure} /><article id="documentation-article" ref={article} className="article"><CodeBlockWrapper label={pageTitle}>{children}</CodeBlockWrapper></article>
+          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(pathname) }} />{!kit && pathname !== '/kits' && pathname !== '/connect' && <DocFigure key={pathname} {...topicFigure} />}<article id="documentation-article" ref={article} className="article"><CodeBlockWrapper label={pageTitle}>{children}</CodeBlockWrapper></article>
           {related.length > 0 && <section className="doc-related" aria-label="Continue exploring"><p>Continue exploring</p><DocFigure kind="branches" label="Connected paths representing related documentation" caption="Follow the connections across Paxeer X." compact /><div className="doc-related-links">{related.map(item => <Link key={item.href} href={item.href}>{item.title} <span aria-hidden="true">↗</span></Link>)}</div></section>}
           <div className="docs-bottom"><span>Paxeer X · System documentation</span><a href="#main-content">Back to top ↑</a></div>
         </div>

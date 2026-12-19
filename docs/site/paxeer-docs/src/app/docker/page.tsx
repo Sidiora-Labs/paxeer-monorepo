@@ -46,7 +46,7 @@ export default function Docker() {
 
       <ul>
         <li>Docker: <a href="https://docs.docker.com/engine/install/ubuntu/">docs.docker.com/engine/install/ubuntu/</a></li>
-        <li>Docker Compose: <a href="https://docs.docker.com/compose/install/other/">docs.docker.com/compose/install/other/</a></li>
+        <li>Docker Compose: <a href="https://docs.docker.com/compose/install/">docs.docker.com/compose/install/</a></li>
       </ul>
 
       <h2>Four-Node Local Cluster</h2>

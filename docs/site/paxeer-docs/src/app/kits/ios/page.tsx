@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Server and agent integrations</p>
       <h2>Install</h2>
-      <p>The next release will include <code>LayerXMobile</code>. Use Git and Swift 5.9 or newer on macOS for this source install.</p>
+      <p>Publication is planned for the next release of <code>LayerXMobile</code>. Use Git and Swift 5.9 or newer on macOS for this source install.</p>
       <pre><code>{"git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git\ncd paxeer-monorepo\nswift build --package-path sdk/integrations/ios"}</code></pre>
       <h2>Quickstart</h2>
       <p>Stay in the repository root to exercise the library through its tests. In a Swift package, use a local path dependency pointing to the source directory.</p>

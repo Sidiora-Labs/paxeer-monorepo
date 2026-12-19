@@ -8,7 +8,7 @@ Check raw amounts before formatting them for display.
 
 ## Install
 
-The next release will include `@kindle/sdk`. The current workspace manifest is private.
+Publication is planned for the next release of `@kindle/sdk`. The current workspace manifest is private.
 
 ```
 npm init -y
@@ -17,7 +17,7 @@ npm install @kindle/sdk
 
 ## Quickstart
 
-Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+With Node.js 22, save this in the installation directory as `check.mjs` and run `node check.mjs`.
 
 ```
 import { usdl6 } from '@kindle/sdk'
