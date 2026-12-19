@@ -1,4 +1,5 @@
 "use client";
+import { applyMarketUpdate } from "./useMarketsStream";
 import {
   sequenceGuard,
   isPageActive,
@@ -161,6 +162,7 @@ interface SymbolStream {
   orderbook: SidPaxOrderbook | null;
   trades: SidPaxTrade[];
   subsOrderbook: Set<(ob: SidPaxOrderbook | null) => void>;
+  liveTrades: Set<(trade: SidPaxTrade | null) => void>;
   subsTrades: Set<(tr: SidPaxTrade[]) => void>;
   statsData: SidPaxStats | null;
   subsStats: Set<(s: SidPaxStats | null) => void>;
@@ -199,6 +201,7 @@ function ensureStream(symbol: string): SymbolStream | null {
     orderbook: null,
     trades: [],
     subsOrderbook: new Set(),
+    liveTrades: new Set(),
     subsTrades: new Set(),
     statsData: null,
     subsStats: new Set(),
@@ -226,6 +229,7 @@ function connect(symbol: string, s: SymbolStream) {
   }
   const orderbookTopic = `${symbol}@perp_orderbook`;
   const tradeTopic = `${symbol}@perp_trade`;
+  const marketTopic = `${symbol}@market`;
   const statsTopic = `${symbol}@perp_stats`;
 
   let ws: WebSocket;
@@ -250,6 +254,7 @@ function connect(symbol: string, s: SymbolStream) {
       ws.send(JSON.stringify({ event: "subscribe", topic: orderbookTopic }));
       ws.send(JSON.stringify({ event: "subscribe", topic: tradeTopic }));
       ws.send(JSON.stringify({ event: "subscribe", topic: statsTopic }));
+      ws.send(JSON.stringify({ event: "subscribe", topic: marketTopic }));
     } catch {
       /* socket may have closed between open and first send */
     }
@@ -280,6 +285,10 @@ function connect(symbol: string, s: SymbolStream) {
       return;
     }
 
+    if (msg.topic === marketTopic && msg.data) {
+      applyMarketUpdate(symbol, msg.data);
+      return;
+    }
     // Order-book frame
     if (msg.topic === orderbookTopic && msg.data) {
       const book = parseVenueBook(
@@ -295,6 +304,7 @@ function connect(symbol: string, s: SymbolStream) {
     // Trade frame — snapshot or live
     if (msg.topic === tradeTopic && msg.data) {
       if (msg.snapshot && Array.isArray(msg.data.trades)) {
+        s.liveTrades.forEach((cb) => cb(null));
         s.trades = msg.data.trades
           .slice(0, TRADE_CAP)
           .map(parseSidPaxTrade)
@@ -306,12 +316,14 @@ function connect(symbol: string, s: SymbolStream) {
         // New shape: `data.trade` is the full trade object.
         const t = parseSidPaxTrade(msg.data.trade);
         if (!t) return;
+        s.liveTrades.forEach((cb) => cb(t));
         s.trades = [t, ...s.trades].slice(0, TRADE_CAP);
         s.subsTrades.forEach((cb) => cb(s.trades));
       } else if (msg.data.side && msg.data.price != null) {
         // Legacy shape: `data` itself is the trade object.
         const t = parseSidPaxTrade(msg.data);
         if (!t) return;
+        s.liveTrades.forEach((cb) => cb(t));
         s.trades = [t, ...s.trades].slice(0, TRADE_CAP);
         s.subsTrades.forEach((cb) => cb(s.trades));
       }
@@ -389,7 +401,10 @@ function scheduleReconnect(symbol: string, s: SymbolStream) {
 
 function releaseIfIdle(symbol: string, s: SymbolStream) {
   const listeners = () =>
-    s.subsOrderbook.size + s.subsTrades.size + s.subsStats.size;
+    s.liveTrades.size +
+    s.subsOrderbook.size +
+    s.subsTrades.size +
+    s.subsStats.size;
   if (listeners() || s.lingerTimer) return;
   s.lingerTimer = setTimeout(() => {
     s.lingerTimer = null;
@@ -478,6 +493,20 @@ export function subscribeNativeOrderbook(
   cb: (book: SidPaxOrderbook | null) => void,
 ): () => void {
   return subscribeOrderbook(symbol, cb);
+}
+
+/** Only new trades are additive. A replacement snapshot requests history repair. */
+export function subscribeLiveTrades(
+  symbol: string,
+  cb: (trade: SidPaxTrade | null) => void,
+) {
+  const stream = ensureStream(symbol);
+  if (!stream) return null;
+  stream.liveTrades.add(cb);
+  return () => {
+    stream.liveTrades.delete(cb);
+    releaseIfIdle(symbol, stream);
+  };
 }
 
 /** Native workspace trade stream adapter. */

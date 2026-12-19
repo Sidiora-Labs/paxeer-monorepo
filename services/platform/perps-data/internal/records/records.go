@@ -409,6 +409,17 @@ func (s *Symbol) PerpStats(ctx context.Context, symbol string) (PerpStats, error
 	if !ok {
 		return PerpStats{}, ErrUnknownSymbol
 	}
+	return s.PerpStatsByID(ctx, symbol, market)
+}
+
+// MarkByID reads only the prices needed to update a subscribed book.
+func (s *Symbol) MarkByID(ctx context.Context, market string) (mark, index, basis *float64, err error) {
+	m, err := s.latestMark(ctx, market)
+	return m.mark, m.index, m.basis, err
+}
+
+// PerpStatsByID uses the feed's already resolved market identity.
+func (s *Symbol) PerpStatsByID(ctx context.Context, symbol, market string) (PerpStats, error) {
 	window, err := s.fillWindow(ctx, market)
 	if err != nil {
 		return PerpStats{}, err

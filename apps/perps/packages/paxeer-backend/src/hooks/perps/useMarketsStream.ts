@@ -148,6 +148,18 @@ function setConnection(next: ConnectionState) {
   });
 }
 
+/** Merge a single subscribed market without dropping the rest of the catalog. */
+export function applyMarketUpdate(symbol: string, data: unknown): void {
+  const [row] = normalizeMarketsFrame([data]);
+  if (!row || row.symbol !== symbol || !state.marketsBySymbol.has(symbol))
+    return;
+  state.marketsBySymbol.set(symbol, row);
+  state.markets = state.markets.map((current) =>
+    current.symbol === symbol ? row : current,
+  );
+  state.subsMarkets.forEach((cb) => cb(state.markets));
+}
+
 function ensureConnected(): void {
   if (typeof window === "undefined") return;
   if (state.reconnectTimer) return;

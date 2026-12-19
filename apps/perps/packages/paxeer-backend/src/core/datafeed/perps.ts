@@ -1,15 +1,10 @@
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { fetchWithPolicy as fetch } from "@paxeer-network/paxeer-backend/core/net/fetch";
 import { activePoll } from "@paxeer-network/paxeer-backend/core/net/realtime";
-/**
- * UDF-compatible datafeed for TradingView — HyperPax / Sidiora candle stack.
- *
- * Historical bars (`getBars`) read catalog-listed per-symbol UDF REST endpoints
- * directly through data.feed.chainflowtrading.com, using the browser Origin.
- *
- * Live bars (`subscribeBars`) poll the same candle history endpoint for
- * every symbol every 2 seconds while the page is active.
- */
+import {
+  subscribeLiveTrades,
+  type SidPaxTrade,
+} from "../../hooks/perps/useSidPaxMarketStream";
 
 import type {
   IBasicDataFeed,
@@ -49,8 +44,35 @@ function barSeriesKey(symbol: string, resolution: ResolutionString): string {
 // Let the chart build 12h from 4h and calendar weeks/months from days.
 const intraday = ["1", "2", "3", "5", "15", "30", "60", "240", "480"];
 const resolutions = [
-  ...intraday, "120", "360", "720", "1D", "3D", "1W", "1M",
+  ...intraday,
+  "120",
+  "360",
+  "720",
+  "1D",
+  "3D",
+  "1W",
+  "1M",
 ] as ResolutionString[];
+
+export function addFill(
+  previous: Bar | undefined,
+  resolution: string,
+  trade: SidPaxTrade,
+): Bar | undefined {
+  const width = (Number(resolution) || 1440) * 60000;
+  const time = Math.floor(trade.trade_time / width) * width;
+  if (previous && time < previous.time) return;
+  const current = previous?.time === time ? previous : undefined;
+  const open = current?.open ?? previous?.close ?? trade.price;
+  return {
+    time,
+    open,
+    high: Math.max(current?.high ?? open, trade.price),
+    low: Math.min(current?.low ?? open, trade.price),
+    close: trade.price,
+    volume: (current?.volume ?? 0) + trade.contracts,
+  };
+}
 
 export class PerpsDatafeed implements IBasicDataFeed {
   private lastBarCache: Record<string, Bar> = {};
@@ -141,7 +163,9 @@ export class PerpsDatafeed implements IBasicDataFeed {
         onResolve(symbolInfo);
       })
       .catch((err) =>
-        onError(`Candle feed unavailable for ${symbolName}: ${errorMessageForDisplay(err)}`),
+        onError(
+          `Candle feed unavailable for ${symbolName}: ${errorMessageForDisplay(err)}`,
+        ),
       );
   }
 
@@ -227,9 +251,13 @@ export class PerpsDatafeed implements IBasicDataFeed {
     const symbolKey = symbolInfo.ticker ?? symbolInfo.name;
     const seriesKey = barSeriesKey(symbolKey, resolution);
 
+    this.unsubscribeBars(listenerGuid);
+    let current = this.lastBarCache[seriesKey];
+    let revision = 0;
+    let closed = false;
     const pushBar = (bar: Bar) => {
-      const cached = this.lastBarCache[seriesKey];
-      if (!cached || bar.time >= cached.time) {
+      if (!closed && (!current || bar.time >= current.time)) {
+        current = bar;
         this.lastBarCache[seriesKey] = bar;
         onTick(bar);
       }
@@ -237,7 +265,8 @@ export class PerpsDatafeed implements IBasicDataFeed {
 
     // History filters by candle open time. Calendar bars are built from days.
     const lookback = Math.max(300, (Number(resolution) || 1440) * 60);
-    const poll = () => {
+    const repair = () => {
+      const requested = ++revision;
       const now = Math.floor(Date.now() / 1000);
       const qs = new URLSearchParams({
         symbol: symbolKey,
@@ -250,7 +279,8 @@ export class PerpsDatafeed implements IBasicDataFeed {
       return fetch(candleFeedUrl("history", symbolKey, qs))
         .then((r) => r.json())
         .then((data) => {
-          if (data.s !== "ok" || !data.t?.length) return;
+          if (requested !== revision || data.s !== "ok" || !data.t?.length)
+            return;
 
           const idx = data.t.length - 1;
           pushBar({
@@ -265,9 +295,23 @@ export class PerpsDatafeed implements IBasicDataFeed {
         .catch(() => {});
     };
 
-    const stopPoll = activePoll(poll, 2000);
+    const stop =
+      subscribeLiveTrades(normalizeFeedSymbol(symbolKey), (trade) => {
+        if (!trade) {
+          void repair();
+          return;
+        }
+        const bar = addFill(current, String(resolution), trade);
+        if (bar) {
+          revision++;
+          pushBar(bar);
+        }
+      }) ?? activePoll(repair, 2000);
     this.subscribers[listenerGuid] = {
-      cleanup: stopPoll,
+      cleanup: () => {
+        closed = true;
+        stop();
+      },
     };
   }
 

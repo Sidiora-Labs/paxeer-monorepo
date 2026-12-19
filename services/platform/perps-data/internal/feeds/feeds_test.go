@@ -328,6 +328,32 @@ func TestFeeds(t *testing.T) {
 	db := openDB(t)
 	ctx := context.Background()
 	t0 := time.Unix(1_800_000_000, 0)
+	t.Run("coalesced market and stats", func(t *testing.T) {
+		reset(t, db)
+		markPrice(t, db, 0, 4, "100.5", "100")
+		p := providers(t, db)
+		for _, topic := range []string{"BTC@market", "BTC@perp_stats", "ETH@market", "ETH@perp_stats"} {
+			subscribe(t, p, topic)
+		}
+		p.tick(ctx, t0)
+		markPrice(t, db, 0, 5, "101", "100")
+		fill(t, db, 0, 6, 0, 1, 2, true, "101", "250")
+		for _, kind := range []string{"mark", "index", "funding", "fill", "fill"} {
+			message(t, p, "perps.125.0."+kind, at(6, 0))
+		}
+		live := p.tick(ctx, t0.Add(BookInterval))
+		if len(live) != 2 {
+			t.Fatalf("got %d frames", len(live))
+		}
+		fallback := p.tick(ctx, t0.Add(StatsInterval))
+		for _, topic := range []string{"BTC@market", "BTC@perp_stats"} {
+			got, want := only(live, topic), only(fallback, topic)
+			if len(got) != 1 || len(want) != 1 {
+				t.Fatal(topic)
+			}
+			wantJSON(t, got[0].Data, string(want[0].Data))
+		}
+	})
 
 	t.Run("perp_orderbook", func(t *testing.T) {
 		reset(t, db)
