@@ -14,7 +14,7 @@ import (
 func getAction(ctx context.Context, c *cli.Command) error {
 	name := c.StringArg("name")
 	if name == "" {
-		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: seictl node get <name>"))
+		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: paxctl node get <name>"))
 		return cli.Exit("", 1)
 	}
 

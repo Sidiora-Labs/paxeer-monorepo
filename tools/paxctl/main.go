@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	_ "embed"
+	"encoding/json"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/urfave/cli/v3"
 
 	"github.com/sei-protocol/seictl/seinetwork"
@@ -14,6 +18,41 @@ import (
 	"github.com/sei-protocol/seictl/task"
 	"github.com/sei-protocol/seictl/workflow"
 )
+
+//go:embed version.json
+var manifest []byte
+
+func releaseVersion() string {
+	var release struct{ Version string }
+	if err := json.Unmarshal(manifest, &release); err != nil || release.Version == "" {
+		panic("invalid embedded version.json")
+	}
+	return release.Version
+}
+
+var chainIDCmd = cli.Command{
+	Name:      "chain-id",
+	Usage:     "Read the EVM chain ID without a local node or cluster",
+	ArgsUsage: "URL",
+	Action: func(ctx context.Context, cmd *cli.Command) error {
+		if cmd.NArg() != 1 {
+			return fmt.Errorf("usage: paxctl chain-id URL")
+		}
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		client, err := ethclient.DialContext(ctx, cmd.Args().First())
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		id, err := client.ChainID(ctx)
+		if err != nil {
+			return fmt.Errorf("eth_chainId: %w", err)
+		}
+		_, err = fmt.Fprintln(cmd.Writer, id)
+		return err
+	},
+}
 
 var (
 	destinations = struct {
@@ -46,8 +85,11 @@ var (
 	}{}
 
 	seictlCmd = cli.Command{
-		Name: "seictl",
+		Name:    "paxctl",
+		Usage:   "Manage Paxeer nodes and inspect network state",
+		Version: releaseVersion(),
 		Commands: []*cli.Command{
+			&chainIDCmd,
 			&configCmd,
 			&genesisCmd,
 			&patchCmd,

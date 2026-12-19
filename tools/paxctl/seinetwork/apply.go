@@ -14,7 +14,7 @@ import (
 func applyAction(ctx context.Context, c *cli.Command) error {
 	name := c.StringArg("name")
 	if name == "" {
-		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: seictl network apply <name> --preset ..."))
+		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: paxctl network apply <name> --preset ..."))
 		return cli.Exit("", 1)
 	}
 
@@ -57,7 +57,7 @@ func applyAction(ctx context.Context, c *cli.Command) error {
 	if dryRun {
 		mode = "applying (dry-run)"
 	}
-	fmt.Fprintf(os.Stderr, "seictl: %s SeiNetwork %s/%s to %s\n",
+	fmt.Fprintf(os.Stderr, "paxctl: %s SeiNetwork %s/%s to %s\n",
 		mode, obj.GetNamespace(), obj.GetName(), cfg.Host)
 
 	kcli, err := cliutil.NewClient(cfg)
@@ -103,7 +103,7 @@ var applyCmd = cli.Command{
 		"Cluster + namespace come from --kubeconfig (or $KUBECONFIG, " +
 		"or $HOME/.kube/config, or in-cluster) and -n (or the kubeconfig " +
 		"context's default-namespace, or the in-cluster ServiceAccount's " +
-		"namespace). seictl prints the resolved cluster + namespace on " +
+		"namespace). paxctl prints the resolved cluster + namespace on " +
 		"stderr before applying. " +
 		"\n\n" +
 		"Output: post-apply CR on stdout as JSON. Errors on stderr as a " +

@@ -30,7 +30,7 @@ func parseCascade(raw string) (*metav1.DeletionPropagation, error) {
 func deleteAction(ctx context.Context, c *cli.Command) error {
 	name := c.StringArg("name")
 	if name == "" {
-		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: seictl workflow delete <name>"))
+		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: paxctl workflow delete <name>"))
 		return cli.Exit("", 1)
 	}
 

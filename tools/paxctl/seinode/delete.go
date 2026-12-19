@@ -30,7 +30,7 @@ func parseCascade(raw string) (*metav1.DeletionPropagation, error) {
 func deleteAction(ctx context.Context, c *cli.Command) error {
 	name := c.StringArg("name")
 	if name == "" {
-		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: seictl node delete <name>"))
+		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: paxctl node delete <name>"))
 		return cli.Exit("", 1)
 	}
 

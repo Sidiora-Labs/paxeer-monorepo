@@ -50,15 +50,15 @@ func TestEmitCompleteHandoff(t *testing.T) {
 	for _, want := range []string{
 		"node rpc-node-0 released",
 		"paxd is restarting",
-		"seictl node watch rpc-node-0 --until=caught-up -n pacific-1",
+		"paxctl node watch rpc-node-0 --until=caught-up -n pacific-1",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("handoff output missing %q; got:\n%s", want, out)
 		}
 	}
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		if !strings.HasPrefix(line, "seictl:") {
-			t.Errorf("handoff line lacks the seictl: stderr prefix: %q", line)
+		if !strings.HasPrefix(line, "paxctl:") {
+			t.Errorf("handoff line lacks the paxctl: stderr prefix: %q", line)
 		}
 	}
 }

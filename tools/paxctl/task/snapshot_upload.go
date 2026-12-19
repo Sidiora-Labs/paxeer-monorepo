@@ -64,7 +64,7 @@ func snapshotUploadAction(ctx context.Context, c *cli.Command) error {
 			cliutil.EmitStatus(os.Stderr, err)
 			return cli.Exit("", 1)
 		}
-		fmt.Fprintf(os.Stderr, "seictl: discovered snapshot-publish node %s for chain %s\n", node, chain)
+		fmt.Fprintf(os.Stderr, "paxctl: discovered snapshot-publish node %s for chain %s\n", node, chain)
 	}
 
 	sc, err := newSidecarClient(cfg, ns, node, int32(c.Int("port")), c.String("proxy-ca-file"))
@@ -74,7 +74,7 @@ func snapshotUploadAction(ctx context.Context, c *cli.Command) error {
 	}
 
 	id := uuid.New()
-	fmt.Fprintf(os.Stderr, "seictl: submitting snapshot-upload-once %s to %s/%s (poll every %s, timeout %s)\n",
+	fmt.Fprintf(os.Stderr, "paxctl: submitting snapshot-upload-once %s to %s/%s (poll every %s, timeout %s)\n",
 		id, ns, node, interval, timeout)
 
 	pollCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -104,7 +104,7 @@ func snapshotUploadAction(ctx context.Context, c *cli.Command) error {
 		cliutil.EmitStatus(os.Stderr, cerr)
 		return cli.Exit("", 1)
 	}
-	fmt.Fprintf(os.Stderr, "seictl: %s\n", msg)
+	fmt.Fprintf(os.Stderr, "paxctl: %s\n", msg)
 	return nil
 }
 
@@ -149,7 +149,7 @@ func pollUntilTerminal(ctx context.Context, sc *sidecar.SidecarClient, id uuid.U
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, ctxErr
 			}
-			fmt.Fprintf(os.Stderr, "seictl: polling snapshot-upload-once %s: %v (retrying next tick)\n", id, err)
+			fmt.Fprintf(os.Stderr, "paxctl: polling snapshot-upload-once %s: %v (retrying next tick)\n", id, err)
 		} else {
 			switch res.Status {
 			case sidecar.Completed, sidecar.Failed:
@@ -208,7 +208,7 @@ func parseUploadResult(res *sidecar.TaskResult) snapshotUploadResult {
 // operator at the cancel path since the task may still run server-side.
 func timeoutStatus(id uuid.UUID, node string, timeout time.Duration) error {
 	return failStatus(metav1.StatusReasonTimeout, http.StatusGatewayTimeout,
-		"snapshot-upload-once %s timed out after %s; the task may still be running server-side — cancel it with `seictl task delete %s --node %s`",
+		"snapshot-upload-once %s timed out after %s; the task may still be running server-side — cancel it with `paxctl task delete %s --node %s`",
 		id, timeout, id, node)
 }
 

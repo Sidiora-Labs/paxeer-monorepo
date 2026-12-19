@@ -17,7 +17,7 @@ var networkPhases = []string{"Pending", "Initializing", "Ready", "Paused", "Degr
 func watchAction(ctx context.Context, c *cli.Command) error {
 	name := c.StringArg("name")
 	if name == "" {
-		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: seictl network watch <name>"))
+		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: paxctl network watch <name>"))
 		return cli.Exit("", 1)
 	}
 	until := c.String("until")

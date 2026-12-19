@@ -336,7 +336,7 @@ func TestStateSyncRecoveryGuidanceOverAPI(t *testing.T) {
 	}
 	var handoff strings.Builder
 	emitCompleteHandoff(&handoff, "pax", "n")
-	if !strings.Contains(handoff.String(), "paxd is restarting") || !strings.Contains(handoff.String(), "seictl node watch n --until=caught-up -n pax") {
+	if !strings.Contains(handoff.String(), "paxd is restarting") || !strings.Contains(handoff.String(), "paxctl node watch n --until=caught-up -n pax") {
 		t.Fatalf("invalid deployed-daemon handoff: %s", &handoff)
 	}
 	guide, err := os.ReadFile("README.md")

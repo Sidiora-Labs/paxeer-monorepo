@@ -1,14 +1,40 @@
-# Paxeer node operations (`seictl`)
+# paxctl 0.0.70
 
-This directory holds the Go module for `seictl`, the Paxeer node operations
-executable. It manages Kubernetes network, node and workflow resources, runs
-sidecar tasks, patches local node configuration and genesis files, and reads
-shadow comparison reports. The chain daemon is `paxd`; its kernel executes inside
-the node. The Go import path, `SEI_*` environment variables, `sei.io/v1alpha1`
-CRDs and annotation keys retain their spelling. Select the intended Paxeer chain
-ID, node home, pinned `paxd` image and Kubernetes context explicitly.
+Paxeer node operators use this fork of [sei-protocol/seictl](https://github.com/sei-protocol/seictl) to manage node configuration, reports and Kubernetes resources. The Go import path, SEI_* variables, field manager and CRD identifiers retain their original spelling for compatibility.
 
-## Layout
+## Install
+
+Unpack the source module zip, enter its go.mod directory with Go 1.26.0 and run `go build -trimpath -o "$HOME/.local/bin/paxctl" .` with that directory on PATH. Build from the extracted directory so Go applies the pinned fork replacements. The upstream module address does not install this fork.
+
+The Windows client supports remote administration. The local `serve` executor requires a Unix node host.
+
+## Quickstart
+
+On Paxeer X v7.2.0 the EVM chain ID is 125 (0x7d). This read uses the public HTTPS endpoint in [docs/readme/PUBLIC-RPC.md](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/docs/readme/PUBLIC-RPC.md). No account or local node is required.
+
+```sh
+paxctl chain-id https://api-mainnet-beta.paxeer.network
+```
+
+## Commands
+
+| Command | Effect |
+| --- | --- |
+| `chain-id URL` | Print the remote EVM chain ID. Expect 125. |
+| `config`, `genesis`, `patch` | Inspect or change local node files. |
+| `network`, `node`, `workflow` | Manage Kubernetes resources. |
+| `report` | Inspect comparison reports. |
+| `--help`, `--version` | List commands or print the release. |
+
+A failed read prints to stderr and exits nonzero. Cluster commands can return structured status codes. Choose your context explicitly before running them. The legacy build and archive names below refer to the same program.
+
+## Project
+
+[Repository](https://github.com/Sidiora-Labs/paxeer-monorepo) · [Homepage](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/tools/paxctl) · [Bugs](https://github.com/Sidiora-Labs/paxeer-monorepo/issues)
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Reference
 
 - `.agent/` — command smoke runbook.
 - `.github/` — release, container and repository check workflows.
@@ -32,7 +58,7 @@ ID, node home, pinned `paxd` image and Kubernetes context explicitly.
 - `report_list_test.go` — report listing tests.
 - `serve_test.go` — sidecar execution configuration tests.
 - `Makefile` — build, installation, tests, formatting and code generation targets.
-- `go.mod` — module dependencies and local replacements.
+- `go.mod` — module dependencies and fork replacements.
 - `go.sum` — dependency checksums.
 - `version.json` — release version manifest.
 - `.goreleaser.yaml` — native release archives, checksums and version stamping.
@@ -43,8 +69,7 @@ ID, node home, pinned `paxd` image and Kubernetes context explicitly.
 
 ## Build and test
 
-Use Go 1.26.0, Git and Make with the complete monorepo checkout. The local
-replacement in [go.mod](go.mod) requires [core/deps/geth](../../core/deps/geth).
+Use Go 1.26.0, Git and Make with the complete monorepo checkout. The replacements in [go.mod](go.mod) use published modules and require no local checkout of geth.
 Run these targets from `tools/paxctl`; they are defined in [Makefile](Makefile):
 
 ```sh
@@ -161,3 +186,15 @@ The registered command set is defined in [main.go](main.go).
 - [Sidecar keyring](sidecar/docs/keyring.md) — signing backend configuration.
 - [Command smoke procedure](.agent/runbooks/seictl-smoke.md) — chain identity and command examples.
 - [Sidecar OpenAPI contract](sidecar/api/openapi.yaml) — task API requests and responses.
+
+### Reproduce a release build
+
+Check [Paxeer releases](https://github.com/Paxeer-Network/paxctl/releases) for the source revision and checksums of a legacy archive. Windows and ARMv7 archives are unsupported by that release configuration. To build from a reviewed source revision instead, set `SOURCE_REVISION` to its full commit ID and run
+
+```sh
+git clone https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+git checkout --detach "$SOURCE_REVISION"
+cd tools/paxctl
+make build
+```

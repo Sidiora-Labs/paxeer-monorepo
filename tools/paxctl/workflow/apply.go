@@ -14,7 +14,7 @@ import (
 func applyAction(ctx context.Context, c *cli.Command) error {
 	name := c.StringArg("name")
 	if name == "" {
-		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: seictl workflow apply <name> --target ..."))
+		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: paxctl workflow apply <name> --target ..."))
 		return cli.Exit("", 1)
 	}
 
@@ -59,7 +59,7 @@ func applyAction(ctx context.Context, c *cli.Command) error {
 	if dryRun {
 		mode = "applying (dry-run)"
 	}
-	fmt.Fprintf(os.Stderr, "seictl: %s SeiNodeTaskWorkflow %s/%s to %s\n",
+	fmt.Fprintf(os.Stderr, "paxctl: %s SeiNodeTaskWorkflow %s/%s to %s\n",
 		mode, obj.GetNamespace(), obj.GetName(), cfg.Host)
 	if args.migration != "" {
 		emitMigrationPreamble(os.Stderr, args.migration, args.backend, args.target)

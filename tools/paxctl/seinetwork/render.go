@@ -38,7 +38,7 @@ func render(args renderArgs) (*unstructured.Unstructured, error) {
 		return nil, cliutil.UsageError("--preset is required (known: %s)", strings.Join(presetNames(), ", "))
 	}
 	if args.name == "" {
-		return nil, cliutil.UsageError("name is required: seictl network apply <name> --preset ...")
+		return nil, cliutil.UsageError("name is required: paxctl network apply <name> --preset ...")
 	}
 
 	data, err := loadPreset(args.preset)

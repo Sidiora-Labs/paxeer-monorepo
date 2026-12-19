@@ -30,7 +30,7 @@ const caughtUp = "caught-up"
 func watchAction(ctx context.Context, c *cli.Command) error {
 	name := c.StringArg("name")
 	if name == "" {
-		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: seictl node watch <name>"))
+		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: paxctl node watch <name>"))
 		return cli.Exit("", 1)
 	}
 	until := c.String("until")

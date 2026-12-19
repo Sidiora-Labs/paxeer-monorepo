@@ -287,12 +287,8 @@ func extractTarStream(ctx context.Context, r io.Reader, destDir string) error {
 	if err := root.Sync(); err != nil {
 		return err
 	}
-	if hasDest {
-		if err := unix.Renameat2(int(parent.Fd()), stage, int(parent.Fd()), name, unix.RENAME_EXCHANGE); err != nil {
-			return fmt.Errorf("atomically adopting snapshot: %w", err)
-		}
-	} else if err := unix.Renameat2(int(parent.Fd()), stage, int(parent.Fd()), name, unix.RENAME_NOREPLACE); err != nil {
-		return err
+	if err := adoptSnapshot(int(parent.Fd()), stage, name, hasDest); err != nil {
+		return fmt.Errorf("atomically adopting snapshot: %w", err)
 	}
 	return parent.Sync()
 }

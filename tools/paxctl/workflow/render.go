@@ -213,10 +213,10 @@ func configPatchRemovedError() error {
 }
 
 // emitMigrationPreamble prints the loud destructive-migration warning to w
-// before Apply (fires for --dry-run too), matching the "seictl: ..." line style.
+// before Apply (fires for --dry-run too), matching the "paxctl: ..." line style.
 func emitMigrationPreamble(w io.Writer, migration, backend, node string) {
 	// w is an io.Writer interface, so errcheck (enabled in .golangci.yml) requires
 	// the return handled — its default exclusion only covers a literal os.Stderr.
-	_, _ = fmt.Fprintf(w, "seictl: MIGRATION %s backend=%s DESTRUCTIVE wipe-and-resync of %s; "+
+	_, _ = fmt.Fprintf(w, "paxctl: MIGRATION %s backend=%s DESTRUCTIVE wipe-and-resync of %s; "+
 		"local state discarded, node re-bootstraps on %s\n", migration, backend, node, backend)
 }

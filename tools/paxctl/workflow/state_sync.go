@@ -43,7 +43,7 @@ func preflightPhaseError(ns, name, phase string) error {
 	case phaseComplete:
 		return cliutil.UsageError(
 			"workflow %s/%s is already Complete (its hold released on completion). "+
-				"Delete it (`seictl workflow delete %s`) and re-run, or use --name for a fresh run.",
+				"Delete it (`paxctl workflow delete %s`) and re-run, or use --name for a fresh run.",
 			ns, name, name)
 	case phaseFailed:
 		return cliutil.UsageError(
@@ -74,7 +74,7 @@ func preflight(ctx context.Context, kcli client.Client, ns, name string) error {
 func stateSyncAction(ctx context.Context, c *cli.Command) error {
 	node := c.StringArg("node")
 	if node == "" {
-		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("node argument required: seictl workflow state-sync <node>"))
+		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("node argument required: paxctl workflow state-sync <node>"))
 		return cli.Exit("", 1)
 	}
 	name := c.String("name")
@@ -125,7 +125,7 @@ func stateSyncAction(ctx context.Context, c *cli.Command) error {
 	if dryRun {
 		mode = "applying (dry-run)"
 	}
-	fmt.Fprintf(os.Stderr, "seictl: %s SeiNodeTaskWorkflow %s/%s (state-sync target=%s) to %s\n",
+	fmt.Fprintf(os.Stderr, "paxctl: %s SeiNodeTaskWorkflow %s/%s (state-sync target=%s) to %s\n",
 		mode, obj.GetNamespace(), obj.GetName(), node, cfg.Host)
 	if args.migration != "" {
 		emitMigrationPreamble(os.Stderr, args.migration, args.backend, node)
@@ -169,7 +169,7 @@ func stateSyncAction(ctx context.Context, c *cli.Command) error {
 	// until the controller re-confirms it for this apply (kills the false-green
 	// and the re-run TOCTOU). SSA stamped the live generation onto obj.
 	appliedGen := obj.GetGeneration()
-	fmt.Fprintf(os.Stderr, "seictl: watching %s/%s until %s at generation >= %d (timeout %s)\n",
+	fmt.Fprintf(os.Stderr, "paxctl: watching %s/%s until %s at generation >= %d (timeout %s)\n",
 		resolvedNS, name, phaseComplete, appliedGen, timeout)
 	if err := cliutil.RunWatchGen(ctx, cfg, kind.GVR, resolvedNS, name, phaseComplete, appliedGen, timeout, os.Stdout); err != nil {
 		cliutil.EmitStatus(os.Stderr, err)
@@ -184,9 +184,9 @@ func stateSyncAction(ctx context.Context, c *cli.Command) error {
 // was released; the resync runs after Complete, so catch-up is the operator's
 // verification, via the SDK-backed readiness watch.
 func emitCompleteHandoff(w io.Writer, ns, node string) {
-	_, _ = fmt.Fprintf(w, "seictl: workflow Complete: node %s released, paxd is restarting and the resync begins now\n", node)
-	_, _ = fmt.Fprintf(w, "seictl: Complete means the recipe's mutations landed, not that the node caught up. Verify catch-up:\n")
-	_, _ = fmt.Fprintf(w, "seictl:   seictl node watch %s --until=caught-up -n %s\n", node, ns)
+	_, _ = fmt.Fprintf(w, "paxctl: workflow Complete: node %s released, paxd is restarting and the resync begins now\n", node)
+	_, _ = fmt.Fprintf(w, "paxctl: Complete means the recipe's mutations landed, not that the node caught up. Verify catch-up:\n")
+	_, _ = fmt.Fprintf(w, "paxctl:   paxctl node watch %s --until=caught-up -n %s\n", node, ns)
 }
 
 var stateSyncCmd = cli.Command{

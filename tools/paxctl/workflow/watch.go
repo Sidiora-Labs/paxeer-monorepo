@@ -18,7 +18,7 @@ var workflowPhases = []string{"Pending", "Running", "Complete", "Failed"}
 func watchAction(ctx context.Context, c *cli.Command) error {
 	name := c.StringArg("name")
 	if name == "" {
-		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: seictl workflow watch <name>"))
+		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("name argument required: paxctl workflow watch <name>"))
 		return cli.Exit("", 1)
 	}
 	until := c.String("until")

@@ -15,7 +15,7 @@ import (
 func submitAction(ctx context.Context, c *cli.Command) error {
 	taskType := c.StringArg("type")
 	if taskType == "" {
-		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("type argument required: seictl task submit <type> --node ..."))
+		cliutil.EmitStatus(os.Stderr, cliutil.UsageError("type argument required: paxctl task submit <type> --node ..."))
 		return cli.Exit("", 1)
 	}
 
