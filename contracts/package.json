@@ -1,17 +1,15 @@
 {
   "name": "pax-chain",
   "version": "0.1.0",
-  "description": "\"Contracts for Pax Chain\"",
-  "main": "index.js",
-  "directories": {
-    "lib": "lib",
-    "test": "test"
-  },
+  "description": "Paxeer chain 125 precompile ABIs and addresses",
+  "main": "./dist/index.cjs",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "listen:staking": "tsx test/staking-event-listener.ts",
     "trigger:staking": "tsx test/staking-event-trigger.ts",
-    "e2e:staking": "tsx test/run-staking-test.ts"
+    "e2e:staking": "tsx test/run-staking-test.ts",
+    "test": "npm run build && node --test test/abi.test.mjs",
+    "build": "node scripts/build-abi.mjs",
+    "prepack": "npm run build"
   },
   "author": "Sidiora Labs",
   "license": "Apache-2.0",
@@ -27,13 +25,10 @@
     "hardhat": "^2.20.1",
     "tsx": "^4.20.3",
     "typescript": "^5.9.2",
-    "hardhat-gas-reporter": "^2.3.0"
-  },
-  "dependencies": {
+    "hardhat-gas-reporter": "^2.3.0",
     "@openzeppelin/contracts": "^5.4.0",
     "@openzeppelin/upgrades-core": "^1.32.3",
     "bignumber.js": "^9.1.2",
-    "dotenv": "^16.3.1",
     "lodash": "^4.18.0",
     "viem": "^2.31.4"
   },
@@ -73,5 +68,30 @@
     "yargs-parser@<5.0.1": "5.0.1",
     "elliptic": "npm:@mapped/elliptic@6.6.10",
     "request": "npm:@cypress/request@4.0.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo.git",
+    "directory": "contracts"
+  },
+  "bugs": {
+    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
+  },
+  "homepage": "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/contracts#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist/index.cjs", "dist/index.d.ts",
+    "NOTICE",
+    "CHANGELOG.md",
+    "examples/quickstart.*"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.cjs"
+    }
   }
 }
