@@ -52,6 +52,7 @@ PxMethod = Literal[
     "px_getSequenceBatch",
     "px_requestFunds",
     "px_listHolderRecords",
+    "px_openSession",
     "px_getCapabilities",
     "px_getRouteCatalogue",
 ]
@@ -75,6 +76,7 @@ PX_METHODS: tuple[PxMethod, ...] = (
     "px_getSequenceBatch",
     "px_requestFunds",
     "px_listHolderRecords",
+    "px_openSession",
     "px_getCapabilities",
     "px_getRouteCatalogue",
 )
@@ -434,6 +436,12 @@ class PxClient:
     def list_assets(self) -> PxAssetTable:
         return decode_px_asset_table(self.call("px_listAssets", []))
 
+    def get_chain_id(self) -> int:
+        value = self._call_result("eth_chainId", [])
+        if not isinstance(value, str) or not re.fullmatch(r"0x(?:0|[1-9a-f][0-9a-f]{0,63})", value):
+            raise ValueError("invalid-chain-id")
+        return int(value, 16)
+
     def get_network(self) -> PxNetworkHead:
         return decode_px_network_head(self.call("px_getNetwork", []))
 
@@ -519,7 +527,7 @@ class PxClient:
         return result
 
     def _call_result(self, method: str, params: list[object]) -> object:
-        if method not in PX_METHODS or not isinstance(params, list):
+        if (method != "eth_chainId" and method not in PX_METHODS) or not isinstance(params, list):
             raise ValueError("invalid-px-method")
         self._id += 1
         request_id = self._id

@@ -2,33 +2,41 @@ from __future__ import annotations
 
 import base64
 import csv
+import gzip
 import hashlib
 import io
+import tarfile
 import tomllib
 import zipfile
 from pathlib import Path
 
-NAME = "layerx_sdk"
-VERSION = "0.1.0"
+ROOT = Path(__file__).resolve().parent
+PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+NAME = PROJECT["name"].replace("-", "_")
+VERSION = PROJECT["version"]
 DIST_INFO = f"{NAME}-{VERSION}.dist-info"
 WHEEL_NAME = f"{NAME}-{VERSION}-py3-none-any.whl"
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 
 def _metadata() -> bytes:
-    with Path(__file__).with_name("pyproject.toml").open("rb") as manifest:
-        license_expression = tomllib.load(manifest)["project"]["license"]
-    return (
-        "Metadata-Version: 2.4\n"
-        "Name: layerx-sdk\n"
-        f"Version: {VERSION}\n"
-        "Summary: Generated LayerX Agent API Python SDK\n"
-        "Requires-Python: >=3.11\n"
-        f"License-Expression: {license_expression}\n"
-        "Provides-Extra: derivation\n"
-        "Requires-Dist: cryptography>=41; extra == 'derivation'\n"
-        "\n"
-    ).encode()
+    headers = [
+        "Metadata-Version: 2.4",
+        f"Name: {PROJECT['name']}",
+        f"Version: {VERSION}",
+        f"Summary: {PROJECT['description']}",
+        f"Author: {PROJECT['authors'][0]['name']}",
+        f"Requires-Python: {PROJECT['requires-python']}",
+        f"License-Expression: {PROJECT['license']}",
+        *(f"License-File: {name}" for name in PROJECT["license-files"]),
+        *(f"Classifier: {value}" for value in PROJECT["classifiers"]),
+        *(f"Project-URL: {name}, {url}" for name, url in PROJECT["urls"].items()),
+        "Description-Content-Type: text/markdown",
+    ]
+    for extra, dependencies in PROJECT["optional-dependencies"].items():
+        headers.append(f"Provides-Extra: {extra}")
+        headers.extend(f"Requires-Dist: {dep}; extra == '{extra}'" for dep in dependencies)
+    return ("\n".join(headers) + "\n\n").encode() + (ROOT / PROJECT["readme"]).read_bytes()
 
 
 def _wheel() -> bytes:
@@ -41,14 +49,48 @@ def _wheel() -> bytes:
     )
 
 
-def _source_files(root: Path) -> dict[str, bytes]:
-    files: dict[str, bytes] = {}
-    for path in sorted((root / "layerx_sdk").rglob("*")):
-        if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc":
-            files[path.relative_to(root).as_posix()] = path.read_bytes()
-    data_root = f"{NAME}-{VERSION}.data/data/share/layerx-sdk/examples"
-    for path in sorted((root / "examples").glob("*.py")):
-        files[f"{data_root}/{path.name}"] = path.read_bytes()
+def _sources() -> dict[str, bytes]:
+    paths = [
+        *ROOT.glob("layerx_sdk/**/*.py"),
+        *ROOT.glob("layerx_sdk/**/*.pyi"),
+        ROOT / "layerx_sdk/py.typed",
+        ROOT / "layerx_sdk/generated/guarantees.md",
+        *ROOT.glob("examples/*.py"),
+    ]
+    files = {}
+    for path in paths:
+        if path.resolve() != path:
+            raise ValueError(f"Unexpected link: {path.name}")
+        files[path.relative_to(ROOT).as_posix()] = path.read_bytes()
+    return files
+
+
+def build_sdist(sdist_directory: str, config_settings: object | None = None) -> str:
+    del config_settings
+    files = _sources()
+    for name in ("pyproject.toml", "build_backend.py", "README.md", "CHANGELOG.md", *PROJECT["license-files"]):
+        files[name] = (ROOT / name).read_bytes()
+    files["PKG-INFO"] = _metadata()
+    prefix = f"{NAME}-{VERSION}"
+    target = Path(sdist_directory) / f"{prefix}.tar.gz"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.GzipFile(str(target), "wb", mtime=0) as stream:
+        with tarfile.open(fileobj=stream, mode="w", format=tarfile.PAX_FORMAT) as archive:
+            for name, content in sorted(files.items()):
+                entry = tarfile.TarInfo(f"{prefix}/{name}")
+                entry.size = len(content)
+                archive.addfile(entry, io.BytesIO(content))
+    return target.name
+
+
+def _wheel_files() -> dict[str, bytes]:
+    files = {}
+    data_root = f"{NAME}-{VERSION}.data/data/share/layerx-sdk"
+    for name, content in _sources().items():
+        files[f"{data_root}/{name}" if name.startswith("examples/") else name] = content
+    files[f"{data_root}/CHANGELOG.md"] = (ROOT / "CHANGELOG.md").read_bytes()
+    for name in PROJECT["license-files"]:
+        files[f"{DIST_INFO}/licenses/{name}"] = (ROOT / name).read_bytes()
     files[f"{DIST_INFO}/METADATA"] = _metadata()
     files[f"{DIST_INFO}/WHEEL"] = _wheel()
     return files
@@ -78,10 +120,9 @@ def build_wheel(
     metadata_directory: str | None = None,
 ) -> str:
     del config_settings, metadata_directory
-    root = Path(__file__).resolve().parent
     destination = Path(wheel_directory)
     destination.mkdir(parents=True, exist_ok=True)
-    files = _source_files(root)
+    files = _wheel_files()
     files[f"{DIST_INFO}/RECORD"] = _record(files)
     wheel_path = destination / WHEEL_NAME
     with zipfile.ZipFile(wheel_path, "w") as archive:

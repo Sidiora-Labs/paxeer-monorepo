@@ -101,6 +101,7 @@ from .native_program_call import (
 from .native_program_call import (
     encode_native_program_call as encode_native_program_call,
 )
+from .production import RETIRED_OPERATION_NAMES as RETIRED_OPERATION_NAMES
 from .production import AGENT_OPERATIONS as AGENT_OPERATIONS
 from .production import HUMAN_OPERATIONS as HUMAN_OPERATIONS
 from .production import IdempotencyKey as IdempotencyKey

@@ -9,6 +9,8 @@ version = "0.1.0"
 description = "Production Python SDK for the LayerX Agent and Human APIs"
 requires-python = ">=3.11"
 license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+readme = "README.md"
 authors = [{ name = "Sidiora Labs" }]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -17,11 +19,16 @@ classifiers = [
   "Typing :: Typed",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/services/agent/sdk/python"
+Repository = "https://github.com/Sidiora-Labs/paxeer-monorepo.git"
+Issues = "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
+
 [project.optional-dependencies]
 derivation = ["cryptography>=41"]
 
 [tool.layerx-build]
-contract-major = 1
+contract-major = 2
 source-date-epoch = 315532800
 
 [tool.pytest.ini_options]

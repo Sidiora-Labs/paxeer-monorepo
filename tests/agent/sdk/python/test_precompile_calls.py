@@ -47,6 +47,10 @@ from layerx_sdk.perps import (
 
 ROOT = Path(__file__).resolve().parents[4]
 TOPICS = {
+    "ChainLaunched": "cc3fdcbf1588c99f8d97297b1e742174af195b321237d1f9517f600bdb62817d",
+    "ChainRevenueEpochOpened": "052cccce5cfb5c079d591a2ac716ddd1759e66d62f036bd44be608ac47615703",
+    "ChainRevenueClaimed": "1e561bbeb84dbf638f5444931d883ff8a4ff458bea55b7c85f2f198bcd17630e",
+    "LaunchedChainRetired": "562436e1654eaa173e7e0825a3f072b8d0f9056f0ae31ef5c72a894137a0392a",
     "MarginDeposited": "456ba29aa60d5cac1a6dc1c0f3df30b1f18963fd90dafe8c5f4a6de80440118a",
     "MarginWithdrawalRequested": "9cf8600ce0e07d0d2b0b82ed99fc940eb6121143201d8d682c25fc74972c88f0",
     "OrderCancelRequested": "39148489da3c16ee8c589a95e2f0c869816ee4f816b4ba1b85b32bc6d94c0241",
@@ -176,7 +180,7 @@ class PrecompileCallsTest(unittest.TestCase):
                 )
                 self.assertEqual(spec.topic0, "0x" + TOPICS[spec.name])
                 declared += 1
-        self.assertEqual(declared, 19)
+        self.assertEqual(declared, 23)
 
     def test_launchpad_generated_write_mutability_matches_abi(self) -> None:
         launchpad_writes = {

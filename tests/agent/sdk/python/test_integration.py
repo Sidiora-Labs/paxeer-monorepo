@@ -455,7 +455,8 @@ class PythonSdkIntegration(unittest.TestCase):
         for path in sorted((ROOT / "layerx_sdk").rglob("*.pyi")):
             ast.parse(path.read_text(), filename=str(path))
         examples = sorted((ROOT / "examples").glob("*.py"))
-        self.assertEqual(len(examples), 5)
+        self.assertEqual(len(examples), 6)
+        self.assertIn(ROOT / "examples/quickstart.py", examples)
         for path in examples:
             ast.parse(path.read_text(), filename=str(path))
 
@@ -474,8 +475,10 @@ class PythonSdkIntegration(unittest.TestCase):
                 self.assertIn("layerx_sdk/py.typed", names)
                 self.assertEqual(
                     len([name for name in names if "/share/layerx-sdk/examples/" in name]),
-                    5,
+                    6,
                 )
+                self.assertIn("layerx_sdk-0.1.0.dist-info/licenses/NOTICE", names)
+                self.assertIn("layerx_sdk-0.1.0.data/data/share/layerx-sdk/examples/quickstart.py", names)
                 metadata = archive.read("layerx_sdk-0.1.0.dist-info/METADATA").decode()
                 self.assertIn("Requires-Python: >=3.11", metadata)
 

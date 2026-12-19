@@ -119,6 +119,7 @@ from .native_program_call import (
 )
 from .production import (
     AGENT_OPERATIONS,
+    RETIRED_OPERATION_NAMES,
     HUMAN_OPERATIONS,
     IdempotencyKey,
     PlatformSdkError,
@@ -323,6 +324,7 @@ __all__ = [
     "chain_rpc_url",
     "ai_market",
     "AGENT_OPERATIONS",
+    "RETIRED_OPERATION_NAMES",
     "APPROVAL_CONTRACT_INTRODUCED",
     "APPROVAL_DECISION_OUTCOMES",
     "APPROVAL_ENFORCEMENT_NOTICE",

@@ -4,6 +4,7 @@ from typing import Literal, Protocol, Self, TypeAlias, TypeVar
 
 from .generated.client import Operation
 
+RETIRED_OPERATION_NAMES: tuple[str, ...]
 AGENT_OPERATIONS: tuple[Operation, ...]
 HUMAN_OPERATIONS: tuple[str, ...]
 HumanOperation: TypeAlias = Literal[

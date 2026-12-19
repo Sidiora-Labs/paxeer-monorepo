@@ -15,6 +15,7 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_ope
 from .production import (
     _AGENT_IDEMPOTENT,
     AGENT_OPERATIONS,
+    RETIRED_OPERATION_NAMES,
     IdempotencyKey,
     PlatformPlane,
     PlatformSdkError,
@@ -565,7 +566,9 @@ class AgentEnvelopeTransport(ProductionTransport):
         request: object,
         idempotency_key: IdempotencyKey | None,
     ) -> AgentEnvelopeSuccess:
-        if plane != "agent" or not isinstance(operation, str) or operation not in AGENT_OPERATIONS:
+        if plane != "agent" or not isinstance(operation, str) or (
+            operation not in AGENT_OPERATIONS and operation not in RETIRED_OPERATION_NAMES
+        ):
             raise _unavailable_capability()
         if not isinstance(request, Mapping) or any(not isinstance(key, str) for key in request):
             raise _invalid_argument()

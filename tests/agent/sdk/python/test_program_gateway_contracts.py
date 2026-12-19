@@ -104,7 +104,7 @@ def test_precompile_legacy_encoding_and_perps_rejections_remain():
 
 def test_launchpad_selector_mutabilities_come_from_committed_abi_artifacts():
     roles = ("Router", "SidioraFactory", "Quoter", "PoolRegistry", "FeesRouter",
-             "FeeAccumulator", "ProtocolConfig")
+             "FeeAccumulator", "ProtocolConfig", "ChainLaunch")
     expected = {}
     for role in roles:
         entries = json.loads((ROOT / "precompiles/launchpad/abi" / (role + ".json")).read_text())
