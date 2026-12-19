@@ -35,8 +35,8 @@ func NewStore(db *sql.DB, schema string, policy Policy) (*Store, error) {
 	return &Store{db: db, schema: pq.QuoteIdentifier(schema), policy: copyPolicy}, nil
 }
 
-func (s *Store) mutate(ctx context.Context, effect func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+func inTx(ctx context.Context, db *sql.DB, effect func(*sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -45,6 +45,42 @@ func (s *Store) mutate(ctx context.Context, effect func(*sql.Tx) error) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// PostgreSQL can price a nearly empty partial index at all the pages left
+// by an earlier backlog. Keep the preference local to the outbox operation.
+const preferIndexes = "SET LOCAL enable_seqscan = off"
+
+// OutboxTx runs an outbox operation in its own transaction. COMMIT and
+// ROLLBACK both restore the connection's planner settings.
+func OutboxTx(ctx context.Context, db *sql.DB, effect func(*sql.Tx) error) error {
+	return inTx(ctx, db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, preferIndexes); err != nil {
+			return err
+		}
+		return effect(tx)
+	})
+}
+
+// OutboxLookup scopes a conflict read inside the block writer's transaction.
+// Restore the writer's preference before it goes on to project the block.
+func OutboxLookup(ctx context.Context, tx *sql.Tx, read func() error) (err error) {
+	var prior string
+	if err = tx.QueryRowContext(ctx, "SHOW enable_seqscan").Scan(&prior); err != nil {
+		return err
+	}
+	if prior == "off" {
+		return read()
+	}
+	if _, err = tx.ExecContext(ctx, preferIndexes); err != nil {
+		return err
+	}
+	defer func() {
+		if _, restoreErr := tx.ExecContext(ctx, "SET LOCAL enable_seqscan = on"); err == nil {
+			err = restoreErr
+		}
+	}()
+	return read()
 }
 
 func (s *Store) table(name string) string { return s.schema + "." + name }
@@ -81,7 +117,9 @@ func (s *Store) Enqueue(ctx context.Context, tx *sql.Tx, subject string, e Envel
 	}
 	var old []byte
 	var oldSubject string
-	if err = tx.QueryRowContext(ctx, "SELECT perps_seq,subject,envelope FROM "+s.table("delivery_outbox")+" WHERE event_id=$1", e.EventID).Scan(&sequence, &oldSubject, &old); err != nil {
+	if err = OutboxLookup(ctx, tx, func() error {
+		return tx.QueryRowContext(ctx, "SELECT perps_seq,subject,envelope FROM "+s.table("delivery_outbox")+" WHERE event_id=$1", e.EventID).Scan(&sequence, &oldSubject, &old)
+	}); err != nil {
 		return 0, err
 	}
 	if oldSubject != subject || !bytes.Equal(old, wire) {
@@ -155,8 +193,8 @@ func (s *Store) claim(ctx context.Context, owner string, limit int, duration tim
 		return nil, errors.New("delivery: invalid lease bounds")
 	}
 	out := []Lease{}
-	err := s.mutate(ctx, func(tx *sql.Tx) (resultErr error) {
-		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtext($1))", s.table("delivery_outbox")); err != nil {
+	err := inTx(ctx, s.db, func(tx *sql.Tx) (resultErr error) {
+		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtext($1)), set_config('enable_seqscan','off',true)", s.table("delivery_outbox")); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, s.claimSQL(relay), limit, owner, duration.Milliseconds())
@@ -257,7 +295,7 @@ func leaseKeys(leases []Lease) (ids, owners, fences any) {
 // commits the rows it matched and reports ErrLease when it matched fewer.
 func (s *Store) fencedUpdate(ctx context.Context, want int, query string, args ...any) error {
 	var n int64
-	err := s.mutate(ctx, func(tx *sql.Tx) error {
+	err := OutboxTx(ctx, s.db, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, query, args...)
 		if err != nil {
 			return err
@@ -359,7 +397,7 @@ func (s *Store) RetryBatch(ctx context.Context, leases []Lease, classes []Failur
 	const permanent = "(o.state='pending' AND (l.class <> 'transient' OR o.attempts >= $5::integer))"
 	var out []Quarantine
 	var n int64
-	err := s.mutate(ctx, func(tx *sql.Tx) error {
+	err := OutboxTx(ctx, s.db, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "UPDATE "+s.table("delivery_outbox")+" o SET state=CASE WHEN o.state='quarantined' OR "+permanent+" THEN 'quarantined' ELSE 'pending' END,failure_class=CASE WHEN o.state='quarantined' THEN o.failure_class WHEN l.class='transient' AND o.attempts >= $5::integer THEN 'exhausted' ELSE l.class END,available_at=CASE WHEN "+permanent+" THEN clock_timestamp() ELSE clock_timestamp()+(LEAST($6::bigint*power(2::numeric,LEAST(GREATEST(o.attempts,1),40)-1),$7::bigint)::bigint*interval '1 millisecond') END,lease_owner=NULL,lease_until=NULL FROM unnest($1::text[],$2::text[],$3::bigint[],$4::text[]) AS l(event_id,owner,fence,class), "+s.table("delivery_outbox")+" p WHERE p.event_id=l.event_id AND o.event_id=l.event_id AND o.lease_owner=l.owner AND o.fence=l.fence AND o.lease_until>clock_timestamp() AND "+openRow+quarantineReturning, ids, owners, fences, pq.Array(names), maxAttempts, delay.Milliseconds(), max(delay, MaxRetryDelay).Milliseconds())
 		if err != nil {
 			return err
@@ -390,8 +428,10 @@ func (s *Store) ReleaseBatch(ctx context.Context, leases []Lease) error {
 // the relay until it is requeued. Rows of a permanent failure class stay
 // quarantined.
 func (s *Store) Requeue(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE "+s.table("delivery_outbox")+" SET state='pending',attempts=0 WHERE state='quarantined' AND failure_class='transient' AND available_at<=statement_timestamp()")
-	return err
+	return OutboxTx(ctx, s.db, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE "+s.table("delivery_outbox")+" SET state='pending',attempts=0 WHERE state='quarantined' AND failure_class='transient' AND available_at<=statement_timestamp()")
+		return err
+	})
 }
 
 // Quarantined counts the quarantined outbox rows not yet announced. A row
@@ -399,7 +439,9 @@ func (s *Store) Requeue(ctx context.Context) error {
 // message) is resolved and not counted.
 func (s *Store) Quarantined(ctx context.Context) (int64, error) {
 	var n int64
-	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM "+s.table("delivery_outbox")+" WHERE state='quarantined' AND broker_sequence IS NULL").Scan(&n)
+	err := OutboxTx(ctx, s.db, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT count(*) FROM "+s.table("delivery_outbox")+" WHERE state='quarantined' AND broker_sequence IS NULL").Scan(&n)
+	})
 	return n, err
 }
 
@@ -408,7 +450,9 @@ func (s *Store) Quarantined(ctx context.Context) (int64, error) {
 // the outbox; it is zero when no row is open.
 func (s *Store) HeadAge(ctx context.Context) (time.Duration, error) {
 	var ms int64
-	err := s.db.QueryRowContext(ctx, s.headAgeSQL()).Scan(&ms)
+	err := OutboxTx(ctx, s.db, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, s.headAgeSQL()).Scan(&ms)
+	})
 	return time.Duration(ms) * time.Millisecond, err
 }
 
@@ -425,7 +469,9 @@ func (s *Store) PrunePublished(ctx context.Context, name, holder string) (int64,
 	}
 	var held bool
 	var n int64
-	err := s.db.QueryRowContext(ctx, s.prunePublishedSQL(), name, holder).Scan(&held, &n)
+	err := OutboxTx(ctx, s.db, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, s.prunePublishedSQL(), name, holder).Scan(&held, &n)
+	})
 	if err != nil {
 		return 0, err
 	}
@@ -492,7 +538,7 @@ func (s *Store) CheckAttemptBudgetBatch(ctx context.Context, leases []Lease, max
  UNION ALL SELECT perps_seq,event_id,failure_class,true FROM changed`
 	exhausted := make(map[string]bool, len(leases))
 	var quarantined []Quarantine
-	err := s.mutate(ctx, func(tx *sql.Tx) error {
+	err := OutboxTx(ctx, s.db, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, query, ids, owners, fences, maxAttempts)
 		if err != nil {
 			return err
@@ -580,7 +626,7 @@ func (s *Store) quarantineConsumer(ctx context.Context, consumer, generation, su
 	}
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	return s.mutate(cleanup, func(tx *sql.Tx) error {
+	return inTx(cleanup, s.db, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(cleanup, "INSERT INTO "+s.table("delivery_quarantine")+"(consumer_id,projection_generation,envelope_hash,subject,envelope,failure_class) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING", consumer, generation, Hash(wire), subject, wire, string(class))
 		if err != nil {
 			return err

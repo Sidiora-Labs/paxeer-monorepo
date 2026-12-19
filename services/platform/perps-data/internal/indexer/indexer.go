@@ -427,7 +427,9 @@ func (ix *Indexer) checkOutbox(ctx context.Context) error {
 // The span includes gaps and resolved rows; it is zero when no row is open.
 func (ix *Indexer) observeOutbox(ctx context.Context) (int64, time.Duration, error) {
 	var pending, oldestMs int64
-	if err := ix.db.QueryRowContext(ctx, outboxSQL).Scan(&pending, &oldestMs); err != nil {
+	if err := delivery.OutboxTx(ctx, ix.db, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, outboxSQL).Scan(&pending, &oldestMs)
+	}); err != nil {
 		return 0, 0, fmt.Errorf("indexer: read outbox: %w", err)
 	}
 	ix.outboxPending.Set(float64(pending))

@@ -779,6 +779,10 @@ func put(out *[]outMsg, policy delivery.Policy, subject, kind, id string, f deco
 
 const outboxCols = 5
 
+// The bind limit allows 13,107 inserts, but a conflict lookup that large
+// can cost more than scanning the outbox. Bound the primary key probes.
+const outboxLookupBatch = 1000
+
 // enqueueAll inserts msgs into the outbox in order, as delivery.Store.Enqueue
 // does one at a time, in one statement per parameter limit: a message whose
 // event id is stored or queued earlier is left as it is and must carry the
@@ -820,18 +824,25 @@ func enqueueAll(ctx context.Context, tx *sql.Tx, msgs []outMsg) error {
 		if len(stored) == 0 {
 			continue
 		}
-		old, err := eventIDs(ctx, tx, `SELECT event_id, subject, envelope FROM perps.delivery_outbox WHERE event_id = ANY($1)`, pq.StringArray(stored))
-		if err != nil {
+		if err := delivery.OutboxLookup(ctx, tx, func() error {
+			for ids := range slices.Chunk(stored, outboxLookupBatch) {
+				old, err := eventIDs(ctx, tx, `SELECT event_id, subject, envelope FROM perps.delivery_outbox WHERE event_id = ANY($1)`, pq.StringArray(ids))
+				if err != nil {
+					return err
+				}
+				for _, id := range ids {
+					m, o := first[id], old[id]
+					if o == nil {
+						return fmt.Errorf("store: enqueue %s: event %s neither inserted nor stored", m.subject, id)
+					}
+					if o.subject != m.subject || !bytes.Equal(o.wire, m.wire) {
+						return fmt.Errorf("store: enqueue %s: %w", m.subject, delivery.ErrIntegrity)
+					}
+				}
+			}
+			return nil
+		}); err != nil {
 			return err
-		}
-		for _, id := range stored {
-			m, o := first[id], old[id]
-			if o == nil {
-				return fmt.Errorf("store: enqueue %s: event %s neither inserted nor stored", m.subject, id)
-			}
-			if o.subject != m.subject || !bytes.Equal(o.wire, m.wire) {
-				return fmt.Errorf("store: enqueue %s: %w", m.subject, delivery.ErrIntegrity)
-			}
 		}
 	}
 	return nil
