@@ -1,0 +1,33 @@
+<!-- Source: https://docs.paxeer.app/kits/spring/ -->
+
+# Spring Boot
+
+Protect endpoints with a payment gate in a Spring application.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
+
+## Install
+
+The next release will include `com.sidiora.layerx:layerx-spring-boot-starter:0.1.0`.
+
+```
+mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-spring-boot-starter:0.1.0
+```
+
+## Quickstart
+
+Use Git, Maven and JDK 21 to run the source examples in the test suite. The install command downloads the artifact. Use the same coordinates in your project dependencies.
+
+```
+git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+mvn -f sdk/integrations/spring/pom.xml test
+```
+
+## Main calls
+
+`LayerXPaymentGateFilter` checks access to a `LayerXResource`. Use `X402` for wire types.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/integrations/spring`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.

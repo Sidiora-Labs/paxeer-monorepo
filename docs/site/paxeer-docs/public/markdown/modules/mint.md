@@ -14,6 +14,8 @@ The mint module creates new native tokens according to a predefined schedule: a 
 
 On each epoch end, the hook (`modules/mint/keeper/hooks.go`) loads or updates the current minter from the release schedule, then computes today's release from the *ending epoch's start time* — not the current block time:
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 coinsToMint := latestMinter.GetReleaseAmountToday(epoch.CurrentEpochStartTime.UTC())
 ```
@@ -122,8 +124,8 @@ Save the example JSON as minter_prop.json and submit it with your network deposi
 
 ```
 paxd tx gov submit-proposal update-minter ./minter_prop.json \
-  --deposit <deposit-coin> --from <key-name> -b block -y \
-  --gas 200000 --fees <fee-coin>
+  --deposit "$DEPOSIT_COIN" --from "$KEY_NAME" -b block -y \
+  --gas 200000 --fees "$FEE_COIN"
 ```
 
 The amounts above are base units of the configured denom. Choose a deposit, fee, and signing key for your network. After the proposal executes, `paxd q mint minter` returns the stored minter; subsequent epoch processing can update it.
@@ -167,7 +169,7 @@ Submit:
 
 ```
 paxd tx gov submit-proposal param-change ./param_change_prop.json \
-  --from <key-name> -b block -y --gas 200000 --fees <fee-coin>
+  --from "$KEY_NAME" -b block -y --gas 200000 --fees "$FEE_COIN"
 ```
 
 **Note:** Changes to `total_mint_amount` or `remaining_mint_amount` after the start date do not affect tokens already minted.

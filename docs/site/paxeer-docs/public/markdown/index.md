@@ -16,7 +16,7 @@ On arrival, the kernel gives each transaction a position in one global sequence 
 
 NETWORK INTERFACES
 
-[**XDK**Developer toolkit](https://docs.paxeer.app/xdk) [**7 SDKs**Language quickstarts](https://docs.paxeer.app/sdk-quickstarts) [**MCP**Scoped daemon tools](https://docs.paxeer.app/mcp) [**JSON-RPC**EVM chain 125](https://docs.paxeer.app/json-rpc) [**CLI**Command line](https://docs.paxeer.app/cli)
+[**SDKs and tools**Install and get started](https://docs.paxeer.app/kits) [**7 SDKs**Language quickstarts](https://docs.paxeer.app/sdk-quickstarts) [**MCP**Scoped daemon tools](https://docs.paxeer.app/mcp) [**JSON-RPC**EVM chain 125](https://docs.paxeer.app/json-rpc) [**CLI**Command line](https://docs.paxeer.app/cli)
 
 [**Execution you can reproduce**The node orders native activities and commits their state with BFT blocks. Deterministic execution supports replay with the required state and artifacts.](https://docs.paxeer.app/layerx-kernel) [**Authority with clear boundaries**Identity keys, scoped capabilities, delegated spending limits and revocation constrain authorized actions.](https://docs.paxeer.app/identity) [**Tools you already know**Deploy Solidity, connect wallets and call native precompiles through standard EVM tooling and JSON-RPC on chain 125.](https://docs.paxeer.app/evm)
 

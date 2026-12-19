@@ -107,6 +107,6 @@ else:
 
 - For transaction signing, add an explicit account-selection and transaction-review step.
 
-References: [web3.py 7 quickstart](https://web3py.readthedocs.io/en/v7.14.0/quickstart.html) and [contract calls](https://web3py.readthedocs.io/en/v7.14.0/contracts.html).
+See the [web3.py 7 quickstart](https://web3py.readthedocs.io/en/v7.14.0/quickstart.html) for more examples.
 
 **Paxeer source:** `rpc/state.go` (GetBalance and GetCode), `rpc/tx.go` (GetTransactionReceipt), `rpc/sequencer_receipt.go` (receipt rungs), and `modules/evm/config/config.go` (ChainIDMapping and DefaultChainID).

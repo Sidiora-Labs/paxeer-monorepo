@@ -20,6 +20,7 @@ Paxeer X connects EVM applications with LayerX identities, payments, markets, bu
 - [Command-Line Workflows](https://docs.paxeer.app/cli/): Operate Paxeer X identities, native assets, payments, deterministic Programs and agent transports with the layerx CLI.
 - [Agent commerce](https://docs.paxeer.app/commerce/): Connect merchant checkout, trusted shopping agents, delegated authorization, and receipt-backed payment through Paxeer X.
 - [Configuration](https://docs.paxeer.app/configuration/): The current paxd configuration files, node modes, RPC settings, and storage controls.
+- [Connect to the network](https://docs.paxeer.app/connect/): Check the Paxeer X mainnet-beta chain ID, choose a public node and confirm a balance before using a wallet.
 - [Consensus](https://docs.paxeer.app/consensus/): Consensus service wiring, application execution, trusted headers, and validator signing state.
 - [Contracts](https://docs.paxeer.app/contracts/): Build Solidity applications on Paxeer X and integrate wrapped PAX, token pointers, and native precompile interfaces.
 - [Account funding & key custody](https://docs.paxeer.app/custody/): Fund accounts on the merged network, bind owner identities, and understand signing-key custody in the Human interface.
@@ -46,7 +47,58 @@ Paxeer X connects EVM applications with LayerX identities, payments, markets, bu
 - [Interoperability](https://docs.paxeer.app/interop/): Connect agent payments, commerce mandates, card and bank rails, and external chains to Paxeer X through evidence-backed adapters.
 - [Unsupported JSON-RPC Methods](https://docs.paxeer.app/json-rpc-unsupported/): Ethereum JSON-RPC methods that are explicitly unsupported on Paxeer EVM.
 - [JSON-RPC API](https://docs.paxeer.app/json-rpc/): Paxeer's EVM JSON-RPC interface with standard Ethereum compatibility and Paxeer-specific enhancements.
-- [Launchpad](https://docs.paxeer.app/launchpad/): Create fixed-supply instruments, open virtual-reserve markets, trade with explicit limits, and direct accumulated fees.
+- [Agent kit](https://docs.paxeer.app/kits/agent-kit/): List the available incipio tools before granting an agent access.
+- [Agent middleware](https://docs.paxeer.app/kits/agent/): Apply budgets and receipt checks to agent spending.
+- [Agent integrations](https://docs.paxeer.app/kits/agents/): Connect agent tools to an authenticated transport.
+- [Android](https://docs.paxeer.app/kits/android/): Connect a mobile app to the Human API with brokered sessions.
+- [Programs in AssemblyScript](https://docs.paxeer.app/kits/assemblyscript/): Compile a deterministic amount check to WebAssembly.
+- [Buyer middleware](https://docs.paxeer.app/kits/buyer/): Evaluate payment offers and check receipt evidence.
+- [Candles](https://docs.paxeer.app/kits/candles-sdk/): Choose a supported chart resolution before requesting history.
+- [Platform CLI](https://docs.paxeer.app/kits/cli/): Inspect commands for accounts, receipts and program workspaces.
+- [Chain contracts](https://docs.paxeer.app/kits/contracts/): Inspect Solidity interfaces and compile chain contracts locally.
+- [Cosmos client](https://docs.paxeer.app/kits/cosmos/): Encode native messages and query REST services from JavaScript.
+- [Cosmovisor](https://docs.paxeer.app/kits/cosmovisor/): Supervise a node binary across scheduled upgrades.
+- [Platform for .NET](https://docs.paxeer.app/kits/dotnet/): Prepare JSON values for Human API operations in C#.
+- [Local emulator](https://docs.paxeer.app/kits/emulator/): Explore the local environment without connecting to a live network.
+- [Express](https://docs.paxeer.app/kits/express/): Protect Express resources with payment and webhook middleware.
+- [FastAPI](https://docs.paxeer.app/kits/fastapi/): Protect Python routes and validate webhook configuration.
+- [Chainflow for Go](https://docs.paxeer.app/kits/gateway-go/): Access market, explorer and price feed services from Go.
+- [Chainflow for Python](https://docs.paxeer.app/kits/gateway-python/): Prepare a synchronous or asynchronous market data client.
+- [Chainflow for Rust](https://docs.paxeer.app/kits/gateway-rust/): Configure an asynchronous gateway client and retry policy.
+- [Chainflow for TypeScript](https://docs.paxeer.app/kits/gateway-ts/): Inspect gateway resources for market data and price feeds.
+- [Platform for Go](https://docs.paxeer.app/kits/go/): Validate an idempotency key before sending a payment request.
+- [Trade indexer](https://docs.paxeer.app/kits/indexer-sdk/): Read recent trades for a pool through the indexer.
+- [iOS](https://docs.paxeer.app/kits/ios/): Check payment evidence on iOS before displaying a settled state.
+- [Platform for Java and Kotlin](https://docs.paxeer.app/kits/jvm/): Connect Java and Kotlin services to the Human and agent APIs.
+- [Node client CLI](https://docs.paxeer.app/kits/layerxctl/): Read pending EVM state or inspect a specific block.
+- [Program linter](https://docs.paxeer.app/kits/lint/): Check a guest project against the program ABI.
+- [Merchant middleware](https://docs.paxeer.app/kits/merchant/): Handle checkout sessions and settlement webhooks.
+- [Token metadata](https://docs.paxeer.app/kits/metadata-sdk/): Check upload limits before preparing token media.
+- [Names CLI](https://docs.paxeer.app/kits/names-cli/): Check that a published site matches its registry entry.
+- [Paxeer Names](https://docs.paxeer.app/kits/names/): Normalize a name and derive its registry key without connecting a wallet.
+- [Next.js](https://docs.paxeer.app/kits/next/): Expose payment and webhook routes from a server application.
+- [SDKs and tools](https://docs.paxeer.app/kits/): Choose a client for your language, connect a wallet, build a program or integrate incipio.
+- [Node operations CLI](https://docs.paxeer.app/kits/paxctl/): Inspect available node and workflow management commands.
+- [API contracts v2](https://docs.paxeer.app/kits/production-contracts-v2/): Type-check a version two body before passing it to a transport.
+- [API contracts](https://docs.paxeer.app/kits/production-contracts/): Validate an API payload against the version one schema.
+- [Programs in Rust](https://docs.paxeer.app/kits/program-rust/): Represent program amounts exactly with checked integer arithmetic.
+- [Go contract bindings](https://docs.paxeer.app/kits/protocol/): Check the incipio chain identifier and inspect deployment roles.
+- [Platform for Python](https://docs.paxeer.app/kits/python/): Prepare Python payment requests and read execution evidence.
+- [Rankings](https://docs.paxeer.app/kits/ranking-algo-sdk/): Discover supported ranking categories for market lists.
+- [Platform for Rust](https://docs.paxeer.app/kits/rust/): Select a registration tenant and prepare a node connection.
+- [Market SDK v2](https://docs.paxeer.app/kits/sdk-v2/): Type-check a version two request before passing it to a transport.
+- [Market SDK](https://docs.paxeer.app/kits/sdk/): Check raw amounts before formatting them for display.
+- [Seller middleware](https://docs.paxeer.app/kits/seller/): Gate paid content on verified payment evidence.
+- [Contract client v3](https://docs.paxeer.app/kits/sidiora-launchpad-v3/): Inspect the factory ABI and connect to a verified deployment.
+- [Spring Boot](https://docs.paxeer.app/kits/spring/): Protect endpoints with a payment gate in a Spring application.
+- [Pool statistics](https://docs.paxeer.app/kits/stats-sdk/): Read one or several pool summaries through the statistics service.
+- [Platform for Swift](https://docs.paxeer.app/kits/swift/): Quote payments and verify receipts from Swift.
+- [Platform for TypeScript](https://docs.paxeer.app/kits/typescript/): Prepare an idempotent operation for the Human API.
+- [Public profiles](https://docs.paxeer.app/kits/users-sdk/): Look up wallet profiles and watchlists.
+- [Wallet core](https://docs.paxeer.app/kits/wallet-core/): Share contacts and approval models between wallet clients.
+- [Wallet vault](https://docs.paxeer.app/kits/wallet-vault/): Apply local PIN checks and retry delays in a wallet client.
+- [Paxport wallet](https://docs.paxeer.app/kits/wallet/): Review EVM requests and access a signed-in wallet through Paxport.
+- [incipio](https://docs.paxeer.app/launchpad/): Create fixed-supply instruments, open virtual-reserve markets, trade with explicit limits, and direct accumulated fees.
 - [LayerX Kernel](https://docs.paxeer.app/layerx-kernel/): The deterministic C17 execution core of Paxeer X: one signed activity, one canonical history, and one reproducible result.
 - [Payment mandates and trusted agents](https://docs.paxeer.app/mandates/): Authorize direct and autonomous purchases with signed AP2 mandates, exact asset bindings, and trusted-agent request verification.
 - [Market Makers](https://docs.paxeer.app/market-makers/): Provide exchange liquidity and operate independent asset ramps with bound quotes, authorized payments, durable reconciliation, and receipt-gated settlement.
@@ -233,13 +285,15 @@ A BIP-39 English mnemonic and optional passphrase produce a 64-byte seed. The sa
 
 The index is below 2³¹ and is identical on both paths. LayerX derivation is entirely hardened. Coin type `19544` is the fixed version-1 branch value `0x4c58`, the ASCII bytes LX. Rust, TypeScript, Python, and the CLI use shared derivation vectors.
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 # Read the mnemonic through standard input or a file.
 layerx wallet derive --index 0 < phrase.txt
 layerx wallet derive --mnemonic-file phrase.txt --passphrase-file pass.txt
 
 # Bind the derived pair using the configured Paxeer RPC.
-layerx wallet derive --bind --rpc <endpoint> < phrase.txt
+layerx wallet derive --bind --rpc "$ENDPOINT" < phrase.txt
 ```
 
 Derivation prints the EVM address and DID. Private-key export requires the explicit `--export-private-keys <file>` option; it creates an owner-readable file and refuses to overwrite an existing file.
@@ -864,14 +918,16 @@ The Paxeer X agent runtime connects autonomous software to LayerX activity execu
 
 Only the profile name is positional. To configure a profile, supply the endpoint, network identifier, and receipt trust anchor together. Omitting all three reuses a configured profile. Supply either a literal trust anchor or a trust-anchor file. The CLI retains the implementation name `layerx`.
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 layerx environment use beta \
-  --endpoint <https-endpoint> \
-  --network-id <network-id> \
-  --sequencer-trust-anchor <hex>
+  --endpoint "$HTTPS_ENDPOINT" \
+  --network-id "$NETWORK_ID" \
+  --sequencer-trust-anchor "$ANCHOR_HEX"
 
 # The trust anchor may instead be read from a file:
-#   --sequencer-trust-anchor-file <path>
+#   --sequencer-trust-anchor-file "$INPUT_PATH"
 ```
 
 The profile names are `emulator`, `beta`, and `production`. Non-loopback endpoints use HTTPS. A profile controls CLI network access. The daemon configuration uses `node_endpoint` or `LAYERX_NODE_ENDPOINT` for the node root HTTP(S) URL.
@@ -1553,10 +1609,12 @@ The CLI source is tools/platform/cli/. The binary is named `layerx`. Use `layerx
 
 ## Bind an environment
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 layerx environment list
 layerx environment current
-layerx environment use beta   --endpoint "<hosted-api-base-url>"   --network-id <native-network-id>   --sequencer-trust-anchor-file <trusted-anchor-file>
+layerx environment use beta   --endpoint "<hosted-api-base-url>"   --network-id "$NATIVE_NETWORK_ID"   --sequencer-trust-anchor-file "$TRUSTED_ANCHOR_FILE"
 ```
 
 Profiles are `emulator`, `beta` and `production`. Configure a hosted API base URL, native network ID and receipt-signing trust anchor together when binding a new profile. This profile is separate from the node JSON-RPC root selected by --rpc. Reusing a configured profile needs only its name. Non-loopback HTTP endpoints are refused; use HTTPS. The native network ID is distinct from EVM chain ID 125.
@@ -1596,8 +1654,8 @@ Registration signs the tenant binding and accepts a response only when its tenan
 
 ```
 layerx --rpc "$PAXEER_RPC_URL" chains list
-layerx --rpc "$PAXEER_RPC_URL" chains show <id-or-name>
-layerx --rpc "$PAXEER_RPC_URL" chains create --name <name> --tier <tier> --fee-share-bps <0-5000> --evm-key-file <path>
+layerx --rpc "$PAXEER_RPC_URL" chains show "$ID_OR_NAME"
+layerx --rpc "$PAXEER_RPC_URL" chains create --name "$NAME" --tier "$TIER" --fee-share-bps "$FEE_SHARE_BPS" --evm-key-file "$INPUT_PATH"
 ```
 
 `layerx chains` lists, inspects and creates virtual chains on the chain registry. Like wallet, token, program and `receipt get` commands it accepts the global `--rpc` and `--gateway-credential` flags; the node RPC URL must use the root path `/`. Set PAXEER_RPC_URL in your shell to that node URL for these examples. The tier is starter, growth or pro. Creation requires an EVM key file (for example from `wallet derive --export-private-keys`) or `LAYERX_EVM_KEY_FILE`.
@@ -1621,7 +1679,7 @@ Global `--rpc` selects the node root. Hosted px_ queries use an explicitly confi
 ## Quote and commit a payment
 
 ```
-layerx --json payment test   --from <source-account>   --to <destination-account>   --currency <asset-id>   --amount 1000   --idempotency-key treasury-payment-0001
+layerx --json payment test   --from "$SOURCE_ACCOUNT"   --to "$DESTINATION_ACCOUNT"   --currency "$ASSET_ID"   --amount 1000   --idempotency-key treasury-payment-0001
 ```
 
 This workflow requests a quote through `/v1/moves/quote` and commits through `/v1/moves`. Keep the key stable for retries. The payment command returns the quote and commit journey; independently verify receipt bytes before treating the outcome as settled.
@@ -1629,8 +1687,8 @@ This workflow requests a quote through `/v1/moves/quote` and commits through `/v
 ## Fetch and verify receipts
 
 ```
-layerx --json --rpc "$PAXEER_RPC_URL" receipt get <0x-transaction-hash>
-layerx --json receipt verify   --receipt receipt.hex   --batch-id <batch-id>   --asset <asset-id>   --previous-state-root <previous-root>   --resulting-state-root <resulting-root>   --sequencer-public-key <trusted-public-key>
+layerx --json --rpc "$PAXEER_RPC_URL" receipt get "$TX_HASH"
+layerx --json receipt verify   --receipt receipt.hex   --batch-id "$BATCH_ID"   --asset "$ASSET_ID"   --previous-state-root "$PREVIOUS_ROOT"   --resulting-state-root "$RESULTING_ROOT"   --sequencer-public-key "$TRUSTED_PUBLIC_KEY"
 ```
 
 `receipt get` fetches a sequencer receipt by its 0x-prefixed transaction hash. Supply the receipt file as hex text or raw bytes and obtain batch facts through an independently trusted source. Verification is local and requires no node or gateway. The command reports `verified: true` only after checking the canonical outcome against the supplied facts. To check committed transaction evidence, use wallet receipt with --wait committed and --receipt-policy; Paxeer finality comes from the block commit. A timeout or pending response retains the original transaction hash: look it up again rather than submitting a new payment.
@@ -1640,9 +1698,9 @@ layerx --json receipt verify   --receipt receipt.hex   --batch-id <batch-id>   -
 ```
 layerx new treasury-program
 layerx program build --manifest-path treasury-program/Cargo.toml
-layerx --rpc "$PAXEER_RPC_URL" program discover <program-id>
-layerx --rpc "$PAXEER_RPC_URL" program interface get <program-id>
-layerx --rpc "$PAXEER_RPC_URL" program registry get <program-id>
+layerx --rpc "$PAXEER_RPC_URL" program discover "$PROGRAM_ID"
+layerx --rpc "$PAXEER_RPC_URL" program interface get "$PROGRAM_ID"
+layerx --rpc "$PAXEER_RPC_URL" program registry get "$PROGRAM_ID"
 ```
 
 Build compiles WASM and enforces deterministic runtime policy locally. Discovery reads the program registry through eth_call at pending and requires the program to be active. Interface reads check the canonical interface encoding and digest. These reads do not establish committed deployment evidence. Bindings generation checks interface digest and code hash and produces typed SDK and guest bindings; supply verified deployment evidence and trust history according to `layerx program bindings --help`.
@@ -1661,9 +1719,9 @@ Deploy, upgrade and wind-down writes require --receipt-policy and `--program-id`
 ## Connect agent transports
 
 ```
-layerx install mcp --host cursor --daemon-binding <binding.json>
-layerx mcp serve --daemon-binding <binding.json>
-layerx install a2a --environment beta --key operator --source-account <64-hex-source-account> --asset <64-hex-asset-id>
+layerx install mcp --host cursor --daemon-binding "$BINDING_JSON"
+layerx mcp serve --daemon-binding "$BINDING_JSON"
+layerx install a2a --environment beta --key operator --source-account "$SOURCE_ACCOUNT" --asset "$ASSET_ID"
 layerx a2a start
 layerx a2a status
 layerx a2a stop
@@ -1938,6 +1996,42 @@ Read `/metrics` on the configured listener. Application telemetry is configured 
 ## Validation
 
 Review generated files using the selected binary's help and configuration templates. Start the configured node with `paxd start`, check its startup logs, then confirm its chain identity and synchronization with `paxd status`.
+
+---
+
+URL: https://docs.paxeer.app/connect/
+
+# Connect to the network
+
+Check the Paxeer X mainnet-beta chain ID, choose a public node and confirm a balance before using a wallet.
+
+## Mainnet-beta
+
+Paxeer X runs v7.2.0. Use EVM chain ID **125** (`0x7d`) and native currency PAX. The consensus chain ID is `hyperpax_125-1`.
+
+Use the root path for both transports. Copy these aliases from `docs/readme/PUBLIC-RPC.md`, which also lists individual nodes for failover.
+
+- HTTPS `https://api-mainnet-beta.paxeer.network`
+
+- WebSocket `wss://api-mainnet-beta.paxeer.network`
+
+- Explorer [Paxscan](https://paxscan.io) (see `apps/wallet/config/env/schema.ts`)
+
+## Check the connection
+
+Run this read-only request from a shell with curl. No wallet is required.
+
+```
+export PAXEER_RPC_URL=https://api-mainnet-beta.paxeer.network
+export PAXEER_WS_URL=wss://api-mainnet-beta.paxeer.network
+curl -fsS "$PAXEER_RPC_URL" -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}'
+```
+
+Expect `0x7d` in the result. Stop if the value differs. See [Public RPC endpoints](https://docs.paxeer.app/public-rpc) for subscriptions and error handling.
+
+## Get a test balance
+
+For local experiments, use the [emulator](https://docs.paxeer.app/emulator). Mainnet-beta has no documented public faucet. Request an approved allocation through the operator and check the committed balance in Paxport. The hosted test faucet requires a configured backend and an authorized session. See `docs/paxeer-network.md` and [developer funding](https://docs.paxeer.app/developer-funding).
 
 ---
 
@@ -2868,6 +2962,8 @@ The emulator wraps the native core for local inspection and account setup. Its s
 
 ## Provision a sequencer identity
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 layerx --json emulator provision
 ```
@@ -2879,7 +2975,7 @@ Existing files cause `sequencer_seed_exists` or `sequencer_trust_anchor_exists`.
 ## Start the gateway
 
 ```
-layerx emulator up   --listen <loopback-socket>   --network-id 402   --sequencer-seed-file <provisioned-seed-path>
+layerx emulator up   --listen "$LOOPBACK_SOCKET"   --network-id 402   --sequencer-seed-file "$PROVISIONED_SEED_PATH"
 ```
 
 Run the gateway in a dedicated terminal. Set the listener to a loopback socket; its default port is 9402. Emulator control routes provide local development authority. Network ID 402 is the local default, separate from the merged network's EVM chain ID 125. Network ID zero is reserved.
@@ -2896,7 +2992,7 @@ Run the gateway in a dedicated terminal. Set the listener to a loopback socket; 
 ## Bind the CLI to that identity
 
 ```
-layerx environment use emulator   --endpoint <emulator-url>   --network-id 402   --sequencer-trust-anchor-file <provisioned-anchor-path>
+layerx environment use emulator   --endpoint "$EMULATOR_URL"   --network-id 402   --sequencer-trust-anchor-file "$PROVISIONED_ANCHOR_PATH"
 layerx --json environment current
 ```
 
@@ -2920,7 +3016,7 @@ layerx key default payer
 layerx account create --key payer --initial-amount 1000000
 layerx key create payee
 layerx account create --key payee --initial-amount 0
-layerx account get --did <payer-did>
+layerx account get --did "$PAYER_DID"
 ```
 
 Key creation stores secret material in the selected credential store. Account creation in the emulator uses its prefunding route. Read public DIDs and account identifiers from the returned metadata instead of inventing bindings. This account setup is local to the emulator; it does not fund an EVM address on the merged network.
@@ -2928,7 +3024,7 @@ Key creation stores secret material in the selected credential store. Account cr
 ### Prefund at startup
 
 ```
-layerx emulator up --sequencer-seed-file <seed-path>   --prefund '<did>,<64-hex-public-key>,1000000'
+layerx emulator up --sequencer-seed-file "$SEED_PATH"   --prefund "$DID,$PUBLIC_KEY,1000000"
 ```
 
 Prefunding binds the supplied DID and 32-byte public key to the local account setup. The amount accepts a decimal low component or an explicit high:low pair. Keep the signing key, public binding and DID consistent across setup and activity construction.
@@ -2936,7 +3032,7 @@ Prefunding binds the supplied DID and 32-byte public key to the local account se
 ## Read merged-network receipts
 
 ```
-layerx --json --rpc <node-url> receipt get <0x-prefixed-transaction-hash>
+layerx --json --rpc "$NODE_URL" receipt get "$TX_HASH"
 ```
 
 Point `--rpc` at the merged node's root JSON-RPC origin. `receipt get` calls `pax_sequencerReceipt` with the transaction hash. Preserve the response and independently verify its receipt authority and block-commit evidence. A receipt is final once its block is committed.
@@ -2946,8 +3042,8 @@ Point `--rpc` at the merged node's root JSON-RPC origin. `receipt get` calls `pa
 ```
 layerx new local-program
 layerx program build --manifest-path local-program/Cargo.toml
-layerx --rpc <node-url> program discover <program-id>
-layerx --rpc <node-url> program interface get <program-id>
+layerx --rpc "$NODE_URL" program discover "$PROGRAM_ID"
+layerx --rpc "$NODE_URL" program interface get "$PROGRAM_ID"
 ```
 
 Scaffolding and building create local artifacts. Discovery and interface reads query the program precompile through the selected node. Program lifecycle transactions, simulation and calls use the merged network rather than the emulator's inspection routes. Preserve code hashes, ABI versions, interface digests and execution receipts.
@@ -4099,7 +4195,7 @@ Retain the contract address, transaction receipt, source, and compiler settings.
 
 `contracts/package.json` declares `@openzeppelin/contracts ^5.4.0`. Its `TestToken` source imports `@openzeppelin/contracts/token/ERC20/ERC20.sol`.
 
-References: [Hardhat 2 configuration](https://hardhat.org/hardhat2/hardhat-runner/docs/config), [contract tests](https://hardhat.org/hardhat2/hardhat-runner/docs/guides/test-contracts), and [contract deployment](https://hardhat.org/hardhat2/hardhat-runner/docs/guides/deploying).
+See the [Hardhat 2 documentation](https://hardhat.org/hardhat2) for project configuration, testing and deployment.
 
 **Paxeer source:** `contracts/hardhat.config.js`, `contracts/package.json`, `contracts/src/Box.sol`, `contracts/src/TestToken.sol`, and `contracts/test/hardhat_solc_parity.test.js`.
 
@@ -5067,15 +5163,1967 @@ Extended `pax_*` block/filter helpers, `pax2_*` and `debug_` are HTTP-only. WebS
 
 ---
 
+URL: https://docs.paxeer.app/kits/agent-kit/
+
+# Agent kit
+
+List the available incipio tools before granting an agent access.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / incipio
+
+## Install
+
+The next release will include `@kindle/agent-kit`. The current workspace manifest is private.
+
+```
+npm init -y
+npm install @kindle/agent-kit
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { TOOL_NAMES } from '@kindle/agent-kit'
+console.log(TOOL_NAMES)
+```
+
+## Main calls
+
+Use `TOOL_SCHEMAS` to inspect inputs and `invokeTool` with a configured `LaunchpadAgentKit` to dispatch an approved operation.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/packages/agent-kit`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/agent/
+
+# Agent middleware
+
+Apply budgets and receipt checks to agent spending.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
+
+## Install
+
+The next release will include `@sidiora/layerx-agent-middleware`.
+
+```
+npm init -y
+npm install @sidiora/layerx-agent-middleware
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { platform_mw_agent } from '@sidiora/layerx-agent-middleware'
+console.log(platform_mw_agent())
+```
+
+## Main calls
+
+`platform_mw_agent()` identifies the installed adapter. Use `AgentMiddleware` to connect your application transport.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `services/platform/middleware/agent`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/agents/
+
+# Agent integrations
+
+Connect agent tools to an authenticated transport.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
+
+## Install
+
+The next release will include `@sidiora/layerx-agent-integrations`.
+
+```
+npm init -y
+npm install @sidiora/layerx-agent-integrations
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { DECLARED_KEYS } from '@sidiora/layerx-agent-integrations'
+console.log(DECLARED_KEYS)
+```
+
+## Main calls
+
+Use `readDeclaredConfig` to validate configuration and `authenticatedAgentTransport` to attach authorization.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/integrations/agents`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/android/
+
+# Android
+
+Connect a mobile app to the Human API with brokered sessions.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
+
+## Install
+
+The next release will include `com.sidiora.layerx:layerx-android:0.1.0`.
+
+```
+mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-android:0.1.0
+```
+
+## Quickstart
+
+Use Git, Maven and JDK 21 to run the source examples in the test suite. The install command downloads the artifact. Use the same coordinates in your project dependencies.
+
+```
+git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+mvn -f sdk/integrations/android/pom.xml test
+```
+
+## Main calls
+
+Use `BrokeredSessionTokenProvider` with `AndroidHttpTransport`. Track delivered events with `FileEventDeliveryStore`.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/integrations/android`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/assemblyscript/
+
+# Programs in AssemblyScript
+
+Compile a deterministic amount check to WebAssembly.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Programs
+
+## Install
+
+The next release will include `@sidiora/layerx-program-sdk`.
+
+```
+npm init -y
+npm install assemblyscript@0.27.31 @sidiora/layerx-program-sdk
+```
+
+## Quickstart
+
+Save this as `check.ts` and run `npx asc check.ts -o check.wasm` with Node.js 22. The exported function returns true.
+
+```
+import { Amount } from "./node_modules/@sidiora/layerx-program-sdk/assembly/index";
+export function empty(): bool {
+  return Amount.zero().isZero();
+}
+```
+
+## Main calls
+
+Use `Amount.fromU64` for small amounts and `Amount.fromParts` for high and low words. `isZero()` tests the result.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `programs/sdk/assemblyscript`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/buyer/
+
+# Buyer middleware
+
+Evaluate payment offers and check receipt evidence.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
+
+## Install
+
+The next release will include `@sidiora/layerx-buyer-middleware`.
+
+```
+npm init -y
+npm install @sidiora/layerx-buyer-middleware
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { platform_mw_buyer } from '@sidiora/layerx-buyer-middleware'
+console.log(platform_mw_buyer())
+```
+
+## Main calls
+
+`platform_mw_buyer()` identifies the installed adapter. Use `BuyerMiddleware` to connect your application transport.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `services/platform/middleware/buyer`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/candles-sdk/
+
+# Candles
+
+Choose a supported chart resolution before requesting history.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / incipio
+
+## Install
+
+The next release will include `candles-sdk`. The current workspace manifest is private.
+
+```
+npm init -y
+npm install candles-sdk
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { supportedResolutions } from 'candles-sdk'
+console.log(supportedResolutions.includes('15'))
+```
+
+## Main calls
+
+Configure the chart service URL. Use `getSymbol` to resolve a market and `getHistory` to request bars.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/packages/candles-sdk`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/cli/
+
+# Platform CLI
+
+Inspect commands for accounts, receipts and program workspaces.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
+
+## Install
+
+The next release will include `layerx-platform-cli`.
+
+```
+cargo install layerx-platform-cli
+```
+
+## Quickstart
+
+Use a current stable Rust toolchain. Check the available options before creating any local state.
+
+```
+layerx --help
+```
+
+## Main calls
+
+`layerx new` creates a workspace. `layerx receipt get` reads execution evidence.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `tools/platform/cli`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/contracts/
+
+# Chain contracts
+
+Inspect Solidity interfaces and compile chain contracts locally.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Chain and contracts
+
+## Install
+
+The next release will include `pax-chain`. The manifest points to a missing index.js, so use the source project for development.
+
+```
+npm install pax-chain
+```
+
+## Quickstart
+
+In a separate empty directory with Git and Node.js, inspect the locked toolchain.
+
+```
+git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+cd contracts
+npm ci
+npx hardhat --version
+```
+
+## Main calls
+
+Use `hardhat compile` to produce artifacts and `hardhat test` for local tests. See [the Hardhat guide](https://docs.paxeer.app/hardhat).
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `contracts`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/cosmos/
+
+# Cosmos client
+
+Encode native messages and query REST services from JavaScript.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Chain and contracts
+
+## Install
+
+The next release will include `@pax-js/cosmos`. This checkout has no usable runtime entry point because the declared dist files are missing.
+
+```
+npm init -y
+npm install @pax-js/cosmos
+```
+
+## Quickstart
+
+After publication, check the REST exports with Node.js 22. A missing module means the build lacks generated files.
+
+```
+node --input-type=module -e "import('@pax-js/cosmos/rest').then(m => console.log(Object.keys(m)))"
+```
+
+## Main calls
+
+The manifest maps `/types/*`, `/encoding` and `/rest` to generated modules. Check the subpath before building a client.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/js`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/cosmovisor/
+
+# Cosmovisor
+
+Supervise a node binary across scheduled upgrades.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Command-line tools
+
+## Install
+
+The next release will include `github.com/Sidiora-Labs/Paxeer-X-Network/sdk/cosmovisor`.
+
+```
+git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+make -C sdk cosmovisor
+```
+
+## Quickstart
+
+Use Git, Make and Go. Inspect the built executable without starting a node.
+
+```
+go version -m sdk/cosmovisor/cosmovisor
+```
+
+## Main calls
+
+Configure `DAEMON_NAME` and `DAEMON_HOME` before starting the supervisor. It forwards arguments to the daemon.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/cosmovisor`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/dotnet/
+
+# Platform for .NET
+
+Prepare JSON values for Human API operations in C#.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
+
+## Install
+
+The next release will include `LayerX.Sdk`.
+
+```
+dotnet new console
+dotnet add package LayerX.Sdk
+```
+
+## Quickstart
+
+Use .NET 10. Replace `Program.cs` with this example and run `dotnet run`.
+
+```
+using LayerX.Sdk;
+var currency = JsonValue.String("PAX");
+Console.WriteLine(currency);
+```
+
+## Main calls
+
+Use `PlatformClient` with `HumanHttpTransport`. Request a quote with `HumanMoveQuoteAsync` before an authorized commit.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/platform/dotnet`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/emulator/
+
+# Local emulator
+
+Explore the local environment without connecting to a live network.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
+
+## Install
+
+The next release will include `layerx-platform-emulator`. The emulator ships as a library in the CLI, with no standalone executable.
+
+```
+cargo install layerx-platform-cli
+```
+
+## Quickstart
+
+Use a current stable Rust toolchain. Check the available options before creating any local state.
+
+```
+layerx emulator --help
+```
+
+## Main calls
+
+`layerx emulator provision` prepares a local environment. `layerx emulator up` starts it. See [Local emulator](https://docs.paxeer.app/emulator) for options.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `tools/platform/emulator`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/express/
+
+# Express
+
+Protect Express resources with payment and webhook middleware.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
+
+## Install
+
+The next release will include `@sidiora/layerx-express`.
+
+```
+npm init -y
+npm install @sidiora/layerx-express
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { WEBHOOK_ID_HEADER } from '@sidiora/layerx-express'
+console.log(WEBHOOK_ID_HEADER)
+```
+
+## Main calls
+
+Use `createLayerXMount` to prepare handlers and `mountLayerX` to register them with the router.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/integrations/express`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/fastapi/
+
+# FastAPI
+
+Protect Python routes and validate webhook configuration.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
+
+## Install
+
+The next release will include `layerx-fastapi`.
+
+```
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install layerx-fastapi
+```
+
+## Quickstart
+
+Use Python 3.11 or later on a Unix shell. Save the example as `check.py` and run `python check.py`.
+
+```
+from layerx_fastapi import DECLARED_KEYS
+print(DECLARED_KEYS)
+```
+
+## Main calls
+
+Use `read_declared_config` to parse environment settings and `assert_no_published_secrets` to reject exposed credentials.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/integrations/fastapi`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/gateway-go/
+
+# Chainflow for Go
+
+Access market, explorer and price feed services from Go.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Chainflow data gateway
+
+## Install
+
+The next release will include `chainflow-data-gateway`.
+
+```
+git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+cd sdk/chainflow/go
+go mod download
+```
+
+## Quickstart
+
+Use Git and Go 1.25. The module path has no host, so use the checked-in workspace and inspect the services on Client. The consumer example under testdata shows the local module replacement.
+
+```
+go test ./... -run TestCoinGeckoListMarketsParamsCommaJoinsIDs
+go doc Client
+```
+
+## Main calls
+
+`NewClient` accepts request options. With a configured REST credential, call `Gateway.ListHealth` with a context and check the error.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/chainflow/go`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/gateway-python/
+
+# Chainflow for Python
+
+Prepare a synchronous or asynchronous market data client.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Chainflow data gateway
+
+## Install
+
+The next release will include `chainflow-data-gateway`.
+
+```
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install chainflow-data-gateway
+```
+
+## Quickstart
+
+Use Python 3.11 or later on a Unix shell. Save the example as `check.py` and run `python check.py`.
+
+```
+from chainflow_data_gateway import ChainflowDataGateway
+with ChainflowDataGateway() as client:
+    print(callable(client.gateway.list_health))
+```
+
+## Main calls
+
+Expect True. For a real request set the REST credential on the server before calling `gateway.list_health()`. Use `AsyncChainflowDataGateway` in an event loop.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/chainflow/python`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/gateway-rust/
+
+# Chainflow for Rust
+
+Configure an asynchronous gateway client and retry policy.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Chainflow data gateway
+
+## Install
+
+The next release will include `chainflow-data-gateway`.
+
+```
+cargo new demo
+cd demo
+cargo add chainflow-data-gateway
+```
+
+## Quickstart
+
+With a current stable Rust toolchain, replace `src/main.rs` with this example and run `cargo run`.
+
+```
+use chainflow_data_gateway::ChainflowDataGatewayClient;
+fn main() {
+    let _builder = ChainflowDataGatewayClient::builder().max_retries(0);
+    println!("{}", chainflow_data_gateway::VERSION);
+}
+```
+
+## Main calls
+
+Set `rest_api_key` on the server before `build()`. Use `gateway().list_health().send().await` to check availability.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/chainflow/rust`. See `sdk/chainflow/rust/CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/gateway-ts/
+
+# Chainflow for TypeScript
+
+Inspect gateway resources for market data and price feeds.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Chainflow data gateway
+
+## Install
+
+The next release will include `@sidioralabs/chainflow-data-gateway`.
+
+```
+npm init -y
+npm install @sidioralabs/chainflow-data-gateway
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import ChainflowDataGateway from '@sidioralabs/chainflow-data-gateway'
+const client = new ChainflowDataGateway({ restAPIKey: '', wsMintKey: null, wsToken: null })
+console.log(typeof client.gateway.listHealth)
+```
+
+## Main calls
+
+The empty key is for offline inspection only. For `gateway.listHealth()` use a server-side REST credential. Streaming uses separate WebSocket authorization.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/chainflow/typescript`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/go/
+
+# Platform for Go
+
+Validate an idempotency key before sending a payment request.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
+
+## Install
+
+The next release will include `github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go`.
+
+```
+go mod init demo
+go get github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go
+```
+
+## Quickstart
+
+With Go 1.25, save this as `main.go` and run `go run .`. Expect true.
+
+```
+package main
+import (
+    "fmt"
+    sdk "github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"
+)
+func main() {
+    _, err := sdk.NewIdempotencyKey("checkout-125")
+    fmt.Println(err == nil)
+}
+```
+
+## Main calls
+
+Use `NewHumanHTTPTransport` with an authorization callback and `NewClient` to create a client. Reuse the same key on retries.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/platform/go`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/indexer-sdk/
+
+# Trade indexer
+
+Read recent trades for a pool through the indexer.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / incipio
+
+## Install
+
+The next release will include `indexer-sdk`. The current workspace manifest is private.
+
+```
+npm init -y
+npm install indexer-sdk
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { HttpClient } from 'indexer-sdk'
+console.log(typeof HttpClient.prototype.recentTrades)
+```
+
+## Main calls
+
+Call `configure` on the client with the indexer base URL. Pass the pool address to `recentTrades`.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/packages/indexer-sdk`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/ios/
+
+# iOS
+
+Check payment evidence on iOS before displaying a settled state.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
+
+## Install
+
+The next release will include `LayerXMobile`. Use Git and Swift 5.9 or newer on macOS for this source install.
+
+```
+git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+swift build --package-path sdk/integrations/ios
+```
+
+## Quickstart
+
+Stay in the repository root to exercise the library through its tests. In a Swift package, use a local path dependency pointing to the source directory.
+
+```
+swift test --package-path sdk/integrations/ios
+```
+
+## Main calls
+
+Use the receipt gate to `verify` evidence and `project` a journey against the expected settlement.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/integrations/ios`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/jvm/
+
+# Platform for Java and Kotlin
+
+Connect Java and Kotlin services to the Human and agent APIs.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
+
+## Install
+
+The next release will include `com.sidiora.layerx:layerx-sdk:0.1.0`.
+
+```
+mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-sdk:0.1.0
+```
+
+## Quickstart
+
+Use Git, Maven and JDK 21 to run the source examples in the test suite. The install command downloads the artifact. Use the same coordinates in your project dependencies.
+
+```
+git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+mvn -f sdk/platform/jvm/pom.xml test
+```
+
+## Main calls
+
+Create `HttpProductionTransport` with separate origins. Use `ProductionClient.human` for requests and `LocalVerifier` for receipts.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/platform/jvm`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/layerxctl/
+
+# Node client CLI
+
+Read pending EVM state or inspect a specific block.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Command-line tools
+
+## Install
+
+The next release will include `layerxctl`. This crate disables registry publication. Build it from source.
+
+```
+git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+cargo install --path cmd/layerxctl
+```
+
+## Quickstart
+
+Use Git and Rust on Unix. Set CONTRACT to a 20-byte target in hex, CALLDATA to ABI-encoded read input and ROOT_DER to a trusted DER certificate file for the HTTPS node. See [Connect to the network](https://docs.paxeer.app/connect).
+
+```
+layerxctl read-state --rpc-url "$PAXEER_RPC_URL" --to "$CONTRACT" --data "$CALLDATA" --ca-cert "$ROOT_DER"
+```
+
+## Main calls
+
+Use `read-state` with `--block-height` for a historical read. The separate `submit` command broadcasts signed bytes.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `cmd/layerxctl`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/lint/
+
+# Program linter
+
+Check a guest project against the program ABI.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Command-line tools
+
+## Install
+
+The next release will include `layerx-program-lint`.
+
+```
+cargo install layerx-program-lint
+```
+
+## Quickstart
+
+Use stable Rust. Print the ABI before choosing the version for a project.
+
+```
+layerx-program-lint --abi
+```
+
+## Main calls
+
+Pass a project directory to check sources. Use `--abi-version` and `--artifact` to check a compiled guest.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `programs/sdk/rust/lint`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/merchant/
+
+# Merchant middleware
+
+Handle checkout sessions and settlement webhooks.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
+
+## Install
+
+The next release will include `@sidiora/layerx-merchant-middleware`.
+
+```
+npm init -y
+npm install @sidiora/layerx-merchant-middleware
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { platform_mw_merchant } from '@sidiora/layerx-merchant-middleware'
+console.log(platform_mw_merchant())
+```
+
+## Main calls
+
+`platform_mw_merchant()` identifies the installed adapter. Use `MerchantMiddleware` to connect your application transport.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `services/platform/middleware/merchant`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/metadata-sdk/
+
+# Token metadata
+
+Check upload limits before preparing token media.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / incipio
+
+## Install
+
+The next release will include `metadata-sdk`. The current workspace manifest is private.
+
+```
+npm init -y
+npm install metadata-sdk
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { METADATA_RESPONSE_LIMITS } from 'metadata-sdk'
+console.log(METADATA_RESPONSE_LIMITS)
+```
+
+## Main calls
+
+Create a client with `createMetadataClient`. Use `uploadMetadata` only after validating media and authorizing the upload.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/packages/metadata-sdk`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/names-cli/
+
+# Names CLI
+
+Check that a published site matches its registry entry.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Command-line tools
+
+## Install
+
+The next release will include `@paxeer/names-cli`.
+
+```
+npm install --global @paxeer/names-cli
+```
+
+## Quickstart
+
+Use Node.js 24 or later. Set NAME to an existing registered name, BUCKET_URL to its public content origin and RESOLVER to its deployed resolver address. Set PAXEER_RPC_URL from [Connect to the network](https://docs.paxeer.app/connect).
+
+```
+paxnames verify --name "$NAME" --bucket-url "$BUCKET_URL" --rpc "$PAXEER_RPC_URL" --resolver "$RESOLVER"
+```
+
+## Main calls
+
+`verify` checks the existing site. `publish` requires signing authority and write access.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `tools/names`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/names/
+
+# Paxeer Names
+
+Normalize a name and derive its registry key without connecting a wallet.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Chain and contracts
+
+## Install
+
+The next release will include `@paxeer/names`.
+
+```
+npm init -y
+npm install @paxeer/names
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { normalize, namehash } from '@paxeer/names'
+const name = normalize('Alice.pax')
+console.log(name, namehash(name))
+```
+
+## Main calls
+
+`normalize` checks each label. `labelhash` hashes a single label. `namehash` combines labels into a registry key. Expect `alice.pax` and a 32-byte hex string.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/names`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/next/
+
+# Next.js
+
+Expose payment and webhook routes from a server application.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
+
+## Install
+
+The next release will include `@sidiora/layerx-next`.
+
+```
+npm init -y
+npm install @sidiora/layerx-next
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { WEBHOOK_TIMESTAMP_HEADER } from '@sidiora/layerx-next'
+console.log(WEBHOOK_TIMESTAMP_HEADER)
+```
+
+## Main calls
+
+Export handlers from `createLayerXResourceRoute` and `createLayerXWebhookRoute`. Keep credentials on the server.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/integrations/next`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/
+
+# SDKs and tools
+
+Choose a client for your language, connect a wallet, build a program or integrate incipio.
+
+Start with [Connect to the network](https://docs.paxeer.app/connect) to check chain ID 125. Registry commands apply from the next release. Each page names its source and shows what you can check locally.
+
+## Chain and contracts
+
+- [Cosmos client](https://docs.paxeer.app/kits/cosmos) — Encode native messages and query REST services from JavaScript.
+
+- [Paxeer Names](https://docs.paxeer.app/kits/names) — Normalize a name and derive its registry key without connecting a wallet.
+
+- [Chain contracts](https://docs.paxeer.app/kits/contracts) — Inspect Solidity interfaces and compile chain contracts locally.
+
+## Paxport
+
+- [Paxport wallet](https://docs.paxeer.app/kits/wallet) — Review EVM requests and access a signed-in wallet through Paxport.
+
+- [Wallet core](https://docs.paxeer.app/kits/wallet-core) — Share contacts and approval models between wallet clients.
+
+- [Wallet vault](https://docs.paxeer.app/kits/wallet-vault) — Apply local PIN checks and retry delays in a wallet client.
+
+## Server and agent integrations
+
+- [Agent integrations](https://docs.paxeer.app/kits/agents) — Connect agent tools to an authenticated transport.
+
+- [Express](https://docs.paxeer.app/kits/express) — Protect Express resources with payment and webhook middleware.
+
+- [Next.js](https://docs.paxeer.app/kits/next) — Expose payment and webhook routes from a server application.
+
+- [Agent middleware](https://docs.paxeer.app/kits/agent) — Apply budgets and receipt checks to agent spending.
+
+- [Buyer middleware](https://docs.paxeer.app/kits/buyer) — Evaluate payment offers and check receipt evidence.
+
+- [Merchant middleware](https://docs.paxeer.app/kits/merchant) — Handle checkout sessions and settlement webhooks.
+
+- [Seller middleware](https://docs.paxeer.app/kits/seller) — Gate paid content on verified payment evidence.
+
+- [FastAPI](https://docs.paxeer.app/kits/fastapi) — Protect Python routes and validate webhook configuration.
+
+- [Spring Boot](https://docs.paxeer.app/kits/spring) — Protect endpoints with a payment gate in a Spring application.
+
+- [Android](https://docs.paxeer.app/kits/android) — Connect a mobile app to the Human API with brokered sessions.
+
+- [iOS](https://docs.paxeer.app/kits/ios) — Check payment evidence on iOS before displaying a settled state.
+
+## Chainflow data gateway
+
+- [Chainflow for TypeScript](https://docs.paxeer.app/kits/gateway-ts) — Inspect gateway resources for market data and price feeds.
+
+- [Chainflow for Python](https://docs.paxeer.app/kits/gateway-python) — Prepare a synchronous or asynchronous market data client.
+
+- [Chainflow for Rust](https://docs.paxeer.app/kits/gateway-rust) — Configure an asynchronous gateway client and retry policy.
+
+- [Chainflow for Go](https://docs.paxeer.app/kits/gateway-go) — Access market, explorer and price feed services from Go.
+
+## Programs
+
+- [Programs in Rust](https://docs.paxeer.app/kits/program-rust) — Represent program amounts exactly with checked integer arithmetic.
+
+- [Programs in AssemblyScript](https://docs.paxeer.app/kits/assemblyscript) — Compile a deterministic amount check to WebAssembly.
+
+## Platform clients and tools
+
+- [Platform for TypeScript](https://docs.paxeer.app/kits/typescript) — Prepare an idempotent operation for the Human API.
+
+- [Platform for Python](https://docs.paxeer.app/kits/python) — Prepare Python payment requests and read execution evidence.
+
+- [Platform for Rust](https://docs.paxeer.app/kits/rust) — Select a registration tenant and prepare a node connection.
+
+- [Platform for Go](https://docs.paxeer.app/kits/go) — Validate an idempotency key before sending a payment request.
+
+- [Platform for Java and Kotlin](https://docs.paxeer.app/kits/jvm) — Connect Java and Kotlin services to the Human and agent APIs.
+
+- [Platform for Swift](https://docs.paxeer.app/kits/swift) — Quote payments and verify receipts from Swift.
+
+- [Platform for .NET](https://docs.paxeer.app/kits/dotnet) — Prepare JSON values for Human API operations in C#.
+
+- [Platform CLI](https://docs.paxeer.app/kits/cli) — Inspect commands for accounts, receipts and program workspaces.
+
+- [Local emulator](https://docs.paxeer.app/kits/emulator) — Explore the local environment without connecting to a live network.
+
+## Command-line tools
+
+- [Names CLI](https://docs.paxeer.app/kits/names-cli) — Check that a published site matches its registry entry.
+
+- [Node client CLI](https://docs.paxeer.app/kits/layerxctl) — Read pending EVM state or inspect a specific block.
+
+- [Node operations CLI](https://docs.paxeer.app/kits/paxctl) — Inspect available node and workflow management commands.
+
+- [Cosmovisor](https://docs.paxeer.app/kits/cosmovisor) — Supervise a node binary across scheduled upgrades.
+
+- [Program linter](https://docs.paxeer.app/kits/lint) — Check a guest project against the program ABI.
+
+## incipio
+
+- [Market SDK](https://docs.paxeer.app/kits/sdk) — Check raw amounts before formatting them for display.
+
+- [Agent kit](https://docs.paxeer.app/kits/agent-kit) — List the available incipio tools before granting an agent access.
+
+- [API contracts](https://docs.paxeer.app/kits/production-contracts) — Validate an API payload against the version one schema.
+
+- [Market SDK v2](https://docs.paxeer.app/kits/sdk-v2) — Type-check a version two request before passing it to a transport.
+
+- [API contracts v2](https://docs.paxeer.app/kits/production-contracts-v2) — Type-check a version two body before passing it to a transport.
+
+- [Contract client v3](https://docs.paxeer.app/kits/sidiora-launchpad-v3) — Inspect the factory ABI and connect to a verified deployment.
+
+- [Candles](https://docs.paxeer.app/kits/candles-sdk) — Choose a supported chart resolution before requesting history.
+
+- [Rankings](https://docs.paxeer.app/kits/ranking-algo-sdk) — Discover supported ranking categories for market lists.
+
+- [Trade indexer](https://docs.paxeer.app/kits/indexer-sdk) — Read recent trades for a pool through the indexer.
+
+- [Token metadata](https://docs.paxeer.app/kits/metadata-sdk) — Check upload limits before preparing token media.
+
+- [Pool statistics](https://docs.paxeer.app/kits/stats-sdk) — Read one or several pool summaries through the statistics service.
+
+- [Public profiles](https://docs.paxeer.app/kits/users-sdk) — Look up wallet profiles and watchlists.
+
+- [Go contract bindings](https://docs.paxeer.app/kits/protocol) — Check the incipio chain identifier and inspect deployment roles.
+
+---
+
+URL: https://docs.paxeer.app/kits/paxctl/
+
+# Node operations CLI
+
+Inspect available node and workflow management commands.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Command-line tools
+
+## Install
+
+The next release will include `github.com/sei-protocol/seictl`.
+
+```
+git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+cd tools/paxctl
+go build -o seictl .
+```
+
+## Quickstart
+
+Use Git and Go. The executable retains its original name. Help requires no cluster credentials.
+
+```
+./seictl --help
+```
+
+## Main calls
+
+Use the command list to locate configuration and reporting tools. Operations that change resources require operator authorization.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `tools/paxctl`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/production-contracts-v2/
+
+# API contracts v2
+
+Type-check a version two body before passing it to a transport.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / incipio
+
+## Install
+
+The next release will include `@kindle/production-contracts-v2`. This private package has a types-only entry point and no runtime calls.
+
+```
+npm init -y
+npm install typescript @kindle/production-contracts-v2
+```
+
+## Quickstart
+
+Use Node.js 22. Save as `check.mts` and run `npx tsc --noEmit --skipLibCheck --module nodenext check.mts`. Expect no errors.
+
+```
+import type { AccountExportBody } from '@kindle/production-contracts-v2'
+const input: AccountExportBody = { format: 'json', includeMedia: false }
+export { input }
+```
+
+## Main calls
+
+`AccountExportBody` constrains format and media selection. `AccountExportResponse` describes the result. Validate untrusted JSON separately.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/packages/production-contracts-v2`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/production-contracts/
+
+# API contracts
+
+Validate an API payload against the version one schema.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / incipio
+
+## Install
+
+The next release will include `@kindle/production-contracts`. The current workspace manifest is private.
+
+```
+npm init -y
+npm install @kindle/production-contracts
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { validateContract } from '@kindle/production-contracts'
+console.log(validateContract('UInt256', '125'))
+```
+
+## Main calls
+
+Expect true. `validateContract` returns a boolean for a known schema. `decodeContract` returns typed data or throws.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/packages/production-contracts`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/program-rust/
+
+# Programs in Rust
+
+Represent program amounts exactly with checked integer arithmetic.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Programs
+
+## Install
+
+The next release will include `layerx-program-sdk`.
+
+```
+cargo new demo
+cd demo
+cargo add layerx-program-sdk
+```
+
+## Quickstart
+
+With a current stable Rust toolchain, replace `src/main.rs` with this example and run `cargo run`.
+
+```
+use layerx_program_sdk::Amount;
+fn main() {
+    let units = Amount::from_u128(125);
+    assert_eq!(units.value(), 125);
+}
+```
+
+## Main calls
+
+Use `from_be_bytes` and `to_be_bytes` at the ABI boundary. See [Program workspace](https://docs.paxeer.app/program-workspace) to build a guest.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `programs/sdk/rust`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/protocol/
+
+# Go contract bindings
+
+Check the incipio chain identifier and inspect deployment roles.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / incipio
+
+## Install
+
+The next release will include `github.com/Sidiora-Technologies/KindleLaunch/protocol`.
+
+```
+git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+cd sdk/launchpad/protocol
+go mod download
+```
+
+## Quickstart
+
+Use Git and Go 1.25. The constant should be 125.
+
+```
+go doc ChainID
+go doc Deployment.BoundContracts
+```
+
+## Main calls
+
+Read `ChainID` before using `Deployment.BoundContracts` to resolve contract addresses.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/protocol`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/python/
+
+# Platform for Python
+
+Prepare Python payment requests and read execution evidence.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
+
+## Install
+
+The next release will include `layerx-sdk`.
+
+```
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install layerx-sdk
+```
+
+## Quickstart
+
+Use Python 3.11 or later on a Unix shell. Save the example as `check.py` and run `python check.py`.
+
+```
+from layerx_sdk import IdempotencyKey
+key = IdempotencyKey("checkout-125")
+print(type(key).__name__)
+```
+
+## Main calls
+
+Pass the key to `ProductionClient.human` for a single logical operation. Use `PaymentRpc` for node requests.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `services/agent/sdk/python`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/ranking-algo-sdk/
+
+# Rankings
+
+Discover supported ranking categories for market lists.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / incipio
+
+## Install
+
+The next release will include `ranking-algo-sdk`. The current workspace manifest is private.
+
+```
+npm init -y
+npm install ranking-algo-sdk
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { rankingCategories } from 'ranking-algo-sdk'
+console.log(rankingCategories)
+```
+
+## Main calls
+
+Call `configure` with the service URL before `getRankings`. Check the watermark for freshness.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/packages/ranking-algo-sdk`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/rust/
+
+# Platform for Rust
+
+Select a registration tenant and prepare a node connection.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
+
+## Install
+
+The next release will include `layerx-sdk`.
+
+```
+cargo new demo
+cd demo
+cargo add layerx-sdk
+```
+
+## Quickstart
+
+With a current stable Rust toolchain, replace `src/main.rs` with this example and run `cargo run`.
+
+```
+use layerx_sdk::register::TENANT;
+fn main() { println!("{}", TENANT); }
+```
+
+## Main calls
+
+`register::binding` prepares a registration digest. Use `RpcClient::connect_node` to connect and `get_balance` to read an account.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `services/agent/crates/layerx-sdk`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/sdk-v2/
+
+# Market SDK v2
+
+Type-check a version two request before passing it to a transport.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / incipio
+
+## Install
+
+The next release will include `@kindle/sdk-v2`. This private package has a types-only entry point and no runtime calls.
+
+```
+npm init -y
+npm install typescript @kindle/sdk-v2
+```
+
+## Quickstart
+
+Use Node.js 22. Save as `check.mts` and run `npx tsc --noEmit --skipLibCheck --module nodenext check.mts`. Expect no errors.
+
+```
+import type { AccountExportRequest } from '@kindle/sdk-v2'
+const input: AccountExportRequest = { format: 'json', includeMedia: false }
+export { input }
+```
+
+## Main calls
+
+`AccountExportRequest` constrains format and media selection. `AccountExportResponse` describes the result. Validate untrusted JSON separately.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/packages/sdk-v2`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/sdk/
+
+# Market SDK
+
+Check raw amounts before formatting them for display.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / incipio
+
+## Install
+
+The next release will include `@kindle/sdk`. The current workspace manifest is private.
+
+```
+npm init -y
+npm install @kindle/sdk
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { usdl6 } from '@kindle/sdk'
+console.log(usdl6('1000000'))
+```
+
+## Main calls
+
+`usdl6` validates raw USDL units. `pax18` tags PAX units. Use `displayAmount` to format them.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/packages/sdk`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/seller/
+
+# Seller middleware
+
+Gate paid content on verified payment evidence.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
+
+## Install
+
+The next release will include `@sidiora/layerx-seller-middleware`.
+
+```
+npm init -y
+npm install @sidiora/layerx-seller-middleware
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { platform_mw_seller } from '@sidiora/layerx-seller-middleware'
+console.log(platform_mw_seller())
+```
+
+## Main calls
+
+`platform_mw_seller()` identifies the installed adapter. Use `SellerMiddleware` to connect your application transport.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `services/platform/middleware/seller`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/sidiora-launchpad-v3/
+
+# Contract client v3
+
+Inspect the factory ABI and connect to a verified deployment.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / incipio
+
+## Install
+
+The next release will include `sidiora-launchpad-v3`. The current workspace manifest is private.
+
+```
+npm init -y
+npm install sidiora-launchpad-v3
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { factoryAbi } from 'sidiora-launchpad-v3'
+console.log(factoryAbi.length)
+```
+
+## Main calls
+
+`deploymentFromManifest` reads deployment data. Use `validateDeployment` before `createLaunchpadClient` with a viem public client.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/packages/sidiora-launchpad-v3`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/spring/
+
+# Spring Boot
+
+Protect endpoints with a payment gate in a Spring application.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
+
+## Install
+
+The next release will include `com.sidiora.layerx:layerx-spring-boot-starter:0.1.0`.
+
+```
+mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-spring-boot-starter:0.1.0
+```
+
+## Quickstart
+
+Use Git, Maven and JDK 21 to run the source examples in the test suite. The install command downloads the artifact. Use the same coordinates in your project dependencies.
+
+```
+git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+mvn -f sdk/integrations/spring/pom.xml test
+```
+
+## Main calls
+
+`LayerXPaymentGateFilter` checks access to a `LayerXResource`. Use `X402` for wire types.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/integrations/spring`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/stats-sdk/
+
+# Pool statistics
+
+Read one or several pool summaries through the statistics service.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / incipio
+
+## Install
+
+The next release will include `stats-sdk`. The current workspace manifest is private.
+
+```
+npm init -y
+npm install stats-sdk
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { StatsHttpClient } from 'stats-sdk'
+console.log(typeof StatsHttpClient.prototype.getPoolStatsBatch)
+```
+
+## Main calls
+
+Set the service URL with `configure`. Use `getPoolStats` for one address or `getPoolStatsBatch` for several.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/packages/stats-sdk`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/swift/
+
+# Platform for Swift
+
+Quote payments and verify receipts from Swift.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
+
+## Install
+
+The next release will include `LayerXSDK`. Use Git and Swift 5.9 or newer on macOS for this source install.
+
+```
+git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+swift build --package-path sdk/platform/swift
+```
+
+## Quickstart
+
+Stay in the repository root to exercise the library through its tests. In a Swift package, use a local path dependency pointing to the source directory.
+
+```
+swift test --package-path sdk/platform/swift
+```
+
+## Main calls
+
+Use `PlatformClient` with `HumanHTTPTransport`. Call `humanMoveQuote` before `humanMoveCommit`.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/platform/swift`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/typescript/
+
+# Platform for TypeScript
+
+Prepare an idempotent operation for the Human API.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
+
+## Install
+
+The next release will include `@sidiora/layerx-sdk`.
+
+```
+npm init -y
+npm install @sidiora/layerx-sdk
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { idempotencyKey } from '@sidiora/layerx-sdk'
+console.log(idempotencyKey('checkout-125'))
+```
+
+## Main calls
+
+Use a unique key per operation and reuse it on retries. `ProductionClient.human` sends requests through a configured transport. `JsonRpcClient` handles node methods.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `services/agent/sdk/typescript`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/users-sdk/
+
+# Public profiles
+
+Look up wallet profiles and watchlists.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / incipio
+
+## Install
+
+The next release will include `users-sdk`. The current workspace manifest is private.
+
+```
+npm init -y
+npm install users-sdk
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { UsersHttpClient } from 'users-sdk'
+console.log(typeof UsersHttpClient.prototype.getProfile)
+```
+
+## Main calls
+
+Configure the users API base URL with `configure`. Pass a wallet address to `getProfile` or `getWatchlist`.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/launchpad/packages/users-sdk`. See `CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/wallet-core/
+
+# Wallet core
+
+Share contacts and approval models between wallet clients.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Paxport
+
+## Install
+
+The next release will include `@paxeer/wallet-core`. Import a named subpath because the root module exports no values.
+
+```
+npm init -y
+npm install @paxeer/wallet-core
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { createContacts } from '@paxeer/wallet-core/contacts'
+console.log(typeof createContacts)
+```
+
+## Main calls
+
+Pass a contacts store to `createContacts`. Use `hasContactChanges` to compare edited values before saving.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/wallet-core`. See `sdk/wallet-core/CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/wallet-vault/
+
+# Wallet vault
+
+Apply local PIN checks and retry delays in a wallet client.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Paxport
+
+## Install
+
+The next release will include `@paxeer/wallet-vault`.
+
+```
+npm init -y
+npm install @paxeer/wallet-vault
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { pinWaitSeconds } from '@paxeer/wallet-vault'
+console.log(pinWaitSeconds(0))
+```
+
+## Main calls
+
+`isValidPin` checks the input format. `pinWaitSeconds` computes a delay from the failure count. Use `attemptPin` with persistent storage to enforce retries.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/wallet-vault`. See `sdk/wallet-vault/CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
+URL: https://docs.paxeer.app/kits/wallet/
+
+# Paxport wallet
+
+Review EVM requests and access a signed-in wallet through Paxport.
+
+[SDKs and tools](https://docs.paxeer.app/kits) / Paxport
+
+## Install
+
+The next release will include `@paxeer/wallet`.
+
+```
+npm init -y
+npm install @paxeer/wallet
+```
+
+## Quickstart
+
+Use Node.js 22 in an empty directory. Save this as `check.mjs` and run `node check.mjs`.
+
+```
+import { PaxeerWallet } from '@paxeer/wallet'
+console.log(typeof PaxeerWallet.prototype.reviewEvmTransaction)
+```
+
+## Main calls
+
+Expect `function`. On a configured instance, call `getSession()` before `getWallet()`. Show the result of `reviewEvmTransaction()` to the user before requesting approval.
+
+## Source and changes
+
+In the [public repository](https://github.com/Sidiora-Labs/paxeer-monorepo), open `sdk/wallet`. See `sdk/wallet/CHANGELOG.md` for the changelog and the directory history for individual changes.
+
+---
+
 URL: https://docs.paxeer.app/launchpad/
 
-# Launchpad
+# incipio
 
 Create fixed-supply instruments, open virtual-reserve markets, trade with explicit limits, and direct accumulated fees.
 
 ## From issuance to an active market
 
-Paxeer X Launchpad deploys a CREATE2 `SidioraERC20` token, installs its SidioraPool surface, mints an NFT fee right, and opens a virtual-reserve curve in one transaction. The market denomination is `launchpad/` followed by the pool's checksummed `0x`-prefixed address. The implementation is in `modules/launchpad/` and `precompiles/launchpad/`.
+incipio deploys a CREATE2 `SidioraERC20` token, installs its SidioraPool surface, mints an NFT fee right, and opens a virtual-reserve curve in one transaction. The market denomination is `launchpad/` followed by the pool's checksummed `0x`-prefixed address. The implementation is in `modules/launchpad/` and `precompiles/launchpad/`.
 
 The instrument represents the issuer's declared terms. Creating a market does not establish equity, revenue rights, or a legal claim automatically. Keep the business identity, creator account, token address, and instrument description visible in your application.
 
@@ -5087,7 +7135,7 @@ The instrument represents the issuer's declared terms. Creating a market does no
 
 ## Creation and supply
 
-The creation fee is paid in the configured quote token. Launchpad deploys the token with its fixed supply, binds it to the pool with `bindPool`, and transfers the supply to the pool. Market indices start at one and increase per market; the denomination is `launchpad/0x<checksummed pool hex>`. The creator begins as guardian and fee-rights holder, and the fee right is represented by the minted NFT (`nftId`).
+The creation fee is paid in the configured quote token. incipio deploys the token with its fixed supply, binds it to the pool with `bindPool`, and transfers the supply to the pool. Market indices start at one and increase per market; the denomination is `launchpad/0x<checksummed pool hex>`. The creator begins as guardian and fee-rights holder, and the fee right is represented by the minted NFT (`nftId`).
 
 Names contain at most 64 bytes and symbols at most 16. Both are nonblank UTF-8 without surrounding whitespace or control characters. Market supply and initial reserve settings come from protocol parameters rather than a per-call supply argument.
 
@@ -5547,9 +7595,11 @@ Retain target-chain identity and canonical position with each observation. On Et
 
 ## Publish an archive
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
-layerx-mirror-publisher <publisher-config.json>
-layerx-mirror-publisher --probe <configured-status-listener>
+layerx-mirror-publisher "$PUBLISHER_CONFIG_JSON"
+layerx-mirror-publisher --probe "$CONFIGURED_STATUS_LISTENER"
 ```
 
 The second form probes the publisher's status listener for readiness instead of starting the service. Any other argument shape exits with a usage error.
@@ -5600,7 +7650,7 @@ Prepare a verifier configuration with your independent network and source pins, 
 ```
 
 ```
-layerx-mirror-verify <verifier-config.json> < receipt-request.json
+layerx-mirror-verify "$VERIFIER_CONFIG_JSON" < receipt-request.json
 ```
 
 The verifier fetches the archive from the pinned source, checks its commitment and batch, and verifies the sequencer signature over the archived receipt bytes against the receipt key whose height window covers the batch. It does not take receipt bytes from the caller: a request carrying fields such as `canonical_hex` is refused, because unknown request members are denied. There is no state-proof request in this command; the only other evidence kind is `committed`, which verifies the archive's committed coordinate without selecting a receipt.
@@ -5762,6 +7812,8 @@ The mint module creates new native tokens according to a predefined schedule: a 
 
 On each epoch end, the hook (`modules/mint/keeper/hooks.go`) loads or updates the current minter from the release schedule, then computes today's release from the *ending epoch's start time* — not the current block time:
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 coinsToMint := latestMinter.GetReleaseAmountToday(epoch.CurrentEpochStartTime.UTC())
 ```
@@ -5870,8 +7922,8 @@ Save the example JSON as minter_prop.json and submit it with your network deposi
 
 ```
 paxd tx gov submit-proposal update-minter ./minter_prop.json \
-  --deposit <deposit-coin> --from <key-name> -b block -y \
-  --gas 200000 --fees <fee-coin>
+  --deposit "$DEPOSIT_COIN" --from "$KEY_NAME" -b block -y \
+  --gas 200000 --fees "$FEE_COIN"
 ```
 
 The amounts above are base units of the configured denom. Choose a deposit, fee, and signing key for your network. After the proposal executes, `paxd q mint minter` returns the stored minter; subsequent epoch processing can update it.
@@ -5915,7 +7967,7 @@ Submit:
 
 ```
 paxd tx gov submit-proposal param-change ./param_change_prop.json \
-  --from <key-name> -b block -y --gas 200000 --fees <fee-coin>
+  --from "$KEY_NAME" -b block -y --gas 200000 --fees "$FEE_COIN"
 ```
 
 **Note:** Changes to `total_mint_amount` or `remaining_mint_amount` after the start date do not affect tokens already minted.
@@ -5956,6 +8008,8 @@ Navigate the retired EVM Oracle API and the native interfaces for exchange rates
 
 The Oracle precompile remains registered at `0x0000000000000000000000000000000000001008`, but both `getExchangeRates` and `getOracleTwaps` revert with:
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 oracle precompile is retired; oracle data queries are disabled
 ```
@@ -5991,11 +8045,11 @@ paxd query oracle params
 paxd query oracle vote-targets
 paxd query oracle actives
 paxd query oracle exchange-rates
-paxd query oracle exchange-rates <denom>
+paxd query oracle exchange-rates "$DENOM"
 paxd query oracle price-snapshot-history
-paxd query oracle twaps <lookback-seconds>
-paxd query oracle feeder <validator-operator-address>
-paxd query oracle vote-penalty-counter <validator-operator-address>
+paxd query oracle twaps "$LOOKBACK_SECONDS"
+paxd query oracle feeder "$VALIDATOR_OPERATOR_ADDRESS"
+paxd query oracle vote-penalty-counter "$VALIDATOR_OPERATOR_ADDRESS"
 ```
 
 The optional denomination belongs to `exchange-rates`; there is no separate singular `exchange-rate` command in this CLI. Validator operator addresses use the `paxvaloper` prefix.
@@ -6233,6 +8287,8 @@ The creator becomes the denom's admin. The admin can mint, burn, change admin, u
 
 Tokenfactory denoms follow the format:
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 factory/{creator_address}/{subdenom}
 ```
@@ -6295,7 +8351,7 @@ message MsgMint {
 CLI:
 
 ```
-paxd tx tokenfactory mint 100000000000<factory-denom> --from mylocalwallet
+paxd tx tokenfactory mint 100000000000"$FACTORY_DENOM" --from mylocalwallet
 ```
 
 Checks: the denom was created via tokenfactory, the sender is the admin, and the denom is not paused. The amount is minted via the bank module to the sender's account; distributing it further is a separate bank send.
@@ -6340,7 +8396,7 @@ message MsgUpdateDenom {
 ```
 
 ```
-paxd tx tokenfactory update-denom <denom> --allow-list <allow-list-file> --from mylocalwallet
+paxd tx tokenfactory update-denom "$DENOM" --allow-list "$ALLOW_LIST_FILE" --from mylocalwallet
 ```
 
 The allow-list file is a JSON object with an addresses array; an empty array clears the list. The stored allow list must be defined, contain only valid bech32 addresses, and not exceed the `denom_allowlist_max_size` parameter (default `2000`).
@@ -6350,7 +8406,7 @@ The allow-list file is a JSON object with an addresses array; an empty array cle
 Set the denom's bank metadata from a file:
 
 ```
-paxd tx tokenfactory set-denom-metadata <metadata-file> --from mylocalwallet
+paxd tx tokenfactory set-denom-metadata "$METADATA_FILE" --from mylocalwallet
 ```
 
 ### SetDenomPaused
@@ -6358,7 +8414,7 @@ paxd tx tokenfactory set-denom-metadata <metadata-file> --from mylocalwallet
 Pause or unpause a denom:
 
 ```
-paxd tx tokenfactory set-denom-paused <denom> true --from mylocalwallet
+paxd tx tokenfactory set-denom-paused "$DENOM" true --from mylocalwallet
 ```
 
 While a denom is paused, tokenfactory mint and burn reject with `ErrDenomPaused`. This CLI message applies to denoms without an issuer DID; issuer-bound denoms use the issuer authorization path.
@@ -6381,12 +8437,12 @@ There is no force-transfer message in this module: the admin cannot move or burn
 
 ```
 paxd query tokenfactory params
-paxd query tokenfactory denom-authority-metadata <denom>
-paxd query tokenfactory denom-paused <denom>
-paxd query tokenfactory denoms-from-creator <creator-address>
-paxd query tokenfactory denom-metadata <denom>
-paxd query tokenfactory denom-allow-list <denom>
-paxd query bank denom-metadata --denom <factory-denom>
+paxd query tokenfactory denom-authority-metadata "$DENOM"
+paxd query tokenfactory denom-paused "$DENOM"
+paxd query tokenfactory denoms-from-creator "$CREATOR_ADDRESS"
+paxd query tokenfactory denom-metadata "$DENOM"
+paxd query tokenfactory denom-allow-list "$DENOM"
+paxd query bank denom-metadata --denom "$FACTORY_DENOM"
 ```
 
 ## Parameters
@@ -7023,7 +9079,7 @@ On arrival, the kernel gives each transaction a position in one global sequence 
 
 NETWORK INTERFACES
 
-[**XDK**Developer toolkit](https://docs.paxeer.app/xdk) [**7 SDKs**Language quickstarts](https://docs.paxeer.app/sdk-quickstarts) [**MCP**Scoped daemon tools](https://docs.paxeer.app/mcp) [**JSON-RPC**EVM chain 125](https://docs.paxeer.app/json-rpc) [**CLI**Command line](https://docs.paxeer.app/cli)
+[**SDKs and tools**Install and get started](https://docs.paxeer.app/kits) [**7 SDKs**Language quickstarts](https://docs.paxeer.app/sdk-quickstarts) [**MCP**Scoped daemon tools](https://docs.paxeer.app/mcp) [**JSON-RPC**EVM chain 125](https://docs.paxeer.app/json-rpc) [**CLI**Command line](https://docs.paxeer.app/cli)
 
 [**Execution you can reproduce**The node orders native activities and commits their state with BFT blocks. Deterministic execution supports replay with the required state and artifacts.](https://docs.paxeer.app/layerx-kernel) [**Authority with clear boundaries**Identity keys, scoped capabilities, delegated spending limits and revocation constrain authorized actions.](https://docs.paxeer.app/identity) [**Tools you already know**Deploy Solidity, connect wallets and call native precompiles through standard EVM tooling and JSON-RPC on chain 125.](https://docs.paxeer.app/evm)
 
@@ -7445,6 +9501,8 @@ Quote, commit, and verify a Paxeer X payment using the application SDK or a sign
 Use the application SDK when you want account-level payment journeys and bearer-token authentication. Use the native CLI when you control the wallet identity and its EVM key and need explicit transaction signing, receipt policy, fee limits, and commitment selection. The CLI submits ledger calls as signed EIP-1559 transactions on chain ID 125.
 
 ## 1. Install the application packages
+
+Both packages are planned for publication in the next release. See [Platform for TypeScript](https://docs.paxeer.app/kits/typescript) for a local example.
 
 ```
 npm install @sidiora/layerx-sdk@0.1.0 @sidiora/layerx-buyer-middleware@0.1.0
@@ -8356,6 +10414,8 @@ The LayerX kernel inside paxd executes and orders each transaction and builds ea
 
 ## Connect to the node
 
+For the public mainnet-beta URLs and a first request, see [Connect to the network](https://docs.paxeer.app/connect).
+
 The LayerX kernel runs inside every `paxd` node, executes each transaction when it arrives, gives it the next position in one global sequence, returns a signed execution receipt and builds each block; validators check that block and commit it. The node exposes Ethereum JSON-RPC for contracts, balances, logs and broadcasts. A receipt is final once its covering block commits.
 
 | Interface | Endpoint | Purpose |
@@ -8517,7 +10577,7 @@ else:
 
 - For transaction signing, add an explicit account-selection and transaction-review step.
 
-References: [web3.py 7 quickstart](https://web3py.readthedocs.io/en/v7.14.0/quickstart.html) and [contract calls](https://web3py.readthedocs.io/en/v7.14.0/contracts.html).
+See the [web3.py 7 quickstart](https://web3py.readthedocs.io/en/v7.14.0/quickstart.html) for more examples.
 
 **Paxeer source:** `rpc/state.go` (GetBalance and GetCode), `rpc/tx.go` (GetTransactionReceipt), `rpc/sequencer_receipt.go` (receipt rungs), and `modules/evm/config/config.go` (ChainIDMapping and DefaultChainID).
 
@@ -14233,13 +16293,13 @@ Contracts reach native modules through `precompiles/`. The merge plan is `v7.0`.
 | Precompile | Address suffix | Role |
 | --- | --- | --- |
 | Addr | `0x1004` | Resolve Paxeer and EVM identities; bind and resolve LayerX DIDs and unified accounts. |
-| Perps | `0x1015` | Perpetuals interface selected by the v6.12.0 precompile set in `node/precompiles_v6120.go`. |
+| Paxeer Xtrades | `0x1015` | Perpetuals interface for trading perpetual contracts. |
 | LayerXBridge | `0x1016` | Mint and burn bridged assets under registered-chain, attestor, threshold and cap rules. |
-| Launchpad | `0x1017` | Token launch interface selected by the v6.12.0 precompile set. |
+| incipio | `0x1017` | Token launch interface for creating markets. |
 | FeeToken / XWeb | `0x1018` / `0x1019` | Fee-token preferences and attested web requests, respectively. |
 | layerxledger, layerxpay, layerxauth, layerxprograms, layerxchains | `0x101A`–`0x101E` | Merge precompiles for ledger, payment, authorization, programs, and tenant domains. |
 | orob, clearing, oracle aggregator, pofq, scheduler, streams, tee attestor, eip712 | `0x0901`–`0x0908` | Remaining merge precompiles. |
-| Pricefeed and spot | `0x1020`–`0x1025` | `pricefeed` at `0x1020`; `spot_pecor`, `spot_orders`, `spot_stoporders`, `spot_quoter` and `spot_vault` at `0x1021`–`0x1025` in the v6.12.0 set. |
+| Pricefeed and spot | `0x1020`–`0x1025` | `pricefeed` at `0x1020`; `spot_pecor`, `spot_orders`, `spot_stoporders`, `spot_quoter` and `spot_vault` at `0x1021`–`0x1025` on Paxeer X. |
 
 Each suffix identifies a 20-byte address padded with leading zeros. See [Precompiles](https://docs.paxeer.app/precompiles) for contract interfaces.
 
@@ -14273,7 +16333,7 @@ Workflows carry the actor identity, intended action, and resulting evidence thro
 
 - Connect Solidity applications to verified agent execution and committed LayerX state.
 
-- Combine token launches, spot and perps activity, and external-chain assets under their own verification rules.
+- Combine token launches, spot and perpetual trading, and external-chain assets under their own verification rules.
 
 Continue with [Paxeer X and LayerX](https://docs.paxeer.app/paxeer-vs-layerx), [Modules](https://docs.paxeer.app/modules), [Contracts](https://docs.paxeer.app/contracts), and [Consensus](https://docs.paxeer.app/consensus).
 

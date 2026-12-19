@@ -16,6 +16,8 @@ The creator becomes the denom's admin. The admin can mint, burn, change admin, u
 
 Tokenfactory denoms follow the format:
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 factory/{creator_address}/{subdenom}
 ```
@@ -78,7 +80,7 @@ message MsgMint {
 CLI:
 
 ```
-paxd tx tokenfactory mint 100000000000<factory-denom> --from mylocalwallet
+paxd tx tokenfactory mint 100000000000"$FACTORY_DENOM" --from mylocalwallet
 ```
 
 Checks: the denom was created via tokenfactory, the sender is the admin, and the denom is not paused. The amount is minted via the bank module to the sender's account; distributing it further is a separate bank send.
@@ -123,7 +125,7 @@ message MsgUpdateDenom {
 ```
 
 ```
-paxd tx tokenfactory update-denom <denom> --allow-list <allow-list-file> --from mylocalwallet
+paxd tx tokenfactory update-denom "$DENOM" --allow-list "$ALLOW_LIST_FILE" --from mylocalwallet
 ```
 
 The allow-list file is a JSON object with an addresses array; an empty array clears the list. The stored allow list must be defined, contain only valid bech32 addresses, and not exceed the `denom_allowlist_max_size` parameter (default `2000`).
@@ -133,7 +135,7 @@ The allow-list file is a JSON object with an addresses array; an empty array cle
 Set the denom's bank metadata from a file:
 
 ```
-paxd tx tokenfactory set-denom-metadata <metadata-file> --from mylocalwallet
+paxd tx tokenfactory set-denom-metadata "$METADATA_FILE" --from mylocalwallet
 ```
 
 ### SetDenomPaused
@@ -141,7 +143,7 @@ paxd tx tokenfactory set-denom-metadata <metadata-file> --from mylocalwallet
 Pause or unpause a denom:
 
 ```
-paxd tx tokenfactory set-denom-paused <denom> true --from mylocalwallet
+paxd tx tokenfactory set-denom-paused "$DENOM" true --from mylocalwallet
 ```
 
 While a denom is paused, tokenfactory mint and burn reject with `ErrDenomPaused`. This CLI message applies to denoms without an issuer DID; issuer-bound denoms use the issuer authorization path.
@@ -164,12 +166,12 @@ There is no force-transfer message in this module: the admin cannot move or burn
 
 ```
 paxd query tokenfactory params
-paxd query tokenfactory denom-authority-metadata <denom>
-paxd query tokenfactory denom-paused <denom>
-paxd query tokenfactory denoms-from-creator <creator-address>
-paxd query tokenfactory denom-metadata <denom>
-paxd query tokenfactory denom-allow-list <denom>
-paxd query bank denom-metadata --denom <factory-denom>
+paxd query tokenfactory denom-authority-metadata "$DENOM"
+paxd query tokenfactory denom-paused "$DENOM"
+paxd query tokenfactory denoms-from-creator "$CREATOR_ADDRESS"
+paxd query tokenfactory denom-metadata "$DENOM"
+paxd query tokenfactory denom-allow-list "$DENOM"
+paxd query bank denom-metadata --denom "$FACTORY_DENOM"
 ```
 
 ## Parameters

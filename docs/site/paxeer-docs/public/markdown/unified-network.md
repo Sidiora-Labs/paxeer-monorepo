@@ -46,13 +46,13 @@ Contracts reach native modules through `precompiles/`. The merge plan is `v7.0`.
 | Precompile | Address suffix | Role |
 | --- | --- | --- |
 | Addr | `0x1004` | Resolve Paxeer and EVM identities; bind and resolve LayerX DIDs and unified accounts. |
-| Perps | `0x1015` | Perpetuals interface selected by the v6.12.0 precompile set in `node/precompiles_v6120.go`. |
+| Paxeer Xtrades | `0x1015` | Perpetuals interface for trading perpetual contracts. |
 | LayerXBridge | `0x1016` | Mint and burn bridged assets under registered-chain, attestor, threshold and cap rules. |
-| Launchpad | `0x1017` | Token launch interface selected by the v6.12.0 precompile set. |
+| incipio | `0x1017` | Token launch interface for creating markets. |
 | FeeToken / XWeb | `0x1018` / `0x1019` | Fee-token preferences and attested web requests, respectively. |
 | layerxledger, layerxpay, layerxauth, layerxprograms, layerxchains | `0x101A`–`0x101E` | Merge precompiles for ledger, payment, authorization, programs, and tenant domains. |
 | orob, clearing, oracle aggregator, pofq, scheduler, streams, tee attestor, eip712 | `0x0901`–`0x0908` | Remaining merge precompiles. |
-| Pricefeed and spot | `0x1020`–`0x1025` | `pricefeed` at `0x1020`; `spot_pecor`, `spot_orders`, `spot_stoporders`, `spot_quoter` and `spot_vault` at `0x1021`–`0x1025` in the v6.12.0 set. |
+| Pricefeed and spot | `0x1020`–`0x1025` | `pricefeed` at `0x1020`; `spot_pecor`, `spot_orders`, `spot_stoporders`, `spot_quoter` and `spot_vault` at `0x1021`–`0x1025` on Paxeer X. |
 
 Each suffix identifies a 20-byte address padded with leading zeros. See [Precompiles](https://docs.paxeer.app/precompiles) for contract interfaces.
 
@@ -86,6 +86,6 @@ Workflows carry the actor identity, intended action, and resulting evidence thro
 
 - Connect Solidity applications to verified agent execution and committed LayerX state.
 
-- Combine token launches, spot and perps activity, and external-chain assets under their own verification rules.
+- Combine token launches, spot and perpetual trading, and external-chain assets under their own verification rules.
 
 Continue with [Paxeer X and LayerX](https://docs.paxeer.app/paxeer-vs-layerx), [Modules](https://docs.paxeer.app/modules), [Contracts](https://docs.paxeer.app/contracts), and [Consensus](https://docs.paxeer.app/consensus).

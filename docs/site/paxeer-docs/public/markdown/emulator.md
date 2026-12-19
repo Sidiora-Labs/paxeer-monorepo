@@ -24,6 +24,8 @@ The emulator wraps the native core for local inspection and account setup. Its s
 
 ## Provision a sequencer identity
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 layerx --json emulator provision
 ```
@@ -35,7 +37,7 @@ Existing files cause `sequencer_seed_exists` or `sequencer_trust_anchor_exists`.
 ## Start the gateway
 
 ```
-layerx emulator up   --listen <loopback-socket>   --network-id 402   --sequencer-seed-file <provisioned-seed-path>
+layerx emulator up   --listen "$LOOPBACK_SOCKET"   --network-id 402   --sequencer-seed-file "$PROVISIONED_SEED_PATH"
 ```
 
 Run the gateway in a dedicated terminal. Set the listener to a loopback socket; its default port is 9402. Emulator control routes provide local development authority. Network ID 402 is the local default, separate from the merged network's EVM chain ID 125. Network ID zero is reserved.
@@ -52,7 +54,7 @@ Run the gateway in a dedicated terminal. Set the listener to a loopback socket; 
 ## Bind the CLI to that identity
 
 ```
-layerx environment use emulator   --endpoint <emulator-url>   --network-id 402   --sequencer-trust-anchor-file <provisioned-anchor-path>
+layerx environment use emulator   --endpoint "$EMULATOR_URL"   --network-id 402   --sequencer-trust-anchor-file "$PROVISIONED_ANCHOR_PATH"
 layerx --json environment current
 ```
 
@@ -76,7 +78,7 @@ layerx key default payer
 layerx account create --key payer --initial-amount 1000000
 layerx key create payee
 layerx account create --key payee --initial-amount 0
-layerx account get --did <payer-did>
+layerx account get --did "$PAYER_DID"
 ```
 
 Key creation stores secret material in the selected credential store. Account creation in the emulator uses its prefunding route. Read public DIDs and account identifiers from the returned metadata instead of inventing bindings. This account setup is local to the emulator; it does not fund an EVM address on the merged network.
@@ -84,7 +86,7 @@ Key creation stores secret material in the selected credential store. Account cr
 ### Prefund at startup
 
 ```
-layerx emulator up --sequencer-seed-file <seed-path>   --prefund '<did>,<64-hex-public-key>,1000000'
+layerx emulator up --sequencer-seed-file "$SEED_PATH"   --prefund "$DID,$PUBLIC_KEY,1000000"
 ```
 
 Prefunding binds the supplied DID and 32-byte public key to the local account setup. The amount accepts a decimal low component or an explicit high:low pair. Keep the signing key, public binding and DID consistent across setup and activity construction.
@@ -92,7 +94,7 @@ Prefunding binds the supplied DID and 32-byte public key to the local account se
 ## Read merged-network receipts
 
 ```
-layerx --json --rpc <node-url> receipt get <0x-prefixed-transaction-hash>
+layerx --json --rpc "$NODE_URL" receipt get "$TX_HASH"
 ```
 
 Point `--rpc` at the merged node's root JSON-RPC origin. `receipt get` calls `pax_sequencerReceipt` with the transaction hash. Preserve the response and independently verify its receipt authority and block-commit evidence. A receipt is final once its block is committed.
@@ -102,8 +104,8 @@ Point `--rpc` at the merged node's root JSON-RPC origin. `receipt get` calls `pa
 ```
 layerx new local-program
 layerx program build --manifest-path local-program/Cargo.toml
-layerx --rpc <node-url> program discover <program-id>
-layerx --rpc <node-url> program interface get <program-id>
+layerx --rpc "$NODE_URL" program discover "$PROGRAM_ID"
+layerx --rpc "$NODE_URL" program interface get "$PROGRAM_ID"
 ```
 
 Scaffolding and building create local artifacts. Discovery and interface reads query the program precompile through the selected node. Program lifecycle transactions, simulation and calls use the merged network rather than the emulator's inspection routes. Preserve code hashes, ABI versions, interface digests and execution receipts.

@@ -1,12 +1,12 @@
 <!-- Source: https://docs.paxeer.app/launchpad/ -->
 
-# Launchpad
+# incipio
 
 Create fixed-supply instruments, open virtual-reserve markets, trade with explicit limits, and direct accumulated fees.
 
 ## From issuance to an active market
 
-Paxeer X Launchpad deploys a CREATE2 `SidioraERC20` token, installs its SidioraPool surface, mints an NFT fee right, and opens a virtual-reserve curve in one transaction. The market denomination is `launchpad/` followed by the pool's checksummed `0x`-prefixed address. The implementation is in `modules/launchpad/` and `precompiles/launchpad/`.
+incipio deploys a CREATE2 `SidioraERC20` token, installs its SidioraPool surface, mints an NFT fee right, and opens a virtual-reserve curve in one transaction. The market denomination is `launchpad/` followed by the pool's checksummed `0x`-prefixed address. The implementation is in `modules/launchpad/` and `precompiles/launchpad/`.
 
 The instrument represents the issuer's declared terms. Creating a market does not establish equity, revenue rights, or a legal claim automatically. Keep the business identity, creator account, token address, and instrument description visible in your application.
 
@@ -18,7 +18,7 @@ The instrument represents the issuer's declared terms. Creating a market does no
 
 ## Creation and supply
 
-The creation fee is paid in the configured quote token. Launchpad deploys the token with its fixed supply, binds it to the pool with `bindPool`, and transfers the supply to the pool. Market indices start at one and increase per market; the denomination is `launchpad/0x<checksummed pool hex>`. The creator begins as guardian and fee-rights holder, and the fee right is represented by the minted NFT (`nftId`).
+The creation fee is paid in the configured quote token. incipio deploys the token with its fixed supply, binds it to the pool with `bindPool`, and transfers the supply to the pool. Market indices start at one and increase per market; the denomination is `launchpad/0x<checksummed pool hex>`. The creator begins as guardian and fee-rights holder, and the fee right is represented by the minted NFT (`nftId`).
 
 Names contain at most 64 bytes and symbols at most 16. Both are nonblank UTF-8 without surrounding whitespace or control characters. Market supply and initial reserve settings come from protocol parameters rather than a per-call supply argument.
 

@@ -32,9 +32,11 @@ Retain target-chain identity and canonical position with each observation. On Et
 
 ## Publish an archive
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
-layerx-mirror-publisher <publisher-config.json>
-layerx-mirror-publisher --probe <configured-status-listener>
+layerx-mirror-publisher "$PUBLISHER_CONFIG_JSON"
+layerx-mirror-publisher --probe "$CONFIGURED_STATUS_LISTENER"
 ```
 
 The second form probes the publisher's status listener for readiness instead of starting the service. Any other argument shape exits with a usage error.
@@ -85,7 +87,7 @@ Prepare a verifier configuration with your independent network and source pins, 
 ```
 
 ```
-layerx-mirror-verify <verifier-config.json> < receipt-request.json
+layerx-mirror-verify "$VERIFIER_CONFIG_JSON" < receipt-request.json
 ```
 
 The verifier fetches the archive from the pinned source, checks its commitment and batch, and verifies the sequencer signature over the archived receipt bytes against the receipt key whose height window covers the batch. It does not take receipt bytes from the caller: a request carrying fields such as `canonical_hex` is refused, because unknown request members are denied. There is no state-proof request in this command; the only other evidence kind is `committed`, which verifies the archive's committed coordinate without selecting a receipt.

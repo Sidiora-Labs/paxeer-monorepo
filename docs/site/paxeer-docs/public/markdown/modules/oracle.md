@@ -10,6 +10,8 @@ Navigate the retired EVM Oracle API and the native interfaces for exchange rates
 
 The Oracle precompile remains registered at `0x0000000000000000000000000000000000001008`, but both `getExchangeRates` and `getOracleTwaps` revert with:
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 oracle precompile is retired; oracle data queries are disabled
 ```
@@ -45,11 +47,11 @@ paxd query oracle params
 paxd query oracle vote-targets
 paxd query oracle actives
 paxd query oracle exchange-rates
-paxd query oracle exchange-rates <denom>
+paxd query oracle exchange-rates "$DENOM"
 paxd query oracle price-snapshot-history
-paxd query oracle twaps <lookback-seconds>
-paxd query oracle feeder <validator-operator-address>
-paxd query oracle vote-penalty-counter <validator-operator-address>
+paxd query oracle twaps "$LOOKBACK_SECONDS"
+paxd query oracle feeder "$VALIDATOR_OPERATOR_ADDRESS"
+paxd query oracle vote-penalty-counter "$VALIDATOR_OPERATOR_ADDRESS"
 ```
 
 The optional denomination belongs to `exchange-rates`; there is no separate singular `exchange-rate` command in this CLI. Validator operator addresses use the `paxvaloper` prefix.

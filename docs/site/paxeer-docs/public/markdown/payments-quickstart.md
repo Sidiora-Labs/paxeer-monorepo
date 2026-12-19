@@ -10,6 +10,8 @@ Use the application SDK when you want account-level payment journeys and bearer-
 
 ## 1. Install the application packages
 
+Both packages are planned for publication in the next release. See [Platform for TypeScript](https://docs.paxeer.app/kits/typescript) for a local example.
+
 ```
 npm install @sidiora/layerx-sdk@0.1.0 @sidiora/layerx-buyer-middleware@0.1.0
 ```

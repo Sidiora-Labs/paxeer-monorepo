@@ -10,10 +10,12 @@ The CLI source is tools/platform/cli/. The binary is named `layerx`. Use `layerx
 
 ## Bind an environment
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 layerx environment list
 layerx environment current
-layerx environment use beta   --endpoint "<hosted-api-base-url>"   --network-id <native-network-id>   --sequencer-trust-anchor-file <trusted-anchor-file>
+layerx environment use beta   --endpoint "<hosted-api-base-url>"   --network-id "$NATIVE_NETWORK_ID"   --sequencer-trust-anchor-file "$TRUSTED_ANCHOR_FILE"
 ```
 
 Profiles are `emulator`, `beta` and `production`. Configure a hosted API base URL, native network ID and receipt-signing trust anchor together when binding a new profile. This profile is separate from the node JSON-RPC root selected by --rpc. Reusing a configured profile needs only its name. Non-loopback HTTP endpoints are refused; use HTTPS. The native network ID is distinct from EVM chain ID 125.
@@ -53,8 +55,8 @@ Registration signs the tenant binding and accepts a response only when its tenan
 
 ```
 layerx --rpc "$PAXEER_RPC_URL" chains list
-layerx --rpc "$PAXEER_RPC_URL" chains show <id-or-name>
-layerx --rpc "$PAXEER_RPC_URL" chains create --name <name> --tier <tier> --fee-share-bps <0-5000> --evm-key-file <path>
+layerx --rpc "$PAXEER_RPC_URL" chains show "$ID_OR_NAME"
+layerx --rpc "$PAXEER_RPC_URL" chains create --name "$NAME" --tier "$TIER" --fee-share-bps "$FEE_SHARE_BPS" --evm-key-file "$INPUT_PATH"
 ```
 
 `layerx chains` lists, inspects and creates virtual chains on the chain registry. Like wallet, token, program and `receipt get` commands it accepts the global `--rpc` and `--gateway-credential` flags; the node RPC URL must use the root path `/`. Set PAXEER_RPC_URL in your shell to that node URL for these examples. The tier is starter, growth or pro. Creation requires an EVM key file (for example from `wallet derive --export-private-keys`) or `LAYERX_EVM_KEY_FILE`.
@@ -78,7 +80,7 @@ Global `--rpc` selects the node root. Hosted px_ queries use an explicitly confi
 ## Quote and commit a payment
 
 ```
-layerx --json payment test   --from <source-account>   --to <destination-account>   --currency <asset-id>   --amount 1000   --idempotency-key treasury-payment-0001
+layerx --json payment test   --from "$SOURCE_ACCOUNT"   --to "$DESTINATION_ACCOUNT"   --currency "$ASSET_ID"   --amount 1000   --idempotency-key treasury-payment-0001
 ```
 
 This workflow requests a quote through `/v1/moves/quote` and commits through `/v1/moves`. Keep the key stable for retries. The payment command returns the quote and commit journey; independently verify receipt bytes before treating the outcome as settled.
@@ -86,8 +88,8 @@ This workflow requests a quote through `/v1/moves/quote` and commits through `/v
 ## Fetch and verify receipts
 
 ```
-layerx --json --rpc "$PAXEER_RPC_URL" receipt get <0x-transaction-hash>
-layerx --json receipt verify   --receipt receipt.hex   --batch-id <batch-id>   --asset <asset-id>   --previous-state-root <previous-root>   --resulting-state-root <resulting-root>   --sequencer-public-key <trusted-public-key>
+layerx --json --rpc "$PAXEER_RPC_URL" receipt get "$TX_HASH"
+layerx --json receipt verify   --receipt receipt.hex   --batch-id "$BATCH_ID"   --asset "$ASSET_ID"   --previous-state-root "$PREVIOUS_ROOT"   --resulting-state-root "$RESULTING_ROOT"   --sequencer-public-key "$TRUSTED_PUBLIC_KEY"
 ```
 
 `receipt get` fetches a sequencer receipt by its 0x-prefixed transaction hash. Supply the receipt file as hex text or raw bytes and obtain batch facts through an independently trusted source. Verification is local and requires no node or gateway. The command reports `verified: true` only after checking the canonical outcome against the supplied facts. To check committed transaction evidence, use wallet receipt with --wait committed and --receipt-policy; Paxeer finality comes from the block commit. A timeout or pending response retains the original transaction hash: look it up again rather than submitting a new payment.
@@ -97,9 +99,9 @@ layerx --json receipt verify   --receipt receipt.hex   --batch-id <batch-id>   -
 ```
 layerx new treasury-program
 layerx program build --manifest-path treasury-program/Cargo.toml
-layerx --rpc "$PAXEER_RPC_URL" program discover <program-id>
-layerx --rpc "$PAXEER_RPC_URL" program interface get <program-id>
-layerx --rpc "$PAXEER_RPC_URL" program registry get <program-id>
+layerx --rpc "$PAXEER_RPC_URL" program discover "$PROGRAM_ID"
+layerx --rpc "$PAXEER_RPC_URL" program interface get "$PROGRAM_ID"
+layerx --rpc "$PAXEER_RPC_URL" program registry get "$PROGRAM_ID"
 ```
 
 Build compiles WASM and enforces deterministic runtime policy locally. Discovery reads the program registry through eth_call at pending and requires the program to be active. Interface reads check the canonical interface encoding and digest. These reads do not establish committed deployment evidence. Bindings generation checks interface digest and code hash and produces typed SDK and guest bindings; supply verified deployment evidence and trust history according to `layerx program bindings --help`.
@@ -118,9 +120,9 @@ Deploy, upgrade and wind-down writes require --receipt-policy and `--program-id`
 ## Connect agent transports
 
 ```
-layerx install mcp --host cursor --daemon-binding <binding.json>
-layerx mcp serve --daemon-binding <binding.json>
-layerx install a2a --environment beta --key operator --source-account <64-hex-source-account> --asset <64-hex-asset-id>
+layerx install mcp --host cursor --daemon-binding "$BINDING_JSON"
+layerx mcp serve --daemon-binding "$BINDING_JSON"
+layerx install a2a --environment beta --key operator --source-account "$SOURCE_ACCOUNT" --asset "$ASSET_ID"
 layerx a2a start
 layerx a2a status
 layerx a2a stop

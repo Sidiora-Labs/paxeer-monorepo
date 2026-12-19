@@ -14,6 +14,7 @@
   <url><loc>https://docs.paxeer.app/cli/</loc></url>
   <url><loc>https://docs.paxeer.app/commerce/</loc></url>
   <url><loc>https://docs.paxeer.app/configuration/</loc></url>
+  <url><loc>https://docs.paxeer.app/connect/</loc></url>
   <url><loc>https://docs.paxeer.app/consensus/</loc></url>
   <url><loc>https://docs.paxeer.app/contracts/</loc></url>
   <url><loc>https://docs.paxeer.app/custody/</loc></url>
@@ -40,6 +41,57 @@
   <url><loc>https://docs.paxeer.app/interop/</loc></url>
   <url><loc>https://docs.paxeer.app/json-rpc-unsupported/</loc></url>
   <url><loc>https://docs.paxeer.app/json-rpc/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/agent-kit/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/agent/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/agents/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/android/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/assemblyscript/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/buyer/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/candles-sdk/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/cli/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/contracts/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/cosmos/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/cosmovisor/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/dotnet/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/emulator/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/express/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/fastapi/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/gateway-go/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/gateway-python/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/gateway-rust/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/gateway-ts/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/go/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/indexer-sdk/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/ios/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/jvm/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/layerxctl/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/lint/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/merchant/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/metadata-sdk/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/names-cli/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/names/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/next/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/paxctl/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/production-contracts-v2/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/production-contracts/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/program-rust/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/protocol/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/python/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/ranking-algo-sdk/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/rust/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/sdk-v2/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/sdk/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/seller/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/sidiora-launchpad-v3/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/spring/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/stats-sdk/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/swift/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/typescript/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/users-sdk/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/wallet-core/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/wallet-vault/</loc></url>
+  <url><loc>https://docs.paxeer.app/kits/wallet/</loc></url>
   <url><loc>https://docs.paxeer.app/launchpad/</loc></url>
   <url><loc>https://docs.paxeer.app/layerx-kernel/</loc></url>
   <url><loc>https://docs.paxeer.app/mandates/</loc></url>

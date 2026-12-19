@@ -17,13 +17,15 @@ A BIP-39 English mnemonic and optional passphrase produce a 64-byte seed. The sa
 
 The index is below 2³¹ and is identical on both paths. LayerX derivation is entirely hardened. Coin type `19544` is the fixed version-1 branch value `0x4c58`, the ASCII bytes LX. Rust, TypeScript, Python, and the CLI use shared derivation vectors.
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 # Read the mnemonic through standard input or a file.
 layerx wallet derive --index 0 < phrase.txt
 layerx wallet derive --mnemonic-file phrase.txt --passphrase-file pass.txt
 
 # Bind the derived pair using the configured Paxeer RPC.
-layerx wallet derive --bind --rpc <endpoint> < phrase.txt
+layerx wallet derive --bind --rpc "$ENDPOINT" < phrase.txt
 ```
 
 Derivation prints the EVM address and DID. Private-key export requires the explicit `--export-private-keys <file>` option; it creates an owner-readable file and refuses to overwrite an existing file.

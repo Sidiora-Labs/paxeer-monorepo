@@ -55,6 +55,10 @@
     "title": "Configuration",
     "description": "The current paxd configuration files, node modes, RPC settings, and storage controls."
   },
+  "/connect": {
+    "title": "Connect to the network",
+    "description": "Check the Paxeer X mainnet-beta chain ID, choose a public node and confirm a balance before using a wallet."
+  },
   "/consensus": {
     "title": "Consensus",
     "description": "Consensus service wiring, application execution, trusted headers, and validator signing state."
@@ -159,8 +163,212 @@
     "title": "JSON-RPC API",
     "description": "Paxeer's EVM JSON-RPC interface with standard Ethereum compatibility and Paxeer-specific enhancements."
   },
+  "/kits/agent-kit": {
+    "title": "Agent kit",
+    "description": "List the available incipio tools before granting an agent access."
+  },
+  "/kits/agent": {
+    "title": "Agent middleware",
+    "description": "Apply budgets and receipt checks to agent spending."
+  },
+  "/kits/agents": {
+    "title": "Agent integrations",
+    "description": "Connect agent tools to an authenticated transport."
+  },
+  "/kits/android": {
+    "title": "Android",
+    "description": "Connect a mobile app to the Human API with brokered sessions."
+  },
+  "/kits/assemblyscript": {
+    "title": "Programs in AssemblyScript",
+    "description": "Compile a deterministic amount check to WebAssembly."
+  },
+  "/kits/buyer": {
+    "title": "Buyer middleware",
+    "description": "Evaluate payment offers and check receipt evidence."
+  },
+  "/kits/candles-sdk": {
+    "title": "Candles",
+    "description": "Choose a supported chart resolution before requesting history."
+  },
+  "/kits/cli": {
+    "title": "Platform CLI",
+    "description": "Inspect commands for accounts, receipts and program workspaces."
+  },
+  "/kits/contracts": {
+    "title": "Chain contracts",
+    "description": "Inspect Solidity interfaces and compile chain contracts locally."
+  },
+  "/kits/cosmos": {
+    "title": "Cosmos client",
+    "description": "Encode native messages and query REST services from JavaScript."
+  },
+  "/kits/cosmovisor": {
+    "title": "Cosmovisor",
+    "description": "Supervise a node binary across scheduled upgrades."
+  },
+  "/kits/dotnet": {
+    "title": "Platform for .NET",
+    "description": "Prepare JSON values for Human API operations in C#."
+  },
+  "/kits/emulator": {
+    "title": "Local emulator",
+    "description": "Explore the local environment without connecting to a live network."
+  },
+  "/kits/express": {
+    "title": "Express",
+    "description": "Protect Express resources with payment and webhook middleware."
+  },
+  "/kits/fastapi": {
+    "title": "FastAPI",
+    "description": "Protect Python routes and validate webhook configuration."
+  },
+  "/kits/gateway-go": {
+    "title": "Chainflow for Go",
+    "description": "Access market, explorer and price feed services from Go."
+  },
+  "/kits/gateway-python": {
+    "title": "Chainflow for Python",
+    "description": "Prepare a synchronous or asynchronous market data client."
+  },
+  "/kits/gateway-rust": {
+    "title": "Chainflow for Rust",
+    "description": "Configure an asynchronous gateway client and retry policy."
+  },
+  "/kits/gateway-ts": {
+    "title": "Chainflow for TypeScript",
+    "description": "Inspect gateway resources for market data and price feeds."
+  },
+  "/kits/go": {
+    "title": "Platform for Go",
+    "description": "Validate an idempotency key before sending a payment request."
+  },
+  "/kits/indexer-sdk": {
+    "title": "Trade indexer",
+    "description": "Read recent trades for a pool through the indexer."
+  },
+  "/kits/ios": {
+    "title": "iOS",
+    "description": "Check payment evidence on iOS before displaying a settled state."
+  },
+  "/kits/jvm": {
+    "title": "Platform for Java and Kotlin",
+    "description": "Connect Java and Kotlin services to the Human and agent APIs."
+  },
+  "/kits/layerxctl": {
+    "title": "Node client CLI",
+    "description": "Read pending EVM state or inspect a specific block."
+  },
+  "/kits/lint": {
+    "title": "Program linter",
+    "description": "Check a guest project against the program ABI."
+  },
+  "/kits/merchant": {
+    "title": "Merchant middleware",
+    "description": "Handle checkout sessions and settlement webhooks."
+  },
+  "/kits/metadata-sdk": {
+    "title": "Token metadata",
+    "description": "Check upload limits before preparing token media."
+  },
+  "/kits/names-cli": {
+    "title": "Names CLI",
+    "description": "Check that a published site matches its registry entry."
+  },
+  "/kits/names": {
+    "title": "Paxeer Names",
+    "description": "Normalize a name and derive its registry key without connecting a wallet."
+  },
+  "/kits/next": {
+    "title": "Next.js",
+    "description": "Expose payment and webhook routes from a server application."
+  },
+  "/kits": {
+    "title": "SDKs and tools",
+    "description": "Choose a client for your language, connect a wallet, build a program or integrate incipio."
+  },
+  "/kits/paxctl": {
+    "title": "Node operations CLI",
+    "description": "Inspect available node and workflow management commands."
+  },
+  "/kits/production-contracts-v2": {
+    "title": "API contracts v2",
+    "description": "Type-check a version two body before passing it to a transport."
+  },
+  "/kits/production-contracts": {
+    "title": "API contracts",
+    "description": "Validate an API payload against the version one schema."
+  },
+  "/kits/program-rust": {
+    "title": "Programs in Rust",
+    "description": "Represent program amounts exactly with checked integer arithmetic."
+  },
+  "/kits/protocol": {
+    "title": "Go contract bindings",
+    "description": "Check the incipio chain identifier and inspect deployment roles."
+  },
+  "/kits/python": {
+    "title": "Platform for Python",
+    "description": "Prepare Python payment requests and read execution evidence."
+  },
+  "/kits/ranking-algo-sdk": {
+    "title": "Rankings",
+    "description": "Discover supported ranking categories for market lists."
+  },
+  "/kits/rust": {
+    "title": "Platform for Rust",
+    "description": "Select a registration tenant and prepare a node connection."
+  },
+  "/kits/sdk-v2": {
+    "title": "Market SDK v2",
+    "description": "Type-check a version two request before passing it to a transport."
+  },
+  "/kits/sdk": {
+    "title": "Market SDK",
+    "description": "Check raw amounts before formatting them for display."
+  },
+  "/kits/seller": {
+    "title": "Seller middleware",
+    "description": "Gate paid content on verified payment evidence."
+  },
+  "/kits/sidiora-launchpad-v3": {
+    "title": "Contract client v3",
+    "description": "Inspect the factory ABI and connect to a verified deployment."
+  },
+  "/kits/spring": {
+    "title": "Spring Boot",
+    "description": "Protect endpoints with a payment gate in a Spring application."
+  },
+  "/kits/stats-sdk": {
+    "title": "Pool statistics",
+    "description": "Read one or several pool summaries through the statistics service."
+  },
+  "/kits/swift": {
+    "title": "Platform for Swift",
+    "description": "Quote payments and verify receipts from Swift."
+  },
+  "/kits/typescript": {
+    "title": "Platform for TypeScript",
+    "description": "Prepare an idempotent operation for the Human API."
+  },
+  "/kits/users-sdk": {
+    "title": "Public profiles",
+    "description": "Look up wallet profiles and watchlists."
+  },
+  "/kits/wallet-core": {
+    "title": "Wallet core",
+    "description": "Share contacts and approval models between wallet clients."
+  },
+  "/kits/wallet-vault": {
+    "title": "Wallet vault",
+    "description": "Apply local PIN checks and retry delays in a wallet client."
+  },
+  "/kits/wallet": {
+    "title": "Paxport wallet",
+    "description": "Review EVM requests and access a signed-in wallet through Paxport."
+  },
   "/launchpad": {
-    "title": "Launchpad",
+    "title": "incipio",
     "description": "Create fixed-supply instruments, open virtual-reserve markets, trade with explicit limits, and direct accumulated fees."
   },
   "/layerx-kernel": {

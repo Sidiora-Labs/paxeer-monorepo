@@ -20,6 +20,7 @@ Paxeer X connects EVM applications with LayerX identities, payments, markets, bu
 - [Command-Line Workflows](https://docs.paxeer.app/cli/): Operate Paxeer X identities, native assets, payments, deterministic Programs and agent transports with the layerx CLI.
 - [Agent commerce](https://docs.paxeer.app/commerce/): Connect merchant checkout, trusted shopping agents, delegated authorization, and receipt-backed payment through Paxeer X.
 - [Configuration](https://docs.paxeer.app/configuration/): The current paxd configuration files, node modes, RPC settings, and storage controls.
+- [Connect to the network](https://docs.paxeer.app/connect/): Check the Paxeer X mainnet-beta chain ID, choose a public node and confirm a balance before using a wallet.
 - [Consensus](https://docs.paxeer.app/consensus/): Consensus service wiring, application execution, trusted headers, and validator signing state.
 - [Contracts](https://docs.paxeer.app/contracts/): Build Solidity applications on Paxeer X and integrate wrapped PAX, token pointers, and native precompile interfaces.
 - [Account funding & key custody](https://docs.paxeer.app/custody/): Fund accounts on the merged network, bind owner identities, and understand signing-key custody in the Human interface.
@@ -46,7 +47,58 @@ Paxeer X connects EVM applications with LayerX identities, payments, markets, bu
 - [Interoperability](https://docs.paxeer.app/interop/): Connect agent payments, commerce mandates, card and bank rails, and external chains to Paxeer X through evidence-backed adapters.
 - [Unsupported JSON-RPC Methods](https://docs.paxeer.app/json-rpc-unsupported/): Ethereum JSON-RPC methods that are explicitly unsupported on Paxeer EVM.
 - [JSON-RPC API](https://docs.paxeer.app/json-rpc/): Paxeer's EVM JSON-RPC interface with standard Ethereum compatibility and Paxeer-specific enhancements.
-- [Launchpad](https://docs.paxeer.app/launchpad/): Create fixed-supply instruments, open virtual-reserve markets, trade with explicit limits, and direct accumulated fees.
+- [Agent kit](https://docs.paxeer.app/kits/agent-kit/): List the available incipio tools before granting an agent access.
+- [Agent middleware](https://docs.paxeer.app/kits/agent/): Apply budgets and receipt checks to agent spending.
+- [Agent integrations](https://docs.paxeer.app/kits/agents/): Connect agent tools to an authenticated transport.
+- [Android](https://docs.paxeer.app/kits/android/): Connect a mobile app to the Human API with brokered sessions.
+- [Programs in AssemblyScript](https://docs.paxeer.app/kits/assemblyscript/): Compile a deterministic amount check to WebAssembly.
+- [Buyer middleware](https://docs.paxeer.app/kits/buyer/): Evaluate payment offers and check receipt evidence.
+- [Candles](https://docs.paxeer.app/kits/candles-sdk/): Choose a supported chart resolution before requesting history.
+- [Platform CLI](https://docs.paxeer.app/kits/cli/): Inspect commands for accounts, receipts and program workspaces.
+- [Chain contracts](https://docs.paxeer.app/kits/contracts/): Inspect Solidity interfaces and compile chain contracts locally.
+- [Cosmos client](https://docs.paxeer.app/kits/cosmos/): Encode native messages and query REST services from JavaScript.
+- [Cosmovisor](https://docs.paxeer.app/kits/cosmovisor/): Supervise a node binary across scheduled upgrades.
+- [Platform for .NET](https://docs.paxeer.app/kits/dotnet/): Prepare JSON values for Human API operations in C#.
+- [Local emulator](https://docs.paxeer.app/kits/emulator/): Explore the local environment without connecting to a live network.
+- [Express](https://docs.paxeer.app/kits/express/): Protect Express resources with payment and webhook middleware.
+- [FastAPI](https://docs.paxeer.app/kits/fastapi/): Protect Python routes and validate webhook configuration.
+- [Chainflow for Go](https://docs.paxeer.app/kits/gateway-go/): Access market, explorer and price feed services from Go.
+- [Chainflow for Python](https://docs.paxeer.app/kits/gateway-python/): Prepare a synchronous or asynchronous market data client.
+- [Chainflow for Rust](https://docs.paxeer.app/kits/gateway-rust/): Configure an asynchronous gateway client and retry policy.
+- [Chainflow for TypeScript](https://docs.paxeer.app/kits/gateway-ts/): Inspect gateway resources for market data and price feeds.
+- [Platform for Go](https://docs.paxeer.app/kits/go/): Validate an idempotency key before sending a payment request.
+- [Trade indexer](https://docs.paxeer.app/kits/indexer-sdk/): Read recent trades for a pool through the indexer.
+- [iOS](https://docs.paxeer.app/kits/ios/): Check payment evidence on iOS before displaying a settled state.
+- [Platform for Java and Kotlin](https://docs.paxeer.app/kits/jvm/): Connect Java and Kotlin services to the Human and agent APIs.
+- [Node client CLI](https://docs.paxeer.app/kits/layerxctl/): Read pending EVM state or inspect a specific block.
+- [Program linter](https://docs.paxeer.app/kits/lint/): Check a guest project against the program ABI.
+- [Merchant middleware](https://docs.paxeer.app/kits/merchant/): Handle checkout sessions and settlement webhooks.
+- [Token metadata](https://docs.paxeer.app/kits/metadata-sdk/): Check upload limits before preparing token media.
+- [Names CLI](https://docs.paxeer.app/kits/names-cli/): Check that a published site matches its registry entry.
+- [Paxeer Names](https://docs.paxeer.app/kits/names/): Normalize a name and derive its registry key without connecting a wallet.
+- [Next.js](https://docs.paxeer.app/kits/next/): Expose payment and webhook routes from a server application.
+- [SDKs and tools](https://docs.paxeer.app/kits/): Choose a client for your language, connect a wallet, build a program or integrate incipio.
+- [Node operations CLI](https://docs.paxeer.app/kits/paxctl/): Inspect available node and workflow management commands.
+- [API contracts v2](https://docs.paxeer.app/kits/production-contracts-v2/): Type-check a version two body before passing it to a transport.
+- [API contracts](https://docs.paxeer.app/kits/production-contracts/): Validate an API payload against the version one schema.
+- [Programs in Rust](https://docs.paxeer.app/kits/program-rust/): Represent program amounts exactly with checked integer arithmetic.
+- [Go contract bindings](https://docs.paxeer.app/kits/protocol/): Check the incipio chain identifier and inspect deployment roles.
+- [Platform for Python](https://docs.paxeer.app/kits/python/): Prepare Python payment requests and read execution evidence.
+- [Rankings](https://docs.paxeer.app/kits/ranking-algo-sdk/): Discover supported ranking categories for market lists.
+- [Platform for Rust](https://docs.paxeer.app/kits/rust/): Select a registration tenant and prepare a node connection.
+- [Market SDK v2](https://docs.paxeer.app/kits/sdk-v2/): Type-check a version two request before passing it to a transport.
+- [Market SDK](https://docs.paxeer.app/kits/sdk/): Check raw amounts before formatting them for display.
+- [Seller middleware](https://docs.paxeer.app/kits/seller/): Gate paid content on verified payment evidence.
+- [Contract client v3](https://docs.paxeer.app/kits/sidiora-launchpad-v3/): Inspect the factory ABI and connect to a verified deployment.
+- [Spring Boot](https://docs.paxeer.app/kits/spring/): Protect endpoints with a payment gate in a Spring application.
+- [Pool statistics](https://docs.paxeer.app/kits/stats-sdk/): Read one or several pool summaries through the statistics service.
+- [Platform for Swift](https://docs.paxeer.app/kits/swift/): Quote payments and verify receipts from Swift.
+- [Platform for TypeScript](https://docs.paxeer.app/kits/typescript/): Prepare an idempotent operation for the Human API.
+- [Public profiles](https://docs.paxeer.app/kits/users-sdk/): Look up wallet profiles and watchlists.
+- [Wallet core](https://docs.paxeer.app/kits/wallet-core/): Share contacts and approval models between wallet clients.
+- [Wallet vault](https://docs.paxeer.app/kits/wallet-vault/): Apply local PIN checks and retry delays in a wallet client.
+- [Paxport wallet](https://docs.paxeer.app/kits/wallet/): Review EVM requests and access a signed-in wallet through Paxport.
+- [incipio](https://docs.paxeer.app/launchpad/): Create fixed-supply instruments, open virtual-reserve markets, trade with explicit limits, and direct accumulated fees.
 - [LayerX Kernel](https://docs.paxeer.app/layerx-kernel/): The deterministic C17 execution core of Paxeer X: one signed activity, one canonical history, and one reproducible result.
 - [Payment mandates and trusted agents](https://docs.paxeer.app/mandates/): Authorize direct and autonomous purchases with signed AP2 mandates, exact asset bindings, and trusted-agent request verification.
 - [Market Makers](https://docs.paxeer.app/market-makers/): Provide exchange liquidity and operate independent asset ramps with bound quotes, authorized payments, durable reconciliation, and receipt-gated settlement.

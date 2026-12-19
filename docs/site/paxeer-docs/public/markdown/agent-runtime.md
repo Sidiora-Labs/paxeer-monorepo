@@ -19,14 +19,16 @@ The Paxeer X agent runtime connects autonomous software to LayerX activity execu
 
 Only the profile name is positional. To configure a profile, supply the endpoint, network identifier, and receipt trust anchor together. Omitting all three reuses a configured profile. Supply either a literal trust anchor or a trust-anchor file. The CLI retains the implementation name `layerx`.
 
+Set the shell variables in these examples to your deployment values before running a command. Review any operation that writes state before signing.
+
 ```
 layerx environment use beta \
-  --endpoint <https-endpoint> \
-  --network-id <network-id> \
-  --sequencer-trust-anchor <hex>
+  --endpoint "$HTTPS_ENDPOINT" \
+  --network-id "$NETWORK_ID" \
+  --sequencer-trust-anchor "$ANCHOR_HEX"
 
 # The trust anchor may instead be read from a file:
-#   --sequencer-trust-anchor-file <path>
+#   --sequencer-trust-anchor-file "$INPUT_PATH"
 ```
 
 The profile names are `emulator`, `beta`, and `production`. Non-loopback endpoints use HTTPS. A profile controls CLI network access. The daemon configuration uses `node_endpoint` or `LAYERX_NODE_ENDPOINT` for the node root HTTP(S) URL.

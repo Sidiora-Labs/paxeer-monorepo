@@ -6,6 +6,8 @@ The LayerX kernel inside paxd executes and orders each transaction and builds ea
 
 ## Connect to the node
 
+For the public mainnet-beta URLs and a first request, see [Connect to the network](https://docs.paxeer.app/connect).
+
 The LayerX kernel runs inside every `paxd` node, executes each transaction when it arrives, gives it the next position in one global sequence, returns a signed execution receipt and builds each block; validators check that block and commit it. The node exposes Ethereum JSON-RPC for contracts, balances, logs and broadcasts. A receipt is final once its covering block commits.
 
 | Interface | Endpoint | Purpose |
