@@ -16,9 +16,13 @@
   <scm>
     <connection>scm:git:https://github.com/Sidiora-Labs/paxeer-monorepo.git</connection>
     <developerConnection>scm:git:ssh://git@github.com/Sidiora-Labs/paxeer-monorepo.git</developerConnection>
-    <url>https://github.com/Sidiora-Labs/paxeer-monorepo</url>
+    <url>https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/integrations/android</url>
     <tag>HEAD</tag>
   </scm>
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/Sidiora-Labs/paxeer-monorepo/issues/new?title=%5Bsdk%2Fintegrations%2Fandroid%5D%20</url>
+  </issueManagement>
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -64,6 +68,17 @@
     </dependency>
   </dependencies>
   <build>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <resource>
+        <directory>${project.basedir}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE</include>
+          <include>NOTICE</include>
+        </includes>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
@@ -93,6 +108,10 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-javadoc-plugin</artifactId>
         <version>3.8.0</version>
+        <configuration>
+          <detectJavaApiLink>false</detectJavaApiLink>
+          <notimestamp>true</notimestamp>
+        </configuration>
         <executions><execution><id>attach-javadocs</id><goals><goal>jar</goal></goals></execution></executions>
       </plugin>
     </plugins>
