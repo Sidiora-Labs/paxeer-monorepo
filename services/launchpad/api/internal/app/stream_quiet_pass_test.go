@@ -182,10 +182,12 @@ func runStreamRelayQuietPasses(t *testing.T, oldFrames, passes int) (string, []i
 			removed = append(removed, count)
 			if len(removed) < passes {
 				// Advancing the fixture's retention clock does not insert a frame.
-				// Wake the idle relay at commit so it observes the new deadline.
+				// Wake the relay separately after committing the new deadline.
 				if _, err = admin.Exec(ctx, `UPDATE api_stream.stream_delivery_offsets
-SET retention_next_at=clock_timestamp() WHERE retention_epoch=$1
-RETURNING pg_notify('api_stream_delivery', '')`, epoch); err != nil {
+SET retention_next_at=clock_timestamp() WHERE retention_epoch=$1`, epoch); err != nil {
+					t.Fatal(err)
+				}
+				if _, err = admin.Exec(ctx, "NOTIFY api_stream_delivery"); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -198,11 +200,44 @@ RETURNING pg_notify('api_stream_delivery', '')`, epoch); err != nil {
 			}
 		}
 	}
+	// Simulate a writer that committed and died before signalling. The
+	// fixture uses a plain pool so only the periodic check can find it.
+	if _, err = admin.Exec(ctx, "DROP TRIGGER IF EXISTS stream_delivery_wakeup ON api_stream.stream_delivery_outbox"); err != nil {
+		t.Fatal(err)
+	}
+	frame.EventID = "missed_wake"
+	frame.Sequence, frame.Revision = fmt.Sprint(oldFrames+2), fmt.Sprint(oldFrames+2)
+	tx, err := admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = reader.AppendProjectionTx(ctx, tx, frame); err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	for {
+		var published bool
+		if err = admin.QueryRow(ctx, "SELECT EXISTS (SELECT FROM api_stream.stream_delivery_publications WHERE event_id=$1 AND state='published')", frame.EventID).Scan(&published); err != nil {
+			t.Fatal(err)
+		}
+		if published {
+			t.Logf("frame without a wake published within %s", time.Since(start))
+			break
+		}
+		if time.Since(start) > 35*time.Second {
+			t.Fatal("relay did not recover the missed wake")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	stop()
 	<-done
 	var retained int
-	if err = admin.QueryRow(ctx, "SELECT count(*) FROM api_stream.stream_delivery_outbox").Scan(&retained); err != nil || retained != 1 {
-		t.Fatalf("retained %d frames, want the recent frame: %v", retained, err)
+	if err = admin.QueryRow(ctx, "SELECT count(*) FROM api_stream.stream_delivery_outbox").Scan(&retained); err != nil || retained != 2 {
+		t.Fatalf("retained %d frames, want both recent frames: %v", retained, err)
 	}
 	if err = relay.Ready(ctx); err != nil {
 		t.Fatalf("relay readiness after retention: %v", err)

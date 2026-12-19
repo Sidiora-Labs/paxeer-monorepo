@@ -7,34 +7,26 @@ import (
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/api/internal/internaltest"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/db"
 )
 
 func TestStreamWakeupAfterCommit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	db := internaltest.NewAPIRuntimeDatabase(t, "api_rest_runtime", "api_stream", "recovery")
-	admin, err := pgxpool.New(ctx, db.AdminDSN)
+	fixture := internaltest.NewAPIRuntimeDatabase(t, "api_rest_runtime", "api_stream", "recovery")
+	admin, err := db.NewPool(ctx, fixture.AdminDSN, db.PoolOptions{MaxConns: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close()
-	pool, err := pgxpool.New(ctx, db.RuntimeDSN)
+	defer db.ClosePool(admin)
+	pool, err := db.NewPool(ctx, fixture.RuntimeDSN, db.PoolOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	defer db.ClosePool(pool)
 	s := &streamRelay{pool: pool}
-	// Bootstrap installs the registered trigger. Exercise the polling fallback
-	// with it disabled, then test the trigger installed by the migration.
-	if _, err := admin.Exec(ctx, "ALTER TABLE api_stream.stream_delivery_outbox DISABLE TRIGGER stream_delivery_wakeup"); err != nil {
-		t.Fatal(err)
-	}
-	if conn := s.listen(ctx); conn != nil {
-		closeListener(conn)
-		t.Fatal("expected polling with wakeups disabled")
-	}
-	if _, err := admin.Exec(ctx, "ALTER TABLE api_stream.stream_delivery_outbox ENABLE TRIGGER stream_delivery_wakeup"); err != nil {
+	// Exercise the writer independently of the legacy trigger on either schema.
+	if _, err := admin.Exec(ctx, "DROP TRIGGER IF EXISTS stream_delivery_wakeup ON api_stream.stream_delivery_outbox"); err != nil {
 		t.Fatal(err)
 	}
 	conn := s.listen(ctx)
@@ -47,7 +39,7 @@ func TestStreamWakeupAfterCommit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err = tx.Exec(ctx, `WITH p AS (INSERT INTO api_stream.stream_projection(topic,sequence,frame) VALUES ('test',1,'x') RETURNING partition_id)
+		if _, err = tx.Exec(db.StreamAppend(ctx), `WITH p AS (INSERT INTO api_stream.stream_projection(topic,sequence,frame) VALUES ('test',1,'x') RETURNING partition_id)
 INSERT INTO api_stream.stream_delivery_outbox(partition_id,sequence,event_id,frame) SELECT partition_id,1,'wake','x' FROM p`); err != nil {
 			_ = tx.Rollback(ctx)
 			t.Fatal(err)

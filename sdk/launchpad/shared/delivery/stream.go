@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/db"
 	interfaces "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -69,8 +70,7 @@ func (s StreamWriter) AppendTx(ctx context.Context, tx pgx.Tx, u StreamUpdate) e
 		family = "MarketPriceEvent"
 		function = "append_market_price"
 	case "ranking_commit":
-		// SourceID = ranking run id, Sequence = category sequence,
-		// SourceDigest = snapshot output digest (migration 190003).
+		// SourceID is the run id, Sequence is the category sequence.
 		family = "RankingEvent"
 		function = "append_ranking"
 	default:
@@ -88,7 +88,7 @@ func (s StreamWriter) AppendTx(ctx context.Context, tx pgx.Tx, u StreamUpdate) e
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, "SELECT "+pgx.Identifier{s.Schema, function}.Sanitize()+"($1::jsonb,$2::jsonb)", update, proof)
+	_, err = tx.Exec(db.StreamAppend(ctx), "SELECT "+pgx.Identifier{s.Schema, function}.Sanitize()+"($1::jsonb,$2::jsonb)", update, proof)
 	return err
 }
 
