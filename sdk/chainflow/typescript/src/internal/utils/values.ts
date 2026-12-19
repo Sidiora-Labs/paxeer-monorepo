@@ -21,11 +21,8 @@ export function maybeObj(x: unknown): Record<string, unknown> {
   return (x ?? {}) as Record<string, unknown>;
 }
 
-// https://stackoverflow.com/a/34491287
 export function isEmptyObj(obj: Object | null | undefined): boolean {
-  if (!obj) return true;
-  for (const _k in obj) return false;
-  return true;
+  return obj == null || Object.keys(obj).length === 0;
 }
 
 // https://eslint.org/docs/latest/rules/no-prototype-builtins

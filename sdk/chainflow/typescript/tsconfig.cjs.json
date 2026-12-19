@@ -6,8 +6,6 @@
     "rootDir": "src",
     "outDir": "./dist/cjs",
     "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,

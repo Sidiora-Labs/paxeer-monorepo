@@ -1,32 +1,10 @@
-# Chainflow Data Gateway
+# Chainflow Data Gateway for TypeScript and JavaScript
 
-This library provides convenient access to the Chainflow Data Gateway REST API from TypeScript or JavaScript.
-
-The client provides price feeds, market summaries, TradingView data and explorer
-observations. Paxeer mainnet-beta is one BFT `paxd` network with EVM chain ID
-125 (`0x7d`); receipts become final when their block commits. Configure node
-JSON-RPC separately using the root URLs in the [public RPC reference](../../../docs/readme/PUBLIC-RPC.md).
-
-The full API of this library can be found in [api.md](./api.md).
-
-<br />
-
-## Contents
-
-- [Installation](#installation)
-- [Usage](#usage)
-- [API Reference](./api.md)
-- [WebSockets](#websockets)
-- [Authentication](#authentication)
-- [Errors](#errors)
-- [Client Options](#client-options)
-- [Request Options](#request-options)
-- [Retries and Timeouts](#retries-and-timeouts)
-- [Helpers](#helpers)
-- [Logging](#logging)
-- [Requirements](#requirements)
-
-<br />
+Use this client to read prices, TradingView history, market summaries and
+explorer activity on Paxeer v7.2.0 (chain ID 125). The default gateway
+is `https://data.feed.chainflowtrading.com`, defined in
+[`sdk/chainflow/typescript/src/client.ts`](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/typescript/src/client.ts).
+Configure node JSON-RPC separately.
 
 ## Installation
 
@@ -36,32 +14,37 @@ npm install @sidioralabs/chainflow-data-gateway
 
 <br />
 
-## Usage
+## Quickstart
 
-```ts
+Save this as `quickstart.mjs` and run `node quickstart.mjs` after installation.
+The public `GET /health` returns `ok` without a key. It checks the gateway
+only. It cannot confirm data freshness or upstream availability.
+
+```js
 import ChainflowDataGateway from '@sidioralabs/chainflow-data-gateway';
 
-const client = new ChainflowDataGateway({
-  restAPIKey: process.env['REST_API_KEY'],
-  wsMintKey: null,
-  wsToken: null,
-});
-
-const response = await client.gateway.listHealth();
-
-console.log(response);
+const client = new ChainflowDataGateway();
+console.log((await client.gateway.listHealth()).trim());
 ```
 
-The examples in the following sections assume a `client` configured as shown above.
+## Main calls
 
-See the [API reference](./api.md) for every available operation.
+| Operation | Client method |
+| --- | --- |
+| Gateway liveness | `gateway.listHealth` |
+| Current price | `priceFeeds.list` |
+| Market summaries | `markets.list` |
+| Recent blocks | `explorer.listBlocks` |
+| Mint a scoped token | `gateway.createWebSocketToken` |
+| Open a markets stream | `webSockets.connectMarkets` |
 
-<br />
+See the [API reference](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/typescript/api.md) for parameters and response types.
+Keep `REST_API_KEY` and `WS_MINT_KEY` on the server. Only the scoped
+`WS_TOKEN` belongs in a WebSocket handshake. Never log the upgrade URL.
 
 ## WebSockets
 
-Use this server-side Node.js example with a REST client configured as in
-Usage and a separate `WS_MINT_KEY`. The request header overrides the REST key
+Use this server-side Node.js example with the quickstart client and a separate `WS_MINT_KEY`. The request header overrides the REST key
 for token minting. Minting does not install the returned token automatically.
 
 ```ts
@@ -96,33 +79,19 @@ handshake after expiry. Automatic reconnection is opt-in through `reconnect`
 options and a synchronous `onReconnecting` callback; arrange fresh credentials
 before another upgrade.
 
-The Node.js wrapper uses `ws`, includes the configured REST `X-API-Key` header
-and appends `wsToken` to the query. Keep this client and both API keys on the
-server. Browser clients should obtain a scoped token from a trusted backend
-and use a browser WebSocket transport without long-lived API keys. Never log
-token responses, connection URLs or complete connection events; events may
-contain transport errors. Use a separate stream client so its token does not
-also become a query parameter on REST calls.
-
-HTTP calls accept asynchronous `AuthTokenProvider` functions. WebSocket
-upgrades resolve the REST key and token synchronously, so use strings or
-synchronous providers for a stream client.
-
-<br />
+The Node.js wrapper uses `ws`. The upgrade sends only the scoped token.
+HTTP credential providers can be asynchronous. WebSocket token providers
+must resolve synchronously.
 
 ## Authentication
 
-The constructor requires `restAPIKey` or `REST_API_KEY`. It also reads
-`WS_MINT_KEY` and `WS_TOKEN` unless those options are explicitly set to `null`.
-HTTP authentication applies both key options to `X-API-Key`; `wsMintKey` wins
-when both are configured. Use `wsMintKey: null` for a REST client, and override
-`X-API-Key` on the token-mint request as above. A configured `wsToken` adds a
-`token` query parameter to HTTP requests as well as WebSocket upgrades.
+Health needs no credential. REST reads select `restAPIKey` and minting selects
+`wsMintKey`. The constructor reads the corresponding environment variables.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `restAPIKey` | `string \| AuthTokenProvider` | - | REST key; not the WS minting key. Defaults to REST_API_KEY. |
-| `wsMintKey` | `string \| AuthTokenProvider \| null` | - | WS minting key; overrides the shared HTTP authentication header when set. Defaults to WS_MINT_KEY. |
+| `wsMintKey` | `string \| AuthTokenProvider \| null` | - | WS minting key; used only for token issuance. Defaults to WS_MINT_KEY. |
 | `wsToken` | `string \| AuthTokenProvider \| null` | - | Opaque 300-second, scope-bound token from POST /auth/ws-token. Checked at handshake, not forcibly expired mid-session. Defaults to WS_TOKEN. |
 
 Declared schemes:
@@ -180,7 +149,7 @@ const client = new ChainflowDataGateway({
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `restAPIKey` | `string \| AuthTokenProvider` | `process.env["REST_API_KEY"]` | REST key; not the WS minting key. |
-| `wsMintKey` | `string \| AuthTokenProvider \| null` | `process.env["WS_MINT_KEY"]` | WS minting key; overrides the shared HTTP authentication header when set. |
+| `wsMintKey` | `string \| AuthTokenProvider \| null` | `process.env["WS_MINT_KEY"]` | WS minting key; used only for token issuance. |
 | `wsToken` | `string \| AuthTokenProvider \| null` | `process.env["WS_TOKEN"]` | Opaque 300-second, scope-bound token from POST /auth/ws-token. Checked at handshake, not forcibly expired mid-session. |
 | `baseURL` | `string \| null` | `process.env["SIDIORALABS_BASE_URL"]`, otherwise the data gateway | Override the base URL. `null` selects the default data gateway. |
 | `timeout` | `number` | `60000` | Time in milliseconds for each fetch attempt through response headers. |
@@ -247,3 +216,8 @@ duration. WebSocket reconnection uses separate connection options.
   global `fetch` or a custom `fetch` option, plus Fetch API types such as
   `Headers`, `Request` and `Response`.
 - Browser WebSockets require a browser transport and backend-issued tokens.
+
+## License
+
+Apache-2.0. See [LICENSE](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/typescript/LICENSE) and [NOTICE](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/typescript/NOTICE).
+[Source](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/typescript) · [Report an issue](https://github.com/Sidiora-Labs/paxeer-monorepo/issues/new?title=%5Bsdk%2Fchainflow%2Ftypescript%5D%20)

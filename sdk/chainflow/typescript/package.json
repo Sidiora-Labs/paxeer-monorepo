@@ -1,7 +1,7 @@
 {
   "name": "@sidioralabs/chainflow-data-gateway",
   "version": "0.1.0",
-  "description": "API-key-protected SDK contract for the Chainflow public data gateway. Covers all 18 price feeds, TradingView UDF history, books/trades/stats, market summaries, EVM block observations, explorer activity, CoinGecko/CMC-compatible adapters, and WebSocket handshakes/messages. AUTHENTICATION: REST requires the REST X-API-Key. POST /auth/ws-token requires a separate WS X-API-Key. Keep both keys server-side. WebSocket clients exchange the WS key for an opaque, short-lived, scope-bound token, then connect using",
+  "description": "Chainflow Data Gateway client for Paxeer price feeds, market data, explorer observations and WebSocket streams.",
   "author": "Sidiora Labs",
   "type": "module",
   "sideEffects": false,
@@ -36,29 +36,33 @@
   },
   "files": [
     "dist",
+    "NOTICE",
+    "CHANGELOG.md",
     "api.md",
-    "SKILL.md"
+    "examples/quickstart.mjs"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.cjs.json && node scripts/finalize-build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.cjs.json --noEmit",
-    "prepublishOnly": "npm run build"
+    "prepack": "npm run build",
+    "test": "npm run build && node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "@types/ws": "^8.5.13"
   },
   "devDependencies": {
     "@types/node": "^20.17.0",
-    "@types/ws": "^8.5.13",
     "typescript": "^6.0.0"
   },
-  "peerDependencies": {
-    "ws": "^8.18.0"
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sidiora-Labs/paxeer-monorepo.git",
+    "directory": "sdk/chainflow/typescript"
   },
-  "peerDependenciesMeta": {
-    "ws": {
-      "optional": true
-    }
-  },
-  "license": "Apache-2.0"
+  "homepage": "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/typescript",
+  "bugs": {
+    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo/issues/new?title=%5Bsdk%2Fchainflow%2Ftypescript%5D%20"
+  }
 }

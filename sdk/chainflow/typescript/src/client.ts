@@ -226,7 +226,7 @@ export type ChainflowDataGatewayOptions = ClientOptions;
  * API Client for interfacing with the ChainflowDataGateway API.
  */
 export class ChainflowDataGateway {
-  restAPIKey: string | AuthTokenProvider;
+  restAPIKey: string | AuthTokenProvider | undefined;
   wsMintKey: string | AuthTokenProvider | null;
   wsToken: string | AuthTokenProvider | null;
 
@@ -264,12 +264,6 @@ export class ChainflowDataGateway {
     wsToken = readEnv('WS_TOKEN') ?? null,
     ...opts
   }: ClientOptions = {}) {
-    if (restAPIKey === undefined) {
-      throw new Errors.ChainflowDataGatewayError(
-        "The REST_API_KEY environment variable is missing or empty; either provide it, or instantiate the ChainflowDataGateway client with an restAPIKey option, like new ChainflowDataGateway({ restAPIKey: 'My Rest API Key' }).",
-      );
-    }
-
     const options: ClientOptions = {
       restAPIKey,
       wsMintKey,
@@ -734,7 +728,7 @@ export class ChainflowDataGateway {
 
     const url = this.buildURL(
       path!,
-      { ...(await this.authQueryAsync()), ...((query as Record<string, unknown>) ?? {}) },
+      { ...query },
       defaultBaseURL,
     );
     if ('timeout' in options) validatePositiveInteger('timeout', options.timeout);
@@ -869,11 +863,11 @@ export class ChainflowDataGateway {
   protected validateAuth(url: string, headers: Headers, options: FinalRequestOptions): void {
     if (headers.has('X-API-Key')) return;
     if (headerExplicitlyOmitted(options.headers, 'X-API-Key')) return;
-    if (new URL(url).searchParams.has('token')) return;
+    if (options.path === '/health') return;
     throw new Errors.AuthenticationError(
       401,
       undefined,
-      'Could not resolve authentication method. Expected either restAPIKey, wsMintKey or wsToken to be set. Or for the "X-API-Key" headers to be explicitly omitted',
+      'Missing X-API-Key. Configure wsMintKey for token issuance or restAPIKey for data reads.',
       headers,
     );
   }
@@ -882,14 +876,10 @@ export class ChainflowDataGateway {
     const headers: Record<string, string> = {};
     const restAPIKey = this.resolveAuthOptionSync('restAPIKey', this.restAPIKey);
     if (restAPIKey) headers['X-API-Key'] = restAPIKey;
-    const wsMintKey = this.resolveAuthOptionSync('wsMintKey', this.wsMintKey);
-    if (wsMintKey) headers['X-API-Key'] = wsMintKey;
     return headers;
   }
 
   webSocketAuthHeaders(): Record<string, string> {
-    const restAPIKey = this.resolveAuthOptionSync('restAPIKey', this.restAPIKey);
-    if (restAPIKey) return { 'X-API-Key': restAPIKey };
     return {};
   }
 
@@ -900,7 +890,8 @@ export class ChainflowDataGateway {
   }
 
   protected async authHeaders(opts: FinalRequestOptions): Promise<NullableHeaders | undefined> {
-    return buildHeaders([await this.restAPIKeyAuth(opts), await this.wsMintKeyAuth(opts)]);
+    if (opts.path === '/health') return undefined;
+    return opts.path === '/auth/ws-token' ? this.wsMintKeyAuth(opts) : this.restAPIKeyAuth(opts);
   }
 
   protected async restAPIKeyAuth(opts: FinalRequestOptions): Promise<NullableHeaders | undefined> {
@@ -917,13 +908,6 @@ export class ChainflowDataGateway {
       return undefined;
     }
     return buildHeaders([{ 'X-API-Key': wsMintKey }]);
-  }
-
-  private async authQueryAsync(): Promise<Record<string, string>> {
-    const query: Record<string, string> = {};
-    const wsToken = await this.resolveAuthOption('wsToken', this.wsToken);
-    if (wsToken) query['token'] = wsToken;
-    return query;
   }
 
   private async authCookiesAsync(): Promise<Record<string, string>> {

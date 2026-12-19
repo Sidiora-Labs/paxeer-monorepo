@@ -546,7 +546,7 @@ const coinMarketCap = await client.coinMarketCap.listListingsAPIAlias({
 
 ## `WebSockets`
 
-WebSocket upgrades resolve the REST key and token synchronously; supply
+WebSocket upgrades resolve the scoped token synchronously; supply
 strings or synchronous `AuthTokenProvider` functions for stream clients.
 
 These server-side Node.js examples use the REST client from Setup. Each

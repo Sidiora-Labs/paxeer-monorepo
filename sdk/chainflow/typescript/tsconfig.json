@@ -7,8 +7,6 @@
     "rootDir": "src",
     "outDir": "./dist/esm",
     "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,

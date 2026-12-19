@@ -25,14 +25,11 @@ const client = new ChainflowDataGateway({
 });
 ```
 
-The constructor requires `restAPIKey` or `REST_API_KEY`. HTTP key options
-share the `X-API-Key` header: `wsMintKey` overwrites `restAPIKey` if both are
-configured. Explicitly set `wsMintKey: null` and `wsToken: null` for ordinary
-REST calls. A configured token is added to REST query strings as well as
-WebSocket upgrades. Credentials default from these environment variables:
+Health needs no key. Configure REST and mint credentials independently.
+Only WebSocket upgrades receive the scoped token.
 
 - `restAPIKey` (env: `REST_API_KEY`) — REST key; not the WS minting key.
-- `wsMintKey` (env: `WS_MINT_KEY`) — WS minting key; overrides the shared HTTP authentication header when set.
+- `wsMintKey` (env: `WS_MINT_KEY`) — WS minting key; used only for token issuance.
 - `wsToken` (env: `WS_TOKEN`) — Opaque 300-second, scope-bound token from POST /auth/ws-token. Checked at handshake, not forcibly expired mid-session.
 
 ## Calling operations
@@ -91,17 +88,9 @@ handshake after expiry. Automatic reconnection is opt-in through `reconnect`
 options and a synchronous `onReconnecting` callback; arrange fresh credentials
 before another upgrade.
 
-The Node.js wrapper uses `ws`, includes the configured REST `X-API-Key` header
-and appends `wsToken` to the query. Keep this client and both API keys on the
-server. Browser clients should obtain a scoped token from a trusted backend
-and use a browser WebSocket transport without long-lived API keys. Never log
-token responses, connection URLs or complete connection events; events may
-contain transport errors. Use a separate stream client so its token does not
-also become a query parameter on REST calls.
-
-HTTP calls accept asynchronous `AuthTokenProvider` functions. WebSocket
-upgrades resolve the REST key and token synchronously, so use strings or
-synchronous providers for a stream client.
+The Node.js wrapper uses `ws`. Only the scoped token goes to the
+WebSocket handshake. Its provider must resolve synchronously. Keep API keys
+on the server and do not log connection URLs.
 
 ## Error handling
 
