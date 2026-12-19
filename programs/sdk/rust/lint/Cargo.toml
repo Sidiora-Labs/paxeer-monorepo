@@ -4,6 +4,15 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Check Paxeer LayerX program sources and WebAssembly against the runtime ABI"
+repository = "https://github.com/Sidiora-Labs/paxeer-monorepo"
+homepage = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/programs/sdk/rust/lint"
+readme = "README.md"
+include = ["/src/**/*.rs", "/examples/quickstart.sh", "/README.md", "/CHANGELOG.md", "/LICENSE", "/NOTICE"]
+
+[package.metadata]
+directory = "programs/sdk/rust/lint"
+bugs = "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
 
 [lib]
 name = "layerx_program_lint"
@@ -13,8 +22,8 @@ name = "layerx-program-lint"
 path = "src/main.rs"
 
 [dependencies]
-layerx-program-sdk = { path = ".." }
-layerx-programs-runtime = { path = "../../../crates/layerx-programs-runtime" }
+layerx-program-sdk = { version = "=0.1.0", path = ".." }
+layerx-programs-runtime = { version = "=0.1.0", path = "../../../crates/layerx-programs-runtime" }
 serde = "=1.0.229"
 serde_json = "=1.0.151"
 wasmparser-nostd.workspace = true
