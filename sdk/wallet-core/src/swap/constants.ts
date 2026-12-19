@@ -57,7 +57,6 @@ export const SWAP_TOKENS: SwapToken[] = [
     address: TOKENS.USDC.address.toLowerCase(),
     decimals: 6,
     isStablecoin: true,
-    iconUrl: 'https://img.logo.dev/crypto/usdc?token=pk_MvXTj0WhRQexPrFlRjv8lA&retina=true',
   },
   {
     symbol: TOKENS.USDT.symbol,
@@ -65,7 +64,6 @@ export const SWAP_TOKENS: SwapToken[] = [
     address: TOKENS.USDT.address.toLowerCase(),
     decimals: 6,
     isStablecoin: true,
-    iconUrl: 'https://img.logo.dev/crypto/usdt?token=pk_MvXTj0WhRQexPrFlRjv8lA&retina=true',
   },
   {
     symbol: TOKENS.USDL.symbol,
@@ -96,42 +94,36 @@ export const SWAP_TOKENS: SwapToken[] = [
     name: TOKENS.WETH.name,
     address: TOKENS.WETH.address.toLowerCase(),
     decimals: 18,
-    iconUrl: 'https://img.logo.dev/crypto/weth?token=pk_MvXTj0WhRQexPrFlRjv8lA&retina=true',
   },
   {
     symbol: TOKENS.WBNB.symbol,
     name: TOKENS.WBNB.name,
     address: TOKENS.WBNB.address.toLowerCase(),
     decimals: 18,
-    iconUrl: 'https://img.logo.dev/crypto/wbnb?token=pk_MvXTj0WhRQexPrFlRjv8lA&retina=true',
   },
   {
     symbol: TOKENS.WUNI.symbol,
     name: TOKENS.WUNI.name,
     address: TOKENS.WUNI.address.toLowerCase(),
     decimals: 18,
-    iconUrl: 'https://img.logo.dev/crypto/uni?token=pk_MvXTj0WhRQexPrFlRjv8lA&retina=true',
   },
   {
     symbol: TOKENS.WSOL.symbol,
     name: TOKENS.WSOL.name,
     address: TOKENS.WSOL.address.toLowerCase(),
     decimals: 9,
-    iconUrl: 'https://img.logo.dev/crypto/sol?token=pk_MvXTj0WhRQexPrFlRjv8lA&retina=true',
   },
   {
     symbol: TOKENS.WDOGE.symbol,
     name: TOKENS.WDOGE.name,
     address: TOKENS.WDOGE.address.toLowerCase(),
     decimals: 8,
-    iconUrl: 'https://img.logo.dev/crypto/doge?token=pk_MvXTj0WhRQexPrFlRjv8lA&retina=true',
   },
   {
     symbol: TOKENS.WBCH.symbol,
     name: TOKENS.WBCH.name,
     address: TOKENS.WBCH.address.toLowerCase(),
     decimals: 8,
-    iconUrl: 'https://img.logo.dev/crypto/bch?token=pk_MvXTj0WhRQexPrFlRjv8lA&retina=true',
   },
 ];
 

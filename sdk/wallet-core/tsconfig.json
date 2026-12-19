@@ -17,8 +17,8 @@
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
     "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true,
+    "declarationMap": false,
+    "sourceMap": false,
     "rootDir": "src",
     "outDir": "dist",
     "types": []
@@ -32,6 +32,7 @@
     "src/**/*.test.ts",
     "src/**/*.spec.ts",
     "src/**/fixtures/**",
+    "src/**/fixtures.ts",
     "src/**/__tests__/**"
   ]
 }
