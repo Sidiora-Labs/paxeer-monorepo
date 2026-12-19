@@ -87,6 +87,7 @@ type ProcessorStore interface {
 var _ ProcessorStore = (*store.Store)(nil)
 
 type Deps struct {
+	AfterCommit                 func(context.Context, store.CanonicalBatch, []*receipt.QualifiedReceipt)
 	Quarantine                  *QuarantinePolicy
 	HistoricalReplay            *ReplayRunner
 	HistoricalRequest           *store.ReplayRequest
@@ -508,6 +509,9 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 			}
 			return err
 		}
+		if p.deps.AfterCommit != nil {
+			p.deps.AfterCommit(ctx, batch, receipts)
+		}
 		return nil
 	}
 	events, err := p.collect(ctx, from, to)
@@ -577,6 +581,9 @@ func (p *Processor) reconcilePendingCanonical(ctx context.Context) (bool, error)
 	committed, err := p.deps.Store.ReconcileCanonicalCommit(ctx, *p.pendingCanonical)
 	if err != nil {
 		return false, err
+	}
+	if committed && p.deps.AfterCommit != nil {
+		p.deps.AfterCommit(ctx, *p.pendingCanonical, nil)
 	}
 	p.pendingCanonical = nil
 	return committed, nil

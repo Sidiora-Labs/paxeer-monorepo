@@ -1,0 +1,205 @@
+// Package preview holds volatile comparison data. Only the normal projection
+// pipeline may publish final rows.
+package preview
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/decode"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/kernel"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/receipt"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/store"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
+)
+
+const blocks = 3
+
+type key struct {
+	hash common.Hash
+	ord  uint32
+}
+type row struct {
+	Pool, Hash, Sender, Side, Token, Quote, Seq, Ord string
+
+	height   uint64
+	log      kernel.Log
+	received time.Time
+	relayed  int64
+}
+type observation struct {
+	at       time.Time
+	height   uint64
+	receipts []*receipt.QualifiedReceipt
+}
+type Overlay struct {
+	stats            kernel.Counters
+	matched, dropped atomic.Uint64
+	commits          chan observation
+	mu               sync.Mutex
+	rows             map[key]row
+
+	emitter common.Address
+	decoder *decode.Decoder
+
+	logger *slog.Logger
+	height uint64
+}
+
+func New(emitter string, logger *slog.Logger) *Overlay {
+	return &Overlay{commits: make(chan observation, 4), rows: make(map[key]row), emitter: common.HexToAddress(emitter), decoder: decode.NewDecoder(), logger: logger}
+}
+
+func (o *Overlay) Accept(f kernel.Frame) bool {
+	now := time.Now()
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if f.From == (common.Address{}) {
+		return false
+	}
+	if f.Height <= o.height {
+		return true
+	}
+	matched := false
+	for i, l := range f.Logs {
+		if l.Address == (common.Address{}) || (l.Address != o.emitter && l.Address != decode.LaunchpadPrecompileAddress) {
+			continue
+		}
+		if !matched {
+			o.matched.Add(1)
+			matched = true
+		}
+		if len(l.Data) > 4096 || l.Ord == nil || int(*l.Ord) != i || len(l.Topics) > 4 {
+			return false
+		}
+		ev, err := o.decoder.Decode(types.Log{Address: l.Address, Topics: l.Topics, Data: l.Data, TxHash: f.Hash, BlockNumber: f.Height, Index: uint(i)})
+		if err != nil {
+			return false
+		}
+		if ev == nil || ev.EventName != "Swap" {
+			continue
+		}
+		pool, ok := ev.Args["poolId"].(string)
+		if !ok || common.HexToAddress(pool) == (common.Address{}) || common.HexToAddress(pool) == l.Address || len(pool) != 66 || !strings.HasPrefix(pool, "0x000000000000000000000000") {
+			return false
+		}
+		input, a := ev.Args["amountIn"].(string)
+		output, b := ev.Args["amountOut"].(string)
+		buy, c := ev.Args["isBuy"].(bool)
+		price, valid := ev.Args["price"].(string)
+		if !a || !b || !c || !valid || price == "0" || input == "0" || output == "0" || len(o.rows) >= 1024 {
+			return false
+		}
+		r := row{Pool: "0x" + pool[26:], Sender: strings.ToLower(f.From.Hex()), Hash: f.Hash.Hex(), Token: output, Quote: input, Side: "buy", Seq: fmt.Sprint(f.Seq), Ord: fmt.Sprint(i), height: f.Height, log: l, received: now, relayed: f.RelayedAtMs}
+		if !buy {
+			r.Side = "sell"
+			r.Token, r.Quote = input, output
+		}
+		r.log.Data = bytes.Clone(l.Data)
+		r.log.Topics = slices.Clone(l.Topics)
+		o.rows[key{f.Hash, *l.Ord}] = r
+	}
+	return true
+}
+
+// Reconcile only after the canonical transaction has committed. A receipt
+// ordinal includes unrelated logs and is not the global block log index.
+// The processor hands off immutable qualified receipts without waiting for
+// decoding, logging or the network. Count overload instead of blocking.
+func (o *Overlay) Commit(_ context.Context, b store.CanonicalBatch, receipts []*receipt.QualifiedReceipt) {
+	select {
+	case o.commits <- observation{time.Now(), uint64(b.Blocks[len(b.Blocks)-1].Height), receipts}:
+	default:
+		o.dropped.Add(1)
+	}
+}
+
+func (o *Overlay) compare(ctx context.Context, c observation) {
+	now, receipts := c.at, c.receipts
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.height = c.height
+	if len(o.rows) == 0 {
+		return
+	}
+	seen := make(map[common.Hash]bool)
+	for _, q := range receipts {
+		logs, err := q.SourceLogs(ctx)
+		if err != nil {
+			clear(o.rows)
+			o.logger.Warn("trade comparison unavailable")
+			return
+		}
+		for n, l := range logs {
+			seen[l.TxHash] = true
+			k := key{l.TxHash, uint32(n)}
+			r, ok := o.rows[k]
+			if !ok {
+				continue
+			}
+			equal := l.BlockNumber == r.height && l.Address == r.log.Address && bytes.Equal(l.Data, r.log.Data) && slices.Equal(l.Topics, r.log.Topics)
+			index := strconv.FormatUint(uint64(l.Index), 10)
+			if equal {
+				fills, e := q.Fills(ctx)
+				equal = e == nil && slices.ContainsFunc(fills, func(f accounting.FillV1) bool {
+					return f.Position.LogIndex == index && f.Position.TransactionHash == r.Hash && f.PoolAddress == r.Pool && f.Side == r.Side && f.TokenAmountRaw == r.Token && f.USDLAmountRaw == r.Quote && f.Attribution.TransactionSender == r.Sender
+				})
+			}
+			o.record(r, equal, now)
+			delete(o.rows, k)
+		}
+	}
+	for k, r := range o.rows {
+		if seen[k.hash] || (o.height >= r.height && o.height-r.height >= blocks) {
+			o.record(r, false, now)
+			delete(o.rows, k)
+		}
+	}
+}
+
+func (o *Overlay) record(r row, equal bool, now time.Time) {
+	o.logger.Info("trade preview", "seq", r.Seq, "tx", r.Hash, "ordinal", r.Ord,
+		"equal", equal, "lead_ms", now.UnixMilli()-r.relayed,
+		"native", o.stats.Native.Load(), "evm", o.stats.EVM.Load(), "matched", o.matched.Load(),
+		"gaps", o.stats.Gaps.Load(), "reconnects", o.stats.Reconnects.Load(), "dropped_batches", o.dropped.Load())
+}
+
+func (o *Overlay) Run(ctx context.Context, reader kernel.Reader) {
+	reader.Stats = &o.stats
+	go reader.Run(ctx, o.Accept, func() {
+		o.logger.Warn("trade stream interrupted", "gaps", o.stats.Gaps.Load(), "reconnects", o.stats.Reconnects.Load())
+	})
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case c := <-o.commits:
+			o.compare(ctx, c)
+		case now := <-tick.C:
+			o.expire(now)
+		}
+	}
+}
+
+func (o *Overlay) expire(now time.Time) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for k, r := range o.rows {
+		if now.Sub(r.received) >= time.Minute {
+			o.logger.Warn("trade comparison unavailable", "seq", r.Seq, "ordinal", r.Ord)
+			delete(o.rows, k)
+		}
+	}
+}
