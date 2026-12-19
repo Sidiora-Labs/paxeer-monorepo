@@ -632,6 +632,10 @@ func TestPerpsResolvers(t *testing.T) {
 	})
 
 	t.Run("indexerStatus", func(t *testing.T) {
+		check(t, s, `{ indexerStatus { lastIndexedBlock blocksScanned } }`,
+			`{"indexerStatus":{"lastIndexedBlock":102,"blocksScanned":3}}`)
+		check(t, s, `{ indexerStatus { ... on IndexerStatus { events: eventsProcessed } } }`,
+			`{"indexerStatus":{"events":24}}`)
 		check(t, s, `{ indexerStatus { lastIndexedBlock chainHead blocksScanned eventsProcessed isSynced } }`,
 			`{"indexerStatus":{"lastIndexedBlock":102,"chainHead":null,"blocksScanned":3,"eventsProcessed":24,"isSynced":null}}`)
 	})

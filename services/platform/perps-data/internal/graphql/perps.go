@@ -1490,9 +1490,13 @@ func (r *Resolver) GlobalStats(ctx context.Context) (*GlobalStats, error) {
 // IndexerStatus answers the head cursor with the stored block and event
 // counts; the chain head and sync state are not known to the database.
 func (r *Resolver) IndexerStatus(ctx context.Context) (*IndexerStatus, error) {
-	return first(ctx, r.DB, "indexerStatus", `SELECT c.height, NULL::integer, (SELECT count(*) FROM perps.blocks),
-    (SELECT count(*) FROM perps.protocol_events), NULL::boolean
-FROM perps.cursors c WHERE c.name = $1`, []any{headCursor},
+	// Migration 0013 tracks blocks transactionally. Events can expire, so
+	// neither the last event ID nor the head height is an exact event count.
+	countEvents := len(graphql.SelectedFieldNames(ctx)) == 0 || graphql.HasSelectedField(ctx, "eventsProcessed")
+	return first(ctx, r.DB, "indexerStatus", `SELECT c.height, NULL::integer,
+    (SELECT value FROM perps.chain_counters WHERE name = 'blocks'),
+    CASE WHEN $2 THEN (SELECT count(*) FROM perps.protocol_events) END, NULL::boolean
+FROM perps.cursors c WHERE c.name = $1`, []any{headCursor, countEvents},
 		func(s *IndexerStatus) []any {
 			return []any{&s.LastIndexedBlock, &s.ChainHead, &s.BlocksScanned, &s.EventsProcessed, &s.IsSynced}
 		})
