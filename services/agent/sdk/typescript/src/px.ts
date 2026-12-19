@@ -62,6 +62,7 @@ export const PX_METHODS = [
   "px_getSequenceBatch",
   "px_requestFunds",
   "px_listHolderRecords",
+  "px_openSession",
   "px_getCapabilities",
   "px_getRouteCatalogue",
 ] as const;
@@ -198,6 +199,14 @@ export class PxClient {
     return decodePxAssetTable(await this.call("px_listAssets", []));
   }
 
+  public async getChainId(): Promise<bigint> {
+    return this.call("eth_chainId", [], (value) => {
+      if (typeof value !== "string" || !/^0x(?:0|[1-9a-f][0-9a-f]{0,63})$/u.test(value))
+        throw new Error("Invalid chain ID");
+      return BigInt(value);
+    });
+  }
+
   public async getNetwork(): Promise<PxNetworkHead> {
     return decodePxNetworkHead(await this.call("px_getNetwork", []));
   }
@@ -282,20 +291,20 @@ export class PxClient {
   }
 
   private call(
-    method: PxMethod,
+    method: PxMethod | "eth_chainId",
     params: readonly RpcParam[],
   ): Promise<Record<string, unknown>>;
   private call<T>(
-    method: PxMethod,
+    method: PxMethod | "eth_chainId",
     params: readonly RpcParam[],
     decode: (value: unknown) => T,
   ): Promise<T>;
   private async call(
-    method: PxMethod,
+    method: PxMethod | "eth_chainId",
     params: readonly RpcParam[],
     decode: (value: unknown) => unknown = object,
   ): Promise<unknown> {
-    if (!PX_METHODS.includes(method)) throw new Error("Invalid gateway method");
+    if (method !== "eth_chainId" && !PX_METHODS.includes(method)) throw new Error("Invalid gateway method");
     const id = (++this.#id).toString();
     const body = Buffer.from(
       JSON.stringify({ jsonrpc: "2.0", id, method, params }),

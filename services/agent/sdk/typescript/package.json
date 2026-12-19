@@ -26,7 +26,11 @@
     }
   },
   "files": [
-    "dist",
+    "dist/src/**/*.js",
+    "dist/src/**/*.d.ts",
+    "NOTICE",
+    "CHANGELOG.md",
+    "examples/quickstart.mjs",
     "src/generated/guarantees.md"
   ],
   "scripts": {
@@ -37,13 +41,13 @@
     "test:ci": "npm run build && node scripts/run-tests.mjs ci",
     "test:external-node": "npm run build && node scripts/run-tests.mjs external-node",
     "test:case-file": "npm run build && node scripts/run-tests.mjs case-file",
-    "test:native-effect-case": "npm run build && node scripts/run-tests.mjs native-effect-case"
+    "test:native-effect-case": "npm run build && node scripts/run-tests.mjs native-effect-case",
+    "prepack": "npm run build"
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
-    "@types/node": "22.18.1",
     "@types/ws": "8.18.1",
     "typescript": "5.9.2"
   },
@@ -53,6 +57,7 @@
     "@noble/hashes": "2.4.0",
     "@scure/bip32": "2.4.0",
     "@scure/bip39": "2.4.0",
+    "@types/node": "22.18.1",
     "ws": "8.21.3"
   },
   "module": "./dist/src/index.js",
@@ -64,5 +69,12 @@
     "case-file": [
       "agent-operation-envelope.test.ts"
     ]
+  },
+  "bugs": {
+    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

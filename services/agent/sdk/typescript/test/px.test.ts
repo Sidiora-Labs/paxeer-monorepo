@@ -713,6 +713,7 @@ async function px_methods_list_is_the_hosted_gateway_px_set() {
     "px_getSequenceBatch",
     "px_requestFunds",
     "px_listHolderRecords",
+    "px_openSession",
     "px_getCapabilities",
     "px_getRouteCatalogue",
   ]);
@@ -884,6 +885,7 @@ function receipt_keys_shape() {
     "px_getSequenceBatch",
     "px_requestFunds",
     "px_listHolderRecords",
+    "px_openSession",
     "px_getCapabilities",
     "px_getRouteCatalogue",
   ]);

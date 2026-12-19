@@ -48,6 +48,7 @@ export const AGENT_OPERATIONS = [
   "subscription.list",
   "subscription.pause",
   "subscription.resume",
+  "tenant.readiness",
   "track",
   "wait",
 ] as const satisfies readonly AgentOperation[];
