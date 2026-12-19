@@ -21,6 +21,15 @@ mod contract {
     }
 
     #[test]
+    fn identity_commands() -> TestResult {
+        let (text, status) = crate::run(&arguments(&["--version"]))?;
+        assert_eq!(text, concat!("layerxctl ", env!("CARGO_PKG_VERSION")));
+        assert_eq!(status, ExitCode::SUCCESS);
+        assert!(crate::run(&arguments(&["chain-id", "--to", TARGET])).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn read_state_uses_pending_or_explicit_height() -> TestResult {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         listener.set_nonblocking(true)?;

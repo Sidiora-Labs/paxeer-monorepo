@@ -1,0 +1,2 @@
+openssl x509 -in /etc/ssl/certs/ISRG_Root_X2.pem -outform DER -out root.der
+layerxctl chain-id --rpc-url https://api-mainnet-beta.paxeer.network --ca-cert root.der

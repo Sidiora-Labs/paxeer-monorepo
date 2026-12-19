@@ -4,19 +4,26 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.91.1"
 license = "Apache-2.0"
-publish = false
+description = "Query Paxeer state and submit signed transactions to a LayerX node"
+repository = "https://github.com/Sidiora-Labs/paxeer-monorepo"
+homepage = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/cmd/layerxctl"
+readme = "README.md"
+include = ["src/**", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE", "examples/quickstart"]
+
+[package.metadata]
+bugs = "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
 
 [dependencies]
 libc = "0.2"
-layerx-client = { path = "../../services/agent/crates/layerx-client" }
-layerx-types = { path = "../../services/agent/crates/layerx-types" }
-layerx-proof = { path = "../../services/agent/crates/layerx-proof" }
-layerx-crypto = { path = "../../services/agent/crates/layerx-crypto" }
+layerx-client = { version = "=0.1.0", path = "../../services/agent/crates/layerx-client" }
+layerx-types = { version = "=0.1.0", path = "../../services/agent/crates/layerx-types" }
+layerx-proof = { version = "=0.1.0", path = "../../services/agent/crates/layerx-proof" }
+layerx-crypto = { version = "=0.1.0", path = "../../services/agent/crates/layerx-crypto" }
 sha2 = "=0.10.9"
 
 [dev-dependencies]
 ed25519-dalek = "=2.2.0"
-layerx-wire = { path = "../../services/agent/crates/layerx-wire" }
+layerx-wire = { version = "=0.1.0", path = "../../services/agent/crates/layerx-wire" }
 
 [workspace]
 

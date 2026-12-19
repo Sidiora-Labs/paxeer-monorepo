@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::OpenOptions;
 use std::io::Read;
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
+#[cfg(windows)]
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::process::ExitCode;
 
 use layerx_client::sequencer::{
@@ -15,7 +18,7 @@ use sha2::{Digest, Sha256};
 
 const MAX_INPUT_BYTES: usize = 1_048_576;
 const MAX_CERTIFICATE_BYTES: usize = 65_536;
-const USAGE: &str = "usage: layerxctl read-state --rpc-url URL --to HEX40 --data HEX [--block-height N] [--ca-cert DER_FILE]\n       layerxctl submit --rpc-url URL --transaction FILE [--ca-cert DER_FILE]\n       read-state defaults to pending; submit reads binary signed EIP-1559 bytes and prints receipted only after the receipt signature verifies under a pinned receipt key and submitted otherwise; HTTPS requires a pinned DER root";
+const USAGE: &str = "usage: layerxctl chain-id --rpc-url URL [--ca-cert DER_FILE]\n       layerxctl --version\n       layerxctl read-state --rpc-url URL --to HEX40 --data HEX [--block-height N] [--ca-cert DER_FILE]\n       layerxctl submit --rpc-url URL --transaction FILE [--ca-cert DER_FILE]\n       read-state defaults to pending; submit reads binary signed EIP-1559 bytes and prints receipted only after the receipt signature verifies under a pinned receipt key and submitted otherwise; HTTPS requires a pinned DER root";
 
 fn options(arguments: &[String], submit: bool) -> Result<BTreeMap<String, String>, String> {
     let mut parsed = BTreeMap::new();
@@ -76,12 +79,20 @@ fn unhex(text: &str, maximum: usize) -> Result<Vec<u8>, String> {
 }
 
 fn input_file(path: &str, kind: &str, maximum: usize) -> Result<Vec<u8>, String> {
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+    #[cfg(windows)]
+    options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+    let file = options
         .open(path)
         .map_err(|error| format!("{kind} file: {error}"))?;
     let metadata = file.metadata().map_err(|error| error.to_string())?;
+    #[cfg(windows)]
+    if metadata.file_attributes() & 0x400 != 0 {
+        return Err(format!("{kind} cannot be a reparse point"));
+    }
     if !metadata.is_file() || metadata.len() == 0 || metadata.len() > maximum as u64 {
         return Err(format!(
             "{kind} must be a nonempty regular file within the {maximum}-byte bound"
@@ -400,7 +411,17 @@ fn submit(client: &SequencerEndpoint, raw: &[u8]) -> Result<(String, ExitCode), 
     ))
 }
 
-/// Run the supported node CLI contract (`read-state`, `submit`, and `--help`).
+fn endpoint(parsed: &BTreeMap<String, String>) -> Result<SequencerEndpoint, String> {
+    let certificate = parsed
+        .get("--ca-cert")
+        .map(|path| input_file(path, "certificate", MAX_CERTIFICATE_BYTES))
+        .transpose()?;
+    let roots: Vec<&[u8]> = certificate.as_deref().into_iter().collect();
+    SequencerEndpoint::new(required(parsed, "--rpc-url")?, &roots)
+        .map_err(|error| format!("RPC endpoint: {}", rpc_error(&error)))
+}
+
+/// Run the supported node CLI contract (see `--help`).
 ///
 /// `read-state` uses `eth_call` at `pending` unless `--block-height` selects a
 /// numeric height. `submit` reads binary signed EIP-1559 bytes, checks the
@@ -426,6 +447,25 @@ pub(crate) fn run(arguments: &[String]) -> Result<(String, ExitCode), String> {
     };
     if command == "--help" && arguments.len() == 1 {
         return Ok((USAGE.to_owned(), ExitCode::SUCCESS));
+    }
+    if command == "--version" && arguments.len() == 1 {
+        return Ok((
+            format!("layerxctl {}", env!("CARGO_PKG_VERSION")),
+            ExitCode::SUCCESS,
+        ));
+    }
+    if command == "chain-id" {
+        let parsed = options(&arguments[1..], false)?;
+        if parsed
+            .keys()
+            .any(|k| !matches!(k.as_str(), "--rpc-url" | "--ca-cert"))
+        {
+            return Err(USAGE.to_owned());
+        }
+        let id = endpoint(&parsed)?
+            .chain_id()
+            .map_err(|error| format!("chain ID: {}", rpc_error(&error)))?;
+        return Ok((id.to_string(), ExitCode::SUCCESS));
     }
     let submitting = match command.as_str() {
         "read-state" => false,
@@ -459,13 +499,7 @@ pub(crate) fn run(arguments: &[String]) -> Result<(String, ExitCode), String> {
             .transpose()?;
         (None, Some((to, data, height)))
     };
-    let certificate = parsed
-        .get("--ca-cert")
-        .map(|path| input_file(path, "certificate", MAX_CERTIFICATE_BYTES))
-        .transpose()?;
-    let roots: Vec<&[u8]> = certificate.as_deref().into_iter().collect();
-    let client = SequencerEndpoint::new(required(&parsed, "--rpc-url")?, &roots)
-        .map_err(|error| format!("RPC endpoint: {}", rpc_error(&error)))?;
+    let client = endpoint(&parsed)?;
     if let Some(raw) = raw {
         return submit(&client, &raw);
     }
