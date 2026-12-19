@@ -1,6 +1,27 @@
 import { createServer } from "node:http";
 import { MAXIMUM_WEBHOOK_BYTES, loadAgentServiceProviders, readWebhookListener } from "@sidiora/layerx-agent-integrations";
 import { createMcpIntegration } from "@sidiora/layerx-agent-integrations/mcp";
+import { createInterface } from "node:readline";
+import { LAYERX_TOOLS } from "@sidiora/layerx-agent-integrations";
+import { LayerXMcpServer, VerifiedEventQueue } from "@sidiora/layerx-agent-integrations/mcp";
+
+// Allow one discovery request without loading credentials or spend providers.
+if (process.argv.includes("--list-tools")) {
+  const server = new LayerXMcpServer({
+    integration: { tools: { definitions: LAYERX_TOOLS } },
+    eventQueue: new VerifiedEventQueue(),
+  });
+  const lines = createInterface({ input: process.stdin });
+  for await (const line of lines) {
+    const request = JSON.parse(line);
+    if (request.method !== "tools/list") throw new Error("expected_tools_list");
+    const response = await server.handle(request);
+    if (response === undefined) throw new Error("expected_request_id");
+    await new Promise(resolve => process.stdout.write(JSON.stringify(response) + "\n", resolve));
+    break;
+  }
+  process.exit(0);
+}
 
 const providers = await loadAgentServiceProviders(process.env);
 let integration;
