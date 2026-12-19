@@ -4,6 +4,19 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Paxeer node JSON-RPC and hosted gateway clients for Rust applications"
+repository = "https://github.com/Sidiora-Labs/paxeer-monorepo"
+homepage = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/services/agent/crates/layerx-client"
+documentation = "https://docs.rs/layerx-client"
+readme = "README.md"
+include = [
+    "/src/**/*.rs",
+    "/examples/quickstart.rs",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE",
+    "/NOTICE",
+]
 
 [[example]]
 name = "inference_room_writes"
@@ -13,13 +26,13 @@ path = "examples/inference_room_writes.rs"
 base64 = "=0.22.1"
 layerx_programs_registry = { package = "layerx-programs-registry", version = "=0.1.0", path = "../../../../programs/crates/layerx-programs-registry" }
 ed25519-dalek = "=2.2.0"
-layerx-crypto = { path = "../layerx-crypto" }
-layerx-types = { path = "../layerx-types" }
-layerx-wire = { path = "../layerx-wire" }
-layerx-proof = { path = "../layerx-proof" }
-layerx-programs-ai-market = { path = "../../../../programs/crates/layerx-programs-ai-market" }
-layerx-program-sdk = { path = "../../../../programs/sdk/rust" }
-layerx-programs-runtime = { path = "../../../../programs/crates/layerx-programs-runtime" }
+layerx-crypto = { version = "=0.1.0", path = "../layerx-crypto" }
+layerx-types = { version = "=0.1.0", path = "../layerx-types" }
+layerx-wire = { version = "=0.1.0", path = "../layerx-wire" }
+layerx-proof = { version = "=0.1.0", path = "../layerx-proof" }
+layerx-programs-ai-market = { version = "=0.1.0", path = "../../../../programs/crates/layerx-programs-ai-market" }
+layerx-program-sdk = { version = "=0.1.0", path = "../../../../programs/sdk/rust" }
+layerx-programs-runtime = { version = "=0.1.0", path = "../../../../programs/crates/layerx-programs-runtime" }
 sha2 = "=0.10.9"
 rustls = { version = "0.23.32", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = "=1.0.151"
@@ -30,9 +43,18 @@ ureq = { version = "=3.4.0", default-features = false, features = ["rustls-no-pr
 rustix = { version = "=1.1.4", features = ["net", "process"] }
 
 [dev-dependencies]
+rustls-native-certs = "=0.8.4"
 layerx-platform-gateway = { path = "../../../platform/hosted/gateway" }
 native-tls = "=0.2.18"
 getrandom = "=0.4.3"
 
 [lints]
 workspace = true
+
+[package.metadata]
+bugs = "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
+directory = "services/agent/crates/layerx-client"
+
+[[example]]
+name = "layerx-client-quickstart"
+path = "examples/quickstart.rs"
