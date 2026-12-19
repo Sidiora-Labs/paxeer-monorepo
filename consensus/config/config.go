@@ -1176,8 +1176,9 @@ func (cfg *StateSyncConfig) ValidateBasic() error {
 // ConsensusConfig defines the configuration for the Tendermint consensus service,
 // including timeouts and details about the WAL and the block structure.
 type ConsensusConfig struct {
-	RootDir string `mapstructure:"home"`
-	WalPath string `mapstructure:"wal-file"`
+	RootDir             string `mapstructure:"home"`
+	WalPath             string `mapstructure:"wal-file"`
+	FollowerReducedSync bool   `mapstructure:"follower-reduced-sync"`
 
 	// EmptyBlocks mode and possible interval between empty blocks
 	CreateEmptyBlocks         bool          `mapstructure:"create-empty-blocks"`

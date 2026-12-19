@@ -1840,6 +1840,24 @@ func (cs *State) tryFinalizeCommit(ctx context.Context, height int64) {
 	cs.finalizeCommit(ctx, height)
 }
 
+func (cs *State) reduceFollowerSync() bool {
+	if !cs.config.FollowerReducedSync {
+		return false
+	}
+	if !cs.privValidator.IsPresent() {
+		return true
+	}
+	key, ok := cs.privValidatorPubKey.Get()
+	if !ok {
+		return false
+	}
+	// Re-evaluate on every height, including transitions into and out of the set.
+	addr := key.Address()
+	return !cs.roundState.Validators().HasAddress(addr) &&
+		!cs.state.NextValidators.HasAddress(addr) &&
+		(cs.state.LastValidators == nil || !cs.state.LastValidators.HasAddress(addr))
+}
+
 // Increment height and goto cstypes.RoundStepNewHeight
 func (cs *State) finalizeCommit(ctx context.Context, height int64) {
 	spanCtx, span := cs.tracer.Start(ctx, "cs.state.finalizeCommit")
@@ -1920,8 +1938,14 @@ func (cs *State) finalizeCommit(ctx context.Context, height int64) {
 			endMsg, err,
 		))
 	}
-	if err := cs.wal.Sync(); err != nil {
-		panic(fmt.Errorf("cs.wal.Sync(): %w", err))
+	syncWAL := cs.wal.Sync
+	apply := cs.blockExec.ApplyBlock
+	if cs.reduceFollowerSync() {
+		syncWAL = cs.wal.Flush
+		apply = cs.blockExec.ApplyFollowerBlock
+	}
+	if err := syncWAL(); err != nil {
+		panic(fmt.Errorf("writing end height to consensus WAL: %w", err))
 	}
 	fsyncSpan.End()
 
@@ -1931,7 +1955,7 @@ func (cs *State) finalizeCommit(ctx context.Context, height int64) {
 	// Execute and commit the block, update and save the state, and update the mempool.
 	// NOTE The block.AppHash won't reflect these txs until the next block.
 	startTime := time.Now()
-	stateCopy, err := cs.blockExec.ApplyBlock(spanCtx,
+	stateCopy, err := apply(spanCtx,
 		stateCopy,
 		types.BlockID{
 			Hash:          block.Hash(),

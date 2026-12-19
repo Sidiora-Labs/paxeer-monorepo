@@ -138,7 +138,7 @@ func newAsyncPruner(blockStore BlockStore, store Store, metrics *Metrics) *Async
 
 // Request schedules a prune below retainHeight without waiting for it.
 func (p *AsyncPruner) Request(retainHeight int64) {
-	p.worker.requestPrune(retainHeight)
+	p.worker.requestPrune(pruneRequest{height: retainHeight})
 }
 
 // RetainedBase returns the highest retain height below which both stores have
@@ -160,9 +160,9 @@ func (p *AsyncPruner) stop() {
 	p.worker.stop()
 }
 
-func (p *AsyncPruner) prune(retainHeight int64) (uint64, error) {
-	retainHeight = max(retainHeight, p.blockStore.Base())
-	pruned, err := p.pruneStores(retainHeight)
+func (p *AsyncPruner) prune(req pruneRequest) (uint64, error) {
+	retainHeight := max(req.height, p.blockStore.Base())
+	pruned, err := p.pruneStores(retainHeight, req.reduced)
 	p.mtx.Lock()
 	defer p.mtx.Unlock()
 	if err != nil {
@@ -176,19 +176,29 @@ func (p *AsyncPruner) prune(retainHeight int64) (uint64, error) {
 	return pruned, nil
 }
 
-func (p *AsyncPruner) pruneStores(retainHeight int64) (uint64, error) {
+func (p *AsyncPruner) pruneStores(retainHeight int64, reduced bool) (uint64, error) {
 	if retainHeight <= p.RetainedBase() {
 		return 0, nil
 	}
 	var pruned uint64
 	if retainHeight > p.blockStore.Base() {
 		var err error
-		pruned, err = p.blockStore.PruneBlocks(retainHeight)
+		prune := p.blockStore.PruneBlocks
+		if bs, ok := p.blockStore.(interface{ PruneFollowerBlocks(int64) (uint64, error) }); reduced && ok {
+			prune = bs.PruneFollowerBlocks
+		}
+		pruned, err = prune(retainHeight)
 		if err != nil {
 			return 0, fmt.Errorf("failed to prune block store: %w", err)
 		}
 	}
-	if err := p.store.PruneStates(retainHeight); err != nil {
+	prune := p.store.PruneStates
+	if store, ok := p.store.(dbStore); reduced && ok {
+		// Only this copy can skip the final range barriers.
+		store.reducedPruneSync = true
+		prune = store.PruneStates
+	}
+	if err := prune(retainHeight); err != nil {
 		return 0, fmt.Errorf("failed to prune state store: %w", err)
 	}
 	return pruned, nil
@@ -383,6 +393,20 @@ func TxResultsHash(results []*abci.ExecTxResult) ([]byte, error) {
 // from outside this package to process and commit an entire block.
 // It takes a blockID to avoid recomputing the parts hash.
 func (blockExec *BlockExecutor) ApplyBlock(ctx context.Context, state State, blockID types.BlockID, block *types.Block, tracer otrace.Tracer) (State, error) {
+	return blockExec.applyBlock(ctx, state, blockID, block, tracer, blockExec.store.SaveFinalizeBlockResponses, false)
+}
+
+// ApplyFollowerBlock allows the final synchronous state batch to cover the
+// earlier response write. Replay and block sync always use ApplyBlock.
+func (blockExec *BlockExecutor) ApplyFollowerBlock(ctx context.Context, state State, blockID types.BlockID, block *types.Block, tracer otrace.Tracer) (State, error) {
+	save := blockExec.store.SaveFinalizeBlockResponses
+	if store, ok := blockExec.store.(dbStore); ok {
+		save = store.saveFollowerResponses
+	}
+	return blockExec.applyBlock(ctx, state, blockID, block, tracer, save, true)
+}
+
+func (blockExec *BlockExecutor) applyBlock(ctx context.Context, state State, blockID types.BlockID, block *types.Block, tracer otrace.Tracer, saveResponses func(int64, *abci.ResponseFinalizeBlock) error, reduced bool) (State, error) {
 	if tracer != nil {
 		spanCtx, span := tracer.Start(ctx, "cs.state.ApplyBlock")
 		ctx = spanCtx
@@ -436,7 +460,7 @@ func (blockExec *BlockExecutor) ApplyBlock(ctx context.Context, state State, blo
 	}
 	// Save the results before we commit.
 	saveBlockResponseTime := time.Now()
-	err = blockExec.store.SaveFinalizeBlockResponses(block.Height, fBlockRes)
+	err = saveResponses(block.Height, fBlockRes)
 	blockExec.metrics.SaveBlockResponseLatency.Observe(float64(time.Since(saveBlockResponseTime).Milliseconds()))
 	if err != nil && !errors.Is(err, ErrNoFinalizeBlockResponsesForHeight{block.Height}) {
 		// It is correct to have an empty ResponseFinalizeBlock for ApplyBlock,
@@ -592,7 +616,7 @@ func (blockExec *BlockExecutor) ApplyBlock(ctx context.Context, state State, blo
 		saveBlockSpan.End()
 	}
 	// Prune old heights, if requested by ABCI app, off the ApplyBlock path.
-	blockExec.pruner.Request(retainHeight)
+	blockExec.pruner.worker.requestPrune(pruneRequest{height: retainHeight, reduced: reduced})
 	// reset the verification cache
 	blockExec.cache = make(map[string]struct{})
 

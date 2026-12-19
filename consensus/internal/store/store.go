@@ -337,6 +337,16 @@ func (bs *BlockStore) LoadSeenCommit() *types.Commit {
 
 // PruneBlocks removes block up to (but not including) a height. It returns the number of blocks pruned.
 func (bs *BlockStore) PruneBlocks(height int64) (uint64, error) {
+	return bs.pruneBlocks(height, true)
+}
+
+// PruneFollowerBlocks keeps the metadata-first order and atomic bounds
+// publication. The next synchronous block save also covers preceding deletes.
+func (bs *BlockStore) PruneFollowerBlocks(height int64) (uint64, error) {
+	return bs.pruneBlocks(height, false)
+}
+
+func (bs *BlockStore) pruneBlocks(height int64, syncLast bool) (uint64, error) {
 	bs.rangeMu.Lock()
 	defer bs.rangeMu.Unlock()
 
@@ -372,16 +382,16 @@ func (bs *BlockStore) PruneBlocks(height int64) (uint64, error) {
 
 	// remove block meta first as this is used to indicate whether the block exists.
 	// For this reason, we also use ony block meta as a measure of the amount of blocks pruned
-	pruned, err := bs.pruneRange(blockMetaKey(0), blockMetaKey(height), removeBlockHash)
+	pruned, err := bs.pruneRange(syncLast, blockMetaKey(0), blockMetaKey(height), removeBlockHash)
 	if err != nil {
 		return pruned, err
 	}
 
-	if _, err := bs.pruneRange(blockPartKey(0, 0), blockPartKey(height, 0), nil); err != nil {
+	if _, err := bs.pruneRange(syncLast, blockPartKey(0, 0), blockPartKey(height, 0), nil); err != nil {
 		return pruned, err
 	}
 
-	if _, err := bs.pruneRange(blockCommitKey(0), blockCommitKey(height), nil); err != nil {
+	if _, err := bs.pruneRange(syncLast, blockCommitKey(0), blockCommitKey(height), nil); err != nil {
 		return pruned, err
 	}
 
@@ -393,13 +403,14 @@ func (bs *BlockStore) PruneBlocks(height int64) (uint64, error) {
 // executed before the deletion itself is made. pruneRange will use batch delete to delete
 // keys in batches of at most 1000 keys.
 func (bs *BlockStore) pruneRange(
+	syncLast bool,
 	start []byte,
 	end []byte,
 	preDeletionHook func(key, value []byte, batch dbm.Batch) error,
 ) (uint64, error) {
 	var total uint64
 	for {
-		n, next, err := bs.pruneBatch(start, end, preDeletionHook)
+		n, next, err := bs.pruneBatch(syncLast, start, end, preDeletionHook)
 		total += n
 		if err != nil || bytes.Equal(next, end) {
 			return total, err
@@ -409,7 +420,7 @@ func (bs *BlockStore) pruneRange(
 }
 
 // Only metadata batches use the hash deletion hook.
-func (bs *BlockStore) pruneBatch(start, end []byte, preDeletionHook func(key, value []byte, batch dbm.Batch) error) (uint64, []byte, error) {
+func (bs *BlockStore) pruneBatch(syncLast bool, start, end []byte, preDeletionHook func(key, value []byte, batch dbm.Batch) error) (uint64, []byte, error) {
 	batch := bs.db.NewBatch()
 	defer func() {
 		if batch != nil {
@@ -422,7 +433,7 @@ func (bs *BlockStore) pruneBatch(start, end []byte, preDeletionHook func(key, va
 	}
 	final := bytes.Equal(next, end)
 	write := batch.Write
-	if final {
+	if final && syncLast {
 		write = batch.WriteSync
 	}
 	if preDeletionHook != nil && n > 0 {

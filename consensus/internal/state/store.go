@@ -115,14 +115,15 @@ type Store interface {
 
 // dbStore wraps a db (github.com/tendermint/tm-db)
 type dbStore struct {
-	db dbm.DB
+	db               dbm.DB
+	reducedPruneSync bool
 }
 
 var _ Store = (*dbStore)(nil)
 
 // NewStore creates the dbStore of the state pkg.
 func NewStore(db dbm.DB) Store {
-	return dbStore{db}
+	return dbStore{db: db}
 }
 
 // LoadState loads the State from the database.
@@ -387,8 +388,7 @@ func (store dbStore) pruneRange(start []byte, end []byte) error {
 		return err
 	}
 
-	// iterate until the last batch of the pruning range in which case we will perform a
-	// write sync
+	// Intermediate batches never require a barrier.
 	for !bytes.Equal(start, end) {
 		if err := batch.Write(); err != nil {
 			return err
@@ -407,6 +407,9 @@ func (store dbStore) pruneRange(start []byte, end []byte) error {
 		}
 	}
 
+	if store.reducedPruneSync {
+		return batch.Write()
+	}
 	return batch.WriteSync()
 }
 
@@ -471,10 +474,16 @@ func (store dbStore) LoadFinalizeBlockResponses(height int64) (*abci.ResponseFin
 //
 // Exposed for testing.
 func (store dbStore) SaveFinalizeBlockResponses(height int64, finalizeBlockResponses *abci.ResponseFinalizeBlock) error {
-	return store.saveFinalizeBlockResponses(height, finalizeBlockResponses)
+	return store.saveFinalizeBlockResponses(height, finalizeBlockResponses, store.db.SetSync)
 }
 
-func (store dbStore) saveFinalizeBlockResponses(height int64, finalizeBlockResponses *abci.ResponseFinalizeBlock) error {
+func (store dbStore) saveFollowerResponses(height int64, responses *abci.ResponseFinalizeBlock) error {
+	// Make the record visible before app.Commit for handshake replay even
+	// if the process exits before Save performs its synchronous batch.
+	return store.saveFinalizeBlockResponses(height, responses, store.db.Set)
+}
+
+func (store dbStore) saveFinalizeBlockResponses(height int64, finalizeBlockResponses *abci.ResponseFinalizeBlock, put func([]byte, []byte) error) error {
 	var dtxs []*abci.ExecTxResult
 	// strip nil values,
 	for _, tx := range finalizeBlockResponses.TxResults {
@@ -493,7 +502,7 @@ func (store dbStore) saveFinalizeBlockResponses(height int64, finalizeBlockRespo
 		return ErrNoFinalizeBlockResponsesForHeight{height}
 	}
 
-	return store.db.SetSync(finalizeBlockResponsesKey(height), bz)
+	return put(finalizeBlockResponsesKey(height), bz)
 }
 
 // SaveValidatorSets is used to save the validator set over multiple heights.

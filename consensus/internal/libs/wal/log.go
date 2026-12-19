@@ -197,6 +197,15 @@ func (l *Log) Append(entry []byte) (err error) {
 	return ErrClosed
 }
 
+// Flush writes buffered entries to the OS without requesting stable storage.
+func (l *Log) Flush() (err error) {
+	defer l.closeOnErr(&err)
+	if inner, ok := l.inner.Get(); ok {
+		return inner.writer.buf.Flush()
+	}
+	return ErrClosed
+}
+
 // Sync writes all buffered data to disk and calls fsync to ensure persistence.
 func (l *Log) Sync() (err error) {
 	defer l.closeOnErr(&err)

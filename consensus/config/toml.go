@@ -517,6 +517,12 @@ use-local-snapshot = {{ .StateSync.UseLocalSnapshot }}
 
 wal-file = {{ tomlQuote .Consensus.WalPath }}
 
+# On non-voting heights flush the WAL to the OS and sync ABCI responses with
+# consensus state. Also skip prune syncs and log store hashes at DEBUG.
+# Process crashes retain the page cache. Power loss may
+# require restoring the node. Leave disabled on validators.
+follower-reduced-sync = {{ .Consensus.FollowerReducedSync }}
+
 # How many blocks to look back to check existence of the node's consensus votes before joining consensus
 # When non-zero, the node will panic upon restart
 # if the same consensus key was used to sign {double-sign-check-height} last blocks.

@@ -318,8 +318,12 @@ func (app *App) Commit(ctx context.Context) (res *abci.ResponseCommit, err error
 	res, err = app.BaseApp.Commit(ctx)
 	if err == nil {
 		app.publishLeaderSchedule()
+		logHash := logger.Info
+		if cfg := app.TmConfig; cfg != nil && cfg.Consensus != nil && cfg.Consensus.FollowerReducedSync {
+			logHash = logger.Debug
+		}
 		logStore := func(name string, hash []byte) {
-			logger.Info("committed store", "height", app.LastBlockHeight(), "store", name, "hash", fmt.Sprintf("%X", hash))
+			logHash("committed store", "height", app.LastBlockHeight(), "store", name, "hash", fmt.Sprintf("%X", hash))
 		}
 		switch rs := app.CommitMultiStore().(type) {
 		case *rootmulti.Store:

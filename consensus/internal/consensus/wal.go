@@ -235,6 +235,14 @@ func OpenWAL(walFile string) (res *WAL, resErr error) {
 	return wal, nil
 }
 
+// Flush drains the userspace buffer without fsync.
+func (w *WAL) Flush() error {
+	for inner := range w.inner.Lock() {
+		return inner.Flush()
+	}
+	panic("unreachable")
+}
+
 // Sync flushes and fsync's the buffered entries to underlying files.
 func (w *WAL) Sync() error {
 	for inner := range w.inner.Lock() {
