@@ -1004,6 +1004,14 @@ func (p *Providers) Run(ctx context.Context, emit func(Frame)) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-p.bookWake:
+			// Collect the order and fill messages of one transaction before
+			// spending the book's next frame. Later wakes cannot extend it.
+			timer.Reset(20 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-timer.C:
+			}
 		case <-timer.C:
 		}
 		now := time.Now()
