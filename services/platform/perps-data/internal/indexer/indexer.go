@@ -35,8 +35,7 @@ import (
 
 // Bounds of contracts/data-services.md sections 5 and 19.
 const (
-	// IdleInterval separates two follower steps of a caught-up indexer, give
-	// or take IdleJitter (Launch-x core/indexer/internal/source/committed.go:830).
+	// IdleInterval caps the delay between checks before jitter.
 	IdleInterval = 100 * time.Millisecond
 	IdleJitter   = 10 * time.Millisecond
 	// MaxLagBlocks is the largest lag to the node head of a ready indexer.
@@ -458,6 +457,7 @@ func (ix *Indexer) resume(ctx context.Context) (uint64, error) {
 // synthetic receipt mismatch stops the follower. A failed step is logged and
 // retried after StepRetryDelay; nothing of a failed block is committed.
 func (ix *Indexer) follow(ctx context.Context, next uint64) error {
+	delay := IdleInterval
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -477,26 +477,16 @@ func (ix *Indexer) follow(ctx context.Context, next uint64) error {
 			}
 			continue
 		}
-		if n == next && !ix.waitForHead(ctx, next) {
-			return ctx.Err()
+		if n != next {
+			delay = IdleInterval / 4
+		} else {
+			if !sleep(ctx, delay+rand.N(2*IdleJitter+time.Millisecond)-IdleJitter) {
+				return ctx.Err()
+			}
+			delay = min(delay*2, IdleInterval)
 		}
 		next = n
 	}
-}
-
-// waitForHead probes only the node between ordinary cursor checks.
-// Always return to the full step on the original schedule or on failure.
-func (ix *Indexer) waitForHead(ctx context.Context, next uint64) bool {
-	limit := IdleInterval + rand.N(2*IdleJitter+time.Millisecond) - IdleJitter
-	probe, cancel := context.WithTimeout(ctx, limit)
-	defer cancel()
-	for sleep(probe, 25*time.Millisecond) {
-		head, err := ix.rpc.Head(probe)
-		if err != nil || head >= next {
-			break
-		}
-	}
-	return ctx.Err() == nil
 }
 
 // step runs one follower step, which writes its blocks through write and
@@ -529,7 +519,11 @@ func (ix *Indexer) step(ctx context.Context, next uint64) (uint64, error) {
 		return next, fmt.Errorf("indexer: next height %d exceeds database range", after)
 	}
 	ix.setCursor(int64(after) - 1)
-	if head, err := ix.rpc.Head(ctx); err == nil {
+	// An empty step already read the head. Refresh after processing a batch,
+	// which can take long enough for the node to advance.
+	if stored == 0 {
+		ix.setHead(ix.rpc.LastHead())
+	} else if head, err := ix.rpc.Head(ctx); err == nil {
 		ix.setHead(head)
 	} else {
 		ix.logger.Warn("perps indexer head read failed", slog.Any("err", err))

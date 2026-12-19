@@ -124,6 +124,9 @@ func TestSourceRPCURLCredentials(t *testing.T) {
 			if head, err := pool.Head(context.Background()); err != nil || head != 256 {
 				t.Fatalf("authenticated head=%d err=%v", head, err)
 			}
+			if head := pool.LastHead(); head != 256 {
+				t.Fatalf("last observed head=%d, want 256", head)
+			}
 			for _, failure := range []struct {
 				mode  int32
 				class string

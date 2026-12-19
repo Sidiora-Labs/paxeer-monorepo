@@ -208,6 +208,13 @@ func (s *RPC) Close() {
 	s.client.CloseIdleConnections()
 }
 
+// LastHead returns the highest observed height without another request.
+func (s *RPC) LastHead() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.maximumHead
+}
+
 // Head returns the highest eth_blockNumber seen, with failover.
 func (s *RPC) Head(ctx context.Context) (uint64, error) {
 	raw, idx, err := s.request(ctx, s.timeout, 0, "eth_blockNumber")
