@@ -16,12 +16,8 @@ func (s *streamRelay) listen(ctx context.Context) *pgx.Conn {
 	if err != nil {
 		return nil
 	}
-	var installed bool
-	err = conn.QueryRow(bounded, `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='api_stream.stream_delivery_outbox'::regclass AND tgname='stream_delivery_wakeup' AND tgenabled IN ('O','A'))`).Scan(&installed)
-	if err == nil && installed {
-		if _, err = conn.Exec(bounded, "LISTEN api_stream_delivery"); err == nil {
-			return conn
-		}
+	if _, err = conn.Exec(bounded, "LISTEN api_stream_delivery"); err == nil {
+		return conn
 	}
 	closeListener(conn)
 	return nil
