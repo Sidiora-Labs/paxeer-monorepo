@@ -4,6 +4,20 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Signature verification, purpose commitments and optional local custody for Paxeer applications"
+repository = "https://github.com/Sidiora-Labs/paxeer-monorepo"
+homepage = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/services/agent/crates/layerx-crypto"
+documentation = "https://docs.rs/layerx-crypto"
+readme = "README.md"
+include = [
+    "/src/**/*.rs",
+    "/examples/quickstart.rs",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE",
+    "/NOTICE",
+    "/src/api-contract.md",
+]
 
 [features]
 default = ["custody"]
@@ -26,8 +40,8 @@ ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["dig
 hkdf = { version = "=0.12.4", optional = true }
 hmac = { version = "=0.12.1", optional = true }
 k256 = { version = "=0.13.4", default-features = false, features = ["ecdsa"] }
-layerx-types = { path = "../layerx-types" }
-layerx-wire = { path = "../layerx-wire" }
+layerx-types = { version = "=0.1.0", path = "../layerx-types" }
+layerx-wire = { version = "=0.1.0", path = "../layerx-wire" }
 openssl = { workspace = true, optional = true }
 sha2 = "=0.10.9"
 sha3 = "=0.10.8"
@@ -59,3 +73,11 @@ path = "tests/harnesses/remote.rs"
 [[test]]
 name = "disclosure_call"
 path = "tests/harnesses/disclosure_call.rs"
+
+[package.metadata]
+bugs = "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
+directory = "services/agent/crates/layerx-crypto"
+
+[[example]]
+name = "layerx-crypto-quickstart"
+path = "examples/quickstart.rs"
