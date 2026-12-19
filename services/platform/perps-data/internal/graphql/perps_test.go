@@ -313,6 +313,37 @@ func check(t *testing.T, s *graphql.Schema, query, want string) {
 	}
 }
 
+func TestSnapshotCrossingBlock(t *testing.T) {
+	db := operationsDB(t)
+	// Compare with the original ordered scan across gaps, equal timestamps,
+	// exact boundaries, and hours outside the stored range.
+	const compare = `SELECT count(*) FROM generate_series(
+        '2026-11-14 00:00Z'::timestamptz, '2026-11-15 00:00Z', '1 hour') s(hour)
+        WHERE ` + crossingBlockSQL + ` <> COALESCE((
+            SELECT number FROM perps.blocks WHERE time >= s.hour ORDER BY number LIMIT 1
+        ), 0)`
+	for _, seed := range []string{
+		"",
+		`INSERT INTO perps.blocks (number, hash, parent_hash, time, proposer, tx_count)
+         SELECT n, decode(lpad(to_hex(n),64,'0'),'hex'), decode(repeat('00',32),'hex'),
+             '2026-11-14 00:00Z'::timestamptz + h * interval '1 hour', repeat('0',40), 0
+         FROM (VALUES (100,1), (105,5), (106,5), (50000,17)) b(n,h)`,
+	} {
+		if seed != "" {
+			if _, err := db.Exec(seed); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var mismatches int
+		if err := db.QueryRow(compare).Scan(&mismatches); err != nil {
+			t.Fatal(err)
+		}
+		if mismatches != 0 {
+			t.Fatalf("%d crossing block mismatches", mismatches)
+		}
+	}
+}
+
 func TestVaultBalanceHistoryAggregatesAccounts(t *testing.T) {
 	url := os.Getenv("PERPS_DATA_TEST_DATABASE_URL")
 	if url == "" {

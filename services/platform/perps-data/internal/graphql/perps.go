@@ -1763,9 +1763,29 @@ func hourIDSQL(column string) string {
 	return "floor(extract(epoch FROM " + column + ") / 3600)::bigint"
 }
 
-// crossingBlockSQL is the first block at or after the snapshot hour, the block
-// whose time crossed it.
-const crossingBlockSQL = `COALESCE((SELECT b.number FROM perps.blocks b WHERE b.time >= s.hour ORDER BY b.number LIMIT 1), 0)`
+// Block times are nondecreasing by height. Binary search the primary key for
+// the first height at or after the hour. Probe the next stored block at each
+// midpoint so gaps are harmless. Check the final candidate before returning
+// zero for an empty chain or an hour beyond the head.
+const crossingBlockSQL = `COALESCE((
+    WITH RECURSIVE bounds(lo, hi) AS (
+        SELECT min(number), max(number) FROM perps.blocks
+        UNION ALL
+        SELECT CASE WHEN probe.time < s.hour THEN mid + 1 ELSE lo END,
+               CASE WHEN probe.time < s.hour THEN hi ELSE mid END
+        FROM bounds
+        CROSS JOIN LATERAL (SELECT lo + (hi - lo) / 2 AS mid) pivot
+        CROSS JOIN LATERAL (
+            SELECT time FROM perps.blocks WHERE number >= mid ORDER BY number LIMIT 1
+        ) probe
+        WHERE lo < hi
+    )
+    SELECT candidate.number FROM (
+        SELECT number, time FROM perps.blocks
+        WHERE number >= (SELECT lo FROM bounds WHERE lo = hi)
+        ORDER BY number LIMIT 1
+    ) candidate WHERE candidate.time >= s.hour
+), 0)`
 
 // MarketSnapshots answers perps.market_snapshots with the open interest and
 // 24 hour funding rate in force before the hour and the fill volume of the
@@ -1932,8 +1952,8 @@ func (r *Resolver) OrderlyPriceChanges(ctx context.Context) ([]*OrderlyPriceChan
 func (r *Resolver) OrderlyOpenInterests(ctx context.Context) ([]*OrderlyOpenInterest, error) {
 	return collect(ctx, r.DB, "orderlyOpenInterests", `SELECT `+orderlySymbolSQL+`, oi.long_oi / 1e18, oi.short_oi / 1e18
 FROM perps.markets m
-LEFT JOIN LATERAL (` + records.LatestMarketMarkSQL + `) mp ON true
-JOIN LATERAL (` + records.CurrentInterestSQL + `) oi ON true
+LEFT JOIN LATERAL (`+records.LatestMarketMarkSQL+`) mp ON true
+JOIN LATERAL (`+records.CurrentInterestSQL+`) oi ON true
 ORDER BY m.market_id`, nil,
 		func(o *OrderlyOpenInterest) []any { return []any{&o.Symbol, &o.PaxeerSymbol, &o.LongOi, &o.ShortOi} })
 }
