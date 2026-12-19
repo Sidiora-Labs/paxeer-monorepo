@@ -2,6 +2,7 @@
 
 ## 0.1.1
 
+- Exclude legacy test fixtures and maps from distribution and add a local derivation example.
 - Open `paxeer-wallet-v2` at its existing version and create the `entries` store only when missing, preserving wallet records and leaving other stores alone.
 - Distribute with `@paxeer/wallet` 0.2.0 and `@paxeer/wallet-core` 0.1.0 through the wallet-packages release flow.
 
