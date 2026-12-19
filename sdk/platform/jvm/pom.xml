@@ -10,19 +10,16 @@
   <description>Production Java and Kotlin SDK for the LayerX agent and human APIs</description>
   <url>https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/platform/jvm</url>
   <licenses>
-    <license><name>Apache-2.0</name><url>https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/LICENSE</url></license>
+    <license><name>Apache License, Version 2.0</name><url>https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/LICENSE</url></license>
   </licenses>
   <developers><developer><organization>Sidiora Labs</organization></developer></developers>
   <scm>
     <connection>scm:git:https://github.com/Sidiora-Labs/paxeer-monorepo.git</connection>
     <developerConnection>scm:git:ssh://git@github.com/Sidiora-Labs/paxeer-monorepo.git</developerConnection>
-    <url>https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/platform/jvm</url>
+    <url>https://github.com/Sidiora-Labs/paxeer-monorepo</url>
     <tag>HEAD</tag>
   </scm>
-  <issueManagement>
-    <system>GitHub</system>
-    <url>https://github.com/Sidiora-Labs/paxeer-monorepo/issues/new?title=%5Bsdk%2Fplatform%2Fjvm%5D%20</url>
-  </issueManagement>
+  <issueManagement><system>GitHub</system><url>https://github.com/Sidiora-Labs/paxeer-monorepo/issues</url></issueManagement>
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

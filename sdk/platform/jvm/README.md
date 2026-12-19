@@ -1,4 +1,62 @@
-# JVM SDK
+# Paxeer JVM client
+
+Use Java 21 or Kotlin to call Agent and Human APIs, verify receipts and encode registry queries. Targets Paxeer v7.2.0, EVM chain ID 125.
+
+## Install
+
+After publication add this dependency to your Maven project.
+
+```xml
+<dependency>
+  <groupId>com.sidiora.layerx</groupId>
+  <artifactId>layerx-sdk</artifactId>
+  <version>0.1.0</version>
+</dependency>
+```
+
+## Quickstart
+
+The public endpoint comes from [tools/platform/cli/README.md](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/tools/platform/cli/README.md). This read needs no wallet.
+
+```java
+import com.sidiora.layerx.sdk.Chains;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.URI;
+import java.net.http.*;
+import java.time.Duration;
+import java.util.HexFormat;
+
+class Quickstart {
+    public static void main(String[] args) throws Exception {
+        var data = HexFormat.of().formatHex(Chains.encodeCall("chainCount"));
+        var json = """
+            {"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"%s","data":"0x%s"},"latest"]}
+            """.formatted(Chains.ADDRESS, data);
+        var request = HttpRequest.newBuilder(URI.create("https://api1.mainnet-beta.paxeer.network/"))
+            .timeout(Duration.ofSeconds(15)).header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(json)).build();
+        var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        var body = new ObjectMapper().readTree(response.body());
+        System.out.println(body.required("result").asText());
+    }
+}
+```
+
+Save as Quickstart.java. Run `mvn dependency:build-classpath -Dmdep.outputFile=cp` then `java -cp "$(cat cp)" Quickstart.java`. The hexadecimal result is the registered chain count.
+
+## API guide
+
+| Call | Purpose |
+| --- | --- |
+| `Chains.encodeCall` | Encode registry calldata. |
+| `Chains.decodeGetChain` | Decode a chain record. |
+| `protocolAmount` | Parse a protocol amount from Kotlin. |
+
+Invalid arguments raise IllegalArgumentException. HTTP reads can throw IOException. A missing result fails the example, so inspect the JSON-RPC error if present.
+
+[Source](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/platform/jvm) | [Issues](https://github.com/Sidiora-Labs/paxeer-monorepo/issues) | [Apache-2.0](LICENSE) | [Notices](NOTICE)
+
+## JVM SDK
 
 Java and Kotlin SDK (`com.sidiora.layerx:layerx-sdk`, package
 `com.sidiora.layerx.sdk`) for the Agent and Human APIs of Paxeer X Network.
