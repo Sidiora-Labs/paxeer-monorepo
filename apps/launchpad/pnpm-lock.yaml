@@ -189,8 +189,8 @@ importers:
   ../../sdk/launchpad/packages/sidiora-launchpad-v3:
     dependencies:
       viem:
-        specifier: 2.21.0
-        version: 2.21.0(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.6.6)
+        specifier: 2.57.14
+        version: 2.57.14(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.6.6)
     devDependencies:
       typescript:
         specifier: 5.9.3

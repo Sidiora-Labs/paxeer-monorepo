@@ -75,3 +75,4 @@ export function deploymentFromDocument(document: {
     usdl: document.roles.USDL.address as Address,
   });
 }
+export * from './market.js';

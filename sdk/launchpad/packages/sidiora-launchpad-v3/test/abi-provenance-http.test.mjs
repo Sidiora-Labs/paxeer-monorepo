@@ -105,7 +105,10 @@ async function launchpadWalkthroughOverHttp(t) {
   const sourceUrl = new URL('../src/index.ts', import.meta.url).href;
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (context.parentURL === sourceUrl && specifier === './abis.js') {
+      if (context.parentURL === sourceUrl && specifier === './market.js') {
+        return nextResolve('./market.ts', context);
+      }
+      if ([sourceUrl, new URL('market.ts', sourceUrl).href].includes(context.parentURL) && specifier === './abis.js') {
         return nextResolve('./abis.ts', context);
       }
       return nextResolve(specifier, context);
