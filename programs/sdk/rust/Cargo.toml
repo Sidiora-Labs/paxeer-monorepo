@@ -4,6 +4,18 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+description = "Rust guest bindings and interface generation for Paxeer LayerX WebAssembly programs"
+repository = "https://github.com/Sidiora-Labs/paxeer-monorepo"
+homepage = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/programs/sdk/rust"
+readme = "README.md"
+include = [
+    "/src/**/*.rs", "/build.rs", "/abi-manifest.tsv", "/vectors/capability-boundary.kvx",
+    "/examples/quickstart/guest.rs", "/README.md", "/CHANGELOG.md", "/LICENSE", "/NOTICE",
+]
+
+[package.metadata]
+directory = "programs/sdk/rust"
+bugs = "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
 
 [lib]
 name = "layerx_program_sdk"

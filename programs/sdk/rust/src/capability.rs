@@ -357,7 +357,7 @@ mod parity_vectors {
         MAX_CANONICAL_CAPABILITY_SET_BYTES,
     };
 
-    const FIXTURE: &str = include_str!("../../vectors/capability-boundary.kvx");
+    const FIXTURE: &str = include_str!("../vectors/capability-boundary.kvx");
 
     fn fixture_hex() -> &'static str {
         FIXTURE
