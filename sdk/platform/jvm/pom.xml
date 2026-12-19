@@ -8,17 +8,21 @@
   <version>0.1.0</version>
   <name>LayerX JVM SDK</name>
   <description>Production Java and Kotlin SDK for the LayerX agent and human APIs</description>
-  <url>https://github.com/sidiora/layerx-protocol/tree/main/sdk/platform/jvm</url>
+  <url>https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/platform/jvm</url>
   <licenses>
-    <license><name>LayerX Protocol License</name><url>https://github.com/sidiora/layerx-protocol/blob/main/LICENSE</url></license>
+    <license><name>Apache-2.0</name><url>https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/LICENSE</url></license>
   </licenses>
   <developers><developer><organization>Sidiora Labs</organization></developer></developers>
   <scm>
-    <connection>scm:git:https://github.com/sidiora/layerx-protocol.git</connection>
-    <developerConnection>scm:git:ssh://git@github.com/sidiora/layerx-protocol.git</developerConnection>
-    <url>https://github.com/sidiora/layerx-protocol</url>
+    <connection>scm:git:https://github.com/Sidiora-Labs/paxeer-monorepo.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/Sidiora-Labs/paxeer-monorepo.git</developerConnection>
+    <url>https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/platform/jvm</url>
     <tag>HEAD</tag>
   </scm>
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/Sidiora-Labs/paxeer-monorepo/issues/new?title=%5Bsdk%2Fplatform%2Fjvm%5D%20</url>
+  </issueManagement>
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -59,7 +63,31 @@
     </dependency>
   </dependencies>
   <build>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <resource>
+        <directory>${project.basedir}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE</include>
+          <include>NOTICE</include>
+        </includes>
+      </resource>
+    </resources>
     <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <id>include-kotlin-sources</id>
+            <phase>generate-sources</phase>
+            <goals><goal>add-source</goal></goals>
+            <configuration><sources><source>src/main/kotlin</source></sources></configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>org.jetbrains.kotlin</groupId>
         <artifactId>kotlin-maven-plugin</artifactId>
@@ -69,7 +97,13 @@
             <id>compile-kotlin</id>
             <phase>process-sources</phase>
             <goals><goal>compile</goal></goals>
-            <configuration><jvmTarget>21</jvmTarget></configuration>
+            <configuration>
+              <jvmTarget>21</jvmTarget>
+              <sourceDirs>
+                <sourceDir>${project.basedir}/src/main/kotlin</sourceDir>
+                <sourceDir>${project.basedir}/src/main/java</sourceDir>
+              </sourceDirs>
+            </configuration>
           </execution>
           <execution>
             <id>test-compile-kotlin</id>
@@ -117,6 +151,10 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-javadoc-plugin</artifactId>
         <version>3.8.0</version>
+        <configuration>
+          <detectJavaApiLink>false</detectJavaApiLink>
+          <notimestamp>true</notimestamp>
+        </configuration>
         <executions><execution><id>attach-javadocs</id><goals><goal>jar</goal></goals></execution></executions>
       </plugin>
       <plugin>
