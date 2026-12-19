@@ -1,14 +1,17 @@
 package natsdriver
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -454,9 +457,9 @@ func TestHubReattachFetchErrors(t *testing.T) {
 			var want error
 			switch cause {
 			case "consumer_deleted":
-				// The ordered iterator handles deletion internally. Its broker
-				// iterator exposes the status to the fetch path directly.
-				consumer.iter.Stop()
+				// The ordered consumer handles deletion internally. Its broker
+				// subscription exposes the status to the fetch path directly.
+				consumer.sub.Stop()
 				js, err := jetstream.New(nc)
 				if err != nil {
 					t.Fatal(err)
@@ -466,10 +469,11 @@ func TestHubReattachFetchErrors(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				consumer.iter, err = brokerConsumer.Messages(jetstream.PullMaxMessages(4))
+				consumer.sub, err = brokerConsumer.Consume(consumer.onMessage, jetstream.PullMaxMessages(4), jetstream.ConsumeErrHandler(consumer.onError))
 				if err != nil {
 					t.Fatal(err)
 				}
+				consumer.closed = consumer.sub.Closed()
 				fetchDone := make(chan error, 1)
 				go func() {
 					messages, err := consumer.Fetch(ctx)
@@ -500,7 +504,7 @@ func TestHubReattachFetchErrors(t *testing.T) {
 				}
 				return
 			case "iterator_closed":
-				consumer.iter.Stop()
+				consumer.sub.Stop()
 				want = jetstream.ErrMsgIteratorClosed
 			case "consumer_closed":
 				consumer.Close()
@@ -514,4 +518,63 @@ func TestHubReattachFetchErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// missFirstPull sends just the first pull to an unbound subject, reproducing
+// the 503 returned before a new consumer's route reaches the connected peer.
+type missFirstPull struct {
+	net.Conn
+	missed atomic.Bool
+}
+
+func (m *missFirstPull) Dial(network, addr string) (net.Conn, error) {
+	conn, err := net.Dial(network, addr)
+	if err != nil {
+		return nil, err
+	}
+	m.Conn = conn
+	return m, nil
+}
+
+func (m *missFirstPull) Write(p []byte) (int, error) {
+	if i := bytes.Index(p, []byte("PUB $JS.API.CONSUMER.MSG.NEXT.")); i >= 0 && m.missed.CompareAndSwap(false, true) {
+		p = bytes.Clone(p)
+		p[i+4] = 'X'
+	}
+	return m.Conn.Write(p)
+}
+
+func TestOrderedFirstPullNoResponders(t *testing.T) {
+	nc := inProcessBroker(t)
+	createStream(t, nc)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	pub, err := NewPublisher(nc, testStream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"first", "second"} {
+		if _, err = pub.Publish(ctx, fillSubject, id, []byte(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dialer := new(missFirstPull)
+	reader, err := nats.Connect(nc.ConnectedUrl(), nats.SetCustomDialer(dialer), nats.NoReconnect())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	cfg := ConsumerConfig{Stream: testStream, Subject: fillSubject, StartSequence: 2, Batch: 1, FetchWait: time.Second}
+	consumer, err := NewConsumer(ctx, reader, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer consumer.Close()
+	start := time.Now()
+	msgs, err := consumer.Fetch(ctx)
+	elapsed := time.Since(start)
+	if !dialer.missed.Load() || err != nil || len(msgs) != 1 || msgs[0].Sequence != 2 || msgs[0].EventID != "second" || elapsed > cfg.FetchWait {
+		t.Fatalf("missed=%t messages=%v err=%v elapsed=%s", dialer.missed.Load(), msgs, err, elapsed)
+	}
+	t.Logf("recovered sequence 2 after rejected pull in %s", elapsed)
 }

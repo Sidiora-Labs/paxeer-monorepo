@@ -134,13 +134,16 @@ func (c ConsumerConfig) matches(subject string) bool {
 }
 
 type Consumer struct {
-	consumer  jetstream.Consumer
-	iter      jetstream.MessagesContext
-	config    ConsumerConfig
-	ctx       context.Context
-	cancel    context.CancelFunc
-	fetch     chan struct{}
-	closeOnce sync.Once
+	consumer    jetstream.Consumer
+	sub         jetstream.ConsumeContext
+	closed      <-chan struct{}
+	orderedMsgs chan jetstream.Msg
+	orderedErr  chan error
+	config      ConsumerConfig
+	ctx         context.Context
+	cancel      context.CancelFunc
+	fetch       chan struct{}
+	closeOnce   sync.Once
 }
 
 func NewConsumer(ctx context.Context, nc *nats.Conn, cfg ConsumerConfig) (*Consumer, error) {
@@ -203,12 +206,39 @@ func newOrderedConsumer(ctx context.Context, nc *nats.Conn, cfg ConsumerConfig) 
 	if err != nil {
 		return nil, err
 	}
-	iter, err := consumer.Messages(jetstream.PullMaxMessages(cfg.Batch))
+	lifecycle, cancel := context.WithCancel(context.Background())
+	c := &Consumer{consumer: consumer, config: cfg, ctx: lifecycle, cancel: cancel, fetch: make(chan struct{}, 1),
+		orderedMsgs: make(chan jetstream.Msg, cfg.Batch), orderedErr: make(chan error, 1)}
+	// A first pull can beat cluster route propagation. Ordered Consume resets
+	// on No Responders, while Messages leaves the rejected pull outstanding.
+	sub, err := consumer.Consume(c.onMessage, jetstream.PullMaxMessages(cfg.Batch), jetstream.ConsumeErrHandler(c.onError))
 	if err != nil {
+		cancel()
 		return nil, err
 	}
-	lifecycle, cancel := context.WithCancel(context.Background())
-	return &Consumer{consumer: consumer, iter: iter, config: cfg, ctx: lifecycle, cancel: cancel, fetch: make(chan struct{}, 1)}, nil
+	c.sub, c.closed = sub, sub.Closed()
+	return c, nil
+}
+
+func (c *Consumer) onMessage(msg jetstream.Msg) {
+	select {
+	case c.orderedMsgs <- msg:
+	case <-c.ctx.Done():
+	}
+}
+
+func (c *Consumer) onError(_ jetstream.ConsumeContext, err error) {
+	// The ordered consumer resumes from its stream cursor on these errors.
+	if errors.Is(err, nats.ErrNoResponders) || errors.Is(err, jetstream.ErrNoHeartbeat) {
+		return
+	}
+	if errors.Is(err, jetstream.ErrConnectionClosed) {
+		err = jetstream.ErrMsgIteratorClosed
+	}
+	select {
+	case c.orderedErr <- err:
+	default:
+	}
 }
 
 type Message struct {
@@ -297,7 +327,7 @@ func (c *Consumer) Fetch(ctx context.Context) ([]*Message, error) {
 // first message and then takes the messages already buffered behind it.
 func (c *Consumer) receive(bounded context.Context) ([]jetstream.Msg, error, error) {
 	var received []jetstream.Msg
-	if c.iter == nil {
+	if c.sub == nil {
 		batch, err := c.consumer.Fetch(c.config.Batch, jetstream.FetchContext(bounded))
 		if err != nil {
 			return nil, nil, err
@@ -307,21 +337,32 @@ func (c *Consumer) receive(bounded context.Context) ([]jetstream.Msg, error, err
 		}
 		return received, batch.Error(), nil
 	}
-	msg, err := c.iter.Next(jetstream.NextContext(bounded))
-	for err == nil {
-		received = append(received, msg)
-		if len(received) == c.config.Batch {
+	var drain <-chan time.Time
+	var timer *time.Timer
+	for {
+		select {
+		case msg := <-c.orderedMsgs:
+			received = append(received, msg)
+			if len(received) == c.config.Batch {
+				return received, nil, nil
+			}
+			if timer == nil {
+				timer = time.NewTimer(drainWait)
+				defer timer.Stop()
+				drain = timer.C
+			} else {
+				timer.Reset(drainWait)
+			}
+		case <-drain:
 			return received, nil, nil
+		case <-bounded.Done():
+			return received, bounded.Err(), nil
+		case err := <-c.orderedErr:
+			return received, err, nil
+		case <-c.closed:
+			return received, jetstream.ErrMsgIteratorClosed, nil
 		}
-		msg, err = c.iter.Next(jetstream.NextMaxWait(drainWait))
 	}
-	if len(received) > 0 && err == nats.ErrTimeout {
-		return received, nil, nil
-	}
-	if errors.Is(err, jetstream.ErrMsgIteratorClosed) && c.ctx.Err() != nil {
-		err = ErrClosed
-	}
-	return received, err, nil
 }
 
 func copyHeader(h nats.Header) nats.Header {
@@ -356,8 +397,8 @@ func (c *Consumer) Close() {
 	if c != nil && c.cancel != nil {
 		c.closeOnce.Do(func() {
 			c.cancel()
-			if c.iter != nil {
-				c.iter.Stop()
+			if c.sub != nil {
+				c.sub.Stop()
 			}
 		})
 	}
