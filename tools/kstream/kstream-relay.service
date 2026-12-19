@@ -1,0 +1,45 @@
+[Unit]
+Description=Read-only sequencing receipt relay
+After=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/etc/kstream
+EnvironmentFile=/etc/kstream/relay.env
+Environment=GOMEMLIMIT=150MiB GOMAXPROCS=1
+ExecStart=/usr/local/bin/kstream-relay --wal ${WAL} --hub ${HUB} --pin ${PIN}
+Restart=on-failure
+RestartSec=15s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=/
+ProtectHome=read-only
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=~bind listen accept accept4
+CPUQuota=50%
+MemoryMax=256M
+MemorySwapMax=0
+Nice=10
+IOSchedulingClass=idle
+TasksMax=32
+LimitNOFILE=128
+LimitCORE=0
+StandardOutput=null
+StandardError=journal
+LogRateLimitIntervalSec=60
+LogRateLimitBurst=8
+
+[Install]
+WantedBy=multi-user.target

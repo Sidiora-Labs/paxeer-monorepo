@@ -1,0 +1,27 @@
+[Unit]
+Description=Sequencing receipt distribution
+After=network-online.target
+
+[Service]
+User=kstream
+Group=kstream
+WorkingDirectory=/etc/kstream
+StateDirectory=kstream
+StateDirectoryMode=0700
+EnvironmentFile=/etc/kstream/hub.env
+ExecStart=/usr/local/bin/kstream-hub --dir /var/lib/kstream --ingest ${INGEST} --keep ${KEEP}
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+LimitCORE=0
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
