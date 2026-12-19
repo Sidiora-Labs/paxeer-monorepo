@@ -1,4 +1,34 @@
-# `layerx` developer CLI
+# Paxeer command line
+
+Command-line tools for Paxeer wallets, programs and chain registry reads. Targets Paxeer v7.2.0, EVM chain ID 125.
+
+## Install
+
+After the companion crates are available run `cargo install layerx-platform-cli --version 0.1.0 --locked`. Use Rust 1.91.1 or later. The emulator requires the matching native SDK described in [its installation guide](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/tools/platform/emulator). Until then, build from the checkout as described below.
+
+## Quickstart
+
+The public endpoint comes from [tools/platform/cli/README.md](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/tools/platform/cli/README.md). This read needs no wallet.
+
+```sh
+layerx --json --rpc https://api1.mainnet-beta.paxeer.network/ chains list
+```
+
+An empty registry is valid. If a public replica delegates pending reads to the sequencer, the CLI retries the registry read once at the latest committed block. Use `--help` for individual command options.
+
+## API guide
+
+| Call | Purpose |
+| --- | --- |
+| `chains list` | List registry entries. |
+| `chains show` | Look up a chain by ID or name. |
+| `wallet list` | Inspect local wallets. |
+
+Check the exit status before consuming JSON. Failures return a nonzero status.
+
+[Source](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/tools/platform/cli) | [Issues](https://github.com/Sidiora-Labs/paxeer-monorepo/issues) | [Apache-2.0](LICENSE) | [Notices](NOTICE)
+
+## `layerx` developer CLI
 
 `tools/platform/cli` builds the `layerx` binary (package `layerx-platform-cli` in the
 [`tools/platform`](../Cargo.toml) Cargo workspace). It provides developer tools for

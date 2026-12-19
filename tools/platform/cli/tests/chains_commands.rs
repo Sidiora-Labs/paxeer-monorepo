@@ -601,6 +601,33 @@ fn assert_chain_list(records: &[(u32, u8)]) -> Result<(), Box<dyn std::error::Er
 }
 
 #[test]
+fn chains_list_reads_latest_when_replica_delegates_pending(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let directory = tempfile::tempdir()?;
+    let pending = registry_call(&ChainCall::ChainCount);
+    let mut latest = pending.clone();
+    latest[1] = json!("latest");
+    let steps = vec![
+        Step {
+            method: "eth_call",
+            params: pending,
+            reply: Reply::Error(json!({"code": -32000, "message": "pending served by sequencer"})),
+        },
+        Step {
+            method: "eth_call",
+            params: latest,
+            reply: Reply::Result(json!(format!("0x{:064x}", 0))),
+        },
+    ];
+    let (endpoint, worker) = server(steps, serde_json::from_str(VECTORS)?);
+    configure_list(directory.path(), &endpoint)?;
+    let output = cli(directory.path(), &["chains", "list"]);
+    worker.join().map_err(|_| "RPC server thread failed")?;
+    assert_eq!(success(&output)["data"]["chains"], json!([]));
+    Ok(())
+}
+
+#[test]
 fn chains_list_sparse_id_two() -> Result<(), Box<dyn std::error::Error>> {
     assert_chain_list(&[(2, 1)])
 }

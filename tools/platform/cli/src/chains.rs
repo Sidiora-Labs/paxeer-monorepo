@@ -51,6 +51,16 @@ fn rpc(client: &Client, method: &str, params: Value) -> Result<Value, String> {
         return Err(format!("invalid JSON-RPC response for {method}"));
     }
     if let Some(error) = response.get("error") {
+        // Public replicas delegate pending state to the sequencer.
+        if method == "eth_call"
+            && request["params"][1] == "pending"
+            && error["code"] == -32000
+            && error["message"] == "pending served by sequencer"
+        {
+            let mut params = request["params"].take();
+            params[1] = json!("latest");
+            return rpc(client, method, params);
+        }
         return Err(format!("{method} refused: {error}"));
     }
     Ok(response["result"].clone())
