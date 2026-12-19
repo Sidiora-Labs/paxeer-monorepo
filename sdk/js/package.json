@@ -2,13 +2,18 @@
   "author": "Sidiora Labs",
   "name": "@pax-js/cosmos",
   "version": "0.1.0",
-  "description": "A Typescript library for building on Pax generated using the official Pax proto files on buf.build.",
+  "description": "Paxeer native protobuf codecs, types and REST queries",
   "sideEffects": false,
   "files": [
-    "dist"
+    "dist",
+    "NOTICE",
+    "CHANGELOG.md",
+    "examples/quickstart.*"
   ],
   "scripts": {
-    "test": "node --test test/"
+    "build": "node build.mjs",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test --test-concurrency=2 test/*.test.cjs"
   },
   "homepage": "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/js#readme",
   "keywords": [
@@ -30,9 +35,11 @@
   "dependencies": {
     "@bufbuild/protobuf": "^2.1.0",
     "@cosmjs/proto-signing": "^0.39.0",
-    "@cosmjs/stargate": "^0.39.0"
+    "@cosmjs/stargate": "^0.39.0",
+    "protobufjs": "^7.6.6"
   },
   "devDependencies": {
+    "ts-proto": "2.25.0",
     "typescript": "^5.6.3"
   },
   "typesVersions": {
@@ -50,22 +57,22 @@
   },
   "exports": {
     "./types/*": {
+      "types": "./dist/types/types/*/index.d.ts",
       "import": "./dist/esm/types/*/index.js",
-      "require": "./dist/cjs/types/*/index.js",
-      "types": "./dist/types/types/*/index.d.ts"
+      "require": "./dist/cjs/types/*/index.js"
     },
     "./rest": {
+      "types": "./dist/types/rest/index.d.ts",
       "import": "./dist/esm/rest/index.js",
-      "require": "./dist/cjs/rest/index.js",
-      "types": "./dist/types/rest/index.d.ts"
+      "require": "./dist/cjs/rest/index.js"
     },
     "./encoding": {
+      "types": "./dist/types/encoding/index.d.ts",
       "import": "./dist/esm/encoding/index.js",
-      "require": "./dist/cjs/encoding/index.js",
-      "types": "./dist/types/encoding/index.d.ts"
+      "require": "./dist/cjs/encoding/index.js"
     }
   },
-  "overrides": {
-    "protobufjs": "^7.6.3"
+  "bugs": {
+    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
   }
 }

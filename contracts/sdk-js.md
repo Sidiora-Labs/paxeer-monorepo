@@ -18,11 +18,9 @@ The authoritative manifest is [sdk/js/package.json](../sdk/js/package.json),
 currently version `0.1.0`, in
 [paxeer-monorepo](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/js).
 Its distribution contract selects runtime artifacts under `dist/cjs` and
-`dist/esm`, with declarations under `dist/types`. The checkout contains the
-manifest, README and package tests; consumers need the distribution artifacts
-to load the declared subpaths.
-There is no `src` build tree or `build` script in this package. Its test
-script is `node --test test/`.
+`dist/esm`, with declarations under `dist/types`. Run `npm ci` and `npm test` with protoc installed in the
+full checkout. The test script builds both formats from the native schemas
+before running the package tests. `npm pack` rebuilds the distribution.
 
 | Public import | Runtime entry | Declaration entry |
 | --- | --- | --- |
