@@ -19,13 +19,18 @@
     }
   },
   "files": [
-    "dist"
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "NOTICE",
+    "CHANGELOG.md",
+    "examples/quickstart.mjs"
   ],
   "scripts": {
     "prebuild": "npm --prefix ../../../.. run build:dependencies -- @sidiora/layerx-merchant-middleware",
     "build": "tsc -p tsconfig.json",
     "test": "node --test test/*.test.mjs",
-    "pretest": "npm run build"
+    "pretest": "npm run build",
+    "prepack": "npm run build"
   },
   "publishConfig": {
     "access": "public",
@@ -42,5 +47,8 @@
     "node": ">=22"
   },
   "main": "./dist/index.js",
-  "types": "./dist/index.d.ts"
+  "types": "./dist/index.d.ts",
+  "bugs": {
+    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
+  }
 }
