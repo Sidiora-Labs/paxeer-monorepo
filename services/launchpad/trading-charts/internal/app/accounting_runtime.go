@@ -108,3 +108,21 @@ func runAccountingConsumer(ctx context.Context, run func(context.Context) error,
 		delay = min(2*delay, accountingRecoveryPeriod)
 	}
 }
+
+func redeliveryDelay(raw string, ackWait time.Duration) (time.Duration, error) {
+	if raw == "" {
+		return 0, nil
+	}
+	delay, err := time.ParseDuration(raw)
+	if err != nil || delay < 100*time.Millisecond || delay > min(ackWait, accountingRecoveryPeriod) {
+		return 0, errors.New("charts: invalid redelivery delay")
+	}
+	return delay, nil
+}
+
+func (app *App) accountingWait(ctx context.Context, delay time.Duration) {
+	if limit := app.accounting.RedeliveryDelay; limit > 0 {
+		delay = min(limit, delay)
+	}
+	waitAccountingConsumer(ctx, delay)
+}

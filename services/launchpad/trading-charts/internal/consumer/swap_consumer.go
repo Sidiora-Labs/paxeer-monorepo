@@ -159,11 +159,12 @@ type AccountingConfig struct {
 	SeriesCheckpoint                          func(context.Context, pgx.Tx, accounting.PublicationV1) (engine.SeriesCheckpoint, error)
 }
 type AccountingConsumer struct {
-	Progress       *consumerhealth.State
-	config         AccountingConfig
-	preflightLease bool
-	reprocess      *ReprocessRequest
-	completeness   *completenessRuntime
+	Progress        *consumerhealth.State
+	RedeliveryDelay time.Duration
+	config          AccountingConfig
+	preflightLease  bool
+	reprocess       *ReprocessRequest
+	completeness    *completenessRuntime
 }
 
 func NewAccountingConsumer(config AccountingConfig) (*AccountingConsumer, error) {
@@ -392,7 +393,7 @@ func (c *AccountingConsumer) Run(ctx context.Context, driver *natsdriver.Consume
 	if driver == nil {
 		return errors.New("charts: real broker driver required")
 	}
-	return driver.Run(ctx, func(ctx context.Context, message *natsdriver.Message) error {
+	return driver.RunWithRedelivery(ctx, func(ctx context.Context, message *natsdriver.Message) error {
 		err := c.Consume(ctx, message)
 		// Only retry a clean sequence gap. Joined failures (including
 		// attempt bookkeeping), integrity errors and missing checkpoints
@@ -401,6 +402,8 @@ func (c *AccountingConsumer) Run(ctx context.Context, driver *natsdriver.Consume
 			return driver.RetrySequenceAhead(message)
 		}
 		return err
+	}, c.RedeliveryDelay, func(err error) bool {
+		return err == delivery.ErrSequenceAhead || orderedTimeout(err)
 	})
 }
 

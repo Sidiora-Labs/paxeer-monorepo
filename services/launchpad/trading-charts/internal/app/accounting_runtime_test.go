@@ -300,3 +300,18 @@ func TestAccountingRunAgainInternalFailure(t *testing.T) {
 		t.Fatalf("runtime with unavailable rollup authority: %v", err)
 	}
 }
+
+func TestRedeliveryDelay(t *testing.T) {
+	for _, tc := range []struct {
+		raw     string
+		want    time.Duration
+		invalid bool
+	}{
+		{"", 0, false}, {"1s", time.Second, false}, {"99ms", 0, true}, {"3s", 0, true}, {"bad", 0, true},
+	} {
+		got, err := redeliveryDelay(tc.raw, 2*time.Second)
+		if got != tc.want || (err != nil) != tc.invalid {
+			t.Fatalf("%q got %v, %v", tc.raw, got, err)
+		}
+	}
+}

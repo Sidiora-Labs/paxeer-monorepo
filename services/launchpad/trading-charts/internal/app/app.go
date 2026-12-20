@@ -248,6 +248,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if e != nil {
 			return nil, e
 		}
+		accountingConsumer.RedeliveryDelay, e = redeliveryDelay(os.Getenv("CHART_REDELIVERY_DELAY"), d.Consumer.AckWait)
+		if e != nil {
+			return nil, e
+		}
 		sourceConfig, e := sourceGateConfig()
 		if e != nil {
 			return nil, e
@@ -598,7 +602,7 @@ func Run(parent context.Context) error {
 			defer release()
 			runAccountingConsumer(ctx, func(ctx context.Context) error {
 				return app.accounting.Run(engine.WithSeriesModel(ctx, app.features.CanonicalSeriesModel), app.transport)
-			}, failRuntime, logger, waitAccountingConsumer, accountingSystemClock())
+			}, failRuntime, logger, app.accountingWait, accountingSystemClock())
 		}()
 	} else if err := app.Consumer.Start(ctx); err != nil {
 		return fmt.Errorf("app: start consumer: %w", err)
