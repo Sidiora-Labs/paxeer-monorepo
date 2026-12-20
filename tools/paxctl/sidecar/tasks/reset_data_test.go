@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/sei-protocol/seictl/internal/patch"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/patch"
 	"os"
 	"path/filepath"
 	"strings"

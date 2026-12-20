@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sei-protocol/seictl/internal/patch"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/patch"
 )
 
 func setupConfigFile(t *testing.T, homeDir, content string) string {

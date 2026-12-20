@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/sei-protocol/seictl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
 )
 
 const (

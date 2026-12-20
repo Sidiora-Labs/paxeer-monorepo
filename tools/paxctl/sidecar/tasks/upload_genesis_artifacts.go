@@ -16,8 +16,8 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
-	"github.com/sei-protocol/seictl/sidecar/engine"
-	seis3 "github.com/sei-protocol/seictl/sidecar/s3"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
+	seis3 "github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/s3"
 	"github.com/sei-protocol/seilog"
 )
 

@@ -19,8 +19,8 @@ import (
 	govtypes "github.com/sei-protocol/sei-chain/sei-cosmos/x/gov/types"
 	rpctypes "github.com/sei-protocol/sei-chain/sei-tendermint/rpc/jsonrpc/types"
 
-	"github.com/sei-protocol/seictl/sidecar/engine"
-	"github.com/sei-protocol/seictl/sidecar/rpc"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/rpc"
 )
 
 // fakeTxClient is the in-memory txClient used by tests.

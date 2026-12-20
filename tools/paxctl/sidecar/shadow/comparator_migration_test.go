@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/sei-protocol/seictl/sidecar/rpc"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/rpc"
 )
 
 // In migration mode the shadow's AppHash diverges from canonical by design, so an

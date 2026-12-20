@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sei-protocol/seictl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
 )
 
 func newTestEngine(t *testing.T, handlers map[engine.TaskType]engine.TaskHandler) *engine.Engine {

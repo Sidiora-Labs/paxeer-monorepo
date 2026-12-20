@@ -29,8 +29,8 @@ import (
 
 	signingtypes "github.com/sei-protocol/sei-chain/sei-cosmos/types/tx/signing"
 
-	"github.com/sei-protocol/seictl/sidecar/engine"
-	"github.com/sei-protocol/seictl/sidecar/rpc"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/rpc"
 	"github.com/sei-protocol/seilog"
 )
 

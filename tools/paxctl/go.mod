@@ -1,4 +1,4 @@
-module github.com/sei-protocol/seictl
+module github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl
 
 go 1.26.0
 

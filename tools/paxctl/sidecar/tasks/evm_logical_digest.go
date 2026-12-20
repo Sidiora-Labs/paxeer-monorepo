@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sei-protocol/seictl/sidecar/engine"
-	seis3 "github.com/sei-protocol/seictl/sidecar/s3"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
+	seis3 "github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/s3"
 	"github.com/sei-protocol/seilog"
 )
 

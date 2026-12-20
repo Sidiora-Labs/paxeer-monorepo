@@ -23,14 +23,14 @@ import (
 	"github.com/urfave/cli/v3"
 	"sigs.k8s.io/yaml"
 
-	"github.com/sei-protocol/seictl/internal/cliutil"
-	"github.com/sei-protocol/seictl/internal/patch"
-	"github.com/sei-protocol/seictl/internal/releaseproof"
-	sidecar "github.com/sei-protocol/seictl/sidecar/client"
-	"github.com/sei-protocol/seictl/sidecar/engine"
-	"github.com/sei-protocol/seictl/sidecar/rpc"
-	"github.com/sei-protocol/seictl/sidecar/server"
-	"github.com/sei-protocol/seictl/sidecar/tasks"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/cliutil"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/patch"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/releaseproof"
+	sidecar "github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/client"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/rpc"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/server"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/tasks"
 )
 
 func cliContractRead(t *testing.T, path string) string {
@@ -250,16 +250,16 @@ func TestCLIContractReleaseProvenance(t *testing.T) {
 	}
 	cliContractRequire(t, strings.Join(config.Before.Hooks, "\n"), "go run ./internal/release version --expected {{ .Tag }}")
 	flags := strings.Join(config.Builds[0].LDFlags, " ")
-	cliContractRequire(t, flags, "-X github.com/sei-protocol/seictl/internal/cliutil.Version={{ .Tag }}")
+	cliContractRequire(t, flags, "-X github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/cliutil.Version={{ .Tag }}")
 	if strings.Contains(flags, "main.") {
 		t.Fatal("release still stamps nonexistent main symbols")
 	}
 	makefile := cliContractRead(t, "Makefile")
-	cliContractRequire(t, makefile, "VERSION   := $(shell go run ./internal/release version)", "github.com/sei-protocol/seictl/internal/cliutil.Version=$(VERSION)", "go run ./internal/release verify --binary $(BUILD_DIR)/$(BIN)")
+	cliContractRequire(t, makefile, "VERSION   := $(shell go run ./internal/release version)", "github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/cliutil.Version=$(VERSION)", "go run ./internal/release verify --binary $(BUILD_DIR)/$(BIN)")
 	// The Makefile's defense-in-depth shell guard must match the shared validator.
 	cliContractRequire(t, makefile, strings.TrimSuffix(releaseproof.VersionPattern, "$")+"$$")
 	docker := cliContractRead(t, "Dockerfile")
-	cliContractRequire(t, docker, `VERSION="$(/go/bin/releaseverify version)"`, "github.com/sei-protocol/seictl/internal/cliutil.Version=${VERSION}", `/go/bin/releaseverify verify --binary /go/bin/seictl --expected "$VERSION"`, "COPY . /src")
+	cliContractRequire(t, docker, `VERSION="$(/go/bin/releaseverify version)"`, "github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/cliutil.Version=${VERSION}", `/go/bin/releaseverify verify --binary /go/bin/seictl --expected "$VERSION"`, "COPY . /src")
 	workflow := cliContractRead(t, ".github/workflows/release-provenance.yml")
 	for _, archive := range []string{"seictl_Linux_x86_64.tar.gz", "seictl_Linux_arm64.tar.gz", "seictl_Darwin_x86_64.tar.gz", "seictl_Darwin_arm64.tar.gz"} {
 		cliContractRequire(t, workflow, archive)
@@ -278,7 +278,7 @@ func TestCLIContractInstallInstructions(t *testing.T) {
 	for _, archive := range []string{"seictl_Linux_x86_64.tar.gz", "seictl_Linux_arm64.tar.gz", "seictl_Darwin_x86_64.tar.gz", "seictl_Darwin_arm64.tar.gz"} {
 		cliContractRequire(t, doc, archive)
 	}
-	for _, retired := range []string{"https://github.com/sei-protocol/seictl/releases", "go install github.com/sei-protocol/seictl@latest", "Go 1.25.4"} {
+	for _, retired := range []string{"https://github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/releases", "go install github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl@latest", "Go 1.25.4"} {
 		if strings.Contains(doc, retired) {
 			t.Errorf("obsolete installation: %s", retired)
 		}

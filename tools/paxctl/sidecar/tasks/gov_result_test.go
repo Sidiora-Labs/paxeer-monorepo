@@ -9,7 +9,7 @@ import (
 	sdk "github.com/sei-protocol/sei-chain/sei-cosmos/types"
 	govtypes "github.com/sei-protocol/sei-chain/sei-cosmos/x/gov/types"
 
-	"github.com/sei-protocol/seictl/sidecar/wire"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/wire"
 )
 
 // mustMarshalTxMsgData builds the baseapp-encoded TxMsgData bytes a

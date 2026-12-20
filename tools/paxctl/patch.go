@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
-	"github.com/sei-protocol/seictl/internal/patch"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/patch"
 	"github.com/urfave/cli/v3"
 )
 

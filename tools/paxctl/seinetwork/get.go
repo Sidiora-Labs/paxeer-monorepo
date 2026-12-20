@@ -8,7 +8,7 @@ import (
 	"github.com/urfave/cli/v3"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/sei-protocol/seictl/internal/cliutil"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/cliutil"
 )
 
 func getAction(ctx context.Context, c *cli.Command) error {

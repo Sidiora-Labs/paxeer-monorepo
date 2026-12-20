@@ -27,10 +27,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	sidecar "github.com/sei-protocol/seictl/sidecar/client"
-	"github.com/sei-protocol/seictl/sidecar/engine"
-	"github.com/sei-protocol/seictl/sidecar/server"
-	"github.com/sei-protocol/seictl/sidecar/tasks"
+	sidecar "github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/client"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/server"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/tasks"
 	"github.com/urfave/cli/v3"
 	"k8s.io/client-go/rest"
 )

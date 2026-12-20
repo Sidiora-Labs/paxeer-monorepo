@@ -1,10 +1,10 @@
 # paxctl 0.0.70
 
-Paxeer node operators use this fork of [sei-protocol/seictl](https://github.com/sei-protocol/seictl) to manage node configuration, reports and Kubernetes resources. The Go import path, SEI_* variables, field manager and CRD identifiers retain their original spelling for compatibility.
+Paxeer node operators use this fork of `sei-protocol/seictl` to manage node configuration, reports and Kubernetes resources. The SEI_* variables, field manager and CRD identifiers retain their original spelling for compatibility.
 
 ## Install
 
-Unpack the source module zip, enter its go.mod directory with Go 1.26.0 and run `go build -trimpath -o "$HOME/.local/bin/paxctl" .` with that directory on PATH. Build from the extracted directory so Go applies the pinned fork replacements. The upstream module address does not install this fork.
+Unpack the source module zip, enter its go.mod directory with Go 1.26.0 and run `go build -trimpath -o "$HOME/.local/bin/paxctl" .` with that directory on PATH. Build from the extracted directory so Go applies the pinned fork replacements. The Go module is `github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl`. Versioned `go install` rejects its fork replacements.
 
 The Windows client supports remote administration. The local `serve` executor requires a Unix node host.
 
@@ -78,7 +78,7 @@ make test
 ```
 
 `make build` produces `build/seictl`, reads and validates `version.json`, stamps
-`github.com/sei-protocol/seictl/internal/cliutil.Version`, and verifies network,
+`github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/cliutil.Version`, and verifies network,
 node and workflow provenance annotations using the built executable.
 `make test` runs `go test ./...`. Kubernetes integration tests use a real API
 server and etcd; set `KUBEBUILDER_ASSETS` to their installed binary directory.

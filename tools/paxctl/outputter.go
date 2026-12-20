@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/sei-protocol/seictl/internal/patch"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/patch"
 	"github.com/urfave/cli/v3"
 )
 

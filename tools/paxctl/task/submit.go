@@ -8,8 +8,8 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/sei-protocol/seictl/internal/cliutil"
-	sidecar "github.com/sei-protocol/seictl/sidecar/client"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/cliutil"
+	sidecar "github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/client"
 )
 
 func submitAction(ctx context.Context, c *cli.Command) error {

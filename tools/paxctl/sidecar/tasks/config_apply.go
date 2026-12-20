@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 
 	seiconfig "github.com/sei-protocol/sei-config"
-	"github.com/sei-protocol/seictl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
 	"github.com/sei-protocol/seilog"
 )
 

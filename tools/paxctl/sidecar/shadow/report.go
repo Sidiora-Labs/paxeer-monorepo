@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sei-protocol/seictl/sidecar/rpc"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/rpc"
 )
 
 // BuildDivergenceReport captures a complete investigation artifact at the

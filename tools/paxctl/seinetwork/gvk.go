@@ -3,7 +3,7 @@ package seinetwork
 import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/sei-protocol/seictl/internal/seiapi"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/seiapi"
 )
 
 // kind binds the SeiNetwork custom resource for this tree's verbs.
