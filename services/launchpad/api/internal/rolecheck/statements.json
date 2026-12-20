@@ -1189,33 +1189,6 @@
     "ctes": []
   },
   {
-    "id": "app/stream_wakeup.streamRelay.listen.1",
-    "file": "services/launchpad/api/internal/app/stream_wakeup.go",
-    "function": "streamRelay.listen",
-    "line": 20,
-    "expression": "`SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='api_stream.stream_delivery_outbox'::regclass AND tgname='stream_delivery_wakeup' AND tgenabled IN ('O','A'))`",
-    "sql": "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='api_stream.stream_delivery_outbox'::regclass AND tgname='stream_delivery_wakeup' AND tgenabled IN ('O','A'))",
-    "bindings": {},
-    "roles": [
-      "api_rest_runtime"
-    ],
-    "package": "services/launchpad/api/internal/app",
-    "kinds": [
-      "SELECT"
-    ],
-    "tables": [
-      "pg_catalog.pg_trigger"
-    ],
-    "sequences": [],
-    "functions": [],
-    "columns": [
-      "tgenabled",
-      "tgname",
-      "tgrelid"
-    ],
-    "ctes": []
-  },
-  {
     "id": "broker/handoff.PostgresStream.ConsumeCommitted.1",
     "file": "services/launchpad/api/internal/broker/handoff.go",
     "function": "PostgresStream.ConsumeCommitted",
