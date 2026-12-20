@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"chainflow-data-gateway/internal/requestconfig"
-	"chainflow-data-gateway/option"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/requestconfig"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"
 )
 
 // Client creates a struct with services and top level methods that help with

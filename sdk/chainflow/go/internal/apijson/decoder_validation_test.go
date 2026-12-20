@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	sdk "chainflow-data-gateway"
-	"chainflow-data-gateway/internal/apijson"
-	"chainflow-data-gateway/option"
+	sdk "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/apijson"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"
 )
 
 func TestDecoderValidationCompleteSyntax(t *testing.T) {

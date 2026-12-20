@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	sdk "chainflow-data-gateway"
-	"chainflow-data-gateway/option"
+	sdk "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"
 	consumer "example.com/chainflow-example"
 	"github.com/gorilla/websocket"
 )
@@ -35,28 +35,26 @@ func assertConsumerExampleInstallation(t *testing.T, path string) {
 	t.Helper()
 	doc := readConsumerExampleFile(t, path)
 	for _, required := range []string{
-		"module chainflow-data-gateway", "not a downloadable public module",
-		"CHAINFLOW_SDK=/absolute/path/to/paxeer-monorepo/sdk/chainflow/go",
+		"module github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go",
 		"mkdir chainflow-example\ncd chainflow-example\ngo mod init example.com/chainflow-example",
-		`go mod edit -replace="chainflow-data-gateway=$CHAINFLOW_SDK"`,
-		"go get chainflow-data-gateway@v0.0.0", "go mod tidy\ngo build ./...",
+		"go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go@v0.1.0", "go mod tidy\ngo build ./...",
 	} {
 		if !strings.Contains(doc, required) {
-			t.Errorf("%s lacks local consumer instruction %q", path, required)
+			t.Errorf("%s lacks consumer instruction %q", path, required)
 		}
 	}
-	if strings.Contains(doc, "\ngo get chainflow-data-gateway\n") {
-		t.Fatalf("%s advertises a hostname-free public installation", path)
+	if strings.Contains(doc, "\ngo get github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go\n") {
+		t.Fatalf("%s omits the release version", path)
 	}
 	module := readConsumerExampleFile(t, "go.mod")
-	if !strings.HasPrefix(module, "module chainflow-data-gateway\n") {
+	if !strings.HasPrefix(module, "module github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go\n") {
 		t.Fatal("documented module differs from production go.mod")
 	}
 	manifestPath := "testdata/consumer_example/go.mod"
 	manifest := readConsumerExampleFile(t, manifestPath)
 	for _, directive := range []string{
-		"module example.com/chainflow-example\n", "chainflow-data-gateway v0.0.0\n",
-		"replace chainflow-data-gateway => ../..\n",
+		"module example.com/chainflow-example\n", "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go v0.1.0\n",
+		"replace github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go => ../..\n",
 	} {
 		if !strings.Contains(manifest, directive) {
 			t.Fatalf("consumer manifest lacks %q", directive)
@@ -89,10 +87,10 @@ func assertConsumerExampleInstallation(t *testing.T, path string) {
 		}
 		imports[importPath] = alias
 	}
-	if alias, ok := imports["chainflow-data-gateway"]; !ok || alias != "sdk" {
+	if alias, ok := imports["github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go"]; !ok || alias != "sdk" {
 		t.Fatal("consumer must import the declared module with the documented sdk alias")
 	}
-	if _, ok := imports["chainflow-data-gateway/option"]; path != "README.md" && !ok {
+	if _, ok := imports["github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"]; path != "README.md" && !ok {
 		t.Fatal("consumer must import options from the same module")
 	}
 	calls := map[string]bool{}

@@ -6,7 +6,7 @@ import (
 	"log"
 	"strings"
 
-	sdk "chainflow-data-gateway"
+	sdk "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go"
 )
 
 func main() {

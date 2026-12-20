@@ -3,7 +3,7 @@
 package chainflowdatagateway
 
 import (
-	"chainflow-data-gateway/internal/apierror"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/apierror"
 )
 
 type Error = apierror.Error

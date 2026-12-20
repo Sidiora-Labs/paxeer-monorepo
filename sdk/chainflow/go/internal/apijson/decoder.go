@@ -12,7 +12,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
-	"chainflow-data-gateway/internal/param"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/param"
 )
 
 // decoders is a synchronized map with roughly the following type:

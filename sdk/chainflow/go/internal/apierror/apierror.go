@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 
-	"chainflow-data-gateway/internal/apijson"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/apijson"
 )
 
 // Error represents an error that originates from the API, i.e. when a request is

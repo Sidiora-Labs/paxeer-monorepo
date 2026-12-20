@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"slices"
 
-	"chainflow-data-gateway/internal/requestconfig"
-	"chainflow-data-gateway/option"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/requestconfig"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"
 	"github.com/gorilla/websocket"
 )
 

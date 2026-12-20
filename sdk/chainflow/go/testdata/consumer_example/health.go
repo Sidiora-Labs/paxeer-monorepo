@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	sdk "chainflow-data-gateway"
-	"chainflow-data-gateway/option"
+	sdk "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"
 )
 
 func CheckHealth(ctx context.Context, transport *http.Client, baseURL, restKey string) (string, error) {

@@ -18,11 +18,11 @@ import (
 	"strings"
 	"time"
 
-	"chainflow-data-gateway/internal"
-	"chainflow-data-gateway/internal/apierror"
-	"chainflow-data-gateway/internal/apiform"
-	"chainflow-data-gateway/internal/apiquery"
-	"chainflow-data-gateway/internal/param"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/apierror"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/apiform"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/apiquery"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/param"
 )
 
 func getDefaultHeaders() map[string]string {

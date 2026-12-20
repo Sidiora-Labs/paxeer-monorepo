@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"chainflow-data-gateway/internal/requestconfig"
-	"chainflow-data-gateway/option"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/requestconfig"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"
 )
 
 type attempt struct {

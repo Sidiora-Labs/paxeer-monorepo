@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"chainflow-data-gateway/internal/param"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/param"
 )
 
 var encoders sync.Map // map[encoderEntry]encoderFunc
