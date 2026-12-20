@@ -1,6 +1,6 @@
 # `@paxeer/demo`
 
-Next.js reference app for [`@paxeer/wallet`](../../../sdk/wallet/README.md), the workspace wallet SDK. The demo offers an embedded threshold-custody wallet authenticated with Supabase, or an injected EIP-6963 wallet. `ConnectButton` opens `WalletModal`, which renders `SupportedWalletPanel` from `FundedAccountPanel.tsx` for wallet actions.
+Next.js reference app for [`@sidioralabs/paxeer-wallet`](../../../sdk/wallet/README.md), the workspace wallet SDK. The demo offers an embedded threshold-custody wallet authenticated with Supabase, or an injected EIP-6963 wallet. `ConnectButton` opens `WalletModal`, which renders `SupportedWalletPanel` from `FundedAccountPanel.tsx` for wallet actions.
 
 The demo targets Paxeer mainnet-beta with EVM chain ID `125` (`0x7d`). The LayerX kernel inside `paxd` executes and orders each transaction and builds each block; validators check and commit it. A transaction receipt is final when its block is committed; receiving a transaction hash from the send button alone does not establish commitment.
 
@@ -10,7 +10,7 @@ Use pnpm and Node matching the wallet workspace's `engines` requirement (`>=22.0
 
 ```sh
 pnpm install
-pnpm --filter @paxeer/wallet build
+pnpm --filter @sidioralabs/paxeer-wallet build
 pnpm --filter @paxeer/demo dev      # serves on port 3000
 ```
 
