@@ -3,6 +3,9 @@ package consumer
 import (
 	"context"
 	"errors"
+	"fmt"
+
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/queue"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -11,11 +14,13 @@ import (
 func TestRetryOrderedTimeout(t *testing.T) {
 	lock := &pgconn.PgError{Code: "55P03"}
 	statement := &pgconn.PgError{Code: "57014", Message: "canceling statement due to statement timeout"}
+	guard := func(err error) error { return fmt.Errorf("%w: %w", queue.ErrGuardBusy, err) }
 	for _, tc := range []struct {
 		name     string
 		failures []error
 		want     error
 	}{
+		{"epoch", []error{guard(lock), guard(statement), nil}, nil},
 		{"commit", []error{lock, nil}, nil},
 		{"statement", []error{statement, lock, nil}, nil},
 		{"exhaustion", []error{lock, lock, lock}, lock},
@@ -31,7 +36,7 @@ func TestRetryOrderedTimeout(t *testing.T) {
 			}
 		})
 	}
-	for _, failure := range []error{nil, context.DeadlineExceeded, errors.Join(lock, errors.New("quarantine")), &pgconn.PgError{Code: "57014", Message: "canceling statement due to user request"}, &pgconn.PgError{Code: "40001"}} {
+	for _, failure := range []error{nil, context.DeadlineExceeded, guard(context.DeadlineExceeded), guard(&pgconn.PgError{Code: "57014", Message: "canceling statement due to user request"}), errors.Join(guard(lock), errors.New("other")), fmt.Errorf("%w: %w", queue.ErrEpochRefused, lock), errors.Join(lock, errors.New("quarantine")), &pgconn.PgError{Code: "57014", Message: "canceling statement due to user request"}, &pgconn.PgError{Code: "40001"}} {
 		calls := 0
 		got := retryOrderedTimeout(context.Background(), func() error { calls++; return failure })
 		if calls != 1 || got != failure {

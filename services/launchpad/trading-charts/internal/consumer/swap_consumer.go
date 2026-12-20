@@ -20,6 +20,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/queue"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -352,18 +353,29 @@ func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Me
 	return err
 }
 
-// An outbox notification can lose the lock wait at commit. Keep the pull
-// and retry the rolled-back transaction, including the lease and inbox
-// checks. Only a direct server timeout qualifies, never a joined failure,
-// an ambiguous connection loss or a cancellation from the caller.
+// The epoch guard pairs its marker with the server error. Do not
+// search arbitrary joins: a second failure can make a retry unsafe.
+func orderedTimeout(err error) bool {
+	if pair, ok := err.(interface{ Unwrap() []error }); ok {
+		parts := pair.Unwrap()
+		if len(parts) != 2 || parts[0] != queue.ErrGuardBusy {
+			return false
+		}
+		err = parts[1]
+	}
+	pg, ok := err.(*pgconn.PgError)
+	return ok && (pg.Code == "55P03" || pg.Code == "57014" && pg.Message == "canceling statement due to statement timeout")
+}
+
+// Keep the pull and retry the rolled-back transaction including the
+// epoch, lease and inbox checks.
 func retryOrderedTimeout(ctx context.Context, consume func() error) error {
 	for attempt := 0; ; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		err := consume()
-		pg, ok := err.(*pgconn.PgError)
-		if !ok || attempt == 2 || !(pg.Code == "55P03" || pg.Code == "57014" && pg.Message == "canceling statement due to statement timeout") {
+		if attempt == 2 || !orderedTimeout(err) {
 			return err
 		}
 		timer := time.NewTimer(time.Duration(attempt+1) * 25 * time.Millisecond)
