@@ -64,5 +64,8 @@
   "homepage": "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/chainflow/typescript",
   "bugs": {
     "url": "https://github.com/Sidiora-Labs/paxeer-monorepo/issues/new?title=%5Bsdk%2Fchainflow%2Ftypescript%5D%20"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
