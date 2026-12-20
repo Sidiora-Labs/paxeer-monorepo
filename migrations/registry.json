@@ -126,6 +126,7 @@
     140002,
     150013,
     150014,
+    150015,
     190007,
     210007,
     330003,
@@ -163,7 +164,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/indexer/internal/store/canonical.go",
@@ -206,7 +207,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/delivery/schema.sql",
@@ -245,7 +246,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/delivery/schema.sql",
@@ -284,7 +285,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/delivery/schema.sql",
@@ -323,7 +324,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/delivery/schema.sql",
@@ -362,7 +363,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/delivery/schema.sql",
@@ -409,7 +410,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/delivery/schema.sql",
@@ -448,7 +449,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/delivery/schema.sql",
@@ -478,7 +479,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/delivery/schema.sql",
@@ -517,7 +518,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 340001,
@@ -546,7 +547,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/auth/ledger.go",
@@ -589,7 +590,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/auth/ledger.go",
@@ -624,7 +625,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/auth/ledger.go",
@@ -648,7 +649,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "deploy/launchpad/production/recovery/epoch.sql",
@@ -685,7 +686,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/delivery/schema.sql",
@@ -734,7 +735,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/trading-charts/internal/store/transactional.go",
@@ -771,7 +772,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/stats-workers/internal/projectionstats/postgres.go",
@@ -808,7 +809,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/pnl-tracker/internal/production/l16/ledger.go",
@@ -832,7 +833,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 340000,
@@ -863,7 +864,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/auth/ledger.go",
@@ -901,7 +902,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 390000,
@@ -941,7 +942,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/metadata/internal/metadata/production.go",
@@ -983,7 +984,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/livestream/internal/streams/lifecycle.go",
@@ -1020,7 +1021,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/stats-workers/internal/analytics/reactions.go",
@@ -1057,7 +1058,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/pnl-tracker/internal/production/l18/schema.sql",
@@ -1094,7 +1095,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/stats-workers/internal/search/schema.sql",
@@ -1134,7 +1135,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 370000,
@@ -1165,7 +1166,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 150001,
@@ -1196,7 +1197,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/stats-workers/internal/analytics/snapshot.go",
@@ -1234,7 +1235,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 470000,
@@ -1265,7 +1266,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/security/control/store.go",
@@ -1291,7 +1292,7 @@
       "rollback_strategy": "Expand-only rollback by old reader/mutation fence; do not drop new durable histories/receipts/audit; compensating migration requires independent approval.",
       "backfill_strategy": "No automatic rewrite of legacy rows; exact deterministic rebuild/cutover where domain requires it.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/gateway/internal/auth/identity_models.go",
@@ -1318,7 +1319,7 @@
       "rollback_strategy": "Retain additive durable source facts and interfaces; rollback readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred legacy facts or automatic synthetic backfill. Populate only corroborated canonical source facts or verified runtime capture.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "migrations/190001.sql",
@@ -1346,7 +1347,7 @@
       "rollback_strategy": "Retain additive durable source facts and interfaces; rollback readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred legacy facts or automatic synthetic backfill. Populate only corroborated canonical source facts or verified runtime capture.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/pnl-tracker/internal/production/l16/baseline.go",
@@ -1372,7 +1373,7 @@
       "rollback_strategy": "Retain additive durable source facts and interfaces; rollback readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred legacy facts or automatic synthetic backfill. Populate only corroborated canonical source facts or verified runtime capture.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "migrations/440001.sql",
@@ -1399,7 +1400,7 @@
       "rollback_strategy": "Retain immutable delivery and snapshot histories; rollback readers and fence append authority. Compensating DDL requires independent approval.",
       "backfill_strategy": "Capture real committed source trade projection only; no fabricated snapshots or source publications.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "migrations/150002.sql",
@@ -1427,7 +1428,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/indexer/internal/store/quarantine.go",
@@ -1454,7 +1455,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/delivery/webhook.sql",
@@ -1482,7 +1483,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/api/internal/cache/adapter.go",
@@ -1509,7 +1510,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/trading-charts/internal/store/series.go",
@@ -1539,7 +1540,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/trading-charts/internal/store/rebuild.go",
@@ -1565,7 +1566,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/stats-workers/internal/projectionstats/service.go",
@@ -1592,7 +1593,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/pnl-tracker/internal/production/l16/queries.go",
@@ -1620,7 +1621,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/ranking-algo/internal/store/publication.go",
@@ -1646,7 +1647,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/stats-workers/internal/search/schema.sql",
@@ -1672,7 +1673,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/stats-workers/internal/search/schema.sql",
@@ -1696,7 +1697,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/discovery/schema.sql",
@@ -1720,7 +1721,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/notifications/schema.sql",
@@ -1746,7 +1747,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No backfill of erased account identity is inferred. Persist hashed deletion fences only through the authenticated account-deletion path.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/notifications/schema.sql",
@@ -1777,7 +1778,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/gateway/internal/auth/identity_lifecycle.go",
@@ -1804,7 +1805,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "migrations/330000.sql",
@@ -1835,7 +1836,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/social/internal/fanout/notification.go",
@@ -1866,7 +1867,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 380001,
@@ -1886,7 +1887,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 390001,
@@ -1907,7 +1908,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/metadata/internal/metadata/connected.go",
@@ -1953,7 +1954,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/livestream/internal/streams/usage.go",
@@ -1985,7 +1986,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/security/control/providers.go",
@@ -2011,7 +2012,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/pnl-tracker/internal/production/l17/storage.go",
@@ -2061,7 +2062,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 340004,
@@ -2082,7 +2083,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 340005,
@@ -2102,7 +2103,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 340006,
@@ -2122,7 +2123,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 340007,
@@ -2142,7 +2143,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 410000,
@@ -2160,7 +2161,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/gateway/internal/storage/connected.go",
@@ -2188,7 +2189,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/security/policy/operator.go",
@@ -2214,7 +2215,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/stats-workers/internal/holdings/postgres.go",
@@ -2242,7 +2243,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/delivery/stream.go",
@@ -2268,7 +2269,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/delivery/schema.sql",
@@ -2294,7 +2295,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/delivery/schema.sql",
@@ -2322,7 +2323,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "Wallet enrollment resumes verified inventory snapshots in bounded pages; no inferred source facts or automatic legacy backfill.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/pnl-tracker/internal/production/l16/live_transfers.go",
@@ -2351,7 +2352,7 @@
       "rollback_strategy": "Retain immutable delivery history; fence the stats producer and roll back readers. Compensating DDL requires independent approval.",
       "backfill_strategy": "No backfill: core/stats-workers appends market.stats/market.price frames only from committed canonical fills and creations.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "migrations/150004.sql",
@@ -2379,7 +2380,7 @@
       "rollback_strategy": "Additive function only; roll back callers (ranking publication) first. Dropping the function requires independent approval.",
       "backfill_strategy": "None: the function only commits frames for ranking heads published after it exists.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "migrations/190003.sql",
@@ -2405,7 +2406,7 @@
       "rollback_strategy": "Views only; drop requires independent approval after api_stream.append_ranking stops reading them.",
       "backfill_strategy": "None: views over existing ranking tables.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "migrations/190003.sql",
@@ -2431,7 +2432,7 @@
       "rollback_strategy": "View only; drop requires independent approval after api_stream.append_market_stats stops reading it.",
       "backfill_strategy": "None: view over the existing stats.trade_facts table.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "migrations/150005.sql",
@@ -2457,7 +2458,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "None: new empty tables; only the platform runtime writes authenticated v2 callouts, bounties and reports.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/social/migrations/00002_dev_v2_social.sql",
@@ -2483,7 +2484,7 @@
       "rollback_strategy": "View only; drop requires independent approval after media/livestream stops reading it.",
       "backfill_strategy": "None: view over the existing chat.safety_bans table.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "migrations/380002.sql",
@@ -2509,7 +2510,7 @@
       "rollback_strategy": "View only; drop requires independent approval after media/livestream stops reading it.",
       "backfill_strategy": "None: view over the existing stats.pool_stats projection.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "migrations/150006.sql",
@@ -2535,7 +2536,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/pnl-tracker/internal/production/l16/queries.go",
@@ -2561,7 +2562,7 @@
       "rollback_strategy": "Retain all eight category histories; roll back readers only. A compensating constraint requires independent approval.",
       "backfill_strategy": "None: existing rows remain valid; gainers and losers are admitted from ranker.Categories.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/ranking-algo/internal/ranker/snapshot.go",
@@ -2587,7 +2588,7 @@
       "rollback_strategy": "Retain the numeric holder index when rolling back readers; dropping it requires independent approval.",
       "backfill_strategy": "Build the numeric balance index concurrently over existing holder rows.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/stats-workers/migrations/00002_holder_balance_index.sql",
@@ -2631,7 +2632,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/gateway/internal/storage/connected.go",
@@ -2661,7 +2662,7 @@
       "rollback_strategy": "Retain the additive source read interface when rolling back readers.",
       "backfill_strategy": "None: view over existing source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/stats-workers/internal/consumer/canonical_multihop.go",
@@ -2687,7 +2688,7 @@
       "rollback_strategy": "Retain the additive source read interface when rolling back readers.",
       "backfill_strategy": "None: view over existing source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/stats-workers/internal/search/projection.go",
@@ -2713,7 +2714,7 @@
       "rollback_strategy": "Retain the additive source read interface when rolling back readers.",
       "backfill_strategy": "None: view over existing source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/stats-workers/internal/store/platform.go",
@@ -2744,7 +2745,7 @@
       "rollback_strategy": "Retain additive analytics projection tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill; populate analytics tables from canonical projections and risk inputs.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/stats-workers/internal/analytics/projector.go",
@@ -2786,7 +2787,7 @@
       "rollback_strategy": "Retain additive schema objects and roll back readers; compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts; read interfaces project existing records and service producers populate new tables.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/indexer/internal/migrate/chainlaunch.sql",
@@ -2828,7 +2829,7 @@
       "rollback_strategy": "Retain additive schema objects and roll back readers; compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts; read interfaces project existing records and service producers populate new tables.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/social/internal/interactions/contract.go",
@@ -2858,7 +2859,7 @@
       "rollback_strategy": "Retain additive schema objects and roll back readers; compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts; read interfaces project existing records and service producers populate new tables.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/pnl-tracker/internal/store/portfolio.go",
@@ -2884,7 +2885,7 @@
       "rollback_strategy": "Retain additive schema objects and roll back readers; compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts; read interfaces project existing records and service producers populate new tables.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/discovery/schema.sql",
@@ -2910,7 +2911,7 @@
       "rollback_strategy": "Retain additive schema objects and roll back readers; compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts; read interfaces project existing records and service producers populate new tables.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/notifications/schema.sql",
@@ -2936,7 +2937,7 @@
       "rollback_strategy": "Retain additive schema objects and roll back readers; compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts; read interfaces project existing records and service producers populate new tables.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/indexer/internal/httpapi/deadletter.go",
@@ -2962,7 +2963,7 @@
       "rollback_strategy": "Additive function replacement; roll back callers (ranking publication) first. Dropping the function requires independent approval.",
       "backfill_strategy": "None: the function only commits frames for ranking heads published after it exists.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "migrations/190006.sql",
@@ -2988,7 +2989,7 @@
       "rollback_strategy": "Retain the concurrent index when rolling back readers.",
       "backfill_strategy": "Build the ordered index concurrently over existing committed heads.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "online_index": {
         "schema": "indexer",
         "table": "indexer_committed_heads",
@@ -3026,7 +3027,7 @@
       "rollback_strategy": "Retain the concurrent index when rolling back readers.",
       "backfill_strategy": "Build the ordered index concurrently over existing committed heads.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "online_index": {
         "schema": "indexer",
         "table": "indexer_committed_heads",
@@ -3063,7 +3064,7 @@
       "rollback_strategy": "Retain the compatible view and indexes when rolling back readers.",
       "backfill_strategy": "Project existing committed heads without rewriting source rows.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "sdk/launchpad/shared/auth/contract.go",
@@ -3097,7 +3098,7 @@
       "rollback_strategy": "Retain additive operator enrolments when rolling back readers.",
       "backfill_strategy": "Enrol operators with newly generated factors; no automatic backfill.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/security/control/enrolment/enrolment.go",
@@ -3124,7 +3125,7 @@
       "rollback_strategy": "Retain the additive source read interface when rolling back readers.",
       "backfill_strategy": "None: view over canonical pools and existing visibility decisions.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 60007,
@@ -3144,7 +3145,7 @@
       "rollback_strategy": "Retain the concurrent index when rolling back readers.",
       "backfill_strategy": "Build the emitter and topic index concurrently over existing raw logs.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "online_index": {
         "schema": "indexer",
         "table": "indexer_raw_logs",
@@ -3194,7 +3195,7 @@
       "rollback_strategy": "Retain the concurrent index when rolling back readers.",
       "backfill_strategy": "Build the emitter and topic index concurrently over existing raw logs.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "online_index": {
         "schema": "indexer",
         "table": "indexer_raw_logs",
@@ -3244,7 +3245,7 @@
       "rollback_strategy": "Retain the additive retention lease, trigger and indexes when rolling back readers.",
       "backfill_strategy": "Build publication metric indexes over retained rows; retention removes only eligible published frames.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 60009,
@@ -3264,7 +3265,7 @@
       "rollback_strategy": "Retain the concurrent index when rolling back readers.",
       "backfill_strategy": "Install the GiST operator classes and build the commit height index concurrently over existing source commits.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "online_index": {
         "method": "gist",
         "schema": "indexer",
@@ -3299,7 +3300,7 @@
       "rollback_strategy": "Retain stream history and roll back the stats producer before replacing the append function.",
       "backfill_strategy": "No backfill: new observations use clock windows while existing frames retain their windows.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 150012,
@@ -3319,7 +3320,7 @@
       "rollback_strategy": "Retain portfolio history and roll back callers before replacing the append function.",
       "backfill_strategy": "No backfill: stored frames and snapshots retain their revisions.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 210005,
@@ -3339,7 +3340,7 @@
       "rollback_strategy": "Retain the concurrent index when rolling back readers.",
       "backfill_strategy": "Build the snapshot expiry index concurrently over existing snapshots for the bounded expiry delete.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "online_index": {
         "schema": "narrative_discovery",
         "table": "snapshots",
@@ -3367,7 +3368,7 @@
       "rollback_strategy": "Retain the concurrent index when rolling back readers.",
       "backfill_strategy": "Build the inbox creation-time index concurrently over existing notifications for the bounded retention delete.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "online_index": {
         "schema": "discovery_notifications",
         "table": "inbox",
@@ -3395,7 +3396,7 @@
       "rollback_strategy": "Replaces function bodies only; rollback re-creates the 440000/440001 function text through a new approved migration. No table, row or right changes.",
       "backfill_strategy": "No backfill: no table or row is written.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "deploy/launchpad/production/recovery/epoch.sql",
@@ -3422,7 +3423,7 @@
       "rollback_strategy": "Retain the concurrent index when rolling back readers.",
       "backfill_strategy": "Build the to_address index concurrently over existing token transfers.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "online_index": {
         "schema": "indexer",
         "table": "indexer_token_transfers",
@@ -3454,7 +3455,7 @@
       "rollback_strategy": "Retain the concurrent index when rolling back readers.",
       "backfill_strategy": "Build the from_address index concurrently over existing token transfers.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "online_index": {
         "schema": "indexer",
         "table": "indexer_token_transfers",
@@ -3486,7 +3487,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 180003,
@@ -3506,7 +3507,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "online_index": {
         "schema": "pnl",
         "table": "l18_awards",
@@ -3546,7 +3547,7 @@
       "rollback_strategy": "Retain the additive source read interface when rolling back readers.",
       "backfill_strategy": "None: view over existing source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "source_inputs": [
         {
           "path": "services/launchpad/gateway/internal/storage/account_delivery.go",
@@ -3572,7 +3573,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "Portfolio service projects bounded pages with a durable per-program cursor.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 60012,
@@ -3592,7 +3593,7 @@
       "rollback_strategy": "Retain the summary and triggers for older readers.",
       "backfill_strategy": "Coalesce complete heights per stream under the trigger installation lock before enabling readers.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 60013,
@@ -3612,7 +3613,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "Expand the complete height summary under the writer lock.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 60014,
@@ -3632,7 +3633,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 60015,
@@ -3652,7 +3653,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 60016,
@@ -3672,7 +3673,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 60017,
@@ -3692,7 +3693,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "online_index": {
         "schema": "indexer",
         "table": "indexer_archive_segments",
@@ -3722,7 +3723,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
       "online_index": {
         "schema": "indexer",
         "table": "delivery_archive_manifests",
@@ -3752,7 +3753,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 100003,
@@ -3772,7 +3773,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 130002,
@@ -3792,7 +3793,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 140002,
@@ -3812,7 +3813,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 150013,
@@ -3832,7 +3833,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 150014,
@@ -3852,7 +3853,27 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
+    },
+    {
+      "migration_id": 150015,
+      "service": "core/api",
+      "schema": "api_stream",
+      "owner_lane": "L15",
+      "path": "migrations/150015.sql",
+      "sha256": "d8d945737edcaca8f4225771d7544fe52e87e414c5446bf18c51cc157d4b0a28",
+      "predecessor_ids": [
+        150014
+      ],
+      "legacy_predecessors": [],
+      "interface_digest": "17f608583fdc6c1a0b00a20ce565f6b18598eedbd189600e6531afd879ea3a32",
+      "reader_min_version": 1,
+      "estimated_lock_ms": 2000,
+      "transaction_mode": "transactional",
+      "rollback_strategy": "Restore the function and statement trigger from 150014 before reverting writers. Readers retain periodic polling.",
+      "backfill_strategy": "No data changes. Apply after deploying the relay and all writers.",
+      "destructive": false,
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 190007,
@@ -3872,7 +3893,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 210007,
@@ -3892,7 +3913,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 330003,
@@ -3912,7 +3933,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 340010,
@@ -3932,7 +3953,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "Reconcile missing receipts with both audit tables locked.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 390004,
@@ -3952,7 +3973,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 410002,
@@ -3972,7 +3993,7 @@
       "rollback_strategy": "Keep additive objects and restore the previous readers. Leave optional maintenance disabled.",
       "backfill_strategy": "No data rewrite. Build declared indexes on existing rows where applicable.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 160005,
@@ -3993,7 +4014,7 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "No inferred source facts or automatic legacy backfill. Populate only authenticated current source records.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     },
     {
       "migration_id": 180005,
@@ -4013,10 +4034,10 @@
       "rollback_strategy": "Retain additive durable evidence and tables; roll back readers only. Any compensating DDL requires independent approval.",
       "backfill_strategy": "Portfolio service projects bounded pages with a durable per-program cursor.",
       "destructive": false,
-      "approval_manifest_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea"
+      "approval_manifest_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3"
     }
   ],
-  "approval_digest": "dc6ba26fe3307d2600b27a95e5d443b495f22431232223b6062e25a3dc5d34ea",
+  "approval_digest": "0afeb8d7ddf18e425aca4e8ecb044ad2fb60c6fbc20ee2a7cd4a72b96860d8d3",
   "server_major_version": 18,
   "state": "approved",
   "qualification_required": [],
