@@ -1,5 +1,14 @@
 # SDK surfaces
 
+```sh
+npm install @sidioralabs/paxeer-wallet
+npm install @sidioralabs/layerx-sdk
+npm install @sidioralabs/pax-cosmos
+pip install sidioralabs-layerx-sdk
+```
+
+Build `sidioralabs-layerx-program-sdk` from source, in the monorepo at `programs/sdk/rust`. The crate is being packaged for crates.io.
+
 Paxeer uses EVM chain id **125** (`0x7d`). The LayerX kernel inside `paxd` executes and orders each transaction and builds each block; validators check and commit it. A transaction is final when its block is committed. Sub-chains are tenant domains in the database, launched without separate infrastructure.
 
 Public node JSON-RPC uses the root URL; select a node from the [public RPC reference](../site/paxeer-docs/src/app/public-rpc/page.tsx). The hpx library mirror distributes build libraries. Hosted gateway APIs have their own configured URL; their `px_` contract is [openrpc.json](../../services/platform/hosted/gateway/openrpc.json).
@@ -8,13 +17,13 @@ This reference covers the wallet package, the agent TypeScript and Python SDKs, 
 
 ## Wallet (`sdk/wallet`)
 
-Package [`@paxeer/wallet`](../../sdk/wallet/package.json) has three public entry points:
+Package [`@sidioralabs/paxeer-wallet`](../../sdk/wallet/package.json) has three public entry points:
 
 | Import | Source | Surface |
 |---|---|---|
-| `@paxeer/wallet` | [`src/index.ts`](../../sdk/wallet/src/index.ts) | `PaxeerWallet`, EVM review types, and re-exports of the modules below |
-| `@paxeer/wallet/provider` | [`src/provider.ts`](../../sdk/wallet/src/provider.ts) | `PaxeerProvider`, `PaxeerProviderConfig`, `TokenSupplier`, `ConfirmRequest`, `BindingRefusedError`, `PAXEER_CHAIN_ID`, `LEDGER_PRECOMPILE_LOG_FLOOR`, `ledgerLogFloor` |
-| `@paxeer/wallet/react` | [`src/react.ts`](../../sdk/wallet/src/react.ts) | Optional React hooks and their result/options interfaces; React 18 or later is a peer dependency |
+| `@sidioralabs/paxeer-wallet` | [`src/index.ts`](../../sdk/wallet/src/index.ts) | `PaxeerWallet`, EVM review types, and re-exports of the modules below |
+| `@sidioralabs/paxeer-wallet/provider` | [`src/provider.ts`](../../sdk/wallet/src/provider.ts) | `PaxeerProvider`, `PaxeerProviderConfig`, `TokenSupplier`, `ConfirmRequest`, `BindingRefusedError`, `PAXEER_CHAIN_ID`, `LEDGER_PRECOMPILE_LOG_FLOOR`, `ledgerLogFloor` |
+| `@sidioralabs/paxeer-wallet/react` | [`src/react.ts`](../../sdk/wallet/src/react.ts) | Optional React hooks and their result/options interfaces; React 18 or later is a peer dependency |
 
 ### Wallet authentication and signing
 
@@ -71,9 +80,9 @@ The React entry point exports `useSession`, `useWallet`, `usePaxeerWallet`, and 
 
 ## TypeScript (`services/agent/sdk/typescript`)
 
-Package [`@sidiora/layerx-sdk`](../../services/agent/sdk/typescript/package.json), entry point [`src/index.ts`](../../services/agent/sdk/typescript/src/index.ts). The table follows that entry point's declarations and re-exports. The `aiMarket` namespace re-exports `ai_market.ts`. Agent transport, receipt verification, native program calls, intent/history, account derivation, and precompile helpers are distinct surfaces within this package; exporting an operation does not demonstrate live backend wiring.
+Package [`@sidioralabs/layerx-sdk`](../../services/agent/sdk/typescript/package.json), entry point [`src/index.ts`](../../services/agent/sdk/typescript/src/index.ts). The table follows that entry point's declarations and re-exports. The `aiMarket` namespace re-exports `ai_market.ts`. Agent transport, receipt verification, native program calls, intent/history, account derivation, and precompile helpers are distinct surfaces within this package; exporting an operation does not demonstrate live backend wiring.
 
-The generated Cosmos bindings in [`sdk/js`](../../sdk/js/package.json) are the separate `@pax-js/cosmos` package, with `types/*`, `rest`, and `encoding` entry points.
+The generated Cosmos bindings in [`sdk/js`](../../sdk/js/package.json) are the separate `@sidioralabs/pax-cosmos` package, with `types/*`, `rest`, and `encoding` entry points.
 
 | Export | Kind | Defined in |
 |---|---|---|
@@ -816,7 +825,7 @@ The generated Cosmos bindings in [`sdk/js`](../../sdk/js/package.json) are the s
 
 ## Python (`services/agent/sdk/python`)
 
-Package `layerx_sdk`, entry point [`__init__.py`](../../services/agent/sdk/python/layerx_sdk/__init__.py). This list follows the package's explicit `__all__`, including the tenant-chain helpers. As with TypeScript, the exported transport and verifier interfaces do not establish deployment availability or transport agreement.
+Distribution `sidioralabs-layerx-sdk`, import `layerx_sdk`, entry point [`__init__.py`](../../services/agent/sdk/python/layerx_sdk/__init__.py). This list follows the package's explicit `__all__`, including the tenant-chain helpers. As with TypeScript, the exported transport and verifier interfaces do not establish deployment availability or transport agreement.
 
 - `AGENT_OPERATIONS`
 - `APPROVAL_CONTRACT_INTRODUCED`

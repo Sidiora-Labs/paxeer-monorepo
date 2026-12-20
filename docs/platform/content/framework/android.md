@@ -1,5 +1,12 @@
 # Android quickstart
 
+Build `com.sidiora.layerx:layerx-android` from source, in the monorepo at `sdk/integrations/android`. This Maven coordinate is not in a registry. Install locally from the repository root before using the dependency below.
+
+```sh
+mvn -f sdk/platform/jvm/pom.xml install
+mvn -f sdk/integrations/android/pom.xml install
+```
+
 Use the human payment API from an Android app with brokered session tokens.
 
 ## The credential model

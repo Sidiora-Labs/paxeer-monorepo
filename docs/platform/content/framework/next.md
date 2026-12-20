@@ -5,7 +5,7 @@ Mount paid App Router handlers and scan browser-facing build artifacts for secre
 ## Before you start
 
 ```sh
-npm install @sidiora/layerx-next next react react-dom
+npm install @sidioralabs/layerx-next next react react-dom
 ```
 
 The declared seller configuration includes `LAYERX_RECEIPT_KEYS_JSON`, a JSON array of one to thirty-two pinned receipt keys. Each entry has nonzero 32-byte hex `keyId` and `publicKey` fields and decimal-string `firstHeight` and `lastHeight` bounds (inclusive). Read the configuration from the environment on the first request rather than at module scope. `next build` collects your route modules, so a key read at module scope becomes a build input; reading it on the first request keeps `next build` runnable with no key present.
@@ -20,7 +20,7 @@ Missing `LAYERX_PAYMENT_PURPOSE_HASH` for a non-exact scheme refuses constructio
 ## The integration
 
 ```js sample=paid-route-next
-import { SingleProcessWebhookDeliveryStore, mountLayerXOnRequest } from "@sidiora/layerx-next";
+import { SingleProcessWebhookDeliveryStore, mountLayerXOnRequest } from "@sidioralabs/layerx-next";
 export const layerx = mountLayerXOnRequest(() => ({
   environment: process.env,
   resources: { release: async () => ({ contentType: "application/json", body: reportBody }) },
@@ -84,7 +84,7 @@ The sample uses a file-backed fulfilment repository. Its persistence follows the
 ```js sample=paid-route-next file=lib/fulfillments.js region=storage
 import { mkdir, open, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { MiddlewareError } from "@sidiora/layerx-next";
+import { MiddlewareError } from "@sidioralabs/layerx-next";
 
 export class FileFulfillmentRepository {
   constructor(directory) {

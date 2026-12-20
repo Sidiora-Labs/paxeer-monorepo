@@ -5,7 +5,7 @@ Mount a payment gate and a verified webhook endpoint on an Express application.
 ## Before you start
 
 ```sh
-npm install @sidiora/layerx-express express
+npm install @sidioralabs/layerx-express express
 ```
 
 The integration reads its declared configuration from the environment. The declared keys are `LAYERX_PRINCIPAL`, `LAYERX_PROTECTED_PATH`, the `LAYERX_RESOURCE_*` description fields, `LAYERX_PROTOCOL_VERSION` (the selected receipt compatibility version), `LAYERX_X402_SCHEME`, `LAYERX_X402_NETWORK`, `LAYERX_PRICE`, `LAYERX_ASSET`, `LAYERX_PAY_TO`, `LAYERX_PAYMENT_TIMEOUT_SECONDS`, `LAYERX_RECEIPT_KEYS_JSON`, and the four `LAYERX_WEBHOOK_*` values. Optional buyer settings use `LAYERX_HUMAN_URL`, `LAYERX_SOURCE` and `LAYERX_TOKEN`. `LAYERX_TOKEN` is the only declared secret.
@@ -13,7 +13,7 @@ The integration reads its declared configuration from the environment. The decla
 ## The integration
 
 ```js sample=paid-endpoint-express
-import { SingleProcessWebhookDeliveryStore, mountLayerX } from "@sidiora/layerx-express";
+import { SingleProcessWebhookDeliveryStore, mountLayerX } from "@sidioralabs/layerx-express";
 const layerx = mountLayerX(app, {
   environment: process.env,
   resources: { release: async () => ({ contentType: "application/json", body: reportBody }) },
@@ -48,7 +48,7 @@ The sample stores receipt bytes and response content in files:
 ```js sample=paid-endpoint-express file=fulfillments.mjs region=storage
 import { mkdir, open, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { MiddlewareError } from "@sidiora/layerx-express";
+import { MiddlewareError } from "@sidioralabs/layerx-express";
 
 export class FileFulfillmentRepository {
   constructor(directory) {

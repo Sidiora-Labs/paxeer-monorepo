@@ -1,5 +1,11 @@
 # Java and Kotlin quickstart
 
+Build `com.sidiora.layerx:layerx-sdk` from source, in the monorepo at `sdk/platform/jvm`. This Maven coordinate is not in a registry. Install locally from the repository root before using the dependency below.
+
+```sh
+mvn -f sdk/platform/jvm/pom.xml install
+```
+
 Use the human-payment client from a JVM service. The integration region has six lines; the complete sample supplies configuration and journey polling.
 
 ## Before you start

@@ -2,6 +2,61 @@
 
 `sdk/` contains the Cosmos SDK fork embedded by `paxd` and the network's client SDKs. The Go fork supplies application execution, stores, modules, encoding and client context; the client packages provide transactions, receipt verification and service integrations. Paxeer mainnet-beta uses EVM chain ID `125` (`0x7d`). The LayerX kernel inside `paxd` executes and orders each transaction and builds each block; validators check and commit it. A receipt is final once its covering block is committed.
 
+## Install client kits
+
+Choose a package for your application. Each command runs in the consuming project.
+
+| Client source | Install |
+| --- | --- |
+| `sdk/chainflow/go` | `go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go@v0.1.0` |
+| `sdk/platform/go` | `go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go@v0.1.0` |
+| `sdk/chainflow/python` | `pip install sidioralabs-chainflow-data-gateway` |
+| `sdk/integrations/fastapi` | `pip install sidioralabs-layerx-fastapi` |
+| `services/agent/sdk/python` | `pip install sidioralabs-layerx-sdk` |
+| `sdk/chainflow/rust` | `cargo add sidioralabs-chainflow-data-gateway` |
+| `sdk/chainflow/typescript` | `npm install @sidioralabs/chainflow-data-gateway` |
+| `sdk/launchpad/packages/sidiora-launchpad-v3` | `npm install @sidioralabs/incipio` |
+| `sdk/integrations/agents` | `npm install @sidioralabs/layerx-agent-integrations` |
+| `services/platform/middleware/agent` | `npm install @sidioralabs/layerx-agent-middleware` |
+| `services/platform/middleware/buyer` | `npm install @sidioralabs/layerx-buyer-middleware` |
+| `sdk/integrations/express` | `npm install @sidioralabs/layerx-express` |
+| `services/platform/middleware/merchant` | `npm install @sidioralabs/layerx-merchant-middleware` |
+| `sdk/integrations/next` | `npm install @sidioralabs/layerx-next` |
+| `programs/sdk/assemblyscript` | `npm install @sidioralabs/layerx-program-sdk` |
+| `services/agent/sdk/typescript` | `npm install @sidioralabs/layerx-sdk` |
+| `services/platform/middleware/seller` | `npm install @sidioralabs/layerx-seller-middleware` |
+| `contracts` | `npm install @sidioralabs/pax-chain` |
+| `sdk/js` | `npm install @sidioralabs/pax-cosmos` |
+| `sdk/names` | `npm install @sidioralabs/paxeer-names` |
+| `tools/names` | `npm install @sidioralabs/paxeer-names-cli` |
+| `sdk/wallet` | `npm install @sidioralabs/paxeer-wallet` |
+| `sdk/wallet-core` | `npm install @sidioralabs/paxeer-wallet-core` |
+| `sdk/wallet-vault` | `npm install @sidioralabs/paxeer-wallet-vault` |
+
+Build the following Rust kits from source, in the monorepo. Use the local Cargo manifests until the registry releases are available.
+
+| Public name | Source | Release dependency |
+| --- | --- | --- |
+| `sidioralabs-layerx-agent-api` | `services/agent/crates/layerx-agent-api` | Programs runtime and registry |
+| `sidioralabs-layerx-agentd` | `services/agent/crates/layerx-agentd` | Programs runtime and registry |
+| `sidioralabs-layerx-client` | `services/agent/crates/layerx-client` | Programs runtime and registry |
+| `sidioralabs-layerx-crypto` | `services/agent/crates/layerx-crypto` | Being packaged |
+| `sidioralabs-layerx-mcp` | `services/agent/crates/layerx-mcp` | Programs runtime and registry |
+| `sidioralabs-layerx-mirror` | `services/interop/crates/layerx-mirror` | Programs runtime and registry |
+| `sidioralabs-layerx-program-lint` | `programs/sdk/rust/lint` | Programs runtime and registry |
+| `sidioralabs-layerx-program-sdk` | `programs/sdk/rust` | Being packaged |
+| `sidioralabs-layerx-proof` | `services/agent/crates/layerx-proof` | Programs runtime and registry |
+| `sidioralabs-layerx-sdk` | `services/agent/crates/layerx-sdk` | Programs runtime and registry |
+| `sidioralabs-layerx-types` | `services/agent/crates/layerx-types` | Being packaged |
+| `sidioralabs-layerx-wire` | `services/agent/crates/layerx-wire` | Being packaged |
+| `sidioralabs-layerxctl` | `cmd/layerxctl` | Programs runtime and registry |
+
+For JVM, Swift and .NET source builds, see the [platform clients](platform/README.md) and [framework integrations](integrations/README.md).
+
+Build `paxctl` from source, in the monorepo at `tools/paxctl`. Fork replacements prevent installation by version. You can also use a release executable.
+
+Build the load tool from source, in the monorepo at `tools/loadtest`. Its module path stays unchanged because the node imports it.
+
 ## Layout
 
 | Path | What it holds |
@@ -16,7 +71,7 @@
 | [ics23/](ics23/) | ICS-23 commitment proof library with its own Go module |
 | [integrations/](integrations/) | Agent, Android, Express, FastAPI, iOS, Next.js and Spring integrations |
 | [internal/](internal/) | Internal conversion helpers |
-| [js/](js/) | `@pax-js/cosmos` package manifest and tests for generated types, REST clients and encoding exports |
+| [js/](js/) | `@sidioralabs/pax-cosmos` package manifest and tests for generated types, REST clients and encoding exports |
 | [launchpad/](launchpad/) | Launchpad client packages, protocol bindings and shared service libraries |
 | [names/](names/) | Name hashing, manifests, content hashes and storage proof verification |
 | [platform/](platform/) | Go, JVM, Swift and .NET clients, generators and conformance fixtures |

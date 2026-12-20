@@ -1,6 +1,10 @@
 # Go SDK quickstart
 
-Module: `github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go`
+```sh
+go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go@v0.1.0
+```
+
+Module: `github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go`
 at `sdk/platform/go`. There is no public JSON-RPC client in this
 module.
 
@@ -83,7 +87,7 @@ This package has no public JSON-RPC wrapper; use an HTTP client as above.
 ```go
 package main
 
-import layerx "github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"
+import layerx "github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go"
 
 func verify(receiptJSON, rawTransaction []byte, keys layerx.ReceiptKeys) (layerx.SequencerReceiptVerification, error) {
 	return layerx.VerifySequencerReceipt(receiptJSON, rawTransaction, keys)

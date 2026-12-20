@@ -52,7 +52,7 @@ separately running LayerX network or deploy a chain for each tenant.
 disclosure checks. The [agent runtime adapter](crates/layerx-human-service/src/server/agent_runtime.rs)
 checks the prepared precompile target, calldata, nonce and fee ceiling against
 the authorized intent before signing. This intent authority is separate from
-transaction encoding: shared `layerx-crypto` EIP-1559 codecs and the
+transaction encoding: shared `sidioralabs-layerx-crypto` EIP-1559 codecs and the
 [KMS attestor path](crates/layerx-human-kms/src/attestor.rs) encode unsigned calls,
 verify signatures and assemble signed type-2 transactions.
 

@@ -36,11 +36,13 @@ domains in the database, without a separate deployment for each tenant.
 This is a Rust 2021 Cargo workspace, with Rust 1.91.1 pinned in the repository's
 [`rust-toolchain.toml`](../../rust-toolchain.toml).
 
-| Crate | Role |
+These are workspace directory names. Build from source, in the monorepo under `services/agent/crates`. Types, Wire and Crypto are being packaged. The remaining public crates await the programs runtime and registry. See the [installation table](../../sdk/README.md) for public names.
+
+| Directory | Role |
 | --- | --- |
 | `layerx-types` | Canonical domain types, module identifiers and verification rungs |
-| `layerx-wire` | Byte-exact canonical wire encoding |
-| `layerx-crypto` | Key custody, disclosure-bound signing and EVM transaction codecs |
+| `layerx-wire` | `sidioralabs-layerx-wire` provides byte-exact canonical wire encoding |
+| `layerx-crypto` | `sidioralabs-layerx-crypto` provides key custody, disclosure-bound signing and EVM transaction codecs |
 | `layerx-proof` | Verification primitives for receipts, inclusion and state evidence |
 | `layerx-client` | Node JSON-RPC and hosted gateway clients |
 | `layerx-identity-binding` | Unix-socket identity binding client shared with the Human plane |

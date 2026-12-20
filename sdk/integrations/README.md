@@ -1,5 +1,20 @@
 # LayerX SDK integrations
 
+Install the adapter for your application.
+
+```sh
+npm install @sidioralabs/layerx-agent-integrations
+npm install @sidioralabs/layerx-express
+npm install @sidioralabs/layerx-next
+pip install sidioralabs-layerx-fastapi
+```
+
+Build `LayerXMobile` from source, in the monorepo at `sdk/integrations/ios`. The library is not in a registry and depends on LayerXSDK.
+
+Build `com.sidiora.layerx:layerx-android` from source, in the monorepo at `sdk/integrations/android`. This Maven coordinate is not in a registry.
+
+Build `com.sidiora.layerx:layerx-spring-boot-starter` from source, in the monorepo at `sdk/integrations/spring`. This Maven coordinate is not in a registry.
+
 This directory holds framework adapters, mobile bindings and examples for applications using the Paxeer X Network. The web adapters mount receipt-gated x402 payments and verified webhooks, the agent adapters connect framework tools to authenticated agent operations, and the mobile bindings use the Human API with brokered sessions. These packages use the network's SDKs and middleware; receipt verification authenticates execution evidence, while finality requires a committed block.
 
 ## Layout
@@ -30,9 +45,9 @@ For individual packages, use the commands declared by their manifests or the pla
 
 | Package | Commands | Definition |
 | --- | --- | --- |
-| Agent adapters | `npm run build --workspace @sidiora/layerx-agent-integrations`; `npm test --workspace @sidiora/layerx-agent-integrations` | [agents/package.json](agents/package.json) |
-| Express | `npm run build --workspace @sidiora/layerx-express`; `npm test --workspace @sidiora/layerx-express` | [express/package.json](express/package.json) |
-| Next.js | `npm run build --workspace @sidiora/layerx-next`; `npm test --workspace @sidiora/layerx-next` | [next/package.json](next/package.json) |
+| Agent adapters | `npm run build --workspace @sidioralabs/layerx-agent-integrations`; `npm test --workspace @sidioralabs/layerx-agent-integrations` | [agents/package.json](agents/package.json) |
+| Express | `npm run build --workspace @sidioralabs/layerx-express`; `npm test --workspace @sidioralabs/layerx-express` | [express/package.json](express/package.json) |
+| Next.js | `npm run build --workspace @sidioralabs/layerx-next`; `npm test --workspace @sidioralabs/layerx-next` | [next/package.json](next/package.json) |
 | FastAPI | `PYTHONPATH=services/agent/sdk/python:sdk/integrations/fastapi build/platform-python/bin/python -m pytest -q sdk/integrations/fastapi` | [Platform Make recipes](../../services/platform/Makefile.inc), [pyproject.toml](fastapi/pyproject.toml) |
 | Spring and Android | `make platform-install-local-artifacts` | [Platform Make recipes](../../services/platform/Makefile.inc), [Spring pom.xml](spring/pom.xml), [Android pom.xml](android/pom.xml) |
 | iOS | `swift build --disable-automatic-resolution --package-path sdk/integrations/ios`; `swift test --package-path sdk/integrations/ios` | [Platform Make recipes](../../services/platform/Makefile.inc), [Package.swift](ios/Package.swift) |

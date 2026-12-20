@@ -1,5 +1,7 @@
 # iOS quickstart
 
+Build `LayerXMobile` from source, in the monorepo at `sdk/integrations/ios`. The library is not in a registry and depends on LayerXSDK.
+
 Use the human payment API from an iOS app with brokered session tokens.
 
 ## The credential model

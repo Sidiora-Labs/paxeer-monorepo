@@ -10,15 +10,17 @@ The [samples page](reference/samples.md) lists the integration regions and their
 
 ## Start in your language
 
+TypeScript, Python and Go are published. Follow the other quickstarts to build from source, in the monorepo.
+
 | Language | Package | Integration size |
 |---|---|---|
-| [TypeScript](quickstart/typescript.md) | `@sidiora/layerx-sdk` | 8 lines |
-| [Python](quickstart/python.md) | `layerx-sdk` | 7 lines |
-| [Go](quickstart/go.md) | `sdk/platform/go` | 9 lines |
+| [TypeScript](quickstart/typescript.md) | `@sidioralabs/layerx-sdk` | 8 lines |
+| [Python](quickstart/python.md) | `sidioralabs-layerx-sdk` | 7 lines |
+| [Go](quickstart/go.md) | `github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go` | 9 lines |
 | [Java and Kotlin](quickstart/jvm.md) | `com.sidiora.layerx:layerx-sdk` | 6 lines |
 | [Swift](quickstart/swift.md) | `LayerXSDK` | 5 lines |
 | [C#](quickstart/csharp.md) | `LayerX.Sdk` | 4 lines |
-| [Rust](quickstart/rust.md) | `layerx-sdk` and `layerx-proof` | 8 lines |
+| [Rust](quickstart/rust.md) | `sidioralabs-layerx-sdk` and `sidioralabs-layerx-proof` | 8 lines |
 
 SDK generation uses the agent and human schemas. Each language package also supplies its own transport and verification support; follow its quickstart for the available operations.
 

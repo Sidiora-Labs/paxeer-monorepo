@@ -1,5 +1,15 @@
 # Platform SDKs
 
+```sh
+go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go@v0.1.0
+```
+
+Build `com.sidiora.layerx:layerx-sdk` from source, in the monorepo at `sdk/platform/jvm`. This Maven coordinate is not in a registry.
+
+Build `LayerXSDK` from source, in the monorepo at `sdk/platform/swift`. The library is not in a registry.
+
+Build `LayerX.Sdk` from source, in the monorepo at `sdk/platform/dotnet`. The package is not in a registry.
+
 This directory holds the Go, JVM, .NET and Swift SDKs for Paxeer X Network,
 along with shared schemas, code generators and conformance fixtures. The SDKs
 provide Agent and Human API clients, receipt verification, streaming and native

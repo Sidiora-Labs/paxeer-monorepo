@@ -1,6 +1,6 @@
 # Webhooks
 
-A webhook delivery must be authenticated before its payload is used. The TypeScript `VerifiedWebhookConsumer` is exported by `@sidiora/layerx-seller-middleware` and mounted by Express and Next.js. FastAPI and Spring Boot provide their own language implementations.
+A webhook delivery must be authenticated before its payload is used. The TypeScript `VerifiedWebhookConsumer` is exported by `@sidioralabs/layerx-seller-middleware` and mounted by Express and Next.js. FastAPI and Spring Boot provide their own language implementations.
 
 ## The four checks, in order
 

@@ -1,5 +1,7 @@
 # C# quickstart
 
+Build `LayerX.Sdk` from source, in the monorepo at `sdk/platform/dotnet`. The package is not in a registry.
+
 Use the human-payment client from a .NET application. The integration region has four lines; the complete sample supplies configuration, response helpers and journey polling.
 
 ## Before you start
@@ -10,7 +12,7 @@ these payment-write routes. For native node transactions, follow the
 [reference applications](../guide/reference-applications.md).
 
 ```sh
-dotnet add package LayerX.Sdk
+dotnet add reference path/to/paxeer-monorepo/sdk/platform/dotnet/LayerX.Sdk.csproj
 ```
 
 | Variable | What it is |
