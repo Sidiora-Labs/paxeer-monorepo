@@ -18,6 +18,7 @@ import (
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/checked"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/db/sqlcdb"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/decode"
@@ -224,6 +225,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 	defer finishPass()
 	snapshotsStarted := false
 	retriedHeight := int64(-1)
+	var dbRetries int
 	for {
 		finishPass()
 		if err := ctx.Err(); err != nil {
@@ -294,6 +296,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			}
 			if committed {
 				last = batch.Blocks[len(batch.Blocks)-1].Height
+				dbRetries = 0
 				// An ambiguous commit gives no timing evidence for growth.
 			} else {
 				// A definitive rollback can retry a smaller range. An unknown
@@ -342,7 +345,8 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			progress.failedBatch()
 			// Shrink the attempted prefix, even when head clipped the window.
 			// An ambiguous commit must be reconciled at its original size.
-			delay := 5 * time.Second
+			const defaultDelay = 5 * time.Second
+			delay := defaultDelay
 			if errors.Is(err, store.ErrFenced) {
 				p.clearCanonicalLease()
 				delay = canonicalLeaseRetryInterval
@@ -365,6 +369,18 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 					delay = p.deps.PollInterval
 				}
 			}
+			// A failed canonical transaction also sets pendingCanonical.
+			// Shorten the wait before reconciliation, never bypass it.
+			if delay == defaultDelay && batchDatabaseTimeout(err) {
+				switch dbRetries {
+				case 0:
+					delay = 250 * time.Millisecond
+					dbRetries++
+				case 1:
+					delay = time.Second
+					dbRetries++
+				}
+			}
 			progress.record(p.deps.Logger, &times, size)
 			if !sleep(ctx, delay) {
 				return ctx.Err()
@@ -377,10 +393,18 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			size = min(p.deps.BatchSize, size*2)
 		}
 		last = to
+		dbRetries = 0
 		lastPassMs := time.Since(started).Milliseconds()
 		progress.record(p.deps.Logger, &times, size)
 		progress.committed(p.deps.Logger.With("lastPassMs", lastPassMs, "lastPassBlocks", to-from+1), from, to)
 	}
+}
+
+// SQLSTATE 57014 also covers user cancellation and 55P03 covers NOWAIT.
+func batchDatabaseTimeout(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && (pg.Code == "57014" && pg.Message == "canceling statement due to statement timeout" ||
+		pg.Code == "55P03" && pg.Message == "canceling statement due to lock timeout")
 }
 
 // A clipped pass can only demonstrate capacity for the heights it read.
