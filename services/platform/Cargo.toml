@@ -51,7 +51,7 @@ layerx-types = { path = "../../services/agent/crates/layerx-types" }
 layerx-wire = { package = "sidioralabs-layerx-wire", path = "../../services/agent/crates/layerx-wire" }
 layerx-intents = { path = "../human/crates/layerx-intents" }
 layerx-platform-kvx = { path = "tools/kvx", version = "=0.1.0" }
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.151"
 ring = "=0.17.14"
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
