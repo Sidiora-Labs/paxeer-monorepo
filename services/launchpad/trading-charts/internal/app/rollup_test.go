@@ -15,6 +15,7 @@ import (
 
 func TestRollupTimeoutStreak(t *testing.T) {
 	timeout := fmt.Errorf("rollup: %w", &pgconn.PgError{Code: "57014"})
+	lockTimeout := fmt.Errorf("rollup: %w", &pgconn.PgError{Code: "55P03"})
 	permanent := &pgconn.PgError{Code: "42P01"}
 	for _, tt := range []struct {
 		name     string
@@ -23,6 +24,8 @@ func TestRollupTimeoutStreak(t *testing.T) {
 		warnings int
 	}{
 		{"next tick succeeds", []error{timeout, nil}, nil, 1},
+		{"lock timeout recovers", []error{lockTimeout, nil}, nil, 1},
+		{"mixed timeouts reach limit", []error{lockTimeout, timeout, lockTimeout}, lockTimeout, 3},
 		{"success resets streak", []error{timeout, timeout, nil, timeout, context.DeadlineExceeded, timeout}, timeout, 5},
 		{"other error is fatal", []error{permanent}, permanent, 0},
 	} {

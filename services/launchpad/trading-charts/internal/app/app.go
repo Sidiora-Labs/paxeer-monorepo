@@ -517,7 +517,7 @@ func runRollups(ctx context.Context, ticks <-chan time.Time, logger *slog.Logger
 			continue
 		}
 		var pg *pgconn.PgError
-		if !errors.Is(err, context.DeadlineExceeded) && !(errors.As(err, &pg) && pg.Code == "57014") {
+		if !errors.Is(err, context.DeadlineExceeded) && !(errors.As(err, &pg) && (pg.Code == "57014" || pg.Code == "55P03")) {
 			return err
 		}
 		// Each rollup commits independently. Only count deadlines with no progress.
