@@ -22,6 +22,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/constants"
@@ -335,7 +336,9 @@ func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Me
 			return cfg.Exact.FreezePoolsTx(ctx, tx, pools, accounting.Digest(delivery.Hash(message.Wire)))
 		},
 	}
-	err := cfg.Deliveries.ConsumeOrdered(ctx, cfg.ConsumerID, cfg.Generation, message.Subject, message.Wire, message, hooks)
+	err := retryOrderedTimeout(ctx, func() error {
+		return cfg.Deliveries.ConsumeOrdered(ctx, cfg.ConsumerID, cfg.Generation, message.Subject, message.Wire, message, hooks)
+	})
 	if err != nil && cfg.SeriesCheckpoint != nil {
 		category := "dependency_unavailable"
 		var integrity *delivery.IntegrityFailure
@@ -348,6 +351,31 @@ func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Me
 	}
 	return err
 }
+
+// An outbox notification can lose the lock wait at commit. Keep the pull
+// and retry the rolled-back transaction, including the lease and inbox
+// checks. Only a direct server timeout qualifies, never a joined failure,
+// an ambiguous connection loss or a cancellation from the caller.
+func retryOrderedTimeout(ctx context.Context, consume func() error) error {
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := consume()
+		pg, ok := err.(*pgconn.PgError)
+		if !ok || attempt == 2 || !(pg.Code == "55P03" || pg.Code == "57014" && pg.Message == "canceling statement due to statement timeout") {
+			return err
+		}
+		timer := time.NewTimer(time.Duration(attempt+1) * 25 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
 func (c *AccountingConsumer) Run(ctx context.Context, driver *natsdriver.Consumer) error {
 	if driver == nil {
 		return errors.New("charts: real broker driver required")
