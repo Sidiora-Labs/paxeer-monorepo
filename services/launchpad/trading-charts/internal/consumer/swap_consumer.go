@@ -357,12 +357,23 @@ func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Me
 // The epoch guard pairs its marker with the server error. Do not
 // search arbitrary joins: a second failure can make a retry unsafe.
 func orderedTimeout(err error) bool {
+	for errors.Unwrap(err) != nil {
+		if _, integrity := err.(*delivery.IntegrityFailure); integrity {
+			return false
+		}
+		err = errors.Unwrap(err)
+	}
 	if pair, ok := err.(interface{ Unwrap() []error }); ok {
 		parts := pair.Unwrap()
 		if len(parts) != 2 || parts[0] != queue.ErrGuardBusy {
 			return false
 		}
 		err = parts[1]
+		// The guard's own deadline can beat the server reply. The
+		// retry loop checks the parent context before each attempt.
+		if errors.Is(err, context.DeadlineExceeded) {
+			return true
+		}
 	}
 	pg, ok := err.(*pgconn.PgError)
 	return ok && (pg.Code == "55P03" || pg.Code == "57014" && pg.Message == "canceling statement due to statement timeout")

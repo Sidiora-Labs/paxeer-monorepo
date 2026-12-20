@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"testing"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/queue"
-	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -20,6 +20,8 @@ func TestRetryOrderedTimeout(t *testing.T) {
 		failures []error
 		want     error
 	}{
+		{"guard deadline", []error{guard(fmt.Errorf("timeout: %w", context.DeadlineExceeded)), nil}, nil},
+		{"wrapped guard", []error{fmt.Errorf("guard: %w", guard(statement)), nil}, nil},
 		{"epoch", []error{guard(lock), guard(statement), nil}, nil},
 		{"commit", []error{lock, nil}, nil},
 		{"statement", []error{statement, lock, nil}, nil},
@@ -36,7 +38,7 @@ func TestRetryOrderedTimeout(t *testing.T) {
 			}
 		})
 	}
-	for _, failure := range []error{nil, context.DeadlineExceeded, guard(context.DeadlineExceeded), guard(&pgconn.PgError{Code: "57014", Message: "canceling statement due to user request"}), errors.Join(guard(lock), errors.New("other")), fmt.Errorf("%w: %w", queue.ErrEpochRefused, lock), errors.Join(lock, errors.New("quarantine")), &pgconn.PgError{Code: "57014", Message: "canceling statement due to user request"}, &pgconn.PgError{Code: "40001"}} {
+	for _, failure := range []error{nil, context.DeadlineExceeded, guard(&pgconn.PgError{Code: "57014", Message: "canceling statement due to user request"}), errors.Join(guard(lock), errors.New("other")), fmt.Errorf("%w: %w", queue.ErrEpochRefused, lock), errors.Join(lock, errors.New("quarantine")), &pgconn.PgError{Code: "57014", Message: "canceling statement due to user request"}, &pgconn.PgError{Code: "40001"}} {
 		calls := 0
 		got := retryOrderedTimeout(context.Background(), func() error { calls++; return failure })
 		if calls != 1 || got != failure {
