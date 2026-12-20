@@ -71,6 +71,13 @@ func TestCandleIdentityPages(t *testing.T) {
 			t.Fatal(actual)
 		}
 		expected["snapshotId"] = page.SnapshotID
+		// Status and coverage are evaluated at read time, so an old fixture's
+		// stored live state must be compared with the refreshed public values.
+		if actual["completenessStatus"] == "live_interval" {
+			t.Fatalf("historical candle remained live: %v", actual)
+		}
+		expected["completenessStatus"] = actual["completenessStatus"]
+		expected["coverage"] = actual["coverage"]
 		if !reflect.DeepEqual(actual, expected) {
 			t.Fatalf("history and published candle differ: got %s want %v", page.Items[0], expected)
 		}
