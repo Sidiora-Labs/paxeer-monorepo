@@ -1,5 +1,5 @@
 [package]
-name = "chainflow-data-gateway"
+name = "sidioralabs-chainflow-data-gateway"
 version = "0.1.0" # x-release-please-version
 edition = "2024"
 rust-version = "1.85"
@@ -15,6 +15,9 @@ include = ["src/**", "examples/quickstart.rs", "examples/mock_transport.rs", "ex
 
 [package.metadata]
 bugs = "https://github.com/Sidiora-Labs/paxeer-monorepo/issues/new?title=%5Bsdk%2Fchainflow%2Frust%5D%20"
+
+[lib]
+name = "chainflow_data_gateway"
 
 [dependencies]
 http = "1"

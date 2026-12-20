@@ -1,6 +1,6 @@
 # Changelog
 
-Model compatibility notes for `chainflow-data-gateway`.
+Model compatibility notes for `sidioralabs-chainflow-data-gateway`.
 
 ## 0.1.0
 
