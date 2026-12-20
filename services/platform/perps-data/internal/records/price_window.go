@@ -45,13 +45,23 @@ LEFT JOIN LATERAL (
    ORDER BY market_id, block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1)
  ) candidates WHERE index_price IS NOT NULL
  ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1
-) i ON true
-ORDER BY m.market_id`
+) i ON true`
 
 // PriceWindow reads both prices for every market in one statement, at now
 // less 24 hours, without scanning the intervening window.
 func PriceWindow(ctx context.Context, db *sql.DB, now time.Time) (out map[string]WindowPrice, resultErr error) {
-	rows, err := db.QueryContext(ctx, priceWindowSQL, now.Add(-Window24h), USDScale)
+	return PriceWindowFor(ctx, db, now, "")
+}
+
+// PriceWindowFor restricts the lateral lookups to one market when id is supplied.
+func PriceWindowFor(ctx context.Context, db *sql.DB, now time.Time, id string) (out map[string]WindowPrice, resultErr error) {
+	q := priceWindowSQL
+	args := []any{now.Add(-Window24h), USDScale}
+	if id != "" {
+		q += " WHERE m.market_id=$3"
+		args = append(args, id)
+	}
+	rows, err := db.QueryContext(ctx, q+" ORDER BY m.market_id", args...)
 	if err != nil {
 		return nil, err
 	}

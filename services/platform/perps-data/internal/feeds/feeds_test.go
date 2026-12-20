@@ -328,6 +328,32 @@ func TestFeeds(t *testing.T) {
 	db := openDB(t)
 	ctx := context.Background()
 	t0 := time.Unix(1_800_000_000, 0)
+	t.Run("coalesced market and stats", func(t *testing.T) {
+		reset(t, db)
+		markPrice(t, db, 0, 4, "100.5", "100")
+		p := providers(t, db)
+		for _, topic := range []string{"BTC@market", "BTC@perp_stats", "ETH@market", "ETH@perp_stats"} {
+			subscribe(t, p, topic)
+		}
+		p.tick(ctx, t0)
+		markPrice(t, db, 0, 5, "101", "100")
+		fill(t, db, 0, 6, 0, 1, 2, true, "101", "250")
+		for _, kind := range []string{"mark", "index", "funding", "fill", "fill"} {
+			message(t, p, "perps.125.0."+kind, at(6, 0))
+		}
+		live := p.tick(ctx, t0.Add(BookInterval))
+		if len(live) != 2 {
+			t.Fatalf("got %d frames", len(live))
+		}
+		fallback := p.tick(ctx, t0.Add(StatsInterval))
+		for _, topic := range []string{"BTC@market", "BTC@perp_stats"} {
+			got, want := only(live, topic), only(fallback, topic)
+			if len(got) != 1 || len(want) != 1 {
+				t.Fatal(topic)
+			}
+			wantJSON(t, got[0].Data, string(want[0].Data))
+		}
+	})
 
 	t.Run("perp_orderbook", func(t *testing.T) {
 		reset(t, db)
@@ -613,12 +639,12 @@ func TestFeeds(t *testing.T) {
 		}
 		p := providers(t, db)
 		rec := decodeJSON[map[string]any](t, subscribe(t, p, "BTC@market"))
-		if len(rec) != 25 {
+		if len(rec) != 26 {
 			t.Fatalf("record has %d fields: %v", len(rec), rec)
 		}
 		next := float64(time.Now().UTC().Truncate(time.Hour).Add(time.Hour).UnixMilli())
 		want := map[string]any{
-			"market_id": "0", "symbol": "BTC", "symbol_full": "Bitcoin", "price": 100.0, "change_24h": 0.1, "price_24h": nil, "volume_24h": 250.0, "open_interest": 400.0,
+			"market_id": "0", "symbol": "BTC", "symbol_full": "Bitcoin", "price": 100.0, "last_price": 110.0, "change_24h": 0.1, "price_24h": nil, "volume_24h": 250.0, "open_interest": 400.0,
 			"funding_8h": "0.0001", "last_funding_rate_hourly": "0.0000125", "volume_7d": 700.0, "volume_30d": 900.0, "trades_count": 7.0,
 			"last_updated": float64(time.Unix(1_700_000_005, 0).UnixMilli()), "perp_mark_price": 100.5, "perp_index_price": 100.0,
 			"perp_basis_bps": 50.0, "perp_funding_rate": "0.0000125", "perp_next_funding_ms": next, "perp_long_short_ratio": 3.0,
@@ -836,4 +862,17 @@ func TestFeeds(t *testing.T) {
 			t.Fatalf("transactions snapshot %d", n)
 		}
 	})
+}
+
+func TestNextBookFrame(t *testing.T) {
+	now := time.Now()
+	b := &bookState{lastFrame: now.Add(-80 * time.Millisecond), dirty: true}
+	p := &Providers{books: map[string]*bookState{"PAX@perp_orderbook": b}}
+	if got := p.nextBookFrame(now).Sub(now); got != 20*time.Millisecond {
+		t.Fatal(got)
+	}
+	b.dirty = false
+	if got := p.nextBookFrame(now).Sub(now); got != BookInterval {
+		t.Fatal(got)
+	}
 }

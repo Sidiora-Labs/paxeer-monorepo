@@ -106,8 +106,10 @@ function assertBuiltInRows(price: number) {
   runtime.updateNativeSnapshot({
     markets: config.PERPS_MARKETS.map((market) => ({
       symbol: market.symbol,
-      price,
-      index_price: price,
+      price: price * 2,
+      mark_price: price,
+      last_price: price * 3,
+      index_price: price * 2,
     })),
   });
   const symbols = metadata.nativeSymbols();
@@ -126,8 +128,8 @@ function assertBuiltInRows(price: number) {
     assert.equal(row.quote_tick, info.quote_tick);
     assert.equal(row.quote_dp, info.quote_dp);
     assert.equal(row.mark_price, price);
-    assert.equal(row.index_price, price);
-    assert.equal(row.last_price, price);
+    assert.equal(row.index_price, price * 2);
+    assert.equal(row.last_price, price * 3);
   }
 }
 

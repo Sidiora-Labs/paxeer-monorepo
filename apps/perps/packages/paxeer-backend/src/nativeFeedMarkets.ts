@@ -53,6 +53,8 @@ export function normalizeFeedMarkets(
         symbol: row.paxeerSymbol,
         symbol_full: row.symbol,
         price: row.mark_price,
+        mark_price: row.mark_price,
+        last_price: row["24h_close"],
         index_price: row.index_price,
         price_updated_at: row.updated_at,
         last_updated: row.updated_at,

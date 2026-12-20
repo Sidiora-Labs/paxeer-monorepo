@@ -142,6 +142,7 @@ func (c Config) validate() error {
 type Publisher struct {
 	relay       delivery.Relay
 	idle        time.Duration
+	wake        chan struct{}
 	maxHeadAge  time.Duration
 	logger      *slog.Logger
 	headAge     prometheus.GaugeFunc
@@ -182,7 +183,7 @@ func New(db *sql.DB, nc *nats.Conn, policy delivery.Policy, cfg Config) (*Publis
 		logger = slog.Default()
 	}
 	sink := &sink{nc: nc, js: js, policy: policy}
-	p := &Publisher{
+	p := &Publisher{wake: make(chan struct{}, 1),
 		relay: delivery.Relay{
 			Store: store, Publisher: sink, Owner: cfg.Owner, Batch: cfg.Batch, MaxAttempts: cfg.MaxAttempts,
 			LeaseDuration: cfg.LeaseDuration, PublishTimeout: cfg.PublishTimeout, RetryDelay: cfg.RetryDelay,
@@ -240,6 +241,14 @@ func (p *Publisher) Ready(ctx context.Context) error {
 	return nil
 }
 
+// Wake coalesces local commits while a pass is in flight.
+func (p *Publisher) Wake() {
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
+}
+
 // Run loops delivery.Relay.Pass until ctx ends and returns ctx.Err(). A failed
 // pass waits RetryDelay; a row put back by Retry holds back every later row
 // until it is published, keeping publication in Perps-Seq order. A pass that
@@ -256,12 +265,14 @@ func (p *Publisher) Run(ctx context.Context) error {
 			return err
 		}
 		wait := p.idle
+		wake := p.wake
 		claimed, err := p.relay.PassCount(ctx)
 		if err != nil && ctx.Err() != nil {
 			return ctx.Err()
 		}
 		p.observe(err, time.Now())
 		if err != nil {
+			wake = nil // Preserve failure backoff.
 			wait = p.relay.RetryDelay
 		} else if claimed == p.relay.Batch {
 			continue
@@ -271,6 +282,8 @@ func (p *Publisher) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			timer.Stop()
 			return ctx.Err()
+		case <-wake:
+			timer.Stop()
 		case <-timer.C:
 		}
 	}

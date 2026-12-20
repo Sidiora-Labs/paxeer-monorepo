@@ -43,7 +43,7 @@ export function useNativeOrderEntry(
   const markPrice =
     state.markets.find(
       (row) => row.symbol === toNativeSymbol(order.symbol ?? ""),
-    )?.price ?? Number.NaN;
+    )?.mark_price ?? Number.NaN;
   let key = "";
   try {
     key = nativeOrderKey(order, leverage);

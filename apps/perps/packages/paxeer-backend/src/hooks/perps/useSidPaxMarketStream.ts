@@ -1,4 +1,5 @@
 "use client";
+import { applyMarketUpdate } from "./useMarketsStream";
 import {
   sequenceGuard,
   isPageActive,
@@ -226,6 +227,7 @@ function connect(symbol: string, s: SymbolStream) {
   }
   const orderbookTopic = `${symbol}@perp_orderbook`;
   const tradeTopic = `${symbol}@perp_trade`;
+  const marketTopic = `${symbol}@market`;
   const statsTopic = `${symbol}@perp_stats`;
 
   let ws: WebSocket;
@@ -250,6 +252,7 @@ function connect(symbol: string, s: SymbolStream) {
       ws.send(JSON.stringify({ event: "subscribe", topic: orderbookTopic }));
       ws.send(JSON.stringify({ event: "subscribe", topic: tradeTopic }));
       ws.send(JSON.stringify({ event: "subscribe", topic: statsTopic }));
+      ws.send(JSON.stringify({ event: "subscribe", topic: marketTopic }));
     } catch {
       /* socket may have closed between open and first send */
     }
@@ -280,6 +283,10 @@ function connect(symbol: string, s: SymbolStream) {
       return;
     }
 
+    if (msg.topic === marketTopic && msg.data) {
+      applyMarketUpdate(symbol, msg.data);
+      return;
+    }
     // Order-book frame
     if (msg.topic === orderbookTopic && msg.data) {
       const book = parseVenueBook(

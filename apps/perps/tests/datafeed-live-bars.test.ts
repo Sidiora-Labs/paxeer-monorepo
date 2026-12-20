@@ -77,7 +77,7 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
       socket = peer;
       peer.on("message", (data) => {
         frames.push(JSON.parse(data.toString()));
-        if (frames.length === 3) resolve();
+        if (frames.length === 4) resolve();
       });
     });
   });
@@ -98,6 +98,7 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
     { event: "subscribe", topic: "ETH@perp_orderbook" },
     { event: "subscribe", topic: "ETH@perp_trade" },
     { event: "subscribe", topic: "ETH@perp_stats" },
+    { event: "subscribe", topic: "ETH@market" },
   ];
   assert.deepEqual(frames, expectedTopics);
 
@@ -112,7 +113,10 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
   };
   const liveBars: Bar[][] = [
     [{ ...historyBar, time: start - 120_000 }],
-    [historyBar, { ...historyBar, time: start, close: 106 }],
+    [
+      { ...historyBar, volume: 13 },
+      { ...historyBar, time: start, close: 106 },
+    ],
     [{ ...historyBar, time: start, close: 108, volume: 14 }],
     [{ ...historyBar, time: start - 60_000, close: 99 }],
   ];
@@ -197,7 +201,10 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
   await advance(1);
   await advance(200);
   assert.equal(requests.length, 2);
-  assert.deepEqual(ticks, [{ ...historyBar, time: start, close: 106 }]);
+  assert.deepEqual(ticks, [
+    { ...historyBar, volume: 13 },
+    { ...historyBar, time: start, close: 106 },
+  ]);
   await advance(2000);
   await advance(200);
   assert.equal(requests.length, 3);
@@ -210,7 +217,7 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
   await advance(2000);
   await advance(200);
   assert.equal(requests.length, 4);
-  assert.equal(ticks.length, 2);
+  assert.equal(ticks.length, 3);
   assert.equal(liveBars.length, 0);
   assert.equal(resets, 0);
   for (const { url, time } of requests) {
@@ -218,16 +225,16 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
     assert.deepEqual(Object.fromEntries(url.searchParams), {
       symbol: "ETH",
       resolution: "5",
-      from: String(now - 300),
+      from: String(now - 600),
       to: String(now + 1),
-      countback: "1",
+      countback: "2",
     });
   }
 
   feed.unsubscribeBars("live");
   await advance(10_000);
   assert.equal(requests.length, 4);
-  assert.equal(ticks.length, 2);
+  assert.equal(ticks.length, 3);
   // A long candle can open well before the last five minutes.
   for (const [interval, seconds] of [
     ["15", 900],
@@ -249,7 +256,7 @@ async function symbolSocketMarketsPollCandleHistoryForLiveBars(t: TestContext) {
     assert.equal(request.url.searchParams.get("resolution"), interval);
     assert.equal(
       Number(request.url.searchParams.get("from")),
-      Math.floor(request.time / 1000) - seconds,
+      Math.floor(request.time / 1000) - 2 * seconds,
     );
   }
   const pong = once(socket!, "pong");

@@ -80,6 +80,7 @@ type MarketRecord struct {
 	TradesCount           int64    `json:"trades_count"`
 	LastUpdated           *int64   `json:"last_updated"`
 
+	LastPrice              *float64 `json:"last_price,omitempty"`
 	PerpMarkPrice          *float64 `json:"perp_mark_price"`
 	PerpIndexPrice         *float64 `json:"perp_index_price"`
 	PerpBasisBps           *float64 `json:"perp_basis_bps"`
@@ -409,6 +410,17 @@ func (s *Symbol) PerpStats(ctx context.Context, symbol string) (PerpStats, error
 	if !ok {
 		return PerpStats{}, ErrUnknownSymbol
 	}
+	return s.PerpStatsByID(ctx, symbol, market)
+}
+
+// MarkByID reads only the prices needed to update a subscribed book.
+func (s *Symbol) MarkByID(ctx context.Context, market string) (mark, index, basis *float64, err error) {
+	m, err := s.latestMark(ctx, market)
+	return m.mark, m.index, m.basis, err
+}
+
+// PerpStatsByID uses the feed's already resolved market identity.
+func (s *Symbol) PerpStatsByID(ctx context.Context, symbol, market string) (PerpStats, error) {
 	window, err := s.fillWindow(ctx, market)
 	if err != nil {
 		return PerpStats{}, err

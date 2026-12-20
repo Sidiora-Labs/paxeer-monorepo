@@ -162,9 +162,11 @@ type topicMarkets struct {
 // the timed frames keep it current, and Held answers a subscribe snapshot
 // from it without IO. State is kept only for topics with a subscriber.
 type Providers struct {
-	db      *sql.DB
-	logger  *slog.Logger
-	markets atomic.Pointer[topicMarkets]
+	bookWake    chan struct{}
+	dirtyBodies map[string]bool
+	db          *sql.DB
+	logger      *slog.Logger
+	markets     atomic.Pointer[topicMarkets]
 
 	// mu guards the held state; Message and the book frames read the
 	// database under it, Load and Snapshot read outside it.
@@ -202,7 +204,7 @@ func NewProviders(ctx context.Context, db *sql.DB, logger *slog.Logger, metrics 
 	if logger == nil {
 		logger = slog.Default()
 	}
-	p := &Providers{
+	p := &Providers{bookWake: make(chan struct{}, 1), dirtyBodies: make(map[string]bool),
 		db: db, logger: logger,
 		watched: map[string]int{}, books: map[string]*bookState{}, cursors: map[string]*cursor{}, bodies: map[string]json.RawMessage{},
 		loading: map[string]*load{}, pre: map[string]*prefetch{}, spotTokens: map[string][]byte{},
@@ -692,8 +694,11 @@ func (p *Providers) Message(ctx context.Context, subject string, env delivery.En
 				}
 			}
 			if parts[3] == fillAction {
+				p.queueBody(sym + "@" + kindPerpStats)
 				return p.advance(ctx, sym+"@"+kindPerpTrade)
 			}
+		case "funding":
+			p.queueBody(sym + "@" + kindMarket)
 		case "mark", "index":
 			if b != nil {
 				m, ok := marks{}, false
@@ -706,8 +711,13 @@ func (p *Providers) Message(ctx context.Context, subject string, env delivery.En
 						return nil, nil, err
 					}
 				}
+				if b.marks.equal(m) {
+					break
+				}
 				b.marks, b.dirty, b.snap = m, true, nil
+				p.wakeBook()
 			}
+			p.queueBody(sym + "@" + kindMarket)
 		}
 	}
 	return nil, nil, nil
@@ -734,6 +744,7 @@ func (p *Providers) applyAt(ctx context.Context, b *bookState, at delivery.Sourc
 	}
 	if len(rows) > 0 {
 		b.dirty, b.snap = true, nil
+		p.wakeBook()
 	}
 	return nil
 }
@@ -863,7 +874,8 @@ func (p *Providers) stats(ctx context.Context, sym, kind string) (json.RawMessag
 		}
 		return json.Marshal(s)
 	}
-	s, err := p.markets.Load().symbol.PerpStats(ctx, sym)
+	markets := p.markets.Load()
+	s, err := markets.symbol.PerpStatsByID(ctx, sym, markets.symbols[sym])
 	if err != nil {
 		return nil, err
 	}
@@ -871,11 +883,22 @@ func (p *Providers) stats(ctx context.Context, sym, kind string) (json.RawMessag
 }
 
 func (p *Providers) marks(ctx context.Context, sym string) (marks, error) {
-	s, err := p.markets.Load().symbol.PerpStats(ctx, sym)
-	if err != nil {
-		return marks{}, err
+	markets := p.markets.Load()
+	mark, index, basis, err := markets.symbol.MarkByID(ctx, markets.symbols[sym])
+	return marks{Mark: mark, Index: index, Basis: basis}, err
+}
+
+func (m marks) equal(other marks) bool {
+	same := func(a, b *float64) bool { return a == b || a != nil && b != nil && *a == *b }
+	return same(m.Mark, other.Mark) && same(m.Index, other.Index) && same(m.Basis, other.Basis)
+}
+
+// Called with mu held. The body ticker drains each subscribed topic once.
+func (p *Providers) queueBody(topic string) {
+	if p.watched[topic] > 0 {
+		p.touchLocked(topic)
+		p.dirtyBodies[topic] = true
 	}
-	return marks{Mark: s.MarkPrice, Index: s.IndexPrice, Basis: s.BasisBps}, nil
 }
 
 const spotTokenSQL = `SELECT token FROM perps.spot_token_registry
@@ -972,8 +995,56 @@ func (p *Providers) Run(ctx context.Context, emit func(Frame)) error {
 	var refresh sync.WaitGroup
 	defer refresh.Wait()
 	refresh.Go(func() { p.every(ctx, emit, p.bodyFrames) })
-	p.every(ctx, emit, p.bookFrames)
-	return ctx.Err()
+	// A change inside the spacing window is due at the end of that
+	// window, even when it falls between two fallback ticks.
+	timer := time.NewTimer(BookInterval)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-p.bookWake:
+			// Collect the order and fill messages of one transaction before
+			// spending the book's next frame. Later wakes cannot extend it.
+			timer.Reset(20 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-timer.C:
+			}
+		case <-timer.C:
+		}
+		now := time.Now()
+		for _, f := range p.bookFrames(ctx, now) {
+			emit(f)
+		}
+		timer.Reset(time.Until(p.nextBookFrame(now)))
+	}
+}
+
+func (p *Providers) nextBookFrame(now time.Time) time.Time {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	next := now.Add(BookInterval)
+	for _, b := range p.books {
+		if !b.dirty || b.token != nil {
+			continue
+		}
+		due := b.lastFrame.Add(BookInterval)
+		if due.After(now) && due.Before(next) {
+			next = due
+		}
+	}
+	return next
+}
+
+// wakeBook is called with mu held. Keep the spacing check and periodic
+// fallback for changes within a frame and for checksums.
+func (p *Providers) wakeBook() {
+	select {
+	case p.bookWake <- struct{}{}:
+	default:
+	}
 }
 
 // every emits the frames of next at every BookInterval until ctx ends.
@@ -1026,7 +1097,27 @@ func (p *Providers) bodyFrames(ctx context.Context, now time.Time) []Frame {
 			}
 		}
 	}
+	pending := p.dirtyBodies
+	p.dirtyBodies = make(map[string]bool)
+	for topic := range pending {
+		if p.watched[topic] == 0 {
+			delete(pending, topic)
+		}
+	}
 	p.mu.Unlock()
+	for topic := range pending {
+		_, kind, ok := p.parse(topic)
+		if !ok || (kind == kindMarket && markets) || (kind == kindPerpStats && stats) {
+			continue
+		}
+		h, err := p.build(ctx, topic)
+		if err != nil {
+			p.logger.Error("feeds: refresh", slog.String("topic", topic), slog.Any("err", err))
+			continue
+		}
+		bodies = append(bodies, Frame{Topic: topic, Data: h.body})
+	}
+
 	if stats {
 		for _, sym := range order {
 			kinds := []string{kindPerpStats}
@@ -1154,7 +1245,7 @@ const rollingSQL = `SELECT m.market_id::text, m.symbol, m.name, s.volume_7d / $1
 	(s.last_price - s.open_24h) / NULLIF(s.open_24h, 0), b.time,
 	(SELECT COALESCE(sum(f.size_usd / NULLIF(f.price, 0)), 0) FROM perps.fills f
 		WHERE f.market_id = m.market_id AND f.block_time >= $2), ` + OIContractsSQL + `,
-	fs.hourly, fs.eight
+	fs.hourly, fs.eight, s.last_price / $1::numeric
 	FROM perps.markets m
 	LEFT JOIN perps.market_stats_rolling s ON s.market_id = m.market_id
 	LEFT JOIN LATERAL (` + records.LatestMarketMarkSQL + `) mp ON true
@@ -1162,8 +1253,7 @@ const rollingSQL = `SELECT m.market_id::text, m.symbol, m.name, s.volume_7d / $1
 	LEFT JOIN LATERAL (SELECT ` + lastFundingRateHourlySQL + ` AS hourly, ` + funding8hSQL + ` AS eight
 		FROM perps.funding_settlements WHERE market_id = m.market_id
 		ORDER BY block DESC, tx_index DESC, log_index DESC, sub DESC LIMIT 1) fs ON true
-	LEFT JOIN perps.blocks b ON b.number = s.updated_block
-	ORDER BY m.market_id`
+	LEFT JOIN perps.blocks b ON b.number = s.updated_block`
 
 // records builds the market records of syms in market id order: the
 // /perp_stats fields of the symbol routes, the rolling statistics and the
@@ -1172,11 +1262,23 @@ const rollingSQL = `SELECT m.market_id::text, m.symbol, m.name, s.volume_7d / $1
 // the same latest FundingSettled row.
 func (p *Providers) records(ctx context.Context, syms []string) (result0 []records.MarketRecord, resultErr error) {
 	now := time.Now()
-	prices, err := records.PriceWindow(ctx, p.db, now)
+	markets := p.markets.Load()
+	q := rollingSQL
+	args := []any{usdScale.String(), now.Add(-24 * time.Hour)}
+	var id string
+	if len(syms) == 1 {
+		id = markets.symbols[syms[0]]
+		if id == "" {
+			return nil, records.ErrUnknownSymbol
+		}
+		q += " WHERE m.market_id=$3"
+		args = append(args, id)
+	}
+	prices, err := records.PriceWindowFor(ctx, p.db, now, id)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := p.db.QueryContext(ctx, rollingSQL, usdScale.String(), now.Add(-24*time.Hour))
+	rows, err := p.db.QueryContext(ctx, q+" ORDER BY m.market_id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1188,18 +1290,21 @@ func (p *Providers) records(ctx context.Context, syms []string) (result0 []recor
 	var out []records.MarketRecord
 	for rows.Next() {
 		var (
-			r                                records.MarketRecord
-			vol7, vol30, change, volContract sql.NullString
-			oiContracts, hourly, funding8h   sql.NullString
-			trades                           sql.NullInt64
-			updated                          sql.NullTime
+			r                                    records.MarketRecord
+			vol7, vol30, change, volContract     sql.NullString
+			oiContracts, hourly, funding8h, last sql.NullString
+			trades                               sql.NullInt64
+			updated                              sql.NullTime
 		)
 		if err := rows.Scan(&r.MarketID, &r.Symbol, &r.SymbolFull, &vol7, &vol30, &trades, &change, &updated, &volContract,
-			&oiContracts, &hourly, &funding8h); err != nil {
+			&oiContracts, &hourly, &funding8h, &last); err != nil {
 			return nil, err
 		}
 		if !slices.Contains(syms, r.Symbol) {
 			continue
+		}
+		if r.LastPrice, err = optFloat(last); err != nil {
+			return nil, err
 		}
 		if r.Change24h, err = optFloat(change); err != nil {
 			return nil, err
@@ -1242,7 +1347,7 @@ func (p *Providers) records(ctx context.Context, syms []string) (result0 []recor
 	}
 	for i := range out {
 		r := &out[i]
-		s, err := p.markets.Load().symbol.PerpStats(ctx, r.Symbol)
+		s, err := markets.symbol.PerpStatsByID(ctx, r.Symbol, r.MarketID)
 		if err != nil {
 			return nil, err
 		}
