@@ -57,10 +57,10 @@ it.each(['stale', 'quarantined'])('rejects a %s tap page', async quality => {
   expect(opening.preview).not.toHaveBeenCalled();
 });
 
-it('keeps partial tap candles for the feed without previewing them', async () => {
+it('previews partial tap candles when each candle is usable', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ ...recent, quality: 'partial' }));
   expect((await tap().page)?.quality).toBe('partial');
-  expect(opening.preview).not.toHaveBeenCalled();
+  expect(opening.preview).toHaveBeenCalledOnce();
 });
 
 it('keeps a route page usable after the browser moves to the data origin', async () => {

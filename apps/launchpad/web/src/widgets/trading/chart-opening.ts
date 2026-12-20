@@ -5,11 +5,6 @@ import type { ChartInterval } from '../coin/use-chart-settings';
 import type { chartLibraryConfig, chartSymbolInfo, openingPriceBars } from './udf-datafeed';
 
 type Feed = ReturnType<typeof chartModeFeed>;
-export interface DailyPreview {
-  pool: string;
-  closes: number[];
-  label: string;
-}
 
 export interface ChartSeed {
   pool: string;
@@ -19,6 +14,7 @@ export interface ChartSeed {
   config?: ReturnType<typeof chartLibraryConfig>;
   info?: ReturnType<typeof chartSymbolInfo>;
   bars?: ReturnType<typeof openingPriceBars>;
+  previewBars?: NonNullable<ReturnType<typeof openingPriceBars>>;
   labels?: Record<string, string>;
   historyOnly?: boolean;
 }
@@ -30,7 +26,7 @@ export interface ChartOpening {
   ordinary?: () => void;
   historyAnswered?: boolean;
   getBars?: Feed['getBars'];
-  preview: (seed: ChartSeed | DailyPreview) => void;
+  preview: (seed: ChartSeed) => void;
   receive: (seed: ChartSeed) => void;
   take: (url: URL, signal: AbortSignal) => Promise<Response> | undefined;
   attach: (feed: Feed) => void;
@@ -70,22 +66,21 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
   // Keep the preview outside the widget's container. The library replaces
   // its children while constructing the frame.
   const preview = host.previousElementSibling as HTMLElement | null;
-  function previewPrice(seed: ChartSeed | DailyPreview) {
+  function previewPrice(seed: ChartSeed) {
     if (cancelled || (feed && feed.symbol() !== seed.pool) ||
         (opening.seed && opening.seed.pool !== seed.pool) ||
         (host.dataset.chartPool && host.dataset.chartPool !== seed.pool)) return;
     if (!preview?.hasAttribute('data-chart-preview') || cap || !preview.hidden ||
         host.dataset.chartReady === 'true') return;
-    const daily = 'closes' in seed;
-    if (daily ? interval !== '5' : seed.historyOnly || interval !== seed.interval) return;
-    const closes = daily ? seed.closes : seed.bars?.map(bar => bar.close);
+    if (interval !== '5' || seed.interval !== interval) return;
+    const closes = (seed.previewBars ?? seed.bars)?.map(bar => bar.close);
     if (!closes?.length) return;
     const last = closes[closes.length - 1];
     const low = Math.min(...closes);
     const span = Math.max(...closes) - low;
     const line = preview.querySelector('polyline');
     const label = preview.querySelector('span');
-    const text = daily ? seed.label : seed.labels?.[last];
+    const text = seed.labels?.[last];
     if (!line || !label || !text) return;
     // Occupied buckets, like the interactive chart. Center a flat market.
     const points = closes.map((value, i) =>
@@ -94,8 +89,6 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
     line.setAttribute('points', points.length === 1 ? '0,50 100,50' : points.join(' '));
     preview.style.color = last >= closes[0] ? 'var(--sl-candle-up)' : 'var(--sl-candle-down)';
     label.textContent = 'C ' + text;
-    const period = preview.querySelector('small');
-    if (period && daily) period.textContent = 'Daily closes';
     preview.hidden = false;
   }
 

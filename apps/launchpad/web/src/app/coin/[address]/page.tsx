@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import { cache, Suspense } from 'react';
-import { ChartDocuments, ChartPricePreview } from '@/widgets/trading/tv-chart';
+import { ChartDocuments } from '@/widgets/trading/tv-chart';
 import { chartStream, readChartSeed } from './chart-seed';
-import { readDailyPreview } from './price-preview';
 import Loading from './loading';
 import { FirstMarketPaint } from '@/widgets/trading/token-market-layout';
 import { headers } from 'next/headers';
@@ -65,23 +64,17 @@ const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Pr
   const origins = backendConfiguration().origins;
   if (!origins) return { data: null, failure: null };
   const operations = new Operations(coinClients(origins, referrer).client);
-  const queries = new QueryClient();
   try {
-    const data = await queries.fetchQuery({
-      queryKey: queryKeys.poolSnapshot(poolAddress),
-      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations }, signal, (pool, stats) => {
-        chartStream(poolAddress).resolve(pool, stats);
-        // Overlap these with metadata. The page awaits this same request-scoped promise.
-        void readPanels(pool, referrer, true).catch(() => undefined);
-      }),
-      ...marketCachePolicy.poolSnapshot,
+    const data = await resolvePoolSnapshot(poolAddress, { operations }, undefined, (pool, stats) => {
+      chartStream(poolAddress).resolve(pool, stats);
+      // Overlap these with metadata. The page awaits this same request-scoped promise.
+      void readPanels(pool, referrer, true).catch(() => undefined);
     });
     return { data, failure: null };
   } catch (error) {
     return { data: null, failure: snapshotFailure(error) };
   } finally {
     chartStream(poolAddress).resolve(null);
-    queries.clear();
   }
 });
 
@@ -132,18 +125,10 @@ export default async function CoinPage({ params, searchParams }: Props) {
   if (!backendConfiguration().origins) return null;
   return (
     <>
-      <Suspense fallback={null}><Preview address={poolAddress} searchParams={searchParams} /></Suspense>
       <Suspense fallback={null}><Opening address={poolAddress} /></Suspense>
       <Suspense fallback={<Loading />}><Market poolAddress={poolAddress} searchParams={searchParams} /></Suspense>
     </>
   );
-}
-
-async function Preview({ address, searchParams }: { address: string; searchParams: Props['searchParams'] }) {
-  const { data } = await readPoolSnapshot(address, await referringUrl(address, searchParams));
-  if (!data || data.quality === 'stale') return null;
-  const preview = await readDailyPreview(data.pool.poolAddress, data.createdAt);
-  return preview ? <ChartPricePreview preview={preview} /> : null;
 }
 
 async function Opening({ address }: { address: string }) {

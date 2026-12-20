@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { V2ContractTypes } from '@kindle/sdk';
 import { expect, test, vi } from 'vitest';
-import { canonicalCandleToDisplayBar, createReplayUdfDatafeed, extendCandleProbe, openingPriceBars } from './udf-datafeed';
+import { canonicalCandleToDisplayBar, createReplayUdfDatafeed, extendCandleProbe, openingPriceBars, previewPriceBars } from './udf-datafeed';
 
 function capture(name: string) {
   return JSON.parse(readFileSync(new URL(`../../core/test-fixtures/candles/${name}.json`, import.meta.url), 'utf8'));
@@ -23,6 +23,14 @@ test('the opening seed needs both pages from the same snapshot', async () => {
   expect(openingPriceBars(await extendCandleProbe(head, read))).toEqual(openingPriceBars(five));
   expect(read).toHaveBeenCalledWith('40');
   await expect(extendCandleProbe(head, async () => ({ ...tail, revision: '84' }))).rejects.toThrow('continuation');
+});
+
+test('the preview accepts a partial current page without a predecessor', () => {
+  const page = { ...five, quality: 'partial' as const, nextCursor: null, data: { ...five.data, items: five.data.items.slice(-3) } };
+  expect(previewPriceBars(page)).toHaveLength(3);
+  expect(previewPriceBars({ ...page, data: { ...page.data, items: [] } })).toBeUndefined();
+  const gap = { ...page, data: { ...page.data, items: page.data.items.map((item, index) => index === 2 ? { ...item, completenessStatus: 'backfill_incomplete' } : item) } };
+  expect(previewPriceBars(gap)).toBeUndefined();
 });
 
 test.each([

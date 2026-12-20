@@ -374,6 +374,18 @@ export function openingPriceBars(page: OpeningPage, earlier?: OpeningPage) {
   return items.map(item => canonicalCandleToDisplayBar(item));
 }
 
+// The preview describes only the page already in hand. It does not establish
+// where the interactive series begins, so a predecessor is unnecessary here.
+export function previewPriceBars(page: OpeningPage) {
+  if (page.quality === 'stale' || page.data.items.length === 0) return;
+  if (page.data.items.some(candle =>
+    !['live_interval', 'interval_elapsed', 'complete_through_watermark'].includes(
+      (candle as unknown as { completenessStatus?: string }).completenessStatus ?? ''
+    )
+  )) return;
+  return page.data.items.map(item => canonicalCandleToDisplayBar(item));
+}
+
 function canonicalChartContent(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalChartContent).join(',')}]`;
   if (value !== null && typeof value === 'object')

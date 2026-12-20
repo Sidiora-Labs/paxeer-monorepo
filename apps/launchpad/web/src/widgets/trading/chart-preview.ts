@@ -1,13 +1,12 @@
-import type { V2ContractTypes } from '@kindle/sdk';
 import { dataApiUrl } from '@/core/sdk-config';
 import { chartFormatter } from './chart-quote';
 import type { ChartOpening } from './chart-opening';
 import type { ChartTap } from './chart-tap';
-import { canonicalCandleToDisplayBar, decodeChartPage } from './udf-datafeed';
+import { decodeChartPage, previewPriceBars } from './udf-datafeed';
 
-function show(opening: ChartOpening, pool: string, items: V2ContractTypes['Candle'][]) {
-  if (!items.length) return;
-  const bars = items.map(item => canonicalCandleToDisplayBar(item));
+function show(opening: ChartOpening, pool: string, page: ReturnType<typeof decodeChartPage>) {
+  const bars = previewPriceBars(page);
+  if (!bars?.length) return;
   const last = bars[bars.length - 1].close;
   opening.preview({
     pool, interval: '5', now: Math.floor(Date.now() / 1000), documents: [], bars,
@@ -20,9 +19,8 @@ function show(opening: ChartOpening, pool: string, items: V2ContractTypes['Candl
 export function previewTap(opening: ChartOpening, tap: ChartTap) {
   return tap.body.then(body => {
     const page = decodeChartPage(body, tap.pool, '5m', tap.from, tap.to);
-    if (page.quality === 'stale' || !page.watermark || page.nextCursor) return;
-    if (page.quality === 'complete' && page.watermark.integrity === 'healthy')
-      show(opening, tap.pool, page.data.items);
+    if (page.quality === 'stale') return;
+    show(opening, tap.pool, page);
     return page;
   }).catch(() => undefined);
 }
