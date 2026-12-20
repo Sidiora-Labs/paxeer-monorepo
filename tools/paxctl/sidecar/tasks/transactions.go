@@ -24,8 +24,8 @@ import (
 	stakingtypes "github.com/sei-protocol/sei-chain/sei-cosmos/x/staking/types"
 	upgradetypes "github.com/sei-protocol/sei-chain/sei-cosmos/x/upgrade/types"
 
-	"github.com/sei-protocol/seictl/sidecar/engine"
-	"github.com/sei-protocol/seictl/sidecar/rpc"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/rpc"
 )
 
 // tmRPCTimeout bounds the underlying HTTP client so a wedged seid does

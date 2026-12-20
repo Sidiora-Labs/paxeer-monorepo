@@ -143,10 +143,10 @@ fn go_fixture_matches_the_canonical_publication() {
     let go = GoFixture::load(VERSION);
     assert_eq!(
         go.module,
-        "github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"
+        "github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go"
     );
     assert_eq!(go.tag, "sdk/platform/go/v0.1.0");
-    assert_eq!(go.location, "https://proxy.golang.org/github.com/!sidiora-!labs/!layer!x-!network/sdk/platform/go/@v/v0.1.0.zip");
+    assert_eq!(go.location, "https://proxy.golang.org/github.com/!sidiora-!labs/paxeer-monorepo/sdk/platform/go/@v/v0.1.0.zip");
     assert_eq!(&ARCHIVE[..4], b"PK\x03\x04");
     let member = format!("{}@v{VERSION}/go.mod", go.module);
     assert!(ARCHIVE

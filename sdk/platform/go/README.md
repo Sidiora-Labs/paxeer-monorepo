@@ -4,7 +4,7 @@ Use this Go 1.25 module for Agent and Human API requests, native programs, recei
 
 ## Install
 
-Once the module is tagged, run `go get github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go@v0.1.0` inside a Go module. The declared module path is historical. Until it is available, use a local checkout of the SDK and run `go run ./examples/quickstart` from this directory.
+Once the module is tagged, run `go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go@v0.1.0` inside a Go module. Until it is available, use a local checkout of the SDK and run `go run ./examples/quickstart` from this directory.
 
 ## Quickstart
 
@@ -20,7 +20,7 @@ import (
 	"net/http"
 	"time"
 
-	layerx "github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"
+	layerx "github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go"
 )
 
 func main() {

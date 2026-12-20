@@ -8,10 +8,10 @@ import (
 	"slices"
 	"time"
 
-	"chainflow-data-gateway/internal/apijson"
-	"chainflow-data-gateway/internal/param"
-	"chainflow-data-gateway/internal/requestconfig"
-	"chainflow-data-gateway/option"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/apijson"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/param"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/requestconfig"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"
 )
 
 // GatewayService contains methods and other services that help with interacting

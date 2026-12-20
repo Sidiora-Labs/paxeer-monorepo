@@ -24,8 +24,8 @@ import (
 	govtypes "github.com/sei-protocol/sei-chain/sei-cosmos/x/gov/types"
 	upgradetypes "github.com/sei-protocol/sei-chain/sei-cosmos/x/upgrade/types"
 
-	"github.com/sei-protocol/seictl/sidecar/engine"
-	"github.com/sei-protocol/seictl/sidecar/wire"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/wire"
 	"github.com/sei-protocol/seilog"
 )
 

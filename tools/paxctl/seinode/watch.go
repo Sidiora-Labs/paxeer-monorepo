@@ -12,7 +12,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/sei-protocol/sei-k8s-controller/sdk/sei"
-	"github.com/sei-protocol/seictl/internal/cliutil"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/cliutil"
 )
 
 // nodePhases is the SeiNodePhase enum (seinode_types.go:251). A SeiNode

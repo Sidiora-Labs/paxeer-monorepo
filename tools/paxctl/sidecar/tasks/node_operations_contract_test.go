@@ -53,9 +53,9 @@ import (
 	tmtypes "github.com/sei-protocol/sei-chain/sei-tendermint/types"
 	dbm "github.com/tendermint/tm-db"
 
-	"github.com/sei-protocol/seictl/sidecar/engine"
-	"github.com/sei-protocol/seictl/sidecar/rpc"
-	seis3 "github.com/sei-protocol/seictl/sidecar/s3"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/rpc"
+	seis3 "github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/s3"
 )
 
 const repairChainID = "repair-326"

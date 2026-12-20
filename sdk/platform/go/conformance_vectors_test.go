@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	sdk "github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"
+	sdk "github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go"
 )
 
 // These entry points keep the conformance suite on the published Go verifier API.

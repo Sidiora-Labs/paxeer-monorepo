@@ -9,7 +9,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/sei-protocol/seictl/internal/cliutil"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/cliutil"
 )
 
 func parseCascade(raw string) (*metav1.DeletionPropagation, error) {

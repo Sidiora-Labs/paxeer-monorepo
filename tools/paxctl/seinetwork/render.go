@@ -7,7 +7,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
 
-	"github.com/sei-protocol/seictl/internal/cliutil"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/cliutil"
 )
 
 type renderArgs struct {

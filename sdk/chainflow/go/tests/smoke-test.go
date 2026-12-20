@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	sdk "chainflow-data-gateway"
-	"chainflow-data-gateway/option"
+	sdk "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"
 )
 
 // Smoke test: calls every generated operation once to confirm the SDK can reach each endpoint.

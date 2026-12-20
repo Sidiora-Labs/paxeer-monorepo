@@ -13,7 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/sei-protocol/seictl/internal/cliutil"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/cliutil"
 )
 
 // stateSyncPreset is the embedded preset the state-sync command renders.

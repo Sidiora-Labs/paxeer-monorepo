@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/sei-protocol/seictl/internal/releaseproof"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/releaseproof"
 )
 
 func main() {

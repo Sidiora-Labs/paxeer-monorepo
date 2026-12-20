@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 	"time"
 
-	"github.com/sei-protocol/seictl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
 )
 
 const exactParamsKey = "__seictl_task_params_json_v1"

@@ -6,7 +6,7 @@ import (
 
 	govtypes "github.com/sei-protocol/sei-chain/sei-cosmos/x/gov/types"
 
-	"github.com/sei-protocol/seictl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
 )
 
 func TestBuildVoteMsg(t *testing.T) {

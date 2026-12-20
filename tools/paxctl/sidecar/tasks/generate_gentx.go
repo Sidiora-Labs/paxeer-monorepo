@@ -36,7 +36,7 @@ import (
 	genutiltypes "github.com/sei-protocol/sei-chain/sei-cosmos/x/genutil/types"
 	stakingcli "github.com/sei-protocol/sei-chain/sei-cosmos/x/staking/client/cli"
 
-	"github.com/sei-protocol/seictl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
 	"github.com/sei-protocol/seilog"
 )
 

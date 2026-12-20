@@ -1,7 +1,7 @@
 package chainflowdatagateway
 
 import (
-	"chainflow-data-gateway/internal/param"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/param"
 	"io"
 )
 

@@ -21,7 +21,7 @@ builds:
       - arm64
     ldflags:
       - -s -w
-      - -X github.com/sei-protocol/seictl/internal/cliutil.Version={{ .Tag }}
+      - -X github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/cliutil.Version={{ .Tag }}
     flags:
       - -trimpath
 

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	layerx "github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"
+	layerx "github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go"
 )
 
 func main() {

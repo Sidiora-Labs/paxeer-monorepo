@@ -8,8 +8,8 @@ import (
 
 	"github.com/sei-protocol/sei-chain/sei-cosmos/crypto/keyring"
 
-	"github.com/sei-protocol/seictl/sidecar/rpc"
-	"github.com/sei-protocol/seictl/sidecar/wire"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/rpc"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/wire"
 )
 
 // TaskType identifies the kind of task to execute.

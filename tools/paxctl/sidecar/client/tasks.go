@@ -7,7 +7,7 @@ import (
 
 	"github.com/cosmos/btcutil/bech32"
 	seiconfig "github.com/sei-protocol/sei-config"
-	"github.com/sei-protocol/seictl/sidecar/wire"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/wire"
 )
 
 const seiBech32HRP = "sei"

@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sei-protocol/seictl/internal/patch"
-	"github.com/sei-protocol/seictl/sidecar/engine"
-	"github.com/sei-protocol/seictl/sidecar/rpc"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/internal/patch"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/rpc"
 	"github.com/sei-protocol/seilog"
 )
 

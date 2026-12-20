@@ -10,9 +10,9 @@ import (
 	"net/url"
 	"slices"
 
-	"chainflow-data-gateway/internal/apijson"
-	"chainflow-data-gateway/internal/requestconfig"
-	"chainflow-data-gateway/option"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/apijson"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/requestconfig"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"
 )
 
 // MarketService contains methods and other services that help with interacting

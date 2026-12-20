@@ -8,29 +8,17 @@ Configure node JSON-RPC separately.
 
 ## Installation
 
-The checked-in [go.mod](./go.mod) declares `module chainflow-data-gateway`.
-That hostname-free name is the import path, not a downloadable public module
-address. Consume this checkout with a local `replace`; do not invent a published
-GitHub module path.
-
-From a directory outside the monorepo, create a consumer module (use your own
-module name and the absolute path to your checkout):
+The checked-in [go.mod](./go.mod) declares `module github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go`.
+After the release is tagged, install it in a new consumer module.
 
 ```sh
-CHAINFLOW_SDK=/absolute/path/to/paxeer-monorepo/sdk/chainflow/go
 mkdir chainflow-example
 cd chainflow-example
 go mod init example.com/chainflow-example
-go mod edit -replace="chainflow-data-gateway=$CHAINFLOW_SDK"
-go get chainflow-data-gateway@v0.0.0
+go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go@v0.1.0
 ```
 
-The replacement supplies the SDK locally; Go downloads its declared dependencies.
-Keep `sdk "chainflow-data-gateway"` and `"chainflow-data-gateway/option"` in
-imports. The local `v0.0.0` requirement does not claim a published SDK release.
-Save the usage example as `main.go` in the consumer module. A local replacement
-must also be available to other developers or CI using that consumer. After saving
-`main.go`, resolve dependencies and compile the new consumer:
+Save the example as `main.go`, then build the consumer.
 
 ```sh
 go mod tidy
@@ -52,7 +40,7 @@ import (
 	"log"
 	"strings"
 
-	sdk "chainflow-data-gateway"
+	sdk "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go"
 )
 
 func main() {
@@ -121,7 +109,7 @@ if err != nil {
 	return
 }
 
-// imports: "context", "errors", "fmt", sdk "chainflow-data-gateway"
+// imports: "context", "errors", "fmt", sdk "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go"
 ```
 
 Handle transport errors separately from `*sdk.Error`. Avoid logging whole errors,
@@ -144,7 +132,7 @@ client := sdk.NewClient(
 	option.WithRequestTimeout(60*time.Second),
 )
 
-// imports: sdk "chainflow-data-gateway", "chainflow-data-gateway/option", "time"
+// imports: sdk "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go", "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option", "time"
 ```
 
 | Option | Type | Default | Description |

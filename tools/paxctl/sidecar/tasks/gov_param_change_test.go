@@ -8,7 +8,7 @@ import (
 	sdk "github.com/sei-protocol/sei-chain/sei-cosmos/types"
 	proposal "github.com/sei-protocol/sei-chain/sei-cosmos/x/params/types/proposal"
 
-	"github.com/sei-protocol/seictl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
 )
 
 func validParamChangeRequest() GovParamChangeRequest {

@@ -1,4 +1,4 @@
-module chainflow-data-gateway
+module github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go
 
 go 1.25
 

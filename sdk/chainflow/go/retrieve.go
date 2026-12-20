@@ -3,7 +3,7 @@ package chainflowdatagateway
 import (
 	"context"
 
-	"chainflow-data-gateway/option"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"
 )
 
 // These aliases preserve the original Go names while matching the other clients.

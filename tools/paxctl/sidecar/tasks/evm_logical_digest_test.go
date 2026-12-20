@@ -16,7 +16,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
 
-	seis3 "github.com/sei-protocol/seictl/sidecar/s3"
+	seis3 "github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/s3"
 )
 
 // digestRecordingUploader captures every put body keyed by S3 key.

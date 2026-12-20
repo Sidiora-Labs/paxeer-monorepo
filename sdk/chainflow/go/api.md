@@ -1,7 +1,7 @@
 # Chainflow Data Gateway Go API
 
 Reference of the generated REST operations, grouped by resource. See
-[the README](./README.md) for local module installation, authentication and the
+[the README](./README.md) for module installation, authentication and the
 merged network context. Requests go to the Chainflow data gateway at
 `https://data.feed.chainflowtrading.com/`; chain JSON-RPC uses public node roots
 and EVM chain ID 125. Explorer data here is a snapshot of observations.
@@ -75,8 +75,8 @@ import (
 	"fmt"
 	"os"
 
-	sdk "chainflow-data-gateway"
-	"chainflow-data-gateway/option"
+	sdk "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"
 )
 
 client := sdk.NewClient(
@@ -126,7 +126,7 @@ Use a WebSocket transport such as `github.com/gorilla/websocket` (install it in
 your consumer with `go get github.com/gorilla/websocket@v1.5.3`). This helper mints
 and uses the token in the upgrade request, then prints only scope and expiry.
 Its imports are `"context"`, `"errors"`, `"fmt"`, `"io"`, `"net/url"`, `"time"`,
-`sdk "chainflow-data-gateway"`, `"chainflow-data-gateway/option"`, and
+`sdk "github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go"`, `"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/option"`, and
 `"github.com/gorilla/websocket"`.
 
 ```go

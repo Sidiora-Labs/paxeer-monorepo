@@ -3,7 +3,7 @@ package tasks
 import (
 	"context"
 	"errors"
-	"github.com/sei-protocol/seictl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
 	"strings"
 	"testing"
 

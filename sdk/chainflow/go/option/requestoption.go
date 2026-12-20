@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"chainflow-data-gateway/internal/requestconfig"
+	"github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go/internal/requestconfig"
 	"github.com/tidwall/sjson"
 )
 

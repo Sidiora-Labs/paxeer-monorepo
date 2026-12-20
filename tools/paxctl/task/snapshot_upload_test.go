@@ -18,7 +18,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	sidecar "github.com/sei-protocol/seictl/sidecar/client"
+	sidecar "github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/client"
 )
 
 func rawResult(t *testing.T, r snapshotUploadResult) *json.RawMessage {

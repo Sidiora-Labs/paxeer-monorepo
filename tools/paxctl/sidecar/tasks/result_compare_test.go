@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	seis3 "github.com/sei-protocol/seictl/sidecar/s3"
-	"github.com/sei-protocol/seictl/sidecar/shadow"
+	seis3 "github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/s3"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/shadow"
 )
 
 // newTestComparisonLoop wires a comparison loop against two RPC servers whose

@@ -13,10 +13,10 @@ import (
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/urfave/cli/v3"
 
-	"github.com/sei-protocol/seictl/seinetwork"
-	"github.com/sei-protocol/seictl/seinode"
-	"github.com/sei-protocol/seictl/task"
-	"github.com/sei-protocol/seictl/workflow"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/seinetwork"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/seinode"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/task"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/workflow"
 )
 
 //go:embed version.json

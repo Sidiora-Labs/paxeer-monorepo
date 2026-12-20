@@ -25,10 +25,10 @@ import (
 	authtx "github.com/sei-protocol/sei-chain/sei-cosmos/x/auth/tx"
 	govtypes "github.com/sei-protocol/sei-chain/sei-cosmos/x/gov/types"
 
-	sidecar "github.com/sei-protocol/seictl/sidecar/client"
-	"github.com/sei-protocol/seictl/sidecar/engine"
-	"github.com/sei-protocol/seictl/sidecar/tasks"
-	"github.com/sei-protocol/seictl/sidecar/wire"
+	sidecar "github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/client"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/engine"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/tasks"
+	"github.com/Sidiora-Labs/paxeer-monorepo/tools/paxctl/sidecar/wire"
 )
 
 func TestServerDefaultAuthentication(t *testing.T) {
