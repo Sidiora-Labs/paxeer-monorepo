@@ -13,7 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Command-line tools</p>
       <h2>Source build</h2>
-      <p>Publication of <code>layerxctl 0.1.0</code> is on hold until the programs runtime and registry dependencies are published. From the repository root, check the local package with</p>
+      <p>Build <code>sidioralabs-layerxctl</code> from source, in the monorepo at <code>cmd/layerxctl</code>. Publication depends on the programs runtime and registry.</p>
       <pre><code>{"cargo test --manifest-path cmd/layerxctl/Cargo.toml"}</code></pre>
     </DocsLayout>
   )

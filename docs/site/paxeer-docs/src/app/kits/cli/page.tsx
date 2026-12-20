@@ -12,8 +12,8 @@ export default function Page() {
         <p className="page-description">Inspect commands for accounts, receipts and program workspaces.</p>
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
-      <h2>Release status</h2>
-      <p>The layerx-platform-cli 0.1.0 command depends on the emulator and unpublished Rust crates.</p>
+      <h2>Source build</h2>
+      <p>Build <code>layerx-platform-cli</code> from source, in the monorepo at <code>tools/platform/cli</code>. Publication requires the emulator and its Rust dependencies.</p>
       <h2>Main calls</h2>
       <p><code>layerx new</code> creates a workspace. <code>layerx receipt get</code> reads execution evidence.</p>
       <h2>Source and changes</h2>

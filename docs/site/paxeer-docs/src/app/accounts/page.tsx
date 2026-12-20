@@ -34,7 +34,7 @@ layerx wallet derive --bind --rpc "$ENDPOINT" < phrase.txt`}</code></pre>
 )`}</code></pre>
     <p>The SDK normalizes the signature to low-s form with v equal to 27 or 28, verifies that it recovers the requested signing address, asks the wallet twice, and compares the canonical signatures. A mismatch refuses derivation with <code>wallet_signature_not_deterministic</code>. A signer mismatch refuses with <code>wallet_signer_mismatch</code>.</p>
     <p>The derivation signature is itself secret: anyone holding it can derive the LayerX key. The message names the authorized origin, selected by <code>ACCOUNT_DERIVATION_ORIGIN</code> in the TypeScript SDK. Keep the signature out of application logs and storage. A self-hosted origin changes the message and the resulting key, so the chosen origin remains stable for recovery.</p>
-    <pre><code>{`import { deriveFromBrowserWallet, autoBindLayerX } from '@sidiora/layerx-sdk/browser'
+    <pre><code>{`import { deriveFromBrowserWallet, autoBindLayerX } from '@sidioralabs/layerx-sdk/browser'
 
 const account = await deriveFromBrowserWallet(window.ethereum, {
   chainId: 125,

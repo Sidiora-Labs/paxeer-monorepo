@@ -6,9 +6,9 @@ Explore the local environment without connecting to a live network.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Release status
+## Source build
 
-The layerx-platform-emulator 0.1.0 library requires unpublished Rust crates and the native LayerX core.
+Build `layerx-platform-emulator` from source, in the monorepo at `tools/platform/emulator`. Publication requires the native LayerX core and its Rust dependencies.
 
 ## Main calls
 

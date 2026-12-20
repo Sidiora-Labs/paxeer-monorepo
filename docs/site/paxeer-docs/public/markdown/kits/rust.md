@@ -8,7 +8,7 @@ Select a registration tenant and prepare a node connection.
 
 ## Source build
 
-Publication of `layerx-sdk 0.1.0` is on hold until the programs runtime and registry dependencies are published. From the repository root, check the local package with
+Build `sidioralabs-layerx-sdk` from source, in the monorepo at `services/agent/crates/layerx-sdk`. Publication depends on the programs runtime and registry.
 
 ```
 cargo test --manifest-path services/agent/crates/layerx-sdk/Cargo.toml

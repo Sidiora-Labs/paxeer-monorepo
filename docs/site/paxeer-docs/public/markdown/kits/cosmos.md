@@ -8,11 +8,9 @@ Encode native messages and query REST services from JavaScript.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @pax-js/cosmos@0.1.0
+npm install @sidioralabs/pax-cosmos@0.1.0
 ```
 
 ## Quickstart
@@ -20,7 +18,7 @@ npm install @pax-js/cosmos@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { Encoder } from '@pax-js/cosmos/encoding'
+import { Encoder } from '@sidioralabs/pax-cosmos/encoding'
 const response = await fetch('https://api-mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_chainId', params: [], id: 1 }),

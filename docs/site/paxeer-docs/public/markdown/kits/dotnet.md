@@ -6,9 +6,9 @@ Prepare JSON values for Human API operations in C#.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Release status
+## Source build
 
-LayerX.Sdk 0.1.0 needs a build and test run with .NET 10 before publication.
+Build `LayerX.Sdk` from source, in the monorepo at `sdk/platform/dotnet`. The package is not in a registry.
 
 ## Main calls
 

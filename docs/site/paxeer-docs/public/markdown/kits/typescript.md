@@ -8,11 +8,9 @@ Prepare an idempotent operation for the Human API.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @sidiora/layerx-sdk@0.1.0
+npm install @sidioralabs/layerx-sdk@0.1.0
 ```
 
 ## Quickstart
@@ -20,7 +18,7 @@ npm install @sidiora/layerx-sdk@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { PxClient } from "@sidiora/layerx-sdk";
+import { PxClient } from "@sidioralabs/layerx-sdk";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();

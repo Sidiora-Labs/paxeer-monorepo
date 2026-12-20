@@ -12,8 +12,8 @@ export default function Page() {
         <p className="page-description">Prepare JSON values for Human API operations in C#.</p>
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
-      <h2>Release status</h2>
-      <p>LayerX.Sdk 0.1.0 needs a build and test run with .NET 10 before publication.</p>
+      <h2>Source build</h2>
+      <p>Build <code>LayerX.Sdk</code> from source, in the monorepo at <code>sdk/platform/dotnet</code>. The package is not in a registry.</p>
       <h2>Main calls</h2>
       <p>Use <code>PlatformClient</code> with <code>HumanHttpTransport</code>. Request a quote with <code>HumanMoveQuoteAsync</code> before an authorized commit.</p>
       <h2>Source and changes</h2>

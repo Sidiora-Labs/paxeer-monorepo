@@ -8,7 +8,7 @@ Read pending EVM state or inspect a specific block.
 
 ## Source build
 
-Publication of `layerxctl 0.1.0` is on hold until the programs runtime and registry dependencies are published. From the repository root, check the local package with
+Build `sidioralabs-layerxctl` from source, in the monorepo at `cmd/layerxctl`. Publication depends on the programs runtime and registry.
 
 ```
 cargo test --manifest-path cmd/layerxctl/Cargo.toml

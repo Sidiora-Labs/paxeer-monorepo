@@ -13,8 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Command-line tools</p>
       <h2>Install</h2>
-      <p>Use the following commands after the next release.</p>
-      <pre><code>{"npm init -y\nnpm install @paxeer/names-cli@0.1.0"}</code></pre>
+      <pre><code>{"npm init -y\nnpm install @sidioralabs/paxeer-names-cli@0.1.0"}</code></pre>
       <h2>Quickstart</h2>
       <p>Check the network and compute a name locally.</p>
       <pre><code>{"npx paxnames inspect --name example.pax --rpc https://api-mainnet-beta.paxeer.network"}</code></pre>

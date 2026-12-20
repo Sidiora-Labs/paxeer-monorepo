@@ -57,7 +57,7 @@ The fork includes its own application framework, stores, account types, and modu
 | `proto/` | Protobuf definitions for SDK modules |
 | `store/` | State store abstraction and implementations |
 | `storev2/`, `codec/`, `crypto/` | Store v2, codec, and cryptography support |
-| `platform/`, `wallet/`, `js/` | Platform language SDKs, wallet SDK, and the first-party @pax-js/cosmos package |
+| `platform/`, `wallet/`, `js/` | Platform language SDKs, wallet SDK, and the first-party @sidioralabs/pax-cosmos package |
 
 ## Key Modules
 
@@ -173,7 +173,7 @@ make paxeer-test
 
 ## Documentation
 
-Use `docs/system/sdk.md` for exported SDK symbols and source paths. The first-party @pax-js/cosmos package in `sdk/js` is edited in place and aligned to the protos of this repository.
+Use `docs/system/sdk.md` for exported SDK symbols and source paths. The first-party @sidioralabs/pax-cosmos package in `sdk/js` is edited in place and aligned to the protos of this repository.
 
 ### Upstream Resources
 

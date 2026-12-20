@@ -10,6 +10,8 @@ Choose a node transaction flow or a Human payment journey before selecting a cli
 
 ## Rust
 
+Build `sidioralabs-layerx-sdk` from source, in the monorepo at `services/agent/crates/layerx-sdk`. Publication depends on the programs runtime and registry.
+
 Use `RpcClient` for node access and hosted registration. Sign the digest from `register::binding` before registering. Node connections use `RpcClient::connect_node`; `RpcClient::get_balance` reads an EVM balance, and `RpcClient::send_raw_transaction` submits signed transaction bytes.
 
 ### Registration binding
@@ -79,12 +81,16 @@ fn wait_for_commit(
 
 ## TypeScript
 
+```
+npm install @sidioralabs/layerx-sdk
+```
+
 Use `JsonRpcClient` for node reads and signed EVM transaction submission. `ProductionClient` provides Human operations through a configured Human transport. Registration and faucet calls use the hosted gateway contract.
 
 ### Connect and submit a transaction
 
 ```
-import { JsonRpcClient } from "@sidiora/layerx-sdk";
+import { JsonRpcClient } from "@sidioralabs/layerx-sdk";
 
 export function openNode(endpoint: string): JsonRpcClient {
   return new JsonRpcClient(endpoint);
@@ -98,7 +104,7 @@ export function send(rpc: JsonRpcClient, signedTransaction: Uint8Array): Promise
 ### Quote and commit a Human payment
 
 ```
-import { ProductionClient, idempotencyKey } from "@sidiora/layerx-sdk";
+import { ProductionClient, idempotencyKey } from "@sidioralabs/layerx-sdk";
 
 type MoveRequest = {
   source: string;
@@ -123,8 +129,8 @@ export async function pay(
 ### Verify canonical receipt bytes
 
 ```
-import { verifySequencerReceipt } from "@sidiora/layerx-sdk";
-import type { SequencerReceiptKey, SequencerReceiptVerification } from "@sidiora/layerx-sdk";
+import { verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
+import type { SequencerReceiptKey, SequencerReceiptVerification } from "@sidioralabs/layerx-sdk";
 
 export function verify(
   signedReceipt: Uint8Array,
@@ -136,6 +142,10 @@ export function verify(
 ```
 
 ## Python
+
+```
+pip install sidioralabs-layerx-sdk
+```
 
 `PaymentRpc` sends node methods at the root path `/`. The hosted gateway client handles registration and faucet methods at its configured service endpoint. Registration takes lowercase hexadecimal keys and signatures; funding requires a Bearer identity session.
 
@@ -198,6 +208,10 @@ def verify(
 
 ## Go
 
+```
+go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go@v0.1.0
+```
+
 Use `NewHumanHTTPTransport` and `Client.Human` for a quote followed by an idempotent commit. The Go package is in sdk/platform/go; its import path is declared by that directory's go.mod.
 
 ### Quote and commit a Human payment
@@ -209,7 +223,7 @@ import (
 	"context"
 	"net/http"
 
-	layerx "github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"
+	layerx "github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go"
 )
 
 type Money struct {
@@ -270,7 +284,7 @@ func pay(ctx context.Context, apiURL, apiToken, source, destination, paymentKey 
 ```
 package main
 
-import layerx "github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"
+import layerx "github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go"
 
 func verify(receiptJSON, rawTransaction []byte, keys layerx.ReceiptKeys) (layerx.SequencerReceiptVerification, error) {
 	return layerx.VerifySequencerReceipt(receiptJSON, rawTransaction, keys)
@@ -278,6 +292,8 @@ func verify(receiptJSON, rawTransaction []byte, keys layerx.ReceiptKeys) (layerx
 ```
 
 ## JVM
+
+Build `com.sidiora.layerx:layerx-sdk` from source, in the monorepo at `sdk/platform/jvm`. This Maven coordinate is not in a registry.
 
 Configure `HttpProductionTransport` with the Human and agent origins. Human payments use `ProductionClient.human` and typed options. The JVM SDK source is in sdk/platform/jvm.
 
@@ -350,6 +366,8 @@ public final class Verify {
 
 ## Swift
 
+Build `LayerXSDK` from source, in the monorepo at `sdk/platform/swift`. The library is not in a registry.
+
 Use `PlatformClient` with `HumanHTTPTransport` for a payment quote and commit. Access tokens and idempotency keys use dedicated types. The Swift package is in sdk/platform/swift.
 
 ### Quote and commit a Human payment
@@ -392,6 +410,8 @@ func verify(receiptBytes: Data, rawTransaction: Data, keys: [ReceiptKeys], recei
 ```
 
 ## .NET
+
+Build `LayerX.Sdk` from source, in the monorepo at `sdk/platform/dotnet`. The package is not in a registry.
 
 Use `PlatformClient` with `HumanHttpTransport`, `AccessToken`, and `IdempotencyKey` for the Human payment flow. The .NET project is in sdk/platform/dotnet.
 

@@ -322,7 +322,7 @@ The SDK normalizes the signature to low-s form with v equal to 27 or 28, verifie
 The derivation signature is itself secret: anyone holding it can derive the LayerX key. The message names the authorized origin, selected by `ACCOUNT_DERIVATION_ORIGIN` in the TypeScript SDK. Keep the signature out of application logs and storage. A self-hosted origin changes the message and the resulting key, so the chosen origin remains stable for recovery.
 
 ```
-import { deriveFromBrowserWallet, autoBindLayerX } from '@sidiora/layerx-sdk/browser'
+import { deriveFromBrowserWallet, autoBindLayerX } from '@sidioralabs/layerx-sdk/browser'
 
 const account = await deriveFromBrowserWallet(window.ethereum, {
   chainId: 125,
@@ -5190,11 +5190,9 @@ Apply budgets and receipt checks to agent spending.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @sidiora/layerx-agent-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
+npm install @sidioralabs/layerx-agent-middleware@0.1.0 @sidioralabs/layerx-sdk@0.1.0
 ```
 
 ## Quickstart
@@ -5202,8 +5200,8 @@ npm install @sidiora/layerx-agent-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { PxClient } from "@sidiora/layerx-sdk";
-import { platform_mw_agent } from "@sidiora/layerx-agent-middleware";
+import { PxClient } from "@sidioralabs/layerx-sdk";
+import { platform_mw_agent } from "@sidioralabs/layerx-agent-middleware";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();
@@ -5228,11 +5226,9 @@ Connect agent tools to an authenticated transport.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @sidiora/layerx-agent-integrations@0.1.0
+npm install @sidioralabs/layerx-agent-integrations@0.1.0
 ```
 
 ## Quickstart
@@ -5240,8 +5236,8 @@ npm install @sidiora/layerx-agent-integrations@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { LAYERX_TOOLS } from "@sidiora/layerx-agent-integrations";
-import { LayerXMcpServer, VerifiedEventQueue } from "@sidiora/layerx-agent-integrations/mcp";
+import { LAYERX_TOOLS } from "@sidioralabs/layerx-agent-integrations";
+import { LayerXMcpServer, VerifiedEventQueue } from "@sidioralabs/layerx-agent-integrations/mcp";
 
 const rpc = "https://api-mainnet-beta.paxeer.network";
 const response = await fetch(rpc, {
@@ -5272,21 +5268,20 @@ Connect a mobile app to the Human API with brokered sessions.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
 
-## Install
+## Source build
 
-Use this coordinate after the next release of `com.sidiora.layerx:layerx-android:0.1.0`.
+Build `com.sidiora.layerx:layerx-android` from source, in the monorepo at `sdk/integrations/android`. This Maven coordinate is not in a registry.
+
+With JDK 21 and Maven, install locally from the repository root.
 
 ```
-mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-android:0.1.0
+mvn -f sdk/platform/jvm/pom.xml install
+mvn -f sdk/integrations/android/pom.xml install
 ```
 
 ## Quickstart
 
-Use Git, Maven and JDK 21 to run the source examples in the test suite. The install command downloads the artifact. Use the same coordinates in your project dependencies.
-
 ```
-git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
-cd paxeer-monorepo
 mvn -f sdk/integrations/android/examples/quickstart/pom.xml compile exec:java
 ```
 
@@ -5310,11 +5305,10 @@ Compile a deterministic amount check to WebAssembly.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install --save-dev assemblyscript@0.27.31 @sidiora/layerx-program-sdk@0.1.0
+npm install @sidioralabs/layerx-program-sdk@0.1.0
+npm install --save-dev assemblyscript@0.27.31
 ```
 
 ## Quickstart
@@ -5322,7 +5316,7 @@ npm install --save-dev assemblyscript@0.27.31 @sidiora/layerx-program-sdk@0.1.0
 Save as guest.ts and compile with the supplied settings.
 
 ```
-import { acceptCallInput, reserveCallInput } from "@sidiora/layerx-program-sdk";
+import { acceptCallInput, reserveCallInput } from "@sidioralabs/layerx-program-sdk";
 
 export function layerx_main(input: i64): i64 { return input & 255; }
 export function layerx_reserve(length: i32): i32 { return reserveCallInput(length); }
@@ -5332,7 +5326,7 @@ export function layerx_call(ptr: i32, length: i32): i32 {
 ```
 
 ```
-npx asc guest.ts --config node_modules/@sidiora/layerx-program-sdk/asconfig.json --outFile guest.wasm
+npx asc guest.ts --config node_modules/@sidioralabs/layerx-program-sdk/asconfig.json --outFile guest.wasm
 npx layerx-determinism-lint --abi-version 1 guest.ts guest.wasm
 ```
 
@@ -5352,11 +5346,9 @@ Evaluate payment offers and check receipt evidence.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @sidiora/layerx-buyer-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
+npm install @sidioralabs/layerx-buyer-middleware@0.1.0 @sidioralabs/layerx-sdk@0.1.0
 ```
 
 ## Quickstart
@@ -5364,8 +5356,8 @@ npm install @sidiora/layerx-buyer-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { PxClient } from "@sidiora/layerx-sdk";
-import { evidenceRung } from "@sidiora/layerx-buyer-middleware";
+import { PxClient } from "@sidioralabs/layerx-sdk";
+import { evidenceRung } from "@sidioralabs/layerx-buyer-middleware";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();
@@ -5400,9 +5392,9 @@ Inspect commands for accounts, receipts and program workspaces.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Release status
+## Source build
 
-The layerx-platform-cli 0.1.0 command depends on the emulator and unpublished Rust crates.
+Build `layerx-platform-cli` from source, in the monorepo at `tools/platform/cli`. Publication requires the emulator and its Rust dependencies.
 
 ## Main calls
 
@@ -5424,11 +5416,9 @@ Inspect Solidity interfaces and compile chain contracts locally.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install pax-chain@0.1.0
+npm install @sidioralabs/pax-chain@0.1.0
 ```
 
 ## Quickstart
@@ -5436,7 +5426,7 @@ npm install pax-chain@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { chainId, precompiles } from 'pax-chain'
+import { chainId, precompiles } from '@sidioralabs/pax-chain'
 const response = await fetch('https://api-mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_chainId', params: [], id: 1 }),
@@ -5463,11 +5453,9 @@ Encode native messages and query REST services from JavaScript.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @pax-js/cosmos@0.1.0
+npm install @sidioralabs/pax-cosmos@0.1.0
 ```
 
 ## Quickstart
@@ -5475,7 +5463,7 @@ npm install @pax-js/cosmos@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { Encoder } from '@pax-js/cosmos/encoding'
+import { Encoder } from '@sidioralabs/pax-cosmos/encoding'
 const response = await fetch('https://api-mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_chainId', params: [], id: 1 }),
@@ -5514,9 +5502,9 @@ Prepare JSON values for Human API operations in C#.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Release status
+## Source build
 
-LayerX.Sdk 0.1.0 needs a build and test run with .NET 10 before publication.
+Build `LayerX.Sdk` from source, in the monorepo at `sdk/platform/dotnet`. The package is not in a registry.
 
 ## Main calls
 
@@ -5536,9 +5524,9 @@ Explore the local environment without connecting to a live network.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Release status
+## Source build
 
-The layerx-platform-emulator 0.1.0 library requires unpublished Rust crates and the native LayerX core.
+Build `layerx-platform-emulator` from source, in the monorepo at `tools/platform/emulator`. Publication requires the native LayerX core and its Rust dependencies.
 
 ## Main calls
 
@@ -5560,11 +5548,9 @@ Protect Express resources with payment and webhook middleware.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @sidiora/layerx-express@0.1.0
+npm install @sidioralabs/layerx-express@0.1.0
 ```
 
 ## Quickstart
@@ -5574,7 +5560,7 @@ Save as check.mjs and run node check.mjs with Node.js 22 or later.
 ```
 import express from "express";
 import { once } from "node:events";
-import { assertNoPublishedSecrets, offerPurposeHash } from "@sidiora/layerx-express";
+import { assertNoPublishedSecrets, offerPurposeHash } from "@sidioralabs/layerx-express";
 
 assertNoPublishedSecrets(process.env);
 const rpc = "https://api-mainnet-beta.paxeer.network";
@@ -5611,12 +5597,10 @@ Protect Python routes and validate webhook configuration.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install layerx-fastapi==0.1.0 httpx
+python -m pip install sidioralabs-layerx-fastapi==0.1.0 httpx
 ```
 
 ## Quickstart
@@ -5660,9 +5644,17 @@ Access market, explorer and price feed services from Go.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Chainflow data gateway
 
-## Local install
+## Install
 
-Version 0.1.0 has no fetchable module path. In a checkout, use the local replacement and run the public health check.
+From a Go module, run
+
+```
+go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go@v0.1.0
+```
+
+## Quickstart
+
+Run the health check from the repository root.
 
 ```
 cd sdk/chainflow/go
@@ -5681,12 +5673,10 @@ Prepare a synchronous or asynchronous market data client.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install chainflow-data-gateway==0.1.0
+python -m pip install sidioralabs-chainflow-data-gateway==0.1.0
 ```
 
 ## Quickstart
@@ -5716,12 +5706,10 @@ Configure an asynchronous gateway client and retry policy.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 cargo new demo
 cd demo
-cargo add chainflow-data-gateway@=0.1.0
+cargo add sidioralabs-chainflow-data-gateway@=0.1.0
 cargo add tokio --features macros,rt-multi-thread
 ```
 
@@ -5757,8 +5745,6 @@ Inspect gateway resources for market data and price feeds.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
 npm install @sidioralabs/chainflow-data-gateway@0.1.0
@@ -5789,9 +5775,13 @@ Validate an idempotency key before sending a payment request.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Release status
+## Install
 
-Go 0.1.0 is on hold because its module path points to a repository that does not contain the client.
+From a Go module, run
+
+```
+go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go@v0.1.0
+```
 
 ## Main calls
 
@@ -5823,13 +5813,9 @@ Check payment evidence on iOS before displaying a settled state.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
 
-## Install
+## Source build
 
-LayerXMobile 0.1.0 waits for LayerXSDK 0.1.0 for Swift. After both releases add this dependency to Package.swift.
-
-```
-.package(url: "https://github.com/Sidiora-Labs/LayerXMobile.git", exact: "0.1.0")
-```
+Build `LayerXMobile` from source, in the monorepo at `sdk/integrations/ios`. The library is not in a registry and depends on LayerXSDK.
 
 ## Quickstart
 
@@ -5847,21 +5833,19 @@ Read the chain registry with the Java and Kotlin SDK 0.1.0.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Install
+## Source build
 
-Use JDK 21 and Maven. After publication, add this dependency to your project POM.
+Build `com.sidiora.layerx:layerx-sdk` from source, in the monorepo at `sdk/platform/jvm`. This Maven coordinate is not in a registry.
+
+With JDK 21 and Maven, install locally from the repository root.
 
 ```
-<dependency>
-  <groupId>com.sidiora.layerx</groupId>
-  <artifactId>layerx-sdk</artifactId>
-  <version>0.1.0</version>
-</dependency>
+mvn -f sdk/platform/jvm/pom.xml install
 ```
 
 ## Quickstart
 
-Save [Quickstart.java](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/sdk/platform/jvm/examples/quickstart/Quickstart.java) beside the POM. Run these commands to print the registered chain count in hexadecimal. The public query needs no wallet.
+Add the local SDK dependency at version 0.1.0 to your project POM. Save [Quickstart.java](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/sdk/platform/jvm/examples/quickstart/Quickstart.java) beside the POM. Run these commands to print the registered chain count in hexadecimal. The public query needs no wallet.
 
 ```
 mvn dependency:build-classpath -Dmdep.outputFile=cp
@@ -5888,7 +5872,7 @@ Read pending EVM state or inspect a specific block.
 
 ## Source build
 
-Publication of `layerxctl 0.1.0` is on hold until the programs runtime and registry dependencies are published. From the repository root, check the local package with
+Build `sidioralabs-layerxctl` from source, in the monorepo at `cmd/layerxctl`. Publication depends on the programs runtime and registry.
 
 ```
 cargo test --manifest-path cmd/layerxctl/Cargo.toml
@@ -5906,7 +5890,7 @@ Check a guest project and its compiled artifact against the program ABI.
 
 ## Source build
 
-Publication of `layerx-program-lint 0.1.0` is on hold until the programs runtime and registry dependencies are published. From the repository root, check the local package with
+Build `sidioralabs-layerx-program-lint` from source, in the monorepo at `programs/sdk/rust/lint`. Publication depends on the programs runtime and registry.
 
 ```
 cargo test --manifest-path programs/sdk/rust/lint/Cargo.toml
@@ -5924,11 +5908,9 @@ Handle merchant checkout sessions and settlement webhooks.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @sidiora/layerx-merchant-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
+npm install @sidioralabs/layerx-merchant-middleware@0.1.0 @sidioralabs/layerx-sdk@0.1.0
 ```
 
 ## Quickstart
@@ -5936,8 +5918,8 @@ npm install @sidiora/layerx-merchant-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { PxClient } from "@sidiora/layerx-sdk";
-import { platform_mw_merchant } from "@sidiora/layerx-merchant-middleware";
+import { PxClient } from "@sidioralabs/layerx-sdk";
+import { platform_mw_merchant } from "@sidioralabs/layerx-merchant-middleware";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();
@@ -5974,11 +5956,9 @@ Check that a published site matches its registry entry.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @paxeer/names-cli@0.1.0
+npm install @sidioralabs/paxeer-names-cli@0.1.0
 ```
 
 ## Quickstart
@@ -6005,11 +5985,9 @@ Normalize a name and derive its registry key without connecting a wallet.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @paxeer/names@0.1.0
+npm install @sidioralabs/paxeer-names@0.1.0
 ```
 
 ## Quickstart
@@ -6017,7 +5995,7 @@ npm install @paxeer/names@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { namehash, contenthashSlot } from '@paxeer/names'
+import { namehash, contenthashSlot } from '@sidioralabs/paxeer-names'
 const response = await fetch('https://api-mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_chainId', params: [], id: 1 }),
@@ -6044,11 +6022,9 @@ Expose payment and webhook routes from a server application.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @sidiora/layerx-next@0.1.0
+npm install @sidioralabs/layerx-next@0.1.0
 ```
 
 ## Quickstart
@@ -6056,8 +6032,8 @@ npm install @sidiora/layerx-next@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { assertNoPublishedSecrets } from "@sidiora/layerx-next";
-import { scanBundleArtifacts } from "@sidiora/layerx-next/scan";
+import { assertNoPublishedSecrets } from "@sidioralabs/layerx-next";
+import { scanBundleArtifacts } from "@sidioralabs/layerx-next/scan";
 
 assertNoPublishedSecrets(process.env);
 const rpc = "https://api-mainnet-beta.paxeer.network";
@@ -6088,7 +6064,7 @@ URL: https://docs.paxeer.app/kits/
 
 Choose a client for your language, connect a wallet, build a program or integrate incipio.
 
-Start with [Connect to the network](https://docs.paxeer.app/connect) to check chain ID 125. Use registry commands after the listed version ships. Check each page for source-only packages and release dependencies.
+Start with [Connect to the network](https://docs.paxeer.app/connect) to check chain ID 125. Each kit lists its registry command or the folder to build from source.
 
 ## Chain and contracts
 
@@ -6154,13 +6130,13 @@ Start with [Connect to the network](https://docs.paxeer.app/connect) to check ch
 
 - [Platform for Rust](https://docs.paxeer.app/kits/rust) — Select a registration tenant and prepare a node connection.
 
-- [Platform for Go](https://docs.paxeer.app/kits/go) — Go 0.1.0 is on hold because its module path points to a repository that does not contain the client.
+- [Platform for Go](https://docs.paxeer.app/kits/go) — Install the Go module at v0.1.0 and validate payment idempotency keys.
 
 - [Platform for Java and Kotlin](https://docs.paxeer.app/kits/jvm) — Read the chain registry with the Java and Kotlin SDK 0.1.0.
 
 - [Platform for Swift](https://docs.paxeer.app/kits/swift) — Read the chain registry with LayerXSDK 0.1.0 from source.
 
-- [Platform for .NET](https://docs.paxeer.app/kits/dotnet) — LayerX.Sdk 0.1.0 needs a build and test run with .NET 10 before publication.
+- [Platform for .NET](https://docs.paxeer.app/kits/dotnet) — Build LayerX.Sdk from source with .NET 10.
 
 - [Platform CLI](https://docs.paxeer.app/kits/cli) — The layerx-platform-cli 0.1.0 command depends on the emulator and unpublished Rust crates.
 
@@ -6190,11 +6166,12 @@ Inspect available node and workflow management commands.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Command-line tools
 
-## Install
+## Source build
 
-Build the 0.0.70 source archive with Go 1.26. The upstream module path installs a different client.
+Build `paxctl` from source, in the monorepo at `tools/paxctl`. Fork replacements prevent installation by version. You can also use a release executable.
 
 ```
+cd tools/paxctl
 go build -trimpath -o paxctl .
 ./paxctl --version
 ./paxctl chain-id https://api-mainnet-beta.paxeer.network
@@ -6234,15 +6211,17 @@ Represent program amounts exactly with checked integer arithmetic.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Programs
 
-## Install
+## Source build
 
-Use the following commands after the next release.
+Build `sidioralabs-layerx-program-sdk` from source, in the monorepo at `programs/sdk/rust`. The crate is being packaged for crates.io.
+
+Start in the repository root.
 
 ```
 rustup target add wasm32-unknown-unknown
 cargo new --lib --edition 2021 guest
 cd guest
-cargo add layerx-program-sdk@=0.1.0
+cargo add --path ../programs/sdk/rust
 ```
 
 ## Quickstart
@@ -6300,12 +6279,10 @@ Prepare Python payment requests and read execution evidence.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install layerx-sdk==0.1.0
+python -m pip install sidioralabs-layerx-sdk==0.1.0
 ```
 
 ## Quickstart
@@ -6349,7 +6326,7 @@ Select a registration tenant and prepare a node connection.
 
 ## Source build
 
-Publication of `layerx-sdk 0.1.0` is on hold until the programs runtime and registry dependencies are published. From the repository root, check the local package with
+Build `sidioralabs-layerx-sdk` from source, in the monorepo at `services/agent/crates/layerx-sdk`. Publication depends on the programs runtime and registry.
 
 ```
 cargo test --manifest-path services/agent/crates/layerx-sdk/Cargo.toml
@@ -6391,11 +6368,9 @@ Release paid content only after checking payment evidence.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @sidiora/layerx-seller-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
+npm install @sidioralabs/layerx-seller-middleware@0.1.0 @sidioralabs/layerx-sdk@0.1.0
 ```
 
 ## Quickstart
@@ -6403,8 +6378,8 @@ npm install @sidiora/layerx-seller-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { PxClient } from "@sidiora/layerx-sdk";
-import { paymentCommitment } from "@sidiora/layerx-seller-middleware";
+import { PxClient } from "@sidioralabs/layerx-sdk";
+import { paymentCommitment } from "@sidioralabs/layerx-seller-middleware";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();
@@ -6429,11 +6404,9 @@ Inspect the factory ABI and connect to a verified deployment.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install sidiora-launchpad-v3@0.1.0
+npm install @sidioralabs/incipio@0.1.0
 ```
 
 ## Quickstart
@@ -6441,7 +6414,7 @@ npm install sidiora-launchpad-v3@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { connectIncipio } from 'sidiora-launchpad-v3';
+import { connectIncipio } from '@sidioralabs/incipio';
 
 const api = await connectIncipio();
 const { items } = await api.coins(1);
@@ -6471,21 +6444,20 @@ Protect endpoints with a payment gate in a Spring application.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Server and agent integrations
 
-## Install
+## Source build
 
-Use this coordinate after the next release of `com.sidiora.layerx:layerx-spring-boot-starter:0.1.0`.
+Build `com.sidiora.layerx:layerx-spring-boot-starter` from source, in the monorepo at `sdk/integrations/spring`. This Maven coordinate is not in a registry.
+
+With JDK 21 and Maven, install locally from the repository root.
 
 ```
-mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-spring-boot-starter:0.1.0
+mvn -f sdk/platform/jvm/pom.xml install
+mvn -f sdk/integrations/spring/pom.xml install
 ```
 
 ## Quickstart
 
-Use Git, Maven and JDK 21 to run the source examples in the test suite. The install command downloads the artifact. Use the same coordinates in your project dependencies.
-
 ```
-git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
-cd paxeer-monorepo
 mvn -f sdk/integrations/spring/examples/quickstart/pom.xml compile exec:java
 ```
 
@@ -6519,18 +6491,20 @@ Read the chain registry with LayerXSDK 0.1.0 from source.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Install
+## Source build
 
-Extract `LayerXSDK-0.1.0.tar.gz` beside your Swift 5.9 executable package. Add the first line to the package dependencies and the second to your executable target dependencies in `Package.swift`. Remote installation awaits a standalone package root or registry release.
-
-```
-.package(path: "../LayerXSDK")
-.product(name: "LayerXSDK", package: "LayerXSDK")
-```
+Build `LayerXSDK` from source, in the monorepo at `sdk/platform/swift`. The library is not in a registry.
 
 ## Quickstart
 
-Use [main.swift](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/sdk/platform/swift/examples/quickstart/main.swift) from the archive as your executable entry point. Run the package to print the registered chain count in hexadecimal without a wallet.
+In a Swift executable package beside the checkout, add the local dependency and link the product to your target.
+
+```
+.package(path: "../paxeer-monorepo/sdk/platform/swift")
+.product(name: "LayerXSDK", package: "swift")
+```
+
+Use [main.swift](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/sdk/platform/swift/examples/quickstart/main.swift) from the checkout as your executable entry point. Run the package to print the registered chain count in hexadecimal without a wallet.
 
 ```
 swift run
@@ -6556,11 +6530,9 @@ Prepare an idempotent operation for the Human API.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @sidiora/layerx-sdk@0.1.0
+npm install @sidioralabs/layerx-sdk@0.1.0
 ```
 
 ## Quickstart
@@ -6568,7 +6540,7 @@ npm install @sidiora/layerx-sdk@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { PxClient } from "@sidiora/layerx-sdk";
+import { PxClient } from "@sidioralabs/layerx-sdk";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();
@@ -6604,11 +6576,9 @@ Share contacts and approval models between wallet clients.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @paxeer/wallet-core@0.1.0
+npm install @sidioralabs/paxeer-wallet-core@0.1.0
 ```
 
 ## Quickstart
@@ -6616,7 +6586,7 @@ npm install @paxeer/wallet-core@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 24 or later.
 
 ```
-import { validateTokenAmount } from '@paxeer/wallet-core/payment';
+import { validateTokenAmount } from '@sidioralabs/paxeer-wallet-core/payment';
 
 const response = await fetch('https://api1.mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -6643,11 +6613,9 @@ Apply local PIN checks and retry delays in a wallet client.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @paxeer/wallet-vault@0.1.1
+npm install @sidioralabs/paxeer-wallet-vault@0.1.1
 ```
 
 ## Quickstart
@@ -6655,7 +6623,7 @@ npm install @paxeer/wallet-vault@0.1.1
 Check the public interface without creating an account.
 
 ```
-node --input-type=module -e "import {deriveAccount} from '@paxeer/wallet-vault'; console.log(typeof deriveAccount)"
+node --input-type=module -e "import {deriveAccount} from '@sidioralabs/paxeer-wallet-vault'; console.log(typeof deriveAccount)"
 ```
 
 ## Source
@@ -6674,11 +6642,9 @@ Review EVM requests and access a signed-in wallet through Paxport.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @paxeer/wallet@0.2.0
+npm install @sidioralabs/paxeer-wallet@0.2.0
 ```
 
 ## Quickstart
@@ -6686,7 +6652,7 @@ npm install @paxeer/wallet@0.2.0
 Save as check.mjs and run node check.mjs with Node.js 24 or later.
 
 ```
-import { JsonRpcClient } from '@paxeer/wallet';
+import { JsonRpcClient } from '@sidioralabs/paxeer-wallet';
 
 const rpc = new JsonRpcClient({
   url: 'https://api1.mainnet-beta.paxeer.network', timeoutMs: 10000,
@@ -8843,10 +8809,10 @@ The network is an `eip155:` chain identifier with a positive chain number that f
 
 ## Add seller middleware
 
-The Node package `@sidiora/layerx-seller-middleware` lives at `services/platform/middleware/seller/`. It exports `SellerMiddleware`, `ReceiptPayloadAuthority`, and payment-header codecs. Configure trusted receipt keys, a payment authority, payment requirements, and a durable fulfillment repository. This handler follows `services/platform/examples/paid-api/index.mjs`; `middleware` is the configured seller instance.
+The Node package `@sidioralabs/layerx-seller-middleware` lives at `services/platform/middleware/seller/`. It exports `SellerMiddleware`, `ReceiptPayloadAuthority`, and payment-header codecs. Configure trusted receipt keys, a payment authority, payment requirements, and a durable fulfillment repository. This handler follows `services/platform/examples/paid-api/index.mjs`; `middleware` is the configured seller instance.
 
 ```
-import { PAYMENT_SIGNATURE_HEADER } from "@sidiora/layerx-seller-middleware";
+import { PAYMENT_SIGNATURE_HEADER } from "@sidioralabs/layerx-seller-middleware";
 
 const header = request.headers[PAYMENT_SIGNATURE_HEADER.toLowerCase()];
 const paymentHeader = Array.isArray(header) ? undefined : header;
@@ -9097,7 +9063,7 @@ Use the application SDK when you want account-level payment journeys and bearer-
 Both packages are planned for publication in the next release. See [Platform for TypeScript](https://docs.paxeer.app/kits/typescript) for a local example.
 
 ```
-npm install @sidiora/layerx-sdk@0.1.0 @sidiora/layerx-buyer-middleware@0.1.0
+npm install @sidioralabs/layerx-sdk@0.1.0 @sidioralabs/layerx-buyer-middleware@0.1.0
 ```
 
 The packages require Node.js 22 or newer. Their sources are `services/agent/sdk/typescript` and `services/platform/middleware/buyer`. In the sample under `services/platform/examples/samples/first-payment-typescript`, configure `LAYERX_API_URL` with your environment's API base URL and `LAYERX_API_TOKEN` with its account bearer token. Use HTTPS outside a loopback emulator. These credentials identify your API account; do not embed them in browser bundles or logs.
@@ -9107,8 +9073,8 @@ The packages require Node.js 22 or newer. Their sources are `services/agent/sdk/
 This SDK integration accepts your typed source, destination, and money values. Choose `paymentKey` from a persistent order identifier or request digest and retain it before committing.
 
 ```
-import { LayerXPaymentHttpTransport } from "@sidiora/layerx-buyer-middleware";
-import { ProductionClient, SecretBytes, idempotencyKey } from "@sidiora/layerx-sdk";
+import { LayerXPaymentHttpTransport } from "@sidioralabs/layerx-buyer-middleware";
+import { ProductionClient, SecretBytes, idempotencyKey } from "@sidioralabs/layerx-sdk";
 
 export const openLayerX = (apiUrl, apiToken) => new ProductionClient(
   new LayerXPaymentHttpTransport({
@@ -9261,7 +9227,7 @@ For native Asset payments on Paxeer X, the LayerX kernel inside paxd executes an
 
 ## Merchant checkout
 
-`@sidiora/layerx-merchant-middleware` prices catalog lines and creates a `PAYMENT-REQUIRED` offer. A cart contains at most 256 lines, with unique SKUs and positive integer quantities. All lines share one Asset, recipient, scheme, and network. Amount multiplication and summation use integer arithmetic within the 128-bit amount range.
+`@sidioralabs/layerx-merchant-middleware` prices catalog lines and creates a `PAYMENT-REQUIRED` offer. A cart contains at most 256 lines, with unique SKUs and positive integer quantities. All lines share one Asset, recipient, scheme, and network. Amount multiplication and summation use integer arithmetic within the 128-bit amount range.
 
 The order store opens the order before the seller decision. The quote digest binds its lines, total, Asset, recipient, scheme, network, and timeout. Repeating an unchanged checkout resolves the same order; a catalog price change produces a different digest. Store responses are checked for matching `checkoutKey` and `requestDigest`, with mismatches refused as `order-conflict`.
 
@@ -9282,7 +9248,7 @@ Late settlement uses verified webhooks. The merchant checks signature, freshness
 4. The seller verifies the payment before release and supplies `PAYMENT-RESPONSE`.
 5. The buyer verifies captured settlement against receipt evidence.
 
-`@sidiora/layerx-buyer-middleware` provides `fetch(url, init)` for the complete loop, plus `parseOffer`, `prepare`, and `captureSettlement` for custom workflows. Unsupported requirements fail before payment. The human-plane transport uses HTTPS, protects bearer tokens with `SecretBytes`, and carries `Idempotency-Key` on mutations.
+`@sidioralabs/layerx-buyer-middleware` provides `fetch(url, init)` for the complete loop, plus `parseOffer`, `prepare`, and `captureSettlement` for custom workflows. Unsupported requirements fail before payment. The human-plane transport uses HTTPS, protects bearer tokens with `SecretBytes`, and carries `Idempotency-Key` on mutations.
 
 ## Metered payments and subscriptions
 
@@ -10904,6 +10870,8 @@ Choose a node transaction flow or a Human payment journey before selecting a cli
 
 ## Rust
 
+Build `sidioralabs-layerx-sdk` from source, in the monorepo at `services/agent/crates/layerx-sdk`. Publication depends on the programs runtime and registry.
+
 Use `RpcClient` for node access and hosted registration. Sign the digest from `register::binding` before registering. Node connections use `RpcClient::connect_node`; `RpcClient::get_balance` reads an EVM balance, and `RpcClient::send_raw_transaction` submits signed transaction bytes.
 
 ### Registration binding
@@ -10973,12 +10941,16 @@ fn wait_for_commit(
 
 ## TypeScript
 
+```
+npm install @sidioralabs/layerx-sdk
+```
+
 Use `JsonRpcClient` for node reads and signed EVM transaction submission. `ProductionClient` provides Human operations through a configured Human transport. Registration and faucet calls use the hosted gateway contract.
 
 ### Connect and submit a transaction
 
 ```
-import { JsonRpcClient } from "@sidiora/layerx-sdk";
+import { JsonRpcClient } from "@sidioralabs/layerx-sdk";
 
 export function openNode(endpoint: string): JsonRpcClient {
   return new JsonRpcClient(endpoint);
@@ -10992,7 +10964,7 @@ export function send(rpc: JsonRpcClient, signedTransaction: Uint8Array): Promise
 ### Quote and commit a Human payment
 
 ```
-import { ProductionClient, idempotencyKey } from "@sidiora/layerx-sdk";
+import { ProductionClient, idempotencyKey } from "@sidioralabs/layerx-sdk";
 
 type MoveRequest = {
   source: string;
@@ -11017,8 +10989,8 @@ export async function pay(
 ### Verify canonical receipt bytes
 
 ```
-import { verifySequencerReceipt } from "@sidiora/layerx-sdk";
-import type { SequencerReceiptKey, SequencerReceiptVerification } from "@sidiora/layerx-sdk";
+import { verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
+import type { SequencerReceiptKey, SequencerReceiptVerification } from "@sidioralabs/layerx-sdk";
 
 export function verify(
   signedReceipt: Uint8Array,
@@ -11030,6 +11002,10 @@ export function verify(
 ```
 
 ## Python
+
+```
+pip install sidioralabs-layerx-sdk
+```
 
 `PaymentRpc` sends node methods at the root path `/`. The hosted gateway client handles registration and faucet methods at its configured service endpoint. Registration takes lowercase hexadecimal keys and signatures; funding requires a Bearer identity session.
 
@@ -11092,6 +11068,10 @@ def verify(
 
 ## Go
 
+```
+go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go@v0.1.0
+```
+
 Use `NewHumanHTTPTransport` and `Client.Human` for a quote followed by an idempotent commit. The Go package is in sdk/platform/go; its import path is declared by that directory's go.mod.
 
 ### Quote and commit a Human payment
@@ -11103,7 +11083,7 @@ import (
 	"context"
 	"net/http"
 
-	layerx "github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"
+	layerx "github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go"
 )
 
 type Money struct {
@@ -11164,7 +11144,7 @@ func pay(ctx context.Context, apiURL, apiToken, source, destination, paymentKey 
 ```
 package main
 
-import layerx "github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"
+import layerx "github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go"
 
 func verify(receiptJSON, rawTransaction []byte, keys layerx.ReceiptKeys) (layerx.SequencerReceiptVerification, error) {
 	return layerx.VerifySequencerReceipt(receiptJSON, rawTransaction, keys)
@@ -11172,6 +11152,8 @@ func verify(receiptJSON, rawTransaction []byte, keys layerx.ReceiptKeys) (layerx
 ```
 
 ## JVM
+
+Build `com.sidiora.layerx:layerx-sdk` from source, in the monorepo at `sdk/platform/jvm`. This Maven coordinate is not in a registry.
 
 Configure `HttpProductionTransport` with the Human and agent origins. Human payments use `ProductionClient.human` and typed options. The JVM SDK source is in sdk/platform/jvm.
 
@@ -11244,6 +11226,8 @@ public final class Verify {
 
 ## Swift
 
+Build `LayerXSDK` from source, in the monorepo at `sdk/platform/swift`. The library is not in a registry.
+
 Use `PlatformClient` with `HumanHTTPTransport` for a payment quote and commit. Access tokens and idempotency keys use dedicated types. The Swift package is in sdk/platform/swift.
 
 ### Quote and commit a Human payment
@@ -11286,6 +11270,8 @@ func verify(receiptBytes: Data, rawTransaction: Data, keys: [ReceiptKeys], recei
 ```
 
 ## .NET
+
+Build `LayerX.Sdk` from source, in the monorepo at `sdk/platform/dotnet`. The package is not in a registry.
 
 Use `PlatformClient` with `HumanHttpTransport`, `AccessToken`, and `IdempotencyKey` for the Human payment flow. The .NET project is in sdk/platform/dotnet.
 
@@ -11412,7 +11398,7 @@ The fork includes its own application framework, stores, account types, and modu
 | `proto/` | Protobuf definitions for SDK modules |
 | `store/` | State store abstraction and implementations |
 | `storev2/`, `codec/`, `crypto/` | Store v2, codec, and cryptography support |
-| `platform/`, `wallet/`, `js/` | Platform language SDKs, wallet SDK, and the first-party @pax-js/cosmos package |
+| `platform/`, `wallet/`, `js/` | Platform language SDKs, wallet SDK, and the first-party @sidioralabs/pax-cosmos package |
 
 ## Key Modules
 
@@ -11528,7 +11514,7 @@ make paxeer-test
 
 ## Documentation
 
-Use `docs/system/sdk.md` for exported SDK symbols and source paths. The first-party @pax-js/cosmos package in `sdk/js` is edited in place and aligned to the protos of this repository.
+Use `docs/system/sdk.md` for exported SDK symbols and source paths. The first-party @sidioralabs/pax-cosmos package in `sdk/js` is edited in place and aligned to the protos of this repository.
 
 ### Upstream Resources
 
@@ -16308,6 +16294,8 @@ URL: https://docs.paxeer.app/xdk/
 
 Build Paxeer X applications in seven languages with native activities, human journeys, agent tools, exchange integrations, and local proof verification.
 
+See [SDK quickstarts](https://docs.paxeer.app/sdk-quickstarts) for registry commands and source builds.
+
 ## Choose your integration plane
 
 XDK is the Paxeer X developer toolkit across native activities, payments, Programs, exchange operations, identity, and verifiable settlement. Package and import names use `layerx`; use the exact language identifiers below in your application.
@@ -16320,15 +16308,15 @@ XDK is the Paxeer X developer toolkit across native activities, payments, Progra
 | MCP | Tool calls from assistants through the same agent daemon gates. | [22 catalogue tools, plus 11 session tools in Full mode (33 total)](https://docs.paxeer.app/mcp) |
 | Offline verification | Independent signed-receipt and block-commitment evidence checks. | Language-specific local verifiers |
 
-The hosted gateway in `services/platform/hosted/gateway` serves `px_register` and `px_requestFunds`. Platform SDK receipt verifiers bind signed receipt bytes to the raw transaction and independently trusted receipt keys. That signature check reaches `receipted`; `committed` verification also requires authenticated block and inclusion evidence. The LayerX kernel inside paxd executes and orders each transaction and builds each block; validators check and commit it. A receipt is final when its block is committed. Rust `layerx-sdk` also exposes `production::verify_receipt` with an independently supplied `AuthorizedBatch`.
+The hosted gateway in `services/platform/hosted/gateway` serves `px_register` and `px_requestFunds`. Platform SDK receipt verifiers bind signed receipt bytes to the raw transaction and independently trusted receipt keys. That signature check reaches `receipted`; `committed` verification also requires authenticated block and inclusion evidence. The LayerX kernel inside paxd executes and orders each transaction and builds each block; validators check and commit it. A receipt is final when its block is committed. Rust `sidioralabs-layerx-sdk` also exposes `production::verify_receipt` with an independently supplied `AuthorizedBatch`.
 
 ## Seven language SDKs
 
 | Language | Package | Payment entry point | Receipt verifier |
 | --- | --- | --- | --- |
-| Rust | `layerx-sdk` in services/agent/crates/layerx-sdk | `RpcClient::send_raw_transaction` | `production::verify_receipt` |
-| TypeScript | `@sidiora/layerx-sdk` in services/agent/sdk/typescript | `JsonRpcClient.sendRawTransaction`; `ProductionClient.human` | `verifySequencerReceipt` |
-| Python | `layerx-sdk` in services/agent/sdk/python | `PaymentRpc.send`; `ProductionClient.human` | `verify_sequencer_receipt` |
+| Rust | `sidioralabs-layerx-sdk` in services/agent/crates/layerx-sdk | `RpcClient::send_raw_transaction` | `production::verify_receipt` |
+| TypeScript | `@sidioralabs/layerx-sdk` in services/agent/sdk/typescript | `JsonRpcClient.sendRawTransaction`; `ProductionClient.human` | `verifySequencerReceipt` |
+| Python | `sidioralabs-layerx-sdk` in services/agent/sdk/python | `PaymentRpc.send`; `ProductionClient.human` | `verify_sequencer_receipt` |
 | Go | `sdk/platform/go` | `Client.Human` | `VerifySequencerReceipt` |
 | JVM | `com.sidiora.layerx:layerx-sdk` in sdk/platform/jvm | `ProductionClient.human` | `LocalVerifier.verifySequencerReceipt` |
 | Swift | `LayerXSDK` in sdk/platform/swift | `humanMoveQuote` / `humanMoveCommit` | `LocalVerifier.verifySequencerReceipt` |

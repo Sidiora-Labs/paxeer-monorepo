@@ -8,11 +8,9 @@ Protect Express resources with payment and webhook middleware.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @sidiora/layerx-express@0.1.0
+npm install @sidioralabs/layerx-express@0.1.0
 ```
 
 ## Quickstart
@@ -22,7 +20,7 @@ Save as check.mjs and run node check.mjs with Node.js 22 or later.
 ```
 import express from "express";
 import { once } from "node:events";
-import { assertNoPublishedSecrets, offerPurposeHash } from "@sidiora/layerx-express";
+import { assertNoPublishedSecrets, offerPurposeHash } from "@sidioralabs/layerx-express";
 
 assertNoPublishedSecrets(process.env);
 const rpc = "https://api-mainnet-beta.paxeer.network";

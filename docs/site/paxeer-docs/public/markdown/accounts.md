@@ -49,7 +49,7 @@ The SDK normalizes the signature to low-s form with v equal to 27 or 28, verifie
 The derivation signature is itself secret: anyone holding it can derive the LayerX key. The message names the authorized origin, selected by `ACCOUNT_DERIVATION_ORIGIN` in the TypeScript SDK. Keep the signature out of application logs and storage. A self-hosted origin changes the message and the resulting key, so the chosen origin remains stable for recovery.
 
 ```
-import { deriveFromBrowserWallet, autoBindLayerX } from '@sidiora/layerx-sdk/browser'
+import { deriveFromBrowserWallet, autoBindLayerX } from '@sidioralabs/layerx-sdk/browser'
 
 const account = await deriveFromBrowserWallet(window.ethereum, {
   chainId: 125,

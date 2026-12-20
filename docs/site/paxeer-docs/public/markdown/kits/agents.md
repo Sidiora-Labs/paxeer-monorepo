@@ -8,11 +8,9 @@ Connect agent tools to an authenticated transport.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @sidiora/layerx-agent-integrations@0.1.0
+npm install @sidioralabs/layerx-agent-integrations@0.1.0
 ```
 
 ## Quickstart
@@ -20,8 +18,8 @@ npm install @sidiora/layerx-agent-integrations@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { LAYERX_TOOLS } from "@sidiora/layerx-agent-integrations";
-import { LayerXMcpServer, VerifiedEventQueue } from "@sidiora/layerx-agent-integrations/mcp";
+import { LAYERX_TOOLS } from "@sidioralabs/layerx-agent-integrations";
+import { LayerXMcpServer, VerifiedEventQueue } from "@sidioralabs/layerx-agent-integrations/mcp";
 
 const rpc = "https://api-mainnet-beta.paxeer.network";
 const response = await fetch(rpc, {

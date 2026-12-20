@@ -6,21 +6,19 @@ Read the chain registry with the Java and Kotlin SDK 0.1.0.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Install
+## Source build
 
-Use JDK 21 and Maven. After publication, add this dependency to your project POM.
+Build `com.sidiora.layerx:layerx-sdk` from source, in the monorepo at `sdk/platform/jvm`. This Maven coordinate is not in a registry.
+
+With JDK 21 and Maven, install locally from the repository root.
 
 ```
-<dependency>
-  <groupId>com.sidiora.layerx</groupId>
-  <artifactId>layerx-sdk</artifactId>
-  <version>0.1.0</version>
-</dependency>
+mvn -f sdk/platform/jvm/pom.xml install
 ```
 
 ## Quickstart
 
-Save [Quickstart.java](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/sdk/platform/jvm/examples/quickstart/Quickstart.java) beside the POM. Run these commands to print the registered chain count in hexadecimal. The public query needs no wallet.
+Add the local SDK dependency at version 0.1.0 to your project POM. Save [Quickstart.java](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/sdk/platform/jvm/examples/quickstart/Quickstart.java) beside the POM. Run these commands to print the registered chain count in hexadecimal. The public query needs no wallet.
 
 ```
 mvn dependency:build-classpath -Dmdep.outputFile=cp

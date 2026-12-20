@@ -8,11 +8,10 @@ Compile a deterministic amount check to WebAssembly.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install --save-dev assemblyscript@0.27.31 @sidiora/layerx-program-sdk@0.1.0
+npm install @sidioralabs/layerx-program-sdk@0.1.0
+npm install --save-dev assemblyscript@0.27.31
 ```
 
 ## Quickstart
@@ -20,7 +19,7 @@ npm install --save-dev assemblyscript@0.27.31 @sidiora/layerx-program-sdk@0.1.0
 Save as guest.ts and compile with the supplied settings.
 
 ```
-import { acceptCallInput, reserveCallInput } from "@sidiora/layerx-program-sdk";
+import { acceptCallInput, reserveCallInput } from "@sidioralabs/layerx-program-sdk";
 
 export function layerx_main(input: i64): i64 { return input & 255; }
 export function layerx_reserve(length: i32): i32 { return reserveCallInput(length); }
@@ -30,7 +29,7 @@ export function layerx_call(ptr: i32, length: i32): i32 {
 ```
 
 ```
-npx asc guest.ts --config node_modules/@sidiora/layerx-program-sdk/asconfig.json --outFile guest.wasm
+npx asc guest.ts --config node_modules/@sidioralabs/layerx-program-sdk/asconfig.json --outFile guest.wasm
 npx layerx-determinism-lint --abi-version 1 guest.ts guest.wasm
 ```
 

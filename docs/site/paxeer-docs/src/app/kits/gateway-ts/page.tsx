@@ -13,7 +13,6 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Chainflow data gateway</p>
       <h2>Install</h2>
-      <p>Use the following commands after the next release.</p>
       <pre><code>{"npm init -y\nnpm install @sidioralabs/chainflow-data-gateway@0.1.0"}</code></pre>
       <h2>Quickstart</h2>
       <p>Save as check.mjs and run node check.mjs with Node.js 22 or later.</p>

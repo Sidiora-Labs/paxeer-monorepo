@@ -12,8 +12,8 @@ export default function Page() {
         <p className="page-description">Explore the local environment without connecting to a live network.</p>
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
-      <h2>Release status</h2>
-      <p>The layerx-platform-emulator 0.1.0 library requires unpublished Rust crates and the native LayerX core.</p>
+      <h2>Source build</h2>
+      <p>Build <code>layerx-platform-emulator</code> from source, in the monorepo at <code>tools/platform/emulator</code>. Publication requires the native LayerX core and its Rust dependencies.</p>
       <h2>Main calls</h2>
       <p><code>layerx emulator provision</code> prepares a local environment. <code>layerx emulator up</code> starts it. See <Link href="/emulator">Local emulator</Link> for options.</p>
       <h2>Source and changes</h2>

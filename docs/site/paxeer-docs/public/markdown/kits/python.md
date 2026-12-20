@@ -8,12 +8,10 @@ Prepare Python payment requests and read execution evidence.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install layerx-sdk==0.1.0
+python -m pip install sidioralabs-layerx-sdk==0.1.0
 ```
 
 ## Quickstart

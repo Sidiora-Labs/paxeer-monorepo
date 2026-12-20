@@ -6,9 +6,13 @@ Validate an idempotency key before sending a payment request.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Release status
+## Install
 
-Go 0.1.0 is on hold because its module path points to a repository that does not contain the client.
+From a Go module, run
+
+```
+go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go@v0.1.0
+```
 
 ## Main calls
 

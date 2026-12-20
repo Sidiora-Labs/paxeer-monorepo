@@ -33,8 +33,8 @@ export default function PaidApisPage() {
     </tbody></table>
     <p>The network is an <code>eip155:</code> chain identifier with a positive chain number that fits unsigned 32-bit range. For the typed money-movement buyer flow, <code>extra.layerx.account</code> names the destination account, such as <code>agent:&lt;did&gt;:main</code>, and <code>currency</code> names its money currency. The buyer checks that <code>payTo</code> corresponds to the offered account or its asset account before preparing payment.</p>
     <h2>Add seller middleware</h2>
-    <p>The Node package <code>@sidiora/layerx-seller-middleware</code> lives at <code>services/platform/middleware/seller/</code>. It exports <code>SellerMiddleware</code>, <code>ReceiptPayloadAuthority</code>, and payment-header codecs. Configure trusted receipt keys, a payment authority, payment requirements, and a durable fulfillment repository. This handler follows <code>services/platform/examples/paid-api/index.mjs</code>; <code>middleware</code> is the configured seller instance.</p>
-    <pre><code>{`import { PAYMENT_SIGNATURE_HEADER } from "@sidiora/layerx-seller-middleware";
+    <p>The Node package <code>@sidioralabs/layerx-seller-middleware</code> lives at <code>services/platform/middleware/seller/</code>. It exports <code>SellerMiddleware</code>, <code>ReceiptPayloadAuthority</code>, and payment-header codecs. Configure trusted receipt keys, a payment authority, payment requirements, and a durable fulfillment repository. This handler follows <code>services/platform/examples/paid-api/index.mjs</code>; <code>middleware</code> is the configured seller instance.</p>
+    <pre><code>{`import { PAYMENT_SIGNATURE_HEADER } from "@sidioralabs/layerx-seller-middleware";
 
 const header = request.headers[PAYMENT_SIGNATURE_HEADER.toLowerCase()];
 const paymentHeader = Array.isArray(header) ? undefined : header;

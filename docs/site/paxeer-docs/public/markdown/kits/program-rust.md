@@ -6,15 +6,17 @@ Represent program amounts exactly with checked integer arithmetic.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Programs
 
-## Install
+## Source build
 
-Use the following commands after the next release.
+Build `sidioralabs-layerx-program-sdk` from source, in the monorepo at `programs/sdk/rust`. The crate is being packaged for crates.io.
+
+Start in the repository root.
 
 ```
 rustup target add wasm32-unknown-unknown
 cargo new --lib --edition 2021 guest
 cd guest
-cargo add layerx-program-sdk@=0.1.0
+cargo add --path ../programs/sdk/rust
 ```
 
 ## Quickstart

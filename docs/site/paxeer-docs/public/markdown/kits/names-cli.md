@@ -8,11 +8,9 @@ Check that a published site matches its registry entry.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @paxeer/names-cli@0.1.0
+npm install @sidioralabs/paxeer-names-cli@0.1.0
 ```
 
 ## Quickstart

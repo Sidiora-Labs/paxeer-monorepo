@@ -99,7 +99,7 @@ export default function SDK() {
           </tr>
           <tr>
             <td><code>platform/</code>, <code>wallet/</code>, <code>js/</code></td>
-            <td>Platform language SDKs, wallet SDK, and the first-party @pax-js/cosmos package</td>
+            <td>Platform language SDKs, wallet SDK, and the first-party @sidioralabs/pax-cosmos package</td>
           </tr>
         </tbody>
       </table>
@@ -273,7 +273,7 @@ make paxeer-test`}</code></pre>
       <h2>Documentation</h2>
 
       <p>
-        Use <code>docs/system/sdk.md</code> for exported SDK symbols and source paths. The first-party @pax-js/cosmos package in <code>sdk/js</code> is edited in place and aligned to the protos of this repository.
+        Use <code>docs/system/sdk.md</code> for exported SDK symbols and source paths. The first-party @sidioralabs/pax-cosmos package in <code>sdk/js</code> is edited in place and aligned to the protos of this repository.
       </p>
 
       <h3>Upstream Resources</h3>

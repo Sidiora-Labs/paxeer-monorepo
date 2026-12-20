@@ -34,10 +34,10 @@ The network is an `eip155:` chain identifier with a positive chain number that f
 
 ## Add seller middleware
 
-The Node package `@sidiora/layerx-seller-middleware` lives at `services/platform/middleware/seller/`. It exports `SellerMiddleware`, `ReceiptPayloadAuthority`, and payment-header codecs. Configure trusted receipt keys, a payment authority, payment requirements, and a durable fulfillment repository. This handler follows `services/platform/examples/paid-api/index.mjs`; `middleware` is the configured seller instance.
+The Node package `@sidioralabs/layerx-seller-middleware` lives at `services/platform/middleware/seller/`. It exports `SellerMiddleware`, `ReceiptPayloadAuthority`, and payment-header codecs. Configure trusted receipt keys, a payment authority, payment requirements, and a durable fulfillment repository. This handler follows `services/platform/examples/paid-api/index.mjs`; `middleware` is the configured seller instance.
 
 ```
-import { PAYMENT_SIGNATURE_HEADER } from "@sidiora/layerx-seller-middleware";
+import { PAYMENT_SIGNATURE_HEADER } from "@sidioralabs/layerx-seller-middleware";
 
 const header = request.headers[PAYMENT_SIGNATURE_HEADER.toLowerCase()];
 const paymentHeader = Array.isArray(header) ? undefined : header;

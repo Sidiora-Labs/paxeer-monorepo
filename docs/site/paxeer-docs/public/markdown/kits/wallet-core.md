@@ -8,11 +8,9 @@ Share contacts and approval models between wallet clients.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @paxeer/wallet-core@0.1.0
+npm install @sidioralabs/paxeer-wallet-core@0.1.0
 ```
 
 ## Quickstart
@@ -20,7 +18,7 @@ npm install @paxeer/wallet-core@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 24 or later.
 
 ```
-import { validateTokenAmount } from '@paxeer/wallet-core/payment';
+import { validateTokenAmount } from '@sidioralabs/paxeer-wallet-core/payment';
 
 const response = await fetch('https://api1.mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
