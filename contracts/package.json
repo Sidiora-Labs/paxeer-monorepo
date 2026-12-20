@@ -1,5 +1,5 @@
 {
-  "name": "pax-chain",
+  "name": "@sidioralabs/pax-chain",
   "version": "0.1.0",
   "description": "Paxeer chain 125 precompile ABIs and addresses",
   "main": "./dist/index.cjs",
@@ -71,7 +71,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo.git",
+    "url": "git+https://github.com/Sidiora-Labs/paxeer-monorepo.git",
     "directory": "contracts"
   },
   "bugs": {
@@ -82,7 +82,8 @@
     "access": "public"
   },
   "files": [
-    "dist/index.cjs", "dist/index.d.ts",
+    "dist/index.cjs",
+    "dist/index.d.ts",
     "NOTICE",
     "CHANGELOG.md",
     "examples/quickstart.*"

@@ -10,7 +10,7 @@ import {
   manifestDigest,
   namehash,
   parseManifest,
-} from '@paxeer/names';
+} from '@sidioralabs/paxeer-names';
 import { encodeFunctionData } from 'viem';
 import { abi, privateKey, resolver, startRpc, startS3 } from './doubles.ts';
 import { immutableCacheControl, publish } from '../src/publish.ts';

@@ -1,4 +1,4 @@
-import { chainId, precompiles } from 'pax-chain'
+import { chainId, precompiles } from '@sidioralabs/pax-chain'
 const response = await fetch('https://api-mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_chainId', params: [], id: 1 }),

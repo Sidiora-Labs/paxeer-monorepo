@@ -48,7 +48,7 @@ indirection. Do not store secrets in documentation or diagnostic output.
 
 ## Agentd env
 
-The [`layerx-agentd` entry point](../services/agent/crates/layerx-agentd/src/main.rs)
+The [`sidioralabs-layerx-agentd` entry point](../services/agent/crates/layerx-agentd/src/main.rs)
 does **not** call `config::load`. It reads the following environment families
 directly; setting only the library's file keys does not configure this binary.
 

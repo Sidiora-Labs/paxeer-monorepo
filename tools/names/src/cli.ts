@@ -2,7 +2,7 @@
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { namehash, normalize } from '@paxeer/names';
+import { namehash, normalize } from '@sidioralabs/paxeer-names';
 import { createPublicClient, getAddress, http, type Hex } from 'viem';
 import { publish } from './publish.ts';
 import { verify } from './verify.ts';

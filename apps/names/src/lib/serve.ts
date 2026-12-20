@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { parseManifest, type resolveContent } from '@paxeer/names';
+import { parseManifest, type resolveContent } from '@sidioralabs/paxeer-names';
 
 export const contentSecurityPolicy =
   "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'";

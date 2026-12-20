@@ -16,7 +16,7 @@ methods follow the gateway [OpenRPC contract](../services/platform/hosted/gatewa
 
 ## Types
 
-[`layerx-types`](../services/agent/crates/layerx-types/src/lib.rs) owns identifiers,
+[`sidioralabs-layerx-types`](../services/agent/crates/layerx-types/src/lib.rs) owns identifiers,
 amounts, native activities, program lifecycle values, protocol results, clocks and
 verification types. Consensus amounts use u128, sequence/time quantities use
 their declared u64 types. `ResultCode` preserves numeric codes including unknown
@@ -30,7 +30,7 @@ Constructing a requested level does not construct verified evidence.
 
 ## Wire
 
-[`layerx-wire`](../services/agent/crates/layerx-wire/src/lib.rs) owns canonical
+[`sidioralabs-layerx-wire`](../services/agent/crates/layerx-wire/src/lib.rs) owns canonical
 encoding/decoding, hashing domains and bounded signed-message codecs. Modules
 include `account`, `batch_maintenance`, `handover`, `decode`, `encode`,
 `hash`, `limits`, `maintenance` and `receipt`. The `historical` namespace
@@ -40,7 +40,7 @@ data and out-of-bound messages through the real decoder.
 
 ## Crypto
 
-[`layerx-crypto`](../services/agent/crates/layerx-crypto/src/lib.rs) provides
+[`sidioralabs-layerx-crypto`](../services/agent/crates/layerx-crypto/src/lib.rs) provides
 `SignatureMessage`, `VerifyError`, `ed25519`, `secp256k1`, `evm_transaction`,
 and `purpose`. `SignatureMessage::new` validates the
 supported protocol and nonzero network scope; `digest()` hashes the selected
@@ -55,7 +55,7 @@ custody modules. Secrets belong behind the signer boundary; debug output for
 
 ## Proof
 
-[`layerx-proof`](../services/agent/crates/layerx-proof/src/lib.rs) owns offline
+[`sidioralabs-layerx-proof`](../services/agent/crates/layerx-proof/src/lib.rs) owns offline
 verification in `receipt`, `inclusion`, `sequencer_logs`, `state`,
 `state_witness`, `state_range`, `program`, `signed_authority`, `merkle`,
 `availability`, `evidence`, `level`, `export` and `export_codec`.
@@ -69,7 +69,7 @@ headers and validator sets for independent verification.
 
 ## Client
 
-[`layerx-client`](../services/agent/crates/layerx-client/src/lib.rs) exposes
+[`sidioralabs-layerx-client`](../services/agent/crates/layerx-client/src/lib.rs) exposes
 `sequencer`, `rpc`, `px`, `account_binding`, `budget`, `chains`, `fee`, `frame`,
 `grants`, `paxeer_binding`, `storage_witness`, `subscription`, `ai_market` and
 Linux `runtime_clock`. `SequencerEndpoint` is the retained Rust name for the
@@ -81,7 +81,7 @@ distinct, and check configured chain ID against the connected node.
 
 ## Agent API
 
-[`layerx-agent-api`](../services/agent/crates/layerx-agent-api/src/lib.rs) exposes
+[`sidioralabs-layerx-agent-api`](../services/agent/crates/layerx-agent-api/src/lib.rs) exposes
 the shared contract namespaces `identity`, `capability`, `budget`, `prepare`,
 `submit`, `track`, `read`, `policy`, `proof`, `availability`, `export`,
 `subscription`, `error`, `idempotency` and `verify`, plus generated `Operation`
@@ -91,7 +91,7 @@ generated schema projection. Prefer these typed values over parallel structs.
 
 ## Agentd
 
-[`layerx-agentd`](../services/agent/crates/layerx-agentd/src/lib.rs) owns the
+[`sidioralabs-layerx-agentd`](../services/agent/crates/layerx-agentd/src/lib.rs) owns the
 durable runtime: tenant-scoped store, session control, capabilities, budget
 reservations, policy/approval, preparation lifecycle, outbox recovery, verified
 reads, receipt storage, audit, subscriptions and authenticated transports.
@@ -119,7 +119,7 @@ distinct typed inputs to its error mapping.
 
 ## SDK
 
-[`layerx-sdk`](../services/agent/crates/layerx-sdk/src/lib.rs) exposes typed
+[`sidioralabs-layerx-sdk`](../services/agent/crates/layerx-sdk/src/lib.rs) exposes typed
 `Client`, `Call<T>`, `Deployment`, `SdkError`, `SubmissionOutcome`,
 `signer::ExternalSigner`, native capabilities/effects, purpose, registration,
 wallet and RPC/program adapters. `Client::daemon` configures the agent endpoint
@@ -135,7 +135,7 @@ holds are agent-runtime functionality; direct-node access does not emulate them.
 
 ## MCP
 
-[`layerx-mcp`](../services/agent/crates/layerx-mcp/src/lib.rs) owns the
+[`sidioralabs-layerx-mcp`](../services/agent/crates/layerx-mcp/src/lib.rs) owns the
 catalogue, request validation, binding, stdio/Unix listener and tool boundary.
 Read-only and full sessions have explicit deployment modes. A model's tool
 arguments never supply tenant/session authority: the authenticated invocation

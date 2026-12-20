@@ -353,7 +353,7 @@ agreement in every registration path as described under [Frozen ABI](#frozen-abi
 
 ## Guest SDK Rust
 
-[`layerx-program-sdk`](../programs/sdk/rust/src/lib.rs) provides `no_std` guest
+[`sidioralabs-layerx-program-sdk`](../programs/sdk/rust/src/lib.rs) provides `no_std` guest
 bindings, checked `Amount` (`u128`), bounded identifiers/buffers, canonical
 capabilities, storage, transfers, response/refusal, context, oracle and web reads.
 Host imports are enabled on `wasm32`; native builds expose the pure types and

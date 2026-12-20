@@ -22,7 +22,7 @@ function types_types_accesscontrol_crisis_mint_modules_are_gone() {
 		);
 	}
 
-	const { Encoder } = require("@pax-js/cosmos/encoding");
+	const { Encoder } = require("@sidioralabs/pax-cosmos/encoding");
 	assert.strictEqual(
 		Encoder.cosmos.bank.v1beta1.MsgSend,
 		require("../dist/cjs/encoding/cosmos/bank/v1beta1/tx.js").MsgSend,

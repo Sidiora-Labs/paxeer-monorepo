@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@paxeer/names': link:../../sdk/names
+  '@sidioralabs/paxeer-names': link:../../sdk/names
 
 importers:
 
@@ -14,7 +14,7 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.922.0
         version: 3.1161.0
-      '@paxeer/names':
+      '@sidioralabs/paxeer-names':
         specifier: link:../../sdk/names
         version: link:../../sdk/names
       viem:

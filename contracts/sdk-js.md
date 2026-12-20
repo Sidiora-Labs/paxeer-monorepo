@@ -1,6 +1,6 @@
 # JavaScript native-module SDK contract
 
-`sdk/js` owns the first-party `@pax-js/cosmos` package. It provides native
+`sdk/js` owns the first-party `@sidioralabs/pax-cosmos` package. It provides native
 module types, protobuf codecs and REST query helpers for the same Paxeer
 network served by `paxd`. The EVM chain ID is `125` (`0x7d`). The LayerX kernel
 inside `paxd` executes and orders each transaction and builds each block;
@@ -24,13 +24,13 @@ before running the package tests. `npm pack` rebuilds the distribution.
 
 | Public import | Runtime entry | Declaration entry |
 | --- | --- | --- |
-| `@pax-js/cosmos/encoding` | `dist/{esm,cjs}/encoding/index.js` | `dist/types/encoding/index.d.ts` |
-| `@pax-js/cosmos/rest` | `dist/{esm,cjs}/rest/index.js` | `dist/types/rest/index.d.ts` |
-| `@pax-js/cosmos/types/<module>` | `dist/{esm,cjs}/types/<module>/index.js` | `dist/types/types/<module>/index.d.ts` |
+| `@sidioralabs/pax-cosmos/encoding` | `dist/{esm,cjs}/encoding/index.js` | `dist/types/encoding/index.d.ts` |
+| `@sidioralabs/pax-cosmos/rest` | `dist/{esm,cjs}/rest/index.js` | `dist/types/rest/index.d.ts` |
+| `@sidioralabs/pax-cosmos/types/<module>` | `dist/{esm,cjs}/types/<module>/index.js` | `dist/types/types/<module>/index.d.ts` |
 
 The export map selects ESM with `import` and CommonJS with `require`. It has
 no package-root export, `main` or `module` entry. Do not import from
-`@pax-js/cosmos` directly or treat a declaration path as a runtime module.
+`@sidioralabs/pax-cosmos` directly or treat a declaration path as a runtime module.
 The wildcard supports nested module directories such as
 `types/cosmos/bank/v1beta1`. Internal codec files are not additional public
 package subpaths; access codecs through `Encoder`.
@@ -47,8 +47,8 @@ codecs for bank sends, EVM messages, custom mint messages, TokenFactory and
 consensus messages.
 
 ```typescript
-import { Encoder } from '@pax-js/cosmos/encoding';
-import type { MsgSend } from '@pax-js/cosmos/types/cosmos/bank/v1beta1';
+import { Encoder } from '@sidioralabs/pax-cosmos/encoding';
+import type { MsgSend } from '@sidioralabs/pax-cosmos/types/cosmos/bank/v1beta1';
 
 // Addresses come from the selected network's signer and recipient.
 function encodeBankSend(from: string, to: string) {
@@ -215,7 +215,7 @@ options. Configure `pathPrefix` with the operator's Cosmos REST origin,
 without a trailing slash. A public EVM JSON-RPC origin is not a substitute.
 
 ```typescript
-import { Querier } from '@pax-js/cosmos/rest';
+import { Querier } from '@sidioralabs/pax-cosmos/rest';
 
 async function readBalances(restOrigin: string, address: string) {
   return Querier.cosmos.bank.v1beta1.AllBalances({ address }, {

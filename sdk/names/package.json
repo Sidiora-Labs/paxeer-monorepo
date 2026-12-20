@@ -1,5 +1,5 @@
 {
-  "name": "@paxeer/names",
+  "name": "@sidioralabs/paxeer-names",
   "version": "0.1.0",
   "description": "Paxeer names, manifests and content hashes",
   "license": "Apache-2.0",
@@ -50,7 +50,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo.git",
+    "url": "git+https://github.com/Sidiora-Labs/paxeer-monorepo.git",
     "directory": "sdk/names"
   },
   "bugs": {

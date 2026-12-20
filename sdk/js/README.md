@@ -1,13 +1,13 @@
-# @pax-js/cosmos
+# @sidioralabs/pax-cosmos
 
 Use these native Paxeer codecs, TypeScript interfaces and REST queries to read module data or prepare protobuf messages for Paxeer v7.2.0, EVM chain 125. Node 22 supports both ESM and CommonJS subpaths.
 
-    npm install @pax-js/cosmos
+    npm install @sidioralabs/pax-cosmos
 
 Save as `quickstart.mjs` and run `node quickstart.mjs`. This checks the public JSON-RPC endpoint from `docs/readme/PUBLIC-RPC.md` and round-trips a coin locally.
 
 ```js
-import { Encoder } from '@pax-js/cosmos/encoding'
+import { Encoder } from '@sidioralabs/pax-cosmos/encoding'
 const response = await fetch('https://api-mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_chainId', params: [], id: 1 }),
@@ -20,7 +20,7 @@ const bytes = coin.encode(coin.create({ denom: 'upax', amount: '1' })).finish()
 console.log(Number(result), coin.decode(bytes))
 ```
 
-## @pax-js/cosmos/encoding
+## @sidioralabs/pax-cosmos/encoding
 
 | Subpath and call | Use |
 | --- | --- |
@@ -32,8 +32,8 @@ console.log(Number(result), coin.decode(bytes))
 | `rest` → `Querier.cosmos.bank.v1beta1.AllBalances` | Request raw JSON with `{ address }` and `{ pathPrefix, signal }`. |
 
 ```typescript
-import { Encoder } from '@pax-js/cosmos/encoding'
-import type { MsgSend } from '@pax-js/cosmos/types/cosmos/bank/v1beta1'
+import { Encoder } from '@sidioralabs/pax-cosmos/encoding'
+import type { MsgSend } from '@sidioralabs/pax-cosmos/types/cosmos/bank/v1beta1'
 
 function prepare(from_address: string, to_address: string): MsgSend {
   return Encoder.cosmos.bank.v1beta1.MsgSend.create({
@@ -44,7 +44,7 @@ function prepare(from_address: string, to_address: string): MsgSend {
 
 Codecs use protobuf field names with the historical TokenFactory spelling `issuerDid`. Some module interfaces retain camelCase fields such as `allowedFeeDenoms`. Use the codec's own input type for encoding. ABCI event attributes are UTF-8 strings. Invalid wire data and integers outside JavaScript's safe range can throw during decoding.
 
-## @pax-js/cosmos/rest
+## @sidioralabs/pax-cosmos/rest
 
 Supply a Cosmos REST origin for `pathPrefix`. The HTTPS JSON-RPC origin above only demonstrates EVM network discovery. REST queries cover bank, epoch, EVM, mint, oracle and TokenFactory. Pass pagination as a nested object with a base64 key. HTTP failures, aborts and JSON parse errors reject the promise. See `contracts/rpc.md` for transports. The numeric EVM ID cannot substitute for a Cosmos signing chain ID.
 

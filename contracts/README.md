@@ -1,13 +1,13 @@
-# pax-chain
+# @sidioralabs/pax-chain
 
 Use these JSON interfaces and reserved addresses to make EVM calls and decode logs on Paxeer v7.2.0, chain 125. The package has no runtime dependencies. The [contracts workspace](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/contracts/WORKSPACE.md) contains the Solidity sources and deployment tools.
 
-    npm install pax-chain
+    npm install @sidioralabs/pax-chain
 
 Save as `quickstart.mjs` and run `node quickstart.mjs` on Node 22. The endpoint comes from `docs/readme/PUBLIC-RPC.md`.
 
 ```js
-import { chainId, precompiles } from 'pax-chain'
+import { chainId, precompiles } from '@sidioralabs/pax-chain'
 const response = await fetch('https://api-mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_chainId', params: [], id: 1 }),

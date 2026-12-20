@@ -101,7 +101,7 @@ Operation timeouts default to the greater of the generated budget and 8 seconds 
 
 ## Launchpad SDK Sidiora launchpad v3
 
-[`sidiora-launchpad-v3`](../sdk/launchpad/packages/sidiora-launchpad-v3/src/index.ts) exports ABI-backed factory, trade, quote and configuration clients. `validateDeployment` requires chain ID 125 and nonzero valid addresses; `createLaunchpadClient` also requires the viem public client to specify that chain. `deploymentFromManifest` reads `_meta.network`, `_meta.usdl` and the named proxy keys. These checks validate configuration; use deployment authority to attest code identity.
+[`@sidioralabs/incipio`](../sdk/launchpad/packages/sidiora-launchpad-v3/src/index.ts) exports ABI-backed factory, trade, quote and configuration clients. `validateDeployment` requires chain ID 125 and nonzero valid addresses; `createLaunchpadClient` also requires the viem public client to specify that chain. `deploymentFromManifest` reads `_meta.network`, `_meta.usdl` and the named proxy keys. These checks validate configuration; use deployment authority to attest code identity.
 
 ## Launchpad SDK Sidiora v3
 

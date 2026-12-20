@@ -1,13 +1,13 @@
-# @paxeer/names
+# @sidioralabs/paxeer-names
 
 Use this ESM library to derive Paxeer name nodes, prepare site manifests and verify resolver storage proofs. It targets Paxeer v7.2.0 on chain 125 and requires Node 22 or later.
 
-    npm install @paxeer/names
+    npm install @sidioralabs/paxeer-names
 
 Save as `quickstart.mjs` and run `node quickstart.mjs`. This checks the public RPC listed in `docs/readme/PUBLIC-RPC.md`, then derives the resolver storage slot locally. It makes no claim about registration.
 
 ```js
-import { namehash, contenthashSlot } from '@paxeer/names'
+import { namehash, contenthashSlot } from '@sidioralabs/paxeer-names'
 const response = await fetch('https://api-mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_chainId', params: [], id: 1 }),

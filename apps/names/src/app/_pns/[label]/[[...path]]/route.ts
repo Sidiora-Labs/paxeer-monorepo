@@ -1,4 +1,4 @@
-import { resolveContent, tendermintHeaders } from '@paxeer/names';
+import { resolveContent, tendermintHeaders } from '@sidioralabs/paxeer-names';
 import type { NextRequest } from 'next/server.js';
 import { nameForHost, serve, type ServeDependencies } from '../../../../lib/serve.ts';
 

@@ -11,15 +11,15 @@ function tendermint_public_encoding_declarations_match_retained_surface() {
     path.join(os.tmpdir(), "pax-sdk-encoding-"),
   );
   try {
-    const packageScope = path.join(consumerRoot, "node_modules", "@pax-js");
+    const packageScope = path.join(consumerRoot, "node_modules", "@sidioralabs");
     fs.mkdirSync(packageScope, { recursive: true });
-    fs.symlinkSync(packageRoot, path.join(packageScope, "cosmos"), "junction");
+    fs.symlinkSync(packageRoot, path.join(packageScope, "pax-cosmos"), "junction");
     const fileName = path.join(consumerRoot, "encoding-probe.ts");
     fs.writeFileSync(
       fileName,
       `
-import { Encoder } from "@pax-js/cosmos/encoding";
-import * as abci from "@pax-js/cosmos/types/tendermint/abci";
+import { Encoder } from "@sidioralabs/pax-cosmos/encoding";
+import * as abci from "@sidioralabs/pax-cosmos/types/tendermint/abci";
 
 const response = Encoder.tendermint.abci.ResponseCheckTx.create({
   code: 0, data: new Uint8Array([1]), gas_wanted: 100,
@@ -46,7 +46,7 @@ type NoRetiredToJSON = AssertFalse<"checkTxTypeToJSON" extends keyof typeof Enco
       types: [],
     };
     const resolved = ts.resolveModuleName(
-      "@pax-js/cosmos/encoding",
+      "@sidioralabs/pax-cosmos/encoding",
       fileName,
       options,
       ts.sys,

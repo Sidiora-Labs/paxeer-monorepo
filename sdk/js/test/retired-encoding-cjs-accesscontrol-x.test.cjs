@@ -11,7 +11,7 @@ function encoding_cjs_accesscontrol_x_modules_are_gone() {
 	}
 
 	assert.doesNotThrow(() => {
-		const { Encoder } = require("@pax-js/cosmos/encoding");
+		const { Encoder } = require("@sidioralabs/pax-cosmos/encoding");
 		assert.equal(typeof Encoder, "object");
 		assert.notEqual(Encoder, null);
 	});

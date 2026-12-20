@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { Encoder } = require("@pax-js/cosmos/encoding");
+const { Encoder } = require("@sidioralabs/pax-cosmos/encoding");
 const abci = require("../dist/cjs/encoding/tendermint/abci/types.js");
 const Request = Encoder.tendermint.abci.Request;
 

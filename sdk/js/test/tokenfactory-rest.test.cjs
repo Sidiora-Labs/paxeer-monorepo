@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { Querier } = require("@pax-js/cosmos/rest");
+const { Querier } = require("@sidioralabs/pax-cosmos/rest");
 
 async function denom_authority_metadata_route_escapes_factory_denom(t) {
 	const requests = [];

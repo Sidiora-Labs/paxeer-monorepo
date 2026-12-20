@@ -11,7 +11,7 @@ importers:
 
   .:
     dependencies:
-      '@paxeer/names':
+      '@sidioralabs/paxeer-names':
         specifier: file:../../sdk/names
         version: file:../../sdk/names
       next:
@@ -251,10 +251,6 @@ packages:
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: ^14.21.3 || >=16}
 
-  '@paxeer/names@file:../../sdk/names':
-    resolution: {directory: ../../sdk/names, type: directory}
-    engines: {node: '>=22.0.0', pnpm: ^10.15.1}
-
   '@protobufjs/aspromise@1.1.2':
     resolution: {integrity: sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==}
 
@@ -281,6 +277,10 @@ packages:
 
   '@protobufjs/utf8@1.1.2':
     resolution: {integrity: sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug==}
+
+  '@sidioralabs/paxeer-names@file:../../sdk/names':
+    resolution: {directory: ../../sdk/names, type: directory}
+    engines: {node: '>=22.0.0'}
 
   '@swc/helpers@0.5.23':
     resolution: {integrity: sha512-5lSsMOTXURePglDfvuAQUqkGek9Hg2kksOYay2m0+XR++b2NWYL/4sWyuvVBIs8oKnJaxkdi9whaL/sqN13afw==}
@@ -559,12 +559,6 @@ snapshots:
 
   '@noble/hashes@1.8.0': {}
 
-  '@paxeer/names@file:../../sdk/names':
-    dependencies:
-      '@confio/ics23': 0.6.8
-      '@noble/curves': 1.9.7
-      '@noble/hashes': 1.8.0
-
   '@protobufjs/aspromise@1.1.2': {}
 
   '@protobufjs/base64@1.1.2': {}
@@ -584,6 +578,12 @@ snapshots:
   '@protobufjs/pool@1.1.0': {}
 
   '@protobufjs/utf8@1.1.2': {}
+
+  '@sidioralabs/paxeer-names@file:../../sdk/names':
+    dependencies:
+      '@confio/ics23': 0.6.8
+      '@noble/curves': 1.9.7
+      '@noble/hashes': 1.8.0
 
   '@swc/helpers@0.5.23':
     dependencies:

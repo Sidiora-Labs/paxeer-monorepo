@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import test from 'node:test';
-import { namehash } from '@paxeer/names';
+import { namehash } from '@sidioralabs/paxeer-names';
 import { startRpc } from './doubles.ts';
 
 test('inspect needs only a name and RPC', async (t) => {
