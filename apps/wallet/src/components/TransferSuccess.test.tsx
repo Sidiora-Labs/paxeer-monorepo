@@ -8,7 +8,7 @@ import { expect, test } from 'vitest';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, concatBytes, hexToBytes } from 'viem';
-import { verifySequencerReceipt } from '@sidiora/layerx-sdk/browser';
+import { verifySequencerReceipt } from '@sidioralabs/layerx-sdk/browser';
 import {
   encodeKernelReceipt,
   readReceiptKeyPins,
@@ -18,7 +18,7 @@ import {
   statusLadder,
   submittedTransfer,
   type TransferObservation,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { mount } from '@/account/test/render';
 import { transferObservationsRepository } from '@/platform/storage/repositories';
 import type { NodeReceiptVector } from '@/surfaces/test/chain';

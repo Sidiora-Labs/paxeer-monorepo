@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { ethers } from 'ethers';
-import type { ConfirmRequest, WalletTransaction } from '@paxeer/wallet';
+import type { ConfirmRequest, WalletTransaction } from '@sidioralabs/paxeer-wallet';
 import { createApprovalHost } from './host';
 
 const ACCOUNT = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
 import { EventEmitter } from 'node:events';
-import { WalletInterface, type ConfirmRequest, type WalletTransaction } from '@paxeer/wallet';
+import { WalletInterface, type ConfirmRequest, type WalletTransaction } from '@sidioralabs/paxeer-wallet';
 import { createApprovalHost } from '@/wallet/approval/host';
 import {
   controllerAbi,

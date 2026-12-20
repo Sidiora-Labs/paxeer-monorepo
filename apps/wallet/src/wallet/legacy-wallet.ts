@@ -11,7 +11,7 @@ import {
   type LegacyWallet,
   type LegacyWalletEnvironment,
   type LegacyWalletRecord,
-} from '@paxeer/wallet-vault/legacy';
+} from '@sidioralabs/paxeer-wallet-vault/legacy';
 import type { ListedAccount, WalletContextValue } from './WalletProvider';
 import { useLocale } from '@/providers/LocaleProvider';
 import { LEGACY_IMPORT_MESSAGES } from '@/lib/locale/security-messages';
@@ -20,8 +20,8 @@ export {
   findLegacyWallet,
   openLegacyWallet,
   disposeLegacySecret,
-} from '@paxeer/wallet-vault/legacy';
-export type { LegacyWallet, LegacyWalletRecord } from '@paxeer/wallet-vault/legacy';
+} from '@sidioralabs/paxeer-wallet-vault/legacy';
+export type { LegacyWallet, LegacyWalletRecord } from '@sidioralabs/paxeer-wallet-vault/legacy';
 
 export function useLegacyImportCopy() {
   try {

@@ -13,7 +13,7 @@ import {
   type LaunchpadSwapOrder,
   type LaunchpadNftWrite,
   type PrecompileEventSpec,
-} from '@sidiora/layerx-sdk/browser';
+} from '@sidioralabs/layerx-sdk/browser';
 
 import {
   moduleAddress,
@@ -26,7 +26,7 @@ import {
   type ModuleTransaction,
 } from './index.js';
 
-export type { LaunchpadSpend } from '@sidiora/layerx-sdk/browser';
+export type { LaunchpadSpend } from '@sidioralabs/layerx-sdk/browser';
 
 export interface LaunchpadModule {
   readonly address: string;

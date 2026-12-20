@@ -6,7 +6,7 @@ import { act, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
-import type { Hex } from '@paxeer/wallet';
+import type { Hex } from '@sidioralabs/paxeer-wallet';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PAXEER_CONFIG } from '@/lib/constants';
 import { getWalletQueryScope } from '@/lib/queries/scope';

@@ -1,4 +1,4 @@
-import { validateTokenAmount } from '@paxeer/wallet-core/payment';
+import { validateTokenAmount } from '@sidioralabs/paxeer-wallet-core/payment';
 
 const response = await fetch('https://api1.mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },

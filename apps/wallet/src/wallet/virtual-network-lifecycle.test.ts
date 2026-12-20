@@ -3,7 +3,7 @@ import { act, createElement, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
-import { ChainDisconnectedError, type Hex } from '@paxeer/wallet';
+import { ChainDisconnectedError, type Hex } from '@sidioralabs/paxeer-wallet';
 import { getActiveRpcUrl, PAXEER_CONFIG } from '@/lib/constants';
 import { virtualNetwork } from '@/lib/networks';
 import { custodyChoiceRepository, preferencesRepository } from '@/platform/storage/repositories';

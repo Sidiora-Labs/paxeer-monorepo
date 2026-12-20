@@ -1,1 +1,1 @@
-export * from '@paxeer/wallet-vault';
+export * from '@sidioralabs/paxeer-wallet-vault';

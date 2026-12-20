@@ -9,8 +9,8 @@ import {
   encodeAbiCall,
   perpsDepositCall,
   perpsOpenPositionCall,
-} from '@sidiora/layerx-sdk/browser';
-import { exchange } from '@paxeer/wallet';
+} from '@sidioralabs/layerx-sdk/browser';
+import { exchange } from '@sidioralabs/paxeer-wallet';
 import { ethers } from 'ethers';
 import { RecordedSurfaceChain } from './test/recordedReceipts';
 import { FIXTURE_KEY } from '@/wallet/test/gateway';

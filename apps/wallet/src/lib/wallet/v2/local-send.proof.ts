@@ -15,9 +15,9 @@ import {
   type InterfaceAbi,
 } from 'ethers';
 import { expect, test } from 'vitest';
-import type { RequestArguments } from '@paxeer/wallet';
-import { deriveAccount, withDerivedKey } from '@paxeer/wallet-vault';
-import { createLocalProvider, LocalProviderError, type RpcRead } from '@paxeer/wallet-vault';
+import type { RequestArguments } from '@sidioralabs/paxeer-wallet';
+import { deriveAccount, withDerivedKey } from '@sidioralabs/paxeer-wallet-vault';
+import { createLocalProvider, LocalProviderError, type RpcRead } from '@sidioralabs/paxeer-wallet-vault';
 
 interface DeviceAccount {
   readonly address: string;

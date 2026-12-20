@@ -2,7 +2,7 @@
 
 import { copyEntry } from "../../../copy/runtime";
 
-import { exchange as perpsVenue } from "@paxeer/wallet";
+import { exchange as perpsVenue } from "@sidioralabs/paxeer-wallet";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { formatCopy } from "../../../copy/format";

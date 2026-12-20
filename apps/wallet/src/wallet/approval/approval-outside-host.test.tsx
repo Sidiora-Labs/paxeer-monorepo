@@ -3,7 +3,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi, type MockInstance } from 'vitest';
 import { ethers } from 'ethers';
-import type { ConfirmRequest } from '@paxeer/wallet';
+import type { ConfirmRequest } from '@sidioralabs/paxeer-wallet';
 import * as observability from '@/lib/observability';
 import { ApprovalHost, ApprovalHostMissingError, useReviewedRequest } from './ApprovalHost';
 import { APPROVAL_INERT_MS } from './host';

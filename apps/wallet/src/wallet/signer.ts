@@ -1,5 +1,5 @@
 import { ethers } from 'ethers';
-import type { Hex, TypedDataPayload, WalletInterface, WalletTransaction } from '@paxeer/wallet';
+import type { Hex, TypedDataPayload, WalletInterface, WalletTransaction } from '@sidioralabs/paxeer-wallet';
 
 export class WalletSignerError extends Error {
   constructor(

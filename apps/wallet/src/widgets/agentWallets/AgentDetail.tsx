@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Interface } from 'ethers';
-import { GatewayClientError, type OwnedAgent, type AgentSweepInput } from '@paxeer/wallet';
+import { GatewayClientError, type OwnedAgent, type AgentSweepInput } from '@sidioralabs/paxeer-wallet';
 import {
   agentPlans,
   assertAgentAddress,
@@ -11,7 +11,7 @@ import {
   type AgentRevokeCheckpoint,
   type AgentRevokeBalances,
   type FormattedAgentActivity,
-} from '@paxeer/wallet-core/agents';
+} from '@sidioralabs/paxeer-wallet-core/agents';
 import { Button, TextField } from '@/components/ui';
 import { Dialog } from '@/components/ui/overlay';
 import { useLocale } from '@/providers/LocaleProvider';

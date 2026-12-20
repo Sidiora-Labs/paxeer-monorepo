@@ -3,7 +3,7 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test } from 'vitest';
 import { decodeFunctionData, parseAbi, parseUnits } from 'viem';
-import type { IntentLeg } from '@paxeer/wallet';
+import type { IntentLeg } from '@sidioralabs/paxeer-wallet';
 import {
   decodeInferenceRoom,
   decodeInferencePeer,

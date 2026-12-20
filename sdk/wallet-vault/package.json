@@ -1,5 +1,5 @@
 {
-  "name": "@paxeer/wallet-vault",
+  "name": "@sidioralabs/paxeer-wallet-vault",
   "version": "0.1.1",
   "description": "Device wallet storage, account derivation and local signing for Paxeer applications.",
   "license": "Apache-2.0",

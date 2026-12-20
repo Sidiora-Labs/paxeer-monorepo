@@ -9,9 +9,9 @@ import {
   launchpadSellCall,
   launchpadApproveCall,
   launchpadCreateMarketCall,
-} from '@sidiora/layerx-sdk/browser';
-import { launchpad } from '@paxeer/wallet';
-import * as walletModules from '@paxeer/wallet';
+} from '@sidioralabs/layerx-sdk/browser';
+import { launchpad } from '@sidioralabs/paxeer-wallet';
+import * as walletModules from '@sidioralabs/paxeer-wallet';
 import { formatUnits, decodeFunctionData, getAddress, parseAbi } from 'viem';
 import { LaunchpadView } from './LaunchpadView';
 import * as surface from './Surface';

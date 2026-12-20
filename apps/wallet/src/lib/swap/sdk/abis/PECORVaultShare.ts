@@ -1,1 +1,1 @@
-export * from '@paxeer/wallet-core/swap/sdk/abis/PECORVaultShare';
+export * from '@sidioralabs/paxeer-wallet-core/swap/sdk/abis/PECORVaultShare';

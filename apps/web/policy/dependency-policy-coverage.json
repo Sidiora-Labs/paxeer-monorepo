@@ -7,7 +7,7 @@
     "wallet_dependencies": "The wallet owns signature verification, hashing, session authentication and its viem dependency. The web app declares viem for development."
   },
   "wallet_license_disposition": {
-    "name": "@paxeer/wallet",
+    "name": "@sidioralabs/paxeer-wallet",
     "path": "sdk/wallet/package.json",
     "version": "0.1.0",
     "license": "Apache-2.0",

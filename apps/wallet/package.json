@@ -25,7 +25,7 @@
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.4.0",
     "@number-flow/react": "^0.6.0",
-    "@paxeer/wallet": "link:../../sdk/wallet",
+    "@sidioralabs/paxeer-wallet": "link:../../sdk/wallet",
     "@scure/bip32": "2.4.0",
     "@scure/bip39": "2.4.0",
     "@sentry/nextjs": "10.75.2",

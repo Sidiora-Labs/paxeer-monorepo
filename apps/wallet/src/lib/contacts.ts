@@ -1,11 +1,11 @@
-import { createContacts, type ContactsRecords } from '@paxeer/wallet-core/contacts';
+import { createContacts, type ContactsRecords } from '@sidioralabs/paxeer-wallet-core/contacts';
 import { contactsRepository, recentRecipientsRepository } from '@/platform/storage/repositories';
 
 export {
   DuplicateContactError,
   hasContactChanges,
   type Contact,
-} from '@paxeer/wallet-core/contacts';
+} from '@sidioralabs/paxeer-wallet-core/contacts';
 
 const repositories: {
   [K in keyof ContactsRecords]: {

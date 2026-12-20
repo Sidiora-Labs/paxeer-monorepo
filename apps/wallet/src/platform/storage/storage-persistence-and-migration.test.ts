@@ -2,7 +2,7 @@
 // @vitest-environment-options {"storageQuota":1000000}
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { recoverTransferObservation, submittedTransfer } from '@paxeer/wallet';
+import { recoverTransferObservation, submittedTransfer } from '@sidioralabs/paxeer-wallet';
 import type { ContactRecord, JsonValue } from './repositories';
 
 interface StorageBrowser {

@@ -8,7 +8,7 @@ import { MotionConfig } from 'framer-motion';
 import { ethers } from 'ethers';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
 import { mount, type Mounted } from '@/account/test/render';
-import { observeTransfer, submittedTransfer } from '@paxeer/wallet';
+import { observeTransfer, submittedTransfer } from '@sidioralabs/paxeer-wallet';
 import { resolveSwapReceiptResult } from './swapReceiptResult';
 import type { SwapIntent } from '@/widgets/swap/swapJournal';
 import type { SwapQuote, SwapParams } from '@/lib/swap/types';

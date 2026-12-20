@@ -1,2 +1,2 @@
 import './storage';
-export * from '@paxeer/wallet-core/swap/recovery';
+export * from '@sidioralabs/paxeer-wallet-core/swap/recovery';

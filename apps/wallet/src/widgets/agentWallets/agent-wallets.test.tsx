@@ -12,8 +12,8 @@ import {
   agentClaimDigest,
   buildClaim,
   type OwnedAgent,
-} from '@paxeer/wallet';
-import type { AgentKeyFile } from '@paxeer/wallet-core/agents';
+} from '@sidioralabs/paxeer-wallet';
+import type { AgentKeyFile } from '@sidioralabs/paxeer-wallet-core/agents';
 import { mount, type Mounted } from '@/account/test/render';
 import { LocaleProvider } from '@/providers/LocaleProvider';
 import { SUPPORTED_LOCALES } from '@/lib/locale';

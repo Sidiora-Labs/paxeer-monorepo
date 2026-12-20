@@ -7,7 +7,7 @@
  * Why singleton: the SDK creates a Supabase client internally; we want exactly
  * one across the whole app so auth state stays in sync.
  */
-import { PaxeerWallet } from '@paxeer/wallet';
+import { PaxeerWallet } from '@sidioralabs/paxeer-wallet';
 
 function required(name: string, value: string | undefined): string {
   if (!value) {

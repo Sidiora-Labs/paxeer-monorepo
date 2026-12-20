@@ -17,7 +17,7 @@ import {
   type IntentLeg,
   type ModuleProvider,
   type ModuleTransaction,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import {
   fundAsk,
   decodeInferencePeer,
@@ -65,7 +65,7 @@ import {
   type SurfaceModule,
 } from './useSurface';
 
-import { ADDR_PRECOMPILE_ADDRESS } from '@sidiora/layerx-sdk/browser';
+import { ADDR_PRECOMPILE_ADDRESS } from '@sidioralabs/layerx-sdk/browser';
 import { SURFACE_FORM_WORDS as WORDS } from './config';
 
 const STREAM_EVENTS = parseAbi([

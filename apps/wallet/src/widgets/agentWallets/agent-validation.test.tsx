@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { AgentClient, OwnerClient, buildClaim } from '@paxeer/wallet';
+import { AgentClient, OwnerClient, buildClaim } from '@sidioralabs/paxeer-wallet';
 import { mount, type Mounted } from '@/account/test/render';
 import { SUPPORTED_LOCALES } from '@/lib/locale';
 import { AGENT_VALIDATION_MESSAGES } from '@/lib/locale/agent-validation-messages';

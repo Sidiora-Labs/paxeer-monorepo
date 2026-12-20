@@ -3,8 +3,8 @@ import { expect, test } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { ethers } from 'ethers';
 import { bytesToHex, hexToBytes } from 'viem';
-import { verifySequencerReceipt } from '@sidiora/layerx-sdk/browser';
-import * as layerxSdk from '@sidiora/layerx-sdk';
+import { verifySequencerReceipt } from '@sidioralabs/layerx-sdk/browser';
+import * as layerxSdk from '@sidioralabs/layerx-sdk';
 import {
   authenticateSequencerReceipt,
   decodeSequencerReceipt,
@@ -12,7 +12,7 @@ import {
   readReceiptKeyPins,
   readSequencerReceipt,
   requireAuthenticatedReceipt,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { receiptStatus } from '../useSurface';
 import { SurfaceChain, nodeReceiptCall, nodeReceiptVectors } from './chain';
 

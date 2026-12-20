@@ -4,7 +4,7 @@ import {
   submittedTransfer,
   type TransferIdentity,
   type TransferObservation,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 
 export interface ExplorerProofTarget {
   rpcUrl: string;

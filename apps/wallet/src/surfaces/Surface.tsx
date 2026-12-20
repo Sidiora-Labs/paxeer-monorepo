@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from 'react';
 import { AlertCircle } from 'lucide-react';
-import type { ModuleTransaction } from '@paxeer/wallet';
+import type { ModuleTransaction } from '@sidioralabs/paxeer-wallet';
 import {
   AmountCell,
   Button,

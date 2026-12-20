@@ -20,7 +20,7 @@ import type { SidioraGasQuote, GasQuoteOutcome } from "../src/api/gas-station.ts
 // The server-only marker uses Next's server entry, since this is a Node server.
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "@paxeer/wallet" || specifier === "@paxeer/wallet/provider") {
+    if (specifier === "@sidioralabs/paxeer-wallet" || specifier === "@sidioralabs/paxeer-wallet/provider") {
       const source = specifier.endsWith("/provider") ? "provider.ts" : "index.ts";
       return nextResolve(new URL(`../../../sdk/wallet/src/${source}`, import.meta.url).href, context);
     }
@@ -60,7 +60,7 @@ registerHooks({
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { privateKeyToAccount } = await import("viem/accounts");
-const { PaxeerProvider, constructionDigest } = await import("@paxeer/wallet/provider");
+const { PaxeerProvider, constructionDigest } = await import("@sidioralabs/paxeer-wallet/provider");
 const sdk = await import("../src/api/sdk.ts");
 const wallet = await import("../src/api/wallet.ts");
 const station = await import("../src/api/gas-station.ts");

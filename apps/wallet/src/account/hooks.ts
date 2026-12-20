@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChainAccount, KernelAvailabilityState } from '@paxeer/wallet';
+import type { ChainAccount, KernelAvailabilityState } from '@sidioralabs/paxeer-wallet';
 import { useAccountClients } from './AccountProvider';
 
 export type AsyncState<T> =

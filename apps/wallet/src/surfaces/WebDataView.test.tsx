@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, test, inject } from 'vitest';
-import { XWEB_PRECOMPILE, abiSelector } from '@sidiora/layerx-sdk/browser';
+import { XWEB_PRECOMPILE, abiSelector } from '@sidioralabs/layerx-sdk/browser';
 import {
   GasStationError,
   LEDGER_PRECOMPILE,
@@ -8,7 +8,7 @@ import {
   WEB_DATA_KIND_SEARCH,
   webData,
   type WalletCapsState,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { toHex } from 'viem';
 import { WebDataView, buildWebDataRequest } from './WebDataView';
 import {

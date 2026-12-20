@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ethers } from 'ethers';
-import { PAXEER_CHAIN_ID, announceProvider, type TypedDataPayload } from '@paxeer/wallet';
+import { PAXEER_CHAIN_ID, announceProvider, type TypedDataPayload } from '@sidioralabs/paxeer-wallet';
 import { IdentitySession } from './identity';
 import {
   EMBEDDED_WALLET_INFO,

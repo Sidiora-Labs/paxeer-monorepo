@@ -10,7 +10,7 @@ import {
   type Journey,
   type LadderStep,
   type UnifiedAccountDocument,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import {
   Button,
   ErrorState,

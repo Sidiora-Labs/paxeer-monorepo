@@ -52,7 +52,7 @@ it('installs the tarball outside the repository with every runtime and declarati
       { cwd: root },
     );
     const [pack] = JSON.parse(packed.stdout);
-    expect(pack.name).toBe('@paxeer/wallet');
+    expect(pack.name).toBe('@sidioralabs/paxeer-wallet');
     expect(pack.version).toBe('0.2.0');
     expect(
       pack.files.some((file: { path: string }) => file.path.startsWith('src/')),
@@ -75,7 +75,7 @@ it('installs the tarball outside the repository with every runtime and declarati
       ],
       { cwd: directory, timeout: 120_000 },
     );
-    const installed = join(directory, 'node_modules/@paxeer/wallet');
+    const installed = join(directory, 'node_modules/@sidioralabs/paxeer-wallet');
     expect((await realpath(installed)).startsWith(repository)).toBe(false);
     const manifest = JSON.parse(
       await readFile(join(installed, 'package.json'), 'utf8'),
@@ -85,7 +85,7 @@ it('installs the tarball outside the repository with every runtime and declarati
     expect(JSON.stringify(manifest)).not.toMatch(
       /link:|file:|workspace:|\.\.\//,
     );
-    expect(manifest.dependencies).not.toHaveProperty('@sidiora/layerx-sdk');
+    expect(manifest.dependencies).not.toHaveProperty('@sidioralabs/layerx-sdk');
     for (const entry of entries) {
       expect(manifest.exports[entry].import).toMatch(/^\.\/dist\/.+\.js$/);
       expect(manifest.exports[entry].types).toMatch(/^\.\/dist\/.+\.d\.ts$/);
@@ -98,7 +98,7 @@ it('installs the tarball outside the repository with every runtime and declarati
       const source = await readFile(path, 'utf8');
       expect(source).not.toContain(repository);
       expect(source).not.toContain('services/agent/sdk');
-      expect(source).not.toContain('@sidiora/layerx-sdk');
+      expect(source).not.toContain('@sidioralabs/layerx-sdk');
       for (const match of source.matchAll(
         /(?:from\s*|import\s*\()(['"])(\.[^'"]+)\1/g,
       )) {
@@ -115,13 +115,13 @@ it('installs the tarball outside the repository with every runtime and declarati
         `
       const entries = ${JSON.stringify(entries)};
       for (const entry of entries) {
-        const name = '@paxeer/wallet' + (entry === '.' ? '' : entry.slice(1));
+        const name = '@sidioralabs/paxeer-wallet' + (entry === '.' ? '' : entry.slice(1));
         const resolved = import.meta.resolve(name);
-        if (!resolved.includes('/node_modules/@paxeer/wallet/dist/')) throw new Error(resolved);
+        if (!resolved.includes('/node_modules/@sidioralabs/paxeer-wallet/dist/')) throw new Error(resolved);
         const module = await import(name);
         if (Object.keys(module).length === 0) throw new Error('Empty entry: ' + name);
       }
-      const { createGatewayProvider, createOwnerClient } = await import('@paxeer/wallet/provider');
+      const { createGatewayProvider, createOwnerClient } = await import('@sidioralabs/paxeer-wallet/provider');
       const provider = createGatewayProvider({ gatewayUrl: 'http://127.0.0.1:1', chainId: 125,
         getAccessToken: async () => null, confirm: () => false });
       if (await provider.request({ method: 'eth_chainId' }) !== '0x7d') throw new Error('Invalid chain');
@@ -138,12 +138,12 @@ it('installs the tarball outside the repository with every runtime and declarati
       entries
         .map((entry, index) => {
           const specifier =
-            '@paxeer/wallet' + (entry === '.' ? '' : entry.slice(1));
+            '@sidioralabs/paxeer-wallet' + (entry === '.' ? '' : entry.slice(1));
           return `import * as entry${index} from '${specifier}';\nvoid entry${index};`;
         })
         .join('\n') +
         `
-      import { createGatewayProvider, GatewayProviderError, type GatewayPendingOutcome } from '@paxeer/wallet/provider';
+      import { createGatewayProvider, GatewayProviderError, type GatewayPendingOutcome } from '@sidioralabs/paxeer-wallet/provider';
       const provider = createGatewayProvider({ gatewayUrl: 'http://127.0.0.1:1', chainId: 125,
         getAccessToken: async () => null, confirm: () => false });
       const error: { code: string; status: number; retryable: boolean } = new GatewayProviderError('nonce_gap', 409);
@@ -173,7 +173,7 @@ it('installs the tarball outside the repository with every runtime and declarati
     const browserEntry = join(directory, 'provider-consumer.js');
     await writeFile(
       browserEntry,
-      "export { createGatewayProvider } from '@paxeer/wallet/provider';",
+      "export { createGatewayProvider } from '@sidioralabs/paxeer-wallet/provider';",
     );
     const bundled = await build({
       entryPoints: [browserEntry],

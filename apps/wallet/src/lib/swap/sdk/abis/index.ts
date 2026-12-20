@@ -1,1 +1,1 @@
-export * from '@paxeer/wallet-core/swap/sdk/abis/index';
+export * from '@sidioralabs/paxeer-wallet-core/swap/sdk/abis/index';

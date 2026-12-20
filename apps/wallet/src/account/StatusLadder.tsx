@@ -14,7 +14,7 @@ import {
   type LadderRung,
   type LadderSource,
   type LadderStep,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { ErrorState, Skeleton } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { useAccountClients } from './AccountProvider';

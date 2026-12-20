@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { ConfirmRequest, WalletTransaction } from '@paxeer/wallet';
+import type { ConfirmRequest, WalletTransaction } from '@sidioralabs/paxeer-wallet';
 import { createApprovalHost } from './host';
 import * as requestExports from './request';
 import { approvalFacts, registrationCovers, reviewedFacts } from './request';

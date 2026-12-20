@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ethers } from 'ethers';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { PaxeerProvider, WalletInterface } from '@paxeer/wallet';
+import { PaxeerProvider, WalletInterface } from '@sidioralabs/paxeer-wallet';
 import { WalletSigner } from '../signer';
 import { ACCESS_TOKEN, fixtureBody, startGateway, type TestGateway } from './gateway';
 import { replay } from '../../../../../sdk/wallet/test/support/replay';

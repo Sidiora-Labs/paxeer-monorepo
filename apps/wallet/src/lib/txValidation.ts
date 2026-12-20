@@ -12,4 +12,4 @@ export {
   validateSwapQuote,
   type TokenLike,
   type SendInput,
-} from '@paxeer/wallet-core/payment';
+} from '@sidioralabs/paxeer-wallet-core/payment';

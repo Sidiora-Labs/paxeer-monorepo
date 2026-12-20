@@ -1,1 +1,1 @@
-export { KeptWalletSession as WalletSession, SessionError, type KeptIdleMinutes as IdleMinutes, type KeptIdleMinutes, type LockReason, type SessionHolding, type SessionChannel, type KeptSessionOptions as SessionOptions } from '@paxeer/wallet-vault';
+export { KeptWalletSession as WalletSession, SessionError, type KeptIdleMinutes as IdleMinutes, type KeptIdleMinutes, type LockReason, type SessionHolding, type SessionChannel, type KeptSessionOptions as SessionOptions } from '@sidioralabs/paxeer-wallet-vault';

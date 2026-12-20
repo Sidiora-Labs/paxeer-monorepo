@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { expect, test, type Page, type Locator, type TestInfo } from '@playwright/test';
 import { formatEther } from 'ethers';
-import { parseReceiptKeyResponse, type TransferObservation } from '@paxeer/wallet';
+import { parseReceiptKeyResponse, type TransferObservation } from '@sidioralabs/paxeer-wallet';
 import { readSequencerReceipt } from '../../../sdk/wallet/src/receipt';
 import { readExplorerStatus } from '../../../sdk/wallet/src/ladder';
 import { createWalletClient, http, type Hex } from 'viem';

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import type { IntentPlan, PlanIntentRequest, SubmitPlanRequest } from '@paxeer/wallet';
+import type { IntentPlan, PlanIntentRequest, SubmitPlanRequest } from '@sidioralabs/paxeer-wallet';
 import type { AccountConfig } from '../config';
 import mergedHuman from './merged-human.json';
 

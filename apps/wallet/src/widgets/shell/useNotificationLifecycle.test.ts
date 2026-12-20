@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
-import { submittedTransfer } from '@paxeer/wallet';
+import { submittedTransfer } from '@sidioralabs/paxeer-wallet';
 import { createMemoryStore } from '@/lib/wallet/v2/store';
 import { PAXEER_CONFIG } from '@/lib/constants';
 import { queryKeys } from '@/lib/queries/keys';

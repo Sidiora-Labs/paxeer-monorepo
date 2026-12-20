@@ -6,7 +6,7 @@ import { act, useEffect, useLayoutEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
-import { WalletInterface, type ConfirmRequest } from '@paxeer/wallet';
+import { WalletInterface, type ConfirmRequest } from '@sidioralabs/paxeer-wallet';
 import { ApprovalHost, useReviewedRequest } from '@/wallet/approval/ApprovalHost';
 import { LocaleProvider } from '@/providers/LocaleProvider';
 import { ShellProvider } from '@/widgets/shell/ShellProvider';

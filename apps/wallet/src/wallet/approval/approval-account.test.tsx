@@ -4,7 +4,7 @@ import { act, StrictMode, useContext, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
-import type { ConfirmRequest } from '@paxeer/wallet';
+import type { ConfirmRequest } from '@sidioralabs/paxeer-wallet';
 import { shortenAddress } from '@/lib/format';
 import { createMemoryStore } from '@/lib/wallet/v2/store';
 import { useWallet, type WalletContextValue } from '@/wallet/WalletProvider';

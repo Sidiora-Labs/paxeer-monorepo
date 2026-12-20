@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { createNamesClient } from '@paxeer/wallet-core/names';
+import { createNamesClient } from '@sidioralabs/paxeer-wallet-core/names';
 import {
   namesPorts,
   pnsConfigured,

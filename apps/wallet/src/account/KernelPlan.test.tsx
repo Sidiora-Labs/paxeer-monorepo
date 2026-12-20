@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, test } from 'vitest';
-import type { PlanIntentRequest, SubmitPlanRequest } from '@paxeer/wallet';
+import type { PlanIntentRequest, SubmitPlanRequest } from '@sidioralabs/paxeer-wallet';
 import { AccountProvider } from './AccountProvider';
 import { KernelPlan, legBindings } from './KernelPlan';
 import {

@@ -15,7 +15,7 @@ import {
   KernelAvailability,
   type IntentPlan,
   type PlanIntentRequest,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { legBindings } from '../KernelPlan';
 import { FeeChoice } from '../../surfaces/FeeChoice';
 import { useFeeSelection } from '../../surfaces/useSurface';

@@ -8,13 +8,13 @@ import {
   requireAuthenticatedReceipt,
   sendModuleTransactionReceipted,
   type ModuleTransaction,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import {
   PERPS_PRECOMPILE,
   XWEB_PRECOMPILE,
   abiSelector,
   encodeAbiCall,
-} from '@sidiora/layerx-sdk/browser';
+} from '@sidioralabs/layerx-sdk/browser';
 import { keccak256, parseTransaction } from 'viem';
 import { mount } from '@/account/test/render';
 import { ExchangeView, USDL } from './ExchangeView';

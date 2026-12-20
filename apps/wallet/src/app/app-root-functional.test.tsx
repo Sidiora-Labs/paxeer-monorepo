@@ -106,14 +106,14 @@ async function surface_page_offers_waiting_updates_and_tracks_connectivity() {
   const entry = 'wallet-root-case';
   const alias = {
     '@': path.join(appDir, 'src'),
-    '@paxeer/wallet': path.resolve(appDir, '../../sdk/wallet/src/index.ts'),
-    '@paxeer/wallet-vault': path.resolve(appDir, '../../sdk/wallet-vault/src'),
-    '@paxeer/wallet-core': path.resolve(appDir, '../../sdk/wallet-core/src'),
-    '@sidiora/layerx-sdk/browser': path.resolve(
+    '@sidioralabs/paxeer-wallet': path.resolve(appDir, '../../sdk/wallet/src/index.ts'),
+    '@sidioralabs/paxeer-wallet-vault': path.resolve(appDir, '../../sdk/wallet-vault/src'),
+    '@sidioralabs/paxeer-wallet-core': path.resolve(appDir, '../../sdk/wallet-core/src'),
+    '@sidioralabs/layerx-sdk/browser': path.resolve(
       appDir,
       '../../services/agent/sdk/typescript/src/browser.ts'
     ),
-    '@sidiora/layerx-sdk': path.resolve(
+    '@sidioralabs/layerx-sdk': path.resolve(
       appDir,
       '../../services/agent/sdk/typescript/src/browser.ts'
     ),

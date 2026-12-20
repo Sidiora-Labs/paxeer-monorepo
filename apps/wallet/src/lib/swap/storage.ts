@@ -1,4 +1,4 @@
-import { configureSwapPorts } from '@paxeer/wallet-core/swap/ports';
+import { configureSwapPorts } from '@sidioralabs/paxeer-wallet-core/swap/ports';
 import { swapRecordsStorage } from '@/platform/storage/swap-records';
 
 configureSwapPorts({
@@ -7,4 +7,4 @@ configureSwapPorts({
   },
 });
 
-export * from '@paxeer/wallet-core/swap/storage';
+export * from '@sidioralabs/paxeer-wallet-core/swap/storage';

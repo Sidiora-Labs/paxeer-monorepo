@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { PaxeerWallet } from '@paxeer/wallet';
+import { PaxeerWallet } from '@sidioralabs/paxeer-wallet';
 import { expect, test } from 'vitest';
 import { SupportedWalletPanel } from './FundedAccountPanel';
 

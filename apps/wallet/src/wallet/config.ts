@@ -1,5 +1,5 @@
 import { FetchRequest, JsonRpcProvider } from 'ethers';
-import { PAXEER_CHAIN_ID } from '@paxeer/wallet';
+import { PAXEER_CHAIN_ID } from '@sidioralabs/paxeer-wallet';
 
 export const WALLET_ENV = {
   gatewayUrl: 'NEXT_PUBLIC_PAXEER_WALLET_API',

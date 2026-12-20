@@ -14,7 +14,7 @@ const releaseFile = path.join(repositoryRoot, 'sdk/wallet-packages.release.json'
 const archives = path.join(repositoryRoot, 'dist/wallet-packages');
 const packages = [
   {
-    name: '@paxeer/wallet', version: '0.2.0',
+    name: '@sidioralabs/paxeer-wallet', version: '0.2.0',
     entries: {
       '.': ['PaxeerWallet', 'createGatewayProvider', 'createOwnerClient', 'OwnerClient', 'AgentClient'],
       './provider': ['createGatewayProvider', 'createOwnerClient', 'GatewayProviderError'],
@@ -26,14 +26,14 @@ const packages = [
     },
   },
   {
-    name: '@paxeer/wallet-vault', version: '0.1.1',
+    name: '@sidioralabs/paxeer-wallet-vault', version: '0.1.1',
     entries: {
       '.': ['openVault', 'sealExternalSlot', 'openExternalSlot'],
       './legacy': ['findLegacyWallet', 'openLegacyWallet'],
     },
   },
   {
-    name: '@paxeer/wallet-core', version: '0.1.0',
+    name: '@sidioralabs/paxeer-wallet-core', version: '0.1.0',
     entries: {
       // C6 assigns the core APIs to subpaths; it specifies no named root exports.
       '.': [],
@@ -57,7 +57,7 @@ async function exerciseInstalledApis(modules) {
   const recipient = '0x2222222222222222222222222222222222222222';
   const unavailable = () => { throw new Error('Unexpected network request'); };
 
-  const { createGatewayProvider, createOwnerClient } = modules.get('@paxeer/wallet/provider');
+  const { createGatewayProvider, createOwnerClient } = modules.get('@sidioralabs/paxeer-wallet/provider');
   const provider = createGatewayProvider({
     gatewayUrl: 'https://gateway.example', chainId: 125,
     getAccessToken: async () => null, confirm: async () => false, fetch: unavailable,
@@ -66,9 +66,9 @@ async function exerciseInstalledApis(modules) {
   const owner = createOwnerClient({
     gatewayUrl: 'https://gateway.example', getAccessToken: async () => null, fetch: unavailable,
   });
-  assert.ok(owner instanceof modules.get('@paxeer/wallet/owner').OwnerClient);
+  assert.ok(owner instanceof modules.get('@sidioralabs/paxeer-wallet/owner').OwnerClient);
 
-  const { openVault } = modules.get('@paxeer/wallet-vault');
+  const { openVault } = modules.get('@sidioralabs/paxeer-wallet-vault');
   const vault = await openVault({
     indexedDB: new IDBFactory(), crypto: globalThis.crypto,
     clock: Date.now, hostname: 'wallet.example',
@@ -105,7 +105,7 @@ async function exerciseInstalledApis(modules) {
     await vault.close();
   }
 
-  const approval = modules.get('@paxeer/wallet-core/approval');
+  const approval = modules.get('@sidioralabs/paxeer-wallet-core/approval');
   const reviewed = {
     kind: 'transaction', account,
     transaction: { to: recipient, value: 1n, data: '0x', chainId: 125 },
@@ -119,7 +119,7 @@ async function exerciseInstalledApis(modules) {
     release();
   }
 
-  const connect = modules.get('@paxeer/wallet-core/connect');
+  const connect = modules.get('@sidioralabs/paxeer-wallet-core/connect');
   const request = {
     id: 'request-1', topic: 'session-1', method: 'eth_sendTransaction',
     params: [{ from: account, to: recipient, value: '0x1', data: '0x' }],
@@ -137,7 +137,7 @@ async function exerciseInstalledApis(modules) {
   assert.throws(() => connect.toApprovalRequest({ ...request, method: 'eth_sign' }), { code: 4200 });
   assert.throws(() => connect.toApprovalRequest({ ...request, risk: ['blocklisted'] }), { code: 4001 });
 
-  const payment = modules.get('@paxeer/wallet-core/payment');
+  const payment = modules.get('@sidioralabs/paxeer-wallet-core/payment');
   for (const input of [
     { address: recipient, chainId: 125, value: '1' },
     { address: recipient, chainId: 125, tokenAddress: account, functionName: 'transfer', uint256: '7' },
@@ -146,7 +146,7 @@ async function exerciseInstalledApis(modules) {
     { address: recipient, amountRaw: 1500000n });
 
   const records = new Map();
-  const contacts = modules.get('@paxeer/wallet-core/contacts').createContacts({
+  const contacts = modules.get('@sidioralabs/paxeer-wallet-core/contacts').createContacts({
     get: (key) => records.get(key), set: (key, value) => records.set(key, value),
   });
   const contact = contacts.addContact('Savings', recipient);
@@ -154,18 +154,18 @@ async function exerciseInstalledApis(modules) {
   contacts.deleteContact(contact.id);
   assert.deepEqual(contacts.loadContacts(), []);
 
-  const names = modules.get('@paxeer/wallet-core/names');
+  const names = modules.get('@sidioralabs/paxeer-wallet-core/names');
   assert.equal(names.namesConfig({}).enabled, false);
   const config = names.namesConfig({ controller: account, publicResolver: recipient, reverseRegistrar: account });
   assert.equal(config.enabled, true);
   assert.equal(config.contracts.publicResolver, recipient);
 
-  const browser = modules.get('@paxeer/wallet-core/browser');
+  const browser = modules.get('@sidioralabs/paxeer-wallet-core/browser');
   const input = { type: 'nav', action: 'go', url: 'https://dapp.example' };
   assert.deepEqual(JSON.parse(browser.encodeBrowserInput(input)), input);
   assert.throws(() => browser.encodeBrowserInput({ ...input, url: 'file:///wallet' }), /HTTPS/);
 
-  const { agentPlans } = modules.get('@paxeer/wallet-core/agents');
+  const { agentPlans } = modules.get('@sidioralabs/paxeer-wallet-core/agents');
   for (const method of ['policy', 'presets', 'validatePolicyEdit', 'revoke', 'resumeRevoke', 'create', 'activity', 'formatActivity']) {
     assert.equal(typeof agentPlans?.[method], 'function', `agentPlans.${method}`);
   }

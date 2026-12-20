@@ -2,8 +2,8 @@
   "maximumDirectRuntimeDependencies": 7,
   "approved": {
     "@layerx/ui": "file:packages/layerx-ui",
-    "@paxeer/wallet": "file:../../sdk/wallet",
-    "@sidiora/layerx-sdk": "file:../../services/agent/sdk/typescript",
+    "@sidioralabs/paxeer-wallet": "file:../../sdk/wallet",
+    "@sidioralabs/layerx-sdk": "file:../../services/agent/sdk/typescript",
     "next": "16.4.1",
     "qrcode": "^1.5.4",
     "react": "19.2.8",

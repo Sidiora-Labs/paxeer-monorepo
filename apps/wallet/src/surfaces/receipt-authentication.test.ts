@@ -21,8 +21,8 @@ import {
   type ModuleProvider,
   type ModuleTransaction,
   type SequencerReceiptAnswer,
-} from '@paxeer/wallet';
-import { verifySequencerReceipt } from '@sidiora/layerx-sdk/browser';
+} from '@sidioralabs/paxeer-wallet';
+import { verifySequencerReceipt } from '@sidioralabs/layerx-sdk/browser';
 import { buildBridgeOut } from './BridgeView';
 import { mount } from '@/account/test/render';
 import {

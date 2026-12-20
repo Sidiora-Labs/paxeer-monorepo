@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { discoverProviders, type Eip6963ProviderDetail, type PaxeerWallet } from '@paxeer/wallet';
-import { useSession, useStandardAccount } from '@paxeer/wallet/react';
+import { discoverProviders, type Eip6963ProviderDetail, type PaxeerWallet } from '@sidioralabs/paxeer-wallet';
+import { useSession, useStandardAccount } from '@sidioralabs/paxeer-wallet/react';
 import { getAuthRedirectUrl } from '@/lib/paxeer';
 import { ProviderButton } from './ProviderButton';
 import { FormField } from './FormField';

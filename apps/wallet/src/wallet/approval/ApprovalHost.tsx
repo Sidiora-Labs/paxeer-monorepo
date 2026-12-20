@@ -17,7 +17,7 @@ import { QueryClientContext, type QueryClient } from '@tanstack/react-query';
 import type { fetchPortfolio } from '@/lib/api';
 import { queryKeys } from '@/lib/queries/keys';
 import { getWalletQueryScope } from '@/lib/queries/scope';
-import type { ConfirmRequest } from '@paxeer/wallet';
+import type { ConfirmRequest } from '@sidioralabs/paxeer-wallet';
 import { Button, Dialog, ApprovalSummary } from '@/components/ui/primitives';
 import { networkForChainId } from '@/lib/networks';
 import { shortenAddress } from '@/lib/format';

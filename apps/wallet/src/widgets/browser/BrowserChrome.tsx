@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Plus, RotateCw, X } from 'lucide-react';
-import type { BrowserInput, BrowserState } from '@paxeer/wallet-core/browser';
+import type { BrowserInput, BrowserState } from '@sidioralabs/paxeer-wallet-core/browser';
 import type { BrowserMessages } from '@/lib/locale/browser-messages';
 
 let pendingAddress: string | null = null;

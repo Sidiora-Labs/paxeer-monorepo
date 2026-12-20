@@ -1,4 +1,4 @@
-import { deriveAccount } from '@paxeer/wallet-vault';
+import { deriveAccount } from '@sidioralabs/paxeer-wallet-vault';
 
 const response = await fetch('https://api1.mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },

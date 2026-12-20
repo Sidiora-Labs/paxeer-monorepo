@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { preProcessFile } from 'typescript';
 import { ethers } from 'ethers';
-import type { ConfirmRequest } from '@paxeer/wallet';
+import type { ConfirmRequest } from '@sidioralabs/paxeer-wallet';
 import { preferencesRepository } from '@/platform/storage/repositories';
 import { virtualNetwork } from '@/lib/networks';
 import { ApprovalHost, useReviewedRequest } from './ApprovalHost';

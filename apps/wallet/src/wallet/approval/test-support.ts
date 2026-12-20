@@ -1,5 +1,5 @@
 import { ethers } from 'ethers';
-import type { RequestArguments } from '@paxeer/wallet';
+import type { RequestArguments } from '@sidioralabs/paxeer-wallet';
 import type { SessionChannel } from '@/lib/wallet/v2/session';
 
 export class NodeDouble extends ethers.JsonRpcProvider {

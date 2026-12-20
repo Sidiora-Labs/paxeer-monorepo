@@ -11,4 +11,4 @@
 - Export `PaxeerWallet`, `createGatewayProvider`, `createOwnerClient`, `OwnerClient` and `AgentClient` from the root; expose `OwnerClient` and `AgentClient` through their dedicated entry points too.
 - Keep React optional: `./react` provides `useSession`, `useWallet` and `usePaxeerWallet`; the other entry points import without React or browser globals.
 - Gate send idempotency and outcome lookup on the gateway capabilities in C1, and map both current and earlier refusal codes in C2.
-- Distribute with `@paxeer/wallet-vault` 0.1.1 and `@paxeer/wallet-core` 0.1.0 through the tarball names, SHA-512 integrity values and common source revision in `sdk/wallet-packages.release.json`.
+- Distribute with `@sidioralabs/paxeer-wallet-vault` 0.1.1 and `@sidioralabs/paxeer-wallet-core` 0.1.0 through the tarball names, SHA-512 integrity values and common source revision in `sdk/wallet-packages.release.json`.

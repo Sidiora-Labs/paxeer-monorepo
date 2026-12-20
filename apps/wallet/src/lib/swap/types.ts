@@ -1,1 +1,1 @@
-export * from '@paxeer/wallet-core/swap/types';
+export * from '@sidioralabs/paxeer-wallet-core/swap/types';

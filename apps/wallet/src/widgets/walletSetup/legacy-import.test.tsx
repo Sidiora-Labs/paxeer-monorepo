@@ -11,7 +11,7 @@ import {
   LEGACY_LOCAL_STORAGE_KEYS,
   type LegacyCryptoJsRecord,
   type LegacyVaultRecord,
-} from '@paxeer/wallet-vault/legacy';
+} from '@sidioralabs/paxeer-wallet-vault/legacy';
 import {
   buildCryptoJsFixture,
   buildLegacyVaultFixture,

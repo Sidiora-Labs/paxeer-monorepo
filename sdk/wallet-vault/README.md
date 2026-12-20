@@ -1,4 +1,4 @@
-# @paxeer/wallet-vault
+# @sidioralabs/paxeer-wallet-vault
 
 Use this package for a device wallet that keeps encrypted records in IndexedDB.
 Your application supplies Web Crypto, a clock and the host name. The example
@@ -13,12 +13,12 @@ chain ID 125. It calls `eth_chainId` once at the public RPC listed in
 It never signs or sends a transaction.
 
 ```sh
-npm install @paxeer/wallet-vault@0.1.1
-node node_modules/@paxeer/wallet-vault/examples/quickstart.mjs
+npm install @sidioralabs/paxeer-wallet-vault@0.1.1
+node node_modules/@sidioralabs/paxeer-wallet-vault/examples/quickstart.mjs
 ```
 
 ```js
-import { deriveAccount } from '@paxeer/wallet-vault';
+import { deriveAccount } from '@sidioralabs/paxeer-wallet-vault';
 
 const response = await fetch('https://api1.mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -38,7 +38,7 @@ try {
 
 ## API
 
-Append the subpath to `@paxeer/wallet-vault`. Each entry includes TypeScript declarations.
+Append the subpath to `@sidioralabs/paxeer-wallet-vault`. Each entry includes TypeScript declarations.
 
 | Entry | Calls |
 | --- | --- |

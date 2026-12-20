@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { PaxeerWallet } from '@paxeer/wallet';
+import type { PaxeerWallet } from '@sidioralabs/paxeer-wallet';
 import { isAddress, nativeToWei } from '@/lib/format';
 import { FormField } from './FormField';
 import { WalletForm } from './WalletForm';

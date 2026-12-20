@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { ethers } from 'ethers';
-import type { ConfirmRequest } from '@paxeer/wallet';
+import type { ConfirmRequest } from '@sidioralabs/paxeer-wallet';
 import { APPROVAL_REGISTRATION_MS, confirmEmbeddedRequest, createApprovalHost } from './host';
 import { approvalFacts, reviewedFacts, registrationCovers, type ReviewedRequest } from './request';
 

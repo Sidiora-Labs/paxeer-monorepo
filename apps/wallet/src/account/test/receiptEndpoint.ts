@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import recording from '../../../../../daemon/committed-fixture/vectors/vector-v4-committed.json';
 import conformance from '../../../../../sdk/platform/conformance/fixtures/vector-v4-committed.json';
-import { decodeSequencerReceipt, type ReceiptKeyPin } from '@paxeer/wallet';
+import { decodeSequencerReceipt, type ReceiptKeyPin } from '@sidioralabs/paxeer-wallet';
 
 const rawTransaction = recording.settlement.raw_transaction;
 

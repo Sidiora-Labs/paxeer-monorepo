@@ -1,7 +1,7 @@
-import { createNameBuilder } from '@paxeer/wallet-core/names';
+import { createNameBuilder } from '@sidioralabs/paxeer-wallet-core/names';
 import { namesPorts } from './pns';
 
-export * from '@paxeer/wallet-core/names';
+export * from '@sidioralabs/paxeer-wallet-core/names';
 
 export const {
   buildRenewName,

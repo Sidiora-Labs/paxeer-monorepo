@@ -1,7 +1,7 @@
 export type GatewayCapability = 'idempotency-key' | 'send-outcome';
 
 export class GatewayCapabilities {
-  private cached?: Promise<ReadonlySet<GatewayCapability>>;
+  private cached: Promise<ReadonlySet<GatewayCapability>> | undefined;
 
   constructor(
     private readonly gatewayUrl: string,

@@ -8,7 +8,7 @@ registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === "server-only") return nextResolve("next/dist/compiled/server-only/empty.js", context);
     if (["next/navigation", "next/link", "next/server"].includes(specifier)) return nextResolve(`${specifier}.js`, context);
-    if (specifier === "@paxeer/wallet" || specifier === "@paxeer/wallet/provider") {
+    if (specifier === "@sidioralabs/paxeer-wallet" || specifier === "@sidioralabs/paxeer-wallet/provider") {
       return nextResolve(new URL(`../../../sdk/wallet/src/${specifier.endsWith("/provider") ? "provider" : "index"}.ts`, import.meta.url).href, context);
     }
     if (specifier.startsWith("@layerx/ui/")) {

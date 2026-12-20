@@ -3,8 +3,8 @@ import path from 'node:path';
 import { webcrypto } from 'node:crypto';
 import { ethers } from 'ethers';
 import { keccak256, parseTransaction, type Hex } from 'viem';
-import { FEE_TOKEN_PRECOMPILE, decodeAbiString, type SequencerReceiptAnswer } from '@paxeer/wallet';
-import { abiSelector } from '@sidiora/layerx-sdk/browser';
+import { FEE_TOKEN_PRECOMPILE, decodeAbiString, type SequencerReceiptAnswer } from '@sidioralabs/paxeer-wallet';
+import { abiSelector } from '@sidioralabs/layerx-sdk/browser';
 import {
   CHAIN_KEY,
   SurfaceChain,

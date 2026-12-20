@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChainHistoryItem } from '@paxeer/wallet';
+import type { ChainHistoryItem } from '@sidioralabs/paxeer-wallet';
 import { Button, ErrorState, Skeleton } from '@/components/ui/primitives';
 import { shortenAddress } from '@/lib/format';
 import { useAccountClients } from './AccountProvider';

@@ -16,7 +16,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@paxeer/wallet": "workspace:*",
+    "@sidioralabs/paxeer-wallet": "workspace:*",
     "@radix-ui/react-dialog": "^1.1.6",
     "@radix-ui/react-toast": "^1.2.6",
     "@supabase/supabase-js": "^2.45.4",

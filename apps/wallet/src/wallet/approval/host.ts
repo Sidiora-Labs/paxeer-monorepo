@@ -5,9 +5,9 @@ export {
   ApprovalRejectedError,
   confirmEmbeddedRequest,
   createApprovalHost,
-} from '@paxeer/wallet-core/approval';
+} from '@sidioralabs/paxeer-wallet-core/approval';
 export type {
   ApprovalAccount,
   ApprovalAccounts,
   WaitingApproval,
-} from '@paxeer/wallet-core/approval';
+} from '@sidioralabs/paxeer-wallet-core/approval';

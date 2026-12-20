@@ -1,4 +1,4 @@
-# @paxeer/wallet-core
+# @sidioralabs/paxeer-wallet-core
 
 Build a wallet UI with payment validation, approval checks, contacts and swap
 planning. Import the subpath you need. The root has no named exports. Your app
@@ -12,12 +12,12 @@ chain ID 125. It calls `eth_chainId` once at the public RPC listed in
 It never signs or sends a transaction.
 
 ```sh
-npm install @paxeer/wallet-core@0.1.0
-node node_modules/@paxeer/wallet-core/examples/quickstart.mjs
+npm install @sidioralabs/paxeer-wallet-core@0.1.0
+node node_modules/@sidioralabs/paxeer-wallet-core/examples/quickstart.mjs
 ```
 
 ```js
-import { validateTokenAmount } from '@paxeer/wallet-core/payment';
+import { validateTokenAmount } from '@sidioralabs/paxeer-wallet-core/payment';
 
 const response = await fetch('https://api1.mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -30,7 +30,7 @@ console.log('Chain 125, atomic units:', validateTokenAmount('1.25', 18).toString
 
 ## API
 
-Append the subpath to `@paxeer/wallet-core`. Each entry includes TypeScript declarations.
+Append the subpath to `@sidioralabs/paxeer-wallet-core`. Each entry includes TypeScript declarations.
 
 | Entry | Calls |
 | --- | --- |

@@ -1,6 +1,6 @@
-import { SWAP_TOKENS as defaults } from '@paxeer/wallet-core/swap/constants';
+import { SWAP_TOKENS as defaults } from '@sidioralabs/paxeer-wallet-core/swap/constants';
 
-export * from '@paxeer/wallet-core/swap/constants';
+export * from '@sidioralabs/paxeer-wallet-core/swap/constants';
 
 const logos = new Map([
   ['USDC', 'usdc'],

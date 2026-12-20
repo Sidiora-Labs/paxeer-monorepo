@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useRef } from 'react';
 import { expect, test } from 'vitest';
-import { submittedTransfer } from '@paxeer/wallet';
+import { submittedTransfer } from '@sidioralabs/paxeer-wallet';
 import { mount } from '@/account/test/render';
 import { getMessages } from '@/lib/locale/messages';
 import { formatHumanTokenAmount } from '@/lib/locale/formatters';

@@ -4,7 +4,7 @@ import {
   ModuleError,
   type GasSubmissionStore,
   type SponsoredSubmissionEvidence,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { sidioraAccountDid, sidioraStationMetadata } from './gas-station.ts';
 import { windowWalletProvider } from './provider.ts';
 import { gatewayTransactionReceipt } from './gateway-actions.ts';

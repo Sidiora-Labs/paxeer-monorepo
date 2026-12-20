@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
-import { bridge } from '@paxeer/wallet';
-import { LAYERX_BRIDGE_PRECOMPILE } from '@sidiora/layerx-sdk';
+import { bridge } from '@sidioralabs/paxeer-wallet';
+import { LAYERX_BRIDGE_PRECOMPILE } from '@sidioralabs/layerx-sdk';
 import { formatUnits, parseTransaction } from 'viem';
 import { bridgePortfolio } from './portfolio';
 import { BridgeView } from '../BridgeView';

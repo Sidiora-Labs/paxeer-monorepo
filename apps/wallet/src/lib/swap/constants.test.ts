@@ -4,7 +4,7 @@ it('adds the eight wallet logos without changing the package defaults', async ()
   vi.stubEnv('NEXT_PUBLIC_LOGO_DEV_TOKEN', 'example');
   try {
     const { SWAP_TOKENS } = await import('./constants');
-    const { SWAP_TOKENS: defaults } = await import('@paxeer/wallet-core/swap/constants');
+    const { SWAP_TOKENS: defaults } = await import('@sidioralabs/paxeer-wallet-core/swap/constants');
     const expected = {
       USDC: 'usdc', USDT: 'usdt', WETH: 'weth', WBNB: 'wbnb',
       WUNI: 'uni', WSOL: 'sol', WDOGE: 'doge', WBCH: 'bch',

@@ -4,7 +4,7 @@ import {
   type ExchangeModule,
   type ModuleProvider,
   type ModuleTransaction,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { decodeFunctionData, parseAbi } from 'viem';
 import { TOKENS } from '@/lib/constants';
 import { parseSurfaceAmount, parseSurfaceId } from './useSurface';
