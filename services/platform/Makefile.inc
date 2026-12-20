@@ -274,7 +274,7 @@ platform-receipt-fixture: $(BUILD_DIR)/tools/generate_receipt_fixture \
 
 platform-verify-sdks: programs-check-native-lifecycle-fixtures programs-check-capability-fixture platform-sdk-check platform-sample-dependencies-ready platform-js-install
 	@python3 -c 'import pytest' || { echo "pytest is required for Python SDK conformance" >&2; exit 1; }
-	npm run build --workspace @sidiora/layerx-sdk
+	npm run build --workspace @sidioralabs/layerx-sdk
 	$(AGENT_CARGO) test --manifest-path $(AGENT_MANIFEST) --locked -p layerx-sdk --tests
 	./node_modules/.bin/tsc -p sdk/platform/conformance-runner/tsconfig.json
 	cp sdk/platform/conformance-runner/package.json build/platform-sdk-conformance/package.json
@@ -307,12 +307,12 @@ platform-release-test:
 .PHONY: platform-build-connected-middleware platform-test-connected-middleware
 
 platform-build-connected-middleware:
-	npm run build --workspace @sidiora/layerx-sdk
-	npm run build --workspace @sidiora/layerx-seller-middleware
-	npm run build --workspace @sidiora/layerx-buyer-middleware
-	npm run build --workspace @sidiora/layerx-merchant-middleware
-	npm run build --workspace @sidiora/layerx-agent-middleware
-	npm run build --workspace @sidiora/layerx-agent-integrations
+	npm run build --workspace @sidioralabs/layerx-sdk
+	npm run build --workspace @sidioralabs/layerx-seller-middleware
+	npm run build --workspace @sidioralabs/layerx-buyer-middleware
+	npm run build --workspace @sidioralabs/layerx-merchant-middleware
+	npm run build --workspace @sidioralabs/layerx-agent-middleware
+	npm run build --workspace @sidioralabs/layerx-agent-integrations
 	npm run build --workspace @sidiora/layerx-middleware-conformance
 	cd sdk/wallet && ./node_modules/.bin/tsc --project tsconfig.json
 
@@ -336,12 +336,12 @@ platform-test-ten-line:
 	tools/paxeer-x/gates/104.16.5.sh
 
 platform-test-middleware: platform-sample-dependencies-ready
-	npm test --workspace @sidiora/layerx-seller-middleware
-	npm run build --workspace @sidiora/layerx-express
-	npm run build --workspace @sidiora/layerx-next
-	npm test --workspace @sidiora/layerx-buyer-middleware
-	npm test --workspace @sidiora/layerx-merchant-middleware
-	npm test --workspace @sidiora/layerx-agent-middleware
+	npm test --workspace @sidioralabs/layerx-seller-middleware
+	npm run build --workspace @sidioralabs/layerx-express
+	npm run build --workspace @sidioralabs/layerx-next
+	npm test --workspace @sidioralabs/layerx-buyer-middleware
+	npm test --workspace @sidioralabs/layerx-merchant-middleware
+	npm test --workspace @sidioralabs/layerx-agent-middleware
 	npm test --workspace @sidiora/layerx-middleware-conformance
 	npm run conformance --workspace @sidiora/layerx-middleware-conformance
 	python3 -m pytest -q tests/ci/test_platform_middleware_suites_wired.py
@@ -355,13 +355,13 @@ platform-test-middleware: platform-sample-dependencies-ready
 	node --check services/platform/examples/support/runtime.mjs
 	node --check services/platform/examples/support/merchant-app.mjs
 	node --check services/platform/examples/agent-spend/index.mjs
-	npm test --workspace @sidiora/layerx-express
-	npm test --workspace @sidiora/layerx-next
+	npm test --workspace @sidioralabs/layerx-express
+	npm test --workspace @sidioralabs/layerx-next
 	npm run build --workspace @sidiora/layerx-example-next
 	npm run scan --workspace @sidiora/layerx-example-next
 	PYTHONPATH=services/agent/sdk/python:sdk/integrations/fastapi python3 -m compileall -q \
 		sdk/integrations/fastapi/layerx_fastapi sdk/integrations/fastapi/examples
-	npm test --workspace @sidiora/layerx-agent-integrations
+	npm test --workspace @sidioralabs/layerx-agent-integrations
 	PYTHONPATH=services/agent/sdk/python:sdk/integrations/fastapi $(PLATFORM_PYTHON_ENV)/bin/python -m pytest -q sdk/integrations/fastapi
 	mvn -o -q -f sdk/integrations/android/pom.xml -DskipTests verify
 	swift build --disable-automatic-resolution --package-path sdk/integrations/ios
@@ -371,7 +371,7 @@ platform-test-reference-apps: platform-build-reference-app-middleware
 	node services/platform/examples/run-reference-apps.mjs --check
 
 platform-build-reference-app-middleware:
-	npm run build --workspace @sidiora/layerx-buyer-middleware
+	npm run build --workspace @sidioralabs/layerx-buyer-middleware
 
 platform-build-reference-apps:
 	node services/platform/examples/build-reference-apps.mjs

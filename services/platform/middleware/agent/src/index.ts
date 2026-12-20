@@ -1,9 +1,9 @@
 import { validateDaemonSpend, decodeDaemonPrepared, decodeDaemonSubmission, decodeDaemonSubmitResult, resolveDaemonReceipt, daemonApprovalHold, resumedActivityId, signedTransactionBytes, type DaemonPreparation } from "./daemon.js";
 export { decodeDaemonSubmission, decodeDaemonSubmitResult, resolveDaemonReceipt, decodeDaemonPrepared, signedActivityId, signedTransactionBytes } from "./daemon.js";
 export type { DaemonPreparation, DaemonPrepareRequest } from "./daemon.js";
-import { paymentCommitment, verifyPaymentReceipt, ReceiptPayloadAuthority, LAYERX_LEDGER_ADDRESS, type PaymentReceiptVerification, type GrantDrawExecution, type SellerSettlementOutcome } from "@sidiora/layerx-seller-middleware";
-import { verifyPaymentCommitment, type PaymentCommitment, type PaymentCommitmentResolver } from "@sidiora/layerx-seller-middleware";
-import { decodePaymentDrawnLog, LEDGER_DRAW_SELECTOR, paymentPurpose } from "@sidiora/layerx-seller-middleware";
+import { paymentCommitment, verifyPaymentReceipt, ReceiptPayloadAuthority, LAYERX_LEDGER_ADDRESS, type PaymentReceiptVerification, type GrantDrawExecution, type SellerSettlementOutcome } from "@sidioralabs/layerx-seller-middleware";
+import { verifyPaymentCommitment, type PaymentCommitment, type PaymentCommitmentResolver } from "@sidioralabs/layerx-seller-middleware";
+import { decodePaymentDrawnLog, LEDGER_DRAW_SELECTOR, paymentPurpose } from "@sidioralabs/layerx-seller-middleware";
 import {
   PlatformSdkError,
   ProductionClient,
@@ -18,7 +18,7 @@ import {
   type ReceiptVerification,
   type RetryClass,
   type SdkErrorCode,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 
 const POST_SUBMIT_UNCERTAIN_CODES: ReadonlySet<SdkErrorCode> = new Set([
   "transport-failure",

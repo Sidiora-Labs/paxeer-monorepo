@@ -1,4 +1,4 @@
-# @sidiora/layerx-merchant-middleware
+# @sidioralabs/layerx-merchant-middleware
 
 Shops use this middleware to quote carts from a catalog, track orders in a store and verify payment before releasing goods. Provide a catalog, order store, seller factory and resource URL builder.
 
@@ -7,7 +7,7 @@ Shops use this middleware to quote carts from a catalog, track orders in a store
 Use Node.js 22 or later.
 
 ```sh
-npm install @sidiora/layerx-merchant-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
+npm install @sidioralabs/layerx-merchant-middleware@0.1.0 @sidioralabs/layerx-sdk@0.1.0
 ```
 
 ## Read the network
@@ -17,8 +17,8 @@ The public root in [docs/wiki/PublicRpc.md](https://github.com/Sidiora-Labs/paxe
 Expect `Paxeer X 125` on the first line.
 
 ```js
-import { PxClient } from "@sidiora/layerx-sdk";
-import { platform_mw_merchant } from "@sidiora/layerx-merchant-middleware";
+import { PxClient } from "@sidioralabs/layerx-sdk";
+import { platform_mw_merchant } from "@sidioralabs/layerx-merchant-middleware";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();

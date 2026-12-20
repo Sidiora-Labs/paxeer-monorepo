@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { keccak256, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { keccak256, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import { AgentMiddlewareError, verifyAgentPayment, verifyCommittedAgentPayment } from "../dist/index.js";
 import { signedAgentReceiptFixture } from "./protocol-selection.test.mjs";
 

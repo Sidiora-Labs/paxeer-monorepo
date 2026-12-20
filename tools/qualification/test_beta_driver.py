@@ -94,7 +94,7 @@ def test_relocated_adoption_inputs_resolve() -> None:
     assert beta_driver.SAMPLES == expected_root
     assert beta_driver.SAMPLES.resolve() == expected_root.resolve()
     manifests = {
-        "first-payment-typescript": ("package.json", "@sidiora/layerx-sdk"),
+        "first-payment-typescript": ("package.json", "@sidioralabs/layerx-sdk"),
         "first-payment-python": ("requirements.txt", "sidioralabs-layerx-sdk=="),
         "first-payment-go": ("go.mod", "sdk/platform/go"),
         "first-payment-jvm": ("pom.xml", "<artifactId>layerx-sdk</artifactId>"),

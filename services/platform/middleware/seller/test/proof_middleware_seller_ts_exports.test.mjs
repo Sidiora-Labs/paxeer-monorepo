@@ -1,5 +1,5 @@
 import "./source-loader.mjs";
-// Proves: conformance/receipts.ts buildSignedReceipt and scenarios.ts ConformancePaymentRpcSession, seller ReceiptPayloadAuthority, verifyPaymentReceipt, verifyPaymentCommitmentEvidence, verifyRpcPayment, PaymentRpc -> @sidiora/layerx-seller-middleware exports -> Express, Next, paid-api, merchant-app, conformance releasedDecision and MerchantMiddleware.
+// Proves: conformance/receipts.ts buildSignedReceipt and scenarios.ts ConformancePaymentRpcSession, seller ReceiptPayloadAuthority, verifyPaymentReceipt, verifyPaymentCommitmentEvidence, verifyRpcPayment, PaymentRpc -> @sidioralabs/layerx-seller-middleware exports -> Express, Next, paid-api, merchant-app, conformance releasedDecision and MerchantMiddleware.
 // Repairs: SellerMiddleware.paymentRequired exposed mutable offer state; both example
 // fulfillment stores lost bigint/Uint8Array commitment evidence on disk; merchant
 // quotes persisted malformed seller terms.
@@ -17,8 +17,8 @@ import test from "node:test";
 
 const root = new URL("../../../../../", import.meta.url);
 const sourcePackages = new Map([
-  ["@sidiora/layerx-buyer-middleware", "services/platform/middleware/buyer/src/index.ts"],
-  ["@sidiora/layerx-merchant-middleware", "services/platform/middleware/merchant/src/index.ts"],
+  ["@sidioralabs/layerx-buyer-middleware", "services/platform/middleware/buyer/src/index.ts"],
+  ["@sidioralabs/layerx-merchant-middleware", "services/platform/middleware/merchant/src/index.ts"],
 ]);
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -40,8 +40,8 @@ registerHooks({
   },
 });
 const { committedPaymentFixture, refusesUnboundCommitments } = await import("./committed-payment-fixture.mjs");
-const { keccak256 } = await import("@sidiora/layerx-sdk");
-const seller = await import("@sidiora/layerx-seller-middleware");
+const { keccak256 } = await import("@sidioralabs/layerx-sdk");
+const seller = await import("@sidioralabs/layerx-seller-middleware");
 const express = await import(new URL("sdk/integrations/express/src/index.ts", root));
 const next = await import(new URL("sdk/integrations/next/src/index.ts", root));
 const { ConformanceSequencer, buildSignedReceipt, buyerPayload, fixedBytes, offerFixture } =
@@ -52,7 +52,7 @@ const { FileFulfillmentRepository, createPaidApiServer } =
   await import(new URL("services/platform/examples/paid-api/index.mjs", root));
 const { FileOrders, FileFulfillments, DeclaredCatalog, MerchantCheckout } =
   await import(new URL("services/platform/examples/support/merchant-app.mjs", root));
-const { MerchantMiddleware, MerchantError } = await import("@sidiora/layerx-merchant-middleware");
+const { MerchantMiddleware, MerchantError } = await import("@sidioralabs/layerx-merchant-middleware");
 const hex = (bytes) => `0x${Buffer.from(bytes).toString("hex")}`;
 const refused = (error) => error instanceof seller.MiddlewareError && error.code === "verification-failure";
 

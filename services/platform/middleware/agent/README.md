@@ -1,4 +1,4 @@
-# @sidiora/layerx-agent-middleware
+# @sidioralabs/layerx-agent-middleware
 
 Agent operators use this middleware to reserve budget, handle approval holds and verify payment receipts before accounting for a spend. Provide a signer, receipt resolver, trusted keys and one budget implementation.
 
@@ -7,7 +7,7 @@ Agent operators use this middleware to reserve budget, handle approval holds and
 Use Node.js 22 or later.
 
 ```sh
-npm install @sidiora/layerx-agent-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
+npm install @sidioralabs/layerx-agent-middleware@0.1.0 @sidioralabs/layerx-sdk@0.1.0
 ```
 
 ## Read the network
@@ -17,8 +17,8 @@ The public root in [docs/wiki/PublicRpc.md](https://github.com/Sidiora-Labs/paxe
 Expect `Paxeer X 125` on the first line.
 
 ```js
-import { PxClient } from "@sidiora/layerx-sdk";
-import { platform_mw_agent } from "@sidiora/layerx-agent-middleware";
+import { PxClient } from "@sidioralabs/layerx-sdk";
+import { platform_mw_agent } from "@sidioralabs/layerx-agent-middleware";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();

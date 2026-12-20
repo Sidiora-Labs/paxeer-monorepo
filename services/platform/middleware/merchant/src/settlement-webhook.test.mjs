@@ -8,7 +8,7 @@ import test from "node:test";
 import { nodeReceipt, portableReceipt, recordedNode } from "../../../examples/test/support/node-receipts.mjs";
 
 const { MerchantError, MerchantSettlementWebhooks } = await import("./index.ts");
-const { VerifiedWebhookConsumer } = await import("@sidiora/layerx-seller-middleware");
+const { VerifiedWebhookConsumer } = await import("@sidioralabs/layerx-seller-middleware");
 const { FileOrders } = await import("../../../examples/support/merchant-app.mjs");
 const { SequencerReceiptClient } = await import("../../../examples/support/runtime.mjs");
 
@@ -86,7 +86,7 @@ async function merchantMiddlewareKeepsProofAfterRefusedWebhook(t) {
     const signature = sign(null, Buffer.concat([Buffer.from(`${id}.${timestamp}.`), body]), key.privateKey);
     return { body, headers: { id, timestamp, keyId: "merchant", signature: `v1=${signature.toString("base64")}` } };
   }
-  const { keccak256 } = await import("@sidiora/layerx-sdk");
+  const { keccak256 } = await import("@sidioralabs/layerx-sdk");
   const signedByteDigest = Buffer.from(keccak256(vector.receipt)).toString("hex");
   assert.notEqual(signedByteDigest, vector.receiptDigest.slice(2));
   for (const refused of [

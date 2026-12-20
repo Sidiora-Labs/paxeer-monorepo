@@ -3,7 +3,7 @@ import {
   encodeNativePrepareRequest, decodeNativeApprovalListResult,
   eip1559SigningHash, encodeUnsignedEip1559, recoverEip1559Sender, decodeRawEip1559, keccak256,
   PlatformSdkError, verifySequencerReceipt, type SequencerReceiptKey, type Eip1559Transaction, type NativePrepareRequestV1, type ProductionClient,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 import type { AgentSpendRequest, PreparedActivity, Submission, ApprovalHold, PortableReceiptV2 } from "./index.js";
 
 export interface DaemonPrepareRequest {

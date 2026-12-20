@@ -180,7 +180,7 @@ fn every_registry_is_active_with_real_sorted_package_identities() {
                 |registry| registry.packages.clone(),
             )
     };
-    assert!(package("npm").contains(&"@sidiora/layerx-sdk".to_owned()));
+    assert!(package("npm").contains(&"@sidioralabs/layerx-sdk".to_owned()));
     assert!(package("crates-io").contains(&"layerx-sdk".to_owned()));
     assert!(package("pypi").contains(&"sidioralabs-layerx-sdk".to_owned()));
     assert_eq!(
@@ -875,7 +875,7 @@ fn publication_job_for_an_undeclared_registry_is_refused() {
 #[test]
 fn publication_outside_the_declared_job_is_refused() {
     let source = format!(
-        "{}\n  side-channel:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: npm publish --workspace @sidiora/layerx-sdk\n",
+        "{}\n  side-channel:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: npm publish --workspace @sidioralabs/layerx-sdk\n",
         committed_workflow()
     );
     expect_workflow_refusal(
@@ -888,8 +888,8 @@ fn publication_outside_the_declared_job_is_refused() {
 fn publishing_fewer_packages_than_declared_is_refused() {
     let source = replaced(
         &committed_workflow(),
-        "@sidiora/layerx-next @sidiora/layerx-sdk",
-        "@sidiora/layerx-next",
+        "@sidioralabs/layerx-next @sidioralabs/layerx-sdk",
+        "@sidioralabs/layerx-next",
     );
     expect_workflow_refusal(
         &source,

@@ -5,7 +5,7 @@ import {
   recoverEip1559Sender,
   verifySequencerReceipt,
   type Eip1559Transaction,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 import {
   LAYERX_LEDGER_ADDRESS,
   type PortableNodeReceiptV2,
@@ -13,7 +13,7 @@ import {
   type PaymentRequired,
   type PaymentRequirements,
   type PortableReceiptV2,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 
 export interface ReceiptKeyEntry {
   readonly keyId: Uint8Array;

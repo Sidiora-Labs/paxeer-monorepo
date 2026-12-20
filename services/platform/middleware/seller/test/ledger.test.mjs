@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { keccak256 } from "@sidiora/layerx-sdk";
+import { keccak256 } from "@sidioralabs/layerx-sdk";
 import { MiddlewareError } from "../dist/index.js";
 import {
   LAYERX_LEDGER_ADDRESS,

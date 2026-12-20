@@ -4,7 +4,7 @@ import test from "node:test";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 
-import * as sdk from "@sidiora/layerx-sdk";
+import * as sdk from "@sidioralabs/layerx-sdk";
 import {
   decodeRawEip1559,
   eip1559SigningHash,

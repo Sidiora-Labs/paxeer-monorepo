@@ -1,4 +1,4 @@
-import { keccak256 } from "@sidiora/layerx-sdk";
+import { keccak256 } from "@sidioralabs/layerx-sdk";
 import { MiddlewareError } from "./index.js";
 
 export const LAYERX_LEDGER_ADDRESS = "0x000000000000000000000000000000000000101a";

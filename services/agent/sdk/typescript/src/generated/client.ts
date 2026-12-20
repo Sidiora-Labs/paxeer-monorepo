@@ -1,7 +1,7 @@
 // Generated from the LayerX Agent API schema. Do not hand-edit.
 
 const PACKAGE_METADATA = Object.freeze({
-  name: "@sidiora/layerx-sdk",
+  name: "@sidioralabs/layerx-sdk",
   version: "0.1.0",
   contractMajor: 2,
 });

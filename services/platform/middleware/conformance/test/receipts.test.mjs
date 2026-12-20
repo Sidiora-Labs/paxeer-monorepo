@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { decodeRawEip1559, keccak256, recoverEip1559Sender, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { decodeRawEip1559, keccak256, recoverEip1559Sender, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import {
   LAYERX_LEDGER_ADDRESS,
   MiddlewareError,
@@ -11,7 +11,7 @@ import {
   encodePaymentPayloadHeader,
   encodePaymentRequiredHeader,
   verifyPaymentReceipt,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import {
   ConformanceSequencer,
   buildSignedReceipt,

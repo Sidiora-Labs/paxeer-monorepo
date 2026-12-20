@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { cometHeaderHash, cometCommitHash } from "@sidiora/layerx-sdk";
+import { cometHeaderHash, cometCommitHash } from "@sidioralabs/layerx-sdk";
 import { fixedBytes } from "../src/receipts.ts";
 import { recordedCommittedReceipt as recordedCommittedFixture } from "../../seller/test/committed-fixture.mjs";
 

@@ -6,12 +6,12 @@ import { createServer } from "node:http";
 import test from "node:test";
 import { buyerDrawFixture } from "./support/grant-draw-walkthrough.mjs";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
-import { ProductionClient, SecretBytes, decodeRawEip1559, encodeUnsignedEip1559, keccak256 } from "@sidiora/layerx-sdk";
+import { ProductionClient, SecretBytes, decodeRawEip1559, encodeUnsignedEip1559, keccak256 } from "@sidioralabs/layerx-sdk";
 import {
   LAYERX_LEDGER_ADDRESS, MiddlewareError, PAYMENT_REQUIRED_HEADER, PAYMENT_RESPONSE_HEADER,
   PAYMENT_SIGNATURE_HEADER, decodePaymentPayloadHeader, encodeLedgerDraw,
   encodePaymentPayloadHeader, encodePaymentRequiredHeader, encodeSettlementHeader,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import { BuyerMiddleware, LayerXPaymentHttpTransport, grantPaymentHeader } from "../dist/index.js";
 
 const hex = (value) => `0x${Buffer.from(value).toString("hex")}`;

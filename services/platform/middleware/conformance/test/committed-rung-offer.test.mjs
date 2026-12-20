@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
 import test from "node:test";
-import { keccak256 } from "@sidiora/layerx-sdk";
+import { keccak256 } from "@sidioralabs/layerx-sdk";
 import {
   LAYERX_LEDGER_ADDRESS,
   decodePaymentDrawnLog,
   verifyPaymentReceipt,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import {
   CommittedRungRequiresExactPaymentError,
   committedRungOffer,

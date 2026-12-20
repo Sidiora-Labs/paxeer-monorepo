@@ -4,10 +4,10 @@ import { registerHooks, stripTypeScriptTypes } from "node:module";
 // Run production sources without a compiler subprocess or prebuilt seller bundle.
 const root = new URL("../../../../../", import.meta.url);
 const packages = new Map([
-  ["@sidiora/layerx-sdk", "services/agent/sdk/typescript/src/index.ts"],
-  ["@sidiora/layerx-seller-middleware", "services/platform/middleware/seller/src/index.ts"],
-  ["@sidiora/layerx-buyer-middleware", "services/platform/middleware/buyer/src/index.ts"],
-  ["@sidiora/layerx-merchant-middleware", "services/platform/middleware/merchant/src/index.ts"],
+  ["@sidioralabs/layerx-sdk", "services/agent/sdk/typescript/src/index.ts"],
+  ["@sidioralabs/layerx-seller-middleware", "services/platform/middleware/seller/src/index.ts"],
+  ["@sidioralabs/layerx-buyer-middleware", "services/platform/middleware/buyer/src/index.ts"],
+  ["@sidioralabs/layerx-merchant-middleware", "services/platform/middleware/merchant/src/index.ts"],
 ]);
 const seller = new URL("../", import.meta.url);
 registerHooks({

@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 if [[ ${1:-} == build && $# == 1 ]]; then
-  npm run build --workspace @sidiora/layerx-sdk --workspace @sidiora/layerx-buyer-middleware --workspace @sidiora/layerx-seller-middleware --workspace @sidiora/layerx-agent-middleware --workspace @sidiora/layerx-next --workspace @sidiora/layerx-agent-integrations
+  npm run build --workspace @sidioralabs/layerx-sdk --workspace @sidioralabs/layerx-buyer-middleware --workspace @sidioralabs/layerx-seller-middleware --workspace @sidioralabs/layerx-agent-middleware --workspace @sidioralabs/layerx-next --workspace @sidioralabs/layerx-agent-integrations
   swift build --disable-automatic-resolution --package-path sdk/integrations/ios
   mvn -o -q -f sdk/platform/jvm/pom.xml -DskipTests install
   mvn -o -q -f sdk/integrations/android/pom.xml -Psample -DskipTests package

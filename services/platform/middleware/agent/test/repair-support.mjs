@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { AgentEnvelopeTransport, AgentSessionCredential, LayerXKeyCredential, SecretBytes, ProductionClient,
-  decodeRawEip1559, eip1559SigningHash } from "@sidiora/layerx-sdk";
+  decodeRawEip1559, eip1559SigningHash } from "@sidioralabs/layerx-sdk";
 
 const bytes = (value) => Buffer.from(value.slice(2), "hex");
 class AgentBudgetLedger {

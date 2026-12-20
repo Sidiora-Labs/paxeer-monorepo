@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { keccak256 } from "@sidiora/layerx-sdk";
-import { VerifiedWebhookConsumer, decodePaymentExactLog } from "@sidiora/layerx-seller-middleware";
+import { keccak256 } from "@sidioralabs/layerx-sdk";
+import { VerifiedWebhookConsumer, decodePaymentExactLog } from "@sidioralabs/layerx-seller-middleware";
 import { committedFixture } from "../../conformance/pay6/committed-fixture.mjs";
 import { committedVector } from "../../seller/test/committed-fixture.mjs";
 import { MerchantError, MerchantSettlementWebhooks } from "../dist/index.js";

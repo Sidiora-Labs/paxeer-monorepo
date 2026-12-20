@@ -1,4 +1,4 @@
-import { decodeRawEip1559, keccak256, verifySequencerReceipt, type SequencerReceiptKey } from "@sidiora/layerx-sdk";
+import { decodeRawEip1559, keccak256, verifySequencerReceipt, type SequencerReceiptKey } from "@sidioralabs/layerx-sdk";
 import {
   MiddlewareError,
   importPortableNodeReceipt,

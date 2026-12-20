@@ -3,13 +3,13 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import { MerchantError, MerchantMiddleware } from "../dist/index.js";
 import {
   ReceiptPayloadAuthority,
   SellerMiddleware,
   encodePaymentPayloadHeader,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import {
   DeclaredCatalog,
   FileFulfillments,

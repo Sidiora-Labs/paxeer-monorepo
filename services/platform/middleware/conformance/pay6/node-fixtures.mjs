@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { readFileSync } from "node:fs";
-import { verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import { decodePaymentExactLog } from "../../seller/dist/index.js";
 
 export const bytes = (value) => Uint8Array.from(Buffer.from(value.replace(/^0x/u, ""), "hex"));

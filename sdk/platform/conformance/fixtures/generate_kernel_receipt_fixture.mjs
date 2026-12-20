@@ -17,7 +17,7 @@ const server = await createServer({
   server: { middlewareMode: true, hmr: false },
   resolve: {
     alias: {
-      '@sidiora/layerx-sdk/browser': resolve(root, 'services/agent/sdk/typescript/src/browser.ts'),
+      '@sidioralabs/layerx-sdk/browser': resolve(root, 'services/agent/sdk/typescript/src/browser.ts'),
     },
   },
 });

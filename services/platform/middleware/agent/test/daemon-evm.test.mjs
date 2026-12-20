@@ -4,7 +4,7 @@ import test from "node:test";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { join } from "node:path";
-const { decodeRawEip1559, eip1559SigningHash, recoverEip1559Sender, PlatformSdkError } = await import("@sidiora/layerx-sdk");
+const { decodeRawEip1559, eip1559SigningHash, recoverEip1559Sender, PlatformSdkError } = await import("@sidioralabs/layerx-sdk");
 const { daemonFixture, loopback, envelopeClient, BudgetStore, temporaryDirectory, receiptsForDaemon } = await import("./repair-support.mjs");
 const { AgentMiddleware, decodeDaemonPrepared, signedActivityId, decodeDaemonSubmission,
   decodeDaemonSubmitResult, resolveDaemonReceipt, verifyAgentPayment } = await import("../src/index.ts");

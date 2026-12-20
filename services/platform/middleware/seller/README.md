@@ -1,4 +1,4 @@
-# @sidiora/layerx-seller-middleware
+# @sidioralabs/layerx-seller-middleware
 
 Use this middleware in an HTTP service to request x402 payments and gate fulfillment on verified receipts. Supply your own settlement authority, trusted keys and durable fulfillment store.
 
@@ -7,7 +7,7 @@ Use this middleware in an HTTP service to request x402 payments and gate fulfill
 Use Node.js 22 or later.
 
 ```sh
-npm install @sidiora/layerx-seller-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
+npm install @sidioralabs/layerx-seller-middleware@0.1.0 @sidioralabs/layerx-sdk@0.1.0
 ```
 
 ## Read the network
@@ -17,8 +17,8 @@ The public root in [docs/wiki/PublicRpc.md](https://github.com/Sidiora-Labs/paxe
 Expect `Paxeer X 125` on the first line.
 
 ```js
-import { PxClient } from "@sidiora/layerx-sdk";
-import { paymentCommitment } from "@sidiora/layerx-seller-middleware";
+import { PxClient } from "@sidioralabs/layerx-sdk";
+import { paymentCommitment } from "@sidioralabs/layerx-seller-middleware";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();

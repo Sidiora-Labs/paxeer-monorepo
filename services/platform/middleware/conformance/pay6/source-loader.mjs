@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url";
 
 const root = new URL("../../../../../", import.meta.url);
 const packages = {
-  "@sidiora/layerx-sdk": "services/agent/sdk/typescript/src/index.ts",
-  "@sidiora/layerx-seller-middleware": "services/platform/middleware/seller/src/index.ts",
-  "@sidiora/layerx-buyer-middleware": "services/platform/middleware/buyer/src/index.ts",
-  "@sidiora/layerx-agent-middleware": "services/platform/middleware/agent/src/index.ts",
+  "@sidioralabs/layerx-sdk": "services/agent/sdk/typescript/src/index.ts",
+  "@sidioralabs/layerx-seller-middleware": "services/platform/middleware/seller/src/index.ts",
+  "@sidioralabs/layerx-buyer-middleware": "services/platform/middleware/buyer/src/index.ts",
+  "@sidioralabs/layerx-agent-middleware": "services/platform/middleware/agent/src/index.ts",
 };
 
 registerHooks({

@@ -7,8 +7,8 @@ await import("./grant-draw-header.test.mjs");
 await import("./proof_middleware_buyer_ts_exports.test.mjs");
 
 const { buyerDrawFixture, buyerExportDrawFixture } = await import("./support/grant-draw-walkthrough.mjs");
-const { keccak256, verifySequencerReceipt } = await import("@sidiora/layerx-sdk");
-const { decodePaymentExactLog, verifyPaymentReceipt } = await import("@sidiora/layerx-seller-middleware");
+const { keccak256, verifySequencerReceipt } = await import("@sidioralabs/layerx-sdk");
+const { decodePaymentExactLog, verifyPaymentReceipt } = await import("@sidioralabs/layerx-seller-middleware");
 const bytes = (value) => Uint8Array.from(Buffer.from(value.replace(/^0x/u, ""), "hex"));
 const hex = (value) => `0x${Buffer.from(value).toString("hex")}`;
 

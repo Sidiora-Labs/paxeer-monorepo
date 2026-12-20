@@ -11,7 +11,7 @@ import {
   encodeUnsignedEip1559,
   keccak256,
   recoverEip1559Sender,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 import {
   LAYERX_LEDGER_ADDRESS,
   decodePaymentDrawnLog,

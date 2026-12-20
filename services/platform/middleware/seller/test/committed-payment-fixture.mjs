@@ -2,7 +2,7 @@ import "./source-loader.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { verifyCometCommit, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { verifyCometCommit, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import {
   decodePaymentExactLog, encodePaymentCommitmentEvidence, decodePaymentCommitmentEvidence,
   verifyPaymentCommitmentEvidence,

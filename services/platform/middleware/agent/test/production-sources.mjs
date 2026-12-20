@@ -7,10 +7,10 @@ const sdk = new URL("../../../../agent/sdk/typescript/src/", import.meta.url).hr
 const integration = new URL("../../../../../sdk/integrations/agents/src/", import.meta.url).href;
 const roots = [agent, seller, sdk, integration];
 const packages = new Map([
-  ["@sidiora/layerx-agent-middleware", `${agent}index.ts`],
-  ["@sidiora/layerx-seller-middleware", `${seller}index.ts`],
-  ["@sidiora/layerx-sdk", `${sdk}index.ts`],
-  ["@sidiora/layerx-agent-integrations", `${integration}index.ts`],
+  ["@sidioralabs/layerx-agent-middleware", `${agent}index.ts`],
+  ["@sidioralabs/layerx-seller-middleware", `${seller}index.ts`],
+  ["@sidioralabs/layerx-sdk", `${sdk}index.ts`],
+  ["@sidioralabs/layerx-agent-integrations", `${integration}index.ts`],
 ]);
 registerHooks({
   resolve(specifier, context, next) {

@@ -11,7 +11,7 @@ const {
 } = await import("../src/index.ts");
 const { FileFulfillmentRepository, createPaidApiServer } = await import("../../../examples/paid-api/index.mjs");
 const { committedPaymentFixture, refusesUnboundCommitments } = await import("./committed-payment-fixture.mjs");
-const { keccak256, SequencerReceiptVerificationError, verifySequencerReceipt } = await import("@sidiora/layerx-sdk");
+const { keccak256, SequencerReceiptVerificationError, verifySequencerReceipt } = await import("@sidioralabs/layerx-sdk");
 await import("./commitment-rungs.test.mjs");
 await import("./grant-draw.test.mjs");
 await import("./payment-rpc.test.mjs");

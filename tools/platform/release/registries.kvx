@@ -22,7 +22,7 @@ distribution = "https://registry.npmjs.org"
 signing = "sigstore-keyless"
 provenance = "npm-provenance-attestation"
 verification = "byte-compare-against-tagged-source"
-packages = ["@sidiora/layerx-agent-integrations","@sidiora/layerx-agent-middleware","@sidiora/layerx-buyer-middleware","@sidiora/layerx-express","@sidiora/layerx-merchant-middleware","@sidiora/layerx-next","@sidiora/layerx-sdk","@sidiora/layerx-seller-middleware"]
+packages = ["@sidioralabs/layerx-agent-integrations","@sidioralabs/layerx-agent-middleware","@sidioralabs/layerx-buyer-middleware","@sidioralabs/layerx-express","@sidioralabs/layerx-merchant-middleware","@sidioralabs/layerx-next","@sidioralabs/layerx-sdk","@sidioralabs/layerx-seller-middleware"]
 status = "active"
 
 [registry.pypi]

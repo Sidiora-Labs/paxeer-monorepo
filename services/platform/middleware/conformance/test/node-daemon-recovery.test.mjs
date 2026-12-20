@@ -7,10 +7,10 @@ import test from "node:test";
 // in-process, including their enums and parameter properties, with Node's loader.
 const repository = new URL("../../../../../", import.meta.url);
 const packages = new Map([
-  ["@sidiora/layerx-sdk", "services/agent/sdk/typescript/src/"],
-  ["@sidiora/layerx-agent-integrations", "sdk/integrations/agents/src/"],
+  ["@sidioralabs/layerx-sdk", "services/agent/sdk/typescript/src/"],
+  ["@sidioralabs/layerx-agent-integrations", "sdk/integrations/agents/src/"],
   ...["agent", "buyer", "merchant", "seller"].map((name) => [
-    `@sidiora/layerx-${name}-middleware`, `services/platform/middleware/${name}/src/`,
+    `@sidioralabs/layerx-${name}-middleware`, `services/platform/middleware/${name}/src/`,
   ]),
 ].map(([name, path]) => [name, new URL(path, repository)]));
 const conformance = new URL("../src/", import.meta.url);
@@ -21,7 +21,7 @@ registerHooks({
       return { url: new URL("index.ts", packages.get(specifier)).href, shortCircuit: true };
     }
     if (context.parentURL === new URL("../service.mjs", import.meta.url).href && specifier === "../seller/dist/rpc.js") {
-      return { url: new URL("rpc.ts", packages.get("@sidiora/layerx-seller-middleware")).href, shortCircuit: true };
+      return { url: new URL("rpc.ts", packages.get("@sidioralabs/layerx-seller-middleware")).href, shortCircuit: true };
     }
     if (context.parentURL === new URL("../service.mjs", import.meta.url).href
       && ["./dist/receipts.js", "./dist/support.js"].includes(specifier)) {
@@ -48,7 +48,7 @@ const { runMerchantServiceScenarios, runAgentServiceScenarios, servicePayee, SER
 const { ConformanceSequencer, buildSignedReceipt, fixedBytes, toHex } = await import("../src/receipts.ts");
 const { FixedReceiptKeys, Suite } = await import("../src/support.ts");
 const { HostedGatewayRpc, PaymentRpc } = await import("../../seller/src/rpc.ts");
-const { keccak256, verifySequencerReceipt } = await import("@sidiora/layerx-sdk");
+const { keccak256, verifySequencerReceipt } = await import("@sidioralabs/layerx-sdk");
 
 async function conformance_node_router_fixture_uses_root_and_separate_hosted_identity() {
   const sequencer = await ConformanceSequencer.generate();

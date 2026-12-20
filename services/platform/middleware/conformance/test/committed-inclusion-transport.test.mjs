@@ -7,7 +7,7 @@ await import("../pay6/ledger-draw.test.mjs");
 await import("../pay6/rpc.test.mjs");
 const { mergedHttpEnvelopesSurviveReopen, submittedTracksWithoutPaymentAuthorization } = await import("../pay6/walkthrough.mjs");
 const { recordedCommittedFixture } = await import("../pay6/committed-fixture.mjs");
-const { verifyCommittedReceipt, verifySequencerReceipt } = await import("@sidiora/layerx-sdk");
+const { verifyCommittedReceipt, verifySequencerReceipt } = await import("@sidioralabs/layerx-sdk");
 const { PaymentRpc, encodePaymentCommitmentEvidence, decodePaymentCommitmentEvidence,
   verifyPaymentCommitmentEvidence } = await import("../../seller/src/index.ts");
 const { committedVector } = await import("../../seller/test/committed-fixture.mjs");

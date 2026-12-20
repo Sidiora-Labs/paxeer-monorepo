@@ -92,7 +92,7 @@ async function realAgentSpendExampleSubmitsProducerBytesAndReopens(t) {
     }
     if (request.url === "/receipt") {
       assert.equal(body.receipt_ref, transcript.committed.submission.receipt_ref);
-      const { decodeDaemonSubmitResult, resolveDaemonReceipt } = await import("@sidiora/layerx-agent-middleware");
+      const { decodeDaemonSubmitResult, resolveDaemonReceipt } = await import("@sidioralabs/layerx-agent-middleware");
       return (await resolveDaemonReceipt(decodeDaemonSubmitResult(transcript.submit,
         transcript.submit.tx_hash, prepared.preparation_ref), Buffer.from(transcript.raw_transaction, "hex"), receiptKeys)).portableReceipt;
     }

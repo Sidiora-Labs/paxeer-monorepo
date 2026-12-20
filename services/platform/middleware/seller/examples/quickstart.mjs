@@ -1,5 +1,5 @@
-import { PxClient } from "@sidiora/layerx-sdk";
-import { paymentCommitment } from "@sidiora/layerx-seller-middleware";
+import { PxClient } from "@sidioralabs/layerx-sdk";
+import { paymentCommitment } from "@sidioralabs/layerx-seller-middleware";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { PlatformSdkError } from "@sidiora/layerx-sdk";
+import { PlatformSdkError } from "@sidioralabs/layerx-sdk";
 import {
   verifyPaymentCommitmentEvidence as sellerVerifyPaymentCommitmentEvidence,
 } from "../../seller/dist/index.js";

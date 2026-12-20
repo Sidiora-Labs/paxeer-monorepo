@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import strictAssert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
-import { LayerXAgentTransport, LayerXBudgetLedger, LayerXReceiptResolver, LayerXRemoteSigner, LayerXServiceEndpoint, authenticatedAgentTransport } from "@sidiora/layerx-agent-integrations";
+import { LayerXAgentTransport, LayerXBudgetLedger, LayerXReceiptResolver, LayerXRemoteSigner, LayerXServiceEndpoint, authenticatedAgentTransport } from "@sidioralabs/layerx-agent-integrations";
 import { createServer } from "node:http";
 import { mkdtemp, open, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,13 +12,13 @@ import {
   encodePaymentPayloadHeader,
   decodeSettlementHeader,
   verifyPaymentReceipt,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import {
   BuyerMiddleware,
   LayerXPaymentHttpTransport,
   accountIdentifiers,
-} from "@sidiora/layerx-buyer-middleware";
-import { ProductionClient, SecretBytes, decodePxResolvedIdentities, decodeRawEip1559, eip1559SigningHash, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-buyer-middleware";
+import { ProductionClient, SecretBytes, decodePxResolvedIdentities, decodeRawEip1559, eip1559SigningHash, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import {
   ConformanceSequencer,
   buildSignedReceipt,
@@ -29,7 +29,7 @@ import {
 import { FixedReceiptKeys, assert } from "./dist/support.js";
 
 import { HostedGatewayRpc, PaymentRpc } from "../seller/dist/rpc.js";
-import { AgentMiddleware } from "@sidiora/layerx-agent-middleware";
+import { AgentMiddleware } from "@sidioralabs/layerx-agent-middleware";
 import { createMerchantApplicationServer } from "../../examples/support/merchant-app.mjs";
 
 const EXAMPLE_ENTRY = fileURLToPath(new URL("../../examples/paid-api/index.mjs", import.meta.url));
