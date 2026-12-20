@@ -237,8 +237,14 @@ async function slowBalanceRpcSettlesAcrossRefreshIdentityAndVisibility() {
       // eslint-disable-next-line prefer-const -- A response may close before the timeout is scheduled.
       let timer: ReturnType<typeof setTimeout> | undefined;
       response.on('close', () => { active--; clearTimeout(timer); if (!response.writableEnded) aborted++; });
+      if (body.method !== 'eth_call') { response.writeHead(400); response.end(); return; }
+      if (String(body.params[0].data).startsWith('0x60806040')) {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, error: { code: -32004, message: 'state overrides are unsupported' } }));
+        return;
+      }
       const decoded = decodeFunctionData({ abi: erc20Abi, data: body.params[0].data });
-      if (body.method !== 'eth_call' || decoded.functionName !== 'balanceOf') { response.writeHead(400); response.end(); return; }
+      if (decoded.functionName !== 'balanceOf') { response.writeHead(400); response.end(); return; }
       const balance = balances.get(decoded.args[0].toLowerCase());
       if (balance === undefined) { response.writeHead(400); response.end(); return; }
       if (stall) return;
@@ -264,9 +270,11 @@ async function slowBalanceRpcSettlesAcrossRefreshIdentityAndVisibility() {
   };
   try {
     await act(async () => root.render(createElement(Surface, { account: accountA })));
-    await until(() => calls === 2);
+    // The provider first probes the combined balance reader, then falls back
+    // to the two ordinary balance calls when this peer rejects overrides.
+    await until(() => calls === 4);
     await act(async () => { latest!.refresh(); latest!.refresh(); await pause(4200); });
-    expect(calls).toBe(2); expect(latest!.usdl).toBeNull();
+    expect(calls).toBe(4); expect(latest!.usdl).toBeNull();
     await until(() => latest!.usdl === 123n);
     expect(container.textContent).toBe('123'); expect(maximum).toBe(2);
     // An identity change cancels the actual HTTP requests, including a hung transport.
