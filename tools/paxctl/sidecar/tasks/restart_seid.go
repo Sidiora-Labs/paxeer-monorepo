@@ -46,8 +46,8 @@ const (
 	restartSeidExitPollInterval = 100 * time.Millisecond
 )
 
-// seidStartFinder scans /proc for the running `seid start` process. It
-// corroborates argv[0]==seid with the "start" subcommand so it never matches
+// seidStartFinder scans /proc for the running `paxd start` process. It
+// corroborates argv[0]==paxd with the "start" subcommand so it never matches
 // seid-init or the bash wait-loop wrapper that share the PID namespace.
 //
 // It implements actions.ProcessSignaler so stopSeid can SIGTERM + poll it;
@@ -155,25 +155,25 @@ func isNodeStart(cmdline []byte, c NodeProcessConfig) bool {
 	return false
 }
 
-// RestartSeider restarts the co-located paxd process in place: it SIGTERMs seid
+// RestartSeider restarts the co-located paxd process in place: it SIGTERMs paxd
 // and waits for it to exit gracefully (the kubelet restarts the container), then
-// waits for seid's local RPC to serve again. seid re-reads config.toml on this
-// restart without bouncing the sidecar. The handler never starts seid and never
+// waits for paxd's local RPC to serve again. paxd re-reads config.toml on this
+// restart without bouncing the sidecar. The handler never starts paxd and never
 // flips the engine ready flag — it is not a readiness operation.
 //
-// Shutdown is graceful-only and fail-loud: if seid does not exit within the
+// Shutdown is graceful-only and fail-loud: if paxd does not exit within the
 // grace window it is left running and the task fails (never SIGKILLed). A
 // force-kill opt-in is intentionally omitted until a non-validator forced
 // restart needs it.
 //
-// Completion means "seid's RPC is serving /status again," NOT "caught up /
+// Completion means "paxd's RPC is serving /status again," NOT "caught up /
 // voting." Callers that need in-service-and-voting must gate height / caught-up
 // separately (downstream AwaitNodesAtHeight).
 //
 // The three OS interactions are injectable for testing:
 //   - signaler: process discovery + SIGTERM (defaults to a /proc + syscall
-//     implementation that corroborates `seid start`).
-//   - probeUp: returns true once seid's local RPC answers /status (defaults to
+//     implementation that corroborates `paxd start`).
+//   - probeUp: returns true once paxd's local RPC answers /status (defaults to
 //     a local CometBFT /status probe).
 type RestartSeider struct {
 	signaler    actions.ProcessSignaler

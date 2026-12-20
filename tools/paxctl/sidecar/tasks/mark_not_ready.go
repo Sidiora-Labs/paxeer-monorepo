@@ -17,12 +17,12 @@ type markReadyPurger interface {
 	DeleteByType(taskType string) (int, error)
 }
 
-// MarkNotReadier re-arms the seid start gate for a node hold. Its handler
+// MarkNotReadier re-arms the paxd start gate for a node hold. Its handler
 // purges recorded mark-ready results from the task store; the engine then
 // flips the readiness flag false on success (the sole false-writer, see
 // engine.execute). The purge is what closes the rehydration release path: a
 // mark-ready left running by an ungraceful shutdown would otherwise re-run on
-// restart and mark the engine ready again, releasing seid onto a wiped data
+// restart and mark the engine ready again, releasing paxd onto a wiped data
 // directory.
 type MarkNotReadier struct {
 	purger markReadyPurger

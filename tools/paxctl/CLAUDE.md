@@ -1,7 +1,7 @@
 # Paxeer paxctl component guide
 
-This directory ships the `seictl` executable from the pinned Paxeer monorepo.
-The inherited module path, `SEI_*` settings and `sei.io` API names remain wire
+This directory ships the `paxctl` executable from the pinned Paxeer monorepo.
+The inherited `SEI_*` settings and `sei.io` API names remain wire
 compatibility names. Read [README.md](README.md) for installation and chain
 configuration; [go.mod](go.mod) declares its module dependencies.
 

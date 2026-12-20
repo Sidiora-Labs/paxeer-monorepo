@@ -79,7 +79,7 @@ type StateSyncRequest struct {
 // Witnesses come from p.RpcServers when provided, otherwise are derived from
 // persistent-peers. Only witnesses that answer /status are written: a peer that
 // serves P2P but not RPC (e.g. an external P2P NLB hostname) would otherwise make
-// seid exit on "no witnesses connected" and crashloop. With UseLocalSnapshot the
+// paxd exit on "no witnesses connected" and crashloop. With UseLocalSnapshot the
 // trust height comes from the restored snapshot instead of a query.
 func (s *StateSyncConfigurer) Configure(ctx context.Context, p StateSyncRequest) error {
 	cfg, err := s.Preflight(ctx, p)

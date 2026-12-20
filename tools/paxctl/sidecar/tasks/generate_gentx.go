@@ -55,7 +55,7 @@ type GenerateGentxRequest struct {
 }
 
 // GentxGenerator produces a genesis transaction by calling the same SDK
-// functions as seid keys add -> seid add-genesis-account -> seid gentx.
+// functions as paxd keys add -> paxd add-genesis-account -> paxd gentx.
 type GentxGenerator struct {
 	homeDir string
 }
@@ -71,8 +71,8 @@ func NewGentxGenerator(homeDir string) *GentxGenerator {
 //
 //	{
 //	  "chainId":        "my-chain",
-//	  "stakingAmount":  "1000000usei",
-//	  "accountBalance": "10000000usei"
+//	  "stakingAmount":  "1000000uhpx",
+//	  "accountBalance": "10000000uhpx"
 //	}
 func (g *GentxGenerator) Handler() engine.TaskHandler {
 	return engine.TypedHandler(func(ctx context.Context, params GenerateGentxRequest) error {

@@ -1,4 +1,4 @@
-// Package cliutil holds the CR-agnostic plumbing shared by seictl's
+// Package cliutil holds the CR-agnostic plumbing shared by paxctl's
 // `network` and `node` command trees: the -o printer, the metav1.Status
 // error discipline, kubeconfig/namespace resolution, and the
 // --set/--override/--genesis-override expression parsers. Everything here

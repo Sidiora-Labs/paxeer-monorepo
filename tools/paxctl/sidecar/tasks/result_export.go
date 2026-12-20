@@ -56,7 +56,7 @@ type ResultExportRequest struct {
 	// the first divergence. Default false preserves the production tripwire. The
 	// comparator's verdict is unchanged — every field is compared authentically;
 	// this only decides whether a divergence stops the run. Classifying benign vs
-	// real divergences is the downstream `seictl report` step's job. Has no
+	// real divergences is the downstream `paxctl report` step's job. Has no
 	// effect outside comparison mode (it requires CanonicalRPC).
 	ContinueOnDivergence bool `json:"continueOnDivergence,omitempty"`
 
@@ -98,7 +98,7 @@ func exportFailure(operation string, err error, retryable bool) error {
 		Hint: "this is a one-shot task; the controller must submit a new task ID to retry after resolving the cause"}
 }
 
-// ResultExporter queries the local seid RPC for block results and uploads
+// ResultExporter queries the local paxd RPC for block results and uploads
 // them in compressed NDJSON pages to S3.
 type ResultExporter struct {
 	homeDir           string

@@ -54,8 +54,8 @@ var awaitCmd = cli.Command{
 			Flags: []cli.Flag{
 				&cli.StringFlag{
 					Name:        "api",
-					DefaultText: "Automatically inferred from config if present, or falls back to http://localhost:1317",
-					Usage:       "The Sei HTTP API URL",
+					DefaultText: "Inferred from node configuration or the local API default",
+					Usage:       "Paxeer node HTTP API URL",
 				},
 			},
 			Action: func(ctx context.Context, command *cli.Command) error {

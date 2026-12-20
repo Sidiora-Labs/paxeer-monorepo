@@ -46,7 +46,7 @@ const assembledGentxSubdir = "gentx-assembled"
 const maxGentxBytes = 1 << 20 // 1 MiB
 
 // GenesisAssembler downloads per-node gentx files from S3, calls
-// genutil.GenAppStateFromConfig (the same function as seid collect-gentxs)
+// genutil.GenAppStateFromConfig (the same function as paxd collect-gentxs)
 // to produce the final genesis.json, and uploads it back to S3 for all
 // validators to download.
 type GenesisAssembler struct {

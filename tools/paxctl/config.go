@@ -89,7 +89,7 @@ var configTargetHints = map[string]string{
 
 var configCmd = cli.Command{
 	Name:  "config",
-	Usage: "Manage Sei Daemon configuration files",
+	Usage: "Manage Paxeer node configuration files for paxd",
 	Flags: []cli.Flag{
 		&cli.StringFlag{
 			Name:        "target",
@@ -115,7 +115,7 @@ var configCmd = cli.Command{
 	Commands: []*cli.Command{
 		{
 			Name:                   "patch",
-			Usage:                  "Apply a merge-patch to a Sei config toml file",
+			Usage:                  "Apply a merge-patch to a Paxeer node TOML configuration file",
 			MutuallyExclusiveFlags: []cli.MutuallyExclusiveFlags{outputterFlags},
 			Arguments: []cli.Argument{
 				&cli.StringArg{

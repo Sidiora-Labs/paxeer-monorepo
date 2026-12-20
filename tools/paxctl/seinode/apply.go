@@ -128,7 +128,7 @@ var applyCmd = cli.Command{
 		},
 		&cli.StringFlag{
 			Name:  "image",
-			Usage: "seid container image (sets spec.image; required by all v1 presets)",
+			Usage: "paxd container image (sets spec.image; required by all v1 presets)",
 		},
 		&cli.StringFlag{
 			Name:  "network",

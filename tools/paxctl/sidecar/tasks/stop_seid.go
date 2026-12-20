@@ -79,7 +79,7 @@ func (s seidStopper) gracefulStop(ctx context.Context, pid int) error {
 }
 
 // StopSeider SIGTERMs the co-located paxd process and confirms it exited, then
-// returns — unlike restart-seid it never waits for seid to come back up. The
+// returns — unlike restart-seid it never waits for paxd to come back up. The
 // kubelet restarts the container and the start gate parks it (healthz 503) once
 // the readiness flag is false. This is the hold's stop step: pair it with a
 // prior mark-not-ready so the restarted container blocks at the gate instead of

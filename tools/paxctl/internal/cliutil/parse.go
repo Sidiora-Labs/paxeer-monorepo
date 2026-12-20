@@ -238,7 +238,7 @@ func writeList(list []interface{}, idx int, rest []pathSegment, value interface{
 
 // ParseGenesisAccount parses a `<address>:<balance>` --genesis-account entry.
 // The balance side accepts the standard cosmos coin format (one or more
-// `<int><denom>` separated by commas — e.g. `1000usei,500uatom`).
+// `<int><denom>` separated by commas — e.g. `1000uhpx`).
 func ParseGenesisAccount(entry string) (string, string, error) {
 	idx := strings.Index(entry, ":")
 	if idx < 0 {

@@ -1,8 +1,8 @@
-// Package task registers the `seictl task` verb tree, the operator-facing
+// Package task registers the `paxctl task` verb tree, the operator-facing
 // surface over each node's sidecar task API (/v0/tasks) reached directly
 // through the pod's in-pod kube-rbac-proxy.
 //
-// It is the sibling of `seictl workflow`: where workflow manages
+// It is the sibling of `paxctl workflow`: where workflow manages
 // SeiNodeTaskWorkflow custom resources the controller executes, task drives
 // the sidecar HTTP API on one addressed pod, with the same two-path shape:
 //
@@ -26,7 +26,7 @@ import (
 	"github.com/urfave/cli/v3"
 )
 
-// Cmd is the `seictl task` command tree.
+// Cmd is the `paxctl task` command tree.
 var Cmd = cli.Command{
 	Name:  "task",
 	Usage: "Drive a node's sidecar task API directly (/v0/tasks through its kube-rbac-proxy)",

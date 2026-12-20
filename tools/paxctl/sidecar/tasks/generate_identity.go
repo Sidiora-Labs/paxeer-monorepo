@@ -25,7 +25,7 @@ type GenerateIdentityRequest struct {
 }
 
 // IdentityGenerator creates the validator identity by calling the same
-// SDK functions as seid init: genutil.InitializeNodeValidatorFilesFromMnemonic
+// SDK functions as paxd init: genutil.InitializeNodeValidatorFilesFromMnemonic
 // for keys, tmcfg.WriteConfigFile for config.toml, and genutil.ExportGenesisFile
 // for genesis.json.
 type IdentityGenerator struct {

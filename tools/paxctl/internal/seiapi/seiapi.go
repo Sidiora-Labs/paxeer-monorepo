@@ -1,4 +1,4 @@
-// Package seiapi is the CR-agnostic plumbing for seictl's sei.io custom
+// Package seiapi is the CR-agnostic plumbing for paxctl's sei.io custom
 // resources. A Kind binds one resource's GVK / list GVK / dynamic GVR;
 // the New/NewList/Apply helpers are parameterized over it so the
 // `seinetwork` and `seinode` trees share one server-side-apply path
@@ -19,7 +19,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// FieldOwner is the server-side-apply field manager for every seictl
+// FieldOwner is the server-side-apply field manager for every paxctl
 // write, across both CR trees. Shared so a future change can't leave one
 // tree applying under a different manager.
 var FieldOwner = client.FieldOwner("seictl")

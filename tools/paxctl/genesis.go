@@ -16,11 +16,11 @@ import (
 
 var genesisCmd = cli.Command{
 	Name:  "genesis",
-	Usage: "Manage Sei genesis JSON file",
+	Usage: "Manage the Paxeer genesis JSON file",
 	Commands: []*cli.Command{
 		{
 			Name:                   "patch",
-			Usage:                  "Apply a merge-patch to the Sei genesis JSON file",
+			Usage:                  "Apply a merge-patch to the Paxeer genesis JSON file",
 			MutuallyExclusiveFlags: []cli.MutuallyExclusiveFlags{outputterFlags},
 			Arguments: []cli.Argument{
 				&cli.StringArg{

@@ -24,7 +24,7 @@ type rpcError struct {
 }
 
 // envelope is the JSON-RPC response wrapper returned by standard CometBFT
-// HTTP RPC endpoints. Note: seid's CometBFT fork returns flat JSON without
+// HTTP RPC endpoints. Note: paxd's CometBFT fork returns flat JSON without
 // this wrapper — Client.Get handles both formats.
 type envelope struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -67,10 +67,10 @@ func (c *Client) Endpoint() string { return c.endpoint }
 // as raw JSON. It handles both response formats:
 //   - JSON-RPC envelope (standard CometBFT): {"jsonrpc":"2.0","result":{...}}
 //     → returns the unwrapped "result" value
-//   - Flat JSON (seid): {"node_info":{...},"sync_info":{...}}
+//   - Flat JSON (paxd): {"node_info":{...},"sync_info":{...}}
 //     → returns the body as-is
 //
-// This dual-format support is necessary because seid's CometBFT fork
+// This dual-format support is necessary because paxd's CometBFT fork
 // returns flat responses while standard CometBFT uses JSON-RPC envelopes.
 func (c *Client) Get(ctx context.Context, path string) (json.RawMessage, error) {
 	body, err := c.doGet(ctx, path)
@@ -96,7 +96,7 @@ func (c *Client) Get(ctx context.Context, path string) (json.RawMessage, error) 
 		return env.Result, nil
 	}
 
-	// Flat JSON (seid format) — return the body as-is.
+	// Flat JSON (paxd format) — return the body as-is.
 	return json.RawMessage(body), nil
 }
 

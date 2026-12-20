@@ -7,7 +7,7 @@ Substitute deployment values locally and keep credentials private.
 
 ## Preflight
 
-Install `seictl` as described in [the README](../../README.md).
+Install `paxctl` as described in [the README](../../README.md).
 Use kubectl, curl and jq from a host with access to the isolated API server and
 the pod proxy DNS network. The namespace must be dedicated to this run and empty
 of pre-existing resources with the names below. Use no production keys/accounts.
@@ -26,7 +26,7 @@ TM_RPC='https://comet.example.invalid'
 EVM_RPC='https://evm.example.invalid'
 EXPECTED_EVM_CHAIN_ID='<configured-isolated-chain-id-in-hex>'
 
-seictl --help
+paxctl --help
 kubectl config current-context
 # Stop unless this is the intended disposable cluster/context.
 kubectl get namespace "$NS"
@@ -38,8 +38,8 @@ kubectl auth can-i patch seinodetaskworkflows.sei.io -n "$NS"
 
 Require `yes` for all permission checks. The served versions must include
 `sei.io/v1alpha1` and the controller must be qualified for the chosen Paxeer
-image, genesis, fees, address prefixes and proxy isolation. The tool retains Sei
-API spellings; it does not translate arbitrary upstream deployments to Paxeer.
+image, genesis, fees, address prefixes and proxy isolation. The tool retains the upstream
+API identifiers; it does not translate arbitrary upstream deployments to Paxeer.
 Do not proceed while any image, CA, chain identity or controller prerequisite is
 unresolved. Namespace creation is deployment setup, not implicit provisioning by
 the CLI.
@@ -52,8 +52,8 @@ Render and validate with server-side dry-run first. Inspect the returned CR:
 release provenance must not be `dev`. `--dry-run` still needs cluster access.
 
 ```sh
-seictl network apply --kubeconfig "$KUBECONFIG" -n "$NS" --preset genesis-chain --chain-id "$CHAIN_ID" --image "$PAXD_IMAGE" --dry-run "$NETWORK"
-seictl node apply --kubeconfig "$KUBECONFIG" -n "$NS" --preset rpc --chain-id "$CHAIN_ID" --image "$PAXD_IMAGE" --network "$NETWORK" --dry-run "$NODE"
+paxctl network apply --kubeconfig "$KUBECONFIG" -n "$NS" --preset genesis-chain --chain-id "$CHAIN_ID" --image "$PAXD_IMAGE" --dry-run "$NETWORK"
+paxctl node apply --kubeconfig "$KUBECONFIG" -n "$NS" --preset rpc --chain-id "$CHAIN_ID" --image "$PAXD_IMAGE" --network "$NETWORK" --dry-run "$NODE"
 ```
 
 Once those exact objects are reviewed, create only this isolated network and
@@ -61,14 +61,14 @@ follower. Network genesis and replicas are immutable after creation; do not
 change them by reapplying a different identity.
 
 ```sh
-seictl network apply --kubeconfig "$KUBECONFIG" -n "$NS" --preset genesis-chain --chain-id "$CHAIN_ID" --image "$PAXD_IMAGE" "$NETWORK"
-seictl network watch --kubeconfig "$KUBECONFIG" -n "$NS" --until Ready --timeout 15m "$NETWORK"
-seictl network get --kubeconfig "$KUBECONFIG" -n "$NS" -o json "$NETWORK"
-seictl node apply --kubeconfig "$KUBECONFIG" -n "$NS" --preset rpc --chain-id "$CHAIN_ID" --image "$PAXD_IMAGE" --network "$NETWORK" "$NODE"
-seictl node watch --kubeconfig "$KUBECONFIG" -n "$NS" --until Running --timeout 15m "$NODE"
-seictl node get --kubeconfig "$KUBECONFIG" -n "$NS" -o json "$NODE"
-seictl network list --kubeconfig "$KUBECONFIG" -n "$NS"
-seictl node list --kubeconfig "$KUBECONFIG" -n "$NS"
+paxctl network apply --kubeconfig "$KUBECONFIG" -n "$NS" --preset genesis-chain --chain-id "$CHAIN_ID" --image "$PAXD_IMAGE" "$NETWORK"
+paxctl network watch --kubeconfig "$KUBECONFIG" -n "$NS" --until Ready --timeout 15m "$NETWORK"
+paxctl network get --kubeconfig "$KUBECONFIG" -n "$NS" -o json "$NETWORK"
+paxctl node apply --kubeconfig "$KUBECONFIG" -n "$NS" --preset rpc --chain-id "$CHAIN_ID" --image "$PAXD_IMAGE" --network "$NETWORK" "$NODE"
+paxctl node watch --kubeconfig "$KUBECONFIG" -n "$NS" --until Running --timeout 15m "$NODE"
+paxctl node get --kubeconfig "$KUBECONFIG" -n "$NS" -o json "$NODE"
+paxctl network list --kubeconfig "$KUBECONFIG" -n "$NS"
+paxctl node list --kubeconfig "$KUBECONFIG" -n "$NS"
 ```
 
 `SeiNetwork` reaches `Ready`; `SeiNode` reaches `Running`. Either is insufficient
@@ -96,8 +96,8 @@ or live witness quorum. Destructive state-sync qualification is a separate
 procedure described in [workflow recovery guidance](../../workflow/README.md).
 
 ```sh
-seictl workflow apply --kubeconfig "$KUBECONFIG" -n "$NS" --preset state-sync --target "$NODE" --dry-run paxeer-smoke-state-sync
-seictl workflow list --kubeconfig "$KUBECONFIG" -n "$NS"
+paxctl workflow apply --kubeconfig "$KUBECONFIG" -n "$NS" --preset state-sync --target "$NODE" --dry-run paxeer-smoke-state-sync
+paxctl workflow list --kubeconfig "$KUBECONFIG" -n "$NS"
 ```
 
 The task client must run where the pod's DNS resolves and TLS :8443 is reachable.
@@ -107,9 +107,9 @@ headers or bypass TLS validation. The sidecar stays on loopback :7777 in
 trusted-header mode. The four probe/metrics bypass paths do not grant task access.
 
 ```sh
-TASK_ID=$(seictl task submit --kubeconfig "$KUBECONFIG" -n "$NS" --node "$NODE" --proxy-ca-file "$PROXY_CA" config-validate | jq -er '.id')
-seictl task get --kubeconfig "$KUBECONFIG" -n "$NS" --node "$NODE" --proxy-ca-file "$PROXY_CA" "$TASK_ID"
-seictl task list --kubeconfig "$KUBECONFIG" -n "$NS" --node "$NODE" --proxy-ca-file "$PROXY_CA"
+TASK_ID=$(paxctl task submit --kubeconfig "$KUBECONFIG" -n "$NS" --node "$NODE" --proxy-ca-file "$PROXY_CA" config-validate | jq -er '.id')
+paxctl task get --kubeconfig "$KUBECONFIG" -n "$NS" --node "$NODE" --proxy-ca-file "$PROXY_CA" "$TASK_ID"
+paxctl task list --kubeconfig "$KUBECONFIG" -n "$NS" --node "$NODE" --proxy-ca-file "$PROXY_CA"
 ```
 
 Poll `task get` for that same ID until `status=completed`; stop on
@@ -127,9 +127,9 @@ remaining resources and controller-managed storage before deciding whether the
 dedicated namespace may be deleted under the deployment's cleanup policy.
 
 ```sh
-seictl task delete --kubeconfig "$KUBECONFIG" -n "$NS" --node "$NODE" --proxy-ca-file "$PROXY_CA" "$TASK_ID"
-seictl node delete --kubeconfig "$KUBECONFIG" -n "$NS" "$NODE"
-seictl network delete --kubeconfig "$KUBECONFIG" -n "$NS" "$NETWORK"
+paxctl task delete --kubeconfig "$KUBECONFIG" -n "$NS" --node "$NODE" --proxy-ca-file "$PROXY_CA" "$TASK_ID"
+paxctl node delete --kubeconfig "$KUBECONFIG" -n "$NS" "$NODE"
+paxctl network delete --kubeconfig "$KUBECONFIG" -n "$NS" "$NETWORK"
 kubectl get seinetworks,seinodes,seinodetaskworkflows,pods,pvc -n "$NS"
 ```
 

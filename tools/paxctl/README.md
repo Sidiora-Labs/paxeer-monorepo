@@ -1,6 +1,8 @@
 # paxctl 0.0.70
 
-Paxeer node operators use this fork of `sei-protocol/seictl` to manage node configuration, reports and Kubernetes resources. The SEI_* variables, field manager and CRD identifiers retain their original spelling for compatibility.
+Paxeer node operators use this fork of `sei-protocol/seictl` to manage node configuration, reports and Kubernetes resources.
+
+For compatibility, paxctl keeps `SeiNetwork`, `SeiNode`, `SeiNodeTaskWorkflow`, `sei.io/*` API names and labels, `seictl.sei.io/*` annotations, the `seictl` field manager and logger, `seictl_*` metrics, `SEI_*` variables, `~/.sei`, `/sei`, `.sei-sidecar-*` files, `{env}-sei-shadow-results` buckets, the `sei` address prefix, `evm.enabled_legacy_sei_apis`, `sei_getLogs`, `sei_getBlockByNumber`, `restart-seid`, `stop-seid` and `SIGTERM_SEID`.
 
 ## Install
 
@@ -107,7 +109,7 @@ its `v` prefix. The [native artifact workflow](.github/workflows/release-provena
 checks archives on matching OS and CPU runners; its verifier is
 [internal/release](internal/release). Renderers write the build version to the
 `seictl.sei.io/version` annotation. A bare `go build` leaves that version at
-`dev`; the CLI has no registered `--version` flag.
+`dev`. Use `paxctl --version` to read the embedded manifest version.
 
 ## Configuration
 
