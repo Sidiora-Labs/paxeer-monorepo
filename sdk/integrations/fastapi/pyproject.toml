@@ -12,7 +12,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 readme = "README.md"
 authors = [{ name = "Sidiora Labs" }]
-dependencies = ["fastapi>=0.110", "layerx-sdk>=0.1.0"]
+dependencies = ["fastapi>=0.110", "sidioralabs-layerx-sdk>=0.1.0"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Framework :: FastAPI",

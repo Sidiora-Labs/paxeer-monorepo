@@ -856,7 +856,7 @@ def python_first_payment(ctx: CaseContext) -> None:
             str(interpreter),
             "-c",
             "import importlib.metadata, json, layerx_sdk, layerx_transport\n"
-            "print(json.dumps({'distribution': 'layerx-sdk', 'version': importlib.metadata.version('layerx-sdk'),"
+            "print(json.dumps({'distribution': 'sidioralabs-layerx-sdk', 'version': importlib.metadata.version('sidioralabs-layerx-sdk'),"
             " 'layerx_sdk': layerx_sdk.__file__, 'layerx_transport': layerx_transport.__file__}))",
         ),
         label="sdk-identity",

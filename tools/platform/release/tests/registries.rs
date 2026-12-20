@@ -182,7 +182,7 @@ fn every_registry_is_active_with_real_sorted_package_identities() {
     };
     assert!(package("npm").contains(&"@sidiora/layerx-sdk".to_owned()));
     assert!(package("crates-io").contains(&"layerx-sdk".to_owned()));
-    assert!(package("pypi").contains(&"layerx-sdk".to_owned()));
+    assert!(package("pypi").contains(&"sidioralabs-layerx-sdk".to_owned()));
     assert_eq!(
         package("go-modules"),
         vec!["github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"]
@@ -758,8 +758,8 @@ fn empty_package_list_is_refused() {
 #[test]
 fn unsorted_package_list_is_refused() {
     let source = committed_manifest().replace(
-        "packages = [\"layerx-fastapi\",\"layerx-sdk\"]",
-        "packages = [\"layerx-sdk\",\"layerx-fastapi\"]",
+        "packages = [\"layerx-fastapi\",\"sidioralabs-layerx-sdk\"]",
+        "packages = [\"sidioralabs-layerx-sdk\",\"layerx-fastapi\"]",
     );
     expect_manifest_refusal(&source, "registry.pypi.packages");
 }

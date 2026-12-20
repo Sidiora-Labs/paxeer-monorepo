@@ -58,7 +58,7 @@ def installed_example(tmp_path_factory):
     try:
         sdk = importlib.import_module("layerx_sdk")
         rpc = importlib.import_module("layerx_sdk.x402_rpc")
-        path = destination / "share/layerx-sdk/examples/offline_receipt_verification.py"
+        path = destination / "share/sidioralabs-layerx-sdk/examples/offline_receipt_verification.py"
         example = runpy.run_path(str(path))
         assert Path(sdk.__file__).is_relative_to(site)
         assert example["verify_sequencer_receipt"] is sdk.verify_sequencer_receipt

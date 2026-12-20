@@ -170,7 +170,7 @@ def _crypto():
         from cryptography.hazmat.primitives.kdf.hkdf import HKDF
     except ImportError as error:  # pragma: no cover - exercised only without the extra
         raise ImportError(
-            "xweb credential envelopes need the 'cryptography' package: pip install 'layerx-sdk[derivation]'"
+            "xweb credential envelopes need the 'cryptography' package: pip install 'sidioralabs-layerx-sdk[derivation]'"
         ) from error
     return ec, hashes, serialization, AESGCM, HKDF
 

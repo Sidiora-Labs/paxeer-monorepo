@@ -47,7 +47,7 @@ NPM_PACKAGES = {
 }
 PYPROJECTS = {
     "layerx-fastapi": "sdk/integrations/fastapi/pyproject.toml",
-    "layerx-sdk": "services/agent/sdk/python/pyproject.toml",
+    "sidioralabs-layerx-sdk": "services/agent/sdk/python/pyproject.toml",
 }
 POMS = {
     "com.sidiora.layerx:layerx-android": "sdk/integrations/android/pom.xml",

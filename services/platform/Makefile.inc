@@ -60,7 +60,7 @@ platform-sample-install: platform-sample-preflight
 
 platform-sample-dependencies-ready:
 	@test -x $(PLATFORM_PYTHON_ENV)/bin/python || { echo "run make platform-sample-install first" >&2; exit 1; }
-	@$(PLATFORM_PYTHON_ENV)/bin/python -c 'import importlib.metadata as m; assert m.version("layerx-sdk") == "0.1.0"; assert m.version("layerx-fastapi") == "0.1.0"'
+	@$(PLATFORM_PYTHON_ENV)/bin/python -c 'import importlib.metadata as m; assert m.version("sidioralabs-layerx-sdk") == "0.1.0"; assert m.version("layerx-fastapi") == "0.1.0"'
 	@test -s services/platform/examples/samples/verify-receipt-rust/Cargo.lock
 	@command -v mvn >/dev/null || { echo "Maven is required for Platform samples" >&2; exit 1; }
 	@command -v swift >/dev/null || { echo "Swift is required for Platform SDK and samples" >&2; exit 1; }

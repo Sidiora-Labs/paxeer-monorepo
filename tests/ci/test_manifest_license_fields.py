@@ -275,7 +275,7 @@ def test_python_wheels_emit_declared_license(tmp_path):
             ROOT / "sdk/integrations/fastapi",
             [
                 "fastapi>=0.110",
-                "layerx-sdk>=0.1.0",
+                "sidioralabs-layerx-sdk>=0.1.0",
                 'pytest; extra == "test"',
                 'fastapi>=0.110; extra == "test"',
                 'cryptography>=41; extra == "test"',

@@ -290,7 +290,7 @@ class ProductionClient:
 
 
 _PACKAGE_METADATA = MappingProxyType({
-    "name": "layerx-sdk",
+    "name": "sidioralabs-layerx-sdk",
     "version": "0.1.0",
     "agent_operations": len(AGENT_OPERATIONS),
     "human_operations": len(HUMAN_OPERATIONS),

@@ -1,13 +1,13 @@
-# layerx-sdk
+# sidioralabs-layerx-sdk
 
-Python applications use this typed SDK to read Paxeer state, call the Agent and Human APIs and verify receipts. The network client is synchronous. Install `layerx-sdk[derivation]` for key derivation, receipt signature verification and credential envelopes.
+Python applications use this typed SDK to read Paxeer state, call the Agent and Human APIs and verify receipts. The network client is synchronous. Install `sidioralabs-layerx-sdk[derivation]` for key derivation, receipt signature verification and credential envelopes.
 
 ## Install
 
 Use Python 3.11 or later.
 
 ```sh
-python -m pip install layerx-sdk==0.1.0
+python -m pip install sidioralabs-layerx-sdk==0.1.0
 ```
 
 ## Read the network

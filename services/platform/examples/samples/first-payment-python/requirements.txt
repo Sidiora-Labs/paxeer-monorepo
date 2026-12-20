@@ -1,1 +1,1 @@
-layerx-sdk==0.1.0
+sidioralabs-layerx-sdk==0.1.0

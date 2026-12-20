@@ -21,7 +21,7 @@ def _ed25519():
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     except ImportError as error:
         raise ImportError(
-            "sequencer receipt verification needs the 'cryptography' package: pip install 'layerx-sdk[derivation]'"
+            "sequencer receipt verification needs the 'cryptography' package: pip install 'sidioralabs-layerx-sdk[derivation]'"
         ) from error
     return InvalidSignature, Ed25519PublicKey
 

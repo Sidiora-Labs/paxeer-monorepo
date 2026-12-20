@@ -7,7 +7,7 @@ that never reveals its seed, one fixed EIP-712 signature fed to HKDF-SHA256.
 
 Hashing, encoding and signature recovery (public data only) are standard
 library code. Every private-key operation goes through the ``cryptography``
-package, imported on first use: install ``layerx-sdk[derivation]``.
+package, imported on first use: install ``sidioralabs-layerx-sdk[derivation]``.
 """
 
 from __future__ import annotations
@@ -80,7 +80,7 @@ def _cryptography():
         from cryptography.hazmat.primitives.asymmetric import ec, ed25519
     except ImportError as error:  # pragma: no cover - exercised only without the extra
         raise ImportError(
-            "account derivation needs the 'cryptography' package: pip install 'layerx-sdk[derivation]'"
+            "account derivation needs the 'cryptography' package: pip install 'sidioralabs-layerx-sdk[derivation]'"
         ) from error
     return ec, ed25519
 
