@@ -19,7 +19,7 @@ path = "../../crates/layerx-mirror/src/bin/layerx-mirror-verify.rs"
 layerx-mirror = { path = "../../crates/layerx-mirror" }
 layerx-proof = { path = "../../../agent/crates/layerx-proof" }
 layerx-wire = { package = "sidioralabs-layerx-wire", path = "../../../agent/crates/layerx-wire" }
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.151"
 sha2 = "=0.10.9"
 sha3 = "=0.10.8"
