@@ -390,7 +390,7 @@ class PythonSdkIntegration(unittest.TestCase):
     def test_package_metadata_is_immutable_and_contract_bound(self) -> None:
         metadata = layerx_sdk_py_package()
         self.assertIsInstance(metadata, MappingProxyType)
-        self.assertEqual(metadata["name"], "layerx-sdk")
+        self.assertEqual(metadata["name"], "sidioralabs-layerx-sdk")
         self.assertEqual(metadata["version"], "0.1.0")
         self.assertEqual(metadata["contract_major"], 2)
         with self.assertRaises(TypeError):
@@ -474,12 +474,12 @@ class PythonSdkIntegration(unittest.TestCase):
                 self.assertIn("layerx_sdk/generated/client.pyi", names)
                 self.assertIn("layerx_sdk/py.typed", names)
                 self.assertEqual(
-                    len([name for name in names if "/share/layerx-sdk/examples/" in name]),
+                    len([name for name in names if "/share/sidioralabs-layerx-sdk/examples/" in name]),
                     6,
                 )
-                self.assertIn("layerx_sdk-0.1.0.dist-info/licenses/NOTICE", names)
-                self.assertIn("layerx_sdk-0.1.0.data/data/share/layerx-sdk/examples/quickstart.py", names)
-                metadata = archive.read("layerx_sdk-0.1.0.dist-info/METADATA").decode()
+                self.assertIn("sidioralabs_layerx_sdk-0.1.0.dist-info/licenses/NOTICE", names)
+                self.assertIn("sidioralabs_layerx_sdk-0.1.0.data/data/share/sidioralabs-layerx-sdk/examples/quickstart.py", names)
+                metadata = archive.read("sidioralabs_layerx_sdk-0.1.0.dist-info/METADATA").decode()
                 self.assertIn("Requires-Python: >=3.11", metadata)
 
 

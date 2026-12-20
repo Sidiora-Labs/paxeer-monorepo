@@ -196,7 +196,7 @@ def test_verify_sequencer_receipt_without_cryptography_names_the_extra(monkeypat
     with pytest.raises(ImportError) as raised:
         verify_sequencer_receipt(b"", b"", [])
     assert str(raised.value) == (
-        "sequencer receipt verification needs the 'cryptography' package: pip install 'layerx-sdk[derivation]'"
+        "sequencer receipt verification needs the 'cryptography' package: pip install 'sidioralabs-layerx-sdk[derivation]'"
     )
     assert isinstance(raised.value.__cause__, ImportError)
 

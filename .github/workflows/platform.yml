@@ -791,7 +791,7 @@ jobs:
     env:
       LAYERX_RELEASE_REGISTRY: pypi
       LAYERX_RELEASE_DISTRIBUTION: https://pypi.org
-      LAYERX_RELEASE_PACKAGES: layerx-fastapi layerx-sdk
+      LAYERX_RELEASE_PACKAGES: sidioralabs-layerx-fastapi sidioralabs-layerx-sdk
       LAYERX_RELEASE_VERSION: ${{ needs.release-pipeline.outputs.version }}
       LAYERX_RELEASE_OUTPUT: build/release/pypi
     steps:
@@ -842,8 +842,8 @@ jobs:
           done
       - name: Generate the SBOM of every published package
         run: |
-          syft scan dir:services/agent/sdk/python -o spdx-json="$LAYERX_RELEASE_OUTPUT/layerx-sdk.sbom.spdx.json"
-          syft scan dir:sdk/integrations/fastapi -o spdx-json="$LAYERX_RELEASE_OUTPUT/layerx-fastapi.sbom.spdx.json"
+          syft scan dir:services/agent/sdk/python -o spdx-json="$LAYERX_RELEASE_OUTPUT/sidioralabs-layerx-sdk.sbom.spdx.json"
+          syft scan dir:sdk/integrations/fastapi -o spdx-json="$LAYERX_RELEASE_OUTPUT/sidioralabs-layerx-fastapi.sbom.spdx.json"
       - name: Sign every wheel with sigstore keyless signing
         if: startsWith(github.ref, 'refs/tags/sdk-v')
         run: |

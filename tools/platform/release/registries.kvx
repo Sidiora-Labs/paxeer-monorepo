@@ -32,7 +32,7 @@ distribution = "https://pypi.org"
 signing = "sigstore-keyless"
 provenance = "pypi-trusted-publisher-attestation"
 verification = "byte-compare-against-tagged-source"
-packages = ["layerx-fastapi","layerx-sdk"]
+packages = ["sidioralabs-layerx-fastapi","sidioralabs-layerx-sdk"]
 status = "active"
 
 [registry.go-modules]

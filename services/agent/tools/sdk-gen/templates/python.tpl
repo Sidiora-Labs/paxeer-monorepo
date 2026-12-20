@@ -7,7 +7,7 @@ from types import MappingProxyType
 from typing import NotRequired, TypedDict, Generic, Literal, Protocol, TypeAlias, TypeVar, cast
 
 _PACKAGE_METADATA: Mapping[str, str | int] = MappingProxyType({
-    "name": "layerx-sdk",
+    "name": "sidioralabs-layerx-sdk",
     "version": "0.1.0",
     "contract_major": {{CONTRACT_MAJOR}},
 })

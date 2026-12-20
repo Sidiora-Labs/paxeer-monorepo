@@ -42,7 +42,7 @@ def _metadata() -> bytes:
 def _wheel() -> bytes:
     return (
         b"Wheel-Version: 1.0\n"
-        b"Generator: layerx-sdk deterministic backend 1\n"
+        b"Generator: sidioralabs-layerx-sdk deterministic backend 1\n"
         b"Root-Is-Purelib: true\n"
         b"Tag: py3-none-any\n"
         b"\n"
@@ -85,7 +85,7 @@ def build_sdist(sdist_directory: str, config_settings: object | None = None) -> 
 
 def _wheel_files() -> dict[str, bytes]:
     files = {}
-    data_root = f"{NAME}-{VERSION}.data/data/share/layerx-sdk"
+    data_root = f"{NAME}-{VERSION}.data/data/share/sidioralabs-layerx-sdk"
     for name, content in _sources().items():
         files[f"{data_root}/{name}" if name.startswith("examples/") else name] = content
     files[f"{data_root}/CHANGELOG.md"] = (ROOT / "CHANGELOG.md").read_bytes()

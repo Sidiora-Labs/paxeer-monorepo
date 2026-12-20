@@ -64,8 +64,8 @@ receipts final. Sub-chains are tenant domains in the database.
 
 ## Setup
 
-Install `chainflow-data-gateway` for REST, or
-`python3 -m pip install 'chainflow-data-gateway[websockets]'` for stream support.
+Install `sidioralabs-chainflow-data-gateway` for REST, or
+`python3 -m pip install 'sidioralabs-chainflow-data-gateway[websockets]'` for stream support.
 The examples below include token minting, so configure both distinct API keys:
 
 ```python

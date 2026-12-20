@@ -4,7 +4,7 @@ build-backend = "build_backend"
 backend-path = ["."]
 
 [project]
-name = "layerx-fastapi"
+name = "sidioralabs-layerx-fastapi"
 version = "0.1.0"
 description = "Receipt-gated x402 FastAPI integration for the LayerX protocol"
 requires-python = ">=3.11"
@@ -12,7 +12,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 readme = "README.md"
 authors = [{ name = "Sidiora Labs" }]
-dependencies = ["fastapi>=0.110", "layerx-sdk>=0.1.0"]
+dependencies = ["fastapi>=0.110", "sidioralabs-layerx-sdk>=0.1.0"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Framework :: FastAPI",
@@ -30,5 +30,5 @@ source-date-epoch = 315532800
 
 [project.urls]
 Homepage = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/integrations/fastapi"
-Repository = "https://github.com/Sidiora-Labs/paxeer-monorepo.git"
+Repository = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/sdk/integrations/fastapi"
 Bugs = "https://github.com/Sidiora-Labs/paxeer-monorepo/issues"
