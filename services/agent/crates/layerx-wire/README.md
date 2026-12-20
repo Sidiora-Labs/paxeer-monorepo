@@ -1,4 +1,4 @@
-# layerx-wire
+# sidioralabs-layerx-wire
 
 Canonical byte encoders and decoders for Paxeer activities and receipts. Version 0.1.0 targets Paxeer v7.2.0 on chain 125.
 
@@ -8,7 +8,7 @@ Use Rust 1.91.1 or later on Linux. In a Cargo binary project, add the crate
 and the extra dependency for this example after publication.
 
 ```sh
-cargo add layerx-wire@0.1.0
+cargo add sidioralabs-layerx-wire@0.1.0
 cargo add serde_json@1
 ```
 

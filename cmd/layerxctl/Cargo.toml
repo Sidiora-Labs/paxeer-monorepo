@@ -18,12 +18,12 @@ libc = "0.2"
 layerx-client = { version = "=0.1.0", path = "../../services/agent/crates/layerx-client" }
 layerx-types = { version = "=0.1.0", path = "../../services/agent/crates/layerx-types" }
 layerx-proof = { version = "=0.1.0", path = "../../services/agent/crates/layerx-proof" }
-layerx-crypto = { version = "=0.1.0", path = "../../services/agent/crates/layerx-crypto" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", version = "=0.1.0", path = "../../services/agent/crates/layerx-crypto" }
 sha2 = "=0.10.9"
 
 [dev-dependencies]
 ed25519-dalek = "=2.2.0"
-layerx-wire = { version = "=0.1.0", path = "../../services/agent/crates/layerx-wire" }
+layerx-wire = { package = "sidioralabs-layerx-wire", version = "=0.1.0", path = "../../services/agent/crates/layerx-wire" }
 
 [workspace]
 

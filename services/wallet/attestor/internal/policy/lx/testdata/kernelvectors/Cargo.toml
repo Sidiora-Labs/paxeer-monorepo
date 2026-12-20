@@ -10,9 +10,9 @@ path = "src/main.rs"
 
 [dependencies]
 ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["digest"] }
-layerx-crypto = { path = "../../../../../../../../services/agent/crates/layerx-crypto", default-features = false, features = ["custody"] }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", path = "../../../../../../../../services/agent/crates/layerx-crypto", default-features = false, features = ["custody"] }
 layerx-types = { path = "../../../../../../../../services/agent/crates/layerx-types" }
-layerx-wire = { path = "../../../../../../../../services/agent/crates/layerx-wire" }
+layerx-wire = { package = "sidioralabs-layerx-wire", path = "../../../../../../../../services/agent/crates/layerx-wire" }
 sha2 = "=0.10.9"
 
 [dev-dependencies]

@@ -29,11 +29,11 @@ name = "attestor-kernel-vectors"
 version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
- "layerx-crypto",
  "layerx-types",
- "layerx-wire",
  "serde_json",
  "sha2",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
 ]
 
 [[package]]
@@ -414,35 +414,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "layerx-crypto"
-version = "0.1.0"
-dependencies = [
- "argon2",
- "bip39",
- "chacha20poly1305",
- "ed25519-dalek",
- "hkdf",
- "hmac",
- "k256",
- "layerx-types",
- "layerx-wire",
- "openssl",
- "sha2",
- "sha3",
- "subtle",
- "zeroize",
-]
-
-[[package]]
 name = "layerx-types"
 version = "0.1.0"
-
-[[package]]
-name = "layerx-wire"
-version = "0.1.0"
-dependencies = [
- "layerx-types",
-]
 
 [[package]]
 name = "libc"
@@ -660,6 +633,33 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "sidioralabs-layerx-crypto"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "bip39",
+ "chacha20poly1305",
+ "ed25519-dalek",
+ "hkdf",
+ "hmac",
+ "k256",
+ "layerx-types",
+ "openssl",
+ "sha2",
+ "sha3",
+ "sidioralabs-layerx-wire",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "sidioralabs-layerx-wire"
+version = "0.1.0"
+dependencies = [
+ "layerx-types",
+]
 
 [[package]]
 name = "signature"

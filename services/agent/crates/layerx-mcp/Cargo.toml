@@ -28,7 +28,7 @@ layerx-sdk = { version = "=0.1.0", path = "../layerx-sdk" }
 layerx-types = { version = "=0.1.0", path = "../layerx-types" }
 layerx-agent-api = { version = "=0.1.0", path = "../layerx-agent-api" }
 layerx-agentd = { version = "=0.1.0", path = "../layerx-agentd" }
-layerx-crypto = { version = "=0.1.0", path = "../layerx-crypto" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", version = "=0.1.0", path = "../layerx-crypto" }
 layerx-interop-gateway = { version = "=0.1.0", path = "../../../../services/interop/crates/layerx-interop-gateway" }
 layerx-proof = { version = "=0.1.0", path = "../layerx-proof" }
 layerx-x402 = { version = "=0.1.0", path = "../../../../services/interop/crates/layerx-x402" }

@@ -501,8 +501,8 @@ jobs:
       LAYERX_RELEASE_REGISTRY: crates-io
       LAYERX_RELEASE_DISTRIBUTION: https://crates.io
       LAYERX_RELEASE_PACKAGES: >-
-        layerx-agent-api layerx-client layerx-crypto layerx-mirror layerx-programs-runtime
-        layerx-proof layerx-sdk layerx-types
+        layerx-agent-api layerx-client layerx-mirror layerx-programs-runtime
+        layerx-proof layerx-sdk layerx-types sidioralabs-layerx-crypto
       LAYERX_RELEASE_VERSION: ${{ needs.release-pipeline.outputs.version }}
       LAYERX_RELEASE_OUTPUT: build/release/crates-io
     steps:

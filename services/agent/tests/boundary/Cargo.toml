@@ -8,7 +8,7 @@ publish = false
 
 [dependencies]
 layerx-client = { path = "../../crates/layerx-client" }
-layerx-crypto = { path = "../../crates/layerx-crypto" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", path = "../../crates/layerx-crypto" }
 
 [workspace]
 

@@ -21,7 +21,7 @@ base64 = { version = "=0.23.1" }
 ed25519-dalek = { version = "=2.2.0" }
 layerx-ap2 = { path = "../../../../crates/layerx-ap2" }
 layerx-client = { path = "../../../../../agent/crates/layerx-client" }
-layerx-crypto = { path = "../../../../../agent/crates/layerx-crypto" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", path = "../../../../../agent/crates/layerx-crypto" }
 layerx-fiat = { path = "../../../../crates/layerx-fiat" }
 layerx-interop-gateway = { path = "../../../../crates/layerx-interop-gateway" }
 layerx-migrate = { path = "../../../../crates/layerx-migrate" }
@@ -29,7 +29,7 @@ layerx-platform-gateway = { path = "../../../../../platform/hosted/gateway" }
 layerx-proof = { path = "../../../../../agent/crates/layerx-proof" }
 layerx-ucp = { path = "../../../../crates/layerx-ucp" }
 layerx-visa-tap = { path = "../../../../crates/layerx-visa-tap" }
-layerx-wire = { path = "../../../../../agent/crates/layerx-wire" }
+layerx-wire = { package = "sidioralabs-layerx-wire", path = "../../../../../agent/crates/layerx-wire" }
 layerx-x402 = { path = "../../../../crates/layerx-x402" }
 native-tls = { version = "=0.2.18" }
 openssl = { version = "=0.10.81" }

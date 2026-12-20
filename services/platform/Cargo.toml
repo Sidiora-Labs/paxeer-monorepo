@@ -46,9 +46,9 @@ layerx-proof = { path = "../../services/agent/crates/layerx-proof" }
 layerx-sdk = { path = "../../services/agent/crates/layerx-sdk" }
 layerx-client = { path = "../../services/agent/crates/layerx-client" }
 layerx-identity-binding = { path = "../../services/agent/crates/layerx-identity-binding" }
-layerx-crypto = { path = "../../services/agent/crates/layerx-crypto" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", path = "../../services/agent/crates/layerx-crypto" }
 layerx-types = { path = "../../services/agent/crates/layerx-types" }
-layerx-wire = { path = "../../services/agent/crates/layerx-wire" }
+layerx-wire = { package = "sidioralabs-layerx-wire", path = "../../services/agent/crates/layerx-wire" }
 layerx-intents = { path = "../human/crates/layerx-intents" }
 layerx-platform-kvx = { path = "tools/kvx", version = "=0.1.0" }
 serde = { version = "=1.0.229", features = ["derive"] }

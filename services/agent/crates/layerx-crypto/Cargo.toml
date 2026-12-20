@@ -1,5 +1,5 @@
 [package]
-name = "layerx-crypto"
+name = "sidioralabs-layerx-crypto"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,7 +7,7 @@ license.workspace = true
 description = "Signature verification, purpose commitments and optional local custody for Paxeer applications"
 repository = "https://github.com/Sidiora-Labs/paxeer-monorepo"
 homepage = "https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/services/agent/crates/layerx-crypto"
-documentation = "https://docs.rs/layerx-crypto"
+documentation = "https://docs.rs/sidioralabs-layerx-crypto"
 readme = "README.md"
 include = [
     "/src/**/*.rs",
@@ -32,6 +32,9 @@ custody = [
     "dep:zeroize",
 ]
 
+[lib]
+name = "layerx_crypto"
+
 [dependencies]
 argon2 = { version = "=0.5.3", optional = true }
 bip39 = { version = "=2.2.0", default-features = false, features = ["std", "zeroize"], optional = true }
@@ -41,7 +44,7 @@ hkdf = { version = "=0.12.4", optional = true }
 hmac = { version = "=0.12.1", optional = true }
 k256 = { version = "=0.13.4", default-features = false, features = ["ecdsa"] }
 layerx-types = { version = "=0.1.0", path = "../layerx-types" }
-layerx-wire = { version = "=0.1.0", path = "../layerx-wire" }
+layerx-wire = { package = "sidioralabs-layerx-wire", version = "=0.1.0", path = "../layerx-wire" }
 openssl = { workspace = true, optional = true }
 sha2 = "=0.10.9"
 sha3 = "=0.10.8"

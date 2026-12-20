@@ -28,8 +28,8 @@ license = "Apache-2.0"
 ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["alloc", "fast", "zeroize"] }
 base64 = "=0.23.1"
 layerx-types = { path = "../../services/agent/crates/layerx-types" }
-layerx-wire = { path = "../../services/agent/crates/layerx-wire" }
-layerx-crypto = { path = "../../services/agent/crates/layerx-crypto" }
+layerx-wire = { package = "sidioralabs-layerx-wire", path = "../../services/agent/crates/layerx-wire" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", path = "../../services/agent/crates/layerx-crypto" }
 layerx-proof = { path = "../../services/agent/crates/layerx-proof" }
 layerx-interop-gateway = { path = "crates/layerx-interop-gateway" }
 layerx-mirror = { path = "crates/layerx-mirror" }

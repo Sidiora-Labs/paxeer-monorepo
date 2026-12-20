@@ -12,8 +12,8 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 layerx-types = { path = "../crates/layerx-types" }
-layerx-wire = { path = "../crates/layerx-wire" }
-layerx-crypto = { path = "../crates/layerx-crypto" }
+layerx-wire = { package = "sidioralabs-layerx-wire", path = "../crates/layerx-wire" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", path = "../crates/layerx-crypto" }
 layerx-agentd = { path = "../crates/layerx-agentd" }
 layerx-mcp = { path = "../crates/layerx-mcp" }
 

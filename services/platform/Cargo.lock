@@ -1136,14 +1136,12 @@ dependencies = [
  "getrandom 0.3.4",
  "layerx-agent-api",
  "layerx-client",
- "layerx-crypto",
  "layerx-identity-binding",
  "layerx-intents",
  "layerx-programs-registry",
  "layerx-programs-runtime",
  "layerx-proof",
  "layerx-types",
- "layerx-wire",
  "rustix",
  "rustls",
  "rustls-native-certs",
@@ -1151,6 +1149,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
  "ureq",
  "zeroize",
 ]
@@ -1175,18 +1175,18 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
- "layerx-crypto",
  "layerx-program-sdk",
  "layerx-programs-ai-market",
  "layerx-programs-registry",
  "layerx-programs-runtime",
  "layerx-proof",
  "layerx-types",
- "layerx-wire",
  "rustix",
  "rustls",
  "serde_json",
  "sha2 0.10.9",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
  "tungstenite",
  "ureq",
 ]
@@ -1198,26 +1198,6 @@ dependencies = [
  "ed25519-dalek",
  "serde_json",
  "sha2 0.10.9",
-]
-
-[[package]]
-name = "layerx-crypto"
-version = "0.1.0"
-dependencies = [
- "argon2",
- "bip39",
- "chacha20poly1305",
- "ed25519-dalek",
- "hkdf",
- "hmac 0.12.1",
- "k256",
- "layerx-types",
- "layerx-wire",
- "openssl",
- "sha2 0.10.9",
- "sha3",
- "subtle",
- "zeroize",
 ]
 
 [[package]]
@@ -1238,11 +1218,9 @@ dependencies = [
  "ed25519-dalek",
  "k256",
  "layerx-committed-proof",
- "layerx-crypto",
  "layerx-platform-internal",
  "layerx-programs-ai-market",
  "layerx-types",
- "layerx-wire",
  "postgres",
  "rusqlite",
  "rustls",
@@ -1250,6 +1228,8 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sha3",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
  "tokio-postgres-rustls",
 ]
 
@@ -1258,12 +1238,12 @@ name = "layerx-intents"
 version = "0.1.0"
 dependencies = [
  "layerx-client",
- "layerx-crypto",
  "layerx-proof",
  "layerx-sdk",
  "layerx-types",
- "layerx-wire",
  "sha2 0.10.9",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
 ]
 
 [[package]]
@@ -1300,15 +1280,15 @@ dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
  "k256",
- "layerx-crypto",
  "layerx-proof",
- "layerx-wire",
  "openssl",
  "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "sha3",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
  "zeroize",
 ]
 
@@ -1351,12 +1331,12 @@ dependencies = [
  "layerx-agentd",
  "layerx-proof",
  "layerx-types",
- "layerx-wire",
  "native-tls",
  "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "sidioralabs-layerx-wire",
  "subtle",
  "zeroize",
 ]
@@ -1369,17 +1349,17 @@ dependencies = [
  "getrandom 0.4.3",
  "layerx-agentd",
  "layerx-client",
- "layerx-crypto",
  "layerx-identity-binding",
  "layerx-proof",
  "layerx-types",
- "layerx-wire",
  "native-tls",
  "rustix",
  "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
  "signal-hook",
  "subtle",
  "zeroize",
@@ -1402,18 +1382,18 @@ version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
  "layerx-client",
- "layerx-crypto",
  "layerx-intents",
  "layerx-platform-internal",
  "layerx-programs-registry",
  "layerx-proof",
  "layerx-types",
- "layerx-wire",
  "native-tls",
  "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
  "subtle",
  "zeroize",
 ]
@@ -1453,7 +1433,6 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
  "layerx-client",
- "layerx-crypto",
  "layerx-identity-binding",
  "layerx-indexer",
  "layerx-platform-authority",
@@ -1463,7 +1442,6 @@ dependencies = [
  "layerx-programs-runtime",
  "layerx-proof",
  "layerx-types",
- "layerx-wire",
  "native-tls",
  "rcgen",
  "rustix",
@@ -1472,6 +1450,8 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "sha2 0.10.9",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
  "signal-hook",
  "subtle",
  "tempfile",
@@ -1500,14 +1480,14 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
  "k256",
- "layerx-crypto",
- "layerx-wire",
  "native-tls",
  "ring",
  "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
  "subtle",
  "zeroize",
 ]
@@ -1538,14 +1518,12 @@ name = "layerx-platform-registry"
 version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
- "layerx-crypto",
  "layerx-platform-gateway",
  "layerx-platform-internal",
  "layerx-programs-registry",
  "layerx-programs-runtime",
  "layerx-proof",
  "layerx-types",
- "layerx-wire",
  "native-tls",
  "nix",
  "openssl",
@@ -1555,6 +1533,8 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "sha2 0.10.9",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
  "subtle",
  "ureq",
  "zeroize",
@@ -1564,11 +1544,11 @@ dependencies = [
 name = "layerx-platform-testnet"
 version = "0.1.0"
 dependencies = [
- "layerx-wire",
  "native-tls",
  "rustls",
  "serde",
  "serde_json",
+ "sidioralabs-layerx-wire",
  "subtle",
  "zeroize",
 ]
@@ -1652,11 +1632,11 @@ dependencies = [
 name = "layerx-proof"
 version = "0.1.0"
 dependencies = [
- "layerx-crypto",
  "layerx-programs-runtime",
  "layerx-types",
- "layerx-wire",
  "sha2 0.10.9",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
 ]
 
 [[package]]
@@ -1665,18 +1645,18 @@ version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
  "layerx-client",
- "layerx-crypto",
  "layerx-interop-gateway",
  "layerx-migrate",
  "layerx-proof",
  "layerx-types",
- "layerx-wire",
  "native-tls",
  "rustix",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "sha3",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
 ]
 
 [[package]]
@@ -1685,10 +1665,10 @@ version = "0.1.0"
 dependencies = [
  "layerx-ramp-toolkit",
  "layerx-types",
- "layerx-wire",
  "native-tls",
  "serde",
  "serde_json",
+ "sidioralabs-layerx-wire",
  "subtle",
 ]
 
@@ -1701,8 +1681,8 @@ dependencies = [
  "layerx-proof",
  "layerx-sdk",
  "layerx-types",
- "layerx-wire",
  "rustix",
+ "sidioralabs-layerx-wire",
  "signal-hook",
 ]
 
@@ -1713,15 +1693,15 @@ dependencies = [
  "ed25519-dalek",
  "layerx-agent-api",
  "layerx-client",
- "layerx-crypto",
  "layerx-mirror",
  "layerx-proof",
  "layerx-types",
- "layerx-wire",
  "rustls",
  "rustls-native-certs",
  "serde_json",
  "sha2 0.10.9",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
  "tungstenite",
  "ureq",
  "url",
@@ -1731,13 +1711,6 @@ dependencies = [
 [[package]]
 name = "layerx-types"
 version = "0.1.0"
-
-[[package]]
-name = "layerx-wire"
-version = "0.1.0"
-dependencies = [
- "layerx-types",
-]
 
 [[package]]
 name = "lazy_static"
@@ -2580,6 +2553,33 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "sidioralabs-layerx-crypto"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "bip39",
+ "chacha20poly1305",
+ "ed25519-dalek",
+ "hkdf",
+ "hmac 0.12.1",
+ "k256",
+ "layerx-types",
+ "openssl",
+ "sha2 0.10.9",
+ "sha3",
+ "sidioralabs-layerx-wire",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "sidioralabs-layerx-wire"
+version = "0.1.0"
+dependencies = [
+ "layerx-types",
+]
 
 [[package]]
 name = "signal-hook"

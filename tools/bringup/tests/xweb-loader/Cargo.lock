@@ -331,18 +331,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "layerx-crypto"
-version = "0.1.0"
-dependencies = [
- "ed25519-dalek",
- "k256",
- "layerx-types",
- "layerx-wire",
- "sha2",
- "sha3",
-]
-
-[[package]]
 name = "layerx-program-sdk"
 version = "0.1.0"
 dependencies = [
@@ -369,23 +357,16 @@ dependencies = [
 name = "layerx-proof"
 version = "0.1.0"
 dependencies = [
- "layerx-crypto",
  "layerx-programs-runtime",
  "layerx-types",
- "layerx-wire",
  "sha2",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
 ]
 
 [[package]]
 name = "layerx-types"
 version = "0.1.0"
-
-[[package]]
-name = "layerx-wire"
-version = "0.1.0"
-dependencies = [
- "layerx-types",
-]
 
 [[package]]
 name = "libc"
@@ -586,6 +567,25 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "sidioralabs-layerx-crypto"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "k256",
+ "layerx-types",
+ "sha2",
+ "sha3",
+ "sidioralabs-layerx-wire",
+]
+
+[[package]]
+name = "sidioralabs-layerx-wire"
+version = "0.1.0"
+dependencies = [
+ "layerx-types",
+]
 
 [[package]]
 name = "signature"

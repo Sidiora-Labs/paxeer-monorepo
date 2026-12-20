@@ -38,7 +38,7 @@ tokio-postgres-rustls = { version = "=0.14.0", features = ["ring"] }
 [dev-dependencies]
 ed25519-dalek.workspace = true
 k256 = { version = "=0.13.4", default-features = false, features = ["ecdsa", "std"] }
-layerx-crypto = { path = "../../../../services/agent/crates/layerx-crypto" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", path = "../../../../services/agent/crates/layerx-crypto" }
 
 [lints]
 workspace = true

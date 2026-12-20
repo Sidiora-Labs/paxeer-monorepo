@@ -26,9 +26,9 @@ layerx-types = { version = "=0.1.0", path = "../layerx-types" }
 layerx-client = { version = "=0.1.0", path = "../layerx-client" }
 layerx-identity-binding = { version = "=0.1.0", path = "../layerx-identity-binding" }
 layerx-agent-api = { version = "=0.1.0", path = "../layerx-agent-api" }
-layerx-crypto = { version = "=0.1.0", path = "../layerx-crypto" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", version = "=0.1.0", path = "../layerx-crypto" }
 layerx-proof = { version = "=0.1.0", path = "../layerx-proof" }
-layerx-wire = { version = "=0.1.0", path = "../layerx-wire" }
+layerx-wire = { package = "sidioralabs-layerx-wire", version = "=0.1.0", path = "../layerx-wire" }
 layerx-intents = { version = "=0.1.0", path = "../../../human/crates/layerx-intents" }
 layerx-programs = { package = "layerx-programs-registry", version = "=0.1.0", path = "../../../../programs/crates/layerx-programs-registry" }
 layerx-programs-runtime = { version = "=0.1.0", path = "../../../../programs/crates/layerx-programs-runtime" }

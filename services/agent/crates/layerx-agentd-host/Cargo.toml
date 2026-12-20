@@ -40,9 +40,9 @@ layerx-types = { path = "../layerx-types" }
 layerx-client = { path = "../layerx-client" }
 layerx-identity-binding = { path = "../layerx-identity-binding" }
 layerx-agent-api = { path = "../layerx-agent-api" }
-layerx-crypto = { path = "../layerx-crypto" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", path = "../layerx-crypto" }
 layerx-proof = { path = "../layerx-proof" }
-layerx-wire = { path = "../layerx-wire" }
+layerx-wire = { package = "sidioralabs-layerx-wire", path = "../layerx-wire" }
 layerx-intents = { path = "../../../human/crates/layerx-intents" }
 layerx-programs = { package = "layerx-programs-registry", path = "../../../../programs/crates/layerx-programs-registry" }
 layerx-programs-runtime = { path = "../../../../programs/crates/layerx-programs-runtime" }
