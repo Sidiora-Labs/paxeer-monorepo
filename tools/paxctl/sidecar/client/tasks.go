@@ -169,7 +169,7 @@ func (t ConfigureGenesisTask) ToTaskRequest() TaskRequest {
 	return TaskRequest{Type: t.TaskType(), Params: &p}
 }
 
-// ConfigPatchTask applies generic TOML merge-patches to seid config files.
+// ConfigPatchTask applies generic TOML merge-patches to paxd config files.
 // Files maps a filename (e.g. "config.toml", "app.toml") to a nested patch
 // that will be recursively merged into the existing file.
 type ConfigPatchTask struct {
@@ -242,9 +242,9 @@ func (t MarkReadyTask) ToTaskRequest() TaskRequest {
 	return req
 }
 
-// RestartSeidTask restarts the co-located seid process in place so it
+// RestartSeidTask restarts the co-located paxd process in place so it
 // re-reads config.toml without bouncing the sidecar. The task completes
-// once seid's local RPC is serving again.
+// once paxd's local RPC is serving again.
 type RestartSeidTask struct{}
 
 func (t RestartSeidTask) TaskType() string { return TaskTypeRestartSeid }
@@ -255,9 +255,9 @@ func (t RestartSeidTask) ToTaskRequest() TaskRequest {
 	return req
 }
 
-// MarkNotReadyTask re-arms the seid start gate for a node hold: it purges
+// MarkNotReadyTask re-arms the paxd start gate for a node hold: it purges
 // recorded mark-ready results and flips the sidecar readiness flag false, so
-// the next container restart parks seid at the gate (healthz 503).
+// the next container restart parks paxd at the gate (healthz 503).
 //
 // Consumers MUST poll this task to a terminal state (never fire-and-forget):
 // the purge it performs is a precondition for the destructive steps that follow
@@ -272,7 +272,7 @@ func (t MarkNotReadyTask) ToTaskRequest() TaskRequest {
 	return TaskRequest{Type: t.TaskType()}
 }
 
-// StopSeidTask SIGTERMs the co-located seid process and confirms it exited,
+// StopSeidTask SIGTERMs the co-located paxd process and confirms it exited,
 // without waiting for it to come back up. Paired with a prior mark-not-ready,
 // the restarted container blocks at the gate instead of booting.
 type StopSeidTask struct{}
@@ -286,7 +286,7 @@ func (t StopSeidTask) ToTaskRequest() TaskRequest {
 
 // ResetDataTask clears the chain data directory (data/ only), rewrites an empty
 // priv_validator_state, and removes the state-sync completion marker so the
-// node re-bootstraps through state sync. Refuses to run while seid's RPC serves.
+// node re-bootstraps through state sync. Refuses to run while paxd's RPC serves.
 type ResetDataTask struct{}
 
 func (t ResetDataTask) TaskType() string { return TaskTypeResetData }
@@ -354,7 +354,7 @@ func (t ConfigValidateTask) ToTaskRequest() TaskRequest {
 	return req
 }
 
-// ConfigReloadTask patches hot-reloadable fields on disk and signals seid
+// ConfigReloadTask patches hot-reloadable fields on disk and signals paxd
 // to re-read its configuration.
 type ConfigReloadTask struct {
 	Fields map[string]string
@@ -379,7 +379,7 @@ func (t ConfigReloadTask) ToTaskRequest() TaskRequest {
 	return req
 }
 
-// ResultExportTask queries the local seid RPC for block results and uploads
+// ResultExportTask queries the local paxd RPC for block results and uploads
 // them in paginated NDJSON files to S3. Setting CanonicalRPC enables comparison
 // mode — the sidecar compares local block results against the canonical chain —
 // and the remaining fields tune that comparison. By default the task completes
@@ -836,7 +836,7 @@ func (t GovSoftwareUpgradeTask) ToTaskRequest() TaskRequest {
 // (gov_param_change.go); a pre-escaped string would double-encode and
 // fail at apply time. Integer-valued params must be JSON strings (e.g.
 // "100"), not bare numbers — the sidecar decode is float64-based and
-// loses precision above 2^53 (Sei large-integer params are string-encoded
+// loses precision above 2^53 (Paxeer large-integer params are string-encoded
 // by convention).
 type ParamChangeInput struct {
 	Subspace string          `json:"subspace"`

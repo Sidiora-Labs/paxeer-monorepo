@@ -1,4 +1,4 @@
-// Package workflow registers the `seictl workflow` verb tree, which manages
+// Package workflow registers the `paxctl workflow` verb tree, which manages
 // SeiNodeTaskWorkflow (seinodetaskworkflows.sei.io/v1alpha1) custom resources.
 //
 // A SeiNodeTaskWorkflow is a pure request object: the SeiNode controller adopts
@@ -16,7 +16,7 @@ import (
 	"github.com/urfave/cli/v3"
 )
 
-// Cmd is the `seictl workflow` command tree.
+// Cmd is the `paxctl workflow` command tree.
 var Cmd = cli.Command{
 	Name:  "workflow",
 	Usage: "Manage SeiNodeTaskWorkflow custom resources (composable node recipes)",

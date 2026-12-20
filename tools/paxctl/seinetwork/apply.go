@@ -129,7 +129,7 @@ var applyCmd = cli.Command{
 		},
 		&cli.StringFlag{
 			Name:  "image",
-			Usage: "seid container image (sets spec.image; required by all v1 presets)",
+			Usage: "paxd container image (sets spec.image; required by all v1 presets)",
 		},
 		&cli.IntFlag{
 			Name:  "replicas",
@@ -141,7 +141,7 @@ var applyCmd = cli.Command{
 		},
 		&cli.StringSliceFlag{
 			Name:  "genesis-account",
-			Usage: "Append a GenesisAccount to spec.genesis.accounts: --genesis-account <address>:<balance> (e.g. --genesis-account sei1abc...:1000000000usei). Balance accepts the standard cosmos coin format (comma-separated denominations). Repeatable. --set spec.genesis.accounts[N]... overrides on collision.",
+			Usage: "Append a GenesisAccount to spec.genesis.accounts: --genesis-account <address>:<balance> (e.g. --genesis-account <address>:1000000000uhpx). Balance accepts the standard Cosmos SDK coin format (comma-separated denominations). Repeatable. --set spec.genesis.accounts[N]... overrides on collision.",
 		},
 		&cli.StringSliceFlag{
 			Name:  "genesis-override",

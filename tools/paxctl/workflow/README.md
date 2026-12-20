@@ -1,6 +1,6 @@
 # State-Sync Workflow
 
-`seictl workflow state-sync` renders the StateSync recipe, applies a
+`paxctl workflow state-sync` renders the StateSync recipe, applies a
 `SeiNodeTaskWorkflow` to Kubernetes and watches its progress. The deployed daemon
 is `paxd`; `stop-seid` is the sidecar task identifier used to stop it. Workflow
 execution belongs to the cluster's controller. The CLI's renderer and watch are
@@ -12,8 +12,8 @@ Use a disposable full node with the intended chain configuration and a controlle
 that supports `sei.io/v1alpha1` workflows:
 
 ```sh
-seictl workflow state-sync <node> -n <namespace> --dry-run
-seictl workflow state-sync <node> -n <namespace>
+paxctl workflow state-sync <node> -n <namespace> --dry-run
+paxctl workflow state-sync <node> -n <namespace>
 ```
 
 The first command performs server-side dry-run admission and prints the resource.
@@ -35,7 +35,7 @@ generation at least as recent as the apply. Catch-up is a separate node check;
 the command prints this handoff:
 
 ```sh
-seictl node watch <node> --until=caught-up -n <namespace>
+paxctl node watch <node> --until=caught-up -n <namespace>
 ```
 
 That watch first waits for `Running`, then checks committed height above 1 and
@@ -48,7 +48,7 @@ access to those endpoints. Its timeout defaults to 15 minutes.
 `--rpc-servers` supplies repeatable bare `host:port` witnesses:
 
 ```sh
-seictl workflow state-sync <node> --rpc-servers host-a:26657 --rpc-servers host-b:26657
+paxctl workflow state-sync <node> --rpc-servers host-a:26657 --rpc-servers host-b:26657
 ```
 
 The final rendered `spec.stateSync.rpcServers`, including changes from `--set`,
@@ -75,7 +75,7 @@ The renderer accepts one typed migration, `GigaStore`, paired with backend
 `pebbledb` or `rocksdb`:
 
 ```sh
-seictl workflow state-sync <node> --migration GigaStore --backend pebbledb --dry-run
+paxctl workflow state-sync <node> --migration GigaStore --backend pebbledb --dry-run
 ```
 
 Both flags are required for a migration. The CLI prints a destructive migration
@@ -99,7 +99,7 @@ fields; inspect its rendered task plan before executing a wipe.
 
 The watching command refuses a same-named workflow already in `Complete` or
 `Failed`. For a completed workflow, delete it with
-`seictl workflow delete <name>` or use a fresh `--name`.
+`paxctl workflow delete <name>` or use a fresh `--name`.
 
 The CLI's recovery guidance for a failed workflow is to inspect
 `.status.plan.tasks`, restore the required witnesses, annotate
@@ -112,11 +112,11 @@ are suitable for restart. A new `--name` alone does not release an existing hold
 
 Watching emits full workflow objects as NDJSON on stdout. Dry-run and
 `--no-watch` instead emit one indented resource object. Progress messages go to
-stderr with the `seictl:` prefix; an apply or watch error emits a Kubernetes
+stderr with the `paxctl:` prefix; an apply or watch error emits a Kubernetes
 `metav1.Status` object there.
 
 The watch exits zero at `Complete`, and nonzero on `Failed`, timeout or API error.
 `--timeout` defaults to `15m` and bounds the workflow watch, rather than subsequent
 node catch-up. The error status reason is `Timeout` for watch expiry and
 `InternalError` for a terminal failure. API errors retain their API status reason.
-Use `seictl workflow state-sync --help` for the full flag list.
+Use `paxctl workflow state-sync --help` for the full flag list.

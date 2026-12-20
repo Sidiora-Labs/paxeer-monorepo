@@ -143,7 +143,7 @@ type ExecutionConfig struct {
 	// sign-tx handlers report a clear error rather than panic.
 	Keyring keyring.Keyring
 
-	// RPC talks to the co-located seid CometBFT RPC. Sign-tx handlers
+	// RPC talks to the co-located paxd CometBFT RPC. Sign-tx handlers
 	// use it for the chain-confusion guard and inclusion polling.
 	RPC *rpc.Client
 

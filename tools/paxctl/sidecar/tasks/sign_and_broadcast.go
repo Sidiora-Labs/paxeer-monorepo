@@ -400,7 +400,7 @@ func checkFeesDenom(fees string) error {
 }
 
 // guardChainID rejects sign requests whose ChainID does not match BOTH
-// SEI_CHAIN_ID AND the chain the local seid reports via /status.
+// SEI_CHAIN_ID AND the chain the local paxd reports via /status.
 func guardChainID(ctx context.Context, rpcClient *rpc.Client, chainID string) error {
 	envChain := os.Getenv("SEI_CHAIN_ID")
 	if envChain == "" {
@@ -415,7 +415,7 @@ func guardChainID(ctx context.Context, rpcClient *rpc.Client, chainID string) er
 	raw, err := rpcClient.Get(ctx, "/status")
 	if err != nil {
 		// Transport failure — refuse to sign since we cannot prove chain identity.
-		return fmt.Errorf("query local seid /status: %w", err)
+		return fmt.Errorf("query local paxd /status: %w", err)
 	}
 	var status rpc.StatusResult
 	if err := json.Unmarshal(raw, &status); err != nil {

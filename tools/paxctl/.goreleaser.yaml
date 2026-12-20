@@ -85,7 +85,7 @@ release:
   prerelease: auto
   mode: replace
   header: |
-    ## Paxeer seictl {{ .Tag }}
+    ## Paxeer paxctl {{ .Tag }}
 
     Native archives support Linux/macOS on amd64 and arm64.
     Download the archive and checksums.txt from this exact release.
@@ -96,7 +96,7 @@ release:
     extracted artifact's real network/node/workflow provenance annotations:
 
     ```bash
-    go run ./internal/release verify --expected {{ .Tag }} --binary /absolute/path/to/seictl
+    go run ./internal/release verify --expected {{ .Tag }} --binary /absolute/path/to/paxctl
     ```
 
   footer: |

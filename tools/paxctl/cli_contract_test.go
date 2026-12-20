@@ -90,7 +90,7 @@ func cliContractRun(t *testing.T, ctx context.Context, args []string) ([]byte, e
 	cmd.ExitErrHandler = func(context.Context, *cli.Command, error) {}
 	cmd.Writer = out
 	cmd.ErrWriter = io.Discard
-	err = cmd.Run(ctx, append([]string{"seictl"}, args...))
+	err = cmd.Run(ctx, append([]string{seictlCmd.Name}, args...))
 	data, readErr := os.ReadFile(out.Name())
 	if err != nil {
 		return data, err
@@ -116,7 +116,8 @@ func cliContractDocCommands(t *testing.T, doc string) map[string]bool {
 		if !inShell {
 			continue
 		}
-		index := strings.Index(line, "seictl ")
+		invocation := seictlCmd.Name + " "
+		index := strings.Index(line, invocation)
 		if index < 0 || strings.HasPrefix(strings.TrimSpace(line), "#") {
 			continue
 		}
@@ -124,7 +125,7 @@ func cliContractDocCommands(t *testing.T, doc string) map[string]bool {
 		if prefix != "" && prefix != "./" && prefix != "./build/" && !strings.HasSuffix(prefix, "$(") {
 			continue
 		}
-		args := strings.Fields(strings.SplitN(line[index+len("seictl "):], "|", 2)[0])
+		args := strings.Fields(strings.SplitN(line[index+len(invocation):], "|", 2)[0])
 		cmd := &seictlCmd
 		flagNames := map[string]bool{"help": true, "h": true}
 		addFlags := func(c *cli.Command) {
@@ -159,6 +160,21 @@ func cliContractDocCommands(t *testing.T, doc string) map[string]bool {
 	return found
 }
 
+func TestPaxeerCommandHelp(t *testing.T) {
+	stale := regexp.MustCompile(`(?i)\b(sei|seid|seictl)\b|usei\b|\bsei1`)
+	for _, path := range []string{"config", "config patch", "genesis", "genesis patch", "await validator", "node apply", "network apply"} {
+		help, err := cliContractRun(t, context.Background(), append(strings.Fields(path), "--help"))
+		if err != nil {
+			t.Fatalf("%s --help: %v", path, err)
+		}
+		// Resource kinds, API labels and environment variable names are stable.
+		text := strings.ReplaceAll(string(help), "sei.io/", "")
+		if stale.MatchString(text) || !strings.Contains(text, "Paxeer") && !strings.Contains(text, "paxd") {
+			t.Errorf("unexpected %s help: %s", path, text)
+		}
+	}
+}
+
 func TestCLIContractSupportedSmokeCommands(t *testing.T) {
 	doc := cliContractRead(t, ".agent/runbooks/seictl-smoke.md")
 	found := cliContractDocCommands(t, doc)
@@ -167,7 +183,7 @@ func TestCLIContractSupportedSmokeCommands(t *testing.T) {
 			t.Errorf("smoke does not execute %s", tree)
 		}
 	}
-	for _, retired := range []string{"seictl onboard", "seictl bench", "seinodedeploy"} {
+	for _, retired := range []string{"paxctl onboard", "paxctl bench", "seinodedeploy"} {
 		if strings.Contains(strings.ToLower(doc), retired) {
 			t.Errorf("retired smoke operation: %s", retired)
 		}

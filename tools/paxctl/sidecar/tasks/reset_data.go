@@ -45,8 +45,8 @@ type ResetDataResult struct {
 // design's most important correctness rule.
 //
 // The reset needs no atomicity of its own. A partially deleted data directory
-// is only dangerous if seid starts on it, and the node hold guarantees it does
-// not. As defense-in-depth the handler refuses to run while seid's local RPC is
+// is only dangerous if paxd starts on it, and the node hold guarantees it does
+// not. As defense-in-depth the handler refuses to run while paxd's local RPC is
 // serving (i.e. the node is not actually held). It is content-idempotent: an
 // already-wiped directory is success.
 type ResetDataer struct {
