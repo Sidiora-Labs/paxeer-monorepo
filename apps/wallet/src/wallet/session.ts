@@ -10,7 +10,7 @@ import {
   type Hex,
   type ProviderDiscovery,
   type WalletTransaction,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { PAXEER_CONFIG } from '@/lib/constants';
 import type { WalletConfig } from './config';
 import type { IdentitySession } from './identity';

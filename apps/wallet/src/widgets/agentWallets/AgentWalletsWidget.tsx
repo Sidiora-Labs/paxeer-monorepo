@@ -6,12 +6,12 @@ import {
   createOwnerClient,
   type OwnerClient,
   type GatewayOwnerOptions,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import {
   assertAgentAddress,
   type AgentCreationClient,
   type AgentRevokeBalances,
-} from '@paxeer/wallet-core/agents';
+} from '@sidioralabs/paxeer-wallet-core/agents';
 import { Button, TextField } from '@/components/ui';
 import { useLocale } from '@/providers/LocaleProvider';
 import { useWallet } from '@/providers/WalletProvider';

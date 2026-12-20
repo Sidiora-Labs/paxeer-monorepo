@@ -109,7 +109,7 @@ def test_f004_committed_producer_inventory_consumer(workspace):
     member = json.loads(
         (workspace / "services/platform/middleware/agent/package.json").read_text(encoding="utf-8")
     )
-    assert member["name"] == "@sidiora/layerx-agent-middleware"
+    assert member["name"] == "@sidioralabs/layerx-agent-middleware"
     for args in ((), (str(INVENTORY),)):
         result = run_shell("sh", str(ROOT / SCANNER), *args, cwd=workspace)
         assert result.returncode == 0, result.stdout + result.stderr

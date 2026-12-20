@@ -14,7 +14,7 @@ import ts from "typescript";
 // dependency resolution (including viem's transitive dependencies).
 const root = new URL("../../../../", import.meta.url);
 const packages = new Map([
-  ["@sidiora/layerx-agent-integrations", "sdk/integrations/agents/src/index.ts"],
+  ["@sidioralabs/layerx-agent-integrations", "sdk/integrations/agents/src/index.ts"],
 ]);
 const sourceRoots = ["sdk/wallet/src/", "sdk/integrations/agents/src/"].map((path) => new URL(path, root).href);
 const isProductionSource = (url) => sourceRoots.some((prefix) => url?.startsWith(prefix));
@@ -163,12 +163,12 @@ async function openWalkthrough(t, peer) {
 
 async function agentSpendDependencyClosureLoadsRealTransport(t) {
   const manifest = JSON.parse(readFileSync(new URL("../agent-spend/package.json", import.meta.url)));
-  assert.equal(manifest.dependencies["@sidiora/layerx-agent-integrations"], "0.1.0");
-  for (const name of ["@sidiora/layerx-agent-integrations", "@sidiora/layerx-agent-middleware", "@sidiora/layerx-sdk"]) {
+  assert.equal(manifest.dependencies["@sidioralabs/layerx-agent-integrations"], "0.1.0");
+  for (const name of ["@sidioralabs/layerx-agent-integrations", "@sidioralabs/layerx-agent-middleware", "@sidioralabs/layerx-sdk"]) {
     const path = {
-      "@sidiora/layerx-agent-integrations": "sdk/integrations/agents/package.json",
-      "@sidiora/layerx-agent-middleware": "services/platform/middleware/agent/package.json",
-      "@sidiora/layerx-sdk": "services/agent/sdk/typescript/package.json",
+      "@sidioralabs/layerx-agent-integrations": "sdk/integrations/agents/package.json",
+      "@sidioralabs/layerx-agent-middleware": "services/platform/middleware/agent/package.json",
+      "@sidioralabs/layerx-sdk": "services/agent/sdk/typescript/package.json",
     }[name];
     const dependency = JSON.parse(readFileSync(new URL(path, root)));
     assert.equal(manifest.dependencies[name], dependency.version);

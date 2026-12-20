@@ -7,7 +7,7 @@ import {
   type IntentLeg,
   type LaunchpadSpend,
   type ModuleTransaction,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { FactsCard, SegmentedControl, TextField } from '@/components/ui/primitives';
 import { CopyButton } from '@/components/ui/controls';
 import { shortForm } from '@/components/ui/kit-styles';

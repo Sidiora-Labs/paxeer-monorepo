@@ -1,5 +1,5 @@
 {
-  "name": "@paxeer/names-cli",
+  "name": "@sidioralabs/paxeer-names-cli",
   "version": "0.1.0",
   "description": "Publish and verify content-addressed Paxeer sites",
   "license": "Apache-2.0",
@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.922.0",
-    "@paxeer/names": "0.1.0",
+    "@sidioralabs/paxeer-names": "0.1.0",
     "viem": "^2.38.5"
   },
   "devDependencies": {
@@ -33,7 +33,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Sidiora-Labs/paxeer-monorepo.git",
+    "url": "git+https://github.com/Sidiora-Labs/paxeer-monorepo.git",
     "directory": "tools/names"
   },
   "bugs": {

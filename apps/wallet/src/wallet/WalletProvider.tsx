@@ -25,7 +25,7 @@ import {
   type Hex,
   type TypedDataPayload,
   type WalletTransaction,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import type { CustodyMode } from '@/domains/shell';
 import type { CustodySession } from '@/domains/custody';
 import type { Address, ChainId, HexData } from '@/domains/shared';

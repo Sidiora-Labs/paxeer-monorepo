@@ -1,4 +1,4 @@
-import { ProductionClient, SecretBytes, keccak256 } from "@sidiora/layerx-sdk";
+import { ProductionClient, SecretBytes, keccak256 } from "@sidioralabs/layerx-sdk";
 import {
   MiddlewareError,
   ReceiptPayloadAuthority,
@@ -14,7 +14,7 @@ import {
   type PaymentReceiptVerification,
   type PaymentRequirements,
   type SellerDecision,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import type {
   BuyerMiddleware,
   CapturedSettlement,
@@ -22,7 +22,7 @@ import type {
   MoveQuote,
   ParsedOffer,
   PreparedPayment,
-} from "@sidiora/layerx-buyer-middleware";
+} from "@sidioralabs/layerx-buyer-middleware";
 import {
   MerchantError,
   MerchantMiddleware,
@@ -34,7 +34,7 @@ import {
   type MerchantReceiptResolver,
   type MerchantSettlementWebhooksConfig,
   type SettlementWebhookEvent,
-} from "@sidiora/layerx-merchant-middleware";
+} from "@sidioralabs/layerx-merchant-middleware";
 import {
   ConformanceSequencer,
   buildSignedReceipt,
@@ -133,7 +133,7 @@ export class ConformancePaymentRpcSession {
 }
 
 async function buildBuyer(offer: OfferFixture, resolver: FixedReceiptKeys): Promise<BuyerMiddleware> {
-  const { BuyerMiddleware, LayerXPaymentHttpTransport } = await import("@sidiora/layerx-buyer-middleware");
+  const { BuyerMiddleware, LayerXPaymentHttpTransport } = await import("@sidioralabs/layerx-buyer-middleware");
   const receiptKeys = await resolver.resolve();
   const transport = new LayerXPaymentHttpTransport({
     baseUrl: "http://127.0.0.1:1/",
@@ -470,7 +470,7 @@ export async function runScenarios(): Promise<Suite> {
     if (decision.kind !== "released") {
       return;
     }
-    const { BuyerMiddleware, LayerXPaymentHttpTransport } = await import("@sidiora/layerx-buyer-middleware");
+    const { BuyerMiddleware, LayerXPaymentHttpTransport } = await import("@sidioralabs/layerx-buyer-middleware");
     const buyer = new BuyerMiddleware({
       client: new ProductionClient(new LayerXPaymentHttpTransport({
         baseUrl: "http://127.0.0.1:1/",

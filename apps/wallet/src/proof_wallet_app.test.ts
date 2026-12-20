@@ -35,7 +35,7 @@ import {
   type IntentPlan,
   type LadderStep,
   type ModuleTransaction,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { WalletProvider } from './wallet/WalletProvider';
 import { QueryProvider } from './providers/QueryProvider';
 import { AccountProvider } from './account/AccountProvider';

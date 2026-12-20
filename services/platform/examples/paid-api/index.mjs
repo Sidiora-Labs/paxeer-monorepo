@@ -9,7 +9,7 @@ import {
   MiddlewareError,
   PAYMENT_SIGNATURE_HEADER,
   SellerMiddleware,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import {
   LayerXApplicationStateError,
   SequencerReceiptClient,

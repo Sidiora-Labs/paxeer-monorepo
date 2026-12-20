@@ -1,6 +1,10 @@
 # Seller middleware
 
-`@sidiora/layerx-seller-middleware` verifies payment evidence before releasing an HTTP resource. [Express](../framework/express.md) and [Next.js](../framework/next.md) mount the TypeScript implementation. [FastAPI](../framework/fastapi.md) and [Spring Boot](../framework/spring.md) have separate language bindings and configuration. Use `SellerMiddleware` directly for a decision without framework routing.
+```sh
+npm install @sidioralabs/layerx-seller-middleware @sidioralabs/layerx-sdk
+```
+
+`@sidioralabs/layerx-seller-middleware` verifies payment evidence before releasing an HTTP resource. [Express](../framework/express.md) and [Next.js](../framework/next.md) mount the TypeScript implementation. [FastAPI](../framework/fastapi.md) and [Spring Boot](../framework/spring.md) have separate language bindings and configuration. Use `SellerMiddleware` directly for a decision without framework routing.
 
 ## The shape
 

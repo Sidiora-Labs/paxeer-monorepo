@@ -1,5 +1,5 @@
 /*
-Proves: buyer/src/index.ts BuyerMiddleware.prepare, captureSettlement and grantPaymentHeader -> @sidiora/layerx-buyer-middleware exports -> express/next mounts, buyer-agent.runBuyerAgent, run-reference-apps.paidMerchantOutcome, conformance.captureServiceSettlement/captureConformanceSettlement.
+Proves: buyer/src/index.ts BuyerMiddleware.prepare, captureSettlement and grantPaymentHeader -> @sidioralabs/layerx-buyer-middleware exports -> express/next mounts, buyer-agent.runBuyerAgent, run-reference-apps.paidMerchantOutcome, conformance.captureServiceSettlement/captureConformanceSettlement.
 Repairs: buyer/src/index.ts retained mutable supported-payment configuration and
 left paid response bodies open on invalid settlements; Express/Next entrypoints
 omitted grantPaymentHeader and the buyer evidence/configuration/result types.
@@ -19,24 +19,24 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import { buyerExportDrawFixture } from "./support/grant-draw-walkthrough.mjs";
 import ts from "typescript";
-import { ProductionClient, SecretBytes } from "@sidiora/layerx-sdk";
+import { ProductionClient, SecretBytes } from "@sidioralabs/layerx-sdk";
 import {
   LAYERX_LEDGER_ADDRESS, MiddlewareError, PAYMENT_REQUIRED_HEADER,
   PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER, ReceiptPayloadAuthority,
   SellerMiddleware, decodePaymentPayloadHeader, encodeLedgerDraw,
   encodePaymentRequiredHeader, encodeSettlementHeader,
-} from "@sidiora/layerx-seller-middleware";
-import { BuyerMiddleware, LayerXPaymentHttpTransport, accountIdentifiers, grantPaymentHeader } from "@sidiora/layerx-buyer-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
+import { BuyerMiddleware, LayerXPaymentHttpTransport, accountIdentifiers, grantPaymentHeader } from "@sidioralabs/layerx-buyer-middleware";
 
 const root = new URL("../../../../../", import.meta.url);
 // Compile the actual consumer sources in memory. The declared gate builds only
 // SDK/seller/buyer; importing another workspace package's dist would be stale.
 const sourcePackages = new Map([
-  ["@sidiora/layerx-express", "sdk/integrations/express/src/index.ts"],
-  ["@sidiora/layerx-next", "sdk/integrations/next/src/index.ts"],
-  ["@sidiora/layerx-agent-integrations", "sdk/integrations/agents/src/index.ts"],
-  ["@sidiora/layerx-agent-middleware", "services/platform/middleware/agent/src/index.ts"],
-  ["@sidiora/layerx-merchant-middleware", "services/platform/middleware/merchant/src/index.ts"],
+  ["@sidioralabs/layerx-express", "sdk/integrations/express/src/index.ts"],
+  ["@sidioralabs/layerx-next", "sdk/integrations/next/src/index.ts"],
+  ["@sidioralabs/layerx-agent-integrations", "sdk/integrations/agents/src/index.ts"],
+  ["@sidioralabs/layerx-agent-middleware", "services/platform/middleware/agent/src/index.ts"],
+  ["@sidioralabs/layerx-merchant-middleware", "services/platform/middleware/merchant/src/index.ts"],
 ]);
 registerHooks({
   resolve(specifier, context, nextResolve) {

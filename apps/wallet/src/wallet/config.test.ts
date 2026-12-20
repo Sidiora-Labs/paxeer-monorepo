@@ -1,6 +1,6 @@
 import { localRpcProvider } from './config';
 import { describe, expect, it, test } from 'vitest';
-import { PAXEER_CHAIN_ID } from '@paxeer/wallet';
+import { PAXEER_CHAIN_ID } from '@sidioralabs/paxeer-wallet';
 import {
   WALLET_ENV,
   WalletConfigError,

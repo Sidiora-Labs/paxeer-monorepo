@@ -8,11 +8,9 @@ Inspect Solidity interfaces and compile chain contracts locally.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install pax-chain@0.1.0
+npm install @sidioralabs/pax-chain@0.1.0
 ```
 
 ## Quickstart
@@ -20,7 +18,7 @@ npm install pax-chain@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { chainId, precompiles } from 'pax-chain'
+import { chainId, precompiles } from '@sidioralabs/pax-chain'
 const response = await fetch('https://api-mainnet-beta.paxeer.network', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_chainId', params: [], id: 1 }),

@@ -209,7 +209,7 @@ jobs:
       - name: Install locked middleware and wallet dependencies
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          npm exec --yes --package=pnpm@10.34.9+sha512.f49b5a8ea0fdedb44bb3c0c1d6575092a53c2950d95b7ad15df11f17974877a2de3a01c07e934e9b28ce716e51c09a94962c7306d09be2e1e4b18a8c8762fd32 -- pnpm --dir services/wallet install --frozen-lockfile --ignore-scripts --filter @paxeer/wallet
+          npm exec --yes --package=pnpm@10.34.9+sha512.f49b5a8ea0fdedb44bb3c0c1d6575092a53c2950d95b7ad15df11f17974877a2de3a01c07e934e9b28ce716e51c09a94962c7306d09be2e1e4b18a8c8762fd32 -- pnpm --dir services/wallet install --frozen-lockfile --ignore-scripts --filter @sidioralabs/paxeer-wallet
       - name: Build connected middleware and original-wallet consumer
         run: make platform-build-connected-middleware
       - name: Exercise original-wallet consent and receipt-backed merchant settlement
@@ -275,10 +275,10 @@ jobs:
       - name: Build the production SDK, middleware and framework package
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          npm run build --workspace @sidiora/layerx-sdk
-          npm run build --workspace @sidiora/layerx-seller-middleware
-          npm run build --workspace @sidiora/layerx-agent-middleware
-          npm run build --workspace @sidiora/layerx-agent-integrations
+          npm run build --workspace @sidioralabs/layerx-sdk
+          npm run build --workspace @sidioralabs/layerx-seller-middleware
+          npm run build --workspace @sidioralabs/layerx-agent-middleware
+          npm run build --workspace @sidioralabs/layerx-agent-integrations
       - name: Fetch a fresh signed webhook delivery from the real service
         env:
           LAYERX_WEBHOOK_FIXTURE_URL: ${{ vars.LAYERX_SCHEDULED_WEBHOOK_FIXTURE_URL }}
@@ -501,8 +501,8 @@ jobs:
       LAYERX_RELEASE_REGISTRY: crates-io
       LAYERX_RELEASE_DISTRIBUTION: https://crates.io
       LAYERX_RELEASE_PACKAGES: >-
-        layerx-agent-api layerx-client layerx-crypto layerx-mirror layerx-programs-runtime
-        layerx-proof layerx-sdk layerx-types
+        layerx-agent-api layerx-client layerx-mirror layerx-programs-runtime
+        layerx-proof layerx-sdk layerx-types sidioralabs-layerx-crypto
       LAYERX_RELEASE_VERSION: ${{ needs.release-pipeline.outputs.version }}
       LAYERX_RELEASE_OUTPUT: build/release/crates-io
     steps:
@@ -664,13 +664,13 @@ jobs:
       LAYERX_RELEASE_REGISTRY: npm
       LAYERX_RELEASE_DISTRIBUTION: https://registry.npmjs.org
       LAYERX_RELEASE_PACKAGES: >-
-        @sidiora/layerx-agent-integrations @sidiora/layerx-agent-middleware @sidiora/layerx-buyer-middleware
-        @sidiora/layerx-express @sidiora/layerx-merchant-middleware @sidiora/layerx-next @sidiora/layerx-sdk
-        @sidiora/layerx-seller-middleware
+        @sidioralabs/layerx-agent-integrations @sidioralabs/layerx-agent-middleware @sidioralabs/layerx-buyer-middleware
+        @sidioralabs/layerx-express @sidioralabs/layerx-merchant-middleware @sidioralabs/layerx-next @sidioralabs/layerx-sdk
+        @sidioralabs/layerx-seller-middleware
       LAYERX_RELEASE_PUBLICATION_ORDER: >-
-        @sidiora/layerx-sdk @sidiora/layerx-seller-middleware @sidiora/layerx-buyer-middleware
-        @sidiora/layerx-merchant-middleware @sidiora/layerx-agent-middleware @sidiora/layerx-agent-integrations
-        @sidiora/layerx-express @sidiora/layerx-next
+        @sidioralabs/layerx-sdk @sidioralabs/layerx-seller-middleware @sidioralabs/layerx-buyer-middleware
+        @sidioralabs/layerx-merchant-middleware @sidioralabs/layerx-agent-middleware @sidioralabs/layerx-agent-integrations
+        @sidioralabs/layerx-express @sidioralabs/layerx-next
       LAYERX_RELEASE_VERSION: ${{ needs.release-pipeline.outputs.version }}
       LAYERX_RELEASE_OUTPUT: build/release/npm
     steps:
@@ -1588,9 +1588,9 @@ jobs:
         if: ${{ vars.LAYERX_REFERENCE_APPS_ENABLED == 'true' }}
         run: >-
           npm ci --ignore-scripts --no-audit --no-fund &&
-          npm run build --workspace @sidiora/layerx-buyer-middleware &&
-          npm run build --workspace @sidiora/layerx-seller-middleware &&
-          npm run build --workspace @sidiora/layerx-merchant-middleware
+          npm run build --workspace @sidioralabs/layerx-buyer-middleware &&
+          npm run build --workspace @sidioralabs/layerx-seller-middleware &&
+          npm run build --workspace @sidioralabs/layerx-merchant-middleware
       - name: Materialize short-lived test credentials
         env:
           TESTNET_TOKEN: ${{ secrets.LAYERX_SCHEDULED_TESTNET_TOKEN }}

@@ -1,8 +1,8 @@
 import { ethers } from 'ethers';
-import { createNamesClient, namesConfig, type NamesPorts } from '@paxeer/wallet-core/names';
+import { createNamesClient, namesConfig, type NamesPorts } from '@sidioralabs/paxeer-wallet-core/names';
 import { PAXEER_CONFIG, getActiveRpcUrl } from '@/lib/constants';
 
-export * from '@paxeer/wallet-core/names';
+export * from '@sidioralabs/paxeer-wallet-core/names';
 
 export const PNS_CHAIN_ID = PAXEER_CONFIG.chainId;
 export const namesPorts: NamesPorts = {

@@ -14,7 +14,7 @@ import { stringToPath } from '@cosmjs/crypto';
 import { toBech32 } from '@cosmjs/encoding';
 import { coins } from '@cosmjs/amino';
 import { QueryBalanceRequest, QueryBalanceResponse } from 'cosmjs-types/cosmos/bank/v1beta1/query';
-import { paxProtoRegistry, Encoder } from '@pax-js/cosmos/encoding';
+import { paxProtoRegistry, Encoder } from '@sidioralabs/pax-cosmos/encoding';
 import { Endpoints } from '../config/endpoints';
 import { waitUntil, rpcResult, queryPaxChainHeight } from './chainUtils';
 import { PAX_HD_PATH, DOCKER_NODE, DOCKER_KEY_PASSWORD, PAXD_ENV } from './constants';

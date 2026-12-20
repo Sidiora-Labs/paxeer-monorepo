@@ -16,12 +16,14 @@ Keep these “register” / “fund” / “send” planes distinct:
 `agent.register` registers an agent through the agent plane. Public
 self-service principal registration uses hosted `px_register`.
 
+TypeScript, Python and Go are published. Follow the other quickstarts to build from source, in the monorepo.
+
 | Language | Package | Register | Faucet | Send | Verify receipt |
 | --- | --- | --- | --- | --- | --- |
-| [Rust](SdkQuickstartRust.md) | `layerx-sdk` (`services/agent/crates/layerx-sdk`) | `RpcClient::register` | `RpcClient::request_funds` (see auth note) | `RpcClient::send_raw_transaction` | `production::verify_receipt` |
-| [TypeScript](SdkQuickstartTypeScript.md) | `@sidiora/layerx-sdk` | not on `JsonRpcClient` | not on `JsonRpcClient` | `JsonRpcClient.sendRawTransaction` or `ProductionClient.human` | `verifySequencerReceipt`, then `verifyCommittedReceipt` |
-| [Python](SdkQuickstartPython.md) | `layerx-sdk` | `HostedGatewayRpc.call("px_register", …)` | `HostedGatewayRpc.call("px_requestFunds", …)` | `PaymentRpc.send` (signed transaction) | `verify_sequencer_receipt` |
-| [Go](SdkQuickstartGo.md) | `sdk/platform/go` | catalog only | HTTP `px_requestFunds` | HTTP `eth_sendRawTransaction` | `VerifySequencerReceipt` |
+| [Rust](SdkQuickstartRust.md) | `sidioralabs-layerx-sdk` (`services/agent/crates/layerx-sdk`) | `RpcClient::register` | `RpcClient::request_funds` (see auth note) | `RpcClient::send_raw_transaction` | `production::verify_receipt` |
+| [TypeScript](SdkQuickstartTypeScript.md) | `@sidioralabs/layerx-sdk` | not on `JsonRpcClient` | not on `JsonRpcClient` | `JsonRpcClient.sendRawTransaction` or `ProductionClient.human` | `verifySequencerReceipt`, then `verifyCommittedReceipt` |
+| [Python](SdkQuickstartPython.md) | `sidioralabs-layerx-sdk` | `HostedGatewayRpc.call("px_register", …)` | `HostedGatewayRpc.call("px_requestFunds", …)` | `PaymentRpc.send` (signed transaction) | `verify_sequencer_receipt` |
+| [Go](SdkQuickstartGo.md) | `github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go` | catalog only | HTTP `px_requestFunds` | HTTP `eth_sendRawTransaction` | `VerifySequencerReceipt` |
 | [JVM](SdkQuickstartJvm.md) | `com.sidiora.layerx:layerx-sdk` | catalog only | HTTP `px_requestFunds` | HTTP `eth_sendRawTransaction` | `LocalVerifier.verifySequencerReceipt` |
 | [Swift](SdkQuickstartSwift.md) | `LayerXSDK` | catalog only | HTTP `px_requestFunds` | HTTP `eth_sendRawTransaction` | `LocalVerifier.verifySequencerReceipt` |
 | [.NET](SdkQuickstartDotNet.md) | `LayerX.Sdk` | catalog only | HTTP `px_requestFunds` | `HumanMoveQuoteAsync` / `HumanMoveCommitAsync` | `LocalVerifier.VerifySequencerReceipt` |

@@ -5,7 +5,7 @@ Express services can mount an x402 challenge, release resources after receipt ve
 ## Quickstart
 
 ```sh
-npm install @sidiora/layerx-express@0.1.0 express@5
+npm install @sidioralabs/layerx-express@0.1.0 express@5
 ```
 
 Save this as `quickstart.mjs` and run `node quickstart.mjs`. It reads `eth_chainId` once from the public endpoint in [docs/readme/PUBLIC-RPC.md](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/docs/readme/PUBLIC-RPC.md) and checks for `0x7d`. An ephemeral Express server returns the network and the purpose digest for the RPC URL. The digest identifies the offer URL and does not prove payment.
@@ -13,7 +13,7 @@ Save this as `quickstart.mjs` and run `node quickstart.mjs`. It reads `eth_chain
 ```js
 import express from "express";
 import { once } from "node:events";
-import { assertNoPublishedSecrets, offerPurposeHash } from "@sidiora/layerx-express";
+import { assertNoPublishedSecrets, offerPurposeHash } from "@sidioralabs/layerx-express";
 
 assertNoPublishedSecrets(process.env);
 const rpc = "https://api-mainnet-beta.paxeer.network";

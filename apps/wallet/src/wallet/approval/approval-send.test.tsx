@@ -4,7 +4,7 @@ import { act, useLayoutEffect, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
-import type { ConfirmRequest } from '@paxeer/wallet';
+import type { ConfirmRequest } from '@sidioralabs/paxeer-wallet';
 import { createMemoryStore } from '@/lib/wallet/v2/store';
 import type { LocalWalletEnvironment } from '@/lib/wallet/local';
 import { LocaleProvider } from '@/providers/LocaleProvider';

@@ -8,11 +8,9 @@ Apply local PIN checks and retry delays in a wallet client.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @paxeer/wallet-vault@0.1.1
+npm install @sidioralabs/paxeer-wallet-vault@0.1.1
 ```
 
 ## Quickstart
@@ -20,7 +18,7 @@ npm install @paxeer/wallet-vault@0.1.1
 Check the public interface without creating an account.
 
 ```
-node --input-type=module -e "import {deriveAccount} from '@paxeer/wallet-vault'; console.log(typeof deriveAccount)"
+node --input-type=module -e "import {deriveAccount} from '@sidioralabs/paxeer-wallet-vault'; console.log(typeof deriveAccount)"
 ```
 
 ## Source

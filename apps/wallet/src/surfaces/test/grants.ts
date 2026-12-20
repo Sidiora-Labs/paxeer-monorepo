@@ -1,5 +1,5 @@
-import { ADDR_PRECOMPILE_ADDRESS, abiSelector } from '@sidiora/layerx-sdk';
-import { LEDGER_PRECOMPILE, PAYER_GRANT_BYTES, ledgerLogFloor } from '@paxeer/wallet';
+import { ADDR_PRECOMPILE_ADDRESS, abiSelector } from '@sidioralabs/layerx-sdk';
+import { LEDGER_PRECOMPILE, PAYER_GRANT_BYTES, ledgerLogFloor } from '@sidioralabs/paxeer-wallet';
 import {
   encodeAbiParameters,
   encodePacked,

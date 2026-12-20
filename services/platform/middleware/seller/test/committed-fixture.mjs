@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 
 export const committedVector = JSON.parse(readFileSync(new URL(
   "../../../../../sdk/platform/conformance/fixtures/vector-v4-committed.json", import.meta.url,

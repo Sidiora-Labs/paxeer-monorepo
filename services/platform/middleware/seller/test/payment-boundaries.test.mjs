@@ -12,7 +12,7 @@ import {
   AgentHttpTransport, ProductionClient, decodeRawEip1559, encodeUnsignedEip1559,
   keccak256, recoverEip1559Sender, verifySequencerReceipt, verifyCommittedReceipt,
   cometHeaderHash, cometValidatorSetHash, cometCommitHash,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 import {
   DurableFulfillmentRepository, ReceiptPayloadAuthority, SellerMiddleware,
   decodePaymentExactLog, encodePaymentPayloadHeader, encodeSettlementHeader,

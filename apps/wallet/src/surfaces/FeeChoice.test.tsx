@@ -10,7 +10,7 @@ import {
   exchangeCancelOrderCall,
   gasQuoteDigest,
   gasStationQuoteUrl,
-} from '@sidiora/layerx-sdk/browser';
+} from '@sidioralabs/layerx-sdk/browser';
 import {
   FEE_TOKEN_PRECOMPILE,
   SIDIORA_FEE_DENOM,
@@ -21,7 +21,7 @@ import {
   type ModuleTransaction,
   type SponsoredAdapterRequest,
   type WireDigestConstruction,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { WalletProvider, useWallet } from '@/wallet/WalletProvider';
 import { IdentitySession } from '@/wallet/identity';
 import { EMAIL, EMAIL_CODE, startGateway } from '@/wallet/test/gateway';

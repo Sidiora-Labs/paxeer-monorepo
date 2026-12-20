@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { decodeSequencerReceipt, LADDER_RUNGS, statusLadder } from '@paxeer/wallet';
+import { decodeSequencerReceipt, LADDER_RUNGS, statusLadder } from '@sidioralabs/paxeer-wallet';
 import { AccountProvider } from './AccountProvider';
 import { StatusLadder, TransactionLadder } from './StatusLadder';
 import {

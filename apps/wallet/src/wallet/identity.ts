@@ -4,7 +4,7 @@ import {
   type Session,
   type SupabaseClient,
 } from '@supabase/supabase-js';
-import type { TokenSupplier } from '@paxeer/wallet';
+import type { TokenSupplier } from '@sidioralabs/paxeer-wallet';
 import type { WalletConfig } from './config';
 import type { IdentityStorage } from './identity-store';
 

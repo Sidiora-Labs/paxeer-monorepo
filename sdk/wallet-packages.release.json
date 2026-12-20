@@ -1,23 +1,23 @@
 {
   "packages": [
     {
-      "name": "@paxeer/wallet",
+      "name": "@sidioralabs/paxeer-wallet",
       "version": "0.2.0",
-      "file": "paxeer-wallet-0.2.0.tgz",
-      "integrity": "sha512-KneQ91BcRbGtyqGkRt66fU7Rqcaky2QwPphcZVfvkxUR4t198g4I/u78FM8Ck72lEvih++x9kRLZwhm2jxnGbA=="
+      "file": "sidioralabs-paxeer-wallet-0.2.0.tgz",
+      "integrity": "sha512-McfwyA7tUFEzEqtyuGFf7h8MuwQYLd16khR8mVqcNsc9eTw8cZrB2grRCat9dISoZip7tseYSkC8Oqu3wdpDDQ=="
     },
     {
-      "name": "@paxeer/wallet-vault",
+      "name": "@sidioralabs/paxeer-wallet-vault",
       "version": "0.1.1",
-      "file": "paxeer-wallet-vault-0.1.1.tgz",
-      "integrity": "sha512-Sh55vpXKRhxKg0VApjfUNGUSJwgaJXHG/7C7U3Ltx2500E1tK036LWRHtloijyqrIjcFBkEKHTcGVVOeU+tY6A=="
+      "file": "sidioralabs-paxeer-wallet-vault-0.1.1.tgz",
+      "integrity": "sha512-jm4eMx4knDIGPbFOc5fs/cgoGH789z3zxMeeQdU4o6uXpFzo0Yn2KEOllzLmTuDYkAAXxrLSnL2A9bq7vZrnRg=="
     },
     {
-      "name": "@paxeer/wallet-core",
+      "name": "@sidioralabs/paxeer-wallet-core",
       "version": "0.1.0",
-      "file": "paxeer-wallet-core-0.1.0.tgz",
-      "integrity": "sha512-2khfBJ0cea4Bz5vXRxuCOo5o9gjw95FRw2PBntg80V6cveYdLyv9sjSid6zDxJ3jbjgKqY1rfBgtHfBpUH83aQ=="
+      "file": "sidioralabs-paxeer-wallet-core-0.1.0.tgz",
+      "integrity": "sha512-fXkuN+QwNYPrsZC21ilVu3nmSa6F5AC2MkG2S6egEtUvG8nHma+MJmvOaINzLz3CseZ7gkDlHHoGQyF/Y9TJng=="
     }
   ],
-  "source_revision": "sha256:4aa16d806c436701ba3d95885f580831e10ec084abaf510e4e1a82155351a248"
+  "source_revision": "sha256:35f4bcb6c05ee97cc00b44e7c012c5e044510fd44c4aedf2d9f638475cfc18e5"
 }

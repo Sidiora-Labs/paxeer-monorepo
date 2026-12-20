@@ -25,7 +25,7 @@ async function loadProduction() {
   const middlewareRoot = new URL("../../middleware/", import.meta.url);
   const sourceRoots = ["merchant", "seller"].map((name) => new URL(name + "/src/", middlewareRoot).href);
   const entries = new Map(["merchant", "seller"].map((name) => [
-    "@sidiora/layerx-" + name + "-middleware",
+    "@sidioralabs/layerx-" + name + "-middleware",
     new URL(name + "/src/index.ts", middlewareRoot).href,
   ]));
   registerHooks({
@@ -50,7 +50,7 @@ async function loadProduction() {
   ({ secp256k1 } = await import("@noble/curves/secp256k1.js"));
   ({ decodeRawEip1559, keccak256 } = await import("../../../agent/sdk/typescript/dist/src/index.js"));
   ({ LAYERX_LEDGER_ADDRESS, decodePaymentRequiredHeader, decodeSettlementHeader, encodePaymentPayloadHeader }
-    = await import("@sidiora/layerx-seller-middleware"));
+    = await import("@sidioralabs/layerx-seller-middleware"));
   ({ createMerchantApplicationServer, FileFulfillments } = await import("../support/merchant-app.mjs"));
   exactTopic = keccak256(new TextEncoder().encode("PaymentExact(bytes32,bytes32,bytes32,bytes32,uint128)"));
 }

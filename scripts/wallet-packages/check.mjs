@@ -172,7 +172,7 @@ export async function checkSources(directory, { reactAdapter } = {}) {
       report(node, `forbidden import: ${specifier}`);
     }
     if (reactAdapter && /(?:^|\/)react(?:\.[cm]?[jt]sx?)?$/.test(name) &&
-      (name.startsWith('.') || name === '@paxeer/wallet/react')) {
+      (name.startsWith('.') || name === '@sidioralabs/paxeer-wallet/react')) {
       report(node, 'the React adapter must remain an opt-in entry point');
     }
   };
@@ -346,7 +346,7 @@ export async function checkSources(directory, { reactAdapter } = {}) {
 export async function checkPackage(directory) {
   const manifest = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'));
   await checkSources(path.join(directory, 'src'), {
-    reactAdapter: manifest.name === '@paxeer/wallet' ? path.join(directory, 'src/react.ts') : undefined,
+    reactAdapter: manifest.name === '@sidioralabs/paxeer-wallet' ? path.join(directory, 'src/react.ts') : undefined,
   });
   run('pnpm', ['--ignore-workspace', 'run', 'build'], directory);
   await checkExports(directory);
@@ -371,7 +371,7 @@ export async function checkExports(directory, { distribution = false } = {}) {
 
 export async function main(args = process.argv.slice(2)) {
   if (args.length > 1) throw new Error('Usage: node scripts/wallet-packages/check.mjs [package]');
-  const selected = args.length ? args[0].replace(/^@paxeer\//, '').replace(/^sdk\//, '') : null;
+  const selected = args.length ? args[0].replace(/^@sidioralabs\/paxeer-/, '').replace(/^sdk\//, '') : null;
   if (selected && !packageNames.includes(selected)) throw new Error(`Unknown wallet package: ${args[0]}`);
   for (const name of selected ? [selected] : packageNames) {
     await checkPackage(path.join(repositoryRoot, 'sdk', name));

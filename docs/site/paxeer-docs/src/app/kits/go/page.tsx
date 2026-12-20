@@ -12,8 +12,9 @@ export default function Page() {
         <p className="page-description">Validate an idempotency key before sending a payment request.</p>
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
-      <h2>Release status</h2>
-      <p>Go 0.1.0 is on hold because its module path points to a repository that does not contain the client.</p>
+      <h2>Install</h2>
+      <p>From a Go module, run</p>
+      <pre><code>{"go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go@v0.1.0"}</code></pre>
       <h2>Main calls</h2>
       <p>Use <code>NewHumanHTTPTransport</code> with an authorization callback and <code>NewClient</code> to create a client. Reuse the same key on retries.</p>
       <h2>Source and changes</h2>

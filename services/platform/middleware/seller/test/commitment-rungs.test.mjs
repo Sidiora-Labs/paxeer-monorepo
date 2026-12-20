@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { ed25519 } from "@noble/curves/ed25519.js";
 const { committedPaymentFixture, nodeEvidence, refusesUnboundCommitments } = await import("./committed-payment-fixture.mjs");
-const { PlatformSdkError, verifyCometCommit, verifySequencerReceipt } = await import("@sidiora/layerx-sdk");
+const { PlatformSdkError, verifyCometCommit, verifySequencerReceipt } = await import("@sidioralabs/layerx-sdk");
 const { verifyPaymentCommitment, verifyPaymentCommitmentEvidence } = await import("../dist/commitment.js");
 
 const vectors = JSON.parse(readFileSync(new URL(

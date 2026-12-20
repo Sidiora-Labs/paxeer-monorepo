@@ -11,11 +11,11 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 const { verifyCalledReceipt } = await import("../agent-program-call/verify-receipt.mjs");
 const { submissionResult } = await import("../agent-program-call/submission.mjs");
-const { keccak256 } = await import("@sidiora/layerx-sdk");
+const { keccak256 } = await import("@sidioralabs/layerx-sdk");
 const {
   ReceiptPayloadAuthority, SellerMiddleware, decodePaymentRequiredHeader, decodeSettlementHeader,
   encodePaymentPayloadHeader, importPortableNodeReceipt, verifyPaymentReceipt, verifyRpcPayment,
-} = await import("@sidiora/layerx-seller-middleware");
+} = await import("@sidioralabs/layerx-seller-middleware");
 const { SequencerReceiptClient } = await import("../support/runtime.mjs");
 const { FileFulfillments } = await import("../support/merchant-app.mjs");
 import { bytes, hex, nodeReceipt, portableReceipt, recordedNode } from "./support/node-receipts.mjs";

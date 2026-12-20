@@ -7,7 +7,7 @@ import {
   type CometProof,
   cometValidatorSetHash,
   type SequencerReceiptVerification,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 
 export type PaymentCommitment = "receipted" | "committed";
 

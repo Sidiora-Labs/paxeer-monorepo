@@ -12,8 +12,11 @@ export default function Page() {
         <p className="page-description">Access market, explorer and price feed services from Go.</p>
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Chainflow data gateway</p>
-      <h2>Local install</h2>
-      <p>Version 0.1.0 has no fetchable module path. In a checkout, use the local replacement and run the public health check.</p>
+      <h2>Install</h2>
+      <p>From a Go module, run</p>
+      <pre><code>{"go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go@v0.1.0"}</code></pre>
+      <h2>Quickstart</h2>
+      <p>Run the health check from the repository root.</p>
       <pre><code>{"cd sdk/chainflow/go\ngo run ./examples/quickstart"}</code></pre>
     </DocsLayout>
   )

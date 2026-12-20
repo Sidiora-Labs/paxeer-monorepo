@@ -10,7 +10,7 @@ these payment-write routes. For native node transactions, follow the
 [reference applications](../guide/reference-applications.md).
 
 ```sh
-npm install @sidiora/layerx-sdk @sidiora/layerx-buyer-middleware
+npm install @sidioralabs/layerx-sdk @sidioralabs/layerx-buyer-middleware
 ```
 
 Set two values in your environment. Both are given to you; neither is signing material.
@@ -23,8 +23,8 @@ Set two values in your environment. Both are given to you; neither is signing ma
 ## The integration
 
 ```js sample=first-payment-typescript
-import { LayerXPaymentHttpTransport } from "@sidiora/layerx-buyer-middleware";
-import { ProductionClient, SecretBytes, idempotencyKey } from "@sidiora/layerx-sdk";
+import { LayerXPaymentHttpTransport } from "@sidioralabs/layerx-buyer-middleware";
+import { ProductionClient, SecretBytes, idempotencyKey } from "@sidioralabs/layerx-sdk";
 export const openLayerX = (apiUrl, apiToken) => new ProductionClient(
   new LayerXPaymentHttpTransport({ baseUrl: apiUrl, bearerToken: new SecretBytes(new TextEncoder().encode(apiToken)) }));
 export const pay = async (layerx, source, destination, money, paymentKey) => {

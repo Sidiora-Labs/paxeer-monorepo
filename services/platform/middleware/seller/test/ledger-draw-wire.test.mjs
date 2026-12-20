@@ -12,7 +12,7 @@ import {
   keccak256,
   recoverEip1559Sender,
   validateGrantDraw,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 import {
   encodeLedgerDraw,
   LAYERX_LEDGER_ADDRESS,

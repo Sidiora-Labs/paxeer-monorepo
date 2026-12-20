@@ -6,7 +6,7 @@ from `services/wallet`.
 ## Setup
 
 - Node 22.22.0 (`.nvmrc`) and pnpm 10.34.9 (`package.json`).
-- The app links the wallet SDK from `../../sdk/wallet` (`"@paxeer/wallet": "link:../../sdk/wallet"`); build it first from `services/wallet` with `pnpm install --frozen-lockfile --filter ../../sdk/wallet...` and `pnpm --filter ../../sdk/wallet... run build`.
+- The app links the wallet SDK from `../../sdk/wallet` (`"@sidioralabs/paxeer-wallet": "link:../../sdk/wallet"`); build it first from `services/wallet` with `pnpm install --frozen-lockfile --filter ../../sdk/wallet...` and `pnpm --filter ../../sdk/wallet... run build`.
 
 ```sh
 pnpm install --frozen-lockfile

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
-import { AgentEnvelopeTransport, AgentSessionCredential, LayerXKeyCredential, SecretBytes, ProductionClient, JsonRpcClient, PreparedGrantDraws, decodeRawEip1559, eip1559SigningHash, keccak256, verifySequencerReceipt, PlatformSdkError } from "@sidiora/layerx-sdk";
-import { decodePaymentDrawnLog, encodeLedgerDraw, LAYERX_LEDGER_ADDRESS, ReceiptPayloadAuthority } from "@sidiora/layerx-seller-middleware";
+import { AgentEnvelopeTransport, AgentSessionCredential, LayerXKeyCredential, SecretBytes, ProductionClient, JsonRpcClient, PreparedGrantDraws, decodeRawEip1559, eip1559SigningHash, keccak256, verifySequencerReceipt, PlatformSdkError } from "@sidioralabs/layerx-sdk";
+import { decodePaymentDrawnLog, encodeLedgerDraw, LAYERX_LEDGER_ADDRESS, ReceiptPayloadAuthority } from "@sidioralabs/layerx-seller-middleware";
 import { AgentGrantMiddleware, AgentMiddleware, AgentMiddlewareError, decodeDaemonSubmission, decodeDaemonSubmitResult, resolveDaemonReceipt, verifyAgentPayment } from "../dist/index.js";
 
 import { once } from "node:events";

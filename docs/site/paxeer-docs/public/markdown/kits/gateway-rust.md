@@ -8,12 +8,10 @@ Configure an asynchronous gateway client and retry policy.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 cargo new demo
 cd demo
-cargo add chainflow-data-gateway@=0.1.0
+cargo add sidioralabs-chainflow-data-gateway@=0.1.0
 cargo add tokio --features macros,rt-multi-thread
 ```
 

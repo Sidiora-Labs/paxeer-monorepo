@@ -16,7 +16,7 @@ import {
   decodePaymentRequiredHeader,
   decodeSettlementHeader,
   encodePaymentPayloadHeader,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import { GET } from "../app/paid/route.js";
 import { FileFulfillmentRepository } from "../lib/fulfillment.mjs";
 import { layerx } from "../lib/layerx.js";

@@ -2,7 +2,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, test } from 'vitest';
-import type { AssetPage, Balances } from '@paxeer/wallet';
+import type { AssetPage, Balances } from '@sidioralabs/paxeer-wallet';
 import { AccountProvider } from './AccountProvider';
 import { AssetList } from './AssetList';
 import { OWNER, startAccountEndpoint, type AccountEndpoint, type Scenario } from './test/endpoint';

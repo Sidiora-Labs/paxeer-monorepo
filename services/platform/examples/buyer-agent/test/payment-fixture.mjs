@@ -10,8 +10,8 @@ import {
   PAYMENT_SIGNATURE_HEADER,
   ReceiptPayloadAuthority,
   SellerMiddleware,
-} from "@sidiora/layerx-seller-middleware";
-import { keccak256, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-seller-middleware";
+import { keccak256, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import { createPaidApiServer, FileFulfillmentRepository } from "../../paid-api/index.mjs";
 import { SequencerReceiptClient } from "../../support/runtime.mjs";
 

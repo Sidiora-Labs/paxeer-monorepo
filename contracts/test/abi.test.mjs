@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { chainId, precompiles } from 'pax-chain';
+import { chainId, precompiles } from '@sidioralabs/pax-chain';
 
 test('chain 125 maps unique addresses to ABI arrays', () => {
   assert.equal(chainId, 125);

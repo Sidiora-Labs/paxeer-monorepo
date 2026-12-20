@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { Encoder } = require("@pax-js/cosmos/encoding");
+const { Encoder } = require("@sidioralabs/pax-cosmos/encoding");
 const types = require("../dist/cjs/encoding/tendermint/types/types.js");
 const version = require("../dist/cjs/encoding/tendermint/version/types.js");
 const Proposal = Encoder.tendermint.types.Proposal;

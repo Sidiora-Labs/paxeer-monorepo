@@ -1,5 +1,5 @@
 {
-  "name": "@sidiora/layerx-program-sdk",
+  "name": "@sidioralabs/layerx-program-sdk",
   "version": "0.1.0",
   "description": "Deterministic AssemblyScript guest bindings for the LayerX version-one programs ABI",
   "type": "module",

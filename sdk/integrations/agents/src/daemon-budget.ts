@@ -5,9 +5,9 @@ import { createHash } from "node:crypto";
 import {
   decodeDaemonPrepared, decodeDaemonSubmission, signedActivityId, verifyAgentPayment,
   type AgentPreparationBudget, type AgentSpendRequest, type OwnerBudgetSpendResult, type PreparedActivity,
-} from "@sidiora/layerx-agent-middleware";
+} from "@sidioralabs/layerx-agent-middleware";
 import { AgentEnvelopeTransport, PlatformSdkError, idempotencyKey, encodeNativePrepareRequest, encodeUnsignedEip1559,
-  type NativePrepareRequestV1 } from "@sidiora/layerx-sdk";
+  type NativePrepareRequestV1 } from "@sidioralabs/layerx-sdk";
 import { DaemonReceiptResolver, type DaemonReceiptPrincipal } from "./daemon-providers.js";
 
 type Services = Parameters<AgentPreparationBudget["spendPrepared"]>[2];

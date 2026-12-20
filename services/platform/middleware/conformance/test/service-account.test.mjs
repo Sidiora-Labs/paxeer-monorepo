@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ProductionClient, SecretBytes } from "@sidiora/layerx-sdk";
-import { MiddlewareError, encodePaymentRequiredHeader } from "@sidiora/layerx-seller-middleware";
-import { BuyerMiddleware, LayerXPaymentHttpTransport, accountIdentifiers } from "@sidiora/layerx-buyer-middleware";
+import { ProductionClient, SecretBytes } from "@sidioralabs/layerx-sdk";
+import { MiddlewareError, encodePaymentRequiredHeader } from "@sidioralabs/layerx-seller-middleware";
+import { BuyerMiddleware, LayerXPaymentHttpTransport, accountIdentifiers } from "@sidioralabs/layerx-buyer-middleware";
 import { ConformanceSequencer } from "../dist/receipts.js";
 import { FixedReceiptKeys } from "../dist/support.js";
 import {

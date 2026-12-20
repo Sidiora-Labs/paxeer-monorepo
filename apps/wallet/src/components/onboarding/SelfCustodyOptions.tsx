@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { KeyRound, Plus, RotateCcw } from 'lucide-react';
 import { Notice } from '@/components/ui/feedback';
 import { ListGroup, ListRow } from '@/components/ui/rows';
-import type { Eip6963ProviderDetail } from '@paxeer/wallet';
+import type { Eip6963ProviderDetail } from '@sidioralabs/paxeer-wallet';
 import type { SetupFlow } from '@/widgets/walletSetup';
 import { FRAME_BODY, FRAME_TITLE, OnboardingFrame } from './OnboardingFrame';
 import { useOnboardingCopy } from './onboarding-copy';

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { encodeFunctionData, type Address, type Hex } from 'viem';
-import { erc20Abi } from 'sidiora-launchpad-v3';
+import { erc20Abi } from '@sidioralabs/incipio';
 import { CORE_DEPLOYMENT } from '@/core/network/deployment';
 import type { Bounty } from './bounties-contract';
 import {

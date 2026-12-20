@@ -7,7 +7,7 @@ Use this ESM client to read incipio pools, spot prices, trades and candles on Pa
 Use Node.js 22 or later.
 
 ```sh
-npm install sidiora-launchpad-v3
+npm install @sidioralabs/incipio
 ```
 
 ## Quickstart
@@ -15,7 +15,7 @@ npm install sidiora-launchpad-v3
 Save as `quickstart.mjs` and run `node quickstart.mjs`. The same file ships in `examples/`.
 
 ```js
-import { connectIncipio } from 'sidiora-launchpad-v3';
+import { connectIncipio } from '@sidioralabs/incipio';
 
 const api = await connectIncipio();
 const { items } = await api.coins(1);
@@ -54,7 +54,7 @@ Lists resolve to `{ items, quality }` for the first page. Empty arrays are valid
 Verify the wallet network and router against a trusted deployment such as the repository's `sdk/launchpad/shared/config/deployment/current.json`. Address validation alone cannot establish contract identity. Use a fresh `quoter.read.quoteExactInput([pool, amountIn, side === 'buy'])` and set a positive minimum output based on the quoted amount and your slippage limit. Check allowance and simulate before asking a wallet to sign.
 
 ```js
-import { buildTrade } from 'sidiora-launchpad-v3';
+import { buildTrade } from '@sidioralabs/incipio';
 
 function prepare(deployment, pool, side, amountIn, minOut) {
   return buildTrade({
@@ -64,7 +64,7 @@ function prepare(deployment, pool, side, amountIn, minOut) {
 }
 ```
 
-For `buy`, input is USDL and output is the token. For `sell`, reverse those units. Amounts are positive raw bigint values and the deadline is Unix seconds. Preparation performs no signing, approval or submission. For direct encoding, `sidiora-launchpad-v3/abis` exports `factoryAbi`, `routerAbi`, `quoterAbi`, `protocolConfigAbi` and `erc20Abi`.
+For `buy`, input is USDL and output is the token. For `sell`, reverse those units. Amounts are positive raw bigint values and the deadline is Unix seconds. Preparation performs no signing, approval or submission. For direct encoding, `@sidioralabs/incipio/abis` exports `factoryAbi`, `routerAbi`, `quoterAbi`, `protocolConfigAbi` and `erc20Abi`.
 
 ## Errors and licence
 

@@ -16,7 +16,7 @@ function encoding_types_accesscontrol_crisis_mint_part_a_modules_are_gone() {
 		);
 	}
 
-	const { Encoder } = require("@pax-js/cosmos/encoding");
+	const { Encoder } = require("@sidioralabs/pax-cosmos/encoding");
 	assert.ok(Encoder.cosmos.bank.v1beta1.MsgSend);
 }
 

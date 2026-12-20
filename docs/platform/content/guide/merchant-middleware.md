@@ -1,6 +1,10 @@
 # Merchant middleware
 
-`@sidiora/layerx-merchant-middleware` is a checkout built on top of the seller middleware. It prices a cart, opens an order, gates the resource on payment, and reconciles late settlement webhooks against the order it already has.
+```sh
+npm install @sidioralabs/layerx-merchant-middleware @sidioralabs/layerx-sdk
+```
+
+`@sidioralabs/layerx-merchant-middleware` is a checkout built on top of the seller middleware. It prices a cart, opens an order, gates the resource on payment, and reconciles late settlement webhooks against the order it already has.
 
 ## Pricing
 

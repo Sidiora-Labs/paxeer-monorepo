@@ -8,11 +8,9 @@ Review EVM requests and access a signed-in wallet through Paxport.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @paxeer/wallet@0.2.0
+npm install @sidioralabs/paxeer-wallet@0.2.0
 ```
 
 ## Quickstart
@@ -20,7 +18,7 @@ npm install @paxeer/wallet@0.2.0
 Save as check.mjs and run node check.mjs with Node.js 24 or later.
 
 ```
-import { JsonRpcClient } from '@paxeer/wallet';
+import { JsonRpcClient } from '@sidioralabs/paxeer-wallet';
 
 const rpc = new JsonRpcClient({
   url: 'https://api1.mainnet-beta.paxeer.network', timeoutMs: 10000,

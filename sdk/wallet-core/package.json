@@ -1,5 +1,5 @@
 {
-  "name": "@paxeer/wallet-core",
+  "name": "@sidioralabs/paxeer-wallet-core",
   "version": "0.1.0",
   "description": "Framework-independent payment, approval, swap and connection APIs for Paxeer wallets.",
   "license": "Apache-2.0",

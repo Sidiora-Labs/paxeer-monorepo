@@ -11,7 +11,7 @@ import ts from "typescript";
 import { BANNED_VOCABULARY, copyEntries } from "../copy/catalog.ts";
 import { copyEntry } from "../copy/runtime.ts";
 import type { SidioraGasQuote } from "../src/api/gas-station.ts";
-import type { SponsoredAdapterRequest } from "@paxeer/wallet";
+import type { SponsoredAdapterRequest } from "@sidioralabs/paxeer-wallet";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {

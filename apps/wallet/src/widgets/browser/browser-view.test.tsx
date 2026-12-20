@@ -2,7 +2,7 @@
 import { act, useContext, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { type BrowserSocket, type BrowserState } from '@paxeer/wallet-core/browser';
+import { type BrowserSocket, type BrowserState } from '@sidioralabs/paxeer-wallet-core/browser';
 import { LocaleProvider } from '@/providers/LocaleProvider';
 import { SUPPORTED_LOCALES } from '@/lib/locale';
 import { BROWSER_MESSAGES } from '@/lib/locale/browser-messages';

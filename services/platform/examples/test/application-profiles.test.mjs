@@ -8,7 +8,7 @@ import test from "node:test";
 const sdk = new URL("../../../agent/sdk/typescript/src/", import.meta.url);
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "@sidiora/layerx-sdk") {
+    if (specifier === "@sidioralabs/layerx-sdk") {
       return { url: new URL("index.ts", sdk).href, shortCircuit: true };
     }
     if (context.parentURL?.startsWith(sdk.href) && specifier.startsWith(".") && specifier.endsWith(".js")) {
@@ -26,7 +26,7 @@ registerHooks({
 });
 
 const { LayerXApplicationStateError, SequencerReceiptClient } = await import("../support/runtime.mjs");
-const { verifySequencerReceipt } = await import("@sidiora/layerx-sdk");
+const { verifySequencerReceipt } = await import("@sidioralabs/layerx-sdk");
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const bytes = (hex) => Uint8Array.from(Buffer.from(hex.slice(2), "hex"));
 

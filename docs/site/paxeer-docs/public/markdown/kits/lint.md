@@ -8,7 +8,7 @@ Check a guest project and its compiled artifact against the program ABI.
 
 ## Source build
 
-Publication of `layerx-program-lint 0.1.0` is on hold until the programs runtime and registry dependencies are published. From the repository root, check the local package with
+Build `sidioralabs-layerx-program-lint` from source, in the monorepo at `programs/sdk/rust/lint`. Publication depends on the programs runtime and registry.
 
 ```
 cargo test --manifest-path programs/sdk/rust/lint/Cargo.toml

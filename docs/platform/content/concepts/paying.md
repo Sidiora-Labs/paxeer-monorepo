@@ -1,5 +1,9 @@
 # Paying for things
 
+```sh
+npm install @sidioralabs/layerx-sdk @sidioralabs/layerx-buyer-middleware
+```
+
 The human payment service uses a quote, commit and journey flow. Direct EVM and agent submissions use their respective transaction APIs.
 
 1. **Quote.** You say who is paying, who is being paid and how much. You get back what will actually happen: the mechanism, the fee estimate with its ceiling, when the money is expected to arrive, and whether any part of it is irreversible.
@@ -9,8 +13,8 @@ The human payment service uses a quote, commit and journey flow. Direct EVM and 
 The TypeScript sample opens a client and commits a payment quote:
 
 ```js sample=first-payment-typescript
-import { LayerXPaymentHttpTransport } from "@sidiora/layerx-buyer-middleware";
-import { ProductionClient, SecretBytes, idempotencyKey } from "@sidiora/layerx-sdk";
+import { LayerXPaymentHttpTransport } from "@sidioralabs/layerx-buyer-middleware";
+import { ProductionClient, SecretBytes, idempotencyKey } from "@sidioralabs/layerx-sdk";
 export const openLayerX = (apiUrl, apiToken) => new ProductionClient(
   new LayerXPaymentHttpTransport({ baseUrl: apiUrl, bearerToken: new SecretBytes(new TextEncoder().encode(apiToken)) }));
 export const pay = async (layerx, source, destination, money, paymentKey) => {

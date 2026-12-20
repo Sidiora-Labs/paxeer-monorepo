@@ -1,5 +1,5 @@
-import { LAYERX_TOOLS } from "@sidiora/layerx-agent-integrations";
-import { LayerXMcpServer, VerifiedEventQueue } from "@sidiora/layerx-agent-integrations/mcp";
+import { LAYERX_TOOLS } from "@sidioralabs/layerx-agent-integrations";
+import { LayerXMcpServer, VerifiedEventQueue } from "@sidioralabs/layerx-agent-integrations/mcp";
 
 const rpc = "https://api-mainnet-beta.paxeer.network";
 const response = await fetch(rpc, {

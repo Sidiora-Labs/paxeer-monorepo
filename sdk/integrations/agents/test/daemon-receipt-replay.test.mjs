@@ -9,7 +9,7 @@ import test from "node:test";
 import { z } from "zod";
 import {
   AgentEnvelopeTransport, AgentSessionCredential, LayerXKeyCredential, PlatformSdkError, SecretBytes,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 import { DaemonReceiptResolver } from "../dist/daemon-providers.js";
 
 // Task 22.31.420, finding 038: daemonReceiptRoundTripAndReopen proves

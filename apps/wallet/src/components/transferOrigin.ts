@@ -1,4 +1,4 @@
-import type { TransferIdentity, TransferObservation } from '@paxeer/wallet';
+import type { TransferIdentity, TransferObservation } from '@sidioralabs/paxeer-wallet';
 import { PAXEER_CONFIG } from '@/lib/constants';
 import {
   preferencesRepository,

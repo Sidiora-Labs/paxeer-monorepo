@@ -1,6 +1,10 @@
 # Python SDK quickstart
 
-Package: `layerx-sdk` at `services/agent/sdk/python`. `PaymentRpc` in
+```sh
+pip install sidioralabs-layerx-sdk
+```
+
+Package: `sidioralabs-layerx-sdk` at `services/agent/sdk/python`. `PaymentRpc` in
 `layerx_sdk.x402_rpc` submits native signed transactions and reads their
 sequencer and committed receipts. Its public `call` accepts `eth_` and `pax_`
 JSON-RPC methods. `PxClient` in `layerx_sdk.px` provides typed `px_` read helpers.

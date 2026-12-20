@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { PlatformSdkError } from "@sidiora/layerx-sdk";
+import { PlatformSdkError } from "@sidioralabs/layerx-sdk";
 import {
   LayerXApplicationStateError,
   SequencerReceiptClient,

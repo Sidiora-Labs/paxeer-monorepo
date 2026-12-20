@@ -325,7 +325,7 @@ def build(directory):
                     "--manifest-path",
                     "services/" + workspace + "/Cargo.toml",
                     "-p",
-                    package,
+                    "sidioralabs-layerx-crypto" if package == "layerx-crypto" else package,
                     *options,
                     "--no-run",
                     "--message-format=json",

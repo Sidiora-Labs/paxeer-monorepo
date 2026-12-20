@@ -311,7 +311,7 @@ test('all C6 entry points have dedicated source modules and dist exports', async
   ]) {
     const root = path.join(repositoryRoot, 'sdk', name);
     const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
-    assert.equal(manifest.name, `@paxeer/${name}`);
+    assert.equal(manifest.name, `@sidioralabs/paxeer-${name}`);
     assert.equal(manifest.version, version);
     assert.deepEqual(Object.keys(manifest.exports), entries);
     for (const conditions of Object.values(manifest.exports)) {
@@ -353,7 +353,7 @@ test('packing is reproducible and rejects a changed release or damaged archive',
 test('source package checks build the SDK while packing requires dist exports', async (t) => {
   const { packageManager } = JSON.parse(await readFile(path.join(repositoryRoot, 'sdk/wallet-core/package.json'), 'utf8'));
   const manifest = {
-    name: '@paxeer/wallet', version: '0.1.0', type: 'module', packageManager, files: ['dist'],
+    name: '@sidioralabs/paxeer-wallet', version: '0.1.0', type: 'module', packageManager, files: ['dist'],
     exports: { './provider': { types: './src/provider.ts', default: './src/provider.ts' } },
     scripts: { build: 'node build.mjs' },
   };
@@ -375,7 +375,7 @@ test('source package checks build the SDK while packing requires dist exports', 
   manifest.exports['./provider'] = { types: './dist/provider.d.ts', default: './dist/provider.js' };
   await writeFile(path.join(directory, 'package.json'), JSON.stringify(manifest));
   const packed = await packPackage(directory, archives);
-  assert.equal(packed.name, '@paxeer/wallet');
+  assert.equal(packed.name, '@sidioralabs/paxeer-wallet');
   await rm(path.join(directory, 'dist/provider.js'));
   await assert.rejects(checkExports(directory), { code: 'ENOENT' });
   await assert.rejects(packPackage(directory, archives), { code: 'ENOENT' });
@@ -422,7 +422,7 @@ test('release packing without Git metadata rebuilds all packages and --check pre
   const files = {};
   for (const [directory, name, version] of [
     ['services/agent/sdk/typescript', '@paxeer/release-dependency', '0.1.0'],
-    ...packageNames.map((name) => [`sdk/${name}`, `@paxeer/${name}`, name === 'wallet' ? '0.2.0' : '0.1.0']),
+    ...packageNames.map((name) => [`sdk/${name}`, `@sidioralabs/paxeer-${name}`, name === 'wallet' ? '0.2.0' : '0.1.0']),
   ]) {
     const manifest = {
       name, version, type: 'module', packageManager, files: ['dist'],
@@ -449,7 +449,7 @@ test('release packing without Git metadata rebuilds all packages and --check pre
   const releaseFile = path.join(root, 'sdk/wallet-packages.release.json');
   const original = await readFile(releaseFile, 'utf8');
   const release = JSON.parse(original);
-  assert.deepEqual(release.packages.map(({ name }) => name), packageNames.map((name) => `@paxeer/${name}`));
+  assert.deepEqual(release.packages.map(({ name }) => name), packageNames.map((name) => `@sidioralabs/paxeer-${name}`));
   assert.equal(release.source_revision, revision);
   assert.match(release.source_revision, /^sha256:[a-f0-9]{64}$/);
   for (const entry of release.packages) {

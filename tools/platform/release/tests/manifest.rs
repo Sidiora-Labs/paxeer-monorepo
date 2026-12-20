@@ -236,13 +236,13 @@ fn tampered_retained_artifact_is_refused_at_emission() {
         &fixture
             .release_dir
             .join("release-npm")
-            .join(format!("sidiora-layerx-sdk-{VERSION}.tgz")),
+            .join(format!("sidioralabs-layerx-sdk-{VERSION}.tgz")),
         b"bytes that were not recorded\n",
     );
     let error = artifact_manifest(&pipeline, &fixture.release_dir, Some(ROLLBACK))
         .err()
         .unwrap_or_else(|| panic!("tampered retained tarball produced a manifest"));
-    assert!(error.starts_with(&format!("retained artifact @sidiora/layerx-sdk@{VERSION} from npm (sidiora-layerx-sdk-{VERSION}.tgz) hashes to sha256:")), "{error}");
+    assert!(error.starts_with(&format!("retained artifact @sidioralabs/layerx-sdk@{VERSION} from npm (sidioralabs-layerx-sdk-{VERSION}.tgz) hashes to sha256:")), "{error}");
 }
 
 #[test]

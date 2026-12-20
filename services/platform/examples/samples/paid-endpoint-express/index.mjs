@@ -8,7 +8,7 @@ const fulfillmentDirectory = process.env.LAYERX_FULFILLMENT_DIR ?? "./fulfillmen
 const settlements = [];
 
 // layerx:begin integration
-import { SingleProcessWebhookDeliveryStore, mountLayerX } from "@sidiora/layerx-express";
+import { SingleProcessWebhookDeliveryStore, mountLayerX } from "@sidioralabs/layerx-express";
 const layerx = mountLayerX(app, {
   environment: process.env,
   resources: { release: async () => ({ contentType: "application/json", body: reportBody }) },

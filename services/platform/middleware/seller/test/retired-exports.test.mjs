@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as seller from "@sidiora/layerx-seller-middleware";
+import * as seller from "@sidioralabs/layerx-seller-middleware";
 
 function packageEntryHasNoKernelBatchEvidenceExports() {
   for (const name of ["rpcBatchEvidence", "rpcCheckpointEvidence", "RpcCheckpointAuthority", "MERKLE_LEAF_DOMAIN"]) {

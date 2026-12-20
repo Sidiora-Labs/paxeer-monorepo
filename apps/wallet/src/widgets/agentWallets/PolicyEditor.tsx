@@ -1,8 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import type { OwnedAgent, AgentMode, AgentRuleInput } from '@paxeer/wallet';
-import { agentPlans, type AgentPolicyEdit } from '@paxeer/wallet-core/agents';
+import type { OwnedAgent, AgentMode, AgentRuleInput } from '@sidioralabs/paxeer-wallet';
+import { agentPlans, type AgentPolicyEdit } from '@sidioralabs/paxeer-wallet-core/agents';
 import { Button, SelectField, TextField } from '@/components/ui';
 import { useLocale } from '@/providers/LocaleProvider';
 import { getAgentWalletsMessages } from '@/lib/locale/agent-wallets-messages';

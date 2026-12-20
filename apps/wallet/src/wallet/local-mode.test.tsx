@@ -4,7 +4,7 @@ import { act, StrictMode, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
-import type { ConfirmRequest, RequestArguments, TypedDataPayload } from '@paxeer/wallet';
+import type { ConfirmRequest, RequestArguments, TypedDataPayload } from '@sidioralabs/paxeer-wallet';
 import { isActionableCustody } from '@/domains/custody';
 import { ROUTE_POLICIES, type CustodyMode } from '@/domains/shell';
 import type { WalletKind } from '@/lib/wallet/ports/IWallet';

@@ -11,7 +11,7 @@ function types_esm_accesscontrol_x_modules_are_gone() {
 		);
 	}
 
-	const { Encoder } = require("@pax-js/cosmos/encoding");
+	const { Encoder } = require("@sidioralabs/pax-cosmos/encoding");
 	assert.equal(typeof Encoder, "object");
 	assert.notEqual(Encoder, null);
 	assert.equal("accesscontrol_x" in Encoder.cosmos, false);

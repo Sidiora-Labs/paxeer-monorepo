@@ -79,14 +79,14 @@ fn crate_record(package: &str) -> Record {
 }
 
 fn npm_record(package: &str) -> Record {
-    let bare = package.trim_start_matches("@sidiora/");
-    let file = format!("sidiora-{bare}-{VERSION}.tgz");
+    let bare = package.trim_start_matches("@sidioralabs/");
+    let file = format!("sidioralabs-{bare}-{VERSION}.tgz");
     Record {
         name: package.to_owned(),
         signature: format!("{file}.sigstore.json"),
-        sbom: format!("_sidiora-{bare}.sbom.spdx.json"),
+        sbom: format!("_sidioralabs-{bare}.sbom.spdx.json"),
         attestation: format!(
-            "npm-provenance:https://registry.npmjs.org/-/npm/v1/attestations/%40sidiora%2F{bare}@{VERSION}"
+            "npm-provenance:https://registry.npmjs.org/-/npm/v1/attestations/%40sidioralabs%2F{bare}@{VERSION}"
         ),
         location: format!("https://registry.npmjs.org/{package}/-/{bare}-{VERSION}.tgz"),
         file,

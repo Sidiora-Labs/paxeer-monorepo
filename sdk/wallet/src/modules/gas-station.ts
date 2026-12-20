@@ -17,7 +17,7 @@ import {
   type GasStationConfig,
   type SignedGasQuote,
   type SponsoredBatch,
-} from '@sidiora/layerx-sdk/browser';
+} from '@sidioralabs/layerx-sdk/browser';
 
 import { recoverAddress } from 'viem';
 import { constructionDigest, sponsoredBatchDigest, wireSponsoredBatch } from '../provider.js';
@@ -27,7 +27,7 @@ export type {
   SponsoredConsent,
   SignedGasQuote,
   GasQuoteRequest,
-} from '@sidiora/layerx-sdk/browser';
+} from '@sidioralabs/layerx-sdk/browser';
 import type {
   Hex,
   SequencerReceiptAnswer,

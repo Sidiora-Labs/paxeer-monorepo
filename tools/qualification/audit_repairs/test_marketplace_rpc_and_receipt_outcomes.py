@@ -73,7 +73,7 @@ def test_package_runs_receipt_regressions_after_existing_checks():
     ]
     for command in commands:
         assert (MARKETPLACE / command[-1]).is_file()
-    assert manifest["dependencies"] == {"@sidiora/layerx-sdk": "0.1.0"}
+    assert manifest["dependencies"] == {"@sidioralabs/layerx-sdk": "0.1.0"}
 
 
 def test_receipt_regressions_replay_producer_shape_over_root_transport():

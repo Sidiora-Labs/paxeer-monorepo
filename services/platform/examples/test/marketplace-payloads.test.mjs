@@ -4,7 +4,7 @@ import { registerHooks, stripTypeScriptTypes } from "node:module";
 const sdkRoot = new URL("../../../agent/sdk/typescript/src/", import.meta.url);
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "@sidiora/layerx-sdk") {
+    if (specifier === "@sidioralabs/layerx-sdk") {
       return { url: new URL("index.ts", sdkRoot).href, shortCircuit: true };
     }
     if (context.parentURL?.startsWith(sdkRoot.href)

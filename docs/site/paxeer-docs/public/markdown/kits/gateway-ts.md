@@ -8,8 +8,6 @@ Inspect gateway resources for market data and price feeds.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
 npm install @sidioralabs/chainflow-data-gateway@0.1.0

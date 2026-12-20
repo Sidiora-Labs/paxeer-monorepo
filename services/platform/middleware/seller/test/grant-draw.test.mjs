@@ -4,7 +4,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
-import { decodeRawEip1559, keccak256, recoverEip1559Sender, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { decodeRawEip1559, keccak256, recoverEip1559Sender, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import { MiddlewareError, ReceiptPayloadAuthority, encodeLedgerDraw, LAYERX_LEDGER_ADDRESS } from "../dist/index.js";
 import { GrantPaymentAuthority } from "../dist/grant.js";
 

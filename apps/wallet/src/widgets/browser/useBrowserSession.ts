@@ -12,7 +12,7 @@ import {
   type BrowserState,
   type BrowserStream,
   type BrowserViewport,
-} from '@paxeer/wallet-core/browser';
+} from '@sidioralabs/paxeer-wallet-core/browser';
 import { useApprovalOpen } from '@/wallet/approval/ApprovalHost';
 import { useConnect } from '@/wallet/connect/useConnect';
 import { useWallet } from '@/wallet/WalletProvider';

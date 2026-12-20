@@ -155,7 +155,12 @@ def test_agent_readme_topology_crates_and_root_rpc_match_current_inputs():
     assert table_names == [Path(member).name for member in members]
     for member in members:
         package = tomllib.loads((AGENT / member / "Cargo.toml").read_text())
-        assert package["package"]["name"] == Path(member).name
+        directory = Path(member).name
+        if directory in {"layerx-wire", "layerx-crypto"}:
+            assert package["package"]["name"] == f"sidioralabs-{directory}"
+            assert package["lib"]["name"] == directory.replace("-", "_")
+        else:
+            assert package["package"]["name"] == directory
     host = tomllib.loads(read("services/agent/crates/layerx-agentd-host/Cargo.toml"))
     binary = next(entry for entry in host["bin"] if entry["name"] == "layerx-agentd")
     assert binary["path"] == "../layerx-agentd/src/main.rs"

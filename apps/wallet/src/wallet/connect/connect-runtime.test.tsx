@@ -3,13 +3,13 @@ import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
-import type { Hex } from '@paxeer/wallet';
-import { createConnectClient } from '@paxeer/wallet-core/connect';
+import type { Hex } from '@sidioralabs/paxeer-wallet';
+import { createConnectClient } from '@sidioralabs/paxeer-wallet-core/connect';
 import type {
   ConnectProposal as DappProposal,
   ConnectResponse as ConnectAnswer,
   DappRequest,
-} from '@paxeer/wallet-core/connect';
+} from '@sidioralabs/paxeer-wallet-core/connect';
 import {
   CONNECT_METHODS,
   createConnectRuntime,

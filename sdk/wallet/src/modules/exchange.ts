@@ -10,7 +10,7 @@ import {
   perpsWithdrawCall,
   type PerpsOpenPosition,
   type PrecompileEventSpec,
-} from '@sidiora/layerx-sdk/browser';
+} from '@sidioralabs/layerx-sdk/browser';
 
 import {
   ModuleError,

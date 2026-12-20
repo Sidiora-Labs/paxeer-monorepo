@@ -12,11 +12,12 @@ export default function Page() {
         <p className="page-description">Read the chain registry with LayerXSDK 0.1.0 from source.</p>
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
-      <h2>Install</h2>
-      <p>Extract <code>LayerXSDK-0.1.0.tar.gz</code> beside your Swift 5.9 executable package. Add the first line to the package dependencies and the second to your executable target dependencies in <code>Package.swift</code>. Remote installation awaits a standalone package root or registry release.</p>
-      <pre><code>{".package(path: \"../LayerXSDK\")\n.product(name: \"LayerXSDK\", package: \"LayerXSDK\")"}</code></pre>
+      <h2>Source build</h2>
+      <p>Build <code>LayerXSDK</code> from source, in the monorepo at <code>sdk/platform/swift</code>. The library is not in a registry.</p>
       <h2>Quickstart</h2>
-      <p>Use <a href="https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/sdk/platform/swift/examples/quickstart/main.swift">main.swift</a> from the archive as your executable entry point. Run the package to print the registered chain count in hexadecimal without a wallet.</p>
+      <p>In a Swift executable package beside the checkout, add the local dependency and link the product to your target.</p>
+      <pre><code>{".package(path: \"../paxeer-monorepo/sdk/platform/swift\")\n.product(name: \"LayerXSDK\", package: \"swift\")"}</code></pre>
+      <p>Use <a href="https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/sdk/platform/swift/examples/quickstart/main.swift">main.swift</a> from the checkout as your executable entry point. Run the package to print the registered chain count in hexadecimal without a wallet.</p>
       <pre><code>{"swift run"}</code></pre>
       <h2>Main calls</h2>
       <p>Use <code>PlatformClient</code> with <code>HumanHTTPTransport</code>. Call <code>humanMoveQuote</code> before <code>humanMoveCommit</code>.</p>

@@ -29,10 +29,13 @@
       }
     ],
     "paths": {
-      "@paxeer/wallet": [
+      "@sidioralabs/layerx-sdk/browser": [
+        "../../services/agent/sdk/typescript/dist/src/browser"
+      ],
+      "@sidioralabs/paxeer-wallet": [
         "../../sdk/wallet/src/index.ts"
       ],
-      "@paxeer/wallet/provider": [
+      "@sidioralabs/paxeer-wallet/provider": [
         "../../sdk/wallet/src/provider.ts"
       ]
     }

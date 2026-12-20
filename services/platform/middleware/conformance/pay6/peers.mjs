@@ -7,9 +7,9 @@ import { join } from "node:path";
 import { DurableFulfillmentRepository, ReceiptPayloadAuthority, SellerMiddleware,
   decodePaymentExactLog, encodePaymentPayloadHeader } from "../../seller/dist/index.js";
 import { committedVector, recordedCommittedReceipt } from "../../seller/test/committed-fixture.mjs";
-import { AgentHttpTransport, ProductionClient } from "@sidiora/layerx-sdk";
-import { verifyAgentPayment } from "@sidiora/layerx-agent-middleware";
-import { BuyerMiddleware } from "@sidiora/layerx-buyer-middleware";
+import { AgentHttpTransport, ProductionClient } from "@sidioralabs/layerx-sdk";
+import { verifyAgentPayment } from "@sidioralabs/layerx-agent-middleware";
+import { BuyerMiddleware } from "@sidioralabs/layerx-buyer-middleware";
 import { agentSpend, bytes, exact, hex, keys, offer, payloadFor, pinsFor, proof, txHash } from "./node-fixtures.mjs";
 
 export async function loopback(context, handler) {

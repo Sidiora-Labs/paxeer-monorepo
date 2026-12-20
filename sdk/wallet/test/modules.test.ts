@@ -42,7 +42,7 @@ import {
   type PrecompileCall,
   type SponsoredBatch,
   type SponsoredConsent,
-} from '@sidiora/layerx-sdk';
+} from '@sidioralabs/layerx-sdk';
 import { afterAll, beforeAll, describe, expect, it, test } from 'vitest';
 
 import * as walletSdk from '../src/index.js';
@@ -991,7 +991,7 @@ describe('modules', () => {
     const imports = [...source.matchAll(/^import[\s\S]*?from\s+'([^']+)';$/gmu)].map(
       (match) => match[1]
     );
-    expect(imports).toEqual(['@sidiora/layerx-sdk/browser', './index.js']);
+    expect(imports).toEqual(['@sidioralabs/layerx-sdk/browser', './index.js']);
     expect(source).not.toMatch(/kernel\.js|readWalletCaps|WalletCapsSnapshot|lx_getWalletCaps/u);
   });
 

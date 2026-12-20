@@ -8,12 +8,10 @@ Prepare a synchronous or asynchronous market data client.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install chainflow-data-gateway==0.1.0
+python -m pip install sidioralabs-chainflow-data-gateway==0.1.0
 ```
 
 ## Quickstart

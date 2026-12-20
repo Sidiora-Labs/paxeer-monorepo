@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { bridge, type IntentLeg, type BridgeModule, type ModuleTransaction } from '@paxeer/wallet';
+import { bridge, type IntentLeg, type BridgeModule, type ModuleTransaction } from '@sidioralabs/paxeer-wallet';
 import { isAddress } from 'viem';
 import { TextField, TokenLogo } from '@/components/ui';
 import { SelectField } from '@/components/ui/controls';

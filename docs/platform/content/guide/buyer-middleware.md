@@ -1,6 +1,10 @@
 # Buyer middleware
 
-`@sidiora/layerx-buyer-middleware` reads a `402`, selects a supported payment offer, pays through the human API and retries the request with proof. Use `parseOffer` to inspect the amount and apply application price policy before calling `prepare`.
+```sh
+npm install @sidioralabs/layerx-buyer-middleware @sidioralabs/layerx-sdk
+```
+
+`@sidioralabs/layerx-buyer-middleware` reads a `402`, selects a supported payment offer, pays through the human API and retries the request with proof. Use `parseOffer` to inspect the amount and apply application price policy before calling `prepare`.
 
 ## One call
 

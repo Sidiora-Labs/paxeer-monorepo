@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { ProductionClient, SecretBytes, decodeRawEip1559, keccak256, recoverEip1559Sender } from "@sidiora/layerx-sdk";
+import { ProductionClient, SecretBytes, decodeRawEip1559, keccak256, recoverEip1559Sender } from "@sidioralabs/layerx-sdk";
 import {
   LAYERX_LEDGER_ADDRESS, MiddlewareError, PAYMENT_REQUIRED_HEADER, PAYMENT_RESPONSE_HEADER,
   PAYMENT_SIGNATURE_HEADER, PaymentRpc, decodePaymentPayloadHeader, decodeSettlementHeader,
   encodeLedgerDraw, encodePaymentRequiredHeader, encodeSettlementHeader, verifyPaymentReceipt,
-} from "@sidiora/layerx-seller-middleware";
-import * as buyer from "@sidiora/layerx-buyer-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
+import * as buyer from "@sidioralabs/layerx-buyer-middleware";
 
 const transcript = JSON.parse(readFileSync(new URL("./grant-draw-transcript.json", import.meta.url), "utf8"));
 const hex = (value) => `0x${Buffer.from(value).toString("hex")}`;
@@ -258,7 +258,7 @@ export async function buyerDrawFixture(t) {
 
 export async function buyerExportDrawFixture(t) {
   for (const name of ["express", "next"]) {
-    const api = await import(`@sidiora/layerx-${name}`);
+    const api = await import(`@sidioralabs/layerx-${name}`);
     assert.equal(api.BuyerMiddleware, buyer.BuyerMiddleware);
     assert.equal(api.grantPaymentHeader, buyer.grantPaymentHeader);
     for (const scheme of ["metered", "subscription"]) {

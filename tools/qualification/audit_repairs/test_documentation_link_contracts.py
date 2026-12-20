@@ -98,7 +98,7 @@ def test_package_metadata_names_the_owning_repository_and_existing_directory(
     package = json.loads(read(manifest))
     assert package["repository"] == {
         "type": "git",
-        "url": f"{REPOSITORY}.git",
+        "url": f"{REPOSITORY}.git" if manifest == TOOLKIT else f"git+{REPOSITORY}.git",
         "directory": directory,
     }
     homepage = urlsplit(package["homepage"])

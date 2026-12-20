@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import { programReceiptOutcome } from "../marketplace/receipt-outcome.mjs";
 import { qualifyReferenceAppOutcomes } from "../qualify-reference-apps.mjs";
 

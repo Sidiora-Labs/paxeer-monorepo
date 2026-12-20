@@ -4,7 +4,7 @@
 
 Choose a client for your language, connect a wallet, build a program or integrate incipio.
 
-Start with [Connect to the network](https://docs.paxeer.app/connect) to check chain ID 125. Use registry commands after the listed version ships. Check each page for source-only packages and release dependencies.
+Start with [Connect to the network](https://docs.paxeer.app/connect) to check chain ID 125. Each kit lists its registry command or the folder to build from source.
 
 ## Chain and contracts
 
@@ -70,13 +70,13 @@ Start with [Connect to the network](https://docs.paxeer.app/connect) to check ch
 
 - [Platform for Rust](https://docs.paxeer.app/kits/rust) — Select a registration tenant and prepare a node connection.
 
-- [Platform for Go](https://docs.paxeer.app/kits/go) — Go 0.1.0 is on hold because its module path points to a repository that does not contain the client.
+- [Platform for Go](https://docs.paxeer.app/kits/go) — Install the Go module at v0.1.0 and validate payment idempotency keys.
 
 - [Platform for Java and Kotlin](https://docs.paxeer.app/kits/jvm) — Read the chain registry with the Java and Kotlin SDK 0.1.0.
 
 - [Platform for Swift](https://docs.paxeer.app/kits/swift) — Read the chain registry with LayerXSDK 0.1.0 from source.
 
-- [Platform for .NET](https://docs.paxeer.app/kits/dotnet) — LayerX.Sdk 0.1.0 needs a build and test run with .NET 10 before publication.
+- [Platform for .NET](https://docs.paxeer.app/kits/dotnet) — Build LayerX.Sdk from source with .NET 10.
 
 - [Platform CLI](https://docs.paxeer.app/kits/cli) — The layerx-platform-cli 0.1.0 command depends on the emulator and unpublished Rust crates.
 

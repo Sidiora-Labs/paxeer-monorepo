@@ -1,6 +1,10 @@
 # TypeScript SDK quickstart
 
-Package: `@sidiora/layerx-sdk` at `services/agent/sdk/typescript`.
+```sh
+npm install @sidioralabs/layerx-sdk
+```
+
+Package: `@sidioralabs/layerx-sdk` at `services/agent/sdk/typescript`.
 The package requires Node.js 22 or later. Its public exports are in
 [`src/index.ts`](../../services/agent/sdk/typescript/src/index.ts).
 Offline receipt verification lives in `src/verifier.ts`; the hosted
@@ -113,7 +117,7 @@ Hosted human-plane send (quote then commit), as in
 `services/platform/examples/samples/first-payment-typescript`:
 
 ```ts
-import { ProductionClient, idempotencyKey } from "@sidiora/layerx-sdk";
+import { ProductionClient, idempotencyKey } from "@sidioralabs/layerx-sdk";
 
 type MoveQuote = { quote_id: string };
 
@@ -135,9 +139,9 @@ export async function pay(
 ```
 
 `ProductionClient` needs a `ProductionTransport`. The in-repo sample
-uses `@sidiora/layerx-buyer-middleware`'s
+uses `@sidioralabs/layerx-buyer-middleware`'s
 `LayerXPaymentHttpTransport`. That transport is not defined inside
-`@sidiora/layerx-sdk`. Configure it with the hosted API URL and Bearer token;
+`@sidioralabs/layerx-sdk`. Configure it with the hosted API URL and Bearer token;
 `move.commit` requires an idempotency key. The returned journey must be
 followed to its outcome, as the sample does with `journey.get`.
 
@@ -148,12 +152,12 @@ followed to its outcome, as the sample does with `journey.get`.
 Use the two current verification functions, in order:
 
 ```ts
-import { verifyCommittedReceipt, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { verifyCommittedReceipt, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import type {
   CommittedReceiptVerification,
   NodeCommittedReceiptEvidence,
   SequencerReceiptKey,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 
 export async function verify(
   canonicalReceipt: Uint8Array,

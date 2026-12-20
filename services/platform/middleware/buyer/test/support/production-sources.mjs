@@ -4,10 +4,10 @@ import { registerHooks, stripTypeScriptTypes } from "node:module";
 const root = new URL("../../../../../../", import.meta.url);
 const entries = new Map([
   ...["merchant", "agent"].map((name) => [
-    `@sidiora/layerx-${name}-middleware`, `services/platform/middleware/${name}/src/index.ts`,
+    `@sidioralabs/layerx-${name}-middleware`, `services/platform/middleware/${name}/src/index.ts`,
   ]),
   ...["express", "next", "agents"].map((name) => [
-    name === "agents" ? "@sidiora/layerx-agent-integrations" : `@sidiora/layerx-${name}`,
+    name === "agents" ? "@sidioralabs/layerx-agent-integrations" : `@sidioralabs/layerx-${name}`,
     `sdk/integrations/${name}/src/index.ts`,
   ]),
 ]);

@@ -5,7 +5,7 @@ Mount a payment gate and a verified webhook endpoint on a FastAPI application.
 ## Before you start
 
 ```sh
-python3 -m pip install layerx-fastapi uvicorn
+python3 -m pip install sidioralabs-layerx-fastapi uvicorn
 ```
 
 The integration reads twenty declared keys from the environment: `LAYERX_PRINCIPAL`, `LAYERX_PROTECTED_PATH`, the `LAYERX_RESOURCE_*` description fields, `LAYERX_X402_SCHEME`, `LAYERX_X402_NETWORK`, `LAYERX_PRICE`, `LAYERX_ASSET`, `LAYERX_PAY_TO`, `LAYERX_PAYMENT_TIMEOUT_SECONDS`, `LAYERX_RECEIPT_KEYS_JSON`, the four `LAYERX_WEBHOOK_*` values, `LAYERX_HUMAN_URL`, `LAYERX_SOURCE` and `LAYERX_TOKEN`. `LAYERX_TOKEN` is the only secret among them.

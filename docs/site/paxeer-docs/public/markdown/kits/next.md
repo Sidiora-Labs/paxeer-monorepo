@@ -8,11 +8,9 @@ Expose payment and webhook routes from a server application.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @sidiora/layerx-next@0.1.0
+npm install @sidioralabs/layerx-next@0.1.0
 ```
 
 ## Quickstart
@@ -20,8 +18,8 @@ npm install @sidiora/layerx-next@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { assertNoPublishedSecrets } from "@sidiora/layerx-next";
-import { scanBundleArtifacts } from "@sidiora/layerx-next/scan";
+import { assertNoPublishedSecrets } from "@sidioralabs/layerx-next";
+import { scanBundleArtifacts } from "@sidioralabs/layerx-next/scan";
 
 assertNoPublishedSecrets(process.env);
 const rpc = "https://api-mainnet-beta.paxeer.network";

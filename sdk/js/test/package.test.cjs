@@ -17,9 +17,9 @@ function sdk_js_has_no_vendor_pin() {
 }
 
 function package_entries_resolve_under_require() {
-	const encoding = require("@pax-js/cosmos/encoding");
-	const rest = require("@pax-js/cosmos/rest");
-	const evm = require("@pax-js/cosmos/types/evm");
+	const encoding = require("@sidioralabs/pax-cosmos/encoding");
+	const rest = require("@sidioralabs/pax-cosmos/rest");
+	const evm = require("@sidioralabs/pax-cosmos/types/evm");
 
 	assert.equal(typeof encoding.Encoder, "object");
 	assert.notEqual(encoding.Encoder, null);
@@ -40,7 +40,7 @@ function package_entries_resolve_under_require() {
 
 	for (const subpath of ["encoding", "rest", "types/evm"]) {
 		assert.equal(
-			require.resolve(`@pax-js/cosmos/${subpath}`),
+			require.resolve(`@sidioralabs/pax-cosmos/${subpath}`),
 			path.join(packageRoot, "dist", "cjs", subpath, "index.js"),
 		);
 	}
@@ -56,7 +56,7 @@ function package_types_subpath_resolves_to_runtime_module() {
 	assert.equal(exports["./types/*"].types, "./dist/types/types/*/index.d.ts");
 	assert.ok(
 		require
-			.resolve("@pax-js/cosmos/types/evm")
+			.resolve("@sidioralabs/pax-cosmos/types/evm")
 			.endsWith(path.join("dist", "cjs", "types", "evm", "index.js")),
 	);
 }

@@ -27,7 +27,7 @@ let cli;
 
 before(async () => {
   scratch = await mkdtemp(join(tmpdir(), "agent-program-call-"));
-  await execute("npm", ["run", "build", "--workspace", "@sidiora/layerx-sdk"], {
+  await execute("npm", ["run", "build", "--workspace", "@sidioralabs/layerx-sdk"], {
     cwd: root, timeout: 600000, maxBuffer: 8 * 1024 * 1024,
   });
   const target = join(scratch, "target");

@@ -1,4 +1,4 @@
-import { decodeRawEip1559, recoverEip1559Sender, type SequencerReceiptKey } from "@sidiora/layerx-sdk";
+import { decodeRawEip1559, recoverEip1559Sender, type SequencerReceiptKey } from "@sidioralabs/layerx-sdk";
 import { MiddlewareError, verifyPaymentReceipt, type SellerPaymentAuthority, type SellerSettlementRequest, type SellerSettlementOutcome } from "./index.js";
 import { LAYERX_LEDGER_ADDRESS, LEDGER_DRAW_SELECTOR } from "./ledger.js";
 import { type PaymentCommitmentResolver } from "./commitment.js";

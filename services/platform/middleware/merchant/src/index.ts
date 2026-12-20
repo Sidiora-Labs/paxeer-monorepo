@@ -14,8 +14,8 @@ import {
   type SellerDecision,
   type WebhookConsumeResult,
   type WebhookRequestHeaders,
-} from "@sidiora/layerx-seller-middleware";
-import { keccak256, type SequencerReceiptKey } from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-seller-middleware";
+import { keccak256, type SequencerReceiptKey } from "@sidioralabs/layerx-sdk";
 
 const MAX_U128 = 340282366920938463463374607431768211455n;
 const MAX_LINES = 256;

@@ -48,7 +48,7 @@ EOF
 
 GOFMT_CMD='gofmt_result() { local status="$1" out="$2"; if [ "$status" -ne 0 ]; then return "$status"; fi; if [ -n "$out" ]; then printf "unformatted:\n%s\n" "$out"; return 1; fi; }; out="$(gofmt -l .)"; status=$?; gofmt_result "$status" "$out"'
 PNPM_ESLINT_CMD='pnpm -r exec bash -c '"'"'if compgen -G "eslint.config.*" >/dev/null || compgen -G ".eslintrc*" >/dev/null; then exec eslint .; fi'"'"
-SDK_BUILD_CMD='pnpm --filter @paxeer/wallet run build'
+SDK_BUILD_CMD='pnpm --filter @sidioralabs/paxeer-wallet run build'
 PNPM_TSC_CMD="$SDK_BUILD_CMD"' && pnpm -r exec bash -c '"'"'if [ -f tsconfig.json ]; then exec tsc --noEmit; fi'"'"
 HUMAN_PKGS='-p layerx-human-kms -p layerx-human-identity-provider -p layerx-human-service'
 

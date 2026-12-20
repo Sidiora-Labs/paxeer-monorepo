@@ -114,7 +114,7 @@ export class GatewayProvider extends PaxeerProvider {
       chainId: options.chainId,
       token: options.getAccessToken,
       confirm: options.confirm,
-      fetch: options.fetch,
+      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     });
     this.expectedChainId = options.chainId;
   }
@@ -186,7 +186,7 @@ export interface GatewayOwnerOptions {
 export function createOwnerClient(options: GatewayOwnerOptions): OwnerClient {
   return new OwnerClient({
     apiUrl: options.gatewayUrl,
-    fetch: options.fetch,
+    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     token: async () => {
       const token = await options.getAccessToken();
       if (!token) throw new GatewayProviderError('unauthorized', 401);

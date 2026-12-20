@@ -1,7 +1,7 @@
 import { createPrivateKey, createPublicKey, webcrypto } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { recoverEip1559Sender } from "@sidiora/layerx-sdk";
+import { recoverEip1559Sender } from "@sidioralabs/layerx-sdk";
 import { ConformanceSequencer, buildSignedReceipt, fixedBytes, offerFixture } from "../src/receipts.ts";
 
 export function pinnedReceiptKeys(fixture) {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useRef, useState } from 'react';
-import { agentPlans, type AgentKeyFile } from '@paxeer/wallet-core/agents';
+import { agentPlans, type AgentKeyFile } from '@sidioralabs/paxeer-wallet-core/agents';
 import { Button, TextField } from '@/components/ui';
 import { useLocale } from '@/providers/LocaleProvider';
 import { getAgentWalletsMessages } from '@/lib/locale/agent-wallets-messages';

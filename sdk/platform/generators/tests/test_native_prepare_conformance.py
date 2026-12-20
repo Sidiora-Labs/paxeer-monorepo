@@ -318,8 +318,12 @@ def test_native_daemon_answers_round_trip_in_jvm_client(tmp_path):
     producer.mkdir()
     (producer / "src").mkdir()
     dependencies = "\n".join(
-        f'{name} = {{ path = {json.dumps(str(REPO / "services/agent/crates" / name))} }}'
-        for name in ("layerx-types", "layerx-wire", "layerx-crypto")
+        f'{name} = {{ package = "{package}", path = {json.dumps(str(REPO / "services/agent/crates" / name))} }}'
+        for name, package in (
+            ("layerx-types", "layerx-types"),
+            ("layerx-wire", "sidioralabs-layerx-wire"),
+            ("layerx-crypto", "sidioralabs-layerx-crypto"),
+        )
     )
     (producer / "Cargo.toml").write_text(
         '[package]\nname = "native-jvm-codec-proof"\nversion = "0.0.0"\nedition = "2021"\n'

@@ -28,8 +28,8 @@ import {
   waitForSequencerReceipt,
   type SequencerReceiptAnswer,
   type SequencerRung,
-} from '@paxeer/wallet';
-import { ADDR_PRECOMPILE_ADDRESS } from '@sidiora/layerx-sdk/browser';
+} from '@sidioralabs/paxeer-wallet';
+import { ADDR_PRECOMPILE_ADDRESS } from '@sidioralabs/layerx-sdk/browser';
 import {
   decodeFunctionResult,
   encodeFunctionData,

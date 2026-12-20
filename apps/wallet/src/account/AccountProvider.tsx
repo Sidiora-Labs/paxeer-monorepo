@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { EndpointClient, HumanClient, KernelAvailability, KernelClient } from '@paxeer/wallet';
+import { EndpointClient, HumanClient, KernelAvailability, KernelClient } from '@sidioralabs/paxeer-wallet';
 import type { AccountConfig } from './config';
 
 export interface AccountClients {

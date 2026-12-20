@@ -27,7 +27,7 @@ def package():
 
 def test_014_package_ships_the_canonical_manifest():
     manifest = package()
-    assert manifest["name"] == "@sidiora/layerx-program-sdk"
+    assert manifest["name"] == "@sidioralabs/layerx-program-sdk"
     assert manifest["private"] is False
     assert manifest["bin"] == {
         "layerx-determinism-lint": "tools/determinism-lint.mjs",
@@ -67,7 +67,7 @@ def test_014_default_manifest_resolves_within_the_installed_publish_set():
     paths = re.findall(r'new URL\("([^"]+)", import\.meta\.url\)', main)
     assert paths == ["../abi-manifest.tsv"]
     # Resolve from the installed bin, independently of the repository and cwd.
-    installed = PurePosixPath("/consumer/node_modules/@sidiora/layerx-program-sdk")
+    installed = PurePosixPath("/consumer/node_modules/@sidioralabs/layerx-program-sdk")
     bin_path = installed / package()["bin"]["layerx-determinism-lint"]
     segments = list(bin_path.parent.parts)
     for segment in PurePosixPath(paths[0]).parts:
@@ -138,9 +138,9 @@ def test_014_packed_consumer_regression_drives_the_real_installed_bin():
         '"install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",',
         '"--package-lock=false", "--omit=dev", join(workspace, packed.filename)',
         'rmSync(producer, { recursive: true });',
-        'join(consumer, "node_modules", "@sidiora", "layerx-program-sdk")',
+        'join(consumer, "node_modules", "@sidioralabs", "layerx-program-sdk")',
         'assert.deepEqual(readFileSync(bundledManifest), readFileSync(join(sdk, "abi-manifest.tsv")))',
-        'assert.equal(existsSync(join(consumer, "node_modules", "@sidiora", "abi-manifest.tsv")), false)',
+        'assert.equal(existsSync(join(consumer, "node_modules", "@sidioralabs", "abi-manifest.tsv")), false)',
         'join(consumer, "node_modules", ".bin", "layerx-determinism-lint")',
         'assert.equal(realpathSync(bin), join(installed, manifest.bin["layerx-determinism-lint"]))',
         'cpSync(new URL("fixtures/packed-package/guest.ts", import.meta.url), source)',

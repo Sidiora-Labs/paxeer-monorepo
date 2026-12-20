@@ -80,7 +80,7 @@ def test_readme_package_commands_resolve_to_registered_scripts():
             continue
         assert len(command) == 4
         assert command[:2] == ["pnpm", "--filter"]
-        target = {"@paxeer/demo": package, "@paxeer/wallet": sdk_package}[command[2]]
+        target = {"@paxeer/demo": package, "@sidioralabs/paxeer-wallet": sdk_package}[command[2]]
         assert command[3] in target["scripts"]
         if target is package:
             demo_commands.append(command[3])

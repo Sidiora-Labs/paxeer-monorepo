@@ -9,7 +9,7 @@ COPY sdk/wallet /src/sdk/wallet
 COPY services/wallet/package.json services/wallet/pnpm-lock.yaml services/wallet/pnpm-workspace.yaml /src/services/wallet/
 COPY services/wallet/gateway/package.json /src/services/wallet/gateway/
 COPY services/wallet/demo/package.json /src/services/wallet/demo/
-RUN npm exec --yes --package=pnpm@10.34.9 -- pnpm --dir /src/services/wallet install --frozen-lockfile --ignore-scripts --filter @paxeer/wallet
+RUN npm exec --yes --package=pnpm@10.34.9 -- pnpm --dir /src/services/wallet install --frozen-lockfile --ignore-scripts --filter @sidioralabs/paxeer-wallet
 RUN npm ci --ignore-scripts --no-audit --no-fund
 ARG LAYERX_HUMAN_SERVICE_URL
 ARG NEXT_PUBLIC_PAXEER_X_EXPLORER_BASE_URL

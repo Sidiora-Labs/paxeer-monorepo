@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { PaxeerWallet } from '@paxeer/wallet';
+import type { PaxeerWallet } from '@sidioralabs/paxeer-wallet';
 import { paxeerWallet } from '@/lib/paxeer';
 import { WalletModal } from './WalletModal';
 import { unifiedOrigin } from './FundedAccountPanel';

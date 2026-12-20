@@ -12,7 +12,7 @@ import {
   type PaxeerWallet,
   type PlanIntentRequest,
   type TypedDataPayload,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { FormField } from './FormField';
 import { WalletForm } from './WalletForm';
 

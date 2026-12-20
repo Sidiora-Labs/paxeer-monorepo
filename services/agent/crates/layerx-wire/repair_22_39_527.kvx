@@ -1,5 +1,5 @@
 [meta]
-member = "layerx-wire"
+member = "sidioralabs-layerx-wire"
 acceptance = "22998.1"
 
 [rule.accounts]

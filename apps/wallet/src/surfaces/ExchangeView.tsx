@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
-import { exchange, type IntentLeg, type ModuleTransaction } from '@paxeer/wallet';
+import { exchange, type IntentLeg, type ModuleTransaction } from '@sidioralabs/paxeer-wallet';
 import { SegmentedControl, TextField } from '@/components/ui/primitives';
 import { ChipRow } from '@/components/ui';
 import { SelectField } from '@/components/ui/controls';

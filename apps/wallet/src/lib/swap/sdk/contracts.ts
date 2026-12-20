@@ -1,2 +1,2 @@
 import './addresses';
-export * from '@paxeer/wallet-core/swap/sdk/contracts';
+export * from '@sidioralabs/paxeer-wallet-core/swap/sdk/contracts';

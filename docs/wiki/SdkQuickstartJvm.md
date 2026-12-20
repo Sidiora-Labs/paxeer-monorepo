@@ -1,5 +1,7 @@
 # JVM SDK quickstart
 
+Build `com.sidiora.layerx:layerx-sdk` from source, in the monorepo at `sdk/platform/jvm`. This Maven coordinate is not in a registry.
+
 Maven coordinates: `com.sidiora.layerx:layerx-sdk` at
 `sdk/platform/jvm`. There is no public JSON-RPC client in this
 package.

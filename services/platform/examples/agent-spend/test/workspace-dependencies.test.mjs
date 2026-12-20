@@ -65,7 +65,7 @@ function agentSpendDevDependenciesAreImported() {
   for (const name of Object.keys(manifest.devDependencies ?? {})) {
     assert.ok(imported.has(name), `${name} is a devDependency without an example source import`);
   }
-  for (const name of ["viem", "@sidiora/layerx-agent-integrations"]) {
+  for (const name of ["viem", "@sidioralabs/layerx-agent-integrations"]) {
     assert.ok(imported.has(name), `${name} must remain imported by the example`);
     assert.ok(manifest.dependencies[name], `${name} must remain a runtime dependency`);
   }

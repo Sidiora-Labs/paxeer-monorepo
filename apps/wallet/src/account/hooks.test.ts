@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { ChainAccount, KernelAvailabilityState, KernelUnavailableState } from '@paxeer/wallet';
+import type { ChainAccount, KernelAvailabilityState, KernelUnavailableState } from '@sidioralabs/paxeer-wallet';
 import { expect, expectTypeOf, test } from 'vitest';
 import {
   type AsyncState,

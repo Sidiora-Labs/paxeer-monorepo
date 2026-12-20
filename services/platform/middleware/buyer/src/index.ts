@@ -10,7 +10,7 @@ import {
   type ProductionTransport,
   type SequencerReceiptKey,
   type TransportCall,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 import {
   MiddlewareError,
   PAYMENT_REQUIRED_HEADER,
@@ -42,7 +42,7 @@ import {
   type PaymentRequirements,
   type ResourceInfo,
   type SettlementResponse,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 
 const MAX_U128 = 340282366920938463463374607431768211455n;
 const LEGACY_ACCOUNT_ID_DOMAIN = new TextEncoder().encode("LXP/v1/account-id\0");

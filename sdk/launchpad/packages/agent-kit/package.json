@@ -29,7 +29,7 @@
     "@kindle/production-contracts-v2": "workspace:*",
     "@kindle/sdk": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "sidiora-launchpad-v3": "workspace:*",
+    "@sidioralabs/incipio": "workspace:*",
     "viem": "2.21.0",
     "zod": "4.6.6"
   },

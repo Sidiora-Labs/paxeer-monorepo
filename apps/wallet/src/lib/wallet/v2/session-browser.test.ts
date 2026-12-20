@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { bindSessionBrowser as packageBinder } from '@paxeer/wallet-vault';
+import { bindSessionBrowser as packageBinder } from '@sidioralabs/paxeer-wallet-vault';
 import { bindSessionBrowser } from './session-browser';
 import { createLocalWalletEngine } from '../local';
 import { createMemoryStore } from './store';

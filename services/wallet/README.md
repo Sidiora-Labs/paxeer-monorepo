@@ -22,7 +22,7 @@ The workspace also includes packages outside this directory:
 
 | Path | Package | Contents |
 | --- | --- | --- |
-| [../../sdk/wallet](../../sdk/wallet) | `@paxeer/wallet` | Browser and React SDK for the wallet gateway, with tests in `test/` |
+| [../../sdk/wallet](../../sdk/wallet) | `@sidioralabs/paxeer-wallet` | Browser and React SDK for the wallet gateway, with tests in `test/` |
 
 ## Build and test
 

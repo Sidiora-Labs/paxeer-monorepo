@@ -5,14 +5,14 @@ Next.js App Router services can protect a resource with x402, handle signed webh
 ## Quickstart
 
 ```sh
-npm install @sidiora/layerx-next@0.1.0
+npm install @sidioralabs/layerx-next@0.1.0
 ```
 
 Save this as `quickstart.mjs` and run `node quickstart.mjs`. It reads `eth_chainId` once from the public endpoint in [docs/readme/PUBLIC-RPC.md](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/docs/readme/PUBLIC-RPC.md) and checks for `0x7d`. The example calls a GET handler in memory and checks the public response for a declared secret name. Expect an empty findings array. The scan also works without Next.js installed.
 
 ```js
-import { assertNoPublishedSecrets } from "@sidiora/layerx-next";
-import { scanBundleArtifacts } from "@sidiora/layerx-next/scan";
+import { assertNoPublishedSecrets } from "@sidioralabs/layerx-next";
+import { scanBundleArtifacts } from "@sidioralabs/layerx-next/scan";
 
 assertNoPublishedSecrets(process.env);
 const rpc = "https://api-mainnet-beta.paxeer.network";

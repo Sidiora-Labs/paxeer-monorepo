@@ -8,7 +8,7 @@ import {
   type IntentLeg,
   type ModuleProvider,
   type ModuleTransaction,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { Button, FactsCard, ListGroup, Notice, TextField } from '@/components/ui';
 import { FOCUS_INSET, STROKE_STRONG, TYPE } from '@/components/ui/kit-styles';
 import { SURFACE_FORM_WORDS as WORDS } from './config';

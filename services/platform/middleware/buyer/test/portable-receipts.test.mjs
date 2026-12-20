@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { ProductionClient, keccak256, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { ProductionClient, keccak256, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import {
   MiddlewareError,
   PAYMENT_RESPONSE_HEADER,
@@ -13,7 +13,7 @@ import {
   encodePaymentRequiredHeader,
   encodeSettlementHeader,
   verifyPaymentReceipt,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import { BuyerMiddleware, evidenceRung } from "../dist/index.js";
 import { recordedNamedPayeeFixture } from "../../conformance/test/named-payee-fixture.mjs";
 

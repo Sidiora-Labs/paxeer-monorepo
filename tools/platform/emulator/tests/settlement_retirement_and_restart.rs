@@ -226,9 +226,9 @@ const state = process.env.REPAIR_STATE;
 const emulator = process.env.REPAIR_EMULATOR;
 const sdkParent = pathToFileURL(join(root, 'services/agent/sdk/typescript/src/index.ts')).href;
 const packages = {
-  '@sidiora/layerx-sdk': 'services/agent/sdk/typescript/src/index.ts',
-  '@sidiora/layerx-seller-middleware': 'services/platform/middleware/seller/src/index.ts',
-  '@sidiora/layerx-buyer-middleware': 'services/platform/middleware/buyer/src/index.ts',
+  '@sidioralabs/layerx-sdk': 'services/agent/sdk/typescript/src/index.ts',
+  '@sidioralabs/layerx-seller-middleware': 'services/platform/middleware/seller/src/index.ts',
+  '@sidioralabs/layerx-buyer-middleware': 'services/platform/middleware/buyer/src/index.ts',
 };
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -250,9 +250,9 @@ registerHooks({
     return nextLoad(url, context);
   },
 });
-const sdk = await import('@sidiora/layerx-sdk');
-const seller = await import('@sidiora/layerx-seller-middleware');
-const { BuyerMiddleware, LayerXPaymentHttpTransport } = await import('@sidiora/layerx-buyer-middleware');
+const sdk = await import('@sidioralabs/layerx-sdk');
+const seller = await import('@sidioralabs/layerx-seller-middleware');
+const { BuyerMiddleware, LayerXPaymentHttpTransport } = await import('@sidioralabs/layerx-buyer-middleware');
 const { FileFulfillmentRepository, createPaidApiServer } = await import(
   pathToFileURL(join(root, 'services/platform/examples/paid-api/index.mjs')).href);
 const bytes = value => Uint8Array.from(Buffer.from(value.slice(2), 'hex'));

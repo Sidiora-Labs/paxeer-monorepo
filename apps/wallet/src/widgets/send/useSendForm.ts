@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { submittedTransfer, type TransferIdentity } from '@paxeer/wallet';
+import { submittedTransfer, type TransferIdentity } from '@sidioralabs/paxeer-wallet';
 import { useActiveNetwork } from '@/components/NetworkSwitcher';
 import { useWallet, useWalletActions, useWalletState } from '@/providers/WalletProvider';
 import { storeScopedPendingSend } from '@/widgets/portfolio/pendingSends';

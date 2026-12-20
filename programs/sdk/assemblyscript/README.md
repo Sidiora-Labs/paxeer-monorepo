@@ -11,14 +11,14 @@ Use Node.js 22 and npm in an empty directory after publication.
 
 ```sh
 npm init -y
-npm install --save-dev @sidiora/layerx-program-sdk@0.1.0 assemblyscript@0.27.31
+npm install --save-dev @sidioralabs/layerx-program-sdk@0.1.0 assemblyscript@0.27.31
 ```
 
 Save the following ABI v1 program as `guest.ts`, or copy it from
-`node_modules/@sidiora/layerx-program-sdk/examples/quickstart/guest.ts`.
+`node_modules/@sidioralabs/layerx-program-sdk/examples/quickstart/guest.ts`.
 
 ```ts
-import { acceptCallInput, reserveCallInput } from "@sidiora/layerx-program-sdk";
+import { acceptCallInput, reserveCallInput } from "@sidioralabs/layerx-program-sdk";
 
 export function layerx_main(input: i64): i64 { return input & 255; }
 export function layerx_reserve(length: i32): i32 { return reserveCallInput(length); }
@@ -30,7 +30,7 @@ export function layerx_call(ptr: i32, length: i32): i32 {
 Compile, check both source and bytecode, then call the integer export locally.
 
 ```sh
-npx asc guest.ts --config node_modules/@sidiora/layerx-program-sdk/asconfig.json --outFile guest.wasm
+npx asc guest.ts --config node_modules/@sidioralabs/layerx-program-sdk/asconfig.json --outFile guest.wasm
 npx layerx-determinism-lint --abi-version 1 guest.ts guest.wasm
 node -e 'const m = new WebAssembly.Module(require("node:fs").readFileSync("guest.wasm")); console.log(new WebAssembly.Instance(m).exports.layerx_main(257n))'
 ```

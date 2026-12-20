@@ -18,12 +18,12 @@
     "pretest": "npm run build"
   },
   "dependencies": {
-    "@sidiora/layerx-agent-integrations": "file:../../../../sdk/integrations/agents",
-    "@sidiora/layerx-agent-middleware": "file:../agent",
-    "@sidiora/layerx-buyer-middleware": "file:../buyer",
-    "@sidiora/layerx-merchant-middleware": "file:../merchant",
-    "@sidiora/layerx-sdk": "file:../../../agent/sdk/typescript",
-    "@sidiora/layerx-seller-middleware": "file:../seller"
+    "@sidioralabs/layerx-agent-integrations": "file:../../../../sdk/integrations/agents",
+    "@sidioralabs/layerx-agent-middleware": "file:../agent",
+    "@sidioralabs/layerx-buyer-middleware": "file:../buyer",
+    "@sidioralabs/layerx-merchant-middleware": "file:../merchant",
+    "@sidioralabs/layerx-sdk": "file:../../../agent/sdk/typescript",
+    "@sidioralabs/layerx-seller-middleware": "file:../seller"
   },
   "devDependencies": {
     "typescript": "5.9.2"

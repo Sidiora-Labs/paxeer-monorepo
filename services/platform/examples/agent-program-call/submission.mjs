@@ -5,7 +5,7 @@ import { lstat, mkdir, open, readFile, rename } from "node:fs/promises";
 import { createServer } from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decodeRawEip1559, keccak256, recoverEip1559Sender } from "@sidiora/layerx-sdk";
+import { decodeRawEip1559, keccak256, recoverEip1559Sender } from "@sidioralabs/layerx-sdk";
 
 const HASH = /^0x[0-9a-f]{64}$/u;
 const ID = /^[0-9a-f]{64}$/u;

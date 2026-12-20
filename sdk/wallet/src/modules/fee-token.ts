@@ -1,4 +1,4 @@
-import { SIDIORA_DECIMALS, encodeAbiCall } from '@sidiora/layerx-sdk/browser';
+import { SIDIORA_DECIMALS, encodeAbiCall } from '@sidioralabs/layerx-sdk/browser';
 
 import {
   ModuleError,

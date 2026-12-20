@@ -1,8 +1,8 @@
-# @paxeer/names-cli
+# @sidioralabs/paxeer-names-cli
 
 Site owners can inspect a Paxeer name, verify a published manifest and its objects or publish a directory to S3-compatible storage. Requires Node 22 or later. Targets Paxeer v7.2.0, chain 125.
 
-    npm install --global @paxeer/names-cli
+    npm install --global @sidioralabs/paxeer-names-cli
 
 This read-only example checks the network using the endpoint from `docs/readme/PUBLIC-RPC.md` and computes a name node. It does not check ownership.
 

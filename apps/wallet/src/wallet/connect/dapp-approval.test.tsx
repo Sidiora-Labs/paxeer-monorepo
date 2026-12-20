@@ -3,7 +3,7 @@ import { act, StrictMode, useContext, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
-import type { ConfirmRequest } from '@paxeer/wallet';
+import type { ConfirmRequest } from '@sidioralabs/paxeer-wallet';
 import { LocaleProvider, useLocale } from '@/providers/LocaleProvider';
 import { SUPPORTED_LOCALES, type Locale } from '@/lib/locale';
 import { dappApprovalMessages } from '@/lib/locale/dapp-approval-messages';

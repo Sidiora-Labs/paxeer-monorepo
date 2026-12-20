@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { resolve } from "node:path";
 import test from "node:test";
 import { LayerXApplicationStateError } from "../../support/runtime.mjs";
-import { decodeNativeProgramDeploy } from "@sidiora/layerx-sdk";
+import { decodeNativeProgramDeploy } from "@sidioralabs/layerx-sdk";
 import {
   BUY_OPERATION,
   IDENTITY_SEQUENCE_SELECTOR,

@@ -1,13 +1,13 @@
-# @sidiora/layerx-sdk
+# @sidioralabs/layerx-sdk
 
-Node.js and TypeScript applications use this SDK to read Paxeer state, call the Agent and Human APIs and verify receipts. The root export is ESM. The smaller `@sidiora/layerx-sdk/browser` entry exposes browser-compatible helpers.
+Node.js and TypeScript applications use this SDK to read Paxeer state, call the Agent and Human APIs and verify receipts. The root export is ESM. The smaller `@sidioralabs/layerx-sdk/browser` entry exposes browser-compatible helpers.
 
 ## Install
 
 Use Node.js 22 or later.
 
 ```sh
-npm install @sidiora/layerx-sdk@0.1.0
+npm install @sidioralabs/layerx-sdk@0.1.0
 ```
 
 ## Read the network
@@ -17,7 +17,7 @@ The public root in [docs/wiki/PublicRpc.md](https://github.com/Sidiora-Labs/paxe
 Expect `Paxeer X 125` on the first line.
 
 ```js
-import { PxClient } from "@sidiora/layerx-sdk";
+import { PxClient } from "@sidioralabs/layerx-sdk";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();

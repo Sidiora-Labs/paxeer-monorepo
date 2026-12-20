@@ -6,7 +6,7 @@ import {
   decodeEventFrom,
   type BridgeInAttestation,
   type PrecompileEventSpec,
-} from '@sidiora/layerx-sdk/browser';
+} from '@sidioralabs/layerx-sdk/browser';
 
 import {
   moduleAddress,

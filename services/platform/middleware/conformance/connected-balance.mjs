@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Rung } from "@sidiora/layerx-sdk";
+import { Rung } from "@sidioralabs/layerx-sdk";
 
 export async function readConnectedBalance(transport, { tenant, agent, account, asset }) {
   const expectedAsset = asset.replace(/^0x/u, "");

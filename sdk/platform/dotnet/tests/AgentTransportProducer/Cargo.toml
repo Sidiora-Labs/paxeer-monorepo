@@ -17,9 +17,9 @@ layerx-types = { path = "../../../../../services/agent/crates/layerx-types" }
 layerx-client = { path = "../../../../../services/agent/crates/layerx-client" }
 layerx-identity-binding = { path = "../../../../../services/agent/crates/layerx-identity-binding" }
 layerx-agent-api = { path = "../../../../../services/agent/crates/layerx-agent-api" }
-layerx-crypto = { path = "../../../../../services/agent/crates/layerx-crypto" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", path = "../../../../../services/agent/crates/layerx-crypto" }
 layerx-proof = { path = "../../../../../services/agent/crates/layerx-proof" }
-layerx-wire = { path = "../../../../../services/agent/crates/layerx-wire" }
+layerx-wire = { package = "sidioralabs-layerx-wire", path = "../../../../../services/agent/crates/layerx-wire" }
 layerx-intents = { path = "../../../../../services/human/crates/layerx-intents" }
 layerx-programs = { package = "layerx-programs-registry", path = "../../../../../programs/crates/layerx-programs-registry" }
 layerx-programs-runtime = { path = "../../../../../programs/crates/layerx-programs-runtime" }

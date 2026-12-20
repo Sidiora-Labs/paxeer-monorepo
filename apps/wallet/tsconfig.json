@@ -26,13 +26,13 @@
       "@/*": [
         "./src/*"
       ],
-      "@paxeer/wallet": [
+      "@sidioralabs/paxeer-wallet": [
         "../../sdk/wallet/src/index.ts"
       ],
-      "@sidiora/layerx-sdk/browser": [
+      "@sidioralabs/layerx-sdk/browser": [
         "../../services/agent/sdk/typescript/src/browser.ts"
       ],
-      "@sidiora/layerx-sdk": [
+      "@sidioralabs/layerx-sdk": [
         "../../services/agent/sdk/typescript/src/index.ts"
       ],
       "viem": [
@@ -56,19 +56,19 @@
       "@scure/bip39/*": [
         "./node_modules/@scure/bip39/*"
       ],
-      "@paxeer/wallet-vault": [
+      "@sidioralabs/paxeer-wallet-vault": [
         "../../sdk/wallet-vault/src/index.ts"
       ],
-      "@paxeer/wallet-vault/*": [
+      "@sidioralabs/paxeer-wallet-vault/*": [
         "../../sdk/wallet-vault/src/*/index.ts"
       ],
-      "@paxeer/wallet-core": [
+      "@sidioralabs/paxeer-wallet-core": [
         "../../sdk/wallet-core/src/index.ts"
       ],
-      "@paxeer/wallet-core/*": [
+      "@sidioralabs/paxeer-wallet-core/*": [
         "../../sdk/wallet-core/src/*/index.ts"
       ],
-      "@paxeer/wallet-core/swap/*": [
+      "@sidioralabs/paxeer-wallet-core/swap/*": [
         "../../sdk/wallet-core/src/swap/*"
       ]
     }

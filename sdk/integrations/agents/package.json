@@ -1,5 +1,5 @@
 {
-  "name": "@sidiora/layerx-agent-integrations",
+  "name": "@sidioralabs/layerx-agent-integrations",
   "version": "0.1.0",
   "description": "One-dependency LayerX integrations for MCP, A2A, OpenAI, Anthropic, LangChain and the Vercel AI SDK",
   "repository": {
@@ -60,7 +60,7 @@
     "layerx-mcp-server": "dist/mcp-server.js"
   },
   "scripts": {
-    "prebuild": "npm --prefix ../../.. run build:dependencies -- @sidiora/layerx-agent-integrations",
+    "prebuild": "npm --prefix ../../.. run build:dependencies -- @sidioralabs/layerx-agent-integrations",
     "build": "node scripts/patch-dependencies.mjs && tsc -p tsconfig.json",
     "test": "node --test test/*.test.mjs",
     "integration:real": "node examples/agent-runtime/index.mjs",
@@ -72,9 +72,9 @@
     "@anthropic-ai/sdk": "0.120.0",
     "@langchain/core": "1.2.4",
     "@modelcontextprotocol/sdk": "1.32.0",
-    "@sidiora/layerx-agent-middleware": "0.1.0",
-    "@sidiora/layerx-sdk": "0.1.0",
-    "@sidiora/layerx-seller-middleware": "0.1.0",
+    "@sidioralabs/layerx-agent-middleware": "0.1.0",
+    "@sidioralabs/layerx-sdk": "0.1.0",
+    "@sidioralabs/layerx-seller-middleware": "0.1.0",
     "ai": "7.0.77",
     "openai": "7.5.0",
     "zod": "4.6.6"

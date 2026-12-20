@@ -1,6 +1,6 @@
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { AgentBudgetLedger, AgentPreparationBudget, AgentSigner, AgentReceiptResolver } from "@sidiora/layerx-agent-middleware";
+import type { AgentBudgetLedger, AgentPreparationBudget, AgentSigner, AgentReceiptResolver } from "@sidioralabs/layerx-agent-middleware";
 import {
   AgentIntegrationError, authenticatedAgentTransport, boundedInteger, declaredProtocolVersion,
   optional, required, type Environment,

@@ -17,8 +17,8 @@ import {
   type ProviderEvent,
   type ProviderListener,
   type SequencerReceiptAnswer,
-} from '@paxeer/wallet';
-import { LAUNCHPAD_PRECOMPILE, XWEB_PRECOMPILE, abiSelector } from '@sidiora/layerx-sdk';
+} from '@sidioralabs/paxeer-wallet';
+import { LAUNCHPAD_PRECOMPILE, XWEB_PRECOMPILE, abiSelector } from '@sidioralabs/layerx-sdk';
 import { custodyChoiceRepository } from '@/platform/storage/repositories';
 import { WalletProvider } from '@/wallet/WalletProvider';
 

@@ -106,7 +106,7 @@ def test_pinned_frozen_wallet_install_precedes_web_build():
     assert command == [
         "npm", "exec", "--yes", "--package=pnpm@10.34.9", "--", "pnpm",
         "--dir", "/src/services/wallet", "install", "--frozen-lockfile",
-        "--ignore-scripts", "--filter", "@paxeer/wallet",
+        "--ignore-scripts", "--filter", "@sidioralabs/paxeer-wallet",
     ]
     runs = [(i, args) for i, (op, args) in enumerate(instructions) if op == "RUN"]
     web_install = next(i for i, args in runs if args == [
@@ -145,7 +145,7 @@ def test_wallet_manifest_dependencies_have_locked_producers():
                 assert dependency["specifier"] == specifier
                 version = dependency["version"]
                 if specifier.startswith("link:"):
-                    assert name == "@sidiora/layerx-sdk"
+                    assert name == "@sidioralabs/layerx-sdk"
                     assert version == "link:../../services/agent/sdk/typescript"
                     assert manifest("services/agent/sdk/typescript")["name"] == name
                     continue
@@ -158,18 +158,18 @@ def test_wallet_manifest_dependencies_have_locked_producers():
 
 def test_wallet_source_dependencies_reach_web_consumer():
     web = manifest("apps/web")
-    assert web["dependencies"]["@paxeer/wallet"] == "file:../../sdk/wallet"
+    assert web["dependencies"]["@sidioralabs/paxeer-wallet"] == "file:../../sdk/wallet"
     paths = json.loads(source("apps/web/tsconfig.json"))["compilerOptions"]["paths"]
-    assert paths["@paxeer/wallet"] == ["../../sdk/wallet/src/index.ts"]
-    assert paths["@paxeer/wallet/provider"] == ["../../sdk/wallet/src/provider.ts"]
+    assert paths["@sidioralabs/paxeer-wallet"] == ["../../sdk/wallet/src/index.ts"]
+    assert paths["@sidioralabs/paxeer-wallet/provider"] == ["../../sdk/wallet/src/provider.ts"]
     sdk = manifest(SDK)
-    assert sdk["name"] == "@paxeer/wallet"
-    for alias in ("@paxeer/wallet", "@paxeer/wallet/provider"):
+    assert sdk["name"] == "@sidioralabs/paxeer-wallet"
+    for alias in ("@sidioralabs/paxeer-wallet", "@sidioralabs/paxeer-wallet/provider"):
         path = (ROOT / "apps/web" / paths[alias][0]).resolve()
         assert path.is_relative_to(ROOT / SDK / "src")
         imports = set(re.findall(r"\bfrom\s+['\"]([^'\"]+)['\"]", path.read_text()))
         assert "viem" in imports
-        if alias == "@paxeer/wallet":
+        if alias == "@sidioralabs/paxeer-wallet":
             assert "@supabase/supabase-js" in imports
         for package in imports:
             if package.startswith("."):
@@ -180,7 +180,7 @@ def test_wallet_source_dependencies_reach_web_consumer():
         resolution_paths = {parent / "node_modules" for parent in path.parents}
         assert ROOT / SDK / "node_modules" in resolution_paths
         assert ROOT / "apps/web/node_modules" not in resolution_paths
-    assert "@sidiora/layerx-sdk/browser" in source("sdk/wallet/src/receipt.ts")
+    assert "@sidioralabs/layerx-sdk/browser" in source("sdk/wallet/src/receipt.ts")
 
 
 def test_repair_record_maps_finding_and_evidence_limits():

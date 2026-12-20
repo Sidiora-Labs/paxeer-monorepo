@@ -20,8 +20,8 @@ include = [
 
 [dependencies]
 layerx-types = { version = "=0.1.0", path = "../layerx-types" }
-layerx-wire = { version = "=0.1.0", path = "../layerx-wire" }
-layerx-crypto = { version = "=0.1.0", path = "../layerx-crypto", default-features = false }
+layerx-wire = { package = "sidioralabs-layerx-wire", version = "=0.1.0", path = "../layerx-wire" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", version = "=0.1.0", path = "../layerx-crypto", default-features = false }
 layerx-programs-runtime = { version = "=0.1.0", path = "../../../../programs/crates/layerx-programs-runtime" }
 sha2 = "=0.10.9"
 

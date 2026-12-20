@@ -239,7 +239,7 @@ The following anchors identify schema declarations and Rust values. Transport
 validation determines which versioned declarations a served operation accepts.
 Fields below are compact navigation summaries; the linked schema retains exact
 optional fields, encodings, versions, bounds and validation rules. Native wire
-records are implemented in `layerx-agent-api::identity`; generic contract types
+records are implemented in `sidioralabs-layerx-agent-api::identity`; generic contract types
 are reexported by their namespace in [lib.rs](../services/agent/crates/layerx-agent-api/src/lib.rs).
 
 | Declaration | Shape | Source |

@@ -1,4 +1,4 @@
-# @paxeer/wallet
+# @sidioralabs/paxeer-wallet
 
 Use the wallet client to read Paxeer, integrate an embedded wallet with
 Supabase authentication or expose an EIP-1193 provider. Public RPC reads work
@@ -13,12 +13,12 @@ chain ID 125. It calls `eth_chainId` once at the public RPC listed in
 It never signs or sends a transaction.
 
 ```sh
-npm install @paxeer/wallet@0.2.0
-node node_modules/@paxeer/wallet/examples/quickstart.mjs
+npm install @sidioralabs/paxeer-wallet@0.2.0
+node node_modules/@sidioralabs/paxeer-wallet/examples/quickstart.mjs
 ```
 
 ```js
-import { JsonRpcClient } from '@paxeer/wallet';
+import { JsonRpcClient } from '@sidioralabs/paxeer-wallet';
 
 const rpc = new JsonRpcClient({
   url: 'https://api1.mainnet-beta.paxeer.network', timeoutMs: 10000,
@@ -30,7 +30,7 @@ console.log('Chain', Number(chain));
 
 ## API
 
-Append the subpath to `@paxeer/wallet`. Each entry includes TypeScript declarations.
+Append the subpath to `@sidioralabs/paxeer-wallet`. Each entry includes TypeScript declarations.
 
 | Entry | Calls |
 | --- | --- |

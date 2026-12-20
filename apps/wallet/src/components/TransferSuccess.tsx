@@ -11,7 +11,7 @@ import {
   type TransferIdentity,
   type TransferObservation,
   type TransferTruth,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { motion } from 'framer-motion';
 import type { ComponentType, ReactNode } from 'react';
 import { ExternalLink, X } from 'lucide-react';

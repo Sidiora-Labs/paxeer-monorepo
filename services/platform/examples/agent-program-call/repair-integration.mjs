@@ -4,7 +4,7 @@ import { mkdtemp, open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeRawEip1559, keccak256, recoverEip1559Sender, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { decodeRawEip1559, keccak256, recoverEip1559Sender, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import { createSubmissionRelay, readSubmissionRecord, submissionResult, submitProgramCall } from "./submission.mjs";
 import { verifyCalledReceipt } from "./verify-receipt.mjs";
 

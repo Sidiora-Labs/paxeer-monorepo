@@ -1,5 +1,5 @@
 import "./production-sources.mjs";
-import { SecretBytes } from "@sidiora/layerx-sdk";
+import { SecretBytes } from "@sidioralabs/layerx-sdk";
 const { LayerXServiceEndpoint, LayerXBudgetLedger, LayerXRemoteSigner, LayerXReceiptResolver } =
   await import("../../../../../sdk/integrations/agents/src/services.ts");
 

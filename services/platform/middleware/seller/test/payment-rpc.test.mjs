@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import test from "node:test";
-import { verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import { HostedGatewayRpc, MiddlewareError, PaymentRpc, PaymentRpcError, rpcHex, verifyRpcPayment } from "../dist/index.js";
 
 const vectors = JSON.parse(await readFile(new URL(

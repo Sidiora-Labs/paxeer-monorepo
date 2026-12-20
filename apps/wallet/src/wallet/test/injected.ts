@@ -4,7 +4,7 @@ import {
     type Eip1193Provider,
     type ProviderEvent,
     type ProviderListener,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 
 export const INJECTED_KEY = ethers.keccak256(ethers.toUtf8Bytes('paxeer-wallet-app-injected'));
 export const INJECTED_UUID = '3a9e7c52-8d41-4f6b-a0c3-5e2d9b8f1a47';

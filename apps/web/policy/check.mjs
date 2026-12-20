@@ -10,12 +10,12 @@ const approvedLocalPackages = {
     version: "0.1.0",
     license: "Apache-2.0",
   },
-  "@sidiora/layerx-sdk": {
+  "@sidioralabs/layerx-sdk": {
     resolved: "../../services/agent/sdk/typescript",
     version: "0.1.0",
     license: "Apache-2.0",
   },
-  "@paxeer/wallet": {
+  "@sidioralabs/paxeer-wallet": {
     resolved: "../../sdk/wallet",
     version: "0.1.0",
     license: "Apache-2.0",

@@ -9,7 +9,7 @@ import {
   namehash,
   normalize,
   type Manifest,
-} from '@paxeer/names';
+} from '@sidioralabs/paxeer-names';
 import {
   createPublicClient,
   createWalletClient,

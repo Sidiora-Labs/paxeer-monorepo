@@ -1,4 +1,4 @@
-import type { ConfirmRequest } from '@paxeer/wallet';
+import type { ConfirmRequest } from '@sidioralabs/paxeer-wallet';
 import * as passkey from './v2/passkey';
 import type { PasskeyBrowser, PasskeyEnrollmentOptions } from './v2/passkey';
 import type { LocalProviderOptions } from './v2/provider';

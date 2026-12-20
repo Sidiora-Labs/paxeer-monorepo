@@ -8,12 +8,10 @@ Protect Python routes and validate webhook configuration.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install layerx-fastapi==0.1.0 httpx
+python -m pip install sidioralabs-layerx-fastapi==0.1.0 httpx
 ```
 
 ## Quickstart

@@ -1,5 +1,5 @@
-import { PxClient } from "@sidiora/layerx-sdk";
-import { platform_mw_merchant } from "@sidiora/layerx-merchant-middleware";
+import { PxClient } from "@sidioralabs/layerx-sdk";
+import { platform_mw_merchant } from "@sidioralabs/layerx-merchant-middleware";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();

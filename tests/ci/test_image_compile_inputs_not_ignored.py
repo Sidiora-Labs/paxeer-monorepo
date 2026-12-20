@@ -283,7 +283,7 @@ def test_layerx_image_includes_reachable():
     assert len(builds) == 1
     _, _, roots, policy = builds[0]
     manifests, inputs = image_inputs(roots)
-    assert {"layerx-crypto", "layerx-programs-runtime", "layerx-proof"} <= {
+    assert {"sidioralabs-layerx-crypto", "layerx-programs-runtime", "layerx-proof"} <= {
         document(manifest)["package"]["name"] for manifest in manifests
     }
     targets = {target for _, target in inputs}

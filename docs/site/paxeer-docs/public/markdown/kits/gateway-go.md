@@ -6,9 +6,17 @@ Access market, explorer and price feed services from Go.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Chainflow data gateway
 
-## Local install
+## Install
 
-Version 0.1.0 has no fetchable module path. In a checkout, use the local replacement and run the public health check.
+From a Go module, run
+
+```
+go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/chainflow/go@v0.1.0
+```
+
+## Quickstart
+
+Run the health check from the repository root.
 
 ```
 cd sdk/chainflow/go

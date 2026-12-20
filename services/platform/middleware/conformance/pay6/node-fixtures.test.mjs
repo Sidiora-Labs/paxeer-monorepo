@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./source-loader.mjs";
 
-const { verifySequencerReceipt } = await import("@sidiora/layerx-sdk");
+const { verifySequencerReceipt } = await import("@sidioralabs/layerx-sdk");
 const { MiddlewareError, verifyPaymentReceipt } = await import("../../seller/dist/index.js");
 const { bytes, exact, hex, keys, offer, proof, txHash } = await import("./node-fixtures.mjs");
 

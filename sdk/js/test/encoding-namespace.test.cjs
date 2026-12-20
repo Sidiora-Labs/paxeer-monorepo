@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const Encoder = require("@pax-js/cosmos/encoding").Encoder;
+const Encoder = require("@sidioralabs/pax-cosmos/encoding").Encoder;
 
 function encoding_namespace_omits_modules_absent_at_head() {
 	for (const name of ["accesscontrol", "accesscontrol_x", "crisis", "mint"]) {

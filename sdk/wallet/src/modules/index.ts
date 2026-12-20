@@ -7,7 +7,7 @@ import {
   type PrecompileCall,
   type PrecompileEventSpec,
   type PrecompileLog,
-} from '@sidiora/layerx-sdk/browser';
+} from '@sidioralabs/layerx-sdk/browser';
 
 import {
   authenticateSequencerReceipt,

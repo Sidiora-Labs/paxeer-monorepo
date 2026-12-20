@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { createServer, type ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
 import { encodeFunctionData, type EIP1193Provider, type Hex } from 'viem';
-import { erc20Abi } from 'sidiora-launchpad-v3';
+import { erc20Abi } from '@sidioralabs/incipio';
 import { CORE_DEPLOYMENT } from '@/core/network/deployment';
 import type { AccountAsset } from '@/widgets/profile/account-transport';
 import type { Bounty } from './bounties-contract';

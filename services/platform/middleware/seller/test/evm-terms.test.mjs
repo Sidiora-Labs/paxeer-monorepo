@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { generateKeyPairSync } from "node:crypto";
-import { PlatformSdkError } from "@sidiora/layerx-sdk";
+import { PlatformSdkError } from "@sidioralabs/layerx-sdk";
 import {
   MiddlewareError,
   SellerMiddleware,

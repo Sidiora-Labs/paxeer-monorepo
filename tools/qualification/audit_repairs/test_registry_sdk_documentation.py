@@ -57,7 +57,7 @@ def check_links(page, text):
 
 def require_distribution():
     if not (SDK / "dist").is_dir():
-        pytest.skip("missing tool @pax-js/cosmos@1.0.6-pax.1 distribution; exact command: npm install @pax-js/cosmos@1.0.6-pax.1")
+        pytest.skip("missing tool @sidioralabs/pax-cosmos@1.0.6-pax.1 distribution; exact command: npm install @sidioralabs/pax-cosmos@1.0.6-pax.1")
 
 
 def examples():
@@ -163,7 +163,7 @@ def test_registry_sdk_package_exports_and_typesversions():
 
 
 def test_registry_sdk_package_retired_root_and_vendor_metadata():
-    assert MANIFEST["name"] == "@pax-js/cosmos"
+    assert MANIFEST["name"] == "@sidioralabs/pax-cosmos"
     assert "main" not in MANIFEST and "module" not in MANIFEST
     assert "." not in MANIFEST["exports"]
     assert not (SDK / "VENDOR.kvx").exists()
@@ -187,7 +187,7 @@ def test_registry_sdk_package_retired_root_and_vendor_metadata():
 def test_sdk_examples_codec_and_registry_match_production():
     block = examples()[0]
     for expression in (
-        "import type { MsgSend } from '@pax-js/cosmos/types/cosmos/bank/v1beta1';",
+        "import type { MsgSend } from '@sidioralabs/pax-cosmos/types/cosmos/bank/v1beta1';",
         "function bankSend(",
         "from_address: sender",
         "to_address: recipient",

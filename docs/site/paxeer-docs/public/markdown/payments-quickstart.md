@@ -13,7 +13,7 @@ Use the application SDK when you want account-level payment journeys and bearer-
 Both packages are planned for publication in the next release. See [Platform for TypeScript](https://docs.paxeer.app/kits/typescript) for a local example.
 
 ```
-npm install @sidiora/layerx-sdk@0.1.0 @sidiora/layerx-buyer-middleware@0.1.0
+npm install @sidioralabs/layerx-sdk@0.1.0 @sidioralabs/layerx-buyer-middleware@0.1.0
 ```
 
 The packages require Node.js 22 or newer. Their sources are `services/agent/sdk/typescript` and `services/platform/middleware/buyer`. In the sample under `services/platform/examples/samples/first-payment-typescript`, configure `LAYERX_API_URL` with your environment's API base URL and `LAYERX_API_TOKEN` with its account bearer token. Use HTTPS outside a loopback emulator. These credentials identify your API account; do not embed them in browser bundles or logs.
@@ -23,8 +23,8 @@ The packages require Node.js 22 or newer. Their sources are `services/agent/sdk/
 This SDK integration accepts your typed source, destination, and money values. Choose `paymentKey` from a persistent order identifier or request digest and retain it before committing.
 
 ```
-import { LayerXPaymentHttpTransport } from "@sidiora/layerx-buyer-middleware";
-import { ProductionClient, SecretBytes, idempotencyKey } from "@sidiora/layerx-sdk";
+import { LayerXPaymentHttpTransport } from "@sidioralabs/layerx-buyer-middleware";
+import { ProductionClient, SecretBytes, idempotencyKey } from "@sidioralabs/layerx-sdk";
 
 export const openLayerX = (apiUrl, apiToken) => new ProductionClient(
   new LayerXPaymentHttpTransport({

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ethers } from 'ethers';
-import { PAXEER_CHAIN_ID, WalletInterface } from '@paxeer/wallet';
+import { PAXEER_CHAIN_ID, WalletInterface } from '@sidioralabs/paxeer-wallet';
 
 import { LocaleProvider } from '../../../apps/wallet/src/providers/LocaleProvider';
 import { WalletProvider, useWallet } from '../../../apps/wallet/src/wallet/WalletProvider';

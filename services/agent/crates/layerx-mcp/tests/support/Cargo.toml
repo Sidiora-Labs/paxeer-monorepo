@@ -16,7 +16,7 @@ layerx-sdk = { path = "../../../layerx-sdk" }
 layerx-types = { path = "../../../layerx-types" }
 layerx-agent-api = { path = "../../../layerx-agent-api" }
 layerx-agentd = { path = "../../../layerx-agentd" }
-layerx-crypto = { path = "../../../layerx-crypto" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", path = "../../../layerx-crypto" }
 layerx-interop-gateway = { path = "../../../../../../services/interop/crates/layerx-interop-gateway" }
 layerx-proof = { path = "../../../layerx-proof" }
 layerx-x402 = { path = "../../../../../../services/interop/crates/layerx-x402" }

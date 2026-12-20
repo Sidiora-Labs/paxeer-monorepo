@@ -10,9 +10,9 @@ import test from "node:test";
 
 const root = new URL("../../../../", import.meta.url);
 const sources = new Map([
-  ["@sidiora/layerx-sdk", new URL("services/agent/sdk/typescript/src/index.ts", root).href],
-  ["@sidiora/layerx-buyer-middleware", new URL("services/platform/middleware/buyer/src/index.ts", root).href],
-  ["@sidiora/layerx-seller-middleware", new URL("services/platform/middleware/seller/src/index.ts", root).href],
+  ["@sidioralabs/layerx-sdk", new URL("services/agent/sdk/typescript/src/index.ts", root).href],
+  ["@sidioralabs/layerx-buyer-middleware", new URL("services/platform/middleware/buyer/src/index.ts", root).href],
+  ["@sidioralabs/layerx-seller-middleware", new URL("services/platform/middleware/seller/src/index.ts", root).href],
 ]);
 const sourceRoots = [...sources.values()].map((url) => new URL("./", url).href);
 registerHooks({
@@ -37,11 +37,11 @@ registerHooks({
   },
 });
 
-const { BuyerMiddleware, LayerXPaymentHttpTransport } = await import("@sidiora/layerx-buyer-middleware");
-const { ProductionClient, SecretBytes, verifySequencerReceipt } = await import("@sidiora/layerx-sdk");
+const { BuyerMiddleware, LayerXPaymentHttpTransport } = await import("@sidioralabs/layerx-buyer-middleware");
+const { ProductionClient, SecretBytes, verifySequencerReceipt } = await import("@sidioralabs/layerx-sdk");
 const { decodePaymentExactLog, decodePaymentPayloadHeader, decodeSettlementHeader,
   PAYMENT_SIGNATURE_HEADER, PAYMENT_RESPONSE_HEADER, ReceiptPayloadAuthority, SellerMiddleware }
-  = await import("@sidiora/layerx-seller-middleware");
+  = await import("@sidioralabs/layerx-seller-middleware");
 const { paidMerchantOutcome, merchantCheckoutOutcome } = await import("../run-reference-apps.mjs");
 const { qualifyReferenceAppOutcomes } = await import("../qualify-reference-apps.mjs");
 const { SequencerReceiptClient } = await import("../support/runtime.mjs");

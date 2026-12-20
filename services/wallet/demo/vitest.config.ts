@@ -5,7 +5,7 @@ export default defineConfig({
   oxc: { jsx: { runtime: 'automatic' } },
   resolve: {
     alias: {
-      '@paxeer/wallet': fileURLToPath(new URL('../../../sdk/wallet/src/index.ts', import.meta.url)),
+      '@sidioralabs/paxeer-wallet': fileURLToPath(new URL('../../../sdk/wallet/src/index.ts', import.meta.url)),
     },
   },
   test: {

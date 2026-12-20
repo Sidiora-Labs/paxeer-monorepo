@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, test } from 'vitest';
-import { submittedTransfer } from '@paxeer/wallet';
+import { submittedTransfer } from '@sidioralabs/paxeer-wallet';
 import { mount } from '@/account/test/render';
 import { TransferSuccessResult } from './TransferSuccess';
 import { SUPPORTED_LOCALES } from '@/lib/locale';

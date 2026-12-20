@@ -32,10 +32,10 @@ async function installedLintUsesBundledManifestForSourceAndWasm(t) {
     "--package-lock=false", "--omit=dev", join(workspace, packed.filename)
   ], { cwd: consumer, encoding: "utf8" });
   rmSync(producer, { recursive: true });
-  const installed = join(consumer, "node_modules", "@sidiora", "layerx-program-sdk");
+  const installed = join(consumer, "node_modules", "@sidioralabs", "layerx-program-sdk");
   const bundledManifest = join(installed, "abi-manifest.tsv");
   assert.deepEqual(readFileSync(bundledManifest), readFileSync(join(sdk, "abi-manifest.tsv")));
-  assert.equal(existsSync(join(consumer, "node_modules", "@sidiora", "abi-manifest.tsv")), false);
+  assert.equal(existsSync(join(consumer, "node_modules", "@sidioralabs", "abi-manifest.tsv")), false);
   const bin = join(consumer, "node_modules", ".bin", "layerx-determinism-lint");
   assert.equal(realpathSync(bin), join(installed, manifest.bin["layerx-determinism-lint"]));
 

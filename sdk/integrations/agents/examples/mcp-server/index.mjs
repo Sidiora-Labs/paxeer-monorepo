@@ -1,9 +1,9 @@
 import { createServer } from "node:http";
-import { MAXIMUM_WEBHOOK_BYTES, loadAgentServiceProviders, readWebhookListener } from "@sidiora/layerx-agent-integrations";
-import { createMcpIntegration } from "@sidiora/layerx-agent-integrations/mcp";
+import { MAXIMUM_WEBHOOK_BYTES, loadAgentServiceProviders, readWebhookListener } from "@sidioralabs/layerx-agent-integrations";
+import { createMcpIntegration } from "@sidioralabs/layerx-agent-integrations/mcp";
 import { createInterface } from "node:readline";
-import { LAYERX_TOOLS } from "@sidiora/layerx-agent-integrations";
-import { LayerXMcpServer, VerifiedEventQueue } from "@sidiora/layerx-agent-integrations/mcp";
+import { LAYERX_TOOLS } from "@sidioralabs/layerx-agent-integrations";
+import { LayerXMcpServer, VerifiedEventQueue } from "@sidioralabs/layerx-agent-integrations/mcp";
 
 // Allow one discovery request without loading credentials or spend providers.
 if (process.argv.includes("--list-tools")) {

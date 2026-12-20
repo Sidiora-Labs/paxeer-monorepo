@@ -63,7 +63,7 @@ def prerequisites():
     require(node is not None, 'node must be preinstalled')
     playwright = APP / 'node_modules/@playwright/test/cli.js'
     require(playwright.is_file(), 'supply preinstalled Playwright dependencies')
-    require(SDK_DIST.is_file(), 'supply the prebuilt @paxeer/wallet SDK')
+    require(SDK_DIST.is_file(), 'supply the prebuilt @sidioralabs/paxeer-wallet SDK')
     base_url = endpoint('WALLET_TRANSFER_TRUTH_BASE_URL', loopback=True)
     endpoint('WALLET_TRANSFER_TRUTH_BROWSER_RPC_URL')
     endpoint('PAXEER_X_TRANSFER_FINAL_RPC_URL')

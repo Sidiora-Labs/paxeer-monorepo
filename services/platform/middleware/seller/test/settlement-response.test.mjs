@@ -5,7 +5,7 @@ import test from "node:test";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { committedVector, recordedCommittedReceipt } from "./committed-fixture.mjs";
 const { refusesUnboundCommitments } = await import("./committed-payment-fixture.mjs");
-const { decodeRawEip1559, keccak256, verifySequencerReceipt } = await import("@sidiora/layerx-sdk");
+const { decodeRawEip1559, keccak256, verifySequencerReceipt } = await import("@sidioralabs/layerx-sdk");
 const {
   LAYERX_LEDGER_ADDRESS,
   MiddlewareError,

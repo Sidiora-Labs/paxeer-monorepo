@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { abiSelector } from '@sidiora/layerx-sdk/browser';
+import { abiSelector } from '@sidioralabs/layerx-sdk/browser';
 import { RecordedSurfaceChain } from './recordedReceipts';
 
 export function inferenceRead(name: string): unknown {

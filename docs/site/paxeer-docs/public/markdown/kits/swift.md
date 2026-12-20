@@ -6,18 +6,20 @@ Read the chain registry with LayerXSDK 0.1.0 from source.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Install
+## Source build
 
-Extract `LayerXSDK-0.1.0.tar.gz` beside your Swift 5.9 executable package. Add the first line to the package dependencies and the second to your executable target dependencies in `Package.swift`. Remote installation awaits a standalone package root or registry release.
-
-```
-.package(path: "../LayerXSDK")
-.product(name: "LayerXSDK", package: "LayerXSDK")
-```
+Build `LayerXSDK` from source, in the monorepo at `sdk/platform/swift`. The library is not in a registry.
 
 ## Quickstart
 
-Use [main.swift](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/sdk/platform/swift/examples/quickstart/main.swift) from the archive as your executable entry point. Run the package to print the registered chain count in hexadecimal without a wallet.
+In a Swift executable package beside the checkout, add the local dependency and link the product to your target.
+
+```
+.package(path: "../paxeer-monorepo/sdk/platform/swift")
+.product(name: "LayerXSDK", package: "swift")
+```
+
+Use [main.swift](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/sdk/platform/swift/examples/quickstart/main.swift) from the checkout as your executable entry point. Run the package to print the registered chain count in hexadecimal without a wallet.
 
 ```
 swift run

@@ -5,8 +5,8 @@ import {
   LAYERX_BRIDGE_PRECOMPILE,
   abiSelector,
   bridgeOutCall,
-} from '@sidiora/layerx-sdk/browser';
-import { bridge } from '@paxeer/wallet';
+} from '@sidioralabs/layerx-sdk/browser';
+import { bridge } from '@sidioralabs/paxeer-wallet';
 import { formatUnits, parseTransaction } from 'viem';
 import { bridgePortfolio } from './test/portfolio';
 import { BridgeForm, BridgeView } from './BridgeView';

@@ -3,7 +3,7 @@ const { once } = require("node:events");
 const { createServer } = require("node:http");
 const test = require("node:test");
 
-const Querier = require("@pax-js/cosmos/rest").Querier;
+const Querier = require("@sidioralabs/pax-cosmos/rest").Querier;
 
 function rest_namespace_omits_routes_absent_at_head() {
 	assert.equal(typeof Querier.cosmos, "object");

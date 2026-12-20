@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { AgentHttpTransport, ProductionClient, keccak256, verifySequencerReceipt } from "@sidiora/layerx-sdk";
-import { BuyerMiddleware } from "@sidiora/layerx-buyer-middleware";
+import { AgentHttpTransport, ProductionClient, keccak256, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
+import { BuyerMiddleware } from "@sidioralabs/layerx-buyer-middleware";
 import { PaymentRpc, decodePaymentRequiredHeader, decodeSettlementHeader, encodePaymentPayloadHeader,
   paymentCommitment, verifyRpcPayment, verifyPaymentReceipt } from "../../seller/dist/index.js";
 import { agentSpend, bytes, exact, hex, keys, offer, payer, payloadFor, proof, txHash } from "./node-fixtures.mjs";

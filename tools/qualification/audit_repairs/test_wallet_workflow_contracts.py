@@ -55,7 +55,7 @@ def test_ci_discovery_wallet_pnpm_checks_gate_production_image():
     }
     manifest = json.loads((ROOT / "apps/wallet/package.json").read_text())
     assert manifest["packageManager"].startswith("pnpm@")
-    assert manifest["dependencies"]["@paxeer/wallet"] == "link:../../sdk/wallet"
+    assert manifest["dependencies"]["@sidioralabs/paxeer-wallet"] == "link:../../sdk/wallet"
     assert action(validate, "pnpm/action-setup@v4")["with"] == {
         "package_json_file": "apps/wallet/package.json"
     }

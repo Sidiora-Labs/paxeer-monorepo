@@ -1,13 +1,13 @@
-import type { SequencerReceiptKey } from "@sidiora/layerx-sdk";
+import type { SequencerReceiptKey } from "@sidioralabs/layerx-sdk";
 import type { ReceiptKeyEntry } from "./receipts.js";
-import { MiddlewareError } from "@sidiora/layerx-seller-middleware";
+import { MiddlewareError } from "@sidioralabs/layerx-seller-middleware";
 import type {
   FulfillmentRepository,
   StoredFulfillment,
   WebhookClaimResult,
   WebhookDeliveryClaim,
   WebhookDeliveryStore,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 
 export class FixedReceiptKeys {
   readonly #keys: readonly SequencerReceiptKey[];

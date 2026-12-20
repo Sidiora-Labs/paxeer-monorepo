@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import type { BrowserInput, BrowserTouchPoint, BrowserViewport } from '@paxeer/wallet-core/browser';
+import type { BrowserInput, BrowserTouchPoint, BrowserViewport } from '@sidioralabs/paxeer-wallet-core/browser';
 import type { BrowserMessages } from '@/lib/locale/browser-messages';
 
 function modifiers(event: { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) {

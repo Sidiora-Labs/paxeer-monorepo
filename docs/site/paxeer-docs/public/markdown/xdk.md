@@ -4,6 +4,8 @@
 
 Build Paxeer X applications in seven languages with native activities, human journeys, agent tools, exchange integrations, and local proof verification.
 
+See [SDK quickstarts](https://docs.paxeer.app/sdk-quickstarts) for registry commands and source builds.
+
 ## Choose your integration plane
 
 XDK is the Paxeer X developer toolkit across native activities, payments, Programs, exchange operations, identity, and verifiable settlement. Package and import names use `layerx`; use the exact language identifiers below in your application.
@@ -16,15 +18,15 @@ XDK is the Paxeer X developer toolkit across native activities, payments, Progra
 | MCP | Tool calls from assistants through the same agent daemon gates. | [22 catalogue tools, plus 11 session tools in Full mode (33 total)](https://docs.paxeer.app/mcp) |
 | Offline verification | Independent signed-receipt and block-commitment evidence checks. | Language-specific local verifiers |
 
-The hosted gateway in `services/platform/hosted/gateway` serves `px_register` and `px_requestFunds`. Platform SDK receipt verifiers bind signed receipt bytes to the raw transaction and independently trusted receipt keys. That signature check reaches `receipted`; `committed` verification also requires authenticated block and inclusion evidence. The LayerX kernel inside paxd executes and orders each transaction and builds each block; validators check and commit it. A receipt is final when its block is committed. Rust `layerx-sdk` also exposes `production::verify_receipt` with an independently supplied `AuthorizedBatch`.
+The hosted gateway in `services/platform/hosted/gateway` serves `px_register` and `px_requestFunds`. Platform SDK receipt verifiers bind signed receipt bytes to the raw transaction and independently trusted receipt keys. That signature check reaches `receipted`; `committed` verification also requires authenticated block and inclusion evidence. The LayerX kernel inside paxd executes and orders each transaction and builds each block; validators check and commit it. A receipt is final when its block is committed. Rust `sidioralabs-layerx-sdk` also exposes `production::verify_receipt` with an independently supplied `AuthorizedBatch`.
 
 ## Seven language SDKs
 
 | Language | Package | Payment entry point | Receipt verifier |
 | --- | --- | --- | --- |
-| Rust | `layerx-sdk` in services/agent/crates/layerx-sdk | `RpcClient::send_raw_transaction` | `production::verify_receipt` |
-| TypeScript | `@sidiora/layerx-sdk` in services/agent/sdk/typescript | `JsonRpcClient.sendRawTransaction`; `ProductionClient.human` | `verifySequencerReceipt` |
-| Python | `layerx-sdk` in services/agent/sdk/python | `PaymentRpc.send`; `ProductionClient.human` | `verify_sequencer_receipt` |
+| Rust | `sidioralabs-layerx-sdk` in services/agent/crates/layerx-sdk | `RpcClient::send_raw_transaction` | `production::verify_receipt` |
+| TypeScript | `@sidioralabs/layerx-sdk` in services/agent/sdk/typescript | `JsonRpcClient.sendRawTransaction`; `ProductionClient.human` | `verifySequencerReceipt` |
+| Python | `sidioralabs-layerx-sdk` in services/agent/sdk/python | `PaymentRpc.send`; `ProductionClient.human` | `verify_sequencer_receipt` |
 | Go | `sdk/platform/go` | `Client.Human` | `VerifySequencerReceipt` |
 | JVM | `com.sidiora.layerx:layerx-sdk` in sdk/platform/jvm | `ProductionClient.human` | `LocalVerifier.verifySequencerReceipt` |
 | Swift | `LayerXSDK` in sdk/platform/swift | `humanMoveQuote` / `humanMoveCommit` | `LocalVerifier.verifySequencerReceipt` |

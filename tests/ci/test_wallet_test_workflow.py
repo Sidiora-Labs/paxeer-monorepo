@@ -39,8 +39,8 @@ def test_sdk_wallet_declares_pnpm():
 
 def test_wallet_vitest_aliases_node_sqlite():
     config = (WALLET / "vitest.config.ts").read_text()
-    assert re.search(r"'@sidiora/layerx-sdk':\s*layerxSdkBrowser\b", config)
-    assert re.search(r"'@sidiora/layerx-sdk/browser':\s*layerxSdkBrowser\b", config)
+    assert re.search(r"'@sidioralabs/layerx-sdk':\s*layerxSdkBrowser\b", config)
+    assert re.search(r"'@sidioralabs/layerx-sdk/browser':\s*layerxSdkBrowser\b", config)
     match = re.search(
         r"const layerxSdkBrowser = path.resolve\(\s*__dirname,\s*'([^']+)'\s*,?\s*\)",
         config,
@@ -71,8 +71,8 @@ def test_wallet_vitest_aliases_node_sqlite():
         "LaunchpadView.test.tsx", "WebDataView.test.tsx", "surface-confirmation.test.ts",
     ):
         text = (WALLET / "src/surfaces" / name).read_text()
-        assert "from '@sidiora/layerx-sdk/browser'" in text, name
-        assert "from '@sidiora/layerx-sdk'" not in text, name
+        assert "from '@sidioralabs/layerx-sdk/browser'" in text, name
+        assert "from '@sidioralabs/layerx-sdk'" not in text, name
 
 
 def test_wallet_setup_provides_web_locks():

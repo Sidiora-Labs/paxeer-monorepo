@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { SingleProcessWebhookDeliveryStore, mountLayerXOnRequest } from "@sidiora/layerx-next";
+import { SingleProcessWebhookDeliveryStore, mountLayerXOnRequest } from "@sidioralabs/layerx-next";
 import { FileFulfillmentRepository } from "./fulfillment.mjs";
 
 const resourceBody = await readFile(new URL("../resource.json", import.meta.url), "utf8");

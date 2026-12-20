@@ -37,7 +37,7 @@ if (process.argv.includes('--rewrite')) {
     const source = await readFile(path, 'utf8');
     await writeFile(
       path,
-      source.replaceAll('@sidiora/layerx-sdk/browser', specifier),
+      source.replaceAll('@sidioralabs/layerx-sdk/browser', specifier),
     );
   }
 } else {
@@ -55,7 +55,7 @@ if (process.argv.includes('--rewrite')) {
       if (
         (!ts.isImportDeclaration(statement) &&
           !ts.isExportDeclaration(statement)) ||
-        statement.moduleSpecifier?.text !== '@sidiora/layerx-sdk/browser'
+        statement.moduleSpecifier?.text !== '@sidioralabs/layerx-sdk/browser'
       )
         continue;
       const bindings = ts.isImportDeclaration(statement)
@@ -121,7 +121,7 @@ if (process.argv.includes('--rewrite')) {
   await rm(entry);
 
   // Source consumers use the original SDK; distributed imports use the bundled copy.
-  const link = join(root, 'node_modules/@sidiora/layerx-sdk');
+  const link = join(root, 'node_modules/@sidioralabs/layerx-sdk');
   await mkdir(dirname(link), { recursive: true });
   const existing = await lstat(link).catch(() => null);
   if (existing?.isSymbolicLink()) await rm(link);

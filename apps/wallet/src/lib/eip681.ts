@@ -6,4 +6,4 @@ export {
   extractAddress,
   type Eip681Params,
   type PaymentRequest,
-} from '@paxeer/wallet-core/payment';
+} from '@sidioralabs/paxeer-wallet-core/payment';

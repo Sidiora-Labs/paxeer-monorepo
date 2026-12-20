@@ -9,7 +9,7 @@ import { test } from "node:test";
 const sdkSourceRoot = new URL("../../../agent/sdk/typescript/src/", import.meta.url);
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "@sidiora/layerx-sdk") {
+    if (specifier === "@sidioralabs/layerx-sdk") {
       return { url: new URL("index.ts", sdkSourceRoot).href, shortCircuit: true };
     }
     if (context.parentURL?.startsWith(sdkSourceRoot.href)
@@ -28,7 +28,7 @@ registerHooks({
     return nextLoad(url, context);
   },
 });
-const { keccak256, verifySequencerReceipt } = await import("@sidiora/layerx-sdk");
+const { keccak256, verifySequencerReceipt } = await import("@sidioralabs/layerx-sdk");
 const {
   RAW_TRANSACTION_RESPONSE_BYTES,
   RAW_TRANSACTION_TIMEOUT_MS,

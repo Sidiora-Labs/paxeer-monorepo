@@ -13,9 +13,9 @@ import {
   type ConnectSession as CoreConnectSession,
   type DappApprovalRequest,
   type DappContext,
-} from '@paxeer/wallet-core/connect';
+} from '@sidioralabs/paxeer-wallet-core/connect';
 import { ethers } from 'ethers';
-import type { ConfirmRequest, Hex, TypedDataPayload, WalletTransaction } from '@paxeer/wallet';
+import type { ConfirmRequest, Hex, TypedDataPayload, WalletTransaction } from '@sidioralabs/paxeer-wallet';
 import { approvalFacts } from '../approval/request';
 
 export { CONNECT_METHODS };
@@ -26,7 +26,7 @@ export type {
   ConnectIdentity as ConnectToken,
   ConnectResponse as ConnectAnswer,
   OriginStatus,
-} from '@paxeer/wallet-core/connect';
+} from '@sidioralabs/paxeer-wallet-core/connect';
 
 export type DappFacts = Pick<
   DappContext,

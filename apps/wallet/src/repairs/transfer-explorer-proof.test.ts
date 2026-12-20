@@ -21,7 +21,7 @@ import {
   submittedTransfer,
   type TransferObservation,
   type ReceiptKeyPin,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { PAXEER_CONFIG } from '../lib/constants';
 import { WalletSigner } from '../wallet/signer';
 import { TransferSuccessResult } from '../components/TransferSuccess';

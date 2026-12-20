@@ -10,7 +10,7 @@ these payment-write routes. For native node transactions, follow the
 [reference applications](../guide/reference-applications.md).
 
 ```sh
-python3 -m pip install layerx-sdk
+python3 -m pip install sidioralabs-layerx-sdk
 ```
 
 | Variable | What it is |

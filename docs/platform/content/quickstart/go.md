@@ -10,7 +10,7 @@ these payment-write routes. For native node transactions, follow the
 [reference applications](../guide/reference-applications.md).
 
 ```sh
-go get github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go
+go get github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go@v0.1.0
 ```
 
 | Variable | What it is |

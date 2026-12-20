@@ -8,11 +8,9 @@ Evaluate payment offers and check receipt evidence.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install @sidiora/layerx-buyer-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
+npm install @sidioralabs/layerx-buyer-middleware@0.1.0 @sidioralabs/layerx-sdk@0.1.0
 ```
 
 ## Quickstart
@@ -20,8 +18,8 @@ npm install @sidiora/layerx-buyer-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { PxClient } from "@sidiora/layerx-sdk";
-import { evidenceRung } from "@sidiora/layerx-buyer-middleware";
+import { PxClient } from "@sidioralabs/layerx-sdk";
+import { evidenceRung } from "@sidioralabs/layerx-buyer-middleware";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();

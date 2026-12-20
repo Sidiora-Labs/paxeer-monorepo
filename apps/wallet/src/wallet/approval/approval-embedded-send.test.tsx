@@ -3,7 +3,7 @@ import { act, StrictMode, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { ethers } from 'ethers';
-import type { ConfirmRequest, WalletTransaction } from '@paxeer/wallet';
+import type { ConfirmRequest, WalletTransaction } from '@sidioralabs/paxeer-wallet';
 import { useWallet, type WalletContextValue } from '@/wallet/WalletProvider';
 import { IdentitySession } from '@/wallet/identity';
 import {

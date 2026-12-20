@@ -3,9 +3,9 @@ import { registerHooks, stripTypeScriptTypes } from "node:module";
 
 // Exercise committed sources without requiring generated dist/ files or a build toolchain.
 const packages = new Map([
-  ["@sidiora/layerx-sdk", new URL("../../../../agent/sdk/typescript/src/", import.meta.url)],
+  ["@sidioralabs/layerx-sdk", new URL("../../../../agent/sdk/typescript/src/", import.meta.url)],
   ...["buyer", "seller", "merchant"].map((name) => [
-    `@sidiora/layerx-${name}-middleware`, new URL(`../../../middleware/${name}/src/`, import.meta.url),
+    `@sidioralabs/layerx-${name}-middleware`, new URL(`../../../middleware/${name}/src/`, import.meta.url),
   ]),
 ]);
 const roots = [...packages.values()].map((url) => url.href);

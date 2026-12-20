@@ -1,5 +1,7 @@
 # Swift SDK quickstart
 
+Build `LayerXSDK` from source, in the monorepo at `sdk/platform/swift`. The library is not in a registry.
+
 SwiftPM product: `LayerXSDK` at `sdk/platform/swift`. There is no
 public JSON-RPC client in this package.
 

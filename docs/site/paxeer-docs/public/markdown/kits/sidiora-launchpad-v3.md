@@ -8,11 +8,9 @@ Inspect the factory ABI and connect to a verified deployment.
 
 ## Install
 
-Use the following commands after the next release.
-
 ```
 npm init -y
-npm install sidiora-launchpad-v3@0.1.0
+npm install @sidioralabs/incipio@0.1.0
 ```
 
 ## Quickstart
@@ -20,7 +18,7 @@ npm install sidiora-launchpad-v3@0.1.0
 Save as check.mjs and run node check.mjs with Node.js 22 or later.
 
 ```
-import { connectIncipio } from 'sidiora-launchpad-v3';
+import { connectIncipio } from '@sidioralabs/incipio';
 
 const api = await connectIncipio();
 const { items } = await api.coins(1);

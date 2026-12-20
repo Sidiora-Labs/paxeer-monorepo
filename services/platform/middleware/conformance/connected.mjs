@@ -5,9 +5,9 @@ import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { authenticatedAgentTransport, loadAgentServiceProviders } from "@sidiora/layerx-agent-integrations";
-import { PlatformSdkError, eip1559SigningHash, idempotencyKey } from "@sidiora/layerx-sdk";
-import { decodePaymentRequiredHeader, decodeSettlementHeader, encodePaymentPayloadHeader, verifyPaymentReceipt } from "@sidiora/layerx-seller-middleware";
+import { authenticatedAgentTransport, loadAgentServiceProviders } from "@sidioralabs/layerx-agent-integrations";
+import { PlatformSdkError, eip1559SigningHash, idempotencyKey } from "@sidioralabs/layerx-sdk";
+import { decodePaymentRequiredHeader, decodeSettlementHeader, encodePaymentPayloadHeader, verifyPaymentReceipt } from "@sidioralabs/layerx-seller-middleware";
 
 import { receiptKeysFromEnvironment } from "../../examples/support/runtime.mjs";
 import { readConnectedBalance, verifyConnectedRecovery } from "./connected-balance.mjs";

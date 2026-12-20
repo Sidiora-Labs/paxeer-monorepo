@@ -8,7 +8,7 @@ import {
   ReceiptPayloadAuthority,
   SellerMiddleware,
   encodePaymentPayloadHeader,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import { DurableFulfillmentRepository } from "../../seller/dist/fulfillment.js";
 import {
   ConformanceSequencer,

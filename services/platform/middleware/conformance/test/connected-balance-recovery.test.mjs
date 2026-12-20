@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { AgentEnvelopeTransport, AgentSessionCredential, LayerXKeyCredential, PlatformSdkError, Rung, SecretBytes } from "@sidiora/layerx-sdk";
+import { AgentEnvelopeTransport, AgentSessionCredential, LayerXKeyCredential, PlatformSdkError, Rung, SecretBytes } from "@sidioralabs/layerx-sdk";
 import { readConnectedBalance, verifyConnectedRecovery } from "../connected-balance.mjs";
 
 // The peer fixture follows read.balance's BalanceValue and VerificationStatus

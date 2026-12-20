@@ -7,14 +7,14 @@ import { join } from "node:path";
 import test from "node:test";
 import express from "express";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
-import { decodeRawEip1559, keccak256 } from "@sidiora/layerx-sdk";
+import { decodeRawEip1559, keccak256 } from "@sidioralabs/layerx-sdk";
 import {
   LAYERX_LEDGER_ADDRESS,
   decodePaymentRequiredHeader,
   decodeSettlementHeader,
   encodePaymentPayloadHeader,
   verifyRpcPayment,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import {
   DECLARED_KEYS,
   LAYERX_RECEIPT_KEYS_JSON,

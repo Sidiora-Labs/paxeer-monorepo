@@ -162,6 +162,6 @@ def test_wallet_demo_tests_wired():
     assert_workspace_package("services/wallet/demo")
     agent_sdk_prerequisites(steps, run)
     package = json.loads((ROOT / "services/wallet/demo/package.json").read_text())
-    assert package["dependencies"]["@paxeer/wallet"] == "workspace:*"
+    assert package["dependencies"]["@sidioralabs/paxeer-wallet"] == "workspace:*"
     assert "jsdom" in package["devDependencies"]
     assert list((ROOT / "services/wallet/demo/src").rglob("*.test.tsx"))

@@ -1,6 +1,6 @@
 'use client';
 
-import { kernelUnavailableFrom, type BankAsset, type BankBalance } from '@paxeer/wallet';
+import { kernelUnavailableFrom, type BankAsset, type BankBalance } from '@sidioralabs/paxeer-wallet';
 import { AmountText, ErrorState, Skeleton } from '@/components/ui/primitives';
 import { units } from './format';
 import { errorMessage, kernelStateGate, useAsync } from './hooks';

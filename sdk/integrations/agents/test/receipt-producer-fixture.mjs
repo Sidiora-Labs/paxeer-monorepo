@@ -2,8 +2,8 @@ import "./receipt-source-loader.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-export const sdk = await import("@sidiora/layerx-sdk");
-export const middleware = await import("@sidiora/layerx-agent-middleware");
+export const sdk = await import("@sidioralabs/layerx-sdk");
+export const middleware = await import("@sidioralabs/layerx-agent-middleware");
 export const daemon = await import("../src/daemon-providers.ts");
 export const services = await import("../src/services.ts");
 export const config = await import("../src/config.ts");

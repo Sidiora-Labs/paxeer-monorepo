@@ -13,8 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Chainflow data gateway</p>
       <h2>Install</h2>
-      <p>Use the following commands after the next release.</p>
-      <pre><code>{"cargo new demo\ncd demo\ncargo add chainflow-data-gateway@=0.1.0\ncargo add tokio --features macros,rt-multi-thread"}</code></pre>
+      <pre><code>{"cargo new demo\ncd demo\ncargo add sidioralabs-chainflow-data-gateway@=0.1.0\ncargo add tokio --features macros,rt-multi-thread"}</code></pre>
       <h2>Quickstart</h2>
       <p>Save as src/main.rs and run cargo run.</p>
       <pre><code>{"use chainflow_data_gateway::ChainflowDataGatewayClient;\n\n#[tokio::main]\nasync fn main() -> Result<(), Box<dyn std::error::Error>> {\n    let client = ChainflowDataGatewayClient::builder().build()?;\n    let response = client.gateway().list_health().send().await?;\n    println!(\"{}\", std::str::from_utf8(&response)?.trim());\n    Ok(())\n}"}</code></pre>

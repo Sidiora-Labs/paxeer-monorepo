@@ -22,7 +22,7 @@ implements those operations.
 ## SDK JVM
 
 The [Maven project](../sdk/platform/jvm/pom.xml) targets Java 21, publishes the
-coordinate `com.sidiora.layerx:layerx-sdk`, and exposes Java package
+coordinate `com.sidioralabs:layerx-sdk`, and exposes Java package
 `com.sidiora.layerx.sdk`. Kotlin helpers live in
 [`LayerX.kt`](../sdk/platform/jvm/src/main/kotlin/com/sidiora/layerx/sdk/LayerX.kt).
 

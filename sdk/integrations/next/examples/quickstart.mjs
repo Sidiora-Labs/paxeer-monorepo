@@ -1,5 +1,5 @@
-import { assertNoPublishedSecrets } from "@sidiora/layerx-next";
-import { scanBundleArtifacts } from "@sidiora/layerx-next/scan";
+import { assertNoPublishedSecrets } from "@sidioralabs/layerx-next";
+import { scanBundleArtifacts } from "@sidioralabs/layerx-next/scan";
 
 assertNoPublishedSecrets(process.env);
 const rpc = "https://api-mainnet-beta.paxeer.network";

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { ethers } from 'ethers';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { WalletInterface, type ConfirmRequest } from '@paxeer/wallet';
+import { WalletInterface, type ConfirmRequest } from '@sidioralabs/paxeer-wallet';
 import { createApprovalHost } from '@/wallet/approval/host';
 import {
   buildSwap,

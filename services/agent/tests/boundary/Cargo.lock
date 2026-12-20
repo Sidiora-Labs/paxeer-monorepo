@@ -17,7 +17,7 @@ name = "agent-boundary-conformance"
 version = "0.1.0"
 dependencies = [
  "layerx-client",
- "layerx-crypto",
+ "sidioralabs-layerx-crypto",
 ]
 
 [[package]]
@@ -530,40 +530,20 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
- "layerx-crypto",
  "layerx-program-sdk",
  "layerx-programs-ai-market",
  "layerx-programs-registry",
  "layerx-programs-runtime",
  "layerx-proof",
  "layerx-types",
- "layerx-wire",
  "rustix",
  "rustls",
  "serde_json",
  "sha2",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
  "tungstenite",
  "ureq",
-]
-
-[[package]]
-name = "layerx-crypto"
-version = "0.1.0"
-dependencies = [
- "argon2",
- "bip39",
- "chacha20poly1305",
- "ed25519-dalek",
- "hkdf",
- "hmac",
- "k256",
- "layerx-types",
- "layerx-wire",
- "openssl",
- "sha2",
- "sha3",
- "subtle",
- "zeroize",
 ]
 
 [[package]]
@@ -614,23 +594,16 @@ dependencies = [
 name = "layerx-proof"
 version = "0.1.0"
 dependencies = [
- "layerx-crypto",
  "layerx-programs-runtime",
  "layerx-types",
- "layerx-wire",
  "sha2",
+ "sidioralabs-layerx-crypto",
+ "sidioralabs-layerx-wire",
 ]
 
 [[package]]
 name = "layerx-types"
 version = "0.1.0"
-
-[[package]]
-name = "layerx-wire"
-version = "0.1.0"
-dependencies = [
- "layerx-types",
-]
 
 [[package]]
 name = "libc"
@@ -1043,6 +1016,33 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "sidioralabs-layerx-crypto"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "bip39",
+ "chacha20poly1305",
+ "ed25519-dalek",
+ "hkdf",
+ "hmac",
+ "k256",
+ "layerx-types",
+ "openssl",
+ "sha2",
+ "sha3",
+ "sidioralabs-layerx-wire",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "sidioralabs-layerx-wire"
+version = "0.1.0"
+dependencies = [
+ "layerx-types",
+]
 
 [[package]]
 name = "signature"

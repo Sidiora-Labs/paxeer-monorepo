@@ -33,7 +33,7 @@ def test_workspace_graph_has_no_adapter_or_kernel_proof_edges():
         packages[package_id]["name"]: package_id
         for package_id in metadata["workspace_members"]
     }
-    forbidden = {"layerx-proof", "layerx-wire"}
+    forbidden = {"layerx-proof", "sidioralabs-layerx-wire"}
     for name in ("layerx-programs-registry", "layerx-programs-sandbox"):
         assert name in members, f"{name} is missing from the workspace"
         dependencies = {

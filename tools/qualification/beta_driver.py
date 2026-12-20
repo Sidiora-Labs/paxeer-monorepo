@@ -834,8 +834,8 @@ def typescript_first_payment(ctx: CaseContext) -> None:
     environment = sample_environment(ctx, "typescript")
     published = {
         "packages": [
-            node_package(sample, "@sidiora/layerx-sdk"),
-            node_package(sample, "@sidiora/layerx-buyer-middleware"),
+            node_package(sample, "@sidioralabs/layerx-sdk"),
+            node_package(sample, "@sidioralabs/layerx-buyer-middleware"),
         ],
         "node": ctx.run(("node", "--version"), label="node-version").output.strip(),
     }
@@ -1131,10 +1131,10 @@ def load_adoption_sample_measurements() -> list[dict[str, object]]:
 def middleware_ten_line_integration(ctx: CaseContext) -> None:
     measurements = load_adoption_sample_measurements()
     workspaces = (
-        "@sidiora/layerx-seller-middleware",
-        "@sidiora/layerx-buyer-middleware",
-        "@sidiora/layerx-merchant-middleware",
-        "@sidiora/layerx-agent-middleware",
+        "@sidioralabs/layerx-seller-middleware",
+        "@sidioralabs/layerx-buyer-middleware",
+        "@sidioralabs/layerx-merchant-middleware",
+        "@sidioralabs/layerx-agent-middleware",
         "@sidiora/layerx-middleware-conformance",
     )
     for workspace in workspaces:
@@ -1155,10 +1155,10 @@ def middleware_ten_line_integration(ctx: CaseContext) -> None:
         {
             "ecosystem": "middleware",
             "packages": [
-                node_package(sample, "@sidiora/layerx-buyer-middleware"),
-                node_package(sample, "@sidiora/layerx-seller-middleware"),
-                node_package(sample, "@sidiora/layerx-merchant-middleware"),
-                node_package(sample, "@sidiora/layerx-agent-middleware"),
+                node_package(sample, "@sidioralabs/layerx-buyer-middleware"),
+                node_package(sample, "@sidioralabs/layerx-seller-middleware"),
+                node_package(sample, "@sidioralabs/layerx-merchant-middleware"),
+                node_package(sample, "@sidioralabs/layerx-agent-middleware"),
             ],
         },
     )

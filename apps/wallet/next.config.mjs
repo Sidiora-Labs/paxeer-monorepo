@@ -110,11 +110,11 @@ const nextConfig = {
     // Polyfill for wallet-core crypto deps
     config.resolve.alias = {
       ...config.resolve.alias,
-      '@paxeer/wallet$': walletSdk,
-      '@paxeer/wallet-vault': walletVaultSrc,
-      '@paxeer/wallet-core': walletCoreSrc,
-      '@sidiora/layerx-sdk/browser$': layerxSdkBrowser,
-      '@sidiora/layerx-sdk$': layerxSdk,
+      '@sidioralabs/paxeer-wallet$': walletSdk,
+      '@sidioralabs/paxeer-wallet-vault': walletVaultSrc,
+      '@sidioralabs/paxeer-wallet-core': walletCoreSrc,
+      '@sidioralabs/layerx-sdk/browser$': layerxSdkBrowser,
+      '@sidioralabs/layerx-sdk$': layerxSdk,
     };
     config.module.rules.push({
       test: /\.(m?js|tsx?)$/,

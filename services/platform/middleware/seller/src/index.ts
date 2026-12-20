@@ -21,7 +21,7 @@ import {
   verifySequencerReceipt,
   type SequencerReceiptKey,
   type SequencerReceiptVerification,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 
 export const X402_VERSION = 2 as const;
 export const PAYMENT_REQUIRED_HEADER = "PAYMENT-REQUIRED" as const;

@@ -78,7 +78,8 @@ def test_checkout_and_toolchain_feed_every_cargo_check_in_sdk_directory():
         # The default resolves from actions/checkout's monorepo root.
         directory = ROOT / job["defaults"]["run"]["working-directory"]
         manifest = tomllib.loads((directory / "Cargo.toml").read_text(encoding="utf-8"))
-        assert manifest["package"]["name"] == "chainflow-data-gateway"
+        assert manifest["package"]["name"] == "sidioralabs-chainflow-data-gateway"
+        assert manifest["lib"]["name"] == "chainflow_data_gateway"
 
 
 def test_all_features_keeps_required_mock_target_and_gated_sdk_surfaces():

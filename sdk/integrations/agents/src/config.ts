@@ -1,4 +1,4 @@
-import { AgentEnvelopeTransport, AgentSessionCredential, LayerXKeyCredential, isSelectableProtocolVersion, SecretBytes, type SelectableProtocolVersion, type SequencerReceiptKey } from "@sidiora/layerx-sdk";
+import { AgentEnvelopeTransport, AgentSessionCredential, LayerXKeyCredential, isSelectableProtocolVersion, SecretBytes, type SelectableProtocolVersion, type SequencerReceiptKey } from "@sidioralabs/layerx-sdk";
 
 export const DECLARED_KEYS = [
   "LAYERX_AGENT_RPC_URL",

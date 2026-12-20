@@ -1,6 +1,6 @@
-import { AgentMiddleware, type AgentBudgetLedger, type AgentPreparationBudget, type AgentSigner, type AgentReceiptResolver } from "@sidiora/layerx-agent-middleware";
-import { ProductionClient } from "@sidiora/layerx-sdk";
-import type { WebhookDeliveryStore } from "@sidiora/layerx-seller-middleware";
+import { AgentMiddleware, type AgentBudgetLedger, type AgentPreparationBudget, type AgentSigner, type AgentReceiptResolver } from "@sidioralabs/layerx-agent-middleware";
+import { ProductionClient } from "@sidioralabs/layerx-sdk";
+import type { WebhookDeliveryStore } from "@sidioralabs/layerx-seller-middleware";
 import {
   AgentIntegrationError,
   readDeclaredConfig,

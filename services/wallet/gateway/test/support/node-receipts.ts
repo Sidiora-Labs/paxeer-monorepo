@@ -58,7 +58,7 @@ function withProductionSources<T>(load: () => T): T {
       const parent = context.parentURL?.startsWith('file:') ? fileURLToPath(context.parentURL) : '';
       if (parent.startsWith(walletSource + '/') || parent.startsWith(agentSource + '/')) {
         let target: string | undefined;
-        if (specifier === '@sidiora/layerx-sdk/browser')
+        if (specifier === '@sidioralabs/layerx-sdk/browser')
           target = resolve(agentSource, 'browser.ts');
         else if (specifier.startsWith('@noble/')) target = walletRequire.resolve(specifier);
         else if (specifier.startsWith('.') && specifier.endsWith('.js')) {

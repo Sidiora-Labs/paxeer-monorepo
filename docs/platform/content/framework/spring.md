@@ -1,5 +1,12 @@
 # Spring Boot quickstart
 
+Build `com.sidiora.layerx:layerx-spring-boot-starter` from source, in the monorepo at `sdk/integrations/spring`. This Maven coordinate is not in a registry. Install locally from the repository root before using the dependency below.
+
+```sh
+mvn -f sdk/platform/jvm/pom.xml install
+mvn -f sdk/integrations/spring/pom.xml install
+```
+
 Charge for an endpoint in a Spring Boot service. Two beans; the starter wires the filters.
 
 ## Before you start

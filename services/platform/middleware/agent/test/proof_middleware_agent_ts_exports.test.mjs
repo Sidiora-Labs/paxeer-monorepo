@@ -2,7 +2,7 @@ import "./production-sources.mjs";
 /*
 Proves: agent/src/daemon.ts decodeDaemonPrepared/decodeDaemonSubmission/signedActivityId and
 agent/src/index.ts AgentMiddleware/AgentGrantMiddleware/verifyCommittedAgentPayment ->
-@sidiora/layerx-agent-middleware exports -> committedReceiptConsumer and agents/src/
+@sidioralabs/layerx-agent-middleware exports -> committedReceiptConsumer and agents/src/
 integration.ts, service-providers.ts, services.ts, daemon-providers.ts, tools.ts.
 
 Repairs: daemon.ts and daemon-providers.ts emitted decimal receipt-key heights that
@@ -32,12 +32,12 @@ import { secp256k1 } from "@noble/curves/secp256k1.js";
 const {
   AgentGrantMiddleware, AgentMiddleware, decodeDaemonPrepared, decodeDaemonSubmission,
   decodeDaemonSubmitResult, resolveDaemonReceipt, signedActivityId, verifyAgentPayment,
-} = await import("@sidiora/layerx-agent-middleware");
+} = await import("@sidioralabs/layerx-agent-middleware");
 import { daemonFixture } from "./repair-support.mjs";
 import {
   decodeRawEip1559, eip1559SigningHash, keccak256, SecretBytes,
-} from "@sidiora/layerx-sdk";
-import { ReceiptPayloadAuthority } from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-sdk";
+import { ReceiptPayloadAuthority } from "@sidioralabs/layerx-seller-middleware";
 import { committedReceiptConsumer } from "./committed-receipt.test.mjs";
 
 // Execute the actual integration sources: the declared gate builds only the SDK,

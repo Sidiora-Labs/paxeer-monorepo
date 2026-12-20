@@ -21,7 +21,7 @@ import {
   SIDIORA_DECIMALS,
   sponsoredBatchDigest as agentBatchDigest,
   type SponsoredBatch,
-} from '@sidiora/layerx-sdk';
+} from '@sidioralabs/layerx-sdk';
 import {
   assertSendTxResponse,
   BindingRefusedError,

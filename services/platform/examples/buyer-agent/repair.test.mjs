@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { keccak256, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { keccak256, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import { buyerHumanUrl, runBuyerAgent } from "./index.mjs";
 import {
   LayerXApplicationStateError,

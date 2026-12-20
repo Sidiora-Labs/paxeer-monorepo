@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
 import { usePathname } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
-import { EndpointClient, KernelAvailability, type KernelAvailabilityState } from '@paxeer/wallet';
+import { EndpointClient, KernelAvailability, type KernelAvailabilityState } from '@sidioralabs/paxeer-wallet';
 import { DesktopFooter } from '@/components/nav/DesktopFooter';
 import { DesktopHeader } from '@/components/nav/DesktopHeader';
 import {

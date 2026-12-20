@@ -5,14 +5,14 @@ Server-side agents can expose spend, tracking and receipt verification tools thr
 ## Quickstart
 
 ```sh
-npm install @sidiora/layerx-agent-integrations@0.1.0
+npm install @sidioralabs/layerx-agent-integrations@0.1.0
 ```
 
 Save this as `quickstart.mjs` and run `node quickstart.mjs`. It reads `eth_chainId` once from the public endpoint in [docs/readme/PUBLIC-RPC.md](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/docs/readme/PUBLIC-RPC.md) and checks for `0x7d`. The local MCP discovery request uses only tool descriptions and an in-memory queue. This test double supports discovery only. No provider, signing key or tool execution is involved.
 
 ```js
-import { LAYERX_TOOLS } from "@sidiora/layerx-agent-integrations";
-import { LayerXMcpServer, VerifiedEventQueue } from "@sidiora/layerx-agent-integrations/mcp";
+import { LAYERX_TOOLS } from "@sidioralabs/layerx-agent-integrations";
+import { LayerXMcpServer, VerifiedEventQueue } from "@sidioralabs/layerx-agent-integrations/mcp";
 
 const rpc = "https://api-mainnet-beta.paxeer.network";
 const response = await fetch(rpc, {

@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
-import { ProductionClient, SecretBytes, decodeRawEip1559, keccak256 } from "@sidiora/layerx-sdk";
+import { ProductionClient, SecretBytes, decodeRawEip1559, keccak256 } from "@sidioralabs/layerx-sdk";
 import {
   MiddlewareError, PAYMENT_REQUIRED_HEADER, PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER,
   PaymentRpc, decodePaymentPayloadHeader, encodeLedgerDraw, encodePaymentPayloadHeader,
   encodePaymentRequiredHeader, encodeSettlementHeader,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import { BuyerMiddleware, LayerXPaymentHttpTransport, grantPaymentHeader } from "../dist/index.js";
 
 // Task 22.31.436: buyer-draw-recipient is proved by buyerDrawRecipientThroughNode,

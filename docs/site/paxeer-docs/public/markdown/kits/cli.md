@@ -6,9 +6,9 @@ Inspect commands for accounts, receipts and program workspaces.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Release status
+## Source build
 
-The layerx-platform-cli 0.1.0 command depends on the emulator and unpublished Rust crates.
+Build `layerx-platform-cli` from source, in the monorepo at `tools/platform/cli`. Publication requires the emulator and its Rust dependencies.
 
 ## Main calls
 

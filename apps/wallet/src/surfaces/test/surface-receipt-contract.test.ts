@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import './chain.test';
 import { expect, test } from 'vitest';
-import { BRIDGE_EVENTS } from '@sidiora/layerx-sdk/browser';
+import { BRIDGE_EVENTS } from '@sidioralabs/layerx-sdk/browser';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { act, createElement } from 'react';
@@ -12,7 +12,7 @@ import {
   requireAuthenticatedReceipt,
   sendModuleTransactionReceipted,
   type ModuleProvider,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { mount } from '@/account/test/render';
 import { surfaceReceipt, useModuleSend, type ModuleSend } from '../useSurface';
 import { SurfaceChain, nodeReceiptCall, nodeReceiptVectors } from './chain';

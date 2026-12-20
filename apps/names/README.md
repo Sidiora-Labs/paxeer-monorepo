@@ -1,6 +1,6 @@
 # Paxeer Names shell
 
-This directory holds the Next.js shell for published `.pax` sites on the Paxeer network. It uses `@paxeer/names` from `sdk/names` to resolve a site's manifest digest with storage-proof verification, checks the manifest and content hashes before serving files from the configured bucket, and provides a status page for checking a name's published content.
+This directory holds the Next.js shell for published `.pax` sites on the Paxeer network. It uses `@sidioralabs/paxeer-names` from `sdk/names` to resolve a site's manifest digest with storage-proof verification, checks the manifest and content hashes before serving files from the configured bucket, and provides a status page for checking a name's published content.
 
 ## Layout
 

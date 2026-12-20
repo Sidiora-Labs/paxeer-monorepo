@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { decodeContenthash, namehash, normalize, parseManifest } from '@paxeer/names';
+import { decodeContenthash, namehash, normalize, parseManifest } from '@sidioralabs/paxeer-names';
 import { createPublicClient, http, type Address } from 'viem';
 import { resolverAbi } from './publish.ts';
 

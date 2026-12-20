@@ -8,7 +8,7 @@ import {
   ProofError,
   resolveContent as sdkResolveContent,
   tendermintHeaders as sdkTendermintHeaders,
-} from '@paxeer/names';
+} from '@sidioralabs/paxeer-names';
 import { NextRequest } from 'next/server.js';
 import { proxy } from '../src/proxy.ts';
 import { publish } from '../../../tools/names/src/publish.ts';

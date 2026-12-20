@@ -27,7 +27,7 @@ import {
 } from '@/lib/swap/constants';
 import { quoteNetwork, setSwapNetwork } from '@/lib/swap/network';
 import { buildSwap, deriveSwapTransaction, swapApproval } from '@/lib/swap/build';
-import { createReviewedRegistry } from '@paxeer/wallet-core/approval';
+import { createReviewedRegistry } from '@sidioralabs/paxeer-wallet-core/approval';
 import type { SwapQuote, SwapParams, SwapProtocol } from '@/lib/swap/types';
 import {
   controllerAbi,

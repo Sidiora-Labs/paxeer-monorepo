@@ -1,8 +1,10 @@
 # Rust quickstart
 
-The Rust packages provide native node access through `layerx-client` and local receipt verification through `layerx-sdk` and `layerx-proof`.
+Build `sidioralabs-layerx-sdk` from source, in the monorepo at `services/agent/crates/layerx-sdk`. Publication depends on the programs runtime and registry.
 
-`layerx-sdk` provides the agent client, typed errors, receipt and mirror verification, and human API call construction through `HumanApiCalls`. Human-payment transport is provided by the `layerx` CLI. The local verifier below takes compatibility receipt bytes and independently supplied batch facts.
+The companion crates `sidioralabs-layerx-client` and `sidioralabs-layerx-proof` are in `services/agent/crates/layerx-client` and `services/agent/crates/layerx-proof`. They share the same release dependencies.
+
+`sidioralabs-layerx-sdk` provides the agent client, typed errors, receipt and mirror verification, and human API call construction through `HumanApiCalls`. Human-payment transport is provided by the `layerx` CLI. The local verifier below takes compatibility receipt bytes and independently supplied batch facts.
 
 ## Make the payment
 

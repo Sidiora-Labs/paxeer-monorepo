@@ -4,7 +4,7 @@ import { createHash, generateKeyPairSync } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import { emulatorReceiptKeys, merchantCheckoutOutcome, scenarioReceiptKeys } from "../run-reference-apps.mjs";
 import { programReceiptOutcome } from "../marketplace/receipt-outcome.mjs";
 

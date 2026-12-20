@@ -22,8 +22,8 @@ base64 = "=0.22.1"
 getrandom = "=0.4.3"
 layerx-agent-api = { path = "../agent/crates/layerx-agent-api" }
 layerx-types = { path = "../agent/crates/layerx-types" }
-layerx-wire = { path = "../agent/crates/layerx-wire" }
-layerx-crypto = { path = "../agent/crates/layerx-crypto" }
+layerx-wire = { package = "sidioralabs-layerx-wire", path = "../agent/crates/layerx-wire" }
+layerx-crypto = { package = "sidioralabs-layerx-crypto", path = "../agent/crates/layerx-crypto" }
 layerx-proof = { path = "../agent/crates/layerx-proof" }
 layerx-client = { path = "../agent/crates/layerx-client" }
 layerx-identity-binding = { path = "../agent/crates/layerx-identity-binding" }

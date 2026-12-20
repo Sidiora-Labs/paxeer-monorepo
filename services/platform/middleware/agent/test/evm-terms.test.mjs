@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
-import { decodeRawEip1559, keccak256 } from "@sidiora/layerx-sdk";
-import { LAYERX_LEDGER_ADDRESS } from "@sidiora/layerx-seller-middleware";
+import { decodeRawEip1559, keccak256 } from "@sidioralabs/layerx-sdk";
+import { LAYERX_LEDGER_ADDRESS } from "@sidioralabs/layerx-seller-middleware";
 import { AgentMiddlewareError, verifyAgentPayment } from "../dist/index.js";
 
 const hex = (value) => `0x${Buffer.from(value).toString("hex")}`;

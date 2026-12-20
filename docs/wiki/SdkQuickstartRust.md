@@ -1,6 +1,6 @@
 # Rust SDK quickstart
 
-Package: `layerx-sdk` at `services/agent/crates/layerx-sdk`.
+Build `sidioralabs-layerx-sdk` from source, in the monorepo at `services/agent/crates/layerx-sdk`. Publication depends on the programs runtime and registry.
 
 This crate ships typed public JSON-RPC wrappers for `px_register`,
 `px_requestFunds`, native `eth_sendRawTransaction` submission and

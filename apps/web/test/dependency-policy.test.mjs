@@ -11,7 +11,7 @@ import { checkDependencyPolicy, runWebPolicy } from "../policy/check.mjs";
 // Load the production TypeScript sources without depending on generated dist files.
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "@sidiora/layerx-sdk/browser") {
+    if (specifier === "@sidioralabs/layerx-sdk/browser") {
       return nextResolve(new URL("../../../services/agent/sdk/typescript/src/browser.ts", import.meta.url).href, context);
     }
     if (specifier.startsWith(".") && context.parentURL && specifier.endsWith(".js")) {
@@ -51,8 +51,8 @@ function policyInputs() {
     budget: readJson("../policy/runtime-dependencies.json"),
     localManifests: {
       "@layerx/ui": readJson("../packages/layerx-ui/package.json"),
-      "@sidiora/layerx-sdk": readJson("../../../services/agent/sdk/typescript/package.json"),
-      "@paxeer/wallet": readJson("../../../sdk/wallet/package.json"),
+      "@sidioralabs/layerx-sdk": readJson("../../../services/agent/sdk/typescript/package.json"),
+      "@sidioralabs/paxeer-wallet": readJson("../../../sdk/wallet/package.json"),
     },
   };
 }
@@ -119,7 +119,7 @@ async function walletExchangeWalkthrough() {
 async function webLocalLinkPolicy() {
   assert.match(await runWebPolicy(), /policies passed$/u);
   const inputs = policyInputs();
-  for (const name of ["@layerx/ui", "@sidiora/layerx-sdk", "@paxeer/wallet"]) {
+  for (const name of ["@layerx/ui", "@sidioralabs/layerx-sdk", "@sidioralabs/paxeer-wallet"]) {
     const target = inputs.lockfile.packages[`node_modules/${name}`].resolved;
     rejectsChange(({ lockfile }) => { lockfile.packages[`node_modules/${name}`].resolved += "/other"; }, /must resolve/u);
     rejectsChange(({ manifest, lockfile, budget }) => {
@@ -140,7 +140,7 @@ async function webLocalLinkPolicy() {
     lockfile.packages["node_modules/@unknown/package"] = { link: true, resolved: "packages/layerx-ui" };
   }, /unapproved local package link/u);
   rejectsChange(({ lockfile }) => {
-    lockfile.packages["node_modules/nested/node_modules/@paxeer/wallet"] = { link: true, resolved: "../../sdk/wallet" };
+    lockfile.packages["node_modules/nested/node_modules/@sidioralabs/paxeer-wallet"] = { link: true, resolved: "../../sdk/wallet" };
   }, /unapproved local package link/u);
   rejectsChange(({ lockfile }) => {
     lockfile.packages["../unapproved"] = { name: "other", version: "1.0.0", license: "MIT" };
@@ -167,15 +167,15 @@ async function webLocalLinkPolicy() {
     delete lockfile.packages[nestedPackage].version;
   }, /not pinned to a version/u);
   for (const privateFlag of [false, undefined, "true"]) {
-    rejectsChange(({ localManifests }) => { localManifests["@paxeer/wallet"].private = privateFlag; }, /requires a private package/u);
+    rejectsChange(({ localManifests }) => { localManifests["@sidioralabs/paxeer-wallet"].private = privateFlag; }, /requires a private package/u);
   }
-  assert.equal(inputs.localManifests["@paxeer/wallet"].private, true);
-  assert.equal(inputs.localManifests["@paxeer/wallet"].license, "Apache-2.0");
+  assert.equal(inputs.localManifests["@sidioralabs/paxeer-wallet"].private, true);
+  assert.equal(inputs.localManifests["@sidioralabs/paxeer-wallet"].license, "Apache-2.0");
   assert.equal(inputs.lockfile.packages["../../sdk/wallet"].license, "Apache-2.0");
   for (const license of ["UNLICENSED", "MIT", undefined]) {
     rejectsChange(({ lockfile, localManifests }) => {
       lockfile.packages["../../sdk/wallet"].license = license;
-      localManifests["@paxeer/wallet"].license = license;
+      localManifests["@sidioralabs/paxeer-wallet"].license = license;
     }, /license disposition changed/u);
   }
   await walletExchangeWalkthrough();
@@ -191,11 +191,11 @@ async function webDependencyBudget() {
   assert.equal(inputs.manifest.dependencies.next, "16.4.1");
   for (const name of ["@noble/curves", "@noble/hashes", "@supabase/supabase-js"]) {
     assert.equal(Object.hasOwn(inputs.manifest.dependencies, name), false);
-    assert.equal(typeof inputs.localManifests["@paxeer/wallet"].dependencies[name], "string");
+    assert.equal(typeof inputs.localManifests["@sidioralabs/paxeer-wallet"].dependencies[name], "string");
   }
   assert.equal(Object.hasOwn(inputs.manifest.dependencies, "viem"), false);
   assert.equal(inputs.manifest.devDependencies.viem, "2.56.9");
-  assert.equal(typeof inputs.localManifests["@paxeer/wallet"].dependencies.viem, "string");
+  assert.equal(typeof inputs.localManifests["@sidioralabs/paxeer-wallet"].dependencies.viem, "string");
   rejectsChange(({ manifest }) => { manifest.dependencies.next = "16.3.5"; }, /without dependency-budget approval/u);
   rejectsChange(({ lockfile }) => { lockfile.packages[""].dependencies.next = "16.3.5"; }, /does not pin the declared runtime/u);
   rejectsChange(({ lockfile }) => { delete lockfile.packages[""].devDependencies.viem; }, /does not pin the declared development/u);
@@ -211,7 +211,7 @@ async function webDependencyBudget() {
   }, /budget was exceeded/u);
   for (const license of ["UNLICENSED", "LicenseRef-Unknown", undefined]) {
     rejectsChange(({ lockfile }) => {
-      lockfile.packages["node_modules/unapproved-license"] = { name: "@paxeer/wallet", version: "0.1.0", license };
+      lockfile.packages["node_modules/unapproved-license"] = { name: "@sidioralabs/paxeer-wallet", version: "0.1.0", license };
     }, /non-allowlisted license/u);
   }
   rejectsChange(({ lockfile }) => {

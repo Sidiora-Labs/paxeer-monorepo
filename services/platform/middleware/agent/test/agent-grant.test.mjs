@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BudgetStore, temporaryDirectory, loopback } from "./repair-support.mjs";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
-import { decodeRawEip1559, keccak256 } from "@sidiora/layerx-sdk";
-import { decodePaymentDrawnLog, encodeLedgerDraw, LAYERX_LEDGER_ADDRESS, ReceiptPayloadAuthority, PaymentRpc, PaymentRpcError } from "@sidiora/layerx-seller-middleware";
+import { decodeRawEip1559, keccak256 } from "@sidioralabs/layerx-sdk";
+import { decodePaymentDrawnLog, encodeLedgerDraw, LAYERX_LEDGER_ADDRESS, ReceiptPayloadAuthority, PaymentRpc, PaymentRpcError } from "@sidioralabs/layerx-seller-middleware";
 const { AgentGrantMiddleware, AgentMiddlewareError } = await import("../src/index.ts");
 
 const hex = (value) => `0x${Buffer.from(value).toString("hex")}`;

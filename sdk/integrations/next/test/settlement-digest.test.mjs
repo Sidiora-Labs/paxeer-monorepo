@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
-import { decodePaymentRequiredHeader, decodeSettlementHeader } from "@sidiora/layerx-seller-middleware";
+import { decodePaymentRequiredHeader, decodeSettlementHeader } from "@sidioralabs/layerx-seller-middleware";
 import * as next from "../dist/index.js";
 import {
   MemoryFulfillments, assertDigestTamperingRefused, buyerEvidence, hex, listen, pin, requirements, resource, vector,

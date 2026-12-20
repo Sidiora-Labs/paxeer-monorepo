@@ -1,2 +1,2 @@
 export { loadRecentRecipients, saveRecentRecipient } from './contacts';
-export type { RecentRecipient } from '@paxeer/wallet-core/contacts';
+export type { RecentRecipient } from '@sidioralabs/paxeer-wallet-core/contacts';

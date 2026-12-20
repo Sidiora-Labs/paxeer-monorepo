@@ -1,6 +1,10 @@
 # Agent middleware
 
-`@sidiora/layerx-agent-middleware` is what an autonomous agent spends through. It wraps the agent plane's prepare/sign/submit/track loop in a budget ledger and refuses to call a payment successful without a verified receipt.
+```sh
+npm install @sidioralabs/layerx-agent-middleware @sidioralabs/layerx-sdk
+```
+
+`@sidioralabs/layerx-agent-middleware` is what an autonomous agent spends through. It wraps the agent plane's prepare/sign/submit/track loop in a budget ledger and refuses to call a payment successful without a verified receipt.
 
 ## Spend outcomes
 

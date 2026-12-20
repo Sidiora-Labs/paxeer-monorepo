@@ -11,7 +11,7 @@ export default function Page() {
         <h1 className="page-title">SDKs and tools</h1>
         <p className="page-description">Choose a client for your language, connect a wallet, build a program or integrate incipio.</p>
       </div>
-      <p>Start with <Link href="/connect">Connect to the network</Link> to check chain ID 125. Use registry commands after the listed version ships. Check each page for source-only packages and release dependencies.</p>
+      <p>Start with <Link href="/connect">Connect to the network</Link> to check chain ID 125. Each kit lists its registry command or the folder to build from source.</p>
       <h2>Chain and contracts</h2>
       <ul>
         <li><Link href="/kits/cosmos">Cosmos client</Link> — Encode native messages and query REST services from JavaScript.</li>
@@ -55,10 +55,10 @@ export default function Page() {
         <li><Link href="/kits/typescript">Platform for TypeScript</Link> — Prepare an idempotent operation for the Human API.</li>
         <li><Link href="/kits/python">Platform for Python</Link> — Prepare Python payment requests and read execution evidence.</li>
         <li><Link href="/kits/rust">Platform for Rust</Link> — Select a registration tenant and prepare a node connection.</li>
-        <li><Link href="/kits/go">Platform for Go</Link> — Go 0.1.0 is on hold because its module path points to a repository that does not contain the client.</li>
+        <li><Link href="/kits/go">Platform for Go</Link> — Install the Go module at v0.1.0 and validate payment idempotency keys.</li>
         <li><Link href="/kits/jvm">Platform for Java and Kotlin</Link> — Read the chain registry with the Java and Kotlin SDK 0.1.0.</li>
         <li><Link href="/kits/swift">Platform for Swift</Link> — Read the chain registry with LayerXSDK 0.1.0 from source.</li>
-        <li><Link href="/kits/dotnet">Platform for .NET</Link> — LayerX.Sdk 0.1.0 needs a build and test run with .NET 10 before publication.</li>
+        <li><Link href="/kits/dotnet">Platform for .NET</Link> — Build LayerX.Sdk from source with .NET 10.</li>
         <li><Link href="/kits/cli">Platform CLI</Link> — The layerx-platform-cli 0.1.0 command depends on the emulator and unpublished Rust crates.</li>
         <li><Link href="/kits/emulator">Local emulator</Link> — The layerx-platform-emulator 0.1.0 library requires unpublished Rust crates and the native LayerX core.</li>
       </ul>

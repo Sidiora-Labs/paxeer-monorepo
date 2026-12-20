@@ -1,4 +1,4 @@
-import { JsonRpcClient } from '@paxeer/wallet';
+import { JsonRpcClient } from '@sidioralabs/paxeer-wallet';
 
 const rpc = new JsonRpcClient({
   url: 'https://api1.mainnet-beta.paxeer.network', timeoutMs: 10000,

@@ -401,7 +401,7 @@ export class ProductionClient {
 }
 
 const PACKAGE_METADATA = Object.freeze({
-  name: "@sidiora/layerx-sdk",
+  name: "@sidioralabs/layerx-sdk",
   version: "0.1.0",
   agentOperations: AGENT_OPERATIONS.length,
   humanOperations: HUMAN_OPERATIONS.length,

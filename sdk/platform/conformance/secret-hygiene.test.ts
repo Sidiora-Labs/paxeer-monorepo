@@ -1,5 +1,5 @@
 import { describe, it, expect } from "../conformance-runner/node-test.js";
-import { SecretBytes, PlatformSdkError, IdempotencyKey, ProtocolAmount, protocolAmount, idempotencyKey } from "@sidiora/layerx-sdk";
+import { SecretBytes, PlatformSdkError, IdempotencyKey, ProtocolAmount, protocolAmount, idempotencyKey } from "@sidioralabs/layerx-sdk";
 
 describe("SecretBytes hygiene", () => {
   it("redacts toString", () => {

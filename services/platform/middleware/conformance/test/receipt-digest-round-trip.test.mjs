@@ -6,13 +6,13 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { ProductionClient, SecretBytes, keccak256, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { ProductionClient, SecretBytes, keccak256, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import {
   resolveDaemonReceipt,
   verifyAgentPayment,
   verifyCommittedAgentPayment,
-} from "@sidiora/layerx-agent-middleware";
-import { BuyerMiddleware, LayerXPaymentHttpTransport } from "@sidiora/layerx-buyer-middleware";
+} from "@sidioralabs/layerx-agent-middleware";
+import { BuyerMiddleware, LayerXPaymentHttpTransport } from "@sidioralabs/layerx-buyer-middleware";
 import {
   DurableFulfillmentRepository,
   MiddlewareError,
@@ -26,7 +26,7 @@ import {
   encodePaymentPayloadHeader,
   encodeSettlementHeader,
   verifyRpcPayment,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import { agentSpend, bytes, exact, hex, keys, offer } from "../pay6/node-fixtures.mjs";
 import { ConformanceSequencer, buildSignedReceipt, fixedBytes, offerFixture } from "../dist/receipts.js";
 import { ConformancePaymentRpcSession } from "../dist/scenarios.js";

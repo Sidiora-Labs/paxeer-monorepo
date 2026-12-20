@@ -18,7 +18,7 @@ const {
   PAYMENT_REQUIRED_HEADER, PAYMENT_SIGNATURE_HEADER, PAYMENT_RESPONSE_HEADER,
   decodePaymentRequiredHeader, decodePaymentPayloadHeader, decodeSettlementHeader,
   encodePaymentPayloadHeader, verifyRpcPayment,
-} = await import("@sidiora/layerx-seller-middleware");
+} = await import("@sidioralabs/layerx-seller-middleware");
 
 const fixture = JSON.parse(await readFile(new URL("../../../../platform/conformance/fixtures/vector-v5-portable.json", import.meta.url), "utf8"));
 const proof = fixture.bundles.find(value => value.verificationLevel === "receipted");

@@ -1,4 +1,4 @@
-import { PxClient } from "@sidiora/layerx-sdk";
+import { PxClient } from "@sidioralabs/layerx-sdk";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();

@@ -8,10 +8,10 @@ import {
   requireAuthenticatedReceipt,
   LEDGER_PRECOMPILE,
   type SequencerReceiptAnswer,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { ethers } from 'ethers';
 import { keccak256, hexToBytes, bytesToHex } from 'viem';
-import { verifySequencerReceipt } from '@sidiora/layerx-sdk/browser';
+import { verifySequencerReceipt } from '@sidioralabs/layerx-sdk/browser';
 import { CHAIN_KEY, SurfaceChain, nodeReceiptCall, nodeReceiptVectors } from './chain';
 import {
   EXCHANGE_RECORDING_KEY,

@@ -1,5 +1,7 @@
 # Swift quickstart
 
+Build `LayerXSDK` from source, in the monorepo at `sdk/platform/swift`. The library is not in a registry.
+
 Use the human-payment client from a Swift application. The integration region has five lines; the complete sample supplies configuration and journey polling.
 
 ## Before you start

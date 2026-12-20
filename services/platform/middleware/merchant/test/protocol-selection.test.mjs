@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
-import { ReceiptPayloadAuthority, SellerMiddleware } from "@sidiora/layerx-seller-middleware";
+import { ReceiptPayloadAuthority, SellerMiddleware } from "@sidioralabs/layerx-seller-middleware";
 import { MerchantMiddleware } from "../dist/index.js";
 
 class InMemoryOrders {

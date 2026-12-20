@@ -20,7 +20,7 @@ import {
   encodePaymentPayloadHeader,
   encodePaymentRequiredHeader,
   verifyPaymentReceipt,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import {
   ConformanceSequencer,
   buildSignedReceipt,

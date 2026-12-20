@@ -13,10 +13,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "prepare": "pnpm --ignore-workspace --dir ../../sdk/names exec tsc -p tsconfig.json --outDir ../../apps/names/node_modules/@paxeer/names/dist"
+    "prepare": "pnpm --ignore-workspace --dir ../../sdk/names exec tsc -p tsconfig.json --outDir ../../apps/names/node_modules/@sidioralabs/paxeer-names/dist"
   },
   "dependencies": {
-    "@paxeer/names": "file:../../sdk/names",
+    "@sidioralabs/paxeer-names": "file:../../sdk/names",
     "next": "16.4.6",
     "react": "19.2.8",
     "react-dom": "19.2.8"

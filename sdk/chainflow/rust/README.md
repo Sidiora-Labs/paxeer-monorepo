@@ -12,14 +12,14 @@ In a new binary project (`cargo new feed`, then `cd feed`), add this to your `Ca
 
 ```toml
 [dependencies]
-chainflow-data-gateway = "0.1.0" # x-release-please-version
+sidioralabs-chainflow-data-gateway = "0.1.0" # x-release-please-version
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 
 Or install via cargo:
 
 ```sh
-cargo add chainflow-data-gateway
+cargo add sidioralabs-chainflow-data-gateway
 cargo add tokio --features rt-multi-thread,macros
 ```
 
@@ -197,7 +197,7 @@ To replace reqwest entirely, implement `Transport` for your backend and
 drop the default features:
 
 ```sh
-cargo add chainflow-data-gateway --no-default-features --features tokio
+cargo add sidioralabs-chainflow-data-gateway --no-default-features --features tokio
 ```
 
 Re-enabling the `reqwest` feature on top of `--no-default-features` also
@@ -221,7 +221,7 @@ response queue and full request capture, so tests drive the real client
 without a network:
 
 ```sh
-cargo add --dev chainflow-data-gateway --features mock
+cargo add --dev sidioralabs-chainflow-data-gateway --features mock
 ```
 
 ```rust,ignore
@@ -263,7 +263,7 @@ uses the credentials supplied to the client; it has no automatic credential
 acquisition or renewal lifecycle to trace.
 
 ```sh
-cargo add chainflow-data-gateway --features tracing
+cargo add sidioralabs-chainflow-data-gateway --features tracing
 ```
 
 This crate emits events only. The application installs a subscriber, for
@@ -313,7 +313,7 @@ platform build tools such as CMake and, on Windows, NASM. To select the platform
 TLS stack for HTTP (Schannel or Secure Transport where applicable):
 
 ```sh
-cargo add chainflow-data-gateway --no-default-features --features reqwest,native-tls
+cargo add sidioralabs-chainflow-data-gateway --no-default-features --features reqwest,native-tls
 ```
 
 ## Reusing the client

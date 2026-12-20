@@ -1,8 +1,8 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { Registry } = require("@cosmjs/proto-signing");
-const { Encoder, paxProtoRegistry } = require("@pax-js/cosmos/encoding");
-const { Querier } = require("@pax-js/cosmos/rest");
+const { Encoder, paxProtoRegistry } = require("@sidioralabs/pax-cosmos/encoding");
+const { Querier } = require("@sidioralabs/pax-cosmos/rest");
 
 test("CosmJS registry encodes the same bank send as the public codec", () => {
   const registry = new Registry(paxProtoRegistry);

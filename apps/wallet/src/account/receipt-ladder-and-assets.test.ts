@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { act, createElement, Fragment } from 'react';
 import { expect, test } from 'vitest';
-import { EndpointClient } from '@paxeer/wallet';
+import { EndpointClient } from '@sidioralabs/paxeer-wallet';
 import { AccountProvider } from './AccountProvider';
 import { AssetList } from './AssetList';
 import { ACCOUNT_ENV, readAccountConfig, resolveAccountConfig } from './config';

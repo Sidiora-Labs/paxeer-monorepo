@@ -39,7 +39,7 @@ What runs on the kernel:
 | [`programs/`](programs/README.md) | LayerX Programs runtime, guests and SDKs. | [README](programs/README.md) |
 | [`rpc/`](rpc/README.md) | EVM JSON-RPC services. | [README](rpc/README.md) |
 | [`scripts/`](scripts/README.md) | Build, CI, release and workspace scripts. | [README](scripts/README.md) |
-| [`sdk/`](sdk/README.md) | Paxeer client SDKs and integrations. | [README](sdk/README.md) |
+| [`sdk/`](sdk/README.md) | Paxeer client SDKs, [installation commands](sdk/README.md#install-client-kits) and integrations. | [README](sdk/README.md) |
 | [`services/`](services/README.md) | Off-chain network services. | [README](services/README.md) |
 | [`src/`](src/README.md) | LayerX kernel implementation. | [README](src/README.md) |
 | [`storage/`](storage/README.md) | PaxDB storage and state commitment. | [README](storage/README.md) |

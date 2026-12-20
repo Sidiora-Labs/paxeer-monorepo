@@ -75,7 +75,7 @@ def test_merchant_node_url_profile_reaches_receipt_transport_unchanged():
     assert package["scripts"]["start:beta"] == "node index.mjs --environment beta"
     assert package["scripts"]["start:emulator"] == "node index.mjs --environment emulator"
     assert set(package["dependencies"]) == {
-        "@sidiora/layerx-merchant-middleware", "@sidiora/layerx-seller-middleware",
+        "@sidioralabs/layerx-merchant-middleware", "@sidioralabs/layerx-seller-middleware",
     }
     assert source(f"{APP}/index.mjs") == (
         'import { runMerchantApplication } from "../support/merchant-app.mjs";\n\n'

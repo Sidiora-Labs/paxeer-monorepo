@@ -9,7 +9,7 @@ import {
   type WebDataModule,
   type IntentLeg,
   type ModuleTransaction,
-} from '@paxeer/wallet';
+} from '@sidioralabs/paxeer-wallet';
 import { AlertCircle } from 'lucide-react';
 import { Button, ListGroup, SegmentedControl, TextField } from '@/components/ui';
 import { TYPE } from '@/components/ui/kit-styles';

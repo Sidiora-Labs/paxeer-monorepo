@@ -1,12 +1,20 @@
 # Program SDKs
 
+```sh
+npm install @sidioralabs/layerx-program-sdk
+```
+
+Build `sidioralabs-layerx-program-sdk` from source, in the monorepo at `programs/sdk/rust`. The crate is being packaged for crates.io.
+
+Build `sidioralabs-layerx-program-lint` from source, in the monorepo at `programs/sdk/rust/lint`. Publication depends on the programs runtime and registry.
+
 This directory holds Rust, C, and AssemblyScript guest bindings, deterministic build tools, examples, and shared ABI fixtures for WebAssembly programs. Programs run in the LayerX kernel inside `paxd`, using explicit capabilities for storage, events, program calls, receipt reads, and authenticated 402LXP transfers. The LayerX kernel executes and orders each transaction and builds each block; validators check and commit it. The SDKs provide bounded inputs and exact integer amounts for those host interactions; the kernel applies monetary effects.
 
 ## Layout
 
 - [rust/](rust/) — the `layerx-program-sdk` crate, typed binding generation, determinism lint, quickstart, reference programs, and conformance tests.
 - [c/](c/) — freestanding C headers and implementation, determinism lint, tests, and a paid-counter example.
-- [assemblyscript/](assemblyscript/) — the `@sidiora/layerx-program-sdk` package, compiler configuration, determinism lint, tests, and a paid-counter example.
+- [assemblyscript/](assemblyscript/) — the `@sidioralabs/layerx-program-sdk` package, compiler configuration, determinism lint, tests, and a paid-counter example.
 - [vectors/](vectors/) — shared capability encoding limits and boundary vectors.
 - [abi-manifest.tsv](abi-manifest.tsv) — versioned host import names and signatures used by the C determinism lint; the AssemblyScript package carries its own [ABI manifest](assemblyscript/abi-manifest.tsv).
 

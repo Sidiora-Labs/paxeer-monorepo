@@ -1,5 +1,5 @@
-import { PxClient } from "@sidiora/layerx-sdk";
-import { evidenceRung } from "@sidiora/layerx-buyer-middleware";
+import { PxClient } from "@sidioralabs/layerx-sdk";
+import { evidenceRung } from "@sidioralabs/layerx-buyer-middleware";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();

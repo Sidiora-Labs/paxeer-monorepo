@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 
 const hexBytes = (value) => Uint8Array.from(Buffer.from(value.replace(/^0x/u, ""), "hex"));
 const base64 = (value) => Uint8Array.from(Buffer.from(value, "base64"));

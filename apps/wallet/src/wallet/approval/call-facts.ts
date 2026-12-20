@@ -1,4 +1,4 @@
-import { createCallFacts } from '@paxeer/wallet-core/approval';
+import { createCallFacts } from '@sidioralabs/paxeer-wallet-core/approval';
 import { namesPorts } from '@/lib/pns';
 
 const decode = createCallFacts({ names: namesPorts });

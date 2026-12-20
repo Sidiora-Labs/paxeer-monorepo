@@ -5,7 +5,7 @@ import { registerHooks, stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import {
   DurableFulfillmentRepository,
   MiddlewareError,
@@ -26,7 +26,7 @@ const sources = new Set([nextSource, buyerSource, scanSource]);
 const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (context.parentURL === nextSource) {
-      if (specifier === "@sidiora/layerx-buyer-middleware") {
+      if (specifier === "@sidioralabs/layerx-buyer-middleware") {
         return { url: buyerSource, shortCircuit: true };
       }
       if (specifier === "./scan.js") return { url: scanSource, shortCircuit: true };

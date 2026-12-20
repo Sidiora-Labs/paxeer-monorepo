@@ -1,4 +1,4 @@
-# @sidiora/layerx-buyer-middleware
+# @sidioralabs/layerx-buyer-middleware
 
 Use this client middleware to read x402 offers, prepare payments and check the seller's settlement evidence. Configure a production transport and receipt trust before handling paid requests.
 
@@ -7,7 +7,7 @@ Use this client middleware to read x402 offers, prepare payments and check the s
 Use Node.js 22 or later.
 
 ```sh
-npm install @sidiora/layerx-buyer-middleware@0.1.0 @sidiora/layerx-sdk@0.1.0
+npm install @sidioralabs/layerx-buyer-middleware@0.1.0 @sidioralabs/layerx-sdk@0.1.0
 ```
 
 ## Read the network
@@ -17,8 +17,8 @@ The public root in [docs/wiki/PublicRpc.md](https://github.com/Sidiora-Labs/paxe
 Expect `Paxeer X 125` on the first line.
 
 ```js
-import { PxClient } from "@sidiora/layerx-sdk";
-import { evidenceRung } from "@sidiora/layerx-buyer-middleware";
+import { PxClient } from "@sidioralabs/layerx-sdk";
+import { evidenceRung } from "@sidioralabs/layerx-buyer-middleware";
 
 const client = new PxClient({ endpoint: "https://api-mainnet-beta.paxeer.network" });
 const chainId = await client.getChainId();

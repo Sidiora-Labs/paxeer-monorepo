@@ -2,7 +2,7 @@
 import { act, StrictMode, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { ConfirmRequest, WalletTransaction } from '@paxeer/wallet';
+import type { ConfirmRequest, WalletTransaction } from '@sidioralabs/paxeer-wallet';
 import { ApprovalHost, useReviewedRequest } from './ApprovalHost';
 import { APPROVAL_REGISTRATION_MS, ApprovalRegistrationError, createApprovalHost } from './host';
 import type { ReviewedRequest } from './request';

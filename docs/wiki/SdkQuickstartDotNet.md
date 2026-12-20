@@ -1,5 +1,7 @@
 # .NET SDK quickstart
 
+Build `LayerX.Sdk` from source, in the monorepo at `sdk/platform/dotnet`. The package is not in a registry.
+
 NuGet: `LayerX.Sdk` at `sdk/platform/dotnet`. There is no public
 JSON-RPC client in this package.
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "../conformance-runner/node-test.js";
-import { ResumableStream, StreamPage, StreamCursor, streamCursor, PlatformSdkError } from "@sidiora/layerx-sdk";
+import { ResumableStream, StreamPage, StreamCursor, streamCursor, PlatformSdkError } from "@sidioralabs/layerx-sdk";
 
 describe("StreamCursor hygiene", () => {
   it("constructs valid cursors", () => {

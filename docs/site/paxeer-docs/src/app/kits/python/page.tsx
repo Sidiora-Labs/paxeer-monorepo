@@ -13,8 +13,7 @@ export default function Page() {
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
       <h2>Install</h2>
-      <p>Use the following commands after the next release.</p>
-      <pre><code>{"python3 -m venv .venv\n. .venv/bin/activate\npython -m pip install layerx-sdk==0.1.0"}</code></pre>
+      <pre><code>{"python3 -m venv .venv\n. .venv/bin/activate\npython -m pip install sidioralabs-layerx-sdk==0.1.0"}</code></pre>
       <h2>Quickstart</h2>
       <p>Save as check.py and run python check.py.</p>
       <pre><code>{"from layerx_sdk import PxClient\n\nchain_id = PxClient(\"https://api-mainnet-beta.paxeer.network\").get_chain_id()\nif chain_id != 125:\n    raise RuntimeError(\"Unexpected chain\")\nprint(\"Paxeer X\", chain_id)"}</code></pre>

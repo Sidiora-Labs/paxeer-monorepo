@@ -1,4 +1,4 @@
-import { EndpointClient, JsonRpcTransportError } from '@paxeer/wallet';
+import { EndpointClient, JsonRpcTransportError } from '@sidioralabs/paxeer-wallet';
 import { expect, test } from 'vitest';
 import { SCENARIOS, recordings, startAccountEndpoint } from './endpoint';
 import './endpoint.test';
