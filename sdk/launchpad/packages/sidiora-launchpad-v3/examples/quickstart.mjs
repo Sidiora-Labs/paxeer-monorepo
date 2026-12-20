@@ -1,4 +1,4 @@
-import { connectIncipio } from 'sidiora-launchpad-v3';
+import { connectIncipio } from '@sidioralabs/incipio';
 
 const api = await connectIncipio();
 const { items } = await api.coins(1);

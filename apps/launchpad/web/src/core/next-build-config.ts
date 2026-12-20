@@ -5,7 +5,7 @@ export const TRANSPILE_PACKAGES = Object.freeze([
   'ranking-algo-sdk',
   'stats-sdk',
   'users-sdk',
-  'sidiora-launchpad-v3',
+  '@sidioralabs/incipio',
 ] as const);
 
 export const NEXT_DEV_ALLOWED_ORIGINS = 'NEXT_DEV_ALLOWED_ORIGINS';

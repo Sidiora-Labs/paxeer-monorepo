@@ -1,7 +1,7 @@
 {
   "author": "Sidiora Labs",
   "license": "Apache-2.0",
-  "name": "sidiora-launchpad-v3",
+  "name": "@sidioralabs/incipio",
   "version": "0.1.0",
   "type": "module",
   "exports": {
@@ -53,5 +53,8 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

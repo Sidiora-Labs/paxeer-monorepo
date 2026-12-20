@@ -1,5 +1,5 @@
 import { decodeFunctionData, encodeFunctionData, getAddress, type Address, type Hex } from 'viem';
-import { erc20Abi } from 'sidiora-launchpad-v3';
+import { erc20Abi } from '@sidioralabs/incipio';
 import type { Bounty } from './bounties-contract';
 import type { V2ContractTypes } from '@kindle/sdk';
 

@@ -14,7 +14,7 @@ function transpilePackagesAreDeclaredWorkspaceDependencies() {
     'ranking-algo-sdk',
     'stats-sdk',
     'users-sdk',
-    'sidiora-launchpad-v3',
+    '@sidioralabs/incipio',
   ]);
   expect(Object.isFrozen(TRANSPILE_PACKAGES)).toBe(true);
   expect(new Set(TRANSPILE_PACKAGES).size).toBe(TRANSPILE_PACKAGES.length);
