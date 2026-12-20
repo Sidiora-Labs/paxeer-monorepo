@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { keccak256 } from "@sidiora/layerx-sdk";
+import { keccak256 } from "@sidioralabs/layerx-sdk";
 import {
   decodePaymentExactLog,
   decodePaymentRequiredHeader,
@@ -17,7 +17,7 @@ import {
   encodePaymentPayloadHeader,
   importPortableNodeReceipt,
   verifyPaymentReceipt,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 
 import { bytes, hex, nodeReceipt, portableReceipt } from "./support/node-receipts.mjs";
 import { merchantReceipt } from "./support/merchant-receipt.mjs";

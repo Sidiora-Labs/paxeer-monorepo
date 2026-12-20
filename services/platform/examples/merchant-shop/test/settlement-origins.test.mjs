@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { registerHooks, stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
 import test from "node:test";
-import { decodeRawEip1559, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { decodeRawEip1559, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import { SequencerReceiptClient } from "../../support/runtime.mjs";
 import { loadMerchantShopConfig, merchantShopConfiguration } from "../config.mjs";
 
@@ -12,8 +12,8 @@ import { loadMerchantShopConfig, merchantShopConfiguration } from "../config.mjs
 // source, including their real decoders, without requiring prebuilt middleware.
 const middlewareRoot = new URL("../../../middleware/", import.meta.url);
 const packages = new Map([
-  ["@sidiora/layerx-seller-middleware", new URL("seller/src/index.ts", middlewareRoot).href],
-  ["@sidiora/layerx-merchant-middleware", new URL("merchant/src/index.ts", middlewareRoot).href],
+  ["@sidioralabs/layerx-seller-middleware", new URL("seller/src/index.ts", middlewareRoot).href],
+  ["@sidioralabs/layerx-merchant-middleware", new URL("merchant/src/index.ts", middlewareRoot).href],
 ]);
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -33,7 +33,7 @@ const hooks = registerHooks({
   },
 });
 const { decodePaymentRequiredHeader, decodeSettlementHeader, encodePaymentPayloadHeader, verifyPaymentReceipt } =
-  await import("@sidiora/layerx-seller-middleware");
+  await import("@sidioralabs/layerx-seller-middleware");
 const { beta, document, bindEnvironment, bytes, createMerchantSettlementFixture } = await import("../settlement-fixture.mjs");
 hooks.deregister();
 

@@ -7,7 +7,7 @@ const fulfillmentDirectory = () => process.env.LAYERX_FULFILLMENT_DIR ?? "./fulf
 export const settlements = [];
 
 // layerx:begin integration
-import { SingleProcessWebhookDeliveryStore, mountLayerXOnRequest } from "@sidiora/layerx-next";
+import { SingleProcessWebhookDeliveryStore, mountLayerXOnRequest } from "@sidioralabs/layerx-next";
 export const layerx = mountLayerXOnRequest(() => ({
   environment: process.env,
   resources: { release: async () => ({ contentType: "application/json", body: reportBody }) },

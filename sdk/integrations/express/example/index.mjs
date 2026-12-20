@@ -5,12 +5,12 @@ import express from "express";
 import {
   decodePaymentCommitmentEvidence,
   encodePaymentCommitmentEvidence,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import {
   MiddlewareError,
   SingleProcessWebhookDeliveryStore,
   mountLayerX,
-} from "@sidiora/layerx-express";
+} from "@sidioralabs/layerx-express";
 
 export class FileFulfillmentRepository {
   constructor(directory) {

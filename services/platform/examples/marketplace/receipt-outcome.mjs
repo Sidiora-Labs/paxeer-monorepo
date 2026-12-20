@@ -1,4 +1,4 @@
-import { keccak256, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { keccak256, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import { LayerXApplicationStateError } from "../support/runtime.mjs";
 
 const TRANSACTION_HASH = /^0x[0-9a-fA-F]{64}$/u;

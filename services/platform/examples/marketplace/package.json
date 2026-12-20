@@ -17,7 +17,7 @@
     "pretest": "npm --prefix ../../../.. run build:dependencies -- @sidiora/layerx-example-marketplace"
   },
   "dependencies": {
-    "@sidiora/layerx-sdk": "0.1.0"
+    "@sidioralabs/layerx-sdk": "0.1.0"
   },
   "engines": {
     "node": ">=22"

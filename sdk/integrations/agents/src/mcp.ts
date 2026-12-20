@@ -1,4 +1,4 @@
-import type { JsonValue } from "@sidiora/layerx-seller-middleware";
+import type { JsonValue } from "@sidioralabs/layerx-seller-middleware";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Role, TaskState } from "@a2a-js/sdk";
-import { SecretBytes } from "@sidiora/layerx-sdk";
+import { SecretBytes } from "@sidioralabs/layerx-sdk";
 import {
   DefaultExecutionEventBus,
   RequestContext,

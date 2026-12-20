@@ -1,6 +1,6 @@
 import express from "express";
 import { once } from "node:events";
-import { assertNoPublishedSecrets, offerPurposeHash } from "@sidiora/layerx-express";
+import { assertNoPublishedSecrets, offerPurposeHash } from "@sidioralabs/layerx-express";
 
 assertNoPublishedSecrets(process.env);
 const rpc = "https://api-mainnet-beta.paxeer.network";

@@ -2,10 +2,10 @@ import { createServer } from "node:http";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { FileCompareAndSet } from "./file-state.mjs";
-import { keccak256 } from "@sidiora/layerx-sdk";
+import { keccak256 } from "@sidioralabs/layerx-sdk";
 import { link, mkdir, open, readFile, unlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { MerchantError, MerchantMiddleware, MerchantSettlementWebhooks } from "@sidiora/layerx-merchant-middleware";
+import { MerchantError, MerchantMiddleware, MerchantSettlementWebhooks } from "@sidioralabs/layerx-merchant-middleware";
 import {
   decodePaymentCommitmentEvidence,
   encodePaymentCommitmentEvidence,
@@ -13,7 +13,7 @@ import {
   SellerMiddleware,
   VerifiedWebhookConsumer,
   encodeSettlementHeader,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import {
   LayerXApplicationStateError,
   SequencerReceiptClient,

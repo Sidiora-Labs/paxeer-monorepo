@@ -1,5 +1,5 @@
 {
-  "name": "@sidiora/layerx-next",
+  "name": "@sidioralabs/layerx-next",
   "version": "0.1.0",
   "description": "One-call LayerX x402 route mount and client-bundle secret scanner for Next.js",
   "repository": {
@@ -39,16 +39,16 @@
     "bin/layerx-scan-bundle.mjs"
   ],
   "scripts": {
-    "prebuild": "npm --prefix ../../.. run build:dependencies -- @sidiora/layerx-next",
+    "prebuild": "npm --prefix ../../.. run build:dependencies -- @sidioralabs/layerx-next",
     "build": "tsc -p tsconfig.json",
     "test": "node --test test/*.test.mjs && npm --prefix example test",
     "test:fulfillment": "node --test example/test/fulfillment-conformance.test.mjs",
     "pretest": "npm run build"
   },
   "dependencies": {
-    "@sidiora/layerx-buyer-middleware": "0.1.0",
-    "@sidiora/layerx-sdk": "0.1.0",
-    "@sidiora/layerx-seller-middleware": "0.1.0"
+    "@sidioralabs/layerx-buyer-middleware": "0.1.0",
+    "@sidioralabs/layerx-sdk": "0.1.0",
+    "@sidioralabs/layerx-seller-middleware": "0.1.0"
   },
   "peerDependencies": {
     "next": ">=14"

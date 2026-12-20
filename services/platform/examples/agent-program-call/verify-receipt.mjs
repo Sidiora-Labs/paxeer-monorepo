@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { keccak256 } from "@sidiora/layerx-sdk";
+import { keccak256 } from "@sidioralabs/layerx-sdk";
 import {
   LayerXApplicationStateError,
   receiptKeysFromEnvironment,

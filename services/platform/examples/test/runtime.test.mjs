@@ -2,7 +2,7 @@ import "./support/source-loader.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { keccak256, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { keccak256, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 import {
   LayerXApplicationStateError,
   SequencerReceiptClient,

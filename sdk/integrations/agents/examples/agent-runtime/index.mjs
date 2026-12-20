@@ -1,14 +1,14 @@
 import { readFile } from "node:fs/promises";
-import { AGENT_FRAMEWORKS, loadAgentServiceProviders } from "@sidiora/layerx-agent-integrations";
-import { createAnthropicIntegration } from "@sidiora/layerx-agent-integrations/anthropic";
-import { createLangChainIntegration } from "@sidiora/layerx-agent-integrations/langchain";
-import { createOpenAiIntegration } from "@sidiora/layerx-agent-integrations/openai";
-import { createVercelAiIntegration } from "@sidiora/layerx-agent-integrations/vercel-ai";
-import { createMcpIntegration } from "@sidiora/layerx-agent-integrations/mcp";
-import { createA2AIntegration, FileA2ATaskStore } from "@sidiora/layerx-agent-integrations/a2a";
+import { AGENT_FRAMEWORKS, loadAgentServiceProviders } from "@sidioralabs/layerx-agent-integrations";
+import { createAnthropicIntegration } from "@sidioralabs/layerx-agent-integrations/anthropic";
+import { createLangChainIntegration } from "@sidioralabs/layerx-agent-integrations/langchain";
+import { createOpenAiIntegration } from "@sidioralabs/layerx-agent-integrations/openai";
+import { createVercelAiIntegration } from "@sidioralabs/layerx-agent-integrations/vercel-ai";
+import { createMcpIntegration } from "@sidioralabs/layerx-agent-integrations/mcp";
+import { createA2AIntegration, FileA2ATaskStore } from "@sidioralabs/layerx-agent-integrations/a2a";
 import { createInterface } from "node:readline";
-import { LAYERX_TOOLS } from "@sidiora/layerx-agent-integrations";
-import { LayerXMcpServer, VerifiedEventQueue } from "@sidiora/layerx-agent-integrations/mcp";
+import { LAYERX_TOOLS } from "@sidioralabs/layerx-agent-integrations";
+import { LayerXMcpServer, VerifiedEventQueue } from "@sidioralabs/layerx-agent-integrations/mcp";
 
 // Allow one discovery request without loading credentials or spend providers.
 if (process.argv.includes("--list-tools")) {

@@ -62,9 +62,9 @@ export type {
   AgentIntegrationOptions,
   LayerXAgentIntegration,
 } from "./integration.js";
-export { AgentMiddleware, AgentMiddlewareError } from "@sidiora/layerx-agent-middleware";
-export type { AgentSpendRequest, AgentSpendResult } from "@sidiora/layerx-agent-middleware";
-export { MiddlewareError, VerifiedWebhookConsumer } from "@sidiora/layerx-seller-middleware";
+export { AgentMiddleware, AgentMiddlewareError } from "@sidioralabs/layerx-agent-middleware";
+export type { AgentSpendRequest, AgentSpendResult } from "@sidioralabs/layerx-agent-middleware";
+export { MiddlewareError, VerifiedWebhookConsumer } from "@sidioralabs/layerx-seller-middleware";
 export type {
   JsonValue,
   WebhookClaimResult,
@@ -72,8 +72,8 @@ export type {
   WebhookDeliveryClaim,
   WebhookDeliveryStore,
   WebhookRequestHeaders,
-} from "@sidiora/layerx-seller-middleware";
-export { PlatformSdkError, ProductionClient, SecretBytes } from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-seller-middleware";
+export { PlatformSdkError, ProductionClient, SecretBytes } from "@sidioralabs/layerx-sdk";
 
 export { loadAgentServiceProviders } from "./service-providers.js";
 export type { AgentServiceProviders, DaemonReceiptServiceProviders, AgentServiceProviderSource } from "./service-providers.js";
@@ -83,4 +83,4 @@ export type { DaemonReceiptPrincipal, DaemonReceiptResolverOptions } from "./dae
 
 export { DaemonPreparationBudget } from "./daemon-budget.js";
 export type { DaemonPreparationBudgetOptions } from "./daemon-budget.js";
-export type { AgentPreparationBudget, OwnerBudgetSpendResult } from "@sidiora/layerx-agent-middleware";
+export type { AgentPreparationBudget, OwnerBudgetSpendResult } from "@sidioralabs/layerx-agent-middleware";

@@ -11,8 +11,8 @@
     "start:beta": "node index.mjs --environment beta"
   },
   "dependencies": {
-    "@sidiora/layerx-merchant-middleware": "0.1.0",
-    "@sidiora/layerx-seller-middleware": "0.1.0"
+    "@sidioralabs/layerx-merchant-middleware": "0.1.0",
+    "@sidioralabs/layerx-seller-middleware": "0.1.0"
   },
   "engines": {
     "node": ">=22"

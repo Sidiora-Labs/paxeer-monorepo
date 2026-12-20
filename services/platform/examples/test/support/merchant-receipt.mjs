@@ -10,7 +10,7 @@ import {
   keccak256,
   recoverEip1559Sender,
   verifySequencerReceipt,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 import { bytes, hex, nodeReceipt } from "./node-receipts.mjs";
 
 const sha256 = (value) => createHash("sha256").update(value).digest();

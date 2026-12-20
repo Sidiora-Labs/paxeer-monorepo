@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { keccak256, recoverEip1559Sender } from "@sidiora/layerx-sdk";
+import { keccak256, recoverEip1559Sender } from "@sidioralabs/layerx-sdk";
 import {
   PAYMENT_REQUIRED_HEADER,
   PAYMENT_RESPONSE_HEADER,
@@ -13,7 +13,7 @@ import {
   decodePaymentRequiredHeader,
   decodeSettlementHeader,
   encodePaymentPayloadHeader,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import {
   ConformanceSequencer,
   buildSignedReceipt,

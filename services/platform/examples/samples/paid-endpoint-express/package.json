@@ -9,7 +9,7 @@
     "start": "node index.mjs"
   },
   "dependencies": {
-    "@sidiora/layerx-express": "0.1.0",
+    "@sidioralabs/layerx-express": "0.1.0",
     "express": "5.2.1"
   },
   "engines": {

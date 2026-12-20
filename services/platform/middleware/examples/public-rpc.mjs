@@ -4,7 +4,7 @@ import {
   decodePxResolvedIdentities,
   decodeRawEip1559,
   keccak256,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 import {
   PaymentRpc,
   PaymentRpcError,

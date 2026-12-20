@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import test from "node:test";
-import { keccak256 } from "@sidiora/layerx-sdk";
+import { keccak256 } from "@sidioralabs/layerx-sdk";
 import { LayerXApplicationStateError, SequencerReceiptClient } from "../../support/runtime.mjs";
 import { verifyProgramOutcome } from "../receipt-outcome.mjs";
 

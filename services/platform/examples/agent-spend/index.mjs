@@ -12,9 +12,9 @@ const action = process.argv[2] ?? "spend";
 if (!["spend", "wallet-review", "wallet-approve", "wallet-status"].includes(action)) throw new Error("invalid_agent_spend_action");
 const agentRpcUrl = required("LAYERX_AGENT_RPC_URL");
 const tenant = required("LAYERX_TENANT");
-const AgentMiddleware = (await import("@sidiora/layerx-agent-middleware")).AgentMiddleware;
-const { ProductionClient } = await import("@sidiora/layerx-sdk");
-const { LayerXAgentTransport, authenticatedAgentTransport, loadAgentServiceProviders } = await import("@sidiora/layerx-agent-integrations");
+const AgentMiddleware = (await import("@sidioralabs/layerx-agent-middleware")).AgentMiddleware;
+const { ProductionClient } = await import("@sidioralabs/layerx-sdk");
+const { LayerXAgentTransport, authenticatedAgentTransport, loadAgentServiceProviders } = await import("@sidioralabs/layerx-agent-integrations");
 const bundledServices = fileURLToPath(new URL("./services.mjs", import.meta.url));
 const servicesEnvironment = process.env.LAYERX_AGENT_SERVICES_MODULE === undefined
   ? { ...process.env, LAYERX_AGENT_SERVICES_MODULE: bundledServices } : process.env;

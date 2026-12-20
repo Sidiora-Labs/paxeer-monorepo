@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
-import { keccak256 } from "@sidiora/layerx-sdk";
+import { keccak256 } from "@sidioralabs/layerx-sdk";
 import {
   MiddlewareError,
   decodePaymentExactLog,
   encodePaymentPayloadHeader,
   verifyRpcPayment,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 
 export const hex = (value) => `0x${Buffer.from(value).toString("hex")}`;
 const bytes = (value) => new Uint8Array(Buffer.from(value.slice(2), "hex"));

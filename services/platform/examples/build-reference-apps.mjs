@@ -122,7 +122,7 @@ async function buildReferenceApps() {
   const revision = (await command("git", ["rev-parse", "HEAD"])).trim();
   if ((await command("git", ["status", "--porcelain"])).trim() !== "") throw new Error("reference_build_requires_clean_candidate");
 
-  await command("npm", ["run", "build", "--workspace", "@sidiora/layerx-sdk", "--workspace", "@sidiora/layerx-seller-middleware", "--workspace", "@sidiora/layerx-buyer-middleware", "--workspace", "@sidiora/layerx-merchant-middleware"]);
+  await command("npm", ["run", "build", "--workspace", "@sidioralabs/layerx-sdk", "--workspace", "@sidioralabs/layerx-seller-middleware", "--workspace", "@sidioralabs/layerx-buyer-middleware", "--workspace", "@sidioralabs/layerx-merchant-middleware"]);
   const compiled = await command(process.env.CARGO ?? "cargo", ["build", "--locked", "--manifest-path", "tools/platform/Cargo.toml", "-p", "layerx-platform-cli", "--bin", "layerx", "--message-format=json"]);
   const executables = compiled.split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line))
     .filter((item) => item.reason === "compiler-artifact" && item.target?.name === "layerx" && typeof item.executable === "string");

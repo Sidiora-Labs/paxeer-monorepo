@@ -13,8 +13,8 @@ import { secp256k1 } from "@noble/curves/secp256k1.js";
 import {
   AgentEnvelopeTransport, AgentSessionCredential, LayerXKeyCredential, SecretBytes,
   eip1559SigningHash, encodeNativePrepareRequest, encodeUnsignedEip1559, keccak256,
-} from "@sidiora/layerx-sdk";
-import { decodeDaemonPrepared, signedTransactionBytes } from "@sidiora/layerx-agent-middleware";
+} from "@sidioralabs/layerx-sdk";
+import { decodeDaemonPrepared, signedTransactionBytes } from "@sidioralabs/layerx-agent-middleware";
 import { DaemonPreparationBudget } from "../dist/daemon-budget.js";
 import { DaemonReceiptResolver } from "../dist/daemon-providers.js";
 import { createAgentIntegration } from "../dist/integration.js";

@@ -1,7 +1,7 @@
 import {
   decodeNativeProgramDeploy,
   encodeNativeProgramDeploy,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 import {
   LayerXApplicationStateError,
   exactObject,

@@ -3,14 +3,14 @@ import {
   BuyerMiddleware,
   LayerXPaymentHttpTransport,
   type BuyerSupportedKind,
-} from "@sidiora/layerx-buyer-middleware";
+} from "@sidioralabs/layerx-buyer-middleware";
 import {
   ProductionClient,
   SecretBytes,
   isSelectableProtocolVersion,
   type SequencerReceiptKey,
   type SelectableProtocolVersion,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 import {
   MiddlewareError,
   PAYMENT_REQUIRED_HEADER,
@@ -31,7 +31,7 @@ import {
   type WebhookDeliveryClaim,
   type WebhookDeliveryStore,
   type WebhookRequestHeaders,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 
 export {
   MiddlewareError,
@@ -46,7 +46,7 @@ export {
   verifyPaymentCommitmentEvidence,
   verifyRpcPayment,
   PaymentRpc,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 export type {
   PaymentCommitmentEvidence,
   PaymentCommitmentResolver,
@@ -67,8 +67,8 @@ export type {
   WebhookDeliveryClaim,
   WebhookDeliveryStore,
   WebhookRequestHeaders,
-} from "@sidiora/layerx-seller-middleware";
-export { BuyerMiddleware, LayerXPaymentHttpTransport, grantPaymentHeader } from "@sidiora/layerx-buyer-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
+export { BuyerMiddleware, LayerXPaymentHttpTransport, grantPaymentHeader } from "@sidioralabs/layerx-buyer-middleware";
 export type {
   BuyerMiddlewareConfig,
   BuyerSupportedKind,
@@ -79,9 +79,9 @@ export type {
   PaidFetchResult,
   ParsedOffer,
   PreparedPayment,
-} from "@sidiora/layerx-buyer-middleware";
-export { ProductionClient, SecretBytes } from "@sidiora/layerx-sdk";
-export type { SequencerReceiptKey, ReceiptVerification } from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-buyer-middleware";
+export { ProductionClient, SecretBytes } from "@sidioralabs/layerx-sdk";
+export type { SequencerReceiptKey, ReceiptVerification } from "@sidioralabs/layerx-sdk";
 
 export const WEBHOOK_ID_HEADER = "layerx-webhook-id" as const;
 export const WEBHOOK_TIMESTAMP_HEADER = "layerx-webhook-timestamp" as const;

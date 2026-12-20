@@ -137,7 +137,7 @@ for tool in node npm python3; do
     command -v "$tool" >/dev/null || { printf 'examples-live-check.sh: %s is required\n' "$tool" >&2; exit 2; }
 done
 if [ ! -d node_modules/typescript ]; then
-    printf 'examples-live-check.sh: the workspace dependencies are not installed; run npm ci --workspace @sidiora/layerx-sdk --workspace @sidiora/layerx-seller-middleware --ignore-scripts --no-audit --no-fund\n' >&2
+    printf 'examples-live-check.sh: the workspace dependencies are not installed; run npm ci --workspace @sidioralabs/layerx-sdk --workspace @sidioralabs/layerx-seller-middleware --ignore-scripts --no-audit --no-fund\n' >&2
     exit 2
 fi
 python3 -c 'import cryptography' 2>/dev/null || {
@@ -145,8 +145,8 @@ python3 -c 'import cryptography' 2>/dev/null || {
     exit 2
 }
 
-npm run build --workspace @sidiora/layerx-sdk
-npm run build --workspace @sidiora/layerx-seller-middleware
+npm run build --workspace @sidioralabs/layerx-sdk
+npm run build --workspace @sidioralabs/layerx-seller-middleware
 for built in services/agent/sdk/typescript/dist/src/index.js services/platform/middleware/seller/dist/index.js; do
     [ -s "$built" ] || { printf 'examples-live-check.sh: %s was not produced by the workspace build\n' "$built" >&2; exit 1; }
 done

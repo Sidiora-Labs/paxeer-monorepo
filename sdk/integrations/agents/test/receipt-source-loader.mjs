@@ -3,9 +3,9 @@ import { registerHooks, stripTypeScriptTypes } from "node:module";
 
 const root = new URL("../../../../", import.meta.url);
 const packages = new Map([
-  ["@sidiora/layerx-sdk", "services/agent/sdk/typescript/src/index.ts"],
-  ["@sidiora/layerx-agent-middleware", "services/platform/middleware/agent/src/index.ts"],
-  ["@sidiora/layerx-seller-middleware", "services/platform/middleware/seller/src/index.ts"],
+  ["@sidioralabs/layerx-sdk", "services/agent/sdk/typescript/src/index.ts"],
+  ["@sidioralabs/layerx-agent-middleware", "services/platform/middleware/agent/src/index.ts"],
+  ["@sidioralabs/layerx-seller-middleware", "services/platform/middleware/seller/src/index.ts"],
 ]);
 
 // Load the committed production sources, including the integration not built by

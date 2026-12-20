@@ -1,7 +1,7 @@
 // layerx:begin storage
 import { mkdir, open, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { MiddlewareError } from "@sidiora/layerx-express";
+import { MiddlewareError } from "@sidioralabs/layerx-express";
 
 export class FileFulfillmentRepository {
   constructor(directory) {

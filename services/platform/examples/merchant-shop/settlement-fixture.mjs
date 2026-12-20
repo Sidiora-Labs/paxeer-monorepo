@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeRawEip1559, keccak256 } from "@sidiora/layerx-sdk";
+import { decodeRawEip1559, keccak256 } from "@sidioralabs/layerx-sdk";
 import { createMerchantApplicationServer } from "../support/merchant-app.mjs";
 import { loadMerchantShopConfig } from "./config.mjs";
 import {

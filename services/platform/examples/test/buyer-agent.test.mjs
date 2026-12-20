@@ -121,7 +121,7 @@ async function buyerAgentUsesHostedHumanPaymentRoute(t) {
   const { runBuyerAgent, buyerHumanUrl } = await import("../buyer-agent/index.mjs");
   const { SequencerReceiptClient } = await import("../support/runtime.mjs");
   const { nodeReceipt, recordedNode, bytes, hex } = await import("./support/node-receipts.mjs");
-  const { decodePaymentExactLog, ReceiptPayloadAuthority, SellerMiddleware } = await import("@sidiora/layerx-seller-middleware");
+  const { decodePaymentExactLog, ReceiptPayloadAuthority, SellerMiddleware } = await import("@sidioralabs/layerx-seller-middleware");
   const { FileFulfillments } = await import("../support/merchant-app.mjs");
   const vector = nodeReceipt("V1-layerxledger-pay-exact");
   const node = await recordedNode(t, vector);

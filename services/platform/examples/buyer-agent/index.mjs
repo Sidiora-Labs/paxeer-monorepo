@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
-import { BuyerMiddleware as BuyerMiddlewareImplementation, LayerXPaymentHttpTransport } from "@sidiora/layerx-buyer-middleware";
-import { PlatformSdkError, ProductionClient, SecretBytes } from "@sidiora/layerx-sdk";
+import { BuyerMiddleware as BuyerMiddlewareImplementation, LayerXPaymentHttpTransport } from "@sidioralabs/layerx-buyer-middleware";
+import { PlatformSdkError, ProductionClient, SecretBytes } from "@sidioralabs/layerx-sdk";
 import {
   LayerXApplicationStateError,
   loadApplicationConfig,

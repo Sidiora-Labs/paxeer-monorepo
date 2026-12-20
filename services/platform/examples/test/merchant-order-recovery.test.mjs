@@ -16,9 +16,9 @@ import test from "node:test";
 const workerOptions = process.argv[2] === "--application-worker" ? once(process, "message") : undefined;
 const root = new URL("../../../../", import.meta.url);
 const sources = new Map([
-  ["@sidiora/layerx-sdk", new URL("services/agent/sdk/typescript/src/index.ts", root).href],
-  ["@sidiora/layerx-seller-middleware", new URL("services/platform/middleware/seller/src/index.ts", root).href],
-  ["@sidiora/layerx-merchant-middleware", new URL("services/platform/middleware/merchant/src/index.ts", root).href],
+  ["@sidioralabs/layerx-sdk", new URL("services/agent/sdk/typescript/src/index.ts", root).href],
+  ["@sidioralabs/layerx-seller-middleware", new URL("services/platform/middleware/seller/src/index.ts", root).href],
+  ["@sidioralabs/layerx-merchant-middleware", new URL("services/platform/middleware/merchant/src/index.ts", root).href],
 ]);
 const sourceRoots = [...sources.values()].map((url) => new URL("./", url).href);
 registerHooks({
@@ -40,9 +40,9 @@ registerHooks({
 });
 
 const { secp256k1 } = await import("@noble/curves/secp256k1.js");
-const { decodeRawEip1559, encodeSequencerReceipt, keccak256 } = await import("@sidiora/layerx-sdk");
+const { decodeRawEip1559, encodeSequencerReceipt, keccak256 } = await import("@sidioralabs/layerx-sdk");
 const { LAYERX_LEDGER_ADDRESS, decodePaymentRequiredHeader, decodeSettlementHeader, encodePaymentPayloadHeader }
-  = await import("@sidiora/layerx-seller-middleware");
+  = await import("@sidioralabs/layerx-seller-middleware");
 const { createMerchantApplicationServer, FileOrders, scopedCheckoutKey }
   = await import("../support/merchant-app.mjs");
 const { LayerXApplicationStateError, SequencerReceiptClient } = await import("../support/runtime.mjs");

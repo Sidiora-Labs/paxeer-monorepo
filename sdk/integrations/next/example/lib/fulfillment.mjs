@@ -6,7 +6,7 @@ import {
   MiddlewareError,
   decodePaymentCommitmentEvidence,
   encodePaymentCommitmentEvidence,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 
 const queues = new Map();
 

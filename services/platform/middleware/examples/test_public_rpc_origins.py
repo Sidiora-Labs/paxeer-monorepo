@@ -40,7 +40,7 @@ const root = pathToFileURL(process.env.EXAMPLE_REPO_ROOT + "/");
 const seller = new URL("services/platform/middleware/seller/dist/index.js", root).href;
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "@sidiora/layerx-sdk") {
+    if (specifier === "@sidioralabs/layerx-sdk") {
       return { url: new URL("services/agent/sdk/typescript/src/index.ts", root).href, shortCircuit: true };
     }
     if (specifier.startsWith(".") && context.parentURL?.startsWith("file:")) {

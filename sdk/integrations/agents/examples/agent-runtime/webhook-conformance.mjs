@@ -13,7 +13,7 @@ import {
   WEBHOOK_SIGNATURE_HEADER,
   WEBHOOK_TIMESTAMP_HEADER,
   loadAgentServiceProviders,
-} from "@sidiora/layerx-agent-integrations";
+} from "@sidioralabs/layerx-agent-integrations";
 
 const required = (name) => {
   const value = process.env[name];
@@ -109,7 +109,7 @@ let taskStore;
 try {
   const options = { environment: process.env, ...providers };
   if (framework === "a2a") {
-    const { createA2AIntegration, FileA2ATaskStore } = await import("@sidiora/layerx-agent-integrations/a2a");
+    const { createA2AIntegration, FileA2ATaskStore } = await import("@sidioralabs/layerx-agent-integrations/a2a");
     taskStore = new FileA2ATaskStore(`${required("LAYERX_WEBHOOK_DELIVERY_STORE_PATH")}.a2a-tasks.sqlite3`);
     const tenant = required("LAYERX_TENANT");
     const actor = required("LAYERX_ACTOR");
@@ -137,7 +137,7 @@ try {
       langchain: ["langchain", "createLangChainIntegration"],
       "vercel-ai": ["vercel-ai", "createVercelAiIntegration"],
     }[framework];
-    const module = await import(`@sidiora/layerx-agent-integrations/${factory[0]}`);
+    const module = await import(`@sidioralabs/layerx-agent-integrations/${factory[0]}`);
     integration = module[factory[1]](options);
   }
   let handled = 0;

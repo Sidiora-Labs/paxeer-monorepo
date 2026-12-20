@@ -13,7 +13,7 @@ import type {
   HeldBudgetReservation,
   PreparedActivity,
   ReleasedBudgetReservation,
-} from "@sidiora/layerx-agent-middleware";
+} from "@sidioralabs/layerx-agent-middleware";
 import {
   AgentEnvelopeTransport,
   type AgentEnvelopeSuccess,
@@ -24,7 +24,7 @@ import {
   type SdkErrorCode,
   type SecretBytes,
   type TransportCall,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 import { AgentIntegrationError } from "./config.js";
 
 const MAXIMUM_RESPONSE_BYTES = 8 * 1024 * 1024;

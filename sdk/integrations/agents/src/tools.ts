@@ -5,7 +5,7 @@ import {
   type AgentReceiptResolver,
   type AgentSpendRequest,
   type AgentSpendResult,
-} from "@sidiora/layerx-agent-middleware";
+} from "@sidioralabs/layerx-agent-middleware";
 import {
   decodeRawEip1559,
   PlatformSdkError,
@@ -13,8 +13,8 @@ import {
   type ProductionClient,
   type SequencerReceiptKey,
   type SequencerReceiptVerification,
-} from "@sidiora/layerx-sdk";
-import { verifyPaymentReceipt } from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-sdk";
+import { verifyPaymentReceipt } from "@sidioralabs/layerx-seller-middleware";
 import { AgentIntegrationError, toHex, type AgentDeclaredConfig } from "./config.js";
 
 export type ToolJson =

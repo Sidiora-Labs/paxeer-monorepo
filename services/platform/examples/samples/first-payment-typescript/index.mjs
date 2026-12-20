@@ -1,6 +1,6 @@
 // layerx:begin integration
-import { LayerXPaymentHttpTransport } from "@sidiora/layerx-buyer-middleware";
-import { ProductionClient, SecretBytes, idempotencyKey } from "@sidiora/layerx-sdk";
+import { LayerXPaymentHttpTransport } from "@sidioralabs/layerx-buyer-middleware";
+import { ProductionClient, SecretBytes, idempotencyKey } from "@sidioralabs/layerx-sdk";
 export const openLayerX = (apiUrl, apiToken) => new ProductionClient(
   new LayerXPaymentHttpTransport({ baseUrl: apiUrl, bearerToken: new SecretBytes(new TextEncoder().encode(apiToken)) }));
 export const pay = async (layerx, source, destination, money, paymentKey) => {

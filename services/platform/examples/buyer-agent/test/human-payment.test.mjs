@@ -5,8 +5,8 @@ import { registerHooks, stripTypeScriptTypes } from "node:module";
 // SDK. Resolve its TypeScript sources without writing compiled artifacts.
 const middleware = new URL("../../../middleware/", import.meta.url);
 const sources = new Map([
-  ["@sidiora/layerx-buyer-middleware", new URL("buyer/src/index.ts", middleware).href],
-  ["@sidiora/layerx-seller-middleware", new URL("seller/src/index.ts", middleware).href],
+  ["@sidioralabs/layerx-buyer-middleware", new URL("buyer/src/index.ts", middleware).href],
+  ["@sidioralabs/layerx-seller-middleware", new URL("seller/src/index.ts", middleware).href],
 ]);
 registerHooks({
   resolve(specifier, context, nextResolve) {

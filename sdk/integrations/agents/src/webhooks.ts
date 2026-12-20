@@ -7,7 +7,7 @@ import {
   type WebhookDeliveryClaim,
   type WebhookDeliveryStore,
   type WebhookRequestHeaders,
-} from "@sidiora/layerx-seller-middleware";
+} from "@sidioralabs/layerx-seller-middleware";
 import { constants } from "node:fs";
 import { lstat, realpath, open, mkdir, rename, unlink } from "node:fs/promises";
 import { dirname, resolve } from "node:path";

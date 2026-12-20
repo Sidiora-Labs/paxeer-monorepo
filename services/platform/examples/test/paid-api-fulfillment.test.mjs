@@ -9,8 +9,8 @@ import test from "node:test";
 
 const root = new URL("../../../../", import.meta.url);
 const sources = new Map([
-  ["@sidiora/layerx-sdk", new URL("services/agent/sdk/typescript/src/index.ts", root).href],
-  ["@sidiora/layerx-seller-middleware", new URL("services/platform/middleware/seller/src/index.ts", root).href],
+  ["@sidioralabs/layerx-sdk", new URL("services/agent/sdk/typescript/src/index.ts", root).href],
+  ["@sidioralabs/layerx-seller-middleware", new URL("services/platform/middleware/seller/src/index.ts", root).href],
 ]);
 const sourceRoots = [...sources.values()].map((url) => new URL("./", url).href);
 registerHooks({
@@ -31,13 +31,13 @@ registerHooks({
   },
 });
 
-const { keccak256 } = await import("@sidiora/layerx-sdk");
+const { keccak256 } = await import("@sidioralabs/layerx-sdk");
 const {
   PAYMENT_REQUIRED_HEADER, PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER,
   ReceiptPayloadAuthority, SellerMiddleware, decodePaymentExactLog,
   decodePaymentPayloadHeader, decodePaymentRequiredHeader, decodeSettlementHeader,
   encodePaymentPayloadHeader,
-} = await import("@sidiora/layerx-seller-middleware");
+} = await import("@sidioralabs/layerx-seller-middleware");
 const { createPaidApiServer, FileFulfillmentRepository } = await import("../paid-api/index.mjs");
 const vectors = JSON.parse(await readFile(new URL("sdk/platform/conformance/fixtures/sequencer-receipt-v1.json", root), "utf8"));
 assert.equal(vectors.provenance.generator, "rpc/sequencer_receipt_vectors_test.go");

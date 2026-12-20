@@ -4,7 +4,7 @@ import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { access, constants, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { ProductionClient, SecretBytes } from "@sidiora/layerx-sdk";
+import { ProductionClient, SecretBytes } from "@sidioralabs/layerx-sdk";
 import {
   applyEndpointOverride,
   exactObject,
@@ -450,7 +450,7 @@ function runCli(cli, cliEnvironment, commandLine) {
 }
 
 async function merchantCheckout(environment, inputs) {
-  const { BuyerMiddleware, LayerXPaymentHttpTransport } = await import("@sidiora/layerx-buyer-middleware");
+  const { BuyerMiddleware, LayerXPaymentHttpTransport } = await import("@sidioralabs/layerx-buyer-middleware");
   const buyerConfig = await environmentConfig("buyer-agent", environment);
   const merchantConfig = await environmentConfig("merchant-shop", environment);
   const rawToken = scenarioEnvironment(inputs, buyerConfig.tokenEnvironment);

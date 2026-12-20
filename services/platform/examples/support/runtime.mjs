@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { keccak256, verifySequencerReceipt } from "@sidiora/layerx-sdk";
+import { keccak256, verifySequencerReceipt } from "@sidioralabs/layerx-sdk";
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
 

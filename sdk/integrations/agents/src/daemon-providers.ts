@@ -4,12 +4,12 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
   AgentReceiptContext, AgentReceiptEvidence, AgentReceiptRecording, AgentReceiptResolver,
-} from "@sidiora/layerx-agent-middleware";
+} from "@sidioralabs/layerx-agent-middleware";
 import {
   AgentEnvelopeTransport, PlatformSdkError, Rung, isSelectableProtocolVersion,
   verifySequencerReceipt as verifySignedSequencerReceipt,
   type AgentEnvelopeSuccess, type SelectableProtocolVersion,
-} from "@sidiora/layerx-sdk";
+} from "@sidioralabs/layerx-sdk";
 
 export interface DaemonReceiptPrincipal {
   readonly tenant: string;

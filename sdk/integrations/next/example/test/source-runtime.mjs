@@ -5,10 +5,10 @@ import ts from "typescript";
 
 const root = new URL("../../../../../", import.meta.url);
 const packages = new Map([
-  ["@sidiora/layerx-sdk", "services/agent/sdk/typescript/src/index.ts"],
-  ["@sidiora/layerx-seller-middleware", "services/platform/middleware/seller/src/index.ts"],
-  ["@sidiora/layerx-buyer-middleware", "services/platform/middleware/buyer/src/index.ts"],
-  ["@sidiora/layerx-next", "sdk/integrations/next/src/index.ts"],
+  ["@sidioralabs/layerx-sdk", "services/agent/sdk/typescript/src/index.ts"],
+  ["@sidioralabs/layerx-seller-middleware", "services/platform/middleware/seller/src/index.ts"],
+  ["@sidioralabs/layerx-buyer-middleware", "services/platform/middleware/buyer/src/index.ts"],
+  ["@sidioralabs/layerx-next", "sdk/integrations/next/src/index.ts"],
 ]);
 const sourceRoots = [...packages.values()].map(path => new URL("./", new URL(path, root)).href);
 

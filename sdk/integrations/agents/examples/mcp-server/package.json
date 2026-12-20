@@ -9,7 +9,7 @@
     "start": "node index.mjs"
   },
   "dependencies": {
-    "@sidiora/layerx-agent-integrations": "0.1.0"
+    "@sidioralabs/layerx-agent-integrations": "0.1.0"
   },
   "engines": {
     "node": ">=22"
