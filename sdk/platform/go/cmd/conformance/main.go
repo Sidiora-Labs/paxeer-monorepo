@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	layerx "github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"
+	layerx "github.com/Sidiora-Labs/paxeer-monorepo/sdk/platform/go"
 )
 
 type operationDescriptor struct {
