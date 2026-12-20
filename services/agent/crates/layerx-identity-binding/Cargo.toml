@@ -8,7 +8,7 @@ license.workspace = true
 [dependencies]
 layerx-types = { path = "../layerx-types" }
 rustix = { version = "=1.1.4", features = ["net", "process"] }
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.151"
 sha2 = "=0.10.9"
 
