@@ -591,3 +591,9 @@ its coordinated upgrade record.
 ## Coverage check
 
 `python3 tools/ci/consensus_commit_gate.py <base> <head>` checks consensus-changing commits in the base-to-head range against the table at the head revision. It covers `CONSENSUS_PATHS` and native module keeper/type paths, excludes `_test.go` files, and reports unlisted commits with their paths.
+
+## v7.2.0 maker protection
+
+| Full commit hash | State-machine change | Non-test consensus paths | Coordinated upgrade |
+| --- | --- | --- | --- |
+| `f4f8b76f2c67a674f62cf14d5631f5e3a75f7f73` | Allow a match to settle when a resting maker trigger is rejected and report that leg | `modules/perps/keeper/matching.go`, `modules/perps/keeper/triggers.go`, `modules/perps/types/events.go`, `precompiles/perps/Perps.sol`, `precompiles/perps/abi/abi.json` | [v7.2.0](7.2.0-operator-runbook.md) |

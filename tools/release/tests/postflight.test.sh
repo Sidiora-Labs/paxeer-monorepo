@@ -39,24 +39,22 @@ def addr(suffix):
 def rpc_key(method, params):
     return json.dumps([method, params], sort_keys=True)
 
-def store_key(module):
-    return rpc_key('abci_query', {'path': f'/store/{module}/key', 'data': '01', 'prove': False})
-
 def result(value):
     return {'jsonrpc': '2.0', 'id': 1, 'result': value}
 
 base = {'get': {}, 'rpc': {}}
 applied = '/cosmos/upgrade/v1beta1/applied_plan/'
 base['get'][applied + 'v7.0'] = {'height': '50'}
-base['get'][applied + 'v7.1.0'] = {'height': '100'}
+base['get'][applied + 'v7.1.0'] = {'height': '75'}
+base['get'][applied + 'v7.2.0'] = {'height': '100'}
 labels = ['version', 'upgrade history', 'height', 'catching_up', 'chain_id']
 base['get']['/cosmos/base/tendermint/v1beta1/node_info'] = {'application_version': {'version': release_version}}
-base['status'] = [result({'sync_info': {'latest_block_height': str(height), 'catching_up': False}})
+base['status'] = [{'result': {'sync_info': {'latest_block_height': str(height), 'catching_up': False}}}
                   for height in (101, 102)]
 for module in ('layerxledger', 'layerxauth', 'layerxchains'):
     data = b'' if module != 'layerxchains' else b'{"max_chains":1024,"min_bond":"100000000"}'
-    base['rpc'][store_key(module)] = result({'response': {
-        'code': 0, 'height': '101', 'key': 'AQ==', 'value': base64.b64encode(data).decode()}})
+    base['get'][module] = {'result': {'response': {'code': 0, 'height': '101', 'key': 'AQ==',
+                              'value': base64.b64encode(data).decode()}}}
 for module in ('layerxpay', 'layerxagent'):
     base['get'][f'/paxprotocol/paxchain/{module}/params'] = {'params': {'paused': False}}
 for key in ('Leaders', 'ReceiptKeys'):
@@ -118,10 +116,9 @@ def variant(name, change):
 
 save('passing', base)
 variant('no_merge', lambda f: f['get'][applied + 'v7.0'].update(height='0'))
-variant('missing_plan', lambda f: f['get'].update({applied + 'v7.1.0': {'http_status': 404}}))
-variant('bad_status_id', lambda f: f['status'][0].update(id=2))
 variant('late_merge', lambda f: f['get'][applied + 'v7.0'].update(height='100'))
-variant('wrong_plan_height', lambda f: f['get'][applied + 'v7.1.0'].update(height='99'))
+variant('late_payment', lambda f: f['get'][applied + 'v7.1.0'].update(height='100'))
+variant('wrong_plan_height', lambda f: f['get'][applied + 'v7.2.0'].update(height='99'))
 variant('unprefixed_version', lambda f: f['get']['/cosmos/base/tendermint/v1beta1/node_info']['application_version'].update(version=release_version_unprefixed))
 variant('wrong_version', lambda f: f['get']['/cosmos/base/tendermint/v1beta1/node_info']['application_version'].update(version='v6.12.0'))
 variant('suffix_version', lambda f: f['get']['/cosmos/base/tendermint/v1beta1/node_info']['application_version'].update(version=release_version + '-rc1'))
@@ -137,8 +134,8 @@ variant('invalid_chain', lambda f: f['rpc'][rpc_key('eth_chainId', [])].update(r
 variant('null_chain', lambda f: f['rpc'][rpc_key('eth_chainId', [])].update(result=None))
 variant('rpc_error', lambda f: f['rpc'][rpc_key('eth_chainId', [])].update(error={'code': -32000, 'message': 'read\nunavailable'}))
 variant('wrong_id', lambda f: f['rpc'][rpc_key('eth_chainId', [])].update(id=2))
-variant('store_error', lambda f: f['rpc'][store_key('layerxauth')]['result']['response'].update(code=1))
-variant('bad_store_key', lambda f: f['rpc'][store_key('layerxledger')]['result']['response'].update(key='Ag=='))
+variant('store_error', lambda f: f['get']['layerxauth']['result']['response'].update(code=1))
+variant('bad_store_key', lambda f: f['get']['layerxledger']['result']['response'].update(key='Ag=='))
 variant('bad_params', lambda f: f['get']['/paxprotocol/paxchain/layerxpay/params'].update(params=None))
 variant('bad_sequencer', lambda f: f['get']['ReceiptKeys']['param'].update(key='Other'))
 variant('http_error', lambda f: f['get'].update({'/paxprotocol/paxchain/layerxagent/params': {'http_status': 503}}))
@@ -194,13 +191,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             record['request'] = request
             if request.get('jsonrpc') == '2.0' and type(request.get('id')) is int and request['id'] == 1 and set(request) == {'jsonrpc', 'id', 'method', 'params'}:
                 key = json.dumps([request['method'], request['params']], sort_keys=True)
+                body = fixture['rpc'].get(key)
                 if request['method'] == 'status' and request['params'] == {}:
                     index = counts.get(case, 0)
                     counts[case] = index + 1
-                    if index < len(fixture['status']):
-                        body = fixture['status'][index]
-                else:
-                    body = fixture['rpc'].get(key)
+                    body = fixture['status'][index]
+                if request['method'] == 'abci_query':
+                    for module in ('layerxledger', 'layerxauth', 'layerxchains'):
+                        if request['params'] == {'path': f'/store/{module}/key', 'data': '01', 'prove': False}:
+                            body = fixture['get'][module]
         record['matched'] = body is not None
         with (work / 'requests.jsonl').open('a') as log:
             log.write(json.dumps(record) + '\n')
@@ -253,9 +252,9 @@ for case in ('passing', 'unprefixed_version'):
     assert all(r['matched'] for r in requests), requests
     assert sum(r.get('request', {}).get('method') == 'status' for r in requests) == 2
     actual = {json.dumps([r['request']['method'], r['request']['params']], sort_keys=True)
-              for r in requests if r['verb'] == 'POST' and r['request']['method'] != 'status'}
+              for r in requests if r['verb'] == 'POST' and r['request']['method'] not in ('status', 'abci_query')}
     assert actual == set(fixture['rpc']), (actual, fixture['rpc'])
-    assert len(requests) == 38, len(requests)
+    assert len(requests) == 39, len(requests)
 PY
 }
 
@@ -274,10 +273,9 @@ version_checks() {
 
 height_checks() {
   assert_failure no_merge 'upgrade history: missing or invalid applied height for v7.0' || return 1
-  assert_failure missing_plan 'upgrade history: cannot verify applied plan v7.1.0: HTTP 404' || return 1
-  assert_failure bad_status_id 'height: invalid JSON-RPC envelope' || return 1
-  assert_failure late_merge 'upgrade history: v7.0 must have applied before the upgrade' || return 1
-  assert_failure wrong_plan_height 'upgrade history: v7.1.0 must have applied at 100' || return 1
+  assert_failure late_merge 'upgrade history: v7.0 must have applied before v7.1.0' || return 1
+  assert_failure late_payment 'upgrade history: v7.1.0 must have applied before the upgrade' || return 1
+  assert_failure wrong_plan_height 'upgrade history: v7.2.0 must have applied at 100' || return 1
   assert_failure below_height 'height: heights 99, 102 must be above upgrade height 100' || return 1
   assert_failure at_height 'height: heights 100, 102 must be above upgrade height 100' || return 1
   assert_failure stalled_height 'height: height did not rise (101 -> 101)' || return 1

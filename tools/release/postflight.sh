@@ -26,7 +26,7 @@ version_file = Path(sys.argv[1]).absolute()
 del sys.argv[1]
 try:
     identity = json.loads(version_file.read_text(encoding="utf-8"))
-    if identity != {"upgrade": "v7.1.0", "version": "v7.1.0"}:
+    if identity != {"upgrade": "v7.2.0", "version": "v7.2.0"}:
         raise ValueError
 except (OSError, ValueError, TypeError, json.JSONDecodeError):
     print("postflight: invalid release identity in tools/release/version.json", file=sys.stderr)
@@ -118,8 +118,8 @@ def request(url, payload=None):
     return result
 
 
-def rpc(method, params, *, endpoint=options.evm_rpc):
-    result = request(endpoint, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+def rpc(method, params):
+    result = request(options.evm_rpc, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
     require(result.get("jsonrpc") == "2.0" and type(result.get("id")) is int and result["id"] == 1,
             "invalid JSON-RPC envelope")
     require("result" in result and result["result"] is not None, "missing JSON-RPC result")
@@ -150,10 +150,7 @@ def version():
 
 
 def applied_height(plan):
-    try:
-        response = request(options.rest_rpc + "/cosmos/upgrade/v1beta1/applied_plan/" + plan)
-    except CheckError as error:
-        raise CheckError(f"cannot verify applied plan {plan}: {error}") from None
+    response = request(options.rest_rpc + "/cosmos/upgrade/v1beta1/applied_plan/" + plan)
     value = response.get("height")
     require(isinstance(value, str) and re.fullmatch(r"[1-9][0-9]*", value),
             f"missing or invalid applied height for {plan}")
@@ -162,7 +159,9 @@ def applied_height(plan):
 
 def upgrade_history():
     height = options.upgrade_height
-    require(applied_height("v7.0") < height, "v7.0 must have applied before the upgrade")
+    payment = applied_height("v7.1.0")
+    require(applied_height("v7.0") < payment, "v7.0 must have applied before v7.1.0")
+    require(payment < height, "v7.1.0 must have applied before the upgrade")
     plan = identity["upgrade"]
     require(applied_height(plan) == height, f"{plan} must have applied at {height}")
 
@@ -177,7 +176,7 @@ for sample in range(2):
     if sample:
         time.sleep(options.interval)
     try:
-        statuses.append(rpc("status", {}, endpoint=options.comet_rpc)["sync_info"])
+        statuses.append(request(options.comet_rpc, {"jsonrpc": "2.0", "id": 1, "method": "status", "params": {}})["result"]["sync_info"])
     except (CheckError, KeyError, TypeError) as error:
         status_error = str(error) if isinstance(error, CheckError) else "malformed status response"
 
@@ -211,9 +210,9 @@ check("chain_id", chain_id)
 
 def store_params(module):
     # ParamsKey is 0x01 in modules/{layerxledger,layerxauth,layerxchains}/types/keys.go.
-    # Comet JSON-RPC takes unprefixed hex for the data bytes.
     params = {"path": f"/store/{module}/key", "data": "01", "prove": False}
-    response = rpc("abci_query", params, endpoint=options.comet_rpc)["response"]
+    response = request(options.comet_rpc, {"jsonrpc": "2.0", "id": 1, "method": "abci_query",
+                                           "params": params})["result"]["response"]
     require(type(response["code"]) is int and response["code"] == 0, "parameter store query failed")
     require(base64.b64decode(response["key"], validate=True) == b"\x01", "parameter store key differs")
     data = base64.b64decode(response["value"], validate=True)

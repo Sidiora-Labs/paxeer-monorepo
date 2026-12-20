@@ -10,6 +10,7 @@ const (
 	EventOrderPlaced               = "OrderPlaced"
 	EventOrderOptions              = "OrderOptions"
 	EventOrderCancelled            = "OrderCancelled"
+	EventOrderTriggerRejected      = "OrderTriggerRejected"
 	EventOrderExpired              = "OrderExpired"
 	EventOrderTriggered            = "OrderTriggered"
 	EventOrderExecuted             = "OrderExecuted"

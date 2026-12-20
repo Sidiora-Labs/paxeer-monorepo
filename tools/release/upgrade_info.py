@@ -15,6 +15,7 @@ MAX_UINT64 = (1 << 64) - 1
 RELEASE_URL = "https://github.com/Sidiora-Labs/paxeer-monorepo/releases/download"
 REGISTERED_PLAN_NAMES = {
     "CallerPaymentUpgrade": "v7.1.0",
+    "MakerProtectionUpgrade": "v7.2.0",
     "MergeUpgrade": "v7.0",
     "AnchorStoreDeleteUpgrade": "v7.0-anchor-store-delete",
 }

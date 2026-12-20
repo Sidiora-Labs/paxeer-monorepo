@@ -134,6 +134,8 @@ const AnchorStoreDeleteUpgrade = "v7.0-anchor-store-delete"
 
 const CallerPaymentUpgrade = launchpadprecompile.CallerPaymentUpgrade
 
+const MakerProtectionUpgrade = "v7.2.0"
+
 // The governance voting periods the v6.10 plan writes. Every other governance
 // parameter, the deposit and the tally parameters among them, is left as the
 // plan finds it.
@@ -231,6 +233,11 @@ func (app *App) RegisterUpgradeHandlers() {
 		return fromVM, nil
 	})
 	app.UpgradeKeeper.SetUpgradeHandler(GOAL2_PLAN_NAME, app.runGoal2Upgrade)
+	// Matching changes with the binary at the coordinated restart. Record
+	// the governed height without changing stores or module versions.
+	app.UpgradeKeeper.SetUpgradeHandler(MakerProtectionUpgrade, func(_ sdk.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
+		return fromVM, nil
+	})
 }
 
 func (app *App) runAnchorStoreDeleteUpgrade(ctx sdk.Context, plan upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {

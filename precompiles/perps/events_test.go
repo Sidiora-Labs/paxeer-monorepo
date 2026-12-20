@@ -906,7 +906,7 @@ func TestEventFeeAndInsuranceEnums(t *testing.T) {
 	e.refresh(x, y)
 	block = append(block, e.endBlock()...)
 
-	require.Len(t, e.abi.Events, 30)
+	require.Len(t, e.abi.Events, 31)
 	known := make(map[common.Hash]string, len(e.abi.Events))
 	for name, event := range e.abi.Events {
 		known[event.ID] = name

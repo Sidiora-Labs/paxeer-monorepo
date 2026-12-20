@@ -214,7 +214,7 @@ func TestReleaseRetiredAssetsAndChecksums(t *testing.T) {
 	runReleaseCommand(t, cmd, false, "PAXD_RELEASE_LAYERXD is retired")
 	cmd = releaseShellCommand(t, dir, `source "$1/build-paxd.sh"; release_assets`, release)
 	runReleaseCommand(t, cmd, true, "")
-	assets := []string{"paxd-v7.1.0-linux-amd64", "price-sidecar-v7.1.0-linux-amd64", "native-libs.sha256", "libwasmvm.x86_64.so", "source-revision.txt"}
+	assets := []string{"paxd-v7.2.0-linux-amd64", "price-sidecar-v7.2.0-linux-amd64", "native-libs.sha256", "libwasmvm.x86_64.so", "source-revision.txt"}
 	for _, asset := range assets {
 		writeReleaseTestFile(t, filepath.Join(dir, asset), "recorded asset bytes: "+asset+"\n", 0600)
 	}
@@ -492,11 +492,11 @@ func createStageFixture(t *testing.T, dir string) string {
 	}
 	// ELF fixtures exercise the actual checksum and dynamic-loader path; these
 	// programs are never invoked as substitute node/sidecar implementations.
-	for dst, src := range map[string]string{filepath.Join(bin, "paxd"): "/bin/bash", filepath.Join(dist, "paxd-v7.1.0-linux-amd64"): "/usr/bin/env", filepath.Join(dist, "price-sidecar-v7.1.0-linux-amd64"): "/usr/bin/printf"} {
+	for dst, src := range map[string]string{filepath.Join(bin, "paxd"): "/bin/bash", filepath.Join(dist, "paxd-v7.2.0-linux-amd64"): "/usr/bin/env", filepath.Join(dist, "price-sidecar-v7.2.0-linux-amd64"): "/usr/bin/printf"} {
 		writeReleaseTestFile(t, dst, readReleaseTestFile(t, src), 0755)
 	}
 	template := readReleaseTestFile(t, filepath.Join(releaseSourceDirectory(t), "env/rollout.env.example"))
-	values := map[string]string{"RELEASE_ID": "r1", "RELEASE_TAG": "paxeer-network/v7.1.0", "HALT_HEIGHT": "20", "BIN_DIR": bin, "RELEASE_SHA256": releaseFileDigest(t, filepath.Join(dist, "paxd-v7.1.0-linux-amd64")), "SIDECAR_SHA256": releaseFileDigest(t, filepath.Join(dist, "price-sidecar-v7.1.0-linux-amd64"))}
+	values := map[string]string{"RELEASE_ID": "r1", "RELEASE_TAG": "paxeer-network/v7.2.0", "HALT_HEIGHT": "20", "BIN_DIR": bin, "RELEASE_SHA256": releaseFileDigest(t, filepath.Join(dist, "paxd-v7.2.0-linux-amd64")), "SIDECAR_SHA256": releaseFileDigest(t, filepath.Join(dist, "price-sidecar-v7.2.0-linux-amd64"))}
 	var env strings.Builder
 	for _, line := range strings.Split(template, "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -584,7 +584,7 @@ stage_main --env-file "$2" --local --receipt "$3"`
 	if !reflect.DeepEqual(before, readReleaseHomeTree(t, home)) || binaryBefore != releaseFileDigest(t, filepath.Join(dir, "bin/paxd")) {
 		t.Fatal("contending command mutated state")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "bin/paxd.v7.1.0")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "bin/paxd.v7.2.0")); !os.IsNotExist(err) {
 		t.Fatalf("contender staged binary: %v", err)
 	}
 	// Let the sole mutator complete and publish its evidence, then reopen it.
@@ -619,8 +619,8 @@ stage_main --env-file "$2" --local --receipt "$3"`
 	_ = interrupted.Process.Kill()
 	_ = interrupted.Wait()
 	runReleaseCommand(t, stageCommand(t, dir, stageEnv, receipt), true, "")
-	staged := releaseFileDigest(t, filepath.Join(dir, "bin/paxd.v7.1.0"))
-	if staged != releaseFileDigest(t, filepath.Join(dir, "dist/paxd-v7.1.0-linux-amd64")) {
+	staged := releaseFileDigest(t, filepath.Join(dir, "bin/paxd.v7.2.0"))
+	if staged != releaseFileDigest(t, filepath.Join(dir, "dist/paxd-v7.2.0-linux-amd64")) {
 		t.Fatal("staged evidence differs from binary")
 	}
 	if binaryBefore != releaseFileDigest(t, filepath.Join(dir, "bin/paxd.pre-r1")) {
@@ -636,7 +636,7 @@ stage_main --env-file "$2" --local --receipt "$3"`
 	// A separate process reopens material and validates it under the same lock.
 	verify := releaseShellCommand(t, dir, `exec bash "$1/stage.sh" --env-file "$2" --local --verify --receipt "$3"`, release, stageEnv, receipt)
 	runReleaseCommand(t, verify, true, "")
-	if staged != releaseFileDigest(t, filepath.Join(dir, "bin/paxd.v7.1.0")) {
+	if staged != releaseFileDigest(t, filepath.Join(dir, "bin/paxd.v7.2.0")) {
 		t.Fatal("reopened release material changed")
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, "bin"))

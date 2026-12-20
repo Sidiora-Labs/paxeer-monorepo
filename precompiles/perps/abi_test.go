@@ -110,7 +110,7 @@ func tupleFields(typ abi.Type) []string {
 func TestABIGoldenCounts(t *testing.T) {
 	parsed := loadPerpsABI(t)
 	require.Len(t, parsed.Methods, 67)
-	require.Len(t, parsed.Events, 30)
+	require.Len(t, parsed.Events, 31)
 	require.Len(t, parsed.Errors, 44)
 
 	structs := make(map[string]struct{})
@@ -147,7 +147,7 @@ func TestABIGoldenCounts(t *testing.T) {
 	for _, line := range loadGolden(t) {
 		kinds[strings.SplitN(line, " ", 2)[0]]++
 	}
-	require.Equal(t, map[string]int{"method": 67, "event": 30, "error": 44}, kinds)
+	require.Equal(t, map[string]int{"method": 67, "event": 31, "error": 44}, kinds)
 }
 
 func TestABIGoldenFile(t *testing.T) {

@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const releaseName = "v7.1.0"
+const releaseName = "v7.2.0"
 const releaseTag = "paxeer-network/" + releaseName
 const releaseAsset = "paxd-" + releaseName + "-linux-amd64"
 const releaseURL = "https://github.com/Sidiora-Labs/paxeer-monorepo/releases/download/" + releaseTag + "/" + releaseAsset

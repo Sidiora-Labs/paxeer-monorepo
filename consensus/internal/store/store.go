@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
+	"sync"
+	"sync/atomic"
 
 	"github.com/gogo/protobuf/proto"
 	"github.com/google/orderedcode"
@@ -33,60 +36,88 @@ The store can be assumed to contain all contiguous blocks between base and heigh
 */
 type BlockStore struct {
 	db dbm.DB
+
+	// Keep backfill and rollback from changing the range between prune
+	// batches. Appends only need metaMu and can run during a prune scan.
+	rangeMu      sync.Mutex
+	metaMu       sync.Mutex
+	base, height atomic.Int64
 }
 
-// NewBlockStore returns a new BlockStore with the given DB,
-// initialized to the last height that was committed to the DB.
+// NewBlockStore initializes both bounds from disk. The store must be the
+// sole writer of block metadata in db.
 func NewBlockStore(db dbm.DB) *BlockStore {
-	return &BlockStore{db}
+	bs := &BlockStore{db: db}
+	bs.reloadBounds()
+	return bs
+}
+
+func (bs *BlockStore) reloadBounds() {
+	bs.base.Store(edgeHeight(bs.db.Iterator(blockMetaKey(1), blockMetaKey(math.MaxInt64))))
+	bs.height.Store(edgeHeight(bs.db.ReverseIterator(blockMetaKey(1), blockMetaKey(math.MaxInt64))))
+}
+
+func edgeHeight(iter dbm.Iterator, err error) int64 {
+	if err != nil {
+		panic(err)
+	}
+	defer iter.Close()
+	if iter.Valid() {
+		if h, err := decodeBlockMetaKey(iter.Key()); err == nil {
+			return h
+		}
+	}
+	if err := iter.Error(); err != nil {
+		panic(err)
+	}
+	return 0
+}
+
+// A negative bound means its metadata write is in flight. Wait only for
+// that transition: ordinary appends never stall Base, nor prunes Height.
+func (bs *BlockStore) bound(v *atomic.Int64) int64 {
+	if h := v.Load(); h >= 0 {
+		return h
+	}
+	bs.metaMu.Lock()
+	defer bs.metaMu.Unlock()
+	return v.Load()
 }
 
 // Base returns the first known contiguous block height, or 0 for empty block stores.
-func (bs *BlockStore) Base() int64 {
-	iter, err := bs.db.Iterator(
-		blockMetaKey(1),
-		blockMetaKey(1<<63-1),
-	)
-	if err != nil {
-		panic(err)
-	}
-	defer func() { _ = iter.Close() }()
-
-	if iter.Valid() {
-		height, err := decodeBlockMetaKey(iter.Key())
-		if err == nil {
-			return height
-		}
-	}
-	if err := iter.Error(); err != nil {
-		panic(err)
-	}
-
-	return 0
-}
+func (bs *BlockStore) Base() int64 { return bs.bound(&bs.base) }
 
 // Height returns the last known contiguous block height, or 0 for empty block stores.
-func (bs *BlockStore) Height() int64 {
-	iter, err := bs.db.ReverseIterator(
-		blockMetaKey(1),
-		blockMetaKey(1<<63-1),
-	)
+func (bs *BlockStore) Height() int64 { return bs.bound(&bs.height) }
 
-	if err != nil {
-		panic(err)
+// Caller holds metaMu. Publish at each batch boundary, before Close or
+// any later batch can fail. A write error can have an ambiguous outcome.
+func (bs *BlockStore) writeMetadata(write func() error, base, height int64) error {
+	if base != bs.base.Load() {
+		bs.base.Store(-1)
 	}
-	defer func() { _ = iter.Close() }()
+	if height != bs.height.Load() {
+		bs.height.Store(-1)
+	}
+	if err := write(); err != nil {
+		bs.reloadBounds()
+		return err
+	}
+	bs.base.Store(base)
+	bs.height.Store(height)
+	return nil
+}
 
-	if iter.Valid() {
-		height, err := decodeBlockMetaKey(iter.Key())
-		if err == nil {
-			return height
+func (bs *BlockStore) insertMetadata(batch dbm.Batch, h int64) error {
+	base, height := bs.Base(), bs.Height()
+	// Match the original half-open iterator domain.
+	if h >= 1 && h < math.MaxInt64 {
+		if base == 0 || h < base {
+			base = h
 		}
+		height = max(height, h)
 	}
-	if err := iter.Error(); err != nil {
-		panic(err)
-	}
-	return 0
+	return bs.writeMetadata(batch.WriteSync, base, height)
 }
 
 // Size returns the number of blocks in the block store.
@@ -306,6 +337,9 @@ func (bs *BlockStore) LoadSeenCommit() *types.Commit {
 
 // PruneBlocks removes block up to (but not including) a height. It returns the number of blocks pruned.
 func (bs *BlockStore) PruneBlocks(height int64) (uint64, error) {
+	bs.rangeMu.Lock()
+	defer bs.rangeMu.Unlock()
+
 	if height <= 0 {
 		return 0, fmt.Errorf("height must be greater than 0")
 	}
@@ -363,47 +397,63 @@ func (bs *BlockStore) pruneRange(
 	end []byte,
 	preDeletionHook func(key, value []byte, batch dbm.Batch) error,
 ) (uint64, error) {
-	var (
-		err         error
-		pruned      uint64
-		totalPruned uint64
-	)
+	var total uint64
+	for {
+		n, next, err := bs.pruneBatch(start, end, preDeletionHook)
+		total += n
+		if err != nil || bytes.Equal(next, end) {
+			return total, err
+		}
+		start = next
+	}
+}
 
+// Only metadata batches use the hash deletion hook.
+func (bs *BlockStore) pruneBatch(start, end []byte, preDeletionHook func(key, value []byte, batch dbm.Batch) error) (uint64, []byte, error) {
 	batch := bs.db.NewBatch()
-	defer func() { _ = batch.Close() }()
-
-	pruned, start, err = bs.batchDelete(batch, start, end, preDeletionHook)
+	defer func() {
+		if batch != nil {
+			_ = batch.Close()
+		}
+	}()
+	n, next, err := bs.batchDelete(batch, start, end, preDeletionHook)
 	if err != nil {
-		return totalPruned, err
+		return 0, nil, err
 	}
-
-	// loop until we have finished iterating over all the keys by writing, opening a new batch
-	// and incrementing through the next range of keys.
-	for !bytes.Equal(start, end) {
-		if err := batch.Write(); err != nil {
-			return totalPruned, err
-		}
-
-		totalPruned += pruned
-
-		if err := batch.Close(); err != nil {
-			return totalPruned, err
-		}
-
-		batch = bs.db.NewBatch()
-
-		pruned, start, err = bs.batchDelete(batch, start, end, preDeletionHook)
+	final := bytes.Equal(next, end)
+	write := batch.Write
+	if final {
+		write = batch.WriteSync
+	}
+	if preDeletionHook != nil && n > 0 {
+		// A full batch returns its last deleted key. A short batch returns
+		// the exclusive end. State sync can leave gaps, so seek the successor.
+		h, err := decodeBlockMetaKey(next)
 		if err != nil {
-			return totalPruned, err
+			return 0, nil, err
+		}
+		if !final {
+			h++
+		}
+		base := edgeHeight(bs.db.Iterator(blockMetaKey(max(1, h)), blockMetaKey(math.MaxInt64)))
+		// Pruning always retains at least the old tip, so appends cannot
+		// change the successor. Serialize only the actual metadata write.
+		bs.metaMu.Lock()
+		defer bs.metaMu.Unlock()
+		if err := bs.writeMetadata(write, base, bs.Height()); err != nil {
+			return 0, nil, err
+		}
+	} else if err := write(); err != nil {
+		return 0, nil, err
+	}
+	if !final {
+		err := batch.Close()
+		batch = nil
+		if err != nil {
+			return n, nil, err
 		}
 	}
-
-	// once we looped over all keys we do a final flush to disk
-	if err := batch.WriteSync(); err != nil {
-		return totalPruned, err
-	}
-	totalPruned += pruned
-	return totalPruned, nil
+	return n, next, nil
 }
 
 // batchDelete runs an iterator over a set of keys, first preforming a pre deletion hook before adding it to the batch.
@@ -434,7 +484,7 @@ func (bs *BlockStore) batchDelete(
 
 		pruned++
 		if pruned == 1000 {
-			return pruned, iter.Key(), iter.Error()
+			return pruned, bytes.Clone(iter.Key()), iter.Error()
 		}
 	}
 
@@ -449,6 +499,9 @@ func (bs *BlockStore) batchDelete(
 //	we need this to reload the precommits to catch-up nodes to the
 //	most recent height.  Otherwise they'd stall at H-1.
 func (bs *BlockStore) SaveBlock(block *types.Block, blockParts *types.PartSet, seenCommit *types.Commit) {
+	bs.metaMu.Lock()
+	defer bs.metaMu.Unlock()
+
 	if block == nil {
 		panic("BlockStore can only save a non-nil block")
 	}
@@ -457,7 +510,7 @@ func (bs *BlockStore) SaveBlock(block *types.Block, blockParts *types.PartSet, s
 		panic(err)
 	}
 
-	if err := batch.WriteSync(); err != nil {
+	if err := bs.insertMetadata(batch, block.Height); err != nil {
 		panic(err)
 	}
 
@@ -543,6 +596,11 @@ func (bs *BlockStore) SaveSeenCommit(height int64, seenCommit *types.Commit) err
 }
 
 func (bs *BlockStore) SaveSignedHeader(sh *types.SignedHeader, blockID types.BlockID) error {
+	bs.rangeMu.Lock()
+	defer bs.rangeMu.Unlock()
+	bs.metaMu.Lock()
+	defer bs.metaMu.Unlock()
+
 	// first check that the block store doesn't already have the block
 	bz, err := bs.db.Get(blockMetaKey(sh.Height))
 	if err != nil {
@@ -577,7 +635,7 @@ func (bs *BlockStore) SaveSignedHeader(sh *types.SignedHeader, blockID types.Blo
 		return fmt.Errorf("unable to save commit: %w", err)
 	}
 
-	if err := batch.WriteSync(); err != nil {
+	if err := bs.insertMetadata(batch, sh.Height); err != nil {
 		return err
 	}
 
@@ -690,6 +748,11 @@ func mustEncode(pb proto.Message) []byte {
 // DeleteLatestBlock removes the block pointed to by height,
 // lowering height by one.
 func (bs *BlockStore) DeleteLatestBlock() error {
+	bs.rangeMu.Lock()
+	defer bs.rangeMu.Unlock()
+	bs.metaMu.Lock()
+	defer bs.metaMu.Unlock()
+
 	targetHeight := bs.Height()
 	batch := bs.db.NewBatch()
 	fmt.Printf("Permanently deleting target height=%d from block store\n", targetHeight)
@@ -716,7 +779,13 @@ func (bs *BlockStore) DeleteLatestBlock() error {
 		return err
 	}
 
-	err := batch.WriteSync()
+	base, height := bs.Base(), int64(0)
+	if targetHeight == base {
+		base = 0
+	} else {
+		height = edgeHeight(bs.db.ReverseIterator(blockMetaKey(1), blockMetaKey(targetHeight)))
+	}
+	err := bs.writeMetadata(batch.WriteSync, base, height)
 	if err != nil {
 		return fmt.Errorf("failed to delete height %v: %w", targetHeight, err)
 	}

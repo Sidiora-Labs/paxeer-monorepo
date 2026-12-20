@@ -14,7 +14,7 @@ import (
 )
 
 // Scheduled SDK plan only. No disk plan activation and no new store.
-const PerpsV2Upgrade = "v7.2.0"
+const PerpsV2Upgrade = "v7.2.1"
 
 func (app *App) runPerpsV2Upgrade(ctx sdk.Context, plan upgradetypes.Plan, from module.VersionMap) (module.VersionMap, error) {
 	if plan.Height != ctx.BlockHeight() || from[types.ModuleName] != 1 ||

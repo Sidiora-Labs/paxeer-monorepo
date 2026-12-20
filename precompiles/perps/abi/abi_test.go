@@ -12,7 +12,7 @@ func TestABIEmbedLoads(t *testing.T) {
 	parsed, err := perpsabi.ABI()
 	require.NoError(t, err)
 	require.Len(t, parsed.Methods, 67)
-	require.Len(t, parsed.Events, 30)
+	require.Len(t, parsed.Events, 31)
 	require.Len(t, parsed.Errors, 44)
 	for _, name := range []string{"getBalance", "getBalance0", "getLockedBalance", "getLockedBalance0", "getAccountSummary", "getAccountSummary0", "getMarginMode", "getMarginMode0"} {
 		require.Contains(t, parsed.Methods, name)
@@ -26,7 +26,7 @@ func TestV2SelectorsAndTopics(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, a.Methods, 75)
 	require.Len(t, a.Errors, 47)
-	require.Len(t, a.Events, 35)
+	require.Len(t, a.Events, 36)
 	seen := map[string]string{}
 	add := func(id []byte, sig string) {
 		t.Helper()

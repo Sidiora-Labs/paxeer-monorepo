@@ -1,8 +1,8 @@
-# Paxeer 7.1.0 release files
+# Paxeer 7.2.0 release files
 
-For `paxeer-network/v7.1.0` on chain 125 read the [release notes](7.1.0-release-notes.md)
-and follow the [operator runbook](7.1.0-operator-runbook.md). Both the release and
-minor plan are `v7.1.0` in [version.json](../../tools/release/version.json).
+For `paxeer-network/v7.2.0` on chain 125 read the [release notes](7.2.0-release-notes.md)
+and follow the [operator runbook](7.2.0-operator-runbook.md). Both the release and
+minor plan are `v7.2.0` in [version.json](../../tools/release/version.json).
 The 7.0.x documents below describe earlier releases. Their merge proposal, plan
 keys and swap procedure do not apply to this upgrade.
 

@@ -2,15 +2,15 @@
 
 This directory holds the reproducible `paxd` release builder, artifact and checksum checks, upgrade metadata tools, rollout and rollback helpers, and local rehearsal programs. It supports the single Paxeer network: the kernel runs inside `paxd`, block commits establish receipt finality, and the EVM chain ID is 125.
 
-For release and plan `v7.1.0` see [version.json](version.json), the
-[release notes](../../docs/release/7.1.0-release-notes.md) and the
-[operator runbook](../../docs/release/7.1.0-operator-runbook.md). Use
-`{"upgradeType":"minor"}` for governance after the earlier `v7.0` merge.
+For release and plan `v7.2.0` see [version.json](version.json), the
+[release notes](../../docs/release/7.2.0-release-notes.md) and the
+[operator runbook](../../docs/release/7.2.0-operator-runbook.md). Use
+`{"upgradeType":"minor"}` for governance after `v7.0` and `v7.1.0`.
 The release checksum document is for `preflight.sh --upgrade-info`.
-`postflight.sh --upgrade-height H` checks both applied heights.
+`postflight.sh --upgrade-height H` checks all three applied heights.
 
 Use manual service stops and whole-home backups. The generic `swap.sh`
-writes every home and validates merge keys. Do not use it for v7.1.0.
+writes every home and validates merge keys. Do not use it for v7.2.0.
 The `upgrade_info.py node` command is for isolated rehearsal homes only.
 
 ## Layout

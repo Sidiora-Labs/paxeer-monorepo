@@ -8,22 +8,21 @@ committed. The EVM chain ID is `125` (`0x7d`); public node JSON-RPC uses the roo
 
 ## Release identity
 
-Release **v7.1.0** carries the governed minor plan **v7.1.0**. Both fields in
-[`tools/release/version.json`](tools/release/version.json) must read `v7.1.0`.
-[`node/upgrades.go`](node/upgrades.go) registers `CallerPaymentUpgrade`, declared in
-[`precompiles/launchpad/order_payment.go`](precompiles/launchpad/order_payment.go).
-The earlier `v7.0` merge must already be applied.
+Release **v7.2.0** carries the governed minor plan **v7.2.0**. Both fields in
+[`tools/release/version.json`](tools/release/version.json) must read `v7.2.0`.
+[`node/upgrades.go`](node/upgrades.go) declares and registers `MakerProtectionUpgrade`.
+The earlier `v7.0` merge and `v7.1.0` caller payment plan must already be applied.
 
-Read the [release notes](docs/release/7.1.0-release-notes.md) and use the
-[operator runbook](docs/release/7.1.0-operator-runbook.md). Never start a candidate
+Read the [release notes](docs/release/7.2.0-release-notes.md) and use the
+[operator runbook](docs/release/7.2.0-operator-runbook.md). Never start a candidate
 node early. Several changes take effect immediately on binary replacement.
 
 - The release tag is `paxeer-network/` + `version`. `tools/release/build-paxd.sh --print-tag` prints
   it.
 - The `Paxeer / Release Check` workflow ([`.github/workflows/paxeer-release-check.yml`](.github/workflows/paxeer-release-check.yml))
-  runs on pull requests that touch the node, the release tooling or the price sidecar. For 7.1.0,
+  runs on pull requests that touch the node, the release tooling or the price sidecar. For 7.2.0,
   it rejects a version that is not semantic, an `upgrade` name other than the declared
-  `CallerPaymentUpgrade`, `MergeUpgrade`, `AnchorStoreDeleteUpgrade` or `V6120Upgrade`,
+  `MakerProtectionUpgrade`, `CallerPaymentUpgrade`, `MergeUpgrade`, `AnchorStoreDeleteUpgrade` or `V6120Upgrade`,
   a tag that already exists, or a version that is not newer than the latest `paxeer-network/v*` tag,
   and then runs the
   reproducibility check. On pull requests it also checks consensus-changing commits against
@@ -79,7 +78,7 @@ linux/amd64 build host for the complete release package.
 
 ## Publishing
 
-1. Review plan `v7.1.0` with info `{"upgradeType":"minor"}` and the proposed height.
+1. Review plan `v7.2.0` with info `{"upgradeType":"minor"}` and the proposed height.
 2. Open a pull request that sets `version` and `upgrade` in `tools/release/version.json`, with the
    upgrade handler registered under that name. `Paxeer / Release Check` validates the identity and
    runs the reproducibility check.
@@ -124,9 +123,9 @@ release assets and checks their names, checksum manifests and file hashes agains
 release package. To check downloaded files without rebuilding, run
 `sha256sum --check SHA256SUMS` in the download directory.
 
-## Operating v7.1.0
+## Operating v7.2.0
 
-Follow the [ordered stop and restart procedure](docs/release/7.1.0-operator-runbook.md).
+Follow the [ordered stop and restart procedure](docs/release/7.2.0-operator-runbook.md).
 Use the binary map in the published `upgrade-info.json` only for artifact checks.
 Governance takes exactly `{"upgradeType":"minor"}`. Leave the historical merge
 keys and the local rehearsal's synthetic upgrade files out of this rollout.
@@ -151,5 +150,5 @@ the operator-input and receipt checks.
       the same `SHA256SUMS`.
 - [ ] The upgrade rehearsal passed on the release candidate and its receipt is kept for
       `fleet_check.py`.
-- [ ] The proposal names `v7.1.0` with minor info and validators have independently verified the release hashes.
+- [ ] The proposal names `v7.2.0` with minor info and validators have independently verified the release hashes.
 - [ ] The rollout pins the published `paxd` sha256.
