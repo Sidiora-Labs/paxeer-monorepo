@@ -21,7 +21,7 @@ keyring-core = "=1.0.0"
 # The agent daemon shares this exact filesystem primitive version.
 rustix = { version = "=1.1.4", features = ["fs", "process"] }
 layerx-platform-kvx = { path = "../../services/platform/tools/kvx", version = "=0.1.0" }
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.151"
 ring = "=0.17.14"
 sha2 = "=0.10.9"
