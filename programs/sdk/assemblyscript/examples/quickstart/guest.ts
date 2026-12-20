@@ -1,4 +1,4 @@
-import { acceptCallInput, reserveCallInput } from "@sidiora/layerx-program-sdk";
+import { acceptCallInput, reserveCallInput } from "@sidioralabs/layerx-program-sdk";
 
 export function layerx_main(input: i64): i64 { return input & 255; }
 export function layerx_reserve(length: i32): i32 { return reserveCallInput(length); }

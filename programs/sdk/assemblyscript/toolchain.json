@@ -5,7 +5,7 @@
   "abi_version": 1,
   "abi_module": "layerx_v1",
   "target": "wasm32-unknown-unknown",
-  "package": "@sidiora/layerx-program-sdk",
+  "package": "@sidioralabs/layerx-program-sdk",
   "entry": "assembly/index.ts",
   "program_manifest": "layerx-program.json",
   "template": "examples/paid-counter",
