@@ -1,4 +1,8 @@
-# Paxeer X Network
+<h1 align="center">
+Paxeer X Network
+
+<img src="https://www.paxeer.network/_astro/payment-exchange.CIktxIZD_Z2iFKLA.webp">
+</h1>
 
 Paxeer X Network is a distributed HyperState Machine for payments, code execution and intent routing, developed by Sidiora Labs. The LayerX kernel is the core of the network and runs inside every `paxd` node. It executes each transaction when it arrives, assigns the next position in one global sequence and returns a signed execution receipt before any block is voted. It builds every block: the proposed block is the sealed sequence, with the signed sequence batch first and the executed transactions behind it in sequence order. Validators check that batch and the pinned proposer, replay the block and commit it; they do not select or order transactions. `paxd` uses EVM chain identifier **125** (`0x7d`) and native token **PAX**.
 
@@ -94,10 +98,44 @@ make paxeer-test
 - [Documentation site](docs/site/)
 - [System documentation index](docs/system/INDEX.md), including [chain modules](docs/system/chain-modules.md), [kernel modules](docs/system/kernel-modules.md), [precompiles](docs/system/precompiles.md), [RPC](docs/system/rpc.md), [routes](docs/system/routes.md), [SDK](docs/system/sdk.md), [CLI](docs/system/cli.md), and [governance](docs/system/governance.md)
 
-## Upgrade to version 7.0.0
+## SDKs
 
-The [7.0.0 systems inventory](docs/release/7.0.0-systems.kvx), [upgrade plan](docs/release/7.0.0-upgrade-plan.md), and [validator runbook](docs/release/7.0.0-validator-runbook.md) describe the release and its operating procedures.
+### npm
 
+[![@sidioralabs/chainflow-data-gateway on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//chainflow-data-gateway.svg)](https://www.npmjs.com/package/@sidioralabs/chainflow-data-gateway)
+[![@sidioralabs/designx-ui on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//designx-ui.svg)](https://www.npmjs.com/package/@sidioralabs/designx-ui)
+[![@sidioralabs/incipio on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//incipio.svg)](https://www.npmjs.com/package/@sidioralabs/incipio)
+[![@sidioralabs/layerx-agent-integrations on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-agent-integrations.svg)](https://www.npmjs.com/package/@sidioralabs/layerx-agent-integrations)
+[![@sidioralabs/layerx-agent-middleware on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-agent-middleware.svg)](https://www.npmjs.com/package/@sidioralabs/layerx-agent-middleware)
+[![@sidioralabs/layerx-buyer-middleware on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-buyer-middleware.svg)](https://www.npmjs.com/package/@sidioralabs/layerx-buyer-middleware)
+[![@sidioralabs/layerx-express on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-express.svg)](https://www.npmjs.com/package/@sidioralabs/layerx-express)
+[![@sidioralabs/layerx-merchant-middleware on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-merchant-middleware.svg)](https://www.npmjs.com/package/@sidioralabs/layerx-merchant-middleware)
+[![@sidioralabs/layerx-next on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-next.svg)](https://www.npmjs.com/package/@sidioralabs/layerx-next)
+[![@sidioralabs/layerx-program-sdk on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-program-sdk.svg)](https://www.npmjs.com/package/@sidioralabs/layerx-program-sdk)
+[![@sidioralabs/layerx-sdk on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-sdk.svg)](https://www.npmjs.com/package/@sidioralabs/layerx-sdk)
+[![@sidioralabs/layerx-seller-middleware on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-seller-middleware.svg)](https://www.npmjs.com/package/@sidioralabs/layerx-seller-middleware)
+[![@sidioralabs/pax-chain on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//pax-chain.svg)](https://www.npmjs.com/package/@sidioralabs/pax-chain)
+[![@sidioralabs/pax-cosmos on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//pax-cosmos.svg)](https://www.npmjs.com/package/@sidioralabs/pax-cosmos)
+[![@sidioralabs/paxeer-names on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//paxeer-names.svg)](https://www.npmjs.com/package/@sidioralabs/paxeer-names)
+[![@sidioralabs/paxeer-names-cli on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//paxeer-names-cli.svg)](https://www.npmjs.com/package/@sidioralabs/paxeer-names-cli)
+[![@sidioralabs/paxeer-wallet on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//paxeer-wallet.svg)](https://www.npmjs.com/package/@sidioralabs/paxeer-wallet)
+[![@sidioralabs/paxeer-wallet-core on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//paxeer-wallet-core.svg)](https://www.npmjs.com/package/@sidioralabs/paxeer-wallet-core)
+[![@sidioralabs/paxeer-wallet-vault on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//paxeer-wallet-vault.svg)](https://www.npmjs.com/package/@sidioralabs/paxeer-wallet-vault)
+[![@sidioralabs/rex on npm](https://supabase.paxeer.app/storage/v1/object/public/ss//rex.svg)](https://www.npmjs.com/package/@sidioralabs/rex)
+
+### PyPI
+
+[![sidioralabs-layerx-fastapi on PyPI](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-fastapi.svg)](https://pypi.org/project/sidioralabs-layerx-fastapi/)
+[![sidioralabs-layerx-sdk on PyPI](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-sdk.svg)](https://pypi.org/project/sidioralabs-layerx-sdk/)
+[![sidioralabs-chainflow-data-gateway on PyPI](https://supabase.paxeer.app/storage/v1/object/public/ss//chainflow-data-gateway.svg)](https://pypi.org/project/sidioralabs-chainflow-data-gateway/)
+
+### crates.io
+
+[![sidioralabs-chainflow-data-gateway on crates.io](https://supabase.paxeer.app/storage/v1/object/public/ss//chainflow-data-gateway.svg)](https://crates.io/crates/sidioralabs-chainflow-data-gateway)
+[![sidioralabs-layerx-crypto on crates.io](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-crypto.svg)](https://crates.io/crates/sidioralabs-layerx-crypto)
+[![sidioralabs-layerx-program-sdk on crates.io](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-program-sdk.svg)](https://crates.io/crates/sidioralabs-layerx-program-sdk)
+[![sidioralabs-layerx-types on crates.io](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-types.svg)](https://crates.io/crates/sidioralabs-layerx-types)
+[![sidioralabs-layerx-wire on crates.io](https://supabase.paxeer.app/storage/v1/object/public/ss//layerx-wire.svg)](https://crates.io/crates/sidioralabs-layerx-wire)
 ## Community
 
 - [Contributing](CONTRIBUTING.md)
@@ -105,7 +143,7 @@ The [7.0.0 systems inventory](docs/release/7.0.0-systems.kvx), [upgrade plan](do
 - [Support](SUPPORT.md)
 - [Governance](GOVERNANCE.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
-
-## Licence
-
-Paxeer X Network is distributed under the terms of the [Apache License 2.0](LICENSE).
+- 
+<h1 align="center">
+Paxeer X is distributed under the terms of the Apache License 2.0 .
+</h1>
