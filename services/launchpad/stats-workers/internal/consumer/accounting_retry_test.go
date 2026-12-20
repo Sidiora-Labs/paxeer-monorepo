@@ -83,3 +83,22 @@ func TestRetryDeliveryStops(t *testing.T) {
 		t.Fatal(err, calls)
 	}
 }
+
+func TestRetryStatementTimeout(t *testing.T) {
+	timeout := &delivery.OrderedBatchFailure{EventID: "first", Cause: &pgconn.PgError{Code: "57014", Message: "canceling statement due to statement timeout"}}
+	calls := 0
+	if err := RetryDelivery(t.Context(), "market accounting", nil, func() error {
+		calls++
+		if calls == 1 {
+			return timeout
+		}
+		return nil
+	}); err != nil || calls != 2 {
+		t.Fatal(err, calls)
+	}
+	for _, err := range []error{&pgconn.PgError{Code: "57014", Message: "canceling statement due to user request"}, errors.Join(timeout, io.EOF), &delivery.IntegrityFailure{Cause: timeout}} {
+		if transientAccountingError(err) {
+			t.Fatal(err)
+		}
+	}
+}
