@@ -6,21 +6,9 @@ Inspect commands for accounts, receipts and program workspaces.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Install
+## Release status
 
-This platform package has a separate release schedule. Check `tools/platform/cli` for availability before installing.
-
-```
-cargo install layerx-platform-cli
-```
-
-## Quickstart
-
-Use a current stable Rust toolchain. Check the available options before creating any local state.
-
-```
-layerx --help
-```
+The layerx-platform-cli 0.1.0 command depends on the emulator and unpublished Rust crates.
 
 ## Main calls
 

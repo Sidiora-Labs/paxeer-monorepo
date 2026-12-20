@@ -253,7 +253,7 @@
   },
   "/kits/jvm": {
     "title": "Platform for Java and Kotlin",
-    "description": "Connect Java and Kotlin services to the Human and agent APIs."
+    "description": "Read the chain registry with the Java and Kotlin SDK 0.1.0."
   },
   "/kits/layerxctl": {
     "title": "Node client CLI",
@@ -345,7 +345,7 @@
   },
   "/kits/swift": {
     "title": "Platform for Swift",
-    "description": "Quote payments and verify execution receipts from Swift."
+    "description": "Read the chain registry with LayerXSDK 0.1.0 from source."
   },
   "/kits/typescript": {
     "title": "Platform for TypeScript",

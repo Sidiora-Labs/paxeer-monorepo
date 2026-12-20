@@ -70,17 +70,17 @@ Start with [Connect to the network](https://docs.paxeer.app/connect) to check ch
 
 - [Platform for Rust](https://docs.paxeer.app/kits/rust) — Select a registration tenant and prepare a node connection.
 
-- [Platform for Go](https://docs.paxeer.app/kits/go) — Validate an idempotency key before sending a payment request.
+- [Platform for Go](https://docs.paxeer.app/kits/go) — Go 0.1.0 is on hold because its module path points to a repository that does not contain the client.
 
-- [Platform for Java and Kotlin](https://docs.paxeer.app/kits/jvm) — Connect Java and Kotlin services to the Human and agent APIs.
+- [Platform for Java and Kotlin](https://docs.paxeer.app/kits/jvm) — Read the chain registry with the Java and Kotlin SDK 0.1.0.
 
-- [Platform for Swift](https://docs.paxeer.app/kits/swift) — Quote payments and verify execution receipts from Swift.
+- [Platform for Swift](https://docs.paxeer.app/kits/swift) — Read the chain registry with LayerXSDK 0.1.0 from source.
 
-- [Platform for .NET](https://docs.paxeer.app/kits/dotnet) — Prepare JSON values for Human API operations in C#.
+- [Platform for .NET](https://docs.paxeer.app/kits/dotnet) — LayerX.Sdk 0.1.0 needs a build and test run with .NET 10 before publication.
 
-- [Platform CLI](https://docs.paxeer.app/kits/cli) — Inspect commands for accounts, receipts and program workspaces.
+- [Platform CLI](https://docs.paxeer.app/kits/cli) — The layerx-platform-cli 0.1.0 command depends on the emulator and unpublished Rust crates.
 
-- [Local emulator](https://docs.paxeer.app/kits/emulator) — Explore the local environment without connecting to a live network.
+- [Local emulator](https://docs.paxeer.app/kits/emulator) — The layerx-platform-emulator 0.1.0 library requires unpublished Rust crates and the native LayerX core.
 
 ## Command-line tools
 

@@ -2,26 +2,25 @@
 
 # Platform for Swift
 
-Quote payments and verify execution receipts from Swift.
+Read the chain registry with LayerXSDK 0.1.0 from source.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
 ## Install
 
-This platform package has a separate release schedule. Check `sdk/platform/swift` for availability before installing.
+Extract `LayerXSDK-0.1.0.tar.gz` beside your Swift 5.9 executable package. Add the first line to the package dependencies and the second to your executable target dependencies in `Package.swift`. Remote installation awaits a standalone package root or registry release.
 
 ```
-git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
-cd paxeer-monorepo
-swift build --package-path sdk/platform/swift
+.package(path: "../LayerXSDK")
+.product(name: "LayerXSDK", package: "LayerXSDK")
 ```
 
 ## Quickstart
 
-Stay in the repository root to exercise the library through its tests. In a Swift package, use a local path dependency pointing to the source directory.
+Use [main.swift](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/sdk/platform/swift/examples/quickstart/main.swift) from the archive as your executable entry point. Run the package to print the registered chain count in hexadecimal without a wallet.
 
 ```
-swift test --package-path sdk/platform/swift
+swift run
 ```
 
 ## Main calls

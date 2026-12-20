@@ -69,7 +69,7 @@ Paxeer X connects EVM applications with LayerX identities, payments, markets, bu
 - [Platform for Go](https://docs.paxeer.app/kits/go/): Validate an idempotency key before sending a payment request.
 - [Trade indexer](https://docs.paxeer.app/kits/indexer-sdk/): Read recent trades for a pool through the indexer.
 - [iOS](https://docs.paxeer.app/kits/ios/): Check payment evidence on iOS before displaying a settled state.
-- [Platform for Java and Kotlin](https://docs.paxeer.app/kits/jvm/): Connect Java and Kotlin services to the Human and agent APIs.
+- [Platform for Java and Kotlin](https://docs.paxeer.app/kits/jvm/): Read the chain registry with the Java and Kotlin SDK 0.1.0.
 - [Node client CLI](https://docs.paxeer.app/kits/layerxctl/): Read pending EVM state or inspect a specific block.
 - [Program linter](https://docs.paxeer.app/kits/lint/): Check a guest project and its compiled artifact against the program ABI.
 - [Merchant middleware](https://docs.paxeer.app/kits/merchant/): Handle merchant checkout sessions and settlement webhooks.
@@ -92,7 +92,7 @@ Paxeer X connects EVM applications with LayerX identities, payments, markets, bu
 - [Contract client v3](https://docs.paxeer.app/kits/sidiora-launchpad-v3/): Inspect the factory ABI and connect to a verified deployment.
 - [Spring Boot](https://docs.paxeer.app/kits/spring/): Protect endpoints with a payment gate in a Spring application.
 - [Pool statistics](https://docs.paxeer.app/kits/stats-sdk/): Read one or several pool summaries through the statistics service.
-- [Platform for Swift](https://docs.paxeer.app/kits/swift/): Quote payments and verify execution receipts from Swift.
+- [Platform for Swift](https://docs.paxeer.app/kits/swift/): Read the chain registry with LayerXSDK 0.1.0 from source.
 - [Platform for TypeScript](https://docs.paxeer.app/kits/typescript/): Prepare an idempotent operation for the Human API.
 - [Public profiles](https://docs.paxeer.app/kits/users-sdk/): Look up public wallet profiles and manage watchlists in incipio.
 - [Wallet core](https://docs.paxeer.app/kits/wallet-core/): Share contacts and approval models between wallet clients.

@@ -12,12 +12,8 @@ export default function Page() {
         <p className="page-description">Inspect commands for accounts, receipts and program workspaces.</p>
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
-      <h2>Install</h2>
-      <p>This platform package has a separate release schedule. Check <code>tools/platform/cli</code> for availability before installing.</p>
-      <pre><code>{"cargo install layerx-platform-cli"}</code></pre>
-      <h2>Quickstart</h2>
-      <p>Use a current stable Rust toolchain. Check the available options before creating any local state.</p>
-      <pre><code>{"layerx --help"}</code></pre>
+      <h2>Release status</h2>
+      <p>The layerx-platform-cli 0.1.0 command depends on the emulator and unpublished Rust crates.</p>
       <h2>Main calls</h2>
       <p><code>layerx new</code> creates a workspace. <code>layerx receipt get</code> reads execution evidence.</p>
       <h2>Source and changes</h2>

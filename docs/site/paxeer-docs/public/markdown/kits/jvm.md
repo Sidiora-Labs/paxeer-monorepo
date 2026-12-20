@@ -2,26 +2,29 @@
 
 # Platform for Java and Kotlin
 
-Connect Java and Kotlin services to the Human and agent APIs.
+Read the chain registry with the Java and Kotlin SDK 0.1.0.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
 ## Install
 
-Use this coordinate after the next release of `com.sidiora.layerx:layerx-sdk:0.1.0`.
+Use JDK 21 and Maven. After publication, add this dependency to your project POM.
 
 ```
-mvn dependency:get -Dartifact=com.sidiora.layerx:layerx-sdk:0.1.0
+<dependency>
+  <groupId>com.sidiora.layerx</groupId>
+  <artifactId>layerx-sdk</artifactId>
+  <version>0.1.0</version>
+</dependency>
 ```
 
 ## Quickstart
 
-Use Git, Maven and JDK 21 to run the source examples in the test suite. The install command downloads the artifact. Use the same coordinates in your project dependencies.
+Save [Quickstart.java](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/sdk/platform/jvm/examples/quickstart/Quickstart.java) beside the POM. Run these commands to print the registered chain count in hexadecimal. The public query needs no wallet.
 
 ```
-git clone --depth 1 https://github.com/Sidiora-Labs/paxeer-monorepo.git
-cd paxeer-monorepo
-mvn -f sdk/platform/jvm/pom.xml test
+mvn dependency:build-classpath -Dmdep.outputFile=cp
+java -cp "$(cat cp)" Quickstart.java
 ```
 
 ## Main calls

@@ -6,24 +6,9 @@ Prepare JSON values for Human API operations in C#.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Install
+## Release status
 
-This platform package has a separate release schedule. Check `sdk/platform/dotnet` for availability before installing.
-
-```
-dotnet new console
-dotnet add package LayerX.Sdk
-```
-
-## Quickstart
-
-Use .NET 10. Replace `Program.cs` with this example and run `dotnet run`.
-
-```
-using LayerX.Sdk;
-var currency = JsonValue.String("PAX");
-Console.WriteLine(currency);
-```
+LayerX.Sdk 0.1.0 needs a build and test run with .NET 10 before publication.
 
 ## Main calls
 

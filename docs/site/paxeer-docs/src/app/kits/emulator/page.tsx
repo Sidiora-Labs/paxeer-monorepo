@@ -12,12 +12,8 @@ export default function Page() {
         <p className="page-description">Explore the local environment without connecting to a live network.</p>
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
-      <h2>Install</h2>
-      <p>This platform package has a separate release schedule. Check <code>tools/platform/emulator</code> for availability before installing.</p>
-      <pre><code>{"cargo install layerx-platform-cli"}</code></pre>
-      <h2>Quickstart</h2>
-      <p>Use a current stable Rust toolchain. Check the available options before creating any local state.</p>
-      <pre><code>{"layerx emulator --help"}</code></pre>
+      <h2>Release status</h2>
+      <p>The layerx-platform-emulator 0.1.0 library requires unpublished Rust crates and the native LayerX core.</p>
       <h2>Main calls</h2>
       <p><code>layerx emulator provision</code> prepares a local environment. <code>layerx emulator up</code> starts it. See <Link href="/emulator">Local emulator</Link> for options.</p>
       <h2>Source and changes</h2>

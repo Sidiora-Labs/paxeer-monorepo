@@ -6,30 +6,9 @@ Validate an idempotency key before sending a payment request.
 
 [SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
 
-## Install
+## Release status
 
-This platform package has a separate release schedule. Check `sdk/platform/go` for availability before installing.
-
-```
-go mod init demo
-go get github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go
-```
-
-## Quickstart
-
-With Go 1.25, save this as `main.go` and run `go run .`. Expect true.
-
-```
-package main
-import (
-    "fmt"
-    sdk "github.com/Sidiora-Labs/LayerX-Network/sdk/platform/go"
-)
-func main() {
-    _, err := sdk.NewIdempotencyKey("checkout-125")
-    fmt.Println(err == nil)
-}
-```
+Go 0.1.0 is on hold because its module path points to a repository that does not contain the client.
 
 ## Main calls
 

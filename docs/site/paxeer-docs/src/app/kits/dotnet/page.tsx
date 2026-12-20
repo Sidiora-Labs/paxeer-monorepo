@@ -12,12 +12,8 @@ export default function Page() {
         <p className="page-description">Prepare JSON values for Human API operations in C#.</p>
       </div>
       <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
-      <h2>Install</h2>
-      <p>This platform package has a separate release schedule. Check <code>sdk/platform/dotnet</code> for availability before installing.</p>
-      <pre><code>{"dotnet new console\ndotnet add package LayerX.Sdk"}</code></pre>
-      <h2>Quickstart</h2>
-      <p>Use .NET 10. Replace <code>Program.cs</code> with this example and run <code>dotnet run</code>.</p>
-      <pre><code>{"using LayerX.Sdk;\nvar currency = JsonValue.String(\"PAX\");\nConsole.WriteLine(currency);"}</code></pre>
+      <h2>Release status</h2>
+      <p>LayerX.Sdk 0.1.0 needs a build and test run with .NET 10 before publication.</p>
       <h2>Main calls</h2>
       <p>Use <code>PlatformClient</code> with <code>HumanHttpTransport</code>. Request a quote with <code>HumanMoveQuoteAsync</code> before an authorized commit.</p>
       <h2>Source and changes</h2>
