@@ -61,7 +61,7 @@ set       registers the whole served set from <env-file> on this host: every
           certificates on the primary edge; a name without one keeps its plain
           listener.
 rpc-health
-          asks every pool member for eth_blockNumber, marks a member down when
+          asks every pool member for eth_blockNumber at the same moment, marks a member down when
           it does not answer or lags the highest answer by more than
           EDGE_RPC_MAX_LAG blocks (default 20), and re-renders and reloads when
           the down set changed. Exits 1 and leaves the pool as it is when no
@@ -451,24 +451,50 @@ cmd_dry_run() {
 	done < <(find "$scratch/sites-available" "$scratch/modules-enabled" "$state/stream" -type f -name '*.conf' | sort)
 }
 
-# cmd_rpc_health: marks lagging or silent pool members down, re-renders on a
-# change.
+# cmd_rpc_health: asks every pool member at the same moment, marks lagging or
+# silent members down, and re-renders on a change.
+rpc_health_tmp=""
+rpc_health_tmp_cleanup() {
+	[ -n "$rpc_health_tmp" ] || return 0
+	[ -d "$rpc_health_tmp" ] || return 0
+	find -- "$rpc_health_tmp" -type f -delete
+	rmdir -- "$rpc_health_tmp"
+	rpc_health_tmp=""
+}
+
 cmd_rpc_health() {
 	edge_recover
 	local host hex height top=-1 max_lag="${EDGE_RPC_MAX_LAG:-20}" up=0 down=0 want
+	local tmp file safe_host
 	declare -A heights=()
+	declare -A result_files=()
 	[ -s "$rpc_pool" ] || die "no RPC pool registered ($rpc_pool)"
 	[[ "$max_lag" =~ ^[0-9]+$ ]] || die "EDGE_RPC_MAX_LAG is not a block count: $max_lag"
+	tmp="$(mktemp -d)"
+	rpc_health_tmp="$tmp"
+	trap rpc_health_tmp_cleanup EXIT
 	while read -r host; do
 		[ -n "$host" ] || continue
-		hex="$(curl -fsS -m 5 -H 'content-type: application/json' \
-			--data '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' \
-			"https://$host" 2>/dev/null | jq -r '.result // empty' 2>/dev/null)" || hex=""
+		safe_host="${host//[^A-Za-z0-9_.-]/_}"
+		file="$tmp/member-$safe_host"
+		result_files[$host]="$file"
+		(
+			curl -fsS -m 5 -H 'content-type: application/json' \
+				--data '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' \
+				"https://$host" 2>/dev/null | jq -r '.result // empty' 2>/dev/null >"$file" || :
+		) &
+	done <"$rpc_pool"
+	wait
+	while read -r host; do
+		[ -n "$host" ] || continue
+		hex="$(<"${result_files[$host]}")"
 		[[ "$hex" =~ ^0x[0-9a-fA-F]{1,15}$ ]] || continue
 		height=$((hex))
 		heights[$host]=$height
 		[ "$height" -le "$top" ] || top=$height
 	done <"$rpc_pool"
+	rpc_health_tmp_cleanup
+	trap - EXIT
 	[ "$top" -ge 0 ] || die "no pool member answered eth_blockNumber; the pool stays as it is"
 	want=""
 	while read -r host; do
