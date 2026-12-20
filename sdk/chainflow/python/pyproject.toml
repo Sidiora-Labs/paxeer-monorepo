@@ -1,5 +1,5 @@
 [project]
-name = "chainflow-data-gateway"
+name = "sidioralabs-chainflow-data-gateway"
 version = "0.1.0" # x-release-please-version
 description = "Chainflow Data Gateway client for Paxeer price feeds, market data, explorer observations and WebSocket streams."
 readme = "README.md"

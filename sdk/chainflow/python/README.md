@@ -9,7 +9,7 @@ Configure node JSON-RPC separately.
 ## Installation
 
 ```sh
-python -m pip install "chainflow-data-gateway[websockets]"
+python -m pip install "sidioralabs-chainflow-data-gateway[websockets]"
 ```
 
 To install this checked-out version instead, run from the monorepo root:

@@ -1,12 +1,12 @@
 ---
-name: chainflow-data-gateway-python-sdk
-description: "Python SDK for Chainflow Data Gateway API. Use when writing Python code that calls Chainflow Data Gateway API with the chainflow-data-gateway package: installing it, constructing and authenticating the client, and calling API operations."
+name: sidioralabs-chainflow-data-gateway-python-sdk
+description: "Python SDK for Chainflow Data Gateway API. Use when writing Python code that calls Chainflow Data Gateway API with the sidioralabs-chainflow-data-gateway package: installing it, constructing and authenticating the client, and calling API operations."
 ---
 
 # Chainflow Data Gateway Python SDK
 
 Generated sync and async Python client for the Chainflow data gateway, packaged
-as `chainflow-data-gateway`. It defaults to
+as `sidioralabs-chainflow-data-gateway`. It defaults to
 `https://data.feed.chainflowtrading.com`. Use the generated operation signatures
 instead of guessing request fields.
 
@@ -19,7 +19,7 @@ URL for the data gateway. See the [README](../../../README.md) for context.
 ## Install
 
 ```sh
-python -m pip install "chainflow-data-gateway[websockets]"
+python -m pip install "sidioralabs-chainflow-data-gateway[websockets]"
 ```
 
 To install this checked-out version instead, run from the monorepo root:

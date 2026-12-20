@@ -1,11 +1,11 @@
 ---
-name: chainflow-data-gateway-python-sdk
-description: "Python SDK for Chainflow Data Gateway API. Use when writing Python code that calls Chainflow Data Gateway API with the chainflow-data-gateway package: installing it, constructing and authenticating the client, and calling API operations."
+name: sidioralabs-chainflow-data-gateway-python-sdk
+description: "Python SDK for Chainflow Data Gateway API. Use when writing Python code that calls Chainflow Data Gateway API with the sidioralabs-chainflow-data-gateway package: installing it, constructing and authenticating the client, and calling API operations."
 ---
 
 # Chainflow Data Gateway Python SDK
 
-Use `chainflow-data-gateway` for Chainflow market data, TradingView UDF,
+Use `sidioralabs-chainflow-data-gateway` for Chainflow market data, TradingView UDF,
 compatibility adapters, explorer observations and WebSocket streams. The client
 base URL defaults to `https://data.feed.chainflowtrading.com`.
 
@@ -21,13 +21,13 @@ SDK's data gateway. See the [public RPC reference](../../../docs/readme/PUBLIC-R
 For REST operations:
 
 ```sh
-python3 -m pip install chainflow-data-gateway
+python3 -m pip install sidioralabs-chainflow-data-gateway
 ```
 
 For the WebSocket examples, install the optional dependency too:
 
 ```sh
-python3 -m pip install 'chainflow-data-gateway[websockets]'
+python3 -m pip install 'sidioralabs-chainflow-data-gateway[websockets]'
 ```
 
 ## Client setup and authentication
