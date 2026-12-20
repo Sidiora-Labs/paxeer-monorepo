@@ -42,11 +42,11 @@ import {
 import { Operations, browserStreamTransportV2 } from '@kindle/sdk';
 import { resolvePoolIdentity } from '@/core/market/pool-resolver';
 import { browserMarketClient, useMarketClient } from '@/core/market/client';
-import { openingScript, startChart, watchChartOpening, type ChartCanvas, type ChartSeed } from './chart-opening';
+import { openingScript, startChart, watchChartOpening, type ChartCanvas, type ChartSeed, type DailyPreview } from './chart-opening';
 import { RULES_AGREED_EVENT } from '@/ui/shared/platform-rules-modal';
 import { chartLibraryPath, chartEntry, loadChartEntry } from './chart-scripts';
 import { claimCoinTap } from './chart-tap';
-import { openingReader, previewTap, previewSnapshot } from './chart-preview';
+import { openingReader, previewTap } from './chart-preview';
 import { chartModeFeed } from './chart-mode-feed';
 import {
   createReplayUdfDatafeed,
@@ -589,6 +589,7 @@ export function CoinChartHost({ children, grid }: { children: ReactNode; grid: s
                   className="absolute inset-0 z-10 bg-[var(--sl-chart-surface)] p-3 text-sm font-semibold tabular-nums"
                 >
                   <span suppressHydrationWarning dangerouslySetInnerHTML={frameContent} />
+                  <small className="ml-2 text-text-muted" suppressHydrationWarning dangerouslySetInnerHTML={frameContent} />
                   <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="mt-4 h-3/4 w-full">
                     <polyline suppressHydrationWarning fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
                   </svg>
@@ -605,6 +606,20 @@ export function CoinChartHost({ children, grid }: { children: ReactNode; grid: s
       </div>
     </RouteCanvas.Provider>
   );
+}
+
+// A document can paint the streamed points before the market hydrates.
+// Client navigations insert inert scripts, so use the same guarded callback.
+export function ChartPricePreview({ preview }: { preview: DailyPreview }) {
+  const host = useContext(RouteCanvas);
+  useLayoutEffect(() => {
+    const node = host?.current;
+    if (node) (node.opening?.preview ?? node.preview)?.(preview);
+  }, [host, preview]);
+  const json = JSON.stringify(preview).replaceAll('<', '\\u003c');
+  return <script suppressHydrationWarning dangerouslySetInnerHTML={{
+    __html: `document.querySelector('[data-chart-canvas]')?.opening?.preview(${json})`,
+  }} />;
 }
 
 export function ChartDocuments({ seed }: { seed: ChartSeed }) {
@@ -911,19 +926,6 @@ export default function TvChart({
       datafeed.dispose();
     };
   }, [hydrated, poolAddress, retryGeneration, market, containerRef, route]);
-
-  // Join only the existing five-minute topic. The regular feed owns it
-  // once the frame is ready, including all later resolution changes.
-  useEffect(() => {
-    const opening = containerRef.current?.opening;
-    if (!hydrated || frameReady || !opening || interval !== '5' || mode !== 'price' || opening.seed?.bars?.length) return;
-    const pool = poolAddress.toLowerCase();
-    return market?.subscribeCandles?.({
-      topics: ['market.candles.' + pool + '.5m'],
-      onSnapshot: snapshot => previewSnapshot(opening, pool, snapshot),
-      onEvent: () => {},
-    });
-  }, [hydrated, frameReady, interval, mode, poolAddress, market, containerRef]);
 
   useEffect(() => {
     datafeedRef.current?.setSnapshotStats(snapshot.data?.stats ?? null);

@@ -1,4 +1,4 @@
-import { decodeV2Contract, type V2ContractTypes } from '@kindle/sdk';
+import type { V2ContractTypes } from '@kindle/sdk';
 import { dataApiUrl } from '@/core/sdk-config';
 import { chartFormatter } from './chart-quote';
 import type { ChartOpening } from './chart-opening';
@@ -21,21 +21,10 @@ export function previewTap(opening: ChartOpening, tap: ChartTap) {
   return tap.body.then(body => {
     const page = decodeChartPage(body, tap.pool, '5m', tap.from, tap.to);
     if (page.quality === 'stale' || !page.watermark || page.nextCursor) return;
-    show(opening, tap.pool, page.data.items);
+    if (page.quality === 'complete' && page.watermark.integrity === 'healthy')
+      show(opening, tap.pool, page.data.items);
     return page;
   }).catch(() => undefined);
-}
-
-export function previewSnapshot(opening: ChartOpening, pool: string, snapshot: V2ContractTypes['TopicSnapshot']) {
-  const entry = snapshot.topics.find(row => row.topic === 'market.candles.' + pool + '.5m');
-  if (!entry || entry.watermark?.integrity === 'quarantined') return;
-  try {
-    const candle = decodeV2Contract('Candle', entry.payload);
-    if (candle.poolAddress.toLowerCase() === pool && candle.interval === '5m' && candle.revision === entry.revision)
-      show(opening, pool, [candle]);
-  } catch {
-    // Leave stream error handling to the subscription that owns history.
-  }
 }
 
 // Scope reuse to the exact initial GET. Cursors, older windows, resets and

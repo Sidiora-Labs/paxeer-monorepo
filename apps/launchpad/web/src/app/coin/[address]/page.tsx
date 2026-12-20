@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { cache, Suspense } from 'react';
-import { ChartDocuments } from '@/widgets/trading/tv-chart';
+import { ChartDocuments, ChartPricePreview } from '@/widgets/trading/tv-chart';
 import { chartStream, readChartSeed } from './chart-seed';
+import { readDailyPreview } from './price-preview';
 import Loading from './loading';
 import { FirstMarketPaint } from '@/widgets/trading/token-market-layout';
 import { headers } from 'next/headers';
@@ -131,10 +132,18 @@ export default async function CoinPage({ params, searchParams }: Props) {
   if (!backendConfiguration().origins) return null;
   return (
     <>
+      <Suspense fallback={null}><Preview address={poolAddress} searchParams={searchParams} /></Suspense>
       <Suspense fallback={null}><Opening address={poolAddress} /></Suspense>
       <Suspense fallback={<Loading />}><Market poolAddress={poolAddress} searchParams={searchParams} /></Suspense>
     </>
   );
+}
+
+async function Preview({ address, searchParams }: { address: string; searchParams: Props['searchParams'] }) {
+  const { data } = await readPoolSnapshot(address, await referringUrl(address, searchParams));
+  if (!data || data.quality === 'stale') return null;
+  const preview = await readDailyPreview(data.pool.poolAddress, data.createdAt);
+  return preview ? <ChartPricePreview preview={preview} /> : null;
 }
 
 async function Opening({ address }: { address: string }) {

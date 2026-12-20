@@ -56,6 +56,8 @@ export async function readChartSeed(address: string): Promise<ChartSeed | null> 
       });
       const body = await read(process.env.WEB_API_UPSTREAM, path, true);
       const page = decodeChartPage(body, seed.pool, timeframe, from, to);
+      // A later page cannot upgrade the quality of earlier candles.
+      if (page.quality !== 'complete' || page.watermark?.integrity !== 'healthy') seed.historyOnly = true;
       if (keep) seed.documents.push([path, page]);
       return page;
     };

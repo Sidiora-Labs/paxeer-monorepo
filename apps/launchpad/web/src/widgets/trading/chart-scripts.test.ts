@@ -281,3 +281,26 @@ it('can still show a late route price after the live feed attaches', () => {
   expect(live.getBars).not.toHaveBeenCalled();
   opening.cancel();
 });
+
+it('paints a daily preview independently of incomplete widget history', () => {
+  const { opening, preview, label, line } = boot();
+  opening.receive({
+    interval: '5', pool, now: 2, documents: [], historyOnly: true,
+    bars: [{ time: 1000, open: 2, high: 4, low: 2, close: 3, volume: 1 }], labels: { 3: '$3.00' },
+  });
+  expect(preview.hidden).toBe(true);
+  opening.preview({ pool: 'other', closes: [2, 3], label: '$3.00' });
+  expect(preview.hidden).toBe(true);
+  opening.preview({ pool, closes: [2, 3], label: '$3.00' });
+  expect(preview.hidden).toBe(false);
+  expect(label.textContent).toBe('C $3.00');
+  expect(line.setAttribute).toHaveBeenCalledWith('points', '0,92 100,8');
+  opening.cancel();
+});
+
+it.each([{ mode: 'mcap' }, { interval: '1' }])('respects saved settings for the opening price %o', settings => {
+  const { opening, preview } = boot(settings);
+  opening.preview({ pool, closes: [3], label: '$3.00' });
+  expect(preview.hidden).toBe(true);
+  opening.cancel();
+});

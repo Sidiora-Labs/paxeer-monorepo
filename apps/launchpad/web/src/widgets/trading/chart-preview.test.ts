@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { V2ContractTypes } from '@kindle/sdk';
 import type { ChartOpening } from './chart-opening';
 import { claimCoinTap, startCoinTap } from './chart-tap';
-import { openingReader, previewSnapshot, previewTap } from './chart-preview';
+import { openingReader, previewTap } from './chart-preview';
 
 vi.mock('@/core/sdk-config', () => ({ dataApiUrl: (path: string) => 'https://read.example' + path }));
 
@@ -12,7 +12,7 @@ const page: V2ContractTypes['CandlesResponse'] = JSON.parse(readFileSync(
 ));
 const candle = page.data.items.at(-1)!;
 const pool = candle.poolAddress;
-const recent = { ...page, data: { ...page.data, items: [candle] } };
+const recent = { ...page, quality: 'complete', data: { ...page.data, items: [candle] } };
 const opening = { preview: vi.fn(), take: vi.fn() } as unknown as ChartOpening;
 
 afterEach(() => {
@@ -57,14 +57,10 @@ it.each(['stale', 'quarantined'])('rejects a %s tap page', async quality => {
   expect(opening.preview).not.toHaveBeenCalled();
 });
 
-it('accepts only the matching candle topic and revision as a preview', () => {
-  const entry = { topic: 'market.candles.' + pool + '.5m', payload: candle, revision: candle.revision };
-  const snapshot = { topics: [entry] } as unknown as V2ContractTypes['TopicSnapshot'];
-  previewSnapshot(opening, 'other', snapshot);
-  previewSnapshot(opening, pool, { ...snapshot, topics: [{ ...snapshot.topics[0], revision: '-1' }] });
+it('keeps partial tap candles for the feed without previewing them', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ ...recent, quality: 'partial' }));
+  expect((await tap().page)?.quality).toBe('partial');
   expect(opening.preview).not.toHaveBeenCalled();
-  previewSnapshot(opening, pool, snapshot);
-  expect(opening.preview).toHaveBeenCalledOnce();
 });
 
 it('keeps a route page usable after the browser moves to the data origin', async () => {
