@@ -19,7 +19,7 @@ export interface TickerEntry {
   /** Last settled hourly funding rate at 18 decimals; null before the first settlement. */
   last_funding_rate_hourly: bigint | null;
   "24h_open": number | null;
-  "24h_close": number;
+  "24h_close": number | null;
   "24h_high": number | null;
   "24h_low": number | null;
   "24h_amount": number;
@@ -37,16 +37,16 @@ export interface RealtimePricesResult {
 export function tickerFromSnapshot(
   row: MarketSnapshot | FeedMarket,
 ): TickerEntry {
-  if (row.price === null) throw new Error("Market price unavailable");
+  if (row.mark_price === null) throw new Error("Market price unavailable");
   return {
     symbol: `PERP_${row.symbol}_USDC`,
     paxeerSymbol: row.symbol,
-    mark_price: row.price,
+    mark_price: row.mark_price,
     index_price: row.index_price,
     open_interest: row.reported_open_interest,
     last_funding_rate_hourly: row.last_funding_rate_hourly,
     "24h_open": row.price_24h > 0 ? row.price_24h : null,
-    "24h_close": row.price,
+    "24h_close": row.last_price,
     "24h_high": row.high_24h,
     "24h_low": row.low_24h,
     "24h_amount": row.amount_24h,
@@ -83,14 +83,14 @@ export function useRealtimePrices({
     const tickers: TickerMap = {};
     for (const row of rows) {
       if (
-        row.price === null ||
-        row.price <= 0 ||
+        row.mark_price === null ||
+        row.mark_price <= 0 ||
         row.price_updated_at === null ||
         !Number.isFinite(row.price_updated_at) ||
         now - row.price_updated_at >= PRICE_FRESHNESS_MS
       )
         continue;
-      prices[row.symbol] = row.price;
+      prices[row.symbol] = row.mark_price;
       tickers[row.symbol] = tickerFromSnapshot(row);
     }
     return { prices, tickers };

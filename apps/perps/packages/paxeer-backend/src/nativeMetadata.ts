@@ -43,7 +43,7 @@ export function nativeSymbols() {
   );
   const symbols = new Set([...builtIn.keys(), ...catalog.keys()]);
   const prices = new Map(
-    snapshot.markets.map((row) => [toNativeSymbol(row.symbol), row.price]),
+    snapshot.markets.map((row) => [toNativeSymbol(row.symbol), row.mark_price]),
   );
   return [...symbols].flatMap((symbol) => {
     const entry = catalog.get(symbol);
@@ -96,11 +96,11 @@ export function nativeMarketRows() {
   );
   return nativeSymbols().map((info) => {
     const row = snapshots.get(toNativeSymbol(info.symbol));
-    const price = row?.price ?? undefined;
+    const price = row?.last_price ?? undefined;
     const open = row?.price_24h > 0 ? row.price_24h : undefined;
     return {
       ...info,
-      mark_price: price,
+      mark_price: row?.mark_price ?? undefined,
       index_price: row?.index_price ?? undefined,
       last_price: price,
       "24h_open": open,

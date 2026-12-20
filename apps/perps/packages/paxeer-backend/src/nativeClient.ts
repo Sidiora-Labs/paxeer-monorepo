@@ -71,7 +71,7 @@ export function nativePositionRows() {
     const marketRow = snapshot.markets.find(
       (row) => row.symbol === toNativeSymbol(info?.symbol ?? ""),
     );
-    const mark = marketRow?.price;
+    const mark = marketRow?.mark_price;
     const index = marketRow?.index_price;
     const quantity = positionBaseQuantity(
       position.sizeBase,
@@ -297,7 +297,9 @@ export async function nativeRequest(
   }
   // Native accounts share collateral across positions.
   if (path.endsWith("/public/feature_flags"))
-    return success([{ key: "isolated-margin", description: "Cross margin only" }]);
+    return success([
+      { key: "isolated-margin", description: "Cross margin only" },
+    ]);
   if (path.endsWith("/feature_flags")) return success([]);
   if (path.endsWith("/public/info")) return success({ rows: nativeSymbols() });
   if (/\/public\/futures(?:\/[^/]+)?$/.test(path)) {
@@ -581,21 +583,27 @@ export async function nativeRequest(
     const rows = [];
     const limit = 500;
     for (let offset = 0; offset < 1000; offset += limit) {
-      const { positions } = await subgraphQuery<{ positions: {
-        positionId: string;
-        marketId: number;
-        isLong: boolean;
-        entryPrice: string;
-        exitPrice: string | null;
-        leverage: string;
-        realizedPnl: string | null;
-        openedAt: string;
-        closedAt: string;
-      }[] }>(CLOSED_POSITIONS_QUERY, {
-        userAddress: state.address!.toLowerCase(), limit, offset,
+      const { positions } = await subgraphQuery<{
+        positions: {
+          positionId: string;
+          marketId: number;
+          isLong: boolean;
+          entryPrice: string;
+          exitPrice: string | null;
+          leverage: string;
+          realizedPnl: string | null;
+          openedAt: string;
+          closedAt: string;
+        }[];
+      }>(CLOSED_POSITIONS_QUERY, {
+        userAddress: state.address!.toLowerCase(),
+        limit,
+        offset,
       });
       for (const position of positions) {
-        const info = symbols.find((item) => item.marketId === position.marketId);
+        const info = symbols.find(
+          (item) => item.marketId === position.marketId,
+        );
         if (!info || (symbol && info.symbol !== symbol)) continue;
         const open = indexTimeMs(position.openedAt);
         const close = indexTimeMs(position.closedAt);
@@ -645,19 +653,22 @@ export async function nativeRequest(
       });
       for (const event of liquidations) {
         const timestamp = indexTimeMs(event.blockTimestamp);
-        if (timestamp === undefined || timestamp < start || timestamp > end) continue;
+        if (timestamp === undefined || timestamp < start || timestamp > end)
+          continue;
         const info = symbols.find((item) => item.marketId === event.marketId);
         if (!info || (symbol && symbol !== info.symbol)) continue;
         const price = historyAmount(event.price);
         rows.push({
           liquidation_id: event.id,
           timestamp,
-          positions_by_perp: [{
-            symbol: info.symbol,
-            mark_price: price,
-            transfer_price: price,
-            abs_liquidation_fee: historyAmount(event.penalty),
-          }],
+          positions_by_perp: [
+            {
+              symbol: info.symbol,
+              mark_price: price,
+              transfer_price: price,
+              abs_liquidation_fee: historyAmount(event.penalty),
+            },
+          ],
         });
       }
       if (liquidations.length < limit) break;
@@ -721,7 +732,9 @@ export async function nativeRequest(
     const params = location.searchParams;
     const side = params.get("side");
     const eventType = transfers
-      ? side === "IN" ? "transferred_in" : "transferred_out"
+      ? side === "IN"
+        ? "transferred_in"
+        : "transferred_out"
       : side === "DEPOSIT"
         ? "deposited"
         : side === "WITHDRAW"
@@ -748,7 +761,11 @@ export async function nativeRequest(
         );
         for (const row of vaultEvents) {
           if (eventType && row.eventType !== eventType) continue;
-          if (!transfers && row.eventType !== "deposited" && row.eventType !== "withdrawn")
+          if (
+            !transfers &&
+            row.eventType !== "deposited" &&
+            row.eventType !== "withdrawn"
+          )
             continue;
           const time = indexTimeMs(row.blockTimestamp);
           if (time === undefined || time < start || time > end) continue;
@@ -768,7 +785,9 @@ export async function nativeRequest(
                   status: "COMPLETED",
                   side,
                 }
-              : { side: row.eventType === "withdrawn" ? "WITHDRAW" : "DEPOSIT" }),
+              : {
+                  side: row.eventType === "withdrawn" ? "WITHDRAW" : "DEPOSIT",
+                }),
             trans_status: "COMPLETED",
             chain_id: paxeerChain.id,
             tx_id: row.txHash,

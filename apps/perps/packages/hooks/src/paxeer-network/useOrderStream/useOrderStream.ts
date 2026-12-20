@@ -109,17 +109,20 @@ export const useOrderStream = (
     { error: updateAlgoOrderError, isMutating: updateAlgoMutating },
   ] = useMutation("/v1/algo/order", "PUT");
 
+  // a paged view with trigger orders reads both lists whole and pages the joined list itself
+  const joinPages = !!page && !sourceTypeAll;
+
   const normalOrderKeyFn = useMemo(() => {
     return generateKeyFun("/v1/orders", {
       status,
       symbol,
       side,
-      size,
-      page,
+      size: joinPages ? 500 : size,
+      page: joinPages ? undefined : page,
       dateRange,
       sourceTypeAll,
     });
-  }, [status, symbol, side, size, page, dateRange]);
+  }, [status, symbol, side, size, page, dateRange, joinPages]);
 
   const algoOrderKeyFn = useMemo(() => {
     return sourceTypeAll
@@ -129,7 +132,6 @@ export const useOrderStream = (
           symbol,
           side,
           size: 100,
-          page,
           dateRange,
         });
   }, [status, symbol, side, dateRange, size]);
@@ -178,6 +180,17 @@ export const useOrderStream = (
 
   // console.log("algoOrdersResponse", algoOrdersResponse, algoOrdersResponse);
 
+  useEffect(() => {
+    if (!joinPages) return;
+    // load every page each list reports, so the joined list is whole
+    for (const response of [normalOrdersResponse, algoOrdersResponse]) {
+      const { total = 0, records_per_page = 500 } =
+        response.data?.[0]?.meta ?? {};
+      const pages = Math.ceil(total / records_per_page);
+      if (pages > response.size) response.setSize(pages);
+    }
+  }, [joinPages, normalOrdersResponse.data, algoOrdersResponse.data]);
+
   const flattenOrders = useMemo(() => {
     if (
       !normalOrdersResponse.data ||
@@ -211,6 +224,13 @@ export const useOrderStream = (
       ];
     }
 
+    if (joinPages) {
+      // newest first, as each list comes; a stable sort keeps their own order on ties
+      orders = [...orders].sort(
+        (a: any, b: any) => (b.created_time ?? 0) - (a.created_time ?? 0),
+      );
+    }
+
     orders = orders?.map((order) => withTPSLProvenance(order));
 
     if (includes.includes("ALL") && excludes.length === 0) {
@@ -234,7 +254,13 @@ export const useOrderStream = (
     }
 
     return orders;
-  }, [normalOrdersResponse.data, algoOrdersResponse.data, includes, excludes]);
+  }, [
+    normalOrdersResponse.data,
+    algoOrdersResponse.data,
+    includes,
+    excludes,
+    joinPages,
+  ]);
 
   // console.log(ordersResponse.data);
 
@@ -243,10 +269,14 @@ export const useOrderStream = (
       return null;
     }
 
+    const pageOrders = joinPages
+      ? flattenOrders.slice((page! - 1) * size, page! * size)
+      : flattenOrders;
+
     if (status !== OrderStatus.NEW && status !== OrderStatus.INCOMPLETE) {
-      return flattenOrders;
+      return pageOrders;
     }
-    return flattenOrders.map((item) => {
+    return pageOrders.map((item) => {
       const order = {
         ...item,
         mark_price: (markPrices ?? ({} as any))[item.symbol] ?? 0,
@@ -267,7 +297,7 @@ export const useOrderStream = (
 
       return order;
     });
-  }, [flattenOrders, markPrices, status]);
+  }, [flattenOrders, markPrices, status, joinPages, page, size]);
 
   const total = useMemo(() => {
     return orders?.length || 0;
@@ -609,8 +639,17 @@ export const useOrderStream = (
   );
 
   const meta = useMemo(() => {
-    return normalOrdersResponse.data?.[0]?.meta;
-  }, [normalOrdersResponse.data?.[0]]);
+    const first = normalOrdersResponse.data?.[0]?.meta;
+    // a joined view counts and pages what it shows
+    return joinPages && first && flattenOrders
+      ? {
+          ...first,
+          total: flattenOrders.length,
+          current_page: page!,
+          records_per_page: size,
+        }
+      : first;
+  }, [normalOrdersResponse.data?.[0], joinPages, flattenOrders, page, size]);
 
   const refresh = useCallback(() => {
     normalOrdersResponse.mutate();

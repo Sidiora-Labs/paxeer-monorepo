@@ -9,7 +9,7 @@ import { AccountStatusEnum } from "@paxeer-network/types";
 import { cue } from "@paxeer-network/ui";
 import { Decimal } from "@paxeer-network/utils";
 
-const getRiskRateColor = (riskRate: null | number) => {
+export const getRiskRateColor = (riskRate: null | number) => {
   if (riskRate === null) {
     return { isHigh: false, isMedium: false, isLow: false, isDefault: true };
   }
@@ -82,6 +82,30 @@ export const useRiskRateWarning = (
   }, [rate]);
 };
 
+/** The risk rate as shown: "--" without one, else the percentage to two places. */
+export const riskRateText = (
+  isConnected: boolean,
+  marginRatio: number | null,
+  mmr: number | null,
+) => {
+  if (!isConnected || marginRatio === null || mmr === null) {
+    return "--";
+  }
+
+  if (marginRatio === 0 || mmr === 0) {
+    return "0%";
+  }
+
+  const rate = new Decimal(mmr)
+    .div(marginRatio)
+    .mul(100)
+    .todp(2, Decimal.ROUND_UP)
+    .toString();
+
+  // Drop zeros after the decimal point, and the point if nothing is left
+  return `${rate.includes(".") ? rate.replace(/\.?0+$/, "") : rate}%`;
+};
+
 export const useRiskRateScript = () => {
   const { state } = useAccount();
 
@@ -92,23 +116,10 @@ export const useRiskRateScript = () => {
 
   const { curLeverage } = useLeverage();
 
-  const riskRate = useMemo(() => {
-    if (!isConnected || marginRatio === null || mmr === null) {
-      return "--";
-    }
-
-    if (marginRatio === 0 || mmr === 0) {
-      return "0%";
-    }
-
-    const calculatedRiskRate = new Decimal(mmr)
-      .div(marginRatio)
-      .mul(100)
-      .todp(2, Decimal.ROUND_UP);
-
-    // Remove trailing zeroes and add percentage sign
-    return `${calculatedRiskRate.toString().replace(/\.?0+$/, "")}%`;
-  }, [isConnected, marginRatio, mmr]);
+  const riskRate = useMemo(
+    () => riskRateText(isConnected, marginRatio, mmr),
+    [isConnected, marginRatio, mmr],
+  );
 
   const riskRateNumber = riskRate === "--" ? null : parseFloat(riskRate);
 

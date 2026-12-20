@@ -54,7 +54,9 @@ describe("useWalletConnectError", () => {
       });
     });
 
-    expect(mocks.toastError).toHaveBeenCalledWith("signing failed");
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(
+      "We couldn't complete your request. Please try again shortly.",
+    );
     expect(mocks.modalConfirm).not.toHaveBeenCalled();
     expect(mocks.setManualLedgerAddress).not.toHaveBeenCalled();
     expect(consoleError).toHaveBeenCalled();

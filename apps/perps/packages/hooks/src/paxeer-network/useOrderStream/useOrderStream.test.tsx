@@ -20,13 +20,33 @@ jest.mock("../../provider/dataCenter/dataCenterContext", () => ({
 jest.mock("../../useMutation", () => ({
   useMutation: () => [mockUpdateAlgoOrder, {}],
 }));
+// each list is paged by the key's size and page, as the native client does
 jest.mock("../../usePrivateInfiniteQuery", () => ({
-  usePrivateInfiniteQuery: (key: () => string) => ({
-    data: [
-      { rows: key().includes("/algo/orders") ? mockOrders : mockPlainOrders },
-    ],
-    mutate: jest.fn(),
-  }),
+  usePrivateInfiniteQuery: (key: any) => {
+    const [size, setSize] = require("react").useState(1);
+    const data: any[] = [];
+    let previous: any = null;
+    for (let index = 0; key && index < size; index++) {
+      const url: string | null = key(index, previous);
+      if (!url) break;
+      const list = url.includes("/algo/orders") ? mockOrders : mockPlainOrders;
+      const search = new URL(url, "http://localhost").searchParams;
+      const [perPage, page] = [
+        Number(search.get("size")),
+        Number(search.get("page")),
+      ];
+      previous = {
+        rows: list.slice((page - 1) * perPage, page * perPage),
+        meta: {
+          total: list.length,
+          current_page: page,
+          records_per_page: perPage,
+        },
+      };
+      data.push(previous);
+    }
+    return { data, size, setSize, mutate: jest.fn() };
+  },
 }));
 jest.mock("../useMarkPricesStream", () => ({
   useMarkPricesStream: () => ({ data: { PERP_ETH_USDC: mockMarkPrice } }),
@@ -262,4 +282,77 @@ describe("useOrderStream joins the plain and trigger order lists", () => {
       ]);
     },
   );
+});
+
+describe("useOrderStream paged lists", () => {
+  const order = (id: number, type: string) => ({
+    order_id: id,
+    ...(type !== "LIMIT" && { algo_order_id: id }),
+    type,
+    symbol: "PERP_ETH_USDC",
+    created_time: id * 1000,
+  });
+  // one list walked page by page, as the paged tabs do
+  const walk = (size: number, pages: number[]) => {
+    const { result, rerender } = renderHook(
+      ({ page }) => useOrderStream({ page, size }),
+      { initialProps: { page: 1 } },
+    );
+    return pages.map((page) => {
+      rerender({ page });
+      return {
+        ids: result.current[0]?.map((item: any) => item.order_id),
+        meta: result.current[1].meta,
+      };
+    });
+  };
+
+  beforeEach(() => {
+    // newest first on both lists; 4 is a stop-limit both lists return
+    mockPlainOrders = [6, 5, 4, 3, 1].map((id) =>
+      order(id, id === 4 ? "STOP_LIMIT" : "LIMIT"),
+    );
+    mockOrders = [
+      order(7, "TAKE_PROFIT"),
+      order(4, "STOP_LIMIT"),
+      order(2, "STOP_LOSS"),
+    ];
+  });
+  afterEach(() => {
+    mockPlainOrders = [];
+  });
+
+  it("lists every order on exactly one page, newest first", () => {
+    const pages = walk(3, [1, 2, 3]).map(({ ids }) => ids);
+    expect(pages).toEqual([[7, 6, 5], [4, 3, 2], [1]]);
+  });
+
+  it("counts the joined list in the paging meta", () => {
+    expect(walk(3, [2])[0].meta).toMatchObject({
+      total: 7,
+      current_page: 2,
+      records_per_page: 3,
+    });
+  });
+
+  it("reads every page of a list longer than one request", () => {
+    mockPlainOrders = Array.from({ length: 520 }, (_, index) =>
+      order(1000 - index, "LIMIT"),
+    );
+    mockOrders = Array.from({ length: 101 }, (_, index) =>
+      order(101 - index, "TAKE_PROFIT"),
+    );
+    const [{ ids, meta }] = walk(50, [13]);
+    expect(meta?.total).toBe(621);
+    expect(ids).toHaveLength(21);
+    expect(ids?.[20]).toBe(1);
+  });
+
+  it("keeps unpaged lists as both lists return them", () => {
+    const { result } = renderHook(() => useOrderStream({ size: 3 }));
+    expect(result.current[0]?.map((item: any) => item.order_id)).toEqual([
+      6, 5, 4, 7, 2,
+    ]);
+    expect(result.current[1].meta).toMatchObject({ total: 5 });
+  });
 });

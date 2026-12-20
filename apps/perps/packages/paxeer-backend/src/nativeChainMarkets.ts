@@ -23,7 +23,7 @@ export async function readNativeChainMarkets() {
             continue;
           rows.push({
             symbol: market.symbol,
-            price: Number(formatUnits(quote.markPrice, 18)),
+            mark_price: Number(formatUnits(quote.markPrice, 18)),
             index_price: Number(formatUnits(quote.indexPrice, 18)),
             open_interest: Number(
               formatUnits(quote.longOI + quote.shortOI, 18),
