@@ -1221,6 +1221,32 @@
     "ctes": []
   },
   {
+    "id": "broker/postgres_stream.PostgresStream.WakeTradeHeads.1",
+    "file": "services/launchpad/api/internal/broker/postgres_stream.go",
+    "function": "PostgresStream.WakeTradeHeads",
+    "line": 673,
+    "expression": "\"SELECT topic,sequence FROM \"+s.table(\"stream_projection\")+\" WHERE topic=ANY($1)\"",
+    "sql": "SELECT topic,sequence FROM \"api_stream\".\"stream_projection\" WHERE topic=ANY($1)",
+    "bindings": {},
+    "roles": [
+      "api_sockets_runtime"
+    ],
+    "package": "services/launchpad/api/internal/broker",
+    "kinds": [
+      "SELECT"
+    ],
+    "tables": [
+      "api_stream.stream_projection"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "sequence",
+      "topic"
+    ],
+    "ctes": []
+  },
+  {
     "id": "broker/postgres_stream.PostgresStream.projections.1",
     "file": "services/launchpad/api/internal/broker/postgres_stream.go",
     "function": "PostgresStream.projections",
