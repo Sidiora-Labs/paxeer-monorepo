@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math/big"
 	"net"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
 	interfaces "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 )
@@ -522,12 +524,13 @@ func (q *LiveQueue) Occupancy() (int, int) {
 
 func (r *PostgresReplay) DeliveryBatch(ctx context.Context) ([]StreamDelivery, error) {
 	checkpoint := r.Cursor
-	checkpoint.Offsets = make(map[string]string, len(r.Cursor.Offsets))
-	for p, sequence := range r.Cursor.Offsets {
-		checkpoint.Offsets[p] = sequence
-	}
+	checkpoint.Offsets = maps.Clone(r.Cursor.Offsets)
+	before := *r.Machine
 	frames, err := r.Batch(ctx)
 	if err != nil {
+		if r.retryRead(ctx, err, before, checkpoint.Offsets) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	out := make([]StreamDelivery, 0, len(frames))
@@ -602,4 +605,21 @@ func StreamControl(op string, subscriptionID, cursor, code string, topics []stri
 		return nil, ErrFrame
 	}
 	return raw, nil
+}
+
+// Batch can advance several partitions before a retained read times out.
+// Nothing in this batch was sent. Restore its starting position and let the
+// normal subscription loop handle heartbeats and retry on the next wakeup.
+func (r *PostgresReplay) retryRead(ctx context.Context, err error, before PartitionReplay, offsets map[string]string) bool {
+	var pg *pgconn.PgError
+	if ctx.Err() != nil || (r.Machine.State != Live && r.Machine.State != Replaying) ||
+		!errors.As(err, &pg) || pg.Code != "57014" || pg.Message != "canceling statement due to statement timeout" {
+		return false
+	}
+	if before.State == Replaying {
+		before.last = maps.Clone(offsets)
+	}
+	*r.Machine = before
+	r.Cursor.Offsets = offsets
+	return true
 }
