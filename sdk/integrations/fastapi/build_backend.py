@@ -10,13 +10,14 @@ from pathlib import Path
 import tomllib
 import zipfile
 
-NAME = "layerx_fastapi"
-VERSION = "0.1.0"
+ROOT = Path(__file__).resolve().parent
+PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+PACKAGE = "layerx_fastapi"
+NAME = PROJECT["name"].replace("-", "_")
+VERSION = PROJECT["version"]
 DIST_INFO = f"{NAME}-{VERSION}.dist-info"
 WHEEL_NAME = f"{NAME}-{VERSION}-py3-none-any.whl"
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
-ROOT = Path(__file__).resolve().parent
-PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
 
 
 def _metadata() -> bytes:
@@ -35,7 +36,7 @@ def _metadata() -> bytes:
     fields += "".join(f"License-File: {v}\n" for v in project["license-files"])
     return (
         "Metadata-Version: 2.4\n"
-        "Name: layerx-fastapi\n"
+        f"Name: {project['name']}\n"
         f"Version: {VERSION}\n"
         "Summary: Receipt-gated x402 FastAPI integration for the LayerX protocol\n"
         "Requires-Python: >=3.11\n"
@@ -50,7 +51,7 @@ def _metadata() -> bytes:
 def _wheel() -> bytes:
     return (
         "Wheel-Version: 1.0\n"
-        "Generator: layerx-fastapi deterministic backend 1\n"
+        "Generator: sidioralabs-layerx-fastapi deterministic backend 1\n"
         "Root-Is-Purelib: true\n"
         "Tag: py3-none-any\n"
         "\n"
@@ -59,8 +60,8 @@ def _wheel() -> bytes:
 
 def _runtime_files() -> dict[str, bytes]:
     return {
-        f"{NAME}/{path.name}": path.read_bytes()
-        for path in sorted((ROOT / NAME).iterdir())
+        f"{PACKAGE}/{path.name}": path.read_bytes()
+        for path in sorted((ROOT / PACKAGE).iterdir())
         if path.name == "py.typed" or (path.suffix == ".py" and not path.name.startswith("test_"))
     }
 
@@ -87,7 +88,7 @@ def _source_files(root: Path) -> dict[str, bytes]:
     files = _runtime_files()
     for name in PROJECT["license-files"]:
         files[f"{DIST_INFO}/licenses/{name}"] = (root / name).read_bytes()
-    data = f"{NAME}-{VERSION}.data/data/share/layerx-fastapi"
+    data = f"{NAME}-{VERSION}.data/data/share/sidioralabs-layerx-fastapi"
     for name in ("examples/quickstart.py", "CHANGELOG.md"):
         files[f"{data}/{name}"] = (root / name).read_bytes()
     files[f"{DIST_INFO}/METADATA"] = _metadata()

@@ -46,7 +46,7 @@ NPM_PACKAGES = {
     "@sidiora/layerx-seller-middleware": "services/platform/middleware/seller/package.json",
 }
 PYPROJECTS = {
-    "layerx-fastapi": "sdk/integrations/fastapi/pyproject.toml",
+    "sidioralabs-layerx-fastapi": "sdk/integrations/fastapi/pyproject.toml",
     "sidioralabs-layerx-sdk": "services/agent/sdk/python/pyproject.toml",
 }
 POMS = {

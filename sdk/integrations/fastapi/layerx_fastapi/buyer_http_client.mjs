@@ -7,10 +7,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = new URL("../../../../", import.meta.url);
 const require = createRequire(new URL("package.json", root));
 const packages = new Map([
-  ["@sidiora/layerx-sdk", "services/agent/sdk/typescript/src/index.ts"],
-  ["@sidiora/layerx-seller-middleware", "services/platform/middleware/seller/src/index.ts"],
-  ["@sidiora/layerx-buyer-middleware", "services/platform/middleware/buyer/src/index.ts"],
+  ["@sidioralabs/layerx-sdk", "services/agent/sdk/typescript/src/index.ts"],
+  ["@sidioralabs/layerx-seller-middleware", "services/platform/middleware/seller/src/index.ts"],
+  ["@sidioralabs/layerx-buyer-middleware", "services/platform/middleware/buyer/src/index.ts"],
 ]);
+// Resolve transitive imports using the names declared by the local workspaces.
+for (const entry of Array.from(packages.values())) {
+  const manifest = new URL("../package.json", new URL(entry, root));
+  packages.set(JSON.parse(readFileSync(manifest, "utf8")).name, entry);
+}
 let resolvingDependency = false;
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -32,9 +37,9 @@ registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { ProductionClient, SecretBytes } = await import("@sidiora/layerx-sdk");
-const { BuyerMiddleware, LayerXPaymentHttpTransport } = await import("@sidiora/layerx-buyer-middleware");
-const { PaymentRpc, decodePaymentRequiredHeader, verifyRpcPayment } = await import("@sidiora/layerx-seller-middleware");
+const { ProductionClient, SecretBytes } = await import("@sidioralabs/layerx-sdk");
+const { BuyerMiddleware, LayerXPaymentHttpTransport } = await import("@sidioralabs/layerx-buyer-middleware");
+const { PaymentRpc, decodePaymentRequiredHeader, verifyRpcPayment } = await import("@sidioralabs/layerx-seller-middleware");
 const vectors = JSON.parse(readFileSync(new URL("sdk/platform/conformance/fixtures/sequencer-receipt-v1.json", root)));
 assert.equal(vectors.provenance.generator, "rpc/sequencer_receipt_vectors_test.go");
 const vector = vectors.cases.find((row) => row.id === "V1-layerxledger-pay-exact");

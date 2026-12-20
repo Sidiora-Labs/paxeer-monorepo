@@ -7,7 +7,7 @@ FastAPI service authors can challenge unpaid requests with x402, check receipts 
 Install the integration and the HTTP client for the local test. Save the following as `quickstart.py` and run `python quickstart.py`. The example sends one request through FastAPI and reads the chain ID at the public endpoint in [docs/readme/PUBLIC-RPC.md](https://github.com/Sidiora-Labs/paxeer-monorepo/blob/main/docs/readme/PUBLIC-RPC.md). Expect `eip155:125`. No payment or account is needed.
 
 ```sh
-python -m pip install layerx-fastapi==0.1.0 'httpx>=0.27,<0.29'
+python -m pip install sidioralabs-layerx-fastapi==0.1.0 'httpx>=0.27,<0.29'
 ```
 
 ```python

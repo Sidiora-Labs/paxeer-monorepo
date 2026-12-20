@@ -758,8 +758,8 @@ fn empty_package_list_is_refused() {
 #[test]
 fn unsorted_package_list_is_refused() {
     let source = committed_manifest().replace(
-        "packages = [\"layerx-fastapi\",\"sidioralabs-layerx-sdk\"]",
-        "packages = [\"sidioralabs-layerx-sdk\",\"layerx-fastapi\"]",
+        "packages = [\"sidioralabs-layerx-fastapi\",\"sidioralabs-layerx-sdk\"]",
+        "packages = [\"sidioralabs-layerx-sdk\",\"sidioralabs-layerx-fastapi\"]",
     );
     expect_manifest_refusal(&source, "registry.pypi.packages");
 }

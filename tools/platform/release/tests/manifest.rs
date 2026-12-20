@@ -255,7 +255,7 @@ fn artifact_of_an_undeclared_package_is_refused_at_emission() {
     write(
         &record,
         source
-            .replace("name = \"layerx-fastapi\"", "name = \"layerx-django\"")
+            .replace("name = \"sidioralabs-layerx-fastapi\"", "name = \"layerx-django\"")
             .as_bytes(),
     );
     let error = artifact_manifest(&pipeline, &fixture.release_dir, Some(ROLLBACK))
