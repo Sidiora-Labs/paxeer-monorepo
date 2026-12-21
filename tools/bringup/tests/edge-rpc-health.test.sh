@@ -2,10 +2,22 @@
 set -euo pipefail
 
 # Exercises the serial revision and the concurrent revision against loopback
-# curl stand-ins. The baseline revision is the committed parent by default.
+# curl stand-ins. The baseline is the parent of this test's add commit.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repo="$(cd "$here/../.." && pwd)"
-base_revision="${EDGE_HEALTH_BASE_REV:-HEAD^}"
+base_revision="${EDGE_HEALTH_BASE_REV:-}"
+if [ -z "$base_revision" ]; then
+	add_commit="$(git -C "$repo" log --all --diff-filter=A --format=%H -- tools/bringup/tests/edge-rpc-health.test.sh 2>/dev/null | tail -n 1 || true)"
+	if [ -n "$add_commit" ]; then
+		base_revision="$(git -C "$repo" rev-parse "$add_commit^" 2>/dev/null || true)"
+	fi
+fi
+baseline_available=0
+if [ -n "$base_revision" ] && git -C "$repo" cat-file -e "$base_revision:tools/bringup/edge.sh" 2>/dev/null; then
+	baseline_available=1
+else
+	printf 'baseline: unavailable; skipping comparison with the old tool\n'
+fi
 work="$(mktemp -d)"
 trap 'rm -rf -- "${work:?}"' EXIT
 
@@ -42,9 +54,12 @@ exit 0
 EOF
 chmod 0755 "$work/bin/nginx"
 
-git -C "$repo" show "$base_revision:tools/bringup/edge.sh" >"$work/edge-before.sh"
+if [ "$baseline_available" -eq 1 ]; then
+	git -C "$repo" show "$base_revision:tools/bringup/edge.sh" >"$work/edge-before.sh"
+fi
 cp "$here/edge.sh" "$work/edge-after.sh"
-chmod 0755 "$work/edge-before.sh" "$work/edge-after.sh"
+chmod 0755 "$work/edge-after.sh"
+[ "$baseline_available" -eq 0 ] || chmod 0755 "$work/edge-before.sh"
 
 pool="$work/pool"
 for port in $(seq 18700 18715); do
@@ -77,7 +92,7 @@ prepare_state() {
 }
 
 run_side() {
-	local label="$1" script="$2" state="$work/$1" pass row
+	local label="$1" script="$2" state="$work/$1" pass row leftovers
 	prepare_state "$state"
 	printf '%s\n' "$label"
 	printf 'pass\tstatus\tms\tdown\tmessage\n'
@@ -85,11 +100,24 @@ run_side() {
 		row="$(run_pass "$script" "$state")"
 		printf '%s\t%s\n' "$pass" "$row"
 		[ "${row%%$'\t'*}" -eq 0 ]
+		leftovers=("$work/tmp"/*)
+		if [ -e "${leftovers[0]:-}" ]; then
+			printf 'temporary directory remained after %s pass %s\n' "$label" "$pass" >&2
+			return 1
+		fi
 	done
 }
 
-run_side before "$work/edge-before.sh" | tee "$work/before.table"
-run_side after "$work/edge-after.sh" | tee "$work/after.table"
+if [ "$baseline_available" -eq 1 ]; then
+	run_side before "$work/edge-before.sh" | tee "$work/before.table"
+fi
+run_side present "$work/edge-after.sh" | tee "$work/after.table"
+
+if ! find "$work/tmp" -mindepth 1 -print -quit | grep -q .; then
+	present_tmp_clean=1
+else
+	present_tmp_clean=0
+fi
 
 after_state="$work/special"
 prepare_state "$after_state"
@@ -128,16 +156,22 @@ else
 	tmp_ok=0
 fi
 
-before_wrong="$(awk -F '\t' 'NR > 2 && $4 > 0 {n++} END {print n + 0}' "$work/before.table")"
+if [ "$baseline_available" -eq 1 ]; then
+	before_wrong="$(awk -F '\t' 'NR > 2 && $4 > 0 {n++} END {print n + 0}' "$work/before.table")"
+	before_median_ms="$(awk -F '\t' 'NR > 2 {print $3}' "$work/before.table" | sort -n | awk 'NR == 5 {a = $1} NR == 6 {print int((a + $1) / 2)}')"
+else
+	before_wrong=skipped
+	before_median_ms=skipped
+fi
 after_wrong="$(awk -F '\t' 'NR > 2 && $4 > 0 {n++} END {print n + 0}' "$work/after.table")"
 after_median_ms="$(awk -F '\t' 'NR > 2 {print $3}' "$work/after.table" | sort -n | awk 'NR == 5 {a = $1} NR == 6 {print int((a + $1) / 2)}')"
-before_median_ms="$(awk -F '\t' 'NR > 2 {print $3}' "$work/before.table" | sort -n | awk 'NR == 5 {a = $1} NR == 6 {print int((a + $1) / 2)}')"
-printf 'RESULT before_wrong=%s after_wrong=%s before_median_ms=%s after_median_ms=%s special_down=%s tmp_clean=%s early_status=%s early_clean=%s\n' \
-	"$before_wrong" "$after_wrong" "$before_median_ms" "$after_median_ms" "$special_down_ok" "$tmp_ok" "$early_status" "$early_clean"
+printf 'RESULT before_wrong=%s after_wrong=%s before_median_ms=%s after_median_ms=%s special_down=%s present_tmp_clean=%s tmp_clean=%s early_status=%s early_clean=%s\n' \
+	"$before_wrong" "$after_wrong" "$before_median_ms" "$after_median_ms" "$special_down_ok" "$present_tmp_clean" "$tmp_ok" "$early_status" "$early_clean"
 
-[ "$before_wrong" -ge 1 ]
+[ "$baseline_available" -eq 0 ] || [ "$before_wrong" -ge 1 ]
 [ "$after_wrong" -eq 0 ]
 [ "$after_median_ms" -lt 1000 ]
 [ "$special_down_ok" -eq 1 ]
+[ "$present_tmp_clean" -eq 1 ]
 [ "$tmp_ok" -eq 1 ]
 [ "$early_clean" -eq 1 ]
