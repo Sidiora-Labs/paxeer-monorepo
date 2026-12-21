@@ -1,20 +1,35 @@
-import Link from 'next/link'
-import { DocsLayout } from '@/components/DocsLayout'
-import { metadataFor } from '@/lib/seo'
+import Link from "next/link";
 
-export const metadata = metadataFor('/kits/rust')
-
-export default function Page() {
+export default function RustKitPage() {
   return (
-    <DocsLayout>
-      <div className="page-header">
-        <h1 className="page-title">Platform for Rust</h1>
-        <p className="page-description">Select a registration tenant and prepare a node connection.</p>
-      </div>
-      <p><Link href="/kits">SDKs and tools</Link> / Platform clients and tools</p>
-      <h2>Source build</h2>
-      <p>Build <code>sidioralabs-layerx-sdk</code> from source, in the monorepo at <code>services/agent/crates/layerx-sdk</code>. Publication depends on the programs runtime and registry.</p>
-      <pre><code>{"cargo test --manifest-path services/agent/crates/layerx-sdk/Cargo.toml"}</code></pre>
-    </DocsLayout>
-  )
+    <main>
+      <h1>Rust developer kit</h1>
+      <p>
+        Five Rust crates are published on crates.io as of <code>2026-12-20</code>.
+        The published inventory is available through the crates.io registry.
+      </p>
+      <p>Published Rust crate identifiers:</p>
+      <ul>
+        <li><code>sidioralabs-chainflow-data-gateway</code></li>
+        <li><code>sidioralabs-layerx-program-sdk</code></li>
+        <li><code>sidioralabs-layerx-types</code></li>
+        <li><code>sidioralabs-layerx-wire</code></li>
+        <li><code>sidioralabs-layerx-crypto</code></li>
+      </ul>
+      <h2>Build from source</h2>
+      <p>
+        If a component is held from publication, use the repository checkout
+        and build the workspace directly:
+      </p>
+      <pre>
+        <code>{`git clone https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+cargo build --release`}</code>
+      </pre>
+      <p>
+        See the <Link href="/kits/program-rust">Program Rust kit</Link> for
+        program-specific guidance.
+      </p>
+    </main>
+  );
 }

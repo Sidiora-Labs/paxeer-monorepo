@@ -1,51 +1,29 @@
-<!-- Source: https://docs.paxeer.app/kits/program-rust/ -->
+# Program Rust kit
 
-# Programs in Rust
+The published developer inventory measured on 2026-12-20 is:
 
-Represent program amounts exactly with checked integer arithmetic.
+- 18 npm packages under the `@sidioralabs` scope
+- 3 PyPI projects
+- 5 crates.io crates
+- `sidioralabs-chainflow-data-gateway`
+- `sidioralabs-layerx-program-sdk`
+- `sidioralabs-layerx-types`
+- `sidioralabs-layerx-wire`
+- `sidioralabs-layerx-crypto`
+- 2 Go modules identified by tag
 
-[SDKs and tools](https://docs.paxeer.app/kits) / Programs
+Use the public registry page for a published package and the version shown
+there. Published Rust crates are available on crates.io. Use source builds
+only for components that are held from publication.
 
-## Source build
+## Building held components
 
-Build `sidioralabs-layerx-program-sdk` from source, in the monorepo at `programs/sdk/rust`. The crate is being packaged for crates.io.
+For a component that is held from publication, use the repository source:
 
-Start in the repository root.
-
-```
-rustup target add wasm32-unknown-unknown
-cargo new --lib --edition 2021 guest
-cd guest
-cargo add --path ../programs/sdk/rust
-```
-
-## Quickstart
-
-Set crate-type to ["cdylib"] under [lib] in Cargo.toml. Save as src/lib.rs.
-
-```
-#![no_std]
-
-use layerx_program_sdk::{entrypoint, program, trap_on_panic, CallResult, ProgramError};
-
-trap_on_panic!();
-program!(low_byte);
-entrypoint!(length);
-
-fn low_byte(input: i64) -> Result<i64, ProgramError> {
-    Ok(input & 255)
-}
-
-fn length(input: &[u8]) -> Result<CallResult, ProgramError> {
-    // The SDK admits at most 1 MiB.
-    CallResult::new(input.len() as u32)
-}
+```bash
+git clone https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+cargo build --release
 ```
 
-```
-cargo build --release --target wasm32-unknown-unknown
-```
-
-## Source
-
-See `programs/sdk/rust` for the package, examples and changelog.
+The [Rust developer kit](/kits/rust) contains the general crate guidance.

@@ -1,15 +1,24 @@
-<!-- Source: https://docs.paxeer.app/kits/rust/ -->
+# Rust developer kit
 
-# Platform for Rust
+Five Rust crates are published on crates.io as of 2026-12-20. Use the
+published crate pages for the current package names and versions.
 
-Select a registration tenant and prepare a node connection.
+Published crate identifiers in this 2026-12-20 inventory:
+- `sidioralabs-chainflow-data-gateway`
+- `sidioralabs-layerx-program-sdk`
+- `sidioralabs-layerx-types`
+- `sidioralabs-layerx-wire`
+- `sidioralabs-layerx-crypto`
 
-[SDKs and tools](https://docs.paxeer.app/kits) / Platform clients and tools
+## Source build for held components
 
-## Source build
+When a component is held from publication, build it from the repository
+checkout:
 
-Build `sidioralabs-layerx-sdk` from source, in the monorepo at `services/agent/crates/layerx-sdk`. Publication depends on the programs runtime and registry.
-
+```bash
+git clone https://github.com/Sidiora-Labs/paxeer-monorepo.git
+cd paxeer-monorepo
+cargo build --release
 ```
-cargo test --manifest-path services/agent/crates/layerx-sdk/Cargo.toml
-```
+
+See the [Program Rust kit](/kits/program-rust) for program-specific guidance.
