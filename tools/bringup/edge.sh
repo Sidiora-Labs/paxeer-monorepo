@@ -61,11 +61,15 @@ set       registers the whole served set from <env-file> on this host: every
           certificates on the primary edge; a name without one keeps its plain
           listener.
 rpc-health
-          asks every pool member for eth_blockNumber at the same moment, marks a member down when
-          it does not answer or lags the highest answer by more than
-          EDGE_RPC_MAX_LAG blocks (default 20), and re-renders and reloads when
-          the down set changed. Exits 1 and leaves the pool as it is when no
-          member answers.
+          asks every pool member in parallel for eth_blockNumber, compares the
+          answers with the highest answer from that pass, and applies a two-pass
+          hysteresis with an eight-member floor. EDGE_RPC_MAX_LAG defaults to 3.
+          EDGE_RPC_REPORT_ONLY=1 uses a separate shadow streak file and prints
+          WOULD_REMOVE/WOULD_RESTORE without changing the pool or down file.
+          A silent or malformed answer increments an up member's removal streak
+          and resets a down member's restore streak; a pass with no valid head
+          leaves state unchanged.
+          Exits 1 and leaves state unchanged when no member answers.
 rerender  renders every registered name from the state on this host, runs
           nginx -t and reloads (edge-sync.sh runs it on the secondary edges).
 
@@ -79,7 +83,8 @@ Environment:
                       operator DNS server (example 192.0.2.53); defaults to the
                       local system resolver
   EDGE_CRON_DIR       where set installs the rpc-health entry, default /etc/cron.d
-  EDGE_RPC_MAX_LAG    blocks a pool member may lag the highest, default 20
+  EDGE_RPC_MAX_LAG    blocks a pool member may lag the highest, default 3
+  EDGE_RPC_REPORT_ONLY  1 reports the same decision without changing live files
 
 Browser sponsorship uses this same public name for /gas-station/quote and
 /v1/wallet/sponsored/{submit,status}. The station process must set
@@ -104,6 +109,8 @@ state="$nginx_dir/edge"
 manifest="$state/manifest"
 rpc_pool="$state/rpc-pool"
 rpc_down="$state/rpc-down"
+rpc_streaks="$state/rpc-streaks"
+rpc_report_streaks="$state/rpc-report-streaks"
 stream_root="$nginx_dir/modules-enabled/99-edge-stream.conf"
 marker="# rendered by tools/bringup/edge.sh; edit the manifest through it, not this file"
 # The HTTP names listen here, behind the stream block, once a stream name
@@ -443,6 +450,8 @@ cmd_dry_run() {
 	manifest="$state/manifest"
 	rpc_pool="$state/rpc-pool"
 	rpc_down="$state/rpc-down"
+	rpc_streaks="$state/rpc-streaks"
+	rpc_report_streaks="$state/rpc-report-streaks"
 	stream_root="$nginx_dir/modules-enabled/99-edge-stream.conf"
 	cmd_set "$1" --render-only >/dev/null
 	while IFS= read -r f; do
@@ -451,71 +460,154 @@ cmd_dry_run() {
 	done < <(find "$scratch/sites-available" "$scratch/modules-enabled" "$state/stream" -type f -name '*.conf' | sort)
 }
 
-# cmd_rpc_health: asks every pool member at the same moment, marks lagging or
-# silent members down, and re-renders on a change.
-rpc_health_tmp=""
-rpc_health_tmp_cleanup() {
-	[ -n "$rpc_health_tmp" ] || return 0
-	[ -d "$rpc_health_tmp" ] || return 0
-	find -- "$rpc_health_tmp" -type f -delete
-	rmdir -- "$rpc_health_tmp"
-	rpc_health_tmp=""
-}
-
+# cmd_rpc_health: samples every member in parallel, then applies hysteresis and
+# the floor from one same-pass head. Report-only keeps its streaks separate.
 cmd_rpc_health() {
-	edge_recover
-	local host hex height top=-1 max_lag="${EDGE_RPC_MAX_LAG:-20}" up=0 down=0 want
-	local tmp file safe_host
-	declare -A heights=()
-	declare -A result_files=()
+	local report_only="${EDGE_RPC_REPORT_ONLY:-}" host hex height top=-1
+	local max_lag="${EDGE_RPC_MAX_LAG:-3}" sample_dir index count=0
+	local streak_file desired_down_text ordered_candidates
+	local up_count=0 max_removals=0 pool_count=0 distance bad good lag
+	local current_down=0 remove_count=0 restore_count=0
+	local -a hosts=() pids=() remove_order=() up_order=()
+	declare -A heights=() valid=() down_members=() bad_streak=() good_streak=()
+	declare -A desired_down=() floor_keep=()
+	if [ "$report_only" != 1 ]; then edge_recover; fi
 	[ -s "$rpc_pool" ] || die "no RPC pool registered ($rpc_pool)"
 	[[ "$max_lag" =~ ^[0-9]+$ ]] || die "EDGE_RPC_MAX_LAG is not a block count: $max_lag"
-	tmp="$(mktemp -d)"
-	rpc_health_tmp="$tmp"
-	trap rpc_health_tmp_cleanup EXIT
+	if [ "$report_only" = 1 ]; then
+		streak_file="$rpc_report_streaks"
+	else
+		streak_file="$rpc_streaks"
+	fi
+	[ -r "$streak_file" ] && while read -r host bad good; do
+		[ -n "$host" ] || continue
+		bad_streak[$host]="${bad:-0}"
+		good_streak[$host]="${good:-0}"
+	done <"$streak_file"
+	[ -r "$rpc_down" ] && while read -r host; do
+		[ -n "$host" ] || continue
+		down_members[$host]=1
+	done <"$rpc_down"
+
+	# Start every request before waiting for any result, so a slow member does
+	# not delay the head calculation for the rest of the pool.
+	sample_dir="$(mktemp -d "${TMPDIR:-/tmp}/edge-rpc-health.XXXXXX")"
+	trap 'rm -rf -- "$sample_dir"' EXIT
 	while read -r host; do
 		[ -n "$host" ] || continue
-		safe_host="${host//[^A-Za-z0-9_.-]/_}"
-		file="$tmp/member-$safe_host"
-		result_files[$host]="$file"
+		hosts[count]="$host"
 		(
 			curl -fsS -m 5 -H 'content-type: application/json' \
 				--data '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' \
-				"https://$host" 2>/dev/null | jq -r '.result // empty' 2>/dev/null >"$file" || :
+				"https://$host" 2>/dev/null >"$sample_dir/$count"
 		) &
+		pids[count]=$!
+		count=$((count + 1))
 	done <"$rpc_pool"
-	wait
-	while read -r host; do
-		[ -n "$host" ] || continue
-		hex="$(<"${result_files[$host]}")"
+	for ((index = 0; index < count; index++)); do
+		wait "${pids[$index]}" || true
+		host="${hosts[$index]}"
+		hex="$(jq -r '.result // empty' <"$sample_dir/$index" 2>/dev/null || true)"
 		[[ "$hex" =~ ^0x[0-9a-fA-F]{1,15}$ ]] || continue
 		height=$((hex))
 		heights[$host]=$height
+		valid[$host]=1
 		[ "$height" -le "$top" ] || top=$height
-	done <"$rpc_pool"
-	rpc_health_tmp_cleanup
-	trap - EXIT
+	done
 	[ "$top" -ge 0 ] || die "no pool member answered eth_blockNumber; the pool stays as it is"
-	want=""
 	while read -r host; do
 		[ -n "$host" ] || continue
-		if [ -z "${heights[$host]:-}" ] || [ $((top - heights[$host])) -gt "$max_lag" ]; then
-			want+="$host"$'\n'
-			down=$((down + 1))
+		pool_count=$((pool_count + 1))
+		current_down=0
+		[ -n "${down_members[$host]:-}" ] && current_down=1
+		bad="${bad_streak[$host]:-0}"
+		good="${good_streak[$host]:-0}"
+		if [ -n "${valid[$host]:-}" ]; then
+			lag=$((top - heights[$host]))
 		else
-			up=$((up + 1))
+			lag=$((max_lag + 1))
+		fi
+		if [ "$lag" -gt "$max_lag" ]; then
+			if [ "$current_down" -eq 0 ]; then bad=$((bad + 1)); fi
+			good=0
+		else
+			bad=0
+			if [ "$current_down" -eq 1 ]; then good=$((good + 1)); else good=0; fi
+		fi
+		bad_streak[$host]="$bad"
+		good_streak[$host]="$good"
+		if [ "$current_down" -eq 0 ]; then
+			up_count=$((up_count + 1))
+			distance="$lag"
+			[ -n "${valid[$host]:-}" ] || distance=999999999999999999
+			up_order+=("$host $distance")
+			if [ "$bad" -ge 2 ]; then
+				remove_order+=("$host $distance")
+			fi
+		else
+			if [ "$good" -ge 2 ]; then
+				desired_down[$host]=0
+				restore_count=$((restore_count + 1))
+			else
+				desired_down[$host]=1
+			fi
 		fi
 	done <"$rpc_pool"
-	touch "$rpc_down"
-	if printf '%s' "$want" | cmp -s - "$rpc_down"; then
-		echo "rpc pool unchanged: $up up, $down down, top $top"
-		return 0
+	max_removals=$((up_count - 8))
+	if [ "$max_removals" -lt 0 ]; then max_removals=0; fi
+	while read -r host distance; do
+		[ -n "$host" ] || continue
+		floor_keep[$host]=1
+	done < <(printf '%s\n' "${up_order[@]}" | sort -k2,2n | head -n 8)
+	ordered_candidates="$(for candidate in "${remove_order[@]}"; do
+		read -r host distance <<<"$candidate"
+		[ -z "${floor_keep[$host]:-}" ] && printf '%s %s\n' "$host" "$distance"
+	done | sort -k2,2nr)"
+	remove_count=0
+	while read -r host distance; do
+		[ -n "$host" ] || continue
+		[ "$remove_count" -lt "$max_removals" ] || break
+		desired_down[$host]=1
+		remove_count=$((remove_count + 1))
+	done <<<"$ordered_candidates"
+
+	# Persist only pool members, in source order, so repeated passes have stable
+	# streaks while report-only remains isolated from the live state.
+	: >"$streak_file.new"
+	while read -r host; do
+		[ -n "$host" ] || continue
+		printf '%s %s %s\n' "$host" "${bad_streak[$host]:-0}" "${good_streak[$host]:-0}" >>"$streak_file.new"
+	done <"$rpc_pool"
+	mv "$streak_file.new" "$streak_file"
+	desired_down_text=""
+	while read -r host; do
+		[ -n "$host" ] || continue
+		[ "${desired_down[$host]:-0}" = 1 ] && desired_down_text+="$host"$'\n'
+	done <"$rpc_pool"
+	if [ "$report_only" = 1 ]; then
+		while read -r host; do
+			[ -n "$host" ] || continue
+			if [ -z "${down_members[$host]:-}" ] && [ "${desired_down[$host]:-0}" = 1 ]; then
+				echo "WOULD_REMOVE $host"
+			elif [ -n "${down_members[$host]:-}" ] && [ "${desired_down[$host]:-0}" != 1 ]; then
+				echo "WOULD_RESTORE $host"
+			fi
+		done <"$rpc_pool"
+		echo "rpc report-only: $((up_count - remove_count + restore_count)) up, $((pool_count - up_count + remove_count - restore_count)) down, top $top"
+	else
+		touch "$rpc_down"
+		if printf '%s' "$desired_down_text" | cmp -s - "$rpc_down"; then
+			echo "rpc pool unchanged: $((up_count - remove_count + restore_count)) up, $((pool_count - up_count + remove_count - restore_count)) down, top $top"
+		else
+			snapshot
+			printf '%s' "$desired_down_text" >"$rpc_down"
+			write_all
+			apply
+			echo "rpc pool changed: $((up_count - remove_count + restore_count)) up, $((pool_count - up_count + remove_count - restore_count)) down, top $top"
+		fi
 	fi
-	snapshot
-	printf '%s' "$want" >"$rpc_down"
-	write_all
-	apply
-	echo "rpc pool changed: $up up, $down down, top $top"
+	rm -rf -- "$sample_dir"
+	trap - EXIT
 }
 
 cmd_rerender() {
