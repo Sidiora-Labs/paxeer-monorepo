@@ -33,6 +33,15 @@ test('the preview accepts a partial current page without a predecessor', () => {
   expect(previewPriceBars(gap)).toBeUndefined();
 });
 
+test('an older gap only hides the history through that gap', () => {
+  const items = five.data.items.slice(-4);
+  const page = { ...five, data: { ...five.data, items: items.map((item, i) =>
+    i === 1 ? { ...item, completenessStatus: 'backfill_incomplete' } : item
+  ) } };
+  expect(previewPriceBars(page)).toEqual(items.slice(-2).map(item => canonicalCandleToDisplayBar(item)));
+  expect(previewPriceBars({ ...page, watermark: null })).toBeUndefined();
+});
+
 test.each([
   ['1', minute, 59],
   ['5', five.data.items, 42],

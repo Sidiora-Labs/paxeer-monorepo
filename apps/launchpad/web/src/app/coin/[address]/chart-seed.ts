@@ -62,7 +62,8 @@ export async function readChartSeed(address: string): Promise<ChartSeed | null> 
         const daily = decodeChartPage(await read(process.env.WEB_API_UPSTREAM, path, true), seed.pool, '1d', dailyFrom, dailyTo);
         if (daily.data.items.length) { previewPage = daily; seed.documents.push([path, daily]); }
       }
-      seed.previewBars = previewPriceBars(previewPage);
+      // An empty preview must not fall back to widget bars when the last candle has a gap.
+      seed.previewBars = previewPriceBars(previewPage) ?? [];
       let prefix;
       if (seed.config && seed.info && needsEarlierCandles(candles)) prefix = await windowPage(new Date(0).toISOString(), from);
       seed.bars = openingPriceBars(candles, prefix);
