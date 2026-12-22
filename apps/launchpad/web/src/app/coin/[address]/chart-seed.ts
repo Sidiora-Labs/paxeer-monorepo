@@ -30,18 +30,8 @@ export const chartStream = cache((_address: string) => {
 });
 
 export async function readChartSeed(address: string): Promise<ChartSeed | null> {
-  // Start the history read from the route address while the page resolves its
-  // canonical identity. Pool URLs use the same address, and token aliases are
-  // discarded below before their seed can reach the chart.
-  const requestedPool = address.toLowerCase();
-  const speculative = readChartSeedForPool(requestedPool);
   const { pool } = await chartStream(address).identity;
   if (!pool || !/^0x[0-9a-f]{40}$/.test(pool)) return null;
-  if (pool !== requestedPool) return readChartSeedForPool(pool);
-  return speculative;
-}
-
-async function readChartSeedForPool(pool: string): Promise<ChartSeed | null> {
   const now = Math.floor(Date.now() / 1000), interval = '5';
   const { timeframe, seconds } = CHART_RESOLUTIONS[interval];
   const from = new Date(Math.max(0, now - seconds * 302) * 1000).toISOString();
