@@ -454,7 +454,7 @@ func (s *ProductionService) RefreshRewards(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	installed, ready, err := s.ledger.ReconcileRewards(ctx, program)
+	installed, ready, err := s.ledger.ReconcileRewardsPaced(ctx, program)
 	if err == nil {
 		s.queueInstalled.Store(installed)
 		s.backgroundReady.Store(installed && ready)
@@ -468,7 +468,7 @@ func (s *ProductionService) pending(ctx context.Context, program l18.Program) (b
 	if s.backgroundReady.Load() {
 		return true, true, nil
 	}
-	return s.ledger.ReconcileRewards(ctx, program)
+	return s.ledger.ReconcileRewardsPaced(ctx, program)
 }
 
 func (s *ProductionService) RunOnce(ctx context.Context) error {

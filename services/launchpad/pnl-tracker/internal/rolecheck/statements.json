@@ -5849,6 +5849,26 @@
     "function": "CommunityWatcher.RunOnce",
     "call": 2,
     "role": "pnl_runtime",
+    "kind": "INSERT",
+    "tables": [
+      "pnl.l18_community_scan"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.clock_timestamp"
+    ],
+    "columns": [
+      "checked_at",
+      "nft_id"
+    ],
+    "sha256": "83b556b7af9862530ad05656450ff7863e539a8cd0ff1ebdec0d047ce0bb43c3"
+  },
+  {
+    "id": "internal/production/l18/journeys.go:CommunityWatcher.RunOnce:3",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/journeys.go",
+    "function": "CommunityWatcher.RunOnce",
+    "call": 3,
+    "role": "pnl_runtime",
     "kind": "SELECT",
     "tables": [
       "pnl.l18_community_history"
@@ -5862,26 +5882,6 @@
       "revision"
     ],
     "sha256": "8d35dc2a2c6de88ec6987f287d9e7dcea7c5a04a3a6a5e6d301762c7d713d40d"
-  },
-  {
-    "id": "internal/production/l18/journeys.go:CommunityWatcher.RunOnce:3",
-    "file": "services/launchpad/pnl-tracker/internal/production/l18/journeys.go",
-    "function": "CommunityWatcher.RunOnce",
-    "call": 3,
-    "role": "pnl_runtime",
-    "kind": "INSERT",
-    "tables": [
-      "pnl.l18_community_scan"
-    ],
-    "sequences": [],
-    "functions": [
-      "pg_catalog.clock_timestamp"
-    ],
-    "columns": [
-      "checked_at",
-      "nft_id"
-    ],
-    "sha256": "0c23305bd5b39641f5edf42699916c374c16a49d9b95c350ea037ef84e3b2d7b"
   },
   {
     "id": "internal/production/l18/ledger.go:Ledger.begin:1",
@@ -8495,6 +8495,25 @@
     ],
     "columns": [],
     "sha256": "8e793f4ce161dd697c940f591ed24e43491f291f1160c5541998f34b62e8953f"
+  },
+  {
+    "id": "internal/production/l18/pending.go:Ledger.ReconcileRewardsPaced:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/pending.go",
+    "function": "Ledger.ReconcileRewardsPaced",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_reward_pending"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "kind",
+      "program",
+      "version"
+    ],
+    "sha256": "359d9f3b97e10335d6e25802e37382cddee77bc9871d0270696b92419acdd40f"
   },
   {
     "id": "internal/production/l18/pending.go:Ledger.ReconcileRewards:1",
