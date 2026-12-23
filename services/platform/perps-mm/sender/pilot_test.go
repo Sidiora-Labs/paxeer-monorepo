@@ -119,6 +119,80 @@ func TestStaleHaltFormatter(t *testing.T) {
 	}
 }
 
+func TestWatchdogCancellationWindowCanHealAfterEmergency(t *testing.T) {
+	p := pilot{state: pilotJournal{Attempts: make([]pilotAttempt, 6)}}
+	for i := range p.state.Attempts {
+		p.state.Attempts[i].Intent.Request.Method = CancelClient
+		p.state.Attempts[i].Intent.Nonce = 33917 + uint64(i)
+	}
+	// The step deadline happens before the remaining cancellations are mined.
+	settledBefore := p.settled()
+	cancellationsOnly := cancellationDrain(p.state.Attempts)
+	if healAllowed(false, "watchdog timeout", settledBefore, cancellationsOnly, true, settledBefore) {
+		t.Fatal("unsettled cancellations unexpectedly heal before emergency")
+	}
+	// emergency() then proves the six cancellations and settles the journal.
+	for i := range p.state.Attempts {
+		p.state.Attempts[i].Block = uint64(i + 1)
+	}
+	if !healAllowed(false, "watchdog timeout", settledBefore, cancellationsOnly, true, p.settled()) {
+		t.Fatal("watchdog cancellation window did not resume after clean emergency")
+	}
+}
+
+func TestHealAllowedKeepsFinalStopsFinal(t *testing.T) {
+	for _, reason := range []string{"stale price", "expired approval", "daily loss", "total loss", "session ended", "operator stop", "signal", "nonce mismatch", "revert", "placement revert", "admission failure"} {
+		if reason == "stale price" || reason == "expired approval" {
+			if !healAllowed(false, reason, true, false, true, true) {
+				t.Fatalf("transient reason %q no longer heals when settled", reason)
+			}
+			continue
+		}
+		if healAllowed(false, reason, true, false, true, true) {
+			t.Fatalf("final reason %q healed", reason)
+		}
+	}
+	if healAllowed(false, "watchdog timeout", false, true, false, true) {
+		t.Fatal("unclean emergency healed")
+	}
+	if healAllowed(true, "watchdog timeout", false, true, true, true) {
+		t.Fatal("startup halt healed without reset")
+	}
+	if healAllowed(false, "watchdog timeout", false, false, true, true) {
+		t.Fatal("placement or mixed timeout healed")
+	}
+}
+
+func TestCancellationDrainClassification(t *testing.T) {
+	makeAttempt := func(method Method, block uint64) pilotAttempt {
+		return pilotAttempt{Intent: Envelope{Nonce: 33917, Request: Request{Method: method}}, Block: block}
+	}
+	if !cancellationDrain([]pilotAttempt{makeAttempt(CancelClient, 0), makeAttempt(CancelClient, 0)}) {
+		t.Fatal("cancellations not classified")
+	}
+	if cancellationDrain([]pilotAttempt{makeAttempt(Place, 0)}) || cancellationDrain([]pilotAttempt{makeAttempt(CancelClient, 0), makeAttempt(Place, 0)}) {
+		t.Fatal("placement or mixed attempts classified as cancellation drain")
+	}
+	if cancellationDrain([]pilotAttempt{makeAttempt(Place, 1)}) {
+		t.Fatal("settled attempts counted as an unsettled drain")
+	}
+}
+
+func TestFormatUnsettled(t *testing.T) {
+	w := []pilotAttempt{
+		{Intent: Envelope{Nonce: 33917, Request: Request{Method: CancelClient}}},
+		{Intent: Envelope{Nonce: 33918, Request: Request{Method: CancelClient}}},
+		{Intent: Envelope{Nonce: 33919, Request: Request{Method: Place}}},
+	}
+	got, ok := formatUnsettled(w, 33917, true, 5*time.Second)
+	if !ok || got != "unsettled method=mixed first_nonce=33917 count=3 committed=33917 elapsed_ms=5000" {
+		t.Fatalf("unexpected unsettled line %q", got)
+	}
+	if _, ok := formatUnsettled([]pilotAttempt{{Block: 1}}, 0, false, time.Second); ok {
+		t.Fatal("settled window emitted an unsettled line")
+	}
+}
+
 func TestPilotStopsBeforeSigning(t *testing.T) {
 	p := pilot{cfg: PilotDefaults(), state: pilotJournal{Pulling: true}}
 	s := bookState{Mark: dollars(60000)}

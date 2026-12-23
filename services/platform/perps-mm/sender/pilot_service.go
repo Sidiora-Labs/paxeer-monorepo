@@ -188,14 +188,15 @@ func (p *pilot) serve(ctx context.Context) error {
 			} else if errors.Is(err, errExpiredApproval) {
 				reason = "expired approval"
 			}
-			canHeal := !startupLatch && p.settled() && transient(reason)
+			settledBefore := p.settled()
+			cancellationsOnly := reason == "watchdog timeout" && cancellationDrain(p.state.Attempts)
 			p.stop(reason)
 			if e := p.save(); e != nil {
 				return e
 			}
 			fmt.Println(p.haltLine())
 			clean := p.emergency()
-			if !clean || !canHeal || !transient(p.state.Halt) {
+			if !healAllowed(startupLatch, reason, settledBefore, cancellationsOnly, clean, p.settled()) || !transient(p.state.Halt) {
 				return ErrStopped
 			}
 			if err = p.heal(ctx, &last); err != nil {
@@ -239,6 +240,27 @@ func transient(reason string) bool {
 		return true
 	}
 	return false
+}
+
+func cancellationDrain(attempts []pilotAttempt) bool {
+	found := false
+	for _, a := range attempts {
+		if a.Block != 0 {
+			continue
+		}
+		found = true
+		if a.Intent.Request.Method != CancelClient && a.Intent.Request.Method != Cancel {
+			return false
+		}
+	}
+	return found
+}
+
+func healAllowed(startupLatch bool, reason string, settledBefore, cancellationsOnly, clean, settledAfter bool) bool {
+	if startupLatch || !transient(reason) || !clean || !settledAfter {
+		return false
+	}
+	return settledBefore || reason == "watchdog timeout" && cancellationsOnly
 }
 
 func (p *pilot) settled() bool {

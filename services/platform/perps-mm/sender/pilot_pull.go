@@ -59,10 +59,18 @@ func (p *pilot) cancelWindow(ctx context.Context, orders []c.GetOrderDetailsResu
 
 // Recover by hash, including when killed after admission of a prefix.
 // Admission is ordered. No receipt wait occurs between submissions.
-func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) error {
+func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) (err error) {
 	ctx = context.WithValue(ctx, retryUntil{}, time.Time{})
 	placing := w[0].Intent.Request.Method == Place
 	first := p.state.Next
+	started := time.Now()
+	committed := first
+	committedKnown := false
+	defer func() {
+		if errors.Is(err, context.DeadlineExceeded) {
+			printUnsettled(w, committed, committedKnown, time.Since(started))
+		}
+	}()
 	txs := make([]*types.Transaction, len(w))
 	for i, a := range w {
 		if a.Intent.Request.Method != w[0].Intent.Request.Method || a.Block != 0 {
@@ -84,6 +92,7 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 			if err != nil {
 				return err
 			}
+			committedKnown = true
 		}
 		fresh = false
 		if committed < first || committed > end {
@@ -168,4 +177,46 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 	p.state.Resting = nil
 	p.state.Next = end
 	return p.save()
+}
+
+func printUnsettled(w []pilotAttempt, committed uint64, committedKnown bool, elapsed time.Duration) {
+	line, ok := formatUnsettled(w, committed, committedKnown, elapsed)
+	if ok {
+		fmt.Println(line)
+	}
+}
+
+func formatUnsettled(w []pilotAttempt, committed uint64, committedKnown bool, elapsed time.Duration) (string, bool) {
+	method := ""
+	var first uint64
+	count := 0
+	for _, a := range w {
+		if a.Block != 0 {
+			continue
+		}
+		if count == 0 {
+			first = a.Intent.Nonce
+		}
+		count++
+		kind := "mixed"
+		switch a.Intent.Request.Method {
+		case CancelClient, Cancel:
+			kind = "cancel"
+		case Place:
+			kind = "place"
+		}
+		if method == "" {
+			method = kind
+		} else if method != kind {
+			method = "mixed"
+		}
+	}
+	if count == 0 {
+		return "", false
+	}
+	committedValue := "unknown"
+	if committedKnown {
+		committedValue = fmt.Sprint(committed)
+	}
+	return fmt.Sprintf("unsettled method=%s first_nonce=%d count=%d committed=%s elapsed_ms=%d", method, first, count, committedValue, elapsed.Milliseconds()), true
 }
