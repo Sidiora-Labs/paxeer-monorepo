@@ -347,8 +347,27 @@ func (s *Store) RenewLease(ctx context.Context, chain int32, stream, owner strin
 		// A queued writer can block otherwise compatible SHARE readers.
 		// Live ingestion has a dedicated heartbeat which retries busy rows.
 		if s.lifecycle {
+			// Heartbeats are safe to lose after their row update. Keep the
+			// relaxed commit setting inside this transaction so a pooled
+			// connection cannot carry it into the next operation.
+			begin, ok := db.(beginner)
+			if !ok {
+				return errors.New("lifecycle renewal requires transaction-capable DB")
+			}
+			tx, beginErr := begin.Begin(ctx)
+			if beginErr != nil {
+				return beginErr
+			}
+			defer func() {
+				rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+				defer cancel()
+				_ = tx.Rollback(rollbackCtx)
+			}()
+			if _, beginErr = tx.Exec(ctx, `SELECT set_config('synchronous_commit','off',true)`); beginErr != nil {
+				return beginErr
+			}
 			var renewed, valid bool
-			err := db.QueryRow(ctx, `WITH held AS MATERIALIZED (
+			err := tx.QueryRow(ctx, `WITH held AS MATERIALIZED (
  SELECT expires_at FROM indexer.indexer_ingest_leases
  WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4
  AND expires_at>clock_timestamp() FOR NO KEY UPDATE SKIP LOCKED
@@ -361,6 +380,9 @@ SELECT EXISTS(SELECT FROM renewed), EXISTS(
  SELECT FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2
  AND owner_instance=$3 AND fence_token=$4 AND expires_at>clock_timestamp())`, chain, stream, owner, fence, ttl.Milliseconds()).Scan(&renewed, &valid)
 			if err != nil {
+				return err
+			}
+			if err = tx.Commit(ctx); err != nil {
 				return err
 			}
 			if renewed {
