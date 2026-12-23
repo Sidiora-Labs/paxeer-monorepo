@@ -162,7 +162,7 @@ export const useHorizontalMarketsScript = (
   type TickerData = Record<
     string,
     {
-      "24h_close": number;
+      mark_price: number;
       change: number;
       quote_dp: number;
       quote_tick: number;
@@ -171,7 +171,7 @@ export const useHorizontalMarketsScript = (
   const tickerData = useMemo<TickerData>(() => {
     return sortedMarkets.reduce<TickerData>((acc, item) => {
       acc[item.symbol] = {
-        "24h_close": item["24h_close"],
+        mark_price: item.mark_price,
         change: item.change,
         quote_dp: item.quote_dp,
         quote_tick: item.quote_tick,

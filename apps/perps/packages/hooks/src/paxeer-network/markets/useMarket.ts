@@ -244,7 +244,7 @@ export const useMarket = (type: MarketsType) => {
       const funding_period = info("funding_period");
       const change =
         item.change === undefined
-          ? get24hChange(item["24h_close"], item["24h_open"])
+          ? get24hChange(item.mark_price, item["24h_open"])
           : item.change;
 
       return {

@@ -20,7 +20,7 @@ export type SymbolInfoBarProps = Pick<MarketsProviderProps, "onSymbolChange"> &
 /**
  * Phone market bar: a 52 header row (pair mark, symbol and chevron opening the
  * markets sheet; the account block at the right), then a 56 price block with
- * the last price and its 24h change. Flat on the page colour.
+ * the mark price and its 24h change. Flat on the page colour.
  */
 export const SymbolInfoBar: FC<SymbolInfoBarProps> = (props) => {
   const {
@@ -95,7 +95,7 @@ export const SymbolInfoBar: FC<SymbolInfoBarProps> = (props) => {
         intensity={98}
         className="oui-num"
       >
-        {data?.["24h_close"]}
+        {data?.["mark_price"]}
       </Text.numeral>
       <Text.numeral
         size="xs"

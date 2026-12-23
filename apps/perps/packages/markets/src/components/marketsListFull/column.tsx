@@ -87,7 +87,7 @@ export const useMarketsListFullColumns = (
       },
       {
         title: t("markets.column.last"),
-        dataIndex: "24h_close",
+        dataIndex: "mark_price",
         width: 100,
         align: "right",
         onSort: true,

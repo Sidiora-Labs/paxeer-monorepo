@@ -94,7 +94,7 @@ export const SymbolInfoBarRiskNotice: React.FC<{
   );
 };
 
-/** Part 2: Desktop info bar (favorites, symbol, last price, scrollable data area) */
+/** Part 2: Desktop info bar (favorites, symbol, mark price, scrollable data area) */
 type SymbolInfoBarDesktopProps = {
   className?: string;
   trailing?: ReactNode;
@@ -346,7 +346,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
       intensity={98}
       className="oui-data-value oui-num"
     >
-      {data?.["24h_close"]}
+      {data?.["mark_price"]}
     </Text.numeral>
   );
 
@@ -376,7 +376,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
 
   const priceSection = (
     <Tooltip
-      content={t("markets.symbolInfoBar.lastPrice.tooltip")}
+      content={t("markets.symbolInfoBar.Mark.tooltip")}
       className="oui-max-w-60"
     >
       <span className="oui-cursor-pointer oui-border-b oui-border-dashed oui-border-line-12 oui-inline-block">
@@ -543,7 +543,9 @@ const FundingRate: React.FC<{ symbol: string }> = ({ symbol }) => {
 
   return (
     <div>
-      {data.est_funding_rate === null ? "--" : (
+      {data.est_funding_rate === null ? (
+        "--"
+      ) : (
         <Text.numeral unit="%" dp={4} intensity={98}>
           {data.est_funding_rate}
         </Text.numeral>
