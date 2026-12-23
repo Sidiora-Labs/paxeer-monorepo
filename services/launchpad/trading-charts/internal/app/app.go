@@ -61,6 +61,7 @@ type App struct {
 	transport        *natsdriver.Consumer
 	chartPublisher   *natsdriver.Publisher
 	chartOutbox      chartOutboxConfig
+	chartRelayWake   chan struct{}
 	chartRelayStop   context.CancelFunc
 	chartRelayDone   chan struct{}
 	completenessStop context.CancelFunc
@@ -163,6 +164,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	var accountingConsumer *consumer.AccountingConsumer
 	var chartPublisher *natsdriver.Publisher
 	var chartOutbox chartOutboxConfig
+	chartRelayWake := make(chan struct{}, 1)
 	var transport *natsdriver.Consumer
 	var nc *nats.Conn
 	var metadata *httpapi.CanonicalPoolMetadataSource
@@ -244,7 +246,12 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 				return archiveBlockTime(c, rpc, height, expected)
 			}}
 		}
-		accountingConsumer, e = consumer.NewSourceVerifiedAccountingConsumer(consumer.SourceVerifiedAccountingConfig{Pool: pool, Deliveries: durable, Partitions: partitions, Exact: exact, ConsumerID: d.ConsumerID, Generation: d.Generation, ProjectionVersion: d.ProjectionVersion, Owner: d.Owner, SourceStream: d.SourceStream, SourcePartitionSchema: "indexer", RPC: rpc, RPCFallback: rpcFallback, Logger: logger, ProofTimeout: min(5*time.Second, d.Consumer.AckWait/2), MaxReplayBlocks: d.MaxReplayBlocks, MaxReplayFills: d.MaxReplayFills, SeriesV2: true, StreamWriter: &delivery.StreamWriter{Schema: "api_stream"}})
+		accountingConsumer, e = consumer.NewSourceVerifiedAccountingConsumer(consumer.SourceVerifiedAccountingConfig{Pool: pool, Deliveries: durable, Partitions: partitions, Exact: exact, ConsumerID: d.ConsumerID, Generation: d.Generation, ProjectionVersion: d.ProjectionVersion, Owner: d.Owner, SourceStream: d.SourceStream, SourcePartitionSchema: "indexer", RPC: rpc, RPCFallback: rpcFallback, Logger: logger, ProofTimeout: min(5*time.Second, d.Consumer.AckWait/2), MaxReplayBlocks: d.MaxReplayBlocks, MaxReplayFills: d.MaxReplayFills, SeriesV2: true, StreamWriter: &delivery.StreamWriter{Schema: "api_stream"}, AfterCommit: func() {
+			select {
+			case chartRelayWake <- struct{}{}:
+			default:
+			}
+		}})
 		if e != nil {
 			return nil, e
 		}
@@ -371,7 +378,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}
 	secretOwned = true
 	app := &App{secretStop: secretStop, tracker: tracker,
-		chartPublisher: chartPublisher, chartOutbox: chartOutbox,
+		chartPublisher: chartPublisher, chartOutbox: chartOutbox, chartRelayWake: chartRelayWake,
 		accounting: accountingConsumer, sourceGate: sourceGate, transport: transport, nats: nc, rpc: rpc, rpcFallback: rpcFallback, devRPC: devRPC, verifiedRPC: verifiedRPC, exact: exactStore, features: features,
 		Router:   runtimeHandler(tracker, router, metrics),
 		Builder:  builder,
@@ -778,17 +785,13 @@ func (a *App) startChartOutbox(parent context.Context, logger *slog.Logger) erro
 		retry := interval
 		for ctx.Err() == nil {
 			bounded, stop := context.WithTimeout(ctx, 10*time.Second)
-			var publishErr error
-			for i := 0; i < a.chartOutbox.Batch && bounded.Err() == nil; i++ {
-				var published bool
-				published, publishErr = a.exact.PublishNextCommitted(bounded, a.chartPublisher, a.chartOutbox.Subject)
-				if publishErr != nil || !published {
-					break
-				}
-			}
+			published, publishErr := a.exact.PublishPendingBatch(bounded, a.chartPublisher, a.chartOutbox.Subject, a.chartOutbox.Batch)
 			stop()
 			if ctx.Err() != nil {
 				return
+			}
+			if publishErr == nil && published {
+				continue
 			}
 			delay := interval
 			if publishErr != nil {
@@ -799,10 +802,21 @@ func (a *App) startChartOutbox(parent context.Context, logger *slog.Logger) erro
 				retry = interval
 			}
 			timer := time.NewTimer(delay)
+			if publishErr != nil {
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return
+				case <-timer.C:
+				}
+				continue
+			}
 			select {
 			case <-ctx.Done():
 				timer.Stop()
 				return
+			case <-a.chartRelayWake:
+				timer.Stop()
 			case <-timer.C:
 			}
 		}

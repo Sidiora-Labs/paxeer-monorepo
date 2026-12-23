@@ -157,6 +157,8 @@ type AccountingConfig struct {
 	StreamWriter                              *delivery.StreamWriter
 	SourceStream                              string
 	SeriesCheckpoint                          func(context.Context, pgx.Tx, accounting.PublicationV1) (engine.SeriesCheckpoint, error)
+	DurableAck                                bool
+	AfterCommit                               func()
 }
 type AccountingConsumer struct {
 	Progress        *consumerhealth.State
@@ -173,6 +175,7 @@ func NewAccountingConsumer(config AccountingConfig) (*AccountingConsumer, error)
 	}
 	return &AccountingConsumer{config: config}, nil
 }
+
 func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Message) (result error) {
 	if c != nil && message != nil {
 		defer func() {
@@ -262,6 +265,7 @@ func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Me
 		}
 	}
 	hooks := delivery.ConsumeHooks{
+		AfterCommit: cfg.AfterCommit,
 		Guard: func(ctx context.Context, tx pgx.Tx, envelope delivery.Envelope) (delivery.GuardedPosition, error) {
 			publication, err := decode(envelope)
 			if err != nil {
@@ -339,6 +343,9 @@ func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Me
 		},
 	}
 	err := retryOrderedTimeout(ctx, func() error {
+		if cfg.DurableAck {
+			return cfg.Deliveries.ConsumeOrderedWithDurableAck(ctx, cfg.ConsumerID, cfg.Generation, message.Subject, message.Wire, message, hooks)
+		}
 		return cfg.Deliveries.ConsumeOrdered(ctx, cfg.ConsumerID, cfg.Generation, message.Subject, message.Wire, message, hooks)
 	})
 	if err != nil && cfg.SeriesCheckpoint != nil {
@@ -433,6 +440,7 @@ type SourceVerifiedAccountingConfig struct {
 	MaxReplayBlocks, MaxReplayFills                                                       int
 	SeriesV2                                                                              bool
 	StreamWriter                                                                          *delivery.StreamWriter
+	AfterCommit                                                                           func()
 }
 
 func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) (*AccountingConsumer, error) {
@@ -560,7 +568,7 @@ func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) 
 			return authority(tx).checkpoint(ctx, publication)
 		}
 	}
-	c, err := NewAccountingConsumer(AccountingConfig{Deliveries: config.Deliveries, Partitions: config.Partitions, Exact: config.Exact, ConsumerID: config.ConsumerID, Generation: config.Generation, ProjectionVersion: config.ProjectionVersion, Lease: lease, Authorize: authorize, AuthorizePublication: authorizePublication, SeriesCheckpoint: checkpoint, StreamWriter: config.StreamWriter, SourceStream: config.SourceStream})
+	c, err := NewAccountingConsumer(AccountingConfig{Deliveries: config.Deliveries, Partitions: config.Partitions, Exact: config.Exact, ConsumerID: config.ConsumerID, Generation: config.Generation, ProjectionVersion: config.ProjectionVersion, Lease: lease, Authorize: authorize, AuthorizePublication: authorizePublication, SeriesCheckpoint: checkpoint, StreamWriter: config.StreamWriter, SourceStream: config.SourceStream, DurableAck: true, AfterCommit: config.AfterCommit})
 	if err != nil {
 		return nil, err
 	}
