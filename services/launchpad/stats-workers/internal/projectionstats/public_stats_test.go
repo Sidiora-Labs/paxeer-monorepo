@@ -784,24 +784,63 @@ func TestPublicStatsWaitsForPendingTransferWithoutDelayingPrice(t *testing.T) {
 	prior := f.frame(f.real.Pool).frame.Payload
 	f.exec("UPDATE "+publicTestHolders+".tokens SET last_event=first_event WHERE token=$1", f.real.Token)
 	result, err := p.RefreshOnce(f.ctx, now.Add(time.Minute))
-	if err != nil || result.Appended != 1 || result.Prices != 0 {
+	if err != nil || result.Appended != 0 || result.Prices != 0 {
 		t.Fatalf("pending transfer: %+v %v", result, err)
 	}
-	carried := f.frame(f.real.Pool).frame.Payload
-	if carried.Volume24hRaw != prior.Volume24hRaw || carried.TxCount24h != prior.TxCount24h || carried.TxCount24h != "2" {
-		t.Fatalf("trade aggregates were not published with carried holders: prior volume/count=%s/%s carried=%s/%s", prior.Volume24hRaw, prior.TxCount24h, carried.Volume24hRaw, carried.TxCount24h)
+	unchanged := f.frame(f.real.Pool)
+	if unchanged.sequence != 1 {
+		t.Fatalf("pending transfer published a duplicate frame: sequence=%d", unchanged.sequence)
 	}
-	if carried.HolderCount == nil || prior.HolderCount == nil || *carried.HolderCount != *prior.HolderCount || *carried.TotalSupplyRaw != *prior.TotalSupplyRaw || *carried.CirculatingSupplyRaw != *prior.CirculatingSupplyRaw || *carried.CirculationModel != *prior.CirculationModel || *carried.Top10HolderShareBps != *prior.Top10HolderShareBps || *carried.CreatorHoldingShareBps != *prior.CreatorHoldingShareBps {
-		t.Fatalf("holder fields were not carried together: prior=%+v carried=%+v", prior, carried)
+	carried := unchanged.frame.Payload
+	assertPriceAndValuationFields(t, carried, "pending frame")
+	if carried.SpotPriceWad == nil || prior.SpotPriceWad == nil || *carried.SpotPriceWad != *prior.SpotPriceWad || *carried.SpotPriceUsdlRaw != *prior.SpotPriceUsdlRaw || *carried.TotalSupplyValuationUsdlRaw != *prior.TotalSupplyValuationUsdlRaw || *carried.CirculatingMarketCapUsdlRaw != *prior.CirculatingMarketCapUsdlRaw || valueOrNil(carried.HolderCount) != valueOrNil(prior.HolderCount) {
+		t.Fatalf("pending frame changed published values: prior=%+v carried=%+v", prior, carried)
 	}
+
+	priceTimestamp := now.Add(90 * time.Second).Unix()
+	f.appendPendingBuy(priceTimestamp, 33963800)
+	result, err = p.RefreshOnce(f.ctx, now.Add(2*time.Minute))
+	if err != nil || result.Appended != 1 || result.Prices != 1 {
+		t.Fatalf("pending price change: %+v %v", result, err)
+	}
+	priced := f.frame(f.real.Pool)
+	if priced.sequence != unchanged.sequence+1 {
+		t.Fatalf("price change sequence=%d, want %d", priced.sequence, unchanged.sequence+1)
+	}
+	pricedDoc := priced.frame.Payload
+	assertPriceAndValuationFields(t, pricedDoc, "pending price-change frame")
+	if pricedDoc.SpotPriceWad == nil || *pricedDoc.SpotPriceWad == *prior.SpotPriceWad || valueOrNil(pricedDoc.HolderCount) != valueOrNil(prior.HolderCount) {
+		t.Fatalf("price-change frame lost price or old holders: prior=%+v priced=%+v", prior, pricedDoc)
+	}
+	supply, ok := new(big.Int).SetString(valueOrNil(pricedDoc.TotalSupplyRaw), 10)
+	if !ok {
+		t.Fatal("invalid total supply in price-change frame")
+	}
+	circulating, ok := new(big.Int).SetString(valueOrNil(pricedDoc.CirculatingSupplyRaw), 10)
+	if !ok {
+		t.Fatal("invalid circulating supply in price-change frame")
+	}
+	mark, ok := new(big.Int).SetString(*pricedDoc.SpotPriceWad, 10)
+	if !ok || valueOrNil(pricedDoc.TotalSupplyValuationUsdlRaw) != valueOrNil(wadValue(supply, mark)) || valueOrNil(pricedDoc.CirculatingMarketCapUsdlRaw) != valueOrNil(wadValue(circulating, mark)) {
+		t.Fatalf("price-change valuations do not match price: %+v", pricedDoc)
+	}
+
 	f.exec("UPDATE "+publicTestHolders+".tokens SET last_event=$2 WHERE token=$1", f.real.Token, cursor)
-	result, err = p.RefreshOnce(f.ctx, now)
+	f.completeHolderFixture(33963801)
+	if _, err = f.holdings.CatchUpCanonicalAt(f.ctx, f.real.Token, publicTestStream, "", 50); err != nil {
+		t.Fatalf("holder catch-up: %v", err)
+	}
+	result, err = p.RefreshOnce(f.ctx, now.Add(3*time.Minute))
 	if err != nil || result.Appended != 1 || result.Prices != 0 {
 		t.Fatalf("caught up: %+v %v", result, err)
 	}
-	doc := f.frame(f.real.Pool).frame.Payload
-	if doc.HolderCount == nil || *doc.HolderCount != "2" || doc.TotalSupplyValuationUsdlRaw == nil {
-		t.Fatalf("missing verified holdings: %+v", doc)
+	final := f.frame(f.real.Pool)
+	if final.sequence != priced.sequence+1 {
+		t.Fatalf("caught-up sequence=%d, want %d", final.sequence, priced.sequence+1)
+	}
+	doc := final.frame.Payload
+	if doc.HolderCount == nil || valueOrNil(doc.HolderCount) == valueOrNil(prior.HolderCount) || doc.SpotPriceWad == nil || *doc.SpotPriceWad != *pricedDoc.SpotPriceWad || valueOrNil(doc.SpotPriceUsdlRaw) != valueOrNil(pricedDoc.SpotPriceUsdlRaw) {
+		t.Fatalf("missing verified holdings: holder=%s price=%s want price=%s doc=%+v", valueOrNil(doc.HolderCount), valueOrNil(doc.SpotPriceWad), valueOrNil(pricedDoc.SpotPriceWad), doc)
 	}
 }
 
