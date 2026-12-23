@@ -193,6 +193,10 @@ function v2ProjectionIdentity(topic: string, payload: V2StreamEvent['payload'], 
   return { key: topic, revision: BigInt(revision) };
 }
 
+function v2TopicProjectionIdentity(topic: string, payload: V2StreamEvent['payload'], revision: string): { key: string; revision: bigint } {
+  return topic.startsWith('market.candles.') ? v2ProjectionIdentity(topic, payload, revision) : { key: topic, revision: BigInt(revision) };
+}
+
 export class SnapshotStreamV2 {
   state: StreamStateV2 = 'idle';
   get waitingTopics(): readonly string[] { return this.topics.filter(topic => !this.positions.has(topic)); }
@@ -271,7 +275,8 @@ export class SnapshotStreamV2 {
         this.revisions.set(identity.key, identity.revision);
         const content = canonicalV2Payload(entry.payload);
         this.revisionContents.set(identity.key, content);
-        this.topicRevisions.set(entry.topic, { revision: BigInt(entry.revision), content });
+        const topicIdentity = v2TopicProjectionIdentity(entry.topic, entry.payload, entry.revision);
+        this.topicRevisions.set(topicIdentity.key, { revision: topicIdentity.revision, content });
       }
       this.watermarks = new Map(snapshot.topics.filter(t=>t.watermark !== null).map(t=>[t.topic,t.watermark!]));
       this.cursor = snapshot.resumeCursor; this.resumeIssuedAt = Date.parse(snapshot.generatedAt);
@@ -339,8 +344,9 @@ export class SnapshotStreamV2 {
       if (!event.coalesced || first === null || last === null || BigInt(first) !== previous+1n || BigInt(last) !== next || event.topic.startsWith('market.trades.')) throw new Error('Sequence gap requires durable reconciliation');
     }
     if (event.watermark?.integrity === 'quarantined') throw new Error('Projection integrity quarantined');
-    const topicRevision = this.topicRevisions.get(event.topic);
-    const incomingTopicRevision = BigInt(event.revision);
+    const topicIdentity = v2TopicProjectionIdentity(event.topic, event.payload, event.revision);
+    const topicRevision = this.topicRevisions.get(topicIdentity.key);
+    const incomingTopicRevision = topicIdentity.revision;
     if (topicRevision && incomingTopicRevision < topicRevision.revision) throw new Error('Projection revision regression');
     if (topicRevision && incomingTopicRevision === topicRevision.revision && content !== topicRevision.content) throw new Error('Conflicting same-revision topic projection');
     const newer = revision === undefined || identity.revision > revision;
@@ -353,7 +359,7 @@ export class SnapshotStreamV2 {
     if (newer) { const applied: unknown = this.options.applyEvent(structuredClone(event)); if (applied && typeof applied === 'object' && 'then' in applied) throw new TypeError('Projection store effect must commit synchronously'); }
     if (this.operation !== operation) return;
     if (newer) { this.revisions.set(identity.key, identity.revision); this.revisionContents.set(identity.key, content); }
-    this.topicRevisions.set(event.topic, { revision: incomingTopicRevision, content });
+    this.topicRevisions.set(topicIdentity.key, { revision: incomingTopicRevision, content });
     if (nextV2Watermark) this.watermarks.set(event.topic,nextV2Watermark);
     this.positions.set(event.topic,next);
     try { if (newer) this.options.onEvent?.(structuredClone(event)); } catch(error) { this.consumerError(error); }

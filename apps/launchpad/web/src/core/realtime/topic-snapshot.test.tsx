@@ -36,6 +36,7 @@ const chartsWire = JSON.parse(readFileSync(new NodeURL('../test-fixtures/market-
 const notFound = decodeV2Contract('Error', JSON.parse(chartsWire.unknownSymbol.bodyBytes));
 const candle = candleResponse.data.items[0];
 const pool = candle.poolAddress;
+const candleTopic = `market.candles.${pool}.5m`;
 const topics = snapshotResponse.data.snapshot.topics.map(entry => entry.topic);
 const clients = ['market', 'canonical', 'chart'] as const;
 type ClientKind = typeof clients[number];
@@ -94,7 +95,9 @@ async function snapshotOrigin() {
     json(response, 404, notFound);
   });
   const sockets = new WebSocketServer({ noServer: true });
+  const connections = new Set<ServerSocket>();
   server.on('upgrade', (request, socket, head) => sockets.handleUpgrade(request, socket, head, connection => {
+    connections.add(connection);
     connection.on('message', raw => {
       const subscribe = decodeV2Contract('Subscribe', JSON.parse(String(raw)));
       subscriptions.push(subscribe.topics);
@@ -113,6 +116,11 @@ async function snapshotOrigin() {
   const client = new SdkClient({ apiOrigin: origin, identityOrigin: origin, mediaOrigin: origin, streamOrigin, approvedStreamOrigins: [streamOrigin], production: false });
   return {
     origin, client, requests, subscriptions,
+    emitCandle: (payload: typeof candle, sequence = 2) => {
+      const event = { topic: candleTopic, eventId: `candle-${sequence}`, payload, sequence: String(sequence), revision: payload.revision,
+        occurredAt: new Date().toISOString(), coalesced: false, sourceSequenceFirst: null, sourceSequenceLast: null, watermark: null };
+      for (const connection of connections) connection.send(JSON.stringify(event));
+    },
     advance: () => {
       latest = { ...candle, revision: '3', close: { ...candle.close, numerator: String(BigInt(candle.close.numerator) + 1n) } };
     },
@@ -328,6 +336,28 @@ async function topicNotStartedShowsEmptyTradesAndWaitingUpdates() {
   } finally { await act(async () => root.unmount()); session.close(); await fixture.close(); }
 }
 test(topicNotStartedShowsEmptyTradesAndWaitingUpdates, topicNotStartedShowsEmptyTradesAndWaitingUpdates);
+
+test('canonical stream stays live when a trade opens a new candle', async () => {
+  const fixture = await snapshotOrigin();
+  fixture.publish();
+  const stream = new CanonicalDataStream(fixture.client, { applicationOrigin: window.location.origin, snapshotPath: '/v2/snapshots' }, false, '');
+  const events: string[] = [];
+  const statuses: ReconnectStatus[] = [];
+  const release = stream.subscribe({ topics: [candleTopic], installSnapshot: () => {}, onEvent: event => events.push(decodeV2Contract('Candle', event.payload).start), onStatus: status => statuses.push(status) });
+  try {
+    await eventually(() => stream.status.state === 'live');
+    const next = { ...candle, start: new Date(Date.parse(candle.start) + 5 * 60_000).toISOString(), revision: '1' };
+    fixture.emitCandle(next);
+    await eventually(() => events.length === 1);
+    expect(events).toEqual([next.start]);
+    expect(stream.status.state).toBe('live');
+    expect(statuses.some(status => status.state === 'stale' || status.state === 'resync-required')).toBe(false);
+  } finally {
+    release();
+    stream.dispose();
+    await fixture.close();
+  }
+});
 
 test.each(['resume accepted', 'resume refused', 'socket reopened', 'hidden for one minute', 'interval changed offline'])(
   'mounted chart keeps its candle on %s', async scenario => {
