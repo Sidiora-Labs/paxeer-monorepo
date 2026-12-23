@@ -180,7 +180,7 @@ func (p *PublicStatsProjector) RefreshPool(ctx context.Context, pool string) err
 	if !address.MatchString(pool) {
 		return ErrInvalid
 	}
-	page, err := p.refreshPageWithPoolRetries(ctx, "", time.Now(), pool, publicStatsPoolRetries)
+	page, err := p.refreshPageWithPoolRetries(ctx, "", time.Now(), pool, publicStatsPoolRetries, true)
 	if err == nil && page.failure == nil && !page.pending && page.pools == 0 {
 		return ErrSourceNotCurrent
 	}
@@ -207,7 +207,7 @@ func (p *PublicStatsProjector) RefreshPoolOnceNotify(ctx context.Context, pool s
 	if !address.MatchString(pool) {
 		return out, ErrInvalid
 	}
-	page, err := p.refreshPageWithPoolRetries(ctx, "", time.Now(), pool, 1, onCommit)
+	page, err := p.refreshPageWithPoolRetries(ctx, "", time.Now(), pool, 1, true, onCommit)
 	if err != nil {
 		return out, err
 	}
@@ -232,10 +232,10 @@ func waitPublicStatsRetry(ctx context.Context, attempt int) error {
 }
 
 func (p *PublicStatsProjector) refreshPage(ctx context.Context, after string, now time.Time, target string) (publicStatsPage, error) {
-	return p.refreshPageWithPoolRetries(ctx, after, now, target, publicStatsPoolRetries)
+	return p.refreshPageWithPoolRetries(ctx, after, now, target, publicStatsPoolRetries, false)
 }
 
-func (p *PublicStatsProjector) refreshPageWithPoolRetries(ctx context.Context, after string, now time.Time, target string, poolRetries int, onCommit ...func(PoolRefreshResult)) (publicStatsPage, error) {
+func (p *PublicStatsProjector) refreshPageWithPoolRetries(ctx context.Context, after string, now time.Time, target string, poolRetries int, asyncCommit bool, onCommit ...func(PoolRefreshResult)) (publicStatsPage, error) {
 	var page publicStatsPage
 	tx, err := p.reads.repository.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
@@ -296,7 +296,7 @@ func (p *PublicStatsProjector) refreshPageWithPoolRetries(ctx context.Context, a
 		page.more = true
 	}
 	for _, c := range pools {
-		appended, priced, pending, poolErr := p.refreshPoolWithRetry(ctx, anchor, emitters, c.pool, c.token, c.creator, c.created, now, observedAt, poolRetries, func(result PoolRefreshResult) {
+		appended, priced, pending, poolErr := p.refreshPoolWithRetry(ctx, anchor, emitters, c.pool, c.token, c.creator, c.created, now, observedAt, poolRetries, asyncCommit, func(result PoolRefreshResult) {
 			if len(onCommit) > 0 && onCommit[0] != nil {
 				onCommit[0](result)
 			}
@@ -327,7 +327,7 @@ func (p *PublicStatsProjector) refreshPageWithPoolRetries(ctx context.Context, a
 	return page, nil
 }
 
-func (p *PublicStatsProjector) refreshPoolWithRetry(ctx context.Context, anchor publicAnchor, emitters []string, pool, token, creator string, created int64, now, observedAt time.Time, maxAttempts int, onCommit func(PoolRefreshResult)) (bool, bool, bool, error) {
+func (p *PublicStatsProjector) refreshPoolWithRetry(ctx context.Context, anchor publicAnchor, emitters []string, pool, token, creator string, created int64, now, observedAt time.Time, maxAttempts int, asyncCommit bool, onCommit func(PoolRefreshResult)) (bool, bool, bool, error) {
 	var last error
 	var appendedAny, pricedAny bool
 	if maxAttempts < 1 {
@@ -337,6 +337,12 @@ func (p *PublicStatsProjector) refreshPoolWithRetry(ctx context.Context, anchor 
 		poolTx, err := p.reads.repository.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 		if err != nil {
 			return false, false, false, err
+		}
+		if asyncCommit {
+			if _, err = poolTx.Exec(ctx, "SET LOCAL synchronous_commit = off"); err != nil {
+				_ = poolTx.Rollback(ctx)
+				return false, false, false, err
+			}
 		}
 		appended, priced, pending, poolErr := p.refreshPoolTx(ctx, poolTx, anchor, emitters, pool, token, creator, created, now, observedAt)
 		if poolErr != nil {

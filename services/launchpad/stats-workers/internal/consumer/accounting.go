@@ -136,11 +136,11 @@ func (c *AccountingConsumer) hooks(wire []byte, lease delivery.PartitionLease) d
 		},
 	}
 }
-func (c *AccountingConsumer) Consume(ctx context.Context, subject string, wire []byte, message delivery.Delivery, lease delivery.PartitionLease) error {
+func (c *AccountingConsumer) Consume(ctx context.Context, subject string, wire []byte, message delivery.BrokerDelivery, lease delivery.PartitionLease) error {
 	if c == nil {
 		return projectionstats.ErrInvalid
 	}
-	return c.store.ConsumeOrdered(ctx, c.consumerID, c.generation, subject, wire, message, c.hooks(wire, lease))
+	return c.store.ConsumeOrderedWithDurableAck(ctx, c.consumerID, c.generation, subject, wire, message, c.hooks(wire, lease))
 }
 
 var ErrAccountingSourceUnavailable = errors.New("stats: canonical source unavailable")
@@ -500,5 +500,5 @@ func (c *SourceVerifiedAccountingConsumer) ConsumeBatch(ctx context.Context, mes
 			}
 		}
 	}
-	return c.consumer.store.ConsumeOrderedBatch(ctx, c.consumer.consumerID, c.consumer.generation, inputs, hooks)
+	return c.consumer.store.ConsumeOrderedBatchWithDurableAck(ctx, c.consumer.consumerID, c.consumer.generation, inputs, hooks)
 }
