@@ -15,7 +15,6 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/ethclient"
-	"github.com/ethereum/go-ethereum/rpc"
 )
 
 type pilotHead struct {
@@ -69,7 +68,6 @@ func batchCall(ctx context.Context, client *ethclient.Client, n *big.Int, reads 
 	if len(reads) == 0 {
 		return nil, nil
 	}
-	pending := append([]batchRead(nil), reads...)
 	until, _ := ctx.Value(retryUntil{}).(time.Time)
 	if end, ok := ctx.Deadline(); ok && (until.IsZero() || end.Before(until)) {
 		until = end
@@ -100,61 +98,48 @@ func batchCall(ctx context.Context, client *ethclient.Client, n *big.Int, reads 
 		pause = min(2*pause, 160*time.Millisecond)
 		return nil
 	}
-	for len(pending) > 0 {
-		calls := make([]rpc.BatchElem, len(pending))
-		for i, r := range pending {
-			data, err := r.codec.EncodeCall(r.arg)
-			if err != nil {
+	data, err := encodeCombinedCall(reads)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		var raw hexutil.Bytes
+		err = client.Client().CallContext(ctx, &raw, "eth_call", map[string]any{"data": hexutil.Encode(data)}, hexutil.EncodeBig(n))
+		if err != nil {
+			if !refusedRead(err) {
 				return nil, err
 			}
-			calls[i] = rpc.BatchElem{Method: "eth_call", Args: []any{map[string]any{"to": r.to.Hex(), "data": hexutil.Encode(data)}, hexutil.EncodeBig(n)}, Result: new(hexutil.Bytes)}
-		}
-		batchErr := client.Client().BatchCallContext(ctx, calls)
-		if batchErr != nil && !refusedRead(batchErr) {
-			return nil, batchErr
-		}
-		if batchErr != nil {
 			if err := waitBusy(); err != nil {
 				return nil, err
 			}
 			continue
 		}
-		next := make([]batchRead, 0)
-		for i, call := range calls {
-			if call.Error != nil {
-				if refusedRead(call.Error) {
-					next = append(next, pending[i])
-					continue
-				}
-				errsAll[pending[i].idx] = call.Error
+		results, decodeErr := decodeCombinedResults(raw)
+		if decodeErr != nil {
+			return nil, decodeErr
+		}
+		if len(results) != len(reads) {
+			return nil, fmt.Errorf("combined result count %d, want %d", len(results), len(reads))
+		}
+		for i, result := range results {
+			if !result.Success {
+				errsAll[reads[i].idx] = combinedResultError(result.ReturnData)
 				continue
 			}
-			raw, ok := call.Result.(*hexutil.Bytes)
-			if !ok || raw == nil || len(*raw) == 0 {
-				errsAll[pending[i].idx] = errors.New("missing batch result")
+			decoded, decodeErr := reads[i].codec.DecodeResult(reads[i].arg, result.ReturnData)
+			if decodeErr != nil {
+				errsAll[reads[i].idx] = decodeErr
 				continue
 			}
-			decoded, err := pending[i].codec.DecodeResult(pending[i].arg, *raw)
-			if err != nil {
-				errsAll[pending[i].idx] = err
-				continue
-			}
-			src, dst := reflect.ValueOf(decoded), reflect.ValueOf(pending[i].out)
+			src, dst := reflect.ValueOf(decoded), reflect.ValueOf(reads[i].out)
 			if dst.Kind() != reflect.Pointer || !src.Type().AssignableTo(dst.Elem().Type()) {
-				errsAll[pending[i].idx] = errors.New("invalid batch result")
+				errsAll[reads[i].idx] = errors.New("invalid combined result")
 				continue
 			}
 			dst.Elem().Set(src)
 		}
-		pending = next
-		if len(next) == 0 {
-			return errsAll, nil
-		}
-		if err := waitBusy(); err != nil {
-			return nil, err
-		}
+		return errsAll, nil
 	}
-	return errsAll, nil
 }
 
 type bookState struct {

@@ -258,7 +258,7 @@ func (n *fakeNode) handle(w http.ResponseWriter, r *http.Request) {
 		if n.readDraw != nil {
 			latency = n.readDraw()
 		}
-		time.Sleep(latency + time.Duration(max(0, len(batch)-1))*17*time.Millisecond)
+		time.Sleep(latency * time.Duration(len(batch)))
 		responses := make([]json.RawMessage, 0, len(batch))
 		for _, item := range batch {
 			rec := httptest.NewRecorder()
@@ -415,6 +415,39 @@ func (n *fakeNode) call(params []json.RawMessage) (any, string) {
 	data, err := hexutil.Decode(call.Data)
 	if err != nil {
 		return nil, err.Error()
+	}
+	if call.To == "" && strings.HasPrefix(call.Data, deploylessBytecode) {
+		inner, err := decodeCombinedCall(data)
+		if err != nil {
+			return nil, err.Error()
+		}
+		results := make([]combinedResult, len(inner))
+		for i, c := range inner {
+			innerParams := []json.RawMessage{
+				json.RawMessage(fmt.Sprintf(`{"to":%q,"data":%q}`, c.Target.Hex(), hexutil.Encode(c.CallData))),
+			}
+			if len(params) > 1 {
+				innerParams = append(innerParams, params[1])
+			}
+			result, innerErr := n.call(innerParams)
+			if innerErr != "" {
+				results[i] = combinedResult{}
+				if strings.HasPrefix(innerErr, "0x") {
+					results[i].ReturnData, _ = hexutil.Decode(innerErr)
+				}
+				continue
+			}
+			resultHex, ok := result.(string)
+			if !ok {
+				return nil, "combined inner result is not bytes"
+			}
+			results[i] = combinedResult{Success: true, ReturnData: common.FromHex(resultHex)}
+		}
+		encoded, err := encodeCombinedResults(results)
+		if err != nil {
+			return nil, err.Error()
+		}
+		return hexutil.Encode(encoded), ""
 	}
 	pinnedHeight := n.height()
 	if len(params) > 1 {

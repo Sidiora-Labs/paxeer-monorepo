@@ -2,10 +2,12 @@ package sender
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
 	"math/rand"
+	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -14,6 +16,7 @@ import (
 
 	c "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/quote"
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"golang.org/x/sync/errgroup"
@@ -84,11 +87,11 @@ func TestPilotFrameBatchThreeRequests(t *testing.T) {
 			requests, elements, waits := n.batchRequests, n.batchElements, n.requestCount
 			n.mu.Unlock()
 			t.Logf("waits=%d", waits)
-			if requests != 1 || waits != 3 {
-				t.Fatalf("batch requests=%d waits=%d, want 1 batch and 3 waits", requests, waits)
+			if requests != 0 || waits != 3 || n.requestCount != 3 {
+				t.Fatalf("batch requests=%d waits=%d total=%d, want combined call and three requests", requests, waits, n.requestCount)
 			}
-			if elements < 11 {
-				t.Fatalf("batch elements=%d, want account, ids, config, prices and six details", elements)
+			if elements != 0 {
+				t.Fatalf("unexpected JSON-RPC batch elements=%d", elements)
 			}
 		})
 	}
@@ -98,8 +101,64 @@ func TestPilotFrameFirstSnapshotFourWaits(t *testing.T) {
 	_, n := runFrameSnapshot(t, 20*time.Millisecond, false)
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.batchRequests != 2 || n.requestCount != 4 {
-		t.Fatalf("first snapshot batches=%d waits=%d, want 2 and 4", n.batchRequests, n.requestCount)
+	if n.batchRequests != 0 || n.requestCount != 4 {
+		t.Fatalf("first snapshot batches=%d waits=%d, want combined calls and 4 requests", n.batchRequests, n.requestCount)
+	}
+}
+
+func TestPilotFrameVector(t *testing.T) {
+	var v struct {
+		EthCallData string `json:"eth_call_data"`
+		Result      string `json:"result"`
+		Calls       []struct {
+			Name     string `json:"name"`
+			Target   string `json:"target"`
+			CallData string `json:"callData"`
+		} `json:"calls"`
+	}
+	b, err := os.ReadFile("testdata/frame_vector.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	reads := make([]batchRead, len(v.Calls))
+	for i, call := range v.Calls {
+		codec := c.Venue
+		if call.Name == "getPrice" {
+			codec = c.PriceFeed
+		}
+		data, err := hexutil.Decode(call.CallData)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, arg, err := codec.DecodeCall(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reads[i] = batchRead{codec: codec, to: common.HexToAddress(call.Target), arg: arg, out: new(any), idx: i}
+	}
+	encoded, err := encodeCombinedCall(reads)
+	if err != nil || hexutil.Encode(encoded) != v.EthCallData {
+		t.Fatalf("encoded vector mismatch: %v", err)
+	}
+	decodedCalls, err := decodeCombinedCall(encoded)
+	if err != nil || len(decodedCalls) != len(reads) {
+		t.Fatalf("decoded calls: %v", err)
+	}
+	for i := range decodedCalls {
+		if decodedCalls[i].Target != reads[i].to || hexutil.Encode(decodedCalls[i].CallData) != v.Calls[i].CallData {
+			t.Fatalf("call %d mismatch", i)
+		}
+	}
+	result, err := hexutil.Decode(v.Result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decodedResults, err := decodeCombinedResults(result)
+	if err != nil || len(decodedResults) != 4 || !decodedResults[0].Success || !decodedResults[1].Success || !decodedResults[2].Success || decodedResults[3].Success || hexutil.Encode(decodedResults[3].ReturnData) != "0x1930eff6" {
+		t.Fatalf("decoded results: %v", err)
 	}
 }
 
