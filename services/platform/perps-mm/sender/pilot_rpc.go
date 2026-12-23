@@ -70,11 +70,24 @@ type pilot struct {
 	saveHook   func()
 	broadcasts int
 
-	repins         int
-	stepWrites     int
-	stepWriteTotal time.Duration
-	stepWriteMax   time.Duration
-	stepPinAgeMS   int64
+	repins          int
+	stepWrites      int
+	stepWriteTotal  time.Duration
+	stepWriteMax    time.Duration
+	stepPinAgeMS    int64
+	stepFrame       time.Duration
+	stepChecks      time.Duration
+	stepProbe       time.Duration
+	stepSign        time.Duration
+	stepSend        time.Duration
+	stepSettle      time.Duration
+	stepLastSend    time.Time
+	stepWriteAtSend time.Duration
+	stepSends       int
+}
+
+func (p *pilot) addPhase(which *time.Duration, started time.Time) {
+	*which += time.Since(started)
 }
 
 func privateFile(path string) (*os.File, error) {
@@ -162,6 +175,8 @@ func (p *pilot) nonce(ctx context.Context) error {
 }
 
 func (p *pilot) signAt(e Envelope, nonce uint64) (*types.Transaction, error) {
+	started := time.Now()
+	defer func() { p.addPhase(&p.stepSign, started) }()
 	data, err := e.wire()
 	price, ok := amount(e.Request.PriceWei)
 	if err != nil || !ok || e.Digest != hash(data) || e.Account != p.owner.Hex() || e.Nonce != nonce || e.Request.Market != 0 || (e.Request.Method != Place && e.Request.Method != CancelClient) || e.Request.Gas > p.cfg.MaxGas || price.Cmp(new(big.Int).SetUint64(p.cfg.MaxWei)) > 0 {
@@ -176,10 +191,13 @@ func (p *pilot) send(ctx context.Context, s bookState, e Envelope) error {
 	e.Chain = 125
 	e.To = c.Perps
 	e.Nonce = p.state.Next
+	checksStarted := time.Now()
 	price, err := retryRead(ctx, func() (*big.Int, error) { return p.rpc.SuggestGasPrice(ctx) })
 	if err != nil {
+		p.addPhase(&p.stepChecks, checksStarted)
 		return err
 	}
+	p.addPhase(&p.stepChecks, checksStarted)
 	if price.Sign() <= 0 || !price.IsUint64() || price.Uint64() > p.cfg.MaxWei {
 		return errors.New("fee cap")
 	}
@@ -191,21 +209,26 @@ func (p *pilot) send(ctx context.Context, s bookState, e Envelope) error {
 	}
 	e.Digest = hash(data)
 	dst := common.HexToAddress(c.Perps)
+	probeStarted := time.Now()
 	estimate, err := retryRead(ctx, func() (uint64, error) {
 		return p.rpc.EstimateGasAtBlock(ctx, ethereum.CallMsg{From: p.owner, To: &dst, GasPrice: price, Data: data}, new(big.Int).SetUint64(uint64(s.Head.Number)))
 	})
 	if err != nil {
+		p.addPhase(&p.stepProbe, probeStarted)
 		if e.Request.Method == Place && postOnlyCross(err) {
 			return errCross
 		}
 		return fmt.Errorf("estimate %s: %w", e.Request.Method, err)
 	}
+	p.addPhase(&p.stepProbe, probeStarted)
 	if estimate < 21000 || estimate > p.cfg.MaxGas || estimate+estimate/5 > p.cfg.MaxGas {
 		return errors.New("gas cap")
 	}
 	e.Request.Gas = estimate + estimate/5
 	if e.Request.Method == Place {
+		checksStarted = time.Now()
 		balance, err := retryRead(ctx, func() (*big.Int, error) { return p.rpc.BalanceAt(ctx, p.owner, nil) })
+		p.addPhase(&p.stepChecks, checksStarted)
 		if err != nil {
 			return err
 		}
@@ -250,7 +273,12 @@ func (p *pilot) broadcast(ctx context.Context) error {
 		return ErrBudget
 	}
 	p.broadcasts++
+	sendStarted := time.Now()
 	err = p.rpc.SendTransaction(ctx, tx)
+	p.addPhase(&p.stepSend, sendStarted)
+	p.stepLastSend = time.Now()
+	p.stepWriteAtSend = p.stepWriteTotal
+	p.stepSends++
 	if err == nil && p.afterSend != nil {
 		p.afterSend()
 	}

@@ -68,6 +68,10 @@ func (p *pilot) budget(read time.Duration) time.Duration {
 
 func (p *pilot) measuredTick(ctx context.Context, last *pilotHead) error {
 	p.stepWrites, p.stepWriteTotal, p.stepWriteMax, p.stepPinAgeMS = 0, 0, 0, 0
+	p.stepFrame, p.stepChecks, p.stepProbe, p.stepSign, p.stepSend, p.stepSettle = 0, 0, 0, 0, 0, 0
+	p.stepLastSend = time.Time{}
+	p.stepWriteAtSend = 0
+	p.stepSends = 0
 	count, read, _ := p.timing.stats()
 	readStart := p.timing.totalDuration()
 	budget := p.budget(read)
@@ -89,7 +93,22 @@ func (p *pilot) measuredTick(ctx context.Context, last *pilotHead) error {
 	}
 	end, _, _ := p.timing.stats()
 	readMS := p.timing.totalDuration() - readStart
-	fmt.Printf("step_ms=%d budget_ms=%d p95_ms=%d reads=%d read_ms=%d write_ms=%d write_max_ms=%d writes=%d pin_age_ms=%d\n", time.Since(start).Milliseconds(), budget.Milliseconds(), read.Milliseconds(), end-count, readMS.Milliseconds(), p.stepWriteTotal.Milliseconds(), p.stepWriteMax.Milliseconds(), p.stepWrites, p.stepPinAgeMS)
+	stepMS := time.Since(start)
+	settle := p.stepSettle
+	if !p.stepLastSend.IsZero() {
+		settle = time.Since(p.stepLastSend) - (p.stepWriteTotal - p.stepWriteAtSend)
+		if settle < 0 {
+			settle = 0
+		}
+	}
+	p.stepSettle = settle
+	used := p.stepFrame + p.stepChecks + p.stepProbe + p.stepSign + p.stepWriteTotal + p.stepSend + p.stepSettle
+	other := stepMS - used
+	if other < 0 {
+		other = 0
+	}
+	fmt.Printf("step_ms=%d budget_ms=%d p95_ms=%d reads=%d read_ms=%d write_ms=%d write_max_ms=%d writes=%d pin_age_ms=%d\n", stepMS.Milliseconds(), budget.Milliseconds(), read.Milliseconds(), end-count, readMS.Milliseconds(), p.stepWriteTotal.Milliseconds(), p.stepWriteMax.Milliseconds(), p.stepWrites, p.stepPinAgeMS)
+	fmt.Printf("phases frame_ms=%d checks_ms=%d probe_ms=%d sign_ms=%d save_ms=%d send_ms=%d settle_ms=%d other_ms=%d sent=%d\n", p.stepFrame.Milliseconds(), p.stepChecks.Milliseconds(), p.stepProbe.Milliseconds(), p.stepSign.Milliseconds(), p.stepWriteTotal.Milliseconds(), p.stepSend.Milliseconds(), p.stepSettle.Milliseconds(), other.Milliseconds(), p.stepSends)
 	return err
 }
 

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/quote"
-	"golang.org/x/sync/errgroup"
 	"math/big"
+	"reflect"
 	"time"
 
 	c "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
@@ -15,6 +15,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/ethclient"
+	"github.com/ethereum/go-ethereum/rpc"
 )
 
 type pilotHead struct {
@@ -54,6 +55,106 @@ func readAt[T any](ctx context.Context, rpc *ethclient.Client, n *big.Int, arg a
 		return zero, fmt.Errorf("%T: %w", arg, err)
 	}
 	return result.(T), nil
+}
+
+type batchRead struct {
+	codec *c.Codec
+	to    common.Address
+	arg   any
+	out   any
+	idx   int
+}
+
+func batchCall(ctx context.Context, client *ethclient.Client, n *big.Int, reads []batchRead) ([]error, error) {
+	if len(reads) == 0 {
+		return nil, nil
+	}
+	pending := append([]batchRead(nil), reads...)
+	until, _ := ctx.Value(retryUntil{}).(time.Time)
+	if end, ok := ctx.Deadline(); ok && (until.IsZero() || end.Before(until)) {
+		until = end
+	}
+	if !until.IsZero() {
+		until = until.Add(-100 * time.Millisecond)
+	}
+	pause := 20 * time.Millisecond
+	errsAll := make([]error, len(reads))
+	waitBusy := func() error {
+		if !until.IsZero() && !time.Now().Add(pause).Before(until) {
+			fmt.Println("busy read skip")
+			return errReadBusy
+		}
+		select {
+		case <-ctx.Done():
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return errReadBusy
+			}
+			return ctx.Err()
+		case <-time.After(pause):
+		}
+		if !until.IsZero() && !time.Now().Before(until) {
+			fmt.Println("busy read skip")
+			return errReadBusy
+		}
+		fmt.Printf("busy read retry_ms=%d\n", pause.Milliseconds())
+		pause = min(2*pause, 160*time.Millisecond)
+		return nil
+	}
+	for len(pending) > 0 {
+		calls := make([]rpc.BatchElem, len(pending))
+		for i, r := range pending {
+			data, err := r.codec.EncodeCall(r.arg)
+			if err != nil {
+				return nil, err
+			}
+			calls[i] = rpc.BatchElem{Method: "eth_call", Args: []any{map[string]any{"to": r.to.Hex(), "data": hexutil.Encode(data)}, hexutil.EncodeBig(n)}, Result: new(hexutil.Bytes)}
+		}
+		batchErr := client.Client().BatchCallContext(ctx, calls)
+		if batchErr != nil && !refusedRead(batchErr) {
+			return nil, batchErr
+		}
+		if batchErr != nil {
+			if err := waitBusy(); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		next := make([]batchRead, 0)
+		for i, call := range calls {
+			if call.Error != nil {
+				if refusedRead(call.Error) {
+					next = append(next, pending[i])
+					continue
+				}
+				errsAll[pending[i].idx] = call.Error
+				continue
+			}
+			raw, ok := call.Result.(*hexutil.Bytes)
+			if !ok || raw == nil || len(*raw) == 0 {
+				errsAll[pending[i].idx] = errors.New("missing batch result")
+				continue
+			}
+			decoded, err := pending[i].codec.DecodeResult(pending[i].arg, *raw)
+			if err != nil {
+				errsAll[pending[i].idx] = err
+				continue
+			}
+			src, dst := reflect.ValueOf(decoded), reflect.ValueOf(pending[i].out)
+			if dst.Kind() != reflect.Pointer || !src.Type().AssignableTo(dst.Elem().Type()) {
+				errsAll[pending[i].idx] = errors.New("invalid batch result")
+				continue
+			}
+			dst.Elem().Set(src)
+		}
+		pending = next
+		if len(next) == 0 {
+			return errsAll, nil
+		}
+		if err := waitBusy(); err != nil {
+			return nil, err
+		}
+	}
+	return errsAll, nil
 }
 
 type bookState struct {
@@ -98,6 +199,8 @@ func (s bookState) lookup(id Client) *c.GetOrderDetailsResultDetails {
 }
 
 func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
+	frameStarted := time.Now()
+	defer func() { p.addPhase(&p.stepFrame, frameStarted) }()
 	var s bookState
 	started := time.Now().UnixMilli()
 	h, err := headAt(ctx, p.rpc, "latest")
@@ -111,17 +214,35 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 	btc := new(big.Int)
 	var a c.GetAccountResult
 	var ids c.GetUserOrderIdsResult
-	var position c.GetPositionDetailsResult
 	var cfg c.GetMarketConfigResult
 	var mark c.GetMarkPriceDetailsResult
 	var feed c.FeedGetPriceResult
-	var group errgroup.Group
-	group.SetLimit(p.cfg.MaxOpen)
-	group.Go(query(ctx, p.rpc, n, c.GetAccountArgs{Account: p.owner}, &a))
-	group.Go(query(ctx, p.rpc, n, c.GetUserOrderIdsArgs{User: p.owner}, &ids))
-	group.Go(query(ctx, p.rpc, n, c.GetMarketConfigArgs{MarketId: btc}, &cfg))
-	if err := group.Wait(); err != nil {
+	reads := []batchRead{
+		{codec: c.Venue, to: common.HexToAddress(c.Perps), arg: c.GetAccountArgs{Account: p.owner}, out: &a, idx: 0},
+		{codec: c.Venue, to: common.HexToAddress(c.Perps), arg: c.GetUserOrderIdsArgs{User: p.owner}, out: &ids, idx: 1},
+		{codec: c.Venue, to: common.HexToAddress(c.Perps), arg: c.GetMarketConfigArgs{MarketId: btc}, out: &cfg, idx: 2},
+		{codec: c.Venue, to: common.HexToAddress(c.Perps), arg: c.GetMarkPriceDetailsArgs{MarketId: btc}, out: &mark, idx: 3},
+		{codec: c.PriceFeed, to: common.HexToAddress(c.Feed), arg: c.FeedGetPriceArgs{MarketId: btc}, out: &feed, idx: 4},
+	}
+	guessed := make(map[string]int)
+	var guessedRows []*c.GetOrderDetailsResult
+	if p.haveLast {
+		for _, old := range p.last.Orders {
+			v := new(c.GetOrderDetailsResult)
+			idx := len(reads)
+			reads = append(reads, batchRead{codec: c.Venue, to: common.HexToAddress(c.Perps), arg: c.GetOrderDetailsArgs{OrderId: old.OrderId}, out: v, idx: idx})
+			guessed[old.OrderId.String()] = len(guessedRows)
+			guessedRows = append(guessedRows, v)
+		}
+	}
+	batchErrs, err := batchCall(ctx, p.rpc, n, reads)
+	if err != nil {
 		return s, err
+	}
+	for i, e := range batchErrs[:5] {
+		if e != nil {
+			return s, fmt.Errorf("batch read %d: %w", i, e)
+		}
 	}
 	s.Account = a.State
 	if s.Account.OpenOrderCount.Int64() != int64(len(ids.OrderIds)) {
@@ -131,26 +252,54 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 	if !s.Account.PositionCount.IsUint64() || s.Account.PositionCount.Uint64() > 1 {
 		return s, errors.New("unexpected positions")
 	}
-	if s.Account.PositionCount.Sign() != 0 {
-		group.Go(func() error {
-			pos, err := readAt[c.GetUserPositionIdsResult](ctx, p.rpc, n, c.GetUserPositionIdsArgs{User: p.owner})
-			if err != nil {
-				return err
-			}
-			if len(pos.PositionIds) != 1 {
-				return errors.New("unexpected positions")
-			}
-			return query(ctx, p.rpc, n, c.GetPositionDetailsArgs{PositionId: pos.PositionIds[0]}, &position)()
-		})
-	}
-	group.Go(query(ctx, p.rpc, n, c.GetMarkPriceDetailsArgs{MarketId: btc}, &mark))
-	group.Go(query(ctx, p.rpc, n, c.FeedGetPriceArgs{MarketId: btc}, &feed))
 	rows := make([]c.GetOrderDetailsResult, len(ids.OrderIds))
+	var missing []int
 	for i, id := range ids.OrderIds {
-		group.Go(query(ctx, p.rpc, n, c.GetOrderDetailsArgs{OrderId: id}, &rows[i]))
+		if old, ok := guessed[id.String()]; ok {
+			idx := 5 + old
+			if batchErrs[idx] != nil {
+				return s, fmt.Errorf("order detail: %w", batchErrs[idx])
+			}
+			rows[i] = *guessedRows[old]
+			continue
+		}
+		missing = append(missing, i)
 	}
-	if err := group.Wait(); err != nil {
-		return s, err
+	var positionIDs c.GetUserPositionIdsResult
+	var position c.GetPositionDetailsResult
+	second := make([]batchRead, 0, len(missing)+1)
+	for _, i := range missing {
+		second = append(second, batchRead{codec: c.Venue, to: common.HexToAddress(c.Perps), arg: c.GetOrderDetailsArgs{OrderId: ids.OrderIds[i]}, out: &rows[i], idx: len(second)})
+	}
+	if s.Account.PositionCount.Sign() != 0 {
+		second = append(second, batchRead{codec: c.Venue, to: common.HexToAddress(c.Perps), arg: c.GetUserPositionIdsArgs{User: p.owner}, out: &positionIDs, idx: len(second)})
+	}
+	if len(second) > 0 {
+		secondErrs, err := batchCall(ctx, p.rpc, n, second)
+		if err != nil {
+			return s, err
+		}
+		for j, i := range missing {
+			if secondErrs[j] != nil {
+				return s, fmt.Errorf("order detail: %w", secondErrs[j])
+			}
+			_ = i
+		}
+		if s.Account.PositionCount.Sign() != 0 && secondErrs[len(second)-1] != nil {
+			return s, fmt.Errorf("position ids: %w", secondErrs[len(second)-1])
+		}
+	}
+	if s.Account.PositionCount.Sign() != 0 {
+		if len(positionIDs.PositionIds) != 1 {
+			return s, errors.New("unexpected positions")
+		}
+		positionErrs, err := batchCall(ctx, p.rpc, n, []batchRead{{codec: c.Venue, to: common.HexToAddress(c.Perps), arg: c.GetPositionDetailsArgs{PositionId: positionIDs.PositionIds[0]}, out: &position, idx: 0}})
+		if err != nil {
+			return s, err
+		}
+		if positionErrs[0] != nil {
+			return s, fmt.Errorf("position detail: %w", positionErrs[0])
+		}
 	}
 	for i, v := range rows {
 		id := ids.OrderIds[i]

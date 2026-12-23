@@ -22,6 +22,7 @@ func (p *pilot) cancelWindow(ctx context.Context, orders []c.GetOrderDetailsResu
 	var fee *big.Int
 	var preflight errgroup.Group
 	preflight.SetLimit(p.cfg.MaxOpen)
+	checksStarted := time.Now()
 	preflight.Go(func() error { return p.nonce(ctx) })
 	preflight.Go(func() error {
 		var e error
@@ -29,8 +30,10 @@ func (p *pilot) cancelWindow(ctx context.Context, orders []c.GetOrderDetailsResu
 		return e
 	})
 	if err := preflight.Wait(); err != nil {
+		p.addPhase(&p.stepChecks, checksStarted)
 		return err
 	}
+	p.addPhase(&p.stepChecks, checksStarted)
 	if fee.Sign() <= 0 || !fee.IsUint64() || fee.Uint64() > p.cfg.MaxWei {
 		return ErrBudget
 	}
@@ -118,7 +121,13 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 					return ctx.Err()
 				}
 				// Even a failed RPC can mean accepted. Reconcile the entire suffix.
-				if err := p.rpc.SendTransaction(context.WithValue(ctx, submission{}, true), tx); err == nil && p.afterSend != nil {
+				sendStarted := time.Now()
+				err := p.rpc.SendTransaction(context.WithValue(ctx, submission{}, true), tx)
+				p.addPhase(&p.stepSend, sendStarted)
+				p.stepLastSend = time.Now()
+				p.stepWriteAtSend = p.stepWriteTotal
+				p.stepSends++
+				if err == nil && p.afterSend != nil {
 					p.afterSend()
 				}
 			}

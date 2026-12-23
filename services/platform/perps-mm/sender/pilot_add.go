@@ -112,6 +112,7 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 	var fee *big.Int
 	var checks errgroup.Group
 	checks.SetLimit(p.cfg.MaxOpen)
+	checksStarted := time.Now()
 	checks.Go(func() error {
 		var err error
 		fee, err = retryRead(ctx, func() (*big.Int, error) { return p.rpc.SuggestGasPrice(ctx) })
@@ -130,8 +131,10 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		return nil
 	})
 	if err := checks.Wait(); err != nil {
+		p.addPhase(&p.stepChecks, checksStarted)
 		return err
 	}
+	p.addPhase(&p.stepChecks, checksStarted)
 	if fee.Sign() <= 0 || !fee.IsUint64() || fee.Uint64() > p.cfg.MaxWei {
 		return ErrBudget
 	}
@@ -143,6 +146,7 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		fmt.Println("skip placement budget")
 		return nil
 	}
+	probeStarted := time.Now()
 	for i := range candidates {
 		checks.Go(func() error {
 			a := &candidates[i]
@@ -169,8 +173,10 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		})
 	}
 	if err := checks.Wait(); err != nil {
+		p.addPhase(&p.stepProbe, probeStarted)
 		return err
 	}
+	p.addPhase(&p.stepProbe, probeStarted)
 	// Assign nonces only to successful probes. Journal the issued prefix so
 	// interruption never requires broadcasting an unsent addition to recover.
 	var signed []*types.Transaction
@@ -223,7 +229,12 @@ sendLoop:
 				break sendLoop
 			}
 			p.recordPinAge(s)
+			sendStarted := time.Now()
 			err = p.rpc.SendTransaction(context.WithValue(ctx, submission{}, true), tx)
+			p.addPhase(&p.stepSend, sendStarted)
+			p.stepLastSend = time.Now()
+			p.stepWriteAtSend = p.stepWriteTotal
+			p.stepSends++
 			if err == nil {
 				p.repins = 0
 			}
