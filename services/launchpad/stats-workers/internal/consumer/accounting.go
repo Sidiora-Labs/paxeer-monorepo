@@ -300,6 +300,15 @@ type SourceVerifiedAccountingConsumer struct {
 	lease     func(context.Context, accounting.FillV1) (delivery.PartitionLease, error)
 }
 
+// Warmup proves all pools with an existing market fill without taking a
+// delivery lease. It is intended to run as a startup background job.
+func (c *SourceVerifiedAccountingConsumer) Warmup(ctx context.Context) error {
+	if c == nil || c.bootstrap == nil {
+		return projectionstats.ErrInvalid
+	}
+	return c.bootstrap.Warmup(ctx)
+}
+
 func (c *SourceVerifiedAccountingConsumer) Consume(ctx context.Context, message *natsdriver.Message) error {
 	return c.ConsumeBatch(ctx, []*natsdriver.Message{message})
 }

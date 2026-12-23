@@ -39,6 +39,7 @@ type statsBootstrapProgress struct {
 	gate                                        chan struct{}
 	users                                       int
 	initialized                                 bool
+	proven                                      bool
 	bootstrap                                   statsSourceBootstrap
 	last, commits, swaps, raw, records, openRaw int64
 	rpcStep                                     int
@@ -171,11 +172,23 @@ func (s *statsBootstrapper) nodeRead(ctx context.Context, p *statsBootstrapProgr
 			}
 			p.chains[i] = true
 		}
+		started := time.Now()
 		err := read(bounded, node)
 		cancel()
+		elapsed := time.Since(started).Milliseconds()
 		if err == nil || errors.Is(err, projectionstats.ErrIntegrity) {
+			if err == nil {
+				s.config.Logger.InfoContext(ctx, "stats bootstrap node read", "node", i, "step", p.rpcStep, "ms", elapsed)
+			} else {
+				s.config.Logger.WarnContext(ctx, "stats bootstrap node read failed", "node", i, "step", p.rpcStep, "ms", elapsed, "error_class", "integrity")
+			}
 			return err
 		}
+		class := "error"
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || errors.Is(bounded.Err(), context.DeadlineExceeded) {
+			class = "timeout"
+		}
+		s.config.Logger.WarnContext(ctx, "stats bootstrap node read failed", "node", i, "step", p.rpcStep, "ms", elapsed, "error_class", class)
 		if ctx.Err() != nil {
 			return ErrAccountingSourceUnavailable
 		}
@@ -380,44 +393,27 @@ func (s *statsBootstrapper) lease(ctx context.Context, fill accounting.FillV1) (
 	if p.initialized {
 		return s.config.Partitions.Acquire(ctx, key, s.config.Owner, s.config.LeaseDuration)
 	}
-	b, err := s.load(proof, s.config.Pool, fill.PoolAddress)
+	return s.proveAndFinish(proof, ctx, p, fill, key)
+}
+
+// proveAndFinish performs the historical proof and the live bootstrap. The
+// proof is split out so startup can run it without taking a delivery lease.
+func (s *statsBootstrapper) proveAndFinish(proof, leaseCtx context.Context, p *statsBootstrapProgress, fill accounting.FillV1, key delivery.ConsumerKey) (delivery.PartitionLease, error) {
+	if !p.proven {
+		if err := s.prove(proof, p, fill.PoolAddress, "delivery"); err != nil {
+			return delivery.PartitionLease{}, err
+		}
+	}
+	lease, err := s.config.Partitions.Acquire(leaseCtx, key, s.config.Owner, s.config.LeaseDuration)
 	if err != nil {
 		return lease, err
 	}
-	if !reflect.DeepEqual(p.bootstrap, b) {
-		p.bootstrap, p.last, p.commits, p.swaps, p.raw, p.records, p.openRaw, p.rpcStep, p.chains = b, b.Evidence.ReplayFromHeight, 0, 0, 0, 0, 0, 0, [2]bool{}
-	}
-	if err = s.canonical(proof, p); err != nil {
-		return lease, err
-	}
-	for p.last < b.Evidence.FirstCommitLastHeight {
-		if proof.Err() != nil {
-			return lease, ErrAccountingSourceUnavailable
-		}
-		to := p.last + min(int64(s.config.MaxReplayBlocks), b.Evidence.FirstCommitLastHeight-p.last)
-		if err = s.slice(proof, p, to); err != nil {
-			if proof.Err() != nil {
-				return lease, ErrAccountingSourceUnavailable
-			}
-			return lease, err
-		}
-	}
-	if p.raw != p.records {
-		return lease, projectionstats.ErrIntegrity
-	}
-	if p.swaps != 1 || p.commits == 0 {
-		return lease, ErrAccountingSourceUnavailable
-	}
-	if err = s.firstFill(proof, b); err != nil {
-		if proof.Err() != nil {
-			return lease, ErrAccountingSourceUnavailable
-		}
-		return lease, err
-	}
-	lease, err = s.config.Partitions.Acquire(ctx, key, s.config.Owner, s.config.LeaseDuration)
-	if err != nil {
-		return lease, err
-	}
+	return s.finish(leaseCtx, p, fill, lease)
+}
+
+func (s *statsBootstrapper) finish(ctx context.Context, p *statsBootstrapProgress, fill accounting.FillV1, lease delivery.PartitionLease) (delivery.PartitionLease, error) {
+	b := p.bootstrap
+	started := time.Now()
 	tx, err := s.config.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return lease, err
@@ -427,21 +423,28 @@ func (s *statsBootstrapper) lease(ctx context.Context, fill accounting.FillV1) (
 		defer stop()
 		rollbackTransaction(cleanup, tx)
 	}()
+	loadStarted := time.Now()
 	current, err := s.load(ctx, tx, fill.PoolAddress)
+	loadMS := time.Since(loadStarted).Milliseconds()
 	if err != nil {
 		p.bootstrap = statsSourceBootstrap{}
+		p.proven = false
 		return lease, err
 	}
 	if current.Evidence.Checkpoint() != b.Evidence.Checkpoint() || !reflect.DeepEqual(current, b) {
 		p.bootstrap = statsSourceBootstrap{}
+		p.proven = false
 		return lease, ErrAccountingSourceUnavailable
 	}
+	countsStarted := time.Now()
 	commits, swaps, err := s.counts(ctx, tx, current)
+	countsMS := time.Since(countsStarted).Milliseconds()
 	if err != nil {
 		return lease, err
 	}
 	if commits != p.commits || swaps != p.swaps {
 		p.bootstrap = statsSourceBootstrap{}
+		p.proven = false
 		return lease, ErrAccountingSourceUnavailable
 	}
 	input := delivery.BootstrapInput{Lease: lease, CheckpointDigest: current.Evidence.Checkpoint(), NextSequence: "1"}
@@ -453,9 +456,222 @@ func (s *statsBootstrapper) lease(ctx context.Context, fill accounting.FillV1) (
 	}); err != nil {
 		return lease, err
 	}
+	commitStarted := time.Now()
 	if err = tx.Commit(ctx); err != nil {
 		return lease, err
 	}
+	commitMS := time.Since(commitStarted).Milliseconds()
 	p.initialized = true
+	s.config.Logger.InfoContext(ctx, "stats bootstrap finish", "pool", fill.PoolAddress, "total_ms", time.Since(started).Milliseconds(), "load_ms", loadMS, "counts_ms", countsMS, "commit_ms", commitMS)
 	return lease, nil
+}
+
+func (s *statsBootstrapper) prove(ctx context.Context, p *statsBootstrapProgress, pool, mode string) error {
+	started := time.Now()
+	loadStart := time.Now()
+	b, err := s.load(ctx, s.config.Pool, pool)
+	loadMS := time.Since(loadStart).Milliseconds()
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(p.bootstrap, b) {
+		p.bootstrap, p.last, p.commits, p.swaps, p.raw, p.records, p.openRaw, p.rpcStep, p.chains = b, b.Evidence.ReplayFromHeight, 0, 0, 0, 0, 0, 0, [2]bool{}
+	}
+	nodeStart := time.Now()
+	if err = s.canonical(ctx, p); err != nil {
+		return err
+	}
+	nodeMS := time.Since(nodeStart).Milliseconds()
+	sliceStart := time.Now()
+	for p.last < b.Evidence.FirstCommitLastHeight {
+		to := p.last + min(int64(s.config.MaxReplayBlocks), b.Evidence.FirstCommitLastHeight-p.last)
+		if err = s.slice(ctx, p, to); err != nil {
+			if ctx.Err() != nil {
+				return ErrAccountingSourceUnavailable
+			}
+			return err
+		}
+	}
+	sliceMS := time.Since(sliceStart).Milliseconds()
+	if p.raw != p.records {
+		return projectionstats.ErrIntegrity
+	}
+	if p.swaps != 1 || p.commits == 0 {
+		return ErrAccountingSourceUnavailable
+	}
+	if err = s.firstFill(ctx, b); err != nil {
+		if ctx.Err() != nil {
+			return ErrAccountingSourceUnavailable
+		}
+		return err
+	}
+	p.proven = true
+	s.config.Logger.InfoContext(ctx, "stats bootstrap proof", "pool", pool, "mode", mode, "total_ms", time.Since(started).Milliseconds(), "load_ms", loadMS, "node_ms", nodeMS, "slice_ms", sliceMS, "commit_ms", 0)
+	return nil
+}
+
+func (s *statsBootstrapper) warmupPools(ctx context.Context) ([]string, error) {
+	rows, err := s.config.Pool.Query(ctx, `SELECT pool_address FROM indexer.indexer_accounting_fills_v1 GROUP BY pool_address ORDER BY max((payload->'position'->>'height')::bigint) DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var pools []string
+	for rows.Next() {
+		var pool string
+		if err := rows.Scan(&pool); err != nil {
+			return nil, err
+		}
+		pools = append(pools, pool)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return pools, nil
+}
+
+func (s *statsBootstrapper) warmupPool(ctx context.Context, pool string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	p, err := s.progress(pool)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		s.mu.Lock()
+		p.users--
+		s.mu.Unlock()
+	}()
+	for attempt := 0; attempt < 3; attempt++ {
+		// Bound each proof attempt independently so a gate wait or a slow node
+		// does not consume the timeout budget for the remaining retries.
+		attemptCtx, cancel := context.WithTimeout(ctx, s.config.ProofTimeout)
+		select {
+		case p.gate <- struct{}{}:
+			// The gate protects both flags and all proof state from concurrent delivery.
+		case <-attemptCtx.Done():
+			err = attemptCtx.Err()
+			cancel()
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if attempt < 2 {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(time.Duration(attempt+1) * 200 * time.Millisecond):
+				}
+				continue
+			}
+			return err
+		}
+		s.mu.Lock()
+		done := p.proven || p.initialized
+		s.mu.Unlock()
+		if done {
+			<-p.gate
+			cancel()
+			return nil
+		}
+		err = s.prove(attemptCtx, p, pool, "ahead")
+		<-p.gate
+		cancel()
+		if err == nil || errors.Is(err, projectionstats.ErrIntegrity) {
+			return err
+		}
+		if attempt < 2 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(attempt+1) * 200 * time.Millisecond):
+			}
+		}
+	}
+	return err
+}
+
+func (s *statsBootstrapper) warmupPass(ctx context.Context, pools []string) (failed []string, proven, integrity int) {
+	sem := make(chan struct{}, 2)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	for _, pool := range pools {
+		pool := pool
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				mu.Lock()
+				failed = append(failed, pool)
+				mu.Unlock()
+				return
+			}
+			defer func() { <-sem }()
+			err := s.warmupPool(ctx, pool)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
+				proven++
+			case errors.Is(err, projectionstats.ErrIntegrity):
+				integrity++
+			default:
+				failed = append(failed, pool)
+				s.config.Logger.WarnContext(ctx, "stats bootstrap warmup failed", "pool", pool, "error", err)
+			}
+		}()
+	}
+	wg.Wait()
+	return failed, proven, integrity
+}
+
+// Warmup proves existing pools without acquiring delivery leases. It is safe
+// to run alongside live consumption because each pool has its own gate.
+func (s *statsBootstrapper) Warmup(ctx context.Context) error {
+	started := time.Now()
+	deadline := time.NewTimer(10 * time.Minute)
+	defer deadline.Stop()
+	backoff := 200 * time.Millisecond
+	for {
+		pools, err := s.warmupPools(ctx)
+		if err == nil {
+			pending := pools
+			for len(pending) > 0 {
+				failed, proven, integrity := s.warmupPass(ctx, pending)
+				if len(failed) == 0 {
+					s.config.Logger.InfoContext(ctx, "stats bootstrap warmup complete", "count", len(pools), "proven", proven, "failed_integrity", integrity, "total_ms", time.Since(started).Milliseconds())
+					return ctx.Err()
+				}
+				pending = failed
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-deadline.C:
+					return ErrAccountingSourceUnavailable
+				case <-time.After(backoff):
+					if backoff < 30*time.Second {
+						backoff *= 2
+						if backoff > 30*time.Second {
+							backoff = 30 * time.Second
+						}
+					}
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline.C:
+			return ErrAccountingSourceUnavailable
+		case <-time.After(backoff):
+			if backoff < 30*time.Second {
+				backoff *= 2
+				if backoff > 30*time.Second {
+					backoff = 30 * time.Second
+				}
+			}
+		}
+	}
 }
