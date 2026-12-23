@@ -116,7 +116,10 @@ func (s *Store) commitCanonical(ctx context.Context, b CanonicalBatch, project f
 	var fence int64
 	fenceStart := time.Now()
 	err = s.leaseRead(ctx, tx, "commit", func() error {
-		return tx.QueryRow(ctx, `SELECT fence_token FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND expires_at>clock_timestamp() FOR SHARE`, b.ChainID, b.StreamID, b.Owner).Scan(&fence)
+		// Canonical projections are rebuilt from chain data, so their commit may
+		// acknowledge before WAL flush. The setting is local to this transaction.
+		var setting string
+		return tx.QueryRow(ctx, `SELECT set_config('synchronous_commit','off',true),fence_token FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND expires_at>clock_timestamp() FOR SHARE`, b.ChainID, b.StreamID, b.Owner).Scan(&setting, &fence)
 	})
 	if stats, _ := ctx.Value(commitStatsKey{}).(*CommitStats); stats != nil {
 		stats.FenceWait += time.Since(fenceStart)

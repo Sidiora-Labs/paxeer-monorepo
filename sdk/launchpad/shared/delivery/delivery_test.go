@@ -478,5 +478,129 @@ func TestPostgresDelivery(t *testing.T) {
 			t.Fatal("quarantine reentered publication", err, publications)
 		}
 	})
+	t.Run("BatchClaimQuarantinesExhaustedRowsAfterReadingResultSet", func(t *testing.T) {
+		if err := produce("batch-exhausted"); err != nil {
+			t.Fatal(err)
+		}
+		if err := produce("batch-healthy"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, "UPDATE "+q+".delivery_outbox SET attempts=$1 WHERE event_id=$2", relayBudgetMaxAttempts, "batch-exhausted"); err != nil {
+			t.Fatal(err)
+		}
+		leases, err := s.ClaimBatch(ctx, "batch-regression", 8, time.Minute, relayBudgetMaxAttempts)
+		if err != nil {
+			t.Fatal("batch claim with exhausted row", err)
+		}
+		if len(leases) != 1 || leases[0].EventID != "batch-healthy" {
+			t.Fatalf("unexpected healthy claims: %+v", leases)
+		}
+		var state string
+		if err := pool.QueryRow(ctx, "SELECT state FROM "+q+".delivery_outbox WHERE event_id=$1", "batch-exhausted").Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		if state != "quarantined" {
+			t.Fatalf("exhausted row state=%s", state)
+		}
+		if err := s.MarkPublished(ctx, leases[0], PersistenceAck{"fixture-stream", 100}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("OptimizedRelayReleasesRowsBehindFailedPublication", func(t *testing.T) {
+		for _, id := range []string{"optimized-first", "optimized-failed", "optimized-behind"} {
+			if err := produce(id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var published []string
+		failed := false
+		r1 := Relay{Store: s, Owner: "optimized-one", Batch: 3, LeaseDuration: time.Minute, PublishTimeout: time.Second, RetryDelay: time.Second, MaxAttempts: 3, Optimized: true, Publisher: publisherFunc(func(_ context.Context, _, id string, _ []byte) (PersistenceAck, error) {
+			published = append(published, id)
+			if id == "optimized-failed" && !failed {
+				failed = true
+				return PersistenceAck{}, errors.New("broker failure")
+			}
+			return PersistenceAck{"fixture-stream", uint64(len(published))}, nil
+		})}
+		if err := r1.RunOnce(ctx); err == nil {
+			t.Fatal("failed publication was not returned")
+		}
+		if len(published) != 2 || published[0] != "optimized-first" || published[1] != "optimized-failed" {
+			t.Fatalf("publication order before failure=%v", published)
+		}
+		r2 := Relay{Store: s, Owner: "optimized-two", Batch: 1, LeaseDuration: time.Minute, PublishTimeout: time.Second, RetryDelay: time.Second, MaxAttempts: 3, Optimized: true, Publisher: publisherFunc(func(_ context.Context, _, id string, _ []byte) (PersistenceAck, error) {
+			published = append(published, id)
+			return PersistenceAck{"fixture-stream", uint64(len(published))}, nil
+		})}
+		if err := r2.RunOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if published[len(published)-1] != "optimized-behind" {
+			t.Fatalf("row behind failure waited or reordered: %v", published)
+		}
+		var state string
+		if err := pool.QueryRow(ctx, "SELECT state FROM "+q+".delivery_outbox WHERE event_id=$1", "optimized-behind").Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		if state != "published" {
+			t.Fatalf("released row state=%s", state)
+		}
+	})
+	t.Run("OptimizedRelayReleasesRowsWhenDecodeRetryFails", func(t *testing.T) {
+		for _, id := range []string{"decode-first", "decode-failed", "decode-behind"} {
+			if err := produce(id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := pool.Exec(ctx, "UPDATE "+q+".delivery_outbox SET envelope='{}' WHERE event_id='decode-failed'"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, "CREATE FUNCTION "+q+".fail_decode_retry() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.event_id='decode-failed' AND NEW.state='quarantined' THEN RAISE EXCEPTION 'injected retry failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER fail_decode_retry BEFORE UPDATE ON "+q+".delivery_outbox FOR EACH ROW EXECUTE FUNCTION "+q+".fail_decode_retry()"); err != nil {
+			t.Fatal(err)
+		}
+		pub := publisherFunc(func(_ context.Context, _, id string, _ []byte) (PersistenceAck, error) {
+			return PersistenceAck{"fixture-stream", uint64(len(id))}, nil
+		})
+		r := Relay{Store: s, Owner: "decode-retry", Batch: 3, LeaseDuration: time.Minute, PublishTimeout: time.Second, RetryDelay: time.Second, MaxAttempts: 3, Optimized: true, Publisher: pub}
+		if err := r.RunOnce(ctx); err == nil {
+			t.Fatal("decode retry failure was not returned")
+		}
+		r2 := Relay{Store: s, Owner: "decode-retry-two", Batch: 1, LeaseDuration: time.Minute, PublishTimeout: time.Second, RetryDelay: time.Second, MaxAttempts: 3, Optimized: true, Publisher: pub}
+		if err := r2.RunOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var state string
+		if err := pool.QueryRow(ctx, "SELECT state FROM "+q+".delivery_outbox WHERE event_id='decode-behind'").Scan(&state); err != nil || state != "published" {
+			t.Fatalf("decode-behind state=%s err=%v", state, err)
+		}
+	})
+	t.Run("OptimizedRelayReleasesRowsWhenPublicationRetryFails", func(t *testing.T) {
+		for _, id := range []string{"publish-first", "publish-failed", "publish-behind"} {
+			if err := produce(id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := pool.Exec(ctx, "CREATE FUNCTION "+q+".fail_publish_retry() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.event_id='publish-failed' AND NEW.state='pending' THEN RAISE EXCEPTION 'injected retry failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER fail_publish_retry BEFORE UPDATE ON "+q+".delivery_outbox FOR EACH ROW EXECUTE FUNCTION "+q+".fail_publish_retry()"); err != nil {
+			t.Fatal(err)
+		}
+		pub := publisherFunc(func(_ context.Context, _, id string, _ []byte) (PersistenceAck, error) {
+			if id == "publish-failed" {
+				return PersistenceAck{}, errors.New("broker failure")
+			}
+			return PersistenceAck{"fixture-stream", uint64(len(id))}, nil
+		})
+		r := Relay{Store: s, Owner: "publish-retry", Batch: 3, LeaseDuration: time.Minute, PublishTimeout: time.Second, RetryDelay: time.Second, MaxAttempts: 3, Optimized: true, Publisher: pub}
+		if err := r.RunOnce(ctx); err == nil {
+			t.Fatal("publication retry failure was not returned")
+		}
+		r2 := Relay{Store: s, Owner: "publish-retry-two", Batch: 1, LeaseDuration: time.Minute, PublishTimeout: time.Second, RetryDelay: time.Second, MaxAttempts: 3, Optimized: true, Publisher: pub}
+		if err := r2.RunOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var state string
+		if err := pool.QueryRow(ctx, "SELECT state FROM "+q+".delivery_outbox WHERE event_id='publish-behind'").Scan(&state); err != nil || state != "published" {
+			t.Fatalf("publish-behind state=%s err=%v", state, err)
+		}
+	})
 
 }
