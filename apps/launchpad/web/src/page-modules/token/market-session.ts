@@ -103,6 +103,9 @@ export class MarketSession {
   private poolDetail: { stats: PoolStats; generatedAt: string } | null = null;
   private authorizationSignal: AbortSignal | undefined;
   private topicHeads = new Map<string, { revision: bigint; content: string; watermark: Watermark | null }>();
+  private snapshotRecovery = false;
+  private lastSnapshotGeneratedAt: string | null = null;
+  private snapshotRequest = 0;
   readonly poolAddress: string;
   private detach?: () => void;
   private statsBase?: PoolStats;
@@ -115,6 +118,12 @@ export class MarketSession {
     });
     const transport: StreamTransportV2 = {
       ...native,
+      snapshot: async (topics, signal) => {
+        const request = ++this.snapshotRequest;
+        const result = await native.snapshot(topics, signal);
+        if (request !== this.snapshotRequest) throw new Error('Older market snapshot response');
+        return result;
+      },
       connect: async input => {
         let subscriptionId: string | undefined;
         const connection = await native.connect({ ...input, receive: value => {
@@ -134,7 +143,7 @@ export class MarketSession {
     this.stream = new SnapshotStreamV2({ transport, maxBuffer: marketLimits.fills,
       installSnapshot: snapshot => this.installSnapshot(snapshot),
       applyEvent: event => this.applyEvent(event),
-      onState: (stream, error) => {
+      onState: (stream, reason) => {
         if (stream !== 'live' && stream !== 'replaying') this.clearFrames();
         if (stream === 'resync-required' && this.startedTopicHandoff) {
           this.startedTopicHandoff = false; this.refreshingFirstTrade = true;
@@ -144,8 +153,9 @@ export class MarketSession {
           if (stream === 'loading' || stream === 'replaying') return;
           this.refreshingFirstTrade = false;
         }
+        if ((stream === 'stale' || stream === 'resync-required') && this.topicHeads.size > 0) this.snapshotRecovery = true;
         if (stream === 'live') this.retries = 0;
-        this.update({ stream, error: error ?? null, ...((stream === 'stale' || stream === 'resync-required') ? { firstStateReady: true } : {}) });
+        this.update({ stream, error: reason ?? null, ...((stream === 'stale' || stream === 'resync-required') ? { firstStateReady: true } : {}) });
         if ((stream === 'resync-required' || stream === 'stale') && !this.hidden && !this.retryTimer && this.retries < 3) this.retryTimer = setTimeout(() => { this.retryTimer = null; this.retries++; void this.start(); }, Math.min(5000, 500 * 2 ** this.retries));
       },
     });
@@ -231,22 +241,25 @@ export class MarketSession {
     const retained = new Set(this.state.rows.map(tradeKey));
     for (const identity of this.revisions.keys()) if (!retained.has(identity)) this.revisions.delete(identity);
   }
-  private validateHead(event: StreamEvent) {
+  private validateHead(event: StreamEvent, reconcileSnapshot = false) {
     const before = this.topicHeads.get(event.topic), revision = BigInt(event.revision), content = canonicalContent(event.payload);
-    if (before && (revision < before.revision || (revision === before.revision && content !== before.content))) throw new Error('Market projection revision conflict');
+    const canReconcile = reconcileSnapshot && (event.topic.startsWith('market.price.') || event.topic.startsWith('market.stats.')) && before?.watermark !== null && before?.watermark !== undefined && event.watermark !== null;
+    if (before && (revision < before.revision || (revision === before.revision && content !== before.content)) && !canReconcile) throw new Error('Market projection revision conflict');
     if (before?.watermark && event.watermark) {
       const old = before.watermark, next = event.watermark;
-      if (BigInt(next.height) < BigInt(old.height) || BigInt(next.projectionRevision) < BigInt(old.projectionRevision) || (next.height === old.height && next.blockHash.toLowerCase() !== old.blockHash.toLowerCase())) throw new Error('Market snapshot watermark regression');
+      if (BigInt(next.height) < BigInt(old.height) || (next.height === old.height && next.blockHash.toLowerCase() !== old.blockHash.toLowerCase()) || (!canReconcile && BigInt(next.projectionRevision) < BigInt(old.projectionRevision))) throw new Error('Market snapshot watermark regression');
     }
     if (event.watermark?.integrity === 'quarantined') throw new Error('Market integrity quarantined');
     return { revision, content, watermark: event.watermark };
   }
   private installSnapshot(snapshot: TopicSnapshot) {
+    if (this.lastSnapshotGeneratedAt && Date.parse(snapshot.generatedAt) < Date.parse(this.lastSnapshotGeneratedAt)) throw new Error('Market snapshot generatedAt regression');
+    const reconcile = this.snapshotRecovery;
     const events = snapshot.topics.map(entry => decodeContract('StreamEvent', { ...entry, eventId: 'snapshot', occurredAt: snapshot.generatedAt, coalesced: false, sourceSequenceFirst: null, sourceSequenceLast: null }));
     let trade: Trade | null = null, price: Price | null = null, stats: PoolStats | null = null, boundary: StreamEvent | null = null, priceBoundary: StreamEvent | null = null, statsBoundary: StreamEvent | null = null;
     const heads = new Map(this.topicHeads);
     for (const event of events) {
-      heads.set(event.topic, this.validateHead(event));
+      heads.set(event.topic, this.validateHead(event, reconcile));
       if (event.topic === `market.trades.${this.poolAddress}`) {
         trade = decodeContract('Trade', event.payload);
         if (marketAddress(trade.poolAddress) !== this.poolAddress) throw new Error('Snapshot trade belongs to another pool');
@@ -260,11 +273,14 @@ export class MarketSession {
         statsBoundary = event;
       } else throw new Error('Unexpected market snapshot topic');
     }
+    const acceptedSnapshotGeneratedAt = snapshot.generatedAt;
     if (!stats || !statsBoundary) throw new Error('Incomplete market snapshot');
     this.waitingForTopics = false;
     if (!trade || !price || !boundary) {
       this.clearFrames(); this.topicHeads = heads; this.revisions.clear();
       this.update({ firstStateReady: true, noTradesYet: true, rows: [], price: null, priceSequence: null, priceRevision: null, stats, statsGeneratedAt: snapshot.generatedAt, generatedAt: snapshot.generatedAt, heartbeatAt: null, watermark: statsBoundary.watermark, revision: statsBoundary.revision, sequence: statsBoundary.sequence });
+      this.lastSnapshotGeneratedAt = acceptedSnapshotGeneratedAt;
+      this.snapshotRecovery = false;
       return;
     }
     const rows = mergeTradeHistory(this.state.rows, [trade]);
@@ -273,6 +289,8 @@ export class MarketSession {
     const retained = new Set(rows.map(tradeKey));
     for (const identity of this.revisions.keys()) if (!retained.has(identity)) this.revisions.delete(identity);
     this.update({ firstStateReady: true, noTradesYet: false, rows, price, priceSequence: priceBoundary?.sequence ?? null, priceRevision: priceBoundary?.revision ?? null, stats, statsGeneratedAt: snapshot.generatedAt, generatedAt: snapshot.generatedAt, heartbeatAt: null, watermark: boundary.watermark, revision: boundary.revision, sequence: boundary.sequence });
+    this.lastSnapshotGeneratedAt = acceptedSnapshotGeneratedAt;
+    this.snapshotRecovery = false;
   }
   private applyEvent(event: StreamEvent) {
     const head = this.validateHead(event);
@@ -354,6 +372,7 @@ export class MarketSession {
     this.hidden = false;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
+    if (this.topicHeads.size > 0 && this.state.stream !== 'idle') this.snapshotRecovery = true;
     this.clearFrames();
     if (this.shared) {
       this.detach?.();
@@ -376,7 +395,7 @@ export class MarketSession {
     else return this.start();
   }
   status(now: number) { return freshness({ now, generatedAt: this.state.generatedAt, heartbeatAt: this.state.heartbeatAt, contiguous: this.state.stream === 'live', watermark: this.state.watermark }); }
-  close() { this.detach?.(); this.detach = undefined; this.statsBase = undefined; this.overlays.clear(); this.hidden = true; this.startedTopicHandoff = false; this.refreshingFirstTrade = false; this.waitingForTopics = false; this.stream.close(); this.clearFrames(); if (this.retryTimer) clearTimeout(this.retryTimer); this.retryTimer = null; this.topicHeads.clear(); this.revisions.clear(); this.state = initialState; }
+  close() { this.detach?.(); this.detach = undefined; this.statsBase = undefined; this.overlays.clear(); this.hidden = true; this.startedTopicHandoff = false; this.refreshingFirstTrade = false; this.waitingForTopics = false; this.stream.close(); this.clearFrames(); if (this.retryTimer) clearTimeout(this.retryTimer); this.retryTimer = null; this.topicHeads.clear(); this.revisions.clear(); this.lastSnapshotGeneratedAt = null; this.snapshotRecovery = false; this.state = initialState; }
 }
 export function rankingWindow(snapshot: RankingSnapshot): string {
   return `Model ${snapshot.modelVersion}; computed ${snapshot.computedAt}; lookback unavailable in schema v1`;

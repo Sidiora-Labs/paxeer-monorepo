@@ -180,7 +180,7 @@ export function useRefetchOnAnyEvent(opts: RefetchOnAnyEventOptions): void {
     },
     onSnapshot: snapshot => {
       const updated = key && snapshot.topics.length === wanted.length &&
-        snapshot.topics.every(frame => installListFrame(qc, key, frame));
+        snapshot.topics.every(frame => installListFrame(qc, key, frame, { snapshot: true, generatedAt: snapshot.generatedAt }));
       if (!updated && installed.current) invalidate();
       installed.current = true;
     },
