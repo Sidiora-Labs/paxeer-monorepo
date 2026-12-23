@@ -275,8 +275,19 @@ export function useExploreRows(category: RankingCategory, enabled = true): Explo
   const statsA = useStatsBatch(first, firstVisible);
   const statsB = useStatsBatch(second, secondVisible);
   const listings = usePoolListings(pools, listSorts.has(category) ? category as PoolListSort : undefined);
-  const tokens = useMemo(() => pools.map(pool => listings.data?.[pool]?.tokenAddress ?? null).filter((value): value is string => value !== null), [pools, listings.data]);
+  // Query keys include the complete pool/token set. Keep successful per-address
+  // enrichment available while a changed key is pending, then only apply it to
+  // pools still present in the current ranking.
+  const listingCache = useRef(new Map<string, PoolListing>());
+  const metadataCache = useRef(new Map<string, TokenMetadata | null>());
+  if (listings.data) {
+    for (const [pool, listing] of Object.entries(listings.data)) listingCache.current.set(pool.toLowerCase(), listing);
+  }
+  const tokens = useMemo(() => pools.map(pool => listings.data?.[pool]?.tokenAddress ?? listingCache.current.get(pool)?.tokenAddress ?? null).filter((value): value is string => value !== null), [pools, listings.data]);
   const metadata = useTokenMetadataBatch(tokens);
+  if (metadata.data) {
+    for (const [token, value] of Object.entries(metadata.data)) metadataCache.current.set(token.toLowerCase(), value);
+  }
 
   const byPool = useMemo(() => {
     const map = new Map(statsByPool(statsA.data));
@@ -286,13 +297,18 @@ export function useExploreRows(category: RankingCategory, enabled = true): Explo
 
   const rows = useMemo(() => {
     const now = Date.now();
+    const omissions = listings.omissions ?? {};
     return (snapshot?.data.snapshot.items ?? []).map(item => {
       const pool = item.poolAddress.toLowerCase();
-      const listing = listings.data?.[pool] ?? null;
+      const listing = listings.data?.[pool] ?? (omissions[pool] ? null : listingCache.current.get(pool) ?? null);
       const token = listing?.tokenAddress ?? null;
-      return buildExploreRow({ poolAddress: pool, rank: item.rank, stats: byPool.get(pool) ?? null, listing, metadata: token ? metadata.data?.[token] ?? null : null, now });
+      const tokenKey = token?.toLowerCase() ?? null;
+      const tokenMetadata = tokenKey
+        ? metadata.data?.[tokenKey] ?? metadataCache.current.get(tokenKey) ?? null
+        : null;
+      return buildExploreRow({ poolAddress: pool, rank: item.rank, stats: byPool.get(pool) ?? null, listing, metadata: tokenMetadata, now });
     });
-  }, [snapshot, byPool, listings.data, metadata.data]);
+  }, [snapshot, byPool, listings.data, listings.omissions, metadata.data]);
 
   const loadMore = useCallback(() => {
     const next = snapshotRef.current?.nextCursor ?? null;
