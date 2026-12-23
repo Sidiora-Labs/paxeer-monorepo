@@ -247,6 +247,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if e != nil {
 			return nil, e
 		}
+		accountingConsumer.DurableAck = true
 		accountingConsumer.OnRefusal = inventoryRefusalLogger(logger, d.Consumer.MaxDeliver, time.Now)
 		accountingConsumer.StopOnError = func(err error) bool {
 			_, permanent := inventoryRunErrorClass(err)

@@ -33,6 +33,7 @@ type AccountingConsumer struct {
 	OnRefusal                                        func(context.Context, string, uint64, error)
 	StopOnError                                      func(error) bool
 	QueueRewards                                     func() bool
+	DurableAck                                       bool
 	OnCommit                                         func()
 	Progress                                         *consumerhealth.State
 	pool                                             *pgxpool.Pool
@@ -284,7 +285,7 @@ func (c *AccountingConsumer) consumeOrdered(ctx context.Context, subject string,
 	var fill accounting.FillV1
 	var leg Leg
 	var baselineProof qualifiedBaselineUse
-	return c.deliveries.ConsumeOrdered(ctx, c.consumerID, c.generation, subject, wire, message, delivery.ConsumeHooks{
+	hooks := delivery.ConsumeHooks{
 		AfterCommit: c.OnCommit,
 		Guard: func(ctx context.Context, tx pgx.Tx, envelope delivery.Envelope) (delivery.GuardedPosition, error) {
 			var zero delivery.GuardedPosition
@@ -365,7 +366,14 @@ func (c *AccountingConsumer) consumeOrdered(ctx context.Context, subject string,
 			}
 			return nil
 		},
-	})
+	}
+	if c.DurableAck {
+		broker, ok := message.(delivery.BrokerDelivery)
+		if ok {
+			return c.deliveries.ConsumeOrderedWithDurableAck(ctx, c.consumerID, c.generation, subject, wire, broker, hooks)
+		}
+	}
+	return c.deliveries.ConsumeOrdered(ctx, c.consumerID, c.generation, subject, wire, message, hooks)
 }
 
 // DecodeInventoryState keeps the generation-specific persisted read boundary
