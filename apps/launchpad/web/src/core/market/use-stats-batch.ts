@@ -1,5 +1,5 @@
 'use client';
-import { shareStatsBatch } from './stream-list';
+import { older, shareStatsBatch } from './stream-list';
 import { marketTopics } from '@/core/realtime/data-stream';
 import { useRefetchOnAnyEvent } from '@/hooks/market/use-stream-refetch';
 import { useMarketQuery } from './use-market-query';
@@ -10,6 +10,7 @@ import { marketCachePolicy } from '@/core/cache-policy';
 import { marketAddress, marketLimits } from '@/page-modules/token/market-session';
 import { useMarketClient } from './client';
 import { useOperations } from './operations';
+import { replaceEqualDeep, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 export type StatsBatchResponse = V2ContractTypes['StatsBatchResponse'];
 /**
@@ -24,6 +25,32 @@ export type PoolStats = V2ContractTypes['PoolStats'];
 /** Index a batch response by lowercased pool address. */
 export function statsByPool(response: StatsBatchResponse | undefined): ReadonlyMap<string, PoolStats> {
   return new Map(response?.data.items.map(row => [row.poolAddress.toLowerCase(), row]) ?? []);
+}
+
+/** Keep the newest valid projection for each currently requested pool. */
+export function retainNewestCachedStats(cache: QueryClient, origin: string, response: StatsBatchResponse): StatsBatchResponse {
+  const newest = new Map<string, PoolStats>();
+  const currentPools = new Set(response.data.items.map(row => row.poolAddress.toLowerCase()));
+  for (const [key, cached] of cache.getQueriesData<StatsBatchResponse>({ queryKey: ['production-market', origin, 'stats-batch'] })) {
+    if (!cached || key.length < 4 || cached.quality === 'quarantined' || cached.watermark?.integrity === 'quarantined') continue;
+    for (const row of cached.data.items) {
+      const pool = row.poolAddress.toLowerCase();
+      if (!currentPools.has(pool) || !key.slice(3).includes(pool) || row.watermark.chainId !== '125' || row.watermark.integrity === 'quarantined') continue;
+      const previous = newest.get(pool);
+      if (previous === row) continue;
+      if (!previous || older(previous.watermark, row.watermark)) newest.set(pool, row);
+    }
+  }
+  let changed = false;
+  const items = response.data.items.map(row => {
+    const candidate = newest.get(row.poolAddress.toLowerCase());
+    if (candidate && !older(candidate.watermark, row.watermark) && candidate !== row) {
+      changed = true;
+      return candidate;
+    }
+    return row;
+  });
+  return changed ? replaceEqualDeep(response, { ...response, data: { ...response.data, items } }) : response;
 }
 
 /**
@@ -53,6 +80,7 @@ export async function fetchStatsBatch(operations: Operations, addresses: readonl
  */
 export function useStatsBatch(addresses: readonly string[], visiblePools: readonly string[] = []): UseQueryResult<StatsBatchResponse> {
   const client = useMarketClient();
+  const queryClient = useQueryClient();
   const operations = useOperations();
   const pools = [...new Set(addresses.map(marketAddress))].sort();
   if (pools.length > marketLimits.rankingPage) throw new RangeError('Stats batch exceeds 50 pools');
@@ -60,9 +88,11 @@ export function useStatsBatch(addresses: readonly string[], visiblePools: readon
   useRefetchOnAnyEvent({ queryKeys: [queryKey], topics: pools.map(marketTopics.stats), throttleMs: 150, enabled: pools.length > 0, visiblePools });
   return useMarketQuery({
     queryKey,
-    queryFn: ({ signal }) => fetchStatsBatch(operations, pools, signal),
+    queryFn: async ({ signal }) => retainNewestCachedStats(queryClient, client.config.apiOrigin, await fetchStatsBatch(operations, pools, signal)),
     enabled: pools.length > 0,
     ...marketCachePolicy.statsBatch,
     structuralSharing: shareStatsBatch,
+    placeholderData: previous => previous ? retainNewestCachedStats(queryClient, client.config.apiOrigin, previous) : undefined,
+    select: response => retainNewestCachedStats(queryClient, client.config.apiOrigin, response),
   });
 }
