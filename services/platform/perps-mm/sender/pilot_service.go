@@ -16,6 +16,32 @@ func (p *pilot) stopped() bool {
 	return !errors.Is(err, os.ErrNotExist)
 }
 
+func formatHalt(reason, incident string, ages *stalePriceAges) string {
+	line := fmt.Sprintf("halt=%q incident=%s", reason, incident)
+	if reason == "stale price" {
+		var values stalePriceAges
+		if ages != nil {
+			values = *ages
+		}
+		line += fmt.Sprintf(" source_age_ms=%d source_bound_ms=%d pinned_head_age_ms=%d head_bound_ms=%d", values.SourceAgeMS, values.SourceBoundMS, values.PinnedHeadAgeMS, values.HeadBoundMS)
+	}
+	return line
+}
+
+func (p *pilot) haltLine() string {
+	if p.state.Halt != "stale price" {
+		return formatHalt(p.state.Halt, p.state.StopID, nil)
+	}
+	if !p.haveStale && p.haveLast {
+		p.staleAges = p.last.freshnessAges(p.cfg, uint64(time.Now().UnixMilli()))
+		p.haveStale = true
+	}
+	if p.haveStale {
+		return formatHalt(p.state.Halt, p.state.StopID, &p.staleAges)
+	}
+	return formatHalt(p.state.Halt, p.state.StopID, nil)
+}
+
 // Keep ten seconds for renewal. Overlapping full orders would breach
 // the three-level limit, so verify cancellation before refilling.
 func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
@@ -167,7 +193,7 @@ func (p *pilot) serve(ctx context.Context) error {
 			if e := p.save(); e != nil {
 				return e
 			}
-			fmt.Printf("halt=%q incident=%s\n", p.state.Halt, p.state.StopID)
+			fmt.Println(p.haltLine())
 			clean := p.emergency()
 			if !clean || !canHeal || !transient(p.state.Halt) {
 				return ErrStopped

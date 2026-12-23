@@ -98,6 +98,27 @@ func TestPilotLossBoundaries(t *testing.T) {
 	}
 }
 
+func TestStalePriceAges(t *testing.T) {
+	s := bookState{}
+	s.Head.Timestamp = hexutil.Uint64(123)
+	s.Feed.TimestampMs = 120000
+	ages := s.freshnessAges(PilotConfig{PriceSeconds: 10}, 125000)
+	if ages.SourceAgeMS != 5000 || ages.SourceBoundMS != 10000 || ages.PinnedHeadAgeMS != 2000 || ages.HeadBoundMS != 5000 {
+		t.Fatalf("unexpected ages: %+v", ages)
+	}
+}
+
+func TestStaleHaltFormatter(t *testing.T) {
+	ages := stalePriceAges{SourceAgeMS: 11000, SourceBoundMS: 10000, PinnedHeadAgeMS: 6000, HeadBoundMS: 5000}
+	want := `halt="stale price" incident=abc source_age_ms=11000 source_bound_ms=10000 pinned_head_age_ms=6000 head_bound_ms=5000`
+	if got := formatHalt("stale price", "abc", &ages); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := formatHalt("daily loss", "abc", &ages); got != `halt="daily loss" incident=abc` {
+		t.Fatalf("non-stale halt changed: %q", got)
+	}
+}
+
 func TestPilotStopsBeforeSigning(t *testing.T) {
 	p := pilot{cfg: PilotDefaults(), state: pilotJournal{Pulling: true}}
 	s := bookState{Mark: dollars(60000)}

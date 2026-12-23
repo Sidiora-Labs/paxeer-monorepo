@@ -66,6 +66,25 @@ type bookState struct {
 	Orders           []c.GetOrderDetailsResultDetails
 }
 
+const pilotHeadBoundMS uint64 = 5000
+
+type stalePriceAges struct {
+	SourceAgeMS     int64
+	SourceBoundMS   int64
+	PinnedHeadAgeMS int64
+	HeadBoundMS     int64
+}
+
+func (s bookState) freshnessAges(cfg PilotConfig, nowMS uint64) stalePriceAges {
+	headMS := uint64(s.Head.Timestamp) * 1000
+	return stalePriceAges{
+		SourceAgeMS:     int64(nowMS) - int64(s.Feed.TimestampMs),
+		SourceBoundMS:   int64(cfg.PriceSeconds) * 1000,
+		PinnedHeadAgeMS: int64(nowMS) - int64(headMS),
+		HeadBoundMS:     int64(pilotHeadBoundMS),
+	}
+}
+
 func (s bookState) lookup(id Client) *c.GetOrderDetailsResultDetails {
 	for i, o := range s.Orders {
 		if o.Cloid == id {
@@ -160,12 +179,18 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 	}
 	p.priceUntil = time.UnixMilli(int64(s.Feed.TimestampMs + p.cfg.PriceSeconds*1000))
 	p.state.Resting = s.Orders
+	p.last = s
+	p.haveLast = true
+	p.haveStale = false
 	return s, nil
 }
 
 func (s bookState) fresh(cfg PilotConfig) bool {
-	now := uint64(time.Now().UnixMilli())
-	return s.Feed.Fresh && s.Mark.Sign() > 0 && s.Feed.IndexPrice.Sign() > 0 && s.Feed.Sources > 0 && s.Feed.TimestampMs <= now && now-s.Feed.TimestampMs <= cfg.PriceSeconds*1000 && uint64(s.Head.Timestamp)*1000+5000 >= now
+	return s.freshAt(cfg, uint64(time.Now().UnixMilli()))
+}
+
+func (s bookState) freshAt(cfg PilotConfig, nowMS uint64) bool {
+	return s.Feed.Fresh && s.Mark.Sign() > 0 && s.Feed.IndexPrice.Sign() > 0 && s.Feed.Sources > 0 && s.Feed.TimestampMs <= nowMS && nowMS-s.Feed.TimestampMs <= cfg.PriceSeconds*1000 && uint64(s.Head.Timestamp)*1000+pilotHeadBoundMS >= nowMS
 }
 
 func dollars(n int64) *big.Int { return new(big.Int).Mul(big.NewInt(n), big.NewInt(c.Scale)) }

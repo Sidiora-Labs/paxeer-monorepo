@@ -61,6 +61,10 @@ type pilot struct {
 	key        *ecdsa.PrivateKey
 	owner      common.Address
 	state      pilotJournal
+	last       bookState
+	haveLast   bool
+	staleAges  stalePriceAges
+	haveStale  bool
 	afterSend  func()
 	broadcasts int
 }

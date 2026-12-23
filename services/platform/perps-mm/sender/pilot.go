@@ -181,12 +181,15 @@ func (p *pilot) observe(s bookState) (PilotReport, string, error) {
 	hit := func(loss *big.Int, ppm int64) bool {
 		return loss.Cmp(new(big.Int).Mul(big.NewInt(p.cfg.CapitalUSD), big.NewInt(ppm*1000000000000))) >= 0
 	}
+	nowMS := uint64(time.Now().UnixMilli())
 	switch {
 	case hit(port.Peak.Raw(), p.cfg.TotalPPM) || hit(port.Inception.Raw(), p.cfg.TotalPPM):
 		return report, "total loss", nil
 	case hit(port.Daily.Raw(), p.cfg.DailyPPM):
 		return report, "daily loss", nil
-	case !s.fresh(p.cfg):
+	case !s.freshAt(p.cfg, nowMS):
+		p.staleAges = s.freshnessAges(p.cfg, nowMS)
+		p.haveStale = true
 		return report, "stale price", nil
 	case time.Now().Unix()-p.state.Started >= 86400:
 		return report, "session ended", nil
