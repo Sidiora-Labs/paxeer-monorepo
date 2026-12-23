@@ -16,6 +16,19 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
+func (p *pilot) handleAgedPin(s bookState) error {
+	p.repins++
+	now := time.Now().UnixMilli()
+	headAge := now - int64(s.Head.Timestamp)*1000
+	priceAge := now - int64(s.Feed.TimestampMs)
+	p.recordPinAge(s)
+	if p.repins > 3 {
+		return errExpiredApproval
+	}
+	fmt.Printf("repin=%d/3 head_age_ms=%d head_bound_ms=%d price_age_ms=%d price_bound_ms=%d\n", p.repins, headAge, pilotHeadBoundMS, priceAge, p.cfg.PriceSeconds*1000)
+	return nil
+}
+
 // Split unreserved directional capacity across the missing levels. A fill
 // consumes capacity on its side even after the filled order disappears.
 func (p *pilot) room(s bookState, buy bool) (*big.Int, error) {
@@ -55,6 +68,10 @@ func (p *pilot) room(s bookState, buy bool) (*big.Int, error) {
 func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) error {
 	var candidates []pilotAttempt
 	var prior []*Request
+	taken := make(map[byte]uint64)
+	for _, o := range s.Orders {
+		taken[o.Cloid[9]] = o.Deadline
+	}
 	for _, step := range steps {
 		if step.Old != (Client{}) {
 			continue
@@ -71,14 +88,19 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		if b.Sign() <= 0 || new(big.Int).Mul(b, limit).Cmp(new(big.Int).Mul(dollars(10), dollars(1))) < 0 {
 			continue
 		}
-		r := Request{Method: Place, Buy: step.Buy, Level: step.Level, Base: b.String(), Limit: step.Limit, Deadline: uint64(s.Head.Timestamp) + p.cfg.QuoteSeconds, Priority: Renewal}
+		deadline := quoteDeadline(p.cfg, time.Unix(int64(s.Head.Timestamp), 0), step.Level, taken)
+		if deadline == 0 {
+			continue
+		}
+		r := Request{Method: Place, Buy: step.Buy, Level: step.Level, Base: b.String(), Limit: step.Limit, Deadline: deadline, Priority: Renewal}
 		if err = p.approve(s, r, prior...); err != nil {
-			if errors.Is(err, ErrApproval) && !s.fresh(p.cfg) {
-				return errExpiredApproval
+			if errors.Is(err, errStaleApproval) {
+				return p.handleAgedPin(s)
 			}
 			return err
 		}
 		prior = append(prior, &r)
+		taken[step.Level] = deadline
 		candidates = append(candidates, pilotAttempt{Epoch: p.state.Epoch, Intent: Envelope{Account: p.owner.Hex(), Chain: 125, To: c.Perps, Request: r, Client: step.New}})
 	}
 	if len(candidates) == 0 {
@@ -160,7 +182,7 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		}
 		// Discard unissued approvals and pin a new snapshot.
 		if !s.fresh(p.cfg) {
-			return nil
+			return p.handleAgedPin(s)
 		}
 		if ctx.Err() != nil || p.stopped() {
 			return fmt.Errorf("placement revoked head_age_ms=%d price_age_ms=%d: %w", time.Now().UnixMilli()-int64(s.Head.Timestamp)*1000, time.Now().UnixMilli()-int64(s.Feed.TimestampMs), ErrApproval)
@@ -200,7 +222,11 @@ sendLoop:
 				}
 				break sendLoop
 			}
+			p.recordPinAge(s)
 			err = p.rpc.SendTransaction(context.WithValue(ctx, submission{}, true), tx)
+			if err == nil {
+				p.repins = 0
+			}
 			if !blockClosed(err) {
 				break
 			}

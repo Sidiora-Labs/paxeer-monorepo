@@ -16,7 +16,7 @@ import (
 // Persist the whole contiguous window before the first network write. Never
 // estimate individual cancels: a concurrent fill must not strand later nonces.
 func (p *pilot) cancelWindow(ctx context.Context, orders []c.GetOrderDetailsResultDetails) error {
-	if !p.state.Pulling || len(orders) == 0 {
+	if len(orders) == 0 || (!p.state.Pulling && !sameLevel(orders)) {
 		return ErrInvalid
 	}
 	var fee *big.Int
@@ -57,6 +57,16 @@ func (p *pilot) cancelWindow(ctx context.Context, orders []c.GetOrderDetailsResu
 	return p.finishWindow(ctx, p.state.Attempts[len(p.state.Attempts)-len(window):], true)
 }
 
+func sameLevel(orders []c.GetOrderDetailsResultDetails) bool {
+	level := orders[0].Cloid[9]
+	for _, o := range orders[1:] {
+		if o.Cloid[9] != level {
+			return false
+		}
+	}
+	return true
+}
+
 // Recover by hash, including when killed after admission of a prefix.
 // Admission is ordered. No receipt wait occurs between submissions.
 func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) (err error) {
@@ -85,7 +95,7 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 	end := first + uint64(len(w))
 	var retry time.Time
 	for {
-		committed := first
+		committed = first
 		if !fresh {
 			var err error
 			committed, err = retryRead(ctx, func() (uint64, error) { return p.rpc.NonceAt(ctx, p.owner, nil) })

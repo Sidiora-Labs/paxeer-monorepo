@@ -14,6 +14,7 @@ type pilotTiming struct {
 	mu      sync.Mutex
 	samples [100]time.Duration
 	reads   int
+	total   time.Duration
 }
 type submission struct{}
 
@@ -31,6 +32,13 @@ func (t *pilotTiming) record(d time.Duration) {
 	defer t.mu.Unlock()
 	t.samples[t.reads%len(t.samples)] = d
 	t.reads++
+	t.total += d
+}
+
+func (t *pilotTiming) totalDuration() time.Duration {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.total
 }
 
 func (t *pilotTiming) stats() (int, time.Duration, time.Duration) {
@@ -59,7 +67,9 @@ func (p *pilot) budget(read time.Duration) time.Duration {
 }
 
 func (p *pilot) measuredTick(ctx context.Context, last *pilotHead) error {
+	p.stepWrites, p.stepWriteTotal, p.stepWriteMax, p.stepPinAgeMS = 0, 0, 0, 0
 	count, read, _ := p.timing.stats()
+	readStart := p.timing.totalDuration()
 	budget := p.budget(read)
 	start := time.Now()
 	step, cancel := context.WithTimeout(ctx, budget)
@@ -78,8 +88,15 @@ func (p *pilot) measuredTick(ctx context.Context, last *pilotHead) error {
 		err = p.tick(step, last)
 	}
 	end, _, _ := p.timing.stats()
-	fmt.Printf("step_ms=%d budget_ms=%d p95_ms=%d reads=%d\n", time.Since(start).Milliseconds(), budget.Milliseconds(), read.Milliseconds(), end-count)
+	readMS := p.timing.totalDuration() - readStart
+	fmt.Printf("step_ms=%d budget_ms=%d p95_ms=%d reads=%d read_ms=%d write_ms=%d write_max_ms=%d writes=%d pin_age_ms=%d\n", time.Since(start).Milliseconds(), budget.Milliseconds(), read.Milliseconds(), end-count, readMS.Milliseconds(), p.stepWriteTotal.Milliseconds(), p.stepWriteMax.Milliseconds(), p.stepWrites, p.stepPinAgeMS)
 	return err
+}
+
+func (p *pilot) recordPinAge(s bookState) {
+	if p.stepPinAgeMS == 0 {
+		p.stepPinAgeMS = time.Now().UnixMilli() - int64(s.Head.Timestamp)*1000
+	}
 }
 
 // A write must fit both freshness clocks. Only settlement can extend

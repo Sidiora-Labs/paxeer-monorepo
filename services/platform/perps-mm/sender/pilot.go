@@ -38,7 +38,7 @@ type PilotConfig struct {
 // BTC publishes every 5s. Measured p99 age 7616ms plus 2s rounded up,
 // capped at two publication intervals. The head limit stays at 5s.
 func PilotDefaults() PilotConfig {
-	return PilotConfig{CapitalUSD: 20000, LevelUSD: 1000, MaxPositionUSD: 3000, GasTokenUSD: 1, Levels: 3, FirstBP: 30, StepBP: 15, MaxTransactions: 6, MaxOpen: 2, DailyPPM: 10000, TotalPPM: 20000, QuoteSeconds: 60, PriceSeconds: 10, MaxGas: 600000, MaxWei: 1000000000000}
+	return PilotConfig{CapitalUSD: 20000, LevelUSD: 1000, MaxPositionUSD: 3000, GasTokenUSD: 1, Levels: 3, FirstBP: 30, StepBP: 15, MaxTransactions: 6, MaxOpen: 3, DailyPPM: 10000, TotalPPM: 20000, QuoteSeconds: 60, PriceSeconds: 10, MaxGas: 600000, MaxWei: 1000000000000}
 }
 
 func (cfg PilotConfig) validate() error {
@@ -58,6 +58,8 @@ type pilotStep struct {
 	Level       byte
 	Limit, Base string
 }
+
+var errStaleApproval = errors.New("stale approval")
 
 func (p *pilot) plan(s bookState) error {
 	if len(s.Orders) > 2*p.cfg.Levels {
@@ -101,7 +103,7 @@ func (p *pilot) plan(s bookState) error {
 }
 
 func (p *pilot) approve(s bookState, r Request, prior ...*Request) error {
-	if !s.fresh(p.cfg) || r.Deadline <= uint64(s.Head.Timestamp)+1 || p.state.Halt != "" || p.state.Pulling {
+	if r.Deadline <= uint64(s.Head.Timestamp)+1 || p.state.Halt != "" || p.state.Pulling {
 		return ErrApproval
 	}
 	price, ok := amount(r.Limit)
@@ -120,7 +122,13 @@ func (p *pilot) approve(s bookState, r Request, prior ...*Request) error {
 	if err != nil {
 		return err
 	}
-	return risk.PilotAdmission(port, risk.Raw(s.Account.EquityUsd), risk.Units(p.cfg.MaxPositionUSD))
+	if err := risk.PilotAdmission(port, risk.Raw(s.Account.EquityUsd), risk.Units(p.cfg.MaxPositionUSD)); err != nil {
+		return err
+	}
+	if !s.fresh(p.cfg) {
+		return fmt.Errorf("%w: %w", errStaleApproval, ErrApproval)
+	}
+	return nil
 }
 
 func (p *pilot) stop(reason string) {
@@ -130,6 +138,7 @@ func (p *pilot) stop(reason string) {
 	}
 	p.state.Wave = nil
 	p.state.Pulling = true
+	p.repins = 0
 }
 
 func (p *pilot) reset() error {
@@ -225,6 +234,7 @@ func (p *pilot) round(ctx context.Context, action string) (PilotReport, error) {
 		if p.state.Pulling {
 			if len(s.Orders) == 0 {
 				p.state.Pulling = false
+				p.rereadUsed = false
 				if err = p.save(); err != nil {
 					return report, err
 				}
@@ -256,6 +266,10 @@ func (p *pilot) round(ctx context.Context, action string) (PilotReport, error) {
 				return report, nil
 			}
 			return report, ErrStopped
+		}
+		taken := make(map[byte]uint64)
+		for _, o := range s.Orders {
+			taken[o.Cloid[9]] = o.Deadline
 		}
 		if action == "quote" && len(p.state.Wave) == 0 {
 			if err = p.plan(s); err != nil {
@@ -304,12 +318,17 @@ func (p *pilot) round(ctx context.Context, action string) (PilotReport, error) {
 				}
 				continue
 			}
-			r := Request{Method: Place, Buy: step.Buy, Level: step.Level, Base: step.Base, Limit: step.Limit, Deadline: uint64(s.Head.Timestamp) + p.cfg.QuoteSeconds, Priority: Renewal}
+			deadline := quoteDeadline(p.cfg, time.Unix(int64(s.Head.Timestamp), 0), step.Level, taken)
+			if deadline == 0 {
+				return report, nil
+			}
+			r := Request{Method: Place, Buy: step.Buy, Level: step.Level, Base: step.Base, Limit: step.Limit, Deadline: deadline, Priority: Renewal}
 			if err = p.approve(s, r); err != nil {
 				return report, err
 			}
 			e = Envelope{Request: r, Client: step.New}
 			p.state.Owned[step.New.String()] = true
+			taken[step.Level] = deadline
 		}
 		if err = p.send(ctx, s, e); errors.Is(err, errCross) {
 			delete(p.state.Owned, step.New.String())
@@ -420,6 +439,7 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 	// Reconcile a sent hash, but never re-sign a pending addition after a pull.
 	if action == "pull" {
 		p.state.Pulling = true
+		p.repins = 0
 		p.state.Wave = nil
 		if err = p.save(); err != nil {
 			return empty, err
@@ -434,4 +454,40 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 func (cfg PilotConfig) level(id int, buy bool, bp int, fair, mark *big.Int) (*big.Int, *big.Int, error) {
 	share := new(big.Int).Quo(dollars(cfg.MaxPositionUSD), big.NewInt(int64(cfg.Levels)))
 	return quote.PilotLevel(id, buy, bp, fair, mark, dollars(cfg.LevelUSD), share, risk.Defaults().Delay)
+}
+
+// quoteDeadline keeps each level at least ten seconds behind every level
+// already resting or approved in the current placement window.
+func quoteDeadline(cfg PilotConfig, head time.Time, level byte, taken map[byte]uint64) uint64 {
+	base := uint64(head.Unix())
+	if existing, ok := taken[level]; ok {
+		if existing <= base+cfg.renewLead()+1 {
+			return 0
+		}
+		return existing
+	}
+	full := base + cfg.QuoteSeconds
+	candidates := []uint64{full}
+	for other, existing := range taken {
+		if other != level && existing >= 10 {
+			candidates = append(candidates, existing-10)
+		}
+	}
+	var deadline uint64
+	for _, candidate := range candidates {
+		if candidate > full || candidate <= base+cfg.renewLead()+1 {
+			continue
+		}
+		valid := true
+		for other, existing := range taken {
+			if other != level && (candidate > existing && candidate-existing < 10 || existing > candidate && existing-candidate < 10 || candidate == existing) {
+				valid = false
+				break
+			}
+		}
+		if valid && candidate > deadline {
+			deadline = candidate
+		}
+	}
+	return deadline
 }

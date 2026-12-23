@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	c "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/risk"
 )
 
@@ -66,8 +67,17 @@ func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 		time.Now().UnixMilli() < int64(s.Feed.TimestampMs+p.cfg.PriceSeconds*1000) {
 		return p.save()
 	}
+	// A stale pin may get one fresh, independently pinned price read.
+	if rereadEligible(p, s, trip) {
+		p.rereadUsed = true
+		if ok := p.reread(ctx, s); ok {
+			return p.save()
+		}
+	}
 	if trip != "" {
 		p.stop(trip)
+	} else {
+		p.rereadUsed = false
 	}
 	if p.state.Halt != "" {
 		return ErrStopped
@@ -94,22 +104,47 @@ func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 		bound = p.priceUntil
 	}
 	ctx = context.WithValue(ctx, retryUntil{}, bound)
+	// A crossed quote always starts a full pull before any renewal decision.
+	crossed := false
 	for _, o := range s.Orders {
-		if o.Deadline <= uint64(time.Now().Unix())+p.cfg.renewLead() ||
-			(o.IsLong && o.LimitPrice.Cmp(s.Feed.IndexPrice) >= 0) || (!o.IsLong && o.LimitPrice.Cmp(s.Feed.IndexPrice) <= 0) {
-			p.state.Pulling = true
-			p.state.Wave = nil
-			if err = p.save(); err != nil {
-				return err
-			}
-			return p.cancelWindow(ctx, s.Orders)
+		if o.IsLong && o.LimitPrice.Cmp(s.Feed.IndexPrice) >= 0 || !o.IsLong && o.LimitPrice.Cmp(s.Feed.IndexPrice) <= 0 {
+			crossed = true
+			break
 		}
+	}
+	if crossed {
+		p.state.Pulling = true
+		p.repins = 0
+		p.state.Wave = nil
+		if err = p.save(); err != nil {
+			return err
+		}
+		return p.cancelWindow(ctx, s.Orders)
 	}
 	if p.state.Pulling {
 		if len(s.Orders) > 0 {
 			return p.cancelWindow(ctx, s.Orders)
 		}
 		p.state.Pulling = false
+	}
+	var dueLevel byte
+	var dueDeadline uint64
+	for _, o := range s.Orders {
+		if o.Deadline > uint64(time.Now().Unix())+p.cfg.renewLead() {
+			continue
+		}
+		if dueLevel == 0 || o.Deadline < dueDeadline {
+			dueLevel, dueDeadline = o.Cloid[9], o.Deadline
+		}
+	}
+	if dueLevel != 0 {
+		level := make([]c.GetOrderDetailsResultDetails, 0, 2)
+		for _, o := range s.Orders {
+			if o.Cloid[9] == dueLevel {
+				level = append(level, o)
+			}
+		}
+		return p.cancelWindow(ctx, level)
 	}
 	if len(s.Orders) == 2*p.cfg.Levels {
 		return nil
@@ -136,6 +171,7 @@ func (p *pilot) serve(ctx context.Context) error {
 	// Crash recovery must re-enumerate. Cached IDs may have expired offline.
 	p.state.Resting = nil
 	p.state.Pulling = true
+	p.repins = 0
 	p.state.Wave = nil
 	if err := p.save(); err != nil {
 		return err

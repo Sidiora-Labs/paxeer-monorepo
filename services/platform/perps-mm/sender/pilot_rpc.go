@@ -54,6 +54,7 @@ type pilotJournal struct {
 }
 type pilot struct {
 	priceUntil time.Time
+	rereadUsed bool
 	timing     *pilotTiming
 	cfg        PilotConfig
 	dir        *os.File
@@ -66,7 +67,14 @@ type pilot struct {
 	staleAges  stalePriceAges
 	haveStale  bool
 	afterSend  func()
+	saveHook   func()
 	broadcasts int
+
+	repins         int
+	stepWrites     int
+	stepWriteTotal time.Duration
+	stepWriteMax   time.Duration
+	stepPinAgeMS   int64
 }
 
 func privateFile(path string) (*os.File, error) {
@@ -100,6 +108,11 @@ func pilotKey(f *os.File) (*ecdsa.PrivateKey, error) {
 }
 
 func (p *pilot) save() error {
+	started := time.Now()
+	defer func() { p.recordJournalWrite(time.Since(started)) }()
+	if p.saveHook != nil {
+		p.saveHook()
+	}
 	name := filepath.Join(p.dir.Name(), "journal.json")
 	f, err := os.CreateTemp(p.dir.Name(), ".next-")
 	if err != nil {
@@ -121,6 +134,14 @@ func (p *pilot) save() error {
 		return err
 	}
 	return p.dir.Sync()
+}
+
+func (p *pilot) recordJournalWrite(d time.Duration) {
+	p.stepWrites++
+	p.stepWriteTotal += d
+	if d > p.stepWriteMax {
+		p.stepWriteMax = d
+	}
 }
 
 func (p *pilot) nonce(ctx context.Context) error {
@@ -206,6 +227,9 @@ func (p *pilot) send(ctx context.Context, s bookState, e Envelope) error {
 	if err = p.save(); err != nil {
 		return err
 	}
+	if e.Request.Method == Place {
+		p.recordPinAge(s)
+	}
 	return p.broadcast(ctx)
 }
 
@@ -229,6 +253,9 @@ func (p *pilot) broadcast(ctx context.Context) error {
 	err = p.rpc.SendTransaction(ctx, tx)
 	if err == nil && p.afterSend != nil {
 		p.afterSend()
+	}
+	if err == nil {
+		p.repins = 0
 	}
 	if err != nil {
 		return fmt.Errorf("ambiguous broadcast %s: %w", a.Hash, err)

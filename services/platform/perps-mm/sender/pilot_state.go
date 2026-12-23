@@ -58,7 +58,10 @@ func readAt[T any](ctx context.Context, rpc *ethclient.Client, n *big.Int, arg a
 
 type bookState struct {
 	validAtReadStart bool
+	chainFresh       bool
+	markFresh        bool
 	Head             pilotHead
+	Market           c.GetMarketConfigResultConfig
 	Mark             *big.Int
 	Feed             c.FeedGetPriceResultValue
 	Account          c.GetAccountResultState
@@ -164,10 +167,13 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 		}
 	}
 	m := cfg.Config
+	s.Market = m
 	if m.Symbol != "BTC" || m.SzDecimals != 5 || m.PxDecimals != 1 {
 		return s, fmt.Errorf("unexpected BTC grid %s %d %d", m.Symbol, m.SzDecimals, m.PxDecimals)
 	}
 	s.Mark, s.Feed = mark.MarkPrice, feed.Value
+	s.chainFresh = s.Feed.Fresh
+	s.markFresh = mark.Fresh
 	s.validAtReadStart = quote.PilotIndex(0, uint64(h.Number), uint64(h.Timestamp)*1000, uint64(started), p.cfg.PriceSeconds*1000, m, s.Feed, mark) == nil
 	s.Feed.Fresh = quote.PilotIndex(0, uint64(h.Number), uint64(h.Timestamp)*1000, uint64(time.Now().UnixMilli()), p.cfg.PriceSeconds*1000, m, s.Feed, mark) == nil
 	check, err := headAt(ctx, p.rpc, hexutil.EncodeBig(n))

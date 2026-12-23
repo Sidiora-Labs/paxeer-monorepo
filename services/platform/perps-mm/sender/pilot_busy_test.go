@@ -52,7 +52,7 @@ func TestBusyRead(t *testing.T) {
 
 func TestPilotReadWidth(t *testing.T) {
 	cfg := PilotDefaults()
-	if cfg.MaxOpen != 2 {
+	if cfg.MaxOpen != 3 {
 		t.Fatal(cfg.MaxOpen)
 	}
 	cfg.Directory, cfg.RPC, cfg.KeyFile, cfg.Account = "data", "local", "file", "0x0000000000000000000000000000000000000001"
