@@ -99,7 +99,7 @@ export function getSymbolColumn(
 export function getLastColumn() {
   return {
     title: i18n.t("markets.column.last"),
-    dataIndex: "24h_close",
+    dataIndex: "last_price",
     align: "right",
     onSort: true,
     width: 100,
@@ -291,7 +291,7 @@ export function getLastAnd24hPercentageColumn(
               tick={record.quote_tick}
               size="xs"
             >
-              {record["24h_close"]}
+              {record.mark_price}
             </Text.numeral>
             <Text.numeral
               rule="percentages"

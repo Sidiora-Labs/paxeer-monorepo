@@ -248,7 +248,7 @@ const ListItem: React.FC<ListItemProps> = (props) => {
           tick={item.quote_tick}
           className="oui-tabular-nums oui-text-end"
         >
-          {item["24h_close"]}
+          {item.mark_price}
         </Text.numeral>
       </Flex>
 

@@ -14,10 +14,16 @@ class MarketCalculator extends BaseCalculator<any> {
     if (Array.isArray(data)) {
       return data.map((ticker: WSMessage.Ticker) => {
         const market = markets[ticker.symbol];
-        const change = priceWindowChange(ticker.close, ticker.open);
+        const markPrice =
+          (ticker as WSMessage.Ticker & { mark_price?: number }).mark_price ??
+          market?.mark_price ??
+          ticker.close;
+        const change = priceWindowChange(markPrice, ticker.open);
         const data = {
           ...market,
-          "24h_close": ticker.close,
+          mark_price: markPrice,
+          last_price: ticker.close,
+          "24h_close": markPrice,
           "24h_high": ticker.high,
           "24h_low": ticker.low,
           "24h_open": ticker.open,

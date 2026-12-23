@@ -68,23 +68,45 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
 
   const value = useMemo(() => {
     if (!info) return null;
-    if (!ticker || ticker.symbol !== symbol) return info;
+    const tickerMarkPrice =
+      ticker && ticker.symbol === symbol && Number.isFinite(ticker.mark_price)
+        ? ticker.mark_price
+        : undefined;
+    const effectiveMarkPrice = markPrice ?? tickerMarkPrice ?? info.mark_price;
+
+    if (!ticker || ticker.symbol !== symbol) {
+      if (!Number.isFinite(effectiveMarkPrice)) return info;
+      const change = priceWindowChange(effectiveMarkPrice, info["24h_open"]);
+      return {
+        ...info,
+        mark_price: effectiveMarkPrice,
+        "24h_close": effectiveMarkPrice,
+        change: change === null ? undefined : change / 100,
+        "24h_change":
+          change === null ? undefined : effectiveMarkPrice - info["24h_open"],
+      };
+    }
+
+    const displayPrice = effectiveMarkPrice ?? ticker.close;
 
     const config: any = {
       ...info,
-      mark_price: markPrice,
+      mark_price: displayPrice,
       index_price: indexPrice,
       open_interest: openInterest ?? marketMap?.[symbol]?.open_interest,
     };
 
     Object.assign(config, infoFieldsOfTicker(ticker));
+    config.last_price = ticker.close;
+    config.mark_price = displayPrice;
+    config["24h_close"] = displayPrice;
 
-    const change = priceWindowChange(ticker.close, ticker.open);
+    const change = priceWindowChange(displayPrice, ticker.open);
     config["change"] = change === null ? undefined : change / 100;
     config["24h_change"] =
-      change === null ? undefined : ticker.close - ticker.open;
+      change === null ? undefined : displayPrice - ticker.open;
     return config;
-  }, [info, symbol, ticker, openInterest, marketMap]);
+  }, [info, symbol, ticker, markPrice, indexPrice, openInterest, marketMap]);
 
   const [range, setRange] = useState<{
     symbol: string;
