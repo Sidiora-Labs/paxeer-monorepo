@@ -16,6 +16,9 @@ import { candleFeedUrl } from "@paxeer-network/paxeer-backend/core/feeds";
 import { activePoll } from "@paxeer-network/paxeer-backend/core/net/realtime";
 import { fetchWithPolicy } from "@paxeer-network/paxeer-backend/core/net/fetch";
 
+const DIRECT_TICKER_REFRESH_MS = 5_000;
+const STREAM_STALE_AFTER_MS = 10_000;
+
 export const useTickerStream = (symbol: string, includeRange = false) => {
   if (!symbol) {
     throw new SDKError("Symbol is required");
@@ -24,10 +27,14 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
     `/v1/public/futures/${symbol}`,
     {
       revalidateOnFocus: false,
+      refreshInterval: DIRECT_TICKER_REFRESH_MS,
     },
   );
 
-  const [ticker, setTicker] = useState<any>();
+  const [tickerState, setTickerState] = useState<
+    { value: any; receivedAt: number } | undefined
+  >();
+  const [streamFresh, setStreamFresh] = useState(false);
 
   const symbolRef = useRef<string>(symbol);
   symbolRef.current = symbol;
@@ -46,16 +53,32 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
             return;
           }
 
-          setTicker(message);
+          setTickerState({ value: message, receivedAt: Date.now() });
+          setStreamFresh(true);
         },
       },
     );
 
     return () => {
-      setTicker(undefined);
+      setTickerState(undefined);
+      setStreamFresh(false);
       unsubscribe?.();
     };
   }, [symbol]);
+
+  useEffect(() => {
+    if (!tickerState) return;
+    const refreshFreshness = () => {
+      setStreamFresh(
+        Date.now() - tickerState.receivedAt <= STREAM_STALE_AFTER_MS,
+      );
+    };
+    refreshFreshness();
+    const timer = setInterval(refreshFreshness, 1_000);
+    return () => clearInterval(timer);
+  }, [tickerState]);
+
+  const ticker = tickerState?.value;
 
   const { data: markPrices } = useMarkPricesStream();
   const { data: indexPrice } = useIndexPrice(symbol);
@@ -74,7 +97,10 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
         : undefined;
     const effectiveMarkPrice = markPrice ?? tickerMarkPrice ?? info.mark_price;
 
-    if (!ticker || ticker.symbol !== symbol) {
+    const streamTicker =
+      streamFresh && ticker && ticker.symbol === symbol ? ticker : undefined;
+
+    if (!streamTicker) {
       if (!Number.isFinite(effectiveMarkPrice)) return info;
       const change = priceWindowChange(effectiveMarkPrice, info["24h_open"]);
       return {
@@ -106,7 +132,16 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
     config["24h_change"] =
       change === null ? undefined : displayPrice - ticker.open;
     return config;
-  }, [info, symbol, ticker, markPrice, indexPrice, openInterest, marketMap]);
+  }, [
+    info,
+    symbol,
+    ticker,
+    streamFresh,
+    markPrice,
+    indexPrice,
+    openInterest,
+    marketMap,
+  ]);
 
   const [range, setRange] = useState<{
     symbol: string;
