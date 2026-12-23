@@ -84,9 +84,9 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
     </Flex>
   );
 
-  const lastPrice = (
+  const markPrice = (
     <Flex width={"100%"} justify={"between"}>
-      <Text intensity={54}>{t("common.lastPrice")}</Text>
+      <Text intensity={54}>{t("common.markPrice")}</Text>
       <Text.numeral
         dp={quote_dp}
         suffix={<Text intensity={36}> {tokenDisplayName(quote)}</Text>}
@@ -209,7 +209,7 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
         >
           {header}
           <Divider className="oui-w-full" />
-          {lastPrice}
+          {markPrice}
           {inputForm}
           {slider}
           {footer}
