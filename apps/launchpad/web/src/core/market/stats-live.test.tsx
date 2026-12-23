@@ -9,15 +9,15 @@ import { WindowStatsCard } from '@/widgets/terminal/right-rail/window-stats-card
 import StatsAuditPanel from '@/widgets/coin/stats-audit-panel';
 import type { PoolStats } from './use-stats-batch';
 
-const live = vi.hoisted(() => ({ event: () => {}, call: vi.fn() }));
+const live = vi.hoisted(() => ({ event: () => {}, call: vi.fn(), rankings: null as unknown }));
 vi.mock('@/core/realtime/use-data-stream', () => ({
   useMarketTopics(topics: string[], options: { onEvent(): void }) {
-    if (topics.length && topics.every(topic => topic.startsWith('market.stats.'))) live.event = options.onEvent;
+    if (topics.length && (topics.every(topic => topic.startsWith('market.stats.')) || topics.every(topic => topic.startsWith('market.rankings.')))) live.event = options.onEvent;
   },
 }));
 vi.mock('./operations', () => ({ useOperations: () => live }));
 vi.mock('./client', () => ({ useMarketClient: () => ({ config: { apiOrigin: wire.origin } }) }));
-vi.mock('./use-rankings', () => ({ useRankings: () => ({ data: wire.v2Reads.responses.rankingsTrending.body }) }));
+vi.mock('./use-rankings', () => ({ useRankings: () => ({ data: live.rankings ?? wire.v2Reads.responses.rankingsTrending.body }) }));
 vi.mock('./pool-listings', () => ({ usePoolListings: () => ({}) }));
 vi.mock('@/hooks/market/use-token-metadata', () => ({ useTokenMetadataBatch: () => ({}) }));
 vi.mock('./use-pool-snapshot', () => ({ usePoolSnapshot: () => ({ isPending: false }) }));
@@ -99,4 +99,35 @@ it('limits two ranked rows to one update per 150 ms through 50 stats frames', as
       for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(150);
     }
   } finally { view.close(); }
+});
+
+it('keeps a large stats batch fallback within one second of a ranking frame', async () => {
+  const originalRankings = live.rankings;
+  const pools = Array.from({ length: 6 }, (_, index) => `0x${String(index + 1).padStart(40, '0')}`);
+  live.rankings = {
+    ...wire.v2Reads.responses.rankingsTrending.body,
+    data: { snapshot: { ...wire.v2Reads.responses.rankingsTrending.body.data.snapshot, items: pools.map((poolAddress, rank) => ({ ...wire.v2Reads.responses.rankingsTrending.body.data.snapshot.items[rank % 2], poolAddress, rank: rank + 1 })) } },
+  };
+  const reads: number[] = [];
+  live.call.mockImplementation(async () => {
+    reads.push(Date.now());
+    const batch = structuredClone(wire.v2Reads.responses.statsBatch.body);
+    batch.data.items = pools.map((poolAddress, index) => ({ ...batch.data.items[index % batch.data.items.length], poolAddress }));
+    return batch;
+  });
+  function List() {
+    const { rows } = useExploreRows('trending');
+    return <div data-count={pools.length}>{rows.map(row => <span key={row.poolAddress}>{row.mcap}</span>)}</div>;
+  }
+  const view = mount(<List />);
+  try {
+    await advance(10);
+    reads.length = 0;
+    live.event();
+    await advance(999);
+    expect(reads).toHaveLength(1);
+    live.event();
+    await advance(1);
+    expect(reads.length).toBeGreaterThanOrEqual(2);
+  } finally { view.close(); live.rankings = originalRankings; }
 });
