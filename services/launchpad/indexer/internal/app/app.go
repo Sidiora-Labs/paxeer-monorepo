@@ -1355,6 +1355,8 @@ func (h *canonicalRuntimeHead) Head(ctx context.Context) (int64, error) {
 	if conversionErr != nil {
 		return 0, conversionErr
 	}
+	writeStart := time.Now()
+	defer func() { source.RecordHeadWrite(ctx, time.Since(writeStart)) }()
 	if err = h.store.RetainCommittedHead(ctx, h.stream, headHeightInt64, strings.ToLower(head.Hash.Hex()), head.SourceID); err != nil {
 		return 0, err
 	}

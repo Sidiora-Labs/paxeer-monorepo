@@ -305,7 +305,8 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			}
 		}
 		started := time.Now()
-		head, err := p.deps.Head.Head(ctx)
+		headCtx := source.WithHeadWriteTiming(ctx, func(duration time.Duration) { times.headWrite = duration })
+		head, err := p.deps.Head.Head(headCtx)
 		times.head = time.Since(started)
 		if err != nil {
 			p.deps.Logger.Error("get head failed, retrying", slog.String("err", err.Error()))

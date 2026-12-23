@@ -12,13 +12,14 @@ import (
 type passKey struct{}
 
 type passParts struct {
-	total, head, lease, blocksLogs, receipts, commit, publication time.Duration
-	roundTrips                                                    int
+	total, head, headWrite, lease, blocksLogs, receipts, commit, publication time.Duration
+	roundTrips                                                               int
 }
 
 func (p *passParts) add(q passParts) {
 	p.total += q.total
 	p.head += q.head
+	p.headWrite += q.headWrite
 	p.lease += q.lease
 	p.blocksLogs += q.blocksLogs
 	p.receipts += q.receipts
@@ -30,7 +31,7 @@ func (p *passParts) add(q passParts) {
 func (p passParts) fields() []any {
 	other := p.total - p.head - p.lease - p.blocksLogs - p.receipts - p.commit - p.publication
 	return []any{
-		"passMs", p.total.Milliseconds(), "headMs", p.head.Milliseconds(), "leaseMs", p.lease.Milliseconds(),
+		"passMs", p.total.Milliseconds(), "headMs", p.head.Milliseconds(), "headWriteMs", p.headWrite.Milliseconds(), "leaseMs", p.lease.Milliseconds(),
 		"blocksLogsMs", p.blocksLogs.Milliseconds(), "receiptsPinnedMs", p.receipts.Milliseconds(),
 		"commitMs", p.commit.Milliseconds(), "commitRoundTrips", p.roundTrips,
 		"publicationMs", p.publication.Milliseconds(), "otherMs", other.Milliseconds(),
