@@ -100,11 +100,11 @@ export function ScreenerWidget({ filter, view }: WidgetProps) {
         ) : (
           <>
             {explore.stats.state === 'unsupported' ? <UnavailableState variant="chip" plural="auto" surface={1} wrap className="self-start" title="Live stats" operation={explore.stats.operation} status={explore.stats.status} notServed={explore.stats.notServed} onRetry={explore.retrySources} /> : null}
-            <ul className={cn('gap-2', cards ? 'grid grid-cols-2' : 'flex flex-col')}>
+            <ul ref={explore.visiblePoolRootRef} className={cn('gap-2', cards ? 'grid grid-cols-2' : 'flex flex-col')}>
               {rows.map(row => {
                 const risk = screenerRisk(row);
                 return (
-                  <li key={row.poolAddress} className="flex flex-col rounded-md bg-surface-2 pb-1.5">
+                  <li key={row.poolAddress} data-pool={row.poolAddress} className="flex flex-col rounded-md bg-surface-2 pb-1.5">
                     <CoinCard
                       variant={cards ? 'grid' : 'screener'}
                       surface="surface-1"

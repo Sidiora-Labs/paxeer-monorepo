@@ -1,5 +1,5 @@
 'use client';
-import { useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode, type RefCallback } from 'react';
 import { MarketReadNotice } from '@/core/market/read-notice';
 import { useSparkline } from '@/core/market/use-sparkline';
 import { cn } from '@/lib/utils';
@@ -25,7 +25,7 @@ function GridCard({ row, period, starred, onToggleStar }: GridCardProps) {
   const visible = useVisible(ref);
   const sparkline = useSparkline(visible ? row.poolAddress : null);
   return (
-    <li ref={ref} className="flex flex-col">
+    <li ref={ref} data-pool={row.poolAddress} className="flex flex-col">
       <CoinCard
         variant="grid"
         surface="canvas"
@@ -74,9 +74,10 @@ export interface ExploreGridProps {
   period?: ChangeWindow;
   /** Shown above the cards, e.g. to say the list is a fallback. */
   notice?: ReactNode;
+  visiblePoolRootRef?: RefCallback<HTMLElement>;
 }
 
-export function ExploreGrid({ rows, isStarred, onToggleStar, loading, hasMore, loadingMore, moreError, onLoadMore, empty, disclosure, label, period = '24h', notice }: ExploreGridProps) {
+export function ExploreGrid({ rows, isStarred, onToggleStar, loading, hasMore, loadingMore, moreError, onLoadMore, empty, disclosure, label, period = '24h', notice, visiblePoolRootRef }: ExploreGridProps) {
   if (loading) {
     return (
       <div aria-busy="true" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,var(--spacing-token-card-min-width)),1fr))] gap-3">
@@ -87,7 +88,7 @@ export function ExploreGrid({ rows, isStarred, onToggleStar, loading, hasMore, l
   }
   if (rows.length === 0) return <div data-explore-empty className={cn(cardClass, 'overflow-hidden')}>{notice}{empty}</div>;
   return (
-    <section aria-label={label} className="flex flex-col gap-3">
+    <section ref={visiblePoolRootRef} aria-label={label} className="flex flex-col gap-3">
       {notice}
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,var(--spacing-token-card-min-width)),1fr))] gap-3">
         {rows.map(row => <GridCard key={row.poolAddress} row={row} period={period} starred={isStarred(row.poolAddress)} onToggleStar={onToggleStar} />)}

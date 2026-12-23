@@ -87,7 +87,7 @@ function PairRow({ row, metadata, timeframe }: PairRowProps) {
     : <span data-numeric title={row.circulatingMcapRaw ? `Circulating market cap ${formatCompactUsd(row.circulatingMcapRaw, { raw: true, compact: true })}` : undefined} className="text-sm font-bold tabular-nums text-text">{formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}</span>;
   const statisticsClass = 'flex h-full shrink-0 flex-col items-end justify-center gap-0.5';
   return (
-    <li className="sl-hairline relative flex h-11 items-center gap-2 bg-surface-1 px-2 transition-colors duration-fast hover:bg-surface-hover">
+    <li data-pool={row.poolAddress} className="sl-hairline relative flex h-11 items-center gap-2 bg-surface-1 px-2 transition-colors duration-fast hover:bg-surface-hover">
       <Link prefetch={false} href={terminalPoolPath(row.poolAddress)} aria-label={`${row.symbol} ${row.name}`} className="absolute inset-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-[calc(var(--sl-focus-offset)*-1)] focus-visible:outline-focus" />
       <Avatar src={row.image} name={row.name} size="md" shape="square" decorative badge={row.stage ? <StageBadge stage={row.stage} size={launchpadGeometry.smallBadge} /> : undefined} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -182,7 +182,7 @@ function NewPairsBody({ state, timeframe }: { state: ExploreRowsState; timeframe
   if (buckets.newPairs.length === 0) return <EmptyState icon={Sprout} title="No new coins yet" body="New launches appear here as soon as they are created." action={<Button variant="secondary" size="sm" href="/create">Create coin</Button>} />;
   return (
     <>
-      <ul className="flex flex-col gap-0.5 bg-canvas" aria-label="New pairs">
+      <ul ref={state.visiblePoolRootRef} className="flex flex-col gap-0.5 bg-canvas" aria-label="New pairs">
         {buckets.newPairs.map(row => (
           <PairRow key={row.poolAddress} row={row} timeframe={timeframe} metadata={row.tokenAddress ? metadata[row.tokenAddress] ?? null : null} />
         ))}

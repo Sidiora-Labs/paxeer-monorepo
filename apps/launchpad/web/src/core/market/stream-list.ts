@@ -49,7 +49,7 @@ export function installListFrame(cache: QueryClient, key: QueryKey, frame: Frame
     if (options.snapshot && options.generatedAt && Date.parse(options.generatedAt) < Date.parse(current.generatedAt)) return false;
     if (BigInt(payload.watermark.height) < BigInt(previous.watermark.height)) return false;
     if (previous.watermark.height === payload.watermark.height && previous.watermark.blockHash.toLowerCase() !== payload.watermark.blockHash.toLowerCase()) return false;
-    if ((older(payload.watermark, previous.watermark) && !options.snapshot) || (!options.snapshot && previous.snapshotId === payload.snapshotId)) return true;
+    if (older(payload.watermark, previous.watermark) || (!options.snapshot && previous.snapshotId === payload.snapshotId)) return true;
     const limit = Number(key[5]);
     const page = appendRankingPage(null, {
       ...current, generatedAt: payload.computedAt, revision: frame.revision, watermark: payload.watermark,
@@ -72,9 +72,8 @@ export function installListFrame(cache: QueryClient, key: QueryKey, frame: Frame
     const previous = items[index].watermark;
     if (options.snapshot && options.generatedAt && Date.parse(options.generatedAt) < Date.parse(current.generatedAt)) return false;
     const sameBlock = previous.height === payload.watermark.height;
-    if (older(payload.watermark, previous) && !options.snapshot) return true;
+    if (older(payload.watermark, previous)) return true;
     if (sameBlock && previous.blockHash.toLowerCase() !== payload.watermark.blockHash.toLowerCase()) return false;
-    if (older(payload.watermark, previous) && BigInt(payload.watermark.height) < BigInt(previous.height)) return false;
     if (!options.snapshot && sameBlock && previous.projectionRevision === payload.watermark.projectionRevision) return true;
     items[index] = payload;
     cache.setQueryData(key, { ...current, generatedAt: options.generatedAt ?? current.generatedAt, revision: frame.revision, watermark: frame.watermark, data: { ...current.data, items } });

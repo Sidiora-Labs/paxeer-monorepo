@@ -181,7 +181,7 @@ export function ExploreRow({ row, columns, density, starred, onToggleStar, perio
   };
 
   return (
-    <tr ref={ref} className={cn('relative transition-colors duration-fast hover:bg-surface-hover', densityRowClass[density])}>
+    <tr ref={ref} data-pool={row.poolAddress} className={cn('relative transition-colors duration-fast hover:bg-surface-hover', densityRowClass[density])}>
       {specs.map(spec => {
         if (spec.id in columns && !columns[spec.id as OptionalColumn]) return null;
         return (

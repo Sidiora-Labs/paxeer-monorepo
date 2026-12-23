@@ -1,6 +1,6 @@
 'use client';
 import { displayCoinText } from '@/utils/coin-text';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefCallback } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useRankings, type RankingCategory, type RankingsResponse } from '@/core/market/use-rankings';
 import { useStatsBatch, statsByPool, type PoolStats } from '@/core/market/use-stats-batch';
@@ -153,6 +153,75 @@ export interface ExploreRowsState {
   listings: Loadable<Record<string, PoolListing>>;
   metadata: Loadable<Record<string, TokenMetadata | null>>;
   enrichmentPending: boolean;
+  /** Root element containing only this list's rendered pool rows. */
+  visiblePoolRootRef: RefCallback<HTMLElement>;
+}
+
+const visiblePoolLimit = 12;
+
+/** Tracks rendered ranking rows and publishes a stable, top-to-bottom subset. */
+function useVisiblePoolSubset(pools: readonly string[], enabled: boolean): { visible: string[]; visiblePoolRootRef: RefCallback<HTMLElement> } {
+  const [visible, setVisible] = useState<string[]>([]);
+  const [root, setRoot] = useState<HTMLElement | null>(null);
+  const visiblePoolRootRef = useCallback<RefCallback<HTMLElement>>(node => setRoot(node), []);
+  const poolsRef = useRef(pools);
+  poolsRef.current = pools;
+  // Reordering ranking rows should update the published order through poolsRef
+  // without rebuilding the observer or restarting its debounce timer.
+  const poolsIdentity = useMemo(() => [...pools].sort().join(','), [pools]);
+  useEffect(() => {
+    if (!enabled || poolsRef.current.length <= 14 || !root || typeof IntersectionObserver === 'undefined') {
+      setVisible([]);
+      return;
+    }
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const observed = new Set<Element>();
+    const intersecting = new Set<string>();
+    const publish = () => {
+      timer = null;
+      if (disposed || document.hidden) return;
+      const next = poolsRef.current.filter(pool => intersecting.has(pool)).slice(0, visiblePoolLimit);
+      setVisible(current => {
+        const nextSet = new Set(next);
+        // Keep an existing subscription while it still covers every visible row.
+        if (next.every(pool => current.includes(pool))) return current;
+        if (current.length === next.length && current.every(pool => nextSet.has(pool))) return current;
+        return next;
+      });
+    };
+    const schedule = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(publish, 1000);
+    };
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const pool = (entry.target as HTMLElement).dataset.pool?.toLowerCase();
+        if (!pool) continue;
+        if (entry.isIntersecting) intersecting.add(pool);
+        else intersecting.delete(pool);
+      }
+      schedule();
+    });
+    const observeRows = () => {
+      for (const node of root.querySelectorAll<HTMLElement>('[data-pool]')) {
+        const pool = node.dataset.pool?.toLowerCase();
+        if (pool && poolsRef.current.includes(pool) && !observed.has(node)) { observed.add(node); observer.observe(node); }
+      }
+    };
+    observeRows();
+    const mutations = new MutationObserver(observeRows);
+    mutations.observe(root, { childList: true, subtree: true });
+    const onVisibility = () => { if (!document.hidden) { observeRows(); schedule(); } };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      disposed = true;
+      if (timer !== null) clearTimeout(timer);
+      mutations.disconnect(); observer.disconnect(); observed.clear();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [poolsIdentity, enabled, root]);
+  return { visible, visiblePoolRootRef };
 }
 
 function mergeLoadable<A, B>(a: Loadable<A>, b: Loadable<B> | null, merge: (x: A, y: B | null) => A): Loadable<A> {
@@ -198,10 +267,13 @@ export function useExploreRows(category: RankingCategory, enabled = true): Explo
   }, [query.data, query.dataUpdatedAt, cursor, category]);
 
   const pools = useMemo(() => snapshot?.data.snapshot.items.map(item => item.poolAddress.toLowerCase()) ?? [], [snapshot]);
+  const { visible: visiblePools, visiblePoolRootRef } = useVisiblePoolSubset(pools, enabled);
   const first = useMemo(() => chunk(pools, 0), [pools]);
   const second = useMemo(() => chunk(pools, marketLimits.rankingPage), [pools]);
-  const statsA = useStatsBatch(first);
-  const statsB = useStatsBatch(second);
+  const firstVisible = useMemo(() => visiblePools.filter(pool => first.includes(pool)), [visiblePools, first]);
+  const secondVisible = useMemo(() => firstVisible.length === 0 ? visiblePools.filter(pool => second.includes(pool)) : [], [firstVisible.length, visiblePools, second]);
+  const statsA = useStatsBatch(first, firstVisible);
+  const statsB = useStatsBatch(second, secondVisible);
   const listings = usePoolListings(pools, listSorts.has(category) ? category as PoolListSort : undefined);
   const tokens = useMemo(() => pools.map(pool => listings.data?.[pool]?.tokenAddress ?? null).filter((value): value is string => value !== null), [pools, listings.data]);
   const metadata = useTokenMetadataBatch(tokens);
@@ -266,5 +338,6 @@ export function useExploreRows(category: RankingCategory, enabled = true): Explo
     listings: pools.length === 0 ? { state: 'ready', data: {} } : loadable(listings, 'IF_POOL_DETAIL'),
     metadata: tokens.length === 0 ? { state: 'ready', data: {} } : loadable(metadata, 'LEGACY_METADATA_BATCH'),
     enrichmentPending: pools.length > 0 && (statsA.isPending || (second.length > 0 && statsB.isPending) || listings.isPending || (tokens.length > 0 && metadata.isPending)),
+    visiblePoolRootRef,
   };
 }

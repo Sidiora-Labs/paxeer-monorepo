@@ -51,13 +51,13 @@ export async function fetchStatsBatch(operations: Operations, addresses: readonl
  * any requested pool has no projection; that failure surfaces as the real
  * error, never as a partial synthetic batch.
  */
-export function useStatsBatch(addresses: readonly string[]): UseQueryResult<StatsBatchResponse> {
+export function useStatsBatch(addresses: readonly string[], visiblePools: readonly string[] = []): UseQueryResult<StatsBatchResponse> {
   const client = useMarketClient();
   const operations = useOperations();
   const pools = [...new Set(addresses.map(marketAddress))].sort();
   if (pools.length > marketLimits.rankingPage) throw new RangeError('Stats batch exceeds 50 pools');
   const queryKey = queryKeys.statsBatch(client.config.apiOrigin, pools);
-  useRefetchOnAnyEvent({ queryKeys: [queryKey], topics: pools.map(marketTopics.stats), throttleMs: 150, enabled: pools.length > 0 });
+  useRefetchOnAnyEvent({ queryKeys: [queryKey], topics: pools.map(marketTopics.stats), throttleMs: 150, enabled: pools.length > 0, visiblePools });
   return useMarketQuery({
     queryKey,
     queryFn: ({ signal }) => fetchStatsBatch(operations, pools, signal),
