@@ -660,6 +660,16 @@ func runConfigured(parent context.Context, cfg config.Config, logger *slog.Logge
 			app.loop(ctx, 250*time.Millisecond, baselineJob, app.baselineAhead.Drain)
 		}()
 	}
+	if app.baseline != nil {
+		go func() {
+			release, e := app.tracker.Acquire()
+			if e != nil {
+				return
+			}
+			defer release()
+			app.baseline.RunCoverageWindow(ctx, logger)
+		}()
+	}
 	if !app.startAccountingJobs(ctx, runtimeErr, cancel, inventory.NewInventoryCatchUp(app.accounting)) {
 		app.startBackgroundJobs(ctx)
 	}

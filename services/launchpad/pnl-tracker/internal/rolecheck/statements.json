@@ -1077,17 +1077,23 @@
     "role": "pnl_runtime",
     "kind": "SELECT",
     "tables": [
+      "indexer.indexer_ingest_leases_v1",
       "indexer.indexer_ingest_watermarks_v1"
     ],
     "sequences": [],
-    "functions": [],
+    "functions": [
+      "pg_catalog.clock_timestamp"
+    ],
     "columns": [
       "chain_id",
+      "expires_at",
+      "fence_token",
+      "owner_instance",
       "raw_complete_height",
       "stream_id",
       "typed_complete_height"
     ],
-    "sha256": "afa5f8cb4fdb2bed16522fb2ccbfd31c7a9afba525f1352bd5a5b8adc2fe38dc"
+    "sha256": "1cbfa9ff0768214655857becd35c8e2f42e0d42ce4fc5a24a98777d791bc8743"
   },
   {
     "id": "internal/production/l16/baseline.go:BaselineAuthority.coverage:2",
@@ -8731,5 +8737,97 @@
       "version"
     ],
     "sha256": "40fc7a727606559a0980b9a99c51ff19fe29500ef8fa181eba56695f60a7900c"
+  },
+  {
+    "id": "internal/production/l16/coverage_window.go:BaselineAuthority.coverageWindowStep:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/coverage_window.go",
+    "function": "BaselineAuthority.coverageWindowStep",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_canonical_creations_v1"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.min"
+    ],
+    "columns": [
+      "height"
+    ],
+    "sha256": "acdc2caac9351d27a6c1279cb6f6bf9b3b1c1e7e52dc9ff0f91813d9c9ab783f"
+  },
+  {
+    "id": "internal/production/l16/coverage_window.go:BaselineAuthority.coverageWindowStep:2",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/coverage_window.go",
+    "function": "BaselineAuthority.coverageWindowStep",
+    "call": 2,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_ingest_leases_v1",
+      "indexer.indexer_ingest_watermarks_v1"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.clock_timestamp",
+      "pg_catalog.least"
+    ],
+    "columns": [
+      "chain_id",
+      "expires_at",
+      "fence_token",
+      "owner_instance",
+      "raw_complete_height",
+      "stream_id",
+      "typed_complete_height"
+    ],
+    "sha256": "1cbfa9ff0768214655857becd35c8e2f42e0d42ce4fc5a24a98777d791bc8743"
+  },
+  {
+    "id": "internal/production/l16/coverage_window.go:countCoverageRange:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/coverage_window.go",
+    "function": "countCoverageRange",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_block_completeness_v1",
+      "indexer.indexer_raw_logs_v1"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.count"
+    ],
+    "columns": [
+      "c.chain_id",
+      "c.fetch_complete",
+      "c.height",
+      "c.raw_count",
+      "c.required_decode_complete",
+      "c.stream_id",
+      "r.chain_id",
+      "r.height"
+    ],
+    "sha256": "5fc003d9303892da88ff859452a47beedf769fe522105179695d84ccd173474e"
+  },
+  {
+    "id": "internal/production/l16/coverage_window.go:BaselineAuthority.coverageWindowStepDown:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/coverage_window.go",
+    "function": "BaselineAuthority.coverageWindowStepDown",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_canonical_creations_v1"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.min"
+    ],
+    "columns": [
+      "height"
+    ],
+    "sha256": "acdc2caac9351d27a6c1279cb6f6bf9b3b1c1e7e52dc9ff0f91813d9c9ab783f"
   }
 ]
