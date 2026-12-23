@@ -181,10 +181,12 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 	if err := g.Wait(); err != nil {
 		return err
 	}
+	reverted := false
 	for i, r := range receipts {
 		a := &w[i]
 		a.Block, a.BlockHash, a.Used, a.EffectiveWei, a.Reverted = r.BlockNumber.Uint64(), r.BlockHash, r.GasUsed, r.EffectiveGasPrice, r.Status != 1
 		if a.Reverted {
+			reverted = true
 			fmt.Printf("revert method=%s nonce=%d hash=%s\n", a.Intent.Request.Method, a.Intent.Nonce, a.Hash)
 			if placing {
 				p.stop("placement revert")
@@ -195,7 +197,10 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 	}
 	p.state.Resting = nil
 	p.state.Next = end
-	return p.save()
+	if p.state.Halt != "" || reverted {
+		return p.save()
+	}
+	return p.saveBackground()
 }
 
 func printUnsettled(w []pilotAttempt, committed uint64, committedKnown bool, elapsed time.Duration) {

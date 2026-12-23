@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -84,6 +85,272 @@ type pilot struct {
 	stepLastSend    time.Time
 	stepWriteAtSend time.Duration
 	stepSends       int
+	writer          *pilotJournalWriter
+	journalLock     *sync.Mutex
+}
+
+type journalSnapshot struct {
+	seq    uint64
+	data   []byte
+	handed time.Time
+}
+
+type journalHandover struct {
+	seq    uint64
+	handed time.Time
+}
+
+type pilotJournalWriter struct {
+	mu          sync.Mutex
+	dir         *os.File
+	pending     *journalSnapshot
+	seq         uint64
+	renamed     uint64
+	durable     uint64
+	handovers   []journalHandover
+	lastBgStart time.Time
+	err         error
+	dropped     uint64
+	lastLog     time.Time
+	wake        chan struct{}
+	done        chan struct{}
+	stop        chan struct{}
+	journalLock *sync.Mutex
+}
+
+var pilotJournalSync = func(f *os.File) error { return f.Sync() }
+var pilotJournalRename = os.Rename
+var pilotJournalDirSync = func(f *os.File) error { return f.Sync() }
+
+func newPilotJournalWriter(dir *os.File, journalLock *sync.Mutex) *pilotJournalWriter {
+	if journalLock == nil {
+		journalLock = new(sync.Mutex)
+	}
+	w := &pilotJournalWriter{dir: dir, journalLock: journalLock, wake: make(chan struct{}, 1), done: make(chan struct{}), stop: make(chan struct{})}
+	go w.loop()
+	return w
+}
+
+func (w *pilotJournalWriter) loop() {
+	defer close(w.done)
+	for {
+		select {
+		case <-w.wake:
+			w.mu.Lock()
+			last := w.lastBgStart
+			w.mu.Unlock()
+			if wait := 5*time.Second - time.Since(last); !last.IsZero() && wait > 0 {
+				t := time.NewTimer(wait)
+				select {
+				case <-t.C:
+				case <-w.stop:
+					if !t.Stop() {
+						<-t.C
+					}
+					w.flushPending()
+					return
+				}
+			}
+			w.mu.Lock()
+			pending := w.pending
+			w.pending = nil
+			if pending != nil {
+				w.lastBgStart = time.Now()
+			}
+			w.mu.Unlock()
+			if pending == nil {
+				continue
+			}
+			w.mu.Lock()
+			overtaken := pending.seq <= w.durable
+			w.mu.Unlock()
+			if overtaken {
+				continue
+			}
+			if err := w.writeBytes(pending.data, pending.seq, "background", pending.handed); err != nil {
+				w.setError(err)
+			}
+			w.mu.Lock()
+			more := w.pending != nil
+			w.mu.Unlock()
+			if more {
+				select {
+				case w.wake <- struct{}{}:
+				default:
+				}
+			}
+		case <-w.stop:
+			w.flushPending()
+			return
+		}
+	}
+}
+
+func (w *pilotJournalWriter) enqueueBytes(data []byte) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.seq++
+	now := time.Now()
+	if w.pending != nil {
+		w.dropped++
+	}
+	w.pending = &journalSnapshot{seq: w.seq, data: append([]byte(nil), data...), handed: now}
+	w.handovers = append(w.handovers, journalHandover{seq: w.seq, handed: now})
+	select {
+	case w.wake <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+func (w *pilotJournalWriter) stale() bool {
+	w.mu.Lock()
+	oldest := time.Time{}
+	if len(w.handovers) != 0 {
+		oldest = w.handovers[0].handed
+	}
+	w.mu.Unlock()
+	return !oldest.IsZero() && time.Since(oldest) >= 30*time.Second
+}
+
+func (w *pilotJournalWriter) error() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.takeErrorLocked()
+}
+
+func (w *pilotJournalWriter) takeErrorLocked() error {
+	err := w.err
+	w.err = nil
+	return err
+}
+
+func (w *pilotJournalWriter) setError(err error) {
+	w.mu.Lock()
+	if w.err == nil {
+		w.err = err
+	}
+	w.mu.Unlock()
+}
+
+func (w *pilotJournalWriter) intentBytes(data []byte) error {
+	w.mu.Lock()
+	w.seq++
+	seq := w.seq
+	now := time.Now()
+	w.handovers = append(w.handovers, journalHandover{seq: seq, handed: now})
+	w.mu.Unlock()
+	return w.writeBytes(data, seq, "intent", now)
+}
+
+func (w *pilotJournalWriter) flushPending() {
+	for {
+		w.mu.Lock()
+		p := w.pending
+		w.pending = nil
+		w.mu.Unlock()
+		if p == nil {
+			return
+		}
+		w.mu.Lock()
+		overtaken := p.seq <= w.durable
+		w.mu.Unlock()
+		if overtaken {
+			continue
+		}
+		if err := w.writeBytes(p.data, p.seq, "background", p.handed); err != nil {
+			w.setError(err)
+		}
+	}
+}
+
+func (w *pilotJournalWriter) stopAndFlush() error {
+	close(w.stop)
+	<-w.done
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.err
+}
+
+func (w *pilotJournalWriter) writeBytes(data []byte, seq uint64, kind string, handed time.Time) error {
+	started := time.Now()
+	f, err := os.CreateTemp(w.dir.Name(), ".next-")
+	if err != nil {
+		return err
+	}
+	name := f.Name()
+	defer os.Remove(name)
+	_, err = f.Write(append(data, '\n'))
+	if err == nil {
+		err = pilotJournalSync(f)
+	}
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	w.journalLock.Lock()
+	w.mu.Lock()
+	if seq <= w.renamed {
+		renamed := w.renamed
+		w.mu.Unlock()
+		w.journalLock.Unlock()
+		err = pilotJournalDirSync(w.dir)
+		if err == nil {
+			w.markDurable(renamed)
+		}
+		w.logWrite(data, kind, handed, started, err)
+		return err
+	}
+	w.mu.Unlock()
+	err = pilotJournalRename(name, filepath.Join(w.dir.Name(), "journal.json"))
+	if err == nil {
+		w.mu.Lock()
+		if seq > w.renamed {
+			w.renamed = seq
+		}
+		w.mu.Unlock()
+	}
+	w.journalLock.Unlock()
+	if err == nil {
+		err = pilotJournalDirSync(w.dir)
+	}
+	if err == nil {
+		w.markDurable(seq)
+	}
+	w.logWrite(data, kind, handed, started, err)
+	return err
+}
+
+func (w *pilotJournalWriter) markDurable(seq uint64) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if seq > w.durable {
+		w.durable = seq
+	}
+	cut := 0
+	for cut < len(w.handovers) && w.handovers[cut].seq <= w.durable {
+		cut++
+	}
+	if cut != 0 {
+		w.handovers = append([]journalHandover(nil), w.handovers[cut:]...)
+	}
+}
+
+func (w *pilotJournalWriter) logWrite(data []byte, kind string, handed, started time.Time, err error) {
+	if err != nil {
+		return
+	}
+	d := time.Since(started)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if d >= time.Second || time.Since(w.lastLog) >= 60*time.Second {
+		fmt.Printf("journal bytes=%d write_ms=%d kind=%s unsaved_ms=%d dropped=%d\n", len(data), d.Milliseconds(), kind, time.Since(handed).Milliseconds(), w.dropped)
+		w.lastLog = time.Now()
+		w.dropped = 0
+	}
 }
 
 func (p *pilot) addPhase(which *time.Duration, started time.Time) {
@@ -126,6 +393,15 @@ func (p *pilot) save() error {
 	if p.saveHook != nil {
 		p.saveHook()
 	}
+	if p.writer != nil {
+		return p.writer.intentBytes(encode(p.state))
+	}
+	lock := p.journalLock
+	if lock == nil {
+		lock = new(sync.Mutex)
+	}
+	lock.Lock()
+	defer lock.Unlock()
 	name := filepath.Join(p.dir.Name(), "journal.json")
 	f, err := os.CreateTemp(p.dir.Name(), ".next-")
 	if err != nil {
@@ -134,7 +410,7 @@ func (p *pilot) save() error {
 	defer os.Remove(f.Name())
 	err = json.NewEncoder(f).Encode(p.state)
 	if err == nil {
-		err = f.Sync()
+		err = pilotJournalSync(f)
 	}
 	closeErr := f.Close()
 	if err != nil {
@@ -143,10 +419,40 @@ func (p *pilot) save() error {
 	if closeErr != nil {
 		return closeErr
 	}
-	if err = os.Rename(f.Name(), name); err != nil {
+	if err = pilotJournalRename(f.Name(), name); err != nil {
 		return err
 	}
-	return p.dir.Sync()
+	return pilotJournalDirSync(p.dir)
+}
+
+// saveBackground hands an immutable copy to the single journal writer. Intent
+// saves continue through save and therefore remain on the send path.
+func (p *pilot) saveBackground() error {
+	if p.writer == nil {
+		return p.save()
+	}
+	if err := p.writer.error(); err != nil {
+		return err
+	}
+	if p.writer.stale() {
+		return p.save()
+	}
+	if p.saveHook != nil {
+		p.saveHook()
+	}
+	if err := p.writer.enqueueBytes(encode(p.state)); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (p *pilot) stopWriter() error {
+	if p.writer == nil {
+		return nil
+	}
+	err := p.writer.stopAndFlush()
+	p.writer = nil
+	return err
 }
 
 func (p *pilot) recordJournalWrite(d time.Duration) {

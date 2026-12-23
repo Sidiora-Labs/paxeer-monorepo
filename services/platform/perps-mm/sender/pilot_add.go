@@ -203,30 +203,48 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		window = append(window, a)
 	}
 	var err error
-sendLoop:
+	if len(window) == 0 {
+		return nil
+	}
+	// Reserve and persist the complete signed window once. The send loop only
+	// mutates receipt fields, so a restart can recover every handed nonce.
+	start = len(p.state.Attempts)
+	for _, a := range window {
+		p.state.Owned[a.Intent.Client.String()] = true
+		p.state.Attempts = append(p.state.Attempts, a)
+	}
+	if err = p.save(); err != nil {
+		return err
+	}
+	revoke := func(from int) error {
+		for _, a := range p.state.Attempts[start+from:] {
+			delete(p.state.Owned, a.Intent.Client.String())
+		}
+		p.state.Attempts = p.state.Attempts[:start+from]
+		return p.save()
+	}
 	for i, a := range window {
 		if !p.fits(ctx, s, i, len(window)-i) {
+			if err = revoke(i); err != nil {
+				return err
+			}
 			break
 		}
 		if ctx.Err() != nil || p.stopped() {
+			if err = revoke(i); err != nil {
+				return err
+			}
 			return ErrApproval
 		}
 		tx := signed[i]
-		p.state.Owned[a.Intent.Client.String()] = true
-		p.state.Attempts = append(p.state.Attempts, a)
-		if err = p.save(); err != nil {
-			return err
-		}
 		// Check again after the durable write and before every retry. Only
 		// unissued or explicitly refused entries can be withdrawn here.
 		for {
 			if !p.fits(ctx, s, i, 1) || p.stopped() {
-				p.state.Attempts = p.state.Attempts[:len(p.state.Attempts)-1]
-				delete(p.state.Owned, a.Intent.Client.String())
-				if err = p.save(); err != nil {
+				if err = revoke(i); err != nil {
 					return err
 				}
-				break sendLoop
+				break
 			}
 			p.recordPinAge(s)
 			sendStarted := time.Now()
@@ -246,14 +264,24 @@ sendLoop:
 			case <-time.After(50 * time.Millisecond):
 			}
 		}
+		if len(p.state.Attempts) == start+i {
+			break
+		}
 		if err != nil && !strings.Contains(err.Error(), "held at submitted awaiting nonce") {
+			if e := revoke(i + 1); e != nil {
+				return e
+			}
 			return fmt.Errorf("ambiguous placement %s: %w", a.Hash, err)
 		}
 	}
 	if start == len(p.state.Attempts) {
 		return nil
 	}
-	return p.finishWindow(ctx, p.state.Attempts[start:], false)
+	err = p.finishWindow(ctx, p.state.Attempts[start:], false)
+	if err != nil {
+		return err
+	}
+	return nil
 }
 
 // rpc/send.go returns this only after both Accept calls report ErrLayerNotOpen.

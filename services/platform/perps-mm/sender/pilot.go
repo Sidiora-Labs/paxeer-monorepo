@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -99,7 +100,7 @@ func (p *pilot) plan(s bookState) error {
 			p.state.Wave = append(p.state.Wave, step)
 		}
 	}
-	return p.save()
+	return p.saveBackground()
 }
 
 func (p *pilot) approve(s bookState, r Request, prior ...*Request) error {
@@ -399,7 +400,7 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 	if chain.Cmp(big.NewInt(125)) != 0 {
 		return empty, ErrInvalid
 	}
-	p := pilot{timing: timing, cfg: cfg, dir: dir, rpc: rpc, key: key, owner: owner, afterSend: afterSend}
+	p := pilot{timing: timing, cfg: cfg, dir: dir, rpc: rpc, key: key, owner: owner, afterSend: afterSend, journalLock: new(sync.Mutex)}
 	raw, err := os.ReadFile(filepath.Join(cfg.Directory, "journal.json"))
 	if action == "setup" {
 		if os.Getenv("OWNER_APPROVED") != "BTC_PILOT_20000" || cfg.CapitalUSD != 20000 {
@@ -434,7 +435,13 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 	}
 	p.state.Epoch++
 	if action == "serve" {
-		return empty, p.serve(ctx)
+		p.writer = newPilotJournalWriter(dir, p.journalLock)
+		serveErr := p.serve(ctx)
+		writerErr := p.stopWriter()
+		if serveErr == nil {
+			serveErr = writerErr
+		}
+		return empty, serveErr
 	}
 	// Reconcile a sent hash, but never re-sign a pending addition after a pull.
 	if action == "pull" {

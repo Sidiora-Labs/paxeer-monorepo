@@ -65,7 +65,7 @@ func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 	// A stale source still requires a verified pull.
 	if trip == "stale price" && s.validAtReadStart && p.state.Halt == "" &&
 		time.Now().UnixMilli() < int64(s.Feed.TimestampMs+p.cfg.PriceSeconds*1000) {
-		return p.save()
+		return p.saveBackground()
 	}
 	// A stale pin may get one fresh, independently pinned price read.
 	if rereadEligible(p, s, trip) {
@@ -87,7 +87,7 @@ func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 	}
 	*last = s.Head
 	fmt.Printf("head=%d orders=%d inventory=%s daily=%s peak=%s\n", report.Height, report.Orders, report.Inventory, report.Daily, report.Peak)
-	if err = p.save(); err != nil {
+	if err = p.saveBackground(); err != nil {
 		return err
 	}
 	port, err := p.portfolio(s)
@@ -116,7 +116,7 @@ func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 		p.state.Pulling = true
 		p.repins = 0
 		p.state.Wave = nil
-		if err = p.save(); err != nil {
+		if err = p.saveBackground(); err != nil {
 			return err
 		}
 		return p.cancelWindow(ctx, s.Orders)
@@ -166,7 +166,14 @@ func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 
 func (cfg PilotConfig) renewLead() uint64 { return min(10, cfg.QuoteSeconds/2) }
 
-func (p *pilot) serve(ctx context.Context) error {
+func (p *pilot) serve(ctx context.Context) (err error) {
+	if p.writer != nil {
+		defer func() {
+			if e := p.stopWriter(); err == nil {
+				err = e
+			}
+		}()
+	}
 	// A restart always reconciles and clears old quotes before new approvals.
 	// Crash recovery must re-enumerate. Cached IDs may have expired offline.
 	p.state.Resting = nil

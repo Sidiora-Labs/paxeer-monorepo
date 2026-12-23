@@ -1236,8 +1236,8 @@ func TestJoinStepLine(t *testing.T) {
 		switch {
 		case v["pin_age_ms"] > 0:
 			placing++
-			// the head line, the plan, one a placement, the settlement
-			if v["writes"] < 4 || v["pin_age_ms"] < 900 || v["pin_age_ms"] > 5000 || v["read_ms"] < 200 {
+			// one intent write for the whole window; the rest goes to the background writer
+			if v["writes"] < 1 || v["writes"] > 2 || v["pin_age_ms"] < 900 || v["pin_age_ms"] > 5000 || v["read_ms"] < 200 {
 				t.Errorf("a placing step: %s", l)
 			}
 		case v["reads"] > 0:
