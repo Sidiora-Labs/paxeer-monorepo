@@ -231,11 +231,12 @@ func (p *pilot) serve(ctx context.Context) error {
 				return e
 			}
 			fmt.Println(p.haltLine())
-			clean := p.emergency()
+			drainStarted := time.Now()
+			clean := p.emergency(drainStarted)
 			if !healAllowed(startupLatch, reason, settledBefore, cancellationsOnly, clean, p.settled()) || !transient(p.state.Halt) {
 				return ErrStopped
 			}
-			if err = p.heal(ctx, &last); err != nil {
+			if err = p.heal(ctx, &last, drainStarted); err != nil {
 				return err
 			}
 			continue
@@ -247,7 +248,7 @@ func (p *pilot) serve(ctx context.Context) error {
 	}
 }
 
-func (p *pilot) emergency() bool {
+func (p *pilot) emergency(started time.Time) bool {
 	clean := true
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -258,14 +259,42 @@ func (p *pilot) emergency() bool {
 			if errors.Is(err, ErrStopped) && r.Height != 0 && r.Orders == 0 {
 				cancel()
 				fmt.Printf("halt verified zero height=%d inventory=%s\n", r.Height, r.Inventory)
+				if time.Since(started) >= time.Minute {
+					clean = false
+				}
 				return clean
 			}
 		}
-		clean = false
+		if !drainRoundClean(err) || time.Since(started) >= time.Minute {
+			clean = false
+		}
 		cancel()
 		fmt.Println("unverified drain, retrying", err)
 		time.Sleep(250 * time.Millisecond)
 	}
+}
+
+// A drain round is clean only when every cause is a retryable read exhaustion.
+func drainRoundClean(err error) bool {
+	if err == nil {
+		return false
+	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		causes := joined.Unwrap()
+		if len(causes) == 0 {
+			return false
+		}
+		for _, cause := range causes {
+			if !drainRoundClean(cause) {
+				return false
+			}
+		}
+		return true
+	}
+	if wrapped, ok := err.(interface{ Unwrap() error }); ok {
+		return drainRoundClean(wrapped.Unwrap())
+	}
+	return errors.Is(err, errReadBusy) || errors.Is(err, context.DeadlineExceeded)
 }
 
 var errExpiredApproval = errors.New("expired approval")
@@ -321,7 +350,7 @@ func (p *pilot) restartSlot(now int64) bool {
 
 // Only the process which verified a clean drain may release its own
 // transient latch. A restart with any existing incident requires reset.
-func (p *pilot) heal(ctx context.Context, last *pilotHead) error {
+func (p *pilot) heal(ctx context.Context, last *pilotHead, drainStarted time.Time) error {
 	for {
 		select {
 		case <-ctx.Done():
@@ -338,8 +367,10 @@ func (p *pilot) heal(ctx context.Context, last *pilotHead) error {
 			err = p.nonce(step)
 		}
 		cancel()
-		if errors.Is(err, errReadBusy) {
-			continue
+		if errors.Is(err, errReadBusy) || errors.Is(err, context.DeadlineExceeded) {
+			if time.Since(drainStarted) < time.Minute {
+				continue
+			}
 		}
 		if err != nil {
 			return err
@@ -349,7 +380,7 @@ func (p *pilot) heal(ctx context.Context, last *pilotHead) error {
 			if err = p.save(); err != nil {
 				return err
 			}
-			p.emergency()
+			p.emergency(time.Now())
 			return ErrStopped
 		}
 		if s.Head.Number <= last.Number {
