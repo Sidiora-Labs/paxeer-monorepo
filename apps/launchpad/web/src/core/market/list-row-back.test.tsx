@@ -7,7 +7,7 @@ import wire from '@/core/test-fixtures/market-production/core-api-wire.json';
 import { useExploreRows } from '@/widgets/explore/use-explore-rows';
 import { useMarketTopics } from '@/core/realtime/use-data-stream';
 import { queryKeys } from '@/core/query-keys';
-import { retainNewestCachedStats } from './use-stats-batch';
+import { retainNewestCachedStats, type StatsBatchResponse } from './use-stats-batch';
 
 const fixtureStats = wire.stats.body.data.stats;
 const fixtureRanking = wire.v2Reads.responses.rankingsTrending.body.data.snapshot;
@@ -198,7 +198,7 @@ it('merges 50 pools from 20 cached keys in a few milliseconds', () => {
   const times: number[] = [];
   for (let i = 0; i < 100; i++) {
     const started = performance.now();
-    retainNewestCachedStats(client, 'fixture', response);
+    retainNewestCachedStats(client, 'fixture', response as unknown as StatsBatchResponse);
     times.push(performance.now() - started);
   }
   times.sort((a, b) => a - b);
