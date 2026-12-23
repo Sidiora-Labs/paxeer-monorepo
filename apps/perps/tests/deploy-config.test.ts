@@ -28,6 +28,14 @@ const REMOVED = [
   "NEXT_PUBLIC_SPOT_",
 ] as const;
 
+const INCIDENT_CHART_ASSETS = [
+  "bundles/runtime.4d986d07cb97d8edacba.js",
+  "bundles/en.4026.6f886b4ecb915f046a50.js",
+  "bundles/9662.03109f673cda5962c847.css",
+  "bundles/7346.a2efeed47130dd4e832c.js",
+  "bundles/library.f5eaeb6901219f861981.js",
+] as const;
+
 function read(rel: string): string {
   return readFileSync(path.join(ROOT, rel), "utf8");
 }
@@ -201,8 +209,20 @@ function imageDockerfileMatchesOffchainImages() {
   );
   assert.match(
     dockerfile,
-    /test -f apps\/web\/public\/static\/charting_library\/charting_library\.standalone\.js \|\| \{ echo .* exit 1; \}/,
+    /test -s apps\/web\/public\/static\/charting_library\/charting_library\.standalone\.js/,
   );
+  assert.match(dockerfile, /test -d apps\/web\/public\/static\/datafeeds/);
+  assert.match(
+    dockerfile,
+    /find apps\/web\/public\/static\/datafeeds -type f -print -quit/,
+  );
+  assert.match(
+    dockerfile,
+    /test -s "apps\/web\/public\/static\/charting_library\/\$asset"/,
+  );
+  for (const asset of INCIDENT_CHART_ASSETS)
+    assert.ok(dockerfile.includes(asset), `Dockerfile does not guard ${asset}`);
+  assert.match(dockerfile, /missing runtime chart asset/);
   assert.ok(all.includes("RUN pnpm install --frozen-lockfile"));
   assert.match(dockerfile, /PORT=3000/);
   assert.match(dockerfile, /\/api\/build-id/);

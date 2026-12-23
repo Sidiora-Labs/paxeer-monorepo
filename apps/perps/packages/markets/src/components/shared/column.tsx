@@ -98,8 +98,10 @@ export function getSymbolColumn(
 
 export function getLastColumn() {
   return {
-    title: i18n.t("markets.column.last"),
-    dataIndex: "last_price",
+    // Market lists must use the live mark. The last trade can be stale and has
+    // no age indicator in this compact dropdown surface.
+    title: i18n.t("markets.column.mark"),
+    dataIndex: "mark_price",
     align: "right",
     onSort: true,
     width: 100,

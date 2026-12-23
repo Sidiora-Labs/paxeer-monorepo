@@ -43,9 +43,9 @@ export const EditSheet: FC<EditSheetState> = (props) => {
 
   const header = <EditSheetHeader item={item} />;
 
-  const lastPrice = (
+  const markPrice = (
     <Flex width={"100%"} justify={"between"}>
-      <Text>{t("common.lastPrice")}</Text>
+      <Text>{t("common.markPrice")}</Text>
       <Text.numeral dp={symbolInfo.quote_dp}>
         {props.markPrice ?? "--"}
       </Text.numeral>
@@ -145,7 +145,7 @@ export const EditSheet: FC<EditSheetState> = (props) => {
       >
         {header}
         <Divider intensity={8} className="oui-w-full" />
-        {lastPrice}
+        {markPrice}
         <Flex width={"100%"} direction={"column"} itemAlign={"stretch"} gap={2}>
           {triggerPriceInput}
           {renderPriceInput()}
