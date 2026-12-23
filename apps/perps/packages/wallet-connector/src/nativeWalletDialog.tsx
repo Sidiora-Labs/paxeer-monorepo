@@ -85,9 +85,13 @@ export function NativeWalletDialog() {
             size={isMobile ? "xl" : undefined}
             disabled={!email.includes("@")}
             onClick={async () => {
-              const result = await auth.signInWithEmail(email);
-              if (result.ok) setEmailSent(true);
-              else toast.error(result.error ?? "Unable to sign in.");
+              try {
+                const result = await auth.signInWithEmail(email);
+                if (result.ok) setEmailSent(true);
+                else toast.error(result.error ?? "Unable to sign in.");
+              } catch (error) {
+                toast.error(errorMessageForDisplay(error));
+              }
             }}
           >
             Continue with email
