@@ -18,12 +18,12 @@
  *     recomputed as trades land). There is no all-pools trade topic in v2.
  */
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { installListFrame } from '@/core/market/stream-list';
 import { useQueryClient } from '@tanstack/react-query';
 import type { QueryKey } from '@tanstack/react-query';
 import { useMarketTopics } from '@/core/realtime/use-data-stream';
-import { marketTopics, type MarketPoolFamily } from '@/core/realtime/data-stream';
+import { marketTopics, TopicConnectionPolicyError, type MarketPoolFamily } from '@/core/realtime/data-stream';
 
 /**
  * Returns a throttled function: invokes `fn` immediately on the leading edge,
@@ -152,22 +152,32 @@ export function useRefetchOnAnyEvent(opts: RefetchOnAnyEventOptions): void {
     keysRef.current = keys;
   });
   const key = keys.length === 1 ? keys[0] : undefined;
-  // Reserve space for rankings and the active market on the shared
-  // 20-topic connection. Larger batches keep the ranking-driven read.
   const batch = key?.[0] === 'production-market' && key[2] === 'stats-batch';
   const pools = batch ? key.slice(3) as string[] : [];
-  const streamRows = pools.length > 0 && pools.length <= 5;
-  const wanted = streamRows ? pools.map(marketTopics.stats) : topics;
+  const batchLimit = 14;
+  const batchIdentity = `${batch ? 'batch' : 'other'}:${pools.join(',')}:${enabled}`;
+  const [fallback, setFallback] = useState<{ identity: string; active: boolean }>({ identity: '', active: false });
+  const batchFallback = batch && (pools.length > batchLimit || (fallback.identity === batchIdentity && fallback.active));
+  const directBatch = batch && !batchFallback;
+  const wanted = directBatch ? pools.map(marketTopics.stats) : batch ? PLATFORM_TOPICS : topics;
   const invalidate = useThrottledCallback(() => {
     for (const k of keysRef.current) {
       if (!document.hidden) void qc.invalidateQueries({ queryKey: k, exact: true }, { cancelRefetch: false });
     }
-  }, batch && opts.throttleMs === undefined ? 1_000 : throttleMs);
+  }, batch && batchFallback ? 1_000 : throttleMs);
   const installed = useRef(false);
   const identity = wanted.join(',');
   useEffect(() => { installed.current = false; }, [identity, enabled]);
   useMarketTopics(wanted, {
     enabled,
+    unionLimit: directBatch ? batchLimit : undefined,
+    onError: error => {
+      if (batch && error instanceof TopicConnectionPolicyError) {
+        setFallback({ identity: batchIdentity, active: true });
+        return true;
+      }
+      return false;
+    },
     onSnapshot: snapshot => {
       const updated = key && snapshot.topics.length === wanted.length &&
         snapshot.topics.every(frame => installListFrame(qc, key, frame));

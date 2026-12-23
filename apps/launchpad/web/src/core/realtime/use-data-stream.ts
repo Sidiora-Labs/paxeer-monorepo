@@ -21,6 +21,9 @@ export interface UseMarketTopicsOptions {
   onEvent(event: V2StreamEvent): void;
   onSnapshot?(snapshot: V2TopicSnapshot): void;
   onStatus?(status: ReconnectStatus): void;
+  /** Called for synchronous subscription failures. Return true when handled. */
+  onError?(error: unknown): boolean | void;
+  unionLimit?: number;
   enabled?: boolean;
 }
 
@@ -33,6 +36,7 @@ export function useMarketTopics(topics: readonly string[], options: UseMarketTop
   const callbacks = useRef(options);
   useEffect(() => { callbacks.current = options; });
   const enabled = options.enabled ?? true;
+  const unionLimit = options.unionLimit;
   const identity = JSON.stringify([...new Set(topics)].sort());
   useEffect(() => {
     const wanted = JSON.parse(identity) as string[];
@@ -42,6 +46,7 @@ export function useMarketTopics(topics: readonly string[], options: UseMarketTop
     try {
       release = subscribeMarketTopics(client, {
         topics: wanted,
+        unionLimit,
         signal: controller.signal,
         onSnapshot: snapshot => { if (!controller.signal.aborted) callbacks.current.onSnapshot?.(snapshot); },
         onEvent: event => { if (!controller.signal.aborted) callbacks.current.onEvent(event); },
@@ -50,10 +55,10 @@ export function useMarketTopics(topics: readonly string[], options: UseMarketTop
       });
     } catch (error) {
       // Topic policy (more than 20 topics on the shared connection) or an invalid topic.
-      reportError(error, { area: 'market-stream', action: 'subscribe' });
+      if (!callbacks.current.onError?.(error)) reportError(error, { area: 'market-stream', action: 'subscribe' });
     }
     return () => { controller.abort(); release(); };
-  }, [client, identity, enabled]);
+  }, [client, identity, enabled, unionLimit]);
   return status;
 }
 

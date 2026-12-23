@@ -50,6 +50,8 @@ export const PUBLIC_SNAPSHOT_PATH = '/v2/snapshots';
 
 export interface MarketTopicSubscription {
   topics: string[];
+  /** Maximum shared union this member can occupy. Defaults to the server limit. */
+  unionLimit?: number;
   /** Topic snapshot installed on every (re)connect, filtered to this subscription's topics. Must commit synchronously. */
   onSnapshot?(snapshot: V2TopicSnapshot): void;
   onEvent(event: V2StreamEvent): void;
@@ -72,6 +74,7 @@ export function subscribeMarketTopics(client: MarketClient, subscription: Market
   try {
     detach = stream.subscribe({
       topics: subscription.topics,
+      unionLimit: subscription.unionLimit,
       installSnapshot: snapshot => { subscription.onSnapshot?.(snapshot); },
       onEvent: event => subscription.onEvent(event),
       onHeartbeat: subscription.onHeartbeat,
@@ -93,6 +96,8 @@ import { beforeFirstFrameTransport } from './topic-snapshot';
 export class TopicConnectionPolicyError extends Error { readonly code = 'TOPIC_CONNECTION_POLICY_REQUIRED'; }
 export interface CanonicalSubscription {
   topics: string[];
+  /** Maximum shared union this member can occupy. Defaults to the server limit. */
+  unionLimit?: number;
   installSnapshot(snapshot: V2TopicSnapshot): void;
   onEvent(event: V2StreamEvent): void;
   onHeartbeat?(): void;
@@ -155,11 +160,12 @@ export class CanonicalDataStream {
   subscribe(subscription: CanonicalSubscription): () => void {
     if (this.disposed) throw new Error('STREAM_DISPOSED');
     if (this.authenticated && !this.authorization) throw new Error('AUTH_REQUIRED');
+    const limit = subscription.unionLimit ?? 20;
+    const topics = [...new Set([...this.union, ...subscription.topics])].sort();
+    if (topics.length > limit) throw new TopicConnectionPolicyError(`more than ${limit} topics requires an explicit separate connection`);
     decodeV2Contract('Subscribe', { op: 'subscribe', subscriptionId: 'browser-topic-policy', topics: subscription.topics, afterCursor: null });
     subscription.signal?.throwIfAborted();
     const member: CanonicalSubscription = { ...subscription, topics: [...subscription.topics] };
-    const topics = [...new Set([...this.union, ...member.topics])].sort();
-    if (topics.length > 20) throw new TopicConnectionPolicyError('More than20topics requires an explicit separate connection');
     const id = Symbol(); this.members.set(id, member);
     let disposed = false;
     const release = () => {
