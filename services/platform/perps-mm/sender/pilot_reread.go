@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"sync"
 	"time"
 
 	c "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
@@ -11,7 +12,7 @@ import (
 	"github.com/ethereum/go-ethereum/common/hexutil"
 )
 
-const priceRereadLimit = time.Second
+const priceRereadLimit = 2 * time.Second
 
 func rereadEligible(p *pilot, s bookState, trip string) bool {
 	return trip == "stale price" && s.validAtReadStart && !p.rereadUsed && p.state.Halt == "" &&
@@ -45,12 +46,24 @@ func (p *pilot) reread(parent context.Context, first bookState) bool {
 		return false
 	}
 	n := new(big.Int).SetUint64(uint64(h.Number))
-	feed, err := readAt[c.FeedGetPriceResult](ctx, p.rpc, n, c.FeedGetPriceArgs{MarketId: big.NewInt(0)})
-	if err != nil {
-		return false
-	}
-	mark, err := readAt[c.GetMarkPriceDetailsResult](ctx, p.rpc, n, c.GetMarkPriceDetailsArgs{MarketId: big.NewInt(0)})
-	if err != nil {
+	var (
+		feed    c.FeedGetPriceResult
+		feedErr error
+		mark    c.GetMarkPriceDetailsResult
+		markErr error
+	)
+	var reads sync.WaitGroup
+	reads.Add(2)
+	go func() {
+		defer reads.Done()
+		feed, feedErr = readAt[c.FeedGetPriceResult](ctx, p.rpc, n, c.FeedGetPriceArgs{MarketId: big.NewInt(0)})
+	}()
+	go func() {
+		defer reads.Done()
+		mark, markErr = readAt[c.GetMarkPriceDetailsResult](ctx, p.rpc, n, c.GetMarkPriceDetailsArgs{MarketId: big.NewInt(0)})
+	}()
+	reads.Wait()
+	if feedErr != nil || markErr != nil {
 		return false
 	}
 	check, err := headAt(ctx, p.rpc, hexutil.EncodeBig(n))
