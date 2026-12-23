@@ -12,12 +12,13 @@ import { useMarkPrice } from "./useMarkPrice";
 import { useMarkPricesStream } from "./useMarkPricesStream";
 import { useMarketMap } from "./useMarket/market.store";
 import { useOpenInterest } from "./useOpenInterest";
+import { resolveTickerMarkPrice } from "./tickerFallback";
 import { candleFeedUrl } from "@paxeer-network/paxeer-backend/core/feeds";
 import { activePoll } from "@paxeer-network/paxeer-backend/core/net/realtime";
 import { fetchWithPolicy } from "@paxeer-network/paxeer-backend/core/net/fetch";
 
 const DIRECT_TICKER_REFRESH_MS = 5_000;
-const STREAM_STALE_AFTER_MS = 10_000;
+const STREAM_STALE_AFTER_MS = 5_000;
 
 export const useTickerStream = (symbol: string, includeRange = false) => {
   if (!symbol) {
@@ -95,7 +96,12 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
       ticker && ticker.symbol === symbol && Number.isFinite(ticker.mark_price)
         ? ticker.mark_price
         : undefined;
-    const effectiveMarkPrice = markPrice ?? tickerMarkPrice ?? info.mark_price;
+    const effectiveMarkPrice = resolveTickerMarkPrice({
+      globalMarkPrice: markPrice,
+      streamFresh,
+      streamMarkPrice: tickerMarkPrice,
+      restMarkPrice: info.mark_price,
+    });
 
     const streamTicker =
       streamFresh && ticker && ticker.symbol === symbol ? ticker : undefined;
