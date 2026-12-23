@@ -9,7 +9,7 @@ type Frame = V2TopicSnapshot['topics'][number];
 type Watermark = StatsBatchResponse['data']['items'][number]['watermark'];
 type InstallFrameOptions = { snapshot?: boolean; generatedAt?: string };
 
-export function older(next: Watermark, current: Watermark) {
+function older(next: Watermark, current: Watermark) {
   return BigInt(next.height) < BigInt(current.height) ||
     (next.height === current.height && BigInt(next.projectionRevision) < BigInt(current.projectionRevision));
 }
