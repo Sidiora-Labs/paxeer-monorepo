@@ -366,7 +366,7 @@ const addFieldToMarkets = (
       "8h_funding": get8hFunding(item.est_funding_rate, info("funding_period")),
       change: get24hChange({
         change: item.change,
-        close: item["24h_close"],
+        close: item.mark_price,
         open: item["24h_open"],
       }),
       // The native catalogue classifies markets even without session data.
