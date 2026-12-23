@@ -16,6 +16,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	interfaces "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Public market statistics (the market.stats.<pool> topic of the core-api
@@ -45,6 +46,7 @@ const (
 	publicStatsLockKey       = "stats:public-market-stats:v1"
 	publicStatsMaxSyncEvents = 256
 	publicStatsMaxReversals  = 1000
+	publicStatsMaxRetries    = 3
 )
 
 // EventEmitter topic0 values (keccak256 of the canonical event signatures).
@@ -94,6 +96,19 @@ func (p *PublicStatsProjector) RefreshOnce(ctx context.Context, now time.Time) (
 	if p == nil || ctx == nil || now.IsZero() {
 		return out, ErrInvalid
 	}
+	for attempt := 0; ; attempt++ {
+		out, err := p.refreshOnce(ctx, now)
+		if err == nil || !publicStatsRetryableSerialization(err) || attempt >= publicStatsMaxRetries {
+			return out, err
+		}
+		if err := ctx.Err(); err != nil {
+			return out, err
+		}
+	}
+}
+
+func (p *PublicStatsProjector) refreshOnce(ctx context.Context, now time.Time) (PublicStatsResult, error) {
+	var out PublicStatsResult
 	after := ""
 	var failures error
 	for {
@@ -118,6 +133,11 @@ func (p *PublicStatsProjector) RefreshOnce(ctx context.Context, now time.Time) (
 		}
 		after = page.last
 	}
+}
+
+func publicStatsRetryableSerialization(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && (pgErr.Code == "40001" || pgErr.Code == "40P01")
 }
 
 type publicStatsPage struct {
