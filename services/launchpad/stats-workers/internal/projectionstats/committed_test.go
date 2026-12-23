@@ -157,6 +157,15 @@ func runCommittedRefreshUsesRealProjector(t *testing.T, withoutLock publicStatsF
 	}
 	first := frames[len(frames)-2].Payload
 	last := frames[len(frames)-1].Payload
+	for i, frame := range frames {
+		assertPriceAndValuationFields(t, frame.Payload, fmt.Sprintf("frame %d", i))
+	}
+	if valueOrNil(first.SpotPriceWad) != valueOrNil(withoutLock.Payload.SpotPriceWad) || valueOrNil(first.SpotPriceUsdlRaw) != valueOrNil(withoutLock.Payload.SpotPriceUsdlRaw) {
+		t.Fatalf("first trade prices=%s/%s, want unlocked=%s/%s", valueOrNil(first.SpotPriceWad), valueOrNil(first.SpotPriceUsdlRaw), valueOrNil(withoutLock.Payload.SpotPriceWad), valueOrNil(withoutLock.Payload.SpotPriceUsdlRaw))
+	}
+	if valueOrNil(last.SpotPriceWad) != valueOrNil(withoutLock.Payload.SpotPriceWad) || valueOrNil(last.SpotPriceUsdlRaw) != valueOrNil(withoutLock.Payload.SpotPriceUsdlRaw) {
+		t.Fatalf("last trade prices=%s/%s, want unlocked=%s/%s", valueOrNil(last.SpotPriceWad), valueOrNil(last.SpotPriceUsdlRaw), valueOrNil(withoutLock.Payload.SpotPriceWad), valueOrNil(withoutLock.Payload.SpotPriceUsdlRaw))
+	}
 	if first.Volume24hRaw != pending.USDLAmountRaw || first.TxCount24h != "1" {
 		stored := f.frame(f.real.Pool)
 		t.Fatalf("first trade aggregates volume=%s count=%s revision=%s source=%+v prior=%+v", first.Volume24hRaw, first.TxCount24h, stored.frame.Revision, first.SourceUpperPosition, prior)
@@ -260,6 +269,13 @@ func assertHolderFieldsEqual(t *testing.T, want, got PublicPoolStats) {
 	}
 }
 
+func assertPriceAndValuationFields(t *testing.T, doc PublicPoolStats, label string) {
+	t.Helper()
+	if doc.SpotPriceWad == nil || doc.SpotPriceUsdlRaw == nil || doc.TotalSupplyValuationUsdlRaw == nil || doc.CirculatingMarketCapUsdlRaw == nil {
+		t.Fatalf("%s has incomplete price or valuation fields: %+v", label, doc)
+	}
+}
+
 func int64OrNil(value *int64) string {
 	if value == nil {
 		return "<nil>"
@@ -303,6 +319,10 @@ func TestCarriedHolderFieldsAreAtomic(t *testing.T) {
 	}
 	if *doc.HolderCount != "2" || *doc.TotalSupplyRaw != "100" || *doc.CirculatingSupplyRaw != "80" || *doc.CirculationModel != circulationModel || *doc.Top10HolderShareBps != 4000 || *doc.CreatorHoldingShareBps != 1000 || doc.CirculatingMarketCapUsdlRaw == nil || *doc.CirculatingMarketCapUsdlRaw != "160" {
 		t.Fatalf("unexpected carried document: %+v", doc)
+	}
+	previous = PublicPoolStats{SpotPriceWad: ptr("1000000000000000000"), SpotPriceUsdlRaw: ptr("1"), TotalSupplyValuationUsdlRaw: ptr("100"), CirculatingMarketCapUsdlRaw: ptr("80"), SupplyValuationQuality: "verified", HolderCount: ptr("2"), TotalSupplyRaw: ptr("100"), CirculatingSupplyRaw: ptr("80"), CirculationModel: ptr(circulationModel), Top10HolderShareBps: ptrInt64(4000), CreatorHoldingShareBps: ptrInt64(1000)}
+	if carryHolderFields(&PublicPoolStats{}, previous) {
+		t.Fatal("carryHolderFields carried a document that lost price and valuations")
 	}
 }
 

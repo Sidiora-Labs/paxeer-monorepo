@@ -452,7 +452,7 @@ func carryHolderFields(doc *PublicPoolStats, previous PublicPoolStats) bool {
 	doc.Top10HolderShareBps = previous.Top10HolderShareBps
 	doc.CreatorHoldingShareBps = previous.CreatorHoldingShareBps
 	if doc.SpotPriceWad == nil {
-		return true
+		return previous.SpotPriceWad == nil && previous.SpotPriceUsdlRaw == nil && previous.TotalSupplyValuationUsdlRaw == nil && previous.CirculatingMarketCapUsdlRaw == nil && previous.SupplyValuationQuality == valueUnavailable
 	}
 	price, ok := new(big.Int).SetString(*doc.SpotPriceWad, 10)
 	if !ok || price.Sign() < 0 {
@@ -1238,9 +1238,13 @@ func (p *PublicStatsProjector) poolStatsTx(ctx context.Context, tx pgx.Tx, ancho
 		}
 	}
 	holdings, err := p.holdingsAtAnchorTx(ctx, tx, anchor, token, pool, creator)
-	if err != nil {
+	pendingTransfer := errors.Is(err, errPendingTransfer)
+	if err != nil && !pendingTransfer {
 		return doc, last, err
 	}
+	// Keep computing the market mark while holder coverage catches up. The
+	// pending error is returned after price and valuation fields are populated.
+	err = nil
 	decimals := -1
 	if holdings != nil {
 		count := strconv.FormatInt(holdings.count, 10)
@@ -1281,6 +1285,9 @@ func (p *PublicStatsProjector) poolStatsTx(ctx context.Context, tx pgx.Tx, ancho
 			doc.CirculatingMarketCapUsdlRaw = wadValue(new(big.Int).Sub(holdings.supply, holdings.poolBalance), mark)
 			doc.SupplyValuationQuality = "verified"
 		}
+	}
+	if pendingTransfer {
+		return doc, last, errPendingTransfer
 	}
 	return doc, last, nil
 }
