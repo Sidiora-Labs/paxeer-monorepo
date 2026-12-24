@@ -476,7 +476,7 @@ const AddressPageContent = () => {
         undefined,
       ...formatUserTags(addressQuery.data),
       ...(addressMetadataQuery.data?.addresses?.[hash.toLowerCase()]?.tags.filter(tag =>
-        tag.tagType !== 'note' && !(registryEntry && tag.tagType === 'name' && isRegistryName(registryEntry, tag.name)),
+        tag.tagType !== 'note' && !(registryEntry && tag.tagType === 'name'),
       ) || []),
       !addressQuery.data?.is_contract && xScoreFeature.isEnabled && xStarQuery.data?.data.level ?
         {

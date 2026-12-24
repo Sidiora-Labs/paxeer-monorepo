@@ -51,7 +51,7 @@ describe('exchange wallet rows', () => {
     expect(screen.getByText('50+')).toBeTruthy();
     expect(screen.getByText('0')).toBeTruthy();
     expect(screen.getAllByRole('link').some(link => link.getAttribute('href')?.includes('0xnewer'))).toBe(true);
-    expect(screen.getAllByText('Hot wallet').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Exchange wallet').length).toBeGreaterThan(0);
   });
 
   it('keeps the other cells when a balance read fails and never shows a zero fallback', () => {
@@ -83,5 +83,7 @@ describe('exchange wallet rows', () => {
     await waitFor(() => expect(screen.getAllByText('Azbit').length).toBeGreaterThan(0));
     expect(screen.getByText(/Wallets that exchanges use/)).toBeTruthy();
     expect(screen.queryByText(/Sidiora Labs/)).toBeNull();
+    expect(screen.getAllByText('0xcD58a5…5016FF').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('0x61d2aC…18869B').length).toBeGreaterThan(0);
   });
 });

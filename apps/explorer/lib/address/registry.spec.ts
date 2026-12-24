@@ -38,12 +38,20 @@ describe('address registry', () => {
     expect(matchesRegistrySearch('ops')).toContainEqual(official);
     expect(matchesRegistrySearch('official')).toContainEqual(official);
     expect(matchesRegistrySearch('exchange')).not.toContainEqual(official);
-    expect(ADDRESS_REGISTRY.filter(entry => entry.kind === 'exchange')).toEqual([ ADDRESS_REGISTRY[0] ]);
+    expect(ADDRESS_REGISTRY.filter(entry => entry.kind === 'exchange')).toHaveLength(2);
   });
 
-  it('matches names and entities, leaves misses untouched, and merges without duplicates', () => {
-    expect(matchesRegistrySearch('Azbit ex')).toHaveLength(1);
-    expect(matchesRegistrySearch('exchange')[0]?.entity).toBe('Azbit');
+  it('matches both Azbit wallets by name and entity, leaves misses untouched, and merges without duplicates', () => {
+    const azbitAddresses = [
+      '0xcD58a547A6Fe6C810c0F18053c946AAb0d5016FF',
+      '0x61d2aC01bFFFc700899ba3A5B01F2F6b4e18869B',
+    ];
+    expect(matchesRegistrySearch('Azbit ex')).toHaveLength(2);
+    for (const term of [ 'azbit', 'exchange' ]) {
+      expect(matchesRegistrySearch(term).map(entry => entry.address)).toEqual(azbitAddresses);
+    }
+    expect(matchesRegistrySearch('wallet').map(entry => entry.address)).toEqual(expect.arrayContaining(azbitAddresses));
+    expect(ADDRESS_REGISTRY.every(entry => !/hot wallet/i.test(`${ entry.name } ${ entry.role }`))).toBe(true);
     expect(matchesRegistrySearch('zz')).toEqual([]);
 
     const untouched = [ { type: 'transaction', transaction_hash: '0x1' } ];
@@ -52,21 +60,26 @@ describe('address registry', () => {
     const merged = mergeRegistrySearchResults([
       { type: 'address', address_hash: ADDRESS_REGISTRY[0].address, name: null },
     ], 'Azbit');
-    expect(merged).toHaveLength(1);
+    expect(merged).toHaveLength(2);
     expect(merged[0].name).toBe(ADDRESS_REGISTRY[0].name);
+    expect(merged.map(item => item.address_hash).sort()).toEqual([ ...azbitAddresses ].sort());
 
     expect(mergeRegistrySearchResults([
       { type: 'address', address_hash: ADDRESS_REGISTRY[0].address, name: ADDRESS_REGISTRY[0].name },
     ], 'Azbit')[0].name).toBe(ADDRESS_REGISTRY[0].name);
     expect(mergeRegistrySearchResults([
       { type: 'address', address_hash: ADDRESS_REGISTRY[0].address, name: 'Private wallet' },
-    ], 'Azbit')[0].name).toBe('Private wallet');
+    ], 'Azbit').find(item => item.address_hash === ADDRESS_REGISTRY[0].address)?.name).toBe('Private wallet');
     expect(mergeRegistrySearchResults([
       { type: 'contract', address_hash: ADDRESS_REGISTRY[0].address, name: null },
-    ], 'Azbit')).toHaveLength(1);
+    ], 'Azbit')).toHaveLength(2);
 
     const added = mergeRegistrySearchResults<{ type: string; address_hash?: string; name?: string | null }>([], 'Azbit');
-    expect(added).toHaveLength(1);
-    expect(added[0].address_hash).toBe(ADDRESS_REGISTRY[0].address);
+    expect(added).toHaveLength(2);
+    expect(added.map(item => item.address_hash)).toEqual(azbitAddresses);
+    const serviceReturnedOne = mergeRegistrySearchResults([
+      { type: 'address', address_hash: azbitAddresses[1], name: null },
+    ], 'Azbit');
+    expect(serviceReturnedOne.map(item => item.address_hash)).toEqual(azbitAddresses);
   });
 });

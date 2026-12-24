@@ -13,10 +13,23 @@ export interface AddressRegistryEntry {
 export const ADDRESS_REGISTRY: ReadonlyArray<AddressRegistryEntry> = [
   {
     address: '0xcD58a547A6Fe6C810c0F18053c946AAb0d5016FF',
-    name: 'Azbit Exchange Hot Wallet',
+    name: 'Azbit Exchange Wallet',
     entity: 'Azbit',
     kind: 'exchange',
-    role: 'hot wallet',
+    role: 'exchange wallet',
+    logo: {
+      mark: '/explorer/static/exchanges/azbit-mark.svg',
+      full: '/explorer/static/exchanges/azbit.svg',
+    },
+    addedAt: '2026-12-24',
+    namedBy: 'Paxeer Network',
+  },
+  {
+    address: '0x61d2aC01bFFFc700899ba3A5B01F2F6b4e18869B',
+    name: 'Azbit Exchange Wallet',
+    entity: 'Azbit',
+    kind: 'exchange',
+    role: 'exchange wallet',
     logo: {
       mark: '/explorer/static/exchanges/azbit-mark.svg',
       full: '/explorer/static/exchanges/azbit.svg',
