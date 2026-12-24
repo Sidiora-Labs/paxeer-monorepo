@@ -248,7 +248,12 @@ export async function submitNativeOrder(
       throw traderFacingError(
         "These close instructions are not available for this position.",
       );
-    if ((order.order_type ?? order.type ?? "MARKET").toUpperCase() !== "MARKET")
+    const closeOrderType = (
+      order.order_type ??
+      order.type ??
+      "MARKET"
+    ).toUpperCase();
+    if (closeOrderType !== "MARKET" && closeOrderType !== "LIMIT")
       throw traderFacingError(
         "Use the position TP/SL controls for a conditional close.",
       );
@@ -271,7 +276,11 @@ export async function submitNativeOrder(
     if (!quantity.isFinite() || quantity.lte(0))
       throw traderFacingError("Enter a positive close quantity.");
     let plan: CloseSizePlan = { whole: true };
-    if (!order.native_close_all) {
+    let locallyClosed = false;
+    let receipt;
+    const isLimitClose =
+      (order.order_type ?? order.type ?? "MARKET").toUpperCase() === "LIMIT";
+    if (isLimitClose || !order.native_close_all) {
       const details = (await usePosition().getPositionDetails(
         BigInt(position.positionId),
       )) as ContractFunctionReturnType<
@@ -286,41 +295,83 @@ export async function submitNativeOrder(
         "view",
         "getMarketConfig"
       >;
-      plan = planCloseSize({
-        sizeBase: details.sizeBase,
-        sizeUsdAtMark: details.sizeUsdAtMark,
-        lotSize: config.lotSize,
-        quantity: parseUnits(quantity.toFixed(18), 18),
-      });
+      if (!order.native_close_all) {
+        plan = planCloseSize({
+          sizeBase: details.sizeBase,
+          sizeUsdAtMark: details.sizeUsdAtMark,
+          lotSize: config.lotSize,
+          quantity: parseUnits(quantity.toFixed(18), 18),
+        });
+      }
+      if (isLimitClose) {
+        const rawPrice = order.order_price ?? "";
+        const limitPrice = new Decimal(rawPrice);
+        if (!limitPrice.isFinite() || limitPrice.lte(0))
+          throw traderFacingError("Enter a positive order price.");
+        const limitPriceWei = parseUnits(limitPrice.toFixed(18), 18);
+        const targetBase = plan.whole ? details.sizeBase : plan.targetBase;
+        const sizeUsd = (targetBase * limitPriceWei + WAD - 1n) / WAD;
+        const input = {
+          marketId: details.marketId,
+          isLong: !Boolean(position.isLong),
+          limitPrice: limitPriceWei,
+          sizeUsd,
+          leverage: details.leverage,
+          collateralAmount: 0n,
+          timeInForce: TimeInForce.GTC,
+          reduceOnly: true,
+          cloid: numberToHex(
+            (BigInt(Date.now()) << 32n) | BigInt(++orderSequence),
+            { size: 16 },
+          ),
+        };
+        const journal = pendingTransactionHashes();
+        try {
+          receipt = await usePerpsOrders().placeLimitOrder(input);
+        } catch (error) {
+          if (newlyBroadcastHash(journal))
+            throw traderFacingError(
+              "The closing order was sent and is not confirmed yet. Check your open orders before confirming again.",
+              error,
+            );
+          throw error;
+        }
+      }
     }
-    let receipt;
-    try {
-      receipt = plan.whole
-        ? await usePosition().closePosition(
-            BigInt(position.positionId),
-            order.slippage === undefined
-              ? undefined
-              : openToleranceBps(order.slippage),
-          )
-        : await usePosition().partialClose(
-            BigInt(position.positionId),
-            plan.closeSizeUsd,
-            order.slippage === undefined
-              ? undefined
-              : openToleranceBps(order.slippage),
+    if (!isLimitClose) {
+      try {
+        receipt = plan.whole
+          ? await usePosition().closePosition(
+              BigInt(position.positionId),
+              order.slippage === undefined
+                ? undefined
+                : openToleranceBps(order.slippage),
+            )
+          : await usePosition().partialClose(
+              BigInt(position.positionId),
+              plan.closeSizeUsd,
+              order.slippage === undefined
+                ? undefined
+                : openToleranceBps(order.slippage),
+            );
+      } catch (error) {
+        if (
+          isTransactionRevertedError(error) &&
+          precompileErrorName(error) === "PerpsSlippageExceeded"
+        )
+          throw traderFacingError(
+            slippageRefusalText(order.slippage, { transactionSent: true }),
+            error,
           );
-    } catch (error) {
-      if (
-        isTransactionRevertedError(error) &&
-        precompileErrorName(error) === "PerpsSlippageExceeded"
-      )
-        throw traderFacingError(
-          slippageRefusalText(order.slippage, { transactionSent: true }),
-          error,
-        );
-      throw readableCloseFailure(error);
+        throw readableCloseFailure(error);
+      }
+      locallyClosed = plan.whole;
     }
-    if (plan.whole) markPositionLocallyClosed(position.positionId);
+    if (locallyClosed) markPositionLocallyClosed(position.positionId);
+    if (!receipt)
+      throw traderFacingError(
+        "The close transaction did not return a receipt.",
+      );
     refreshPositions(receipt.blockNumber);
     if (typeof window !== "undefined")
       window.dispatchEvent(

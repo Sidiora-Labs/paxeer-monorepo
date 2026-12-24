@@ -266,6 +266,20 @@ describe("orders", () => {
     assert.equal(gtc.args[0].reduceOnly, true);
     assert.equal(gtc.args[0].takeProfitPrice, 3_300n * E18);
     assert.equal(gtc.args[0].stopLossPrice, 2_800n * E18);
+
+    const reduceOnlyClose = buildPlaceLimitOrder({
+      marketId: 1n,
+      isLong: false,
+      limitPrice: 3_000n * E18,
+      sizeUsd,
+      leverage,
+      collateralAmount: 0n,
+      timeInForce: TimeInForce.GTC,
+      reduceOnly: true,
+      cloid: ladderCloid(0x0an, 2),
+    });
+    assert.equal(reduceOnlyClose.args[0].collateralAmount, 0n);
+    assert.equal(reduceOnlyClose.args[0].reduceOnly, true);
   });
 
   it("stopLimitCarriesLimitPrice", () => {
