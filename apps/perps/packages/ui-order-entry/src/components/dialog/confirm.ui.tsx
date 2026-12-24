@@ -41,6 +41,7 @@ type OrderConfirmDialogProps = {
       closeOnly: boolean;
       walletFunding: boolean;
     } | null;
+    native_quote_pending?: boolean;
   };
   symbolInfo: API.SymbolExt;
   onConfirm: () => void;
@@ -478,32 +479,43 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
             {t("orderEntry.nativeFunding.walletSlippage")}
           </Text>
         )}
-      {order.native_quote_review?.estimated &&
-        order.native_quote_review.closeOnly && (
-          <Text size="xs" color="warning">
-            {t("orderEntry.nativeFunding.closeBound", {
-              tolerance: (
-                order.native_quote_review.toleranceBps / 100
-              ).toString(),
-            })}
-          </Text>
-        )}
-      {order.native_quote_review?.estimated &&
-        !order.native_quote_review.closeOnly &&
-        !order.native_quote_review.walletFunding && (
-          <Text size="xs" color="warning">
-            {t(
-              side === OrderSide.BUY
-                ? "orderEntry.nativeFunding.boundEstimate"
-                : "orderEntry.nativeFunding.boundEstimateSell",
-              {
-                price: Number(order.native_quote_review.boundPrice).toFixed(4),
-                tolerance: (
-                  order.native_quote_review.toleranceBps / 100
-                ).toString(),
-              },
-            )}
-          </Text>
+      {order_type === OrderType.MARKET &&
+        !order.reduce_only &&
+        (order.native_quote_pending ||
+          (order.native_quote_review?.estimated &&
+            (order.native_quote_review.closeOnly ||
+              !order.native_quote_review.walletFunding))) && (
+          <div className="oui-min-h-8 max-lg:oui-min-h-10">
+            {order.native_quote_review?.estimated &&
+              order.native_quote_review.closeOnly && (
+                <Text size="xs" color="warning">
+                  {t("orderEntry.nativeFunding.closeBound", {
+                    tolerance: (
+                      order.native_quote_review.toleranceBps / 100
+                    ).toString(),
+                  })}
+                </Text>
+              )}
+            {order.native_quote_review?.estimated &&
+              !order.native_quote_review.closeOnly &&
+              !order.native_quote_review.walletFunding && (
+                <Text size="xs" color="warning">
+                  {t(
+                    side === OrderSide.BUY
+                      ? "orderEntry.nativeFunding.boundEstimate"
+                      : "orderEntry.nativeFunding.boundEstimateSell",
+                    {
+                      price: Number(
+                        order.native_quote_review.boundPrice,
+                      ).toFixed(4),
+                      tolerance: (
+                        order.native_quote_review.toleranceBps / 100
+                      ).toString(),
+                    },
+                  )}
+                </Text>
+              )}
+          </div>
         )}
       {(order as any).native_funding?.source === "wallet" && (
         <Text size="xs" intensity={54}>
