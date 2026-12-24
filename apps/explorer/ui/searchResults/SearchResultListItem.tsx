@@ -129,7 +129,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
         };
 
         return (
-          <AddressEntity.Container>
+          <AddressEntity.RegistryContainer address={ address }>
             <AddressEntity.Icon address={ address }/>
             <AddressEntity.Link
               address={ address }
@@ -143,7 +143,7 @@ const SearchResultListItem = ({ data, searchTerm, isLoading, addressFormat }: Pr
               />
             </AddressEntity.Link>
             <AddressEntity.Copy address={{ ...address, hash }}/>
-          </AddressEntity.Container>
+          </AddressEntity.RegistryContainer>
         );
       }
 

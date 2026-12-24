@@ -77,6 +77,40 @@ describe('AddressEntity', () => {
     expect(container.querySelector('[data-entity-content]')?.textContent).toBe(addressMock.withName.name);
   });
 
+  it('keeps a contract name ahead of the registry label', () => {
+    const hash = '0xcD58a547A6Fe6C810c0F18053c946AAb0d5016FF';
+    const { container } = render(
+      <Provider>
+        <AddressEntity address={{ ...addressMock.contract, hash, implementations: null, proxy_type: null }}/>
+      </Provider>,
+    );
+
+    expect(container.querySelector('[data-entity-content]')?.textContent).toBe(addressMock.contract.name);
+    expect(container.querySelector('img[src*="azbit-mark.svg"]')).toBeNull();
+  });
+
+  it('draws the registry mark when the on-chain name is the registry name', () => {
+    const { container } = render(
+      <Provider>
+        <AddressEntity address={{ hash: '0xcD58a547A6Fe6C810c0F18053c946AAb0d5016FF', name: 'Azbit Exchange Hot Wallet', is_contract: false }}/>
+      </Provider>,
+    );
+
+    expect(container.querySelector('img[src*="azbit-mark.svg"]')).not.toBeNull();
+    expect(container.querySelector('[data-entity-content]')?.textContent).toBe('Azbit Exchange Hot Wallet');
+  });
+
+  it('keeps a different address name with the registry icon', () => {
+    const { container } = render(
+      <Provider>
+        <AddressEntity address={{ hash: '0xcD58a547A6Fe6C810c0F18053c946AAb0d5016FF', name: 'Private wallet', is_contract: false }}/>
+      </Provider>,
+    );
+
+    expect(container.querySelector('img[src*="azbit-mark.svg"]')).not.toBeNull();
+    expect(container.querySelector('[data-entity-content]')?.textContent).toBe('Private wallet');
+  });
+
   it('closes the row with the copy control unless the caller drops it', () => {
     const { container, rerender } = render(
       <Provider>

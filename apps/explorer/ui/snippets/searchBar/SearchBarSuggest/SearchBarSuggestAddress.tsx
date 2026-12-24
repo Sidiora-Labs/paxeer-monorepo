@@ -6,6 +6,7 @@ import type { SearchResultAddressOrContract, SearchResultMetadataTag } from 'typ
 import type * as multichain from 'types/client/multichainAggregator';
 
 import { toBech32Address } from 'lib/address/bech32';
+import { getRegistryEntry } from 'lib/address/registry';
 import dayjs from 'lib/date/dayjs';
 import highlightText from 'lib/highlightText';
 import * as contract from 'lib/multichain/contract';
@@ -57,6 +58,8 @@ const SearchBarSuggestAddress = ({ data, searchTerm, addressFormat }: Props) => 
     return data.name || data.ens_info?.name;
   })();
   const expiresText = 'ens_info' in data && data.ens_info?.expiry_date ? ` (expires ${ dayjs(data.ens_info.expiry_date).fromNow() })` : '';
+  const registryEntry = getRegistryEntry(data.address_hash, isContract);
+  const registryAddress = { hash: data.address_hash, is_contract: isContract, name: addressName || null, is_verified: isVerified, ens_domain_name: null, implementations: null };
 
   const nameEl = addressName && (
     <Flex alignItems="center" overflow="hidden">
@@ -84,14 +87,24 @@ const SearchBarSuggestAddress = ({ data, searchTerm, addressFormat }: Props) => 
       ml={{ base: 0, lg: 'auto' }}
     />
   ) : null;
-  const addressEl = <HashStringShortenDynamic fontFamily="mono" fontVariantNumeric="tabular-nums" hash={ hash } noTooltip/>;
+  const addressEl = registryEntry ? (
+    <AddressEntity.RegistryContainer address={ registryAddress } minWidth={ 0 } maxW="100%">
+      <AddressEntity.Icon address={ registryAddress } noIcon={ false }/>
+      <AddressEntity.Content address={ registryAddress } noTooltip={ false }/>
+    </AddressEntity.RegistryContainer>
+  ) : <HashStringShortenDynamic fontFamily="mono" fontVariantNumeric="tabular-nums" hash={ hash } noTooltip/>;
+  const secondaryEl = registryEntry ? (
+    <Flex minWidth={ 0 } color="text.secondary" fontFamily="mono" fontVariantNumeric="tabular-nums" overflow="hidden">
+      <HashStringShortenDynamic hash={ hash } noTooltip/>
+    </Flex>
+  ) : nameEl;
 
   return (
     <Grid css={ resultLayout } gap={ 2 }>
       <Flex alignItems="center" mr={ 2 } minWidth={ 0 }>
-        { icon }
+        { !registryEntry && icon }
         <Box
-          as={ shouldHighlightHash ? 'mark' : 'span' }
+          as={ registryEntry || !shouldHighlightHash ? 'span' : 'mark' }
           display="block"
           overflow="hidden"
           whiteSpace="nowrap"
@@ -102,7 +115,7 @@ const SearchBarSuggestAddress = ({ data, searchTerm, addressFormat }: Props) => 
         </Box>
       </Flex>
       <Flex alignItems="center" justifyContent="space-between" gap={ 2 } minWidth={ 0 }>
-        { nameEl }
+        { secondaryEl }
         { tagEl }
       </Flex>
     </Grid>

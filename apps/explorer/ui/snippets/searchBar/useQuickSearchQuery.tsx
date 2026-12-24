@@ -3,6 +3,7 @@ import React from 'react';
 import config from 'configs/app';
 import multichainConfig from 'configs/multichain';
 import { isBech32Address, fromBech32Address } from 'lib/address/bech32';
+import { matchesRegistrySearch, mergeRegistrySearchResults } from 'lib/address/registry';
 import useApiQuery from 'lib/api/useApiQuery';
 import useDebounce from 'lib/hooks/useDebounce';
 import { getExternalSearchItem } from 'lib/search/externalSearch';
@@ -45,14 +46,18 @@ export default function useQuickSearchQuery() {
   });
 
   const query = isMultichain ? multichainQuery : mainQuery;
+  const registryQuery = React.useMemo(() => {
+    if (!query.data || query.isPlaceholderData || query.isError || matchesRegistrySearch(debouncedSearchTerm).length === 0) return query;
+    return { ...query, data: mergeRegistrySearchResults(query.data, debouncedSearchTerm) };
+  }, [ debouncedSearchTerm, query, query.isError, query.isPlaceholderData ]);
 
   return React.useMemo(() => ({
     searchTerm,
     debouncedSearchTerm,
     handleSearchTermChange: setSearchTerm,
-    query,
+    query: registryQuery,
     redirectCheckQuery,
     externalSearchItem: getExternalSearchItem(debouncedSearchTerm),
     zetaChainCCTXQuery,
-  }), [ debouncedSearchTerm, query, redirectCheckQuery, searchTerm, zetaChainCCTXQuery ]);
+  }), [ debouncedSearchTerm, redirectCheckQuery, registryQuery, searchTerm, zetaChainCCTXQuery ]);
 }

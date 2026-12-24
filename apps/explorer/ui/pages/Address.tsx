@@ -9,6 +9,7 @@ import { route } from 'nextjs/routes';
 
 import config from 'configs/app';
 import getCheckedSummedAddress from 'lib/address/getCheckedSummedAddress';
+import { getRegistryEntry, isRegistryName } from 'lib/address/registry';
 import useAddressMetadataInfoQuery from 'lib/address/useAddressMetadataInfoQuery';
 import useAddressMetadataInitUpdate from 'lib/address/useAddressMetadataInitUpdate';
 import useApiQuery from 'lib/api/useApiQuery';
@@ -71,6 +72,7 @@ import sortEntityTags from 'ui/shared/EntityTags/sortEntityTags';
 import IconSvg from 'ui/shared/IconSvg';
 import NetworkExplorers from 'ui/shared/NetworkExplorers';
 import { ChipsRow, Footnote, TitleRow } from 'ui/shared/scan';
+import { Image } from 'toolkit/chakra/image';
 
 const TOKEN_TABS = [ 'tokens_erc20', 'tokens_nfts', 'tokens_nfts_collection', 'tokens_nfts_list' ];
 const PREDEFINED_TAG_PRIORITY = 100;
@@ -96,6 +98,7 @@ const AddressPageContent = () => {
 
   const areQueriesEnabled = !checkDomainName && !checkAddressFormat;
   const addressQuery = useAddressQuery({ hash, isEnabled: areQueriesEnabled });
+  const registryEntry = getRegistryEntry(hash, Boolean(addressQuery.data?.is_contract));
 
   const addressTabsCountersQuery = useApiQuery('general:address_tabs_counters', {
     pathParams: { hash },
@@ -136,6 +139,11 @@ const AddressPageContent = () => {
 
   const addressesForMetadataQuery = React.useMemo(() => ([ hash ].filter(Boolean)), [ hash ]);
   const addressMetadataQuery = useAddressMetadataInfoQuery(addressesForMetadataQuery, areQueriesEnabled);
+  const hasServiceExchangeTag = [
+    ...(addressQuery.data?.public_tags || []),
+    ...(addressQuery.data?.private_tags || []),
+    ...(addressMetadataQuery.data?.addresses?.[hash.toLowerCase()]?.tags || []),
+  ].some(tag => ('display_name' in tag ? tag.display_name : tag.name).toLowerCase() === 'exchange');
   const userPropfileApiQuery = useAddressProfileApiQuery(hash, addressProfileAPIFeature.isEnabled && areQueriesEnabled);
 
   const addressEnsDomainsQuery = useApiQuery('bens:addresses_lookup', {
@@ -395,6 +403,7 @@ const AddressPageContent = () => {
 
   const tags: Array<EntityTag> = React.useMemo(() => {
     return [
+      registryEntry && !hasServiceExchangeTag ? { slug: 'exchange', name: 'Exchange', tagType: 'custom' as const, ordinal: 1000, meta: { bgColor: 'green.subtle', textColor: 'green.fg' } } : undefined,
       ...(addressQuery.data?.public_tags?.map((tag) => {
         const isFhe = tag.label.toLowerCase() === 'fhe' || tag.display_name.toLowerCase() === 'fhe';
         return {
@@ -448,7 +457,9 @@ const AddressPageContent = () => {
         { slug: 'mud', name: 'MUD World', tagType: 'custom' as const, ordinal: PREDEFINED_TAG_PRIORITY } :
         undefined,
       ...formatUserTags(addressQuery.data),
-      ...(addressMetadataQuery.data?.addresses?.[hash.toLowerCase()]?.tags.filter(tag => tag.tagType !== 'note') || []),
+      ...(addressMetadataQuery.data?.addresses?.[hash.toLowerCase()]?.tags.filter(tag =>
+        tag.tagType !== 'note' && !(registryEntry && tag.tagType === 'name' && isRegistryName(registryEntry, tag.name)),
+      ) || []),
       !addressQuery.data?.is_contract && xScoreFeature.isEnabled && xStarQuery.data?.data.level ?
         {
           slug: 'xstar',
@@ -467,7 +478,12 @@ const AddressPageContent = () => {
   }, [
     addressMetadataQuery.data,
     addressQuery.data,
+    addressQuery.data?.private_tags,
+    addressQuery.data?.public_tags,
+    addressMetadataQuery.data?.addresses,
+    hasServiceExchangeTag,
     hash,
+    registryEntry,
     isSafeAddress,
     userOpsAccountQuery.data,
     mudTablesCountQuery.data,
@@ -555,8 +571,13 @@ const AddressPageContent = () => {
         '& [data-entity-content]': { whiteSpace: 'normal', overflowWrap: 'anywhere', fontSize: 'inherit' },
       }}>
         <TitleRow
-          kind={ addressType === 'contract' ? 'Contract' : 'Address' }
-          icon={ <AddressIdenticon size={ 28 } hash={ checkSummedHash }/> }
+          kind={ registryEntry ? <Box as="span" fontSize={{ base: '20px', lg: '24px' }} lineHeight="28px">{ registryEntry.name }</Box> : (addressType === 'contract' ? 'Contract' : 'Address') }
+          iconWidth={ registryEntry ? 'auto' : undefined }
+          icon={ registryEntry ? (
+            <Box bg="#0E1A17" borderRadius="10px" px="14px" py="8px" h="56px" display="flex" alignItems="center">
+              <Image src={ registryEntry.logo.full ?? registryEntry.logo.mark } alt={ `${ registryEntry.entity } logo` } h="40px" w="auto" maxW="none"/>
+            </Box>
+          ) : <AddressIdenticon size={ 28 } hash={ checkSummedHash }/> }
           subject={ (
             <AddressEntity
               address={{ hash: checkSummedHash, filecoin: addressQuery.data?.filecoin }}
@@ -564,6 +585,7 @@ const AddressPageContent = () => {
               isLoading={ isLoading }
               noLink
               noIcon
+              noRegistryLabel={ Boolean(registryEntry) }
             />
           ) }
           actions={ (
@@ -580,7 +602,9 @@ const AddressPageContent = () => {
       <Box my={ 4 }>
         <ChipsRow actions={ actions }>
           { addressQuery.data?.is_verified && !isLoading && <Badge colorPalette="green">Verified</Badge> }
-          { addressQuery.data?.name && !isLoading && <Badge maxW="100%">{ addressQuery.data.name }</Badge> }
+          { addressQuery.data?.name && !isLoading &&
+            (!registryEntry || !isRegistryName(registryEntry, addressQuery.data.name)) &&
+            <Badge maxW="100%">{ addressQuery.data.name }</Badge> }
           { addressQuery.data?.ens_domain_name && (
             <EnsEntity
               domain={ addressQuery.data?.ens_domain_name }

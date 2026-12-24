@@ -10,14 +10,19 @@ export interface TitleRowProps {
   subject?: React.ReactNode;
   icon?: React.ReactNode;
   actions?: React.ReactNode;
+  iconWidth?: string;
   onPrevious?: () => void;
   onNext?: () => void;
 }
 
-export default function TitleRow({ kind, subject, icon, actions, onPrevious, onNext }: TitleRowProps) {
+export default function TitleRow({ kind, subject, icon, iconWidth, actions, onPrevious, onNext }: TitleRowProps) {
   return (
     <Flex align="center" wrap="wrap" gap={ 2 } pt="24px" pb="20px" borderBottomWidth="1px" borderColor="hairline">
-      { icon && <Flex boxSize="28px" align="center" justify="center">{ icon }</Flex> }
+      { icon && (
+        <Flex { ...(iconWidth ? { w: iconWidth, flexShrink: 0 } : { boxSize: '28px' }) } align="center" justify="center">
+          { icon }
+        </Flex>
+      ) }
       <Box as="h1" fontSize="19px" fontWeight="bold" lineHeight="28px">{ kind }</Box>
       { (subject != null || actions) && (
         <Flex minW={ 0 } align="center" gap={ 1 }>

@@ -8,6 +8,7 @@ import type { AddressFormat } from 'types/views/address';
 import { route } from 'nextjs-routes';
 
 import { toBech32Address } from 'lib/address/bech32';
+import { getRegistryEntry, isRegistryName } from 'lib/address/registry';
 import dayjs from 'lib/date/dayjs';
 import { formatPrice } from 'lib/formatMarket';
 import highlightText from 'lib/highlightText';
@@ -138,7 +139,9 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
       case 'contract':
       case 'address': {
         const shouldHighlightHash = ADDRESS_REGEXP.test(searchTerm);
-        const addressName = data.name || data.ens_info?.name;
+        const registryEntry = getRegistryEntry(data.address_hash, data.type === 'contract' || data.is_smart_contract_address);
+        const addressName = (data.name && !isRegistryName(registryEntry, data.name) ? data.name : undefined) ||
+          (data.ens_info?.name && !isRegistryName(registryEntry, data.ens_info.name) ? data.ens_info.name : undefined);
         const address = {
           hash: data.address_hash,
           filecoin: {
@@ -156,7 +159,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
         return (
           <>
             <TableCell verticalAlign="middle">
-              <AddressEntity.Container>
+              <AddressEntity.RegistryContainer address={ address }>
                 <AddressEntity.Icon address={ address }/>
                 <AddressEntity.Link
                   address={ address }
@@ -170,7 +173,7 @@ const SearchResultTableItem = ({ data, searchTerm, isLoading, addressFormat }: P
                   />
                 </AddressEntity.Link>
                 <AddressEntity.Copy address={{ ...address, hash }}/>
-              </AddressEntity.Container>
+              </AddressEntity.RegistryContainer>
             </TableCell>
             <TableCell verticalAlign="middle">
               { addressName && (
