@@ -133,6 +133,39 @@ func TestDisplayKeepsReadRowForItsPublication(t *testing.T) {
 	}
 }
 
+func TestAcceptingLateTradeKeepsEarlierPoolTrade(t *testing.T) {
+	var buf bytes.Buffer
+	o, _, firstPool := shown(t, &buf)
+	late := swap()
+	late.Seq = 2
+	late.Height = 12
+	late.Hash = common.HexToHash("0x456")
+	late.Logs[0].Topics[1] = common.HexToHash("0x4")
+	late.RelayedAtMs = time.Now().Add(-5 * time.Second).UnixMilli()
+	if !o.Accept(late) {
+		t.Fatal("late trade rejected")
+	}
+	if got := len(o.snapshotPools(map[string]struct{}{firstPool: {}, strings.ToLower(common.HexToAddress("0x4").Hex()): {}})); got != 2 {
+		t.Fatalf("snapshot contains %d trades after accepting late trade, want 2", got)
+	}
+	if got := len(o.snapshot(firstPool)); got != 1 || len(o.rows) != 2 {
+		t.Fatalf("earlier trade was removed: rows=%d pool=%d", len(o.rows), got)
+	}
+}
+
+func TestAcceptDoesNotShowTradeAtReadHeight(t *testing.T) {
+	var buf bytes.Buffer
+	o, f, pool := shown(t, &buf)
+	o.rows = make(map[key]row)
+	o.height = f.Height
+	if !o.Accept(f) {
+		t.Fatal("read trade rejected")
+	}
+	if got := len(o.snapshot(pool)); got != 0 || len(o.rows) != 0 {
+		t.Fatalf("trade at read height shown: snapshot=%d rows=%d", got, len(o.rows))
+	}
+}
+
 func TestDisplayStream(t *testing.T) {
 	var buf bytes.Buffer
 	o, _, pool := shown(t, &buf)

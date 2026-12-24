@@ -152,8 +152,8 @@ func (r Reader) read(parent context.Context, cursor *uint64, receive func(Frame)
 				return errGap
 			}
 			age := time.Now().UnixMilli() - f.RelayedAtMs
-			if age > 1000 || age < -1000 {
-				return errGap
+			if age > 10_000 || age < -1000 {
+				continue
 			}
 			if !receive(f) {
 				return errGap
