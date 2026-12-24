@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import {
+  getStoredSlippage,
+  applyOpeningSlippage,
   useLocalStorage,
   useMarkPrice,
   usePositionStream,
@@ -240,7 +242,8 @@ export const useReversePositionScript = (
     try {
       // INSERT_YOUR_CODE
       // Check if splitOrders.orders length > MAX_BATCH_ORDER_SIZE
-      const ordersArray = splitOrders.orders;
+      const slippage = getStoredSlippage();
+      const ordersArray = applyOpeningSlippage(splitOrders.orders, slippage);
       if (ordersArray.length > MAX_BATCH_ORDER_SIZE) {
         for (let i = 0; i < ordersArray.length; i += MAX_BATCH_ORDER_SIZE) {
           const batch = ordersArray.slice(i, i + MAX_BATCH_ORDER_SIZE);
