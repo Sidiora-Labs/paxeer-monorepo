@@ -306,7 +306,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
         <div className="flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-start-1 xl:col-start-2">
           <div data-coin-chart-card className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-surface-3 bg-surface-1">
             <PremiumErrorBoundary area="Token header">
-              <div className={headerSpace}><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></div>
+              <div className={headerSpace}><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} previewPrice={live.previews?.[0]?.priceWad} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></div>
             </PremiumErrorBoundary>
             <PremiumErrorBoundary area="TvChart">
               <Suspense fallback={<PriceChartSkeleton />}>

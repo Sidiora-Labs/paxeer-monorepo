@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { AgeChip, Avatar, DropdownMenu, IconButton, ModalFrame, ShortAddress, Skeleton, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { PoolStats } from '@/core/market/pool-resolver';
+import { scaleRawInteger, WAD_DECIMALS } from '@/core/market/market-units';
 import { formatShare, formatSpotPrice, statsChange, statsCirculatingMarketCap, statsMarketCap, statsShare, statsSpotPrice, type StatValue } from '@/core/market/pool-stats-display';
 import { StatChange, StatDash } from '@/ui/shared/stat-value';
 import { useTokenMetadata } from '@/hooks/market/use-token-metadata';
@@ -70,6 +71,7 @@ export interface TokenHeaderProps {
   liveStats: PoolStats | null;
   /** Live quote price in USDL per token, already reduced to a number. */
   livePrice: number | null;
+  previewPrice?: string;
   now: number;
   /** Compact status chip (market freshness) shown beside the value; never a page-wide banner. */
   notice?: ReactNode;
@@ -131,7 +133,7 @@ function ValuationCluster({ headline, onToggle, value, reason, secondary, change
   );
 }
 
-export default function TokenHeader({ poolAddress, liveStats, livePrice, now, notice, noTradesYet = false }: TokenHeaderProps) {
+export default function TokenHeader({ poolAddress, liveStats, livePrice, previewPrice, now, notice, noTradesYet = false }: TokenHeaderProps) {
   const snapshot = usePoolSnapshot(poolAddress);
   const watchlist = useWatchlist();
   const [manualLink, setManualLink] = useState<string | null>(null);
@@ -164,7 +166,7 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
   const mcapStat = statsMarketCap(stats);
   const circulating = statsCirculatingMarketCap(stats).value;
   const mcap = mcapStat.value === null ? null : formatCompactUsd(mcapStat.value, { raw: true, compact: true });
-  const price = tokenHeaderPrice(stats, livePrice);
+  const price = previewPrice === undefined ? tokenHeaderPrice(stats, livePrice) : { value: formatSpotPrice(scaleRawInteger(previewPrice, WAD_DECIMALS)), reason: null };
   const change24h = stats ? statsChange(stats, '24h') : null;
   const volume24h = stats ? formatCompactUsd(stats.volume24hRaw, { raw: true, compact: true }) : null;
   const holders = stats?.holderCount !== null && stats?.holderCount !== undefined ? formatCount(stats.holderCount) : null;

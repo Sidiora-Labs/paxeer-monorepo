@@ -67,9 +67,10 @@ export function rankingCards(response: RankingsResponse) {
   if(snapshot.items.length > 100 || snapshot.items.some(row => row.category !== snapshot.category || row.modelVersion !== snapshot.modelVersion)) throw new Error('Incompatible ranking snapshot');
   return snapshot.items.slice(0, 50); // A replacement snapshot, never concatenate across cursors.
 }
-export function orderedTrades(rows: readonly Trade[]) {
+type DisplayTrade = Pick<Trade, 'tokenAmountRaw' | 'usdlAmountRaw'> & { position: Omit<Trade['position'], 'blockHash'> };
+export function orderedTrades<T extends DisplayTrade>(rows: readonly T[]) {
   if(rows.length > 1000) throw new RangeError('Trade cache exceeds 1000');
-  const unique = new Map<string, Trade>();
+  const unique = new Map<string, T>();
   for(const row of rows) {
     if (row.position.chainId !== '125' || !/^0x[0-9a-fA-F]{64}$/.test(row.position.transactionHash)) throw new Error('Invalid immutable trade identity');
     for (const field of ['height', 'transactionIndex', 'logIndex'] as const) exactUnits(row.position[field], 0);
