@@ -108,6 +108,10 @@ type Deps struct {
 	// PriceRetentionDays defaults to seven when omitted by an embedded caller.
 	PriceRetentionDays int
 	Logger             *slog.Logger
+	// Committed is an optional test hook invoked after a follower block commit.
+	// Production callers leave it nil, while recovery tests use it to place a
+	// crash immediately after the acknowledged commit.
+	Committed func()
 }
 
 // Indexer is the perps indexer process loop.
@@ -210,9 +214,17 @@ func New(ctx context.Context, d Deps) (*Indexer, error) {
 			return nil, fmt.Errorf("indexer: register metric: %w", err)
 		}
 	}
+	committed := ix.publisher.Wake
+	if d.Committed != nil {
+		wake := committed
+		committed = func() {
+			d.Committed()
+			wake()
+		}
+	}
 	follower, err := source.NewFollower(ctx, source.FollowerOptions{
 		DB: d.DB, RPC: d.RPC, Comet: d.Comet, Outbox: d.Outbox, ChainID: d.ChainID, StartHeight: uint64(d.StartHeight),
-		Logger: logger, Write: ix.write, Committed: ix.publisher.Wake, Rebuild: ix.rebuild,
+		Logger: logger, Write: ix.write, Committed: committed, Rebuild: ix.rebuild,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("indexer: follower: %w", err)

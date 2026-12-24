@@ -43,6 +43,10 @@ var (
 	shareTokensSelector    = common.FromHex("0x96153f07")
 )
 
+// ErrCursorMoved tells Step to discard prefetched work and read the cursor
+// again after another writer advanced it.
+var ErrCursorMoved = errors.New("source: cursor moved while committing block")
+
 // syntheticReceipts is the table of the synthetic receipts of a block of N
 // consensus transactions: kind, hash tag and tx index N+offset.
 var syntheticReceipts = []struct {
@@ -293,6 +297,9 @@ func (f *Follower) Step(ctx context.Context) (int, error) {
 			return stored, err
 		}
 		if err := f.commit(ctx, b); err != nil {
+			if errors.Is(err, ErrCursorMoved) {
+				return stored, nil
+			}
 			return stored, err
 		}
 		stored++
@@ -806,8 +813,25 @@ func (f *Follower) commit(ctx context.Context, b *Block) error {
 	if err := f.opts.Write(ctx, tx, b); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO perps.cursors(name, height, hash, updated_at) VALUES($1, $2, $3, now()) ON CONFLICT (name) DO UPDATE SET height = EXCLUDED.height, hash = EXCLUDED.hash, updated_at = now()", headCursor, int64(b.Number), b.Hash.Bytes()); err != nil {
+	// An empty cursor may only be initialized at the configured start height.
+	// Without this check, a crash that loses the first cursor row could let a
+	// later block become the new base and silently skip the preceding blocks.
+	var current int64
+	err = tx.QueryRowContext(ctx, "SELECT height FROM perps.cursors WHERE name = $1", headCursor).Scan(&current)
+	if errors.Is(err, sql.ErrNoRows) && b.Number != f.opts.StartHeight {
+		return ErrCursorMoved
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
+	}
+	result, err := tx.ExecContext(ctx, "INSERT INTO perps.cursors(name, height, hash, updated_at) VALUES($1, $2, $3, now()) ON CONFLICT (name) DO UPDATE SET height = EXCLUDED.height, hash = EXCLUDED.hash, updated_at = now() WHERE perps.cursors.height = $4 AND perps.cursors.hash = $5", headCursor, int64(b.Number), b.Hash.Bytes(), int64(b.Number)-1, b.ParentHash.Bytes())
+	if err != nil {
+		return err
+	}
+	if affected, err := result.RowsAffected(); err != nil {
+		return err
+	} else if affected != 1 {
+		return ErrCursorMoved
 	}
 	if err := tx.Commit(); err != nil {
 		return err
