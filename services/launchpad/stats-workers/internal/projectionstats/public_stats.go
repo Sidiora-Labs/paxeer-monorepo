@@ -618,6 +618,10 @@ type PublicPoolStats struct {
 	PriceChangeBps5m        *string `json:"priceChangeBps5m"`
 	PriceChangeBps1h        *string `json:"priceChangeBps1h"`
 	PriceChangeBps6h        *string `json:"priceChangeBps6h"`
+	PriceChangeBaseWad5m    *string `json:"priceChangeBaseWad5m,omitempty"`
+	PriceChangeBaseWad1h    *string `json:"priceChangeBaseWad1h,omitempty"`
+	PriceChangeBaseWad6h    *string `json:"priceChangeBaseWad6h,omitempty"`
+	PriceChangeBaseWad24h   *string `json:"priceChangeBaseWad24h,omitempty"`
 	ChangeBaselineQuality5m string  `json:"changeBaselineQuality5m,omitempty"`
 	ChangeBaselineQuality1h string  `json:"changeBaselineQuality1h,omitempty"`
 	ChangeBaselineQuality6h string  `json:"changeBaselineQuality6h,omitempty"`

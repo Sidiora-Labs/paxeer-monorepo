@@ -641,7 +641,8 @@ func TestValidatePublicStatsFrameBindings(t *testing.T) {
 	pool := "0x" + strings.Repeat("1", 40)
 	position := Position{ChainID: "125", Height: "10", TransactionIndex: "0", LogIndex: "1", TransactionHash: "0x" + strings.Repeat("2", 64), BlockHash: "0x" + strings.Repeat("3", 64)}
 	watermark := PublicWatermark{ChainID: "125", Height: "10", BlockHash: position.BlockHash, ProjectionRevision: "1", ObservedAt: publicTime(100), Integrity: "healthy"}
-	doc := PublicPoolStats{PoolAddress: pool, Volume24hRaw: "0", Buys24h: "0", Sells24h: "0", RealUsdlBalanceRaw: "0", WindowStart: publicTime(1), WindowEnd: publicTime(86401), SourceUpperPosition: position, Watermark: watermark, SupplyValuationQuality: "unavailable", ChangeBaselineQuality: "unavailable"}
+	base5m, base1h, base6h, base24h := "101", "102", "103", "104"
+	doc := PublicPoolStats{PoolAddress: pool, Volume24hRaw: "0", Buys24h: "0", Sells24h: "0", RealUsdlBalanceRaw: "0", WindowStart: publicTime(1), WindowEnd: publicTime(86401), SourceUpperPosition: position, Watermark: watermark, SupplyValuationQuality: "unavailable", ChangeBaselineQuality: "unavailable", PriceChangeBaseWad5m: &base5m, PriceChangeBaseWad1h: &base1h, PriceChangeBaseWad6h: &base6h, PriceChangeBaseWad24h: &base24h}
 	frame := publicStatsFrame{EventID: "stats:" + pool + ":1", Topic: "market.stats." + pool, Sequence: "1", Revision: "1", OccurredAt: publicTime(86400), Watermark: watermark, Payload: doc}
 	wire, _ := json.Marshal(frame)
 	if err := ValidatePublicStatsFrame(wire); err != nil {
@@ -660,6 +661,51 @@ func TestValidatePublicStatsFrameBindings(t *testing.T) {
 		if ValidatePublicStatsFrame(raw) == nil {
 			t.Fatal(name)
 		}
+	}
+	var unknown map[string]any
+	if err := json.Unmarshal(wire, &unknown); err != nil {
+		t.Fatal(err)
+	}
+	unknown["unknownField"] = true
+	raw, _ := json.Marshal(unknown)
+	if ValidatePublicStatsFrame(raw) == nil {
+		t.Fatal("unknown field accepted")
+	}
+}
+
+// A frame produced by the newer writer can be the prior head while this
+// compatibility build refreshes the pool. The next frame must still validate
+// and omit fields that this build does not populate.
+func TestPublicMarketStatsReadsPriceChangeBaseFieldsFromPriorFrame(t *testing.T) {
+	f := newPublicFixture(t)
+	p := f.projector()
+	f.ingestReal()
+	f.advance(33963761, f.real.Blocks["33963761"].Hash)
+	now := time.Unix(f.real.Blocks["33963749"].Timestamp+60, 0)
+	if result, err := p.RefreshOnce(f.ctx, now); err != nil || result.Appended != 1 {
+		t.Fatalf("baseline: %+v %v", result, err)
+	}
+	// Simulate Patch B's frame at the topic head without changing any other
+	// document value. This is deliberately done before the next append.
+	f.exec(`UPDATE api_stream.stream_projection
+SET frame=convert_to(jsonb_set(convert_from(frame,'UTF8')::jsonb,'{payload}',(convert_from(frame,'UTF8')::jsonb->'payload') || jsonb_build_object(
+  'priceChangeBaseWad5m','101','priceChangeBaseWad1h','102','priceChangeBaseWad6h','103','priceChangeBaseWad24h','104'))::text,'UTF8')
+WHERE topic=$1`, "market.stats."+f.real.Pool)
+	prior := f.frame(f.real.Pool)
+	if prior.frame.Payload.PriceChangeBaseWad24h == nil || *prior.frame.Payload.PriceChangeBaseWad24h != "104" {
+		t.Fatalf("newer frame fields not installed: %+v", prior.frame.Payload)
+	}
+	f.appendPendingBuy(now.Add(90*time.Second).Unix(), 33963800)
+	result, err := p.RefreshOnce(f.ctx, now.Add(2*time.Minute))
+	if err != nil || result.Appended != 1 {
+		t.Fatalf("refresh after newer frame: %+v %v", result, err)
+	}
+	got := f.frame(f.real.Pool)
+	if got.frame.Revision != "2" {
+		t.Fatalf("revision=%s, want 2", got.frame.Revision)
+	}
+	if strings.Contains(string(got.wire), "priceChangeBaseWad") {
+		t.Fatalf("compatibility frame unexpectedly wrote base fields: %s", got.wire)
 	}
 }
 
