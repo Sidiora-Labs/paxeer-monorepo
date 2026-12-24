@@ -17,7 +17,10 @@ import { usePosition } from "./hooks/perps/usePosition";
 import { ensureAllowance } from "./hooks/spot/useSpotApprovals";
 import { usePerpsOrders } from "./hooks/perps/usePerpsOrders";
 import { useQuoter } from "./hooks/perps/useQuoter";
-import { refreshPositions } from "./hooks/perps/usePortfolioStats";
+import {
+  markPositionLocallyClosed,
+  refreshPositions,
+} from "./hooks/perps/usePortfolioStats";
 import { getNativeSnapshot } from "./runtime";
 import { nativeFormLeverage, toNativeSymbol } from "./nativeMetadata";
 import {
@@ -132,9 +135,14 @@ async function submitNativeOrder(
     } catch (error) {
       throw readableCloseFailure(error);
     }
-    refreshPositions();
+    if (plan.whole) markPositionLocallyClosed(position.positionId);
+    refreshPositions(receipt.blockNumber);
     if (typeof window !== "undefined")
-      window.dispatchEvent(new Event("paxeer-network:transaction"));
+      window.dispatchEvent(
+        new CustomEvent("paxeer-network:transaction", {
+          detail: { blockNumber: receipt.blockNumber },
+        }),
+      );
     return {
       success: true,
       data: { transaction_hash: receipt.transactionHash },
@@ -286,9 +294,13 @@ async function submitNativeOrder(
             triggerPrice: planned.triggerPrice,
           });
   }
-  refreshPositions();
+  refreshPositions(receipt.blockNumber);
   if (typeof window !== "undefined")
-    window.dispatchEvent(new Event("paxeer-network:transaction"));
+    window.dispatchEvent(
+      new CustomEvent("paxeer-network:transaction", {
+        detail: { blockNumber: receipt.blockNumber },
+      }),
+    );
   return {
     success: true,
     data: { transaction_hash: receipt.transactionHash },
