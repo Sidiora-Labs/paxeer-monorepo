@@ -190,7 +190,7 @@ describe("nativeRequest chain order reads", () => {
         if (id === "2") throw new Error("refused");
         return id;
       }),
-    ).rejects.toThrow("2 of 3 orders cancelled. 1 still stand.");
+    ).rejects.toThrow("2 of 3 orders cancelled. 1 still open.");
     expect(attempted).toEqual(["1", "2", "3"]);
   });
 });

@@ -490,6 +490,7 @@
   "orders.pending.cancelAll.forSymbol.description": "{{symbol}} için bekleyen tüm emirleri iptal etmek istediğinizden emin misiniz?",
   "orders.tpsl.cancelAll.forSymbol": "{{symbol}} için tüm TP/SL emirlerini iptal et",
   "orders.tpsl.cancelAll.forSymbol.description": "{{symbol}} için tüm TP/SL emirlerini iptal etmek istediğinizden emin misiniz?",
+  "orders.cancelAll.success": "{{count}} orders cancelled.",
   "orders.price.greaterThan": "Fiyat {{max}} USDL'den büyük olamaz.",
   "orders.price.lessThan": "Fiyat {{min}} USDL'den az olamaz.",
   "orders.quantity.lessThan": "Miktar {{quantity}}'den az olmalıdır",

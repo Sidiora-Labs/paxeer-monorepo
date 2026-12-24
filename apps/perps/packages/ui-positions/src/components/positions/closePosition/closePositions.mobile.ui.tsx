@@ -59,13 +59,14 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
     ? t("orderEntry.orderType.market")
     : t("orderEntry.orderType.limit");
 
+  // Closing a long sells, closing a short buys.
   const orderSide = isBuy ? (
-    <Badge color="success" size="xs">
-      {t("common.buy")}
-    </Badge>
-  ) : (
     <Badge color="danger" size="xs">
       {t("common.sell")}
+    </Badge>
+  ) : (
+    <Badge color="success" size="xs">
+      {t("common.buy")}
     </Badge>
   );
 

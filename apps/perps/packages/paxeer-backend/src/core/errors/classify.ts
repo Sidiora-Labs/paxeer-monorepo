@@ -248,24 +248,21 @@ const matchers: Matcher[] = [
   },
 
   // RPC / on-chain
-  ({ name, lower, rpcCode }) => {
+  ({ raw, name, lower }) => {
     if (
-      name === "ContractFunctionRevertedError" ||
-      name === "ContractFunctionExecutionError"
+      decodePrecompileError(raw) &&
+      (name === "ContractFunctionRevertedError" ||
+        name === "ContractFunctionExecutionError")
     ) {
       return "RPC_REVERT";
     }
-    if (
-      lower.includes("execution reverted") ||
-      lower.includes("vm exception")
-    ) {
+    if (decodePrecompileError(raw) && lower.includes("execution reverted")) {
       return "RPC_REVERT";
     }
     // waitForTx throws "Transaction reverted (hash: 0x…)" on a
     // reverted receipt — without this it falls through to UNKNOWN.
     if (lower.includes("transaction reverted")) return "RPC_REVERT";
     // CALL_EXCEPTION is ethers
-    if (rpcCode === -32000 && lower.includes("revert")) return "RPC_REVERT";
     return null;
   },
   ({ name, lower }) => {
@@ -468,7 +465,10 @@ export const PRECOMPILE_ERROR_CODES: Readonly<
   PerpsLeverageTooHigh: ABOVE_MAX,
   PerpsTickSize: PRECISION,
   PerpsLotSize: PRECISION,
-  PerpsMinOrderValue: BELOW_MIN,
+  PerpsMinOrderValue: {
+    code: "VALIDATION_BELOW_MIN",
+    message: "This order is too small for this market. Enter a larger amount.",
+  },
   PerpsMaxOrderValue: ABOVE_MAX,
   PerpsOpenInterestCap: REVERT,
   PerpsInvalidTimeInForce: REVERT,

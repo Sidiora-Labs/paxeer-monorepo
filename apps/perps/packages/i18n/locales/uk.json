@@ -490,6 +490,7 @@
   "orders.pending.cancelAll.forSymbol.description": "Ви впевнені, що хочете скасувати всі ваші ордери в очікуванні для {{symbol}}?",
   "orders.tpsl.cancelAll.forSymbol": "Скасувати всі TP/SL ордери для {{symbol}}",
   "orders.tpsl.cancelAll.forSymbol.description": "Ви впевнені, що хочете скасувати всі ваші TP/SL ордери для {{symbol}}?",
+  "orders.cancelAll.success": "{{count}} orders cancelled.",
   "orders.price.greaterThan": "Ціна не може бути більшою за {{max}} USDL.",
   "orders.price.lessThan": "Ціна не може бути меншою за {{min}} USDL.",
   "orders.quantity.lessThan": "Кількість повинна бути меншою за {{quantity}}",

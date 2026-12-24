@@ -1,5 +1,5 @@
 import { formatUnits, parseUnits } from "viem";
-import { orderEditFailure } from "./orderEditFailure";
+import { minimumQuantityText, traderFacingError } from "./traderFacingError";
 
 const WAD = 10n ** 18n;
 const USDL_SCALE = 10n ** 12n;
@@ -29,6 +29,7 @@ export type ExistingOrderDetails = {
 export type ReplacementMarket = {
   tickSize: bigint;
   lotSize: bigint;
+  symbol: string;
 };
 
 export type ReplacementPlan = {
@@ -57,21 +58,22 @@ export function planOrderReplacement(input: {
   takerBps: number;
 }): ReplacementPlan {
   const { existing, request, market } = input;
-  if (!existing.active) throw orderEditFailure("This order is no longer open.");
+  if (!existing.active)
+    throw traderFacingError("This order is no longer open.");
   if (existing.orderType !== 0 && existing.orderType !== 1)
-    throw orderEditFailure("Only resting limit orders can be edited.");
+    throw traderFacingError("Only resting limit orders can be edited.");
   if (market.tickSize <= 0n || market.lotSize <= 0n)
-    throw orderEditFailure("This market's order limits are unavailable.");
+    throw traderFacingError("This market's order limits are unavailable.");
   const requestedQuantity = parseUnits(String(request.quantity), 18);
   const remaining = existing.sizeBase - existing.filledBase;
   if (remaining <= 0n)
-    throw orderEditFailure("This order has already been filled.");
+    throw traderFacingError("This order has already been filled.");
   const quantity = requestedQuantity;
   if (quantity <= 0n)
-    throw orderEditFailure("Order quantity must be positive.");
+    throw traderFacingError("Order quantity must be positive.");
   const limitPrice = parseUnits(String(request.price), 18);
   if (limitPrice <= 0n || limitPrice % market.tickSize !== 0n)
-    throw orderEditFailure("Order price must follow the market price step.");
+    throw traderFacingError("Order price must follow the market price step.");
   const triggerPrice =
     existing.orderType === 1
       ? parseUnits(String(request.triggerPrice ?? request.price), 18)
@@ -80,17 +82,10 @@ export function planOrderReplacement(input: {
     existing.orderType === 1 &&
     (triggerPrice <= 0n || triggerPrice % market.tickSize !== 0n)
   )
-    throw orderEditFailure("Trigger price must follow the market price step.");
-  const requestedSizeUsd = (quantity * limitPrice) / WAD;
-  if (requestedSizeUsd <= 0n)
-    throw orderEditFailure("Order size is below the market minimum or step.");
-  // The normal limit-order path rounds notional up to the venue lot before
-  // sending. Keep the entered base quantity while applying the same bound.
-  const sizeUsd =
-    ((requestedSizeUsd + market.lotSize - 1n) / market.lotSize) *
-    market.lotSize;
-  if (sizeUsd < market.lotSize)
-    throw orderEditFailure("Order size is below the market minimum or step.");
+    throw traderFacingError("Trigger price must follow the market price step.");
+  if (quantity < market.lotSize)
+    throw traderFacingError(minimumQuantityText(market.lotSize, market.symbol));
+  const sizeUsd = (quantity * limitPrice) / WAD;
   // The fee tier has half basis points (4.5), so count in millionths.
   const takerPpm = Math.round(input.takerBps * 100);
   if (
@@ -98,12 +93,12 @@ export function planOrderReplacement(input: {
     !Number.isSafeInteger(takerPpm) ||
     takerPpm < 0
   )
-    throw orderEditFailure("Order funding parameters are invalid.");
+    throw traderFacingError("Order funding parameters are invalid.");
   const initialMargin = (sizeUsd * WAD) / existing.leverage;
   const fee = (sizeUsd * BigInt(takerPpm) + PPM - 1n) / PPM;
   const collateralAmount = (initialMargin + fee + USDL_SCALE - 1n) / USDL_SCALE;
   if (input.availableCollateral + input.oldCollateralAmount < collateralAmount)
-    throw orderEditFailure(
+    throw traderFacingError(
       "There is not enough deposited USDL for this change. Deposit first, or enter a smaller order.",
     );
   return {

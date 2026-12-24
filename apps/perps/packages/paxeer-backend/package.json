@@ -83,6 +83,7 @@
     "./core/perps/positionWrites": "./src/core/perps/positionWrites.ts",
     "./core/perps/priceWindow": "./src/core/perps/priceWindow.ts",
     "./core/perps/quoteFallback": "./src/core/perps/quoteFallback.ts",
+    "./core/perps/traderFacingError": "./src/core/perps/traderFacingError.ts",
     "./core/rpc": "./src/core/rpc.ts",
     "./core/spot/addresses": "./src/core/spot/addresses.ts",
     "./core/spot/api": "./src/core/spot/api.ts",

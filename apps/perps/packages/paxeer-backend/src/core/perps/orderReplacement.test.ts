@@ -20,7 +20,11 @@ const existing = {
   collateralToken: "0x0000000000000000000000000000000000000001" as const,
 };
 
-const market = { tickSize: 10000000000000000n, lotSize: 1000000000000000n };
+const market = {
+  tickSize: 10000000000000000n,
+  lotSize: 1000000000000000n,
+  symbol: "PAX",
+};
 const partiallyFilled = {
   ...existing,
   sizeBase: 5n * 10n ** 18n,
@@ -99,12 +103,16 @@ describe("planOrderReplacement", () => {
     const next = planOrderReplacement({
       existing,
       request: { quantity: 5, price: 2.937 },
-      market: { tickSize: 1_000_000_000_000_000n, lotSize: 1n * 10n ** 18n },
+      market: {
+        tickSize: 1_000_000_000_000_000n,
+        lotSize: 1n * 10n ** 18n,
+        symbol: "PAX",
+      },
       availableCollateral: 100_000_000n,
       oldCollateralAmount: 0n,
       takerBps: 5,
     });
     expect(next.quantity).toBe(5n * 10n ** 18n);
-    expect(next.sizeUsd % (1n * 10n ** 18n)).toBe(0n);
+    expect(next.sizeUsd).toBe(14_685000000000000000n);
   });
 });

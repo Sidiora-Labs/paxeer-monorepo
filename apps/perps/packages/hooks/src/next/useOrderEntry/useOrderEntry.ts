@@ -28,7 +28,7 @@ import {
 import { positionBaseQuantity } from "@paxeer-network/paxeer-backend/core/perps/positionDetails";
 type Options = {
   initialOrder?: Record<string, any>;
-  beforeNativeDeposit?: () => Promise<void>;
+  beforeNativeDeposit?: () => Promise<void | boolean>;
   [key: string]: any;
 };
 export type SubmitOrderOptions = {

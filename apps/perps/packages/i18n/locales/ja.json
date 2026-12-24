@@ -490,6 +490,7 @@
   "orders.pending.cancelAll.forSymbol.description": "{{symbol}} の未約定注文をすべてキャンセルしてもよろしいですか？",
   "orders.tpsl.cancelAll.forSymbol": "{{symbol}} のすべてのTP/SL注文をキャンセル",
   "orders.tpsl.cancelAll.forSymbol.description": "{{symbol}} のTP/SL注文をすべてキャンセルしてもよろしいですか？",
+  "orders.cancelAll.success": "{{count}} orders cancelled.",
   "orders.price.greaterThan": "価格は{{max}} USDLを超えることはできません。",
   "orders.price.lessThan": "価格は{{min}} USDL未満にすることはできません。",
   "orders.quantity.lessThan": "数量は{{quantity}}未満である必要があります",

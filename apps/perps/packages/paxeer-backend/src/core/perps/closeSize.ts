@@ -1,3 +1,5 @@
+import { traderFacingError } from "./traderFacingError";
+
 export interface CloseSizeInput {
   sizeBase: bigint;
   sizeUsdAtMark: bigint;
@@ -12,15 +14,16 @@ export type CloseSizePlan =
 export function planCloseSize(input: CloseSizeInput): CloseSizePlan {
   const { sizeBase, sizeUsdAtMark, lotSize, quantity } = input;
   if (sizeBase <= 0n || sizeUsdAtMark <= 0n)
-    throw new Error("Position is unavailable for this account.");
-  if (lotSize <= 0n) throw new Error("Market order limits are invalid.");
+    throw traderFacingError("This position is no longer available.");
+  if (lotSize <= 0n)
+    throw traderFacingError("This market's order limits are unavailable.");
   const tolerance = 10n ** 10n;
   if (quantity > sizeBase + tolerance)
-    throw new Error("Close quantity exceeds this position.");
+    throw traderFacingError("The close quantity is larger than this position.");
   if (quantity > sizeBase - tolerance) return { whole: true };
   const targetBase = (quantity / lotSize) * lotSize;
   if (targetBase <= 0n)
-    throw new Error(
+    throw traderFacingError(
       "Close quantity is below the smallest size of this market.",
     );
   const bufferedSize =

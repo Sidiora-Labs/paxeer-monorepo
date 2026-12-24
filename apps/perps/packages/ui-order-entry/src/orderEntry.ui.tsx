@@ -63,6 +63,7 @@ import { OrderInput } from "./components/orderInput";
 import { ReduceOnlySwitch } from "./components/reduceOnlySwitch";
 import { OrderTPSL } from "./components/tpsl";
 import { type OrderEntryScriptReturn } from "./orderEntry.script";
+import { isConfirmationDismissal } from "@paxeer-network/paxeer-backend/core/perps/traderFacingError";
 import { shouldShowGenericOrderFailureToast } from "./orderFailure";
 import { getScaledPlaceOrderMessage } from "./utils";
 import {
@@ -438,6 +439,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         });
       })
       .catch((error) => {
+        // Closing a confirm window is the trader's own choice, not a failure.
+        if (isConfirmationDismissal(error)) return;
         if (error?.name === "NativeInsufficientBalanceError") {
           setOversizeRefusal({ maxQty: formattedMaxQty, displayMaxQty });
           setErrorMsgVisible(true);

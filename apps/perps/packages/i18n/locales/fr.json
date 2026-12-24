@@ -490,6 +490,7 @@
   "orders.pending.cancelAll.forSymbol.description": "Voulez-vous vraiment annuler tous les ordres en attente pour {{symbol}} ?",
   "orders.tpsl.cancelAll.forSymbol": "Annuler tous les ordres TP/SL pour {{symbol}}",
   "orders.tpsl.cancelAll.forSymbol.description": "Voulez-vous vraiment annuler tous les ordres TP/SL pour {{symbol}} ?",
+  "orders.cancelAll.success": "{{count}} orders cancelled.",
   "orders.price.greaterThan": "Le prix ne peut pas être supérieur à {{max}} USDL.",
   "orders.price.lessThan": "Le prix ne peut pas être inférieur à {{min}} USDL.",
   "orders.quantity.lessThan": "La quantité doit être inférieure à {{quantity}}",
