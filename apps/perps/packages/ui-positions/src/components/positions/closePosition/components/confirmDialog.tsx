@@ -179,6 +179,9 @@ export const MarketCloseConfirm: FC<{
           base: props.base,
         })}
       </Text>
+      <Text size="xs" color="warning" className="oui-mb-4">
+        {t("orderEntry.nativeFunding.closeBound", { tolerance: "1" })}
+      </Text>
       <ConfirmFooter
         onCancel={onCancel}
         onConfirm={async () => {
