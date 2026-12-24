@@ -67,8 +67,9 @@ export const ERROR_CATALOG: Record<ErrorCode, CatalogEntry> = {
   WALLET_TIMEOUT: {
     code: "WALLET_TIMEOUT",
     title: "Wallet timed out",
-    message: "The wallet didn't respond in time.",
-    suggestedFix: "Open your wallet, then try again.",
+    message:
+      "The wallet request timed out. The order may have been sent, so check Orders and Positions before trying again.",
+    suggestedFix: "Check Orders and Positions before trying again.",
     severity: "warning",
     isReportable: true,
     isRetryable: true,
@@ -145,7 +146,7 @@ export const ERROR_CATALOG: Record<ErrorCode, CatalogEntry> = {
   RPC_TX_TIMEOUT: {
     code: "RPC_TX_TIMEOUT",
     title: "Transaction taking longer than usual",
-    message: "Your transaction is still pending after a while.",
+    message: "Sent, but not confirmed yet. Check Orders and Positions.",
     suggestedFix:
       "Check your wallet — if it's stuck, speed up or cancel from there.",
     severity: "warning",

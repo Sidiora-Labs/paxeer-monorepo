@@ -132,9 +132,39 @@ export function buildPaxeerTransport(
 
 /** A single long-budget transport for write preflight requests. */
 export function buildPaxeerSubmissionTransport(): Transport {
-  const url = getPaxeerRpcUrls()[0];
-  return http(url, {
-    timeout: PAXEER_SUBMISSION_RPC_TIMEOUT_MS,
+  // Keep the write budget bounded. A failed or rate-limited node is replaced
+  // by one of the next two, while rank keeps the recently healthy node first.
+  const transports = getPaxeerRpcUrls()
+    .slice(0, 3)
+    .map((url) =>
+      http(url, {
+        timeout: PAXEER_SUBMISSION_RPC_TIMEOUT_MS,
+        retryCount: 0,
+      }),
+    );
+  return fallback(transports, {
+    rank: {
+      interval: 30_000,
+      sampleCount: 3,
+      timeout: 1_000,
+      weights: { latency: 0.5, stability: 0.5 },
+    },
+    // The fallback loop itself visits each endpoint once. Retrying the whole
+    // fallback would multiply the three-endpoint cap.
     retryCount: 0,
+    retryDelay: 200,
+    // A decoded contract refusal is final for this request. Failover is only
+    // for an unavailable or rate-limited endpoint.
+    shouldThrow: (error) => {
+      const value = error as { name?: unknown; message?: unknown };
+      const name = typeof value.name === "string" ? value.name : "";
+      const message =
+        typeof value.message === "string" ? value.message : String(error);
+      return (
+        name === "ContractFunctionRevertedError" ||
+        name === "ContractFunctionExecutionError" ||
+        /execution reverted|vm exception|revert(?:ed)?/i.test(message)
+      );
+    },
   });
 }

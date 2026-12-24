@@ -1,4 +1,4 @@
-import { FC, useMemo } from "react";
+import { FC, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { OrderEntity, OrderSide } from "@paxeer-network/types";
 import {
@@ -42,34 +42,64 @@ export const ConfirmFooter: FC<{
   disabled?: boolean;
 }> = (props) => {
   const { t } = useTranslation();
+  const [slow, setSlow] = useState(false);
+  const [walletRequested, setWalletRequested] = useState(false);
+  useEffect(() => {
+    if (!props.submitting) {
+      setSlow(false);
+      setWalletRequested(false);
+      return;
+    }
+    const onWalletRequested = () => setWalletRequested(true);
+    window.addEventListener(
+      "paxeer-network:wallet-requested",
+      onWalletRequested,
+    );
+    const timer = setTimeout(() => setSlow(true), 4_000);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener(
+        "paxeer-network:wallet-requested",
+        onWalletRequested,
+      );
+    };
+  }, [props.submitting]);
 
   return (
     <Flex
+      direction="column"
       id="oui-positions-confirm-footer"
       gap={2}
       width={"100%"}
       className="oui-mt-4 max-lg:[&>button]:!oui-h-control-lg max-lg:[&>button]:!oui-text-base"
     >
-      <Button
-        id="oui-positions-confirm-footer-cancel-button"
-        color={"secondary"}
-        fullWidth
-        onClick={props.onCancel}
-        size="md"
-      >
-        {t("common.cancel")}
-      </Button>
-      <ThrottledButton
-        id="oui-positions-confirm-footer-confirm-button"
-        onClick={props.onConfirm}
-        fullWidth
-        loading={props.submitting}
-        disabled={props.disabled}
-        size="md"
-        color="danger"
-      >
-        {t("common.confirm")}
-      </ThrottledButton>
+      {props.submitting && !walletRequested && (
+        <Text className="oui-text-xs oui-text-base-contrast-54">
+          {t(slow ? "orderEntry.networkSlow" : "orderEntry.networkWaiting")}
+        </Text>
+      )}
+      <Flex gap={2} width="100%">
+        <Button
+          id="oui-positions-confirm-footer-cancel-button"
+          color={"secondary"}
+          fullWidth
+          onClick={props.onCancel}
+          size="md"
+        >
+          {t("common.cancel")}
+        </Button>
+        <ThrottledButton
+          id="oui-positions-confirm-footer-confirm-button"
+          onClick={props.onConfirm}
+          fullWidth
+          loading={props.submitting}
+          disabled={props.disabled}
+          size="md"
+          color="danger"
+        >
+          {t("common.confirm")}
+        </ThrottledButton>
+      </Flex>
     </Flex>
   );
 };

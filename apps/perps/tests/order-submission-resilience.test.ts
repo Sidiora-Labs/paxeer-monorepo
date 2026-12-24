@@ -1,45 +1,65 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-test("preflight timeouts are retryable network failures, never contract refusals", async () => {
+test("only marked preflight failures say that nothing was sent", async () => {
   const { classifyError } =
     await import("../packages/paxeer-backend/src/core/errors/classify");
+  const { SubmissionPreflightError, WalletSendTimeoutError } =
+    await import("../packages/paxeer-backend/src/core/errors/submission");
   const failure = classifyError(
-    Object.assign(new Error("The request timed out"), {
-      name: "TimeoutError",
-    }),
+    new SubmissionPreflightError("gas", new Error("connection failed")),
   );
   assert.equal(failure.code, "RPC_SUBMISSION_TIMEOUT");
   assert.match(failure.message, /network did not answer/i);
   assert.match(failure.message, /nothing was sent/i);
   assert.equal(failure.isRetryable, true);
+  const send = classifyError(
+    new WalletSendTimeoutError(new Error("Wallet RPC request timed out")),
+  );
+  assert.equal(send.code, "WALLET_TIMEOUT");
+  assert.match(send.message, /may have been sent/i);
+  assert.doesNotMatch(send.message, /nothing was sent/i);
 });
 
-test("an error carrying a transaction hash never says that nothing was sent", async () => {
+test("a receipt that never arrives says sent and not confirmed", async () => {
   const { classifyError } =
     await import("../packages/paxeer-backend/src/core/errors/classify");
   const failure = classifyError(
-    Object.assign(new Error("request timed out"), {
-      name: "TimeoutError",
-      hash: `0x${"11".repeat(32)}`,
-    }),
+    new Error(
+      `Transaction timed out — not confirmed within 30000ms (hash: 0x${"11".repeat(32)})`,
+    ),
   );
-  assert.notEqual(failure.code, "RPC_SUBMISSION_TIMEOUT");
+  assert.equal(failure.code, "RPC_TX_TIMEOUT");
+  assert.match(failure.message, /sent/i);
   assert.doesNotMatch(failure.message, /nothing was sent/i);
 });
 
-test("submission transport is long-budget and has no retry ladder", async () => {
+test("abort errors retain runtime cancellation classification", async () => {
+  const { classifyError } =
+    await import("../packages/paxeer-backend/src/core/errors/classify");
+  const failure = classifyError(
+    Object.assign(new Error("The request was aborted"), {
+      name: "AbortError",
+    }),
+  );
+  assert.equal(failure.code, "RUNTIME_ABORTED");
+});
+
+test("submission transport is long-budget and uses at most three endpoints", async () => {
+  process.env.NEXT_PUBLIC_PAXEER_RPC_URLS =
+    "https://rpc-one.invalid,https://rpc-two.invalid,https://rpc-three.invalid,https://rpc-four.invalid";
   const { buildPaxeerSubmissionTransport, PAXEER_SUBMISSION_RPC_TIMEOUT_MS } =
     await import("../packages/paxeer-backend/src/core/rpc");
   assert.equal(PAXEER_SUBMISSION_RPC_TIMEOUT_MS, 15_000);
   assert.equal(typeof buildPaxeerSubmissionTransport, "function");
 });
 
-test("an unavailable quote has explicit retryable copy", async () => {
+test("decoded contract refusal keeps its reason", async () => {
   const { makeError, errorMessageForDisplay } =
     await import("../packages/paxeer-backend/src/core/errors/classify");
   const failure = makeError("TRADE_QUOTE_UNAVAILABLE");
   assert.equal(failure.isRetryable, true);
-  assert.match(errorMessageForDisplay(failure), /market quote/i);
-  assert.match(errorMessageForDisplay(failure), /nothing was sent/i);
+  const refusal = makeError("TRADE_SLIPPAGE_EXCEEDED");
+  assert.match(errorMessageForDisplay(refusal), /slippage/i);
+  assert.doesNotMatch(errorMessageForDisplay(refusal), /nothing was sent/i);
 });

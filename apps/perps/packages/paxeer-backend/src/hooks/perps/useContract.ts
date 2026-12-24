@@ -7,6 +7,11 @@ import {
 import { paxeerChain } from "@paxeer-network/paxeer-backend/core/chain";
 import { createLogger } from "@paxeer-network/paxeer-backend/core/log/logger";
 import { gasWithMargin } from "@paxeer-network/paxeer-backend/core/network/gas";
+import {
+  SubmissionPreflightError,
+  WalletSendTimeoutError,
+} from "@paxeer-network/paxeer-backend/core/errors/submission";
+import { classifyError } from "@paxeer-network/paxeer-backend/core/errors/classify";
 
 const log = createLogger("perps:contract");
 
@@ -33,24 +38,15 @@ async function estimateClampedFees(client = getSubmissionClient()): Promise<{
 }> {
   let maxFeePerGas = MIN_FEE_PER_GAS_WEI;
   let maxPriorityFeePerGas = MIN_FEE_PER_GAS_WEI;
-  try {
-    const est = await client.estimateFeesPerGas();
-    if (est.maxFeePerGas && est.maxFeePerGas > maxFeePerGas) {
-      maxFeePerGas = est.maxFeePerGas;
-    }
-    if (
-      est.maxPriorityFeePerGas &&
-      est.maxPriorityFeePerGas > maxPriorityFeePerGas
-    ) {
-      maxPriorityFeePerGas = est.maxPriorityFeePerGas;
-    }
-  } catch (err) {
-    // Estimation failing is not fatal — the floor alone is a valid fee
-    // on this chain. Log so a broken fee endpoint is still visible.
-    const msg = err instanceof Error ? err.message : String(err);
-    log.warn(
-      `estimateFeesPerGas failed, using ${MIN_FEE_PER_GAS_WEI} wei floor: ${msg}`,
-    );
+  const est = await client.estimateFeesPerGas();
+  if (est.maxFeePerGas && est.maxFeePerGas > maxFeePerGas) {
+    maxFeePerGas = est.maxFeePerGas;
+  }
+  if (
+    est.maxPriorityFeePerGas &&
+    est.maxPriorityFeePerGas > maxPriorityFeePerGas
+  ) {
+    maxPriorityFeePerGas = est.maxPriorityFeePerGas;
   }
   // maxFee must always cover the priority tip.
   if (maxPriorityFeePerGas > maxFeePerGas) maxFeePerGas = maxPriorityFeePerGas;
@@ -97,9 +93,24 @@ export async function writeContract(params: {
     publicClient.estimateContractGas(call),
     estimateClampedFees(publicClient),
   ]);
-  if (simulation.status === "rejected") throw simulation.reason;
-  if (gasEstimate.status === "rejected") throw gasEstimate.reason;
-  if (fees.status === "rejected") throw fees.reason;
+  if (simulation.status === "rejected") {
+    const failure = classifyError(simulation.reason);
+    if (failure.code === "RPC_REVERT" || failure.code.startsWith("TRADE_"))
+      throw simulation.reason;
+    throw new SubmissionPreflightError("simulation", simulation.reason);
+  }
+  if (gasEstimate.status === "rejected") {
+    const failure = classifyError(gasEstimate.reason);
+    if (failure.code === "RPC_REVERT" || failure.code.startsWith("TRADE_"))
+      throw gasEstimate.reason;
+    throw new SubmissionPreflightError("gas", gasEstimate.reason);
+  }
+  if (fees.status === "rejected") {
+    const failure = classifyError(fees.reason);
+    if (failure.code === "RPC_REVERT" || failure.code.startsWith("TRADE_"))
+      throw fees.reason;
+    throw new SubmissionPreflightError("fees", fees.reason);
+  }
 
   // Gas limit: eth_estimateGas on the public client plus a 20% margin,
   // which covers log gas of a fill the simulation did not see. Fees are
@@ -109,18 +120,28 @@ export async function writeContract(params: {
   const gas = gasWithMargin(gasEstimate.value);
   const { maxFeePerGas, maxPriorityFeePerGas } = fees.value;
 
-  const hash = await walletClient.writeContract({
-    chain: paxeerChain,
-    account,
-    address: params.address,
-    abi: params.abi,
-    functionName: params.functionName,
-    args: params.args ?? [],
-    gas,
-    maxFeePerGas,
-    maxPriorityFeePerGas,
-    ...(params.value ? { value: params.value } : {}),
-  } as any);
+  if (typeof window !== "undefined")
+    window.dispatchEvent(new Event("paxeer-network:wallet-requested"));
+  let hash: `0x${string}`;
+  try {
+    hash = await walletClient.writeContract({
+      chain: paxeerChain,
+      account,
+      address: params.address,
+      abi: params.abi,
+      functionName: params.functionName,
+      args: params.args ?? [],
+      gas,
+      maxFeePerGas,
+      maxPriorityFeePerGas,
+      ...(params.value ? { value: params.value } : {}),
+    } as any);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/timed? ?out|timeout|aborted/i.test(message))
+      throw new WalletSendTimeoutError(error);
+    throw error;
+  }
   recordTransactionBroadcast(hash);
   return hash;
 }

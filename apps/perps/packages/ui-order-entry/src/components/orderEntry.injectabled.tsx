@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { MarginMode, OrderSide, OrderType } from "@paxeer-network/types";
 import {
@@ -289,8 +289,41 @@ export const OrderEntrySubmitSectionInjectabled =
   injectable<OrderEntrySubmitSectionProps>(
     (props: OrderEntrySubmitSectionProps) => {
       const { isMobile } = useScreen();
+      const [slow, setSlow] = useState(false);
+      const [walletRequested, setWalletRequested] = useState(false);
+      useEffect(() => {
+        if (!props.isMutating) {
+          setSlow(false);
+          setWalletRequested(false);
+          return;
+        }
+        const onWalletRequested = () => setWalletRequested(true);
+        window.addEventListener(
+          "paxeer-network:wallet-requested",
+          onWalletRequested,
+        );
+        const timer = setTimeout(() => setSlow(true), 4_000);
+        return () => {
+          clearTimeout(timer);
+          window.removeEventListener(
+            "paxeer-network:wallet-requested",
+            onWalletRequested,
+          );
+        };
+      }, [props.isMutating]);
+      const { t } = useTranslation();
       return (
         <>
+          {props.isMutating && !walletRequested && (
+            <Text
+              role="status"
+              className="oui-text-xs oui-text-base-contrast-54"
+            >
+              {slow
+                ? t("orderEntry.networkSlow")
+                : t("orderEntry.networkWaiting")}
+            </Text>
+          )}
           {isMobile && !props.canTrade ? (
             <AuthGuard buttonProps={{ fullWidth: true, size: "lg" }} />
           ) : (

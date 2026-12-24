@@ -1,4 +1,4 @@
-import React, { FC, useState } from "react";
+import React, { FC, useEffect, useState } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import {
   Button,
@@ -33,6 +33,28 @@ export const CloseAllPositions: FC<CloseAllPositionsProps> = (props) => {
   const { t } = useTranslation();
   const { isMobile } = useScreen();
   const [open, setOpen] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [walletRequested, setWalletRequested] = useState(false);
+  useEffect(() => {
+    if (!isClosing) {
+      setSlow(false);
+      setWalletRequested(false);
+      return;
+    }
+    const onWalletRequested = () => setWalletRequested(true);
+    window.addEventListener(
+      "paxeer-network:wallet-requested",
+      onWalletRequested,
+    );
+    const timer = setTimeout(() => setSlow(true), 4_000);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener(
+        "paxeer-network:wallet-requested",
+        onWalletRequested,
+      );
+    };
+  }, [isClosing]);
   const [selectedCloseType, setSelectedCloseType] = useState<CloseType>(
     CloseType.ALL,
   );
@@ -101,6 +123,11 @@ export const CloseAllPositions: FC<CloseAllPositionsProps> = (props) => {
         >
           {t("common.confirm")}
         </Button>
+        {isClosing && !walletRequested && (
+          <Text className="oui-text-xs oui-text-base-contrast-54">
+            {t(slow ? "orderEntry.networkSlow" : "orderEntry.networkWaiting")}
+          </Text>
+        )}
       </Flex>
     </Flex>
   );

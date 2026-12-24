@@ -5,6 +5,8 @@ export const orderEntry = {
     "Two transactions follow: deposit the missing collateral, then place the order. A token approval may also be required.",
   "orderEntry.buyLong": "Buy / Long",
   "orderEntry.sellShort": "Sell / Short",
+  "orderEntry.networkWaiting": "Waiting for the network…",
+  "orderEntry.networkSlow": "The network is slow. Nothing has been sent yet.",
   "orderEntry.reduceOnly": "Reduce only",
   "orderEntry.orderType.limit": "Limit",
   "orderEntry.orderType.market": "Market",
