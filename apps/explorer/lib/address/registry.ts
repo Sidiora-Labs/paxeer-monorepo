@@ -2,14 +2,14 @@ export interface AddressRegistryEntry {
   address: string;
   name: string;
   entity: string;
-  kind: 'exchange';
+  kind: 'exchange' | 'official';
   role: string;
   logo: { mark: string; full?: string };
   addedAt: string;
   namedBy: string;
 }
 
-// Add the next exchange with one registry entry and one logo file in public/static/exchanges/.
+// Add the next exchange or official wallet with one registry entry and its logo files in public/static/.
 export const ADDRESS_REGISTRY: ReadonlyArray<AddressRegistryEntry> = [
   {
     address: '0xcD58a547A6Fe6C810c0F18053c946AAb0d5016FF',
@@ -23,6 +23,19 @@ export const ADDRESS_REGISTRY: ReadonlyArray<AddressRegistryEntry> = [
     },
     addedAt: '2026-12-24',
     namedBy: 'Paxeer Network',
+  },
+  {
+    address: '0x12598F221f1e645322C7665537D4Ab130281f51d',
+    name: 'Official Sidiora Labs OPS Wallet',
+    entity: 'Sidiora Labs',
+    kind: 'official',
+    role: 'operations wallet',
+    logo: {
+      mark: '/explorer/static/official/sidiora-labs-mark.png',
+      full: '/explorer/static/official/sidiora-labs.png',
+    },
+    addedAt: '2026-12-24',
+    namedBy: 'Sidiora Labs',
   },
 ];
 

@@ -401,12 +401,24 @@ const AddressPageContent = () => {
 
   const usernameApiTag = userPropfileApiQuery.data?.user_profile?.username;
 
+  const registryTag = React.useMemo(() => {
+    if (!registryEntry) return;
+    if (registryEntry.kind === 'official') {
+      return {
+        slug: 'official', name: registryEntry.entity, tagType: 'custom' as const, ordinal: 1000,
+        meta: { bgColor: 'badge.blue.bg', textColor: 'badge.blue.fg' },
+      };
+    }
+    if (hasServiceExchangeTag) return;
+    return {
+      slug: 'exchange', name: 'Exchange', tagType: 'custom' as const, ordinal: 1000,
+      meta: { bgColor: 'green.subtle', textColor: 'green.fg' },
+    };
+  }, [ registryEntry, hasServiceExchangeTag ]);
+
   const tags: Array<EntityTag> = React.useMemo(() => {
     return [
-      registryEntry && !hasServiceExchangeTag ? {
-        slug: 'exchange', name: 'Exchange', tagType: 'custom' as const, ordinal: 1000,
-        meta: { bgColor: 'green.subtle', textColor: 'green.fg' },
-      } : undefined,
+      registryTag,
       ...(addressQuery.data?.public_tags?.map((tag) => {
         const isFhe = tag.label.toLowerCase() === 'fhe' || tag.display_name.toLowerCase() === 'fhe';
         return {
@@ -484,9 +496,9 @@ const AddressPageContent = () => {
   }, [
     addressMetadataQuery.data,
     addressQuery.data,
-    hasServiceExchangeTag,
     hash,
     registryEntry,
+    registryTag,
     isSafeAddress,
     userOpsAccountQuery.data,
     mudTablesCountQuery.data,

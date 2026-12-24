@@ -13,6 +13,7 @@ import EntityTagIcon from './EntityTagIcon';
 
 const OUTSIDE_ICON = 'https://example.com/icon.png';
 const entry = ADDRESS_REGISTRY[0];
+const officialEntry = ADDRESS_REGISTRY.find(item => item.kind === 'official')!;
 const tag = (name: string): EntityTag => ({ slug: 'tag', name, tagType: 'generic', ordinal: 1, meta: { tagIcon: OUTSIDE_ICON } });
 
 const pictures = (name: string, addressHash: string) => {
@@ -46,6 +47,10 @@ describe('EntityTagIcon', () => {
 
   it('draws no outside picture for another tag of a registered address', () => {
     expect(pictures('Partner', entry.address)).toEqual([]);
+  });
+
+  it('draws the official registry mark without an outside picture', () => {
+    expect(pictures(`${ officialEntry.entity } Official`, officialEntry.address.toLowerCase())).toEqual([ officialEntry.logo.mark ]);
   });
 
   it('keeps the tag picture of every other address', () => {

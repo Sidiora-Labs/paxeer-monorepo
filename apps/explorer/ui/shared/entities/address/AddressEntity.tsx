@@ -240,12 +240,21 @@ const registryPillStyles = {
   borderRadius: 'pill',
 } as const;
 
+const officialRegistryPillStyles = {
+  ...registryPillStyles,
+  borderColor: { _dark: 'rgba(135, 168, 255, 0.42)', _light: 'rgba(43, 79, 218, 0.38)' },
+  bg: 'badge.blue.bg',
+} as const;
+
+const getRegistryPillStyles = (entry: ReturnType<typeof getRegistryEntry>) =>
+  entry?.kind === 'official' ? officialRegistryPillStyles : registryPillStyles;
+
 const RegistryContainer = chakra(({ address, ...props }: EntityBase.ContainerBaseProps & { address: AddressProp }) => {
   const entry = getRegistryEntry(address.hash, Boolean(address.is_contract));
   return (
     <Container
       { ...props }
-      { ...(entry ? registryPillStyles : {}) }
+      { ...(entry ? getRegistryPillStyles(entry) : {}) }
     />
   );
 });
@@ -288,7 +297,7 @@ const AddressEntity = (props: EntityProps) => {
       zIndex={ 0 }
       w="fit-content"
       maxW="100%"
-      { ...(registryEntry ? registryPillStyles : {}) }
+      { ...(registryEntry ? getRegistryPillStyles(registryEntry) : {}) }
       data-entity-kind="address"
     >
       <Icon { ...partsProps.icon } tooltipInteractive={ Boolean(highlightContext) }/>

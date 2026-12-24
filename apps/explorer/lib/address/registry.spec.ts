@@ -31,6 +31,16 @@ describe('address registry', () => {
     }
   });
 
+  it('finds the official wallet by its name and excludes it from exchange wallets', () => {
+    const official = ADDRESS_REGISTRY.find(entry => entry.kind === 'official');
+    expect(official?.address).toBe('0x12598F221f1e645322C7665537D4Ab130281f51d');
+    expect(matchesRegistrySearch('sidiora')).toContainEqual(official);
+    expect(matchesRegistrySearch('ops')).toContainEqual(official);
+    expect(matchesRegistrySearch('official')).toContainEqual(official);
+    expect(matchesRegistrySearch('exchange')).not.toContainEqual(official);
+    expect(ADDRESS_REGISTRY.filter(entry => entry.kind === 'exchange')).toEqual([ ADDRESS_REGISTRY[0] ]);
+  });
+
   it('matches names and entities, leaves misses untouched, and merges without duplicates', () => {
     expect(matchesRegistrySearch('Azbit ex')).toHaveLength(1);
     expect(matchesRegistrySearch('exchange')[0]?.entity).toBe('Azbit');
