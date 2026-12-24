@@ -33,7 +33,15 @@ import { getLimitPriceWarning } from "./limitPriceWarningRules";
 import { LimitPriceWarningText } from "./limitPriceWarning";
 
 type OrderConfirmDialogProps = {
-  order: PaxeerNetworkOrder;
+  order: PaxeerNetworkOrder & {
+    native_quote_review?: {
+      boundPrice: number;
+      toleranceBps: number;
+      estimated: boolean;
+      closeOnly: boolean;
+      walletFunding: boolean;
+    } | null;
+  };
   symbolInfo: API.SymbolExt;
   onConfirm: () => void;
   onCancel: () => void;
@@ -468,6 +476,33 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
         !order.reduce_only && (
           <Text size="xs" color="warning">
             {t("orderEntry.nativeFunding.walletSlippage")}
+          </Text>
+        )}
+      {order.native_quote_review?.estimated &&
+        order.native_quote_review.closeOnly && (
+          <Text size="xs" color="warning">
+            {t("orderEntry.nativeFunding.closeBound", {
+              tolerance: (
+                order.native_quote_review.toleranceBps / 100
+              ).toString(),
+            })}
+          </Text>
+        )}
+      {order.native_quote_review?.estimated &&
+        !order.native_quote_review.closeOnly &&
+        !order.native_quote_review.walletFunding && (
+          <Text size="xs" color="warning">
+            {t(
+              side === OrderSide.BUY
+                ? "orderEntry.nativeFunding.boundEstimate"
+                : "orderEntry.nativeFunding.boundEstimateSell",
+              {
+                price: Number(order.native_quote_review.boundPrice).toFixed(4),
+                tolerance: (
+                  order.native_quote_review.toleranceBps / 100
+                ).toString(),
+              },
+            )}
           </Text>
         )}
       {(order as any).native_funding?.source === "wallet" && (

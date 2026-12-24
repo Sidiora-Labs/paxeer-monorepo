@@ -13,6 +13,7 @@ import { useSubAccountMutation } from "../../subAccount";
 import { calculate } from "../../utils/orderEntryHelper";
 import { OrderValidationResult } from "../useOrderEntry";
 import { appendOrderMetadata, getOrderCreator } from "../useOrderEntry/helper";
+import { openToleranceBps } from "@paxeer-network/paxeer-backend/core/perps/openTolerance";
 
 type PositionCloseOptions = {
   position: API.PositionExt;
@@ -20,6 +21,7 @@ type PositionCloseOptions = {
     type: OrderType;
     quantity: string;
     price: string;
+    slippage?: number;
   };
 };
 
@@ -59,6 +61,10 @@ export const usePositionClose = (options: PositionCloseOptions) => {
         ).position_id,
         native_close_all:
           Number(body.order_quantity) === Math.abs(position.position_qty),
+        slippage:
+          initialOrder.slippage === undefined
+            ? undefined
+            : openToleranceBps(initialOrder.slippage),
       }),
     [writeNativeClose, position],
   );

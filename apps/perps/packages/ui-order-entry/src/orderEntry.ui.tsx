@@ -74,6 +74,14 @@ import {
 } from "./orderFeedback";
 
 export type OrderEntryProps = OrderEntryScriptReturn & {
+  nativeQuoteReview?: {
+    boundPrice: number;
+    shownBound?: { key: string; price: string };
+    toleranceBps: number;
+    estimated: boolean;
+    closeOnly: boolean;
+    walletFunding: boolean;
+  } | null;
   containerRef?: React.RefObject<HTMLDivElement>;
   disableFeatures?: ("slippageSetting" | "feesInfo")[];
 };
@@ -269,6 +277,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
       ? undefined
       : Number(slippage);
 
+    const quoteReviewAtPress = props.nativeQuoteReview;
+
     // TODO: in the future, we will be add `level` to `OrderValidationItem`, use `level` manager ui state
     const isSlPriceError =
       props.slPriceError?.sl_trigger_price?.type ===
@@ -367,6 +377,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
               order_quantity: quantityAtPress,
               order_price: priceAtPress,
               native_funding: props.funding,
+              native_quote_review: quoteReviewAtPress,
               markPrice,
             },
             symbolInfo,
@@ -390,6 +401,11 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
             ...(slippageAtPress !== undefined && {
               slippage: slippageAtPress,
             }),
+            ...(needConfirm &&
+              quoteReviewAtPress?.estimated &&
+              !quoteReviewAtPress.closeOnly && {
+                native_shown_bound: quoteReviewAtPress.shownBound,
+              }),
           },
         }).then((result: any) => {
           if (shouldShowGenericOrderFailureToast(result)) {
