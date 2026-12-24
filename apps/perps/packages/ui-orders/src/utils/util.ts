@@ -162,10 +162,22 @@ const getOrderTypeBadges = (record: any): string[] => {
   return [];
 };
 
-export function parseBadgesFor(record: any): undefined | string[] {
+export function parseBadgesFor(
+  record: any,
+  options?: { pending?: boolean },
+): undefined | string[] {
   const orderTypeBadges = getOrderTypeBadges(record);
   const marginModeBadges = getMarginModeBadges(record);
-  const badges = [...orderTypeBadges, ...marginModeBadges];
+  const isAttachedOrder =
+    record?.parent_algo_type !== undefined ||
+    [AlgoOrderType.TAKE_PROFIT, AlgoOrderType.STOP_LOSS].includes(
+      record?.algo_type,
+    );
+  const reduceOnlyBadge =
+    options?.pending && record?.reduce_only === true && !isAttachedOrder
+      ? [i18n.t("orderEntry.reduceOnly")]
+      : [];
+  const badges = [...orderTypeBadges, ...reduceOnlyBadge, ...marginModeBadges];
 
   return badges.length ? badges : undefined;
 }
