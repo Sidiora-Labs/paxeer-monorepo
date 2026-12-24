@@ -159,8 +159,34 @@ describe('connectionStatus', () => {
     expect(connectionStatus({ online: true, stream: 'live', freshness: 'stale' })).toMatchObject({ label: 'Reconnecting', tone: 'warning' });
     expect(connectionStatus({ online: true, stream: 'live', freshness: 'reconnecting' })).toMatchObject({ label: 'Reconnecting' });
     expect(connectionStatus({ online: true, stream: 'resync-required', freshness: 'unavailable' })).toMatchObject({ label: 'Reconnecting' });
-    expect(connectionStatus({ online: true, stream: 'loading', freshness: 'unavailable' }).detail).toBe('Reconnecting to live updates...');
+    expect(connectionStatus({ online: true, stream: 'loading', freshness: 'unavailable' }).detail).toBe('Connecting to live updates...');
     expect(connectionStatus({ online: true, stream: 'closed', freshness: 'unavailable' })).toMatchObject({ label: 'Offline', tone: 'danger' });
+  });
+
+  it('firstLoadOnALiveLineIsStable', () => {
+    expect(connectionStatus({ online: true, stream: 'loading', freshness: 'unavailable', sharedLineLive: true })).toMatchObject({ label: 'Stable', tone: 'success' });
+  });
+
+  it('firstLoadWithoutALineIsConnecting', () => {
+    expect(connectionStatus({ online: true, stream: 'loading', freshness: 'unavailable', sharedLineLive: false })).toMatchObject({ label: 'Connecting', tone: 'warning', detail: 'Connecting to live updates...' });
+  });
+
+  it('failedFirstLoadIsReconnecting', () => {
+    expect(connectionStatus({ online: true, stream: 'loading', freshness: 'unavailable', sharedLineLive: true, circuitOpen: true })).toMatchObject({ label: 'Reconnecting', tone: 'warning' });
+    expect(connectionStatus({ online: true, stream: 'resync-required', freshness: 'unavailable', sharedLineLive: true })).toMatchObject({ label: 'Reconnecting', tone: 'warning' });
+  });
+
+  it('lostLineIsReconnecting', () => {
+    expect(connectionStatus({ online: true, stream: 'stale', freshness: 'stale', wasLive: true })).toMatchObject({ label: 'Reconnecting', tone: 'warning' });
+  });
+
+  it('nextCoinStartsAgain', () => {
+    expect(connectionStatus({ online: true, stream: 'loading', freshness: 'unavailable', sharedLineLive: true, wasLive: false })).toMatchObject({ label: 'Stable' });
+    expect(connectionStatus({ online: true, stream: 'loading', freshness: 'unavailable', sharedLineLive: false, wasLive: false })).toMatchObject({ label: 'Connecting' });
+  });
+
+  it('authorityFailureAsToday', () => {
+    expect(connectionStatus({ online: true, stream: 'live', freshness: 'current', authorityFailing: true })).toMatchObject({ label: 'Reconnecting', tone: 'warning' });
   });
 
   it('accepts only known panel ids from the window event', () => {
@@ -220,6 +246,13 @@ describe('price alert requests', () => {
 
 describe('TerminalStatusBar', () => {
   beforeAll(() => { rankingsServed = true; });
+
+  it('noCoinIsStableAsToday', () => {
+    const mounted = mount(<TerminalStatusBar poolAddress={null} />);
+    expect(mounted.container.querySelector('[role="status"]')?.textContent).toContain('Stable');
+    expect(mounted.container.querySelector('[role="status"]')?.getAttribute('aria-label')).toContain("You're online.");
+    unmount(mounted);
+  });
 
   it('renders the tools, the connection pill and the static language label without borders', () => {
     const mounted = mount(<TerminalStatusBar poolAddress={null} />);

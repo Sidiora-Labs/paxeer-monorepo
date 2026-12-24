@@ -631,3 +631,12 @@ export function acquireCanonicalDataStream(client: SdkClient, scope: BrowserStre
   const owned = entry; let released = false;
   return { stream: owned.stream, release() { if (released) return; released = true; if (--owned.owners === 0) { owned.stream.dispose(); connections!.delete(key); } } };
 }
+
+/** Read shared public-line liveness without changing stream ownership or state. */
+export function isSharedMarketLineLive(client: SdkClient, applicationOrigin?: string): boolean {
+  const origin = applicationOrigin ?? (typeof window !== 'undefined' && window.location ? window.location.origin : null);
+  if (!origin) return false;
+  const connections = canonicalConnections.get(client);
+  const entry = connections?.get(JSON.stringify([origin, PUBLIC_SNAPSHOT_PATH, false, '']));
+  return entry?.stream.status.state === 'live';
+}

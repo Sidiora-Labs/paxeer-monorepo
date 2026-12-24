@@ -1,7 +1,7 @@
 import { SdkClient, decodeV2Contract, SnapshotStreamV2, browserStreamTransportV2, type StreamTransportV2, type StreamStateV2, type V2ContractTypes } from '@kindle/sdk';
 import type { RankingsResponse, RankingSnapshot } from '../../../../../../sdk/launchpad/packages/production-contracts/src/types.gen';
 import { execution, later, markPrice, projectStats, rememberMark, type LiveFill } from '@/core/market/live-fill';
-import { subscribeMarketTopics, type MarketTopicSubscription } from '@/core/realtime/data-stream';
+import { isSharedMarketLineLive, subscribeMarketTopics, type MarketTopicSubscription } from '@/core/realtime/data-stream';
 import { orderedTrades, freshness } from './market-presentation';
 import { beforeFirstFrameTransport } from '@/core/realtime/topic-snapshot';
 import type { Preview } from './trade-preview';
@@ -79,11 +79,14 @@ export interface MarketLiveState {
   generatedAt: string | null;
   heartbeatAt: number | null;
   stream: StreamState;
+  wasLive: boolean;
+  circuitOpen: boolean;
+  sharedLineLive: boolean;
   error: string | null;
   revision: string | null;
   sequence: string | null;
 }
-const initialState: MarketLiveState = Object.freeze({ firstStateReady: false, noTradesYet: false, rows: [], price: null, priceSequence: null, priceRevision: null, stats: null, statsGeneratedAt: null, watermark: null, generatedAt: null, heartbeatAt: null, stream: 'idle', error: null, revision: null, sequence: null });
+const initialState: MarketLiveState = Object.freeze({ firstStateReady: false, noTradesYet: false, rows: [], price: null, priceSequence: null, priceRevision: null, stats: null, statsGeneratedAt: null, watermark: null, generatedAt: null, heartbeatAt: null, stream: 'idle', wasLive: false, circuitOpen: false, sharedLineLive: false, error: null, revision: null, sequence: null });
 export class MarketSession {
   private state: MarketLiveState = initialState;
   private listeners = new Set<() => void>();
@@ -137,7 +140,7 @@ export class MarketSession {
             const control = decodeContract('StreamControl', value);
             if (control.op === 'resnapshot_required' && (control.subscriptionId === null || control.subscriptionId === subscriptionId) && control.watermark?.integrity !== 'quarantined' && this.state.noTradesYet && !this.hidden && !this.authorizationSignal?.aborted) this.startedTopicHandoff = true;
             input.receive(value);
-            if ((control.op === 'heartbeat' || control.op === 'checkpoint') && this.stream.state === 'live') this.update({ heartbeatAt: Date.now() });
+            if ((control.op === 'heartbeat' || control.op === 'checkpoint') && this.stream.state === 'live') this.update({ heartbeatAt: Date.now(), wasLive: true });
             return;
           }
           input.receive(value);
@@ -160,7 +163,7 @@ export class MarketSession {
         }
         if ((stream === 'stale' || stream === 'resync-required') && this.topicHeads.size > 0) this.snapshotRecovery = true;
         if (stream === 'live') this.retries = 0;
-        this.update({ stream, error: reason ?? null, ...((stream === 'stale' || stream === 'resync-required') ? { firstStateReady: true } : {}) });
+        this.update({ stream, circuitOpen: false, sharedLineLive: false, error: reason ?? null, ...((stream === 'stale' || stream === 'resync-required') ? { firstStateReady: true } : {}) });
         if ((stream === 'resync-required' || stream === 'stale') && !this.hidden && !this.retryTimer && this.retries < 3) this.retryTimer = setTimeout(() => { this.retryTimer = null; this.retries++; void this.start(); }, Math.min(5000, 500 * 2 ** this.retries));
       },
     });
@@ -449,8 +452,8 @@ export class MarketSession {
         signal: this.authorizationSignal,
         onSnapshot: snapshot => this.installSnapshot(snapshot),
         onEvent: event => this.applyEvent(event),
-        onHeartbeat: () => this.update({ heartbeatAt: Date.now() }),
-        onStatus: status => this.update({ stream: status.state, error: status.reason ?? null }),
+        onHeartbeat: () => this.update({ heartbeatAt: Date.now(), ...(this.state.stream === 'live' ? { wasLive: true } : {}) }),
+        onStatus: status => this.update({ stream: status.state, circuitOpen: status.circuitOpen, sharedLineLive: isSharedMarketLineLive(this.client, applicationOrigin()), error: status.reason ?? null }),
         onError: () => this.update({ stream: 'resync-required', error: 'Market data needs a fresh snapshot' }),
       });
       return Promise.resolve();
