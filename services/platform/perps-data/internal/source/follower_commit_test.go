@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"io"
 	"strings"
 	"sync"
@@ -17,9 +18,11 @@ import (
 // commitProbe is a tiny PostgreSQL-shaped driver used to verify the one
 // transaction setting without requiring a service database.
 type commitProbe struct {
-	mu         sync.Mutex
-	statements []string
-	syncCommit string
+	mu           sync.Mutex
+	statements   []string
+	syncCommit   string
+	rowsAffected int64
+	forceRows    bool
 }
 
 func (p *commitProbe) Open(string) (driver.Conn, error) { return &commitProbeConn{p: p}, nil }
@@ -40,6 +43,9 @@ func (c *commitProbeConn) ExecContext(_ context.Context, query string, _ []drive
 	c.p.statements = append(c.p.statements, query)
 	if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(query)), "SET LOCAL SYNCHRONOUS_COMMIT") {
 		c.p.syncCommit = "off"
+	}
+	if strings.Contains(strings.ToLower(query), "insert into perps.cursors") && c.p.forceRows {
+		return driver.RowsAffected(c.p.rowsAffected), nil
 	}
 	return driver.RowsAffected(1), nil
 }
@@ -141,5 +147,25 @@ func TestClaimDoesNotChangeSynchronousCommit(t *testing.T) {
 		if strings.Contains(strings.ToLower(statement), "synchronous_commit") {
 			t.Fatalf("claim changed synchronous_commit with statement %q", statement)
 		}
+	}
+}
+
+func TestCommitStopsWhenCursorIsNoLongerDirectlyBelowBlock(t *testing.T) {
+	probe := &commitProbe{syncCommit: "on", rowsAffected: 0, forceRows: true}
+	driverName := "follower-cursor-moved-probe"
+	sql.Register(driverName, probe)
+	db, err := sql.Open(driverName, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	f := &Follower{opts: FollowerOptions{
+		DB:      db,
+		Write:   func(context.Context, *sql.Tx, *Block) error { return nil },
+		Rebuild: func(context.Context, *sql.Tx, Affected) error { return nil },
+	}}
+	err = f.commit(context.Background(), &Block{Number: 8, Hash: common.HexToHash("0x08"), ParentHash: common.HexToHash("0x07"), Time: time.Unix(8, 0).UTC(), Proposer: "probe", TxCount: 1})
+	if !errors.Is(err, ErrCursorMoved) {
+		t.Fatalf("commit error = %v, want ErrCursorMoved", err)
 	}
 }
