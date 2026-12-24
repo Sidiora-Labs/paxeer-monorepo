@@ -425,6 +425,10 @@ const LIQUIDITY: PrecompileErrorEntry = {
 const TP_SL: PrecompileErrorEntry = { code: "TRADE_TP_SL_INVALID" };
 const MARGIN: PrecompileErrorEntry = { code: "TRADE_POSITION_LIQUIDATABLE" };
 const PRECISION: PrecompileErrorEntry = { code: "VALIDATION_PRECISION" };
+const TICK_SIZE: PrecompileErrorEntry = {
+  code: "VALIDATION_PRECISION",
+  message: "The price must follow this market's price step.",
+};
 const ABOVE_MAX: PrecompileErrorEntry = { code: "VALIDATION_ABOVE_MAX" };
 const BELOW_MIN: PrecompileErrorEntry = { code: "VALIDATION_BELOW_MIN" };
 const HALTED: PrecompileErrorEntry = { code: "TRADE_MARKET_HALTED" };
@@ -455,21 +459,33 @@ export const PRECOMPILE_ERROR_CODES: Readonly<
 > = {
   // ── Perpetuals, contracts/perps.md section 19 ──────────────────────
   PerpsInvalidParams: REVERT,
-  PerpsUnknownMarket: REVERT,
+  PerpsUnknownMarket: {
+    code: "RPC_REVERT",
+    message: "This market is not available for trading.",
+  },
   PerpsMarketDisabled: HALTED,
   PerpsPriceStale: STALE_PRICE,
   PerpsZeroAmount: INPUT,
   PerpsUnsupportedCollateral: INPUT,
   PerpsInsufficientCollateral: REVERT,
   PerpsInsufficientMargin: MARGIN,
-  PerpsLeverageTooHigh: ABOVE_MAX,
-  PerpsTickSize: PRECISION,
-  PerpsLotSize: PRECISION,
+  PerpsLeverageTooHigh: {
+    code: "VALIDATION_ABOVE_MAX",
+    message: "The leverage is above this market's limit.",
+  },
+  PerpsTickSize: TICK_SIZE,
+  PerpsLotSize: {
+    code: "VALIDATION_BELOW_MIN",
+    message: "This order is too small for this market. Enter a larger amount.",
+  },
   PerpsMinOrderValue: {
     code: "VALIDATION_BELOW_MIN",
     message: "This order is too small for this market. Enter a larger amount.",
   },
-  PerpsMaxOrderValue: ABOVE_MAX,
+  PerpsMaxOrderValue: {
+    code: "VALIDATION_ABOVE_MAX",
+    message: "This order is too large for this market. Enter a smaller amount.",
+  },
   PerpsOpenInterestCap: REVERT,
   PerpsInvalidTimeInForce: REVERT,
   PerpsInvalidOrderType: REVERT,
@@ -615,6 +631,11 @@ function decodePrecompileError(raw: unknown): DecodedPrecompileError | null {
   return null;
 }
 
+/** Return the decoded contract error name when revert data identifies one. */
+export function precompileErrorName(raw: unknown): PrecompileErrorName | null {
+  return decodePrecompileError(raw)?.name ?? null;
+}
+
 /* ── public API ─────────────────────────────────────────────────── */
 
 /**
@@ -645,13 +666,41 @@ export function classifyError(
   if (precompile) {
     const { code } = precompile.entry;
     const entry = getCatalogEntry(code);
-    const message = precompile.entry.message ?? entry.message;
+    const reason = precompile.entry.message ?? entry.message;
+    const retryHint =
+      precompile.name === "PerpsSlippageExceeded"
+        ? ` ${entry.suggestedFix}`
+        : "";
+    const message =
+      getErrorName(raw) === "TransactionRevertedError"
+        ? `It was sent and refused in the block, so nothing changed. ${reason}${retryHint}`
+        : reason;
     return {
       ...entry,
       message,
       context: ctx,
       cause: raw,
       fingerprint: joinFingerprint([code, ctx, precompile.name]),
+    };
+  }
+
+  if (getErrorName(raw) === "TransactionRevertedError") {
+    const causeMessage = asString((raw as { cause?: unknown }).cause);
+    const entry = getCatalogEntry("RPC_REVERT");
+    return {
+      ...entry,
+      message: `It was sent and refused in the block, so nothing changed. ${
+        /ran out of gas/i.test(causeMessage)
+          ? "The transaction ran out of gas."
+          : entry.message
+      }`,
+      context: ctx,
+      cause: raw,
+      fingerprint: joinFingerprint([
+        "RPC_REVERT",
+        ctx,
+        "TransactionRevertedError",
+      ]),
     };
   }
 

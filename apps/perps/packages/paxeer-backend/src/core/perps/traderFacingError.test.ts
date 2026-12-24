@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { encodeErrorResult } from "viem";
 import { classifyError, errorMessageForDisplay } from "../errors/classify";
+import { PerpsPrecompileABI } from "../network/abi/PerpsPrecompile";
 import {
   traderFacingError,
   minimumOrderValueText,
@@ -68,6 +70,41 @@ describe("trader-facing refusals", () => {
         quantity: 1n,
       }),
     ).toThrow("Close quantity is below the smallest size of this market.");
+  });
+
+  it("gives lot-size and tick-size reverts their trading meaning", () => {
+    const lot = {
+      data: encodeErrorResult({
+        abi: PerpsPrecompileABI,
+        errorName: "PerpsLotSize",
+      }),
+    };
+    const tick = {
+      data: encodeErrorResult({
+        abi: PerpsPrecompileABI,
+        errorName: "PerpsTickSize",
+      }),
+    };
+    expect(classifyError(lot).code).toBe("VALIDATION_BELOW_MIN");
+    expect(errorMessageForDisplay(lot)).toBe(
+      "This order is too small for this market. Enter a larger amount.",
+    );
+    expect(classifyError(tick).code).toBe("VALIDATION_PRECISION");
+    expect(errorMessageForDisplay(tick)).toBe(
+      "The price must follow this market's price step.",
+    );
+  });
+
+  it("shows a small-order message when a market quote returns lot size", () => {
+    const quoteFailure = {
+      data: encodeErrorResult({
+        abi: PerpsPrecompileABI,
+        errorName: "PerpsLotSize",
+      }),
+    };
+    expect(errorMessageForDisplay(quoteFailure)).toBe(
+      "This order is too small for this market. Enter a larger amount.",
+    );
   });
 
   it("treats a dismissed confirmation as a no-op", () => {

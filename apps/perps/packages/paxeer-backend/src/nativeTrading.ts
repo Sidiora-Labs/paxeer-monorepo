@@ -44,10 +44,17 @@ import {
   type ReplacementRequest,
 } from "./core/perps/orderReplacement";
 import { traderFacingError } from "./core/perps/traderFacingError";
-import { buildGetMarketConfig, type PerpsCall } from "./core/perps/calls";
+import {
+  buildGetMarketConfig,
+  buildPlaceLimitOrder,
+  buildPlaceStopLimitOrder,
+  type LimitOrderInput,
+  type PerpsCall,
+  type StopLimitOrderInput,
+} from "./core/perps/calls";
 import { planCloseSize, type CloseSizePlan } from "./core/perps/closeSize";
 import { readableCloseFailure } from "./core/perps/closeRefusal";
-import { classifyError } from "./core/errors/classify";
+import { classifyError, precompileErrorName } from "./core/errors/classify";
 import { openToleranceBps } from "./core/perps/openTolerance";
 import { highestPerpsFeeTier } from "./core/perps/feeTier";
 import {
@@ -574,6 +581,10 @@ export async function replaceNativeLimitOrder(
     createdAt: Date.now(),
   };
 
+  // Probe the exact placeOrder call before cancelling. Only deterministic
+  // input and market reverts are safe reasons to stop the edit here.
+  await simulateReplacement(address, attempt);
+
   const cancelJournal = pendingTransactionHashes();
   let cancelReceipt;
   try {
@@ -609,6 +620,90 @@ type ReplacementAttempt = {
   cancelFilledBase?: bigint;
   createdAt: number;
 };
+
+const REPLACEMENT_SIMULATION_STOP_ERRORS = new Set([
+  "PerpsInvalidParams",
+  "PerpsPriceStale",
+  "PerpsZeroAmount",
+  "PerpsUnsupportedCollateral",
+  "PerpsMinOrderValue",
+  "PerpsLotSize",
+  "PerpsTickSize",
+  "PerpsMaxOrderValue",
+  "PerpsLeverageTooHigh",
+  "PerpsInvalidTimeInForce",
+  "PerpsInvalidOrderType",
+  "PerpsInvalidTriggerPrice",
+  "PerpsCrossMarginOnly",
+  "PerpsDuplicateCloid",
+  "PerpsUnauthorized",
+  "PerpsNoAccount",
+  "PerpsZeroAddress",
+  "PerpsMarketDisabled",
+  "PerpsPaused",
+  "PerpsUnknownMarket",
+]);
+const REPLACEMENT_SIMULATION_TIMEOUT_MS = 3_000;
+
+function replacementOrderInput(attempt: ReplacementAttempt): LimitOrderInput {
+  return {
+    marketId: attempt.plan.marketId,
+    isLong: attempt.plan.isLong,
+    limitPrice: attempt.plan.limitPrice,
+    sizeUsd: attempt.plan.sizeUsd,
+    leverage: attempt.plan.leverage,
+    collateralAmount: attempt.plan.collateralAmount,
+    timeInForce: attempt.plan.timeInForce as TimeInForce,
+    reduceOnly: attempt.plan.reduceOnly,
+    cloid: attempt.cloid,
+  };
+}
+
+function replacementCall(attempt: ReplacementAttempt) {
+  const input = replacementOrderInput(attempt);
+  return attempt.plan.orderType === 1
+    ? buildPlaceStopLimitOrder({
+        ...input,
+        triggerPrice: attempt.plan.triggerPrice,
+      } satisfies StopLimitOrderInput)
+    : buildPlaceLimitOrder(input);
+}
+
+function replacementSimulationFailure(cause: unknown): Error {
+  const classified = classifyError(cause);
+  return traderFacingError(
+    `${classified.message} Your order is unchanged.`,
+    cause,
+  );
+}
+
+async function simulateReplacement(
+  address: `0x${string}`,
+  attempt: ReplacementAttempt,
+) {
+  const simulation = readContract({
+    ...replacementCall(attempt),
+    account: address,
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      simulation,
+      new Promise<never>((resolve) => {
+        timer = setTimeout(
+          resolve,
+          REPLACEMENT_SIMULATION_TIMEOUT_MS,
+        ) as unknown as ReturnType<typeof setTimeout>;
+      }),
+    ]);
+  } catch (cause) {
+    const errorName = precompileErrorName(cause);
+    if (errorName && REPLACEMENT_SIMULATION_STOP_ERRORS.has(errorName))
+      throw replacementSimulationFailure(cause);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 const pendingReplacements = new Map<string, ReplacementAttempt>();
 const PENDING_REPLACEMENT_MAX_AGE_MS = 10 * 60_000;
@@ -1000,17 +1095,7 @@ async function submitReplacement(
   orders: ReturnType<typeof usePerpsOrders>,
   attempt: ReplacementAttempt,
 ) {
-  const input = {
-    marketId: attempt.plan.marketId,
-    isLong: attempt.plan.isLong,
-    limitPrice: attempt.plan.limitPrice,
-    sizeUsd: attempt.plan.sizeUsd,
-    leverage: attempt.plan.leverage,
-    collateralAmount: attempt.plan.collateralAmount,
-    timeInForce: attempt.plan.timeInForce as TimeInForce,
-    reduceOnly: attempt.plan.reduceOnly,
-    cloid: attempt.cloid,
-  };
+  const input = replacementOrderInput(attempt);
   const receipt =
     attempt.plan.orderType === 1
       ? await orders.placeStopLimitOrder({

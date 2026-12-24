@@ -45,6 +45,79 @@ export async function readContract(params: {
   return client.readContract(params as any);
 }
 
+/** Read an action's state at a block all healthy endpoints can serve. */
+export async function actionReadContract(params: {
+  address: Address;
+  abi: readonly unknown[];
+  functionName: string;
+  args?: readonly unknown[];
+  account?: Address;
+}) {
+  const observedRecently =
+    highestObservedAt !== 0 && Date.now() - highestObservedAt <= 60_000;
+  if (!observedRecently) {
+    try {
+      return await readContract(params);
+    } catch (error) {
+      if (!hasRevertData(error)) throw error;
+    }
+  }
+
+  const clients = getPreflightEndpointClients().slice(0, 5);
+  const deadline = Date.now() + 5_000;
+  const blockNumber = await newestPreflightBlock(clients);
+  if (blockNumber === undefined)
+    throw new SubmissionPreflightError(
+      "simulation",
+      new Error("No RPC endpoint supplied a current block for action read"),
+    );
+
+  let lastError: unknown;
+  const readFromEndpoint = async (client: (typeof clients)[number]) => {
+    let unavailableAttempts = 0;
+    while (Date.now() < deadline) {
+      try {
+        return await withTimeout(
+          client.readContract({ ...params, blockNumber } as any),
+          Math.max(1, Math.min(3_000, deadline - Date.now())),
+        );
+      } catch (error) {
+        lastError = error;
+        if (hasRevertData(error)) throw error;
+        if (!isHeightUnavailableError(error)) throw error;
+        unavailableAttempts++;
+        if (unavailableAttempts >= PREFLIGHT_HEIGHT_RETRIES) throw error;
+        await new Promise((resolve) =>
+          setTimeout(resolve, PREFLIGHT_RECHECK_PAUSE_MS),
+        );
+      }
+    }
+    throw lastError ?? new Error("Action read deadline exceeded");
+  };
+
+  const attempts = clients.map((client) => readFromEndpoint(client));
+  const pending = new Set(attempts.map((_, index) => index));
+  while (pending.size > 0 && Date.now() < deadline) {
+    const settled = await Promise.race(
+      [...pending].map((index) =>
+        attempts[index].then(
+          (value) => ({ index, ok: true as const, value }),
+          (error) => ({ index, ok: false as const, error }),
+        ),
+      ),
+    );
+    pending.delete(settled.index);
+    if (settled.ok) return settled.value;
+    if (hasRevertData(settled.error)) throw settled.error;
+    lastError = settled.error;
+  }
+  throw new SubmissionPreflightError(
+    "simulation",
+    lastError ??
+      new Error("No RPC endpoint supplied the requested action-read height"),
+  );
+}
+
 // The chain enforces a minimum gas price of 10 wei. The RPC's fee
 // suggestions (base fee ~0 on this chain) can come back below that,
 // and a wallet that trusts them signs a tx the chain never includes.
@@ -57,11 +130,15 @@ const PREFLIGHT_RECHECK_PAUSE_MS = 250;
 const PREFLIGHT_HEIGHT_RETRIES = 8;
 
 let highestObservedBlock = 0n;
+let highestObservedAt = 0;
 
 /** Record a block already observed by this page, such as a transaction receipt. */
 export function recordObservedBlock(blockNumber: bigint | number) {
   const block = BigInt(blockNumber);
-  if (block > highestObservedBlock) highestObservedBlock = block;
+  if (block > highestObservedBlock) {
+    highestObservedBlock = block;
+    highestObservedAt = Date.now();
+  }
 }
 
 function isHeightUnavailableError(raw: unknown): boolean {
@@ -628,10 +705,98 @@ function forgetTransaction(hash: Hash) {
 }
 
 export class TransactionRevertedError extends Error {
-  constructor(readonly hash: Hash) {
+  constructor(
+    readonly hash: Hash,
+    cause?: unknown,
+  ) {
     super(`Transaction reverted (hash: ${hash})`);
     this.name = "TransactionRevertedError";
+    if (cause !== undefined)
+      Object.defineProperty(this, "cause", { value: cause, enumerable: true });
   }
+}
+
+const MINED_FAILURE_REPLAY_BUDGET_MS = 2_800;
+
+function replayHasContractData(raw: unknown): boolean {
+  return hasRevertData(raw);
+}
+
+async function replayMinedFailure(
+  transaction: Awaited<
+    ReturnType<ReturnType<typeof getPublicClient>["getTransaction"]>
+  >,
+  blockNumber: bigint,
+  deadline: number,
+): Promise<unknown | undefined> {
+  const clients = getPreflightEndpointClients();
+  const data = transaction.input;
+  const call = {
+    account: transaction.from,
+    to: transaction.to,
+    data,
+    value: transaction.value,
+    gas: transaction.gas,
+  } as const;
+  const attempts = clients.map(async (client) => {
+    const remaining = Math.max(1, deadline - Date.now());
+    try {
+      await withTimeout(
+        client.call({ ...call, blockNumber } as any),
+        remaining,
+      );
+      return undefined;
+    } catch (error) {
+      return replayHasContractData(error) ? error : undefined;
+    }
+  });
+  while (attempts.length > 0 && Date.now() < deadline) {
+    const result = await Promise.race(
+      attempts.map((attempt, index) =>
+        attempt.then((value) => ({ index, value })),
+      ),
+    );
+    attempts.splice(result.index, 1);
+    if (result.value !== undefined) return result.value;
+  }
+  return undefined;
+}
+
+async function minedFailureCause(
+  receipt: Awaited<
+    ReturnType<ReturnType<typeof getPublicClient>["getTransactionReceipt"]>
+  >,
+  hash: Hash,
+): Promise<unknown | undefined> {
+  if (receipt.gasUsed > 0n) {
+    try {
+      const transaction = await withTimeout(
+        getPublicClient().getTransaction({ hash }),
+        900,
+      );
+      if (
+        transaction.gas > 0n &&
+        receipt.gasUsed * 100n >= transaction.gas * 99n
+      )
+        return new Error("The transaction ran out of gas.");
+      const deadline = Date.now() + MINED_FAILURE_REPLAY_BUDGET_MS;
+      const before = await replayMinedFailure(
+        transaction,
+        receipt.blockNumber - 1n,
+        deadline,
+      );
+      if (before !== undefined) return before;
+      if (Date.now() >= deadline) return undefined;
+      return await replayMinedFailure(
+        transaction,
+        receipt.blockNumber,
+        deadline,
+      );
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
 }
 
 async function reconcileTransaction(hash: Hash): Promise<WaitForTxResult> {
@@ -674,8 +839,10 @@ async function reconcileTransaction(hash: Hash): Promise<WaitForTxResult> {
         throw new Error("Pending transaction receipt hash mismatch");
       }
       if (receipt.status === "reverted") {
+        recordObservedBlock(receipt.blockNumber);
         forgetTransaction(hash);
-        throw new TransactionRevertedError(hash);
+        const cause = await minedFailureCause(receipt, hash);
+        throw new TransactionRevertedError(hash, cause);
       }
       if (receipt.status !== "success")
         throw new Error("Invalid transaction receipt status");

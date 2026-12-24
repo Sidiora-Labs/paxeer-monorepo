@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   replacementFound: false,
   duplicate: false,
   rejectOnce: false,
+  simulationError: null as unknown,
+  simulationDelay: 0,
   placed: [] as any[],
 }));
 let orderId = "100";
@@ -62,6 +64,18 @@ vi.mock("./nativeOrderPlan", () => ({
 }));
 vi.mock("./core/perps/calls", () => ({
   buildGetMarketConfig: () => ({ functionName: "getMarketConfig" }),
+  buildPlaceLimitOrder: (input: unknown) => ({
+    address: "0x0000000000000000000000000000000000000015",
+    abi: [],
+    functionName: "placeOrder",
+    args: [input],
+  }),
+  buildPlaceStopLimitOrder: (input: unknown) => ({
+    address: "0x0000000000000000000000000000000000000015",
+    abi: [],
+    functionName: "placeOrder",
+    args: [input],
+  }),
 }));
 vi.mock("./core/perps/closeSize", () => ({ planCloseSize: vi.fn() }));
 vi.mock("./core/perps/closeRefusal", () => ({
@@ -73,13 +87,32 @@ vi.mock("./core/errors/classify", () => ({
     context,
     cause,
   }),
-  classifyError: (error: unknown) => ({
-    code:
-      error instanceof Error && error.message.includes("reject")
-        ? "WALLET_USER_REJECTED"
-        : "RPC_REVERT",
-    message: error instanceof Error ? error.message : String(error),
-  }),
+  classifyError: (error: unknown) => {
+    const errorName =
+      error && typeof error === "object" && "data" in error
+        ? ((error as { data?: { errorName?: unknown } }).data?.errorName as
+            | string
+            | undefined)
+        : undefined;
+    return {
+      code:
+        error instanceof Error && error.message.includes("reject")
+          ? "WALLET_USER_REJECTED"
+          : "RPC_REVERT",
+      message:
+        errorName === "PerpsMinOrderValue"
+          ? "This order is too small for this market. Enter a larger amount."
+          : error instanceof Error
+            ? error.message
+            : String(error),
+    };
+  },
+  precompileErrorName: (error: unknown) =>
+    error && typeof error === "object" && "data" in error
+      ? ((error as { data?: { errorName?: unknown } }).data?.errorName as
+          | string
+          | null)
+      : null,
 }));
 vi.mock("./core/perps/openTolerance", () => ({ openToleranceBps: () => 50 }));
 vi.mock("./core/perps/feeTier", () => ({
@@ -88,10 +121,16 @@ vi.mock("./core/perps/feeTier", () => ({
 vi.mock("./nativeClient", () => ({ nativeDeposit: vi.fn() }));
 vi.mock("./hooks/perps/useContract", () => ({
   getPendingTransactions: () => state.pending,
-  readContract: vi.fn(async () => ({
-    tickSize: 10n ** 16n,
-    lotSize: 10n ** 15n,
-  })),
+  readContract: vi.fn(async (call: { functionName?: string }) => {
+    if (call.functionName === "placeOrder") {
+      if (state.simulationDelay)
+        await new Promise((resolve) =>
+          setTimeout(resolve, state.simulationDelay),
+        );
+      if (state.simulationError) throw state.simulationError;
+    }
+    return { tickSize: 10n ** 16n, lotSize: 10n ** 15n };
+  }),
   TransactionRevertedError: class TransactionRevertedError extends Error {},
   writeContract: vi.fn(),
   waitForTx: vi.fn(async (hash: `0x${string}`) => {
@@ -133,6 +172,8 @@ function reset() {
     replacementFound: false,
     duplicate: false,
     rejectOnce: false,
+    simulationError: null,
+    simulationDelay: 0,
     placed: [],
   });
 }
@@ -199,6 +240,74 @@ async function start(fakeOrders: ReturnType<typeof orders>, quantity = 10) {
 }
 
 describe("replaceNativeLimitOrder", () => {
+  it("refuses a chain minimum before cancelling and keeps the old order", async () => {
+    reset();
+    state.simulationError = { data: { errorName: "PerpsMinOrderValue" } };
+    const fake = orders();
+    await expect(start(fake)).rejects.toThrow(
+      "This order is too small for this market. Enter a larger amount. Your order is unchanged.",
+    );
+    expect(fake.cancelOrder).not.toHaveBeenCalled();
+  });
+
+  it("continues after a simulation refusal caused by collateral", async () => {
+    reset();
+    state.simulationError = {
+      data: { errorName: "PerpsInsufficientCollateral" },
+    };
+    const fake = orders();
+    const result = await start(fake);
+    expect(result.success).toBe(true);
+    expect(fake.cancelOrder).toHaveBeenCalledTimes(1);
+    expect(state.placed).toHaveLength(1);
+  });
+
+  it("continues after a simulation without revert data", async () => {
+    reset();
+    state.simulationError = new Error("execution reverted");
+    const fake = orders();
+    const result = await start(fake);
+    expect(result.success).toBe(true);
+    expect(fake.cancelOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("continues after the bounded simulation timeout", async () => {
+    reset();
+    state.simulationDelay = 3_100;
+    const fake = orders();
+    const started = Date.now();
+    const result = await start(fake);
+    expect(Date.now() - started).toBeLessThan(3_500);
+    expect(result.success).toBe(true);
+    expect(fake.cancelOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("simulates and sends one replacement with the same arguments", async () => {
+    reset();
+    const fake = orders();
+    const result = await start(fake);
+    const contract = await import("./hooks/perps/useContract");
+    const simulation = vi
+      .mocked(contract.readContract)
+      .mock.calls.filter(([call]) => call.functionName === "placeOrder")
+      .at(-1);
+    expect(result.success).toBe(true);
+    expect(fake.cancelOrder).toHaveBeenCalledTimes(1);
+    expect(state.placed).toHaveLength(1);
+    expect(simulation?.[0].account).toBe(state.address);
+    expect(simulation?.[0].args?.[0]).toMatchObject({
+      marketId: state.placed[0].marketId,
+      isLong: state.placed[0].isLong,
+      limitPrice: state.placed[0].limitPrice,
+      sizeUsd: state.placed[0].sizeUsd,
+      leverage: state.placed[0].leverage,
+      collateralAmount: state.placed[0].collateralAmount,
+      timeInForce: state.placed[0].timeInForce,
+      reduceOnly: state.placed[0].reduceOnly,
+    });
+    expect(simulation?.[0].args?.[0].cloid).toBe(state.placed[0].cloid);
+  });
+
   it("re-reads fills after a late cancellation and proposes only the rest", async () => {
     reset();
     state.cancelLate = true;
