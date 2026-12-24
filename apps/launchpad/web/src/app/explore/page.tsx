@@ -28,5 +28,8 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 export default async function ExplorePage({ searchParams }: Props) {
   const { preset } = await searchParams;
   if (preset && preset !== 'trending') return <Explore />;
-  return <TrendingBoundary><Explore /></TrendingBoundary>;
+  // Resolve the first ranking page before the boundary renders. Keeping the
+  // server and first client render on the same rows preserves the streamed DOM
+  // while the enrichment queries fill in details after hydration.
+  return <TrendingBoundary renderRows><Explore /></TrendingBoundary>;
 }
