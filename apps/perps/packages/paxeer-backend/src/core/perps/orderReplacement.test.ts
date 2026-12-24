@@ -155,7 +155,7 @@ describe("planOrderReplacement", () => {
     expect(withoutTrigger).toEqual(withTrigger);
   });
 
-  it("keeps stop edit calldata inputs unchanged when its trigger is supplied", () => {
+  it("keeps the existing stop trigger when the edit omits it", () => {
     const stop = {
       ...existing,
       orderType: 1,
@@ -169,14 +169,53 @@ describe("planOrderReplacement", () => {
       oldCollateralAmount: 10_000_000n,
       takerBps: 4.5,
     });
-    const withTrigger = planOrderReplacement({
-      existing: stop,
-      request: { quantity: 7, price: 2.3, triggerPrice: 2.3 },
+    expect(withoutTrigger.triggerPrice).toBe(stop.triggerPrice);
+  });
+
+  it("keeps the existing stop trigger for null and empty edits", () => {
+    const stop = {
+      ...existing,
+      orderType: 1,
+      triggerPrice: 2_500000000000000000n,
+    };
+    for (const triggerPrice of [null, ""]) {
+      const replacement = planOrderReplacement({
+        existing: stop,
+        request: { quantity: 7, price: 2.3, triggerPrice },
+        market,
+        availableCollateral: 0n,
+        oldCollateralAmount: 10_000_000n,
+        takerBps: 4.5,
+      });
+      expect(replacement.triggerPrice).toBe(stop.triggerPrice);
+    }
+  });
+
+  it("uses a supplied stop trigger exactly as entered", () => {
+    const replacement = planOrderReplacement({
+      existing: {
+        ...existing,
+        orderType: 1,
+        triggerPrice: 2_500000000000000000n,
+      },
+      request: { quantity: 7, price: 2.3, triggerPrice: "2.6" },
       market,
       availableCollateral: 0n,
       oldCollateralAmount: 10_000_000n,
       takerBps: 4.5,
     });
-    expect(withoutTrigger).toEqual(withTrigger);
+    expect(replacement.triggerPrice).toBe(2_600000000000000000n);
+  });
+
+  it("always clears a trigger for a plain limit edit", () => {
+    const replacement = planOrderReplacement({
+      existing,
+      request: { quantity: 7, price: 2.3, triggerPrice: 2.6 },
+      market,
+      availableCollateral: 0n,
+      oldCollateralAmount: 10_000_000n,
+      takerBps: 4.5,
+    });
+    expect(replacement.triggerPrice).toBe(0n);
   });
 });
