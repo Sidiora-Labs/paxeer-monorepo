@@ -59,21 +59,31 @@ const getOrderTypeBadges = (record: any): string[] => {
   const orderType = record.type;
   const algoType = record.algo_type;
 
+  if (algoType === AlgoOrderRootType.POSITIONAL_TP_SL) {
+    const child = record.child_orders?.[0];
+    return [
+      i18n.t("common.position"),
+      child?.algo_type === AlgoOrderType.STOP_LOSS
+        ? i18n.t("tpsl.stopLoss")
+        : i18n.t("tpsl.takeProfit"),
+    ];
+  }
+
   if (typeof orderType !== "undefined") {
     const list: string[] = [];
 
     if (!!record.parent_algo_type) {
       if (algoType === AlgoOrderType.STOP_LOSS) {
         const types = isPositionalTPSL(record)
-          ? [i18n.t("common.position"), i18n.t("tpsl.sl")]
-          : [i18n.t("tpsl.sl")];
+          ? [i18n.t("common.position"), i18n.t("tpsl.stopLoss")]
+          : [i18n.t("tpsl.stopLoss")];
         list.push(...types);
       }
 
       if (algoType === AlgoOrderType.TAKE_PROFIT) {
         const types = isPositionalTPSL(record)
-          ? [i18n.t("common.position"), i18n.t("tpsl.tp")]
-          : [i18n.t("tpsl.tp")];
+          ? [i18n.t("common.position"), i18n.t("tpsl.takeProfit")]
+          : [i18n.t("tpsl.takeProfit")];
         list.push(...types);
       }
 
@@ -141,8 +151,8 @@ const getOrderTypeBadges = (record: any): string[] => {
         tpOrder && slOrder
           ? i18n.t("common.tpsl")
           : tpOrder
-            ? i18n.t("tpsl.tp")
-            : i18n.t("tpsl.sl"),
+            ? i18n.t("tpsl.takeProfit")
+            : i18n.t("tpsl.stopLoss"),
       );
     }
 
@@ -316,7 +326,13 @@ export function convertApiOrderTypeToOrderEntryType(order: API.AlgoOrderExt) {
 }
 
 export function getPositionalQuantityText(order: API.AlgoOrder): string {
-  if (isEntirePositionTPSL(order)) return i18n.t("tpsl.entirePosition");
+  if (isEntirePositionTPSL(order)) {
+    const quantity = (order as API.AlgoOrder & { position_quantity?: number })
+      .position_quantity;
+    return quantity != null
+      ? `${quantity} (${i18n.t("tpsl.entirePosition")})`
+      : i18n.t("tpsl.entirePosition");
+  }
   if (!order.child_orders?.length)
     return String(getTPSLQuantity(order) ?? "--");
   return (

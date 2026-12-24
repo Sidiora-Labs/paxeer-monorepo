@@ -266,6 +266,7 @@ export const QuantityCell = (props: {
       return (
         <PreviewCell
           order={order}
+          positionQuantity={position?.position_qty}
           value={value}
           setEditing={setEditing}
           disable={props.disabled || isAlgoOrder}
@@ -342,6 +343,7 @@ export const QuantityCell = (props: {
 const PreviewCell: FC<{
   order: API.AlgoOrder | API.OrderExt;
   value: string;
+  positionQuantity?: number;
   setEditing: any;
   disable?: boolean;
 }> = (props) => {
@@ -383,7 +385,12 @@ const PreviewCell: FC<{
         )}
       >
         <Text size="sm">
-          {isPositionalTPSL(order) ? (getTPSLQuantity(order) ?? "--") : value}
+          {isPositionalTPSL(order)
+            ? (getTPSLQuantity(order, props.positionQuantity) ??
+              (order as API.AlgoOrder & { position_quantity?: number })
+                .position_quantity ??
+              "--")
+            : value}
         </Text>
       </Flex>
     </Flex>

@@ -48,6 +48,7 @@ export const TPSL: React.FC<TPSLBuilderState & TPSLProps> = (props) => {
     position,
     setValues,
     isEditing,
+    isNativePosition,
   } = props;
 
   const { errors, validated } = props.metaState;
@@ -134,7 +135,7 @@ export const TPSL: React.FC<TPSLBuilderState & TPSLProps> = (props) => {
             gap={3}
             className="oui-mb-3 oui-w-full"
           >
-            {!isEditing && (
+            {!isEditing && !isNativePosition && (
               <TPSLPositionTypeWidget
                 disableSelector
                 value={TPSL_OrderEntity.position_type ?? PositionType.PARTIAL}
@@ -176,7 +177,7 @@ export const TPSL: React.FC<TPSLBuilderState & TPSLProps> = (props) => {
                 order_type: TPSL_OrderEntity.tp_order_type ?? OrderType.MARKET,
               }}
               errors={validated ? tpErrors : null}
-              disableOrderTypeSelector={props.disableTPOrderTypeSelector}
+              marketOnly={isNativePosition}
               disableTriggerEditing={props.disableTPTriggerEditing}
               quote_dp={symbolInfo("quote_dp")}
               positionType={
@@ -233,7 +234,10 @@ export const TPSL: React.FC<TPSLBuilderState & TPSLProps> = (props) => {
               positionType={
                 TPSL_OrderEntity.position_type ?? PositionType.PARTIAL
               }
-              disableOrderTypeSelector={props.disableSLOrderTypeSelector}
+              disableOrderTypeSelector={
+                isNativePosition || props.disableSLOrderTypeSelector
+              }
+              marketOnly={isNativePosition}
               disableTriggerEditing={props.disableSLTriggerEditing}
               onChange={(key, value) => {
                 props.setOrderValue(key as keyof PaxeerNetworkOrder, value);
@@ -263,7 +267,9 @@ export const TPSL: React.FC<TPSLBuilderState & TPSLProps> = (props) => {
         <ThrottledButton
           size={"md"}
           data-testid={"tpsl-confirm"}
-          disabled={status.isCreateMutating || !tpslEnable}
+          disabled={
+            status.isCreateMutating || (!tpslEnable && !isNativePosition)
+          }
           loading={status.isCreateMutating || status.isUpdateMutating}
           onClick={() => {
             props

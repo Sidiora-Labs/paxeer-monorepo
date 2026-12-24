@@ -436,11 +436,17 @@ export async function cancelNativeOrder(orderId: string) {
     throw new Error("Connect your wallet before cancelling an order.");
   if (!/^\d+$/.test(orderId))
     throw new Error("Choose the order to cancel from the Orders table.");
+  // The keeper takes a cancelled stop loss or take profit off its position and
+  // leaves the other side standing (triggers.go, detachOrderLeg).
   const receipt = await usePerpsOrders().cancelOrder(BigInt(orderId));
   if (typeof window !== "undefined")
     window.dispatchEvent(
       new CustomEvent("paxeer-network:transaction", {
-        detail: { kind: "order-cancelled", orderId: String(orderId) },
+        detail: {
+          kind: "order-cancelled",
+          orderId: String(orderId),
+          blockNumber: receipt.blockNumber,
+        },
       }),
     );
   return {
@@ -461,6 +467,41 @@ async function readOrderSummary(
     collateralAmount: row[9] as bigint,
     active: row[10] === true,
   };
+}
+
+/** Cancel the TP/SL rows shown: both sides of one position go in one transaction. */
+export async function cancelNativeTpSlRows(rows: readonly any[]) {
+  const pairs = new Map<string, any[]>();
+  for (const row of rows) {
+    const key = String(row.native_position_id ?? `order-${row.order_id}`);
+    pairs.set(key, [...(pairs.get(key) ?? []), row]);
+  }
+  const results: unknown[] = [];
+  for (const [positionId, pair] of pairs) {
+    if (pair.length === 1) {
+      results.push(
+        await cancelNativeOrder(
+          String(pair[0].order_id ?? pair[0].algo_order_id),
+        ),
+      );
+      continue;
+    }
+    const receipt = await usePerpsOrders().setPositionTpSl({
+      positionId: BigInt(positionId),
+      // an attached order trades against its position
+      isLong: !pair[0].native_is_long,
+      takeProfitPrice: 0n,
+      stopLossPrice: 0n,
+    });
+    if (typeof window !== "undefined")
+      window.dispatchEvent(
+        new CustomEvent("paxeer-network:transaction", {
+          detail: { kind: "order-cancelled", blockNumber: receipt.blockNumber },
+        }),
+      );
+    results.push(receipt);
+  }
+  return results;
 }
 
 export async function replaceNativeLimitOrder(

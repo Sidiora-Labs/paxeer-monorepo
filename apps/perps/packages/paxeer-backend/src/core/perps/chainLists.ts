@@ -199,16 +199,22 @@ export async function readChainOpenOrders(
       const orderType = Number(field(row, "orderType", 4));
       const triggerPrice = field(row, "triggerPrice", 9) as bigint;
       const limitPrice = field(row, "limitPrice", 8) as bigint;
-      const price = units(limitPrice > 0n ? limitPrice : triggerPrice) ?? 0;
+      const reference = limitPrice > 0n ? limitPrice : triggerPrice;
+      // a stop-market order has no price of its own, only a trigger
+      const price =
+        orderType === 5 && limitPrice === 0n
+          ? undefined
+          : (units(reference) ?? 0);
       const sizeUsd = field(row, "sizeUsd", 11) as bigint;
+      const sizeBase = field(row, "sizeBase", 12) as bigint;
       const filledBase = field(row, "filledBase", 13) as bigint;
       const quantity =
-        price > 0 && typeof sizeUsd === "bigint"
-          ? quantityAtPrice(
-              sizeUsd,
-              limitPrice > 0n ? limitPrice : triggerPrice,
-            )
-          : undefined;
+        // the keeper sizes a stop loss or take profit in base units
+        (orderType === 2 || orderType === 3) && sizeBase > 0n
+          ? baseQuantity(sizeBase)
+          : reference > 0n && typeof sizeUsd === "bigint"
+            ? quantityAtPrice(sizeUsd, reference)
+            : undefined;
       const filledQuantity =
         typeof filledBase === "bigint" ? baseQuantity(filledBase) : undefined;
       const chainCreated = indexTimeMs(
@@ -243,6 +249,15 @@ export async function readChainOpenOrders(
         total_executed_quantity: filledQuantity,
         leverage: units(field(row, "leverage", 14)),
         reduce_only: field(row, "reduceOnly", 7),
+        native_order_type: orderType,
+        native_is_long: field(row, "isLong", 3),
+        native_market_id: Number(field(row, "marketId", 2)),
+        native_trigger_price:
+          typeof triggerPrice === "bigint"
+            ? triggerPrice.toString()
+            : undefined,
+        native_size_base:
+          typeof sizeBase === "bigint" ? sizeBase.toString() : undefined,
         status: "NEW",
         created_time: chainCreated,
         updated_time: chainCreated,
@@ -254,6 +269,78 @@ export async function readChainOpenOrders(
   // A partial answer must never replace a visible list with an empty one.
   if (missingFailure && rows.length === 0 && options.previous !== undefined)
     return decorateRows([...options.previous], blockNumber, true);
+
+  // The keeper sizes attached legs with the position's base size and flips
+  // its direction. Match those chain fields and the position's stored price,
+  // rather than guessing from market and side alone.
+  const attached = rows.filter(
+    (row) =>
+      (row.native_order_type === 2 || row.native_order_type === 3) &&
+      row.reduce_only === true,
+  );
+  if (attached.length) {
+    try {
+      const positions = await readChainOpenPositions(account, client, {
+        requiredBlock: blockNumber,
+      });
+      for (const row of attached) {
+        const match = positions.find((position) => {
+          if (position.marketId !== row.native_market_id) return false;
+          if (Boolean(position.isLong) === Boolean(row.native_is_long))
+            return false;
+          if (String(position.sizeBase ?? "") !== String(row.native_size_base))
+            return false;
+          const expected =
+            row.native_order_type === 2
+              ? position.takeProfitPrice
+              : position.stopLossPrice;
+          return (
+            expected !== undefined &&
+            String(expected) === String(row.native_trigger_price)
+          );
+        });
+        if (!match) continue;
+        const quantity =
+          typeof match.sizeBase === "string"
+            ? baseQuantity(BigInt(match.sizeBase))
+            : undefined;
+        const child = {
+          order_id: row.order_id,
+          algo_order_id: row.order_id,
+          symbol: row.symbol,
+          type: row.type,
+          order_type: row.order_type,
+          algo_type: row.type,
+          parent_algo_type: "POSITIONAL_TP_SL",
+          side: row.side,
+          trigger_price: row.trigger_price,
+          order_price: row.trigger_price,
+          price: row.trigger_price,
+          order_quantity: quantity,
+          quantity,
+          reduce_only: true,
+          status: row.status,
+          native_position_id: match.positionId,
+          position_id: match.positionId,
+        };
+        Object.assign(row, {
+          algo_type: "POSITIONAL_TP_SL",
+          algo_order_id: row.order_id,
+          native_position_id: match.positionId,
+          position_id: match.positionId,
+          order_quantity: quantity,
+          quantity,
+          requested_quantity: quantity,
+          order_price: row.trigger_price,
+          price: row.trigger_price,
+          child_orders: [child],
+        });
+      }
+    } catch {
+      // Keep an unmatched trigger as a normal order if the position read is
+      // unavailable. The chain order itself remains visible.
+    }
+  }
   return decorateRows(rows, blockNumber, cachedFailure || missingFailure);
 }
 
@@ -332,6 +419,8 @@ export async function readChainOpenPositions(
           typeof sizeBase === "bigint" ? sizeBase.toString() : undefined,
         liquidationPrice: String(field(extra, "liquidationPrice", 10)),
         fundingOwedUsd: String(field(extra, "fundingOwedUsd", 9)),
+        takeProfitPrice: String(field(extra, "takeProfitPrice", 11)),
+        stopLossPrice: String(field(extra, "stopLossPrice", 12)),
         position_qty:
           entryPrice > 0
             ? (sizeUsd / entryPrice) * (field(row, "isLong", 2) ? 1 : -1)

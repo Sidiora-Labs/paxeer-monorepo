@@ -13,6 +13,7 @@ import {
   useSymbolsInfo,
   useTPSLOrder,
   useTpslPriceChecker,
+  NativePositionError,
   utils,
 } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -41,7 +42,11 @@ type PropsWithTriggerPrice = {
 
 export type TPSLBuilderOptions = {
   symbol: string;
-  position?: API.Position;
+  position?: API.Position & {
+    full_tp_sl?: API.PositionTPSLExt["full_tp_sl"];
+    positionId?: string;
+    position_id?: string;
+  };
   order?: API.AlgoOrder;
   onTPSLTypeChange?: (type: AlgoOrderRootType) => void;
   isEditing?: boolean;
@@ -104,7 +109,19 @@ export const useTPSLBuilder = (
     options.position?.account_id &&
     options.position?.account_id !== state.mainAccountId;
 
-  const position = isSubAccount ? options.position : mainAccountPosition;
+  // Keep the exact row that opened the form. Matching by symbol can select a
+  // different native position when a wallet has more than one position.
+  const hasExplicitNativeId =
+    options.position?.positionId !== undefined ||
+    options.position?.position_id !== undefined ||
+    options.position?.full_tp_sl !== undefined;
+  const position = hasExplicitNativeId
+    ? options.position
+    : isSubAccount
+      ? options.position
+      : mainAccountPosition;
+  const nativePositionId = position?.positionId ?? position?.position_id;
+  const isNativePosition = nativePositionId !== undefined;
 
   const estLiqPrice = useEstLiqPriceBySymbol(
     symbol,
@@ -137,6 +154,7 @@ export const useTPSLBuilder = (
     },
   ] = useTPSLOrder(
     {
+      ...position,
       symbol,
       position_qty: position?.position_qty ?? 0,
       average_open_price: position?.average_open_price ?? 0,
@@ -430,6 +448,38 @@ export const useTPSLBuilder = (
 
   const onSubmit = async () => {
     try {
+      if (
+        effectivePositionType === PositionType.FULL &&
+        (isNativePosition || position?.full_tp_sl !== undefined) &&
+        !isEditing
+      ) {
+        if (!isNativePosition) {
+          throw new NativePositionError(t("tpsl.native.positionIdRequired"));
+        }
+        return submit({ accountId: position?.account_id })
+          .then(() => {
+            const hadTpSl =
+              Number(position?.full_tp_sl?.tp_trigger_price ?? 0) > 0 ||
+              Number(position?.full_tp_sl?.sl_trigger_price ?? 0) > 0;
+            const hasTpSl =
+              Number(tpslOrder.tp_trigger_price ?? 0) > 0 ||
+              Number(tpslOrder.sl_trigger_price ?? 0) > 0;
+            toast.success(
+              t(
+                !hadTpSl
+                  ? "tpsl.native.success.set"
+                  : hasTpSl
+                    ? "tpsl.native.success.change"
+                    : "tpsl.native.success.remove",
+              ),
+            );
+            return true;
+          })
+          .catch((err) => {
+            toast.error(errorMessageForDisplay(err));
+            throw false;
+          });
+      }
       const validOrder = await validate(
         isSlPriceWarning ? undefined : (slPriceError as any),
       );
@@ -482,6 +532,7 @@ export const useTPSLBuilder = (
       isCreateMutating,
       isUpdateMutating,
     },
+    isNativePosition,
     position,
     setValues,
   } as const;
