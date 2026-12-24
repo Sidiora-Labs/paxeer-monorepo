@@ -486,7 +486,7 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 		batch, receipts, err := p.fetchQualifiedWithLease(ctx, fromUint64, toUint64)
 		if times != nil {
 			// Pins overlap the block fetch. Only charge the exposed wait.
-			times.receipts += time.Since(readStart) - times.reads.Blocks
+			times.receipts += time.Since(readStart) - times.reads.Snapshot().Blocks
 		}
 		if err != nil {
 			if errors.Is(err, store.ErrFenced) {

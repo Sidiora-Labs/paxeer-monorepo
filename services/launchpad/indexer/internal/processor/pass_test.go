@@ -3,6 +3,7 @@ package processor
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"testing"
 	"time"
@@ -93,5 +94,18 @@ func TestPassSlowWarning(t *testing.T) {
 	}
 	if line["level"] != "WARN" || line["blocks"] != float64(3) || line["commitMs"] != float64(900) || line["limitBefore"] != float64(4) || line["limitAfter"] != float64(1) {
 		t.Fatal(line)
+	}
+}
+
+func BenchmarkPassRecord(b *testing.B) {
+	c := newCommitProgress()
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	for i := 0; i < b.N; i++ {
+		now := time.Now()
+		sample := passTimes{start: now.Add(-time.Millisecond)}
+		sample.reads.RecordReadPart("blocksLogs", time.Microsecond)
+		sample.reads.RecordReadPart("qualifiedBatch", time.Microsecond)
+		c.now = func() time.Time { return now }
+		c.record(logger, &sample, 1)
 	}
 }
