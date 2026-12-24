@@ -3,16 +3,19 @@ package app
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"log/slog"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/indexer/internal/receipt"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 )
 
-// At most 12 KiB of results and 21 KiB of initcode, below the EVM's
-// 24 KiB runtime and 48 KiB initcode limits. No deployed helper required.
-const pauseChunkSize = 384
+// Keep both the JSON-RPC request and scalar answer below the bounded client's
+// 4096-byte limits, including JSON-RPC framing and the longest request id.
+// No deployed helper is required.
+const pauseChunkSize = 32
 
 // pauseInitCode is a contract-creation eth_call. Memory word zero holds
 // paused() right-aligned. Each STATICCALL writes into its own result word.
@@ -58,15 +61,23 @@ func (p *pauseObservations) buildBase(ctx context.Context, block pauseBlock, poo
 		}
 	}
 	fresh, calls := 0, 0
+	failedChunks := 0
+	lastErrorClass := ""
 	for start := 0; start < len(pools) && ctx.Err() == nil; start += pauseChunkSize {
 		chunk := pools[start:min(start+pauseChunkSize, len(pools))]
 		msg := ethereum.CallMsg{Data: pauseInitCode(chunk), Gas: 2000000 + uint64(len(chunk))*45000}
+		var chunkErr error
 		for attempt := 0; attempt < 2 && ctx.Err() == nil; attempt++ {
 			bounded, cancel := context.WithTimeout(ctx, pauseReadTimeout)
 			calls++
 			raw, err := p.rpc.CallContractAtHash(bounded, msg, common.HexToHash(block.hash))
 			cancel()
 			if err != nil || len(raw) != 32*len(chunk) {
+				if err != nil {
+					chunkErr = err
+				} else {
+					chunkErr = errPauseUnavailable
+				}
 				continue
 			}
 			valid := 0
@@ -75,12 +86,22 @@ func (p *pauseObservations) buildBase(ctx context.Context, block pauseBlock, poo
 				if err == nil {
 					base.pools[pool.address] = pauseReading{value, block.height}
 					valid++
+				} else {
+					chunkErr = err
 				}
 			}
 			if valid == len(chunk) {
+				chunkErr = nil
 				break
 			}
 		}
+		if chunkErr != nil {
+			failedChunks++
+			lastErrorClass = pauseErrorClass(chunkErr)
+		}
+	}
+	if failedChunks != 0 {
+		slog.Warn("pause base chunk reads failed", "height", block.height, "failedChunks", failedChunks, "lastErrorClass", lastErrorClass)
 	}
 	for _, v := range base.pools {
 		if v.height == block.height {
@@ -89,4 +110,19 @@ func (p *pauseObservations) buildBase(ctx context.Context, block pauseBlock, poo
 	}
 	slog.Info("pause base reconciled", "height", block.height, "pools", len(pools), "current", fresh, "carried", len(base.pools)-fresh, "unknown", len(pools)-len(base.pools), "calls", calls, "elapsedMs", time.Since(base.built).Milliseconds())
 	return base
+}
+
+func pauseErrorClass(err error) string {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, receipt.ErrQualification):
+		return "qualification"
+	case errors.Is(err, errPauseUnavailable):
+		return "invalid_response"
+	default:
+		return "transport"
+	}
 }
