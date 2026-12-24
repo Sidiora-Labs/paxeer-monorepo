@@ -36,7 +36,11 @@ function samePosition(preview: Preview, b: CountedPosition): boolean {
 export function compareProjectionFills(a: StatsProjectionFill, b: StatsProjectionFill): number {
   const height = BigInt(a.row.position.height) - BigInt(b.row.position.height);
   if (height !== 0n) return height < 0n ? -1 : 1;
-  if (a.row.position.transactionHash.toLowerCase() === b.row.position.transactionHash.toLowerCase()) return 0;
+  if (a.row.position.transactionHash.toLowerCase() === b.row.position.transactionHash.toLowerCase()) {
+    const log = BigInt(a.row.position.logIndex) - BigInt(b.row.position.logIndex);
+    if (log !== 0n) return log < 0n ? -1 : 1;
+    return 0;
+  }
   if (a.previewSequence !== undefined && a.previewOrdinal !== undefined && b.previewSequence !== undefined && b.previewOrdinal !== undefined) {
     return streamOrder({ sequence: a.previewSequence, ordinal: a.previewOrdinal }, { sequence: b.previewSequence, ordinal: b.previewOrdinal });
   }
