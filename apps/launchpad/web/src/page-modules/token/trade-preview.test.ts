@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Trade } from './market-presentation';
-import { parsePreview, pendingRows, tradePreviewChartEnabled, tradePreviewEnabled, tradePreviewListsEnabled, useTradePreview, useTradePreviewLists } from './trade-preview';
+import { parsePreview, pendingRows, tradePreviewChartEnabled, tradePreviewEnabled, tradePreviewListsEnabled, tradePreviewStatsEnabled, useTradePreview, useTradePreviewLists } from './trade-preview';
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -56,6 +56,18 @@ test('chart previews have an independent build and session flag', () => {
   items.clear();
   vi.stubEnv('NEXT_PUBLIC_TRADE_PREVIEW_CHART', '1');
   expect(tradePreviewChartEnabled()).toBe(true);
+});
+
+test('stats previews have an independent build and session flag', () => {
+  vi.stubEnv('NEXT_PUBLIC_TRADE_PREVIEW_STATS', undefined);
+  const items = new Map<string, string>();
+  vi.stubGlobal('window', { sessionStorage: { getItem: (key: string) => items.get(key) ?? null } });
+  expect(tradePreviewStatsEnabled()).toBe(false);
+  items.set('trade-preview-stats', '1');
+  expect(tradePreviewStatsEnabled()).toBe(true);
+  items.clear();
+  vi.stubEnv('NEXT_PUBLIC_TRADE_PREVIEW_STATS', '1');
+  expect(tradePreviewStatsEnabled()).toBe(true);
 });
 
 test('two list hooks share one multi-pool stream', async () => {

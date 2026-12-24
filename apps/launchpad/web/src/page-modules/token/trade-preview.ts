@@ -257,10 +257,15 @@ export function tradePreviewChartEnabled() {
   try { return window.sessionStorage.getItem('trade-preview-chart') === '1'; } catch { return false; }
 }
 
+export function tradePreviewStatsEnabled() {
+  if (process.env.NEXT_PUBLIC_TRADE_PREVIEW_STATS === '1') return true;
+  try { return window.sessionStorage.getItem('trade-preview-stats') === '1'; } catch { return false; }
+}
+
 export function useTradePreview(pool: string, live: boolean, rows: readonly Trade[]) {
   const [frames, setFrames] = useState<Preview[]>(EMPTY_PREVIEWS);
   useEffect(() => {
-    if (!live || typeof EventSource === 'undefined' || (!tradePreviewEnabled() && !tradePreviewChartEnabled())) return;
+    if (!live || typeof EventSource === 'undefined' || (!tradePreviewEnabled() && !tradePreviewChartEnabled() && !tradePreviewStatsEnabled())) return;
     return openPreviewStream({
       pools: [pool],
       onMessage: data => {

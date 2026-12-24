@@ -4,6 +4,8 @@ import { execution, later, markPrice, projectStats, rememberMark, type LiveFill 
 import { subscribeMarketTopics, type MarketTopicSubscription } from '@/core/realtime/data-stream';
 import { orderedTrades, freshness } from './market-presentation';
 import { beforeFirstFrameTransport } from '@/core/realtime/topic-snapshot';
+import type { Preview } from './trade-preview';
+import { compareProjectionFills } from '@/core/market/preview-stats';
 
 // The live token-page session rides the v2 stream contract core/api serves:
 // GET /v2/snapshots on the api origin and WS /v2/stream on the stream origin.
@@ -110,6 +112,9 @@ export class MarketSession {
   private detach?: () => void;
   private statsBase?: PoolStats;
   private overlays = new Map<string, LiveFill>();
+  private previewPrices = new Map<string, bigint>();
+  private previewIndexPrices = new Map<string, bigint>();
+  private previewOrders = new Map<string, { sequence: string; ordinal: string }>();
   constructor(private client: SdkClient, poolAddress: string, source?: StreamTransportV2, private shared = false) {
     this.poolAddress = marketAddress(poolAddress);
     const native = beforeFirstFrameTransport(source ?? browserStreamTransportV2(client, { applicationOrigin: applicationOrigin(), snapshotPath: '/v2/snapshots' }, false), () => {
@@ -190,6 +195,65 @@ export class MarketSession {
     if (fill.row.poolAddress !== this.poolAddress || this.state.rows.some(row => tradeKey(row) === tradeKey(fill.row))) return;
     this.update({ rows: mergeTradeHistory(this.state.rows, [fill.row]), fill, noTradesYet: false, firstStateReady: true });
   }
+  /** Rows already applied to the current display stats by the session overlay. */
+  getProjectionOverlays(): readonly LiveFill[] { return [...this.overlays.values()]; }
+  /** Immutable trade identities already known by this session before stats catch up. */
+  getProjectionRows(): readonly Trade[] { return this.state.rows; }
+  /** Feed provisional prices only while the stats projection flag is enabled. */
+  setProjectionPreviews(previews: readonly Preview[], enabled: boolean) {
+    if (!enabled) {
+      if (this.previewPrices.size || this.previewIndexPrices.size) {
+        this.previewPrices.clear(); this.previewIndexPrices.clear();
+        this.previewOrders.clear();
+      }
+      return;
+    }
+    let overlayChanged = false;
+    for (const preview of previews) {
+      const price = BigInt(preview.priceWad);
+      const hash = preview.position.transactionHash.toLowerCase();
+      this.previewPrices.set(hash, price);
+      this.previewOrders.set(hash, { sequence: preview.sequence, ordinal: preview.ordinal });
+      if (preview.globalIndex !== '') this.previewIndexPrices.set(`${hash}:${preview.globalIndex}`, price);
+    }
+    while (this.previewPrices.size > marketLimits.fills) this.previewPrices.delete(this.previewPrices.keys().next().value!);
+    while (this.previewIndexPrices.size > marketLimits.fills) this.previewIndexPrices.delete(this.previewIndexPrices.keys().next().value!);
+    while (this.previewOrders.size > marketLimits.fills) this.previewOrders.delete(this.previewOrders.keys().next().value!);
+    for (const row of this.state.rows) {
+      const price = this.previewPrice(row);
+      if (price !== undefined && (!this.statsBase || later(row.position, this.statsBase.sourceUpperPosition))) {
+        const key = tradeKey(row);
+        const before = this.overlays.get(key);
+        this.ensureProjectionOverlay(row, price, this.previewOrders.get(row.position.transactionHash.toLowerCase()));
+        const after = this.overlays.get(key);
+        if (after !== before) overlayChanged = true;
+      }
+    }
+    if (overlayChanged && this.statsBase) this.update({ stats: this.statsBase });
+  }
+  private previewPrice(row: Trade): bigint | undefined {
+    const hash = row.position.transactionHash.toLowerCase();
+    return this.previewIndexPrices.get(`${hash}:${row.position.logIndex}`) ?? this.previewPrices.get(hash);
+  }
+  private ensureProjectionOverlay(row: Trade, spotWad: bigint, previewOrder?: { sequence: string; ordinal: string }, existing?: LiveFill) {
+    const key = tradeKey(row);
+    const current = existing ?? this.overlays.get(key);
+    if (current?.spotWad !== undefined) return;
+    if (current) {
+      this.overlays.set(key, { ...current, spotWad, price: markPrice(current.price, String(spotWad)), ...(previewOrder ? { previewSequence: previewOrder.sequence, previewOrdinal: previewOrder.ordinal } : {}) });
+      return;
+    }
+    const reference = this.state.price;
+    if (!reference?.baseAsset.address || reference.baseAsset.decimals === null || !reference.quoteAsset?.address) return;
+    const fill = execution(row, new Date().toISOString(), reference.baseAsset.address, reference.baseAsset.decimals, reference.quoteAsset.address);
+    fill.spotWad = spotWad;
+    fill.price = markPrice(fill.price, String(spotWad));
+    if (previewOrder) {
+      fill.previewSequence = previewOrder.sequence;
+      fill.previewOrdinal = previewOrder.ordinal;
+    }
+    this.overlays.set(key, fill);
+  }
   private update(change: Partial<MarketLiveState>) {
     if (change.stats) {
       this.statsBase = change.stats;
@@ -197,7 +261,10 @@ export class MarketSession {
         if (!later(fill.row.position, change.stats.sourceUpperPosition)) this.overlays.delete(key);
       }
     }
-    const fill = change.fill;
+    const fill = change.fill ? (change.fill.spotWad === undefined
+      ? (() => { const spotWad = this.previewPrice(change.fill!.row); const order = this.previewOrders.get(change.fill!.row.position.transactionHash.toLowerCase()); return spotWad === undefined ? change.fill! : { ...change.fill!, spotWad, price: markPrice(change.fill!.price, String(spotWad)), ...(order ? { previewSequence: order.sequence, previewOrdinal: order.ordinal } : {}) }; })()
+      : change.fill) : undefined;
+    if (fill) change.fill = fill;
     if (fill) {
       const key = tradeKey(fill.row);
       const previous = this.overlays.get(key);
@@ -209,8 +276,7 @@ export class MarketSession {
     if (fill || change.stats) {
       let stats = this.statsBase ?? this.poolDetail?.stats;
       if (stats) {
-        const pending = [...this.overlays.values()].sort((a, b) =>
-          later(a.row.position, b.row.position) ? 1 : later(b.row.position, a.row.position) ? -1 : 0);
+        const pending = [...this.overlays.values()].sort(compareProjectionFills);
         for (const item of pending) stats = projectStats(stats, item);
         change.stats = stats;
       }

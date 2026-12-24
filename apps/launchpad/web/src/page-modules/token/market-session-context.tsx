@@ -16,7 +16,7 @@ import { marketCachePolicy } from '@/core/cache-policy';
 import { onReceipt } from '@/core/market/live-fill';
 import { MarketSession, marketAddress, marketLimits } from './market-session';
 import type { PoolSnapshot } from '@/core/market/pool-resolver';
-import { useTradePreview } from './trade-preview';
+import { tradePreviewStatsEnabled, useTradePreview } from './trade-preview';
 
 export { browserMarketClient, useMarketClient };
 export function MarketClientProvider({ client, children }: { client: SdkClient; children: ReactNode }) {
@@ -155,6 +155,9 @@ export function useMarketLive(address: string, options: {
   }, [session, enabled, options.chart]);
   const now = useMarketClock();
   const previewState = useTradePreview(pool, enabled && state.stream === 'live' && state.watermark?.integrity !== 'quarantined', state.rows);
+  useEffect(() => {
+    session.setProjectionPreviews(previewState.allPreviews, tradePreviewStatsEnabled());
+  }, [previewState.allPreviews, session]);
   return { session, state, previews: previewState.previews, allPreviews: previewState.allPreviews, freshness: session.status(now), now };
 }
 /** IF_TRADES `GET /v2/pools/{p}/trades` (served; core/api/internal/rest/accounting_v2.go:32,46). */

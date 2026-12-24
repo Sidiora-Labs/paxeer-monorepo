@@ -4,7 +4,7 @@ import { statsMarketCap } from '@/core/market/pool-stats-display';
 import type { PoolStats } from '@/core/market/pool-resolver';
 import { formatCompactUsd, formatCount } from '@/utils/format';
 import { surfaceSpacing } from '@/app/presentation-tokens';
-import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import PremiumErrorBoundary from '@/ui/common/error-boundary';
 import { Hourglass, SearchX } from 'lucide-react';
@@ -32,6 +32,8 @@ import TradePanel from './trade-panel';
 import LiveStream from './live-stream';
 import TvChart, { ChartLoading, CoinChartHost } from './tv-chart';
 import { CHART_DEFAULT_HEIGHT } from '@/widgets/coin/use-chart-settings';
+import { projectPreviewStats } from '@/core/market/preview-stats';
+import { tradePreviewStatsEnabled } from '@/page-modules/token/trade-preview';
 
 // Allow room for the wrapped valuation row and its reconnect action. Long
 // names and translated controls can still expand the card.
@@ -247,7 +249,18 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const settled = !snapshot.isPending || settledFor === poolAddress;
   const live = useMarketLive(pool ?? poolAddress, { enabled: settled && !detailMiss, poolDetail: data, chart: true });
   const price = priceNumber(live.state.price);
-  const liveStats = live.state.stats;
+  const liveStats = useMemo(() => {
+    if (!tradePreviewStatsEnabled() || !live.state.stats) return live.state.stats;
+    const overlays = live.session.getProjectionOverlays();
+    return projectPreviewStats(
+      live.state.stats,
+      live.allPreviews,
+      data?.pool.tokenAddress,
+      data?.token?.decimals,
+      overlays.map(fill => ({ ...fill.row.position, spotWad: fill.spotWad })),
+      overlays,
+    );
+  }, [data?.pool.tokenAddress, data?.token?.decimals, live.allPreviews, live.session, live.state.stats]);
   if (launch && !pool) return <TokenMarketLoading launch={launch} />;
   if (notFound) return <CoinNotFound poolAddress={poolAddress} />;
   if (registryPending) return <TokenMarketLoading />;

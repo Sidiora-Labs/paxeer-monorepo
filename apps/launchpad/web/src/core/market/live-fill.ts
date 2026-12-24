@@ -14,10 +14,14 @@ export type StatsProjectionFill = {
   row: StatsProjectionTrade;
   price: Pick<Price, 'baseAsset'>;
   spotWad?: bigint;
+  /** Keep a newer display mark while this older row contributes counters. */
+  preserveSpotWad?: bigint;
+  previewSequence?: string;
+  previewOrdinal?: string;
   /** The list watermark decision already accounts for the preview's stream order. */
   bypassWatermark?: boolean;
 };
-export type LiveFill = { row: Trade; price: V2ContractTypes['Price']; spotWad?: bigint };
+export type LiveFill = { row: Trade; price: V2ContractTypes['Price']; spotWad?: bigint; previewSequence?: string; previewOrdinal?: string };
 export type SwapEvidence = {
   blockHash: string; transactionIndex: number; logIndex: number; emitter: string;
   timestamp: bigint; price: bigint;
@@ -99,7 +103,7 @@ export function publishReceipt(wallet: string, hash: string, usdl: string, fill:
 }
 
 /** A display overlay only. Leave the service watermark unchanged for reconciliation. */
-export function projectStats(stats: Stats, { row, price, spotWad, bypassWatermark }: StatsProjectionFill): Stats {
+export function projectStats(stats: Stats, { row, price, spotWad, bypassWatermark, preserveSpotWad }: StatsProjectionFill): Stats {
   if (!bypassWatermark && !later(row.position, stats.sourceUpperPosition)) return stats;
   const decimals = 10n ** BigInt(price.baseAsset.decimals!);
   const buy = row.side === 'buy';
@@ -125,6 +129,7 @@ export function projectStats(stats: Stats, { row, price, spotWad, bypassWatermar
       wad = updated * scale / after;
     }
   }
+  wad = preserveSpotWad ?? wad;
   if (wad == null) return stats;
   const value = (supply?: string | null) => supply == null ? null : String(BigInt(supply) * wad / scale);
   const change = (bps?: string | null) => bps == null || !stats.spotPriceWad || BigInt(stats.spotPriceWad) === 0n ? null :

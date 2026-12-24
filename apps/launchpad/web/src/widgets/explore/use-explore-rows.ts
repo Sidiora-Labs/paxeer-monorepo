@@ -14,8 +14,10 @@ import { appendRankingPage, marketLimits } from '@/page-modules/token/market-ses
 import { usdlNumber } from '@/page-modules/token/market-presentation';
 import { poolPath } from '@/core/app-foundation/navigation';
 import type { Stage } from '@/ui/primitives';
-import { projectStats, type StatsProjectionFill, type StatsProjectionTrade } from '@/core/market/live-fill';
-import { useTradePreviewLists, type Preview } from '@/page-modules/token/trade-preview';
+import { useTradePreviewLists } from '@/page-modules/token/trade-preview';
+import { projectPreviewStats } from '@/core/market/preview-stats';
+
+export { previewAlreadyCounted } from '@/core/market/preview-stats';
 
 export interface ExploreRow {
   poolAddress: string;
@@ -135,43 +137,6 @@ export function buildExploreRow({ poolAddress, rank, stats, listing = null, meta
 
 function chunk(pools: readonly string[], start: number): string[] {
   return pools.slice(start, start + marketLimits.rankingPage);
-}
-
-function previewFill(preview: Preview, token: string, decimals: number): StatsProjectionFill {
-  const row: StatsProjectionTrade = {
-    position: preview.position,
-    side: preview.side,
-    tokenAmountRaw: preview.tokenAmountRaw,
-    usdlAmountRaw: preview.usdlAmountRaw,
-    feeRaw: undefined,
-  };
-  return {
-    row,
-    price: { baseAsset: { address: token, decimals, chainId: '125', currencyCode: null, kind: 'erc20' } },
-    spotWad: BigInt(preview.priceWad),
-    bypassWatermark: true,
-  };
-}
-
-function streamOrder(a: Pick<Preview, 'sequence' | 'ordinal'>, b: Pick<Preview, 'sequence' | 'ordinal'>): number {
-  const sequence = BigInt(a.sequence) - BigInt(b.sequence);
-  if (sequence !== 0n) return sequence < 0n ? -1 : 1;
-  const ordinal = BigInt(a.ordinal) - BigInt(b.ordinal);
-  return ordinal < 0n ? -1 : ordinal > 0n ? 1 : 0;
-}
-
-export function previewAlreadyCounted(
-  preview: Preview,
-  upper: PoolStats['sourceUpperPosition'],
-  earlyTrades: readonly Preview[] = [],
-): boolean {
-  const height = BigInt(preview.position.height) - BigInt(upper.height);
-  if (height < 0n) return true;
-  if (height > 0n) return false;
-  if (preview.globalIndex !== '') return BigInt(preview.globalIndex) <= BigInt(upper.logIndex);
-  if (preview.position.transactionHash.toLowerCase() === upper.transactionHash.toLowerCase()) return true;
-  const upperEarly = earlyTrades.find(item => item.position.transactionHash.toLowerCase() === upper.transactionHash.toLowerCase());
-  return upperEarly === undefined || streamOrder(preview, upperEarly) <= 0;
 }
 
 export interface ExploreRowsState {
@@ -346,14 +311,7 @@ export function useExploreRows(category: RankingCategory, enabled = true): Explo
       const decimals = tokenKey ? metadata.data?.[tokenKey]?.decimals ?? metadataCache.current.get(tokenKey)?.decimals : undefined;
       const tokenDecimals = typeof decimals === 'number' ? decimals : null;
       if (!token || tokenDecimals === null || !Number.isInteger(tokenDecimals) || tokenDecimals < 0 || tokenDecimals > 77) continue;
-      let next = projected?.get(pool) ?? served;
-      const ordered = [...previews].sort((a, b) => {
-        const height = BigInt(a.position.height) - BigInt(b.position.height);
-        return height === 0n ? streamOrder(a, b) : height < 0n ? -1 : 1;
-      });
-      for (const preview of ordered) {
-        if (!previewAlreadyCounted(preview, next.sourceUpperPosition, previews)) next = projectStats(next, previewFill(preview, token, tokenDecimals));
-      }
+      const next = projectPreviewStats(served, previews, token, tokenDecimals);
       if (next !== served) {
         projected ??= new Map(byPool);
         projected.set(pool, next);

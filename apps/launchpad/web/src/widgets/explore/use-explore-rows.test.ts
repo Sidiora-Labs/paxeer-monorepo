@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import type { PoolStats } from '@/core/market/use-stats-batch';
 import { poolPath } from '@/core/app-foundation/navigation';
 import { decodeV2Contract } from '@kindle/sdk';
 import { v2Reads } from '@/core/test-fixtures/market-production/v2-reads';
 import { buildExploreRow, previewAlreadyCounted, stageFor } from './use-explore-rows';
+import { projectPreviewStats } from '@/core/market/preview-stats';
 import { projectStats } from '@/core/market/live-fill';
 import { changeReason } from '@/core/market/pool-stats-display';
 
@@ -128,4 +129,20 @@ describe('previewAlreadyCounted', () => {
     expect(projected.volume24hRaw).toBe('1300000000020');
     expect(projected.txCount24h).toBe('206');
   });
+});
+
+test('shared preview projection applies each early trade once', () => {
+  const make = (hash: string, height: string, logIndex: string, sequence: string): any => ({
+    provisional: true, sequence, ordinal: logIndex, globalIndex: '', poolAddress: pool, side: 'buy', sender: token,
+    tokenAmountRaw: '1', usdlAmountRaw: '1', recipient: null, recipientAttribution: 'unavailable', priceWad: '1000000000000000000',
+    position: { chainId: '125', transactionHash: hash, height, transactionIndex: '0', logIndex },
+  });
+  const p1 = make('0x' + 'a'.repeat(64), '101', '0', '1');
+  const p2 = make('0x' + 'b'.repeat(64), '102', '1', '2');
+  const once = projectPreviewStats(served, [p1, p2], token, 18);
+  expect(once.volume24hRaw).toBe('1300000000002');
+  expect(once.txCount24h).toBe('207');
+  const overlay = projectPreviewStats(served, [p1, p2], token, 18, [{ ...p1.position, spotWad: 1000000000000000000n }]);
+  expect(overlay.volume24hRaw).toBe('1300000000001');
+  expect(overlay.txCount24h).toBe('206');
 });
