@@ -10,7 +10,11 @@ import {
   toNativeSymbol,
 } from "./nativeMetadata";
 import { getNativeSnapshot, updateNativeSnapshot } from "./runtime";
-import { executeNativeOrder, cancelNativeOrder } from "./nativeTrading";
+import {
+  executeNativeOrder,
+  cancelNativeOrder,
+  replaceNativeLimitOrder,
+} from "./nativeTrading";
 import { COLLATERAL_TOKENS, PERPS_MARKETS } from "./core/perps/config";
 import { highestPerpsFeeTier } from "./core/perps/feeTier";
 import {
@@ -481,6 +485,15 @@ export async function nativeRequest(
     }
     if (/\/order$/.test(path) && method === "POST")
       return executeNativeOrder(body);
+    if (/\/order$/.test(path) && method === "PUT")
+      return replaceNativeLimitOrder(
+        String(body.order_id ?? location.searchParams.get("order_id") ?? ""),
+        {
+          quantity: body.order_quantity ?? body.quantity,
+          price: body.order_price ?? body.price,
+          triggerPrice: body.trigger_price,
+        },
+      );
     if (/\/leverage$/.test(path)) {
       const symbol = body.symbol;
       const value = Number(body.leverage);
@@ -751,6 +764,7 @@ export async function nativeRequest(
           price,
           order_quantity: quantity,
           quantity,
+          native_remaining_quantity: true,
           ...(remainingSize !== undefined || filledBase !== undefined
             ? { total_executed_quantity: executed }
             : {}),

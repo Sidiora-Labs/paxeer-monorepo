@@ -77,6 +77,7 @@
     "./components/orderList/desktop/orderSymbolCell": "./src/components/orderList/desktop/orderSymbolCell.tsx",
     "./components/orderList/desktop/bracketOrderPrice": "./src/components/orderList/desktop/bracketOrderPrice.tsx",
     "./components/orderList/desktop/cancelBtn": "./src/components/orderList/desktop/cancelBtn.tsx",
+    "./components/orderList/desktop/editBtn": "./src/components/orderList/desktop/editBtn.tsx",
     "./components/orderList/desktop/useColumn": "./src/components/orderList/desktop/useColumn.tsx",
     "./components/orderList/desktop/tpslEdit": "./src/components/orderList/desktop/tpslEdit.tsx",
     "./components/orderList/desktop/tpslPrice": "./src/components/orderList/desktop/tpslPrice.tsx",

@@ -31,3 +31,25 @@ test("late ETH catalog supplies the close and order lot", async () => {
   assert.equal(eth().base_min, 0.0001);
   assert.equal(eth().base_tick, 0.0001);
 });
+
+test("native symbol validation skips an unavailable price band", async () => {
+  process.env.NEXT_PUBLIC_PERPS_GATEWAY_URL = "http://localhost";
+  const [{ nativeSymbols }, { LimitOrderCreator }] = await Promise.all([
+    import("./nativeMetadata"),
+    import("../../hooks/src/services/orderCreator/limitOrderCreator"),
+  ]);
+  const symbol = nativeSymbols().find((row) => row.symbol === "PERP_ETH_USDC");
+  assert.ok(symbol);
+  const errors = await new LimitOrderCreator().validate(
+    {
+      symbol: symbol.symbol,
+      order_type: "LIMIT",
+      side: "BUY",
+      reduce_only: false,
+      order_price: "2.5",
+      order_quantity: "10",
+    } as any,
+    { symbol, markPrice: 2.95, maxQty: 100 },
+  );
+  assert.equal(errors.order_price, undefined);
+});

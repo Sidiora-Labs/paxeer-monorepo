@@ -260,7 +260,17 @@ export function NativeRuntime() {
       stop();
     };
   }, [wallet.address]);
-  return portfolio.positionsStale ? (
+  // One late read, as right after a trade, is not worth a warning.
+  const [staleNotice, setStaleNotice] = useState(false);
+  useEffect(() => {
+    if (!portfolio.positionsStale) {
+      setStaleNotice(false);
+      return;
+    }
+    const timer = setTimeout(() => setStaleNotice(true), 5_000);
+    return () => clearTimeout(timer);
+  }, [portfolio.positionsStale]);
+  return staleNotice ? (
     <div
       role="status"
       className="oui-fixed oui-inset-x-0 oui-bottom-20 md:oui-bottom-auto md:oui-top-14 oui-z-50 oui-mx-auto oui-w-fit oui-rounded oui-bg-base-7 oui-px-3 oui-py-2 oui-text-xs oui-text-warning oui-pointer-events-none"
