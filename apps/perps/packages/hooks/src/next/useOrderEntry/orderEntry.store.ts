@@ -81,12 +81,14 @@ export const useOrderStore = create<
         },
       ) => {
         set((state) => {
+          const slippage = state.entry.slippage;
           state.entry = {
             ...initialOrderState,
             symbol,
             side: options?.side ?? OrderSide.BUY,
             order_type: options?.order_type ?? OrderType.LIMIT,
             margin_mode: options?.margin_mode ?? MarginMode.CROSS,
+            ...(slippage !== undefined ? { slippage } : {}),
           } as OrderEntryStateEntity;
           state.estLeverage = null;
           state.estLiquidationPrice = null;

@@ -265,6 +265,9 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     const isScaledOrder = formattedOrder.order_type === OrderType.SCALED;
     const quantityAtPress = formattedOrder.order_quantity;
     const priceAtPress = formattedOrder.order_price;
+    const slippageAtPress = disableFeatures?.includes("slippageSetting")
+      ? undefined
+      : Number(slippage);
 
     // TODO: in the future, we will be add `level` to `OrderValidationItem`, use `level` manager ui state
     const isSlPriceError =
@@ -384,6 +387,9 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           order: {
             order_quantity: confirmedQuantity,
             order_price: priceAtPress,
+            ...(slippageAtPress !== undefined && {
+              slippage: slippageAtPress,
+            }),
           },
         }).then((result: any) => {
           if (shouldShowGenericOrderFailureToast(result)) {
