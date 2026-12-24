@@ -342,6 +342,89 @@ func wireOf(t *testing.T, policy delivery.Policy, e event) []byte {
 	return wire
 }
 
+func TestSinkDuplicateBatch(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	nc := startCluster(t)
+	if err := EnsureStream(ctx, nc, chain); err != nil {
+		t.Fatal(err)
+	}
+	js, err := jetstream.New(nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := testPolicy(t)
+	fill, _ := subjects(t)
+	cases := []struct {
+		name string
+		held []int
+	}{
+		{name: "all_new", held: nil},
+		{name: "later_only", held: []int{2}},
+		{name: "first_and_later", held: []int{0, 2}},
+		{name: "all", held: []int{0, 1, 2, 3}},
+		{name: "alternating", held: []int{0, 2}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := js.DeleteStream(ctx, stream.Name); err != nil {
+				t.Fatal(err)
+			}
+			if err := EnsureStream(ctx, nc, chain); err != nil {
+				t.Fatal(err)
+			}
+			events := make([]event, 4)
+			leases := make([]delivery.Lease, 4)
+			for i := range events {
+				events[i] = fillEvent(t, uint64(2000+i), hashA, 0, 0)
+				leases[i] = delivery.Lease{EventID: events[i].env.EventID, Subject: events[i].subject, Wire: wireOf(t, policy, events[i]), PerpsSeq: int64(i + 1)}
+			}
+			held := make(map[int]bool, len(tc.held))
+			for _, i := range tc.held {
+				held[i] = true
+				if _, err := js.Publish(ctx, fill, leases[i].Wire, jetstream.WithMsgID(leases[i].EventID), jetstream.WithExpectStream(stream.Name)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(tc.held) > 0 {
+				trailing := fillEvent(t, 3000, hashA, 0, 0)
+				if _, err := js.Publish(ctx, trailing.subject, wireOf(t, policy, trailing), jetstream.WithMsgID(trailing.env.EventID), jetstream.WithExpectStream(stream.Name)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			started := time.Now()
+			results := (&sink{nc: nc, js: js, policy: policy}).PublishBatch(ctx, leases)
+			t.Logf("published %d rows in %d ms (%d rows/s)", len(leases), time.Since(started).Milliseconds(), int(float64(len(leases))/time.Since(started).Seconds()))
+			for i, result := range results {
+				if result.Err != nil {
+					t.Fatalf("row %d = %+v", i, result)
+				}
+			}
+			info, err := js.Stream(ctx, stream.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state, err := info.Info(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids := make(map[string]int)
+			for seq := state.State.FirstSeq; seq <= state.State.LastSeq; seq++ {
+				msg, err := info.GetMsg(ctx, seq)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ids[msg.Header.Get(jetstream.MsgIDHeader)]++
+			}
+			for i, lease := range leases {
+				if ids[lease.EventID] != 1 {
+					t.Fatalf("event %d held=%t appears %d times", i, held[i], ids[lease.EventID])
+				}
+			}
+		})
+	}
+}
+
 // padded builds a fill envelope whose encoded size is exactly size bytes.
 func padded(t *testing.T, policy delivery.Policy, block uint64, size int) event {
 	t.Helper()

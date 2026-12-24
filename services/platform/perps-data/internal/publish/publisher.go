@@ -342,7 +342,7 @@ type sink struct {
 }
 
 // errPredecessor reports a message held back behind a failed one.
-var errPredecessor = errors.New("publish: earlier message of the batch not persisted")
+var errPredecessor = fmt.Errorf("%w: earlier message of the batch not persisted", delivery.ErrPredecessor)
 
 func (s *sink) PublishBatch(ctx context.Context, leases []delivery.Lease) []delivery.Publication {
 	out := make([]delivery.Publication, len(leases))
@@ -375,6 +375,48 @@ func (s *sink) PublishBatch(ctx context.Context, leases []delivery.Lease) []deli
 		}
 		return out
 	}
+	// A duplicate acknowledgement reports the old sequence of that message,
+	// which cannot be used as the stream tail when later rows already exist.
+	// Resolve the current tail and continue one row at a time so each new row
+	// gets an expectation based on the acknowledgement immediately before it.
+	if out[0].Duplicate && len(leases) > 1 {
+		stream, err := s.js.Stream(ctx, stream.Name)
+		if err != nil {
+			for i := 1; i < len(out); i++ {
+				out[i].Err = errPredecessor
+			}
+			return out
+		}
+		info, err := stream.Info(ctx)
+		if err != nil {
+			for i := 1; i < len(out); i++ {
+				out[i].Err = errPredecessor
+			}
+			return out
+		}
+		last := info.State.LastSeq
+		for i := 1; i < len(leases); i++ {
+			f, sendErr := s.send(leases[i], down, jetstream.WithExpectLastSequence(last))
+			if sendErr != nil {
+				out[i].Err = sendErr
+				for j := i + 1; j < len(out); j++ {
+					out[j].Err = errPredecessor
+				}
+				break
+			}
+			out[i] = await(ctx, f, down)
+			if out[i].Err != nil {
+				for j := i + 1; j < len(out); j++ {
+					out[j].Err = errPredecessor
+				}
+				break
+			}
+			if !out[i].Duplicate {
+				last = out[i].Ack.Sequence
+			}
+		}
+		return out
+	}
 	futures := make([]jetstream.PubAckFuture, len(leases))
 	last := out[0].Ack.Sequence
 	offset := uint64(0)
@@ -400,7 +442,55 @@ func (s *sink) PublishBatch(ctx context.Context, leases []delivery.Lease) []deli
 			out[i] = await(ctx, f, down)
 		}
 	}
+	s.repairDuplicateWindow(ctx, leases, out, down)
 	return out
+}
+
+// repairDuplicateWindow retries rows whose expectation was stale because an
+// earlier pipelined row was a duplicate. Rows with a real earlier failure stay
+// blocked, preserving the batch ordering guarantee.
+func (s *sink) repairDuplicateWindow(ctx context.Context, leases []delivery.Lease, out []delivery.Publication, down func(string) bool) {
+	if len(out) == 0 || out[0].Err != nil {
+		return
+	}
+	last := out[0].Ack.Sequence
+	var st jetstream.Stream
+	for i := 1; i < len(out); i++ {
+		if out[i].Err == nil {
+			if !out[i].Duplicate {
+				last = out[i].Ack.Sequence
+			}
+			continue
+		}
+		var api *jetstream.APIError
+		if !errors.As(out[i].Err, &api) || api.ErrorCode != errCodeWrongLastSequence {
+			return
+		}
+		if st == nil {
+			var err error
+			st, err = s.js.Stream(ctx, stream.Name)
+			if err != nil {
+				return
+			}
+		}
+		info, err := st.Info(ctx)
+		if err != nil {
+			return
+		}
+		last = info.State.LastSeq
+		f, err := s.send(leases[i], down, jetstream.WithExpectLastSequence(last))
+		if err != nil {
+			out[i].Err = err
+			return
+		}
+		out[i] = await(ctx, f, down)
+		if out[i].Err != nil {
+			return
+		}
+		if !out[i].Duplicate {
+			last = out[i].Ack.Sequence
+		}
+	}
 }
 
 // await reads the acknowledgement of f; down reports whether a timeout or
@@ -411,7 +501,7 @@ func await(ctx context.Context, f jetstream.PubAckFuture, down func(string) bool
 		if ack == nil || ack.Stream != stream.Name || ack.Sequence == 0 || ack.Sequence > 1<<63-1 {
 			return delivery.Publication{Err: errors.New("publish: invalid persistence acknowledgement")}
 		}
-		return delivery.Publication{Ack: delivery.PersistenceAck{Stream: ack.Stream, Sequence: ack.Sequence}}
+		return delivery.Publication{Ack: delivery.PersistenceAck{Stream: ack.Stream, Sequence: ack.Sequence}, Duplicate: ack.Duplicate}
 	case err := <-f.Err():
 		return delivery.Publication{Err: classify(err, down(f.Msg().Subject))}
 	case <-ctx.Done():
@@ -466,6 +556,9 @@ const errCodeMessageTooLarge jetstream.ErrorCode = 10054
 // Nats-Msg-Id the stream is still processing from an earlier send.
 const errCodeDuplicateInProcess jetstream.ErrorCode = 10158
 
+// errCodeWrongLastSequence is returned when a pipelined expectation is stale.
+const errCodeWrongLastSequence jetstream.ErrorCode = 10071
+
 // JetStream API error codes of a broker that cannot serve any message.
 const (
 	errCodeClusterNotAvailable jetstream.ErrorCode = 10008
@@ -493,6 +586,8 @@ func classify(err error, down bool) error {
 		return fmt.Errorf("%w: %w", delivery.ErrAuthorization, err)
 	case isAPI && api.ErrorCode == errCodeDuplicateInProcess:
 		return fmt.Errorf("%w: %w", delivery.ErrInFlight, err)
+	case isAPI && api.ErrorCode == errCodeWrongLastSequence:
+		return fmt.Errorf("%w: %w", delivery.ErrPredecessor, err)
 	case errors.Is(err, nats.ErrConnectionClosed), errors.Is(err, nats.ErrConnectionDraining), errors.Is(err, nats.ErrConnectionReconnecting),
 		errors.Is(err, nats.ErrDisconnected), errors.Is(err, nats.ErrNoServers), errors.Is(err, nats.ErrReconnectBufExceeded),
 		errors.Is(err, nats.ErrStaleConnection), errors.Is(err, nats.ErrAuthorization), errors.Is(err, nats.ErrAuthExpired),
