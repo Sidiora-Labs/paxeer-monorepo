@@ -5,7 +5,7 @@ import { CircleCheck, CircleHelp, CircleQuestionMark, CircleX } from 'lucide-rea
 import { PairedBar, PairedBarPlaceholder, SegmentedControl, Skeleton, Tooltip, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { PoolStats } from '@/core/market/pool-resolver';
-import { usePoolActivity, windowActivity } from '@/core/market/use-pool-activity';
+import { usePoolActivity, windowActivity, type PoolActivityProjection } from '@/core/market/use-pool-activity';
 import { countNumber } from '@/core/market/market-units';
 import { formatShare, statsChange, statsShare, type StatValue } from '@/core/market/pool-stats-display';
 import { StatChange } from '@/ui/shared/stat-value';
@@ -256,11 +256,11 @@ function StatsPair({ label, value, loading, tone = 'text-text', rule }: { label:
   );
 }
 
-function StatsBody({ poolAddress, window: selected, liveStats }: { poolAddress: string; window: Window; liveStats: PoolStats | null }) {
+function StatsBody({ poolAddress, window: selected, liveStats, projection }: { poolAddress: string; window: Window; liveStats: PoolStats | null; projection?: PoolActivityProjection }) {
   const snapshot = usePoolSnapshot(poolAddress);
   const stats = liveStats ?? snapshot.data?.stats ?? null;
-  const activity = usePoolActivity(stats);
-  const totals = windowActivity(stats, activity.data, selected);
+  const activity = usePoolActivity(stats, projection);
+  const totals = windowActivity(stats, activity.data, selected, projection);
   const loading = !stats && snapshot.isPending;
   const traders = selected === '24h' && stats ? countNumber(stats.uniqueTraders24h) : null;
   const txns = selected === '24h' && stats ? countNumber(stats.txCount24h) : null;
@@ -316,7 +316,7 @@ const sectionTitleClass = 'text-base font-semibold text-text';
  * Two sections of the side card: "Stats" (period and its change at the right of the title, four label-over-value
  * pairs, then the buy and sell split) and "Audit" (checks as label-over-value pairs in two columns). No tabs.
  */
-export default function StatsAuditPanel({ poolAddress, liveStats }: { poolAddress: string; liveStats: PoolStats | null }) {
+export default function StatsAuditPanel({ poolAddress, liveStats, projection }: { poolAddress: string; liveStats: PoolStats | null; projection?: PoolActivityProjection }) {
   const [range, setRange] = useState<Window>('24h');
   const now = useMinuteClock();
   return (
@@ -329,7 +329,7 @@ export default function StatsAuditPanel({ poolAddress, liveStats }: { poolAddres
             <SegmentedControl<Window> options={windowOptions} value={range} onChange={setRange} shape="sm" label="Stats window" size="sm" />
           </div>
         </div>
-        <StatsBody poolAddress={poolAddress} window={range} liveStats={liveStats} />
+        <StatsBody poolAddress={poolAddress} window={range} liveStats={liveStats} projection={projection} />
       </section>
       <section data-coin-section="audit" aria-labelledby="coin-audit-title" className={sectionClass}>
         <h2 id="coin-audit-title" className={sectionTitleClass}>Audit</h2>

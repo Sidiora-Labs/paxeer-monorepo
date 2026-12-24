@@ -197,6 +197,8 @@ export class MarketSession {
   }
   /** Rows already applied to the current display stats by the session overlay. */
   getProjectionOverlays(): readonly LiveFill[] { return [...this.overlays.values()]; }
+  /** Served stats before session overlays are projected onto the display row. */
+  getStatsBase(): PoolStats | undefined { return this.statsBase; }
   /** Immutable trade identities already known by this session before stats catch up. */
   getProjectionRows(): readonly Trade[] { return this.state.rows; }
   /** Feed provisional prices only while the stats projection flag is enabled. */

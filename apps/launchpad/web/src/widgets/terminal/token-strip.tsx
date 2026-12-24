@@ -10,7 +10,8 @@ import { toast } from 'sonner';
 import { AgeChip, Avatar, PercentPill, DropdownMenu, IconButton, Skeleton, StageBadge, StatTile, Tooltip, UnavailableState } from '@/ui/primitives';
 import CopyAddress from '@/ui/shared/copy-address';
 import { useMarketCapAllTimeHigh } from '@/widgets/coin/mc-ath-card';
-import { usePoolActivity } from '@/core/market/use-pool-activity';
+import { usePoolActivity, type PoolActivityProjection } from '@/core/market/use-pool-activity';
+import { tradePreviewStatsEnabled } from '@/page-modules/token/trade-preview';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { PoolStats, Token } from '@/core/market/pool-resolver';
 import { formatSpotPrice, statsChange, statsSpotPrice } from '@/core/market/pool-stats-display';
@@ -161,7 +162,12 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
   const live = useTerminalLive(poolAddress);
   const current = live.state.stats ?? data?.stats ?? null;
   const { athLabel } = useMarketCapAllTimeHigh(poolAddress, current, true);
-  const { data: activity } = usePoolActivity(current);
+  const activityProjection: PoolActivityProjection = {
+    servedStats: live.session.getStatsBase() ?? data?.stats ?? null,
+    previews: tradePreviewStatsEnabled() ? live.allPreviews : [],
+    overlays: live.session.getProjectionOverlays(),
+  };
+  const { data: activity } = usePoolActivity(current, activityProjection);
   const initialPrice = useQueryClient().getQueryData<V2ContractTypes['Price'] | null>(queryKeys.poolPriceSnapshot(poolAddress));
   const watchlist = useWatchlist();
   const image = useTokenMetadata(data?.pool.tokenAddress ?? null);

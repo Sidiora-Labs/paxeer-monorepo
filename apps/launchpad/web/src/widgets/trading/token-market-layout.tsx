@@ -34,6 +34,7 @@ import TvChart, { ChartLoading, CoinChartHost } from './tv-chart';
 import { CHART_DEFAULT_HEIGHT } from '@/widgets/coin/use-chart-settings';
 import { projectPreviewStats } from '@/core/market/preview-stats';
 import { tradePreviewStatsEnabled } from '@/page-modules/token/trade-preview';
+import type { PoolActivityProjection } from '@/core/market/use-pool-activity';
 
 // Allow room for the wrapped valuation row and its reconnect action. Long
 // names and translated controls can still expand the card.
@@ -261,6 +262,11 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
       overlays,
     );
   }, [data?.pool.tokenAddress, data?.token?.decimals, live.allPreviews, live.session, live.state.stats]);
+  const activityProjection = useMemo<PoolActivityProjection>(() => ({
+    servedStats: live.session.getStatsBase() ?? data?.stats ?? null,
+    previews: tradePreviewStatsEnabled() ? live.allPreviews : [],
+    overlays: live.session.getProjectionOverlays(),
+  }), [data?.stats, live.allPreviews, live.session, live.state.stats]);
   if (launch && !pool) return <TokenMarketLoading launch={launch} />;
   if (notFound) return <CoinNotFound poolAddress={poolAddress} />;
   if (registryPending) return <TokenMarketLoading />;
@@ -337,7 +343,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
               </Suspense>
             </PremiumErrorBoundary>
           ) : null}
-          <PremiumErrorBoundary area="Stats"><StatsAuditPanel poolAddress={poolAddress} liveStats={liveStats} /></PremiumErrorBoundary>
+          <PremiumErrorBoundary area="Stats"><StatsAuditPanel poolAddress={poolAddress} liveStats={liveStats} projection={activityProjection} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Pool info"><PoolInfoCard poolAddress={poolAddress} liveStats={liveStats}><PremiumErrorBoundary area="Market cap"><McAthCard poolAddress={poolAddress} liveStats={liveStats} /></PremiumErrorBoundary></PoolInfoCard></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Creator"><CreatorCard poolAddress={poolAddress} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Description"><DescriptionCard poolAddress={poolAddress} /></PremiumErrorBoundary>
