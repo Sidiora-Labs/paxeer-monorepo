@@ -73,6 +73,7 @@
     "./core/perps/marketCatalog": "./src/core/perps/marketCatalog.ts",
     "./core/perps/marketConfig": "./src/core/perps/marketConfig.ts",
     "./core/perps/marketLabel": "./src/core/perps/marketLabel.ts",
+    "./core/perps/openTolerance": "./src/core/perps/openTolerance.ts",
     "./core/perps/orderPlan": "./src/core/perps/orderPlan.ts",
     "./core/perps/perpetual": "./src/core/perps/perpetual.graphql",
     "./core/perps/perpetual.graphql": "./src/core/perps/perpetual.graphql",

@@ -470,6 +470,31 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
             {t("orderEntry.nativeFunding.walletSlippage")}
           </Text>
         )}
+      {(order as any).native_quote_review?.estimated &&
+        (order as any).native_quote_review?.closeOnly && (
+          <Text size="xs" color="warning">
+            {t("orderEntry.nativeFunding.closeBound")}
+          </Text>
+        )}
+      {(order as any).native_quote_review?.estimated &&
+        !(order as any).native_quote_review?.closeOnly &&
+        !(order as any).native_quote_review?.walletFunding && (
+          <Text size="xs" color="warning">
+            {t(
+              side === OrderSide.BUY
+                ? "orderEntry.nativeFunding.boundEstimate"
+                : "orderEntry.nativeFunding.boundEstimateSell",
+              {
+                price: Number(
+                  (order as any).native_quote_review.boundPrice,
+                ).toFixed(4),
+                tolerance: (
+                  Number((order as any).native_quote_review.toleranceBps) / 100
+                ).toString(),
+              },
+            )}
+          </Text>
+        )}
       {(order as any).native_funding?.source === "wallet" && (
         <Text size="xs" intensity={54}>
           {t("orderEntry.nativeFunding.walletAmount", {

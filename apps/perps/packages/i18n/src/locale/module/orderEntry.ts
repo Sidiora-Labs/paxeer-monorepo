@@ -1,6 +1,12 @@
 export const orderEntry = {
   "orderEntry.nativeFunding.walletSlippage":
-    "Market orders paid directly from your wallet have no slippage limit.",
+    "Wallet-funded market orders are filled only close to the mark price. Deposit collateral first or use a limit order to use your slippage tolerance.",
+  "orderEntry.nativeFunding.boundEstimate":
+    "Estimated worst-case price: up to {{price}} ({{tolerance}}% above the mark price).",
+  "orderEntry.nativeFunding.boundEstimateSell":
+    "Estimated worst-case price: down to {{price}} ({{tolerance}}% below the mark price).",
+  "orderEntry.nativeFunding.closeBound":
+    "This close is sent with a limit 1% from the mark price.",
   "orderEntry.nativeFunding.twoTransactions":
     "Two transactions follow: deposit the missing collateral, then place the order. A token approval may also be required.",
   "orderEntry.nativeFunding.walletAmount": "Wallet funding: {{amount}} USDL",
