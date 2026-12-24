@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 )
 
@@ -65,6 +66,39 @@ type Relay struct {
 	OnQuarantine func(Quarantine)
 }
 
+const settlementTimeout = 3 * time.Second
+
+// settlementContext keeps durable lease outcomes independent of worker
+// cancellation, then gives them a short budget once shutdown begins.
+func settlementContext(parent context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(parent))
+	var mu sync.Mutex
+	var timer *time.Timer
+	finished := false
+	callbackDone := make(chan struct{})
+	stopAfter := context.AfterFunc(parent, func() {
+		mu.Lock()
+		if !finished {
+			timer = time.AfterFunc(settlementTimeout, cancel)
+		}
+		mu.Unlock()
+		close(callbackDone)
+	})
+	cleanup := func() {
+		if !stopAfter() {
+			<-callbackDone
+		}
+		mu.Lock()
+		finished = true
+		if timer != nil {
+			timer.Stop()
+		}
+		mu.Unlock()
+		cancel()
+	}
+	return ctx, cleanup
+}
+
 func (r Relay) valid() error {
 	if r.Store == nil || r.Publisher == nil || !token.MatchString(r.Owner) || r.Batch < 1 || r.Batch > 1000 || r.MaxAttempts < 1 || r.MaxAttempts > 100 || r.PublishTimeout <= 0 || r.PublishTimeout >= r.LeaseDuration || r.RetryDelay < time.Second || r.RetryDelay > time.Hour {
 		return errors.New("delivery: invalid relay configuration")
@@ -121,11 +155,22 @@ func (r Relay) RunOnce(ctx context.Context) error {
 }
 
 func (r Relay) run(ctx context.Context) (int, error) {
+	settleCtx, settleCleanup := settlementContext(ctx)
+	defer settleCleanup()
 	claimed, err := r.Store.claim(ctx, r.Owner, r.Batch, r.LeaseDuration, true)
-	if err != nil || len(claimed) == 0 {
-		return 0, err
+	if err != nil {
+		if len(claimed) > 0 {
+			err = errors.Join(err, r.Store.ReleaseBatch(settleCtx, claimed))
+		}
+		return len(claimed), err
 	}
-	allowed, exhausted, failure := r.Store.CheckAttemptBudgetBatch(ctx, claimed, r.MaxAttempts)
+	if len(claimed) == 0 {
+		return 0, nil
+	}
+	if ctx.Err() != nil {
+		return len(claimed), r.Store.ReleaseBatch(settleCtx, claimed)
+	}
+	allowed, exhausted, failure := r.Store.CheckAttemptBudgetBatch(settleCtx, claimed, r.MaxAttempts)
 	if failure != nil && !errors.Is(failure, ErrLease) {
 		return len(claimed), failure
 	}
@@ -186,6 +231,11 @@ func (r Relay) run(ctx context.Context) (int, error) {
 				release = append(release, l)
 				failure = errors.Join(failure, res.Err)
 				blocked = true
+			case ctx.Err() != nil && (errors.Is(res.Err, context.Canceled) || errors.Is(res.Err, context.DeadlineExceeded)):
+				// Cancellation of the publish context means the broker did not
+				// acknowledge this row. Return it unspent and hold later rows.
+				release = append(release, l)
+				blocked = true
 			default:
 				retry, classes = append(retry, l), append(classes, publicationFailureClass(res.Err))
 				failure = errors.Join(failure, res.Err)
@@ -194,7 +244,7 @@ func (r Relay) run(ctx context.Context) (int, error) {
 		}
 	}
 	if len(published) > 0 {
-		if err := r.Store.MarkPublishedBatch(ctx, published, acks); err != nil {
+		if err := r.Store.MarkPublishedBatch(settleCtx, published, acks); err != nil {
 			failure = errors.Join(failure, err)
 			// A rolled-back record leaves the published rows leased; put them back
 			// so the next pass republishes them under the same Nats-Msg-Id.
@@ -207,14 +257,14 @@ func (r Relay) run(ctx context.Context) (int, error) {
 	}
 	if len(retry) > 0 {
 		// A crash before this leaves the exact immutable rows reclaimable after lease expiry.
-		quarantined, err := r.Store.RetryBatch(ctx, retry, classes, r.MaxAttempts, r.RetryDelay)
+		quarantined, err := r.Store.RetryBatch(settleCtx, retry, classes, r.MaxAttempts, r.RetryDelay)
 		if err != nil {
 			failure = errors.Join(failure, err)
 		}
 		r.quarantined(quarantined)
 	}
 	if len(release) > 0 {
-		if err := r.Store.ReleaseBatch(ctx, release); err != nil {
+		if err := r.Store.ReleaseBatch(settleCtx, release); err != nil {
 			failure = errors.Join(failure, err)
 		}
 	}

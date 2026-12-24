@@ -135,6 +135,63 @@ type jetStreamPublisher struct {
 	stream string
 }
 
+type cancelDuringPublish struct {
+	jetStreamPublisher
+	cancel context.CancelFunc
+}
+
+type cancelBeforePublish struct {
+	cancel context.CancelFunc
+}
+
+type slowPublisher struct {
+	jetStreamPublisher
+	delay time.Duration
+}
+
+func (p slowPublisher) PublishBatch(ctx context.Context, leases []delivery.Lease) []delivery.Publication {
+	time.Sleep(p.delay)
+	return p.jetStreamPublisher.PublishBatch(ctx, leases)
+}
+
+type lockOnPublish struct {
+	jetStreamPublisher
+	db   *sql.DB
+	stop context.CancelFunc
+	tx   *sql.Tx
+}
+
+func (p *lockOnPublish) PublishBatch(ctx context.Context, leases []delivery.Lease) []delivery.Publication {
+	ack, err := p.Publish(ctx, leases[0].Subject, leases[0].EventID, leases[0].Wire)
+	if err != nil {
+		return []delivery.Publication{{Err: err}}
+	}
+	p.tx, err = p.db.BeginTx(context.Background(), nil)
+	if err == nil {
+		_, err = p.tx.ExecContext(context.Background(), `SELECT event_id FROM perps.delivery_outbox WHERE event_id=$1 FOR UPDATE`, leases[0].EventID)
+	}
+	p.stop()
+	return []delivery.Publication{{Ack: ack, Err: err}}
+}
+
+func (p cancelBeforePublish) PublishBatch(context.Context, []delivery.Lease) []delivery.Publication {
+	p.cancel()
+	return []delivery.Publication{{Err: context.Canceled}}
+}
+
+func (p cancelDuringPublish) PublishBatch(ctx context.Context, leases []delivery.Lease) []delivery.Publication {
+	results := make([]delivery.Publication, len(leases))
+	for i, lease := range leases {
+		if i > 0 {
+			results[i].Err = ctx.Err()
+			continue
+		}
+		results[i].Ack, results[i].Err = p.Publish(context.Background(), lease.Subject, lease.EventID, lease.Wire)
+		p.cancel()
+	}
+	return results
+}
+
 func (p jetStreamPublisher) Publish(ctx context.Context, subject, eventID string, wire []byte) (delivery.PersistenceAck, error) {
 	ack, err := p.js.Publish(ctx, subject, wire, jetstream.WithMsgID(eventID), jetstream.WithExpectStream(p.stream))
 	if err != nil {
@@ -590,6 +647,96 @@ func TestDeliveryStore(t *testing.T) {
 		ack, err := publisher.Publish(ctx, fillSubject, envelopes[0].EventID, []byte(`{}`))
 		if err != nil || ack.Sequence != base+1 {
 			t.Fatalf("duplicate publish ack = %+v, %v", ack, err)
+		}
+	})
+
+	t.Run("relay_settles_after_stop", func(t *testing.T) {
+		if _, err := db.ExecContext(ctx, `TRUNCATE perps.delivery_outbox`); err != nil {
+			t.Fatal(err)
+		}
+		envelopes := []delivery.Envelope{testEnvelope("stop-0", "fill", 900), testEnvelope("stop-1", "fill", 901)}
+		enqueueCommitted(t, ctx, db, s, fillSubject, envelopes...)
+		stopCtx, stop := context.WithCancel(ctx)
+		relay := delivery.Relay{Store: s, Publisher: cancelDuringPublish{jetStreamPublisher: jetStreamPublisher{js: js, stream: stream.Name}, cancel: stop}, Owner: relayOwner, Batch: 2, LeaseDuration: 30 * time.Second, PublishTimeout: 5 * time.Second, RetryDelay: time.Second, MaxAttempts: 3}
+		if err := relay.RunOnce(stopCtx); err != nil {
+			t.Fatalf("relay stop: %v", err)
+		}
+		first, second := readOutbox(t, db, envelopes[0].EventID), readOutbox(t, db, envelopes[1].EventID)
+		if first.state != "published" || second.state != "pending" || first.attempts != 1 || second.attempts != 0 {
+			t.Fatalf("settled rows = %+v, %+v", first, second)
+		}
+		if first.fence == 0 || second.fence == 0 {
+			t.Fatalf("rows were not claimed: %+v, %+v", first, second)
+		}
+		secondRelay := delivery.Relay{Store: s, Publisher: jetStreamPublisher{js: js, stream: stream.Name}, Owner: relayOwner, Batch: 1, LeaseDuration: 30 * time.Second, PublishTimeout: 5 * time.Second, RetryDelay: time.Second, MaxAttempts: 3}
+		if err := secondRelay.RunOnce(ctx); err != nil {
+			t.Fatalf("second relay: %v", err)
+		}
+		second = readOutbox(t, db, envelopes[1].EventID)
+		if second.state != "published" || second.attempts != 1 {
+			t.Fatalf("second relay row = %+v", second)
+		}
+	})
+
+	t.Run("relay_releases_when_stop_precedes_publish", func(t *testing.T) {
+		if _, err := db.ExecContext(ctx, `TRUNCATE perps.delivery_outbox`); err != nil {
+			t.Fatal(err)
+		}
+		e := testEnvelope("stop-before-publish", "fill", 902)
+		enqueueCommitted(t, ctx, db, s, fillSubject, e)
+		stopCtx, stop := context.WithCancel(ctx)
+		relay := delivery.Relay{Store: s, Publisher: cancelBeforePublish{cancel: stop}, Owner: relayOwner, Batch: 1, LeaseDuration: 30 * time.Second, PublishTimeout: 5 * time.Second, RetryDelay: time.Second, MaxAttempts: 3}
+		if err := relay.RunOnce(stopCtx); err != nil {
+			t.Fatalf("relay stop: %v", err)
+		}
+		row := readOutbox(t, db, e.EventID)
+		if row.state != "pending" || row.attempts != 0 {
+			t.Fatalf("settled row = %+v", row)
+		}
+	})
+
+	t.Run("relay_records_ack_after_slow_publish_without_stop", func(t *testing.T) {
+		if _, err := db.ExecContext(ctx, `TRUNCATE perps.delivery_outbox`); err != nil {
+			t.Fatal(err)
+		}
+		e := testEnvelope("slow-publish", "fill", 903)
+		enqueueCommitted(t, ctx, db, s, fillSubject, e)
+		relay := delivery.Relay{Store: s, Publisher: slowPublisher{jetStreamPublisher: jetStreamPublisher{js: js, stream: stream.Name}, delay: 4 * time.Second}, Owner: relayOwner, Batch: 1, LeaseDuration: 30 * time.Second, PublishTimeout: 5 * time.Second, RetryDelay: time.Second, MaxAttempts: 3}
+		started := time.Now()
+		if err := relay.RunOnce(ctx); err != nil {
+			t.Fatalf("slow relay: %v", err)
+		}
+		if elapsed := time.Since(started); elapsed < 4*time.Second {
+			t.Fatalf("slow publisher returned too early: %v", elapsed)
+		}
+		row := readOutbox(t, db, e.EventID)
+		if row.state != "published" || row.attempts != 1 {
+			t.Fatalf("slow settled row = %+v", row)
+		}
+	})
+
+	t.Run("relay_stop_does_not_wait_on_claim_lock", func(t *testing.T) {
+		if _, err := db.ExecContext(ctx, `TRUNCATE perps.delivery_outbox`); err != nil {
+			t.Fatal(err)
+		}
+		e := testEnvelope("stop-database", "fill", 904)
+		enqueueCommitted(t, ctx, db, s, fillSubject, e)
+		runCtx, stop := context.WithCancel(ctx)
+		publisher := &lockOnPublish{jetStreamPublisher: jetStreamPublisher{js: js, stream: stream.Name}, db: db, stop: stop}
+		relay := delivery.Relay{Store: s, Publisher: publisher, Owner: relayOwner, Batch: 1, LeaseDuration: 30 * time.Second, PublishTimeout: 5 * time.Second, RetryDelay: time.Second, MaxAttempts: 3}
+		started := time.Now()
+		done := make(chan error, 1)
+		go func() { done <- relay.RunOnce(runCtx) }()
+		select {
+		case <-time.After(4 * time.Second):
+			t.Fatal("relay did not return after stop")
+		case <-done:
+		}
+		if elapsed := time.Since(started); elapsed >= 4*time.Second {
+			t.Fatalf("relay stop took %v", elapsed)
+		}
+		if publisher.tx != nil {
+			_ = publisher.tx.Rollback()
 		}
 	})
 

@@ -216,7 +216,10 @@ func (s *Store) claim(ctx context.Context, owner string, limit int, duration tim
 		return rows.Err()
 	})
 	if err != nil {
-		return nil, err
+		// A driver can report a commit cancellation after PostgreSQL has made
+		// the lease durable. Preserve scanned leases so the relay can release
+		// them instead of waiting for the lease timeout.
+		return out, err
 	}
 	return out, nil
 }
