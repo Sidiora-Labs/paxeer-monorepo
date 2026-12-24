@@ -8,7 +8,7 @@ const PPM = 1_000_000n;
 export type ReplacementRequest = {
   quantity: string | number;
   price: string | number;
-  triggerPrice?: string | number;
+  triggerPrice?: string | number | null;
 };
 
 export type ExistingOrderDetails = {
@@ -74,9 +74,15 @@ export function planOrderReplacement(input: {
   const limitPrice = parseUnits(String(request.price), 18);
   if (limitPrice <= 0n || limitPrice % market.tickSize !== 0n)
     throw traderFacingError("Order price must follow the market price step.");
+  const hasRequestedTrigger =
+    request.triggerPrice !== undefined &&
+    request.triggerPrice !== null &&
+    request.triggerPrice !== "";
   const triggerPrice =
     existing.orderType === 1
-      ? parseUnits(String(request.triggerPrice ?? request.price), 18)
+      ? hasRequestedTrigger
+        ? parseUnits(String(request.triggerPrice), 18)
+        : existing.triggerPrice
       : 0n;
   if (
     existing.orderType === 1 &&
