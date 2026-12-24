@@ -29,6 +29,7 @@ import { getConnectedAddress } from "@paxeer-network/paxeer-backend/core/viem/cl
 import { SPOT_NATIVE_TOKENS } from "@paxeer-network/paxeer-backend/hooks/spot/useSpotApprovals";
 import { getAllowance } from "./useAccount";
 import {
+  actionReadContract,
   readContract,
   writeContract,
   waitForTx,
@@ -68,7 +69,9 @@ export function usePosition() {
   const quoter = useQuoter();
 
   async function getPosition(positionId: bigint): Promise<PositionTuple> {
-    return (await readContract(buildGetPosition(positionId))) as PositionTuple;
+    return (await actionReadContract(
+      buildGetPosition(positionId),
+    )) as PositionTuple;
   }
 
   async function getPositionRecord(
@@ -79,7 +82,7 @@ export function usePosition() {
 
   /** Take-profit, stop-loss and liquidation price of a position. */
   async function getPositionDetails(positionId: bigint) {
-    return readContract(buildGetPositionDetails(positionId));
+    return actionReadContract(buildGetPositionDetails(positionId));
   }
 
   async function getUserPositionIds(
@@ -111,9 +114,12 @@ export function usePosition() {
 
   /** Close the whole position at the quoteClosePosition exit price bound. */
   async function getClosePlan(positionId: bigint) {
-    const position = await getPositionRecord(positionId);
+    const [position, quote] = await Promise.all([
+      getPositionRecord(positionId),
+      quoter.quoteClosePosition(positionId),
+    ]);
     if (!position.active) throw new Error(`Inactive position: ${positionId}`);
-    const { exitPrice } = await quoter.quoteClosePosition(positionId);
+    const { exitPrice } = quote;
     return planClose({ positionId, isLong: position.isLong, exitPrice });
   }
 
