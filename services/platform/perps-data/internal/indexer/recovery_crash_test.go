@@ -9,6 +9,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -23,12 +25,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	abci "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/abci/types"
+	perpsabi "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/perps/abi"
+	spotabi "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/spot/abi"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/config"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
@@ -139,6 +145,95 @@ type crashChain struct {
 	url  string
 }
 
+var crashTrader = common.HexToAddress("0x00000000000000000000000000000000000000a1")
+var crashMaker = common.HexToAddress("0x00000000000000000000000000000000000000b2")
+var crashToken = common.HexToAddress("0x00000000000000000000000000000000000000c3")
+
+type crashLog struct {
+	address common.Address
+	topics  []common.Hash
+	data    []byte
+	tx      common.Hash
+	index   uint
+}
+
+func crashPerpsLog(h uint64, tx common.Hash, index uint, name string, args ...any) crashLog {
+	topics, data, err := perpsabi.PackEvent(name, args...)
+	if err != nil {
+		panic(fmt.Sprintf("pack perps %s: %v", name, err))
+	}
+	return crashLog{address: source.PerpsModule, topics: topics, data: data, tx: tx, index: index}
+}
+
+func crashSpotLog(address common.Address, tx common.Hash, index uint, load func() (abi.ABI, error), name string, args ...any) crashLog {
+	a, err := load()
+	if err != nil {
+		panic(err)
+	}
+	ev, ok := a.Events[name]
+	if !ok {
+		panic("missing spot event " + name)
+	}
+	if len(args) != len(ev.Inputs) {
+		panic(fmt.Sprintf("spot %s args=%d want=%d", name, len(args), len(ev.Inputs)))
+	}
+	topics := []common.Hash{ev.ID}
+	var nonIndexed []any
+	for i, in := range ev.Inputs {
+		if in.Indexed {
+			h, err := abi.MakeTopics([]any{args[i]})
+			if err != nil {
+				panic(err)
+			}
+			topics = append(topics, h[0][0])
+		} else {
+			nonIndexed = append(nonIndexed, args[i])
+		}
+	}
+	data, err := ev.Inputs.NonIndexed().Pack(nonIndexed...)
+	if err != nil {
+		panic(err)
+	}
+	return crashLog{address: address, topics: topics, data: data, tx: tx, index: index}
+}
+
+func crashEvents(h uint64) []crashLog {
+	tx := crypto.Keccak256Hash([]byte(fmt.Sprintf("crash-tx/%d", h)))
+	market := new(big.Int).SetUint64(1)
+	id := new(big.Int).SetUint64(h)
+	price := new(big.Int).Mul(new(big.Int).SetUint64(100+h), new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil))
+	logs := []crashLog{
+		crashPerpsLog(h, tx, 0, "MarkPriceUpdated", market, price, price, price),
+		crashPerpsLog(h, tx, 1, "FundingRateUpdated", market, big.NewInt(1), big.NewInt(2)),
+		crashPerpsLog(h, tx, 2, "OpenInterestChanged", market, big.NewInt(100), big.NewInt(50), big.NewInt(10), true),
+	}
+	if h == 1 {
+		logs = append(logs,
+			crashPerpsLog(h, tx, 3, "CollateralDeposited", crashTrader, big.NewInt(1000000000), big.NewInt(1000000000)),
+			crashPerpsLog(h, tx, 4, "OrderPlaced", id, crashTrader, market, uint8(0), true, price, big.NewInt(1000000000000000000)),
+			crashPerpsLog(h, tx, 5, "PositionOpened", id, crashTrader, market, true, big.NewInt(1000000000000000000), big.NewInt(2), price, decode.USDLAddress, big.NewInt(1000000)),
+			crashSpotLog(source.SpotPool, tx, 6, spotabi.PECOR, "SimpleSwap", crashTrader, crashToken, decode.USDLAddress, big.NewInt(10), big.NewInt(1), price),
+			crashSpotLog(source.SpotVault, tx, 7, spotabi.Vault, "TokenRegistered", crashToken, uint8(18), false),
+		)
+	}
+	if h == 2 {
+		logs = append(logs,
+			crashPerpsLog(h, tx, 3, "Fill", market, big.NewInt(1), big.NewInt(1), crashMaker, crashTrader, true, price, big.NewInt(1000000000000000000), big.NewInt(0), big.NewInt(1)),
+			crashPerpsLog(h, tx, 4, "PositionModified", big.NewInt(1), big.NewInt(2000000000000000000), big.NewInt(1000000000000000000), big.NewInt(2000000)),
+			crashPerpsLog(h, tx, 5, "FundingSettled", market, big.NewInt(1), big.NewInt(2), big.NewInt(3)),
+			crashPerpsLog(h, tx, 6, "PositionFundingApplied", big.NewInt(1), crashTrader, market, big.NewInt(1), big.NewInt(1000000000000000000), big.NewInt(2000000)),
+		)
+	}
+	if h == 3 {
+		logs = append(logs,
+			crashPerpsLog(h, tx, 3, "PositionClosed", big.NewInt(1), crashTrader, market, big.NewInt(2000000000000000000), price, big.NewInt(1), true),
+			crashPerpsLog(h, tx, 4, "TradeSettled", big.NewInt(1), crashTrader, market, uint8(1), big.NewInt(2000000000000000000), price, big.NewInt(1), big.NewInt(1), big.NewInt(0), big.NewInt(1)),
+			crashPerpsLog(h, tx, 5, "OrderCancelled", big.NewInt(1), crashTrader),
+		)
+	}
+	return logs
+}
+
 func newCrashChain(t *testing.T) *crashChain {
 	t.Helper()
 	c := &crashChain{head: 1}
@@ -151,6 +246,7 @@ func newCrashChain(t *testing.T) *crashChain {
 }
 
 func (c *crashChain) serve(w http.ResponseWriter, r *http.Request) {
+	// Keep the fake node's JSON-RPC surface deterministic for both EVM and Comet clients.
 	c.mu.RLock()
 	head := c.head
 	c.mu.RUnlock()
@@ -167,9 +263,9 @@ func (c *crashChain) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Method string            `json:"method"`
-		Params []json.RawMessage `json:"params"`
-		ID     any               `json:"id"`
+		Method string          `json:"method"`
+		Params json.RawMessage `json:"params"`
+		ID     any             `json:"id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -181,29 +277,49 @@ func (c *crashChain) serve(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Height int64 `json:"height"`
 		}
-		if len(req.Params) > 0 {
-			_ = json.Unmarshal(req.Params[0], &in)
-		}
+		_ = json.Unmarshal(req.Params, &in)
 		result = map[string]any{"header": map[string]any{"height": strconv.FormatInt(in.Height, 10), "time": time.Unix(in.Height, 0).UTC().Format(time.RFC3339), "proposer_address": strings.Repeat("AB", 20)}}
 	case "block_results":
 		var in struct {
 			Height int64 `json:"height"`
 		}
-		if len(req.Params) > 0 {
-			_ = json.Unmarshal(req.Params[0], &in)
-		}
-		result = map[string]any{"height": strconv.FormatInt(in.Height, 10), "txs_results": []any{}, "finalize_block_events": []any{}}
+		_ = json.Unmarshal(req.Params, &in)
+		result = map[string]any{"height": strconv.FormatInt(in.Height, 10), "txs_results": []any{}, "finalize_block_events": []abci.Event{{Type: decode.EventAggregate, Attributes: []abci.EventAttribute{{Key: []byte("market_id"), Value: []byte("1")}, {Key: []byte("index_price"), Value: []byte("100")}, {Key: []byte("mark_price"), Value: []byte("100")}, {Key: []byte("basis"), Value: []byte("0")}, {Key: []byte("timestamp_ms"), Value: []byte(strconv.FormatInt(in.Height*1000, 10))}, {Key: []byte("sources"), Value: []byte("1")}, {Key: []byte("required"), Value: []byte("1")}, {Key: []byte("height"), Value: []byte(strconv.FormatInt(in.Height, 10))}}}}}
 	case "eth_blockNumber":
 		result = fmt.Sprintf("0x%x", head)
 	case "eth_call":
 		// ABI encoding of an empty address[] for getRegisteredTokens.
 		result = "0x" + strings.Repeat("0", 128)
 	case "eth_getLogs":
-		result = []any{}
+		var filter struct {
+			From string `json:"fromBlock"`
+			To   string `json:"toBlock"`
+		}
+		var params []json.RawMessage
+		_ = json.Unmarshal(req.Params, &params)
+		if len(params) > 0 {
+			_ = json.Unmarshal(params[0], &filter)
+		}
+		from, _ := strconv.ParseUint(strings.TrimPrefix(filter.From, "0x"), 16, 64)
+		to, _ := strconv.ParseUint(strings.TrimPrefix(filter.To, "0x"), 16, 64)
+		var out []map[string]any
+		for h := from; h <= to && h <= head; h++ {
+			bh := crypto.Keccak256Hash([]byte(fmt.Sprintf("crash-block/%d", h)))
+			for _, l := range crashEvents(h) {
+				out = append(out, map[string]any{
+					"address": l.address.Hex(), "topics": l.topics, "data": "0x" + common.Bytes2Hex(l.data),
+					"blockNumber": fmt.Sprintf("0x%x", h), "blockHash": bh.Hex(), "transactionHash": l.tx.Hex(),
+					"transactionIndex": "0x0", "logIndex": fmt.Sprintf("0x%x", l.index), "removed": false,
+				})
+			}
+		}
+		result = out
 	case "eth_getBlockByNumber":
 		var tag string
-		if len(req.Params) > 0 {
-			_ = json.Unmarshal(req.Params[0], &tag)
+		var params []json.RawMessage
+		_ = json.Unmarshal(req.Params, &params)
+		if len(params) > 0 {
+			_ = json.Unmarshal(params[0], &tag)
 		}
 		h, _ := strconv.ParseUint(strings.TrimPrefix(tag, "0x"), 16, 64)
 		hash := crypto.Keccak256Hash([]byte(fmt.Sprintf("crash-block/%d", h)))
@@ -211,7 +327,8 @@ func (c *crashChain) serve(w http.ResponseWriter, r *http.Request) {
 		if h > 0 {
 			parent = crypto.Keccak256Hash([]byte(fmt.Sprintf("crash-block/%d", h-1)))
 		}
-		result = map[string]any{"number": fmt.Sprintf("0x%x", h), "hash": hash.Hex(), "parentHash": parent.Hex(), "timestamp": fmt.Sprintf("0x%x", h), "transactions": []any{}}
+		tx := crypto.Keccak256Hash([]byte(fmt.Sprintf("crash-tx/%d", h)))
+		result = map[string]any{"number": fmt.Sprintf("0x%x", h), "hash": hash.Hex(), "parentHash": parent.Hex(), "timestamp": fmt.Sprintf("0x%x", h), "transactions": []any{map[string]any{"hash": tx.Hex(), "from": crashTrader.Hex()}}}
 	default:
 		result = nil
 	}
@@ -295,7 +412,7 @@ func (r *crashRig) indexer(t *testing.T, holder string) *Indexer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ix, err := New(ctx, Deps{DB: r.db, RPC: rpc, Comet: comet, Outbox: outbox, ChainID: 125, Registry: registry, Publisher: publisher, Metrics: metrics, Holder: holder, StartHeight: 1})
+	ix, err := New(ctx, Deps{DB: r.db, RPC: rpc, Comet: comet, Outbox: outbox, ChainID: 125, Registry: registry, Publisher: publisher, Metrics: metrics, Holder: holder, StartHeight: 1, Logger: slog.New(slog.NewTextHandler(os.Stderr, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,20 +434,99 @@ func waitCursor(t *testing.T, db *sql.DB, want uint64) uint64 {
 	return 0
 }
 
+var crashWrittenTables = []string{
+	"blocks", "cursors", "vaults", "collateral_events", "order_events", "fills", "position_events", "trade_settlements",
+	"mark_prices", "funding_rates", "funding_settlements", "funding_payments", "open_interest", "index_prices",
+	"spot_swaps", "spot_token_registry", "raw_logs", "protocol_events", "tx_actions", "projection_seeds", "delivery_outbox",
+	"positions_current", "orders", "account_margin", "user_stats", "user_pnl_daily", "market_stats_rolling", "leaderboard",
+	"market_snapshots", "protocol_snapshots", "keeper_cycles", "spot_token_seen", "spot_account_legs",
+	"spot_board_generation", "writer_lease",
+}
+
+func crashTableCounts(t *testing.T, db *sql.DB) map[string]int {
+	t.Helper()
+	rows, err := db.Query(`SELECT table_name FROM information_schema.tables WHERE table_schema='perps' AND table_type='BASE TABLE'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var table string
+		if err := rows.Scan(&table); err != nil {
+			t.Fatal(err)
+		}
+		var count int
+		if err := db.QueryRow(`SELECT count(*) FROM perps.` + table).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		out[table] = count
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestGeneratedChainReachesLastBlock(t *testing.T) {
+	r := newCrashRig(t)
+	r.chain.mu.Lock()
+	r.chain.head = 300
+	r.chain.mu.Unlock()
+	before := crashTableCounts(t, r.db)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ix := r.indexer(t, "generated-chain")
+	go func() { _ = ix.Run(ctx) }()
+	if got := waitCursor(t, r.db, 300); got != 300 {
+		t.Fatalf("cursor=%d want 300", got)
+	}
+	for _, table := range crashWrittenTables {
+		var n int
+		if err := r.db.QueryRow(`SELECT count(*) FROM perps.` + table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("table %s rows=%d", table, n)
+	}
+	allowed := map[string]bool{}
+	for _, table := range crashWrittenTables {
+		allowed[table] = true
+	}
+	for table, n := range crashTableCounts(t, r.db) {
+		if n > before[table] && !allowed[table] {
+			t.Fatalf("unexpected table write %s: before=%d after=%d", table, before[table], n)
+		}
+	}
+	for _, table := range []string{"orders", "fills", "positions_current", "funding_rates", "mark_prices", "index_prices"} {
+		var n int
+		if err := r.db.QueryRow(`SELECT count(*) FROM perps.` + table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			t.Fatalf("required table %s is empty", table)
+		}
+	}
+}
+
 func TestFollowerCrashKeepsBlockAndCursorAtomic(t *testing.T) {
 	r := newCrashRig(t)
 	var lost int
-	for h := uint64(1); h <= 10; h++ {
+	for _, h := range []uint64{15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210, 225, 240, 255, 270, 285, 300} {
 		r.chain.mu.Lock()
 		r.chain.head = h
 		r.chain.mu.Unlock()
 		runCtx, runCancel := context.WithCancel(context.Background())
 		ix := r.indexer(t, fmt.Sprintf("crash-atomic-%d", h))
-		go func() { _ = ix.Run(runCtx) }()
+		errCh := make(chan error, 1)
+		go func() { errCh <- ix.Run(runCtx) }()
 		before := waitCursor(t, r.db, h)
-		runCancel()
-		time.Sleep(20 * time.Millisecond)
 		r.pg.kill(t)
+		runCancel()
+		select {
+		case err := <-errCh:
+			_ = err
+		case <-time.After(2 * time.Second):
+		}
 		_ = r.db.Close()
 		r.pg.start(t)
 		db, err := store.Open(r.pg.dsn)
@@ -338,6 +534,7 @@ func TestFollowerCrashKeepsBlockAndCursorAtomic(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.db = db
+		_, _ = db.Exec(`DELETE FROM perps.writer_lease`)
 		var after int64
 		if err := db.QueryRow(`SELECT COALESCE((SELECT height FROM perps.cursors WHERE name='head'),0)`).Scan(&after); err != nil {
 			t.Fatal(err)
@@ -352,8 +549,8 @@ func TestFollowerCrashKeepsBlockAndCursorAtomic(t *testing.T) {
 			}
 		}
 	}
-	if lost < 1 {
-		t.Fatalf("no acknowledged block was lost across 10 SIGKILL crashes")
+	if lost < 3 {
+		t.Fatalf("only %d acknowledged blocks were lost across 20 SIGKILL crashes", lost)
 	}
 	t.Logf("lost acknowledged blocks=%d", lost)
 }
@@ -380,6 +577,12 @@ func TestFollowerCrashAfterClaimKeepsBlockAndOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.db = db
+	_, _ = db.Exec(`DELETE FROM perps.writer_lease`)
+	restartCtx, restartCancel := context.WithCancel(context.Background())
+	defer restartCancel()
+	restarted := r.indexer(t, "crash-outbox-restarted")
+	go func() { _ = restarted.Run(restartCtx) }()
+	waitCursor(t, r.db, 300)
 	var cursor int64
 	if err := db.QueryRow(`SELECT height FROM perps.cursors WHERE name='head'`).Scan(&cursor); err != nil {
 		t.Fatal(err)
@@ -390,6 +593,28 @@ func TestFollowerCrashAfterClaimKeepsBlockAndOutbox(t *testing.T) {
 	}
 	if rows != int(cursor) {
 		t.Fatalf("cursor=%d complete blocks=%d", cursor, rows)
+	}
+	var total, unique int
+	if err := db.QueryRow(`SELECT count(*), count(DISTINCT event_id) FROM perps.delivery_outbox`).Scan(&total, &unique); err != nil {
+		t.Fatal(err)
+	}
+	if total != unique {
+		t.Fatalf("outbox duplicate event ids: rows=%d unique=%d", total, unique)
+	}
+	js, err := jetstream.New(r.nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	streamInfo, err := js.Stream(context.Background(), stream.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := streamInfo.Info(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.State.Msgs == 0 {
+		t.Fatal("broker received no events")
 	}
 	t.Logf("outbox rows before crash=%d, cursor after restart=%d", before, cursor)
 }
