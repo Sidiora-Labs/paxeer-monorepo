@@ -180,7 +180,7 @@ export const Margin: FC<PositionCellState> = (props) => {
     >
       <Flex gap={1}>
         <Text.numeral dp={2} intensity={80}>
-          {isIsolated ? (item.margin ?? "--") : "--"}
+          {item.margin ?? "--"}
         </Text.numeral>
         {isIsolated && <AdjustMarginButton position={item} mode="sheet" />}
       </Flex>
@@ -257,7 +257,8 @@ export const LiqPrice: FC<PositionCellState> = (props) => {
     const estLiqPrice = item.est_liq_price;
     const markPrice = item.mark_price;
 
-    if (!estLiqPrice || estLiqPrice <= 0) return "-";
+    if (estLiqPrice === 0) return null;
+    if (!estLiqPrice || estLiqPrice < 0) return "-";
     if (!markPrice || markPrice === 0) return "-";
     if (
       Math.abs(estLiqPrice - markPrice) / markPrice >=
@@ -307,9 +308,25 @@ export const LiqPrice: FC<PositionCellState> = (props) => {
         label: "oui-text-2xs oui-leading-6",
       }}
     >
-      <Text.numeral dp={props.quote_dp} rm={Decimal.ROUND_DOWN} color="warning">
-        {liqPrice}
-      </Text.numeral>
+      {liqPrice === null ? (
+        <Tips
+          trigger={
+            <Text className="oui-underline oui-decoration-dotted">
+              {t("positions.column.noLiqPrice.short")}
+            </Text>
+          }
+          content={t("positions.column.noLiqPrice.tooltip")}
+          title={t("common.tips")}
+        />
+      ) : (
+        <Text.numeral
+          dp={props.quote_dp}
+          rm={Decimal.ROUND_DOWN}
+          color="warning"
+        >
+          {liqPrice}
+        </Text.numeral>
+      )}
     </Statistic>
   );
 };
@@ -320,12 +337,6 @@ export const TPSLPrice: FC<PositionCellState> = (props) => {
 
   const slPriceError = useTpslPriceChecker({
     slPrice: item.full_tp_sl?.sl_trigger_price?.toString() ?? undefined,
-    liqPrice: item.est_liq_price ?? null,
-    side: item.position_qty > 0 ? OrderSide.BUY : OrderSide.SELL,
-  });
-
-  const partialSlPriceError = useTpslPriceChecker({
-    slPrice: item.partial_tp_sl?.sl_trigger_price?.toString() ?? undefined,
     liqPrice: item.est_liq_price ?? null,
     side: item.position_qty > 0 ? OrderSide.BUY : OrderSide.SELL,
   });
@@ -360,54 +371,15 @@ export const TPSLPrice: FC<PositionCellState> = (props) => {
     );
   }, [item.full_tp_sl]);
 
-  const partialTPSL = useMemo(() => {
-    if (
-      item.partial_tp_sl?.tp_trigger_price == null &&
-      item.partial_tp_sl?.sl_trigger_price == null
-    )
-      return <AddIcon positionType={PositionType.PARTIAL} />;
-
-    return (
-      <Flex className="oui-gap-1" itemAlign={"center"}>
-        {item.partial_tp_sl?.tp_trigger_price && (
-          <Text.numeral color="buy">
-            {item.partial_tp_sl.tp_trigger_price}
-          </Text.numeral>
-        )}
-        {item.partial_tp_sl?.sl_trigger_price && "/"}
-        {item.partial_tp_sl?.sl_trigger_price && (
-          <Text.numeral
-            as="div"
-            color="sell"
-            suffix={<CloseToLiqPriceIcon slPriceError={partialSlPriceError} />}
-            className="oui-flex oui-items-center"
-          >
-            {item.partial_tp_sl.sl_trigger_price}
-          </Text.numeral>
-        )}
-        <Text>{`(${item.partial_tp_sl?.order_num})`}</Text>
-        <TPSLEditIcon />
-      </Flex>
-    );
-  }, [item.partial_tp_sl]);
-
   return (
-    <Grid cols={2} rows={1} gap={2} width={"100%"}>
+    <Grid cols={1} rows={1} gap={2} width={"100%"}>
       <Flex
         className="oui-text-2xs oui-leading-6 oui-text-base-contrast-36"
         direction={"column"}
         itemAlign={"start"}
       >
-        <Text>{t("common.fullTPSL")}: </Text>
+        <Text>{t("common.tpsl")}: </Text>
         {fullTPSL}
-      </Flex>
-      <Flex
-        className="oui-text-2xs oui-leading-6 oui-text-base-contrast-36"
-        direction={"column"}
-        itemAlign={"end"}
-      >
-        <Text>{t("common.partialTPSL")}: </Text>
-        {partialTPSL}
       </Flex>
     </Grid>
   );

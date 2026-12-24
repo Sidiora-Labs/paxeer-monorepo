@@ -36,6 +36,19 @@ const mockUseTPSLOrder = jest.fn(() => [
   },
 ]);
 
+jest.mock("@paxeer-network/paxeer-backend/hooks/perps/usePerpsOrders", () => ({
+  usePerpsOrders: () => ({ setPositionTpSl: jest.fn() }),
+}));
+jest.mock("@paxeer-network/paxeer-backend/hooks/perps/usePosition", () => ({
+  usePosition: () => ({ getPositionDetails: jest.fn() }),
+}));
+jest.mock(
+  "@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats",
+  () => ({
+    refreshPositions: jest.fn(),
+  }),
+);
+
 jest.mock("@paxeer-network/hooks", () => ({
   ERROR_MSG_CODES: { SL_PRICE_WARNING: 10001, SL_PRICE_ERROR: 10002 },
   useAccount: () => ({ state: { mainAccountId: "main-account" } }),
@@ -47,6 +60,12 @@ jest.mock("@paxeer-network/hooks", () => ({
   usePositionStream: () => [{ rows: mockPositions }],
   useSymbolsInfo: () => ({ PERP_ETH_USDC: jest.fn() }),
   useTPSLOrder: (...args: unknown[]) => mockUseTPSLOrder(...args),
+  NativePositionError: class NativePositionError extends Error {
+    constructor(message: string) {
+      super(message);
+      this.name = "NativePositionError";
+    }
+  },
   useTpslPriceChecker: () => mockSlPriceError,
   utils: {
     findTPSLFromOrder: jest.fn(() => ({})),
@@ -219,6 +238,58 @@ describe("useTPSLBuilder position selection", () => {
 
     expect(view.result.position).toBe(subAccountPosition);
     expect(mockClose).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it("passes the opened native position fields to the real order hook", () => {
+    const nativePosition = {
+      ...isolatedPosition,
+      positionId: "59",
+      mark_price: 3,
+      full_tp_sl: { tp_trigger_price: 3.1, sl_trigger_price: 2.8 },
+    };
+    const view = renderBuilder({ position: nativePosition as any });
+
+    expect(mockUseTPSLOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        positionId: "59",
+        mark_price: 3,
+        full_tp_sl: nativePosition.full_tp_sl,
+      }),
+      expect.any(Object),
+    );
+    view.unmount();
+  });
+
+  it("uses the opened id when two positions share a market", () => {
+    const second = { ...isolatedPosition, positionId: "60" };
+    mockPositions = [{ ...isolatedPosition, positionId: "59" }, second];
+    const view = renderBuilder({ position: second as any });
+
+    expect(view.result.position).toBe(second);
+    expect(mockUseTPSLOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ positionId: "60" }),
+      expect.any(Object),
+    );
+    view.unmount();
+  });
+
+  it("refuses a native-shaped position without an id", async () => {
+    const view = renderBuilder({
+      position: {
+        ...isolatedPosition,
+        full_tp_sl: { tp_trigger_price: 3.1 },
+      } as any,
+    });
+
+    await act(async () => {
+      await expect(view.result.onSubmit()).rejects.toMatchObject({
+        name: "NativePositionError",
+      });
+    });
+    expect(
+      mockUseTPSLOrder.mock.results[0]?.value?.[1]?.submit,
+    ).not.toHaveBeenCalled();
     view.unmount();
   });
 

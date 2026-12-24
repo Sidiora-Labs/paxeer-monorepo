@@ -15,6 +15,15 @@ export const positions = {
   "positions.closeAll.description":
     "Are you sure you want to close all of your positions? They will be closed using market orders.",
   "positions.closeAll.success": "All positions closed successfully",
+  "positions.toast.opened": "{{side}} {{quantity}} {{market}} position opened.",
+  "positions.positionSide.long": "long",
+  "positions.positionSide.short": "short",
+  "positions.toast.closed":
+    "{{market}} {{positionSide}} closed: {{quantity}} {{market}}.",
+  "positions.toast.reduced":
+    "{{market}} {{positionSide}} reduced by {{quantity}} {{market}}.",
+  "positions.toast.closePlaced":
+    "{{market}} {{positionSide}} closing order placed: {{quantity}} {{market}} at {{price}}.",
   "positions.closeAll.optionAll": "Close all positions",
   "positions.closeAll.optionProfit": "Close profitable positions",
   "positions.closeAll.optionLoss": "Close loss-making positions",
@@ -24,6 +33,10 @@ export const positions = {
     "Select which positions you want to close. They will  be closed at the market price of the corresponding market.",
 
   "positions.column.liqPrice": "Liq. price",
+  "positions.column.noLiqPrice": "No liquidation price",
+  "positions.column.noLiqPrice.short": "None",
+  "positions.column.noLiqPrice.tooltip":
+    "The chain reports no liquidation price at the current collateral.",
   "positions.column.unrealPnl.tooltip":
     "Current unrealized profit or loss on your open positions across all widgets calculated using Mark Price.",
   "positions.column.unrealPnl.priceBasis": "Unrealized PnL Price Basis",

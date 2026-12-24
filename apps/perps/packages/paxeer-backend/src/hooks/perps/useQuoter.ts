@@ -28,7 +28,7 @@ import {
   parseFundingRateHourly,
 } from "@paxeer-network/paxeer-backend/core/perps/fundingRate";
 import { MARKET_DATA_URL as REST_API_URL } from "@paxeer-network/paxeer-backend/core/feeds";
-import { readContract } from "./useContract";
+import { actionReadContract, readContract } from "./useContract";
 
 export interface OpenPositionQuote {
   entryPrice: bigint;
@@ -338,7 +338,7 @@ export function useQuoter(marketDataUrl = REST_API_URL) {
   async function quoteClosePosition(
     positionId: bigint,
   ): Promise<ClosePositionQuote> {
-    const result = await readContract({
+    const result = await actionReadContract({
       address: PRECOMPILES.perps,
       abi: PerpsPrecompileABI,
       functionName: "quoteClosePosition",
@@ -351,7 +351,7 @@ export function useQuoter(marketDataUrl = REST_API_URL) {
     positionId: bigint,
     closeSizeUsd: bigint,
   ): Promise<PartialCloseQuote> {
-    const result = await readContract({
+    const result = await actionReadContract({
       address: PRECOMPILES.perps,
       abi: PerpsPrecompileABI,
       functionName: "quotePartialClose",

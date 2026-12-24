@@ -4,6 +4,7 @@ import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { orderEntry } from "../packages/i18n/src/locale/module/orderEntry";
+import { getLimitPriceWarning } from "../packages/hooks/src/limitPriceWarningRules";
 
 test("market review discloses the wallet exception to slippage protection", () => {
   const load = createRequire(import.meta.url);
@@ -17,6 +18,9 @@ test("market review discloses the wallet exception to slippage protection", () =
     usePositionStream: () => [{ rows: [] }],
     useLocalStorage: () => [true],
     useBadgeBySymbol: () => ({}),
+    useMarkPriceBySymbol: () => undefined,
+    getLimitPriceWarning,
+    formatWarningPrice: (value: number) => String(value),
   });
   stub("@paxeer-network/i18n", {
     useTranslation: () => ({
@@ -38,7 +42,7 @@ test("market review discloses the wallet exception to slippage protection", () =
   const { OrderConfirmDialog } = load(
     "../packages/ui-order-entry/src/components/dialog/confirm.ui",
   );
-  function review(order_type: string, reduce_only = false) {
+  function review(order_type: string, reduce_only = false, source = "wallet") {
     return renderToStaticMarkup(
       React.createElement(OrderConfirmDialog, {
         order: {
@@ -48,6 +52,7 @@ test("market review discloses the wallet exception to slippage protection", () =
           total: "3000",
           order_type,
           reduce_only,
+          native_funding: { source, requiredAmount: 1000000n },
         },
         symbolInfo: { quote: "USDC", quote_dp: 6, base_dp: 8 },
       }),
@@ -57,4 +62,5 @@ test("market review discloses the wallet exception to slippage protection", () =
   assert.match(review("MARKET"), warning);
   assert.doesNotMatch(review("MARKET", true), warning);
   assert.doesNotMatch(review("LIMIT"), warning);
+  assert.doesNotMatch(review("MARKET", false, "margin"), warning);
 });

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { Column } from "@paxeer-network/ui";
 import type { FavoriteInstance } from "../../type";
@@ -13,18 +14,17 @@ export const useSideMarketsColumns = (
 ) => {
   // Column factories below still call i18n.t internally, so subscribe here.
   useTranslation();
-  const symbolCol = getSymbolColumn(favorite, isFavoriteList, {
-    stackLeverageInSecondRow: true,
-  });
-  const volOiCol = get24hVolOIColumn();
-  const lastPctCol = getLastAnd24hPercentageColumn(favorite, isFavoriteList);
-
-  return [
-    {
-      ...symbolCol,
-      width: 92,
-    },
-    { ...volOiCol, width: 100 },
-    { ...lastPctCol, width: 80 },
-  ] as Column[];
+  return useMemo(() => {
+    // Keep column identities stable across quote ticks.
+    const symbolCol = getSymbolColumn(favorite, isFavoriteList, {
+      stackLeverageInSecondRow: true,
+    });
+    const volOiCol = get24hVolOIColumn();
+    const lastPctCol = getLastAnd24hPercentageColumn(favorite, isFavoriteList);
+    return [
+      { ...symbolCol, width: 92 },
+      { ...volOiCol, width: 100 },
+      { ...lastPctCol, width: 80 },
+    ] as Column[];
+  }, [favorite, isFavoriteList]);
 };

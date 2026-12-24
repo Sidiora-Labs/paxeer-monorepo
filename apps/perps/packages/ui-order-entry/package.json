@@ -85,6 +85,7 @@
     "./components/additional/additionalInfo": "./src/components/additional/additionalInfo.tsx",
     "./components/dialog/permissionlessMarketNotice.ui": "./src/components/dialog/permissionlessMarketNotice.ui.tsx",
     "./components/dialog/maxQtyConfirm": "./src/components/dialog/maxQtyConfirm.tsx",
+    "./components/dialog/limitPriceWarning": "./src/components/dialog/limitPriceWarning.tsx",
     "./components/dialog/confirm.ui": "./src/components/dialog/confirm.ui.tsx",
     "./components/orderInput/index": "./src/components/orderInput/index.tsx",
     "./components/orderInput": "./src/components/orderInput/index.tsx",

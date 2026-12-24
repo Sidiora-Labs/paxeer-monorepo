@@ -140,13 +140,42 @@ const withThemeJson = (json: unknown, prefix: string, overrides: Overrides) => {
   }
 };
 
+/** Remove external volume studies from previously saved chart layouts. */
+export const withoutVolumeStudies = (savedData: any) => {
+  if (!savedData || !Array.isArray(savedData.charts)) return savedData;
+  return {
+    ...savedData,
+    charts: savedData.charts.map((chart: any) => ({
+      ...chart,
+      panes: Array.isArray(chart?.panes)
+        ? chart.panes.map((pane: any) => ({
+            ...pane,
+            sources: Array.isArray(pane?.sources)
+              ? pane.sources.filter((source: any) => {
+                  if (source?.type !== "Study") return true;
+                  const state = source?.state ?? {};
+                  const name = String(
+                    state.name ?? state.shortName ?? state.description ?? "",
+                  ).toLowerCase();
+                  return !name.includes("volume");
+                })
+              : pane?.sources,
+          }))
+        : chart?.panes,
+    })),
+  };
+};
+
 const withThemeColors = (
   adapterSetting: any,
   savedData: any,
   overrides?: Overrides,
 ) => {
   if (!overrides) {
-    return { initialSettings: adapterSetting, initialData: savedData };
+    return {
+      initialSettings: adapterSetting,
+      initialData: withoutVolumeStudies(savedData),
+    };
   }
   const series = "chartproperties.mainSeriesProperties";
   const initialSettings = adapterSetting && {
@@ -199,7 +228,7 @@ const withThemeColors = (
         })),
       }
     : savedData;
-  return { initialSettings, initialData };
+  return { initialSettings, initialData: withoutVolumeStudies(initialData) };
 };
 
 export interface WidgetOptions {

@@ -50,6 +50,7 @@ export function NativeRuntime() {
   const feedMarkets = useMarketsSnapshot();
   const [chainMarkets, setChainMarkets] = useState<any[]>([]);
   const [quotesPending, setQuotesPending] = useState(true);
+  const [walletBalanceVersion, setWalletBalanceVersion] = useState(0);
   const markets = feedMarkets.length ? feedMarkets : chainMarkets;
   const margin = useMarginMode(wallet.address);
   const feeTier = useFeeTier(wallet.address);
@@ -160,6 +161,7 @@ export function NativeRuntime() {
       app.batchUpdateForPortfolio({
         holding: nativeHoldingRows(),
         totalCollateral: new Decimal(state.totalVaultUsd ?? 0),
+        // Wallet USDC is available to order funding, but is not account collateral.
         freeCollateral: new Decimal(state.freeCollateral ?? 0),
         freeCollateralUSDCOnly: new Decimal(state.freeCollateral ?? 0),
         totalValue: equity === null ? null : new Decimal(equity),
@@ -217,11 +219,14 @@ export function NativeRuntime() {
     portfolio.maintenanceMarginUsd,
     daily.dailyPnl,
     daily.isLoading,
+    walletBalanceVersion,
   ]);
   useEffect(() => {
     if (!wallet.address) return;
     let cancelled = false;
     let latest = 0;
+    // a refused read keeps the last amount read for this wallet
+    let known: Record<string, string> = {};
     const refresh = async () => {
       const request = ++latest;
       const results = await Promise.allSettled(
@@ -237,15 +242,15 @@ export function NativeRuntime() {
         ),
       );
       if (cancelled || request !== latest) return;
-      updateNativeSnapshot({
-        walletBalances: Object.fromEntries(
-          results.map((result, index) =>
-            result.status === "fulfilled"
-              ? result.value
-              : [Object.values(COLLATERAL_TOKENS)[index].symbol, "0"],
-          ),
-        ),
-      });
+      known = Object.fromEntries(
+        results.map((result, index) => {
+          if (result.status === "fulfilled") return result.value;
+          const { symbol } = Object.values(COLLATERAL_TOKENS)[index];
+          return [symbol, known[symbol] ?? "0"];
+        }),
+      );
+      updateNativeSnapshot({ walletBalances: known });
+      setWalletBalanceVersion((version) => version + 1);
     };
     const stop = activePoll(refresh, 15000);
     window.addEventListener("paxeer-network:transaction", refresh);
@@ -255,7 +260,17 @@ export function NativeRuntime() {
       stop();
     };
   }, [wallet.address]);
-  return portfolio.positionsStale ? (
+  // One late read, as right after a trade, is not worth a warning.
+  const [staleNotice, setStaleNotice] = useState(false);
+  useEffect(() => {
+    if (!portfolio.positionsStale) {
+      setStaleNotice(false);
+      return;
+    }
+    const timer = setTimeout(() => setStaleNotice(true), 5_000);
+    return () => clearTimeout(timer);
+  }, [portfolio.positionsStale]);
+  return staleNotice ? (
     <div
       role="status"
       className="oui-fixed oui-inset-x-0 oui-bottom-20 md:oui-bottom-auto md:oui-top-14 oui-z-50 oui-mx-auto oui-w-fit oui-rounded oui-bg-base-7 oui-px-3 oui-py-2 oui-text-xs oui-text-warning oui-pointer-events-none"

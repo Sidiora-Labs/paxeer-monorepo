@@ -5,6 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   infoFieldsOfTicker,
+  priceWindowChange,
   tickerOfRow,
 } from "../packages/paxeer-backend/src/core/perps/priceWindow";
 
@@ -108,6 +109,24 @@ function aLaterMessageBringsTheAmountToAnInfoThatWasReadWithoutIt() {
 
 test(aLaterMessageBringsTheAmountToAnInfoThatWasReadWithoutIt);
 
+test("mark is the displayed price and drives the 24h change", () => {
+  const fixtures = [
+    { symbol: "PERP_ETH_USDC", mark: 1519.767409, open: 1500, last: 1664.07 },
+    { symbol: "PERP_PAX_USDC", mark: 2.9243795, open: 2.9, last: 3.15807 },
+    { symbol: "PERP_BTC_USDC", mark: 46917.979757, open: 46800, last: 47007.2 },
+  ];
+
+  for (const fixture of fixtures) {
+    const change = priceWindowChange(fixture.mark, fixture.open);
+    assert.ok(change !== null);
+    assert.notEqual(fixture.mark, fixture.last);
+    assert.ok(
+      Math.abs((fixture.mark / fixture.open - 1) * 100 - change) < 1e-12,
+      fixture.symbol,
+    );
+  }
+});
+
 function theSocketAndTheStreamCallTheTwoFunctions() {
   const socket = readFileSync(
     join(root, "packages/hooks/src/native/NativeWebSocket.ts"),
@@ -117,8 +136,21 @@ function theSocketAndTheStreamCallTheTwoFunctions() {
     join(root, "packages/hooks/src/paxeer-network/useTickerStream.ts"),
     "utf8",
   );
+  const marketsStream = readFileSync(
+    join(root, "packages/hooks/src/paxeer-network/useMarketsStream.ts"),
+    "utf8",
+  );
+  const calculator = readFileSync(
+    join(root, "packages/hooks/src/paxeer-network/calculator/market.ts"),
+    "utf8",
+  );
   assert.match(socket, /\btickerOfRow\s*\(/);
   assert.match(stream, /\binfoFieldsOfTicker\s*\(/);
+  assert.match(stream, /priceWindowChange\(displayPrice, ticker\.open\)/);
+  assert.match(marketsStream, /\["24h_close"\]: markPrice/);
+  assert.match(marketsStream, /priceWindowChange\(markPrice, ticker\.open\)/);
+  assert.match(calculator, /["']24h_close["']:\s*markPrice/);
+  assert.match(calculator, /priceWindowChange\(markPrice, ticker\.open\)/);
   for (const text of ["ticker.volume", "ticker.high", "ticker.low"])
     assert.equal(stream.includes(text), false, text);
 }

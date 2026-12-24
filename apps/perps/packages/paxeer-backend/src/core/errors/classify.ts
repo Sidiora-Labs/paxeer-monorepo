@@ -13,6 +13,7 @@
 import { decodeErrorResult, isHex, type Hex } from "viem";
 
 import { FetchPolicyError } from "../net/fetch";
+import { SubmissionPreflightError, WalletSendTimeoutError } from "./submission";
 import { PerpsPrecompileABI } from "../network/abi/PerpsPrecompile";
 import {
   pecorAbi,
@@ -95,6 +96,37 @@ interface MatchInput {
   rpcCode: number | null;
 }
 
+function hasTransactionHash(raw: unknown): boolean {
+  let node: unknown = raw;
+  for (let depth = 0; depth < 8 && node && typeof node === "object"; depth++) {
+    const value = node as Record<string, unknown>;
+    if (
+      typeof value.hash === "string" ||
+      typeof value.transactionHash === "string"
+    )
+      return true;
+    node = value.cause;
+  }
+  return false;
+}
+
+function transactionHashFromMessage(message: string): string | null {
+  const match = message.match(/\bhash\s*:\s*(0x[0-9a-fA-F]{64})\b/i);
+  return match?.[1] ?? null;
+}
+
+function transactionHashFromCause(raw: unknown): string | null {
+  let node: unknown = raw;
+  for (let depth = 0; depth < 8 && node && typeof node === "object"; depth++) {
+    const value = node as Record<string, unknown>;
+    const hash = value.hash ?? value.transactionHash;
+    if (typeof hash === "string" && /^0x[0-9a-fA-F]{64}$/.test(hash))
+      return hash;
+    node = value.cause;
+  }
+  return null;
+}
+
 type Matcher = (i: MatchInput) => ErrorCode | null;
 
 const matchers: Matcher[] = [
@@ -111,17 +143,21 @@ const matchers: Matcher[] = [
         return null;
     }
   },
-  // Abort / cancellation — must come first; AbortError is benign.
+  // Explicit user cancellation remains benign. AbortError from a generic read
+  // is runtime cancellation, while submission preflight marks its own timeout.
   ({ name, lower }) => {
-    if (name === "AbortError") return "RUNTIME_ABORTED";
     if (lower.includes("aborted") && lower.includes("user"))
       return "RUNTIME_ABORTED";
-    if (
-      lower === "the operation was aborted." ||
-      lower === "the user aborted a request."
-    ) {
+    if (lower === "the user aborted a request.") {
       return "RUNTIME_ABORTED";
     }
+    return null;
+  },
+
+  ({ raw }) => {
+    if (raw instanceof SubmissionPreflightError)
+      return "RPC_SUBMISSION_TIMEOUT";
+    if (raw instanceof WalletSendTimeoutError) return "WALLET_TIMEOUT";
     return null;
   },
 
@@ -139,6 +175,25 @@ const matchers: Matcher[] = [
     ) {
       return "WALLET_USER_REJECTED";
     }
+    return null;
+  },
+
+  // A transaction receipt timeout is unambiguous once its hash is known.
+  ({ raw, lower }) => {
+    if (hasTransactionHash(raw) || transactionHashFromMessage(lower))
+      if (/timed? ?out|timeout|not confirmed|still pending/.test(lower))
+        return "RPC_TX_TIMEOUT";
+    return null;
+  },
+  // Keep generic transport errors useful without claiming that no transaction
+  // was sent. Only SubmissionPreflightError owns that copy.
+  ({ lower, name }) => {
+    const transportFailure =
+      /timed? ?out|timeout|aborted|connection (?:failed|lost)|econnreset|socket hang up/i.test(
+        lower,
+      );
+    if (name === "AbortError") return "RUNTIME_ABORTED";
+    if (transportFailure) return "RPC_DISCONNECTED";
     return null;
   },
   ({ name, lower }) => {
@@ -178,11 +233,6 @@ const matchers: Matcher[] = [
     }
     return null;
   },
-  ({ name, lower }) => {
-    if (name === "TimeoutError" || lower.includes("wallet timeout"))
-      return "WALLET_TIMEOUT";
-    return null;
-  },
   ({ lower }) => {
     // Embedded wallet API (connect.paxportwallet.com) 5xx. viem wraps
     // the PaxeerWalletError in ContractFunctionExecutionError, which
@@ -198,24 +248,21 @@ const matchers: Matcher[] = [
   },
 
   // RPC / on-chain
-  ({ name, lower, rpcCode }) => {
+  ({ raw, name, lower }) => {
     if (
-      name === "ContractFunctionRevertedError" ||
-      name === "ContractFunctionExecutionError"
+      decodePrecompileError(raw) &&
+      (name === "ContractFunctionRevertedError" ||
+        name === "ContractFunctionExecutionError")
     ) {
       return "RPC_REVERT";
     }
-    if (
-      lower.includes("execution reverted") ||
-      lower.includes("vm exception")
-    ) {
+    if (decodePrecompileError(raw) && lower.includes("execution reverted")) {
       return "RPC_REVERT";
     }
     // waitForTx throws "Transaction reverted (hash: 0x…)" on a
     // reverted receipt — without this it falls through to UNKNOWN.
     if (lower.includes("transaction reverted")) return "RPC_REVERT";
     // CALL_EXCEPTION is ethers
-    if (rpcCode === -32000 && lower.includes("revert")) return "RPC_REVERT";
     return null;
   },
   ({ name, lower }) => {
@@ -378,6 +425,10 @@ const LIQUIDITY: PrecompileErrorEntry = {
 const TP_SL: PrecompileErrorEntry = { code: "TRADE_TP_SL_INVALID" };
 const MARGIN: PrecompileErrorEntry = { code: "TRADE_POSITION_LIQUIDATABLE" };
 const PRECISION: PrecompileErrorEntry = { code: "VALIDATION_PRECISION" };
+const TICK_SIZE: PrecompileErrorEntry = {
+  code: "VALIDATION_PRECISION",
+  message: "The price must follow this market's price step.",
+};
 const ABOVE_MAX: PrecompileErrorEntry = { code: "VALIDATION_ABOVE_MAX" };
 const BELOW_MIN: PrecompileErrorEntry = { code: "VALIDATION_BELOW_MIN" };
 const HALTED: PrecompileErrorEntry = { code: "TRADE_MARKET_HALTED" };
@@ -408,18 +459,33 @@ export const PRECOMPILE_ERROR_CODES: Readonly<
 > = {
   // ── Perpetuals, contracts/perps.md section 19 ──────────────────────
   PerpsInvalidParams: REVERT,
-  PerpsUnknownMarket: REVERT,
+  PerpsUnknownMarket: {
+    code: "RPC_REVERT",
+    message: "This market is not available for trading.",
+  },
   PerpsMarketDisabled: HALTED,
   PerpsPriceStale: STALE_PRICE,
   PerpsZeroAmount: INPUT,
   PerpsUnsupportedCollateral: INPUT,
   PerpsInsufficientCollateral: REVERT,
   PerpsInsufficientMargin: MARGIN,
-  PerpsLeverageTooHigh: ABOVE_MAX,
-  PerpsTickSize: PRECISION,
-  PerpsLotSize: PRECISION,
-  PerpsMinOrderValue: BELOW_MIN,
-  PerpsMaxOrderValue: ABOVE_MAX,
+  PerpsLeverageTooHigh: {
+    code: "VALIDATION_ABOVE_MAX",
+    message: "The leverage is above this market's limit.",
+  },
+  PerpsTickSize: TICK_SIZE,
+  PerpsLotSize: {
+    code: "VALIDATION_BELOW_MIN",
+    message: "This order is too small for this market. Enter a larger amount.",
+  },
+  PerpsMinOrderValue: {
+    code: "VALIDATION_BELOW_MIN",
+    message: "This order is too small for this market. Enter a larger amount.",
+  },
+  PerpsMaxOrderValue: {
+    code: "VALIDATION_ABOVE_MAX",
+    message: "This order is too large for this market. Enter a smaller amount.",
+  },
   PerpsOpenInterestCap: REVERT,
   PerpsInvalidTimeInForce: REVERT,
   PerpsInvalidOrderType: REVERT,
@@ -565,6 +631,11 @@ function decodePrecompileError(raw: unknown): DecodedPrecompileError | null {
   return null;
 }
 
+/** Return the decoded contract error name when revert data identifies one. */
+export function precompileErrorName(raw: unknown): PrecompileErrorName | null {
+  return decodePrecompileError(raw)?.name ?? null;
+}
+
 /* ── public API ─────────────────────────────────────────────────── */
 
 /**
@@ -595,13 +666,41 @@ export function classifyError(
   if (precompile) {
     const { code } = precompile.entry;
     const entry = getCatalogEntry(code);
-    const message = precompile.entry.message ?? entry.message;
+    const reason = precompile.entry.message ?? entry.message;
+    const retryHint =
+      precompile.name === "PerpsSlippageExceeded"
+        ? ` ${entry.suggestedFix}`
+        : "";
+    const message =
+      getErrorName(raw) === "TransactionRevertedError"
+        ? `It was sent and refused in the block, so nothing changed. ${reason}${retryHint}`
+        : reason;
     return {
       ...entry,
       message,
       context: ctx,
       cause: raw,
       fingerprint: joinFingerprint([code, ctx, precompile.name]),
+    };
+  }
+
+  if (getErrorName(raw) === "TransactionRevertedError") {
+    const causeMessage = asString((raw as { cause?: unknown }).cause);
+    const entry = getCatalogEntry("RPC_REVERT");
+    return {
+      ...entry,
+      message: `It was sent and refused in the block, so nothing changed. ${
+        /ran out of gas/i.test(causeMessage)
+          ? "The transaction ran out of gas."
+          : entry.message
+      }`,
+      context: ctx,
+      cause: raw,
+      fingerprint: joinFingerprint([
+        "RPC_REVERT",
+        ctx,
+        "TransactionRevertedError",
+      ]),
     };
   }
 
@@ -615,8 +714,17 @@ export function classifyError(
   }
 
   const entry = getCatalogEntry(code);
+  const txHash =
+    code === "RPC_TX_TIMEOUT"
+      ? (transactionHashFromCause(raw) ?? transactionHashFromMessage(message))
+      : null;
   return {
     ...entry,
+    ...(txHash
+      ? {
+          message: `${entry.message} Transaction hash: ${txHash}`,
+        }
+      : {}),
     context: ctx,
     cause: raw,
     fingerprint: joinFingerprint([code, ctx, name, status]),
@@ -669,6 +777,12 @@ export function isUserFacingError(v: unknown): v is UserFacingError {
 
 /** Keep diagnostic text in the cause, never in a toast or form field. */
 export function errorMessageForDisplay(raw: unknown): string {
+  if (
+    raw instanceof Error &&
+    (raw.name === "NativePositionError" || raw.name === "TPSLValidationError")
+  ) {
+    return raw.message;
+  }
   return classifyError(raw).message;
 }
 

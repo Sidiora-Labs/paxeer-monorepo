@@ -28,7 +28,7 @@ export const CollapseMarkets: React.FC<CollapseMarketsProps> = (props) => {
                   </SymbolDisplay>
                 </Flex>
                 <Text size="2xs" intensity={36}>
-                  {t("markets.column.last")}
+                  {t("markets.column.mark")}
                 </Text>
                 <Text size="2xs" intensity={36}>
                   {t("markets.column.24hPercentage")}
@@ -46,7 +46,7 @@ export const CollapseMarkets: React.FC<CollapseMarketsProps> = (props) => {
                   size="2xs"
                   intensity={80}
                 >
-                  {item["24h_close"]}
+                  {item.mark_price}
                 </Text.numeral>
                 <Text.numeral
                   rule="percentages"

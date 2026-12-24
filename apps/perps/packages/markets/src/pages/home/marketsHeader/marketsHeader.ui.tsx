@@ -12,15 +12,8 @@ type MarketsHeaderProps = MarketsHeaderReturns & {
   className?: string;
 };
 export const MarketsHeader: FC<MarketsHeaderProps> = (props) => {
-  const {
-    news,
-    gainers,
-    losers,
-    total24Amount,
-    totalOpenInterest,
-    tvl,
-    favorite,
-  } = props;
+  const { news, gainers, losers, total24Amount, totalOpenInterest, favorite } =
+    props;
   const { onSymbolChange } = useMarketsContext();
   const { t } = useTranslation();
 
@@ -38,7 +31,6 @@ export const MarketsHeader: FC<MarketsHeaderProps> = (props) => {
         <BlockList
           total24Amount={total24Amount}
           totalOpenInterest={totalOpenInterest}
-          tvl={tvl}
         />
         <CardItem
           data={news}
@@ -77,12 +69,11 @@ type BlockListProps = {
   className?: string;
   total24Amount?: number;
   totalOpenInterest?: number;
-  tvl?: number;
 };
 
 /** -----------MarketsHeader start ------------ */
 const BlockList: React.FC<BlockListProps> = (props) => {
-  const { total24Amount, totalOpenInterest, tvl } = props;
+  const { total24Amount, totalOpenInterest } = props;
   const { t } = useTranslation();
 
   const list = useMemo(() => {
@@ -103,21 +94,13 @@ const BlockList: React.FC<BlockListProps> = (props) => {
         ),
         value: totalOpenInterest,
       },
-      {
-        label: (
-          <Flex gapX={1} itemAlign="center">
-            <PaxeerNetworkIcon /> {`${t("common.assets")} (TVL)`}
-          </Flex>
-        ),
-        value: tvl,
-      },
     ];
-  }, [t, total24Amount, totalOpenInterest, tvl]);
+  }, [t, total24Amount, totalOpenInterest]);
 
   return (
     <div
       className={cn(
-        "oui-col-span-3 oui-grid oui-grid-cols-3 oui-gap-4",
+        "oui-col-span-3 oui-grid oui-grid-cols-2 oui-gap-4",
         props.className,
       )}
     >
@@ -248,7 +231,7 @@ const ListItem: React.FC<ListItemProps> = (props) => {
           tick={item.quote_tick}
           className="oui-tabular-nums oui-text-end"
         >
-          {item["24h_close"]}
+          {item.mark_price}
         </Text.numeral>
       </Flex>
 

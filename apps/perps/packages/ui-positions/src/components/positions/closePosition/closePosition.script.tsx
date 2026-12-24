@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocalStorage, utils } from "@paxeer-network/hooks";
+import { utils } from "@paxeer-network/hooks";
+import { getLimitPriceWarning } from "@paxeer-network/hooks";
 import { useOrderEntryFormErrorMsg } from "@paxeer-network/react-app";
-import { OrderType } from "@paxeer-network/types";
+import { OrderSide, OrderType } from "@paxeer-network/types";
 import { Decimal } from "@paxeer-network/utils";
 import { useSymbolContext } from "../../../provider/symbolContext";
 import { usePositionsRowContext } from "../positionsRowContext";
@@ -20,8 +21,6 @@ export const useClosePositionScript = (props: ClosePositionScriptProps) => {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [sliderValue, setSliderValue] = useState(100);
   const quantityInputRef = useRef<HTMLInputElement>(null);
-  const [orderConfirm] = useLocalStorage("paxeerNetwork_order_confirm", true);
-
   const {
     position,
     onSubmit,
@@ -129,12 +128,18 @@ export const useClosePositionScript = (props: ClosePositionScriptProps) => {
   }, [onSubmit]);
 
   const onDoubleConfirm = useCallback(() => {
-    if (!orderConfirm) {
+    const warning = getLimitPriceWarning({
+      orderType: closeType,
+      side: isBuy ? OrderSide.SELL : OrderSide.BUY,
+      orderPrice: price,
+      markPrice: position.mark_price,
+    });
+    if (!warning?.far) {
       return onConfirm();
     }
     setDialogOpen(true);
     return Promise.resolve();
-  }, [onConfirm, orderConfirm]);
+  }, [closeType, isBuy, onConfirm, position.mark_price, price]);
 
   const onCloseSheet = useCallback(() => {
     setSheetOpen(false);

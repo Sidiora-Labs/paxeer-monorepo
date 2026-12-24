@@ -1,5 +1,5 @@
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
-import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   ERROR_MSG_CODES,
   OrderValidationResult,
@@ -7,6 +7,8 @@ import {
   useLocalStorage,
   useMemoizedFn,
   usePaxeerNetworkContext,
+  useEventEmitter,
+  utils,
 } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { useOrderEntryFormErrorMsg } from "@paxeer-network/react-app";
@@ -30,7 +32,7 @@ import {
   useScreen,
 } from "@paxeer-network/ui";
 import { TPSLAdvancedWidget } from "@paxeer-network/ui-tpsl";
-import { Decimal } from "@paxeer-network/utils";
+import { formatSymbol } from "@paxeer-network/utils";
 import { AdditionalConfigButton } from "./components/additional/additionalConfigButton";
 import {
   AdditionalInfo,
@@ -39,7 +41,11 @@ import {
 import { PinButton } from "./components/additional/pinButton";
 import { AdvancedTPSLResult } from "./components/advancedTPSLResult";
 import { orderConfirmDialogId } from "./components/dialog/confirm.ui";
-import { MaxQtyConfirm } from "./components/dialog/maxQtyConfirm";
+import {
+  getLimitPriceWarning,
+  limitPriceWarningDialogId,
+  LimitPriceWarningText,
+} from "./components/dialog/limitPriceWarning";
 import {
   permissionlessMarketNoticeDesktopDialogId,
   permissionlessMarketNoticeDialogId,
@@ -57,9 +63,25 @@ import { OrderInput } from "./components/orderInput";
 import { ReduceOnlySwitch } from "./components/reduceOnlySwitch";
 import { OrderTPSL } from "./components/tpsl";
 import { type OrderEntryScriptReturn } from "./orderEntry.script";
+import { isConfirmationDismissal } from "@paxeer-network/paxeer-backend/core/perps/traderFacingError";
+import { shouldShowGenericOrderFailureToast } from "./orderFailure";
 import { getScaledPlaceOrderMessage } from "./utils";
+import {
+  canStartOrderSubmit,
+  getReceiptOrderToastKey,
+  getOrderSuccessToastKey,
+  successfulOrderFormReset,
+} from "./orderFeedback";
 
 export type OrderEntryProps = OrderEntryScriptReturn & {
+  nativeQuoteReview?: {
+    boundPrice: number;
+    shownBound?: { key: string; price: string };
+    toleranceBps: number;
+    estimated: boolean;
+    closeOnly: boolean;
+    walletFunding: boolean;
+  } | null;
   containerRef?: React.RefObject<HTMLDivElement>;
   disableFeatures?: ("slippageSetting" | "feesInfo")[];
 };
@@ -68,8 +90,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
   const {
     side,
     formattedOrder,
-    setOrderValue,
-    manualSetOrderValue,
+    setOrderValue: setOrderValueProp,
+    manualSetOrderValue: manualSetOrderValueProp,
     setOrderValues,
     setOrderValuesRaw,
     symbolInfo,
@@ -90,9 +112,29 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     isPermissionlessListing,
     symbol,
     usdcBorrowLimit,
+    markPrice,
   } = props;
-  const [maxQtyConfirmOpen, setMaxQtyConfirmOpen] = useState(false);
+  const [oversizeRefusal, setOversizeRefusal] = useState<{
+    maxQty: string;
+    displayMaxQty: string;
+  } | null>(null);
   const [selectedExtraId, setSelectedExtraId] = useState<string | null>(null);
+
+  const limitPriceWarning = useMemo(
+    () =>
+      getLimitPriceWarning({
+        orderType: formattedOrder.order_type,
+        side: formattedOrder.side,
+        orderPrice: formattedOrder.order_price,
+        markPrice,
+      }),
+    [
+      formattedOrder.order_price,
+      formattedOrder.order_type,
+      formattedOrder.side,
+      markPrice,
+    ],
+  );
 
   const [permissionlessAcknowledgedKeys, setPermissionlessAcknowledgedKeys] =
     useLocalStorage<string[]>(
@@ -101,6 +143,25 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     );
 
   const { t } = useTranslation();
+
+  const clearOversizeRefusal = useMemoizedFn((key: string) => {
+    if (["order_quantity", "order_price", "side", "leverage"].includes(key)) {
+      setOversizeRefusal(null);
+    }
+  });
+  useEffect(() => {
+    setOversizeRefusal(null);
+  }, [props.symbolLeverage]);
+  const setOrderValue = useMemoizedFn((key: any, value: any, options?: any) => {
+    clearOversizeRefusal(key);
+    return setOrderValueProp(key, value, options);
+  });
+  const manualSetOrderValue = useMemoizedFn(
+    (key: any, value: any, options?: any) => {
+      clearOversizeRefusal(key);
+      return manualSetOrderValueProp(key, value, options);
+    },
+  );
 
   const { isMobile } = useScreen();
   const [hasAdvancedTPSLResult, setHasAdvancedTPSLResult] =
@@ -140,6 +201,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
   );
 
   const { notification } = usePaxeerNetworkContext();
+  const ee = useEventEmitter();
+  const submitInFlightRef = useRef(false);
 
   const soundAlertId = useId();
 
@@ -182,6 +245,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
       ) {
         return;
       }
+      if (oversizeRefusal) return;
       setErrorMsgVisible((visible) => {
         if (visible) {
           return false;
@@ -199,16 +263,27 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     return () => {
       document.removeEventListener("click", clickHandler);
     };
-  }, [errorMsgVisible]);
+  }, [errorMsgVisible, oversizeRefusal]);
 
   const onSubmit = useMemoizedFn(async () => {
+    if (!canStartOrderSubmit(submitInFlightRef.current, props.isMutating)) {
+      return;
+    }
+    submitInFlightRef.current = true;
     const isScaledOrder = formattedOrder.order_type === OrderType.SCALED;
+    const quantityAtPress = formattedOrder.order_quantity;
+    const priceAtPress = formattedOrder.order_price;
+    const slippageAtPress = disableFeatures?.includes("slippageSetting")
+      ? undefined
+      : Number(slippage);
+
+    const quoteReviewAtPress = props.nativeQuoteReview;
 
     // TODO: in the future, we will be add `level` to `OrderValidationItem`, use `level` manager ui state
     const isSlPriceError =
       props.slPriceError?.sl_trigger_price?.type ===
       ERROR_MSG_CODES.SL_PRICE_ERROR;
-    helper
+    return helper
       .validate(isSlPriceError ? props.slPriceError : undefined)
       .then(
         // validate success, it return the order
@@ -224,7 +299,9 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           // when switch order type, validated not changed, so we need to set it to true
           setErrorMsgVisible(true);
 
-          return Promise.reject();
+          // Preserve field errors for the final catch so it does not raise a
+          // generic notice over the inline explanation.
+          return Promise.reject(errors);
         },
       )
       .then((order) => {
@@ -265,6 +342,25 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         return Promise.resolve(order);
       })
       .then((order: any) => {
+        const warning = getLimitPriceWarning({
+          orderType: order.order_type,
+          side: order.side,
+          orderPrice: order.order_price,
+          markPrice,
+        });
+        if (warning?.far || warning?.crossing) {
+          cue("press");
+          if (needConfirm) return order;
+          return modal
+            .show(limitPriceWarningDialogId, {
+              order: { ...order, markPrice },
+              quoteDp: symbolInfo.quote_dp,
+            })
+            .then(() => order);
+        }
+        return order;
+      })
+      .then((order: any) => {
         if (isScaledOrder) {
           cue("press");
           return modal.show(scaledOrderConfirmDialogId, {
@@ -276,7 +372,14 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         if (needConfirm) {
           cue("press");
           return modal.show(orderConfirmDialogId, {
-            order: formattedOrder,
+            order: {
+              ...formattedOrder,
+              order_quantity: quantityAtPress,
+              order_price: priceAtPress,
+              native_funding: props.funding,
+              native_quote_review: quoteReviewAtPress,
+              markPrice,
+            },
             symbolInfo,
           });
         }
@@ -284,12 +387,29 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         return true;
       })
       .then(() => {
+        const confirmedQuantity = quantityAtPress;
+        if (confirmedQuantity !== formattedOrder.order_quantity) {
+          manualSetOrderValue("order_quantity", confirmedQuantity);
+        }
         // validate success, submit order
         return submit({
           resetOnSuccess: false,
           usdcBorrowLimit,
+          order: {
+            order_quantity: confirmedQuantity,
+            order_price: priceAtPress,
+            ...(slippageAtPress !== undefined && {
+              slippage: slippageAtPress,
+            }),
+            ...(needConfirm &&
+              quoteReviewAtPress?.estimated &&
+              !quoteReviewAtPress.closeOnly && {
+                native_shown_bound: quoteReviewAtPress.shownBound,
+              }),
+          },
         }).then((result: any) => {
-          if (!result.success && result.message) {
+          if (shouldShowGenericOrderFailureToast(result)) {
+            // Returned execution refusals need a visible generic notice.
             toast.error(errorMessageForDisplay(result));
           } else if (result.success && isScaledOrder) {
             const message = getScaledPlaceOrderMessage(result);
@@ -297,11 +417,57 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
               toast.success(message);
             }
           }
-          // a plain accepted order raises no toast, so its sound is here
-          if (result.success && !isScaledOrder) cue("success");
+          if (result.success && !isScaledOrder) {
+            const receiptFeedback = result.data ?? {};
+            const isMarketOrder =
+              formattedOrder.order_type === OrderType.MARKET;
+            const filledQuantity = receiptFeedback.filled_quantity;
+            const hasObservedFill =
+              receiptFeedback.filled_quantity_known === true &&
+              filledQuantity !== null &&
+              filledQuantity !== undefined &&
+              Number(filledQuantity) > 0;
+            const useReceiptNotice =
+              isMarketOrder ||
+              hasObservedFill ||
+              receiptFeedback.filled_quantity_known === false;
+            const receiptKey = getReceiptOrderToastKey(
+              formattedOrder,
+              receiptFeedback,
+            );
+            toast.success(
+              t(
+                useReceiptNotice
+                  ? receiptKey
+                  : getOrderSuccessToastKey(formattedOrder),
+                {
+                  side: t(
+                    formattedOrder.side === OrderSide.BUY
+                      ? "common.buy"
+                      : "common.sell",
+                  ),
+                  quantity: formattedOrder.order_quantity,
+                  filledQuantity,
+                  market: formatSymbol(formattedOrder.symbol ?? "", "base"),
+                },
+              ),
+            );
+            cue("success");
+          }
+          if (result.success) {
+            setOrderValues(successfulOrderFormReset);
+            ee.emit("order-entry:success");
+          }
         });
       })
       .catch((error) => {
+        // Closing a confirm window is the trader's own choice, not a failure.
+        if (isConfirmationDismissal(error)) return;
+        if (error?.name === "NativeInsufficientBalanceError") {
+          setOversizeRefusal({ maxQty: formattedMaxQty, displayMaxQty });
+          setErrorMsgVisible(true);
+          return;
+        }
         if (error instanceof USDCBorrowLimitExceededError) {
           modal.alert({
             title: t("orderEntry.usdcBorrowLimit.title"),
@@ -316,23 +482,23 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         if (!error?.order_quantity && !error?.order_price) {
           toast.error(errorMessageForDisplay(error));
         }
+      })
+      .finally(() => {
+        submitInFlightRef.current = false;
       });
   });
 
-  const formattedMaxQty = useMemo(() => {
-    return new Decimal(maxQty)
-      .todp(symbolInfo.base_dp, Decimal.ROUND_DOWN)
-      .toString();
-  }, [maxQty, symbolInfo.base_dp]);
-
-  const onMaxQtyConfirm = useCallback(() => {
-    manualSetOrderValue("order_quantity", formattedMaxQty);
-    // submit order when order_quantity updated
-    requestAnimationFrame(() => {
-      onSubmit();
-    });
-    setMaxQtyConfirmOpen(false);
-  }, [manualSetOrderValue, formattedMaxQty, onSubmit]);
+  const formattedMaxQty = useMemo(
+    () => utils.formatNumber(maxQty, symbolInfo.base_tick) ?? "0",
+    [maxQty, symbolInfo.base_tick],
+  );
+  const displayMaxQty = useMemo(
+    () =>
+      new Intl.NumberFormat("en-US", {
+        maximumFractionDigits: symbolInfo.base_dp,
+      }).format(Number(formattedMaxQty)),
+    [formattedMaxQty, symbolInfo.base_dp],
+  );
 
   const validateSubmit = async () => {
     // show a prompt reminding the user. If the user confirms, automatically disable Reduce Only and proceed with the action.
@@ -340,22 +506,19 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
       return modal.confirm({
         title: t("orderEntry.reduceOnly.reminder"),
         content: t("orderEntry.reduceOnly.reminder.content"),
-        okLabel: t("orderEntry.placeOrderNow"),
+        okLabel: t("orderEntry.reduceOnly.turnOff"),
         onOk: async () => {
           manualSetOrderValue("reduce_only", false);
-          // submit order when reduce only updated
-          requestAnimationFrame(() => {
-            props.resetMetaState();
-            onSubmit();
-          });
+          props.resetMetaState();
           return Promise.resolve(true);
         },
         onCancel: async () => {
           return Promise.resolve(false);
         },
       });
-    } else if (maxQty > 0 && Number(formattedOrder.order_quantity) > maxQty) {
-      setMaxQtyConfirmOpen(true);
+    } else if (Number(formattedOrder.order_quantity) > maxQty) {
+      setOversizeRefusal({ maxQty: formattedMaxQty, displayMaxQty });
+      setErrorMsgVisible(true);
     } else {
       onSubmit();
     }
@@ -468,6 +631,17 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     <OrderEntryProvider
       errors={errors}
       errorMsgVisible={errorMsgVisible}
+      quantityError={
+        oversizeRefusal
+          ? maxQty === 0
+            ? t("orderEntry.maxQty.zero")
+            : t("orderEntry.maxQty.error", {
+                maxQty: oversizeRefusal.displayMaxQty,
+                base: symbolInfo.base,
+                leverage: props.symbolLeverage,
+              })
+          : undefined
+      }
       symbolInfo={symbolInfo}
       onFocus={props.onFocus}
       onBlur={props.onBlur}
@@ -483,13 +657,6 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
       lastQuantityInputType={props.lastQuantityInputType}
       leverage={props.symbolLeverage}
     >
-      <MaxQtyConfirm
-        open={maxQtyConfirmOpen}
-        onOpenChange={setMaxQtyConfirmOpen}
-        maxQty={formattedMaxQty}
-        onConfirm={onMaxQtyConfirm}
-        base={symbolInfo.base}
-      />
       <div
         className={cn(
           "oui-orderEntry",
@@ -523,6 +690,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
             canTrade={props.canTrade}
             quote={symbolInfo?.quote}
             freeCollateral={freeCollateral}
+            accountAvailable={props.accountAvailable}
+            walletAvailable={props.walletAvailable}
             marginMode={props.marginMode}
           />
 
@@ -537,6 +706,57 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
               toggleBBO,
             }}
           />
+
+          {limitPriceWarning && (
+            <div
+              className="oui-flex oui-flex-col oui-gap-1 oui-text-sm oui-text-warning"
+              role="alert"
+            >
+              <LimitPriceWarningText
+                warning={limitPriceWarning}
+                quoteDp={symbolInfo.quote_dp}
+              />
+            </div>
+          )}
+
+          {oversizeRefusal && (
+            <div
+              className="oui-flex oui-items-center oui-justify-between oui-gap-3 oui-text-sm oui-text-danger"
+              role="alert"
+            >
+              <span>
+                {maxQty === 0
+                  ? t("orderEntry.maxQty.zero")
+                  : t("orderEntry.maxQty.error", {
+                      maxQty: oversizeRefusal.displayMaxQty,
+                      base: symbolInfo.base,
+                      leverage: props.symbolLeverage,
+                    })}
+              </span>
+              {maxQty > 0 && (
+                <button
+                  type="button"
+                  className="oui-min-h-[44px] oui-shrink-0 oui-font-semibold oui-underline"
+                  aria-label={t("orderEntry.maxQty.use", {
+                    maxQty: oversizeRefusal.displayMaxQty,
+                    base: symbolInfo.base,
+                  })}
+                  onClick={() => {
+                    manualSetOrderValue(
+                      "order_quantity",
+                      oversizeRefusal.maxQty,
+                    );
+                    setOversizeRefusal(null);
+                  }}
+                >
+                  {t("orderEntry.maxQty.use", {
+                    maxQty: oversizeRefusal.displayMaxQty,
+                    base: symbolInfo.base,
+                  })}
+                </button>
+              )}
+            </div>
+          )}
 
           <OrderEntryQuantitySliderInjectabled
             canTrade={props.canTrade}
@@ -572,66 +792,67 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           <Divider className="oui-w-full" />
 
           {/* TP SL switch and content */}
-          {allowAttachedExits && (hasAdvancedTPSLResult ? (
-            <AdvancedTPSLResult
-              order={formattedOrder}
-              symbolInfo={props.symbolInfo}
-              errors={validated ? errors : null}
-              onEdit={() => {
-                setShowTPSLAdvanced(true);
-              }}
-              onDelete={() => {
-                onDeleteAdvancedTPSL();
-              }}
-            />
-          ) : (
-            <OrderTPSL
-              // onCancelTPSL={props.cancelTP_SL}
-              // onEnableTP_SL={props.enableTP_SL}
-              quote_dp={props.symbolInfo.quote_dp}
-              switchState={props.tpslSwitch}
-              onSwitchChanged={props.setTpslSwitch}
-              orderType={formattedOrder.order_type!}
-              errors={
-                validated || props.slPriceError !== undefined
-                  ? { ...errors, ...props.slPriceError }
-                  : null
-              }
-              setOrderValue={manualSetOrderValue}
-              reduceOnlyChecked={formattedOrder.reduce_only ?? false}
-              onReduceOnlyChange={(checked) => {
-                manualSetOrderValue("reduce_only", checked);
-              }}
-              values={{
-                position_type:
-                  formattedOrder.position_type ?? PositionType.PARTIAL,
-                tp: {
-                  trigger_price: formattedOrder.tp_trigger_price ?? "",
-                  PnL: formattedOrder.tp_pnl ?? "",
-                  Offset: formattedOrder.tp_offset ?? "",
-                  "Offset%": formattedOrder.tp_offset_percentage ?? "",
-                  OffsetFromMark: formattedOrder.tp_offset_from_mark ?? "",
-                  PercentageFromMark:
-                    formattedOrder.tp_offset_percentage_from_mark ?? "",
-                  ROI: formattedOrder.tp_ROI ?? "",
-                },
-                sl: {
-                  trigger_price: formattedOrder.sl_trigger_price ?? "",
-                  PnL: formattedOrder.sl_pnl ?? "",
-                  Offset: formattedOrder.sl_offset ?? "",
-                  "Offset%": formattedOrder.sl_offset_percentage ?? "",
-                  OffsetFromMark: formattedOrder.sl_offset_from_mark ?? "",
-                  PercentageFromMark:
-                    formattedOrder.sl_offset_percentage_from_mark ?? "",
-                  ROI: formattedOrder.sl_ROI ?? "",
-                },
-              }}
-              showTPSLAdvanced={onShowTPSLAdvanced}
-              onChange={(key, value) => {
-                setOrderValue(key, value);
-              }}
-            />
-          ))}
+          {allowAttachedExits &&
+            (hasAdvancedTPSLResult ? (
+              <AdvancedTPSLResult
+                order={formattedOrder}
+                symbolInfo={props.symbolInfo}
+                errors={validated ? errors : null}
+                onEdit={() => {
+                  setShowTPSLAdvanced(true);
+                }}
+                onDelete={() => {
+                  onDeleteAdvancedTPSL();
+                }}
+              />
+            ) : (
+              <OrderTPSL
+                // onCancelTPSL={props.cancelTP_SL}
+                // onEnableTP_SL={props.enableTP_SL}
+                quote_dp={props.symbolInfo.quote_dp}
+                switchState={props.tpslSwitch}
+                onSwitchChanged={props.setTpslSwitch}
+                orderType={formattedOrder.order_type!}
+                errors={
+                  validated || props.slPriceError !== undefined
+                    ? { ...errors, ...props.slPriceError }
+                    : null
+                }
+                setOrderValue={manualSetOrderValue}
+                reduceOnlyChecked={formattedOrder.reduce_only ?? false}
+                onReduceOnlyChange={(checked) => {
+                  manualSetOrderValue("reduce_only", checked);
+                }}
+                values={{
+                  position_type:
+                    formattedOrder.position_type ?? PositionType.PARTIAL,
+                  tp: {
+                    trigger_price: formattedOrder.tp_trigger_price ?? "",
+                    PnL: formattedOrder.tp_pnl ?? "",
+                    Offset: formattedOrder.tp_offset ?? "",
+                    "Offset%": formattedOrder.tp_offset_percentage ?? "",
+                    OffsetFromMark: formattedOrder.tp_offset_from_mark ?? "",
+                    PercentageFromMark:
+                      formattedOrder.tp_offset_percentage_from_mark ?? "",
+                    ROI: formattedOrder.tp_ROI ?? "",
+                  },
+                  sl: {
+                    trigger_price: formattedOrder.sl_trigger_price ?? "",
+                    PnL: formattedOrder.sl_pnl ?? "",
+                    Offset: formattedOrder.sl_offset ?? "",
+                    "Offset%": formattedOrder.sl_offset_percentage ?? "",
+                    OffsetFromMark: formattedOrder.sl_offset_from_mark ?? "",
+                    PercentageFromMark:
+                      formattedOrder.sl_offset_percentage_from_mark ?? "",
+                    ROI: formattedOrder.sl_ROI ?? "",
+                  },
+                }}
+                showTPSLAdvanced={onShowTPSLAdvanced}
+                onChange={(key, value) => {
+                  setOrderValue(key, value);
+                }}
+              />
+            ))}
 
           {(showReduceOnlySection || (!showSoundSection && !pinned)) && (
             <Flex

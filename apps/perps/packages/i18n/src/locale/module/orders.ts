@@ -14,6 +14,17 @@ export const orders = {
   "orders.status.opened.toast.title": "Order opened",
   "orders.status.filled.toast.title": "Order filled",
   "orders.status.canceled.toast.title": "Order canceled",
+  "orders.toast.placed": "{{side}} {{quantity}} {{market}} order placed.",
+  "orders.toast.filled": "{{side}} {{quantity}} {{market}} filled.",
+  "orders.toast.reduceOnlyFilled":
+    "{{side}} {{quantity}} {{market}} reduce order filled.",
+  "orders.toast.sent": "{{side}} {{market}} order sent.",
+  "orders.toast.nothingFilled": "{{side}} {{market}} nothing filled.",
+  "orders.toast.filledQuantity":
+    "{{side}} {{filledQuantity}} of {{quantity}} {{market}} filled.",
+  "orders.toast.reduceOnlyFilledQuantity":
+    "{{side}} {{filledQuantity}} of {{quantity}} {{market}} reduce order filled.",
+  "orders.toast.canceled": "{{side}} {{quantity}} {{market}} order canceled.",
   "orders.status.rejected.toast.title": "Order rejected",
   "orders.status.replaced.toast.title": "Order edited",
 
@@ -26,6 +37,14 @@ export const orders = {
   "orders.column.hidden": "Hidden",
 
   "orders.editOrder": "Edit order",
+  "orders.editOrder.replaces":
+    "Changing this order cancels it and places a replacement. Your wallet asks twice, and the replacement goes to the back of the queue.",
+  "orders.editOrder.filled":
+    "{{quantity}} was filled before the replacement was placed.",
+  "orders.editOrder.cancelledDuring":
+    "The old order was cancelled. {{quantity}} filled while it was cancelling, so no replacement was placed. Confirm again to place the values you entered.",
+  "orders.editOrder.partFilled":
+    "{{quantity}} is already filled. Quantity starts with the amount still open.",
   "order.edit.confirm.quantity":
     "You agree changing the quantity of {{base}}-PERP order to <0>{{value}}</0>.",
   "order.edit.confirm.price":
@@ -57,6 +76,9 @@ export const orders = {
   "orders.tpsl.cancelAll.forSymbol": "Cancel all TP/SL orders for {{symbol}}",
   "orders.tpsl.cancelAll.forSymbol.description":
     "Are you sure you want to cancel all TP/SL orders for {{symbol}}?",
+  "orders.cancelAll.confirmation":
+    "{{count}} orders will be cancelled. Each order requires a wallet confirmation.",
+  "orders.cancelAll.success": "{{count}} orders cancelled.",
 
   "orders.price.greaterThan": "Price can not be greater than {{max}} USDL.",
   "orders.price.lessThan": "Price can not be less than {{min}} USDL.",

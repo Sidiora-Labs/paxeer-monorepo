@@ -26,7 +26,18 @@ COPY --from=deps /app ./
 RUN apk add --no-cache libc6-compat && corepack enable && corepack prepare "$(node -p 'require("./package.json").packageManager')" --activate
 COPY --from=charting /charting_library apps/web/public/static/charting_library
 COPY --from=charting /datafeeds apps/web/public/static/datafeeds
-RUN test -f apps/web/public/static/charting_library/charting_library.standalone.js || { echo "charting_library.standalone.js missing from CHARTING_IMAGE" >&2; exit 1; }
+RUN set -eu; \
+    test -s apps/web/public/static/charting_library/charting_library.standalone.js; \
+    test -d apps/web/public/static/datafeeds; \
+    test -n "$(find apps/web/public/static/datafeeds -type f -print -quit)"; \
+    for asset in \
+      bundles/runtime.4d986d07cb97d8edacba.js \
+      bundles/en.4026.6f886b4ecb915f046a50.js \
+      bundles/9662.03109f673cda5962c847.css \
+      bundles/7346.a2efeed47130dd4e832c.js \
+      bundles/library.f5eaeb6901219f861981.js; do \
+      test -s "apps/web/public/static/charting_library/$asset" || { echo "missing chart asset $asset from CHARTING_IMAGE" >&2; exit 1; }; \
+    done
 ENV NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production PAXEER_NETWORK_BUILD_DIR=.next-production
 ARG NEXT_PUBLIC_AUTH_REDIRECT_URL=
 ARG NEXT_PUBLIC_DIRECT_PRICE_FEED_ORIGINS=
@@ -87,6 +98,18 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/public ./apps/web/public
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next-production/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next-production/static ./apps/web/.next-production/static
+RUN set -eu; \
+    test -s apps/web/public/static/charting_library/charting_library.standalone.js; \
+    test -d apps/web/public/static/datafeeds; \
+    test -n "$(find apps/web/public/static/datafeeds -type f -print -quit)"; \
+    for asset in \
+      bundles/runtime.4d986d07cb97d8edacba.js \
+      bundles/en.4026.6f886b4ecb915f046a50.js \
+      bundles/9662.03109f673cda5962c847.css \
+      bundles/7346.a2efeed47130dd4e832c.js \
+      bundles/library.f5eaeb6901219f861981.js; do \
+      test -s "apps/web/public/static/charting_library/$asset" || { echo "missing runtime chart asset $asset" >&2; exit 1; }; \
+    done
 USER nextjs
 EXPOSE 3000
 ENTRYPOINT ["/sbin/tini", "--"]

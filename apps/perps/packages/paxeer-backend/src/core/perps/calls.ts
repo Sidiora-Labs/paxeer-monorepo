@@ -196,7 +196,11 @@ export interface OpenPositionInput {
 export function buildOpenPosition(input: OpenPositionInput) {
   const takeProfitPrice = input.takeProfitPrice ?? 0n;
   const stopLossPrice = input.stopLossPrice ?? 0n;
-  requirePositive(input.collateralAmount);
+  if (
+    input.collateralAmount < 0n ||
+    (!input.reduceOnly && input.collateralAmount === 0n)
+  )
+    refuse("VALIDATION_AMOUNT_INVALID");
   requireLeverage(input.leverage);
   requirePositive(input.quote.sizeUsd);
   requireTpSl(
@@ -271,13 +275,15 @@ export interface ClosePositionInput {
   isLong: boolean;
   /** quoteClosePosition exitPrice, 18 decimals. */
   exitPrice: bigint;
+  /** Optional trader-selected close tolerance in basis points. */
+  slippageBps?: number;
 }
 
 export function buildClosePosition(input: ClosePositionInput) {
   return call("closePositionWithParams", [
     input.positionId,
     FULL_CLOSE,
-    acceptablePrice(input.exitPrice, input.isLong, "close"),
+    acceptablePrice(input.exitPrice, input.isLong, "close", input.slippageBps),
     marketDeadline(),
   ] as const);
 }
@@ -289,13 +295,15 @@ export interface PartialCloseInput {
   closeSizeUsd: bigint;
   /** quotePartialClose exitPrice, 18 decimals. */
   exitPrice: bigint;
+  /** Optional trader-selected close tolerance in basis points. */
+  slippageBps?: number;
 }
 
 export function buildPartialClose(input: PartialCloseInput) {
   return call("closePositionWithParams", [
     input.positionId,
     requirePositive(input.closeSizeUsd),
-    acceptablePrice(input.exitPrice, input.isLong, "close"),
+    acceptablePrice(input.exitPrice, input.isLong, "close", input.slippageBps),
     marketDeadline(),
   ] as const);
 }
@@ -522,6 +530,10 @@ export function buildGetUserPositionIds(account: Address) {
 
 export function buildGetOrder(orderId: bigint) {
   return call("getOrder", [orderId] as const);
+}
+
+export function buildGetOrderDetails(orderId: bigint) {
+  return call("getOrderDetails", [orderId] as const);
 }
 
 export function buildGetUserOrderIds(account: Address) {

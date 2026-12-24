@@ -21,11 +21,14 @@ import {
   nativeSymbols,
   toNativeSymbol,
 } from "@paxeer-network/paxeer-backend/nativeMetadata";
-import { NativeInsufficientBalanceError } from "@paxeer-network/paxeer-backend/nativeOrderPlan";
+import {
+  NativeInsufficientBalanceError,
+  type nativeOrderFunding,
+} from "@paxeer-network/paxeer-backend/nativeOrderPlan";
 import { positionBaseQuantity } from "@paxeer-network/paxeer-backend/core/perps/positionDetails";
 type Options = {
   initialOrder?: Record<string, any>;
-  beforeNativeDeposit?: () => Promise<void>;
+  beforeNativeDeposit?: () => Promise<void | boolean>;
   [key: string]: any;
 };
 export type SubmitOrderOptions = {
@@ -36,6 +39,7 @@ export type SubmitOrderOptions = {
    * DEFAULT_USDC_BORROW_LIMIT (50,000) instead of being skipped.
    */
   usdcBorrowLimit?: number;
+  order?: Partial<PaxeerNetworkOrder>;
 };
 
 export type OrderEntryReturn = {
@@ -87,6 +91,9 @@ export type OrderEntryReturn = {
     ) => number | null;
   };
   freeCollateral: number;
+  accountAvailable?: number;
+  walletAvailable?: number;
+  funding?: ReturnType<typeof nativeOrderFunding>;
   /**
    * set a single value to the order data;
    * @param key
@@ -211,7 +218,7 @@ const useOrderEntry = (
   const info = nativeSymbols().find((row) => row.symbol === symbol);
   const markPrice = native.markets.find(
     (row) => row.symbol === toNativeSymbol(symbol),
-  )?.price;
+  )?.mark_price;
   const price = Number(entry.order_price) || markPrice;
   const symbolInfo = {
     ...info,
@@ -288,10 +295,16 @@ const useOrderEntry = (
     Number(entry.order_quantity) < info.base_min
       ? { order_quantity: OrderValidation.min("order_quantity", info.base_min) }
       : null;
-  const validate = async () => {
+  const validate = async (
+    otherErrors?: OrderValidationResult,
+    orderOverride?: Partial<PaxeerNetworkOrder>,
+  ) => {
+    const candidate = orderOverride
+      ? ({ ...formattedOrder, ...orderOverride } as PaxeerNetworkOrder)
+      : (formattedOrder as PaxeerNetworkOrder);
     if (belowLot) throw belowLot;
     try {
-      await nativeEntry.helper.validate();
+      await nativeEntry.helper.validate(orderOverride);
     } catch (error) {
       if (error instanceof NativeInsufficientBalanceError) {
         const errors: OrderValidationResult = {
@@ -300,14 +313,38 @@ const useOrderEntry = (
         setMeta((state) => ({ ...state, validated: true, errors }));
         throw errors;
       }
+      const message = error instanceof Error ? error.message : String(error);
+      const fieldErrors: OrderValidationResult = {};
+      if (!entry.order_quantity || Number(entry.order_quantity) <= 0) {
+        fieldErrors.order_quantity = {
+          type: "required",
+          message: "Quantity must be greater than 0",
+        };
+      } else if (
+        entry.order_type !== OrderType.MARKET &&
+        (!entry.order_price || Number(entry.order_price) <= 0)
+      ) {
+        fieldErrors.order_price = {
+          type: "required",
+          message: "Price must be greater than 0",
+        };
+      }
+      if (Object.keys(fieldErrors).length) {
+        setMeta((state) => ({
+          ...state,
+          validated: true,
+          errors: fieldErrors,
+        }));
+        throw fieldErrors;
+      }
       throw error;
     }
     setMeta((state) => ({ ...state, validated: true, errors: null }));
-    return formattedOrder as PaxeerNetworkOrder;
+    return candidate;
   };
   const submit: OrderEntryReturn["submit"] = async (opts) => {
     setMeta((state) => ({ ...state, submitted: true }));
-    await validate();
+    await validate(undefined, opts?.order);
     return nativeEntry.submit(opts);
   };
   const setValue = useMemoizedFn((key: keyof FullOrderState, value: any) =>

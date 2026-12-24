@@ -2,6 +2,8 @@ import {
   formatUnits,
   parseUnits,
   numberToHex,
+  decodeEventLog,
+  type Hex,
   type ContractFunctionReturnType,
 } from "viem";
 import {
@@ -17,31 +19,197 @@ import { usePosition } from "./hooks/perps/usePosition";
 import { ensureAllowance } from "./hooks/spot/useSpotApprovals";
 import { usePerpsOrders } from "./hooks/perps/usePerpsOrders";
 import { useQuoter } from "./hooks/perps/useQuoter";
-import { refreshPositions } from "./hooks/perps/usePortfolioStats";
+import {
+  markPositionLocallyClosed,
+  refreshPositions,
+} from "./hooks/perps/usePortfolioStats";
 import { getNativeSnapshot } from "./runtime";
-import { nativeFormLeverage, toNativeSymbol } from "./nativeMetadata";
+import {
+  nativeFormLeverage,
+  nativeLotSize,
+  toNativeSymbol,
+} from "./nativeMetadata";
 import {
   planNativeOrder,
   nativeOrderFunding,
   NativeInsufficientBalanceError,
   type NativeOrder,
 } from "./nativeOrderPlan";
-import { buildGetMarketConfig, type PerpsCall } from "./core/perps/calls";
+import {
+  planOrderReplacement,
+  replacementAfterCancel,
+  replacementQuantityText,
+  type ExistingOrderDetails,
+  type ReplacementMarket,
+  type ReplacementRequest,
+} from "./core/perps/orderReplacement";
+import { traderFacingError } from "./core/perps/traderFacingError";
+import {
+  buildGetMarketConfig,
+  buildPlaceLimitOrder,
+  buildPlaceStopLimitOrder,
+  type LimitOrderInput,
+  type PerpsCall,
+  type StopLimitOrderInput,
+} from "./core/perps/calls";
 import { planCloseSize, type CloseSizePlan } from "./core/perps/closeSize";
 import { readableCloseFailure } from "./core/perps/closeRefusal";
-import { classifyError } from "./core/errors/classify";
+import { classifyError, precompileErrorName } from "./core/errors/classify";
 import { openToleranceBps } from "./core/perps/openTolerance";
+import { slippageRefusalText, toleranceBound } from "./core/perps/marketBound";
 import { highestPerpsFeeTier } from "./core/perps/feeTier";
 import {
+  getPendingTransactions,
   readContract,
+  TransactionRevertedError,
   writeContract,
   waitForTx,
 } from "./hooks/perps/useContract";
 import { nativeDeposit } from "./nativeClient";
 export { planNativeOrder, type NativeOrder } from "./nativeOrderPlan";
+
+const WAD = 10n ** 18n;
+const BPS = 10_000n;
+
+function isTransactionRevertedError(error: unknown): boolean {
+  return (
+    error instanceof TransactionRevertedError ||
+    (error !== null &&
+      typeof error === "object" &&
+      (error as { name?: unknown }).name === "TransactionRevertedError")
+  );
+}
+
+const DEPOSIT_BALANCE_TEXT =
+  "Your deposit went through and is in your trading balance.";
+const DEPOSIT_NOT_SENT_TEXT =
+  "Your deposit went through and is in your trading balance, but no order was placed.";
+
+function markedDepositError(message: string, cause: unknown): Error {
+  return Object.assign(traderFacingError(message, cause), {
+    depositContext: true,
+  });
+}
+
+function depositFailure(error: unknown, slippage?: number): Error {
+  if ((error as { depositContext?: unknown } | null)?.depositContext)
+    return error as Error;
+  const classified = classifyError(error);
+  if (isTransactionRevertedError(error)) {
+    const sent = classified.message.toLowerCase().includes("sent")
+      ? classified.message
+      : `The order was sent and the venue refused it. ${classified.message}`;
+    return markedDepositError(`${sent} ${DEPOSIT_BALANCE_TEXT}`, error);
+  }
+  if (precompileErrorName(error) === "PerpsSlippageExceeded")
+    return markedDepositError(
+      slippageRefusalText(slippage, { depositCompleted: true }),
+      error,
+    );
+  const preflight =
+    (error as { submissionPhase?: unknown } | null)?.submissionPhase ===
+    "preflight";
+  if (preflight || classified.code === "WALLET_USER_REJECTED")
+    return markedDepositError(
+      `${DEPOSIT_NOT_SENT_TEXT} ${classified.message}`,
+      error,
+    );
+  return markedDepositError(
+    `${classified.message} ${DEPOSIT_BALANCE_TEXT}`,
+    error,
+  );
+}
+
+type NativeQuote = import("./hooks/perps/useQuoter").OpenPositionQuote;
+
+export interface ReceiptQuantity {
+  known: boolean;
+  quantity: string | null;
+}
+
+function eventBase(sizeUsd: unknown, price: unknown): bigint {
+  if (typeof sizeUsd !== "bigint" || typeof price !== "bigint" || price <= 0n)
+    return 0n;
+  return (sizeUsd * WAD) / price;
+}
+
+function roundToLot(base: bigint, lotSize?: bigint): bigint {
+  if (!lotSize || lotSize <= 0n) return base;
+  const quotient = base / lotSize;
+  const remainder = base % lotSize;
+  return (remainder * 2n >= lotSize ? quotient + 1n : quotient) * lotSize;
+}
+
+/** Read only this user's fills and position events from the submitted receipt. */
+export function receiptQuantity(
+  receipt: { logs?: readonly unknown[] },
+  account: string | null | undefined,
+  lotSize?: bigint,
+): ReceiptQuantity {
+  if (!Array.isArray(receipt.logs) || !account)
+    return { known: false, quantity: null };
+  const owner = account.toLowerCase();
+  let opened = 0n;
+  let closed = 0n;
+  let userFills = 0n;
+  let userEvents = 0;
+  let undecodableVenueLog = false;
+  for (const raw of receipt.logs) {
+    const logAddress = (raw as { address?: unknown }).address;
+    if (
+      typeof logAddress === "string" &&
+      logAddress.toLowerCase() !== PRECOMPILES.perps.toLowerCase()
+    )
+      continue;
+    try {
+      const decoded = decodeEventLog({
+        abi: PerpsPrecompileABI,
+        data: (raw as { data: `0x${string}` }).data,
+        topics: [
+          ...(raw as { topics: readonly `0x${string}`[] }).topics,
+        ] as any,
+      });
+      const args = decoded.args as Record<string, unknown>;
+      if (
+        decoded.eventName === "PositionOpened" &&
+        typeof args.user === "string" &&
+        args.user.toLowerCase() === owner
+      ) {
+        opened += eventBase(args.sizeUsd, args.entryPrice);
+        userEvents += 1;
+      } else if (
+        decoded.eventName === "PositionClosed" &&
+        (typeof args.user !== "string" || args.user.toLowerCase() === owner)
+      ) {
+        closed += eventBase(args.closedSizeUsd, args.exitPrice);
+        userEvents += 1;
+      } else if (
+        decoded.eventName === "Fill" &&
+        ((typeof args.taker === "string" &&
+          args.taker.toLowerCase() === owner) ||
+          (typeof args.maker === "string" &&
+            args.maker.toLowerCase() === owner))
+      ) {
+        userFills += eventBase(args.sizeUsd, args.price);
+        userEvents += 1;
+      }
+    } catch {
+      if (typeof logAddress === "string") undecodableVenueLog = true;
+    }
+  }
+  if (userEvents === 0 && undecodableVenueLog)
+    return { known: false, quantity: null };
+  // Fill records cover both sides of a flip, while position records are the
+  // fallback for receipts that only expose the user's position changes.
+  const base = userFills > 0n ? userFills : opened + closed;
+  return {
+    known: true,
+    quantity: formatUnits(roundToLot(base, lotSize), 18),
+  };
+}
 export async function executeNativeOrder(
   order: NativeOrder & { slippage?: number },
-  options?: { beforeDeposit?: () => Promise<void> },
+  options?: { beforeDeposit?: () => Promise<void | boolean> },
 ) {
   try {
     return await submitNativeOrder(order, options);
@@ -52,9 +220,9 @@ export async function executeNativeOrder(
   }
 }
 
-async function submitNativeOrder(
+export async function submitNativeOrder(
   order: NativeOrder & { slippage?: number },
-  options?: { beforeDeposit?: () => Promise<void> },
+  options?: { beforeDeposit?: () => Promise<void | boolean> },
 ) {
   const state = getNativeSnapshot();
   const address = getConnectedAddress();
@@ -63,9 +231,9 @@ async function submitNativeOrder(
     !state.address ||
     address.toLowerCase() !== state.address.toLowerCase()
   )
-    throw new Error("Connect your Paxeer wallet before trading.");
+    throw traderFacingError("Connect your wallet before trading.");
   if (state.chainId !== paxeerChain.id)
-    throw new Error("Switch to Paxeer Mainnet before trading.");
+    throw traderFacingError("Switch to Paxeer Mainnet before trading.");
   const nativeSymbol = toNativeSymbol(order.symbol);
   const live = state.markets.find(
     (row) => row.symbol.toUpperCase() === nativeSymbol,
@@ -77,9 +245,13 @@ async function submitNativeOrder(
       order.order_type_ext ||
       order.visible_quantity !== undefined
     )
-      throw new Error("Unsupported close execution instructions.");
+      throw traderFacingError(
+        "These close instructions are not available for this position.",
+      );
     if ((order.order_type ?? order.type ?? "MARKET").toUpperCase() !== "MARKET")
-      throw new Error("Use native position TP/SL for a conditional close.");
+      throw traderFacingError(
+        "Use the position TP/SL controls for a conditional close.",
+      );
     const isLong = order.side.toUpperCase() === "SELL";
     const candidates = state.positions.filter(
       (position) =>
@@ -91,13 +263,13 @@ async function submitNativeOrder(
           String(position.positionId) === String(order.native_position_id)),
     );
     if (candidates.length !== 1)
-      throw new Error(
-        "Choose the native position to close from the Positions table.",
+      throw traderFacingError(
+        "Choose the position you want to close from the Positions table.",
       );
     const position = candidates[0];
     const quantity = new Decimal(order.order_quantity ?? order.quantity ?? 0);
     if (!quantity.isFinite() || quantity.lte(0))
-      throw new Error("Enter a positive close quantity.");
+      throw traderFacingError("Enter a positive close quantity.");
     let plan: CloseSizePlan = { whole: true };
     if (!order.native_close_all) {
       const details = (await usePosition().getPositionDetails(
@@ -124,20 +296,50 @@ async function submitNativeOrder(
     let receipt;
     try {
       receipt = plan.whole
-        ? await usePosition().closePosition(BigInt(position.positionId))
+        ? await usePosition().closePosition(
+            BigInt(position.positionId),
+            order.slippage === undefined
+              ? undefined
+              : openToleranceBps(order.slippage),
+          )
         : await usePosition().partialClose(
             BigInt(position.positionId),
             plan.closeSizeUsd,
+            order.slippage === undefined
+              ? undefined
+              : openToleranceBps(order.slippage),
           );
     } catch (error) {
+      if (
+        isTransactionRevertedError(error) &&
+        precompileErrorName(error) === "PerpsSlippageExceeded"
+      )
+        throw traderFacingError(
+          slippageRefusalText(order.slippage, { transactionSent: true }),
+          error,
+        );
       throw readableCloseFailure(error);
     }
-    refreshPositions();
+    if (plan.whole) markPositionLocallyClosed(position.positionId);
+    refreshPositions(receipt.blockNumber);
     if (typeof window !== "undefined")
-      window.dispatchEvent(new Event("paxeer-network:transaction"));
+      window.dispatchEvent(
+        new CustomEvent("paxeer-network:transaction", {
+          detail: { blockNumber: receipt.blockNumber },
+        }),
+      );
+    const observed = receiptQuantity(
+      receipt,
+      address,
+      nativeLotSize(order.symbol),
+    );
     return {
       success: true,
-      data: { transaction_hash: receipt.transactionHash },
+      data: {
+        transaction_hash: receipt.transactionHash,
+        filled_quantity: observed.quantity,
+        filled_quantity_known: observed.known,
+      },
       timestamp: Date.now(),
     };
   }
@@ -145,7 +347,17 @@ async function submitNativeOrder(
     order,
     live?.mark_price ?? Number.NaN,
     leverage,
+    nativeLotSize(order.symbol),
   );
+  const bound =
+    planned.type === "MARKET" ? takeNativeQuote(order, leverage) : null;
+  const submissionPlan = bound?.plan ?? planned;
+  let slippageBps =
+    planned.type === "MARKET"
+      ? bound?.estimated
+        ? 0
+        : openToleranceBps(order.slippage)
+      : undefined;
   const fundingForAccount = () => {
     const current = getNativeSnapshot();
     if (
@@ -153,7 +365,15 @@ async function submitNativeOrder(
       current.address?.toLowerCase() !== address.toLowerCase() ||
       current.chainId !== paxeerChain.id
     )
-      throw new Error("Wallet or network changed while preparing the order.");
+      throw traderFacingError(
+        "Your wallet or network changed while preparing the order. Try again.",
+      );
+    if (bound?.closeOnly)
+      return {
+        source: "margin" as const,
+        requiredAmount: 0n,
+        depositAmount: 0n,
+      };
     const funding = nativeOrderFunding(
       planned,
       current.freeCollateral,
@@ -166,13 +386,15 @@ async function submitNativeOrder(
     return funding;
   };
   let funding = fundingForAccount();
-  const slippageBps =
-    planned.type === "MARKET" ? openToleranceBps(order.slippage) : undefined;
-  const bound =
-    planned.type === "MARKET" ? takeNativeQuote(order, leverage) : null;
-  const reviewedDeposit = funding.source === "split";
-  if (reviewedDeposit) {
-    await options?.beforeDeposit?.();
+  let depositCompleted = false;
+  if (funding.source === "split") {
+    const reviewed = await options?.beforeDeposit?.();
+    if (reviewed === false)
+      return {
+        success: false,
+        data: { cancelled: true },
+        timestamp: Date.now(),
+      };
     funding = fundingForAccount();
   }
   if (funding.source === "split") {
@@ -190,7 +412,10 @@ async function submitNativeOrder(
       current.address?.toLowerCase() !== address.toLowerCase() ||
       current.chainId !== paxeerChain.id
     )
-      throw new Error("Wallet or network changed after the deposit.");
+      throw traderFacingError(
+        `${DEPOSIT_BALANCE_TEXT} Your wallet or network changed after the deposit. Try again.`,
+      );
+    depositCompleted = true;
   }
   let receipt;
   if (funding.source === "wallet") {
@@ -248,21 +473,101 @@ async function submitNativeOrder(
       | PerpsCall<"placeStopLimitOrder">;
     receipt = await waitForTx(await writeContract(contractCall));
   } else if (bound) {
-    const quote = reviewedDeposit
-      ? await useQuoter().quoteOpenPosition({
-          ...planned,
-          account: address,
-          collateralAmount: funding.requiredAmount,
-        })
-      : bound.quote;
-    receipt = await usePosition().openPosition({
-      marketId: planned.marketId,
-      collateralAmount: planned.collateralAmount,
-      leverage: planned.leverage,
-      isLong: planned.isLong,
-      quote: { entryPrice: quote.entryPrice, sizeUsd: planned.sizeUsd },
-      slippageBps,
-    });
+    try {
+      let quote = bound.quote;
+      if (depositCompleted && !bound.estimated) {
+        try {
+          quote = await useQuoter().quoteOpenPosition({
+            ...submissionPlan,
+            account: address,
+            collateralAmount: funding.requiredAmount,
+          });
+        } catch (error) {
+          if (precompileErrorName(error) !== "PerpsSlippageExceeded") {
+            if (depositCompleted) throw depositFailure(error, order.slippage);
+            throw error;
+          }
+          const market = await useQuoter().quoteMarket(submissionPlan.marketId);
+          const current = getNativeSnapshot();
+          quote = estimateBoundQuote(
+            submissionPlan,
+            funding.requiredAmount,
+            market.markPrice,
+            openToleranceBps(order.slippage),
+            market.maintenanceMarginBps,
+            current.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+            market.fundingRate24h,
+          );
+          slippageBps = 0;
+        }
+      }
+      if (bound.closeOnly && bound.closePositionId !== undefined) {
+        const currentPosition = getNativeSnapshot().positions.find(
+          (candidate) =>
+            String(candidate.positionId) === String(bound.closePositionId),
+        );
+        if (
+          !currentPosition ||
+          !sameNativeLotSize(
+            nativePositionBase(currentPosition),
+            submissionPlan.quantityBase,
+            nativeLotSize(order.symbol),
+          )
+        )
+          throw traderFacingError(
+            "Your position changed since the quote. Check it and try again.",
+          );
+      }
+      receipt =
+        bound.closeOnly && bound.closePositionId !== undefined
+          ? await usePosition().closePosition(
+              bound.closePositionId,
+              order.slippage === undefined
+                ? undefined
+                : openToleranceBps(order.slippage),
+            )
+          : await usePosition().openPosition({
+              marketId: submissionPlan.marketId,
+              collateralAmount: submissionPlan.collateralAmount,
+              leverage: submissionPlan.leverage,
+              isLong: submissionPlan.isLong,
+              quote: {
+                entryPrice: quote.entryPrice,
+                sizeUsd: submissionPlan.sizeUsd,
+              },
+              slippageBps,
+              reduceOnly: false,
+            });
+    } catch (error) {
+      if (depositCompleted) {
+        if ((error as { depositContext?: unknown } | null)?.depositContext)
+          throw error;
+        if (precompileErrorName(error) === "PerpsSlippageExceeded")
+          throw isTransactionRevertedError(error)
+            ? markedDepositError(
+                `${slippageRefusalText(order.slippage, {
+                  transactionSent: true,
+                })} ${DEPOSIT_BALANCE_TEXT}`,
+                error,
+              )
+            : markedDepositError(
+                slippageRefusalText(order.slippage, {
+                  depositCompleted: true,
+                }),
+                error,
+              );
+        throw depositFailure(error, order.slippage);
+      }
+      if (precompileErrorName(error) === "PerpsSlippageExceeded")
+        throw traderFacingError(
+          slippageRefusalText(order.slippage, {
+            depositCompleted,
+            transactionSent: isTransactionRevertedError(error),
+          }),
+          error,
+        );
+      throw error;
+    }
   } else {
     const input = {
       marketId: planned.marketId,
@@ -286,26 +591,693 @@ async function submitNativeOrder(
             triggerPrice: planned.triggerPrice,
           });
   }
-  refreshPositions();
+  refreshPositions(receipt.blockNumber);
   if (typeof window !== "undefined")
-    window.dispatchEvent(new Event("paxeer-network:transaction"));
+    window.dispatchEvent(
+      new CustomEvent("paxeer-network:transaction", {
+        detail: { blockNumber: receipt.blockNumber },
+      }),
+    );
+  const observed = receiptQuantity(
+    receipt,
+    address,
+    nativeLotSize(order.symbol),
+  );
+  return {
+    success: true,
+    data: {
+      transaction_hash: receipt.transactionHash,
+      filled_quantity: observed.quantity,
+      filled_quantity_known: observed.known,
+    },
+    timestamp: Date.now(),
+  };
+}
+export async function cancelNativeOrder(orderId: string) {
+  if (!getConnectedAddress())
+    throw traderFacingError("Connect your wallet before cancelling an order.");
+  if (!/^\d+$/.test(orderId))
+    throw traderFacingError(
+      "Choose the order to cancel from the Orders table.",
+    );
+  // The keeper takes a cancelled stop loss or take profit off its position and
+  // leaves the other side standing (triggers.go, detachOrderLeg).
+  const receipt = await usePerpsOrders().cancelOrder(BigInt(orderId));
+  if (typeof window !== "undefined")
+    window.dispatchEvent(
+      new CustomEvent("paxeer-network:transaction", {
+        detail: {
+          kind: "order-cancelled",
+          orderId: String(orderId),
+          blockNumber: receipt.blockNumber,
+        },
+      }),
+    );
   return {
     success: true,
     data: { transaction_hash: receipt.transactionHash },
     timestamp: Date.now(),
   };
 }
-export async function cancelNativeOrder(orderId: string) {
-  if (!getConnectedAddress())
-    throw new Error("Connect your wallet before cancelling an order.");
+
+/** getOrder has separate outputs, so viem answers a list in the ABI's order. */
+async function readOrderSummary(
+  orders: ReturnType<typeof usePerpsOrders>,
+  orderId: bigint,
+) {
+  const row = (await orders.getOrder(orderId)) as unknown as readonly unknown[];
+  return {
+    collateralToken: row[8] as `0x${string}`,
+    collateralAmount: row[9] as bigint,
+    active: row[10] === true,
+  };
+}
+
+/** Cancel the TP/SL rows shown: both sides of one position go in one transaction. */
+export async function cancelNativeTpSlRows(rows: readonly any[]) {
+  const pairs = new Map<string, any[]>();
+  for (const row of rows) {
+    const key = String(row.native_position_id ?? `order-${row.order_id}`);
+    pairs.set(key, [...(pairs.get(key) ?? []), row]);
+  }
+  const results: unknown[] = [];
+  for (const [positionId, pair] of pairs) {
+    if (pair.length === 1) {
+      results.push(
+        await cancelNativeOrder(
+          String(pair[0].order_id ?? pair[0].algo_order_id),
+        ),
+      );
+      continue;
+    }
+    const receipt = await usePerpsOrders().setPositionTpSl({
+      positionId: BigInt(positionId),
+      // an attached order trades against its position
+      isLong: !pair[0].native_is_long,
+      takeProfitPrice: 0n,
+      stopLossPrice: 0n,
+    });
+    if (typeof window !== "undefined")
+      window.dispatchEvent(
+        new CustomEvent("paxeer-network:transaction", {
+          detail: { kind: "order-cancelled", blockNumber: receipt.blockNumber },
+        }),
+      );
+    results.push(receipt);
+  }
+  return results;
+}
+
+export async function replaceNativeLimitOrder(
+  orderId: string,
+  request: ReplacementRequest,
+) {
+  const address = getConnectedAddress();
+  if (!address)
+    throw traderFacingError("Connect your wallet before editing an order.");
   if (!/^\d+$/.test(orderId))
-    throw new Error("Choose the order to cancel from the Orders table.");
-  const receipt = await usePerpsOrders().cancelOrder(BigInt(orderId));
-  if (typeof window !== "undefined")
-    window.dispatchEvent(new Event("paxeer-network:transaction"));
+    throw traderFacingError("Choose the order to edit from the Orders table.");
+
+  const orders = usePerpsOrders();
+  const pendingKey = `${address.toLowerCase()}:${orderId}`;
+  prunePendingReplacements(address, pendingKey);
+  const pending = pendingReplacements.get(pendingKey);
+  if (pending)
+    return retryReplacement(orders, address, pendingKey, pending, request);
+  const [summary, details] = await Promise.all([
+    readOrderSummary(orders, BigInt(orderId)),
+    orders.getOrderDetails(BigInt(orderId)),
+  ]);
+  const existing = { ...(details as any), ...summary } as any;
+  const dialogFilledQuantity = existing.filledBase;
+  const config = (await readContract(
+    buildGetMarketConfig(existing.marketId),
+  )) as any;
+  const { snapshot, units } = availableCollateral();
+  const beforeCancel = (await orders.getOrderDetails(BigInt(orderId))) as any;
+  const plan = planOrderReplacement({
+    existing: { ...existing, ...beforeCancel },
+    request,
+    market: {
+      tickSize: config.tickSize,
+      lotSize: config.lotSize,
+      symbol: config.symbol,
+    },
+    availableCollateral: units,
+    oldCollateralAmount: existing.collateralAmount,
+    takerBps: snapshot.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+  });
+  const attempt: ReplacementAttempt = {
+    existing: { ...existing, ...beforeCancel } as ExistingOrderDetails,
+    market: {
+      tickSize: config.tickSize,
+      lotSize: config.lotSize,
+      symbol: config.symbol,
+    },
+    oldCollateralAmount: existing.collateralAmount,
+    takerBps: snapshot.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+    plan: { ...plan, filledQuantity: dialogFilledQuantity },
+    cloid: newReplacementCloid(),
+    phase: "cancelling",
+    createdAt: Date.now(),
+  };
+
+  // Probe the exact placeOrder call before cancelling. Only deterministic
+  // input and market reverts are safe reasons to stop the edit here.
+  await simulateReplacement(address, attempt);
+
+  const cancelJournal = pendingTransactionHashes();
+  let cancelReceipt;
+  try {
+    cancelReceipt = await orders.cancelOrder(BigInt(orderId));
+  } catch (cause) {
+    const cancelHash = newlyBroadcastHash(cancelJournal);
+    if (!cancelHash) throw cause;
+    attempt.phase = "cancel-unknown";
+    attempt.cancelHash = cancelHash;
+    pendingReplacements.set(pendingKey, attempt);
+    throw replacementCancelUnknownFailure(cause);
+  }
+
+  return continueAfterCancel(
+    orders,
+    address,
+    pendingKey,
+    attempt,
+    cancelReceipt.transactionHash,
+  );
+}
+
+type ReplacementAttempt = {
+  existing: ExistingOrderDetails;
+  market: ReplacementMarket;
+  oldCollateralAmount: bigint;
+  takerBps: number;
+  plan: ReturnType<typeof planOrderReplacement>;
+  cloid: Hex;
+  phase: "cancelling" | "cancel-unknown" | "cancelled" | "replacement-unknown";
+  cancelHash?: Hex;
+  replacementHash?: Hex;
+  cancelFilledBase?: bigint;
+  createdAt: number;
+};
+
+const REPLACEMENT_SIMULATION_STOP_ERRORS = new Set([
+  "PerpsInvalidParams",
+  "PerpsPriceStale",
+  "PerpsZeroAmount",
+  "PerpsUnsupportedCollateral",
+  "PerpsMinOrderValue",
+  "PerpsLotSize",
+  "PerpsTickSize",
+  "PerpsMaxOrderValue",
+  "PerpsLeverageTooHigh",
+  "PerpsInvalidTimeInForce",
+  "PerpsInvalidOrderType",
+  "PerpsInvalidTriggerPrice",
+  "PerpsCrossMarginOnly",
+  "PerpsDuplicateCloid",
+  "PerpsUnauthorized",
+  "PerpsNoAccount",
+  "PerpsZeroAddress",
+  "PerpsMarketDisabled",
+  "PerpsPaused",
+  "PerpsUnknownMarket",
+]);
+const REPLACEMENT_SIMULATION_TIMEOUT_MS = 3_000;
+
+function replacementOrderInput(attempt: ReplacementAttempt): LimitOrderInput {
+  return {
+    marketId: attempt.plan.marketId,
+    isLong: attempt.plan.isLong,
+    limitPrice: attempt.plan.limitPrice,
+    sizeUsd: attempt.plan.sizeUsd,
+    leverage: attempt.plan.leverage,
+    collateralAmount: attempt.plan.collateralAmount,
+    timeInForce: attempt.plan.timeInForce as TimeInForce,
+    reduceOnly: attempt.plan.reduceOnly,
+    cloid: attempt.cloid,
+  };
+}
+
+function replacementCall(attempt: ReplacementAttempt) {
+  const input = replacementOrderInput(attempt);
+  return attempt.plan.orderType === 1
+    ? buildPlaceStopLimitOrder({
+        ...input,
+        triggerPrice: attempt.plan.triggerPrice,
+      } satisfies StopLimitOrderInput)
+    : buildPlaceLimitOrder(input);
+}
+
+function replacementSimulationFailure(cause: unknown): Error {
+  const classified = classifyError(cause);
+  return traderFacingError(
+    `${classified.message} Your order is unchanged.`,
+    cause,
+  );
+}
+
+async function simulateReplacement(
+  address: `0x${string}`,
+  attempt: ReplacementAttempt,
+) {
+  const simulation = readContract({
+    ...replacementCall(attempt),
+    account: address,
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      simulation,
+      new Promise<never>((resolve) => {
+        timer = setTimeout(
+          resolve,
+          REPLACEMENT_SIMULATION_TIMEOUT_MS,
+        ) as unknown as ReturnType<typeof setTimeout>;
+      }),
+    ]);
+  } catch (cause) {
+    const errorName = precompileErrorName(cause);
+    if (errorName && REPLACEMENT_SIMULATION_STOP_ERRORS.has(errorName))
+      throw replacementSimulationFailure(cause);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+const pendingReplacements = new Map<string, ReplacementAttempt>();
+const PENDING_REPLACEMENT_MAX_AGE_MS = 10 * 60_000;
+
+function newReplacementCloid(): Hex {
+  return numberToHex((BigInt(Date.now()) << 32n) | BigInt(++orderSequence), {
+    size: 16,
+  });
+}
+
+function pendingTransactionHashes() {
+  return new Set(getPendingTransactions().map((record) => record.hash));
+}
+
+function newlyBroadcastHash(before: Set<Hex>): Hex | undefined {
+  return getPendingTransactions().find((record) => !before.has(record.hash))
+    ?.hash;
+}
+
+function prunePendingReplacements(address: `0x${string}`, currentKey: string) {
+  const now = Date.now();
+  for (const [key, attempt] of pendingReplacements) {
+    if (
+      now - attempt.createdAt > PENDING_REPLACEMENT_MAX_AGE_MS ||
+      (key !== currentKey && !key.startsWith(`${address.toLowerCase()}:`))
+    ) {
+      pendingReplacements.delete(key);
+    }
+  }
+}
+
+export function discardNativeOrderReplacement(orderId?: string) {
+  const address = getConnectedAddress();
+  if (!address) return;
+  if (orderId === undefined) {
+    for (const [key, attempt] of pendingReplacements) {
+      if (
+        key.startsWith(`${address.toLowerCase()}:`) &&
+        attempt.phase !== "cancel-unknown" &&
+        attempt.phase !== "replacement-unknown"
+      )
+        pendingReplacements.delete(key);
+    }
+    return;
+  }
+  const key = `${address.toLowerCase()}:${orderId}`;
+  const attempt = pendingReplacements.get(key);
+  if (
+    attempt?.phase !== "cancel-unknown" &&
+    attempt?.phase !== "replacement-unknown"
+  )
+    pendingReplacements.delete(key);
+}
+
+function replacementCancelUnknownFailure(cause: unknown): Error {
+  return traderFacingError(
+    "The cancellation was sent, but it is not confirmed yet. The old order may still be open, so no replacement was sent. Confirm again to check.",
+    cause,
+  );
+}
+
+function replacementAfterCancelReadFailure(cause: unknown): Error {
+  return traderFacingError(
+    "The old order was cancelled, but its final filled quantity could not be read. No replacement was sent. Confirm again to retry the read.",
+    cause,
+  );
+}
+
+function replacementSentUnconfirmedFailure(cause: unknown): Error {
+  return traderFacingError(
+    "The replacement was sent and is not confirmed yet. Check your open orders before confirming again.",
+    cause,
+  );
+}
+
+function replacementStillUnknownFailure(cause?: unknown): Error {
+  return traderFacingError(
+    "The replacement transaction outcome is still unknown, so no further replacement was sent. Confirm again after it is confirmed.",
+    cause,
+  );
+}
+
+function replacementDuplicateFailure(cause: unknown): Error {
+  return traderFacingError(
+    "The replacement client id is already in use, but its order could not be read. No further replacement was sent while that outcome is unresolved.",
+    cause,
+  );
+}
+
+function isDuplicateCloidError(cause: unknown): boolean {
+  let text = cause instanceof Error ? cause.message : String(cause);
+  if (cause && typeof cause === "object") {
+    try {
+      text += ` ${JSON.stringify(cause)}`;
+    } catch {
+      // Keep the message check when the wallet error is not serializable.
+    }
+  }
+  const name =
+    cause && typeof cause === "object" && "name" in cause
+      ? String((cause as { name?: unknown }).name)
+      : "";
+  return `${name} ${text}`.toLowerCase().includes("perpsduplicatecloid");
+}
+
+function replacementWasNotPlacedFailure(cause: unknown): Error {
+  const classified = classifyError(cause);
+  if (classified.code === "WALLET_USER_REJECTED") {
+    return traderFacingError(
+      "The old order was cancelled. You declined the replacement wallet request, so no replacement was sent.",
+      cause,
+    );
+  }
+  if (classified.code === "RPC_REVERT") {
+    return traderFacingError(
+      "The old order was cancelled. The replacement transaction reverted, so no replacement stands.",
+      cause,
+    );
+  }
+  return traderFacingError(
+    `The old order was cancelled, but the replacement was not placed. ${classified.message} You can place it again with the values you entered.`,
+    cause,
+  );
+}
+
+async function findReplacementOrder(
+  orders: ReturnType<typeof usePerpsOrders>,
+  address: `0x${string}`,
+  cloid: Hex,
+) {
+  const ids = await orders.getUserOrderIds(address);
+  for (const id of ids) {
+    const details = (await orders.getOrderDetails(id)) as any;
+    if (String(details.cloid).toLowerCase() === cloid.toLowerCase())
+      return details;
+  }
+  return undefined;
+}
+
+/**
+ * The replacement is placed from deposited funds, so the wallet's own do not
+ * count: the old order must not go for a replacement that cannot follow.
+ */
+function availableCollateral() {
+  const snapshot = getNativeSnapshot();
+  return {
+    snapshot,
+    units: BigInt(
+      new Decimal(snapshot.freeCollateral ?? 0)
+        .mul(1_000_000)
+        .floor()
+        .toFixed(0),
+    ),
+  };
+}
+
+function replanReplacement(
+  attempt: ReplacementAttempt,
+  request: ReplacementRequest,
+) {
+  const { snapshot, units } = availableCollateral();
+  attempt.takerBps = snapshot.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps;
+  attempt.plan = planOrderReplacement({
+    existing: attempt.existing,
+    request,
+    market: attempt.market,
+    availableCollateral: units,
+    // The cancelled order's collateral is already included in freeCollateral.
+    oldCollateralAmount: 0n,
+    takerBps: attempt.takerBps,
+  });
+  if (attempt.cancelFilledBase !== undefined)
+    attempt.plan.filledQuantity = attempt.cancelFilledBase;
+}
+
+async function reconcileAfterCancel(
+  orders: ReturnType<typeof usePerpsOrders>,
+  pendingKey: string,
+  attempt: ReplacementAttempt,
+) {
+  const orderId = BigInt(pendingKey.slice(pendingKey.lastIndexOf(":") + 1));
+  let afterCancel;
+  try {
+    afterCancel = (await orders.getOrderDetails(orderId)) as any;
+  } catch (cause) {
+    attempt.phase = "cancelled";
+    pendingReplacements.set(pendingKey, attempt);
+    throw replacementAfterCancelReadFailure(cause);
+  }
+  const baseline = attempt.cancelFilledBase ?? attempt.plan.filledQuantity;
+  const cancelOutcome = replacementAfterCancel(
+    { ...attempt.plan, filledQuantity: baseline },
+    afterCancel.filledBase,
+  );
+  attempt.cancelFilledBase = afterCancel.filledBase;
+  attempt.plan.filledQuantity = afterCancel.filledBase;
+  attempt.phase = "cancelled";
+  pendingReplacements.set(pendingKey, attempt);
+  if (!cancelOutcome.place) {
+    return {
+      success: true,
+      data: {
+        filled_quantity: replacementQuantityText(
+          cancelOutcome.filledDuringCancel,
+        ),
+        replacement_quantity: replacementQuantityText(
+          attempt.plan.quantity > cancelOutcome.filledDuringCancel
+            ? attempt.plan.quantity - cancelOutcome.filledDuringCancel
+            : 0n,
+        ),
+        replacement_pending: true,
+      },
+      timestamp: Date.now(),
+    };
+  }
+  return undefined;
+}
+
+async function continueAfterCancel(
+  orders: ReturnType<typeof usePerpsOrders>,
+  address: `0x${string}`,
+  pendingKey: string,
+  attempt: ReplacementAttempt,
+  cancelHash: Hex,
+) {
+  const pendingResult = await reconcileAfterCancel(orders, pendingKey, attempt);
+  if (pendingResult)
+    return {
+      ...pendingResult,
+      data: { ...pendingResult.data, transaction_hash: cancelHash },
+    };
+  return sendReplacement(orders, address, pendingKey, attempt);
+}
+
+async function retryReplacement(
+  orders: ReturnType<typeof usePerpsOrders>,
+  address: `0x${string}`,
+  pendingKey: string,
+  attempt: ReplacementAttempt,
+  request: ReplacementRequest,
+) {
+  let cancelReconciled = false;
+  if (attempt.phase === "cancel-unknown") {
+    try {
+      if (attempt.cancelHash) {
+        try {
+          await waitForTx(attempt.cancelHash);
+        } catch (cause) {
+          if (cause instanceof TransactionRevertedError) {
+            pendingReplacements.delete(pendingKey);
+            throw traderFacingError(
+              "The old order cancellation reverted, so no replacement was sent.",
+              cause,
+            );
+          }
+        }
+      }
+      const current = await readOrderSummary(
+        orders,
+        BigInt(pendingKey.slice(pendingKey.lastIndexOf(":") + 1)),
+      );
+      if (current.active)
+        throw replacementCancelUnknownFailure(
+          new Error("The old order is still active."),
+        );
+      attempt.phase = "cancelled";
+    } catch (cause) {
+      if (
+        cause instanceof Error &&
+        (cause.message.startsWith("The cancellation was sent") ||
+          cause.message.startsWith("The old order cancellation reverted"))
+      )
+        throw cause;
+      throw replacementCancelUnknownFailure(cause);
+    }
+  }
+  if (attempt.phase === "cancelled") {
+    const pendingResult = await reconcileAfterCancel(
+      orders,
+      pendingKey,
+      attempt,
+    );
+    if (pendingResult) return pendingResult;
+    cancelReconciled = true;
+  }
+  if (attempt.phase === "replacement-unknown") {
+    let receiptConfirmed = false;
+    let replacementReverted = false;
+    if (attempt.replacementHash) {
+      try {
+        await waitForTx(attempt.replacementHash);
+        receiptConfirmed = true;
+      } catch (cause) {
+        if (cause instanceof TransactionRevertedError) {
+          attempt.phase = "cancelled";
+          attempt.replacementHash = undefined;
+          replacementReverted = true;
+        }
+      }
+    }
+    const found = await findReplacementOrder(orders, address, attempt.cloid);
+    if (found) {
+      pendingReplacements.delete(pendingKey);
+      return replacementSuccess(attempt);
+    }
+    if (receiptConfirmed) {
+      pendingReplacements.delete(pendingKey);
+      return replacementSuccess(attempt);
+    }
+    if (!replacementReverted) throw replacementStillUnknownFailure();
+  }
+  if (attempt.phase === "cancelled" && !cancelReconciled) {
+    const pendingResult = await reconcileAfterCancel(
+      orders,
+      pendingKey,
+      attempt,
+    );
+    if (pendingResult) return pendingResult;
+  }
+  replanReplacement(attempt, request);
+  return sendReplacement(orders, address, pendingKey, attempt);
+}
+
+function replacementSuccess(attempt: ReplacementAttempt) {
   return {
     success: true,
-    data: { transaction_hash: receipt.transactionHash },
+    data: {
+      ...(attempt.replacementHash
+        ? { transaction_hash: attempt.replacementHash }
+        : {}),
+      filled_quantity: "0",
+      replaced_quantity: replacementQuantityText(attempt.plan.quantity),
+    },
+    timestamp: Date.now(),
+  };
+}
+
+async function sendReplacement(
+  orders: ReturnType<typeof usePerpsOrders>,
+  address: `0x${string}`,
+  pendingKey: string,
+  attempt: ReplacementAttempt,
+) {
+  const journal = pendingTransactionHashes();
+  try {
+    const result = await submitReplacement(orders, attempt);
+    pendingReplacements.delete(pendingKey);
+    return result;
+  } catch (cause) {
+    const replacementHash = newlyBroadcastHash(journal);
+    if (replacementHash) {
+      attempt.replacementHash = replacementHash;
+      const found = await findReplacementOrder(
+        orders,
+        address,
+        attempt.cloid,
+      ).catch(() => undefined);
+      if (found) {
+        pendingReplacements.delete(pendingKey);
+        return replacementSuccess(attempt);
+      }
+      attempt.phase = "replacement-unknown";
+      attempt.createdAt = Date.now();
+      pendingReplacements.set(pendingKey, attempt);
+      throw replacementSentUnconfirmedFailure(cause);
+    }
+    if (isDuplicateCloidError(cause)) {
+      const found = await findReplacementOrder(
+        orders,
+        address,
+        attempt.cloid,
+      ).catch(() => undefined);
+      if (found) {
+        pendingReplacements.delete(pendingKey);
+        return replacementSuccess(attempt);
+      }
+      attempt.phase = "replacement-unknown";
+      attempt.createdAt = Date.now();
+      pendingReplacements.set(pendingKey, attempt);
+      throw replacementDuplicateFailure(cause);
+    }
+    attempt.phase = "cancelled";
+    pendingReplacements.set(pendingKey, attempt);
+    throw replacementWasNotPlacedFailure(cause);
+  }
+}
+
+async function submitReplacement(
+  orders: ReturnType<typeof usePerpsOrders>,
+  attempt: ReplacementAttempt,
+) {
+  const input = replacementOrderInput(attempt);
+  const receipt =
+    attempt.plan.orderType === 1
+      ? await orders.placeStopLimitOrder({
+          ...input,
+          triggerPrice: attempt.plan.triggerPrice,
+        })
+      : await orders.placeLimitOrder(input);
+  refreshPositions(receipt.blockNumber);
+  if (typeof window !== "undefined")
+    window.dispatchEvent(
+      new CustomEvent("paxeer-network:transaction", {
+        detail: { blockNumber: receipt.blockNumber },
+      }),
+    );
+  return {
+    success: true,
+    data: {
+      transaction_hash: receipt.transactionHash,
+      filled_quantity: "0",
+      replaced_quantity: replacementQuantityText(attempt.plan.quantity),
+    },
     timestamp: Date.now(),
   };
 }
@@ -315,10 +1287,13 @@ let orderSequence = 0;
 export const NATIVE_QUOTE_MAX_AGE_MS = 15_000;
 type BoundNativeQuote = {
   plan: ReturnType<typeof planNativeOrder>;
-  quote: import("./hooks/perps/useQuoter").OpenPositionQuote;
+  quote: NativeQuote;
   timestamp: number;
   key: string;
   id: string;
+  estimated?: boolean;
+  closeOnly?: boolean;
+  closePositionId?: bigint;
 };
 const quotes = new Map<string, BoundNativeQuote>();
 let quoteSequence = 0;
@@ -336,15 +1311,69 @@ export function nativeOrderKey(order: NativeOrder, leverage: number) {
     leverage,
     Boolean(order.reduce_only),
     order.collateral_token ?? "USDC",
+    openToleranceBps(order.slippage),
   ]);
 }
+
+function nativePositionBase(position: any): bigint {
+  if (position.sizeBase != null) return BigInt(position.sizeBase);
+  const sizeUsd = BigInt(position.sizeUsd ?? 0);
+  const entryPrice = BigInt(position.entryPrice ?? 0);
+  return entryPrice > 0n ? (sizeUsd * WAD) / entryPrice : 0n;
+}
+
+function sameNativeLotSize(a: bigint, b: bigint, lotSize?: bigint): boolean {
+  if (a === 0n || b === 0n) return false;
+  return roundToLot(a, lotSize) === roundToLot(b, lotSize);
+}
+
+export function estimateBoundQuote(
+  plan: ReturnType<typeof planNativeOrder>,
+  collateralAmount: bigint,
+  markPrice: bigint,
+  toleranceBps: number,
+  maintenanceMarginBps: bigint,
+  takerBps: number,
+  estimatedFunding24h: bigint,
+): NativeQuote {
+  const entryPrice = toleranceBound(markPrice, plan.isLong, toleranceBps);
+  const collateralUsd = collateralAmount * 10n ** 12n;
+  const feeUsd =
+    (plan.sizeUsd * BigInt(Math.round(takerBps * 100)) + 999_999n) / 1_000_000n;
+  const maintenance = (plan.sizeUsd * maintenanceMarginBps) / BPS;
+  const remaining = collateralUsd - feeUsd - maintenance;
+  const liquidationPrice =
+    remaining <= 0n
+      ? entryPrice
+      : plan.isLong
+        ? (entryPrice * (plan.sizeUsd - remaining)) / plan.sizeUsd
+        : (entryPrice * (plan.sizeUsd + remaining)) / plan.sizeUsd;
+  return {
+    entryPrice,
+    sizeUsd: plan.sizeUsd,
+    collateralUsd,
+    leverage: plan.leverage,
+    tradingFee: (feeUsd + 10n ** 12n - 1n) / 10n ** 12n,
+    tradingFeeUsd: feeUsd,
+    priceImpact: BigInt(toleranceBps) * 10n ** 14n,
+    liquidationPrice: liquidationPrice > 0n ? liquidationPrice : 0n,
+    estimatedFunding24h,
+    maintenanceMarginBps,
+  };
+}
+
 export async function prepareNativeQuote(
   order: NativeOrder,
   markPrice: number,
   leverage: number,
 ) {
   const key = nativeOrderKey(order, leverage);
-  const plan = planNativeOrder(order, markPrice, leverage);
+  let plan = planNativeOrder(
+    order,
+    markPrice,
+    leverage,
+    nativeLotSize(order.symbol),
+  );
   const state = getNativeSnapshot();
   const funding = nativeOrderFunding(
     plan,
@@ -353,19 +1382,81 @@ export async function prepareNativeQuote(
     leverage,
     state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
   );
-  const quote = await useQuoter().quoteOpenPosition({
-    ...plan,
-    account: state.address ?? undefined,
-    collateralAmount: funding.requiredAmount,
-  });
+  const quoter = useQuoter();
+  let quote: NativeQuote;
+  let estimated = false;
+  let closeOnly = false;
+  let closePositionId: bigint | undefined;
+  try {
+    quote = await quoter.quoteOpenPosition({
+      ...plan,
+      account: state.address ?? undefined,
+      collateralAmount: funding.requiredAmount,
+    });
+  } catch (error) {
+    const name = precompileErrorName(error);
+    if (name !== "PerpsSlippageExceeded" && name !== "PerpsUnknownPosition")
+      throw error;
+    if (name === "PerpsSlippageExceeded" && funding.source === "wallet")
+      throw traderFacingError(slippageRefusalText(order.slippage), error);
+    const opposite =
+      name === "PerpsUnknownPosition"
+        ? state.positions.find(
+            (position) =>
+              Number(position.marketId) === Number(plan.marketId) &&
+              Boolean(position.isLong) !== plan.isLong &&
+              sameNativeLotSize(
+                nativePositionBase(position),
+                plan.quantityBase,
+                nativeLotSize(order.symbol),
+              ),
+          )
+        : undefined;
+    if (name === "PerpsUnknownPosition") {
+      if (!opposite) throw error;
+      closeOnly = true;
+      closePositionId = BigInt(opposite.positionId);
+    }
+    const market = await quoter.quoteMarket(plan.marketId);
+    const toleranceBps = openToleranceBps(order.slippage);
+    quote = closeOnly
+      ? {
+          ...estimateBoundQuote(
+            plan,
+            0n,
+            market.markPrice,
+            toleranceBps,
+            market.maintenanceMarginBps,
+            state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+            market.fundingRate24h,
+          ),
+          collateralUsd: 0n,
+          liquidationPrice: 0n,
+        }
+      : estimateBoundQuote(
+          plan,
+          funding.requiredAmount,
+          market.markPrice,
+          toleranceBps,
+          market.maintenanceMarginBps,
+          state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+          market.fundingRate24h,
+        );
+    estimated = true;
+  }
   if (nativeOrderKey(order, leverage) !== key)
-    throw new Error("Wallet or network changed while requesting the quote.");
+    throw traderFacingError(
+      "Your wallet or network changed while requesting the quote. Try again.",
+    );
   const result = {
     plan,
     quote,
     timestamp: Date.now(),
     key,
     id: `native-quote-${Date.now()}-${++quoteSequence}`,
+    estimated,
+    closeOnly,
+    closePositionId,
   };
   quotes.set(result.id, result);
   // Bound cache, never persist a trade quote between browser sessions.
@@ -388,9 +1479,31 @@ export function takeNativeQuote(
     bound.key !== key ||
     now - bound.timestamp > NATIVE_QUOTE_MAX_AGE_MS
   )
-    throw new Error(
+    throw traderFacingError(
       "Wait for a fresh quote matching this order before submitting.",
     );
   quotes.delete(bound.id);
   return bound;
+}
+
+/** Tighten an estimated quote after the confirmation window refreshes. */
+export function tightenNativeQuote(
+  id: string,
+  side: string,
+  shown: bigint,
+  refreshed: bigint,
+) {
+  const bound = quotes.get(id);
+  if (!bound?.estimated) return;
+  const isBuy = side.toUpperCase() === "BUY";
+  bound.quote = {
+    ...bound.quote,
+    entryPrice: isBuy
+      ? refreshed < shown
+        ? refreshed
+        : shown
+      : refreshed > shown
+        ? refreshed
+        : shown,
+  };
 }

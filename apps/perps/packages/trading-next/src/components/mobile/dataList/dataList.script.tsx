@@ -2,7 +2,7 @@ import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/erro
 import { useState } from "react";
 import { useOrderStream } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
-import { modal, Text } from "@paxeer-network/ui";
+import { modal, Text, toast } from "@paxeer-network/ui";
 import { TabType } from "@paxeer-network/ui-orders";
 import { SharePnLConfig } from "@paxeer-network/ui-share";
 import { formatSymbol } from "@paxeer-network/utils";
@@ -44,9 +44,8 @@ export const useDataListScript = (props: {
   const { onSymbolChange } = useTradingPageContext();
   const localStorage = useTradingLocalStorage();
 
-  const [_, { cancelAllPendingOrders, cancelAllTPSLOrders }] = useOrderStream(
-    {},
-  );
+  const [_, { cancelAllPendingOrders, cancelAllTPSLOrders, refresh }] =
+    useOrderStream({});
   const { positionCount } = usePositionsCount(symbol);
   const { pendingOrderCount, tpSlOrderCount } = usePendingOrderCount(symbol);
 
@@ -81,7 +80,7 @@ export const useDataListScript = (props: {
           }
           return Promise.resolve(false);
         } finally {
-          Promise.resolve();
+          refresh();
         }
       },
     });

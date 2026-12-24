@@ -4,6 +4,7 @@ import {
   buildCancelByCloid,
   buildCancelOrder,
   buildGetOrder,
+  buildGetOrderDetails,
   buildGetUserOrderIds,
   buildPlaceLimitOrder,
   buildPlaceStopLimitOrder,
@@ -17,6 +18,7 @@ import {
   type PlaceOrderCall,
 } from "@paxeer-network/paxeer-backend/core/perps/positionWrites";
 import {
+  actionReadContract,
   readContract,
   writeContract,
   waitForTx,
@@ -26,7 +28,11 @@ import { sendPlan } from "./usePosition";
 
 export function usePerpsOrders() {
   async function getOrder(orderId: bigint) {
-    return readContract(buildGetOrder(orderId));
+    return actionReadContract(buildGetOrder(orderId));
+  }
+
+  async function getOrderDetails(orderId: bigint) {
+    return actionReadContract(buildGetOrderDetails(orderId));
   }
 
   async function getUserOrderIds(account: Address): Promise<readonly bigint[]> {
@@ -74,6 +80,7 @@ export function usePerpsOrders() {
 
   return {
     getOrder,
+    getOrderDetails,
     getUserOrderIds,
     submitOrderPlan,
     placeLimitOrder,

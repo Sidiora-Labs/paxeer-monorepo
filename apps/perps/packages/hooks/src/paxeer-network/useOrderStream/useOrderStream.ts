@@ -27,6 +27,59 @@ type CreateOrderType = "normalOrder" | "algoOrder";
 
 type CombineOrderType = AlgoOrderRootType | "ALL";
 
+type OrderPoller = {
+  refresh: () => Promise<unknown>;
+  users: number;
+  stop: () => void;
+};
+const orderPollers = new Map<string, OrderPoller>();
+
+/** The index brings the time of an order later than the chain brings the order: without a time it is the newest. */
+function newestFirst(a: any, b: any) {
+  const [timeA, timeB] = [a, b].map((row) => row.created_time || Infinity);
+  return timeA === timeB ? 0 : timeB - timeA;
+}
+
+/** Every request was tried; a refused one says itself how many orders still stand. */
+function settledValues<T>(results: PromiseSettledResult<T>[]) {
+  const refused = results.flatMap((result) =>
+    result.status === "rejected" ? [result.reason] : [],
+  );
+  if (refused.length === 1) throw refused[0];
+  if (refused.length > 1)
+    throw new SDKError(
+      refused.map((cause) => cause?.message ?? String(cause)).join(" "),
+    );
+  return results.map((result) => (result as PromiseFulfilledResult<T>).value);
+}
+
+function startVisibleOrderPoll(task: () => Promise<unknown>) {
+  let running = false;
+  const run = () => {
+    if (
+      running ||
+      (typeof document !== "undefined" && document.hidden) ||
+      (typeof navigator !== "undefined" && navigator.onLine === false)
+    )
+      return;
+    running = true;
+    void task().finally(() => {
+      running = false;
+    });
+  };
+  const timer = setInterval(run, 10_000);
+  const onVisibility = () => {
+    if (typeof document === "undefined" || !document.hidden) run();
+  };
+  if (typeof document !== "undefined")
+    document.addEventListener("visibilitychange", onVisibility);
+  return () => {
+    clearInterval(timer);
+    if (typeof document !== "undefined")
+      document.removeEventListener("visibilitychange", onVisibility);
+  };
+}
+
 export const useOrderStream = (
   /**
    * Orders query params
@@ -80,6 +133,27 @@ export const useOrderStream = (
   const [excludes, setExcludes] = useState<CombineOrderType[]>(
     params.excludes ?? [],
   );
+  const [locallyCancelled, setLocallyCancelled] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onTransaction = (event: Event) => {
+      const orderId = (
+        event as CustomEvent<{ kind?: string; orderId?: string }>
+      ).detail;
+      if (orderId?.kind !== "order-cancelled" || !orderId.orderId) return;
+      setLocallyCancelled((current) => {
+        const next = new Set(current);
+        next.add(String(orderId.orderId));
+        return next;
+      });
+    };
+    window.addEventListener("paxeer-network:transaction", onTransaction);
+    return () =>
+      window.removeEventListener("paxeer-network:transaction", onTransaction);
+  }, []);
 
   const { data: markPrices } = useMarkPricesStream();
   const symbolsInfo = useSymbolsInfo();
@@ -178,6 +252,57 @@ export const useOrderStream = (
     },
   );
 
+  useEffect(() => {
+    const key = [normalOrderKeyFn(0, null), algoOrderKeyFn?.(0, null)]
+      .filter(Boolean)
+      .join("|");
+    let poller = orderPollers.get(key);
+    const refresh = () => {
+      const tasks = [normalOrdersResponse.mutate()];
+      if (algoOrderKeyFn) tasks.push(algoOrdersResponse.mutate());
+      return Promise.all(tasks);
+    };
+    if (!poller) {
+      poller = {
+        refresh,
+        users: 0,
+        stop: startVisibleOrderPoll(() => poller!.refresh()),
+      };
+      orderPollers.set(key, poller);
+    }
+    poller.refresh = refresh;
+    poller.users += 1;
+    return () => {
+      poller!.users -= 1;
+      if (poller!.users === 0) {
+        poller!.stop();
+        orderPollers.delete(key);
+      }
+    };
+  }, [
+    normalOrderKeyFn,
+    algoOrderKeyFn,
+    normalOrdersResponse.mutate,
+    algoOrdersResponse.mutate,
+  ]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const refreshAfterTransaction = () => {
+      void normalOrdersResponse.mutate();
+      if (algoOrderKeyFn) void algoOrdersResponse.mutate();
+    };
+    window.addEventListener(
+      "paxeer-network:transaction",
+      refreshAfterTransaction,
+    );
+    return () =>
+      window.removeEventListener(
+        "paxeer-network:transaction",
+        refreshAfterTransaction,
+      );
+  }, [normalOrdersResponse.mutate, algoOrdersResponse.mutate, algoOrderKeyFn]);
+
   // console.log("algoOrdersResponse", algoOrdersResponse, algoOrdersResponse);
 
   useEffect(() => {
@@ -224,12 +349,7 @@ export const useOrderStream = (
       ];
     }
 
-    if (joinPages) {
-      // newest first, as each list comes; a stable sort keeps their own order on ties
-      orders = [...orders].sort(
-        (a: any, b: any) => (b.created_time ?? 0) - (a.created_time ?? 0),
-      );
-    }
+    orders = [...orders].sort(newestFirst);
 
     orders = orders?.map((order) => withTPSLProvenance(order));
 
@@ -276,28 +396,41 @@ export const useOrderStream = (
     if (status !== OrderStatus.NEW && status !== OrderStatus.INCOMPLETE) {
       return pageOrders;
     }
-    return pageOrders.map((item) => {
-      const order = {
-        ...item,
-        mark_price: (markPrices ?? ({} as any))[item.symbol] ?? 0,
-      };
+    return pageOrders
+      .filter(
+        (item) =>
+          !locallyCancelled.has(String(item.order_id ?? item.algo_order_id)),
+      )
+      .map((item) => {
+        const order = {
+          ...item,
+          mark_price: (markPrices ?? ({} as any))[item.symbol] ?? 0,
+        };
 
-      ///TODO: remove this when BE provides the correct data
-      // console.log("------------->>>>>>>>", order);
-      if (
-        order.algo_type === AlgoOrderRootType.POSITIONAL_TP_SL ||
-        order.algo_type === AlgoOrderRootType.TP_SL
-      ) {
-        const childQuantity = order.child_orders?.[0]?.quantity;
-        if (childQuantity !== undefined) {
-          order.quantity = childQuantity;
+        ///TODO: remove this when BE provides the correct data
+        // console.log("------------->>>>>>>>", order);
+        if (
+          order.algo_type === AlgoOrderRootType.POSITIONAL_TP_SL ||
+          order.algo_type === AlgoOrderRootType.TP_SL
+        ) {
+          const childQuantity = order.child_orders?.[0]?.quantity;
+          if (childQuantity !== undefined) {
+            order.quantity = childQuantity;
+          }
         }
-      }
-      ///-----------------todo end----------------
+        ///-----------------todo end----------------
 
-      return order;
-    });
-  }, [flattenOrders, markPrices, status, joinPages, page, size]);
+        return order;
+      });
+  }, [
+    flattenOrders,
+    markPrices,
+    status,
+    joinPages,
+    page,
+    size,
+    locallyCancelled,
+  ]);
 
   const total = useMemo(() => {
     return orders?.length || 0;
@@ -317,6 +450,7 @@ export const useOrderStream = (
   const cancelAlgoOrdersByTypes = (
     types: AlgoOrderRootType[],
     symbol?: string,
+    orderSide?: OrderSide,
   ) => {
     if (!types) {
       throw new SDKError("Types is required");
@@ -328,14 +462,15 @@ export const useOrderStream = (
 
     // TODO: order type check
 
-    return Promise.all(
+    return Promise.allSettled(
       types.map((type) => {
         return doCancelAllAlgoOrders(null, {
           algo_type: type,
           ...(symbol && { symbol }),
+          ...(orderSide && { side: orderSide }),
         });
       }),
-    );
+    ).then(settledValues);
   };
 
   /**
@@ -349,23 +484,29 @@ export const useOrderStream = (
         algo_type: AlgoOrderRootType.TRAILING_STOP,
       }),
     ]);
-  }, [normalOrdersResponse.data, algoOrdersResponse.data]);
+  }, [doCancelAllOrders, doCancelAllAlgoOrders]);
 
   const cancelAllPendingOrders = useCallback(
     (symbol?: string) => {
-      return Promise.all([
-        doCancelAllOrders(null, { ...(symbol && { symbol }) }),
+      const tasks = [
+        doCancelAllOrders(null, {
+          ...(symbol && { symbol }),
+          ...(side && { side }),
+        }),
         doCancelAllAlgoOrders(null, {
           algo_type: AlgoOrderRootType.STOP,
           ...(symbol && { symbol }),
+          ...(side && { side }),
         }),
         doCancelAllAlgoOrders(null, {
           algo_type: AlgoOrderRootType.TRAILING_STOP,
           ...(symbol && { symbol }),
+          ...(side && { side }),
         }),
-      ]);
+      ];
+      return Promise.allSettled(tasks).then(settledValues);
     },
-    [symbol],
+    [doCancelAllOrders, doCancelAllAlgoOrders, side],
   );
 
   const cancelPostionOrdersByTypes = useCallback(
@@ -383,9 +524,10 @@ export const useOrderStream = (
       return cancelAlgoOrdersByTypes(
         [AlgoOrderRootType.POSITIONAL_TP_SL, AlgoOrderRootType.TP_SL],
         symbol,
+        side,
       );
     },
-    [algoOrdersResponse.data],
+    [algoOrdersResponse.data, side],
   );
 
   const _updateOrder = useCallback(

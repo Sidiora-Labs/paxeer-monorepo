@@ -1,5 +1,6 @@
 import { tokenDisplayName } from "@paxeer-network/utils";
 import { FC, ReactNode, useMemo } from "react";
+import { useMarkPriceBySymbol } from "@paxeer-network/hooks";
 import { useLocalStorage } from "@paxeer-network/hooks";
 import { usePositionStream } from "@paxeer-network/hooks";
 import { i18n, useTranslation } from "@paxeer-network/i18n";
@@ -28,9 +29,19 @@ import {
 import { Decimal, getBBOType } from "@paxeer-network/utils";
 import { isBBOOrder } from "../../utils";
 import { SymbolBadge } from "../symbolBadge";
+import { getLimitPriceWarning } from "./limitPriceWarningRules";
+import { LimitPriceWarningText } from "./limitPriceWarning";
 
 type OrderConfirmDialogProps = {
-  order: PaxeerNetworkOrder;
+  order: PaxeerNetworkOrder & {
+    native_quote_review?: {
+      boundPrice: number;
+      toleranceBps: number;
+      estimated: boolean;
+      closeOnly: boolean;
+      walletFunding: boolean;
+    } | null;
+  };
   symbolInfo: API.SymbolExt;
   onConfirm: () => void;
   onCancel: () => void;
@@ -42,6 +53,13 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
   const { side, order_type, order_type_ext, level, symbol } = order;
   const orderMarginMode = (order as { margin_mode?: MarginMode }).margin_mode;
   const { t } = useTranslation();
+  const liveMarkPrice = useMarkPriceBySymbol(symbol);
+  const limitPriceWarning = getLimitPriceWarning({
+    orderType: order_type,
+    side,
+    orderPrice: order.order_price,
+    markPrice: liveMarkPrice || (order as { markPrice?: number }).markPrice,
+  });
   const [{ rows: positions }] = usePositionStream(symbol);
   const position = useMemo(
     () =>
@@ -426,6 +444,13 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
 
   return (
     <>
+      {limitPriceWarning && (
+        <LimitPriceWarningText
+          warning={limitPriceWarning}
+          quoteDp={quote_dp}
+          className="oui-mb-3"
+        />
+      )}
       {header}
       <Divider className="oui-my-4 lg:oui-my-5" />
 
@@ -446,9 +471,47 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
 
       {tpslTriggerPrice}
 
-      {order_type === OrderType.MARKET && !order.reduce_only && (
-        <Text size="xs" color="warning">
-          {t("orderEntry.nativeFunding.walletSlippage")}
+      {(order as any).native_funding?.source === "wallet" &&
+        order_type === OrderType.MARKET &&
+        !order.reduce_only && (
+          <Text size="xs" color="warning">
+            {t("orderEntry.nativeFunding.walletSlippage")}
+          </Text>
+        )}
+      {order.native_quote_review?.estimated &&
+        order.native_quote_review.closeOnly && (
+          <Text size="xs" color="warning">
+            {t("orderEntry.nativeFunding.closeBound", {
+              tolerance: (
+                order.native_quote_review.toleranceBps / 100
+              ).toString(),
+            })}
+          </Text>
+        )}
+      {order.native_quote_review?.estimated &&
+        !order.native_quote_review.closeOnly &&
+        !order.native_quote_review.walletFunding && (
+          <Text size="xs" color="warning">
+            {t(
+              side === OrderSide.BUY
+                ? "orderEntry.nativeFunding.boundEstimate"
+                : "orderEntry.nativeFunding.boundEstimateSell",
+              {
+                price: Number(order.native_quote_review.boundPrice).toFixed(4),
+                tolerance: (
+                  order.native_quote_review.toleranceBps / 100
+                ).toString(),
+              },
+            )}
+          </Text>
+        )}
+      {(order as any).native_funding?.source === "wallet" && (
+        <Text size="xs" intensity={54}>
+          {t("orderEntry.nativeFunding.walletAmount", {
+            amount: (
+              Number((order as any).native_funding.requiredAmount) / 1e6
+            ).toFixed(6),
+          })}
         </Text>
       )}
       {orderConfirmCheckbox}

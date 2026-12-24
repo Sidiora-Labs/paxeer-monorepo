@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useMarkets, useQuery, MarketsType } from "@paxeer-network/hooks";
+import { useMarkets, MarketsType } from "@paxeer-network/hooks";
 import { Decimal } from "@paxeer-network/utils";
 import { sortList } from "../../../utils";
 
@@ -15,8 +15,6 @@ export const useMarketsHeaderScript = () => {
 
 export function useDataSource() {
   const [markets, favorite] = useMarkets(MarketsType.ALL);
-  const { data: balance } = useQuery("/v1/public/balance/stats");
-
   const news = useMemo(
     () =>
       sortList(markets, { sortKey: "created_time", sortOrder: "desc" }).slice(
@@ -64,13 +62,6 @@ export function useDataSource() {
     [markets],
   );
 
-  const tvl = useMemo(() => {
-    if (!balance) return 0;
-
-    const { total_holding = 0 } = balance as any;
-    return new Decimal(total_holding).toNumber();
-  }, [balance]);
-
   return {
     markets,
     news,
@@ -78,7 +69,6 @@ export function useDataSource() {
     losers,
     total24Amount: total24Amount.toNumber(),
     totalOpenInterest: totalOpenInterest.toNumber(),
-    tvl,
     favorite,
   };
 }

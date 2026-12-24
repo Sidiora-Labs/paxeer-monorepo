@@ -1,18 +1,17 @@
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  useAccount,
   useConfig,
   useLocalStorage,
   useMarginModeBySymbol,
   useOrderEntry_deprecated,
   useSymbolsInfo,
+  useTickerStream,
   useWS,
 } from "@paxeer-network/hooks";
 import { LocaleCode, useLocaleCode } from "@paxeer-network/i18n";
 import { WS } from "@paxeer-network/net";
 import {
-  AccountStatusEnum,
   MarginMode,
   OrderSide,
   OrderType,
@@ -102,7 +101,6 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
     null,
   );
   const apiBaseUrl: string = useConfig("apiBaseUrl") as string;
-  const { state: accountState } = useAccount();
   const [side, setSide] = useState<OrderSide>(OrderSide.SELL);
   const symbolsInfo = useSymbolsInfo();
   const symbolsInfoRef = useRef(symbolsInfo);
@@ -240,16 +238,6 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
   };
 
   const chartRef = useRef<HTMLDivElement>(null);
-  const isLoggedIn = useMemo(() => {
-    if (
-      accountState.status < AccountStatusEnum.EnableTrading &&
-      accountState.status !== AccountStatusEnum.EnableTradingWithoutConnected
-    ) {
-      return false;
-    }
-    return true;
-  }, [accountState]);
-
   const broker = useBroker({
     closeConfirm: closePositionConfirmCallback,
     colorConfig,
@@ -257,11 +245,21 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
     symbol: symbol ?? "",
     mode,
   });
-  const [createRenderer, removeRenderer] = useCreateRenderer(
+  const [createRenderer, removeRenderer, renderer] = useCreateRenderer(
     symbol!,
     displayControlState,
     marginMode,
   );
+  // The fallback keeps hook order stable for the optional pre-symbol render.
+  const ticker = useTickerStream(symbol ?? "PAX");
+
+  useEffect(() => {
+    if (!renderer) return;
+    renderer.renderMarkPrice(
+      symbol ?? "",
+      symbol ? ticker?.mark_price : undefined,
+    );
+  }, [renderer, symbol, ticker?.mark_price]);
 
   const onFullScreenChange = () => {
     if (fullscreen) {
@@ -488,20 +486,18 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
     if (chart.current && chart.current?.instance) {
       chart.current?.instance?.onChartReady(() => {
         setReadyWidget(chart.current?.instance ?? null);
-        if (isLoggedIn && chart.current?.instance) {
-          createRenderer(
-            chart.current.instance,
-            undefined,
-            broker,
-            chartRef.current!,
-          );
-        }
       });
     }
     return () => {
       removeRenderer();
     };
-  }, [chart.current, isLoggedIn]);
+  }, [chart.current]);
+
+  useEffect(() => {
+    if (!readyWidget) return;
+    createRenderer(readyWidget, undefined, broker, chartRef.current!);
+    return () => removeRenderer();
+  }, [readyWidget, broker]);
 
   useEffect(() => {
     if (!symbol || !chart.current) {

@@ -67,8 +67,9 @@ export const ERROR_CATALOG: Record<ErrorCode, CatalogEntry> = {
   WALLET_TIMEOUT: {
     code: "WALLET_TIMEOUT",
     title: "Wallet timed out",
-    message: "The wallet didn't respond in time.",
-    suggestedFix: "Open your wallet, then try again.",
+    message:
+      "The wallet request timed out. The order may have been sent, so check Orders and Positions before trying again.",
+    suggestedFix: "Check Orders and Positions before trying again.",
     severity: "warning",
     isReportable: true,
     isRetryable: true,
@@ -81,6 +82,15 @@ export const ERROR_CATALOG: Record<ErrorCode, CatalogEntry> = {
     message: "We can't reach the Paxeer Network right now.",
     suggestedFix: "Check your internet, then retry in a few seconds.",
     severity: "error",
+    isReportable: true,
+    isRetryable: true,
+  },
+  RPC_SUBMISSION_TIMEOUT: {
+    code: "RPC_SUBMISSION_TIMEOUT",
+    title: "Network did not answer",
+    message: "The network did not answer in time, so nothing was sent.",
+    suggestedFix: "Try again in a few seconds.",
+    severity: "warning",
     isReportable: true,
     isRetryable: true,
   },
@@ -136,7 +146,7 @@ export const ERROR_CATALOG: Record<ErrorCode, CatalogEntry> = {
   RPC_TX_TIMEOUT: {
     code: "RPC_TX_TIMEOUT",
     title: "Transaction taking longer than usual",
-    message: "Your transaction is still pending after a while.",
+    message: "Sent, but not confirmed yet. Check Orders and Positions.",
     suggestedFix:
       "Check your wallet — if it's stuck, speed up or cancel from there.",
     severity: "warning",
@@ -354,6 +364,15 @@ export const ERROR_CATALOG: Record<ErrorCode, CatalogEntry> = {
     isReportable: false,
     isRetryable: true,
   },
+  TRADE_QUOTE_UNAVAILABLE: {
+    code: "TRADE_QUOTE_UNAVAILABLE",
+    title: "Market quote unavailable",
+    message: "We couldn't get a market quote, so nothing was sent.",
+    suggestedFix: "Try again when the market quote is available.",
+    severity: "warning",
+    isReportable: true,
+    isRetryable: true,
+  },
   TRADE_POSITION_LIQUIDATABLE: {
     code: "TRADE_POSITION_LIQUIDATABLE",
     title: "Position underwater",
@@ -429,8 +448,7 @@ export const ERROR_CATALOG: Record<ErrorCode, CatalogEntry> = {
   UNKNOWN: {
     code: "UNKNOWN",
     title: "Something went wrong",
-    message:
-      "We couldn't complete your request. Please try again shortly.",
+    message: "We couldn't complete your request. Please try again shortly.",
     suggestedFix: "Try again — if it keeps happening, send us a report.",
     severity: "error",
     isReportable: true,

@@ -10,6 +10,12 @@ import { InputHTMLAttributes } from "react";
 import { findLongestCommonSubString } from "@paxeer-network/utils";
 import { InputFormatter } from "./formatter/inputFormatter";
 
+const SELECTION_INPUT_TYPES = new Set(["text", "search", "url", "tel", "password"]);
+
+function supportsSelection(input: HTMLInputElement): boolean {
+  return SELECTION_INPUT_TYPES.has(input.type);
+}
+
 export interface BaseInputProps<T = string> extends Omit<
   InputHTMLAttributes<HTMLInputElement>,
   "size" | "prefix" | "disabled" | "inputMode" | "color"
@@ -119,17 +125,20 @@ export const BaseInput = forwardRef<HTMLInputElement, BaseInputProps>(
     // fix cursor pointer jump to end;
     useEffect(() => {
       if (document.activeElement !== innerInputRef.current) return;
+      const input = innerInputRef.current;
+      if (!input || !supportsSelection(input)) return;
       // filter the thousands separator
       const nextValueLen = `${formattedValue}`.length;
       const prevValueLen = prevInputValue.current?.length || 0;
 
       const next = cursor ? cursor + (nextValueLen - prevValueLen) : 0;
-      innerInputRef.current?.setSelectionRange(next, next);
+      input.setSelectionRange(next, next);
     }, [formattedValue]);
 
     const onInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+      const hasSelection = supportsSelection(event.target);
       if (event.target.value.length < (props.value as string)?.length) {
-        const currentCursor = event.target.selectionStart;
+        const currentCursor = hasSelection ? event.target.selectionStart : null;
         const diffIndex = findLongestCommonSubString(
           `${props.value}`,
           event.target.value,
@@ -144,7 +153,9 @@ export const BaseInput = forwardRef<HTMLInputElement, BaseInputProps>(
               diffIndex - 1,
             )}${event.target.value.substring(diffIndex)}`;
 
-            event.target.selectionStart = currentCursor ? currentCursor - 1 : 0;
+            if (hasSelection) {
+              event.target.selectionStart = currentCursor ? currentCursor - 1 : 0;
+            }
           }
         }
       }
@@ -161,7 +172,7 @@ export const BaseInput = forwardRef<HTMLInputElement, BaseInputProps>(
         onValueChange(value);
       }
       prevInputValue.current = event.target.value;
-      setCursor(event.target.selectionStart);
+      setCursor(hasSelection ? event.target.selectionStart : null);
     };
 
     const onInputFocus = (event: React.FocusEvent<HTMLInputElement>) => {

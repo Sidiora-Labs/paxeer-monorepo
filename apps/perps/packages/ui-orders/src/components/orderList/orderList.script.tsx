@@ -22,7 +22,14 @@ import {
   OrderSide,
   API,
 } from "@paxeer-network/types";
-import { cue, modal, usePagination, Text, Table } from "@paxeer-network/ui";
+import {
+  cue,
+  modal,
+  usePagination,
+  Text,
+  Table,
+  toast,
+} from "@paxeer-network/ui";
 import { SharePnLConfig } from "@paxeer-network/ui-share";
 import { formatSymbol } from "@paxeer-network/utils";
 import { areDatesEqual } from "../../utils/util";
@@ -160,8 +167,13 @@ export const useOrderListScript = (props: useOrderListScriptOptions) => {
     }
   }, [pageSize, typePageSize]);
 
+  // The orders the list shows, which are the ones "Cancel all" cancels.
+  const total = (data ?? []).filter(
+    (order) => !props.symbol || order.symbol === props.symbol,
+  ).length;
+
   const onCancelAll = useCallback(() => {
-    const { title, content } = getDialogInfo(type, t, props.symbol);
+    const { title, content } = getDialogInfo(type, t, props.symbol, total);
 
     modal.confirm({
       title: title,
@@ -175,22 +187,27 @@ export const useOrderListScript = (props: useOrderListScriptOptions) => {
           } else {
             await cancelAllPendingOrders(props.symbol);
           }
+          toast.success(t("orders.cancelAll.success", { count: total }));
           cue("cancelled");
           refresh();
           return Promise.resolve(true);
         } catch (error) {
-          // @ts-ignore
-          if (error?.message !== undefined) {
-            // @ts-ignore
-            toast.error(errorMessageForDisplay(error));
-          }
+          toast.error(errorMessageForDisplay(error));
           return Promise.resolve(false);
         } finally {
-          Promise.resolve();
+          refresh();
         }
       },
     });
-  }, [type, t, props.symbol]);
+  }, [
+    type,
+    t,
+    props.symbol,
+    total,
+    cancelAllPendingOrders,
+    cancelAllTPSLOrders,
+    refresh,
+  ]);
 
   const formattedData = useFormatOrderHistory(data ?? EMPTY_ORDERS);
 
@@ -487,7 +504,12 @@ export const formatDatePickerRange = (option: { from?: Date; to?: Date }) => ({
 
 type TranslationFn = (...args: any[]) => string;
 
-const getDialogInfo = (type: TabType, t: TranslationFn, symbol?: string) => {
+const getDialogInfo = (
+  type: TabType,
+  t: TranslationFn,
+  symbol?: string,
+  count = 0,
+) => {
   const formattedSymbol = symbol ? formatSymbol(symbol, "base") : symbol;
   switch (type) {
     case TabType.pending:
@@ -496,14 +518,14 @@ const getDialogInfo = (type: TabType, t: TranslationFn, symbol?: string) => {
           title: t("orders.pending.cancelAll.forSymbol", {
             symbol: formattedSymbol,
           }),
-          content: t("orders.pending.cancelAll.forSymbol.description", {
+          content: `${t("orders.pending.cancelAll.forSymbol.description", {
             symbol: formattedSymbol,
-          }),
+          })} ${t("orders.cancelAll.confirmation", { count })}`,
         };
       }
       return {
         title: t("orders.pending.cancelAll"),
-        content: t("orders.pending.cancelAll.description"),
+        content: `${t("orders.pending.cancelAll.description")} ${t("orders.cancelAll.confirmation", { count })}`,
       };
     case TabType.tp_sl:
       if (symbol !== undefined) {
@@ -511,14 +533,14 @@ const getDialogInfo = (type: TabType, t: TranslationFn, symbol?: string) => {
           title: t("orders.tpsl.cancelAll.forSymbol", {
             symbol: formattedSymbol,
           }),
-          content: t("orders.tpsl.cancelAll.forSymbol.description", {
+          content: `${t("orders.tpsl.cancelAll.forSymbol.description", {
             symbol: formattedSymbol,
-          }),
+          })} ${t("orders.cancelAll.confirmation", { count })}`,
         };
       }
       return {
         title: t("orders.tpsl.cancelAll"),
-        content: t("orders.tpsl.cancelAll.description"),
+        content: `${t("orders.tpsl.cancelAll.description")} ${t("orders.cancelAll.confirmation", { count })}`,
       };
     default:
       return {

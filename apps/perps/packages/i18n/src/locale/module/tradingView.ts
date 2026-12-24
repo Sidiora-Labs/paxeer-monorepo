@@ -1,4 +1,6 @@
 export const tradingView = {
+  "tradingView.index": "Index",
+  "tradingView.mark": "Mark",
   "tradingView.timeInterval.1m": "1m",
   "tradingView.timeInterval.3m": "3m",
   "tradingView.timeInterval.5m": "5m",

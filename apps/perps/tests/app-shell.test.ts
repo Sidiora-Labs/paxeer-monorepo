@@ -49,7 +49,7 @@ function applicationShellLeavesThemeAndNavigationToTheWorkspace() {
 test(applicationShellLeavesThemeAndNavigationToTheWorkspace);
 
 function scaffoldFooterContainsTheLegalLinksBesideTheWorkspaceName() {
-  const source = readSource("native/PaxeerNetwork.tsx");
+  const source = readSource("native/PaxeerWorkspace.tsx");
   const scaffold = descendants(source).find(
     (node): node is ts.VariableDeclaration =>
       ts.isVariableDeclaration(node) &&
@@ -119,7 +119,7 @@ test(scaffoldFooterContainsTheLegalLinksBesideTheWorkspaceName);
 
 function legalPagesAndConsentShareTheDeclaredWorkspaceTheme() {
   const legal = readSource("legal/LegalLayout.tsx");
-  const native = readSource("native/PaxeerNetwork.tsx");
+  const native = readSource("native/PaxeerWorkspace.tsx");
   for (const source of [legal, native]) {
     const declaration = descendants(source)
       .filter(ts.isImportDeclaration)

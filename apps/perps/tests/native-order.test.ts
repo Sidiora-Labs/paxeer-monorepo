@@ -8,6 +8,7 @@ let nativeOrderModule: NativeOrderModule | undefined;
 let perpsConfigModule: PerpsConfigModule | undefined;
 async function nativeConfig(): Promise<{
   planNativeOrder: NativeOrderModule["planNativeOrder"];
+  nativeOrderFunding: NativeOrderModule["nativeOrderFunding"];
   PERPS_MARKETS: PerpsConfigModule["PERPS_MARKETS"];
   COLLATERAL_TOKENS: PerpsConfigModule["COLLATERAL_TOKENS"];
 }> {
@@ -34,6 +35,67 @@ test("market form converts exact USD collateral and 18 decimal contract leverage
   assert.equal(plan.collateralToken, COLLATERAL_TOKENS.usdc.address);
   assert.equal(plan.sizeUsd, 30_000_030_000_000_000_000n);
 });
+
+function venueLots(sizeUsd: bigint, mark: bigint, lotSize: bigint) {
+  return ((sizeUsd * 10n ** 18n) / mark / lotSize) * lotSize;
+}
+
+test("market sizing keeps five lots when the mark rises or falls", async () => {
+  const { planNativeOrder } = await nativeConfig();
+  const mark = 2_951_009_000_000_000_000n;
+  const lotSize = 10n ** 18n;
+  const plan = planNativeOrder(
+    { ...order, symbol: "PAX", order_quantity: "5" },
+    2.951009,
+    3,
+    lotSize,
+  );
+  assert.equal(
+    venueLots(plan.sizeUsd, 2_951_391_000_000_000_000n, lotSize),
+    5n * lotSize,
+  );
+  assert.equal(
+    venueLots(plan.sizeUsd, mark - 1_000_000_000_000n, lotSize),
+    5n * lotSize,
+  );
+  assert.equal(plan.requestedSizeUsd, 14_755_045_000_000_000_000n);
+});
+
+test("market sizing preserves sell direction and non-unit lots", async () => {
+  const { planNativeOrder } = await nativeConfig();
+  const lotSize = 100_000_000_000_000_000n;
+  const plan = planNativeOrder(
+    { ...order, symbol: "PAX", side: "SELL", order_quantity: "1.2" },
+    2.951009,
+    3,
+    lotSize,
+  );
+  assert.equal(plan.isLong, false);
+  assert.equal(
+    venueLots(plan.sizeUsd, 2_951_391_000_000_000_000n, lotSize),
+    1_200_000_000_000_000_000n,
+  );
+});
+
+test("market buffer does not increase margin or fee funding", async () => {
+  const { planNativeOrder, nativeOrderFunding } = await nativeConfig();
+  const plan = planNativeOrder(
+    { ...order, symbol: "PAX", order_quantity: "5" },
+    2.951009,
+    3,
+    10n ** 18n,
+  );
+  assert.ok(plan.sizeUsd > plan.requestedSizeUsd);
+  const funded = nativeOrderFunding(plan, 100, "0", 3, 0);
+  const typed = nativeOrderFunding(
+    { sizeUsd: plan.requestedSizeUsd },
+    100,
+    "0",
+    3,
+    0,
+  );
+  assert.deepEqual(funded, typed);
+});
 test("limit order uses entered price and rounds collateral down at token precision", async () => {
   const { planNativeOrder } = await nativeConfig();
   const plan = planNativeOrder(
@@ -48,6 +110,20 @@ test("limit order uses entered price and rounds collateral down at token precisi
   );
   assert.equal(plan.collateralAmount, 29_999_900n);
   assert.equal(plan.triggerPrice, 2_999_990_000_000_000_000_000n);
+});
+test("limit orders refuse blank and zero prices instead of using the mark price", async () => {
+  const { planNativeOrder } = await nativeConfig();
+  for (const order_price of ["", "0"]) {
+    assert.throws(
+      () =>
+        planNativeOrder(
+          { ...order, order_type: "LIMIT", order_price },
+          3000,
+          3,
+        ),
+      /price must be positive/i,
+    );
+  }
 });
 test("native plans reject unsupported markets, sides, invalid size, missing prices and excessive leverage", async () => {
   const { planNativeOrder, PERPS_MARKETS } = await nativeConfig();

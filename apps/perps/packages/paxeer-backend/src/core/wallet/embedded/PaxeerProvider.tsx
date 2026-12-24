@@ -148,6 +148,10 @@ export function PaxeerProvider({ children }: PaxeerProviderProps) {
           return { ok: false, error: errorMessageForDisplay(error) };
         }
         return { ok: true };
+      } catch (error) {
+        const message = errorMessageForDisplay(error);
+        setAuthError(message);
+        return { ok: false, error: message };
       } finally {
         setAuthBusy(false);
       }

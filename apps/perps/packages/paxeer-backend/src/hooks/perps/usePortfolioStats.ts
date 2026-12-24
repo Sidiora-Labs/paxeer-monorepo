@@ -16,9 +16,13 @@ import {
   readPositionDetails,
   type PositionDetailsById,
 } from "../../core/perps/positionDetails";
-import { getPublicClient } from "@paxeer-network/paxeer-backend/core/viem/clients";
+import {
+  getEndpointClients,
+  getPublicClient,
+} from "@paxeer-network/paxeer-backend/core/viem/clients";
 import { INDEXER_GRAPHQL } from "@paxeer-network/paxeer-backend/core/perps/config";
 import { subscribeStream } from "@paxeer-network/paxeer-backend/core/graphql/client";
+import { readChainOpenPositions } from "@paxeer-network/paxeer-backend/core/perps/chainLists";
 import {
   activePoll,
   isPageActive,
@@ -91,7 +95,9 @@ export interface PortfolioStats {
 interface RawSnapshot {
   positionsStale: boolean;
   positions: any[];
+  positionsLoaded: boolean;
   account: AccountTotals;
+  accountLoaded: boolean;
   accountAddress: string | null;
   maintenanceMarginUsd: AccountState["maintenanceMarginUsd"] | null;
   isLoading: boolean;
@@ -101,7 +107,9 @@ interface RawSnapshot {
 const EMPTY_RAW: RawSnapshot = {
   positionsStale: false,
   positions: [],
+  positionsLoaded: false,
   account: EMPTY_ACCOUNT,
+  accountLoaded: false,
   accountAddress: null,
   maintenanceMarginUsd: null,
   isLoading: false,
@@ -117,6 +125,7 @@ interface PortfolioSession {
   liveVersion: number;
   snapshotRequest: number;
   accountRequest: number;
+  requiredBlock?: bigint;
   retry?: ReturnType<typeof setTimeout>;
   retryDelay?: number;
 }
@@ -124,6 +133,7 @@ let _session: PortfolioSession | null = null;
 let _accountTimer: CancelTask | null = null;
 let _resyncCleanup: CancelTask | null = null;
 let _posUnsubscribe: (() => void) | null = null;
+let _refreshPositionsListener: ((event: Event) => void) | null = null;
 
 // ── Locally-closed position IDs ────────────────────────────────────────
 // Tracks positionIds the user closed during this browser session so the
@@ -222,7 +232,8 @@ async function _fetchAccount(session: PortfolioSession) {
   const addr = session.address;
   if (!isPageActive()) return;
   const request = ++session.accountRequest;
-  const current = () => _session === session && request === session.accountRequest;
+  const current = () =>
+    _session === session && request === session.accountRequest;
   try {
     const account = await getPublicClient().readContract(
       buildGetAccount(addr as `0x${string}`),
@@ -231,15 +242,13 @@ async function _fetchAccount(session: PortfolioSession) {
     _setRaw({
       account,
       accountAddress: addr,
+      accountLoaded: true,
       maintenanceMarginUsd: account.maintenanceMarginUsd,
     });
   } catch {
-    if (current())
-      _setRaw({
-        account: EMPTY_ACCOUNT,
-        accountAddress: addr,
-        maintenanceMarginUsd: null,
-      });
+    // Preserve the last successful account snapshot. An empty account is a
+    // valid result, so resetting to EMPTY_ACCOUNT here would display zeroes
+    // during a transient RPC failure.
   } finally {
     if (current()) {
       _setRaw({ isAccountLoading: false });
@@ -270,9 +279,29 @@ const POSITION_CHANGED_QUERY = /* GraphQL */ `
   }
 `;
 
-async function _fetchPositionsOnce(session: PortfolioSession) {
+function eventBlockNumber(event: Event): bigint | undefined {
+  const value = (event as CustomEvent<{ blockNumber?: unknown }>).detail
+    ?.blockNumber;
+  if (typeof value === "bigint") return value;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0)
+    return BigInt(value);
+  if (typeof value === "string" && /^\d+$/.test(value)) return BigInt(value);
+  return undefined;
+}
+
+async function _fetchPositionsOnce(
+  session: PortfolioSession,
+  requiredBlock?: bigint,
+) {
   clearTimeout(session.retry);
   const addr = session.address;
+  if (
+    requiredBlock !== undefined &&
+    (session.requiredBlock === undefined ||
+      requiredBlock > session.requiredBlock)
+  )
+    session.requiredBlock = requiredBlock;
+  const blockNumber = session.requiredBlock;
   const liveVersion = session.liveVersion;
   const request = ++session.snapshotRequest;
   const current = () =>
@@ -280,17 +309,61 @@ async function _fetchPositionsOnce(session: PortfolioSession) {
     session.liveVersion === liveVersion &&
     session.snapshotRequest === request;
   try {
-    const positions = await fetchPortfolioPositions(addr);
+    const [chainResult, indexerResult] = await Promise.allSettled([
+      readChainOpenPositions(addr as `0x${string}`, undefined, {
+        requiredBlock: blockNumber,
+        previous: _raw.positions,
+        endpoints: () => getEndpointClients(),
+      }),
+      fetchPortfolioPositions(addr),
+    ]);
     // A full-list push supersedes every snapshot already in flight. Session
     // identity also invalidates requests across a stop/reopen of the same account.
     if (!current()) return;
+    if (chainResult.status !== "fulfilled") throw chainResult.reason;
+    const chainRows = chainResult.value;
+    if (
+      chainRows.blockNumber !== undefined &&
+      (session.requiredBlock === undefined ||
+        chainRows.blockNumber > session.requiredBlock)
+    )
+      session.requiredBlock = chainRows.blockNumber;
+    const positions = chainRows;
+    const indexed =
+      indexerResult.status === "fulfilled" ? indexerResult.value : [];
+    const indexedById = new Map(
+      indexed.map((position) => [String(position.positionId), position]),
+    );
+    const merged = positions.map((position) => ({
+      ...indexedById.get(String(position.positionId)),
+      ...position,
+      openedAt:
+        indexedById.get(String(position.positionId))?.openedAt ??
+        position.openedAt,
+      openTxHash:
+        indexedById.get(String(position.positionId))?.openTxHash ?? null,
+    }));
+    // The chain is authoritative for whether a position ID still exists.
+    // The indexer can lag a close and must not keep a locally hidden ID alive.
     _reconcileLocallyClosed(positions);
     session.retryDelay = undefined;
-    _setRaw({ positions, positionsStale: false });
+    _setRaw({
+      positions: merged,
+      positionsLoaded: true,
+      positionsStale: Boolean((chainResult.value as any).stale),
+      isLoading: false,
+    });
     _requestPositionDetails();
+    if ((chainResult.value as any).stale && current()) {
+      session.retry = setTimeout(() => {
+        if (current()) void _fetchPositionsOnce(session);
+      }, 750);
+    }
   } catch {
     if (!current()) return;
-    _setRaw({ positionsStale: true });
+    // Keep an empty first response in the loading state so a failed chain
+    // read never gets rendered as a confirmed "no results" answer.
+    _setRaw({ positionsStale: true, isLoading: !_raw.positionsLoaded });
     const delay = session.retryDelay ?? 1_000;
     session.retryDelay = Math.min(delay * 2, 15_000);
     session.retry = setTimeout(() => {
@@ -312,13 +385,13 @@ async function _fetchPositionsOnce(session: PortfolioSession) {
  * Captures the active account session at call time so unmounting or
  * switching accounts mid-flight cancels remaining retries cleanly.
  */
-export function refreshPositions() {
+export function refreshPositions(blockNumber?: bigint) {
   const session = _session;
   if (!session) return;
-  _fetchPositionsOnce(session);
+  _fetchPositionsOnce(session, blockNumber);
   for (const delay of [2_000, 6_000]) {
     setTimeout(() => {
-      if (_session === session) _fetchPositionsOnce(session);
+      if (_session === session) _fetchPositionsOnce(session, blockNumber);
     }, delay);
   }
 }
@@ -330,6 +403,13 @@ function refreshAccount() {
 function _stopPolling() {
   if (typeof window !== "undefined")
     window.removeEventListener("paxeer-network:transaction", refreshAccount);
+  if (typeof window !== "undefined" && _refreshPositionsListener) {
+    window.removeEventListener(
+      "paxeer-network:transaction",
+      _refreshPositionsListener,
+    );
+    _refreshPositionsListener = null;
+  }
   clearTimeout(_session?.retry);
   _session = null;
   if (_accountTimer) {
@@ -359,12 +439,28 @@ function _startPolling(addr: string) {
   _notify();
   Promise.all([_fetchAccount(session), _fetchPositionsOnce(session)]).finally(
     () => {
-      if (_session === session) _setRaw({ isLoading: false });
+      if (_session === session && !_raw.positionsStale)
+        _setRaw({ isLoading: false });
     },
   );
-  if (typeof window !== "undefined")
+  if (typeof window !== "undefined") {
     window.addEventListener("paxeer-network:transaction", refreshAccount);
-  _accountTimer = activePoll(() => _fetchAccount(session), 15_000, false);
+    _refreshPositionsListener = (event: Event) => {
+      void _fetchPositionsOnce(session, eventBlockNumber(event));
+    };
+    window.addEventListener(
+      "paxeer-network:transaction",
+      _refreshPositionsListener,
+    );
+  }
+  _accountTimer = activePoll(
+    () => {
+      void _fetchAccount(session);
+      void _fetchPositionsOnce(session);
+    },
+    10_000,
+    false,
+  );
   _resyncCleanup = onStreamResync((url) => {
     if (url === INDEXER_GRAPHQL.wsUrl && _session === session) {
       void _fetchPositionsOnce(session);
@@ -379,14 +475,8 @@ function _startPolling(addr: string) {
     variables: { userAddress: addr },
     onData: (data) => {
       if (_session !== session) return;
-      clearTimeout(session.retry);
-      session.retryDelay = undefined;
-      session.liveVersion++;
       refreshAccount();
-      const positions = data.positionChanged ?? [];
-      _reconcileLocallyClosed(positions);
-      _setRaw({ positions, positionsStale: false });
-      _requestPositionDetails();
+      void _fetchPositionsOnce(session);
     },
   });
 }
@@ -454,7 +544,9 @@ export function usePortfolioStats(): PortfolioStats {
     isLoading: raw.isLoading,
     isAccountLoading:
       wantedAddress !== null &&
-      (raw.isAccountLoading || raw.accountAddress !== wantedAddress),
+      (raw.isAccountLoading ||
+        !raw.accountLoaded ||
+        raw.accountAddress !== wantedAddress),
     freeCollateral:
       raw.accountAddress === wantedAddress ? totals.freeCollateral : 0,
     positionsStale: wantedAddress !== null && raw.positionsStale,

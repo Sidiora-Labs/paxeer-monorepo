@@ -7,6 +7,49 @@ export interface FundingRateRow {
   next_funding_time?: number | null;
 }
 
+function fundingRateValue(
+  row: FundingRateRow | null | undefined,
+): string | null {
+  const predicted = row?.est_funding_rate;
+  if (predicted != null && Number.isFinite(predicted)) {
+    return String(predicted);
+  }
+
+  return fundingWadDecimal(row?.last_funding_rate_hourly ?? null);
+}
+
+/** The venue rate converted to the eight-hour period shown by the markets list. */
+export function fundingRate8h(
+  row: FundingRateRow | null | undefined,
+  fundingPeriod: number | null | undefined,
+  now = Date.now(),
+): number | null {
+  const rate = fundingRateValue(row);
+  if (rate == null) return null;
+
+  if (
+    row?.est_funding_rate != null &&
+    Number.isFinite(row.est_funding_rate) &&
+    row.next_funding_time != null &&
+    now > row.next_funding_time
+  )
+    return null;
+
+  // The settled ticker value is hourly. Predicted values use their configured
+  // settlement period, matching the trade-page funding display rule.
+  const multiplier =
+    row?.est_funding_rate != null &&
+    Number.isFinite(row.est_funding_rate) &&
+    (row.next_funding_time == null || now <= row.next_funding_time)
+      ? fundingPeriod && fundingPeriod > 0
+        ? new Decimal(8).div(fundingPeriod)
+        : null
+      : new Decimal(8);
+  return multiplier == null
+    ? null
+    : new Decimal(rate).mul(multiplier).toNumber();
+}
+
 /** Funding percentage and time remaining for a market row at a clock value. */
 export function fundingRateDisplay(
   row: FundingRateRow | null | undefined,
@@ -32,7 +75,7 @@ export function fundingRateDisplay(
     };
   }
 
-  const hourly = fundingWadDecimal(row?.last_funding_rate_hourly ?? null);
+  const hourly = fundingRateValue(row);
   return {
     est_funding_rate:
       hourly === null

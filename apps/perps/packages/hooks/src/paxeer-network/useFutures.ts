@@ -13,7 +13,8 @@ export const useFutures = () => {
   const rwaSymbolsInfo = useRwaSymbolsInfoStore();
 
   const { data } = useQuery<API.MarketInfo[]>("/v1/public/futures", {
-    // 24 hours
+    // Keep REST marks current while the market socket is unavailable or stale.
+    refreshInterval: 5_000,
     focusThrottleInterval: 1000 * 60 * 60 * 24,
     revalidateOnFocus: true,
     // 24 hours

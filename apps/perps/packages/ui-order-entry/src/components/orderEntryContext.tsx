@@ -12,6 +12,7 @@ import { InputType, QuantityInputType } from "../types";
 export type OrderEntryContextState = {
   errors: OrderValidationResult | null;
   errorMsgVisible: boolean;
+  quantityError?: string;
   symbolInfo: API.SymbolExt;
   onFocus: (type: InputType) => FocusEventHandler;
   onBlur: (type: InputType) => FocusEventHandler;

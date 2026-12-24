@@ -74,7 +74,7 @@ export function CookieBanner() {
       aria-label="Cookie consent"
       aria-describedby="cookie-consent-description"
       aria-modal="false"
-      className="cookie-consent-banner oui-z-40 oui-w-full oui-px-2 max-xl:[&.cookie-consent-banner]:oui-bottom-[calc(theme(spacing.16)+theme(spacing.2)+env(safe-area-inset-bottom,0px))] max-xl:[&.cookie-consent-banner]:oui-mb-[calc(theme(spacing.16)+theme(spacing.2)+env(safe-area-inset-bottom,0px))] max-xl:[&.cookie-consent-banner]:oui-mt-2 xl:oui-max-w-lg xl:oui-px-0 xl:[&.cookie-consent-banner]:oui-left-6 xl:[&.cookie-consent-banner]:oui-transform-none"
+      className="cookie-consent-banner oui-z-40 oui-w-full oui-px-2"
     >
       <div className="oui-rounded oui-border oui-border-line-12 oui-bg-base-9 oui-shadow-lg oui-p-4 xl:oui-p-5">
         <div className="oui-flex oui-items-center oui-justify-between oui-gap-3 oui-mb-2">
@@ -96,9 +96,10 @@ export function CookieBanner() {
           id="cookie-consent-description"
           className="oui-text-sm oui-text-base-contrast-54 oui-mb-4"
         >
-          Paxeer Xtrades uses essential cookies required for the platform to function,
-          and optional analytics cookies to help us understand how you use the
-          app. We never sell your data or share it with advertisers. Read our{" "}
+          Paxeer Xtrades uses essential cookies required for the platform to
+          function, and optional analytics cookies to help us understand how you
+          use the app. We never sell your data or share it with advertisers.
+          Read our{" "}
           <Link
             href="/cookies"
             className="oui-text-base-contrast oui-underline oui-underline-offset-2"

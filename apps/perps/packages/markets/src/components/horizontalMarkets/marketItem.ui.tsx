@@ -6,7 +6,7 @@ import { SymbolDisplay } from "../symbolDisplay";
 export interface MarketItemProps {
   symbol: string;
   tickerData: {
-    "24h_close": number;
+    mark_price: number;
     change: number;
     quote_dp: number;
     quote_tick: number;
@@ -51,7 +51,7 @@ const MarketItemComponent: React.FC<MarketItemProps> = (props) => {
           size="xs"
           className="oui-text-base-contrast-80"
         >
-          {tickerData["24h_close"]}
+          {tickerData.mark_price}
         </Text.numeral>
       </Flex>
 
@@ -81,7 +81,7 @@ export const MarketItem = React.memo<MarketItemProps>(
     return (
       prevProps.symbol === nextProps.symbol &&
       prevProps.isActive === nextProps.isActive &&
-      prevProps.tickerData["24h_close"] === nextProps.tickerData["24h_close"] &&
+      prevProps.tickerData.mark_price === nextProps.tickerData.mark_price &&
       prevProps.tickerData.change === nextProps.tickerData.change &&
       prevProps.tickerData.quote_dp === nextProps.tickerData.quote_dp &&
       prevProps.tickerData.quote_tick === nextProps.tickerData.quote_tick &&

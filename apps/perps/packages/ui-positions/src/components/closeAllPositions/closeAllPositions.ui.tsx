@@ -12,6 +12,7 @@ import {
   SimpleSheet,
   Text,
   useScreen,
+  useSubmissionWaiting,
 } from "@paxeer-network/ui";
 import type { CloseAllPositionsState } from "./closeAllPositions.script";
 import { CloseType } from "./closeAllPositions.script";
@@ -33,6 +34,7 @@ export const CloseAllPositions: FC<CloseAllPositionsProps> = (props) => {
   const { t } = useTranslation();
   const { isMobile } = useScreen();
   const [open, setOpen] = useState(false);
+  const { slow, walletRequested } = useSubmissionWaiting(isClosing);
   const [selectedCloseType, setSelectedCloseType] = useState<CloseType>(
     CloseType.ALL,
   );
@@ -101,6 +103,11 @@ export const CloseAllPositions: FC<CloseAllPositionsProps> = (props) => {
         >
           {t("common.confirm")}
         </Button>
+        {isClosing && !walletRequested && (
+          <Text className="oui-text-xs oui-text-base-contrast-54">
+            {t(slow ? "orderEntry.networkSlow" : "orderEntry.networkWaiting")}
+          </Text>
+        )}
       </Flex>
     </Flex>
   );

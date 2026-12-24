@@ -14,7 +14,7 @@ import {
 
 async function nativeBinding() {
   process.env.NEXT_PUBLIC_PERPS_GATEWAY_URL ??=
-    "https://api1.mainnet-beta.paxeer.network";
+    "https://api2.mainnet-beta.paxeer.network";
   const client = await import("../packages/paxeer-backend/src/nativeClient");
   const metadata =
     await import("../packages/paxeer-backend/src/nativeMetadata");
@@ -371,9 +371,9 @@ if (isMainThread) {
     const original = getNativeSnapshot();
     try {
       process.env.NEXT_PUBLIC_PAXEER_RPC_URLS =
-        "https://api1.mainnet-beta.paxeer.network";
+        "https://api2.mainnet-beta.paxeer.network";
       process.env.NEXT_PUBLIC_PERPS_GATEWAY_URL =
-        "https://api1.mainnet-beta.paxeer.network";
+        "https://api2.mainnet-beta.paxeer.network";
       await cases[workerData as keyof typeof cases]();
     } finally {
       updateNativeSnapshot(original);

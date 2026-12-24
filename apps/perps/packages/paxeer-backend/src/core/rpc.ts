@@ -11,11 +11,25 @@
 // var into Vercel — keep both forms here so a hot-fix can ship without
 // a redeploy.
 
-import { fallback, http, type Transport } from "viem";
+import {
+  ContractFunctionExecutionError,
+  ContractFunctionRevertedError,
+  HttpRequestError,
+  InternalRpcError,
+  RpcRequestError,
+  TimeoutError,
+  UserRejectedRequestError,
+  fallback,
+  http,
+  type Transport,
+} from "viem";
 
-const DEFAULT_PAXEER_RPCS = [1, 2, 3, 9, 10, 14].map(
+// api1 is a load-balanced pool and can briefly serve a stale chain head.
+const DEFAULT_PAXEER_RPCS = [2, 3, 9, 10, 14].map(
   (id) => `https://api${id}.mainnet-beta.paxeer.network`,
 );
+export const PAXEER_READ_RPC_TIMEOUT_MS = 3_000;
+export const PAXEER_SUBMISSION_RPC_TIMEOUT_MS = 15_000;
 
 // JSON-RPC endpoints that must never serve reads, no matter what a
 // deploy env pins:
@@ -93,15 +107,27 @@ export function getPaxeerRpcUrls(): string[] {
  * the only retry surface — otherwise both layers retry and we burn
  * 9 × the budget on a slow node.
  */
-export function buildPaxeerTransport(rank = true): Transport {
+export interface PaxeerTransportOptions {
+  /** Timeout for an individual JSON-RPC request. Reads retain the 3 second default. */
+  timeout?: number;
+  /** Retries performed by each HTTP transport. */
+  retryCount?: number;
+  /** Retries performed by the fallback transport. */
+  fallbackRetryCount?: number;
+}
+
+export function buildPaxeerTransport(
+  rank = true,
+  options: PaxeerTransportOptions = {},
+): Transport {
   const urls = getPaxeerRpcUrls();
   // viem accepts a single transport when the array has one element,
   // but using fallback() unconditionally simplifies upgrade paths
   // (adding a second URL is just an env change).
   const transports = urls.map((url) =>
     http(url, {
-      timeout: 3_000,
-      retryCount: 0,
+      timeout: options.timeout ?? 3_000,
+      retryCount: options.retryCount ?? 0,
     }),
   );
   return fallback(transports, {
@@ -111,7 +137,62 @@ export function buildPaxeerTransport(rank = true): Transport {
       timeout: 1_000,
       weights: { latency: 0.5, stability: 0.5 },
     },
-    retryCount: 2,
+    retryCount: options.fallbackRetryCount ?? 2,
     retryDelay: 200,
+  });
+}
+
+/** A single long-budget transport for write preflight requests. */
+export function buildPaxeerSubmissionTransport(): Transport {
+  // Keep the write budget bounded. A failed or rate-limited node is replaced
+  // by one of the next two, while rank keeps the recently healthy node first.
+  const transports = getPaxeerRpcUrls()
+    .slice(0, 3)
+    .map((url) =>
+      http(url, {
+        timeout: PAXEER_SUBMISSION_RPC_TIMEOUT_MS,
+        retryCount: 0,
+      }),
+    );
+  return fallback(transports, {
+    rank: {
+      interval: 30_000,
+      sampleCount: 3,
+      timeout: 1_000,
+      weights: { latency: 0.5, stability: 0.5 },
+    },
+    // The fallback loop itself visits each endpoint once. Retrying the whole
+    // fallback would multiply the three-endpoint cap.
+    retryCount: 0,
+    retryDelay: 200,
+    // A decoded contract refusal is final for this request. Failover is only
+    // for an unavailable or rate-limited endpoint.
+    shouldThrow: (error) => {
+      if (
+        error instanceof InternalRpcError ||
+        error instanceof RpcRequestError ||
+        error instanceof UserRejectedRequestError
+      )
+        return true;
+      if (error instanceof TimeoutError) return false;
+      if (error instanceof HttpRequestError) {
+        return !(
+          error.status === undefined ||
+          error.status === 429 ||
+          error.status >= 500
+        );
+      }
+      const value = error as { name?: unknown; message?: unknown };
+      const name = typeof value.name === "string" ? value.name : "";
+      const message =
+        typeof value.message === "string" ? value.message : String(error);
+      return (
+        error instanceof ContractFunctionExecutionError ||
+        error instanceof ContractFunctionRevertedError ||
+        name === "ContractFunctionRevertedError" ||
+        name === "ContractFunctionExecutionError" ||
+        /execution reverted|vm exception|revert(?:ed)?/i.test(message)
+      );
+    },
   });
 }

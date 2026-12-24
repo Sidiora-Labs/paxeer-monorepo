@@ -11,10 +11,8 @@ import {
 import { modal } from "@paxeer-network/ui";
 import {
   PositionTPSLPopover,
-  TPSLDetailDialogId,
   TPSLDialogId,
   TPSLSheetId,
-  TPSLDetailSheetId,
 } from "@paxeer-network/ui-tpsl";
 import { Decimal } from "@paxeer-network/utils";
 import { usePositionsRowContext } from "../positionsRowContext";
@@ -36,16 +34,20 @@ export const TPSLButton = () => {
 };
 
 export const TPSLEditIcon = () => {
-  const { position, baseDp, quoteDp, tpslOrder } = usePositionsRowContext();
+  const { position, baseDp, quoteDp } = usePositionsRowContext();
   const { isMobile } = useScreen();
 
+  // A position holds one take profit and one stop loss for its whole size,
+  // so editing opens the same form as adding, filled with the current prices.
   const onEdit = () => {
-    const dialogId = isMobile ? TPSLDetailSheetId : TPSLDetailDialogId;
+    const dialogId = isMobile ? TPSLSheetId : TPSLDialogId;
     modal.show(dialogId, {
-      order: tpslOrder,
-      position: position,
+      position,
+      symbol: position.symbol,
       baseDP: baseDp,
       quoteDP: quoteDp,
+      isEditing: false,
+      positionType: PositionType.FULL,
     });
   };
 

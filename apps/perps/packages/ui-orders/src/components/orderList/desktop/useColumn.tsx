@@ -108,25 +108,19 @@ export const useOrderColumn = (props: {
       case TabType.pending:
         return [
           instrument({
-            width: 200,
+            width: 190,
             showType: true,
             onSymbolChange: onSymbolChange,
             enableSort: false,
           }),
-          // side({ width: 162 }),
+          side({ width: 90 }),
           fillAndQuantity({
-            width: 162,
+            width: 130,
             className: "oui-pe-0",
             enableSort: false,
           }),
-          price({ width: 162, className: "oui-pe-0", enableSort: false }),
-          trailingCallback({ width: 162 }),
-          triggerPrice({ width: 162, className: "oui-pe-0", isPending: true }),
-          bracketOrderPrice({ width: 130 }),
-          estTotal({ width: 162, isPending: true }),
-          reduceOnly({ width: 162 }),
-          hidden({ width: 162 }),
-          orderTime({ width: 162, enableSort: false }),
+          price({ width: 130, className: "oui-pe-0", enableSort: false }),
+          orderTime({ width: 150, enableSort: false }),
           pendingTabCancelBtn({ width: 80 }),
         ];
       case TabType.tp_sl:
@@ -390,13 +384,23 @@ function type(option?: {
     width: option?.width,
     className: option?.className,
     formatter: (value: string, record: any) => {
+      if (record.algo_type === AlgoOrderRootType.POSITIONAL_TP_SL) {
+        const child = record.child_orders?.[0];
+        return child?.algo_type === AlgoOrderType.STOP_LOSS
+          ? `${i18n.t("common.position")} ${i18n.t("tpsl.stopLoss")}`
+          : `${i18n.t("common.position")} ${i18n.t("tpsl.takeProfit")}`;
+      }
       if (!!record.parent_algo_type) {
         if (record.algo_type === AlgoOrderType.STOP_LOSS) {
-          return isPositionalTPSL(record) ? `Position SL` : "SL";
+          return isPositionalTPSL(record)
+            ? `${i18n.t("common.position")} ${i18n.t("tpsl.stopLoss")}`
+            : i18n.t("tpsl.stopLoss");
         }
 
         if (record.algo_type === AlgoOrderType.TAKE_PROFIT) {
-          return isPositionalTPSL(record) ? `Position TP` : "TP";
+          return isPositionalTPSL(record)
+            ? `${i18n.t("common.position")} ${i18n.t("tpsl.takeProfit")}`
+            : i18n.t("tpsl.takeProfit");
         }
       }
 
@@ -441,6 +445,7 @@ function fillAndQuantity(option?: {
         : undefined,
 
     renderPlantText: (value: string, record: any) => {
+      if (isPositionalTPSL(record)) return getPositionalQuantityText(record);
       if (isEntirePositionTPSL(record)) {
         return i18n.t("tpsl.entirePosition");
       }
@@ -456,6 +461,8 @@ function fillAndQuantity(option?: {
       );
     },
     render: (value: string, record: any) => {
+      if (isPositionalTPSL(record) && record.child_orders?.length)
+        return getPositionalQuantityText(record);
       if (isEntirePositionTPSL(record)) {
         return i18n.t("tpsl.entirePosition");
       }
@@ -930,19 +937,25 @@ function orderTime(option?: {
     onSort: option?.enableSort,
     className: option?.className,
     renderPlantText: (value: string, record: any) => {
+      if (!value) return "--";
       const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "--";
       const formattedDate = format(date, "yyyy-MM-dd HH:mm:ss");
       return formattedDate;
     },
-    render: (value: string) => (
-      <Text.formatted
-        rule={"date"}
-        formatString={option?.formatString || "yyyy-MM-dd HH:mm:ss"}
-        className="oui-break-normal oui-whitespace-nowrap"
-      >
-        {value}
-      </Text.formatted>
-    ),
+    render: (value: string) => {
+      if (!value || Number.isNaN(new Date(value).getTime()))
+        return <Text>--</Text>;
+      return (
+        <Text.formatted
+          rule={"date"}
+          formatString={option?.formatString || "yyyy-MM-dd HH:mm:ss"}
+          className="oui-break-normal oui-whitespace-nowrap"
+        >
+          {value}
+        </Text.formatted>
+      );
+    },
   };
 }
 
@@ -1058,7 +1071,11 @@ function status(option?: {
         return (
           <Flex direction="column" itemAlign="start">
             <Text>{statusMap[OrderStatus.REJECTED]}</Text>
-            <Text size="2xs" intensity={80} className="oui-whitespace-normal oui-break-words">
+            <Text
+              size="2xs"
+              intensity={80}
+              className="oui-whitespace-normal oui-break-words"
+            >
               {record.failureReason}
             </Text>
           </Flex>
@@ -1149,7 +1166,11 @@ function pendingTabCancelBtn(option?: {
     align: "right",
     fixed: "end",
     render: (_: string, record: any) => {
-      return <CancelButton order={record} />;
+      return (
+        <Flex gap={1}>
+          <CancelButton order={record} />
+        </Flex>
+      );
     },
   };
 }

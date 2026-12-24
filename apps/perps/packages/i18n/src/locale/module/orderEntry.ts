@@ -1,10 +1,21 @@
 export const orderEntry = {
   "orderEntry.nativeFunding.walletSlippage":
-    "Market orders paid directly from your wallet have no slippage limit.",
+    "Wallet-funded market orders are filled only close to the mark price. Deposit collateral first or use a limit order to use your slippage tolerance.",
+  "orderEntry.nativeFunding.boundEstimate":
+    "Estimated worst-case price: up to {{price}} ({{tolerance}}% above the mark price).",
+  "orderEntry.nativeFunding.boundEstimateSell":
+    "Estimated worst-case price: down to {{price}} ({{tolerance}}% below the mark price).",
+  "orderEntry.nativeFunding.closeBound":
+    "This order closes the position and is sent with a limit {{tolerance}}% from the mark price.",
   "orderEntry.nativeFunding.twoTransactions":
     "Two transactions follow: deposit the missing collateral, then place the order. A token approval may also be required.",
+  "orderEntry.nativeFunding.walletAmount": "Wallet funding: {{amount}} USDL",
+  "orderEntry.available.accountAndWallet":
+    "{{account}} in account + {{wallet}} in wallet",
   "orderEntry.buyLong": "Buy / Long",
   "orderEntry.sellShort": "Sell / Short",
+  "orderEntry.networkWaiting": "Waiting for the network…",
+  "orderEntry.networkSlow": "The network is slow. Nothing has been sent yet.",
   "orderEntry.reduceOnly": "Reduce only",
   "orderEntry.orderType.limit": "Limit",
   "orderEntry.orderType.market": "Market",
@@ -189,10 +200,20 @@ export const orderEntry = {
 
   "orderEntry.reduceOnly.reminder": "Reduce-only reminder",
   "orderEntry.reduceOnly.reminder.content":
-    "Your account is in reduce-only and cannot open new positions. Would you like to turn off reduce-only mode and proceed with the order?",
-  "orderEntry.placeOrderNow": "Place order now",
-  "orderEntry.maxQty.reminder.content":
-    "Order qty reduced to max available: {{maxQty}}",
+    "Your account is in reduce-only mode. Turn it off, then press Buy or Sell again.",
+  "orderEntry.reduceOnly.turnOff": "Turn off reduce-only",
+  "orderEntry.maxQty.error":
+    "Your balance covers at most {{maxQty}} {{base}} at {{leverage}}x.",
+  "orderEntry.maxQty.zero": "There is no balance to trade with.",
+  "orderEntry.maxQty.use": "Use {{maxQty}} {{base}}",
+  "orderEntry.limitPriceWarning.unavailable":
+    "The market price is unavailable, so this limit price cannot be compared.",
+  "orderEntry.limitPriceWarning.crossing":
+    "This limit order can fill at once near the market price. Limit {{price}}, mark {{markPrice}}, distance {{distance}}%.",
+  "orderEntry.limitPriceWarning.far":
+    "This limit price is {{distance}}% from the market. Check the figures before placing it. Limit {{price}}, mark {{markPrice}}.",
+  "orderEntry.limitPriceWarning.farCrossing":
+    "This limit price is {{distance}}% from the market and can fill at once near the market price. Check the figures before placing it. Limit {{price}}, mark {{markPrice}}.",
   "orderEntry.usdcBorrowLimit.title": "Unable to open position",
   "orderEntry.usdcBorrowLimit.content":
     "This order would cause your USDL borrowing to exceed the {{limit}} USDL limit. Reduce your order size, or deposit/transfer more USDL and try again.",

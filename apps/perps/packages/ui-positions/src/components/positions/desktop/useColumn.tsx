@@ -22,7 +22,6 @@ import { ClosePositionWidget } from "../closePosition";
 import { LeverageBadge } from "./components";
 import { renderQuantity } from "./listElement";
 import { NumeralWithCtx } from "./numeralWithCtx";
-import { PartialTPSL } from "./partialTPSL";
 import { PositionSymbolCell } from "./positionSymbolCell";
 import { ReversePositionButton } from "./reversePotisionButton";
 import { ShareButtonWidget } from "./shareButton";
@@ -178,8 +177,19 @@ export const useColumn = (config: ColumnConfig) => {
         render: (value: string, record) => {
           const liqPrice = Number(value);
           const markPrice = record.mark_price;
+          if (liqPrice === 0) {
+            return (
+              <Tooltip
+                className="oui-max-w-72 oui-bg-base-8 oui-p-3 oui-text-xs oui-text-base-contrast-54"
+                content={t("positions.column.noLiqPrice.tooltip")}
+              >
+                <Text className="oui-underline oui-decoration-dotted">
+                  {t("positions.column.noLiqPrice.short")}
+                </Text>
+              </Tooltip>
+            );
+          }
           if (
-            liqPrice === 0 ||
             !markPrice ||
             markPrice === 0 ||
             Math.abs(liqPrice - markPrice) / markPrice >= LIQ_DISTANCE_THRESHOLD
@@ -251,9 +261,9 @@ export const useColumn = (config: ColumnConfig) => {
         },
       },
       {
-        title: t("common.fullTPSL"),
+        title: t("common.tpsl"),
         dataIndex: "full_tpsl",
-        width: 150,
+        width: 190,
         render: (_: string, record) => {
           return (
             <TriggerPrice
@@ -264,18 +274,6 @@ export const useColumn = (config: ColumnConfig) => {
         },
       },
 
-      {
-        title: t("common.partialTPSL"),
-        dataIndex: "partial_tpsl",
-        width: 150,
-        render: (_: string, record) => (
-          <PartialTPSL
-            orderNum={record.partial_tp_sl?.order_num}
-            tpTriggerPrice={record.partial_tp_sl?.tp_trigger_price}
-            slTriggerPrice={record.partial_tp_sl?.sl_trigger_price}
-          />
-        ),
-      },
       {
         title: t("common.notional"),
         dataIndex: "notional",
@@ -314,13 +312,10 @@ export const useColumn = (config: ColumnConfig) => {
         width: 140,
         rule: "price",
         render: (value: string, record: API.PositionTPSLExt) => {
-          const isIsolated = record.margin_mode === "ISOLATED";
           return (
             <Flex gap={2} itemAlign="center">
-              <Text.numeral>
-                {isIsolated ? (record.margin ?? "--") : "--"}
-              </Text.numeral>
-              {isIsolated && (
+              <Text.numeral>{record.margin ?? "--"}</Text.numeral>
+              {record.margin_mode === "ISOLATED" && (
                 <AdjustMarginButton position={record} mode="dialog" />
               )}
             </Flex>

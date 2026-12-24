@@ -86,6 +86,14 @@ export const OrderBookAndEntry: React.FC<
     };
   }, [ee]);
 
+  useEffect(() => {
+    const closeAfterSuccess = () => setOpen(false);
+    ee.on("order-entry:success", closeAfterSuccess);
+    return () => {
+      ee.off("order-entry:success", closeAfterSuccess);
+    };
+  }, [ee]);
+
   // Taps inside the form, or in a menu or dialog it opened, stay inside the step.
   const keepInside = (event: Event) => {
     const target = event.target as Node | null;

@@ -78,13 +78,6 @@ export const QuantitySlider = memo((props: QuantitySliderProps) => {
     }
   };
 
-  // update quantity when maxQty changes and slider was the last manual input
-  useEffect(() => {
-    if (lastQuantityInputType.current === InputType.QUANTITY_SLIDER) {
-      sliderToQuantity(sliderValue);
-    }
-  }, [maxQty]);
-
   useEffect(() => {
     const quantityToSlider = () => {
       if (order_quantity && Number(order_quantity) !== 0 && maxQty !== 0) {

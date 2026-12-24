@@ -2,6 +2,12 @@ import { tokenDisplayName } from "@paxeer-network/utils";
 import { FC } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import {
+  getLimitPriceWarning,
+  getLimitPriceWarningMessage,
+} from "@paxeer-network/hooks";
+import { OrderSide } from "@paxeer-network/types";
+import { OrderType } from "@paxeer-network/types";
+import {
   Badge,
   Button,
   cn,
@@ -53,13 +59,14 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
     ? t("orderEntry.orderType.market")
     : t("orderEntry.orderType.limit");
 
+  // Closing a long sells, closing a short buys.
   const orderSide = isBuy ? (
-    <Badge color="success" size="xs">
-      {t("common.buy")}
-    </Badge>
-  ) : (
     <Badge color="danger" size="xs">
       {t("common.sell")}
+    </Badge>
+  ) : (
+    <Badge color="success" size="xs">
+      {t("common.buy")}
     </Badge>
   );
 
@@ -84,9 +91,9 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
     </Flex>
   );
 
-  const lastPrice = (
+  const markPrice = (
     <Flex width={"100%"} justify={"between"}>
-      <Text intensity={54}>{t("common.lastPrice")}</Text>
+      <Text intensity={54}>{t("common.markPrice")}</Text>
       <Text.numeral
         dp={quote_dp}
         suffix={<Text intensity={36}> {tokenDisplayName(quote)}</Text>}
@@ -95,6 +102,12 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
       </Text.numeral>
     </Flex>
   );
+  const limitPriceWarning = getLimitPriceWarning({
+    orderType: isMarketClose ? OrderType.MARKET : OrderType.LIMIT,
+    side: props.isBuy ? OrderSide.SELL : OrderSide.BUY,
+    orderPrice: props.price,
+    markPrice: props.position.mark_price,
+  });
 
   const inputForm = !isMarketClose && (
     <>
@@ -209,8 +222,26 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
         >
           {header}
           <Divider className="oui-w-full" />
-          {lastPrice}
+          {markPrice}
           {inputForm}
+          {limitPriceWarning &&
+            (() => {
+              const message = getLimitPriceWarningMessage(
+                limitPriceWarning,
+                props.quote_dp,
+              );
+              if (!message) return null;
+              return (
+                <Text size="xs" color="warning">
+                  {message.key === "unavailable"
+                    ? t("orderEntry.limitPriceWarning.unavailable")
+                    : t(
+                        `orderEntry.limitPriceWarning.${message.key}` as any,
+                        message.values,
+                      )}
+                </Text>
+              );
+            })()}
           {slider}
           {footer}
         </Flex>
@@ -233,7 +264,7 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
             quantity={quantity}
             price={price}
             submitting={submitting}
-            order={props.closeOrderData}
+            order={{ ...props.closeOrderData, mark_price: position.mark_price }}
             onClose={props.onCloseDialog}
             onConfirm={props.onConfirm}
             hideCloseIcon

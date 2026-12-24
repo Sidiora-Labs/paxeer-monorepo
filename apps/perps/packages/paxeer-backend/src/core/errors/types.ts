@@ -26,6 +26,7 @@ export type ErrorCode =
   | "WALLET_TIMEOUT"
   // ── On-chain / RPC ──────────────────────────────────────────────────
   | "RPC_DISCONNECTED"
+  | "RPC_SUBMISSION_TIMEOUT"
   | "RPC_RATE_LIMITED"
   | "RPC_REVERT"
   | "RPC_GAS_ESTIMATION_FAILED"
@@ -58,6 +59,7 @@ export type ErrorCode =
   | "TRADE_SLIPPAGE_EXCEEDED"
   | "TRADE_MARKET_HALTED"
   | "TRADE_INSUFFICIENT_LIQUIDITY"
+  | "TRADE_QUOTE_UNAVAILABLE"
   | "TRADE_POSITION_LIQUIDATABLE"
   | "TRADE_TP_SL_INVALID"
   // ── App / runtime ───────────────────────────────────────────────────

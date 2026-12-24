@@ -74,7 +74,7 @@ test(theCatalogTextFollowsNamesAndFlagsAlone);
 
 function theTradeViewTakesItsMarketFromTheListedName() {
   const shell = readFileSync(
-    new URL("../apps/web/src/native/PaxeerNetwork.tsx", import.meta.url),
+    new URL("../apps/web/src/native/PaxeerWorkspace.tsx", import.meta.url),
     "utf8",
   );
   assert.match(shell, /\blistedTradingSymbol\s*\(/);

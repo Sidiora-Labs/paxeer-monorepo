@@ -3,6 +3,7 @@ import {
   AlgoOrderRootType,
   OrderEntity,
   OrderSide,
+  OrderStatus,
   OrderType,
 } from "@paxeer-network/types";
 import { createMockSymbolConfig } from "../../services/orderCreator/__test__/testHelpers";
@@ -13,6 +14,7 @@ const mockSymbolInfo = createMockSymbolConfig();
 let mockOrders: any[];
 let mockPlainOrders: any[] = [];
 let mockMarkPrice: number;
+const mockMutate = jest.fn().mockResolvedValue(undefined);
 
 jest.mock("../../provider/dataCenter/dataCenterContext", () => ({
   useDataCenterContext: () => ({}),
@@ -45,7 +47,7 @@ jest.mock("../../usePrivateInfiniteQuery", () => ({
       };
       data.push(previous);
     }
-    return { data, size, setSize, mutate: jest.fn() };
+    return { data, size, setSize, mutate: mockMutate };
   },
 }));
 jest.mock("../useMarkPricesStream", () => ({
@@ -81,6 +83,7 @@ const createOrder = (fullPosition = false) => ({
 
 describe("useOrderStream TP/SL updates", () => {
   beforeEach(() => {
+    mockMutate.mockClear();
     jest.clearAllMocks();
     mockOrders = [createOrder()];
     mockMarkPrice = 4000;
@@ -308,6 +311,7 @@ describe("useOrderStream paged lists", () => {
   };
 
   beforeEach(() => {
+    mockMutate.mockClear();
     // newest first on both lists; 4 is a stop-limit both lists return
     mockPlainOrders = [6, 5, 4, 3, 1].map((id) =>
       order(id, id === 4 ? "STOP_LIMIT" : "LIMIT"),
@@ -348,11 +352,58 @@ describe("useOrderStream paged lists", () => {
     expect(ids?.[20]).toBe(1);
   });
 
-  it("keeps unpaged lists as both lists return them", () => {
+  it("shows unpaged lists newest first too", () => {
     const { result } = renderHook(() => useOrderStream({ size: 3 }));
     expect(result.current[0]?.map((item: any) => item.order_id)).toEqual([
-      6, 5, 4, 7, 2,
+      7, 6, 5, 4, 2,
     ]);
     expect(result.current[1].meta).toMatchObject({ total: 5 });
+  });
+
+  it("removes a confirmed native cancellation from pending immediately", async () => {
+    mockPlainOrders = [order(42, "LIMIT")];
+    mockOrders = [];
+    const { result } = renderHook(() =>
+      useOrderStream({ status: OrderStatus.INCOMPLETE }),
+    );
+    expect(result.current[0]?.map((item) => item.order_id)).toContain(42);
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent("paxeer-network:transaction", {
+          detail: { kind: "order-cancelled", orderId: "42" },
+        }),
+      );
+    });
+    expect(result.current[0]?.map((item) => item.order_id)).not.toContain(42);
+  });
+
+  it("puts an order the index has not dated yet first", () => {
+    mockPlainOrders = [
+      order(6, "LIMIT"),
+      { ...order(9, "LIMIT"), created_time: undefined },
+      { ...order(8, "LIMIT"), created_time: undefined },
+    ];
+    const { result } = renderHook(() => useOrderStream({ size: 3 }));
+    expect(result.current[0]?.map((item: any) => item.order_id)).toEqual([
+      9, 8, 7, 6, 4, 2,
+    ]);
+  });
+
+  it("shares one active poll across components using the same list", async () => {
+    jest.useFakeTimers();
+    const first = renderHook(() =>
+      useOrderStream({ status: OrderStatus.INCOMPLETE }),
+    );
+    const second = renderHook(() =>
+      useOrderStream({ status: OrderStatus.INCOMPLETE }),
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(10_250);
+      await Promise.resolve();
+    });
+    expect(mockMutate).toHaveBeenCalledTimes(2);
+    first.unmount();
+    second.unmount();
+    jest.useRealTimers();
   });
 });

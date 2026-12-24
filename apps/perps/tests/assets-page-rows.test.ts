@@ -83,7 +83,7 @@ async function theAdapterTakesTheRowsFromTheSnapshot(context?: TestContext) {
   const original = getNativeSnapshot();
   try {
     process.env.NEXT_PUBLIC_PERPS_GATEWAY_URL ??=
-      "https://api1.mainnet-beta.paxeer.network";
+      "https://api2.mainnet-beta.paxeer.network";
     const { nativeHoldingRows } =
       await import("../packages/paxeer-backend/src/nativeClient");
     updateNativeSnapshot({ totalVaultUsd: null });

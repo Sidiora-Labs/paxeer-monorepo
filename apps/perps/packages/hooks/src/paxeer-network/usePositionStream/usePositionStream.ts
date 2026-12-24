@@ -299,8 +299,11 @@ export const usePositionStream = (
         return {
           ...item,
           full_tp_sl: {
-            tp_trigger_price: full_tp_sl?.tp_trigger_price,
-            sl_trigger_price: full_tp_sl?.sl_trigger_price,
+            // The pair read with the position stands when no order row matches it.
+            tp_trigger_price:
+              item.full_tp_sl?.tp_trigger_price ?? full_tp_sl?.tp_trigger_price,
+            sl_trigger_price:
+              item.full_tp_sl?.sl_trigger_price ?? full_tp_sl?.sl_trigger_price,
             algo_order: fullPositionOrder,
           },
           partial_tp_sl: {

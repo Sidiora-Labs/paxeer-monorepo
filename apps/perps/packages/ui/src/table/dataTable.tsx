@@ -201,7 +201,11 @@ export function DataTable<RecordType extends any>(
     },
     onSortingChange: setSorting,
     // onColumnFiltersChange: setColumnFilters,
-    getRowId: props.generatedRowKey,
+    // Live lists provide an explicit key when their rows have a stable identity.
+    // Keep the historical index fallback for lists whose records can repeat a market.
+    getRowId:
+      props.generatedRowKey ??
+      ((_record: RecordType, index: number) => `${index}`),
     getCoreRowModel: getCoreRowModel(),
     getExpandedRowModel: getExpandedRowModel(),
     getRowCanExpand,

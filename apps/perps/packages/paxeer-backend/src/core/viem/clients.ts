@@ -4,7 +4,7 @@
  * Public client: standalone singleton (for read calls against Paxeer RPC).
  * Wallet client: fetched from wagmi on demand (injected provider signs).
  */
-import { createPublicClient } from "viem";
+import { createPublicClient, http } from "viem";
 import type { PublicClient, WalletClient } from "viem";
 import {
   getWalletClient as wagmiGetWalletClient,
@@ -12,9 +12,16 @@ import {
 } from "wagmi/actions";
 import { paxeerChain } from "@paxeer-network/paxeer-backend/core/chain";
 import { wagmiConfig } from "@paxeer-network/paxeer-backend/core/wagmi";
-import { buildPaxeerTransport } from "@paxeer-network/paxeer-backend/core/rpc";
+import {
+  buildPaxeerSubmissionTransport,
+  buildPaxeerTransport,
+  getPaxeerRpcUrls,
+} from "@paxeer-network/paxeer-backend/core/rpc";
 
 let publicClientSingleton: PublicClient | null = null;
+let submissionClientSingleton: PublicClient | null = null;
+let endpointClients: readonly PublicClient[] | undefined;
+let preflightEndpointClients: readonly PublicClient[] | undefined;
 
 export function getPublicClient(): PublicClient {
   if (!publicClientSingleton) {
@@ -28,6 +35,43 @@ export function getPublicClient(): PublicClient {
     });
   }
   return publicClientSingleton;
+}
+
+/** One client per endpoint, to find one that has reached a block the ranked first has not. */
+export function getEndpointClients(): readonly PublicClient[] {
+  endpointClients ??= getPaxeerRpcUrls().map((url) =>
+    createPublicClient({
+      chain: paxeerChain,
+      transport: http(url, { timeout: 3_000, retryCount: 0 }),
+    }),
+  );
+  return endpointClients;
+}
+
+/** Clients for the pinned write recheck. Keep this budget separate from reads. */
+export function getPreflightEndpointClients(): readonly PublicClient[] {
+  preflightEndpointClients ??= getPaxeerRpcUrls().map((url) =>
+    createPublicClient({
+      chain: paxeerChain,
+      transport: http(url, { timeout: 8_000, retryCount: 0 }),
+    }),
+  );
+  return preflightEndpointClients;
+}
+
+/**
+ * A write preflight client. RPC nodes can need several seconds to estimate
+ * gas, so writes get a longer single-attempt budget while ordinary reads keep
+ * their short timeout and endpoint failover.
+ */
+export function getSubmissionClient(): PublicClient {
+  if (!submissionClientSingleton) {
+    submissionClientSingleton = createPublicClient({
+      chain: paxeerChain,
+      transport: buildPaxeerSubmissionTransport(),
+    });
+  }
+  return submissionClientSingleton;
 }
 
 /**

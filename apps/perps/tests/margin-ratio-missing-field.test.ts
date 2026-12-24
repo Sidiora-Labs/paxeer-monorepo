@@ -111,7 +111,7 @@ if (isMainThread) {
   test(valuesAddUpAsDecimals);
 } else {
   void (async () => {
-    const chainOrigin = "https://api1.mainnet-beta.paxeer.network";
+    const chainOrigin = "https://api2.mainnet-beta.paxeer.network";
     process.env.NEXT_PUBLIC_PAXEER_RPC_URLS = chainOrigin;
     process.env.NEXT_PUBLIC_PERPS_GATEWAY_URL = chainOrigin;
     ({ sumPositionMaintenanceMargin } =
