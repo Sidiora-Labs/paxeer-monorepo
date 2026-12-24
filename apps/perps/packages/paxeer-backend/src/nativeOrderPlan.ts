@@ -21,6 +21,7 @@ export type NativeOrder = {
   native_position_id?: string | number;
   native_close_all?: boolean;
   native_quote_id?: string;
+  slippage?: number;
   order_type_ext?: string;
   visible_quantity?: string | number;
 };
