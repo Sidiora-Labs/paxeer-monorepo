@@ -36,6 +36,7 @@ export type SubmitOrderOptions = {
    * DEFAULT_USDC_BORROW_LIMIT (50,000) instead of being skipped.
    */
   usdcBorrowLimit?: number;
+  order?: Partial<PaxeerNetworkOrder>;
 };
 
 export type OrderEntryReturn = {
@@ -288,10 +289,16 @@ const useOrderEntry = (
     Number(entry.order_quantity) < info.base_min
       ? { order_quantity: OrderValidation.min("order_quantity", info.base_min) }
       : null;
-  const validate = async () => {
+  const validate = async (
+    otherErrors?: OrderValidationResult,
+    orderOverride?: Partial<PaxeerNetworkOrder>,
+  ) => {
+    const candidate = orderOverride
+      ? ({ ...formattedOrder, ...orderOverride } as PaxeerNetworkOrder)
+      : (formattedOrder as PaxeerNetworkOrder);
     if (belowLot) throw belowLot;
     try {
-      await nativeEntry.helper.validate();
+      await nativeEntry.helper.validate(orderOverride);
     } catch (error) {
       if (error instanceof NativeInsufficientBalanceError) {
         const errors: OrderValidationResult = {
@@ -303,11 +310,11 @@ const useOrderEntry = (
       throw error;
     }
     setMeta((state) => ({ ...state, validated: true, errors: null }));
-    return formattedOrder as PaxeerNetworkOrder;
+    return candidate;
   };
   const submit: OrderEntryReturn["submit"] = async (opts) => {
     setMeta((state) => ({ ...state, submitted: true }));
-    await validate();
+    await validate(undefined, opts?.order);
     return nativeEntry.submit(opts);
   };
   const setValue = useMemoizedFn((key: keyof FullOrderState, value: any) =>

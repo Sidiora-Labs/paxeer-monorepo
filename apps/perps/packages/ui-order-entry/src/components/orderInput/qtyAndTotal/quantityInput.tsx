@@ -17,8 +17,14 @@ type QuantityInputProps = {
 export const QuantityInput: FC<QuantityInputProps> = memo((props) => {
   const { t } = useTranslation();
 
-  const { symbolInfo, onFocus, onBlur, getErrorMsg, setOrderValue } =
-    useOrderEntryContext();
+  const {
+    symbolInfo,
+    onFocus,
+    onBlur,
+    getErrorMsg,
+    setOrderValue,
+    quantityError,
+  } = useOrderEntryContext();
 
   const { base, base_dp } = symbolInfo;
 
@@ -28,7 +34,7 @@ export const QuantityInput: FC<QuantityInputProps> = memo((props) => {
       name="order_quantity_input"
       label={t("common.qty")}
       suffix={base}
-      error={getErrorMsg("order_quantity")}
+      error={quantityError || getErrorMsg("order_quantity")}
       value={props.order_quantity}
       onChange={(e) => {
         setOrderValue("order_quantity", e);

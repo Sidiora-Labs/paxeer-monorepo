@@ -6,6 +6,7 @@ export const OrderEntryProvider: FC<
 > = (props) => {
   const {
     errorMsgVisible,
+    quantityError,
     symbolInfo,
     onFocus,
     onBlur,
@@ -26,6 +27,7 @@ export const OrderEntryProvider: FC<
   const memoizedValue = useMemo<OrderEntryContextState>(() => {
     return {
       errorMsgVisible,
+      quantityError,
       symbolInfo,
       onFocus,
       onBlur,
@@ -45,6 +47,7 @@ export const OrderEntryProvider: FC<
     };
   }, [
     errorMsgVisible,
+    quantityError,
     symbolInfo,
     onFocus,
     onBlur,

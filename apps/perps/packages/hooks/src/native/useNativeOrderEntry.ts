@@ -84,9 +84,10 @@ export function useNativeOrderEntry(
     Date.now() - quote.timestamp <= NATIVE_QUOTE_MAX_AGE_MS
       ? quote
       : null;
-  const validate = async () => {
-    const plan = planNativeOrder(order, markPrice, leverage);
-    if (!order.reduce_only) {
+  const validate = async (orderOverride?: Partial<typeof order>) => {
+    const candidate = orderOverride ? { ...order, ...orderOverride } : order;
+    const plan = planNativeOrder(candidate, markPrice, leverage);
+    if (!candidate.reduce_only) {
       const current = getNativeSnapshot();
       const funding = nativeOrderFunding(
         plan,
@@ -101,29 +102,33 @@ export function useNativeOrderEntry(
     return order;
   };
   const pending = useRef<ReturnType<typeof executeNativeOrder> | null>(null);
-  const place = async (options?: { resetOnSuccess?: boolean }) => {
+  const place = async (options?: {
+    resetOnSuccess?: boolean;
+    order?: Partial<typeof order>;
+  }) => {
     setIsMutating(true);
     try {
-      await validate();
+      const candidate = options?.order ? { ...order, ...options.order } : order;
+      await validate(options?.order);
       if (
         error &&
-        !order.reduce_only &&
-        (order.order_type ?? "MARKET") === "MARKET"
+        !candidate.reduce_only &&
+        (candidate.order_type ?? "MARKET") === "MARKET"
       )
         throw new Error(error);
       if (
-        !order.reduce_only &&
-        (order.order_type ?? "MARKET") === "MARKET" &&
+        !candidate.reduce_only &&
+        (candidate.order_type ?? "MARKET") === "MARKET" &&
         !current
       )
         throw new Error("Wait for a fresh Paxeer quote before submitting.");
-      if (order.tp_trigger_price || order.sl_trigger_price)
+      if (candidate.tp_trigger_price || candidate.sl_trigger_price)
         throw new Error(
           "Attach TP/SL to the confirmed native position after opening it.",
         );
       const result = await executeNativeOrder(
         {
-          ...order,
+          ...candidate,
           leverage,
           native_quote_id: current?.id,
         },
@@ -136,8 +141,10 @@ export function useNativeOrderEntry(
       setIsMutating(false);
     }
   };
-  const submit = (options?: { resetOnSuccess?: boolean }) =>
-    (pending.current ??= place(options));
+  const submit = (options?: {
+    resetOnSuccess?: boolean;
+    order?: Partial<typeof order>;
+  }) => (pending.current ??= place(options));
   const referencePrice =
     (order.order_type ?? order.type ?? "MARKET").toUpperCase() === "MARKET"
       ? markPrice

@@ -189,10 +189,12 @@ export const orderEntry = {
 
   "orderEntry.reduceOnly.reminder": "Reduce-only reminder",
   "orderEntry.reduceOnly.reminder.content":
-    "Your account is in reduce-only and cannot open new positions. Would you like to turn off reduce-only mode and proceed with the order?",
-  "orderEntry.placeOrderNow": "Place order now",
-  "orderEntry.maxQty.reminder.content":
-    "Order qty reduced to max available: {{maxQty}}",
+    "Your account is in reduce-only mode. Turn it off, then press Buy or Sell again.",
+  "orderEntry.reduceOnly.turnOff": "Turn off reduce-only",
+  "orderEntry.maxQty.error":
+    "Your balance covers at most {{maxQty}} {{base}} at {{leverage}}x.",
+  "orderEntry.maxQty.zero": "There is no balance to trade with.",
+  "orderEntry.maxQty.use": "Use {{maxQty}} {{base}}",
   "orderEntry.usdcBorrowLimit.title": "Unable to open position",
   "orderEntry.usdcBorrowLimit.content":
     "This order would cause your USDL borrowing to exceed the {{limit}} USDL limit. Reduce your order size, or deposit/transfer more USDL and try again.",
