@@ -20,15 +20,8 @@ type MobileMarketsHeaderProps = MarketsHeaderReturns & {
 };
 
 export const MobileMarketsHeader: FC<MobileMarketsHeaderProps> = (props) => {
-  const {
-    news,
-    gainers,
-    losers,
-    total24Amount,
-    totalOpenInterest,
-    tvl,
-    favorite,
-  } = props;
+  const { news, gainers, losers, total24Amount, totalOpenInterest, favorite } =
+    props;
   const [activeTab, setActiveTab] = useState("newListings");
   const { onSymbolChange } = useMarketsContext();
   const { t } = useTranslation();
@@ -46,7 +39,6 @@ export const MobileMarketsHeader: FC<MobileMarketsHeaderProps> = (props) => {
       <BlockList
         total24Amount={total24Amount}
         totalOpenInterest={totalOpenInterest}
-        tvl={tvl}
       />
 
       <Box intensity={700} r="xl" p={4} mt={2}>
@@ -87,11 +79,10 @@ type BlockListProps = {
   className?: string;
   total24Amount?: number;
   totalOpenInterest?: number;
-  tvl?: number;
 };
 
 const BlockList: React.FC<BlockListProps> = (props) => {
-  const { total24Amount, totalOpenInterest, tvl } = props;
+  const { total24Amount, totalOpenInterest } = props;
   const { t } = useTranslation();
 
   const list = useMemo(() => {
@@ -112,16 +103,8 @@ const BlockList: React.FC<BlockListProps> = (props) => {
         ),
         value: totalOpenInterest,
       },
-      {
-        label: (
-          <Flex gapX={1}>
-            <PaxeerNetworkIcon /> {`${t("common.assets")} (TVL)`}
-          </Flex>
-        ),
-        value: tvl,
-      },
     ];
-  }, [t, total24Amount, totalOpenInterest, tvl]);
+  }, [t, total24Amount, totalOpenInterest]);
 
   return (
     // One row of 192-wide tiles that scrolls sideways, 16 from the edges.

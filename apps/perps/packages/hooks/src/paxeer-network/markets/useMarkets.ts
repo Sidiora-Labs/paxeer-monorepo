@@ -6,6 +6,7 @@ import { PaxeerNetworkContext } from "../../paxeerNetworkContext";
 import { getSymbolDisplayName } from "../../useBadgeBySymbol";
 import { useEventEmitter } from "../../useEventEmitter";
 import { useMarketsStream } from "../useMarketsStream";
+import { fundingRate8h } from "../fundingRateDisplay";
 import { RwaSymbolsInfo, useRwaSymbolsInfo } from "../useRwaSymbolsInfo";
 import { SymbolsInfo, useSymbolsInfo } from "../useSymbolsInfo";
 import { filterMarkets } from "./marketFilter";
@@ -79,7 +80,7 @@ export type MarketsItem = {
   index_price: number;
   mark_price: number;
   sum_unitary_funding: number;
-  est_funding_rate: number;
+  est_funding_rate?: number | null;
   last_funding_rate: number;
   settledHourly?: string | null;
   next_funding_time: number;
@@ -92,7 +93,7 @@ export type MarketsItem = {
   "24h_amount": number;
   "24h_volumn": number;
   change: number;
-  "8h_funding": number;
+  "8h_funding": number | null;
   quote_dp: number;
   quote_tick: number;
   created_time: number;
@@ -363,7 +364,7 @@ const addFieldToMarkets = (
       created_time: info("created_time"),
       leverage: getLeverage(info("base_imr")),
       openInterest: getOpenInterest(item.open_interest, item.index_price),
-      "8h_funding": get8hFunding(item.est_funding_rate, info("funding_period")),
+      "8h_funding": fundingRate8h(item, info("funding_period")),
       change: get24hChange({
         change: item.change,
         close: item.mark_price,
@@ -380,25 +381,8 @@ const addFieldToMarkets = (
   });
 };
 
-function isEmpty(value: any) {
+function isEmpty(value: unknown) {
   return value === undefined || value === null;
-}
-
-function get8hFunding(est_funding_rate: number, funding_period: number) {
-  let funding8h = 0;
-
-  if (isEmpty(est_funding_rate)) {
-    return null;
-  }
-
-  if (funding_period) {
-    funding8h = new Decimal(est_funding_rate || 0)
-      .mul(funding_period)
-      .div(8)
-      .toNumber();
-  }
-
-  return funding8h;
 }
 
 function get24hChange(params: { change: number; close: number; open: number }) {
