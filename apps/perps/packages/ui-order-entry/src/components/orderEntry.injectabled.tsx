@@ -75,6 +75,8 @@ export type OrderEntryAvailableProps = {
   canTrade: boolean;
   quote?: string;
   freeCollateral: number;
+  accountAvailable?: number;
+  walletAvailable?: number;
   marginMode?: MarginMode;
 };
 
@@ -265,6 +267,8 @@ export const OrderEntryAvailableInjectabled =
         canTrade={props.canTrade}
         quote={props.quote}
         freeCollateral={props.freeCollateral}
+        accountAvailable={props.accountAvailable}
+        walletAvailable={props.walletAvailable}
         marginMode={props.marginMode}
       />
     );

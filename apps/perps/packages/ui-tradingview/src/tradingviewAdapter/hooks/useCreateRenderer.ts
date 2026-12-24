@@ -14,10 +14,7 @@ import {
   MarginMode,
   OrderStatus,
 } from "@paxeer-network/types";
-import {
-  matchesTPSLPosition,
-  withTPSLProvenance,
-} from "@paxeer-network/utils";
+import { matchesTPSLPosition, withTPSLProvenance } from "@paxeer-network/utils";
 import { DisplayControlSettingInterface } from "../../type";
 import { Renderer } from "../renderer/renderer";
 import { AlgoType } from "../type";
@@ -87,23 +84,25 @@ export default function useCreateRenderer(
       renderer?.renderPositions([]);
       return;
     }
-    const positionList = positions.map((item) => {
-      return {
-        symbol: item.symbol,
-        open: item.average_open_price,
-        balance: item.position_qty,
-        leverage: item.leverage,
-        closablePosition: 9999,
-        // @ts-ignore
-        unrealPnl: item.unrealized_pnl ?? 0,
-        interest: 0,
-        unrealPnlDecimal: 2,
-        basePriceDecimal: 4,
-        marginMode: item.margin_mode,
-        margin_mode: item.margin_mode,
-        markPrice: item.mark_price,
-      };
-    });
+    const positionList = positions
+      .filter((item) => item.position_qty !== 0)
+      .map((item) => {
+        return {
+          symbol: item.symbol,
+          open: item.average_open_price,
+          balance: item.position_qty,
+          leverage: item.leverage,
+          closablePosition: 9999,
+          // @ts-ignore
+          unrealPnl: item.unrealized_pnl ?? 0,
+          interest: 0,
+          unrealPnlDecimal: 2,
+          basePriceDecimal: 4,
+          marginMode: item.margin_mode,
+          margin_mode: item.margin_mode,
+          markPrice: item.mark_price,
+        };
+      });
     renderer?.renderPositions(positionList);
   }, [renderer, positions, symbol, displayControlSetting, state]);
 

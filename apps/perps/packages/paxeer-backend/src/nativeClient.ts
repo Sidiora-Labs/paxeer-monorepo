@@ -221,6 +221,27 @@ export function nativeAccountInfo() {
     maker_fee_rate: 0,
   };
 }
+
+export async function cancelNativeOrdersSequentially(
+  orderIds: readonly string[],
+  cancel: (orderId: string) => Promise<unknown> = cancelNativeOrder,
+) {
+  const cancelled: unknown[] = [];
+  for (const orderId of orderIds) {
+    try {
+      cancelled.push(await cancel(orderId));
+    } catch (cause) {
+      throw Object.assign(
+        new Error(
+          `Order ${orderId} stayed open: ${cause instanceof Error ? cause.message : String(cause)}`,
+          { cause },
+        ),
+        { cancelled, failedOrderId: orderId },
+      );
+    }
+  }
+  return cancelled;
+}
 function historyAmount(raw: string | null) {
   return raw == null ? undefined : Number(formatUnits(BigInt(raw), 18));
 }
@@ -284,6 +305,21 @@ export async function nativeRequest(
             body.algo_order_id,
         ),
       );
+    if (/\/(?:algo\/)?orders$/.test(path) && method === "DELETE") {
+      const query = new URLSearchParams(location.searchParams);
+      query.set("status", "INCOMPLETE");
+      const listed = await nativeRequest(
+        `${location.origin}${location.pathname}?${query}`,
+        {
+          method: "GET",
+        },
+      );
+      const rows = listed.data?.rows ?? [];
+      const cancelled = await cancelNativeOrdersSequentially(
+        rows.map((row: any) => String(row.order_id ?? row.algo_order_id ?? "")),
+      );
+      return success({ rows: cancelled });
+    }
     if (/\/order$/.test(path) && method === "POST")
       return executeNativeOrder(body);
     if (/\/leverage$/.test(path)) {
@@ -595,6 +631,7 @@ export async function nativeRequest(
           exitPrice: string | null;
           leverage: string;
           realizedPnl: string | null;
+          sizeBase?: string | null;
           openedAt: string;
           closedAt: string;
         }[];
@@ -619,6 +656,13 @@ export async function nativeRequest(
           margin_mode: 0,
           avg_open_price: historyAmount(position.entryPrice),
           avg_close_price: historyAmount(position.exitPrice),
+          ...(position.sizeBase != null
+            ? {
+                closed_position_qty: Number(
+                  formatUnits(BigInt(position.sizeBase), 18),
+                ),
+              }
+            : {}),
           realized_pnl: historyAmount(position.realizedPnl),
           leverage: historyAmount(position.leverage),
           open_timestamp: open,

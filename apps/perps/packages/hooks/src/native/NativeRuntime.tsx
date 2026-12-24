@@ -50,6 +50,7 @@ export function NativeRuntime() {
   const feedMarkets = useMarketsSnapshot();
   const [chainMarkets, setChainMarkets] = useState<any[]>([]);
   const [quotesPending, setQuotesPending] = useState(true);
+  const [walletBalanceVersion, setWalletBalanceVersion] = useState(0);
   const markets = feedMarkets.length ? feedMarkets : chainMarkets;
   const margin = useMarginMode(wallet.address);
   const feeTier = useFeeTier(wallet.address);
@@ -157,13 +158,15 @@ export function NativeRuntime() {
       const rows = nativePositionRows();
       const totals = nativePositionTotals(rows, equity);
       app.setAccountInfo(nativeAccountInfo() as any);
+      const walletAvailable = Number(state.walletBalances.USDC ?? 0);
+      const available = (state.freeCollateral ?? 0) + walletAvailable;
       app.batchUpdateForPortfolio({
         holding: nativeHoldingRows(),
         totalCollateral: new Decimal(state.totalVaultUsd ?? 0),
-        freeCollateral: new Decimal(state.freeCollateral ?? 0),
-        freeCollateralUSDCOnly: new Decimal(state.freeCollateral ?? 0),
+        freeCollateral: new Decimal(available),
+        freeCollateralUSDCOnly: new Decimal(available),
         totalValue: equity === null ? null : new Decimal(equity),
-        availableBalance: state.freeCollateral ?? 0,
+        availableBalance: available,
         unsettledPnL: state.unrealizedPnl ?? 0,
         totalUnrealizedROI: totals.unrealPnlROI,
       } as any);
@@ -217,6 +220,7 @@ export function NativeRuntime() {
     portfolio.maintenanceMarginUsd,
     daily.dailyPnl,
     daily.isLoading,
+    walletBalanceVersion,
   ]);
   useEffect(() => {
     if (!wallet.address) return;
@@ -246,6 +250,7 @@ export function NativeRuntime() {
           ),
         ),
       });
+      setWalletBalanceVersion((version) => version + 1);
     };
     const stop = activePoll(refresh, 15000);
     window.addEventListener("paxeer-network:transaction", refresh);

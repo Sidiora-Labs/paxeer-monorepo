@@ -446,9 +446,20 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
 
       {tpslTriggerPrice}
 
-      {order_type === OrderType.MARKET && !order.reduce_only && (
-        <Text size="xs" color="warning">
-          {t("orderEntry.nativeFunding.walletSlippage")}
+      {(order as any).native_funding?.source === "wallet" &&
+        order_type === OrderType.MARKET &&
+        !order.reduce_only && (
+          <Text size="xs" color="warning">
+            {t("orderEntry.nativeFunding.walletSlippage")}
+          </Text>
+        )}
+      {(order as any).native_funding?.source === "wallet" && (
+        <Text size="xs" intensity={54}>
+          {t("orderEntry.nativeFunding.walletAmount", {
+            amount: (
+              Number((order as any).native_funding.requiredAmount) / 1e6
+            ).toFixed(6),
+          })}
         </Text>
       )}
       {orderConfirmCheckbox}

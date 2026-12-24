@@ -1,4 +1,5 @@
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
+import { Decimal } from "@paxeer-network/utils";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   getNativeSnapshot,
@@ -96,6 +97,21 @@ export function useNativeOrderEntry(
         leverage,
         current.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
       );
+      const quantity = new Decimal(order.order_quantity ?? order.quantity ?? 0);
+      const { maxQty } = nativeOrderCapacity(
+        current.freeCollateral,
+        current.walletBalances.USDC,
+        leverage,
+        current.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+        plan.type === "MARKET" ? markPrice : Number(order.order_price),
+      );
+      if (quantity.gt(maxQty)) {
+        const error = new Error(
+          `Order quantity exceeds the maximum available quantity of ${maxQty}.`,
+        );
+        Object.assign(error, { code: "MAX_QUANTITY", maxQty });
+        throw error;
+      }
       if (funding.source === "insufficient")
         throw new NativeInsufficientBalanceError();
     }
@@ -171,6 +187,22 @@ export function useNativeOrderEntry(
     },
     isMutating,
     freeCollateral,
+    accountAvailable: state.freeCollateral ?? 0,
+    walletAvailable: Number(state.walletBalances.USDC ?? 0),
+    funding: (() => {
+      try {
+        const plan = planNativeOrder(order, markPrice, leverage);
+        return nativeOrderFunding(
+          plan,
+          state.freeCollateral,
+          state.walletBalances.USDC,
+          leverage,
+          state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+        );
+      } catch {
+        return undefined;
+      }
+    })(),
     maxQty,
     maxQtys: { maxBuy: maxQty, maxSell: maxQty },
     estLiqPrice,

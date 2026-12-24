@@ -23,7 +23,12 @@ export const Balance: FC<BalanceState> = (props) => {
         unitClassName="oui-ms-1"
         className="oui-micro oui-num"
       >
-        {props.available ?? "--"}
+        {props.walletAvailable > 0
+          ? t("orderEntry.available.accountAndWallet", {
+              account: props.accountAvailable.toFixed(2),
+              wallet: props.walletAvailable.toFixed(2),
+            })
+          : (props.available ?? "--")}
       </Text.numeral>
     </Flex>
   );
