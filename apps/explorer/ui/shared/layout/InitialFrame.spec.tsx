@@ -17,6 +17,7 @@ it.each([
   [ '/txs', 'Transactions' ],
   [ '/tokens', 'Tokens' ],
   [ '/accounts', 'Top Accounts' ],
+  [ '/exchange-wallets', 'Exchange wallets' ],
   [ '/stats', 'Charts & stats' ],
   [ '/api-docs', 'API documentation' ],
   [ '/search-results', 'Search results' ],

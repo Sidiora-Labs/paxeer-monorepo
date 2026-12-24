@@ -48,6 +48,12 @@ export default function useNavItems(): ReturnType {
       icon: 'navigation/top_accounts',
       isActive: pathname === '/accounts' || pathname.startsWith('/address/'),
     } : null;
+    const exchangeWallets: NavItem = {
+      text: 'Exchange wallets',
+      nextRoute: { pathname: '/exchange-wallets' as const },
+      icon: 'navigation/top_accounts',
+      isActive: pathname === '/exchange-wallets',
+    };
     const blocks: NavItem | null = {
       text: 'Blocks',
       nextRoute: { pathname: '/blocks' as const },
@@ -250,6 +256,7 @@ export default function useNavItems(): ReturnType {
         priceFeed,
         epochs,
         topAccounts,
+        exchangeWallets,
         validators,
         verifiedContracts,
         nameLookup,
@@ -459,7 +466,7 @@ export default function useNavItems(): ReturnType {
 
     const statsItems = statsNavItem?.subItems.flat() || [];
     const blockchain = blockchainNavItems.flat().filter(item => item !== validators && item !== epochs);
-    const primary: Array<NavItem> = [ txs, internalTxs, blocks, topAccounts, verifiedContracts ].filter(Boolean);
+    const primary: Array<NavItem> = [ txs, internalTxs, blocks, topAccounts, exchangeWallets, verifiedContracts ].filter(Boolean);
     const resourceLinks = statsItems.filter(item => ![ 'Network stats', 'Gas tracker' ].includes(item.text));
     const marketplace = mainNavItems.find((item): item is NavItem =>
       !isGroupItem(item) && isInternalItem(item) && item.nextRoute.pathname === '/apps',
@@ -519,6 +526,7 @@ export function getNavItemDescription(item: NavItem): string {
     Transactions: 'Follow activity across the network',
     'Top tokens': 'Discover tokens and their holders',
     'Top accounts': 'Explore addresses and balances',
+    'Exchange wallets': 'Browse wallets used by exchanges',
     'Verified contracts': 'Inspect published contract source code',
     'Charts and stats': 'See network activity and performance',
     Validators: 'View validators and stake',
