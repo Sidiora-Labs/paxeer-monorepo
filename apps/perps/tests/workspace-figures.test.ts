@@ -205,6 +205,8 @@ async function topListsHoldOnlyMarketsOfTheirDirection() {
       wrapper: Workspace,
     });
     await testing.waitFor(() => assert.equal(lists.gainers.length, 5));
+    assert.equal("tvl" in lists, false);
+    assert.equal(view.queryByText(/TVL/), null);
     assert.deepEqual(
       lists.gainers.map((row: { symbol: string }) => row.symbol),
       [18, 17, 16, 15, 14].map((i) => `PERP_M${i}_USDC`),

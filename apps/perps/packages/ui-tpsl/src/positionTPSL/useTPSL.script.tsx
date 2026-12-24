@@ -105,6 +105,7 @@ export const useTPSLBuilder = (
     options.position?.account_id !== state.mainAccountId;
 
   const position = isSubAccount ? options.position : mainAccountPosition;
+  const isNativePosition = (position as any)?.positionId !== undefined;
 
   const estLiqPrice = useEstLiqPriceBySymbol(
     symbol,
@@ -430,6 +431,14 @@ export const useTPSLBuilder = (
 
   const onSubmit = async () => {
     try {
+      if (isNativePosition && effectivePositionType === PositionType.FULL) {
+        return submit({ accountId: position?.account_id })
+          .then(() => true)
+          .catch((err) => {
+            toast.error(errorMessageForDisplay(err));
+            throw false;
+          });
+      }
       const validOrder = await validate(
         isSlPriceWarning ? undefined : (slPriceError as any),
       );
@@ -482,6 +491,7 @@ export const useTPSLBuilder = (
       isCreateMutating,
       isUpdateMutating,
     },
+    isNativePosition,
     position,
     setValues,
   } as const;

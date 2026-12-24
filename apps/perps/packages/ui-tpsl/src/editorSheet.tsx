@@ -15,13 +15,16 @@ export const PositionTPSLSheet = (props: TPSLWidgetProps & TPSLSheetProps) => {
   const isPositionTPSL = isEditing
     ? order?.algo_type === AlgoOrderRootType.POSITIONAL_TP_SL
     : undefined;
+  const isNativePosition = (props.position as any)?.positionId !== undefined;
 
   return (
     <TPSLWidget
       {...props}
       positionType={
         props.positionType ??
-        (isPositionTPSL ? PositionType.FULL : PositionType.PARTIAL)
+        (isPositionTPSL || isNativePosition
+          ? PositionType.FULL
+          : PositionType.PARTIAL)
       }
       onCancel={hide}
     />

@@ -36,6 +36,19 @@ const mockUseTPSLOrder = jest.fn(() => [
   },
 ]);
 
+jest.mock("@paxeer-network/paxeer-backend/hooks/perps/usePerpsOrders", () => ({
+  usePerpsOrders: () => ({ setPositionTpSl: jest.fn() }),
+}));
+jest.mock("@paxeer-network/paxeer-backend/hooks/perps/usePosition", () => ({
+  usePosition: () => ({ getPositionDetails: jest.fn() }),
+}));
+jest.mock(
+  "@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats",
+  () => ({
+    refreshPositions: jest.fn(),
+  }),
+);
+
 jest.mock("@paxeer-network/hooks", () => ({
   ERROR_MSG_CODES: { SL_PRICE_WARNING: 10001, SL_PRICE_ERROR: 10002 },
   useAccount: () => ({ state: { mainAccountId: "main-account" } }),
@@ -289,6 +302,15 @@ describe("useTPSLBuilder position selection", () => {
     expect(view.result.disableTPTriggerEditing).toBe(false);
     expect(view.result.disableSLTriggerEditing).toBe(false);
     view.unmount();
+  });
+});
+
+describe("native TP/SL price validation", () => {
+  it("names the side and mark when a stop loss is on the wrong side", async () => {
+    const { validateNativeTpSl } = await import("./useTPSL.script");
+    expect(() => validateNativeTpSl(true, 100, 0, 101)).toThrow(
+      "Stop loss must be below the current mark price 100.",
+    );
   });
 });
 

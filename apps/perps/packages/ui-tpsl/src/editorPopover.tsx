@@ -22,6 +22,7 @@ export const PositionTPSLPopover = (props: {
   const isPositionTPSL = isEditing
     ? order?.algo_type === AlgoOrderRootType.POSITIONAL_TP_SL
     : undefined;
+  const isNativePosition = (position as any)?.positionId !== undefined;
 
   const onEdit = () => {
     modal.show(TPSLDialogId, {
@@ -29,7 +30,10 @@ export const PositionTPSLPopover = (props: {
       symbol: position.symbol,
       baseDP: baseDP,
       quoteDP: quoteDP,
-      positionType: isPositionTPSL ? PositionType.FULL : PositionType.PARTIAL,
+      positionType:
+        isPositionTPSL || isNativePosition
+          ? PositionType.FULL
+          : PositionType.PARTIAL,
       isEditing: isEditing,
       position,
     });
