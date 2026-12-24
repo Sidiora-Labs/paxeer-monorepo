@@ -142,6 +142,7 @@ export async function actionReadContract(params: {
 // Clamp both EIP-1559 fee fields to the floor before sending.
 const MIN_FEE_PER_GAS_WEI = 10n;
 const PREFLIGHT_HEAD_TIMEOUT_MS = 700;
+const PREFLIGHT_HEAD_BUDGET_MS = 3_000;
 const PREFLIGHT_RECHECK_BUDGET_MS = 10_000;
 const PREFLIGHT_RECHECK_REQUEST_TIMEOUT_MS = 8_000;
 const PREFLIGHT_RECHECK_PAUSE_MS = 250;
@@ -267,26 +268,83 @@ async function withTimeout<T>(
 async function newestPreflightBlock(
   clients: readonly ReturnType<typeof getEndpointClients>[number][],
 ): Promise<bigint | undefined> {
-  const heads = await Promise.all(
-    clients.map(async (client) => {
-      try {
-        return await withTimeout(
-          client.getBlockNumber({ cacheTime: 0 }),
-          PREFLIGHT_HEAD_TIMEOUT_MS,
-        );
-      } catch {
-        return undefined;
+  if (clients.length === 0)
+    return highestObservedBlock > 0n ? highestObservedBlock : undefined;
+
+  return new Promise<bigint | undefined>((resolve) => {
+    const startedAt = Date.now();
+    let settled = 0;
+    let finished = false;
+    let highest = highestObservedBlock;
+    let successfulHeads = 0;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+
+    const clearTimers = () => {
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
+    };
+    const finish = (value: bigint | undefined) => {
+      if (finished) return;
+      finished = true;
+      clearTimers();
+      resolve(value);
+    };
+    const currentHighest = () =>
+      successfulHeads > 0 || highestObservedBlock > 0n ? highest : undefined;
+    const onHead = (head: bigint | undefined) => {
+      if (finished) return;
+      settled++;
+      if (head !== undefined) {
+        successfulHeads++;
+        if (head > highest) highest = head;
       }
-    }),
-  );
-  const available = heads.filter((head): head is bigint => head !== undefined);
-  const highest = available.reduce(
-    (max, head) => (head > max ? head : max),
-    highestObservedBlock,
-  );
-  return available.length > 0 || highestObservedBlock > 0n
-    ? highest
-    : undefined;
+      const elapsed = Date.now() - startedAt;
+      if (settled === clients.length || elapsed >= PREFLIGHT_HEAD_TIMEOUT_MS) {
+        if (successfulHeads > 0 || highestObservedBlock > 0n)
+          finish(currentHighest());
+        else if (settled === clients.length) finish(undefined);
+      }
+    };
+
+    const headTimeout = setTimeout(() => {
+      timers.delete(headTimeout);
+      if (finished) return;
+      if (successfulHeads > 0 || highestObservedBlock > 0n)
+        finish(currentHighest());
+    }, PREFLIGHT_HEAD_TIMEOUT_MS);
+    timers.add(headTimeout);
+    const budgetTimeout = setTimeout(() => {
+      timers.delete(budgetTimeout);
+      finish(currentHighest());
+    }, PREFLIGHT_HEAD_BUDGET_MS);
+    timers.add(budgetTimeout);
+
+    for (const client of clients) {
+      let requestTimer: ReturnType<typeof setTimeout> | undefined;
+      let requestSettled = false;
+      const request = Promise.resolve().then(() =>
+        client.getBlockNumber({ cacheTime: 0 }),
+      );
+      const onSettled = (head: bigint | undefined) => {
+        if (requestSettled) return;
+        requestSettled = true;
+        if (requestTimer !== undefined) {
+          clearTimeout(requestTimer);
+          timers.delete(requestTimer);
+        }
+        onHead(head);
+      };
+      request.then(
+        (head) => onSettled(head),
+        () => onSettled(undefined),
+      );
+      requestTimer = setTimeout(
+        () => onSettled(undefined),
+        PREFLIGHT_HEAD_BUDGET_MS,
+      );
+      timers.add(requestTimer);
+    }
+  });
 }
 
 async function recheckPreflight(
