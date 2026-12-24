@@ -33,6 +33,9 @@ export const PerformanceMobileUI: React.FC<
     | "visible"
     | "createFakeData"
     | "period"
+    | "historyFailed"
+    | "historyLoading"
+    | "balanceData"
   >
 > = (props) => {
   const { t } = useTranslation();
@@ -44,9 +47,13 @@ export const PerformanceMobileUI: React.FC<
     curPeriod,
     period,
     onPeriodChange,
+    historyFailed,
+    historyLoading,
+    balanceData,
   } = props;
 
   const mergedData = data;
+  const balanceRows = balanceData ?? [];
 
   const volumeData = React.useMemo(
     () =>
@@ -76,12 +83,15 @@ export const PerformanceMobileUI: React.FC<
           value={PeriodType.WEEK}
           className="oui-min-h-40"
         >
-          {invisible || !data.length ? (
+          {invisible ||
+          historyFailed ||
+          historyLoading ||
+          !balanceRows.length ? (
             <EmptyDataState className="oui-min-h-40 oui-justify-center" />
           ) : (
             <AssetLineChart
-              data={mergedData}
-              invisible={invisible || (data?.length ?? 0) < 2}
+              data={balanceRows}
+              invisible={invisible || balanceRows.length < 2}
               responsiveContainerProps={responsiveProps}
             />
           )}
@@ -91,12 +101,15 @@ export const PerformanceMobileUI: React.FC<
           value={PeriodType.MONTH}
           className="oui-min-h-40"
         >
-          {invisible || !data.length ? (
+          {invisible ||
+          historyFailed ||
+          historyLoading ||
+          !balanceRows.length ? (
             <EmptyDataState className="oui-min-h-40 oui-justify-center" />
           ) : (
             <AssetLineChart
-              data={mergedData}
-              invisible={invisible || (data?.length ?? 0) < 2}
+              data={balanceRows}
+              invisible={invisible || balanceRows.length < 2}
               responsiveContainerProps={responsiveProps}
             />
           )}
@@ -106,12 +119,15 @@ export const PerformanceMobileUI: React.FC<
           value={PeriodType.QUARTER}
           className="oui-min-h-40"
         >
-          {invisible || !data.length ? (
+          {invisible ||
+          historyFailed ||
+          historyLoading ||
+          !balanceRows.length ? (
             <EmptyDataState className="oui-min-h-40 oui-justify-center" />
           ) : (
             <AssetLineChart
-              data={mergedData}
-              invisible={invisible || (data?.length ?? 0) < 2}
+              data={balanceRows}
+              invisible={invisible || balanceRows.length < 2}
               responsiveContainerProps={responsiveProps}
             />
           )}
@@ -128,7 +144,12 @@ export const PerformanceMobileUI: React.FC<
             {t("portfolio.overview.performance.roi", { period: curPeriod })}
           </Text>
           <Text.numeral size="sm" visible={visible} rule="percentages" coloring>
-            {invisible ? "--" : aggregateValue.roi}
+            {invisible ||
+            historyFailed ||
+            historyLoading ||
+            aggregateValue.roi == null
+              ? "--"
+              : aggregateValue.roi}
           </Text.numeral>
         </Flex>
         <Flex
@@ -141,7 +162,9 @@ export const PerformanceMobileUI: React.FC<
             {t("portfolio.overview.performance.pnl", { period: curPeriod })}
           </Text>
           <Text.numeral size="sm" visible={visible} coloring showIdentifier>
-            {invisible ? "--" : aggregateValue.pnl}
+            {invisible || historyFailed || historyLoading
+              ? "--"
+              : aggregateValue.pnl}
           </Text.numeral>
         </Flex>
         <Flex
@@ -154,7 +177,9 @@ export const PerformanceMobileUI: React.FC<
             {t("portfolio.overview.performance.volume", { period: curPeriod })}
           </Text>
           <Text.numeral size="sm" visible={visible} coloring={false}>
-            {invisible ? "--" : aggregateValue.vol}
+            {invisible || historyFailed || historyLoading
+              ? "--"
+              : aggregateValue.vol}
           </Text.numeral>
         </Flex>
       </Flex>
