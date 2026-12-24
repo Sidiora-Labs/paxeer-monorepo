@@ -3,7 +3,7 @@ import type { V2ContractTypes } from '@kindle/sdk';
 import { projectStats, type StatsProjectionFill } from './live-fill';
 
 type Stats = V2ContractTypes['PoolStats'];
-const at = (height: string) => ({ chainId: '125', height, blockHash: '0x' + 'a'.repeat(64), transactionHash: '0x' + 'b'.repeat(64), transactionIndex: '0', logIndex: '4' });
+const at = (height: string) => ({ chainId: '125' as const, height, blockHash: '0x' + 'a'.repeat(64), transactionHash: '0x' + 'b'.repeat(64), transactionIndex: '0', logIndex: '4' });
 // Production, 2026-12-24 16:00Z: three buys of 1 USDL; the confirmed 24h change was 109, 110 and 112.
 const base24 = '13772400000000';
 const served = (extra: Record<string, unknown> = {}) => ({

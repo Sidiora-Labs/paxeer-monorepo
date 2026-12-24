@@ -1,6 +1,6 @@
 'use client';
 import './coin-market.css';
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { SearchX, Users } from 'lucide-react';
 import { Avatar, CountPill, EmptyState, ErrorState, LoadMore, NoticeBar, Skeleton, SortHeader, UnavailableState, type SortDirection } from '@/ui/primitives';
@@ -13,6 +13,8 @@ import { StatDash } from '@/ui/shared/stat-value';
 import { formatPercent, formatTokenAmount, rawToDecimalString, shortAddress, formatCompactUsd } from '@/utils/format';
 import HoldersFilters, { type HolderSearch } from './holders-filters';
 import { userFacingMessage } from '@/core/user-facing-error';
+import { projectHolderPages } from '@/core/market/holders-early';
+import type { Preview } from '@/page-modules/token/trade-preview';
 
 export interface HolderRow {
   wallet: string;
@@ -53,7 +55,7 @@ export function buildHolderRows(pages: readonly HoldersPage[], token: { decimals
     return Number.isFinite(usdl) && usdl < 9e15 ? BigInt(Math.round(usdl * 1000000)) : null;
   };
   const supplyShare = (wallet: string, balanceRaw: string, share: { numerator: string; denominator: string } | null): number | null => {
-    if (share) { const value = ratioPercent(share.numerator, share.denominator); if (value !== null) return value; }
+    if (share) { const value = ratioPercent(share.numerator, share.denominator); if (value !== null) return value; return null; }
     const legacyRow = legacy.get(wallet);
     if (legacyRow && /^-?\d+$/.test(legacyRow.pctOfSupply)) return Number(legacyRow.pctOfSupply) / 100;
     if (supply && /^(0|[1-9][0-9]*)$/.test(balanceRaw)) return ratioPercent(balanceRaw, supply);
@@ -108,20 +110,78 @@ function ShareChip({ label, spoken, share }: { label: string; spoken: string; sh
   );
 }
 
-function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
+function previewKey(preview: Preview): string {
+  return `${preview.position.transactionHash.toLowerCase()}:${preview.ordinal}`;
+}
+
+function previewCaughtUp(preview: Preview, pages: readonly HoldersPage[]): boolean {
+  const answered = pages.filter(page => page.response?.watermark?.height && /^(0|[1-9][0-9]*)$/.test(page.response.watermark.height));
+  return answered.length > 0 && answered.every(page => BigInt(page.response!.watermark!.height) >= BigInt(preview.position.height));
+}
+
+function HoldersBody({ pool, price, previews = [], earlyEnabled = false, onProjectedCount }: { pool: string; price: number | null; previews?: readonly Preview[]; earlyEnabled?: boolean; onProjectedCount?: (count: number | null) => void }) {
   const snapshot = usePoolSnapshot(pool);
   const liveStats = useContext(HolderStatsContext);
   const [cursor, setCursor] = useState<string | null>(null);
   const [pages, setPages] = useState<Record<string, HoldersPage>>({});
   const [sort, setSort] = useState(defaultSort);
   const [search, setSearch] = useState<HolderSearch>({ query: '', filter: 'all' });
+  const missingAt = useRef(new Map<string, number>());
+  const [retainedPreviews, setRetainedPreviews] = useState<Preview[]>([]);
+  const [retentionVersion, setRetentionVersion] = useState(0);
   // The page already read holders alongside pool detail. The first stream
   // snapshot can repeat that same revision, including when holders returned 404.
   const liveRevision = liveStats?.watermark.projectionRevision;
   const detailRevision = snapshot.data?.stats?.watermark.projectionRevision;
-  const first = useHolders(pool, null, liveRevision === detailRevision ? undefined : liveRevision);
+  const first = useHolders(pool, null, liveRevision === detailRevision ? undefined : liveRevision, liveRevision === detailRevision ? undefined : liveStats?.watermark.height);
   const holders = useHolders(pool, cursor);
   useEffect(() => { setCursor(null); setPages({}); setSort(defaultSort); setSearch({ query: '', filter: 'all' }); }, [pool]);
+  useEffect(() => {
+    if (!earlyEnabled) {
+      missingAt.current.clear();
+      setRetainedPreviews(current => current.length === 0 ? current : []);
+      return;
+    }
+    const now = Date.now();
+    const next = new Map(retainedPreviews.map(preview => [previewKey(preview), preview]));
+    const seen = new Set<string>();
+    let stateChanged = false;
+    let timingChanged = false;
+    for (const preview of previews) {
+      const key = previewKey(preview);
+      seen.add(key);
+      if (next.get(key) !== preview) stateChanged = true;
+      next.set(key, preview);
+      missingAt.current.delete(key);
+    }
+    for (const key of next.keys()) {
+      if (!seen.has(key) && !missingAt.current.has(key)) {
+        missingAt.current.set(key, now);
+        timingChanged = true;
+      }
+    }
+    const values = [...next.values()];
+    if (stateChanged || values.length !== retainedPreviews.length) setRetainedPreviews(values);
+    if (timingChanged) setRetentionVersion(version => version + 1);
+  }, [earlyEnabled, previews, retainedPreviews]);
+  useEffect(() => {
+    const due = [...missingAt.current.values()].reduce<number | null>((soonest, at) => soonest === null || at + 30_000 < soonest ? at + 30_000 : soonest, null);
+    if (due === null) return;
+    const timer = setTimeout(() => {
+      const now = Date.now();
+      const values = retainedPreviews.filter(preview => {
+        const at = missingAt.current.get(previewKey(preview));
+        if (at !== undefined && now - at >= 30_000) {
+          missingAt.current.delete(previewKey(preview));
+          return false;
+        }
+        return true;
+      });
+      if (values.length !== retainedPreviews.length) setRetainedPreviews(values);
+      else setRetentionVersion(version => version + 1);
+    }, Math.max(0, due - Date.now()));
+    return () => clearTimeout(timer);
+  }, [retainedPreviews, retentionVersion]);
   const pageKey = cursor ?? 'first';
   const firstPage = first.state === 'ready' ? first.data : null;
   const readyPage = holders.state === 'ready' ? holders.data : null;
@@ -165,7 +225,10 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
   const top10 = stats ? statsShare(stats, 'top10') : null;
   const devShare = stats ? statsShare(stats, 'creator') : null;
   const creator = snapshot.data?.creator?.toLowerCase() ?? null;
-  const rows = useMemo(() => buildHolderRows(loaded, token, livePrice), [loaded, token, livePrice]);
+  const activePreviews = useMemo(() => retainedPreviews.filter(preview => !previewCaughtUp(preview, loaded)), [retainedPreviews, loaded]);
+  const projected = useMemo(() => earlyEnabled ? projectHolderPages(loaded, activePreviews, pool) : { pages: loaded, added: 0, removed: 0 }, [activePreviews, earlyEnabled, loaded, pool]);
+  const projectedPages = projected.pages;
+  const rows = useMemo(() => buildHolderRows(projectedPages, token, livePrice), [projectedPages, token, livePrice]);
   const ranks = useMemo(() => holderRanks(rows), [rows]);
   const identities = useWalletIdentities(rows.map(row => row.wallet));
   const visible = useMemo(() => sortHolderRows(rows.filter(row => matchesHolderSearch(row, identities.identities[row.wallet]?.displayName ?? null, search.query)), sort.key, sort.direction), [rows, identities.identities, search.query, sort]);
@@ -175,7 +238,11 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
   const decimals = token?.decimalsQuality === 'verified' ? token.decimals : null;
   const coverage = last?.response?.data.coverage ?? null;
   const total = stats?.holderCount !== null && stats?.holderCount !== undefined ? Number(stats.holderCount) : null;
-  const count = total !== null && Number.isSafeInteger(total) ? total : coverage === 'complete' && !hasMore ? rows.length : null;
+  const whole = coverage === 'complete' && !hasMore;
+  const earlyVisible = earlyEnabled && whole && retainedPreviews.length > 0;
+  const servedCount = total !== null && Number.isSafeInteger(total) ? total : whole ? rows.length : null;
+  const count = earlyVisible ? rows.length : servedCount;
+  useLayoutEffect(() => { onProjectedCount?.(earlyVisible ? rows.length : null); }, [onProjectedCount, rows.length, earlyVisible]);
 
   function cycle(key: SortKey) {
     setSort(current => {
@@ -244,6 +311,6 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
   </div>;
 }
 
-export default function HoldersTable({ poolAddress, price = null }: { poolAddress: string; price?: number | null }) {
-  return <HoldersBody key={poolAddress} pool={poolAddress} price={price} />;
+export default function HoldersTable({ poolAddress, price = null, previews, earlyEnabled, onProjectedCount }: { poolAddress: string; price?: number | null; previews?: readonly Preview[]; earlyEnabled?: boolean; onProjectedCount?: (count: number | null) => void }) {
+  return <HoldersBody key={poolAddress} pool={poolAddress} price={price} previews={previews} earlyEnabled={earlyEnabled} onProjectedCount={onProjectedCount} />;
 }
