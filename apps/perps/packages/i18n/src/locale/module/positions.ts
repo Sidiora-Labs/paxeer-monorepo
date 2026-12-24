@@ -16,7 +16,14 @@ export const positions = {
     "Are you sure you want to close all of your positions? They will be closed using market orders.",
   "positions.closeAll.success": "All positions closed successfully",
   "positions.toast.opened": "{{side}} {{quantity}} {{market}} position opened.",
-  "positions.toast.closed": "{{side}} {{quantity}} {{market}} position closed.",
+  "positions.positionSide.long": "long",
+  "positions.positionSide.short": "short",
+  "positions.toast.closed":
+    "{{market}} {{positionSide}} closed: {{quantity}} {{market}}.",
+  "positions.toast.reduced":
+    "{{market}} {{positionSide}} reduced by {{quantity}} {{market}}.",
+  "positions.toast.closePlaced":
+    "{{market}} {{positionSide}} closing order placed: {{quantity}} {{market}} at {{price}}.",
   "positions.closeAll.optionAll": "Close all positions",
   "positions.closeAll.optionProfit": "Close profitable positions",
   "positions.closeAll.optionLoss": "Close loss-making positions",

@@ -1,5 +1,5 @@
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
-import React, { useEffect, useId, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   ERROR_MSG_CODES,
   OrderValidationResult,
@@ -7,6 +7,7 @@ import {
   useLocalStorage,
   useMemoizedFn,
   usePaxeerNetworkContext,
+  useEventEmitter,
   utils,
 } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -57,7 +58,13 @@ import { OrderInput } from "./components/orderInput";
 import { ReduceOnlySwitch } from "./components/reduceOnlySwitch";
 import { OrderTPSL } from "./components/tpsl";
 import { type OrderEntryScriptReturn } from "./orderEntry.script";
+import { shouldShowGenericOrderFailureToast } from "./orderFailure";
 import { getScaledPlaceOrderMessage } from "./utils";
+import {
+  canStartOrderSubmit,
+  getOrderSuccessToastKey,
+  successfulOrderFormReset,
+} from "./orderFeedback";
 
 export type OrderEntryProps = OrderEntryScriptReturn & {
   containerRef?: React.RefObject<HTMLDivElement>;
@@ -159,6 +166,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
   );
 
   const { notification } = usePaxeerNetworkContext();
+  const ee = useEventEmitter();
+  const submitInFlightRef = useRef(false);
 
   const soundAlertId = useId();
 
@@ -222,6 +231,10 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
   }, [errorMsgVisible, oversizeRefusal]);
 
   const onSubmit = useMemoizedFn(async () => {
+    if (!canStartOrderSubmit(submitInFlightRef.current, props.isMutating)) {
+      return;
+    }
+    submitInFlightRef.current = true;
     const isScaledOrder = formattedOrder.order_type === OrderType.SCALED;
     const quantityAtPress = formattedOrder.order_quantity;
 
@@ -229,7 +242,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     const isSlPriceError =
       props.slPriceError?.sl_trigger_price?.type ===
       ERROR_MSG_CODES.SL_PRICE_ERROR;
-    helper
+    return helper
       .validate(isSlPriceError ? props.slPriceError : undefined)
       .then(
         // validate success, it return the order
@@ -245,7 +258,9 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           // when switch order type, validated not changed, so we need to set it to true
           setErrorMsgVisible(true);
 
-          return Promise.reject();
+          // Preserve field errors for the final catch so it does not raise a
+          // generic notice over the inline explanation.
+          return Promise.reject(errors);
         },
       )
       .then((order) => {
@@ -315,7 +330,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           usdcBorrowLimit,
           order: { order_quantity: confirmedQuantity },
         }).then((result: any) => {
-          if (!result.success && result.message) {
+          if (shouldShowGenericOrderFailureToast(result)) {
+            // Returned execution refusals need a visible generic notice.
             toast.error(errorMessageForDisplay(result));
           } else if (result.success && isScaledOrder) {
             const message = getScaledPlaceOrderMessage(result);
@@ -324,9 +340,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
             }
           }
           if (result.success && !isScaledOrder) {
-            const isMarket = formattedOrder.order_type === OrderType.MARKET;
             toast.success(
-              t(isMarket ? "positions.toast.opened" : "orders.toast.placed", {
+              t(getOrderSuccessToastKey(formattedOrder), {
                 side: t(
                   formattedOrder.side === OrderSide.BUY
                     ? "common.buy"
@@ -337,6 +352,10 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
               }),
             );
             cue("success");
+          }
+          if (result.success) {
+            setOrderValues(successfulOrderFormReset);
+            ee.emit("order-entry:success");
           }
         });
       })
@@ -360,6 +379,9 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         if (!error?.order_quantity && !error?.order_price) {
           toast.error(errorMessageForDisplay(error));
         }
+      })
+      .finally(() => {
+        submitInFlightRef.current = false;
       });
   });
 

@@ -19,6 +19,7 @@ import {
   useScreen,
 } from "@paxeer-network/ui";
 import { ChainNamespace } from "@paxeer-network/types";
+import { walletLabel } from "./walletLabel";
 export function NativeWalletDialog() {
   const [request, setRequest] = useState<any>(null);
   const [email, setEmail] = useState("");
@@ -44,7 +45,7 @@ export function NativeWalletDialog() {
       const provider = await connector.getProvider();
       request?.resolve([
         {
-          label: connector.name,
+          label: walletLabel(connector.name, provider),
           icon: "/pax-white.svg",
           provider,
           accounts: result.accounts.map((address) => ({ address })),
@@ -53,9 +54,7 @@ export function NativeWalletDialog() {
       ]);
       setRequest(null);
     } catch (error) {
-      toast.error(
-        errorMessageForDisplay(error),
-      );
+      toast.error(errorMessageForDisplay(error));
     }
   };
   useEffect(() => {
@@ -140,7 +139,7 @@ export function NativeWalletDialog() {
             className={isMobile ? "oui-h-row-setting" : undefined}
             onClick={() => void connect(connector)}
           >
-            {connector.name}
+            {walletLabel(connector.name)}
           </Button>
         ))}
       {auth.isAuthenticated && (

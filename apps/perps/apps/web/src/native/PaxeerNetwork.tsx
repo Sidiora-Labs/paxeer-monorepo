@@ -377,7 +377,9 @@ function NativePages() {
     if (path.endsWith("/setting")) page = <SettingModule.SettingPage />;
     content = (
       <PortfolioLayoutWidget {...scaffold} leftSideProps={{ current: path }}>
-        <OverviewModule.PanelBoundary key={path}>{page}</OverviewModule.PanelBoundary>
+        <OverviewModule.PanelBoundary key={path}>
+          {page}
+        </OverviewModule.PanelBoundary>
       </PortfolioLayoutWidget>
     );
   } else
@@ -402,9 +404,9 @@ function NativePages() {
     );
   return (
     <PaxeerNetworkAppProvider {...(providerProps as any)}>
+      <CookieBanner />
       {content}
       <NativeWalletDialog />
-      <CookieBanner />
     </PaxeerNetworkAppProvider>
   );
 }

@@ -16,6 +16,7 @@ import {
   usePaxeer,
   PAXEER_CONNECTOR_ID,
 } from "@paxeer-network/paxeer-backend/core/wallet/embedded";
+import { walletLabel } from "./walletLabel";
 export interface WalletConnectorProviderProps {
   evmInitial?: EvmInitialProps;
   solanaInitial?: SolanaInitialProps;
@@ -74,7 +75,7 @@ export const WalletConnectorProvider = ({
     () =>
       account.address && provider
         ? {
-            label: account.connector?.name ?? "Paxeer wallet",
+            label: walletLabel(account.connector?.name, provider),
             icon: "/pax-white.svg",
             provider,
             accounts: [{ address: account.address }],

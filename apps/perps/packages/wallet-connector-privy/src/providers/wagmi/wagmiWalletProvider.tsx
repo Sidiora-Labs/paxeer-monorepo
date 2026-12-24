@@ -22,6 +22,7 @@ import {
   WALLET_CONNECT_PROVIDER_CANCEL,
 } from "../../connectEvents";
 import { WalletConnectType } from "../../types";
+import { browserWalletLabel } from "./browserWalletLabel";
 
 interface WagmiWalletContextValue {
   connectors: Connector[];
@@ -141,7 +142,7 @@ const EnabledWagmiWalletProvider: React.FC<{ children: React.ReactNode }> = ({
     providerPromise
       .then((provider) => {
         setWallet({
-          label: connector.name,
+          label: browserWalletLabel(connector.name, provider),
           icon: "",
           provider: provider,
           accounts: [
