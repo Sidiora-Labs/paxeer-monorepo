@@ -18,13 +18,6 @@ names=$(sed -n 's/^ARG \(\(NEXT_PUBLIC\|WEB\)_[A-Z0-9_]*\).*/\1/p' "$repo/deploy
 grep -qx WEB_API_UPSTREAM <<<"$names" || fail "Dockerfile.web declares no WEB_API_UPSTREAM arg"
 jq --arg names "$names" '.web.buildArgs = ([$names | splits("\n") | {key: ., value: "https://\(. | ascii_downcase).example"}] | from_entries)' \
 	"$repo/deploy/launchpad/railway/variables.json" > "$work/deploy/launchpad/railway/variables.json"
-# The trading workspace image uses the committed Dockerfile and build values.
-mkdir -p "$work/apps/perps/deploy"
-perps_src="$repo/apps/perps/deploy/build-args.production.env"
-perps_env="$work/apps/perps/deploy/build-args.production.env"
-cp "$repo/apps/perps/Dockerfile" "$work/apps/perps/"
-sed 's|^NEXT_PUBLIC_PERPS_GATEWAY_URL=$|NEXT_PUBLIC_PERPS_GATEWAY_URL=https://gateway.example|' "$perps_src" > "$perps_env"
-perps_pristine=$(cat "$perps_env")
 script="$work/tools/deploy/offchain-images.sh"
 manifest="$work/deploy/launchpad/railway/variables.json"
 pristine=$(cat "$manifest")
@@ -71,15 +64,15 @@ fi
 [ "$out" = 'imageTableCoversTheRegistryOfTheTradingData: perps-quoter' ] ||
 	fail "imageTableCoversTheRegistryOfTheTradingData: missing quoter row must name only perps-quoter: $out"
 
-# The repository inputs plan the trading workspace image with its production gateway.
+# The repository inputs plan every available row except the removed trading workspace image.
 repository_plan=$(run bash "$repo/tools/deploy/offchain-images.sh" --plan 2> "$work/repository-plan.err") ||
 	fail "--plan must pass on repository inputs: $(cat "$work/repository-plan.err")"
 repository_images=$(sed -n 's/^images=//p' <<<"$repository_plan")
 repository_unbuilt=$(sed -n 's/^unbuilt=//p' <<<"$repository_plan")
-jq -e 'any(.[]; .name == "perps-web")' <<<"$repository_images" >/dev/null ||
-	fail "repository plan must build perps-web: $repository_plan"
 jq -e 'index("perps-web") == null' <<<"$repository_unbuilt" >/dev/null ||
-	fail "repository plan must not leave perps-web unbuilt: $repository_plan"
+	fail "repository plan must not mention perps-web: $repository_plan"
+jq -e 'any(.[]; .name == "perps-web") | not' <<<"$repository_images" >/dev/null ||
+	fail "repository plan must not build perps-web: $repository_plan"
 
 run bash "$script" --check || fail "--check must pass on a complete tree"
 
@@ -102,8 +95,7 @@ lp_names=$(jq -r '.[] | select(.name | startswith("launchpad-")) | .name' <<<"$m
 ! jq -r '.[].build_args' <<<"$m" | grep -E '^(BUILD|RUNTIME)_IMAGE=' || fail "unset base images must be omitted"
 [ "$(args_of "$m" launchpad-core-api)" = $'SERVICE=api\nBIN=apid' ] || fail "api args: $(args_of "$m" launchpad-core-api)"
 
-jq -e '.[] | select(.name == "perps-web") | .context == "apps/perps" and .dockerfile == "apps/perps/Dockerfile" and .target == ""' <<<"$m" >/dev/null ||
-	fail "perps-web must build the workspace Dockerfile from its workspace root"
+! jq -e 'any(.[]; .name == "perps-web")' <<<"$m" >/dev/null || fail "perps-web remains in the matrix"
 
 # the repository variable names reach the launchpad and perps rows
 m=$(run env REVIEWED_BUILD_IMAGE=rb@sha256:1 REVIEWED_RUNTIME_IMAGE=rr@sha256:2 PERPS_BUILD_IMAGE=pb@sha256:3 bash "$script" --matrix)
@@ -172,47 +164,10 @@ grep -q '^::error title=launchpad-web::.*NEXT_PUBLIC_DATA_API_URL' "$work/plan.e
 [ "$(grep -c '^::error' "$work/plan.err")" -eq 1 ] || fail "--plan must annotate only the web row: $(cat "$work/plan.err")"
 planned=$(sed -n 's/^images=//p' "$work/plan.out")
 [ "$planned" = "$(jq -c 'map(select(.name != "launchpad-web"))' <<<"$full")" ] || fail "--plan images differ from --matrix: $planned"
-# a perps value with whitespace leaves only perps-web unbuilt as well, and no passing row exits 1
-sed -i 's|^NEXT_PUBLIC_LOG_LEVEL=.*|NEXT_PUBLIC_LOG_LEVEL=warn x|' "$perps_env"
-out=$(run bash "$script" --plan 2>/dev/null) || fail "--plan must pass with a perps value with whitespace"
-[ "$(sed -n 's/^unbuilt=//p' <<<"$out")" = '["launchpad-web","perps-web"]' ] || fail "unbuilt: $out"
-printf '%s\n' "$perps_pristine" > "$perps_env"
 mv "$work/deploy" "$work/deploy.away" && mv "$work/services" "$work/services.away"
-sed -i 's|^NEXT_PUBLIC_PERPS_GATEWAY_URL=.*|NEXT_PUBLIC_PERPS_GATEWAY_URL=|' "$perps_env"
 if out=$(run bash "$script" --plan 2>/dev/null); then fail "--plan must exit 1 when no row passes: $out"; fi
 mv "$work/deploy.away" "$work/deploy" && mv "$work/services.away" "$work/services"
-printf '%s\n' "$perps_pristine" > "$perps_env"
 printf '%s\n' "$pristine" > "$manifest"
-
-# the perps-web row carries exactly the non-empty values of the build args file
-want=$(grep -E '^NEXT_PUBLIC_[A-Z0-9_]+=.' "$perps_env" | sort)
-[ "$(args_of "$(run bash "$script" --matrix)" perps-web | sort)" = "$want" ] || fail "perps-web args differ from the build args file"
-grep -Fqx 'NEXT_PUBLIC_PAXSCAN_BASE_URL=https://paxscan.io/explorer' <<<"$want" || fail "perps-web lacks the explorer URL"
-
-# an empty value without a code fallback fails --check and is named; an empty fallback value does not
-sed -i 's|^NEXT_PUBLIC_PERPS_GATEWAY_URL=.*|NEXT_PUBLIC_PERPS_GATEWAY_URL=|' "$perps_env"
-if out=$(run bash "$script" --check 2>&1); then fail "--check must fail on an empty perps gateway"; fi
-grep -q 'perps-web: .*NEXT_PUBLIC_PERPS_GATEWAY_URL' <<<"$out" || fail "--check must name the perps gateway: $out"
-! grep -q 'NEXT_PUBLIC_PAXSCAN_API_URL' <<<"$out" || fail "--check must allow the empty paxscan API URL: $out"
-
-# a perps value with a space is refused with exit 2
-printf '%s\n' "$perps_pristine" | sed 's|^NEXT_PUBLIC_LOG_LEVEL=.*|NEXT_PUBLIC_LOG_LEVEL=warn x|' > "$perps_env"
-set +e
-run bash "$script" --matrix >/dev/null 2>&1; rc=$?
-set -e
-[ "$rc" -eq 2 ] || fail "a perps value with a space must exit 2, got $rc"
-printf '%s\n' "$perps_pristine" > "$perps_env"
-
-# Every optional public setting must still have an explicit deployment input.
-sed -i '/^NEXT_PUBLIC_DIRECT_PRICE_FEED_ORIGINS=/d' "$perps_env"
-if out=$(run bash "$script" --check 2>&1); then fail "--check must require the direct-feed input declaration"; fi
-grep -q 'perps-web: .*NEXT_PUBLIC_DIRECT_PRICE_FEED_ORIGINS' <<<"$out" || fail "--check must name the direct-feed input: $out"
-printf '%s\n' "$perps_pristine" > "$perps_env"
-
-mv "$work/apps/perps/Dockerfile" "$work/apps/perps/Dockerfile.away"
-if out=$(run bash "$script" --check 2>&1); then fail "--check must require the perps workspace Dockerfile"; fi
-grep -q 'perps-web: missing context apps/perps or dockerfile apps/perps/Dockerfile' <<<"$out" || fail "--check must name the workspace recipe: $out"
-mv "$work/apps/perps/Dockerfile.away" "$work/apps/perps/Dockerfile"
 
 # a missing Dockerfile of a required row fails --check
 rm "$work/deploy/launchpad/Dockerfile.native"

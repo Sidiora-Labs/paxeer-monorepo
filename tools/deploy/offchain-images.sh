@@ -3,8 +3,6 @@
 #   --matrix  print the rows as a compact JSON array (the offchain-images workflow build matrix)
 #   --check   exit non-zero when a required row's context or dockerfile is missing, or when a NEXT_PUBLIC_* or WEB_*
 #             build arg of Dockerfile.web has no value in the web entry of deploy/launchpad/railway/variables.json, or
-#             when a NEXT_PUBLIC_* build arg of the perps Dockerfile without a code fallback has no value in
-#             apps/perps/deploy/build-args.production.env
 #   --plan    print images=<matrix of every row that passes its --check test> and unbuilt=<JSON array of the rows
 #             that fail it>, with one ::error annotation per failing row on stderr; a value with whitespace fails
 #             only its row; exit 1 when no row passes
@@ -79,32 +77,6 @@ for pair in perps-data-indexer:perps-indexer perps-gateway:perps-gateway perps-e
 	rows+=("${pair%%:*}|.|services/platform/perps-data/deploy/Dockerfile|runtime|SERVICE=${pair#*:} $px_args|1")
 done
 rows+=("perps-data-nats|.|services/platform/perps-data/deploy/nats/Dockerfile|||1")
-# The trading workspace builds apps/web with public values from the deployment inputs.
-perps_env="$root/apps/perps/deploy/build-args.production.env"
-perps_value() { sed -n "s/^$1=//p" "$perps_env" | tail -n1; }
-# Optional client settings retain the defaults declared by the backend package.
-perps_may_be_empty() {
-	grep -q "^$1=" "$perps_env" || return 1
-	case "${1#NEXT_PUBLIC_}" in
-	PAXEER_RPC_URL | PAXEER_RPC_URLS) ;;           # packages/paxeer-backend/src/core/rpc.ts
-	PAXSCAN_API_URL | PAXSCAN_WS_URL) ;;           # packages/paxeer-backend/src/core/paxscan/config.ts
-	DIRECT_PRICE_FEED_ORIGINS) ;;                  # packages/paxeer-backend/src/core/feeds.ts
-	DISABLE_REALTIME_FOR_RENDER) ;;                # empty keeps live streams enabled
-	*_PRECOMPILE) ;;                               # packages/paxeer-backend/src/core/network/precompiles.ts
-	RELEASE | SENTRY_DSN | SENTRY_ENV) ;;          # optional client release and error reporting
-	RELEASE_SPOT_OPEN) ;;                          # packages/paxeer-backend/src/core/nav.ts
-	AUTH_REDIRECT_URL) ;;                          # packages/paxeer-backend/src/core/wallet/embedded/client.ts
-	WALLET_IFRAME_ORIGIN) ;;                       # packages/paxeer-backend/src/core/wallet/postMessageEip1193.ts
-	*) return 1 ;;
-	esac
-}
-perps_args="" perps_missing=() perps_spaced=()
-if [ -f "$root/apps/perps/Dockerfile" ] && [ -f "$perps_env" ]; then
-	next_public_args perps-web apps/perps/Dockerfile perps_value perps_may_be_empty
-	perps_args=$args perps_missing=("${missing[@]}") perps_spaced=("${spaced[@]}")
-fi
-rows+=("perps-web|apps/perps|apps/perps/Dockerfile||$perps_args|1")
-
 present() { [ -d "$root/$2" ] && [ -f "$root/$3" ]; }
 # row_json <name> <context> <dockerfile> <target> <args>: one build matrix entry, empty build args left out
 row_json() {
@@ -126,14 +98,6 @@ row_problem() {
 		elif [ "${#web_spaced[@]}" -gt 0 ]; then
 			echo "value with whitespace in deploy/launchpad/railway/variables.json web entry for ${web_spaced[*]}"
 		fi
-	elif [ "$1" = perps-web ]; then
-		if [ ! -f "$perps_env" ]; then
-			echo "missing apps/perps/deploy/build-args.production.env"
-		elif [ "${#perps_missing[@]}" -gt 0 ]; then
-			echo "no value in apps/perps/deploy/build-args.production.env for ${perps_missing[*]}"
-		elif [ "${#perps_spaced[@]}" -gt 0 ]; then
-			echo "value with whitespace in apps/perps/deploy/build-args.production.env for ${perps_spaced[*]}"
-		fi
 	fi
 }
 
@@ -149,14 +113,6 @@ case "$mode" in
 	done
 	if [ "${#web_missing[@]}" -gt 0 ]; then
 		echo "launchpad-web: no value in deploy/launchpad/railway/variables.json web entry for ${web_missing[*]}" >&2
-		bad=1
-	fi
-	if [ "${#perps_missing[@]}" -gt 0 ]; then
-		echo "perps-web: no value in apps/perps/deploy/build-args.production.env for ${perps_missing[*]}" >&2
-		bad=1
-	fi
-	if [ -f "$root/apps/perps/Dockerfile" ] && [ ! -f "$perps_env" ]; then
-		echo "perps-web: missing apps/perps/deploy/build-args.production.env" >&2
 		bad=1
 	fi
 	if [ ! -f "$lp_vars" ]; then

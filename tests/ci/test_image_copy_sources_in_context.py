@@ -70,6 +70,9 @@ def image_rows(tmp_path_factory):
             (f"offchain/{name}", ROOT / context, ROOT / dockerfile, target, args)
         )
     assert offchain_rows, "Offchain image table is empty"
+    assert all(name != "perps-web" for name, *_ in offchain_rows), (
+        "perps-web must not be part of the off-chain image table"
+    )
     rows.extend(offchain_rows)
 
     workflow = yaml.safe_load(EXPLORER_WORKFLOW.read_text(encoding="utf-8"))
