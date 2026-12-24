@@ -3,6 +3,8 @@ import {
   getPublicClient,
   getWalletClient,
   getSubmissionClient,
+  getEndpointClients,
+  getPreflightEndpointClients,
 } from "@paxeer-network/paxeer-backend/core/viem/clients";
 import { paxeerChain } from "@paxeer-network/paxeer-backend/core/chain";
 import { createLogger } from "@paxeer-network/paxeer-backend/core/log/logger";
@@ -48,6 +50,256 @@ export async function readContract(params: {
 // and a wallet that trusts them signs a tx the chain never includes.
 // Clamp both EIP-1559 fee fields to the floor before sending.
 const MIN_FEE_PER_GAS_WEI = 10n;
+const PREFLIGHT_HEAD_TIMEOUT_MS = 700;
+const PREFLIGHT_RECHECK_BUDGET_MS = 10_000;
+const PREFLIGHT_RECHECK_REQUEST_TIMEOUT_MS = 8_000;
+const PREFLIGHT_RECHECK_PAUSE_MS = 250;
+const PREFLIGHT_HEIGHT_RETRIES = 8;
+
+let highestObservedBlock = 0n;
+
+/** Record a block already observed by this page, such as a transaction receipt. */
+export function recordObservedBlock(blockNumber: bigint | number) {
+  const block = BigInt(blockNumber);
+  if (block > highestObservedBlock) highestObservedBlock = block;
+}
+
+function isHeightUnavailableError(raw: unknown): boolean {
+  let current: unknown = raw;
+  for (let depth = 0; depth < 12 && current; depth++) {
+    const message =
+      current instanceof Error ? current.message : String(current);
+    if (
+      /requested height .*not yet available|safe latest .*block height not yet available/i.test(
+        message,
+      )
+    )
+      return true;
+    if (typeof current !== "object") return false;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+function isPreflightTransportError(raw: unknown): boolean {
+  if (isSubmissionTransportError(raw) || isHeightUnavailableError(raw))
+    return true;
+  const message = raw instanceof Error ? raw.message : String(raw);
+  return /preflight (?:head|transport) timeout/i.test(message);
+}
+
+function hasRevertData(raw: unknown): boolean {
+  let current: unknown = raw;
+  for (let depth = 0; depth < 12 && current; depth++) {
+    if (typeof current !== "object") return false;
+    const value = current as {
+      data?: unknown;
+      error?: unknown;
+      cause?: unknown;
+    };
+    if (
+      typeof value.data === "string" &&
+      value.data !== "0x" &&
+      /^0x[0-9a-f]+$/i.test(value.data)
+    )
+      return true;
+    current = value.cause ?? value.error;
+  }
+  return false;
+}
+
+function isConclusivePreflightRefusal(raw: unknown): boolean {
+  if (hasRevertData(raw)) return true;
+  const message = raw instanceof Error ? raw.message : String(raw);
+  return /insufficient funds for gas/i.test(message);
+}
+
+function isUndecodedExecutionRevert(raw: unknown): boolean {
+  if (hasRevertData(raw)) return false;
+  const message = raw instanceof Error ? raw.message : String(raw);
+  return /execution reverted|vm exception|revert(?:ed)?/i.test(message);
+}
+
+// HTTP 400 from an application RPC is already a meaningful refusal when it has no revert payload.
+function isApplicationHttpError(raw: unknown): boolean {
+  return (
+    raw instanceof Error &&
+    raw.name === "HttpRequestError" &&
+    (raw as { status?: unknown }).status === 400
+  );
+}
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("preflight head timeout")),
+          timeoutMs,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function newestPreflightBlock(
+  clients: readonly ReturnType<typeof getEndpointClients>[number][],
+): Promise<bigint | undefined> {
+  const heads = await Promise.all(
+    clients.map(async (client) => {
+      try {
+        return await withTimeout(
+          client.getBlockNumber({ cacheTime: 0 }),
+          PREFLIGHT_HEAD_TIMEOUT_MS,
+        );
+      } catch {
+        return undefined;
+      }
+    }),
+  );
+  const available = heads.filter((head): head is bigint => head !== undefined);
+  const highest = available.reduce(
+    (max, head) => (head > max ? head : max),
+    highestObservedBlock,
+  );
+  return available.length > 0 || highestObservedBlock > 0n
+    ? highest
+    : undefined;
+}
+
+async function recheckPreflight(
+  call: Record<string, unknown>,
+  initialError: unknown,
+  options: {
+    failed: "simulation" | "gas" | "both";
+    initialGas?: bigint;
+  },
+): Promise<bigint> {
+  const clients = getPreflightEndpointClients().slice(0, 6);
+  const deadline = Date.now() + PREFLIGHT_RECHECK_BUDGET_MS;
+  let lastTransportError: unknown = initialError;
+  const blockNumber = await newestPreflightBlock(clients);
+  if (blockNumber === undefined) {
+    if (
+      initialError instanceof Error &&
+      initialError.name === "HttpRequestError"
+    )
+      throw initialError;
+    throw new SubmissionPreflightError(
+      "simulation",
+      new Error("No RPC endpoint supplied a current block"),
+    );
+  }
+
+  type Outcome =
+    | { kind: "success"; method: "simulate" | "estimate"; gas?: bigint }
+    | { kind: "refusal"; error: unknown }
+    | { kind: "undecoded-refusal"; error: unknown }
+    | { kind: "transport"; error: unknown };
+  const outcomes: Promise<Outcome>[] = [];
+  const run = async (
+    client: (typeof clients)[number],
+    method: "simulate" | "estimate",
+  ): Promise<Outcome> => {
+    let lastError: unknown = initialError;
+    let unavailableAttempts = 0;
+    while (Date.now() < deadline) {
+      try {
+        const timeout = Math.min(
+          PREFLIGHT_RECHECK_REQUEST_TIMEOUT_MS,
+          Math.max(1, deadline - Date.now()),
+        );
+        if (method === "simulate") {
+          await withTimeout(
+            client.simulateContract({
+              ...call,
+              blockNumber,
+            } as any),
+            timeout,
+          );
+          return { kind: "success", method };
+        }
+        const gas = await withTimeout<bigint>(
+          client.estimateContractGas({
+            ...call,
+            blockNumber,
+          } as any) as Promise<bigint>,
+          timeout,
+        );
+        return { kind: "success", method, gas };
+      } catch (error) {
+        lastError = error;
+        if (isHeightUnavailableError(error)) {
+          unavailableAttempts++;
+          if (unavailableAttempts >= PREFLIGHT_HEIGHT_RETRIES)
+            return { kind: "transport", error };
+          if (Date.now() + PREFLIGHT_RECHECK_PAUSE_MS >= deadline) break;
+          await new Promise((resolve) =>
+            setTimeout(resolve, PREFLIGHT_RECHECK_PAUSE_MS),
+          );
+          continue;
+        }
+        if (isConclusivePreflightRefusal(error))
+          return { kind: "refusal", error };
+        if (isUndecodedExecutionRevert(error))
+          return { kind: "undecoded-refusal", error };
+        return { kind: "transport", error };
+      }
+    }
+    return { kind: "transport", error: lastError };
+  };
+
+  const methods: ("simulate" | "estimate")[] =
+    options.failed === "simulation" && options.initialGas !== undefined
+      ? ["simulate"]
+      : ["simulate", "estimate"];
+  for (const method of methods)
+    for (const client of clients) outcomes.push(run(client, method));
+
+  let transportCount = 0;
+  let undecodedRefusal: unknown;
+  while (outcomes.length > 0 && Date.now() < deadline) {
+    const settled = await Promise.race(
+      outcomes.map((promise, index) =>
+        promise.then((value) => ({ index, value })),
+      ),
+    );
+    outcomes.splice(settled.index, 1);
+    if (settled.value.kind === "refusal") {
+      throw settled.value.error;
+    }
+    if (settled.value.kind === "undecoded-refusal") {
+      undecodedRefusal ??= settled.value.error;
+      continue;
+    }
+    if (settled.value.kind === "success") {
+      if (
+        settled.value.method === "estimate" &&
+        settled.value.gas !== undefined
+      ) {
+        return settled.value.gas;
+      }
+      if (options.failed === "simulation" && options.initialGas !== undefined) {
+        return options.initialGas;
+      }
+      continue;
+    }
+    transportCount++;
+    lastTransportError = settled.value.error;
+  }
+  if (undecodedRefusal !== undefined) throw undecodedRefusal;
+  throw new SubmissionPreflightError(
+    options.failed === "gas" ? "gas" : "simulation",
+    transportCount > 0 ? lastTransportError : initialError,
+  );
+}
 
 async function estimateClampedFees(client = getSubmissionClient()): Promise<{
   maxFeePerGas: bigint;
@@ -121,23 +373,75 @@ export async function writeContract(params: {
     publicClient.estimateContractGas(call),
     estimateClampedFees(publicClient),
   ]);
-  if (simulation.status === "rejected") {
-    if (!isSubmissionTransportError(simulation.reason)) throw simulation.reason;
-    throw new SubmissionPreflightError("simulation", simulation.reason);
-  }
-  if (gasEstimate.status === "rejected") {
-    if (!isSubmissionTransportError(gasEstimate.reason))
-      throw gasEstimate.reason;
-    throw new SubmissionPreflightError("gas", gasEstimate.reason);
-  }
   if (fees.status === "rejected") throw fees.reason;
+
+  if (
+    simulation.status === "rejected" &&
+    isApplicationHttpError(simulation.reason) &&
+    !hasRevertData(simulation.reason)
+  )
+    throw simulation.reason;
+  if (
+    gasEstimate.status === "rejected" &&
+    isApplicationHttpError(gasEstimate.reason) &&
+    !hasRevertData(gasEstimate.reason)
+  )
+    throw gasEstimate.reason;
+
+  const simulationTransportFailure =
+    simulation.status === "rejected" &&
+    isPreflightTransportError(simulation.reason);
+  const gasTransportFailure =
+    gasEstimate.status === "rejected" &&
+    isPreflightTransportError(gasEstimate.reason);
+  const simulationNeedsRecheck =
+    simulation.status === "rejected" &&
+    (!simulationTransportFailure ||
+      isHeightUnavailableError(simulation.reason));
+  const gasNeedsRecheck =
+    gasEstimate.status === "rejected" &&
+    (!gasTransportFailure || isHeightUnavailableError(gasEstimate.reason));
+  const needsRecheck = simulationNeedsRecheck || gasNeedsRecheck;
+  if (!needsRecheck) {
+    if (simulationTransportFailure)
+      throw new SubmissionPreflightError("simulation", simulation.reason);
+    if (gasTransportFailure)
+      throw new SubmissionPreflightError("gas", gasEstimate.reason);
+  }
 
   // Gas limit: eth_estimateGas on the public client plus a 20% margin,
   // which covers log gas of a fill the simulation did not see. Fees are
   // estimated here and clamped to the chain's 10 wei minimum gas price —
   // wallet-side estimation was producing sub-floor fees the chain
   // silently never included.
-  const gas = gasWithMargin(gasEstimate.value);
+  const preflightGas = needsRecheck
+    ? await recheckPreflight(
+        call,
+        simulation.status === "rejected"
+          ? simulation.reason
+          : gasEstimate.status === "rejected"
+            ? gasEstimate.reason
+            : new Error("preflight recheck requested"),
+        {
+          failed:
+            simulationNeedsRecheck && gasNeedsRecheck
+              ? "both"
+              : simulationNeedsRecheck
+                ? "simulation"
+                : "gas",
+          initialGas:
+            gasEstimate.status === "fulfilled" ? gasEstimate.value : undefined,
+        },
+      )
+    : gasEstimate.status === "fulfilled"
+      ? gasEstimate.value
+      : undefined;
+  if (preflightGas === undefined)
+    throw new SubmissionPreflightError(
+      "gas",
+      new Error("Gas estimation did not return a value"),
+    );
+  const gas = gasWithMargin(preflightGas);
   const { maxFeePerGas, maxPriorityFeePerGas } = fees.value;
 
   if (typeof window !== "undefined")
@@ -375,6 +679,7 @@ async function reconcileTransaction(hash: Hash): Promise<WaitForTxResult> {
       }
       if (receipt.status !== "success")
         throw new Error("Invalid transaction receipt status");
+      recordObservedBlock(receipt.blockNumber);
       forgetTransaction(hash);
       return {
         status: "success",

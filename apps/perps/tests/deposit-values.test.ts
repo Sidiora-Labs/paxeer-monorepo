@@ -6,7 +6,7 @@ import type { Address, Hex } from "viem";
 import type { ContextType } from "react";
 
 async function exerciseDepositValues() {
-  const chainOrigin = "https://api1.mainnet-beta.paxeer.network";
+  const chainOrigin = "https://api2.mainnet-beta.paxeer.network";
   Object.assign(process.env, {
     NEXT_PUBLIC_PAXEER_RPC_URLS: chainOrigin,
     NEXT_PUBLIC_PERPS_GATEWAY_URL: chainOrigin,

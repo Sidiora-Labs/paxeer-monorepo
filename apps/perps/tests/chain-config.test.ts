@@ -123,7 +123,7 @@ describe("chain config", () => {
 it("only advertises browser-ready public nodes, even with an old override", async () => {
   const { getPaxeerRpcUrls, buildPaxeerTransport } =
     await import("../packages/paxeer-backend/src/core/rpc");
-  const urls = [1, 2, 3, 9, 10, 14].map(
+  const urls = [2, 3, 9, 10, 14].map(
     (id) => `https://api${id}.mainnet-beta.paxeer.network`,
   );
   const previous = process.env.NEXT_PUBLIC_PAXEER_RPC_URLS;
@@ -131,6 +131,9 @@ it("only advertises browser-ready public nodes, even with an old override", asyn
   try {
     process.env.NEXT_PUBLIC_PAXEER_RPC_URLS =
       "https://api7.mainnet-beta.paxeer.network";
+    assert.deepEqual(getPaxeerRpcUrls(), urls);
+    process.env.NEXT_PUBLIC_PAXEER_RPC_URLS =
+      "https://api1.mainnet-beta.paxeer.network";
     assert.deepEqual(getPaxeerRpcUrls(), urls);
     const seen: string[] = [];
     globalThis.fetch = async (input) => {

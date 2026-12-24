@@ -5,7 +5,7 @@ import { isMainThread, parentPort, Worker } from "node:worker_threads";
 import type { Address, Hex } from "viem";
 
 async function exerciseDepositFlow() {
-  const chainOrigin = "https://api1.mainnet-beta.paxeer.network";
+  const chainOrigin = "https://api2.mainnet-beta.paxeer.network";
   Object.assign(process.env, {
     NEXT_PUBLIC_PAXEER_RPC_URLS: chainOrigin,
     NEXT_PUBLIC_PERPS_GATEWAY_URL: chainOrigin,

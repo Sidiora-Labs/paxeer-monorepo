@@ -11,11 +11,14 @@ const publicClient = {
   simulateContract: vi.fn(),
   estimateContractGas: vi.fn(),
   estimateFeesPerGas: vi.fn(),
+  getBlockNumber: vi.fn(),
 };
 
 vi.mock("@paxeer-network/paxeer-backend/core/viem/clients", () => ({
   getWalletClient: vi.fn(async () => wallet),
   getSubmissionClient: vi.fn(() => publicClient),
+  getEndpointClients: vi.fn(() => [publicClient]),
+  getPreflightEndpointClients: vi.fn(() => [publicClient]),
   getPublicClient: vi.fn(() => publicClient),
 }));
 
@@ -35,6 +38,8 @@ describe("writeContract submission guarantees", () => {
     publicClient.simulateContract.mockReset();
     publicClient.estimateContractGas.mockReset();
     publicClient.estimateFeesPerGas.mockReset();
+    publicClient.getBlockNumber.mockReset();
+    publicClient.getBlockNumber.mockResolvedValue(100n);
   });
 
   it("uses the 10 wei floor when fee estimation fails and sends once", async () => {
