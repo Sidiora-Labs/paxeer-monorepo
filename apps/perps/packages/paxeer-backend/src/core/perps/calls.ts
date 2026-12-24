@@ -377,7 +377,7 @@ function restingOrder(
   const takeProfitPrice = input.takeProfitPrice ?? 0n;
   const stopLossPrice = input.stopLossPrice ?? 0n;
   requirePositive(input.sizeUsd);
-  requirePositive(input.collateralAmount);
+  if (!input.reduceOnly) requirePositive(input.collateralAmount);
   requireLeverage(input.leverage);
   requirePositive(input.limitPrice);
   requireTpSl(

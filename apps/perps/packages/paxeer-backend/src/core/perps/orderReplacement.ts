@@ -94,10 +94,17 @@ export function planOrderReplacement(input: {
     takerPpm < 0
   )
     throw traderFacingError("Order funding parameters are invalid.");
-  const initialMargin = (sizeUsd * WAD) / existing.leverage;
-  const fee = (sizeUsd * BigInt(takerPpm) + PPM - 1n) / PPM;
-  const collateralAmount = (initialMargin + fee + USDL_SCALE - 1n) / USDL_SCALE;
-  if (input.availableCollateral + input.oldCollateralAmount < collateralAmount)
+  const collateralAmount = existing.reduceOnly
+    ? 0n
+    : (() => {
+        const initialMargin = (sizeUsd * WAD) / existing.leverage;
+        const fee = (sizeUsd * BigInt(takerPpm) + PPM - 1n) / PPM;
+        return (initialMargin + fee + USDL_SCALE - 1n) / USDL_SCALE;
+      })();
+  if (
+    !existing.reduceOnly &&
+    input.availableCollateral + input.oldCollateralAmount < collateralAmount
+  )
     throw traderFacingError(
       "There is not enough deposited USDL for this change. Deposit first, or enter a smaller order.",
     );

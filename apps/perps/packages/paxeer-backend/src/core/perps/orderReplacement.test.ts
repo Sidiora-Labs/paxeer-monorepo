@@ -48,7 +48,10 @@ const plan = (
 
 describe("planOrderReplacement", () => {
   it("places an increased quantity exactly as entered", () => {
-    expect(plan(10).quantity).toBe(10n * 10n ** 18n);
+    const replacement = plan(10);
+    expect(replacement.quantity).toBe(10n * 10n ** 18n);
+    expect(replacement.reduceOnly).toBe(true);
+    expect(replacement.collateralAmount).toBe(0n);
   });
 
   it("places a reduced quantity exactly as entered", () => {
@@ -73,13 +76,29 @@ describe("planOrderReplacement", () => {
   });
 
   it("rejects insufficient funds before cancellation can happen", () => {
-    expect(() => plan(7, 2.3, 0n, 0n)).toThrow("not enough deposited");
+    expect(() =>
+      planOrderReplacement({
+        existing: { ...existing, reduceOnly: false },
+        request: { quantity: 7, price: 2.3 },
+        market,
+        availableCollateral: 0n,
+        oldCollateralAmount: 0n,
+        takerBps: 4.5,
+      }),
+    ).toThrow("not enough deposited");
   });
 
   it("shows the trader the reason of a refusal", () => {
     let shown = "";
     try {
-      plan(7, 2.3, 0n, 0n);
+      planOrderReplacement({
+        existing: { ...existing, reduceOnly: false },
+        request: { quantity: 7, price: 2.3 },
+        market,
+        availableCollateral: 0n,
+        oldCollateralAmount: 0n,
+        takerBps: 4.5,
+      });
     } catch (error) {
       shown = errorMessageForDisplay(error);
     }
