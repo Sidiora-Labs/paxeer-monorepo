@@ -170,7 +170,13 @@ func runCommittedRefreshUsesRealProjector(t *testing.T, withoutLock publicStatsF
 		stored := f.frame(f.real.Pool)
 		t.Fatalf("first trade aggregates volume=%s count=%s revision=%s source=%+v prior=%+v", first.Volume24hRaw, first.TxCount24h, stored.frame.Revision, first.SourceUpperPosition, prior)
 	}
-	assertHolderFieldsEqual(t, prior, first)
+	assertCarriedHolderFieldsExceptCirculation(t, prior, first)
+	wantFirstCirculating := new(big.Int)
+	wantFirstCirculating.SetString(valueOrNil(prior.CirculatingSupplyRaw), 10)
+	wantFirstCirculating.Add(wantFirstCirculating, big.NewInt(95000000))
+	if valueOrNil(first.CirculatingSupplyRaw) != wantFirstCirculating.String() {
+		t.Fatalf("first circulating supply=%s, want=%s", valueOrNil(first.CirculatingSupplyRaw), wantFirstCirculating)
+	}
 	if prior.HolderCount == nil {
 		t.Fatal("baseline holder number missing")
 	}
@@ -269,6 +275,13 @@ func assertHolderFieldsEqual(t *testing.T, want, got PublicPoolStats) {
 	}
 }
 
+func assertCarriedHolderFieldsExceptCirculation(t *testing.T, want, got PublicPoolStats) {
+	t.Helper()
+	if valueOrNil(want.HolderCount) != valueOrNil(got.HolderCount) || valueOrNil(want.TotalSupplyRaw) != valueOrNil(got.TotalSupplyRaw) || valueOrNil(want.CirculationModel) != valueOrNil(got.CirculationModel) || int64OrNil(want.Top10HolderShareBps) != int64OrNil(got.Top10HolderShareBps) || int64OrNil(want.CreatorHoldingShareBps) != int64OrNil(got.CreatorHoldingShareBps) {
+		t.Fatalf("carried holder fields differ: want=%+v got=%+v", want, got)
+	}
+}
+
 func assertPriceAndValuationFields(t *testing.T, doc PublicPoolStats, label string) {
 	t.Helper()
 	if doc.SpotPriceWad == nil || doc.SpotPriceUsdlRaw == nil || doc.TotalSupplyValuationUsdlRaw == nil || doc.CirculatingMarketCapUsdlRaw == nil {
@@ -323,6 +336,63 @@ func TestCarriedHolderFieldsAreAtomic(t *testing.T) {
 	previous = PublicPoolStats{SpotPriceWad: ptr("1000000000000000000"), SpotPriceUsdlRaw: ptr("1"), TotalSupplyValuationUsdlRaw: ptr("100"), CirculatingMarketCapUsdlRaw: ptr("80"), SupplyValuationQuality: "verified", HolderCount: ptr("2"), TotalSupplyRaw: ptr("100"), CirculatingSupplyRaw: ptr("80"), CirculationModel: ptr(circulationModel), Top10HolderShareBps: ptrInt64(4000), CreatorHoldingShareBps: ptrInt64(1000)}
 	if carryHolderFields(&PublicPoolStats{}, previous) {
 		t.Fatal("carryHolderFields carried a document that lost price and valuations")
+	}
+}
+
+func TestPendingBuyCarriesCirculatingSupplyFromTrade(t *testing.T) {
+	f := newPublicFixture(t)
+	f.ingestReal()
+	f.advance(33963761, f.real.Blocks["33963761"].Hash)
+	p := f.projector()
+	now := time.Unix(f.real.Blocks["33963749"].Timestamp+60, 0)
+	if _, err := p.RefreshOnce(f.ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	prior := f.frame(f.real.Pool).frame.Payload
+	f.appendPendingBuy(time.Now().Unix(), 33963800)
+	f.completeHolderFixture(33963801)
+	if _, err := p.RefreshPoolOnce(f.ctx, f.real.Pool); err != nil {
+		t.Fatal(err)
+	}
+	frames := f.statsFrames()
+	if len(frames) < 2 {
+		t.Fatalf("frames=%d, want baseline and pending buy", len(frames))
+	}
+	first := frames[len(frames)-1].Payload
+	want := new(big.Int)
+	want.SetString(valueOrNil(prior.CirculatingSupplyRaw), 10)
+	want.Add(want, big.NewInt(95000000))
+	if valueOrNil(first.CirculatingSupplyRaw) != want.String() {
+		t.Fatalf("pending circulating supply=%s, want=%s", valueOrNil(first.CirculatingSupplyRaw), want)
+	}
+	price, ok := new(big.Int).SetString(valueOrNil(first.SpotPriceWad), 10)
+	wantMarketCap := wadValue(want, price)
+	if !ok || valueOrNil(first.CirculatingMarketCapUsdlRaw) != valueOrNil(wantMarketCap) {
+		t.Fatalf("pending circulating market cap=%s, want=%s", valueOrNil(first.CirculatingMarketCapUsdlRaw), valueOrNil(wantMarketCap))
+	}
+}
+
+func TestBoundedCirculatingSupplyRejectsOutOfRangeDeltas(t *testing.T) {
+	for _, tc := range []struct {
+		name, previous, total, delta string
+	}{
+		{name: "below zero", previous: "10", total: "100", delta: "-11"},
+		{name: "above total", previous: "90", total: "100", delta: "11"},
+		{name: "valid sell", previous: "90", total: "100", delta: "-10"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			previous, _ := new(big.Int).SetString(tc.previous, 10)
+			total, _ := new(big.Int).SetString(tc.total, 10)
+			delta, _ := new(big.Int).SetString(tc.delta, 10)
+			got, ok := boundedCirculatingSupply(previous, total, delta)
+			wantOK := tc.name == "valid sell"
+			if ok != wantOK {
+				t.Fatalf("ok=%v, want=%v", ok, wantOK)
+			}
+			if wantOK && got.String() != "80" {
+				t.Fatalf("supply=%s, want=80", got)
+			}
+		})
 	}
 }
 

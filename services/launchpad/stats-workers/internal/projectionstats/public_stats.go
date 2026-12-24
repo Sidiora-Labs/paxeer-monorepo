@@ -428,7 +428,15 @@ func (p *PublicStatsProjector) refreshPoolTx(ctx context.Context, tx pgx.Tx, anc
 	if errors.Is(err, errPendingTransfer) {
 		err = nil
 		pending = true
-		if previous != nil && carryHolderFields(&doc, previous.Payload) {
+		carried := previous
+		if previous != nil {
+			adjusted := previous.Payload
+			if circulating, ok := p.pendingCirculatingSupply(ctx, tx, previous.Payload, anchor); ok {
+				adjusted.CirculatingSupplyRaw = &circulating
+			}
+			carried = &publicStatsFrame{Payload: adjusted}
+		}
+		if carried != nil && carryHolderFields(&doc, carried.Payload) {
 			appended, err = p.appendTx(ctx, tx, anchor, doc, observedAt)
 		}
 	} else if err == nil {
@@ -442,6 +450,54 @@ func (p *PublicStatsProjector) refreshPoolTx(ctx context.Context, tx pgx.Tx, anc
 		priced, err = p.appendPriceTx(ctx, tx, *last, observedAt)
 	}
 	return appended, priced, pending, err
+}
+
+// pendingCirculatingSupply advances the prior frame by committed pool trades
+// while holder coverage is pending. A stale or reorged prior position is
+// deliberately rejected so the caller keeps the old carried value.
+func (p *PublicStatsProjector) pendingCirculatingSupply(ctx context.Context, tx pgx.Tx, previous PublicPoolStats, anchor publicAnchor) (string, bool) {
+	if previous.SourceUpperPosition.Validate() != nil || anchor.Position.Validate() != nil || previous.SourceUpperPosition.ChainID != anchor.ChainID || previous.SourceUpperPosition.Compare(anchor.Position) >= 0 || previous.CirculatingSupplyRaw == nil || previous.TotalSupplyRaw == nil {
+		return "", false
+	}
+	priorCirculating, ok := new(big.Int).SetString(*previous.CirculatingSupplyRaw, 10)
+	if !ok || priorCirculating.Sign() < 0 {
+		return "", false
+	}
+	totalSupply, ok := new(big.Int).SetString(*previous.TotalSupplyRaw, 10)
+	if !ok || totalSupply.Sign() < 0 {
+		return "", false
+	}
+	var deltaRaw string
+	var validSides, priorCanonical bool
+	schema := p.reads.repository.schema
+	err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(SUM(CASE WHEN c.fill->>'side'='buy' THEN (c.fill->>'tokenAmountRaw')::numeric WHEN c.fill->>'side'='sell' THEN -(c.fill->>'tokenAmountRaw')::numeric END),0)::text,
+ COALESCE(bool_and(c.fill->>'side' IN ('buy','sell') AND (c.fill->>'tokenAmountRaw') ~ '^[0-9]+$'),true),
+ EXISTS(SELECT 1 FROM %[2]s b WHERE b.chain_id=125 AND b.stream_id=$1 AND b.height=$2::bigint AND b.block_hash=$3 AND b.fetch_complete AND b.required_decode_complete)
+ FROM %[1]s.trade_facts t JOIN %[1]s.accounting_market_commits c ON c.projection_version=t.projection_version AND c.pool=t.pool AND c.fill->'position'->>'transactionHash'=t.payload->'position'->>'transactionHash' AND (c.fill->'position'->>'logIndex')::numeric=t.log_index
+	WHERE t.projection_version=$4 AND t.pool=$5 AND (t.height,t.transaction_index,t.log_index)>($6::numeric,$7::numeric,$8::numeric) AND (t.height,t.transaction_index,t.log_index)<=($9::numeric,$10::numeric,$11::numeric)`, schema, p.reads.source("indexer_block_completeness_v1")), p.reads.config.SourceStream, previous.SourceUpperPosition.Height, previous.SourceUpperPosition.BlockHash, p.reads.config.ProjectionVersion, previous.PoolAddress, previous.SourceUpperPosition.Height, previous.SourceUpperPosition.TransactionIndex, previous.SourceUpperPosition.LogIndex, anchor.Height, anchor.TransactionIndex, anchor.LogIndex).Scan(&deltaRaw, &validSides, &priorCanonical)
+	if err != nil || !validSides || !priorCanonical {
+		return "", false
+	}
+	delta, ok := new(big.Int).SetString(deltaRaw, 10)
+	if !ok {
+		return "", false
+	}
+	circulating, ok := boundedCirculatingSupply(priorCirculating, totalSupply, delta)
+	if !ok {
+		return "", false
+	}
+	return circulating.String(), true
+}
+
+func boundedCirculatingSupply(previous, total, delta *big.Int) (*big.Int, bool) {
+	if previous == nil || total == nil || delta == nil || previous.Sign() < 0 || total.Sign() < 0 {
+		return nil, false
+	}
+	circulating := new(big.Int).Add(previous, delta)
+	if circulating.Sign() < 0 || circulating.Cmp(total) > 0 {
+		return nil, false
+	}
+	return circulating, true
 }
 
 // carryHolderFields keeps a pending transfer from suppressing volume and
