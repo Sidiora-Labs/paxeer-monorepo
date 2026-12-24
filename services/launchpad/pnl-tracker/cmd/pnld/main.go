@@ -10,11 +10,15 @@ package main
 import (
 	"context"
 	"log"
+	"os"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/app"
+	sharedlog "github.com/Sidiora-Technologies/KindleLaunch/shared/log"
 )
 
 func main() {
+	sharedlog.RegisterNodeURLs(os.Getenv("RPC_URL"), os.Getenv("RPC_URL_FALLBACK"))
+	log.SetOutput(sharedlog.NewRedactingWriter(os.Stderr))
 	if err := app.Run(context.Background()); err != nil {
 		log.Fatalf("pnld: %v", err)
 	}

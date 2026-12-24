@@ -117,6 +117,7 @@ type App struct {
 
 // New runs migrations and builds every component.
 func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, error) {
+	sharedlog.RegisterNodeURLs(cfg.RPCURL, cfg.RPCURLFallback)
 	accountingHealth, err := newConsumerReadiness(cfg, "inventory_consumer", logger, time.Now)
 	if err != nil {
 		return nil, err
@@ -607,6 +608,7 @@ func Run(parent context.Context) error {
 	if err != nil {
 		return err
 	}
+	sharedlog.RegisterNodeURLs(cfg.RPCURL, cfg.RPCURLFallback)
 	logger := sharedlog.New("pnl", cfg.LogLevel)
 	slog.SetDefault(logger)
 	logger.Info("starting pnl service")
