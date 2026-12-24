@@ -24,9 +24,14 @@ export const ConfirmDialogContent: FC<EditSheetState> = (props) => {
 
   const header = (
     <>
-      <Text
-        intensity={80}
-      >{`You agree to edit your ${props.base}-PERP order.`}</Text>
+      <Text intensity={80}>{t("orders.editOrder.replaces")}</Text>
+      {Number(item.total_executed_quantity ?? 0) > 0 && (
+        <Text intensity={60}>
+          {t("orders.editOrder.partFilled", {
+            quantity: item.total_executed_quantity,
+          })}
+        </Text>
+      )}
       <Flex gap={2} mb={3} mt={2} justify={"between"}>
         <Flex direction="column" itemAlign="start" gap={1} grow>
           <Text.formatted

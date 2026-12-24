@@ -11,10 +11,19 @@ type ConfirmContentProps = {
   cancelPopover: () => void;
   isSubmitting: boolean;
   onConfirm: (e: any) => void;
+  filledQuantity?: number;
 };
 
 export const ConfirmContent = memo((props: ConfirmContentProps) => {
-  const { type, base, value, cancelPopover, isSubmitting, onConfirm } = props;
+  const {
+    type,
+    base,
+    value,
+    cancelPopover,
+    isSubmitting,
+    onConfirm,
+    filledQuantity,
+  } = props;
   const { t } = useTranslation();
 
   const renderLabel = () => {
@@ -56,6 +65,14 @@ export const ConfirmContent = memo((props: ConfirmContentProps) => {
     <div className="oui-relative oui-pt-5">
       <div className="oui-text-sm oui-text-base-contrast-54">
         {renderLabel()}
+      </div>
+      {filledQuantity !== undefined && filledQuantity > 0 && (
+        <div className="oui-mt-2 oui-text-sm oui-text-base-contrast-54">
+          {t("orders.editOrder.partFilled", { quantity: filledQuantity })}
+        </div>
+      )}
+      <div className="oui-mt-3 oui-text-sm oui-text-base-contrast-54">
+        {t("orders.editOrder.replaces")}
       </div>
       <div className="oui-mt-5 oui-grid oui-grid-cols-2 oui-gap-2">
         <Button

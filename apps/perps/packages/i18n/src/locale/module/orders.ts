@@ -28,6 +28,14 @@ export const orders = {
   "orders.column.hidden": "Hidden",
 
   "orders.editOrder": "Edit order",
+  "orders.editOrder.replaces":
+    "Changing this order cancels it and places a replacement. Your wallet asks twice, and the replacement goes to the back of the queue.",
+  "orders.editOrder.filled":
+    "{{quantity}} was filled before the replacement was placed.",
+  "orders.editOrder.cancelledDuring":
+    "The old order was cancelled. {{quantity}} filled while it was cancelling, so no replacement was placed. Confirm again to place the values you entered.",
+  "orders.editOrder.partFilled":
+    "{{quantity}} is already filled. Quantity starts with the amount still open.",
   "order.edit.confirm.quantity":
     "You agree changing the quantity of {{base}}-PERP order to <0>{{value}}</0>.",
   "order.edit.confirm.price":

@@ -524,6 +524,10 @@ export function buildGetOrder(orderId: bigint) {
   return call("getOrder", [orderId] as const);
 }
 
+export function buildGetOrderDetails(orderId: bigint) {
+  return call("getOrderDetails", [orderId] as const);
+}
+
 export function buildGetUserOrderIds(account: Address) {
   return call("getUserOrderIds", [requireAccount(account)] as const);
 }
