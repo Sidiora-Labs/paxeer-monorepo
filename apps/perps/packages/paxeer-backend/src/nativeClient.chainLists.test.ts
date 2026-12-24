@@ -128,6 +128,63 @@ describe("nativeRequest chain order reads", () => {
     reduceOnly = false;
   });
 
+  it("keeps indexer limit rows as priced orders without a trigger price", async () => {
+    const { updateNativeSnapshot } = await import("./runtime");
+    const { nativeRequest } = await import("./nativeClient");
+    const { subgraphQuery } = await import("./hooks/perps/useSubgraph");
+    vi.mocked(subgraphQuery).mockResolvedValueOnce({
+      orders: [
+        {
+          orderId: "11",
+          userAddress: accountA,
+          marketId: 0,
+          orderType: 0,
+          orderTypeName: "Limit",
+          isLong: true,
+          triggerPrice: "9000000000000000000",
+          limitPrice: "9000000000000000000",
+          reduceOnly: false,
+          sizeUsd: "900000000000000000000",
+          remainingSize: "900000000000000000000",
+          filledBase: "0",
+          status: "PENDING",
+          placedAt: "1",
+          resolvedAt: null,
+          executionPrice: null,
+        },
+        {
+          orderId: "12",
+          userAddress: accountA,
+          marketId: 0,
+          orderType: 0,
+          orderTypeName: "Limit",
+          isLong: false,
+          triggerPrice: "9000000000000000000",
+          limitPrice: "9000000000000000000",
+          reduceOnly: false,
+          sizeUsd: "900000000000000000000",
+          remainingSize: "900000000000000000000",
+          filledBase: "0",
+          status: "PENDING",
+          placedAt: "1",
+          resolvedAt: null,
+          executionPrice: null,
+        },
+      ],
+    } as any);
+    updateNativeSnapshot({ address: accountA, connected: true });
+    const response = await nativeRequest("/v1/orders?status=ALL");
+    expect(response.data.rows).toHaveLength(2);
+    expect(response.data.rows.map((row: any) => row.side)).toEqual([
+      "BUY",
+      "SELL",
+    ]);
+    expect(response.data.rows.map((row: any) => row.price)).toEqual([9, 9]);
+    expect(
+      response.data.rows.every((row: any) => row.trigger_price === undefined),
+    ).toBe(true);
+  });
+
   it("keeps a known reduce-only mark when a later row omits the field", async () => {
     const { preserveKnownReduceOnlyRows } = await import("./nativeClient");
     const next = [{ order_id: "1", symbol: "PERP_PAX_USDC" }] as any;
