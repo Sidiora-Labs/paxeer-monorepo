@@ -47,6 +47,8 @@ import {
   deposit,
   withdraw,
 } from "./hooks/perps/useVault";
+import { readChainOpenOrders } from "./core/perps/chainLists";
+const chainOrderCache = new Map<string, any[]>();
 const ZERO = "0x0000000000000000000000000000000000000000";
 export class NativeCapabilityError extends Error {
   constructor(path: string) {
@@ -439,6 +441,35 @@ export async function nativeRequest(
     const start = location.searchParams.get("start_t");
     const end = location.searchParams.get("end_t");
     const wanted = location.searchParams.get("status");
+    if (wanted === "INCOMPLETE" && state.address) {
+      let chainRows: any[];
+      try {
+        chainRows = await readChainOpenOrders(state.address);
+        chainOrderCache.set(state.address.toLowerCase(), chainRows);
+      } catch (error) {
+        const cached = chainOrderCache.get(state.address.toLowerCase());
+        if (!cached) throw error;
+        chainRows = cached;
+      }
+      const algo = path.includes("/algo/");
+      const filtered = chainRows.filter((row) => {
+        if (wantedSymbol && row.symbol !== wantedSymbol) return false;
+        if (side && row.side !== side) return false;
+        return algo
+          ? ["TAKE_PROFIT", "STOP_LOSS", "STOP_LIMIT"].includes(row.type)
+          : !["TAKE_PROFIT", "STOP_LOSS"].includes(row.type);
+      });
+      const size = Math.max(1, Number(location.searchParams.get("size") ?? 50));
+      const page = Math.max(1, Number(location.searchParams.get("page") ?? 1));
+      return success({
+        rows: filtered.slice((page - 1) * size, page * size),
+        meta: {
+          current_page: page,
+          records_per_page: size,
+          total: filtered.length,
+        },
+      });
+    }
     const result = await readOrderWindows(async (window) => {
       const batch = await subgraphQuery<{ orders: any[] }>(
         ORDERS_QUERY,
