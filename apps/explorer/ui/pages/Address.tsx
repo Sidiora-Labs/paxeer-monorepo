@@ -498,6 +498,7 @@ const AddressPageContent = () => {
     <EntityTags
       tags={ tags }
       addressHash={ addressQuery.data?.hash }
+      registryEntry={ Boolean(registryEntry) }
       isLoading={
         isLoading ||
         (config.features.userOps.isEnabled && userOpsAccountQuery.isPlaceholderData) ||
