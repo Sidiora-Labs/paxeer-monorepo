@@ -42,6 +42,11 @@ import { PinButton } from "./components/additional/pinButton";
 import { AdvancedTPSLResult } from "./components/advancedTPSLResult";
 import { orderConfirmDialogId } from "./components/dialog/confirm.ui";
 import {
+  openNativeConfirmWindow,
+  updateNativeConfirmWindow,
+  type NativeConfirmWindowState,
+} from "./nativeConfirmWindowState";
+import {
   getLimitPriceWarning,
   limitPriceWarningDialogId,
   LimitPriceWarningText,
@@ -82,6 +87,12 @@ export type OrderEntryProps = OrderEntryScriptReturn & {
     closeOnly: boolean;
     walletFunding: boolean;
   } | null;
+  nativeQuotePending?: boolean;
+  nativeQuoteKey?: string;
+  nativeQuoteReady?: boolean;
+  getNativeQuoteReview?: () => OrderEntryProps["nativeQuoteReview"];
+  waitForNativeQuote?: (key: string, timeoutMs?: number) => Promise<boolean>;
+  isNativeQuotePending?: (key: string) => boolean;
   containerRef?: React.RefObject<HTMLDivElement>;
   disableFeatures?: ("slippageSetting" | "feesInfo")[];
 };
@@ -203,6 +214,52 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
   const { notification } = usePaxeerNetworkContext();
   const ee = useEventEmitter();
   const submitInFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+  const nativeQuoteReviewRef = useRef(props.nativeQuoteReview);
+  const nativeQuoteKeyRef = useRef(props.nativeQuoteKey);
+  const activeConfirmRef = useRef<{
+    key?: string;
+    order: any;
+    window: NativeConfirmWindowState<OrderEntryProps["nativeQuoteReview"]>;
+  } | null>(null);
+  nativeQuoteReviewRef.current = props.nativeQuoteReview;
+  nativeQuoteKeyRef.current = props.nativeQuoteKey;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      activeConfirmRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    nativeQuoteReviewRef.current = props.nativeQuoteReview;
+    nativeQuoteKeyRef.current = props.nativeQuoteKey;
+    const active = activeConfirmRef.current;
+    if (active && active.key === props.nativeQuoteKey) {
+      const nextWindow = updateNativeConfirmWindow(active.window, {
+        key: props.nativeQuoteKey,
+        review: props.nativeQuoteReview ?? null,
+        pending: Boolean(
+          props.isNativeQuotePending?.(props.nativeQuoteKey ?? ""),
+        ),
+      });
+      if (nextWindow !== active.window) {
+        active.window = nextWindow;
+        active.order = {
+          ...active.order,
+          native_quote_review: active.window.review,
+          native_quote_pending: active.window.pending,
+        };
+        modal.updateArgs(orderConfirmDialogId, { order: active.order });
+      }
+    }
+  }, [
+    props.nativeQuoteKey,
+    props.nativeQuoteReview,
+    props.isNativeQuotePending,
+  ]);
 
   const soundAlertId = useId();
 
@@ -278,6 +335,15 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
       : Number(slippage);
 
     const quoteReviewAtPress = props.nativeQuoteReview;
+    const orderKeyAtPress = props.nativeQuoteKey;
+    const isNativeMarketEntry =
+      formattedOrder.order_type === OrderType.MARKET &&
+      !formattedOrder.reduce_only;
+    const cancelledDuringQuoteWait = () => {
+      const error = new Error("Order changed while waiting for its quote");
+      error.name = "NativeQuoteWaitCancelled";
+      return error;
+    };
 
     // TODO: in the future, we will be add `level` to `OrderValidationItem`, use `level` manager ui state
     const isSlPriceError =
@@ -314,7 +380,51 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         }
         return order;
       })
+      .then(async (order: any) => {
+        if (
+          needConfirm &&
+          isNativeMarketEntry &&
+          orderKeyAtPress &&
+          props.waitForNativeQuote &&
+          !props.nativeQuoteReady
+        ) {
+          await props.waitForNativeQuote(orderKeyAtPress, 3000);
+          const latestReview = props.getNativeQuoteReview?.();
+          if (latestReview) nativeQuoteReviewRef.current = latestReview;
+          const active = activeConfirmRef.current;
+          if (active && active.key === orderKeyAtPress) {
+            const nextWindow = updateNativeConfirmWindow(active.window, {
+              key: orderKeyAtPress,
+              review: latestReview ?? null,
+              pending: false,
+              allowLateReview: false,
+            });
+            if (nextWindow !== active.window) {
+              active.window = nextWindow;
+              active.order = {
+                ...active.order,
+                native_quote_review: active.window.review,
+                native_quote_pending: active.window.pending,
+              };
+              modal.updateArgs(orderConfirmDialogId, { order: active.order });
+            }
+          }
+          if (
+            !mountedRef.current ||
+            nativeQuoteKeyRef.current !== orderKeyAtPress
+          )
+            throw cancelledDuringQuoteWait();
+        }
+        return order;
+      })
       .then((order: any) => {
+        if (
+          needConfirm &&
+          isNativeMarketEntry &&
+          (!mountedRef.current ||
+            (orderKeyAtPress && nativeQuoteKeyRef.current !== orderKeyAtPress))
+        )
+          throw cancelledDuringQuoteWait();
         const shouldShowPermissionlessNotice =
           isPermissionlessListing &&
           walletAddress &&
@@ -371,15 +481,30 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         }
         if (needConfirm) {
           cue("press");
+          const reviewAtOpen = nativeQuoteReviewRef.current;
+          const window = openNativeConfirmWindow({
+            key: orderKeyAtPress,
+            review: reviewAtOpen,
+            pending:
+              isNativeMarketEntry &&
+              Boolean(props.isNativeQuotePending?.(orderKeyAtPress ?? "")),
+          });
+          const confirmOrder = {
+            ...formattedOrder,
+            order_quantity: quantityAtPress,
+            order_price: priceAtPress,
+            native_funding: props.funding,
+            native_quote_review: window.review,
+            native_quote_pending: window.pending,
+            markPrice,
+          };
+          activeConfirmRef.current = {
+            key: orderKeyAtPress,
+            order: confirmOrder,
+            window,
+          };
           return modal.show(orderConfirmDialogId, {
-            order: {
-              ...formattedOrder,
-              order_quantity: quantityAtPress,
-              order_price: priceAtPress,
-              native_funding: props.funding,
-              native_quote_review: quoteReviewAtPress,
-              markPrice,
-            },
+            order: confirmOrder,
             symbolInfo,
           });
         }
@@ -387,6 +512,11 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         return true;
       })
       .then(() => {
+        const activeConfirm = activeConfirmRef.current;
+        let quoteReviewAtConfirm = quoteReviewAtPress;
+        if (activeConfirm && activeConfirm.key === orderKeyAtPress)
+          quoteReviewAtConfirm = activeConfirm.window.review;
+        activeConfirmRef.current = null;
         const confirmedQuantity = quantityAtPress;
         if (confirmedQuantity !== formattedOrder.order_quantity) {
           manualSetOrderValue("order_quantity", confirmedQuantity);
@@ -402,9 +532,9 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
               slippage: slippageAtPress,
             }),
             ...(needConfirm &&
-              quoteReviewAtPress?.estimated &&
-              !quoteReviewAtPress.closeOnly && {
-                native_shown_bound: quoteReviewAtPress.shownBound,
+              quoteReviewAtConfirm?.estimated &&
+              !quoteReviewAtConfirm.closeOnly && {
+                native_shown_bound: quoteReviewAtConfirm.shownBound,
               }),
           },
         }).then((result: any) => {
@@ -463,6 +593,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
       .catch((error) => {
         // Closing a confirm window is the trader's own choice, not a failure.
         if (isConfirmationDismissal(error)) return;
+        if (error?.name === "NativeQuoteWaitCancelled") return;
         if (error?.name === "NativeInsufficientBalanceError") {
           setOversizeRefusal({ maxQty: formattedMaxQty, displayMaxQty });
           setErrorMsgVisible(true);
@@ -484,6 +615,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         }
       })
       .finally(() => {
+        activeConfirmRef.current = null;
         submitInFlightRef.current = false;
       });
   });

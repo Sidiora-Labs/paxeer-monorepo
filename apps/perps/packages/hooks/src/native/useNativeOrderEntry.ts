@@ -2,7 +2,13 @@ import {
   classifyError,
   makeError,
 } from "@paxeer-network/paxeer-backend/core/errors/classify";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   getNativeSnapshot,
   subscribeNativeSnapshot,
@@ -36,6 +42,52 @@ export async function getNativeQuoteForSubmission<T>(options: {
 }): Promise<T> {
   return options.current ?? options.refresh();
 }
+
+type NativeQuote = Awaited<ReturnType<typeof prepareNativeQuote>>;
+
+export async function waitForNativeQuoteUntil(options: {
+  requestedKey: string;
+  getCurrent: () => { key: string; timestamp: number } | null;
+  getRequest: () => Promise<unknown> | null;
+  isActive: () => boolean;
+  timeoutMs?: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+}) {
+  const now = options.now ?? Date.now;
+  const sleep =
+    options.sleep ??
+    ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const deadline = now() + (options.timeoutMs ?? 3000);
+  while (options.isActive()) {
+    const latest = options.getCurrent();
+    if (
+      latest?.key === options.requestedKey &&
+      now() - latest.timestamp <= NATIVE_QUOTE_MAX_AGE_MS
+    )
+      return true;
+    const request = options.getRequest();
+    if (!request) return false;
+    const remaining = deadline - now();
+    if (remaining <= 0) return false;
+    const completed = await Promise.race([
+      request.then(
+        () => true,
+        () => true,
+      ),
+      sleep(Math.min(remaining, 50)).then(() => false),
+    ]);
+    if (completed) {
+      const answer = options.getCurrent();
+      return (
+        answer?.key === options.requestedKey &&
+        now() - answer.timestamp <= NATIVE_QUOTE_MAX_AGE_MS
+      );
+    }
+  }
+  return false;
+}
+
 export function useNativeOrderEntry(
   order: any,
   selectedLeverage: number | undefined,
@@ -54,6 +106,20 @@ export function useNativeOrderEntry(
   const [isMutating, setIsMutating] = useState(false);
   const [quoteError, setQuoteError] = useState<unknown | null>(null);
   const [tick, setTick] = useState(0);
+  const quoteRef = useRef<NativeQuote | null>(null);
+  const lastRequestedMarkRef = useRef<number | null>(null);
+  const quoteRequestsRef = useRef(
+    new Map<
+      string,
+      {
+        promise: Promise<NativeQuote | null>;
+        cancel: () => void;
+        started: boolean;
+        failed: boolean;
+      }
+    >(),
+  );
+  const mountedRef = useRef(true);
   const markPrice =
     state.markets.find(
       (row) => row.symbol === toNativeSymbol(order.symbol ?? ""),
@@ -64,12 +130,89 @@ export function useNativeOrderEntry(
   } catch {}
   const activeKey = useRef(key);
   activeKey.current = key;
+  quoteRef.current = quote;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      for (const request of quoteRequestsRef.current.values()) {
+        if (!request.started) request.cancel();
+      }
+    };
+  }, []);
+  useEffect(() => {
+    for (const [requestKey, request] of quoteRequestsRef.current) {
+      if (requestKey !== key && !request.started) request.cancel();
+    }
+  }, [key]);
   useEffect(() => {
     const timer = setInterval(() => setTick((t) => t + 1), 10_000);
     return () => clearInterval(timer);
   }, []);
+  const ensureNativeQuoteRequest = (requestedKey: string) => {
+    const existing = quoteRequestsRef.current.get(requestedKey);
+    if (existing) return existing.promise;
+    if (requestedKey !== key || !Number.isFinite(markPrice)) return null;
+    lastRequestedMarkRef.current = markPrice;
+    let request!: Promise<NativeQuote | null>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let resolveRequest!: (value: NativeQuote | null) => void;
+    const requestState = {
+      promise: null as unknown as Promise<NativeQuote | null>,
+      cancel: () => {},
+      started: false,
+      failed: false,
+    };
+    request = new Promise<NativeQuote | null>((resolve) => {
+      resolveRequest = resolve;
+      timer = setTimeout(() => {
+        requestState.started = true;
+        void prepareNativeQuote(order, markPrice, leverage)
+          .then((value) => {
+            // A price tick does not throw away an answer for the same order.
+            if (value.key === requestedKey && value.key === activeKey.current) {
+              quoteRef.current = value;
+            }
+            if (quoteRequestsRef.current.get(requestedKey)?.promise === request)
+              quoteRequestsRef.current.delete(requestedKey);
+            if (mountedRef.current && value.key === activeKey.current)
+              setQuote(value);
+            resolve(value);
+          })
+          .catch((reason) => {
+            requestState.failed = true;
+            if (quoteRequestsRef.current.get(requestedKey)?.promise === request)
+              quoteRequestsRef.current.delete(requestedKey);
+            const failure = classifyError(reason, "native-order/quote");
+            if (mountedRef.current && activeKey.current === requestedKey) {
+              setQuoteError(
+                failure.code === "UNKNOWN"
+                  ? makeError(
+                      "TRADE_QUOTE_UNAVAILABLE",
+                      "native-order/quote",
+                      reason,
+                    )
+                  : failure,
+              );
+            }
+            resolve(null);
+          })
+          .finally(() => {
+            if (quoteRequestsRef.current.get(requestedKey)?.promise === request)
+              quoteRequestsRef.current.delete(requestedKey);
+          });
+      }, 300);
+    });
+    requestState.promise = request;
+    requestState.cancel = () => {
+      if (timer) clearTimeout(timer);
+      quoteRequestsRef.current.delete(requestedKey);
+      resolveRequest(null);
+    };
+    quoteRequestsRef.current.set(requestedKey, requestState);
+    return request;
+  };
   useEffect(() => {
-    let cancelled = false;
     setQuoteError(null);
     if (
       !state.address ||
@@ -78,31 +221,15 @@ export function useNativeOrderEntry(
       order.reduce_only
     )
       return;
-    const timer = setTimeout(() => {
-      void prepareNativeQuote(order, markPrice, leverage)
-        .then((value) => {
-          // A price tick does not throw away an answer for the same order.
-          if (value.key === activeKey.current) setQuote(value);
-        })
-        .catch((reason) => {
-          if (!cancelled) {
-            const failure = classifyError(reason, "native-order/quote");
-            setQuoteError(
-              failure.code === "UNKNOWN"
-                ? makeError(
-                    "TRADE_QUOTE_UNAVAILABLE",
-                    "native-order/quote",
-                    reason,
-                  )
-                : failure,
-            );
-          }
-        });
-    }, 300);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
+    if (
+      tick === 0 &&
+      lastRequestedMarkRef.current === markPrice &&
+      quoteRef.current?.key === key &&
+      Date.now() - quoteRef.current.timestamp <= NATIVE_QUOTE_MAX_AGE_MS
+    )
+      return;
+    ensureNativeQuoteRequest(key);
+    return undefined;
   }, [key, markPrice, tick]);
   const current =
     quote?.key === key &&
@@ -244,34 +371,51 @@ export function useNativeOrderEntry(
   const estSlippage = current
     ? Number(formatUnits(current.quote.priceImpact, 18))
     : null;
-  const nativeQuoteReview = current?.estimated
-    ? {
-        boundPrice: Number(formatUnits(current.quote.entryPrice, 18)),
-        shownBound: {
-          key: current.key,
-          price: current.quote.entryPrice.toString(),
-        },
-        toleranceBps: openToleranceBps(order.slippage),
-        estimated: true,
-        closeOnly: Boolean(current.closeOnly),
-        walletFunding: (() => {
-          try {
-            const plan = planNativeOrder(order, markPrice, leverage);
-            return (
-              nativeOrderFunding(
-                plan,
-                state.freeCollateral,
-                state.walletBalances.USDC,
-                leverage,
-                state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
-              ).source === "wallet"
-            );
-          } catch {
-            return false;
-          }
-        })(),
-      }
-    : null;
+  const makeNativeQuoteReview = (value: NativeQuote | null) =>
+    value?.key === key && value?.estimated
+      ? {
+          boundPrice: Number(formatUnits(value.quote.entryPrice, 18)),
+          shownBound: {
+            key: value.key,
+            price: value.quote.entryPrice.toString(),
+          },
+          toleranceBps: openToleranceBps(order.slippage),
+          estimated: true,
+          closeOnly: Boolean(value.closeOnly),
+          walletFunding: (() => {
+            try {
+              const plan = planNativeOrder(order, markPrice, leverage);
+              return (
+                nativeOrderFunding(
+                  plan,
+                  state.freeCollateral,
+                  state.walletBalances.USDC,
+                  leverage,
+                  state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+                ).source === "wallet"
+              );
+            } catch {
+              return false;
+            }
+          })(),
+        }
+      : null;
+  const nativeQuoteReview = makeNativeQuoteReview(current);
+  const waitForNativeQuote = async (requestedKey: string, timeoutMs = 3000) => {
+    return waitForNativeQuoteUntil({
+      requestedKey,
+      getCurrent: () => quoteRef.current,
+      getRequest: () => ensureNativeQuoteRequest(requestedKey),
+      isActive: () => mountedRef.current && activeKey.current === requestedKey,
+      timeoutMs,
+    });
+  };
+  const isNativeQuotePending = useCallback((requestedKey: string) => {
+    const freshQuote =
+      quoteRef.current?.key === requestedKey &&
+      Date.now() - quoteRef.current.timestamp <= NATIVE_QUOTE_MAX_AGE_MS;
+    return !freshQuote && quoteRequestsRef.current.has(requestedKey);
+  }, []);
   return {
     submit,
     helper: {
@@ -308,5 +452,15 @@ export function useNativeOrderEntry(
     estLeverage: leverage,
     symbolLeverage: leverage,
     nativeQuoteReview,
+    nativeQuoteKey: current?.key ?? key,
+    nativeQuoteReady: Boolean(current),
+    getNativeQuoteReview: () => {
+      const value = quoteRef.current;
+      if (!value || Date.now() - value.timestamp > NATIVE_QUOTE_MAX_AGE_MS)
+        return null;
+      return makeNativeQuoteReview(value);
+    },
+    waitForNativeQuote,
+    isNativeQuotePending,
   };
 }
