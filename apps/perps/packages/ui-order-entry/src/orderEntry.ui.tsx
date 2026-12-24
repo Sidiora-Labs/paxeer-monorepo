@@ -1,6 +1,11 @@
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  DEFAULT_SLIPPAGE_PERCENT,
+  parseStoredSlippage,
+  SLIPPAGE_STORAGE_KEY,
+} from "@paxeer-network/hooks";
+import {
   ERROR_MSG_CODES,
   OrderValidationResult,
   USDCBorrowLimitExceededError,
@@ -202,11 +207,11 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
   );
 
   const [slippage, setSlippage] = useLocalStorage(
-    "paxeer-network-slippage",
-    "1",
+    SLIPPAGE_STORAGE_KEY,
+    String(DEFAULT_SLIPPAGE_PERCENT),
     {
       parseJSON: ((value: string | null) => {
-        return !value || value === '""' ? "1" : JSON.parse(value);
+        return String(parseStoredSlippage(value));
       }) as any,
     },
   );

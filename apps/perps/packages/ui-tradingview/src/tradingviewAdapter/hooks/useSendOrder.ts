@@ -1,5 +1,9 @@
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
-import { useOrderEntry_deprecated } from "@paxeer-network/hooks";
+import {
+  applyMarketSlippage,
+  getStoredSlippage,
+  useOrderEntry_deprecated,
+} from "@paxeer-network/hooks";
 import { OrderSide, OrderType } from "@paxeer-network/types";
 import { Decimal } from "@paxeer-network/utils";
 import { toast } from "@paxeer-network/ui";
@@ -13,7 +17,7 @@ export default function useSendOrder(symbol: string) {
     },
     {
       watchOrderbook: true,
-    }
+    },
   );
   const _sendOrder = () => {};
 
@@ -22,7 +26,9 @@ export default function useSendOrder(symbol: string) {
   const sendMarketOrder = (data: any) => {
     console.log("-order DAta", data);
     data.reduce_only = false;
-    return _sendMarketOrder(data).catch((e) => {
+    return _sendMarketOrder(
+      applyMarketSlippage(data, getStoredSlippage()),
+    ).catch((e) => {
       console.log("--- e", e);
       toast.error(errorMessageForDisplay(e));
     });
