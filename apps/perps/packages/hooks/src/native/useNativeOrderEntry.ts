@@ -1,4 +1,7 @@
-import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
+import {
+  classifyError,
+  makeError,
+} from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   getNativeSnapshot,
@@ -22,6 +25,13 @@ import {
   nativeFormLeverage,
   toNativeSymbol,
 } from "@paxeer-network/paxeer-backend/nativeMetadata";
+
+export async function getNativeQuoteForSubmission<T>(options: {
+  current: T | null;
+  refresh: () => Promise<T>;
+}): Promise<T> {
+  return options.current ?? options.refresh();
+}
 export function useNativeOrderEntry(
   order: any,
   selectedLeverage: number | undefined,
@@ -38,7 +48,7 @@ export function useNativeOrderEntry(
     ReturnType<typeof prepareNativeQuote>
   > | null>(null);
   const [isMutating, setIsMutating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [quoteError, setQuoteError] = useState<unknown | null>(null);
   const [tick, setTick] = useState(0);
   const markPrice =
     state.markets.find(
@@ -54,8 +64,7 @@ export function useNativeOrderEntry(
   }, []);
   useEffect(() => {
     let cancelled = false;
-    setQuote(null);
-    setError(null);
+    setQuoteError(null);
     if (
       !state.address ||
       !Number(order.order_quantity) ||
@@ -70,7 +79,16 @@ export function useNativeOrderEntry(
         })
         .catch((reason) => {
           if (!cancelled) {
-            setError(errorMessageForDisplay(reason));
+            const failure = classifyError(reason, "native-order/quote");
+            setQuoteError(
+              failure.code === "UNKNOWN"
+                ? makeError(
+                    "TRADE_QUOTE_UNAVAILABLE",
+                    "native-order/quote",
+                    reason,
+                  )
+                : failure,
+            );
           }
         });
     }, 300);
@@ -110,18 +128,40 @@ export function useNativeOrderEntry(
     try {
       const candidate = options?.order ? { ...order, ...options.order } : order;
       await validate(options?.order);
-      if (
-        error &&
+      const isMarketEntry =
         !candidate.reduce_only &&
-        (candidate.order_type ?? "MARKET") === "MARKET"
-      )
-        throw new Error(error);
-      if (
-        !candidate.reduce_only &&
-        (candidate.order_type ?? "MARKET") === "MARKET" &&
-        !current
-      )
-        throw new Error("Wait for a fresh Paxeer quote before submitting.");
+        (candidate.order_type ?? "MARKET") === "MARKET";
+      // The quote must belong to exactly the order that is sent.
+      let quoteForSubmission =
+        isMarketEntry && current?.key === nativeOrderKey(candidate, leverage)
+          ? current
+          : null;
+      if (isMarketEntry && !quoteForSubmission) {
+        // A confirm dialog can stay open longer than the quote TTL. Refresh at
+        // confirmation time instead of rejecting a valid market submission.
+        const latestMark = getNativeSnapshot().markets.find(
+          (row) => row.symbol === toNativeSymbol(candidate.symbol ?? ""),
+        )?.mark_price;
+        if (!Number.isFinite(latestMark)) {
+          throw (
+            quoteError ??
+            makeError("TRADE_QUOTE_UNAVAILABLE", "native-order/quote")
+          );
+        }
+        try {
+          quoteForSubmission = await getNativeQuoteForSubmission({
+            current: quoteForSubmission,
+            refresh: () =>
+              prepareNativeQuote(candidate, latestMark as number, leverage),
+          });
+        } catch (reason) {
+          const failure = classifyError(reason, "native-order/quote");
+          throw Object.assign(
+            new Error(failure.message, { cause: reason }),
+            failure,
+          );
+        }
+      }
       if (candidate.tp_trigger_price || candidate.sl_trigger_price)
         throw new Error(
           "Attach TP/SL to the confirmed native position after opening it.",
@@ -130,7 +170,7 @@ export function useNativeOrderEntry(
         {
           ...candidate,
           leverage,
-          native_quote_id: current?.id,
+          native_quote_id: quoteForSubmission?.id,
         },
         { beforeDeposit },
       );

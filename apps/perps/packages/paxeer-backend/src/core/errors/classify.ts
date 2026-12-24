@@ -95,6 +95,20 @@ interface MatchInput {
   rpcCode: number | null;
 }
 
+function hasTransactionHash(raw: unknown): boolean {
+  let node: unknown = raw;
+  for (let depth = 0; depth < 8 && node && typeof node === "object"; depth++) {
+    const value = node as Record<string, unknown>;
+    if (
+      typeof value.hash === "string" ||
+      typeof value.transactionHash === "string"
+    )
+      return true;
+    node = value.cause;
+  }
+  return false;
+}
+
 type Matcher = (i: MatchInput) => ErrorCode | null;
 
 const matchers: Matcher[] = [
@@ -111,15 +125,12 @@ const matchers: Matcher[] = [
         return null;
     }
   },
-  // Abort / cancellation — must come first; AbortError is benign.
+  // Explicit user cancellation remains benign. Transport aborts are handled
+  // below as a retryable submission timeout.
   ({ name, lower }) => {
-    if (name === "AbortError") return "RUNTIME_ABORTED";
     if (lower.includes("aborted") && lower.includes("user"))
       return "RUNTIME_ABORTED";
-    if (
-      lower === "the operation was aborted." ||
-      lower === "the user aborted a request."
-    ) {
+    if (lower === "the user aborted a request.") {
       return "RUNTIME_ABORTED";
     }
     return null;
@@ -138,6 +149,25 @@ const matchers: Matcher[] = [
       (raw as { code?: unknown }).code === "ACTION_REJECTED"
     ) {
       return "WALLET_USER_REJECTED";
+    }
+    return null;
+  },
+
+  // A preflight request that timed out or lost its connection never reached
+  // the contract. Keep it distinct from a decoded on-chain revert.
+  ({ raw, lower, name }) => {
+    const transportFailure =
+      name === "TimeoutError" ||
+      name === "AbortError" ||
+      /timed? ?out|timeout|aborted|connection (?:failed|lost)|econnreset|socket hang up/i.test(
+        lower,
+      );
+    if (hasTransactionHash(raw) && transportFailure) {
+      return "RPC_TX_TIMEOUT";
+    }
+    if (transportFailure || lower.includes("wallet timeout")) {
+      if (lower.includes("wallet timeout")) return null;
+      return "RPC_SUBMISSION_TIMEOUT";
     }
     return null;
   },

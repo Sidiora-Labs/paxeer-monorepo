@@ -2,6 +2,7 @@ import { isAddress, type Address, type Hash } from "viem";
 import {
   getPublicClient,
   getWalletClient,
+  getSubmissionClient,
 } from "@paxeer-network/paxeer-backend/core/viem/clients";
 import { paxeerChain } from "@paxeer-network/paxeer-backend/core/chain";
 import { createLogger } from "@paxeer-network/paxeer-backend/core/log/logger";
@@ -26,14 +27,14 @@ export async function readContract(params: {
 // Clamp both EIP-1559 fee fields to the floor before sending.
 const MIN_FEE_PER_GAS_WEI = 10n;
 
-async function estimateClampedFees(): Promise<{
+async function estimateClampedFees(client = getSubmissionClient()): Promise<{
   maxFeePerGas: bigint;
   maxPriorityFeePerGas: bigint;
 }> {
   let maxFeePerGas = MIN_FEE_PER_GAS_WEI;
   let maxPriorityFeePerGas = MIN_FEE_PER_GAS_WEI;
   try {
-    const est = await getPublicClient().estimateFeesPerGas();
+    const est = await client.estimateFeesPerGas();
     if (est.maxFeePerGas && est.maxFeePerGas > maxFeePerGas) {
       maxFeePerGas = est.maxFeePerGas;
     }
@@ -88,16 +89,25 @@ export async function writeContract(params: {
     args: params.args ?? [],
     ...(params.value ? { value: params.value } : {}),
   } as any;
-  const publicClient = getPublicClient();
-  await publicClient.simulateContract(call);
+  const publicClient = getSubmissionClient();
+  // These are independent preflight reads. Run them together, while giving a
+  // decoded simulation revert priority over a generic estimate failure.
+  const [simulation, gasEstimate, fees] = await Promise.allSettled([
+    publicClient.simulateContract(call),
+    publicClient.estimateContractGas(call),
+    estimateClampedFees(publicClient),
+  ]);
+  if (simulation.status === "rejected") throw simulation.reason;
+  if (gasEstimate.status === "rejected") throw gasEstimate.reason;
+  if (fees.status === "rejected") throw fees.reason;
 
   // Gas limit: eth_estimateGas on the public client plus a 20% margin,
   // which covers log gas of a fill the simulation did not see. Fees are
   // estimated here and clamped to the chain's 10 wei minimum gas price —
   // wallet-side estimation was producing sub-floor fees the chain
   // silently never included.
-  const gas = gasWithMargin(await publicClient.estimateContractGas(call));
-  const { maxFeePerGas, maxPriorityFeePerGas } = await estimateClampedFees();
+  const gas = gasWithMargin(gasEstimate.value);
+  const { maxFeePerGas, maxPriorityFeePerGas } = fees.value;
 
   const hash = await walletClient.writeContract({
     chain: paxeerChain,

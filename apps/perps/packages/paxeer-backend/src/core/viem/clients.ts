@@ -12,9 +12,13 @@ import {
 } from "wagmi/actions";
 import { paxeerChain } from "@paxeer-network/paxeer-backend/core/chain";
 import { wagmiConfig } from "@paxeer-network/paxeer-backend/core/wagmi";
-import { buildPaxeerTransport } from "@paxeer-network/paxeer-backend/core/rpc";
+import {
+  buildPaxeerSubmissionTransport,
+  buildPaxeerTransport,
+} from "@paxeer-network/paxeer-backend/core/rpc";
 
 let publicClientSingleton: PublicClient | null = null;
+let submissionClientSingleton: PublicClient | null = null;
 
 export function getPublicClient(): PublicClient {
   if (!publicClientSingleton) {
@@ -28,6 +32,21 @@ export function getPublicClient(): PublicClient {
     });
   }
   return publicClientSingleton;
+}
+
+/**
+ * A write preflight client. RPC nodes can need several seconds to estimate
+ * gas, so writes get a longer single-attempt budget while ordinary reads keep
+ * their short timeout and endpoint failover.
+ */
+export function getSubmissionClient(): PublicClient {
+  if (!submissionClientSingleton) {
+    submissionClientSingleton = createPublicClient({
+      chain: paxeerChain,
+      transport: buildPaxeerSubmissionTransport(),
+    });
+  }
+  return submissionClientSingleton;
 }
 
 /**
