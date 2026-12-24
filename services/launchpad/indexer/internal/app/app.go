@@ -547,7 +547,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			}
 			persistentPublisher = fixturePublishBarrier{Publisher: brokerPublisher, Path: cfg.FixturePubAckBarrier}
 		}
-		relay = &delivery.Relay{Store: durable, Publisher: persistentPublisher, Owner: d.Owner, Batch: 32, LeaseDuration: 30 * time.Second, PublishTimeout: 5 * time.Second, RetryDelay: time.Second, MaxAttempts: 5}
+		relay = &delivery.Relay{Store: durable, Publisher: persistentPublisher, Owner: d.Owner, Batch: 32, LeaseDuration: 30 * time.Second, PublishTimeout: 5 * time.Second, RetryDelay: time.Second, MaxAttempts: 5, Optimized: true}
 		replay = &processor.ReplayRunner{Store: st, Source: historicalQualified, Deliveries: durable, Owner: d.Owner, DeliverySchema: d.Schema, BatchSize: lifecycle.ReplayBatchSize, ReadTimeout: canonicalReadTimeout}
 		if lifecycle.Archive.Enabled {
 			catalog := doc.Production.CatalogJSON
@@ -680,6 +680,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		status.Progress = runtimeIngestionProgress(proc, runtimeHead)
 	}
 	httpapi.RegisterStatus(router, status)
+	if overlay != nil && os.Getenv("KERNEL_STREAM_SHADOW") == "false" {
+		overlay.EnableDisplay()
+		router.Handle("/internal/trade-preview", overlay)
+	}
 
 	router.Handle("/internal/ranking-evidence", pauses)
 	if selectionAuthority != nil {
@@ -1355,6 +1359,8 @@ func (h *canonicalRuntimeHead) Head(ctx context.Context) (int64, error) {
 	if conversionErr != nil {
 		return 0, conversionErr
 	}
+	writeStart := time.Now()
+	defer func() { source.RecordHeadWrite(ctx, time.Since(writeStart)) }()
 	if err = h.store.RetainCommittedHead(ctx, h.stream, headHeightInt64, strings.ToLower(head.Hash.Hex()), head.SourceID); err != nil {
 		return 0, err
 	}

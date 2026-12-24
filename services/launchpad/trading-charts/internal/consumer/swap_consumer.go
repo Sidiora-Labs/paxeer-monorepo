@@ -157,6 +157,8 @@ type AccountingConfig struct {
 	StreamWriter                              *delivery.StreamWriter
 	SourceStream                              string
 	SeriesCheckpoint                          func(context.Context, pgx.Tx, accounting.PublicationV1) (engine.SeriesCheckpoint, error)
+	DurableAck                                bool
+	AfterCommit                               func()
 }
 type AccountingConsumer struct {
 	Progress        *consumerhealth.State
@@ -165,6 +167,7 @@ type AccountingConsumer struct {
 	preflightLease  bool
 	reprocess       *ReprocessRequest
 	completeness    *completenessRuntime
+	warmup          *sourceProofRuntime
 }
 
 func NewAccountingConsumer(config AccountingConfig) (*AccountingConsumer, error) {
@@ -173,6 +176,7 @@ func NewAccountingConsumer(config AccountingConfig) (*AccountingConsumer, error)
 	}
 	return &AccountingConsumer{config: config}, nil
 }
+
 func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Message) (result error) {
 	if c != nil && message != nil {
 		defer func() {
@@ -262,6 +266,7 @@ func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Me
 		}
 	}
 	hooks := delivery.ConsumeHooks{
+		AfterCommit: cfg.AfterCommit,
 		Guard: func(ctx context.Context, tx pgx.Tx, envelope delivery.Envelope) (delivery.GuardedPosition, error) {
 			publication, err := decode(envelope)
 			if err != nil {
@@ -339,6 +344,9 @@ func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Me
 		},
 	}
 	err := retryOrderedTimeout(ctx, func() error {
+		if cfg.DurableAck {
+			return cfg.Deliveries.ConsumeOrderedWithDurableAck(ctx, cfg.ConsumerID, cfg.Generation, message.Subject, message.Wire, message, hooks)
+		}
 		return cfg.Deliveries.ConsumeOrdered(ctx, cfg.ConsumerID, cfg.Generation, message.Subject, message.Wire, message, hooks)
 	})
 	if err != nil && cfg.SeriesCheckpoint != nil {
@@ -404,6 +412,9 @@ func (c *AccountingConsumer) Run(ctx context.Context, driver *natsdriver.Consume
 	if driver == nil {
 		return errors.New("charts: real broker driver required")
 	}
+	if c.warmup != nil {
+		go c.warmup.run(ctx)
+	}
 	return driver.RunWithRedelivery(ctx, func(ctx context.Context, message *natsdriver.Message) error {
 		err := c.Consume(ctx, message)
 		// Only retry a clean sequence gap. Joined failures (including
@@ -419,6 +430,7 @@ func (c *AccountingConsumer) Run(ctx context.Context, driver *natsdriver.Consume
 }
 
 var ErrAccountingSourceUnavailable = errors.New("charts: canonical source unavailable or bootstrap proof incomplete")
+var errStaleSourceProof = fmt.Errorf("%w: source proof checkpoint moved", ErrAccountingSourceUnavailable)
 
 type SourceVerifiedAccountingConfig struct {
 	Pool                                                                                  *pgxpool.Pool
@@ -433,6 +445,7 @@ type SourceVerifiedAccountingConfig struct {
 	MaxReplayBlocks, MaxReplayFills                                                       int
 	SeriesV2                                                                              bool
 	StreamWriter                                                                          *delivery.StreamWriter
+	AfterCommit                                                                           func()
 }
 
 func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) (*AccountingConsumer, error) {
@@ -451,9 +464,7 @@ func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) 
 	if config.LeaseDuration < time.Second || config.LeaseDuration > 5*time.Minute || config.ProofTimeout < time.Millisecond || config.ProofTimeout > 15*time.Second {
 		return nil, errors.New("charts: bounded bootstrap time and lease duration required")
 	}
-	serial := make(chan struct{}, 1)
-	initialized := map[string]bool{}
-	progress := map[string]*bootstrapProgress{}
+	runtime := newSourceProofRuntime(config)
 	authority := func(tx pgx.Tx) sourceAuthority {
 		return sourceAuthority{reader: postgresSourceAuthority{tx: tx, config: config}, rpc: config.RPC, projection: config.ProjectionVersion}
 	}
@@ -465,91 +476,94 @@ func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) 
 		var l delivery.PartitionLease
 		proofCtx, stop := context.WithTimeout(ctx, config.ProofTimeout)
 		defer stop()
-		select {
-		case serial <- struct{}{}:
-			defer func() { <-serial }()
-		case <-proofCtx.Done():
-			return l, errors.Join(ErrAccountingSourceUnavailable, proofCtx.Err())
-		}
 		key := delivery.ConsumerKey{ConsumerID: config.ConsumerID, ProjectionGeneration: config.Generation, PartitionKind: marketPartitionKind, PartitionKey: "125:" + fill.PoolAddress}
-		if initialized[fill.PoolAddress] {
-			return config.Partitions.Acquire(ctx, key, config.Owner, config.LeaseDuration)
-		}
-		b, err := bootstrapper.load(proofCtx, bootstrapQueries{config.Pool}, fill.PoolAddress)
-		if err != nil {
-			if proofCtx.Err() == nil {
-				delete(progress, fill.PoolAddress)
-				return l, err
+		var lastErr error
+		for refresh := 0; refresh < 2; refresh++ {
+			if runtime.isInitialized(fill.PoolAddress) {
+				return config.Partitions.Acquire(ctx, key, config.Owner, config.LeaseDuration)
 			}
-			return l, errors.Join(ErrAccountingSourceUnavailable, err)
-		}
-		p := progress[fill.PoolAddress]
-		if p == nil || p.Checkpoint != b.Checkpoint {
-			if len(progress) >= maxBootstrapProofs {
-				oldest := fill.PoolAddress
-				var used time.Time
-				for pool, candidate := range progress {
-					if used.IsZero() || candidate.Used.Before(used) {
-						oldest, used = pool, candidate.Used
-					}
-				}
-				delete(progress, oldest)
-			}
-			p = &bootstrapProgress{Checkpoint: b.Checkpoint, LastHeight: b.ReplayFromHeight}
-			progress[fill.PoolAddress] = p
-		}
-		p.Used = time.Now()
-		if err = bootstrapper.advance(proofCtx, config.Pool, b, p); err != nil {
-			if proofCtx.Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
-				delete(progress, fill.PoolAddress)
-				return l, err
-			}
-			return l, errors.Join(ErrAccountingSourceUnavailable, err)
-		}
-		if err = proofCtx.Err(); err != nil {
-			return l, errors.Join(ErrAccountingSourceUnavailable, err)
-		}
-		l, err = config.Partitions.Acquire(ctx, key, config.Owner, config.LeaseDuration)
-		if err != nil {
-			return l, err
-		}
-		bounded, cancel := context.WithTimeout(ctx, min(config.LeaseDuration, bootstrapStatementTimeout))
-		defer cancel()
-		tx, err := config.Pool.BeginTx(bounded, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
-		if err != nil {
-			return l, err
-		}
-		defer func() {
-			cleanup, stop := context.WithTimeout(context.Background(), time.Second)
-			defer stop()
-			chartcleanup.Rollback(cleanup, tx)
-		}()
-		input := delivery.BootstrapInput{Lease: l, CheckpointDigest: b.Checkpoint, NextSequence: "1", PreviousEffectIdentity: ""}
-		err = config.Partitions.BootstrapTx(bounded, tx, input, func(ctx context.Context, tx pgx.Tx, in delivery.BootstrapInput) error {
-			current, err := bootstrapper.load(ctx, bootstrapQueries{tx}, fill.PoolAddress)
+			proof, err := runtime.proof(proofCtx, fill.PoolAddress)
 			if err != nil {
-				delete(progress, fill.PoolAddress)
-				return errors.Join(ErrAccountingSourceUnavailable, err)
+				lastErr = err
+				if proofCtx.Err() != nil {
+					return l, errors.Join(ErrAccountingSourceUnavailable, err)
+				}
+				if errors.Is(err, ErrAccountingAuthority) {
+					return l, err
+				}
+				// A warmup can leave resumable progress after a transient node
+				// failure. Retry the same pool in this delivery instead of
+				// returning the background error to the trade.
+				if proof != nil {
+					continue
+				}
+				return l, errors.Join(ErrAccountingSourceUnavailable, err)
 			}
-			if current.Checkpoint != p.Checkpoint || in.CheckpointDigest != p.Checkpoint {
-				delete(progress, fill.PoolAddress)
-				return ErrAccountingSourceUnavailable
+			if proof == nil {
+				return config.Partitions.Acquire(ctx, key, config.Owner, config.LeaseDuration)
 			}
-			if err = bootstrapper.recheck(ctx, bootstrapQueries{tx}, current, *p); err != nil {
-				delete(progress, fill.PoolAddress)
-				return err
+			releasePool := runtime.lockPool(fill.PoolAddress)
+			func() {
+				defer releasePool()
+				if runtime.isInitialized(fill.PoolAddress) {
+					l, err = config.Partitions.Acquire(ctx, key, config.Owner, config.LeaseDuration)
+					return
+				}
+				b, p := proof.bootstrap, proof.progress
+				l, err = config.Partitions.Acquire(ctx, key, config.Owner, config.LeaseDuration)
+				if err != nil {
+					return
+				}
+				bounded, cancel := context.WithTimeout(ctx, min(config.LeaseDuration, bootstrapStatementTimeout))
+				defer cancel()
+				tx, beginErr := config.Pool.BeginTx(bounded, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+				if beginErr != nil {
+					err = beginErr
+					return
+				}
+				defer func() {
+					cleanup, stop := context.WithTimeout(context.Background(), time.Second)
+					defer stop()
+					chartcleanup.Rollback(cleanup, tx)
+				}()
+				input := delivery.BootstrapInput{Lease: l, CheckpointDigest: b.Checkpoint, NextSequence: "1", PreviousEffectIdentity: ""}
+				err = config.Partitions.BootstrapTx(bounded, tx, input, func(ctx context.Context, tx pgx.Tx, in delivery.BootstrapInput) error {
+					current, loadErr := bootstrapper.load(ctx, bootstrapQueries{tx}, fill.PoolAddress)
+					if loadErr != nil {
+						runtime.invalidate(fill.PoolAddress)
+						return errors.Join(ErrAccountingSourceUnavailable, loadErr)
+					}
+					if in.CheckpointDigest != p.Checkpoint {
+						return ErrAccountingSourceUnavailable
+					}
+					if current.Checkpoint != p.Checkpoint {
+						runtime.invalidate(fill.PoolAddress)
+						return errStaleSourceProof
+					}
+					if loadErr = bootstrapper.recheck(ctx, bootstrapQueries{tx}, current, p); loadErr != nil {
+						runtime.invalidate(fill.PoolAddress)
+						return loadErr
+					}
+					return nil
+				})
+				if err == nil {
+					err = tx.Commit(bounded)
+				}
+			}()
+			if errors.Is(err, errStaleSourceProof) && refresh == 0 {
+				continue
 			}
-			return nil
-		})
-		if err != nil {
-			return l, err
+			if err != nil {
+				lastErr = err
+				return l, err
+			}
+			runtime.markInitialized(fill.PoolAddress)
+			return l, nil
 		}
-		if err = tx.Commit(bounded); err != nil {
-			return l, err
+		if lastErr != nil {
+			return l, errors.Join(ErrAccountingSourceUnavailable, lastErr)
 		}
-		initialized[fill.PoolAddress] = true
-		delete(progress, fill.PoolAddress)
-		return l, nil
+		return l, ErrAccountingSourceUnavailable
 	}
 	authorizePublication := func(ctx context.Context, tx pgx.Tx, publication accounting.PublicationV1) error {
 		return authority(tx).authorizePublication(ctx, publication)
@@ -560,11 +574,12 @@ func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) 
 			return authority(tx).checkpoint(ctx, publication)
 		}
 	}
-	c, err := NewAccountingConsumer(AccountingConfig{Deliveries: config.Deliveries, Partitions: config.Partitions, Exact: config.Exact, ConsumerID: config.ConsumerID, Generation: config.Generation, ProjectionVersion: config.ProjectionVersion, Lease: lease, Authorize: authorize, AuthorizePublication: authorizePublication, SeriesCheckpoint: checkpoint, StreamWriter: config.StreamWriter, SourceStream: config.SourceStream})
+	c, err := NewAccountingConsumer(AccountingConfig{Deliveries: config.Deliveries, Partitions: config.Partitions, Exact: config.Exact, ConsumerID: config.ConsumerID, Generation: config.Generation, ProjectionVersion: config.ProjectionVersion, Lease: lease, Authorize: authorize, AuthorizePublication: authorizePublication, SeriesCheckpoint: checkpoint, StreamWriter: config.StreamWriter, SourceStream: config.SourceStream, DurableAck: true, AfterCommit: config.AfterCommit})
 	if err != nil {
 		return nil, err
 	}
 	c.preflightLease = true
+	c.warmup = runtime
 	if config.SeriesV2 {
 		c.completeness = &completenessRuntime{store: postgresCompletenessStore{config: config}, rpc: config.RPC, projection: config.ProjectionVersion}
 	}

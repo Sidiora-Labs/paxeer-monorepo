@@ -46,10 +46,18 @@ func (p *Processor) startHeartbeat(ctx context.Context, progress *commitProgress
 }
 
 func (p *Processor) stopLeaseWorker() {
+	p.stopCompletenessWarmup()
 	if p.stopHeartbeat != nil {
 		p.stopHeartbeat()
 		p.stopHeartbeat = nil
 		p.leaseLost = nil
+	}
+}
+
+func (p *Processor) stopCompletenessWarmup() {
+	if p.stopCompleteness != nil {
+		p.stopCompleteness()
+		p.stopCompleteness = nil
 	}
 }
 

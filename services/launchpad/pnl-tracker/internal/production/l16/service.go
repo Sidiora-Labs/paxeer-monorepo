@@ -1233,8 +1233,11 @@ func (s *Service) readReplayArchiveTx(ctx context.Context, tx pgx.Tx, wallet str
 			return nil, err
 		}
 		leg := record.Leg
-		if leg.Wallet != wallet || leg.Token != parts[2] || leg.Predecessor != last || leg.Height > uint64(replay.Height) || !hash.MatchString(record.BlockHash) || record.TokenDecimals == nil || *record.TokenDecimals < 0 || *record.TokenDecimals > 255 || record.CommittedAt.After(replay.ObservedThrough) {
+		if leg.Wallet != wallet || leg.Token != parts[2] || leg.Predecessor != last || !hash.MatchString(record.BlockHash) || record.TokenDecimals == nil || *record.TokenDecimals < 0 || *record.TokenDecimals > 255 {
 			return nil, delivery.ErrIntegrity
+		}
+		if leg.Height > uint64(replay.Height) || record.CommittedAt.After(replay.ObservedThrough) {
+			return nil, delivery.ErrGap
 		}
 		if prior != nil && (leg.Height < prior.Height || leg.Height == prior.Height && (leg.TransactionIndex < prior.TransactionIndex || leg.TransactionIndex == prior.TransactionIndex && leg.Identity.Log <= prior.Identity.Log)) {
 			return nil, delivery.ErrIntegrity

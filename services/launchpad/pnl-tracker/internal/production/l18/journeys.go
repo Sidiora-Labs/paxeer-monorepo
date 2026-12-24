@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"sort"
@@ -1097,28 +1098,51 @@ func (w *CommunityWatcher) RunOnce(ctx context.Context) error {
 	pinned.checked = &block
 	pass := communityPass{creator: &pinned, owners: map[string]FeePreview{}}
 	ctx = context.WithValue(ctx, communityPassKey{}, pass)
-	for _, item := range sources {
-		preview, e := pinned.Preview(ctx, item.ID, item.Creator)
-		if e != nil {
-			return e
-		}
-		if preview.Pool != item.Pool {
-			return ErrConflict
+	checkedIDs := make([]string, 0, len(sources))
+	flushChecked := func() error {
+		if len(checkedIDs) == 0 {
+			return nil
 		}
 		checked, e := w.journey.ledger.begin(ctx)
 		if e != nil {
 			return e
 		}
+		defer func() { _ = checked.Rollback(ctx) }()
+		if _, e = checked.Exec(ctx, `INSERT INTO l18_community_scan(nft_id)
+SELECT DISTINCT value::numeric FROM unnest($1::text[]) AS value
+ON CONFLICT(nft_id) DO UPDATE SET checked_at=clock_timestamp()`, checkedIDs); e != nil {
+			return e
+		}
+		return checked.Commit(ctx)
+	}
+	finish := func(runErr error) error {
+		if flushErr := flushChecked(); flushErr != nil {
+			return errors.Join(runErr, flushErr)
+		}
+		return runErr
+	}
+	for _, item := range sources {
+		preview, e := pinned.Preview(ctx, item.ID, item.Creator)
+		if e != nil {
+			return finish(e)
+		}
+		if preview.Pool != item.Pool {
+			return finish(ErrConflict)
+		}
+		checked, e := w.journey.ledger.begin(ctx)
+		if e != nil {
+			return finish(e)
+		}
 		var owner, policyDigest string
 		e = checked.QueryRow(ctx, `SELECT owner,policy_digest FROM l18_community_history WHERE nft_id=$1::numeric ORDER BY revision DESC LIMIT 1`, item.ID).Scan(&owner, &policyDigest)
 		if e != nil && e != pgx.ErrNoRows {
 			_ = checked.Rollback(ctx)
-			return e
+			return finish(e)
 		}
 		changed := e == pgx.ErrNoRows || owner != preview.Owner || policyDigest != w.policyDigest
 		transferred := e == nil && owner != preview.Owner
 		if e = checked.Commit(ctx); e != nil {
-			return e
+			return finish(e)
 		}
 		if transferred {
 			delete(pass.owners, item.ID)
@@ -1127,20 +1151,10 @@ func (w *CommunityWatcher) RunOnce(ctx context.Context) error {
 		}
 		if changed {
 			if _, e = w.Observe(ctx, uuid.NewString(), item.ID); e != nil {
-				return e
+				return finish(e)
 			}
 		}
-		checkpoint, e := w.journey.ledger.begin(ctx)
-		if e != nil {
-			return e
-		}
-		if _, e = checkpoint.Exec(ctx, `INSERT INTO l18_community_scan(nft_id) VALUES($1::numeric) ON CONFLICT(nft_id) DO UPDATE SET checked_at=clock_timestamp()`, item.ID); e != nil {
-			_ = checkpoint.Rollback(ctx)
-			return e
-		}
-		if e = checkpoint.Commit(ctx); e != nil {
-			return e
-		}
+		checkedIDs = append(checkedIDs, item.ID)
 	}
-	return nil
+	return finish(nil)
 }

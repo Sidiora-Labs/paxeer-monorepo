@@ -140,14 +140,24 @@ func (s *ExactStore) RecordAttempt(ctx context.Context, consumer, generation, pu
 	if consumer == "" || generation == "" || publication == "" || !archiveDigest.MatchString(digest) || sequence < 1 || len(category) > 80 {
 		return ErrIntegrity
 	}
-	tag, err := s.Pool.Exec(ctx, `INSERT INTO `+s.Schema+`.chart_delivery_attempts(consumer_id,generation,publication_id,wire_digest,source_sequence,last_category,resolved) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(consumer_id,generation,publication_id) DO UPDATE SET attempt_count=chart_delivery_attempts.attempt_count+1,last_attempt=clock_timestamp(),last_category=CASE WHEN chart_delivery_attempts.resolved THEN chart_delivery_attempts.last_category ELSE EXCLUDED.last_category END,resolved=chart_delivery_attempts.resolved OR EXCLUDED.resolved WHERE chart_delivery_attempts.wire_digest=EXCLUDED.wire_digest`, consumer, generation, publication, digest, sequence, category, resolved)
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer chartcleanup.Rollback(ctx, tx)
+	// This receipt is rebuilt on broker redelivery if the trade transaction is lost.
+	// Keep the setting local so the pooled connection retains its production default.
+	if _, err = tx.Exec(ctx, `SET LOCAL synchronous_commit = off`); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO `+s.Schema+`.chart_delivery_attempts(consumer_id,generation,publication_id,wire_digest,source_sequence,last_category,resolved) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(consumer_id,generation,publication_id) DO UPDATE SET attempt_count=chart_delivery_attempts.attempt_count+1,last_attempt=clock_timestamp(),last_category=CASE WHEN chart_delivery_attempts.resolved THEN chart_delivery_attempts.last_category ELSE EXCLUDED.last_category END,resolved=chart_delivery_attempts.resolved OR EXCLUDED.resolved WHERE chart_delivery_attempts.wire_digest=EXCLUDED.wire_digest`, consumer, generation, publication, digest, sequence, category, resolved)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() != 1 {
 		return ErrIntegrity
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 func (s *ExactStore) AuthorizeReprocess(ctx context.Context, consumer, generation, publication, oldDigest, newDigest, decoder, operator string) error {
 	if consumer == "" || publication == "" || !regexpReprocessGeneration.MatchString(generation) || decoder == "" || len(decoder) > 128 || operator == "" || len(operator) > 128 || !archiveDigest.MatchString(oldDigest) || !archiveDigest.MatchString(newDigest) {

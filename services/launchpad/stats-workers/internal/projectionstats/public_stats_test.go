@@ -236,6 +236,22 @@ func (f *publicFixture) fill(tx realTransaction, l realLog, timestamp int64) acc
 // applies it to the Transfer-authoritative holdings projection.
 func (f *publicFixture) transfer(tx realTransaction, l realLog) {
 	f.t.Helper()
+	f.transferFact(tx, l)
+	from, to := "0x"+l.Topics[1][26:], "0x"+l.Topics[2][26:]
+	amount, ok := new(big.Int).SetString(strings.TrimPrefix(l.Data, "0x"), 16)
+	if !ok {
+		f.t.Fatal("transfer amount")
+	}
+	if _, err := f.holdings.Apply(f.ctx, holdings.Transfer{ChainID: "125", Token: l.Address, TransactionHash: tx.Hash, BlockHash: tx.BlockHash, Height: strconv.FormatInt(tx.BlockNumber, 10), TransactionIndex: strconv.FormatInt(tx.TransactionIndex, 10), LogIndex: strconv.FormatInt(l.LogIndex, 10), From: from, To: to, Amount: amount.String()}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// transferFact records a canonical transfer without advancing the holder
+// projection. This models the short interval between indexer commit and
+// holder-ledger catch-up.
+func (f *publicFixture) transferFact(tx realTransaction, l realLog) {
+	f.t.Helper()
 	from, to := "0x"+l.Topics[1][26:], "0x"+l.Topics[2][26:]
 	amount, ok := new(big.Int).SetString(strings.TrimPrefix(l.Data, "0x"), 16)
 	if !ok {
@@ -244,9 +260,24 @@ func (f *publicFixture) transfer(tx realTransaction, l realLog) {
 	payload, _ := json.Marshal(map[string]any{"token": l.Address, "from": from, "to": to, "amountRaw": amount.String()})
 	provenance, _ := json.Marshal(f.provenance())
 	f.exec(`INSERT INTO indexer.indexer_token_transfers(chain_id,transaction_hash,log_index,token,from_address,to_address,amount_raw,height,transaction_index,block_hash,provenance,payload) VALUES(125,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, tx.Hash, l.LogIndex, l.Address, from, to, amount.String(), tx.BlockNumber, tx.TransactionIndex, tx.BlockHash, string(provenance), string(payload))
-	if _, err := f.holdings.Apply(f.ctx, holdings.Transfer{ChainID: "125", Token: l.Address, TransactionHash: tx.Hash, BlockHash: tx.BlockHash, Height: strconv.FormatInt(tx.BlockNumber, 10), TransactionIndex: strconv.FormatInt(tx.TransactionIndex, 10), LogIndex: strconv.FormatInt(l.LogIndex, 10), From: from, To: to, Amount: amount.String()}); err != nil {
-		f.t.Fatal(err)
-	}
+}
+
+func (f *publicFixture) appendPendingBuy(timestamp, height int64) accounting.FillV1 {
+	f.t.Helper()
+	deployer := f.real.Transactions[0].From
+	tx := realTransaction{Hash: "0x" + strings.Repeat("1", 64), From: deployer, BlockNumber: height, BlockHash: "0x" + strings.Repeat("2", 64)}
+	price := big.NewInt(10100000000000)
+	swap := realLog{LogIndex: 1, Address: f.real.EventEmitter, Topics: []string{swapEventTopic, poolTopic(f.real.Pool), "0x000000000000000000000000" + deployer[2:]}, Data: encodeWords(big.NewInt(1), big.NewInt(1000000), big.NewInt(95000000), big.NewInt(30000), price, big.NewInt(timestamp), big.NewInt(height))}
+	recipient := "0x" + strings.Repeat("9", 40)
+	tokensOut := realLog{LogIndex: 0, Address: f.real.Token, Topics: []string{transferTopic, poolTopic(f.real.Pool), "0x000000000000000000000000" + recipient[2:]}, Data: encodeWords(big.NewInt(95000000))}
+	f.rawLog(tx, tokensOut)
+	f.rawLog(tx, swap)
+	f.transferFact(tx, tokensOut)
+	f.block(height, tx.BlockHash)
+	f.exec(`INSERT INTO indexer.indexer_ingest_commits(chain_id,stream_id,batch_id,previous_height,last_complete_height,block_hash,record_count,outbox_count) VALUES(125,$1,$2,33963761,$3,$4,1,0)`, publicTestStream, tx.Hash, height, tx.BlockHash)
+	fill := f.fill(tx, swap, timestamp)
+	f.advance(height+1, "0x"+strings.Repeat("3", 64))
+	return fill
 }
 
 // ingestReal loads the three real receipts the way the production pipeline
@@ -746,18 +777,130 @@ func TestPublicStatsWaitsForPendingTransferWithoutDelayingPrice(t *testing.T) {
 	if err := f.pg.QueryRow(f.ctx, "SELECT last_event FROM "+publicTestHolders+".tokens WHERE token=$1", f.real.Token).Scan(&cursor); err != nil {
 		t.Fatal(err)
 	}
+	// Establish the prior frame whose holder fields are safe to carry.
+	if result, err := p.RefreshOnce(f.ctx, now); err != nil || result.Appended != 1 {
+		t.Fatalf("baseline: %+v %v", result, err)
+	}
+	prior := f.frame(f.real.Pool).frame.Payload
 	f.exec("UPDATE "+publicTestHolders+".tokens SET last_event=first_event WHERE token=$1", f.real.Token)
-	result, err := p.RefreshOnce(f.ctx, now)
-	if err != nil || result.Appended != 0 || result.Prices != 1 {
+	result, err := p.RefreshOnce(f.ctx, now.Add(time.Minute))
+	if err != nil || result.Appended != 0 || result.Prices != 0 {
 		t.Fatalf("pending transfer: %+v %v", result, err)
 	}
+	unchanged := f.frame(f.real.Pool)
+	if unchanged.sequence != 1 {
+		t.Fatalf("pending transfer published a duplicate frame: sequence=%d", unchanged.sequence)
+	}
+	carried := unchanged.frame.Payload
+	assertPriceAndValuationFields(t, carried, "pending frame")
+	if carried.SpotPriceWad == nil || prior.SpotPriceWad == nil || *carried.SpotPriceWad != *prior.SpotPriceWad || *carried.SpotPriceUsdlRaw != *prior.SpotPriceUsdlRaw || *carried.TotalSupplyValuationUsdlRaw != *prior.TotalSupplyValuationUsdlRaw || *carried.CirculatingMarketCapUsdlRaw != *prior.CirculatingMarketCapUsdlRaw || valueOrNil(carried.HolderCount) != valueOrNil(prior.HolderCount) {
+		t.Fatalf("pending frame changed published values: prior=%+v carried=%+v", prior, carried)
+	}
+
+	priceTimestamp := now.Add(90 * time.Second).Unix()
+	f.appendPendingBuy(priceTimestamp, 33963800)
+	result, err = p.RefreshOnce(f.ctx, now.Add(2*time.Minute))
+	if err != nil || result.Appended != 1 || result.Prices != 1 {
+		t.Fatalf("pending price change: %+v %v", result, err)
+	}
+	priced := f.frame(f.real.Pool)
+	if priced.sequence != unchanged.sequence+1 {
+		t.Fatalf("price change sequence=%d, want %d", priced.sequence, unchanged.sequence+1)
+	}
+	pricedDoc := priced.frame.Payload
+	assertPriceAndValuationFields(t, pricedDoc, "pending price-change frame")
+	if pricedDoc.SpotPriceWad == nil || *pricedDoc.SpotPriceWad == *prior.SpotPriceWad || valueOrNil(pricedDoc.HolderCount) != valueOrNil(prior.HolderCount) {
+		t.Fatalf("price-change frame lost price or old holders: prior=%+v priced=%+v", prior, pricedDoc)
+	}
+	supply, ok := new(big.Int).SetString(valueOrNil(pricedDoc.TotalSupplyRaw), 10)
+	if !ok {
+		t.Fatal("invalid total supply in price-change frame")
+	}
+	circulating, ok := new(big.Int).SetString(valueOrNil(pricedDoc.CirculatingSupplyRaw), 10)
+	if !ok {
+		t.Fatal("invalid circulating supply in price-change frame")
+	}
+	mark, ok := new(big.Int).SetString(*pricedDoc.SpotPriceWad, 10)
+	if !ok || valueOrNil(pricedDoc.TotalSupplyValuationUsdlRaw) != valueOrNil(wadValue(supply, mark)) || valueOrNil(pricedDoc.CirculatingMarketCapUsdlRaw) != valueOrNil(wadValue(circulating, mark)) {
+		t.Fatalf("price-change valuations do not match price: %+v", pricedDoc)
+	}
+
 	f.exec("UPDATE "+publicTestHolders+".tokens SET last_event=$2 WHERE token=$1", f.real.Token, cursor)
-	result, err = p.RefreshOnce(f.ctx, now)
+	f.completeHolderFixture(33963801)
+	if _, err = f.holdings.CatchUpCanonicalAt(f.ctx, f.real.Token, publicTestStream, "", 50); err != nil {
+		t.Fatalf("holder catch-up: %v", err)
+	}
+	result, err = p.RefreshOnce(f.ctx, now.Add(3*time.Minute))
 	if err != nil || result.Appended != 1 || result.Prices != 0 {
 		t.Fatalf("caught up: %+v %v", result, err)
 	}
+	final := f.frame(f.real.Pool)
+	if final.sequence != priced.sequence+1 {
+		t.Fatalf("caught-up sequence=%d, want %d", final.sequence, priced.sequence+1)
+	}
+	doc := final.frame.Payload
+	if doc.HolderCount == nil || valueOrNil(doc.HolderCount) == valueOrNil(prior.HolderCount) || doc.SpotPriceWad == nil || *doc.SpotPriceWad != *pricedDoc.SpotPriceWad || valueOrNil(doc.SpotPriceUsdlRaw) != valueOrNil(pricedDoc.SpotPriceUsdlRaw) {
+		t.Fatalf("missing verified holdings: holder=%s price=%s want price=%s doc=%+v", valueOrNil(doc.HolderCount), valueOrNil(doc.SpotPriceWad), valueOrNil(pricedDoc.SpotPriceWad), doc)
+	}
+}
+
+func TestRefreshPoolRetriesPendingLedgerForTheSamePool(t *testing.T) {
+	f := newPublicFixture(t)
+	f.ingestReal()
+	f.advance(33963761, f.real.Blocks["33963761"].Hash)
+	p := f.projector()
+
+	var cursor []byte
+	if err := f.pg.QueryRow(f.ctx, "SELECT last_event FROM "+publicTestHolders+".tokens WHERE token=$1", f.real.Token).Scan(&cursor); err != nil {
+		t.Fatal(err)
+	}
+	f.exec("UPDATE "+publicTestHolders+".tokens SET last_event=first_event WHERE token=$1", f.real.Token)
+	go func() {
+		time.Sleep(30 * time.Millisecond)
+		f.exec("UPDATE "+publicTestHolders+".tokens SET last_event=$2 WHERE token=$1", f.real.Token, cursor)
+	}()
+
+	ctx, cancel := context.WithTimeout(f.ctx, 5*time.Second)
+	defer cancel()
+	if err := p.RefreshPool(ctx, f.real.Pool); err != nil {
+		t.Fatal(err)
+	}
 	doc := f.frame(f.real.Pool).frame.Payload
-	if doc.HolderCount == nil || *doc.HolderCount != "2" || doc.TotalSupplyValuationUsdlRaw == nil {
-		t.Fatalf("missing verified holdings: %+v", doc)
+	if doc.HolderCount == nil || *doc.HolderCount != "2" {
+		t.Fatalf("retry did not publish verified holders: %+v", doc)
+	}
+}
+
+func TestConcurrentRefreshPoolKeepsOneGaplessTopicSequence(t *testing.T) {
+	f := newPublicFixture(t)
+	f.ingestReal()
+	f.advance(33963761, f.real.Blocks["33963761"].Hash)
+	p := f.projector()
+	var cursor []byte
+	if err := f.pg.QueryRow(f.ctx, "SELECT last_event FROM "+publicTestHolders+".tokens WHERE token=$1", f.real.Token).Scan(&cursor); err != nil {
+		t.Fatal(err)
+	}
+	f.exec("UPDATE "+publicTestHolders+".tokens SET last_event=first_event WHERE token=$1", f.real.Token)
+	if err := p.RefreshPool(f.ctx, f.real.Pool); err == nil {
+		t.Fatal("expected pending holder refresh")
+	}
+	f.exec("UPDATE "+publicTestHolders+".tokens SET last_event=$2 WHERE token=$1", f.real.Token, cursor)
+	ctx, cancel := context.WithTimeout(f.ctx, 5*time.Second)
+	defer cancel()
+	results := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() { results <- p.RefreshPool(ctx, f.real.Pool) }()
+	}
+	for i := 0; i < 2; i++ {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	var sequence, outbox int64
+	if err := f.pg.QueryRow(ctx, "SELECT sequence,(SELECT count(*) FROM api_stream.stream_delivery_outbox o WHERE o.partition_id=p.partition_id) FROM api_stream.stream_projection p WHERE topic=$1", "market.stats."+f.real.Pool).Scan(&sequence, &outbox); err != nil {
+		t.Fatal(err)
+	}
+	if sequence != 1 || outbox != 1 {
+		t.Fatalf("concurrent refresh sequence=%d outbox=%d", sequence, outbox)
 	}
 }

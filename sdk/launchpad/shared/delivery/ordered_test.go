@@ -146,6 +146,31 @@ func TestQuarantinePoisonWithoutAffectedPoolsPostgres(t *testing.T) {
 	}
 }
 
+func TestQuarantineFreezeUsesSynchronousCommit(t *testing.T) {
+	ctx, pool, _, _ := orderedPostgres(t)
+	schema := os.Getenv("DELIVERY_TEST_SCHEMA") + "_ordered"
+	store, err := NewStore(pool, schema, fixturePolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire := []byte(`{"poison":true}`)
+	input := QuarantineInput{
+		ConsumerID: "freeze_consumer", Generation: "g1", Subject: fixtureSubject,
+		Wire: wire, WireSHA256: accounting.Digest(Hash(wire)), Class: IdentityConflict,
+		AffectedPools: []string{"0x" + strings.Repeat("a", 40)}, EvidenceDigest: accounting.Digest(Hash(wire)),
+	}
+	var setting string
+	err = store.QuarantineAfterRollback(ctx, input, func(ctx context.Context, tx pgx.Tx, _ []string) error {
+		return tx.QueryRow(ctx, "SHOW synchronous_commit").Scan(&setting)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if setting != "on" {
+		t.Fatalf("freeze transaction synchronous_commit=%q, want on", setting)
+	}
+}
+
 func orderedAppendInput(id, height string) AppendInput {
 	return AppendInput{ProjectionVersion: "market-v1", PartitionKind: "market", PartitionKey: "125:0x0000000000000000000000000000000000000001", SourceEventID: Hash([]byte("source-" + id)), EffectIdentity: Hash([]byte("effect-" + id)), PayloadDigest: accounting.Digest(Hash([]byte("body-" + id))), SourceOrder: accounting.SourcePosition{ChainID: "125", Height: height, TransactionIndex: "0", LogIndex: "1", TransactionHash: "0x" + strings.Repeat("1", 64), BlockHash: "0x" + strings.Repeat("2", 64)}}
 }

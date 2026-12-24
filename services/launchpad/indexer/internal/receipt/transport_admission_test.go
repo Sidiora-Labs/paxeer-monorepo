@@ -12,6 +12,49 @@ import (
 	"time"
 )
 
+type timingRecorder struct {
+	requests int
+	retries  int
+	method   string
+}
+
+func (r *timingRecorder) RecordReadPart(string, time.Duration) {}
+func (r *timingRecorder) RecordNodeRequest(method string, _ time.Duration) {
+	r.requests++
+	r.method = method
+}
+func (r *timingRecorder) RecordRetry()                       { r.retries++ }
+func (r *timingRecorder) RecordClientSlotWait(time.Duration) {}
+
+func TestBoundedTransportRecordsRequestMethodAndRetry(t *testing.T) {
+	var calls int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":"0x7d"}`)
+	}))
+	defer server.Close()
+	ctx := context.Background()
+	recorder := new(timingRecorder)
+	ctx = WithReadTiming(ctx, recorder)
+	transport := &boundedRPCTransport{lifetime: ctx, calls: make(chan struct{}, 1), upstream: http.DefaultTransport.(*http.Transport).Clone(), primaryLimit: newAdaptiveLimit(1), throttleBudget: time.Second}
+	defer transport.upstream.CloseIdleConnections()
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL, strings.NewReader(`{"method":"eth_chainId","params":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = transport.RoundTrip(request); err != nil {
+		t.Fatal(err)
+	}
+	if recorder.requests != 2 || recorder.retries != 1 || recorder.method != "eth_chainId" {
+		t.Fatalf("timing requests=%d retries=%d method=%q", recorder.requests, recorder.retries, recorder.method)
+	}
+}
+
 func TestBoundedTransportRejectsInterruptedAndStreamingResponses(t *testing.T) {
 	for _, mode := range []string{"stream exceeds bound", "interrupted body", "connection unavailable"} {
 		t.Run(mode, func(t *testing.T) {

@@ -3,9 +3,72 @@ package l18
 import (
 	"context"
 	"strconv"
+	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
+
+const rewardWalkPace = 5 * time.Second
+
+// ReconcileRewardsPaced is the background-worker entry point. Direct callers
+// keep using ReconcileRewards so bootstrap and focused reconciliation remain
+// eager. Once a program is ready, idle ticks perform only a lock-free read.
+func (l *Ledger) ReconcileRewardsPaced(ctx context.Context, p Program) (installed, ready bool, err error) {
+	key := rewardPaceKey{program: p.ID, version: p.Version}
+	now := time.Now()
+	pacer := l.rewardPace
+	if pacer == nil {
+		return l.ReconcileRewards(ctx, p)
+	}
+	pacer.mu.Lock()
+	lock := pacer.locks[key]
+	if lock == nil {
+		lock = new(sync.Mutex)
+		pacer.locks[key] = lock
+	}
+	next, paced := pacer.pace[key]
+	pacer.mu.Unlock()
+	lock.Lock()
+	defer lock.Unlock()
+
+	// Another caller may have completed the pass while this call waited.
+	pacer.mu.Lock()
+	next, paced = pacer.pace[key]
+	pacer.mu.Unlock()
+	now = time.Now()
+
+	if !paced || !now.Before(next) {
+		installed, ready, err = l.ReconcileRewards(ctx, p)
+		if err == nil && installed && ready {
+			pacer.mu.Lock()
+			pacer.pace[key] = time.Now().Add(rewardWalkPace)
+			pacer.mu.Unlock()
+		}
+		return installed, ready, err
+	}
+
+	// A fill staged by the realtime consumer must bypass the five-second walk
+	// pace so it can be consumed on the next background tick.
+	var queued bool
+	err = l.pool.QueryRow(ctx, `SELECT EXISTS(
+ SELECT 1 FROM pnl.l18_reward_pending
+ WHERE program=$1 AND version=$2 AND kind='fill'
+)`, p.ID, p.Version).Scan(&queued)
+	if err != nil {
+		return false, false, err
+	}
+	if !queued {
+		return true, true, nil
+	}
+	installed, ready, err = l.ReconcileRewards(ctx, p)
+	if err == nil && installed && ready {
+		pacer.mu.Lock()
+		pacer.pace[key] = time.Now().Add(rewardWalkPace)
+		pacer.mu.Unlock()
+	}
+	return installed, ready, err
+}
 
 // Migration and role grants may arrive after the binary, in separate commits.
 func pendingInstalled(ctx context.Context, tx pgx.Tx) (bool, error) {
@@ -19,6 +82,8 @@ func pendingInstalled(ctx context.Context, tx pgx.Tx) (bool, error) {
 // creates. Source IDs are immutable but not chronological. Wrap even after
 // bootstrap to discover late inserts, missing publications and late bindings.
 // Keep a separate retry position so pricing repairs need not wait for a wrap.
+// Realtime inventory delivery stages a fill row before this walk, so unpriced
+// buys are discovered from that queue instead of rescanning fill JSON.
 func (l *Ledger) ReconcileRewards(ctx context.Context, p Program) (installed, ready bool, err error) {
 	tx, err := l.begin(ctx)
 	if err != nil {

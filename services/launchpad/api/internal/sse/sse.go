@@ -25,6 +25,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/constants"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/api/internal/broker"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/api/internal/store"
 )
 
 const (
@@ -51,6 +52,8 @@ type Hub struct {
 	logger         *slog.Logger
 	sendBuffer     int
 	flush          time.Duration
+	visibility     store.Visibility
+	frameFilter    *store.PublicFrameFilter
 
 	maxConns int
 	maxPerIP int
@@ -71,6 +74,8 @@ type Options struct {
 	Logger            *slog.Logger
 	SendBuffer        int
 	Flush             time.Duration
+	Visibility        store.Visibility
+	FrameFilter       *store.PublicFrameFilter
 	MaxConns          int
 	MaxPerIP          int
 }
@@ -87,6 +92,8 @@ func NewHub(opts Options) *Hub {
 		logger:         opts.Logger,
 		sendBuffer:     opts.SendBuffer,
 		flush:          opts.Flush,
+		visibility:     opts.Visibility,
+		frameFilter:    opts.FrameFilter,
 		maxConns:       opts.MaxConns,
 		maxPerIP:       opts.MaxPerIP,
 		ipCounts:       make(map[string]int),
@@ -110,6 +117,13 @@ func NewHub(opts Options) *Hub {
 		h.maxPerIP = 20
 	}
 	return h
+}
+
+func (h *Hub) filterFrame(raw []byte) ([]byte, error) {
+	if h.frameFilter != nil {
+		return h.frameFilter.Filter(raw)
+	}
+	return store.FilterPublicRankingFrame(raw, h.visibility)
 }
 
 // Register mounts /stream (multiplexed) and /stream/candles (charts parity).
