@@ -10,6 +10,7 @@ import {
   Flex,
   Text,
 } from "@paxeer-network/ui";
+import { Decimal } from "@paxeer-network/utils";
 import { usePortfolioChartsState } from ".";
 
 export const PortfolioChartsMobileUI: React.FC<
@@ -21,6 +22,7 @@ export const PortfolioChartsMobileUI: React.FC<
   const {
     data,
     invisible,
+    figuresInvisible,
     todaysPnl,
     todaysRoi,
     todaysVol,
@@ -43,9 +45,16 @@ export const PortfolioChartsMobileUI: React.FC<
             {t("portfolio.overview.todaysPnl")}
           </Text>
           <Flex justify={"start"} itemAlign={"center"} gapX={1}>
-            <Text.pnl coloring size="sm" weight="semibold" visible={visible}>
-              {invisible || todaysPnl == null ? "--" : todaysPnl}
-            </Text.pnl>
+            {/* Rounded like the performance figures; Text.pnl rounds a loss up. */}
+            <Text.numeral
+              coloring
+              size="sm"
+              weight="semibold"
+              rm={Decimal.ROUND_HALF_UP}
+              visible={visible}
+            >
+              {figuresInvisible || todaysPnl == null ? "--" : todaysPnl}
+            </Text.numeral>
             <Text.roi
               coloring
               rule="percentages"
@@ -55,7 +64,7 @@ export const PortfolioChartsMobileUI: React.FC<
               suffix={")"}
               visible={visible}
             >
-              {invisible || todaysRoi == null ? "--" : todaysRoi}
+              {figuresInvisible || todaysRoi == null ? "--" : todaysRoi}
             </Text.roi>
           </Flex>
         </Flex>
@@ -71,7 +80,7 @@ export const PortfolioChartsMobileUI: React.FC<
             visible={visible}
             prefix="$"
           >
-            {invisible || todaysVol == null ? "--" : todaysVol}
+            {figuresInvisible || todaysVol == null ? "--" : todaysVol}
           </Text.numeral>
         </Flex>
       </Flex>

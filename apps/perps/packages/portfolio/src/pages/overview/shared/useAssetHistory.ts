@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "@paxeer-network/i18n";
 import { API } from "@paxeer-network/types";
 import { Decimal, zero } from "@paxeer-network/utils";
+import { getTodayPerformance } from "./todayPerformance";
 
 export enum PeriodType {
   WEEK = "7D",
@@ -494,38 +495,10 @@ export const useAssetsHistoryData = (
     [calculatedData],
   );
 
-  const todayPerformance = useMemo(() => {
-    if (!Array.isArray(calculatedData) || calculatedData.length === 0) {
-      return null;
-    }
-
-    const todayRow = calculatedData[
-      calculatedData.length - 1
-    ] as API.DailyRow & {
-      base_account_value?: number;
-      __isCalculated?: boolean;
-    };
-
-    if (!todayRow.__isCalculated) {
-      return null;
-    }
-
-    const baseAccountValue =
-      typeof todayRow.base_account_value === "number"
-        ? todayRow.base_account_value
-        : (todayRow.account_value ?? 0);
-
-    let roi: Decimal | null = null;
-    if (baseAccountValue) {
-      roi = new Decimal(todayRow.pnl ?? 0).div(baseAccountValue);
-    }
-
-    return {
-      pnl: todayRow.pnl,
-      roi: roi == null ? null : roi.toNumber(),
-      vol: todayRow.perp_volume ?? 0,
-    };
-  }, [calculatedData]);
+  const todayPerformance = useMemo(
+    () => getTodayPerformance(calculatedData, getUTCStr(todayUtc)),
+    [calculatedData, todayUtc],
+  );
 
   const aggregateValue = useMemo(() => {
     let vol = zero;
