@@ -541,6 +541,19 @@ describe('real session stream', () => {
     await eventually(async () => { try { await access(api.session!.profilePath); return false; } catch { return true; } });
   });
 
+  it('bounds fatal cleanup when screencast detachment never settles', async () => {
+    const { api } = await setup();
+    const session = api.session!;
+    const profile = session.profilePath;
+    vi.spyOn(session.screencast, 'detach').mockImplementation(() => new Promise<void>(() => {}));
+    const started = Date.now();
+    await session.close('fatal_error');
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(session.isClosed).toBe(true);
+    await expect(access(profile)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(session.context!.pages()).toEqual([]);
+  });
+
   it('requires the machine bearer on every HTTP route, including loopback and health checks', async () => {
     const { api, base, headers, start } = await beforeStart();
     const wrong = { authorization: `Bearer ${randomBytes(32).toString('hex')}` };

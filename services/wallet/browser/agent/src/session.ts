@@ -31,6 +31,17 @@ interface PausedRequest {
   request: { url: string; method: string; headers: Record<string, string>; postData?: string };
 }
 
+const CRASH_CLEANUP_TIMEOUT_MS = 2_000;
+const CLEANUP_TIMEOUT = Symbol('cleanup timeout');
+
+function settleWithin<T>(operation: Promise<T> | undefined, timeoutMs: number): Promise<T | typeof CLEANUP_TIMEOUT | undefined> {
+  if (!operation) return Promise.resolve(undefined);
+  return new Promise<T | typeof CLEANUP_TIMEOUT>((resolve, reject) => {
+    const timer = setTimeout(() => resolve(CLEANUP_TIMEOUT), timeoutMs);
+    operation.then((value) => { clearTimeout(timer); resolve(value); }, (error) => { clearTimeout(timer); reject(error); });
+  });
+}
+
 export class SessionClosedError extends Error {
   constructor() { super('Session is closed.'); this.name = 'SessionClosedError'; }
 }
@@ -446,9 +457,20 @@ export class BrowserSession extends EventEmitter {
       for (const socket of this.webSockets) socket.terminate();
       // A crashed renderer cannot answer stopScreencast; closing Chromium releases that command.
       const context = this.context;
-      const results = await Promise.allSettled([this.screencast.detach(), context?.close(), this.starting]);
+      const operations = [this.screencast.detach(), context?.close(), this.starting] as const;
+      const results = reason === 'fatal_error'
+        ? await Promise.allSettled(operations.map((operation) => settleWithin(operation, CRASH_CLEANUP_TIMEOUT_MS)))
+        : await Promise.allSettled(operations);
+      const contextResult = results[1];
+      if (reason === 'fatal_error' && context && (contextResult.status === 'rejected' || contextResult.value === CLEANUP_TIMEOUT)) {
+        await settleWithin(context.browser()?.close(), CRASH_CLEANUP_TIMEOUT_MS);
+      }
       // Startup can acquire a context after close begins; it must also be destroyed.
-      if (this.context && this.context !== context) await this.context.close();
+      if (this.context && this.context !== context) {
+        const lateClose = this.context.close();
+        if (reason === 'fatal_error') await settleWithin(lateClose, CRASH_CLEANUP_TIMEOUT_MS);
+        else await lateClose;
+      }
       await new Promise<void>((done) => this.networkBlocker ? this.networkBlocker.close(() => done()) : done());
       if (this.profilePath) await rm(this.profilePath, { recursive: true, force: true });
       this.tabs.clear();
