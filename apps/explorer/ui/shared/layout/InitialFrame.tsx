@@ -1,12 +1,12 @@
-import { Box, Flex, Grid, chakra } from '@chakra-ui/react';
+import { Box, Flex, chakra } from '@chakra-ui/react';
 import React from 'react';
 
 import config from 'configs/app';
 import Hero from 'ui/home/Hero';
-import { homeCard, homeLabel } from 'ui/home/homeStyles';
 import { INVERT_FILTER } from 'ui/snippets/networkLogo/consts';
 import { SearchDraft } from 'ui/snippets/searchBar/SearchDraft';
 
+import { Bar, InitialHomeSkeleton, Rows } from './InitialHomeSkeleton';
 import { frameColumn } from './utils';
 
 function Magnifier() {
@@ -48,17 +48,19 @@ const links = [
   [ 'Resources', '/stats' ], [ 'Developers', '/api-docs' ], [ 'More', '/accounts' ],
 ];
 
-const Bar = ({ width = '100%' }: { width?: string }) => (
-  <Box h="16px" w={ width } bg="hairline" borderRadius="4px"/>
-);
-
 function Search({ home }: { home: boolean }) {
   const draft = React.useContext(SearchDraft);
   const capture = React.useCallback((input: HTMLInputElement | null) => {
     if (!input || !draft) return;
-    // The native form works before hydration. Keep unfinished searches across the handoff.
-    return () => {
+    const updateDraft = () => {
       if (input.value || document.activeElement === input) draft.current = { value: input.value, focused: document.activeElement === input };
+    };
+    // The native form works before hydration. Keep unfinished searches across the handoff.
+    updateDraft();
+    input.addEventListener('input', updateDraft);
+    return () => {
+      updateDraft();
+      input.removeEventListener('input', updateDraft);
     };
   }, [ draft ]);
 
@@ -129,41 +131,6 @@ function Header({ home }: { home: boolean }) {
   );
 }
 
-function Summary() {
-  return (
-    <Grid { ...homeCard } minH={{ base: '462px', lg: '166px' }} mt="-48px" position="relative" p={ 4 } templateColumns={{ lg: 'repeat(3, minmax(0, 1fr))' }}>
-      { [ [ config.chain.currency.symbol + ' price', config.chain.currency.symbol + ' market cap' ], [ 'Transactions', 'Latest block' ] ].map((labels, i) => (
-        <Box key={ i } pr={{ lg: 4 }} pl={{ lg: i * 4 }}>
-          { labels.map(label => (
-            <Flex key={ label } h="66px" align="center" gap={ 3 } color="text.secondary"
-              _last={{ borderTopWidth: '1px', borderColor: 'border.divider' }}>
-              <Box boxSize="28px" borderRadius="full" bg="hairline"/>
-              <Box><Box { ...homeLabel } mb="5px">{ label }</Box><Bar width="120px"/></Box>
-            </Flex>
-          )) }
-        </Box>
-      )) }
-      <Box pt={{ base: 4, lg: 0 }} pl={{ lg: 4 }}>
-        <Box { ...homeLabel }>{ config.chain.name } transaction history in 14 days</Box>
-        <Box bg="hairline" mt={ 2 } h="106px" borderRadius="4px"/>
-      </Box>
-    </Grid>
-  );
-}
-
-function Rows({ title }: { title?: string }) {
-  return (
-    <Box { ...homeCard } px={ 4 }>
-      { title && <Flex align="center" h="62px" fontSize="15.5px" fontWeight="semibold">{ title }</Flex> }
-      { Array.from({ length: 6 }, (_, i) => (
-        <Flex key={ i } align="center" h="72px" gap={ 4 } borderTopWidth="1px" borderColor="hairline">
-          <Bar width="20%"/><Bar width="38%"/><Bar width="15%"/>
-        </Flex>
-      )) }
-    </Box>
-  );
-}
-
 export default function InitialFrame({ pathname, chartTitle }: { pathname: string; chartTitle?: string }) {
   // Error documents are static and may be built without runtime chain settings.
   if (pathname === '/404' || pathname === '/_error') {
@@ -178,11 +145,7 @@ export default function InitialFrame({ pathname, chartTitle }: { pathname: strin
         { home ? (
           <>
             <Hero><Search home/></Hero>
-            <Summary/>
-            <Box mt={ 2 } h={{ base: '52px', lg: '22px' }}><Bar width="320px"/></Box>
-            <Grid mt={ 6 } gap={ 4 } templateColumns={{ lg: 'repeat(2, minmax(0, 1fr))' }}>
-              <Rows title="Latest Blocks"/><Rows title="Latest Transactions"/>
-            </Grid>
+            <InitialHomeSkeleton/>
           </>
         ) : (
           <>

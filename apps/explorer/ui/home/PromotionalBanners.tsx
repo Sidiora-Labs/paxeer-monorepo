@@ -10,9 +10,8 @@ import { useColorModeValue } from 'toolkit/chakra/color-mode';
 import { Image } from 'toolkit/chakra/image';
 import { Link } from 'toolkit/chakra/link';
 
+import { BannersInFooter } from './BannersInFooter';
 import { homeCard } from './homeStyles';
-
-export const BannersInFooter = React.createContext(false);
 
 const PromotionalBanner = ({ banner }: { banner: HighlightsBannerConfig }) => {
   const adaptive = (values: Array<string | undefined> | undefined): [string | undefined, string | undefined] => [ values?.[0], values?.[1] ?? values?.[0] ];

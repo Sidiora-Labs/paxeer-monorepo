@@ -62,8 +62,8 @@ function transformClusterToSearchResult(cluster: {
   };
 }
 
-export default function useSearchWithClusters() {
-  const quickSearch = useQuickSearchQuery();
+export default function useSearchWithClusters(initialValue = '') {
+  const quickSearch = useQuickSearchQuery(initialValue);
 
   const isClusterQuery = isClustersEnabled ?
     isClusterSearch(quickSearch.debouncedSearchTerm) : false;

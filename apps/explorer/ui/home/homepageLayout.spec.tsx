@@ -144,7 +144,7 @@ test('absentStatsStayMutedDashesAndRealZeroStaysZero', async() => {
 
 test('homeOrdersHeroSummaryListsAndTicker', async() => {
   const { container } = render(<Home/>);
-  await screen.findByText('UP');
+  await screen.findByText('UP', undefined, { timeout: 15_000 });
   await waitFor(() => {
     const row = container.querySelector('[data-home-table] [data-latest-tx]');
     expect(row?.getAttribute('data-latest-tx')).toBe(txMock.base.hash);

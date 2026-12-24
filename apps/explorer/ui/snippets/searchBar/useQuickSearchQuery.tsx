@@ -10,8 +10,8 @@ import { getExternalSearchItem } from 'lib/search/externalSearch';
 
 import useSearchMultichain from './useSearchMultichain';
 
-export default function useQuickSearchQuery() {
-  const [ searchTerm, setSearchTerm ] = React.useState('');
+export default function useQuickSearchQuery(initialValue = '') {
+  const [ searchTerm, setSearchTerm ] = React.useState(initialValue);
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
 

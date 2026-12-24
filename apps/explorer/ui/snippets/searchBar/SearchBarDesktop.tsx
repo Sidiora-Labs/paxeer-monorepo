@@ -11,6 +11,7 @@ import * as mixpanel from 'lib/mixpanel/index';
 import { getRecentSearchKeywords, saveToRecentKeywords } from 'lib/recentSearchKeywords';
 import { Button } from 'toolkit/chakra/button';
 import { useDisclosure } from 'toolkit/hooks/useDisclosure';
+import { SearchActivityContext } from 'ui/shared/search/SearchActivity';
 import type { Category } from 'ui/shared/search/utils';
 import NativePopover from 'ui/snippets/overlays/NativePopover';
 
@@ -45,12 +46,33 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact, onGoToSearchResults
 
   const recentSearchKeywords = getRecentSearchKeywords();
 
-  const search = useSearchWithClusters();
+  const draft = React.useContext(SearchDraft);
+  const search = useSearchWithClusters(draft?.current?.value ?? '');
   const { searchTerm, debouncedSearchTerm, handleSearchTermChange, query, zetaChainCCTXQuery, externalSearchItem } = search;
   const assistant = useSearchAssistant(search);
   const resolveSearchRoute = useSearchRedirect();
   const searchGuard = useSearchRequestGuard();
   const searchTermRef = React.useRef(searchTerm);
+  const searchActivity = React.useContext(SearchActivityContext);
+  const searchHeldRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!isHeroBanner || !searchActivity) return;
+    const active = searchHeldRef.current && searchTerm.trim().length > 0 && (
+      searchTerm !== debouncedSearchTerm || query.isFetching || zetaChainCCTXQuery.isFetching
+    );
+    if (!active) {
+      searchActivity(false);
+      return;
+    }
+    searchActivity(true);
+  }, [ debouncedSearchTerm, isHeroBanner, query.isFetching, searchActivity, searchTerm, zetaChainCCTXQuery.isFetching ]);
+
+  React.useEffect(() => () => {
+    if (isHeroBanner) {
+      searchActivity?.(false);
+    }
+  }, [ isHeroBanner, searchActivity ]);
 
   React.useEffect(() => {
     searchTermRef.current = searchTerm;
@@ -105,8 +127,14 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact, onGoToSearchResults
   }, [ navigateToResults ]);
 
   const handleFocus = React.useCallback(() => {
+    searchHeldRef.current = true;
     onOpen();
   }, [ onOpen ]);
+
+  const handleBlur = React.useCallback(() => {
+    searchHeldRef.current = false;
+    searchActivity?.(false);
+  }, [ searchActivity ]);
 
   const handleFilterChange = React.useCallback((value: Filter) => {
     setFilter(value);
@@ -115,9 +143,11 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact, onGoToSearchResults
   }, [ onOpen ]);
 
   const handleDismiss = React.useCallback(() => {
+    searchHeldRef.current = false;
     searchGuard.discard();
+    searchActivity?.(false);
     onClose();
-  }, [ searchGuard, onClose ]);
+  }, [ onClose, searchActivity, searchGuard ]);
 
   const handleOpenChange = React.useCallback(({ open }: { open: boolean }) => {
     if (open) onOpen();
@@ -141,7 +171,6 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact, onGoToSearchResults
   }, [ searchGuard, router.pathname, searchTerm, onClose ]);
 
   const routePath = router.asPath?.split('?')?.[0];
-  const draft = React.useContext(SearchDraft);
   React.useEffect(() => {
     const initial = draft?.current;
     if (draft) draft.current = null;
@@ -167,6 +196,7 @@ const SearchBarDesktop = ({ isHeroBanner, category, compact, onGoToSearchResults
         onChange={ handleTermChange }
         onSubmit={ handleSubmit }
         onFocus={ handleFocus }
+        onBlur={ handleBlur }
         onHide={ handleDismiss }
         onClear={ handleClear }
         isHeroBanner={ isHeroBanner }
