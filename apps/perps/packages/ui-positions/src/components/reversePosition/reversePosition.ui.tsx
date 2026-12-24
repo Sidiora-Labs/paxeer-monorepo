@@ -25,6 +25,7 @@ export const ReversePosition: FC<ReversePositionProps> = (props) => {
   const {
     displayInfo,
     validationError,
+    statusMessage,
     className,
     style,
     onConfirm,
@@ -166,6 +167,17 @@ export const ReversePosition: FC<ReversePositionProps> = (props) => {
           {t("positions.reverse.description")}
         </Text>
       )}
+      <div
+        role="status"
+        aria-live="polite"
+        style={{ height: "1.25rem", overflow: "hidden" }}
+      >
+        {statusMessage ? (
+          <Text size="2xs" weight="semibold" style={{ whiteSpace: "nowrap" }}>
+            {statusMessage}
+          </Text>
+        ) : null}
+      </div>
     </Flex>
   );
 };

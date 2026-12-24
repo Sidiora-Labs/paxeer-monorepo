@@ -111,6 +111,10 @@ export const positions = {
   "positions.reverse.marketOpenShort": "Market Open Short",
   "positions.reverse.reverseToLong": "Reverse to Long",
   "positions.reverse.reverseToShort": "Reverse to Short",
+  "positions.reverse.closing":
+    "Closing your {{side}} of {{quantity}} {{market}}...",
+  "positions.reverse.opening":
+    "Closed. Opening a {{side}} of {{quantity}} {{market}}...",
   "positions.reverse.success": "You are now {{side}} {{quantity}} {{market}}.",
   "positions.reverse.closedNothing":
     "Your position is closed. Nothing was opened: {{reason}}",

@@ -22,7 +22,10 @@ import {
 } from "@paxeer-network/paxeer-backend/core/viem/clients";
 import { INDEXER_GRAPHQL } from "@paxeer-network/paxeer-backend/core/perps/config";
 import { subscribeStream } from "@paxeer-network/paxeer-backend/core/graphql/client";
-import { readChainOpenPositions } from "@paxeer-network/paxeer-backend/core/perps/chainLists";
+import {
+  endpointAtBlock,
+  readChainOpenPositions,
+} from "@paxeer-network/paxeer-backend/core/perps/chainLists";
 import {
   activePoll,
   isPageActive,
@@ -238,7 +241,12 @@ async function _fetchAccount(
   const current = () =>
     _session === session && request === session.accountRequest;
   try {
-    const account = (await getPublicClient().readContract({
+    const endpoint =
+      blockNumber === undefined
+        ? undefined
+        : await endpointAtBlock(getEndpointClients(), blockNumber);
+    const client = endpoint?.client ?? getPublicClient();
+    const account = (await client.readContract({
       ...buildGetAccount(addr as `0x${string}`),
       ...(blockNumber === undefined ? {} : { blockNumber }),
     } as any)) as AccountTotals & {

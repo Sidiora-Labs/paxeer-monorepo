@@ -306,6 +306,7 @@ export const useReversePositionScript = (
   // This is needed because when orders are split into multiple batches,
   // the mutation's isMutating only reflects the current batch
   const [isReversing, setIsReversing] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const reversingRef = useRef(false);
 
   // Batch order mutation - always use batch API
@@ -333,6 +334,21 @@ export const useReversePositionScript = (
 
     reversingRef.current = true;
     setIsReversing(true);
+    const market = symbolInfo?.("base") ?? position.symbol;
+    const statusQuantity = marketQuantity(reverseQty, baseDp);
+    const currentSide = isLong
+      ? t("positions.positionSide.long")
+      : t("positions.positionSide.short");
+    const oppositeSide = isLong
+      ? t("positions.positionSide.short")
+      : t("positions.positionSide.long");
+    setStatusMessage(
+      t("positions.reverse.closing", {
+        side: currentSide,
+        quantity: statusQuantity,
+        market,
+      }),
+    );
     let closeComplete = false;
     let closeAttempted = false;
     try {
@@ -501,9 +517,15 @@ export const useReversePositionScript = (
         return false;
       }
       let freeCollateral = closeWait.freeCollateral;
+      setStatusMessage(
+        t("positions.reverse.opening", {
+          side: oppositeSide,
+          quantity: statusQuantity,
+          market,
+        }),
+      );
       let opened = 0;
       let openedKnown = true;
-      const market = symbolInfo?.("base") ?? position.symbol;
       const stoppedText = (reason: string) =>
         !openedKnown
           ? t("positions.reverse.openingUnknown")
@@ -662,6 +684,7 @@ export const useReversePositionScript = (
     } finally {
       reversingRef.current = false;
       setIsReversing(false);
+      setStatusMessage(null);
     }
   }, [
     position,
@@ -728,6 +751,7 @@ export const useReversePositionScript = (
     isLong,
     validationError,
     splitOrders,
+    statusMessage,
   };
 };
 

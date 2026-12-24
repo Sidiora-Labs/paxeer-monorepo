@@ -319,7 +319,7 @@ export function useQuoter(marketDataUrl = REST_API_URL) {
   }): Promise<OpenPositionQuote> {
     const account = params.account ?? getConnectedAddress();
     if (!account) throw makeError("WALLET_NOT_CONNECTED");
-    const result = await readContract({
+    const result = await actionReadContract({
       account,
       address: PRECOMPILES.perps,
       abi: PerpsPrecompileABI,
