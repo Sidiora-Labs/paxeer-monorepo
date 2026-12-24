@@ -1378,7 +1378,7 @@ async function exerciseAgentOwnerWorkspace() {
     assert.deepEqual(gateway.violations, []);
     view.unmount();
     const routes = await readFile(
-      new URL("../apps/web/src/native/PaxeerNetwork.tsx", import.meta.url),
+      new URL("../apps/web/src/native/PaxeerWorkspace.tsx", import.meta.url),
       "utf8",
     );
     assert.match(

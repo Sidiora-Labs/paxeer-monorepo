@@ -140,8 +140,11 @@ export const getOveriides = ({
     "mainSeriesProperties.candleStyle.wickUpColor": colorConfig.upColor,
     "mainSeriesProperties.candleStyle.wickDownColor": colorConfig.downColor,
     "scalesProperties.fontSize": isMobile ? 8 : 12,
-    "paneProperties.legendProperties.showSeriesTitle": isMobile ? false : true,
-    "mainSeriesProperties.statusViewStyle.symbolTextSource": "ticker",
+    // Keep the library's own legend on phones so it stays inside the chart
+    // layout and does not cover the OHLC row with a floating box.
+    "paneProperties.legendProperties.showSeriesTitle": true,
+    "mainSeriesProperties.statusViewStyle.symbolTextSource":
+      "ticker-and-description",
     ...defaultOverrides[theme],
   };
   const studiesOverrides = {

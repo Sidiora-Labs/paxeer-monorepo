@@ -117,6 +117,9 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
       setOversizeRefusal(null);
     }
   });
+  useEffect(() => {
+    setOversizeRefusal(null);
+  }, [props.symbolLeverage]);
   const setOrderValue = useMemoizedFn((key: any, value: any, options?: any) => {
     clearOversizeRefusal(key);
     return setOrderValueProp(key, value, options);
@@ -237,6 +240,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     submitInFlightRef.current = true;
     const isScaledOrder = formattedOrder.order_type === OrderType.SCALED;
     const quantityAtPress = formattedOrder.order_quantity;
+    const priceAtPress = formattedOrder.order_price;
 
     // TODO: in the future, we will be add `level` to `OrderValidationItem`, use `level` manager ui state
     const isSlPriceError =
@@ -312,7 +316,12 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         if (needConfirm) {
           cue("press");
           return modal.show(orderConfirmDialogId, {
-            order: { ...formattedOrder, order_quantity: quantityAtPress },
+            order: {
+              ...formattedOrder,
+              order_quantity: quantityAtPress,
+              order_price: priceAtPress,
+              native_funding: props.funding,
+            },
             symbolInfo,
           });
         }
@@ -328,7 +337,10 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         return submit({
           resetOnSuccess: false,
           usdcBorrowLimit,
-          order: { order_quantity: confirmedQuantity },
+          order: {
+            order_quantity: confirmedQuantity,
+            order_price: priceAtPress,
+          },
         }).then((result: any) => {
           if (shouldShowGenericOrderFailureToast(result)) {
             // Returned execution refusals need a visible generic notice.
@@ -587,6 +599,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
             canTrade={props.canTrade}
             quote={symbolInfo?.quote}
             freeCollateral={freeCollateral}
+            accountAvailable={props.accountAvailable}
+            walletAvailable={props.walletAvailable}
             marginMode={props.marginMode}
           />
 

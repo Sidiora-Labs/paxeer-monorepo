@@ -48,8 +48,20 @@ export const usePositionClose = (options: PositionCloseOptions) => {
       accountId: position.account_id,
     },
   );
+  const pendingSubmit = useRef<Promise<any> | null>(null);
 
-  const doCreateOrder=useCallback((body:any)=>writeNativeClose({...body,native_position_id:(position as API.PositionExt & {position_id?:string|number}).position_id,native_close_all:Number(body.order_quantity)===Math.abs(position.position_qty)}),[writeNativeClose,position]);
+  const doCreateOrder = useCallback(
+    (body: any) =>
+      writeNativeClose({
+        ...body,
+        native_position_id: (
+          position as API.PositionExt & { position_id?: string | number }
+        ).position_id,
+        native_close_all:
+          Number(body.order_quantity) === Math.abs(position.position_qty),
+      }),
+    [writeNativeClose, position],
+  );
 
   const side = position.position_qty > 0 ? OrderSide.SELL : OrderSide.BUY;
 
@@ -128,26 +140,23 @@ export const usePositionClose = (options: PositionCloseOptions) => {
     });
   }, [validate, closeOrderData]);
 
-  const submit = useCallback(async () => {
-    const errors = await validate(closeOrderData);
+  const submit = useCallback(() => {
+    if (pendingSubmit.current) return pendingSubmit.current;
+    const request = (async () => {
+      const errors = await validate(closeOrderData);
+      if (Object.keys(errors).length > 0) throw errors;
 
-    if (Object.keys(errors).length > 0) {
-      throw errors;
-    }
-
-    const body = appendOrderMetadata(closeOrderData, orderMetadata);
-
-    return doCreateOrder(body)
-      .then((res) => {
-        if (res.success) {
-          return res;
-        }
-
-        throw res;
-      })
-      .catch((err) => {
-        throw err;
-      });
+      const body = appendOrderMetadata(closeOrderData, orderMetadata);
+      const res = await doCreateOrder(body);
+      if (res.success) return res;
+      throw res;
+    })();
+    pendingSubmit.current = request;
+    const clearPending = () => {
+      if (pendingSubmit.current === request) pendingSubmit.current = null;
+    };
+    void request.then(clearPending, clearPending);
+    return request;
   }, [validate, doCreateOrder, closeOrderData, orderMetadata]);
 
   return {

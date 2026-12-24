@@ -50,6 +50,7 @@ export {
 export { useComputedLTV } from "./useComputedLTV";
 export { useTickerStream } from "./useTickerStream";
 export { useFundingRate } from "./useFundingRate";
+export { fundingRateDisplay } from "./fundingRateDisplay";
 export { useFundingDetails } from "./useFundingDetails";
 export { useFundingRates, type FundingRates } from "./useFundingRates";
 export { useFundingRateHistory } from "./useFundingRateHistory";

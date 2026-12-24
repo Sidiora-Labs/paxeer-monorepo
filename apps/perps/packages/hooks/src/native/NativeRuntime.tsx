@@ -50,6 +50,7 @@ export function NativeRuntime() {
   const feedMarkets = useMarketsSnapshot();
   const [chainMarkets, setChainMarkets] = useState<any[]>([]);
   const [quotesPending, setQuotesPending] = useState(true);
+  const [walletBalanceVersion, setWalletBalanceVersion] = useState(0);
   const markets = feedMarkets.length ? feedMarkets : chainMarkets;
   const margin = useMarginMode(wallet.address);
   const feeTier = useFeeTier(wallet.address);
@@ -160,6 +161,7 @@ export function NativeRuntime() {
       app.batchUpdateForPortfolio({
         holding: nativeHoldingRows(),
         totalCollateral: new Decimal(state.totalVaultUsd ?? 0),
+        // Wallet USDC is available to order funding, but is not account collateral.
         freeCollateral: new Decimal(state.freeCollateral ?? 0),
         freeCollateralUSDCOnly: new Decimal(state.freeCollateral ?? 0),
         totalValue: equity === null ? null : new Decimal(equity),
@@ -217,6 +219,7 @@ export function NativeRuntime() {
     portfolio.maintenanceMarginUsd,
     daily.dailyPnl,
     daily.isLoading,
+    walletBalanceVersion,
   ]);
   useEffect(() => {
     if (!wallet.address) return;
@@ -246,6 +249,7 @@ export function NativeRuntime() {
           ),
         ),
       });
+      setWalletBalanceVersion((version) => version + 1);
     };
     const stop = activePoll(refresh, 15000);
     window.addEventListener("paxeer-network:transaction", refresh);

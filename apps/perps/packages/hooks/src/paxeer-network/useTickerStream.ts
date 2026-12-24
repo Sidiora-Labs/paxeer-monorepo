@@ -16,6 +16,7 @@ import { resolveTickerMarkPrice } from "./tickerFallback";
 import { candleFeedUrl } from "@paxeer-network/paxeer-backend/core/feeds";
 import { activePoll } from "@paxeer-network/paxeer-backend/core/net/realtime";
 import { fetchWithPolicy } from "@paxeer-network/paxeer-backend/core/net/fetch";
+import { getAuthenticatedFeedMarket } from "@paxeer-network/paxeer-backend/nativeFeedMarkets";
 
 const DIRECT_TICKER_REFRESH_MS = 5_000;
 const STREAM_STALE_AFTER_MS = 5_000;
@@ -24,13 +25,18 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
   if (!symbol) {
     throw new SDKError("Symbol is required");
   }
-  const { data: info } = useQuery<API.MarketInfo>(
+  const marketMap = useMarketMap();
+  const bootstrap = getAuthenticatedFeedMarket(symbol);
+  const { data: queriedInfo } = useQuery<API.MarketInfo>(
     `/v1/public/futures/${symbol}`,
     {
+      fallbackData: bootstrap as API.MarketInfo | undefined,
       revalidateOnFocus: false,
+      revalidateOnMount: bootstrap == null,
       refreshInterval: DIRECT_TICKER_REFRESH_MS,
     },
   );
+  const info = queriedInfo ?? marketMap?.[symbol];
 
   const [tickerState, setTickerState] = useState<
     { value: any; receivedAt: number } | undefined
@@ -84,7 +90,6 @@ export const useTickerStream = (symbol: string, includeRange = false) => {
   const { data: markPrices } = useMarkPricesStream();
   const { data: indexPrice } = useIndexPrice(symbol);
   const { data: openInterest } = useOpenInterest(symbol);
-  const marketMap = useMarketMap();
 
   const markPrice = useMemo(() => {
     return markPrices?.[symbol];

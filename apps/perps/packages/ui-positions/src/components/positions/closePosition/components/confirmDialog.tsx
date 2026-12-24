@@ -10,6 +10,7 @@ import {
   Badge,
   ThrottledButton,
   Box,
+  useSubmissionWaiting,
 } from "@paxeer-network/ui";
 import { commify, commifyOptional, Decimal } from "@paxeer-network/utils";
 import { SymbolBadge } from "../../desktop/symbolBadge";
@@ -42,34 +43,47 @@ export const ConfirmFooter: FC<{
   disabled?: boolean;
 }> = (props) => {
   const { t } = useTranslation();
+  const { slow, walletRequested } = useSubmissionWaiting(!!props.submitting);
 
   return (
     <Flex
+      direction="column"
       id="oui-positions-confirm-footer"
       gap={2}
       width={"100%"}
       className="oui-mt-4 max-lg:[&>button]:!oui-h-control-lg max-lg:[&>button]:!oui-text-base"
     >
-      <Button
-        id="oui-positions-confirm-footer-cancel-button"
-        color={"secondary"}
-        fullWidth
-        onClick={props.onCancel}
-        size="md"
+      {props.submitting && !walletRequested && (
+        <Text className="oui-text-xs oui-text-base-contrast-54">
+          {t(slow ? "orderEntry.networkSlow" : "orderEntry.networkWaiting")}
+        </Text>
+      )}
+      <Flex
+        gap={2}
+        width="100%"
+        className="max-lg:[&>button]:!oui-h-control-lg max-lg:[&>button]:!oui-text-base"
       >
-        {t("common.cancel")}
-      </Button>
-      <ThrottledButton
-        id="oui-positions-confirm-footer-confirm-button"
-        onClick={props.onConfirm}
-        fullWidth
-        loading={props.submitting}
-        disabled={props.disabled}
-        size="md"
-        color="danger"
-      >
-        {t("common.confirm")}
-      </ThrottledButton>
+        <Button
+          id="oui-positions-confirm-footer-cancel-button"
+          color={"secondary"}
+          fullWidth
+          onClick={props.onCancel}
+          size="md"
+        >
+          {t("common.cancel")}
+        </Button>
+        <ThrottledButton
+          id="oui-positions-confirm-footer-confirm-button"
+          onClick={props.onConfirm}
+          fullWidth
+          loading={props.submitting}
+          disabled={props.disabled}
+          size="md"
+          color="danger"
+        >
+          {t("common.confirm")}
+        </ThrottledButton>
+      </Flex>
     </Flex>
   );
 };

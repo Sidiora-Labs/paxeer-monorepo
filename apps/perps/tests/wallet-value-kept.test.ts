@@ -82,7 +82,7 @@ function aFirstResolveWaitsForTheStatusConnected() {
 test(aFirstResolveWaitsForTheStatusConnected);
 
 function aLaterRenderOfTheShellStartsNoReconnect() {
-  const shell = readSource("apps/web/src/native/PaxeerNetwork.tsx");
+  const shell = readSource("apps/web/src/native/PaxeerWorkspace.tsx");
   const config = readSource("packages/paxeer-backend/src/core/wagmi.ts");
   for (const source of [shell, config]) {
     assert.doesNotMatch(source.text, /reconnectOnMount/);

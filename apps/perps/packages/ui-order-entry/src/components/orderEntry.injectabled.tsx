@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { MarginMode, OrderSide, OrderType } from "@paxeer-network/types";
 import {
@@ -10,6 +10,7 @@ import {
   Text,
   ThrottledButton,
   useScreen,
+  useSubmissionWaiting,
 } from "@paxeer-network/ui";
 import { AuthGuard } from "@paxeer-network/ui-connector";
 import { AssetInfo } from "./assetInfo";
@@ -75,6 +76,8 @@ export type OrderEntryAvailableProps = {
   canTrade: boolean;
   quote?: string;
   freeCollateral: number;
+  accountAvailable?: number;
+  walletAvailable?: number;
   marginMode?: MarginMode;
 };
 
@@ -265,6 +268,8 @@ export const OrderEntryAvailableInjectabled =
         canTrade={props.canTrade}
         quote={props.quote}
         freeCollateral={props.freeCollateral}
+        accountAvailable={props.accountAvailable}
+        walletAvailable={props.walletAvailable}
         marginMode={props.marginMode}
       />
     );
@@ -289,8 +294,20 @@ export const OrderEntrySubmitSectionInjectabled =
   injectable<OrderEntrySubmitSectionProps>(
     (props: OrderEntrySubmitSectionProps) => {
       const { isMobile } = useScreen();
+      const { slow, walletRequested } = useSubmissionWaiting(props.isMutating);
+      const { t } = useTranslation();
       return (
         <>
+          {props.isMutating && !walletRequested && (
+            <Text
+              role="status"
+              className="oui-text-xs oui-text-base-contrast-54"
+            >
+              {slow
+                ? t("orderEntry.networkSlow")
+                : t("orderEntry.networkWaiting")}
+            </Text>
+          )}
           {isMobile && !props.canTrade ? (
             <AuthGuard buttonProps={{ fullWidth: true, size: "lg" }} />
           ) : (

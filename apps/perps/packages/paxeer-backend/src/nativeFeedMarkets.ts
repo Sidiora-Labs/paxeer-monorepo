@@ -78,7 +78,30 @@ export function normalizeFeedMarkets(
 }
 
 let pending: Promise<FeedMarket[]> | null = null;
+let cached: { rows: FeedMarket[]; receivedAt: number } | null = null;
+export function hasAuthenticatedFeedMarketRead(): boolean {
+  // This reports only an in-flight bootstrap. A completed read is a fallback
+  // value, never a reason to disable the normal reactive query.
+  return pending !== null;
+}
+
+export function getAuthenticatedFeedMarket(
+  symbol: string,
+): FeedMarket | undefined {
+  if (!cached || Date.now() - cached.receivedAt >= 15_000) return undefined;
+  const requested = symbol.toUpperCase();
+  return cached.rows.find(
+    (row) =>
+      row.symbol_full.toUpperCase() === requested ||
+      row.symbol.toUpperCase() ===
+        requested.replace(/^PERP_/, "").replace(/_USDC$/, ""),
+  );
+}
 export function readAuthenticatedFeedMarkets(): Promise<FeedMarket[]> {
+  // Keep the bootstrap answer available while the workspace chunk finishes
+  // mounting. The stream remains authoritative once it is connected.
+  if (cached && Date.now() - cached.receivedAt < 15_000)
+    return Promise.resolve(cached.rows);
   if (!pending) {
     const request = fetchJsonWithPolicy<{
       success: boolean;
@@ -87,7 +110,9 @@ export function readAuthenticatedFeedMarkets(): Promise<FeedMarket[]> {
       .then((body) => {
         if (!body.success || !Array.isArray(body.data))
           throw new Error("Ticker feed unavailable");
-        return normalizeFeedMarkets(body.data);
+        const rows = normalizeFeedMarkets(body.data);
+        cached = { rows, receivedAt: Date.now() };
+        return rows;
       })
       .finally(() => {
         pending = null;

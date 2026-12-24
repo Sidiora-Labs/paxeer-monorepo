@@ -15,6 +15,7 @@
     "./core/errors/index": "./src/core/errors/index.ts",
     "./core/errors": "./src/core/errors/index.ts",
     "./core/errors/report": "./src/core/errors/report.ts",
+    "./core/errors/submission": "./src/core/errors/submission.ts",
     "./core/errors/sentrySanitizer": "./src/core/errors/sentrySanitizer.ts",
     "./core/errors/types": "./src/core/errors/types.ts",
     "./core/feedFunding": "./src/core/feedFunding.ts",

@@ -351,6 +351,7 @@ export const useOrderStream = (
   const cancelAlgoOrdersByTypes = (
     types: AlgoOrderRootType[],
     symbol?: string,
+    orderSide?: OrderSide,
   ) => {
     if (!types) {
       throw new SDKError("Types is required");
@@ -367,6 +368,7 @@ export const useOrderStream = (
         return doCancelAllAlgoOrders(null, {
           algo_type: type,
           ...(symbol && { symbol }),
+          ...(orderSide && { side: orderSide }),
         });
       }),
     );
@@ -383,23 +385,28 @@ export const useOrderStream = (
         algo_type: AlgoOrderRootType.TRAILING_STOP,
       }),
     ]);
-  }, [normalOrdersResponse.data, algoOrdersResponse.data]);
+  }, [doCancelAllOrders, doCancelAllAlgoOrders]);
 
   const cancelAllPendingOrders = useCallback(
     (symbol?: string) => {
       return Promise.all([
-        doCancelAllOrders(null, { ...(symbol && { symbol }) }),
+        doCancelAllOrders(null, {
+          ...(symbol && { symbol }),
+          ...(side && { side }),
+        }),
         doCancelAllAlgoOrders(null, {
           algo_type: AlgoOrderRootType.STOP,
           ...(symbol && { symbol }),
+          ...(side && { side }),
         }),
         doCancelAllAlgoOrders(null, {
           algo_type: AlgoOrderRootType.TRAILING_STOP,
           ...(symbol && { symbol }),
+          ...(side && { side }),
         }),
       ]);
     },
-    [symbol],
+    [doCancelAllOrders, doCancelAllAlgoOrders, side],
   );
 
   const cancelPostionOrdersByTypes = useCallback(
@@ -417,9 +424,10 @@ export const useOrderStream = (
       return cancelAlgoOrdersByTypes(
         [AlgoOrderRootType.POSITIONAL_TP_SL, AlgoOrderRootType.TP_SL],
         symbol,
+        side,
       );
     },
-    [algoOrdersResponse.data],
+    [algoOrdersResponse.data, side],
   );
 
   const _updateOrder = useCallback(

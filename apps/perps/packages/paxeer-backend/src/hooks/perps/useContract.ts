@@ -1,13 +1,36 @@
-import { isAddress, type Address, type Hash } from "viem";
+import { isAddress, TimeoutError, type Address, type Hash } from "viem";
 import {
   getPublicClient,
   getWalletClient,
+  getSubmissionClient,
 } from "@paxeer-network/paxeer-backend/core/viem/clients";
 import { paxeerChain } from "@paxeer-network/paxeer-backend/core/chain";
 import { createLogger } from "@paxeer-network/paxeer-backend/core/log/logger";
 import { gasWithMargin } from "@paxeer-network/paxeer-backend/core/network/gas";
+import {
+  SubmissionPreflightError,
+  WalletSendTimeoutError,
+  isSubmissionTransportError,
+} from "@paxeer-network/paxeer-backend/core/errors/submission";
 
 const log = createLogger("perps:contract");
+
+function hasCauseOf<T extends Error>(
+  raw: unknown,
+  Type: new (...args: any[]) => T,
+) {
+  let current: unknown = raw;
+  for (let depth = 0; depth < 12 && current; depth++) {
+    if (
+      current instanceof Type ||
+      (current instanceof Error && current.name === Type.name)
+    )
+      return true;
+    if (typeof current !== "object") return false;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
 
 export async function readContract(params: {
   address: Address;
@@ -26,30 +49,32 @@ export async function readContract(params: {
 // Clamp both EIP-1559 fee fields to the floor before sending.
 const MIN_FEE_PER_GAS_WEI = 10n;
 
-async function estimateClampedFees(): Promise<{
+async function estimateClampedFees(client = getSubmissionClient()): Promise<{
   maxFeePerGas: bigint;
   maxPriorityFeePerGas: bigint;
 }> {
   let maxFeePerGas = MIN_FEE_PER_GAS_WEI;
   let maxPriorityFeePerGas = MIN_FEE_PER_GAS_WEI;
+  let est: {
+    maxFeePerGas?: bigint;
+    maxPriorityFeePerGas?: bigint;
+  };
   try {
-    const est = await getPublicClient().estimateFeesPerGas();
-    if (est.maxFeePerGas && est.maxFeePerGas > maxFeePerGas) {
-      maxFeePerGas = est.maxFeePerGas;
-    }
-    if (
-      est.maxPriorityFeePerGas &&
-      est.maxPriorityFeePerGas > maxPriorityFeePerGas
-    ) {
-      maxPriorityFeePerGas = est.maxPriorityFeePerGas;
-    }
-  } catch (err) {
-    // Estimation failing is not fatal — the floor alone is a valid fee
-    // on this chain. Log so a broken fee endpoint is still visible.
-    const msg = err instanceof Error ? err.message : String(err);
-    log.warn(
-      `estimateFeesPerGas failed, using ${MIN_FEE_PER_GAS_WEI} wei floor: ${msg}`,
-    );
+    est = await client.estimateFeesPerGas();
+  } catch (error) {
+    log.warn("Fee estimation failed; using chain minimum", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return { maxFeePerGas, maxPriorityFeePerGas };
+  }
+  if (est.maxFeePerGas && est.maxFeePerGas > maxFeePerGas) {
+    maxFeePerGas = est.maxFeePerGas;
+  }
+  if (
+    est.maxPriorityFeePerGas &&
+    est.maxPriorityFeePerGas > maxPriorityFeePerGas
+  ) {
+    maxPriorityFeePerGas = est.maxPriorityFeePerGas;
   }
   // maxFee must always cover the priority tip.
   if (maxPriorityFeePerGas > maxFeePerGas) maxFeePerGas = maxPriorityFeePerGas;
@@ -88,29 +113,54 @@ export async function writeContract(params: {
     args: params.args ?? [],
     ...(params.value ? { value: params.value } : {}),
   } as any;
-  const publicClient = getPublicClient();
-  await publicClient.simulateContract(call);
+  const publicClient = getSubmissionClient();
+  // These are independent preflight reads. Run them together, while giving a
+  // decoded simulation revert priority over a generic estimate failure.
+  const [simulation, gasEstimate, fees] = await Promise.allSettled([
+    publicClient.simulateContract(call),
+    publicClient.estimateContractGas(call),
+    estimateClampedFees(publicClient),
+  ]);
+  if (simulation.status === "rejected") {
+    if (!isSubmissionTransportError(simulation.reason)) throw simulation.reason;
+    throw new SubmissionPreflightError("simulation", simulation.reason);
+  }
+  if (gasEstimate.status === "rejected") {
+    if (!isSubmissionTransportError(gasEstimate.reason))
+      throw gasEstimate.reason;
+    throw new SubmissionPreflightError("gas", gasEstimate.reason);
+  }
+  if (fees.status === "rejected") throw fees.reason;
 
   // Gas limit: eth_estimateGas on the public client plus a 20% margin,
   // which covers log gas of a fill the simulation did not see. Fees are
   // estimated here and clamped to the chain's 10 wei minimum gas price —
   // wallet-side estimation was producing sub-floor fees the chain
   // silently never included.
-  const gas = gasWithMargin(await publicClient.estimateContractGas(call));
-  const { maxFeePerGas, maxPriorityFeePerGas } = await estimateClampedFees();
+  const gas = gasWithMargin(gasEstimate.value);
+  const { maxFeePerGas, maxPriorityFeePerGas } = fees.value;
 
-  const hash = await walletClient.writeContract({
-    chain: paxeerChain,
-    account,
-    address: params.address,
-    abi: params.abi,
-    functionName: params.functionName,
-    args: params.args ?? [],
-    gas,
-    maxFeePerGas,
-    maxPriorityFeePerGas,
-    ...(params.value ? { value: params.value } : {}),
-  } as any);
+  if (typeof window !== "undefined")
+    window.dispatchEvent(new Event("paxeer-network:wallet-requested"));
+  let hash: `0x${string}`;
+  try {
+    hash = await walletClient.writeContract({
+      chain: paxeerChain,
+      account,
+      address: params.address,
+      abi: params.abi,
+      functionName: params.functionName,
+      args: params.args ?? [],
+      gas,
+      maxFeePerGas,
+      maxPriorityFeePerGas,
+      ...(params.value ? { value: params.value } : {}),
+    } as any);
+  } catch (error) {
+    if (hasCauseOf(error, TimeoutError))
+      throw new WalletSendTimeoutError(error);
+    throw error;
+  }
   recordTransactionBroadcast(hash);
   return hash;
 }

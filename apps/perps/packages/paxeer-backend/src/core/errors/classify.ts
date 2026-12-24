@@ -13,6 +13,7 @@
 import { decodeErrorResult, isHex, type Hex } from "viem";
 
 import { FetchPolicyError } from "../net/fetch";
+import { SubmissionPreflightError, WalletSendTimeoutError } from "./submission";
 import { PerpsPrecompileABI } from "../network/abi/PerpsPrecompile";
 import {
   pecorAbi,
@@ -95,6 +96,37 @@ interface MatchInput {
   rpcCode: number | null;
 }
 
+function hasTransactionHash(raw: unknown): boolean {
+  let node: unknown = raw;
+  for (let depth = 0; depth < 8 && node && typeof node === "object"; depth++) {
+    const value = node as Record<string, unknown>;
+    if (
+      typeof value.hash === "string" ||
+      typeof value.transactionHash === "string"
+    )
+      return true;
+    node = value.cause;
+  }
+  return false;
+}
+
+function transactionHashFromMessage(message: string): string | null {
+  const match = message.match(/\bhash\s*:\s*(0x[0-9a-fA-F]{64})\b/i);
+  return match?.[1] ?? null;
+}
+
+function transactionHashFromCause(raw: unknown): string | null {
+  let node: unknown = raw;
+  for (let depth = 0; depth < 8 && node && typeof node === "object"; depth++) {
+    const value = node as Record<string, unknown>;
+    const hash = value.hash ?? value.transactionHash;
+    if (typeof hash === "string" && /^0x[0-9a-fA-F]{64}$/.test(hash))
+      return hash;
+    node = value.cause;
+  }
+  return null;
+}
+
 type Matcher = (i: MatchInput) => ErrorCode | null;
 
 const matchers: Matcher[] = [
@@ -111,17 +143,21 @@ const matchers: Matcher[] = [
         return null;
     }
   },
-  // Abort / cancellation — must come first; AbortError is benign.
+  // Explicit user cancellation remains benign. AbortError from a generic read
+  // is runtime cancellation, while submission preflight marks its own timeout.
   ({ name, lower }) => {
-    if (name === "AbortError") return "RUNTIME_ABORTED";
     if (lower.includes("aborted") && lower.includes("user"))
       return "RUNTIME_ABORTED";
-    if (
-      lower === "the operation was aborted." ||
-      lower === "the user aborted a request."
-    ) {
+    if (lower === "the user aborted a request.") {
       return "RUNTIME_ABORTED";
     }
+    return null;
+  },
+
+  ({ raw }) => {
+    if (raw instanceof SubmissionPreflightError)
+      return "RPC_SUBMISSION_TIMEOUT";
+    if (raw instanceof WalletSendTimeoutError) return "WALLET_TIMEOUT";
     return null;
   },
 
@@ -139,6 +175,25 @@ const matchers: Matcher[] = [
     ) {
       return "WALLET_USER_REJECTED";
     }
+    return null;
+  },
+
+  // A transaction receipt timeout is unambiguous once its hash is known.
+  ({ raw, lower }) => {
+    if (hasTransactionHash(raw) || transactionHashFromMessage(lower))
+      if (/timed? ?out|timeout|not confirmed|still pending/.test(lower))
+        return "RPC_TX_TIMEOUT";
+    return null;
+  },
+  // Keep generic transport errors useful without claiming that no transaction
+  // was sent. Only SubmissionPreflightError owns that copy.
+  ({ lower, name }) => {
+    const transportFailure =
+      /timed? ?out|timeout|aborted|connection (?:failed|lost)|econnreset|socket hang up/i.test(
+        lower,
+      );
+    if (name === "AbortError") return "RUNTIME_ABORTED";
+    if (transportFailure) return "RPC_DISCONNECTED";
     return null;
   },
   ({ name, lower }) => {
@@ -176,11 +231,6 @@ const matchers: Matcher[] = [
     ) {
       return "WALLET_INSUFFICIENT_FUNDS";
     }
-    return null;
-  },
-  ({ name, lower }) => {
-    if (name === "TimeoutError" || lower.includes("wallet timeout"))
-      return "WALLET_TIMEOUT";
     return null;
   },
   ({ lower }) => {
@@ -615,8 +665,17 @@ export function classifyError(
   }
 
   const entry = getCatalogEntry(code);
+  const txHash =
+    code === "RPC_TX_TIMEOUT"
+      ? (transactionHashFromCause(raw) ?? transactionHashFromMessage(message))
+      : null;
   return {
     ...entry,
+    ...(txHash
+      ? {
+          message: `${entry.message} Transaction hash: ${txHash}`,
+        }
+      : {}),
     context: ctx,
     cause: raw,
     fingerprint: joinFingerprint([code, ctx, name, status]),
