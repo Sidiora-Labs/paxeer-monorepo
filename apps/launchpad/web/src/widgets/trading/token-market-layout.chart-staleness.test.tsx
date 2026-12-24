@@ -22,7 +22,7 @@ const registry = vi.fn<PoolRegistryReader>(async () => null);
 
 vi.mock('@/core/market/use-pool-snapshot', () => ({ usePoolSnapshot: () => ({ isPending: false, isError: false, data: snapshot, error: null, refetch: async () => {} }) }));
 vi.mock('@/page-modules/token/market-session-context', () => ({
-  useMarketLive: () => ({ session: { start: async () => {} }, state: { price: null, stats: null, stream: 'live', error: null, noTradesYet: false }, freshness: 'live', now: Date.now() }),
+  useMarketLive: () => ({ session: { start: async () => {}, getStatsBase: () => undefined, getProjectionOverlays: () => [] }, state: { price: null, stats: null, stream: 'live', error: null, noTradesYet: false }, freshness: 'live', now: Date.now() }),
 }));
 vi.mock('./tv-chart', () => ({ default: (props: TvChartProps) => { charts.push(props); return <section aria-label="Price chart" />; } }));
 vi.mock('./mobile-trade-drawer', () => ({ default: () => null }));
