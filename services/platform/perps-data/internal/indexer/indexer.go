@@ -393,14 +393,20 @@ func (ix *Indexer) keepLease(ctx context.Context) error {
 
 // Checks returns the readiness checks of the indexer for httpx.HealthDeps:
 // lease (the writer lease is held), lag (the cursor is at most MaxLagBlocks
-// behind the node head) and outbox (the publisher is ready: no open outbox
+// behind the node head), source (the follower is making cursor progress) and
+// outbox (the publisher is ready: no open outbox
 // row older than its MaxHeadAge).
 func (ix *Indexer) Checks() map[string]httpx.Check {
 	return map[string]httpx.Check{
 		"lease":  ix.checkLease,
 		"lag":    ix.checkLag,
+		"source": ix.checkSource,
 		"outbox": ix.checkOutbox,
 	}
+}
+
+func (ix *Indexer) checkSource(context.Context) error {
+	return ix.follower.CursorHealthy()
 }
 
 func (ix *Indexer) checkLease(ctx context.Context) error {

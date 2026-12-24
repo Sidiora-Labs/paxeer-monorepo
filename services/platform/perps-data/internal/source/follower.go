@@ -161,11 +161,17 @@ func (e *SyntheticMismatchError) Error() string {
 // Follower follows the head with parent-hash continuity and rewinds the
 // stored chain to the fork on a reorganisation.
 type Follower struct {
-	opts     FollowerOptions
-	logger   *slog.Logger
-	subject  string
-	pointers map[common.Address]struct{}
-	stopped  error
+	opts               FollowerOptions
+	logger             *slog.Logger
+	subject            string
+	pointers           map[common.Address]struct{}
+	stopped            error
+	cursorMu           sync.RWMutex
+	cursorMovePending  bool
+	cursorStalled      bool
+	lastCursorExpected uint64
+	lastCursorObserved uint64
+	lastCursorLog      time.Time
 }
 
 // NewFollower validates opts and seeds the share pointer set from 0x1025.
@@ -298,13 +304,63 @@ func (f *Follower) Step(ctx context.Context) (int, error) {
 		}
 		if err := f.commit(ctx, b); err != nil {
 			if errors.Is(err, ErrCursorMoved) {
+				observed, readErr := f.next(ctx)
+				if readErr != nil {
+					return stored, readErr
+				}
+				if observed != next {
+					f.recordCursorProgress()
+					return stored, nil
+				}
+				f.recordCursorMove(next, observed)
 				return stored, nil
 			}
 			return stored, err
 		}
+		f.recordCursorProgress()
 		stored++
 	}
 	return stored, nil
+}
+
+func (f *Follower) recordCursorMove(expected, observed uint64) {
+	f.cursorMu.Lock()
+	defer f.cursorMu.Unlock()
+	if f.cursorMovePending {
+		f.cursorStalled = true
+		now := time.Now()
+		if f.lastCursorLog.IsZero() || now.Sub(f.lastCursorLog) >= time.Minute {
+			logger := f.logger
+			if logger == nil {
+				logger = slog.Default()
+			}
+			logger.Error("source: cursor moved repeatedly without progress",
+				slog.Uint64("expected_next", expected), slog.Uint64("observed_next", observed))
+			f.lastCursorLog = now
+		}
+	}
+	f.cursorMovePending = true
+	f.lastCursorExpected = expected
+	f.lastCursorObserved = observed
+}
+
+func (f *Follower) recordCursorProgress() {
+	f.cursorMu.Lock()
+	f.cursorMovePending = false
+	f.cursorStalled = false
+	f.lastCursorLog = time.Time{}
+	f.cursorMu.Unlock()
+}
+
+// CursorHealthy reports whether repeated cursor movement has left the
+// follower without progress.
+func (f *Follower) CursorHealthy() error {
+	f.cursorMu.RLock()
+	defer f.cursorMu.RUnlock()
+	if f.cursorStalled {
+		return fmt.Errorf("source: cursor moved without progress (expected next %d, observed next %d)", f.lastCursorExpected, f.lastCursorObserved)
+	}
+	return nil
 }
 
 // fetched is the node data of one height, read ahead of the commit loop.
@@ -807,6 +863,19 @@ func (f *Follower) commit(ctx context.Context, b *Block) error {
 	if _, err := tx.ExecContext(ctx, "SET LOCAL synchronous_commit = off"); err != nil {
 		return err
 	}
+	// Check the fence before writing block facts. A takeover may have committed
+	// this height while it was being prefetched.
+	var current int64
+	err = tx.QueryRowContext(ctx, "SELECT height FROM perps.cursors WHERE name = $1", headCursor).Scan(&current)
+	if errors.Is(err, sql.ErrNoRows) {
+		if b.Number != f.opts.StartHeight {
+			return ErrCursorMoved
+		}
+	} else if err != nil {
+		return err
+	} else if current != int64(b.Number)-1 {
+		return ErrCursorMoved
+	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO perps.blocks(number, hash, parent_hash, time, proposer, tx_count) VALUES($1, $2, $3, $4, $5, $6)", int64(b.Number), b.Hash.Bytes(), b.ParentHash.Bytes(), b.Time, b.Proposer, b.TxCount); err != nil {
 		return err
 	}
@@ -816,7 +885,6 @@ func (f *Follower) commit(ctx context.Context, b *Block) error {
 	// An empty cursor may only be initialized at the configured start height.
 	// Without this check, a crash that loses the first cursor row could let a
 	// later block become the new base and silently skip the preceding blocks.
-	var current int64
 	err = tx.QueryRowContext(ctx, "SELECT height FROM perps.cursors WHERE name = $1", headCursor).Scan(&current)
 	if errors.Is(err, sql.ErrNoRows) && b.Number != f.opts.StartHeight {
 		return ErrCursorMoved
