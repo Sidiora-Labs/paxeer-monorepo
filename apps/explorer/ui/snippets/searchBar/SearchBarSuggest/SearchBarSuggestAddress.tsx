@@ -16,7 +16,7 @@ import ContractCertifiedLabel from 'ui/shared/ContractCertifiedLabel';
 import * as AddressEntity from 'ui/shared/entities/address/AddressEntity';
 import HashStringShortenDynamic from 'ui/shared/HashStringShortenDynamic';
 
-import { resultLayout } from './resultLayout';
+import { registryResultLayout, resultLayout } from './resultLayout';
 
 type Props = ItemsProps<SearchResultAddressOrContract | SearchResultMetadataTag | multichain.QuickSearchResultAddress>;
 
@@ -103,8 +103,8 @@ const SearchBarSuggestAddress = ({ data, searchTerm, addressFormat }: Props) => 
   ) : nameEl;
 
   return (
-    <Grid css={ resultLayout } gap={ 2 }>
-      <Flex alignItems="center" mr={ 2 } minWidth={ 0 }>
+    <Grid css={ registryEntry ? registryResultLayout : resultLayout } gap={ 2 }>
+      <Flex alignItems="center" mr={ registryEntry ? 0 : 2 } minWidth={ 0 }>
         { !registryEntry && icon }
         <Box
           as={ registryEntry || !shouldHighlightHash ? 'span' : 'mark' }
