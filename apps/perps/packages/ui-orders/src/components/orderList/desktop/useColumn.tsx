@@ -44,7 +44,6 @@ import { QuantityCell } from "./components/quantityCell";
 import { TrailingCallbackCell } from "./components/trailingCallbackCell";
 import { TriggerPriceCell } from "./components/triggerPriceCell";
 import { OrderSymbolCell } from "./orderSymbolCell";
-import { Renew } from "./renew";
 import { TP_SLEditButton } from "./tpslEdit";
 import { TPSLOrderPrice, getTPSLOrderPrice } from "./tpslPrice";
 import { OrderTriggerPrice } from "./tpslTriggerPrice";
@@ -1135,8 +1134,10 @@ function cancelBtn(option?: {
     align: "right",
     fixed: "end",
     render: (_: string, record: any) => {
+      // A cancelled order has no button: Renew stays hidden until the history says
+      // which orders were reduce-only and the button asks before it opens a position.
       if (record.status === OrderStatus.CANCELLED) {
-        return <Renew record={record} />;
+        return null;
       }
 
       if (
