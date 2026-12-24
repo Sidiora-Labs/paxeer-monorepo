@@ -135,15 +135,20 @@ export class CanonicalDataStream {
   private activePair: StreamPair | undefined;
   private nextPair: StreamPair | undefined;
   private syncQueued = false;
+  private keepAliveTimer: ReturnType<typeof setTimeout> | null = null;
+  private idleSince: number | null = null;
+  private owners = 0;
+  private readonly onIdle?: () => void;
   private authorization = '';
   private readonly nativeTransport: ReturnType<typeof beforeFirstFrameTransport>;
   private readonly snapshots = new Map<string, V2TopicSnapshot['topics'][number]>();
   private lastSnapshot: V2TopicSnapshot | undefined;
   private activeHasSnapshot = false;
   private activeFailed = false;
-  constructor(client: SdkClient, scope: BrowserStreamV2Scope, readonly authenticated: boolean, authorizationScope: string) {
+  constructor(client: SdkClient, scope: BrowserStreamV2Scope, readonly authenticated: boolean, authorizationScope: string, onIdle?: () => void) {
     if (authenticated && !authorizationScope) throw new TypeError('Subject and permission scope required');
     this.authorization = authorizationScope;
+    this.onIdle = onIdle;
     this.nativeTransport = beforeFirstFrameTransport(browserStreamTransportV2(client, scope, authenticated), undefined, !authenticated);
     if (authenticated) {
       this.activePair = this.createPair([], false);
@@ -206,6 +211,11 @@ export class CanonicalDataStream {
   }
 
   private resetConnectionState(): void {
+    if (this.keepAliveTimer !== null) {
+      clearTimeout(this.keepAliveTimer);
+      this.keepAliveTimer = null;
+    }
+    this.idleSince = null;
     this.scheduler.cancel();
     this.replaceable.clear();
     this.snapshots.clear();
@@ -215,6 +225,32 @@ export class CanonicalDataStream {
     this.activeFailed = false;
     this.activePair = this.authenticated ? this.activePair : undefined;
     this.nextPair = undefined;
+  }
+
+  private closeIdlePublicConnection = () => {
+    this.keepAliveTimer = null;
+    if (this.disposed || this.authenticated || this.members.size > 0 || this.owners > 0) return;
+    this.activePair?.reconnect.stop();
+    this.nextPair?.reconnect.stop();
+    this.dispose();
+    this.onIdle?.();
+  };
+
+  private scheduleIdleClose(): void {
+    if (this.authenticated || this.members.size > 0 || this.owners > 0 || this.keepAliveTimer !== null || this.idleSince === null) return;
+    this.keepAliveTimer = setTimeout(this.closeIdlePublicConnection, Math.max(0, 2000 - (Date.now() - this.idleSince)));
+  }
+
+  retainOwner(): void {
+    if (this.disposed) throw new Error('STREAM_DISPOSED');
+    this.owners++;
+    if (this.keepAliveTimer !== null) { clearTimeout(this.keepAliveTimer); this.keepAliveTimer = null; }
+  }
+
+  releaseOwner(): void {
+    if (this.owners === 0) return;
+    this.owners--;
+    this.scheduleIdleClose();
   }
 
   private acceptMemberSnapshot(member: CanonicalSubscription, snapshot: V2TopicSnapshot): boolean {
@@ -279,6 +315,13 @@ export class CanonicalDataStream {
 
   private handlePairStatus(pair: StreamPair, status: ReconnectStatus): void {
     if (pair.silent) return;
+    // A public line with no members is retained as a handover cache. If it drops during that pause,
+    // leave it closed so the next member starts from a fresh snapshot instead of reconnecting unseen.
+    if (!this.authenticated && this.members.size === 0 && this.idleSince !== null && pair === this.activePair && status.state !== 'live') {
+      this.activeFailed = true;
+      pair.reconnect.stop();
+      return;
+    }
     if (pair.pending) {
       if (status.state === 'loading') {
         pair.snapshot = undefined;
@@ -452,6 +495,13 @@ export class CanonicalDataStream {
     const member: CanonicalSubscription = { ...subscription, topics: [...subscription.topics] };
     const id = Symbol();
     this.members.set(id, member);
+    if (this.members.size === 1) {
+      this.idleSince = null;
+      if (this.keepAliveTimer !== null) {
+        clearTimeout(this.keepAliveTimer);
+        this.keepAliveTimer = null;
+      }
+    }
     let disposed = false;
     const release = () => {
       if (disposed) return;
@@ -473,7 +523,7 @@ export class CanonicalDataStream {
       release();
       return release;
     }
-    if (this.lastSnapshot && member.topics.every(topic => this.snapshots.has(topic)) && member.topics.every(topic => this.activeTopics.includes(topic))) {
+    if (!this.activeFailed && this.lastSnapshot && member.topics.every(topic => this.snapshots.has(topic)) && member.topics.every(topic => this.activeTopics.includes(topic))) {
       this.acceptMemberSnapshot(member, { ...this.lastSnapshot, topics: member.topics.map(topic => this.snapshots.get(topic)!) });
     } else {
       this.unready.add(member);
@@ -510,9 +560,14 @@ export class CanonicalDataStream {
     const topics = [...new Set([...this.members.values()].flatMap(member => member.topics))].sort();
     if (topics.length === 0) {
       this.union = [];
-      this.activePair?.reconnect.stop();
-      this.nextPair?.reconnect.stop();
-      this.resetConnectionState();
+      if (this.authenticated || (!this.activePair && !this.nextPair)) {
+        this.activePair?.reconnect.stop();
+        this.nextPair?.reconnect.stop();
+        this.resetConnectionState();
+        return;
+      }
+      if (this.idleSince === null) this.idleSince = Date.now();
+      this.scheduleIdleClose();
       return;
     }
     if (JSON.stringify(topics) === JSON.stringify(this.union)) return;
@@ -626,8 +681,12 @@ export function acquireCanonicalDataStream(client: SdkClient, scope: BrowserStre
   if (!connections) { connections = new Map(); canonicalConnections.set(client, connections); }
   const key = JSON.stringify([scope.applicationOrigin, scope.snapshotPath, authenticated, authorizationScope]);
   let entry = connections.get(key);
-  if (!entry) { entry = { stream: new CanonicalDataStream(client, scope, authenticated, authorizationScope), owners: 0 }; connections.set(key, entry); }
+  if (!entry) {
+    entry = { stream: new CanonicalDataStream(client, scope, authenticated, authorizationScope, () => connections!.delete(key)), owners: 0 };
+    connections.set(key, entry);
+  }
   entry.owners++;
+  entry.stream.retainOwner();
   const owned = entry; let released = false;
-  return { stream: owned.stream, release() { if (released) return; released = true; if (--owned.owners === 0) { owned.stream.dispose(); connections!.delete(key); } } };
+  return { stream: owned.stream, release() { if (released) return; released = true; owned.owners--; if (authenticated && owned.owners === 0) { owned.stream.dispose(); connections!.delete(key); } else owned.stream.releaseOwner(); } };
 }
