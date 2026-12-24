@@ -1,13 +1,30 @@
-import { ArrowLeftRightIcon, Button, modal } from "@paxeer-network/ui";
+import { useTranslation } from "@paxeer-network/i18n";
+import {
+  ArrowLeftRightIcon,
+  Button,
+  modal,
+  useScreen,
+} from "@paxeer-network/ui";
 import { ReversePositionDialogId } from "../../reversePosition";
 
 export const ReversePositionButton = (props: { position: any }) => {
   const { position } = props;
+  const { isMobile } = useScreen();
+  const { t } = useTranslation();
 
   return (
-    <div
-      className=""
+    <Button
+      type="button"
+      aria-label={t("positions.reverse.title")}
+      variant={isMobile ? "outlined" : "text"}
+      color="secondary"
+      size="sm"
       style={{ transform: "rotate(90deg)" }}
+      className={
+        isMobile
+          ? "oui-size-11 oui-shrink-0 oui-p-0 -oui-my-1.5"
+          : "oui-size-4 oui-shrink-0 oui-rounded-none !oui-p-0"
+      }
       onClick={() => {
         modal.show(ReversePositionDialogId, {
           position,
@@ -17,8 +34,8 @@ export const ReversePositionButton = (props: { position: any }) => {
       <ArrowLeftRightIcon
         size={16}
         opacity={1}
-        className="oui-cursor-pointer oui-text-base-contrast-54 hover:oui-text-base-contrast-80"
+        className="oui-text-base-contrast-54 hover:oui-text-base-contrast-80"
       />
-    </div>
+    </Button>
   );
 };

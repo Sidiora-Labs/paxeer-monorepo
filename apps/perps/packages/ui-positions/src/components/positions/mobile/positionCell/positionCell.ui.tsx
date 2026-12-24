@@ -44,7 +44,13 @@ export const PositionCell: FC<
   );
 
   const buttons = (
-    <Grid width={"100%"} gap={2} cols={2} rows={1}>
+    <Grid
+      width={props.positionReverse ? undefined : "100%"}
+      gap={2}
+      cols={2}
+      rows={1}
+      className={props.positionReverse ? "oui-min-w-0 oui-flex-1" : undefined}
+    >
       <ClosePositionWidget type={OrderType.LIMIT} />
       <ClosePositionWidget type={OrderType.MARKET} />
     </Grid>
