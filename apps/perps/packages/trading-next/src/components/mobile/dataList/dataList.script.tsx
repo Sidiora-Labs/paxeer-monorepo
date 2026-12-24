@@ -2,7 +2,7 @@ import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/erro
 import { useState } from "react";
 import { useOrderStream } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
-import { modal, Text, toast } from "@paxeer-network/ui";
+import { cue, modal, Text, toast } from "@paxeer-network/ui";
 import { TabType } from "@paxeer-network/ui-orders";
 import { SharePnLConfig } from "@paxeer-network/ui-share";
 import { formatSymbol } from "@paxeer-network/utils";
@@ -50,10 +50,13 @@ export const useDataListScript = (props: {
   const { pendingOrderCount, tpSlOrderCount } = usePendingOrderCount(symbol);
 
   const onCloseAll = (type: TabType) => {
+    const count =
+      tab === DataListTabType.tp_sl ? tpSlOrderCount : pendingOrderCount;
     const { title, content } = getDialogInfo(
       type,
       t,
       localStorage.showAllSymbol ? undefined : symbol,
+      count,
     );
     modal.confirm({
       title: title,
@@ -71,6 +74,9 @@ export const useDataListScript = (props: {
               localStorage.showAllSymbol ? undefined : symbol,
             );
           }
+          toast.success(t("orders.cancelAll.success", { count }));
+          cue("cancelled");
+          refresh();
           return Promise.resolve(true);
         } catch (error) {
           // @ts-ignore
@@ -106,7 +112,12 @@ export type DataListState = ReturnType<typeof useDataListScript>;
 
 type TranslationFn = (...args: any[]) => string;
 
-const getDialogInfo = (type: TabType, t: TranslationFn, symbol?: string) => {
+const getDialogInfo = (
+  type: TabType,
+  t: TranslationFn,
+  symbol?: string,
+  count = 0,
+) => {
   // symbol like this: PERP_BTC_USDC, but i want to show BTC, pls help me to format the symbol
   const formattedSymbol = symbol ? formatSymbol(symbol, "base") : symbol;
   switch (type) {
@@ -116,14 +127,14 @@ const getDialogInfo = (type: TabType, t: TranslationFn, symbol?: string) => {
           title: t("orders.pending.cancelAll.forSymbol", {
             symbol: formattedSymbol,
           }),
-          content: t("orders.pending.cancelAll.forSymbol.description", {
+          content: `${t("orders.pending.cancelAll.forSymbol.description", {
             symbol: formattedSymbol,
-          }),
+          })} ${t("orders.cancelAll.confirmation", { count })}`,
         };
       }
       return {
         title: t("orders.pending.cancelAll"),
-        content: t("orders.pending.cancelAll.description"),
+        content: `${t("orders.pending.cancelAll.description")} ${t("orders.cancelAll.confirmation", { count })}`,
       };
     case TabType.tp_sl:
       if (symbol !== undefined) {
@@ -131,14 +142,14 @@ const getDialogInfo = (type: TabType, t: TranslationFn, symbol?: string) => {
           title: t("orders.tpsl.cancelAll.forSymbol", {
             symbol: formattedSymbol,
           }),
-          content: t("orders.tpsl.cancelAll.forSymbol.description", {
+          content: `${t("orders.tpsl.cancelAll.forSymbol.description", {
             symbol: formattedSymbol,
-          }),
+          })} ${t("orders.cancelAll.confirmation", { count })}`,
         };
       }
       return {
         title: t("orders.tpsl.cancelAll"),
-        content: t("orders.tpsl.cancelAll.description"),
+        content: `${t("orders.tpsl.cancelAll.description")} ${t("orders.cancelAll.confirmation", { count })}`,
       };
     default:
       return {

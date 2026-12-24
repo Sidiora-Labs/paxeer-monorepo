@@ -221,4 +221,28 @@ describe("native TP/SL submission", () => {
       "Take profit must be below the current mark price 100.",
     );
   });
+
+  it.each([
+    [2, 123.456789, 120, "123.45"],
+    [5, 3.0729343637236224, 3, "3.07293"],
+  ])(
+    "formats the mark with %i market decimals",
+    (quoteDp, mark, tp, expected) => {
+      expect(() => validateNativeTpSl(true, mark, tp, 0, quoteDp)).toThrow(
+        `Take profit must be above the current mark price ${expected}.`,
+      );
+    },
+  );
+
+  it("keeps the full comparison when the displayed mark would equal the input", () => {
+    expect(() =>
+      validateNativeTpSl(true, 3.0729343637236224, 3.07293, 0, 5),
+    ).toThrow("Take profit must be above the current mark price 3.072934.");
+  });
+
+  it("formats stop-loss errors with the same precision rule", () => {
+    expect(() => validateNativeTpSl(true, 123.456789, 0, 124, 5)).toThrow(
+      "Stop loss must be below the current mark price 123.45678.",
+    );
+  });
 });

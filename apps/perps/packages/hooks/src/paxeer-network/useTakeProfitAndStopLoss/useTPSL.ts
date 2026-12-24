@@ -15,6 +15,7 @@ import {
 import { AlgoOrderRootType } from "@paxeer-network/types";
 import { AlgoOrderType } from "@paxeer-network/types";
 import {
+  Decimal,
   getTPSLLeg,
   getTPSLQuantity,
   isActiveTPSLLeg,
@@ -64,6 +65,7 @@ export function validateNativeTpSl(
   markPrice: number,
   takeProfitPrice: number,
   stopLossPrice: number,
+  quoteDp = 2,
 ) {
   if (
     takeProfitPrice > 0 &&
@@ -72,7 +74,7 @@ export function validateNativeTpSl(
     throw new TPSLValidationError(
       i18n.t("tpsl.native.validation.takeProfit", {
         direction: isLong ? "above" : "below",
-        markPrice,
+        markPrice: formatNativeMarkPrice(markPrice, quoteDp, takeProfitPrice),
       }),
     );
   }
@@ -83,10 +85,31 @@ export function validateNativeTpSl(
     throw new TPSLValidationError(
       i18n.t("tpsl.native.validation.stopLoss", {
         direction: isLong ? "below" : "above",
-        markPrice,
+        markPrice: formatNativeMarkPrice(markPrice, quoteDp, stopLossPrice),
       }),
     );
   }
+}
+
+function formatNativeMarkPrice(
+  markPrice: number,
+  quoteDp: number,
+  comparisonPrice: number,
+) {
+  const mark = new Decimal(markPrice);
+  const compared = new Decimal(comparisonPrice);
+  const minimumDp = Math.max(0, quoteDp);
+
+  for (let dp = minimumDp; dp <= 18; dp += 1) {
+    const formatted = mark.toDecimalPlaces(dp, Decimal.ROUND_DOWN);
+    if (!formatted.eq(compared)) {
+      return formatted
+        .toFixed(dp)
+        .replace(/\.0+$/, "")
+        .replace(/(\.\d*?)0+$/, "$1");
+    }
+  }
+  return mark.toString();
 }
 
 export class TPSLValidationError extends Error {
@@ -628,6 +651,7 @@ export const useTaskProfitAndStopLossInternal = (
         mark,
         Number(formatUnits(tp, 18)),
         Number(formatUnits(sl, 18)),
+        symbolInfo?.quote_dp,
       );
       const receipt = await setPositionTpSl({
         positionId: BigInt(nativePositionId),
