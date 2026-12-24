@@ -7,6 +7,7 @@ import {
 } from "../type";
 import { getErrorMessage, logMessage } from "./helpers";
 import { IRequester } from "./iRequester";
+import { i18n } from "@paxeer-network/i18n";
 
 interface SymbolInfoMap {
   [symbol: string]: LibrarySymbolInfo | undefined;
@@ -352,16 +353,13 @@ export class SymbolsStorage {
             symbolIndex,
             true,
           ),
-          description: extractField(data, "description", symbolIndex),
+          description: `${extractField(data, "description", symbolIndex)} - ${i18n.t("tradingView.index")}`,
           has_intraday: definedValueOrDefault(
             extractField(data, "has-intraday", symbolIndex),
             false,
           ),
-          // show volume at the bottom by default: https://github.com/tradingview/charting_library/issues/8306
-          visible_plots_set: definedValueOrDefault(
-            extractField(data, "visible-plots-set", symbolIndex),
-            "ohlcv",
-          ),
+          // Index candles carry external volume, so keep the volume plot hidden.
+          visible_plots_set: "ohlc",
           minmov:
             extractField(data, "minmovement", symbolIndex) ||
             extractField(data, "minmov", symbolIndex) ||

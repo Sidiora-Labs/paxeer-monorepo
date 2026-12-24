@@ -14,10 +14,7 @@ import {
   MarginMode,
   OrderStatus,
 } from "@paxeer-network/types";
-import {
-  matchesTPSLPosition,
-  withTPSLProvenance,
-} from "@paxeer-network/utils";
+import { matchesTPSLPosition, withTPSLProvenance } from "@paxeer-network/utils";
 import { DisplayControlSettingInterface } from "../../type";
 import { Renderer } from "../renderer/renderer";
 import { AlgoType } from "../type";
@@ -299,5 +296,5 @@ export default function useCreateRenderer(
     state.status,
   ]);
 
-  return [createRenderer.current, removeRenderer.current] as const;
+  return [createRenderer.current, removeRenderer.current, renderer] as const;
 }

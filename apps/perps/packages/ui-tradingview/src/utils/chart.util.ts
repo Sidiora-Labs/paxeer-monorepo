@@ -141,7 +141,8 @@ export const getOveriides = ({
     "mainSeriesProperties.candleStyle.wickDownColor": colorConfig.downColor,
     "scalesProperties.fontSize": isMobile ? 8 : 12,
     "paneProperties.legendProperties.showSeriesTitle": isMobile ? false : true,
-    "mainSeriesProperties.statusViewStyle.symbolTextSource": "ticker",
+    "mainSeriesProperties.statusViewStyle.symbolTextSource":
+      "ticker-and-description",
     ...defaultOverrides[theme],
   };
   const studiesOverrides = {
