@@ -19,8 +19,10 @@ Stop testing at a proof of concept. Never move funds that are not your own, and 
 
 ### Response SLAs
 
-Our security team handles reports on a best-effort basis. The following targets
-are not binding, and exceptions may occur due to complexity or team availability.
+Our security team handles reports on a best-effort basis. These targets are
+not binding, and exceptions may occur due to complexity or team availability.
+If a target is missed, the provided escalation path is intended to facilitate
+a status review.
 
 - **Receipt acknowledgement:** Within 48 hours of report submission
 - **Initial triage & scope/severity decision:** Within 5 business days of receipt
