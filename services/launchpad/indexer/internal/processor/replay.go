@@ -239,6 +239,12 @@ func (r *ReplayRunner) run(ctx context.Context, request store.ReplayRequest, can
 	if err := r.validate(); err != nil {
 		return err
 	}
+	if canonical != nil && canonical.completeness != nil {
+		// A replay can replace completeness facts under a new fence. Never
+		// carry a run across that operation.
+		canonical.stopCompletenessWarmup()
+		canonical.completeness.invalidate(canonical.deps.CanonicalStreamID)
+	}
 	if err := r.Store.AdmitReplay(ctx, request); err != nil {
 		return err
 	}

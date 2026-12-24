@@ -40,6 +40,33 @@ type RPCCodeEpoch struct {
 	Identity               deployment.Role   `json:"identity"`
 	SourceActivationHeight uint64            `json:"sourceActivationHeight,omitempty"`
 }
+
+// ReadTiming receives per-request measurements without coupling the receipt
+// reader to the processor's timing representation.
+type ReadTiming interface {
+	RecordReadPart(name string, duration time.Duration)
+	RecordNodeRequest(method string, duration time.Duration)
+	RecordRetry()
+	RecordClientSlotWait(duration time.Duration)
+}
+
+type readTimingKey struct{}
+
+func WithReadTiming(ctx context.Context, timing ReadTiming) context.Context {
+	return context.WithValue(ctx, readTimingKey{}, timing)
+}
+
+func readTiming(ctx context.Context) ReadTiming {
+	timing, _ := ctx.Value(readTimingKey{}).(ReadTiming)
+	return timing
+}
+
+func RecordReadPart(ctx context.Context, name string, duration time.Duration) {
+	if timing := readTiming(ctx); timing != nil {
+		timing.RecordReadPart(name, duration)
+	}
+}
+
 type RPCDiscovery struct {
 	Role        string
 	Kind        string `json:",omitempty"`
@@ -356,6 +383,9 @@ func (t *boundedRPCTransport) RoundTrip(request *http.Request) (*http.Response, 
 			wait := throttleDelay(response, attempt)
 			if time.Now().Add(wait).Before(giveUp) && t.lifetime.Err() == nil && waitFor(request.Context(), wait) {
 				transportRetries.Add(1)
+				if timing := readTiming(request.Context()); timing != nil {
+					timing.RecordRetry()
+				}
 				continue
 			}
 		} else if rereads < inconsistentRereads && inconsistentAnswer(response, call.Method, call.Params, encoded) {
@@ -397,11 +427,15 @@ func (t *boundedRPCTransport) pass(request *http.Request, method string, params 
 	var encoded []byte
 	var err error
 	if !direct {
+		slotStart := time.Now()
 		if err = t.primaryLimit.acquire(read); err != nil {
 			return nil, nil, err
 		}
 		select {
 		case t.calls <- struct{}{}:
+			if timing := readTiming(request.Context()); timing != nil {
+				timing.RecordClientSlotWait(time.Since(slotStart))
+			}
 		case <-read.Done():
 			t.primaryLimit.release(false)
 			return nil, nil, read.Err()
@@ -409,7 +443,7 @@ func (t *boundedRPCTransport) pass(request *http.Request, method string, params 
 		if err = read.Err(); err == nil {
 			primary := request.Clone(read)
 			if primary.Body, err = request.GetBody(); err == nil {
-				response, encoded, err = t.exchange(read, primary, limit)
+				response, encoded, err = t.exchange(read, primary, limit, method)
 			}
 		}
 		<-t.calls
@@ -429,7 +463,7 @@ func (t *boundedRPCTransport) pass(request *http.Request, method string, params 
 		defer archiveCancel()
 		stopArchive := context.AfterFunc(t.lifetime, archiveCancel)
 		defer stopArchive()
-		if response, encoded, err = t.archiveExchange(archiveRead, request, limit); err != nil {
+		if response, encoded, err = t.archiveExchange(archiveRead, request, limit, method); err != nil {
 			return nil, nil, err
 		}
 		t.learn(method, encoded)
@@ -441,16 +475,24 @@ func (t *boundedRPCTransport) pass(request *http.Request, method string, params 
 // An attempt unanswered within archiveAttempt, a transport failure or a
 // gateway overload (502/503/504) is retried with backoff while the window
 // lasts; the answer is verified by the caller exactly like a primary answer.
-func (t *boundedRPCTransport) archiveExchange(window context.Context, request *http.Request, limit int) (*http.Response, []byte, error) {
+func (t *boundedRPCTransport) archiveExchange(window context.Context, request *http.Request, limit int, methods ...string) (*http.Response, []byte, error) {
+	method := ""
+	if len(methods) > 0 {
+		method = methods[0]
+	}
 	calls := t.archiveCalls
 	if calls == nil {
 		calls = t.calls
 	}
+	slotStart := time.Now()
 	if err := t.archiveLimit.acquire(window); err != nil {
 		return nil, nil, err
 	}
 	select {
 	case calls <- struct{}{}:
+		if timing := readTiming(request.Context()); timing != nil {
+			timing.RecordClientSlotWait(time.Since(slotStart))
+		}
 	case <-window.Done():
 		t.archiveLimit.release(false)
 		return nil, nil, window.Err()
@@ -474,7 +516,7 @@ func (t *boundedRPCTransport) archiveExchange(window context.Context, request *h
 			cancel()
 			return nil, nil, err
 		}
-		response, encoded, err = t.exchangeVia(read, t.archive, retry, limit)
+		response, encoded, err = t.exchangeVia(read, t.archive, retry, limit, method)
 		cancel()
 		overloaded := err == nil && (response.StatusCode == http.StatusBadGateway || response.StatusCode == http.StatusServiceUnavailable || response.StatusCode == http.StatusGatewayTimeout)
 		if overloaded {
@@ -487,6 +529,9 @@ func (t *boundedRPCTransport) archiveExchange(window context.Context, request *h
 			return response, encoded, nil
 		}
 		archiveRetries.Add(1)
+		if timing := readTiming(request.Context()); timing != nil {
+			timing.RecordRetry()
+		}
 		if overloaded {
 			timer := time.NewTimer((250 * time.Millisecond) << attempt)
 			select {
@@ -499,16 +544,24 @@ func (t *boundedRPCTransport) archiveExchange(window context.Context, request *h
 	}
 }
 
-func (t *boundedRPCTransport) exchange(read context.Context, request *http.Request, limit int) (*http.Response, []byte, error) {
-	return t.exchangeVia(read, t.upstream, request, limit)
+func (t *boundedRPCTransport) exchange(read context.Context, request *http.Request, limit int, methods ...string) (*http.Response, []byte, error) {
+	return t.exchangeVia(read, t.upstream, request, limit, methods...)
 }
 
-func (t *boundedRPCTransport) exchangeVia(read context.Context, upstream *http.Transport, request *http.Request, limit int) (*http.Response, []byte, error) {
+func (t *boundedRPCTransport) exchangeVia(read context.Context, upstream *http.Transport, request *http.Request, limit int, methods ...string) (*http.Response, []byte, error) {
 	if upstream == nil {
 		upstream = t.upstream
 	}
 	transportRequests.Add(1)
+	method := ""
+	if len(methods) > 0 {
+		method = methods[0]
+	}
+	started := time.Now()
 	response, err := upstream.RoundTrip(request)
+	if timing := readTiming(request.Context()); timing != nil {
+		timing.RecordNodeRequest(method, time.Since(started))
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1018,8 +1071,12 @@ func (a *RPCQualification) scalarRead(ctx context.Context) (context.Context, fun
 		cancel()
 		return nil, nil, err
 	}
+	started := time.Now()
 	select {
 	case a.reads.calls <- struct{}{}:
+		if timing := readTiming(ctx); timing != nil {
+			timing.RecordClientSlotWait(time.Since(started))
+		}
 	case <-read.Done():
 		cancel()
 		return nil, nil, read.Err()
@@ -1787,6 +1844,8 @@ func rawRecord(l *types.Log) store.RawRecord {
 	return store.RawRecord{TransactionHash: strings.ToLower(l.TxHash.Hex()), BlockHash: strings.ToLower(l.BlockHash.Hex()), Emitter: strings.ToLower(l.Address.Hex()), Height: int64(l.BlockNumber), TransactionIndex: uint32(l.TxIndex), LogIndex: uint32(l.Index), Topics: topics, Data: append([]byte{}, l.Data...)} //nolint:gosec // chain value uses the existing signed storage representation
 }
 func (a *RPCQualification) discover(ctx context.Context, receipts types.Receipts) (*RPCQualification, error) {
+	started := time.Now()
+	defer func() { RecordReadPart(ctx, "discover", time.Since(started)) }()
 	owned := a.options
 	changed := false
 	for _, r := range receipts {
@@ -1880,6 +1939,8 @@ type pinnedHeight struct {
 // over the results. gate, when set, skips receipts of blocks it proves
 // irrelevant.
 func (a *RPCQualification) pinRange(ctx context.Context, from, to uint64, gate bloomGate) ([]pinnedHeight, error) {
+	started := time.Now()
+	defer func() { RecordReadPart(ctx, "pinsWall", time.Since(started)) }()
 	a.reads.dropAheadBelow(from)
 	out := make([]pinnedHeight, to-from+1)
 	errs := make([]error, len(out))
@@ -2061,7 +2122,9 @@ func (a *RPCQualification) sourceBlocksPinned(ctx context.Context, from, to uint
 			a.reads.receiptReads.Add(1)
 		}
 		if p := livePlan(ctx); p != nil && p.atHead && a.reads.advanceSlots(fetched, p) && a.identityVerified {
+			warmStart := time.Now()
 			a.warmSlots(read, block.Hash)
+			RecordReadPart(ctx, "warmSlots", time.Since(warmStart))
 		}
 		previous := authority
 		authority, err = authority.discover(read, receipts)
@@ -2111,7 +2174,10 @@ func (a *RPCQualification) sourceBlocksPinned(ctx context.Context, from, to uint
 				checks = append(checks, func() error { return p.verifyReceipt(read, r) })
 			}
 		}
-		if err := parallelItems(len(checks), func(i int) error { return checks[i]() }); err != nil {
+		checksStart := time.Now()
+		checkErr := parallelItems(len(checks), func(i int) error { return checks[i]() })
+		RecordReadPart(ctx, "checks", time.Since(checksStart))
+		if err := checkErr; err != nil {
 			cancel()
 			return b, nil, err
 		}

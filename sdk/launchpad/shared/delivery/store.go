@@ -208,6 +208,89 @@ func (s *Store) Claim(ctx context.Context, owner string, limit int, duration tim
 	return out, nil
 }
 
+// ClaimBatch claims and budgets a relay batch in one synchronous transaction.
+// The claim commit is deliberately synchronous because it durably fences the
+// rows before any of their envelopes leave for the broker.
+func (s *Store) ClaimBatch(ctx context.Context, owner string, limit int, duration time.Duration, maxAttempts int) ([]Lease, error) {
+	if !token.MatchString(owner) || limit < 1 || limit > 8 || duration < time.Second || duration > 5*time.Minute || maxAttempts < 1 || maxAttempts > 100 {
+		return nil, errors.New("delivery: invalid batch lease bounds")
+	}
+	var out []Lease
+	err := s.mutate(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `WITH picked AS (
+ SELECT event_id FROM `+s.table("delivery_outbox")+`
+ WHERE state='pending' AND subject=ANY($4::text[]) AND available_at<=clock_timestamp()
+   AND (lease_until IS NULL OR lease_until<=clock_timestamp())
+ ORDER BY created_at,event_id FOR UPDATE SKIP LOCKED LIMIT $1
+), claimed AS (
+ UPDATE `+s.table("delivery_outbox")+` o
+ SET lease_expiry_count=o.lease_expiry_count+CASE WHEN o.lease_until<=clock_timestamp() THEN 1 ELSE 0 END,
+     claimed_at=clock_timestamp(), lease_owner=$2,
+     lease_until=clock_timestamp()+($3::bigint*interval '1 millisecond'),
+     fence=o.fence+1, attempts=o.attempts+1
+ FROM picked WHERE o.event_id=picked.event_id
+ RETURNING o.event_id,o.subject,o.envelope,o.fence,o.attempts,o.created_at
+)
+		SELECT event_id,subject,envelope,fence,attempts,created_at FROM claimed ORDER BY created_at,event_id`, limit, owner, duration.Milliseconds(), s.enabledSubjects())
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		exhausted := make([]Lease, 0)
+		for rows.Next() {
+			l := Lease{Owner: owner}
+			var createdAt time.Time
+			if err = rows.Scan(&l.EventID, &l.Subject, &l.Wire, &l.Fence, &l.Attempts, &createdAt); err != nil {
+				return err
+			}
+			if l.Attempts > maxAttempts {
+				exhausted = append(exhausted, l)
+			} else {
+				out = append(out, l)
+			}
+		}
+		if err = rows.Err(); err != nil {
+			return err
+		}
+		rows.Close()
+		for _, l := range exhausted {
+			if _, err = tx.Exec(ctx, "UPDATE "+s.table("delivery_outbox")+" SET state='quarantined',failure_class='transient',lease_owner=NULL,lease_until=NULL WHERE event_id=$1 AND lease_owner=$2 AND fence=$3 AND state='pending'", l.EventID, l.Owner, l.Fence); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Release returns an unpublished lease without consuming an attempt.
+func (s *Store) Release(ctx context.Context, l Lease) error {
+	return s.ReleaseBatch(ctx, []Lease{l})
+}
+
+// ReleaseBatch returns leases to the queue in one synchronous transaction.
+func (s *Store) ReleaseBatch(ctx context.Context, leases []Lease) error {
+	if len(leases) == 0 || len(leases) > 1000 {
+		return errors.New("delivery: invalid release batch")
+	}
+	eventIDs := make([]string, len(leases))
+	owners := make([]string, len(leases))
+	fences := make([]int64, len(leases))
+	for i, l := range leases {
+		if !token.MatchString(l.EventID) || !token.MatchString(l.Owner) {
+			return errors.New("delivery: invalid release lease")
+		}
+		eventIDs[i], owners[i], fences[i] = l.EventID, l.Owner, l.Fence
+	}
+	return s.mutate(ctx, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "UPDATE "+s.table("delivery_outbox")+" o SET attempts=GREATEST(0,o.attempts-1),lease_owner=NULL,lease_until=NULL,available_at=clock_timestamp() FROM unnest($1::text[],$2::text[],$3::bigint[]) AS released(event_id,lease_owner,fence) WHERE o.event_id=released.event_id AND o.lease_owner=released.lease_owner AND o.fence=released.fence AND o.state='pending'", eventIDs, owners, fences)
+		return err
+	})
+}
+
 type PersistenceAck struct {
 	Stream   string
 	Sequence uint64
@@ -228,6 +311,40 @@ func (s *Store) MarkPublished(ctx context.Context, l Lease, a PersistenceAck) er
 		}
 		return nil
 	})
+}
+
+// MarkPublishedAsync records the broker acknowledgement without waiting for
+// the WAL flush. A lost mark is safe because the lease expiry makes the row
+// claimable again and publication keeps the same event id.
+func (s *Store) MarkPublishedAsync(ctx context.Context, l Lease, a PersistenceAck) error {
+	if !token.MatchString(a.Stream) || a.Sequence == 0 || a.Sequence > 1<<63-1 {
+		return errors.New("delivery: persistence acknowledgement required")
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer rollbackBounded(tx)
+	if err = s.assertEpochTx(ctx, tx); err != nil {
+		return err
+	}
+	// Keep the setting transaction-local so audit, API, and profit relays retain
+	// their existing synchronous commit behavior.
+	if _, err = tx.Exec(ctx, "SET LOCAL synchronous_commit = off"); err != nil {
+		return err
+	}
+	//nolint:gosec // Acknowledgement sequences are bounded to MaxInt64 at admission.
+	tag, err := tx.Exec(ctx, "UPDATE "+s.table("delivery_outbox")+" SET acknowledgement_latency_ms=GREATEST(0,EXTRACT(EPOCH FROM (clock_timestamp()-claimed_at))*1000)::bigint,state='published',broker_stream=$4,broker_sequence=$5,published_at=clock_timestamp(),lease_owner=NULL,lease_until=NULL,failure_class=NULL WHERE event_id=$1 AND lease_owner=$2 AND fence=$3 AND lease_until>clock_timestamp() AND state='pending'", l.EventID, l.Owner, l.Fence, a.Stream, int64(a.Sequence))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrLease
+	}
+	if err = s.assertEpochTx(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 type FailureClass string

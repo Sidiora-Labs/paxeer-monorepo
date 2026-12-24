@@ -11,48 +11,8 @@ import (
 
 // Search and discovery include upstream documents. Match only structured address
 // fields on list entries, never free text or an individual resource.
-func excluded(item map[string]any, v store.Visibility) bool {
-	for key, value := range item {
-		address, ok := value.(string)
-		if !ok {
-			continue
-		}
-		switch key {
-		case "poolAddress", "tokenAddress", "pool", "token", "pool_address", "token_address", "coinAddress":
-			if v.Coins[strings.ToLower(address)] {
-				return true
-			}
-		case "wallet", "walletAddress", "authorWallet", "creatorWallet", "trader", "author", "creator", "holderAddress", "traderAddress":
-			if v.Accounts[strings.ToLower(address)] {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func filterLists(value any, v store.Visibility) any {
-	switch node := value.(type) {
-	case []any:
-		out := node[:0]
-		for _, item := range node {
-			if row, ok := item.(map[string]any); ok {
-				if excluded(row, v) {
-					continue
-				}
-				if _, ranked := row["rank"].(json.Number); ranked {
-					row["rank"] = len(out) + 1
-				}
-			}
-			out = append(out, filterLists(item, v))
-		}
-		return out
-	case map[string]any:
-		for k, child := range node {
-			node[k] = filterLists(child, v)
-		}
-	}
-	return value
+	return store.FilterPublicLists(value, v)
 }
 
 type listResponse struct {

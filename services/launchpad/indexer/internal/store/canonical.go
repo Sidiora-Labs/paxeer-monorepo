@@ -116,7 +116,10 @@ func (s *Store) commitCanonical(ctx context.Context, b CanonicalBatch, project f
 	var fence int64
 	fenceStart := time.Now()
 	err = s.leaseRead(ctx, tx, "commit", func() error {
-		return tx.QueryRow(ctx, `SELECT fence_token FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND expires_at>clock_timestamp() FOR SHARE`, b.ChainID, b.StreamID, b.Owner).Scan(&fence)
+		// Canonical projections are rebuilt from chain data, so their commit may
+		// acknowledge before WAL flush. The setting is local to this transaction.
+		var setting string
+		return tx.QueryRow(ctx, `SELECT set_config('synchronous_commit','off',true),fence_token FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND expires_at>clock_timestamp() FOR SHARE`, b.ChainID, b.StreamID, b.Owner).Scan(&setting, &fence)
 	})
 	if stats, _ := ctx.Value(commitStatsKey{}).(*CommitStats); stats != nil {
 		stats.FenceWait += time.Since(fenceStart)
@@ -344,8 +347,27 @@ func (s *Store) RenewLease(ctx context.Context, chain int32, stream, owner strin
 		// A queued writer can block otherwise compatible SHARE readers.
 		// Live ingestion has a dedicated heartbeat which retries busy rows.
 		if s.lifecycle {
+			// Heartbeats are safe to lose after their row update. Keep the
+			// relaxed commit setting inside this transaction so a pooled
+			// connection cannot carry it into the next operation.
+			begin, ok := db.(beginner)
+			if !ok {
+				return errors.New("lifecycle renewal requires transaction-capable DB")
+			}
+			tx, beginErr := begin.Begin(ctx)
+			if beginErr != nil {
+				return beginErr
+			}
+			defer func() {
+				rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+				defer cancel()
+				_ = tx.Rollback(rollbackCtx)
+			}()
+			if _, beginErr = tx.Exec(ctx, `SELECT set_config('synchronous_commit','off',true)`); beginErr != nil {
+				return beginErr
+			}
 			var renewed, valid bool
-			err := db.QueryRow(ctx, `WITH held AS MATERIALIZED (
+			err := tx.QueryRow(ctx, `WITH held AS MATERIALIZED (
  SELECT expires_at FROM indexer.indexer_ingest_leases
  WHERE chain_id=$1 AND stream_id=$2 AND owner_instance=$3 AND fence_token=$4
  AND expires_at>clock_timestamp() FOR NO KEY UPDATE SKIP LOCKED
@@ -358,6 +380,9 @@ SELECT EXISTS(SELECT FROM renewed), EXISTS(
  SELECT FROM indexer.indexer_ingest_leases WHERE chain_id=$1 AND stream_id=$2
  AND owner_instance=$3 AND fence_token=$4 AND expires_at>clock_timestamp())`, chain, stream, owner, fence, ttl.Milliseconds()).Scan(&renewed, &valid)
 			if err != nil {
+				return err
+			}
+			if err = tx.Commit(ctx); err != nil {
 				return err
 			}
 			if renewed {
@@ -568,6 +593,63 @@ func (s *Store) GetCanonicalWatermark(ctx context.Context, chain int32, stream s
 		return 0, ErrWatermark
 	}
 	return typed, nil
+}
+
+// ReadCompleteHeights reads one bounded, committed slice for the processor's
+// process-local completeness warmup. It never participates in a block commit.
+func (s *Store) ReadCompleteHeights(ctx context.Context, chain int32, stream string, from, to int64, includeFloor bool) ([]int64, int64, error) {
+	if chain != 125 || stream == "" || from < 0 || to < from || to-from >= 4096 {
+		return nil, 0, ErrWatermark
+	}
+	db, ok := s.db.(beginner)
+	if !ok {
+		return nil, 0, errors.New("completeness warmup requires transaction-capable DB")
+	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer tx.Rollback(ctx)
+	var count int64
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM indexer.indexer_block_completeness WHERE chain_id=$1 AND stream_id=$2 AND height BETWEEN $3 AND $4 AND fetch_complete AND required_decode_complete`, chain, stream, from, to).Scan(&count); err != nil {
+		return nil, 0, err
+	}
+	floor := int64(-1)
+	if includeFloor {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(min(height),-1) FROM indexer.indexer_canonical_creations`).Scan(&floor); err != nil {
+			return nil, 0, err
+		}
+	}
+	if count == to-from+1 {
+		heights := make([]int64, 0, int(count))
+		for height := from; height <= to; height++ {
+			heights = append(heights, height)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return nil, 0, err
+		}
+		return heights, floor, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT height FROM indexer.indexer_block_completeness WHERE chain_id=$1 AND stream_id=$2 AND height BETWEEN $3 AND $4 AND fetch_complete AND required_decode_complete ORDER BY height`, chain, stream, from, to)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	heights := make([]int64, 0, int(to-from+1))
+	for rows.Next() {
+		var height int64
+		if err := rows.Scan(&height); err != nil {
+			return nil, 0, err
+		}
+		heights = append(heights, height)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, 0, err
+	}
+	return heights, floor, nil
 }
 
 type canonicalEpochDB struct {

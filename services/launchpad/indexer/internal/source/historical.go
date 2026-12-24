@@ -466,7 +466,7 @@ func (s *LiveQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to 
 		start := time.Now()
 		fetch, err := s.RPC.FetchCommitted(ctx, FetchOptions{FromBlock: fromInt642, ToBlock: toInt642, independentPins: true}, false, discoveries)
 		if times, _ := ctx.Value(liveTimesKey{}).(*LiveReadTimes); times != nil {
-			times.Blocks += time.Since(start)
+			times.RecordReadPart("blocksLogs", time.Since(start))
 		}
 		if err == nil {
 			first = fetch.Blocks[from]
@@ -553,7 +553,9 @@ func qualifyFetch(ctx context.Context, historical FetchResult, authority batchQu
 		return store.CanonicalBatch{}, nil, err
 	}
 	batch.BatchID = prefix + identity
+	qualifiedStart := time.Now()
 	qualified, err := authority.QualifiedBatch(ctx, batch)
+	RecordReadPart(ctx, "qualifiedBatch", time.Since(qualifiedStart))
 	if err != nil {
 		return store.CanonicalBatch{}, nil, err
 	}

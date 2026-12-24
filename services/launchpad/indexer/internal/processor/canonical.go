@@ -40,7 +40,7 @@ func (p *Processor) ProcessCanonicalBatch(ctx context.Context, b store.Canonical
 		}
 		return a.LogIndex < z.LogIndex
 	})
-	return p.deps.Store.CommitProjectedCanonical(ctx, b, func(ctx context.Context, st *store.Store) ([]store.OutboxIntent, error) {
+	err := p.deps.Store.CommitProjectedCanonical(ctx, b, func(ctx context.Context, st *store.Store) ([]store.OutboxIntent, error) {
 		q := *p
 		q.deps = p.deps
 		q.deps.Store = st
@@ -88,6 +88,10 @@ func (p *Processor) ProcessCanonicalBatch(ctx context.Context, b store.Canonical
 		}
 		return intents, nil
 	})
+	if err == nil {
+		p.observeCommittedCompleteness(b)
+	}
+	return err
 }
 
 func AccountQualified(ctx context.Context, q *receipt.QualifiedReceipt) ([]accounting.FillV1, error) {
@@ -206,7 +210,7 @@ func (p *Processor) processQualifiedCanonicalBatch(ctx context.Context, b store.
 		ctx = store.WithCommitStats(ctx, &times.db)
 		defer func() { times.commit = time.Since(start) - times.publication - times.db.FenceWait }()
 	}
-	return commit(ctx, b, func(ctx context.Context, canonical store.CanonicalTx) ([]store.OutboxIntent, error) {
+	err := commit(ctx, b, func(ctx context.Context, canonical store.CanonicalTx) ([]store.OutboxIntent, error) {
 		if err := receipt.ValidateBindings(ctx, b, receipts); err != nil {
 			return nil, err
 		}
@@ -257,7 +261,7 @@ func (p *Processor) processQualifiedCanonicalBatch(ctx context.Context, b store.
 			if wait == 0 {
 				wait = InventoryBaselineWaitBlocks
 			}
-			inventory, err := planInventory(ctx, canonical, b, p.deps.InventoryGeneration, p.deps.InventoryProjectionVersion, wait)
+			inventory, err := planInventoryWithRun(ctx, canonical, b, p.deps.InventoryGeneration, p.deps.InventoryProjectionVersion, wait, p.completeness)
 			if err != nil {
 				return nil, err
 			}
@@ -332,6 +336,10 @@ func (p *Processor) processQualifiedCanonicalBatch(ctx context.Context, b store.
 		}
 		return derived, nil
 	})
+	if err == nil {
+		p.observeCommittedCompleteness(b)
+	}
+	return err
 }
 
 func qualifiedEventsWithActors(ctx context.Context, q *receipt.QualifiedReceipt) ([]*decode.Event, error) {

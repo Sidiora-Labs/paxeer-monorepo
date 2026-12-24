@@ -16,6 +16,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	interfaces "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Public market statistics (the market.stats.<pool> topic of the core-api
@@ -45,6 +46,8 @@ const (
 	publicStatsLockKey       = "stats:public-market-stats:v1"
 	publicStatsMaxSyncEvents = 256
 	publicStatsMaxReversals  = 1000
+	publicStatsMaxRetries    = 3
+	publicStatsPoolRetries   = 4
 )
 
 // EventEmitter topic0 values (keccak256 of the canonical event signatures).
@@ -86,6 +89,13 @@ type PublicStatsResult struct {
 	FailedPools []string
 }
 
+// PoolRefreshResult describes frames committed by one pool attempt.
+type PoolRefreshResult struct {
+	Appended bool
+	Priced   bool
+	Pending  bool
+}
+
 // RefreshOnce recomputes every canonical pool's public statistics and appends a
 // frame for each pool whose document changed. Pools are processed in bounded
 // pages, each page in its own snapshot transaction.
@@ -94,6 +104,19 @@ func (p *PublicStatsProjector) RefreshOnce(ctx context.Context, now time.Time) (
 	if p == nil || ctx == nil || now.IsZero() {
 		return out, ErrInvalid
 	}
+	for attempt := 0; ; attempt++ {
+		out, err := p.refreshOnce(ctx, now)
+		if err == nil || !publicStatsRetryableSerialization(err) || attempt >= publicStatsMaxRetries {
+			return out, err
+		}
+		if err := ctx.Err(); err != nil {
+			return out, err
+		}
+	}
+}
+
+func (p *PublicStatsProjector) refreshOnce(ctx context.Context, now time.Time) (PublicStatsResult, error) {
+	var out PublicStatsResult
 	after := ""
 	var failures error
 	for {
@@ -120,8 +143,21 @@ func (p *PublicStatsProjector) RefreshOnce(ctx context.Context, now time.Time) (
 	}
 }
 
+func publicStatsRetryableSerialization(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && (pgErr.Code == "40001" || pgErr.Code == "40P01" || pgErr.Code == "55P03")
+}
+
+// RetryablePoolRefresh reports transient errors safe to retry for one pool.
+func RetryablePoolRefresh(err error) bool {
+	return errors.Is(err, errPendingTransfer) || errors.Is(err, errPublicStatsPoolBusy) || publicStatsRetryableSerialization(err)
+}
+
+var errPublicStatsPoolBusy = errors.New("public stats pool refresh busy")
+
 type publicStatsPage struct {
 	pools, appended, prices int
+	pending                 bool
 	more                    bool
 	last                    string
 	anchor                  *Position
@@ -144,14 +180,62 @@ func (p *PublicStatsProjector) RefreshPool(ctx context.Context, pool string) err
 	if !address.MatchString(pool) {
 		return ErrInvalid
 	}
-	page, err := p.refreshPage(ctx, "", time.Now(), pool)
-	if err == nil && page.failure == nil && page.pools == 0 {
+	page, err := p.refreshPageWithPoolRetries(ctx, "", time.Now(), pool, publicStatsPoolRetries, true)
+	if err == nil && page.failure == nil && !page.pending && page.pools == 0 {
 		return ErrSourceNotCurrent
 	}
-	return errors.Join(err, page.failure)
+	if err == nil && page.failure == nil && !page.pending {
+		return nil
+	}
+	last := errors.Join(err, page.failure)
+	if page.pending {
+		last = errPendingTransfer
+	}
+	return last
+}
+
+// RefreshPoolOnce performs one bounded transaction for a pool. Callers that
+// need to coordinate holder catch-up can retry this operation as one unit.
+func (p *PublicStatsProjector) RefreshPoolOnce(ctx context.Context, pool string) (PoolRefreshResult, error) {
+	return p.RefreshPoolOnceNotify(ctx, pool, nil)
+}
+
+// RefreshPoolOnceNotify is the committed fast path. onCommit runs only after
+// the pool transaction commits, so consumers can wake immediately per frame.
+func (p *PublicStatsProjector) RefreshPoolOnceNotify(ctx context.Context, pool string, onCommit func(PoolRefreshResult)) (PoolRefreshResult, error) {
+	var out PoolRefreshResult
+	if !address.MatchString(pool) {
+		return out, ErrInvalid
+	}
+	page, err := p.refreshPageWithPoolRetries(ctx, "", time.Now(), pool, 1, true, onCommit)
+	if err != nil {
+		return out, err
+	}
+	if page.failure != nil {
+		return out, page.failure
+	}
+	if page.pools == 0 && !page.pending {
+		return out, ErrSourceNotCurrent
+	}
+	return PoolRefreshResult{Appended: page.appended > 0, Priced: page.prices > 0, Pending: page.pending}, nil
+}
+
+func waitPublicStatsRetry(ctx context.Context, attempt int) error {
+	timer := time.NewTimer(time.Duration(10*(1<<attempt)) * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 func (p *PublicStatsProjector) refreshPage(ctx context.Context, after string, now time.Time, target string) (publicStatsPage, error) {
+	return p.refreshPageWithPoolRetries(ctx, after, now, target, publicStatsPoolRetries, false)
+}
+
+func (p *PublicStatsProjector) refreshPageWithPoolRetries(ctx context.Context, after string, now time.Time, target string, poolRetries int, asyncCommit bool, onCommit ...func(PoolRefreshResult)) (publicStatsPage, error) {
 	var page publicStatsPage
 	tx, err := p.reads.repository.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
@@ -162,9 +246,6 @@ func (p *PublicStatsProjector) refreshPage(ctx context.Context, after string, no
 		defer cancel()
 		rollbackTransaction(cleanup, tx)
 	}()
-	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", publicStatsLockKey); err != nil {
-		return page, err
-	}
 	watermark, err := p.reads.coherentTx(ctx, tx, "", now.Unix())
 	if err != nil {
 		return page, err
@@ -203,35 +284,35 @@ func (p *PublicStatsProjector) refreshPage(ctx context.Context, after string, no
 	if err = rows.Err(); err != nil {
 		return page, err
 	}
-	if len(pools) > p.batch {
-		pools = pools[:p.batch]
-		page.more = true
-	}
 	emitters, err := p.emittersTx(ctx, tx)
 	if err != nil {
 		return page, err
 	}
+	if err = tx.Commit(ctx); err != nil {
+		return page, err
+	}
+	if len(pools) > p.batch {
+		pools = pools[:p.batch]
+		page.more = true
+	}
 	for _, c := range pools {
-		// A savepoint keeps a failed pool (including a SQL failure) from
-		// rolling back healthy pools or starving later pages. The returned
-		// error keeps the runtime's public-market-stats readiness unhealthy.
-		poolTx, err := tx.Begin(ctx)
-		if err != nil {
-			return page, err
-		}
-		appended, priced, poolErr := p.refreshPoolTx(ctx, poolTx, anchor, emitters, c.pool, c.token, c.creator, c.created, now, observedAt)
-		if poolErr != nil {
-			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
-			rollbackErr := poolTx.Rollback(cleanup)
-			cancel()
-			if rollbackErr != nil {
-				return page, errors.Join(poolErr, rollbackErr)
+		appended, priced, pending, poolErr := p.refreshPoolWithRetry(ctx, anchor, emitters, c.pool, c.token, c.creator, c.created, now, observedAt, poolRetries, asyncCommit, func(result PoolRefreshResult) {
+			if len(onCommit) > 0 && onCommit[0] != nil {
+				onCommit[0](result)
 			}
-			page.failure = errors.Join(page.failure, fmt.Errorf("stats public pool %s: %w", c.pool, poolErr))
-			page.failedPools = append(page.failedPools, c.pool)
+		})
+		if poolErr != nil {
+			if errors.Is(poolErr, errPublicStatsPoolBusy) {
+				// A fast-path transaction owns this pool briefly. Periodic
+				// readiness remains healthy while that work is in flight.
+				page.pending = true
+			} else {
+				page.failure = errors.Join(page.failure, fmt.Errorf("stats public pool %s: %w", c.pool, poolErr))
+				page.failedPools = append(page.failedPools, c.pool)
+			}
 		} else {
-			if err = poolTx.Commit(ctx); err != nil {
-				return page, err
+			if pending {
+				page.pending = true
 			}
 			if appended {
 				page.appended++
@@ -243,13 +324,73 @@ func (p *PublicStatsProjector) refreshPage(ctx context.Context, after string, no
 		}
 		page.last = c.pool
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return page, err
-	}
 	return page, nil
 }
 
-func (p *PublicStatsProjector) refreshPoolTx(ctx context.Context, tx pgx.Tx, anchor publicAnchor, emitters []string, pool, token, creator string, created int64, now, observedAt time.Time) (bool, bool, error) {
+func (p *PublicStatsProjector) refreshPoolWithRetry(ctx context.Context, anchor publicAnchor, emitters []string, pool, token, creator string, created int64, now, observedAt time.Time, maxAttempts int, asyncCommit bool, onCommit func(PoolRefreshResult)) (bool, bool, bool, error) {
+	var last error
+	var appendedAny, pricedAny bool
+	if maxAttempts < 1 {
+		maxAttempts = 1
+	}
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		poolTx, err := p.reads.repository.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+		if err != nil {
+			return false, false, false, err
+		}
+		if asyncCommit {
+			if _, err = poolTx.Exec(ctx, "SET LOCAL synchronous_commit = off"); err != nil {
+				_ = poolTx.Rollback(ctx)
+				return false, false, false, err
+			}
+		}
+		appended, priced, pending, poolErr := p.refreshPoolTx(ctx, poolTx, anchor, emitters, pool, token, creator, created, now, observedAt)
+		if poolErr != nil {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+			_ = poolTx.Rollback(cleanup)
+			cancel()
+		} else if err = poolTx.Commit(ctx); err != nil {
+			poolErr = err
+		} else if onCommit != nil && (appended || priced) {
+			onCommit(PoolRefreshResult{Appended: appended, Priced: priced, Pending: pending})
+		}
+		if poolErr == nil {
+			// These flags describe committed frames only. A transaction that
+			// fails during commit must not make a later retry notify twice.
+			appendedAny = appendedAny || appended
+			pricedAny = pricedAny || priced
+			if !pending {
+				return appendedAny, pricedAny, false, nil
+			}
+		}
+		last = poolErr
+		if pending {
+			last = errPendingTransfer
+		}
+		if !errors.Is(last, errPendingTransfer) && !errors.Is(last, errPublicStatsPoolBusy) && !publicStatsRetryableSerialization(last) {
+			return false, false, false, last
+		}
+		if attempt+1 == maxAttempts {
+			break
+		}
+		if err := waitPublicStatsRetry(ctx, attempt); err != nil {
+			return false, false, false, err
+		}
+	}
+	if errors.Is(last, errPendingTransfer) {
+		return appendedAny, pricedAny, true, nil
+	}
+	return appendedAny, pricedAny, false, last
+}
+
+func (p *PublicStatsProjector) refreshPoolTx(ctx context.Context, tx pgx.Tx, anchor publicAnchor, emitters []string, pool, token, creator string, created int64, now, observedAt time.Time) (bool, bool, bool, error) {
+	var available bool
+	if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,0))", "stats:public-market-stats:pool:"+pool).Scan(&available); err != nil {
+		return false, false, false, err
+	}
+	if !available {
+		return false, false, false, errPublicStatsPoolBusy
+	}
 	end := anchor.timestamp + 1
 	clock := now
 	if clock.After(observedAt) {
@@ -261,39 +402,80 @@ func (p *PublicStatsProjector) refreshPoolTx(ctx context.Context, tx pgx.Tx, anc
 	writer := delivery.StreamWriter{Schema: p.stream}
 	prior, err := writer.MarketProjectionHeadTx(ctx, tx, publicStatsTopicPrefix+pool)
 	if err != nil {
-		return false, false, err
+		return false, false, false, err
 	}
+	var previous *publicStatsFrame
 	if len(prior) > 0 {
-		var previous publicStatsFrame
-		if ValidatePublicStatsFrame(prior) != nil || json.Unmarshal(prior, &previous) != nil || previous.Topic != publicStatsTopicPrefix+pool {
-			return false, false, ErrIntegrity
+		var parsedPrevious publicStatsFrame
+		if ValidatePublicStatsFrame(prior) != nil || json.Unmarshal(prior, &parsedPrevious) != nil || parsedPrevious.Topic != publicStatsTopicPrefix+pool {
+			return false, false, false, ErrIntegrity
 		}
-		previousEnd, err := time.Parse("2006-01-02T15:04:05.000Z", previous.Payload.WindowEnd)
+		previousEnd, err := time.Parse("2006-01-02T15:04:05.000Z", parsedPrevious.Payload.WindowEnd)
 		if err != nil {
-			return false, false, ErrIntegrity
+			return false, false, false, ErrIntegrity
 		}
 		if previousEnd.Unix() > end {
 			end = previousEnd.Unix()
 		}
+		previousCopy := parsedPrevious
+		previous = &previousCopy
 	}
 	doc, last, err := p.poolStatsTx(ctx, tx, anchor, emitters, pool, token, creator, created, end)
 	// The holder catch-up and the periodic sweep can see different snapshots.
 	// Let the next refresh publish the verified figures, keeping the price
 	// stream independent of a pending transfer.
-	var appended bool
+	var appended, pending bool
 	if errors.Is(err, errPendingTransfer) {
 		err = nil
+		pending = true
+		if previous != nil && carryHolderFields(&doc, previous.Payload) {
+			appended, err = p.appendTx(ctx, tx, anchor, doc, observedAt)
+		}
 	} else if err == nil {
 		appended, err = p.appendTx(ctx, tx, anchor, doc, observedAt)
 	}
 	if err != nil {
-		return false, false, err
+		return false, false, false, err
 	}
 	priced := false
 	if last != nil {
 		priced, err = p.appendPriceTx(ctx, tx, *last, observedAt)
 	}
-	return appended, priced, err
+	return appended, priced, pending, err
+}
+
+// carryHolderFields keeps a pending transfer from suppressing volume and
+// transaction-count updates. Holder values are copied as one complete set from
+// the prior frame, then valuation fields are recalculated from the new price.
+func carryHolderFields(doc *PublicPoolStats, previous PublicPoolStats) bool {
+	if doc == nil || previous.HolderCount == nil || previous.TotalSupplyRaw == nil || previous.CirculatingSupplyRaw == nil || previous.CirculationModel == nil || previous.Top10HolderShareBps == nil || previous.CreatorHoldingShareBps == nil {
+		return false
+	}
+	doc.HolderCount = previous.HolderCount
+	doc.TotalSupplyRaw = previous.TotalSupplyRaw
+	doc.CirculatingSupplyRaw = previous.CirculatingSupplyRaw
+	doc.CirculationModel = previous.CirculationModel
+	doc.Top10HolderShareBps = previous.Top10HolderShareBps
+	doc.CreatorHoldingShareBps = previous.CreatorHoldingShareBps
+	if doc.SpotPriceWad == nil {
+		return previous.SpotPriceWad == nil && previous.SpotPriceUsdlRaw == nil && previous.TotalSupplyValuationUsdlRaw == nil && previous.CirculatingMarketCapUsdlRaw == nil && previous.SupplyValuationQuality == valueUnavailable
+	}
+	price, ok := new(big.Int).SetString(*doc.SpotPriceWad, 10)
+	if !ok || price.Sign() < 0 {
+		return false
+	}
+	supply, ok := new(big.Int).SetString(*doc.TotalSupplyRaw, 10)
+	if !ok || supply.Sign() < 0 {
+		return false
+	}
+	circulating, ok := new(big.Int).SetString(*doc.CirculatingSupplyRaw, 10)
+	if !ok || circulating.Sign() < 0 {
+		return false
+	}
+	doc.TotalSupplyValuationUsdlRaw = wadValue(supply, price)
+	doc.CirculatingMarketCapUsdlRaw = wadValue(circulating, price)
+	doc.SupplyValuationQuality = "verified"
+	return true
 }
 
 // anchorTx selects the latest committed canonical market event (fill or pool
@@ -1062,9 +1244,13 @@ func (p *PublicStatsProjector) poolStatsTx(ctx context.Context, tx pgx.Tx, ancho
 		}
 	}
 	holdings, err := p.holdingsAtAnchorTx(ctx, tx, anchor, token, pool, creator)
-	if err != nil {
+	pendingTransfer := errors.Is(err, errPendingTransfer)
+	if err != nil && !pendingTransfer {
 		return doc, last, err
 	}
+	// Keep computing the market mark while holder coverage catches up. The
+	// pending error is returned after price and valuation fields are populated.
+	err = nil
 	decimals := -1
 	if holdings != nil {
 		count := strconv.FormatInt(holdings.count, 10)
@@ -1105,6 +1291,9 @@ func (p *PublicStatsProjector) poolStatsTx(ctx context.Context, tx pgx.Tx, ancho
 			doc.CirculatingMarketCapUsdlRaw = wadValue(new(big.Int).Sub(holdings.supply, holdings.poolBalance), mark)
 			doc.SupplyValuationQuality = "verified"
 		}
+	}
+	if pendingTransfer {
+		return doc, last, errPendingTransfer
 	}
 	return doc, last, nil
 }

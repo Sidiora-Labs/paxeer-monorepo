@@ -138,10 +138,12 @@ type Processor struct {
 	canonicalRenewed time.Time
 	leaseLost        <-chan struct{}
 	stopHeartbeat    func()
+	stopCompleteness func()
 	pendingCanonical *store.CanonicalBatch
 	deps             Deps
 	monitored        []string
 	nftCache         map[string]*int64
+	completeness     *completenessRuns
 
 	standingHeightPasses *atomic.Uint64
 }
@@ -161,10 +163,11 @@ func New(d Deps) *Processor {
 		d.CanonicalReadTimeout = 120 * time.Second
 	}
 	return &Processor{
-		readyFence: new(atomic.Int64),
-		deps:       d,
-		monitored:  []string{strings.ToLower(d.EventEmitterAddress)},
-		nftCache:   map[string]*int64{},
+		readyFence:   new(atomic.Int64),
+		deps:         d,
+		monitored:    []string{strings.ToLower(d.EventEmitterAddress)},
+		nftCache:     map[string]*int64{},
+		completeness: newCompletenessRuns(),
 
 		standingHeightPasses: new(atomic.Uint64),
 	}
@@ -260,6 +263,8 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			}
 			last = checkpoint
 			size = p.deps.BatchSize
+			p.resetCompletenessRun()
+			p.startCompletenessWarmup(ctx)
 		}
 		if p.deps.QualifiedBatchSource != nil && p.leaseLost == nil {
 			p.startHeartbeat(ctx, progress)
@@ -305,7 +310,8 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			}
 		}
 		started := time.Now()
-		head, err := p.deps.Head.Head(ctx)
+		headCtx := source.WithHeadWriteTiming(ctx, func(duration time.Duration) { times.headWrite = duration })
+		head, err := p.deps.Head.Head(headCtx)
 		times.head = time.Since(started)
 		if err != nil {
 			p.deps.Logger.Error("get head failed, retrying", slog.String("err", err.Error()))
@@ -453,6 +459,8 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 			p.canonicalFence = fence
 			p.readyFence.Store(fence)
 			p.canonicalRenewed = time.Now()
+			p.resetCompletenessRun()
+			p.startCompletenessWarmup(ctx)
 		} else if err := p.renewStandalone(ctx); err != nil {
 			return err
 		}
@@ -478,7 +486,7 @@ func (p *Processor) ProcessBatch(ctx context.Context, from, to int64) error {
 		batch, receipts, err := p.fetchQualifiedWithLease(ctx, fromUint64, toUint64)
 		if times != nil {
 			// Pins overlap the block fetch. Only charge the exposed wait.
-			times.receipts += time.Since(readStart) - times.reads.Blocks
+			times.receipts += time.Since(readStart) - times.reads.Snapshot().Blocks
 		}
 		if err != nil {
 			if errors.Is(err, store.ErrFenced) {
@@ -1179,6 +1187,9 @@ func (p *Processor) clearCanonicalLease() {
 	p.canonicalFence = 0
 	p.readyFence.Store(0)
 	p.canonicalRenewed = time.Time{}
+	if p.completeness != nil {
+		p.completeness.invalidate(p.deps.CanonicalStreamID)
+	}
 }
 
 // LeaseState reports the ingestion role exposed by the readiness endpoint.

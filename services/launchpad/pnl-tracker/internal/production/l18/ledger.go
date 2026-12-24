@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -74,13 +75,25 @@ type Ledger struct {
 	schema, service string
 	authority       Authority
 	epochGuard      func(context.Context, pgx.Tx) error
+	rewardPace      *rewardPacer
+}
+
+type rewardPaceKey struct {
+	program string
+	version string
+}
+
+type rewardPacer struct {
+	mu    sync.Mutex
+	pace  map[rewardPaceKey]time.Time
+	locks map[rewardPaceKey]*sync.Mutex
 }
 
 func NewLedger(pool *pgxpool.Pool, schema, service string, a Authority) (*Ledger, error) {
 	if pool == nil || !schemaName.MatchString(schema) || !identifier.MatchString(service) {
 		return nil, ErrInvalid
 	}
-	return &Ledger{admitted: new(atomic.Pointer[map[string]bool]), pool: pool, schema: schema, service: service, authority: a}, nil
+	return &Ledger{admitted: new(atomic.Pointer[map[string]bool]), pool: pool, schema: schema, service: service, authority: a, rewardPace: &rewardPacer{pace: map[rewardPaceKey]time.Time{}, locks: map[rewardPaceKey]*sync.Mutex{}}}, nil
 }
 func NewRuntimeLedger(pool *pgxpool.Pool, schema, service string, a Authority, guard func(context.Context, pgx.Tx) error) (*Ledger, error) {
 	if guard == nil {

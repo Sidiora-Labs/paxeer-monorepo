@@ -136,11 +136,11 @@ func (c *AccountingConsumer) hooks(wire []byte, lease delivery.PartitionLease) d
 		},
 	}
 }
-func (c *AccountingConsumer) Consume(ctx context.Context, subject string, wire []byte, message delivery.Delivery, lease delivery.PartitionLease) error {
+func (c *AccountingConsumer) Consume(ctx context.Context, subject string, wire []byte, message delivery.BrokerDelivery, lease delivery.PartitionLease) error {
 	if c == nil {
 		return projectionstats.ErrInvalid
 	}
-	return c.store.ConsumeOrdered(ctx, c.consumerID, c.generation, subject, wire, message, c.hooks(wire, lease))
+	return c.store.ConsumeOrderedWithDurableAck(ctx, c.consumerID, c.generation, subject, wire, message, c.hooks(wire, lease))
 }
 
 var ErrAccountingSourceUnavailable = errors.New("stats: canonical source unavailable")
@@ -298,6 +298,15 @@ type SourceVerifiedAccountingConsumer struct {
 	bootstrap *statsBootstrapper
 	consumer  *AccountingConsumer
 	lease     func(context.Context, accounting.FillV1) (delivery.PartitionLease, error)
+}
+
+// Warmup proves all pools with an existing market fill without taking a
+// delivery lease. It is intended to run as a startup background job.
+func (c *SourceVerifiedAccountingConsumer) Warmup(ctx context.Context) error {
+	if c == nil || c.bootstrap == nil {
+		return projectionstats.ErrInvalid
+	}
+	return c.bootstrap.Warmup(ctx)
 }
 
 func (c *SourceVerifiedAccountingConsumer) Consume(ctx context.Context, message *natsdriver.Message) error {
@@ -491,5 +500,5 @@ func (c *SourceVerifiedAccountingConsumer) ConsumeBatch(ctx context.Context, mes
 			}
 		}
 	}
-	return c.consumer.store.ConsumeOrderedBatch(ctx, c.consumer.consumerID, c.consumer.generation, inputs, hooks)
+	return c.consumer.store.ConsumeOrderedBatchWithDurableAck(ctx, c.consumer.consumerID, c.consumer.generation, inputs, hooks)
 }

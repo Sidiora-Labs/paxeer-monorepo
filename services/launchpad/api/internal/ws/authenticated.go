@@ -335,7 +335,12 @@ func (h *Hub) privateHandle(w http.ResponseWriter, r *http.Request) {
 				_ = control("resnapshot_required", lastWritten, broker.StreamFailure(err), nil)
 				return
 			}
-			if write(frame) != nil {
+			output, e := h.filterFrame(frame)
+			if e != nil {
+				_ = control(literalError, lastWritten, broker.StreamFailure(e), nil)
+				return
+			}
+			if write(output) != nil {
 				return
 			}
 			lastWritten = cursor
