@@ -25,6 +25,17 @@ export const useAssetsHistoryData = (
   options?: { isRealtime?: boolean },
 ) => {
   const [today] = useState(() => new Date());
+  const todayUtc = useMemo(
+    () =>
+      new Date(
+        Date.UTC(
+          today.getUTCFullYear(),
+          today.getUTCMonth(),
+          today.getUTCDate(),
+        ),
+      ),
+    [today],
+  );
 
   const { getIndexPrice } = useIndexPricesStream();
   // const { account } = useAccount();
@@ -73,14 +84,11 @@ export const useAssetsHistoryData = (
   const { totalValue } = useCollateral();
 
   const getStartDate = (value: PeriodType) => {
-    switch (value) {
-      case PeriodType.MONTH:
-        return subDays(today, 35);
-      case PeriodType.QUARTER:
-        return subDays(today, 95);
-      default:
-        return subDays(today, 10);
-    }
+    const days =
+      value === PeriodType.MONTH ? 35 : value === PeriodType.QUARTER ? 95 : 10;
+    const start = new Date(todayUtc);
+    start.setUTCDate(start.getUTCDate() - days);
+    return start;
   };
 
   const periodValue = useMemo(() => {
@@ -102,8 +110,8 @@ export const useAssetsHistoryData = (
 
   // Use 23:59:59 of the current day as the endDate to ensure coverage of the entire day's transactions.
   const endDate = useMemo(() => {
-    const end = new Date(today);
-    end.setHours(23, 59, 59, 999);
+    const end = new Date(todayUtc);
+    end.setUTCHours(23, 59, 59, 999);
     return end;
   }, [today]);
 
@@ -125,7 +133,7 @@ export const useAssetsHistoryData = (
       },
     );
 
-  const [history] = useStatisticsDaily(
+  const [history, historyState] = useStatisticsDaily(
     {
       startDate: startDate.toISOString().split("T")[0],
       endDate: endDate.toISOString().split("T")[0],
@@ -135,12 +143,22 @@ export const useAssetsHistoryData = (
     },
   );
 
-  // Daily P&L feeds can omit the balance. Only snapshots with a balance
-  // can anchor today's change or the return over the selected period.
-  const data = useMemo(
+  const historyFailed = Boolean(historyState?.error);
+  const historyLoading = Boolean(historyState?.isLoading);
+  const balanceHistory = useMemo(
     () => (history ?? []).filter((row) => row?.account_value != null),
     [history],
   );
+  const data = useMemo(() => {
+    if (historyFailed || historyLoading) return [];
+    const rows = history ?? [];
+    return rows.some(
+      (row) =>
+        row?.account_value != null || row?.pnl !== 0 || row?.perp_volume !== 0,
+    )
+      ? rows
+      : [];
+  }, [history, historyFailed, historyLoading]);
 
   const [userStatistics] = useUserStatistics();
 
@@ -224,8 +242,10 @@ export const useAssetsHistoryData = (
   // const lastItem = data[data.length - 1];
 
   const lastItem = useMemo(() => {
-    return data.length > 0 ? data[data.length - 1] : null;
-  }, [data]);
+    return balanceHistory.length > 0
+      ? balanceHistory[balanceHistory.length - 1]
+      : null;
+  }, [balanceHistory]);
 
   const totalTransferIn = useMemo(() => {
     if (!Array.isArray(transferInHistory)) {
@@ -365,7 +385,9 @@ export const useAssetsHistoryData = (
     totalTransferOut: Decimal,
     todayVol: number,
   ) => {
-    const lastItem = data[data.length - 1];
+    const lastItem =
+      [...data].reverse().find((row) => row?.account_value != null) ??
+      data[data.length - 1];
 
     return {
       ...lastItem,
@@ -399,9 +421,10 @@ export const useAssetsHistoryData = (
       return data;
     }
 
-    if (data[data.length - 1].date === getUTCStr(today)) {
+    if (data[data.length - 1].date === getUTCStr(todayUtc)) {
       return data;
     }
+    if (!data.some((row) => row?.account_value != null)) return data;
 
     return data.concat([
       calculate(data, totalValue, totalTransferIn, totalTransferOut, todayVol),
@@ -433,12 +456,15 @@ export const useAssetsHistoryData = (
     /**
      * need the totalValue and data are all ready, else return null;
      */
-    if (totalValue == null) {
+    if (historyFailed || (totalValue == null && balanceHistory.length > 0)) {
       return [];
     }
     // if the transferOutHistory or transferInHistory is not ready, return null;
 
-    if (totalTransferOut === null || totalTransferIn === null) {
+    if (
+      balanceHistory.length > 0 &&
+      (totalTransferOut === null || totalTransferIn === null)
+    ) {
       return [];
     }
     return calculateData(
@@ -458,7 +484,15 @@ export const useAssetsHistoryData = (
     totalTransferIn,
     totalTransferOut,
     todayVolume,
+    historyFailed,
+    balanceHistory,
   ]);
+
+  // Balance charts must exclude trade-only rows while performance charts keep them.
+  const balanceData = useMemo(
+    () => calculatedData.filter((row) => row?.account_value != null),
+    [calculatedData],
+  );
 
   const todayPerformance = useMemo(() => {
     if (!Array.isArray(calculatedData) || calculatedData.length === 0) {
@@ -481,14 +515,14 @@ export const useAssetsHistoryData = (
         ? todayRow.base_account_value
         : (todayRow.account_value ?? 0);
 
-    let roi = zero;
+    let roi: Decimal | null = null;
     if (baseAccountValue) {
       roi = new Decimal(todayRow.pnl ?? 0).div(baseAccountValue);
     }
 
     return {
       pnl: todayRow.pnl,
-      roi: roi.toNumber(),
+      roi: roi == null ? null : roi.toNumber(),
       vol: todayRow.perp_volume ?? 0,
     };
   }, [calculatedData]);
@@ -496,7 +530,7 @@ export const useAssetsHistoryData = (
   const aggregateValue = useMemo(() => {
     let vol = zero;
     let pnl = zero;
-    let roi = zero;
+    let roi: Decimal | null = zero;
 
     if (Array.isArray(calculatedData) && calculatedData.length) {
       calculatedData.forEach((d) => {
@@ -508,10 +542,16 @@ export const useAssetsHistoryData = (
 
       const dataTailIndex = data.findIndex((d) => d.date === tail.date);
 
-      const lastAccountValue = data[dataTailIndex - 1]?.account_value;
+      let lastAccountValue: number | undefined;
+      for (let index = dataTailIndex - 1; index >= 0; index -= 1) {
+        if (data[index]?.account_value != null) {
+          lastAccountValue = data[index].account_value;
+          break;
+        }
+      }
 
       if (lastAccountValue == null || lastAccountValue === 0) {
-        roi = zero;
+        roi = null;
       } else {
         roi = pnl.div(
           totalTransferInForROI
@@ -521,8 +561,18 @@ export const useAssetsHistoryData = (
       }
     }
 
-    return { vol: vol.toNumber(), pnl: pnl.toNumber(), roi: roi.toNumber() };
-  }, [calculatedData, data, totalTransferInForROI, totalDepositForROI]);
+    return {
+      vol: vol.toNumber(),
+      pnl: pnl.toNumber(),
+      roi: roi == null ? null : roi.toNumber(),
+    };
+  }, [
+    calculatedData,
+    data,
+    totalTransferInForROI,
+    totalDepositForROI,
+    historyFailed,
+  ]);
 
   const createFakeData = (
     start: Partial<API.DailyRow>,
@@ -546,6 +596,9 @@ export const useAssetsHistoryData = (
     createFakeData,
     volumeUpdateDate: data?.[data.length - 1]?.date ?? "",
     todayPerformance,
+    historyFailed,
+    historyLoading,
+    balanceData,
   } as const;
 };
 

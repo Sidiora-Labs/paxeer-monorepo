@@ -9,7 +9,7 @@ export const useAssetsChartScript = () => {
   const { wrongNetwork, disabledConnect } = useAppContext();
   const { state } = useAccount();
 
-  const filteredData = useDataTap(assetHistory.data, {
+  const filteredData = useDataTap(assetHistory.balanceData, {
     accountStatus:
       state.status === AccountStatusEnum.EnableTradingWithoutConnected
         ? AccountStatusEnum.EnableTradingWithoutConnected

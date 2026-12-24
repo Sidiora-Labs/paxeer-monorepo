@@ -47,7 +47,7 @@ export const useStatisticsDaily = (
      * add one day for the start date, for ROI calculation
      */
     const modifiedStartDate = new Date(startDate);
-    modifiedStartDate.setDate(new Date(startDate).getDate() - 1);
+    modifiedStartDate.setUTCDate(modifiedStartDate.getUTCDate() - 1);
 
     searchParams.set(
       "start_date",
@@ -58,14 +58,19 @@ export const useStatisticsDaily = (
     return `/v1/client/statistics/daily?${searchParams.toString()}`;
   }, [page, startDate, endDate]);
 
-  const { data } = usePrivateQuery<API.DailyRow[]>(key, {
+  const { data, error, isLoading } = usePrivateQuery<API.DailyRow[]>(key, {
     formatter: (data) => {
       let rows = (data?.rows ?? []).filter(Boolean);
 
       // remove the first item if the account_value, perp_volume, pnl are all 0
       if (rows.length > 0 && rows[0].date === endDate) {
         const { account_value, perp_volume, pnl } = rows[0];
-        if (account_value === 0 && perp_volume === 0 && pnl === 0) {
+        if (
+          account_value != null &&
+          account_value === 0 &&
+          perp_volume === 0 &&
+          pnl === 0
+        ) {
           rows = rows.slice(1);
         }
       }
@@ -82,7 +87,7 @@ export const useStatisticsDaily = (
     }
     let vol = zero;
     let pnl = zero;
-    let roi = zero;
+    let roi: number | null = null;
 
     if (Array.isArray(data) && data.length) {
       const [prevDate, ...days] = data;
@@ -91,15 +96,16 @@ export const useStatisticsDaily = (
         pnl = pnl.add(d.pnl ?? 0);
       });
 
-      if (prevDate?.account_value) roi = pnl.div(prevDate.account_value);
+      if (prevDate?.account_value)
+        roi = pnl.div(prevDate.account_value).toNumber();
     }
 
-    return { vol: vol.toNumber(), pnl: pnl.toNumber(), roi: roi.toNumber() };
+    return { vol: vol.toNumber(), pnl: pnl.toNumber(), roi };
   }, [data]);
 
   return useMemo(
-    () => [data ?? EMPTY_LIST, { aggregateValue: aggregateValue }] as const,
-    [data, aggregateValue],
+    () => [data ?? EMPTY_LIST, { aggregateValue, error, isLoading }] as const,
+    [data, aggregateValue, error, isLoading],
   );
 };
 

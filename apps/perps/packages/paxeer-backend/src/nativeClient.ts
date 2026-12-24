@@ -44,6 +44,7 @@ import {
 } from "./hooks/perps/useSubgraph";
 import { candleFeedUrl, MARKET_DATA_URL } from "./core/feeds";
 import { fetchJsonWithPolicy } from "./core/net/fetch";
+import { fillDailyStatistics } from "./dailyStatistics";
 import { errorMessageForDisplay } from "./core/errors/classify";
 import {
   getVaultAddress,
@@ -1135,8 +1136,18 @@ export async function nativeRequest(
       meta: { current_page: page, records_per_page: size, total: rows.length },
     });
   }
-  if (path.endsWith("/client/statistics/daily") && state.dailyPnl)
-    return success({ rows: state.dailyPnl });
+  if (path.endsWith("/client/statistics/daily") && state.address) {
+    // Keep this lazy to avoid the backend/native client initialization cycle.
+    const { fetchDailyPnl } = await import("./hooks/perps/useDailyPnl");
+    const result = await fetchDailyPnl(state.address);
+    const dateFrom = location.searchParams.get("start_date");
+    const dateTo = location.searchParams.get("end_date");
+    if (!dateFrom || !dateTo)
+      throw new Error("Daily statistics dates are required");
+    return success({
+      rows: fillDailyStatistics(result.rows, dateFrom, dateTo),
+    });
+  }
   if (path.endsWith("/client/leverage"))
     return success({
       leverage: nativeFormLeverage(

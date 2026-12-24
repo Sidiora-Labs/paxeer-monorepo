@@ -25,7 +25,6 @@ import { usePerpsMarkets } from "@paxeer-network/paxeer-backend/hooks/perps/useP
 import { useFeeTier } from "@paxeer-network/paxeer-backend/hooks/perps/useFeeTier";
 import { useMarginMode } from "@paxeer-network/paxeer-backend/hooks/perps/useMarginMode";
 import { usePortfolioStats } from "@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats";
-import { useDailyPnl } from "@paxeer-network/paxeer-backend/hooks/perps/useDailyPnl";
 import { getWalletBalance } from "@paxeer-network/paxeer-backend/hooks/perps/useVault";
 import { activePoll } from "@paxeer-network/paxeer-backend/core/net/realtime";
 import { useAppStore } from "../paxeer-network/appStore";
@@ -55,7 +54,6 @@ export function NativeRuntime() {
   const margin = useMarginMode(wallet.address);
   const feeTier = useFeeTier(wallet.address);
   const portfolio = usePortfolioStats();
-  const daily = useDailyPnl(wallet.address);
   useLayoutEffect(() => {
     if (feedMarkets.length) return;
     let active = true;
@@ -143,7 +141,6 @@ export function NativeRuntime() {
         portfolio.isAccountLoading || portfolio.maintenanceMarginUsd === null
           ? null
           : Number(formatUnits(portfolio.maintenanceMarginUsd, 18)),
-      dailyPnl: daily.isLoading ? undefined : daily.dailyPnl,
     });
     useMarketStore
       .getState()
@@ -217,8 +214,6 @@ export function NativeRuntime() {
     portfolio.isLoading,
     portfolio.isAccountLoading,
     portfolio.maintenanceMarginUsd,
-    daily.dailyPnl,
-    daily.isLoading,
     walletBalanceVersion,
   ]);
   useEffect(() => {

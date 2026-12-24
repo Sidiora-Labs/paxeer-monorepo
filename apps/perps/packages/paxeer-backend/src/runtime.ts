@@ -12,7 +12,6 @@ export interface NativeSnapshot {
   unrealizedPnl: number | null;
   maintenanceMarginUsd: number | null;
   walletBalances: Record<string, string>;
-  dailyPnl?: any[];
   leverage: Record<string, number>;
   connected: boolean;
   marginMode?: "CROSS" | "ISOLATED";
@@ -47,7 +46,6 @@ export function updateNativeSnapshot(update: Partial<NativeSnapshot>) {
       freeCollateral: null,
       unrealizedPnl: null,
       maintenanceMarginUsd: null,
-      dailyPnl: undefined,
       leverage: {},
       marginMode: undefined,
       feeTier: undefined,

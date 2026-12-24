@@ -46,6 +46,8 @@ export const PerformanceUI: React.FC<PerformanceUIProps> = (props) => {
     visible,
     volumeUpdateDate,
     curPeriod,
+    historyFailed,
+    historyLoading,
   } = props;
   const { t } = useTranslation();
 
@@ -76,7 +78,12 @@ export const PerformanceUI: React.FC<PerformanceUIProps> = (props) => {
             }
             valueProps={{ rule: "percentages", coloring: true, visible }}
           >
-            {invisible ? "--" : aggregateValue.roi}
+            {invisible ||
+            historyFailed ||
+            historyLoading ||
+            aggregateValue.roi == null
+              ? "--"
+              : aggregateValue.roi}
           </Statistic>
         </Box>
         <Box gradient="neutral" r="md" px={4} py={2} angle={184}>
@@ -91,7 +98,9 @@ export const PerformanceUI: React.FC<PerformanceUIProps> = (props) => {
             }
             valueProps={{ coloring: true, showIdentifier: true, visible }}
           >
-            {invisible ? "--" : aggregateValue.pnl}
+            {invisible || historyFailed || historyLoading
+              ? "--"
+              : aggregateValue.pnl}
           </Statistic>
         </Box>
         <Box gradient="neutral" r="md" px={4} py={2} angle={184}>
@@ -114,28 +123,34 @@ export const PerformanceUI: React.FC<PerformanceUIProps> = (props) => {
             }
             valueProps={{ visible }}
           >
-            {invisible ? "--" : aggregateValue.vol}
+            {invisible || historyFailed || historyLoading
+              ? "--"
+              : aggregateValue.vol}
           </Statistic>
         </Box>
       </Grid>
       <Grid cols={2} gap={4}>
         <PerformancePnL
           data={props.data ?? EMPTY_LIST}
-          invisible={props.invisible}
+          invisible={props.invisible || historyFailed}
         />
         <CumulativePnlChart
           data={props.data ?? EMPTY_LIST}
-          invisible={props.invisible || (props.data?.length ?? 0) <= 2}
+          invisible={
+            props.invisible || historyFailed || (props.data?.length ?? 0) <= 2
+          }
         />
       </Grid>
       <Grid cols={2} gap={4}>
         <DailyVolumeChart
           data={props.data ?? EMPTY_LIST}
-          invisible={props.invisible}
+          invisible={props.invisible || historyFailed}
         />
         <CumulativeVolumeChart
           data={props.data ?? EMPTY_LIST}
-          invisible={props.invisible || (props.data?.length ?? 0) <= 2}
+          invisible={
+            props.invisible || historyFailed || (props.data?.length ?? 0) <= 2
+          }
         />
       </Grid>
     </Card>

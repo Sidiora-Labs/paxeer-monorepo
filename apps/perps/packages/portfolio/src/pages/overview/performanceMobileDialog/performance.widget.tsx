@@ -20,6 +20,9 @@ export const PerformanceMobileWidget: React.FC = () => {
           "onPeriodChange",
           "createFakeData",
           "period",
+          "historyFailed",
+          "historyLoading",
+          "balanceData",
         ],
         state,
       )}
