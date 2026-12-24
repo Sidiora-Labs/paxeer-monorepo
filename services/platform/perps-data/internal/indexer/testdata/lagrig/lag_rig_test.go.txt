@@ -1,0 +1,198 @@
+package indexer
+
+import (
+	"context"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strconv"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/nats-io/nats-server/v2/server"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/config"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/decode"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/delivery"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/publish"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/source"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/store"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/stream"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-data/internal/telemetry"
+)
+
+func lagRigNode(t *testing.T, pace float64, capHeight uint64) (string, func() float64) {
+	t.Helper()
+	start := time.Now()
+	var requests atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
+			ID     json.RawMessage `json:"id"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		height := uint64(float64(time.Since(start).Milliseconds()) / 1000 * pace)
+		if height < 1 {
+			height = 1
+		}
+		if height > capHeight {
+			height = capHeight
+		}
+		requests.Add(1)
+		result := any(nil)
+		switch req.Method {
+		case "eth_blockNumber":
+			result = fmt.Sprintf("0x%x", height)
+		case "eth_call":
+			var p []json.RawMessage
+			_ = json.Unmarshal(req.Params, &p)
+			var call map[string]any
+			if len(p) > 0 {
+				_ = json.Unmarshal(p[0], &call)
+			}
+			data, _ := call["data"].(string)
+			if data == "0x14cbd993" {
+				result = "0x" + hex.EncodeToString(append(append(make([]byte, 31), 32), make([]byte, 32)...))
+			} else {
+				result = "0x" + hex.EncodeToString(make([]byte, 32))
+			}
+		case "eth_getLogs":
+			result = []any{}
+		case "eth_getBlockByNumber":
+			var p []string
+			_ = json.Unmarshal(req.Params, &p)
+			h, _ := strconv.ParseUint(p[0][2:], 16, 64)
+			hash := crypto.Keccak256Hash([]byte(fmt.Sprintf("block/%d", h)))
+			parent := crypto.Keccak256Hash([]byte(fmt.Sprintf("block/%d", h-1)))
+			result = map[string]any{"number": fmt.Sprintf("0x%x", h), "hash": hash.Hex(), "parentHash": parent.Hex(), "timestamp": fmt.Sprintf("0x%x", 1770000000+h), "transactions": []any{}}
+		case "header":
+			var p struct {
+				Height int64 `json:"height"`
+			}
+			_ = json.Unmarshal(req.Params, &p)
+			result = map[string]any{"header": map[string]any{"height": strconv.FormatInt(p.Height, 10), "time": time.Unix(1770000000+p.Height, 0).UTC().Format(time.RFC3339), "proposer_address": "ABABABABABABABABABABABABABABABABABABABAB"}}
+		case "block_results":
+			var p struct {
+				Height int64 `json:"height"`
+			}
+			_ = json.Unmarshal(req.Params, &p)
+			result = map[string]any{"height": strconv.FormatInt(p.Height, 10), "txs_results": []any{}, "finalize_block_events": []any{}}
+		default:
+			result = map[string]any{}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+	}))
+	return s.URL, func() float64 { return float64(requests.Load()) }
+}
+
+func TestLagRig(t *testing.T) {
+	dsn := os.Getenv("LAG_RIG_DATABASE_URL")
+	if dsn == "" {
+		t.Fatal("LAG_RIG_DATABASE_URL is required")
+	}
+	db, err := store.Open(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`DROP SCHEMA IF EXISTS perps CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Migrate(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
+	url, reqs := lagRigNode(t, 5, 4000)
+	defer func() {}()
+	ctx, cancel := context.WithTimeout(context.Background(), 22*time.Second)
+	defer cancel()
+	rpc, err := source.NewRPC(ctx, source.RPCOptions{URLs: []string{url}, HealthInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rpc.Close()
+	comet, err := source.NewComet([]string{url}, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	metrics, err := telemetry.New(config.Indexer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := decode.NewEmptyRegistry(decode.Options{PerpsModule: decode.ModuleAddress("perps"), SpotModule: decode.ModuleAddress("spot"), PricefeedModule: decode.ModuleAddress("pricefeed"), State: rpc})
+	outbox, err := delivery.NewStore(db, "perps", store.Policy(125))
+	if err != nil {
+		t.Fatal(err)
+	}
+	broker, err := server.NewServer(&server.Options{Host: "127.0.0.1", Port: server.RANDOM_PORT, JetStream: true, StoreDir: t.TempDir(), NoLog: true, NoSigs: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go broker.Start()
+	defer broker.Shutdown()
+	if !broker.ReadyForConnections(5 * time.Second) {
+		t.Fatal("broker")
+	}
+	nc, err := nats.Connect(broker.ClientURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nc.Close()
+	js, err := jetstream.New(nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc := stream.Config(125)
+	sc.Replicas = 1
+	if _, err := js.CreateStream(ctx, sc); err != nil {
+		t.Fatal(err)
+	}
+	publisher, err := publish.New(db, nc, store.Policy(125), publish.Config{Owner: "lag-rig", Batch: 100, MaxAttempts: 20, LeaseDuration: LeaseTTL, PublishTimeout: time.Second, RetryDelay: time.Second, IdleInterval: 10 * time.Millisecond, MaxHeadAge: MaxOutboxAge, Logger: slog.Default()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ix, err := New(ctx, Deps{DB: db, RPC: rpc, Comet: comet, Outbox: outbox, ChainID: 125, Registry: registry, Publisher: publisher, Metrics: metrics, Holder: "lag-rig", StartHeight: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() { result <- ix.Run(ctx) }()
+	file, err := os.Create(os.Getenv("LAG_RIG_OUTPUT"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	_, _ = fmt.Fprintln(file, "elapsed_ms,head,cursor,lag,outbox_age_ms,wait_event_type,wait_event")
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	start := time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			err := <-result
+			if err != nil && err != context.Canceled {
+				t.Logf("run: %v", err)
+			}
+			_, _ = fmt.Fprintf(file, "# requests=%0.f\n", reqs())
+			return
+		case now := <-tick.C:
+			var cursor int64
+			_ = db.QueryRow("SELECT COALESCE((SELECT height FROM perps.cursors WHERE name='head'),0)").Scan(&cursor)
+			head, _ := rpc.Head(context.Background())
+			var age float64
+			_ = db.QueryRow("SELECT COALESCE(EXTRACT(EPOCH FROM (clock_timestamp()-min(created_at)))*1000,0) FROM perps.delivery_outbox WHERE state='pending'").Scan(&age)
+			var wt, we sql.NullString
+			_ = db.QueryRow("SELECT wait_event_type, wait_event FROM pg_stat_activity WHERE pid=pg_backend_pid()").Scan(&wt, &we)
+			_, _ = fmt.Fprintf(file, "%d,%d,%d,%d,%.0f,%s,%s\n", now.Sub(start).Milliseconds(), head, cursor, int64(head)-cursor, age, wt.String, we.String)
+		}
+	}
+}

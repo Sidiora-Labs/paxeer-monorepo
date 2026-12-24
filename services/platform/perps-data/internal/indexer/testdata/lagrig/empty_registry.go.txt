@@ -1,0 +1,17 @@
+package decode
+
+import (
+    "github.com/prometheus/client_golang/prometheus"
+    "github.com/ethereum/go-ethereum/common"
+)
+
+// NewEmptyRegistry is only used by the private lag rig, whose blocks contain no logs.
+func NewEmptyRegistry(opts Options) *Registry {
+    return &Registry{
+        entries: make(map[key]entry), modules: make(map[common.Address]common.Address),
+        share: make(map[common.Hash]entry), fees: make(map[common.Hash]entry), opts: opts,
+        pointers: make(map[common.Address]common.Address),
+        unknownLogs: prometheus.NewCounter(prometheus.CounterOpts{Name: "lag_rig_unknown_logs_total", Help: "lag rig"}),
+        enumUnknown: prometheus.NewCounter(prometheus.CounterOpts{Name: "lag_rig_enum_unknown_total", Help: "lag rig"}),
+    }
+}
