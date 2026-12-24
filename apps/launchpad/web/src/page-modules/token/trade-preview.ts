@@ -44,6 +44,7 @@ export function tradePreviewListsEnabled() {
 type PreviewListener = (rows: ReadonlyMap<string, Preview[]>) => void;
 type Subscription = { pools: string[]; listener: PreviewListener };
 const EMPTY_PREVIEW_ROWS: ReadonlyMap<string, Preview[]> = new Map();
+export const EMPTY_PREVIEWS: Preview[] = [];
 
 type PreviewStreamOptions = {
   pools: readonly string[];
@@ -240,7 +241,7 @@ export function useTradePreviewLists(pools: readonly string[], enabled: boolean)
   return rows;
 }
 
-export function pendingRows(previews: Preview[], rows: readonly Trade[]) {
+export function pendingRows(previews: readonly Preview[], rows: readonly Trade[]) {
   return previews.filter(p => !rows.some(r => r.position.transactionHash.toLowerCase() === p.position.transactionHash
     && (!p.globalIndex || p.globalIndex === r.position.logIndex)));
 }
@@ -251,10 +252,15 @@ export function tradePreviewEnabled() {
   try { return window.sessionStorage.getItem('trade-preview') === '1'; } catch { return false; }
 }
 
+export function tradePreviewChartEnabled() {
+  if (process.env.NEXT_PUBLIC_TRADE_PREVIEW_CHART === '1') return true;
+  try { return window.sessionStorage.getItem('trade-preview-chart') === '1'; } catch { return false; }
+}
+
 export function useTradePreview(pool: string, live: boolean, rows: readonly Trade[]) {
-  const [frames, setFrames] = useState<Preview[]>([]);
+  const [frames, setFrames] = useState<Preview[]>(EMPTY_PREVIEWS);
   useEffect(() => {
-    if (!live || typeof EventSource === 'undefined' || !tradePreviewEnabled()) return;
+    if (!live || typeof EventSource === 'undefined' || (!tradePreviewEnabled() && !tradePreviewChartEnabled())) return;
     return openPreviewStream({
       pools: [pool],
       onMessage: data => {
@@ -264,5 +270,6 @@ export function useTradePreview(pool: string, live: boolean, rows: readonly Trad
       onClear: () => setFrames(old => old.length ? [] : old),
     });
   }, [pool, live]);
-  return live && frames[0]?.poolAddress === pool ? pendingRows(frames, rows) : [];
+  const allPreviews = live && frames[0]?.poolAddress === pool ? frames : EMPTY_PREVIEWS;
+  return { previews: tradePreviewEnabled() ? pendingRows(allPreviews, rows) : [], allPreviews };
 }

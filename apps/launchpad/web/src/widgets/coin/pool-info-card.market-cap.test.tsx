@@ -5,6 +5,7 @@ import { decodeV2Contract } from '@kindle/sdk';
 import { expect, test, vi } from 'vitest';
 import type { PoolSnapshot, PoolStats } from '@/core/market/pool-resolver';
 import { v2Reads } from '@/core/test-fixtures/market-production/v2-reads';
+import { formatCompactUsd } from '@/utils/format';
 
 const detail = decodeV2Contract('PoolDetailResponse', v2Reads.responses.poolDetailReal.body).data;
 // A coin on the curve as the visitor saw it: the pool still holds almost every coin, so the circulating valuation is
@@ -65,3 +66,12 @@ function marketCapFiguresAgree() {
   expect(note).toMatch(/pool/i);
 }
 test(marketCapFiguresAgree.name, marketCapFiguresAgree);
+
+test('preview market cap uses the same raw supply valuation as served stats', () => {
+  vi.stubEnv('NEXT_PUBLIC_TRADE_PREVIEW_CHART', '1');
+  const previewPrice = '20020000000000';
+  const expectedRaw = String(BigInt(previewPrice) * BigInt(detail.token.totalSupplyRaw!) / (10n ** BigInt(12 + detail.token.decimals!)));
+  const header = fragment(renderToStaticMarkup(<TokenHeader poolAddress={detail.pool.poolAddress} liveStats={stats} livePrice={null} previewPrice={previewPrice} now={Date.now()} />));
+  expect(header.querySelector('[data-headline="mcap"]')?.textContent)
+    .toBe(formatCompactUsd(expectedRaw, { raw: true, compact: true }));
+});

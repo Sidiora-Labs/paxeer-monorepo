@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Trade } from './market-presentation';
-import { parsePreview, pendingRows, tradePreviewEnabled, tradePreviewListsEnabled, useTradePreview, useTradePreviewLists } from './trade-preview';
+import { parsePreview, pendingRows, tradePreviewChartEnabled, tradePreviewEnabled, tradePreviewListsEnabled, useTradePreview, useTradePreviewLists } from './trade-preview';
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -44,6 +44,18 @@ test('list preview flag uses its own session key', () => {
   expect(tradePreviewListsEnabled()).toBe(false);
   items.set('trade-preview-lists', '1');
   expect(tradePreviewListsEnabled()).toBe(true);
+});
+
+test('chart previews have an independent build and session flag', () => {
+  vi.stubEnv('NEXT_PUBLIC_TRADE_PREVIEW_CHART', undefined);
+  const items = new Map<string, string>();
+  vi.stubGlobal('window', { sessionStorage: { getItem: (key: string) => items.get(key) ?? null } });
+  expect(tradePreviewChartEnabled()).toBe(false);
+  items.set('trade-preview-chart', '1');
+  expect(tradePreviewChartEnabled()).toBe(true);
+  items.clear();
+  vi.stubEnv('NEXT_PUBLIC_TRADE_PREVIEW_CHART', '1');
+  expect(tradePreviewChartEnabled()).toBe(true);
 });
 
 test('two list hooks share one multi-pool stream', async () => {
@@ -100,7 +112,7 @@ test('a refused stream is asked for again, a dropped one is left to the browser'
   Object.defineProperty(dom.window.document, 'hidden', { value: false });
   let shown = 0;
   const none: Trade[] = [];
-  function Rows() { shown = useTradePreview(pool, true, none).length; return null; }
+  function Rows() { shown = useTradePreview(pool, true, none).previews.length; return null; }
   const root = createRoot(dom.window.document.getElementById('root')!);
   await act(async () => root.render(createElement(Rows)));
   const fail = (source: Source, state: number) => act(async () => { source.readyState = state; source.onerror?.(); });

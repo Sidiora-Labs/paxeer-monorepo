@@ -310,7 +310,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
             </PremiumErrorBoundary>
             <PremiumErrorBoundary area="TvChart">
               <Suspense fallback={<PriceChartSkeleton />}>
-                {marketPool ? <TvChart poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
+                {marketPool ? <TvChart poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} previews={live.allPreviews} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
               </Suspense>
             </PremiumErrorBoundary>
           </div>

@@ -154,8 +154,8 @@ export function useMarketLive(address: string, options: {
     return () => { document.removeEventListener('visibilitychange', visibility); release(); controller.abort(); session.close(); };
   }, [session, enabled, options.chart]);
   const now = useMarketClock();
-  const previews = useTradePreview(pool, enabled && state.stream === 'live' && state.watermark?.integrity !== 'quarantined', state.rows);
-  return { session, state, previews, freshness: session.status(now), now };
+  const previewState = useTradePreview(pool, enabled && state.stream === 'live' && state.watermark?.integrity !== 'quarantined', state.rows);
+  return { session, state, previews: previewState.previews, allPreviews: previewState.allPreviews, freshness: session.status(now), now };
 }
 /** IF_TRADES `GET /v2/pools/{p}/trades` (served; core/api/internal/rest/accounting_v2.go:32,46). */
 export function useMarketTrades(address: string, cursor: string | null = null) {
