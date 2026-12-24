@@ -3,6 +3,7 @@ import {
   getPublicClient,
   getWalletClient,
   getSubmissionClient,
+  getEndpointClients,
 } from "@paxeer-network/paxeer-backend/core/viem/clients";
 import { paxeerChain } from "@paxeer-network/paxeer-backend/core/chain";
 import { createLogger } from "@paxeer-network/paxeer-backend/core/log/logger";
@@ -48,6 +49,139 @@ export async function readContract(params: {
 // and a wallet that trusts them signs a tx the chain never includes.
 // Clamp both EIP-1559 fee fields to the floor before sending.
 const MIN_FEE_PER_GAS_WEI = 10n;
+const PREFLIGHT_HEAD_TIMEOUT_MS = 700;
+const PREFLIGHT_RECHECK_BUDGET_MS = 4_500;
+const PREFLIGHT_RECHECK_ATTEMPTS = 3;
+const PREFLIGHT_RECHECK_PAUSE_MS = 120;
+
+let highestObservedBlock = 0n;
+
+/** Record a block already observed by this page, such as a transaction receipt. */
+export function recordObservedBlock(blockNumber: bigint | number) {
+  const block = BigInt(blockNumber);
+  if (block > highestObservedBlock) highestObservedBlock = block;
+}
+
+function isHeightUnavailableError(raw: unknown): boolean {
+  let current: unknown = raw;
+  for (let depth = 0; depth < 12 && current; depth++) {
+    const message =
+      current instanceof Error ? current.message : String(current);
+    if (
+      /requested height .*not yet available|safe latest .*block height not yet available/i.test(
+        message,
+      )
+    )
+      return true;
+    if (typeof current !== "object") return false;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+function isPreflightTransportError(raw: unknown): boolean {
+  if (isSubmissionTransportError(raw) || isHeightUnavailableError(raw))
+    return true;
+  const message = raw instanceof Error ? raw.message : String(raw);
+  return /preflight (?:head|transport) timeout/i.test(message);
+}
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("preflight head timeout")),
+          timeoutMs,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function newestPreflightBlock(
+  clients: readonly ReturnType<typeof getEndpointClients>[number][],
+): Promise<bigint | undefined> {
+  const heads = await Promise.all(
+    clients.map(async (client) => {
+      try {
+        return await withTimeout(
+          client.getBlockNumber({ cacheTime: 0 }),
+          PREFLIGHT_HEAD_TIMEOUT_MS,
+        );
+      } catch {
+        return undefined;
+      }
+    }),
+  );
+  const available = heads.filter((head): head is bigint => head !== undefined);
+  const highest = available.reduce(
+    (max, head) => (head > max ? head : max),
+    highestObservedBlock,
+  );
+  return available.length > 0 || highestObservedBlock > 0n
+    ? highest
+    : undefined;
+}
+
+async function recheckPreflight(
+  call: Record<string, unknown>,
+  initialError: unknown,
+): Promise<bigint> {
+  const clients = getEndpointClients();
+  // Recheck away from the ranked submission endpoint first. A single URL is
+  // retained for staging, where its proxy fans out to several nodes.
+  const orderedClients =
+    clients.length > 1 ? [...clients.slice(1), clients[0]] : [...clients];
+  const deadline = Date.now() + PREFLIGHT_RECHECK_BUDGET_MS;
+  let lastTransportError: unknown = initialError;
+
+  for (
+    let attempt = 0;
+    attempt < PREFLIGHT_RECHECK_ATTEMPTS && Date.now() < deadline;
+    attempt++
+  ) {
+    const blockNumber = await newestPreflightBlock(clients);
+    if (blockNumber === undefined) {
+      lastTransportError = new Error(
+        "No RPC endpoint supplied a current block",
+      );
+    } else {
+      for (const client of orderedClients) {
+        if (Date.now() >= deadline) break;
+        try {
+          const [, gas] = await withTimeout(
+            Promise.all([
+              client.simulateContract({ ...call, blockNumber } as any),
+              client.estimateContractGas({ ...call, blockNumber } as any),
+            ]),
+            Math.max(1, deadline - Date.now()),
+          );
+          return gas;
+        } catch (error) {
+          if (isPreflightTransportError(error)) {
+            lastTransportError = error;
+            continue;
+          }
+          throw error;
+        }
+      }
+    }
+    if (attempt + 1 < PREFLIGHT_RECHECK_ATTEMPTS && Date.now() < deadline)
+      await new Promise((resolve) =>
+        setTimeout(resolve, PREFLIGHT_RECHECK_PAUSE_MS),
+      );
+  }
+
+  throw new SubmissionPreflightError("simulation", lastTransportError);
+}
 
 async function estimateClampedFees(client = getSubmissionClient()): Promise<{
   maxFeePerGas: bigint;
@@ -121,23 +255,47 @@ export async function writeContract(params: {
     publicClient.estimateContractGas(call),
     estimateClampedFees(publicClient),
   ]);
-  if (simulation.status === "rejected") {
-    if (!isSubmissionTransportError(simulation.reason)) throw simulation.reason;
-    throw new SubmissionPreflightError("simulation", simulation.reason);
-  }
-  if (gasEstimate.status === "rejected") {
-    if (!isSubmissionTransportError(gasEstimate.reason))
-      throw gasEstimate.reason;
-    throw new SubmissionPreflightError("gas", gasEstimate.reason);
-  }
   if (fees.status === "rejected") throw fees.reason;
+
+  const simulationTransportFailure =
+    simulation.status === "rejected" &&
+    isPreflightTransportError(simulation.reason);
+  const gasTransportFailure =
+    gasEstimate.status === "rejected" &&
+    isPreflightTransportError(gasEstimate.reason);
+  const needsRecheck =
+    (simulation.status === "rejected" && !simulationTransportFailure) ||
+    (gasEstimate.status === "rejected" && !gasTransportFailure);
+  if (!needsRecheck) {
+    if (simulationTransportFailure)
+      throw new SubmissionPreflightError("simulation", simulation.reason);
+    if (gasTransportFailure)
+      throw new SubmissionPreflightError("gas", gasEstimate.reason);
+  }
 
   // Gas limit: eth_estimateGas on the public client plus a 20% margin,
   // which covers log gas of a fill the simulation did not see. Fees are
   // estimated here and clamped to the chain's 10 wei minimum gas price —
   // wallet-side estimation was producing sub-floor fees the chain
   // silently never included.
-  const gas = gasWithMargin(gasEstimate.value);
+  const preflightGas = needsRecheck
+    ? await recheckPreflight(
+        call,
+        simulation.status === "rejected"
+          ? simulation.reason
+          : gasEstimate.status === "rejected"
+            ? gasEstimate.reason
+            : new Error("preflight recheck requested"),
+      )
+    : gasEstimate.status === "fulfilled"
+      ? gasEstimate.value
+      : undefined;
+  if (preflightGas === undefined)
+    throw new SubmissionPreflightError(
+      "gas",
+      new Error("Gas estimation did not return a value"),
+    );
+  const gas = gasWithMargin(preflightGas);
   const { maxFeePerGas, maxPriorityFeePerGas } = fees.value;
 
   if (typeof window !== "undefined")
@@ -375,6 +533,7 @@ async function reconcileTransaction(hash: Hash): Promise<WaitForTxResult> {
       }
       if (receipt.status !== "success")
         throw new Error("Invalid transaction receipt status");
+      recordObservedBlock(receipt.blockNumber);
       forgetTransaction(hash);
       return {
         status: "success",
