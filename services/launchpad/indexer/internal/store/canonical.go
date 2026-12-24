@@ -595,6 +595,63 @@ func (s *Store) GetCanonicalWatermark(ctx context.Context, chain int32, stream s
 	return typed, nil
 }
 
+// ReadCompleteHeights reads one bounded, committed slice for the processor's
+// process-local completeness warmup. It never participates in a block commit.
+func (s *Store) ReadCompleteHeights(ctx context.Context, chain int32, stream string, from, to int64, includeFloor bool) ([]int64, int64, error) {
+	if chain != 125 || stream == "" || from < 0 || to < from || to-from >= 4096 {
+		return nil, 0, ErrWatermark
+	}
+	db, ok := s.db.(beginner)
+	if !ok {
+		return nil, 0, errors.New("completeness warmup requires transaction-capable DB")
+	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer tx.Rollback(ctx)
+	var count int64
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM indexer.indexer_block_completeness WHERE chain_id=$1 AND stream_id=$2 AND height BETWEEN $3 AND $4 AND fetch_complete AND required_decode_complete`, chain, stream, from, to).Scan(&count); err != nil {
+		return nil, 0, err
+	}
+	floor := int64(-1)
+	if includeFloor {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(min(height),-1) FROM indexer.indexer_canonical_creations`).Scan(&floor); err != nil {
+			return nil, 0, err
+		}
+	}
+	if count == to-from+1 {
+		heights := make([]int64, 0, int(count))
+		for height := from; height <= to; height++ {
+			heights = append(heights, height)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return nil, 0, err
+		}
+		return heights, floor, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT height FROM indexer.indexer_block_completeness WHERE chain_id=$1 AND stream_id=$2 AND height BETWEEN $3 AND $4 AND fetch_complete AND required_decode_complete ORDER BY height`, chain, stream, from, to)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	heights := make([]int64, 0, int(to-from+1))
+	for rows.Next() {
+		var height int64
+		if err := rows.Scan(&height); err != nil {
+			return nil, 0, err
+		}
+		heights = append(heights, height)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, 0, err
+	}
+	return heights, floor, nil
+}
+
 type canonicalEpochDB struct {
 	*pgxpool.Pool
 	assert func(context.Context, pgx.Tx) error
