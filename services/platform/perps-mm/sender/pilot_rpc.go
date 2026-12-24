@@ -100,6 +100,12 @@ type pilot struct {
 	journalLock         *sync.Mutex
 	lastJournalSeq      uint64
 	placementBlockedSeq uint64
+	keeper              bool
+	keeperHead          pilotHead
+	keeperHaveHead      bool
+	keeperPrefer2       bool
+	keeperReadSwitched  time.Time
+	keeperReadMu        *sync.Mutex
 }
 
 type journalSnapshot struct {

@@ -289,7 +289,7 @@ func (p *pilot) snapshot(ctx context.Context) (bookState, error) {
 	for i, v := range rows {
 		id := ids.OrderIds[i]
 		o := v.Details
-		if o.OrderId.Cmp(id) != 0 || o.User != p.owner || o.MarketId.Sign() != 0 || o.OrderType != 0 || o.TimeInForce != 3 || o.Deadline == 0 || o.SizeBase.Cmp(o.FilledBase) <= 0 || s.lookup(o.Cloid) != nil || !p.state.Owned[Client(o.Cloid).String()] {
+		if o.OrderId.Cmp(id) != 0 || o.User != p.owner || o.MarketId.Sign() != 0 || s.lookup(o.Cloid) != nil || !p.keeper && (o.OrderType != 0 || o.TimeInForce != 3 || o.Deadline == 0 || o.SizeBase.Cmp(o.FilledBase) <= 0 || !p.state.Owned[Client(o.Cloid).String()]) {
 			return s, fmt.Errorf("unrecognized resting order %s", id)
 		}
 		s.Orders = append(s.Orders, o)

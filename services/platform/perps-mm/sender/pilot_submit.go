@@ -70,7 +70,9 @@ func (p *pilot) submit(ctx context.Context, tx *types.Transaction, method Method
 		answer = "known"
 		p.rememberSendNode(secondNode)
 	}
-	fmt.Printf("send switched method=%s nonce=%d first_ms=%d second_ms=%d answer=%s node=%d\n", method, tx.Nonce(), firstMS, secondMS, answer, secondNode)
+	if !p.keeper {
+		fmt.Printf("send switched method=%s nonce=%d first_ms=%d second_ms=%d answer=%s node=%d\n", method, tx.Nonce(), firstMS, secondMS, answer, secondNode)
+	}
 
 	// Once the first write had no answer, every listed admission response is
 	// compatible with that write arriving later. The receipt decides.
@@ -130,7 +132,9 @@ func (p *pilot) sendCancel(ctx context.Context, tx *types.Transaction, timeout t
 			answer = "ok"
 			p.rememberSendNode(secondNode)
 		}
-		fmt.Printf("send switched method=%s nonce=%d first_ms=%d second_ms=%d answer=%s node=%d\n", CancelClient, tx.Nonce(), firstMS, secondMS, answer, secondNode)
+		if !p.keeper {
+			fmt.Printf("send switched method=%s nonce=%d first_ms=%d second_ms=%d answer=%s node=%d\n", CancelClient, tx.Nonce(), firstMS, secondMS, answer, secondNode)
+		}
 		if err2 == nil || knownSubmission(err2) {
 			return nil, true
 		}
@@ -150,7 +154,9 @@ func (p *pilot) sendCancel(ctx context.Context, tx *types.Transaction, timeout t
 	client := &http.Client{Transport: transport}
 	conn, dialErr := gethrpc.DialOptions(retryCtx, p.cfg.RPC, gethrpc.WithHTTPClient(client))
 	if dialErr != nil {
-		fmt.Printf("send switched method=%s nonce=%d first_ms=%d second_ms=%d answer=error node=1\n", CancelClient, tx.Nonce(), firstMS, time.Since(secondStarted).Milliseconds())
+		if !p.keeper {
+			fmt.Printf("send switched method=%s nonce=%d first_ms=%d second_ms=%d answer=error node=1\n", CancelClient, tx.Nonce(), firstMS, time.Since(secondStarted).Milliseconds())
+		}
 		return dialErr, true
 	}
 	defer conn.Close()
@@ -159,7 +165,9 @@ func (p *pilot) sendCancel(ctx context.Context, tx *types.Transaction, timeout t
 	if err == nil || knownSubmission(err) {
 		answer = "ok"
 	}
-	fmt.Printf("send switched method=%s nonce=%d first_ms=%d second_ms=%d answer=%s node=1\n", CancelClient, tx.Nonce(), firstMS, time.Since(secondStarted).Milliseconds(), answer)
+	if !p.keeper {
+		fmt.Printf("send switched method=%s nonce=%d first_ms=%d second_ms=%d answer=%s node=1\n", CancelClient, tx.Nonce(), firstMS, time.Since(secondStarted).Milliseconds(), answer)
+	}
 	if err == nil || knownSubmission(err) {
 		return nil, true
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strconv"
 	"strings"
@@ -89,8 +90,13 @@ func run(ctx context.Context) error {
 		if err != nil || cfg.GasTokenUSD <= 0 {
 			return errors.New("invalid gas conversion")
 		}
-		_, err = sender.RunPilot(ctx, cfg, "serve")
-		return err
+		if os.Getenv("PILOT_KEEPER_CHILD") == "1" {
+			_, err = sender.RunPilot(ctx, cfg, "serve")
+			return err
+		}
+		child := exec.Command(os.Args[0], os.Args[1:]...)
+		child.Env = append(os.Environ(), "PILOT_KEEPER_CHILD=1")
+		return sender.RunKept(ctx, cfg, child)
 	default:
 		return errors.New("invalid mode")
 	}
@@ -103,6 +109,10 @@ func execute() int {
 	}
 	if err := run(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "pilot stopped", err)
+		var status interface{ ExitCode() int }
+		if errors.As(err, &status) && status.ExitCode() >= 0 {
+			return status.ExitCode()
+		}
 		return 1
 	}
 	return 0
