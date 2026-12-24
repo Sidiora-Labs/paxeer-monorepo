@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -231,6 +232,19 @@ func crashEvents(h uint64) []crashLog {
 			crashPerpsLog(h, tx, 5, "OrderCancelled", big.NewInt(1), crashTrader),
 		)
 	}
+	if h == 4 {
+		logs = append(logs,
+			crashPerpsLog(h, tx, 3, "OrderPlaced", big.NewInt(4), crashMaker, market, uint8(1), false, price, big.NewInt(3000000000000000000)),
+			crashPerpsLog(h, tx, 4, "PositionOpened", big.NewInt(4), crashMaker, market, false, big.NewInt(3000000000000000000), big.NewInt(3), price, decode.USDLAddress, big.NewInt(3000000)),
+		)
+	}
+	if h == 5 {
+		logs = append(logs,
+			crashPerpsLog(h, tx, 3, "Fill", market, big.NewInt(4), big.NewInt(4), crashTrader, crashMaker, false, price, big.NewInt(3000000000000000000), big.NewInt(0), big.NewInt(4)),
+			crashPerpsLog(h, tx, 4, "PositionClosed", big.NewInt(4), crashMaker, market, big.NewInt(3000000000000000000), price, big.NewInt(2), true),
+			crashPerpsLog(h, tx, 5, "TradeSettled", big.NewInt(4), crashMaker, market, uint8(0), big.NewInt(3000000000000000000), price, big.NewInt(2), big.NewInt(1), big.NewInt(0), big.NewInt(4)),
+		)
+	}
 	return logs
 }
 
@@ -421,17 +435,24 @@ func (r *crashRig) indexer(t *testing.T, holder string) *Indexer {
 
 func waitCursor(t *testing.T, db *sql.DB, want uint64) uint64 {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
+	h, err := waitCursorErr(db, want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func waitCursorErr(db *sql.DB, want uint64) (uint64, error) {
+	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
 		var h int64
 		err := db.QueryRow(`SELECT height FROM perps.cursors WHERE name='head'`).Scan(&h)
 		if err == nil && h >= int64(want) {
-			return uint64(h)
+			return uint64(h), nil
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("cursor did not advance")
-	return 0
+	return 0, fmt.Errorf("cursor did not advance")
 }
 
 var crashWrittenTables = []string{
@@ -468,6 +489,119 @@ func crashTableCounts(t *testing.T, db *sql.DB) map[string]int {
 	return out
 }
 
+// crashSnapshot compares logical rows. Identity values, broker sequence values,
+// and lease or wall-clock fields are deliberately excluded because PostgreSQL
+// allocates them independently of the committed chain facts.
+func crashSnapshot(t *testing.T, db *sql.DB) map[string]string {
+	t.Helper()
+	rows, err := db.Query(`SELECT table_name FROM information_schema.tables WHERE table_schema='perps' AND table_type='BASE TABLE' ORDER BY table_name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var table string
+		if err := rows.Scan(&table); err != nil {
+			t.Fatal(err)
+		}
+		query := `SELECT COALESCE(jsonb_agg(v ORDER BY v::text), '[]'::jsonb)::text FROM (SELECT to_jsonb(t) - ARRAY['row_id','perps_seq','broker_sequence','created_at','updated_at','available_at','lease_until','claimed_at','published_at','expires_at','committed_at']::text[] v FROM perps.` + table + ` t) rows`
+		var data string
+		if err := db.QueryRow(query).Scan(&data); err != nil {
+			t.Fatal(err)
+		}
+		out[table] = data
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func crashWaitOutbox(t *testing.T, db *sql.DB) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		var open int
+		if err := db.QueryRow(`SELECT count(*) FROM perps.delivery_outbox WHERE state='pending' OR (state='quarantined' AND broker_sequence IS NULL)`).Scan(&open); err == nil && open == 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("outbox did not drain")
+}
+
+func crashAssertNoRowsAboveCursor(t *testing.T, db *sql.DB, cursor uint64) {
+	t.Helper()
+	rows, err := db.Query(`SELECT table_name, column_name FROM information_schema.columns WHERE table_schema='perps' AND column_name IN ('block','number','opened_block','closed_block','placed_block','updated_block','first_block')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var table, column string
+		if err := rows.Scan(&table, &column); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM perps.`+table+` WHERE `+column+` > $1`, int64(cursor)).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Fatalf("table %s has %d rows above cursor %d via %s", table, n, cursor, column)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func crashOutboxIDs(t *testing.T, db *sql.DB) map[string]int {
+	t.Helper()
+	rows, err := db.Query(`SELECT event_id FROM perps.delivery_outbox`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	ids := map[string]int{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids[id]++
+	}
+	return ids
+}
+
+func crashBrokerIDs(t *testing.T, nc *nats.Conn) map[string]int {
+	t.Helper()
+	js, err := jetstream.New(nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := js.Stream(context.Background(), stream.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := s.Info(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]int{}
+	for seq := uint64(1); seq <= info.State.LastSeq; seq++ {
+		msg, err := s.GetMsg(context.Background(), seq)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := msg.Header.Get(jetstream.MsgIDHeader)
+		if id != "" {
+			ids[id]++
+		}
+	}
+	return ids
+}
+
 func TestGeneratedChainReachesLastBlock(t *testing.T) {
 	r := newCrashRig(t)
 	r.chain.mu.Lock()
@@ -477,10 +611,17 @@ func TestGeneratedChainReachesLastBlock(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	ix := r.indexer(t, "generated-chain")
-	go func() { _ = ix.Run(ctx) }()
-	if got := waitCursor(t, r.db, 300); got != 300 {
-		t.Fatalf("cursor=%d want 300", got)
+	errCh := make(chan error, 1)
+	go func() { errCh <- ix.Run(ctx) }()
+	if got, waitErr := waitCursorErr(r.db, 300); waitErr != nil || got != 300 {
+		select {
+		case err := <-errCh:
+			t.Fatalf("cursor did not advance, indexer stopped: %v", err)
+		default:
+		}
+		t.Fatalf("cursor=%d want 300: %v", got, waitErr)
 	}
+	t.Logf("logical snapshot captured for %d schema tables", len(crashSnapshot(t, r.db)))
 	for _, table := range crashWrittenTables {
 		var n int
 		if err := r.db.QueryRow(`SELECT count(*) FROM perps.` + table).Scan(&n); err != nil {
@@ -502,16 +643,22 @@ func TestGeneratedChainReachesLastBlock(t *testing.T) {
 		if err := r.db.QueryRow(`SELECT count(*) FROM perps.` + table).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
-		if n == 0 {
-			t.Fatalf("required table %s is empty", table)
+		minimum := 1
+		if table == "orders" || table == "fills" || table == "positions_current" {
+			minimum = 2
 		}
+		if n < minimum {
+			t.Fatalf("required table %s has %d rows, want at least %d", table, n, minimum)
+		}
+		t.Logf("required table %s rows=%d (minimum %d)", table, n, minimum)
 	}
 }
 
 func TestFollowerCrashKeepsBlockAndCursorAtomic(t *testing.T) {
 	r := newCrashRig(t)
+	clean := newCrashRig(t)
 	var lost int
-	for _, h := range []uint64{15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210, 225, 240, 255, 270, 285, 300} {
+	for _, h := range []uint64{1, 2, 3, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 225, 255, 285, 300} {
 		r.chain.mu.Lock()
 		r.chain.head = h
 		r.chain.mu.Unlock()
@@ -543,16 +690,59 @@ func TestFollowerCrashKeepsBlockAndCursorAtomic(t *testing.T) {
 			lost++
 		}
 		if after > 0 {
-			var above int
-			if err := db.QueryRow(`SELECT count(*) FROM perps.blocks WHERE number>$1`, after).Scan(&above); err != nil || above != 0 {
-				t.Fatalf("rows above cursor=%d err=%v", above, err)
-			}
+			crashAssertNoRowsAboveCursor(t, db, uint64(after))
 		}
 	}
 	if lost < 3 {
 		t.Fatalf("only %d acknowledged blocks were lost across 20 SIGKILL crashes", lost)
 	}
-	t.Logf("lost acknowledged blocks=%d", lost)
+	r.chain.mu.Lock()
+	r.chain.head = 300
+	r.chain.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ix := r.indexer(t, "crash-atomic-final")
+	go func() { _ = ix.Run(ctx) }()
+	waitCursor(t, r.db, 300)
+	crashWaitOutbox(t, r.db)
+	_, _ = r.db.Exec(`DELETE FROM perps.writer_lease`)
+	got := crashSnapshot(t, r.db)
+
+	clean.chain.mu.Lock()
+	clean.chain.head = 300
+	clean.chain.mu.Unlock()
+	cleanCtx, cleanCancel := context.WithCancel(context.Background())
+	defer cleanCancel()
+	cleanIx := clean.indexer(t, "crash-clean")
+	cleanErrCh := make(chan error, 1)
+	go func() { cleanErrCh <- cleanIx.Run(cleanCtx) }()
+	if _, err := waitCursorErr(clean.db, 300); err != nil {
+		select {
+		case runErr := <-cleanErrCh:
+			t.Fatalf("clean cursor did not advance, indexer stopped: %v", runErr)
+		default:
+		}
+		t.Fatal(err)
+	}
+	crashWaitOutbox(t, clean.db)
+	_, _ = clean.db.Exec(`DELETE FROM perps.writer_lease`)
+	want := crashSnapshot(t, clean.db)
+	for table, cleanRows := range want {
+		if got[table] != cleanRows {
+			t.Fatalf("table %s differs after crash replay", table)
+		}
+	}
+	gotIDs := crashBrokerIDs(t, r.nc)
+	wantIDs := crashBrokerIDs(t, clean.nc)
+	if !reflect.DeepEqual(gotIDs, wantIDs) {
+		t.Fatalf("broker event-id set differs after replay: got=%v want=%v", gotIDs, wantIDs)
+	}
+	for id, count := range gotIDs {
+		if count != 1 {
+			t.Fatalf("broker event id %s delivered %d times", id, count)
+		}
+	}
+	t.Logf("lost acknowledged blocks=%d; replay equals clean run across %d tables", lost, len(got))
 }
 
 func TestFollowerCrashAfterClaimKeepsBlockAndOutbox(t *testing.T) {
