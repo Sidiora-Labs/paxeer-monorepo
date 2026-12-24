@@ -131,6 +131,19 @@ const state: StreamState = {
   sentSubscribes: false,
 };
 
+let preconnected = false;
+
+/** Start the shared public market socket before the workspace mounts. */
+export function preconnectMarketsStream(): void {
+  if (typeof window === "undefined") return;
+  preconnected = true;
+  ensureConnected();
+}
+
+export function isMarketsStreamPreconnected(): boolean {
+  return preconnected;
+}
+
 function setConnection(next: ConnectionState) {
   if (next === "closed" || next === "idle") {
     state.markets = [];

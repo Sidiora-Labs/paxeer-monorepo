@@ -4,6 +4,7 @@ import { getTimestamp } from "@paxeer-network/utils";
 import { useQuery } from "../useQuery";
 import { useMarketMap } from "./useMarket/market.store";
 import { fundingDeadline, fundingRateDisplay } from "./fundingRateDisplay";
+import { hasAuthenticatedFeedMarketRead } from "@paxeer-network/paxeer-backend/nativeFeedMarkets";
 
 export const useFundingRate = (symbol: string) => {
   if (!symbol) {
@@ -11,11 +12,12 @@ export const useFundingRate = (symbol: string) => {
   }
 
   const [now, setNow] = useState(getTimestamp);
-  const { data: queried } = useQuery<API.FundingRate>(
-    `/v1/public/funding_rate/${symbol}`,
-  );
-
   const marketMap = useMarketMap();
+  const { data: queried } = useQuery<API.FundingRate>(
+    hasAuthenticatedFeedMarketRead()
+      ? null
+      : `/v1/public/funding_rate/${symbol}`,
+  );
   const data = marketMap?.[symbol] ?? queried;
   const nextFundingTime = fundingDeadline(data, now);
 

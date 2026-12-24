@@ -4,21 +4,35 @@ import Head from "next/head";
 import { useRouter } from "next/compat/router";
 import { PageMetadata } from "../PageMetadata";
 import NotFound from "./404";
+import { EarlyTradeHeader } from "../native/EarlyTradeHeader";
 
 function ClientWorkspace() {
   const [mounted, setMounted] = useState(false);
+  const [PaxeerNetwork, setPaxeerNetwork] = useState<
+    typeof import("../native/PaxeerNetwork").default | null
+  >(null);
   useEffect(() => {
     setMounted(true);
+    const load = () => {
+      void import("../native/PaxeerNetwork").then((module) => {
+        setPaxeerNetwork(() => module.default);
+      });
+    };
+    const delay = window.location.pathname.startsWith("/trade") ? 1_000 : 0;
+    const timer = window.setTimeout(load, delay);
+    return () => window.clearTimeout(timer);
   }, []);
-  if (!mounted) {
+  const isTrade =
+    typeof window !== "undefined" &&
+    window.location.pathname.startsWith("/trade");
+  if (!mounted || !PaxeerNetwork) {
+    if (mounted && isTrade) return <EarlyTradeHeader />;
     return (
       <div role="status" aria-label="Loading workspace" aria-busy="true">
         Loading workspace
       </div>
     );
   }
-  const { default: PaxeerNetwork } =
-    require("../native/PaxeerNetwork") as typeof import("../native/PaxeerNetwork");
   return <PaxeerNetwork />;
 }
 
