@@ -13,6 +13,7 @@ import {
   nativeOrderKey,
   NATIVE_QUOTE_MAX_AGE_MS,
   planNativeOrder,
+  tightenNativeQuote,
 } from "@paxeer-network/paxeer-backend/nativeTrading";
 import { formatUnits } from "viem";
 import {
@@ -27,6 +28,7 @@ import {
   toNativeSymbol,
 } from "@paxeer-network/paxeer-backend/nativeMetadata";
 import { traderFacingError } from "@paxeer-network/paxeer-backend/core/perps/traderFacingError";
+import { openToleranceBps } from "@paxeer-network/paxeer-backend/core/perps/openTolerance";
 
 export async function getNativeQuoteForSubmission<T>(options: {
   current: T | null;
@@ -121,7 +123,24 @@ export function useNativeOrderEntry(
         leverage,
         current.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
       );
-      if (funding.source === "insufficient")
+      const closesOpposite =
+        plan.type === "MARKET" &&
+        state.positions.some((position) => {
+          if (
+            Number(position.marketId) !== Number(plan.marketId) ||
+            Boolean(position.isLong) === plan.isLong
+          )
+            return false;
+          const sizeBase =
+            position.sizeBase != null
+              ? BigInt(position.sizeBase)
+              : BigInt(position.entryPrice ?? 0) > 0n
+                ? (BigInt(position.sizeUsd ?? 0) * 10n ** 18n) /
+                  BigInt(position.entryPrice)
+                : 0n;
+          return sizeBase >= plan.quantityBase;
+        });
+      if (funding.source === "insufficient" && !closesOpposite)
         throw new NativeInsufficientBalanceError();
     }
     return order;
@@ -161,6 +180,16 @@ export function useNativeOrderEntry(
             refresh: () =>
               prepareNativeQuote(candidate, latestMark as number, leverage),
           });
+          if (quote?.estimated && quoteForSubmission.estimated) {
+            const shown = quote.quote.entryPrice;
+            const refreshed = quoteForSubmission.quote.entryPrice;
+            tightenNativeQuote(
+              quoteForSubmission.id,
+              candidate.side ?? "",
+              shown,
+              refreshed,
+            );
+          }
         } catch (reason) {
           const failure = classifyError(reason, "native-order/quote");
           throw Object.assign(
@@ -209,6 +238,30 @@ export function useNativeOrderEntry(
   const estSlippage = current
     ? Number(formatUnits(current.quote.priceImpact, 18))
     : null;
+  const nativeQuoteReview = current?.estimated
+    ? {
+        boundPrice: Number(formatUnits(current.quote.entryPrice, 18)),
+        toleranceBps: openToleranceBps(order.slippage),
+        estimated: true,
+        closeOnly: Boolean(current.closeOnly),
+        walletFunding: (() => {
+          try {
+            const plan = planNativeOrder(order, markPrice, leverage);
+            return (
+              nativeOrderFunding(
+                plan,
+                state.freeCollateral,
+                state.walletBalances.USDC,
+                leverage,
+                state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+              ).source === "wallet"
+            );
+          } catch {
+            return false;
+          }
+        })(),
+      }
+    : null;
   return {
     submit,
     helper: {
@@ -244,5 +297,6 @@ export function useNativeOrderEntry(
     estSlippage,
     estLeverage: leverage,
     symbolLeverage: leverage,
+    nativeQuoteReview,
   };
 }

@@ -74,6 +74,13 @@ import {
 } from "./orderFeedback";
 
 export type OrderEntryProps = OrderEntryScriptReturn & {
+  nativeQuoteReview?: {
+    boundPrice: number;
+    toleranceBps: number;
+    estimated: boolean;
+    closeOnly: boolean;
+    walletFunding: boolean;
+  } | null;
   containerRef?: React.RefObject<HTMLDivElement>;
   disableFeatures?: ("slippageSetting" | "feesInfo")[];
 };
@@ -367,6 +374,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
               order_quantity: quantityAtPress,
               order_price: priceAtPress,
               native_funding: props.funding,
+              native_quote_review: props.nativeQuoteReview,
               markPrice,
             },
             symbolInfo,

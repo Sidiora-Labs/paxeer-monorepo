@@ -1,6 +1,9 @@
 import type { Address } from "viem";
 
-import { makeError } from "@paxeer-network/paxeer-backend/core/errors/classify";
+import {
+  makeError,
+  precompileErrorName,
+} from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { PerpsPrecompileABI } from "@paxeer-network/paxeer-backend/core/network/abi/PerpsPrecompile";
 import { PRECOMPILES } from "@paxeer-network/paxeer-backend/core/network/precompiles";
 import {
@@ -38,6 +41,18 @@ import {
 import { useQuoter } from "./useQuoter";
 
 const USDL: Address = COLLATERAL_TOKENS.usdl.address;
+const CLOSE_TOLERANCE_BPS = 100;
+
+function closeBound(markPrice: bigint, isLong: boolean): bigint {
+  if (markPrice <= 0n) throw new Error("Mark price unavailable");
+  return (
+    (markPrice *
+      BigInt(
+        isLong ? 10_000 - CLOSE_TOLERANCE_BPS : 10_000 + CLOSE_TOLERANCE_BPS,
+      )) /
+    10_000n
+  );
+}
 
 function connectedAccount(): Address {
   const account = getConnectedAddress();
@@ -113,33 +128,64 @@ export function usePosition() {
   }
 
   /** Close the whole position at the quoteClosePosition exit price bound. */
-  async function getClosePlan(positionId: bigint) {
-    const [position, quote] = await Promise.all([
+  async function getClosePlan(positionId: bigint, slippageBps?: number) {
+    const [position, quoted] = await Promise.all([
       getPositionRecord(positionId),
-      quoter.quoteClosePosition(positionId),
+      quoter.quoteClosePosition(positionId).then(
+        ({ exitPrice }) => ({ exitPrice }),
+        (error: unknown) => ({ error }),
+      ),
     ]);
     if (!position.active) throw new Error(`Inactive position: ${positionId}`);
-    const { exitPrice } = quote;
-    return planClose({ positionId, isLong: position.isLong, exitPrice });
+    if ("exitPrice" in quoted)
+      return planClose({
+        positionId,
+        isLong: position.isLong,
+        exitPrice: quoted.exitPrice,
+        slippageBps,
+      });
+    if (precompileErrorName(quoted.error) !== "PerpsSlippageExceeded")
+      throw quoted.error;
+    const market = await quoter.quoteMarket(position.marketId);
+    return planClose({
+      positionId,
+      isLong: position.isLong,
+      exitPrice: closeBound(market.markPrice, position.isLong),
+      slippageBps: slippageBps ?? 0,
+    });
   }
 
-  async function closePosition(positionId: bigint) {
-    return sendPlan(await getClosePlan(positionId));
+  async function closePosition(positionId: bigint, slippageBps?: number) {
+    return sendPlan(await getClosePlan(positionId, slippageBps));
   }
 
   /** Close `closeSizeUsd` (18 decimals) at the quotePartialClose exit price bound. */
-  async function partialClose(positionId: bigint, closeSizeUsd: bigint) {
+  async function partialClose(
+    positionId: bigint,
+    closeSizeUsd: bigint,
+    slippageBps?: number,
+  ) {
     const position = await getPositionRecord(positionId);
-    const { exitPrice } = await quoter.quotePartialClose(
-      positionId,
-      closeSizeUsd,
-    );
+    let exitPrice: bigint;
+    let usedFallback = false;
+    try {
+      ({ exitPrice } = await quoter.quotePartialClose(
+        positionId,
+        closeSizeUsd,
+      ));
+    } catch (error) {
+      if (precompileErrorName(error) !== "PerpsSlippageExceeded") throw error;
+      const market = await quoter.quoteMarket(position.marketId);
+      exitPrice = closeBound(market.markPrice, position.isLong);
+      usedFallback = true;
+    }
     return sendPlan(
       planPartialClose({
         positionId,
         isLong: position.isLong,
         closeSizeUsd,
         exitPrice,
+        slippageBps: usedFallback ? (slippageBps ?? 0) : undefined,
       }),
     );
   }

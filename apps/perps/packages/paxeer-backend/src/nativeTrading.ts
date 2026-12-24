@@ -56,6 +56,7 @@ import { planCloseSize, type CloseSizePlan } from "./core/perps/closeSize";
 import { readableCloseFailure } from "./core/perps/closeRefusal";
 import { classifyError, precompileErrorName } from "./core/errors/classify";
 import { openToleranceBps } from "./core/perps/openTolerance";
+import { slippageRefusalText, toleranceBound } from "./core/perps/marketBound";
 import { highestPerpsFeeTier } from "./core/perps/feeTier";
 import {
   getPendingTransactions,
@@ -68,6 +69,18 @@ import { nativeDeposit } from "./nativeClient";
 export { planNativeOrder, type NativeOrder } from "./nativeOrderPlan";
 
 const WAD = 10n ** 18n;
+const BPS = 10_000n;
+
+function isTransactionRevertedError(error: unknown): boolean {
+  return (
+    error instanceof TransactionRevertedError ||
+    (error !== null &&
+      typeof error === "object" &&
+      (error as { name?: unknown }).name === "TransactionRevertedError")
+  );
+}
+
+type NativeQuote = import("./hooks/perps/useQuoter").OpenPositionQuote;
 
 export interface ReceiptQuantity {
   known: boolean;
@@ -167,7 +180,7 @@ export async function executeNativeOrder(
   }
 }
 
-async function submitNativeOrder(
+export async function submitNativeOrder(
   order: NativeOrder & { slippage?: number },
   options?: { beforeDeposit?: () => Promise<void | boolean> },
 ) {
@@ -243,12 +256,24 @@ async function submitNativeOrder(
     let receipt;
     try {
       receipt = plan.whole
-        ? await usePosition().closePosition(BigInt(position.positionId))
+        ? await usePosition().closePosition(
+            BigInt(position.positionId),
+            openToleranceBps(order.slippage),
+          )
         : await usePosition().partialClose(
             BigInt(position.positionId),
             plan.closeSizeUsd,
+            openToleranceBps(order.slippage),
           );
     } catch (error) {
+      if (
+        isTransactionRevertedError(error) &&
+        precompileErrorName(error) === "PerpsSlippageExceeded"
+      )
+        throw traderFacingError(
+          slippageRefusalText(order.slippage, { transactionSent: true }),
+          error,
+        );
       throw readableCloseFailure(error);
     }
     if (plan.whole) markPositionLocallyClosed(position.positionId);
@@ -280,6 +305,15 @@ async function submitNativeOrder(
     leverage,
     nativeLotSize(order.symbol),
   );
+  const bound =
+    planned.type === "MARKET" ? takeNativeQuote(order, leverage) : null;
+  const submissionPlan = bound?.plan ?? planned;
+  let slippageBps =
+    planned.type === "MARKET"
+      ? bound?.estimated
+        ? 0
+        : openToleranceBps(order.slippage)
+      : undefined;
   const fundingForAccount = () => {
     const current = getNativeSnapshot();
     if (
@@ -290,6 +324,12 @@ async function submitNativeOrder(
       throw traderFacingError(
         "Your wallet or network changed while preparing the order. Try again.",
       );
+    if (bound?.closeOnly)
+      return {
+        source: "margin" as const,
+        requiredAmount: 0n,
+        depositAmount: 0n,
+      };
     const funding = nativeOrderFunding(
       planned,
       current.freeCollateral,
@@ -302,12 +342,8 @@ async function submitNativeOrder(
     return funding;
   };
   let funding = fundingForAccount();
-  const slippageBps =
-    planned.type === "MARKET" ? openToleranceBps(order.slippage) : undefined;
-  const bound =
-    planned.type === "MARKET" ? takeNativeQuote(order, leverage) : null;
-  const reviewedDeposit = funding.source === "split";
-  if (reviewedDeposit) {
+  let depositCompleted = false;
+  if (funding.source === "split") {
     const reviewed = await options?.beforeDeposit?.();
     if (reviewed === false)
       return {
@@ -335,6 +371,7 @@ async function submitNativeOrder(
       throw traderFacingError(
         "Your wallet or network changed after the deposit. Try again.",
       );
+    depositCompleted = true;
   }
   let receipt;
   if (funding.source === "wallet") {
@@ -392,21 +429,69 @@ async function submitNativeOrder(
       | PerpsCall<"placeStopLimitOrder">;
     receipt = await waitForTx(await writeContract(contractCall));
   } else if (bound) {
-    const quote = reviewedDeposit
-      ? await useQuoter().quoteOpenPosition({
-          ...planned,
-          account: address,
-          collateralAmount: funding.requiredAmount,
-        })
-      : bound.quote;
-    receipt = await usePosition().openPosition({
-      marketId: planned.marketId,
-      collateralAmount: planned.collateralAmount,
-      leverage: planned.leverage,
-      isLong: planned.isLong,
-      quote: { entryPrice: quote.entryPrice, sizeUsd: planned.sizeUsd },
-      slippageBps,
-    });
+    try {
+      let quote = bound.quote;
+      if (depositCompleted && !bound.estimated) {
+        try {
+          quote = await useQuoter().quoteOpenPosition({
+            ...submissionPlan,
+            account: address,
+            collateralAmount: funding.requiredAmount,
+          });
+        } catch (error) {
+          if (precompileErrorName(error) !== "PerpsSlippageExceeded") {
+            if (depositCompleted)
+              throw traderFacingError(
+                `${slippageRefusalText(order.slippage, {
+                  depositCompleted: true,
+                })} Reason: ${classifyError(error).message}`,
+                error,
+              );
+            throw error;
+          }
+          const market = await useQuoter().quoteMarket(submissionPlan.marketId);
+          const current = getNativeSnapshot();
+          quote = estimateBoundQuote(
+            submissionPlan,
+            funding.requiredAmount,
+            market.markPrice,
+            openToleranceBps(order.slippage),
+            market.maintenanceMarginBps,
+            current.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+            market.fundingRate24h,
+          );
+          slippageBps = 0;
+        }
+      }
+      receipt =
+        bound.closeOnly && bound.closePositionId !== undefined
+          ? await usePosition().closePosition(
+              bound.closePositionId,
+              openToleranceBps(order.slippage),
+            )
+          : await usePosition().openPosition({
+              marketId: submissionPlan.marketId,
+              collateralAmount: funding.requiredAmount,
+              leverage: submissionPlan.leverage,
+              isLong: submissionPlan.isLong,
+              quote: {
+                entryPrice: quote.entryPrice,
+                sizeUsd: submissionPlan.sizeUsd,
+              },
+              slippageBps,
+              reduceOnly: false,
+            });
+    } catch (error) {
+      if (precompileErrorName(error) === "PerpsSlippageExceeded")
+        throw traderFacingError(
+          slippageRefusalText(order.slippage, {
+            depositCompleted,
+            transactionSent: isTransactionRevertedError(error),
+          }),
+          error,
+        );
+      throw error;
+    }
   } else {
     const input = {
       marketId: planned.marketId,
@@ -1126,10 +1211,13 @@ let orderSequence = 0;
 export const NATIVE_QUOTE_MAX_AGE_MS = 15_000;
 type BoundNativeQuote = {
   plan: ReturnType<typeof planNativeOrder>;
-  quote: import("./hooks/perps/useQuoter").OpenPositionQuote;
+  quote: NativeQuote;
   timestamp: number;
   key: string;
   id: string;
+  estimated?: boolean;
+  closeOnly?: boolean;
+  closePositionId?: bigint;
 };
 const quotes = new Map<string, BoundNativeQuote>();
 let quoteSequence = 0;
@@ -1149,13 +1237,60 @@ export function nativeOrderKey(order: NativeOrder, leverage: number) {
     order.collateral_token ?? "USDC",
   ]);
 }
+
+function nativePositionBase(position: any): bigint {
+  if (position.sizeBase != null) return BigInt(position.sizeBase);
+  const sizeUsd = BigInt(position.sizeUsd ?? 0);
+  const entryPrice = BigInt(position.entryPrice ?? 0);
+  return entryPrice > 0n ? (sizeUsd * WAD) / entryPrice : 0n;
+}
+
+function sameNativeLotSize(a: bigint, b: bigint, lotSize?: bigint): boolean {
+  return roundToLot(a, lotSize) === roundToLot(b, lotSize);
+}
+
+export function estimateBoundQuote(
+  plan: ReturnType<typeof planNativeOrder>,
+  collateralAmount: bigint,
+  markPrice: bigint,
+  toleranceBps: number,
+  maintenanceMarginBps: bigint,
+  takerBps: number,
+  estimatedFunding24h: bigint,
+): NativeQuote {
+  const entryPrice = toleranceBound(markPrice, plan.isLong, toleranceBps);
+  const collateralUsd = collateralAmount * 10n ** 12n;
+  const feeUsd =
+    (plan.sizeUsd * BigInt(Math.round(takerBps * 100)) + 999_999n) / 1_000_000n;
+  const maintenance = (plan.sizeUsd * maintenanceMarginBps) / BPS;
+  const remaining = collateralUsd - feeUsd - maintenance;
+  const liquidationPrice =
+    remaining <= 0n
+      ? entryPrice
+      : plan.isLong
+        ? (entryPrice * (plan.sizeUsd - remaining)) / plan.sizeUsd
+        : (entryPrice * (plan.sizeUsd + remaining)) / plan.sizeUsd;
+  return {
+    entryPrice,
+    sizeUsd: plan.sizeUsd,
+    collateralUsd,
+    leverage: plan.leverage,
+    tradingFee: (feeUsd + 10n ** 12n - 1n) / 10n ** 12n,
+    tradingFeeUsd: feeUsd,
+    priceImpact: BigInt(toleranceBps) * 10n ** 14n,
+    liquidationPrice: liquidationPrice > 0n ? liquidationPrice : 0n,
+    estimatedFunding24h,
+    maintenanceMarginBps,
+  };
+}
+
 export async function prepareNativeQuote(
   order: NativeOrder,
   markPrice: number,
   leverage: number,
 ) {
   const key = nativeOrderKey(order, leverage);
-  const plan = planNativeOrder(
+  let plan = planNativeOrder(
     order,
     markPrice,
     leverage,
@@ -1169,11 +1304,78 @@ export async function prepareNativeQuote(
     leverage,
     state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
   );
-  const quote = await useQuoter().quoteOpenPosition({
-    ...plan,
-    account: state.address ?? undefined,
-    collateralAmount: funding.requiredAmount,
-  });
+  const quoter = useQuoter();
+  let quote: NativeQuote;
+  let estimated = false;
+  let closeOnly = false;
+  let closePositionId: bigint | undefined;
+  try {
+    quote = await quoter.quoteOpenPosition({
+      ...plan,
+      account: state.address ?? undefined,
+      collateralAmount: funding.requiredAmount,
+    });
+  } catch (error) {
+    const name = precompileErrorName(error);
+    if (name !== "PerpsSlippageExceeded" && name !== "PerpsUnknownPosition")
+      throw error;
+    if (name === "PerpsSlippageExceeded" && funding.source === "wallet")
+      throw traderFacingError(slippageRefusalText(order.slippage), error);
+    if (name === "PerpsUnknownPosition") {
+      const opposite = state.positions.find(
+        (position) =>
+          Number(position.marketId) === Number(plan.marketId) &&
+          Boolean(position.isLong) !== plan.isLong &&
+          sameNativeLotSize(
+            nativePositionBase(position),
+            plan.quantityBase,
+            nativeLotSize(order.symbol),
+          ),
+      );
+      if (!opposite) throw error;
+      closeOnly = true;
+      closePositionId = BigInt(opposite.positionId);
+    }
+    const market = await quoter.quoteMarket(plan.marketId);
+    const toleranceBps = openToleranceBps(order.slippage);
+    if (name === "PerpsUnknownPosition") {
+      const opposite = state.positions.find(
+        (position) =>
+          Number(position.marketId) === Number(plan.marketId) &&
+          Boolean(position.isLong) !== plan.isLong &&
+          sameNativeLotSize(
+            nativePositionBase(position),
+            plan.quantityBase,
+            nativeLotSize(order.symbol),
+          ),
+      );
+      if (opposite) closePositionId = BigInt(opposite.positionId);
+    }
+    quote = closeOnly
+      ? {
+          ...estimateBoundQuote(
+            plan,
+            0n,
+            market.markPrice,
+            toleranceBps,
+            market.maintenanceMarginBps,
+            state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+            market.fundingRate24h,
+          ),
+          collateralUsd: 0n,
+          liquidationPrice: 0n,
+        }
+      : estimateBoundQuote(
+          plan,
+          funding.requiredAmount,
+          market.markPrice,
+          toleranceBps,
+          market.maintenanceMarginBps,
+          state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+          market.fundingRate24h,
+        );
+    estimated = true;
+  }
   if (nativeOrderKey(order, leverage) !== key)
     throw traderFacingError(
       "Your wallet or network changed while requesting the quote. Try again.",
@@ -1184,6 +1386,9 @@ export async function prepareNativeQuote(
     timestamp: Date.now(),
     key,
     id: `native-quote-${Date.now()}-${++quoteSequence}`,
+    estimated,
+    closeOnly,
+    closePositionId,
   };
   quotes.set(result.id, result);
   // Bound cache, never persist a trade quote between browser sessions.
@@ -1211,4 +1416,26 @@ export function takeNativeQuote(
     );
   quotes.delete(bound.id);
   return bound;
+}
+
+/** Tighten an estimated quote after the confirmation window refreshes. */
+export function tightenNativeQuote(
+  id: string,
+  side: string,
+  shown: bigint,
+  refreshed: bigint,
+) {
+  const bound = quotes.get(id);
+  if (!bound?.estimated) return;
+  const isBuy = side.toUpperCase() === "BUY";
+  bound.quote = {
+    ...bound.quote,
+    entryPrice: isBuy
+      ? refreshed < shown
+        ? refreshed
+        : shown
+      : refreshed > shown
+        ? refreshed
+        : shown,
+  };
 }
