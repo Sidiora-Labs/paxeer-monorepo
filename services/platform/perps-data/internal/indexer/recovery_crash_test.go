@@ -102,9 +102,10 @@ func (p *crashPostgres) command(name string, args ...string) error {
 
 func (p *crashPostgres) start(t *testing.T) {
 	t.Helper()
-	options := fmt.Sprintf("-h 127.0.0.1 -p %d -k %s -c fsync=on -c full_page_writes=on -c wal_writer_delay=10s -c max_connections=40", p.port, filepath.Dir(p.data))
+	options := fmt.Sprintf("-h 127.0.0.1 -p %d -k %s -c fsync=on -c full_page_writes=on -c wal_writer_delay=10s -c wal_writer_flush_after=1GB -c max_connections=40", p.port, filepath.Dir(p.data))
 	if err := p.command("pg_ctl", "-D", p.data, "-l", p.log, "-o", options, "-w", "-t", "30", "start"); err != nil {
-		t.Fatal(err)
+		log, readErr := os.ReadFile(p.log)
+		t.Fatalf("%v; postgres log (%v):\n%s", err, readErr, log)
 	}
 }
 
@@ -122,14 +123,16 @@ func (p *crashPostgres) kill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Kill the postmaster and its direct children. PostgreSQL's postmaster
-	// exits its process group and leaves no writer alive after this point.
-	if children, err := exec.Command("pgrep", "-P", strconv.Itoa(pid)).Output(); err == nil {
-		for _, line := range strings.Fields(string(children)) {
-			if child, e := strconv.Atoi(line); e == nil {
-				_ = syscall.Kill(child, syscall.SIGKILL)
-			}
-		}
+	// Freeze the postmaster and its direct children before SIGKILL so the WAL
+	// writer cannot flush the acknowledged asynchronous commit between the
+	// callback boundary and the crash.
+	childPIDs := postgresDescendants(pid)
+	for _, child := range childPIDs {
+		_ = syscall.Kill(child, syscall.SIGSTOP)
+	}
+	_ = syscall.Kill(pid, syscall.SIGSTOP)
+	for _, child := range childPIDs {
+		_ = syscall.Kill(child, syscall.SIGKILL)
 	}
 	_ = syscall.Kill(pid, syscall.SIGKILL)
 	for i := 0; i < 100; i++ {
@@ -138,6 +141,63 @@ func (p *crashPostgres) kill(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+func postgresDescendants(root int) []int {
+	queue := []int{root}
+	var descendants []int
+	for len(queue) > 0 {
+		parent := queue[0]
+		queue = queue[1:]
+		output, err := exec.Command("pgrep", "-P", strconv.Itoa(parent)).Output()
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Fields(string(output)) {
+			child, err := strconv.Atoi(line)
+			if err != nil {
+				continue
+			}
+			descendants = append(descendants, child)
+			queue = append(queue, child)
+		}
+	}
+	return descendants
+}
+
+func (p *crashPostgres) pauseWALWriter(t *testing.T) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(p.data, "postmaster.pid"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := strings.Fields(string(b))[0]
+	queue := []string{root}
+	for len(queue) > 0 {
+		parent := queue[0]
+		queue = queue[1:]
+		output, err := exec.Command("pgrep", "-P", parent).Output()
+		if err != nil {
+			continue
+		}
+		for _, child := range strings.Fields(string(output)) {
+			queue = append(queue, child)
+			name, err := exec.Command("ps", "-o", "args=", "-p", child).Output()
+			if err == nil && strings.Contains(string(name), "postgres: walwriter") {
+				pid, err := strconv.Atoi(child)
+				if err == nil {
+					t.Logf("paused postgres walwriter pid=%d", pid)
+					if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
+						t.Fatal(err)
+					}
+					return
+				}
+			}
+		}
+	}
+	// A very fast restart can still be in postmaster startup before the
+	// auxiliary writer appears. The crash boundary remains valid without this
+	// optional extra pause.
 }
 
 type crashChain struct {
@@ -399,6 +459,10 @@ func newCrashRig(t *testing.T) *crashRig {
 }
 
 func (r *crashRig) indexer(t *testing.T, holder string) *Indexer {
+	return r.indexerWithCommitted(t, holder, nil)
+}
+
+func (r *crashRig) indexerWithCommitted(t *testing.T, holder string, committed func()) *Indexer {
 	t.Helper()
 	ctx := context.Background()
 	metrics, err := telemetry.New(config.Indexer)
@@ -426,7 +490,7 @@ func (r *crashRig) indexer(t *testing.T, holder string) *Indexer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ix, err := New(ctx, Deps{DB: r.db, RPC: rpc, Comet: comet, Outbox: outbox, ChainID: 125, Registry: registry, Publisher: publisher, Metrics: metrics, Holder: holder, StartHeight: 1, Logger: slog.New(slog.NewTextHandler(os.Stderr, nil))})
+	ix, err := New(ctx, Deps{DB: r.db, RPC: rpc, Comet: comet, Outbox: outbox, ChainID: 125, Registry: registry, Publisher: publisher, Metrics: metrics, Holder: holder, StartHeight: 1, Logger: slog.New(slog.NewTextHandler(os.Stderr, nil)), Committed: committed})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -657,17 +721,45 @@ func TestGeneratedChainReachesLastBlock(t *testing.T) {
 func TestFollowerCrashKeepsBlockAndCursorAtomic(t *testing.T) {
 	r := newCrashRig(t)
 	clean := newCrashRig(t)
+	r.pg.pauseWALWriter(t)
 	var lost int
-	for _, h := range []uint64{1, 2, 3, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 225, 255, 285, 300} {
+	// The first callback is held at the exact post-commit boundary. The eight
+	// commit boundary exercises a crash that can lose several acknowledged
+	// blocks because synchronous_commit is disabled for the block transaction.
+	plans := []struct{ head, commits uint64 }{{1, 1}, {15, 8}}
+	for i := 0; i < 18; i++ {
+		plans = append(plans, struct{ head, commits uint64 }{300, 1})
+	}
+	for _, plan := range plans {
+		var base int64
+		if err := r.db.QueryRow(`SELECT COALESCE((SELECT height FROM perps.cursors WHERE name='head'),0)`).Scan(&base); err != nil {
+			t.Fatal(err)
+		}
 		r.chain.mu.Lock()
-		r.chain.head = h
+		r.chain.head = plan.head
 		r.chain.mu.Unlock()
 		runCtx, runCancel := context.WithCancel(context.Background())
-		ix := r.indexer(t, fmt.Sprintf("crash-atomic-%d", h))
+		reached := make(chan struct{}, 1)
+		var commits uint64
+		committed := func() {
+			commits++
+			if commits == plan.commits {
+				// Kill from the callback itself so no other synchronous database
+				// operation can run between the acknowledged commit and SIGKILL.
+				r.pg.kill(t)
+				reached <- struct{}{}
+			}
+		}
+		ix := r.indexerWithCommitted(t, fmt.Sprintf("crash-atomic-%d-%d", plan.head, plan.commits), committed)
 		errCh := make(chan error, 1)
 		go func() { errCh <- ix.Run(runCtx) }()
-		before := waitCursor(t, r.db, h)
-		r.pg.kill(t)
+		select {
+		case <-reached:
+		case <-time.After(60 * time.Second):
+			runCancel()
+			t.Fatal("follower did not reach the requested committed boundary")
+		}
+		acknowledged := base + int64(plan.commits)
 		runCancel()
 		select {
 		case err := <-errCh:
@@ -676,6 +768,7 @@ func TestFollowerCrashKeepsBlockAndCursorAtomic(t *testing.T) {
 		}
 		_ = r.db.Close()
 		r.pg.start(t)
+		r.pg.pauseWALWriter(t)
 		db, err := store.Open(r.pg.dsn)
 		if err != nil {
 			t.Fatal(err)
@@ -686,7 +779,8 @@ func TestFollowerCrashKeepsBlockAndCursorAtomic(t *testing.T) {
 		if err := db.QueryRow(`SELECT COALESCE((SELECT height FROM perps.cursors WHERE name='head'),0)`).Scan(&after); err != nil {
 			t.Fatal(err)
 		}
-		if uint64(after) < before {
+		t.Logf("kill head=%d acknowledged=%d cursor_after_restart=%d", plan.head, acknowledged, after)
+		if uint64(after) < uint64(acknowledged) {
 			lost++
 		}
 		if after > 0 {
