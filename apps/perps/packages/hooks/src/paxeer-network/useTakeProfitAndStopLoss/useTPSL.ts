@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatUnits, parseUnits } from "viem";
 import { produce } from "immer";
 import { omit } from "ramda";
 import {
@@ -28,6 +29,9 @@ import { useSubAccountMutation } from "../../subAccount";
 import { useMutation } from "../../useMutation";
 import { useMarkPrice } from "../useMarkPrice";
 import { useSymbolsInfo } from "../useSymbolsInfo";
+import { usePerpsOrders } from "@paxeer-network/paxeer-backend/hooks/perps/usePerpsOrders";
+import { usePosition } from "@paxeer-network/paxeer-backend/hooks/perps/usePosition";
+import { refreshPositions } from "@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats";
 import { UpdateOrderKey, tpslCalculateHelper } from "./tp_slUtils";
 
 export type TPSLComputedData = {
@@ -53,6 +57,44 @@ export type ComputedAlgoOrder = Partial<
 export type ValidateError = {
   [P in keyof ComputedAlgoOrder]?: OrderValidationItem;
 };
+
+export function validateNativeTpSl(
+  isLong: boolean,
+  markPrice: number,
+  takeProfitPrice: number,
+  stopLossPrice: number,
+) {
+  if (
+    takeProfitPrice > 0 &&
+    (isLong ? takeProfitPrice <= markPrice : takeProfitPrice >= markPrice)
+  ) {
+    throw new TPSLValidationError(
+      `Take profit must be ${isLong ? "above" : "below"} the current mark price ${markPrice}.`,
+    );
+  }
+  if (
+    stopLossPrice > 0 &&
+    (isLong ? stopLossPrice >= markPrice : stopLossPrice <= markPrice)
+  ) {
+    throw new TPSLValidationError(
+      `Stop loss must be ${isLong ? "below" : "above"} the current mark price ${markPrice}.`,
+    );
+  }
+}
+
+export class TPSLValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TPSLValidationError";
+  }
+}
+
+export class NativePositionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NativePositionError";
+  }
+}
 
 const triggeredTPSLTriggerPriceError = {
   type: -1,
@@ -190,6 +232,8 @@ export const useTaskProfitAndStopLossInternal = (
       options?.defaultOrder?.margin_mode ??
       position?.margin_mode ??
       MarginMode.CROSS,
+    tp_trigger_price: (position as any).full_tp_sl?.tp_trigger_price,
+    sl_trigger_price: (position as any).full_tp_sl?.sl_trigger_price,
   });
 
   const symbolInfo = useSymbolsInfo()[position.symbol!]();
@@ -216,6 +260,10 @@ export const useTaskProfitAndStopLossInternal = (
   });
 
   const { orderMetadata } = usePaxeerNetworkContext();
+  const { setPositionTpSl } = usePerpsOrders();
+  const { getPositionDetails } = usePosition();
+  const nativePositionId = position.positionId ?? position.position_id;
+  const isNativePosition = nativePositionId !== undefined;
 
   useEffect(() => {
     if (!isEditing || !options?.defaultOrder) return;
@@ -535,6 +583,78 @@ export const useTaskProfitAndStopLossInternal = (
      */
     accountId?: string;
   }) => {
+    if (
+      options?.positionType === PositionType.FULL &&
+      !isEditing &&
+      position.full_tp_sl !== undefined &&
+      nativePositionId === undefined
+    ) {
+      throw new NativePositionError(
+        "Position ID is required to set native TP/SL",
+      );
+    }
+    if (isNativePosition && options?.positionType === PositionType.FULL) {
+      const details = (await getPositionDetails(
+        BigInt(nativePositionId),
+      )) as any;
+      const tpText = order.tp_trigger_price;
+      const slText = order.sl_trigger_price;
+      const initialTp = position.full_tp_sl?.tp_trigger_price;
+      const initialSl = position.full_tp_sl?.sl_trigger_price;
+      const tpUnchanged =
+        tpText === undefined ||
+        (initialTp === undefined
+          ? tpText === ""
+          : Number(tpText) === initialTp);
+      const slUnchanged =
+        slText === undefined ||
+        (initialSl === undefined
+          ? slText === ""
+          : Number(slText) === initialSl);
+      const tp = tpUnchanged
+        ? BigInt(details.takeProfitPrice ?? 0)
+        : tpText === ""
+          ? 0n
+          : parseUnits(String(tpText), 18);
+      const sl = slUnchanged
+        ? BigInt(details.stopLossPrice ?? 0)
+        : slText === ""
+          ? 0n
+          : parseUnits(String(slText), 18);
+      const mark = Number(
+        markPrice ?? position.mark_price ?? position.average_open_price,
+      );
+      validateNativeTpSl(
+        Boolean(details.isLong ?? Number(position.position_qty) > 0),
+        mark,
+        Number(formatUnits(tp, 18)),
+        Number(formatUnits(sl, 18)),
+      );
+      const receipt = await setPositionTpSl({
+        positionId: BigInt(nativePositionId),
+        isLong: Boolean(details.isLong ?? Number(position.position_qty) > 0),
+        takeProfitPrice: tp,
+        stopLossPrice: sl,
+      });
+      const updatedDetails = (await getPositionDetails(
+        BigInt(nativePositionId),
+      )) as any;
+      setOrder((current) => ({
+        ...current,
+        tp_trigger_price:
+          BigInt(updatedDetails.takeProfitPrice ?? 0) === 0n
+            ? ""
+            : formatUnits(BigInt(updatedDetails.takeProfitPrice), 18),
+        sl_trigger_price:
+          BigInt(updatedDetails.stopLossPrice ?? 0) === 0n
+            ? ""
+            : formatUnits(BigInt(updatedDetails.stopLossPrice), 18),
+      }));
+      refreshPositions();
+      if (typeof window !== "undefined")
+        window.dispatchEvent(new Event("paxeer-network:transaction"));
+      return { success: true, data: receipt };
+    }
     const defaultOrder = options?.defaultOrder;
     const orderId = defaultOrder?.algo_order_id;
 

@@ -97,8 +97,17 @@ export function nativePositionRows() {
       Number.isFinite(index) && index > 0 ? quantity * (index - entry) : 0;
     return {
       ...position,
+      positionId: position.positionId,
       symbol: info?.symbol,
       position_id: position.positionId,
+      full_tp_sl: {
+        tp_trigger_price: position.takeProfitPrice
+          ? Number(formatUnits(BigInt(position.takeProfitPrice), 18))
+          : undefined,
+        sl_trigger_price: position.stopLossPrice
+          ? Number(formatUnits(BigInt(position.stopLossPrice), 18))
+          : undefined,
+      },
       position_qty: quantity,
       average_open_price: entry,
       mark_price: mark,

@@ -13,6 +13,7 @@ import {
   useSymbolsInfo,
   useTPSLOrder,
   useTpslPriceChecker,
+  NativePositionError,
   utils,
 } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -39,9 +40,37 @@ type PropsWithTriggerPrice = {
   qty?: number;
 };
 
+export function validateNativeTpSl(
+  isLong: boolean,
+  markPrice: number,
+  takeProfitPrice: number,
+  stopLossPrice: number,
+) {
+  if (
+    takeProfitPrice > 0 &&
+    (isLong ? takeProfitPrice <= markPrice : takeProfitPrice >= markPrice)
+  ) {
+    throw new Error(
+      `Take profit must be ${isLong ? "above" : "below"} the current mark price ${markPrice}.`,
+    );
+  }
+  if (
+    stopLossPrice > 0 &&
+    (isLong ? stopLossPrice >= markPrice : stopLossPrice <= markPrice)
+  ) {
+    throw new Error(
+      `Stop loss must be ${isLong ? "below" : "above"} the current mark price ${markPrice}.`,
+    );
+  }
+}
+
 export type TPSLBuilderOptions = {
   symbol: string;
-  position?: API.Position;
+  position?: API.Position & {
+    full_tp_sl?: API.PositionTPSLExt["full_tp_sl"];
+    positionId?: string;
+    position_id?: string;
+  };
   order?: API.AlgoOrder;
   onTPSLTypeChange?: (type: AlgoOrderRootType) => void;
   isEditing?: boolean;
@@ -104,7 +133,19 @@ export const useTPSLBuilder = (
     options.position?.account_id &&
     options.position?.account_id !== state.mainAccountId;
 
-  const position = isSubAccount ? options.position : mainAccountPosition;
+  // Keep the exact row that opened the form. Matching by symbol can select a
+  // different native position when a wallet has more than one position.
+  const hasExplicitNativeId =
+    options.position?.positionId !== undefined ||
+    options.position?.position_id !== undefined ||
+    options.position?.full_tp_sl !== undefined;
+  const position = hasExplicitNativeId
+    ? options.position
+    : isSubAccount
+      ? options.position
+      : mainAccountPosition;
+  const nativePositionId = position?.positionId ?? position?.position_id;
+  const isNativePosition = nativePositionId !== undefined;
 
   const estLiqPrice = useEstLiqPriceBySymbol(
     symbol,
@@ -137,6 +178,7 @@ export const useTPSLBuilder = (
     },
   ] = useTPSLOrder(
     {
+      ...position,
       symbol,
       position_qty: position?.position_qty ?? 0,
       average_open_price: position?.average_open_price ?? 0,
@@ -430,6 +472,23 @@ export const useTPSLBuilder = (
 
   const onSubmit = async () => {
     try {
+      if (
+        effectivePositionType === PositionType.FULL &&
+        (isNativePosition || position?.full_tp_sl !== undefined) &&
+        !isEditing
+      ) {
+        if (!isNativePosition) {
+          throw new NativePositionError(
+            "Position ID is required to set native TP/SL",
+          );
+        }
+        return submit({ accountId: position?.account_id })
+          .then(() => true)
+          .catch((err) => {
+            toast.error(errorMessageForDisplay(err));
+            throw false;
+          });
+      }
       const validOrder = await validate(
         isSlPriceWarning ? undefined : (slPriceError as any),
       );
@@ -482,6 +541,7 @@ export const useTPSLBuilder = (
       isCreateMutating,
       isUpdateMutating,
     },
+    isNativePosition,
     position,
     setValues,
   } as const;

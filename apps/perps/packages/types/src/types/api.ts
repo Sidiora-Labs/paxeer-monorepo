@@ -376,6 +376,15 @@ export declare namespace API {
   }
 
   export interface Position {
+    /** Native perpetual position identifier, when this row comes from the chain. */
+    positionId?: string;
+    /** Legacy native row alias kept for older consumers. */
+    position_id?: string;
+    full_tp_sl?: {
+      tp_trigger_price?: number;
+      sl_trigger_price?: number;
+      algo_order?: AlgoOrder;
+    };
     account_id?: string;
     symbol: string;
     position_qty: number;

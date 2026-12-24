@@ -669,6 +669,12 @@ export function isUserFacingError(v: unknown): v is UserFacingError {
 
 /** Keep diagnostic text in the cause, never in a toast or form field. */
 export function errorMessageForDisplay(raw: unknown): string {
+  if (
+    raw instanceof Error &&
+    (raw.name === "NativePositionError" || raw.name === "TPSLValidationError")
+  ) {
+    return raw.message;
+  }
   return classifyError(raw).message;
 }
 
