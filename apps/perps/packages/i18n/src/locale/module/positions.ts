@@ -111,6 +111,40 @@ export const positions = {
   "positions.reverse.marketOpenShort": "Market Open Short",
   "positions.reverse.reverseToLong": "Reverse to Long",
   "positions.reverse.reverseToShort": "Reverse to Short",
+  "positions.reverse.success": "You are now {{side}} {{quantity}} {{market}}.",
+  "positions.reverse.closedNothing":
+    "Your position is closed. Nothing was opened: {{reason}}",
+  "positions.reverse.openingPending":
+    "Your position is closed. The opening order was sent and is not confirmed. Check the positions table.",
+  "positions.reverse.partialOpening":
+    "Your position is closed. {{quantity}} {{market}} was opened before the opening stopped: {{reason}}",
+  "positions.reverse.partialOpeningPending":
+    "Your position is closed. {{quantity}} {{market}} was opened. A further opening order was sent and is not confirmed. Check the positions table.",
+  "positions.reverse.closingPending":
+    "The closing order was sent and is not confirmed. No opening order was sent. Check the positions table.",
+  "positions.reverse.nothingChanged": "Nothing changed: {{reason}}",
+  "positions.reverse.closedStateTimeout":
+    "The closing order went through, but your account could not be read afterwards. Nothing was opened. Check the positions table.",
+  "positions.reverse.closeStillOpen":
+    "Your position is still open. {{closed}} {{market}} was closed and {{remaining}} {{market}} is left. Nothing was opened.",
+  "positions.reverse.closeStillOpenUnknown":
+    "Your position is still open. How much of it was closed could not be read. Nothing was opened. Check the positions table.",
+  "positions.reverse.pageInactive":
+    "The closing order went through. Nothing was opened because this page was in the background. Check the positions table.",
+  "positions.reverse.quoteUnavailable": "A fresh market quote is unavailable.",
+  "positions.reverse.oppositePosition":
+    "The opposite position already exists at this size.",
+  "positions.reverse.insufficientFunds":
+    "There are not enough funds to open the opposite position.",
+  "positions.reverse.walletChanged": "Your wallet changed.",
+  "positions.reverse.accountUnavailable":
+    "Your account could not be read, so nothing changed.",
+  "positions.reverse.openingZero":
+    "Your position is closed. The opening order filled nothing, so you hold no {{market}} position.",
+  "positions.reverse.openingUnknown":
+    "Your position is closed. The opening order went through, but its size could not be read. Check the positions table.",
+  "positions.reverse.openingPartlyUnknown":
+    "Your position is closed. {{quantity}} {{market}} was opened, but another opening order's size could not be read. Check the positions table.",
 
   // Adjust Margin
   "positions.adjustMargin.title": "Adjust Margin",

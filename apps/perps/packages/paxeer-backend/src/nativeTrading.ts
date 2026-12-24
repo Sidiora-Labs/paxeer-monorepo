@@ -67,6 +67,7 @@ import {
 } from "./hooks/perps/useContract";
 import { nativeDeposit } from "./nativeClient";
 export { planNativeOrder, type NativeOrder } from "./nativeOrderPlan";
+export { nativeOrderFunding } from "./nativeOrderPlan";
 
 export type NativeFundingReview = {
   source: string;
@@ -414,6 +415,7 @@ export async function submitNativeOrder(
         transaction_hash: receipt.transactionHash,
         filled_quantity: observed.quantity,
         filled_quantity_known: observed.known,
+        block_number: receipt.blockNumber.toString(),
       },
       timestamp: Date.now(),
     };
@@ -451,8 +453,10 @@ export async function submitNativeOrder(
       };
     const funding = nativeOrderFunding(
       planned,
-      current.freeCollateral,
-      current.walletBalances.USDC,
+      order.native_free_collateral ?? current.freeCollateral,
+      order.native_free_collateral === undefined
+        ? current.walletBalances.USDC
+        : "0",
       leverage,
       current.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
     );
@@ -727,6 +731,7 @@ export async function submitNativeOrder(
       transaction_hash: receipt.transactionHash,
       filled_quantity: observed.quantity,
       filled_quantity_known: observed.known,
+      block_number: receipt.blockNumber.toString(),
     },
     timestamp: Date.now(),
   };

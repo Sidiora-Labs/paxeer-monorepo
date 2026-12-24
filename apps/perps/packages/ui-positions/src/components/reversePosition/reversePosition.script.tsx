@@ -1,5 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
+  getStoredSlippage,
+  applyOpeningSlippage,
   useLocalStorage,
   useMarkPrice,
   usePositionStream,
@@ -10,6 +12,25 @@ import { useDataTap } from "@paxeer-network/react-app";
 import { API, MarginMode, OrderSide, OrderType } from "@paxeer-network/types";
 import { useScreen } from "@paxeer-network/ui";
 import { Decimal } from "@paxeer-network/utils";
+import { useTranslation } from "@paxeer-network/i18n";
+import { toast } from "@paxeer-network/ui";
+import {
+  classifyError,
+  errorMessageForDisplay,
+  precompileErrorName,
+} from "@paxeer-network/paxeer-backend/core/errors/classify";
+import { isPageActive } from "@paxeer-network/paxeer-backend/core/net/realtime";
+import {
+  nativeOrderFunding,
+  planNativeOrder,
+  prepareNativeQuote,
+} from "@paxeer-network/paxeer-backend/nativeTrading";
+import { getNativeSnapshot } from "@paxeer-network/paxeer-backend/runtime";
+import { nativeLotSize } from "@paxeer-network/paxeer-backend/nativeMetadata";
+import {
+  readFreeCollateralAt,
+  readPositionsAt,
+} from "@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats";
 
 export interface UseReversePositionScriptOptions {
   position: API.PositionExt | API.PositionTPSLExt;
@@ -23,6 +44,78 @@ export type ReversePositionValidationError = "belowMin" | null;
 
 // Maximum number of orders per batch request
 const MAX_BATCH_ORDER_SIZE = 20;
+const CLOSE_STATE_TIMEOUT_MS = 10_000;
+const HIDDEN_PAGE_TIMEOUT_MS = 60_000;
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function marketQuantity(value: number, decimals: number) {
+  return new Decimal(Number.isFinite(value) ? value : 0)
+    .todp(decimals)
+    .toString();
+}
+
+type ClosedPositionWaitResult =
+  | { status: "closed"; freeCollateral: number }
+  | { status: "still-open"; remaining: number }
+  | { status: "inactive" }
+  | { status: "timeout" };
+
+async function waitForClosedPosition(
+  positionId: string | number,
+  blockNumber: bigint,
+): Promise<ClosedPositionWaitResult> {
+  let deadline = Date.now() + CLOSE_STATE_TIMEOUT_MS;
+  const hiddenDeadline = Date.now() + HIDDEN_PAGE_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    // A wallet app in front hides the page: its time does not count.
+    if (!isPageActive()) {
+      if (Date.now() >= hiddenDeadline) return { status: "inactive" };
+      await sleep(250);
+      deadline = Date.now() + CLOSE_STATE_TIMEOUT_MS;
+      continue;
+    }
+    const [freeCollateral, read] = await Promise.all([
+      readFreeCollateralAt(blockNumber),
+      readPositionsAt(blockNumber),
+    ]);
+    if (read && !read.stale) {
+      const row = read.positions.find(
+        (candidate: any) => String(candidate.positionId) === String(positionId),
+      );
+      if (row)
+        return {
+          status: "still-open",
+          remaining: Number(row.sizeBase ?? Number.NaN) / 1e18,
+        };
+      if (freeCollateral !== false && Number.isFinite(freeCollateral))
+        return { status: "closed", freeCollateral };
+    }
+    await sleep(250);
+  }
+  return { status: "timeout" };
+}
+
+function definitelyNotSent(error: unknown) {
+  const classified = classifyError(error);
+  let current: any = error;
+  for (let depth = 0; current && depth < 8; depth++) {
+    if (
+      current.name === "TransactionRevertedError" ||
+      current.submissionPhase === "preflight"
+    )
+      return true;
+    current = current.cause;
+  }
+  return (
+    classified.code === "WALLET_USER_REJECTED" ||
+    classified.code.startsWith("VALIDATION_") ||
+    classified.code.startsWith("TRADE_") ||
+    classified.code === "RPC_SUBMISSION_TIMEOUT"
+  );
+}
 
 /**
  * Hook for managing reverse position enabled state
@@ -74,6 +167,7 @@ export const useReversePositionScript = (
   options?: UseReversePositionScriptOptions,
 ) => {
   const { position, onSuccess, onError } = options || {};
+  const { t } = useTranslation();
   const { isEnabled, setEnabled } = useReversePositionEnabled();
 
   // Get pnlNotionalDecimalPrecision from localStorage
@@ -208,12 +302,11 @@ export const useReversePositionScript = (
     };
   }, [position, symbolInfo, reverseQty, baseMax, baseDp]);
 
-  console.log("splitOrders", reverseQty, baseMax, splitOrders);
-
   // Local state to track the entire reverse position process
   // This is needed because when orders are split into multiple batches,
   // the mutation's isMutating only reflects the current batch
   const [isReversing, setIsReversing] = useState(false);
+  const reversingRef = useRef(false);
 
   // Batch order mutation - always use batch API
   const [doBatchCreateOrder] = useSubAccountMutation(
@@ -236,44 +329,338 @@ export const useReversePositionScript = (
       return false;
     }
 
+    if (reversingRef.current) return false;
+
+    reversingRef.current = true;
     setIsReversing(true);
+    let closeComplete = false;
+    let closeAttempted = false;
     try {
-      // INSERT_YOUR_CODE
-      // Check if splitOrders.orders length > MAX_BATCH_ORDER_SIZE
-      const ordersArray = splitOrders.orders;
-      if (ordersArray.length > MAX_BATCH_ORDER_SIZE) {
-        for (let i = 0; i < ordersArray.length; i += MAX_BATCH_ORDER_SIZE) {
-          const batch = ordersArray.slice(i, i + MAX_BATCH_ORDER_SIZE);
+      const slippage = getStoredSlippage();
+      const ordersArray = applyOpeningSlippage(splitOrders.orders, slippage);
+      const closeOrders = ordersArray.filter((order) => order.reduce_only);
+      const openOrders = ordersArray
+        .filter((order) => !order.reduce_only)
+        .map((order) => ({
+          ...order,
+          leverage: position.leverage || 1,
+        }));
+      const nativePositionId =
+        (position as API.PositionExt & { position_id?: string | number })
+          .position_id ??
+        (position as API.PositionExt & { positionId?: string | number })
+          .positionId;
+      if (nativePositionId == null || !getNativeSnapshot().address) {
+        if (ordersArray.length <= MAX_BATCH_ORDER_SIZE) {
           const result = await doBatchCreateOrder({
-            orders: batch,
+            orders: ordersArray,
             symbol: position.symbol,
           });
-          // because create order rate limit is 10 orders per second, so we need to wait for the next batch
-          // add 10% buffer to the wait time
-          await new Promise((resolve) =>
-            setTimeout(resolve, batch.length * 110),
-          );
-          // Optional: check result and handle possible errors (stop if failed)
-          if (!result || result.error) {
+          if (!result || result.error)
             throw result?.error || new Error("Batch order failed");
+        } else {
+          for (let i = 0; i < ordersArray.length; i += MAX_BATCH_ORDER_SIZE) {
+            const batch = ordersArray.slice(i, i + MAX_BATCH_ORDER_SIZE);
+            const result = await doBatchCreateOrder({
+              orders: batch,
+              symbol: position.symbol,
+            });
+            await new Promise((resolve) =>
+              setTimeout(resolve, batch.length * 110),
+            );
+            if (!result || result.error)
+              throw result?.error || new Error("Batch order failed");
           }
         }
-      } else {
-        const result = await doBatchCreateOrder({
-          orders: ordersArray,
-          symbol: position.symbol,
-        });
-        if (!result || result.error) {
-          throw result?.error || new Error("Batch order failed");
+        onSuccess?.();
+        return true;
+      }
+      const mark =
+        getNativeSnapshot().markets.find(
+          (row: any) =>
+            row.symbol === symbol.replace(/^PERP_/, "").replace(/_USDC$/, ""),
+        )?.mark_price ?? symbolMarketPrice;
+      const current = getNativeSnapshot();
+      if (current.freeCollateral === null || !Number.isFinite(mark)) {
+        const error = new Error(t("positions.reverse.accountUnavailable"));
+        toast.error(error.message);
+        onError?.(error);
+        return false;
+      }
+      try {
+        const leverage = position.leverage || 1;
+        const feeBps = current.feeTier?.takerBps ?? 4.5;
+        const plans = openOrders.map((order) =>
+          planNativeOrder(
+            order,
+            Number(mark),
+            leverage,
+            nativeLotSize(order.symbol),
+          ),
+        );
+        const required = plans.reduce(
+          (total, plan) =>
+            total +
+            Number(
+              nativeOrderFunding(plan, 0, "0", leverage, feeBps).requiredAmount,
+            ) /
+              1_000_000,
+          0,
+        );
+        const rawPosition = position as API.PositionExt & {
+          margin?: number | string;
+          collateral?: number | string;
+        };
+        const margin = Number(
+          rawPosition.margin ?? rawPosition.collateral ?? 0,
+        );
+        const pnl = Number(position.unrealized_pnl ?? 0);
+        const closingFee =
+          Math.abs(reverseQty * Number(mark) * feeBps) / 10_000;
+        if (current.freeCollateral + margin + pnl - closingFee < required)
+          throw new Error(t("positions.reverse.insufficientFunds"));
+      } catch (error) {
+        const wrapped = new Error(
+          t("positions.reverse.nothingChanged", {
+            reason: errorMessageForDisplay(error),
+          }),
+        );
+        toast.error(wrapped.message);
+        onError?.(wrapped);
+        return false;
+      }
+      let closeBlock: bigint | undefined;
+      closeAttempted = true;
+      const closeOrder = {
+        ...closeOrders[0],
+        order_quantity: new Decimal(reverseQty).todp(baseDp).toString(),
+        native_position_id: nativePositionId,
+        native_close_all: true,
+      };
+      const closeResult = await doBatchCreateOrder({
+        orders: [closeOrder],
+        symbol: position.symbol,
+      });
+      if (!closeResult || closeResult.error)
+        throw closeResult?.error || new Error("Close order failed");
+      const closeRow = closeResult.data?.rows?.[0] ?? closeResult.rows?.[0];
+      const closeBlockValue =
+        closeRow?.data?.block_number ??
+        closeRow?.block_number ??
+        closeResult.data?.block_number ??
+        closeResult.block_number;
+      if (typeof closeBlockValue === "bigint") closeBlock = closeBlockValue;
+      else if (
+        typeof closeBlockValue === "string" &&
+        /^\d+$/.test(closeBlockValue)
+      )
+        closeBlock = BigInt(closeBlockValue);
+      closeComplete = true;
+      if (closeBlock === undefined) {
+        const error = new Error(t("positions.reverse.closedStateTimeout"));
+        toast.error(error.message);
+        onError?.(error);
+        return false;
+      }
+      const closeData = closeRow?.data ?? closeRow ?? {};
+      const closeFilledKnown = closeData.filled_quantity_known !== false;
+      const closeFilled = Number(closeData.filled_quantity ?? 0);
+      const closeWait = await waitForClosedPosition(
+        nativePositionId,
+        closeBlock,
+      );
+      if (closeWait.status === "inactive") {
+        const error = new Error(t("positions.reverse.pageInactive"));
+        toast.error(error.message);
+        onError?.(error);
+        return false;
+      }
+      if (closeWait.status === "timeout") {
+        const error = new Error(t("positions.reverse.closedStateTimeout"));
+        toast.error(error.message);
+        onError?.(error);
+        return false;
+      }
+      if (closeWait.status === "still-open") {
+        const remaining = Number.isFinite(closeWait.remaining)
+          ? closeWait.remaining
+          : closeFilledKnown
+            ? Math.max(reverseQty - closeFilled, 0)
+            : undefined;
+        const error = new Error(
+          closeFilledKnown && remaining !== undefined
+            ? t("positions.reverse.closeStillOpen", {
+                closed: marketQuantity(closeFilled, baseDp),
+                remaining: marketQuantity(remaining, baseDp),
+                market: symbolInfo?.("base") ?? position.symbol,
+              })
+            : t("positions.reverse.closeStillOpenUnknown"),
+        );
+        toast.error(error.message);
+        onError?.(error);
+        return false;
+      }
+      let freeCollateral = closeWait.freeCollateral;
+      let opened = 0;
+      let openedKnown = true;
+      const market = symbolInfo?.("base") ?? position.symbol;
+      const stoppedText = (reason: string) =>
+        !openedKnown
+          ? t("positions.reverse.openingUnknown")
+          : opened > 0
+            ? t("positions.reverse.partialOpening", {
+                quantity: marketQuantity(opened, baseDp),
+                market,
+                reason,
+              })
+            : t("positions.reverse.closedNothing", { reason });
+      for (const order of openOrders) {
+        const snapshot = getNativeSnapshot();
+        const nativeSymbol = symbol.replace(/^PERP_/, "").replace(/_USDC$/, "");
+        const markPrice =
+          snapshot.markets.find((row: any) => row.symbol === nativeSymbol)
+            ?.mark_price ?? symbolMarketPrice;
+        const leverage = position.leverage || 1;
+        let quote: Awaited<ReturnType<typeof prepareNativeQuote>> | undefined;
+        let oppositeSeen = false;
+        let paidFrom: number;
+        try {
+          if (snapshot.address !== current.address)
+            throw new Error(t("positions.reverse.walletChanged"));
+          if (!Number.isFinite(markPrice))
+            throw new Error(t("positions.reverse.quoteUnavailable"));
+          const quoteDeadline = Date.now() + CLOSE_STATE_TIMEOUT_MS;
+          while (Date.now() < quoteDeadline) {
+            try {
+              quote = await prepareNativeQuote(
+                order,
+                Number(markPrice),
+                leverage,
+              );
+              if (quote.closeOnly) {
+                oppositeSeen = true;
+                await sleep(250);
+                continue;
+              }
+              break;
+            } catch (error) {
+              if (precompileErrorName(error) !== "PerpsUnknownPosition")
+                throw error;
+              await sleep(250);
+            }
+          }
+          if (!quote || quote.closeOnly)
+            throw new Error(
+              t(
+                oppositeSeen
+                  ? "positions.reverse.oppositePosition"
+                  : "positions.reverse.quoteUnavailable",
+              ),
+            );
+          const latest = getNativeSnapshot();
+          const funding = nativeOrderFunding(
+            quote.plan,
+            freeCollateral,
+            "0",
+            leverage,
+            latest.feeTier?.takerBps ?? 4.5,
+          );
+          if (funding.source !== "margin")
+            throw new Error(t("positions.reverse.insufficientFunds"));
+          paidFrom = freeCollateral;
+          freeCollateral -= Number(funding.requiredAmount) / 1_000_000;
+        } catch (error) {
+          const wrapped = new Error(stoppedText(errorMessageForDisplay(error)));
+          toast.error(wrapped.message);
+          onError?.(wrapped);
+          return false;
+        }
+        try {
+          const result = await doBatchCreateOrder({
+            orders: [
+              {
+                ...order,
+                native_quote_id: quote.id,
+                native_free_collateral: paidFrom,
+              },
+            ],
+            symbol: position.symbol,
+          });
+          if (!result || result.error)
+            throw result?.error || new Error("Opening order failed");
+          const row = result.data?.rows?.[0] ?? result.rows?.[0];
+          const data = row?.data ?? {};
+          const filled = Number(data.filled_quantity ?? 0);
+          if (data.filled_quantity_known === false) openedKnown = false;
+          else if (Number.isFinite(filled)) opened += filled;
+        } catch (error) {
+          const wrapped = new Error(
+            definitelyNotSent(error)
+              ? stoppedText(errorMessageForDisplay(error))
+              : opened > 0
+                ? t("positions.reverse.partialOpeningPending", {
+                    quantity: marketQuantity(opened, baseDp),
+                    market,
+                  })
+                : t("positions.reverse.openingPending"),
+          );
+          toast.error(wrapped.message);
+          onError?.(wrapped);
+          return false;
         }
       }
+      if (!openedKnown) {
+        const error = new Error(
+          t(
+            opened > 0
+              ? "positions.reverse.openingPartlyUnknown"
+              : "positions.reverse.openingUnknown",
+            {
+              quantity: marketQuantity(opened, baseDp),
+              market,
+            },
+          ),
+        );
+        toast.error(error.message);
+        onError?.(error);
+        return false;
+      }
+      if (opened === 0) {
+        const error = new Error(t("positions.reverse.openingZero", { market }));
+        toast.error(error.message);
+        onError?.(error);
+        return false;
+      }
+      const side = isLong
+        ? t("positions.positionSide.short")
+        : t("positions.positionSide.long");
+      const quantity = marketQuantity(opened, baseDp);
+      toast.success(
+        t("positions.reverse.success", {
+          side,
+          quantity,
+          market,
+        }),
+      );
       onSuccess?.();
-
       return true;
     } catch (error: any) {
-      onError?.(error);
+      const wrapped = new Error(
+        closeComplete
+          ? t("positions.reverse.closedNothing", {
+              reason: errorMessageForDisplay(error),
+            })
+          : closeAttempted && !definitelyNotSent(error)
+            ? t("positions.reverse.closingPending")
+            : t("positions.reverse.nothingChanged", {
+                reason: errorMessageForDisplay(error),
+              }),
+      );
+      toast.error(wrapped.message);
+      onError?.(wrapped);
       return false;
     } finally {
+      reversingRef.current = false;
       setIsReversing(false);
     }
   }, [
@@ -287,6 +674,8 @@ export const useReversePositionScript = (
     validationError,
     onSuccess,
     onError,
+    t,
+    symbolMarketPrice,
   ]);
 
   // Get display information

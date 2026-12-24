@@ -1,0 +1,388 @@
+// @vitest-environment happy-dom
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+  snapshot: {
+    address: "0x0000000000000000000000000000000000000001",
+    chainId: 125,
+    markets: [{ symbol: "PAX", mark_price: 10 }],
+    positions: [{ positionId: "7", position_qty: 5 }],
+    freeCollateral: 100,
+    walletBalances: { USDC: "0" },
+    feeTier: { takerBps: 4.5 },
+  },
+  calls: [] as any[],
+  positionRead: { positions: [] as any[], stale: false } as any,
+  accountReads: [100] as any[],
+  closeBlock: "123" as string | bigint | undefined,
+  closeFill: { filled_quantity: "5", filled_quantity_known: true } as any,
+  openResults: [] as any[],
+  quoteErrors: [] as any[],
+  quoteNames: [] as any[],
+  active: true,
+  fundingReads: [] as any[],
+}));
+
+vi.mock("@paxeer-network/hooks", () => ({
+  getStoredSlippage: () => 1,
+  applyOpeningSlippage: (orders: any[]) => orders,
+  useLocalStorage: (_key: string, fallback: any) => [fallback, vi.fn()],
+  useMarkPrice: () => ({ data: 10 }),
+  usePositionStream: () => [{ rows: [] }],
+  useSymbolsInfo: () => ({
+    PERP_PAX_USDC: (key: string) =>
+      ({
+        base_min: 0.1,
+        base_max: 100,
+        base_dp: 2,
+        base: "PAX",
+        quote: "USDC",
+        quote_dp: 2,
+      })[key],
+  }),
+  useSubAccountMutation: () => [
+    async (body: any) => {
+      state.calls.push(body);
+      if (state.calls.length === 1) {
+        return {
+          data: {
+            rows: [
+              {
+                data: {
+                  block_number: state.closeBlock,
+                  ...state.closeFill,
+                },
+              },
+            ],
+          },
+        };
+      }
+      return (
+        state.openResults[state.calls.length - 2] ?? {
+          data: {
+            rows: [
+              { data: { filled_quantity: "5", filled_quantity_known: true } },
+            ],
+          },
+        }
+      );
+    },
+  ],
+}));
+vi.mock("@paxeer-network/react-app", () => ({
+  useDataTap: (value: any) => value ?? [],
+}));
+vi.mock("@paxeer-network/types", () => ({
+  API: {},
+  MarginMode: { CROSS: "CROSS" },
+  OrderSide: { BUY: "BUY", SELL: "SELL" },
+  OrderType: { MARKET: "MARKET" },
+}));
+vi.mock("@paxeer-network/ui", () => ({
+  useScreen: () => ({ isMobile: false, isDesktop: true }),
+  toast: { error: vi.fn(), success: vi.fn() },
+}));
+vi.mock("@paxeer-network/i18n", () => ({
+  useTranslation: () => ({
+    t: (key: string, values?: any) =>
+      values ? `${key}:${JSON.stringify(values)}` : key,
+  }),
+}));
+vi.mock("@paxeer-network/paxeer-backend/core/net/realtime", () => ({
+  isPageActive: () => state.active,
+}));
+vi.mock("@paxeer-network/paxeer-backend/core/errors/classify", () => ({
+  classifyError: (error: any) => ({
+    code: error?.code ?? "UNKNOWN",
+    message: error?.message ?? "error",
+  }),
+  errorMessageForDisplay: (error: any) => error?.message ?? String(error),
+  precompileErrorName: () => state.quoteNames.shift() ?? null,
+}));
+vi.mock("@paxeer-network/paxeer-backend/nativeTrading", () => ({
+  planNativeOrder: () => ({ sizeUsd: 50n }),
+  nativeOrderFunding: (plan: any, freeMargin: any, wallet: any) => {
+    state.fundingReads.push({ plan, freeMargin, wallet });
+    return { source: "margin", requiredAmount: 1n };
+  },
+  prepareNativeQuote: vi.fn(async () => {
+    const error = state.quoteErrors.shift();
+    if (error) throw error;
+    return { id: "quote-1", plan: { sizeUsd: 50n }, closeOnly: false };
+  }),
+}));
+vi.mock("@paxeer-network/paxeer-backend/nativeMetadata", () => ({
+  nativeLotSize: () => 1n,
+}));
+vi.mock("@paxeer-network/paxeer-backend/runtime", () => ({
+  getNativeSnapshot: () => state.snapshot,
+}));
+vi.mock("@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats", () => ({
+  readPositionsAt: vi.fn(async () => state.positionRead),
+  readFreeCollateralAt: vi.fn(async () => state.accountReads.shift() ?? 100),
+}));
+
+const { toast } = await import("@paxeer-network/ui");
+const { useReversePositionScript } = await import("./reversePosition.script");
+
+function renderReverse(position: any = {}) {
+  return renderHook(() =>
+    useReversePositionScript({
+      position: {
+        symbol: "PERP_PAX_USDC",
+        position_qty: 5,
+        leverage: 2,
+        position_id: "7",
+        margin_mode: "CROSS",
+        account_id: "a",
+        ...position,
+      } as any,
+    }),
+  );
+}
+
+beforeEach(() => {
+  state.calls.length = 0;
+  state.positionRead = { positions: [], stale: false };
+  state.accountReads = [100];
+  state.closeBlock = "123";
+  state.closeFill = { filled_quantity: "5", filled_quantity_known: true };
+  state.openResults = [];
+  state.quoteErrors = [];
+  state.quoteNames = [];
+  state.active = true;
+  state.fundingReads.length = 0;
+  state.snapshot.address =
+    "0x0000000000000000000000000000000000000001" as `0x${string}`;
+  state.snapshot.positions = [{ positionId: "7", position_qty: 5 }];
+  state.snapshot.freeCollateral = 100;
+  vi.clearAllMocks();
+});
+
+describe("native reverse sequence", () => {
+  it("reverses both directions with one close and the position leverage", async () => {
+    for (const position_qty of [5, -5]) {
+      state.calls.length = 0;
+      const { result, unmount } = renderReverse({ position_qty });
+      await act(async () => {
+        await result.current.reversePosition();
+      });
+      expect(state.calls).toHaveLength(2);
+      expect(state.calls[0].orders).toHaveLength(1);
+      expect(state.calls[0].orders[0]).toMatchObject({
+        native_close_all: true,
+        native_position_id: "7",
+      });
+      expect(state.calls[1].orders[0]).toMatchObject({
+        native_quote_id: "quote-1",
+        leverage: 2,
+        order_quantity: "5",
+      });
+      expect(vi.mocked(toast.success)).toHaveBeenLastCalledWith(
+        'positions.reverse.success:{"side":"positions.positionSide.' +
+          (position_qty > 0 ? "short" : "long") +
+          '","quantity":"5","market":"PAX"}',
+      );
+      unmount();
+    }
+  });
+
+  it.each([
+    ["zero", "0", true, 5],
+    ["partial", "2.5", true, 2.5],
+    ["unknown", "0", false, 2.5],
+  ])(
+    "does not open when the close is %s and the position remains",
+    async (_name, filled, known, remaining) => {
+      state.closeFill = {
+        filled_quantity: filled,
+        filled_quantity_known: known,
+      };
+      state.positionRead = {
+        positions: [{ positionId: "7", sizeBase: BigInt(remaining * 1e18) }],
+        stale: false,
+      };
+      const { result } = renderReverse();
+      await act(async () => {
+        await result.current.reversePosition();
+      });
+      expect(state.calls).toHaveLength(1);
+      expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
+        known
+          ? `positions.reverse.closeStillOpen:{"closed":"${filled}","remaining":"${remaining}","market":"PAX"}`
+          : "positions.reverse.closeStillOpenUnknown",
+      );
+    },
+  );
+
+  it("uses the account value read at the close block even after a stale update", async () => {
+    state.accountReads = [42];
+    state.snapshot.freeCollateral = 1;
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(2);
+    expect(state.fundingReads.at(-1)).toMatchObject({
+      freeMargin: 42,
+      wallet: "0",
+    });
+    expect(state.calls[1].orders[0].native_free_collateral).toBe(42);
+  });
+
+  it("waits through two unknown-position quote errors before opening", async () => {
+    state.quoteErrors = [new Error("unknown"), new Error("unknown")];
+    state.quoteNames = ["PerpsUnknownPosition", "PerpsUnknownPosition"];
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(2);
+  });
+
+  it("does not send a close when the account cannot fund the opening", async () => {
+    state.snapshot.freeCollateral = 0;
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(0);
+    expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
+      expect.stringContaining("positions.reverse.nothingChanged"),
+    );
+  });
+
+  it("reports an opening sent without confirmation as pending", async () => {
+    state.openResults = [{ error: new Error("receipt timeout") }];
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(2);
+    expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
+      expect.stringContaining("positions.reverse.openingPending"),
+    );
+  });
+
+  it("keeps the BASE batch path for a non-native account", async () => {
+    state.snapshot.address = null;
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(1);
+    expect(state.calls[0].orders).toHaveLength(2);
+    expect(state.calls[0].orders[0]).not.toHaveProperty("native_close_all");
+  });
+
+  it("does not open when the close response has no block number", async () => {
+    state.closeBlock = undefined;
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(1);
+    expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
+      expect.stringContaining("positions.reverse.closedStateTimeout"),
+    );
+  });
+
+  it("keeps confirmed opening size when another opening size is unknown", async () => {
+    state.openResults = [
+      {
+        data: {
+          rows: [
+            { data: { filled_quantity: "0.3", filled_quantity_known: true } },
+          ],
+        },
+      },
+      {
+        data: {
+          rows: [
+            { data: { filled_quantity: null, filled_quantity_known: false } },
+          ],
+        },
+      },
+    ];
+    const { result } = renderReverse({ position_qty: 150 });
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls.length).toBeGreaterThan(2);
+    expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
+      expect.stringContaining('"quantity":"0.3"'),
+    );
+  });
+
+  it("says what was opened when a later opening order cannot be quoted", async () => {
+    const { prepareNativeQuote } =
+      await import("@paxeer-network/paxeer-backend/nativeTrading");
+    vi.mocked(prepareNativeQuote)
+      .mockResolvedValueOnce({
+        id: "quote-1",
+        plan: { sizeUsd: 50n },
+        closeOnly: false,
+      } as any)
+      .mockRejectedValueOnce(new Error("no book"));
+    const { result } = renderReverse({ position_qty: 150 });
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(2);
+    expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
+      'positions.reverse.partialOpening:{"quantity":"5","market":"PAX","reason":"no book"}',
+    );
+  });
+
+  it("opens nothing for another wallet", async () => {
+    const { readPositionsAt } =
+      await import("@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats");
+    vi.mocked(readPositionsAt).mockImplementationOnce(async () => {
+      state.snapshot = {
+        ...state.snapshot,
+        address: "0x0000000000000000000000000000000000000002",
+      };
+      return { positions: [], stale: false };
+    });
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(1);
+    expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
+      expect.stringContaining("positions.reverse.walletChanged"),
+    );
+  });
+
+  it("goes on when a page hidden by the wallet comes back", async () => {
+    state.active = false;
+    setTimeout(() => {
+      state.active = true;
+    }, 600);
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(2);
+  });
+
+  it("opens nothing when the page stays hidden for a minute", async () => {
+    vi.useFakeTimers();
+    try {
+      state.active = false;
+      const { result } = renderReverse();
+      await act(async () => {
+        const run = result.current.reversePosition();
+        await vi.advanceTimersByTimeAsync(61_000);
+        await run;
+      });
+      expect(state.calls).toHaveLength(1);
+      expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
+        "positions.reverse.pageInactive",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

@@ -228,23 +228,30 @@ const _requestPositionDetails = oneWaveAtATime(async () => {
   _notify();
 });
 
-async function _fetchAccount(session: PortfolioSession) {
+async function _fetchAccount(
+  session: PortfolioSession,
+  blockNumber?: bigint,
+): Promise<number | false> {
   const addr = session.address;
-  if (!isPageActive()) return;
+  if (!isPageActive()) return false;
   const request = ++session.accountRequest;
   const current = () =>
     _session === session && request === session.accountRequest;
   try {
-    const account = await getPublicClient().readContract(
-      buildGetAccount(addr as `0x${string}`),
-    );
-    if (!current()) return;
+    const account = (await getPublicClient().readContract({
+      ...buildGetAccount(addr as `0x${string}`),
+      ...(blockNumber === undefined ? {} : { blockNumber }),
+    } as any)) as AccountTotals & {
+      maintenanceMarginUsd: AccountState["maintenanceMarginUsd"];
+    };
+    if (!current()) return false;
     _setRaw({
       account,
       accountAddress: addr,
       accountLoaded: true,
       maintenanceMarginUsd: account.maintenanceMarginUsd,
     });
+    return portfolioFromAccount(account, _raw.positions).freeCollateral;
   } catch {
     // Preserve the last successful account snapshot. An empty account is a
     // valid result, so resetting to EMPTY_ACCOUNT here would display zeroes
@@ -255,6 +262,7 @@ async function _fetchAccount(session: PortfolioSession) {
       _requestPositionDetails();
     }
   }
+  return false;
 }
 
 const POSITION_CHANGED_QUERY = /* GraphQL */ `
@@ -292,7 +300,7 @@ function eventBlockNumber(event: Event): bigint | undefined {
 async function _fetchPositionsOnce(
   session: PortfolioSession,
   requiredBlock?: bigint,
-) {
+): Promise<{ positions: any[]; stale: boolean } | null> {
   clearTimeout(session.retry);
   const addr = session.address;
   if (
@@ -319,7 +327,7 @@ async function _fetchPositionsOnce(
     ]);
     // A full-list push supersedes every snapshot already in flight. Session
     // identity also invalidates requests across a stop/reopen of the same account.
-    if (!current()) return;
+    if (!current()) return null;
     if (chainResult.status !== "fulfilled") throw chainResult.reason;
     const chainRows = chainResult.value;
     if (
@@ -359,8 +367,12 @@ async function _fetchPositionsOnce(
         if (current()) void _fetchPositionsOnce(session);
       }, 750);
     }
+    return {
+      positions: merged,
+      stale: Boolean((chainResult.value as any).stale),
+    };
   } catch {
-    if (!current()) return;
+    if (!current()) return null;
     // Keep an empty first response in the loading state so a failed chain
     // read never gets rendered as a confirmed "no results" answer.
     _setRaw({ positionsStale: true, isLoading: !_raw.positionsLoaded });
@@ -369,6 +381,7 @@ async function _fetchPositionsOnce(
     session.retry = setTimeout(() => {
       if (current()) void _fetchPositionsOnce(session);
     }, delay);
+    return null;
   }
 }
 
@@ -394,6 +407,16 @@ export function refreshPositions(blockNumber?: bigint) {
       if (_session === session) _fetchPositionsOnce(session, blockNumber);
     }, delay);
   }
+}
+
+/** One read of the open positions, at or after a transaction's block. */
+export async function readPositionsAt(blockNumber: bigint) {
+  return _session ? _fetchPositionsOnce(_session, blockNumber) : null;
+}
+
+/** Free collateral as of a transaction's block, false when it cannot be read. */
+export async function readFreeCollateralAt(blockNumber: bigint) {
+  return _session ? _fetchAccount(_session, blockNumber) : false;
 }
 
 function refreshAccount() {
