@@ -13,6 +13,7 @@ import { getNativeSnapshot, updateNativeSnapshot } from "./runtime";
 import {
   executeNativeOrder,
   cancelNativeOrder,
+  cancelNativeTpSlRows,
   replaceNativeLimitOrder,
 } from "./nativeTrading";
 import { COLLATERAL_TOKENS, PERPS_MARKETS } from "./core/perps/config";
@@ -203,6 +204,15 @@ export class NativeCapabilityError extends Error {
 }
 export function nativePositionRows() {
   const snapshot = getNativeSnapshot();
+  const priceOrUndefined = (value: unknown) => {
+    if (value === undefined || value === null) return undefined;
+    try {
+      const raw = BigInt(value as string | bigint);
+      return raw > 0n ? Number(formatUnits(raw, 18)) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
   const rows = snapshot.positions.map((position) => {
     const market = PERPS_MARKETS.find(
       (row) => row.marketId === Number(position.marketId),
@@ -242,8 +252,13 @@ export function nativePositionRows() {
       Number.isFinite(index) && index > 0 ? quantity * (index - entry) : 0;
     return {
       ...position,
+      positionId: position.positionId,
       symbol: info?.symbol,
       position_id: position.positionId,
+      full_tp_sl: {
+        tp_trigger_price: priceOrUndefined(position.takeProfitPrice),
+        sl_trigger_price: priceOrUndefined(position.stopLossPrice),
+      },
       position_qty: quantity,
       average_open_price: entry,
       mark_price: mark,
@@ -386,7 +401,8 @@ export function orderBelongsToList(
       type.includes("STOP") && !["STOP_LOSS", "TAKE_PROFIT"].includes(type)
     );
   if (algoType === "TRAILING_STOP") return type.includes("TRAILING");
-  if (algoType === "POSITIONAL_TP_SL") return false;
+  if (algoType === "POSITIONAL_TP_SL")
+    return type === "TAKE_PROFIT" || type === "STOP_LOSS";
   if (algoType === "TP_SL") return ["TAKE_PROFIT", "STOP_LOSS"].includes(type);
   return true;
 }
@@ -486,6 +502,13 @@ export async function nativeRequest(
     if (/\/(?:algo\/)?orders$/.test(path) && method === "DELETE") {
       const query = new URLSearchParams(location.searchParams);
       query.set("status", "INCOMPLETE");
+      const algoType =
+        query
+          .getAll("algo_type")
+          .flatMap((value) => value.split(","))
+          .map((value) => value.trim())
+          .filter(Boolean)
+          .join(",") || null;
       // Read every filtered page before asking the wallet to cancel anything.
       const pageSize = Math.max(100, Number(query.get("size") ?? 100));
       query.set("size", String(pageSize));
@@ -504,6 +527,17 @@ export async function nativeRequest(
         (row: any) =>
           `${row.symbol ?? "unknown"} ${String(row.side ?? "").toLowerCase()} ${row.order_quantity ?? row.quantity ?? ""} at ${row.order_price ?? row.price ?? ""}`,
       );
+      const algoTypes = algoType
+        ?.split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (
+        path.includes("/algo/") &&
+        algoTypes?.some((value) => value === "POSITIONAL_TP_SL")
+      ) {
+        const cancelled = await cancelNativeTpSlRows(rows);
+        return success({ rows: cancelled });
+      }
       const cancelled = await cancelNativeOrdersSequentially(
         rows.map((row: any) => String(row.order_id ?? row.algo_order_id ?? "")),
         cancelNativeOrder,
@@ -672,7 +706,13 @@ export async function nativeRequest(
         )?.marketId
       : undefined;
     const side = location.searchParams.get("side");
-    const algoType = location.searchParams.get("algo_type");
+    const algoType =
+      location.searchParams
+        .getAll("algo_type")
+        .flatMap((value) => value.split(","))
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .join(",") || null;
     const start = location.searchParams.get("start_t");
     const end = location.searchParams.get("end_t");
     const requestedStatus = location.searchParams.get("status");
@@ -699,10 +739,18 @@ export async function nativeRequest(
       )
         throw new Error("Account changed while open orders were being read");
       const algo = path.includes("/algo/");
+      const requestedAlgoTypes = algoType
+        ?.split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
       const filtered = chainRows.filter((row) => {
         if (wantedSymbol && row.symbol !== wantedSymbol) return false;
         if (side && row.side !== side) return false;
-        return orderBelongsToList(row.type, algo, algoType);
+        return requestedAlgoTypes?.length
+          ? requestedAlgoTypes.some((value) =>
+              orderBelongsToList(row.type, algo, value),
+            )
+          : orderBelongsToList(row.type, algo, null);
       });
       const size = Math.max(1, Number(location.searchParams.get("size") ?? 50));
       const page = Math.max(1, Number(location.searchParams.get("page") ?? 1));

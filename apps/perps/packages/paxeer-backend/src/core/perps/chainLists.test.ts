@@ -251,9 +251,16 @@ describe("chain open lists with a real viem client", () => {
       unavailableAfter: new Map([["getPositionDetails:2", 7n]]),
     });
     const rows = await readChainOpenPositions(account, fixture.client, {
-      previous: [{ positionId: "2", status: "open" }],
+      previous: [
+        {
+          positionId: "2",
+          status: "open",
+          takeProfitPrice: "12000000000000000000",
+        },
+      ],
     });
     expect(rows.map((row) => row.positionId)).toEqual(["1", "2"]);
+    expect(rows[1].takeProfitPrice).toBe("12000000000000000000");
     expect(rows.stale).toBe(true);
   });
 

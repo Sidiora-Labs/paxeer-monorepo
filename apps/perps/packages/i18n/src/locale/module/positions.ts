@@ -34,6 +34,7 @@ export const positions = {
 
   "positions.column.liqPrice": "Liq. price",
   "positions.column.noLiqPrice": "No liquidation price",
+  "positions.column.noLiqPrice.short": "None",
   "positions.column.noLiqPrice.tooltip":
     "The chain reports no liquidation price at the current collateral.",
   "positions.column.unrealPnl.tooltip":

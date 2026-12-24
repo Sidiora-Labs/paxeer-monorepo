@@ -4,6 +4,15 @@ export interface PositionDetailFields {
   sizeBase?: string;
   liquidationPrice?: string;
   fundingOwedUsd?: string;
+  takeProfitPrice?: string;
+  stopLossPrice?: string;
+}
+
+/** The chain holds zero where no price is set. */
+function priceOrUndefined(value: string | undefined): number | undefined {
+  return value && BigInt(value) > 0n
+    ? Number(formatUnits(BigInt(value), 18))
+    : undefined;
 }
 
 export type PositionDetailsById = Record<string, PositionDetailFields>;
@@ -56,6 +65,10 @@ export function positionDetailFields(answer: unknown): PositionDetailFields {
     fields.liquidationPrice = answer.liquidationPrice.toString();
   if ("fundingOwedUsd" in answer && typeof answer.fundingOwedUsd === "bigint")
     fields.fundingOwedUsd = answer.fundingOwedUsd.toString();
+  if ("takeProfitPrice" in answer && typeof answer.takeProfitPrice === "bigint")
+    fields.takeProfitPrice = answer.takeProfitPrice.toString();
+  if ("stopLossPrice" in answer && typeof answer.stopLossPrice === "bigint")
+    fields.stopLossPrice = answer.stopLossPrice.toString();
   return fields;
 }
 
@@ -83,9 +96,16 @@ export function mergePositionDetails<
 ): (T & PositionDetailFields)[] {
   return positions.map((position) => {
     const id = String(position.positionId);
-    return Object.hasOwn(details, id)
-      ? { ...position, ...details[id] }
-      : position;
+    if (!Object.hasOwn(details, id)) return position;
+    const detail = details[id];
+    return {
+      ...position,
+      ...detail,
+      full_tp_sl: {
+        tp_trigger_price: priceOrUndefined(detail.takeProfitPrice),
+        sl_trigger_price: priceOrUndefined(detail.stopLossPrice),
+      },
+    };
   });
 }
 

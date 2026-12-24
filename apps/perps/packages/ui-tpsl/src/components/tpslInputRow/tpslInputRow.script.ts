@@ -12,6 +12,7 @@ import {
 } from "@paxeer-network/types";
 
 export type Props = {
+  marketOnly?: boolean;
   disableOrderTypeSelector?: boolean;
   disableTriggerEditing?: boolean;
   type: "tp" | "sl";

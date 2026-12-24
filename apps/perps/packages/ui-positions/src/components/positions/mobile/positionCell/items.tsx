@@ -312,7 +312,7 @@ export const LiqPrice: FC<PositionCellState> = (props) => {
         <Tips
           trigger={
             <Text className="oui-underline oui-decoration-dotted">
-              {t("positions.column.noLiqPrice")}
+              {t("positions.column.noLiqPrice.short")}
             </Text>
           }
           content={t("positions.column.noLiqPrice.tooltip")}
@@ -337,12 +337,6 @@ export const TPSLPrice: FC<PositionCellState> = (props) => {
 
   const slPriceError = useTpslPriceChecker({
     slPrice: item.full_tp_sl?.sl_trigger_price?.toString() ?? undefined,
-    liqPrice: item.est_liq_price ?? null,
-    side: item.position_qty > 0 ? OrderSide.BUY : OrderSide.SELL,
-  });
-
-  const partialSlPriceError = useTpslPriceChecker({
-    slPrice: item.partial_tp_sl?.sl_trigger_price?.toString() ?? undefined,
     liqPrice: item.est_liq_price ?? null,
     side: item.position_qty > 0 ? OrderSide.BUY : OrderSide.SELL,
   });
@@ -377,54 +371,15 @@ export const TPSLPrice: FC<PositionCellState> = (props) => {
     );
   }, [item.full_tp_sl]);
 
-  const partialTPSL = useMemo(() => {
-    if (
-      item.partial_tp_sl?.tp_trigger_price == null &&
-      item.partial_tp_sl?.sl_trigger_price == null
-    )
-      return <AddIcon positionType={PositionType.PARTIAL} />;
-
-    return (
-      <Flex className="oui-gap-1" itemAlign={"center"}>
-        {item.partial_tp_sl?.tp_trigger_price && (
-          <Text.numeral color="buy">
-            {item.partial_tp_sl.tp_trigger_price}
-          </Text.numeral>
-        )}
-        {item.partial_tp_sl?.sl_trigger_price && "/"}
-        {item.partial_tp_sl?.sl_trigger_price && (
-          <Text.numeral
-            as="div"
-            color="sell"
-            suffix={<CloseToLiqPriceIcon slPriceError={partialSlPriceError} />}
-            className="oui-flex oui-items-center"
-          >
-            {item.partial_tp_sl.sl_trigger_price}
-          </Text.numeral>
-        )}
-        <Text>{`(${item.partial_tp_sl?.order_num})`}</Text>
-        <TPSLEditIcon />
-      </Flex>
-    );
-  }, [item.partial_tp_sl]);
-
   return (
-    <Grid cols={2} rows={1} gap={2} width={"100%"}>
+    <Grid cols={1} rows={1} gap={2} width={"100%"}>
       <Flex
         className="oui-text-2xs oui-leading-6 oui-text-base-contrast-36"
         direction={"column"}
         itemAlign={"start"}
       >
-        <Text>{t("common.fullTPSL")}: </Text>
+        <Text>{t("common.tpsl")}: </Text>
         {fullTPSL}
-      </Flex>
-      <Flex
-        className="oui-text-2xs oui-leading-6 oui-text-base-contrast-36"
-        direction={"column"}
-        itemAlign={"end"}
-      >
-        <Text>{t("common.partialTPSL")}: </Text>
-        {partialTPSL}
       </Flex>
     </Grid>
   );

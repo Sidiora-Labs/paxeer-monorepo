@@ -102,6 +102,7 @@ export { useSymbolPriceRange } from "./useSymbolPriceRange";
 
 export {
   useTPSLOrder,
+  NativePositionError,
   type ComputedAlgoOrder,
 } from "./useTakeProfitAndStopLoss";
 
