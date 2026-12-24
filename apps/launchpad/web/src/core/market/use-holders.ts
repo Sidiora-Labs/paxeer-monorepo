@@ -38,7 +38,7 @@ interface HolderRereadState {
   done: boolean;
 }
 
-export function useHolders(poolAddress: string | null | undefined, cursor: string | null = null, liveRevision?: string, liveHeight?: string): Loadable<HoldersPage> {
+export function useHolders(poolAddress: string | null | undefined, cursor: string | null = null, liveRevision?: string, liveHeight?: string, options?: { enabled?: boolean }): Loadable<HoldersPage> {
   const statsClient = browserStatsClient();
   const pool = poolAddress && /^0x[0-9a-fA-F]{40}$/.test(poolAddress) ? poolAddress.toLowerCase() : null;
   const cache = useQueryClient();
@@ -46,14 +46,14 @@ export function useHolders(poolAddress: string | null | undefined, cursor: strin
   const reread = useRef<HolderRereadState | null>(null);
   const rereadKey = pool && cursor === null && liveRevision ? `${pool}|${liveRevision}|${liveHeight ?? ''}` : null;
   useEffect(() => {
-    if (!origin || !pool || !liveRevision) return;
+    if (!origin || !pool || !liveRevision || options?.enabled === false) return;
     // An inactive (or server seeded) first page may predate this live fill.
     void cache.invalidateQueries({ queryKey: queryKeys.holders(origin, pool, null), exact: true }, { cancelRefetch: false });
-  }, [cache, origin, pool, liveRevision]);
+  }, [cache, origin, pool, liveRevision, options?.enabled]);
   const query = useMarketQuery({
     queryKey: queryKeys.holders(statsClient?.config.apiOrigin ?? '', pool ?? '', cursor),
     queryFn: ({ signal }) => loadHoldersPage(pool as string, cursor, signal, statsClient),
-    enabled: pool !== null && statsClient !== null,
+    enabled: pool !== null && statsClient !== null && options?.enabled !== false,
     ...marketCachePolicy.holders,
     retryOnMount: false,
   });

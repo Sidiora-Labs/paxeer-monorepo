@@ -87,6 +87,7 @@ export interface TokenHeaderProps {
   /** Compact status chip (market freshness) shown beside the value; never a page-wide banner. */
   notice?: ReactNode;
   noTradesYet?: boolean;
+  earlyHolderCount?: number | null;
 }
 
 /**
@@ -144,7 +145,7 @@ function ValuationCluster({ headline, onToggle, value, reason, secondary, change
   );
 }
 
-export default function TokenHeader({ poolAddress, liveStats, livePrice, previewPrice, now, notice, noTradesYet = false }: TokenHeaderProps) {
+export default function TokenHeader({ poolAddress, liveStats, livePrice, previewPrice, now, notice, noTradesYet = false, earlyHolderCount }: TokenHeaderProps) {
   const snapshot = usePoolSnapshot(poolAddress);
   const watchlist = useWatchlist();
   const [manualLink, setManualLink] = useState<string | null>(null);
@@ -180,7 +181,9 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, preview
   const price = previewPrice === undefined ? tokenHeaderPrice(stats, livePrice) : { value: formatSpotPrice(scaleRawInteger(previewPrice, WAD_DECIMALS)), reason: null };
   const change24h = stats ? statsChange(stats, '24h') : null;
   const volume24h = stats ? formatCompactUsd(stats.volume24hRaw, { raw: true, compact: true }) : null;
-  const holders = stats?.holderCount !== null && stats?.holderCount !== undefined ? formatCount(stats.holderCount) : null;
+  const holders = earlyHolderCount !== null && earlyHolderCount !== undefined
+    ? formatCount(earlyHolderCount)
+    : stats?.holderCount !== null && stats?.holderCount !== undefined ? formatCount(stats.holderCount) : null;
   const devShare = stats ? statsShare(stats, 'creator') : null;
   // While the canonical source is behind, the 24h figures read as of the chain time the stats stand at.
   const asOfSource = data?.quality === 'stale' ? stats?.watermark.observedAt ?? data.watermark?.observedAt ?? null : null;

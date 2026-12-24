@@ -1,6 +1,6 @@
 'use client';
 import { displayCoinText } from '@/utils/coin-text';
-import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useAccount } from 'wagmi';
 import { Megaphone, Zap } from 'lucide-react';
 import { Chip, EmptyState, ErrorState, Skeleton, TabStrip, Toggle, Tooltip, type TabItem } from '@/ui/primitives';
@@ -9,7 +9,7 @@ import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { priceNumber } from '@/page-modules/token/market-presentation';
 import HoldersTable, { HolderStatsContext } from '@/widgets/coin/holders-table';
 import { HotCalloutsPanel } from '@/widgets/social/hot-callouts-panel';
-import { useTerminalLive } from '../live-context';
+import { useTerminalEarlyHolderCount, useTerminalLive } from '../live-context';
 import { fillFilterOptions, type FillFilter, type FillFilterWallets } from './fills';
 import { useInstantTrade } from './instant-trade';
 import { OrdersPanel } from './orders-panel';
@@ -62,6 +62,7 @@ function SwitchRow({ id, label, icon, checked, onChange }: { id: string; label: 
 export default function TerminalActivityTabs({ poolAddress }: { poolAddress: string }) {
   const pool = poolAddress.toLowerCase();
   const live = useTerminalLive(pool);
+  const earlyHolder = useTerminalEarlyHolderCount(pool);
   const snapshot = usePoolSnapshot(pool);
   const account = useAccount();
   const { session: accountSession } = useAccountSession();
@@ -69,11 +70,6 @@ export default function TerminalActivityTabs({ poolAddress }: { poolAddress: str
   const [filter, setFilter] = useState<FillFilter>('all');
   const [instant, setInstant] = useInstantTrade();
   const [callouts, setCallouts] = useState(false);
-  const [projectedHolderCount, setProjectedHolderCount] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    if (tab !== 'holders') setProjectedHolderCount(null);
-  }, [pool, tab]);
-
   const mine = account.isConnected && account.address ? account.address.toLowerCase() : null;
   const dev = snapshot.data?.creator ? snapshot.data.creator.toLowerCase() : null;
   const wallets = useMemo<FillFilterWallets>(() => ({ mine, dev }), [mine, dev]);
@@ -82,7 +78,7 @@ export default function TerminalActivityTabs({ poolAddress }: { poolAddress: str
   const token: FillsToken = snapshot.data?.token ?? unverifiedToken;
   const tokenAddress = snapshot.data?.pool.tokenAddress ?? null;
   const symbol = displayCoinText(snapshot.data?.token?.symbol ?? snapshot.data?.metadata?.token.symbol, snapshot.data?.pool.tokenAddress);
-  const holders = holderCountOf((live.state.stats ?? snapshot.data?.stats)?.holderCount);
+  const holders = earlyHolder.count ?? holderCountOf((live.state.stats ?? snapshot.data?.stats)?.holderCount);
   const fillsKnown = live.state.watermark !== null || live.state.rows.length > 0;
   const earlyEnabled = tradePreviewStatsEnabled();
 
@@ -90,7 +86,7 @@ export default function TerminalActivityTabs({ poolAddress }: { poolAddress: str
     { id: 'trades', label: 'Trades', ...(fillsKnown ? { count: live.state.rows.length } : {}) },
     { id: 'positions', label: 'Positions' },
     { id: 'orders', label: 'Orders' },
-    { id: 'holders', label: 'Holders', ...((earlyEnabled && tab === 'holders' && projectedHolderCount !== null) ? { count: projectedHolderCount } : holders !== undefined ? { count: holders } : {}) },
+    { id: 'holders', label: 'Holders', ...(holders !== undefined ? { count: holders } : {}) },
     { id: 'top-traders', label: 'Top Traders' },
     { id: 'dev-tokens', label: 'Creator coins' },
   ];
@@ -98,7 +94,7 @@ export default function TerminalActivityTabs({ poolAddress }: { poolAddress: str
   function panel() {
     if (tab === 'top-traders') return <EmptyState title="Top traders are coming soon" body="Traders will appear here when rankings are available." />;
     if (tab === 'dev-tokens') return <EmptyState title="Other coins by this creator are coming soon" body="Creator coins will appear here when available." />;
-    if (tab === 'holders') return <div className="p-2"><HolderStatsContext.Provider value={live.state.stats}><HoldersTable poolAddress={pool} price={priceNumber(live.state.price)} previews={live.allPreviews} earlyEnabled={earlyEnabled} onProjectedCount={setProjectedHolderCount} /></HolderStatsContext.Provider></div>;
+    if (tab === 'holders') return <div className="p-2"><HolderStatsContext.Provider value={live.state.stats}><HoldersTable poolAddress={pool} price={priceNumber(live.state.price)} previews={live.allPreviews} earlyEnabled={earlyEnabled} earlyHolder={earlyHolder} /></HolderStatsContext.Provider></div>;
     if (tab === 'orders') return <OrdersPanel poolAddress={pool} />;
     if (tab === 'positions' && !accountSession) return <SignedOutPositions />;
     if (tab === 'trades') return <TradesPanel poolAddress={pool} token={token} live={live} filter={activeFilter} wallets={wallets} />;

@@ -1,6 +1,6 @@
 'use client';
 import './coin-market.css';
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { SearchX, Users } from 'lucide-react';
 import { Avatar, CountPill, EmptyState, ErrorState, LoadMore, NoticeBar, Skeleton, SortHeader, UnavailableState, type SortDirection } from '@/ui/primitives';
@@ -15,6 +15,7 @@ import HoldersFilters, { type HolderSearch } from './holders-filters';
 import { userFacingMessage } from '@/core/user-facing-error';
 import { projectHolderPages } from '@/core/market/holders-early';
 import type { Preview } from '@/page-modules/token/trade-preview';
+import { useEarlyHolderCount, type EarlyHolderCountState } from '@/core/market/use-early-holder-count';
 
 export interface HolderRow {
   wallet: string;
@@ -110,25 +111,20 @@ function ShareChip({ label, spoken, share }: { label: string; spoken: string; sh
   );
 }
 
-function previewKey(preview: Preview): string {
-  return `${preview.position.transactionHash.toLowerCase()}:${preview.ordinal}`;
-}
-
 function previewCaughtUp(preview: Preview, pages: readonly HoldersPage[]): boolean {
   const answered = pages.filter(page => page.response?.watermark?.height && /^(0|[1-9][0-9]*)$/.test(page.response.watermark.height));
   return answered.length > 0 && answered.every(page => BigInt(page.response!.watermark!.height) >= BigInt(preview.position.height));
 }
 
-function HoldersBody({ pool, price, previews = [], earlyEnabled = false, onProjectedCount }: { pool: string; price: number | null; previews?: readonly Preview[]; earlyEnabled?: boolean; onProjectedCount?: (count: number | null) => void }) {
+function HoldersBody({ pool, price, previews = [], earlyEnabled = false, onProjectedCount, earlyHolder }: { pool: string; price: number | null; previews?: readonly Preview[]; earlyEnabled?: boolean; onProjectedCount?: (count: number | null) => void; earlyHolder?: EarlyHolderCountState }) {
   const snapshot = usePoolSnapshot(pool);
   const liveStats = useContext(HolderStatsContext);
   const [cursor, setCursor] = useState<string | null>(null);
   const [pages, setPages] = useState<Record<string, HoldersPage>>({});
   const [sort, setSort] = useState(defaultSort);
   const [search, setSearch] = useState<HolderSearch>({ query: '', filter: 'all' });
-  const missingAt = useRef(new Map<string, number>());
-  const [retainedPreviews, setRetainedPreviews] = useState<Preview[]>([]);
-  const [retentionVersion, setRetentionVersion] = useState(0);
+  const localEarlyHolder = useEarlyHolderCount({ pool, liveStats, previews, enabled: earlyHolder === undefined && earlyEnabled });
+  const sharedEarlyHolder = earlyHolder ?? localEarlyHolder;
   // The page already read holders alongside pool detail. The first stream
   // snapshot can repeat that same revision, including when holders returned 404.
   const liveRevision = liveStats?.watermark.projectionRevision;
@@ -136,52 +132,6 @@ function HoldersBody({ pool, price, previews = [], earlyEnabled = false, onProje
   const first = useHolders(pool, null, liveRevision === detailRevision ? undefined : liveRevision, liveRevision === detailRevision ? undefined : liveStats?.watermark.height);
   const holders = useHolders(pool, cursor);
   useEffect(() => { setCursor(null); setPages({}); setSort(defaultSort); setSearch({ query: '', filter: 'all' }); }, [pool]);
-  useEffect(() => {
-    if (!earlyEnabled) {
-      missingAt.current.clear();
-      setRetainedPreviews(current => current.length === 0 ? current : []);
-      return;
-    }
-    const now = Date.now();
-    const next = new Map(retainedPreviews.map(preview => [previewKey(preview), preview]));
-    const seen = new Set<string>();
-    let stateChanged = false;
-    let timingChanged = false;
-    for (const preview of previews) {
-      const key = previewKey(preview);
-      seen.add(key);
-      if (next.get(key) !== preview) stateChanged = true;
-      next.set(key, preview);
-      missingAt.current.delete(key);
-    }
-    for (const key of next.keys()) {
-      if (!seen.has(key) && !missingAt.current.has(key)) {
-        missingAt.current.set(key, now);
-        timingChanged = true;
-      }
-    }
-    const values = [...next.values()];
-    if (stateChanged || values.length !== retainedPreviews.length) setRetainedPreviews(values);
-    if (timingChanged) setRetentionVersion(version => version + 1);
-  }, [earlyEnabled, previews, retainedPreviews]);
-  useEffect(() => {
-    const due = [...missingAt.current.values()].reduce<number | null>((soonest, at) => soonest === null || at + 30_000 < soonest ? at + 30_000 : soonest, null);
-    if (due === null) return;
-    const timer = setTimeout(() => {
-      const now = Date.now();
-      const values = retainedPreviews.filter(preview => {
-        const at = missingAt.current.get(previewKey(preview));
-        if (at !== undefined && now - at >= 30_000) {
-          missingAt.current.delete(previewKey(preview));
-          return false;
-        }
-        return true;
-      });
-      if (values.length !== retainedPreviews.length) setRetainedPreviews(values);
-      else setRetentionVersion(version => version + 1);
-    }, Math.max(0, due - Date.now()));
-    return () => clearTimeout(timer);
-  }, [retainedPreviews, retentionVersion]);
   const pageKey = cursor ?? 'first';
   const firstPage = first.state === 'ready' ? first.data : null;
   const readyPage = holders.state === 'ready' ? holders.data : null;
@@ -225,7 +175,7 @@ function HoldersBody({ pool, price, previews = [], earlyEnabled = false, onProje
   const top10 = stats ? statsShare(stats, 'top10') : null;
   const devShare = stats ? statsShare(stats, 'creator') : null;
   const creator = snapshot.data?.creator?.toLowerCase() ?? null;
-  const activePreviews = useMemo(() => retainedPreviews.filter(preview => !previewCaughtUp(preview, loaded)), [retainedPreviews, loaded]);
+  const activePreviews = useMemo(() => sharedEarlyHolder.retained.filter(preview => !previewCaughtUp(preview, loaded)), [loaded, sharedEarlyHolder.retained]);
   const projected = useMemo(() => earlyEnabled ? projectHolderPages(loaded, activePreviews, pool) : { pages: loaded, added: 0, removed: 0 }, [activePreviews, earlyEnabled, loaded, pool]);
   const projectedPages = projected.pages;
   const rows = useMemo(() => buildHolderRows(projectedPages, token, livePrice), [projectedPages, token, livePrice]);
@@ -239,9 +189,9 @@ function HoldersBody({ pool, price, previews = [], earlyEnabled = false, onProje
   const coverage = last?.response?.data.coverage ?? null;
   const total = stats?.holderCount !== null && stats?.holderCount !== undefined ? Number(stats.holderCount) : null;
   const whole = coverage === 'complete' && !hasMore;
-  const earlyVisible = earlyEnabled && whole && retainedPreviews.length > 0;
+  const earlyVisible = earlyEnabled && whole && activePreviews.length > 0;
   const servedCount = total !== null && Number.isSafeInteger(total) ? total : whole ? rows.length : null;
-  const count = earlyVisible ? rows.length : servedCount;
+  const count = earlyVisible ? rows.length : sharedEarlyHolder.count ?? servedCount;
   useLayoutEffect(() => { onProjectedCount?.(earlyVisible ? rows.length : null); }, [onProjectedCount, rows.length, earlyVisible]);
 
   function cycle(key: SortKey) {
@@ -311,6 +261,6 @@ function HoldersBody({ pool, price, previews = [], earlyEnabled = false, onProje
   </div>;
 }
 
-export default function HoldersTable({ poolAddress, price = null, previews, earlyEnabled, onProjectedCount }: { poolAddress: string; price?: number | null; previews?: readonly Preview[]; earlyEnabled?: boolean; onProjectedCount?: (count: number | null) => void }) {
-  return <HoldersBody key={poolAddress} pool={poolAddress} price={price} previews={previews} earlyEnabled={earlyEnabled} onProjectedCount={onProjectedCount} />;
+export default function HoldersTable({ poolAddress, price = null, previews, earlyEnabled, onProjectedCount, earlyHolder }: { poolAddress: string; price?: number | null; previews?: readonly Preview[]; earlyEnabled?: boolean; onProjectedCount?: (count: number | null) => void; earlyHolder?: EarlyHolderCountState }) {
+  return <HoldersBody key={poolAddress} pool={poolAddress} price={price} previews={previews} earlyEnabled={earlyEnabled} onProjectedCount={onProjectedCount} earlyHolder={earlyHolder} />;
 }

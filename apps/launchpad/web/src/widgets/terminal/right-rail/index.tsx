@@ -10,7 +10,7 @@ import StatsAuditPanel from '@/widgets/coin/stats-audit-panel';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { useMarketTrades } from '@/page-modules/token/market-session-context';
 import { cn } from '@/lib/utils';
-import { useTerminalLive } from '../live-context';
+import { useTerminalEarlyHolderCount, useTerminalLive } from '../live-context';
 import { presetIds, useTradePresets, type PresetId } from '../presets-store';
 import { AccordionCard, useAccordion } from './accordion';
 import { PositionSummary } from './position-summary';
@@ -26,6 +26,7 @@ import { tradePreviewStatsEnabled } from '@/page-modules/token/trade-preview';
 export default function TerminalRightRail({ poolAddress }: { poolAddress: string }) {
   const pool = poolAddress.toLowerCase();
   const live = useTerminalLive(pool);
+  const earlyHolder = useTerminalEarlyHolderCount(pool);
   const trades = useMarketTrades(pool);
   const { session } = live;
   useEffect(() => { if (trades.data) session.mergePage(trades.data.data.items, trades.data.revision); }, [trades.data, session]);
@@ -118,7 +119,7 @@ export default function TerminalRightRail({ poolAddress }: { poolAddress: string
       <WindowStatsCard stats={stats} projection={activityProjection} />
 
       <AccordionCard id="security" title="Coin info and safety">
-        <StatsAuditPanel poolAddress={pool} liveStats={stats} projection={activityProjection} />
+        <StatsAuditPanel poolAddress={pool} liveStats={stats} projection={activityProjection} earlyHolderCount={earlyHolder.count} />
       </AccordionCard>
 
       <AccordionCard id="similar" title="Similar coins" trailing={<SimilarSortMenu sort={sort} onChange={setSort} />}>

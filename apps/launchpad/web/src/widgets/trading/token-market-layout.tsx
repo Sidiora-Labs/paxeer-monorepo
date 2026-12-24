@@ -34,6 +34,7 @@ import TvChart, { ChartLoading, CoinChartHost } from './tv-chart';
 import { CHART_DEFAULT_HEIGHT } from '@/widgets/coin/use-chart-settings';
 import { projectPreviewStats } from '@/core/market/preview-stats';
 import { tradePreviewStatsEnabled } from '@/page-modules/token/trade-preview';
+import { useEarlyHolderCount } from '@/core/market/use-early-holder-count';
 import type { PoolActivityProjection } from '@/core/market/use-pool-activity';
 
 // Allow room for the wrapped valuation row and its reconnect action. Long
@@ -267,6 +268,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
     previews: tradePreviewStatsEnabled() ? live.allPreviews : [],
     overlays: live.session.getProjectionOverlays(),
   }), [data?.stats, live.allPreviews, live.session, live.state.stats]);
+  const earlyHolder = useEarlyHolderCount({ pool: (pool ?? poolAddress).toLowerCase(), liveStats, previews: live.allPreviews, enabled: tradePreviewStatsEnabled() });
   if (launch && !pool) return <TokenMarketLoading launch={launch} />;
   if (notFound) return <CoinNotFound poolAddress={poolAddress} />;
   if (registryPending) return <TokenMarketLoading />;
@@ -325,7 +327,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
         <div className="flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-start-1 xl:col-start-2">
           <div data-coin-chart-card className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-surface-3 bg-surface-1">
             <PremiumErrorBoundary area="Token header">
-              <div className={headerSpace}><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} previewPrice={live.previews?.[0]?.priceWad} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></div>
+              <div className={headerSpace}><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} previewPrice={live.previews?.[0]?.priceWad} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} earlyHolderCount={earlyHolder.count} /></div>
             </PremiumErrorBoundary>
             <PremiumErrorBoundary area="TvChart">
               <Suspense fallback={<PriceChartSkeleton />}>
@@ -343,7 +345,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
               </Suspense>
             </PremiumErrorBoundary>
           ) : null}
-          <PremiumErrorBoundary area="Stats"><StatsAuditPanel poolAddress={poolAddress} liveStats={liveStats} projection={activityProjection} /></PremiumErrorBoundary>
+          <PremiumErrorBoundary area="Stats"><StatsAuditPanel poolAddress={poolAddress} liveStats={liveStats} projection={activityProjection} earlyHolderCount={earlyHolder.count} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Pool info"><PoolInfoCard poolAddress={poolAddress} liveStats={liveStats}><PremiumErrorBoundary area="Market cap"><McAthCard poolAddress={poolAddress} liveStats={liveStats} /></PremiumErrorBoundary></PoolInfoCard></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Creator"><CreatorCard poolAddress={poolAddress} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Description"><DescriptionCard poolAddress={poolAddress} /></PremiumErrorBoundary>
@@ -353,7 +355,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
         {marketPool ? <MobileTradeDrawer poolAddress={marketPool} /> : null}
         <div className="order-2 min-w-0 lg:order-none lg:col-start-1 lg:row-start-2 xl:col-start-2">
           {marketPool ? (
-            <PremiumErrorBoundary area="Coin tabs"><CoinTabs poolAddress={marketPool} live={live} price={price} ariaLabel={data ? 'Market activity' : 'Coin details'} /></PremiumErrorBoundary>
+            <PremiumErrorBoundary area="Coin tabs"><CoinTabs poolAddress={marketPool} live={live} price={price} ariaLabel={data ? 'Market activity' : 'Coin details'} earlyHolder={earlyHolder} /></PremiumErrorBoundary>
           ) : <Skeleton variant="block" height={surfaceSpacing(60)} label="coin details" />}
         </div>
       </div>
