@@ -69,7 +69,7 @@ const EntityTag = ({ data, addressHash, isLoading, noLink, noColors, ...rest }: 
           fontSize="12px"
           bg={ !noColors ? data.meta?.bgColor : undefined }
           color={ !noColors ? data.meta?.textColor : undefined }
-          startElement={ <EntityTagIcon data={ data } noColors={ noColors }/> }
+          startElement={ <EntityTagIcon data={ data } addressHash={ addressHash } noColors={ noColors }/> }
           truncated
           endElement={ linkParams?.type === 'external' ? <LinkExternalIcon color={ iconColor }/> : null }
           endElementProps={ linkParams?.type === 'external' ? { ml: -1 } : undefined }
