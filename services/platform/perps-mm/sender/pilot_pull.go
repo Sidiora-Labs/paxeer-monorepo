@@ -8,6 +8,7 @@ import (
 	"time"
 
 	c "github.com/Sidiora-Labs/Paxeer-X-Network/services/platform/perps-mm/contract"
+	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
 	"golang.org/x/sync/errgroup"
@@ -140,15 +141,34 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 		}
 	}
 	receipts := make([]*types.Receipt, len(w))
+	won := make([]*pilotAttempt, len(w))
 	var g errgroup.Group
 	g.SetLimit(p.cfg.MaxOpen)
 	for i := range w {
+		i := i
 		g.Go(func() error {
-			r, err := retryRead(ctx, func() (*types.Receipt, error) { return p.rpc.TransactionReceipt(ctx, w[i].Hash) })
+			hash := w[i].Hash
+			var candidate *pilotAttempt
+			r, err := retryRead(ctx, func() (*types.Receipt, error) { return p.rpc.TransactionReceipt(ctx, hash) })
+			if errors.Is(err, ethereum.NotFound) && len(p.state.Withdrawn) != 0 {
+				for j := range p.state.Withdrawn {
+					if p.state.Withdrawn[j].Intent.Nonce != w[i].Intent.Nonce {
+						continue
+					}
+					copy := cloneAttempt(p.state.Withdrawn[j])
+					candidate = &copy
+					hash = candidate.Hash
+					r, err = retryRead(ctx, func() (*types.Receipt, error) { return p.rpc.TransactionReceipt(ctx, hash) })
+					if err == nil {
+						won[i] = candidate
+					}
+					break
+				}
+			}
 			if err != nil {
 				return err
 			}
-			if r.TxHash != w[i].Hash || r.BlockNumber == nil || r.BlockNumber.Sign() <= 0 || r.EffectiveGasPrice == nil {
+			if r.TxHash != hash || r.BlockNumber == nil || r.BlockNumber.Sign() <= 0 || r.EffectiveGasPrice == nil {
 				return errors.New("invalid window receipt")
 			}
 			receipts[i] = r
@@ -183,6 +203,9 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 	}
 	reverted := false
 	for i, r := range receipts {
+		if won[i] != nil {
+			w[i] = *won[i]
+		}
 		a := &w[i]
 		a.Block, a.BlockHash, a.Used, a.EffectiveWei, a.Reverted = r.BlockNumber.Uint64(), r.BlockHash, r.GasUsed, r.EffectiveGasPrice, r.Status != 1
 		if a.Reverted {
@@ -197,6 +220,26 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 	}
 	p.state.Resting = nil
 	p.state.Next = end
+	if len(p.state.Withdrawn) != 0 {
+		kept := make([]pilotAttempt, 0, len(p.state.Withdrawn))
+		for _, withdrawn := range p.state.Withdrawn {
+			if withdrawn.Intent.Nonce >= end {
+				kept = append(kept, withdrawn)
+				continue
+			}
+			won := false
+			for _, settled := range w {
+				if settled.Intent.Nonce == withdrawn.Intent.Nonce && settled.Hash == withdrawn.Hash {
+					won = true
+					break
+				}
+			}
+			if !won {
+				p.state.ExpiredUncommitted = append(p.state.ExpiredUncommitted, withdrawn)
+			}
+		}
+		p.state.Withdrawn = kept
+	}
 	if p.state.Halt != "" || reverted {
 		return p.save()
 	}

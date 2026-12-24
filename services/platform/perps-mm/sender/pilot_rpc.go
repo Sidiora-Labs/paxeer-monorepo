@@ -46,6 +46,7 @@ type pilotJournal struct {
 	Started                 int64
 	Owned                   map[string]bool
 	Attempts                []pilotAttempt
+	Withdrawn               []pilotAttempt
 	ExpiredUncommitted      []pilotAttempt
 	Halt                    string
 	StopID                  string
@@ -637,6 +638,20 @@ func (p *pilot) confirm(ctx context.Context) error {
 }
 
 func (p *pilot) recover(ctx context.Context) error {
+	// A power cut after the withdrawal intent leaves the replacement cancel
+	// window in Attempts and the original placements in Withdrawn. Settlement
+	// resolves either transaction for each contested nonce.
+	if len(p.state.Withdrawn) != 0 {
+		history := p.state.Attempts
+		start := len(history)
+		for start > 0 && history[start-1].Block == 0 {
+			start--
+		}
+		if start == len(history) {
+			return errors.New("withdrawn window missing")
+		}
+		return p.finishWindow(ctx, history[start:], false)
+	}
 	history := p.state.Attempts
 	if len(history) == 0 {
 		return p.nonce(ctx)
@@ -654,6 +669,12 @@ func (p *pilot) recover(ctx context.Context) error {
 			if len(p.state.Attempts) == start {
 				return p.nonce(ctx)
 			}
+			if done, err := p.waitPlacementWindow(ctx, start); err != nil {
+				return err
+			} else if done {
+				return p.finishWindow(ctx, p.state.Attempts[start:], false)
+			}
+			return p.withdrawPlacementWindow(ctx, start)
 		}
 		return p.finishWindow(ctx, p.state.Attempts[start:], false)
 	}
@@ -720,6 +741,190 @@ func (p *pilot) recover(ctx context.Context) error {
 	return p.broadcast(ctx)
 }
 
+func (p *pilot) placementNonceAt(ctx context.Context, head pilotHead) (uint64, error) {
+	return retryRead(ctx, func() (uint64, error) {
+		return p.rpc.NonceAt(ctx, p.owner, new(big.Int).SetUint64(uint64(head.Number)))
+	})
+}
+
+func (p *pilot) waitPlacementWindow(ctx context.Context, start int) (bool, error) {
+	w := p.state.Attempts[start:]
+	if len(w) == 0 {
+		return true, nil
+	}
+	first, end := w[0].Intent.Nonce, w[0].Intent.Nonce+uint64(len(w))
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for {
+		n, err := retryRead(ctx, func() (uint64, error) { return p.rpc.NonceAt(ctx, p.owner, nil) })
+		if err != nil {
+			return false, err
+		}
+		if n < first || n > end {
+			return false, errors.New("nonce outside nonce window")
+		}
+		if n == end {
+			return true, nil
+		}
+		if time.Now().After(deadline) {
+			return false, nil
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(75 * time.Millisecond):
+		}
+	}
+}
+
+func cloneAttempt(a pilotAttempt) pilotAttempt {
+	if a.EffectiveWei != nil {
+		a.EffectiveWei = new(big.Int).Set(a.EffectiveWei)
+	}
+	return a
+}
+
+func applyWindowReceipt(a *pilotAttempt, r *types.Receipt, gasUSD *big.Int, gasTokenUSD int64) error {
+	if r == nil || r.TxHash != a.Hash || r.BlockNumber == nil || r.BlockNumber.Sign() <= 0 || r.EffectiveGasPrice == nil {
+		return errors.New("invalid window receipt")
+	}
+	a.Block = r.BlockNumber.Uint64()
+	a.BlockHash = r.BlockHash
+	a.Used = r.GasUsed
+	a.EffectiveWei = new(big.Int).Set(r.EffectiveGasPrice)
+	a.Reverted = r.Status != 1
+	cost := new(big.Int).Mul(r.EffectiveGasPrice, new(big.Int).SetUint64(r.GasUsed))
+	gasUSD.Add(gasUSD, cost.Mul(cost, big.NewInt(gasTokenUSD)))
+	return nil
+}
+
+func (p *pilot) withdrawPlacementWindow(ctx context.Context, start int) error {
+	w := p.state.Attempts[start:]
+	if len(w) == 0 || w[0].Intent.Request.Method != Place {
+		return ErrInvalid
+	}
+	latest, err := headAt(ctx, p.rpc, "latest")
+	if err != nil {
+		return err
+	}
+	committed, err := p.placementNonceAt(ctx, latest)
+	if err != nil {
+		return err
+	}
+	first, end := w[0].Intent.Nonce, w[0].Intent.Nonce+uint64(len(w))
+	if committed < first || committed > end {
+		return errors.New("nonce outside nonce window")
+	}
+	if committed == end {
+		return p.finishWindow(ctx, w, false)
+	}
+	prefix := int(committed - first)
+
+	// Validate the committed prefix before changing any journal state.
+	settled := make([]pilotAttempt, prefix)
+	gasUSD := new(big.Int).Set(p.state.GasUSD)
+	for i := 0; i < prefix; i++ {
+		a := cloneAttempt(w[i])
+		r, e := retryRead(ctx, func() (*types.Receipt, error) { return p.rpc.TransactionReceipt(ctx, a.Hash) })
+		if e != nil {
+			return e
+		}
+		if r == nil || r.BlockNumber == nil || r.BlockNumber.Sign() <= 0 {
+			return errors.New("invalid window receipt")
+		}
+		h, e := headAt(ctx, p.rpc, hexutil.EncodeBig(r.BlockNumber))
+		if e != nil {
+			return e
+		}
+		if h.Hash != r.BlockHash {
+			return errors.New("noncanonical receipt")
+		}
+		if e = applyWindowReceipt(&a, r, gasUSD, p.cfg.GasTokenUSD); e != nil {
+			return e
+		}
+		settled[i] = a
+	}
+
+	// Read orders from a head at least as new as the nonce observation.
+	s, err := p.snapshot(ctx)
+	if err != nil {
+		return err
+	}
+	if uint64(s.Head.Number) < uint64(latest.Number) {
+		return errors.New("withdrawal head regressed")
+	}
+	resting := make(map[string]bool, len(s.Orders))
+	targets := append([]c.GetOrderDetailsResultDetails(nil), s.Orders...)
+	for _, o := range s.Orders {
+		resting[Client(o.Cloid).String()] = true
+	}
+	missing := int(end - committed)
+	size := max(missing, len(targets))
+	for _, a := range w[prefix:] {
+		if len(targets) == size {
+			break
+		}
+		if !resting[a.Intent.Client.String()] {
+			// Never admitted, so it has no order id; only the client id is sent.
+			targets = append(targets, c.GetOrderDetailsResultDetails{Cloid: a.Intent.Client, OrderId: big.NewInt(1)})
+		}
+	}
+	if len(targets) < size {
+		return errors.New("insufficient cancel ids")
+	}
+	fee, err := retryRead(ctx, func() (*big.Int, error) { return p.rpc.SuggestGasPrice(ctx) })
+	if err != nil {
+		return err
+	}
+	if fee.Sign() <= 0 || !fee.IsUint64() || fee.Uint64() > p.cfg.MaxWei {
+		return ErrBudget
+	}
+	cancels := make([]pilotAttempt, 0, size)
+	for i, o := range targets {
+		e := cancelPilot(o)
+		e.Chain, e.To, e.Account, e.Nonce = 125, c.Perps, p.owner.Hex(), committed+uint64(i)
+		e.Request.Gas, e.Request.PriceWei = min(120000, p.cfg.MaxGas), fee.String()
+		data, eErr := e.wire()
+		if eErr != nil {
+			return eErr
+		}
+		e.Digest = hash(data)
+		tx, eErr := p.signAt(e, e.Nonce)
+		if eErr != nil {
+			return eErr
+		}
+		cancels = append(cancels, pilotAttempt{Intent: e, Epoch: p.state.Epoch, Hash: tx.Hash()})
+	}
+
+	next := p.state
+	next.GasUSD = gasUSD
+	next.Attempts = append([]pilotAttempt(nil), p.state.Attempts[:start]...)
+	next.Attempts = append(next.Attempts, settled...)
+	next.Withdrawn = make([]pilotAttempt, len(w)-prefix)
+	for i, a := range w[prefix:] {
+		next.Withdrawn[i] = cloneAttempt(a)
+	}
+	next.Attempts = append(next.Attempts, cancels...)
+	next.Next = committed
+	next.Resting = nil
+	tmp := *p
+	tmp.state = next
+	tmp.stop("withdrawn uncommitted placement")
+	next = tmp.state
+	oldState := p.state
+	p.state = next
+	for _, a := range settled {
+		if a.Reverted {
+			fmt.Printf("revert method=%s nonce=%d hash=%s\n", a.Intent.Request.Method, a.Intent.Nonce, a.Hash)
+		}
+	}
+	fmt.Printf("withdrawn placement first_nonce=%d count=%d\n", w[prefix].Intent.Nonce, len(w)-prefix)
+	if err := p.save(); err != nil {
+		p.state = oldState
+		return err
+	}
+	return p.finishWindow(ctx, p.state.Attempts[len(p.state.Attempts)-len(cancels):], true)
+}
+
 func postOnlyCross(err error) bool {
 	data, ok := ethclient.RevertErrorData(err)
 	return ok && len(data) >= 4 && hexutil.Encode(data[:4]) == "0x096e07cd" || strings.Contains(err.Error(), "LXP_PERPS_POST_ONLY_WOULD_CROSS")
@@ -755,7 +960,10 @@ func (p *pilot) retireExpired(ctx context.Context, start int) error {
 			return nil
 		}
 		if _, err = p.lookupHash(ctx, a.Hash); !errors.Is(err, ethereum.NotFound) {
-			return errors.New("expired submission still unresolved")
+			if err == nil {
+				return nil
+			}
+			return err
 		}
 	}
 	check, err := headAt(ctx, p.rpc, hexutil.EncodeBig(n))
