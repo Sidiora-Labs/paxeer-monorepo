@@ -3,8 +3,10 @@ import { useMutation } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { OrderEntity } from "@paxeer-network/types";
 import { formatSymbol } from "@paxeer-network/utils";
-import { Button, toast } from "@paxeer-network/ui";
+import { Button, modal, Text, toast } from "@paxeer-network/ui";
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
+import { formatUnits } from "viem";
+import type { NativeOrderReview } from "@paxeer-network/paxeer-backend/nativeTrading";
 import { useRef } from "react";
 import { getRenewOrderToast } from "./renewFeedback";
 
@@ -31,7 +33,7 @@ export const Renew: FC<{ record: any }> = (props) => {
       data.visible_quantity = 0;
     }
 
-    if (typeof record.reduce_only !== "undefined") {
+    if (typeof record.reduce_only === "boolean") {
       data.reduce_only = record.reduce_only;
     }
 
@@ -44,7 +46,52 @@ export const Renew: FC<{ record: any }> = (props) => {
     }
 
     try {
-      const result = await doCreateOrder(data);
+      const result = await doCreateOrder(data, undefined, {
+        nativeOptions: {
+          beforeWalletFunding: async (funding: NativeOrderReview) => {
+            const walletAmount =
+              funding.source === "split"
+                ? funding.depositAmount
+                : funding.source === "wallet"
+                  ? funding.requiredAmount
+                  : 0n;
+            try {
+              await modal.confirm({
+                title: t("orders.history.renew.confirm.title"),
+                content: (
+                  <Text size="sm">
+                    {t("orders.history.renew.confirm.description", {
+                      side: t(
+                        String(record.side).toUpperCase() === "BUY"
+                          ? "common.buy"
+                          : "common.sell",
+                      ),
+                      quantity: record.quantity,
+                      market: formatSymbol(record.symbol ?? "", "base"),
+                      price: record.price,
+                      leverage: formatUnits(funding.leverage ?? 0n, 18),
+                      collateral: formatUnits(
+                        funding.collateralAmount ?? 0n,
+                        6,
+                      ),
+                      wallet:
+                        walletAmount > 0n
+                          ? t("orders.history.renew.confirm.wallet", {
+                              amount: formatUnits(walletAmount, 6),
+                            })
+                          : t("orders.history.renew.confirm.margin"),
+                    })}
+                  </Text>
+                ),
+              });
+              return true;
+            } catch {
+              return false;
+            }
+          },
+        },
+      });
+      if (result?.data?.cancelled) return;
       const feedback = getRenewOrderToast(result, {
         type: record.type,
         quantity: record.quantity,

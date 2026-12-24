@@ -4,14 +4,14 @@
   "subscriptions": [
     {
       "request": {
-        "query": "subscription OrderChanged($userAddress: String!) { orderChanged(userAddress: $userAddress) { orderId status marketId orderType remainingSize blockTimestamp } }",
+        "query": "subscription OrderChanged($userAddress: String!) { orderChanged(userAddress: $userAddress) { orderId status marketId orderType remainingSize reduceOnly limitPrice blockTimestamp } }",
         "variables": {
           "userAddress": "0x00000000000000000000000000000000000000ab"
         }
       },
       "messages": [
-        "{\"id\":\"1\",\"type\":\"next\",\"payload\":{\"data\":{\"orderChanged\":{\"orderId\":\"7\",\"status\":\"active\",\"marketId\":2,\"orderType\":4,\"remainingSize\":\"600\",\"blockTimestamp\":null}}}}\n",
-        "{\"id\":\"1\",\"type\":\"next\",\"payload\":{\"data\":{\"orderChanged\":{\"orderId\":\"8\",\"status\":\"active\",\"marketId\":2,\"orderType\":4,\"remainingSize\":\"0\",\"blockTimestamp\":\"2026-01-01T00:00:00.123456Z\"}}}}\n"
+        "{\"id\":\"1\",\"type\":\"next\",\"payload\":{\"data\":{\"orderChanged\":{\"orderId\":\"7\",\"status\":\"active\",\"marketId\":2,\"orderType\":4,\"remainingSize\":\"600\",\"reduceOnly\":null,\"limitPrice\":null,\"blockTimestamp\":null}}}}\n",
+        "{\"id\":\"1\",\"type\":\"next\",\"payload\":{\"data\":{\"orderChanged\":{\"orderId\":\"8\",\"status\":\"active\",\"marketId\":2,\"orderType\":4,\"remainingSize\":\"0\",\"reduceOnly\":null,\"limitPrice\":null,\"blockTimestamp\":\"2026-01-01T00:00:00.123456Z\"}}}}\n"
       ]
     },
     {

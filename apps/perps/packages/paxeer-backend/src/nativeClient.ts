@@ -15,6 +15,7 @@ import {
   cancelNativeOrder,
   cancelNativeTpSlRows,
   replaceNativeLimitOrder,
+  type NativeOrderSubmissionOptions,
 } from "./nativeTrading";
 import { COLLATERAL_TOKENS, PERPS_MARKETS } from "./core/perps/config";
 import { highestPerpsFeeTier } from "./core/perps/feeTier";
@@ -466,7 +467,7 @@ function historyAmount(raw: string | null) {
 
 export async function nativeRequest(
   url: string,
-  init: RequestInit = {},
+  init: RequestInit & { nativeOptions?: NativeOrderSubmissionOptions } = {},
 ): Promise<any> {
   const location = new URL(url, "http://paxeer-network.native");
   const path = location.pathname;
@@ -570,7 +571,7 @@ export async function nativeRequest(
       return success({ rows: cancelled });
     }
     if (/\/order$/.test(path) && method === "POST")
-      return executeNativeOrder(body);
+      return executeNativeOrder(body, init.nativeOptions);
     if (/\/order$/.test(path) && method === "PUT")
       return replaceNativeLimitOrder(
         String(body.order_id ?? location.searchParams.get("order_id") ?? ""),
@@ -807,7 +808,7 @@ export async function nativeRequest(
             PERPS_MARKETS.find((m) => m.marketId === Number(row.marketId))
               ?.symbol,
         )?.symbol;
-        const price = Number(formatUnits(BigInt(row.triggerPrice), 18));
+        const triggerPrice = BigInt(row.triggerPrice);
         const executionPrice =
           row.executionPrice !== null && row.executionPrice !== undefined
             ? BigInt(row.executionPrice)
@@ -816,6 +817,21 @@ export async function nativeRequest(
           .replace(/([a-z])([A-Z])/g, "$1_$2")
           .replace(/ /g, "_")
           .toUpperCase();
+        const limitPrice =
+          row.limitPrice !== null && row.limitPrice !== undefined
+            ? Number(formatUnits(BigInt(row.limitPrice), 18))
+            : undefined;
+        const quantityPrice =
+          (type === "LIMIT" || type === "STOP_LIMIT") &&
+          row.limitPrice !== null &&
+          row.limitPrice !== undefined
+            ? BigInt(row.limitPrice)
+            : triggerPrice;
+        const price =
+          (type === "LIMIT" || type === "STOP_LIMIT") &&
+          limitPrice !== undefined
+            ? limitPrice
+            : Number(formatUnits(triggerPrice, 18));
         const rawStatus = String(row.status).toUpperCase();
         const normalizedStatus =
           rawStatus === "PENDING" || rawStatus === "ACTIVE"
@@ -846,7 +862,7 @@ export async function nativeRequest(
             : normalizedStatus;
         const { quantity, executed } = orderQuantities({
           sizeUsd,
-          triggerPrice: BigInt(row.triggerPrice),
+          triggerPrice: quantityPrice,
           remainingSize,
           filledBase,
           orderType: Number(row.orderType),
@@ -872,6 +888,10 @@ export async function nativeRequest(
             executionPrice !== undefined && executionPrice > 0n
               ? Number(formatUnits(executionPrice, 18))
               : null,
+          reduce_only:
+            row.reduceOnly === null || row.reduceOnly === undefined
+              ? null
+              : Boolean(row.reduceOnly),
           created_time: indexTimeMs(row.placedAt),
           updated_time:
             indexTimeMs(row.resolvedAt) ?? indexTimeMs(row.placedAt),

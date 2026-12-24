@@ -68,6 +68,26 @@ import {
 import { nativeDeposit } from "./nativeClient";
 export { planNativeOrder, type NativeOrder } from "./nativeOrderPlan";
 
+export type NativeFundingReview = {
+  source: string;
+  requiredAmount: bigint;
+  depositAmount: bigint;
+};
+
+export type NativeOrderReview = NativeFundingReview & {
+  side: "BUY" | "SELL";
+  quantity: bigint;
+  market: string;
+  price: bigint;
+  leverage: bigint;
+  collateralAmount: bigint;
+};
+
+export type NativeOrderSubmissionOptions = {
+  beforeDeposit?: () => Promise<void | boolean>;
+  beforeWalletFunding?: (funding: NativeOrderReview) => Promise<void | boolean>;
+};
+
 const WAD = 10n ** 18n;
 const BPS = 10_000n;
 
@@ -209,7 +229,7 @@ export function receiptQuantity(
 }
 export async function executeNativeOrder(
   order: NativeOrder & { slippage?: number },
-  options?: { beforeDeposit?: () => Promise<void | boolean> },
+  options?: NativeOrderSubmissionOptions,
 ) {
   try {
     return await submitNativeOrder(order, options);
@@ -222,7 +242,7 @@ export async function executeNativeOrder(
 
 export async function submitNativeOrder(
   order: NativeOrder & { slippage?: number },
-  options?: { beforeDeposit?: () => Promise<void | boolean> },
+  options?: NativeOrderSubmissionOptions,
 ) {
   const state = getNativeSnapshot();
   const address = getConnectedAddress();
@@ -267,6 +287,10 @@ export async function submitNativeOrder(
         (!order.native_position_id ||
           String(position.positionId) === String(order.native_position_id)),
     );
+    if (candidates.length === 0)
+      throw traderFacingError(
+        "There is no open position this order could reduce.",
+      );
     if (candidates.length !== 1)
       throw traderFacingError(
         "Choose the position you want to close from the Positions table.",
@@ -438,15 +462,58 @@ export async function submitNativeOrder(
   };
   let funding = fundingForAccount();
   let depositCompleted = false;
-  if (funding.source === "split") {
-    const reviewed = await options?.beforeDeposit?.();
+  let reviewedWalletAmount: bigint | undefined;
+  let reviewedFundingSource: string | undefined;
+  const review = options?.beforeWalletFunding;
+  if (review) {
+    const approved = await review({
+      ...funding,
+      side: planned.isLong ? "BUY" : "SELL",
+      quantity: planned.quantityBase,
+      market: planned.symbol,
+      price: planned.limitPrice,
+      leverage: planned.leverage,
+      collateralAmount: planned.collateralAmount,
+    });
+    if (approved === false)
+      return {
+        success: false,
+        data: { cancelled: true },
+        timestamp: Date.now(),
+      };
+    reviewedFundingSource = funding.source;
+    if (funding.source === "split" || funding.source === "wallet")
+      reviewedWalletAmount =
+        funding.source === "split"
+          ? funding.depositAmount
+          : funding.requiredAmount;
+  } else if (funding.source === "split" && options?.beforeDeposit) {
+    const reviewed = await options.beforeDeposit();
     if (reviewed === false)
       return {
         success: false,
         data: { cancelled: true },
         timestamp: Date.now(),
       };
+  }
+  if (funding.source === "split" || funding.source === "wallet") {
     funding = fundingForAccount();
+  }
+  if (reviewedFundingSource === "margin" && funding.source !== "margin")
+    throw traderFacingError(
+      "Funding changed after confirmation. Confirm the new amount and try again.",
+    );
+  if (reviewedWalletAmount !== undefined) {
+    const currentWalletAmount =
+      funding.source === "split"
+        ? funding.depositAmount
+        : funding.source === "wallet"
+          ? funding.requiredAmount
+          : 0n;
+    if (currentWalletAmount > reviewedWalletAmount)
+      throw traderFacingError(
+        "Funding increased after confirmation. Confirm the new amount and try again.",
+      );
   }
   if (funding.source === "split") {
     await nativeDeposit({

@@ -53,6 +53,8 @@ export interface IndexerOrder {
   marketId: number;
   orderType: number;
   remainingSize: string | null;
+  reduceOnly: boolean | null;
+  limitPrice: string | null;
   blockTimestamp: string | null;
 }
 
@@ -131,8 +133,33 @@ export function decodeIndexerOrder(value: unknown): IndexerOrder {
       row.remainingSize === null
         ? null
         : eventDecimal(row.remainingSize, "remainingSize"),
+    reduceOnly:
+      row.reduceOnly === null || row.reduceOnly === undefined
+        ? null
+        : typeof row.reduceOnly === "boolean"
+          ? row.reduceOnly
+          : (() => {
+              throw new TypeError("Indexer reduceOnly must be a Boolean");
+            })(),
+    limitPrice:
+      row.limitPrice === null || row.limitPrice === undefined
+        ? null
+        : eventDecimal(row.limitPrice, "limitPrice"),
     blockTimestamp:
       row.blockTimestamp === null ? null : eventTime(row.blockTimestamp),
+  };
+}
+
+/** Subscription payloads may omit fields that the initial query already knew. */
+export function mergeIndexerOrder(
+  previous: IndexerOrder,
+  next: IndexerOrder,
+): IndexerOrder {
+  return {
+    ...previous,
+    ...next,
+    reduceOnly: next.reduceOnly ?? previous.reduceOnly,
+    limitPrice: next.limitPrice ?? previous.limitPrice,
   };
 }
 
@@ -319,6 +346,8 @@ const ORDER_CHANGED_SUBSCRIPTION = /* GraphQL */ `
       marketId
       orderType
       remainingSize
+      reduceOnly
+      limitPrice
       blockTimestamp
     }
   }
@@ -328,7 +357,15 @@ export function useOrderChangedSubscription(userAddress: string | undefined) {
   const selection = userAddress?.toLowerCase() || undefined;
   return useIndexerSelection<IndexerOrder>(selection, (onData) => {
     if (selection === undefined) return () => {};
-    return subscribeIndexerOrder(selection, onData);
+    let previous: IndexerOrder | null = null;
+    return subscribeIndexerOrder(selection, (next) => {
+      const merged =
+        previous && previous.orderId === next.orderId
+          ? mergeIndexerOrder(previous, next)
+          : next;
+      previous = merged;
+      onData(merged);
+    });
   });
 }
 

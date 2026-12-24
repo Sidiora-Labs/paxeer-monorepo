@@ -44,6 +44,7 @@ import { QuantityCell } from "./components/quantityCell";
 import { TrailingCallbackCell } from "./components/trailingCallbackCell";
 import { TriggerPriceCell } from "./components/triggerPriceCell";
 import { OrderSymbolCell } from "./orderSymbolCell";
+import { Renew } from "./renew";
 import { TP_SLEditButton } from "./tpslEdit";
 import { TPSLOrderPrice, getTPSLOrderPrice } from "./tpslPrice";
 import { OrderTriggerPrice } from "./tpslTriggerPrice";
@@ -895,11 +896,23 @@ function reduceOnly(option?: {
     dataIndex: "reduce_only",
     width: option?.width,
     className: option?.className,
-    renderPlantText: (value: string, record: any) => {
-      return value ? i18n.t("common.yes") : i18n.t("common.no");
+    renderPlantText: (value: boolean | null | undefined) => {
+      return value === true
+        ? i18n.t("common.yes")
+        : value === false
+          ? i18n.t("common.no")
+          : "--";
     },
-    render: (value: boolean) => {
-      return <Text>{value ? i18n.t("common.yes") : i18n.t("common.no")}</Text>;
+    render: (value: boolean | null | undefined) => {
+      return (
+        <Text>
+          {value === true
+            ? i18n.t("common.yes")
+            : value === false
+              ? i18n.t("common.no")
+              : "--"}
+        </Text>
+      );
     },
   };
 }
@@ -1140,10 +1153,13 @@ function cancelBtn(option?: {
     align: "right",
     fixed: "end",
     render: (_: string, record: any) => {
-      // A cancelled order has no button: Renew stays hidden until the history says
-      // which orders were reduce-only and the button asks before it opens a position.
-      if (record.status === OrderStatus.CANCELLED) {
-        return null;
+      // Renew only where the history says whether the order was reduce-only.
+      if (
+        record.status === OrderStatus.CANCELLED &&
+        String(record.type).toUpperCase() === "LIMIT" &&
+        typeof record.reduce_only === "boolean"
+      ) {
+        return <Renew record={record} />;
       }
 
       if (
