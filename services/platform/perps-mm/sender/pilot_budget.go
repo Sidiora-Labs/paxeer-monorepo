@@ -67,6 +67,10 @@ func (p *pilot) budget(read time.Duration) time.Duration {
 }
 
 func (p *pilot) measuredTick(ctx context.Context, last *pilotHead) error {
+	if p.writer != nil {
+		p.writer.beginStep()
+		defer p.writer.endStep()
+	}
 	p.stepWrites, p.stepWriteTotal, p.stepWriteMax, p.stepPinAgeMS = 0, 0, 0, 0
 	p.stepFrame, p.stepChecks, p.stepProbe, p.stepSign, p.stepSend, p.stepSettle = 0, 0, 0, 0, 0, 0
 	p.stepLastSend = time.Time{}

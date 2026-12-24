@@ -109,7 +109,7 @@ type pilotJournalWriter struct {
 	renamed     uint64
 	durable     uint64
 	handovers   []journalHandover
-	lastBgStart time.Time
+	hold        bool
 	err         error
 	dropped     uint64
 	lastLog     time.Time
@@ -122,6 +122,7 @@ type pilotJournalWriter struct {
 var pilotJournalSync = func(f *os.File) error { return f.Sync() }
 var pilotJournalRename = os.Rename
 var pilotJournalDirSync = func(f *os.File) error { return f.Sync() }
+var pilotJournalBackgroundAge = 10 * time.Second
 
 func newPilotJournalWriter(dir *os.File, journalLock *sync.Mutex) *pilotJournalWriter {
 	if journalLock == nil {
@@ -135,55 +136,73 @@ func newPilotJournalWriter(dir *os.File, journalLock *sync.Mutex) *pilotJournalW
 func (w *pilotJournalWriter) loop() {
 	defer close(w.done)
 	for {
+		w.mu.Lock()
+		if w.pending != nil && !w.hold {
+			oldest := w.pending.handed
+			if len(w.handovers) != 0 {
+				oldest = w.handovers[0].handed
+			}
+			wait := time.Until(oldest.Add(pilotJournalBackgroundAge))
+			pending := w.pending
+			if wait <= 0 {
+				w.pending = nil
+				w.mu.Unlock()
+				w.mu.Lock()
+				overtaken := pending.seq <= w.durable
+				w.mu.Unlock()
+				if !overtaken {
+					if err := w.writeBytes(pending.data, pending.seq, "background", pending.handed); err != nil {
+						w.setError(err)
+					}
+				}
+				continue
+			}
+			w.mu.Unlock()
+			t := time.NewTimer(wait)
+			select {
+			case <-t.C:
+			case <-w.wake:
+				if !t.Stop() {
+					select {
+					case <-t.C:
+					default:
+					}
+				}
+			case <-w.stop:
+				if !t.Stop() {
+					select {
+					case <-t.C:
+					default:
+					}
+				}
+				w.flushPending()
+				return
+			}
+			continue
+		}
+		w.mu.Unlock()
 		select {
 		case <-w.wake:
-			w.mu.Lock()
-			last := w.lastBgStart
-			w.mu.Unlock()
-			if wait := 5*time.Second - time.Since(last); !last.IsZero() && wait > 0 {
-				t := time.NewTimer(wait)
-				select {
-				case <-t.C:
-				case <-w.stop:
-					if !t.Stop() {
-						<-t.C
-					}
-					w.flushPending()
-					return
-				}
-			}
-			w.mu.Lock()
-			pending := w.pending
-			w.pending = nil
-			if pending != nil {
-				w.lastBgStart = time.Now()
-			}
-			w.mu.Unlock()
-			if pending == nil {
-				continue
-			}
-			w.mu.Lock()
-			overtaken := pending.seq <= w.durable
-			w.mu.Unlock()
-			if overtaken {
-				continue
-			}
-			if err := w.writeBytes(pending.data, pending.seq, "background", pending.handed); err != nil {
-				w.setError(err)
-			}
-			w.mu.Lock()
-			more := w.pending != nil
-			w.mu.Unlock()
-			if more {
-				select {
-				case w.wake <- struct{}{}:
-				default:
-				}
-			}
 		case <-w.stop:
 			w.flushPending()
 			return
 		}
+	}
+}
+
+func (w *pilotJournalWriter) beginStep() {
+	w.mu.Lock()
+	w.hold = true
+	w.mu.Unlock()
+}
+
+func (w *pilotJournalWriter) endStep() {
+	w.mu.Lock()
+	w.hold = false
+	w.mu.Unlock()
+	select {
+	case w.wake <- struct{}{}:
+	default:
 	}
 }
 
