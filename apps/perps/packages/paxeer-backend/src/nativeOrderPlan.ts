@@ -21,6 +21,8 @@ export type NativeOrder = {
   native_position_id?: string | number;
   native_close_all?: boolean;
   native_quote_id?: string;
+  /** Collateral read after a close: the order is paid from it, never from the wallet. */
+  native_free_collateral?: number;
   slippage?: number;
   order_type_ext?: string;
   visible_quantity?: string | number;
@@ -134,6 +136,7 @@ const USDL_SCALE = 10n ** 12n;
 const PPM = 1_000_000n;
 
 export class NativeInsufficientBalanceError extends Error {
+  readonly submissionPhase = "preflight" as const;
   constructor() {
     super("Insufficient balance to place this order");
     this.name = "NativeInsufficientBalanceError";

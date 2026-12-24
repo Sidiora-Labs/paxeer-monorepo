@@ -45,6 +45,14 @@ export { useEventEmitter } from "./useEventEmitter";
 
 export { useSessionStorage } from "./useSessionStorage";
 export { useLocalStorage } from "./useLocalStorage";
+export {
+  DEFAULT_SLIPPAGE_PERCENT,
+  SLIPPAGE_STORAGE_KEY,
+  getStoredSlippage,
+  applyMarketSlippage,
+  applyOpeningSlippage,
+  parseStoredSlippage,
+} from "./slippage";
 export { useNetworkInfo } from "./useNetworkInfo";
 export { useFeeState } from "./useFeeState";
 export { useTrack } from "./useTrack";

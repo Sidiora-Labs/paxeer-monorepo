@@ -13,7 +13,7 @@ import { useSubAccountMutation } from "../../subAccount";
 import { calculate } from "../../utils/orderEntryHelper";
 import { OrderValidationResult } from "../useOrderEntry";
 import { appendOrderMetadata, getOrderCreator } from "../useOrderEntry/helper";
-import { openToleranceBps } from "@paxeer-network/paxeer-backend/core/perps/openTolerance";
+import { buildPositionCloseRequest } from "./positionCloseRequest";
 
 type PositionCloseOptions = {
   position: API.PositionExt;
@@ -54,19 +54,10 @@ export const usePositionClose = (options: PositionCloseOptions) => {
 
   const doCreateOrder = useCallback(
     (body: any) =>
-      writeNativeClose({
-        ...body,
-        native_position_id: (
-          position as API.PositionExt & { position_id?: string | number }
-        ).position_id,
-        native_close_all:
-          Number(body.order_quantity) === Math.abs(position.position_qty),
-        slippage:
-          initialOrder.slippage === undefined
-            ? undefined
-            : openToleranceBps(initialOrder.slippage),
-      }),
-    [writeNativeClose, position],
+      writeNativeClose(
+        buildPositionCloseRequest(body, position, initialOrder.slippage),
+      ),
+    [writeNativeClose, position, initialOrder.slippage],
   );
 
   const side = position.position_qty > 0 ? OrderSide.SELL : OrderSide.BUY;
