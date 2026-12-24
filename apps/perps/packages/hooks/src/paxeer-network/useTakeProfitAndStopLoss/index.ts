@@ -1,6 +1,8 @@
 import { API, PositionType, SDKError } from "@paxeer-network/types";
 import { useTaskProfitAndStopLossInternal } from "./useTPSL";
 
+export { NativePositionError, validateNativeTpSl } from "./useTPSL";
+
 export const useTPSLOrder = (
   /**
    * Position that needs to set take profit and stop loss

@@ -24,7 +24,6 @@ import { CloseToLiqPriceIcon } from "@paxeer-network/ui-tpsl";
 import {
   getTPSLLeg,
   getTPSLEstimatePrice,
-  getTPSLQuantity,
   matchesTPSLPosition,
 } from "@paxeer-network/utils";
 import { formatNum } from "@paxeer-network/utils";
@@ -128,16 +127,13 @@ export const TPSLTriggerPrice: FC<{
 
     if (
       !props.tooltip ||
-      !order ||
       !position ||
-      !matchesTPSLPosition(order, position)
+      (order && !matchesTPSLPosition(order, position))
     )
       return;
 
-    const tp = getTPSLLeg(order, "tp");
-    const sl = getTPSLLeg(order, "sl");
-    const tpQty = tp ? getTPSLQuantity(tp, position.position_qty) : undefined;
-    const slQty = sl ? getTPSLQuantity(sl, position.position_qty) : undefined;
+    const tp = order ? getTPSLLeg(order, "tp") : undefined;
+    const sl = order ? getTPSLLeg(order, "sl") : undefined;
     const tpPrice = tp ? getTPSLEstimatePrice(tp) : undefined;
     const slPrice = sl ? getTPSLEstimatePrice(sl) : undefined;
 
@@ -145,14 +141,12 @@ export const TPSLTriggerPrice: FC<{
       msgs.push(
         <TriggerPriceItem
           key={"tp"}
-          qty={
-            tpQty == null ? undefined : tpQty * (tp?.side === "BUY" ? -1 : 1)
-          }
-          price={tpPrice}
+          qty={position.position_qty}
+          price={tpPrice ?? props.takeProfitPrice}
           entryPrice={position.average_open_price}
-          orderSide={order.side as OrderSide}
+          orderSide={position.position_qty > 0 ? OrderSide.BUY : OrderSide.SELL}
           orderType={AlgoOrderType.TAKE_PROFIT}
-          symbolInfo={symbolInfo[order.symbol]()}
+          symbolInfo={symbolInfo[position.symbol]()}
         />,
       );
     }
@@ -161,14 +155,12 @@ export const TPSLTriggerPrice: FC<{
       msgs.push(
         <TriggerPriceItem
           key={"sl"}
-          qty={
-            slQty == null ? undefined : slQty * (sl?.side === "BUY" ? -1 : 1)
-          }
-          price={slPrice}
+          qty={position.position_qty}
+          price={slPrice ?? props.stopLossPrice}
           entryPrice={position.average_open_price}
-          orderSide={order.side as OrderSide}
+          orderSide={position.position_qty > 0 ? OrderSide.BUY : OrderSide.SELL}
           orderType={AlgoOrderType.STOP_LOSS}
-          symbolInfo={symbolInfo[order.symbol]()}
+          symbolInfo={symbolInfo[position.symbol]()}
         />,
       );
     }
@@ -188,7 +180,8 @@ export const TPSLTriggerPrice: FC<{
   const child = useMemo(() => {
     const children = [];
 
-    if (!order?.symbol) return <AddIcon positionType={PositionType.FULL} />;
+    if (!props.takeProfitPrice && !props.stopLossPrice)
+      return <AddIcon positionType={PositionType.FULL} />;
 
     const Label = ({ children }: { children?: string }) => {
       return !props.stopLossPrice || direction === "column" ? (
@@ -206,7 +199,7 @@ export const TPSLTriggerPrice: FC<{
           )}
           key={"tp"}
           rule="price"
-          dp={symbolInfo[order!.symbol]("quote_dp", 2)}
+          dp={symbolInfo[position?.symbol ?? order!.symbol]("quote_dp", 2)}
           children={props.takeProfitPrice}
           prefix={
             !props.stopLossPrice || direction === "column" ? (
@@ -226,7 +219,7 @@ export const TPSLTriggerPrice: FC<{
             "oui-text-trade-loss oui-gap-0 oui-decoration-base-contrast-20 ",
           )}
           rule={"price"}
-          dp={symbolInfo[order!.symbol]("quote_dp", 2)}
+          dp={symbolInfo[position?.symbol ?? order!.symbol]("quote_dp", 2)}
           children={props.stopLossPrice}
           prefix={
             !props.takeProfitPrice || direction === "column" ? (

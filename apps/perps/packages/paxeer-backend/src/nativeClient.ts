@@ -52,7 +52,108 @@ import {
   deposit,
   withdraw,
 } from "./hooks/perps/useVault";
+import { readChainOpenOrders } from "./core/perps/chainLists";
+type ChainOrderCacheEntry = {
+  rows: any[];
+  generation: number;
+  requiredBlock?: bigint;
+  readAt?: number;
+};
+const chainOrderCache = new Map<string, ChainOrderCacheEntry>();
 const ZERO = "0x0000000000000000000000000000000000000000";
+
+function blockNumberFromEvent(event: Event): bigint | undefined {
+  const value = (event as CustomEvent<{ blockNumber?: unknown }>).detail
+    ?.blockNumber;
+  if (typeof value === "bigint") return value;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0)
+    return BigInt(value);
+  if (typeof value === "string" && /^\d+$/.test(value)) return BigInt(value);
+  return undefined;
+}
+
+function invalidateChainOrderCache(event: Event) {
+  const address = getNativeSnapshot().address?.toLowerCase();
+  if (!address) return;
+  const entry = chainOrderCache.get(address) ?? {
+    rows: [],
+    generation: 0,
+  };
+  entry.generation += 1;
+  entry.readAt = 0;
+  const blockNumber = blockNumberFromEvent(event);
+  if (
+    blockNumber !== undefined &&
+    (entry.requiredBlock === undefined || blockNumber > entry.requiredBlock)
+  )
+    entry.requiredBlock = blockNumber;
+  chainOrderCache.set(address, entry);
+}
+
+if (typeof window !== "undefined")
+  window.addEventListener(
+    "paxeer-network:transaction",
+    invalidateChainOrderCache,
+  );
+
+async function readCachedChainOrders(address: `0x${string}`) {
+  const key = address.toLowerCase();
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const entry = chainOrderCache.get(key) ?? { rows: [], generation: 0 };
+    chainOrderCache.set(key, entry);
+    if (entry.readAt && Date.now() - entry.readAt < 5_000) return entry.rows;
+    const generation = entry.generation;
+    const rows = await readChainOpenOrders(address, undefined, {
+      requiredBlock: entry.requiredBlock,
+      previous: entry.rows,
+    });
+    const current = chainOrderCache.get(key);
+    if (!current || current.generation !== generation) continue;
+    current.rows = rows;
+    current.readAt = Date.now();
+    if (
+      rows.blockNumber !== undefined &&
+      (current.requiredBlock === undefined ||
+        rows.blockNumber > current.requiredBlock)
+    )
+      current.requiredBlock = rows.blockNumber;
+    chainOrderCache.set(key, current);
+    return rows;
+  }
+  throw new Error("Open orders changed while they were being read");
+}
+
+async function mergeIndexedOrderTimes(address: string, rows: any[]) {
+  if (rows.length === 0) return rows;
+  try {
+    const result = await readOrderWindows(async (window) => {
+      const batch = await subgraphQuery<{ orders: any[] }>(
+        ORDERS_QUERY,
+        orderWindowVariables(
+          orderListVariables(address.toLowerCase(), "INCOMPLETE"),
+          window,
+          undefined,
+        ),
+      );
+      return batch.orders;
+    });
+    const indexed = new Map(
+      result.rows.map((row) => [String(row.orderId), row]),
+    );
+    return rows.map((row) => {
+      const indexedRow = indexed.get(String(row.order_id));
+      return {
+        ...row,
+        created_time: row.created_time ?? indexTimeMs(indexedRow?.placedAt),
+        updated_time:
+          row.updated_time ??
+          indexTimeMs(indexedRow?.resolvedAt ?? indexedRow?.placedAt),
+      };
+    });
+  } catch {
+    return rows;
+  }
+}
 export class NativeCapabilityError extends Error {
   constructor(path: string) {
     super(
@@ -102,8 +203,17 @@ export function nativePositionRows() {
       Number.isFinite(index) && index > 0 ? quantity * (index - entry) : 0;
     return {
       ...position,
+      positionId: position.positionId,
       symbol: info?.symbol,
       position_id: position.positionId,
+      full_tp_sl: {
+        tp_trigger_price: position.takeProfitPrice
+          ? Number(formatUnits(BigInt(position.takeProfitPrice), 18))
+          : undefined,
+        sl_trigger_price: position.stopLossPrice
+          ? Number(formatUnits(BigInt(position.stopLossPrice), 18))
+          : undefined,
+      },
       position_qty: quantity,
       average_open_price: entry,
       mark_price: mark,
@@ -225,6 +335,30 @@ export function nativeAccountInfo() {
     taker_fee_rate: 0,
     maker_fee_rate: 0,
   };
+}
+
+const TRIGGER_ORDER_TYPES = [
+  "TAKE_PROFIT",
+  "STOP_LOSS",
+  "STOP_LIMIT",
+  "TRAILING_STOP",
+];
+
+/** The lists and Cancel all share this rule, so both name the same orders. */
+export function orderBelongsToList(
+  type: string,
+  algo: boolean,
+  algoType: string | null,
+) {
+  if (TRIGGER_ORDER_TYPES.includes(type) !== algo) return false;
+  if (algoType === "STOP")
+    return (
+      type.includes("STOP") && !["STOP_LOSS", "TAKE_PROFIT"].includes(type)
+    );
+  if (algoType === "TRAILING_STOP") return type.includes("TRAILING");
+  if (algoType === "POSITIONAL_TP_SL") return false;
+  if (algoType === "TP_SL") return ["TAKE_PROFIT", "STOP_LOSS"].includes(type);
+  return true;
 }
 
 export async function cancelNativeOrdersSequentially(
@@ -503,7 +637,47 @@ export async function nativeRequest(
     const algoType = location.searchParams.get("algo_type");
     const start = location.searchParams.get("start_t");
     const end = location.searchParams.get("end_t");
-    const wanted = location.searchParams.get("status");
+    const requestedStatus = location.searchParams.get("status");
+    if (requestedStatus === "INCOMPLETE" && state.address) {
+      let chainRows: any[];
+      try {
+        chainRows = await readCachedChainOrders(state.address);
+      } catch (error) {
+        const cached = chainOrderCache.get(state.address.toLowerCase());
+        if (!cached || cached.rows.length === 0) throw error;
+        chainRows = cached.rows;
+      }
+      // Do not let a slow response for the previous wallet cross an account
+      // switch and populate the newly selected trader's list.
+      if (
+        getNativeSnapshot().address?.toLowerCase() !==
+        state.address.toLowerCase()
+      )
+        throw new Error("Account changed while open orders were being read");
+      chainRows = await mergeIndexedOrderTimes(state.address, chainRows);
+      if (
+        getNativeSnapshot().address?.toLowerCase() !==
+        state.address.toLowerCase()
+      )
+        throw new Error("Account changed while open orders were being read");
+      const algo = path.includes("/algo/");
+      const filtered = chainRows.filter((row) => {
+        if (wantedSymbol && row.symbol !== wantedSymbol) return false;
+        if (side && row.side !== side) return false;
+        return orderBelongsToList(row.type, algo, algoType);
+      });
+      const size = Math.max(1, Number(location.searchParams.get("size") ?? 50));
+      const page = Math.max(1, Number(location.searchParams.get("page") ?? 1));
+      return success({
+        rows: filtered.slice((page - 1) * size, page * size),
+        meta: {
+          current_page: page,
+          records_per_page: size,
+          total: filtered.length,
+        },
+      });
+    }
+    const wanted = requestedStatus;
     const result = await readOrderWindows(async (window) => {
       const batch = await subgraphQuery<{ orders: any[] }>(
         ORDERS_QUERY,
@@ -611,30 +785,9 @@ export async function nativeRequest(
               : row.status === wanted)),
       );
     const algo = path.includes("/algo/");
-    const filtered = rows.filter((row) =>
-      algo
-        ? ["TAKE_PROFIT", "STOP_LOSS", "STOP_LIMIT", "TRAILING_STOP"].includes(
-            row.type,
-          )
-        : !["TAKE_PROFIT", "STOP_LOSS", "STOP_LIMIT", "TRAILING_STOP"].includes(
-            row.type,
-          ),
+    const typed = rows.filter((row) =>
+      orderBelongsToList(row.type, algo, algoType),
     );
-    const typed = algoType
-      ? filtered.filter((row) => {
-          if (algoType === "STOP")
-            return (
-              row.type.includes("STOP") &&
-              !["STOP_LOSS", "TAKE_PROFIT"].includes(row.type)
-            );
-          if (algoType === "TRAILING_STOP")
-            return row.type.includes("TRAILING");
-          if (algoType === "POSITIONAL_TP_SL") return false;
-          if (algoType === "TP_SL")
-            return ["TAKE_PROFIT", "STOP_LOSS"].includes(row.type);
-          return true;
-        })
-      : filtered;
     const size = Math.max(1, Number(location.searchParams.get("size") ?? 50));
     const page = Math.max(1, Number(location.searchParams.get("page") ?? 1));
     return success({
@@ -939,7 +1092,11 @@ export async function nativeDeposit(inputs: {
   const vault = await getNativeVault(true);
   const receipt = await deposit(vault, token.address, amount);
   if (typeof window !== "undefined")
-    window.dispatchEvent(new Event("paxeer-network:transaction"));
+    window.dispatchEvent(
+      new CustomEvent("paxeer-network:transaction", {
+        detail: { blockNumber: receipt.blockNumber },
+      }),
+    );
   return { ...receipt, hash: receipt.transactionHash };
 }
 export async function nativeWithdraw(inputs: {
@@ -968,6 +1125,10 @@ export async function nativeWithdraw(inputs: {
   if (amount <= 0n) throw new Error("Enter a positive withdrawal amount.");
   const receipt = await withdraw(await getNativeVault(), token.address, amount);
   if (typeof window !== "undefined")
-    window.dispatchEvent(new Event("paxeer-network:transaction"));
+    window.dispatchEvent(
+      new CustomEvent("paxeer-network:transaction", {
+        detail: { blockNumber: receipt.blockNumber },
+      }),
+    );
   return { ...receipt, hash: receipt.transactionHash };
 }

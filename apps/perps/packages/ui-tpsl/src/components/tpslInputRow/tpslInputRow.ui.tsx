@@ -106,46 +106,51 @@ export const TPSLInputRowUI: FC<TPSLInputRowProps> = (props) => {
           </Grid>
         </Flex>
         {props.inputWarnNode}
-        <Flex
-          direction={"column"}
-          className={cn("oui-w-full oui-gap-1")}
-          itemAlign={"start"}
-        >
-          <Text className="oui-text-xs oui-text-base-contrast-54">
-            {t("common.orderPrice")}
-          </Text>
-          <Grid cols={2} gap={2} className="oui-w-full oui-items-center">
-            <PriceInput
-              disabled={values.order_type === OrderType.MARKET}
-              type={"order price"}
-              label={
-                values.order_type === OrderType.LIMIT
-                  ? t("common.limit")
-                  : t("common.market")
-              }
-              value={values.order_price}
-              error={getErrorMsg(`${props.type}_order_price`)}
-              classNames={{
-                root: cn(
-                  "oui-w-full",
-                  !getErrorMsg(`${props.type}_order_price`) &&
-                    "oui-border-line-12",
-                ),
-              }}
-              onValueChange={(value) => {
-                props.onChange(`${props.type}_order_price`, value);
-              }}
-              quote_dp={props.quote_dp}
-            />
-            <OrderPriceType
-              disabled={props.disableOrderTypeSelector}
-              type={values.order_type}
-              onChange={(value) => {
-                props.onChange(`${props.type}_order_type`, value as OrderType);
-              }}
-            />
-          </Grid>
-        </Flex>
+        {!props.marketOnly && (
+          <Flex
+            direction={"column"}
+            className={cn("oui-w-full oui-gap-1")}
+            itemAlign={"start"}
+          >
+            <Text className="oui-text-xs oui-text-base-contrast-54">
+              {t("common.orderPrice")}
+            </Text>
+            <Grid cols={2} gap={2} className="oui-w-full oui-items-center">
+              <PriceInput
+                disabled={values.order_type === OrderType.MARKET}
+                type={"order price"}
+                label={
+                  values.order_type === OrderType.LIMIT
+                    ? t("common.limit")
+                    : t("common.market")
+                }
+                value={values.order_price}
+                error={getErrorMsg(`${props.type}_order_price`)}
+                classNames={{
+                  root: cn(
+                    "oui-w-full",
+                    !getErrorMsg(`${props.type}_order_price`) &&
+                      "oui-border-line-12",
+                  ),
+                }}
+                onValueChange={(value) => {
+                  props.onChange(`${props.type}_order_price`, value);
+                }}
+                quote_dp={props.quote_dp}
+              />
+              <OrderPriceType
+                disabled={props.disableOrderTypeSelector}
+                type={values.order_type}
+                onChange={(value) => {
+                  props.onChange(
+                    `${props.type}_order_type`,
+                    value as OrderType,
+                  );
+                }}
+              />
+            </Grid>
+          </Flex>
+        )}
       </Flex>
       <RenderROI
         price={values.trigger_price}

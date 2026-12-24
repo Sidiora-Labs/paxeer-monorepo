@@ -90,7 +90,22 @@ export const calculatePositions = (
 
     return {
       ...item,
+      // Native positions carry the authoritative pair on the position itself.
       ...tpsl,
+      ...(item.full_tp_sl || tpsl?.full_tp_sl
+        ? {
+            full_tp_sl: {
+              ...(item.full_tp_sl ?? {}),
+              ...(tpsl?.full_tp_sl ?? {}),
+              tp_trigger_price:
+                item.full_tp_sl?.tp_trigger_price ??
+                tpsl?.full_tp_sl?.tp_trigger_price,
+              sl_trigger_price:
+                item.full_tp_sl?.sl_trigger_price ??
+                tpsl?.full_tp_sl?.sl_trigger_price,
+            },
+          }
+        : {}),
       mmr: MMR,
       mm: mm,
       notional: notional,
