@@ -109,6 +109,7 @@ export const useOrderColumn = (props: {
           instrument({
             width: 190,
             showType: true,
+            pending: true,
             onSymbolChange: onSymbolChange,
             enableSort: false,
           }),
@@ -267,6 +268,7 @@ export const useOrderColumn = (props: {
 
 function instrument(option?: {
   showType?: boolean;
+  pending?: boolean;
   enableSort?: boolean;
   width?: number;
   onSymbolChange?: (symbol: API.Symbol) => void;
@@ -287,7 +289,9 @@ function instrument(option?: {
         }
       : undefined,
     renderPlantText: (value: string, record) => {
-      const badges = parseBadgesFor(record)?.join(",");
+      const badges = parseBadgesFor(record, { pending: option?.pending })?.join(
+        ",",
+      );
       const displayBadges = badges?.length ? ` (${badges})` : "";
       return `${value.split("_")[1]}-PERP${displayBadges}`;
     },
@@ -312,22 +316,24 @@ function instrument(option?: {
 
             {option?.showType && (
               <Flex direction={"row"} gap={1} wrap="wrap">
-                {parseBadgesFor(record)?.map((e, index) => (
-                  <Badge
-                    key={index}
-                    color={
-                      e.toLocaleLowerCase() === "position"
-                        ? showGray
-                          ? "neutral"
-                          : "primary"
-                        : "neutral"
-                    }
-                    size="xs"
-                    className="oui-whitespace-nowrap oui-break-normal"
-                  >
-                    {e}
-                  </Badge>
-                ))}
+                {parseBadgesFor(record, { pending: option?.pending })?.map(
+                  (e, index) => (
+                    <Badge
+                      key={index}
+                      color={
+                        e.toLocaleLowerCase() === "position"
+                          ? showGray
+                            ? "neutral"
+                            : "primary"
+                          : "neutral"
+                      }
+                      size="xs"
+                      className="oui-whitespace-nowrap oui-break-normal"
+                    >
+                      {e}
+                    </Badge>
+                  ),
+                )}
               </Flex>
             )}
           </Flex>

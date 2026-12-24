@@ -28,6 +28,7 @@ import {
 } from "../../../utils/util";
 import { ShareButtonWidget } from "../../shareButton";
 import { SymbolBadge } from "../../symbolBadge";
+import { TabType } from "../../orders.widget";
 import { useTPSLOrderRowContext } from "../tpslOrderRowContext";
 import { OrderCellState } from "./orderCell.script";
 
@@ -79,7 +80,9 @@ export const OrderTypeView: FC<OrderCellState> = (props) => {
 
   return (
     <Flex direction={"row"} gap={1}>
-      {parseBadgesFor(props.item)?.map((e, index) => (
+      {parseBadgesFor(props.item, {
+        pending: props.type === TabType.pending,
+      })?.map((e, index) => (
         <Badge
           key={index}
           color={e.toLocaleLowerCase() === "position" ? "primary" : "neutral"}

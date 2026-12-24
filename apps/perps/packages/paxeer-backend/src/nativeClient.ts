@@ -72,6 +72,28 @@ type ChainOrderCacheEntry = {
 const chainOrderCache = new Map<string, ChainOrderCacheEntry>();
 const ZERO = "0x0000000000000000000000000000000000000000";
 
+export function preserveKnownReduceOnlyRows(
+  previous: readonly any[],
+  next: readonly any[],
+) {
+  const known = new Map(
+    previous
+      .filter((row) => row?.reduce_only === true && row?.order_id != null)
+      .map((row) => [String(row.order_id), true]),
+  );
+  const merged = next.map((row) =>
+    row?.order_id != null &&
+    row?.reduce_only === undefined &&
+    known.has(String(row.order_id))
+      ? { ...row, reduce_only: true }
+      : row,
+  );
+  for (const key of Object.keys(next)) {
+    if (!/^\d+$/.test(key)) (merged as any)[key] = (next as any)[key];
+  }
+  return merged;
+}
+
 function blockNumberFromEvent(event: Event): bigint | undefined {
   const value = (event as CustomEvent<{ blockNumber?: unknown }>).detail
     ?.blockNumber;
@@ -143,7 +165,7 @@ async function readCachedChainOrders(address: `0x${string}`) {
     }
     const current = chainOrderCache.get(key);
     if (!current || current.generation !== generation) continue;
-    current.rows = rows;
+    current.rows = preserveKnownReduceOnlyRows(current.rows, rows);
     current.loaded = true;
     // A list from before the last transaction is shown but never counts as read.
     current.readAt = rows.stale ? 0 : Date.now();

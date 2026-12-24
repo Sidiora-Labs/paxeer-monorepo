@@ -5,8 +5,7 @@ import { IOrderMergeHandler } from "./interface";
 export abstract class BaseMergeHandler<
   T extends WSMessage.AlgoOrder[] | WSMessage.Order,
   D extends API.AlgoOrder | API.Order,
-> implements IOrderMergeHandler<T, D>
-{
+> implements IOrderMergeHandler<T, D> {
   data: D;
   constructor(private message: T) {
     this.data = this.formatOrder(message);
@@ -20,7 +19,11 @@ export abstract class BaseMergeHandler<
    * format the order data;
    */
   formatOrder(message: T): D {
-    const data = this.pre(message) as D & {status?:string;timestamp?:number;child_orders?:API.AlgoOrder[]};
+    const data = this.pre(message) as D & {
+      status?: string;
+      timestamp?: number;
+      child_orders?: API.AlgoOrder[];
+    };
     // if order status is REPLACED, maybe not update status
 
     if (!data.created_time) {
@@ -163,7 +166,11 @@ export abstract class BaseMergeHandler<
         meta: { ...item.meta },
         rows: item.rows.map((order, j) => {
           if (index === i && index2 === j) {
-            return { ...order, ...this.data };
+            const merged = { ...order, ...this.data };
+            if (order.reduce_only === true && !("reduce_only" in this.data)) {
+              merged.reduce_only = true;
+            }
+            return merged;
           }
           return order;
         }),

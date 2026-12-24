@@ -13,6 +13,7 @@ const accountA = "0x00000000000000000000000000000000000000a1" as const;
 const accountB = "0x00000000000000000000000000000000000000b2" as const;
 const accountC = "0x00000000000000000000000000000000000000c3" as const;
 const accountD = "0x00000000000000000000000000000000000000d4" as const;
+const accountE = "0x00000000000000000000000000000000000000e5" as const;
 const order = (user = accountA, active = true) => [
   user,
   0n,
@@ -48,6 +49,7 @@ const detail = [
 ];
 
 let mode: "good" | "failed" | "empty" | "down" = "good";
+let reduceOnly = false;
 let activeClient: PublicClient;
 let listReads = 0;
 
@@ -96,8 +98,12 @@ function makeClient() {
           ? []
           : [1n]
         : decoded.functionName === "getOrder"
-          ? order()
-          : detail;
+          ? order(reduceOnly ? accountE : accountA)
+          : reduceOnly
+            ? detail.map((value, index) =>
+                index === 1 ? accountE : index === 7 ? true : value,
+              )
+            : detail;
     return encodeFunctionResult({
       abi: PerpsPrecompileABI,
       functionName: decoded.functionName,
@@ -111,6 +117,31 @@ function makeClient() {
 }
 
 describe("nativeRequest chain order reads", () => {
+  it("keeps reduce_only from the chain answer in the pending list row", async () => {
+    const { updateNativeSnapshot } = await import("./runtime");
+    const { nativeRequest } = await import("./nativeClient");
+    activeClient = makeClient();
+    reduceOnly = true;
+    updateNativeSnapshot({ address: accountE, connected: true });
+    const response = await nativeRequest("/v1/orders?status=INCOMPLETE");
+    expect(response.data.rows[0].reduce_only).toBe(true);
+    reduceOnly = false;
+  });
+
+  it("keeps a known reduce-only mark when a later row omits the field", async () => {
+    const { preserveKnownReduceOnlyRows } = await import("./nativeClient");
+    const next = [{ order_id: "1", symbol: "PERP_PAX_USDC" }] as any;
+    next.blockNumber = 42n;
+    next.stale = true;
+    const rows = preserveKnownReduceOnlyRows(
+      [{ order_id: "1", reduce_only: true }],
+      next,
+    );
+    expect(rows[0]).toMatchObject({ order_id: "1", reduce_only: true });
+    expect(rows.blockNumber).toBe(42n);
+    expect(rows.stale).toBe(true);
+  });
+
   it("uses the real viem chain-list client for a failed first read", async () => {
     const { updateNativeSnapshot } = await import("./runtime");
     const { nativeRequest } = await import("./nativeClient");
