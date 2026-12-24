@@ -51,6 +51,7 @@ import {
   getOverridesConfigHash,
 } from "../utils/chart.util";
 import { TradingViewSDKLocalstorageKey } from "../utils/common.util";
+import { retainTradingViewScript } from "./tradingview.script-loader";
 
 const getChartLocalStorageKey = (suffix: string, isMobile?: boolean) => {
   return isMobile
@@ -201,6 +202,19 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
   const ws = useWS();
   const [chartingLibrarySciprtReady, setChartingLibrarySciprtReady] =
     useState<boolean>(false);
+  const [hasBars, setHasBars] = useState(false);
+  const [loadingSlowly, setLoadingSlowly] = useState(false);
+
+  useEffect(() => {
+    setHasBars(false);
+    setLoadingSlowly(false);
+    const timer = setTimeout(() => setLoadingSlowly(true), 3000);
+    return () => clearTimeout(timer);
+  }, [symbol, interval, tradingViewScriptSrc]);
+
+  useEffect(() => {
+    if (hasBars) setLoadingSlowly(false);
+  }, [hasBars]);
 
   const closePositionConfirmCallback = (data: any) => {
     const symbolInfo = symbolsInfo[symbol!];
@@ -323,20 +337,10 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
     if (!chartRef.current) {
       return;
     }
-    if (!chartingLibrarySciprtReady) {
-      const script = document.createElement("script");
-      script.setAttribute("data-nscript", "afterInteractive");
-      script.src = tradingViewScriptSrc;
-      script.async = true;
-      script.type = "text/javascript";
-      script.onload = () => {
-        setChartingLibrarySciprtReady(true);
-      };
-      script.onerror = () => {
-        console.log("trading view path error");
-      };
-      chartRef.current.appendChild(script);
-    }
+    if (chartingLibrarySciprtReady) return;
+    return retainTradingViewScript(tradingViewScriptSrc, chartRef.current, () =>
+      setChartingLibrarySciprtReady(true),
+    );
   }, [chartRef, chartingLibrarySciprtReady, tradingViewScriptSrc]);
 
   const { overrides, studiesOverrides, configHash, toolbarBg, loadingScreen } =
@@ -412,7 +416,10 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
         toolbarBg,
         overrides,
         studiesOverrides,
-        datafeed: new Datafeed(apiBaseUrl!, ws, { getSymbolCreatedTime }),
+        datafeed: new Datafeed(apiBaseUrl!, ws, {
+          getSymbolCreatedTime,
+          onBars: () => setHasBars(true),
+        }),
         contextMenu: {
           items_processor: async (defaultItems: any) => {
             return defaultItems;
@@ -461,6 +468,7 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
     customIndicatorsGetter,
     direction,
     getSymbolCreatedTime,
+    setHasBars,
   ]);
 
   useEffect(() => {
@@ -528,5 +536,6 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
     direction,
     fullscreen,
     readyWidget,
+    loadingSlowly,
   };
 }

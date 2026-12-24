@@ -371,6 +371,7 @@
   "trading.rwa.mWeb.outsideMarketHours.desc": "Regular trading hours are about to close - 24/7 trading continues; price may slow and liquidity may be lower.",
   "trading.rwa.mWeb.insideMarketHours.desc": "Regular trading hours are about to open - get ready.",
   "chart.now": "Now",
+  "chart.loadingSlowly": "The chart is loading slowly. Trying again...",
   "positions.closePosition": "Close Position",
   "positions.fundingFee.title": "Funding Fee",
   "positions.fundingFee.tooltip": "Total funding fees from closed positions only, including partially closed portions.",

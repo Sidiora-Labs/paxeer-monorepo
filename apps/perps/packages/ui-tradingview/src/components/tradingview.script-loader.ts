@@ -1,0 +1,78 @@
+import { scheduleActive } from "@paxeer-network/paxeer-backend/core/net/realtime";
+
+interface ScriptEntry {
+  src: string;
+  container: HTMLElement;
+  script: HTMLScriptElement | null;
+  listeners: Set<() => void>;
+  retryCancel?: () => void;
+  attempt: number;
+  loaded: boolean;
+}
+
+const scriptEntries = new Map<string, ScriptEntry>();
+const scriptRetryDelays = [500, 1000, 2000, 4000, 5000];
+
+function placeTradingViewScript(entry: ScriptEntry): void {
+  if (entry.loaded || entry.script || entry.listeners.size === 0) return;
+  const script = document.createElement("script");
+  script.setAttribute("data-nscript", "afterInteractive");
+  script.setAttribute("data-paxeer-tradingview-script", entry.src);
+  script.src = entry.src;
+  script.async = true;
+  script.type = "text/javascript";
+  entry.script = script;
+  script.onload = () => {
+    entry.script = null;
+    entry.loaded = true;
+    entry.retryCancel?.();
+    entry.retryCancel = undefined;
+    entry.listeners.forEach((listener) => listener());
+  };
+  script.onerror = () => {
+    script.remove();
+    entry.script = null;
+    const delay =
+      scriptRetryDelays[
+        Math.min(entry.attempt++, scriptRetryDelays.length - 1)
+      ];
+    entry.retryCancel = scheduleActive(
+      () => placeTradingViewScript(entry),
+      delay,
+      entry.src,
+    );
+  };
+  entry.container.appendChild(script);
+}
+
+export function retainTradingViewScript(
+  src: string,
+  container: HTMLElement,
+  onLoad: () => void,
+): () => void {
+  let entry = scriptEntries.get(src);
+  if (!entry) {
+    entry = {
+      src,
+      container,
+      script: null,
+      listeners: new Set(),
+      attempt: 0,
+      loaded: false,
+    };
+    scriptEntries.set(src, entry);
+  }
+  entry.container = container;
+  entry.listeners.add(onLoad);
+  if (entry.loaded) queueMicrotask(onLoad);
+  else placeTradingViewScript(entry);
+  return () => {
+    entry?.listeners.delete(onLoad);
+    if (entry && entry.listeners.size === 0) {
+      entry.retryCancel?.();
+      entry.script?.remove();
+      entry.script = null;
+      scriptEntries.delete(src);
+    }
+  };
+}

@@ -74,6 +74,7 @@ export interface TradingviewUIPropsInterface {
   fullscreen?: boolean;
   /** Live charting widget, available once the chart is ready. */
   readyWidget?: IChartingLibraryWidget | null;
+  loadingSlowly?: boolean;
 }
 
 export interface DisplayControlSettingInterface {
