@@ -680,6 +680,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		status.Progress = runtimeIngestionProgress(proc, runtimeHead)
 	}
 	httpapi.RegisterStatus(router, status)
+	if overlay != nil && os.Getenv("KERNEL_STREAM_SHADOW") == "false" {
+		overlay.EnableDisplay()
+		router.Handle("/internal/trade-preview", overlay)
+	}
 
 	router.Handle("/internal/ranking-evidence", pauses)
 	if selectionAuthority != nil {

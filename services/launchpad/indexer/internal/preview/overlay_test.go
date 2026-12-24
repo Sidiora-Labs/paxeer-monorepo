@@ -1,11 +1,15 @@
 package preview
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,5 +64,118 @@ func TestComparisonBound(t *testing.T) {
 	}
 	if o.dropped.Load() != 1 {
 		t.Fatal("expected one dropped observation")
+	}
+}
+
+func shown(t *testing.T, buf *bytes.Buffer) (*Overlay, kernel.Frame, string) {
+	t.Helper()
+	f := swap()
+	o := New(f.Logs[0].Address.Hex(), slog.New(slog.NewJSONHandler(buf, nil)))
+	o.EnableDisplay()
+	if !o.Accept(f) {
+		t.Fatal("decode")
+	}
+	return o, f, strings.ToLower(common.HexToAddress("0x3").Hex())
+}
+
+func TestDisplayWithdrawsUnconfirmedRow(t *testing.T) {
+	var buf bytes.Buffer
+	o, f, pool := shown(t, &buf)
+	rows := o.snapshot(pool)
+	if len(rows) != 1 || rows[0].Token != "21" || rows[0].Quote != "10" || rows[0].Seq != "1" {
+		t.Fatal(rows)
+	}
+	o.resetDisplay()
+	if len(o.snapshot(pool)) != 0 || len(o.rows) != 1 {
+		t.Fatal("a gap keeps the comparison and withdraws the row")
+	}
+	o.Accept(f)
+	for h := uint64(11); h <= 14; h++ {
+		o.compare(context.Background(), observation{at: time.Now(), height: h})
+		if (len(o.snapshot(pool)) == 0) != (h == 14) {
+			t.Fatal(h)
+		}
+	}
+	o, _, pool = shown(t, &buf)
+	o.expire(time.Now().Add(pendingFor - time.Second))
+	if len(o.snapshot(pool)) != 1 {
+		t.Fatal("withdrawn before its block was read")
+	}
+	o.expire(time.Now().Add(pendingFor))
+	if len(o.snapshot(pool)) != 0 || len(o.rows) != 1 {
+		t.Fatal("display expiry lost the comparison")
+	}
+	o.expire(time.Now().Add(61 * time.Second))
+	if len(o.rows) != 0 {
+		t.Fatal("comparison ledger did not expire")
+	}
+}
+
+func TestDisplayKeepsReadRowForItsPublication(t *testing.T) {
+	var buf bytes.Buffer
+	o, _, pool := shown(t, &buf)
+	at := time.Now()
+	for k, r := range o.rows {
+		r.LogIndex, r.received = "7", at
+		o.rows[k] = r
+	}
+	buf.Reset()
+	for h := uint64(11); h <= 20; h++ {
+		o.compare(context.Background(), observation{at: at, height: h})
+	}
+	o.resetDisplay()
+	if len(o.snapshot(pool)) != 1 || buf.Len() != 0 {
+		t.Fatal("a read row was withdrawn or judged twice", buf.String())
+	}
+	o.expire(at.Add(committedFor))
+	if len(o.rows) != 0 {
+		t.Fatal("read row retained")
+	}
+}
+
+func TestDisplayStream(t *testing.T) {
+	var buf bytes.Buffer
+	o, _, pool := shown(t, &buf)
+	server := httptest.NewServer(o)
+	defer server.Close()
+	for _, bad := range []string{"", "0x3", "zz"} {
+		res, err := http.Get(server.URL + "?pool=" + bad)
+		if err != nil || res.StatusCode != http.StatusNotFound {
+			t.Fatal(bad, err)
+		}
+		res.Body.Close()
+	}
+	res, err := http.Get(server.URL + "?pool=" + pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	scan := bufio.NewScanner(res.Body)
+	next := func() []map[string]any {
+		for scan.Scan() {
+			if line, ok := strings.CutPrefix(scan.Text(), "data: "); ok {
+				var rows []map[string]any
+				if err := json.Unmarshal([]byte(line), &rows); err != nil || rows == nil {
+					t.Fatal(err, line)
+				}
+				return rows
+			}
+		}
+		t.Fatal("stream ended", scan.Err())
+		return nil
+	}
+	if rows := next(); len(rows) != 1 || rows[0]["Token"] != "21" || rows[0]["PriceWad"] == "" {
+		t.Fatal(rows)
+	}
+	started := time.Now()
+	o.resetDisplay()
+	if rows := next(); len(rows) != 0 || time.Since(started) > time.Second {
+		t.Fatal("withdrawal", rows)
+	}
+	shadow := New(common.HexToAddress("0x2").Hex(), slog.Default())
+	rec := httptest.NewRecorder()
+	shadow.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?pool="+pool, nil))
+	if rec.Code != http.StatusNotFound || len(shadow.snapshot(pool)) != 0 {
+		t.Fatal("shadow mode answers")
 	}
 }
