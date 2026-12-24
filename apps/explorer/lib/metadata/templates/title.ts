@@ -18,6 +18,7 @@ const TEMPLATE_MAP: Record<Route['pathname'], string> & Record<'/chains' | '/cha
   '/block/countdown': '%network_name% block countdown index',
   '/block/countdown/[height]': '%network_name% block %height% countdown',
   '/accounts': '%network_name% top accounts',
+  '/exchange-wallets': '%network_name% exchange wallets',
   '/chains': '%network_name% chains',
   '/chains/[id]': '%network_name% chain %id%',
   '/accounts/label/[slug]': '%network_name% addresses search by label',

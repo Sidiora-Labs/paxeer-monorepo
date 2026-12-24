@@ -35,6 +35,7 @@ const titles: Record<string, string> = {
   '/txs': 'Transactions',
   '/tokens': 'Tokens',
   '/accounts': 'Top Accounts',
+  '/exchange-wallets': 'Exchange wallets',
   '/search-results': 'Search results',
   '/stats': 'Charts & stats',
   '/api-docs': config.meta.seo.enhancedDataEnabled ? `${ config.chain.name } API documentation` : 'API documentation',
