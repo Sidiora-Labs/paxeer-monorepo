@@ -176,6 +176,10 @@ jobs:
         if: matrix.directory == 'sdk/wallet'
         working-directory: services/wallet
         run: pnpm install --frozen-lockfile
+      - name: Build wallet SDK
+        if: matrix.directory == 'sdk/wallet'
+        working-directory: sdk/wallet
+        run: pnpm --ignore-workspace run build
       - name: Install wallet app dependencies
         if: matrix.directory == 'apps/wallet'
         working-directory: apps/wallet
@@ -301,6 +305,9 @@ jobs:
       - name: Install wallet workspace dependencies
         working-directory: services/wallet
         run: pnpm install --frozen-lockfile
+      - name: Build wallet SDK
+        working-directory: sdk/wallet
+        run: pnpm --ignore-workspace run build
       - name: Test demo
         working-directory: services/wallet/demo
         run: pnpm test
