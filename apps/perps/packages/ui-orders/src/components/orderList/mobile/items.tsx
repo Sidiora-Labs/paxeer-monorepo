@@ -99,6 +99,13 @@ export const OrderTypeView: FC<OrderCellState> = (props) => {
 export const OrderTime: FC<OrderCellState> = (props) => {
   const { item } = props;
 
+  if (!item.created_time || Number.isNaN(new Date(item.created_time).getTime()))
+    return (
+      <Text intensity={36} size="2xs">
+        --
+      </Text>
+    );
+
   return (
     <Text.formatted
       rule={"date"}
@@ -129,8 +136,16 @@ export const OrderState: FC<OrderCellState> = (props) => {
     };
   }, [t]);
 
-  if (status === OrderStatus.REJECTED && "failureReason" in item && typeof item.failureReason === "string") {
-    return <Text size="xs">{statusMap[OrderStatus.REJECTED]} · {item.failureReason}</Text>;
+  if (
+    status === OrderStatus.REJECTED &&
+    "failureReason" in item &&
+    typeof item.failureReason === "string"
+  ) {
+    return (
+      <Text size="xs">
+        {statusMap[OrderStatus.REJECTED]} · {item.failureReason}
+      </Text>
+    );
   }
   return (
     <Text.formatted intensity={80} size="xs" weight="semibold">

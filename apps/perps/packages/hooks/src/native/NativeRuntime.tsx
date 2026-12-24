@@ -225,6 +225,8 @@ export function NativeRuntime() {
     if (!wallet.address) return;
     let cancelled = false;
     let latest = 0;
+    // a refused read keeps the last amount read for this wallet
+    let known: Record<string, string> = {};
     const refresh = async () => {
       const request = ++latest;
       const results = await Promise.allSettled(
@@ -240,15 +242,14 @@ export function NativeRuntime() {
         ),
       );
       if (cancelled || request !== latest) return;
-      updateNativeSnapshot({
-        walletBalances: Object.fromEntries(
-          results.map((result, index) =>
-            result.status === "fulfilled"
-              ? result.value
-              : [Object.values(COLLATERAL_TOKENS)[index].symbol, "0"],
-          ),
-        ),
-      });
+      known = Object.fromEntries(
+        results.map((result, index) => {
+          if (result.status === "fulfilled") return result.value;
+          const { symbol } = Object.values(COLLATERAL_TOKENS)[index];
+          return [symbol, known[symbol] ?? "0"];
+        }),
+      );
+      updateNativeSnapshot({ walletBalances: known });
       setWalletBalanceVersion((version) => version + 1);
     };
     const stop = activePoll(refresh, 15000);

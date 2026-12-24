@@ -1,0 +1,176 @@
+import {
+  createPublicClient,
+  custom,
+  decodeFunctionData,
+  encodeFunctionResult,
+  type PublicClient,
+} from "viem";
+import { describe, expect, it, vi } from "vitest";
+import { paxeerChain } from "./core/chain";
+import { PerpsPrecompileABI } from "./core/network/abi/PerpsPrecompile";
+
+const accountA = "0x00000000000000000000000000000000000000a1" as const;
+const accountB = "0x00000000000000000000000000000000000000b2" as const;
+const accountC = "0x00000000000000000000000000000000000000c3" as const;
+const order = (user = accountA, active = true) => [
+  user,
+  0n,
+  true,
+  0,
+  0n,
+  100n,
+  1000n,
+  10n,
+  user,
+  1n,
+  active,
+];
+const detail = [
+  1n,
+  accountA,
+  0n,
+  true,
+  0,
+  0,
+  0,
+  false,
+  100n,
+  0n,
+  0n,
+  1000n,
+  0n,
+  0n,
+  10n,
+  0n,
+  "0x00000000000000000000000000000000",
+  0n,
+];
+
+let mode: "good" | "failed" | "empty" | "down" = "good";
+let activeClient: PublicClient;
+
+vi.mock("./core/viem/clients", () => ({
+  getPublicClient: () => activeClient,
+}));
+vi.mock("./core/wagmi", () => ({ wagmiConfig: {} }));
+vi.mock("./core/wallet/embedded", () => ({
+  paxeerEmbeddedConnector: vi.fn(),
+  PAXEER_CONNECTOR_ID: "paxeer",
+}));
+vi.mock("./nativeTrading", () => ({
+  executeNativeOrder: vi.fn(),
+  cancelNativeOrder: vi.fn(),
+}));
+vi.mock("./hooks/perps/useSubgraph", async () => {
+  const actual = await vi.importActual<
+    typeof import("./hooks/perps/useSubgraph")
+  >("./hooks/perps/useSubgraph");
+  return { ...actual, subgraphQuery: vi.fn(async () => ({ orders: [] })) };
+});
+
+function makeClient() {
+  const request = async ({
+    method,
+    params,
+  }: {
+    method: string;
+    params?: any[];
+  }) => {
+    if (method === "eth_chainId") return "0x7d";
+    if (mode === "down") throw new Error("timeout");
+    if (method === "eth_blockNumber") return "0x5";
+    if (method !== "eth_call") throw new Error(`unexpected ${method}`);
+    const decoded = decodeFunctionData({
+      abi: PerpsPrecompileABI,
+      data: (params?.[0] as { data: `0x${string}` }).data,
+    });
+    if (mode === "failed" && decoded.functionName === "getOrder")
+      throw new Error("timeout");
+    const result =
+      decoded.functionName === "getUserOrderIds"
+        ? mode === "empty"
+          ? []
+          : [1n]
+        : decoded.functionName === "getOrder"
+          ? order()
+          : detail;
+    return encodeFunctionResult({
+      abi: PerpsPrecompileABI,
+      functionName: decoded.functionName,
+      result: result as never,
+    });
+  };
+  return createPublicClient({
+    chain: paxeerChain,
+    transport: custom({ request }),
+  });
+}
+
+describe("nativeRequest chain order reads", () => {
+  it("uses the real viem chain-list client for a failed first read", async () => {
+    const { updateNativeSnapshot } = await import("./runtime");
+    const { nativeRequest } = await import("./nativeClient");
+    activeClient = makeClient();
+    updateNativeSnapshot({ address: accountA, connected: true });
+    mode = "failed";
+    await expect(nativeRequest("/v1/orders?status=INCOMPLETE")).rejects.toThrow(
+      "Unable to read every open order",
+    );
+  });
+
+  it("keeps the cached row after a later whole-list failure", async () => {
+    const { updateNativeSnapshot } = await import("./runtime");
+    const { nativeRequest } = await import("./nativeClient");
+    activeClient = makeClient();
+    updateNativeSnapshot({ address: accountA, connected: true });
+    mode = "good";
+    const first = await nativeRequest("/v1/orders?status=INCOMPLETE");
+    expect(first.data.rows).toHaveLength(1);
+    mode = "failed";
+    const second = await nativeRequest("/v1/orders?status=INCOMPLETE");
+    expect(second.data.rows).toHaveLength(1);
+  });
+
+  it("keeps a list that was read as empty when the next read fails", async () => {
+    const { updateNativeSnapshot } = await import("./runtime");
+    const { nativeRequest } = await import("./nativeClient");
+    activeClient = makeClient();
+    updateNativeSnapshot({ address: accountC, connected: true });
+    mode = "empty";
+    const first = await nativeRequest("/v1/orders?status=INCOMPLETE");
+    expect(first.data.rows).toHaveLength(0);
+    mode = "down";
+    const later = Date.now() + 6_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => later);
+    try {
+      const second = await nativeRequest("/v1/orders?status=INCOMPLETE");
+      expect(second.data.rows).toHaveLength(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("does not use another account's cached list", async () => {
+    const { updateNativeSnapshot } = await import("./runtime");
+    const { nativeRequest } = await import("./nativeClient");
+    activeClient = makeClient();
+    updateNativeSnapshot({ address: accountB, connected: true });
+    mode = "failed";
+    await expect(nativeRequest("/v1/orders?status=INCOMPLETE")).rejects.toThrow(
+      "Unable to read every open order",
+    );
+  });
+
+  it("continues Cancel all after one order refuses", async () => {
+    const { cancelNativeOrdersSequentially } = await import("./nativeClient");
+    const attempted: string[] = [];
+    await expect(
+      cancelNativeOrdersSequentially(["1", "2", "3"], async (id) => {
+        attempted.push(id);
+        if (id === "2") throw new Error("refused");
+        return id;
+      }),
+    ).rejects.toThrow("2 of 3 orders cancelled. 1 still stand.");
+    expect(attempted).toEqual(["1", "2", "3"]);
+  });
+});

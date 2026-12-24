@@ -22,7 +22,14 @@ import {
   OrderSide,
   API,
 } from "@paxeer-network/types";
-import { cue, modal, usePagination, Text, Table } from "@paxeer-network/ui";
+import {
+  cue,
+  modal,
+  usePagination,
+  Text,
+  Table,
+  toast,
+} from "@paxeer-network/ui";
 import { SharePnLConfig } from "@paxeer-network/ui-share";
 import { formatSymbol } from "@paxeer-network/utils";
 import { areDatesEqual } from "../../utils/util";
