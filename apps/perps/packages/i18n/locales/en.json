@@ -1358,5 +1358,9 @@
   "notification.generalTitle": "General Update",
   "notification.maintenanceTitle": "System Maintenance",
   "notification.empty": "No announcements",
-  "tradingPoints.points": "Points"
+  "tradingPoints.points": "Points",
+  "orders.history.renew.confirm.title": "Renew order",
+  "orders.history.renew.confirm.description": "You are renewing a {{side}} order for {{quantity}} {{market}} at {{price}} with {{leverage}}x leverage. It will use {{collateral}} USDL as collateral. {{wallet}}",
+  "orders.history.renew.confirm.wallet": "Up to {{amount}} USDL will leave your wallet.",
+  "orders.history.renew.confirm.margin": "No funds will leave your wallet."
 }

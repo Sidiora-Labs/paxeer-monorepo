@@ -87,6 +87,8 @@ type Order {
   orderTypeName: String
   isLong: Boolean!
   triggerPrice: BigDecimal!
+  limitPrice: BigDecimal
+  reduceOnly: Boolean
   sizeUsd: BigDecimal!
   remainingSize: BigDecimal
   filledUsd: BigDecimal

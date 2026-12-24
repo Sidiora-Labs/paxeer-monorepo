@@ -224,6 +224,8 @@ export const ORDERS_QUERY = /* GraphQL */ `
       orderTypeName
       isLong
       triggerPrice
+      limitPrice
+      reduceOnly
       sizeUsd
       remainingSize
       filledBase
@@ -385,6 +387,8 @@ export const FILLED_ORDERS_QUERY = /* GraphQL */ `
       orderType
       isLong
       triggerPrice
+      limitPrice
+      reduceOnly
       sizeUsd
       status
       positionId
@@ -406,6 +410,8 @@ export const ALL_ORDERS_QUERY = /* GraphQL */ `
       orderType
       isLong
       triggerPrice
+      limitPrice
+      reduceOnly
       sizeUsd
       status
       positionId
@@ -559,6 +565,8 @@ export const TPSL_ORDERS_QUERY = /* GraphQL */ `
       orderId
       positionId
       triggerPrice
+      limitPrice
+      reduceOnly
       marketId
     }
     stopLosses: orders(
@@ -569,6 +577,8 @@ export const TPSL_ORDERS_QUERY = /* GraphQL */ `
       orderId
       positionId
       triggerPrice
+      limitPrice
+      reduceOnly
       marketId
     }
   }
@@ -602,6 +612,8 @@ export const DASHBOARD_V2_QUERY = /* GraphQL */ `
       orderTypeName
       isLong
       triggerPrice
+      limitPrice
+      reduceOnly
       sizeUsd
       positionId
       failureReason
@@ -646,6 +658,8 @@ export const ALL_ORDERS_V2_QUERY = /* GraphQL */ `
       orderTypeName
       isLong
       triggerPrice
+      limitPrice
+      reduceOnly
       sizeUsd
       status
       positionId

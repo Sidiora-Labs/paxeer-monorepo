@@ -88,6 +88,12 @@ export const orders = {
     "Quantity should be less than position quantity : {{quantity}}",
 
   "orders.history.renew": "Renew",
+  "orders.history.renew.confirm.title": "Renew order",
+  "orders.history.renew.confirm.description":
+    "You are renewing a {{side}} order for {{quantity}} {{market}} at {{price}} with {{leverage}}x leverage. It will use {{collateral}} USDL as collateral. {{wallet}}",
+  "orders.history.renew.confirm.wallet":
+    "Up to {{amount}} USDL will leave your wallet.",
+  "orders.history.renew.confirm.margin": "No funds will leave your wallet.",
 
   "orders.download.tooltip":
     "The downloaded data will reflect only the applied filters (e.g., status, time, side, and pagination) and may not include all records.",
