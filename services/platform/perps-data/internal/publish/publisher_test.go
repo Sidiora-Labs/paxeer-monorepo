@@ -853,6 +853,53 @@ func TestPublisher(t *testing.T) {
 		}
 	})
 
+	t.Run("independent_writer_between_batch_rows", func(t *testing.T) {
+		reset(t, ctx, db)
+		leases := make([]delivery.Lease, 3)
+		for i := range leases {
+			e := fillEvent(t, uint64(9100+i), hashA, 0, 0)
+			leases[i] = delivery.Lease{EventID: e.env.EventID, Subject: e.subject, Wire: wireOf(t, policy, e), PerpsSeq: int64(i + 1)}
+		}
+		extra := fillEvent(t, 9199, hashB, 0, 0)
+		s := &sink{nc: nc, js: jsPub(t, nc), policy: policy}
+		s.beforeSend = func(i int) {
+			if i == 1 {
+				if _, err := js.Publish(ctx, extra.subject, wireOf(t, policy, extra), jetstream.WithMsgID(extra.env.EventID), jetstream.WithExpectStream(stream.Name)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		for i, r := range s.PublishBatch(ctx, leases) {
+			if r.Err != nil {
+				t.Fatalf("row %d = %v", i, r.Err)
+			}
+		}
+		st, err := s.js.Stream(ctx, stream.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := st.Info(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pos := map[string][]uint64{}
+		for n := info.State.FirstSeq; n <= info.State.LastSeq; n++ {
+			m, err := st.GetMsg(ctx, n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pos[m.Header.Get(jetstream.MsgIDHeader)] = append(pos[m.Header.Get(jetstream.MsgIDHeader)], n)
+		}
+		for _, l := range leases {
+			if len(pos[l.EventID]) != 1 {
+				t.Fatalf("%s at %v", l.EventID, pos[l.EventID])
+			}
+		}
+		if pos[leases[1].EventID][0] >= pos[leases[2].EventID][0] {
+			t.Fatalf("rows 2 and 3 out of order")
+		}
+	})
+
 	t.Run("broker_outage_spends_no_attempt", func(t *testing.T) {
 		reset(t, ctx, db)
 		base := streamState(t, ctx, perps).LastSeq

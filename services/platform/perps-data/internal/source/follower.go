@@ -813,6 +813,17 @@ func (f *Follower) commit(ctx context.Context, b *Block) error {
 	if err := f.opts.Write(ctx, tx, b); err != nil {
 		return err
 	}
+	// An empty cursor may only be initialized at the configured start height.
+	// Without this check, a crash that loses the first cursor row could let a
+	// later block become the new base and silently skip the preceding blocks.
+	var current int64
+	err = tx.QueryRowContext(ctx, "SELECT height FROM perps.cursors WHERE name = $1", headCursor).Scan(&current)
+	if errors.Is(err, sql.ErrNoRows) && b.Number != f.opts.StartHeight {
+		return ErrCursorMoved
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, "INSERT INTO perps.cursors(name, height, hash, updated_at) VALUES($1, $2, $3, now()) ON CONFLICT (name) DO UPDATE SET height = EXCLUDED.height, hash = EXCLUDED.hash, updated_at = now() WHERE perps.cursors.height = $4 AND perps.cursors.hash = $5", headCursor, int64(b.Number), b.Hash.Bytes(), int64(b.Number)-1, b.ParentHash.Bytes())
 	if err != nil {
 		return err

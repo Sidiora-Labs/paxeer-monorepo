@@ -103,9 +103,10 @@ func TestCommitUsesLocalAsyncCommitAndRestoresConnection(t *testing.T) {
 	db.SetMaxOpenConns(1)
 
 	f := &Follower{opts: FollowerOptions{
-		DB:      db,
-		Write:   func(context.Context, *sql.Tx, *Block) error { return nil },
-		Rebuild: func(context.Context, *sql.Tx, Affected) error { return nil },
+		DB:          db,
+		StartHeight: 7,
+		Write:       func(context.Context, *sql.Tx, *Block) error { return nil },
+		Rebuild:     func(context.Context, *sql.Tx, Affected) error { return nil },
 	}}
 	block := &Block{Number: 7, Hash: common.HexToHash("0x07"), ParentHash: common.HexToHash("0x06"), Time: time.Unix(7, 0).UTC(), Proposer: "probe", TxCount: 1}
 	if err := f.commit(context.Background(), block); err != nil {
@@ -160,9 +161,10 @@ func TestCommitStopsWhenCursorIsNoLongerDirectlyBelowBlock(t *testing.T) {
 	}
 	defer db.Close()
 	f := &Follower{opts: FollowerOptions{
-		DB:      db,
-		Write:   func(context.Context, *sql.Tx, *Block) error { return nil },
-		Rebuild: func(context.Context, *sql.Tx, Affected) error { return nil },
+		DB:          db,
+		StartHeight: 8,
+		Write:       func(context.Context, *sql.Tx, *Block) error { return nil },
+		Rebuild:     func(context.Context, *sql.Tx, Affected) error { return nil },
 	}}
 	err = f.commit(context.Background(), &Block{Number: 8, Hash: common.HexToHash("0x08"), ParentHash: common.HexToHash("0x07"), Time: time.Unix(8, 0).UTC(), Proposer: "probe", TxCount: 1})
 	if !errors.Is(err, ErrCursorMoved) {

@@ -336,9 +336,10 @@ func (p *Publisher) observe(err error, now time.Time) {
 // without its acknowledgement is answered as a duplicate. The client never
 // republishes a message on its own.
 type sink struct {
-	nc     *nats.Conn
-	js     jetstream.JetStream
-	policy delivery.Policy
+	nc         *nats.Conn
+	js         jetstream.JetStream
+	policy     delivery.Policy
+	beforeSend func(int)
 }
 
 // errPredecessor reports a message held back behind a failed one.
@@ -421,6 +422,9 @@ func (s *sink) PublishBatch(ctx context.Context, leases []delivery.Lease) []deli
 	last := out[0].Ack.Sequence
 	offset := uint64(0)
 	for i := 1; i < len(leases); i, offset = i+1, offset+1 {
+		if s.beforeSend != nil {
+			s.beforeSend(i)
+		}
 		if last > math.MaxUint64-offset {
 			out[i].Err = errors.New("publish: broker sequence exceeds uint64")
 			for j := i + 1; j < len(out); j++ {
