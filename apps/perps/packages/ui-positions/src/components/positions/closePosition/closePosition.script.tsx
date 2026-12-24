@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { utils } from "@paxeer-network/hooks";
+import {
+  formatWarningPrice,
+  getLimitPriceWarning,
+} from "@paxeer-network/hooks";
+import { useTranslation } from "@paxeer-network/i18n";
+import { modal } from "@paxeer-network/ui";
 import { useOrderEntryFormErrorMsg } from "@paxeer-network/react-app";
-import { OrderType } from "@paxeer-network/types";
+import { OrderSide, OrderType } from "@paxeer-network/types";
 import { Decimal } from "@paxeer-network/utils";
 import { useSymbolContext } from "../../../provider/symbolContext";
 import { usePositionsRowContext } from "../positionsRowContext";
@@ -15,6 +21,7 @@ export type ClosePositionScriptReturn = ReturnType<
 >;
 
 export const useClosePositionScript = (props: ClosePositionScriptProps) => {
+  const { t } = useTranslation();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -127,8 +134,29 @@ export const useClosePositionScript = (props: ClosePositionScriptProps) => {
   }, [onSubmit]);
 
   const onDoubleConfirm = useCallback(() => {
-    return onConfirm();
-  }, [onConfirm]);
+    const warning = getLimitPriceWarning({
+      orderType: closeType,
+      side: isBuy ? OrderSide.SELL : OrderSide.BUY,
+      orderPrice: price,
+      markPrice: position.mark_price,
+    });
+    if (!warning?.far) {
+      return onConfirm();
+    }
+    return modal.confirm({
+      title: t("orderEntry.orderConfirm"),
+      content: t("orderEntry.limitPriceWarning.far", {
+        price: formatWarningPrice(warning.price, quote_dp),
+        markPrice: formatWarningPrice(warning.markPrice, quote_dp),
+        distance: warning.distancePercent.toFixed(2),
+      }),
+      okLabel: t("orderEntry.placeOrderNow"),
+      onOk: async () => {
+        await onConfirm();
+        return true;
+      },
+    });
+  }, [closeType, isBuy, onConfirm, position.mark_price, price, quote_dp, t]);
 
   const onCloseSheet = useCallback(() => {
     setSheetOpen(false);

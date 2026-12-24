@@ -1,5 +1,6 @@
 import { tokenDisplayName } from "@paxeer-network/utils";
 import { FC, ReactNode, useMemo } from "react";
+import { useMarkPriceBySymbol } from "@paxeer-network/hooks";
 import { useLocalStorage } from "@paxeer-network/hooks";
 import { usePositionStream } from "@paxeer-network/hooks";
 import { i18n, useTranslation } from "@paxeer-network/i18n";
@@ -28,6 +29,10 @@ import {
 import { Decimal, getBBOType } from "@paxeer-network/utils";
 import { isBBOOrder } from "../../utils";
 import { SymbolBadge } from "../symbolBadge";
+import {
+  formatWarningPrice,
+  getLimitPriceWarning,
+} from "./limitPriceWarningRules";
 
 type OrderConfirmDialogProps = {
   order: PaxeerNetworkOrder;
@@ -42,6 +47,13 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
   const { side, order_type, order_type_ext, level, symbol } = order;
   const orderMarginMode = (order as { margin_mode?: MarginMode }).margin_mode;
   const { t } = useTranslation();
+  const liveMarkPrice = useMarkPriceBySymbol(symbol);
+  const limitPriceWarning = getLimitPriceWarning({
+    orderType: order_type,
+    side,
+    orderPrice: order.order_price,
+    markPrice: liveMarkPrice || (order as { markPrice?: number }).markPrice,
+  });
   const [{ rows: positions }] = usePositionStream(symbol);
   const position = useMemo(
     () =>
@@ -449,6 +461,34 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
       {order_type === OrderType.MARKET && !order.reduce_only && (
         <Text size="xs" color="warning">
           {t("orderEntry.nativeFunding.walletSlippage")}
+        </Text>
+      )}
+      {limitPriceWarning && (
+        <Text size="xs" color="warning">
+          {limitPriceWarning.unavailable
+            ? t("orderEntry.limitPriceWarning.unavailable")
+            : limitPriceWarning.crossing
+              ? t("orderEntry.limitPriceWarning.crossing", {
+                  price: formatWarningPrice(limitPriceWarning.price, quote_dp),
+                  markPrice: formatWarningPrice(
+                    limitPriceWarning.markPrice,
+                    quote_dp,
+                  ),
+                  distance: limitPriceWarning.distancePercent.toFixed(2),
+                })
+              : limitPriceWarning.far
+                ? t("orderEntry.limitPriceWarning.far", {
+                    price: formatWarningPrice(
+                      limitPriceWarning.price,
+                      quote_dp,
+                    ),
+                    markPrice: formatWarningPrice(
+                      limitPriceWarning.markPrice,
+                      quote_dp,
+                    ),
+                    distance: limitPriceWarning.distancePercent.toFixed(2),
+                  })
+                : null}
         </Text>
       )}
       {orderConfirmCheckbox}

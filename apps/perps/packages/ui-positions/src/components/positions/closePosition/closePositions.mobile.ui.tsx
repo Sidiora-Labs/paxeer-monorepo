@@ -2,6 +2,12 @@ import { tokenDisplayName } from "@paxeer-network/utils";
 import { FC } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import {
+  formatWarningPrice,
+  getLimitPriceWarning,
+} from "@paxeer-network/hooks";
+import { OrderSide } from "@paxeer-network/types";
+import { OrderType } from "@paxeer-network/types";
+import {
   Badge,
   Button,
   cn,
@@ -95,6 +101,12 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
       </Text.numeral>
     </Flex>
   );
+  const limitPriceWarning = getLimitPriceWarning({
+    orderType: isMarketClose ? OrderType.MARKET : OrderType.LIMIT,
+    side: props.isBuy ? OrderSide.SELL : OrderSide.BUY,
+    orderPrice: props.price,
+    markPrice: props.position.mark_price,
+  });
 
   const inputForm = !isMarketClose && (
     <>
@@ -211,6 +223,37 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
           <Divider className="oui-w-full" />
           {markPrice}
           {inputForm}
+          {limitPriceWarning && (
+            <Text size="xs" color="warning">
+              {limitPriceWarning.unavailable
+                ? t("orderEntry.limitPriceWarning.unavailable")
+                : limitPriceWarning.crossing
+                  ? t("orderEntry.limitPriceWarning.crossing", {
+                      price: formatWarningPrice(
+                        limitPriceWarning.price,
+                        props.quote_dp,
+                      ),
+                      markPrice: formatWarningPrice(
+                        limitPriceWarning.markPrice,
+                        props.quote_dp,
+                      ),
+                      distance: limitPriceWarning.distancePercent.toFixed(2),
+                    })
+                  : limitPriceWarning.far
+                    ? t("orderEntry.limitPriceWarning.far", {
+                        price: formatWarningPrice(
+                          limitPriceWarning.price,
+                          props.quote_dp,
+                        ),
+                        markPrice: formatWarningPrice(
+                          limitPriceWarning.markPrice,
+                          props.quote_dp,
+                        ),
+                        distance: limitPriceWarning.distancePercent.toFixed(2),
+                      })
+                    : null}
+            </Text>
+          )}
           {slider}
           {footer}
         </Flex>
@@ -233,7 +276,7 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
             quantity={quantity}
             price={price}
             submitting={submitting}
-            order={props.closeOrderData}
+            order={{ ...props.closeOrderData, mark_price: position.mark_price }}
             onClose={props.onCloseDialog}
             onConfirm={props.onConfirm}
             hideCloseIcon

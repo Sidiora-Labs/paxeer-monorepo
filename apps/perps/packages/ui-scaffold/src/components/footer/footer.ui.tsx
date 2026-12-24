@@ -67,49 +67,51 @@ export const Footer: FC<FooterReturns & FooterProps> = (props) => {
           <Text size="xs">{t("scaffold.footer.operational")}</Text>
         </Flex>
         <Divider direction="vertical" className="oui-h-4 oui-border-line" />
-        <Flex itemAlign={"center"} gap={2}>
-          <Text intensity={54} size="xs" weight="regular">
-            {t("scaffold.footer.joinCommunity")}
-          </Text>
-          <Flex direction={"row"} itemAlign={"center"} gap={4}>
-            {typeof props.telegramUrl !== "undefined" && (
-              <CommuntiyTelegramIcon
-                size={16}
-                className="oui-cursor-pointer oui-fill-base-contrast-54 oui-transition-colors hover:oui-fill-base-contrast"
-                fill="currentColor"
-                fillOpacity={1}
-                onClick={(e) => openUrl(props.telegramUrl)}
-              />
-            )}
-            {typeof props.discordUrl !== "undefined" && (
-              <CommuntiyDiscordIcon
-                size={16}
-                className="oui-cursor-pointer oui-fill-base-contrast-54 oui-transition-colors hover:oui-fill-base-contrast"
-                fill="currentColor"
-                fillOpacity={1}
-                onClick={(e) => openUrl(props.discordUrl)}
-              />
-            )}
-            {typeof props.twitterUrl !== "undefined" && (
-              <CommuntiyXIcon
-                size={16}
-                className="oui-cursor-pointer oui-fill-base-contrast-54 oui-transition-colors hover:oui-fill-base-contrast"
-                fill="currentColor"
-                fillOpacity={1}
-                onClick={(e) => openUrl(props.twitterUrl)}
-              />
-            )}
+        {(props.telegramUrl || props.discordUrl || props.twitterUrl) && (
+          <Flex itemAlign={"center"} gap={2}>
+            <Text intensity={54} size="xs" weight="regular">
+              {t("scaffold.footer.joinCommunity")}
+            </Text>
+            <Flex direction={"row"} itemAlign={"center"} gap={4}>
+              {typeof props.telegramUrl !== "undefined" && (
+                <CommuntiyTelegramIcon
+                  size={16}
+                  className="oui-cursor-pointer oui-fill-base-contrast-54 oui-transition-colors hover:oui-fill-base-contrast"
+                  fill="currentColor"
+                  fillOpacity={1}
+                  onClick={(e) => openUrl(props.telegramUrl)}
+                />
+              )}
+              {typeof props.discordUrl !== "undefined" && (
+                <CommuntiyDiscordIcon
+                  size={16}
+                  className="oui-cursor-pointer oui-fill-base-contrast-54 oui-transition-colors hover:oui-fill-base-contrast"
+                  fill="currentColor"
+                  fillOpacity={1}
+                  onClick={(e) => openUrl(props.discordUrl)}
+                />
+              )}
+              {typeof props.twitterUrl !== "undefined" && (
+                <CommuntiyXIcon
+                  size={16}
+                  className="oui-cursor-pointer oui-fill-base-contrast-54 oui-transition-colors hover:oui-fill-base-contrast"
+                  fill="currentColor"
+                  fillOpacity={1}
+                  onClick={(e) => openUrl(props.twitterUrl)}
+                />
+              )}
+            </Flex>
           </Flex>
-          {typeof props?.trailing !== "undefined" && (
-            <>
-              <Divider
-                direction="vertical"
-                className="oui-mx-2 oui-h-4 oui-border-line"
-              />
-              {props?.trailing}
-            </>
-          )}
-        </Flex>
+        )}
+        {typeof props?.trailing !== "undefined" && (
+          <>
+            <Divider
+              direction="vertical"
+              className="oui-mx-2 oui-h-4 oui-border-line"
+            />
+            {props?.trailing}
+          </>
+        )}
       </Flex>
       {poweredBy && (
         <Flex

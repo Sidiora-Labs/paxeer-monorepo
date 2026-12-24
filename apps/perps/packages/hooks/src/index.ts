@@ -160,3 +160,9 @@ export * from "./feature-flag";
 
 export { createTPSLOrderUpdates } from "./services/orderCreator/tpslOrderUpdates";
 export { useAccountFeeTier } from "./native/useAccountFeeTier";
+export {
+  getLimitPriceWarning,
+  LIMIT_PRICE_FAR_DISTANCE_PERCENT,
+  formatWarningPrice,
+  type LimitPriceWarning,
+} from "./limitPriceWarningRules";
