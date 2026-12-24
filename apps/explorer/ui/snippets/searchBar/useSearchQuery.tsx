@@ -58,12 +58,15 @@ export default function useSearchQuery(withRedirectCheck?: boolean) {
   }, debouncedSearchTerm);
 
   const registryQuery = React.useMemo(() => {
-    if (!query.data || query.isPlaceholderData || query.isError || query.pagination.page !== 1 || matchesRegistrySearch(debouncedSearchTerm).length === 0) return query;
+    if (
+      !query.data || query.isPlaceholderData || query.isError || query.pagination.page !== 1 ||
+      matchesRegistrySearch(debouncedSearchTerm).length === 0
+    ) return query;
     return {
       ...query,
       data: { ...query.data, items: mergeRegistrySearchResults(query.data.items, debouncedSearchTerm) },
     };
-  }, [ debouncedSearchTerm, query, query.isError, query.isPlaceholderData ]);
+  }, [ debouncedSearchTerm, query ]);
 
   return React.useMemo(() => ({
     searchTerm,

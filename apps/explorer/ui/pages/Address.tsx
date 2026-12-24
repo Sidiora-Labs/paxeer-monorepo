@@ -26,6 +26,7 @@ import { ADDRESS_TABS_COUNTERS } from 'stubs/address';
 import { USER_OPS_ACCOUNT } from 'stubs/userOps';
 import { Badge } from 'toolkit/chakra/badge';
 import { Button } from 'toolkit/chakra/button';
+import { Image } from 'toolkit/chakra/image';
 import { Link } from 'toolkit/chakra/link';
 import { PopoverBody, PopoverContent, PopoverRoot, PopoverTrigger } from 'toolkit/chakra/popover';
 import RoutedTabs from 'toolkit/components/RoutedTabs/RoutedTabs';
@@ -72,7 +73,6 @@ import sortEntityTags from 'ui/shared/EntityTags/sortEntityTags';
 import IconSvg from 'ui/shared/IconSvg';
 import NetworkExplorers from 'ui/shared/NetworkExplorers';
 import { ChipsRow, Footnote, TitleRow } from 'ui/shared/scan';
-import { Image } from 'toolkit/chakra/image';
 
 const TOKEN_TABS = [ 'tokens_erc20', 'tokens_nfts', 'tokens_nfts_collection', 'tokens_nfts_list' ];
 const PREDEFINED_TAG_PRIORITY = 100;
@@ -403,7 +403,10 @@ const AddressPageContent = () => {
 
   const tags: Array<EntityTag> = React.useMemo(() => {
     return [
-      registryEntry && !hasServiceExchangeTag ? { slug: 'exchange', name: 'Exchange', tagType: 'custom' as const, ordinal: 1000, meta: { bgColor: 'green.subtle', textColor: 'green.fg' } } : undefined,
+      registryEntry && !hasServiceExchangeTag ? {
+        slug: 'exchange', name: 'Exchange', tagType: 'custom' as const, ordinal: 1000,
+        meta: { bgColor: 'green.subtle', textColor: 'green.fg' },
+      } : undefined,
       ...(addressQuery.data?.public_tags?.map((tag) => {
         const isFhe = tag.label.toLowerCase() === 'fhe' || tag.display_name.toLowerCase() === 'fhe';
         return {
@@ -478,9 +481,6 @@ const AddressPageContent = () => {
   }, [
     addressMetadataQuery.data,
     addressQuery.data,
-    addressQuery.data?.private_tags,
-    addressQuery.data?.public_tags,
-    addressMetadataQuery.data?.addresses,
     hasServiceExchangeTag,
     hash,
     registryEntry,
@@ -564,6 +564,12 @@ const AddressPageContent = () => {
       </PopoverRoot>
     </Flex>
   );
+  const titleKind = (() => {
+    if (registryEntry) {
+      return <Box as="span" fontSize={{ base: '20px', lg: '24px' }} lineHeight="28px">{ registryEntry.name }</Box>;
+    }
+    return addressType === 'contract' ? 'Contract' : 'Address';
+  })();
 
   return (
     <>
@@ -571,7 +577,7 @@ const AddressPageContent = () => {
         '& [data-entity-content]': { whiteSpace: 'normal', overflowWrap: 'anywhere', fontSize: 'inherit' },
       }}>
         <TitleRow
-          kind={ registryEntry ? <Box as="span" fontSize={{ base: '20px', lg: '24px' }} lineHeight="28px">{ registryEntry.name }</Box> : (addressType === 'contract' ? 'Contract' : 'Address') }
+          kind={ titleKind }
           iconWidth={ registryEntry ? 'auto' : undefined }
           icon={ registryEntry ? (
             <Box bg="#0E1A17" borderRadius="10px" px="14px" py="8px" h="56px" display="flex" alignItems="center">

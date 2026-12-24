@@ -59,7 +59,10 @@ const SearchBarSuggestAddress = ({ data, searchTerm, addressFormat }: Props) => 
   })();
   const expiresText = 'ens_info' in data && data.ens_info?.expiry_date ? ` (expires ${ dayjs(data.ens_info.expiry_date).fromNow() })` : '';
   const registryEntry = getRegistryEntry(data.address_hash, isContract);
-  const registryAddress = { hash: data.address_hash, is_contract: isContract, name: addressName || null, is_verified: isVerified, ens_domain_name: null, implementations: null };
+  const registryAddress = {
+    hash: data.address_hash, is_contract: isContract, name: addressName || null,
+    is_verified: isVerified, ens_domain_name: null, implementations: null,
+  };
 
   const nameEl = addressName && (
     <Flex alignItems="center" overflow="hidden">

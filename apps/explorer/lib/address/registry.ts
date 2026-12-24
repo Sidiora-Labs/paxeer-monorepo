@@ -28,7 +28,7 @@ export const ADDRESS_REGISTRY: ReadonlyArray<AddressRegistryEntry> = [
 
 const registryByAddress = new Map(ADDRESS_REGISTRY.map((entry) => [ entry.address.toLowerCase(), entry ]));
 
-export function getRegistryEntry(hash?: string, isContract = false): AddressRegistryEntry | undefined {
+export function getRegistryEntry(hash?: string | null, isContract = false): AddressRegistryEntry | undefined {
   const entry = hash ? registryByAddress.get(hash.toLowerCase()) : undefined;
   return entry && !isContract ? entry : undefined;
 }
@@ -48,7 +48,7 @@ export function matchesRegistrySearch(term: string): Array<AddressRegistryEntry>
   });
 }
 
-export function mergeRegistrySearchResults<T extends { type: string; address_hash?: string; name?: string | null }>(
+export function mergeRegistrySearchResults<T extends { type: string; address_hash?: string | null; name?: string | null }>(
   items: ReadonlyArray<T>,
   term: string,
 ): Array<T> {

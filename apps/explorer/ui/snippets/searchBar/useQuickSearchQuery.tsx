@@ -49,7 +49,7 @@ export default function useQuickSearchQuery() {
   const registryQuery = React.useMemo(() => {
     if (!query.data || query.isPlaceholderData || query.isError || matchesRegistrySearch(debouncedSearchTerm).length === 0) return query;
     return { ...query, data: mergeRegistrySearchResults(query.data, debouncedSearchTerm) };
-  }, [ debouncedSearchTerm, query, query.isError, query.isPlaceholderData ]);
+  }, [ debouncedSearchTerm, query ]);
 
   return React.useMemo(() => ({
     searchTerm,
