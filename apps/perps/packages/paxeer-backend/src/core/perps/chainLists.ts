@@ -296,7 +296,7 @@ export async function readChainOpenOrders(
         side: field(row, "isLong", 3) ? "BUY" : "SELL",
         order_price: price,
         price,
-        trigger_price: units(triggerPrice),
+        ...(orderType === 0 ? {} : { trigger_price: units(triggerPrice) }),
         order_quantity: quantity,
         quantity,
         size_usd: units(sizeUsd),

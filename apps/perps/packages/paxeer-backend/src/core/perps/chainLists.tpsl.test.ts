@@ -125,30 +125,35 @@ describe("chain TP/SL rows", () => {
   });
 
   it("keeps a hand-placed limit row out of positional TP/SL", async () => {
-    const order = [
-      10n,
-      account,
-      0n,
-      true,
-      0,
-      0,
-      0,
-      false,
-      9n * wad,
-      0n,
-      0n,
-      900n * wad,
-      100n * wad,
-      0n,
-      5n * wad,
-      0n,
-      "0x",
-      1n,
-    ];
-    const rows = await readChainOpenOrders(account, client(order));
-    expect(rows[0].algo_type).toBeUndefined();
-    expect(rows[0].type).toBe("LIMIT");
-    expect(rows[0].price).toBe(9);
+    for (const isLong of [true, false]) {
+      const order = [
+        10n,
+        account,
+        0n,
+        isLong,
+        0,
+        0,
+        0,
+        false,
+        9n * wad,
+        9n * wad,
+        0n,
+        900n * wad,
+        100n * wad,
+        0n,
+        5n * wad,
+        0n,
+        "0x",
+        1n,
+      ];
+      const rows = await readChainOpenOrders(account, client(order));
+      expect(rows[0].algo_type).toBeUndefined();
+      expect(rows[0].type).toBe("LIMIT");
+      expect(rows[0].side).toBe(isLong ? "BUY" : "SELL");
+      expect(rows[0].price).toBe(9);
+      expect(rows[0].trigger_price).toBeUndefined();
+      expect(rows[0].native_trigger_price).toBe(String(9n * wad));
+    }
   });
 
   it("uses a stop-limit limit price and Market for stop-market", async () => {
@@ -178,6 +183,8 @@ describe("chain TP/SL rows", () => {
     const first = await readChainOpenOrders(account, client(stopLimit));
     const second = await readChainOpenOrders(account, client(stopMarket));
     expect(first[0]).toMatchObject({ type: "STOP_LIMIT", price: 9 });
+    expect(first[0].trigger_price).toBe(10);
     expect(second[0]).toMatchObject({ type: "STOP_MARKET", price: undefined });
+    expect(second[0].trigger_price).toBe(10);
   });
 });

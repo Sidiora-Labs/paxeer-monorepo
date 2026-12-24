@@ -134,4 +134,49 @@ describe("planOrderReplacement", () => {
     expect(next.quantity).toBe(5n * 10n ** 18n);
     expect(next.sizeUsd).toBe(14_685000000000000000n);
   });
+
+  it("keeps edit calldata inputs unchanged when a limit trigger is omitted", () => {
+    const withoutTrigger = planOrderReplacement({
+      existing,
+      request: { quantity: 7, price: 2.3 },
+      market,
+      availableCollateral: 0n,
+      oldCollateralAmount: 10_000_000n,
+      takerBps: 4.5,
+    });
+    const withTrigger = planOrderReplacement({
+      existing,
+      request: { quantity: 7, price: 2.3, triggerPrice: 2.3 },
+      market,
+      availableCollateral: 0n,
+      oldCollateralAmount: 10_000_000n,
+      takerBps: 4.5,
+    });
+    expect(withoutTrigger).toEqual(withTrigger);
+  });
+
+  it("keeps stop edit calldata inputs unchanged when its trigger is supplied", () => {
+    const stop = {
+      ...existing,
+      orderType: 1,
+      triggerPrice: 2_500000000000000000n,
+    };
+    const withoutTrigger = planOrderReplacement({
+      existing: stop,
+      request: { quantity: 7, price: 2.3 },
+      market,
+      availableCollateral: 0n,
+      oldCollateralAmount: 10_000_000n,
+      takerBps: 4.5,
+    });
+    const withTrigger = planOrderReplacement({
+      existing: stop,
+      request: { quantity: 7, price: 2.3, triggerPrice: 2.3 },
+      market,
+      availableCollateral: 0n,
+      oldCollateralAmount: 10_000_000n,
+      takerBps: 4.5,
+    });
+    expect(withoutTrigger).toEqual(withTrigger);
+  });
 });
