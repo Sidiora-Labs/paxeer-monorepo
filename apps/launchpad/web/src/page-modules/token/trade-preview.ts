@@ -48,14 +48,22 @@ export function useTradePreview(pool: string, live: boolean, rows: readonly Trad
     if (!live || typeof EventSource === 'undefined' || !tradePreviewEnabled()) return;
     let stream: EventSource | undefined;
     let expiry: ReturnType<typeof setTimeout> | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     function clear() { clearTimeout(expiry); setFrames(old => old.length ? [] : old); }
     function connect() {
+      clearTimeout(retry);
       stream?.close();
       clear();
       if (document.hidden) return;
-      stream = new EventSource('/api/trade-preview?pool=' + pool);
-      stream.onerror = clear;
-      stream.onmessage = event => {
+      const source = new EventSource('/api/trade-preview?pool=' + pool);
+      stream = source;
+      // The browser reopens a dropped stream itself, but gives up for good on an answer that is not a stream.
+      source.onerror = () => {
+        clear();
+        clearTimeout(retry);
+        if (source.readyState === EventSource.CLOSED) retry = setTimeout(connect, 10_000 + Math.random() * 5_000);
+      };
+      source.onmessage = event => {
         clearTimeout(expiry);
         try { const next = parsePreview(pool, event.data); setFrames(old => next.length || old.length ? next : old); } catch { clear(); }
         expiry = setTimeout(clear, 4000);
@@ -63,7 +71,7 @@ export function useTradePreview(pool: string, live: boolean, rows: readonly Trad
     }
     connect();
     document.addEventListener('visibilitychange', connect);
-    return () => { document.removeEventListener('visibilitychange', connect); stream?.close(); clear(); };
+    return () => { document.removeEventListener('visibilitychange', connect); clearTimeout(retry); stream?.close(); clear(); };
   }, [pool, live]);
   return live && frames[0]?.poolAddress === pool ? pendingRows(frames, rows) : [];
 }
