@@ -35,6 +35,15 @@ import {
   NativeInsufficientBalanceError,
   type NativeOrder,
 } from "./nativeOrderPlan";
+import {
+  planOrderReplacement,
+  replacementAfterCancel,
+  replacementQuantityText,
+  type ExistingOrderDetails,
+  type ReplacementMarket,
+  type ReplacementRequest,
+} from "./core/perps/orderReplacement";
+import { orderEditFailure } from "./core/perps/orderEditFailure";
 import { buildGetMarketConfig, type PerpsCall } from "./core/perps/calls";
 import { planCloseSize, type CloseSizePlan } from "./core/perps/closeSize";
 import { readableCloseFailure } from "./core/perps/closeRefusal";
@@ -42,7 +51,9 @@ import { classifyError } from "./core/errors/classify";
 import { openToleranceBps } from "./core/perps/openTolerance";
 import { highestPerpsFeeTier } from "./core/perps/feeTier";
 import {
+  getPendingTransactions,
   readContract,
+  TransactionRevertedError,
   writeContract,
   waitForTx,
 } from "./hooks/perps/useContract";
@@ -435,6 +446,527 @@ export async function cancelNativeOrder(orderId: string) {
   return {
     success: true,
     data: { transaction_hash: receipt.transactionHash },
+    timestamp: Date.now(),
+  };
+}
+
+/** getOrder has separate outputs, so viem answers a list in the ABI's order. */
+async function readOrderSummary(
+  orders: ReturnType<typeof usePerpsOrders>,
+  orderId: bigint,
+) {
+  const row = (await orders.getOrder(orderId)) as unknown as readonly unknown[];
+  return {
+    collateralToken: row[8] as `0x${string}`,
+    collateralAmount: row[9] as bigint,
+    active: row[10] === true,
+  };
+}
+
+export async function replaceNativeLimitOrder(
+  orderId: string,
+  request: ReplacementRequest,
+) {
+  const address = getConnectedAddress();
+  if (!address)
+    throw orderEditFailure("Connect your wallet before editing an order.");
+  if (!/^\d+$/.test(orderId))
+    throw orderEditFailure("Choose the order to edit from the Orders table.");
+
+  const orders = usePerpsOrders();
+  const pendingKey = `${address.toLowerCase()}:${orderId}`;
+  prunePendingReplacements(address, pendingKey);
+  const pending = pendingReplacements.get(pendingKey);
+  if (pending)
+    return retryReplacement(orders, address, pendingKey, pending, request);
+  const [summary, details] = await Promise.all([
+    readOrderSummary(orders, BigInt(orderId)),
+    orders.getOrderDetails(BigInt(orderId)),
+  ]);
+  const existing = { ...(details as any), ...summary } as any;
+  const dialogFilledQuantity = existing.filledBase;
+  const config = (await readContract(
+    buildGetMarketConfig(existing.marketId),
+  )) as any;
+  const { snapshot, units } = availableCollateral();
+  const beforeCancel = (await orders.getOrderDetails(BigInt(orderId))) as any;
+  const plan = planOrderReplacement({
+    existing: { ...existing, ...beforeCancel },
+    request,
+    market: { tickSize: config.tickSize, lotSize: config.lotSize },
+    availableCollateral: units,
+    oldCollateralAmount: existing.collateralAmount,
+    takerBps: snapshot.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+  });
+  const attempt: ReplacementAttempt = {
+    existing: { ...existing, ...beforeCancel } as ExistingOrderDetails,
+    market: { tickSize: config.tickSize, lotSize: config.lotSize },
+    oldCollateralAmount: existing.collateralAmount,
+    takerBps: snapshot.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+    plan: { ...plan, filledQuantity: dialogFilledQuantity },
+    cloid: newReplacementCloid(),
+    phase: "cancelling",
+    createdAt: Date.now(),
+  };
+
+  const cancelJournal = pendingTransactionHashes();
+  let cancelReceipt;
+  try {
+    cancelReceipt = await orders.cancelOrder(BigInt(orderId));
+  } catch (cause) {
+    const cancelHash = newlyBroadcastHash(cancelJournal);
+    if (!cancelHash) throw cause;
+    attempt.phase = "cancel-unknown";
+    attempt.cancelHash = cancelHash;
+    pendingReplacements.set(pendingKey, attempt);
+    throw replacementCancelUnknownFailure(cause);
+  }
+
+  return continueAfterCancel(
+    orders,
+    address,
+    pendingKey,
+    attempt,
+    cancelReceipt.transactionHash,
+  );
+}
+
+type ReplacementAttempt = {
+  existing: ExistingOrderDetails;
+  market: ReplacementMarket;
+  oldCollateralAmount: bigint;
+  takerBps: number;
+  plan: ReturnType<typeof planOrderReplacement>;
+  cloid: Hex;
+  phase: "cancelling" | "cancel-unknown" | "cancelled" | "replacement-unknown";
+  cancelHash?: Hex;
+  replacementHash?: Hex;
+  cancelFilledBase?: bigint;
+  createdAt: number;
+};
+
+const pendingReplacements = new Map<string, ReplacementAttempt>();
+const PENDING_REPLACEMENT_MAX_AGE_MS = 10 * 60_000;
+
+function newReplacementCloid(): Hex {
+  return numberToHex((BigInt(Date.now()) << 32n) | BigInt(++orderSequence), {
+    size: 16,
+  });
+}
+
+function pendingTransactionHashes() {
+  return new Set(getPendingTransactions().map((record) => record.hash));
+}
+
+function newlyBroadcastHash(before: Set<Hex>): Hex | undefined {
+  return getPendingTransactions().find((record) => !before.has(record.hash))
+    ?.hash;
+}
+
+function prunePendingReplacements(address: `0x${string}`, currentKey: string) {
+  const now = Date.now();
+  for (const [key, attempt] of pendingReplacements) {
+    if (
+      now - attempt.createdAt > PENDING_REPLACEMENT_MAX_AGE_MS ||
+      (key !== currentKey && !key.startsWith(`${address.toLowerCase()}:`))
+    ) {
+      pendingReplacements.delete(key);
+    }
+  }
+}
+
+export function discardNativeOrderReplacement(orderId?: string) {
+  const address = getConnectedAddress();
+  if (!address) return;
+  if (orderId === undefined) {
+    for (const [key, attempt] of pendingReplacements) {
+      if (
+        key.startsWith(`${address.toLowerCase()}:`) &&
+        attempt.phase !== "cancel-unknown" &&
+        attempt.phase !== "replacement-unknown"
+      )
+        pendingReplacements.delete(key);
+    }
+    return;
+  }
+  const key = `${address.toLowerCase()}:${orderId}`;
+  const attempt = pendingReplacements.get(key);
+  if (
+    attempt?.phase !== "cancel-unknown" &&
+    attempt?.phase !== "replacement-unknown"
+  )
+    pendingReplacements.delete(key);
+}
+
+function replacementCancelUnknownFailure(cause: unknown): Error {
+  return orderEditFailure(
+    "The cancellation was sent, but it is not confirmed yet. The old order may still be open, so no replacement was sent. Confirm again to check.",
+    cause,
+  );
+}
+
+function replacementAfterCancelReadFailure(cause: unknown): Error {
+  return orderEditFailure(
+    "The old order was cancelled, but its final filled quantity could not be read. No replacement was sent. Confirm again to retry the read.",
+    cause,
+  );
+}
+
+function replacementSentUnconfirmedFailure(cause: unknown): Error {
+  return orderEditFailure(
+    "The replacement was sent and is not confirmed yet. Check your open orders before confirming again.",
+    cause,
+  );
+}
+
+function replacementStillUnknownFailure(cause?: unknown): Error {
+  return orderEditFailure(
+    "The replacement transaction outcome is still unknown, so no further replacement was sent. Confirm again after it is confirmed.",
+    cause,
+  );
+}
+
+function replacementDuplicateFailure(cause: unknown): Error {
+  return orderEditFailure(
+    "The replacement client id is already in use, but its order could not be read. No further replacement was sent while that outcome is unresolved.",
+    cause,
+  );
+}
+
+function isDuplicateCloidError(cause: unknown): boolean {
+  let text = cause instanceof Error ? cause.message : String(cause);
+  if (cause && typeof cause === "object") {
+    try {
+      text += ` ${JSON.stringify(cause)}`;
+    } catch {
+      // Keep the message check when the wallet error is not serializable.
+    }
+  }
+  const name =
+    cause && typeof cause === "object" && "name" in cause
+      ? String((cause as { name?: unknown }).name)
+      : "";
+  return `${name} ${text}`.toLowerCase().includes("perpsduplicatecloid");
+}
+
+function replacementWasNotPlacedFailure(cause: unknown): Error {
+  const classified = classifyError(cause);
+  if (classified.code === "WALLET_USER_REJECTED") {
+    return orderEditFailure(
+      "The old order was cancelled. You declined the replacement wallet request, so no replacement was sent.",
+      cause,
+    );
+  }
+  if (classified.code === "RPC_REVERT") {
+    return orderEditFailure(
+      "The old order was cancelled. The replacement transaction reverted, so no replacement stands.",
+      cause,
+    );
+  }
+  return orderEditFailure(
+    `The old order was cancelled, but the replacement was not placed. ${classified.message} You can place it again with the values you entered.`,
+    cause,
+  );
+}
+
+async function findReplacementOrder(
+  orders: ReturnType<typeof usePerpsOrders>,
+  address: `0x${string}`,
+  cloid: Hex,
+) {
+  const ids = await orders.getUserOrderIds(address);
+  for (const id of ids) {
+    const details = (await orders.getOrderDetails(id)) as any;
+    if (String(details.cloid).toLowerCase() === cloid.toLowerCase())
+      return details;
+  }
+  return undefined;
+}
+
+/**
+ * The replacement is placed from deposited funds, so the wallet's own do not
+ * count: the old order must not go for a replacement that cannot follow.
+ */
+function availableCollateral() {
+  const snapshot = getNativeSnapshot();
+  return {
+    snapshot,
+    units: BigInt(
+      new Decimal(snapshot.freeCollateral ?? 0)
+        .mul(1_000_000)
+        .floor()
+        .toFixed(0),
+    ),
+  };
+}
+
+function replanReplacement(
+  attempt: ReplacementAttempt,
+  request: ReplacementRequest,
+) {
+  const { snapshot, units } = availableCollateral();
+  attempt.takerBps = snapshot.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps;
+  attempt.plan = planOrderReplacement({
+    existing: attempt.existing,
+    request,
+    market: attempt.market,
+    availableCollateral: units,
+    // The cancelled order's collateral is already included in freeCollateral.
+    oldCollateralAmount: 0n,
+    takerBps: attempt.takerBps,
+  });
+  if (attempt.cancelFilledBase !== undefined)
+    attempt.plan.filledQuantity = attempt.cancelFilledBase;
+}
+
+async function reconcileAfterCancel(
+  orders: ReturnType<typeof usePerpsOrders>,
+  pendingKey: string,
+  attempt: ReplacementAttempt,
+) {
+  const orderId = BigInt(pendingKey.slice(pendingKey.lastIndexOf(":") + 1));
+  let afterCancel;
+  try {
+    afterCancel = (await orders.getOrderDetails(orderId)) as any;
+  } catch (cause) {
+    attempt.phase = "cancelled";
+    pendingReplacements.set(pendingKey, attempt);
+    throw replacementAfterCancelReadFailure(cause);
+  }
+  const baseline = attempt.cancelFilledBase ?? attempt.plan.filledQuantity;
+  const cancelOutcome = replacementAfterCancel(
+    { ...attempt.plan, filledQuantity: baseline },
+    afterCancel.filledBase,
+  );
+  attempt.cancelFilledBase = afterCancel.filledBase;
+  attempt.plan.filledQuantity = afterCancel.filledBase;
+  attempt.phase = "cancelled";
+  pendingReplacements.set(pendingKey, attempt);
+  if (!cancelOutcome.place) {
+    return {
+      success: true,
+      data: {
+        filled_quantity: replacementQuantityText(
+          cancelOutcome.filledDuringCancel,
+        ),
+        replacement_quantity: replacementQuantityText(
+          attempt.plan.quantity > cancelOutcome.filledDuringCancel
+            ? attempt.plan.quantity - cancelOutcome.filledDuringCancel
+            : 0n,
+        ),
+        replacement_pending: true,
+      },
+      timestamp: Date.now(),
+    };
+  }
+  return undefined;
+}
+
+async function continueAfterCancel(
+  orders: ReturnType<typeof usePerpsOrders>,
+  address: `0x${string}`,
+  pendingKey: string,
+  attempt: ReplacementAttempt,
+  cancelHash: Hex,
+) {
+  const pendingResult = await reconcileAfterCancel(orders, pendingKey, attempt);
+  if (pendingResult)
+    return {
+      ...pendingResult,
+      data: { ...pendingResult.data, transaction_hash: cancelHash },
+    };
+  return sendReplacement(orders, address, pendingKey, attempt);
+}
+
+async function retryReplacement(
+  orders: ReturnType<typeof usePerpsOrders>,
+  address: `0x${string}`,
+  pendingKey: string,
+  attempt: ReplacementAttempt,
+  request: ReplacementRequest,
+) {
+  let cancelReconciled = false;
+  if (attempt.phase === "cancel-unknown") {
+    try {
+      if (attempt.cancelHash) {
+        try {
+          await waitForTx(attempt.cancelHash);
+        } catch (cause) {
+          if (cause instanceof TransactionRevertedError) {
+            pendingReplacements.delete(pendingKey);
+            throw orderEditFailure(
+              "The old order cancellation reverted, so no replacement was sent.",
+              cause,
+            );
+          }
+        }
+      }
+      const current = await readOrderSummary(
+        orders,
+        BigInt(pendingKey.slice(pendingKey.lastIndexOf(":") + 1)),
+      );
+      if (current.active)
+        throw replacementCancelUnknownFailure(
+          new Error("The old order is still active."),
+        );
+      attempt.phase = "cancelled";
+    } catch (cause) {
+      if (
+        cause instanceof Error &&
+        (cause.message.startsWith("The cancellation was sent") ||
+          cause.message.startsWith("The old order cancellation reverted"))
+      )
+        throw cause;
+      throw replacementCancelUnknownFailure(cause);
+    }
+  }
+  if (attempt.phase === "cancelled") {
+    const pendingResult = await reconcileAfterCancel(
+      orders,
+      pendingKey,
+      attempt,
+    );
+    if (pendingResult) return pendingResult;
+    cancelReconciled = true;
+  }
+  if (attempt.phase === "replacement-unknown") {
+    let receiptConfirmed = false;
+    let replacementReverted = false;
+    if (attempt.replacementHash) {
+      try {
+        await waitForTx(attempt.replacementHash);
+        receiptConfirmed = true;
+      } catch (cause) {
+        if (cause instanceof TransactionRevertedError) {
+          attempt.phase = "cancelled";
+          attempt.replacementHash = undefined;
+          replacementReverted = true;
+        }
+      }
+    }
+    const found = await findReplacementOrder(orders, address, attempt.cloid);
+    if (found) {
+      pendingReplacements.delete(pendingKey);
+      return replacementSuccess(attempt);
+    }
+    if (receiptConfirmed) {
+      pendingReplacements.delete(pendingKey);
+      return replacementSuccess(attempt);
+    }
+    if (!replacementReverted) throw replacementStillUnknownFailure();
+  }
+  if (attempt.phase === "cancelled" && !cancelReconciled) {
+    const pendingResult = await reconcileAfterCancel(
+      orders,
+      pendingKey,
+      attempt,
+    );
+    if (pendingResult) return pendingResult;
+  }
+  replanReplacement(attempt, request);
+  return sendReplacement(orders, address, pendingKey, attempt);
+}
+
+function replacementSuccess(attempt: ReplacementAttempt) {
+  return {
+    success: true,
+    data: {
+      ...(attempt.replacementHash
+        ? { transaction_hash: attempt.replacementHash }
+        : {}),
+      filled_quantity: "0",
+      replaced_quantity: replacementQuantityText(attempt.plan.quantity),
+    },
+    timestamp: Date.now(),
+  };
+}
+
+async function sendReplacement(
+  orders: ReturnType<typeof usePerpsOrders>,
+  address: `0x${string}`,
+  pendingKey: string,
+  attempt: ReplacementAttempt,
+) {
+  const journal = pendingTransactionHashes();
+  try {
+    const result = await submitReplacement(orders, attempt);
+    pendingReplacements.delete(pendingKey);
+    return result;
+  } catch (cause) {
+    const replacementHash = newlyBroadcastHash(journal);
+    if (replacementHash) {
+      attempt.replacementHash = replacementHash;
+      const found = await findReplacementOrder(
+        orders,
+        address,
+        attempt.cloid,
+      ).catch(() => undefined);
+      if (found) {
+        pendingReplacements.delete(pendingKey);
+        return replacementSuccess(attempt);
+      }
+      attempt.phase = "replacement-unknown";
+      attempt.createdAt = Date.now();
+      pendingReplacements.set(pendingKey, attempt);
+      throw replacementSentUnconfirmedFailure(cause);
+    }
+    if (isDuplicateCloidError(cause)) {
+      const found = await findReplacementOrder(
+        orders,
+        address,
+        attempt.cloid,
+      ).catch(() => undefined);
+      if (found) {
+        pendingReplacements.delete(pendingKey);
+        return replacementSuccess(attempt);
+      }
+      attempt.phase = "replacement-unknown";
+      attempt.createdAt = Date.now();
+      pendingReplacements.set(pendingKey, attempt);
+      throw replacementDuplicateFailure(cause);
+    }
+    attempt.phase = "cancelled";
+    pendingReplacements.set(pendingKey, attempt);
+    throw replacementWasNotPlacedFailure(cause);
+  }
+}
+
+async function submitReplacement(
+  orders: ReturnType<typeof usePerpsOrders>,
+  attempt: ReplacementAttempt,
+) {
+  const input = {
+    marketId: attempt.plan.marketId,
+    isLong: attempt.plan.isLong,
+    limitPrice: attempt.plan.limitPrice,
+    sizeUsd: attempt.plan.sizeUsd,
+    leverage: attempt.plan.leverage,
+    collateralAmount: attempt.plan.collateralAmount,
+    timeInForce: attempt.plan.timeInForce as TimeInForce,
+    reduceOnly: attempt.plan.reduceOnly,
+    cloid: attempt.cloid,
+  };
+  const receipt =
+    attempt.plan.orderType === 1
+      ? await orders.placeStopLimitOrder({
+          ...input,
+          triggerPrice: attempt.plan.triggerPrice,
+        })
+      : await orders.placeLimitOrder(input);
+  refreshPositions(receipt.blockNumber);
+  if (typeof window !== "undefined")
+    window.dispatchEvent(
+      new CustomEvent("paxeer-network:transaction", {
+        detail: { blockNumber: receipt.blockNumber },
+      }),
+    );
+  return {
+    success: true,
+    data: {
+      transaction_hash: receipt.transactionHash,
+      filled_quantity: "0",
+      replaced_quantity: replacementQuantityText(attempt.plan.quantity),
+    },
     timestamp: Date.now(),
   };
 }

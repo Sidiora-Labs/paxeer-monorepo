@@ -1153,7 +1153,11 @@ function pendingTabCancelBtn(option?: {
     align: "right",
     fixed: "end",
     render: (_: string, record: any) => {
-      return <CancelButton order={record} />;
+      return (
+        <Flex gap={1}>
+          <CancelButton order={record} />
+        </Flex>
+      );
     },
   };
 }

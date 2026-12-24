@@ -41,34 +41,27 @@ export const useOrderEntity = (
   }, [maxQty, markPrice, symbolsInfo, symbol]);
 
   const validate = useMemoizedFn(async () => {
-    return new Promise<OrderValidationResult | null>(
-      async (resolve, reject) => {
-        if (isPositionalTPSL(order)) {
-          const errors = validateTPSLChild(
-            { ...order, type: order.tpsl_execution_type ?? order.order_type },
-            { trigger_price: order.trigger_price, price: order.order_price },
-            prepareData(),
-          );
-          setErrors(errors);
-          if (Object.keys(errors).length) reject(errors);
-          else resolve(order as any);
-          return;
-        }
-        const creator = getOrderCreator(order);
-        const errors = await creator?.validate(order, prepareData());
+    if (isPositionalTPSL(order)) {
+      const errors = validateTPSLChild(
+        { ...order, type: order.tpsl_execution_type ?? order.order_type },
+        { trigger_price: order.trigger_price, price: order.order_price },
+        prepareData(),
+      );
+      setErrors(errors);
+      if (Object.keys(errors).length) throw errors;
+      return order as any;
+    }
 
-        const keys = Object.keys(errors);
-        if (keys.length > 0) {
-          setErrors(errors);
-          reject(errors);
-        } else {
-          setErrors({});
-        }
-        // create order
-        const orderEntity = creator.create(order, prepareData());
-        resolve(orderEntity);
-      },
-    );
+    const creator = getOrderCreator(order);
+    if (!creator) throw new SDKError("Unsupported order type");
+    const config = prepareData();
+    const validationErrors = await creator.validate(order, config);
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
+      throw validationErrors;
+    }
+    setErrors({});
+    return creator.create(order, config);
   });
 
   const clearErrors = useCallback(() => {

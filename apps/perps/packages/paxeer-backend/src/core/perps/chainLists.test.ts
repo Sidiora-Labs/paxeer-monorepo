@@ -190,6 +190,27 @@ describe("chain open lists with a real viem client", () => {
     expect(orders[0].filled_quantity).toBe(2.5);
   });
 
+  it("reads from an endpoint that has reached the block when the first is behind", async () => {
+    const row = {
+      orderIds: [1n],
+      orders: new Map([[1n, order(1n)]]),
+      orderDetails: new Map([[1n, orderDetail(1n)]]),
+      positions: new Map(),
+      positionDetails: new Map(),
+    };
+    const behind = makeClient({ ...row, block: 5n, orderIds: [] });
+    const ahead = makeClient({ ...row, block: 9n });
+    const orders = await readChainOpenOrders(account, behind.client, {
+      requiredBlock: 8n,
+      previous: [],
+      endpoints: () => [behind.client, ahead.client],
+    });
+    expect(orders).toHaveLength(1);
+    expect(orders.stale).toBe(false);
+    expect(orders.blockNumber).toBe(9n);
+    expect(behind.calls).toHaveLength(0);
+  });
+
   it("keeps a failed row and retries a block-lagging endpoint", async () => {
     const fixture = makeClient({
       block: 5n,

@@ -16,7 +16,10 @@ import {
   readPositionDetails,
   type PositionDetailsById,
 } from "../../core/perps/positionDetails";
-import { getPublicClient } from "@paxeer-network/paxeer-backend/core/viem/clients";
+import {
+  getEndpointClients,
+  getPublicClient,
+} from "@paxeer-network/paxeer-backend/core/viem/clients";
 import { INDEXER_GRAPHQL } from "@paxeer-network/paxeer-backend/core/perps/config";
 import { subscribeStream } from "@paxeer-network/paxeer-backend/core/graphql/client";
 import { readChainOpenPositions } from "@paxeer-network/paxeer-backend/core/perps/chainLists";
@@ -310,6 +313,7 @@ async function _fetchPositionsOnce(
       readChainOpenPositions(addr as `0x${string}`, undefined, {
         requiredBlock: blockNumber,
         previous: _raw.positions,
+        endpoints: () => getEndpointClients(),
       }),
       fetchPortfolioPositions(addr),
     ]);

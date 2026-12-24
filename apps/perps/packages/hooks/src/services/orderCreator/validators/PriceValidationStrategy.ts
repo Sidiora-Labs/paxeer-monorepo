@@ -42,7 +42,21 @@ export class PriceValidationStrategy implements IValidationStrategy<{
     }
     const { quote_max, quote_min, quote_dp, price_range, price_scope } = symbol;
 
-    // Calculate price range based on side and mark price
+    // Check against absolute quote limits first
+    if (Number.isFinite(quote_max) && price.gt(quote_max)) {
+      return OrderValidation.max("order_price", quote_max);
+    }
+
+    if (Number.isFinite(quote_min) && price.lt(quote_min)) {
+      return OrderValidation.min("order_price", quote_min);
+    }
+
+    // Native markets do not expose venue price-band settings. Their absolute
+    // quote limits remain valid, while the optional band check is skipped.
+    if (!Number.isFinite(price_range) || !Number.isFinite(price_scope)) {
+      return undefined;
+    }
+
     const maxPriceNumber = orderUtils.maxPrice(config.markPrice, price_range);
     const minPriceNumber = orderUtils.minPrice(config.markPrice, price_range);
     const scopePriceNumber = orderUtils.scopePrice(
@@ -53,23 +67,8 @@ export class PriceValidationStrategy implements IValidationStrategy<{
 
     const priceRange =
       side === OrderSide.BUY
-        ? {
-            min: scopePriceNumber,
-            max: maxPriceNumber,
-          }
-        : {
-            min: minPriceNumber,
-            max: scopePriceNumber,
-          };
-
-    // Check against absolute quote limits first
-    if (price.gt(quote_max)) {
-      return OrderValidation.max("order_price", quote_max);
-    }
-
-    if (price.lt(quote_min)) {
-      return OrderValidation.min("order_price", quote_min);
-    }
+        ? { min: scopePriceNumber, max: maxPriceNumber }
+        : { min: minPriceNumber, max: scopePriceNumber };
 
     // Check against calculated price range
     if (price.gt(priceRange.max)) {

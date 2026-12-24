@@ -12,6 +12,7 @@ import { PerpsPrecompileABI } from "./core/network/abi/PerpsPrecompile";
 const accountA = "0x00000000000000000000000000000000000000a1" as const;
 const accountB = "0x00000000000000000000000000000000000000b2" as const;
 const accountC = "0x00000000000000000000000000000000000000c3" as const;
+const accountD = "0x00000000000000000000000000000000000000d4" as const;
 const order = (user = accountA, active = true) => [
   user,
   0n,
@@ -48,9 +49,11 @@ const detail = [
 
 let mode: "good" | "failed" | "empty" | "down" = "good";
 let activeClient: PublicClient;
+let listReads = 0;
 
 vi.mock("./core/viem/clients", () => ({
   getPublicClient: () => activeClient,
+  getEndpointClients: () => [activeClient],
 }));
 vi.mock("./core/wagmi", () => ({ wagmiConfig: {} }));
 vi.mock("./core/wallet/embedded", () => ({
@@ -84,6 +87,7 @@ function makeClient() {
       abi: PerpsPrecompileABI,
       data: (params?.[0] as { data: `0x${string}` }).data,
     });
+    if (decoded.functionName === "getUserOrderIds") listReads += 1;
     if (mode === "failed" && decoded.functionName === "getOrder")
       throw new Error("timeout");
     const result =
@@ -148,6 +152,22 @@ describe("nativeRequest chain order reads", () => {
     } finally {
       clock.mockRestore();
     }
+  });
+
+  it("shares one chain read between every table that asks at once", async () => {
+    const { updateNativeSnapshot } = await import("./runtime");
+    const { nativeRequest } = await import("./nativeClient");
+    activeClient = makeClient();
+    updateNativeSnapshot({ address: accountD, connected: true });
+    mode = "empty";
+    listReads = 0;
+    const answers = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        nativeRequest("/v1/orders?status=INCOMPLETE"),
+      ),
+    );
+    expect(answers.every((answer) => answer.data.rows.length === 0)).toBe(true);
+    expect(listReads).toBe(1);
   });
 
   it("does not use another account's cached list", async () => {

@@ -4,7 +4,7 @@
  * Public client: standalone singleton (for read calls against Paxeer RPC).
  * Wallet client: fetched from wagmi on demand (injected provider signs).
  */
-import { createPublicClient } from "viem";
+import { createPublicClient, http } from "viem";
 import type { PublicClient, WalletClient } from "viem";
 import {
   getWalletClient as wagmiGetWalletClient,
@@ -15,10 +15,12 @@ import { wagmiConfig } from "@paxeer-network/paxeer-backend/core/wagmi";
 import {
   buildPaxeerSubmissionTransport,
   buildPaxeerTransport,
+  getPaxeerRpcUrls,
 } from "@paxeer-network/paxeer-backend/core/rpc";
 
 let publicClientSingleton: PublicClient | null = null;
 let submissionClientSingleton: PublicClient | null = null;
+let endpointClients: readonly PublicClient[] | undefined;
 
 export function getPublicClient(): PublicClient {
   if (!publicClientSingleton) {
@@ -32,6 +34,17 @@ export function getPublicClient(): PublicClient {
     });
   }
   return publicClientSingleton;
+}
+
+/** One client per endpoint, to find one that has reached a block the ranked first has not. */
+export function getEndpointClients(): readonly PublicClient[] {
+  endpointClients ??= getPaxeerRpcUrls().map((url) =>
+    createPublicClient({
+      chain: paxeerChain,
+      transport: http(url, { timeout: 3_000, retryCount: 0 }),
+    }),
+  );
+  return endpointClients;
 }
 
 /**

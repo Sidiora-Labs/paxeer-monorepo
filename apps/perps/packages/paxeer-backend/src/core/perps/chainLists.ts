@@ -38,6 +38,8 @@ export interface ChainListReadOptions {
   /** @deprecated Use requiredBlock. Kept for callers compiled against the old API. */
   blockNumber?: bigint;
   previous?: readonly Record<string, any>[];
+  /** Asked only when the client's endpoint has not reached the required block. */
+  endpoints?: () => readonly PublicClient[];
 }
 
 export type ChainListRows = any[] & {
@@ -57,10 +59,39 @@ function previousRow(
   return previous.find((row) => String(row[key]) === String(id));
 }
 
+const ENDPOINT_TRIES = 4;
+const ENDPOINT_RETRY_DELAY_MS = 400;
+
+/** Endpoints are ranked by speed, so the first one can stand many blocks behind the others. */
+async function endpointAtBlock(
+  endpoints: readonly PublicClient[],
+  requiredBlock: bigint,
+) {
+  for (let attempt = 0; attempt < ENDPOINT_TRIES; attempt += 1) {
+    if (attempt > 0)
+      await new Promise((resolve) =>
+        setTimeout(resolve, ENDPOINT_RETRY_DELAY_MS),
+      );
+    try {
+      return await Promise.any(
+        endpoints.map(async (client) => {
+          const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
+          if (blockNumber < requiredBlock)
+            throw new Error("Chain endpoint is behind the required block");
+          return { client, blockNumber };
+        }),
+      );
+    } catch {
+      // none has reached it yet
+    }
+  }
+  return undefined;
+}
+
 async function readBlock(
   client: PublicClient,
   options: ChainListReadOptions,
-): Promise<{ blockNumber?: bigint; behind: boolean }> {
+): Promise<{ client: PublicClient; blockNumber?: bigint; behind: boolean }> {
   const requiredBlock = options.requiredBlock ?? options.blockNumber;
   const latest =
     typeof (client as any).getBlockNumber === "function"
@@ -72,9 +103,15 @@ async function readBlock(
     latest !== undefined &&
     requiredBlock !== undefined &&
     latest < requiredBlock
-  )
-    return { blockNumber: latest, behind: true };
-  return { blockNumber: latest ?? requiredBlock, behind: false };
+  ) {
+    const ahead = options.endpoints
+      ? await endpointAtBlock(options.endpoints(), requiredBlock)
+      : undefined;
+    return ahead
+      ? { ...ahead, behind: false }
+      : { client, blockNumber: latest, behind: true };
+  }
+  return { client, blockNumber: latest ?? requiredBlock, behind: false };
 }
 
 function decorateRows(
@@ -90,7 +127,8 @@ function decorateRows(
 }
 
 const MAX_IN_FLIGHT_READS = 8;
-const RETRY_DELAY_MS = 50;
+const RETRY_DELAY_MS = 150;
+const READ_TRIES = 3;
 
 type ReadResult<T> = { ok: true; value: T } | { ok: false; error: unknown };
 
@@ -104,7 +142,7 @@ async function readContractWithRetry<T>(
   blockNumber: bigint | undefined,
 ): Promise<ReadResult<T>> {
   let error: unknown;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < READ_TRIES; attempt += 1) {
     try {
       return {
         ok: true,
@@ -112,11 +150,26 @@ async function readContractWithRetry<T>(
       };
     } catch (caught) {
       error = caught;
-      if (attempt === 0)
+      if (attempt < READ_TRIES - 1)
         await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
     }
   }
   return { ok: false, error };
+}
+
+/** One address can answer from several nodes, so a block it has reached can still be refused once. */
+async function readIds(
+  client: PublicClient,
+  call: any,
+  blockNumber: bigint | undefined,
+) {
+  const listed = await readContractWithRetry<readonly bigint[]>(
+    client,
+    call,
+    blockNumber,
+  );
+  if (!listed.ok) throw listed.error;
+  return listed.value;
 }
 
 async function mapWithConcurrency<T, R>(
@@ -153,9 +206,12 @@ export async function readChainOpenOrders(
     throw new Error("Chain endpoint is behind the required block");
   }
   const blockNumber = read.blockNumber;
-  const listed = (await client.readContract(
-    atBlock(buildGetUserOrderIds(account), blockNumber),
-  )) as readonly bigint[];
+  client = read.client;
+  const listed = await readIds(
+    client,
+    buildGetUserOrderIds(account),
+    blockNumber,
+  );
   // The chain keeps no time of an order; its ids count up, so the newest comes first.
   const ids = [...listed].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
   if (ids.length === 0) return decorateRows([], blockNumber, false);
@@ -270,9 +326,12 @@ export async function readChainOpenPositions(
     throw new Error("Chain endpoint is behind the required block");
   }
   const blockNumber = read.blockNumber;
-  const ids = (await client.readContract(
-    atBlock(buildGetUserPositionIds(account), blockNumber),
-  )) as readonly bigint[];
+  client = read.client;
+  const ids = await readIds(
+    client,
+    buildGetUserPositionIds(account),
+    blockNumber,
+  );
   if (ids.length === 0) return decorateRows([], blockNumber, false);
   let missingFailure = false;
   let cachedFailure = false;

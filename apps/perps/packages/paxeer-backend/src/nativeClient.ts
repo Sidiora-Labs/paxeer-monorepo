@@ -10,7 +10,11 @@ import {
   toNativeSymbol,
 } from "./nativeMetadata";
 import { getNativeSnapshot, updateNativeSnapshot } from "./runtime";
-import { executeNativeOrder, cancelNativeOrder } from "./nativeTrading";
+import {
+  executeNativeOrder,
+  cancelNativeOrder,
+  replaceNativeLimitOrder,
+} from "./nativeTrading";
 import { COLLATERAL_TOKENS, PERPS_MARKETS } from "./core/perps/config";
 import { highestPerpsFeeTier } from "./core/perps/feeTier";
 import {
@@ -49,12 +53,18 @@ import {
   withdraw,
 } from "./hooks/perps/useVault";
 import { readChainOpenOrders } from "./core/perps/chainLists";
+import { getEndpointClients } from "./core/viem/clients";
 type ChainOrderCacheEntry = {
   rows: any[];
   loaded?: boolean;
   generation: number;
   requiredBlock?: bigint;
   readAt?: number;
+  /** The read now running for this generation; every table asks at the same moment. */
+  reading?: {
+    generation: number;
+    rows: ReturnType<typeof readChainOpenOrders>;
+  };
 };
 const chainOrderCache = new Map<string, ChainOrderCacheEntry>();
 const ZERO = "0x0000000000000000000000000000000000000000";
@@ -93,6 +103,10 @@ if (typeof window !== "undefined")
     invalidateChainOrderCache,
   );
 
+const STALE_ORDERS_RETRY_MS = 750;
+const staleOrdersPause = () =>
+  new Promise((resolve) => setTimeout(resolve, STALE_ORDERS_RETRY_MS));
+
 async function readCachedChainOrders(address: `0x${string}`) {
   const key = address.toLowerCase();
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -101,21 +115,35 @@ async function readCachedChainOrders(address: `0x${string}`) {
     if (entry.readAt && Date.now() - entry.readAt < 5_000) return entry.rows;
     const generation = entry.generation;
     let rows: Awaited<ReturnType<typeof readChainOpenOrders>>;
+    if (entry.reading?.generation !== generation)
+      entry.reading = {
+        generation,
+        rows: readChainOpenOrders(address, undefined, {
+          requiredBlock: entry.requiredBlock,
+          previous: entry.loaded ? entry.rows : undefined,
+          endpoints: () => getEndpointClients(),
+        }),
+      };
+    const reading = entry.reading;
     try {
-      rows = await readChainOpenOrders(address, undefined, {
-        requiredBlock: entry.requiredBlock,
-        previous: entry.loaded ? entry.rows : undefined,
-      });
+      rows = await reading.rows;
     } catch (cause) {
+      if (entry.loaded && attempt < 2) {
+        await staleOrdersPause();
+        continue;
+      }
       // A list that was read once stays, also an empty one; the next poll asks again.
       if (entry.loaded) return entry.rows;
       throw cause;
+    } finally {
+      if (entry.reading === reading) entry.reading = undefined;
     }
     const current = chainOrderCache.get(key);
     if (!current || current.generation !== generation) continue;
     current.rows = rows;
     current.loaded = true;
-    current.readAt = Date.now();
+    // A list from before the last transaction is shown but never counts as read.
+    current.readAt = rows.stale ? 0 : Date.now();
     if (
       rows.blockNumber !== undefined &&
       (current.requiredBlock === undefined ||
@@ -123,6 +151,10 @@ async function readCachedChainOrders(address: `0x${string}`) {
     )
       current.requiredBlock = rows.blockNumber;
     chainOrderCache.set(key, current);
+    if (rows.stale && attempt < 2) {
+      await staleOrdersPause();
+      continue;
+    }
     return rows;
   }
   const entry = chainOrderCache.get(key);
@@ -481,6 +513,15 @@ export async function nativeRequest(
     }
     if (/\/order$/.test(path) && method === "POST")
       return executeNativeOrder(body);
+    if (/\/order$/.test(path) && method === "PUT")
+      return replaceNativeLimitOrder(
+        String(body.order_id ?? location.searchParams.get("order_id") ?? ""),
+        {
+          quantity: body.order_quantity ?? body.quantity,
+          price: body.order_price ?? body.price,
+          triggerPrice: body.trigger_price,
+        },
+      );
     if (/\/leverage$/.test(path)) {
       const symbol = body.symbol;
       const value = Number(body.leverage);
@@ -751,6 +792,7 @@ export async function nativeRequest(
           price,
           order_quantity: quantity,
           quantity,
+          native_remaining_quantity: true,
           ...(remainingSize !== undefined || filledBase !== undefined
             ? { total_executed_quantity: executed }
             : {}),

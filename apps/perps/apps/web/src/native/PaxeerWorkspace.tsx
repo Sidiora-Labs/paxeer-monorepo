@@ -165,7 +165,7 @@ function useModalInertness() {
       );
       const modals = Array.from(
         document.querySelectorAll<HTMLElement>(
-          '[role="dialog"][data-state="open"]',
+          '[role="dialog"][data-state="open"]:not([data-beside-field])',
         ),
       ).filter((element) => element.getClientRects().length > 0);
       let branch = modals[modals.length - 1];

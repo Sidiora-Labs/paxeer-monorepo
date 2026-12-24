@@ -218,7 +218,7 @@ const useOrderEntry = (
   const info = nativeSymbols().find((row) => row.symbol === symbol);
   const markPrice = native.markets.find(
     (row) => row.symbol === toNativeSymbol(symbol),
-  )?.price;
+  )?.mark_price;
   const price = Number(entry.order_price) || markPrice;
   const symbolInfo = {
     ...info,
