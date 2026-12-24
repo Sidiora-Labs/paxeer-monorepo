@@ -4,6 +4,7 @@ const getDisabledFeatures = (mode: ChartMode) => {
   let disabledFeatures = [
     "header_symbol_search",
     "volume_force_overlay",
+    "create_volume_indicator_by_default",
     "trading_account_manager",
     "drawing_templates",
     "open_account_manager",
@@ -28,8 +29,6 @@ const getDisabledFeatures = (mode: ChartMode) => {
       "timeframes_toolbar",
       "go_to_date",
       "timezone_menu",
-      // add volume back
-      "create_volume_indicator_by_default",
       "buy_sell_buttons",
     ];
   }

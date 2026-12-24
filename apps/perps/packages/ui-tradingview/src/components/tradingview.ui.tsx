@@ -1,4 +1,5 @@
 import React, { forwardRef } from "react";
+import { useTranslation } from "@paxeer-network/i18n";
 import { Box, cn, Divider, Flex, useScreen } from "@paxeer-network/ui";
 import { IndicatorsIcon, SettingIcon } from "../icons";
 import type { TradingviewUIPropsInterface } from "../type";
@@ -16,6 +17,7 @@ import { TimeInterval } from "./timeInterval";
 import { MobileDisplayControl } from "./displayControl";
 
 import { DesktopDisplayControl } from "./displayControl";
+import { shouldRenderCustomSeriesLegend } from "./tradingview.legend";
 
 type MobileTopBarProps = Pick<
   TradingviewUIPropsInterface,
@@ -199,6 +201,7 @@ export const TradingviewUI = forwardRef<
   } = props;
 
   const { isMobile } = useScreen();
+  const { t } = useTranslation();
 
   return (
     <div
@@ -245,6 +248,19 @@ export const TradingviewUI = forwardRef<
           </TopBar>
           <div className="oui-relative oui-min-h-0 oui-flex-1">
             <InjectableTradingviewDesktop {...props} />
+            {shouldRenderCustomSeriesLegend(isMobile, props.symbol) && (
+              <div
+                aria-label={`${props.symbol} ${interval ?? "1"} ${t("tradingView.index")}`}
+                data-testid="tradingview-series-legend"
+                className="oui-pointer-events-none oui-absolute oui-left-3 oui-top-2 oui-z-[3] oui-flex oui-items-center oui-gap-2 oui-rounded oui-bg-base-9/80 oui-px-2 oui-py-1 oui-text-xs oui-text-base-contrast-80"
+              >
+                <span className="oui-font-medium oui-text-base-contrast">
+                  {props.symbol}
+                </span>
+                <span>{interval ?? "1"}</span>
+                <span>{t("tradingView.index")}</span>
+              </div>
+            )}
             {props.readyWidget && props.symbol && (
               <div className="oui-pointer-events-none oui-absolute oui-inset-0 oui-z-[2]">
                 <InjectableChartOverlay

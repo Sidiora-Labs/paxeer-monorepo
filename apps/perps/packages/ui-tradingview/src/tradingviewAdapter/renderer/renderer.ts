@@ -12,6 +12,7 @@ import {
 import { OrderLineService } from "./orderLine.service";
 import { PositionLineService } from "./positionLine.service";
 import { TPSLService } from "./tpsl.service";
+import { MarkPriceLineService } from "./markPriceLine.service";
 
 export class Renderer {
   private instance: IChartingLibraryWidget;
@@ -20,18 +21,37 @@ export class Renderer {
   private executionService: ExecutionService;
   private tpslService: TPSLService;
   private liquidationLineService: LiquidationLineService;
+  private markPriceLineService: MarkPriceLineService;
 
   constructor(
     instance: IChartingLibraryWidget,
-    host: IBrokerConnectionAdapterHost,
-    broker: ReturnType<typeof useBroker>,
+    host?: IBrokerConnectionAdapterHost,
+    broker?: ReturnType<typeof useBroker>,
   ) {
     this.instance = instance;
-    this.positionLineService = new PositionLineService(instance, broker);
-    this.orderLineService = new OrderLineService(instance, broker);
-    this.executionService = new ExecutionService(instance, broker);
-    this.tpslService = new TPSLService(instance, broker);
-    this.liquidationLineService = new LiquidationLineService(instance, broker);
+    // Public charts are rendered before an account exists. Keep every service
+    // drawable while making all broker actions harmless until one is supplied.
+    const safeBroker =
+      broker ??
+      ({
+        colorConfig: {},
+        cancelOrder: () => undefined,
+        closePosition: () => undefined,
+        editOrder: () => undefined,
+        sendLimitOrder: () => undefined,
+        sendMarketOrder: () => undefined,
+        getSymbolInfo: () => undefined,
+        mode: undefined,
+      } as unknown as ReturnType<typeof useBroker>);
+    this.positionLineService = new PositionLineService(instance, safeBroker);
+    this.orderLineService = new OrderLineService(instance, safeBroker);
+    this.executionService = new ExecutionService(instance, safeBroker);
+    this.tpslService = new TPSLService(instance, safeBroker);
+    this.liquidationLineService = new LiquidationLineService(
+      instance,
+      safeBroker,
+    );
+    this.markPriceLineService = new MarkPriceLineService(instance);
   }
 
   async renderPositions(positions: ChartPosition[] | null) {
@@ -45,6 +65,10 @@ export class Renderer {
   /** Update liquidation price lines (positions + optional estimated from Order Entry). */
   renderLiquidationLine(params: LiquidationLineRenderParams): void {
     this.liquidationLineService.renderLiquidationLine(params);
+  }
+
+  renderMarkPrice(symbol: string, markPrice?: number | null): void {
+    this.markPriceLineService.render(symbol, markPrice);
   }
 
   async renderPendingOrders(pendingOrders: any) {
@@ -64,6 +88,7 @@ export class Renderer {
     this.positionLineService.removePositions();
     this.liquidationLineService.remove();
     this.executionService.destroy();
+    this.markPriceLineService.remove();
   }
 
   onDataLoaded(): Promise<void> {
