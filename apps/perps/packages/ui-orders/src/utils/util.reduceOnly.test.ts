@@ -6,6 +6,7 @@ vi.mock("@paxeer-network/i18n", () => ({
     t: (key: string) =>
       ({
         "orderEntry.orderType.limit": "Limit",
+        "orderEntry.orderType.stopLimit": "Stop limit",
         "orderEntry.reduceOnly": "Reduce only",
       })[key] ?? key,
   },
@@ -22,6 +23,8 @@ vi.mock("@paxeer-network/types", () => ({
   OrderType: {
     LIMIT: "LIMIT",
     MARKET: "MARKET",
+    STOP_LIMIT: "STOP_LIMIT",
+    STOP_MARKET: "STOP_MARKET",
     POST_ONLY: "POST_ONLY",
     IOC: "IOC",
     FOK: "FOK",
@@ -35,9 +38,11 @@ vi.mock("@paxeer-network/utils", () => ({
   getTPSLQuantity: () => undefined,
   isEntirePositionTPSL: () => false,
   Decimal: class Decimal {},
+  commifyOptional: (value: unknown) => String(value ?? "--"),
+  formatSymbol: (value: string) => value,
 }));
 
-const { parseBadgesFor } = await import("./util");
+const { parseBadgesFor, replacementNotice } = await import("./util");
 
 const order = (reduce_only?: boolean | null) => ({
   type: "LIMIT",
@@ -79,5 +84,35 @@ describe("pending reduce-only badges", () => {
         ),
       ).not.toContain("Reduce only");
     }
+  });
+
+  it("prints stop limit for native and algo stop rows", () => {
+    expect(parseBadgesFor({ type: "STOP_LIMIT" })).toContain("Stop limit");
+    expect(parseBadgesFor({ type: "LIMIT", algo_type: "STOP" })).toContain(
+      "Stop limit",
+    );
+  });
+
+  it("builds the confirmed replacement notice with a trigger", () => {
+    expect(
+      replacementNotice(
+        {
+          type: "STOP_LIMIT",
+          side: "BUY",
+          symbol: "PERP_PAX_USDL",
+          trigger_price: 3.6,
+        },
+        { quantity: 7, price: 3.65 },
+      ),
+    ).toEqual({
+      key: "orders.editOrder.updatedStop",
+      values: {
+        side: "common.buy",
+        quantity: "7",
+        market: "PERP_PAX_USDL",
+        price: "3.65",
+        trigger: "3.6",
+      },
+    });
   });
 });

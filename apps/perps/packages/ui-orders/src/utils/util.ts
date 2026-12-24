@@ -14,7 +14,7 @@ import {
   getTPSLQuantity,
   isEntirePositionTPSL,
 } from "@paxeer-network/utils";
-import { Decimal } from "@paxeer-network/utils";
+import { commifyOptional, Decimal, formatSymbol } from "@paxeer-network/utils";
 
 export const upperCaseFirstLetter = (str: string) => {
   if (str === undefined) return str;
@@ -22,6 +22,49 @@ export const upperCaseFirstLetter = (str: string) => {
   if (str.length === 1) return str.charAt(0).toUpperCase();
   return str.charAt(0).toUpperCase() + str.toLowerCase().slice(1);
 };
+
+export function isStopLimitOrder(record: any): boolean {
+  const type = String(record?.order_type ?? record?.type ?? "").replace(
+    "_ORDER",
+    "",
+  );
+  return (
+    type === OrderType.STOP_LIMIT ||
+    (record?.algo_type === AlgoOrderRootType.STOP && type === OrderType.LIMIT)
+  );
+}
+
+export function replacementNotice(
+  order: any,
+  values: {
+    quantity: string | number;
+    price: string | number;
+    triggerPrice?: string | number;
+    baseDp?: number;
+    quoteDp?: number;
+  },
+) {
+  const stopLimit = isStopLimitOrder(order);
+  return {
+    key: stopLimit
+      ? "orders.editOrder.updatedStop"
+      : "orders.editOrder.updated",
+    values: {
+      side: i18n.t(order.side === OrderSide.BUY ? "common.buy" : "common.sell"),
+      quantity: commifyOptional(values.quantity, { fix: values.baseDp }),
+      market: formatSymbol(order.symbol, "base"),
+      price: commifyOptional(values.price, { fix: values.quoteDp }),
+      ...(stopLimit
+        ? {
+            trigger: commifyOptional(
+              values.triggerPrice ?? order.trigger_price,
+              { fix: values.quoteDp },
+            ),
+          }
+        : {}),
+    },
+  } as const;
+}
 
 export const normalizeMarginMode = (
   value?: MarginMode | 1 | 0 | null,
@@ -98,6 +141,10 @@ const getOrderTypeBadges = (record: any): string[] => {
       return [i18n.t("orderEntry.orderType.limit")];
     }
 
+    if (algoType === AlgoOrderRootType.STOP && type === OrderType.LIMIT) {
+      return [i18n.t("orderEntry.orderType.stopLimit")];
+    }
+
     if (
       record.algo_order_id === undefined ||
       (record.algo_order_id && algoType === "BRACKET")
@@ -105,6 +152,8 @@ const getOrderTypeBadges = (record: any): string[] => {
       const typeMap = {
         [OrderType.LIMIT]: i18n.t("orderEntry.orderType.limit"),
         [OrderType.MARKET]: i18n.t("orderEntry.orderType.market"),
+        [OrderType.STOP_LIMIT]: i18n.t("orderEntry.orderType.stopLimit"),
+        [OrderType.STOP_MARKET]: i18n.t("orderEntry.orderType.stopMarket"),
         [OrderType.POST_ONLY]: i18n.t("orderEntry.orderType.postOnly"),
         [OrderType.IOC]: i18n.t("orderEntry.orderType.ioc"),
         [OrderType.FOK]: i18n.t("orderEntry.orderType.fok"),

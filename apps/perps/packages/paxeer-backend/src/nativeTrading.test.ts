@@ -178,16 +178,16 @@ function reset() {
   });
 }
 
-function orders() {
+function orders(order = existing) {
   return {
     // viem answers getOrder's separate outputs as a list in the ABI's order.
     getOrder: vi.fn(async () => [
       "0x0000000000000000000000000000000000000002",
-      existing.marketId,
-      existing.isLong,
-      existing.orderType,
-      existing.triggerPrice,
-      existing.limitPrice,
+      order.marketId,
+      order.isLong,
+      order.orderType,
+      order.triggerPrice,
+      order.limitPrice,
       24n * 10n ** 18n,
       existing.leverage,
       existing.collateralToken,
@@ -198,8 +198,7 @@ function orders() {
       state.detailsCalls += 1;
       if (state.cancelReadFails && state.detailsCalls > 2)
         throw new Error("details unavailable");
-      const { active, collateralToken, collateralAmount, ...details } =
-        existing;
+      const { active, collateralToken, collateralAmount, ...details } = order;
       return {
         ...details,
         filledBase: state.filledBase,
@@ -229,15 +228,37 @@ function orders() {
       }
       return { transactionHash: "0xreplace" };
     }),
-    placeStopLimitOrder: vi.fn(),
+    placeStopLimitOrder: vi.fn(async (input: any) => {
+      state.placed.push(input);
+      if (state.rejectOnce) {
+        state.rejectOnce = false;
+        throw new Error("reject");
+      }
+      if (state.duplicate) throw new Error("PerpsDuplicateCloid");
+      if (state.replacementLate) {
+        state.pending.push({ hash: "0xreplace" });
+        throw new Error("wallet request timed out");
+      }
+      return { transactionHash: "0xreplace" };
+    }),
   };
 }
 
-async function start(fakeOrders: ReturnType<typeof orders>, quantity = 10) {
+async function start(
+  fakeOrders: ReturnType<typeof orders>,
+  quantity = 10,
+  order = existing,
+) {
   const module = await import("./hooks/perps/usePerpsOrders");
   vi.mocked(module.usePerpsOrders).mockReturnValue(fakeOrders as any);
   return replaceNativeLimitOrder(orderId, { quantity, price: 2.4 });
 }
+
+const stopExisting = {
+  ...existing,
+  orderType: 1,
+  triggerPrice: 2_500000000000000000n,
+};
 
 describe("replaceNativeLimitOrder", () => {
   it("refuses a chain minimum before cancelling and keeps the old order", async () => {
@@ -308,6 +329,14 @@ describe("replaceNativeLimitOrder", () => {
     expect(simulation?.[0].args?.[0].cloid).toBe(state.placed[0].cloid);
   });
 
+  it("carries the existing stop trigger through simulation and placement", async () => {
+    reset();
+    const fake = orders(stopExisting);
+    const result = await start(fake, 10, stopExisting);
+    expect(result.success).toBe(true);
+    expect(state.placed[0].triggerPrice).toBe(stopExisting.triggerPrice);
+  });
+
   it("re-reads fills after a late cancellation and proposes only the rest", async () => {
     reset();
     state.cancelLate = true;
@@ -327,6 +356,19 @@ describe("replaceNativeLimitOrder", () => {
     });
     expect(retry.data.replaced_quantity).toBe("7");
     expect(state.placed).toHaveLength(1);
+  });
+
+  it("carries the stop trigger after a late cancellation retry", async () => {
+    reset();
+    state.cancelLate = true;
+    const fake = orders(stopExisting);
+    await expect(start(fake, 10, stopExisting)).rejects.toThrow(
+      "cancellation was sent",
+    );
+    state.filledBase = 3n * 10n ** 18n;
+    await replaceNativeLimitOrder(orderId, { quantity: 7, price: 2.4 });
+    await replaceNativeLimitOrder(orderId, { quantity: 7, price: 2.4 });
+    expect(state.placed[0].triggerPrice).toBe(stopExisting.triggerPrice);
   });
 
   it("refuses an order the chain says is closed, before any cancellation", async () => {
@@ -368,6 +410,18 @@ describe("replaceNativeLimitOrder", () => {
     expect(state.placed).toHaveLength(1);
   });
 
+  it("carries the stop trigger when an unconfirmed replacement is found", async () => {
+    reset();
+    state.replacementLate = true;
+    const fake = orders(stopExisting);
+    await expect(start(fake, 10, stopExisting)).rejects.toThrow(
+      "not confirmed yet",
+    );
+    state.replacementFound = true;
+    await replaceNativeLimitOrder(orderId, { quantity: 10, price: 2.4 });
+    expect(state.placed[0].triggerPrice).toBe(stopExisting.triggerPrice);
+  });
+
   it("accepts a late replacement receipt when its order is found", async () => {
     reset();
     state.replacementLate = true;
@@ -403,6 +457,15 @@ describe("replaceNativeLimitOrder", () => {
     });
     expect(result.data.replaced_quantity).toBe("5");
     expect(state.placed).toHaveLength(2);
+  });
+
+  it("carries the stop trigger after a placement refusal retry", async () => {
+    reset();
+    state.rejectOnce = true;
+    const fake = orders(stopExisting);
+    await expect(start(fake, 10, stopExisting)).rejects.toThrow("declined");
+    await replaceNativeLimitOrder(orderId, { quantity: 5, price: 2.4 });
+    expect(state.placed[1].triggerPrice).toBe(stopExisting.triggerPrice);
   });
 
   it("keeps a late cancellation attempt when the dialog closes and reopens", async () => {

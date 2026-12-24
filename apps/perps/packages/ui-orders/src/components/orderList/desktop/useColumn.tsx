@@ -31,6 +31,7 @@ import {
   upperCaseFirstLetter,
   isTrailingStopOrder,
   getNotional,
+  isStopLimitOrder,
 } from "../../../utils/util";
 import { TabType } from "../../orders.widget";
 import { useSymbolContext } from "../../provider/symbolContext";
@@ -120,7 +121,12 @@ export const useOrderColumn = (props: {
             className: "oui-pe-0",
             enableSort: false,
           }),
-          price({ width: 130, className: "oui-pe-0", enableSort: false }),
+          price({
+            width: 130,
+            className: "oui-pe-0",
+            enableSort: false,
+            pending: true,
+          }),
           orderTime({ width: 150, enableSort: false }),
           pendingTabCancelBtn({ width: 80 }),
         ];
@@ -548,6 +554,7 @@ function price(option?: {
   className?: string;
   disableEdit?: boolean;
   tabType?: TabType;
+  pending?: boolean;
 }): Column<API.Order> {
   return {
     title: option?.title ?? i18n.t("common.price"),
@@ -568,9 +575,13 @@ function price(option?: {
           ? i18n.t("common.marketPrice")
           : getTrailingStopPrice(record) || "--";
       }
-      return commifyOptional(record.price, {
+      const priceText = commifyOptional(record.price, {
         fallback: i18n.t("common.marketPrice"),
       });
+      if (option?.pending && isStopLimitOrder(record)) {
+        return `${priceText}\n${i18n.t("common.triggerPrice")}: ${commifyOptional(record.trigger_price)}`;
+      }
+      return priceText;
     },
     render: (value: string, record: any) => {
       const isTrailingStop = isTrailingStopOrder(record);
@@ -581,7 +592,13 @@ function price(option?: {
           : getTrailingStopPrice(record) || "--";
       }
 
-      return <PriceCell order={record} disabled={option?.disableEdit} />;
+      return (
+        <PriceCell
+          order={record}
+          disabled={option?.disableEdit}
+          pending={option?.pending}
+        />
+      );
     },
   };
 }
