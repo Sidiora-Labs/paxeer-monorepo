@@ -122,7 +122,8 @@ type Affected struct {
 // Rebuild recomputes the projections of the affected accounts and markets;
 // both run inside the follower's transaction.
 type FollowerOptions struct {
-	// Committed runs only after a durable block commit. It must not block.
+	// Committed runs after the block transaction commits. PostgreSQL may flush
+	// that commit asynchronously, so the callback must not publish by itself.
 	Committed   func()
 	DB          *sql.DB
 	RPC         *RPC
@@ -794,6 +795,11 @@ func (f *Follower) commit(ctx context.Context, b *Block) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	// Block facts and the cursor are rebuilt from the chain. The relay's claim
+	// transaction remains synchronous before it can publish their outbox rows.
+	if _, err := tx.ExecContext(ctx, "SET LOCAL synchronous_commit = off"); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO perps.blocks(number, hash, parent_hash, time, proposer, tx_count) VALUES($1, $2, $3, $4, $5, $6)", int64(b.Number), b.Hash.Bytes(), b.ParentHash.Bytes(), b.Time, b.Proposer, b.TxCount); err != nil {
 		return err
 	}
