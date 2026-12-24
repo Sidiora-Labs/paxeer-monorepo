@@ -718,6 +718,8 @@ type subOrder struct {
 	OrderType      int32
 	OrderTypeName  *string
 	IsLong         bool
+	ReduceOnly     *bool
+	LimitPrice     *subDecimal
 	TriggerPrice   subDecimal
 	SizeUsd        subDecimal
 	Status         string

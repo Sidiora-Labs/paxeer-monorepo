@@ -252,6 +252,8 @@ type Order struct {
 	OrderType      int32
 	OrderTypeName  *string
 	IsLong         bool
+	ReduceOnly     *bool
+	LimitPrice     *BigDecimal
 	TriggerPrice   BigDecimal
 	SizeUsd        BigDecimal
 	Status         string
@@ -904,7 +906,7 @@ func indexOf(names []string, name string) int {
 // the order in its closing block. failureReason is always null.
 var orderSQL = `SELECT o.remaining_size_usd::text, COALESCE(rs.block_time, pl.block_time), o.order_id::text,
     ` + hexSQL("o.account") + `, o.market_id, o.order_type, ` + nameCase("o.order_type", orderTypeNames) + `, o.is_long,
-    o.trigger_price::text, o.size_usd::text, o.status, o.position_id::text, o.execution_price::text, NULL::text,
+    o.reduce_only, o.limit_price::text, o.trigger_price::text, o.size_usd::text, o.status, o.position_id::text, o.execution_price::text, NULL::text,
     pl.block_time, rs.block_time, o.placed_block, o.closed_block, ` + hexSQL("pl.tx_hash") + `, ` + hexSQL("rs.tx_hash") + `,
     CASE WHEN o.projected_from IS NULL THEN COALESCE(filled.usd, 0)::text END,
     CASE WHEN o.projected_from IS NULL THEN COALESCE(filled.base, 0)::text END
@@ -927,7 +929,7 @@ LEFT JOIN LATERAL (SELECT sum(f.size_usd) AS usd,
 
 func orderDest(o *Order) []any {
 	return []any{&o.RemainingSize, &o.BlockTimestamp, &o.OrderID, &o.UserAddress, &o.MarketID, &o.OrderType, &o.OrderTypeName,
-		&o.IsLong, &o.TriggerPrice, &o.SizeUsd, &o.Status, &o.PositionID, &o.ExecutionPrice, &o.FailureReason,
+		&o.IsLong, &o.ReduceOnly, &o.LimitPrice, &o.TriggerPrice, &o.SizeUsd, &o.Status, &o.PositionID, &o.ExecutionPrice, &o.FailureReason,
 		&o.PlacedAt, &o.ResolvedAt, &o.PlacedBlock, &o.ResolvedBlock, &o.PlacedTxHash, &o.ResolvedTxHash, &o.FilledUsd, &o.FilledBase}
 }
 
