@@ -3,7 +3,8 @@ import type { PoolStats } from '@/core/market/use-stats-batch';
 import { poolPath } from '@/core/app-foundation/navigation';
 import { decodeV2Contract } from '@kindle/sdk';
 import { v2Reads } from '@/core/test-fixtures/market-production/v2-reads';
-import { buildExploreRow, stageFor } from './use-explore-rows';
+import { buildExploreRow, previewAlreadyCounted, stageFor } from './use-explore-rows';
+import { projectStats } from '@/core/market/live-fill';
 import { changeReason } from '@/core/market/pool-stats-display';
 
 const pool = '0x' + 'ab'.repeat(20);
@@ -98,5 +99,33 @@ describe('stageFor', () => {
     expect(stageFor(23 * 3_600_000)).toBe('new');
     expect(stageFor(25 * 3_600_000)).toBeNull();
     expect(stageFor(null)).toBeNull();
+  });
+});
+
+describe('previewAlreadyCounted', () => {
+  const tx = (hash: string, index: string, logIndex: string, globalIndex = logIndex): any => ({
+    provisional: true, sequence: index, ordinal: logIndex, globalIndex,
+    poolAddress: pool, side: 'buy', sender: token, tokenAmountRaw: '1', usdlAmountRaw: '1',
+    recipient: null, recipientAttribution: 'unavailable', priceWad: '1',
+    position: { chainId: '125', transactionHash: hash, height: '10', transactionIndex: index, logIndex },
+  });
+  const upper = { ...stats.sourceUpperPosition, height: '10', transactionHash: '0x' + '9'.repeat(64), transactionIndex: '0', logIndex: '4' };
+  it('uses height, global log index, transaction hash, then stream order', () => {
+    const earlyUpper = tx(upper.transactionHash, '0', '0', '');
+    expect(previewAlreadyCounted({ ...tx('0x' + '1'.repeat(64), '0', '0', ''), sequence: '1' }, { ...upper, logIndex: '4' }, [earlyUpper])).toBe(false);
+    expect(previewAlreadyCounted(tx('0x' + '1'.repeat(64), '0', '0', '3'), upper)).toBe(true);
+    expect(previewAlreadyCounted(tx('0x' + '1'.repeat(64), '0', '0', '5'), upper)).toBe(false);
+    expect(previewAlreadyCounted(tx(upper.transactionHash, '0', '0', ''), upper)).toBe(true);
+    expect(previewAlreadyCounted({ ...tx('0x' + '1'.repeat(64), '0', '0', ''), sequence: '42' }, upper, [earlyUpper])).toBe(false);
+  });
+  it('lets the early decision override the provisional transaction index', () => {
+    const projected = projectStats(served, {
+      row: { position: { ...tx('0x' + '8'.repeat(64), '99', '0', '').position, transactionIndex: '99' }, side: 'buy', tokenAmountRaw: '10', usdlAmountRaw: '20' },
+      price: { baseAsset: { address: token, decimals: 18, chainId: '125', currencyCode: null, kind: 'erc20' } },
+      spotWad: 10000000000000n,
+      bypassWatermark: true,
+    });
+    expect(projected.volume24hRaw).toBe('1300000000020');
+    expect(projected.txCount24h).toBe('206');
   });
 });

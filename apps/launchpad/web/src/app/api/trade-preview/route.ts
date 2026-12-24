@@ -1,7 +1,16 @@
 export async function GET(request: Request) {
   const origin = process.env.WEB_PREVIEW_UPSTREAM;
-  const pool = new URL(request.url).searchParams.get('pool');
-  if (!origin || !pool || !/^0x[0-9a-f]{40}$/.test(pool)) return new Response(null, { status: 204 });
+  const params = new URL(request.url).searchParams;
+  const pool = params.get('pool');
+  const poolsValue = params.get('pools');
+  let pools: string[] | null = null;
+  if (poolsValue !== null) {
+    pools = poolsValue.split(',');
+    if (pools.length === 0 || pools.length > 50 || pools.some(value => !/^0x[0-9a-f]{40}$/.test(value)) || new Set(pools).size !== pools.length) {
+      return new Response(null, { status: 204 });
+    }
+  }
+  if (!origin || (pools === null && (!pool || !/^0x[0-9a-f]{40}$/.test(pool))) || (pools !== null && pool !== null)) return new Response(null, { status: 204 });
   let upstreamOrigin: URL;
   try {
     upstreamOrigin = new URL(origin);
@@ -10,7 +19,8 @@ export async function GET(request: Request) {
     return new Response(null, { status: 503 });
   }
   const url = new URL('/internal/trade-preview', upstreamOrigin);
-  url.searchParams.set('pool', pool);
+  if (pools) url.searchParams.set('pools', pools.join(','));
+  else url.searchParams.set('pool', pool!);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5 * 60 * 1000);
   const abort = () => controller.abort();

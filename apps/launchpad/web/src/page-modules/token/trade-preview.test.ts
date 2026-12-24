@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Trade } from './market-presentation';
-import { parsePreview, pendingRows, tradePreviewEnabled, useTradePreview } from './trade-preview';
+import { parsePreview, pendingRows, tradePreviewEnabled, tradePreviewListsEnabled, useTradePreview, useTradePreviewLists } from './trade-preview';
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -35,6 +35,49 @@ test('off unless the build flag or this session asks for it', () => {
   items.clear();
   vi.stubEnv('NEXT_PUBLIC_TRADE_PREVIEW', '1');
   expect(tradePreviewEnabled()).toBe(true);
+});
+
+test('list preview flag uses its own session key', () => {
+  vi.stubEnv('NEXT_PUBLIC_TRADE_PREVIEW_LISTS', undefined);
+  const items = new Map<string, string>();
+  vi.stubGlobal('window', { sessionStorage: { getItem: (key: string) => items.get(key) ?? null } });
+  expect(tradePreviewListsEnabled()).toBe(false);
+  items.set('trade-preview-lists', '1');
+  expect(tradePreviewListsEnabled()).toBe(true);
+});
+
+test('two list hooks share one multi-pool stream', async () => {
+  const dom = new JSDOM('<div id="root"></div>');
+  class Source {
+    static all: Source[] = [];
+    onmessage?: (event: { data: string }) => void;
+    constructor(public url: string) { Source.all.push(this); }
+    close() {}
+  }
+  vi.stubGlobal('window', dom.window);
+  vi.stubGlobal('document', dom.window.document);
+  Object.defineProperty(dom.window.document, 'hidden', { value: false });
+  vi.stubGlobal('EventSource', Source);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubEnv('NEXT_PUBLIC_TRADE_PREVIEW_LISTS', '1');
+  vi.useFakeTimers();
+  const other = '0x' + '3'.repeat(40);
+  let first = 0, second = 0;
+  function Rows() {
+    first = useTradePreviewLists([pool], true).get(pool)?.length ?? 0;
+    second = useTradePreviewLists([other], true).get(other)?.length ?? 0;
+    return null;
+  }
+  const root = createRoot(dom.window.document.getElementById('root')!);
+  await act(async () => root.render(createElement(Rows)));
+  await act(async () => { vi.advanceTimersByTime(1000); });
+  expect(Source.all).toHaveLength(1);
+  expect(Source.all[0].url).toContain('pools=');
+  await act(async () => Source.all[0].onmessage?.({ data: JSON.stringify([{ ...frame, Pool: pool }, { ...frame, Pool: other, Hash: '0x' + '4'.repeat(64) }]) }));
+  expect(first).toBe(1);
+  expect(second).toBe(1);
+  await act(async () => root.unmount());
+  await act(async () => { vi.advanceTimersByTime(1000); });
 });
 
 test('a refused stream is asked for again, a dropped one is left to the browser', async () => {
@@ -79,4 +122,80 @@ test('a refused stream is asked for again, a dropped one is left to the browser'
   await act(async () => root.unmount());
   await pass(20_000);
   expect(Source.all).toHaveLength(2);
+});
+
+test('rank reorders keep the stream and duplicate payloads do not render', async () => {
+  const dom = new JSDOM('<div id="root"></div>');
+  class Source {
+    static all: Source[] = [];
+    static closes = 0;
+    onmessage?: (event: { data: string }) => void;
+    constructor(public url: string) { Source.all.push(this); }
+    close() { Source.closes += 1; }
+  }
+  vi.stubGlobal('window', dom.window);
+  vi.stubGlobal('document', dom.window.document);
+  vi.stubGlobal('EventSource', Source);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubEnv('NEXT_PUBLIC_TRADE_PREVIEW_LISTS', '1');
+  vi.useFakeTimers();
+  Object.defineProperty(dom.window.document, 'hidden', { value: false });
+  const other = '0x' + '3'.repeat(40);
+  let renders = 0;
+  let current = [pool, other];
+  function Rows() { renders += 1; useTradePreviewLists(current, true); return null; }
+  const root = createRoot(dom.window.document.getElementById('root')!);
+  await act(async () => root.render(createElement(Rows)));
+  await act(async () => { vi.advanceTimersByTime(1000); });
+  expect(Source.all).toHaveLength(1);
+  const payload = JSON.stringify([{ ...frame, Pool: pool }]);
+  await act(async () => Source.all[0].onmessage?.({ data: payload }));
+  const afterFirst = renders;
+  await act(async () => Source.all[0].onmessage?.({ data: payload }));
+  expect(renders).toBe(afterFirst);
+  current = [other, pool];
+  await act(async () => root.render(createElement(Rows)));
+  await act(async () => { vi.advanceTimersByTime(1000); });
+  expect(Source.all).toHaveLength(1);
+  expect(Source.closes).toBe(0);
+  await act(async () => root.unmount());
+  await act(async () => { vi.advanceTimersByTime(1000); });
+  expect(Source.closes).toBe(1);
+});
+
+test('an empty clear is silent when the hub is already empty and expiry survives a stream change', async () => {
+  const dom = new JSDOM('<div id="root"></div>');
+  class Source {
+    static all: Source[] = [];
+    readyState = 1;
+    onerror?: () => void;
+    onmessage?: (event: { data: string }) => void;
+    constructor(public url: string) { Source.all.push(this); }
+    close() { this.readyState = 2; }
+  }
+  vi.stubGlobal('window', dom.window);
+  vi.stubGlobal('document', dom.window.document);
+  vi.stubGlobal('EventSource', Source);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubEnv('NEXT_PUBLIC_TRADE_PREVIEW_LISTS', '1');
+  vi.useFakeTimers();
+  Object.defineProperty(dom.window.document, 'hidden', { value: false });
+  let renders = 0;
+  let current = [pool];
+  function Rows() { renders += 1; useTradePreviewLists(current, true); return null; }
+  const root = createRoot(dom.window.document.getElementById('root')!);
+  await act(async () => root.render(createElement(Rows)));
+  await act(async () => { vi.advanceTimersByTime(1000); });
+  const baseline = renders;
+  await act(async () => Source.all[0].onmessage?.({ data: '[]' }));
+  expect(renders).toBe(baseline);
+  await act(async () => Source.all[0].onmessage?.({ data: JSON.stringify([frame]) }));
+  current = [pool, '0x' + '3'.repeat(40)];
+  await act(async () => root.render(createElement(Rows)));
+  await act(async () => { vi.advanceTimersByTime(1000); });
+  expect(Source.all).toHaveLength(2);
+  await act(async () => { vi.advanceTimersByTime(3000); });
+  // The row from the old stream expires four seconds after its last message.
+  expect(renders).toBeGreaterThan(baseline);
+  await act(async () => root.unmount());
 });

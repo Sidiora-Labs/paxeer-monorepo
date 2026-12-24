@@ -2,13 +2,29 @@ import type { V2ContractTypes } from '@kindle/sdk';
 
 type Trade = V2ContractTypes['Trade'];
 type Stats = V2ContractTypes['PoolStats'];
+type Price = V2ContractTypes['Price'];
+export type StatsProjectionTrade = {
+  position: Omit<Trade['position'], 'blockHash'>;
+  side: Trade['side'];
+  tokenAmountRaw: Trade['tokenAmountRaw'];
+  usdlAmountRaw: Trade['usdlAmountRaw'];
+  feeRaw?: string | null;
+};
+export type StatsProjectionFill = {
+  row: StatsProjectionTrade;
+  price: Pick<Price, 'baseAsset'>;
+  spotWad?: bigint;
+  /** The list watermark decision already accounts for the preview's stream order. */
+  bypassWatermark?: boolean;
+};
 export type LiveFill = { row: Trade; price: V2ContractTypes['Price']; spotWad?: bigint };
 export type SwapEvidence = {
   blockHash: string; transactionIndex: number; logIndex: number; emitter: string;
   timestamp: bigint; price: bigint;
 };
 
-export function later(a: Trade['position'], b: Trade['position']) {
+type Position = Pick<Trade['position'], 'height' | 'transactionIndex' | 'logIndex'>;
+export function later(a: Position, b: Position) {
   for (const key of ['height', 'transactionIndex', 'logIndex'] as const) {
     const diff = BigInt(a[key]) - BigInt(b[key]);
     if (diff !== 0n) return diff > 0n;
@@ -83,13 +99,17 @@ export function publishReceipt(wallet: string, hash: string, usdl: string, fill:
 }
 
 /** A display overlay only. Leave the service watermark unchanged for reconciliation. */
-export function projectStats(stats: Stats, { row, price, spotWad }: LiveFill): Stats {
-  if (!later(row.position, stats.sourceUpperPosition)) return stats;
+export function projectStats(stats: Stats, { row, price, spotWad, bypassWatermark }: StatsProjectionFill): Stats {
+  if (!bypassWatermark && !later(row.position, stats.sourceUpperPosition)) return stats;
   const decimals = 10n ** BigInt(price.baseAsset.decimals!);
   const buy = row.side === 'buy';
   const signed = buy ? 1n : -1n;
   const circulating = stats.circulatingSupplyRaw == null ? null : BigInt(stats.circulatingSupplyRaw) + signed * BigInt(row.tokenAmountRaw);
-  const reserve = BigInt(stats.realUsdlBalanceRaw) + signed * BigInt(row.usdlAmountRaw) - (buy ? BigInt(row.feeRaw) : 0n);
+  // List previews do not carry a qualified fee. Keep the served reserve until
+  // the committed stats row supplies that fee-bearing figure.
+  const reserve = row.feeRaw == null
+    ? BigInt(stats.realUsdlBalanceRaw)
+    : BigInt(stats.realUsdlBalanceRaw) + signed * BigInt(row.usdlAmountRaw) - (buy ? BigInt(row.feeRaw) : 0n);
   const scale = 10n ** 18n;
   // Recover the integer effective quote from the last floored mark only
   // when there is exactly one possible reserve. Never use execution price.
