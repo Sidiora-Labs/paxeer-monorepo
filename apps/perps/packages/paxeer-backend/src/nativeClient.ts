@@ -38,6 +38,7 @@ import {
 } from "./hooks/perps/useSubgraph";
 import { candleFeedUrl, MARKET_DATA_URL } from "./core/feeds";
 import { fetchJsonWithPolicy } from "./core/net/fetch";
+import { errorMessageForDisplay } from "./core/errors/classify";
 import {
   getVaultAddress,
   getBalance,
@@ -221,6 +222,28 @@ export function nativeAccountInfo() {
     maker_fee_rate: 0,
   };
 }
+
+export async function cancelNativeOrdersSequentially(
+  orderIds: readonly string[],
+  cancel: (orderId: string) => Promise<unknown> = cancelNativeOrder,
+  labels: readonly string[] = [],
+) {
+  const cancelled: unknown[] = [];
+  for (const orderId of orderIds) {
+    try {
+      cancelled.push(await cancel(orderId));
+    } catch (cause) {
+      throw Object.assign(
+        new Error(
+          `${cancelled.length} of ${orderIds.length} orders cancelled. The order ${labels[cancelled.length] ?? orderId} is still open. ${errorMessageForDisplay(cause)}`,
+          { cause },
+        ),
+        { cancelled, failedOrderId: orderId },
+      );
+    }
+  }
+  return cancelled;
+}
 function historyAmount(raw: string | null) {
   return raw == null ? undefined : Number(formatUnits(BigInt(raw), 18));
 }
@@ -284,6 +307,34 @@ export async function nativeRequest(
             body.algo_order_id,
         ),
       );
+    if (/\/(?:algo\/)?orders$/.test(path) && method === "DELETE") {
+      const query = new URLSearchParams(location.searchParams);
+      query.set("status", "INCOMPLETE");
+      // Read every filtered page before asking the wallet to cancel anything.
+      const pageSize = Math.max(100, Number(query.get("size") ?? 100));
+      query.set("size", String(pageSize));
+      const rows: any[] = [];
+      for (let page = 1; ; page++) {
+        query.set("page", String(page));
+        const listed = await nativeRequest(
+          `${location.origin}${location.pathname}?${query}`,
+          { method: "GET" },
+        );
+        const pageRows = listed.data?.rows ?? [];
+        rows.push(...pageRows);
+        if (pageRows.length < pageSize) break;
+      }
+      const labels = rows.map(
+        (row: any) =>
+          `${row.symbol ?? "unknown"} ${String(row.side ?? "").toLowerCase()} ${row.order_quantity ?? row.quantity ?? ""} at ${row.order_price ?? row.price ?? ""}`,
+      );
+      const cancelled = await cancelNativeOrdersSequentially(
+        rows.map((row: any) => String(row.order_id ?? row.algo_order_id ?? "")),
+        cancelNativeOrder,
+        labels,
+      );
+      return success({ rows: cancelled });
+    }
     if (/\/order$/.test(path) && method === "POST")
       return executeNativeOrder(body);
     if (/\/leverage$/.test(path)) {
@@ -436,6 +487,7 @@ export async function nativeRequest(
         )?.marketId
       : undefined;
     const side = location.searchParams.get("side");
+    const algoType = location.searchParams.get("algo_type");
     const start = location.searchParams.get("start_t");
     const end = location.searchParams.get("end_t");
     const wanted = location.searchParams.get("status");
@@ -547,17 +599,36 @@ export async function nativeRequest(
     const algo = path.includes("/algo/");
     const filtered = rows.filter((row) =>
       algo
-        ? ["TAKE_PROFIT", "STOP_LOSS", "STOP_LIMIT"].includes(row.type)
-        : !["TAKE_PROFIT", "STOP_LOSS"].includes(row.type),
+        ? ["TAKE_PROFIT", "STOP_LOSS", "STOP_LIMIT", "TRAILING_STOP"].includes(
+            row.type,
+          )
+        : !["TAKE_PROFIT", "STOP_LOSS", "STOP_LIMIT", "TRAILING_STOP"].includes(
+            row.type,
+          ),
     );
+    const typed = algoType
+      ? filtered.filter((row) => {
+          if (algoType === "STOP")
+            return (
+              row.type.includes("STOP") &&
+              !["STOP_LOSS", "TAKE_PROFIT"].includes(row.type)
+            );
+          if (algoType === "TRAILING_STOP")
+            return row.type.includes("TRAILING");
+          if (algoType === "POSITIONAL_TP_SL") return false;
+          if (algoType === "TP_SL")
+            return ["TAKE_PROFIT", "STOP_LOSS"].includes(row.type);
+          return true;
+        })
+      : filtered;
     const size = Math.max(1, Number(location.searchParams.get("size") ?? 50));
     const page = Math.max(1, Number(location.searchParams.get("page") ?? 1));
     return success({
-      rows: filtered.slice((page - 1) * size, page * size),
+      rows: typed.slice((page - 1) * size, page * size),
       meta: {
         current_page: page,
         records_per_page: size,
-        total: filtered.length,
+        total: typed.length,
         ...(result.atBound ? { cut_at_window_bound: true } : {}),
       },
     });

@@ -68,11 +68,14 @@ export function planNativeOrder(
     leverage > (market.maxLeverage ?? 20)
   )
     throw new Error("Leverage exceeds this Paxeer market's limit.");
-  const price = new Decimal(
-    type === "MARKET" ? markPrice : (order.order_price ?? markPrice),
-  );
+  const rawPrice = type === "MARKET" ? markPrice : (order.order_price ?? "");
+  const price = new Decimal(rawPrice || 0);
   if (!price.isFinite() || price.lte(0))
-    throw new Error("A current Paxeer quote is required before submitting.");
+    throw new Error(
+      type === "MARKET"
+        ? "A current Paxeer quote is required before submitting."
+        : "Order price must be positive.",
+    );
   const notional = quantity.mul(price);
   const collateral = notional
     .div(leverage)

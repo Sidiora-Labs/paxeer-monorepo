@@ -21,7 +21,15 @@ export const Balance: FC<BalanceState> = (props) => {
         visible={!props.hideAssets}
         unit={props.available != null ? "USDL" : undefined}
         unitClassName="oui-ms-1"
-        className="oui-micro oui-num"
+        className="oui-micro oui-num oui-min-w-0 oui-truncate"
+        title={
+          props.walletAvailable > 0
+            ? t("orderEntry.available.accountAndWallet", {
+                account: props.accountAvailable.toFixed(2),
+                wallet: props.walletAvailable.toFixed(2),
+              })
+            : undefined
+        }
       >
         {props.available ?? "--"}
       </Text.numeral>

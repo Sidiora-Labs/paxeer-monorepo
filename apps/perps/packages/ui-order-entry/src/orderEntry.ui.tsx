@@ -110,6 +110,9 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
       setOversizeRefusal(null);
     }
   });
+  useEffect(() => {
+    setOversizeRefusal(null);
+  }, [props.symbolLeverage]);
   const setOrderValue = useMemoizedFn((key: any, value: any, options?: any) => {
     clearOversizeRefusal(key);
     return setOrderValueProp(key, value, options);

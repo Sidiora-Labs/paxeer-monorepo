@@ -59,6 +59,8 @@ export const orders = {
   "orders.tpsl.cancelAll.forSymbol": "Cancel all TP/SL orders for {{symbol}}",
   "orders.tpsl.cancelAll.forSymbol.description":
     "Are you sure you want to cancel all TP/SL orders for {{symbol}}?",
+  "orders.cancelAll.confirmation":
+    "{{count}} orders will be cancelled. Each order requires a wallet confirmation.",
 
   "orders.price.greaterThan": "Price can not be greater than {{max}} USDL.",
   "orders.price.lessThan": "Price can not be less than {{min}} USDL.",

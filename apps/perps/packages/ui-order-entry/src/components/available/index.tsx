@@ -19,12 +19,22 @@ type AvailableProps = {
   canTrade: boolean;
   currentLtv: number;
   freeCollateral: number;
+  accountAvailable?: number;
+  walletAvailable?: number;
   quote?: string;
   marginMode?: MarginMode;
 };
 
 export const Available = (props: AvailableProps) => {
-  const { canTrade, currentLtv, quote, freeCollateral, marginMode } = props;
+  const {
+    canTrade,
+    currentLtv,
+    quote,
+    freeCollateral,
+    accountAvailable,
+    walletAvailable,
+    marginMode,
+  } = props;
   const { t } = useTranslation();
   const { isMobile } = useScreen();
 
@@ -84,17 +94,46 @@ export const Available = (props: AvailableProps) => {
             }
           />
         )}
-        <Text.numeral
-          unit={canTrade ? tokenDisplayName(quote) : undefined}
-          size={"xs"}
-          weight={"semibold"}
-          className={"oui-available-value oui-text-base-contrast"}
-          unitClassName={"oui-ms-1 oui-text-base-contrast-54"}
-          dp={2}
-          padding={false}
-        >
-          {canTrade ? freeCollateral : "--"}
-        </Text.numeral>
+        {accountAvailable != null &&
+        walletAvailable != null &&
+        walletAvailable > 0 ? (
+          <Tips
+            title={t("common.tips")}
+            content={
+              <div className="oui-text-xs oui-text-base-contrast-80">
+                {t("orderEntry.available.accountAndWallet", {
+                  account: accountAvailable.toFixed(2),
+                  wallet: walletAvailable.toFixed(2),
+                })}
+              </div>
+            }
+            trigger={
+              <Text.numeral
+                unit={canTrade ? tokenDisplayName(quote) : undefined}
+                size="xs"
+                weight="semibold"
+                className="oui-available-value oui-text-base-contrast"
+                unitClassName="oui-ms-1 oui-text-base-contrast-54"
+                dp={2}
+                padding={false}
+              >
+                {accountAvailable + walletAvailable}
+              </Text.numeral>
+            }
+          />
+        ) : (
+          <Text.numeral
+            unit={canTrade ? tokenDisplayName(quote) : undefined}
+            size={"xs"}
+            weight={"semibold"}
+            className={"oui-available-value oui-text-base-contrast"}
+            unitClassName={"oui-ms-1 oui-text-base-contrast-54"}
+            dp={2}
+            padding={false}
+          >
+            {canTrade ? freeCollateral : "--"}
+          </Text.numeral>
+        )}
         <Button
           variant="text"
           size="xs"

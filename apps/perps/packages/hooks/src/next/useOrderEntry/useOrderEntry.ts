@@ -307,6 +307,30 @@ const useOrderEntry = (
         setMeta((state) => ({ ...state, validated: true, errors }));
         throw errors;
       }
+      const message = error instanceof Error ? error.message : String(error);
+      const fieldErrors: OrderValidationResult = {};
+      if (!entry.order_quantity || Number(entry.order_quantity) <= 0) {
+        fieldErrors.order_quantity = {
+          type: "required",
+          message: "Quantity must be greater than 0",
+        };
+      } else if (
+        entry.order_type !== OrderType.MARKET &&
+        (!entry.order_price || Number(entry.order_price) <= 0)
+      ) {
+        fieldErrors.order_price = {
+          type: "required",
+          message: "Price must be greater than 0",
+        };
+      }
+      if (Object.keys(fieldErrors).length) {
+        setMeta((state) => ({
+          ...state,
+          validated: true,
+          errors: fieldErrors,
+        }));
+        throw fieldErrors;
+      }
       throw error;
     }
     setMeta((state) => ({ ...state, validated: true, errors: null }));

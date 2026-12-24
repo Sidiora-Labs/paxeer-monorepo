@@ -49,6 +49,20 @@ test("limit order uses entered price and rounds collateral down at token precisi
   assert.equal(plan.collateralAmount, 29_999_900n);
   assert.equal(plan.triggerPrice, 2_999_990_000_000_000_000_000n);
 });
+test("limit orders refuse blank and zero prices instead of using the mark price", async () => {
+  const { planNativeOrder } = await nativeConfig();
+  for (const order_price of ["", "0"]) {
+    assert.throws(
+      () =>
+        planNativeOrder(
+          { ...order, order_type: "LIMIT", order_price },
+          3000,
+          3,
+        ),
+      /price must be positive/i,
+    );
+  }
+});
 test("native plans reject unsupported markets, sides, invalid size, missing prices and excessive leverage", async () => {
   const { planNativeOrder, PERPS_MARKETS } = await nativeConfig();
   const max = PERPS_MARKETS.find((m) => m.symbol === "ETH")!.maxLeverage;

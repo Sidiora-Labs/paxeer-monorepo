@@ -171,6 +171,22 @@ export function useNativeOrderEntry(
     },
     isMutating,
     freeCollateral,
+    accountAvailable: state.freeCollateral ?? 0,
+    walletAvailable: Number(state.walletBalances.USDC ?? 0),
+    funding: (() => {
+      try {
+        const plan = planNativeOrder(order, markPrice, leverage);
+        return nativeOrderFunding(
+          plan,
+          state.freeCollateral,
+          state.walletBalances.USDC,
+          leverage,
+          state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+        );
+      } catch {
+        return undefined;
+      }
+    })(),
     maxQty,
     maxQtys: { maxBuy: maxQty, maxSell: maxQty },
     estLiqPrice,
