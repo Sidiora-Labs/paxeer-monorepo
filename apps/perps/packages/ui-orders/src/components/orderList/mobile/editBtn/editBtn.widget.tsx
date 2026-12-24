@@ -7,6 +7,9 @@ import { EditBtn, EditOrderSheet } from "./editBtn.ui";
 
 export const EditBtnWidget = (props: { state: OrderCellState }) => {
   const state = useEditBtnScript(props);
+  if (state.item.algo_order_id !== undefined) {
+    return null;
+  }
   return (
     <>
       <EditBtn onShowEditSheet={state.onShowEditSheet} />

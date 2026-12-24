@@ -86,9 +86,11 @@ export function orderQuantities({
         ? quantityAtPrice(sizeUsd - remainingSize, triggerPrice)
         : undefined;
   const quantity =
-    [2, 3, 4, 5].includes(orderType) && filled && filledBase !== undefined
-      ? baseQuantity(filledBase)
-      : quantityAtPrice(sizeUsd, triggerPrice);
+    !filled && remainingSize !== undefined
+      ? quantityAtPrice(remainingSize, triggerPrice)
+      : [2, 3, 4, 5].includes(orderType) && filled && filledBase !== undefined
+        ? baseQuantity(filledBase)
+        : quantityAtPrice(sizeUsd, triggerPrice);
   return { quantity, executed };
 }
 

@@ -1,6 +1,7 @@
 import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
 import { useCallback, useMemo, useState } from "react";
 import { useLocalStorage } from "@paxeer-network/hooks";
+import { useTranslation } from "@paxeer-network/i18n";
 import { API, OrderEntity, OrderType } from "@paxeer-network/types";
 import { AlgoOrderRootType } from "@paxeer-network/types";
 import { toast } from "@paxeer-network/ui";
@@ -17,6 +18,7 @@ export const useEditSheetScript = (props: {
   onClose: () => void;
 }) => {
   const { state, editAlgoOrder, editOrder, position, onClose } = props;
+  const { t } = useTranslation();
   const { item: order } = state;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -102,8 +104,18 @@ export const useEditSheetScript = (props: {
       try {
         setSubmitting(true);
 
-        await future;
-        onClose();
+        const result = await future;
+        const filled = result?.data?.filled_quantity;
+        if (filled && Number(filled) > 0) {
+          if (result?.data?.replacement_pending) {
+            toast.success(
+              t("orders.editOrder.cancelledDuring", { quantity: filled }),
+            );
+          } else {
+            toast.success(t("orders.editOrder.filled", { quantity: filled }));
+          }
+        }
+        if (!result?.data?.replacement_pending) onClose();
       } catch (err: any) {
         toast.error(errorMessageForDisplay(err));
       } finally {

@@ -26,6 +26,12 @@ import {
   NativeInsufficientBalanceError,
   type NativeOrder,
 } from "./nativeOrderPlan";
+import {
+  planOrderReplacement,
+  replacementAfterCancel,
+  replacementQuantityText,
+  type ReplacementRequest,
+} from "./core/perps/orderReplacement";
 import { buildGetMarketConfig, type PerpsCall } from "./core/perps/calls";
 import { planCloseSize, type CloseSizePlan } from "./core/perps/closeSize";
 import { readableCloseFailure } from "./core/perps/closeRefusal";
@@ -306,6 +312,147 @@ export async function cancelNativeOrder(orderId: string) {
   return {
     success: true,
     data: { transaction_hash: receipt.transactionHash },
+    timestamp: Date.now(),
+  };
+}
+
+export async function replaceNativeLimitOrder(
+  orderId: string,
+  request: ReplacementRequest,
+) {
+  const address = getConnectedAddress();
+  if (!address) throw new Error("Connect your wallet before editing an order.");
+  if (!/^\d+$/.test(orderId))
+    throw new Error("Choose the order to edit from the Orders table.");
+
+  const orders = usePerpsOrders();
+  const pendingKey = `${address.toLowerCase()}:${orderId}`;
+  const pending = pendingReplacements.get(pendingKey);
+  if (pending) {
+    try {
+      const result = await submitReplacement(orders, pending);
+      pendingReplacements.delete(pendingKey);
+      return result;
+    } catch (cause) {
+      throw replacementPlacementFailure(cause);
+    }
+  }
+  const [summary, details] = await Promise.all([
+    orders.getOrder(BigInt(orderId)),
+    orders.getOrderDetails(BigInt(orderId)),
+  ]);
+  const existing = {
+    ...(details as any),
+    active: Boolean((summary as any).active),
+    collateralToken: (summary as any).collateralToken,
+    collateralAmount: (summary as any).collateralAmount,
+  } as any;
+  const dialogFilledQuantity = existing.filledBase;
+  const config = (await readContract(
+    buildGetMarketConfig(existing.marketId),
+  )) as any;
+  const snapshot = getNativeSnapshot();
+  const walletUnits = new Decimal(snapshot.walletBalances.USDC ?? 0)
+    .mul(1_000_000)
+    .floor()
+    .toFixed(0);
+  const freeUnits = new Decimal(snapshot.freeCollateral ?? 0)
+    .mul(1_000_000)
+    .floor()
+    .toFixed(0);
+  const beforeCancel = (await orders.getOrderDetails(BigInt(orderId))) as any;
+  const plan = {
+    ...planOrderReplacement({
+      existing: { ...existing, ...beforeCancel },
+      request,
+      market: { tickSize: config.tickSize, lotSize: config.lotSize },
+      availableCollateral: BigInt(freeUnits) + BigInt(walletUnits),
+      oldCollateralAmount: existing.collateralAmount,
+      takerBps: snapshot.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+    }),
+    // Compare the receipt with the fill count shown when the dialog opened.
+    filledQuantity: dialogFilledQuantity,
+  };
+
+  const cancelReceipt = await orders.cancelOrder(BigInt(orderId));
+  try {
+    const afterCancel = (await orders.getOrderDetails(BigInt(orderId))) as any;
+    const cancelOutcome = replacementAfterCancel(plan, afterCancel.filledBase);
+    if (!cancelOutcome.place) {
+      pendingReplacements.set(pendingKey, plan);
+      return {
+        success: true,
+        data: {
+          transaction_hash: cancelReceipt.transactionHash,
+          filled_quantity: replacementQuantityText(
+            cancelOutcome.filledDuringCancel,
+          ),
+          replacement_pending: true,
+        },
+        timestamp: Date.now(),
+      };
+    }
+    try {
+      const result = await submitReplacement(orders, plan);
+      pendingReplacements.delete(pendingKey);
+      return result;
+    } catch (cause) {
+      pendingReplacements.set(pendingKey, plan);
+      throw replacementPlacementFailure(cause);
+    }
+  } catch (cause) {
+    throw cause;
+  }
+}
+
+const pendingReplacements = new Map<
+  string,
+  ReturnType<typeof planOrderReplacement>
+>();
+
+function replacementPlacementFailure(cause: unknown): Error {
+  const message = cause instanceof Error ? cause.message : String(cause);
+  return new Error(
+    `The old order was cancelled, but the replacement was not placed. ${message} You can place it again with the values you entered.`,
+    { cause },
+  );
+}
+
+async function submitReplacement(
+  orders: ReturnType<typeof usePerpsOrders>,
+  plan: ReturnType<typeof planOrderReplacement>,
+) {
+  const cloid = numberToHex(
+    (BigInt(Date.now()) << 32n) | BigInt(++orderSequence),
+    { size: 16 },
+  );
+  const input = {
+    marketId: plan.marketId,
+    isLong: plan.isLong,
+    limitPrice: plan.limitPrice,
+    sizeUsd: plan.sizeUsd,
+    leverage: plan.leverage,
+    collateralAmount: plan.collateralAmount,
+    timeInForce: plan.timeInForce as TimeInForce,
+    reduceOnly: plan.reduceOnly,
+    cloid,
+  };
+  const receipt =
+    plan.orderType === 1
+      ? await orders.placeStopLimitOrder({
+          ...input,
+          triggerPrice: plan.triggerPrice,
+        })
+      : await orders.placeLimitOrder(input);
+  if (typeof window !== "undefined")
+    window.dispatchEvent(new Event("paxeer-network:transaction"));
+  return {
+    success: true,
+    data: {
+      transaction_hash: receipt.transactionHash,
+      filled_quantity: "0",
+      replaced_quantity: replacementQuantityText(plan.quantity),
+    },
     timestamp: Date.now(),
   };
 }

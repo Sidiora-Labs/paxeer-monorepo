@@ -1,0 +1,84 @@
+import {
+  planOrderReplacement,
+  replacementAfterCancel,
+} from "./orderReplacement";
+import { describe, expect, it } from "vitest";
+
+const existing = {
+  active: true,
+  isLong: true,
+  orderType: 0,
+  timeInForce: 3,
+  reduceOnly: true,
+  marketId: 7n,
+  limitPrice: 2_400000000000000000n,
+  triggerPrice: 0n,
+  sizeBase: 10n * 10n ** 18n,
+  filledBase: 3n * 10n ** 18n,
+  leverage: 5n * 10n ** 18n,
+  collateralToken: "0x0000000000000000000000000000000000000001" as const,
+};
+
+const market = { tickSize: 10000000000000000n, lotSize: 1000000000000000n };
+const partiallyFilled = {
+  ...existing,
+  sizeBase: 5n * 10n ** 18n,
+  filledBase: 2n * 10n ** 18n,
+};
+
+const plan = (
+  quantity: number,
+  price = 2.3,
+  availableCollateral = 0n,
+  oldCollateralAmount = 10_000_000n,
+) =>
+  planOrderReplacement({
+    existing,
+    request: { quantity, price },
+    market,
+    availableCollateral,
+    oldCollateralAmount,
+    takerBps: 5,
+  });
+
+describe("planOrderReplacement", () => {
+  it("places an increased quantity exactly as entered", () => {
+    expect(plan(10).quantity).toBe(10n * 10n ** 18n);
+  });
+
+  it("places a reduced quantity exactly as entered", () => {
+    expect(plan(3).quantity).toBe(3n * 10n ** 18n);
+  });
+
+  it("uses the still-open quantity for a price-only edit", () => {
+    const next = planOrderReplacement({
+      existing: partiallyFilled,
+      request: { quantity: 3, price: 2.3 },
+      market,
+      availableCollateral: 0n,
+      oldCollateralAmount: 10_000_000n,
+      takerBps: 5,
+    });
+    expect(next.filledQuantity).toBe(2n * 10n ** 18n);
+    expect(next.quantity).toBe(3n * 10n ** 18n);
+  });
+
+  it("rejects an invalid price before cancellation can happen", () => {
+    expect(() => plan(1, 2.305)).toThrow("price step");
+  });
+
+  it("rejects insufficient funds before cancellation can happen", () => {
+    expect(() => plan(7, 2.3, 0n, 0n)).toThrow("not enough funds");
+  });
+
+  it("reports a fill during cancellation and skips placement", () => {
+    const result = replacementAfterCancel(plan(7), 4n * 10n ** 18n);
+    expect(result.place).toBe(false);
+    expect(result.filledDuringCancel).toBe(1n * 10n ** 18n);
+  });
+
+  it("keeps a failed placement retry on the placement step", () => {
+    const result = replacementAfterCancel(plan(7), 3n * 10n ** 18n);
+    expect(result.place).toBe(true);
+  });
+});

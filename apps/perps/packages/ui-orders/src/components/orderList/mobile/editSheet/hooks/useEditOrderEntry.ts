@@ -6,6 +6,7 @@ import {
   OrderSide,
   OrderType,
 } from "@paxeer-network/types";
+import { openOrderQuantity } from "../../../editOrderQuantity";
 
 export const useEditOrderEntry = (props: {
   order: API.AlgoOrderExt;
@@ -14,12 +15,13 @@ export const useEditOrderEntry = (props: {
 }) => {
   const { order, orderType, maxQty } = props;
   const orderPrice = order.price || undefined;
+  const openQuantity = openOrderQuantity(order);
   const callbackRate = order.callback_rate
     ? order.callback_rate * 100
     : undefined;
   const [previousOrderValues, setPreviousOrderValues] = useState({
     price: orderPrice,
-    quantity: order.quantity,
+    quantity: openQuantity,
     triggerPrice: order.trigger_price,
     activatedPrice: order.activated_price,
     callbackValue: order.callback_value,
@@ -37,7 +39,7 @@ export const useEditOrderEntry = (props: {
     margin_mode: order.margin_mode,
     // TODO: trailing stop order edit price twice, order.price will be 0
     order_price: orderPrice,
-    order_quantity: order.quantity,
+    order_quantity: openQuantity,
     trigger_price: order.trigger_price,
     activated_price: order.activated_price,
     callback_value: order.callback_value,
@@ -47,7 +49,7 @@ export const useEditOrderEntry = (props: {
   const priceChanged = !Object.is(previousOrderValues.price, orderPrice);
   const quantityChanged = !Object.is(
     previousOrderValues.quantity,
-    order.quantity,
+    openQuantity,
   );
   const triggerPriceChanged = !Object.is(
     previousOrderValues.triggerPrice,
@@ -76,7 +78,7 @@ export const useEditOrderEntry = (props: {
   ) {
     setPreviousOrderValues({
       price: orderPrice,
-      quantity: order.quantity,
+      quantity: openQuantity,
       triggerPrice: order.trigger_price,
       activatedPrice: order.activated_price,
       callbackValue: order.callback_value,
@@ -85,7 +87,7 @@ export const useEditOrderEntry = (props: {
     setFormattedOrder((current) => ({
       ...current,
       order_price: priceChanged ? orderPrice : current.order_price,
-      order_quantity: quantityChanged ? order.quantity : current.order_quantity,
+      order_quantity: quantityChanged ? openQuantity : current.order_quantity,
       trigger_price: triggerPriceChanged
         ? order.trigger_price
         : current.trigger_price,
@@ -106,12 +108,15 @@ export const useEditOrderEntry = (props: {
     },
   );
 
-  const setOrderValue = useCallback((key: keyof PaxeerNetworkOrder, value: any) => {
-    setFormattedOrder((oldValue) => ({
-      ...oldValue,
-      [key]: value,
-    }));
-  }, []);
+  const setOrderValue = useCallback(
+    (key: keyof PaxeerNetworkOrder, value: any) => {
+      setFormattedOrder((oldValue) => ({
+        ...oldValue,
+        [key]: value,
+      }));
+    },
+    [],
+  );
 
   const {
     order_price,
@@ -124,7 +129,7 @@ export const useEditOrderEntry = (props: {
 
   const isChanged =
     (order.price && order.price != order_price) ||
-    (order.quantity && order.quantity != order_quantity) ||
+    (openQuantity && openQuantity != order_quantity) ||
     (order.trigger_price && order.trigger_price != trigger_price) ||
     // trailing stop fields
     (order.activated_price && order.activated_price != activated_price) ||

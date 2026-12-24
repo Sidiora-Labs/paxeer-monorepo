@@ -48,6 +48,7 @@ import { Renew } from "./renew";
 import { TP_SLEditButton } from "./tpslEdit";
 import { TPSLOrderPrice, getTPSLOrderPrice } from "./tpslPrice";
 import { OrderTriggerPrice } from "./tpslTriggerPrice";
+import { PendingEditButton } from "./editBtn";
 
 export const useOrderColumn = (props: {
   _type: TabType;
@@ -1058,7 +1059,11 @@ function status(option?: {
         return (
           <Flex direction="column" itemAlign="start">
             <Text>{statusMap[OrderStatus.REJECTED]}</Text>
-            <Text size="2xs" intensity={80} className="oui-whitespace-normal oui-break-words">
+            <Text
+              size="2xs"
+              intensity={80}
+              className="oui-whitespace-normal oui-break-words"
+            >
               {record.failureReason}
             </Text>
           </Flex>
@@ -1149,7 +1154,12 @@ function pendingTabCancelBtn(option?: {
     align: "right",
     fixed: "end",
     render: (_: string, record: any) => {
-      return <CancelButton order={record} />;
+      return (
+        <Flex gap={1}>
+          <PendingEditButton order={record} />
+          <CancelButton order={record} />
+        </Flex>
+      );
     },
   };
 }

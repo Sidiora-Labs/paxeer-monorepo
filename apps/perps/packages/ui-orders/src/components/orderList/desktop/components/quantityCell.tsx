@@ -29,6 +29,7 @@ import { useOrderListContext } from "../../orderListContext";
 import { useTPSLOrderRowContext } from "../../tpslOrderRowContext";
 import { ConfirmContent } from "../editOrder/confirmContent";
 import { InnerInput } from "../editOrder/innerInput";
+import { openOrderQuantity } from "../../editOrderQuantity";
 
 export const QuantityCell = (props: {
   order: API.OrderExt | API.AlgoOrder;
@@ -36,7 +37,8 @@ export const QuantityCell = (props: {
 }) => {
   const { order } = props;
   const { reduce_only } = order;
-  const originValue = order.quantity?.toString() ?? "";
+  const isAlgoOrder = order.algo_order_id !== undefined;
+  const originValue = openOrderQuantity(order).toString();
   const [value, setValue] = useState(originValue);
 
   const [editing, setEditing] = useState(false);
@@ -80,7 +82,7 @@ export const QuantityCell = (props: {
   };
 
   useEffect(() => {
-    setQuantity(order.quantity?.toString() ?? "");
+    setQuantity(openOrderQuantity(order).toString());
   }, [props.order.quantity]);
 
   const closePopover = () => {
@@ -89,7 +91,7 @@ export const QuantityCell = (props: {
   };
   const cancelPopover = () => {
     setOpen(false);
-    setQuantity(order.quantity?.toString() ?? "");
+    setQuantity(openOrderQuantity(order).toString());
     setEditing(false);
   };
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -101,7 +103,7 @@ export const QuantityCell = (props: {
       return;
     }
 
-    if (Number(value) === Number(order.quantity)) {
+    if (Number(value) === openOrderQuantity(order)) {
       setEditing(false);
       return;
     }
@@ -201,17 +203,31 @@ export const QuantityCell = (props: {
     future
       .then(
         (result: any) => {
-          closePopover();
+          if (result?.data?.replacement_pending) {
+            toast.success(
+              t("orders.editOrder.cancelledDuring", {
+                quantity: result.data.filled_quantity,
+              }),
+            );
+          } else if (
+            result?.data?.filled_quantity &&
+            Number(result.data.filled_quantity) > 0
+          ) {
+            toast.success(
+              t("orders.editOrder.filled", {
+                quantity: result.data.filled_quantity,
+              }),
+            );
+          }
+          if (!result?.data?.replacement_pending) closePopover();
           setQuantity(value.toString());
         },
         (err: any) => {
           toast.error(errorMessageForDisplay(err));
-          setQuantity(order.quantity?.toString() ?? "");
-          cancelPopover();
         },
       )
       .finally(() => setIsSubmitting(false));
-  }, [value]);
+  }, [value, order, editAlgoOrder, editOrder, onUpdateTPSLOrder, t]);
 
   const componentRef = useRef<HTMLDivElement | null>(null);
   const quantitySliderRef = useRef<HTMLDivElement | null>(null);
@@ -234,7 +250,7 @@ export const QuantityCell = (props: {
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [open, order.quantity]);
+  }, [open, order.quantity, order.total_executed_quantity]);
 
   const renderContent = () => {
     if (!editing || props.disabled) {
@@ -243,7 +259,7 @@ export const QuantityCell = (props: {
           order={order}
           value={value}
           setEditing={setEditing}
-          disable={props.disabled}
+          disable={props.disabled || isAlgoOrder}
         />
       );
     }
@@ -256,7 +272,7 @@ export const QuantityCell = (props: {
         base_tick={base_tick}
         quantity={value}
         setQuantity={setQuantity}
-        editing={editing}
+        editing={editing && !isAlgoOrder}
         setEditing={setEditing}
         handleKeyDown={handleKeyDown}
         onClick={onClick}
@@ -285,6 +301,7 @@ export const QuantityCell = (props: {
           cancelPopover={cancelPopover}
           isSubmitting={isSubmitting}
           onConfirm={onConfirm}
+          filledQuantity={(order as API.OrderExt).total_executed_quantity}
         />
       }
       contentProps={{
@@ -407,8 +424,8 @@ const EditState: FC<{
     if (reduce_only) {
       return Math.abs(positionQty ?? 0);
     }
-    return order.quantity + Math.abs(maxBuyQty);
-  }, [order.quantity, maxBuyQty, reduce_only, positionQty]);
+    return openOrderQuantity(order) + Math.abs(maxBuyQty);
+  }, [order, maxBuyQty, reduce_only, positionQty]);
 
   const [sliderValue, setSliderValue] = useState<number | undefined>(undefined);
 
