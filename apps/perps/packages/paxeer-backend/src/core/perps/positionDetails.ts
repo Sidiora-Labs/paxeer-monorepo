@@ -51,7 +51,7 @@ export function positionDetailFields(answer: unknown): PositionDetailFields {
   if (
     "liquidationPrice" in answer &&
     typeof answer.liquidationPrice === "bigint" &&
-    answer.liquidationPrice > 0n
+    answer.liquidationPrice >= 0n
   )
     fields.liquidationPrice = answer.liquidationPrice.toString();
   if ("fundingOwedUsd" in answer && typeof answer.fundingOwedUsd === "bigint")

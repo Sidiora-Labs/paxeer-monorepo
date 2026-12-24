@@ -178,8 +178,19 @@ export const useColumn = (config: ColumnConfig) => {
         render: (value: string, record) => {
           const liqPrice = Number(value);
           const markPrice = record.mark_price;
+          if (liqPrice === 0) {
+            return (
+              <Tooltip
+                className="oui-max-w-72 oui-bg-base-8 oui-p-3 oui-text-xs oui-text-base-contrast-54"
+                content={t("positions.column.noLiqPrice.tooltip")}
+              >
+                <Text className="oui-underline oui-decoration-dotted">
+                  {t("positions.column.noLiqPrice")}
+                </Text>
+              </Tooltip>
+            );
+          }
           if (
-            liqPrice === 0 ||
             !markPrice ||
             markPrice === 0 ||
             Math.abs(liqPrice - markPrice) / markPrice >= LIQ_DISTANCE_THRESHOLD
@@ -314,13 +325,10 @@ export const useColumn = (config: ColumnConfig) => {
         width: 140,
         rule: "price",
         render: (value: string, record: API.PositionTPSLExt) => {
-          const isIsolated = record.margin_mode === "ISOLATED";
           return (
             <Flex gap={2} itemAlign="center">
-              <Text.numeral>
-                {isIsolated ? (record.margin ?? "--") : "--"}
-              </Text.numeral>
-              {isIsolated && (
+              <Text.numeral>{record.margin ?? "--"}</Text.numeral>
+              {record.margin_mode === "ISOLATED" && (
                 <AdjustMarginButton position={record} mode="dialog" />
               )}
             </Flex>

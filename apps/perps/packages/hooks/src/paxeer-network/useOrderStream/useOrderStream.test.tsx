@@ -3,6 +3,7 @@ import {
   AlgoOrderRootType,
   OrderEntity,
   OrderSide,
+  OrderStatus,
   OrderType,
 } from "@paxeer-network/types";
 import { createMockSymbolConfig } from "../../services/orderCreator/__test__/testHelpers";
@@ -354,5 +355,22 @@ describe("useOrderStream paged lists", () => {
       6, 5, 4, 7, 2,
     ]);
     expect(result.current[1].meta).toMatchObject({ total: 5 });
+  });
+
+  it("removes a confirmed native cancellation from pending immediately", async () => {
+    mockPlainOrders = [order(42, "LIMIT")];
+    mockOrders = [];
+    const { result } = renderHook(() =>
+      useOrderStream({ status: OrderStatus.INCOMPLETE }),
+    );
+    expect(result.current[0]?.map((item) => item.order_id)).toContain(42);
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent("paxeer-network:transaction", {
+          detail: { kind: "order-cancelled", orderId: "42" },
+        }),
+      );
+    });
+    expect(result.current[0]?.map((item) => item.order_id)).not.toContain(42);
   });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocalStorage, utils } from "@paxeer-network/hooks";
+import { utils } from "@paxeer-network/hooks";
 import { useOrderEntryFormErrorMsg } from "@paxeer-network/react-app";
 import { OrderType } from "@paxeer-network/types";
 import { Decimal } from "@paxeer-network/utils";
@@ -20,8 +20,6 @@ export const useClosePositionScript = (props: ClosePositionScriptProps) => {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [sliderValue, setSliderValue] = useState(100);
   const quantityInputRef = useRef<HTMLInputElement>(null);
-  const [orderConfirm] = useLocalStorage("paxeerNetwork_order_confirm", true);
-
   const {
     position,
     onSubmit,
@@ -129,12 +127,8 @@ export const useClosePositionScript = (props: ClosePositionScriptProps) => {
   }, [onSubmit]);
 
   const onDoubleConfirm = useCallback(() => {
-    if (!orderConfirm) {
-      return onConfirm();
-    }
-    setDialogOpen(true);
-    return Promise.resolve();
-  }, [onConfirm, orderConfirm]);
+    return onConfirm();
+  }, [onConfirm]);
 
   const onCloseSheet = useCallback(() => {
     setSheetOpen(false);

@@ -111,9 +111,10 @@ export function nativePositionRows() {
       unrealized_pnl_index: indexPnl,
       unrealized_pnl_ROI_index: roi(indexPnl),
       unsettled_pnl: mark > 0 ? quantity * (mark - entry) : undefined,
-      est_liq_price: position.liquidationPrice
-        ? Number(formatUnits(BigInt(position.liquidationPrice), 18))
-        : undefined,
+      est_liq_price:
+        position.liquidationPrice !== undefined
+          ? Number(formatUnits(BigInt(position.liquidationPrice), 18))
+          : undefined,
       accrued_funding_fee: rowFundingFee(
         position.fundingOwedUsd === undefined
           ? undefined
@@ -125,6 +126,8 @@ export function nativePositionRows() {
       pending_long_qty: 0,
       pending_short_qty: 0,
       leverage: Number(formatUnits(BigInt(position.leverage), 18)),
+      margin_mode: "CROSS",
+      margin: collateral,
       timestamp: indexTimeMs(position.openedAt) ?? 0,
       updated_time: indexTimeMs(position.openedAt) ?? 0,
     };

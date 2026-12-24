@@ -108,25 +108,19 @@ export const useOrderColumn = (props: {
       case TabType.pending:
         return [
           instrument({
-            width: 200,
+            width: 190,
             showType: true,
             onSymbolChange: onSymbolChange,
             enableSort: false,
           }),
-          // side({ width: 162 }),
+          side({ width: 90 }),
           fillAndQuantity({
-            width: 162,
+            width: 130,
             className: "oui-pe-0",
             enableSort: false,
           }),
-          price({ width: 162, className: "oui-pe-0", enableSort: false }),
-          trailingCallback({ width: 162 }),
-          triggerPrice({ width: 162, className: "oui-pe-0", isPending: true }),
-          bracketOrderPrice({ width: 130 }),
-          estTotal({ width: 162, isPending: true }),
-          reduceOnly({ width: 162 }),
-          hidden({ width: 162 }),
-          orderTime({ width: 162, enableSort: false }),
+          price({ width: 130, className: "oui-pe-0", enableSort: false }),
+          orderTime({ width: 150, enableSort: false }),
           pendingTabCancelBtn({ width: 80 }),
         ];
       case TabType.tp_sl:
@@ -1058,7 +1052,11 @@ function status(option?: {
         return (
           <Flex direction="column" itemAlign="start">
             <Text>{statusMap[OrderStatus.REJECTED]}</Text>
-            <Text size="2xs" intensity={80} className="oui-whitespace-normal oui-break-words">
+            <Text
+              size="2xs"
+              intensity={80}
+              className="oui-whitespace-normal oui-break-words"
+            >
               {record.failureReason}
             </Text>
           </Flex>

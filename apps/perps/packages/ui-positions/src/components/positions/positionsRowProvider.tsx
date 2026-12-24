@@ -17,6 +17,7 @@ import {
 import { useTranslation } from "@paxeer-network/i18n";
 import { API, OrderSide, OrderType } from "@paxeer-network/types";
 import { cue, toast } from "@paxeer-network/ui";
+import { formatSymbol } from "@paxeer-network/utils";
 import { PositionsRowContext } from "./positionsRowContext";
 import type { PositionsRowContextState } from "./positionsRowContext";
 
@@ -152,6 +153,13 @@ export const PositionsRowProvider: FC<PositionsRowProviderProps> = (props) => {
     try {
       const result = await submit();
       if (!result.success) throw result;
+      toast.success(
+        t("positions.toast.closed", {
+          side: t(side === OrderSide.BUY ? "common.buy" : "common.sell"),
+          quantity,
+          market: formatSymbol(symbol, "base"),
+        }),
+      );
       mutatePositions?.();
       return result;
     } catch (error) {

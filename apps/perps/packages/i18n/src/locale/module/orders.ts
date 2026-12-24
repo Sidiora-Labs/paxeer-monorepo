@@ -14,6 +14,8 @@ export const orders = {
   "orders.status.opened.toast.title": "Order opened",
   "orders.status.filled.toast.title": "Order filled",
   "orders.status.canceled.toast.title": "Order canceled",
+  "orders.toast.placed": "{{side}} {{quantity}} {{market}} order placed.",
+  "orders.toast.canceled": "{{side}} {{quantity}} {{market}} order canceled.",
   "orders.status.rejected.toast.title": "Order rejected",
   "orders.status.replaced.toast.title": "Order edited",
 

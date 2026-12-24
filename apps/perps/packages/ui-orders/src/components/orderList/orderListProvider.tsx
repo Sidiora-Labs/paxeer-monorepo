@@ -3,7 +3,8 @@ import { getMinNotional, useSymbolsInfo } from "@paxeer-network/hooks";
 import { useMemoizedFn } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { API, OrderEntity } from "@paxeer-network/types";
-import { cue } from "@paxeer-network/ui";
+import { cue, toast } from "@paxeer-network/ui";
+import { formatSymbol } from "@paxeer-network/utils";
 import { OrderListContext, OrderListContextState } from "./orderListContext";
 
 export interface OrderListProviderProps {
@@ -22,6 +23,16 @@ export const OrderListProvider: FC<
 
   const onCancelOrder = useMemoizedFn(
     async (order: API.Order | API.AlgoOrder) => {
+      const notify = () => {
+        toast.success(
+          t("orders.toast.canceled", {
+            side: t(order.side === "BUY" ? "common.buy" : "common.sell"),
+            quantity: order.quantity ?? "--",
+            market: formatSymbol(order.symbol, "base"),
+          }),
+        );
+        cue("cancelled");
+      };
       if (order.algo_order_id !== undefined) {
         if (
           "root_algo_order_id" in order &&
@@ -29,20 +40,20 @@ export const OrderListProvider: FC<
         ) {
           return cancelAlgoOrder(order.root_algo_order_id, order.symbol).then(
             (res) => {
-              cue("cancelled");
+              notify();
               return res;
             },
           );
         }
 
         return cancelAlgoOrder(order.algo_order_id, order.symbol).then(() => {
-          cue("cancelled");
+          notify();
         });
       }
       // @ts-ignore
       return cancelOrder(order.order_id, order.symbol).then(() => {
         // toast.success("Order canceled successfully");
-        cue("cancelled");
+        notify();
       });
     },
   );

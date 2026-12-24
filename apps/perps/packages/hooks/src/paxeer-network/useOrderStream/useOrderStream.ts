@@ -80,6 +80,27 @@ export const useOrderStream = (
   const [excludes, setExcludes] = useState<CombineOrderType[]>(
     params.excludes ?? [],
   );
+  const [locallyCancelled, setLocallyCancelled] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onTransaction = (event: Event) => {
+      const orderId = (
+        event as CustomEvent<{ kind?: string; orderId?: string }>
+      ).detail;
+      if (orderId?.kind !== "order-cancelled" || !orderId.orderId) return;
+      setLocallyCancelled((current) => {
+        const next = new Set(current);
+        next.add(String(orderId.orderId));
+        return next;
+      });
+    };
+    window.addEventListener("paxeer-network:transaction", onTransaction);
+    return () =>
+      window.removeEventListener("paxeer-network:transaction", onTransaction);
+  }, []);
 
   const { data: markPrices } = useMarkPricesStream();
   const symbolsInfo = useSymbolsInfo();
@@ -276,28 +297,41 @@ export const useOrderStream = (
     if (status !== OrderStatus.NEW && status !== OrderStatus.INCOMPLETE) {
       return pageOrders;
     }
-    return pageOrders.map((item) => {
-      const order = {
-        ...item,
-        mark_price: (markPrices ?? ({} as any))[item.symbol] ?? 0,
-      };
+    return pageOrders
+      .filter(
+        (item) =>
+          !locallyCancelled.has(String(item.order_id ?? item.algo_order_id)),
+      )
+      .map((item) => {
+        const order = {
+          ...item,
+          mark_price: (markPrices ?? ({} as any))[item.symbol] ?? 0,
+        };
 
-      ///TODO: remove this when BE provides the correct data
-      // console.log("------------->>>>>>>>", order);
-      if (
-        order.algo_type === AlgoOrderRootType.POSITIONAL_TP_SL ||
-        order.algo_type === AlgoOrderRootType.TP_SL
-      ) {
-        const childQuantity = order.child_orders?.[0]?.quantity;
-        if (childQuantity !== undefined) {
-          order.quantity = childQuantity;
+        ///TODO: remove this when BE provides the correct data
+        // console.log("------------->>>>>>>>", order);
+        if (
+          order.algo_type === AlgoOrderRootType.POSITIONAL_TP_SL ||
+          order.algo_type === AlgoOrderRootType.TP_SL
+        ) {
+          const childQuantity = order.child_orders?.[0]?.quantity;
+          if (childQuantity !== undefined) {
+            order.quantity = childQuantity;
+          }
         }
-      }
-      ///-----------------todo end----------------
+        ///-----------------todo end----------------
 
-      return order;
-    });
-  }, [flattenOrders, markPrices, status, joinPages, page, size]);
+        return order;
+      });
+  }, [
+    flattenOrders,
+    markPrices,
+    status,
+    joinPages,
+    page,
+    size,
+    locallyCancelled,
+  ]);
 
   const total = useMemo(() => {
     return orders?.length || 0;

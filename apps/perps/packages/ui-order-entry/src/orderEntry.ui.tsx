@@ -31,6 +31,7 @@ import {
   useScreen,
 } from "@paxeer-network/ui";
 import { TPSLAdvancedWidget } from "@paxeer-network/ui-tpsl";
+import { formatSymbol } from "@paxeer-network/utils";
 import { AdditionalConfigButton } from "./components/additional/additionalConfigButton";
 import {
   AdditionalInfo,
@@ -322,8 +323,21 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
               toast.success(message);
             }
           }
-          // a plain accepted order raises no toast, so its sound is here
-          if (result.success && !isScaledOrder) cue("success");
+          if (result.success && !isScaledOrder) {
+            const isMarket = formattedOrder.order_type === OrderType.MARKET;
+            toast.success(
+              t(isMarket ? "positions.toast.opened" : "orders.toast.placed", {
+                side: t(
+                  formattedOrder.side === OrderSide.BUY
+                    ? "common.buy"
+                    : "common.sell",
+                ),
+                quantity: formattedOrder.order_quantity,
+                market: formatSymbol(formattedOrder.symbol ?? "", "base"),
+              }),
+            );
+            cue("success");
+          }
         });
       })
       .catch((error) => {

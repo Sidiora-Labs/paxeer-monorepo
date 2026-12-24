@@ -302,7 +302,11 @@ export async function cancelNativeOrder(orderId: string) {
     throw new Error("Choose the order to cancel from the Orders table.");
   const receipt = await usePerpsOrders().cancelOrder(BigInt(orderId));
   if (typeof window !== "undefined")
-    window.dispatchEvent(new Event("paxeer-network:transaction"));
+    window.dispatchEvent(
+      new CustomEvent("paxeer-network:transaction", {
+        detail: { kind: "order-cancelled", orderId: String(orderId) },
+      }),
+    );
   return {
     success: true,
     data: { transaction_hash: receipt.transactionHash },
