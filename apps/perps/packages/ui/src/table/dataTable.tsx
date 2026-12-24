@@ -201,7 +201,27 @@ export function DataTable<RecordType extends any>(
     },
     onSortingChange: setSorting,
     // onColumnFiltersChange: setColumnFilters,
-    getRowId: props.generatedRowKey,
+    // Prefer the caller's domain key. The fallback keeps common live lists
+    // keyed by their stable record identity instead of their changing index.
+    getRowId:
+      props.generatedRowKey ??
+      ((record: RecordType, index: number) => {
+        const candidate = record as RecordType & {
+          id?: string | number;
+          symbol?: string;
+          order_id?: string | number;
+          position_id?: string | number;
+          address?: string;
+        };
+        return String(
+          candidate.id ??
+            candidate.symbol ??
+            candidate.order_id ??
+            candidate.position_id ??
+            candidate.address ??
+            index,
+        );
+      }),
     getCoreRowModel: getCoreRowModel(),
     getExpandedRowModel: getExpandedRowModel(),
     getRowCanExpand,

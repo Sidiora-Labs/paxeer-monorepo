@@ -56,6 +56,7 @@ import { OrderInput } from "./components/orderInput";
 import { ReduceOnlySwitch } from "./components/reduceOnlySwitch";
 import { OrderTPSL } from "./components/tpsl";
 import { type OrderEntryScriptReturn } from "./orderEntry.script";
+import { shouldShowGenericOrderFailureToast } from "./orderFailure";
 import { getScaledPlaceOrderMessage } from "./utils";
 
 export type OrderEntryProps = OrderEntryScriptReturn & {
@@ -244,7 +245,9 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           // when switch order type, validated not changed, so we need to set it to true
           setErrorMsgVisible(true);
 
-          return Promise.reject();
+          // Preserve field errors for the final catch so it does not raise a
+          // generic notice over the inline explanation.
+          return Promise.reject(errors);
         },
       )
       .then((order) => {
@@ -314,7 +317,13 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           usdcBorrowLimit,
           order: { order_quantity: confirmedQuantity },
         }).then((result: any) => {
-          if (!result.success && result.message) {
+          if (
+            shouldShowGenericOrderFailureToast(result, (key) =>
+              getErrorMsg(key),
+            )
+          ) {
+            // The field validation already explains balance refusals inline.
+            // Avoid covering the price field with a second, generic notice.
             toast.error(errorMessageForDisplay(result));
           } else if (result.success && isScaledOrder) {
             const message = getScaledPlaceOrderMessage(result);

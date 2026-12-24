@@ -95,7 +95,8 @@ export const Toaster: FC<ToastProps> = (props) => {
             ...t.style,
             borderRadius: "var(--oui-rounded, 8px)",
             padding: "12px 16px",
-            wordBreak: "break-all",
+            wordBreak: "normal",
+            overflowWrap: "anywhere",
             maxWidth: 400,
             boxShadow: "var(--oui-shadow-2, 0 8px 24px rgb(0 0 0 / 0.12))",
           }}

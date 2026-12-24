@@ -1,4 +1,4 @@
-import { FC } from "react";
+import { FC, useCallback } from "react";
 import { cn, DataTable } from "@paxeer-network/ui";
 import { CollapseMarkets } from "../collapseMarkets";
 import { useMarketsContext } from "../marketsProvider";
@@ -43,6 +43,28 @@ export const MarketsList: FC<MarketsListProps> = (props) => {
       ? getColumns(favorite, isFavoritesList)
       : sideColumns;
 
+  const onMarketRow = useCallback(
+    (record: any) => ({
+      className: cn("oui-h-row-dense", props.rowClassName),
+      onMouseDown: (event: React.MouseEvent<HTMLTableRowElement>) => {
+        // Blurring the search field can scroll the row away before click.
+        if (
+          event.button === 0 &&
+          document.activeElement?.closest(".oui-expandMarkets-search-input") &&
+          !(event.target as Element).closest("button, a, [role=button]")
+        ) {
+          event.preventDefault();
+        }
+      },
+      onClick: () => {
+        onSymbolChange?.(record);
+        favorite.addToHistory(record);
+      },
+    }),
+    [favorite, onSymbolChange, props.rowClassName],
+  );
+  const getMarketRowKey = useCallback((record: any) => record.symbol, []);
+
   if (panelSize === "small") {
     return null;
   }
@@ -74,26 +96,8 @@ export const MarketsList: FC<MarketsListProps> = (props) => {
         columns={columns}
         loading={loading}
         dataSource={dataSource}
-        onRow={(record) => {
-          return {
-            className: cn("oui-h-row-dense", props.rowClassName),
-            onMouseDown: (event: React.MouseEvent<HTMLTableRowElement>) => {
-              // Blurring the search field can scroll the row away before click.
-              if (
-                event.button === 0 &&
-                document.activeElement?.closest(".oui-expandMarkets-search-input") &&
-                !(event.target as Element).closest("button, a, [role=button]")
-              ) {
-                event.preventDefault();
-              }
-            },
-            onClick: () => {
-              onSymbolChange?.(record);
-              favorite.addToHistory(record);
-            },
-          };
-        }}
-        generatedRowKey={(record) => record.symbol}
+        onRow={onMarketRow}
+        generatedRowKey={getMarketRowKey}
         rowSelection={{ [symbol!]: true }}
         onSort={onSort}
         initialSort={

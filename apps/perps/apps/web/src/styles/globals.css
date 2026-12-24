@@ -232,10 +232,9 @@ code {
 }
 
 .cookie-consent-banner {
-  position: fixed;
-  bottom: 1.5rem;
-  left: 50%;
-  transform: translateX(-50%);
+  position: relative;
+  margin: 12px auto;
+  max-width: 32rem;
 }
 
 @media (min-width: 1024px) {
@@ -247,13 +246,9 @@ code {
 
 @media (max-width: 1023.98px) {
   .cookie-consent-banner {
-    position: sticky;
-    bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 12px);
-    left: auto;
-    transform: none;
-    margin: 12px auto;
-    margin-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 12px);
-    max-height: calc(100dvh - 64px - env(safe-area-inset-bottom, 0px) - 24px);
+    max-width: 100%;
+    margin-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    max-height: none;
     overflow-y: auto;
   }
 }

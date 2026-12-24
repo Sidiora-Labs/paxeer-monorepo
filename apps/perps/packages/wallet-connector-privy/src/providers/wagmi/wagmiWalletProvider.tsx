@@ -23,6 +23,16 @@ import {
 } from "../../connectEvents";
 import { WalletConnectType } from "../../types";
 
+const browserWalletLabel = (name?: string, provider?: unknown) => {
+  const announced = (provider as { info?: { name?: unknown } } | undefined)
+    ?.info?.name;
+  if (typeof announced === "string" && announced.trim())
+    return announced.trim();
+  return name?.trim() && name.trim().toLowerCase() !== "injected"
+    ? name.trim()
+    : "Browser wallet";
+};
+
 interface WagmiWalletContextValue {
   connectors: Connector[];
   connect: (args: any) => void;
@@ -141,7 +151,7 @@ const EnabledWagmiWalletProvider: React.FC<{ children: React.ReactNode }> = ({
     providerPromise
       .then((provider) => {
         setWallet({
-          label: connector.name,
+          label: browserWalletLabel(connector.name, provider),
           icon: "",
           provider: provider,
           accounts: [
