@@ -490,6 +490,7 @@
   "orders.pending.cancelAll.forSymbol.description": "{{symbol}} 의 모든 대기 주문을 모두 취소하시겠습니까?",
   "orders.tpsl.cancelAll.forSymbol": "{{symbol}} 의 모든 TP/SL 주문 취소",
   "orders.tpsl.cancelAll.forSymbol.description": "{{symbol}} 의 모든 TP/SL 주문을 취소하시겠습니까?",
+  "orders.cancelAll.success": "{{count}} orders cancelled.",
   "orders.price.greaterThan": "가격은 {{max}} USDL보다 클 수 없습니다.",
   "orders.price.lessThan": "가격은 {{min}} USDL보다 작을 수 없습니다.",
   "orders.quantity.lessThan": "수량은 {{quantity}}보다 작아야 합니다",

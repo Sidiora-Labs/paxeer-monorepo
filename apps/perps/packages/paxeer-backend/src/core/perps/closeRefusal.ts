@@ -1,4 +1,5 @@
 import { classifyError, isInvalidTriggerPrice } from "../errors/classify";
+import { traderFacingError } from "./traderFacingError";
 
 export const closeOutOfReachText =
   "No order in the book is close enough to the mark price to fill this close right now. The position is unchanged. Try again in a moment.";
@@ -19,9 +20,5 @@ export function readableCloseFailure(raw: unknown): unknown {
         ? closeEmptyBookText
         : null;
   if (message === null) return raw;
-  return Object.assign(new Error(), classified, {
-    message,
-    suggestedFix: null,
-    cause: raw,
-  });
+  return traderFacingError(message, raw);
 }

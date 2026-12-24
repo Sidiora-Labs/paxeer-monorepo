@@ -78,6 +78,7 @@ export const orders = {
     "Are you sure you want to cancel all TP/SL orders for {{symbol}}?",
   "orders.cancelAll.confirmation":
     "{{count}} orders will be cancelled. Each order requires a wallet confirmation.",
+  "orders.cancelAll.success": "{{count}} orders cancelled.",
 
   "orders.price.greaterThan": "Price can not be greater than {{max}} USDL.",
   "orders.price.lessThan": "Price can not be less than {{min}} USDL.",

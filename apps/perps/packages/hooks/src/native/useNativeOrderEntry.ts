@@ -26,6 +26,7 @@ import {
   nativeLotSize,
   toNativeSymbol,
 } from "@paxeer-network/paxeer-backend/nativeMetadata";
+import { traderFacingError } from "@paxeer-network/paxeer-backend/core/perps/traderFacingError";
 
 export async function getNativeQuoteForSubmission<T>(options: {
   current: T | null;
@@ -37,7 +38,7 @@ export function useNativeOrderEntry(
   order: any,
   selectedLeverage: number | undefined,
   reset: () => void,
-  beforeDeposit?: () => Promise<void>,
+  beforeDeposit?: () => Promise<void | boolean>,
 ) {
   const state = useSyncExternalStore(
     subscribeNativeSnapshot,
@@ -169,8 +170,8 @@ export function useNativeOrderEntry(
         }
       }
       if (candidate.tp_trigger_price || candidate.sl_trigger_price)
-        throw new Error(
-          "Attach TP/SL to the confirmed native position after opening it.",
+        throw traderFacingError(
+          "Set take profit or stop loss after the position is open.",
         );
       const result = await executeNativeOrder(
         {

@@ -43,7 +43,7 @@ import {
   type ReplacementMarket,
   type ReplacementRequest,
 } from "./core/perps/orderReplacement";
-import { orderEditFailure } from "./core/perps/orderEditFailure";
+import { traderFacingError } from "./core/perps/traderFacingError";
 import { buildGetMarketConfig, type PerpsCall } from "./core/perps/calls";
 import { planCloseSize, type CloseSizePlan } from "./core/perps/closeSize";
 import { readableCloseFailure } from "./core/perps/closeRefusal";
@@ -149,7 +149,7 @@ export function receiptQuantity(
 }
 export async function executeNativeOrder(
   order: NativeOrder & { slippage?: number },
-  options?: { beforeDeposit?: () => Promise<void> },
+  options?: { beforeDeposit?: () => Promise<void | boolean> },
 ) {
   try {
     return await submitNativeOrder(order, options);
@@ -162,7 +162,7 @@ export async function executeNativeOrder(
 
 async function submitNativeOrder(
   order: NativeOrder & { slippage?: number },
-  options?: { beforeDeposit?: () => Promise<void> },
+  options?: { beforeDeposit?: () => Promise<void | boolean> },
 ) {
   const state = getNativeSnapshot();
   const address = getConnectedAddress();
@@ -171,9 +171,9 @@ async function submitNativeOrder(
     !state.address ||
     address.toLowerCase() !== state.address.toLowerCase()
   )
-    throw new Error("Connect your Paxeer wallet before trading.");
+    throw traderFacingError("Connect your wallet before trading.");
   if (state.chainId !== paxeerChain.id)
-    throw new Error("Switch to Paxeer Mainnet before trading.");
+    throw traderFacingError("Switch to Paxeer Mainnet before trading.");
   const nativeSymbol = toNativeSymbol(order.symbol);
   const live = state.markets.find(
     (row) => row.symbol.toUpperCase() === nativeSymbol,
@@ -185,9 +185,13 @@ async function submitNativeOrder(
       order.order_type_ext ||
       order.visible_quantity !== undefined
     )
-      throw new Error("Unsupported close execution instructions.");
+      throw traderFacingError(
+        "These close instructions are not available for this position.",
+      );
     if ((order.order_type ?? order.type ?? "MARKET").toUpperCase() !== "MARKET")
-      throw new Error("Use native position TP/SL for a conditional close.");
+      throw traderFacingError(
+        "Use the position TP/SL controls for a conditional close.",
+      );
     const isLong = order.side.toUpperCase() === "SELL";
     const candidates = state.positions.filter(
       (position) =>
@@ -199,13 +203,13 @@ async function submitNativeOrder(
           String(position.positionId) === String(order.native_position_id)),
     );
     if (candidates.length !== 1)
-      throw new Error(
-        "Choose the native position to close from the Positions table.",
+      throw traderFacingError(
+        "Choose the position you want to close from the Positions table.",
       );
     const position = candidates[0];
     const quantity = new Decimal(order.order_quantity ?? order.quantity ?? 0);
     if (!quantity.isFinite() || quantity.lte(0))
-      throw new Error("Enter a positive close quantity.");
+      throw traderFacingError("Enter a positive close quantity.");
     let plan: CloseSizePlan = { whole: true };
     if (!order.native_close_all) {
       const details = (await usePosition().getPositionDetails(
@@ -276,7 +280,9 @@ async function submitNativeOrder(
       current.address?.toLowerCase() !== address.toLowerCase() ||
       current.chainId !== paxeerChain.id
     )
-      throw new Error("Wallet or network changed while preparing the order.");
+      throw traderFacingError(
+        "Your wallet or network changed while preparing the order. Try again.",
+      );
     const funding = nativeOrderFunding(
       planned,
       current.freeCollateral,
@@ -295,7 +301,13 @@ async function submitNativeOrder(
     planned.type === "MARKET" ? takeNativeQuote(order, leverage) : null;
   const reviewedDeposit = funding.source === "split";
   if (reviewedDeposit) {
-    await options?.beforeDeposit?.();
+    const reviewed = await options?.beforeDeposit?.();
+    if (reviewed === false)
+      return {
+        success: false,
+        data: { cancelled: true },
+        timestamp: Date.now(),
+      };
     funding = fundingForAccount();
   }
   if (funding.source === "split") {
@@ -313,7 +325,9 @@ async function submitNativeOrder(
       current.address?.toLowerCase() !== address.toLowerCase() ||
       current.chainId !== paxeerChain.id
     )
-      throw new Error("Wallet or network changed after the deposit.");
+      throw traderFacingError(
+        "Your wallet or network changed after the deposit. Try again.",
+      );
   }
   let receipt;
   if (funding.source === "wallet") {
@@ -433,9 +447,11 @@ async function submitNativeOrder(
 }
 export async function cancelNativeOrder(orderId: string) {
   if (!getConnectedAddress())
-    throw new Error("Connect your wallet before cancelling an order.");
+    throw traderFacingError("Connect your wallet before cancelling an order.");
   if (!/^\d+$/.test(orderId))
-    throw new Error("Choose the order to cancel from the Orders table.");
+    throw traderFacingError(
+      "Choose the order to cancel from the Orders table.",
+    );
   // The keeper takes a cancelled stop loss or take profit off its position and
   // leaves the other side standing (triggers.go, detachOrderLeg).
   const receipt = await usePerpsOrders().cancelOrder(BigInt(orderId));
@@ -510,9 +526,9 @@ export async function replaceNativeLimitOrder(
 ) {
   const address = getConnectedAddress();
   if (!address)
-    throw orderEditFailure("Connect your wallet before editing an order.");
+    throw traderFacingError("Connect your wallet before editing an order.");
   if (!/^\d+$/.test(orderId))
-    throw orderEditFailure("Choose the order to edit from the Orders table.");
+    throw traderFacingError("Choose the order to edit from the Orders table.");
 
   const orders = usePerpsOrders();
   const pendingKey = `${address.toLowerCase()}:${orderId}`;
@@ -640,35 +656,35 @@ export function discardNativeOrderReplacement(orderId?: string) {
 }
 
 function replacementCancelUnknownFailure(cause: unknown): Error {
-  return orderEditFailure(
+  return traderFacingError(
     "The cancellation was sent, but it is not confirmed yet. The old order may still be open, so no replacement was sent. Confirm again to check.",
     cause,
   );
 }
 
 function replacementAfterCancelReadFailure(cause: unknown): Error {
-  return orderEditFailure(
+  return traderFacingError(
     "The old order was cancelled, but its final filled quantity could not be read. No replacement was sent. Confirm again to retry the read.",
     cause,
   );
 }
 
 function replacementSentUnconfirmedFailure(cause: unknown): Error {
-  return orderEditFailure(
+  return traderFacingError(
     "The replacement was sent and is not confirmed yet. Check your open orders before confirming again.",
     cause,
   );
 }
 
 function replacementStillUnknownFailure(cause?: unknown): Error {
-  return orderEditFailure(
+  return traderFacingError(
     "The replacement transaction outcome is still unknown, so no further replacement was sent. Confirm again after it is confirmed.",
     cause,
   );
 }
 
 function replacementDuplicateFailure(cause: unknown): Error {
-  return orderEditFailure(
+  return traderFacingError(
     "The replacement client id is already in use, but its order could not be read. No further replacement was sent while that outcome is unresolved.",
     cause,
   );
@@ -693,18 +709,18 @@ function isDuplicateCloidError(cause: unknown): boolean {
 function replacementWasNotPlacedFailure(cause: unknown): Error {
   const classified = classifyError(cause);
   if (classified.code === "WALLET_USER_REJECTED") {
-    return orderEditFailure(
+    return traderFacingError(
       "The old order was cancelled. You declined the replacement wallet request, so no replacement was sent.",
       cause,
     );
   }
   if (classified.code === "RPC_REVERT") {
-    return orderEditFailure(
+    return traderFacingError(
       "The old order was cancelled. The replacement transaction reverted, so no replacement stands.",
       cause,
     );
   }
-  return orderEditFailure(
+  return traderFacingError(
     `The old order was cancelled, but the replacement was not placed. ${classified.message} You can place it again with the values you entered.`,
     cause,
   );
@@ -835,7 +851,7 @@ async function retryReplacement(
         } catch (cause) {
           if (cause instanceof TransactionRevertedError) {
             pendingReplacements.delete(pendingKey);
-            throw orderEditFailure(
+            throw traderFacingError(
               "The old order cancellation reverted, so no replacement was sent.",
               cause,
             );
@@ -1066,7 +1082,9 @@ export async function prepareNativeQuote(
     collateralAmount: funding.requiredAmount,
   });
   if (nativeOrderKey(order, leverage) !== key)
-    throw new Error("Wallet or network changed while requesting the quote.");
+    throw traderFacingError(
+      "Your wallet or network changed while requesting the quote. Try again.",
+    );
   const result = {
     plan,
     quote,
@@ -1095,7 +1113,7 @@ export function takeNativeQuote(
     bound.key !== key ||
     now - bound.timestamp > NATIVE_QUOTE_MAX_AGE_MS
   )
-    throw new Error(
+    throw traderFacingError(
       "Wait for a fresh quote matching this order before submitting.",
     );
   quotes.delete(bound.id);

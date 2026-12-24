@@ -31,6 +31,7 @@ import { useFocusAndBlur } from "./hooks/useFocusAndBlur";
 import { usePriceInputContainer } from "./hooks/usePriceInputContainer";
 import { InputType } from "./types";
 import { BBOStatus, isBBOOrder, safeNumber } from "./utils";
+import { isConfirmationDismissal } from "@paxeer-network/paxeer-backend/core/perps/traderFacingError";
 
 export type OrderEntryScriptInputs = {
   symbol: string;
@@ -91,14 +92,24 @@ export const useOrderEntryScript = (inputs: OrderEntryScriptInputs) => {
     ...state
   } = useOrderEntry(symbol, {
     beforeNativeDeposit: async () => {
-      await modal.confirm({
-        title: t("orderEntry.orderConfirm"),
-        content: t("orderEntry.nativeFunding.twoTransactions"),
-      });
+      try {
+        await modal.confirm({
+          title: t("orderEntry.orderConfirm"),
+          content: t("orderEntry.nativeFunding.twoTransactions"),
+        });
+        return true;
+      } catch (error) {
+        if (isConfirmationDismissal(error)) return false;
+        throw error;
+      }
     },
     initialOrder: {
       symbol,
-      order_type: [OrderType.LIMIT, OrderType.MARKET, OrderType.STOP_LIMIT].includes(localOrderType)
+      order_type: [
+        OrderType.LIMIT,
+        OrderType.MARKET,
+        OrderType.STOP_LIMIT,
+      ].includes(localOrderType)
         ? localOrderType
         : OrderType.LIMIT,
       position_type: PositionType.PARTIAL,

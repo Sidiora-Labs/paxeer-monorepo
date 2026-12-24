@@ -2,6 +2,10 @@ import { parseUnits } from "viem";
 import Decimal from "decimal.js";
 import { PERPS_MARKETS, COLLATERAL_TOKENS } from "./core/perps/config";
 import { toNativeSymbol } from "./nativeMetadata";
+import {
+  minimumOrderValueText,
+  traderFacingError,
+} from "./core/perps/traderFacingError";
 export type NativeOrder = {
   symbol: string;
   side: string;
@@ -29,7 +33,8 @@ export function planNativeOrder(
   const market = PERPS_MARKETS.find(
     (item) => item.symbol === toNativeSymbol(order.symbol),
   );
-  if (!market) throw new Error("Market is not supported by paxeer-network.");
+  if (!market)
+    throw traderFacingError("This market is not available for trading.");
   const quantity = new Decimal(order.order_quantity ?? order.quantity ?? 0);
   const type = (order.order_type ?? order.type ?? "MARKET").toUpperCase();
   if (
@@ -41,44 +46,49 @@ export function planNativeOrder(
       "TAKE_PROFIT_LIMIT",
     ].includes(type)
   )
-    throw new Error(
-      `Paxeer contracts do not support ${type} through this order path.`,
+    throw traderFacingError(
+      "This order type is not available for this market.",
     );
   if (order.reduce_only && type !== "MARKET")
-    throw new Error("Use native position TP/SL for a conditional close.");
+    throw traderFacingError(
+      "Use the position TP/SL controls for a conditional close.",
+    );
   if (order.order_type_ext)
-    throw new Error(
-      `Paxeer does not support ${order.order_type_ext} execution instructions.`,
+    throw traderFacingError(
+      "This execution instruction is not available for this market.",
     );
   if (order.visible_quantity !== undefined)
-    throw new Error("Native on-chain orders cannot be hidden.");
+    throw traderFacingError("Hidden orders are not available on this market.");
   if (
     order.collateral_token &&
     !["USDC", COLLATERAL_TOKENS.usdc.address.toUpperCase()].includes(
       order.collateral_token.toUpperCase(),
     )
   )
-    throw new Error("This order entry uses USDL collateral.");
+    throw traderFacingError("Use USDL collateral for this order.");
   const side = order.side.toUpperCase();
-  if (!["BUY", "SELL"].includes(side)) throw new Error("Choose Buy or Sell.");
+  if (!["BUY", "SELL"].includes(side))
+    throw traderFacingError("Choose Buy or Sell.");
   if (!quantity.isFinite() || quantity.lte(0))
-    throw new Error("Order quantity must be positive.");
+    throw traderFacingError("Enter a positive order quantity.");
   if (
     !Number.isFinite(leverage) ||
     leverage < 1 ||
     leverage > (market.maxLeverage ?? 20)
   )
-    throw new Error("Leverage exceeds this Paxeer market's limit.");
+    throw traderFacingError("The leverage is above this market's limit.");
   const rawPrice = type === "MARKET" ? markPrice : (order.order_price ?? "");
   const price = new Decimal(rawPrice || 0);
   if (!price.isFinite() || price.lte(0))
-    throw new Error(
+    throw traderFacingError(
       type === "MARKET"
-        ? "A current Paxeer quote is required before submitting."
-        : "Order price must be positive.",
+        ? "Wait for a fresh quote before submitting this order."
+        : "Enter a positive order price.",
     );
   const notional = quantity.mul(price);
   const requestedSizeUsd = parseUnits(notional.toFixed(18), 18);
+  if (lotSize !== undefined && lotSize > 0n && requestedSizeUsd < lotSize)
+    throw traderFacingError(minimumOrderValueText(lotSize));
   const quantityBase = parseUnits(quantity.toFixed(18), 18);
   const bufferedSizeUsd =
     type === "MARKET" && lotSize !== undefined && lotSize > 0n
@@ -89,12 +99,14 @@ export function planNativeOrder(
     .div(leverage)
     .toDecimalPlaces(COLLATERAL_TOKENS.usdc.decimals, Decimal.ROUND_DOWN);
   if (collateral.lte(0))
-    throw new Error("Collateral is below the token's smallest unit.");
+    throw traderFacingError(
+      "The collateral amount is below the smallest USDL unit.",
+    );
   const trigger = new Decimal(
     order.trigger_price || order.order_price || price,
   );
   if (!trigger.isFinite() || trigger.lte(0))
-    throw new Error("Trigger price must be positive.");
+    throw traderFacingError("Enter a positive trigger price.");
   return {
     marketId: BigInt(market.marketId),
     symbol: market.symbol,

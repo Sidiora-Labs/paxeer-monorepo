@@ -490,6 +490,7 @@
   "orders.pending.cancelAll.forSymbol.description": "Apakah Anda yakin ingin membatalkan semua pesanan tertunda untuk {{symbol}}?",
   "orders.tpsl.cancelAll.forSymbol": "Batalkan semua pesanan TP/SL untuk {{symbol}}",
   "orders.tpsl.cancelAll.forSymbol.description": "Apakah Anda yakin ingin membatalkan semua pesanan TP/SL untuk {{symbol}}?",
+  "orders.cancelAll.success": "{{count}} orders cancelled.",
   "orders.price.greaterThan": "Harga tidak boleh lebih besar dari {{max}} USDL.",
   "orders.price.lessThan": "Harga tidak boleh kurang dari {{min}} USDL.",
   "orders.quantity.lessThan": "Jumlah harus kurang dari {{quantity}}",

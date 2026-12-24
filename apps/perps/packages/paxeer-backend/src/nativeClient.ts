@@ -32,6 +32,7 @@ import {
   readOrderWindows,
 } from "./core/perps/indexRows";
 import { collateralHoldingRows } from "./core/perps/holdingRows";
+import { traderFacingError } from "./core/perps/traderFacingError";
 import {
   subgraphQuery,
   CLOSED_POSITIONS_QUERY,
@@ -424,8 +425,8 @@ export async function cancelNativeOrdersSequentially(
   if (failed.length) {
     const first = failed[0];
     throw Object.assign(
-      new Error(
-        `${cancelled.length} of ${orderIds.length} orders cancelled. ${failed.length} still stand. ${labels[orderIds.indexOf(first.orderId)] ?? first.orderId}: ${errorMessageForDisplay(first.cause)}`,
+      traderFacingError(
+        `${cancelled.length} of ${orderIds.length} orders cancelled. ${failed.length} still open. ${labels[orderIds.indexOf(first.orderId)] ?? first.orderId}: ${errorMessageForDisplay(first.cause)}`,
       ),
       {
         cancelled,
@@ -560,7 +561,7 @@ export async function nativeRequest(
       const symbol = body.symbol;
       const value = Number(body.leverage);
       if (!symbol || !Number.isFinite(value) || value < 1)
-        throw new Error("Choose a valid leverage.");
+        throw traderFacingError("Choose a leverage of at least 1x.");
       updateNativeSnapshot({
         leverage: { ...state.leverage, [symbol]: value },
       });
@@ -608,7 +609,7 @@ export async function nativeRequest(
       `${MARKET_DATA_URL}/orderbook/${symbol}?depth=100`,
     );
     if (!result.success || !result.data)
-      throw new Error("Paxeer order book is unavailable.");
+      throw traderFacingError("The order book is unavailable right now.");
     return success({ ...result.data, symbol: `PERP_${symbol}_USDC` });
   }
   if (path.endsWith("/public/kline")) {
@@ -639,7 +640,7 @@ export async function nativeRequest(
       candleFeedUrl("history", symbol, query),
     );
     if (result.s !== "ok" || !Array.isArray(result.t))
-      throw new Error("Paxeer candle history is unavailable.");
+      throw traderFacingError("Price history is unavailable right now.");
     return success({
       rows: result.t.map((time: number, index: number) => ({
         start_timestamp: time * 1000,
@@ -653,7 +654,7 @@ export async function nativeRequest(
     });
   }
   if (!state.address && !path.includes("/public/"))
-    throw new Error("Connect your Paxeer wallet to view account data.");
+    throw traderFacingError("Connect your wallet to view account data.");
   if (/\/(?:client\/info|client\/account|account)$/.test(path))
     return success(nativeAccountInfo());
   if (path.endsWith("/positions"))
@@ -1147,14 +1148,14 @@ export async function nativeRequest(
 }
 export async function getNativeVault(create = false) {
   const address = getNativeSnapshot().address;
-  if (!address) throw new Error("Connect your wallet first.");
+  if (!address) throw traderFacingError("Connect your wallet first.");
   let vault = await getVaultAddress(address);
   if (vault === ZERO && create) {
     await createVault();
     vault = await getVaultAddress(address);
   }
   if (vault === ZERO)
-    throw new Error("Create your Paxeer vault before continuing.");
+    throw traderFacingError("Create your trading vault before continuing.");
   return vault;
 }
 export function nativeToken(symbolOrAddress: string) {
@@ -1163,7 +1164,7 @@ export function nativeToken(symbolOrAddress: string) {
       token.symbol === symbolOrAddress.toUpperCase() ||
       token.address.toLowerCase() === symbolOrAddress.toLowerCase(),
   );
-  if (!token) throw new Error("Choose a supported Paxeer collateral token.");
+  if (!token) throw traderFacingError("Choose a supported collateral token.");
   return token;
 }
 export async function nativeDeposit(inputs: {
@@ -1174,7 +1175,7 @@ export async function nativeDeposit(inputs: {
 }) {
   const token = nativeToken(inputs.address ?? inputs.token ?? "USDL");
   const amount = parseUnits(inputs.amount, token.decimals);
-  if (amount <= 0n) throw new Error("Enter a positive deposit amount.");
+  if (amount <= 0n) throw traderFacingError("Enter a positive deposit amount.");
   const vault = await getNativeVault(true);
   const receipt = await deposit(vault, token.address, amount);
   if (typeof window !== "undefined")
@@ -1192,23 +1193,24 @@ export async function nativeWithdraw(inputs: {
   chainId?: number;
 }) {
   const address = getNativeSnapshot().address;
-  if (!address) throw new Error("Connect your wallet first.");
+  if (!address) throw traderFacingError("Connect your wallet first.");
   if (
     inputs.receiver &&
     inputs.receiver.toLowerCase() !== address.toLowerCase()
   )
-    throw new Error("Paxeer vault withdrawals return to the connected wallet.");
+    throw traderFacingError("Withdrawals return to your connected wallet.");
   const token = nativeToken(inputs.token);
   const value = String(inputs.amount);
   if (
     !/^(?:\d+\.?\d*|\.\d+)$/.test(value) ||
     (value.split(".")[1]?.length ?? 0) > token.decimals
   )
-    throw new Error(
+    throw traderFacingError(
       `Enter a positive withdrawal amount with at most ${token.decimals} decimal places.`,
     );
   const amount = parseUnits(value, token.decimals);
-  if (amount <= 0n) throw new Error("Enter a positive withdrawal amount.");
+  if (amount <= 0n)
+    throw traderFacingError("Enter a positive withdrawal amount.");
   const receipt = await withdraw(await getNativeVault(), token.address, amount);
   if (typeof window !== "undefined")
     window.dispatchEvent(

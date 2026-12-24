@@ -187,15 +187,12 @@ export const useOrderListScript = (props: useOrderListScriptOptions) => {
           } else {
             await cancelAllPendingOrders(props.symbol);
           }
+          toast.success(t("orders.cancelAll.success", { count: total }));
           cue("cancelled");
           refresh();
           return Promise.resolve(true);
         } catch (error) {
-          // @ts-ignore
-          if (error?.message !== undefined) {
-            // @ts-ignore
-            toast.error(errorMessageForDisplay(error));
-          }
+          toast.error(errorMessageForDisplay(error));
           return Promise.resolve(false);
         } finally {
           refresh();

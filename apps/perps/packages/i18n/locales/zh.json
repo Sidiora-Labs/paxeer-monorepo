@@ -490,6 +490,7 @@
   "orders.pending.cancelAll.forSymbol.description": "确定要取消所有 {{symbol}} 的待处理订单吗？",
   "orders.tpsl.cancelAll.forSymbol": "取消所有 {{symbol}} 的止盈止损订单",
   "orders.tpsl.cancelAll.forSymbol.description": "确定要取消所有 {{symbol}} 的止盈止损订单吗？",
+  "orders.cancelAll.success": "{{count}} orders cancelled.",
   "orders.price.greaterThan": "价格不能大于{{max}} USDL。",
   "orders.price.lessThan": "价格不能小于{{min}} USDL。",
   "orders.quantity.lessThan": "数量应小于{{quantity}}",
