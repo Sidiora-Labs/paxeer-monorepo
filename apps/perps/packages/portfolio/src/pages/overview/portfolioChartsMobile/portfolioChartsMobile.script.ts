@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { useLocalStorage, usePositionStream } from "@paxeer-network/hooks";
+import { useAppContext } from "@paxeer-network/react-app";
 import { modal } from "@paxeer-network/ui";
 import { PAXEER_NETWORK_ASSETS_VISIBLE_KEY } from "../../assets/type";
 import { PerformanceMobileSheetId } from "../performanceMobileDialog";
@@ -8,6 +9,7 @@ import { useOverviewContext } from "../provider/overviewContext";
 export const usePortfolioChartsState = () => {
   const [data] = usePositionStream();
   const overview = useOverviewContext();
+  const { wrongNetwork, disabledConnect } = useAppContext();
   const [visible, setVisible] = useLocalStorage<boolean>(
     PAXEER_NETWORK_ASSETS_VISIBLE_KEY,
     true,
@@ -21,6 +23,8 @@ export const usePortfolioChartsState = () => {
     todaysVol: overview?.todayPerformance?.vol ?? null,
     unrealPnL: data?.aggregated.total_unreal_pnl,
     unrealROI: data?.totalUnrealizedROI,
+    // Unlike the balance chart, these figures need no balance history.
+    figuresInvisible: wrongNetwork || disabledConnect,
     visible: visible as boolean,
     setVisible: setVisible,
     onPerformanceClick: onPerformanceClick,
