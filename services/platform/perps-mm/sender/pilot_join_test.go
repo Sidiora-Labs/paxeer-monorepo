@@ -36,6 +36,7 @@ type joinCall struct {
 	Kind     string // of a sent transaction: place or cancel
 	Cloid    Client
 	Nonce    uint64
+	Hash     string
 	Deadline uint64
 	Batch    int64  // number of the batch it came in, 0 for a request of its own
 	Order    string // the order asked for
@@ -214,7 +215,7 @@ func (r *joinRun) serveHTTP(w http.ResponseWriter, q *http.Request) {
 		b, _ := hexutil.Decode(raw)
 		tx := new(types.Transaction)
 		if tx.UnmarshalBinary(b) == nil {
-			k.Nonce = tx.Nonce()
+			k.Nonce, k.Hash = tx.Nonce(), tx.Hash().Hex()
 			_, arg, _ := c.Venue.DecodeCall(tx.Data())
 			switch x := arg.(type) {
 			case c.PlaceOrderArgs:
