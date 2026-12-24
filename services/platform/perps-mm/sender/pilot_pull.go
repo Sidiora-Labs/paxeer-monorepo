@@ -55,7 +55,7 @@ func (p *pilot) cancelWindow(ctx context.Context, orders []c.GetOrderDetailsResu
 		window = append(window, pilotAttempt{Intent: e, Epoch: p.state.Epoch, Hash: tx.Hash()})
 	}
 	p.state.Attempts = append(p.state.Attempts, window...)
-	if err := p.save(); err != nil {
+	if err := p.saveIntent(); err != nil {
 		return err
 	}
 	return p.finishWindow(ctx, p.state.Attempts[len(p.state.Attempts)-len(window):], true)
@@ -69,6 +69,15 @@ func sameLevel(orders []c.GetOrderDetailsResultDetails) bool {
 		}
 	}
 	return true
+}
+
+func slicesContainsTrue(values []bool) bool {
+	for _, value := range values {
+		if value {
+			return true
+		}
+	}
+	return false
 }
 
 // Recover by hash, including when killed after admission of a prefix.
@@ -98,6 +107,7 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 	}
 	end := first + uint64(len(w))
 	var retry time.Time
+	fastCancel := false
 	for {
 		committed = first
 		if !fresh {
@@ -123,7 +133,14 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 				}
 				// Even a failed RPC can mean accepted. Reconcile the entire suffix.
 				sendStarted := time.Now()
-				err := p.rpc.SendTransaction(context.WithValue(ctx, submission{}, true), tx)
+				timeout := 1500 * time.Millisecond
+				if fastCancel {
+					timeout = 500 * time.Millisecond
+				}
+				err, unanswered := p.sendCancel(ctx, tx, timeout)
+				if unanswered {
+					fastCancel = true
+				}
 				p.addPhase(&p.stepSend, sendStarted)
 				p.stepLastSend = time.Now()
 				p.stepWriteAtSend = p.stepWriteTotal
@@ -142,6 +159,7 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 	}
 	receipts := make([]*types.Receipt, len(w))
 	won := make([]*pilotAttempt, len(w))
+	lost := make([]bool, len(w))
 	var g errgroup.Group
 	g.SetLimit(p.cfg.MaxOpen)
 	for i := range w {
@@ -149,21 +167,43 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 		g.Go(func() error {
 			hash := w[i].Hash
 			var candidate *pilotAttempt
-			r, err := retryRead(ctx, func() (*types.Receipt, error) { return p.rpc.TransactionReceipt(ctx, hash) })
-			if errors.Is(err, ethereum.NotFound) && len(p.state.Withdrawn) != 0 {
-				for j := range p.state.Withdrawn {
-					if p.state.Withdrawn[j].Intent.Nonce != w[i].Intent.Nonce {
-						continue
-					}
-					copy := cloneAttempt(p.state.Withdrawn[j])
-					candidate = &copy
-					hash = candidate.Hash
-					r, err = retryRead(ctx, func() (*types.Receipt, error) { return p.rpc.TransactionReceipt(ctx, hash) })
-					if err == nil {
-						won[i] = candidate
-					}
+			deadline := time.Now().Add(2 * time.Second)
+			var r *types.Receipt
+			var err error
+			for {
+				r, err = retryRead(ctx, func() (*types.Receipt, error) { return p.rpc.TransactionReceipt(ctx, hash) })
+				if !errors.Is(err, ethereum.NotFound) {
 					break
 				}
+				if len(p.state.Withdrawn) != 0 {
+					for j := range p.state.Withdrawn {
+						if p.state.Withdrawn[j].Intent.Nonce == w[i].Intent.Nonce {
+							copy := cloneAttempt(p.state.Withdrawn[j])
+							candidate = &copy
+							r, err = retryRead(ctx, func() (*types.Receipt, error) { return p.rpc.TransactionReceipt(ctx, candidate.Hash) })
+							if err == nil {
+								hash = candidate.Hash
+								won[i] = candidate
+							}
+							break
+						}
+					}
+				}
+				if err == nil || !errors.Is(err, ethereum.NotFound) || time.Now().After(deadline) {
+					break
+				}
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(100 * time.Millisecond):
+				}
+			}
+			if placing && errors.Is(err, ethereum.NotFound) {
+				return err
+			}
+			if errors.Is(err, ethereum.NotFound) {
+				lost[i] = true
+				return nil
 			}
 			if err != nil {
 				return err
@@ -180,6 +220,9 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 	}
 	blocks := map[uint64]bool{}
 	for _, r := range receipts {
+		if r == nil {
+			continue
+		}
 		n := r.BlockNumber.Uint64()
 		if blocks[n] {
 			continue
@@ -191,6 +234,9 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 				return err
 			}
 			for _, v := range receipts {
+				if v == nil {
+					continue
+				}
 				if v.BlockNumber.Uint64() == n && v.BlockHash != h.Hash {
 					return errors.New("noncanonical receipt")
 				}
@@ -202,7 +248,14 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 		return err
 	}
 	reverted := false
+	settled := make([]pilotAttempt, 0, len(w))
 	for i, r := range receipts {
+		if lost[i] {
+			p.state.ExpiredUncommitted = append(p.state.ExpiredUncommitted, w[i])
+			p.bookUnknown(w[i].Intent.Nonce)
+			fmt.Printf("lost nonce=%d\n", w[i].Intent.Nonce)
+			continue
+		}
 		if won[i] != nil {
 			w[i] = *won[i]
 		}
@@ -217,9 +270,30 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 		}
 		cost := new(big.Int).Mul(r.EffectiveGasPrice, new(big.Int).SetUint64(r.GasUsed))
 		p.state.GasUSD.Add(p.state.GasUSD, cost.Mul(cost, big.NewInt(p.cfg.GasTokenUSD)))
+		settled = append(settled, *a)
 	}
 	p.state.Resting = nil
 	p.state.Next = end
+	if slicesContainsTrue(lost) {
+		prefix := len(p.state.Attempts) - len(w)
+		kept := append([]pilotAttempt(nil), p.state.Attempts[:prefix]...)
+		p.state.Attempts = append(kept, settled...)
+		for _, withdrawn := range p.state.Withdrawn {
+			found := false
+			for _, done := range settled {
+				if done.Intent.Nonce == withdrawn.Intent.Nonce && done.Hash == withdrawn.Hash {
+					found = true
+					break
+				}
+			}
+			if !found {
+				p.state.ExpiredUncommitted = append(p.state.ExpiredUncommitted, withdrawn)
+			}
+		}
+		p.state.Withdrawn = nil
+		p.stop("journal behind chain")
+		return p.saveIntent()
+	}
 	if len(p.state.Withdrawn) != 0 {
 		kept := make([]pilotAttempt, 0, len(p.state.Withdrawn))
 		for _, withdrawn := range p.state.Withdrawn {
@@ -241,7 +315,7 @@ func (p *pilot) finishWindow(ctx context.Context, w []pilotAttempt, fresh bool) 
 		p.state.Withdrawn = kept
 	}
 	if p.state.Halt != "" || reverted {
-		return p.save()
+		return p.saveIntent()
 	}
 	return p.saveBackground()
 }

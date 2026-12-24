@@ -53,41 +53,53 @@ type pilotJournal struct {
 	Wave                    []pilotStep
 	AskFirst                bool
 	Pulling                 bool
+	Unknown                 []uint64 `json:",omitempty"`
 }
 type pilot struct {
-	priceUntil time.Time
-	rereadUsed bool
-	timing     *pilotTiming
-	cfg        PilotConfig
-	dir        *os.File
-	rpc        *ethclient.Client
-	key        *ecdsa.PrivateKey
-	owner      common.Address
-	state      pilotJournal
-	last       bookState
-	haveLast   bool
-	staleAges  stalePriceAges
-	haveStale  bool
-	afterSend  func()
-	saveHook   func()
-	broadcasts int
+	priceUntil   time.Time
+	rereadUsed   bool
+	timing       *pilotTiming
+	cfg          PilotConfig
+	dir          *os.File
+	rpc          *ethclient.Client
+	sendRPC      *ethclient.Client
+	sendMu       *sync.Mutex
+	preferSend2  bool
+	sendSwitched time.Time
+	key          *ecdsa.PrivateKey
+	owner        common.Address
+	state        pilotJournal
+	last         bookState
+	haveLast     bool
+	staleAges    stalePriceAges
+	haveStale    bool
+	afterSend    func()
+	saveHook     func()
+	broadcasts   int
 
-	repins          int
-	stepWrites      int
-	stepWriteTotal  time.Duration
-	stepWriteMax    time.Duration
-	stepPinAgeMS    int64
-	stepFrame       time.Duration
-	stepChecks      time.Duration
-	stepProbe       time.Duration
-	stepSign        time.Duration
-	stepSend        time.Duration
-	stepSettle      time.Duration
-	stepLastSend    time.Time
-	stepWriteAtSend time.Duration
-	stepSends       int
-	writer          *pilotJournalWriter
-	journalLock     *sync.Mutex
+	repins              int
+	stepWrites          int
+	stepWriteTotal      time.Duration
+	stepWriteMax        time.Duration
+	stepPinAgeMS        int64
+	stepFrame           time.Duration
+	stepChecks          time.Duration
+	stepProbe           time.Duration
+	stepSign            time.Duration
+	stepSend            time.Duration
+	stepSettle          time.Duration
+	stepLastSend        time.Time
+	stepWriteAtSend     time.Duration
+	stepSends           int
+	processStarted      time.Time
+	loadedHalt          bool
+	normalTickBegun     bool
+	unknownPlacements   int
+	unknownWaited       time.Duration
+	writer              *pilotJournalWriter
+	journalLock         *sync.Mutex
+	lastJournalSeq      uint64
+	placementBlockedSeq uint64
 }
 
 type journalSnapshot struct {
@@ -117,6 +129,8 @@ type pilotJournalWriter struct {
 	done        chan struct{}
 	stop        chan struct{}
 	journalLock *sync.Mutex
+	workers     sync.WaitGroup
+	stopped     bool
 }
 
 var pilotJournalSync = func(f *os.File) error { return f.Sync() }
@@ -263,6 +277,53 @@ func (w *pilotJournalWriter) intentBytes(data []byte) error {
 	return w.writeBytes(data, seq, "intent", now)
 }
 
+// enqueueIntent hands a state snapshot to an immediate writer and returns
+// without waiting for the disk. Sequence ordering prevents an older write
+// that finishes late from replacing a newer snapshot.
+func (w *pilotJournalWriter) enqueueIntent(data []byte) (uint64, error) {
+	w.mu.Lock()
+	if w.stopped {
+		w.mu.Unlock()
+		return 0, ErrStopped
+	}
+	w.seq++
+	seq := w.seq
+	now := time.Now()
+	w.handovers = append(w.handovers, journalHandover{seq: seq, handed: now})
+	w.workers.Add(1)
+	w.mu.Unlock()
+	go func() {
+		defer w.workers.Done()
+		if err := w.writeBytes(data, seq, "intent", now); err != nil {
+			w.setError(err)
+		}
+	}()
+	return seq, nil
+}
+
+func (w *pilotJournalWriter) waitDurable(ctx context.Context, seq uint64, valid ...func() bool) error {
+	for {
+		if len(valid) != 0 && !valid[0]() {
+			return ErrApproval
+		}
+		w.mu.Lock()
+		err := w.takeErrorLocked()
+		durable := w.durable
+		w.mu.Unlock()
+		if err != nil {
+			return err
+		}
+		if durable >= seq {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
 func (w *pilotJournalWriter) flushPending() {
 	for {
 		w.mu.Lock()
@@ -285,8 +346,12 @@ func (w *pilotJournalWriter) flushPending() {
 }
 
 func (w *pilotJournalWriter) stopAndFlush() error {
+	w.mu.Lock()
+	w.stopped = true
+	w.mu.Unlock()
 	close(w.stop)
 	<-w.done
+	w.workers.Wait()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.err
@@ -445,6 +510,36 @@ func (p *pilot) save() error {
 	return pilotJournalDirSync(p.dir)
 }
 
+// saveIntent records a cancellation or halt without putting the caller on the
+// journal's sync path. Placements use savePlacement instead and wait below.
+func (p *pilot) saveIntent() error {
+	if p.writer == nil {
+		return p.save()
+	}
+	seq, err := p.writer.enqueueIntent(encode(p.state))
+	if err == nil {
+		p.lastJournalSeq = seq
+	}
+	return err
+}
+
+func (p *pilot) savePlacement(ctx context.Context) error {
+	if p.writer == nil {
+		return p.save()
+	}
+	seq, err := p.writer.enqueueIntent(encode(p.state))
+	if err != nil {
+		return err
+	}
+	p.lastJournalSeq = seq
+	started := time.Now()
+	err = p.writer.waitDurable(ctx, seq, func() bool {
+		return !p.stopped() && (!p.haveLast || p.last.fresh(p.cfg))
+	})
+	p.recordJournalWrite(time.Since(started))
+	return err
+}
+
 // saveBackground hands an immutable copy to the single journal writer. Intent
 // saves continue through save and therefore remain on the send path.
 func (p *pilot) saveBackground() error {
@@ -491,7 +586,7 @@ func (p *pilot) nonce(ctx context.Context) error {
 	if latest != p.state.Next {
 		if p.state.Open != nil {
 			p.stop("nonce mismatch")
-			if err := p.save(); err != nil {
+			if err := p.saveIntent(); err != nil {
 				return err
 			}
 		}
@@ -513,6 +608,9 @@ func (p *pilot) signAt(e Envelope, nonce uint64) (*types.Transaction, error) {
 }
 
 func (p *pilot) send(ctx context.Context, s bookState, e Envelope) error {
+	if e.Request.Method == Place && !p.placementAvailable() {
+		return nil
+	}
 	e.Account = p.owner.Hex()
 	e.Chain = 125
 	e.To = c.Perps
@@ -573,16 +671,60 @@ func (p *pilot) send(ctx context.Context, s bookState, e Envelope) error {
 		return ErrApproval
 	}
 	p.state.Attempts = append(p.state.Attempts, pilotAttempt{Intent: e, Epoch: p.state.Epoch, Estimate: estimate})
-	if err = p.save(); err != nil {
+	if e.Request.Method == Place {
+		tx, signErr := p.signAt(e, p.state.Next)
+		if signErr != nil {
+			delete(p.state.Owned, e.Client.String())
+			p.state.Attempts = p.state.Attempts[:len(p.state.Attempts)-1]
+			_ = p.saveIntent()
+			return signErr
+		}
+		p.state.Attempts[len(p.state.Attempts)-1].Hash = tx.Hash()
+	}
+	if e.Request.Method == Place {
+		err = p.savePlacement(ctx)
+	} else {
+		err = p.saveIntent()
+	}
+	if err != nil {
+		if e.Request.Method == Place {
+			delete(p.state.Owned, e.Client.String())
+			p.state.Attempts = p.state.Attempts[:len(p.state.Attempts)-1]
+			_ = p.saveIntent()
+			if errors.Is(err, ErrApproval) || errors.Is(err, context.DeadlineExceeded) {
+				p.placementBlockedSeq = p.lastJournalSeq
+				return nil
+			}
+		}
 		return err
 	}
 	if e.Request.Method == Place {
 		p.recordPinAge(s)
 	}
+	if e.Request.Method == Place {
+		return p.broadcast(ctx, func() bool {
+			return p.fits(ctx, s, 0, 1) && !p.stopped() && s.fresh(p.cfg) && uint64(time.Now().Unix()) < e.Request.Deadline
+		})
+	}
 	return p.broadcast(ctx)
 }
 
-func (p *pilot) broadcast(ctx context.Context) error {
+func (p *pilot) placementAvailable() bool {
+	if p.placementBlockedSeq == 0 || p.writer == nil {
+		return true
+	}
+	p.writer.mu.Lock()
+	durable := p.writer.durable
+	p.writer.mu.Unlock()
+	if durable < p.placementBlockedSeq {
+		fmt.Println("placement waits for journal")
+		return false
+	}
+	p.placementBlockedSeq = 0
+	return true
+}
+
+func (p *pilot) broadcast(ctx context.Context, placementOK ...func() bool) error {
 	a := &p.state.Attempts[len(p.state.Attempts)-1]
 	tx, err := p.signAt(a.Intent, p.state.Next)
 	if err != nil {
@@ -592,15 +734,27 @@ func (p *pilot) broadcast(ctx context.Context) error {
 		return errors.New("reconstruction mismatch")
 	}
 	a.Hash = tx.Hash()
-	if err = p.save(); err != nil {
-		return err
+	if a.Intent.Request.Method != Place {
+		if err = p.saveIntent(); err != nil {
+			return err
+		}
 	}
 	if p.broadcasts >= p.cfg.MaxTransactions {
 		return ErrBudget
 	}
 	p.broadcasts++
 	sendStarted := time.Now()
-	err = p.rpc.SendTransaction(ctx, tx)
+	var stillValid func() bool
+	if len(placementOK) != 0 {
+		stillValid = placementOK[0]
+	}
+	if a.Intent.Request.Method == Place {
+		err = p.submit(ctx, tx, a.Intent.Request.Method, stillValid)
+	} else {
+		var unanswered bool
+		err, unanswered = p.sendCancel(ctx, tx, 1500*time.Millisecond)
+		_ = unanswered
+	}
 	p.addPhase(&p.stepSend, sendStarted)
 	p.stepLastSend = time.Now()
 	p.stepWriteAtSend = p.stepWriteTotal
@@ -643,7 +797,7 @@ func (p *pilot) confirm(ctx context.Context) error {
 			if a.Reverted {
 				p.stop("revert")
 			}
-			return p.save()
+			return p.saveIntent()
 		}
 		if !errors.Is(err, ethereum.NotFound) {
 			return err
@@ -657,6 +811,114 @@ func (p *pilot) confirm(ctx context.Context) error {
 }
 
 func (p *pilot) recover(ctx context.Context) error {
+	{
+		latest, err := retryRead(ctx, func() (uint64, error) { return p.rpc.NonceAt(ctx, p.owner, nil) })
+		if err != nil {
+			return err
+		}
+		if latest < p.state.Next {
+			deadline, ok := ctx.Deadline()
+			for latest < p.state.Next && (!ok || time.Now().Before(deadline)) {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(100 * time.Millisecond):
+				}
+				latest, err = retryRead(ctx, func() (uint64, error) { return p.rpc.NonceAt(ctx, p.owner, nil) })
+				if err != nil {
+					return err
+				}
+			}
+			if latest < p.state.Next {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				return context.DeadlineExceeded
+			}
+		}
+		tailStart := len(p.state.Attempts)
+		for tailStart > 0 && p.state.Attempts[tailStart-1].Block == 0 {
+			tailStart--
+		}
+		unsettled := p.state.Attempts[tailStart:]
+		knownThrough := p.state.Next + uint64(len(unsettled))
+		if latest > knownThrough {
+			settled := append([]pilotAttempt(nil), p.state.Attempts[:tailStart]...)
+			withdrawn := append([]pilotAttempt(nil), p.state.Withdrawn...)
+			gas := new(big.Int).Set(p.state.GasUSD)
+			expired := append([]pilotAttempt(nil), p.state.ExpiredUncommitted...)
+			unknown := append([]uint64(nil), p.state.Unknown...)
+			for _, a := range unsettled {
+				if a.Intent.Nonce >= latest {
+					continue
+				}
+				r, receiptErr := retryRead(ctx, func() (*types.Receipt, error) {
+					return p.rpc.TransactionReceipt(ctx, a.Hash)
+				})
+				if errors.Is(receiptErr, ethereum.NotFound) {
+					for _, wa := range withdrawn {
+						if wa.Intent.Nonce == a.Intent.Nonce {
+							r, receiptErr = retryRead(ctx, func() (*types.Receipt, error) { return p.rpc.TransactionReceipt(ctx, wa.Hash) })
+							if receiptErr == nil {
+								a = wa
+							}
+							break
+						}
+					}
+				}
+				if receiptErr != nil && !errors.Is(receiptErr, ethereum.NotFound) {
+					return receiptErr
+				}
+				if receiptErr == nil && r != nil && r.BlockNumber != nil && r.EffectiveGasPrice != nil {
+					a.Block = r.BlockNumber.Uint64()
+					a.BlockHash = r.BlockHash
+					a.Used = r.GasUsed
+					a.EffectiveWei = r.EffectiveGasPrice
+					a.Reverted = r.Status != 1
+					cost := new(big.Int).Mul(r.EffectiveGasPrice, new(big.Int).SetUint64(r.GasUsed))
+					gas.Add(gas, cost.Mul(cost, big.NewInt(p.cfg.GasTokenUSD)))
+					settled = append(settled, a)
+					continue
+				}
+				expired = append(expired, a)
+				unknown = append(unknown, a.Intent.Nonce)
+			}
+			for _, wa := range withdrawn {
+				won := false
+				for _, done := range settled {
+					if done.Intent.Nonce == wa.Intent.Nonce && done.Hash == wa.Hash {
+						won = true
+						break
+					}
+				}
+				if !won {
+					expired = append(expired, wa)
+				}
+			}
+			for n := p.state.Next + uint64(len(unsettled)); n < latest; n++ {
+				unknown = append(unknown, n)
+			}
+			seen := make(map[uint64]bool, len(unknown))
+			unique := unknown[:0]
+			for _, n := range unknown {
+				if !seen[n] {
+					seen[n] = true
+					unique = append(unique, n)
+				}
+			}
+			p.state.GasUSD = gas
+			for _, n := range unique {
+				p.bookUnknown(n)
+			}
+			p.state.ExpiredUncommitted = expired
+			p.state.Withdrawn = nil
+			p.state.Attempts = settled
+			p.stop("journal behind chain")
+			p.state.Next = latest
+			p.state.Resting = nil
+			return p.saveIntent()
+		}
+	}
 	// A power cut after the withdrawal intent leaves the replacement cancel
 	// window in Attempts and the original placements in Withdrawn. Settlement
 	// resolves either transaction for each contested nonce.
@@ -702,7 +964,7 @@ func (p *pilot) recover(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if h.Hash != a.BlockHash || a.Intent.Nonce+1 != p.state.Next {
+		if h.Hash != a.BlockHash || (a.Intent.Nonce+1 != p.state.Next && !(p.state.Halt == "journal behind chain" && a.Intent.Nonce+1 < p.state.Next)) {
 			return errors.New("journal diverged")
 		}
 		if p.state.Pulling && len(p.state.Resting) > 0 {
@@ -746,7 +1008,7 @@ func (p *pilot) recover(ctx context.Context) error {
 			return err
 		} else if trip != "" {
 			p.stop(trip)
-			if err := p.save(); err != nil {
+			if err := p.saveIntent(); err != nil {
 				return err
 			}
 			return ErrStopped
@@ -937,7 +1199,7 @@ func (p *pilot) withdrawPlacementWindow(ctx context.Context, start int) error {
 		}
 	}
 	fmt.Printf("withdrawn placement first_nonce=%d count=%d\n", w[prefix].Intent.Nonce, len(w)-prefix)
-	if err := p.save(); err != nil {
+	if err := p.saveIntent(); err != nil {
 		p.state = oldState
 		return err
 	}
@@ -993,7 +1255,7 @@ func (p *pilot) retireExpired(ctx context.Context, start int) error {
 	p.state.ExpiredUncommitted = append(p.state.ExpiredUncommitted, suffix...)
 	p.state.Attempts = p.state.Attempts[:cut]
 	fmt.Printf("expired uncommitted first_nonce=%d count=%d height=%d\n", next, len(suffix), h.Number)
-	return p.save()
+	return p.saveIntent()
 }
 
 func (p *pilot) lookupHash(ctx context.Context, h common.Hash) (*types.Transaction, error) {

@@ -16,9 +16,10 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 )
 
-// Every transaction that reaches the node must already stand in the journal on
-// disk, and a placement's client id must be owned there: a restart after a
-// crash at that moment has nothing else to recognise the order by.
+// Every placement that reaches the node must already stand in the journal on
+// disk, with its client id owned there: a restart after a crash at that moment
+// has nothing else to recognise the order by. A cancel does not wait for the
+// disk: the way out of the book must not depend on it.
 func TestPilotJournalWindowOnDiskAtSend(t *testing.T) {
 	var mu sync.Mutex
 	var faults []string
@@ -84,6 +85,9 @@ func journalLacks(file, raw string) (fault string, place bool) {
 			return "placement not owned on disk: " + a.Hash.Hex(), place
 		}
 		return "", place
+	}
+	if len(tx.Data()) >= 4 && hexutil.Encode(tx.Data()[:4]) == "0x51ba46e1" { // cancelByCloid
+		return "", false
 	}
 	return "not in the journal on disk: " + tx.Hash().Hex(), false
 }

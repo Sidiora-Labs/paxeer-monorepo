@@ -22,12 +22,17 @@ func setting(name, fallback string) string {
 	}
 	return fallback
 }
+func validEndpoint(raw string) bool {
+	endpoint, err := url.Parse(raw)
+	return err == nil && endpoint.Host != "" && endpoint.User == nil && endpoint.RawQuery == "" && endpoint.Fragment == "" && (endpoint.Scheme == "https" || endpoint.Scheme == "http" && endpoint.Hostname() == "127.0.0.1")
+}
 func run(ctx context.Context) error {
+	var err error
 	cfg := sender.PilotDefaults()
 	cfg.Directory = setting("MM_DATA", "data")
 	cfg.RPC = setting("MM_RPC", "https://api9.mainnet-beta.paxeer.network")
-	endpoint, err := url.Parse(cfg.RPC)
-	if err != nil || endpoint.Host == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || endpoint.Scheme != "https" && !(endpoint.Scheme == "http" && endpoint.Hostname() == "127.0.0.1") {
+	cfg.SendRPC = os.Getenv("MM_SEND_RPC")
+	if !validEndpoint(cfg.RPC) || cfg.SendRPC != "" && !validEndpoint(cfg.SendRPC) {
 		return errors.New("invalid RPC endpoint")
 	}
 	cfg.MaxOpen, err = strconv.Atoi(setting("MM_MAX_OPEN", strconv.Itoa(cfg.MaxOpen)))

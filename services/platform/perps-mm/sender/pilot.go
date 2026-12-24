@@ -28,7 +28,7 @@ import (
 // PilotConfig is for a dedicated, newly enrolled BTC account. USD settings
 // are whole dollars. Stop fractions use millionths of approved capital.
 type PilotConfig struct {
-	RPC, KeyFile, Directory, Account                  string
+	RPC, SendRPC, KeyFile, Directory, Account         string
 	EnrollNonce                                       uint64
 	CapitalUSD, LevelUSD, MaxPositionUSD, GasTokenUSD int64
 	Levels, FirstBP, StepBP, MaxTransactions, MaxOpen int
@@ -162,7 +162,8 @@ func (p *pilot) reset() error {
 	incident, reason := p.state.StopID, p.state.Halt
 	p.state.Halt = ""
 	p.state.StopID = ""
-	if err := p.save(); err != nil {
+	p.state.Unknown = nil
+	if err := p.saveIntent(); err != nil {
 		return err
 	}
 	fmt.Printf("reset accepted incident=%s prior_halt=%q verified_empty=true nonce=%d\n", incident, reason, p.state.Next)
@@ -226,7 +227,7 @@ func (p *pilot) round(ctx context.Context, action string) (PilotReport, error) {
 			p.stop(trip)
 		}
 
-		if err = p.save(); err != nil {
+		if err = p.saveIntent(); err != nil {
 			return report, err
 		}
 		report.Remaining = len(p.state.Wave)
@@ -236,7 +237,7 @@ func (p *pilot) round(ctx context.Context, action string) (PilotReport, error) {
 			if len(s.Orders) == 0 {
 				p.state.Pulling = false
 				p.rereadUsed = false
-				if err = p.save(); err != nil {
+				if err = p.saveIntent(); err != nil {
 					return report, err
 				}
 				if action == "reset" && trip == "" {
@@ -285,14 +286,14 @@ func (p *pilot) round(ctx context.Context, action string) (PilotReport, error) {
 		old, next := s.lookup(step.Old), s.lookup(step.New)
 		if next != nil && (next.SizeBase.String() != step.Base || next.FilledBase.Sign() != 0 || next.LimitPrice.String() != step.Limit || next.IsLong != step.Buy || next.Deadline <= uint64(s.Head.Timestamp)+1) {
 			p.stop("successor changed")
-			if err = p.save(); err != nil {
+			if err = p.saveIntent(); err != nil {
 				return report, err
 			}
 			continue
 		}
 		if next != nil && old == nil {
 			p.state.Wave = p.state.Wave[1:]
-			if err = p.save(); err != nil {
+			if err = p.saveIntent(); err != nil {
 				return report, err
 			}
 			report.Remaining = len(p.state.Wave)
@@ -314,7 +315,7 @@ func (p *pilot) round(ctx context.Context, action string) (PilotReport, error) {
 		} else {
 			if p.state.Owned[step.New.String()] {
 				p.stop("missing successor")
-				if err = p.save(); err != nil {
+				if err = p.saveIntent(); err != nil {
 					return report, err
 				}
 				continue
@@ -400,7 +401,28 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 	if chain.Cmp(big.NewInt(125)) != 0 {
 		return empty, ErrInvalid
 	}
-	p := pilot{timing: timing, cfg: cfg, dir: dir, rpc: rpc, key: key, owner: owner, afterSend: afterSend, journalLock: new(sync.Mutex)}
+	var sendRPC *ethclient.Client
+	if cfg.SendRPC != "" && cfg.SendRPC != cfg.RPC {
+		sendCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		sendConn, dialErr := gethrpc.DialOptions(sendCtx, cfg.SendRPC, gethrpc.WithHTTPClient(&http.Client{}))
+		if dialErr == nil {
+			sendRPC = ethclient.NewClient(sendConn)
+			sendChain, chainErr := sendRPC.ChainID(sendCtx)
+			if chainErr != nil || sendChain.Cmp(big.NewInt(125)) != 0 {
+				fmt.Println("send node unavailable, using primary")
+				sendRPC.Close()
+				sendRPC = nil
+			}
+		}
+		cancel()
+		if sendRPC == nil && dialErr != nil {
+			fmt.Println("send node unavailable, using primary")
+		}
+	}
+	if sendRPC != nil {
+		defer sendRPC.Close()
+	}
+	p := pilot{timing: timing, cfg: cfg, dir: dir, rpc: rpc, sendRPC: sendRPC, sendMu: new(sync.Mutex), key: key, owner: owner, afterSend: afterSend, journalLock: new(sync.Mutex)}
 	raw, err := os.ReadFile(filepath.Join(cfg.Directory, "journal.json"))
 	if action == "setup" {
 		if os.Getenv("OWNER_APPROVED") != "BTC_PILOT_20000" || cfg.CapitalUSD != 20000 {
@@ -435,6 +457,8 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 	}
 	p.state.Epoch++
 	if action == "serve" {
+		p.processStarted = time.Now()
+		p.loadedHalt = p.state.Halt != ""
 		p.writer = newPilotJournalWriter(dir, p.journalLock)
 		serveErr := p.serve(ctx)
 		writerErr := p.stopWriter()
@@ -448,7 +472,7 @@ func runPilot(ctx context.Context, cfg PilotConfig, action string, afterSend fun
 		p.state.Pulling = true
 		p.repins = 0
 		p.state.Wave = nil
-		if err = p.save(); err != nil {
+		if err = p.saveIntent(); err != nil {
 			return empty, err
 		}
 	}

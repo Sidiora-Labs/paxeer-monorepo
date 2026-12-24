@@ -71,7 +71,7 @@ func (p *pilot) tick(ctx context.Context, last *pilotHead) error {
 	if rereadEligible(p, s, trip) {
 		p.rereadUsed = true
 		if ok := p.reread(ctx, s); ok {
-			return p.save()
+			return p.saveIntent()
 		}
 	}
 	if trip != "" {
@@ -180,7 +180,7 @@ func (p *pilot) serve(ctx context.Context) (err error) {
 	p.state.Pulling = true
 	p.repins = 0
 	p.state.Wave = nil
-	if err := p.save(); err != nil {
+	if err := p.saveIntent(); err != nil {
 		return err
 	}
 	var last pilotHead
@@ -193,7 +193,7 @@ func (p *pilot) serve(ctx context.Context) (err error) {
 			err = p.recover(step)
 			if err == nil {
 				action := "pull"
-				if p.state.Halt != "" {
+				if p.state.Halt != "" && p.state.Halt != "journal behind chain" {
 					action = "reset"
 				}
 				_, err = p.round(step, action)
@@ -204,6 +204,8 @@ func (p *pilot) serve(ctx context.Context) (err error) {
 			cancel()
 		}
 		if err == nil {
+			p.normalTickBegun = true
+			p.state.Unknown = nil
 			p.broadcasts = 0
 			err = p.measuredTick(ctx, &last)
 		}
@@ -234,13 +236,29 @@ func (p *pilot) serve(ctx context.Context) (err error) {
 			settledBefore := p.settled()
 			cancellationsOnly := reason == "watchdog timeout" && cancellationDrain(p.state.Attempts)
 			p.stop(reason)
-			if e := p.save(); e != nil {
+			if e := p.saveIntent(); e != nil {
 				return e
 			}
 			fmt.Println(p.haltLine())
 			drainStarted := time.Now()
 			clean := p.emergency(drainStarted)
-			if !healAllowed(startupLatch, reason, settledBefore, cancellationsOnly, clean, p.settled()) || !transient(p.state.Halt) {
+			allowed := healAllowed(startupLatch, reason, settledBefore, cancellationsOnly, clean, p.settled())
+			if reason == "journal behind chain" && p.killResume() == "" && clean && p.settled() {
+				allowed = true
+			}
+			if !allowed || (!transient(p.state.Halt) && !(reason == "journal behind chain" && p.killResume() == "" && clean && p.settled())) {
+				if reason == "journal behind chain" {
+					condition := p.killResume()
+					if condition == "" && !clean {
+						condition = "drain not clean"
+					}
+					if condition == "" && !p.settled() {
+						condition = "unsettled attempts"
+					}
+					if condition != "" {
+						fmt.Printf("not resuming: %s\n", condition)
+					}
+				}
 				return ErrStopped
 			}
 			if err = p.heal(ctx, &last, drainStarted); err != nil {
@@ -340,6 +358,19 @@ func (p *pilot) settled() bool {
 	return len(a) == 0 || a[len(a)-1].Block != 0
 }
 
+func (p *pilot) killResume() string {
+	if p.loadedHalt {
+		return "halt was already in the journal at process start"
+	}
+	if p.normalTickBegun {
+		return "a normal tick has begun"
+	}
+	if len(p.state.Unknown) < 1 || len(p.state.Unknown) > 6 {
+		return fmt.Sprintf("unknown nonce count %d outside 1..6", len(p.state.Unknown))
+	}
+	return ""
+}
+
 func (p *pilot) restartSlot(now int64) bool {
 	recent := p.state.Restarts[:0]
 	for _, t := range p.state.Restarts {
@@ -364,13 +395,25 @@ func (p *pilot) heal(ctx context.Context, last *pilotHead, drainStarted time.Tim
 			return ErrStopped
 		case <-time.After(250 * time.Millisecond):
 		}
-		if p.stopped() || !transient(p.state.Halt) || !p.settled() {
+		if p.stopped() || (!transient(p.state.Halt) && !(p.state.Halt == "journal behind chain" && p.killResume() == "")) || !p.settled() {
+			if p.state.Halt == "journal behind chain" {
+				condition := "unsettled attempts"
+				if p.stopped() {
+					condition = "stop file"
+				} else if c := p.killResume(); c != "" {
+					condition = c
+				}
+				if condition == "" {
+					condition = "unsettled attempts"
+				}
+				fmt.Printf("not resuming: %s\n", condition)
+			}
 			return ErrStopped
 		}
 		_, read, _ := p.timing.stats()
 		step, cancel := context.WithTimeout(ctx, p.budget(read))
 		s, err := p.snapshot(step)
-		if err == nil {
+		if err == nil && !(p.state.Halt == "journal behind chain" && p.killResume() == "") {
 			err = p.nonce(step)
 		}
 		cancel()
@@ -380,52 +423,165 @@ func (p *pilot) heal(ctx context.Context, last *pilotHead, drainStarted time.Tim
 			}
 		}
 		if err != nil {
+			if p.state.Halt == "journal behind chain" {
+				fmt.Printf("not resuming: %v\n", err)
+			}
 			return err
 		}
 		if len(s.Orders) != 0 {
 			p.stop("orders after drain")
-			if err = p.save(); err != nil {
+			if err = p.saveIntent(); err != nil {
 				return err
 			}
 			p.emergency(time.Now())
 			return ErrStopped
+		}
+		if p.state.Halt == "journal behind chain" {
+			if condition := p.killResume(); condition != "" {
+				fmt.Printf("not resuming: %s\n", condition)
+				return ErrStopped
+			}
+			if s.Position.SizeBase != nil && s.Position.SizeBase.Sign() != 0 {
+				fmt.Println("not resuming: position after drain")
+				return ErrStopped
+			}
+			placements, classifyErr := p.classifyUnknowns(ctx, p.state.Unknown)
+			if classifyErr != nil {
+				fmt.Printf("not resuming: %v\n", classifyErr)
+				return ErrStopped
+			}
+			p.unknownPlacements = placements
+			waitStarted := time.Now()
+			if err = p.waitUnknownValidity(ctx, p.unknownPlacements); err != nil {
+				fmt.Printf("not resuming: %v\n", err)
+				return err
+			}
+			p.unknownWaited += time.Since(waitStarted)
+			drainStarted = time.Now()
+			if err = p.nonceQuiet(ctx); err != nil {
+				latest, nonceErr := retryRead(ctx, func() (uint64, error) { return p.rpc.NonceAt(ctx, p.owner, nil) })
+				if nonceErr != nil {
+					fmt.Printf("not resuming: %v\n", nonceErr)
+					return ErrStopped
+				}
+				if latest > p.state.Next {
+					if !p.emergency(time.Now()) {
+						fmt.Println("not resuming: re-drain failed")
+						return ErrStopped
+					}
+					drainStarted = time.Now()
+					continue
+				}
+				if latest < p.state.Next {
+					continue
+				}
+				fmt.Printf("not resuming: nonce did not settle: %v\n", err)
+				return ErrStopped
+			}
+			// Re-read the account immediately before releasing the halt.
+			freshCtx, freshCancel := context.WithTimeout(ctx, time.Minute)
+			var fresh bookState
+			var freshErr error
+			for {
+				_, freshRead, _ := p.timing.stats()
+				readStep, readCancel := context.WithTimeout(freshCtx, p.budget(freshRead))
+				fresh, freshErr = p.snapshot(readStep)
+				readCancel()
+				if freshErr == nil || (!errors.Is(freshErr, errReadBusy) && !errors.Is(freshErr, context.DeadlineExceeded)) {
+					break
+				}
+				if p.stopped() || freshCtx.Err() != nil {
+					break
+				}
+				select {
+				case <-freshCtx.Done():
+				case <-time.After(250 * time.Millisecond):
+				}
+			}
+			freshCancel()
+			if freshErr != nil {
+				fmt.Printf("not resuming: %v\n", freshErr)
+				return ErrStopped
+			}
+			if len(fresh.Orders) != 0 {
+				p.stop("orders after drain")
+				_ = p.saveIntent()
+				p.emergency(time.Now())
+				fmt.Println("not resuming: orders after drain")
+				return ErrStopped
+			}
+			if fresh.Position.SizeBase != nil && fresh.Position.SizeBase.Sign() != 0 {
+				fmt.Println("not resuming: position after drain")
+				return ErrStopped
+			}
+			s = fresh
 		}
 		if s.Head.Number <= last.Number {
 			return ErrStopped
 		}
 		_, trip, err := p.observe(s)
 		if err != nil {
+			if p.state.Halt == "journal behind chain" {
+				fmt.Printf("not resuming: %v\n", err)
+			}
 			return err
 		}
 		if trip == "stale price" {
-			if err = p.save(); err != nil {
+			if err = p.saveIntent(); err != nil {
 				return err
 			}
 			continue
 		}
 		if trip != "" {
+			if p.state.Halt == "journal behind chain" {
+				fmt.Printf("not resuming: %s\n", trip)
+			}
 			p.stop(trip)
-			if err = p.save(); err != nil {
+			if err = p.saveIntent(); err != nil {
 				return err
 			}
 			return ErrStopped
 		}
 		port, err := p.portfolio(s)
 		if err != nil {
+			if p.state.Halt == "journal behind chain" {
+				fmt.Printf("not resuming: %v\n", err)
+			}
 			return err
 		}
 		if err = risk.PilotAdmission(port, risk.Raw(s.Account.EquityUsd), risk.Units(p.cfg.MaxPositionUSD)); err != nil {
+			if p.state.Halt == "journal behind chain" {
+				fmt.Printf("not resuming: %v\n", err)
+			}
 			return err
 		}
-		if ctx.Err() != nil || p.stopped() || !s.fresh(p.cfg) || !p.restartSlot(time.Now().Unix()) {
+		if ctx.Err() != nil || p.stopped() {
+			return ErrStopped
+		}
+		if !s.fresh(p.cfg) {
+			if p.state.Halt == "journal behind chain" {
+				continue
+			}
+			return ErrStopped
+		}
+		if !p.restartSlot(time.Now().Unix()) {
+			if p.state.Halt == "journal behind chain" {
+				fmt.Println("not resuming: restart slot unavailable")
+			}
 			return ErrStopped
 		}
 		*last = s.Head
 		p.state.Halt, p.state.StopID = "", ""
-		if err = p.save(); err != nil {
+		unknownCount, placementCount, waited := len(p.state.Unknown), p.unknownPlacements, p.unknownWaited
+		p.state.Unknown = nil
+		p.unknownPlacements, p.unknownWaited = 0, 0
+		if err = p.saveIntent(); err != nil {
 			return err
 		}
 		fmt.Printf("resuming height=%d restarts_hour=%d\n", s.Head.Number, len(p.state.Restarts))
+		if unknownCount != 0 {
+			fmt.Printf("resuming after kill unknown=%d placements=%d waited_s=%d\n", unknownCount, placementCount, int(waited/time.Second))
+		}
 		return nil
 	}
 }

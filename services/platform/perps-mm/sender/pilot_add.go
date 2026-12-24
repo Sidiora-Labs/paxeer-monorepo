@@ -66,6 +66,9 @@ func (p *pilot) room(s bookState, buy bool) (*big.Int, error) {
 }
 
 func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) error {
+	if !p.placementAvailable() {
+		return nil
+	}
 	var candidates []pilotAttempt
 	var prior []*Request
 	taken := make(map[byte]uint64)
@@ -213,7 +216,18 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 		p.state.Owned[a.Intent.Client.String()] = true
 		p.state.Attempts = append(p.state.Attempts, a)
 	}
-	if err = p.save(); err != nil {
+	if err = p.savePlacement(ctx); err != nil {
+		// A placement whose journal did not become durable is withdrawn and
+		// its client ids remain permanently consumed.
+		for _, a := range p.state.Attempts[start:] {
+			delete(p.state.Owned, a.Intent.Client.String())
+		}
+		p.state.Attempts = p.state.Attempts[:start]
+		_ = p.saveIntent()
+		if errors.Is(err, ErrApproval) || errors.Is(err, context.DeadlineExceeded) {
+			p.placementBlockedSeq = p.lastJournalSeq
+			return nil
+		}
 		return err
 	}
 	revoke := func(from int) error {
@@ -221,7 +235,7 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 			delete(p.state.Owned, a.Intent.Client.String())
 		}
 		p.state.Attempts = p.state.Attempts[:start+from]
-		return p.save()
+		return p.saveIntent()
 	}
 	for i, a := range window {
 		if !p.fits(ctx, s, i, len(window)-i) {
@@ -248,7 +262,9 @@ func (p *pilot) addWindow(ctx context.Context, s bookState, steps []pilotStep) e
 			}
 			p.recordPinAge(s)
 			sendStarted := time.Now()
-			err = p.rpc.SendTransaction(context.WithValue(ctx, submission{}, true), tx)
+			err = p.submit(context.WithValue(ctx, submission{}, true), tx, Place, func() bool {
+				return p.fits(ctx, s, i, 1) && !p.stopped() && s.fresh(p.cfg) && uint64(time.Now().Unix()) < a.Intent.Request.Deadline
+			})
 			p.addPhase(&p.stepSend, sendStarted)
 			p.stepLastSend = time.Now()
 			p.stepWriteAtSend = p.stepWriteTotal
