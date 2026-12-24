@@ -244,6 +244,11 @@ const officialRegistryPillStyles = {
   ...registryPillStyles,
   borderColor: { _dark: 'rgba(135, 168, 255, 0.42)', _light: 'rgba(43, 79, 218, 0.38)' },
   bg: 'badge.blue.bg',
+  css: {
+    '& > img': { marginRight: 0 },
+    // the copy button keeps its touch size and gives up its empty side room, so that the name stays on one line on a phone
+    '& > button': { marginLeft: { base: '-6px', lg: 1 }, marginRight: { base: '-12px', lg: 0 } },
+  },
 } as const;
 
 const getRegistryPillStyles = (entry: ReturnType<typeof getRegistryEntry>) =>
