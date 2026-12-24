@@ -1213,7 +1213,7 @@ const circulationModel = "supply_minus_pool_reserve_v1"
 // windowChange applies the priceChangeBps24h rule to the window starting at
 // start: compare the latest price event at the anchor with the latest price
 // event strictly before start.
-func (p *PublicStatsProjector) windowChange(ctx context.Context, tx pgx.Tx, anchor publicAnchor, pool string, syncs []syncEvent, current *priceEvent, opening *big.Int, created, start int64) (*string, string, error) {
+func (p *PublicStatsProjector) windowChange(ctx context.Context, tx pgx.Tx, anchor publicAnchor, pool string, syncs []syncEvent, current *priceEvent, opening *big.Int, created, start int64) (*string, *string, string, error) {
 	var baseline *priceEvent
 	for i := range syncs {
 		if syncs[i].timestamp < start {
@@ -1222,12 +1222,12 @@ func (p *PublicStatsProjector) windowChange(ctx context.Context, tx pgx.Tx, anch
 	}
 	before, err := p.latestFillTx(ctx, tx, anchor, pool, start)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	if before != nil {
 		e, err := p.swapPriceTx(ctx, tx, before.fill, before.timestamp)
 		if err != nil {
-			return nil, "", err
+			return nil, nil, "", err
 		}
 		baseline = latestOf(baseline, &e)
 	}
@@ -1241,13 +1241,14 @@ func (p *PublicStatsProjector) windowChange(ctx context.Context, tx pgx.Tx, anch
 		mark = current.price
 	}
 	if base == nil || mark == nil {
-		return nil, valueInsufficientHistory, nil
+		return nil, nil, valueInsufficientHistory, nil
 	}
 	change, ok := priceChangeBps(base, mark)
 	if !ok {
-		return nil, valueUnavailable, nil
+		return nil, nil, valueUnavailable, nil
 	}
-	return change, valueComplete, nil
+	baseRaw := base.String()
+	return change, &baseRaw, valueComplete, nil
 }
 
 func (p *PublicStatsProjector) poolStatsTx(ctx context.Context, tx pgx.Tx, anchor publicAnchor, emitters []string, pool, token, creator string, created, end int64) (PublicPoolStats, *committedFill, error) {
@@ -1293,13 +1294,14 @@ func (p *PublicStatsProjector) poolStatsTx(ctx context.Context, tx pgx.Tx, ancho
 	if err != nil {
 		return doc, nil, err
 	}
-	if doc.PriceChangeBps24h, doc.ChangeBaselineQuality, err = p.windowChange(ctx, tx, anchor, pool, syncs, current, opening, created, start); err != nil {
+	if doc.PriceChangeBps24h, doc.PriceChangeBaseWad24h, doc.ChangeBaselineQuality, err = p.windowChange(ctx, tx, anchor, pool, syncs, current, opening, created, start); err != nil {
 		return doc, nil, err
 	}
 	changes := []**string{&doc.PriceChangeBps5m, &doc.PriceChangeBps1h, &doc.PriceChangeBps6h}
 	qualities := []*string{&doc.ChangeBaselineQuality5m, &doc.ChangeBaselineQuality1h, &doc.ChangeBaselineQuality6h}
+	bases := []**string{&doc.PriceChangeBaseWad5m, &doc.PriceChangeBaseWad1h, &doc.PriceChangeBaseWad6h}
 	for i, seconds := range publicChangeWindows {
-		if *changes[i], *qualities[i], err = p.windowChange(ctx, tx, anchor, pool, syncs, current, opening, created, end-seconds); err != nil {
+		if *changes[i], *bases[i], *qualities[i], err = p.windowChange(ctx, tx, anchor, pool, syncs, current, opening, created, end-seconds); err != nil {
 			return doc, nil, err
 		}
 	}

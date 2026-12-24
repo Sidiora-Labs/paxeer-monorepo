@@ -549,10 +549,11 @@ func TestPublicMarketStatsFromRealPaxeerPool(t *testing.T) {
 	// Every window's baseline is the sell, 25h before: all four changes agree.
 	for _, w := range []struct {
 		change  *string
+		base    *string
 		quality string
-	}{{doc.PriceChangeBps5m, doc.ChangeBaselineQuality5m}, {doc.PriceChangeBps1h, doc.ChangeBaselineQuality1h}, {doc.PriceChangeBps6h, doc.ChangeBaselineQuality6h}} {
-		if w.change == nil || *w.change != expectedChange.String() || w.quality != "complete" {
-			t.Fatal(w.change, w.quality)
+	}{{doc.PriceChangeBps24h, doc.PriceChangeBaseWad24h, doc.ChangeBaselineQuality}, {doc.PriceChangeBps5m, doc.PriceChangeBaseWad5m, doc.ChangeBaselineQuality5m}, {doc.PriceChangeBps1h, doc.PriceChangeBaseWad1h, doc.ChangeBaselineQuality1h}, {doc.PriceChangeBps6h, doc.PriceChangeBaseWad6h, doc.ChangeBaselineQuality6h}} {
+		if w.change == nil || *w.change != expectedChange.String() || w.base == nil || *w.base != previousPrice.String() || w.quality != "complete" {
+			t.Fatal(w.change, w.base, w.quality)
 		}
 	}
 	// The pool paid 95000000 tokens to the deployer, who had sent 1000 to the
@@ -592,7 +593,7 @@ func TestPublicMarketStatsFromRealPaxeerPool(t *testing.T) {
 		return v.Mul(v, big.NewInt(10000)).Quo(v, base).String()
 	}
 	short, long := bps(nextPrice, price3), bps(previousPrice, price3)
-	if short == long || *doc.PriceChangeBps5m != short || *doc.PriceChangeBps1h != short || *doc.PriceChangeBps6h != long || *doc.PriceChangeBps24h != long || doc.ChangeBaselineQuality5m != "complete" || doc.ChangeBaselineQuality1h != "complete" || doc.ChangeBaselineQuality6h != "complete" || doc.ChangeBaselineQuality != "complete" {
+	if short == long || *doc.PriceChangeBps5m != short || *doc.PriceChangeBps1h != short || *doc.PriceChangeBps6h != long || *doc.PriceChangeBps24h != long || valueOrNil(doc.PriceChangeBaseWad5m) != nextPrice.String() || valueOrNil(doc.PriceChangeBaseWad1h) != nextPrice.String() || valueOrNil(doc.PriceChangeBaseWad6h) != previousPrice.String() || valueOrNil(doc.PriceChangeBaseWad24h) != previousPrice.String() || doc.ChangeBaselineQuality5m != "complete" || doc.ChangeBaselineQuality1h != "complete" || doc.ChangeBaselineQuality6h != "complete" || doc.ChangeBaselineQuality != "complete" {
 		t.Fatal(short, long, *doc.PriceChangeBps5m, *doc.PriceChangeBps1h, *doc.PriceChangeBps6h, *doc.PriceChangeBps24h)
 	}
 	circulating.Add(circulating, big.NewInt(190000000))
@@ -603,6 +604,32 @@ func TestPublicMarketStatsFromRealPaxeerPool(t *testing.T) {
 		t.Fatal(stored.sequence, stored.frame.Revision)
 	}
 	f.assertPrice(thirdFill, "4", 3)
+
+	// A later sell falls below the prior mark. The short windows use the third
+	// buy as their base, while the longer windows use the first buy still inside
+	// their respective history. Every base is served in unrounded spot WADs.
+	ts4 := ts3 + 2*3600
+	height4 := height3 + 1000
+	sellPrice := new(big.Int).Div(new(big.Int).Mul(previousPrice, big.NewInt(9900)), big.NewInt(10000))
+	fourth := realTransaction{Hash: "0x" + strings.Repeat("c", 64), From: deployer, BlockNumber: height4, BlockHash: "0x" + strings.Repeat("6", 64)}
+	tokensIn4 := realLog{LogIndex: 0, Address: f.real.Token, Topics: []string{transferTopic, "0x000000000000000000000000" + deployer[2:], poolTopic(f.real.Pool)}, Data: encodeWords(big.NewInt(190000000))}
+	swap4 := realLog{LogIndex: 1, Address: f.real.EventEmitter, Topics: []string{swapEventTopic, poolTopic(f.real.Pool), "0x000000000000000000000000" + deployer[2:]}, Data: encodeWords(big.NewInt(0), big.NewInt(190000000), big.NewInt(2000000), big.NewInt(60000), sellPrice, big.NewInt(ts4), big.NewInt(height4))}
+	f.rawLog(fourth, tokensIn4)
+	f.rawLog(fourth, swap4)
+	f.transfer(fourth, tokensIn4)
+	f.block(height4, fourth.BlockHash)
+	fourthFill := f.fill(fourth, swap4, ts4)
+	f.advance(height4+10, "0x"+strings.Repeat("5", 64))
+	if result, err = projector.RefreshOnce(f.ctx, time.Unix(ts4+30, 0)); err != nil || result.Appended != 1 || result.Prices != 1 {
+		t.Fatal(result, err)
+	}
+	stored = f.frame(f.real.Pool)
+	doc = stored.frame.Payload
+	fallShort, fallLong := bps(price3, sellPrice), bps(previousPrice, sellPrice)
+	if !strings.HasPrefix(fallShort, "-") || !strings.HasPrefix(fallLong, "-") || *doc.PriceChangeBps5m != fallShort || *doc.PriceChangeBps1h != fallShort || *doc.PriceChangeBps6h != fallLong || *doc.PriceChangeBps24h != fallLong || valueOrNil(doc.PriceChangeBaseWad5m) != price3.String() || valueOrNil(doc.PriceChangeBaseWad1h) != price3.String() || valueOrNil(doc.PriceChangeBaseWad6h) != previousPrice.String() || valueOrNil(doc.PriceChangeBaseWad24h) != previousPrice.String() {
+		t.Fatalf("fallShort=%s fallLong=%s changes=%s/%s/%s/%s bases=%s/%s/%s/%s", fallShort, fallLong, valueOrNil(doc.PriceChangeBps5m), valueOrNil(doc.PriceChangeBps1h), valueOrNil(doc.PriceChangeBps6h), valueOrNil(doc.PriceChangeBps24h), valueOrNil(doc.PriceChangeBaseWad5m), valueOrNil(doc.PriceChangeBaseWad1h), valueOrNil(doc.PriceChangeBaseWad6h), valueOrNil(doc.PriceChangeBaseWad24h))
+	}
+	f.assertPrice(fourthFill, "5", 4)
 
 	// A frozen pool fails closed: the projector refuses and appends nothing.
 	f.exec(`INSERT INTO stats.accounting_pool_fences(pool,frozen) VALUES($1,true) ON CONFLICT(pool) DO UPDATE SET frozen=true`, f.real.Pool)
@@ -615,7 +642,7 @@ func TestPublicMarketStatsFromRealPaxeerPool(t *testing.T) {
 	if _, err = projector.RefreshOnce(f.ctx, time.Unix(ts3+60, 0)); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if final := f.frame(f.real.Pool); final.sequence != 3 || final.outbox != 3 {
+	if final := f.frame(f.real.Pool); final.sequence != 4 || final.outbox != 4 {
 		t.Fatal(final.sequence, final.outbox)
 	}
 }
@@ -673,9 +700,8 @@ func TestValidatePublicStatsFrameBindings(t *testing.T) {
 	}
 }
 
-// A frame produced by the newer writer can be the prior head while this
-// compatibility build refreshes the pool. The next frame must still validate
-// and omit fields that this build does not populate.
+// A frame produced by the newer writer can be the prior head while the pool is
+// refreshed. The next frame must validate and advance the revision.
 func TestPublicMarketStatsReadsPriceChangeBaseFieldsFromPriorFrame(t *testing.T) {
 	f := newPublicFixture(t)
 	p := f.projector()
@@ -703,9 +729,6 @@ WHERE topic=$1`, "market.stats."+f.real.Pool)
 	got := f.frame(f.real.Pool)
 	if got.frame.Revision != "2" {
 		t.Fatalf("revision=%s, want 2", got.frame.Revision)
-	}
-	if strings.Contains(string(got.wire), "priceChangeBaseWad") {
-		t.Fatalf("compatibility frame unexpectedly wrote base fields: %s", got.wire)
 	}
 }
 
@@ -818,6 +841,7 @@ func TestPublicStatsWaitsForPendingTransferWithoutDelayingPrice(t *testing.T) {
 	f.advance(33963761, f.real.Blocks["33963761"].Hash)
 	p := f.projector()
 	now := time.Unix(f.real.Blocks["33963749"].Timestamp+60, 0)
+	f.openingState("10000000000", "0", "1000000000000000", f.real.Transactions[0].BlockNumber, 14)
 
 	var cursor []byte
 	if err := f.pg.QueryRow(f.ctx, "SELECT last_event FROM "+publicTestHolders+".tokens WHERE token=$1", f.real.Token).Scan(&cursor); err != nil {
@@ -858,6 +882,11 @@ func TestPublicStatsWaitsForPendingTransferWithoutDelayingPrice(t *testing.T) {
 	if pricedDoc.SpotPriceWad == nil || *pricedDoc.SpotPriceWad == *prior.SpotPriceWad || valueOrNil(pricedDoc.HolderCount) != valueOrNil(prior.HolderCount) {
 		t.Fatalf("price-change frame lost price or old holders: prior=%+v priced=%+v", prior, pricedDoc)
 	}
+	for _, base := range []*string{pricedDoc.PriceChangeBaseWad5m, pricedDoc.PriceChangeBaseWad1h, pricedDoc.PriceChangeBaseWad6h, pricedDoc.PriceChangeBaseWad24h} {
+		if base == nil {
+			t.Fatalf("pending price-change frame lost a base: %+v", pricedDoc)
+		}
+	}
 	supply, ok := new(big.Int).SetString(valueOrNil(pricedDoc.TotalSupplyRaw), 10)
 	if !ok {
 		t.Fatal("invalid total supply in price-change frame")
@@ -887,6 +916,11 @@ func TestPublicStatsWaitsForPendingTransferWithoutDelayingPrice(t *testing.T) {
 	doc := final.frame.Payload
 	if doc.HolderCount == nil || valueOrNil(doc.HolderCount) == valueOrNil(prior.HolderCount) || doc.SpotPriceWad == nil || *doc.SpotPriceWad != *pricedDoc.SpotPriceWad || valueOrNil(doc.SpotPriceUsdlRaw) != valueOrNil(pricedDoc.SpotPriceUsdlRaw) {
 		t.Fatalf("missing verified holdings: holder=%s price=%s want price=%s doc=%+v", valueOrNil(doc.HolderCount), valueOrNil(doc.SpotPriceWad), valueOrNil(pricedDoc.SpotPriceWad), doc)
+	}
+	for _, pair := range [][2]*string{{doc.PriceChangeBaseWad5m, pricedDoc.PriceChangeBaseWad5m}, {doc.PriceChangeBaseWad1h, pricedDoc.PriceChangeBaseWad1h}, {doc.PriceChangeBaseWad6h, pricedDoc.PriceChangeBaseWad6h}, {doc.PriceChangeBaseWad24h, pricedDoc.PriceChangeBaseWad24h}} {
+		if valueOrNil(pair[0]) != valueOrNil(pair[1]) {
+			t.Fatalf("holder catch-up changed price-change base: final=%s pending=%s", valueOrNil(pair[0]), valueOrNil(pair[1]))
+		}
 	}
 }
 

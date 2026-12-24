@@ -87,14 +87,15 @@ func TestPublicStatsOpeningPriceCreation(t *testing.T) {
 			}
 			for i, change := range []*string{doc.PriceChangeBps24h, doc.PriceChangeBps5m, doc.PriceChangeBps1h, doc.PriceChangeBps6h} {
 				quality := []string{doc.ChangeBaselineQuality, doc.ChangeBaselineQuality5m, doc.ChangeBaselineQuality1h, doc.ChangeBaselineQuality6h}[i]
+				base := []*string{doc.PriceChangeBaseWad24h, doc.PriceChangeBaseWad5m, doc.PriceChangeBaseWad1h, doc.PriceChangeBaseWad6h}[i]
 				if tc.price == "" {
-					if change != nil || quality != valueInsufficientHistory {
-						t.Fatalf("missing creation mark: %v %s", change, quality)
+					if change != nil || base != nil || quality != valueInsufficientHistory {
+						t.Fatalf("missing creation mark: %v %v %s", change, base, quality)
 					}
 					continue
 				}
-				if change == nil || *change != "0" || quality != valueComplete {
-					t.Fatalf("creation window %d: %v %s", i, change, quality)
+				if change == nil || *change != "0" || base == nil || *base != tc.price || quality != valueComplete {
+					t.Fatalf("creation window %d: %v %v %s", i, change, base, quality)
 				}
 			}
 		})
@@ -129,9 +130,10 @@ func TestPublicStatsOpeningPriceWindowBaseline(t *testing.T) {
 			}
 			for i, change := range []*string{doc.PriceChangeBps24h, doc.PriceChangeBps5m, doc.PriceChangeBps1h, doc.PriceChangeBps6h} {
 				quality := []string{doc.ChangeBaselineQuality, doc.ChangeBaselineQuality5m, doc.ChangeBaselineQuality1h, doc.ChangeBaselineQuality6h}[i]
+				base := []*string{doc.PriceChangeBaseWad24h, doc.PriceChangeBaseWad5m, doc.PriceChangeBaseWad1h, doc.PriceChangeBaseWad6h}[i]
 				wantQuality := valueComplete
-				if change == nil || *change != "98" || quality != wantQuality {
-					t.Fatalf("window %d: %v %s, want 98 %s", i, change, quality, wantQuality)
+				if change == nil || *change != "98" || base == nil || *base != "10000000000000" || quality != wantQuality {
+					t.Fatalf("window %d: %v %v %s, want 98 %s", i, change, base, quality, wantQuality)
 				}
 			}
 			if doc.ChangeBaselineQuality5m != tc.quality {
@@ -271,7 +273,7 @@ func TestPublicStatsOpeningPriceSourceIntegrity(t *testing.T) {
 	stamp := f.real.Blocks["33963749"].Timestamp
 	anchor := publicAnchor{Position: Position{ChainID: "125", Height: "33963749", TransactionIndex: "0", LogIndex: "0"}, timestamp: stamp}
 	for _, current := range []*priceEvent{nil, {price: big.NewInt(1)}} {
-		change, quality, err := f.projector().windowChange(f.ctx, tx, anchor, f.real.Pool, nil, current, big.NewInt(0), stamp-10, stamp-5)
+		change, _, quality, err := f.projector().windowChange(f.ctx, tx, anchor, f.real.Pool, nil, current, big.NewInt(0), stamp-10, stamp-5)
 		if err != nil {
 			t.Fatal(err)
 		}
