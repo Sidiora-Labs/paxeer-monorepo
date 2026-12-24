@@ -45,6 +45,7 @@ const (
 var actions = map[string]string{
 	"CollateralDeposited":    ActionCollateralDeposited,
 	"OrderPlaced":            ActionPlaceOrder,
+	"OrderTriggerRejected":   ActionModifyOrder,
 	"LimitOrderCreated":      ActionPlaceOrder,
 	"StopLimitOrderCreated":  ActionPlaceOrder,
 	"StopLossOrderCreated":   ActionPlaceOrder,

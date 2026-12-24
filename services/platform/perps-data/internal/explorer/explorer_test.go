@@ -257,7 +257,7 @@ func TestExplorer(t *testing.T) {
 	t.Run("action_mapping", func(t *testing.T) {
 		mapping := map[string]string{
 			"OrderPlaced": "Place Order", "LimitOrderCreated": "Place Order", "StopLimitOrderCreated": "Place Order", "StopLossOrderCreated": "Place Order",
-			"OrderCancelled": "Cancel Order", "OrderExpired": "Cancel Order", "LimitOrderCancelled": "Cancel Order", "LimitOrderExpired": "Cancel Order",
+			"OrderCancelled": "Cancel Order", "OrderExpired": "Cancel Order", "OrderTriggerRejected": "Modify Order", "LimitOrderCancelled": "Cancel Order", "LimitOrderExpired": "Cancel Order",
 			"StopLimitCancelled": "Cancel Order", "StopLossOrderCancelled": "Cancel Order",
 			"LimitOrderModified": "Modify Order", "PositionTpSlSet": "Modify Order", "OrderTriggered": "Modify Order", "StopLimitActivated": "Modify Order",
 			"Fill": "OROB Fill", "LimitOrderExecuted": "OROB Fill", "StopLimitExecuted": "OROB Fill", "StopLossOrderExecuted": "OROB Fill",

@@ -232,6 +232,11 @@ func (c *chain) options(id string, a common.Address, limit string) {
 		"order_id, time_in_force, reduce_only, limit_price, acceptable_price, deadline, cloid", id, int16(0), false, limit, "0", int64(0), cloid[:])
 }
 
+func (c *chain) triggerRejected(id string, a common.Address, orderType uint8) {
+	f := c.fact("trigger_rejected", a, decode.PerpsAddress, 0)
+	c.put(decode.OrderTriggerRejectedRow{Fact: f, OrderID: id, OrderType: orderType}, "order_id, order_type", id, int16(orderType))
+}
+
 func (c *chain) triggered(id string, a common.Address) {
 	f := c.fact("triggered", a, decode.PerpsAddress, 0)
 	c.put(decode.OrderTriggeredRow{Fact: f, OrderID: id, MarketID: "0", MarkPrice: "61050"}, "order_id, market_id, mark_price", id, "0", "61050")
@@ -408,6 +413,11 @@ FROM perps.orders WHERE order_id = $1`
 		c.options("9", traderB, "50000")
 		c.project()
 		c.want(q, []string{"1000000", "active", "50000", "0", "0", "false", "0", "c101d000000000000000000000000000", "null", "null", "20", "null"}, "9")
+
+		c.next(21, t0.Add(time.Second))
+		c.triggerRejected("8", traderA, 3)
+		c.project()
+		c.want(`SELECT status, closed_block::text, order_type::text FROM perps.orders WHERE order_id = $1`, []string{"active", "null", "0"}, "8")
 
 		c.next(21, t0.Add(time.Second))
 		c.fill("0", "8", "9", traderA, traderB, "50000", "400000")

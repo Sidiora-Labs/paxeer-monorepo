@@ -225,6 +225,23 @@ func accounts(res *decode.Result) []common.Address {
 func TestPerpsAccountLookup(t *testing.T) {
 	ctx := context.Background()
 	xCarol := common.HexToAddress("0xca201000000000000000000000000000000ca201")
+
+	t.Run("trigger_rejected_resolves_order_from_earlier_block", func(t *testing.T) {
+		tx := lookupDB(t)
+		state := newRecordedState(t)
+		state.ownOrder(900010, xAlice)
+		res, err := registry(t, state).Decode(ctx, tx, []decode.Log{perpsLog(t, "OrderTriggerRejected", 0, n(900010), uint8(2))})
+		if err != nil || len(res.Raw) != 0 || len(res.Decoded) != 1 {
+			t.Fatalf("decode %+v, err %v", res, err)
+		}
+		row, ok := res.Decoded[0].Rows[0].(decode.OrderTriggerRejectedRow)
+		if !ok || row.Account != xAlice || row.OrderID != "900010" || row.OrderType != 2 {
+			t.Fatalf("row %+v, want earlier order owner and refused type", res.Decoded[0].Rows[0])
+		}
+		if len(state.calls) != 1 || state.calls[0].height != xBlock-1 {
+			t.Fatalf("state calls %+v, want order lookup at prior block", state.calls)
+		}
+	})
 	noCloid := [16]byte{1}
 
 	t.Run("unstored_ids_resolve_at_the_height_before_and_persist", func(t *testing.T) {

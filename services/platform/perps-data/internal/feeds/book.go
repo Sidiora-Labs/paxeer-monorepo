@@ -369,16 +369,19 @@ func loadOrderRows(ctx context.Context, db *sql.DB, market string, block, txInde
 			f                                decode.Fact
 			orderID                          string
 			marketID, size, limit            sql.NullString
+			orderType                        sql.NullInt64
 			long                             sql.NullBool
 			makerID, takerID, price, fillUSD sql.NullString
 		)
-		if err := rows.Scan(&f.Block, &f.TxIndex, &f.LogIndex, &f.Sub, &f.Kind, &orderID, &marketID, &long, &size, &limit,
+		if err := rows.Scan(&f.Block, &f.TxIndex, &f.LogIndex, &f.Sub, &f.Kind, &orderID, &marketID, &orderType, &long, &size, &limit,
 			&makerID, &takerID, &price, &fillUSD); err != nil {
 			return nil, err
 		}
 		switch f.Kind {
 		case "placed":
 			out = append(out, decode.OrderPlacedRow{Fact: f, OrderID: orderID, MarketID: marketID.String, IsLong: long.Bool, SizeUSD: size.String})
+		case "trigger_rejected":
+			out = append(out, decode.OrderTriggerRejectedRow{Fact: f, OrderID: orderID, OrderType: uint8(orderType.Int64)})
 		case "options":
 			out = append(out, decode.OrderOptionsRow{Fact: f, OrderID: orderID, LimitPrice: cmp.Or(limit.String, "0")})
 		case "cancelled":
@@ -397,11 +400,11 @@ func loadOrderRows(ctx context.Context, db *sql.DB, market string, block, txInde
 	return out, rows.Err()
 }
 
-const orderRowsSQL = `SELECT block, tx_index, log_index, sub, kind, order_id::text, market_id::text, is_long, size_usd::text,
+const orderRowsSQL = `SELECT block, tx_index, log_index, sub, kind, order_id::text, market_id::text, order_type, is_long, size_usd::text,
 		limit_price::text, NULL, NULL, NULL, NULL
 	FROM perps.order_events WHERE block = $1 AND tx_index = $2 AND log_index = $3
 	UNION ALL
-	SELECT block, tx_index, log_index, sub, kind, '0', market_id::text, taker_is_long, NULL, NULL,
+	SELECT block, tx_index, log_index, sub, kind, '0', market_id::text, NULL, taker_is_long, NULL, NULL,
 		maker_order_id::text, taker_order_id::text, price::text, size_usd::text
 	FROM perps.fills WHERE block = $1 AND tx_index = $2 AND log_index = $3
 	ORDER BY 1, 2, 3, 4`

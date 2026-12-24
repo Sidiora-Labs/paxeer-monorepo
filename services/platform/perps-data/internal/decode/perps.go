@@ -293,6 +293,13 @@ func (b *batch) feeType(v uint8) uint8 {
 	return v
 }
 
+func (b *batch) orderType(v uint8) uint8 {
+	if v > 5 {
+		b.enumUnknown++
+	}
+	return v
+}
+
 // perpsEvents is the decoding table of contracts/data-services.md section 6
 // for 0x1015: every event contracts/perps.md section 18 lists as emitted.
 var perpsEvents = []eventDecoder{
@@ -330,7 +337,13 @@ var perpsEvents = []eventDecoder{
 			b.orders[id] = f.Account
 			b.projected["order "+id] = true
 		}
-		return []Row{OrderPlacedRow{f, id, f.Account, r.u256(marketIDField), r.u8("orderType"), r.flag("isLong"), r.u256("triggerPrice"), r.u256(sizeUSDField)}}
+		return []Row{OrderPlacedRow{f, id, f.Account, r.u256(marketIDField), b.orderType(r.u8("orderType")), r.flag("isLong"), r.u256("triggerPrice"), r.u256(sizeUSDField)}}
+	}},
+	{"OrderTriggerRejected", func(b *batch, f Fact, r *reader) []Row {
+		f.Kind = "trigger_rejected"
+		id := r.u256(orderIDField)
+		f.Account = b.orderUser(r, f, id)
+		return []Row{OrderTriggerRejectedRow{f, id, b.orderType(r.u8("orderType"))}}
 	}},
 	{"OrderOptions", func(b *batch, f Fact, r *reader) []Row {
 		f.Kind = "options"
@@ -525,6 +538,15 @@ type OrderPlacedRow struct {
 	IsLong       bool
 	TriggerPrice string
 	SizeUSD      string
+}
+
+// OrderTriggerRejectedRow is a perps.order_events row for a refused attached
+// take-profit or stop-loss trigger. It is a fact only and does not change the
+// parent order projection.
+type OrderTriggerRejectedRow struct {
+	Fact
+	OrderID   string
+	OrderType uint8
 }
 
 // OrderOptionsRow is a perps.order_events row of kind options.
@@ -783,6 +805,7 @@ func (CollateralDepositedRow) Table() string       { return collateralEventsTabl
 func (CollateralWithdrawnRow) Table() string       { return collateralEventsTable }
 func (CollateralTransferredRow) Table() string     { return collateralEventsTable }
 func (OrderPlacedRow) Table() string               { return orderEventsTable }
+func (OrderTriggerRejectedRow) Table() string      { return orderEventsTable }
 func (OrderOptionsRow) Table() string              { return orderEventsTable }
 func (OrderCancelledRow) Table() string            { return orderEventsTable }
 func (OrderExpiredRow) Table() string              { return orderEventsTable }

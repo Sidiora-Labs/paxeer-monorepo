@@ -201,6 +201,9 @@ func TestPerpsDecoders(t *testing.T) {
 		{name: "OrderPlaced", log: packLog(t, "OrderPlaced", 4, big.NewInt(1), alice, big.NewInt(0), uint8(0), true,
 			u(t, "59000000000000000000000"), u(t, "5999710000000000000000")),
 			want: []Row{OrderPlacedRow{txFact(4, "placed", alice), "1", alice, "0", 0, true, "59000000000000000000000", "5999710000000000000000"}}},
+		{name: "OrderTriggerRejected", prelude: []Log{placed(1, alice)},
+			log:  packLog(t, "OrderTriggerRejected", 4, big.NewInt(1), uint8(3)),
+			want: []Row{OrderTriggerRejectedRow{txFact(4, "trigger_rejected", alice), "1", 3}}},
 		{name: "OrderOptions", prelude: []Log{placed(1, alice)},
 			log: packLog(t, "OrderOptions", 4, big.NewInt(1), uint8(2), true, u(t, "59000000000000000000000"), u(t, "59500000000000000000000"),
 				uint64(1800000100), cloid),
@@ -276,8 +279,8 @@ func TestPerpsDecoders(t *testing.T) {
 			u(t, "60000000000000000000000"), u(t, "5500000000000000000"))),
 			want: []Row{ADLMatchedRow{endFact(4, "matched", carol), "0", "9", carol, "6000000000000000000000", "60000000000000000000000", "5500000000000000000"}}},
 	}
-	if len(cases) != 30 {
-		t.Fatalf("%d event cases, the decoding table has 30 rows at 0x1015", len(cases))
+	if len(cases) != 31 {
+		t.Fatalf("%d event cases, the decoding table has 31 rows at 0x1015", len(cases))
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -554,6 +557,13 @@ func TestPerpsDecoders(t *testing.T) {
 		}
 		if v := counter(t, m, "perps_indexer_enum_unknown_total"); v != "5" {
 			t.Fatalf("enum unknown %s, want 5", v)
+		}
+		res, err = r.Decode(context.Background(), nil, []Log{placed(1, alice), packLog(t, "OrderTriggerRejected", 25, big.NewInt(1), uint8(255))})
+		if err != nil || len(res.Decoded) != 2 || res.Decoded[1].Rows[0].(OrderTriggerRejectedRow).OrderType != 255 {
+			t.Fatalf("unknown trigger type result %+v, err %v", res, err)
+		}
+		if v := counter(t, m, "perps_indexer_enum_unknown_total"); v != "6" {
+			t.Fatalf("unknown trigger type %s, want 6", v)
 		}
 	})
 

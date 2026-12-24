@@ -87,6 +87,7 @@ Argument columns are the event arguments in snake_case in signature order, typed
 | perps.collateral_events | CollateralWithdrawn | withdrawn | account_arg, amount, new_balance | as above |
 | perps.collateral_events | CollateralTransferred | transferred_out (sub 0, account from), transferred_in (sub 1, account to) | from_account, to_account, amount | as above |
 | perps.order_events | OrderPlaced | placed | order_id, user, market_id, order_type, is_long, trigger_price, size_usd | (order_id, block), (market_id, block), (user, block) |
+| perps.order_events | OrderTriggerRejected | trigger_rejected | order_id, order_type | as above |
 | perps.order_events | OrderOptions | options | order_id, time_in_force, reduce_only, limit_price, acceptable_price, deadline, cloid | as above |
 | perps.order_events | OrderCancelled | cancelled | order_id, user | as above |
 | perps.order_events | OrderExpired | expired | order_id, user, market_id | as above |
@@ -293,6 +294,7 @@ Decoders load the ABI exported by the leaf packages of section 1 and register ty
 | CollateralWithdrawn(address indexed account, uint256 amount, uint256 newBalance) | 0x1015 | collateral_events | withdrawn | account |
 | CollateralTransferred(address indexed from, address indexed to, uint256 amount) | 0x1015 | collateral_events | transferred_out, transferred_in | from, to |
 | OrderPlaced(uint256 indexed orderId, address indexed user, uint256 indexed marketId, uint8 orderType, bool isLong, uint256 triggerPrice, uint256 sizeUsd) | 0x1015 | order_events | placed | user |
+| OrderTriggerRejected(uint256 indexed orderId, uint8 orderType) | 0x1015 | order_events | trigger_rejected | the user of the order's placed row |
 | OrderOptions(uint256 indexed orderId, uint8 timeInForce, bool reduceOnly, uint256 limitPrice, uint256 acceptablePrice, uint64 deadline, bytes16 cloid) | 0x1015 | order_events | options | the user of the order's placed row |
 | OrderCancelled(uint256 indexed orderId, address indexed user) | 0x1015 | order_events | cancelled | user |
 | OrderExpired(uint256 indexed orderId, address indexed user, uint256 indexed marketId) | 0x1015 | order_events | expired | user |
@@ -637,7 +639,7 @@ Action mapping (seven actions, including collateral deposits):
 | --- | --- |
 | Place Order | OrderPlaced, LimitOrderCreated, StopLimitOrderCreated, StopLossOrderCreated |
 | Cancel Order | OrderCancelled, OrderExpired, LimitOrderCancelled, LimitOrderExpired, StopLimitCancelled, StopLossOrderCancelled |
-| Modify Order | LimitOrderModified, PositionTpSlSet, OrderTriggered, StopLimitActivated |
+| Modify Order | LimitOrderModified, PositionTpSlSet, OrderTriggered, OrderTriggerRejected, StopLimitActivated |
 | OROB Fill | one row per Fill (user the taker, side the taker side, price, size sizeUsd); LimitOrderExecuted, StopLimitExecuted, StopLossOrderExecuted, MarketOrderExecuted, NativeSwap, SimpleSwap |
 | Oracle Updated | one row per block that carries pricefeed_aggregate events: hash the block hash, size the count of markets updated, keyed at the first aggregate event of the block |
 | Sealed Batch Executed | one row per perps_endblock and per spot_endblock synthetic receipt: hash the receipt hash, size the count of its logs |

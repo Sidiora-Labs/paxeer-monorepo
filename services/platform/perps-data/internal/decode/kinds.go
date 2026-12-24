@@ -17,6 +17,7 @@ func KindRows() []KindRow {
 		{"collateral_events", "transferred_out", CollateralTransferredRow{}},
 		{"collateral_events", "transferred_in", CollateralTransferredRow{}},
 		{"order_events", "placed", OrderPlacedRow{}},
+		{"order_events", "trigger_rejected", OrderTriggerRejectedRow{}},
 		{"order_events", "options", OrderOptionsRow{}},
 		{"order_events", "cancelled", OrderCancelledRow{}},
 		{"order_events", "expired", OrderExpiredRow{}},
