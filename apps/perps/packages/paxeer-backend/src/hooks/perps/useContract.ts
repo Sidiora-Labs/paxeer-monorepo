@@ -813,6 +813,9 @@ export class TransactionRevertedError extends Error {
 }
 
 const MINED_FAILURE_TOTAL_BUDGET_MS = 3_000;
+const MINED_FAILURE_RETRY_PAUSE_MS = 200;
+const MINED_FAILURE_MAX_ROUNDS = 6;
+const MINED_FAILURE_REQUEST_TIMEOUT_MS = 700;
 
 function replayHasContractData(raw: unknown): boolean {
   return hasRevertData(raw);
@@ -820,10 +823,51 @@ function replayHasContractData(raw: unknown): boolean {
 
 const REPLAY_SUCCESS = Symbol("replay-success");
 
+type MinedTransaction = Awaited<
+  ReturnType<ReturnType<typeof getPublicClient>["getTransaction"]>
+>;
+
+async function findMinedTransaction(
+  hash: Hash,
+  deadline: number,
+): Promise<MinedTransaction | undefined> {
+  const clients = getPreflightEndpointClients();
+  for (let round = 0; round < MINED_FAILURE_MAX_ROUNDS; round++) {
+    if (Date.now() >= deadline) break;
+    const attempts = clients.map((client) =>
+      withTimeout(
+        client.getTransaction({ hash }),
+        Math.min(
+          MINED_FAILURE_REQUEST_TIMEOUT_MS,
+          Math.max(1, deadline - Date.now()),
+        ),
+      )
+        .then((transaction) => ({ transaction }))
+        .catch(() => ({ transaction: undefined })),
+    );
+    const pending = new Set(attempts);
+    while (pending.size > 0) {
+      const result = await Promise.race(
+        [...pending].map((attempt) =>
+          attempt.then((value) => ({ attempt, value })),
+        ),
+      );
+      pending.delete(result.attempt);
+      if (result.value.transaction) return result.value.transaction;
+    }
+    if (round + 1 >= MINED_FAILURE_MAX_ROUNDS || Date.now() >= deadline) break;
+    await new Promise((resolve) =>
+      setTimeout(
+        resolve,
+        Math.min(MINED_FAILURE_RETRY_PAUSE_MS, deadline - Date.now()),
+      ),
+    );
+  }
+  return undefined;
+}
+
 async function replayMinedFailure(
-  transaction: Awaited<
-    ReturnType<ReturnType<typeof getPublicClient>["getTransaction"]>
-  >,
+  transaction: MinedTransaction,
   blockNumber: bigint,
   deadline: number,
 ): Promise<unknown | typeof REPLAY_SUCCESS | undefined> {
@@ -836,28 +880,47 @@ async function replayMinedFailure(
     value: transaction.value,
     gas: transaction.gas,
   } as const;
-  const attempts = clients.map(async (client) => {
-    const remaining = Math.max(1, deadline - Date.now());
-    try {
-      await withTimeout(
-        client.call({ ...call, blockNumber } as any),
-        remaining,
-      );
-      return REPLAY_SUCCESS;
-    } catch (error) {
-      return replayHasContractData(error) ? error : undefined;
+  const replayFromEndpoint = async (client: (typeof clients)[number]) => {
+    for (let round = 0; round < MINED_FAILURE_MAX_ROUNDS; round++) {
+      if (Date.now() >= deadline) return undefined;
+      try {
+        await withTimeout(
+          client.call({ ...call, blockNumber } as any),
+          Math.min(
+            MINED_FAILURE_REQUEST_TIMEOUT_MS,
+            Math.max(1, deadline - Date.now()),
+          ),
+        );
+        return REPLAY_SUCCESS;
+      } catch (error) {
+        if (replayHasContractData(error)) return error;
+        if (round + 1 >= MINED_FAILURE_MAX_ROUNDS || Date.now() >= deadline)
+          return undefined;
+        await new Promise((resolve) =>
+          setTimeout(
+            resolve,
+            Math.min(MINED_FAILURE_RETRY_PAUSE_MS, deadline - Date.now()),
+          ),
+        );
+      }
     }
-  });
-  while (attempts.length > 0 && Date.now() < deadline) {
+    return undefined;
+  };
+  const attempts = clients.map((client) => replayFromEndpoint(client));
+  const pending = new Set(attempts);
+  let sawSuccess = false;
+  while (pending.size > 0 && Date.now() < deadline) {
     const result = await Promise.race(
-      attempts.map((attempt, index) =>
-        attempt.then((value) => ({ index, value })),
+      [...pending].map((attempt) =>
+        attempt.then((value) => ({ attempt, value })),
       ),
     );
-    attempts.splice(result.index, 1);
-    if (result.value !== undefined) return result.value;
+    pending.delete(result.attempt);
+    if (result.value !== undefined && result.value !== REPLAY_SUCCESS)
+      return result.value;
+    if (result.value === REPLAY_SUCCESS) sawSuccess = true;
   }
-  return undefined;
+  return sawSuccess ? REPLAY_SUCCESS : undefined;
 }
 
 async function minedFailureCause(
@@ -868,10 +931,8 @@ async function minedFailureCause(
 ): Promise<unknown | undefined> {
   const deadline = Date.now() + MINED_FAILURE_TOTAL_BUDGET_MS;
   try {
-    const transaction = await withTimeout(
-      getPublicClient().getTransaction({ hash }),
-      Math.min(700, Math.max(1, deadline - Date.now())),
-    );
+    const transaction = await findMinedTransaction(hash, deadline);
+    if (!transaction) return undefined;
     if (
       receipt.gasUsed > 0n &&
       transaction.gas > 0n &&

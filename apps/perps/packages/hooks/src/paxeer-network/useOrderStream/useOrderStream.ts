@@ -22,6 +22,7 @@ import { generateKeyFun } from "../../utils/swr";
 import version from "../../version";
 import { useMarkPricesStream } from "../useMarkPricesStream";
 import { useSymbolsInfo } from "../useSymbolsInfo";
+import { settledValues } from "./settledValues";
 
 type CreateOrderType = "normalOrder" | "algoOrder";
 
@@ -38,19 +39,6 @@ const orderPollers = new Map<string, OrderPoller>();
 function newestFirst(a: any, b: any) {
   const [timeA, timeB] = [a, b].map((row) => row.created_time || Infinity);
   return timeA === timeB ? 0 : timeB - timeA;
-}
-
-/** Every request was tried; a refused one says itself how many orders still stand. */
-function settledValues<T>(results: PromiseSettledResult<T>[]) {
-  const refused = results.flatMap((result) =>
-    result.status === "rejected" ? [result.reason] : [],
-  );
-  if (refused.length === 1) throw refused[0];
-  if (refused.length > 1)
-    throw new SDKError(
-      refused.map((cause) => cause?.message ?? String(cause)).join(" "),
-    );
-  return results.map((result) => (result as PromiseFulfilledResult<T>).value);
 }
 
 function startVisibleOrderPoll(task: () => Promise<unknown>) {
