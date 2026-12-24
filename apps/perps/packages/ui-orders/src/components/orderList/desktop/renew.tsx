@@ -2,18 +2,22 @@ import { FC } from "react";
 import { useMutation } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { OrderEntity } from "@paxeer-network/types";
-import { Button } from "@paxeer-network/ui";
+import { formatSymbol } from "@paxeer-network/utils";
+import { Button, toast } from "@paxeer-network/ui";
+import { errorMessageForDisplay } from "@paxeer-network/paxeer-backend/core/errors/classify";
+import { useRef } from "react";
+import { getRenewOrderToast } from "./renewFeedback";
 
 export const Renew: FC<{ record: any }> = (props) => {
   const { record } = props;
-  const [doCreateOrder, { data, error, reset, isMutating }] = useMutation<
-    OrderEntity,
-    any
-  >("/v1/order");
+  const [doCreateOrder, { isMutating }] = useMutation<any, any>("/v1/order");
+  const submitInFlight = useRef(false);
 
   const { t } = useTranslation();
 
-  const onSubmit = () => {
+  const onSubmit = async () => {
+    if (submitInFlight.current) return;
+    submitInFlight.current = true;
     const data: OrderEntity = {
       symbol: record.symbol,
       order_type: record.type,
@@ -39,7 +43,33 @@ export const Renew: FC<{ record: any }> = (props) => {
       data.client_order_id = record.client_order_id;
     }
 
-    doCreateOrder(data);
+    try {
+      const result = await doCreateOrder(data);
+      const feedback = getRenewOrderToast(result, {
+        type: record.type,
+        quantity: record.quantity,
+      });
+      if ("error" in feedback) {
+        toast.error(feedback.error);
+        return;
+      }
+      toast.success(
+        t(feedback.key, {
+          side: t(
+            String(record.side).toUpperCase() === "BUY"
+              ? "common.buy"
+              : "common.sell",
+          ),
+          quantity: feedback.quantity,
+          filledQuantity: feedback.filledQuantity,
+          market: formatSymbol(record.symbol ?? "", "base"),
+        }),
+      );
+    } catch (error) {
+      toast.error(errorMessageForDisplay(error));
+    } finally {
+      submitInFlight.current = false;
+    }
   };
 
   return (
@@ -50,7 +80,7 @@ export const Renew: FC<{ record: any }> = (props) => {
       loading={isMutating}
       disabled={isMutating}
       onClick={(event) => {
-        if (isMutating) return;
+        if (isMutating || submitInFlight.current) return;
         event.preventDefault();
         event.stopPropagation();
         onSubmit();
