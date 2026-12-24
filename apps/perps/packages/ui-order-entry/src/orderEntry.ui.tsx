@@ -42,6 +42,11 @@ import { PinButton } from "./components/additional/pinButton";
 import { AdvancedTPSLResult } from "./components/advancedTPSLResult";
 import { orderConfirmDialogId } from "./components/dialog/confirm.ui";
 import {
+  getLimitPriceWarning,
+  limitPriceWarningDialogId,
+  LimitPriceWarningText,
+} from "./components/dialog/limitPriceWarning";
+import {
   permissionlessMarketNoticeDesktopDialogId,
   permissionlessMarketNoticeDialogId,
 } from "./components/dialog/permissionlessMarketNotice.ui";
@@ -97,12 +102,29 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     isPermissionlessListing,
     symbol,
     usdcBorrowLimit,
+    markPrice,
   } = props;
   const [oversizeRefusal, setOversizeRefusal] = useState<{
     maxQty: string;
     displayMaxQty: string;
   } | null>(null);
   const [selectedExtraId, setSelectedExtraId] = useState<string | null>(null);
+
+  const limitPriceWarning = useMemo(
+    () =>
+      getLimitPriceWarning({
+        orderType: formattedOrder.order_type,
+        side: formattedOrder.side,
+        orderPrice: formattedOrder.order_price,
+        markPrice,
+      }),
+    [
+      formattedOrder.order_price,
+      formattedOrder.order_type,
+      formattedOrder.side,
+      markPrice,
+    ],
+  );
 
   const [permissionlessAcknowledgedKeys, setPermissionlessAcknowledgedKeys] =
     useLocalStorage<string[]>(
@@ -305,6 +327,25 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
         return Promise.resolve(order);
       })
       .then((order: any) => {
+        const warning = getLimitPriceWarning({
+          orderType: order.order_type,
+          side: order.side,
+          orderPrice: order.order_price,
+          markPrice,
+        });
+        if (warning?.far || warning?.crossing) {
+          cue("press");
+          if (needConfirm) return order;
+          return modal
+            .show(limitPriceWarningDialogId, {
+              order: { ...order, markPrice },
+              quoteDp: symbolInfo.quote_dp,
+            })
+            .then(() => order);
+        }
+        return order;
+      })
+      .then((order: any) => {
         if (isScaledOrder) {
           cue("press");
           return modal.show(scaledOrderConfirmDialogId, {
@@ -321,6 +362,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
               order_quantity: quantityAtPress,
               order_price: priceAtPress,
               native_funding: props.funding,
+              markPrice,
             },
             symbolInfo,
           });
@@ -615,6 +657,18 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
               toggleBBO,
             }}
           />
+
+          {limitPriceWarning && (
+            <div
+              className="oui-flex oui-flex-col oui-gap-1 oui-text-sm oui-text-warning"
+              role="alert"
+            >
+              <LimitPriceWarningText
+                warning={limitPriceWarning}
+                quoteDp={symbolInfo.quote_dp}
+              />
+            </div>
+          )}
 
           {oversizeRefusal && (
             <div

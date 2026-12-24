@@ -200,6 +200,14 @@ export const orderEntry = {
     "Your balance covers at most {{maxQty}} {{base}} at {{leverage}}x.",
   "orderEntry.maxQty.zero": "There is no balance to trade with.",
   "orderEntry.maxQty.use": "Use {{maxQty}} {{base}}",
+  "orderEntry.limitPriceWarning.unavailable":
+    "The market price is unavailable, so this limit price cannot be compared.",
+  "orderEntry.limitPriceWarning.crossing":
+    "This limit order can fill at once near the market price. Limit {{price}}, mark {{markPrice}}, distance {{distance}}%.",
+  "orderEntry.limitPriceWarning.far":
+    "This limit price is {{distance}}% from the market. Check the figures before placing it. Limit {{price}}, mark {{markPrice}}.",
+  "orderEntry.limitPriceWarning.farCrossing":
+    "This limit price is {{distance}}% from the market and can fill at once near the market price. Check the figures before placing it. Limit {{price}}, mark {{markPrice}}.",
   "orderEntry.usdcBorrowLimit.title": "Unable to open position",
   "orderEntry.usdcBorrowLimit.content":
     "This order would cause your USDL borrowing to exceed the {{limit}} USDL limit. Reduce your order size, or deposit/transfer more USDL and try again.",

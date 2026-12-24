@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { utils } from "@paxeer-network/hooks";
+import { getLimitPriceWarning } from "@paxeer-network/hooks";
 import { useOrderEntryFormErrorMsg } from "@paxeer-network/react-app";
-import { OrderType } from "@paxeer-network/types";
+import { OrderSide, OrderType } from "@paxeer-network/types";
 import { Decimal } from "@paxeer-network/utils";
 import { useSymbolContext } from "../../../provider/symbolContext";
 import { usePositionsRowContext } from "../positionsRowContext";
@@ -127,8 +128,18 @@ export const useClosePositionScript = (props: ClosePositionScriptProps) => {
   }, [onSubmit]);
 
   const onDoubleConfirm = useCallback(() => {
-    return onConfirm();
-  }, [onConfirm]);
+    const warning = getLimitPriceWarning({
+      orderType: closeType,
+      side: isBuy ? OrderSide.SELL : OrderSide.BUY,
+      orderPrice: price,
+      markPrice: position.mark_price,
+    });
+    if (!warning?.far) {
+      return onConfirm();
+    }
+    setDialogOpen(true);
+    return Promise.resolve();
+  }, [closeType, isBuy, onConfirm, position.mark_price, price]);
 
   const onCloseSheet = useCallback(() => {
     setSheetOpen(false);

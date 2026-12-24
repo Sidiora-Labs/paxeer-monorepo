@@ -64,7 +64,10 @@ export type {
   ConfigProviderProps,
   ExclusiveConfigProviderProps,
 } from "./configProvider";
-export { PaxeerNetworkConfigProvider, type ChainFilter } from "./configProvider";
+export {
+  PaxeerNetworkConfigProvider,
+  type ChainFilter,
+} from "./configProvider";
 export { ExtendedConfigStore } from "./extendedConfigStore";
 
 export {
@@ -152,7 +155,10 @@ export {
 export * from "./subAccount";
 
 export { usePositionClose } from "./next/positions/usePositionClose";
-export { useMarketList, useMarketMap } from "./paxeer-network/useMarket/market.store";
+export {
+  useMarketList,
+  useMarketMap,
+} from "./paxeer-network/useMarket/market.store";
 
 export * from "./next/tpsl";
 
@@ -160,3 +166,11 @@ export * from "./feature-flag";
 
 export { createTPSLOrderUpdates } from "./services/orderCreator/tpslOrderUpdates";
 export { useAccountFeeTier } from "./native/useAccountFeeTier";
+export {
+  getLimitPriceWarning,
+  getLimitPriceWarningMessage,
+  LIMIT_PRICE_FAR_DISTANCE_PERCENT,
+  formatWarningPrice,
+  type LimitPriceWarning,
+  type LimitPriceWarningMessage,
+} from "./limitPriceWarningRules";
