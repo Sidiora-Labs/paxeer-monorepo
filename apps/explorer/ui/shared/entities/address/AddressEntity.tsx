@@ -246,8 +246,8 @@ const officialRegistryPillStyles = {
   bg: 'badge.blue.bg',
   css: {
     '& > img': { marginRight: 0 },
-    // the copy button keeps its touch size and gives up its empty side room, so that the name stays on one line on a phone
-    '& > button': { marginLeft: { base: '-6px', lg: 1 }, marginRight: { base: '-12px', lg: 0 } },
+    // the copy button keeps its touch size and gives up its empty side room, so that the name stays whole on a phone and a tablet
+    '& > button': { marginLeft: { base: '-6px', lg: '-2px', xl: 1 }, marginRight: { base: '-12px', lg: '-6px', xl: 0 } },
   },
 } as const;
 
