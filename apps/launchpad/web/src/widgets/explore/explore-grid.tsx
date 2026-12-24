@@ -1,7 +1,7 @@
 'use client';
 import { useRef, type ReactNode, type RefCallback } from 'react';
 import { MarketReadNotice } from '@/core/market/read-notice';
-import { useSparkline } from '@/core/market/use-sparkline';
+import { sparklinePoints, useSparkline } from '@/core/market/use-sparkline';
 import { cn } from '@/lib/utils';
 import { CoinCard, LoadMore } from '@/ui/primitives';
 import { formatCompactUsd, formatCount } from '@/utils/format';
@@ -42,7 +42,7 @@ function GridCard({ row, period, starred, onToggleStar }: GridCardProps) {
         description={row.description ?? undefined}
         starred={starred}
         onToggleStar={() => onToggleStar(row.poolAddress)}
-        sparkline={sparkline.data?.closes ?? null}
+        sparkline={sparkline.data ? sparklinePoints(sparkline.data, row.changes['24h'].value) : null}
         footerStats={[
           { label: 'Vol 24h', value: row.volume24h === null ? null : formatCompactUsd(row.volume24h) },
           { label: 'Txns 24h', value: row.txns === null ? null : formatCount(row.txns) },

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { V2ContractTypes } from '@kindle/sdk';
-import { sparklineFromCandles, sparklineHours, sparklineWindow } from './use-sparkline';
+import { sparklineFromCandles, sparklineHours, sparklinePoints, sparklineWindow } from './use-sparkline';
 import { canonicalBound, validateCandles } from './use-candles';
 
 type Candle = V2ContractTypes['Candle'];
@@ -12,6 +12,20 @@ const price = (numerator: string): Price => ({ numerator, denominator: '1000000'
 const candle = (start: string, close: string, coverage: Candle['coverage'] = 'complete'): Candle => ({ poolAddress: pool, interval: '1h', start, open: price(close), high: price(close), low: price(close), close: price(close), coverage, firstPosition: position, lastPosition: position, buyVolumeUsdlRaw: '1', sellVolumeUsdlRaw: '1', volumeUsdlRaw: '2', volumeTokenRaw: '2', trades: '1', largeTradeCount: null, largeTradePolicyId: null, largeTradeThresholdUsdlRaw: null, revision: '1', seriesModelVersion: 'candles-v1', snapshotId: '0f0e2a8e-5b3c-4d8a-9a1e-2c6d7b8f9a01', synthetic: false, uniqueTraderCount: null });
 
 describe('sparkline window and closes', () => {
+  it('uses the served change to restore a young pool launch point', () => {
+    expect(sparklinePoints({ startPrice: null, closes: [125] }, 25)).toEqual([100, 125]);
+    expect(sparklinePoints({ startPrice: null, closes: [80] }, -20)).toEqual([100, 80]);
+    expect(sparklinePoints({ startPrice: null, closes: [125, 135, 125] }, 25)).toEqual([100, 125, 135, 125]);
+  });
+  it('keeps carried opens, unknown changes and flat changes honest', () => {
+    expect(sparklinePoints({ startPrice: 100, closes: [105, 110] }, 10)).toEqual([100, 105, 110]);
+    expect(sparklinePoints({ startPrice: null, closes: [125] }, null)).toEqual([125]);
+    expect(sparklinePoints({ startPrice: null, closes: [125] }, 0)).toEqual([125, 125]);
+    expect(sparklinePoints({ startPrice: null, closes: [] }, 10)).toEqual([]);
+  });
+  it('rejects a candle series whose carried open contradicts the change', () => {
+    expect(sparklinePoints({ startPrice: 100, closes: [80] }, 25)).toBeNull();
+  });
   it('aligns the 24h window to whole hours in canonical UTC millisecond form', () => {
     const window = sparklineWindow(Date.parse('2026-10-12T15:17:42.123Z'));
     expect(window).toEqual({ from: '2026-10-11T16:00:00.000Z', to: '2026-10-12T16:00:00.000Z' });
