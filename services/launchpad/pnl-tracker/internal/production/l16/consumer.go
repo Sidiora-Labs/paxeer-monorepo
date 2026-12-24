@@ -344,7 +344,11 @@ func (c *AccountingConsumer) consumeOrdered(ctx context.Context, subject string,
 			if c.QueueRewards != nil && c.QueueRewards() {
 				reward = &fill
 			}
-			_, inserted, err := applyOwnedLegTx(ctx, tx, g, leg, c.generation, reward)
+			applyOwned := applyOwnedLegTx
+			if c.streamWriter != nil {
+				applyOwned = applyOwnedLegTxDeferred
+			}
+			_, inserted, err := applyOwned(ctx, tx, g, leg, c.generation, reward)
 			if err != nil {
 				return err
 			}

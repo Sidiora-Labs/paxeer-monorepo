@@ -133,6 +133,14 @@ func applyTx(ctx context.Context, tx pgx.Tx, l Leg, fold func(Inventory, Leg) (I
 }
 
 func applyVersionedTx(ctx context.Context, tx pgx.Tx, l Leg, fold func(Inventory, Leg) (Inventory, error), version, statePartition string) (Inventory, bool, error) {
+	return applyVersionedTxWithOutbox(ctx, tx, l, fold, version, statePartition, true)
+}
+
+func applyVersionedTxWithoutOutbox(ctx context.Context, tx pgx.Tx, l Leg, fold func(Inventory, Leg) (Inventory, error), version, statePartition string) (Inventory, bool, error) {
+	return applyVersionedTxWithOutbox(ctx, tx, l, fold, version, statePartition, false)
+}
+
+func applyVersionedTxWithOutbox(ctx context.Context, tx pgx.Tx, l Leg, fold func(Inventory, Leg) (Inventory, error), version, statePartition string, writeOutbox bool) (Inventory, bool, error) {
 	if tx == nil || fold == nil {
 		return Inventory{}, false, errors.New("inventory transaction and fold required")
 	}
@@ -206,6 +214,9 @@ func applyVersionedTx(ctx context.Context, tx pgx.Tx, l Leg, fold func(Inventory
 	}
 	if _, e = tx.Exec(ctx, `INSERT INTO inventory_l16 VALUES($1,1,$2,$3,$4,$5,$6) ON CONFLICT(partition) DO UPDATE SET revision=inventory_l16.revision+1,state=excluded.state,last_identity=excluded.last_identity,height=excluded.height,tx_index=excluded.tx_index,log_index=excluded.log_index`, statePartition, body, id, fmt.Sprint(l.Height), l.TransactionIndex, l.Identity.Log); e != nil {
 		return Inventory{}, false, e
+	}
+	if !writeOutbox {
+		return next, true, nil
 	}
 	_, e = tx.Exec(ctx, `INSERT INTO inventory_l16_outbox VALUES($1,$2,$3,$4)`, version, id, partition, body)
 	return next, e == nil, e
@@ -350,7 +361,15 @@ func ApplyOwnedLegTx(ctx context.Context, tx pgx.Tx, g delivery.GuardedPosition,
 	return applyOwnedLegTx(ctx, tx, g, l, projectionGeneration, nil)
 }
 
+func applyOwnedLegTxDeferred(ctx context.Context, tx pgx.Tx, g delivery.GuardedPosition, l Leg, projectionGeneration string, reward *accounting.FillV1) (Inventory, bool, error) {
+	return applyOwnedLegTxWithOutbox(ctx, tx, g, l, projectionGeneration, reward, false)
+}
+
 func applyOwnedLegTx(ctx context.Context, tx pgx.Tx, g delivery.GuardedPosition, l Leg, projectionGeneration string, reward *accounting.FillV1) (Inventory, bool, error) {
+	return applyOwnedLegTxWithOutbox(ctx, tx, g, l, projectionGeneration, reward, true)
+}
+
+func applyOwnedLegTxWithOutbox(ctx context.Context, tx pgx.Tx, g delivery.GuardedPosition, l Leg, projectionGeneration string, reward *accounting.FillV1, writeOutbox bool) (Inventory, bool, error) {
 	version, err := ownedVersion(projectionGeneration)
 	if err != nil || tx == nil {
 		return Inventory{}, false, errors.New("owned inventory transaction/generation required")
@@ -395,7 +414,11 @@ func applyOwnedLegTx(ctx context.Context, tx pgx.Tx, g delivery.GuardedPosition,
 		return Inventory{}, false, delivery.ErrIntegrity
 	}
 	l.Predecessor = predecessor
-	state, inserted, err := applyVersionedTx(ctx, tx, l, Apply, version, version+":"+partition)
+	apply := applyVersionedTx
+	if !writeOutbox {
+		apply = applyVersionedTxWithoutOutbox
+	}
+	state, inserted, err := apply(ctx, tx, l, Apply, version, version+":"+partition)
 	if err != nil {
 		return state, false, err
 	}
@@ -645,6 +668,14 @@ func (c *AccountingConsumer) appendPortfolioTx(ctx context.Context, tx pgx.Tx, g
 		update, watermark, occurred, err = c.commitFullPortfolioTx(ctx, tx, g, leg, current)
 	} else {
 		update, watermark, occurred, err = portfolioBatch(c.generation, leg.Wallet, g.Position.EffectIdentity, current)
+		if err == nil {
+			traded, rowErr := portfolioRowForPartition(current, g.Position.PartitionKey)
+			if rowErr != nil {
+				err = rowErr
+			} else {
+				err = c.writePortfolioOutboxTx(ctx, tx, g.Position.PartitionKey, g.Position.EffectIdentity, traded.Inventory)
+			}
+		}
 	}
 	if err != nil {
 		return err
@@ -708,7 +739,8 @@ func (c *AccountingConsumer) commitFullPortfolioTx(ctx context.Context, tx pgx.T
 	if err != nil {
 		return update, wireWatermark, "", err
 	}
-	for _, row := range rows {
+	for i := range rows {
+		row := rows[i]
 		if replay, ok := active[row.LogicalPartition]; ok {
 			height, e := strconv.ParseInt(row.Fill.Position.Height, 10, 64)
 			if e != nil {
@@ -720,7 +752,26 @@ func (c *AccountingConsumer) commitFullPortfolioTx(ctx context.Context, tx pgx.T
 					return update, wireWatermark, "", err
 				}
 				if !behind {
-					return update, wireWatermark, "", fmt.Errorf("portfolio replay state mismatch: %w", delivery.ErrGap)
+					reconciled, explained, err := c.reconcileReplayTransfersTx(ctx, tx, leg.Wallet, row, replay)
+					if err != nil {
+						return update, wireWatermark, "", err
+					}
+					if !explained {
+						return update, wireWatermark, "", fmt.Errorf("portfolio replay state mismatch: %w", delivery.ErrGap)
+					}
+					body, err := json.Marshal(reconciled)
+					if err != nil {
+						return update, wireWatermark, "", err
+					}
+					statePartition := Algorithm + ":" + c.generation + ":" + row.LogicalPartition
+					tag, err := tx.Exec(ctx, `UPDATE inventory_l16 SET state=$1 WHERE partition=$2 AND revision=$3`, body, statePartition, row.Revision)
+					if err != nil {
+						return update, wireWatermark, "", err
+					}
+					if tag.RowsAffected() != 1 {
+						return update, wireWatermark, "", delivery.ErrIntegrity
+					}
+					rows[i].Inventory = reconciled
 				}
 			}
 			if replay.Height < height && (replay.State.Unknown != row.Inventory.Unknown || replay.State.IncompleteRealized && !row.Inventory.IncompleteRealized) {
@@ -748,6 +799,13 @@ func (c *AccountingConsumer) commitFullPortfolioTx(ctx context.Context, tx pgx.T
 	}
 	update, wireWatermark, occurred, err := portfolioBatchAfter(c.generation, leg.Wallet, g.Position.EffectIdentity, rows, prior)
 	if err != nil {
+		return update, wireWatermark, "", err
+	}
+	traded, err := portfolioRowForPartition(rows, g.Position.PartitionKey)
+	if err != nil {
+		return update, wireWatermark, "", err
+	}
+	if err = c.writePortfolioOutboxTx(ctx, tx, g.Position.PartitionKey, g.Position.EffectIdentity, traded.Inventory); err != nil {
 		return update, wireWatermark, "", err
 	}
 	observed, err := time.Parse(time.RFC3339, occurred)
@@ -805,6 +863,223 @@ func (c *AccountingConsumer) commitFullPortfolioTx(ctx context.Context, tx pgx.T
 		return update, wireWatermark, "", err
 	}
 	return update, wireWatermark, occurred, nil
+}
+
+func portfolioRowForPartition(rows []portfolioRow, partition string) (portfolioRow, error) {
+	var found portfolioRow
+	count := 0
+	for _, row := range rows {
+		if row.LogicalPartition == partition {
+			found = row
+			count++
+		}
+	}
+	if count != 1 {
+		return portfolioRow{}, fmt.Errorf("traded portfolio partition %q missing or duplicated: %w", partition, delivery.ErrIntegrity)
+	}
+	return found, nil
+}
+
+func (c *AccountingConsumer) writePortfolioOutboxTx(ctx context.Context, tx pgx.Tx, partition, effectIdentity string, state Inventory) error {
+	version, err := ownedVersion(c.generation)
+	if err != nil {
+		return err
+	}
+	var legIdentity string
+	if err = tx.QueryRow(ctx, `SELECT leg_identity FROM inventory_l16_effects WHERE projection_generation=$1 AND partition=$2 AND effect_identity=$3`, c.generation, partition, effectIdentity).Scan(&legIdentity); err != nil {
+		return err
+	}
+	body, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO inventory_l16_outbox(consumer_version,identity,partition,payload) VALUES($1,$2,$3,$4)`, version, legIdentity, partition, body)
+	return err
+}
+
+// reconcileReplayTransfersTx proves that a replay-only difference is made up
+// of immutable, archived transfer legs. Fill legs are folded from the ledger
+// row, while the complete archive fold must equal the trusted replay snapshot.
+func (c *AccountingConsumer) reconcileReplayTransfersTx(ctx context.Context, tx pgx.Tx, wallet string, row portfolioRow, replay RebuildSnapshot) (Inventory, bool, error) {
+	if replay.Partition != row.LogicalPartition || replay.Generation != c.generation || replay.Height <= 0 {
+		return Inventory{}, false, delivery.ErrIntegrity
+	}
+	rows, err := tx.Query(ctx, `SELECT payload,payload_hash FROM inventory_l16_archive_v2 WHERE generation=$1 AND partition=$2 AND (convert_from(payload,'UTF8')::jsonb->'Leg'->>'Height')::numeric<=$3 AND (convert_from(payload,'UTF8')::jsonb->'Leg'->>'Height')::numeric>$4 ORDER BY (convert_from(payload,'UTF8')::jsonb->'Leg'->>'Height')::numeric,(convert_from(payload,'UTF8')::jsonb->'Leg'->>'TransactionIndex')::bigint,(convert_from(payload,'UTF8')::jsonb->'Leg'->'Identity'->>'Log')::bigint`, c.generation, row.LogicalPartition, replay.Height, openingHeight(replay))
+	if err != nil {
+		return Inventory{}, false, err
+	}
+	defer rows.Close()
+	records := make([]EconomicRecord, 0)
+	for rows.Next() {
+		var raw []byte
+		var digest string
+		if err = rows.Scan(&raw, &digest); err != nil {
+			return Inventory{}, false, err
+		}
+		if delivery.Hash(raw) != digest {
+			return Inventory{}, false, delivery.ErrIntegrity
+		}
+		var record EconomicRecord
+		if err = json.Unmarshal(raw, &record); err != nil {
+			return Inventory{}, false, err
+		}
+		records = append(records, record)
+	}
+	if err = rows.Err(); err != nil {
+		return Inventory{}, false, err
+	}
+	return reconcileReplayRecords(wallet, row, replay, records)
+}
+
+func reconcileReplayRecords(wallet string, row portfolioRow, replay RebuildSnapshot, records []EconomicRecord) (Inventory, bool, error) {
+	if replay.Partition != row.LogicalPartition || replay.Generation == "" {
+		return Inventory{}, false, delivery.ErrIntegrity
+	}
+	fillHeight, err := strconv.ParseUint(row.Fill.Position.Height, 10, 64)
+	if err != nil {
+		return Inventory{}, false, err
+	}
+	fillTx, err := strconv.ParseUint(row.Fill.Position.TransactionIndex, 10, 32)
+	if err != nil {
+		return Inventory{}, false, err
+	}
+	fillLog, err := strconv.ParseUint(row.Fill.Position.LogIndex, 10, 32)
+	if err != nil {
+		return Inventory{}, false, err
+	}
+	full := openingState(replay.OpeningUnknownRaw)
+	candidates := []Inventory{full}
+	candidateSet := map[Inventory]struct{}{full: {}}
+	rowValues, err := row.Inventory.values()
+	if err != nil {
+		return Inventory{}, false, err
+	}
+	rowQuantity := new(big.Int).Add(rowValues[0], rowValues[1])
+	suffixTradeQuantity := make([]*big.Int, len(records)+1)
+	suffixTradeQuantity[len(records)] = new(big.Int)
+	for i := len(records) - 1; i >= 0; i-- {
+		suffixTradeQuantity[i] = new(big.Int).Set(suffixTradeQuantity[i+1])
+		quantity, quantityErr := Uint256(records[i].Leg.Quantity)
+		if quantityErr != nil {
+			return Inventory{}, false, quantityErr
+		}
+		switch records[i].Leg.Kind {
+		case sideBuy:
+			suffixTradeQuantity[i].Add(suffixTradeQuantity[i], quantity)
+		case sideSell:
+			suffixTradeQuantity[i].Sub(suffixTradeQuantity[i], quantity)
+		}
+	}
+	foundFill := false
+	movementCount := 0
+	lastIdentity := ""
+	var prior *Leg
+	for i, record := range records {
+		if record.Leg.Wallet != wallet || record.Leg.Token != row.Fill.Token.Address {
+			return Inventory{}, false, delivery.ErrIntegrity
+		}
+		identity, identityErr := record.Leg.Identity.Key()
+		if identityErr != nil || record.Leg.Predecessor != lastIdentity || !hash.MatchString(record.BlockHash) || record.TokenDecimals == nil || *record.TokenDecimals < 0 || *record.TokenDecimals > 255 {
+			return Inventory{}, false, delivery.ErrIntegrity
+		}
+		if record.Leg.Height > uint64(replay.Height) {
+			return Inventory{}, false, delivery.ErrGap
+		}
+		if prior != nil && (record.Leg.Height < prior.Height || record.Leg.Height == prior.Height && (record.Leg.TransactionIndex < prior.TransactionIndex || record.Leg.TransactionIndex == prior.TransactionIndex && record.Leg.Identity.Log <= prior.Identity.Log)) {
+			return Inventory{}, false, delivery.ErrIntegrity
+		}
+		if !replay.ObservedThrough.IsZero() && record.CommittedAt.After(replay.ObservedThrough) {
+			return Inventory{}, false, delivery.ErrGap
+		}
+		full, err = replayEconomicRecord(full, record)
+		if err != nil {
+			return Inventory{}, false, err
+		}
+		if record.Leg.Kind == sideBuy || record.Leg.Kind == sideSell {
+			if record.Leg.Identity.Transaction == row.Fill.Position.TransactionHash && record.Leg.Identity.Log == uint32(fillLog) {
+				if record.Leg.Height != fillHeight || record.Leg.TransactionIndex != uint32(fillTx) || record.Leg.Quantity != row.Fill.TokenAmountRaw || record.Leg.ActualUSDL == nil || *record.Leg.ActualUSDL != row.Fill.USDLAmountRaw {
+					return Inventory{}, false, delivery.ErrIntegrity
+				}
+				foundFill = true
+			}
+			for i := 0; i < len(candidates); {
+				candidate := candidates[i]
+				if record.Leg.Kind == sideBuy {
+					candidates[i], err = Acquire(candidate, record.Leg.Quantity, record.Leg.ActualUSDL)
+				} else {
+					candidates[i], _, err = Dispose(candidate, record.Leg.Quantity, record.Leg.ActualUSDL)
+				}
+				if err != nil {
+					// A fill that cannot be carried by this transfer boundary
+					// eliminates only that candidate. The full archive fold above
+					// remains authoritative and still rejects its own errors.
+					candidates = append(candidates[:i], candidates[i+1:]...)
+					continue
+				}
+				i++
+			}
+			candidates = distinctInventoryCandidates(candidates)
+			candidateSet = make(map[Inventory]struct{}, len(candidates))
+			for _, candidate := range candidates {
+				candidateSet[candidate] = struct{}{}
+			}
+		} else {
+			movementCount++
+			// A transfer can be the boundary after which the ledger stopped
+			// seeing archive records. Keep that state as a candidate, then let
+			// later fills advance every candidate.
+			if _, exists := candidateSet[full]; !exists {
+				candidates = append(candidates, full)
+				candidateSet[full] = struct{}{}
+			}
+		}
+		// A candidate never receives a later movement. Only the remaining trade
+		// quantities can change its balance, so a total mismatch is permanent.
+		remaining := suffixTradeQuantity[i+1]
+		for j := 0; j < len(candidates); {
+			candidateValues, valuesErr := candidates[j].values()
+			if valuesErr != nil {
+				return Inventory{}, false, valuesErr
+			}
+			candidateQuantity := new(big.Int).Add(candidateValues[0], candidateValues[1])
+			candidateQuantity.Add(candidateQuantity, remaining)
+			if candidateQuantity.Cmp(rowQuantity) != 0 {
+				delete(candidateSet, candidates[j])
+				candidates = append(candidates[:j], candidates[j+1:]...)
+				continue
+			}
+			j++
+		}
+		lastIdentity, prior = identity, &record.Leg
+	}
+	encoded, err := json.Marshal(records)
+	if err != nil {
+		return Inventory{}, false, err
+	}
+	if replay.LastIdentity != "" && lastIdentity != replay.LastIdentity || !foundFill || movementCount == 0 || full != replay.State {
+		return Inventory{}, false, nil
+	}
+	if replay.InputDigest != "" && delivery.Hash(encoded) != replay.InputDigest {
+		return Inventory{}, false, delivery.ErrGap
+	}
+	for _, candidate := range candidates {
+		if candidate == row.Inventory {
+			return full, true, nil
+		}
+	}
+	return Inventory{}, false, nil
+}
+
+func distinctInventoryCandidates(candidates []Inventory) []Inventory {
+	unique := candidates[:0]
+	seenCandidates := make(map[Inventory]struct{}, len(candidates))
+	for _, candidate := range candidates {
+		if _, seen := seenCandidates[candidate]; !seen {
+			seenCandidates[candidate] = struct{}{}
+			unique = append(unique, candidate)
+		}
+	}
+	return unique
 }
 
 func portfolioReplayBehindTx(ctx context.Context, tx pgx.Tx, wallet, partition string, last *accounting.SourcePosition, replayHeight int64) (bool, error) {
