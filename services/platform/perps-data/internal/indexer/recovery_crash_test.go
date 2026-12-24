@@ -19,6 +19,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -50,6 +51,8 @@ type crashPostgres struct {
 	data, log, dsn, bin string
 	port                int
 	runAs               *syscall.Credential
+	mu                  sync.Mutex
+	pids                []int
 }
 
 func newCrashPostgres(t *testing.T) *crashPostgres {
@@ -102,11 +105,12 @@ func (p *crashPostgres) command(name string, args ...string) error {
 
 func (p *crashPostgres) start(t *testing.T) {
 	t.Helper()
-	options := fmt.Sprintf("-h 127.0.0.1 -p %d -k %s -c fsync=on -c full_page_writes=on -c wal_writer_delay=10s -c wal_writer_flush_after=1GB -c max_connections=40", p.port, filepath.Dir(p.data))
+	options := fmt.Sprintf("-h 127.0.0.1 -p %d -k %s -c fsync=on -c full_page_writes=on -c wal_buffers=4 -c wal_writer_delay=10s -c wal_writer_flush_after=1GB -c max_connections=40", p.port, filepath.Dir(p.data))
 	if err := p.command("pg_ctl", "-D", p.data, "-l", p.log, "-o", options, "-w", "-t", "30", "start"); err != nil {
 		log, readErr := os.ReadFile(p.log)
 		t.Fatalf("%v; postgres log (%v):\n%s", err, readErr, log)
 	}
+	p.refreshPIDs()
 }
 
 func (p *crashPostgres) stop() {
@@ -115,32 +119,40 @@ func (p *crashPostgres) stop() {
 
 func (p *crashPostgres) kill(t *testing.T) {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(p.data, "postmaster.pid"))
-	if err != nil {
-		t.Fatal(err)
+	p.mu.Lock()
+	pids := append([]int(nil), p.pids...)
+	p.mu.Unlock()
+	if len(pids) == 0 {
+		t.Fatal("postgres process ids were not captured before crash")
 	}
-	pid, err := strconv.Atoi(strings.Fields(string(b))[0])
-	if err != nil {
-		t.Fatal(err)
+	// These ids were captured before the commit callback. Signal only the
+	// already-known postmaster tree so process discovery cannot flush WAL here.
+	for _, pid := range pids {
+		_ = syscall.Kill(pid, syscall.SIGSTOP)
 	}
-	// Freeze the postmaster and its direct children before SIGKILL so the WAL
-	// writer cannot flush the acknowledged asynchronous commit between the
-	// callback boundary and the crash.
-	childPIDs := postgresDescendants(pid)
-	for _, child := range childPIDs {
-		_ = syscall.Kill(child, syscall.SIGSTOP)
+	for _, pid := range pids {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
 	}
-	_ = syscall.Kill(pid, syscall.SIGSTOP)
-	for _, child := range childPIDs {
-		_ = syscall.Kill(child, syscall.SIGKILL)
-	}
-	_ = syscall.Kill(pid, syscall.SIGKILL)
 	for i := 0; i < 100; i++ {
 		if _, err := os.Stat(filepath.Join(p.data, "postmaster.pid")); os.IsNotExist(err) {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+func (p *crashPostgres) refreshPIDs() {
+	b, err := os.ReadFile(filepath.Join(p.data, "postmaster.pid"))
+	if err != nil {
+		return
+	}
+	pid, err := strconv.Atoi(strings.Fields(string(b))[0])
+	if err != nil {
+		return
+	}
+	p.mu.Lock()
+	p.pids = append([]int{pid}, postgresDescendants(pid)...)
+	p.mu.Unlock()
 }
 
 func postgresDescendants(root int) []int {
@@ -482,6 +494,9 @@ func (r *crashRig) indexerWithCommitted(t *testing.T, holder string, committed f
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Capture the backend and writer pids while this indexer's connection is
+	// open, before the commit callback can request a crash.
+	r.pg.refreshPIDs()
 	publisher, err := publish.New(r.db, r.nc, store.Policy(125), publish.Config{Owner: holder, Batch: 100, MaxAttempts: 20, LeaseDuration: LeaseTTL, PublishTimeout: time.Second, RetryDelay: time.Second, IdleInterval: 10 * time.Millisecond, MaxHeadAge: MaxOutboxAge})
 	if err != nil {
 		t.Fatal(err)
@@ -490,7 +505,7 @@ func (r *crashRig) indexerWithCommitted(t *testing.T, holder string, committed f
 	if err != nil {
 		t.Fatal(err)
 	}
-	ix, err := New(ctx, Deps{DB: r.db, RPC: rpc, Comet: comet, Outbox: outbox, ChainID: 125, Registry: registry, Publisher: publisher, Metrics: metrics, Holder: holder, StartHeight: 1, Logger: slog.New(slog.NewTextHandler(os.Stderr, nil)), Committed: committed})
+	ix, err := New(ctx, Deps{DB: r.db, RPC: rpc, Comet: comet, Outbox: outbox, ChainID: 125, Registry: registry, Publisher: publisher, Metrics: metrics, Holder: holder, StartHeight: 1, PriceRetentionDays: 36500, Logger: slog.New(slog.NewTextHandler(os.Stderr, nil)), Committed: committed})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -569,7 +584,12 @@ func crashSnapshot(t *testing.T, db *sql.DB) map[string]string {
 		if err := rows.Scan(&table); err != nil {
 			t.Fatal(err)
 		}
-		query := `SELECT COALESCE(jsonb_agg(v ORDER BY v::text), '[]'::jsonb)::text FROM (SELECT to_jsonb(t) - ARRAY['row_id','perps_seq','broker_sequence','created_at','updated_at','available_at','lease_until','claimed_at','published_at','expires_at','committed_at']::text[] v FROM perps.` + table + ` t) rows`
+		// Each private rig applies the same migrations at a different wall-clock
+		// time. The ledger is setup metadata, not replayed indexer state.
+		if table == "schema_migrations" {
+			continue
+		}
+		query := `SELECT COALESCE(jsonb_agg(v ORDER BY v::text), '[]'::jsonb)::text FROM (SELECT to_jsonb(t) - ARRAY['row_id','perps_seq','broker_sequence','created_at','updated_at','available_at','lease_until','claimed_at','published_at','expires_at','committed_at','acknowledgement_latency_ms','generated_at']::text[] v FROM perps.` + table + ` t) rows`
 		var data string
 		if err := db.QueryRow(query).Scan(&data); err != nil {
 			t.Fatal(err)
@@ -580,6 +600,172 @@ func crashSnapshot(t *testing.T, db *sql.DB) map[string]string {
 		t.Fatal(err)
 	}
 	return out
+}
+
+type crashOutboxRow struct {
+	eventID, state, failureClass, subject, payloadHash, envelope string
+	brokerSequenceSet                                            bool
+}
+
+func crashOutboxRows(t *testing.T, db *sql.DB) []crashOutboxRow {
+	t.Helper()
+	rows, err := db.Query(`SELECT event_id,state,COALESCE(failure_class,''),subject,payload_hash::text,envelope::text,broker_sequence IS NOT NULL FROM perps.delivery_outbox ORDER BY perps_seq`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []crashOutboxRow
+	for rows.Next() {
+		var row crashOutboxRow
+		if err := rows.Scan(&row.eventID, &row.state, &row.failureClass, &row.subject, &row.payloadHash, &row.envelope, &row.brokerSequenceSet); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// crashCompareOutbox compares delivery facts while allowing sequence numbers
+// and timestamps that PostgreSQL or the relay allocates independently after a
+// crash. Event order and the relative order of assigned broker sequences stay
+// strict, so a dropped, duplicated, or reordered event remains a failure.
+func crashCompareOutbox(t *testing.T, clean, crashed *sql.DB) {
+	t.Helper()
+	a, b := crashOutboxRows(t, clean), crashOutboxRows(t, crashed)
+	if len(a) != len(b) {
+		t.Fatalf("delivery_outbox logical row count differs clean=%d crashed=%d", len(a), len(b))
+	}
+	for i := range a {
+		if a[i].eventID != b[i].eventID || a[i].state != b[i].state || a[i].failureClass != b[i].failureClass || a[i].subject != b[i].subject || a[i].payloadHash != b[i].payloadHash || a[i].envelope != b[i].envelope || a[i].brokerSequenceSet != b[i].brokerSequenceSet {
+			t.Fatalf("delivery_outbox logical row %d differs clean=%+v crashed=%+v", i, a[i], b[i])
+		}
+	}
+	brokerOrder := func(db *sql.DB) []string {
+		rows, err := db.Query(`SELECT event_id FROM perps.delivery_outbox WHERE broker_sequence IS NOT NULL ORDER BY broker_sequence`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, id)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if !reflect.DeepEqual(brokerOrder(clean), brokerOrder(crashed)) {
+		t.Fatal("delivery_outbox broker sequence order differs")
+	}
+}
+
+// crashExplainDiff turns the snapshot failure into an actionable row/column
+// report. The final comparison still uses crashSnapshot, while this report
+// includes delivery metadata that the clean and crashed runs may allocate
+// independently.
+func crashExplainDiff(t *testing.T, clean, crashed *sql.DB, table string) {
+	t.Helper()
+	load := func(db *sql.DB) map[string]map[string]json.RawMessage {
+		rows, err := db.Query(`SELECT to_jsonb(t)::text FROM perps.` + table + ` t`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		out := map[string]map[string]json.RawMessage{}
+		for rows.Next() {
+			var encoded string
+			if err := rows.Scan(&encoded); err != nil {
+				t.Fatal(err)
+			}
+			var row map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(encoded), &row); err != nil {
+				t.Fatal(err)
+			}
+			key := ""
+			composite := []string{"block", "tx_index", "log_index", "sub"}
+			var compositeParts []string
+			for _, name := range composite {
+				if value, ok := row[name]; ok {
+					compositeParts = append(compositeParts, name+"="+string(value))
+				}
+			}
+			if len(compositeParts) == len(composite) {
+				key = strings.Join(compositeParts, ",")
+			}
+			for _, name := range []string{"event_id", "perps_seq", "number", "name", "id", "account", "market_id"} {
+				if key != "" {
+					break
+				}
+				if value, ok := row[name]; ok && string(value) != "null" {
+					key = name + "=" + string(value)
+					break
+				}
+			}
+			if key == "" {
+				keyBytes, _ := json.Marshal(row)
+				key = string(keyBytes)
+			}
+			out[key] = row
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	a, b := load(clean), load(crashed)
+	keys := make([]string, 0, len(a)+len(b))
+	seen := map[string]bool{}
+	for key := range a {
+		seen[key] = true
+		keys = append(keys, key)
+	}
+	for key := range b {
+		if !seen[key] {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	printed := 0
+	for _, key := range keys {
+		left, right := a[key], b[key]
+		columns := map[string]bool{}
+		for column := range left {
+			columns[column] = true
+		}
+		for column := range right {
+			columns[column] = true
+		}
+		for column := range columns {
+			if slices.Contains([]string{"row_id", "perps_seq", "broker_sequence", "created_at", "updated_at", "available_at", "lease_until", "claimed_at", "published_at", "expires_at", "committed_at", "acknowledgement_latency_ms", "generated_at"}, column) {
+				continue
+			}
+			lv, lok := left[column]
+			rv, rok := right[column]
+			if lok && rok && string(lv) == string(rv) {
+				continue
+			}
+			if printed == 20 {
+				t.Logf("table %s diff report truncated after 20 rows", table)
+				return
+			}
+			if !lok {
+				lv = []byte("<missing>")
+			}
+			if !rok {
+				rv = []byte("<missing>")
+			}
+			t.Logf("table %s row %s column %s clean=%s crashed=%s", table, key, column, lv, rv)
+			printed++
+		}
+	}
 }
 
 func crashWaitOutbox(t *testing.T, db *sql.DB) {
@@ -822,7 +1008,12 @@ func TestFollowerCrashKeepsBlockAndCursorAtomic(t *testing.T) {
 	_, _ = clean.db.Exec(`DELETE FROM perps.writer_lease`)
 	want := crashSnapshot(t, clean.db)
 	for table, cleanRows := range want {
+		if table == "delivery_outbox" {
+			crashCompareOutbox(t, clean.db, r.db)
+			continue
+		}
 		if got[table] != cleanRows {
+			crashExplainDiff(t, clean.db, r.db, table)
 			t.Fatalf("table %s differs after crash replay", table)
 		}
 	}
