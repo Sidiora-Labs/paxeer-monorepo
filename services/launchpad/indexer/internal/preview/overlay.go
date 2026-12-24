@@ -237,14 +237,14 @@ func (o *Overlay) record(r row, equal bool, now time.Time) {
 	o.logger.Info("trade preview", "seq", r.Seq, "tx", r.Hash, "ordinal", r.Ord,
 		"equal", equal, "lead_ms", now.UnixMilli()-r.relayed,
 		"native", o.stats.Native.Load(), "evm", o.stats.EVM.Load(), "matched", o.matched.Load(),
-		"gaps", o.stats.Gaps.Load(), "reconnects", o.stats.Reconnects.Load(), "dropped_batches", o.dropped.Load())
+		"gaps", o.stats.Gaps.Load(), "skipped", o.stats.Skipped.Load(), "reconnects", o.stats.Reconnects.Load(), "dropped_batches", o.dropped.Load())
 }
 
 func (o *Overlay) Run(ctx context.Context, reader kernel.Reader) {
 	reader.Stats = &o.stats
 	go reader.Run(ctx, o.Accept, func() {
 		o.resetDisplay()
-		o.logger.Warn("trade stream interrupted", "gaps", o.stats.Gaps.Load(), "reconnects", o.stats.Reconnects.Load())
+		o.logger.Warn("trade stream interrupted", "gaps", o.stats.Gaps.Load(), "skipped", o.stats.Skipped.Load(), "reconnects", o.stats.Reconnects.Load())
 	})
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()

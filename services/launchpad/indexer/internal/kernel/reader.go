@@ -27,9 +27,10 @@ type Log struct {
 type Frame struct {
 	Native                                          bool
 	V                                               int
-	Type                                            string
+	Type, Reason                                    string
 	Chain                                           json.Number
 	HeadSeq, OldestSeq, Seq, Height, Index, LastSeq uint64
+	FromSeq, ToSeq                                  uint64
 	Hash                                            common.Hash
 	From                                            common.Address
 	Status                                          int
@@ -38,7 +39,7 @@ type Frame struct {
 }
 
 type Counters struct {
-	Native, EVM, Gaps, Reconnects atomic.Uint64
+	Native, EVM, Gaps, Reconnects, Skipped atomic.Uint64
 }
 
 type Reader struct {
@@ -158,6 +159,12 @@ func (r Reader) read(parent context.Context, cursor *uint64, receive func(Frame)
 			if !receive(f) {
 				return errGap
 			}
+		case "gap":
+			if f.Reason != "unconfirmed" || f.FromSeq != *cursor+1 || f.ToSeq < f.FromSeq {
+				return errGap
+			}
+			r.Stats.Skipped.Add(f.ToSeq - f.FromSeq + 1)
+			*cursor = f.ToSeq
 		case "open", "seal", "committed":
 			if f.LastSeq > *cursor {
 				return errGap

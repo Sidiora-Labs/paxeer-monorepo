@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"math/big"
 	"net/http"
@@ -150,6 +151,59 @@ func TestAcceptingLateTradeKeepsEarlierPoolTrade(t *testing.T) {
 	}
 	if got := len(o.snapshot(firstPool)); got != 1 || len(o.rows) != 2 {
 		t.Fatalf("earlier trade was removed: rows=%d pool=%d", len(o.rows), got)
+	}
+}
+
+func TestDisplayKeepsEarlyTradeAcrossUnconfirmedGap(t *testing.T) {
+	var buf bytes.Buffer
+	first := swap()
+	first.V, first.Type, first.Status, first.RelayedAtMs = 1, "tx", 1, time.Now().UnixMilli()
+	second := first
+	second.Seq, second.Height, second.Hash = 3, 12, common.HexToHash("0x456")
+	second.Logs = []kernel.Log{{Ord: first.Logs[0].Ord, Address: first.Logs[0].Address, Topics: append([]common.Hash(nil), first.Logs[0].Topics...), Data: append([]byte(nil), first.Logs[0].Data...)}}
+	firstJSON, err := json.Marshal(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondJSON, err := json.Marshal(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flusher := w.(http.Flusher)
+		fmt.Fprintln(w, `data: {"v":1,"type":"hello","chain":125,"headSeq":0,"oldestSeq":1}`)
+		fmt.Fprintln(w, "data: "+string(firstJSON))
+		fmt.Fprintln(w, `data: {"v":1,"type":"gap","fromSeq":2,"toSeq":2,"reason":"unconfirmed"}`)
+		fmt.Fprintln(w, "data: "+string(secondJSON))
+		flusher.Flush()
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	o := New(first.Logs[0].Address.Hex(), slog.New(slog.NewJSONHandler(&buf, nil)))
+	o.EnableDisplay()
+	pool := strings.ToLower(common.HexToAddress("0x3").Hex())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		o.Run(ctx, kernel.Reader{URL: server.URL})
+		close(done)
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if len(o.snapshot(pool)) == 2 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := len(o.snapshot(pool)); got != 2 {
+		t.Fatal("gap removed early trade", got)
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("overlay did not stop")
 	}
 }
 
