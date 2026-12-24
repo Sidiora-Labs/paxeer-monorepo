@@ -1,7 +1,12 @@
 import type { V2ContractTypes } from '@kindle/sdk';
 
 type Trade = V2ContractTypes['Trade'];
-type Stats = V2ContractTypes['PoolStats'];
+type Stats = V2ContractTypes['PoolStats'] & {
+  priceChangeBaseWad5m?: string;
+  priceChangeBaseWad1h?: string;
+  priceChangeBaseWad6h?: string;
+  priceChangeBaseWad24h?: string;
+};
 type Price = V2ContractTypes['Price'];
 export type StatsProjectionTrade = {
   position: Omit<Trade['position'], 'blockHash'>;
@@ -132,8 +137,18 @@ export function projectStats(stats: Stats, { row, price, spotWad, bypassWatermar
   wad = preserveSpotWad ?? wad;
   if (wad == null) return stats;
   const value = (supply?: string | null) => supply == null ? null : String(BigInt(supply) * wad / scale);
-  const change = (bps?: string | null) => bps == null || !stats.spotPriceWad || BigInt(stats.spotPriceWad) === 0n ? null :
-    String((10000n + BigInt(bps)) * wad / BigInt(stats.spotPriceWad) - 10000n);
+  const validBase = (value: unknown): bigint | null => {
+    if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
+    const base = BigInt(value);
+    return base > 0n ? base : null;
+  };
+  const change = (bps: string | null | undefined, baseValue: unknown) => {
+    if (bps == null || !stats.spotPriceWad || BigInt(stats.spotPriceWad) === 0n) return null;
+    const base = validBase(baseValue);
+    return base === null
+      ? String((10000n + BigInt(bps)) * wad / BigInt(stats.spotPriceWad) - 10000n)
+      : String((wad - base) * 10000n / base);
+  };
   return { ...stats, spotPriceWad: String(wad), spotPriceUsdlRaw: String(wad * decimals / scale),
     circulatingSupplyRaw: circulating !== null && circulating >= 0n ? String(circulating) : null,
     circulatingMarketCapUsdlRaw: circulating !== null && circulating >= 0n ? value(String(circulating)) : null,
@@ -142,8 +157,8 @@ export function projectStats(stats: Stats, { row, price, spotWad, bypassWatermar
     volume24hRaw: String(BigInt(stats.volume24hRaw) + BigInt(row.usdlAmountRaw)),
     buys24h: String(BigInt(stats.buys24h) + BigInt(buy)), sells24h: String(BigInt(stats.sells24h) + BigInt(!buy)),
     txCount24h: stats.txCount24h && String(BigInt(stats.txCount24h) + 1n),
-    priceChangeBps5m: change(stats.priceChangeBps5m), priceChangeBps1h: change(stats.priceChangeBps1h),
-    priceChangeBps6h: change(stats.priceChangeBps6h), priceChangeBps24h: change(stats.priceChangeBps24h) };
+    priceChangeBps5m: change(stats.priceChangeBps5m, stats.priceChangeBaseWad5m), priceChangeBps1h: change(stats.priceChangeBps1h, stats.priceChangeBaseWad1h),
+    priceChangeBps6h: change(stats.priceChangeBps6h, stats.priceChangeBaseWad6h), priceChangeBps24h: change(stats.priceChangeBps24h, stats.priceChangeBaseWad24h) };
 }
 
 // Piggyback on topics already admitted to the shared stream. No extra socket or snapshot.
