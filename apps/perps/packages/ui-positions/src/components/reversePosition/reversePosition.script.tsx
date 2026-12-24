@@ -131,7 +131,7 @@ export const useReversePositionEnabled = () => {
   );
   const [mobileEnabled, setMobileEnabled] = useLocalStorage(
     "paxeerNetwork_reverse_position_enabled_mobile",
-    false,
+    true,
   );
 
   // Get current preference based on platform
