@@ -81,10 +81,28 @@ func TestReplayTransferRefusedFirstAcceptedLaterOnOneDatabaseState(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Build the archive buy through the same movement normalizer used in production.
+	tokenMovement := movement{
+		TransactionHash:  fill.Position.TransactionHash,
+		LogIndex:         leg.Identity.Log + 1,
+		Height:           int64(leg.Height),
+		TransactionIndex: leg.TransactionIndex,
+		BlockHash:        fill.Position.BlockHash,
+		From:             fill.PoolAddress,
+		To:               leg.Wallet,
+		Amount:           fill.TokenAmountRaw,
+	}
+	settlement := &receiptSettlement{fill: fill, tokenMovement: tokenMovement, payer: leg.Wallet, recipient: leg.Wallet, digest: fill.Provenance.ReceiptSHA256}
+	archiveBuy, include, err := normalizeMovement(leg.Wallet, leg.Token, tokenMovement, settlement, time.Unix(int64(leg.Height), 0), fill.Provenance.ReceiptSHA256)
+	if err != nil || !include {
+		t.Fatalf("archive buy normalization err=%v include=%v", err, include)
+	}
+	leg = archiveBuy.Leg
 	decimals := int(fill.Token.Decimals)
 	in := replayTransferLeg(leg.Wallet, leg.Token, "0x"+strings.Repeat("c", 64), 0, int64(leg.Height)+1, movementIncoming, "25")
 	out := replayTransferLeg(leg.Wallet, leg.Token, "0x"+strings.Repeat("d", 64), 0, int64(leg.Height)+2, movementOutgoing, "10")
-	records := foldReplayRecords(t, []EconomicRecord{{TimedLeg: TimedLeg{Leg: leg}, BlockHash: leg.Identity.Transaction, TokenDecimals: &decimals}, {TimedLeg: TimedLeg{Leg: in}, BlockHash: in.Identity.Transaction, TokenDecimals: &decimals}})
+	archiveBuy.TokenDecimals = &decimals
+	records := foldReplayRecords(t, []EconomicRecord{archiveBuy, {TimedLeg: TimedLeg{Leg: in}, BlockHash: in.Identity.Transaction, TokenDecimals: &decimals}})
 	full := foldReplayRecords(t, append(append([]EconomicRecord(nil), records...), EconomicRecord{TimedLeg: TimedLeg{Leg: out}, BlockHash: out.Identity.Transaction, TokenDecimals: &decimals}))
 	replay := RebuildSnapshot{Generation: consumer.generation, Partition: publication.Positions[0].PartitionKey, Height: int64(out.Height), BlockHash: out.Identity.Transaction, State: full[len(full)-1].State, LastIdentity: mustIdentity(t, out)}
 	insertArchiveAndReplay := func(includeOut bool) {

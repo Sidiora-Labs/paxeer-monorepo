@@ -971,6 +971,7 @@ func reconcileReplayRecords(wallet string, row portfolioRow, replay RebuildSnaps
 		}
 	}
 	foundFill := false
+	fillMatches := 0
 	movementCount := 0
 	lastIdentity := ""
 	var prior *Leg
@@ -996,7 +997,8 @@ func reconcileReplayRecords(wallet string, row portfolioRow, replay RebuildSnaps
 			return Inventory{}, false, err
 		}
 		if record.Leg.Kind == sideBuy || record.Leg.Kind == sideSell {
-			if record.Leg.Identity.Transaction == row.Fill.Position.TransactionHash && record.Leg.Identity.Log == uint32(fillLog) {
+			if replayFillLinkMatches(record, row.Fill, uint32(fillLog)) {
+				fillMatches++
 				if record.Leg.Height != fillHeight || record.Leg.TransactionIndex != uint32(fillTx) || record.Leg.Quantity != row.Fill.TokenAmountRaw || record.Leg.ActualUSDL == nil || *record.Leg.ActualUSDL != row.Fill.USDLAmountRaw {
 					return Inventory{}, false, delivery.ErrIntegrity
 				}
@@ -1056,7 +1058,7 @@ func reconcileReplayRecords(wallet string, row portfolioRow, replay RebuildSnaps
 	if err != nil {
 		return Inventory{}, false, err
 	}
-	if replay.LastIdentity != "" && lastIdentity != replay.LastIdentity || !foundFill || movementCount == 0 || full != replay.State {
+	if replay.LastIdentity != "" && lastIdentity != replay.LastIdentity || fillMatches != 1 || !foundFill || movementCount == 0 || full != replay.State {
 		return Inventory{}, false, nil
 	}
 	if replay.InputDigest != "" && delivery.Hash(encoded) != replay.InputDigest {
@@ -1068,6 +1070,37 @@ func reconcileReplayRecords(wallet string, row portfolioRow, replay RebuildSnaps
 		}
 	}
 	return Inventory{}, false, nil
+}
+
+// Archive movement records retain the source fill identity and receipt
+// settlement link. Fill log indexes use the accounting event's log space,
+// while movement identities use the token transfer's log space.
+func replayFillLinkMatches(record EconomicRecord, fill accounting.FillV1, fillLog uint32) bool {
+	if record.Leg.Identity.Transaction != fill.Position.TransactionHash {
+		return false
+	}
+	if fill.SourceFillID == "" {
+		return record.Leg.Identity.Log == fillLog
+	}
+	linked := record.SourceFillID == fill.SourceFillID
+	legacyFields := false
+	if !linked && record.SourceFillID == "" && fill.Provenance.ReceiptSHA256 != "" {
+		linked = record.Leg.SettlementReference == fill.Provenance.ReceiptSHA256
+	}
+	if !linked && record.SourceFillID == "" && record.Leg.Quantity == fill.TokenAmountRaw && record.Leg.ActualUSDL != nil && *record.Leg.ActualUSDL == fill.USDLAmountRaw {
+		linked = fill.Attribution.Payer != nil && fill.Attribution.Recipient != nil && record.Leg.Payer == *fill.Attribution.Payer && record.Leg.Recipient == *fill.Attribution.Recipient
+		legacyFields = linked
+	}
+	if !linked {
+		return false
+	}
+	if fill.Attribution.Payer != nil && record.Leg.Payer != *fill.Attribution.Payer || fill.Attribution.Recipient != nil && record.Leg.Recipient != *fill.Attribution.Recipient {
+		return false
+	}
+	if !legacyFields && fill.Provenance.ReceiptSHA256 != "" && record.Leg.SettlementReference != fill.Provenance.ReceiptSHA256 {
+		return false
+	}
+	return true
 }
 
 func distinctInventoryCandidates(candidates []Inventory) []Inventory {

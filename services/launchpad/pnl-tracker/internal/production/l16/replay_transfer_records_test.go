@@ -20,16 +20,16 @@ func replayTransferTestFixture(t *testing.T) (portfolioRow, RebuildSnapshot, []E
 	wallet := "0x" + strings.Repeat("1", 40)
 	token := "0x" + strings.Repeat("2", 40)
 	buyID := "0x" + strings.Repeat("a", 64)
-	buy := accounting.FillV1{Position: accounting.SourcePosition{ChainID: "125", Height: "10", TransactionIndex: "0", LogIndex: "0", TransactionHash: buyID, BlockHash: "0x" + strings.Repeat("b", 64)}, Token: accounting.Asset{Address: token}, Side: sideBuy, TokenAmountRaw: "100", USDLAmountRaw: "200"}
+	buy := accounting.FillV1{SourceFillID: "fill", Position: accounting.SourcePosition{ChainID: "125", Height: "10", TransactionIndex: "0", LogIndex: "0", TransactionHash: buyID, BlockHash: "0x" + strings.Repeat("b", 64)}, Token: accounting.Asset{Address: token}, Side: sideBuy, TokenAmountRaw: "100", USDLAmountRaw: "200", Provenance: accounting.Provenance{ReceiptSHA256: "fill"}, Attribution: accounting.Attribution{Payer: &wallet, Recipient: &wallet}}
 	actual := buy.USDLAmountRaw
-	buyLeg := Leg{Identity: Identity{Chain: "125", Emitter: token, Transaction: buyID, Log: 0}, Height: 10, Wallet: wallet, Token: token, Kind: sideBuy, Quantity: "100", ActualUSDL: &actual, Payer: wallet, Recipient: wallet, SettlementReference: "fill"}
+	buyLeg := Leg{Identity: Identity{Chain: "125", Emitter: token, Transaction: buyID, Log: 1}, Height: 10, Wallet: wallet, Token: token, Kind: sideBuy, Quantity: "100", ActualUSDL: &actual, Payer: wallet, Recipient: wallet, SettlementReference: "fill"}
 	state, err := Apply(Empty(), buyLeg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	row := portfolioRow{LogicalPartition: "125:" + wallet + ":" + token, Inventory: state, Fill: buy}
 	replay := RebuildSnapshot{Generation: "replay_v2", Partition: row.LogicalPartition, Height: 20, State: state}
-	return row, replay, []EconomicRecord{{TimedLeg: TimedLeg{Leg: buyLeg, CommittedAt: time.Unix(10, 0).UTC()}, State: state, BlockHash: buy.Position.BlockHash, TokenDecimals: new(int)}}
+	return row, replay, []EconomicRecord{{TimedLeg: TimedLeg{Leg: buyLeg, CommittedAt: time.Unix(10, 0).UTC()}, State: state, BlockHash: buy.Position.BlockHash, TokenDecimals: new(int), SourceFillID: buy.SourceFillID}}
 }
 
 func replayTransferLeg(wallet, token, tx string, log uint32, height int64, kind, quantity string) Leg {
@@ -183,6 +183,8 @@ func TestReplayTransferDropsCandidateThatCannotCarryAFill(t *testing.T) {
 	row.Fill.Position.TransactionHash = sell.Leg.Identity.Transaction
 	row.Fill.TokenAmountRaw = "50"
 	row.Fill.USDLAmountRaw = "20"
+	recipient := sell.Leg.Recipient
+	row.Fill.Attribution.Recipient = &recipient
 	replay.State = state
 	records = []EconomicRecord{
 		{TimedLeg: TimedLeg{Leg: in, CommittedAt: time.Unix(9, 0).UTC()}, State: Inventory{Known: "0", Unknown: "100", Cost: "0", Realized: "0", UnknownProceeds: "0", Version: 2}, BlockHash: "0x" + strings.Repeat("c", 64), TokenDecimals: new(int)},
