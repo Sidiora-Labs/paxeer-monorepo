@@ -24,6 +24,7 @@ export function planNativeOrder(
   order: NativeOrder,
   markPrice: number,
   leverage: number,
+  lotSize?: bigint,
 ) {
   const market = PERPS_MARKETS.find(
     (item) => item.symbol === toNativeSymbol(order.symbol),
@@ -77,6 +78,13 @@ export function planNativeOrder(
         : "Order price must be positive.",
     );
   const notional = quantity.mul(price);
+  const requestedSizeUsd = parseUnits(notional.toFixed(18), 18);
+  const quantityBase = parseUnits(quantity.toFixed(18), 18);
+  const bufferedSizeUsd =
+    type === "MARKET" && lotSize !== undefined && lotSize > 0n
+      ? ((2n * quantityBase + lotSize) * parseUnits(price.toFixed(18), 18)) /
+        (2n * 10n ** 18n)
+      : requestedSizeUsd;
   const collateral = notional
     .div(leverage)
     .toDecimalPlaces(COLLATERAL_TOKENS.usdc.decimals, Decimal.ROUND_DOWN);
@@ -98,7 +106,11 @@ export function planNativeOrder(
       COLLATERAL_TOKENS.usdc.decimals,
     ),
     leverage: parseUnits(new Decimal(leverage).toFixed(18), 18),
-    sizeUsd: parseUnits(notional.toFixed(18), 18),
+    // Market orders are sized halfway into the requested lot. The chain floors
+    // base units at its execution mark, so this absorbs a small mark increase.
+    sizeUsd: bufferedSizeUsd,
+    requestedSizeUsd,
+    quantityBase,
     triggerPrice: parseUnits(trigger.toFixed(18), 18),
     limitPrice: parseUnits(price.toFixed(18), 18),
   };
@@ -144,15 +156,18 @@ function ceilDiv(value: bigint, divisor: bigint): bigint {
 }
 
 export function nativeOrderFunding(
-  plan: Pick<ReturnType<typeof planNativeOrder>, "sizeUsd">,
+  plan: Pick<ReturnType<typeof planNativeOrder>, "sizeUsd"> & {
+    requestedSizeUsd?: bigint;
+  },
   freeMargin: number | null,
   walletBalance: string | undefined,
   leverage: number,
   takerBps: number,
 ) {
   const rates = fundingRates(leverage, takerBps);
-  const initialMargin = (plan.sizeUsd * WAD) / rates.leverage;
-  const fee = ceilDiv(plan.sizeUsd * rates.takerPpm, PPM);
+  const fundingSizeUsd = plan.requestedSizeUsd ?? plan.sizeUsd;
+  const initialMargin = (fundingSizeUsd * WAD) / rates.leverage;
+  const fee = ceilDiv(fundingSizeUsd * rates.takerPpm, PPM);
   const requiredAmount = ceilDiv(initialMargin + fee, USDL_SCALE);
   const margin = collateralUnits(freeMargin);
   const wallet = collateralUnits(walletBalance);

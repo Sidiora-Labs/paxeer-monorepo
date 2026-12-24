@@ -16,6 +16,22 @@ export const toNativeSymbol = (symbol: string) =>
     .toUpperCase();
 export const toTradingSymbol = (symbol: string) =>
   `PERP_${toNativeSymbol(symbol)}_USDC`;
+
+export function nativeLotSize(symbol: string): bigint | undefined {
+  const marketId = PERPS_MARKETS.find(
+    (market) => market.symbol === toNativeSymbol(symbol),
+  )?.marketId;
+  const row = getNativeSnapshot().marketCatalog.find(
+    (market) => market.marketId === marketId,
+  );
+  if (!row?.lotSize) return undefined;
+  try {
+    const lot = BigInt(row.lotSize);
+    return lot > 0n ? lot : undefined;
+  } catch {
+    return undefined;
+  }
+}
 export function nativeFormLeverage(
   snapshot: NativeSnapshot,
   symbol: string,

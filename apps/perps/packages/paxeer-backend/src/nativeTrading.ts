@@ -2,6 +2,7 @@ import {
   formatUnits,
   parseUnits,
   numberToHex,
+  decodeEventLog,
   type Hex,
   type ContractFunctionReturnType,
 } from "viem";
@@ -20,7 +21,11 @@ import { usePerpsOrders } from "./hooks/perps/usePerpsOrders";
 import { useQuoter } from "./hooks/perps/useQuoter";
 import { refreshPositions } from "./hooks/perps/usePortfolioStats";
 import { getNativeSnapshot } from "./runtime";
-import { nativeFormLeverage, toNativeSymbol } from "./nativeMetadata";
+import {
+  nativeFormLeverage,
+  nativeLotSize,
+  toNativeSymbol,
+} from "./nativeMetadata";
 import {
   planNativeOrder,
   nativeOrderFunding,
@@ -50,6 +55,84 @@ import {
 } from "./hooks/perps/useContract";
 import { nativeDeposit } from "./nativeClient";
 export { planNativeOrder, type NativeOrder } from "./nativeOrderPlan";
+
+const WAD = 10n ** 18n;
+
+export interface ReceiptQuantity {
+  known: boolean;
+  quantity: string | null;
+}
+
+function eventBase(sizeUsd: unknown, price: unknown): bigint {
+  if (typeof sizeUsd !== "bigint" || typeof price !== "bigint" || price <= 0n)
+    return 0n;
+  return (sizeUsd * WAD) / price;
+}
+
+function roundToLot(base: bigint, lotSize?: bigint): bigint {
+  if (!lotSize || lotSize <= 0n) return base;
+  return (base / lotSize) * lotSize;
+}
+
+/** Read only this user's fills and position events from the submitted receipt. */
+export function receiptQuantity(
+  receipt: { logs?: readonly unknown[] },
+  account: string | null | undefined,
+  lotSize?: bigint,
+): ReceiptQuantity {
+  if (!Array.isArray(receipt.logs) || !account)
+    return { known: false, quantity: null };
+  const owner = account.toLowerCase();
+  let opened = 0n;
+  let closed = 0n;
+  let takerFills = 0n;
+  for (const raw of receipt.logs) {
+    const logAddress = (raw as { address?: unknown }).address;
+    if (
+      typeof logAddress === "string" &&
+      logAddress.toLowerCase() !== PRECOMPILES.perps.toLowerCase()
+    )
+      continue;
+    try {
+      const decoded = decodeEventLog({
+        abi: PerpsPrecompileABI,
+        data: (raw as { data: `0x${string}` }).data,
+        topics: [
+          ...(raw as { topics: readonly `0x${string}`[] }).topics,
+        ] as any,
+      });
+      const args = decoded.args as Record<string, unknown>;
+      if (
+        decoded.eventName === "PositionOpened" &&
+        typeof args.user === "string" &&
+        args.user.toLowerCase() === owner
+      ) {
+        opened += eventBase(args.sizeUsd, args.entryPrice);
+      } else if (
+        decoded.eventName === "PositionClosed" &&
+        (typeof args.user !== "string" || args.user.toLowerCase() === owner)
+      ) {
+        closed += eventBase(args.closedSizeUsd, args.exitPrice);
+      } else if (
+        decoded.eventName === "Fill" &&
+        typeof args.taker === "string" &&
+        args.taker.toLowerCase() === owner
+      ) {
+        takerFills += eventBase(args.sizeUsd, args.price);
+      }
+    } catch {
+      // Receipts can contain logs from other contracts. They do not make the
+      // receipt unreadable when this ABI does not recognize one of them.
+      if (typeof logAddress === "string")
+        return { known: false, quantity: null };
+    }
+  }
+  const base = closed || takerFills || opened;
+  return {
+    known: true,
+    quantity: formatUnits(roundToLot(base, lotSize), 18),
+  };
+}
 export async function executeNativeOrder(
   order: NativeOrder & { slippage?: number },
   options?: { beforeDeposit?: () => Promise<void> },
@@ -146,9 +229,18 @@ async function submitNativeOrder(
     refreshPositions();
     if (typeof window !== "undefined")
       window.dispatchEvent(new Event("paxeer-network:transaction"));
+    const observed = receiptQuantity(
+      receipt,
+      address,
+      nativeLotSize(order.symbol),
+    );
     return {
       success: true,
-      data: { transaction_hash: receipt.transactionHash },
+      data: {
+        transaction_hash: receipt.transactionHash,
+        filled_quantity: observed.quantity,
+        filled_quantity_known: observed.known,
+      },
       timestamp: Date.now(),
     };
   }
@@ -156,6 +248,7 @@ async function submitNativeOrder(
     order,
     live?.mark_price ?? Number.NaN,
     leverage,
+    nativeLotSize(order.symbol),
   );
   const fundingForAccount = () => {
     const current = getNativeSnapshot();
@@ -300,9 +393,18 @@ async function submitNativeOrder(
   refreshPositions();
   if (typeof window !== "undefined")
     window.dispatchEvent(new Event("paxeer-network:transaction"));
+  const observed = receiptQuantity(
+    receipt,
+    address,
+    nativeLotSize(order.symbol),
+  );
   return {
     success: true,
-    data: { transaction_hash: receipt.transactionHash },
+    data: {
+      transaction_hash: receipt.transactionHash,
+      filled_quantity: observed.quantity,
+      filled_quantity_known: observed.known,
+    },
     timestamp: Date.now(),
   };
 }
@@ -876,7 +978,12 @@ export async function prepareNativeQuote(
   leverage: number,
 ) {
   const key = nativeOrderKey(order, leverage);
-  const plan = planNativeOrder(order, markPrice, leverage);
+  const plan = planNativeOrder(
+    order,
+    markPrice,
+    leverage,
+    nativeLotSize(order.symbol),
+  );
   const state = getNativeSnapshot();
   const funding = nativeOrderFunding(
     plan,

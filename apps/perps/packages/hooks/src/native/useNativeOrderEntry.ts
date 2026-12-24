@@ -23,6 +23,7 @@ import {
 import { highestPerpsFeeTier } from "@paxeer-network/paxeer-backend/core/perps/feeTier";
 import {
   nativeFormLeverage,
+  nativeLotSize,
   toNativeSymbol,
 } from "@paxeer-network/paxeer-backend/nativeMetadata";
 
@@ -104,7 +105,12 @@ export function useNativeOrderEntry(
       : null;
   const validate = async (orderOverride?: Partial<typeof order>) => {
     const candidate = orderOverride ? { ...order, ...orderOverride } : order;
-    const plan = planNativeOrder(candidate, markPrice, leverage);
+    const plan = planNativeOrder(
+      candidate,
+      markPrice,
+      leverage,
+      nativeLotSize(candidate.symbol),
+    );
     if (!candidate.reduce_only) {
       const current = getNativeSnapshot();
       const funding = nativeOrderFunding(
