@@ -22,6 +22,11 @@ var ErrBrokerDown = errors.New("delivery: broker unreachable")
 // BatchPublisher wraps its error with it.
 var ErrInFlight = errors.New("delivery: message still in flight at the broker")
 
+// ErrPredecessor marks a JetStream ordering expectation refusal. The broker
+// did not accept this row because an earlier stream position was not confirmed,
+// so releasing it must not spend an attempt.
+var ErrPredecessor = errors.New("delivery: earlier message not confirmed")
+
 // PersistentPublisher must await the server JetStream persistence acknowledgement
 // (not socket write completion), set Nats-Msg-Id to eventID, and return the actual
 // stream and sequence. natsdriver.Publisher supplies this contract.
@@ -43,8 +48,9 @@ type BatchPublisher interface {
 
 // Publication is the result of publishing one lease.
 type Publication struct {
-	Ack PersistenceAck
-	Err error
+	Ack       PersistenceAck
+	Duplicate bool
+	Err       error
 }
 
 type Relay struct {
@@ -174,7 +180,7 @@ func (r Relay) run(ctx context.Context) (int, error) {
 				published, acks = append(published, l), append(acks, res.Ack)
 			case blocked:
 				release = append(release, l)
-			case errors.Is(res.Err, ErrBrokerDown), errors.Is(res.Err, ErrInFlight):
+			case errors.Is(res.Err, ErrBrokerDown), errors.Is(res.Err, ErrInFlight), errors.Is(res.Err, ErrPredecessor):
 				// The broker was not reached, or already holds this very
 				// message in flight: the row goes back unspent.
 				release = append(release, l)
