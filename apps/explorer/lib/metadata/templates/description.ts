@@ -109,6 +109,7 @@ const TEMPLATE_MAP: Record<Route['pathname'], string> = {
   '/api/healthz': DEFAULT_TEMPLATE,
   '/api/assistant': DEFAULT_TEMPLATE,
   '/api/inference': DEFAULT_TEMPLATE,
+  '/api/incipio-pools': DEFAULT_TEMPLATE,
   '/api/config': DEFAULT_TEMPLATE,
 };
 

@@ -111,6 +111,7 @@ const TEMPLATE_MAP: Record<Route['pathname'], string> & Record<'/chains' | '/cha
   '/api/healthz': '%network_name% node API health check',
   '/api/assistant': '%network_name% assistant API',
   '/api/inference': '%network_name% inference API',
+  '/api/incipio-pools': '%network_name% node API incipio pool list',
   '/api/config': '%network_name% node API app config',
 };
 

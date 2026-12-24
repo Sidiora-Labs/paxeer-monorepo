@@ -7,6 +7,7 @@ import type { QuickSearchResultItem } from 'types/client/search';
 import config from 'configs/app';
 import { fromBech32Address, isBech32Address } from 'lib/address/bech32';
 import { matchesRegistrySearch, mergeRegistrySearchResults } from 'lib/address/registry';
+import useIncipioPools from 'lib/address/useIncipioPools';
 import useApiQuery from 'lib/api/useApiQuery';
 import useDebounce from 'lib/hooks/useDebounce';
 import useUpdateValueEffect from 'lib/hooks/useUpdateValueEffect';
@@ -24,6 +25,7 @@ export default function useSearchQuery(withRedirectCheck?: boolean) {
   const initialValue = q.current;
 
   const [ searchTerm, setSearchTerm ] = React.useState(initialValue);
+  const poolSnapshot = useIncipioPools();
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const pathname = router.pathname;
@@ -66,7 +68,9 @@ export default function useSearchQuery(withRedirectCheck?: boolean) {
       ...query,
       data: { ...query.data, items: mergeRegistrySearchResults(query.data.items, debouncedSearchTerm) },
     };
-  }, [ debouncedSearchTerm, query ]);
+    // the pool list can grow while the page is open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ debouncedSearchTerm, poolSnapshot, query ]);
 
   return React.useMemo(() => ({
     searchTerm,

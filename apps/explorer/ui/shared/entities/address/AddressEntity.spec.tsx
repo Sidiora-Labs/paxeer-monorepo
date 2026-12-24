@@ -2,6 +2,7 @@
 
 import React from 'react';
 
+import { ADDRESS_REGISTRY } from 'lib/address/registry';
 import * as addressMock from 'mocks/address/address';
 import { Provider } from 'toolkit/chakra/provider';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -87,6 +88,18 @@ describe('AddressEntity', () => {
 
     expect(container.querySelector('[data-entity-content]')?.textContent).toBe(addressMock.contract.name);
     expect(container.querySelector('img[src*="azbit-mark.svg"]')).toBeNull();
+  });
+
+  it('puts the label of our own product before the raw contract name', () => {
+    const entry = ADDRESS_REGISTRY.find(item => item.kind === 'launchpad');
+    const { container } = render(
+      <Provider>
+        <AddressEntity address={{ ...addressMock.contract, hash: entry?.address ?? '', name: 'PoolBeacon' }}/>
+      </Provider>,
+    );
+
+    expect(container.querySelector('[data-entity-content]')?.textContent).toBe(entry?.name);
+    expect(container.querySelector('img[src*="incipio-mark.png"]')).not.toBeNull();
   });
 
   it('draws the registry mark when the on-chain name is the registry name', () => {

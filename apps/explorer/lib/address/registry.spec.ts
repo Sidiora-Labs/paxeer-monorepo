@@ -3,9 +3,11 @@ import { getAddress } from 'viem';
 
 import { describe, expect, it } from 'vitest';
 
+import { getIncipioPoolLabels } from './incipioPools';
 import {
   ADDRESS_REGISTRY,
   getRegistryEntry,
+  isProductEntry,
   matchesRegistrySearch,
   mergeRegistrySearchResults,
 } from './registry';
@@ -47,7 +49,9 @@ describe('address registry', () => {
       '0x61d2aC01bFFFc700899ba3A5B01F2F6b4e18869B',
     ];
     expect(matchesRegistrySearch('Azbit ex')).toHaveLength(2);
-    for (const term of [ 'azbit', 'exchange' ]) {
+    expect(matchesRegistrySearch('azbit').map(entry => entry.address)).toEqual(azbitAddresses);
+    expect(matchesRegistrySearch('exchange').map(entry => entry.address)).toEqual([ ...azbitAddresses, '0x0000000000000000000000000000000000001015' ]);
+    for (const term of [ 'azbit' ]) {
       expect(matchesRegistrySearch(term).map(entry => entry.address)).toEqual(azbitAddresses);
     }
     expect(matchesRegistrySearch('wallet').map(entry => entry.address)).toEqual(expect.arrayContaining(azbitAddresses));
@@ -81,5 +85,33 @@ describe('address registry', () => {
       { type: 'address', address_hash: azbitAddresses[1], name: null },
     ], 'Azbit');
     expect(serviceReturnedOne.map(item => item.address_hash)).toEqual(azbitAddresses);
+  });
+
+  it('labels our products under their written names, contracts too', () => {
+    const products = ADDRESS_REGISTRY.filter(isProductEntry);
+    expect(products.length).toBeGreaterThan(5);
+    for (const entry of products) {
+      expect(entry.name).toMatch(/^(incipio|Paxeer Xtrades) /);
+      expect(getRegistryEntry(entry.address, true)).toBe(entry);
+    }
+    expect(ADDRESS_REGISTRY.filter(entry => entry.kind === 'exchange').every(entry => entry.entity === 'Azbit')).toBe(true);
+  });
+
+  it('names our product\'s contract by its label where the search answered with the raw contract name', () => {
+    const entry = ADDRESS_REGISTRY.find(item => item.name === 'incipio Pool Code');
+    const found = mergeRegistrySearchResults([ { type: 'contract', address_hash: entry?.address, name: 'PoolBeacon' } ], 'pool code');
+    expect(found.filter(item => item.address_hash === entry?.address).map(item => item.name)).toEqual([ 'incipio Pool Code' ]);
+  });
+
+  it('puts the contracts first, the pool with the searched symbol next, and holds the number of pools', () => {
+    const pools = getIncipioPoolLabels();
+    const symbol = pools[pools.length - 1].symbol;
+    const none: Array<{ type: string; address_hash?: string; name?: string | null }> = [];
+    const isPool = (item: { name?: string | null }) => Boolean(item.name?.startsWith('incipio pool'));
+
+    const short = mergeRegistrySearchResults(none, 'incipio', 5);
+    expect(short.filter(item => item.name?.startsWith('incipio pool ·') || item.name === 'incipio pool')).toHaveLength(5);
+    expect(mergeRegistrySearchResults(none, 'incipio').filter(isPool).length).toBeGreaterThan(5);
+    expect(mergeRegistrySearchResults(none, symbol, 5).find(isPool)?.name?.toLowerCase()).toBe(`incipio pool · ${ symbol }`.toLowerCase());
   });
 });

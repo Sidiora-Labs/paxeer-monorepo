@@ -6,7 +6,8 @@ import type { AddressParam } from 'types/api/addressParams';
 import { route } from 'nextjs/routes';
 
 import { toBech32Address } from 'lib/address/bech32';
-import { getRegistryEntry } from 'lib/address/registry';
+import { getRegistryEntry, isProductEntry } from 'lib/address/registry';
+import useIncipioPools from 'lib/address/useIncipioPools';
 import { useAddressHighlightContext } from 'lib/contexts/addressHighlight';
 import { useMultichainContext } from 'lib/contexts/multichain';
 import { useSettingsContext } from 'lib/contexts/settings';
@@ -166,11 +167,11 @@ const Content = chakra((props: ContentProps) => {
   })();
   const nameText = nameTag || props.address.ens_domain_name || props.address.name;
   const registryEntry = getRegistryLabel(props.address, props.chain, props.noRegistryLabel);
-  const displayedName = nameText || registryEntry?.name;
+  const displayedName = (isProductEntry(registryEntry) ? registryEntry?.name : undefined) || nameText || registryEntry?.name;
 
   const isProxy = props.address.implementations && props.address.implementations.length > 0 && props.address.proxy_type !== 'eip7702';
 
-  if (isProxy) {
+  if (isProxy && !isProductEntry(registryEntry)) {
     return <AddressEntityContentProxy { ...props }/>;
   }
 
@@ -252,7 +253,7 @@ const officialRegistryPillStyles = {
 } as const;
 
 const getRegistryPillStyles = (entry: ReturnType<typeof getRegistryEntry>) =>
-  entry?.kind === 'official' ? officialRegistryPillStyles : registryPillStyles;
+  entry?.kind === 'exchange' ? registryPillStyles : officialRegistryPillStyles;
 
 const RegistryContainer = chakra(({ address, ...props }: EntityBase.ContainerBaseProps & { address: AddressProp }) => {
   const entry = getRegistryEntry(address.hash, Boolean(address.is_contract));
@@ -277,6 +278,7 @@ export interface EntityProps extends EntityBase.EntityBaseProps {
 }
 
 const AddressEntity = (props: EntityProps) => {
+  useIncipioPools();
   const multichainContext = useMultichainContext();
   const partsProps = distributeEntityProps(props, multichainContext);
   const highlightContext = useAddressHighlightContext(props.noHighlight);

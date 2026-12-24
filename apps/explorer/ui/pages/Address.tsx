@@ -9,9 +9,11 @@ import { route } from 'nextjs/routes';
 
 import config from 'configs/app';
 import getCheckedSummedAddress from 'lib/address/getCheckedSummedAddress';
+import { getIncipioPoolLabel } from 'lib/address/incipioPools';
 import { getRegistryEntry, isRegistryName } from 'lib/address/registry';
 import useAddressMetadataInfoQuery from 'lib/address/useAddressMetadataInfoQuery';
 import useAddressMetadataInitUpdate from 'lib/address/useAddressMetadataInitUpdate';
+import useIncipioPools from 'lib/address/useIncipioPools';
 import useApiQuery from 'lib/api/useApiQuery';
 import { useAddressClusters } from 'lib/clusters/useAddressClusters';
 import useAddressProfileApiQuery from 'lib/hooks/useAddressProfileApiQuery';
@@ -98,7 +100,9 @@ const AddressPageContent = () => {
 
   const areQueriesEnabled = !checkDomainName && !checkAddressFormat;
   const addressQuery = useAddressQuery({ hash, isEnabled: areQueriesEnabled });
+  useIncipioPools();
   const registryEntry = getRegistryEntry(hash, Boolean(addressQuery.data?.is_contract));
+  const poolLabel = getIncipioPoolLabel(hash);
 
   const addressTabsCountersQuery = useApiQuery('general:address_tabs_counters', {
     pathParams: { hash },
@@ -403,9 +407,9 @@ const AddressPageContent = () => {
 
   const registryTag = React.useMemo(() => {
     if (!registryEntry) return;
-    if (registryEntry.kind === 'official') {
+    if (registryEntry.kind !== 'exchange') {
       return {
-        slug: 'official', name: registryEntry.entity, tagType: 'custom' as const, ordinal: 1000,
+        slug: registryEntry.kind, name: registryEntry.entity, tagType: 'custom' as const, ordinal: 1000,
         meta: { bgColor: 'badge.blue.bg', textColor: 'badge.blue.fg' },
       };
     }
@@ -634,6 +638,11 @@ const AddressPageContent = () => {
               variant="subheading"
               maxW="var(--chakra-spacing-75)"
             />
+          ) }
+          { poolLabel && (
+            <Link href={ `https://launchpad.paxeer.app/coin/${ poolLabel.tokenAddress }` } external>
+              View on incipio
+            </Link>
           ) }
           { titleContentAfter }
         </ChipsRow>
