@@ -143,7 +143,7 @@ const AddressPageContent = () => {
     ...(addressQuery.data?.public_tags || []),
     ...(addressQuery.data?.private_tags || []),
     ...(addressMetadataQuery.data?.addresses?.[hash.toLowerCase()]?.tags || []),
-  ].some(tag => ('display_name' in tag ? tag.display_name : tag.name).toLowerCase() === 'exchange');
+  ].some(tag => /\bexchange$/i.test(('display_name' in tag ? tag.display_name : tag.name).trim()));
   const userPropfileApiQuery = useAddressProfileApiQuery(hash, addressProfileAPIFeature.isEnabled && areQueriesEnabled);
 
   const addressEnsDomainsQuery = useApiQuery('bens:addresses_lookup', {
@@ -429,7 +429,10 @@ const AddressPageContent = () => {
           textColor: 'warning',
         },
       } : undefined,
-      !addressQuery.data?.is_contract ? { slug: 'eoa', name: 'EOA', tagType: 'custom' as const, ordinal: PREDEFINED_TAG_PRIORITY } : undefined,
+      !addressQuery.data?.is_contract ? {
+        slug: 'eoa', name: 'EOA', tagType: 'custom' as const,
+        ordinal: registryEntry ? -2 : PREDEFINED_TAG_PRIORITY,
+      } : undefined,
       config.features.validators.isEnabled && addressQuery.data?.has_validated_blocks ?
         { slug: 'validator', name: 'Validator', tagType: 'custom' as const, ordinal: PREDEFINED_TAG_PRIORITY } :
         undefined,
