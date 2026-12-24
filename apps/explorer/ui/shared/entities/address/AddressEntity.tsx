@@ -198,8 +198,7 @@ const Content = chakra((props: ContentProps) => {
           loading={ props.isLoading }
           overflow={ registryEntry ? 'visible' : 'hidden' }
           textOverflow={ registryEntry ? 'clip' : 'ellipsis' }
-          whiteSpace={ registryEntry ? 'normal' : 'nowrap' }
-          wordBreak={ registryEntry ? 'break-word' : undefined }
+          whiteSpace="nowrap"
           fontWeight={ registryEntry ? 'semibold' : undefined }
           data-entity-content
           { ...styles }
@@ -231,6 +230,7 @@ const Copy = (props: CopyProps) => {
 
 const Container = EntityBase.Container;
 const registryPillStyles = {
+  minW: 'max-content',
   gap: 1.5,
   px: 1.5,
   py: 0.5,
