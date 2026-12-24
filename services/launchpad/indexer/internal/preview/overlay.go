@@ -62,7 +62,9 @@ type Overlay struct {
 	commits          chan observation
 	mu               sync.Mutex
 	rows             map[key]row
-	listeners        map[chan struct{}]string
+	listeners        map[chan struct{}]subscription
+	poolListeners    int
+	listListeners    int
 
 	emitter common.Address
 	decoder *decode.Decoder
@@ -71,20 +73,26 @@ type Overlay struct {
 	height uint64
 }
 
+type subscription struct {
+	pools map[string]struct{}
+	list  bool
+}
+
 func New(emitter string, logger *slog.Logger) *Overlay {
 	return &Overlay{commits: make(chan observation, 4), rows: make(map[key]row), emitter: common.HexToAddress(emitter), decoder: decode.NewDecoder(), logger: logger}
 }
 
 // EnableDisplay switches on the volatile SSE surface. Shadow mode leaves the
 // comparison observer's behaviour unchanged and has no HTTP route.
-func (o *Overlay) EnableDisplay() { o.listeners = make(map[chan struct{}]string) }
+func (o *Overlay) EnableDisplay() { o.listeners = make(map[chan struct{}]subscription) }
 
 func (o *Overlay) notify(pool string) {
 	if o.listeners == nil {
 		return
 	}
 	for ch, subscribed := range o.listeners {
-		if pool == "" || pool == subscribed {
+		_, interested := subscribed.pools[pool]
+		if pool == "" || interested {
 			select {
 			case ch <- struct{}{}:
 			default:
@@ -277,11 +285,15 @@ func (o *Overlay) expire(now time.Time) {
 }
 
 func (o *Overlay) snapshot(pool string) []row {
+	return o.snapshotPools(map[string]struct{}{pool: {}})
+}
+
+func (o *Overlay) snapshotPools(pools map[string]struct{}) []row {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	rows := make([]row, 0)
 	for _, r := range o.rows {
-		if r.Pool == pool && !r.hidden {
+		if _, wanted := pools[r.Pool]; wanted && !r.hidden {
 			rows = append(rows, r)
 		}
 	}
@@ -298,20 +310,61 @@ func (o *Overlay) snapshot(pool string) []row {
 // explicit display flag is false, and drops slow or excessive viewers.
 func (o *Overlay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	pool := strings.ToLower(r.URL.Query().Get("pool"))
-	if r.Method != http.MethodGet || o.listeners == nil || !common.IsHexAddress(pool) || len(pool) != 42 {
+	poolsValue, hasPools := r.URL.Query()["pools"]
+	var pools map[string]struct{}
+	if len(poolsValue) == 1 {
+		parts := strings.Split(poolsValue[0], ",")
+		if len(parts) == 0 || len(parts) > 50 {
+			http.NotFound(w, r)
+			return
+		}
+		pools = make(map[string]struct{}, len(parts))
+		for _, part := range parts {
+			if len(part) != 42 || !common.IsHexAddress(part) || part != strings.ToLower(part) {
+				http.NotFound(w, r)
+				return
+			}
+			if _, exists := pools[part]; exists {
+				http.NotFound(w, r)
+				return
+			}
+			pools[part] = struct{}{}
+		}
+	}
+	if r.Method != http.MethodGet || o.listeners == nil || (hasPools && len(pools) == 0) || (!hasPools && (!common.IsHexAddress(pool) || len(pool) != 42)) || (hasPools && pool != "") {
 		http.NotFound(w, r)
 		return
 	}
+	if !hasPools {
+		pools = map[string]struct{}{pool: {}}
+	}
 	wake := make(chan struct{}, 1)
 	o.mu.Lock()
-	if len(o.listeners) >= maxListeners {
+	isList := hasPools
+	if (isList && o.listListeners >= maxListeners) || (!isList && o.poolListeners >= maxListeners) {
 		o.mu.Unlock()
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
-	o.listeners[wake] = pool
+	o.listeners[wake] = subscription{pools: pools, list: isList}
+	if isList {
+		o.listListeners++
+	} else {
+		o.poolListeners++
+	}
 	o.mu.Unlock()
-	defer func() { o.mu.Lock(); delete(o.listeners, wake); o.mu.Unlock() }()
+	defer func() {
+		o.mu.Lock()
+		if sub, ok := o.listeners[wake]; ok {
+			if sub.list {
+				o.listListeners--
+			} else {
+				o.poolListeners--
+			}
+			delete(o.listeners, wake)
+		}
+		o.mu.Unlock()
+	}()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -321,7 +374,7 @@ func (o *Overlay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	for {
-		data, err := json.Marshal(o.snapshot(pool))
+		data, err := json.Marshal(o.snapshotPools(pools))
 		if err != nil {
 			return
 		}

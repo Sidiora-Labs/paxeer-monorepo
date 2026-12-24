@@ -179,3 +179,35 @@ func TestDisplayStream(t *testing.T) {
 		t.Fatal("shadow mode answers")
 	}
 }
+
+func TestDisplayPoolListValidationAndIsolation(t *testing.T) {
+	var buf bytes.Buffer
+	o, _, pool := shown(t, &buf)
+	other := "0x0000000000000000000000000000000000000004"
+	server := httptest.NewServer(o)
+	defer server.Close()
+	for _, query := range []string{"?pools=", "?pools=" + pool + "," + pool, "?pools=" + pool + ",0x000000000000000000000000000000000000000A", "?pools=" + strings.Repeat(pool+",", 50) + pool} {
+		res, err := http.Get(server.URL + query)
+		if err != nil || res.StatusCode != http.StatusNotFound {
+			t.Fatal(query, err, res.StatusCode)
+		}
+		res.Body.Close()
+	}
+	res, err := http.Get(server.URL + "?pools=" + pool + "," + other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	scan := bufio.NewScanner(res.Body)
+	for scan.Scan() {
+		line, ok := strings.CutPrefix(scan.Text(), "data: ")
+		if !ok {
+			continue
+		}
+		var rows []row
+		if err := json.Unmarshal([]byte(line), &rows); err != nil || len(rows) != 1 || rows[0].Pool != pool {
+			t.Fatal(err, rows)
+		}
+		break
+	}
+}
