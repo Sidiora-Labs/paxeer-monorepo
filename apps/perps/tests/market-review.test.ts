@@ -4,6 +4,7 @@ import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { orderEntry } from "../packages/i18n/src/locale/module/orderEntry";
+import { getLimitPriceWarning } from "../packages/hooks/src/limitPriceWarningRules";
 
 test("market review discloses the wallet exception to slippage protection", () => {
   const load = createRequire(import.meta.url);
@@ -17,6 +18,9 @@ test("market review discloses the wallet exception to slippage protection", () =
     usePositionStream: () => [{ rows: [] }],
     useLocalStorage: () => [true],
     useBadgeBySymbol: () => ({}),
+    useMarkPriceBySymbol: () => undefined,
+    getLimitPriceWarning,
+    formatWarningPrice: (value: number) => String(value),
   });
   stub("@paxeer-network/i18n", {
     useTranslation: () => ({

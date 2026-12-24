@@ -1,5 +1,10 @@
 import { FC, useMemo } from "react";
+import { useMarkPriceBySymbol } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
+import {
+  getLimitPriceWarning,
+  getLimitPriceWarningMessage,
+} from "@paxeer-network/hooks";
 import { OrderEntity, OrderSide } from "@paxeer-network/types";
 import {
   Button,
@@ -200,6 +205,13 @@ export const LimitConfirmDialog: FC<{
   const { order, quoteDp, quantity, price } = props;
   const { side } = order;
   const { t } = useTranslation();
+  const liveMarkPrice = useMarkPriceBySymbol(order.symbol);
+  const warning = getLimitPriceWarning({
+    orderType: "LIMIT",
+    side,
+    orderPrice: price,
+    markPrice: liveMarkPrice || (order as any).mark_price,
+  });
 
   const onCancel = () => {
     props.onClose?.();
@@ -253,6 +265,21 @@ export const LimitConfirmDialog: FC<{
         side={order.side}
         quoteDp={quoteDp ?? 2}
       />
+      {warning &&
+        (() => {
+          const message = getLimitPriceWarningMessage(warning, quoteDp);
+          if (!message) return null;
+          return (
+            <Text size="xs" color="warning">
+              {message.key === "unavailable"
+                ? t("orderEntry.limitPriceWarning.unavailable")
+                : t(
+                    `orderEntry.limitPriceWarning.${message.key}` as any,
+                    message.values,
+                  )}
+            </Text>
+          );
+        })()}
       <ConfirmFooter
         onCancel={onCancel}
         onConfirm={props.onConfirm}

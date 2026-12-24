@@ -1,0 +1,289 @@
+import { describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+  address: "0x0000000000000000000000000000000000000001" as const,
+  pending: [] as Array<{ hash: `0x${string}` }>,
+  detailsCalls: 0,
+  orderCalls: 0,
+  filledBase: 0n,
+  cancelLate: false,
+  cancelReadFails: false,
+  replacementLate: false,
+  replacementFound: false,
+  duplicate: false,
+  rejectOnce: false,
+  placed: [] as any[],
+}));
+let orderId = "100";
+
+vi.mock("./core/network/abi/PerpsPrecompile", () => ({
+  PerpsPrecompileABI: [],
+  TimeInForce: { GTC: 3 },
+}));
+vi.mock("./core/perps/config", () => ({
+  PERPS_MARKETS: [],
+  COLLATERAL_TOKENS: { usdc: { decimals: 6 } },
+}));
+vi.mock("./core/network/precompiles", () => ({
+  PRECOMPILES: { perps: "0x0000000000000000000000000000000000000015" },
+}));
+vi.mock("./core/chain", () => ({ paxeerChain: { id: 125 } }));
+vi.mock("./core/viem/clients", () => ({
+  getConnectedAddress: () => state.address,
+}));
+vi.mock("./hooks/perps/usePosition", () => ({ usePosition: () => ({}) }));
+vi.mock("./hooks/perps/usePerpsOrders", () => ({
+  usePerpsOrders: vi.fn(),
+}));
+vi.mock("./hooks/spot/useSpotApprovals", () => ({ ensureAllowance: vi.fn() }));
+vi.mock("./hooks/perps/useQuoter", () => ({ useQuoter: () => ({}) }));
+vi.mock("./hooks/perps/usePortfolioStats", () => ({
+  refreshPositions: vi.fn(),
+}));
+vi.mock("./runtime", () => ({
+  getNativeSnapshot: () => ({
+    address: state.address,
+    chainId: 125,
+    markets: [],
+    positions: [],
+    walletBalances: { USDC: "100" },
+    freeCollateral: "100",
+    feeTier: { takerBps: 5 },
+  }),
+}));
+vi.mock("./nativeMetadata", () => ({
+  nativeFormLeverage: () => 5,
+  toNativeSymbol: (symbol: string) => symbol,
+}));
+vi.mock("./nativeOrderPlan", () => ({
+  planNativeOrder: vi.fn(),
+  nativeOrderFunding: vi.fn(),
+  NativeInsufficientBalanceError: class extends Error {},
+}));
+vi.mock("./core/perps/calls", () => ({
+  buildGetMarketConfig: () => ({ functionName: "getMarketConfig" }),
+}));
+vi.mock("./core/perps/closeSize", () => ({ planCloseSize: vi.fn() }));
+vi.mock("./core/perps/closeRefusal", () => ({
+  readableCloseFailure: (error: unknown) => error,
+}));
+vi.mock("./core/errors/classify", () => ({
+  classifyError: (error: unknown) => ({
+    code:
+      error instanceof Error && error.message.includes("reject")
+        ? "WALLET_USER_REJECTED"
+        : "RPC_REVERT",
+    message: error instanceof Error ? error.message : String(error),
+  }),
+}));
+vi.mock("./core/perps/openTolerance", () => ({ openToleranceBps: () => 50 }));
+vi.mock("./core/perps/feeTier", () => ({
+  highestPerpsFeeTier: { takerBps: 5 },
+}));
+vi.mock("./nativeClient", () => ({ nativeDeposit: vi.fn() }));
+vi.mock("./hooks/perps/useContract", () => ({
+  getPendingTransactions: () => state.pending,
+  readContract: vi.fn(async () => ({
+    tickSize: 10n ** 16n,
+    lotSize: 10n ** 15n,
+  })),
+  TransactionRevertedError: class TransactionRevertedError extends Error {},
+  writeContract: vi.fn(),
+  waitForTx: vi.fn(async (hash: `0x${string}`) => {
+    if (state.replacementLate && hash === "0xreplace")
+      throw new Error("receipt unavailable");
+    return { transactionHash: "0xcancel" };
+  }),
+}));
+
+const { replaceNativeLimitOrder, discardNativeOrderReplacement } =
+  await import("./nativeTrading");
+
+const existing = {
+  active: true,
+  isLong: true,
+  orderType: 0,
+  timeInForce: 3,
+  reduceOnly: false,
+  marketId: 7n,
+  limitPrice: 2_400000000000000000n,
+  triggerPrice: 0n,
+  sizeBase: 10n * 10n ** 18n,
+  filledBase: 0n,
+  leverage: 5n * 10n ** 18n,
+  collateralToken: "0x0000000000000000000000000000000000000001" as const,
+  collateralAmount: 10_000_000n,
+};
+
+function reset() {
+  orderId = String(Number(orderId) + 1);
+  Object.assign(state, {
+    pending: [],
+    detailsCalls: 0,
+    orderCalls: 0,
+    filledBase: 0n,
+    cancelLate: false,
+    cancelReadFails: false,
+    replacementLate: false,
+    replacementFound: false,
+    duplicate: false,
+    rejectOnce: false,
+    placed: [],
+  });
+}
+
+function orders() {
+  return {
+    getOrder: vi.fn(async () => ({
+      active: state.orderCalls++ === 0,
+      collateralToken: existing.collateralToken,
+      collateralAmount: existing.collateralAmount,
+    })),
+    getOrderDetails: vi.fn(async () => {
+      state.detailsCalls += 1;
+      if (state.cancelReadFails && state.detailsCalls > 2)
+        throw new Error("details unavailable");
+      return {
+        ...existing,
+        filledBase: state.filledBase,
+        ...(state.replacementFound && state.placed[0]
+          ? { cloid: state.placed[0].cloid }
+          : {}),
+      };
+    }),
+    getUserOrderIds: vi.fn(async () => (state.replacementFound ? [9n] : [])),
+    cancelOrder: vi.fn(async () => {
+      if (state.cancelLate) {
+        state.pending.push({ hash: "0xcancel" });
+        throw new Error("wallet request timed out");
+      }
+      return { transactionHash: "0xcancel" };
+    }),
+    placeLimitOrder: vi.fn(async (input: any) => {
+      state.placed.push(input);
+      if (state.rejectOnce) {
+        state.rejectOnce = false;
+        throw new Error("reject");
+      }
+      if (state.duplicate) throw new Error("PerpsDuplicateCloid");
+      if (state.replacementLate) {
+        state.pending.push({ hash: "0xreplace" });
+        throw new Error("wallet request timed out");
+      }
+      return { transactionHash: "0xreplace" };
+    }),
+    placeStopLimitOrder: vi.fn(),
+  };
+}
+
+async function start(fakeOrders: ReturnType<typeof orders>, quantity = 10) {
+  const module = await import("./hooks/perps/usePerpsOrders");
+  vi.mocked(module.usePerpsOrders).mockReturnValue(fakeOrders as any);
+  return replaceNativeLimitOrder(orderId, { quantity, price: 2.4 });
+}
+
+describe("replaceNativeLimitOrder", () => {
+  it("re-reads fills after a late cancellation and proposes only the rest", async () => {
+    reset();
+    state.cancelLate = true;
+    const fake = orders();
+    await expect(start(fake)).rejects.toThrow("cancellation was sent");
+    state.filledBase = 3n * 10n ** 18n;
+    const result = await replaceNativeLimitOrder(orderId, {
+      quantity: 10,
+      price: 2.4,
+    });
+    expect(result.data.replacement_pending).toBe(true);
+    expect(result.data.replacement_quantity).toBe("7");
+    expect(state.placed).toHaveLength(0);
+    const retry = await replaceNativeLimitOrder(orderId, {
+      quantity: 7,
+      price: 2.4,
+    });
+    expect(retry.data.replaced_quantity).toBe("7");
+    expect(state.placed).toHaveLength(1);
+  });
+
+  it("does not place when the post-cancel fill read fails", async () => {
+    reset();
+    state.cancelReadFails = true;
+    const fake = orders();
+    await expect(start(fake)).rejects.toThrow("final filled quantity");
+    await expect(
+      replaceNativeLimitOrder(orderId, { quantity: 10, price: 2.4 }),
+    ).rejects.toThrow("final filled quantity");
+    expect(state.placed).toHaveLength(0);
+  });
+
+  it("places the entered size when nothing filled during cancellation", async () => {
+    reset();
+    const fake = orders();
+    const result = await start(fake);
+    expect(result.data.replaced_quantity).toBe("10");
+    expect(state.placed).toHaveLength(1);
+  });
+
+  it("keeps an unknown replacement from sending a second transaction", async () => {
+    reset();
+    state.replacementLate = true;
+    const fake = orders();
+    await expect(start(fake)).rejects.toThrow("not confirmed yet");
+    discardNativeOrderReplacement(orderId);
+    await expect(
+      replaceNativeLimitOrder(orderId, { quantity: 10, price: 2.4 }),
+    ).rejects.toThrow("outcome is still unknown");
+    expect(state.placed).toHaveLength(1);
+  });
+
+  it("accepts a late replacement receipt when its order is found", async () => {
+    reset();
+    state.replacementLate = true;
+    const fake = orders();
+    await expect(start(fake)).rejects.toThrow("not confirmed yet");
+    state.replacementFound = true;
+    const result = await replaceNativeLimitOrder(orderId, {
+      quantity: 10,
+      price: 2.4,
+    });
+    expect(result.success).toBe(true);
+    expect(state.placed).toHaveLength(1);
+  });
+
+  it("handles a duplicate cloid as the earlier replacement", async () => {
+    reset();
+    state.duplicate = true;
+    state.replacementFound = true;
+    const fake = orders();
+    const result = await start(fake);
+    expect(result.success).toBe(true);
+    expect(state.placed).toHaveLength(1);
+  });
+
+  it("keeps the replacement attempt after a wallet refusal and accepts new values", async () => {
+    reset();
+    state.rejectOnce = true;
+    const fake = orders();
+    await expect(start(fake)).rejects.toThrow("declined");
+    const result = await replaceNativeLimitOrder(orderId, {
+      quantity: 5,
+      price: 2.4,
+    });
+    expect(result.data.replaced_quantity).toBe("5");
+    expect(state.placed).toHaveLength(2);
+  });
+
+  it("keeps a late cancellation attempt when the dialog closes and reopens", async () => {
+    reset();
+    state.cancelLate = true;
+    const fake = orders();
+    await expect(start(fake)).rejects.toThrow("cancellation was sent");
+    discardNativeOrderReplacement(orderId);
+    state.filledBase = 3n * 10n ** 18n;
+    const result = await replaceNativeLimitOrder(orderId, {
+      quantity: 10,
+      price: 2.4,
+    });
+    expect(result.data.replacement_pending).toBe(true);
+    expect(state.placed).toHaveLength(0);
+  });
+});

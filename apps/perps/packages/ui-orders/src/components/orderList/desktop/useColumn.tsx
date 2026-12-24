@@ -48,6 +48,7 @@ import { Renew } from "./renew";
 import { TP_SLEditButton } from "./tpslEdit";
 import { TPSLOrderPrice, getTPSLOrderPrice } from "./tpslPrice";
 import { OrderTriggerPrice } from "./tpslTriggerPrice";
+import { PendingEditButton } from "./editBtn";
 
 export const useOrderColumn = (props: {
   _type: TabType;
@@ -1147,7 +1148,12 @@ function pendingTabCancelBtn(option?: {
     align: "right",
     fixed: "end",
     render: (_: string, record: any) => {
-      return <CancelButton order={record} />;
+      return (
+        <Flex gap={1}>
+          <PendingEditButton order={record} />
+          <CancelButton order={record} />
+        </Flex>
+      );
     },
   };
 }

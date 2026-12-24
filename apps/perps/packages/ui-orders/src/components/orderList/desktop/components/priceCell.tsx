@@ -13,6 +13,8 @@ import { usePopoverState } from "../hooks/usePopoverState";
 import { useValidateField } from "../hooks/useValidateField";
 import { EditableCellInput } from "./editableCellInput";
 import { PreviewCell } from "./previewCell";
+import { openOrderQuantity } from "../../editOrderQuantity";
+import { discardNativeOrderReplacement } from "@paxeer-network/paxeer-backend/nativeTrading";
 
 export const PriceCell = (props: {
   order: API.OrderExt;
@@ -60,6 +62,15 @@ export const PriceCell = (props: {
     setValue,
   });
 
+  const closeEdit = () => {
+    discardNativeOrderReplacement(order.order_id.toString());
+    closePopover();
+  };
+  const cancelEdit = () => {
+    discardNativeOrderReplacement(order.order_id.toString());
+    cancelPopover();
+  };
+
   const { error, getErrorMsg } = useValidateField({
     order,
     field: "order_price",
@@ -68,7 +79,7 @@ export const PriceCell = (props: {
     fieldValues: {
       order_price: value,
       // add order quantity to validate total
-      order_quantity: order.quantity?.toString(),
+      order_quantity: openOrderQuantity(order).toString(),
       // need to pass trigger_price to validate order_price, because order_price is depend on trigger_price when type is stop limit
       trigger_price: order.trigger_price?.toString(),
     },
@@ -83,7 +94,7 @@ export const PriceCell = (props: {
       symbol: order.symbol,
       order_type: order.type,
       side: order.side,
-      order_quantity: order.quantity,
+      order_quantity: openOrderQuantity(order),
       order_price: value,
     };
 
@@ -136,19 +147,34 @@ export const PriceCell = (props: {
 
     future
       .then((result: any) => {
-        closePopover();
+        if (result?.data?.replacement_pending) {
+          toast.error(
+            t("orders.editOrder.cancelledDuring", {
+              quantity: result.data.filled_quantity,
+            }),
+          );
+        } else if (
+          result?.data?.filled_quantity &&
+          Number(result.data.filled_quantity) > 0
+        ) {
+          toast.success(
+            t("orders.editOrder.filled", {
+              quantity: result.data.filled_quantity,
+            }),
+          );
+        }
+        closeEdit();
         setValue(value);
       })
       .catch((err: any) => {
         toast.error(errorMessageForDisplay(err));
-        cancelPopover();
       })
       .finally(() => setSubmitting(false));
   };
 
   const isAlgoMarketOrder = order.algo_order_id && order.type == "MARKET";
 
-  if (isAlgoMarketOrder || value === "Market") {
+  if (isAlgoOrder || isAlgoMarketOrder || value === "Market") {
     return <span>{t("common.marketPrice")}</span>;
   }
 
@@ -178,15 +204,19 @@ export const PriceCell = (props: {
   return (
     <Popover
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) discardNativeOrderReplacement(order.order_id.toString());
+        setOpen(nextOpen);
+      }}
       content={
         <ConfirmContent
           type={EditType.price}
           base={base}
           value={value}
-          cancelPopover={cancelPopover}
+          cancelPopover={cancelEdit}
           isSubmitting={submitting}
           onConfirm={onConfirm}
+          filledQuantity={order.total_executed_quantity}
         />
       }
     >

@@ -1,5 +1,6 @@
 import { tokenDisplayName } from "@paxeer-network/utils";
 import { FC, ReactNode, useMemo } from "react";
+import { useMarkPriceBySymbol } from "@paxeer-network/hooks";
 import { useLocalStorage } from "@paxeer-network/hooks";
 import { usePositionStream } from "@paxeer-network/hooks";
 import { i18n, useTranslation } from "@paxeer-network/i18n";
@@ -28,6 +29,8 @@ import {
 import { Decimal, getBBOType } from "@paxeer-network/utils";
 import { isBBOOrder } from "../../utils";
 import { SymbolBadge } from "../symbolBadge";
+import { getLimitPriceWarning } from "./limitPriceWarningRules";
+import { LimitPriceWarningText } from "./limitPriceWarning";
 
 type OrderConfirmDialogProps = {
   order: PaxeerNetworkOrder;
@@ -42,6 +45,13 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
   const { side, order_type, order_type_ext, level, symbol } = order;
   const orderMarginMode = (order as { margin_mode?: MarginMode }).margin_mode;
   const { t } = useTranslation();
+  const liveMarkPrice = useMarkPriceBySymbol(symbol);
+  const limitPriceWarning = getLimitPriceWarning({
+    orderType: order_type,
+    side,
+    orderPrice: order.order_price,
+    markPrice: liveMarkPrice || (order as { markPrice?: number }).markPrice,
+  });
   const [{ rows: positions }] = usePositionStream(symbol);
   const position = useMemo(
     () =>
@@ -426,6 +436,13 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
 
   return (
     <>
+      {limitPriceWarning && (
+        <LimitPriceWarningText
+          warning={limitPriceWarning}
+          quoteDp={quote_dp}
+          className="oui-mb-3"
+        />
+      )}
       {header}
       <Divider className="oui-my-4 lg:oui-my-5" />
 

@@ -1,6 +1,10 @@
 import { FC } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
-import { OrderType } from "@paxeer-network/types";
+import { OrderSide, OrderType } from "@paxeer-network/types";
+import {
+  getLimitPriceWarning,
+  getLimitPriceWarningMessage,
+} from "@paxeer-network/hooks";
 import {
   Button,
   cn,
@@ -165,6 +169,17 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
     />
   );
 
+  const limitPriceWarning = getLimitPriceWarning({
+    orderType: isMarketClose ? OrderType.MARKET : OrderType.LIMIT,
+    side: isMarketClose
+      ? undefined
+      : props.isBuy
+        ? OrderSide.SELL
+        : OrderSide.BUY,
+    orderPrice: price,
+    markPrice: position.mark_price,
+  });
+
   return (
     <>
       <PopoverRoot open={popoverOpen} onOpenChange={setPopoverOpen}>
@@ -198,6 +213,24 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
             />
             <Divider my={2} intensity={8} className="oui-w-full" />
             {priceForm}
+            {limitPriceWarning &&
+              (() => {
+                const message = getLimitPriceWarningMessage(
+                  limitPriceWarning,
+                  quote_dp,
+                );
+                if (!message) return null;
+                return (
+                  <Text size="xs" color="warning">
+                    {message.key === "unavailable"
+                      ? t("orderEntry.limitPriceWarning.unavailable")
+                      : t(
+                          `orderEntry.limitPriceWarning.${message.key}` as any,
+                          message.values,
+                        )}
+                  </Text>
+                );
+              })()}
             <ConfirmFooter
               onConfirm={props.onDoubleConfirm}
               onCancel={props.onClosePopover}
@@ -228,7 +261,7 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
             quantity={quantity}
             price={price}
             submitting={submitting}
-            order={props.closeOrderData}
+            order={{ ...props.closeOrderData, mark_price: position.mark_price }}
             onClose={props.onCloseDialog}
             onConfirm={props.onConfirm}
             hideCloseIcon

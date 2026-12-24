@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useMaxQty } from "@paxeer-network/hooks";
 import { API, MarginMode, OrderSide } from "@paxeer-network/types";
+import { openOrderQuantity } from "../../../editOrderQuantity";
 
 export function useEditOrderMaxQty(
   order: API.AlgoOrderExt,
@@ -17,6 +18,6 @@ export function useEditOrderMaxQty(
     if (reduce_only) {
       return Math.abs(positionQty ?? 0);
     }
-    return order.quantity + Math.abs(maxQty);
-  }, [order.quantity, maxQty, reduce_only, positionQty]);
+    return openOrderQuantity(order) + Math.abs(maxQty);
+  }, [order, maxQty, reduce_only, positionQty]);
 }
