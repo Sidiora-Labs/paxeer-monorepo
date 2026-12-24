@@ -199,6 +199,23 @@ export const useOrderStream = (
     },
   );
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const refreshAfterTransaction = () => {
+      void normalOrdersResponse.mutate();
+      if (algoOrderKeyFn) void algoOrdersResponse.mutate();
+    };
+    window.addEventListener(
+      "paxeer-network:transaction",
+      refreshAfterTransaction,
+    );
+    return () =>
+      window.removeEventListener(
+        "paxeer-network:transaction",
+        refreshAfterTransaction,
+      );
+  }, [normalOrdersResponse.mutate, algoOrdersResponse.mutate, algoOrderKeyFn]);
+
   // console.log("algoOrdersResponse", algoOrdersResponse, algoOrdersResponse);
 
   useEffect(() => {
