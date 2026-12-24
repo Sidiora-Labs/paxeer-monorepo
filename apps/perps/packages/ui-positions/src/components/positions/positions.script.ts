@@ -5,7 +5,6 @@ import { usePagination } from "@paxeer-network/ui";
 import { TRADING_POSITIONS_SORT_STORAGE_KEY } from "../../constants";
 import type { PositionsProps } from "../../types/types";
 import { useSort } from "../../utils/sorting";
-import { useReversePositionEnabled } from "../reversePosition";
 import { useTabSort, PositionsTabName } from "../shared/hooks/useTabSort";
 
 export const usePositionsScript = (props: PositionsProps) => {
@@ -24,7 +23,9 @@ export const usePositionsScript = (props: PositionsProps) => {
   // );
   const { pagination, setPage } = usePagination({ pageSize: 50 });
 
-  const { isEnabled: positionReverse } = useReversePositionEnabled();
+  // Reverse closes the position but its opening order is refused without a venue
+  // quote. The button stays hidden until both halves are sent.
+  const positionReverse = false;
 
   // Sorting functionality
   const { tabSort, onTabSort } = useTabSort({
