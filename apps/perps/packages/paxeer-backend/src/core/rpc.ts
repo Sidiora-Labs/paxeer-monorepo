@@ -24,7 +24,8 @@ import {
   type Transport,
 } from "viem";
 
-const DEFAULT_PAXEER_RPCS = [1, 2, 3, 9, 10, 14].map(
+// api1 is a load-balanced pool and can briefly serve a stale chain head.
+const DEFAULT_PAXEER_RPCS = [2, 3, 9, 10, 14].map(
   (id) => `https://api${id}.mainnet-beta.paxeer.network`,
 );
 export const PAXEER_READ_RPC_TIMEOUT_MS = 3_000;

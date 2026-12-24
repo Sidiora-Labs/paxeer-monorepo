@@ -4,6 +4,7 @@ import {
   getWalletClient,
   getSubmissionClient,
   getEndpointClients,
+  getPreflightEndpointClients,
 } from "@paxeer-network/paxeer-backend/core/viem/clients";
 import { paxeerChain } from "@paxeer-network/paxeer-backend/core/chain";
 import { createLogger } from "@paxeer-network/paxeer-backend/core/log/logger";
@@ -52,7 +53,8 @@ const MIN_FEE_PER_GAS_WEI = 10n;
 const PREFLIGHT_HEAD_TIMEOUT_MS = 700;
 const PREFLIGHT_RECHECK_BUDGET_MS = 10_000;
 const PREFLIGHT_RECHECK_REQUEST_TIMEOUT_MS = 8_000;
-const PREFLIGHT_RECHECK_PAUSE_MS = 120;
+const PREFLIGHT_RECHECK_PAUSE_MS = 250;
+const PREFLIGHT_HEIGHT_RETRIES = 8;
 
 let highestObservedBlock = 0n;
 
@@ -111,6 +113,13 @@ function isConclusivePreflightRefusal(raw: unknown): boolean {
   return /insufficient funds for gas/i.test(message);
 }
 
+function isUndecodedExecutionRevert(raw: unknown): boolean {
+  if (hasRevertData(raw)) return false;
+  const message = raw instanceof Error ? raw.message : String(raw);
+  return /execution reverted|vm exception|revert(?:ed)?/i.test(message);
+}
+
+// HTTP 400 from an application RPC is already a meaningful refusal when it has no revert payload.
 function isApplicationHttpError(raw: unknown): boolean {
   return (
     raw instanceof Error &&
@@ -172,10 +181,9 @@ async function recheckPreflight(
     initialGas?: bigint;
   },
 ): Promise<bigint> {
-  const clients = getEndpointClients().slice(0, 6);
+  const clients = getPreflightEndpointClients().slice(0, 6);
   const deadline = Date.now() + PREFLIGHT_RECHECK_BUDGET_MS;
   let lastTransportError: unknown = initialError;
-  const abort = new AbortController();
   const blockNumber = await newestPreflightBlock(clients);
   if (blockNumber === undefined) {
     if (
@@ -192,6 +200,7 @@ async function recheckPreflight(
   type Outcome =
     | { kind: "success"; method: "simulate" | "estimate"; gas?: bigint }
     | { kind: "refusal"; error: unknown }
+    | { kind: "undecoded-refusal"; error: unknown }
     | { kind: "transport"; error: unknown };
   const outcomes: Promise<Outcome>[] = [];
   const run = async (
@@ -211,7 +220,6 @@ async function recheckPreflight(
             client.simulateContract({
               ...call,
               blockNumber,
-              signal: abort.signal,
             } as any),
             timeout,
           );
@@ -221,7 +229,6 @@ async function recheckPreflight(
           client.estimateContractGas({
             ...call,
             blockNumber,
-            signal: abort.signal,
           } as any) as Promise<bigint>,
           timeout,
         );
@@ -230,7 +237,8 @@ async function recheckPreflight(
         lastError = error;
         if (isHeightUnavailableError(error)) {
           unavailableAttempts++;
-          if (unavailableAttempts >= 4) return { kind: "transport", error };
+          if (unavailableAttempts >= PREFLIGHT_HEIGHT_RETRIES)
+            return { kind: "transport", error };
           if (Date.now() + PREFLIGHT_RECHECK_PAUSE_MS >= deadline) break;
           await new Promise((resolve) =>
             setTimeout(resolve, PREFLIGHT_RECHECK_PAUSE_MS),
@@ -239,6 +247,8 @@ async function recheckPreflight(
         }
         if (isConclusivePreflightRefusal(error))
           return { kind: "refusal", error };
+        if (isUndecodedExecutionRevert(error))
+          return { kind: "undecoded-refusal", error };
         return { kind: "transport", error };
       }
     }
@@ -246,11 +256,14 @@ async function recheckPreflight(
   };
 
   const methods: ("simulate" | "estimate")[] =
-    options.failed === "simulation" ? ["simulate"] : ["simulate", "estimate"];
+    options.failed === "simulation" && options.initialGas !== undefined
+      ? ["simulate"]
+      : ["simulate", "estimate"];
   for (const method of methods)
     for (const client of clients) outcomes.push(run(client, method));
 
   let transportCount = 0;
+  let undecodedRefusal: unknown;
   while (outcomes.length > 0 && Date.now() < deadline) {
     const settled = await Promise.race(
       outcomes.map((promise, index) =>
@@ -259,19 +272,20 @@ async function recheckPreflight(
     );
     outcomes.splice(settled.index, 1);
     if (settled.value.kind === "refusal") {
-      abort.abort();
       throw settled.value.error;
+    }
+    if (settled.value.kind === "undecoded-refusal") {
+      undecodedRefusal ??= settled.value.error;
+      continue;
     }
     if (settled.value.kind === "success") {
       if (
         settled.value.method === "estimate" &&
         settled.value.gas !== undefined
       ) {
-        abort.abort();
         return settled.value.gas;
       }
       if (options.failed === "simulation" && options.initialGas !== undefined) {
-        abort.abort();
         return options.initialGas;
       }
       continue;
@@ -279,7 +293,7 @@ async function recheckPreflight(
     transportCount++;
     lastTransportError = settled.value.error;
   }
-  abort.abort();
+  if (undecodedRefusal !== undefined) throw undecodedRefusal;
   throw new SubmissionPreflightError(
     options.failed === "gas" ? "gas" : "simulation",
     transportCount > 0 ? lastTransportError : initialError,

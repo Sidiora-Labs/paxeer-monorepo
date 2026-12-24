@@ -21,6 +21,7 @@ import {
 let publicClientSingleton: PublicClient | null = null;
 let submissionClientSingleton: PublicClient | null = null;
 let endpointClients: readonly PublicClient[] | undefined;
+let preflightEndpointClients: readonly PublicClient[] | undefined;
 
 export function getPublicClient(): PublicClient {
   if (!publicClientSingleton) {
@@ -45,6 +46,17 @@ export function getEndpointClients(): readonly PublicClient[] {
     }),
   );
   return endpointClients;
+}
+
+/** Clients for the pinned write recheck. Keep this budget separate from reads. */
+export function getPreflightEndpointClients(): readonly PublicClient[] {
+  preflightEndpointClients ??= getPaxeerRpcUrls().map((url) =>
+    createPublicClient({
+      chain: paxeerChain,
+      transport: http(url, { timeout: 8_000, retryCount: 0 }),
+    }),
+  );
+  return preflightEndpointClients;
 }
 
 /**
