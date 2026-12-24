@@ -18,6 +18,12 @@ export const orders = {
   "orders.toast.filled": "{{side}} {{quantity}} {{market}} filled.",
   "orders.toast.reduceOnlyFilled":
     "{{side}} {{quantity}} {{market}} reduce order filled.",
+  "orders.toast.sent": "{{side}} {{market}} order sent.",
+  "orders.toast.nothingFilled": "{{side}} {{market}} nothing filled.",
+  "orders.toast.filledQuantity":
+    "{{side}} {{filledQuantity}} of {{quantity}} {{market}} filled.",
+  "orders.toast.reduceOnlyFilledQuantity":
+    "{{side}} {{filledQuantity}} of {{quantity}} {{market}} reduce order filled.",
   "orders.toast.canceled": "{{side}} {{quantity}} {{market}} order canceled.",
   "orders.status.rejected.toast.title": "Order rejected",
   "orders.status.replaced.toast.title": "Order edited",

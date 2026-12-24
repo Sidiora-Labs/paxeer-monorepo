@@ -194,6 +194,8 @@ export interface WaitForTxResult {
   status: "success";
   transactionHash: `0x${string}`;
   blockNumber: bigint;
+  /** Raw receipt logs are retained for truthful post-submit fill notices. */
+  logs: readonly unknown[];
 }
 
 /**
@@ -378,6 +380,7 @@ async function reconcileTransaction(hash: Hash): Promise<WaitForTxResult> {
         status: "success",
         transactionHash: hash,
         blockNumber: receipt.blockNumber,
+        logs: receipt.logs as readonly unknown[],
       };
     }
     await new Promise((resolve) =>

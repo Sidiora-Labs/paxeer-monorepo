@@ -67,6 +67,7 @@ import { shouldShowGenericOrderFailureToast } from "./orderFailure";
 import { getScaledPlaceOrderMessage } from "./utils";
 import {
   canStartOrderSubmit,
+  getReceiptOrderToastKey,
   getOrderSuccessToastKey,
   successfulOrderFormReset,
 } from "./orderFeedback";
@@ -394,16 +395,39 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
             }
           }
           if (result.success && !isScaledOrder) {
+            const receiptFeedback = result.data ?? {};
+            const isMarketOrder =
+              formattedOrder.order_type === OrderType.MARKET;
+            const filledQuantity = receiptFeedback.filled_quantity;
+            const hasObservedFill =
+              receiptFeedback.filled_quantity_known === true &&
+              filledQuantity !== null &&
+              filledQuantity !== undefined &&
+              Number(filledQuantity) > 0;
+            const useReceiptNotice =
+              isMarketOrder ||
+              hasObservedFill ||
+              receiptFeedback.filled_quantity_known === false;
+            const receiptKey = getReceiptOrderToastKey(
+              formattedOrder,
+              receiptFeedback,
+            );
             toast.success(
-              t(getOrderSuccessToastKey(formattedOrder), {
-                side: t(
-                  formattedOrder.side === OrderSide.BUY
-                    ? "common.buy"
-                    : "common.sell",
-                ),
-                quantity: formattedOrder.order_quantity,
-                market: formatSymbol(formattedOrder.symbol ?? "", "base"),
-              }),
+              t(
+                useReceiptNotice
+                  ? receiptKey
+                  : getOrderSuccessToastKey(formattedOrder),
+                {
+                  side: t(
+                    formattedOrder.side === OrderSide.BUY
+                      ? "common.buy"
+                      : "common.sell",
+                  ),
+                  quantity: formattedOrder.order_quantity,
+                  filledQuantity,
+                  market: formatSymbol(formattedOrder.symbol ?? "", "base"),
+                },
+              ),
             );
             cue("success");
           }
