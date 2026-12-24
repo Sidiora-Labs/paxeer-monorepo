@@ -22,6 +22,8 @@ const state = vi.hoisted(() => ({
   quoteNames: [] as any[],
   active: true,
   fundingReads: [] as any[],
+  closeGate: null as (() => void) | null,
+  openGate: null as (() => void) | null,
 }));
 
 vi.mock("@paxeer-network/hooks", () => ({
@@ -45,6 +47,10 @@ vi.mock("@paxeer-network/hooks", () => ({
     async (body: any) => {
       state.calls.push(body);
       if (state.calls.length === 1) {
+        if (state.closeGate)
+          await new Promise<void>((resolve) => {
+            state.closeGate = resolve;
+          });
         return {
           data: {
             rows: [
@@ -58,6 +64,10 @@ vi.mock("@paxeer-network/hooks", () => ({
           },
         };
       }
+      if (state.openGate)
+        await new Promise<void>((resolve) => {
+          state.openGate = resolve;
+        });
       return (
         state.openResults[state.calls.length - 2] ?? {
           data: {
@@ -153,6 +163,8 @@ beforeEach(() => {
   state.quoteNames = [];
   state.active = true;
   state.fundingReads.length = 0;
+  state.closeGate = null;
+  state.openGate = null;
   state.snapshot.address =
     "0x0000000000000000000000000000000000000001" as `0x${string}`;
   state.snapshot.positions = [{ positionId: "7", position_qty: 5 }];
@@ -384,5 +396,32 @@ describe("native reverse sequence", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("shows closing then opening status and clears it after success", async () => {
+    state.closeGate = vi.fn();
+    state.openGate = vi.fn();
+    const { result } = renderReverse();
+    let run!: Promise<boolean>;
+    await act(async () => {
+      run = result.current.reversePosition();
+      await Promise.resolve();
+    });
+    expect(result.current.statusMessage).toBe(
+      'positions.reverse.closing:{"side":"positions.positionSide.long","quantity":"5","market":"PAX"}',
+    );
+    state.closeGate?.();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.statusMessage).toBe(
+      'positions.reverse.opening:{"side":"positions.positionSide.short","quantity":"5","market":"PAX"}',
+    );
+    state.openGate?.();
+    await act(async () => {
+      await run;
+    });
+    expect(result.current.statusMessage).toBeNull();
   });
 });

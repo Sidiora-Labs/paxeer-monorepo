@@ -63,7 +63,7 @@ const ENDPOINT_TRIES = 4;
 const ENDPOINT_RETRY_DELAY_MS = 400;
 
 /** Endpoints are ranked by speed, so the first one can stand many blocks behind the others. */
-async function endpointAtBlock(
+export async function endpointAtBlock(
   endpoints: readonly PublicClient[],
   requiredBlock: bigint,
 ) {
