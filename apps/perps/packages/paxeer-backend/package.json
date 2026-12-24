@@ -64,6 +64,7 @@
     "./core/perps/amounts": "./src/core/perps/amounts.ts",
     "./core/perps/bookLevels": "./src/core/perps/bookLevels.ts",
     "./core/perps/calls": "./src/core/perps/calls.ts",
+    "./core/perps/chainLists": "./src/core/perps/chainLists.ts",
     "./core/perps/collateralInputs": "./src/core/perps/collateralInputs.ts",
     "./core/perps/config": "./src/core/perps/config.ts",
     "./core/perps/feeTier": "./src/core/perps/feeTier.ts",
