@@ -8,6 +8,7 @@ import type { PoolStats } from './pool-resolver';
 import type { Preview } from '@/page-modules/token/trade-preview';
 
 const RETENTION_MS = 30_000;
+const CARRIED_TIMEOUT_MS = 10_000;
 
 export interface EarlyHolderCountState {
   count: number | null;
@@ -20,7 +21,7 @@ function previewKey(preview: Preview): string {
   return `${preview.position.transactionHash.toLowerCase()}:${preview.ordinal}`;
 }
 
-function validHeight(value: unknown): value is string {
+function validDecimal(value: unknown): value is string {
   return typeof value === 'string' && /^(0|[1-9][0-9]*)$/.test(value);
 }
 
@@ -52,6 +53,98 @@ function cachedPages(cache: ReturnType<typeof useQueryClient>, pool: string): Ho
   return result;
 }
 
+type HolderTracking = {
+  pool: string;
+  baseSupply: bigint | null;
+  frameKey: string | null;
+  seenStats: boolean;
+  knownTrades: ReadonlySet<string>;
+  contained: ReadonlySet<string>;
+};
+
+function emptyTracking(pool: string): HolderTracking {
+  return { pool, baseSupply: null, frameKey: null, seenStats: false, knownTrades: new Set(), contained: new Set() };
+}
+
+function orderedTrades(retained: readonly Preview[], pool: string): Preview[] {
+  const compare = (left: string, right: string) => {
+    const x = BigInt(left), y = BigInt(right);
+    return x === y ? 0 : x < y ? -1 : 1;
+  };
+  return [...retained].filter(preview => preview.poolAddress.toLowerCase() === pool).sort((a, b) => (
+    compare(a.position.height, b.position.height)
+    || compare(a.sequence, b.sequence)
+    || compare(a.ordinal, b.ordinal)
+  ));
+}
+
+function advanceTracking(
+  before: HolderTracking,
+  pool: string,
+  statsHeight: bigint | null,
+  supply: bigint | null,
+  frameKey: string | null,
+  trades: readonly Preview[],
+  timedOut: ReadonlySet<string>,
+): HolderTracking {
+  if (before.pool !== pool) before = emptyTracking(pool);
+  const ordered = orderedTrades(trades, pool);
+  const knownTrades = new Set(before.knownTrades);
+  const contained = new Set(before.contained);
+  for (const preview of ordered) {
+    const key = previewKey(preview);
+    if (knownTrades.has(key)) continue;
+    knownTrades.add(key);
+    if (before.seenStats && statsHeight !== null && BigInt(preview.position.height) <= statsHeight) contained.add(key);
+  }
+  for (const key of timedOut) contained.add(key);
+
+  let baseSupply = before.baseSupply;
+  let nextFrameKey = before.frameKey;
+  let seenStats = before.seenStats;
+  if (statsHeight !== null && supply !== null && frameKey !== null && frameKey !== before.frameKey) {
+    const pending = ordered.filter(preview => {
+      const key = previewKey(preview);
+      return BigInt(preview.position.height) <= statsHeight && !contained.has(key);
+    });
+    if (baseSupply === null) {
+      baseSupply = supply;
+      for (const preview of pending) contained.add(previewKey(preview));
+    } else {
+      const delta = supply - baseSupply;
+      if (delta !== 0n) {
+        let sum = 0n;
+        let prefix = -1;
+        for (let index = 0; index < pending.length; index += 1) {
+          const preview = pending[index]!;
+          const amount = BigInt(preview.tokenAmountRaw);
+          sum += preview.side === 'buy' ? amount : -amount;
+          if (sum === delta) {
+            prefix = index;
+            break;
+          }
+        }
+        const end = prefix >= 0 ? prefix : pending.length - 1;
+        for (let index = 0; index <= end; index += 1) contained.add(previewKey(pending[index]!));
+        baseSupply = supply;
+      }
+    }
+    nextFrameKey = frameKey;
+    seenStats = true;
+  }
+  if (
+    before.pool === pool
+    && before.baseSupply === baseSupply
+    && before.frameKey === nextFrameKey
+    && before.seenStats === seenStats
+    && before.knownTrades.size === knownTrades.size
+    && before.contained.size === contained.size
+    && [...knownTrades].every(key => before.knownTrades.has(key))
+    && [...contained].every(key => before.contained.has(key))
+  ) return before;
+  return { pool, baseSupply, frameKey: nextFrameKey, seenStats, knownTrades, contained };
+}
+
 /** Shares one retained preview set and one projected count across the coin page surfaces. */
 export function useEarlyHolderCount({ pool, liveStats, previews, enabled }: {
   pool: string;
@@ -66,6 +159,8 @@ export function useEarlyHolderCount({ pool, liveStats, previews, enabled }: {
   const [missingAt] = useState(() => new Map<string, number>());
   const poolRef = useState(() => ({ value: pool.toLowerCase() }))[0];
   const observedData = useState(() => new WeakMap<object, unknown>())[0];
+  const trackingRef = useState(() => ({ value: emptyTracking(pool.toLowerCase()) }))[0];
+  const [timedOut, setTimedOut] = useState<ReadonlySet<string>>(() => new Set());
 
   const candidates = useMemo(() => {
     if (!enabled) return [];
@@ -78,6 +173,7 @@ export function useEarlyHolderCount({ pool, liveStats, previews, enabled }: {
       poolRef.value = currentPool;
       missingAt.clear();
       setRetained([]);
+      setTimedOut(new Set());
       return;
     }
     if (!enabled) {
@@ -128,11 +224,50 @@ export function useEarlyHolderCount({ pool, liveStats, previews, enabled }: {
     return () => clearTimeout(timer);
   }, [missingAt, retained, retentionVersion]);
 
-  const countPreviews = useMemo(() => {
-    const servedHeight = validHeight(liveStats?.watermark.height) ? BigInt(liveStats.watermark.height) : null;
-    return retained.filter(preview => !servedHeight || BigInt(preview.position.height) > servedHeight);
-  }, [liveStats?.watermark.height, retained]);
-  const watching = enabled && countPreviews.length > 0;
+  const currentPool = pool.toLowerCase();
+  const statsHeight = validDecimal(liveStats?.watermark.height) ? BigInt(liveStats.watermark.height) : null;
+  const supply = validDecimal(liveStats?.circulatingSupplyRaw) ? BigInt(liveStats.circulatingSupplyRaw) : null;
+  const frameKey = liveStats && validDecimal(liveStats.watermark.height) && validDecimal(liveStats.circulatingSupplyRaw)
+    ? `${liveStats.watermark.height}:${liveStats.watermark.projectionRevision}:${liveStats.circulatingSupplyRaw}`
+    : null;
+  const nextTracking = useMemo(
+    () => enabled
+      ? advanceTracking(trackingRef.value, currentPool, statsHeight, supply, frameKey, retained, trackingRef.value.pool === currentPool ? timedOut : new Set())
+      : trackingRef.value.pool === currentPool ? trackingRef.value : emptyTracking(currentPool),
+    [currentPool, enabled, frameKey, retained, statsHeight, supply, timedOut, trackingRef],
+  );
+  trackingRef.value = nextTracking;
+
+  const containedTrades = useMemo(
+    () => retained.filter(preview => nextTracking.contained.has(previewKey(preview))),
+    [nextTracking, retained],
+  );
+  const openTrades = useMemo(
+    () => retained.filter(preview => !nextTracking.contained.has(previewKey(preview))),
+    [nextTracking, retained],
+  );
+  const watching = enabled && openTrades.length > 0;
+
+  const pendingTimeoutKeys = useMemo(() => {
+    if (!watching || statsHeight === null) return '';
+    return openTrades
+      .filter(preview => BigInt(preview.position.height) <= statsHeight)
+      .map(previewKey)
+      .sort()
+      .join(',');
+  }, [openTrades, statsHeight, watching]);
+  useEffect(() => {
+    if (!pendingTimeoutKeys) return;
+    const keys = pendingTimeoutKeys.split(',');
+    const timer = setTimeout(() => {
+      setTimedOut(previous => {
+        const next = new Set(previous);
+        for (const key of keys) next.add(key);
+        return next;
+      });
+    }, CARRIED_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [pendingTimeoutKeys]);
 
   useEffect(() => {
     if (!watching) return;
@@ -153,20 +288,21 @@ export function useEarlyHolderCount({ pool, liveStats, previews, enabled }: {
     return cachedPages(cache, pool.toLowerCase());
   }, [cache, cacheVersion, pool, watching]);
   const whole = pages.length > 0 && pages.at(-1)?.response?.data.coverage === 'complete' && pages.at(-1)?.nextCursor === null;
-  const projected = useMemo(() => projectHolderPages(pages, countPreviews, pool), [countPreviews, pages, pool]);
   const served = servedCount(liveStats);
-  const baseCount = pages.flatMap(page => page.rows).filter(row => /^(0|[1-9][0-9]*)$/.test(row.balanceRaw) && BigInt(row.balanceRaw) > 0n).length;
-  const statsHeight = validHeight(liveStats?.watermark.height) ? BigInt(liveStats!.watermark.height) : null;
   const listCaughtUp = statsHeight !== null && pages.length > 0 && pages.every(page => {
     const height = page.response?.watermark?.height;
-    return validHeight(height) && BigInt(height) >= statsHeight;
+    return validDecimal(height) && BigInt(height) >= statsHeight;
   });
-  const listCanDecide = whole && (listCaughtUp || (served !== null && baseCount === served));
-  const shouldRead = watching && !listCanDecide && (pages.length === 0 || (whole && !listCaughtUp && served !== null && baseCount !== served));
+  const containedProjection = useMemo(() => projectHolderPages(pages, containedTrades, pool), [containedTrades, pages, pool]);
+  const containedCount = containedProjection.pages.flatMap(page => page.rows)
+    .filter(row => /^(0|[1-9][0-9]*)$/.test(row.balanceRaw) && BigInt(row.balanceRaw) > 0n).length;
+  const listCanDecide = whole && (listCaughtUp || (served !== null && containedCount === served));
+  const shouldRead = watching && !listCanDecide && (pages.length === 0 || (whole && !listCaughtUp && served !== null && containedCount !== served));
   const liveRevision = shouldRead ? liveStats?.watermark.projectionRevision : undefined;
   useHolders(pool, null, liveRevision, shouldRead ? liveStats?.watermark.height : undefined, { enabled: shouldRead });
-  const projectedCount = listCanDecide && countPreviews.length > 0
-    ? projected.pages.flatMap(page => page.rows).filter(row => /^(0|[1-9][0-9]*)$/.test(row.balanceRaw) && BigInt(row.balanceRaw) > 0n).length
+  const projectedCount = openTrades.length > 0 && served !== null && listCanDecide
+    ? projectHolderPages(pages, retained, pool).pages.flatMap(page => page.rows)
+      .filter(row => /^(0|[1-9][0-9]*)$/.test(row.balanceRaw) && BigInt(row.balanceRaw) > 0n).length
     : null;
   return { count: projectedCount ?? served, activePreviews: retained, retained, projectedCount };
 }
