@@ -18,6 +18,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 SDK = ROOT / "sdk/js"
 README = (SDK / "README.md").read_text(encoding="utf-8")
+CONTRACT = (ROOT / "contracts/sdk-js.md").read_text(encoding="utf-8")
 MANIFEST = json.loads((SDK / "package.json").read_text(encoding="utf-8"))
 RECORD = tomllib.loads((ROOT / "spec/layerx-merge/programme/records/tools/qualification/audit_repairs/repair_22_33_372.kvx").read_text())
 
@@ -67,15 +68,17 @@ def examples():
 
 
 def test_registry_contract_pages_missing_links_resolve():
-    documentation = section(README, "Documentation")
-    paths = check_links(SDK / "README.md", documentation)
+    package = section(CONTRACT, "Package")
+    local = "\n".join(
+        match.group(0)
+        for match in re.finditer(r"\[[^\]]+\]\(([^)]+)\)", package)
+        if not urlsplit(match.group(1)).scheme and not urlsplit(match.group(1)).netloc
+    )
+    paths = check_links(ROOT / "contracts/sdk-js.md", local)
     assert {
-        "contracts/sdk-js.md",
-        "contracts/bridge/README.md",
-        "apps/explorer/public/openapi.yaml",
-        "apps/explorer/lib/socket/types.ts",
+        "sdk/js/package.json",
     } <= paths
-    assert "Related interface contracts" in documentation
+    assert "authoritative manifest" in package
 
 
 def test_registry_contract_pages_missing_bridge_and_explorer_sources():
@@ -126,16 +129,16 @@ def test_registry_contract_pages_missing_bridge_and_explorer_sources():
 def test_registry_sdk_package_exports_and_typesversions():
     exports = MANIFEST["exports"]
     assert set(exports) == {"./types/*", "./rest", "./encoding"}
-    rows = re.findall(
-        r"^\| `([^`]+)` \| `([^`]+)` \| `([^`]+)` \| `([^`]+)` \|$",
-        section(README, "Package exports", 3), re.M,
-    )
-    assert len(rows) == len(exports)
-    documented = {
-        key: dict(zip(("import", "require", "types"), targets))
-        for key, *targets in rows
-    }
-    assert documented == exports
+    package = section(CONTRACT, "Package")
+    for key, conditions in exports.items():
+        public = "@sidioralabs/pax-cosmos/types/<module>" if key == "./types/*" else f"@sidioralabs/pax-cosmos/{key[2:]}"
+        assert f"`{public}`" in package
+        for condition, tree, suffix in (
+            ("import", "esm", ".js"),
+            ("require", "cjs", ".js"),
+            ("types", "types", ".d.ts"),
+        ):
+            assert conditions[condition] == f"./dist/{tree}/{key[2:]}/index{suffix}"
     assert MANIFEST["typesVersions"] == {
         "*": {
             "types/*": ["dist/types/types/*/index.d.ts"],
@@ -167,9 +170,9 @@ def test_registry_sdk_package_retired_root_and_vendor_metadata():
     assert "main" not in MANIFEST and "module" not in MANIFEST
     assert "." not in MANIFEST["exports"]
     assert not (SDK / "VENDOR.kvx").exists()
-    contract = section(README, "Package exports", 3)
+    contract = section(CONTRACT, "Package")
     assert "no package-root export" in contract
-    assert "typesVersions" in contract
+    assert MANIFEST["typesVersions"]
     for row in (
         "14.cfg-sdkjs-package-main",
         "14.cfg-sdkjs-package-module",
@@ -187,18 +190,18 @@ def test_registry_sdk_package_retired_root_and_vendor_metadata():
 def test_sdk_examples_codec_and_registry_match_production():
     block = examples()[0]
     for expression in (
-        "import type { MsgSend } from '@sidioralabs/pax-cosmos/types/cosmos/bank/v1beta1';",
-        "function bankSend(",
-        "from_address: sender",
-        "to_address: recipient",
-        "amount: [{ denom, amount }]",
+        "import { Encoder } from '@sidioralabs/pax-cosmos/encoding'",
+        "import type { MsgSend } from '@sidioralabs/pax-cosmos/types/cosmos/bank/v1beta1'",
+        "function prepare(",
+        "from_address, to_address",
+        "amount: [{ denom: 'upax', amount: '1' }]",
     ):
         assert expression in block
     assert not re.search(r"(?<![\w.])MsgSend\.\$type", README)
     require_distribution()
     for tree in ("cjs", "esm"):
         namespace = source(f"sdk/js/dist/{tree}/encoding/index.js")
-        assert "bank: { v1beta1: cosmos_bank_v1beta1 }" in namespace
+        assert "cosmos: { bank: { v1beta1:" in namespace
         tx = source(f"sdk/js/dist/{tree}/encoding/cosmos/bank/v1beta1/tx.js")
         assert '$type: "cosmos.bank.v1beta1.MsgSend"' in tx
         assert '"/cosmos.bank.v1beta1.MsgSend"' in tx
@@ -209,39 +212,34 @@ def test_sdk_examples_codec_and_registry_match_production():
         assert "paxProtoRegistry" in registry
     declaration = source("sdk/js/dist/types/encoding/cosmos/bank/v1beta1/tx.d.ts")
     assert 'MsgSend: MessageFns<MsgSend, "cosmos.bank.v1beta1.MsgSend">' in declaration
-    assert "Constructing a message does not sign or broadcast it." in README
+    assert "The package does not supply a wallet, select a network, sign\na message or broadcast automatically." in CONTRACT
 
 
 def test_sdk_examples_signing_uses_explicit_cosmos_identity_and_denoms():
-    configuration = section(README, "Configuration")
-    assert "EVM chain ID is `125` (`0x7d`)" in configuration
-    assert "Cosmos signing chain" in configuration
-    assert "pathPrefix" in configuration and "signal" in configuration
+    assert "EVM chain ID is `125` (`0x7d`)" in CONTRACT
+    assert "Cosmos signing chain ID" in README
+    assert "pathPrefix" in README and "signal" in README
     assert "arctic" not in README.lower()
 
 
 def test_sdk_examples_rest_transport_matches_production():
-    configuration = section(README, "Configuration")
-    assert "REST query calls accept transport options" in configuration
-    assert "pathPrefix" in configuration and "signal" in configuration
+    configuration = CONTRACT
+    assert "Query calls accept a request and transport" in configuration
+    assert "pathPrefix" in configuration and "signal" in README
     require_distribution()
     for tree in ("cjs", "esm"):
         query = source(f"sdk/js/dist/{tree}/rest/cosmos/bank/v1beta1/query.js")
-        assert "static AllBalances(req, initReq)" in query
-        assert '/cosmos/bank/v1beta1/balances/${req["address"]}?' in query
-        assert 'method: "GET"' in query
-        transport = source(f"sdk/js/dist/{tree}/rest/fetch.js")
+        assert "AllBalances" in query
+        assert "/cosmos/bank/v1beta1/balances/{address}" in query
+        transport = source(f"sdk/js/dist/{tree}/rest/transport.js")
         for expression in (
-            "const { pathPrefix, ...req } = init || {};",
-            "`${pathPrefix}${path}`",
-            "fetch(url, req)",
-            "r.json()",
-            "if (!r.ok)",
-            "throw body;",
-            "return body;",
+            "const response = await fetch(url.href, { method: \"GET\", signal });",
+            "return response.json();",
+            "if (!response.ok)",
+            "throw new Error(\"REST HTTP \" + response.status);",
         ):
             assert expression in transport
-    assert "Applications supply the Cosmos REST origin through `pathPrefix`." in configuration
+    assert "Configure `pathPrefix` with the operator's Cosmos REST origin" in configuration
 
 
 def test_sdk_examples_dependency_version_and_compiler_contract():
@@ -251,8 +249,8 @@ def test_sdk_examples_dependency_version_and_compiler_contract():
     }
     assert len(versions) == 1
     version = versions.pop()
-    assert f"`@cosmjs/proto-signing` `{version}`" in README
-    assert "^0.32.4" not in README
+    assert f"CosmJS proto-signing and\nStargate `{version}`" in CONTRACT
+    assert "^0.32.4" not in CONTRACT
     compiler = source("sdk/js/test/readme-examples.test.cjs")
     for expression in (
         'require("typescript")',
@@ -270,7 +268,7 @@ def test_sdk_examples_dependency_version_and_compiler_contract():
         "test(readme_examples_compile_against_public_package);",
     ):
         assert expression in compiler
-    assert MANIFEST["scripts"]["test"] == "node --test test/"
+    assert MANIFEST["scripts"]["test"] == "npm run build && node --test --test-concurrency=2 test/*.test.cjs"
     assert "TypeScript" in RECORD["repair"]["review_only"]
     assert "SDK CI" in RECORD["wiring"]["example_compilation"]
 

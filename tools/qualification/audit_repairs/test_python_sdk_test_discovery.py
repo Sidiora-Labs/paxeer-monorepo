@@ -73,7 +73,7 @@ def test_existing_receipt_restart_and_rejection_suites_are_preserved():
     assert len(paths) == baseline["central_module_count"]
     assert digest.hexdigest() == baseline["central_sha256"]
     assert {p.name for p in local.glob("test_*.py")} == (
-        set(baseline["local_sha256"]) | {"test_collection_contract.py"}
+        set(baseline["local_sha256"]) | {"test_collection_contract.py", "test_package_contract.py"}
     )
 
 
