@@ -3,9 +3,12 @@ package l18
 import (
 	"context"
 	"errors"
+	"math/big"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 )
 
 func TestExactSyntheticArithmetic(t *testing.T) {
@@ -38,6 +41,51 @@ func TestExactSyntheticArithmetic(t *testing.T) {
 	}
 	if RewardSettlementCapability().Available || SharingCapability().Available {
 		t.Fatal("invented authority")
+	}
+}
+
+func TestCashbackEligibleFeeShare(t *testing.T) {
+	fill := func(side, usdl, token, fee string) accounting.FillV1 {
+		f := accounting.FillV1{Side: side, USDLAmountRaw: usdl, TokenAmountRaw: token, FeeRaw: fee}
+		if side == "buy" {
+			usdlInt, _ := new(big.Int).SetString(usdl, 10)
+			feeInt, _ := new(big.Int).SetString(fee, 10)
+			net := new(big.Int).Sub(usdlInt, feeInt).String()
+			f.PricedInputRaw = &usdl
+			f.AMMInputAfterFeeRaw = &net
+			f.InputDerivationQuality = "exact"
+		}
+		return f
+	}
+	for _, tc := range []struct {
+		name, side, usdl, token, fee, want string
+	}{
+		{"buy 3 percent", "buy", "100000", "1", "3000", "300"},
+		{"buy 0.39 percent", "buy", "100000", "1", "390", "39"},
+		{"buy zero fee", "buy", "100000", "1", "0", "0"},
+		{"one percent below fee share", "buy", "1000", "1", "200", "8"},
+		{"sell 3 percent", "sell", "100000", "100000", "3000", "309"},
+		{"sell 0.39 percent rounds down", "sell", "100000", "100000", "390", "39"},
+		{"token equals fee", "sell", "100000", "3000", "3000", "0"},
+		{"last unit rounds down", "sell", "1", "10000", "1", "0"},
+		{"large integers", "buy", "1000000000000000000000000000000", "1", "3900000000000000000000000000", "390000000000000000000000000"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := Program{CashbackBPS: 100, AwardCapRaw: "115792089237316195423570985008687907853269984665640564039457584007913129639935", CashbackFeeShareBPS: 1000}
+			got, err := CashbackEligible(fill(tc.side, tc.usdl, tc.token, tc.fee), p)
+			if err != nil || got != tc.want {
+				t.Fatalf("got %s, want %s, err %v", got, tc.want, err)
+			}
+		})
+	}
+	p := Program{CashbackBPS: 100, AwardCapRaw: "7"}
+	got, err := CashbackEligible(fill("buy", "1000", "1", "10"), p)
+	if err != nil || got != "7" {
+		t.Fatalf("award cap got %s %v", got, err)
+	}
+	legacy, err := CashbackEligible(fill("buy", "1000", "1", "10"), Program{CashbackBPS: 100, AwardCapRaw: "999"})
+	if err != nil || legacy != "9" {
+		t.Fatalf("legacy got %s %v", legacy, err)
 	}
 }
 

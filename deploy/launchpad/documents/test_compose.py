@@ -1673,6 +1673,44 @@ def test_compose_pnl_journey_policies_and_bounds(tmp_path: Path, batch: int) -> 
     assert all(document[member] == value for member, value in journeys.items())
 
 
+@pytest.mark.parametrize("value", [0, 10000])
+def test_compose_pnl_optional_cashback_fee_share(tmp_path: Path, value: int) -> None:
+    values, out = _values(tmp_path), tmp_path / "out"
+    source = _pnl_journey_values(values)
+    program = _pnl_program()
+    program["CashbackFeeShareBPS"] = value
+    source["journeys"]["programs"] = [program]
+    (values / "pnl.json").write_text(json.dumps(source))
+    result = _run(values, out, "pnl")
+    assert result.returncode == 0, result.stderr
+    document = json.loads(base64.b64decode(json.loads((out / "pnl.json").read_bytes())["PNL_JOURNEY_CONFIG_DOCUMENT"]))
+    assert document["programs"][0]["CashbackFeeShareBPS"] == value
+
+
+def test_compose_pnl_omitted_cashback_fee_share_preserves_bytes(tmp_path: Path) -> None:
+    values, out = _values(tmp_path), tmp_path / "out"
+    source = _pnl_journey_values(values)
+    source["journeys"]["programs"] = [_pnl_program()]
+    (values / "pnl.json").write_text(json.dumps(source))
+    result = _run(values, out, "pnl")
+    assert result.returncode == 0, result.stderr
+    document = json.loads(base64.b64decode(json.loads((out / "pnl.json").read_bytes())["PNL_JOURNEY_CONFIG_DOCUMENT"]))
+    assert "CashbackFeeShareBPS" not in document["programs"][0]
+
+
+@pytest.mark.parametrize("value", [-1, 10001, True, "100"])
+def test_compose_pnl_refuses_invalid_cashback_fee_share(tmp_path: Path, value: object) -> None:
+    values = _values(tmp_path)
+    source = _pnl_journey_values(values)
+    program = _pnl_program()
+    program["CashbackFeeShareBPS"] = value
+    source["journeys"]["programs"] = [program]
+    (values / "pnl.json").write_text(json.dumps(source))
+    result = _run(values, tmp_path / "out", "pnl")
+    assert result.returncode == 2
+    assert result.stderr.strip() == "pnl: invalid value journeys.programs[0].CashbackFeeShareBPS"
+
+
 def test_compose_pnl_refuses_duplicate_programs(tmp_path: Path) -> None:
     values = _values(tmp_path)
     source = _pnl_journey_values(values)

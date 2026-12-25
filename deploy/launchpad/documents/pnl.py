@@ -37,9 +37,10 @@ JOURNEY_KEYS = {
 }
 PROGRAM_KEYS = {
     "ID", "Version", "DeploymentID", "Asset", "ReferralRaw", "CashbackStartHeight",
-    "CashbackEndHeight", "CashbackBPS", "AwardCapRaw", "Treasury", "Custody",
+    "CashbackEndHeight", "CashbackBPS", "CashbackFeeShareBPS", "AwardCapRaw", "Treasury", "Custody",
     "Adapter", "AdapterCodeHash", "DailyCapRaw", "BeneficiaryCapRaw",
 }
+PROGRAM_REQUIRED_KEYS = PROGRAM_KEYS - {"CashbackFeeShareBPS"}
 
 
 def _object(value: Any, keys: set[str], key: str) -> dict[str, Any]:
@@ -126,7 +127,15 @@ def _wallet(value: Any, key: str, *, canonical: bool = False) -> str:
 
 
 def _program(value: Any, key: str) -> dict[str, Any]:
-    program = dict(_object(value, PROGRAM_KEYS, key))
+    if not isinstance(value, dict):
+        raise DocumentError(f"pnl: invalid value {key}")
+    for name in sorted(PROGRAM_REQUIRED_KEYS - value.keys()):
+        raise DocumentError(f"pnl: missing value {key}.{name}")
+    for name in sorted(value.keys() - PROGRAM_KEYS):
+        raise DocumentError(f"pnl: unknown value {key}.{name}")
+    program = dict(value)
+    if "CashbackFeeShareBPS" in value:
+        program["CashbackFeeShareBPS"] = _integer(value["CashbackFeeShareBPS"], f"{key}.CashbackFeeShareBPS", 0, 10000)
     for name in ("ID", "Version", "DeploymentID"):
         _name(program[name], f"{key}.{name}", PROGRAM_IDENTIFIER)
     if program["Asset"] != REWARD_USDL:

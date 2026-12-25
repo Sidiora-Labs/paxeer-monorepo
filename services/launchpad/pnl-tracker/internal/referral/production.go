@@ -132,14 +132,7 @@ func (s *ProductionService) Cashback(ctx context.Context, actor l18.Actor, prove
 	if e != nil {
 		return l18.Liability{}, e
 	}
-	net := fill.USDLAmountRaw
-	if fill.Side == "buy" {
-		if fill.InputDerivationQuality != "exact" || fill.AMMInputAfterFeeRaw == nil {
-			return l18.Liability{}, l18.ErrUnavailable
-		}
-		net = *fill.AMMInputAfterFeeRaw
-	}
-	eligible, e := l18.Cashback(net, p.CashbackBPS, p.AwardCapRaw)
+	eligible, e := l18.CashbackEligible(fill, p)
 	if e != nil {
 		return l18.Liability{}, e
 	}

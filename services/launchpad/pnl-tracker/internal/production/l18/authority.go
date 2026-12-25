@@ -34,6 +34,7 @@ type Program struct {
 	CashbackStartHeight string
 	CashbackEndHeight   string
 	CashbackBPS         uint16
+	CashbackFeeShareBPS uint16 `json:"CashbackFeeShareBPS,omitempty"`
 	AwardCapRaw         string
 	Treasury            string
 	Custody             string
@@ -70,7 +71,7 @@ func NewCanonicalAuthority(pool *pgxpool.Pool, schema string, creator *Creator, 
 	}
 	a := &CanonicalAuthority{pool: pool, schema: pgx.Identifier{schema}.Sanitize(), creator: creator, programs: map[string]Program{}}
 	for _, p := range programs {
-		if !identifier.MatchString(p.ID) || !identifier.MatchString(p.Version) || !identifier.MatchString(p.DeploymentID) || p.Asset != USDL || p.CashbackBPS > 10000 {
+		if !identifier.MatchString(p.ID) || !identifier.MatchString(p.Version) || !identifier.MatchString(p.DeploymentID) || p.Asset != USDL || p.CashbackBPS > 10000 || p.CashbackFeeShareBPS > 10000 {
 			return nil, ErrInvalid
 		}
 		for _, v := range []string{p.ReferralRaw, p.AwardCapRaw, p.DailyCapRaw, p.BeneficiaryCapRaw} {
@@ -95,6 +96,26 @@ func NewCanonicalAuthority(pool *pgxpool.Pool, schema string, creator *Creator, 
 		key := fingerprint([]string{p.ID, p.Version})
 		if _, ok := a.programs[key]; ok {
 			return nil, ErrConflict
+		}
+		if p.CashbackBPS > 0 && p.CashbackStartHeight != "" {
+			start, _ := strconv.ParseUint(p.CashbackStartHeight, 10, 64)
+			end := ^uint64(0)
+			if p.CashbackEndHeight != "" {
+				end, _ = strconv.ParseUint(p.CashbackEndHeight, 10, 64)
+			}
+			for _, prior := range a.programs {
+				if prior.ID != p.ID || prior.CashbackBPS == 0 || prior.CashbackStartHeight == "" {
+					continue
+				}
+				priorStart, _ := strconv.ParseUint(prior.CashbackStartHeight, 10, 64)
+				priorEnd := ^uint64(0)
+				if prior.CashbackEndHeight != "" {
+					priorEnd, _ = strconv.ParseUint(prior.CashbackEndHeight, 10, 64)
+				}
+				if start <= priorEnd && priorStart <= end {
+					return nil, ErrConflict
+				}
+			}
 		}
 		a.programs[key] = p
 	}
@@ -235,18 +256,11 @@ func (a *CanonicalAuthority) VerifyAward(ctx context.Context, award Award) error
 		if actor != award.Beneficiary {
 			return ErrUnauthorized
 		}
-		net := fill.USDLAmountRaw
-		if fill.Side == "buy" {
-			if fill.InputDerivationQuality != "exact" || fill.AMMInputAfterFeeRaw == nil {
-				return ErrUnavailable
-			}
-			net = *fill.AMMInputAfterFeeRaw
-		}
 		identity, err := CashbackAwardIdentity(p.ID, p.Version, fill.SourceFillID)
 		if err != nil || award.Identity != identity {
 			return ErrInvalid
 		}
-		expected, e = Cashback(net, p.CashbackBPS, p.AwardCapRaw)
+		expected, e = CashbackEligible(fill, p)
 		if e != nil {
 			return e
 		}

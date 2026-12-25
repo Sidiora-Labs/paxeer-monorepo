@@ -292,6 +292,32 @@ func TestRewardProgramConfigurationBounds(t *testing.T) {
 	if _, err := NewCanonicalAuthority(l.pool, l.schema, a.creator, []Program{p, p}); !errors.Is(err, ErrConflict) {
 		t.Fatal(err)
 	}
+	bad := p
+	bad.CashbackFeeShareBPS = 10001
+	if _, err := NewCanonicalAuthority(l.pool, l.schema, a.creator, []Program{bad}); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	// Two versions of one programme may meet at a block, never share one.
+	window := func(version, start, end string) Program {
+		next := p
+		next.Version, next.CashbackBPS, next.CashbackStartHeight, next.CashbackEndHeight = version, 100, start, end
+		return next
+	}
+	for _, c := range []struct {
+		first, second Program
+		want          error
+	}{
+		{window("v1", "1", "9"), window("v2", "10", ""), nil},
+		{window("v1", "1", "10"), window("v2", "10", ""), ErrConflict},
+		{window("v1", "1", ""), window("v2", "10", ""), ErrConflict},
+		{window("v1", "5", "6"), window("v2", "1", "20"), ErrConflict},
+	} {
+		for _, programs := range [][]Program{{c.first, c.second}, {c.second, c.first}} {
+			if _, err := NewCanonicalAuthority(l.pool, l.schema, a.creator, programs); !errors.Is(err, c.want) {
+				t.Fatal(programs, err)
+			}
+		}
+	}
 	if _, err := NewCanonicalAuthority(nil, l.schema, a.creator, nil); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}

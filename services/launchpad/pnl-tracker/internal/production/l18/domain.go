@@ -7,6 +7,8 @@ import (
 	"math/big"
 	"regexp"
 	"strings"
+
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 )
 
 var (
@@ -64,6 +66,55 @@ func Cashback(netRaw string, bps uint16, capRaw string) (string, error) {
 		n = cap
 	}
 	return n.String(), nil
+}
+
+// CashbackEligible applies the programme's complete cashback rule to a fill.
+// All arithmetic is integer raw-unit arithmetic and rounds down.
+func CashbackEligible(fill accounting.FillV1, p Program) (string, error) {
+	if p.CashbackFeeShareBPS > 10000 {
+		return "", ErrInvalid
+	}
+	netRaw := fill.USDLAmountRaw
+	if fill.Side == "buy" {
+		if fill.InputDerivationQuality != "exact" || fill.AMMInputAfterFeeRaw == nil {
+			return "", ErrUnavailable
+		}
+		netRaw = *fill.AMMInputAfterFeeRaw
+	} else if fill.Side != "sell" && p.CashbackFeeShareBPS > 0 {
+		return "", ErrInvalid
+	}
+	eligible, err := Cashback(netRaw, p.CashbackBPS, p.AwardCapRaw)
+	if err != nil || p.CashbackFeeShareBPS == 0 {
+		return eligible, err
+	}
+	fee, err := amount(fill.FeeRaw)
+	if err != nil {
+		return "", err
+	}
+	feeUSDL := new(big.Int).Set(fee)
+	if fill.Side == "sell" {
+		token, tokenErr := amount(fill.TokenAmountRaw)
+		if tokenErr != nil {
+			return "", tokenErr
+		}
+		if token.Cmp(fee) <= 0 {
+			feeUSDL.SetInt64(0)
+		} else {
+			usdl, usdlErr := amount(fill.USDLAmountRaw)
+			if usdlErr != nil {
+				return "", usdlErr
+			}
+			feeUSDL.Mul(usdl, fee)
+			feeUSDL.Div(feeUSDL, new(big.Int).Sub(token, fee))
+		}
+	}
+	feeUSDL.Mul(feeUSDL, new(big.Int).SetUint64(uint64(p.CashbackFeeShareBPS)))
+	feeUSDL.Div(feeUSDL, big.NewInt(10000))
+	eligibleInt, _ := new(big.Int).SetString(eligible, 10)
+	if eligibleInt.Cmp(feeUSDL) > 0 {
+		eligibleInt = feeUSDL
+	}
+	return eligibleInt.String(), nil
 }
 
 // EpochShare matches FeeAccumulator's checkpoint arithmetic including final
