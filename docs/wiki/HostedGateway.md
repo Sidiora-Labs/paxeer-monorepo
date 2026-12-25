@@ -200,7 +200,7 @@ is deployed or has completed an end-to-end operation.
 | `GET /` with WebSocket upgrade | EVM subscription relay through the configured node pool |
 | `GET /livez` | No credential; `status=live`, `service=layerx-gateway`, package version |
 | `GET /readyz` | No credential; backend readiness and product dependency report |
-| `GET /readyz/core` | No credential; backend readiness with product route report omitted |
+| `GET /readyz/core` | No credential; core readiness with `product_routes` set to `null` |
 | `GET /v1/status` | No credential; service availability summary |
 | `GET /metrics` | Event producer failure and overflow counters |
 | `GET /v1/chains` | Public indexer read; list chains |
@@ -575,36 +575,41 @@ does not imply a separate settlement chain.
 
 ## Readiness
 
-`GET /livez` only reports process liveness. `GET /readyz` and
-`GET /readyz/core` return HTTP 200 when every configured backend is ready,
-otherwise 503; an unavailable clock also returns 503. The product variant
-includes a route dependency report, while the core variant omits it.
-Current readiness computes completeness from backend serving status; it does
-not certify successful execution of every product route.
+`GET /livez` checks liveness only. `GET /readyz` checks product readiness and
+requires `product_routes.complete` to be `true`. `GET /readyz/core` skips route
+checks and returns `scope: "core"` with `product_routes` set to `null`.
 
-Redis readiness requires `PING` → `PONG`. Chain readiness requires
-`eth_chainId` → `0x7d`. Configured consensus readiness requires a valid
-`status` response with `catching_up=false`. A configured indexer must report
-fresh, reconciled source observations without failures, with indexed cursors at or
-below their source heads by at most one ingestion step; a consensus source whose
-node declares its transaction index off reports `index_disabled` without lowering
-readiness. An absent indexer reports `not_configured` and does not
-prevent readiness. With no hosted kernel backends,
-the report omits their components, retains chain and consensus availability,
-and includes configured durable store/event producer dependencies. An
-unconfigured backend is not a serving failure, so HTTP 200 alone does not
-prove chain serving; inspect `capabilities.chain_serving` and `backends`.
+HTTP 200 (`status: "ready"`) means `paxeer_chain` is configured and ready and
+every configured backend is ready. HTTP 503 (`status: "degraded"`) means the chain
+backend is unconfigured or unavailable, or a configured backend is not ready. On
+`/readyz` only, an incomplete product route report also returns 503 with `status:
+"degraded"`. The backend cases name the affected backend in `backends`, and the
+route case names the incomplete service in `product_routes.services`.
 
-When kernel backends are configured, the report names
-`core_agent_boundary`, `public_core`, `independent_receipt_authority`,
-`identity` and `program_registry`. Those are implementation backend labels.
-`components.principal_state_boundary` remains `unavailable` in this report;
-use the verified state route's response to assess an actual state read.
+If the readiness clock could not be read, HTTP 503 returns `readiness_clock_unavailable`
+without a report. Reports expire after 30 seconds at `valid_until_ms`.
 
-The deployment probes HTTPS `/readyz` every 5 seconds and `/livez` every
-15 seconds. `GET /v1/status` is a different summary: `hosted_gateway` is
-`degraded` when Redis is ready and `unavailable` otherwise; it is never an
-`available` verdict for all gateway capabilities.
+`backends` always lists `durable_store` and includes `event_producer` only when
+configured. Absent `consensus`, `indexer` and `paxeer_chain` remain listed as
+`not_configured`, but only a missing chain blocks readiness. `components`
+contains only `durable_store`. `capabilities.chain_serving` reports `state`,
+`reason` and `chain_id` 125. `layerx_activity` is always `not_configured`.
+
+Redis requires `PING` → `PONG`, the chain `eth_chainId` → `0x7d` and consensus a
+valid `status` with `catching_up=false`.
+
+The indexer must return HTTP 200, `version=1`, `status=ready`, `database=ok` and
+one or more distinct sources (`layerx`, `paxeer`, `comet`). Each must be
+reconciled with `last_success_at`, `freshness_secs` and zero consecutive failures.
+A `ready` source requires an indexed cursor at or below its head. Only `comet` may
+instead report `index_disabled` without lowering readiness.
+
+`GET /v1/status` reports `hosted_gateway` as `available` when every listed backend
+is ready, `degraded` when `durable_store` is ready but another backend is not, and
+`unavailable` otherwise.
+
+Deployment probes run every 5 seconds (HTTPS `/readyz`) and 15 seconds (HTTPS
+`/livez`).
 
 ## Tests
 

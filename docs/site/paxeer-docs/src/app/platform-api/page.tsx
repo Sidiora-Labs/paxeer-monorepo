@@ -60,6 +60,15 @@ Content-Type: application/json
       <tr><td>Availability and projection</td><td><code>availability.fetch</code>, <code>export.offline</code>, <code>project</code>. Projection is an estimate rather than a verified read.</td></tr>
     </tbody></table>
     <p>Submission progresses through Prepared, Signed, Queued, Submitted, Unknown, Executed, Committed, Failed and Expired. Unknown is a first-class pending state. On the wire, progress is reported as one of three rungs — <code>submitted</code>, <code>receipted</code> and <code>committed</code> — and <code>wait</code> reports the actual rung with <code>deadline_elapsed</code> when its deadline expires. A <code>receipted</code> result proves execution; <code>committed</code> establishes block finality.</p>
+    <h2>Readiness</h2>
+    <p>Use the hosted gateway origin supplied by your operator. <code>GET /livez</code> checks process liveness only.</p>
+    <p><code>GET /readyz</code> checks product readiness and requires <code>product_routes.complete</code> to be <code>true</code>. <code>GET /readyz/core</code> skips route checks and returns <code>scope: &quot;core&quot;</code> with <code>product_routes</code> set to <code>null</code>.</p>
+    <p>HTTP 200 (<code>status: &quot;ready&quot;</code>) means <code>paxeer_chain</code> is configured and ready and every configured backend is ready. This confirms the chain answered <code>eth_chainId</code> with <code>0x7d</code>.</p>
+    <p>HTTP 503 (<code>status: &quot;degraded&quot;</code>) means the chain backend is unconfigured or unavailable, or a configured backend is not ready. On <code>/readyz</code> only, an incomplete product route report also returns 503 with <code>status: &quot;degraded&quot;</code>. The backend cases name the affected backend in <code>backends</code>, and the route case names the incomplete service in <code>product_routes.services</code>.</p>
+    <p>If the readiness clock could not be read, HTTP 503 returns <code>readiness_clock_unavailable</code> without a report. Reports expire after 30 seconds at <code>valid_until_ms</code>.</p>
+    <p><code>backends</code> always lists <code>durable_store</code> and includes <code>event_producer</code> only when configured. Absent <code>consensus</code>, <code>indexer</code> and <code>paxeer_chain</code> remain listed as <code>not_configured</code>, but only a missing chain blocks readiness. <code>components</code> contains only <code>durable_store</code>.</p>
+    <p><code>capabilities.chain_serving</code> reports <code>state</code>, <code>reason</code> and <code>chain_id</code> 125. <code>layerx_activity</code> is always <code>not_configured</code>.</p>
+    <p><code>GET /v1/status</code> reports <code>hosted_gateway</code> as <code>available</code> when every listed backend is ready, <code>degraded</code> when <code>durable_store</code> is ready but another backend is not, and <code>unavailable</code> otherwise.</p>
     <h2>Errors and retries</h2>
     <table><thead><tr><th>Code</th><th>Meaning</th><th>Action</th></tr></thead><tbody>
       <tr><td><code>-32600</code></td><td>Invalid request envelope.</td><td>Correct the JSON-RPC framing.</td></tr>
