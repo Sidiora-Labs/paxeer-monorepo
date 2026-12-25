@@ -457,6 +457,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			return nil, conversionErr
 		}
 		durableHeight.Store(watermarkUint64)
+		choice.SetCommittedHeight(durableHeight.Load)
 		runtimeHead = &canonicalRuntimeHead{source: history.RPC, store: st, stream: d.CanonicalStreamID, height: &durableHeight}
 		deps.Head = runtimeHead
 		deps.Source = history.RPC

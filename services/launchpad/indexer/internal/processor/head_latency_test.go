@@ -80,3 +80,12 @@ func TestHeadWindowUsesElapsedBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestHeadWindowExpandsFixedLatencyWhenBacklogged(t *testing.T) {
+	if got := nextLiveSizeWithWaiting(1, 1, 64, 900*time.Millisecond, 2*time.Second, 64); got != 4 {
+		t.Fatalf("backlogged fixed-latency pass grew to %d, want 4", got)
+	}
+	if got := nextLiveSizeWithWaiting(64, 64, 64, 1600*time.Millisecond, 2*time.Second, 128); got != 32 {
+		t.Fatalf("expensive block pass grew to %d, want 32", got)
+	}
+}

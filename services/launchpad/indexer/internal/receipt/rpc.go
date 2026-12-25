@@ -1230,7 +1230,10 @@ func (a *RPCQualification) validateCodeUncached(ctx context.Context, e RPCCodeEp
 	var runtimeHash common.Hash
 	checks := []func() error{func() error {
 		size, hash, err := a.codeIdentity(ctx, e.Deployment.Address, block, &e)
-		if err != nil || size == 0 {
+		if err != nil {
+			return qualificationRead(err, e.refusal("code_absent"))
+		}
+		if size == 0 {
 			return e.refusal("code_absent")
 		}
 		if size > 128<<10 {
@@ -1251,7 +1254,13 @@ func (a *RPCQualification) validateCodeUncached(ctx context.Context, e RPCCodeEp
 		return func() error {
 			raw, err := a.liveSlot(ctx, e.Deployment.Address, slot, block, want)
 			got, decodeErr := rpcWordAddress(raw)
-			if err != nil || decodeErr != nil || got != want {
+			if err != nil {
+				return qualificationRead(err, e.refusal(cause))
+			}
+			if decodeErr != nil || got != want {
+				if decodeErr != nil {
+					return qualificationRead(decodeErr, e.refusal(cause))
+				}
 				return e.refusal(cause)
 			}
 			return nil
@@ -1260,7 +1269,10 @@ func (a *RPCQualification) validateCodeUncached(ctx context.Context, e RPCCodeEp
 	checkCode := func(address common.Address, hash, cause string) func() error {
 		return func() error {
 			size, actual, err := a.codeIdentity(ctx, address, block, nil)
-			if err != nil || size == 0 || size > 128<<10 || actual != common.HexToHash(hash) {
+			if err != nil {
+				return qualificationRead(err, e.refusal(cause))
+			}
+			if size == 0 || size > 128<<10 || actual != common.HexToHash(hash) {
 				return e.refusal(cause)
 			}
 			return nil
@@ -1269,7 +1281,10 @@ func (a *RPCQualification) validateCodeUncached(ctx context.Context, e RPCCodeEp
 	checkBeacon := func(address common.Address) func() error {
 		return func() error {
 			got, err := a.address(ctx, address, "implementation()", block)
-			if err != nil || got != impl {
+			if err != nil {
+				return qualificationRead(err, e.refusal("implementation"))
+			}
+			if got != impl {
 				return e.refusal("implementation")
 			}
 			return nil
@@ -1561,7 +1576,10 @@ func (a *RPCQualification) metadataAt(read context.Context, pool common.Address,
 	checkAddress := func(signature string, want common.Address) func() error {
 		return func() error {
 			got, err := a.address(read, pool, signature, hash)
-			if err != nil || got != want {
+			if err != nil {
+				return qualificationRead(err, pe.refusal("identity"))
+			}
+			if got != want {
 				return pe.refusal("identity")
 			}
 			return nil
@@ -1572,7 +1590,10 @@ func (a *RPCQualification) metadataAt(read context.Context, pool common.Address,
 		checkAddress("usdlAddress()", settlement), checkAddress("eventEmitter()", emitter), checkAddress("protocolConfig()", config),
 		func() error {
 			registered, e := a.word(read, registry, "isRegisteredPool(address)", hash, pool)
-			if e != nil || new(big.Int).SetBytes(registered).Cmp(big.NewInt(1)) != 0 {
+			if e != nil {
+				return qualificationRead(e, pe.refusal("identity"))
+			}
+			if new(big.Int).SetBytes(registered).Cmp(big.NewInt(1)) != 0 {
 				return pe.refusal("identity")
 			}
 			return nil
@@ -1597,7 +1618,7 @@ func (a *RPCQualification) metadataAt(read context.Context, pool common.Address,
 		var err error
 		token, err = a.address(read, pool, "tokenAddress()", hash)
 		if err != nil {
-			return pe.refusal("identity")
+			return qualificationRead(err, pe.refusal("identity"))
 		}
 		e, err := a.epoch(token, order)
 		if err != nil {
@@ -1605,7 +1626,10 @@ func (a *RPCQualification) metadataAt(read context.Context, pool common.Address,
 		}
 		return parallelReads(func() error {
 			linked, err := a.address(read, registry, "getPoolByToken(address)", hash, token)
-			if err != nil || linked != pool {
+			if err != nil {
+				return qualificationRead(err, pe.refusal("identity"))
+			}
+			if linked != pool {
 				return pe.refusal("identity")
 			}
 			return nil
@@ -1615,7 +1639,10 @@ func (a *RPCQualification) metadataAt(read context.Context, pool common.Address,
 				return err
 			}
 			td, err = a.decimals(read, token, epoch, hash)
-			if err != nil || new(big.Int).SetBytes(td).BitLen() > 8 {
+			if err != nil {
+				return qualificationRead(err, qualificationRefusal(valueSidioraERC20, a.discoveryKind(valueSidioraERC20), token, "identity"))
+			}
+			if new(big.Int).SetBytes(td).BitLen() > 8 {
 				return qualificationRefusal(valueSidioraERC20, a.discoveryKind(valueSidioraERC20), token, "identity")
 			}
 			return nil
@@ -1637,7 +1664,10 @@ func (a *RPCQualification) metadataAt(read context.Context, pool common.Address,
 			switch i {
 			case 0:
 				sd, err := a.decimals(read, settlement, epoch, hash)
-				if err != nil || new(big.Int).SetBytes(sd).Cmp(big.NewInt(6)) != 0 {
+				if err != nil {
+					return qualificationRead(err, qualificationRefusal(valueUSDL, manifest.Roles[valueUSDL].Kind, settlement, "identity"))
+				}
+				if new(big.Int).SetBytes(sd).Cmp(big.NewInt(6)) != 0 {
 					return qualificationRefusal(valueUSDL, manifest.Roles[valueUSDL].Kind, settlement, "identity")
 				}
 			case 1:
