@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -22,6 +23,9 @@ import (
 )
 
 const bothSidesDurationEnv = "PERPS_QUOTER_BOTH_SIDES_SECONDS"
+
+// steadyMarket is quoted beside the moving one and its price stands still.
+const steadyMarket = 11
 
 type bothSidesEvidence struct {
 	Samples             int
@@ -65,7 +69,7 @@ func TestLocalChainBothSides(t *testing.T) {
 	keyFile := filepath.Join(t.TempDir(), "quoter.hex")
 	require.NoError(t, os.WriteFile(keyFile, []byte(common.Bytes2Hex(crypto.FromECDSA(key))), 0600))
 	q := config.DefaultQuoterConfig()
-	q.KeyFile, q.Mode, q.Markets = keyFile, "live", []uint64{0}
+	q.KeyFile, q.Mode, q.Markets = keyFile, "live", []uint64{0, steadyMarket}
 	q.Levels, q.SpreadBPS, q.StepBPS, q.RefreshBPS = 1, 25, 20, 12
 	q.LevelUSD, _ = config.ParseUSD("1000")
 	q.MaxPositionUSD, _ = config.ParseUSD("3000")
@@ -106,7 +110,11 @@ func TestLocalChainBothSides(t *testing.T) {
 
 	fixtureEnv := readShellEnvironment(t, filepath.Join(os.Getenv("LOCAL_NODE_HOME"), "process.env"))
 	stopFixtureFeeder(t, filepath.Join(os.Getenv("LOCAL_NODE_HOME"), "feeder.pid"))
-	setPrice := func(price *big.Int) { submitFixturePrice(t, ctx, fixtureEnv, maker, price) }
+	steady, err := maker.Snapshot(ctx, steadyMarket)
+	require.NoError(t, err)
+	setPrice := func(price *big.Int) {
+		submitFixturePrice(t, ctx, fixtureEnv, maker, price, Order{Market: steadyMarket, Price: steady.Price.Mark})
+	}
 	initial, err := maker.Snapshot(ctx, 0)
 	require.NoError(t, err)
 	basePrice := clone(initial.Price.Mark)
@@ -119,6 +127,7 @@ func TestLocalChainBothSides(t *testing.T) {
 	moveTicker := time.NewTicker(3 * time.Second)
 	defer moveTicker.Stop()
 	moveStop, moveDone := make(chan struct{}), make(chan struct{})
+	var hold atomic.Bool
 	go func() {
 		defer close(moveDone)
 		for {
@@ -128,31 +137,37 @@ func TestLocalChainBothSides(t *testing.T) {
 			case <-moveStop:
 				return
 			case <-moveTicker.C:
-				if ticks%3 == 2 {
+				if ticks%3 == 2 && !hold.Load() {
 					delta := moveDeltas[ticks/3%len(moveDeltas)]
 					current = new(big.Int).Mul(basePrice, big.NewInt(10000+delta))
 					current.Quo(current, big.NewInt(10000))
 				}
 				ticks++
-				submitFixturePrice(t, ctx, fixtureEnv, maker, current)
+				setPrice(current)
 			}
 		}
 	}()
 
-	process := startLocalQuoter(t, ctx, cfg,
+	markets := "PERPS_QUOTER_MARKETS=0," + strconv.Itoa(steadyMarket)
+	process := startLocalQuoter(t, ctx, cfg, markets,
 		"PERPS_QUOTER_LEVELS=1", "PERPS_QUOTER_SPREAD_BPS=25", "PERPS_QUOTER_STEP_BPS=20",
 		"PERPS_QUOTER_LEVEL_USD=1000", "PERPS_QUOTER_REFRESH_BPS=12", "PERPS_QUOTER_MAX_POSITION_USD=3000",
 		"PERPS_QUOTER_MAX_QUOTE_AGE_SECONDS=3600", "PERPS_QUOTER_MAX_PRICE_AGE_SECONDS=30",
 		"PERPS_QUOTER_MAX_OPEN_READS=5", "PERPS_QUOTER_MAX_TRANSACTIONS_PER_ROUND=72",
 		"PERPS_QUOTER_HANDOVER=true")
-	process.ordersLeftOnStop = 2
+	process.ordersLeftOnStop = 4
 	waitLocalBothSidesOrders(t, ctx, process, maker)
 
 	evidence := sampleBothSides(t, ctx, maker, process, time.Duration(seconds)*time.Second)
+	// Stop between two renewals: within one a side holds two orders.
+	hold.Store(true)
+	time.Sleep(3 * time.Second)
+	rounds := strings.Count(process.logs(), `"quiet":2`)
+	require.Eventually(t, func() bool { return strings.Count(process.logs(), `"quiet":2`) > rounds }, time.Minute, 100*time.Millisecond, "the quoter never came to rest: %s", process.logs())
+	process.stop(t)
 	close(moveStop)
 	<-moveDone
-	process.stop(t)
-	cleanup := startLocalQuoter(t, ctx, cfg, "PERPS_QUOTER_STOP=true", "PERPS_QUOTER_HANDOVER=true")
+	cleanup := startLocalQuoter(t, ctx, cfg, markets, "PERPS_QUOTER_STOP=true", "PERPS_QUOTER_HANDOVER=true")
 	select {
 	case err := <-cleanup.done:
 		cleanup.stopped = true
@@ -161,6 +176,7 @@ func TestLocalChainBothSides(t *testing.T) {
 		t.Fatal("quoter cleanup timed out")
 	}
 	evidence.Renewals = countLocalRenewals(process.logs())
+	require.Contains(t, process.logs(), `"quiet":1`, "the market that stands still is not read on its own")
 	t.Logf("both-sides evidence: samples=%d both=%d one=%d none=%d blocks=%d longest_empty_seconds=%d longest_empty_blocks=%d renewals=%d max_long_base=%s max_short_base=%s", evidence.Samples, evidence.BothSides, evidence.OneSide, evidence.NoSides, evidence.BlockSamples, evidence.LongestEmptySeconds, evidence.LongestEmptyBlocks, evidence.Renewals, evidence.MaxLongExposure, evidence.MaxShortExposure)
 	require.True(t, evidence.FirstComplete, "the quoter never established a complete two-sided book")
 	require.Zero(t, evidence.EmptySample, "a one-second sample lost a side after the first complete book")
@@ -173,7 +189,7 @@ func waitLocalBothSidesOrders(t *testing.T, ctx context.Context, p *localQuoterP
 			return false
 		}
 		orders, err := chain.Orders(ctx)
-		if err != nil || len(orders) != 2 {
+		if err != nil || len(orders) != 4 {
 			return false
 		}
 		var bid, ask bool
@@ -184,7 +200,7 @@ func waitLocalBothSidesOrders(t *testing.T, ctx context.Context, p *localQuoterP
 			bid, ask = bid || order.Buy, ask || !order.Buy
 		}
 		return bid && ask
-	}, 2*time.Minute, 250*time.Millisecond, "quoter did not rest one bid and one ask: %s", p.logs())
+	}, 2*time.Minute, 250*time.Millisecond, "quoter did not rest one bid and one ask on each market: %s", p.logs())
 }
 
 func sampleBothSides(t *testing.T, ctx context.Context, chain *RPC, process *localQuoterProcess, duration time.Duration) bothSidesEvidence {
@@ -360,17 +376,21 @@ func stopFixtureFeeder(t *testing.T, pidFile string) {
 	require.Eventually(t, func() bool { return process.Signal(syscall.Signal(0)) != nil }, 10*time.Second, 100*time.Millisecond)
 }
 
-func submitFixturePrice(t *testing.T, ctx context.Context, env shellEnvironment, chain *RPC, price *big.Int) {
+func submitFixturePrice(t *testing.T, ctx context.Context, env shellEnvironment, chain *RPC, price *big.Int, others ...Order) {
 	t.Helper()
 	header, err := chain.client.HeaderByNumber(ctx, nil)
 	require.NoError(t, err)
 	sequence := strconv.FormatUint(header.Number.Uint64()+1, 10)
 	timestamp := strconv.FormatInt(time.Now().UnixMilli(), 10)
+	var observations []any
+	for _, o := range append([]Order{{Market: 0, Price: price}}, others...) {
+		observations = append(observations, map[string]string{"market_id": strconv.FormatUint(o.Market, 10), "sequence": sequence, "index_price": o.Price.String(), "mark_price": o.Price.String(), "source_timestamp_ms": timestamp})
+	}
 	observation := map[string]any{
 		"body": map[string]any{
 			"messages": []any{map[string]any{
 				"@type": "/paxprotocol.paxchain.pricefeed.MsgSubmitPrices", "feeder": env["TEST_ACCOUNT"],
-				"observations": []any{map[string]string{"market_id": "0", "sequence": sequence, "index_price": price.String(), "mark_price": price.String(), "source_timestamp_ms": timestamp}},
+				"observations": observations,
 			}},
 			"memo": "", "timeout_height": "0", "extension_options": []any{}, "non_critical_extension_options": []any{},
 		},

@@ -96,6 +96,46 @@ func (e *Engine) renew(s *marketRound, snap Snapshot, now time.Time) {
 	s.round = generation
 	s.seen = map[[16]byte]bool{}
 }
+
+// needsRenewal reports that the ladder no longer stands for the price, its age
+// or the orders on the book.
+func (e *Engine) needsRenewal(state *marketRound, snap Snapshot, now time.Time) bool {
+	if state.anchor == nil || now.Sub(state.born) >= e.cfg.MaxQuoteAge || priceMoved(state.anchor, snap.Price.Mark, e.cfg.RefreshBPS) {
+		return true
+	}
+	for cloid := range state.seen {
+		if !slices.ContainsFunc(snap.Orders, func(o Order) bool { return o.Cloid == cloid }) {
+			return true
+		}
+	}
+	ladder := ladderWithOffset(snap.Market, state.anchor, e.cfg, state.round, state.offset)
+	for _, o := range snap.Orders {
+		if o.Round == state.round && slices.ContainsFunc(ladder, func(target Order) bool { return o.Cloid == target.Cloid && !sameOrder(o, target) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// settled reports that this market needs no transaction, and the ladder it
+// keeps. It changes nothing; every other market takes the full way.
+func (e *Engine) settled(state *marketRound, snap Snapshot, at, now time.Time) ([]Order, int, bool) {
+	selected := len(e.cfg.Markets) == 0 || slices.Contains(e.cfg.Markets, snap.Market.ID)
+	if !state.started || !state.health.RestUntil.IsZero() || !selected || !fresh(snap, at, e.cfg.MaxPriceAge) || e.needsRenewal(state, snap, now) {
+		return nil, 0, false
+	}
+	ladder := ladderWithOffset(snap.Market, state.anchor, e.cfg, state.round, state.offset)
+	wanted := withinCap(ladder, snap.PositionBase, snap.Price.Mark, e.cfg.MaxPositionUSD)
+	if len(wanted) != len(snap.Orders) {
+		return nil, 0, false
+	}
+	for _, target := range wanted {
+		if !slices.ContainsFunc(snap.Orders, func(o Order) bool { return sameOrder(o, target) }) {
+			return nil, 0, false
+		}
+	}
+	return wanted, len(ladder) - len(wanted), true
+}
 func (e *Engine) publish(now time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -150,7 +190,32 @@ func busyResponses(chain Chain) uint64 {
 	return 0
 }
 
-// Round reads the account on every market and before every live placement.
+// sweeper reads every market of the account at one block. The orders include
+// those on markets outside ids.
+type sweeper interface {
+	Sweep(ctx context.Context, ids []uint64) ([]Order, map[uint64]Snapshot, error)
+}
+
+// sweep finds the markets that need nothing, so that the others do not wait
+// for them. Without an answer each market is read on its own.
+func (e *Engine) sweep(ctx context.Context, ids []uint64) ([]Order, map[uint64]Snapshot) {
+	chain, ok := e.chain.(sweeper)
+	if !ok {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, sweepTimeout)
+	defer cancel()
+	orders, snaps, err := chain.Sweep(ctx, ids)
+	if err != nil {
+		e.log.Warn("quoter sweep failed", "reason", reason(err))
+		return nil, nil
+	}
+	return orders, snaps
+}
+
+// Round reads the account on every market and before every live placement. A
+// market the sweep finds in order is not read again, and nothing is sent on
+// the sweep's word: a market that needs a transaction is read afresh first.
 // The result is the planned ladder, including orders already resting.
 func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, error) {
 	e.work.Lock()
@@ -159,11 +224,12 @@ func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, 
 	busy := busyResponses(e.chain)
 	transactions := 0
 	positionLimited := 0
+	quiet := 0
 	defer func() {
 		e.mu.Lock()
 		e.health.TransactionsLastRound = transactions
 		e.mu.Unlock()
-		e.log.Info("quoter round", "mode", e.cfg.Mode, "transactions", transactions, "busy", busyResponses(e.chain)-busy, "position_limited", positionLimited, "seconds", time.Since(started).Seconds())
+		e.log.Info("quoter round", "mode", e.cfg.Mode, "transactions", transactions, "busy", busyResponses(e.chain)-busy, "quiet", quiet, "position_limited", positionLimited, "seconds", time.Since(started).Seconds())
 	}()
 	e.mu.RLock()
 	stopped := e.health.Stopped
@@ -181,9 +247,26 @@ func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, 
 		}
 	}
 	// Include markets removed from the active set so their orders are withdrawn.
-	all, err := e.chain.Orders(ctx)
-	if err != nil {
-		return nil, failed(reason(err))
+	plans := map[uint64][]Order{}
+	all, swept := e.sweep(ctx, ids)
+	for id, snap := range swept {
+		state := e.state(id)
+		wanted, capped, ok := e.settled(state, snap, now.Add(time.Since(started)), now)
+		if !ok {
+			continue
+		}
+		e.observe(state, snap, now)
+		state.health.LastError = ""
+		plans[id] = wanted
+		positionLimited += capped
+		quiet++
+	}
+	if swept == nil {
+		var err error
+		all, err = e.chain.Orders(ctx)
+		if err != nil {
+			return nil, failed(reason(err))
+		}
 	}
 	for _, o := range all {
 		if !slices.Contains(ids, o.Market) {
@@ -196,10 +279,12 @@ func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, 
 		}
 	}
 	e.nextMarket = nil
-	plans := map[uint64][]Order{}
 	drySpent := new(big.Int)
 markets:
 	for _, id := range ids {
+		if _, ok := plans[id]; ok {
+			continue
+		}
 		marketTransactions := transactions
 		state := e.state(id)
 		first := !state.started
@@ -256,36 +341,7 @@ markets:
 					e.log.Info("quoter keep", "market", id, "round", generation, "orders", len(snap.Orders))
 				}
 			}
-			renew := state.anchor == nil || now.Sub(state.born) >= e.cfg.MaxQuoteAge
-			if !renew {
-				renew = priceMoved(state.anchor, snap.Price.Mark, e.cfg.RefreshBPS)
-			}
-			if !renew {
-				for cloid := range state.seen {
-					found := false
-					for _, o := range snap.Orders {
-						if o.Cloid == cloid {
-							found = true
-							break
-						}
-					}
-					if !found {
-						renew = true
-						break
-					}
-				}
-				for _, o := range snap.Orders {
-					if o.Round != state.round {
-						continue
-					}
-					for _, target := range ladderWithOffset(snap.Market, state.anchor, e.cfg, state.round, state.offset) {
-						if o.Cloid == target.Cloid && !sameOrder(o, target) {
-							renew = true
-						}
-					}
-				}
-			}
-			if renew {
+			if e.needsRenewal(state, snap, now) {
 				e.renew(state, snap, now)
 			}
 			ladder := ladderWithOffset(snap.Market, state.anchor, e.cfg, state.round, state.offset)

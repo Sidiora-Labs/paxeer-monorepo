@@ -37,6 +37,7 @@ var venueABI, venueABIError = perpsabi.ABI()
 var feedABI, feedABIError = abi.JSON(strings.NewReader(priceabi.JSON))
 
 const requestTimeout = 45 * time.Second
+const sweepTimeout = 30 * time.Second
 const maxBusyRetries = 8
 const pendingTagRetryInterval = time.Minute
 
@@ -413,86 +414,169 @@ func (r *RPC) Snapshot(ctx context.Context, id uint64) (Snapshot, error) {
 	defer r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	s := Snapshot{PositionBase: new(big.Int)}
 	if err := r.settle(ctx); err != nil {
-		return s, err
+		return Snapshot{}, err
 	}
 	header, err := r.client.HeaderByNumber(ctx, nil)
 	if err != nil {
-		return s, rpcError(err, false)
+		return Snapshot{}, rpcError(err, false)
 	}
 	at := header.Number
-	marketID := new(big.Int).SetUint64(id)
-	// Select the explicit-account overload by its ABI input signature.
-	summaryMethod := ""
-	for name, method := range venueABI.Methods {
-		if method.Sig == "getAccountSummary(address,address)" {
-			summaryMethod = name
-			break
-		}
-	}
-	if summaryMethod == "" {
-		return Snapshot{}, failed("invalid chain response")
-	}
-	var values [9][]any
-	read := func(slot int, contract abi.ABI, to common.Address, method string, args ...any) func(context.Context) error {
-		return func(ctx context.Context) error {
-			var err error
-			values[slot], err = r.call(ctx, contract, to, at, method, args...)
-			return err
-		}
-	}
-	reads := []func(context.Context) error{
-		read(0, venueABI, venueAddress, "getMarketConfig", marketID),
-		read(1, venueABI, venueAddress, "getMarkPriceDetails", marketID),
-		read(2, venueABI, venueAddress, "quoteMarket", marketID),
-		read(3, feedABI, feedAddress, "getPrice", marketID),
-		read(4, venueABI, venueAddress, "getUserOrderIds", r.account),
-		read(5, venueABI, venueAddress, "getUserMarketPosition", r.account, marketID),
-		read(6, venueABI, venueAddress, "getAccount", r.account),
-		read(7, venueABI, venueAddress, summaryMethod, r.account, collateralAddress),
-		read(8, venueABI, venueAddress, "getFeeTier", r.account),
-	}
+	var market marketReads
+	var account accountReads
+	reads := append(r.marketReads(at, id, &market), r.accountReads(at, &account)...)
 	if err := readWave(ctx, r.openReadLimit(), reads); err != nil {
 		return Snapshot{}, err
 	}
-	m := tuple[marketTuple](values[0])
-	s.Market = Market{ID: id, Tick: m.TickSize, Lot: m.LotSize, MinOrderUSD: clone(minimumOrderUSD), Enabled: m.Enabled}
-	mark := values[1][0].(*big.Int)
-	venueFresh := values[1][3].(bool)
-	quote := tuple[quoteTuple](values[2])
-	price := tuple[priceTuple](values[3])
-	if price.TimestampMs > uint64(1<<63-1) {
-		return Snapshot{}, failed("invalid chain response")
+	s, dependent, err := r.marketSnapshot(at, id, &market)
+	if err != nil {
+		return Snapshot{}, err
 	}
-	s.Price = Price{Mark: mark, Time: time.UnixMilli(int64(price.TimestampMs)).UTC(), Fresh: venueFresh && price.Fresh && !quote.PriceStale && quote.Enabled}
-	fee := values[8][1].(*big.Int)
-	if !fee.IsUint64() {
-		return Snapshot{}, failed("invalid chain response")
-	}
-	s.TakerFeePPM = fee.Uint64()
-	dependent := []func(context.Context) error{}
-	if positionID := values[5][0].(*big.Int); positionID.Sign() != 0 {
-		dependent = append(dependent, func(ctx context.Context) error {
-			values, err := r.venue(ctx, at, "getPositionDetails", positionID)
-			if err != nil {
-				return err
-			}
-			p := tuple[positionTuple](values)
-			s.PositionBase = clone(p.SizeBase)
-			if !p.IsLong {
-				s.PositionBase.Neg(s.PositionBase)
-			}
-			return nil
-		})
-	}
-	orders, err := r.orderDetails(ctx, at, values[4][0].([]*big.Int), &id, dependent...)
+	orders, err := r.orderDetails(ctx, at, account.orderIDs(), &id, dependent...)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	s.Orders = orders
-	account := tuple[accountTuple](values[6])
-	summary := tuple[summaryTuple](values[7])
+	if err := account.fill(s); err != nil {
+		return Snapshot{}, err
+	}
+	return *s, nil
+}
+
+// Sweep reads all given markets and every open order of the account at one
+// block, within the same bound on open reads as a single market.
+func (r *RPC) Sweep(ctx context.Context, ids []uint64) ([]Order, map[uint64]Snapshot, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.settle(ctx); err != nil {
+		return nil, nil, err
+	}
+	header, err := r.client.HeaderByNumber(ctx, nil)
+	if err != nil {
+		return nil, nil, rpcError(err, false)
+	}
+	at := header.Number
+	var account accountReads
+	reads := r.accountReads(at, &account)
+	markets := make([]marketReads, len(ids))
+	for i, id := range ids {
+		reads = append(reads, r.marketReads(at, id, &markets[i])...)
+	}
+	if err := readWave(ctx, r.openReadLimit(), reads); err != nil {
+		return nil, nil, err
+	}
+	// A market with an answer that makes no sense is left out, not the sweep.
+	var positions []func(context.Context) error
+	snaps := make(map[uint64]*Snapshot, len(ids))
+	for i, id := range ids {
+		snap, dependent, err := r.marketSnapshot(at, id, &markets[i])
+		if err != nil {
+			continue
+		}
+		snaps[id] = snap
+		positions = append(positions, dependent...)
+	}
+	orders, err := r.orderDetails(ctx, at, account.orderIDs(), nil, positions...)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := make(map[uint64]Snapshot, len(ids))
+	for id, snap := range snaps {
+		for _, o := range orders {
+			if o.Market == id {
+				snap.Orders = append(snap.Orders, o)
+			}
+		}
+		if err := account.fill(snap); err == nil {
+			out[id] = *snap
+		}
+	}
+	return orders, out, nil
+}
+
+type marketReads struct{ config, mark, quote, price, position []any }
+type accountReads struct{ orders, account, summary, fee []any }
+
+func (r *RPC) read(at *big.Int, out *[]any, contract abi.ABI, to common.Address, method string, args ...any) func(context.Context) error {
+	return func(ctx context.Context) error {
+		var err error
+		*out, err = r.call(ctx, contract, to, at, method, args...)
+		return err
+	}
+}
+
+func (r *RPC) marketReads(at *big.Int, id uint64, out *marketReads) []func(context.Context) error {
+	marketID := new(big.Int).SetUint64(id)
+	return []func(context.Context) error{
+		r.read(at, &out.config, venueABI, venueAddress, "getMarketConfig", marketID),
+		r.read(at, &out.mark, venueABI, venueAddress, "getMarkPriceDetails", marketID),
+		r.read(at, &out.quote, venueABI, venueAddress, "quoteMarket", marketID),
+		r.read(at, &out.price, feedABI, feedAddress, "getPrice", marketID),
+		r.read(at, &out.position, venueABI, venueAddress, "getUserMarketPosition", r.account, marketID),
+	}
+}
+
+func (r *RPC) accountReads(at *big.Int, out *accountReads) []func(context.Context) error {
+	return []func(context.Context) error{
+		r.read(at, &out.orders, venueABI, venueAddress, "getUserOrderIds", r.account),
+		r.read(at, &out.account, venueABI, venueAddress, "getAccount", r.account),
+		r.read(at, &out.summary, venueABI, venueAddress, summaryMethod(), r.account, collateralAddress),
+		r.read(at, &out.fee, venueABI, venueAddress, "getFeeTier", r.account),
+	}
+}
+
+// summaryMethod selects the explicit-account overload by its input signature.
+func summaryMethod() string {
+	for name, method := range venueABI.Methods {
+		if method.Sig == "getAccountSummary(address,address)" {
+			return name
+		}
+	}
+	return ""
+}
+
+// marketSnapshot returns the market's part of a snapshot and the read of its
+// position, which writes into it.
+func (r *RPC) marketSnapshot(at *big.Int, id uint64, values *marketReads) (*Snapshot, []func(context.Context) error, error) {
+	s := &Snapshot{PositionBase: new(big.Int), Orders: []Order{}}
+	m := tuple[marketTuple](values.config)
+	s.Market = Market{ID: id, Tick: m.TickSize, Lot: m.LotSize, MinOrderUSD: clone(minimumOrderUSD), Enabled: m.Enabled}
+	quote := tuple[quoteTuple](values.quote)
+	price := tuple[priceTuple](values.price)
+	if price.TimestampMs > uint64(1<<63-1) {
+		return nil, nil, failed("invalid chain response")
+	}
+	venueFresh := values.mark[3].(bool)
+	s.Price = Price{Mark: values.mark[0].(*big.Int), Time: time.UnixMilli(int64(price.TimestampMs)).UTC(), Fresh: venueFresh && price.Fresh && !quote.PriceStale && quote.Enabled}
+	positionID := values.position[0].(*big.Int)
+	if positionID.Sign() == 0 {
+		return s, nil, nil
+	}
+	return s, []func(context.Context) error{func(ctx context.Context) error {
+		values, err := r.venue(ctx, at, "getPositionDetails", positionID)
+		if err != nil {
+			return err
+		}
+		p := tuple[positionTuple](values)
+		s.PositionBase = clone(p.SizeBase)
+		if !p.IsLong {
+			s.PositionBase.Neg(s.PositionBase)
+		}
+		return nil
+	}}, nil
+}
+
+func (a *accountReads) orderIDs() []*big.Int { return a.orders[0].([]*big.Int) }
+
+// fill adds the account's part to a snapshot and checks the whole.
+func (a *accountReads) fill(s *Snapshot) error {
+	fee := a.fee[1].(*big.Int)
+	if !fee.IsUint64() {
+		return failed("invalid chain response")
+	}
+	s.TakerFeePPM = fee.Uint64()
+	account := tuple[accountTuple](a.account)
+	summary := tuple[summaryTuple](a.summary)
 	free := new(big.Int).Sub(account.EquityUsd, account.InitialMarginUsd)
 	if free.Sign() < 0 {
 		free.SetInt64(0)
@@ -500,10 +584,7 @@ func (r *RPC) Snapshot(ctx context.Context, id uint64) (Snapshot, error) {
 	free = min(free, new(big.Int).Mul(summary.Idle, big.NewInt(1_000_000_000_000)))
 	free = min(free, new(big.Int).Mul(account.Withdrawable, big.NewInt(1_000_000_000_000)))
 	s.FreeUSD = free
-	if err := validateSnapshot(s); err != nil {
-		return Snapshot{}, err
-	}
-	return s, nil
+	return validateSnapshot(*s)
 }
 
 // orderParams matches the canonical placeOrder tuple. CollateralAmount remains

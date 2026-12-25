@@ -83,6 +83,12 @@ below the supported venue minimum of 10 USD are omitted. Orders use the
 canonical `placeOrder` entry point with post-only time in force, a client id and
 zero collateral amount. They cannot take liquidity on placement.
 
+A round first reads every market at one block. A market whose orders already
+match its plan is done for the round; `quiet` in the `quoter round` log line
+counts these. Every other market is read again on its own before anything is
+sent for it. When this first look fails or takes longer than 30 seconds, each
+market is read on its own.
+
 Snapshot reads run side by side at one block under `PERPS_QUOTER_MAX_OPEN_READS`.
 A node response containing `rejected due to rate limit` is asked again up to eight
 times, with waits growing from 50 milliseconds to 6.4 seconds, within the read
