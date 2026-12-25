@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"path/filepath"
 	"strconv"
@@ -99,6 +100,20 @@ func (r *sourceReader) text(t *testing.T, path string, expr ast.Expr, bindings m
 			}
 		}
 	case *ast.CallExpr:
+		// checkSchema formats both startup timeouts in one Exec.
+		if types.ExprString(v.Fun) == "fmt.Sprintf" && len(v.Args) == 3 {
+			format := r.text(t, path, v.Args[0], bindings)
+			var millis [2]int64
+			for i, arg := range v.Args[1:] {
+				name := types.ExprString(arg)
+				value, err := strconv.ParseInt(bindings[name], 10, 32)
+				if err != nil || value <= 0 {
+					t.Fatalf("missing or invalid timeout binding in %s: %s", path, name)
+				}
+				millis[i] = value
+			}
+			return fmt.Sprintf(format, millis[0], millis[1])
+		}
 		if method, ok := v.Fun.(*ast.SelectorExpr); ok {
 			switch method.Sel.Name {
 			case "table":
