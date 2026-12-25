@@ -16,6 +16,19 @@
       "status": "pending-browser-and-manual-AT"
     },
     {
+      "route": "/agents",
+      "checks": [
+        "semantic-landmarks-skip-link-names-headings",
+        "keyboard-focus-order-visible-200-percent",
+        "dialog-trap-escape-restore-trigger",
+        "async-error-announcement",
+        "financial-column-headers-units-sign-text",
+        "coalesced-live-region-chart-table-alternative"
+      ],
+      "account": "synthetic-only",
+      "status": "pending-browser-and-manual-AT"
+    },
+    {
       "route": "/auth/callback",
       "checks": [
         "semantic-landmarks-skip-link-names-headings",
