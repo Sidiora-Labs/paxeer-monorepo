@@ -71,7 +71,8 @@ def test_virtual_chains_docs_name_every_contract() -> None:
     index = (ROOT / "spec/layerx-merge/contracts/README.md").read_text(
         encoding="utf-8"
     )
-    assert "| [virtual-chains.md](virtual-chains.md) | 20 | 31 |" in index
+    rows = [line for line in index.splitlines() if "(virtual-chains.md)" in line]
+    assert rows == ["| [virtual-chains.md](virtual-chains.md) | Virtual chains contract |"]
 
     home = (ROOT / "docs/wiki/Home.md").read_text(encoding="utf-8")
     assert "[Virtual chains](VirtualChains.md)" in home

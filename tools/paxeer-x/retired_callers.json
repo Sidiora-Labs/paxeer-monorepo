@@ -1774,6 +1774,13 @@
       "citation": "Decision 3125 retains the historical exchange ABI helper because the catalogue explicitly preserves the selector as an ErrRetired rejection surface after v6.12.0."
     },
     {
+      "path": "services/agent/crates/layerx-types/packaged/result_codes.rs",
+      "lines": [
+        "        (\"LXP_DA_MISSING\", \"da missing\", false),"
+      ],
+      "citation": "The packaged result-code table mirrors the layerxpay service-delivery refusal in spec/layerx-merge/contracts/address-table.md (decision 3125)."
+    },
+    {
       "path": "services/agent/crates/layerx-types/src",
       "symbols": [
         "SETTLEMENT_ANCHORED",
