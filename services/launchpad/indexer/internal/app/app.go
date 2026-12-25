@@ -49,6 +49,7 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/chain"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/chain/nodechoice"
 	shareddb "github.com/Sidiora-Technologies/KindleLaunch/shared/db"
 	sharedhttp "github.com/Sidiora-Technologies/KindleLaunch/shared/http"
 	sharedlog "github.com/Sidiora-Technologies/KindleLaunch/shared/log"
@@ -80,6 +81,7 @@ type App struct {
 	replay          *processor.ReplayRunner
 	lifecycle       lifecycleRuntimeDocument
 	transport       *http.Transport
+	choiceCancel    context.CancelFunc
 
 	runtimeRPC      *ethclient.Client
 	runtimeRPCClose func()
@@ -173,13 +175,19 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			_ = rdb.Close()
 		}
 	}()
-	chainClient, err := chain.NewClient(ctx, cfg.RPCURL, cfg.RPCURLFallback)
+	choiceCtx, choiceCancel := context.WithCancel(ctx)
+	choice := nodechoice.New(cfg.RPCURL, cfg.RPCURLFallback, nodechoice.Options{Logger: logger})
+	go choice.Run(choiceCtx)
+
+	chainClient, err := chain.NewClientWithTransport(ctx, cfg.RPCURL, cfg.RPCURLFallback, choice.Transport(nil))
 	if err != nil {
+		choiceCancel()
 		return nil, err
 	}
 
 	defer func() {
 		if !secretOwned {
+			choiceCancel()
 			chainClient.Close()
 		}
 	}()
@@ -289,7 +297,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if err != nil {
 			return nil, err
 		}
-		runtimeRPC, runtimeRPCClose, err = receipt.NewBoundedRPCClientWithArchive(ctx, cfg.RPCURL, cfg.HistoricalRPCURL, receipt.ArchiveOptions{Concurrency: archiveTuning.Concurrency, AttemptTimeout: archiveTuning.AttemptTimeout, ThrottleBudget: archiveTuning.ThrottleBudget})
+		runtimeRPC, runtimeRPCClose, err = receipt.NewBoundedRPCClientWithArchive(ctx, cfg.RPCURL, cfg.HistoricalRPCURL, receipt.ArchiveOptions{Concurrency: archiveTuning.Concurrency, AttemptTimeout: archiveTuning.AttemptTimeout, ThrottleBudget: archiveTuning.ThrottleBudget, Transport: choice.Transport})
 		if err != nil {
 			return nil, err
 		}
@@ -420,6 +428,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		lifecycle.Committed.HistoricalConcurrency = archiveTuning.Concurrency
 		lifecycle.Committed.HistoricalReadahead = archiveTuning.Readahead
 		lifecycle.Committed.HistoricalAttemptTimeout = archiveTuning.AttemptTimeout
+		lifecycle.Committed.Transport = choice.Transport
 		if len(lifecycle.SourceSelectionKeys) > 0 {
 			selectionAuthority, e = source.NewSelectionAuthority(d.CanonicalStreamID, lifecycle.SourceSelectionKeys)
 			if e != nil {
@@ -702,7 +711,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		go overlay.Run(streamCtx, kernel.Reader{URL: os.Getenv("KERNEL_STREAM_URL"), Token: os.Getenv("KERNEL_STREAM_TOKEN")})
 	}
 	secretOwned = true
-	return &App{workers: workers, pauseWorkers: pauseWorkers, canonicalSource: canonicalSource, history: history, webhook: webhook, archive: typedArchive, rawArchive: rawArchive, replay: replay, lifecycle: lifecycle, transport: webhookTransport, secretStop: secretStop, tracker: tracker,
+	return &App{workers: workers, pauseWorkers: pauseWorkers, canonicalSource: canonicalSource, history: history, webhook: webhook, archive: typedArchive, rawArchive: rawArchive, replay: replay, lifecycle: lifecycle, transport: webhookTransport, choiceCancel: choiceCancel, secretStop: secretStop, tracker: tracker,
 		runtimeRPC: runtimeRPC, runtimeRPCClose: runtimeRPCClose, nats: nc, relay: relay, streamStop: streamStop,
 		Router:    runtimeHandlerWithIngestionState(tracker, router, metrics, proc.LeaseState),
 		Processor: proc,
@@ -728,6 +737,9 @@ func configureStream(emitter string, deps *processor.Deps, logger *slog.Logger) 
 
 // Close releases all resources.
 func (a *App) Close() {
+	if a.choiceCancel != nil {
+		a.choiceCancel()
+	}
 	if a.streamStop != nil {
 		a.streamStop()
 	}

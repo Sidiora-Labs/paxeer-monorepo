@@ -81,10 +81,15 @@ type Client struct {
 
 // NewClient dials the primary RPC and, if provided, the fallback RPC.
 func NewClient(ctx context.Context, rpcURL, fallbackURL string) (*Client, error) {
+	return NewClientWithTransport(ctx, rpcURL, fallbackURL, nil)
+}
+
+// NewClientWithTransport is NewClient with an optional transport for the primary endpoint.
+func NewClientWithTransport(ctx context.Context, rpcURL, fallbackURL string, transport http.RoundTripper) (*Client, error) {
 	if rpcURL == "" {
 		return nil, fmt.Errorf("chain: rpc url is required")
 	}
-	p, err := dialBounded(ctx, rpcURL)
+	p, err := dialBounded(ctx, rpcURL, transport)
 	if err != nil {
 		return nil, fmt.Errorf("chain: dial primary: %w", err)
 	}
@@ -92,7 +97,7 @@ func NewClient(ctx context.Context, rpcURL, fallbackURL string) (*Client, error)
 	c.publicReads = readpolicy.NewCoalescer()
 	c.readPermit = make(chan struct{}, 32)
 	if fallbackURL != "" {
-		f, err := dialBounded(ctx, fallbackURL)
+		f, err := dialBounded(ctx, fallbackURL, transport)
 		if err != nil {
 			p.Close()
 			return nil, fmt.Errorf("chain: dial fallback: %w", err)
@@ -555,12 +560,13 @@ func (c *Client) ReadPinned(ctx context.Context, pin BlockPin, calls []ethereum.
 	})
 }
 
-func dialBounded(ctx context.Context, endpointURL string) (*ethclient.Client, error) {
+func dialBounded(ctx context.Context, endpointURL string, transport http.RoundTripper) (*ethclient.Client, error) {
 	parsed, err := url.Parse(endpointURL)
 	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		return nil, errors.New("bounded RPC transport requires http or https")
 	}
-	r, err := rpc.DialOptions(ctx, endpointURL, rpc.WithHTTPClient(&http.Client{Transport: readpolicy.ResponseTransport{}}))
+	bounded := readpolicy.ResponseTransport{Base: transport}
+	r, err := rpc.DialOptions(ctx, endpointURL, rpc.WithHTTPClient(&http.Client{Transport: bounded}))
 	if err != nil {
 		return nil, err
 	}

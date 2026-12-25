@@ -222,6 +222,7 @@ type rpcDecimalRead struct {
 
 type boundedRPCTransport struct {
 	upstream *http.Transport
+	primary  http.RoundTripper
 	calls    chan struct{}
 	lifetime context.Context
 	// historical, when set, is an archive endpoint asked for the same call when
@@ -545,10 +546,14 @@ func (t *boundedRPCTransport) archiveExchange(window context.Context, request *h
 }
 
 func (t *boundedRPCTransport) exchange(read context.Context, request *http.Request, limit int, methods ...string) (*http.Response, []byte, error) {
-	return t.exchangeVia(read, t.upstream, request, limit, methods...)
+	upstream := http.RoundTripper(t.upstream)
+	if t.primary != nil {
+		upstream = t.primary
+	}
+	return t.exchangeVia(read, upstream, request, limit, methods...)
 }
 
-func (t *boundedRPCTransport) exchangeVia(read context.Context, upstream *http.Transport, request *http.Request, limit int, methods ...string) (*http.Response, []byte, error) {
+func (t *boundedRPCTransport) exchangeVia(read context.Context, upstream http.RoundTripper, request *http.Request, limit int, methods ...string) (*http.Response, []byte, error) {
 	if upstream == nil {
 		upstream = t.upstream
 	}
@@ -653,12 +658,16 @@ func NewBoundedRPCClientWithArchive(ctx context.Context, endpoint string, histor
 	archiveTransport.ResponseHeaderTimeout = archiveOptions.AttemptTimeout
 	archiveTransport.MaxConnsPerHost = archiveOptions.Concurrency
 	archiveTransport.MaxIdleConnsPerHost = archiveOptions.Concurrency
+	primaryTransport := http.RoundTripper(transport)
+	if archiveOptions.Transport != nil {
+		primaryTransport = archiveOptions.Transport(transport)
+	}
 	lifetime, cancel := context.WithCancel(ctx)
 	httpClient := &http.Client{
 		// The archive window of a bundle read is three times its 15 s
 		// primary window.
 		Timeout:       45 * time.Second,
-		Transport:     &boundedRPCTransport{upstream: transport, calls: make(chan struct{}, primaryReadConcurrency), lifetime: lifetime, historical: archive, archive: archiveTransport, archiveCalls: make(chan struct{}, archiveOptions.Concurrency), archiveAttempt: archiveOptions.AttemptTimeout, primaryLimit: newNodeLimit("primary "+endpoint, primaryReadConcurrency), archiveLimit: newNodeLimit("archive "+historical, archiveOptions.Concurrency), throttleBudget: archiveOptions.ThrottleBudget},
+		Transport:     &boundedRPCTransport{upstream: transport, primary: primaryTransport, calls: make(chan struct{}, primaryReadConcurrency), lifetime: lifetime, historical: archive, archive: archiveTransport, archiveCalls: make(chan struct{}, archiveOptions.Concurrency), archiveAttempt: archiveOptions.AttemptTimeout, primaryLimit: newNodeLimit("primary "+endpoint, primaryReadConcurrency), archiveLimit: newNodeLimit("archive "+historical, archiveOptions.Concurrency), throttleBudget: archiveOptions.ThrottleBudget},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrQualification },
 	}
 	connection, err := rpc.DialOptions(ctx, endpoint, rpc.WithHTTPClient(httpClient))
