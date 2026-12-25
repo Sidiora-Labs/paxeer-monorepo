@@ -259,7 +259,7 @@ func TestSettlementWithoutOperatorFeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(j.second.Close)
+	t.Cleanup(j.closeNodeClients)
 	if j.operator != nil || j.rewards == nil || j.settlement == nil {
 		t.Fatal("unexpected reward configuration")
 	}
@@ -286,7 +286,7 @@ func TestJourneyCompositionBindsActualRuntimeComponents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(journey.second.Close)
+	t.Cleanup(journey.closeNodeClients)
 	if journey.rewards == nil || journey.rewardLedger == nil || journey.inventory == nil || journey.live == nil || journey.shares == nil || journey.accounting == consumer || len(journey.referrals) != 1 || journey.schema != "pnl" {
 		t.Fatal("incomplete journey components")
 	}
@@ -651,7 +651,7 @@ func TestJourneyCompositionBindsActualRuntimeComponents(t *testing.T) {
 		mutate(&candidate, &document)
 		candidate.JourneyConfigFile, candidate.JourneyConfigSHA256 = writeCompositionDocument(t, document)
 		if j, err := newPnLJourneys(ctx, candidate, pool, nil, primary, nc, baseline, consumer); err == nil {
-			j.second.Close()
+			j.closeNodeClients()
 			t.Fatal("invalid journey configuration accepted")
 		}
 	}

@@ -35,11 +35,13 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/production/l18"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/auth"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/chain/nodechoice"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/queue"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/telemetry"
 	"github.com/ethereum/go-ethereum/ethclient"
+	gethrpc "github.com/ethereum/go-ethereum/rpc"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5"
@@ -295,7 +297,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		accountingConsumer = journeys.accounting
 		defer func() {
 			if !secretOwned {
-				journeys.second.Close()
+				journeys.closeNodeClients()
 			}
 		}()
 	}
@@ -469,8 +471,8 @@ func (a *App) Close() {
 	if a.readinessStop != nil {
 		a.readinessStop()
 	}
-	if a.journeys != nil && a.journeys.second != nil {
-		a.journeys.second.Close()
+	if a.journeys != nil {
+		a.journeys.closeNodeClients()
 	}
 	if a.transport != nil {
 		a.transport.Close()
@@ -492,6 +494,24 @@ func (a *App) Close() {
 	}
 	if a.redis != nil {
 		_ = a.redis.Close()
+	}
+}
+
+func (j *pnlJourneys) closeNodeClients() {
+	if j == nil {
+		return
+	}
+	if j.rewardChoiceStop != nil {
+		j.rewardChoiceStop()
+	}
+	if j.rewardRPC != nil {
+		j.rewardRPC.Close()
+	}
+	if j.rewardTransport != nil {
+		j.rewardTransport.CloseIdleConnections()
+	}
+	if j.second != nil {
+		j.second.Close()
 	}
 }
 
@@ -863,6 +883,10 @@ type pnlJourneys struct {
 	shares           *l17.SharesV3
 	shareWorker      l17.ShareWorkerV3
 	second           *ethclient.Client
+	rewardRPC        *gethrpc.Client
+	rewardTransport  *http.Transport
+	rewardChoice     *nodechoice.Choice
+	rewardChoiceStop context.CancelFunc
 	portfolio        l17.Service
 	rewardsHTTP      l18.HTTP
 	rewards          *l18.JourneyService
@@ -953,6 +977,36 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 			second.Close()
 		}
 	}()
+	// Reward reads use a chooser-backed client. Inventory and payout paths keep
+	// their explicitly selected clients so the two-node checks and transactions
+	// retain their existing safety boundaries.
+	choice := nodechoice.New(cfg.RPCURL, cfg.RPCURLFallback, nodechoice.Options{})
+	choiceCtx, choiceStop := context.WithCancel(ctx)
+	baseTransport := http.DefaultTransport
+	if transport, ok := http.DefaultTransport.(*http.Transport); ok {
+		baseTransport = transport.Clone()
+	}
+	rewardTransport, ok := baseTransport.(*http.Transport)
+	if !ok {
+		rewardTransport = &http.Transport{}
+		baseTransport = rewardTransport
+	}
+	rewardHTTP := &http.Client{Transport: choice.Transport(baseTransport), Timeout: rewardsTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	rewardRPC, err := gethrpc.DialOptions(ctx, cfg.RPCURL, gethrpc.WithHTTPClient(rewardHTTP))
+	if err != nil {
+		choiceStop()
+		rewardTransport.CloseIdleConnections()
+		return nil, err
+	}
+	choiceOwned := false
+	defer func() {
+		if !choiceOwned {
+			choiceStop()
+			rewardRPC.Close()
+			rewardTransport.CloseIdleConnections()
+		}
+	}()
+	go choice.Run(choiceCtx)
 	policy := delivery.Policy{Subjects: map[string]bool{inventory.RebuildSubject: true, "portfolio.snapshot.v2": true}, EventTypes: map[string]bool{inventory.RebuildSubject: true, "portfolio.snapshot.v2": true}}
 	policy = l18.RewardDeliveryPolicy(policy)
 	outbox, err := delivery.NewStoreWithEpochGuard(pool, runtime.Schema, policy, guard.Assert)
@@ -992,7 +1046,7 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 		return nil, err
 	}
 	portfolio := l17.Service{Series: &l17.SeriesCache{}, TransferHoldings: true, Recovery: l17.NewBasisRecovery(ctx, pool), Repository: repository, Authority: identity, Cache: &l17.RevisionCache{Client: rdb, TTL: 5 * time.Second}, CursorKey: key, ExportsDir: d.ExportsDirectory}
-	creator, err := l18.NewIndexedCreator(ctx, rpc.Client(), pool, runtime.SourceStream, time.Now, d.RewardManifestDigest, d.RewardRuntimeHashes)
+	creator, err := l18.NewIndexedCreator(ctx, rewardRPC, pool, runtime.SourceStream, time.Now, d.RewardManifestDigest, d.RewardRuntimeHashes)
 	if err != nil {
 		return nil, err
 	}
@@ -1084,7 +1138,8 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	}
 	relay := delivery.Relay{Store: outbox, Publisher: publisher, Owner: runtime.Owner, Batch: 16, LeaseDuration: 30 * time.Second, PublishTimeout: 5 * time.Second, RetryDelay: time.Second, MaxAttempts: 8}
 	owned = true
-	return &pnlJourneys{accounting: accounting, inventory: inventoryService, live: live, shares: shares, shareWorker: l17.ShareWorkerV3{Repository: repository, Owner: runtime.Owner, FontDir: d.FontDirectory, Purger: sharePurger}, second: second, portfolio: portfolio, rewardsHTTP: rewardsHTTP, rewards: rewards, rewardLedger: ledger, settlement: settlement, dispatcher: dispatcher, operator: operator, community: community, rewardOutbox: rewardOutbox, referralHTTP: referralHTTP, referrals: referralServices, exports: l17.ExportWorker{Repository: repository, Directory: d.ExportsDirectory, Owner: runtime.Owner}, cards: l17.CardWorker{Repository: repository, Owner: runtime.Owner, FontDir: cfg.FontDir, Purger: cardPurger}, relay: relay, document: d, sourceStream: runtime.SourceStream, generation: runtime.Generation, pool: pool, guard: guard.Assert, schema: runtime.Schema}, nil
+	choiceOwned = true
+	return &pnlJourneys{accounting: accounting, inventory: inventoryService, live: live, shares: shares, shareWorker: l17.ShareWorkerV3{Repository: repository, Owner: runtime.Owner, FontDir: d.FontDirectory, Purger: sharePurger}, second: second, rewardRPC: rewardRPC, rewardTransport: rewardTransport, rewardChoice: choice, rewardChoiceStop: choiceStop, portfolio: portfolio, rewardsHTTP: rewardsHTTP, rewards: rewards, rewardLedger: ledger, settlement: settlement, dispatcher: dispatcher, operator: operator, community: community, rewardOutbox: rewardOutbox, referralHTTP: referralHTTP, referrals: referralServices, exports: l17.ExportWorker{Repository: repository, Directory: d.ExportsDirectory, Owner: runtime.Owner}, cards: l17.CardWorker{Repository: repository, Owner: runtime.Owner, FontDir: cfg.FontDir, Purger: cardPurger}, relay: relay, document: d, sourceStream: runtime.SourceStream, generation: runtime.Generation, pool: pool, guard: guard.Assert, schema: runtime.Schema}, nil
 }
 
 func (a *App) startJourneyJobs(ctx context.Context) {
