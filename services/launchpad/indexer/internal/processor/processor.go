@@ -445,13 +445,18 @@ func nextLiveSize(size, attempted, limit int, elapsed, budget time.Duration) int
 	return nextLiveSizeWithWaiting(size, attempted, limit, elapsed, budget, 0)
 }
 
+// backlogRange is the range a slow but successful pass is not cut below while more blocks wait.
+const backlogRange = 16
+
 // nextLiveSizeWithWaiting favors draining an observed backlog. A slow remote
 // node often has a fixed per-pass round-trip cost, so a one-block pass can be
 // expanded while a genuinely expensive multi-block pass still shrinks.
 func nextLiveSizeWithWaiting(size, attempted, limit int, elapsed, budget time.Duration, waiting int64) int {
 	if elapsed >= budget*3/4 {
-		if waiting > int64(attempted) && size == 1 && attempted == 1 {
-			return min(limit, 4)
+		if waiting > int64(attempted) && attempted > 0 {
+			// The pass was slow but it succeeded. Below backlogRange the time is mostly
+			// round trips, so a smaller range would only fall further behind.
+			return min(limit, max(attempted/2, min(attempted*4, backlogRange)))
 		}
 		return max(1, attempted/2)
 	}

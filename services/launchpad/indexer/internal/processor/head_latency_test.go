@@ -89,3 +89,15 @@ func TestHeadWindowExpandsFixedLatencyWhenBacklogged(t *testing.T) {
 		t.Fatalf("expensive block pass grew to %d, want 32", got)
 	}
 }
+
+func TestSlowPassKeepsItsRangeWhileBlocksWait(t *testing.T) {
+	slow, budget := 1900*time.Millisecond, 2*time.Second
+	for _, tc := range []struct {
+		attempted, want int
+		waiting         int64
+	}{{1, 4, 64}, {4, 16, 64}, {16, 16, 64}, {24, 16, 64}, {64, 32, 128}, {4, 2, 0}, {16, 8, 16}} {
+		if got := nextLiveSizeWithWaiting(tc.attempted, tc.attempted, 64, slow, budget, tc.waiting); got != tc.want {
+			t.Errorf("attempted %d with %d waiting: got %d, want %d", tc.attempted, tc.waiting, got, tc.want)
+		}
+	}
+}
