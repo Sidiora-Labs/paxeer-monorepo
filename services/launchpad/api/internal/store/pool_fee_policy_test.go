@@ -65,10 +65,13 @@ func TestPoolFeePolicyRejectsInvalidParametersAndCreationTimes(t *testing.T) {
 		}
 	}
 	policy := store.NewPoolFeePolicy(values, block)
-	for _, created := range []int64{-1, 0, block.Unix() + 1} {
+	for _, created := range []int64{-1, 0} {
 		if got, ok := policy.FeeBps(created); ok || got != 0 {
 			t.Fatalf("invalid creation %d produced %d, valid=%t", created, got, ok)
 		}
+	}
+	if got, ok := policy.FeeBps(block.Unix() + 1); !ok || got != 100 {
+		t.Fatalf("creation after attested block = %d, valid=%t; want age-zero fee", got, ok)
 	}
 	if got, ok := (store.PoolFeePolicy{}).FeeBps(block.Unix()); ok || got != 0 {
 		t.Fatalf("empty policy produced %d, valid=%t", got, ok)
