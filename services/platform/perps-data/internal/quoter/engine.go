@@ -278,16 +278,25 @@ func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, 
 			ids = append(slices.Clone(ids[index:]), ids[:index]...)
 		}
 	}
+	first := e.cfg.FirstMarket
+	if first != nil && e.nextMarket == nil {
+		if index := slices.Index(ids, *first); index >= 0 {
+			ids = slices.Insert(slices.Delete(ids, index, index+1), 0, *first)
+		}
+	}
 	e.nextMarket = nil
 	drySpent := new(big.Int)
+	again := false
 markets:
-	for _, id := range ids {
-		if _, ok := plans[id]; ok {
+	for i := 0; i < len(ids); i++ {
+		id := ids[i]
+		if _, ok := plans[id]; ok && !again {
 			continue
 		}
+		again = false
 		marketTransactions := transactions
 		state := e.state(id)
-		first := !state.started
+		starting := !state.started
 		state.started = true
 		snap, err := e.chain.Snapshot(ctx, id)
 		if err == nil {
@@ -327,7 +336,7 @@ markets:
 		}
 		var wanted []Order
 		if selected && fresh(snap, now.Add(time.Since(started)), e.cfg.MaxPriceAge) && !cooling {
-			if first {
+			if starting {
 				if anchor, offset, generation, ok := e.carryOver(snap, now); ok {
 					state.anchor = anchor
 					state.offset = offset
@@ -381,6 +390,12 @@ markets:
 		}
 		if e.nextMarket != nil {
 			break
+		}
+		// Every market with transactions takes seconds. The first market does not
+		// wait for the end of the round when its price moves meanwhile.
+		if first != nil && id != *first && slices.Contains(ids, *first) {
+			ids = slices.Insert(ids, i+1, *first)
+			again = true
 		}
 	}
 	e.publish(now)

@@ -233,6 +233,9 @@
         "PERPS_QUOTER_MARKETS": {
           "source": "input"
         },
+        "PERPS_QUOTER_FIRST_MARKET": {
+          "source": "input"
+        },
         "PERPS_QUOTER_LEVELS": {
           "source": "input"
         },

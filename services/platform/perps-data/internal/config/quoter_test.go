@@ -20,7 +20,7 @@ func quoterEnv(t *testing.T) {
 	t.Setenv("PERPS_RPC_URLS", "https://user:password@rpc.example/private-provider-token?key=query-secret")
 	t.Setenv("PORT", "")
 	t.Setenv("PERPS_QUOTER_KEY_FILE", "/private/account-key")
-	for _, name := range []string{"MARKETS", "MODE", "LEVELS", "SPREAD_BPS", "STEP_BPS", "LEVEL_USD", "REFRESH_BPS", "INVENTORY_OFFSET_BPS", "MAX_QUOTE_AGE_SECONDS", "MAX_POSITION_USD", "MAX_PRICE_AGE_SECONDS", "INTERVAL_SECONDS", "REFUSAL_LIMIT", "COOLDOWN_SECONDS", "MAX_TRANSACTIONS_PER_ROUND", "MAX_OPEN_READS", "STOP", "HANDOVER"} {
+	for _, name := range []string{"MARKETS", "FIRST_MARKET", "MODE", "LEVELS", "SPREAD_BPS", "STEP_BPS", "LEVEL_USD", "REFRESH_BPS", "INVENTORY_OFFSET_BPS", "MAX_QUOTE_AGE_SECONDS", "MAX_POSITION_USD", "MAX_PRICE_AGE_SECONDS", "INTERVAL_SECONDS", "REFUSAL_LIMIT", "COOLDOWN_SECONDS", "MAX_TRANSACTIONS_PER_ROUND", "MAX_OPEN_READS", "STOP", "HANDOVER"} {
 		// Optional inputs are unset rather than assigned empty strings.
 		full := "PERPS_QUOTER_" + name
 		t.Setenv(full, "")
@@ -198,5 +198,22 @@ func TestQuoterInventoryOffsetBounds(t *testing.T) {
 				require.NotContains(t, err.Error(), value)
 			}
 		})
+	}
+}
+
+func TestQuoterFirstMarket(t *testing.T) {
+	quoterEnv(t)
+	cfg, err := config.Quoter.Load()
+	require.NoError(t, err)
+	require.Nil(t, cfg.Quoting.FirstMarket)
+	require.NotContains(t, cfg.Quoting.String(), "firstMarket")
+	t.Setenv("PERPS_QUOTER_FIRST_MARKET", "0")
+	cfg, err = config.Quoter.Load()
+	require.NoError(t, err)
+	require.Contains(t, cfg.Quoting.String(), `"firstMarket":0`)
+	for _, raw := range []string{"-1", "1.5", "PAX", "11,12"} {
+		t.Setenv("PERPS_QUOTER_FIRST_MARKET", raw)
+		_, err = config.Quoter.Load()
+		require.ErrorContains(t, err, "PERPS_QUOTER_FIRST_MARKET must be an unsigned market id")
 	}
 }

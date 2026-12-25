@@ -17,6 +17,7 @@ import (
 type QuoterConfig struct {
 	KeyFile                 string        `json:"-"`
 	Markets                 []uint64      `json:"markets"`
+	FirstMarket             *uint64       `json:"firstMarket,omitempty"`
 	Levels                  int           `json:"levels"`
 	SpreadBPS               uint64        `json:"spreadBps"`
 	StepBPS                 uint64        `json:"stepBps"`
@@ -95,6 +96,13 @@ func loadQuoter() (*QuoterConfig, error) {
 			seen[id] = true
 			q.Markets = append(q.Markets, id)
 		}
+	}
+	if raw := os.Getenv(quoterPrefix + "FIRST_MARKET"); raw != "" {
+		id, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
+			return nil, errors.New(quoterPrefix + "FIRST_MARKET must be an unsigned market id")
+		}
+		q.FirstMarket = &id
 	}
 	for _, v := range []struct {
 		name   string

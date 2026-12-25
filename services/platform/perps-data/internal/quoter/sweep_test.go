@@ -20,6 +20,21 @@ type sweepChain struct {
 	sweeps int
 	err    error
 	after  func()
+	// the engine's own reads and orders, in their order
+	read   func(id uint64)
+	placed []uint64
+}
+
+func (s *sweepChain) Snapshot(ctx context.Context, id uint64) (Snapshot, error) {
+	if s.read != nil {
+		s.read(id)
+	}
+	return s.keeperChain.Snapshot(ctx, id)
+}
+
+func (s *sweepChain) Place(ctx context.Context, o Order) error {
+	s.placed = append(s.placed, o.Market)
+	return s.keeperChain.Place(ctx, o)
 }
 
 func (s *sweepChain) Sweep(ctx context.Context, ids []uint64) ([]Order, map[uint64]Snapshot, error) {
@@ -69,14 +84,18 @@ func sweepEngine(t *testing.T) (*Engine, *sweepChain) {
 // second sets the price of the second market and keeps the first where it is.
 func (s *sweepChain) second(t *testing.T, price string) {
 	t.Helper()
+	s.both(t, "60000", price)
+}
+
+func (s *sweepChain) both(t *testing.T, zero, one string) {
+	t.Helper()
 	store := s.ctx.KVStore(s.pfKey)
-	first := store.Get(pricetypes.AggregateKey(0))
-	s.price(t, price, s.ctx.BlockTime())
+	s.price(t, one, s.ctx.BlockTime())
 	store.Set(pricetypes.AggregateKey(1), store.Get(pricetypes.AggregateKey(0)))
-	store.Set(pricetypes.AggregateKey(0), first)
+	s.price(t, zero, s.ctx.BlockTime())
 	_, err := s.k.UpdatePrices(s.ctx)
 	require.NoError(t, err)
-	for id, value := range map[uint64]string{0: "60000", 1: price} {
+	for id, value := range map[uint64]string{0: zero, 1: one} {
 		state, err := s.k.GetMarketState(s.ctx, id)
 		require.NoError(t, err)
 		state.MarkPrice = word(usd(t, value))
@@ -208,4 +227,61 @@ func TestSweepLeavesOutAMarketWithoutASensibleAnswer(t *testing.T) {
 	_, swept, err := r.Sweep(context.Background(), []uint64{0, 1, 2})
 	require.NoError(t, err)
 	require.Len(t, swept, 2)
+}
+
+func TestFirstMarketIsLookedAtAgainAfterEveryOther(t *testing.T) {
+	for _, chosen := range []bool{false, true} {
+		e, s := sweepEngine(t)
+		if chosen {
+			first := uint64(1)
+			e.cfg.FirstMarket = &first
+		}
+		// Both markets have moved, and the second one moves on while market 0
+		// is being worked on.
+		s.both(t, "60600", "60600")
+		s.placed = nil
+		moved := false
+		s.read = func(id uint64) {
+			if id == 0 && !moved {
+				moved = true
+				s.both(t, "60600", "61200")
+			}
+		}
+		plans := round(t, e, s.keeperChain)
+		requirePlan(t, s, append(plans[0], plans[1]...))
+		for _, o := range plans[1] {
+			distance := new(big.Int).Abs(new(big.Int).Sub(o.Price, usd(t, "61200")))
+			require.Negative(t, distance.Cmp(usd(t, "400")), "the ladder follows the later price")
+		}
+		if chosen {
+			require.Equal(t, uint64(1), s.placed[0], "the first market goes first")
+			require.Equal(t, uint64(1), s.placed[len(s.placed)-1], "and is brought up to date after market 0")
+		} else {
+			require.Equal(t, uint64(0), s.placed[0])
+		}
+	}
+}
+
+func TestFirstMarketInOrderCostsOneLookAndNoTransaction(t *testing.T) {
+	e, s := sweepEngine(t)
+	first := uint64(1)
+	e.cfg.FirstMarket = &first
+	s.both(t, "60600", "60000")
+	s.placed = nil
+	round(t, e, s.keeperChain)
+	require.Equal(t, 1, s.snapshots[1])
+	require.NotContains(t, s.placed, uint64(1))
+	s.snapshots = nil
+	round(t, e, s.keeperChain)
+	require.Empty(t, s.snapshots, "a round without a transaction looks at nothing again")
+}
+
+func TestFirstMarketThatIsNotQuotedChangesNothing(t *testing.T) {
+	e, s := sweepEngine(t)
+	first := uint64(9)
+	e.cfg.FirstMarket = &first
+	s.both(t, "60600", "60600")
+	plans := round(t, e, s.keeperChain)
+	require.Len(t, plans, 2)
+	requirePlan(t, s, append(plans[0], plans[1]...))
 }

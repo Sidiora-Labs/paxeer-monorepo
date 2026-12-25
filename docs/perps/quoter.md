@@ -21,6 +21,7 @@ places. Market ids include zero. Durations are whole seconds from 1 to 86400.
 | `PERPS_RPC_URLS` | required | Comma-separated HTTP or HTTPS node endpoints. Startup selects an endpoint that answers with the expected chain id. |
 | `PERPS_QUOTER_KEY_FILE` | required | Mounted regular file containing one hexadecimal secp256k1 private key, optionally prefixed with `0x`. Permissions must be `0600` or `0400`. Used in dry mode to identify the account too. |
 | `PERPS_QUOTER_MARKETS` | `all` | All active markets, or distinct comma-separated unsigned market ids. |
+| `PERPS_QUOTER_FIRST_MARKET` | none | Market that is worked on first and looked at again after every other market with transactions. |
 | `PERPS_QUOTER_LEVELS` | `2` | Levels per side, from 1 through 16. |
 | `PERPS_QUOTER_SPREAD_BPS` | `10` | First level's distance from the mark, in basis points. |
 | `PERPS_QUOTER_STEP_BPS` | `10` | Additional distance per level, in basis points. The outermost distance must be below 10000. |
@@ -88,6 +89,11 @@ match its plan is done for the round; `quiet` in the `quoter round` log line
 counts these. Every other market is read again on its own before anything is
 sent for it. When this first look fails or takes longer than 30 seconds, each
 market is read on its own.
+
+Markets with transactions follow one another, so a move of all prices makes a
+round long. `PERPS_QUOTER_FIRST_MARKET` names the market that does not wait for
+its end: it goes first, and after every other market with transactions it is
+read again and, when its price has moved, brought to its new plan.
 
 Snapshot reads run side by side at one block under `PERPS_QUOTER_MAX_OPEN_READS`.
 A node response containing `rejected due to rate limit` is asked again up to eight
