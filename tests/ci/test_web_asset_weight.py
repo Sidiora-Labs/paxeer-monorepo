@@ -58,9 +58,6 @@ LARGE_ASSET_ALLOWLIST = {
         787_624,
         "Existing airdrop artwork",
     ),
-    "apps/perps/apps/web/public/Dark.png": (859_279, "Existing theme preview"),
-    "apps/perps/apps/web/public/Hotline.png": (840_119, "Existing theme preview"),
-    "apps/perps/apps/web/public/OLED.png": (859_279, "Existing theme preview"),
     "apps/perps/apps/web/public/assets/airdrop_background.png": (
         787_624,
         "Existing airdrop artwork",
