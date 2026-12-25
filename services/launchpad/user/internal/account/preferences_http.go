@@ -333,6 +333,9 @@ func (h HTTP) GatewayHandler(assertions sharedauth.ServiceAssertionVerifier, res
 	var limit sessionWriteLimit
 	next := h.Handler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := w.(dependencyErrorLogger); !ok {
+			w = &dependencyLogWriter{ResponseWriter: w, route: r.URL.Path}
+		}
 		bounded, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()
 		r = r.WithContext(bounded)
@@ -405,8 +408,8 @@ func (h HTTP) GatewayHandler(assertions sharedauth.ServiceAssertionVerifier, res
 			WriteError(w, identityBoundaryError(e), requestID(r))
 			return
 		}
-		if e = h.Store.ensureIdentityAccount(r.Context(), resolver, gateway); e != nil {
-			WriteError(w, e, requestID(r))
+		if e = h.Store.ensureIdentityAccountPrincipal(r.Context(), identity, r.Method != http.MethodGet, initialPreferences(h.Store.now())); e != nil {
+			WriteError(w, identityBoundaryError(e), requestID(r))
 			return
 		}
 		id, e := uuid.Parse(identity.AccountID)
@@ -727,27 +730,33 @@ func reconcileProvisionedPreferences(a *state, choices bool, at time.Time) bool 
 }
 
 func (s Store) ensureIdentityAccount(ctx context.Context, resolver sharedauth.PostgresIdentityResolver, gateway sharedauth.Principal) error {
+	identity, e := resolver.Resolve(ctx, gateway)
+	if e != nil {
+		return e
+	}
+	return s.ensureIdentityAccountPrincipal(ctx, identity, true, initialPreferences(s.now()))
+}
+
+// ensureIdentityAccountPrincipal provisions a missing account. Existing GETs
+// avoid the account row write lock and do not need to resolve the session again.
+func (s Store) ensureIdentityAccountPrincipal(ctx context.Context, identity sharedauth.IdentityPrincipal, reconcile bool, defaults Preferences) error {
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
 		return e
 	}
 	defer rollbackAccountTx(ctx, tx)
-	identity, e := resolver.ResolveTx(ctx, tx, gateway)
-	if e != nil {
-		return e
-	}
 	id, e := uuid.Parse(identity.AccountID)
 	if e != nil {
 		return ErrDenied
-	}
-	if _, e = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "l35-account-provision:"+identity.AccountID); e != nil {
-		return e
 	}
 	var exists bool
 	if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM account_state WHERE account_id=$1)`, id).Scan(&exists); e != nil {
 		return e
 	}
 	if exists {
+		if !reconcile {
+			return tx.Commit(ctx)
+		}
 		a, err := load(ctx, tx, id)
 		if err != nil {
 			return err
@@ -767,6 +776,16 @@ func (s Store) ensureIdentityAccount(ctx context.Context, resolver sharedauth.Po
 		}
 		return tx.Commit(ctx)
 	}
+	// Only first-read provisioning contends on the per-account advisory lock.
+	if _, e = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "l35-account-provision:"+identity.AccountID); e != nil {
+		return e
+	}
+	if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM account_state WHERE account_id=$1)`, id).Scan(&exists); e != nil {
+		return e
+	}
+	if exists {
+		return tx.Commit(ctx)
+	}
 	var wallet string
 	if e = tx.QueryRow(ctx, `SELECT wallet FROM identity_wallet_links WHERE account_id=$1 AND state='verified' ORDER BY linked_at,link_id LIMIT 1`, id).Scan(&wallet); e != nil {
 		return e
@@ -775,7 +794,7 @@ func (s Store) ensureIdentityAccount(ctx context.Context, resolver sharedauth.Po
 	if e != nil {
 		return e
 	}
-	preferences, e := json.Marshal(initialPreferences(s.now()))
+	preferences, e := json.Marshal(defaults)
 	if e != nil {
 		return e
 	}

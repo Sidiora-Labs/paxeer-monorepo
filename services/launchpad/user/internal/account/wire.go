@@ -3,11 +3,73 @@ package account
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
+	"reflect"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+type dependencyErrorLogger interface {
+	logDependencyError(error, uuid.UUID)
+}
+
+type dependencyLogWriter struct {
+	http.ResponseWriter
+	route string
+}
+
+var dependencyLogState = struct {
+	sync.Mutex
+	last map[string]time.Time
+}{last: make(map[string]time.Time)}
+
+func (w *dependencyLogWriter) logDependencyError(err error, id uuid.UUID) {
+	status, _ := PublicError(err, id)
+	if status != http.StatusServiceUnavailable {
+		return
+	}
+	class := dependencyErrorClass(err)
+	now := time.Now()
+	dependencyLogState.Lock()
+	last := dependencyLogState.last[class]
+	if now.Sub(last) < time.Second {
+		dependencyLogState.Unlock()
+		return
+	}
+	dependencyLogState.last[class] = now
+	dependencyLogState.Unlock()
+	slog.Warn("account dependency unavailable", "route", w.route, "request_id", id.String(), "error_class", class)
+}
+
+func dependencyErrorClass(err error) string {
+	if err == nil {
+		return "unknown"
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return "postgres_" + pgErr.Code
+	}
+	if err.Error() == "DEPENDENCY_UNAVAILABLE" {
+		return "dependency_unavailable"
+	}
+	if errors.Is(err, errAuthExpired) || errors.Is(err, ErrDenied) {
+		return "identity_scope_denied"
+	}
+	if typ := reflect.TypeOf(err); typ != nil {
+		name := fmt.Sprintf("%s.%s", typ.PkgPath(), typ.Name())
+		if strings.Trim(name, ".") != "" {
+			return name
+		}
+		return fmt.Sprintf("%T", err)
+	}
+	return "unknown"
+}
 
 // WireError uses frozen IF_ERROR codes and JSON-pointer field errors.
 type FieldError struct {
@@ -61,6 +123,9 @@ func PublicError(err error, requestID uuid.UUID) (int, WireError) {
 	return status, v
 }
 func WriteError(w http.ResponseWriter, err error, requestID uuid.UUID) {
+	if logger, ok := w.(dependencyErrorLogger); ok {
+		logger.logDependencyError(err, requestID)
+	}
 	status, v := PublicError(err, requestID)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "private, no-store")
