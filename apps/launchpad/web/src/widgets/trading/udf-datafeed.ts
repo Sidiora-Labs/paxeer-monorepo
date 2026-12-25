@@ -374,6 +374,23 @@ export function openingPriceBars(page: OpeningPage, earlier?: OpeningPage) {
   return items.map(item => canonicalCandleToDisplayBar(item));
 }
 
+// The preview describes only the page already in hand. It does not establish
+// where the interactive series begins, so a predecessor is unnecessary here.
+export function previewPriceBars(page: OpeningPage) {
+  if (page.quality === 'stale' || !page.watermark) return;
+  const { items } = page.data;
+  // Do not draw a line across a gap or substitute an older close for a missing last one.
+  let start = items.length;
+  while (start > 0) {
+    const candle = items[start - 1];
+    const status = 'completenessStatus' in candle ? candle.completenessStatus : undefined;
+    if (status !== 'live_interval' && status !== 'interval_elapsed' && status !== 'complete_through_watermark') break;
+    start--;
+  }
+  if (start === items.length) return;
+  return items.slice(start).map(item => canonicalCandleToDisplayBar(item));
+}
+
 function canonicalChartContent(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalChartContent).join(',')}]`;
   if (value !== null && typeof value === 'object')

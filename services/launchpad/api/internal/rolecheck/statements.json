@@ -1189,33 +1189,6 @@
     "ctes": []
   },
   {
-    "id": "app/stream_wakeup.streamRelay.listen.1",
-    "file": "services/launchpad/api/internal/app/stream_wakeup.go",
-    "function": "streamRelay.listen",
-    "line": 20,
-    "expression": "`SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='api_stream.stream_delivery_outbox'::regclass AND tgname='stream_delivery_wakeup' AND tgenabled IN ('O','A'))`",
-    "sql": "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='api_stream.stream_delivery_outbox'::regclass AND tgname='stream_delivery_wakeup' AND tgenabled IN ('O','A'))",
-    "bindings": {},
-    "roles": [
-      "api_rest_runtime"
-    ],
-    "package": "services/launchpad/api/internal/app",
-    "kinds": [
-      "SELECT"
-    ],
-    "tables": [
-      "pg_catalog.pg_trigger"
-    ],
-    "sequences": [],
-    "functions": [],
-    "columns": [
-      "tgenabled",
-      "tgname",
-      "tgrelid"
-    ],
-    "ctes": []
-  },
-  {
     "id": "broker/handoff.PostgresStream.ConsumeCommitted.1",
     "file": "services/launchpad/api/internal/broker/handoff.go",
     "function": "PostgresStream.ConsumeCommitted",
@@ -1244,6 +1217,32 @@
       "p.partition_id",
       "p.topic",
       "partition_id"
+    ],
+    "ctes": []
+  },
+  {
+    "id": "broker/postgres_stream.PostgresStream.WakeTradeHeads.1",
+    "file": "services/launchpad/api/internal/broker/postgres_stream.go",
+    "function": "PostgresStream.WakeTradeHeads",
+    "line": 673,
+    "expression": "\"SELECT topic,sequence FROM \"+s.table(\"stream_projection\")+\" WHERE topic=ANY($1)\"",
+    "sql": "SELECT topic,sequence FROM \"api_stream\".\"stream_projection\" WHERE topic=ANY($1)",
+    "bindings": {},
+    "roles": [
+      "api_sockets_runtime"
+    ],
+    "package": "services/launchpad/api/internal/broker",
+    "kinds": [
+      "SELECT"
+    ],
+    "tables": [
+      "api_stream.stream_projection"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "sequence",
+      "topic"
     ],
     "ctes": []
   },

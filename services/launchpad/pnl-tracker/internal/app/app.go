@@ -117,6 +117,7 @@ type App struct {
 
 // New runs migrations and builds every component.
 func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, error) {
+	sharedlog.RegisterNodeURLs(cfg.RPCURL, cfg.RPCURLFallback)
 	accountingHealth, err := newConsumerReadiness(cfg, "inventory_consumer", logger, time.Now)
 	if err != nil {
 		return nil, err
@@ -247,6 +248,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if e != nil {
 			return nil, e
 		}
+		accountingConsumer.DurableAck = true
 		accountingConsumer.OnRefusal = inventoryRefusalLogger(logger, d.Consumer.MaxDeliver, time.Now)
 		accountingConsumer.StopOnError = func(err error) bool {
 			_, permanent := inventoryRunErrorClass(err)
@@ -606,6 +608,7 @@ func Run(parent context.Context) error {
 	if err != nil {
 		return err
 	}
+	sharedlog.RegisterNodeURLs(cfg.RPCURL, cfg.RPCURLFallback)
 	logger := sharedlog.New("pnl", cfg.LogLevel)
 	slog.SetDefault(logger)
 	logger.Info("starting pnl service")
@@ -657,6 +660,16 @@ func runConfigured(parent context.Context, cfg config.Config, logger *slog.Logge
 			}
 			defer release()
 			app.loop(ctx, 250*time.Millisecond, baselineJob, app.baselineAhead.Drain)
+		}()
+	}
+	if app.baseline != nil {
+		go func() {
+			release, e := app.tracker.Acquire()
+			if e != nil {
+				return
+			}
+			defer release()
+			app.baseline.RunCoverageWindow(ctx, logger)
 		}()
 	}
 	if !app.startAccountingJobs(ctx, runtimeErr, cancel, inventory.NewInventoryCatchUp(app.accounting)) {

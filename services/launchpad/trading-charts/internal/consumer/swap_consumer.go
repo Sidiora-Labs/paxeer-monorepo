@@ -20,8 +20,10 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/queue"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/constants"
@@ -157,11 +159,12 @@ type AccountingConfig struct {
 	SeriesCheckpoint                          func(context.Context, pgx.Tx, accounting.PublicationV1) (engine.SeriesCheckpoint, error)
 }
 type AccountingConsumer struct {
-	Progress       *consumerhealth.State
-	config         AccountingConfig
-	preflightLease bool
-	reprocess      *ReprocessRequest
-	completeness   *completenessRuntime
+	Progress        *consumerhealth.State
+	RedeliveryDelay time.Duration
+	config          AccountingConfig
+	preflightLease  bool
+	reprocess       *ReprocessRequest
+	completeness    *completenessRuntime
 }
 
 func NewAccountingConsumer(config AccountingConfig) (*AccountingConsumer, error) {
@@ -335,7 +338,9 @@ func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Me
 			return cfg.Exact.FreezePoolsTx(ctx, tx, pools, accounting.Digest(delivery.Hash(message.Wire)))
 		},
 	}
-	err := cfg.Deliveries.ConsumeOrdered(ctx, cfg.ConsumerID, cfg.Generation, message.Subject, message.Wire, message, hooks)
+	err := retryOrderedTimeout(ctx, func() error {
+		return cfg.Deliveries.ConsumeOrdered(ctx, cfg.ConsumerID, cfg.Generation, message.Subject, message.Wire, message, hooks)
+	})
 	if err != nil && cfg.SeriesCheckpoint != nil {
 		category := "dependency_unavailable"
 		var integrity *delivery.IntegrityFailure
@@ -348,11 +353,58 @@ func (c *AccountingConsumer) Consume(ctx context.Context, message *natsdriver.Me
 	}
 	return err
 }
+
+// The epoch guard pairs its marker with the server error. Do not
+// search arbitrary joins: a second failure can make a retry unsafe.
+func orderedTimeout(err error) bool {
+	for errors.Unwrap(err) != nil {
+		if _, integrity := err.(*delivery.IntegrityFailure); integrity {
+			return false
+		}
+		err = errors.Unwrap(err)
+	}
+	if pair, ok := err.(interface{ Unwrap() []error }); ok {
+		parts := pair.Unwrap()
+		if len(parts) != 2 || parts[0] != queue.ErrGuardBusy {
+			return false
+		}
+		err = parts[1]
+		// The guard's own deadline can beat the server reply. The
+		// retry loop checks the parent context before each attempt.
+		if errors.Is(err, context.DeadlineExceeded) {
+			return true
+		}
+	}
+	pg, ok := err.(*pgconn.PgError)
+	return ok && (pg.Code == "55P03" || pg.Code == "57014" && pg.Message == "canceling statement due to statement timeout")
+}
+
+// Keep the pull and retry the rolled-back transaction including the
+// epoch, lease and inbox checks.
+func retryOrderedTimeout(ctx context.Context, consume func() error) error {
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := consume()
+		if attempt == 2 || !orderedTimeout(err) {
+			return err
+		}
+		timer := time.NewTimer(time.Duration(attempt+1) * 25 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
 func (c *AccountingConsumer) Run(ctx context.Context, driver *natsdriver.Consumer) error {
 	if driver == nil {
 		return errors.New("charts: real broker driver required")
 	}
-	return driver.Run(ctx, func(ctx context.Context, message *natsdriver.Message) error {
+	return driver.RunWithRedelivery(ctx, func(ctx context.Context, message *natsdriver.Message) error {
 		err := c.Consume(ctx, message)
 		// Only retry a clean sequence gap. Joined failures (including
 		// attempt bookkeeping), integrity errors and missing checkpoints
@@ -361,6 +413,8 @@ func (c *AccountingConsumer) Run(ctx context.Context, driver *natsdriver.Consume
 			return driver.RetrySequenceAhead(message)
 		}
 		return err
+	}, c.RedeliveryDelay, func(err error) bool {
+		return err == delivery.ErrSequenceAhead || orderedTimeout(err)
 	})
 }
 

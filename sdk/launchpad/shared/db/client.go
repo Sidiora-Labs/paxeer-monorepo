@@ -62,6 +62,7 @@ func NewPool(ctx context.Context, dsn string, opts PoolOptions) (*pgxpool.Pool, 
 		return nil, fmt.Errorf("db: parse dsn: %w", err)
 	}
 
+	cfg.ConnConfig.Tracer = streamWakeTracer{}
 	cfg.MaxConns = 20
 	if opts.MaxConns > 0 {
 		cfg.MaxConns = opts.MaxConns

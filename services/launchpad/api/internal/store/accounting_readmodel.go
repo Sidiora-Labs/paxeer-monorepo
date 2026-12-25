@@ -516,6 +516,10 @@ func (s *AccountingReadModel) Candles(ctx context.Context, r AccountingPageReque
 	if err != nil {
 		return out, err
 	}
+	readAt, err := time.Parse("2006-01-02T15:04:05.000Z", out.GeneratedAt)
+	if err != nil {
+		return AccountingPage{}, err
+	}
 	after := (r.From + 999) / 1000
 	if r.AfterStart != nil {
 		if *r.AfterStart*1000 < r.From || *r.AfterStart*1000 >= r.To {
@@ -578,7 +582,11 @@ func (s *AccountingReadModel) Candles(ctx context.Context, r AccountingPageReque
 	}
 	var budget candleBudget
 	for i, c := range candles {
-		item, err := candlewire.FromStoredBar(c.raw, fills)
+		storedRaw, err := refreshCandleStatus(c.raw, readAt)
+		if err != nil {
+			return AccountingPage{}, candleError("stored_status", c.Start)
+		}
+		item, err := candlewire.FromStoredBar(storedRaw, fills)
 		if err != nil {
 			return AccountingPage{}, candleError("canonical_candle", c.Start)
 		}

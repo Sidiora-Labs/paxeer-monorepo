@@ -734,3 +734,30 @@ func TestCommittedStatsAnchorOrdersNumericHeights(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicStatsWaitsForPendingTransferWithoutDelayingPrice(t *testing.T) {
+	f := newPublicFixture(t)
+	f.ingestReal()
+	f.advance(33963761, f.real.Blocks["33963761"].Hash)
+	p := f.projector()
+	now := time.Unix(f.real.Blocks["33963749"].Timestamp+60, 0)
+
+	var cursor []byte
+	if err := f.pg.QueryRow(f.ctx, "SELECT last_event FROM "+publicTestHolders+".tokens WHERE token=$1", f.real.Token).Scan(&cursor); err != nil {
+		t.Fatal(err)
+	}
+	f.exec("UPDATE "+publicTestHolders+".tokens SET last_event=first_event WHERE token=$1", f.real.Token)
+	result, err := p.RefreshOnce(f.ctx, now)
+	if err != nil || result.Appended != 0 || result.Prices != 1 {
+		t.Fatalf("pending transfer: %+v %v", result, err)
+	}
+	f.exec("UPDATE "+publicTestHolders+".tokens SET last_event=$2 WHERE token=$1", f.real.Token, cursor)
+	result, err = p.RefreshOnce(f.ctx, now)
+	if err != nil || result.Appended != 1 || result.Prices != 0 {
+		t.Fatalf("caught up: %+v %v", result, err)
+	}
+	doc := f.frame(f.real.Pool).frame.Payload
+	if doc.HolderCount == nil || *doc.HolderCount != "2" || doc.TotalSupplyValuationUsdlRaw == nil {
+		t.Fatalf("missing verified holdings: %+v", doc)
+	}
+}

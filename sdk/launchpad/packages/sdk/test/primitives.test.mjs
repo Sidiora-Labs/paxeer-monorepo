@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { decimalString, sequence, canonicalAddress, formatRaw, usdl6, SnapshotStream, SdkClient, validateTransport, CapabilityUnavailableError, decodeContract } from '../dist/index.js';
+import { readFileSync } from 'node:fs';
+import { decimalString, sequence, canonicalAddress, formatRaw, usdl6, SnapshotStream, SnapshotStreamV2, SdkClient, validateTransport, CapabilityUnavailableError, decodeContract } from '../dist/index.js';
 const addr='0x'+'a'.repeat(40), topic=`market.trades.${addr}`, date='2026-10-10T00:00:00.000Z';
 const position={chainId:'125',height:'1',blockHash:'0x'+'1'.repeat(64),transactionHash:'0x'+'2'.repeat(64),transactionIndex:'0',logIndex:'0'};
 // Synthetic arithmetic/domain fixtures; these are not chain receipt evidence.
@@ -141,6 +142,35 @@ test('snapshot topic/payload binding and committed watermark regressions fail cl
  for(const replacement of [{...watermark,height:'9'},{...watermark,projectionRevision:'9'},{...watermark,blockHash:'0x'+'b'.repeat(64)}]){
  const h2=harness();await h2.stream.start([topic]);h2.control('subscribed');h2.control('checkpoint','c');h2.receive({...event(1),watermark});h2.receive({...event(2),watermark:replacement});assert.equal(h2.events.length,1);assert.equal(h2.stream.state,'resync-required');
  }
+});
+
+test('v2 candle revisions are scoped to candle identity and preserve strict guards',async()=>{
+ const wire=JSON.parse(readFileSync(new URL('../../../../../apps/launchpad/web/src/core/test-fixtures/market-production/core-api-wire.json',import.meta.url)));
+ const base=wire.candles.body.data.items[0];
+ const topic=`market.candles.${base.poolAddress}.5m`;
+ const first={...base,start:'2026-12-23T09:35:00.000Z',revision:'1'};
+ const next={...base,start:'2026-12-23T09:40:00.000Z',revision:'1'};
+ const makeHarness=(payload, snapshotRevision=payload.revision, snapshotWatermark=null)=>{
+  let channel,closed=0; const delivered=[], states=[];
+  const stream=new SnapshotStreamV2({
+   transport:{snapshot:async()=>({snapshotId:'4e719a6d-cc81-4e08-b9b4-cdaf822c92f3',generatedAt:'2026-12-23T09:39:00.000Z',resumeCursor:'opaque.cursor',topics:[{topic,sequence:'1',revision:snapshotRevision,payload,watermark:snapshotWatermark}]}),connect:async input=>{channel=input;return{send(){},close(){closed++}}}},
+   installSnapshot:()=>{},applyEvent:event=>delivered.push(event),onState:(state,reason)=>states.push({state,reason}),
+  });
+  const receive=value=>channel.receive(value);
+  const ready=async()=>{await stream.start([topic]);receive({op:'subscribed',subscriptionId:'sdk-1',cursor:null,code:null,snapshotUrl:null,watermark:null});receive({op:'checkpoint',subscriptionId:'sdk-1',cursor:'checkpoint.cursor',code:null,snapshotUrl:null,watermark:null});};
+  return {stream,receive,ready,delivered,states,get closed(){return closed}};
+ };
+ const event=(payload,sequence,watermark=null)=>({topic,eventId:`candle-${sequence}`,payload,sequence:String(sequence),revision:payload.revision,occurredAt:'2026-12-23T09:40:00.000Z',coalesced:false,sourceSequenceFirst:null,sourceSequenceLast:null,watermark});
+ const accepted=makeHarness(first); await accepted.ready(); accepted.receive(event(next,2));
+ assert.equal(accepted.stream.state,'live'); assert.equal(accepted.closed,0); assert.deepEqual(accepted.delivered.map(value=>value.payload.start),[next.start]);
+ const conflicting=makeHarness(next); await conflicting.ready(); conflicting.receive(event({...next,close:{...next.close,numerator:String(BigInt(next.close.numerator)+1n)}},2));
+ assert.equal(conflicting.stream.state,'resync-required'); assert.match(String(conflicting.stream.lastError?.message),/Conflicting same-revision projection payload/);
+ const lower=makeHarness({...next,revision:'2'}); await lower.ready(); lower.receive(event({...next,revision:'1'},2));
+ assert.equal(lower.stream.state,'resync-required'); assert.match(String(lower.stream.lastError?.message),/Projection revision regression/);
+ const quarantined=makeHarness(first); await quarantined.ready(); quarantined.receive(event(next,2,{chainId:'125',height:'1',blockHash:'0x'+'a'.repeat(64),projectionRevision:'1',observedAt:'2026-12-23T09:40:00.000Z',integrity:'quarantined'}));
+ assert.equal(quarantined.stream.state,'resync-required'); assert.match(String(quarantined.stream.lastError?.message),/Projection integrity quarantined/);
+ const gapped=makeHarness(first); await gapped.ready(); gapped.receive(event(next,3));
+ assert.equal(gapped.stream.state,'resync-required'); assert.match(String(gapped.stream.lastError?.message),/Sequence gap requires durable reconciliation/);
 });
 
 test('topic union limit and duplicate topics reject before any network call',async()=>{

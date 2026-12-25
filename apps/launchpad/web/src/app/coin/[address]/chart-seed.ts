@@ -1,11 +1,11 @@
 import { cache } from 'react';
 import type { PoolStats } from '@/core/market/pool-resolver';
-import { CHART_UDF_ROUTES } from '@/core/charts-udf';
 import { chartFormatter } from '@/widgets/trading/chart-quote';
 import type { ChartSeed } from '@/widgets/trading/chart-opening';
 import {
-  CHART_METADATA_DEADLINE_MS, CHART_RESOLUTIONS, chartLibraryConfig, chartSymbolInfo,
+  CHART_METADATA_DEADLINE_MS, CHART_RESOLUTIONS,
   CANDLE_PAGE_LIMIT, decodeChartPage, extendCandleProbe, needsEarlierCandles, openingPriceBars,
+  previewPriceBars,
 } from '@/widgets/trading/udf-datafeed';
 
 async function read(origin: string | undefined, path: string, candle = false) {
@@ -19,75 +19,60 @@ async function read(origin: string | undefined, path: string, candle = false) {
     const version = response.headers.get('X-Schema-Version');
     if (!response.ok || (candle && version && version !== '2')) return;
     return await response.json() as unknown;
-  } catch {
-    // Let the live feed handle missing documents and normal retries.
-    return;
-  }
+  } catch { return; }
 }
 
-// React cache is request-scoped. Metadata and the market share identity
-// resolution, but the chart stream never waits for the panel promises.
 export const chartStream = cache((_address: string) => {
   type Detail = { pool: string | null; stats: PoolStats | null };
   let publish!: (value: Detail) => void;
   const identity = new Promise<Detail>(done => { publish = done; });
-  return {
-    identity,
-    resolve: (pool: string | null, stats: PoolStats | null = null) => publish({ pool, stats }),
-  };
+  return { identity, resolve: (pool: string | null, stats: PoolStats | null = null) => publish({ pool, stats }) };
 });
 
 export async function readChartSeed(address: string): Promise<ChartSeed | null> {
-  const charts = process.env.WEB_CHARTS_UPSTREAM;
-  const config = read(charts, CHART_UDF_ROUTES.config);
   const { pool } = await chartStream(address).identity;
   if (!pool || !/^0x[0-9a-f]{40}$/.test(pool)) return null;
-  const now = Math.floor(Date.now() / 1000);
-  const interval = '5';
+  const now = Math.floor(Date.now() / 1000), interval = '5';
   const { timeframe, seconds } = CHART_RESOLUTIONS[interval];
   const from = new Date(Math.max(0, now - seconds * 302) * 1000).toISOString();
   const to = new Date((now + 120) * 1000).toISOString();
-  const symbol = CHART_UDF_ROUTES.symbols + '?symbol=' + pool;
   const seed: ChartSeed = { pool, now, interval, documents: [] };
-  async function windowPage(from: string, to: string, keep = false) {
+  async function windowPage(start: string, end: string, keep = false) {
     const fetchPage = async (cursor?: string) => {
       const path = '/v2/pools/' + seed.pool + '/candles?' + new URLSearchParams({
-        interval: timeframe, from, to, limit: String(CANDLE_PAGE_LIMIT), ...(cursor ? { cursor } : {}),
+        interval: timeframe, from: start, to: end, limit: String(CANDLE_PAGE_LIMIT), ...(cursor ? { cursor } : {}),
       });
       const body = await read(process.env.WEB_API_UPSTREAM, path, true);
-      const page = decodeChartPage(body, seed.pool, timeframe, from, to);
+      const page = decodeChartPage(body, seed.pool, timeframe, start, end);
+      if (page.quality !== 'complete' || page.watermark?.integrity !== 'healthy') seed.historyOnly = true;
       if (keep) seed.documents.push([path, page]);
       return page;
     };
     return extendCandleProbe(await fetchPage(), fetchPage);
   }
-  const [settings, info, candles] = await Promise.all([
-    config, read(charts, symbol), windowPage(from, to, true).catch(() => undefined),
-  ]);
+  const candles = await windowPage(from, to, true).catch(() => undefined);
   try {
-    if (settings) {
-      seed.config = chartLibraryConfig(settings);
-      seed.documents.push([CHART_UDF_ROUTES.config, settings]);
-    }
-    if (info) {
-      seed.info = chartSymbolInfo(info, pool, 'price');
-      seed.documents.push([symbol, info]);
-    }
     if (candles) {
+      let previewPage = candles;
+      if (!candles.data.items.length) {
+        const day = 86400;
+        const dailyFrom = new Date(Math.max(0, now - 365 * day) * 1000).toISOString();
+        const dailyTo = new Date((now + 120) * 1000).toISOString();
+        const path = '/v2/pools/' + seed.pool + '/candles?' + new URLSearchParams({ interval: '1d', from: dailyFrom, to: dailyTo, limit: String(CANDLE_PAGE_LIMIT) });
+        const daily = decodeChartPage(await read(process.env.WEB_API_UPSTREAM, path, true), seed.pool, '1d', dailyFrom, dailyTo);
+        if (daily.data.items.length) { previewPage = daily; seed.documents.push([path, daily]); }
+      }
+      // An empty preview must not fall back to widget bars when the last candle has a gap.
+      seed.previewBars = previewPriceBars(previewPage) ?? [];
       let prefix;
-      if (seed.config && seed.info && needsEarlierCandles(candles))
-        prefix = await windowPage(new Date(0).toISOString(), from);
+      if (seed.config && seed.info && needsEarlierCandles(candles)) prefix = await windowPage(new Date(0).toISOString(), from);
       seed.bars = openingPriceBars(candles, prefix);
-      if (seed.bars) {
-        const formatter = chartFormatter('price', () => null);
-        seed.labels = {};
-        for (const { open, high, low, close } of seed.bars) {
-          for (const value of [open, high, low, close]) seed.labels[value] = formatter.format(value);
-        }
+      const labelBars = seed.bars ?? seed.previewBars;
+      if (labelBars) {
+        const formatter = chartFormatter('price', () => null); seed.labels = {};
+        for (const { open, high, low, close } of labelBars) for (const value of [open, high, low, close]) seed.labels[value] = formatter.format(value);
       }
     }
-  } catch {
-    // Invalid data cannot answer the widget. Replay validates each input again.
-  }
+  } catch { /* Invalid data cannot answer the widget. */ }
   return seed;
 }

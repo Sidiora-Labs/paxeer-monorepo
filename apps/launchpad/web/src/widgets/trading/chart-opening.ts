@@ -5,6 +5,7 @@ import type { ChartInterval } from '../coin/use-chart-settings';
 import type { chartLibraryConfig, chartSymbolInfo, openingPriceBars } from './udf-datafeed';
 
 type Feed = ReturnType<typeof chartModeFeed>;
+
 export interface ChartSeed {
   pool: string;
   now: number;
@@ -13,7 +14,9 @@ export interface ChartSeed {
   config?: ReturnType<typeof chartLibraryConfig>;
   info?: ReturnType<typeof chartSymbolInfo>;
   bars?: ReturnType<typeof openingPriceBars>;
+  previewBars?: NonNullable<ReturnType<typeof openingPriceBars>>;
   labels?: Record<string, string>;
+  historyOnly?: boolean;
 }
 
 export interface ChartOpening {
@@ -67,24 +70,25 @@ export function startChart(options: Options, prepare: (element: HTMLElement) => 
     if (cancelled || (feed && feed.symbol() !== seed.pool) ||
         (opening.seed && opening.seed.pool !== seed.pool) ||
         (host.dataset.chartPool && host.dataset.chartPool !== seed.pool)) return;
-    const bars = seed.bars;
-    if (!preview?.hasAttribute('data-chart-preview') || cap || seed.interval !== interval ||
-        !bars?.length || !seed.labels || host.dataset.chartReady === 'true') return;
-    if (!preview.hidden) return;
-    const closes = bars.map(bar => bar.close);
+    if (!preview?.hasAttribute('data-chart-preview') || cap || !preview.hidden ||
+        host.dataset.chartReady === 'true') return;
+    if (interval !== '5' || seed.interval !== interval) return;
+    const closes = (seed.previewBars ?? seed.bars)?.map(bar => bar.close);
+    if (!closes?.length) return;
     const last = closes[closes.length - 1];
     const low = Math.min(...closes);
     const span = Math.max(...closes) - low;
     const line = preview.querySelector('polyline');
     const label = preview.querySelector('span');
-    if (!line || !label || !seed.labels[last]) return;
+    const text = seed.labels?.[last];
+    if (!line || !label || !text) return;
     // Occupied buckets, like the interactive chart. Center a flat market.
     const points = closes.map((value, i) =>
       (100 * i / Math.max(1, closes.length - 1)) + ',' + (span ? 92 - 84 * (value - low) / span : 50)
     );
     line.setAttribute('points', points.length === 1 ? '0,50 100,50' : points.join(' '));
     preview.style.color = last >= closes[0] ? 'var(--sl-candle-up)' : 'var(--sl-candle-down)';
-    label.textContent = 'C ' + seed.labels[last];
+    label.textContent = 'C ' + text;
     preview.hidden = false;
   }
 

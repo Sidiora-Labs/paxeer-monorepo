@@ -215,10 +215,15 @@ func (f *OperatorFeed) bindReserves(ctx context.Context, tx pgx.Tx, reserves []R
 		}
 		// Share the dated proof namespace. An identical restart resumes the
 		// existing deposit, while a changed schedule or deployment conflicts.
+		digestPrograms := make([]Program, len(programs))
+		copy(digestPrograms, programs)
+		for i := range digestPrograms {
+			digestPrograms[i].CashbackEndHeight = ""
+		}
 		duplicate, err := inbox(ctx, tx, "fund:"+r.Proof, struct {
 			Reserve  Reserve
 			Programs []Program
-		}{r, programs})
+		}{r, digestPrograms})
 		if err != nil {
 			return nil, err
 		}
