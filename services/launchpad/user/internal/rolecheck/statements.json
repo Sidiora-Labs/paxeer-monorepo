@@ -1808,27 +1808,10 @@
     "sql": "SELECT pool,token,to_timestamp(block_timestamp) FROM indexer.indexer_canonical_creations_v1 WHERE creator=$1 ORDER BY height DESC,transaction_index DESC,log_index DESC LIMIT 100"
   },
   {
-    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccount/1",
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/1",
     "file": "services/launchpad/user/internal/account/preferences_http.go",
-    "function": "Store.ensureIdentityAccount",
+    "function": "Store.ensureIdentityAccountPrincipal",
     "call": 1,
-    "bindings": {},
-    "role": "users_runtime",
-    "kind": "SELECT",
-    "tables": [],
-    "sequences": [],
-    "functions": [
-      "pg_catalog.hashtextextended",
-      "pg_catalog.pg_advisory_xact_lock"
-    ],
-    "columns": [],
-    "sql": "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
-  },
-  {
-    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccount/2",
-    "file": "services/launchpad/user/internal/account/preferences_http.go",
-    "function": "Store.ensureIdentityAccount",
-    "call": 2,
     "bindings": {},
     "role": "users_runtime",
     "kind": "SELECT",
@@ -1843,10 +1826,10 @@
     "sql": "SELECT EXISTS(SELECT 1 FROM account_state WHERE account_id=$1)"
   },
   {
-    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccount/3",
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/2",
     "file": "services/launchpad/user/internal/account/preferences_http.go",
-    "function": "Store.ensureIdentityAccount",
-    "call": 3,
+    "function": "Store.ensureIdentityAccountPrincipal",
+    "call": 2,
     "bindings": {},
     "role": "users_runtime",
     "kind": "SELECT",
@@ -1863,10 +1846,10 @@
     "sql": "SELECT EXISTS(SELECT 1 FROM account_outbox WHERE account_id=$1 AND kind IN ('preferences.updated','consent.updated')) OR EXISTS(SELECT 1 FROM account_consent WHERE account_id=$1)"
   },
   {
-    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccount/4",
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/3",
     "file": "services/launchpad/user/internal/account/preferences_http.go",
-    "function": "Store.ensureIdentityAccount",
-    "call": 4,
+    "function": "Store.ensureIdentityAccountPrincipal",
+    "call": 3,
     "bindings": {},
     "role": "users_runtime",
     "kind": "UPDATE",
@@ -1883,10 +1866,45 @@
     "sql": "UPDATE account_state SET preferences=$2,updated_at=$3 WHERE account_id=$1"
   },
   {
-    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccount/5",
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/4",
     "file": "services/launchpad/user/internal/account/preferences_http.go",
-    "function": "Store.ensureIdentityAccount",
+    "function": "Store.ensureIdentityAccountPrincipal",
+    "call": 4,
+    "bindings": {},
+    "role": "users_runtime",
+    "kind": "SELECT",
+    "tables": [],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.hashtextextended",
+      "pg_catalog.pg_advisory_xact_lock"
+    ],
+    "columns": [],
+    "sql": "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
+  },
+  {
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/5",
+    "file": "services/launchpad/user/internal/account/preferences_http.go",
+    "function": "Store.ensureIdentityAccountPrincipal",
     "call": 5,
+    "bindings": {},
+    "role": "users_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "users.account_state"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "account_id"
+    ],
+    "sql": "SELECT EXISTS(SELECT 1 FROM account_state WHERE account_id=$1)"
+  },
+  {
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/6",
+    "file": "services/launchpad/user/internal/account/preferences_http.go",
+    "function": "Store.ensureIdentityAccountPrincipal",
+    "call": 6,
     "bindings": {},
     "role": "users_runtime",
     "kind": "SELECT",
@@ -1903,27 +1921,6 @@
       "wallet"
     ],
     "sql": "SELECT wallet FROM identity_wallet_links WHERE account_id=$1 AND state='verified' ORDER BY linked_at,link_id LIMIT 1"
-  },
-  {
-    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccount/6",
-    "file": "services/launchpad/user/internal/account/preferences_http.go",
-    "function": "Store.ensureIdentityAccount",
-    "call": 6,
-    "bindings": {},
-    "role": "users_runtime",
-    "kind": "INSERT",
-    "tables": [
-      "users.account_state"
-    ],
-    "sequences": [],
-    "functions": [],
-    "columns": [
-      "account_id",
-      "preferences",
-      "profile",
-      "wallet"
-    ],
-    "sql": "INSERT INTO account_state(account_id,wallet,profile,preferences) VALUES($1,$2,$3,$4) ON CONFLICT(account_id) DO NOTHING"
   },
   {
     "id": "services/launchpad/user/internal/account/preferences_http.go/HTTP.extendedPreferencesGet/1",
@@ -4005,5 +4002,26 @@
       "p.privilege"
     ],
     "sql": "SELECT n.nspname,c.relname,p.privilege,has_sequence_privilege($1,c.oid,p.privilege),has_sequence_privilege($1,c.oid,p.privilege||' WITH GRANT OPTION') FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN (VALUES ('USAGE'),('SELECT'),('UPDATE')) p(privilege) WHERE n.nspname=ANY($2) AND c.relkind='S'"
+  },
+  {
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/7",
+    "file": "services/launchpad/user/internal/account/preferences_http.go",
+    "function": "Store.ensureIdentityAccountPrincipal",
+    "call": 7,
+    "bindings": {},
+    "role": "users_runtime",
+    "kind": "INSERT",
+    "tables": [
+      "users.account_state"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "account_id",
+      "preferences",
+      "profile",
+      "wallet"
+    ],
+    "sql": "INSERT INTO account_state(account_id,wallet,profile,preferences) VALUES($1,$2,$3,$4) ON CONFLICT(account_id) DO NOTHING"
   }
 ]
