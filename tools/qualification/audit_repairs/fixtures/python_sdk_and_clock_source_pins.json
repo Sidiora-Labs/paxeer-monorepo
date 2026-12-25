@@ -7,7 +7,7 @@
       "test_receipt_generated_current.py": "3f438666460c17baf14cc2a1938e99581e621ab95531f894bca64b0e23e15e82",
       "test_retired_kernel_receipts.py": "86047040576808752d1c1f7b677108ee449fd5fb9205a06d200d464f81543da3",
       "test_revert_retryable.py": "5b03a8179beccf9f6ce8dc7f883b372eb46d6067faa0383d75b21f50a1815615",
-      "test_sequencer_receipt.py": "9d664e5adf8eb4e9ec0d858dbbb195970887e6821009aec0ef0ff668b03da52a",
+      "test_sequencer_receipt.py": "94c023f57a7870effc6bad644ad2e32dba737ce432912652a4132849f4d24fcc",
       "test_spot_call.py": "5b3b4e60b0cea07ca8b7dcbb649d27da804acb1a52bf3d0a0ffddcd2ef22c896",
       "test_web_search_sequencer.py": "385ed2070c0ee9a8c929c13cd2ea1580938a7ce9115c113037a1c3040c48f113",
       "test_x402_draw_sequencer.py": "c79e48c5cdcd069e51f4b2256100f9b8ed8e5075e66062efdb1e4771979668a1",
@@ -15,7 +15,7 @@
       "test_x402_rpc_surface.py": "d7ca4dc716b5f35748e415e469aeea59eec6854dbe55371e12936594d3bce229"
     },
     "central_module_count": 44,
-    "central_sha256": "dac695bb4acbca9f09acaa4db71326cf562ae30975e738181e3d1c4c92362eab",
+    "central_sha256": "b9f5f42dfad2dce36d38a9f82a8db75ca9da55908b9f65ef5e49ae054af7ac78",
     "discovery_extensions": [
       "test_x402_rpc_surface.py"
     ]

@@ -75,7 +75,7 @@ def test_finding_36_every_affected_lock_matches_manifest_without_resolution_chur
         assert match is not None
         remainder = text[:match.start()] + text[match.end():]
         assert hashlib.sha256(remainder.encode()).hexdigest() == (
-            "60b4291ce51935f23e111d1bb21c2e28b73167f44b788abcc01d2b0d3678bf3b"
+            "5a24c69ca1c0746e5bab07ffee734d46ac8f90e78639895b2c6d6bd68b09da30"
         )
         affected.append(path.relative_to(ROOT).as_posix())
     assert affected == ["services/platform/Cargo.lock"]
