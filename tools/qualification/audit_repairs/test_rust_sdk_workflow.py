@@ -84,10 +84,10 @@ def test_checkout_and_toolchain_feed_every_cargo_check_in_sdk_directory():
 
 def test_all_features_keeps_required_mock_target_and_gated_sdk_surfaces():
     manifest = tomllib.loads((ROOT / SDK / "Cargo.toml").read_text(encoding="utf-8"))
-    mock_targets = [target for target in manifest["test"] if target["name"] == "mock"]
-    assert len(mock_targets) == 1
-    assert mock_targets[0]["required-features"] == ["mock", "tokio"]
-    assert set(mock_targets[0]["required-features"]) <= manifest["features"].keys()
+    assert "test" not in manifest
+    mock_source = (ROOT / SDK / "tests/mock.rs").read_text(encoding="utf-8")
+    assert "#![cfg(all(feature = \"mock\", feature = \"tokio\"))]" in mock_source
+    assert set(("mock", "tokio")) <= manifest["features"].keys()
     assert "websocket" in manifest["features"]
     assert (ROOT / SDK / "tests/mock.rs").is_file()
     commands = [shlex.split(step["run"]) for step in workflow()["jobs"]["verify"]["steps"] if "run" in step]

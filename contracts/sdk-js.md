@@ -41,7 +41,7 @@ a message or broadcast automatically.
 
 ## encoding-index
 
-The [encoding package contract](../sdk/js/README.md#pax-jscosmosencoding) describes
+The [encoding package contract](../sdk/js/README.md#sidioralabspax-cosmosencoding) describes
 `Encoder`, `aminoConverters` and `paxProtoRegistry`. The package tests specify
 codecs for bank sends, EVM messages, custom mint messages, TokenFactory and
 consensus messages.
@@ -68,7 +68,7 @@ consumers that require a pre-encoded value.
 
 ## encoding-common
 
-The [encoding guide](../sdk/js/README.md#pax-jscosmosencoding) specifies
+The [encoding guide](../sdk/js/README.md#sidioralabspax-cosmosencoding) specifies
 `$type`, `fromPartial`, `encode` and `decode`. Call `.finish()` on an encoded
 message to obtain bytes. `fromPartial` fills omitted fields with defaults;
 the chain still validates transaction semantics and permissions.
@@ -81,7 +81,7 @@ codec JSON. REST helpers return parsed wire JSON without codec conversion.
 
 `paxProtoRegistry` contains type URL/codec pairs for CosmJS `Registry`. Entries use slash-prefixed fully qualified protobuf names; codec
 `$type` values omit the leading slash. See the
-[registry package contract](../sdk/js/README.md#usage-with-cosmjsstargate) for
+[registry package contract](../sdk/js/README.md#sidioralabspax-cosmosencoding) for
 registration and signing usage. A registered codec is not proof that the node
 exposes a query or accepts a transaction; check the corresponding node
 module and transport contract.
@@ -196,7 +196,7 @@ ABCI request messages. These types follow the local consensus proto.
 
 ### encoding-tokenfactory
 
-The [package guide](../sdk/js/README.md#tokenfactory-messages) specifies
+The [package guide](../sdk/js/README.md#sidioralabspax-cosmosencoding) specifies
 `MsgCreateDenom` and `MsgMint` through `types/tokenfactory`. Coin amounts
 are strings. The [codec cases](../sdk/js/test/tokenfactory-encoding.test.cjs)
 specify authority metadata `issuerDid` and optional request/response
@@ -227,7 +227,7 @@ async function readBalances(restOrigin: string, address: string) {
 
 ### rest-index
 
-The [REST package guide](../sdk/js/README.md#pax-jscosmosrest) specifies
+The [REST package guide](../sdk/js/README.md#sidioralabspax-cosmosrest) specifies
 `Querier`, including `Querier.cosmos.bank.v1beta1.AllBalances`. Configure the
 Cosmos REST base URL explicitly.
 

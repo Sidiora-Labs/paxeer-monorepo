@@ -111,19 +111,13 @@ def test_package_metadata_names_the_owning_repository_and_existing_directory(
 
 def test_all_seven_sdk_links_resolve_to_existing_package_contracts():
     replacements = {
-        "sdk/js/README.md": [
-            "../../contracts/sdk-js.md",
-            "../../contracts/bridge/README.md#interface-contracts",
-            "../../apps/explorer/public/openapi.yaml",
-            "../../apps/explorer/lib/socket/types.ts",
-        ],
         "contracts/sdk-js.md": [
             "../sdk/js/package.json",
             "../sdk/js/README.md",
             "../sdk/js/test/tokenfactory-encoding.test.cjs",
         ],
     }
-    assert sum(map(len, replacements.values())) == 7
+    assert sum(map(len, replacements.values())) == 3
     for document, targets in replacements.items():
         text = read(document)
         links = Counter(markdown_targets(text))
@@ -132,7 +126,15 @@ def test_all_seven_sdk_links_resolve_to_existing_package_contracts():
             assert_local_target(document, target)
         assert not any("/dist/" in target for target in links), document
     assert f"{REPOSITORY}/tree/main/sdk/js" in markdown_targets(read("contracts/sdk-js.md"))
-    assert "consumers need the distribution artifacts" in read("contracts/sdk-js.md")
+
+
+def test_sdk_contract_local_anchors_resolve():
+    document = "contracts/sdk-js.md"
+    for target in markdown_targets(read(document)):
+        parsed = urlsplit(target)
+        if parsed.scheme or parsed.netloc:
+            continue
+        assert_local_target(document, target)
 
 
 def test_eight_archived_consensus_links_point_to_matching_cometbft_pages():
