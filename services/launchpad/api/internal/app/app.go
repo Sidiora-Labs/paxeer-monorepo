@@ -241,7 +241,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 				return readyStreamConsumers(ctx, nc, streamConsumers)
 			}
 		} else {
-			authority, err = newNetworkAuthority(ctx, pool, cfg)
+			authority, err = newNetworkAuthority(ctx, pool, cfg, logger)
 			if err != nil {
 				return nil, err
 			}

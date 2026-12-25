@@ -27,6 +27,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/core/api/internal/store"
 	sharedauth "github.com/Sidiora-Technologies/KindleLaunch/shared/auth"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/chain/nodechoice"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/config/capabilities"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/config/deployment"
 	sharedhttp "github.com/Sidiora-Technologies/KindleLaunch/shared/http"
@@ -135,6 +136,8 @@ type networkAuthority struct {
 	builtAt       time.Time
 	refreshCancel context.CancelFunc
 	refreshDone   chan struct{}
+	choice        *nodechoice.Choice
+	choiceCancel  context.CancelFunc
 	closeOnce     sync.Once
 }
 type authorityRefresh struct {
@@ -220,7 +223,7 @@ func ValidateNetworkAuthorityConfig(d NetworkAuthorityConfig) error {
 	return nil
 }
 
-func newNetworkAuthority(ctx context.Context, pool *pgxpool.Pool, c *config.Config) (*networkAuthority, error) {
+func newNetworkAuthority(ctx context.Context, pool *pgxpool.Pool, c *config.Config, serviceLogger ...*slog.Logger) (*networkAuthority, error) {
 	a := &networkAuthority{pool: pool, origins: map[string]bool{}}
 	for _, origin := range strings.Split(c.CORSAllowedOrigins, ",") {
 		if origin = strings.TrimSpace(origin); origin != "" && origin != "*" {
@@ -247,11 +250,28 @@ func newNetworkAuthority(ctx context.Context, pool *pgxpool.Pool, c *config.Conf
 	if err != nil || u.Scheme != literalHttps || u.Host == "" || u.User != nil || u.Fragment != "" {
 		return nil, errors.New("network authority RPC must be HTTPS")
 	}
-	client := &http.Client{Transport: boundedRPCTransport{base: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}, ResponseHeaderTimeout: 3 * time.Second, MaxIdleConnsPerHost: 20}}, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if c.NetworkRPCURLFallback != "" {
+		fallback, parseErr := url.Parse(c.NetworkRPCURLFallback)
+		if parseErr != nil || fallback.Scheme != literalHttps || fallback.Host == "" || fallback.User != nil || fallback.Fragment != "" {
+			return nil, errors.New("network authority fallback RPC must be HTTPS")
+		}
+	}
+	base := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}, ResponseHeaderTimeout: 3 * time.Second, MaxIdleConnsPerHost: 20}
+	logger := slog.Default()
+	if len(serviceLogger) > 0 && serviceLogger[0] != nil {
+		logger = serviceLogger[0]
+	}
+	choice := nodechoice.New(c.NetworkRPCURL, c.NetworkRPCURLFallback, nodechoice.Options{Logger: logger})
+	choiceCtx, choiceCancel := context.WithCancel(ctx)
+	go choice.Run(choiceCtx)
+	client := &http.Client{Transport: boundedRPCTransport{base: choice.Transport(base)}, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	a.rpc, err = rpc.DialOptions(ctx, c.NetworkRPCURL, rpc.WithHTTPClient(client))
 	if err != nil {
+		choiceCancel()
 		return nil, err
 	}
+	a.choice = choice
+	a.choiceCancel = choiceCancel
 	a.reader, err = capabilities.NewPinnedRPCReader(a.rpc)
 	if err != nil {
 		a.Close()
@@ -274,6 +294,9 @@ func (a *networkAuthority) Close() {
 		return
 	}
 	a.closeOnce.Do(func() {
+		if a.choiceCancel != nil {
+			a.choiceCancel()
+		}
 		if a.refreshCancel != nil {
 			a.refreshCancel()
 			<-a.refreshDone
