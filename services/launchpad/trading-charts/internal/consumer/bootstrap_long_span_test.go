@@ -458,7 +458,9 @@ func TestBootstrapLongSpanReprovesChangedEvidence(t *testing.T) {
 			f.queries.acquired = func() {
 				switch change {
 				case "checkpoint":
-					f.exec(t, `UPDATE indexer.indexer_ingest_commits SET batch_id='first_fill' WHERE last_complete_height=$1`, f.firstHeight)
+					// A conflicting head quarantines the source. Ingestion
+					// does not rename the first fill's batch in place.
+					f.exec(t, `UPDATE indexer.indexer_committed_heads SET integrity='quarantined',observed_at=clock_timestamp() WHERE chain_id=125 AND stream_id='canonical' AND height=$1`, f.firstHeight)
 				case "commit_count":
 					f.exec(t, `INSERT INTO indexer.indexer_ingest_commits(chain_id,stream_id,batch_id,previous_height,last_complete_height,block_hash,record_count,outbox_count) VALUES(125,'canonical','overlap',$1::bigint-1,$1::bigint,'0x'||lpad(to_hex($1::bigint+1),64,'0'),0,0)`, f.creationHeight+1)
 				case "swap_count":
@@ -470,6 +472,9 @@ func TestBootstrapLongSpanReprovesChangedEvidence(t *testing.T) {
 				t.Fatalf("changed indexed evidence: %v", err)
 			}
 			f.empty(t)
+			if change == "checkpoint" {
+				f.exec(t, `INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,'canonical',$1,$2,'healthy','primary')`, f.firstHeight+1, longSpanHash(f.firstHeight+1))
+			}
 			if change == "commit_count" {
 				f.exec(t, `DELETE FROM indexer.indexer_ingest_commits WHERE batch_id='overlap'`)
 			}
@@ -481,6 +486,31 @@ func TestBootstrapLongSpanReprovesChangedEvidence(t *testing.T) {
 				t.Fatal("changed evidence retained the previous proof")
 			}
 		})
+	}
+}
+
+// Force digest changes even though normal ingestion is append-only.
+// The consumer retries once in this delivery. Neither stale proof may commit.
+func TestBootstrapLongSpanMovingCheckpoint(t *testing.T) {
+	f := newLongSpanFixture(t, 10000)
+	f.queries.acquired = func() {
+		f.exec(t, `UPDATE indexer.indexer_ingest_commits SET batch_id='first_fill' WHERE last_complete_height=$1`, f.firstHeight)
+		f.queries.acquired = func() {
+			f.empty(t)
+			f.exec(t, `UPDATE indexer.indexer_ingest_commits SET batch_id='second_fill' WHERE last_complete_height=$1`, f.firstHeight)
+		}
+	}
+	c := f.consumer(t)
+	if err := c.Consume(f.ctx, f.message); !errors.Is(err, ErrAccountingSourceUnavailable) {
+		t.Fatalf("moving checkpoint: %v", err)
+	}
+	f.empty(t)
+	if calls := f.primary.calls + f.archive.calls; calls != 20 {
+		t.Fatalf("expected two proofs in the first delivery, got %d node calls", calls)
+	}
+	f.finish(t, c)
+	if calls := f.primary.calls + f.archive.calls; calls != 30 {
+		t.Fatalf("expected a fresh proof after stabilization, got %d node calls", calls)
 	}
 }
 

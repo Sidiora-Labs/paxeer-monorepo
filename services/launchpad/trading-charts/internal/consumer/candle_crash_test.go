@@ -39,47 +39,39 @@ type candleCrashRound struct {
 }
 
 type candleCrashGate struct {
-	mu        sync.Mutex
-	eventID   string
-	place     string
-	ready     chan struct{}
-	release   chan struct{}
-	triggered bool
-}
-
-func (g *candleCrashGate) arm(eventID, place string) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.eventID, g.place = eventID, place
-	g.ready = make(chan struct{})
-	g.release = make(chan struct{})
-	g.triggered = false
+	ctx            context.Context
+	eventID, place string
+	ready, release chan struct{}
+	mu             sync.Mutex
+	last           string
 }
 
 func (g *candleCrashGate) hold(eventID, place string) {
-	g.mu.Lock()
-	if g.triggered || g.place != place || (eventID != "" && g.eventID != eventID) {
-		g.mu.Unlock()
+	if g == nil {
 		return
 	}
-	g.triggered = true
-	ready, release := g.ready, g.release
-	close(ready)
-	g.mu.Unlock()
-	<-release
-}
-
-func (g *candleCrashGate) waitReady() {
 	g.mu.Lock()
-	ready := g.ready
+	g.last = fmt.Sprintf("hook=%s event=%s", place, eventID)
 	g.mu.Unlock()
-	<-ready
+	if g.place != place || (eventID != "" && g.eventID != eventID) {
+		return
+	}
+	select {
+	case <-g.ready: // A transaction retry must not close ready twice.
+		return
+	default:
+		close(g.ready)
+	}
+	select {
+	case <-g.release:
+	case <-g.ctx.Done():
+	}
 }
 
-func (g *candleCrashGate) open() {
+func (g *candleCrashGate) lastSeen() string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	close(g.release)
+	return g.last
 }
 
 func TestCandleCrashTenTimesKeepsTradesAndCandles(t *testing.T) {
@@ -103,6 +95,9 @@ func TestCandleCrashTenTimesKeepsTradesAndCandles(t *testing.T) {
 		} else if !sameCandlePayloads(baseline, state) {
 			index, before, after := firstCandlePayloadDifference(baseline, state)
 			t.Fatalf("successful crash run differs from baseline candle payloads at index=%d baseline=%s run=%s", index, before, after)
+		}
+		if run == 0 && len(rounds) != 10 {
+			t.Fatalf("completed %d crash rounds, want 10", len(rounds))
 		}
 		for _, r := range rounds {
 			t.Logf("round=%s place=%s sent_at_kill=%d applied_at_kill=%d acknowledged=%d after_restart=%d attempts_before_redelivery=%d attempts_after_redelivery=%d inbox_before=%d inbox_after=%d missing=%d", r.Name, r.Place, r.SentAtKill, r.Applied, r.Acknowledged, r.AfterRestart, r.AttemptsBefore, r.AttemptsAfter, r.InboxBefore, r.InboxAfter, r.Missing)
@@ -132,7 +127,7 @@ func TestCandleCrashTenTimesKeepsTradesAndCandles(t *testing.T) {
 func runCandleCrashScenario(t *testing.T, parent context.Context, suffix string, control, crash bool) ([]string, []candleCrashRound) {
 	t.Helper()
 	ctx, pool, st, schema := openCrashFixture(t, parent, suffix)
-	defer pool.Close()
+	defer func() { pool.Close() }()
 	defer func() {
 		_, _ = pool.Exec(context.Background(), "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
 	}()
@@ -147,7 +142,7 @@ func runCandleCrashScenario(t *testing.T, parent context.Context, suffix string,
 	}
 	events := provisionCrashEvents(t, ctx, pool, st, partitions, marketPub, policy)
 	var applied atomic.Int64
-	var crashGate candleCrashGate
+	var crashGate *candleCrashGate
 	newConsumer := func(p *pgxpool.Pool, exact *store.ExactStore) (*AccountingConsumer, *delivery.PartitionStore) {
 		deliveries, e := delivery.NewStore(p, schema, policy)
 		if e != nil {
@@ -211,6 +206,13 @@ func runCandleCrashScenario(t *testing.T, parent context.Context, suffix string,
 			if !ok {
 				t.Fatalf("unknown fill event %s", one.EventID)
 			}
+			// A pull can contain successors before JetStream redelivers
+			// the interrupted fill. Only arm a gate for the next fill:
+			// a sequence gap returns before either commit hook runs.
+			if index > len(processed) {
+				pending = append(pending, one)
+				continue
+			}
 			shouldCrash := crash && !processed[one.EventID] && len(rounds) < 10 && index == (len(events)/10)*(len(rounds)+1)-1
 			if shouldCrash {
 				preCommit := !control && len(rounds) < 5
@@ -220,19 +222,39 @@ func runCandleCrashScenario(t *testing.T, parent context.Context, suffix string,
 				} else {
 					r.Place = "after_commit"
 				}
-				crashGate.arm(one.EventID, r.Place)
+				roundCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+				crashGate = &candleCrashGate{ctx: roundCtx, eventID: one.EventID, place: r.Place,
+					ready: make(chan struct{}), release: make(chan struct{}), last: "starting Consume"}
 				done := make(chan error, 1)
-				go func() { done <- consumer.Consume(ctx, one) }()
-				crashGate.waitReady()
-				r.Applied = int(applied.Load())
-				if preCommit {
-					r.Acknowledged = r.Applied
-				} else {
-					r.Acknowledged = r.Applied - 1
-				}
-				killCrashDatabase(t)
-				crashGate.open()
-				err := <-done
+				go func() { done <- consumer.Consume(roundCtx, one) }()
+				var err error
+				func() {
+					defer cancel() // Also releases hold if stopping PostgreSQL fails.
+					fail := func(wait string, cause error) {
+						t.Helper()
+						t.Fatalf("round=%s place=%s fill=%d %s: %v; last seen %s applied=%d", r.Name, r.Place, r.SentAtKill, wait, cause, crashGate.lastSeen(), applied.Load())
+					}
+					select {
+					case <-crashGate.ready:
+					case early := <-done:
+						fail("Consume returned before ready", early)
+					case <-roundCtx.Done():
+						fail("waiting for ready", roundCtx.Err())
+					}
+					r.Applied = int(applied.Load())
+					r.Acknowledged = len(processed)
+					killCrashDatabase(t, roundCtx, fail)
+					close(crashGate.release)
+					select {
+					case err = <-done:
+						if roundCtx.Err() != nil {
+							fail("waiting for release", roundCtx.Err())
+						}
+					case <-roundCtx.Done():
+						fail("waiting for Consume after release", roundCtx.Err())
+					}
+				}()
+				crashGate = nil
 				if err == nil && !control {
 					t.Fatal("durable consumer acknowledged during crash")
 				}
@@ -551,10 +573,11 @@ func queryRig(t *testing.T, ctx context.Context, sql string) (string, error) {
 	err = p.QueryRow(ctx, sql).Scan(&value)
 	return value, err
 }
-func killCrashDatabase(t *testing.T) {
+func killCrashDatabase(t *testing.T, ctx context.Context, fail func(string, error)) {
+	t.Helper()
 	out := filepath.Join(os.Getenv("LPW_OUT"), "rig", "pg")
-	if _, err := exec.Command("/usr/lib/postgresql/18/bin/pg_ctl", "-D", out, "stop", "-m", "immediate").CombinedOutput(); err != nil {
-		t.Fatal(err)
+	if output, err := exec.CommandContext(ctx, "/usr/lib/postgresql/18/bin/pg_ctl", "-D", out, "stop", "-m", "immediate").CombinedOutput(); err != nil {
+		fail("stopping PostgreSQL", fmt.Errorf("%w: %s", err, output))
 	}
 }
 func startCrashDatabase(t *testing.T) {
