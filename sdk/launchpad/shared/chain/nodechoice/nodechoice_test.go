@@ -561,7 +561,7 @@ func TestCommittedLagReturnsToFirstAndPinsChoice(t *testing.T) {
 		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	moveToSecond(t, choice, clock)
-	for height := uint64(12); height < 34; height++ {
+	for height := uint64(62); height < 84; height++ {
 		first.set(height, int64(1000+height))
 		second.set(height+1, int64(1011+height))
 		readChoice(t, choice, clock, time.Second)
@@ -576,16 +576,124 @@ func TestCommittedLagReturnsToFirstAndPinsChoice(t *testing.T) {
 	}
 }
 
+// A second node whose committed distance wobbles from five to twelve blocks is still safe to use.
+func TestCommittedLagSmallWobbleStaysOnSecond(t *testing.T) {
+	clock := &testClock{t: time.Unix(1000, 0)}
+	first, second := newTestNode(4, 1000), newTestNode(5, 1011)
+	choice, _, _ := testChoice(t, first, second, clock)
+	committed := uint64(0)
+	choice.SetCommittedHeight(func() uint64 { return committed })
+	moveToSecond(t, choice, clock)
+	for i := 0; i < 60; i++ {
+		distance := uint64(5)
+		switch {
+		case i >= 20 && i < 40:
+			distance = []uint64{10, 11, 10, 11, 12, 11}[i%6]
+		case i >= 40:
+			distance = []uint64{11, 12, 11, 12, 12}[i%5]
+		}
+		base := uint64(100 + i)
+		committed = base
+		first.set(base+distance-1, int64(2000+i))
+		second.set(base+distance, int64(2011+i))
+		readChoice(t, choice, clock, time.Second)
+		if choice.Chosen() != "second" {
+			t.Fatalf("chosen = %s at second %d, want second", choice.Chosen(), i+1)
+		}
+	}
+}
+
+// A rapidly growing committed distance returns at the same reading as the old growth-only rule.
+func TestCommittedLagLargeGrowthReturnsAtSameSecond(t *testing.T) {
+	clock := &testClock{t: time.Unix(1000, 0)}
+	first, second := newTestNode(100, 1000), newTestNode(101, 1011)
+	choice, _, _ := testChoice(t, first, second, clock)
+	committed := uint64(95)
+	choice.SetCommittedHeight(func() uint64 { return committed })
+	moveToSecond(t, choice, clock)
+	returnedAt := 0
+	for i := 1; i <= 40; i++ {
+		made := uint64((57*i + 5) / 10)
+		taken := uint64((115*i + 50) / 100)
+		committed = 95 + taken
+		first.set(100+made, int64(2000+i))
+		second.set(101+made, int64(2011+i))
+		readChoice(t, choice, clock, time.Second)
+		if choice.Chosen() == "first" {
+			returnedAt = i
+			t.Logf("returned at second=%d distance=%d", i, 101+made-committed)
+			break
+		}
+	}
+	if returnedAt == 0 {
+		t.Fatal("choice did not return to first")
+	}
+	if choice.forcedFirstUntil.IsZero() {
+		t.Fatal("return did not start the first-node hold")
+	}
+}
+
+// After a small-lag window, recovery returns to first and a new late spell moves to second without a hold.
+func TestCommittedLagSmallWobbleRecoversAndCanMoveAgain(t *testing.T) {
+	clock := &testClock{t: time.Unix(1000, 0)}
+	first, second := newTestNode(4, 1000), newTestNode(5, 1011)
+	choice, _, _ := testChoice(t, first, second, clock)
+	committed := uint64(0)
+	choice.SetCommittedHeight(func() uint64 { return committed })
+	moveToSecond(t, choice, clock)
+	for i := 0; i < 60; i++ {
+		distance := uint64(5)
+		switch {
+		case i >= 20 && i < 40:
+			distance = []uint64{10, 11, 10, 11, 12, 11}[i%6]
+		case i >= 40:
+			distance = []uint64{11, 12, 11, 12, 12}[i%5]
+		}
+		base := uint64(100 + i)
+		committed = base
+		first.set(base+distance-1, int64(2000+i))
+		second.set(base+distance, int64(2011+i))
+		readChoice(t, choice, clock, time.Second)
+	}
+	if choice.Chosen() != "second" {
+		t.Fatalf("chosen after small wobble = %s, want second", choice.Chosen())
+	}
+
+	height := uint64(160)
+	for i := 0; i <= 60; i++ {
+		committed = height
+		first.set(height, int64(3000+i))
+		second.set(height, int64(3000+i))
+		readChoice(t, choice, clock, time.Second)
+		height++
+	}
+	if choice.Chosen() != "first" {
+		t.Fatalf("chosen after recovery = %s, want first", choice.Chosen())
+	}
+
+	for i := 1; i <= 3; i++ {
+		first.set(height+uint64(i), int64(4000+i))
+		second.set(height+uint64(i)+1, int64(4011+i))
+		readChoice(t, choice, clock, time.Second)
+	}
+	if choice.Chosen() != "second" {
+		t.Fatalf("chosen after renewed late spell = %s, want second", choice.Chosen())
+	}
+	if !choice.forcedFirstUntil.IsZero() {
+		t.Fatal("renewed late spell unexpectedly started a hold")
+	}
+}
+
 // heldOnFirst turns to the second node, lets the committed height fall behind it and returns once
 // the choice is held on the first. Both nodes stand at the returned height and time.
 func heldOnFirst(t *testing.T) (*Choice, *testClock, *testNode, *testNode, uint64, int64) {
 	t.Helper()
 	clock := &testClock{t: time.Unix(1000, 0)}
-	first, second := newTestNode(10, 1000), newTestNode(11, 1011)
+	first, second := newTestNode(60, 1000), newTestNode(61, 1011)
 	choice, _, _ := testChoice(t, first, second, clock)
 	choice.SetCommittedHeight(func() uint64 { return 5 })
 	moveToSecond(t, choice, clock)
-	height, stamp := uint64(11), int64(1000)
+	height, stamp := uint64(61), int64(1000)
 	for i := 0; i < 40 && choice.Chosen() == "second"; i++ {
 		height, stamp = height+1, stamp+1
 		first.set(height, stamp)
