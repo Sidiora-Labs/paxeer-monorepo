@@ -232,7 +232,7 @@ func journeyDocumentsConstructActualRuntime(t *testing.T, variableKey bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(journey.second.Close)
+	t.Cleanup(journey.closeNodeClients)
 	if journey.rewards == nil || journey.live == nil || journey.shares == nil || journey.schema != fixture.runtime.Schema || journey.document.BrokerStream != inputs["brokerStream"] {
 		t.Fatal("composed journey runtime is incomplete")
 	}
