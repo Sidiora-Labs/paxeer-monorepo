@@ -29,3 +29,11 @@ store_deleted = []
 handler = "runAnchorStoreDeleteUpgrade"
 store_added = []
 store_deleted = ["layerxanchor"]
+
+[plan.v7.3.0]
+declaring_constant = "precompiles.GOAL2_PLAN_NAME"
+constant_site = "precompiles/setup.go:61"
+handler = "runGoal2Upgrade"
+precompile_gate = "goal2PrecompileGate"
+store_added = []
+store_deleted = []

@@ -40,9 +40,10 @@ def test_runbook_matches_render() -> None:
         "v6.12.0",
         "v7.0",
         "v7.0-anchor-store-delete",
+        "v7.3.0",
     )
     assert tuple(plan["name"] for plan in plans) == KNOWN_UPGRADE_PLANS
-    assert len([plan for plan in plans if plan["name"] in KNOWN_UPGRADE_PLANS]) == 5
+    assert len([plan for plan in plans if plan["name"] in KNOWN_UPGRADE_PLANS]) == 6
     plan_table = rendered.split("\n## Plans\n", 1)[1].split("\n## ", 1)[0]
     for name in KNOWN_UPGRADE_PLANS:
         assert f"\n| {name} |" in plan_table
