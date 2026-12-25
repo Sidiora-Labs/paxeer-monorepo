@@ -23,8 +23,9 @@ var errWrongChain = errors.New("wrong chain")
 const (
 	// probeInterval keeps failover detection close to the product's one-second freshness target.
 	probeInterval = time.Second
-	// probeTimeout prevents a slow node from holding any chooser read indefinitely.
-	probeTimeout   = 750 * time.Millisecond
+	// probeTimeout is longer than probeInterval: a node that falls behind also answers more slowly,
+	// and a reading cut off too early would start the count of late readings again.
+	probeTimeout   = 1500 * time.Millisecond
 	lateToSecond   = int64(10)
 	recoverToFirst = int64(3)
 	recoverWindow  = time.Minute
@@ -55,6 +56,7 @@ type Choice struct {
 	secondSeen    time.Time
 	secondChain   bool
 	secondFails   int
+	announced     bool
 	interval      time.Duration
 	probeTimeout  time.Duration
 }
@@ -228,6 +230,11 @@ func (c *Choice) apply(first, second struct {
 	c.secondFails = 0
 	if !c.secondChain {
 		c.secondChain = true
+	}
+	if first.err == nil && !c.announced {
+		// Said once: without it nobody can see that the second node is within reach before it is needed.
+		c.announced = true
+		c.logger.Info("node choice ready", slog.Int64("late_seconds", behind))
 	}
 	if second.reading.height > c.secondHeight {
 		c.secondHeight = second.reading.height
