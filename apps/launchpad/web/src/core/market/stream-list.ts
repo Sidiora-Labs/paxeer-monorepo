@@ -7,8 +7,9 @@ import type { StatsBatchResponse } from './use-stats-batch';
 type Frame = V2TopicSnapshot['topics'][number];
 
 type Watermark = StatsBatchResponse['data']['items'][number]['watermark'];
+type InstallFrameOptions = { snapshot?: boolean; generatedAt?: string };
 
-function older(next: Watermark, current: Watermark) {
+export function older(next: Watermark, current: Watermark) {
   return BigInt(next.height) < BigInt(current.height) ||
     (next.height === current.height && BigInt(next.projectionRevision) < BigInt(current.projectionRevision));
 }
@@ -19,6 +20,7 @@ export function shareStatsBatch(oldData: unknown, newData: unknown) {
   const current = oldData as StatsBatchResponse | undefined;
   const next = newData as StatsBatchResponse;
   if (!current) return next;
+  if (Date.parse(next.generatedAt) < Date.parse(current.generatedAt)) return current;
   const rows = new Map(current.data.items.map(row => [row.poolAddress.toLowerCase(), row]));
   const items = next.data.items.map(row => {
     const previous = rows.get(row.poolAddress.toLowerCase());
@@ -36,16 +38,18 @@ export function shareRankings(oldData: unknown, newData: unknown) {
 
 // The SDK validates stream payloads. Also check the requested identity and
 // projection height before replacing any rows in an existing REST envelope.
-export function installListFrame(cache: QueryClient, key: QueryKey, frame: Frame): boolean {
+export function installListFrame(cache: QueryClient, key: QueryKey, frame: Frame, options: InstallFrameOptions = {}): boolean {
   const { topic, payload, watermark } = frame;
-  if (!payload || watermark?.integrity === 'quarantined') return false;
+  if (!payload || watermark?.chainId !== '125' || watermark?.integrity === 'quarantined') return false;
   if (key[2] === 'rankings' && 'category' in payload && 'replace' in payload &&
       topic === `market.rankings.${key[3]}` && payload.category === key[3] && key[4] === null) {
     const current = cache.getQueryData<RankingsResponse>(key);
     if (!current || current.nextCursor || payload.watermark.integrity === 'quarantined') return false;
     const previous = current.data.snapshot;
-    if (older(payload.watermark, previous.watermark) ||
-        previous.snapshotId === payload.snapshotId) return true;
+    if (options.snapshot && options.generatedAt && Date.parse(options.generatedAt) < Date.parse(current.generatedAt)) return false;
+    if (BigInt(payload.watermark.height) < BigInt(previous.watermark.height)) return false;
+    if (previous.watermark.height === payload.watermark.height && previous.watermark.blockHash.toLowerCase() !== payload.watermark.blockHash.toLowerCase()) return false;
+    if (older(payload.watermark, previous.watermark) || (!options.snapshot && previous.snapshotId === payload.snapshotId)) return true;
     const limit = Number(key[5]);
     const page = appendRankingPage(null, {
       ...current, generatedAt: payload.computedAt, revision: frame.revision, watermark: payload.watermark,
@@ -66,10 +70,13 @@ export function installListFrame(cache: QueryClient, key: QueryKey, frame: Frame
     const index = items.findIndex(item => item.poolAddress.toLowerCase() === pool);
     if (index < 0) return false;
     const previous = items[index].watermark;
-    if (older(payload.watermark, previous) ||
-        (previous.height === payload.watermark.height && previous.projectionRevision === payload.watermark.projectionRevision)) return true;
+    if (options.snapshot && options.generatedAt && Date.parse(options.generatedAt) < Date.parse(current.generatedAt)) return false;
+    const sameBlock = previous.height === payload.watermark.height;
+    if (older(payload.watermark, previous)) return true;
+    if (sameBlock && previous.blockHash.toLowerCase() !== payload.watermark.blockHash.toLowerCase()) return false;
+    if (!options.snapshot && sameBlock && previous.projectionRevision === payload.watermark.projectionRevision) return true;
     items[index] = payload;
-    cache.setQueryData(key, { ...current, data: { ...current.data, items } });
+    cache.setQueryData(key, { ...current, generatedAt: options.generatedAt ?? current.generatedAt, revision: frame.revision, watermark: frame.watermark, data: { ...current.data, items } });
     return true;
   }
   return false;

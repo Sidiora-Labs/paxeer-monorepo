@@ -25,6 +25,20 @@ test('committed stats replace the requested pool without regressing or accepting
   cache.clear();
 });
 
+test('a stale snapshot cannot restore older stats after a streamed update', () => {
+  const cache = new QueryClient();
+  const response = decodeV2Contract('StatsBatchResponse', v2Reads.responses.statsBatchReal.body);
+  const row = response.data.items[0];
+  const key = queryKeys.statsBatch('api', [row.poolAddress]);
+  cache.setQueryData(key, response);
+  const newer = { ...row, volume24hRaw: '200000000', watermark: { ...row.watermark, projectionRevision: '3' } };
+  const stale = { ...row, volume24hRaw: '100000000', watermark: { ...row.watermark, projectionRevision: '2' } };
+  expect(installListFrame(cache, key, { topic: `market.stats.${row.poolAddress}`, revision: '3', sequence: '3', watermark: newer.watermark, payload: newer })).toBe(true);
+  expect(installListFrame(cache, key, { topic: `market.stats.${row.poolAddress}`, revision: '2', sequence: '2', watermark: stale.watermark, payload: stale }, { snapshot: true, generatedAt: response.generatedAt })).toBe(true);
+  expect(cache.getQueryData<typeof response>(key)?.data.items[0].volume24hRaw).toBe('200000000');
+  cache.clear();
+});
+
 test('a ranking replacement respects the category and first page bound', () => {
   const cache = new QueryClient();
   const response = decodeV2Contract('RankingsResponse', v2Reads.responses.rankingsTrending.body);

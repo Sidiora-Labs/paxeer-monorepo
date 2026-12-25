@@ -2,6 +2,8 @@ import { BaseError, ContractFunctionRevertedError, parseAbi, toEventSelector, ty
 import { address, hash } from '../create/creation-domain';
 import type { AccountScope } from '../create/creation-adapters';
 import { CHAIN_LAUNCH_ABI, LAUNCHPAD_ADDRESS } from '@/core/network/contracts';
+import { userFacingMessage } from '@/core/user-facing-error';
+import { isWalletRefusal } from '../trading/trade-copy';
 import { poolPath } from '@/core/app-foundation/navigation';
 import {
   CHAINS_PRECOMPILE, SIZE_TIERS, chainCost, chainRevenueOperator, decodeChainLaunched,
@@ -144,7 +146,8 @@ export class ChainLaunchAdapter {
     try {
       onStep('confirm', submission);
     } catch (cause) {
-      return { txHash, submission, error: cause instanceof Error ? cause.message : 'Submission could not be saved.' };
+      console.error('[create-chain submission]', cause);
+      return { txHash, submission, error: userFacingMessage(cause, isWalletRefusal(cause) ? 'You cancelled in your wallet' : 'Submission could not be saved.') };
     }
     return this.confirm(txHash, reviewed, submission, onStep);
   }
@@ -231,7 +234,8 @@ export class ChainLaunchAdapter {
       }
       throw new Error('Chain registry record is unavailable after confirmation.');
     } catch (cause) {
-      return { txHash, submission: pending, error: cause instanceof Error ? cause.message : 'Confirmation is unavailable. Retry confirmation.' };
+      console.error('[create-chain confirmation]', cause);
+      return { txHash, submission: pending, error: userFacingMessage(cause, isWalletRefusal(cause) ? 'You cancelled in your wallet' : 'Confirmation is unavailable. Retry confirmation.') };
     }
   }
 }

@@ -11,7 +11,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { ChevronLeft, ChevronRight, ClipboardPaste, Search, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, DropdownMenu, IconButton, ResizeHandle, Sheet } from '@/ui/primitives';
@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 import { useMediaQuery } from '@/widgets/explore/use-visible';
 import styles from './surface.module.css';
 import TerminalSubNav, { terminalPoolPath, terminalViewForPath } from './sub-nav';
+import { navigateTerminalPath } from './terminal-navigation';
 import {
   columnLimits,
   layoutColumns,
@@ -94,7 +95,6 @@ function useElementWidth<T extends HTMLElement>(): [RefObject<T | null>, number 
 }
 
 function PasteCaButton({ compact }: { compact: boolean }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [manual, setManual] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -104,7 +104,7 @@ function PasteCaButton({ compact }: { compact: boolean }) {
   useDismiss(open, () => setOpen(false), [anchorRef]);
 
   const go = (address: string) => {
-    router.push(terminalPoolPath(address));
+    navigateTerminalPath(terminalPoolPath(address));
     setOpen(false);
     setManual('');
     setError(null);

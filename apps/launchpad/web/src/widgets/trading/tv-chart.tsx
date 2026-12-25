@@ -48,6 +48,7 @@ import { chartLibraryPath, chartEntry, loadChartEntry } from './chart-scripts';
 import { claimCoinTap } from './chart-tap';
 import { openingReader, previewTap } from './chart-preview';
 import { chartModeFeed } from './chart-mode-feed';
+import { EMPTY_PREVIEWS, type Preview } from '@/page-modules/token/trade-preview';
 import {
   createReplayUdfDatafeed,
   registerChartReplayTransport,
@@ -68,6 +69,7 @@ export interface TvChartProps {
   poolAddress: string;
   symbol?: string;
   market?: ChartMarketSource;
+  previews?: readonly Preview[];
   /** Controlled chart height; when omitted the persisted height from chart settings is used. */
   height?: number;
   onHeightChange?: (height: number) => void;
@@ -632,6 +634,7 @@ export default function TvChart({
   poolAddress,
   symbol,
   market,
+  previews = EMPTY_PREVIEWS,
   height: heightProp,
   onHeightChange,
   stale = false,
@@ -862,6 +865,7 @@ export default function TvChart({
       armStallTimer,
       opening ? openingReader(opening, pool, tap) : undefined
     );
+    replay.setTradePreviews(previews);
     replay.prepareMetadata();
     const datafeed = chartModeFeed(replay, poolAddress);
     datafeed.selectMode(initial.mode, initial.verifiedSupply);
@@ -912,7 +916,13 @@ export default function TvChart({
       opening?.cancel();
       datafeed.dispose();
     };
+  // Preview rows update the existing replay through the effect below. Recreating the chart here would reset its viewport.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, poolAddress, retryGeneration, market, containerRef, route]);
+
+  useEffect(() => {
+    datafeedRef.current?.setTradePreviews(previews);
+  }, [previews]);
 
   useEffect(() => {
     datafeedRef.current?.setSnapshotStats(snapshot.data?.stats ?? null);

@@ -26,6 +26,7 @@ export const plainCopy = {
   stateConflict: 'This stream just changed, refresh to see what is live',
   sessionExpired: 'You were signed out, refresh to continue',
   upstreamUnavailable: 'Not loading right now, try again in a moment',
+  networkBusy: 'The network was busy for a moment. Try again',
   configuration: 'Not loading right now, check back soon',
   generic: 'Something went wrong, try again',
 } as const;
@@ -90,6 +91,7 @@ export function copyKeyForCode(code: string | null | undefined): PlainCopyKey | 
 export function isRawErrorText(text: string): boolean {
   const value = text.trim();
   if (!value) return true;
+  if (/no block is open/i.test(value)) return true;
   if (/^[A-Z][A-Z0-9_.:-]{2,}$/.test(value)) return true;
   if (/^[a-z]+(?:_[a-z0-9]+)+$/.test(value)) return true;
   if (/^HTTP \d{3}\b/.test(value)) return true;
@@ -116,6 +118,7 @@ function keyForRawText(text: string): PlainCopyKey {
   if (networkMessages.test(value)) return 'network';
   if (timeoutMessages.test(value)) return 'timeout';
   if (/^(?:Session required|Access token required)/i.test(value)) return 'signIn';
+  if (/no block is open/i.test(value)) return 'networkBusy';
   if (/^Capability unavailable/i.test(value) || /\bIF_|\/(?:v\d|bff)\//.test(value)) return 'notAvailable';
   return 'generic';
 }
@@ -158,6 +161,7 @@ export function userFacingMessage(error: unknown, fallback: string = plainCopy.g
   if (typeof error === 'string') return plainText(error, fallback);
   if (typeof error !== 'object' || error === null) return fallback;
   const carrier = error as ErrorCarrier;
+  if (carrier.code === 4001 || carrier.name === 'UserRejectedRequestError') return fallback;
   if (carrier.name === 'AbortError' || carrier.name === 'TimeoutError') return plainCopy.timeout;
   const code = typeof carrier.code === 'string' ? carrier.code : null;
   // The SDK labels any HttpError without an envelope TRANSPORT_ERROR, so a real status outranks that generic code.

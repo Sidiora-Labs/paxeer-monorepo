@@ -2,12 +2,12 @@
 import { launchpadGeometry } from '@/app/presentation-tokens';
 
 import { displayCoinText } from '@/utils/coin-text';
-import Link from 'next/link';
 import { AtSign, Globe, MessageCircle, Send, Users, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Avatar, PercentPill, StageBadge, Tooltip } from '@/ui/primitives';
 import { formatCompactUsd, formatCount, relativeAge } from '@/utils/format';
 import type { RailPairRow, SocialKind } from './rows';
+import { TerminalCoinLink, type TerminalCoinPreview } from '../terminal-navigation';
 
 const socialIcon: Record<SocialKind, LucideIcon> = { website: Globe, twitter: AtSign, telegram: Send, discord: MessageCircle };
 const socialLabel: Record<SocialKind, string> = { website: 'Website', twitter: 'X profile', telegram: 'Telegram', discord: 'Discord' };
@@ -21,6 +21,7 @@ export interface PairRowProps {
 /** The symbol link covers the pair row; social links sit above it. */
 export function PairRow({ row, active, now }: PairRowProps) {
   row = { ...row, name: displayCoinText(row.name, row.tokenAddress ?? row.poolAddress), symbol: displayCoinText(row.symbol, row.tokenAddress ?? row.poolAddress) };
+  const preview: TerminalCoinPreview = { poolAddress: row.poolAddress, tokenAddress: row.tokenAddress ?? null, name: row.name, symbol: row.symbol, image: row.image, mcapRaw: row.mcapRaw ?? null, priceRaw: row.price ?? null, change24h: row.change24h ?? null, createdAtMs: row.createdAtMs };
   const { change } = row;
   return (
     <li
@@ -30,15 +31,16 @@ export function PairRow({ row, active, now }: PairRowProps) {
       <Avatar src={row.image} name={row.name} size="md" shape="square" decorative badge={row.stage ? <StageBadge stage={row.stage} size={launchpadGeometry.smallBadge} decorative surface={active ? 3 : 1} /> : undefined} />
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
         <div className="flex min-w-0 items-baseline gap-1.5">
-          <Link prefetch={false}
+          <TerminalCoinLink
             href={row.href}
+            preview={preview}
             aria-current={active ? 'page' : undefined}
             title={row.name}
             className="min-w-0 [@media(max-width:834px)]:min-w-touch-target-min truncate text-sm font-semibold text-text after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-focus"
           >
             {row.name}
             <span className="sr-only">{`, ${row.name}, market cap ${row.mcap === null ? 'not available yet' : formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}`}</span>
-          </Link>
+          </TerminalCoinLink>
           <span aria-hidden="true" className="min-w-0 truncate text-xs text-text-muted" title={row.symbol}>{row.symbol}</span>
         </div>
         <div className="flex min-w-0 items-center gap-1.5 text-2xs text-text-faint">

@@ -1,5 +1,7 @@
 'use client';
 import type { ComponentType } from 'react';
+import { usePathname } from 'next/navigation';
+import { useEffect } from 'react';
 import { EmptyState, Button } from '@/ui/primitives';
 import { launchpadMedia } from '@/app/presentation-tokens';
 import { useMediaQuery } from '@/widgets/explore/use-visible';
@@ -24,8 +26,13 @@ const views: Record<TerminalTabView, ComponentType> = {
 
 /** /terminal (trending), /terminal/<view> and /terminal/<pool>; the app route validates the slug first. */
 export default function TerminalModule({ slug }: { slug?: string }) {
-  const target = parseTerminalSlug(slug);
+  const pathname = usePathname();
+  const pathSlug = pathname === '/terminal' ? undefined : pathname?.startsWith('/terminal/') ? pathname.slice('/terminal/'.length) : slug;
+  const target = parseTerminalSlug(pathSlug);
   const wide = useMediaQuery(launchpadMedia.medium);
+  useEffect(() => {
+    if (target.kind === 'view') document.title = 'Terminal | incipio';
+  }, [target.kind, target.kind === 'view' ? target.view : null]);
   if (target.kind === 'pool')
     return (
       <div className="min-w-0">

@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { PercentPill, SegmentedControl } from '@/ui/primitives';
 import type { PoolStats } from '@/core/market/use-stats-batch';
 import { changeWindows, statsChange, type ChangeWindow } from '@/core/market/pool-stats-display';
-import { usePoolActivity, windowActivity } from '@/core/market/use-pool-activity';
+import { usePoolActivity, windowActivity, type PoolActivityProjection } from '@/core/market/use-pool-activity';
 import { formatCount, formatCompactUsd } from '@/utils/format';
 import { cn } from '@/lib/utils';
 
@@ -20,10 +20,10 @@ function Figure({ label, children, tone }: { label: string; children: ReactNode;
   );
 }
 
-export function WindowStatsCard({ stats }: { stats: PoolStats | null }) {
+export function WindowStatsCard({ stats, projection }: { stats: PoolStats | null; projection?: PoolActivityProjection }) {
   const [selected, setSelected] = useState<ChangeWindow>('24h');
-  const activity = usePoolActivity(stats);
-  const { volume, buys, sells, buy, sell, net } = windowActivity(stats, activity.data, selected);
+  const activity = usePoolActivity(stats, projection);
+  const { volume, buys, sells, buy, sell, net } = windowActivity(stats, activity.data, selected, projection);
   const options = changeWindows.map(window => {
     const { value, reason } = statsChange(stats, window);
     return {

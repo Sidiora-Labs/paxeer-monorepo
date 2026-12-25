@@ -38,6 +38,14 @@ describe('userFacingMessage', () => {
     expect(userFacingMessage('NETWORK_INTERRUPTED')).toBe(plainCopy.network);
   });
 
+  it('turns a closed-block node response into a plain retry sentence', () => {
+    expect(userFacingMessage('no block is open; retry')).toBe('The network was busy for a moment. Try again');
+    expect(userFacingMessage(new Error('Wallet library details\nno block is open; retry\nviem@2.21.0')))
+      .toBe('The network was busy for a moment. Try again');
+    expect(userFacingMessage(new Error('Please review the launch and try again.')))
+      .toBe('Please review the launch and try again.');
+  });
+
   it('treats internal vocabulary as machine text even when it reads like a sentence', () => {
     for (const raw of ['Ranking integrity quarantined', 'Statistics identity disagreement', 'Approved network input is unavailable', 'Invalid chat response', 'Session verification failed', 'upstream returned 503', 'Pool statistics are not served by this API version.']) {
       expect(isRawErrorText(raw), raw).toBe(true);
