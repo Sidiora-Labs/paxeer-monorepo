@@ -377,7 +377,7 @@ export async function executeAgentTransaction(args: {
     }
 
     const signed = await withWalletLock<
-      ExecResult | { raw: Hex; hash: Hex | null; error: unknown }
+      ExecResult | { raw: Hex; hash: Hex | null; error: unknown; receipt?: SequencerReceiptResult | null }
     >(wallet.address, async (lease) => {
       const decision = await evaluateAgent({
         principal: ctx.principal,
@@ -447,7 +447,10 @@ export async function executeAgentTransaction(args: {
     txHash = signed.hash;
     signedTx = signed.raw;
     if (broadcast && txHash && env.CHAIN_RECEIPT_SOURCE === 'sequencer')
-      receipt = await sharedRpcPool().sequencerReceipt(txHash);
+      receipt =
+        signed.receipt !== undefined
+          ? signed.receipt
+          : await sharedRpcPool().sequencerReceiptAfterBroadcast(txHash);
   } catch (err) {
     // The send failed — give back any budget the gate reserved.
     if (reservedBudgetId && signedTx === null) {

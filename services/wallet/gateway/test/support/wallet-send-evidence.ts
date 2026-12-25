@@ -147,7 +147,23 @@ beforeAll(async () => {
             accountSignature: sponsoredPayload.account_signature,
             relayerSignature: sponsoredPayload.relayer_signature,
           });
-          if (!sponsorBroadcast) await rpc.sendRawTransaction(sponsoredEvidence.rawTransaction);
+          // The station is a service of its own: it sends by itself, not through this service's pool.
+          if (!sponsorBroadcast) {
+            const { port } = node.address() as AddressInfo;
+            const sent = await fetch(`http://127.0.0.1:${port}`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                jsonrpc: '2.0',
+                id: 1,
+                method: 'eth_sendRawTransaction',
+                params: [sponsoredEvidence.rawTransaction],
+              }),
+            });
+            expect(await sent.json()).toMatchObject({
+              result: sponsoredEvidence.receiptJson.txHash,
+            });
+          }
           if (sponsorMode === 'submit-disconnected') response.destroy();
           else
             response.end(

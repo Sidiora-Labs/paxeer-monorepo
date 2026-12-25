@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import pg from 'pg';
-import { keccak256, toHex } from 'viem';
+import { keccak256, toHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { readFileSync } from 'node:fs';
 import { startPostgres, type EphemeralPostgres } from './support/postgres.js';
@@ -13,6 +13,31 @@ import { startPostgres, type EphemeralPostgres } from './support/postgres.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const gatewayDir = resolve(here, '..');
 const ADDRESS = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed' as const;
+const fixtureSigner = privateKeyToAccount(`0x${'17'.repeat(32)}`);
+const fixtureRaws = new Map<string, Hex>();
+
+async function fixtureRaw(nonce: number, tag: string | number): Promise<Hex> {
+  const key = `${nonce}:${tag}`;
+  const existing = fixtureRaws.get(key);
+  if (existing) return existing;
+  const raw = await fixtureSigner.signTransaction({
+    type: 'eip1559',
+    chainId: 125,
+    nonce,
+    to: ADDRESS,
+    value: 1n,
+    gas: 21_000n,
+    maxFeePerGas: 2_000_000_000n,
+    maxPriorityFeePerGas: 1_000_000_000n,
+    data: toHex(String(tag)),
+  });
+  fixtureRaws.set(key, raw);
+  return raw;
+}
+
+async function fixtureHash(nonce: number, tag: string | number): Promise<Hex> {
+  return keccak256(await fixtureRaw(nonce, tag));
+}
 
 let pgServer: EphemeralPostgres;
 let pool: pg.Pool;
@@ -84,7 +109,8 @@ function startRpc(): Promise<void> {
       else if (body.method === 'eth_getTransactionByHash') {
         const hash = String(body.params[0]).toLowerCase();
         result = knownHashes.has(hash) ? { hash } : null;
-      } else {
+      } else if (body.method === 'pax_sequencerReceipt') result = null;
+      else {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -278,7 +304,11 @@ describe('NonceStore', () => {
         address,
         async (lease) => {
           const nonce = await lease.next();
-          await lease.track(nonce, await rpc.sendRawTransaction('0x02'), null);
+          await lease.track(
+            nonce,
+            await rpc.sendRawTransaction(await fixtureRaw(nonce, 'two-sends')),
+            null
+          );
           return nonce;
         },
         store
@@ -292,11 +322,11 @@ describe('NonceStore', () => {
     const store = makeStore();
     pendingCount = 9;
     sendError = 'insufficient funds for gas * price + value';
-    const rejected = await lockedSend(store, address, '0x02a4');
+    const rejected = await lockedSend(store, address, await fixtureRaw(9, 'a4'));
     expect(rejected.nonce).toBe(9);
     expect(rejected.error).toBeInstanceOf(poolMod.TransactionRejectedError);
     sendError = 'already known';
-    expect(await lockedSend(store, address, '0x02a5')).toEqual({ nonce: 9, error: null });
+    expect(await lockedSend(store, address, await fixtureRaw(9, 'a5'))).toEqual({ nonce: 9, error: null });
     sendError = null;
     expect(await allocate(store, address)).toBe(10);
   });
@@ -387,7 +417,7 @@ describe('NonceStore', () => {
     const store = makeStore();
     pendingCount = 30;
     sendError = 'transaction underpriced';
-    const first = await lockedSend(store, address, '0x02aa');
+    const first = await lockedSend(store, address, await fixtureRaw(30, 'aa'));
     sendError = null;
     expect(first.nonce).toBe(30);
     expect(first.error).toBeInstanceOf(poolMod.TransactionRejectedError);
@@ -400,7 +430,7 @@ describe('NonceStore', () => {
     const slow = makeRpc(150);
     pendingCount = 40;
     sendHangs = true;
-    const lost = await lockedSend(store, address, '0x02b1', slow);
+    const lost = await lockedSend(store, address, await fixtureRaw(40, 'b1'), slow);
     expect(lost.nonce).toBe(40);
     expect(lost.error).not.toBeInstanceOf(poolMod.TransactionRejectedError);
     sendHangs = false;
@@ -408,17 +438,17 @@ describe('NonceStore', () => {
     expect(await allocate(store, address)).toBe(40);
 
     sendHangs = true;
-    const mined = await lockedSend(store, address, '0x02b2', slow);
+    const mined = await lockedSend(store, address, await fixtureRaw(41, 'b2'), slow);
     expect(mined.nonce).toBe(41);
     sendHangs = false;
     pendingCount = 42;
     expect(await allocate(store, address)).toBe(42);
 
     sendHangs = true;
-    const pooled = await lockedSend(store, address, '0x02b3', slow);
+    const pooled = await lockedSend(store, address, await fixtureRaw(43, 'b3'), slow);
     sendHangs = false;
     expect(pooled.nonce).toBe(43);
-    knownHashes.add(keccak256('0x02b3'));
+    knownHashes.add(await fixtureHash(43, 'b3'));
     expect(await allocate(store, address)).toBe(44);
     const { rows } = await pool.query<{ nonce: string; tx_hash: string | null }>(
       'select nonce::text, tx_hash from nonce_outstanding where address = $1 order by nonce',
@@ -426,7 +456,7 @@ describe('NonceStore', () => {
     );
     expect(rows).toEqual([
       { nonce: '42', tx_hash: expect.stringMatching(/^0x[0-9a-f]{64}$/) },
-      { nonce: '43', tx_hash: keccak256('0x02b3') },
+      { nonce: '43', tx_hash: await fixtureHash(43, 'b3') },
       { nonce: '44', tx_hash: expect.stringMatching(/^0x[0-9a-f]{64}$/) },
     ]);
   });
@@ -486,7 +516,7 @@ describe('NonceStore', () => {
       const nonce = await lease.next();
       return {
         nonce,
-        ...(await storeMod.broadcastReserved(lease, nonce, '0x02c1', (r) =>
+        ...(await storeMod.broadcastReserved(lease, nonce, await fixtureRaw(70, 'c1'), (r) =>
           slow.sendRawTransactionVia(r)
         )),
       };
@@ -498,7 +528,7 @@ describe('NonceStore', () => {
       'select tx_hash from nonce_outstanding where address = $1 and nonce = 70',
       [address]
     );
-    expect(rows[0]?.tx_hash).toBe(keccak256('0x02c1'));
+    expect(rows[0]?.tx_hash).toBe(await fixtureHash(70, 'c1'));
     await age(address);
     expect(await allocate(store, address)).toBe(70);
   });
@@ -508,10 +538,10 @@ describe('NonceStore', () => {
     const store = makeStore();
     pendingCount = 80;
     sendError = null;
-    const accepted = await lockedSend(store, address, '0x02c2');
+    const accepted = await lockedSend(store, address, await fixtureRaw(80, 'c2'));
     expect(accepted).toEqual({ nonce: 80, error: null });
     expect(await store.withLock(address, (lease) => lease.peek())).toBe(81);
-    knownHashes.delete(keccak256('0x02c2'));
+    knownHashes.delete(await fixtureHash(80, 'c2'));
     await age(address);
     expect(await allocate(store, address)).toBe(80);
   });
@@ -566,7 +596,7 @@ describe('NonceStore', () => {
       });
       pendingCount = 100;
       sendError = null;
-      const accepted = await lockedSend(store, address, '0x02c4', both);
+      const accepted = await lockedSend(store, address, await fixtureRaw(100, 'c4'), both);
       expect(accepted).toEqual({ nonce: 100, error: null });
       const { rows } = await pool.query<{ member: string }>(
         'select member from nonce_outstanding where address = $1 and nonce = 100',
@@ -575,8 +605,8 @@ describe('NonceStore', () => {
       expect(rows[0]?.member).toBe(rpcUrl);
       await store.withLock(address, async (lease) => {
         await lease.reserveClientNonce(103);
-        knownHashes.add(keccak256('0x02c7'));
-        await lease.track(103, keccak256('0x02c7'), null);
+        knownHashes.add(await fixtureHash(103, 'c7'));
+        await lease.track(103, await fixtureHash(103, 'c7'), null);
       });
       hashLookupDown = true;
       expect(await allocate(store, address)).toBe(101);
@@ -595,7 +625,7 @@ describe('NonceStore', () => {
       await expect(allocate(store, address)).rejects.toBeInstanceOf(storeMod.NonceUnresolvedError);
       hashLookupDown = false;
       expect(await allocate(store, address)).toBe(104);
-      knownHashes.delete(keccak256('0x02c7'));
+      knownHashes.delete(await fixtureHash(103, 'c7'));
       await age(address);
       expect(await allocate(store, address)).toBe(103);
     } finally {
@@ -676,8 +706,9 @@ describe('NonceStore', () => {
         await lease.track(nonce, keccak256(raw), null);
         return nonce;
       });
-    expect(await signOnly('0x02d0')).toBe(110);
-    expect(await lockedSend(store, address, '0x02d1')).toEqual({
+    const signOnlyRaw = await fixtureRaw(110, 'd0');
+    expect(await signOnly(signOnlyRaw)).toBe(110);
+    expect(await lockedSend(store, address, await fixtureRaw(111, 'd1'))).toEqual({
       nonce: 111,
       error: null,
     });
@@ -685,11 +716,11 @@ describe('NonceStore', () => {
       'select tx_hash from nonce_outstanding where address = $1 and nonce = 110',
       [address]
     );
-    expect(rows[0]?.tx_hash).toBe(keccak256('0x02d0'));
-    knownHashes.add(keccak256('0x02d0'));
+    expect(rows[0]?.tx_hash).toBe(await fixtureHash(110, 'd0'));
+    knownHashes.add(await fixtureHash(110, 'd0'));
     await age(address);
     expect(await allocate(store, address)).toBe(112);
-    knownHashes.delete(keccak256('0x02d0'));
+    knownHashes.delete(await fixtureHash(110, 'd0'));
     await age(address);
     expect(await allocate(store, address)).toBe(110);
     await expect(store.withLock(address, (lease) => lease.next())).rejects.toThrow(
@@ -756,12 +787,12 @@ describe('NonceStore', () => {
       });
       pendingCount = 120;
       sendError = null;
-      expect(await lockedSend(store, address, '0x02d2', both)).toEqual({
+      expect(await lockedSend(store, address, await fixtureRaw(120, 'd2'), both)).toEqual({
         nonce: 120,
         error: null,
       });
-      knownHashes.delete(keccak256('0x02d2'));
-      knownOnB.add(keccak256('0x02d2'));
+      knownHashes.delete(await fixtureHash(120, 'd2'));
+      knownOnB.add(await fixtureHash(120, 'd2'));
       await age(address);
       expect(await allocate(store, address)).toBe(121);
       knownOnB.clear();
@@ -778,7 +809,7 @@ describe('NonceStore', () => {
     pendingCount = 130;
     sendError = 'replacement transaction underpriced';
     try {
-      const sent = await lockedSend(store, address, '0x02d9');
+      const sent = await lockedSend(store, address, await fixtureRaw(130, 'd9'));
       expect(sent.nonce).toBe(130);
       expect(sent.error).toBeInstanceOf(poolMod.NonceConflictError);
     } finally {
@@ -788,7 +819,7 @@ describe('NonceStore', () => {
       'select nonce::text, tx_hash from nonce_outstanding where address = $1',
       [address]
     );
-    expect(rows).toEqual([{ nonce: '130', tx_hash: keccak256('0x02d9') }]);
+    expect(rows).toEqual([{ nonce: '130', tx_hash: await fixtureHash(130, 'd9') }]);
     const { custodyRefusal } = await import('../src/routes/agentExec.js');
     expect(
       custodyRefusal(
@@ -934,6 +965,7 @@ describe('NonceStore', () => {
           nonce,
           retry: 'poll_receipt',
           poll: 'eth_getTransactionReceipt',
+          outcome_url: `/v1/wallet/send/${hash}`,
           must_not_resubmit: true,
           member: null,
           members: 1,
@@ -966,11 +998,11 @@ describe('NonceStore', () => {
     const { BROADCAST_GRACE_MS } = await import('../src/chain.js');
     pendingCount = 170;
     sendError = null;
-    expect(await lockedSend(store, address, '0x02d8')).toEqual({
+    expect(await lockedSend(store, address, await fixtureRaw(170, 'd8'))).toEqual({
       nonce: 170,
       error: null,
     });
-    knownHashes.delete(keccak256('0x02d8'));
+    knownHashes.delete(await fixtureHash(170, 'd8'));
     await age(address);
     const blocked = await allocate(store, address).catch((err: unknown) => err);
     expect(blocked).toBeInstanceOf(storeMod.NonceUnresolvedError);
@@ -988,13 +1020,13 @@ describe('NonceStore', () => {
         timeoutMs: 2_000,
         healthIntervalMs: 60_000,
       });
-      expect(await alone.lookupTransaction(keccak256('0x02d8'), null)).toEqual({
+      expect(await alone.lookupTransaction(await fixtureHash(170, 'd8'), null)).toEqual({
         known: false,
         unreachable: [0],
         members: 1,
       });
       later.mockImplementation(() => realNow() + 3 * BROADCAST_GRACE_MS);
-      expect(await alone.lookupTransaction(keccak256('0x02d8'), null)).toEqual({
+      expect(await alone.lookupTransaction(await fixtureHash(170, 'd8'), null)).toEqual({
         known: false,
         unreachable: [0],
         members: 1,
@@ -1180,6 +1212,10 @@ describe('NonceStore', () => {
     const rpc = makeRpc();
     const { sendSetupTransaction, ProvisionError } = await import('../src/provision/state.js');
     const persisted: Array<string | null> = [];
+    const rawF0 = await fixtureRaw(150, 'f0');
+    const rawF1 = await fixtureRaw(150, 'f1');
+    const rawF2 = await fixtureRaw(151, 'f2');
+    const rawF3 = await fixtureRaw(152, 'f3');
     const send = (raw: `0x${string}`) =>
       sendSetupTransaction(
         { nonces: store, rpc },
@@ -1191,21 +1227,21 @@ describe('NonceStore', () => {
       );
     pendingCount = 150;
     sendError = 'insufficient funds for gas * price + value';
-    const rejected = await send('0x02f0').catch((err: unknown) => err);
+    const rejected = await send(rawF0).catch((err: unknown) => err);
     expect(rejected).toBeInstanceOf(ProvisionError);
     expect((rejected as Error).name).toBe('ProvisionError');
     expect(rejected).toMatchObject({ code: 'setup_send_rejected', status: 502 });
-    expect(persisted).toEqual(['0x02f0', null]);
+    expect(persisted).toEqual([rawF0, null]);
     sendError = 'replacement transaction underpriced';
-    const conflict = await send('0x02f1').catch((err: unknown) => err);
+    const conflict = await send(rawF1).catch((err: unknown) => err);
     expect(conflict).toMatchObject({ code: 'nonce_conflict', status: 409 });
-    expect(persisted.slice(2)).toEqual(['0x02f1', null]);
+    expect(persisted.slice(2)).toEqual([rawF1, null]);
     sendError = null;
-    const sent = await send('0x02f2');
+    const sent = await send(rawF2);
     expect(sent).toEqual({
       kind: 'sent',
-      raw: '0x02f2',
-      hash: keccak256('0x02f2'),
+      raw: rawF2,
+      hash: await fixtureHash(151, 'f2'),
       error: null,
     });
     const { rows } = await pool.query<{
@@ -1217,8 +1253,8 @@ describe('NonceStore', () => {
       [address]
     );
     expect(rows).toEqual([
-      { nonce: '150', tx_hash: keccak256('0x02f1'), member: null },
-      { nonce: '151', tx_hash: keccak256('0x02f2'), member: rpcUrl },
+      { nonce: '150', tx_hash: await fixtureHash(150, 'f1'), member: null },
+      { nonce: '151', tx_hash: await fixtureHash(151, 'f2'), member: rpcUrl },
     ]);
     sendHangs = true;
     const slow = makeRpc(150);
@@ -1226,7 +1262,7 @@ describe('NonceStore', () => {
       const kept = await sendSetupTransaction(
         { nonces: store, rpc: slow },
         address,
-        async () => '0x02f3',
+        async () => rawF3,
         async (signed) => {
           persisted.push(signed);
         }
@@ -1236,7 +1272,7 @@ describe('NonceStore', () => {
     } finally {
       sendHangs = false;
     }
-    expect(persisted.at(-1)).toBe('0x02f3');
+    expect(persisted.at(-1)).toBe(rawF3);
     expect(await allocate(store, address)).toBe(153);
   });
 });

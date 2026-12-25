@@ -120,7 +120,8 @@ export class BroadcastOutcomeUnknownError extends RpcResponseError {
     readonly hash: Hex,
     readonly nonce: number,
     readonly member: number | null,
-    readonly members: number
+    readonly members: number,
+    readonly receiptUnavailable = false
   ) {
     super(code, message, data);
     this.name = 'BroadcastOutcomeUnknownError';
@@ -270,6 +271,12 @@ export type SequencerReceiptResult = { txHash: Hex; nonce: Hex } & (
   | (SequencerReceiptView & { rung: 'receipted' })
   | (SequencerReceiptView & { rung: 'committed'; blockNumber: Hex; blockHash: Hex })
 );
+
+export interface BroadcastResult {
+  hash: Hex;
+  member: string | null;
+  receipt?: SequencerReceiptResult | null;
+}
 
 export interface PreparedGas {
   gas: bigint;
@@ -670,7 +677,7 @@ export class RpcPool {
    * NonceConflictError; any other refusal is a TransactionRejectedError. A transport failure leaves
    * the broadcast outcome unknown and carries the signed hash and nonce for receipt polling.
    */
-  async sendRawTransactionVia(signed: Hex): Promise<{ hash: Hex; member: string | null }> {
+  async sendRawTransactionVia(signed: Hex): Promise<BroadcastResult> {
     const member = this.sequencerEndpoint();
     const hash = transactionHash(signed);
     try {
@@ -794,7 +801,7 @@ export class RpcPool {
     signed: Hex,
     result: Hex,
     member: string
-  ): Promise<{ hash: Hex; member: string }> {
+  ): Promise<BroadcastResult> {
     const hash = transactionHash(signed);
     const nonce = parseTransaction(signed).nonce ?? 0;
     const urls = [...new Set([...this.endpoints.map((ep) => ep.url), member])];
@@ -810,7 +817,7 @@ export class RpcPool {
       );
     let receipt: SequencerReceiptResult | null;
     try {
-      receipt = await this.sequencerReceipt(hash);
+      receipt = await this.sequencerReceiptAfterBroadcast(hash);
     } catch (error) {
       throw new BroadcastOutcomeUnknownError(
         -32000,
@@ -819,7 +826,8 @@ export class RpcPool {
         hash,
         nonce,
         urls.indexOf(member),
-        urls.length
+        urls.length,
+        true
       );
     }
     if (receipt?.rung === 'submitted')
@@ -831,7 +839,8 @@ export class RpcPool {
         nonce,
         member
       );
-    return { hash, member };
+    const broadcast: BroadcastResult = { hash, member, receipt };
+    return broadcast;
   }
 
   /** One request to one member, recording when the member started failing this method. */

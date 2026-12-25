@@ -138,6 +138,8 @@ class DatabaseFixture {
       q.startsWith('create table')
     )
       return { rows: [] };
+    if (q.startsWith("select to_regclass('wallet_approval_recovery')::text as store"))
+      return { rows: [{ store: 'wallet_approval_recovery' }] };
     if (q.includes('from wallet_custody_authority'))
       return { rows: [{ sequence: String(this.state.sequence), inventory_sequence: '1' }] };
     if (q.startsWith('update wallet_custody_authority')) {

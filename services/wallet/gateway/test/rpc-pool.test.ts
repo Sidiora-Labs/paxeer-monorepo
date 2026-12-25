@@ -109,7 +109,7 @@ function startNode(): Promise<Node> {
           });
         case 'eth_sendRawTransaction':
           if (node.sendError) return reply({ error: node.sendError });
-          return reply({ result: `0x${'11'.repeat(32)}` });
+          return reply({ result: keccak256(body.params[0] as Hex) });
         case 'pax_sequencerReceipt':
           return reply({ result: node.receipt });
         default:
@@ -183,10 +183,14 @@ async function writeGoesToSequencerEndpointOnly(): Promise<void> {
     maxPriorityFeePerGas: 3n,
   });
   expect(await p.sendRawTransactionVia(signed)).toEqual({
-    hash: `0x${'11'.repeat(32)}`,
+    hash: keccak256(signed),
     member: sequencer.url,
+    receipt: null,
   });
-  expect(sequencer.requests).toEqual([{ method: 'eth_sendRawTransaction', params: [signed] }]);
+  expect(sequencer.requests).toEqual([
+    { method: 'eth_sendRawTransaction', params: [signed] },
+    { method: 'pax_sequencerReceipt', params: [keccak256(signed)] },
+  ]);
   expect(a.calls).toEqual([]);
   expect(b.calls).toEqual([]);
 
@@ -195,16 +199,20 @@ async function writeGoesToSequencerEndpointOnly(): Promise<void> {
     hash: keccak256(signed),
     member: sequencer.url,
   });
-  expect(sequencer.calls).toEqual(['eth_sendRawTransaction', 'eth_sendRawTransaction']);
+  expect(sequencer.calls).toEqual([
+    'eth_sendRawTransaction',
+    'pax_sequencerReceipt',
+    'eth_sendRawTransaction',
+  ]);
 
   sequencer.failing = true;
   await expect(p.sendRawTransactionVia(signed)).rejects.toThrow('HTTP 500');
-  expect(sequencer.requests).toEqual(
-    Array.from({ length: 3 }, () => ({
-      method: 'eth_sendRawTransaction',
-      params: [signed],
-    }))
-  );
+  expect(sequencer.requests).toEqual([
+    { method: 'eth_sendRawTransaction', params: [signed] },
+    { method: 'pax_sequencerReceipt', params: [keccak256(signed)] },
+    { method: 'eth_sendRawTransaction', params: [signed] },
+    { method: 'eth_sendRawTransaction', params: [signed] },
+  ]);
   expect(a.calls).toEqual([]);
   expect(b.calls).toEqual([]);
 
@@ -223,7 +231,7 @@ async function writeGoesToSequencerEndpointOnly(): Promise<void> {
   expect(await p.getTransactionCount('0x00000000000000000000000000000000000000b1')).toBe(9);
   expect(a.calls).toEqual(['eth_getTransactionCount']);
   expect(b.calls).toEqual(['eth_getTransactionCount']);
-  expect(sequencer.calls).toHaveLength(3);
+  expect(sequencer.calls).toHaveLength(4);
 }
 
 async function sequencerReceiptReadsPaxSequencerReceipt(): Promise<void> {
@@ -366,6 +374,7 @@ const nonceTooLowTests = {
         nonce: 9,
         retry: 'poll_receipt',
         poll: 'eth_getTransactionReceipt',
+        outcome_url: `/v1/wallet/send/${keccak256(signed)}`,
         must_not_resubmit: true,
         member: null,
         members: 2,
@@ -507,8 +516,19 @@ describe('RpcPool', () => {
 
     b.failing = true;
     a.calls = [];
-    const hash = await p.sendRawTransaction('0x02f86b');
-    expect(hash).toBe(`0x${'11'.repeat(32)}`);
+    const account = privateKeyToAccount(`0x${'03'.repeat(32)}`);
+    const signed = await account.signTransaction({
+      type: 'eip1559',
+      chainId: 125,
+      nonce: 9,
+      to: account.address,
+      value: 1n,
+      gas: 21_000n,
+      maxFeePerGas: 7n,
+      maxPriorityFeePerGas: 3n,
+    });
+    const hash = await p.sendRawTransaction(signed);
+    expect(hash).toBe(keccak256(signed));
     expect(a.calls).toContain('eth_sendRawTransaction');
   });
 

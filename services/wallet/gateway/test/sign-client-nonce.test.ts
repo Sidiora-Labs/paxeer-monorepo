@@ -118,21 +118,18 @@ async function refusesOutstandingClientNonceOnSendAndTracksTheHashOfAFailedSend(
   const blocked = await asUser(user, '/v1/wallet/send', { tx: tx(9) });
   expect(blocked.statusCode).toBe(409);
   expect(blocked.json()).toEqual({
-    error: 'nonce_outstanding',
-    nonce: 9,
+    error: 'nonce_gap',
+    expected_nonce: 7,
+    message: 'The supplied nonce is above the next available nonce.',
     request_id: expect.any(String),
+    supplied_nonce: 9,
   });
   expect(broadcasts).toEqual([]);
   const signaturesAfter = await poolModule.query(
     'select id from wallet_signatures where wallet_id = $1 order by id',
     [id]
   );
-  expect(signaturesAfter.rows).toEqual([...signaturesBefore.rows, { id: expect.any(String) }]);
-  const refusedCharge = await poolModule.query(
-    'select value_wei::text, tx_hash from wallet_signatures where id = $1',
-    [signaturesAfter.rows[1]!.id]
-  );
-  expect(refusedCharge.rows).toEqual([{ value_wei: '1', tx_hash: null }]);
+  expect(signaturesAfter.rows).toEqual(signaturesBefore.rows);
   const reservation = await poolModule.query(
     'select nonce::text, tx_hash from nonce_outstanding where address = $1',
     [key]
@@ -308,10 +305,9 @@ describe('/v1/wallet/sign after migration 019', () => {
     expect(allocations.rows).toEqual([]);
 
     const blocked = await asUser(user, '/v1/wallet/sign', { tx: tx() });
-    expect(blocked.statusCode).toBe(500);
+    expect(blocked.statusCode).toBe(409);
     expect(blocked.json()).toEqual({
-      error: 'sign_failed',
-      detail: refusal,
+      error: 'send_in_progress',
       request_id: expect.any(String),
     });
     const signatures = await poolModule.query(

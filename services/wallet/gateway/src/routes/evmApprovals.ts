@@ -420,7 +420,8 @@ export async function evmApprovalRoutes(
           if (receipt === null) {
             const sent = await rpc.sendRawTransactionVia(raw);
             if (sent.hash !== hash) return refuse(502, 'evm_submission_hash_mismatch');
-            receipt = await rpc.sequencerReceipt(hash);
+            receipt =
+              sent.receipt !== undefined ? sent.receipt : await rpc.sequencerReceiptAfterBroadcast(hash);
           }
         }
       } catch (error) {

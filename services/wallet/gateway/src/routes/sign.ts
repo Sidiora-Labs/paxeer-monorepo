@@ -62,6 +62,7 @@ import {
   TransactionHeldError,
   TransactionRejectedError,
   sharedRpcPool,
+  type SequencerReceiptResult,
 } from '../rpc/pool.js';
 import {
   NonceGapError,
@@ -305,9 +306,10 @@ export async function signRoutes(
   const humanSends = new HumanSendRecovery(app, pool, rpc);
   await humanSends.start();
 
-  async function sequencerReceipt(hash: Hex) {
+  async function sequencerReceipt(hash: Hex, known?: SequencerReceiptResult | null) {
     try {
-      const receipt = await rpc.sequencerReceiptAfterBroadcast(hash);
+      const receipt =
+        known === undefined ? await rpc.sequencerReceiptAfterBroadcast(hash) : known;
       return {
         status: 200,
         body: { receipt, rung: receipt === null ? ('submitted' as const) : receipt.rung },
@@ -1003,7 +1005,7 @@ export async function signRoutes(
               }
             });
             return sent.hash !== null
-              ? { ok: true as const, hash: sent.hash, nonce, signed }
+              ? { ok: true as const, hash: sent.hash, nonce, signed, receipt: sent.receipt }
               : { ok: false as const, error: sent.error as Error, nonce, signed };
           })();
           if (!outcome.ok && outcome.error instanceof TransactionHeldError) {
@@ -1041,6 +1043,33 @@ export async function signRoutes(
               txHash: null,
               nonce: outcome.nonce,
               reasonCode: 'nonce_conflict',
+            };
+          }
+          if (
+            !outcome.ok &&
+            outcome.error instanceof BroadcastOutcomeUnknownError &&
+            outcome.error.receiptUnavailable
+          ) {
+            return {
+              status: 202,
+              body: {
+                tx_hash: outcome.error.hash,
+                address: sw.row.address,
+                chain_id: chainId,
+                error: 'sequencer_receipt_unavailable',
+                rung: 'submitted',
+                retry: 'poll_receipt',
+                poll: 'eth_getTransactionReceipt',
+                must_not_resubmit: true,
+              },
+              decision: 'broadcast_failed',
+              path: signer.path,
+              account: sw.row.address,
+              walletId: sw.row.id,
+              attestor: outcome.signed.attestor,
+              txHash: outcome.error.hash,
+              nonce: outcome.nonce,
+              reasonCode: 'sequencer_receipt_unavailable',
             };
           }
           if (!outcome.ok && outcome.error instanceof BroadcastOutcomeUnknownError) {
@@ -1109,7 +1138,7 @@ export async function signRoutes(
             ip: ipOf(req),
             user_agent: req.headers['user-agent'] ?? null,
           };
-          const receipt = await sequencerReceipt(outcome.hash);
+          const receipt = await sequencerReceipt(outcome.hash, outcome.receipt);
           return {
             status: receipt.status,
             body: {
