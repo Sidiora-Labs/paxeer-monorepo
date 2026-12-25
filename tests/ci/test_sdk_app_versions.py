@@ -48,7 +48,7 @@ VERSION_ALLOWLIST = {
         "Private exchange integration dependency and ES module configuration",
     ),
     "sdk/launchpad/packages/sdk/package.json": (
-        "0.1.2",
+        "0.1.3",
         "Launchpad SDK release line",
     ),
     "sdk/platform/conformance-runner/package.json": (

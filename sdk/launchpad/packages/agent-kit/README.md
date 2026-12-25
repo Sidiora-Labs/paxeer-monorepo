@@ -5,7 +5,7 @@ through the agent routes of the wallet gateway. The gateway holds the agent's
 transaction-signing wallet. This package holds only an Ed25519 agent identity
 seed, signs gateway requests, and never accepts an owner's wallet key.
 
-Build from the launchpad workspace:
+Build from the repository root:
 
 ```sh
 pnpm --dir apps/launchpad install --frozen-lockfile --ignore-scripts
@@ -116,7 +116,7 @@ Reads authenticate with challenge/verify and a short-lived read token; writes
 carry the Ed25519 signature headers. The token is renewed through a new challenge
 when it expires.
 
-Launch the entry with these variables set:
+Launch the entry from the repository root with these variables set:
 
 ```sh
 node sdk/launchpad/packages/agent-kit/dist/mcp.js

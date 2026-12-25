@@ -11,6 +11,13 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 WALLET = ROOT / "services/wallet"
 TRADING = ROOT / "apps/perps"
+# The launchpad web image takes this one declaration file and no manifest.
+TRADING_DECLARATION_COPIES = {
+    (
+        "deploy/launchpad/Dockerfile.web",
+        "apps/perps/apps/web/public/static/charting_library/charting_library.d.ts",
+    ),
+}
 
 
 def wallet_members():
@@ -82,6 +89,8 @@ def test_wallet_container_installs_exclude_trading_manifests():
                 else shlex.split(arguments)
             )
             for source in words[:-1]:
+                if (name, source) in TRADING_DECLARATION_COPIES:
+                    continue
                 source_path = (ROOT / source.lstrip("/")).resolve()
                 assert not source_path.is_relative_to(TRADING), (name, source)
     assert {"docker/web/Dockerfile", "docker/wallet-gateway/Dockerfile"} <= checked
