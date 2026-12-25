@@ -62,6 +62,106 @@ func fopts(url string) CommittedOptions {
 	return CommittedOptions{Endpoints: map[string]string{"fixture": url}, GenesisHash: common.HexToHash(fh), ManifestDigest: "fixture", Epochs: []AddressEpoch{{Address: "0x0000000000000000000000000000000000000001", Role: "emitter", ABIRevision: "1", ManifestDigest: "fixture"}}}
 }
 
+func TestSourceErrorRedactsNonBehindCause(t *testing.T) {
+	cause := errors.New("transport to https://node.example/private-path failed")
+	for _, kind := range []ErrorKind{IdentityError, InvalidError, OversizeError, TimeoutError, ThrottleError, RPCError, RangeLimitError, IncompleteError, IntegrityError, ClosedError, OverloadError, AuthorizationError} {
+		err := sourceError(kind, "paxeer-primary", cause)
+		if err.Error() != "source paxeer-primary: "+string(kind) || !errors.Is(err, cause) {
+			t.Fatalf("unexpected error formatting or unwrapping for %s", kind)
+		}
+	}
+	got := sourceError(BehindError, "paxeer-primary", errors.New("observed height 10 below durable height 11"))
+	if got.Error() != "source paxeer-primary: behind: observed height 10 below durable height 11" {
+		t.Fatalf("behind error = %q", got)
+	}
+}
+
+func TestObserveHeadContradictionBeatsBehind(t *testing.T) {
+	for _, first := range []string{"behind", "conflict"} {
+		t.Run(first+" first", func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			// Once the first endpoint releases its head permit its result is
+			// already in the collector's channel. Only then answer the other RPC.
+			var permit chan struct{}
+			sent := make(chan struct{})
+			opts := fopts("")
+			opts.Endpoints = map[string]string{}
+			for _, id := range []string{"behind", "conflict"} {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					var call struct {
+						ID     uint64
+						Method string
+						Params []json.RawMessage
+					}
+					if err := json.NewDecoder(r.Body).Decode(&call); err != nil {
+						t.Error(err)
+						return
+					}
+					var result any = "0x7d"
+					if call.Method == "eth_getBlockByNumber" {
+						result = committedFixtureBlock("0x0", []any{})
+						if string(call.Params[0]) == `"latest"` {
+							if id == first {
+								defer close(sent)
+							} else {
+								select {
+								case <-sent:
+								case <-r.Context().Done():
+									return
+								}
+								select {
+								case permit <- struct{}{}:
+									<-permit
+								case <-r.Context().Done():
+									return
+								}
+							}
+							if id == "behind" {
+								result = committedFixtureBlock("0x64", []any{})
+							} else {
+								block := committedFixtureBlock("0x65", []any{})
+								block["hash"] = committedFixtureHash(999).Hex()
+								result = block
+							}
+						}
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": call.ID, "result": result})
+				}))
+				t.Cleanup(srv.Close)
+				opts.Endpoints[id] = srv.URL
+			}
+			s, err := NewCommittedSource(ctx, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			for _, e := range s.endpoints {
+				if e.id == first {
+					permit = e.headPermit
+				}
+			}
+			if err = s.retainBlock(s.endpoints[0], BlockRecord{Height: 101, Hash: committedFixtureHash(101)}); err != nil {
+				t.Fatal(err)
+			}
+			_, err = s.ObserveHead(ctx, 101)
+			sourceRecoveryKind(t, err, IntegrityError)
+		})
+	}
+}
+
+func TestOnlyHeadContradictionsWarrantQuarantine(t *testing.T) {
+	for _, kind := range []ErrorKind{IdentityError, InvalidError, OversizeError, TimeoutError, ThrottleError, RPCError, RangeLimitError, IncompleteError, IntegrityError, ClosedError, OverloadError, AuthorizationError, BehindError} {
+		err := fmt.Errorf("observe: %w", sourceError(kind, "fixture", nil))
+		if IsHeadContradiction(err) != (kind == IntegrityError || kind == IdentityError) {
+			t.Fatalf("wrong classification for %s", kind)
+		}
+	}
+	if IsHeadContradiction(context.DeadlineExceeded) {
+		t.Fatal("plain timeout classified as contradiction")
+	}
+}
+
 // Synthetic chain fixtures exercise real HTTP behavior, not receipt evidence.
 func TestCommittedIdentityAndCoverage(t *testing.T) {
 	bad := fixture(t, "0x1")

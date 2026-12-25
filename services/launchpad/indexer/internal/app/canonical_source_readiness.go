@@ -132,7 +132,8 @@ func canonicalSourceReadErrorClass(err error) string {
 		switch failure.Kind {
 		case source.IdentityError, source.InvalidError, source.OversizeError, source.TimeoutError,
 			source.ThrottleError, source.RPCError, source.RangeLimitError, source.IncompleteError,
-			source.IntegrityError, source.ClosedError, source.OverloadError, source.AuthorizationError:
+			source.IntegrityError, source.ClosedError, source.OverloadError, source.AuthorizationError,
+			source.BehindError:
 			return string(failure.Kind)
 		}
 	}

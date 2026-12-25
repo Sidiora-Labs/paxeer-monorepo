@@ -44,6 +44,7 @@ const (
 	ClosedError        ErrorKind = "closed"
 	OverloadError      ErrorKind = "overload"
 	AuthorizationError ErrorKind = "authorization"
+	BehindError        ErrorKind = "behind"
 )
 
 type SourceError struct {
@@ -53,10 +54,41 @@ type SourceError struct {
 	Cause      error
 }
 
-func (e *SourceError) Error() string { return fmt.Sprintf("source %s: %s", e.SourceID, e.Kind) }
+func (e *SourceError) Error() string {
+	// Only the locally formatted height diagnostic is safe to log. Transport
+	// errors can include credentials in the URL.
+	if e.Kind == BehindError && e.Cause != nil {
+		return fmt.Sprintf("source %s: %s: %v", e.SourceID, e.Kind, e.Cause)
+	}
+	return fmt.Sprintf("source %s: %s", e.SourceID, e.Kind)
+}
 func (e *SourceError) Unwrap() error { return e.Cause }
 func sourceError(k ErrorKind, id string, e error) error {
 	return &SourceError{Kind: k, SourceID: id, Cause: e}
+}
+
+// IsHeadContradiction identifies failures that warrant marking a durable head.
+func IsHeadContradiction(err error) bool {
+	var failure *SourceError
+	return errors.As(err, &failure) && (failure.Kind == IntegrityError || failure.Kind == IdentityError)
+}
+
+var errEmptyResult = errors.New("empty RPC result")
+
+// CheckpointBehind confirms a missing checkpoint against the same endpoint.
+// A malformed block also yields IncompleteError but is never a lag signal.
+func (s *CommittedSource) CheckpointBehind(ctx context.Context, err error, durable uint64) bool {
+	var failure *SourceError
+	if !errors.As(err, &failure) || failure.Kind != IncompleteError || !errors.Is(err, errEmptyResult) {
+		return false
+	}
+	for _, endpoint := range s.eligible() {
+		if endpoint.id == failure.SourceID {
+			_, latest, readErr := s.block(ctx, endpoint, "latest", false)
+			return readErr == nil && latest.Height < durable
+		}
+	}
+	return false
 }
 
 type HeadObservation struct {
@@ -621,7 +653,7 @@ func (s *CommittedSource) rpcOnce(ctx context.Context, e *committedEndpoint, bul
 		return sourceError(kind, e.id, fmt.Errorf("rpc code %d: %s", envelope.Error.Code, message))
 	}
 	if len(envelope.Result) == 0 || string(envelope.Result) == "null" {
-		return sourceError(IncompleteError, e.id, nil)
+		return sourceError(IncompleteError, e.id, errEmptyResult)
 	}
 	if err := json.Unmarshal(envelope.Result, out); err != nil {
 		return sourceError(InvalidError, e.id, err)
@@ -829,12 +861,14 @@ func (s *CommittedSource) observeHead(ctx context.Context, durable uint64, bulk 
 		select {
 		case result := <-results:
 			remaining--
-			if result.err != nil {
-				last = result.err
-				continue
+			if result.err == nil && result.block.Height < durable {
+				result.err = sourceError(BehindError, result.block.SourceID, fmt.Errorf("observed height %d below durable height %d", result.block.Height, durable))
 			}
-			if result.block.Height < durable {
-				last = sourceError(IntegrityError, result.block.SourceID, nil)
+			if result.err != nil {
+				// Preserve a contradiction regardless of the order of replies.
+				if !IsHeadContradiction(last) {
+					last = result.err
+				}
 				continue
 			}
 			if best.Hash == (common.Hash{}) || result.block.Height > best.Height {

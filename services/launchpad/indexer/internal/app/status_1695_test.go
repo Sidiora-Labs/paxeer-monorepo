@@ -247,15 +247,24 @@ func status1695RPC(t *testing.T, ctx context.Context) string {
 	return server.URL
 }
 
-func TestIndexerStatus1695(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
+type status1695Fixture struct {
+	cfg        config.Config
+	admin      *pgx.Conn
+	execute    func(string, ...any)
+	rt         coordinatortest.Runtime
+	doc        deliveryRuntimeDocument
+	parameters DeliveryParameters
+	fence      int64
+}
+
+func setupStatus1695(t *testing.T, ctx context.Context) status1695Fixture {
+	t.Helper()
 	db := coordinatortest.Bootstrap(t, os.Getenv("L06_POSTGRES_DSN"), "indexer_runtime")
 	admin, err := pgx.Connect(ctx, db.AdminDSN)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close(context.Background())
+	t.Cleanup(func() { _ = admin.Close(context.Background()) })
 	execute := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := admin.Exec(ctx, sql, args...); err != nil {
@@ -386,6 +395,16 @@ func TestIndexerStatus1695(t *testing.T) {
 		}
 
 	}()
+	return status1695Fixture{cfg, admin, execute, rt, doc, parameters, fence}
+}
+
+func TestIndexerStatus1695(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	f := setupStatus1695(t, ctx)
+	cfg, admin, execute, rt := f.cfg, f.admin, f.execute, f.rt
+	doc, parameters, fence := f.doc, f.parameters, f.fence
+	role := pgx.Identifier{rt.Role}.Sanitize()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	boot := func() *App {
 		t.Helper()
@@ -467,7 +486,7 @@ func TestIndexerStatus1695(t *testing.T) {
 	}
 	payload := json.RawMessage(`{"private":"status1695-payload-canary"}`)
 	event := delivery.Envelope{EventID: "status1695-event", EventType: "canonical_creation", SchemaVersion: 1, ChainID: 125, SourceOrder: delivery.SourceOrder{Height: "33963716", TransactionIndex: "0", LogIndex: "0"}, EmittedAt: time.Now().UTC(), TraceID: "status1695", PayloadHash: delivery.Hash(payload), Payload: payload}
-	if err = a.relay.Store.Produce(ctx, []delivery.Pending{{Subject: "canonical.creation.v1", Envelope: event}}, func(context.Context, pgx.Tx) error { return nil }); err != nil {
+	if err := a.relay.Store.Produce(ctx, []delivery.Pending{{Subject: "canonical.creation.v1", Envelope: event}}, func(context.Context, pgx.Tx) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(20 * time.Millisecond)

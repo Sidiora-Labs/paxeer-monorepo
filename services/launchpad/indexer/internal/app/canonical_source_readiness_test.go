@@ -391,6 +391,6 @@ func TestCanonicalSourceReadinessCanceledRefreshPreservesCommittedHead(t *testin
 }
 
 func TestCanonicalSourceReadinessRuntimeCases(t *testing.T) {
-	t.Run("checkpoint admission", TestRuntimeCheckpointChecksTheSourceAndQuarantinesUnavailableHeads)
+	t.Run("checkpoint admission", TestRuntimeCheckpointChecksTheSourceAndPreservesUnavailableHeads)
 	t.Run("production application", TestIndexerStatus1695)
 }
