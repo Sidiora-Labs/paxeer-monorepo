@@ -302,3 +302,47 @@ func TestUpdatePoolStatsPriceAndChanges(t *testing.T) {
 		}
 	})
 }
+
+func TestRefreshIdleWindowsWritesPriceChangeImmediatelyAndWatermarksIdlePools(t *testing.T) {
+	ctx := context.Background()
+	p := internaltest.NewPostgres(t)
+	st := store.New(p)
+	const now int64 = 100000
+
+	seedInitial(t, ctx, st, "0xprice-change", nil)
+	if _, err := p.Exec(ctx, `UPDATE stats.pool_stats SET updated_at=$2, price='110' WHERE pool_address=$1`, "0xprice-change", now-10); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertPriceSnapshot(ctx, "0xprice-change", 99840, "100"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.RefreshIdleWindows(ctx, now, "", 10); err != nil {
+		t.Fatal(err)
+	}
+	row, err := st.GetPoolStats(ctx, "0xprice-change")
+	if err != nil || row == nil {
+		t.Fatalf("read changed row: %+v %v", row, err)
+	}
+	if row.UpdatedAt != now || row.PriceChange1m == "0" {
+		t.Fatalf("price change did not write immediately: updated=%d change=%s", row.UpdatedAt, row.PriceChange1m)
+	}
+
+	seedInitial(t, ctx, st, "0xidle-watermark", nil)
+	if _, err := p.Exec(ctx, `UPDATE stats.pool_stats SET updated_at=$2 WHERE pool_address=$1`, "0xidle-watermark", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.RefreshIdleWindows(ctx, now+30, "", 10); err != nil {
+		t.Fatal(err)
+	}
+	row, err = st.GetPoolStats(ctx, "0xidle-watermark")
+	if err != nil || row == nil || row.UpdatedAt != now {
+		t.Fatalf("unchanged idle row wrote early: %+v %v", row, err)
+	}
+	if _, _, err := st.RefreshIdleWindows(ctx, now+61, "", 10); err != nil {
+		t.Fatal(err)
+	}
+	row, err = st.GetPoolStats(ctx, "0xidle-watermark")
+	if err != nil || row == nil || row.UpdatedAt != now+61 {
+		t.Fatalf("unchanged idle row did not watermark after 60s: %+v %v", row, err)
+	}
+}

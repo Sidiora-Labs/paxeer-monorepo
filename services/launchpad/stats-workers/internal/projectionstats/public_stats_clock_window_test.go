@@ -198,7 +198,7 @@ func TestPublicStatsClockWindowPriceChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	change, quality, err := p.windowChange(f.ctx, tx, anchor, f.real.Pool, nil, current, big.NewInt(10000000000000), anchor.timestamp-2, end.Unix()-300)
+	change, _, quality, err := p.windowChange(f.ctx, tx, anchor, f.real.Pool, nil, current, big.NewInt(10000000000000), anchor.timestamp-2, end.Unix()-300)
 	if err != nil || change == nil || *change != *after.frame.Payload.PriceChangeBps5m || quality != after.frame.Payload.ChangeBaselineQuality5m {
 		t.Fatal(change, quality, err)
 	}

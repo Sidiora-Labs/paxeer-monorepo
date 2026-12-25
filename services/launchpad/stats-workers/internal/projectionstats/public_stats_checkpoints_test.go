@@ -370,6 +370,47 @@ func TestPublicStatsCheckpointStreamSchemaSplit(t *testing.T) {
 	}
 }
 
+func TestPublicStatsRefreshRebuildsAfterSerializationFailure(t *testing.T) {
+	state, pub := publicStatsSyncStateFor(t, 0)
+	d := publicStatsSyncOpen(t, filepath.Join(t.TempDir(), "committed.json"), &state)
+	repo, p := publicStatsSyncProjector(t, d, 2)
+	publicStatsSyncCommit(t, repo, pub)
+	if _, err := d.pool.Exec(context.Background(), `CREATE SEQUENCE stats.serialization_failure_attempt;
+CREATE FUNCTION stats.fail_public_stats_once() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.topic = 'market.stats.`+pub.Fill.PoolAddress+`' AND nextval('stats.serialization_failure_attempt') = 1 THEN
+    RAISE EXCEPTION USING ERRCODE='40001', MESSAGE='injected stats serialization failure';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER fail_public_stats_once BEFORE UPDATE ON api_stream.stream_projection
+FOR EACH ROW EXECUTE FUNCTION stats.fail_public_stats_once()`); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	result, err := p.RefreshOnce(ctx, time.Unix(publicStatsSyncInt64(t, pub.Fill.BlockTimestampSeconds)+1, 0))
+	if err != nil || result.Pools != 1 || result.Appended != 1 {
+		t.Fatalf("refresh after serialization failure: %+v %v", result, err)
+	}
+	stored := d.snapshot()
+	frame := publicStatsSyncStats(t, stored, pub.Fill.PoolAddress)
+	observedAt, err := time.Parse("2006-01-02T15:04:05.000Z", frame.Payload.Watermark.ObservedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	age := time.Since(observedAt).Milliseconds()
+	t.Logf("bounded freshness maxSnapshotAgeMs=%d denominator=%d", age, 1)
+	if age < 0 || age > 1000 {
+		t.Fatalf("snapshot freshness age=%dms exceeds 1000ms", age)
+	}
+	var attempts int64
+	if err = d.pool.QueryRow(ctx, "SELECT last_value FROM stats.serialization_failure_attempt").Scan(&attempts); err != nil || attempts != 2 {
+		t.Fatalf("serialization retry attempts=%d err=%v", attempts, err)
+	}
+}
+
 func TestPublicStatsCheckpointSyncLifetimeCapRestart(t *testing.T) {
 	state, pub := publicStatsSyncStateFor(t, 400)
 	path := filepath.Join(t.TempDir(), "committed.json")
