@@ -42,6 +42,12 @@ def inventory_digest(rows):
     return checksum(json.dumps(sorted(rows), separators=(",", ":")).encode())
 
 
+def history_through(registry, last_id):
+    # Historical pins cover an immutable prefix. New migrations append to the DAG.
+    order = registry["application_order"]
+    return order[:order.index(last_id) + 1]
+
+
 def monorepo_path(relative):
     path = PurePosixPath(relative)
     assert not path.is_absolute()
@@ -70,7 +76,6 @@ def test_registered_sql_paths_digests_and_application_order():
     assert registry["schema_version"] == 2
     assert registry["path_base"] == "monorepo-root"
     entries = registry["registrations"]
-    assert len(entries) == 103
     by_id = {entry["migration_id"]: entry for entry in entries}
     assert len(by_id) == len(entries)
     assert len(registry["application_order"]) == len(entries)
@@ -88,33 +93,49 @@ def test_registered_sql_paths_digests_and_application_order():
         assert sql and DIGEST.fullmatch(migration["sha256"])
         assert checksum(sql) == migration["sha256"], str(path)
     assert seen == set(by_id)
+    # The three SQLite projection schemas are separate from PostgreSQL migrations.
     assert {path.name for path in MIGRATIONS.glob("*.sql")} == {
         f"{migration_id}.sql" for migration_id in seen
     } | {"0001_genesis_sections.sql", "0001_projection.sql", "0007_history_index.sql"}
     assert inventory_digest(
-        [(entry["migration_id"], entry["sha256"]) for entry in entries]
+        [(mid, by_id[mid]["sha256"]) for mid in history_through(registry, 150012)]
     ) == "9e8835b91c91af9e9ee6b5d8ad7893ff7fcb82e73fa89f976425868535ae86ce"
+    history = [
+        (mid, by_id[mid]["sha256"], by_id[mid]["predecessor_ids"])
+        for mid in history_through(registry, 180005)
+    ]
+    assert checksum(json.dumps(history, separators=(",", ":")).encode()) == (
+        "f52929162b12fdd01e662c95cdfa19b14e9591f59a25f7b38f0f5e5048c54c4f"
+    )
 
 
 def test_source_inputs_relocated_without_reapproving_drift():
     registry = document("registry.json")
+    original = set(history_through(registry, 150012))
+    historical = set(history_through(registry, 180005))
+    original_inputs = {}
     inputs = {}
+    drifted = []
     for migration in registry["registrations"]:
+        mid = migration["migration_id"]
         for source in migration.get("source_inputs", []):
-            assert DIGEST.fullmatch(source["sha256"])
-            monorepo_path(source["path"])
-            if source["path"] in inputs:
-                assert inputs[source["path"]] == source["sha256"]
-            inputs[source["path"]] = source["sha256"]
-    assert inventory_digest(list(inputs.items())) == SOURCE_INPUT_INVENTORY_SHA256
-    missing, drifted = [], []
-    for relative, digest in sorted(inputs.items()):
-        path = monorepo_path(relative)
-        if not path.is_file():
-            missing.append(relative)
-        elif checksum(path.read_bytes()) != digest:
-            drifted.append(relative)
-    assert not missing
+            relative, digest = source["path"], source["sha256"]
+            assert DIGEST.fullmatch(digest)
+            path = monorepo_path(relative)
+            assert path.is_file(), relative
+            # A shared path can have different snapshots (epoch.sql in 440000 and 440002).
+            key = (mid, relative)
+            assert key not in inputs, key
+            inputs[key] = digest
+            if mid in original:
+                assert original_inputs.setdefault(relative, digest) == digest
+            if checksum(path.read_bytes()) != digest:
+                assert mid in historical, key
+                drifted.append(key)
+    assert inventory_digest(list(original_inputs.items())) == SOURCE_INPUT_INVENTORY_SHA256
+    assert inventory_digest([
+        (mid, path, digest) for (mid, path), digest in inputs.items() if mid in historical
+    ]) == "0d69858dcdcf2e91deb9fd97aef3c1351813f4bd0ca312b7a7355b4dd52c8e86"
     assert drifted
     assert registry["state"] == "approved"
     assert DIGEST.fullmatch(registry["approval_digest"])
@@ -305,14 +326,27 @@ def test_readiness_roles_and_real_expected_schema_consumer():
         "!validDigest(fingerprint)", "runtime history access forbidden",
     ):
         assert guard in validation, guard
-    check = go_function(PRODUCTION / "migrations.go", "CheckReadiness")
+    source = PRODUCTION / "migrations.go"
+    wrapper = go_function(source, "CheckReadiness")
+    assert wrapper.split("{", 1)[1].split() == """
+        bounded, cancel := context.WithTimeout(ctx, 2*time.Second)
+        defer cancel()
+        return checkSchema(bounded, pool, want, nil)
+    }""".split()
+    check = go_function(source, "checkSchema")
     for guard in (
-        "registry != want.RegistryDigest", "inter != want.InterfaceDigest",
-        "reader > want.ReaderVersion", "actual != fingerprint",
+        "registry != want.RegistryDigest || inter != want.InterfaceDigest || "
+        "reader < 1 || reader > want.ReaderVersion",
+        "!reflect.DeepEqual(applied, want.Migrations)",
+        "actual != fingerprint",
         "epoch != want.Epoch || region != want.Region",
-        "checkUnexpectedPrivileges(",
     ):
-        assert guard in check, guard
+        assert re.search(rf"^\s*if {re.escape(guard)} {{\s+return fmt\.Errorf\(", check, re.M), guard
+    assert re.search(
+        r"^\s*if err = checkUnexpectedPrivileges\(bounded, tx, want\.RuntimeRole, "
+        r"want\.Privileges, want\.Schemas\); err != nil {\s+return err\s+}",
+        check, re.M,
+    )
 
 
 def test_coordinator_consumer_reads_monorepo_paths_and_checks_digests():

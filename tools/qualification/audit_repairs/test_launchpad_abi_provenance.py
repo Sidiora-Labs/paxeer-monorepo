@@ -71,14 +71,12 @@ def test_finding_27_complete_provenance_without_deployment_defaults():
 
     manifest = json.loads((PACKAGE / "package.json").read_bytes())
     assert manifest["exports"] == {
-        ".": {"types": "./src/index.ts", "default": "./src/index.ts"},
-        "./abis": {"types": "./src/abis.ts", "default": "./src/abis.ts"},
-    }, "conditional exports published by producer commit 1caf032cb4"
-    index = (PACKAGE / manifest["exports"]["."]["default"]).read_text()
+        ".": {"types": "./dist/index.d.ts", "import": "./dist/index.js"},
+        "./abis": {"types": "./dist/abis.d.ts", "import": "./dist/abis.js"},
+    }, "compiled conditional exports published by producer commit c4744fe6d"
+    index = (PACKAGE / "src/index.ts").read_text()
     assert re.search(r"^export \* from './abis\.js';$", index, re.MULTILINE)
-    assert (PACKAGE / manifest["exports"]["./abis"]["default"]).resolve() == (
-        PACKAGE / "src/abis.ts"
-    ).resolve()
+    assert (PACKAGE / "src/abis.ts").is_file()
 
 
 @pytest.mark.parametrize("export,directory,role", ROLES)

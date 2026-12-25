@@ -1,7 +1,7 @@
 [task.22.33.1023]
 audit = "22.30.38"
 source_revision = "04c1e9407e75f7ac92c260452f2232ab07bf3ef1"
-repair = "Point corpus.json at apps/launchpad/web/src/app/**/page.tsx and cover all 37 current pages, adding 14 routes and removing none. Retain the original 23 route records and all journey/AT metadata unchanged; remove watchlists from missingDedicatedRoutes because /watchlist now exists. Add the owning standard-library inventory.py generator beside the corpus, with a read-only --check mode; no existing owning generator was found in the current source."
+repair = "Point corpus.json at apps/launchpad/web/src/app/**/page.tsx and cover all 38 current pages, adding 15 routes and removing none. Retain the original 23 route records and all journey/AT metadata unchanged; remove watchlists from missingDedicatedRoutes because /watchlist now exists. Add the owning standard-library inventory.py generator beside the corpus, with a read-only --check mode; no existing owning generator was found in the current source."
 generator_cmd = "python3 apps/launchpad/qualification/accessibility/inventory.py"
 source_proof = "The pytest module executes the real generator against the current page tree, persists and reads its JSON transport, and asserts the inventory consumer contract: exact sorted page coverage, ten valid journeys, six original checks, synthetic-only accounts, observed=false and pending browser/manual AT status. Baseline digests prove all retained rows and journey/AT metadata are preserved. Read-only checks detect stale inventory; regeneration repairs missing routes; invalid evidence, duplicate rows and missing/empty source trees fail before writes."
 review_only = "Browser execution, axe results, keyboard/focus behavior and manual NVDA/VoiceOver observations are not executed or qualified by this task. The existing mobile/corpus.test.mjs consumer is reviewed; its JSON assertions are exercised in Python without claiming a JavaScript run. journeys.ts remains unchanged and still requires actual browser/manual AT artifacts. No shell script, service unit, manifest or build file is repaired. This config-drift repair changes no runtime interface or restart-recovery component."
@@ -18,14 +18,14 @@ file = "apps/launchpad/qualification/accessibility/corpus.json"
 class = "config-drift"
 severity = "medium"
 owner_domain = 4
-resolution = "The source resolves to the current route tree and the corpus exactly covers its 37 page routes; generation preserves pending browser/manual AT evidence and cannot turn inventory coverage into a qualification pass."
+resolution = "The source resolves to the current route tree and the corpus exactly covers its 38 page routes; generation preserves pending browser/manual AT evidence and cannot turn inventory coverage into a qualification pass."
 tests = ["test_accessibility_source_path_and_exact_current_page_coverage", "test_generator_json_transport_and_inventory_consumer", "test_generator_detects_and_repairs_missing_route_without_qualifying", "test_retained_evidence_contract_and_dedicated_routes", "test_generator_refuses_to_overwrite_evidence_or_invalid_inventory", "test_generator_rejects_missing_or_empty_route_tree", "test_record_maps_finding_to_executing_tests_and_evidence"]
 
 [baseline]
 routes = ["/", "/auth/callback", "/chat", "/chat/[conversationId]", "/create", "/docs/dmca", "/docs/do-not-sell", "/docs/privacy", "/docs/terms", "/docs/trademark-guidelines", "/live", "/meta-ag/orders", "/meta-ag/swap", "/new", "/pnl/[cardId]", "/profile", "/profile/[walletAddress]", "/r/[shortCode]", "/rewards", "/swap", "/terminal", "/token", "/token/[poolAddress]"]
 retained_rows_sha256 = "7459d82f1aac98c39906c92546b23ad864e02ed6d2e406b70544ca7c42b61638"
 preserved_metadata_sha256 = "ac3ded2dc4fc9e4da5e1b5fe383fb90e2a1fab61fcbb2d7568fe522d765ed4c2"
-added_routes = ["/bounties", "/bounties/[bountyId]", "/bounties/new", "/coin/[address]", "/create/chain", "/docs", "/explore", "/holder-rewards", "/leaderboard", "/live/all", "/search", "/terminal/[slug]", "/tokens/[tokenAddress]/metadata", "/watchlist"]
+added_routes = ["/agents", "/bounties", "/bounties/[bountyId]", "/bounties/new", "/coin/[address]", "/create/chain", "/docs", "/explore", "/holder-rewards", "/leaderboard", "/live/all", "/search", "/terminal/[slug]", "/tokens/[tokenAddress]/metadata", "/watchlist"]
 removed_routes = []
 
 [format]
