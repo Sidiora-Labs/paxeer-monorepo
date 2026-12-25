@@ -27,6 +27,7 @@ import { useMarginMode } from "@paxeer-network/paxeer-backend/hooks/perps/useMar
 import { usePortfolioStats } from "@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats";
 import { getWalletBalance } from "@paxeer-network/paxeer-backend/hooks/perps/useVault";
 import { activePoll } from "@paxeer-network/paxeer-backend/core/net/realtime";
+import { useApiStatusStore } from "../next/apiStatus/apiStatus.store";
 import { useAppStore } from "../paxeer-network/appStore";
 import { useSymbolStore } from "../provider/store/symbolStore";
 import { useMarkPriceStore } from "../paxeer-network/useMarkPrice/useMarkPriceStore";
@@ -148,6 +149,9 @@ export function NativeRuntime() {
         nativeMarketRows() as any,
         quotesPending && feedMarkets.length === 0,
       );
+    useApiStatusStore
+      .getState()
+      .actions.updateApiLoading("positionsAwaited", portfolio.positionsAwaited);
     const state = getNativeSnapshot();
     const app = useAppStore.getState().actions;
     if (wallet.isConnected) {
@@ -208,6 +212,7 @@ export function NativeRuntime() {
     feedMarkets.length,
     portfolio.equityUsd,
     portfolio.positions,
+    portfolio.positionsAwaited,
     portfolio.totalVaultUsd,
     portfolio.freeCollateral,
     portfolio.unrealizedPnl,

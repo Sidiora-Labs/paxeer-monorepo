@@ -63,6 +63,7 @@ vi.mock("./hooks/perps/useQuoter", () => ({ useQuoter: () => ({}) }));
 vi.mock("./hooks/perps/usePortfolioStats", () => ({
   markPositionLocallyClosed: state.markClosed,
   refreshPositions: state.refresh,
+  expectOpenedPosition: vi.fn(),
 }));
 vi.mock("./runtime", () => ({
   getNativeSnapshot: () => ({

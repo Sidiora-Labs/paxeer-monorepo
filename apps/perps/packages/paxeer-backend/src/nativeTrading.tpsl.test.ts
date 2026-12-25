@@ -41,6 +41,7 @@ vi.mock("./hooks/spot/useSpotApprovals", () => ({ ensureAllowance: vi.fn() }));
 vi.mock("./hooks/perps/useQuoter", () => ({ useQuoter: () => ({}) }));
 vi.mock("./hooks/perps/usePortfolioStats", () => ({
   refreshPositions: vi.fn(),
+  expectOpenedPosition: vi.fn(),
   markPositionLocallyClosed: vi.fn(),
 }));
 vi.mock("./runtime", () => ({
