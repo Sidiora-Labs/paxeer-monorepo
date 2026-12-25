@@ -128,6 +128,7 @@ interface PortfolioSession {
   address: string;
   liveVersion: number;
   snapshotRequest: number;
+  shownRequest: number;
   accountRequest: number;
   requiredBlock?: bigint;
   retry?: ReturnType<typeof setTimeout>;
@@ -321,10 +322,14 @@ async function _fetchPositionsOnce(
   const blockNumber = session.requiredBlock;
   const liveVersion = session.liveVersion;
   const request = ++session.snapshotRequest;
+  const shownAtStart = session.shownRequest;
+  // Refreshes can start faster than a read ends. A started read stays good until
+  // a later one is shown, otherwise the list waits for the last refresh.
   const current = () =>
     _session === session &&
     session.liveVersion === liveVersion &&
-    session.snapshotRequest === request;
+    request > session.shownRequest;
+  const newest = () => current() && session.snapshotRequest === request;
   try {
     const [chainResult, indexerResult] = await Promise.allSettled([
       readChainOpenPositions(addr as `0x${string}`, undefined, {
@@ -334,18 +339,36 @@ async function _fetchPositionsOnce(
       }),
       fetchPortfolioPositions(addr),
     ]);
-    // A full-list push supersedes every snapshot already in flight. Session
-    // identity also invalidates requests across a stop/reopen of the same account.
+    // Session identity invalidates requests across a stop/reopen of the same account.
     if (!current()) return null;
     if (chainResult.status !== "fulfilled") throw chainResult.reason;
     const chainRows = chainResult.value;
+    const stale = Boolean(chainRows.stale);
+    if (stale) {
+      if (!newest()) return null;
+    } else {
+      // Rows from before the block shown, or before a later transaction, would
+      // take the list back.
+      if (
+        chainRows.blockNumber !== undefined &&
+        session.requiredBlock !== undefined &&
+        chainRows.blockNumber < session.requiredBlock
+      )
+        return null;
+      session.shownRequest = request;
+    }
     if (
       chainRows.blockNumber !== undefined &&
       (session.requiredBlock === undefined ||
         chainRows.blockNumber > session.requiredBlock)
     )
       session.requiredBlock = chainRows.blockNumber;
-    const positions = chainRows;
+    // A stale answer repeats the rows known when it was asked for. Rows shown
+    // since then are newer.
+    const positions: any[] =
+      stale && session.shownRequest !== shownAtStart
+        ? _raw.positions
+        : chainRows;
     const indexed =
       indexerResult.status === "fulfilled" ? indexerResult.value : [];
     const indexedById = new Map(
@@ -367,28 +390,28 @@ async function _fetchPositionsOnce(
     _setRaw({
       positions: merged,
       positionsLoaded: true,
-      positionsStale: Boolean((chainResult.value as any).stale),
+      positionsStale: stale,
       isLoading: false,
     });
     _requestPositionDetails();
-    if ((chainResult.value as any).stale && current()) {
+    if (stale) {
       session.retry = setTimeout(() => {
-        if (current()) void _fetchPositionsOnce(session);
+        if (newest()) void _fetchPositionsOnce(session);
       }, 750);
     }
     return {
       positions: merged,
-      stale: Boolean((chainResult.value as any).stale),
+      stale,
     };
   } catch {
-    if (!current()) return null;
+    if (!newest()) return null;
     // Keep an empty first response in the loading state so a failed chain
     // read never gets rendered as a confirmed "no results" answer.
     _setRaw({ positionsStale: true, isLoading: !_raw.positionsLoaded });
     const delay = session.retryDelay ?? 1_000;
     session.retryDelay = Math.min(delay * 2, 15_000);
     session.retry = setTimeout(() => {
-      if (current()) void _fetchPositionsOnce(session);
+      if (newest()) void _fetchPositionsOnce(session);
     }, delay);
     return null;
   }
@@ -514,6 +537,7 @@ function _startPolling(addr: string) {
     address: addr,
     liveVersion: 0,
     snapshotRequest: 0,
+    shownRequest: 0,
     accountRequest: 0,
   };
   _session = session;
