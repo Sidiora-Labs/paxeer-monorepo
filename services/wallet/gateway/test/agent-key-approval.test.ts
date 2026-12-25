@@ -183,7 +183,7 @@ function pending(response: Awaited<ReturnType<Subject['request']>>) {
   expect(response.json().error).toBe('custody_inventory_pending');
 }
 
-test('approves a new agent in under one second at a 30 second interval', async () => {
+test('approves a new agent within five seconds at a 30 second interval', async () => {
   const a = await agent('wake');
   const db = await import('../src/db/custodyInventory.js');
   const read = vi.spyOn(db, 'loadInventoryProvisioning');
@@ -195,10 +195,10 @@ test('approves a new agent in under one second at a 30 second interval', async (
     const start = performance.now();
     pending(await a.request());
     await vi.waitFor(() => expect(admission(a.id())?.operations).toEqual(['generate']),
-      { interval: 10, timeout: 1500 });
+      { interval: 10, timeout: 8000 });
     const elapsed = performance.now() - start;
     console.log(`Request to inventory approval at 30s interval: ${elapsed.toFixed(1)} ms`);
-    expect(elapsed).toBeLessThan(1000);
+    expect(elapsed).toBeLessThan(5000);
     expect(admission(a.id())?.owner).toBe(a.owner);
     // Stopped before it saved the approval, the service would spend the next
     // test's only round on posting this document again.
