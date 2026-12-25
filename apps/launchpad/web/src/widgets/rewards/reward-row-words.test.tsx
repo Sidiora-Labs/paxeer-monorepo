@@ -173,12 +173,19 @@ test('automatic rewards keep accrued, payable and paid separate and link only th
   for (const accrued of [{ accruedRaw: '3000001' }, { eligibleRaw: '3000001' }]) {
     for (const reason of ['paused', 'waiting for funding', '']) {
       const html = renderToString(<PayoutDetails summary={{ ...amounts, ...accrued, settlement: { available: !reason, reason } }} />);
-      expect(bodyText(html)).toMatch(/Accrued\s+3.000001 USDL.*Payable\s+2 USDL.*Paid\s+1.000001 USDL/);
+      expect(bodyText(html)).toMatch(/Earned\s+3.000001 USDL.*Payable\s+2 USDL.*Paid\s+1.000001 USDL/);
+      expect(bodyText(html)).not.toContain('Not paid');
       expect(html.toLowerCase()).toContain(reason || 'automatically');
       expect(html).toContain('/tx/' + lastPaidTx);
       expect(html).not.toContain('<button');
     }
   }
+  const unfunded = { ...amounts, accruedRaw: '5500002', pendingReviewRaw: '500000', settlement: { available: false, reason: 'waiting for funding' } };
+  const short = bodyText(renderToString(<PayoutDetails summary={unfunded} />));
+  expect(short).toContain('New rewards are not being paid right now');
+  expect(short).not.toContain('automatically');
+  expect(short).toMatch(/Paid\s+1.000001 USDL.*Not paid\s+2.000001 USDL.*days without funding/);
+  expect(bodyText(renderToString(<PayoutDetails summary={unfunded} compact />))).not.toContain('days without funding');
   const invalid = renderToString(<PayoutDetails summary={{ ...amounts, lastPaidTx: 'invalid', settlement: { available: true } }} />);
   expect(invalid).not.toContain('<a ');
 });
