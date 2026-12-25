@@ -341,6 +341,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 			return nil, err
 		}
 		registerIndexerLagAdvisory(advisories, freshness)
+		advisories["network_authority_stale"] = authority.freshnessAdvisory
 	}
 
 	app := &App{secretStop: secretStop, tracker: tracker,

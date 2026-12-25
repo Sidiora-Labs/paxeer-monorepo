@@ -24,8 +24,9 @@ import (
 var errPoolStateUnavailable = errors.New("pool state projection unavailable")
 
 type poolDocument struct {
-	Pool  map[string]any
-	Token map[string]any
+	StaleFee bool
+	Pool     map[string]any
+	Token    map[string]any
 }
 
 func chainPosition(p accounting.SourcePosition) map[string]any {
@@ -68,20 +69,8 @@ func resolvePools(ctx context.Context, o ProductionReadOptions, pools []string) 
 		return nil, err
 	}
 	var feePolicy store.PoolFeePolicy
-	if o.PoolFeePolicy != nil {
+	if len(fees) < len(known) && o.PoolFeePolicy != nil {
 		feePolicy = o.PoolFeePolicy()
-	}
-	for _, pool := range known {
-		if _, hasState := reserves[pool]; !hasState {
-			return nil, errPoolStateUnavailable
-		}
-		if _, hasFee := fees[pool]; !hasFee {
-			fee, available := feePolicy.FeeBps(reserves[pool].CreatedAt)
-			if !available {
-				return nil, errPoolStateUnavailable
-			}
-			fees[pool] = fee
-		}
 	}
 	homeChains, err := o.Store.PoolHomeChains(ctx, known)
 	if err != nil {
@@ -90,9 +79,16 @@ func resolvePools(ctx context.Context, o ProductionReadOptions, pools []string) 
 	for _, pool := range known {
 		row := registry[pool]
 		state, hasState := reserves[pool]
-		fee, hasFee := fees[pool]
-		if !hasState || !hasFee {
+		if !hasState {
 			return nil, errPoolStateUnavailable
+		}
+		fee, observed := fees[pool]
+		if !observed {
+			var available bool
+			fee, available = feePolicy.FeeBps(state.CreatedAt)
+			if !available {
+				return nil, errPoolStateUnavailable
+			}
 		}
 		virtual, okVirtual := new(big.Int).SetString(string(state.VirtualUsdl), 10)
 		real, okReal := new(big.Int).SetString(string(state.RealUsdl), 10)
@@ -103,7 +99,7 @@ func resolvePools(ctx context.Context, o ProductionReadOptions, pools []string) 
 		if effective.BitLen() > 256 {
 			return nil, store.ErrDataIntegrity
 		}
-		out[pool] = poolDocument{Pool: map[string]any{
+		out[pool] = poolDocument{StaleFee: !observed && feePolicy.Stale, Pool: map[string]any{
 			literalChainId:                   "125",
 			"homeChain":                      homeChains[pool],
 			literalPoolAddress:               row.Pool,
@@ -130,6 +126,13 @@ func writePoolReadError(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		WriteReadError(w, r, err)
 	}
+}
+
+func poolQuality(r *http.Request, staleFee bool) string {
+	if staleFee {
+		return qualityStale
+	}
+	return envelopeQuality(r)
 }
 
 func poolDetail(o ProductionReadOptions) http.HandlerFunc {
@@ -165,7 +168,7 @@ func poolDetail(o ProductionReadOptions) http.HandlerFunc {
 			WriteV2APIError(w, r, 503, literalDEPENDENCYUNAVAILABLE)
 			return
 		}
-		writeProjectionEnvelope(w, r, "PoolDetailResponse", map[string]any{literalPool: doc.Pool, literalToken: doc.Token, literalStats: values[0].Payload}, &values[0])
+		writeProjectionWithQuality(w, r, "PoolDetailResponse", map[string]any{literalPool: doc.Pool, literalToken: doc.Token, literalStats: values[0].Payload}, &values[0], nil, poolQuality(r, doc.StaleFee))
 	}
 }
 
@@ -306,6 +309,7 @@ func poolList(o ProductionReadOptions) http.HandlerFunc {
 			end = len(ranked)
 		}
 		page := ranked[offset:end]
+		staleFee := false
 		items := []map[string]any{}
 		if len(page) > 0 {
 			docs, resolveErr := resolvePools(r.Context(), o, page)
@@ -319,6 +323,7 @@ func poolList(o ProductionReadOptions) http.HandlerFunc {
 					WriteV2APIError(w, r, 503, literalDEPENDENCYUNAVAILABLE)
 					return
 				}
+				staleFee = staleFee || doc.StaleFee
 				items = append(items, doc.Pool)
 			}
 		}
@@ -326,7 +331,7 @@ func poolList(o ProductionReadOptions) http.HandlerFunc {
 		if end < len(ranked) {
 			next = encodePoolListCursor(poolListCursor{SnapshotID: snapshot.SnapshotID, Offset: end})
 		}
-		writePagedProjectionEnvelope(w, r, "PoolListResponse", map[string]any{literalItems: items}, &values[0], next)
+		writeProjectionWithQuality(w, r, "PoolListResponse", map[string]any{literalItems: items}, &values[0], next, poolQuality(r, staleFee))
 	}
 }
 
