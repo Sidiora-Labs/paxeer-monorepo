@@ -6,6 +6,7 @@ import (
 )
 
 type PoolFeePolicy struct {
+	Stale                         bool
 	base, minimum, maximum, decay *big.Int
 	blockTimestamp                int64
 }
@@ -29,13 +30,14 @@ func NewPoolFeePolicy(values map[string]string, blockTime time.Time) PoolFeePoli
 }
 
 func (p PoolFeePolicy) FeeBps(createdAt int64) (int, bool) {
-	if p.base == nil || createdAt <= 0 || createdAt > p.blockTimestamp {
+	if p.base == nil || createdAt <= 0 {
 		return 0, false
 	}
 	if p.base.Cmp(p.maximum) >= 0 {
 		return int(p.maximum.Int64()), true
 	}
-	ageHours := (p.blockTimestamp - createdAt) / 3600
+	// A pool created after the attested block has no elapsed hours yet.
+	ageHours := max(p.blockTimestamp-createdAt, 0) / 3600
 	age := new(big.Int).Quo(p.decay, big.NewInt(1+ageHours))
 	remaining := new(big.Int).Sub(p.maximum, p.base)
 	if age.Cmp(remaining) >= 0 {

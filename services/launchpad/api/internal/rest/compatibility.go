@@ -132,6 +132,10 @@ func writeProjectionEnvelope(w http.ResponseWriter, r *http.Request, name string
 	writePagedProjectionEnvelope(w, r, name, data, p, nil)
 }
 func writePagedProjectionEnvelope(w http.ResponseWriter, r *http.Request, name string, data any, p *store.PublicProjection, next any) {
+	writeProjectionWithQuality(w, r, name, data, p, next, envelopeQuality(r))
+}
+
+func writeProjectionWithQuality(w http.ResponseWriter, r *http.Request, name string, data any, p *store.PublicProjection, next any, quality string) {
 	var revision any
 	var watermark any
 	generated := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
@@ -140,7 +144,7 @@ func writePagedProjectionEnvelope(w http.ResponseWriter, r *http.Request, name s
 		watermark = p.Watermark
 		generated = p.OccurredAt
 	}
-	body, err := json.Marshal(map[string]any{literalRequestId: responseRequestID(w), literalData: data, literalRevision: revision, literalWatermark: watermark, literalQuality: envelopeQuality(r), literalNextCursor: next, literalGeneratedAt: generated})
+	body, err := json.Marshal(map[string]any{literalRequestId: responseRequestID(w), literalData: data, literalRevision: revision, literalWatermark: watermark, literalQuality: quality, literalNextCursor: next, literalGeneratedAt: generated})
 	if err != nil || len(body) > store.PublicJSONMaxBytes || interfaces.ValidateJSON(name, body) != nil {
 		WriteV2APIError(w, r, 503, literalINTEGRITYQUARANTINED)
 		return
