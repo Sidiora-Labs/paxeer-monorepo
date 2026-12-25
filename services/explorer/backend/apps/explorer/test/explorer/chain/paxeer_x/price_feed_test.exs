@@ -320,14 +320,14 @@ defmodule Explorer.Chain.PaxeerX.PriceFeedTest do
 
           assert length(Enum.uniq(backends)) == 2
 
-          for pid <- worker_pids do
-            assert_receive {:counter_seed, ^reference, ^pid}, 5_000
-          end
+          # The stores take turns, so only the first one counts. The second finds its total.
+          assert_receive {:counter_seed, ^reference, first_pid}, 5_000
+          assert first_pid in worker_pids
+          refute_receive {:counter_seed, ^reference, _}, 500
 
-          for worker <- workers do
-            send(worker.pid, {:continue_counter_seed, reference})
-            Task.await(worker, 10_000)
-          end
+          send(first_pid, {:continue_counter_seed, reference})
+          Enum.each(workers, &Task.await(&1, 10_000))
+          refute_received {:counter_seed, ^reference, _}
         after
           Enum.each(workers, &Task.shutdown(&1, :brutal_kill))
           :telemetry.detach(reference)

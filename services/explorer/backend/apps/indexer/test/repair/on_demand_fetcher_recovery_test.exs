@@ -252,11 +252,13 @@ defmodule Indexer.OnDemandFetcherRecoveryTest do
     await(fn -> GenServer.call(importer, :state).init_task == :complete end)
     assert BufferedTask.debug_count(importer) == %{buffer: 0, tasks: 0}
     imported = %{blocks: [Enum.at(blocks, 3)]}
-    assert :ok = imported |> CreatorFetcher.async_update_cache_of_contract_creator_on_demand() |> Task.await()
+    assert :ok = CreatorFetcher.async_update_cache_of_contract_creator_on_demand(imported)
+    :sys.get_state(CreatorFetcher)
     assert :ets.lookup(:contract_creator_lookup, "pending_blocks") == [{"pending_blocks", []}]
     for address <- contracts, do: assert([] == :ets.lookup(:contract_creator_lookup, to_string(address.hash)))
     assert GenServer.call(importer, :state).current_front_buffer == [[3]]
-    assert :ok = imported |> CreatorFetcher.async_update_cache_of_contract_creator_on_demand() |> Task.await()
+    assert :ok = CreatorFetcher.async_update_cache_of_contract_creator_on_demand(imported)
+    :sys.get_state(CreatorFetcher)
     assert GenServer.call(importer, :state).current_front_buffer == [[3]]
     assert :ok = stop_supervised(CreatorFetcher)
     assert :ets.info(:contract_creator_lookup) == :undefined

@@ -24,6 +24,30 @@ defmodule Indexer.Fetcher.OnDemand.ContractCreatorTest do
     end
   end
 
+  describe "async_update_cache_of_contract_creator_on_demand/1" do
+    test "an import does not wait for a running search, and its block is cleared afterwards" do
+      address_hash = "0x0000000000000000000000000000000000000001"
+      :ets.insert(:contract_creator_lookup, {address_hash, {:pending_import, 7}})
+
+      :ets.insert(
+        :contract_creator_lookup,
+        {"pending_blocks", [%{block_number: 7, address_hash_string: address_hash}]}
+      )
+
+      :sys.suspend(ContractCreatorOnDemand)
+      imported = %{blocks: [build(:block, number: 7)], transactions: []}
+
+      assert :ok = ContractCreatorOnDemand.async_update_cache_of_contract_creator_on_demand(imported)
+      assert [{"pending_blocks", [_]}] = :ets.lookup(:contract_creator_lookup, "pending_blocks")
+
+      :sys.resume(ContractCreatorOnDemand)
+      :sys.get_state(ContractCreatorOnDemand)
+
+      assert [{"pending_blocks", []}] = :ets.lookup(:contract_creator_lookup, "pending_blocks")
+      assert [] = :ets.lookup(:contract_creator_lookup, address_hash)
+    end
+  end
+
   describe "trigger_fetch/1" do
     test "does nothing if the address has no contract code" do
       address = %Address{contract_code: nil}
