@@ -354,7 +354,8 @@ def render_runbook(
             "",
             "These are golden test expectations, not evidence of a live activation.",
             "Run each command from the repository root and check its expected exit.",
-            "Refusal tests exit successfully when the handler rejects the bad plan.",
+            "For refusal cases, the Go test checks the handler error and exits zero",
+            "when its assertions pass. The error need not appear in the test output.",
         ]
     )
     for section, fields in goldens.items():
@@ -376,7 +377,11 @@ def render_runbook(
         )
         if "expect_text" in fields:
             lines.append(f"Expected handler error contains: `{fields['expect_text']}`.")
-        else:
+        elif case == "custody-release":
+            lines.append("The authority receives every retired custody balance.")
+        elif case == "anchor-retired":
+            lines.append("After anchor store deletion, every anchor selector reverts.")
+        elif case == "accepted":
             lines.append("Expected outcome: the merge plan is accepted.")
         inputs = {
             key: value
@@ -392,10 +397,19 @@ def render_runbook(
             "",
             "## Refusals",
             "",
-            "The merge handler refuses invalid sequencer genesis, an empty leader",
-            "list, a nonzero lastSeq, or missing receipt-key coverage at H_act + 1.",
+            "The merge handler rejects a plan at the wrong block height or a replay of",
+            "a completed upgrade. If a plan is scheduled, its name, height and info",
+            "must match the executing plan.",
+            "",
+            "Sequencer genesis must be valid, with a nonempty leader list and zero",
+            "`lastSeq`. A receipt key must cover the first sequenced height (the plan",
+            "height plus one), even when genesis sets an explicit activation height.",
+            "",
+            "If anchor retirement, custody release, launchpad role installation or",
+            "Programs schedule installation fails, the handler discards the cached changes.",
             "A refusal stops the block that would apply the plan.",
-            "The four golden error fragments are:",
+            "",
+            "Each refusal case below lists the expected fragment of the handler error.",
             "",
             "| Case | Handler error contains |",
             "| --- | --- |",
