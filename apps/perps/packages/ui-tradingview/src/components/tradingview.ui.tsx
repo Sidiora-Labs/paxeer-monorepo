@@ -1,4 +1,5 @@
 import React, { forwardRef } from "react";
+import { useTranslation } from "@paxeer-network/i18n";
 import { Box, cn, Divider, Flex, useScreen } from "@paxeer-network/ui";
 import { IndicatorsIcon, SettingIcon } from "../icons";
 import type { TradingviewUIPropsInterface } from "../type";
@@ -199,6 +200,7 @@ export const TradingviewUI = forwardRef<
   } = props;
 
   const { isMobile } = useScreen();
+  const { t } = useTranslation();
 
   return (
     <div
@@ -245,6 +247,14 @@ export const TradingviewUI = forwardRef<
           </TopBar>
           <div className="oui-relative oui-min-h-0 oui-flex-1">
             <InjectableTradingviewDesktop {...props} />
+            {props.loadingSlowly && (
+              <div
+                role="status"
+                className="oui-pointer-events-none oui-absolute oui-inset-0 oui-z-[2] oui-flex oui-items-center oui-justify-center oui-px-4 oui-text-center oui-text-sm oui-text-base-contrast-54"
+              >
+                {t("chart.loadingSlowly")}
+              </div>
+            )}
             {props.readyWidget && props.symbol && (
               <div className="oui-pointer-events-none oui-absolute oui-inset-0 oui-z-[2]">
                 <InjectableChartOverlay
