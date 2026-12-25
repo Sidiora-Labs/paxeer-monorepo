@@ -78,7 +78,22 @@
     "180002": "80f30486d5392aa3e9e6402078e87f9f34380090173c7b38953ce16e5383d508",
     "180003": "88be9597f83806d5b871257e7ed6a055acec4e1e67345a401267df9a7e64e930",
     "390003": "23bcf2a045c49c3595afb93ada6beda7144d315f6ca2c65351746918fee1950a",
-    "180004": "1596647143c8c143f8adc6c538381c41f25d1cce417b9dabdc1fb9ba054f9608"
+    "180004": "1596647143c8c143f8adc6c538381c41f25d1cce417b9dabdc1fb9ba054f9608",
+    "60012": "9f87fc9e14ec361d5fab0708bde6235b8aea1cb84174148026d3f7069b4b3cb3",
+    "60013": "7f06e4bf94950d78232da8d8b7d57942c394fe4d91ff4b04b8275d4479a1f891",
+    "60014": "f8bd878997550dbe34a51ef68f2a664f1ce5e218d0d727d075fb7abadf4cce1d",
+    "60015": "a38f84ff208854cea6212afd036f431d3bb6858193349a70a37548e70f20c797",
+    "60016": "747cf4ded2915dc1b720d5038070ed306619d9c1d119582b5527e31f7175a68f",
+    "60017": "857afdd249a7e8ba9f95c2e28ebe05cc4008a82ff07a56ace0a1a041619e097e",
+    "60018": "be75b1385843c8e0ba2cfcc910d167b8e5ce8324610641945bbd4793d0ac3797",
+    "60019": "700e1a812ea2ebaf3510bb0837b6dfdb39454bd9d6960ec28b9315b838854873",
+    "130002": "4cd6b3591ee75a04a5fca558fa0d54c126d6f70aae385b02f45c53dfbca3d2e1",
+    "150013": "7df296dc8f71d0828eb063bd375febc46dd1c6a57934d7b3c21b90c619aabf0a",
+    "150014": "c90d3b2fd0817a238cb084e6f77dba8665bfcb543b18c78712f3bed346dff870",
+    "150015": "d8d945737edcaca8f4225771d7544fe52e87e414c5446bf18c51cc157d4b0a28",
+    "390004": "adff70b6d9af59cade564cb0cb69ed7aba3c9a81723e018bd78b6780e65b8374",
+    "160005": "6f39ea28a884a7ebc49e104fd4fe9b697d05892c4dadf317365d85ab136f5e8b",
+    "180005": "d2dfafc91e6ad8cd56350f8991e1c75b475836e24e59463c87481d20a9c53b65"
   },
   "sources": {
     "sdk/launchpad/shared/db/production/migrations.go": "62e1662fa194e9d4bbfc8ae814489093e10bc2e8073e3835acc87f586e4b96cc",
@@ -168,7 +183,22 @@
     "migrations/180002.sql": "80f30486d5392aa3e9e6402078e87f9f34380090173c7b38953ce16e5383d508",
     "migrations/180003.sql": "88be9597f83806d5b871257e7ed6a055acec4e1e67345a401267df9a7e64e930",
     "migrations/390003.sql": "23bcf2a045c49c3595afb93ada6beda7144d315f6ca2c65351746918fee1950a",
-    "migrations/180004.sql": "1596647143c8c143f8adc6c538381c41f25d1cce417b9dabdc1fb9ba054f9608"
+    "migrations/180004.sql": "1596647143c8c143f8adc6c538381c41f25d1cce417b9dabdc1fb9ba054f9608",
+    "migrations/60012.sql": "9f87fc9e14ec361d5fab0708bde6235b8aea1cb84174148026d3f7069b4b3cb3",
+    "migrations/60013.sql": "7f06e4bf94950d78232da8d8b7d57942c394fe4d91ff4b04b8275d4479a1f891",
+    "migrations/60014.sql": "f8bd878997550dbe34a51ef68f2a664f1ce5e218d0d727d075fb7abadf4cce1d",
+    "migrations/60015.sql": "a38f84ff208854cea6212afd036f431d3bb6858193349a70a37548e70f20c797",
+    "migrations/60016.sql": "747cf4ded2915dc1b720d5038070ed306619d9c1d119582b5527e31f7175a68f",
+    "migrations/60017.sql": "857afdd249a7e8ba9f95c2e28ebe05cc4008a82ff07a56ace0a1a041619e097e",
+    "migrations/60018.sql": "be75b1385843c8e0ba2cfcc910d167b8e5ce8324610641945bbd4793d0ac3797",
+    "migrations/60019.sql": "700e1a812ea2ebaf3510bb0837b6dfdb39454bd9d6960ec28b9315b838854873",
+    "migrations/130002.sql": "4cd6b3591ee75a04a5fca558fa0d54c126d6f70aae385b02f45c53dfbca3d2e1",
+    "migrations/150013.sql": "7df296dc8f71d0828eb063bd375febc46dd1c6a57934d7b3c21b90c619aabf0a",
+    "migrations/150014.sql": "c90d3b2fd0817a238cb084e6f77dba8665bfcb543b18c78712f3bed346dff870",
+    "migrations/150015.sql": "d8d945737edcaca8f4225771d7544fe52e87e414c5446bf18c51cc157d4b0a28",
+    "migrations/390004.sql": "adff70b6d9af59cade564cb0cb69ed7aba3c9a81723e018bd78b6780e65b8374",
+    "migrations/160005.sql": "6f39ea28a884a7ebc49e104fd4fe9b697d05892c4dadf317365d85ab136f5e8b",
+    "migrations/180005.sql": "d2dfafc91e6ad8cd56350f8991e1c75b475836e24e59463c87481d20a9c53b65"
   },
   "objects": {
     "api_stream.append_candle": {
@@ -1456,6 +1486,11 @@
       ],
       "source": "migrations/60003.sql"
     },
+    "indexer.fold_history": {
+      "kind": "function",
+      "columns": [],
+      "source": "migrations/60019.sql"
+    },
     "indexer.indexer_accounting_fills": {
       "kind": "table",
       "columns": [
@@ -1489,6 +1524,19 @@
         "payload"
       ],
       "source": "migrations/60000.sql"
+    },
+    "indexer.indexer_all_heads": {
+      "kind": "view",
+      "columns": [
+        "chain_id",
+        "stream_id",
+        "height",
+        "block_hash",
+        "integrity",
+        "source_id",
+        "observed_at"
+      ],
+      "source": "migrations/60019.sql"
     },
     "indexer.indexer_archive_segments": {
       "kind": "table",
@@ -1635,6 +1683,44 @@
       ],
       "source": "migrations/60001.sql"
     },
+    "indexer.indexer_complete_heights": {
+      "kind": "table",
+      "columns": [
+        "chain_id",
+        "stream_id",
+        "heights"
+      ],
+      "source": "migrations/60012.sql"
+    },
+    "indexer.indexer_complete_heights_v1": {
+      "kind": "view",
+      "columns": [
+        "chain_id",
+        "stream_id",
+        "heights"
+      ],
+      "source": "migrations/60012.sql"
+    },
+    "indexer.indexer_complete_ranges": {
+      "kind": "table",
+      "columns": [
+        "chain_id",
+        "stream_id",
+        "first_height",
+        "last_height"
+      ],
+      "source": "migrations/60013.sql"
+    },
+    "indexer.indexer_complete_ranges_v1": {
+      "kind": "view",
+      "columns": [
+        "chain_id",
+        "stream_id",
+        "first_height",
+        "last_height"
+      ],
+      "source": "migrations/60013.sql"
+    },
     "indexer.indexer_generation_raw": {
       "kind": "table",
       "columns": [
@@ -1649,6 +1735,21 @@
         "payload"
       ],
       "source": "migrations/60001.sql"
+    },
+    "indexer.indexer_history_ranges": {
+      "kind": "table",
+      "columns": [
+        "chain_id",
+        "stream_id",
+        "first_height",
+        "last_height",
+        "blocks",
+        "commits",
+        "heads",
+        "batch_ids",
+        "authorization_id"
+      ],
+      "source": "migrations/60019.sql"
     },
     "indexer.indexer_ingest_commits": {
       "kind": "table",
@@ -1968,6 +2069,11 @@
       ],
       "source": "migrations/190001.sql"
     },
+    "indexer.is_folded": {
+      "kind": "function",
+      "columns": [],
+      "source": "migrations/60013.sql"
+    },
     "indexer.launched_chains": {
       "kind": "table",
       "columns": [
@@ -2002,6 +2108,16 @@
       "kind": "function",
       "columns": [],
       "source": "migrations/60003.sql"
+    },
+    "indexer.maintain_complete_heights": {
+      "kind": "function",
+      "columns": [],
+      "source": "migrations/60012.sql"
+    },
+    "indexer.maintain_complete_ranges": {
+      "kind": "function",
+      "columns": [],
+      "source": "migrations/60013.sql"
     },
     "indexer.optical_executions": {
       "kind": "table",
@@ -2072,6 +2188,11 @@
         "created_at"
       ],
       "source": "migrations/60003.sql"
+    },
+    "indexer.protect_history": {
+      "kind": "function",
+      "columns": [],
+      "source": "migrations/60019.sql"
     },
     "indexer.swap_progress_v1": {
       "kind": "view",
@@ -4826,6 +4947,11 @@
         "price"
       ],
       "source": "services/launchpad/stats-workers/migrations/00001_init.sql"
+    },
+    "stats.prune_analytics_replay": {
+      "kind": "function",
+      "columns": [],
+      "source": "migrations/150013.sql"
     },
     "stats.public_stats_sync_baselines": {
       "kind": "table",

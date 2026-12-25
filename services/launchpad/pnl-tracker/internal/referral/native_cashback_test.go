@@ -116,6 +116,18 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	defer slog.SetDefault(previous)
+	// Direct indexer writes have no live inventory delivery. Drive one
+	// historical scan explicitly instead of waiting for the paced worker.
+	program, err := s.authority.Program(s.campaign, s.version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reconcile := func(t *testing.T) {
+		t.Helper()
+		if installed, ready, err := s.ledger.ReconcileRewards(ctx, program); err != nil || !installed || !ready {
+			t.Fatal(installed, ready, err)
+		}
+	}
 	run := func(t *testing.T, n, wantLines int) {
 		t.Helper()
 		logs.Reset()
@@ -141,6 +153,7 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 	old := insert(t, five, 1, true)
 	first := insert(t, five, 2, false)
 	second := insert(t, twenty, 3, false)
+	reconcile(t)
 	run(t, 1, 1)
 	check(first, "49710")
 	check(second, "199040")
@@ -156,9 +169,11 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 	}
 	t.Run("log only changes in deferred count", func(t *testing.T) {
 		deferBuy(t)
+		reconcile(t)
 		run(t, 2, 1)
 		run(t, 2, 0)
 		deferBuy(t)
+		reconcile(t)
 		run(t, 3, 1)
 	})
 
@@ -168,6 +183,7 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 	}
 	five.Position.TransactionHash = fmt.Sprintf("0x%064x", 36)
 	later := insert(t, five, 36, false)
+	reconcile(t)
 	run(t, 33, 1)
 	check(later, "49710")
 	run(t, 33, 0)
@@ -175,6 +191,7 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 	t.Run("late fill below previously awarded height", func(t *testing.T) {
 		five.Position.TransactionHash = fmt.Sprintf("0x%064x", 1001)
 		late := insert(t, five, 2, false)
+		reconcile(t)
 		run(t, 33, 0)
 		check(late, "49710")
 		run(t, 33, 0)
@@ -188,16 +205,13 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 		if _, err = s.pool.Exec(ctx, `UPDATE indexer.indexer_accounting_fills SET payload=$1,source_fact_digest=$2 WHERE source_fill_id=$3`, corrected, string(digest), corrected.SourceFillID); err != nil {
 			t.Fatal(err)
 		}
+		reconcile(t)
 		run(t, 32, 1)
 		check(old, "49710")
 		run(t, 32, 0)
 	})
 
 	t.Run("live delivery twice while bootstrap crosses the fill", func(t *testing.T) {
-		p, err := s.authority.Program(s.campaign, s.version)
-		if err != nil {
-			t.Fatal(err)
-		}
 		// Emulate an interrupted final page. This source will sort behind
 		// the committed cursor, so only the live handoff can cover it now.
 		if _, err = s.pool.Exec(ctx, "UPDATE pnl.l18_reward_cursor SET ready=false,last_source=repeat('f',64)"); err != nil {
@@ -218,7 +232,7 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 			}
 		}
 		deliver()
-		if _, ready, err := s.ledger.ReconcileRewards(ctx, p); err != nil || !ready {
+		if _, ready, err := s.ledger.ReconcileRewards(ctx, program); err != nil || !ready {
 			t.Fatal(ready, err)
 		}
 		var staged int
@@ -247,6 +261,7 @@ func TestCashbackDefersIncompleteNativeBuys(t *testing.T) {
 	}
 	five.Position.TransactionHash = fmt.Sprintf("0x%064x", uint64(latest)+100)
 	insert(t, five, uint64(latest), false)
+	reconcile(t)
 	if err := s.CashbackRunOnce(ctx); !errors.Is(err, l18.ErrUnavailable) {
 		t.Fatalf("checkpoint error: %v", err)
 	}

@@ -8,6 +8,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -241,7 +242,7 @@ func sourceStatements(t *testing.T, root string) map[string]Statement {
 		"sdk/launchpad/shared/auth/ledger.go":              {"ExecuteValidatedTx": true, "AppendAudit": true},
 		"sdk/launchpad/shared/auth/http_authorization.go":  {"Resolve": true, "ResolveTx": true},
 		"sdk/launchpad/shared/delivery/store.go":           {"Enqueue": true, "Claim": true, "MarkPublished": true, "Retry": true, "CheckAttemptBudget": true},
-		"sdk/launchpad/shared/db/production/migrations.go": {"CheckReadiness": true, "CatalogFingerprint": true, "checkPrivilege": true, "checkUnexpectedPrivileges": true},
+		"sdk/launchpad/shared/db/production/migrations.go": {"CheckReadiness": true, "checkSchema": true, "CatalogFingerprint": true, "checkPrivilege": true, "checkUnexpectedPrivileges": true},
 	}
 	base := "services/launchpad/user/"
 	err := filepath.WalkDir(filepath.Join(root, base), func(path string, entry fs.DirEntry, err error) error {
@@ -403,6 +404,13 @@ func sourceSQL(t *testing.T, expression ast.Expr, bindings map[string]string) st
 			return text
 		}
 	case *ast.CallExpr:
+		// Render only the startup budget arguments, using the defaults from
+		// loadStartupBudget. Compare the resulting SQL with the inventory.
+		if types.ExprString(value.Fun) == "fmt.Sprintf" && len(value.Args) == 3 &&
+			types.ExprString(value.Args[1]) == "startup.budget.statement.Milliseconds()" &&
+			types.ExprString(value.Args[2]) == "startup.budget.lock.Milliseconds()" {
+			return fmt.Sprintf(sourceSQL(t, value.Args[0], bindings), 3000, 1000)
+		}
 		if method, ok := value.Fun.(*ast.SelectorExpr); ok && method.Sel.Name == "table" && len(value.Args) == 1 {
 			return pgx.Identifier{"users"}.Sanitize() + "." + sourceSQL(t, value.Args[0], bindings)
 		}

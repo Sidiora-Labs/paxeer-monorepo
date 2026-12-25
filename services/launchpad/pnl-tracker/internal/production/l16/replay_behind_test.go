@@ -96,6 +96,9 @@ func newPortfolioReplayFixture(t *testing.T, throughSale bool) portfolioReplayFi
 		if err != nil {
 			t.Fatal(err)
 		}
+		if i == 0 || throughSale {
+			deferRecordedOutbox(t, ctx, pool, f.consumer.generation, row, leg)
+		}
 		if i == 0 {
 			f.buy, f.buyLeg = row, leg
 		} else {
@@ -179,6 +182,23 @@ func TestPortfolioReplayBehindAppliesAFillBelowALaterFill(t *testing.T) {
 	replay.Height++
 	putPortfolioReplay(t, f.ctx, tx, replay)
 	// The wallet may already have published its replay before the ledger catches up.
+	// Bind the prior publication to the sale leg without advancing the buy ledger.
+	id, err := f.saleLeg.Identity.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos := f.sale.Position
+	digest, err := mappingDigest(effectMapping{f.consumer.generation, pos.PartitionKey, id, pos})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(pos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inserted, err := RecordInventoryEffect(f.ctx, tx, f.consumer.generation, pos.PartitionKey, pos.EffectIdentity, id, digest, raw, nil); err != nil || !inserted {
+		t.Fatal(inserted, err)
+	}
 	prior, err := f.commit(tx, f.sale, f.saleLeg)
 	if err != nil {
 		t.Fatal(err)
