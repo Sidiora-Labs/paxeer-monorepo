@@ -181,21 +181,24 @@ func (s *Identity) consumeBoundTicket(ctx context.Context, secret string, bindin
 	s.observe("ticket_consumed")
 	return principal, nil
 }
-func (s *Identity) CheckStreamSession(ctx context.Context, principal sharedauth.StreamPrincipal) error {
-	p := Principal{accountID: principal.AccountID, sessionID: principal.SessionID, wallet: principal.Wallet, epoch: principal.AuthEpoch}
-	tx, err := s.pool.Begin(ctx)
+
+// CheckStreamSession checks the last committed state in one snapshot. Only
+// callers that mutate state need the row locks taken by AuthorizeTx.
+func (s *Identity) CheckStreamSession(ctx context.Context, p sharedauth.StreamPrincipal) error {
+	if !validUUID(p.AccountID) || !validUUID(p.SessionID) {
+		return unauthorized()
+	}
+	var wallet string
+	err := s.pool.QueryRow(ctx, `SELECT s.wallet FROM identity_sessions s JOIN identity_accounts a USING(account_id) JOIN identity_wallet_links w ON w.account_id=s.account_id AND w.wallet=s.wallet AND w.chain_id=125 AND w.state='verified' WHERE s.account_id=$1 AND s.session_id=$2 AND s.auth_epoch=$3 AND a.auth_epoch=$3 AND s.revoked_at IS NULL AND s.access_expires_at>clock_timestamp()`, p.AccountID, p.SessionID, p.AuthEpoch).Scan(&wallet)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && wallet != p.Wallet) {
+		return unauthorized()
+	}
 	if err != nil {
-		return unavailable()
-	}
-	defer cleanup.Rollback(ctx, tx)
-	if err = s.AuthorizeTx(ctx, tx, p); err != nil {
-		return err
-	}
-	if err = tx.Commit(ctx); err != nil {
 		return unavailable()
 	}
 	return nil
 }
+
 func (s *Identity) writeIdentity(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
