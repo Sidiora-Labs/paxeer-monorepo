@@ -139,3 +139,21 @@ func TestLoadRejectsInvalidRuntimeAndEdgeValues(t *testing.T) {
 		})
 	}
 }
+
+func TestIdentityWebProxyCIDRs(t *testing.T) {
+	setValid(t)
+	for _, raw := range []string{"0.0.0.0/0", "::/0", "192.0.2.0/24", "10.1.2.3/8", "fc00::/6", "100.0.0.0/8", "invalid", "10.0.0.0/8,"} {
+		t.Setenv("GATEWAY_IDENTITY_WEB_PROXY_CIDRS", raw)
+		if _, err := Load(); err == nil || strings.Contains(err.Error(), raw) {
+			t.Fatal("unsafe range accepted or logged")
+		}
+	}
+	for raw, n := range map[string]int{"": 0, "fc00::/7": 1, "100.64.0.0/10,10.0.0.0/8": 2} {
+		t.Setenv("GATEWAY_IDENTITY_WEB_PROXY_CIDRS", raw)
+		cfg, err := Load()
+		proxies, parseErr := cfg.IdentityWebProxies()
+		if err != nil || parseErr != nil || len(proxies) != n {
+			t.Fatal("unexpected site proxy configuration")
+		}
+	}
+}
