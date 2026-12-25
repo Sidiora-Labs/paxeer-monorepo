@@ -25,6 +25,7 @@ interface Node {
   head: number;
   calls: string[];
   requests: { method: string; params: unknown[] }[];
+  fault?: { method: string; code: number; message: string; once?: boolean };
   revertCalls: boolean;
   sendError: { code: number; message: string } | null;
   sendErrors: ({ code: number; message: string } | null)[];
@@ -76,6 +77,11 @@ function startNode(): Promise<Node> {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, ...payload }));
       };
+      if (node.fault?.method === body.method) {
+        const { code, message, once } = node.fault;
+        if (once) delete node.fault;
+        return reply({ error: { code, message } });
+      }
       switch (body.method) {
         case 'eth_blockNumber':
           return reply({ result: `0x${node.head.toString(16)}` });
@@ -176,6 +182,7 @@ beforeEach(() => {
     n.head = 1000;
     n.calls = [];
     n.requests = [];
+    delete n.fault;
     n.revertCalls = false;
     n.sendError = null;
     n.sendErrors = [];
@@ -712,6 +719,91 @@ describe('RpcPool', () => {
     b.head = 995;
     await p.checkHealth();
     expect(p.healthyCount()).toBe(2);
+  });
+
+  const busy = { method: 'eth_call', code: -32000, message: 'eth_call rejected due to RATE LIMIT' };
+  const limited = { method: 'eth_call', code: -32005, message: 'SERVER BUSY' };
+
+  it('busy first member yields to the second and stays healthy for the next read', async () => {
+    const p = pool();
+    await p.request('eth_chainId'); // Warm the first member without racing health probes.
+    const initial = p.status()[0];
+    a.fault = { ...busy, once: true };
+    expect(await p.requestVia('eth_call')).toEqual({ member: b.url, result: '0x' });
+    expect(p.status()[0]).toEqual(initial);
+    expect(p.status()[0]?.state).toBe('healthy');
+    expect(await p.requestVia('eth_call')).toEqual({ member: a.url, result: '0x' });
+    expect(a.calls).toEqual(['eth_chainId', 'eth_call', 'eth_call']);
+    expect(b.calls).toEqual(['eth_call']);
+  });
+
+  it('busy members recover on the second round', async () => {
+    a.fault = { ...limited, once: true };
+    b.fault = { ...busy, once: true };
+    const start = performance.now();
+    expect(await pool().requestVia('eth_call')).toEqual({ member: a.url, result: '0x' });
+    expect(performance.now() - start).toBeGreaterThanOrEqual(250);
+    expect(a.calls).toEqual(['eth_call', 'eth_call']);
+    expect(b.calls).toEqual(['eth_call']);
+  });
+
+  it('busy twice stops after exactly two calls per member', async () => {
+    a.fault = busy;
+    b.fault = limited;
+    const error = await pool().request('eth_call').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RpcUnavailableError);
+    expect(error).toMatchObject({ message: expect.stringMatching(/nodes.*busy/i) });
+    expect(a.calls).toEqual(['eth_call', 'eth_call']);
+    expect(b.calls).toEqual(['eth_call', 'eth_call']);
+  });
+
+  it('busy plus transport retries only eligible nodes', async () => {
+    a.failing = true;
+    b.fault = { ...busy, once: true };
+    const p = pool();
+    expect(await p.request('eth_call')).toBe('0x');
+    expect(a.calls).toEqual(['eth_call']);
+    expect(b.calls).toEqual(['eth_call', 'eth_call']);
+    expect(p.status()[0]?.state).toBe('down');
+  });
+
+  it('transport failures alone get one round', async () => {
+    a.failing = b.failing = true;
+    await expect(pool().request('eth_call')).rejects.toBeInstanceOf(RpcUnavailableError);
+    expect(a.calls).toEqual(['eth_call']);
+    expect(b.calls).toEqual(['eth_call']);
+  });
+
+  it.each([
+    [3, 'execution reverted'],
+    [-32000, 'execution reverted'],
+    [-32000, 'Execution Reverted: rate limit'],
+    [-32000, 'no block is open: server busy'],
+    [-32000, 'nonce too low: server busy'],
+    [-32000, 'insufficient funds: rate limit'],
+    [-32000, 'other error'],
+    [-32603, 'server busy'],
+  ] as const)('refusal %i %s stops at member zero', async (code, message) => {
+    a.fault = { method: 'eth_call', code, message };
+    const error = await pool().request('eth_call').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RpcResponseError);
+    expect(error).toMatchObject({ code, message, memberIndex: 0 });
+    expect(a.calls).toEqual(['eth_call']);
+    expect(b.calls).toEqual([]);
+  });
+
+  it('busy text does not override pending refusal', async () => {
+    a.fault = busy;
+    await expect(pool().request('eth_call', [{}, 'pending'])).rejects.toBeInstanceOf(PendingReadRefusedError);
+    expect(a.calls).toEqual(['eth_call']);
+    expect(b.calls).toEqual([]);
+  });
+
+  it.each(['eth_sendRawTransaction', 'pax_sequencerReceipt'])('busy %s is not replayed', async (method) => {
+    a.fault = { ...busy, method };
+    await expect(pool().request(method)).rejects.toBeInstanceOf(RpcResponseError);
+    expect(a.calls).toEqual([method]);
+    expect(b.calls).toEqual([]);
   });
 
   it('surfaces a JSON-RPC error without failing over', async () => {

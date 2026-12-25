@@ -431,3 +431,166 @@ it('rolls back the handoff and all grants when the policy reset fails', async ()
     await db.query('drop function fail_release_policy()');
   }
 });
+
+const allowSelector = { effect: 'allow', subject: 'selector', value: '0xabcdef01' };
+const grantBody = { cap_wei: '12', expires_in_seconds: 600 };
+
+async function ownerWriter(did: string, owner: string) {
+  const headers = { authorization: `Bearer ${await idp.mintUserToken(owner)}` };
+  return async (path: string, payload?: object) => app.inject({
+    method: path === 'policy' ? 'PUT' : /\/\d+$/.test(path) ? 'DELETE' : 'POST',
+    url: `/v1/agents/${encodeURIComponent(did)}/${path}`,
+    headers, payload,
+  });
+}
+
+async function storedState(did: string) {
+  const { rows } = await db.query(
+    `select owner_user_id, is_frozen, mode,
+            (select count(*)::int from agent_policy_rules where did = $1) as rules,
+            (select count(*)::int from agent_budgets where did = $1 and active) as budgets
+       from agent_principals join agent_policies using (did) where did = $1`, [did]
+  );
+  return rows[0]!;
+}
+
+// Inspect from a separate session so each poll sees fresh activity statistics.
+async function waitForRowLock(blocker: number, statement: string) {
+  let waiter: number | undefined;
+  await expect.poll(async () => {
+    const { rows } = await db.query(
+      `select pid from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'
+          and $1 = any(pg_blocking_pids(pid)) and query ilike $2`,
+      [blocker, statement]
+    );
+    waiter = rows[0]?.pid;
+    return waiter;
+  }, { timeout: 5000, interval: 10 }).toBeDefined();
+  return waiter!;
+}
+
+it.each([
+  'policy', 'freeze', 'unfreeze', 'rule', 'batch', 'delete rule', 'budget', 'delete budget',
+])('rejects a stale owner write after handoff: %s', async (operation) => {
+  const { did, ownerUserId } = await ownedAgent('handoff');
+  const next = randomUUID();
+  const write = await ownerWriter(did, ownerUserId);
+  const sequence = async () => (await db.query(
+    'select sequence from wallet_custody_authority where singleton'
+  )).rows[0]?.sequence;
+  const before = await sequence();
+
+  // Pre-stage the successor's rows so even a stale DELETE can see and target their ids.
+  const rule = operation === 'delete rule' && await agents.addRule({
+    did, effect: 'deny', subject: 'selector', value: '0x12345678', createdBy: next,
+  });
+  const budget = operation === 'delete budget' && await agents.addBudget({
+    did, capWei: 1n, expiresAt: new Date(Date.now() + 600_000), createdBy: next,
+  });
+  const { pending } = await db.withTransaction(async (holder) => {
+    const { rows } = await holder.query(
+      'select pg_backend_pid() as pid from agent_principals where did = $1 for update', [did]
+    );
+    // The old implementation bypasses the principal on updates and deletes.
+    // Hold those targets too so it reaches the same handoff before it can finish.
+    if (rule) await holder.query('select id from agent_policy_rules where id = $1 for update', [rule.id]);
+    if (budget) await holder.query('select id from agent_budgets where id = $1 for update', [budget.id]);
+    if (operation === 'policy')
+      await holder.query('select did from agent_policies where did = $1 for update', [did]);
+
+    const pending = rule ? write(`rules/${rule.id}`)
+      : budget ? write(`budgets/${budget.id}`)
+      : operation === 'policy' ? write('policy', { mode: 'full' })
+      : operation === 'rule' ? write('rules', allowSelector)
+      : operation === 'batch' ? write('rules/batch', { rules: [allowSelector] })
+      : operation === 'budget' ? write('budgets', grantBody)
+      : write(operation);
+    await waitForRowLock(rows[0]!.pid, '%agent_%');
+    const released = await holder.query(
+      `update agent_principals set owner_user_id = null, is_frozen = true
+        where did = $1 and owner_user_id = $2 and wallet_id is null`, [did, ownerUserId]
+    );
+    expect(released.rowCount).toBe(1);
+    await holder.query(
+      'update agent_principals set owner_user_id = $2 where did = $1 and owner_user_id is null',
+      [did, next]
+    );
+    return { pending };
+  });
+
+  const response = await pending;
+  expect.soft(response.statusCode).toBe(404);
+  expect.soft(response.json()).toEqual({ error: 'not_found', message: 'no such agent' });
+  expect.soft(await storedState(did)).toEqual({
+    owner_user_id: next, is_frozen: true, mode: 'read_only', rules: rule ? 1 : 0, budgets: budget ? 1 : 0,
+  });
+  expect(await sequence()).toBe(before);
+});
+
+it('release waits behind the owner policy transaction and resets it before claim', async () => {
+  const { did, ownerUserId } = await ownedAgent('write-first');
+  const write = await ownerWriter(did, ownerUserId);
+  await agents.addRule({ did, effect: 'deny', subject: 'selector', value: '0x12345678' });
+  await agents.addBudget({ did, capWei: 5n, expiresAt: new Date(Date.now() + 600_000) });
+  const { update, release } = await db.withTransaction(async (holder) => {
+    const { rows } = await holder.query(
+      'select pg_backend_pid() as pid from agent_policies where did = $1 for update', [did]
+    );
+    const update = write('policy', { mode: 'full' });
+    const writer = await waitForRowLock(rows[0]!.pid, 'update agent_policies%');
+    const release = write('release');
+    await waitForRowLock(writer, 'update agent_principals%');
+    return { update, release };
+  });
+  const [updated, released] = await Promise.all([update, release]);
+  expect(updated.statusCode).toBe(200);
+  expect(updated.json().policy.mode).toBe('full');
+  expect(released.statusCode).toBe(200);
+  const next = randomUUID();
+  expect(await agents.claimPrincipal(did, next)).toBe(true);
+  expect(await storedState(did)).toEqual({
+    owner_user_id: next, is_frozen: true, mode: 'read_only', rules: 0, budgets: 0,
+  });
+});
+
+// Keep each group within the per-test timeout even when stale writes all publish.
+it.each([0, 5, 10, 15, 20, 25, 30, 35])(
+  '40 overlapping releases with eight owner writes leave no grants or 5xx (five from %i)',
+  async (start) => {
+    const totals = { rules: 0, budgets: 0, full: 0, unfrozen: 0, serverErrors: 0 };
+    for (let round = start; round < start + 5; round++) {
+      const { did, ownerUserId } = await ownedAgent(`overlap-${round}`);
+      const write = await ownerWriter(did, ownerUserId);
+      const { release, writes } = await db.withTransaction(async (holder) => {
+        // Queue the release first. Hold policy too so even unguarded updates overlap.
+        const { rows } = await holder.query(
+          `select pg_backend_pid() as pid from agent_principals
+             join agent_policies using (did) where did = $1 for update`, [did]
+        );
+        const release = write('release');
+        await waitForRowLock(rows[0]!.pid, 'update agent_principals%');
+        const writes = ['0x12345678', '0xabcdef01'].flatMap(value => [
+          write('rules', { ...allowSelector, value }), write('policy', { mode: 'full' }),
+          write('unfreeze'), write('budgets', grantBody),
+        ]);
+        await expect.poll(async () => (await db.query(
+          `select count(*)::int as n from pg_stat_activity where datname = current_database()
+             and wait_event_type = 'Lock' and query ilike '%agent_%'`
+        )).rows[0]!.n, { timeout: 5000, interval: 10 }).toBe(9);
+        return { release, writes };
+      });
+      const [released, ...responses] = await Promise.all([release, ...writes]);
+      expect(released.statusCode).toBe(200);
+      totals.serverErrors += responses.filter(r => r.statusCode >= 500).length;
+      const next = randomUUID();
+      expect(await agents.claimPrincipal(did, next)).toBe(true);
+      const state = await storedState(did);
+      totals.rules += state.rules;
+      totals.budgets += state.budgets;
+      totals.full += Number(state.mode !== 'read_only');
+      totals.unfrozen += Number(!state.is_frozen);
+    }
+    expect(totals).toEqual({ rules: 0, budgets: 0, full: 0, unfrozen: 0, serverErrors: 0 });
+  }
+);

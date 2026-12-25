@@ -61,6 +61,7 @@ import {
   RpcPool,
   RpcResponseError,
   TransactionHeldError,
+  RpcUnavailableError,
   TransactionRejectedError,
   sharedRpcPool,
   type SequencerReceiptResult,
@@ -453,6 +454,7 @@ export async function signRoutes(
     const client = await pool.connect();
     let completed: Completed;
     let dailyReservationId: string | null = null;
+    let signingStarted = false;
     let sending = null as string | null;
     let discard = false;
     let transactionOpen = false;
@@ -550,6 +552,7 @@ export async function signRoutes(
         const signer: WalletSigner = {
           ...accountSigner,
           async signTransaction(tx) {
+            signingStarted = true;
             if (dailyReservationId !== null) {
               dailyReservationId = await bindHumanSignatureReservation(
                 {
@@ -661,7 +664,25 @@ export async function signRoutes(
         : await execute();
     } catch (err) {
       if (transactionOpen) await client.query('ROLLBACK').catch(() => undefined);
-      client.release(discard || err instanceof NonceLockReleaseError);
+      const unavailable = !signingStarted && err instanceof RpcUnavailableError;
+      try {
+        // Only undo this request's provisional charge, never retained signing evidence.
+        if (unavailable && dailyReservationId !== null) {
+          await client.query(
+            `delete from wallet_signatures s
+             where s.id = $1 and s.wallet_id = $2 and s.tx_hash is null
+               and not exists (select 1 from wallet_signature_reservations r where r.signature_id = s.id)`,
+            [dailyReservationId, walletId]
+          );
+        }
+      } finally {
+        client.release(discard || err instanceof NonceLockReleaseError);
+      }
+      if (unavailable)
+        return refuse(503, 'rpc_unavailable', {
+          error: 'rpc_unavailable',
+          message: 'RPC nodes unavailable. Please try again.',
+        });
       if (ctx.sendTx) {
         req.log.warn({ err, route: ctx.route }, 'send refused');
         if (err instanceof NonceGapError)
@@ -743,6 +764,7 @@ export async function signRoutes(
   }
 
   async function prepareTx(
+    req: FastifyRequest,
     signer: WalletSigner,
     tx: TxRequest
   ): Promise<Omit<TransactionSerializableEIP1559, 'nonce'>> {
@@ -756,7 +778,14 @@ export async function signRoutes(
       });
     } catch (err) {
       if (err instanceof RpcResponseError) {
-        app.log.warn({ err }, 'transaction simulation refused');
+        req.log.warn(
+          {
+            route: req.routeOptions.url,
+            member_index: err.memberIndex,
+            message: rpc.simulationLogMessage(err.message),
+          },
+          'simulation_failed'
+        );
         const code = /insufficient funds/i.test(err.message)
           ? 'insufficient_funds'
           : 'simulation_failed';
@@ -893,7 +922,7 @@ export async function signRoutes(
       },
       valueWei,
       async ({ client, sw, signer }) => {
-        const prepared = await prepareTx(signer, tx);
+        const prepared = await prepareTx(req, signer, tx);
         const broadcastDeadline = new Date(Date.now() + BROADCAST_GRACE_MS).toISOString();
         const { nonce, signed } = await nonces.withSigningLock(
           client,
@@ -992,7 +1021,7 @@ export async function signRoutes(
         valueWei,
         async ({ client, sw, signer, lease }) => {
           if (!lease) throw new Error('send requires a nonce lease');
-          const prepared = await prepareTx(signer, tx);
+          const prepared = await prepareTx(req, signer, tx);
           const outcome = await (async () => {
             if (tx.nonce !== undefined) await lease.reserveClientNonce(tx.nonce);
             const nonce = tx.nonce ?? (await lease.next());

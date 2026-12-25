@@ -303,3 +303,20 @@ it.each(['single', 'batch'])('rejects a zero byte in a %s rule note without writ
   expect((await db.query('select id from agent_policy_rules where did = $1', [agent.did])).rows).toEqual([]);
   expect(await sequence()).toBe(before);
 });
+
+it('allows two freezes and eight single rule writes in parallel for the same owner', async () => {
+  const { agent, token } = await fixture('parallel-owner');
+  const url = `/v1/agents/${encodeURIComponent(agent.did)}`;
+  const headers = { authorization: `Bearer ${token}` };
+  const freeze = () => app.inject({ method: 'POST', url: `${url}/freeze`, headers });
+  const rules = Array.from({ length: 8 }, (_, i) => rule(400 + i));
+  const responses = await Promise.all([
+    freeze(), freeze(),
+    ...rules.map(payload => app.inject({ method: 'POST', url: `${url}/rules`, headers, payload })),
+  ]);
+  expect(responses.map(r => r.statusCode)).toEqual([200, 200, ...rules.map(() => 201)]);
+  expect(responses.slice(2).map(r => r.json().rule)).toMatchObject(rules);
+  const agents = await import('../src/db/agents.js');
+  expect((await agents.findPrincipal(agent.did))?.is_frozen).toBe(true);
+  expect(await agents.listRules(agent.did)).toHaveLength(8);
+});

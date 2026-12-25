@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { Writable } from 'node:stream';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { Pool } from 'pg';
 import {
@@ -46,6 +47,7 @@ let precompiles: typeof import('../src/precompiles.js');
 let requests: typeof import('../src/agent/verify.js');
 let rpc: typeof import('../src/rpc/pool.js');
 let app: FastifyInstance;
+let readFault: ((method: string, path: string) => Promise<string | undefined>) | undefined;
 
 async function mount(pool?: Pool): Promise<FastifyInstance> {
   const instance = Fastify();
@@ -90,6 +92,8 @@ beforeAll(async () => {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         const answer = async (call: { id: number; method: string; params: any[] }) => {
           const base = { jsonrpc: '2.0', id: call.id };
+          const message = await readFault?.(call.method, req.url!);
+          if (message) return { ...base, error: { code: -32000, message } };
           switch (call.method) {
             case 'eth_chainId':
               return { ...base, result: '0x7d' };
@@ -126,6 +130,7 @@ beforeAll(async () => {
               const result = (await applied.json()) as { error?: unknown; result?: Hex };
               expect(result.error).toBeUndefined();
               expect(result.result).toBe(keccak256(raw));
+              if (req.url === '/sequencer') return { ...base, result: result.result };
               return null;
             }
             default:
@@ -842,6 +847,156 @@ async function rawPrecompilePolicyUsesServedAbiOnBothSides() {
     }
   }
 }
+
+// Separate paths give the two read members and the sequencer independent HTTP answers.
+async function sendFixture(method = 'eth_call') {
+  const user = randomUUID();
+  const { row } = await wallets.provisionWalletForUser(user);
+  const logs: string[] = [];
+  const instance = Fastify({
+    logger: {
+      stream: new Writable({
+        write(chunk, _encoding, done) {
+          logs.push(String(chunk));
+          done();
+        },
+      }),
+    },
+  });
+  apps.push(instance);
+  const rpcUrl = process.env.RPC_URLS!;
+  const members = [rpcUrl + '/first', rpcUrl + '/second'];
+  const pool = new rpc.RpcPool({
+    urls: members,
+    sequencerUrl: rpcUrl + '/sequencer',
+    chainId: 125,
+    lagThresholdBlocks: 20,
+    timeoutMs: 3000,
+    healthIntervalMs: 60000,
+  });
+  const { signRoutes } = await import('../src/routes/sign.js');
+  await signRoutes(instance, { rpc: pool, attestors: null });
+  const headers = {
+    authorization: `Bearer ${await identity.mintUserToken(user)}`,
+    'idempotency-key': randomUUID(),
+  };
+  const tx = {
+    ...transaction('100'),
+    ...(method === 'eth_estimateGas' && { gas: undefined }),
+    ...(method === 'eth_getBlockByNumber' && { maxFeePerGas: undefined }),
+  };
+  const send = () => instance.inject({ method: 'POST', url: '/v1/wallet/send', headers, payload: { tx } });
+  const calls: string[] = [];
+  const before = broadcasts.length;
+  return { send, logs, members, calls, before, row };
+}
+
+const busyMessage = 'eth_call rejected due to rate limit: server busy';
+
+test('wallet send with a busy first member broadcasts once', async () => {
+  const { send, calls, before } = await sendFixture();
+  readFault = async (method, path) => {
+    if (method !== 'eth_call') return;
+    calls.push(path);
+    if (path === '/first') return busyMessage;
+  };
+  try {
+    const reply = await send();
+    expect(reply.statusCode, reply.body).toBe(200);
+    expect(calls).toEqual(['/first', '/second']);
+    expect(broadcasts).toHaveLength(before + 1);
+    expect(reply.json().tx_hash).toBe(keccak256(broadcasts[before]!));
+  } finally {
+    readFault = undefined;
+  }
+});
+
+test.each(['eth_call', 'eth_estimateGas', 'eth_getBlockByNumber'])(
+  'wallet send with all members busy on %s leaves no charge or hold',
+  async (method) => {
+    const { send, calls, before, row, logs } = await sendFixture(method);
+    readFault = async (name, path) => {
+      if (name !== method) return;
+      calls.push(path);
+      return busyMessage;
+    };
+    try {
+      const reply = await send();
+      expect(reply.statusCode, reply.body).toBe(503);
+      expect(reply.json()).toMatchObject({ error: 'rpc_unavailable', message: expect.stringMatching(/try again/i) });
+      expect(calls).toEqual(['/first', '/second', '/first', '/second']);
+      expect(broadcasts).toHaveLength(before);
+      expect(logs.some((line) => line.includes('simulation_failed'))).toBe(false);
+      for (const table of ['wallet_signatures', 'wallet_signature_reservations']) {
+        expect((await database.query(`select 1 from ${table} where wallet_id=$1`, [row.id])).rowCount).toBe(0);
+      }
+      expect((await database.query('select 1 from nonce_outstanding where address=$1', [
+        row.address.toLowerCase(),
+      ])).rowCount).toBe(0);
+    } finally {
+      readFault = undefined;
+    }
+    if (method === 'eth_call') {
+      const retry = await send();
+      expect(retry.statusCode, retry.body).toBe(200);
+      expect(broadcasts).toHaveLength(before + 1);
+      expect((await database.query(
+        'select value_wei::text from wallet_signatures where wallet_id=$1', [row.id]
+      )).rows).toEqual([{ value_wei: '100' }]);
+    }
+  }
+);
+
+test('simulation refusal logs the redacted member once and returns 422', async () => {
+  const { send, logs, members, calls, before } = await sendFixture();
+  readFault = async (method, path) => {
+    if (method !== 'eth_call') return;
+    calls.push(path);
+    return `execution reverted at ${members[0]} ${new URL(members[0]!).host} 0xdeadbeef ${'x '.repeat(120)}`;
+  };
+  try {
+    const reply = await send();
+    expect(reply.statusCode).toBe(422);
+    expect(reply.json().error).toBe('simulation_failed');
+    expect(calls).toEqual(['/first']);
+    expect(broadcasts).toHaveLength(before);
+    const entries = logs.map((line) => JSON.parse(line)).filter((entry) => entry.msg === 'simulation_failed');
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ member_index: 0, route: '/v1/wallet/send' });
+    expect(entries[0].message).toMatch(/^execution reverted at member 0/);
+    expect(entries[0].message).toHaveLength(200);
+    expect(JSON.stringify(entries)).not.toContain(new URL(members[0]!).hostname);
+    expect(JSON.stringify(entries)).not.toMatch(/https?:|0xdeadbeef|Bearer/i);
+  } finally {
+    readFault = undefined;
+  }
+});
+
+test('agent send returns the charged budget when every nonce reader is busy', async () => {
+  const key = await principal();
+  await rule(key, 'allow', 'withdrawal', recipient);
+  await agents.upsertPolicy(key.did, { max_tx_value_wei: 1n, allow_native_transfer: true }, null);
+  const budget = await agents.addBudget({
+    did: key.did, targetContract: recipient, capWei: 100n, expiresAt: new Date(Date.now() + 60000),
+  });
+  const spent = async () => (await agents.listActiveBudgets(key.did))[0]!.spent_wei;
+  const during: bigint[] = [];
+  const before = broadcasts.length;
+  readFault = async (method) => {
+    if (method !== 'eth_getTransactionCount') return;
+    during.push(await spent());
+    return busyMessage;
+  };
+  try {
+    const reply = await agentRequest(key, '/v1/agent/send', { tx: transaction('10') });
+    expect(reply.statusCode, reply.body).toBe(502);
+    expect(during).toEqual([10n, 10n]);
+    expect(await spent()).toBe(budget.spent_wei);
+    expect(broadcasts).toHaveLength(before);
+  } finally {
+    readFault = undefined;
+  }
+});
 
 test(humanDailyCapParallelLegacySigning.name, humanDailyCapParallelLegacySigning);
 test(

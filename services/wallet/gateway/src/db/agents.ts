@@ -218,8 +218,18 @@ export async function setPrincipalWallet(did: string, walletId: string): Promise
   await query(`update agent_principals set wallet_id = $2 where did = $1`, [did, walletId]);
 }
 
-export async function setPrincipalFrozen(did: string, frozen: boolean): Promise<void> {
-  await query(`update agent_principals set is_frozen = $2 where did = $1`, [did, frozen]);
+export async function setPrincipalFrozen(
+  did: string,
+  frozen: boolean,
+  ownerUserId?: string
+): Promise<boolean> {
+  const result = await query(
+    ownerUserId === undefined
+      ? `update agent_principals set is_frozen = $2 where did = $1`
+      : `update agent_principals set is_frozen = $2 where did = $1 and owner_user_id = $3`,
+    ownerUserId === undefined ? [did, frozen] : [did, frozen, ownerUserId]
+  );
+  return (result.rowCount ?? 0) > 0;
 }
 
 /** Record the owner of an UNOWNED principal. Returns false if it already has an owner. */
@@ -262,34 +272,51 @@ export async function releasePrincipal(did: string, ownerUserId: string): Promis
 // Policies
 // -----------------------------------------------------------------------------
 
-export async function getPolicy(did: string): Promise<AgentPolicyRow | null> {
-  const { rows } = await query<{
-    did: string;
-    mode: AgentMode;
-    max_tx_value_wei: string | null;
-    max_daily_value_wei: string | null;
-    rate_limit_per_min: number | null;
-    max_approve_wei: string | null;
-    allow_native_transfer: boolean;
-    withdrawal_allowlist_only: boolean;
-    daily_reset_utc_hour: number;
-    updated_at: string;
-    updated_by: string | null;
-  }>(
-    `select did, mode, max_tx_value_wei::text, max_daily_value_wei::text,
-            rate_limit_per_min, max_approve_wei::text, allow_native_transfer,
-            withdrawal_allowlist_only, daily_reset_utc_hour, updated_at, updated_by
-       from agent_policies where did = $1 limit 1`,
-    [did]
-  );
-  const r = rows[0];
-  if (!r) return null;
+// Lock the principal before any child row. Release and claim must update it.
+// Only direct, trusted callers omit the owner. A lost owner is distinct from
+// a missing child (false) so the route can exit before publishing.
+function withOwnerWrite<T>(
+  did: string,
+  ownerUserId: string | undefined,
+  write: (client: PoolClient) => Promise<T>
+): Promise<T | null> {
+  return withTransaction(async (client) => {
+    if (ownerUserId !== undefined) {
+      const owned = await client.query(
+        'select 1 from agent_principals where did = $1 and owner_user_id = $2 for share',
+        [did, ownerUserId]
+      );
+      if (!owned.rowCount) return null;
+    }
+    return write(client);
+  });
+}
+
+type PolicyRecord = Omit<AgentPolicyRow, 'max_tx_value_wei' | 'max_daily_value_wei' | 'max_approve_wei'> & {
+  max_tx_value_wei: string | null;
+  max_daily_value_wei: string | null;
+  max_approve_wei: string | null;
+};
+
+const policyColumns = `did, mode, max_tx_value_wei::text, max_daily_value_wei::text,
+  rate_limit_per_min, max_approve_wei::text, allow_native_transfer,
+  withdrawal_allowlist_only, daily_reset_utc_hour, updated_at, updated_by`;
+
+function policyRow(r: PolicyRecord): AgentPolicyRow {
   return {
     ...r,
     max_tx_value_wei: toBigIntOrNull(r.max_tx_value_wei),
     max_daily_value_wei: toBigIntOrNull(r.max_daily_value_wei),
     max_approve_wei: toBigIntOrNull(r.max_approve_wei),
   };
+}
+
+export async function getPolicy(did: string): Promise<AgentPolicyRow | null> {
+  const { rows } = await query<PolicyRecord>(
+    `select ${policyColumns} from agent_policies where did = $1 limit 1`,
+    [did]
+  );
+  return rows[0] ? policyRow(rows[0]) : null;
 }
 
 export interface PolicyPatch {
@@ -304,11 +331,18 @@ export interface PolicyPatch {
 }
 
 /** Upsert the policy row for a principal, applying only the provided fields. */
+export function upsertPolicy(
+  did: string, patch: PolicyPatch, updatedBy: string | null
+): Promise<AgentPolicyRow>;
+export function upsertPolicy(
+  did: string, patch: PolicyPatch, updatedBy: string | null, ownerUserId: string
+): Promise<AgentPolicyRow | null>;
 export async function upsertPolicy(
   did: string,
   patch: PolicyPatch,
-  updatedBy: string | null
-): Promise<AgentPolicyRow> {
+  updatedBy: string | null,
+  ownerUserId?: string
+): Promise<AgentPolicyRow | null> {
   // Build a dynamic SET list over the provided keys only.
   const cols: string[] = [];
   const vals: unknown[] = [did];
@@ -343,18 +377,21 @@ export async function upsertPolicy(
   vals.push(updatedBy);
   const updatedByPlaceholder = `$${vals.length}`;
 
-  // Ensure the row exists, then patch. on-conflict updates the supplied cols.
-  await query(
-    `insert into agent_policies (did, mode) values ($1, $2)
-     on conflict (did) do nothing`,
-    [did, patch.mode ?? env.AGENT_DEFAULT_MODE]
-  );
-  const setClause = [...cols, `updated_by = ${updatedByPlaceholder}`, 'updated_at = now()'].join(
-    ', '
-  );
-  await query(`update agent_policies set ${setClause} where did = $1`, vals);
-  const updated = await getPolicy(did);
-  return updated!;
+  return withOwnerWrite(did, ownerUserId, async (client) => {
+    await client.query(
+      `insert into agent_policies (did, mode) values ($1, $2)
+       on conflict (did) do nothing`,
+      [did, patch.mode ?? env.AGENT_DEFAULT_MODE]
+    );
+    const setClause = [...cols, `updated_by = ${updatedByPlaceholder}`, 'updated_at = now()'].join(
+      ', '
+    );
+    const { rows } = await client.query<PolicyRecord>(
+      `update agent_policies set ${setClause} where did = $1 returning ${policyColumns}`,
+      vals
+    );
+    return policyRow(rows[0]!);
+  });
 }
 
 // -----------------------------------------------------------------------------
@@ -380,7 +417,7 @@ export async function listRules(did: string): Promise<AgentPolicyRuleRow[]> {
   return rows.map((r) => ({ ...r, max_value_wei: toBigIntOrNull(r.max_value_wei) }));
 }
 
-export async function addRule(args: {
+interface RuleInput {
   did: string;
   effect: RuleEffect;
   subject: RuleSubject;
@@ -388,30 +425,21 @@ export async function addRule(args: {
   maxValueWei?: bigint | null;
   note?: string | null;
   createdBy?: string | null;
-}): Promise<AgentPolicyRuleRow> {
-  const { rows } = await query<{ id: string }>(
-    `insert into agent_policy_rules (did, effect, subject, value, max_value_wei, note, created_by)
-     values ($1, $2, $3, $4, $5, $6, $7)
-     on conflict (did, effect, subject, value) do update
-       set max_value_wei = excluded.max_value_wei, note = excluded.note
-     returning id::text`,
-    [
-      args.did,
-      args.effect,
-      args.subject,
-      args.value.toLowerCase(),
-      args.maxValueWei != null ? args.maxValueWei.toString() : null,
-      args.note ?? null,
-      args.createdBy ?? null,
-    ]
-  );
-  const all = await listRules(args.did);
-  return all.find((r) => r.id === rows[0]!.id)!;
+}
+
+export function addRule(args: RuleInput): Promise<AgentPolicyRuleRow>;
+export function addRule(args: RuleInput, ownerUserId: string): Promise<AgentPolicyRuleRow | null>;
+export async function addRule(args: RuleInput, ownerUserId?: string): Promise<AgentPolicyRuleRow | null> {
+  const rows = await addRulesBatch([args], ownerUserId);
+  return rows ? rows[0]! : null;
 }
 
 export async function addRulesBatch(
-  args: Parameters<typeof addRule>[0][]
-): Promise<AgentPolicyRuleRow[]> {
+  args: RuleInput[],
+  ownerUserId?: string
+): Promise<AgentPolicyRuleRow[] | null> {
+  const did = args[0]!.did;
+  if (ownerUserId !== undefined && args.some((rule) => rule.did !== did)) return null;
   // PostgreSQL cannot update a conflict target twice in one INSERT. Keep the
   // first position and the final cap and note, as with successive upserts.
   const key = (r: Pick<AgentPolicyRuleRow, 'did' | 'effect' | 'subject' | 'value'>) =>
@@ -420,7 +448,7 @@ export async function addRulesBatch(
   const rules = [...unique.values()];
   // Acquire conflicting rows in the same order across batches. Keep Map order for the response.
   const insertKeys = [...unique.keys()].sort();
-  return withTransaction(async (client) => {
+  return withOwnerWrite(did, ownerUserId, async (client) => {
     const values: unknown[] = [];
     const placeholders = insertKeys.map((k, index) => {
       const rule = unique.get(k)!;
@@ -455,72 +483,91 @@ export async function addRulesBatch(
   });
 }
 
-export async function deleteRule(did: string, ruleId: string): Promise<boolean> {
-  const { rowCount } = await query(`delete from agent_policy_rules where did = $1 and id = $2`, [
-    did,
-    ruleId,
-  ]);
-  return (rowCount ?? 0) > 0;
+export async function deleteRule(
+  did: string,
+  ruleId: string,
+  ownerUserId?: string
+): Promise<boolean | null> {
+  return withOwnerWrite(did, ownerUserId, async (client) => {
+    const { rowCount } = await client.query(
+      `delete from agent_policy_rules where did = $1 and id = $2`,
+      [did, ruleId]
+    );
+    return (rowCount ?? 0) > 0;
+  });
 }
 
 // -----------------------------------------------------------------------------
 // Budgets (time-boxed spend grants; pre-charge + release-on-failure)
 // -----------------------------------------------------------------------------
 
+type BudgetRecord = Omit<AgentBudgetRow, 'cap_wei' | 'spent_wei'> & {
+  cap_wei: string;
+  spent_wei: string;
+};
+
+const budgetColumns = `id::text, did, target_contract, token, cap_wei::text, spent_wei::text,
+  expires_at, active, created_at, created_by`;
+
+function budgetRow(r: BudgetRecord): AgentBudgetRow {
+  return { ...r, cap_wei: BigInt(r.cap_wei), spent_wei: BigInt(r.spent_wei) };
+}
+
 export async function listActiveBudgets(did: string): Promise<AgentBudgetRow[]> {
-  const { rows } = await query<{
-    id: string;
-    did: string;
-    target_contract: string | null;
-    token: string | null;
-    cap_wei: string;
-    spent_wei: string;
-    expires_at: string;
-    active: boolean;
-    created_at: string;
-    created_by: string | null;
-  }>(
-    `select id::text, did, target_contract, token, cap_wei::text, spent_wei::text,
-            expires_at, active, created_at, created_by
-       from agent_budgets
+  const { rows } = await query<BudgetRecord>(
+    `select ${budgetColumns} from agent_budgets
       where did = $1 and active and expires_at > now()
       order by id asc`,
     [did]
   );
-  return rows.map((r) => ({ ...r, cap_wei: BigInt(r.cap_wei), spent_wei: BigInt(r.spent_wei) }));
+  return rows.map(budgetRow);
 }
 
-export async function addBudget(args: {
+interface BudgetInput {
   did: string;
   targetContract?: string | null;
   token?: string | null;
   capWei: bigint;
   expiresAt: Date;
   createdBy?: string | null;
-}): Promise<AgentBudgetRow> {
-  const { rows } = await query<{ id: string }>(
-    `insert into agent_budgets (did, target_contract, token, cap_wei, expires_at, created_by)
-     values ($1, $2, $3, $4, $5, $6)
-     returning id::text`,
-    [
-      args.did,
-      args.targetContract ? args.targetContract.toLowerCase() : null,
-      args.token ? args.token.toLowerCase() : null,
-      args.capWei.toString(),
-      args.expiresAt.toISOString(),
-      args.createdBy ?? null,
-    ]
-  );
-  const all = await listActiveBudgets(args.did);
-  return all.find((b) => b.id === rows[0]!.id)!;
 }
 
-export async function deactivateBudget(did: string, budgetId: string): Promise<boolean> {
-  const { rowCount } = await query(
-    `update agent_budgets set active = false where did = $1 and id = $2`,
-    [did, budgetId]
-  );
-  return (rowCount ?? 0) > 0;
+export function addBudget(args: BudgetInput): Promise<AgentBudgetRow>;
+export function addBudget(args: BudgetInput, ownerUserId: string): Promise<AgentBudgetRow | null>;
+export async function addBudget(
+  args: BudgetInput,
+  ownerUserId?: string
+): Promise<AgentBudgetRow | null> {
+  return withOwnerWrite(args.did, ownerUserId, async (client) => {
+    const { rows } = await client.query<BudgetRecord>(
+      `insert into agent_budgets (did, target_contract, token, cap_wei, expires_at, created_by)
+       values ($1, $2, $3, $4, $5, $6)
+       returning ${budgetColumns}`,
+      [
+        args.did,
+        args.targetContract ? args.targetContract.toLowerCase() : null,
+        args.token ? args.token.toLowerCase() : null,
+        args.capWei.toString(),
+        args.expiresAt.toISOString(),
+        args.createdBy ?? null,
+      ]
+    );
+    return budgetRow(rows[0]!);
+  });
+}
+
+export async function deactivateBudget(
+  did: string,
+  budgetId: string,
+  ownerUserId?: string
+): Promise<boolean | null> {
+  return withOwnerWrite(did, ownerUserId, async (client) => {
+    const { rowCount } = await client.query(
+      `update agent_budgets set active = false where did = $1 and id = $2`,
+      [did, budgetId]
+    );
+    return (rowCount ?? 0) > 0;
+  });
 }
 
 // PostgreSQL rechecks these outer predicates against the current tuple after a

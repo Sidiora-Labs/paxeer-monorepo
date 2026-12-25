@@ -149,6 +149,10 @@ async function replicateOwnerMutation(reply: FastifyReply): Promise<boolean> {
   }
 }
 
+function noSuchAgent(reply: FastifyReply) {
+  return reply.code(404).send({ error: 'not_found', message: 'no such agent' });
+}
+
 /** Resolve + authorise the :did param. Sends the error reply + returns null on failure. */
 async function loadOwned(
   req: FastifyRequest,
@@ -387,7 +391,8 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
       patch.withdrawal_allowlist_only = p.withdrawal_allowlist_only;
     if (p.daily_reset_utc_hour !== undefined) patch.daily_reset_utc_hour = p.daily_reset_utc_hour;
 
-    const updated = await upsertPolicy(principal.did, patch, req.user!.id);
+    const updated = await upsertPolicy(principal.did, patch, req.user!.id, req.user!.id);
+    if (!updated) return noSuchAgent(reply);
     if (!(await replicateOwnerMutation(reply))) return;
     const eff = effectivePolicy(updated);
     return reply.send({
@@ -410,7 +415,8 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
   app.post('/v1/agents/:did/freeze', { preHandler: requireAuth }, async (req, reply) => {
     const principal = await loadOwned(req, reply);
     if (!principal) return;
-    await setPrincipalFrozen(principal.did, true);
+    if (!(await setPrincipalFrozen(principal.did, true, req.user!.id)))
+      return noSuchAgent(reply);
     if (!(await replicateOwnerMutation(reply))) return;
     return reply.send({ did: principal.did, is_frozen: true });
   });
@@ -418,7 +424,8 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
   app.post('/v1/agents/:did/unfreeze', { preHandler: requireAuth }, async (req, reply) => {
     const principal = await loadOwned(req, reply);
     if (!principal) return;
-    await setPrincipalFrozen(principal.did, false);
+    if (!(await setPrincipalFrozen(principal.did, false, req.user!.id)))
+      return noSuchAgent(reply);
     if (!(await replicateOwnerMutation(reply))) return;
     return reply.send({ did: principal.did, is_frozen: false });
   });
@@ -458,7 +465,7 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
       if (!released) {
         const current = await findPrincipal(principal.did);
         if (!current || current.owner_user_id !== req.user!.id)
-          return reply.code(404).send({ error: 'not_found', message: 'no such agent' });
+          return noSuchAgent(reply);
         if (current.wallet_id !== null)
           return reply.code(409).send({
             error: 'agent_has_wallet',
@@ -516,7 +523,8 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
       maxValueWei: parsed.data.max_value_wei != null ? BigInt(parsed.data.max_value_wei) : null,
       note: parsed.data.note ?? null,
       createdBy: req.user!.id,
-    });
+    }, req.user!.id);
+    if (!rule) return noSuchAgent(reply);
     if (!(await replicateOwnerMutation(reply))) return;
     return reply.code(201).send({
       rule: {
@@ -562,7 +570,8 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
-    const inserted = await addRulesBatch(rules);
+    const inserted = await addRulesBatch(rules, req.user!.id);
+    if (!inserted) return noSuchAgent(reply);
     if (!(await replicateOwnerMutation(reply))) return;
     return reply.code(201).send({
       did: principal.did,
@@ -582,7 +591,8 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
     if (!principal) return;
     const { ruleId } = req.params as { ruleId: string };
     if (!/^\d+$/.test(ruleId)) return reply.code(400).send({ error: 'invalid_rule_id' });
-    const ok = await deleteRule(principal.did, ruleId);
+    const ok = await deleteRule(principal.did, ruleId, req.user!.id);
+    if (ok === null) return noSuchAgent(reply);
     if (!(await replicateOwnerMutation(reply))) return;
     return reply.code(ok ? 200 : 404).send({ deleted: ok });
   });
@@ -621,7 +631,8 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
       capWei: BigInt(parsed.data.cap_wei),
       expiresAt,
       createdBy: req.user!.id,
-    });
+    }, req.user!.id);
+    if (!budget) return noSuchAgent(reply);
     if (!(await replicateOwnerMutation(reply))) return;
     return reply.code(201).send({
       budget: {
@@ -642,7 +653,9 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
       if (!principal) return;
       const { budgetId } = req.params as { budgetId: string };
       if (!/^\d+$/.test(budgetId)) return reply.code(400).send({ error: 'invalid_budget_id' });
-      const ok = await deactivateBudget(principal.did, budgetId);
+      const ok = await deactivateBudget(principal.did, budgetId, req.user!.id);
+      if (ok === null)
+        return noSuchAgent(reply);
       if (!(await replicateOwnerMutation(reply))) return;
       return reply.code(ok ? 200 : 404).send({ deactivated: ok });
     }

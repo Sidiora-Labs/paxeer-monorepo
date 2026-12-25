@@ -1,4 +1,5 @@
 import {
+  BaseError,
   createPublicClient,
   custom,
   defineChain,
@@ -52,6 +53,19 @@ export class PendingReadRefusedError extends RpcResponseError {
     super(-32000, message, data);
     this.name = 'PendingReadRefusedError';
   }
+}
+
+function isBusyNode(error: RpcResponseError): boolean {
+  return !(error instanceof PendingReadRefusedError) &&
+    (error.code === -32000 || error.code === -32005) &&
+    !/revert|no block is open|nonce|funds/i.test(error.message) &&
+    /\brate[ -]limit(?:ed|ing|s)?\b|\bserver busy\b/i.test(error.message);
+}
+
+// viem treats unknown errors as retryable. Its resource-unavailable code
+// preserves the pool's two-round bound when it wraps an exhausted fee read.
+class BusyNodesError extends RpcUnavailableError {
+  readonly code = -32002;
 }
 
 /**
@@ -422,6 +436,17 @@ export class RpcPool {
     return text;
   }
 
+  simulationLogMessage(message: string): string {
+    // An upstream can echo arbitrary URLs, credentials or transaction bytes.
+    return this.redact(message)
+      .replace(/\b(?:authorization|bearer|token|api[_-]?key|data|signature|rawTransaction)\b.*$/is, '[redacted]')
+      .replace(/\S+/g, (word) =>
+        /:\/\/|\.[a-z0-9]|:[a-f0-9:]|0x[\da-f]|[a-z0-9_-]{32}/i.test(word) ? '[redacted]' : word
+      )
+      .replace(/[\r\n]/g, ' ')
+      .slice(0, 200);
+  }
+
   /** request(), also naming the pool member that answered. */
   async requestVia<T = unknown>(
     method: string,
@@ -431,25 +456,38 @@ export class RpcPool {
     if (order.length === 0) {
       throw new RpcUnavailableError('no healthy RPC endpoint: every endpoint is down or lagging');
     }
+    // Only retry reads. In particular, never replay submissions or sequencer methods.
+    const read = /^eth_(?:get\w+|call|estimateGas|gasPrice|maxPriorityFeePerGas|feeHistory|chainId|blockNumber)$/.test(method);
     const failures: string[] = [];
-    for (const ep of order) {
-      try {
-        const result = (await this.post(ep.url, method, params)) as T;
-        if (ep.state === 'unknown') ep.state = 'healthy';
-        return { result, member: ep.url };
-      } catch (err) {
-        if (err instanceof RpcResponseError) {
-          err.memberIndex = this.endpoints.indexOf(ep);
-          throw err;
+    let sawBusy = false;
+    for (let round = 0; round < 2; round++) {
+      // A transport failure or a health probe may have removed a candidate during the wait.
+      for (const ep of round === 0 ? order : this.candidates()) {
+        try {
+          const result = (await this.post(ep.url, method, params)) as T;
+          if (ep.state === 'unknown') ep.state = 'healthy';
+          return { result, member: ep.url };
+        } catch (err) {
+          const index = this.endpoints.indexOf(ep);
+          if (err instanceof RpcResponseError) {
+            err.memberIndex = index;
+            if (!read || !isBusyNode(err)) throw err;
+            sawBusy = true;
+            continue;
+          }
+          ep.state = 'down';
+          ep.lastError = err instanceof Error ? err.message : String(err);
+          failures.push(`member ${index} of ${this.endpoints.length}: ${this.redact(ep.lastError)}`);
         }
-        ep.state = 'down';
-        ep.lastError = err instanceof Error ? err.message : String(err);
-        const index = this.endpoints.indexOf(ep);
-        const reason = this.redact(ep.lastError);
-        failures.push(`member ${index} of ${this.endpoints.length}: ${reason}`);
+      }
+      if (!sawBusy) {
+        throw new RpcUnavailableError(`every RPC endpoint failed ${method}: ${failures.join('; ')}`);
+      }
+      if (round === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 250 + Math.floor(Math.random() * 251)));
       }
     }
-    throw new RpcUnavailableError(`every RPC endpoint failed ${method}: ${failures.join('; ')}`);
+    throw new BusyNodesError('RPC nodes are busy. Please try again.');
   }
 
   publicClient(): PublicClient {
@@ -555,7 +593,15 @@ export class RpcPool {
     const pc = this.publicClient();
     const needFees = req.maxFeePerGas === undefined || req.maxPriorityFeePerGas === undefined;
     const [fees, gas] = await Promise.all([
-      needFees ? pc.estimateFeesPerGas() : Promise.resolve(null),
+      needFees
+        ? pc.estimateFeesPerGas().catch((error: unknown) => {
+            if (error instanceof BaseError) {
+              const cause = error.walk((e) => e instanceof RpcUnavailableError);
+              if (cause instanceof RpcUnavailableError) throw cause;
+            }
+            throw error;
+          })
+        : Promise.resolve(null),
       req.gas !== undefined
         ? Promise.resolve(req.gas)
         : this.request<string>('eth_estimateGas', [callObject(req)]).then(
