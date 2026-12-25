@@ -9,6 +9,8 @@ export type ApiStatus = {
 type ApiStatusState = {
   apis: {
     positions: ApiStatus;
+    /** An empty positions list that is behind the account's last order. */
+    positionsAwaited: ApiStatus;
     [Key: string]: ApiStatus;
   };
 };
@@ -27,6 +29,9 @@ export const useApiStatusStore = create<
   immer((set) => ({
     apis: {
       positions: {
+        loading: false,
+      },
+      positionsAwaited: {
         loading: false,
       },
     },

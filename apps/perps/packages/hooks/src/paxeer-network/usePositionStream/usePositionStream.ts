@@ -145,9 +145,10 @@ export const usePositionStream = (
   );
 
   // Track API loading status for position endpoint
-  const { positions: positionStatus } = useApiStatusStore(
+  const { positions: positionStatus, positionsAwaited } = useApiStatusStore(
     (state) => state.apis,
   );
+  const isLoading = positionStatus.loading || positionsAwaited.loading;
 
   /**
    * Register position calculator for real-time updates when tracking a single symbol
@@ -345,8 +346,8 @@ export const usePositionStream = (
       /**
        * @deprecated use `isLoading` instead
        */
-      loading: positionStatus.loading,
-      isLoading: positionStatus.loading,
+      loading: isLoading,
+      isLoading,
     },
   ] as const;
 };

@@ -1,7 +1,13 @@
 import React from "react";
 import { MarginMode } from "@paxeer-network/types";
 import type { API } from "@paxeer-network/types";
-import { Badge, formatAddress, ListView } from "@paxeer-network/ui";
+import {
+  Badge,
+  Flex,
+  formatAddress,
+  ListView,
+  Spinner,
+} from "@paxeer-network/ui";
 import { AuthGuardDataTable } from "@paxeer-network/ui-connector";
 import { SymbolProvider } from "../../provider/symbolProvider";
 import type { PositionsProps } from "../../types/types";
@@ -73,6 +79,7 @@ export const MobilePositions: React.FC<
   const {
     pnlNotionalDecimalPrecision,
     sharePnLConfig,
+    isLoading,
     dataSource,
     onSymbolChange,
     positionReverse,
@@ -82,6 +89,13 @@ export const MobilePositions: React.FC<
       className="oui-hide-scrollbar oui-w-full oui-space-y-0 oui-overflow-y-auto"
       contentClassName="!oui-space-y-1"
       dataSource={dataSource}
+      emptyView={
+        isLoading ? (
+          <Flex height={"100%"} itemAlign={"center"} justify={"center"}>
+            <Spinner />
+          </Flex>
+        ) : undefined
+      }
       keyExtractor={(item) =>
         `${item.symbol}-${item.margin_mode || MarginMode.CROSS}`
       }

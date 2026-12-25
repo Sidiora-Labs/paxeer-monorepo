@@ -76,7 +76,13 @@ vi.mock("@paxeer-network/paxeer-backend/core/perps/chainLists", () => ({
     }),
 }));
 
-import { refreshPositions, usePortfolioStats } from "./usePortfolioStats";
+import {
+  expectOpenedPosition,
+  markPositionLocallyClosed,
+  refreshPositions,
+  unmarkPositionLocallyClosed,
+  usePortfolioStats,
+} from "./usePortfolioStats";
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
 const shown = () =>
@@ -164,4 +170,52 @@ it("asks again after a failure of the newest read only", async () => {
   expect(usePortfolioStats().positionsStale).toBe(true);
   await vi.advanceTimersByTimeAsync(1_000);
   expect(state.reads).toHaveLength(4);
+});
+
+const awaited = () => usePortfolioStats().positionsAwaited;
+
+it("waits for the position of a filled order instead of showing an empty list", async () => {
+  expect(awaited()).toBe(false);
+  expectOpenedPosition(110n);
+  refreshPositions(110n);
+  expect(awaited()).toBe(true);
+  state.reads[1].answer([], 105n, true);
+  await settle();
+  expect(awaited()).toBe(true);
+  await vi.advanceTimersByTimeAsync(750);
+  state.reads[2].answer(["7"], 110n);
+  await settle();
+  expect(shown()).toEqual(["7"]);
+  expect(awaited()).toBe(false);
+});
+
+it("says the list is empty once a read from the order's block has no position", async () => {
+  expectOpenedPosition(110n);
+  refreshPositions(110n);
+  state.reads[1].answer([], 111n);
+  await settle();
+  expect(awaited()).toBe(false);
+  // A receipt that arrives after its block was read has nothing to wait for.
+  expectOpenedPosition(111n);
+  expect(awaited()).toBe(false);
+});
+
+it("waits only while no other position is shown", async () => {
+  refreshPositions(110n);
+  state.reads[1].answer(["7"], 110n);
+  await settle();
+  expectOpenedPosition(120n);
+  expect(awaited()).toBe(false);
+  // A reverse hides the closed row before the new one is read.
+  markPositionLocallyClosed("7");
+  expect(shown()).toEqual([]);
+  expect(awaited()).toBe(true);
+  unmarkPositionLocallyClosed("7");
+});
+
+it("does not carry the wait to another account", async () => {
+  expectOpenedPosition(110n);
+  state.address = "0x0000000000000000000000000000000000000002";
+  usePortfolioStats();
+  expect(awaited()).toBe(false);
 });

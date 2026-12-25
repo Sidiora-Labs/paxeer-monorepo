@@ -20,6 +20,7 @@ import { ensureAllowance } from "./hooks/spot/useSpotApprovals";
 import { usePerpsOrders } from "./hooks/perps/usePerpsOrders";
 import { useQuoter } from "./hooks/perps/useQuoter";
 import {
+  expectOpenedPosition,
   markPositionLocallyClosed,
   refreshPositions,
 } from "./hooks/perps/usePortfolioStats";
@@ -744,6 +745,13 @@ export async function submitNativeOrder(
             triggerPrice: planned.triggerPrice,
           });
   }
+  const observed = receiptQuantity(
+    receipt,
+    address,
+    nativeLotSize(order.symbol),
+  );
+  if (observed.known && Number(observed.quantity) > 0)
+    expectOpenedPosition(receipt.blockNumber);
   refreshPositions(receipt.blockNumber);
   if (typeof window !== "undefined")
     window.dispatchEvent(
@@ -751,11 +759,6 @@ export async function submitNativeOrder(
         detail: { blockNumber: receipt.blockNumber },
       }),
     );
-  const observed = receiptQuantity(
-    receipt,
-    address,
-    nativeLotSize(order.symbol),
-  );
   return {
     success: true,
     data: {

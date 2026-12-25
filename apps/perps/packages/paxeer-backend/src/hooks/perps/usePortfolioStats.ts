@@ -88,6 +88,8 @@ export interface PortfolioStats {
   isLoading: boolean;
   isAccountLoading: boolean;
   positionsStale: boolean;
+  /** An order has opened a position that no read shows yet, and the list is empty. */
+  positionsAwaited: boolean;
   positions: any[];
 }
 
@@ -98,6 +100,7 @@ export interface PortfolioStats {
 
 interface RawSnapshot {
   positionsStale: boolean;
+  positionsAwaited: boolean;
   positions: any[];
   positionsLoaded: boolean;
   account: AccountTotals;
@@ -110,6 +113,7 @@ interface RawSnapshot {
 
 const EMPTY_RAW: RawSnapshot = {
   positionsStale: false,
+  positionsAwaited: false,
   positions: [],
   positionsLoaded: false,
   account: EMPTY_ACCOUNT,
@@ -131,6 +135,8 @@ interface PortfolioSession {
   shownRequest: number;
   accountRequest: number;
   requiredBlock?: bigint;
+  shownBlock?: bigint;
+  openedBlock?: bigint;
   retry?: ReturnType<typeof setTimeout>;
   retryDelay?: number;
 }
@@ -356,6 +362,13 @@ async function _fetchPositionsOnce(
       )
         return null;
       session.shownRequest = request;
+      session.shownBlock = chainRows.blockNumber;
+      if (
+        session.openedBlock !== undefined &&
+        chainRows.blockNumber !== undefined &&
+        chainRows.blockNumber >= session.openedBlock
+      )
+        session.openedBlock = undefined;
     }
     if (
       chainRows.blockNumber !== undefined &&
@@ -391,6 +404,7 @@ async function _fetchPositionsOnce(
       positions: merged,
       positionsLoaded: true,
       positionsStale: stale,
+      positionsAwaited: session.openedBlock !== undefined,
       isLoading: false,
     });
     _requestPositionDetails();
@@ -439,6 +453,20 @@ export function refreshPositions(blockNumber?: bigint) {
       if (_session === session) _fetchPositionsOnce(session, blockNumber);
     }, delay);
   }
+}
+
+/**
+ * An order has filled in this block. Until a read reaches it, an empty list is
+ * a list that is behind, not an account without positions.
+ */
+export function expectOpenedPosition(blockNumber: bigint) {
+  const session = _session;
+  if (!session) return;
+  if (session.shownBlock !== undefined && session.shownBlock >= blockNumber)
+    return;
+  if (session.openedBlock === undefined || blockNumber > session.openedBlock)
+    session.openedBlock = blockNumber;
+  _setRaw({ positionsAwaited: true });
 }
 
 /** One read of the open positions, at or after a transaction's block. */
@@ -657,6 +685,10 @@ export function usePortfolioStats(): PortfolioStats {
     freeCollateral:
       raw.accountAddress === wantedAddress ? totals.freeCollateral : 0,
     positionsStale: wantedAddress !== null && raw.positionsStale,
+    positionsAwaited:
+      wantedAddress !== null &&
+      raw.positionsAwaited &&
+      visiblePositions.length === 0,
     positions: mergePositionDetails(visiblePositions, _positionDetails),
   };
 }
