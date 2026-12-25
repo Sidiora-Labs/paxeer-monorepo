@@ -37,9 +37,11 @@ type runtimeJob struct {
 	pass              func(context.Context) error
 }
 
+const runtimeFailureGrace = 30 * time.Second
+
 type runtimePass struct {
-	at  time.Time
-	err error
+	readyUntil time.Time
+	err        error
 }
 
 type runtimeJobs struct {
@@ -49,6 +51,14 @@ type runtimeJobs struct {
 	failure error
 	passes  map[string]runtimePass
 	wait    runtimeWait
+	now     func() time.Time
+}
+
+func (r *runtimeJobs) currentTime() time.Time {
+	if r.now != nil {
+		return r.now()
+	}
+	return time.Now()
 }
 
 func (r *runtimeJobs) ready() error {
@@ -57,8 +67,9 @@ func (r *runtimeJobs) ready() error {
 	if !r.running || r.failure != nil || len(r.passes) == 0 {
 		return ErrUnavailable
 	}
+	now := r.currentTime()
 	for _, pass := range r.passes {
-		if pass.at.IsZero() || pass.err != nil {
+		if pass.readyUntil.IsZero() || !now.Before(pass.readyUntil) {
 			return ErrUnavailable
 		}
 	}
@@ -112,8 +123,25 @@ func (r *runtimeJobs) runJob(ctx context.Context, job runtimeJob) error {
 		bounded, cancel := context.WithTimeout(ctx, job.timeout)
 		err := job.pass(bounded)
 		cancel()
+		terminal := errors.Is(err, ErrInvalid) || errors.Is(err, discovery.ErrInvalid)
 		r.mu.Lock()
-		r.passes[job.name] = runtimePass{at: time.Now(), err: err}
+		now := r.currentTime()
+		pass := r.passes[job.name]
+		switch {
+		case terminal:
+			pass.readyUntil = time.Time{}
+		case err == nil:
+			// Bound the next pass even if it ignores its context deadline.
+			pass.readyUntil = now.Add(job.interval + job.timeout + runtimeFailureGrace)
+		case pass.err == nil:
+			// Only shorten an existing deadline. Startup failures get no grace,
+			// and retries must not extend the first failure's deadline.
+			if deadline := now.Add(runtimeFailureGrace); deadline.Before(pass.readyUntil) {
+				pass.readyUntil = deadline
+			}
+		}
+		pass.err = err
+		r.passes[job.name] = pass
 		r.mu.Unlock()
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -121,7 +149,6 @@ func (r *runtimeJobs) runJob(ctx context.Context, job runtimeJob) error {
 		delay := job.interval
 		if err != nil {
 			failures++
-			terminal := errors.Is(err, ErrInvalid) || errors.Is(err, discovery.ErrInvalid)
 			level := slog.LevelWarn
 			if failures > 1 || terminal {
 				level = slog.LevelError

@@ -601,8 +601,8 @@ func TestNotificationDeliveryRuntimePositivePath(t *testing.T) {
 	if e = db.Close(); e != nil {
 		t.Fatal(e)
 	}
-	if e = runtime.Ready(ctx); e == nil {
-		t.Fatal("closed dependency remained ready")
+	if e = runtime.Ready(ctx); e != nil {
+		t.Fatalf("previously verified tables required another read: %v", e)
 	}
 	request("GET", "/v2/me/notifications", "repair958-session", 503, nil)
 }
