@@ -44,6 +44,7 @@ func TestUntradedPoolDetailAndList(t *testing.T) {
 		base, minimum, maximum, decay string
 		want                          float64
 	}{
+		{"newer than policy", -3601, "30", "10", "300", "199", 229},
 		{"zero hours", 0, "30", "10", "300", "199", 229},
 		{"partial hour", 3599, "30", "10", "300", "199", 229},
 		{"one hour", 3600, "30", "10", "300", "199", 129},
@@ -113,9 +114,19 @@ func TestUntradedPoolDetailAndList(t *testing.T) {
 		policy = store.NewPoolFeePolicy(values, time.Unix(head, 0))
 		checkUnavailable(t)
 	}
-	for _, blockTime := range []time.Time{{}, time.Unix(head-3601, 0)} {
-		policy = store.NewPoolFeePolicy(untradedPoolValues("30", "10", "300", "500"), blockTime)
-		checkUnavailable(t)
+	policy = store.NewPoolFeePolicy(untradedPoolValues("30", "10", "300", "500"), time.Time{})
+	checkUnavailable(t)
+	policy = store.NewPoolFeePolicy(untradedPoolValues("30", "10", "300", "199"), time.Unix(head-3601, 0))
+	policy.Stale = true
+	for _, tc := range []struct{ path, schema, quality string }{
+		{"/v2/pools/" + f.first, "PoolDetailResponse", "stale"},
+		{"/v2/pools?sort=new", "PoolListResponse", "stale"},
+		{"/v2/pools?sort=new&limit=1", "PoolListResponse", "partial"},
+	} {
+		got := assertV2Success(t, getV2(t, srv.URL+tc.path), tc.schema)
+		if got["quality"] != tc.quality {
+			t.Fatalf("%s: quality %v, want %s", tc.path, got["quality"], tc.quality)
+		}
 	}
 	policy = store.PoolFeePolicy{}
 	insertQualifiedFill(t, f.pool, f.first, 3, 75)
