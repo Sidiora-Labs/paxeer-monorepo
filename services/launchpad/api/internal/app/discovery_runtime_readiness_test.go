@@ -129,7 +129,7 @@ func TestDiscoveryRuntimeReadinessRecoversAfterFailedPass(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	// Exhausting the real pool proves the discovery check has its own deadline.
+	// After the schema check succeeds, discovery readiness must not borrow a connection.
 	db.SetMaxOpenConns(1)
 	connection, err := db.Conn(ctx)
 	if err != nil {
@@ -138,8 +138,9 @@ func TestDiscoveryRuntimeReadinessRecoversAfterFailedPass(t *testing.T) {
 	started := time.Now()
 	err = app.discoveryReady(context.Background())
 	connection.Close()
-	if !errors.Is(err, context.DeadlineExceeded) || time.Since(started) > 1500*time.Millisecond {
-		t.Fatalf("discovery readiness deadline: %v after %v", err, time.Since(started))
+	t.Logf("cached discovery readiness with exhausted pool took %v", time.Since(started))
+	if err != nil {
+		t.Fatalf("discovery readiness with exhausted pool: %v", err)
 	}
 }
 

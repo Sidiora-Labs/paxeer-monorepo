@@ -121,7 +121,7 @@ func TestRuntimeRetriesHTTPRecoversReadinessAndFeed(t *testing.T) {
 			runtime.mu.RLock()
 			pass := runtime.passes[name]
 			runtime.mu.RUnlock()
-			if pass.at.IsZero() || pass.err != nil {
+			if pass.readyUntil.IsZero() || pass.err != nil {
 				t.Fatalf("last pass did not recover: %+v", pass)
 			}
 			server := httptest.NewServer(runtime.Handler())
@@ -355,5 +355,139 @@ func TestRuntimeRetriesPushAndFinalErrors(t *testing.T) {
 	}
 	if err := (*PushRuntime)(nil).Run(context.Background()); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("nil push runtime: %v", err)
+	}
+}
+
+func TestRuntimeReadinessOneLatePass(t *testing.T) {
+	var jobs runtimeJobs
+	var probes []error
+	jobs.wait = func(context.Context, time.Duration) error {
+		probes = append(probes, jobs.ready())
+		if len(probes) == 3 {
+			return context.Canceled
+		}
+		return nil
+	}
+	job := runtimeJob{name: "discovery_events", interval: time.Second, timeout: 10 * time.Second, pass: func(context.Context) error {
+		if len(probes) == 1 {
+			return context.DeadlineExceeded
+		}
+		return nil
+	}}
+	if err := jobs.run(context.Background(), []runtimeJob{job}); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	t.Logf("ready after success, timeout, recovery = %v", probes)
+	for i, err := range probes {
+		if err != nil {
+			t.Errorf("probe after pass %d: %v, want ready", i+1, err)
+		}
+	}
+	if !errors.Is(jobs.ready(), ErrUnavailable) {
+		t.Fatal("stopped runtime remained ready")
+	}
+}
+
+func TestRuntimeReadinessFailureWindow(t *testing.T) {
+	now := time.Unix(100, 0)
+	jobs := runtimeJobs{now: func() time.Time { return now }}
+	steps := []struct {
+		second int
+		result error
+		want   error
+	}{
+		{0, context.DeadlineExceeded, ErrUnavailable}, // never succeeded
+		{1, nil, nil},
+		{6, context.DeadlineExceeded, nil},
+		{20, context.DeadlineExceeded, nil},
+		{35, context.DeadlineExceeded, nil}, // 29 seconds since the first failure
+		{36, context.DeadlineExceeded, ErrUnavailable},
+		{37, context.DeadlineExceeded, ErrUnavailable},
+		{38, nil, nil},
+		{39, context.DeadlineExceeded, nil}, // new streak
+	}
+	var index int
+	job := runtimeJob{name: "discovery_events", interval: time.Second, timeout: 10 * time.Second, pass: func(context.Context) error {
+		step := steps[index]
+		now = time.Unix(100+int64(step.second), 0)
+		return step.result
+	}}
+	jobs.wait = func(context.Context, time.Duration) error {
+		step := steps[index]
+		if got := jobs.ready(); !errors.Is(got, step.want) {
+			t.Errorf("at %ds: ready = %v, want %v", step.second, got, step.want)
+		}
+		index++
+		if index == len(steps) {
+			return context.Canceled
+		}
+		return nil
+	}
+	if err := jobs.run(context.Background(), []runtimeJob{job}); !errors.Is(err, context.Canceled) || index != len(steps) {
+		t.Fatalf("run ended after %d passes: %v", index, err)
+	}
+}
+
+func TestRuntimeReadinessHungPass(t *testing.T) {
+	now := time.Unix(100, 0)
+	jobs := runtimeJobs{now: func() time.Time { return now }}
+	started, release := make(chan struct{}), make(chan struct{})
+	first := true
+	job := runtimeJob{name: "discovery_events", interval: time.Second, timeout: 10 * time.Second, pass: func(context.Context) error {
+		if first {
+			first = false
+			return nil
+		}
+		close(started)
+		<-release // ignore cancellation until the test releases this pass
+		return ErrInvalid
+	}}
+	jobs.wait = func(context.Context, time.Duration) error { return nil }
+	done := make(chan error, 1)
+	go func() { done <- jobs.run(context.Background(), []runtimeJob{job}) }()
+	<-started
+	now = now.Add(40 * time.Second)
+	if err := jobs.ready(); err != nil {
+		t.Errorf("hung pass at 40s: %v", err)
+	}
+	now = now.Add(time.Second)
+	if err := jobs.ready(); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("hung pass at 41s: %v", err)
+	}
+	close(release)
+	if err := <-done; !errors.Is(err, ErrInvalid) || !errors.Is(jobs.ready(), ErrUnavailable) {
+		t.Fatalf("terminal failure: %v, ready = %v", err, jobs.ready())
+	}
+}
+
+func TestHTTPRuntimeReadinessCachesOnlyVerifiedTables(t *testing.T) {
+	runtime, _ := runtimeRetriesFixture(t)
+	ctx := context.Background()
+	now := time.Unix(100, 0)
+	runtime.now = func() time.Time { return now }
+	runtime.running = true
+	runtime.passes = map[string]runtimePass{"discovery_events": {readyUntil: now.Add(time.Minute)}}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := runtime.Ready(canceled); !errors.Is(err, context.Canceled) {
+		t.Fatalf("failed initial read: %v", err)
+	}
+	if _, err := runtime.DB.Exec("ALTER TABLE discovery_notifications.inbox RENAME TO hidden_inbox"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.Ready(ctx); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("missing table: %v", err)
+	}
+	if _, err := runtime.DB.Exec("ALTER TABLE discovery_notifications.hidden_inbox RENAME TO inbox"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.Ready(ctx); err != nil {
+		t.Fatalf("tables restored: %v", err)
+	}
+	if err := runtime.DB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.Ready(ctx); err != nil {
+		t.Fatalf("verified tables required another read: %v", err)
 	}
 }

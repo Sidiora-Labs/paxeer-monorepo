@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/discovery"
@@ -213,6 +214,7 @@ type RuntimeConfig struct {
 }
 type HTTPRuntime struct {
 	runtimeJobs
+	tablesSeen    atomic.Bool
 	DB            *sql.DB
 	Credentials   *Credentials
 	Accounts      *AccountClient
@@ -323,6 +325,10 @@ func (r *HTTPRuntime) Ready(ctx context.Context) error {
 			return e
 		}
 	}
+	// The API checks database liveness separately. Cache only a positive schema check.
+	if r.tablesSeen.Load() {
+		return nil
+	}
 	var exists bool
 	e := r.DB.QueryRowContext(ctx, `SELECT to_regclass('narrative_discovery.sources') IS NOT NULL AND to_regclass('discovery_notifications.inbox') IS NOT NULL`).Scan(&exists)
 	if e != nil {
@@ -331,6 +337,7 @@ func (r *HTTPRuntime) Ready(ctx context.Context) error {
 	if !exists {
 		return ErrUnavailable
 	}
+	r.tablesSeen.Store(true)
 	return nil
 }
 func (r *HTTPRuntime) Run(ctx context.Context) error {

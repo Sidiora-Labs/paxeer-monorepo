@@ -180,24 +180,21 @@ func readyHandler(deps HealthDeps) http.HandlerFunc {
 	}
 	reports := &advisoryLog{now: now, logger: logger, last: map[string]advisoryLogged{}}
 	var mu sync.Mutex
-	inflight := map[string]bool{}
+	type readinessRun struct {
+		done    chan struct{}
+		expired chan struct{}
+		err     error
+	}
+	inflight := map[string]*readinessRun{}
 	return func(w http.ResponseWriter, r *http.Request) {
 		failed := func(name, status string, err error) {
 			logger.ErrorContext(r.Context(), "readiness check failed", "check", name, "status", status, "err", err)
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), ReadinessTimeout)
 		defer cancel()
-		type result struct {
-			name     string
-			advisory bool
-			err      error
-		}
-		results := make(chan result, len(checks)+len(advisories))
 		statuses := map[string]string{}
 		listed := map[string]any{}
-		advised := map[string]bool{}
 		advise := func(name string, err error) {
-			advised[name] = true
 			if err == nil {
 				reports.record(r.Context(), name, "", nil, nil)
 				return
@@ -210,31 +207,50 @@ func readyHandler(deps HealthDeps) http.HandlerFunc {
 			listed[name] = entry
 			reports.record(r.Context(), name, word, lag, err)
 		}
-		pending := 0
-		pendingRequired := 0
 		healthy := true
-		claim := func(name string) bool {
+		start := func(name string, check Check) *readinessRun {
 			mu.Lock()
-			defer mu.Unlock()
-			if inflight[name] {
-				return false
-			}
-			inflight[name] = true
-			return true
-		}
-		run := func(name string, check Check, advisory bool) {
-			var err error
-			defer func() {
-				if cause := recover(); cause != nil {
-					err = fmt.Errorf("readiness_check_panicked: %v", cause)
-				}
-				mu.Lock()
-				delete(inflight, name)
+			if run := inflight[name]; run != nil {
 				mu.Unlock()
-				results <- result{name, advisory, err}
+				return run
+			}
+			runCtx, runCancel := context.WithCancel(context.WithoutCancel(r.Context()))
+			run := &readinessRun{done: make(chan struct{}), expired: make(chan struct{})}
+			inflight[name] = run
+			mu.Unlock()
+			deadline := time.Now().Add(ReadinessTimeout)
+			timer := time.AfterFunc(time.Until(deadline), func() {
+				close(run.expired)
+				runCancel()
+			})
+			go func() {
+				var err error
+				defer func() {
+					if cause := recover(); cause != nil {
+						err = fmt.Errorf("readiness_check_panicked: %v", cause)
+					}
+					// Publish expiry before done even if the timer callback is still pending.
+					if !timer.Stop() {
+						<-run.expired
+					} else if !time.Now().Before(deadline) {
+						close(run.expired)
+					}
+					runCancel()
+					mu.Lock()
+					run.err = err
+					delete(inflight, name)
+					close(run.done)
+					mu.Unlock()
+				}()
+				err = check(runCtx)
 			}()
-			err = check(ctx)
+			return run
 		}
+		type pendingRun struct {
+			run      *readinessRun
+			advisory bool
+		}
+		pending := map[string]pendingRun{}
 		for name, check := range checks {
 			if !checkName.MatchString(name) {
 				failed(name, "failed", fmt.Errorf("invalid readiness check name"))
@@ -248,56 +264,54 @@ func readyHandler(deps HealthDeps) http.HandlerFunc {
 				healthy = false
 				continue
 			}
-			if !claim(name) {
-				failed(name, "busy", fmt.Errorf("previous readiness check still running"))
-				statuses[name] = "busy"
+			pending[name] = pendingRun{run: start(name, check)}
+		}
+		for name, check := range advisories {
+			pending[name] = pendingRun{run: start(name, check), advisory: true}
+		}
+		wait := func(run *readinessRun) error {
+			select {
+			case <-run.expired:
+				return context.DeadlineExceeded
+			case <-run.done:
+			case <-ctx.Done():
+				// A later check may have finished while we waited on an earlier one.
+				select {
+				case <-run.done:
+				default:
+					return ctx.Err()
+				}
+			}
+			// Expiry takes precedence when both channels are closed.
+			select {
+			case <-run.expired:
+				return context.DeadlineExceeded
+			default:
+				return nil
+			}
+		}
+		for name, p := range pending {
+			timeout := wait(p.run)
+			if p.advisory {
+				if timeout != nil {
+					advise(name, fmt.Errorf("readiness advisory timed out: %w", timeout))
+				} else {
+					advise(name, p.run.err)
+				}
+				continue
+			}
+			if timeout != nil {
+				failed(name, "timeout", timeout)
+				statuses[name] = "timeout"
 				healthy = false
 				continue
 			}
-			pending++
-			pendingRequired++
-			go run(name, check, false)
-		}
-		for name, check := range advisories {
-			if !claim(name) {
-				advise(name, fmt.Errorf("previous readiness check still running"))
-				continue
-			}
-			pending++
-			go run(name, check, true)
-		}
-		for pending > 0 {
-			select {
-			case result := <-results:
-				pending--
-				if result.advisory {
-					advise(result.name, result.err)
-					continue
-				}
-				pendingRequired--
-				if result.err != nil {
-					failed(result.name, "failed", result.err)
-					statuses[result.name] = "failed"
-					healthy = false
-				} else {
-					statuses[result.name] = "ok"
-				}
-			case <-ctx.Done():
-				if pendingRequired > 0 {
-					healthy = false
-				}
-				pending = 0
-				for name := range checks {
-					if _, ok := statuses[name]; !ok {
-						failed(name, "timeout", ctx.Err())
-						statuses[name] = "timeout"
-					}
-				}
-				for name := range advisories {
-					if !advised[name] {
-						advise(name, fmt.Errorf("readiness advisory timed out: %w", ctx.Err()))
-					}
-				}
+			if p.run.err != nil {
+				failed(name, "failed", p.run.err)
+				statuses[name] = "failed"
+				healthy = false
+			} else {
+				statuses[name] = "ok"
 			}
 		}
 		var mem runtime.MemStats
