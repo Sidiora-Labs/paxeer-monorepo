@@ -315,11 +315,12 @@ def test_launchpad_docker_chart_declarations(tmp_path):
         names, module = chart_imports[0]
         imported = (web / "src/widgets/trading" / f"{module}.d.ts").resolve()
         assert imported == forwarder
-        required.update(name.strip() for name in names.split(","))
+        required.update(name.strip() for name in names.split(",") if name.strip())
     assert required == {
         "ChartingLibraryWidgetConstructor",
         "ChartingLibraryWidgetOptions",
         "IBasicDataFeed",
+        "IChartWidgetApi",
         "IChartingLibraryWidget",
         "LibrarySymbolInfo",
         "ResolutionString",
