@@ -36,6 +36,8 @@ type pendingTagNode struct {
 	receiptsAvailable bool
 	minedReadRefused  bool
 	sendRefused       bool
+	closedEstimates   int // requests turned away because no block is open
+	closedSends       int
 	quoting           config.QuoterConfig
 }
 
@@ -168,6 +170,11 @@ func (n *pendingTagNode) serveHTTP(w http.ResponseWriter, request *http.Request)
 	case "eth_gasPrice":
 		reply("0x3b9aca00")
 	case "eth_estimateGas":
+		if n.closedEstimates > 0 {
+			n.closedEstimates--
+			refuse(-32000, "no block is open; retry")
+			return
+		}
 		reply("0x186a0")
 	case "eth_sendRawTransaction":
 		var raw hexutil.Bytes
@@ -183,6 +190,11 @@ func (n *pendingTagNode) serveHTTP(w http.ResponseWriter, request *http.Request)
 			return
 		}
 		n.sent = append(n.sent, tx)
+		if n.closedSends > 0 {
+			n.closedSends--
+			refuse(-32000, "no block is open; retry")
+			return
+		}
 		if n.sendRefused {
 			refuse(-32000, "nonce too low")
 			return
@@ -408,4 +420,46 @@ func TestPendingTagServedStillHoldsBackWhileItDiffers(t *testing.T) {
 	defer node.mu.Unlock()
 	require.Positive(t, node.pendingRequests)
 	require.Empty(t, node.sent)
+}
+
+func TestSendBetweenBlocksRepeatsTheSameTransaction(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		estimates, sends int
+		sent             int
+		reason           string
+	}{
+		{"estimate once", 1, 0, 1, ""},
+		{"send once", 0, 1, 2, ""},
+		{"send three times", 0, 3, 4, ""},
+		{"send every time", 0, 9, 4, noBlockOpenReason},
+		{"estimate every time", 9, 0, 0, noBlockOpenReason},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r, node := newPendingTagRPC(t, "refused", "live")
+			node.closedEstimates, node.closedSends = tc.estimates, tc.sends
+			err := r.Place(context.Background(), pendingTagOrder(1))
+			require.Nil(t, r.pending)
+			if tc.reason == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tc.reason)
+				require.True(t, isRefusal(err))
+				require.Equal(t, tc.reason, reason(err))
+			}
+			node.mu.Lock()
+			defer node.mu.Unlock()
+			require.Len(t, node.sent, tc.sent)
+			for _, tx := range node.sent {
+				require.Equal(t, node.sent[0].Hash(), tx.Hash())
+			}
+		})
+	}
+	t.Run("another refusal is not repeated", func(t *testing.T) {
+		r, node := newPendingTagRPC(t, "refused", "live")
+		node.sendRefused = true
+		require.EqualError(t, r.Place(context.Background(), pendingTagOrder(1)), "nonce conflict")
+		require.Len(t, node.sent, 1)
+	})
 }

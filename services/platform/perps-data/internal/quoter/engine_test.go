@@ -317,11 +317,13 @@ func TestRoundsBoundTransactionsAndResumeReconciliation(t *testing.T) {
 	step(0, 4)
 	c.ctx = c.ctx.WithBlockTime(c.ctx.BlockTime().Add(time.Second))
 	c.price(t, "60100", c.ctx.BlockTime())
-	step(3, 1)
-	// Finish cancellation before placing the first replacement levels.
-	require.Equal(t, 4, c.places)
-	step(3, 2)
-	step(2, 4)
+	// Both transactions of a replacement fit into one round, or it waits. The
+	// ladder stays whole meanwhile.
+	for placed := 5; placed <= 8; placed++ {
+		step(2, 4)
+		require.Equal(t, placed, c.places)
+	}
+	step(0, 4)
 	for _, o := range orders(t, c) {
 		require.NotEqual(t, first[0].Round, o.Round)
 	}

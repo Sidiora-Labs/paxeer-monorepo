@@ -98,11 +98,19 @@ refused by the position check before placement. Collateral and self-cross
 omissions do not add to this count.
 
 Client ids encode market, side, level and round. Reconciliation retains matching
-orders, cancels obsolete orders by client id (by order id for an order without a
-client id), confirms cancellation, then places missing levels. A filled or
+orders and cancels obsolete orders by client id (by order id for an order without
+a client id). An obsolete order that has a successor on the same side and level
+is cancelled only after the successor rests, so both sides stay quoted during a
+renewal. When prices rise the asks are replaced first, when they fall the bids.
+If a successor does not fit beside the old orders because of the position cap,
+the collateral or a self-cross, one old order at a time is cancelled to make room
+for it. A placement refused for any reason other than its price, a failed cancel
+or a failed read withdraws the remaining old orders of the market. A filled or
 partially filled ladder is renewed around the current mark. Repeating a round
 after a refusal preserves the intended client ids. An uncertain submission
-retains its signed transaction and nonce until its receipt is resolved.
+retains its signed transaction and nonce until its receipt is resolved. When the
+node answers that no block is open, the same signed transaction is sent again up
+to three times within about two seconds.
 
 On the first snapshot of each market after startup, the engine tries once to
 keep its resting ladder. It keeps the orders only when all five conditions hold:
@@ -143,8 +151,9 @@ once around the list in order, and resets to the first market after a walk
 finishes without a transaction refused by the bound. The final market receives
 its closing snapshot after any transaction; unreached markets retain their last
 observed health. Cancel and place logs describe submitted transactions or dry
-plans. No replacement is placed in a market until obsolete orders have been
-cancelled. Shutdown drains all orders independently of the round budget,
+plans. Obsolete orders without a successor are cancelled first. A replacement
+starts only when the placement and its cancellation both fit in the round's
+bound; otherwise the old order stays until the next round. Shutdown drains all orders independently of the round budget,
 confirming each cancellation before sending the next.
 
 Dry and live quoting also work through a node that does not serve the pending

@@ -158,6 +158,8 @@ func rpcError(err error, transaction bool) error {
 	if transaction {
 		message := strings.ToLower(err.Error())
 		switch {
+		case strings.Contains(message, noBlockOpenReason):
+			return refused(noBlockOpenReason)
 		case strings.Contains(message, "insufficient funds"):
 			return refused("insufficient gas balance")
 		case strings.Contains(message, "underpriced"):
@@ -174,6 +176,21 @@ func rpcError(err error, transaction bool) error {
 		}
 	}
 	return failed("chain request failed")
+}
+
+// betweenBlocks repeats a request that the node turned away because no block was
+// open. The node took nothing, so the same request is sent, up to three times.
+func betweenBlocks(ctx context.Context, request func() error) error {
+	delay := 300 * time.Millisecond
+	for attempt := 0; ; attempt++ {
+		err := request()
+		if err == nil || attempt == 3 || !strings.Contains(strings.ToLower(err.Error()), noBlockOpenReason) || waitReadRetry(ctx, delay) != nil {
+			return err
+		}
+		if delay *= 2; delay > time.Second {
+			delay = time.Second
+		}
+	}
 }
 
 func (r *RPC) call(ctx context.Context, contract abi.ABI, to common.Address, at *big.Int, method string, args ...any) ([]any, error) {
@@ -559,7 +576,11 @@ func (r *RPC) send(ctx context.Context, to common.Address, data []byte, key stri
 		return rpcError(err, false)
 	}
 	message := ethereum.CallMsg{From: r.account, To: &to, Data: data, GasPrice: gasPrice}
-	gas, err := r.client.EstimateGas(ctx, message)
+	var gas uint64
+	err = betweenBlocks(ctx, func() (err error) {
+		gas, err = r.client.EstimateGas(ctx, message)
+		return err
+	})
 	if err != nil {
 		return rpcError(err, true)
 	}
@@ -570,7 +591,7 @@ func (r *RPC) send(ctx context.Context, to common.Address, data []byte, key stri
 		return failed("transaction refused")
 	}
 	r.pending = &pendingTx{tx: signed, to: to, data: slicesCopy(data), key: key}
-	if err := r.client.SendTransaction(ctx, signed); err != nil {
+	if err := betweenBlocks(ctx, func() error { return r.client.SendTransaction(ctx, signed) }); err != nil {
 		classified := rpcError(err, true)
 		if isRefusal(classified) {
 			r.pending = nil

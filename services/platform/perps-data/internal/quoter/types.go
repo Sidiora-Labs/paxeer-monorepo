@@ -78,11 +78,15 @@ var safeReasons = map[string]bool{
 	"chain request failed": true, "chain id mismatch": true, "invalid chain response": true,
 	"transaction pending": true, "transaction reverted": true, "insufficient gas balance": true,
 	"transaction underpriced": true, "nonce conflict": true, "transaction refused": true,
+	noBlockOpenReason: true,
 }
 
 func failed(text string) error  { return &ChainError{Reason: text} }
 func refused(text string) error { return &ChainError{Reason: text, Refused: true} }
 func isRefusal(err error) bool  { var e *ChainError; return errors.As(err, &e) && e.Refused }
+
+// noBlockOpenReason is the node's answer between two blocks; it took nothing.
+const noBlockOpenReason = "no block is open"
 
 const postOnlyWouldCrossReason = "PerpsPostOnlyWouldCross"
 
