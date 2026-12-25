@@ -35,6 +35,8 @@ export interface RecentRow {
   /** Decimal USDL per whole token; null renders a dash with `priceReason`. */
   price: string | null;
   priceReason: string | null;
+  /** False when this is the legacy reserve fallback, which may be older than the strip price. */
+  priceCurrent: boolean;
   mcap: number | null;
   mcapRaw?: string | null;
 }
@@ -79,7 +81,7 @@ export function toRailPairRow(row: ExploreRow, metadata: TokenMetadata | null, t
  * IF_POOL_DETAIL reserve price for a row from an older producer. Anything
  * that is not a plain decimal renders as unavailable.
  */
-export function toRecentRow(row: ExploreRow, price: string | null, priceReason: string | null = null): RecentRow {
+export function toRecentRow(row: ExploreRow, price: string | null, priceReason: string | null = null, priceCurrent = true): RecentRow {
   const plain = price !== null && /^\d+(\.\d+)?$/.test(price.trim()) ? price.trim() : null;
   return {
     tokenAddress: row.tokenAddress,
@@ -90,6 +92,7 @@ export function toRecentRow(row: ExploreRow, price: string | null, priceReason: 
     image: row.image,
     price: plain,
     priceReason: plain === null ? priceReason ?? 'The price is not available for this coin yet.' : null,
+    priceCurrent,
     mcap: row.mcap,
     mcapRaw: row.mcapRaw,
   };

@@ -3,7 +3,6 @@ import { launchpadGeometry } from '@/app/presentation-tokens';
 
 import { displayCoinText } from '@/utils/coin-text';
 import { useMemo, useState, type ReactNode } from 'react';
-import Link from 'next/link';
 import { Globe, Link as LinkIcon, MessageCircle, Send, Sprout, Users } from 'lucide-react';
 import { useExploreRows, type ExploreRow, type ExploreRowsState } from '@/widgets/explore/use-explore-rows';
 import type { TokenMetadata } from '@/widgets/home/types';
@@ -15,6 +14,7 @@ import { formatCount, formatCompactUsd } from '@/utils/format';
 import { userFacingMessage } from '@/core/user-facing-error';
 import { StatDash } from '@/ui/shared/stat-value';
 import { formatShare } from '@/core/market/pool-stats-display';
+import { TerminalCoinLink, type TerminalCoinPreview } from '../terminal-navigation';
 
 import { railTimeframes, type RailTimeframe } from '../left-rail/timeframe';
 
@@ -80,6 +80,7 @@ interface PairRowProps {
 
 function PairRow({ row, metadata, timeframe }: PairRowProps) {
   row = { ...row, name: displayCoinText(row.name, row.tokenAddress ?? row.poolAddress), symbol: displayCoinText(row.symbol, row.tokenAddress ?? row.poolAddress) };
+  const preview: TerminalCoinPreview = { poolAddress: row.poolAddress, tokenAddress: row.tokenAddress, name: row.name, symbol: row.symbol, image: row.image, mcapRaw: row.mcapRaw, volumeRaw: row.volume24hRaw, holders: row.holders };
   const change = windowChange(row, timeframe);
   const socials = pairSocials(metadata);
   const marketCap = row.mcapRaw === null
@@ -88,7 +89,7 @@ function PairRow({ row, metadata, timeframe }: PairRowProps) {
   const statisticsClass = 'flex h-full shrink-0 flex-col items-end justify-center gap-0.5';
   return (
     <li data-pool={row.poolAddress} className="sl-hairline relative flex h-11 items-center gap-2 bg-surface-1 px-2 transition-colors duration-fast hover:bg-surface-hover">
-      <Link prefetch={false} href={terminalPoolPath(row.poolAddress)} aria-label={`${row.symbol} ${row.name}`} className="absolute inset-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-[calc(var(--sl-focus-offset)*-1)] focus-visible:outline-focus" />
+      <TerminalCoinLink href={terminalPoolPath(row.poolAddress)} preview={preview} aria-label={`${row.symbol} ${row.name}`} className="absolute inset-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-[calc(var(--sl-focus-offset)*-1)] focus-visible:outline-focus" />
       <Avatar src={row.image} name={row.name} size="md" shape="square" decorative badge={row.stage ? <StageBadge stage={row.stage} size={launchpadGeometry.smallBadge} /> : undefined} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="flex min-w-0 items-baseline gap-1.5 text-sm">

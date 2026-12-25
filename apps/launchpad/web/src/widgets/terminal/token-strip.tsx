@@ -25,6 +25,7 @@ import { formatPrice, formatTokenAmount, formatCompactUsd } from '@/utils/format
 import { useTerminalLive } from './live-context';
 import { terminalOpenPanelEvent, terminalResetColumnsEvent } from './status-bar/model';
 import { PRODUCT_NAME } from '@/core/brand';
+import type { TerminalCoinPreview } from './terminal-navigation';
 
 export interface StripStat {
   key: 'ath' | 'price' | 'liquidity' | 'supply' | 'fees' | 'curve';
@@ -155,8 +156,40 @@ export function StripTitleLine({ symbol, name, tokenAddress, starred, onToggleSt
   );
 }
 
+function PreviewTokenStrip({ poolAddress, preview }: { poolAddress: string; preview: TerminalCoinPreview }) {
+  const watchlist = useWatchlist();
+  const symbol = displayCoinText(preview.symbol, preview.tokenAddress ?? poolAddress);
+  const name = displayCoinText(preview.name, preview.tokenAddress ?? poolAddress);
+  return (
+    <header aria-label={`${symbol} summary`} aria-busy="true" className="max-lg:contents flex min-h-13 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-none bg-surface-1 px-3 py-1">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5 max-lg:bg-surface-1 max-lg:px-3 max-lg:pt-1 lg:basis-64">
+        <Avatar src={preview.image} name={symbol} size="lg" shape="square" decorative className="size-11" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <StripTitleLine
+            symbol={symbol}
+            name={name}
+            tokenAddress={preview.tokenAddress ?? poolAddress}
+            starred={watchlist.check(poolAddress)}
+            onToggleStar={() => watchlist.toggle(poolAddress)}
+            onShare={() => { void shareCurrentPage(`${symbol} on ${PRODUCT_NAME}`); }}
+            onAlerts={() => window.dispatchEvent(new CustomEvent(terminalOpenPanelEvent, { detail: 'alerts' }))}
+          />
+        </div>
+      </div>
+      <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 max-lg:order-last max-lg:bg-surface-1 max-lg:p-3">
+        <StatTile label="All time high" value={null} loading size="row" className="min-w-16 [&>dd]:text-sm [&>dd]:tabular-nums" />
+        <StatTile label="Price" value={preview.priceRaw !== undefined && preview.priceRaw !== null ? formatSpotPrice(preview.priceRaw) : null} loading={preview.priceRaw === undefined || preview.priceRaw === null} size="row" className="min-w-16 max-lg:hidden [&>dd]:text-sm [&>dd]:tabular-nums" />
+        <StatTile label="Liquidity" value={preview.liquidityRaw !== undefined && preview.liquidityRaw !== null ? formatCompactUsd(preview.liquidityRaw, { raw: true, compact: true }) : null} loading={preview.liquidityRaw === undefined || preview.liquidityRaw === null} size="row" className="min-w-16 [&>dd]:text-sm [&>dd]:tabular-nums" />
+        <StatTile label="Supply" value={null} loading size="row" className="min-w-16 [&>dd]:text-sm [&>dd]:tabular-nums" />
+        <StatTile label="Total fees paid" value={null} loading size="row" className="min-w-16 [&>dd]:text-sm [&>dd]:tabular-nums" />
+        <StatTile label="Circulating share" value={null} loading size="row" className="min-w-16 [&>dd]:text-sm [&>dd]:tabular-nums" />
+      </dl>
+    </header>
+  );
+}
+
 /** Terminal coin identity strip: avatar, symbol, actions, socials and six pool stat tiles. */
-export default function TerminalTokenStrip({ poolAddress }: { poolAddress: string }) {
+export default function TerminalTokenStrip({ poolAddress, preview }: { poolAddress: string; preview?: TerminalCoinPreview | null }) {
   const snapshot = usePoolSnapshot(poolAddress);
   const data = snapshot.data ?? null;
   const live = useTerminalLive(poolAddress);
@@ -171,6 +204,8 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
   const initialPrice = useQueryClient().getQueryData<V2ContractTypes['Price'] | null>(queryKeys.poolPriceSnapshot(poolAddress));
   const watchlist = useWatchlist();
   const image = useTokenMetadata(data?.pool.tokenAddress ?? null);
+
+  if (snapshot.isPending && preview) return <PreviewTokenStrip poolAddress={poolAddress} preview={preview} />;
 
   if (snapshot.isPending) {
     return (
