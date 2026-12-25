@@ -228,6 +228,50 @@ defmodule Indexer.Fetcher.OnDemand.ContractCreatorTest do
            ]
   end
 
+  test "binary search finds distant creation heights within logarithmic probes" do
+    head = 56_400_000
+    creations = [3, 1_000, 12_000_000, 28_199_990, 40_000_000, 56_399_990]
+    Explorer.Chain.Cache.BlockNumber.set(:max, head)
+    {:ok, calls} = Agent.start_link(fn -> %{calls: %{}, heights: %{}} end)
+
+    EthereumJSONRPC.Mox
+    |> stub(:json_rpc, fn %{method: "eth_getTransactionCount", params: [address, quantity]}, _ ->
+      height = EthereumJSONRPC.quantity_to_integer(quantity)
+      creation = Agent.get(calls, &Map.fetch!(&1.heights, address))
+      Agent.update(calls, &update_in(&1, [:calls, creation], fn count -> (count || 0) + 1 end))
+      {:ok, if(height < creation, do: "0x0", else: "0x1")}
+    end)
+
+    Enum.each(creations, fn creation ->
+      address = insert(:address, contract_code: "0x1234")
+      Agent.update(calls, &put_in(&1, [:heights, to_string(address.hash)], creation))
+
+      assert :ok =
+               ContractCreatorOnDemand.trigger_fetch(
+                 address
+                 |> Repo.preload([:contract_creation_transaction, :contract_creation_internal_transaction])
+               )
+
+      assert eventually(fn -> match?({:pending_import, ^creation}, lookup(address.hash)) end)
+    end)
+
+    assert Enum.all?(Agent.get(calls, &Map.values(&1.calls)), &(&1 <= 30))
+  end
+
+  defp lookup(address_hash) do
+    case :ets.lookup(:contract_creator_lookup, to_string(address_hash)) do
+      [{_, value}] -> value
+      _ -> nil
+    end
+  end
+
+  defp eventually(fun, attempts \\ 100)
+  defp eventually(_fun, 0), do: false
+
+  defp eventually(fun, attempts) do
+    if fun.(), do: true, else: Process.sleep(20) && eventually(fun, attempts - 1)
+  end
+
   defp eth_get_transaction_count_mock(mox, contract_address_hash, block_number, nonce) do
     mox
     |> expect(:json_rpc, fn %{

@@ -770,6 +770,20 @@ defmodule Indexer.BufferedTask do
     {:noreply, %__MODULE__{state | init_task: :complete, init_task_delay: init_task_delay}}
   end
 
+  def handle_info(
+        {:DOWN, ref, :process, _pid, {:shutdown, _reason}},
+        %__MODULE__{init_task: ref} = state
+      ) do
+    {:stop, {:shutdown, :init_failed}, state}
+  end
+
+  def handle_info(
+        {:DOWN, ref, :process, _pid, _reason},
+        %__MODULE__{init_task: ref} = state
+      ) do
+    {:stop, {:shutdown, :init_failed}, state}
+  end
+
   # Handles the normal termination of a non-initial task, no action needed.
   def handle_info({:DOWN, _ref, :process, _pid, :normal}, state) do
     {:noreply, state}
@@ -1014,30 +1028,40 @@ defmodule Indexer.BufferedTask do
     parent = self()
 
     task =
-      Task.Supervisor.async(task_supervisor, fn ->
+      Task.Supervisor.async_nolink(task_supervisor, fn ->
         Logger.metadata(metadata)
 
-        {0, []}
-        |> callback_module.init(
-          # It accumulates entries into chunks until the maximum chunk size is
-          # reached, then pushes the chunk to the queue and trigger processing
-          # of the next batch of the queue's data. The chunk size is set to
-          # ensure it doesn't exceed the batch size used in `spawn_next_batch`,
-          # guaranteeing that all data in the queue can be included in
-          # processing batches.
-          fn
-            entry, {len, acc} when len + 1 >= max_batch_size ->
-              entries = Enum.reverse([entry | acc])
-              push_back(parent, entries)
+        try do
+          {0, []}
+          |> callback_module.init(
+            # It accumulates entries into chunks until the maximum chunk size is
+            # reached, then pushes the chunk to the queue and trigger processing
+            # of the next batch of the queue's data. The chunk size is set to
+            # ensure it doesn't exceed the batch size used in `spawn_next_batch`,
+            # guaranteeing that all data in the queue can be included in
+            # processing batches.
+            fn
+              entry, {len, acc} when len + 1 >= max_batch_size ->
+                entries = Enum.reverse([entry | acc])
+                push_back(parent, entries)
 
-              {0, []}
+                {0, []}
 
-            entry, {len, acc} ->
-              {len + 1, [entry | acc]}
-          end,
-          callback_module_state
-        )
-        |> catchup_remaining(max_batch_size, parent)
+              entry, {len, acc} ->
+                {len + 1, [entry | acc]}
+            end,
+            callback_module_state
+          )
+          |> catchup_remaining(max_batch_size, parent)
+        rescue
+          exception ->
+            log_callback_failure(callback_module, exception, __STACKTRACE__)
+            exit({:shutdown, {:buffered_task_callback_failed, exception.__struct__}})
+        catch
+          kind, reason ->
+            log_callback_exit(callback_module, kind, reason)
+            exit({:shutdown, {:buffered_task_callback_failed, fault_class(reason)}})
+        end
       end)
 
     schedule_next_buffer_flush(%__MODULE__{state | init_task: task.ref})
@@ -1402,7 +1426,45 @@ defmodule Indexer.BufferedTask do
         callback_module_state: callback_module_state
       }) do
     Logger.metadata(metadata)
-    callback_module.run(batch, callback_module_state)
+
+    try do
+      callback_module.run(batch, callback_module_state)
+    rescue
+      exception ->
+        log_callback_failure(callback_module, exception, __STACKTRACE__)
+        exit({:shutdown, {:buffered_task_callback_failed, exception.__struct__}})
+    catch
+      kind, reason ->
+        log_callback_exit(callback_module, kind, reason)
+        exit({:shutdown, {:buffered_task_callback_failed, fault_class(reason)}})
+    end
+  end
+
+  defp log_callback_failure(callback_module, exception, stacktrace) do
+    Logger.error(fn ->
+      "Buffered task callback #{inspect(callback_module)} failed with #{inspect(exception.__struct__)}\n" <>
+        Exception.format_stacktrace(sanitize_stacktrace(stacktrace))
+    end)
+  end
+
+  defp log_callback_exit(callback_module, kind, reason) do
+    Logger.error("Buffered task callback #{inspect(callback_module)} exited with #{kind}:#{fault_class(reason)}")
+  end
+
+  defp fault_class(%{__struct__: module}), do: module
+  defp fault_class(_), do: :term
+
+  defp sanitize_stacktrace(stacktrace) do
+    Enum.map(stacktrace, fn
+      {module, function, arguments, location} when is_list(arguments) ->
+        {module, function, length(arguments), location}
+
+      {module, function, arguments} when is_list(arguments) ->
+        {module, function, length(arguments)}
+
+      frame ->
+        frame
+    end)
   end
 
   # Initiates processing of the next batch of the queue's data after flushing the current buffers.

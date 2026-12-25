@@ -185,6 +185,66 @@ defmodule Indexer.Fetcher.PaxeerX.PriceUpdatesTest do
     assert Repo.get(PriceFeedScannedBlock, 13) == nil
   end
 
+  test "a lost connection or deadlock is retried without end", %{rest: rest, state: state} do
+    insert(:block, number: 11)
+    serve_block(rest, 11, "block_txs_empty.json")
+    Process.register(self(), PriceUpdates)
+    refuse_price_writes("40P01")
+
+    for attempt <- 0..11 do
+      assert :ok = PriceUpdates.run([{11, 0, nil, 9}], state)
+      assert_receive {:buffer, [{11, 1, _, 9}], false}, 2_000, "attempt #{attempt} was not put back"
+    end
+
+    assert Repo.get(PriceFeedScannedBlock, 11) == nil
+  end
+
+  test "a row the database never takes ends as failed after its limit", %{rest: rest, state: state} do
+    insert(:block, number: 11)
+    serve_block(rest, 11, "block_txs_empty.json")
+    Process.register(self(), PriceUpdates)
+    refuse_price_writes("23505")
+
+    assert :ok = PriceUpdates.run([{11, 0, nil, 0}], state)
+    assert_receive {:buffer, [{11, 1, _, 1}], false}, 2_000
+    assert Repo.get(PriceFeedScannedBlock, 11) == nil
+
+    assert :ok = PriceUpdates.run([{11, 9, nil, 9}], state)
+    assert %PriceFeedScannedBlock{status: "failed", error: error} = Repo.get(PriceFeedScannedBlock, 11)
+    assert error =~ "unique_violation"
+  end
+
+  for name <- [:throw, :exit] do
+    test "a node call that ends in #{name} costs no other block and shows no address", context do
+      %{rest: rest, rpc: rpc, state: state} = context
+      insert(:block, number: 10)
+      insert(:block, number: 11)
+      serve_block(rest, 10, "block_txs.json", [11])
+      serve(rpc, "/block_results", 200, "block_results.json")
+      Process.register(self(), PriceUpdates)
+      secret = "https://user:password-word@node.example/rpc"
+      stub(EthereumJSONRPC.Mox, :json_rpc, fn _requests, _options -> apply(:erlang, unquote(name), [secret]) end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert :ok = PriceUpdates.run([10, 11], state)
+        end)
+
+      # A throw reaches the block and counts against it. An exit is an ordinary failed
+      # refresh to the contract reader, and the block is stored without it.
+      if unquote(name) == :throw do
+        assert_receive {:buffer, [{10, 1, _, 1}], false}, 2_000
+        assert Repo.get(PriceFeedScannedBlock, 10) == nil
+      else
+        assert %PriceFeedScannedBlock{status: "scanned"} = Repo.get(PriceFeedScannedBlock, 10)
+        assert log =~ "market refresh failed"
+      end
+
+      assert %PriceFeedScannedBlock{status: "scanned"} = Repo.get(PriceFeedScannedBlock, 11)
+      refute log =~ "password-word"
+    end
+  end
+
   test "a rescanned height publishes nothing new", %{rest: rest, rpc: rpc, state: state} do
     insert(:block, number: 10)
     serve_block(rest, 10, "block_txs.json")
@@ -486,6 +546,19 @@ defmodule Indexer.Fetcher.PaxeerX.PriceUpdatesTest do
         Process.sleep(10)
         wait_until(done?, timeout - 10)
     end
+  end
+
+  # Every write of a block's updates fails with the given SQLSTATE; undone with the test's transaction.
+  defp refuse_price_writes(sqlstate) do
+    Repo.query!("""
+    CREATE FUNCTION refuse_price_writes() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'refused by the test' USING ERRCODE = '#{sqlstate}'; END $$
+    """)
+
+    Repo.query!("""
+    CREATE TRIGGER refuse_price_writes BEFORE INSERT OR DELETE ON paxeer_x_price_updates
+    FOR EACH STATEMENT EXECUTE FUNCTION refuse_price_writes()
+    """)
   end
 
   defp serve(bypass, path, status, fixture) do

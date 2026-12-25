@@ -47,7 +47,9 @@ defmodule Indexer.Fetcher.PaxeerX.PriceUpdates do
   @max_attempts 10
   @max_backoff_ms 300_000
   @never -9_223_372_036_854_775_808
-  @transient [:height_ahead, :unreachable]
+  @transient [:height_ahead, :unreachable, :transient_exception]
+  @connection_faults [DBConnection.ConnectionError, DBConnection.OwnershipError]
+  @data_fault_codes [:unique_violation, :check_violation, :not_null_violation, :numeric_value_out_of_range]
 
   @abi [
     %{
@@ -169,7 +171,9 @@ defmodule Indexer.Fetcher.PaxeerX.PriceUpdates do
           {:retry, entry, not_before - now}
 
         {number, attempts, _not_before, failures} ->
-          number |> scan_block(state) |> after_scan(number, attempts + 1, failures, now)
+          number
+          |> scan_one(state)
+          |> after_scan(number, attempts + 1, failures, now)
       end
     end)
     |> Enum.each(fn
@@ -178,14 +182,50 @@ defmodule Indexer.Fetcher.PaxeerX.PriceUpdates do
     end)
   end
 
+  # One bad height must not end the task that also carries the heights that succeed.
+  defp scan_one(number, state) do
+    scan_block(number, state)
+  rescue
+    exception -> {:error, log_fault(number, exception_fault(exception))}
+  catch
+    kind, reason -> {:error, log_fault(number, exit_fault(kind, reason))}
+  end
+
+  # Only names and codes leave this place: an exception's text can hold a node's URL.
+  # A lost connection, deadlock or lock timeout is retried without end. A row the
+  # database will never take counts toward the failure cap.
+  defp exception_fault(%Postgrex.Error{postgres: %{code: code}}) when code in @data_fault_codes,
+    do: {:callback_exception, {Postgrex.Error, code}}
+
+  # SQLSTATE class 22: the value itself is refused, whatever the kind.
+  defp exception_fault(%Postgrex.Error{postgres: %{code: code, pg_code: "22" <> _}}),
+    do: {:callback_exception, {Postgrex.Error, code}}
+
+  defp exception_fault(%Postgrex.Error{postgres: %{code: code}}), do: {:transient_exception, {Postgrex.Error, code}}
+  defp exception_fault(%Postgrex.Error{}), do: {:transient_exception, Postgrex.Error}
+  defp exception_fault(%module{}) when module in @connection_faults, do: {:transient_exception, module}
+  defp exception_fault(%module{}), do: {:callback_exception, module}
+
+  # An exit is another process gone or late, a throw is this block's own fault.
+  defp exit_fault(:exit, _reason), do: {:transient_exception, :exit}
+  defp exit_fault(kind, _reason), do: {:callback_exception, kind}
+
+  defp log_fault(number, fault) do
+    Logger.warning("price feed block #{number} failed with #{inspect(fault)}")
+    fault
+  end
+
+  # A reason can carry the text of a node's client, address and all.
+  defp describe(reason), do: reason |> inspect() |> String.replace(~r"\b\w+://[^\s\"\\]+", "<node>")
+
   defp normalize(number) when is_integer(number), do: {number, 0, nil, 0}
   defp normalize({_number, _attempts, _not_before, _failures} = entry), do: entry
 
   defp after_scan(:ok, _number, _attempts, _failures, _now), do: :ok
 
   defp after_scan({:error, {:height_unavailable, _} = reason}, number, _attempts, _failures, _now) do
-    Logger.warning("price feed block #{number} is no longer served by the configured nodes: #{inspect(reason)}")
-    PriceFeed.mark_unscannable(number, "unavailable", inspect(reason))
+    Logger.warning("price feed block #{number} is no longer served by the configured nodes: #{describe(reason)}")
+    PriceFeed.mark_unscannable(number, "unavailable", describe(reason))
   end
 
   defp after_scan({:error, {kind, _} = reason}, number, attempts, failures, now) when kind in @transient do
@@ -198,12 +238,25 @@ defmodule Indexer.Fetcher.PaxeerX.PriceUpdates do
   end
 
   defp after_scan({:error, reason}, number, _attempts, failures, _now) when failures + 1 >= @max_attempts do
-    Logger.error("price feed scan of block #{number} failed #{failures + 1} times: #{inspect(reason)}")
-    PriceFeed.mark_unscannable(number, "failed", inspect(reason))
+    Logger.error("price feed scan of block #{number} failed #{failures + 1} times: #{describe(reason)}")
+
+    try do
+      PriceFeed.mark_unscannable(number, "failed", describe(reason))
+    rescue
+      exception -> retry_mark(number, failures, exception_fault(exception))
+    catch
+      kind, reason -> retry_mark(number, failures, exit_fault(kind, reason))
+    end
   end
 
   defp after_scan({:error, reason}, number, attempts, failures, now) do
     retry(number, attempts, failures + 1, now, reason)
+  end
+
+  # The failure count stays one below the cap, so the next pass records the state again.
+  defp retry_mark(number, failures, fault) do
+    log_fault(number, fault)
+    retry(number, failures + 1, failures, System.monotonic_time(:millisecond), fault)
   end
 
   defp retry(number, attempts, failures, now, reason) do
@@ -211,11 +264,11 @@ defmodule Indexer.Fetcher.PaxeerX.PriceUpdates do
 
     if delay == @max_backoff_ms and backoff_ms(attempts - 1) < @max_backoff_ms do
       Logger.warning(
-        "price feed scan of block #{number} remains held after #{attempts} attempts; retry backoff reached #{delay}ms: #{inspect(reason)}"
+        "price feed scan of block #{number} remains held after #{attempts} attempts; retry backoff reached #{delay}ms: #{describe(reason)}"
       )
     end
 
-    Logger.debug("price feed scan of block #{number} failed, attempt #{attempts}: #{inspect(reason)}")
+    Logger.debug("price feed scan of block #{number} failed, attempt #{attempts}: #{describe(reason)}")
     {:retry, {number, attempts, now + delay, failures}, delay}
   end
 
@@ -281,7 +334,7 @@ defmodule Indexer.Fetcher.PaxeerX.PriceUpdates do
         end
 
       {:error, reason} ->
-        Logger.error("price feed market refresh failed: #{inspect(reason)}")
+        Logger.error("price feed market refresh failed: #{describe(reason)}")
     end
   end
 

@@ -63,6 +63,50 @@ defmodule Indexer.BufferedTaskTest do
     end
   end
 
+  defmodule MismatchedTask do
+    @behaviour BufferedTask
+
+    def init(initial, _reducer, _state), do: initial
+    def run(_batch, :expected), do: :ok
+  end
+
+  defmodule MismatchedInitTask do
+    @behaviour BufferedTask
+
+    def init(_initial, _reducer, :expected), do: {0, []}
+    def run(_batch, _state), do: :ok
+  end
+
+  defmodule RestartingInitTask do
+    @behaviour BufferedTask
+
+    def init(initial, reducer, %{agent: agent}) do
+      if Agent.get_and_update(agent, fn failed -> {failed, true} end) do
+        reducer.(:recovered, initial)
+      else
+        raise "init failed"
+      end
+    end
+
+    def run(batch, %{owner: owner}), do: send(owner, {:run, batch})
+  end
+
+  defmodule KilledInitTask do
+    @behaviour BufferedTask
+
+    def init(initial, reducer, %{agent: agent, owner: owner}) do
+      send(owner, {:init_pid, self()})
+
+      if Agent.get_and_update(agent, fn killed -> {killed, true} end) do
+        reducer.(:recovered, initial)
+      else
+        Process.exit(self(), :kill)
+      end
+    end
+
+    def run(batch, %{owner: owner}), do: send(owner, {:run, batch})
+  end
+
   test "init buffers initial entries then executes on-demand entries" do
     Process.register(self(), CounterTask)
     {:ok, buffer} = start_buffer(CounterTask)
@@ -118,6 +162,118 @@ defmodule Indexer.BufferedTaskTest do
     assert_receive {:run, {0, [:boom]}}, @assert_receive_timeout
     assert_receive {:run, {1, [:boom]}}, @assert_receive_timeout
     refute_receive _
+  end
+
+  test "callback failures do not log callback state or arguments" do
+    secret_url = "https://user:password-word@node.example/rpc"
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        start_supervised!({Task.Supervisor, name: BufferedTaskSup})
+
+        {:ok, buffer} =
+          start_supervised(
+            {BufferedTask,
+             [
+               {MismatchedTask,
+                state: secret_url,
+                task_supervisor: BufferedTaskSup,
+                flush_interval: 10,
+                max_batch_size: 1,
+                max_concurrency: 1,
+                poll: false},
+               [name: :buffered_secret_test]
+             ]}
+          )
+
+        BufferedTask.buffer(buffer, [:boom], false)
+        Process.sleep(300)
+        Logger.flush()
+        GenServer.stop(buffer)
+      end)
+
+    refute log =~ secret_url
+    refute log =~ "password-word"
+    assert log =~ "FunctionClauseError"
+  end
+
+  test "initial callback failures do not log callback state or arguments" do
+    secret_url = "https://user:password-word@node.example/rpc"
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        start_supervised!({Task.Supervisor, name: BufferedTaskSup})
+
+        start_supervised(
+          {BufferedTask,
+           [
+             {MismatchedInitTask,
+              state: secret_url,
+              task_supervisor: BufferedTaskSup,
+              flush_interval: :infinity,
+              max_batch_size: 1,
+              max_concurrency: 1,
+              poll: false},
+             [name: :buffered_secret_init_test]
+           ]}
+        )
+
+        Process.sleep(300)
+        Logger.flush()
+      end)
+
+    refute log =~ secret_url
+    refute log =~ "password-word"
+    assert log =~ "FunctionClauseError"
+  end
+
+  test "failed init restarts a non-polling task" do
+    {:ok, agent} = Agent.start_link(fn -> false end)
+    Process.register(self(), RestartingInitTask)
+    start_supervised!({Task.Supervisor, name: BufferedTaskSup})
+
+    {:ok, buffer} =
+      start_supervised(
+        {BufferedTask,
+         [
+           {RestartingInitTask,
+            state: %{agent: agent, owner: self()},
+            task_supervisor: BufferedTaskSup,
+            flush_interval: :infinity,
+            max_batch_size: 1,
+            max_concurrency: 1,
+            poll: false}
+         ]}
+      )
+
+    assert_receive {:run, [:recovered]}, 1_000
+    refute Process.alive?(buffer)
+  end
+
+  test "a killed init restarts a non-polling task" do
+    {:ok, agent} = Agent.start_link(fn -> false end)
+    Process.register(self(), KilledInitTask)
+    start_supervised!({Task.Supervisor, name: BufferedTaskSup})
+
+    {:ok, buffer} =
+      start_supervised(
+        {BufferedTask,
+         [
+           {KilledInitTask,
+            state: %{agent: agent, owner: self()},
+            task_supervisor: BufferedTaskSup,
+            flush_interval: :infinity,
+            max_batch_size: 1,
+            max_concurrency: 1,
+            poll: false}
+         ]}
+      )
+
+    assert_receive {:init_pid, pid}, 1_000
+    ref = Process.monitor(pid)
+    assert_receive {:DOWN, ^ref, :process, ^pid, :killed}, 1_000
+    assert_receive {:run, [:recovered]}, 1_000
+    refute Process.alive?(buffer)
   end
 
   test "run/1 allows tasks to be programmatically retried" do

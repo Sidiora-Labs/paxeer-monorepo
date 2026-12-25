@@ -409,8 +409,10 @@ defmodule EthereumJSONRPC.Utility.EndpointAvailabilityObserver do
   # ## Returns
   # - `:ok`
   @spec log_url_unavailable(String.t(), url_type(), [String.t()], EthereumJSONRPC.json_rpc_named_arguments()) :: :ok
-  defp log_url_unavailable(url, :ws, _unavailable_endpoints, _json_rpc_named_arguments) do
-    Logger.warning("URL #{inspect(url)} is unavailable")
+  defp log_url_unavailable(url, :ws, _unavailable_endpoints, json_rpc_named_arguments) do
+    Logger.warning(
+      "endpoint #{endpoint_label(:ws, endpoint_position(url, :ws, json_rpc_named_arguments))} is unavailable"
+    )
   end
 
   defp log_url_unavailable(url, url_type, unavailable_endpoints, json_rpc_named_arguments) do
@@ -426,7 +428,9 @@ defmodule EthereumJSONRPC.Utility.EndpointAvailabilityObserver do
         _ -> "switching to another #{url_type} url"
       end
 
-    Logger.warning("URL #{inspect(url)} is unavailable, #{fallback_url_message}")
+    Logger.warning(
+      "endpoint #{endpoint_label(url_type, endpoint_position(url, url_type, json_rpc_named_arguments))} is unavailable, #{fallback_url_message}"
+    )
   end
 
   # Logs an info message when a previously unavailable URL becomes available.
@@ -451,8 +455,26 @@ defmodule EthereumJSONRPC.Utility.EndpointAvailabilityObserver do
         _ -> ""
       end
 
-    Logger.info("URL #{inspect(url)} of #{url_type} type is available now#{message_extra}")
+    Logger.info(
+      "endpoint #{endpoint_label(url_type, endpoint_position(url, url_type, json_rpc_named_arguments))} is available now#{message_extra}"
+    )
   end
+
+  defp endpoint_position(_url, :ws, _json_rpc_named_arguments), do: nil
+
+  defp endpoint_position(url, url_type, json_rpc_named_arguments) do
+    json_rpc_named_arguments
+    |> Keyword.get(:transport_options, [])
+    |> CommonHelper.url_type_to_urls(url_type)
+    |> Enum.find_index(&(&1 == url))
+    |> case do
+      nil -> nil
+      index -> index + 1
+    end
+  end
+
+  defp endpoint_label(type, nil), do: to_string(type)
+  defp endpoint_label(type, position), do: "#{type}[#{position}]"
 
   # Returns a list of available URLs for the given URL type, excluding those marked as unavailable.
   #

@@ -22,6 +22,8 @@ defmodule Indexer.Fetcher.OnDemand.ContractCreator do
 
   @table_name :contract_creator_lookup
   @pending_blocks_cache_key "pending_blocks"
+  @retry_after_ms :timer.minutes(5)
+  @max_search_steps 64
 
   def start_link(_) do
     GenServer.start_link(__MODULE__, [], name: __MODULE__)
@@ -36,7 +38,7 @@ defmodule Indexer.Fetcher.OnDemand.ContractCreator do
     with false <- is_nil(address.contract_code),
          true <- is_nil(creator_hash),
          false <- Address.eoa_with_code?(address),
-         true <- :ets.insert_new(@table_name, {address_cache_name(address.hash), :in_progress}) do
+         true <- begin_lookup(address.hash) do
       GenServer.cast(__MODULE__, {:fetch, address})
     else
       _ ->
@@ -51,11 +53,22 @@ defmodule Indexer.Fetcher.OnDemand.ContractCreator do
     initial_block_ranges = %{
       left: 0,
       right: max_block_number,
-      previous_nonce: nil
+      readable_floor: nil,
+      zero_blocks: MapSet.new()
     }
 
     contract_creation_block_number = find_contract_creation_block_number(initial_block_ranges, address_hash)
 
+    if contract_creation_block_number == :not_known do
+      :ets.insert(@table_name, {address_cache_name(address_hash), {:retry_after, retry_after()}})
+      Logger.warning("contract creator block is not known from the available node history")
+      :ok
+    else
+      store_pending_creation_block(address_hash, contract_creation_block_number)
+    end
+  end
+
+  defp store_pending_creation_block(address_hash, contract_creation_block_number) do
     pending_blocks =
       case pending_blocks_cache() do
         [] ->
@@ -92,61 +105,178 @@ defmodule Indexer.Fetcher.OnDemand.ContractCreator do
   end
 
   defp find_contract_creation_block_number(block_ranges, address_hash) do
+    find_contract_creation_block_number(block_ranges, address_hash, nil, 0)
+  end
+
+  defp find_contract_creation_block_number(_block_ranges, _address_hash, _candidate, steps)
+       when steps >= @max_search_steps,
+       do: :not_known
+
+  defp find_contract_creation_block_number(
+         %{left: left, right: right, zero_blocks: zero_blocks},
+         _address_hash,
+         candidate,
+         _steps
+       )
+       when left >= right,
+       do: if(candidate_verified?(candidate, zero_blocks), do: candidate, else: :not_known)
+
+  defp find_contract_creation_block_number(block_ranges, address_hash, candidate, steps) do
     json_rpc_named_arguments = Application.get_env(:explorer, :json_rpc_named_arguments)
-    medium = trunc((block_ranges.right - block_ranges.left) / 2)
-    medium_position = block_ranges.left + medium
+
+    medium_position = div(block_ranges.left + block_ranges.right, 2)
 
     params = %{block_quantity: integer_to_quantity(medium_position), address: to_string(address_hash)}
 
     id_to_params = id_to_params([params])
 
-    with {:ok, response} <-
-           params
-           |> Map.merge(%{id: 0})
-           |> Nonce.request()
-           |> json_rpc(json_rpc_named_arguments) do
-      case Nonce.from_response(%{id: 0, result: response}, id_to_params) do
-        {:ok, %{nonce: 0}} ->
-          left_new = new_left_position(medium, medium_position)
-          block_ranges = Map.put(block_ranges, :left, left_new)
+    case read_nonce(params, id_to_params, json_rpc_named_arguments) do
+      {:ok, 0} ->
+        zero_blocks = MapSet.put(Map.get(block_ranges, :zero_blocks, MapSet.new()), medium_position)
 
-          maybe_continue_binary_search(block_ranges, address_hash, 0)
+        find_contract_creation_block_number(
+          %{block_ranges | left: medium_position + 1, zero_blocks: zero_blocks},
+          address_hash,
+          candidate,
+          steps + 1
+        )
 
-        {:ok, %{nonce: nonce}} when nonce > 0 ->
-          right_new = new_right_position(medium, medium_position)
-          block_ranges = Map.put(block_ranges, :right, right_new)
+      {:ok, nonce} when nonce > 0 ->
+        if medium_position == Map.get(block_ranges, :readable_floor) do
+          :not_known
+        else
+          find_contract_creation_block_number(
+            %{block_ranges | right: medium_position},
+            address_hash,
+            medium_position,
+            steps + 1
+          )
+        end
 
-          maybe_continue_binary_search(block_ranges, address_hash, nonce)
+      {:unavailable, floor} ->
+        next_left = max(block_ranges.left, floor || medium_position + 1)
+        next_left = if next_left <= medium_position, do: medium_position + 1, else: next_left
 
-        _ ->
-          Logger.error("Error while fetching 'eth_getTransactionCount' for address #{to_string(address_hash)}")
-          :timer.sleep(1000)
-          find_contract_creation_block_number(block_ranges, address_hash)
-      end
+        find_contract_creation_block_number(
+          %{block_ranges | left: next_left, readable_floor: floor || Map.get(block_ranges, :readable_floor)},
+          address_hash,
+          candidate,
+          steps + 1
+        )
+
+      {:error, _reason} ->
+        :not_known
     end
   end
 
-  defp new_left_position(medium, medium_position) do
-    if medium == 0, do: medium_position + 1, else: medium_position
-  end
+  defp read_nonce(params, id_to_params, json_rpc_named_arguments) do
+    request = params |> Map.put(:id, 0) |> Nonce.request()
 
-  defp new_right_position(medium, medium_position) do
-    if medium == 0, do: medium_position - 1, else: medium_position
-  end
+    case request |> json_rpc(json_rpc_named_arguments) |> nonce_result(id_to_params) do
+      {:ok, nonce} ->
+        {:ok, nonce}
 
-  defp maybe_continue_binary_search(block_ranges, address_hash, nonce) do
-    cond do
-      block_ranges.left == block_ranges.right ->
-        block_ranges.left
+      {:error, reason} ->
+        if age_error?(reason) do
+          case archive_named_arguments(json_rpc_named_arguments) do
+            nil ->
+              {:unavailable, earliest_available(reason)}
 
-      block_ranges.right - block_ranges.left == 1 && nonce !== block_ranges.previous_nonce ->
-        block_ranges.right
+            archive ->
+              case request |> json_rpc(archive) |> nonce_result(id_to_params) do
+                {:ok, nonce} ->
+                  {:ok, nonce}
 
-      true ->
-        block_ranges = Map.put(block_ranges, :previous_nonce, nonce)
-        find_contract_creation_block_number(block_ranges, address_hash)
+                {:error, archive_reason} ->
+                  if age_error?(archive_reason),
+                    do: {:unavailable, earliest_available(archive_reason)},
+                    else: {:error, archive_reason}
+              end
+          end
+        else
+          {:error, reason}
+        end
     end
   end
+
+  defp nonce_result({:ok, response}, id_to_params) do
+    response =
+      if is_map(response) and Map.has_key?(response, :error),
+        do: Map.put(response, :id, 0),
+        else: %{id: 0, result: response}
+
+    case Nonce.from_response(response, id_to_params) do
+      {:ok, %{nonce: nonce}} -> {:ok, nonce}
+      other -> other
+    end
+  end
+
+  defp nonce_result({:error, reason}, _id_to_params), do: {:error, reason}
+
+  defp archive_named_arguments(json_rpc_named_arguments) do
+    options = Keyword.get(json_rpc_named_arguments, :transport_options, [])
+    archive_urls = Keyword.get(options, :fallback_urls, [])
+
+    case archive_urls do
+      [] ->
+        nil
+
+      urls ->
+        Keyword.put(
+          json_rpc_named_arguments,
+          :transport_options,
+          options |> Keyword.put(:urls, urls) |> Keyword.put(:fallback_urls, [])
+        )
+    end
+  end
+
+  defp age_error?(%{code: -32_000, message: message}) when is_binary(message) do
+    String.contains?(String.downcase(message), [
+      "pruned",
+      "version does not exist",
+      "missing height",
+      "earliest available",
+      "historical state"
+    ])
+  end
+
+  defp age_error?(_), do: false
+
+  defp earliest_available(%{message: message}) when is_binary(message) do
+    case Regex.run(~r/earliest available(?: is)?\s+(\d+)/i, message) do
+      [_, height] -> String.to_integer(height)
+      _ -> nil
+    end
+  end
+
+  defp earliest_available(_), do: nil
+
+  defp begin_lookup(address_hash) do
+    key = address_cache_name(address_hash)
+    now = System.monotonic_time(:millisecond)
+
+    case :ets.lookup(@table_name, key) do
+      [] ->
+        :ets.insert_new(@table_name, {key, :in_progress})
+
+      [{^key, {:retry_after, at}}] ->
+        if at <= now do
+          :ets.insert(@table_name, {key, :in_progress})
+          true
+        else
+          false
+        end
+
+      _ ->
+        false
+    end
+  end
+
+  defp retry_after, do: System.monotonic_time(:millisecond) + @retry_after_ms
+
+  defp candidate_verified?(0, _zero_blocks), do: true
+  defp candidate_verified?(nil, _zero_blocks), do: false
+  defp candidate_verified?(candidate, zero_blocks), do: MapSet.member?(zero_blocks, candidate - 1)
 
   @impl true
   def init([]) do
