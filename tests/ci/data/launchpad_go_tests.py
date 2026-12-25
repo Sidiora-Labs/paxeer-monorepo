@@ -69,6 +69,7 @@ SERVICE_PACKAGES = {
         'github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/config',
         'github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/consumer',
         'github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/consumerhealth',
+        'github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/dbretry',
         'github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/holdings',
         'github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/httpapi',
         'github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/internaltest',
