@@ -99,6 +99,7 @@ export interface AgentTransactionRequest {
   chainId?: number;
 }
 export interface AgentTransactionBody {
+  idempotency_key?: string;
   tx: AgentTransactionRequest;
 }
 export interface AgentSimulationResponse {
@@ -123,6 +124,7 @@ export interface AgentTransactionReceipt {
   tx_hash: `0x${string}`;
 }
 export interface AgentSignResponse extends SignTxResponse {
+  replayed?: boolean;
   op: string;
   broadcast_deadline: string;
 }
@@ -136,6 +138,7 @@ export type AgentGatewayReceipt = { txHash: `0x${string}`; nonce: `0x${string}` 
     })
 );
 export interface AgentSendResponse {
+  replayed?: boolean;
   tx_hash: `0x${string}`;
   address: `0x${string}`;
   chain_id: number;
@@ -145,6 +148,7 @@ export interface AgentSendResponse {
 }
 /** An accepted broadcast whose receipt must be polled without resubmitting. */
 export interface AgentBroadcastOutcomeUnknown {
+  replayed?: boolean;
   error: 'outcome_unknown';
   tx_hash: `0x${string}`;
   nonce: number;
@@ -168,11 +172,13 @@ export interface AgentSignTypedDataRequest {
   };
 }
 export interface AgentTransferRequest {
+  idempotency_key?: string;
   token?: `0x${string}` | null;
   to: `0x${string}`;
   amount: string;
 }
 export interface AgentApproveRequest {
+  idempotency_key?: string;
   token: `0x${string}`;
   spender: `0x${string}`;
   amount: string;
@@ -363,7 +369,7 @@ export class AgentClient extends GatewayHttpClient {
     return this.readRequest(token, 'GET', '/v1/agent/nonce');
   }
 
-  simulate(token: string, body: AgentTransactionBody): Promise<AgentSimulationResponse> {
+  simulate(token: string, body: Pick<AgentTransactionBody, 'tx'>): Promise<AgentSimulationResponse> {
     return this.readRequest(token, 'POST', '/v1/agent/simulate', body);
   }
 

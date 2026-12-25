@@ -1,4 +1,5 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -64,11 +65,12 @@ const draft: ActionTransactionDraft = {
 };
 
 async function provisionPrincipal(subject: string): Promise<void> {
+  const publicKey = createHash('sha256').update(subject).digest('hex');
   await agents.upsertPrincipalOnVerify({
     did: subject,
     label: 'repair',
-    keyFingerprint: '0123456789abcdef',
-    publicKey: '01'.repeat(32),
+    keyFingerprint: publicKey.slice(0, 16),
+    publicKey,
   });
 }
 

@@ -43,7 +43,11 @@ import {
   type SignBody
 } from './bind.js';
 
-import { CustodyAuthorityError, publishCustodyAuthority } from '../agent/authority.js';
+import {
+  CustodyAuthorityError,
+  loadWalletInventory,
+  publishCustodyAuthority
+} from '../agent/authority.js';
 import type {
   AgentOriginalRequest,
   AgentReauthorization,
@@ -51,6 +55,7 @@ import type {
 } from '../attestor/client.js';
 import { unsignedTransactionBytes } from '../attestor/client.js';
 import { GasStationClient as StationClient, StationAdapterError } from '../sponsor/station.js';
+import { AgentKeyRegisteredError, findRegisteredPrincipalByPublicKey } from '../db/agents.js';
 
 export type GasStationClient = StationClient;
 
@@ -307,6 +312,8 @@ async function loadPrincipal(pool: Pool, did: string): Promise<AgentPrincipal> {
     [did]
   );
   if (!rows[0]) throw new ProvisionError('agent_unknown', 404, 'agent is not registered');
+  const registeredDid = await findRegisteredPrincipalByPublicKey(pool, rows[0].public_key);
+  if (registeredDid && registeredDid !== did) throw new AgentKeyRegisteredError(registeredDid);
   if (rows[0].is_frozen) throw new ProvisionError('agent_frozen', 403, 'agent is frozen');
   return rows[0];
 }
@@ -345,7 +352,7 @@ async function recordAudit(
   );
 }
 
-async function lockSubject(
+export async function lockSubject(
   pool: Pool,
   userId: string,
   kind: WalletKind
@@ -356,6 +363,15 @@ async function lockSubject(
       `provision:${userId}:${kind}`
     ]);
   } catch (err) {
+    if ((err as { code?: string } | null)?.code === '57014') {
+      // A cancellation can race with acquiring a session lock. Retire the session.
+      client.release(true);
+      throw new ProvisionError(
+        'provision_in_progress',
+        503,
+        'A wallet is already being set up for this account. Ask again in a few seconds.'
+      );
+    }
     client.release();
     throw err;
   }
@@ -445,9 +461,29 @@ async function createEvmKey(
   const archived = await findArchivedWallet({ userId, kind });
   if (archived) throw new WalletArchivedError(archived.id, archived.address);
   const attestors = requireAttestors(deps);
-  const keyId = `wallet:${userId}:${kind}:secp256k1:${row.evm_key_generation}`;
-  await updateRow(deps.pool, row.id, { evm_key_id: keyId });
-  row.evm_key_id = keyId;
+  let generation = row.evm_key_generation;
+  const keyIdFor = (n: number) => `wallet:${userId}:${kind}:secp256k1:${n}`;
+  let keyId = keyIdFor(generation);
+  if (kind === 'agent' && row.evm_key_id === keyId && row.evm_public_key === null) {
+    // The approver cannot change the owner of an existing generation admission.
+    // Only move past an unused admission, never a key with public material.
+    try {
+      const { keys } = loadWalletInventory();
+      const held = keys.find((entry) => entry.key_id === keyId);
+      if (held && held.owner !== owner && held.public_key === '') {
+        const occupied = new Set(keys.map((entry) => entry.key_id));
+        do {
+          keyId = keyIdFor(++generation);
+        } while (occupied.has(keyId));
+      }
+    } catch (err) {
+      // Leave the generation in place and let generate report pending as usual.
+      if (!(err instanceof CustodyAuthorityError)) throw err;
+    }
+  }
+  const reservation = { evm_key_generation: generation, evm_key_id: keyId, evm_key_owner: owner };
+  await updateRow(deps.pool, row.id, reservation);
+  Object.assign(row, reservation);
   let key;
   try {
     key = await attestors.generate(keyId, 'secp256k1', owner);
@@ -595,19 +631,12 @@ export async function provisionAccount(
   stage: 'wallet' | 'identity' = 'identity'
 ): Promise<ProvisionResult> {
   if (stage === 'identity' && subject.funding !== 'self') requireProvisionStation(deps);
-  let userId: string;
-  let kind: WalletKind;
-  let principal: AgentPrincipal | null = null;
-  if (subject.kind === 'standard') {
-    userId = subject.userId;
-    kind = 'standard';
-  } else {
-    principal = await loadPrincipal(deps.pool, subject.did);
-    userId = agentWalletUserId(subject.did);
-    kind = 'agent';
-  }
+  const userId = subject.kind === 'agent' ? agentWalletUserId(subject.did) : subject.userId;
+  const kind = subject.kind;
   const unlock = await lockSubject(deps.pool, userId, kind);
   try {
+    // Release may have frozen the agent while provisioning waited for the lock.
+    const principal = subject.kind === 'agent' ? await loadPrincipal(deps.pool, subject.did) : null;
     const row = await loadRow(deps.pool, userId, kind);
     if (row.state === 'refused') {
       throw new ProvisionRefusedError(row.refusal_reason ?? 'binding refused', null);

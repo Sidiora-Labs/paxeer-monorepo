@@ -51,6 +51,18 @@ export const NumericString = z
   .max(NUMERIC_MAX_CHARS, `numeric string exceeds ${NUMERIC_MAX_CHARS} digits`)
   .regex(/^\d+$/, 'must be a decimal integer string');
 
+/** Decimal string accepted by uint256-backed owner controls. */
+export const Uint256String = NumericString.refine(
+  (value) => {
+    try {
+      return BigInt(value) <= (1n << 256n) - 1n;
+    } catch {
+      return false;
+    }
+  },
+  'must be no greater than uint256 max'
+);
+
 /** EVM 20-byte address. */
 export const Address = z
   .string()

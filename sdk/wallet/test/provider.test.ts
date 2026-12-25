@@ -1170,6 +1170,7 @@ describe('PaxeerProvider binding completion at sign-in', () => {
     for (const state of ['unbound', 'pending']) {
       for (const [code, retriable] of [
         ['gas_station_unconfigured', false],
+        ['provision_in_progress', true],
         ['custody_inventory_pending', true],
         ['gas_station_unavailable', true],
         ['attestor_unavailable', true],
@@ -1259,6 +1260,7 @@ describe('PaxeerProvider binding completion at sign-in', () => {
       ['attestor_unavailable', true],
       ['gas_station_unavailable', true],
       ['attestors_unconfigured', false],
+      ['provision_in_progress', true],
       ['custody_inventory_pending', true],
       ['custody_authority_unavailable', true],
       ['other_service_error', false],

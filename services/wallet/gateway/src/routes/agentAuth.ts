@@ -6,6 +6,7 @@ import { ChallengeBody, VerifyBody } from '../schemas/agent.js';
 import { challengeMessage, parseDid, verifyAgentSignature } from '../auth/did.js';
 import { agentLaneEnabled, mintAgentToken } from '../auth/agentToken.js';
 import {
+  AgentKeyRegisteredError,
   consumeChallenge,
   createChallenge,
   findPrincipal,
@@ -106,6 +107,13 @@ export async function agentAuthRoutes(app: FastifyInstance): Promise<void> {
         publicKey: sig.publicKeyHex,
       });
     } catch (err) {
+      if (err instanceof AgentKeyRegisteredError) {
+        return reply.code(409).send({
+          error: 'agent_key_registered',
+          did: err.registeredDid,
+          message: 'This key is already registered. Sign in under the registered name or make a new key.',
+        });
+      }
       req.log.error({ err, did }, 'principal upsert failed');
       return reply.code(500).send({ error: 'principal_upsert_failed', detail: (err as Error).message });
     }

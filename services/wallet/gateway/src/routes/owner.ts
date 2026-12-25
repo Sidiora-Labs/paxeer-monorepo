@@ -10,6 +10,7 @@ import { withWalletLock } from '../util/walletLock.js';
 import {
   addBudget,
   addRule,
+  addRulesBatch,
   deactivateBudget,
   deleteRule,
   findPrincipal,
@@ -17,6 +18,7 @@ import {
   listActiveBudgets,
   listPrincipalsByOwner,
   listRules,
+  releasePrincipal,
   setPrincipalFrozen,
   upsertPolicy,
   type AgentPrincipalRow,
@@ -38,7 +40,7 @@ import {
 } from '../chainReads.js';
 import { NonceConflictError, sharedRpcPool, TransactionRejectedError } from '../rpc/pool.js';
 import { broadcastReserved } from '../nonce/store.js';
-import { query } from '../db/pool.js';
+import { getPool, query } from '../db/pool.js';
 import { removeRefusedSendReservation } from '../db/signatureAccounting.js';
 import { CustodyAuthorityError, publishCustodyAuthority } from '../agent/authority.js';
 import { AttestorError, attestorErrorBody, attestorErrorStatus } from '../attestor/client.js';
@@ -49,9 +51,11 @@ import {
   FundAgentBody,
   PolicyPatchBody,
   RuleBody,
+  RuleBatchBody,
   SweepBody,
 } from '../schemas/agent.js';
 import { SendTxHeaders } from '../schemas/tx.js';
+import { lockSubject, ProvisionError } from '../provision/state.js';
 
 const custodyRefusal: typeof agentCustodyRefusal = agentCustodyRefusal;
 
@@ -419,6 +423,59 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ did: principal.did, is_frozen: false });
   });
 
+  app.post('/v1/agents/:did/release', { preHandler: requireAuth }, async (req, reply) => {
+    const principal = await loadOwned(req, reply);
+    if (!principal) return;
+    const userId = agentWalletUserId(principal.did);
+    let unlock: () => Promise<void>;
+    try {
+      unlock = await lockSubject(getPool(), userId, 'agent');
+    } catch (err) {
+      if (err instanceof ProvisionError)
+        return reply.code(err.status).send({ error: err.code, message: err.message });
+      throw err;
+    }
+
+    try {
+      // The public key and wallet can each be durable before the principal link.
+      // Include archived wallets because their addresses may have received funds.
+      const walletState = await query<{ wallet_present: boolean; provisioned_address: boolean }>(
+        `select
+           exists (select 1 from wallets where user_id = $1 and kind = 'agent') as wallet_present,
+           exists (
+             select 1 from account_provisioning
+              where user_id = $1 and kind = 'agent'
+                and (wallet_id is not null or evm_public_key is not null)
+           ) as provisioned_address`,
+        [userId]
+      );
+      if (walletState.rows[0]?.wallet_present || walletState.rows[0]?.provisioned_address)
+        return reply.code(409).send({
+          error: 'agent_has_wallet',
+          message: 'This agent has a wallet. Revoke it instead.',
+        });
+      const released = await releasePrincipal(principal.did, req.user!.id);
+      if (!released) {
+        const current = await findPrincipal(principal.did);
+        if (!current || current.owner_user_id !== req.user!.id)
+          return reply.code(404).send({ error: 'not_found', message: 'no such agent' });
+        if (current.wallet_id !== null)
+          return reply.code(409).send({
+            error: 'agent_has_wallet',
+            message: 'This agent has a wallet. Revoke it instead.',
+          });
+        return reply.code(409).send({
+          error: 'agent_has_wallet',
+          message: 'This agent has a wallet. Revoke it instead.',
+        });
+      }
+    } finally {
+      await unlock();
+    }
+    if (!(await replicateOwnerMutation(reply))) return;
+    return reply.send({ did: principal.did, released: true });
+  });
+
   // ── Rules ─────────────────────────────────────────────────────────────────
 
   app.get('/v1/agents/:did/rules', { preHandler: requireAuth }, async (req, reply) => {
@@ -470,6 +527,53 @@ export async function ownerRoutes(app: FastifyInstance): Promise<void> {
         max_value_wei: rule.max_value_wei !== null ? rule.max_value_wei.toString() : null,
         note: rule.note,
       },
+    });
+  });
+
+  app.post('/v1/agents/:did/rules/batch', { preHandler: requireAuth }, async (req, reply) => {
+    const principal = await loadOwned(req, reply);
+    if (!principal) return;
+    const batch = RuleBatchBody.safeParse(req.body);
+    if (!batch.success)
+      return reply.code(400).send({ error: 'invalid_body', issues: batch.error.issues });
+
+    const rules: Parameters<typeof addRule>[0][] = [];
+    for (const [index, entry] of batch.data.rules.entries()) {
+      const parsed = RuleBody.safeParse(entry);
+      if (!parsed.success)
+        return reply.code(400).send({ error: 'invalid_body', index, issues: parsed.error.issues });
+      const value = validateRuleValue(parsed.data.subject, parsed.data.value);
+      if (!value) {
+        return reply.code(400).send({
+          error: 'invalid_rule_value',
+          index,
+          message: `value must be a ${parsed.data.subject === 'selector' ? '4-byte selector' : '20-byte address'}`,
+        });
+      }
+      const rule = parsed.data;
+      rules.push({
+        did: principal.did,
+        effect: rule.effect,
+        subject: rule.subject,
+        value,
+        maxValueWei: rule.max_value_wei != null ? BigInt(rule.max_value_wei) : null,
+        note: rule.note ?? null,
+        createdBy: req.user!.id,
+      });
+    }
+
+    const inserted = await addRulesBatch(rules);
+    if (!(await replicateOwnerMutation(reply))) return;
+    return reply.code(201).send({
+      did: principal.did,
+      rules: inserted.map((rule) => ({
+        id: rule.id,
+        effect: rule.effect,
+        subject: rule.subject,
+        value: rule.value,
+        max_value_wei: rule.max_value_wei !== null ? rule.max_value_wei.toString() : null,
+        note: rule.note,
+      })),
     });
   });
 

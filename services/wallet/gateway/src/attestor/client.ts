@@ -49,6 +49,9 @@ export const ATTESTOR_PATHS = {
   sign: '/v1/sign',
 } as const;
 
+/** Making or refreshing a key takes about 30 s; hanging up earlier ends the ceremony on every participant. */
+const KEY_OPERATION_TIMEOUT_MS = 90_000;
+
 export const AGENT_HEADERS = {
   key: 'X-Agent-Key',
   nonce: 'X-Agent-Nonce',
@@ -465,6 +468,27 @@ export interface InventoryCause {
   status: number | null;
 }
 
+export type AuthorityPublicationStep =
+  | 'inventory'
+  | 'database_state'
+  | 'signing'
+  | 'member_health'
+  | 'member_answer'
+  | 'too_few';
+
+export interface AuthorityPublicationMember {
+  node_id: string | null;
+  health_answered: boolean;
+  refusal_category: RefusalCategory | null;
+  refusal_code: string | null;
+  upstream_status: number | null;
+}
+
+export interface AuthorityPublicationReport {
+  step: AuthorityPublicationStep;
+  members: AuthorityPublicationMember[];
+}
+
 type InventoryTransportCode =
   | 'non_json_answer'
   | 'peer_certificate_unavailable'
@@ -510,6 +534,30 @@ export function inventoryMemberCause(member: InventoryMemberResult): InventoryCa
   return member.error ? (inventoryMemberCauses.get(member) ?? null) : null;
 }
 
+const AUTHORITY_LOG_CODES = new Set([
+  'token_missing',
+  'token_invalid',
+  'token_unavailable',
+  'agent_invalid',
+  'operator_required',
+  'policy_denied',
+  'quorum_too_few_signers',
+  'session_bad_request',
+  'session_failed',
+  'session_timeout',
+  'key_not_found',
+  'key_invalid_share',
+  'store_failed',
+  'store_audit_failed',
+  'participant_unreachable',
+  'malformed_refusal',
+  'authority_ack_mismatch',
+]);
+
+function authorityLogCode(code: string): string {
+  return AUTHORITY_LOG_CODES.has(code) ? code : 'other';
+}
+
 export function inventoryUnavailableCode(input: {
   nodeId: string | null;
   members: readonly { id: string; spki_sha256: string }[];
@@ -543,6 +591,7 @@ export interface AttestorClientOptions {
   quorum: number;
   healthIntervalMs: number;
   timeoutMs: number;
+  keyTimeoutMs?: number;
 }
 
 export interface SignInput {
@@ -704,6 +753,7 @@ export class AttestorClient {
   private readonly connectionPins = new WeakMap<TLSSocket, string>();
   private readonly sessionPins = new Map<string, string>();
   private readonly authorityAcks = new Map<string, string>();
+  private authorityPublicationReport: AuthorityPublicationReport | null = null;
 
   constructor(opts: AttestorClientOptions) {
     if (opts.endpoints.length !== 5 || opts.quorum !== 3) {
@@ -761,6 +811,10 @@ export class AttestorClient {
 
   selectQuorum(): QuorumMember[] {
     return selectQuorum(this.nodes, this.opts.quorum);
+  }
+
+  getAuthorityPublicationReport(): AuthorityPublicationReport | null {
+    return this.authorityPublicationReport;
   }
 
   async publishInventory(token: string, sequence: string): Promise<InventoryMemberResult[]> {
@@ -833,8 +887,20 @@ export class AttestorClient {
   }
 
   async publishAuthority(token: string, sequence: string, required: 3 | 5): Promise<void> {
+    this.authorityPublicationReport = null;
     await this.refreshHealth();
     const inventory = loadWalletInventory();
+    const memberReports: AuthorityPublicationMember[] = inventory.members.map((member) => {
+      const node = this.nodes.find((candidate) => candidate.nodeId === member.id);
+      return {
+        node_id: member.id,
+        health_answered: node !== undefined && node.latencyMs !== null,
+        refusal_category: null,
+        refusal_code: null,
+        upstream_status: null,
+      };
+    });
+    this.authorityPublicationReport = { step: 'member_health', members: memberReports };
     const nodes: QuorumMember[] = [];
     for (const node of this.nodes) {
       if (
@@ -867,10 +933,22 @@ export class AttestorClient {
         }),
       ),
     );
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled') return;
+      const member = memberReports.find((entry) => entry.node_id === nodes[index]!.nodeId);
+      if (!member) return;
+      const cause = inventoryCauseOf(result.reason);
+      member.refusal_category = cause.category;
+      // Without a category the code is this client's own; with one it came from the participant.
+      member.refusal_code = cause.category === null ? cause.code : authorityLogCode(cause.code);
+      member.upstream_status = cause.status;
+    });
+    this.authorityPublicationReport.step = 'member_answer';
     const refusal = firstRefusal(results, nodes, (endpoint, error) =>
       this.markDown(endpoint, error),
     );
     if (results.filter((result) => result.status === 'fulfilled').length < required) {
+      this.authorityPublicationReport.step = 'too_few';
       throw (
         refusal ??
         new AttestorQuorumError(
@@ -1298,9 +1376,21 @@ export class AttestorClient {
     });
     const body = JSON.stringify(wire);
     const settled = await Promise.allSettled(
-      members.map((m) => this.post(m, path, body, {}, (b) => parseKeyResponse(b, m.nodeId))),
+      members.map((m) =>
+        this.post(
+          m,
+          path,
+          body,
+          {},
+          (b) => parseKeyResponse(b, m.nodeId),
+          this.opts.keyTimeoutMs ?? Math.max(this.opts.timeoutMs, KEY_OPERATION_TIMEOUT_MS),
+        ),
+      ),
     );
-    const refusal = firstRefusal(settled, members, (e, r) => this.markDown(e, r));
+    const refusal = firstRefusal(settled, members, (e, r) => {
+      // One absent participant holds up all five; the health round finds which one it is.
+      if (inventoryCauseOf(r).code !== 'request_timed_out') this.markDown(e, r);
+    });
     if (refusal) throw refusal;
     const answers = settled.map((s) => (s as PromiseFulfilledResult<KeyResponseWire>).value);
     const first = answers[0]!;
@@ -1400,8 +1490,9 @@ export class AttestorClient {
     body: string,
     headers: Record<string, string>,
     parse: (body: unknown) => T,
+    timeoutMs = this.opts.timeoutMs,
   ): Promise<T> {
-    const res = await this.http('POST', `${member.endpoint}${path}`, body, headers);
+    const res = await this.http('POST', `${member.endpoint}${path}`, body, headers, timeoutMs);
     if (res.status !== 200)
       throw noteInventoryCause(refusalFromWire(res.body, member.nodeId), res.status);
     try {
@@ -1416,6 +1507,7 @@ export class AttestorClient {
     url: string,
     body: string | null,
     extra: Record<string, string>,
+    timeoutMs = this.opts.timeoutMs,
   ): Promise<HttpResult> {
     return new Promise((resolve, reject) => {
       const req = httpsRequest(
@@ -1423,7 +1515,7 @@ export class AttestorClient {
         {
           method,
           agent: this.agent,
-          timeout: this.opts.timeoutMs,
+          timeout: timeoutMs,
           headers: body
             ? {
                 ...extra,
@@ -1539,7 +1631,7 @@ export class AttestorClient {
       req.on('timeout', () =>
         req.destroy(
           noteInventoryCause(
-            new Error(`attestor request timed out after ${this.opts.timeoutMs} ms`),
+            new Error(`attestor request timed out after ${timeoutMs} ms`),
             null,
             'request_timed_out',
           ),

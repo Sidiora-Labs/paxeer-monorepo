@@ -377,7 +377,15 @@ async function agentUnknownOutcomeSendCountsTowardDailyCap() {
     expect(signatures.rows).toEqual([{ tx_hash: body.tx_hash, value_wei: '1' }]);
 
     const broadcastCount = broadcasts.size;
-    const refused = await signedPost(agent, '/v1/agent/send', payload);
+    const repeated = await signedPost(agent, '/v1/agent/send', payload);
+    expect(repeated.statusCode, repeated.body).toBe(409);
+    expect(repeated.json()).toMatchObject({
+      error: 'equal_request_already_made',
+      tx_hash: body.tx_hash,
+    });
+    const refused = await signedPost(agent, '/v1/agent/send', {
+      tx: { ...payload.tx, gas: '21001' },
+    });
     expect(refused.statusCode, refused.body).toBe(403);
     expect(refused.json()).toMatchObject({
       error: 'DAILY_VALUE_CAP',

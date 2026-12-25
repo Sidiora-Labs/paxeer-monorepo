@@ -260,6 +260,7 @@ export class NonceUsedError extends GatewayRefusalError {
 
 export function isRetriableProvisionCode(code: string): boolean {
   return (
+    code === 'provision_in_progress' ||
     code === 'gas_station_unavailable' ||
     code === 'attestor_unavailable' ||
     code === 'custody_inventory_pending' ||

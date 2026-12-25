@@ -1,3 +1,4 @@
+import { DatabaseError, type PoolClient } from 'pg';
 import type { FastifyRequest } from 'fastify';
 import {
   keccak256,
@@ -8,6 +9,8 @@ import {
 } from 'viem';
 import { env } from '../env.js';
 import { CustodyAuthorityError } from '../agent/authority.js';
+import { query } from '../db/pool.js';
+import { removeRefusedSendReservation, SignatureRequestConflict } from '../db/signatureAccounting.js';
 import { withWalletLock } from '../util/walletLock.js';
 import {
   agentWalletUserId,
@@ -78,6 +81,7 @@ export interface AgentTxInput {
 }
 
 export interface AuditMeta {
+  keyed?: boolean;
   request_hash: string;
   ip: string | null;
   user_agent: string | null;
@@ -294,11 +298,70 @@ async function transactionForRequest(
   return { ...params, ...gasParams, type: 'eip1559', chainId, nonce: expectedNonce };
 }
 
-/**
- * Policy-gate, then sign (and optionally broadcast) a transaction from the
- * agent's wallet. Releases any budget reserved by the policy gate if the send
- * itself fails, so a failed broadcast never burns an owner's grant.
- */
+interface AgentReservation {
+  to_address: string | null;
+  value_wei: string;
+  chain_id: number;
+  signed_evidence: Hex | null;
+  tx_hash: Hex | null;
+  created_at: Date;
+  operation_hash: Hex;
+}
+
+async function findAgentReservation(walletId: string, requestHash: string) {
+  const { rows } = await query<AgentReservation>(
+    `select s.to_address, s.value_wei::text, s.chain_id, s.created_at,
+            r.signed_evidence, r.tx_hash, r.operation_hash
+       from wallet_signature_reservations r
+       join wallet_signatures s on s.id = r.signature_id
+      where r.wallet_id = $1 and r.kind = 'transaction' and r.request_hash = $2`,
+    [walletId, requestHash]
+  );
+  return rows[0];
+}
+
+async function refundRefusedReplay(client: PoolClient, did: string, raw: Hex, hash: Hex): Promise<void> {
+  const { r, s, v, yParity, ...unsigned } = parseTransaction(raw);
+  const { rows } = await client.query<{ id: string }>(
+    `select id from custody_budget_reservations
+      where did = $1 and unsigned_transaction = $2 for update`,
+    [did, unsignedTransactionBytes(unsigned)]
+  );
+  if (rows.length !== 1) {
+    console.warn('[agent] expected one custody budget reservation for refused retry', { hash, count: rows.length });
+    return;
+  }
+  try {
+    await releaseCustodyBudgetReservation(rows[0]!.id, did, client);
+  } catch (error) {
+    // A database failure must roll back the whole replay. An unavailable
+    // grant still permits freeing a definitively refused payment.
+    if (error instanceof DatabaseError) throw error;
+    console.warn('[agent] custody budget refund failed for refused retry', { hash });
+  }
+}
+
+function matchesRequest(row: AgentReservation, tx: AgentTxInput, chainId: number): boolean {
+  if (
+    (row.to_address?.toLowerCase() ?? null) !== (tx.to?.toLowerCase() ?? null) ||
+    BigInt(row.value_wei) !== (tx.value ?? 0n) ||
+    row.chain_id !== chainId
+  )
+    return false;
+  if (!row.signed_evidence) return true;
+  const signed = parseTransaction(row.signed_evidence);
+  return (
+    (signed.data?.toLowerCase() ?? '0x') === (tx.data?.toLowerCase() ?? '0x') &&
+    (tx.nonce === undefined || signed.nonce === tx.nonce) &&
+    (tx.gas === undefined || signed.gas === tx.gas) &&
+    (tx.maxFeePerGas === undefined || signed.maxFeePerGas === tx.maxFeePerGas) &&
+    (tx.maxPriorityFeePerGas === undefined || signed.maxPriorityFeePerGas === tx.maxPriorityFeePerGas)
+  );
+}
+
+const reusedKey: ExecResult = { status: 409, body: { error: 'idempotency_key_reused' } };
+
+/** Resolve retries under the nonce lock before charging policy or asking custody to sign. */
 export async function executeAgentTransaction(args: {
   ctx: AgentCtx;
   intent: AgentTxIntent;
@@ -324,7 +387,6 @@ export async function executeAgentTransaction(args: {
 
   const wallet = await getAgentWallet(ctx.did);
   if (!wallet) return { status: 409, body: { error: 'agent_wallet_not_provisioned' } };
-  const [policy, rules] = await Promise.all([getPolicy(ctx.did), listRules(ctx.did)]);
 
   const chainId = tx.chainId ?? env.HYPERPAXEER_CHAIN_ID;
   const valueWei = tx.value ?? 0n;
@@ -349,41 +411,122 @@ export async function executeAgentTransaction(args: {
   let txHash: Hex | null = null;
   let signedTx: Hex | null = null;
   let receipt: SequencerReceiptResult | null = null;
-  let reservedBudgetId: string | null = null;
-  let reservedValueWei = 0n;
-  let custodyBudgetReservationId: string | null = null;
-  const broadcastDeadline = new Date(Date.now() + BROADCAST_GRACE_MS).toISOString();
+  let replayed = false;
+  let broadcastDeadline = new Date(Date.now() + BROADCAST_GRACE_MS).toISOString();
   try {
-    let pendingSignature: PendingAgentSignature | undefined;
-    if (ctx.custody?.reauthorization) {
-      const wire = JSON.parse(ctx.custody.reauthorization.body) as {
-        kind?: unknown;
-        transaction?: unknown;
-      };
-      if (
-        wire.kind === 'evm_tx' &&
-        typeof wire.transaction === 'string' &&
-        /^[0-9a-f]+$/.test(wire.transaction)
-      ) {
-        const transaction = parseUnsignedAgentTransaction(wire.transaction);
-        if (
-          transaction.type === 'eip1559' &&
-          transaction.chainId === (tx.chainId ?? wallet.chain_id) &&
-          (transaction.to?.toLowerCase() ?? null) === (tx.to?.toLowerCase() ?? null) &&
-          (transaction.value ?? 0n) === (tx.value ?? 0n) &&
-          (transaction.data?.toLowerCase() ?? '0x') === (tx.data?.toLowerCase() ?? '0x')
-        ) {
-          pendingSignature = {
-            requestHash: audit.request_hash,
-            operationHash: keccak256(serializeTransaction(transaction)),
+    const signed = await withWalletLock<
+      ExecResult | {
+        raw: Hex | null;
+        hash: Hex | null;
+        error: unknown;
+        receipt?: SequencerReceiptResult | null;
+      }
+    >(wallet.address, async (lease) => {
+      const prior = await findAgentReservation(wallet.id, audit.request_hash);
+      if (prior) {
+        if (audit.keyed && !matchesRequest(prior, tx, chainId)) return reusedKey;
+        const hash = prior.tx_hash ?? (prior.signed_evidence && keccak256(prior.signed_evidence));
+        if (hash) {
+          if (!audit.keyed) {
+            return {
+              status: 409,
+              body: {
+                error: 'equal_request_already_made',
+                tx_hash: hash,
+                message: 'An equal request was already made. Send a new idempotency_key to make it again.',
+              },
+            };
+          }
+          replayed = true;
+          broadcastDeadline = new Date(prior.created_at.getTime() + BROADCAST_GRACE_MS).toISOString();
+          if (!broadcast || !prior.signed_evidence) return { raw: prior.signed_evidence, hash, error: null };
+          const raw = prior.signed_evidence;
+          const readOutcome = async () => {
+            const [held, seen] = await Promise.all([
+              sharedRpcPool().sequencerReceipt(hash).catch(() => undefined),
+              sharedRpcPool().lookupTransaction(hash, null).catch(() => undefined),
+            ]);
+            if ((held && held.rung !== 'submitted') || seen?.known) return 'known';
+            return held === null && seen?.unreachable.length === 0 ? 'absent' : 'uncertain';
           };
+          const before = await readOutcome();
+          if (before === 'known') return { raw, hash, error: null };
+          // The first send may never have reached the chain. The same bytes can only be paid once.
+          txHash = hash;
+          signedTx = raw;
+          try {
+            const { member, receipt } = await sharedRpcPool().sendRawTransactionVia(raw);
+            await lease.track(parseTransaction(raw).nonce!, hash, member);
+            return { raw, hash, error: null, receipt };
+          } catch (error) {
+            if (
+              error instanceof TransactionRejectedError ||
+              (error instanceof NonceConflictError && error.consumed)
+            ) {
+              // The original bytes may have landed between the first read and the refusal.
+              const after = await readOutcome();
+              if (after === 'known') return { raw, hash, error: null };
+              if (before !== 'absent' || after !== 'absent') {
+                // Keep the hash on the 502 instead of suggesting a fresh nonce.
+                return { raw, hash: null, error: new Error(error.message) };
+              }
+              // Refund both charges and free the retry record in a single commit.
+              await removeRefusedSendReservation(
+                wallet.user_id,
+                wallet.id,
+                audit.request_hash,
+                hash,
+                (client) => refundRefusedReplay(client, ctx.did, raw, hash)
+              );
+              signedTx = null;
+              txHash = null;
+            }
+            return { raw, hash: null, error };
+          }
         }
       }
-    }
 
-    const signed = await withWalletLock<
-      ExecResult | { raw: Hex; hash: Hex | null; error: unknown; receipt?: SequencerReceiptResult | null }
-    >(wallet.address, async (lease) => {
+      let pendingSignature: PendingAgentSignature | undefined;
+      if (ctx.custody?.reauthorization) {
+        const wire = JSON.parse(ctx.custody.reauthorization.body) as {
+          kind?: unknown;
+          transaction?: unknown;
+        };
+        if (
+          wire.kind === 'evm_tx' &&
+          typeof wire.transaction === 'string' &&
+          /^[0-9a-f]+$/.test(wire.transaction)
+        ) {
+          const transaction = parseUnsignedAgentTransaction(wire.transaction);
+          const operationHash = keccak256(serializeTransaction(transaction));
+          if (audit.keyed && prior && prior.operation_hash === operationHash &&
+              (transaction.data?.toLowerCase() ?? '0x') !== (tx.data?.toLowerCase() ?? '0x'))
+            return reusedKey;
+          if (
+            transaction.type === 'eip1559' &&
+            transaction.chainId === (tx.chainId ?? wallet.chain_id) &&
+            (transaction.to?.toLowerCase() ?? null) === (tx.to?.toLowerCase() ?? null) &&
+            (transaction.value ?? 0n) === (tx.value ?? 0n) &&
+            (transaction.data?.toLowerCase() ?? '0x') === (tx.data?.toLowerCase() ?? '0x')
+          ) {
+            pendingSignature = {
+              requestHash: audit.request_hash,
+              operationHash,
+            };
+          }
+        }
+      }
+      // An unsigned reservation only has the hash of the full envelope. Check it
+      // before policy, and reuse the prepared nonce if this is the second leg.
+      let prepared: TransactionSerializable | undefined;
+      if (prior && audit.keyed) {
+        prepared = await transactionForRequest(ctx, wallet, tx, lease);
+        if (prior.operation_hash !== keccak256(serializeTransaction(prepared))) {
+          await lease.release(prepared.nonce!);
+          return reusedKey;
+        }
+      }
+      const [policy, rules] = await Promise.all([getPolicy(ctx.did), listRules(ctx.did)]);
       const decision = await evaluateAgent({
         principal: ctx.principal,
         policy,
@@ -392,77 +535,94 @@ export async function executeAgentTransaction(args: {
         pendingSignature,
       });
       if (!decision.allow) {
+        if (prepared) await lease.release(prepared.nonce!);
         return {
           status: 403,
           body: { error: decision.code, message: decision.message, ...decision.detail },
         };
       }
-      reservedBudgetId = decision.reservedBudgetId;
-      reservedValueWei = decision.reservedValueWei;
-      const account = await getMigrationAwareSigningAccountForRow(
-        wallet,
-        ctx.custody
-          ? {
-              scheme: 'agent_request',
-              publicKey: ctx.principal.public_key,
-              ...ctx.custody,
-            }
-          : undefined,
-        undefined,
-        undefined,
-        {
-          subject: ctx.did,
-          route: ctx.custody?.origin.method ?? '/v1/agent',
-          requestHash: audit.request_hash,
+      let custodyBudgetReservationId: string | null = null;
+      try {
+        const account = await getMigrationAwareSigningAccountForRow(
+          wallet,
+          ctx.custody
+            ? {
+                scheme: 'agent_request',
+                publicKey: ctx.principal.public_key,
+                ...ctx.custody,
+              }
+            : undefined,
+          undefined,
+          undefined,
+          {
+            subject: ctx.did,
+            route: ctx.custody?.origin.method ?? '/v1/agent',
+            requestHash: audit.request_hash,
+            requireRequestMatch: true,
+          }
+        );
+        const transaction = prepared ?? await transactionForRequest(ctx, wallet, tx, lease);
+        if (decision.reservedBudgetId && ctx.custody) {
+          custodyBudgetReservationId = await bindCustodyBudgetReservation({
+            did: ctx.did,
+            budgetId: decision.reservedBudgetId,
+            valueWei: decision.reservedValueWei,
+            requestNonce: ctx.custody.origin.nonce,
+            transaction,
+          });
         }
-      );
-      const transaction = await transactionForRequest(ctx, wallet, tx, lease);
-      if (decision.reservedBudgetId && ctx.custody) {
-        custodyBudgetReservationId = await bindCustodyBudgetReservation({
-          did: ctx.did,
-          budgetId: decision.reservedBudgetId,
-          valueWei: decision.reservedValueWei,
-          requestNonce: ctx.custody.origin.nonce,
-          transaction,
-        });
+        const raw = await account.signTransaction(transaction);
+        signedTx = raw;
+        if (!broadcast) {
+          await recordTransactionSignature(null);
+          await lease.track(transaction.nonce!, keccak256(raw), null);
+          return { raw, hash: null, error: null };
+        }
+        txHash = keccak256(raw);
+        const sent = await broadcastReserved(lease, transaction.nonce!, raw, (r) =>
+          sharedRpcPool().sendRawTransactionVia(r)
+        );
+        if (
+          sent.error instanceof TransactionRejectedError ||
+          (sent.error instanceof NonceConflictError && sent.error.consumed)
+        ) {
+          await removeRefusedSendReservation(wallet.user_id, wallet.id, audit.request_hash, txHash);
+          signedTx = null;
+          txHash = null;
+        } else {
+          await recordTransactionSignature(txHash);
+        }
+        return { raw, ...sent };
+      } catch (error) {
+        if (signedTx === null && !(error instanceof AttestorReauthorizationRequired)) {
+          await removeRefusedSendReservation(wallet.user_id, wallet.id, audit.request_hash, null);
+        }
+        throw error;
+      } finally {
+        // A challenge retains the unsigned policy row but returns this leg's grant.
+        // Signed bytes with an uncertain outcome keep both charges.
+        if (decision.reservedBudgetId && signedTx === null) {
+          if (custodyBudgetReservationId)
+            await releaseCustodyBudgetReservation(custodyBudgetReservationId, ctx.did);
+          else await releaseBudget(decision.reservedBudgetId, decision.reservedValueWei);
+        }
       }
-      const raw = await account.signTransaction(transaction);
-      signedTx = raw;
-      if (!broadcast) {
-        await recordTransactionSignature(null);
-        await lease.track(transaction.nonce!, keccak256(raw), null);
-        return { raw, hash: null, error: null };
-      }
-      txHash = keccak256(raw);
-      const sent = await broadcastReserved(lease, transaction.nonce!, raw, (r) =>
-        sharedRpcPool().sendRawTransactionVia(r)
-      );
-      if (
-        sent.error instanceof TransactionRejectedError ||
-        sent.error instanceof NonceConflictError
-      ) {
-        txHash = null;
-        signedTx = null;
-      }
-      if (signedTx !== null) await recordTransactionSignature(txHash);
-      return { raw, ...sent };
     });
     if ('status' in signed) return signed;
     if (signed.error !== null) throw signed.error;
     txHash = signed.hash;
     signedTx = signed.raw;
-    if (broadcast && txHash && env.CHAIN_RECEIPT_SOURCE === 'sequencer')
-      receipt =
-        signed.receipt !== undefined
-          ? signed.receipt
+    if (broadcast && txHash && env.CHAIN_RECEIPT_SOURCE === 'sequencer') {
+      // A null receipt is already a completed read. Keep a replay's hash even during an outage.
+      receipt = signed.receipt !== undefined
+        ? signed.receipt
+        : replayed
+          ? await sharedRpcPool().sequencerReceipt(txHash).catch(() => null)
           : await sharedRpcPool().sequencerReceiptAfterBroadcast(txHash);
-  } catch (err) {
-    // The send failed — give back any budget the gate reserved.
-    if (reservedBudgetId && signedTx === null) {
-      if (custodyBudgetReservationId)
-        await releaseCustodyBudgetReservation(custodyBudgetReservationId, ctx.did);
-      else await releaseBudget(reservedBudgetId, reservedValueWei);
     }
+  } catch (err) {
+    if (err instanceof SignatureRequestConflict)
+      return { status: 409, body: { error: 'transaction_reserved_by_another_request' } };
     const refused = custodyRefusal(err);
     if (refused) return refused;
     const detail = (err as Error).message;
@@ -480,6 +640,7 @@ export async function executeAgentTransaction(args: {
     status: 200,
     body: broadcast
       ? {
+          ...(replayed ? { replayed: true } : {}),
           tx_hash: txHash,
           address: wallet.address,
           chain_id: chainId,
@@ -488,6 +649,7 @@ export async function executeAgentTransaction(args: {
           rung: receipt?.rung ?? 'submitted',
         }
       : {
+          ...(replayed ? { replayed: true } : {}),
           signed_tx: signedTx,
           address: wallet.address,
           chain_id: chainId,

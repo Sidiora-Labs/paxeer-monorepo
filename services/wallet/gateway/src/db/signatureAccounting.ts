@@ -41,13 +41,18 @@ export const SIGNATURE_ACCOUNTING_MIGRATION = {
 export interface SignatureAccountingContext {
   requestHash: string;
   subject: string;
+  /** Direct agent payments must not acquire another request's identical unsigned operation. */
+  requireRequestMatch?: boolean;
   /** Agent activity associated with a signature by its owner. */
   activityPrincipalDid?: string;
   /** A session client, with no caller-owned transaction open. */
   connection?: PoolClient;
 }
 
+export class SignatureRequestConflict extends Error {}
+
 interface ReservationRow {
+  request_hash: string;
   signature_id: string;
   operation_hash: string;
   signed_evidence: Hex | null;
@@ -111,10 +116,12 @@ export async function removeRefusedSendReservation(
   userId: string,
   walletId: string,
   requestHash: string,
-  txHash: Hex | null
+  txHash: Hex | null,
+  refundBudget?: (client: PoolClient) => Promise<void>
 ): Promise<void> {
   await withTransaction(async (client) => {
     await lockAccounting(client, userId);
+    if (refundBudget) await refundBudget(client);
     const removed = await client.query<{ id: string }>(
       `delete from wallet_signature_reservations
        where wallet_id = $1 and kind = 'transaction' and request_hash = $2
@@ -122,9 +129,13 @@ export async function removeRefusedSendReservation(
        returning signature_id::text as id`,
       [walletId, requestHash, txHash]
     );
-    await client.query('delete from wallet_signatures where id = any($1::bigint[])', [
+    if (refundBudget && removed.rowCount !== 1)
+      throw new Error('refused replay reservation changed during refund');
+    const daily = await client.query('delete from wallet_signatures where id = any($1::bigint[])', [
       removed.rows.map((row) => row.id),
     ]);
+    if (refundBudget && daily.rowCount !== 1)
+      throw new Error('refused replay daily charge changed during refund');
   });
 }
 
@@ -144,7 +155,7 @@ function matchesAccounting(row: AccountingFields, input: SignatureLogInput): boo
   );
 }
 
-const RESERVATION_PROJECTION = `r.signature_id::text, r.operation_hash, r.signed_evidence, r.tx_hash,
+const RESERVATION_PROJECTION = `r.signature_id::text, r.request_hash, r.operation_hash, r.signed_evidence, r.tx_hash,
   s.user_id, s.address, s.to_address, s.value_wei::text, s.chain_id, s.principal_did,
   s.created_at < now() - interval '24 hours' as expired`;
 
@@ -247,6 +258,7 @@ async function reserveSignature(
     );
     return {
       signature_id: id,
+      request_hash: input.request_hash,
       operation_hash: operationHash,
       signed_evidence: null,
       tx_hash: null,
@@ -265,11 +277,14 @@ async function accountedSignature(
   input: SignatureLogInput,
   operationHash: string,
   sign: () => Promise<Hex>,
-  connection?: PoolClient
+  context?: SignatureAccountingContext
 ): Promise<Hex> {
+  const connection = context?.connection;
   // This transaction commits before invoking either custody backend. A failure
   // after this point leaves a counted reservation, including across a restart.
   const reservation = await reserveSignature(input, operationHash, connection);
+  if (context?.requireRequestMatch && reservation.request_hash !== input.request_hash)
+    throw new SignatureRequestConflict();
   if (reservation.signed_evidence !== null) return reservation.signed_evidence;
   const evidence = await sign();
   const txHash = input.kind === 'transaction' ? keccak256(evidence) : null;
@@ -351,21 +366,21 @@ export function withSignatureAccounting(
         },
         keccak256(serializeTransaction(transaction)),
         () => account.signTransaction(transaction),
-        context?.connection
+        context
       )) as SigningAccount['signTransaction'],
     signMessage: async (args) =>
       accountedSignature(
         await input('message'),
         hashMessage(args.message),
         () => account.signMessage(args),
-        context?.connection
+        context
       ),
     signTypedData: (async (typedData: TypedDataDefinition) =>
       accountedSignature(
         await input('typed_data'),
         hashTypedData(typedData),
         () => account.signTypedData(typedData),
-        context?.connection
+        context
       )) as SigningAccount['signTypedData'],
   };
 }

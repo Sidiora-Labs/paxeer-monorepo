@@ -1,5 +1,5 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { createHash } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import { auditAgentRequest } from './agentRequest.js';
 import type { Hex } from 'viem';
 import { z } from 'zod';
 import { parseAgentReauthorization } from '../attestor/client.js';
@@ -41,24 +41,10 @@ import {
   type AgentTxInput
 } from './agentExec.js';
 import { provisionAccount, ProvisionError } from '../provision/state.js';
+import { AgentKeyRegisteredError } from '../db/agents.js';
 import { withWalletLock } from '../util/walletLock.js';
 import { provisionDepsFromEnv } from './wallet.js';
 import type { AgentTxIntent } from '../policy/agent.js';
-
-function hashRequest(payload: unknown): string {
-  return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
-}
-
-function audit(
-  req: FastifyRequest,
-  payload: unknown
-): { request_hash: string; ip: string | null; user_agent: string | null } {
-  return {
-    request_hash: hashRequest(payload),
-    ip: req.ip,
-    user_agent: (req.headers['user-agent'] as string | undefined) ?? null
-  };
-}
 
 /** Convert a validated wire tx (string fields) into the bigint AgentTxInput. */
 function toAgentTxInput(tx: {
@@ -173,6 +159,12 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     } catch (err) {
       const refusal = custodyRefusal(err);
       if (refusal) return reply.code(refusal.status).send(refusal.body);
+      if (err instanceof AgentKeyRegisteredError)
+        return reply.code(409).send({
+          error: 'agent_key_registered',
+          did: err.registeredDid,
+          message: 'This key is already registered. Sign in under the registered name or make a new key.',
+        });
       if (err instanceof ProvisionError)
         return reply.code(err.status).send({ error: err.code, message: err.message });
       if (err instanceof WalletArchivedError)
@@ -343,7 +335,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       intent,
       tx,
       broadcast: false,
-      audit: audit(req, { tx: parsed.data.tx })
+      audit: auditAgentRequest(req, { tx: parsed.data.tx }, parsed.data.idempotency_key)
     });
     return reply.code(res.status).send(res.body);
   });
@@ -368,7 +360,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       intent,
       tx,
       broadcast: true,
-      audit: audit(req, { tx: parsed.data.tx }),
+      audit: auditAgentRequest(req, { tx: parsed.data.tx }, parsed.data.idempotency_key),
       label: 'send'
     });
     return reply.code(res.status).send(res.body);
@@ -384,7 +376,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       const res = await executeAgentMessage({
         ctx: req.agent!,
         message: parsed.data.message,
-        audit: audit(req, { message: parsed.data.message })
+        audit: auditAgentRequest(req, { message: parsed.data.message })
       });
       return reply.code(res.status).send(res.body);
     }
@@ -400,7 +392,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       const res = await executeAgentTypedData({
         ctx: req.agent!,
         typedData: parsed.data.typedData as Record<string, unknown>,
-        audit: audit(req, { typedData: parsed.data.typedData })
+        audit: auditAgentRequest(req, { typedData: parsed.data.typedData })
       });
       return reply.code(res.status).send(res.body);
     }
@@ -443,7 +435,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       intent,
       tx,
       broadcast: true,
-      audit: audit(req, { transfer: parsed.data }),
+      audit: auditAgentRequest(req, { transfer: parsed.data }, parsed.data.idempotency_key),
       label: token ? 'erc20.transfer' : 'native.transfer'
     });
     return reply.code(res.status).send(res.body);
@@ -474,7 +466,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       intent,
       tx,
       broadcast: true,
-      audit: audit(req, { approve: parsed.data }),
+      audit: auditAgentRequest(req, { approve: parsed.data }, parsed.data.idempotency_key),
       label: 'erc20.approve'
     });
     return reply.code(res.status).send(res.body);

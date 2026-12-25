@@ -153,7 +153,6 @@ export async function startLocalWalletGateway(
       ATTESTOR_CLIENT_KEY_FILE: network.pki.clientKey,
       ATTESTOR_CA_FILE: network.pki.caFile,
       ATTESTOR_QUORUM: '3',
-      ATTESTOR_TIMEOUT_MS: '120000',
       ACTION_WORKER_INTERVAL_MS: '100',
       ACTION_CONFIRMATIONS: '1',
       ...settings,

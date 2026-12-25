@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Address, HexString, NumericString, TxRequest } from './tx.js';
+import { Address, HexString, NumericString, TxRequest, Uint256String } from './tx.js';
 
 /**
  * Validators for the agent-native lane (auth, capabilities, precompiles) and
@@ -10,6 +10,9 @@ import { Address, HexString, NumericString, TxRequest } from './tx.js';
 // -----------------------------------------------------------------------------
 // Primitives
 // -----------------------------------------------------------------------------
+
+// PostgreSQL text and JSONB strings cannot contain U+0000.
+const PgText = z.string().regex(/^[^\0]*$/, 'must not contain a NUL byte');
 
 export const DidString = z
   .string()
@@ -28,6 +31,13 @@ export const Ed25519Signature = z
 
 export const Bytes32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/, 'must be a 0x 32-byte hex value');
 
+/** Client-supplied idempotency key: safe charset, bounded length. */
+export const IdempotencyKey = z
+  .string()
+  .min(8)
+  .max(128)
+  .regex(/^[A-Za-z0-9_.:-]+$/, 'idempotency_key may only contain [A-Za-z0-9_.:-]');
+
 const AgentMode = z.enum(['read_only', 'trade_only', 'full']);
 
 // -----------------------------------------------------------------------------
@@ -40,7 +50,7 @@ export const VerifyBody = z
   .object({
     did: DidString,
     public_key: Ed25519PublicKey,
-    nonce: z.string().min(8).max(128),
+    nonce: PgText.min(8).max(128),
     signature: Ed25519Signature,
   })
   .strict();
@@ -49,8 +59,10 @@ export const VerifyBody = z
 // Agent capability surface
 // -----------------------------------------------------------------------------
 
-export const AgentSignTxBody = z.object({ tx: TxRequest }).strict();
-export const AgentSendTxBody = z.object({ tx: TxRequest }).strict();
+export const AgentSignTxBody = z
+  .object({ tx: TxRequest, idempotency_key: IdempotencyKey.optional() })
+  .strict();
+export const AgentSendTxBody = AgentSignTxBody;
 export const AgentSimulateBody = z.object({ tx: TxRequest }).strict();
 
 export const AgentSignMessageBody = z.object({ message: z.string().min(1).max(10_000) }).strict();
@@ -75,6 +87,7 @@ export const AgentTransferBody = z
     token: Address.nullish(),
     to: Address,
     amount: NumericString,
+    idempotency_key: IdempotencyKey.optional(),
   })
   .strict();
 
@@ -83,6 +96,7 @@ export const AgentApproveBody = z
     token: Address,
     spender: Address,
     amount: NumericString,
+    idempotency_key: IdempotencyKey.optional(),
   })
   .strict();
 
@@ -102,13 +116,6 @@ export const DecimalString = z
   .string()
   .max(80)
   .regex(/^\d+(\.\d+)?$/, 'must be a decimal amount string');
-
-/** Client-supplied idempotency key: safe charset, bounded length. */
-export const IdempotencyKey = z
-  .string()
-  .min(8)
-  .max(128)
-  .regex(/^[A-Za-z0-9_.:-]+$/, 'idempotency_key may only contain [A-Za-z0-9_.:-]');
 
 /** Solidity method signature, e.g. "transfer(address,uint256)". */
 export const MethodSignature = z
@@ -136,7 +143,7 @@ export const AllowanceAndCallBody = z
     spender: Address,
     contract: Address,
     method: MethodSignature,
-    args: z.array(z.string().max(2_048)).max(32),
+    args: z.array(PgText.max(2_048)).max(32),
     idempotency_key: IdempotencyKey,
   })
   .strict();
@@ -156,12 +163,15 @@ export const ScheduleBody = z
     execute_at_block: NumericString,
     gas_limit: NumericString,
     deposit_wei: NumericString.optional(),
+    idempotency_key: IdempotencyKey.optional(),
   })
   .strict();
 
-export const SchedulerJobIdBody = z.object({ job_id: NumericString }).strict();
+export const SchedulerJobIdBody = z
+  .object({ job_id: NumericString, idempotency_key: IdempotencyKey.optional() })
+  .strict();
 export const RescheduleBody = z
-  .object({ job_id: NumericString, new_block: NumericString })
+  .object({ job_id: NumericString, new_block: NumericString, idempotency_key: IdempotencyKey.optional() })
   .strict();
 
 export const StreamOpenBody = z
@@ -172,12 +182,15 @@ export const StreamOpenBody = z
     start_time: NumericString.optional(),
     stop_time: NumericString.optional(),
     cap: NumericString,
+    idempotency_key: IdempotencyKey.optional(),
   })
   .strict();
 
-export const StreamIdBody = z.object({ stream_id: NumericString }).strict();
+export const StreamIdBody = z
+  .object({ stream_id: NumericString, idempotency_key: IdempotencyKey.optional() })
+  .strict();
 export const StreamUpdateRateBody = z
-  .object({ stream_id: NumericString, new_rate: NumericString })
+  .object({ stream_id: NumericString, new_rate: NumericString, idempotency_key: IdempotencyKey.optional() })
   .strict();
 
 export const Eip712DomainSeparatorBody = z
@@ -221,10 +234,10 @@ export const TeeRootBody = z
 export const PolicyPatchBody = z
   .object({
     mode: AgentMode.optional(),
-    max_tx_value_wei: NumericString.nullable().optional(),
-    max_daily_value_wei: NumericString.nullable().optional(),
+    max_tx_value_wei: Uint256String.nullable().optional(),
+    max_daily_value_wei: Uint256String.nullable().optional(),
     rate_limit_per_min: z.number().int().positive().max(10_000).nullable().optional(),
-    max_approve_wei: NumericString.nullable().optional(),
+    max_approve_wei: Uint256String.nullable().optional(),
     allow_native_transfer: z.boolean().optional(),
     withdrawal_allowlist_only: z.boolean().optional(),
     daily_reset_utc_hour: z.number().int().min(0).max(23).optional(),
@@ -237,8 +250,14 @@ export const RuleBody = z
     effect: z.enum(['allow', 'deny']),
     subject: z.enum(['contract', 'selector', 'token', 'address', 'withdrawal']),
     value: z.string().min(3).max(66),
-    max_value_wei: NumericString.nullish(),
-    note: z.string().max(256).nullish(),
+    max_value_wei: Uint256String.nullish(),
+    note: PgText.max(256).nullish(),
+  })
+  .strict();
+
+export const RuleBatchBody = z
+  .object({
+    rules: z.array(z.unknown()).min(1).max(64),
   })
   .strict();
 
@@ -246,7 +265,7 @@ export const BudgetBody = z
   .object({
     target_contract: Address.nullish(),
     token: Address.nullish(),
-    cap_wei: NumericString,
+    cap_wei: Uint256String,
     expires_in_seconds: z.number().int().positive().max(31_536_000), // ≤ 1 year
   })
   .strict();

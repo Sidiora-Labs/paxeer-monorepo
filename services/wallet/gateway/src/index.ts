@@ -24,6 +24,7 @@ import { adminRoutes } from './routes/admin.js';
 import { agentLaneEnabled } from './auth/agentToken.js';
 import { installRawBodyParser } from './agent/verify.js';
 import { startActionWorker, type WorkerHandle } from './agent/actions/worker.js';
+import { setCustodyAuthorityLogger } from './agent/authority.js';
 
 /** Response header that names this service on every response it sends. */
 export const SERVED_BY_HEADER = 'x-served-by';
@@ -70,6 +71,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     trustProxy: trustedProxySetting(env),
     bodyLimit: 1_048_576, // 1 MB
   });
+  setCustodyAuthorityLogger(app.log);
 
   // ---- Database: connect, then run pending migrations --------------------
   // We do this BEFORE any routes are served so /healthz only returns OK when

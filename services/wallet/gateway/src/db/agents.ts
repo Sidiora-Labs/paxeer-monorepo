@@ -73,6 +73,31 @@ export interface AgentBudgetRow {
   created_by: string | null;
 }
 
+export class AgentKeyRegisteredError extends Error {
+  readonly registeredDid: string;
+
+  constructor(registeredDid: string) {
+    super('agent key is already registered');
+    this.name = 'AgentKeyRegisteredError';
+    this.registeredDid = registeredDid;
+  }
+}
+
+export async function findRegisteredPrincipalByPublicKey(
+  executor: Pick<PoolClient, 'query'>,
+  publicKey: string
+): Promise<string | null> {
+  const registered = await executor.query<{ did: string }>(
+    `select p.did from agent_principals p
+       left join wallets w on w.id = p.wallet_id and w.kind = 'agent'
+       where lower(regexp_replace(p.public_key, '^0x', '')) = lower(regexp_replace($1, '^0x', ''))
+       order by (w.id is not null) desc, p.created_at asc, p.did collate "C"
+       limit 1`,
+    [publicKey]
+  );
+  return registered.rows[0]?.did ?? null;
+}
+
 function toBigIntOrNull(v: unknown): bigint | null {
   if (v === null || v === undefined || v === '') return null;
   return BigInt(String(v));
@@ -158,6 +183,14 @@ export async function upsertPrincipalOnVerify(args: {
   publicKey: string;
 }): Promise<AgentPrincipalRow> {
   return withTransaction(async (client) => {
+    // Serialize all verifies for the same normalized public key without a schema change.
+    await client.query(
+      `select pg_advisory_xact_lock(hashtextextended(lower(regexp_replace($1, '^0x', '')), 0))`,
+      [args.publicKey]
+    );
+    const registeredDid = await findRegisteredPrincipalByPublicKey(client, args.publicKey);
+    if (registeredDid && registeredDid !== args.did)
+      throw new AgentKeyRegisteredError(registeredDid);
     const { rows } = await client.query<AgentPrincipalRow>(
       `insert into agent_principals (did, label, key_fingerprint, public_key, is_frozen)
        values ($1, $2, $3, $4, $5)
@@ -197,6 +230,32 @@ export async function claimPrincipal(did: string, ownerUserId: string): Promise<
     [did, ownerUserId]
   );
   return (rowCount ?? 0) > 0;
+}
+
+/** Return a wallet-less principal to the same safe state as a newly registered principal. */
+export async function releasePrincipal(did: string, ownerUserId: string): Promise<boolean> {
+  return withTransaction(async (client) => {
+    const released = await client.query(
+      `update agent_principals set owner_user_id = null, is_frozen = true
+        where did = $1 and owner_user_id = $2 and wallet_id is null`,
+      [did, ownerUserId]
+    );
+    if (!released.rowCount) return false;
+
+    // Keep the grant rows for existing reservation and history references.
+    await client.query('update agent_budgets set active = false where did = $1 and active', [did]);
+    await client.query('delete from agent_policy_rules where did = $1', [did]);
+    await client.query(
+      `insert into agent_policies (did, mode) values ($1, $2)
+       on conflict (did) do update
+         set mode = excluded.mode, max_tx_value_wei = default, max_daily_value_wei = default,
+             rate_limit_per_min = default, max_approve_wei = default,
+             allow_native_transfer = default, withdrawal_allowlist_only = default,
+             daily_reset_utc_hour = default, updated_by = default`,
+      [did, env.AGENT_DEFAULT_MODE]
+    );
+    return true;
+  });
 }
 
 // -----------------------------------------------------------------------------
@@ -348,6 +407,52 @@ export async function addRule(args: {
   );
   const all = await listRules(args.did);
   return all.find((r) => r.id === rows[0]!.id)!;
+}
+
+export async function addRulesBatch(
+  args: Parameters<typeof addRule>[0][]
+): Promise<AgentPolicyRuleRow[]> {
+  // PostgreSQL cannot update a conflict target twice in one INSERT. Keep the
+  // first position and the final cap and note, as with successive upserts.
+  const key = (r: Pick<AgentPolicyRuleRow, 'did' | 'effect' | 'subject' | 'value'>) =>
+    `${r.did}:${r.effect}:${r.subject}:${r.value.toLowerCase()}`;
+  const unique = new Map(args.map((rule) => [key(rule), rule]));
+  const rules = [...unique.values()];
+  // Acquire conflicting rows in the same order across batches. Keep Map order for the response.
+  const insertKeys = [...unique.keys()].sort();
+  return withTransaction(async (client) => {
+    const values: unknown[] = [];
+    const placeholders = insertKeys.map((k, index) => {
+      const rule = unique.get(k)!;
+      const offset = index * 7;
+      values.push(
+        rule.did,
+        rule.effect,
+        rule.subject,
+        rule.value.toLowerCase(),
+        rule.maxValueWei != null ? rule.maxValueWei.toString() : null,
+        rule.note ?? null,
+        rule.createdBy ?? null
+      );
+      return `($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7})`;
+    });
+    const { rows } = await client.query<
+      Omit<AgentPolicyRuleRow, 'max_value_wei'> & { max_value_wei: string | null }
+    >(
+      `insert into agent_policy_rules (did, effect, subject, value, max_value_wei, note, created_by)
+       values ${placeholders.join(', ')}
+       on conflict (did, effect, subject, value) do update
+         set max_value_wei = excluded.max_value_wei, note = excluded.note
+       returning id::text, did, effect, subject, value, max_value_wei::text, note, created_at, created_by`,
+      values
+    );
+    // RETURNING has no ordering guarantee.
+    const byKey = new Map(rows.map((row) => [key(row), row]));
+    return rules.map((rule) => {
+      const row = byKey.get(key(rule))!;
+      return { ...row, max_value_wei: toBigIntOrNull(row.max_value_wei) };
+    });
+  });
 }
 
 export async function deleteRule(did: string, ruleId: string): Promise<boolean> {
@@ -574,8 +679,12 @@ export async function bindCustodyBudgetReservation(args: {
   });
 }
 
-export async function releaseCustodyBudgetReservation(id: string, did: string): Promise<void> {
-  await withTransaction(async (client) => {
+export async function releaseCustodyBudgetReservation(
+  id: string,
+  did: string,
+  transaction?: PoolClient
+): Promise<void> {
+  const refund = async (client: PoolClient) => {
     const selected = await client.query<{ budget_id: string; value_wei: string }>(
       'select budget_id::text, value_wei::text from custody_budget_reservations where id = $1 and did = $2 for update',
       [id, did]
@@ -593,5 +702,6 @@ export async function releaseCustodyBudgetReservation(id: string, did: string): 
       id,
       did,
     ]);
-  });
+  };
+  return transaction ? refund(transaction) : withTransaction(refund);
 }

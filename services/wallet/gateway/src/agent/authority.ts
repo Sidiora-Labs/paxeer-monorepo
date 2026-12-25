@@ -5,7 +5,11 @@ import { isAbsolute } from 'node:path';
 import { getPool } from '../db/pool.js';
 import { loadRetainedWalletInventory, retainWalletInventory } from '../db/custodyInventory.js';
 import { env } from '../env.js';
-import { serializeTransaction, type TransactionSerializableEIP1559 } from 'viem';
+import { fromRlp, isAddress, parseTransaction, serializeTransaction, type TransactionSerializableEIP1559 } from 'viem';
+import type {
+  AuthorityPublicationReport,
+  AuthorityPublicationStep,
+} from '../attestor/client.js';
 
 export interface WalletInventoryKey {
   key_id: string;
@@ -34,6 +38,260 @@ export class CustodyAuthorityError extends Error {
   readonly status = 503;
   readonly statusCode = 503;
   readonly replicationPending = true;
+}
+
+interface AuthorityLogger {
+  warn(fields: Record<string, unknown>, message: string): void;
+}
+
+let authorityLogger: AuthorityLogger = {
+  warn(fields, message) {
+    console.warn(message, fields);
+  },
+};
+
+export function setCustodyAuthorityLogger(logger: AuthorityLogger): void {
+  authorityLogger = logger;
+}
+
+function authorityReport(target: CustodyAuthorityPublisher | undefined): AuthorityPublicationReport | null {
+  const report = target && 'getAuthorityPublicationReport' in target
+    ? (target as CustodyAuthorityPublisher & { getAuthorityPublicationReport?: () => AuthorityPublicationReport | null }).getAuthorityPublicationReport?.()
+    : null;
+  return report ?? null;
+}
+
+/** A database SQLSTATE or the error's class; never its text, which can name an agent or an address. */
+function authorityCause(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) return `sqlstate_${code}`;
+  return error instanceof Error && /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : 'other';
+}
+
+function logAuthorityFailure(
+  step: AuthorityPublicationStep,
+  target: CustodyAuthorityPublisher | undefined,
+  error: unknown
+): void {
+  // The members' report is this publish's own only once the servers were asked.
+  const report = step === 'member_answer' ? authorityReport(target) : null;
+  authorityLogger.warn(
+    {
+      step: report?.step ?? step,
+      cause: authorityCause(error),
+      members: report?.members ?? [],
+    },
+    'custody authority publication failed'
+  );
+}
+
+type AuthorityRow = {
+  principal: Record<string, any>;
+  authority_rank: number;
+  wallet_present: boolean;
+  normalized_public_key: string;
+};
+
+function authorityRowOrder(a: AuthorityRow, b: AuthorityRow): number {
+  return a.authority_rank - b.authority_rank;
+}
+
+function validAmount(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^(0|[1-9][0-9]*)$/.test(value)) return false;
+  try {
+    return BigInt(value) <= ((1n << 256n) - 1n);
+  } catch {
+    return false;
+  }
+}
+
+function validInt64(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= -9_223_372_036_854_775_808 && value <= 9_223_372_036_854_775_807;
+}
+
+function validUint32(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffff_ffff;
+}
+
+function validReservationTransaction(raw: unknown, value: string): boolean {
+  if (typeof raw !== 'string' || !/^0x[0-9a-fA-F]+$/.test(raw)) return false;
+  try {
+    const parsed = parseTransaction(raw as `0x${string}`);
+    const type = parsed.type;
+    const fields = type === 'legacy' ? fromRlp(raw as `0x${string}`) : fromRlp(`0x${raw.slice(4)}` as `0x${string}`);
+    const expectedFields = type === 'legacy' ? 9 : type === 'eip2930' ? 11 : type === 'eip1559' ? 12 : type === 'eip7702' ? 13 : -1;
+    if (expectedFields < 0 || !Array.isArray(fields) || fields.length !== expectedFields) return false;
+    return parsed.value === BigInt(value) && parsed.chainId === env.HYPERPAXEER_CHAIN_ID;
+  } catch {
+    return false;
+  }
+}
+
+function validAuthorityPrincipal(principal: Record<string, any>): string | null {
+  const publicKey = principal.public_key;
+  if (typeof publicKey !== 'string' || !/^[0-9a-f]{64}$/.test(publicKey)) return 'invalid_public_key';
+  if (
+    typeof principal.did !== 'string' ||
+    !/^did:matrix:[A-Za-z0-9_-]{1,128}:[0-9a-f]{16}$/.test(principal.did) ||
+    !principal.did.endsWith(`:${publicKey.slice(0, 16)}`)
+  )
+    return 'invalid_did';
+  if (
+    typeof principal.owner_subject !== 'string' ||
+    principal.owner_subject.trim() !== principal.owner_subject ||
+    Buffer.byteLength(principal.owner_subject, 'utf8') > 256
+  )
+    return 'invalid_owner_subject';
+  const keyIds = principal.key_ids;
+  if (!Array.isArray(keyIds) || keyIds.some((id: unknown) => typeof id !== 'string' || id.length === 0))
+    return 'invalid_key_id';
+  if (new Set(keyIds).size !== keyIds.length) return 'invalid_key_id';
+  const policy = principal.policy;
+  if (
+    !policy ||
+    !['read_only', 'trade_only', 'full'].includes(policy.mode) ||
+    !Number.isInteger(policy.daily_reset_utc_hour) ||
+    policy.daily_reset_utc_hour < 0 ||
+    policy.daily_reset_utc_hour > 23 ||
+    !Number.isInteger(policy.rate_limit_per_min) ||
+    !validUint32(policy.rate_limit_per_min) ||
+    policy.rate_limit_per_min === 0 ||
+    typeof policy.allow_native_transfer !== 'boolean' ||
+    typeof policy.withdrawal_allowlist_only !== 'boolean'
+  )
+    return 'invalid_policy';
+  for (const amount of [policy.max_tx_value_wei, policy.max_daily_value_wei, policy.max_approve_wei, principal.legacy_spent])
+    if (!validAmount(amount)) return 'invalid_amount';
+  if (!validInt64(principal.legacy_window) || !validUint32(principal.legacy_recent_requests)) return 'invalid_legacy';
+  const rules = principal.rules;
+  if (!Array.isArray(rules)) return 'invalid_rule';
+  for (const rule of rules) {
+    if (!['allow', 'deny'].includes(rule.effect) || !['contract', 'selector', 'token', 'address', 'withdrawal'].includes(rule.subject))
+      return 'invalid_rule';
+    if (typeof rule.value !== 'string' || rule.value !== rule.value.toLowerCase()) return 'invalid_rule';
+    if (rule.subject === 'selector') {
+      if (!/^0x[0-9a-f]{8}$/.test(rule.value)) return 'invalid_rule';
+    } else if (!isAddress(rule.value, { strict: false })) return 'invalid_rule';
+    if (rule.max_value_wei !== null && rule.max_value_wei !== undefined && !validAmount(rule.max_value_wei))
+      return 'invalid_rule';
+  }
+  const budgets = principal.budgets;
+  if (!Array.isArray(budgets)) return 'invalid_budget';
+  const budgetIds = new Set<string>();
+  for (const budget of budgets) {
+    if (typeof budget.id !== 'string' || budget.id.length === 0 || budgetIds.has(budget.id) || !validInt64(budget.expires_at) || budget.expires_at <= 0)
+      return 'invalid_budget';
+    budgetIds.add(budget.id);
+    if (!validAmount(budget.cap_wei) || !validAmount(budget.spent_wei) || BigInt(budget.spent_wei) > BigInt(budget.cap_wei))
+      return 'invalid_budget';
+    if (budget.target_contract !== null && (!isAddress(budget.target_contract, { strict: false }))) return 'invalid_budget';
+    if (budget.token !== null && (!isAddress(budget.token, { strict: false }))) return 'invalid_budget';
+  }
+  if (!Array.isArray(principal.reservations)) return 'invalid_reservation';
+  const reservationIds = new Set<string>();
+  for (const reservation of principal.reservations) {
+    if (
+      typeof reservation.id !== 'string' ||
+      reservation.id.length === 0 ||
+      reservationIds.has(reservation.id) ||
+      !budgetIds.has(reservation.budget_id) ||
+      typeof reservation.transaction !== 'string' ||
+      !/^0x[0-9a-fA-F]+$/.test(reservation.transaction) ||
+      !validAmount(reservation.value) ||
+      BigInt(reservation.value) <= 0n
+    )
+      return 'invalid_reservation';
+    reservationIds.add(reservation.id);
+    try {
+      if (!validReservationTransaction(reservation.transaction, reservation.value)) return 'invalid_reservation';
+    } catch {
+      return 'invalid_reservation';
+    }
+  }
+  return null;
+}
+
+const frozenAuthorityReasons = new Set([
+  'invalid_policy',
+  'invalid_amount',
+  'invalid_legacy',
+  'invalid_rule',
+  'invalid_budget',
+  'invalid_reservation',
+]);
+
+function frozenPrincipal(principal: Record<string, any>): Record<string, any> {
+  return {
+    ...principal,
+    frozen: true,
+    policy: {
+      mode: 'read_only',
+      max_tx_value_wei: '0',
+      max_daily_value_wei: '0',
+      rate_limit_per_min: 1,
+      max_approve_wei: '0',
+      daily_reset_utc_hour: 0,
+      allow_native_transfer: false,
+      withdrawal_allowlist_only: true,
+    },
+    rules: [],
+    budgets: [],
+    reservations: [],
+    legacy_spent: '0',
+    legacy_recent_requests: 0,
+    legacy_window: validInt64(principal.legacy_window) ? principal.legacy_window : 0,
+  };
+}
+
+export function filterAuthorityRows(
+  rows: AuthorityRow[],
+  limit = 65_536,
+  invalidReservationDids: ReadonlySet<string> = new Set()
+): { rows: AuthorityRow[]; counts: Record<string, number>; frozen: Record<string, number> } {
+  const counts: Record<string, number> = {};
+  const frozenCounts: Record<string, number> = {};
+  const add = (reason: string, amount = 1): void => { counts[reason] = (counts[reason] ?? 0) + amount; };
+  const ordered = [...rows].sort(authorityRowOrder);
+  const byPublicKey = new Set<string>();
+  const byKeyId = new Set<string>();
+  const kept = new Set<AuthorityRow>();
+  for (const row of ordered) {
+    const fault = validAuthorityPrincipal(row.principal);
+    const invalid = invalidReservationDids.has(row.principal.did) && (!fault || frozenAuthorityReasons.has(fault))
+      ? 'invalid_reservation'
+      : fault;
+    if (invalid && !frozenAuthorityReasons.has(invalid)) {
+      add(invalid);
+      continue;
+    }
+    const duplicatePublicKey = byPublicKey.has(row.normalized_public_key);
+    const duplicateKeyId = Array.isArray(row.principal.key_ids) &&
+      (row.principal.key_ids as unknown[]).some((id) => typeof id === 'string' && byKeyId.has(id));
+    if (duplicatePublicKey) {
+      add('duplicate_public_key');
+      continue;
+    }
+    if (duplicateKeyId) {
+      add('duplicate_key_id');
+      continue;
+    }
+    byPublicKey.add(row.normalized_public_key);
+    if (Array.isArray(row.principal.key_ids))
+      for (const id of row.principal.key_ids as string[]) byKeyId.add(id);
+    if (invalid) {
+      frozenCounts[invalid] = (frozenCounts[invalid] ?? 0) + 1;
+      row.principal = frozenPrincipal(row.principal);
+    }
+    kept.add(row);
+  }
+  const selectedByRank = ordered.filter((row) => kept.has(row));
+  const selected = new Set(selectedByRank.slice(0, limit));
+  if (selectedByRank.length > limit) add('principal_limit', selectedByRank.length - limit);
+  return {
+    rows: rows.filter((row) => selected.has(row)),
+    counts,
+    frozen: frozenCounts,
+  };
 }
 
 function producerKey(): KeyObject {
@@ -420,11 +678,14 @@ export async function publishCustodyAuthority(
   const client = await getPool().connect();
   let locked = false;
   let transaction = false;
+  let failureStep: AuthorityPublicationStep = 'database_state';
   try {
+    failureStep = 'inventory';
     await client.query(`select pg_advisory_lock(1380012884, 13)`);
     locked = true;
     await refreshWalletInventory(client);
     const inventory = loadWalletInventory();
+    failureStep = 'database_state';
     await client.query('begin isolation level repeatable read');
     transaction = true;
     const prior = await client.query<{ sequence: string; inventory_sequence: string }>(
@@ -435,7 +696,7 @@ export async function publishCustodyAuthority(
     if (BigInt(inventory.sequence) < BigInt(prior.rows[0].inventory_sequence))
       throw new CustodyAuthorityError('custody inventory rollback');
     const sequence = (BigInt(prior.rows[0].sequence) + 1n).toString();
-    const { rows } = await client.query<{ principal: Record<string, unknown> }>(
+    const { rows } = await client.query<AuthorityRow>(
       `
       select jsonb_build_object(
         'did', a.did, 'public_key', lower(regexp_replace(a.public_key, '^0x', '')),
@@ -456,7 +717,11 @@ export async function publishCustodyAuthority(
           'target_contract', b.target_contract, 'token', b.token, 'cap_wei', b.cap_wei::text,
           'spent_wei', b.spent_wei::text, 'expires_at', floor(extract(epoch from b.expires_at))::bigint) order by b.id)
           from agent_budgets b where b.did = a.did and b.active and b.expires_at > now()), '[]'::jsonb)
-      ) as principal from agent_principals a left join wallets w on w.id = a.wallet_id and w.kind = 'agent'
+      ) as principal,
+      row_number() over (order by (w.id is not null) desc, a.created_at asc, a.did collate "C")::int as authority_rank,
+      (w.id is not null) as wallet_present,
+      lower(regexp_replace(a.public_key, '^0x', '')) as normalized_public_key
+      from agent_principals a left join wallets w on w.id = a.wallet_id and w.kind = 'agent'
       join agent_policies p on p.did = a.did
       order by a.did`,
       [
@@ -510,33 +775,45 @@ export async function publishCustodyAuthority(
         a.request->'_execution' as execution from agent_actions a
         join agent_budgets b on b.id::text = a.reserved_budget_id and b.did = a.did
         where b.active and b.expires_at > now() and a.terminal_at is null and a.reserved_value_wei > 0 order by a.id`);
+    const invalidReservationDids = new Set<string>();
     for (const action of actions.rows) {
       const draft = action.execution?.call?.draft;
       if (!draft || String(draft.value) !== action.value) continue;
-      const tx: TransactionSerializableEIP1559 = {
-        type: 'eip1559',
-        chainId: Number(draft.chainId),
-        to: String(draft.to) as `0x${string}`,
-        data: String(draft.data) as `0x${string}`,
-        value: BigInt(String(draft.value)),
-        nonce: Number(draft.nonce),
-        gas: BigInt(String(draft.gas)),
-        maxFeePerGas: BigInt(String(draft.maxFeePerGas)),
-        maxPriorityFeePerGas: BigInt(String(draft.maxPriorityFeePerGas)),
-      };
-      bound.rows.push({
-        did: action.did,
-        id: `action:${action.id}:call`,
-        budget_id: action.budget_id,
-        value: action.value,
-        transaction: serializeTransaction(tx, { r: '0x0', s: '0x0', yParity: 0 }),
-      });
+      try {
+        const tx: TransactionSerializableEIP1559 = {
+          type: 'eip1559',
+          chainId: Number(draft.chainId),
+          to: String(draft.to).toLowerCase() as `0x${string}`,
+          data: String(draft.data) as `0x${string}`,
+          value: BigInt(String(draft.value)),
+          nonce: Number(draft.nonce),
+          gas: BigInt(String(draft.gas)),
+          maxFeePerGas: BigInt(String(draft.maxFeePerGas)),
+          maxPriorityFeePerGas: BigInt(String(draft.maxPriorityFeePerGas)),
+        };
+        bound.rows.push({
+          did: action.did,
+          id: `action:${action.id}:call`,
+          budget_id: action.budget_id,
+          value: action.value,
+          transaction: serializeTransaction(tx, { r: '0x0', s: '0x0', yParity: 0 }),
+        });
+      } catch {
+        invalidReservationDids.add(action.did);
+      }
     }
     for (const row of rows)
       row.principal.reservations = bound.rows
         .filter((entry) => entry.did === row.principal.did)
         .map(({ id, budget_id, value, transaction }) => ({ id, budget_id, value, transaction }));
+    const filtered = filterAuthorityRows(rows, 65_536, invalidReservationDids);
+    if (Object.keys(filtered.counts).length > 0 || Object.keys(filtered.frozen).length > 0)
+      authorityLogger.warn(
+        { step: 'filter', filtered: filtered.counts, frozen: filtered.frozen },
+        'custody authority rows left out'
+      );
     const now = Math.floor(Date.now() / 1000);
+    failureStep = 'signing';
     const token = encodeSigned({
       version: 1,
       iss: `${env.SUPABASE_URL.replace(/\/$/, '')}/auth/v1`,
@@ -545,7 +822,7 @@ export async function publishCustodyAuthority(
       sequence,
       iat: now,
       exp: now + 60,
-      principals: rows.map((row) => row.principal),
+      principals: filtered.rows.map((row) => row.principal),
     });
     await client.query(
       `update wallet_custody_authority set sequence = $1, inventory_sequence = $2,
@@ -554,6 +831,7 @@ export async function publishCustodyAuthority(
     );
     await client.query('commit');
     transaction = false;
+    failureStep = 'member_answer';
     await target.publishAuthority(token, sequence, required);
     await client.query(
       `update wallet_custody_authority set published_at = now(), acknowledged_participants = $2 where singleton = true and sequence = $1`,
@@ -561,6 +839,7 @@ export async function publishCustodyAuthority(
     );
     return sequence;
   } catch (error) {
+    logAuthorityFailure(failureStep, target, error);
     if (transaction) await client.query('rollback').catch(() => undefined);
     if (error instanceof CustodyAuthorityError) throw error;
     throw new CustodyAuthorityError(

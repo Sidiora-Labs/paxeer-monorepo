@@ -318,6 +318,92 @@ async function responsePinIsCheckedAgainstCurrentInventory(): Promise<void> {
   }
 }
 
+async function authorityReportNamesEachMembersRefusal(): Promise<void> {
+  const origins = ids.map((_, index) => `https://peer-${index}.test.invalid`);
+  const client = new Client({
+    endpoints: origins,
+    quorum: 3,
+    tls: {
+      cert: readFileSync(pki.clientCert),
+      key: readFileSync(pki.clientKey),
+      ca: readFileSync(pki.caFile),
+    },
+    healthIntervalMs: 60_000,
+    timeoutMs: 10_000,
+  });
+  const pins: Map<string, string> = Reflect.get(client, 'peerPins');
+  const secret = 'did:private:agent';
+  let down: string[] = [];
+  let refusing: Record<string, () => { status: number; body: unknown }> = {};
+  Reflect.set(client, 'http', async (method: string, url: string) => {
+    const origin = new URL(url).origin;
+    const id = ids[origins.indexOf(origin)]!;
+    const peerPin = pki.node(id).pin;
+    if (down.includes(id))
+      throw Object.assign(new Error(`${secret} unreachable`), { code: 'ECONNREFUSED' });
+    pins.set(origin, peerPin);
+    if (method === 'GET')
+      return {
+        status: 200,
+        peerPin,
+        body: {
+          node_id: id,
+          region: 'test',
+          share_count: 0,
+          refresh_epoch: 0,
+          audit_sequence: 0,
+          audit_head: '',
+          peers: {},
+          reachable_peers: 4,
+          ready: true,
+        },
+      };
+    return { peerPin, ...(refusing[id]?.() ?? { status: 200, body: { node_id: id, sequence: '7' } }) };
+  });
+  const refusal = (category: string, code: string) => () => ({
+    status: 401,
+    body: { error: { category, code, message: `${secret} refused` } },
+  });
+  const taken = { health_answered: true, refusal_category: null, refusal_code: null, upstream_status: null };
+  try {
+    await client.publishAuthority('token', '7', 5);
+    expect(client.getAuthorityPublicationReport()).toEqual({
+      step: 'member_answer',
+      members: ids.map((node_id) => ({ node_id, ...taken })),
+    });
+
+    refusing = {
+      'node-2': refusal('token', 'agent_invalid'),
+      'node-3': refusal('token', secret),
+      'node-4': () => {
+        throw Object.assign(new Error(secret), { code: 'ECONNRESET' });
+      },
+      'node-5': () => ({ status: 200, body: { node_id: 'node-5', sequence: '6' } }),
+    };
+    await expect(client.publishAuthority('token', '7', 5)).rejects.toThrow();
+    const report = client.getAuthorityPublicationReport();
+    expect(report?.step).toBe('too_few');
+    expect(report?.members).toEqual([
+      { node_id: 'node-1', ...taken },
+      { node_id: 'node-2', ...taken, refusal_category: 'token', refusal_code: 'agent_invalid', upstream_status: 401 },
+      { node_id: 'node-3', ...taken, refusal_category: 'token', refusal_code: 'other', upstream_status: 401 },
+      { node_id: 'node-4', ...taken, refusal_code: 'ECONNRESET' },
+      { node_id: 'node-5', ...taken, refusal_category: 'session', refusal_code: 'authority_ack_mismatch', upstream_status: 200 },
+    ]);
+    expect(JSON.stringify(report)).not.toContain(secret);
+
+    refusing = {};
+    down = ['node-4'];
+    await expect(client.publishAuthority('token', '7', 5)).rejects.toThrow();
+    expect(client.getAuthorityPublicationReport()).toEqual({
+      step: 'member_health',
+      members: ids.map((node_id) => ({ node_id, ...taken, health_answered: node_id !== 'node-4' })),
+    });
+  } finally {
+    client.stop();
+  }
+}
+
 describe('attestor connection peer pins', () => {
   test(keptConnectionRecordsEachResponsePin, keptConnectionRecordsEachResponsePin);
   test(resumedSessionsRecordEachConnectionPin, resumedSessionsRecordEachConnectionPin);
@@ -327,4 +413,5 @@ describe('attestor connection peer pins', () => {
     unapprovedPeerIsRefusedAtChannelEstablishment,
   );
   test(responsePinIsCheckedAgainstCurrentInventory, responsePinIsCheckedAgainstCurrentInventory);
+  test(authorityReportNamesEachMembersRefusal, authorityReportNamesEachMembersRefusal);
 });

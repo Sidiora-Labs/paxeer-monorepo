@@ -597,7 +597,7 @@ async function delegatedAgentPath(): Promise<void> {
   );
   await refuse(
     '/v1/agent/send',
-    { tx: { to: application, data: tradeData, value: '60' } },
+    { tx: { to: application, data: tradeData, value: '59' } },
     'DAILY_VALUE_CAP'
   );
   await refuse(

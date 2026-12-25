@@ -55,17 +55,13 @@ beforeAll(async () => {
       case 'eth_sendRawTransaction': {
         const raw = body.params[0]!;
         broadcasts.push(raw);
-        if (broadcastError === 'ok') {
-          const sender = await recoverTransactionAddress({ serializedTransaction: raw });
-          latestCounts.set(sender.toLowerCase(), (parseTransaction(raw).nonce ?? 0) + 1);
-          result = keccak256(raw);
-          break;
-        }
-        if (broadcastError === 'nonce too low') {
+        const accepted = !broadcastError || broadcastError === 'ok';
+        if (accepted || broadcastError === 'nonce too low') {
           const sender = await recoverTransactionAddress({ serializedTransaction: raw });
           latestCounts.set(sender.toLowerCase(), (parseTransaction(raw).nonce ?? 0) + 1);
         }
-        error = { code: -32000, message: broadcastError };
+        if (accepted) result = keccak256(raw);
+        else error = { code: -32000, message: broadcastError };
         break;
       }
       case 'eth_getTransactionByHash':

@@ -113,6 +113,7 @@ interface AttestorNode {
   url: string;
   ready: boolean;
   healthDelayMs: number;
+  answerDelayMs: number;
   refuse: 'policy' | 'token' | null;
   truncate: boolean;
   received: Received[];
@@ -203,6 +204,7 @@ function startAttestor(index: number): Promise<AttestorNode> {
     url: '',
     ready: true,
     healthDelayMs: 0,
+    answerDelayMs: 0,
     refuse: null,
     truncate: false,
     received: [],
@@ -223,9 +225,14 @@ function startAttestor(index: number): Promise<AttestorNode> {
       const chunks: Buffer[] = [];
       req.on('data', (c: Buffer) => chunks.push(c));
       req.on('end', () => {
-        const send = (status: number, body: unknown): void => {
+        const answer = (status: number, body: unknown): void => {
           res.writeHead(status, { 'content-type': 'application/json' });
           res.end(JSON.stringify(body));
+        };
+        const send = (status: number, body: unknown): void => {
+          if (node.answerDelayMs === 0 || !['/v1/sign', '/v1/keys/generate'].includes(req.url!))
+            answer(status, body);
+          else setTimeout(() => answer(status, body), node.answerDelayMs);
         };
         const peers = Object.fromEntries(
           [1, 2, 3, 4, 5]
@@ -632,6 +639,7 @@ beforeEach(() => {
   for (const n of attestorNodes) {
     n.ready = true;
     n.healthDelayMs = 0;
+    n.answerDelayMs = 0;
     n.refuse = null;
     n.truncate = false;
     n.received = [];
@@ -976,6 +984,71 @@ describe('AttestorClient over mutual TLS', () => {
       expect(key.address).toBe(keyTemplate.address);
       expect(key.refreshed).toBe(true);
       expect(key.audit.map((a) => a.audit_sequence)).toEqual([1, 2, 3, 4, 5]);
+    } finally {
+      client.stop();
+    }
+  });
+
+  it('waits for a key longer than for a signature', async () => {
+    const client = new clientMod.AttestorClient({
+      endpoints: attestorNodes.map((n) => n.url),
+      tls: { cert: tls.clientCert, key: tls.clientKey, ca: tls.caCert },
+      quorum: 3,
+      healthIntervalMs: 60_000,
+      timeoutMs: 1_000,
+    });
+    try {
+      await client.refreshHealth();
+      for (const n of attestorNodes) n.answerDelayMs = 2_500;
+      const key = await client.generateKey({
+        keyId: 'key-evm',
+        curve: 'secp256k1',
+        owner: 'user-0001',
+      });
+      expect(key.publicKey).toBe(`0x${keyTemplate.public_key as string}`);
+      expectedToken = 'session-token';
+      await expect(
+        client.sign({
+          keyId: recorded[1]!.request.key_id,
+          payload: {
+            kind: 'personal_message',
+            message: `0x${recorded[1]!.request.message!}`,
+          },
+          authorisation: { scheme: 'supabase_jwt', token: expectedToken },
+        })
+      ).rejects.toThrow('timed out after 1000 ms');
+    } finally {
+      client.stop();
+    }
+  });
+
+  it('keeps signing after a key operation ran out of time', async () => {
+    const client = new clientMod.AttestorClient({
+      endpoints: attestorNodes.map((n) => n.url),
+      tls: { cert: tls.clientCert, key: tls.clientKey, ca: tls.caCert },
+      quorum: 3,
+      healthIntervalMs: 60_000,
+      timeoutMs: 1_000,
+      keyTimeoutMs: 1_500,
+    });
+    try {
+      await client.refreshHealth();
+      for (const n of attestorNodes) n.answerDelayMs = 2_500;
+      await expect(
+        client.generateKey({ keyId: 'key-evm', curve: 'secp256k1', owner: 'user-0001' })
+      ).rejects.toThrow('timed out after 1500 ms');
+      expect(client.health().every((n) => n.healthy)).toBe(true);
+      for (const n of attestorNodes) n.answerDelayMs = 0;
+      expectedToken = 'session-token';
+      const result = await client.sign({
+        keyId: recorded[1]!.request.key_id,
+        payload: {
+          kind: 'personal_message',
+          message: `0x${recorded[1]!.request.message!}`,
+        },
+        authorisation: { scheme: 'supabase_jwt', token: expectedToken },
+      });
+      expect(result.participants).toHaveLength(3);
     } finally {
       client.stop();
     }

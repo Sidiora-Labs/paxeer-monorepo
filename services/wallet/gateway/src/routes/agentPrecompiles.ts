@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { createHash } from 'node:crypto';
+import { auditAgentRequest } from './agentRequest.js';
 import type { Hex } from 'viem';
 import { requireAgent } from '../middleware/principal.js';
 import { requireSignedAgentRequest } from '../agent/verify.js';
@@ -76,25 +76,6 @@ const PRECOMPILE_ROUTES = {
  *   Reads (getJob/pending/getStream/accrued, all of eip712 + teeAttestor) are
  *   pure eth_calls — no signing, no policy gate beyond requireAgent.
  */
-
-function hashRequest(payload: unknown): string {
-  return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
-}
-
-function buildAudit(
-  req: FastifyRequest,
-  payload: unknown
-): {
-  request_hash: string;
-  ip: string | null;
-  user_agent: string | null;
-} {
-  return {
-    request_hash: hashRequest(payload),
-    ip: req.ip,
-    user_agent: (req.headers['user-agent'] as string | undefined) ?? null,
-  };
-}
 
 function refuseUnserved(key: keyof typeof PRECOMPILE_ADDRESSES) {
   return async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
@@ -184,7 +165,7 @@ export async function agentPrecompileRoutes(app: FastifyInstance): Promise<void>
         intent,
         tx,
         broadcast: true,
-        audit: buildAudit(req, { schedule: parsed.data }),
+        audit: auditAgentRequest(req, { schedule: parsed.data }, parsed.data.idempotency_key),
         label: 'scheduler.schedule',
       });
       return reply.code(res.status).send(res.body);
@@ -204,7 +185,7 @@ export async function agentPrecompileRoutes(app: FastifyInstance): Promise<void>
         intent: { kind: 'transaction', to: call.to, value: 0n, data: call.data },
         tx: { to: call.to, data: call.data, value: 0n },
         broadcast: true,
-        audit: buildAudit(req, { cancel: parsed.data }),
+        audit: auditAgentRequest(req, { cancel: parsed.data }, parsed.data.idempotency_key),
         label: 'scheduler.cancel',
       });
       return reply.code(res.status).send(res.body);
@@ -224,7 +205,7 @@ export async function agentPrecompileRoutes(app: FastifyInstance): Promise<void>
         intent: { kind: 'transaction', to: call.to, value: 0n, data: call.data },
         tx: { to: call.to, data: call.data, value: 0n },
         broadcast: true,
-        audit: buildAudit(req, { reschedule: parsed.data }),
+        audit: auditAgentRequest(req, { reschedule: parsed.data }, parsed.data.idempotency_key),
         label: 'scheduler.reschedule',
       });
       return reply.code(res.status).send(res.body);
@@ -293,7 +274,7 @@ export async function agentPrecompileRoutes(app: FastifyInstance): Promise<void>
         intent,
         tx: { to: call.to, data: call.data, value: 0n },
         broadcast: true,
-        audit: buildAudit(req, { open: parsed.data }),
+        audit: auditAgentRequest(req, { open: parsed.data }, parsed.data.idempotency_key),
         label: 'streams.open',
       });
       return reply.code(res.status).send(res.body);
@@ -317,7 +298,7 @@ export async function agentPrecompileRoutes(app: FastifyInstance): Promise<void>
           intent: { kind: 'transaction', to: call.to, value: 0n, data: call.data },
           tx: { to: call.to, data: call.data, value: 0n },
           broadcast: true,
-          audit: buildAudit(req, { [path]: parsed.data }),
+          audit: auditAgentRequest(req, { [path]: parsed.data }, parsed.data.idempotency_key),
           label: `streams.${path}`,
         });
         return reply.code(res.status).send(res.body);
@@ -338,7 +319,7 @@ export async function agentPrecompileRoutes(app: FastifyInstance): Promise<void>
         intent: { kind: 'transaction', to: call.to, value: 0n, data: call.data },
         tx: { to: call.to, data: call.data, value: 0n },
         broadcast: true,
-        audit: buildAudit(req, { updateRate: parsed.data }),
+        audit: auditAgentRequest(req, { updateRate: parsed.data }, parsed.data.idempotency_key),
         label: 'streams.updateRate',
       });
       return reply.code(res.status).send(res.body);
