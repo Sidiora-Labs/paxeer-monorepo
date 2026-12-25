@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import runpy
 import subprocess
@@ -29,20 +30,24 @@ def test_precompile_summary_lists_venues() -> None:
         if line.startswith("| ")
     ][1:]
 
-    for name, address in (("perps", 0x1015), ("pricefeed", 0x1020)):
+    for name, files, addresses in (
+        ("perps", ("abi", "lease", "pull"), [0x1015]),
+        ("pricefeed", ("abi", "abi_v2"), [0x1020]),
+        ("spot", ("pecor", "orders", "stoporders", "quoter", "vault", "share", "share-solidity"),
+         range(0x1021, 0x1026)),
+    ):
+        directory = ROOT / "precompiles" / name / "abi"
+        sources = sorted(path.relative_to(ROOT).as_posix() for path in directory.glob("*.json"))
+        for stem in files:
+            assert f"precompiles/{name}/abi/{stem}.json" in sources
         venue = [row for row in rows if row[0] == name]
-        assert len(venue) == 1, f"missing or duplicate {name} summary row"
-        assert venue[0][1] == f"precompiles/{name}/abi/abi.json"
-        assert venue[0][2] == f"0x{address:040x}"
-
-    spot = [row for row in rows if row[0] == "spot"]
-    assert {row[1] for row in spot} == {
-        f"precompiles/spot/abi/{name}.json"
-        for name in ("pecor", "orders", "stoporders", "quoter", "vault", "share")
-    }
-    for row in spot:
-        addresses = {address.strip("`") for address in row[2].split(", ")}
-        assert addresses == {f"0x{address:040x}" for address in range(0x1021, 0x1026)}
+        assert sorted(row[1] for row in venue) == sources, name
+        for _, source, endpoints, count in venue:
+            assert [value.strip("`") for value in endpoints.split(", ")] == [
+                f"0x{address:040x}" for address in addresses
+            ], source
+            entries = json.loads((ROOT / source).read_text(encoding="utf-8"))
+            assert int(count) == sum(entry["type"] == "function" for entry in entries), source
 
     agents = [row for row in rows if row[0].startswith("layerxagent/")]
     assert {row[0] for row in agents} == {

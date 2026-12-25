@@ -1,3 +1,4 @@
+import json
 import re
 from pathlib import Path
 
@@ -118,14 +119,40 @@ def test_chain_launchpad_interface_rows_parse_and_cover_contract() -> None:
         kind = fields["kind"].strip('"')
         contract = fields["contract"].strip('"')
         assert kind in KINDS, name
-        assert fields["line"] == "0", name
-        assert fields["callers"] == "[]", name
-        assert fields["status"] == '"new"', name
+        assert fields["status"] == '"served"', name
+        callers = json.loads(fields["callers"])
+        assert isinstance(callers, list) and callers, name
+        for caller in callers:
+            assert (ROOT / caller).is_file(), (name, caller)
+
+        source = (ROOT / json.loads(fields["path"])).read_text(encoding="utf-8")
+        lines = source.splitlines()
+        number = int(fields["line"])
+        assert 1 <= number <= len(lines), name
+        declaration = lines[number - 1].strip()
+        signature = json.loads(fields["signature"])
+        if kind.startswith("precompile_"):
+            symbol = signature.split("(", 1)[0]
+            assert name == f"{kind.removeprefix('precompile_')}-{symbol.lower()}", name
+            assert declaration == f'"name": "{symbol}",', name
+            abi_type = "function" if kind == "precompile_method" else kind.removeprefix("precompile_")
+            entries = [
+                entry for entry in json.loads(source)
+                if entry.get("type") == abi_type and entry.get("name") == symbol
+            ]
+            assert len(entries) == 1, name
+            types = ",".join(arg["type"] for arg in entries[0]["inputs"])
+            assert signature == f"{symbol}({types})", name
+        elif kind == "rest_route":
+            method, path = signature.split()
+            assert declaration.startswith(f'register("{method}", "{path}",'), name
+        else:
+            assert declaration == signature, name
         assert contract.startswith("contracts/chain-launchpad.md#"), name
         assert f"\n## {contract.split('#', 1)[1]}\n" in document, name
         notes = fields["notes"].strip('"')
-        assert re.search(r"\b22\.40\.(?:[1-9]|1[0-8])\b", notes), name
-        assert "22.40.18" in notes, name
+        prefix = name.split("-", 1)[0]
+        assert notes == f"{prefix} declaration for the chain launch", name
     for prefix, expected in (
         ("method-", METHODS),
         ("event-", EVENTS),

@@ -54,18 +54,12 @@ def test_deleted_issue_templates_are_unregistered() -> None:
             "notes": "Issue form or template.",
         }
         assert (ROOT / path).is_file(), path
-        operation_row = (
-            f"| <code>{name}</code> | <code>file_format</code> | "
-            f"<code>stable</code> | <code>{path}:1</code> | "
-            f"<code>{path}: {signature}</code> |"
-        )
-        notes_row = f"| <code>{name}</code> | notes | Issue form or template. |"
+        operation_row = f"| source | — | [{path}](../../../{path}) |"
         matrix_row = (
             f"| `{name}` | `file_format` | `{path}:1` | stable | — | "
             f"[{contract}](../../{contract}) | — |"
         )
         assert ci_formats.splitlines().count(operation_row) == 1, name
-        assert ci_formats.splitlines().count(notes_row) == 1, name
         assert matrix.splitlines().count(matrix_row) == 1, name
 
 
