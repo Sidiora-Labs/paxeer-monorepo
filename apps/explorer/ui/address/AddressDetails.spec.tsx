@@ -14,6 +14,7 @@ vi.hoisted(() => {
   window.__envs = {
     ...window.__envs,
     NEXT_PUBLIC_PAXEER_X_ENABLED: 'true',
+    NEXT_PUBLIC_NETWORK_ID: '125',
     NEXT_PUBLIC_ADDRESS_3RD_PARTY_WIDGETS: JSON.stringify(Array.from({ length: 10 }, (_, i) => 'widget-' + i)),
     NEXT_PUBLIC_ADDRESS_3RD_PARTY_WIDGETS_CONFIG_URL: 'https://localhost/widgets.json',
   };
@@ -169,6 +170,30 @@ describe('AddressDetails', () => {
       const moreInfo = container.querySelector('[data-address-card="More Info"]') as HTMLElement;
       expect(moreInfo.textContent).toContain('Creator');
     });
+  });
+
+  it('shows a launchpad creation line when the data service has no origin', async() => {
+    const originless = { ...addressMock.contract, creator_address_hash: null, creation_transaction_hash: null };
+    const originTx = `0x${ '4'.repeat(64) }`;
+    const originCreator = `0x${ '5'.repeat(40) }`;
+    fetchMock.mockResponse(async(request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === `/api/v2/addresses/${ HASH }`) return json(originless);
+      if (pathname.endsWith('/unified')) return Promise.resolve({ ...json({ message: 'Not found' }), status: 404 });
+      if (pathname.endsWith('/contract-origin')) return json({ kind: 'created', transactionHash: originTx, creator: originCreator });
+      if (pathname.endsWith('/transactions')) return json({ items: [], next_page_params: null });
+      return json({ items: [], next_page_params: null });
+    });
+    const { container } = render(<Harness/>);
+    await waitFor(() => expect(container.querySelector('[data-address-card="More Info"]')?.textContent).toContain('Created in transaction'));
+    expect(container.querySelector('[data-address-card="More Info"]')?.textContent).toContain('by');
+  });
+
+  it('does not request contract origin when the data service already knows the creator', async() => {
+    answer(addressMock.contract, false);
+    const { container } = render(<Harness/>);
+    await waitFor(() => expect(container.querySelector('[data-address-card="More Info"]')?.textContent).toContain('Creator'));
+    expect(fetchMock.mock.calls.some(([ request ]) => String((request as Request).url || request).includes('/contract-origin'))).toBe(false);
   });
 
   it('replaces the third card with the unified account when the address has one', async() => {

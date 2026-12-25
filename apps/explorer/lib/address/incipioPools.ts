@@ -7,6 +7,16 @@ export interface IncipioPoolLabel {
   symbol: string;
 }
 
+export interface IncipioContractOrigin {
+  transactionHash: string;
+  creator: string;
+}
+
+export interface FirstSeenOrigin {
+  kind: 'first_seen' | 'unknown';
+  transactionHash?: string;
+}
+
 export interface IncipioPoolsServerState {
   labels: Map<string, IncipioPoolLabel>;
   entries: Map<string, AddressRegistryEntry>;
@@ -20,6 +30,10 @@ export interface IncipioPoolsServerState {
   nextRetryAt: number;
   hiddenAddresses: Set<string>;
   retryTimer?: ReturnType<typeof setTimeout>;
+  origins: Map<string, IncipioContractOrigin>;
+  firstSeen: Map<string, FirstSeenOrigin>;
+  firstSeenReads: Map<string, Promise<FirstSeenOrigin>>;
+  firstSeenActive: number;
 }
 
 declare global {
@@ -42,6 +56,10 @@ const createState = (): IncipioPoolsServerState => {
     retryIndex: 0,
     nextRetryAt: 0,
     hiddenAddresses: new Set<string>(),
+    origins: new Map<string, IncipioContractOrigin>(),
+    firstSeen: new Map<string, FirstSeenOrigin>(),
+    firstSeenReads: new Map<string, Promise<FirstSeenOrigin>>(),
+    firstSeenActive: 0,
   };
 };
 
@@ -122,11 +140,19 @@ export function setIncipioPoolLabels(next: ReadonlyArray<IncipioPoolLabel>) {
 
 export function removeIncipioPoolLabels(addresses: ReadonlySet<string>) {
   let changed = false;
-  for (const address of addresses) changed = labels.delete(address.toLowerCase()) || changed;
+  for (const address of addresses) {
+    const normalized = address.toLowerCase();
+    changed = labels.delete(normalized) || changed;
+    state.origins.delete(normalized);
+  }
   if (changed) {
     state.snapshot = Array.from(labels.values());
     listeners.forEach(listener => listener());
   }
+}
+
+export function getIncipioContractOrigin(address: string) {
+  return state.origins.get(address.toLowerCase());
 }
 
 // The server's answer is the whole list: a pool that is no longer in it has lost its label.
