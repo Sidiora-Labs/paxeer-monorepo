@@ -176,15 +176,105 @@ func TestLateSecondNodeChangesNothing(t *testing.T) {
 	}
 }
 
-// The first node is 11 s older than the second, but two readings are not enough to move.
-func TestTwoReadingsAreNotEnough(t *testing.T) {
+// The opening pair moves immediately when the first node is beyond the late limit.
+func TestOpeningPairMovesImmediately(t *testing.T) {
 	clock := &testClock{t: time.Unix(1000, 0)}
 	choice, _, _ := testChoice(t, newTestNode(10, 1000), newTestNode(11, 1011), clock)
-	for range 2 {
-		readChoice(t, choice, clock, time.Second)
+	readChoice(t, choice, clock, 0)
+	if choice.Chosen() != "second" {
+		t.Fatalf("chosen = %s, want second", choice.Chosen())
 	}
-	if choice.Chosen() != "first" {
-		t.Fatalf("chosen = %s, want first", choice.Chosen())
+}
+
+func TestOpeningWaitFallsBackToFirstForUnavailableOrInvalidSecond(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(*testNode)
+	}{
+		{name: "dead", setup: func(n *testNode) { n.setFail(true) }},
+		{name: "wrong chain", setup: func(n *testNode) { n.mu.Lock(); n.chain = "0x1"; n.mu.Unlock() }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			clock := &testClock{t: time.Unix(1000, 0)}
+			first, second := newTestNode(10, 1000), newTestNode(11, 1011)
+			tc.setup(second)
+			choice, _, _ := testChoice(t, first, second, clock)
+			choice.Read(context.Background())
+			openingCtx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+			ready := choice.WaitOpening(openingCtx)
+			cancel()
+			if tc.name == "wrong chain" && !ready || tc.name == "dead" && ready || choice.Chosen() != "first" {
+				t.Fatalf("opening chosen=%s", choice.Chosen())
+			}
+		})
+	}
+}
+
+func TestOpeningTimeoutPreventsLaterSwitch(t *testing.T) {
+	clock := &testClock{t: time.Unix(1000, 0)}
+	second := newTestNode(11, 1011)
+	second.setFail(true)
+	choice, _, _ := testChoice(t, newTestNode(10, 1000), second, clock)
+	choice.Read(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	if choice.WaitOpening(ctx) {
+		t.Fatal("failed probe closed opening before timeout")
+	}
+	second.setFail(false)
+	for i, want := range []string{"first", "first", "second"} {
+		readChoice(t, choice, clock, time.Second)
+		if got := choice.Chosen(); got != want {
+			t.Fatalf("late reading %d after timeout chose %s, want %s", i+1, got, want)
+		}
+	}
+}
+
+func TestOpeningRecoversAfterProbeTimeout(t *testing.T) {
+	clock := &testClock{t: time.Unix(1000, 0)}
+	first := newTestNode(10, 1000)
+	first.hang = true
+	choice, _, _ := testChoice(t, first, newTestNode(11, 1400), clock)
+	choice.probeTimeout = 50 * time.Millisecond
+	choice.Read(context.Background())
+	first.mu.Lock()
+	first.hang = false
+	first.mu.Unlock()
+	choice.probeTimeout = time.Second
+	readChoice(t, choice, clock, time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if !choice.WaitOpening(ctx) || choice.Chosen() != "second" {
+		t.Fatalf("first complete pair chose %s", choice.Chosen())
+	}
+}
+
+func TestOpeningTimeoutAndReadingAgree(t *testing.T) {
+	type sample = struct {
+		index   int
+		reading reading
+		err     error
+	}
+	for range 100 {
+		choice := New("http://first.example", "http://second.example", Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan bool, 1)
+		go func() { done <- choice.WaitOpening(ctx) }()
+		cancel()
+		choice.apply(sample{reading: reading{10, 1000}}, sample{reading: reading{11, 1400}})
+		if ready := <-done; ready != (choice.Chosen() == "second") {
+			t.Fatalf("opening ready=%t choice=%s", ready, choice.Chosen())
+		}
+	}
+}
+
+func TestOpeningWaitIsImmediateWithoutSecond(t *testing.T) {
+	choice := New("http://first.example", "", Options{})
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if !choice.WaitOpening(ctx) {
+		t.Fatal("single-node opening did not complete")
 	}
 }
 

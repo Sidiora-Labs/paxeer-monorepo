@@ -55,9 +55,9 @@ func TestLateFirstNodeKeepsIngestGoing(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	for i := 0; i < 3; i++ {
-		choice.Read(context.Background())
-	}
+	// Opening selection uses the first complete pair, so the committed head
+	// read below is routed to the second node without waiting for three polls.
+	choice.Read(context.Background())
 	if choice.Chosen() != "second" {
 		t.Fatalf("choice=%s", choice.Chosen())
 	}

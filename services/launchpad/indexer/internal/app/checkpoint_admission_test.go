@@ -23,7 +23,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
-func TestRuntimeCheckpointChecksTheSourceAndQuarantinesUnavailableHeads(t *testing.T) {
+func TestRuntimeCheckpointChecksTheSourceAndPreservesUnavailableHeads(t *testing.T) {
 	ctx := context.Background()
 	_, pool := canonicaltest.New(t)
 	ddl, err := delivery.PartitionSchemaDDL("indexer")
@@ -107,7 +107,7 @@ func TestRuntimeCheckpointChecksTheSourceAndQuarantinesUnavailableHeads(t *testi
 		t.Fatal("unavailable head admitted")
 	}
 	var integrity string
-	if err = pool.QueryRow(ctx, `SELECT integrity FROM indexer.indexer_committed_heads WHERE stream_id=$1 ORDER BY height DESC LIMIT 1`, stream).Scan(&integrity); err != nil || integrity != "quarantined" {
+	if err = pool.QueryRow(ctx, `SELECT integrity FROM indexer.indexer_committed_heads WHERE stream_id=$1 ORDER BY height DESC LIMIT 1`, stream).Scan(&integrity); err != nil || integrity != "healthy" {
 		t.Fatalf("unavailable head state %s: %v", integrity, err)
 	}
 	canceled, cancel := context.WithCancel(ctx)
