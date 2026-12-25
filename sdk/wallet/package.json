@@ -1,6 +1,6 @@
 {
   "name": "@sidioralabs/paxeer-wallet",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Embedded Paxeer wallets, EIP-1193 providers and JSON-RPC clients for web applications.",
   "license": "Apache-2.0",
   "type": "module",

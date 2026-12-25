@@ -14,7 +14,7 @@ const releaseFile = path.join(repositoryRoot, 'sdk/wallet-packages.release.json'
 const archives = path.join(repositoryRoot, 'dist/wallet-packages');
 const packages = [
   {
-    name: '@sidioralabs/paxeer-wallet', version: '0.2.0',
+    name: '@sidioralabs/paxeer-wallet', version: '0.2.1',
     entries: {
       '.': ['PaxeerWallet', 'createGatewayProvider', 'createOwnerClient', 'OwnerClient', 'AgentClient'],
       './provider': ['createGatewayProvider', 'createOwnerClient', 'GatewayProviderError'],

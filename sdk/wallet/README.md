@@ -13,7 +13,7 @@ chain ID 125. It calls `eth_chainId` once at the public RPC listed in
 It never signs or sends a transaction.
 
 ```sh
-npm install @sidioralabs/paxeer-wallet@0.2.0
+npm install @sidioralabs/paxeer-wallet@0.2.1
 node node_modules/@sidioralabs/paxeer-wallet/examples/quickstart.mjs
 ```
 

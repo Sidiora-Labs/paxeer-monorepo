@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- Pass an optional `idempotency_key` to `AgentClient.sign`, `send`, `transfer` or `approve`. Reuse the same key and request if you need to retry the same operation.
+- Check `replayed` to see whether the gateway returned a recorded result. If a broadcast reports `outcome_unknown`, poll for its receipt without sending again.
+- If the gateway replays a refusal, read the recorded outcome from `GatewayClientError.body`.
+- Treat `provision_in_progress` as retryable while the wallet is being set up.
+
 ## 0.2.0
 
 - Include a read-only RPC example, licensing for the bundled browser client and public package metadata.

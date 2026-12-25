@@ -53,7 +53,7 @@ it('installs the tarball outside the repository with every runtime and declarati
     );
     const [pack] = JSON.parse(packed.stdout);
     expect(pack.name).toBe('@sidioralabs/paxeer-wallet');
-    expect(pack.version).toBe('0.2.0');
+    expect(pack.version).toBe('0.2.1');
     expect(
       pack.files.some((file: { path: string }) => file.path.startsWith('src/')),
     ).toBe(false);

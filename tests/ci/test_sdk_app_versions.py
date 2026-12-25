@@ -51,6 +51,14 @@ VERSION_ALLOWLIST = {
         "0.1.3",
         "Launchpad SDK release line",
     ),
+    "sdk/wallet/package.json": (
+        "0.2.1",
+        "Wallet SDK release line",
+    ),
+    "sdk/wallet-vault/package.json": (
+        "0.1.1",
+        "Wallet vault release line",
+    ),
     "sdk/platform/conformance-runner/package.json": (
         None,
         "Private ES module configuration for the SDK conformance runner",
