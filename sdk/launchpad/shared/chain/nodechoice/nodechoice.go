@@ -39,33 +39,47 @@ type Options struct {
 	// Interval and ProbeTimeout are test hooks. Their defaults are the production bounds above.
 	Interval     time.Duration
 	ProbeTimeout time.Duration
+	// CommittedHeight supplies the newest height durably accepted by the
+	// consumer. It is optional and only affects safety while using second.
+	CommittedHeight func() uint64
 }
 
 // Choice selects the endpoint used for requests addressed to first.
 type Choice struct {
-	first, second *url.URL
-	logger        *slog.Logger
-	now           func() time.Time
-	chosen        atomic.Int32
-	late          atomic.Int64
-	mu            sync.Mutex
-	lateReads     int
-	recoverSince  time.Time
-	firstHeight   uint64
-	secondHeight  uint64
-	secondSeen    time.Time
-	secondChain   bool
-	secondFails   int
-	announced     bool
-	interval      time.Duration
-	probeTimeout  time.Duration
+	first, second    *url.URL
+	logger           *slog.Logger
+	now              func() time.Time
+	chosen           atomic.Int32
+	late             atomic.Int64
+	mu               sync.Mutex
+	lateReads        int
+	recoverSince     time.Time
+	firstHeight      uint64
+	secondHeight     uint64
+	secondSeen       time.Time
+	secondChain      bool
+	secondFails      int
+	announced        bool
+	interval         time.Duration
+	probeTimeout     time.Duration
+	committedHeight  func() uint64
+	harmSince        time.Time
+	harmSamples      []committedLagSample
+	forcedFirstUntil time.Time
+	firstTop         uint64
+	firstMoved       time.Time
+}
+
+type committedLagSample struct {
+	at       time.Time
+	distance uint64
 }
 
 // New constructs a chooser. An empty or equal second endpoint preserves the old single-node behavior.
 func New(first, second string, options Options) *Choice {
 	firstURL, _ := url.Parse(first)
 	secondURL, _ := url.Parse(second)
-	c := &Choice{first: firstURL, second: secondURL, logger: options.Logger, now: options.Now}
+	c := &Choice{first: firstURL, second: secondURL, logger: options.Logger, now: options.Now, committedHeight: options.CommittedHeight}
 	if c.logger == nil {
 		c.logger = slog.Default()
 	}
@@ -81,6 +95,18 @@ func New(first, second string, options Options) *Choice {
 	}
 	c.chosen.Store(0)
 	return c
+}
+
+// SetCommittedHeight installs the optional durable-height source after the
+// chooser has been constructed. The indexer creates its durable watermark
+// after opening the provider and then supplies it here.
+func (c *Choice) SetCommittedHeight(fn func() uint64) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.committedHeight = fn
+	c.mu.Unlock()
 }
 
 func (c *Choice) usable() bool {
@@ -211,6 +237,18 @@ func (c *Choice) apply(first, second struct {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.late.Store(behind)
+	if c.firstMoved.IsZero() || first.err == nil && first.reading.height > c.firstTop {
+		c.firstTop, c.firstMoved = max(c.firstTop, first.reading.height), now
+	}
+	if !c.forcedFirstUntil.IsZero() {
+		// The hold prefers a slow first node to a farther one. It ends early when the first
+		// node brings no new block at all, whether it stands still or no longer answers.
+		if now.Before(c.forcedFirstUntil) && now.Sub(c.firstMoved) < stillWindow {
+			c.setChosenLocked("first", behind)
+			return
+		}
+		c.forcedFirstUntil = time.Time{}
+	}
 	if second.err != nil {
 		c.secondChain = false
 		c.lateReads = 0
@@ -258,6 +296,8 @@ func (c *Choice) apply(first, second struct {
 		c.firstHeight = first.reading.height
 	}
 	if c.chosen.Load() == 0 {
+		c.harmSince = time.Time{}
+		c.harmSamples = nil
 		c.recoverSince = time.Time{}
 		if behind > lateToSecond && second.reading.height >= c.firstHeight {
 			c.lateReads++
@@ -271,6 +311,47 @@ func (c *Choice) apply(first, second struct {
 		return
 	}
 	c.lateReads = 0
+	if c.committedHeight != nil && first.err == nil {
+		committed := c.committedHeight()
+		if first.reading.height > committed && second.reading.height > committed {
+			distance := second.reading.height - committed
+			c.harmSamples = append(c.harmSamples, committedLagSample{at: now, distance: distance})
+			cutoff := now.Add(-30 * time.Second)
+			firstSample := 0
+			for firstSample < len(c.harmSamples) && c.harmSamples[firstSample].at.Before(cutoff) {
+				firstSample++
+			}
+			c.harmSamples = c.harmSamples[firstSample:]
+			var baseline committedLagSample
+			found := false
+			for _, sample := range c.harmSamples {
+				age := now.Sub(sample.at)
+				if age >= 15*time.Second && age <= 25*time.Second {
+					baseline, found = sample, true
+					break
+				}
+			}
+			// Compare against a small historical window. A single lower probe
+			// cannot erase evidence that the committed lag is still growing.
+			if found && distance > baseline.distance+4 {
+				if c.harmSince.IsZero() {
+					c.harmSince = baseline.at
+				}
+			} else if found {
+				c.harmSince = time.Time{}
+			}
+			if !c.harmSince.IsZero() && now.Sub(c.harmSince) >= 20*time.Second {
+				c.forcedFirstUntil = now.Add(5 * time.Minute)
+				c.harmSince = time.Time{}
+				c.logger.Warn("returning to first node: second node is falling behind committed height", slog.Uint64("second_height", second.reading.height), slog.Uint64("committed_height", committed), slog.Uint64("distance", distance))
+				c.setChosenLocked("first", behind)
+				return
+			}
+		} else {
+			c.harmSince = time.Time{}
+			c.harmSamples = nil
+		}
+	}
 	if behind <= recoverToFirst {
 		if c.recoverSince.IsZero() {
 			c.recoverSince = now
@@ -289,6 +370,8 @@ func (c *Choice) resetSecondLocked() {
 	c.secondFails = 0
 	c.lateReads = 0
 	c.recoverSince = time.Time{}
+	c.harmSince = time.Time{}
+	c.harmSamples = nil
 }
 
 func (c *Choice) setChosenLocked(node string, behind int64) {

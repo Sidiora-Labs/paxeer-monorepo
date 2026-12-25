@@ -456,6 +456,163 @@ func TestNoSecondNodeIsAsToday(t *testing.T) {
 	choice.Run(ctx)
 }
 
+func TestCommittedLagReturnsToFirstAndPinsChoice(t *testing.T) {
+	clock := &testClock{t: time.Unix(1000, 0)}
+	first, second := newTestNode(10, 1000), newTestNode(11, 1011)
+	firstServer := httptest.NewServer(first)
+	secondServer := httptest.NewServer(second)
+	defer firstServer.Close()
+	defer secondServer.Close()
+	committed := uint64(5)
+	choice := New(firstServer.URL, secondServer.URL, Options{
+		Now:             clock.Now,
+		ProbeTimeout:    5 * time.Second,
+		CommittedHeight: func() uint64 { return committed },
+		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	moveToSecond(t, choice, clock)
+	for height := uint64(12); height < 34; height++ {
+		first.set(height, int64(1000+height))
+		second.set(height+1, int64(1011+height))
+		readChoice(t, choice, clock, time.Second)
+	}
+	if choice.Chosen() != "first" {
+		t.Fatalf("chosen = %s, want first after committed lag", choice.Chosen())
+	}
+	second.set(100, 1200)
+	readChoice(t, choice, clock, time.Minute)
+	if choice.Chosen() != "first" {
+		t.Fatalf("chosen = %s, want forced first", choice.Chosen())
+	}
+}
+
+// heldOnFirst turns to the second node, lets the committed height fall behind it and returns once
+// the choice is held on the first. Both nodes stand at the returned height and time.
+func heldOnFirst(t *testing.T) (*Choice, *testClock, *testNode, *testNode, uint64, int64) {
+	t.Helper()
+	clock := &testClock{t: time.Unix(1000, 0)}
+	first, second := newTestNode(10, 1000), newTestNode(11, 1011)
+	choice, _, _ := testChoice(t, first, second, clock)
+	choice.SetCommittedHeight(func() uint64 { return 5 })
+	moveToSecond(t, choice, clock)
+	height, stamp := uint64(11), int64(1000)
+	for i := 0; i < 40 && choice.Chosen() == "second"; i++ {
+		height, stamp = height+1, stamp+1
+		first.set(height, stamp)
+		second.set(height+1, stamp+11)
+		readChoice(t, choice, clock, time.Second)
+	}
+	if choice.Chosen() != "first" {
+		t.Fatalf("chosen = %s, want first after committed lag", choice.Chosen())
+	}
+	return choice, clock, first, second, height, stamp
+}
+
+// The first node is late but still brings blocks: the hold lasts its five minutes, then ends.
+func TestHoldLastsWhileTheFirstNodeMoves(t *testing.T) {
+	choice, clock, first, second, height, stamp := heldOnFirst(t)
+	for i := 1; i <= 330; i++ {
+		first.set(height+uint64(i), stamp+int64(i))
+		second.set(height+uint64(i)+1, stamp+int64(i)+20)
+		readChoice(t, choice, clock, time.Second)
+		if i < 299 && choice.Chosen() != "first" {
+			t.Fatalf("chosen = %s after %d s of the hold, want first", choice.Chosen(), i)
+		}
+		if choice.Chosen() == "second" {
+			return
+		}
+	}
+	t.Fatal("the hold did not end after five minutes")
+}
+
+// The first node answers the same block again and again during the hold: the second is asked.
+func TestHoldEndsWhenTheFirstNodeStandsStill(t *testing.T) {
+	choice, clock, _, second, height, stamp := heldOnFirst(t)
+	for i := 1; i <= 15; i++ {
+		second.set(height+uint64(i)+1, stamp+int64(i)+11)
+		readChoice(t, choice, clock, time.Second)
+		if i < 9 && choice.Chosen() != "first" {
+			t.Fatalf("chosen = %s after %d s without a block, want first", choice.Chosen(), i)
+		}
+	}
+	if choice.Chosen() != "second" {
+		t.Fatalf("chosen = %s, want second once the first node stands still", choice.Chosen())
+	}
+}
+
+// The first node stops answering during the hold and comes back far behind: no hold is left to wait for.
+func TestHoldEndsWhenTheFirstNodeFails(t *testing.T) {
+	choice, clock, first, second, height, stamp := heldOnFirst(t)
+	first.setFail(true)
+	for i := 1; i <= 12; i++ {
+		second.set(height+uint64(i)+1, stamp+int64(i)+11)
+		readChoice(t, choice, clock, time.Second)
+	}
+	first.setFail(false)
+	for i := 13; i <= 16; i++ {
+		first.set(height+uint64(i)-12, stamp+int64(i)-12)
+		second.set(height+uint64(i)+1, stamp+int64(i)+11)
+		readChoice(t, choice, clock, time.Second)
+	}
+	if choice.Chosen() != "second" {
+		t.Fatalf("chosen = %s, want second after the first node failed", choice.Chosen())
+	}
+}
+
+func TestCommittedLagUsesHistoricalWindowForSawtoothDistance(t *testing.T) {
+	clock := &testClock{t: time.Unix(2000, 0)}
+	first, second := newTestNode(100, 1000), newTestNode(101, 1011)
+	firstServer := httptest.NewServer(first)
+	secondServer := httptest.NewServer(second)
+	defer firstServer.Close()
+	defer secondServer.Close()
+	committed := uint64(0)
+	choice := New(firstServer.URL, secondServer.URL, Options{
+		Now:             clock.Now,
+		ProbeTimeout:    5 * time.Second,
+		CommittedHeight: func() uint64 { return committed },
+		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	moveToSecond(t, choice, clock)
+	for i := 0; i < 30; i++ {
+		distance := uint64(10 + i*5/2)
+		if i > 0 && i%4 == 0 {
+			distance--
+		}
+		first.set(distance-1, int64(1000+i))
+		second.set(distance, int64(1011+i))
+		readChoice(t, choice, clock, time.Second)
+		if i == 24 && choice.Chosen() != "first" {
+			t.Fatalf("chosen = %s after 25 seconds of rising committed lag, want first", choice.Chosen())
+		}
+	}
+
+	clock = &testClock{t: time.Unix(3000, 0)}
+	committed = 80
+	first, second = newTestNode(100, 1000), newTestNode(101, 1011)
+	firstServer = httptest.NewServer(first)
+	secondServer = httptest.NewServer(second)
+	defer firstServer.Close()
+	defer secondServer.Close()
+	choice = New(firstServer.URL, secondServer.URL, Options{
+		Now:             clock.Now,
+		ProbeTimeout:    5 * time.Second,
+		CommittedHeight: func() uint64 { return committed },
+		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	moveToSecond(t, choice, clock)
+	for i := 0; i < 45; i++ {
+		committed = uint64(80 + i)
+		height := uint64(100 + i%2 + i)
+		first.set(height-1, int64(1000+i))
+		second.set(height, int64(1011+i))
+		readChoice(t, choice, clock, time.Second)
+	}
+	if choice.Chosen() != "second" {
+		t.Fatalf("chosen = %s for constant sawtooth lag, want second", choice.Chosen())
+	}
+}
+
 // A hanging first reading does not hold the caller past the probe timeout.
 func TestHangingFirstReadingDoesNotHoldACaller(t *testing.T) {
 	clock := &testClock{t: time.Unix(1000, 0)}
