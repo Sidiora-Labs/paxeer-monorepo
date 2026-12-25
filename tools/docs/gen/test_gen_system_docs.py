@@ -68,3 +68,58 @@ def test_precompiles_lists_nested_abi_dirs():
         for entry in entries:
             if entry.get("type") in ("function", "event", "error"):
                 assert f"- `{generator.abi_signature(entry)}`" in section
+
+
+def planted(tmp_path, monkeypatch, page, source, old, new, expected):
+    """Overlay a changed copy of one input. All other sources remain real."""
+    path = Path(__file__).with_name("gen_system_docs.py")
+    spec = importlib.util.spec_from_file_location("gen_system_docs", path)
+    generator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
+    render = getattr(generator, "gen_" + page)
+    original = render()[1]
+    source = generator.ROOT / source
+    read = generator.read
+    copy = tmp_path / source.name
+    text = read(source)
+    assert old in text
+    copy.write_text(text.replace(old, new, 1), encoding="utf-8")
+    monkeypatch.setattr(generator, "read", lambda f: read(copy if f == source else f))
+    changed = render()[1]
+    assert changed != original
+    assert expected in changed and expected not in original
+
+
+def test_chain_parameter(tmp_path, monkeypatch):
+    planted(tmp_path, monkeypatch, "chain_modules", "modules/layerxagent/types/tx.pb.go",
+            'json:"max_jobs_per_creator', 'json:"test_limit', '| `test_limit` | `uint64` |')
+
+
+def test_chain_message(tmp_path, monkeypatch):
+    planted(tmp_path, monkeypatch, "chain_modules", "modules/layerxagent/types/tx.pb.go",
+            'type MsgUpdateParams struct', 'type MsgTestChange struct', '- `MsgTestChange`')
+
+
+def test_kernel_id(tmp_path, monkeypatch):
+    planted(tmp_path, monkeypatch, "kernel_modules", "include/layerx/lxp_module.h",
+            "LXP_MODULE_ASSET = 1,", "LXP_MODULE_ASSET = 91,", "| 91 | asset |")
+
+
+def test_index_title(tmp_path, monkeypatch):
+    planted(tmp_path, monkeypatch, "index", "tools/docs/gen/pages/INDEX.md",
+            "system reference", "test reference", "Network test reference")
+
+
+def test_governance_type(tmp_path, monkeypatch):
+    planted(tmp_path, monkeypatch, "governance", "modules/mint/types/gov.go",
+            '"UpdateMinter"', '"TestMinter"', '| `TestMinter` |')
+
+
+def test_cli_variant(tmp_path, monkeypatch):
+    planted(tmp_path, monkeypatch, "cli", "tools/platform/cli/src/main.rs",
+            "MigrateLegacy { name:", "ImportLegacy { name:", "layerx key import-legacy")
+
+
+def test_sdk_declaration(tmp_path, monkeypatch):
+    planted(tmp_path, monkeypatch, "sdk", "services/agent/sdk/typescript/src/account-derivation.ts",
+            "export const LAYERX_COIN_TYPE", "export const TEST_COIN_TYPE", "| `TEST_COIN_TYPE` | const |")

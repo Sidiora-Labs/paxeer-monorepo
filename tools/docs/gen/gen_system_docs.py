@@ -18,6 +18,22 @@ def read(path):
     return path.read_text(encoding="utf-8")
 
 
+PAGES = Path(__file__).with_name("pages")
+
+
+def render(name, **fields):
+    template = read(PAGES / name)
+    def expand(match):
+        return str(fields[match[1]]).rstrip("\n")
+    return name, re.sub(r"{{([\w.-]+)}}", expand, template)
+
+
+def check_keys(notes, names):
+    missing = set(notes) - set(names)
+    if missing:
+        raise ValueError(f"Unknown review keys: {sorted(missing)}")
+
+
 def cell(value):
     return str(value).replace("|", "\\|").replace("\n", " ")
 
@@ -240,11 +256,17 @@ def struct_fields(body):
 
 
 def gen_chain_modules():
-    out = [HEADER, "# Chain modules and parameters\n\n",
-           "Source: `modules/<name>/types/*.go`: the `Params` struct, `Msg*` message types and proposal type constants.\n"]
+    labels = {"layerxanchor": "historical", "layerxcustody": "historical",
+              "sequencer": "block-only message"}
+    name = "chain-modules.md"
+    parts = re.split(r"\n<!-- ([\w.]+) -->\n", read(PAGES / name))
+    notes = dict(zip(parts[1::2], parts[2::2]))
+    modules = sorted(p for p in (ROOT / "modules").iterdir() if p.is_dir())
+    check_keys(labels, [m.name for m in modules])
+    check_keys(notes, [prefix + m.name for m in modules for prefix in ("", "after.")])
     rows = []
     sections = []
-    for mod in sorted(p for p in (ROOT / "modules").iterdir() if p.is_dir()):
+    for mod in modules:
         types_dir = mod / "types"
         srcs = go_sources(types_dir) if types_dir.is_dir() else []
         params, msgs, props = [], set(), set()
@@ -256,19 +278,28 @@ def gen_chain_modules():
                 if name.startswith("Msg") and not name.endswith("Response") and name != "Msg":
                     msgs.add(name)
             props.update(re.findall(r'ProposalType\w*\s*=\s*"(\w+)"', text))
-        rows.append([mod.name, len(params), len(msgs), ", ".join(sorted(props)) or "-"])
+        label = mod.name
+        if label in labels:
+            label = f"[{label}](#{label}) ({labels[label]})"
+        rows.append([label, len(params), len(msgs), ", ".join(sorted(props)) or "-"])
         sec = [f"\n## {mod.name}\n\n"]
+        if mod.name in notes:
+            sec.append(notes[mod.name].strip() + "\n\n")
         if params:
             sec.append("### Parameters\n\n" + table(["Field", "Go type"], [[f"`{n}`", f"`{t}`"] for n, t in params]) + "\n")
         if msgs:
             sec.append("### Messages\n\n" + "".join(f"- `{m}`\n" for m in sorted(msgs)) + "\n")
         if props:
             sec.append("### Proposal types\n\n" + "".join(f"- `{p}`\n" for p in sorted(props)) + "\n")
-        if len(sec) == 1:
+        if not (params or msgs or props):
             sec.append("No parameters, messages or proposal types declared in `types/`.\n")
+        after = notes.get("after." + mod.name)
+        if after:
+            sec.append(("\n" if not (params or msgs or props) else "") + after.strip() + "\n")
         sections.append("".join(sec))
-    out.append("\n## Summary\n\n" + table(["Module", "Params", "Messages", "Proposal types"], rows))
-    return "chain-modules.md", "".join(out + sections)
+    summary = table(["Module", "Params", "Messages", "Proposal types"], rows)
+    return "chain-modules.md", parts[0].replace("{{summary}}", summary.rstrip()).replace(
+        "{{sections}}", "".join(sections).strip())
 
 
 # Kernel modules ------------------------------------------------------------
@@ -287,10 +318,7 @@ def c_enum_values():
 def gen_kernel_modules():
     values = c_enum_values()
     iface = re.compile(r"(LXP_MODULE_[A-Z]+),\s*(\w+),\s*\"(\w+)\",\s*(\w+)", re.S)
-    out = [HEADER, "# LayerX kernel modules\n\n",
-           "Source: the module ids in `include/layerx/lxp_module.h` and each `lxp_module_iface` registration "
-           "with its `activity_types` table under `src/modules/`. The bridge sources expose helpers "
-           "without an interface registration.\n"]
+    out = []
     mods = []
     for src in sorted((ROOT / "src/modules").rglob("*.c")):
         text = read(src)
@@ -311,7 +339,7 @@ def gen_kernel_modules():
             out.append(table(["Activity type", "Value"], [[f"`{a}`", f"`{values.get(a, '?')}`"] for a in acts]))
         else:
             out.append("No activity types registered.\n")
-    return "kernel-modules.md", "".join(out)
+    return render("kernel-modules.md", inventory="".join(out).lstrip())
 
 
 # SDK surfaces --------------------------------------------------------------
@@ -326,11 +354,21 @@ def ts_exports(path, seen):
     seen.add(path)
     text = read(path)
     found = [(kind.rstrip("*"), name, rel(path)) for kind, name in TS_DECL.findall(text)]
-    for names in re.findall(r"^export\s+(?:type\s+)?\{([^}]*)\}", text, re.M):
-        for n in names.split(","):
-            n = n.strip().split(" as ")[-1].strip()
-            if n:
-                found.append(("re-export", n, rel(path)))
+    for name in re.findall(r"^export \* as (\w+) from", text, re.M):
+        found.append(("namespace re-export", name, rel(path)))
+    for type_only, names, spec in re.findall(
+            r'^export\s+(type\s+)?\{([^}]*)\}(?: from "([^"]+)")?', text, re.M):
+        # Resolve named barrel exports to their declarations. Keep secondary
+        # type-only and generated re-exports at their public forwarding site.
+        definitions = {}
+        if spec.startswith("./") and "/" not in spec[2:] and (not type_only or path.name == "index.ts"):
+            target = (path.parent / spec).with_suffix(".ts")
+            definitions = {n: (k, rel(target)) for k, n in TS_DECL.findall(read(target))}
+        for item in names.split(","):
+            if item.strip():
+                original, _, alias = item.strip().partition(" as ")
+                kind, src = definitions.get(original, ("re-export", rel(path)))
+                found.append((kind, alias or original, src))
     for spec in re.findall(r"^export \* from \"(\.[^\"]+)\"", text, re.M):
         target = (path.parent / spec).resolve()
         target = target.with_suffix(".ts") if target.suffix == ".js" else target
@@ -351,27 +389,77 @@ def python_exports(init):
     return sorted(set(names))
 
 
+def words(items):
+    return ", ".join(items[:-1]) + ", and " + items[-1] if len(items) > 1 else "".join(items)
+
+
 def rust_exports(lib):
-    items = re.findall(r"^pub\s+(mod|use|fn|struct|enum|trait|const|static|type)\s+([^;{(<\s]+(?:::\{[^}]*\})?)",
-                       read(lib), re.M)
-    macros = re.findall(r"^macro_rules!\s+(\w+)", read(lib), re.M)
-    return sorted(set(items)) + [("macro", m) for m in sorted(macros)]
+    text = read(lib)
+    modules, items, references = [], [], []
+    for cfg, kind, name, imports in re.findall(
+            r'^(?:#\[cfg\(([^\n]*)\)\]\n)?pub (mod|use) (\w+)(?:::([^;]+))?;', text, re.M):
+        path = lib.with_name(name + ".rs")
+        availability = "all targets"
+        if cfg:
+            availability = ("non-" if cfg.startswith("not") else "") + "`wasm32` only"
+        if kind == "mod":
+            if not cfg:
+                availability += " (host-call functions may be target-gated)"
+            modules.append([f"[`{name}`](../../{rel(path)})", availability])
+        else:
+            declarations = {n: k for k, n in re.findall(r"^pub (\w+) (\w+)", read(path), re.M)}
+            for item in re.findall(r"\w+", imports):
+                items.append([f"`{item}`", declarations[item], f"`{name}`", availability])
+    for sig, name, path in re.findall(r'^(pub const fn (\w+)\(\)[^{]*)\{\s*"([^"]+)"', text, re.M):
+        references.append([f"`{name}`", f"`{sig.strip()}`", f"[`{path}`](../../{path})"])
+    macros = re.findall(r"^macro_rules!\s+(\w+)", read(lib.with_name("macros.rs")), re.M)
+    return dict(modules=table(["Module", "Availability"], modules),
+                items=table(["Item", "Kind", "Defined in", "Availability"], items),
+                references=table(["Function", "Signature", "Returned repository path"], references),
+                macros=words([f"`{m}!`" for m in macros]))
+
+
+def wallet_exports(notes):
+    root = ROOT / "sdk/wallet"
+    package = json.loads(read(root / "package.json"))
+    entries, helpers, factories = [], [], []
+    for suffix, info in package["exports"].items():
+        path = root / "src" / Path(info["import"]).with_suffix(".ts").name
+        names = [name for _, name in TS_DECL.findall(read(path))]
+        description = (notes.pop(path.name) if path.name in ("index.ts", "react.ts")
+                       else ", ".join(f"`{n}`" for n in names))
+        entries.append([f"`{package['name']}{suffix[1:]}`", f"[`src/{path.name}`](../../{rel(path)})", description])
+    for name, description in notes.items():
+        path = root / "src" / name
+        declarations = {n for _, n in TS_DECL.findall(read(path))}
+        check_keys(re.findall(r"`(\w+)`", description), declarations)
+        helpers.append([f"[`{name}`](../../{rel(path)})", description])
+    index = root / "src/modules/index.ts"
+    for stem in re.findall(r"export \* from '\./([^']+).js'", read(index)):
+        path = index.with_name(stem + ".ts")
+        factory = re.sub(r"-(\w)", lambda m: m[1].upper(), stem)
+        check_keys([factory], [n for _, n in TS_DECL.findall(read(path))])
+        factories.append(f"[`{factory}`](../../{rel(path)})")
+    return dict(wallet=package["name"], entry_count=len(entries), factories=words(factories),
+                entries=table(["Import", "Source", "Surface"], entries),
+                helpers=table(["Source", "Exports and behavior"], helpers))
 
 
 def gen_sdk():
-    out = [HEADER, "# SDK surfaces\n\n",
-           "Public API of the TypeScript, Python and Rust SDKs, read from their package entry points.\n"]
     ts = ROOT / "services/agent/sdk/typescript/src/index.ts"
-    out.append(f"\n## TypeScript (`{rel(ts.parent.parent)}`)\n\nEntry point `{rel(ts)}`.\n\n")
-    exports = sorted(set(ts_exports(ts, set())), key=lambda e: (e[2], e[1], e[0]))
-    out.append(table(["Export", "Kind", "Defined in"], [[f"`{n}`", k, f"`{s}`"] for k, n, s in exports]))
+    exports = sorted(set(ts_exports(ts, set())), key=lambda e: (e[2].removesuffix(".ts"), e[1], e[0]))
     py = ROOT / "services/agent/sdk/python/layerx_sdk/__init__.py"
-    out.append(f"\n## Python (`{rel(py.parent.parent)}`)\n\nPackage `layerx_sdk`, entry point `{rel(py)}`.\n\n")
-    out += [f"- `{n}`\n" for n in python_exports(py)]
     rs = ROOT / "programs/sdk/rust/src/lib.rs"
-    out.append(f"\n## Rust (`{rel(rs.parent.parent)}`)\n\nCrate root `{rel(rs)}`.\n\n")
-    out.append(table(["Item", "Kind"], [[f"`{n}`", k] for k, n in rust_exports(rs)]))
-    return "sdk.md", "".join(out)
+    parts = re.split(r"\n<!-- ([\w./-]+) -->\n", read(PAGES / "sdk.md"))
+    notes = {key: value.strip() for key, value in zip(parts[1::2], parts[2::2])}
+    fields = dict(typescript=table(["Export", "Kind", "Defined in"], [[f"`{n}`", k, f"`{src}`"] for k, n, src in exports]),
+                  python="\n".join(f"- `{n}`" for n in python_exports(py)),
+                  agent=json.loads(read(ts.parents[1] / "package.json"))["name"],
+                  cosmos=json.loads(read(ROOT / "sdk/js/package.json"))["name"],
+                  crate=re.search(r'^name = "([^"]+)"', read(rs.parents[1] / "Cargo.toml"), re.M)[1],
+                  distribution=re.search(r'^name = "([^"]+)"', read(py.parents[1] / "pyproject.toml"), re.M)[1],
+                  **rust_exports(rs), **wallet_exports(notes))
+    return "sdk.md", re.sub(r"{{(\w+)}}", lambda m: str(fields[m[1]]).rstrip(), parts[0])
 
 
 # CLI -----------------------------------------------------------------------
@@ -382,10 +470,14 @@ def kebab(name):
 
 def gen_cli():
     cli = ROOT / "tools/platform/cli/src"
-    enums = {}
-    variant_re = re.compile(r"((?:[ \t]*(?:///[^\n]*|#\[[^\n]*\])\n)*)[ \t]{4}([A-Z]\w*)\s*(\(([\w:]+)\)|\{|,)")
+    enums, flags = {}, {}
+    variant_re = re.compile(r"((?:[ \t]*(?:///[^\n]*|#\[[^\n]*\])\n)*)[ \t]{4}([A-Z]\w*)\s*(\((?:Box<)?([\w:]+)>?\)|\{|,)")
     for src in sorted(cli.rglob("*.rs")):
         text = read(src)
+        for attrs, field in re.findall(r"#\[arg\(([^]]*\blong\b[^]]*)\)\]\s+(?:pub\s+)?(\w+):", text):
+            explicit = re.search(r'\blong\s*=\s*"([^"]+)"', attrs)
+            flag = field.replace("_", "-")
+            flags["flag." + flag] = "--" + (explicit[1] if explicit else flag)
         for m in re.finditer(r"#\[derive\([^)]*\bSubcommand\b[^)]*\)\]\s*(?:#\[[^\n]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?enum (\w+) \{\n(.*?)^\}",
                              text, re.S | re.M):
             body = m.group(2)
@@ -399,43 +491,71 @@ def gen_cli():
             enums[m.group(1)] = (variants, rel(src))
     main = read(cli / "main.rs")
     bin_name = re.search(r'#\[command\(name = "([^"]+)"', main).group(1)
-    out = [HEADER, "# CLI commands\n\n",
-           f"Source: the clap `Subcommand` definitions in `{rel(cli)}`. Binary name `{bin_name}`; "
-           f"run `{bin_name} <command> --help` for flags.\n\n"]
+    parts = re.split(r"\n<!-- ([\w -]+) -->\n", read(PAGES / "cli.md"))
+    notes = dict(zip(parts[1::2], parts[2::2]))
+    # Group top-level commands by audience, retaining clap order within each.
+    groups = {"wallet": ("wallet", "token"), "projects": ("new", "workspace", "environment", "key", "auth"),
+              "registry": ("chains",), "accounts": ("account", "register", "faucet", "payment"),
+              "programs": ("receipt", "program"), "legacy": ("emulator",), "agents": ("install", "mcp", "a2a")}
+    group = {command: section for section, commands in groups.items() for command in commands}
+    check_keys(group, [v[0] for v in enums["Command"][0]])
+    blocks = {section: [] for section in groups}
 
-    def walk(enum, prefix, depth, seen):
-        variants, _ = enums[enum]
-        for name, doc, inner in variants:
-            cmd = f"{prefix} {name}"
-            out.append(f"{'  ' * depth}- `{cmd}`" + (f": {doc}" if doc else "") + "\n")
-            if inner in enums and inner not in seen:
-                walk(inner, cmd, depth + 1, seen | {inner})
+    def walk(enum, prefix, depth):
+        for name, doc, inner in enums[enum][0]:
+            cmd = (prefix + " " + name).strip()
+            section = group[cmd.split()[0]]
+            level = depth - int(section in ("registry", "legacy"))
+            if level >= 0:
+                desc = notes.pop(cmd, doc).strip()
+                line = "  " * level + f"- `{bin_name} {cmd}`"
+                blocks[section].append(line + (f": {desc}" if desc else ""))
+            if inner in enums:
+                walk(inner, cmd, depth + 1)
 
-    walk("Command", bin_name, 0, {"Command"})
-    return "cli.md", "".join(out)
+    walk("Command", "", 0)
+    check_keys(notes, ())
+    workspace = [f"`{v[0]}`" for v in enums["WorkspaceCommand"][0]]
+    config = read(cli / "config.rs")
+    values = {key: "\n".join(lines) for key, lines in blocks.items()}
+    values.update(binary=bin_name, workspace=", ".join(workspace[:-1]) + " and " + workspace[-1],
+                  endpoint=re.search(r'endpoint: "([^"]+)"', config)[1],
+                  network=re.search(r'network_id: (\d+)', config)[1])
+    text = re.sub(r"{{(\w+)}}", lambda m: values[m[1]], parts[0])
+    return "cli.md", re.sub(r"{{([\w.-]+)}}", lambda m: (flags if m[1].startswith("flag.") else values)[m[1]], text)
 
 
 # Governance ----------------------------------------------------------------
 
 def gen_governance():
-    out = [HEADER, "# Governance proposal types\n\n",
-           "Source: `ProposalType*` constants in `modules/` and `sdk/x/` (Go), and the kernel governance "
-           "module activity types.\n\n"]
-    rows = []
+    status = dict.fromkeys((
+        "AddCWERC1155Pointer", "AddCWERC20Pointer", "AddCWERC721Pointer",
+        "AddERCCW1155Pointer", "AddERCCW20Pointer", "AddERCCW721Pointer",
+        "AddERCNativePointer",
+    ), "Deprecated; always refused")
+    status["LayerXCustody"] = "Retired at merge activation"
+    active, historical, names = [], [], set()
     for base in ("modules", "sdk/x"):
         for src in sorted((ROOT / base).rglob("*.go")):
             if src.name.endswith("_test.go") or "testutil" in src.parts:
                 continue
-            for const, value in re.findall(r"\b(ProposalType\w*)\s*=\s*\"(\w+)\"", read(src)):
-                rows.append([f"`{value}`", f"`{const}`", f"`{rel(src)}`"])
-    out.append("## Chain proposal types\n\n" + table(["Type", "Constant", "Source"], sorted(rows)))
+            for const, value in re.findall(r"\b(ProposalType\w*)(?:\s+string)?\s*=\s*\"(\w+)\"", read(src)):
+                names.add(value)
+                path = rel(src)
+                row = [f"`{value}`", f"`{const}`", f"[{path}](../../{path})"]
+                if value in status:
+                    historical.append(row + [status[value]])
+                else:
+                    active.append(row)
+    check_keys(status, names)
+    headers = ["Type", "Constant", "Declaration source"]
     values = c_enum_values()
     gov = ROOT / "include/layerx/lxp_governance.h"
-    if gov.exists():
-        acts = sorted({n for n in re.findall(r"\b(LXP?_GOV\w*)\s*=", read(gov))})
-        out.append(f"\n## Kernel governance (`{rel(gov)}`)\n\n")
-        out.append(table(["Constant", "Value"], [[f"`{a}`", f"`{values.get(a, '?')}`"] for a in acts]))
-    return "governance.md", "".join(out)
+    acts = sorted(set(re.findall(r"\b(LXP?_GOV\w*)\s*=", read(gov))))
+    address = re.search(r'GovAddress\s*=\s*"([^"]+)"', read(ROOT / "precompiles/gov/gov.go"))[1]
+    return render("governance.md", address=address, active=table(headers, sorted(active)),
+                  historical=table(headers + ["Execution status"], sorted(historical)),
+                  kernel=table(["Constant", "Value"], [[f"`{a}`", f"`{values[a]}`"] for a in acts]))
 
 
 TITLES = {
@@ -451,11 +571,8 @@ TITLES = {
 
 
 def gen_index():
-    index = [HEADER, "# Paxeer X Network system reference\n\n",
-             "Generated from the repository sources. Regenerate with `tools/docs/gen-system-docs.sh`; "
-             "`--check` fails when this directory is stale.\n\n"]
-    index += [f"- [{TITLES[name]}]({name})\n" for name in TITLES]
-    return "INDEX.md", "".join(index)
+    links = "".join(f"- [{title}]({name})\n" for name, title in TITLES.items())
+    return render("INDEX.md", links=links)
 
 
 def main():
