@@ -45,6 +45,10 @@ export const orders = {
     "The old order was cancelled. {{quantity}} filled while it was cancelling, so no replacement was placed. Confirm again to place the values you entered.",
   "orders.editOrder.partFilled":
     "{{quantity}} is already filled. Quantity starts with the amount still open.",
+  "orders.editOrder.updated":
+    "Order updated: {{side}} {{quantity}} {{market}} at {{price}}.",
+  "orders.editOrder.updatedStop":
+    "Order updated: {{side}} {{quantity}} {{market}} at {{price}}, trigger {{trigger}}.",
   "order.edit.confirm.quantity":
     "You agree changing the quantity of {{base}}-PERP order to <0>{{value}}</0>.",
   "order.edit.confirm.price":

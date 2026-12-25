@@ -111,7 +111,8 @@ function itemsWithType(props: OrderCellState) {
           <Qty {...props} />
           <Filled {...props} />
           <EstTotal {...props} />
-          {props.item?.type !== "LIMIT" && (
+          {(props.item?.type !== "LIMIT" ||
+            props.item?.algo_type === "STOP") && (
             <TriggerPrice {...props} isPending={true} />
           )}
           <LimitPrice {...props} />

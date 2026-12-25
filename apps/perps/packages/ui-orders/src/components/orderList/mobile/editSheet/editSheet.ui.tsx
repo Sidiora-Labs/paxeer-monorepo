@@ -27,6 +27,7 @@ export const EditSheet: FC<EditSheetState> = (props) => {
     symbolInfo,
     formattedOrder,
     isStopMarket,
+    isStopLimit,
     isTrailingStop,
     setOrderValue,
     errors,
@@ -52,12 +53,21 @@ export const EditSheet: FC<EditSheetState> = (props) => {
     </Flex>
   );
 
-  const triggerPriceInput = props.showTriggerPrice && (
-    <TriggerPriceInput
-      trigger_price={formattedOrder.trigger_price}
-      disabled={!!item.is_triggered}
-    />
-  );
+  const triggerPriceInput =
+    props.showTriggerPrice &&
+    (isStopLimit ? (
+      <Flex width="100%" justify="between">
+        <Text>{t("common.triggerPrice")}</Text>
+        <Text.numeral dp={symbolInfo.quote_dp}>
+          {formattedOrder.trigger_price ?? "--"}
+        </Text.numeral>
+      </Flex>
+    ) : (
+      <TriggerPriceInput
+        trigger_price={formattedOrder.trigger_price}
+        disabled={!!item.is_triggered}
+      />
+    ));
 
   const renderPriceInput = () => {
     if (isTrailingStop) {
