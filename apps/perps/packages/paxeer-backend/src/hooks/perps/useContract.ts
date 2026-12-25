@@ -12,6 +12,7 @@ import { gasWithMargin } from "@paxeer-network/paxeer-backend/core/network/gas";
 import {
   SubmissionPreflightError,
   markNotSent,
+  networkTookNothing,
   WalletSendTimeoutError,
   isSubmissionTransportError,
 } from "@paxeer-network/paxeer-backend/core/errors/submission";
@@ -54,87 +55,127 @@ export async function actionReadContract(params: {
   args?: readonly unknown[];
   account?: Address;
 }) {
+  const deadline = Date.now() + PREFLIGHT_ACTION_BUDGET_MS;
   const observedRecently =
     highestObservedAt !== 0 && Date.now() - highestObservedAt <= 60_000;
+  let initialError: unknown;
+  let initialTimedOut = false;
+  let initialRead:
+    | Promise<{ ok: true; value: unknown } | { ok: false; error: unknown }>
+    | undefined;
   if (!observedRecently) {
-    try {
-      return await readContract(params);
-    } catch (error) {
-      if (!hasRevertData(error)) throw error;
+    initialRead = Promise.resolve()
+      .then(() => readContract(params))
+      .then(
+        (value) => ({ ok: true as const, value }),
+        (error) => ({ ok: false as const, error }),
+      );
+    let initialTimer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<{ timedOut: true }>((resolve) => {
+      initialTimer = setTimeout(
+        () => resolve({ timedOut: true }),
+        Math.max(
+          1,
+          Math.min(PREFLIGHT_INITIAL_READ_TIMEOUT_MS, deadline - Date.now()),
+        ),
+      );
+    });
+    const first = await Promise.race([initialRead, timeout]);
+    if (initialTimer) clearTimeout(initialTimer);
+    if ("timedOut" in first) {
+      initialTimedOut = true;
+      initialError = Object.assign(new Error("Action read timed out"), {
+        name: "TimeoutError",
+      });
+    } else if (first.ok) {
+      return first.value;
+    } else {
+      initialError = first.error;
+      if (!isActionReadFallbackError(first.error)) throw first.error;
     }
   }
 
   const clients = getPreflightEndpointClients().slice(0, 5);
-  const deadline = Date.now() + 5_000;
-  const blockNumber = await newestPreflightBlock(clients);
+  let blockNumber = await newestPreflightBlock(clients);
+  if (blockNumber === undefined && Date.now() < deadline)
+    blockNumber = await newestPreflightBlock(clients);
+  if (blockNumber === undefined && initialTimedOut && initialRead) {
+    let lateTimer: ReturnType<typeof setTimeout> | undefined;
+    const lateTimeout = new Promise<{ timedOut: true }>((resolve) => {
+      lateTimer = setTimeout(
+        () => resolve({ timedOut: true }),
+        Math.max(1, deadline - Date.now()),
+      );
+    });
+    const lateInitial = await Promise.race([initialRead, lateTimeout]);
+    if (lateTimer) clearTimeout(lateTimer);
+    if (!("timedOut" in lateInitial) && lateInitial.ok)
+      return lateInitial.value;
+    if (!("timedOut" in lateInitial) && !lateInitial.ok)
+      initialError = lateInitial.error;
+  }
   if (blockNumber === undefined)
     throw new SubmissionPreflightError(
       "simulation",
-      new Error("No RPC endpoint supplied a current block for action read"),
+      initialError ??
+        new Error("No RPC endpoint supplied a current block for action read"),
     );
 
-  let lastError: unknown;
-  const readFromEndpoint = async (client: (typeof clients)[number]) => {
-    let unavailableAttempts = 0;
-    while (Date.now() < deadline) {
+  const attempts = clients.map((client) =>
+    createActionReadAttempt(client, params, blockNumber, deadline),
+  );
+  const pending = new Set(attempts.map((_, index) => index));
+  if (initialTimedOut && initialRead) pending.add(attempts.length);
+  let lastError: unknown = initialError;
+  try {
+    while (pending.size > 0 && Date.now() < deadline) {
+      const remaining = Math.max(1, deadline - Date.now());
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        return await withTimeout(
-          client.readContract({ ...params, blockNumber } as any),
-          Math.max(1, Math.min(3_000, deadline - Date.now())),
-        );
-      } catch (error) {
-        lastError = error;
-        if (hasRevertData(error)) throw error;
-        if (!isHeightUnavailableError(error)) throw error;
-        unavailableAttempts++;
-        if (unavailableAttempts >= PREFLIGHT_HEIGHT_RETRIES) throw error;
-        await new Promise((resolve) =>
-          setTimeout(resolve, PREFLIGHT_RECHECK_PAUSE_MS),
-        );
+        const settled = await Promise.race([
+          ...[...pending].map((index) => {
+            const promise =
+              index === attempts.length
+                ? initialRead!
+                : attempts[index].promise.then(
+                    (value) => ({ ok: true as const, value }),
+                    (error) => ({ ok: false as const, error }),
+                  );
+            return promise.then((outcome) => ({ index, ...outcome }));
+          }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () =>
+                reject(
+                  new SubmissionPreflightError(
+                    "simulation",
+                    new Error("Action read deadline exceeded"),
+                  ),
+                ),
+              remaining,
+            );
+          }),
+        ]);
+        pending.delete(settled.index);
+        if (settled.ok) return settled.value;
+        if (settled.index === attempts.length) {
+          lastError = settled.error;
+          continue;
+        }
+        if (hasRevertData(settled.error)) throw settled.error;
+        lastError = settled.error;
+      } finally {
+        if (timer) clearTimeout(timer);
       }
     }
-    throw lastError ?? new Error("Action read deadline exceeded");
-  };
-
-  const attempts = clients.map((client) => readFromEndpoint(client));
-  const pending = new Set(attempts.map((_, index) => index));
-  while (pending.size > 0 && Date.now() < deadline) {
-    const remaining = Math.max(1, deadline - Date.now());
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const settled = await Promise.race([
-        ...[...pending].map((index) =>
-          attempts[index].then(
-            (value) => ({ index, ok: true as const, value }),
-            (error) => ({ index, ok: false as const, error }),
-          ),
-        ),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () =>
-              reject(
-                new SubmissionPreflightError(
-                  "simulation",
-                  new Error("Action read deadline exceeded"),
-                ),
-              ),
-            remaining,
-          );
-        }),
-      ]);
-      pending.delete(settled.index);
-      if (settled.ok) return settled.value;
-      if (hasRevertData(settled.error)) throw settled.error;
-      lastError = settled.error;
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
+    throw new SubmissionPreflightError(
+      "simulation",
+      lastError ??
+        new Error("No RPC endpoint supplied the requested action-read height"),
+    );
+  } finally {
+    for (const attempt of attempts) attempt.cancel();
   }
-  throw new SubmissionPreflightError(
-    "simulation",
-    lastError ??
-      new Error("No RPC endpoint supplied the requested action-read height"),
-  );
 }
 
 // The chain enforces a minimum gas price of 10 wei. The RPC's fee
@@ -144,6 +185,10 @@ export async function actionReadContract(params: {
 const MIN_FEE_PER_GAS_WEI = 10n;
 const PREFLIGHT_HEAD_TIMEOUT_MS = 700;
 const PREFLIGHT_HEAD_BUDGET_MS = 3_000;
+const PREFLIGHT_ACTION_BUDGET_MS = 10_000;
+const PREFLIGHT_INITIAL_READ_TIMEOUT_MS = 3_000;
+const PREFLIGHT_DUPLICATE_DELAY_MS = 2_500;
+const PREFLIGHT_TRANSPORT_RETRY_DELAYS_MS = [250, 500, 1_000, 2_000] as const;
 const PREFLIGHT_RECHECK_BUDGET_MS = 10_000;
 const PREFLIGHT_RECHECK_REQUEST_TIMEOUT_MS = 8_000;
 const PREFLIGHT_RECHECK_PAUSE_MS = 250;
@@ -159,6 +204,11 @@ export function recordObservedBlock(blockNumber: bigint | number) {
     highestObservedBlock = block;
     highestObservedAt = Date.now();
   }
+}
+
+export function resetObservedBlock() {
+  highestObservedBlock = 0n;
+  highestObservedAt = 0;
 }
 
 function isHeightUnavailableError(raw: unknown): boolean {
@@ -183,6 +233,24 @@ function isPreflightTransportError(raw: unknown): boolean {
     return true;
   const message = raw instanceof Error ? raw.message : String(raw);
   return /preflight (?:head|transport) timeout/i.test(message);
+}
+
+function isActionReadFallbackError(raw: unknown): boolean {
+  if (isHeightUnavailableError(raw) || hasRevertData(raw)) return true;
+  let current: unknown = raw;
+  for (let depth = 0; depth < 12 && current; depth++) {
+    if (current instanceof Error) {
+      if (
+        current.name === "TimeoutError" ||
+        current.name === "HttpRequestError" ||
+        current.name === "RpcRequestError"
+      )
+        return true;
+    }
+    if (typeof current !== "object") return false;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
 }
 
 function hasRevertData(raw: unknown): boolean {
@@ -346,6 +414,136 @@ async function newestPreflightBlock(
       timers.add(requestTimer);
     }
   });
+}
+
+type ActionReadAttempt = {
+  promise: Promise<unknown>;
+  cancel: () => void;
+};
+
+function createActionReadAttempt(
+  client: ReturnType<typeof getPreflightEndpointClients>[number],
+  params: Parameters<typeof readContract>[0],
+  blockNumber: bigint,
+  deadline: number,
+): ActionReadAttempt {
+  let resolvePromise!: (value: unknown) => void;
+  let rejectPromise!: (error: unknown) => void;
+  const promise = new Promise<unknown>((resolve, reject) => {
+    resolvePromise = resolve;
+    rejectPromise = reject;
+  });
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  let finished = false;
+  let active = 0;
+  let firstPending = true;
+  let unavailableAttempts = 0;
+  let requestAttempts = 0;
+  const controllers = new Set<AbortController>();
+
+  const clearTimers = () => {
+    for (const timer of timers) clearTimeout(timer);
+    timers.clear();
+  };
+  const finish = (value: unknown, error = false) => {
+    if (finished) return;
+    finished = true;
+    clearTimers();
+    for (const controller of controllers) controller.abort();
+    controllers.clear();
+    if (error) rejectPromise(value);
+    else resolvePromise(value);
+  };
+  const schedule = (callback: () => void, delay: number) => {
+    if (finished || Date.now() >= deadline) return;
+    const timer = setTimeout(
+      () => {
+        timers.delete(timer);
+        callback();
+      },
+      Math.max(1, Math.min(delay, deadline - Date.now())),
+    );
+    timers.add(timer);
+  };
+  const launch = () => {
+    if (finished || Date.now() >= deadline || active >= 2) return;
+    requestAttempts++;
+    active++;
+    const controller = new AbortController();
+    controllers.add(controller);
+    Promise.resolve()
+      .then(() =>
+        client.readContract({
+          ...params,
+          blockNumber,
+          signal: controller.signal,
+        } as any),
+      )
+      .then(
+        (value) => {
+          active--;
+          controllers.delete(controller);
+          finish(value);
+        },
+        (error) => {
+          active--;
+          controllers.delete(controller);
+          if (finished) return;
+          if (firstPending) firstPending = false;
+          if (hasRevertData(error)) {
+            finish(error, true);
+            return;
+          }
+          if (isHeightUnavailableError(error)) {
+            unavailableAttempts++;
+            if (unavailableAttempts >= PREFLIGHT_HEIGHT_RETRIES) {
+              finish(error, true);
+              return;
+            }
+            schedule(launch, PREFLIGHT_RECHECK_PAUSE_MS);
+            return;
+          }
+          if (!isActionReadFallbackError(error)) {
+            finish(error, true);
+            return;
+          }
+          if (requestAttempts >= 5) {
+            finish(error, true);
+            return;
+          }
+          schedule(
+            launch,
+            PREFLIGHT_TRANSPORT_RETRY_DELAYS_MS[requestAttempts - 1] ?? 2_000,
+          );
+        },
+      );
+  };
+
+  launch();
+  schedule(() => {
+    if (firstPending) launch();
+  }, PREFLIGHT_DUPLICATE_DELAY_MS);
+  schedule(
+    () =>
+      finish(
+        Object.assign(new Error("Action read deadline exceeded"), {
+          name: "TimeoutError",
+        }),
+        true,
+      ),
+    Math.max(1, deadline - Date.now()),
+  );
+  return {
+    promise,
+    cancel: () => {
+      if (finished) return;
+      finished = true;
+      clearTimers();
+      for (const controller of controllers) controller.abort();
+      controllers.clear();
+      resolvePromise(undefined);
+    },
+  };
 }
 
 async function recheckPreflight(
@@ -639,6 +837,7 @@ export async function writeContract(params: {
   } catch (error) {
     if (hasCauseOf(error, TimeoutError))
       throw new WalletSendTimeoutError(error);
+    if (networkTookNothing(error)) throw markNotSent(error);
     throw error;
   }
   recordTransactionBroadcast(hash);
