@@ -356,6 +356,23 @@ async function chain_wizard_revalidates_after_a_confirmed_terminal_revert() {
   expect(f.sends).toBe(2);
 }
 
+async function chain_wizard_sanitizes_closed_block_launch_and_allows_retry() {
+  mockReads();
+  vi.spyOn(ChainLaunchAdapter.prototype, 'launch').mockRejectedValue(new Error('no block is open; retry'));
+  await reviewRecoveryLaunch();
+  expect(container.textContent).toContain('The network was busy for a moment. Try again');
+  expect(container.textContent).not.toContain('no block is open');
+  expect(container.textContent).not.toContain('viem');
+  expect(button('Launch chain and token').disabled).toBe(false);
+}
+
+async function chain_wizard_shows_wallet_cancellation_for_launch_refusal() {
+  mockReads();
+  vi.spyOn(ChainLaunchAdapter.prototype, 'launch').mockRejectedValue({ code: 4001, message: 'User rejected the request' });
+  await reviewRecoveryLaunch();
+  expect(container.textContent).toContain('You cancelled in your wallet');
+}
+
 async function chain_wizard_fields_keep_their_identity_attributes_and_placeholders() {
   mockReads();
   await mount();
@@ -535,3 +552,5 @@ test(chain_wizard_restores_drafts_and_ignores_stale_name_checks.name, chain_wiza
 test(chain_wizard_recovers_timeout_across_remount_and_browser_reload.name, chain_wizard_recovers_timeout_across_remount_and_browser_reload);
 test(chain_wizard_recovers_registry_readback_and_rejects_mismatched_accounts.name, chain_wizard_recovers_registry_readback_and_rejects_mismatched_accounts);
 test(chain_wizard_revalidates_after_a_confirmed_terminal_revert.name, chain_wizard_revalidates_after_a_confirmed_terminal_revert);
+test(chain_wizard_sanitizes_closed_block_launch_and_allows_retry.name, chain_wizard_sanitizes_closed_block_launch_and_allows_retry);
+test(chain_wizard_shows_wallet_cancellation_for_launch_refusal.name, chain_wizard_shows_wallet_cancellation_for_launch_refusal);
