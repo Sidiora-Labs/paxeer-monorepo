@@ -78,6 +78,7 @@ vi.mock("@paxeer-network/paxeer-backend/core/perps/chainLists", () => ({
 
 import {
   expectOpenedPosition,
+  holdPositionsForReplacement,
   markPositionLocallyClosed,
   refreshPositions,
   unmarkPositionLocallyClosed,
@@ -218,4 +219,35 @@ it("does not carry the wait to another account", async () => {
   state.address = "0x0000000000000000000000000000000000000002";
   usePortfolioStats();
   expect(awaited()).toBe(false);
+});
+
+it("does not call the list empty between the close and the opening of a reverse", async () => {
+  refreshPositions(110n);
+  state.reads[1].answer(["7"], 110n);
+  await settle();
+  const release = holdPositionsForReplacement();
+  expect(awaited()).toBe(false);
+  markPositionLocallyClosed("7");
+  expect(awaited()).toBe(true);
+  refreshPositions(120n);
+  state.reads[2].answer([], 120n);
+  await settle();
+  expect(shown()).toEqual([]);
+  expect(awaited()).toBe(true);
+  // Nothing was opened: the account is flat, and the list may say so.
+  release();
+  release();
+  expect(awaited()).toBe(false);
+  const next = holdPositionsForReplacement();
+  expect(awaited()).toBe(true);
+  // The opening has filled: the wait goes on until a read has it.
+  expectOpenedPosition(130n);
+  next();
+  expect(awaited()).toBe(true);
+  refreshPositions(130n);
+  state.reads[3].answer(["8"], 130n);
+  await settle();
+  expect(shown()).toEqual(["8"]);
+  expect(awaited()).toBe(false);
+  unmarkPositionLocallyClosed("7");
 });

@@ -29,7 +29,10 @@ import {
 import { getNativeSnapshot } from "@paxeer-network/paxeer-backend/runtime";
 import { isPageActive } from "@paxeer-network/paxeer-backend/core/net/realtime";
 import { nativeLotSize } from "@paxeer-network/paxeer-backend/nativeMetadata";
-import { readClosedStateAt } from "@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats";
+import {
+  holdPositionsForReplacement,
+  readClosedStateAt,
+} from "@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats";
 
 export interface UseReversePositionScriptOptions {
   position: API.PositionExt | API.PositionTPSLExt;
@@ -387,6 +390,7 @@ export const useReversePositionScript = (
     let closeAttempted = false;
     let confirmedMarkPrice = Number.NaN;
     let openingRetryUsed = false;
+    const releasePositions = holdPositionsForReplacement();
     try {
       const slippage = getStoredSlippage();
       const ordersArray = applyOpeningSlippage(splitOrders.orders, slippage);
@@ -768,6 +772,7 @@ export const useReversePositionScript = (
       onError?.(wrapped);
       return false;
     } finally {
+      releasePositions();
       reversingRef.current = false;
       setIsReversing(false);
       setStatusMessage(null);

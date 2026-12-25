@@ -26,6 +26,8 @@ const state = vi.hoisted(() => ({
   fundingReads: [] as any[],
   closeGate: null as (() => void) | null,
   openGate: null as (() => void) | null,
+  held: 0,
+  heldAtOrders: [] as number[],
 }));
 
 vi.mock("@paxeer-network/hooks", () => ({
@@ -48,6 +50,7 @@ vi.mock("@paxeer-network/hooks", () => ({
   useSubAccountMutation: () => [
     async (body: any) => {
       state.calls.push(body);
+      state.heldAtOrders.push(state.held);
       const batchError = state.batchErrors[state.calls.length - 1];
       if (batchError) throw batchError;
       if (state.calls.length === 1) {
@@ -135,6 +138,12 @@ vi.mock("@paxeer-network/paxeer-backend/runtime", () => ({
   getNativeSnapshot: () => state.snapshot,
 }));
 vi.mock("@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats", () => ({
+  holdPositionsForReplacement: () => {
+    state.held += 1;
+    return () => {
+      state.held -= 1;
+    };
+  },
   readClosedStateAt: vi.fn(async () => ({
     positions: state.positionRead.positions,
     freeCollateral: state.accountReads.shift() ?? 100,
@@ -165,6 +174,8 @@ function renderReverse(position: any = {}) {
 
 beforeEach(() => {
   state.calls.length = 0;
+  state.held = 0;
+  state.heldAtOrders.length = 0;
   state.positionRead = { positions: [], stale: false };
   state.accountReads = [100];
   state.closeBlock = "123";
@@ -240,6 +251,24 @@ describe("native reverse sequence", () => {
       );
     },
   );
+
+  it("holds the positions list from the close to the end of the opening", async () => {
+    const good = renderReverse();
+    await act(async () => {
+      await good.result.current.reversePosition();
+    });
+    expect(state.heldAtOrders).toEqual([1, 1]);
+    expect(state.held).toBe(0);
+    good.unmount();
+    state.calls.length = 0;
+    state.quoteErrors = [new Error("no quote")];
+    const refused = renderReverse();
+    await act(async () => {
+      await refused.result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(1);
+    expect(state.held).toBe(0);
+  });
 
   it("uses the account value read at the close block even after a stale update", async () => {
     state.accountReads = [42];
