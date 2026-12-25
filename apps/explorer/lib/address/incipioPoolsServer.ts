@@ -1,17 +1,25 @@
 import { getEnvValue } from 'configs/app/utils';
 
-import { getIncipioPoolLabels, removeIncipioPoolLabels, setIncipioPoolLabels, type IncipioPoolLabel } from './incipioPools';
+import {
+  getIncipioPoolLabels, getIncipioPoolsServerState, removeIncipioPoolLabels, setIncipioPoolLabels, type IncipioPoolLabel,
+} from './incipioPools';
 
 const REFRESH_MS = 120_000;
-const REQUEST_TIMEOUT_MS = 5_000;
+const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_PAGES = 20;
 const PAGE_SIZE = 50;
+const INITIAL_WAIT_MS = 2_000;
+const RETRY_DELAYS_MS = [ 5_000, 10_000, 20_000, 40_000 ];
+const RETRY_INTERVAL_MS = 60_000;
 
-let lastRefresh = 0;
-let lastAttempt = 0;
-let refreshPromise: Promise<void> | undefined;
-let hiddenAddresses = new Set<string>();
 const ALWAYS_HIDDEN = new Set([ '0x8458b644e7512edab9fb59eb3d651aaaef048824' ]);
+
+const getState = getIncipioPoolsServerState;
+
+const launchpadOrigin = () => {
+  // eslint-disable-next-line no-restricted-properties
+  return process.env.INCIPIO_LAUNCHPAD_API_URL;
+};
 
 const timeoutFetch = async(url: string) => {
   const controller = new AbortController();
@@ -33,14 +41,15 @@ const apiOrigin = () => {
 
 const tokenSymbol = async(tokenAddress: string) => {
   const origin = apiOrigin();
-  if (!origin) return '';
+  if (!origin) return { symbol: '', failed: true };
   try {
     const response = await timeoutFetch(`${ origin }/api/v2/tokens/${ tokenAddress }`);
-    if (!response.ok) return '';
+    if (response.status === 404) return { symbol: '', failed: false };
+    if (!response.ok) return { symbol: '', failed: true };
     const data = await response.json() as { symbol?: unknown };
-    return typeof data.symbol === 'string' ? data.symbol : '';
+    return { symbol: typeof data.symbol === 'string' ? data.symbol : '', failed: false };
   } catch {
-    return '';
+    return { symbol: '', failed: true };
   }
 };
 
@@ -78,37 +87,44 @@ async function readHidden(origin: string) {
 
 async function resolveSymbols(pools: Array<{ address: string; tokenAddress: string }>, previous: Map<string, IncipioPoolLabel>) {
   const next: Array<IncipioPoolLabel> = [];
+  let failed = false;
   for (let index = 0; index < pools.length; index += 5) {
-    const batch = pools.slice(index, index + 5).map(async(pool) => ({
-      address: pool.address,
-      tokenAddress: pool.tokenAddress,
-      symbol: previous.get(pool.address)?.symbol || await tokenSymbol(pool.tokenAddress),
-    }));
+    const batch = pools.slice(index, index + 5).map(async(pool) => {
+      const old = previous.get(pool.address);
+      if (old?.symbol) return old;
+      const result = await tokenSymbol(pool.tokenAddress);
+      failed ||= result.failed;
+      return { address: pool.address, tokenAddress: pool.tokenAddress, symbol: result.symbol };
+    });
     next.push(...await Promise.all(batch));
   }
-  return next;
+  return { labels: next, failed };
 }
 
 export async function refreshIncipioPools(force = false) {
-  if (!force && (Date.now() - lastRefresh < REFRESH_MS || Date.now() - lastAttempt < 60_000)) return;
-  if (refreshPromise) return refreshPromise;
-  lastAttempt = Date.now();
-  refreshPromise = (async() => {
+  const state = getState();
+  const origin = launchpadOrigin();
+  if (!origin) {
+    state.hasGoodRead = true;
+    return;
+  }
+  if (!force && (Date.now() - state.lastRefresh < REFRESH_MS ||
+    (!state.hasGoodRead && Date.now() < state.nextRetryAt) ||
+    (state.hasGoodRead && Date.now() - state.lastAttempt < 60_000))) return state.refreshPromise;
+  if (state.refreshPromise) return state.refreshPromise;
+  state.lastAttempt = Date.now();
+  state.refreshPromise = (async() => {
+    let succeeded = false;
     try {
-      // eslint-disable-next-line no-restricted-properties
-      const origin = process.env.INCIPIO_LAUNCHPAD_API_URL;
-      if (!origin) return;
       let currentHidden: Set<string>;
       try {
         currentHidden = await readHidden(origin);
-        hiddenAddresses = currentHidden;
+        state.hiddenAddresses = currentHidden;
       } catch (error) {
         // Keep the previous hidden set and do not add pools from an uncertain round.
-        // eslint-disable-next-line no-console
-        console.warn('[incipio labels] hidden list unavailable', error instanceof Error ? error.message : error);
-        return;
+        throw new Error(`hidden list unavailable: ${ error instanceof Error ? error.message : error }`);
       }
-      const excluded = new Set([ ...ALWAYS_HIDDEN, ...hiddenAddresses ]);
+      const excluded = new Set([ ...ALWAYS_HIDDEN, ...state.hiddenAddresses ]);
       const items = await readLaunchpad();
       if (!items) return;
       const previous = new Map(getIncipioPoolLabels().map(pool => [ pool.address, pool ]));
@@ -119,21 +135,54 @@ export async function refreshIncipioPools(force = false) {
         const tokenAddress = item.tokenAddress.toLowerCase();
         if (!excluded.has(address) && !excluded.has(tokenAddress)) pools.push({ address, tokenAddress });
       }
-      const next = await resolveSymbols(pools, previous);
-      for (const old of previous.values()) if (!next.some(pool => pool.address === old.address)) next.push(old);
-      setIncipioPoolLabels(next);
+      const resolved = await resolveSymbols(pools, previous);
+      for (const old of previous.values()) if (!resolved.labels.some(pool => pool.address === old.address)) resolved.labels.push(old);
+      setIncipioPoolLabels(resolved.labels);
       removeIncipioPoolLabels(excluded);
-      lastRefresh = Date.now();
+      state.lastRefresh = Date.now();
+      if (resolved.failed && !state.hasGoodRead) throw new Error('one or more token symbols unavailable');
+      state.hasGoodRead = true;
+      state.retryIndex = 0;
+      state.nextRetryAt = 0;
+      succeeded = true;
     } catch (error) {
       // eslint-disable-next-line no-console
       console.warn('[incipio labels] refresh failed', error instanceof Error ? error.message : error);
     } finally {
-      refreshPromise = undefined;
+      state.refreshPromise = undefined;
+      if (!succeeded && !state.hasGoodRead) scheduleRetry();
     }
   })();
-  return refreshPromise;
+  return state.refreshPromise;
 }
 
 export function getIncipioPoolLabelsResponse() {
   return getIncipioPoolLabels().map(({ address, tokenAddress, symbol }) => ({ address, tokenAddress, symbol }));
+}
+
+export function isIncipioPoolsComplete() {
+  return !launchpadOrigin() || getState().hasGoodRead;
+}
+
+export async function waitForInitialIncipioPools() {
+  if (isIncipioPoolsComplete()) return;
+  const promise = getState().refreshPromise || refreshIncipioPools();
+  if (!promise) return;
+  await Promise.race([
+    promise,
+    new Promise<void>(resolve => setTimeout(resolve, INITIAL_WAIT_MS)),
+  ]);
+}
+
+function scheduleRetry() {
+  const state = getState();
+  if (state.retryTimer || state.hasGoodRead || !launchpadOrigin()) return;
+  const delay = RETRY_DELAYS_MS[state.retryIndex] ?? RETRY_INTERVAL_MS;
+  state.retryIndex++;
+  state.nextRetryAt = Date.now() + delay;
+  state.retryTimer = setTimeout(() => {
+    state.retryTimer = undefined;
+    void refreshIncipioPools(true);
+  }, delay);
+  state.retryTimer.unref?.();
 }

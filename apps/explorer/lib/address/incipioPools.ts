@@ -7,11 +7,52 @@ export interface IncipioPoolLabel {
   symbol: string;
 }
 
+export interface IncipioPoolsServerState {
+  labels: Map<string, IncipioPoolLabel>;
+  entries: Map<string, AddressRegistryEntry>;
+  listeners: Set<() => void>;
+  snapshot: Array<IncipioPoolLabel>;
+  lastRefresh: number;
+  lastAttempt: number;
+  refreshPromise?: Promise<void>;
+  hasGoodRead: boolean;
+  retryIndex: number;
+  nextRetryAt: number;
+  hiddenAddresses: Set<string>;
+  retryTimer?: ReturnType<typeof setTimeout>;
+}
+
+declare global {
+  // The server bundle and page-route bundle share this state in one process.
+  var INCIPIO_POOLS_SERVER_STATE: IncipioPoolsServerState | undefined;
+}
+
 const poolLogo = { mark: '/explorer/static/products/incipio-mark.png' };
-const labels = new Map<string, IncipioPoolLabel>((seed as Array<IncipioPoolLabel>).map(pool => [ pool.address, pool ]));
-const entries = new Map<string, AddressRegistryEntry>();
-const listeners = new Set<() => void>();
-let snapshot: Array<IncipioPoolLabel> = Array.from(labels.values());
+
+const createState = (): IncipioPoolsServerState => {
+  const labels = new Map<string, IncipioPoolLabel>((seed as Array<IncipioPoolLabel>).map(pool => [ pool.address, pool ]));
+  return {
+    labels,
+    entries: new Map<string, AddressRegistryEntry>(),
+    listeners: new Set<() => void>(),
+    snapshot: Array.from(labels.values()),
+    lastRefresh: 0,
+    lastAttempt: 0,
+    hasGoodRead: false,
+    retryIndex: 0,
+    nextRetryAt: 0,
+    hiddenAddresses: new Set<string>(),
+  };
+};
+
+const state = typeof window === 'undefined' ?
+  (globalThis.INCIPIO_POOLS_SERVER_STATE ??= createState()) :
+  createState();
+const { labels, entries, listeners } = state;
+
+export function getIncipioPoolsServerState() {
+  return state;
+}
 
 export const normalizePoolSymbol = (value: unknown) => {
   const text = typeof value === 'string' ? value.normalize('NFKC') : '';
@@ -74,7 +115,7 @@ export function setIncipioPoolLabels(next: ReadonlyArray<IncipioPoolLabel>) {
     }
   }
   if (changed) {
-    snapshot = Array.from(labels.values());
+    state.snapshot = Array.from(labels.values());
     listeners.forEach(listener => listener());
   }
 }
@@ -83,7 +124,7 @@ export function removeIncipioPoolLabels(addresses: ReadonlySet<string>) {
   let changed = false;
   for (const address of addresses) changed = labels.delete(address.toLowerCase()) || changed;
   if (changed) {
-    snapshot = Array.from(labels.values());
+    state.snapshot = Array.from(labels.values());
     listeners.forEach(listener => listener());
   }
 }
@@ -102,5 +143,5 @@ export function subscribeIncipioPools(listener: () => void) {
 }
 
 export function getIncipioPoolsSnapshot() {
-  return snapshot;
+  return state.snapshot;
 }
