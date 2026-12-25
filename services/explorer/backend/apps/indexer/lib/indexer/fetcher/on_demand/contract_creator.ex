@@ -298,6 +298,27 @@ defmodule Indexer.Fetcher.OnDemand.ContractCreator do
     {:noreply, state}
   end
 
+  def handle_cast({:imported, imported}, state) do
+    imported_block_numbers =
+      imported
+      |> Map.get(:blocks, [])
+      |> Enum.map(&Map.get(&1, :number))
+
+    if !Enum.empty?(imported_block_numbers) do
+      cache_key = @pending_blocks_cache_key
+      # credo:disable-for-next-line Credo.Check.Refactor.Nesting
+      case pending_blocks_cache() do
+        [{^cache_key, pending_blocks}] ->
+          update_pending_contract_creator_blocks(pending_blocks, imported_block_numbers, imported)
+
+        [] ->
+          :ok
+      end
+    end
+
+    {:noreply, state}
+  end
+
   defp address_cache_name(address_hash) do
     to_string(address_hash)
   end
@@ -317,32 +338,12 @@ defmodule Indexer.Fetcher.OnDemand.ContractCreator do
   @doc """
   Asynchronously updates value of ETS cache :contract_creator_lookup for key "pending_blocks":
   removes block from the cache since the block has been imported.
+
+  The importer does not wait: a creator search in this process can take longer than a call may last.
   """
-  @spec async_update_cache_of_contract_creator_on_demand(map()) :: Task.t()
+  @spec async_update_cache_of_contract_creator_on_demand(map()) :: :ok
   def async_update_cache_of_contract_creator_on_demand(imported) do
-    Task.async(fn -> GenServer.call(__MODULE__, {:imported, imported}) end)
-  end
-
-  @impl true
-  def handle_call({:imported, imported}, _from, state) do
-    imported_block_numbers =
-      imported
-      |> Map.get(:blocks, [])
-      |> Enum.map(&Map.get(&1, :number))
-
-    if !Enum.empty?(imported_block_numbers) do
-      cache_key = @pending_blocks_cache_key
-      # credo:disable-for-next-line Credo.Check.Refactor.Nesting
-      case pending_blocks_cache() do
-        [{^cache_key, pending_blocks}] ->
-          update_pending_contract_creator_blocks(pending_blocks, imported_block_numbers, imported)
-
-        [] ->
-          :ok
-      end
-    end
-
-    {:reply, :ok, state}
+    GenServer.cast(__MODULE__, {:imported, Map.take(imported, [:blocks])})
   end
 
   defp update_pending_contract_creator_blocks([], _imported_block_numbers, _imported), do: []
