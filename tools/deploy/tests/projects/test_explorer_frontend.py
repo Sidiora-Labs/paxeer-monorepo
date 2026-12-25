@@ -156,6 +156,9 @@ def test_frontend_server_settings_use_deployment_inputs():
         "EXPLORER_ASSISTANT_API_KEY": (
             "EXPLORER_FRONTEND_EXPLORER_ASSISTANT_API_KEY", "provider"
         ),
+        "INCIPIO_LAUNCHPAD_API_URL": (
+            "EXPLORER_FRONTEND_INCIPIO_LAUNCHPAD_API_URL", "operator"
+        ),
     }
     assert expected.keys() <= _source_env_names()
     for name, (input_name, category) in expected.items():
