@@ -26,7 +26,8 @@ case "${1:-}" in
     python3 "$gen" "$tmp/again"
     rm -rf "$tmp/again.cmp"; mkdir "$tmp/again.cmp"; cp "$tmp"/*.md "$tmp/again.cmp"/
     diff -ru "$tmp/again.cmp" "$tmp/again" >/dev/null || { echo "generator output is not deterministic" >&2; exit 1; }
-    if grep -nE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b|\.fly\.dev|\.internal\b' "$out"/*.md; then
+    # A loopback address names no host; cli.md gives the emulator's.
+    if grep -nP '\b(?!127\.0\.0\.1\b)([0-9]{1,3}\.){3}[0-9]{1,3}\b|\.fly\.dev|\.internal\b' "$out"/*.md; then
       echo "docs/system carries private host facts" >&2
       exit 1
     fi

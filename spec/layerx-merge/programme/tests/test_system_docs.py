@@ -25,27 +25,41 @@ def test_precompile_summary_lists_venues() -> None:
     assert filename == "precompiles.md"
     summary = document.split("\n## Summary\n\n", 1)[1].split("\n## ", 1)[0]
     rows = [
-        [cell.strip().strip("`") for cell in line.strip("|").split("|")]
+        [cell.strip() for cell in line.strip("|").split("|")]
         for line in summary.splitlines()
         if line.startswith("| ")
-    ][1:]
+    ]
+    assert rows[0] == ["Precompile", "ABI", "Destination", "Functions", "Availability / selection"]
+    rows = rows[2:]
+    for row in rows:
+        source = row[1].split("]")[0].strip("[`")
+        assert row[1] == f"[`{source}`](../../{source.split(':')[0]})"
+        row[1] = source
 
-    for name, files, addresses in (
-        ("perps", ("abi", "lease", "pull"), [0x1015]),
-        ("pricefeed", ("abi", "abi_v2"), [0x1020]),
-        ("spot", ("pecor", "orders", "stoporders", "quoter", "vault", "share", "share-solidity"),
-         range(0x1021, 0x1026)),
+    # The reviewed table leaves these ABI files to other parts of the page.
+    separate = {"lease", "pull", "abi_v2", "share-solidity"}
+    for name, files in (
+        ("perps", {"abi": "`0x%040x`" % 0x1015}),
+        ("pricefeed", {"abi": "`0x%040x`" % 0x1020}),
+        ("spot", {
+            "pecor": "`0x%040x`" % 0x1021,
+            "orders": "`0x%040x`" % 0x1022,
+            "stoporders": "`0x%040x`" % 0x1023,
+            "quoter": "`0x%040x`" % 0x1024,
+            "vault": "`0x%040x`" % 0x1025,
+            "share": "Dynamic native ERC20 pointer",
+        }),
     ):
         directory = ROOT / "precompiles" / name / "abi"
-        sources = sorted(path.relative_to(ROOT).as_posix() for path in directory.glob("*.json"))
-        for stem in files:
-            assert f"precompiles/{name}/abi/{stem}.json" in sources
+        stems = {path.stem for path in directory.glob("*.json")}
+        assert stems - separate == set(files), name
         venue = [row for row in rows if row[0] == name]
-        assert sorted(row[1] for row in venue) == sources, name
-        for _, source, endpoints, count in venue:
-            assert [value.strip("`") for value in endpoints.split(", ")] == [
-                f"0x{address:040x}" for address in addresses
-            ], source
+        assert sorted(row[1] for row in venue) == sorted(
+            f"precompiles/{name}/abi/{stem}.json" for stem in files
+        ), name
+        for _, source, destination, count, status in venue:
+            assert destination == files[Path(source).stem], source
+            assert status, source
             entries = json.loads((ROOT / source).read_text(encoding="utf-8"))
             assert int(count) == sum(entry["type"] == "function" for entry in entries), source
 

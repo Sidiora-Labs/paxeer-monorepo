@@ -88,6 +88,7 @@ verification requires chain proofs. Live notifications remain unverified.
 - `layerx key`: Manage Ed25519 keys in the selected credential store.
   - `layerx key create`: Generate a new Ed25519 seed from operating-system randomness.
   - `layerx key import`: Import a 32-byte hexadecimal Ed25519 seed from standard input.
+  - `layerx key migrate-legacy`: Copy a legacy OS key into this configuration after verifying its public key.
   - `layerx key list`: List public key metadata without opening secret material.
   - `layerx key show`: Show public metadata for one key.
   - `layerx key default`: Select the default key used by account commands.

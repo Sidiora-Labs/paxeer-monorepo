@@ -287,7 +287,7 @@ page patterns include:
 | `/explorer/tokens`, `/explorer/token/[hash]` | Tokens |
 | `/explorer/advanced-filter` | Advanced filter page; its backend APIs are listed separately below |
 | `/explorer/account/api-key`, `/explorer/account/watchlist`, `/explorer/account/custom-abi` | Account pages with upstream account authorization |
-| `/explorer/paxeer-x/account/[hash]`, `/explorer/paxeer-x/receipts`, `/explorer/paxeer-x/receipts/[id]`, `/explorer/paxeer-x/anchors` | Retained native/history page registrations; names do not establish a separate network |
+| `/explorer/paxeer-x/account/[hash]`, `/explorer/paxeer-x/archive/receipts`, `/explorer/paxeer-x/archive/receipts/[id]`, `/explorer/paxeer-x/archive/anchors` | Retained native/history page registrations; names do not establish a separate network |
 | `/explorer/api/healthz`, `/explorer/node-api/healthz` | Frontend health API registrations, distinct from gateway readiness |
 
 Next data and static resources use constrained paths such as
@@ -298,7 +298,7 @@ pages, backend account routes and the explorer socket have different handlers.
 
 #### Price feed API admission
 
-The explorer backend proxy admits these three read-only feed routes through its
+The explorer backend proxy admits these four read-only feed routes through its
 existing target, origin, header and upstream checks. Market ids contain only
 ASCII decimal digits (at most 256 characters); update hashes are `0x` followed by
 64 hexadecimal digits. Other feed paths and methods remain refused. Query
@@ -309,26 +309,31 @@ unchanged to the backend.
 | --- | --- | --- |
 | GET | `/explorer/backend/api/v2/paxeer-x/feed/markets` | `FeedController.markets` |
 | GET | `/explorer/backend/api/v2/paxeer-x/feed/markets/{market_id}/updates` | `FeedController.market_updates` |
+| GET | `/explorer/backend/api/v2/paxeer-x/feed/updates` | `FeedController.updates` |
 | GET | `/explorer/backend/api/v2/paxeer-x/feed/updates/{hash}` | `FeedController.update` |
 
 The overview carries `FeedView` markets and chain head; history carries items and
 `next_page_params`; detail carries the stored type-127 submission, observation
 acceptance flags and exact decimal price strings.
 
-#### Backend-only explorer APIs
+#### Advanced filters and backend-only explorer APIs
 
-The backend declares the following GET routes. The hosted explorer proxy does
-not admit them.
+The hosted explorer proxy admits these three advanced-filter routes.
+
+| Method | Admitted hosted path | Backend action |
+| --- | --- | --- |
+| GET | `/explorer/backend/api/v2/advanced-filters` | `AdvancedFilterController.list` |
+| GET | `/explorer/backend/api/v2/advanced-filters/csv` | `AdvancedFilterController.list_csv` |
+| GET | `/explorer/backend/api/v2/advanced-filters/methods` | `AdvancedFilterController.list_methods` |
+
+The following backend route is outside the hosted allowlist.
 
 | Method | Backend path | Backend action |
 | --- | --- | --- |
-| GET | `/api/v2/advanced-filters` | `AdvancedFilterController.list` |
-| GET | `/api/v2/advanced-filters/csv` | `AdvancedFilterController.list_csv` |
-| GET | `/api/v2/advanced-filters/methods` | `AdvancedFilterController.list_methods` |
-| GET | `/api/v2/paxeer-x/feed/updates` | `FeedController.updates` |
+| GET | `/api/v2/paxeer-x/feed/markets/{market_id}/rounds` | `FeedController.rounds` |
 
 The feed page patterns `/explorer/feed`,
-`/explorer/feed/market/[id]` and `/explorer/feed/update/[hash]` are also absent from
+`/explorer/feed/market/[id]` and `/explorer/feed/update/[hash]` are on
 the hosted frontend page allowlist. The existing `/explorer/advanced-filter`
 page registration does not admit its backend API by implication.
 
