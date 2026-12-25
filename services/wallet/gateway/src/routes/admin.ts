@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { env } from '../env.js';
 import { query } from '../db/pool.js';
-import { loadInventoryProvisioning } from '../db/custodyInventory.js';
+import { loadInventoryProvisioning, waitForInventoryRequestWake } from '../db/custodyInventory.js';
 import { safeEqual } from '../crypto.js';
 import {
   CustodyAuthorityError,
@@ -55,6 +55,7 @@ const LegacyImport = z
   );
 
 const InventoryRequestsQuery = z.object({
+  wait: z.coerce.number().min(0).max(10).default(0),
   limit: z.coerce.number().int().min(1).max(1000).default(200),
 });
 
@@ -87,6 +88,85 @@ function importReceipt(r: z.infer<typeof LegacyImport>) {
     )
     .digest('hex');
   return { wallet_id: r.legacy_wallet_id, custody: r.custody, record_sha256 };
+}
+
+async function inventoryRequests(limit: number) {
+  const inventory = loadWalletInventory();
+  const rows = await loadInventoryProvisioning();
+  const requests: WalletInventoryKey[] = [];
+  const seen = new Set<string>();
+
+  const admitted = (
+    keyId: string,
+    operation: WalletInventoryKey['operations'][number],
+    owner: string
+  ): boolean => findWalletInventoryKey(inventory, keyId, operation, owner) !== undefined;
+  const add = (entry: WalletInventoryKey): void => {
+    if (seen.has(entry.key_id) || requests.length >= limit) return;
+    seen.add(entry.key_id);
+    requests.push(entry);
+  };
+  const owner = (value: string | null, fallback: string): string => value ?? fallback;
+
+  // Pending generations are exported before signing requests so an owner can
+  // approve the key material in the order provisioning consumes it.
+  for (const row of rows) {
+    if (row.evm_key_id && !row.evm_public_key) {
+      const keyOwner = owner(row.evm_key_owner, row.user_id);
+      if (!admitted(row.evm_key_id, 'generate', keyOwner))
+        add({
+          key_id: row.evm_key_id,
+          epoch: 0,
+          curve: 'secp256k1',
+          public_key: '',
+          owner: keyOwner,
+          operations: ['generate'],
+        });
+    }
+    if (row.ed_key_id && !row.ed_public_key) {
+      const keyOwner = owner(row.ed_key_owner, row.user_id);
+      if (!admitted(row.ed_key_id, 'generate', keyOwner))
+        add({
+          key_id: row.ed_key_id,
+          epoch: 0,
+          curve: 'ed25519',
+          public_key: '',
+          owner: keyOwner,
+          operations: ['generate'],
+        });
+    }
+  }
+
+  // Generated keys are exported with the durable public material and epoch
+  // until the inventory admits both signing and refresh.
+  for (const row of rows) {
+    if (row.evm_key_id && row.evm_public_key && row.evm_key_epoch !== null) {
+      const keyOwner = owner(row.evm_key_owner, row.user_id);
+      if (!admitted(row.evm_key_id, 'sign', keyOwner))
+        add({
+          key_id: row.evm_key_id,
+          epoch: row.evm_key_epoch,
+          curve: 'secp256k1',
+          public_key: row.evm_public_key.toLowerCase().replace(/^0x/, ''),
+          owner: keyOwner,
+          operations: ['sign', 'refresh'],
+        });
+    }
+    if (row.ed_key_id && row.ed_public_key && row.ed_key_epoch !== null) {
+      const keyOwner = owner(row.ed_key_owner, row.user_id);
+      if (!admitted(row.ed_key_id, 'sign', keyOwner))
+        add({
+          key_id: row.ed_key_id,
+          epoch: row.ed_key_epoch,
+          curve: 'ed25519',
+          public_key: row.ed_public_key.toLowerCase().replace(/^0x/, ''),
+          owner: keyOwner,
+          operations: ['sign', 'refresh'],
+        });
+    }
+  }
+
+  return { inventory_sequence: inventory.sequence, count: requests.length, inventory_requests: requests };
 }
 
 export async function adminRoutes(app: FastifyInstance): Promise<void> {
@@ -156,6 +236,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  const held = new Set<AbortController>();
+  let closing = false;
+  app.addHook('preClose', async () => {
+    closing = true;
+    for (const controller of held) controller.abort();
+  });
+
   app.get(CUSTODY_INVENTORY_REQUESTS_PATH, async (req, reply) => {
     if (!authorized(req)) return reply.code(401).send({ error: 'unauthorized' });
     const parsed = InventoryRequestsQuery.safeParse(req.query ?? {});
@@ -164,94 +251,41 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         .code(400)
         .send({ error: 'invalid_query', issues: parsed.error.issues.map((i) => i.message) });
 
-    let inventory;
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Inventory-Wait', '1');
+    const { limit, wait } = parsed.data;
+    const controller = wait && held.size < 4 && !closing ? new AbortController() : null;
+    const cancel = () => controller?.abort();
     try {
-      inventory = loadWalletInventory();
+      // Subscribe before querying. A commit during the read resolves the
+      // promise even if we have not reached the await yet.
+      let wake;
+      if (controller) {
+        held.add(controller);
+        reply.raw.once('close', cancel);
+        wake = waitForInventoryRequestWake(controller.signal, wait * 1000);
+      }
+      let list = await inventoryRequests(limit);
+      if (wake && !list.count) {
+        const reason = await wake;
+        if (reason === 'aborted') {
+          if (reply.raw.destroyed) return reply.hijack();
+          return reply.code(503).send({ error: 'shutting_down' });
+        }
+        list = await inventoryRequests(limit);
+      }
+      return reply.send(list);
     } catch (error) {
       if (error instanceof CustodyAuthorityError)
         return reply.code(error.statusCode).send({ error: error.code });
       throw error;
-    }
-
-    const rows = await loadInventoryProvisioning();
-    const requests: WalletInventoryKey[] = [];
-    const seen = new Set<string>();
-
-    const admitted = (
-      keyId: string,
-      operation: WalletInventoryKey['operations'][number],
-      owner: string
-    ): boolean => findWalletInventoryKey(inventory, keyId, operation, owner) !== undefined;
-    const add = (entry: WalletInventoryKey): void => {
-      if (seen.has(entry.key_id) || requests.length >= parsed.data.limit) return;
-      seen.add(entry.key_id);
-      requests.push(entry);
-    };
-    const owner = (value: string | null, fallback: string): string => value ?? fallback;
-
-    // Pending generations are exported before signing requests so an owner can
-    // approve the key material in the order provisioning consumes it.
-    for (const row of rows) {
-      if (row.evm_key_id && !row.evm_public_key) {
-        const keyOwner = owner(row.evm_key_owner, row.user_id);
-        if (!admitted(row.evm_key_id, 'generate', keyOwner))
-          add({
-            key_id: row.evm_key_id,
-            epoch: 0,
-            curve: 'secp256k1',
-            public_key: '',
-            owner: keyOwner,
-            operations: ['generate'],
-          });
-      }
-      if (row.ed_key_id && !row.ed_public_key) {
-        const keyOwner = owner(row.ed_key_owner, row.user_id);
-        if (!admitted(row.ed_key_id, 'generate', keyOwner))
-          add({
-            key_id: row.ed_key_id,
-            epoch: 0,
-            curve: 'ed25519',
-            public_key: '',
-            owner: keyOwner,
-            operations: ['generate'],
-          });
+    } finally {
+      if (controller) {
+        held.delete(controller);
+        reply.raw.off('close', cancel);
+        controller.abort();
       }
     }
-
-    // Generated keys are exported with the durable public material and epoch
-    // until the inventory admits both signing and refresh.
-    for (const row of rows) {
-      if (row.evm_key_id && row.evm_public_key && row.evm_key_epoch !== null) {
-        const keyOwner = owner(row.evm_key_owner, row.user_id);
-        if (!admitted(row.evm_key_id, 'sign', keyOwner))
-          add({
-            key_id: row.evm_key_id,
-            epoch: row.evm_key_epoch,
-            curve: 'secp256k1',
-            public_key: row.evm_public_key.toLowerCase().replace(/^0x/, ''),
-            owner: keyOwner,
-            operations: ['sign', 'refresh'],
-          });
-      }
-      if (row.ed_key_id && row.ed_public_key && row.ed_key_epoch !== null) {
-        const keyOwner = owner(row.ed_key_owner, row.user_id);
-        if (!admitted(row.ed_key_id, 'sign', keyOwner))
-          add({
-            key_id: row.ed_key_id,
-            epoch: row.ed_key_epoch,
-            curve: 'ed25519',
-            public_key: row.ed_public_key.toLowerCase().replace(/^0x/, ''),
-            owner: keyOwner,
-            operations: ['sign', 'refresh'],
-          });
-      }
-    }
-
-    return reply.send({
-      inventory_sequence: inventory.sequence,
-      count: requests.length,
-      inventory_requests: requests,
-    });
   });
 
   app.post(LEGACY_IMPORT_PATH, async (req, reply) => {

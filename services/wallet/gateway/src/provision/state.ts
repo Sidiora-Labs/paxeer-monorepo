@@ -3,6 +3,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs
 import { isAbsolute } from 'node:path';
 import type { Pool } from 'pg';
 import { signingSessionClient } from '../db/pool.js';
+import { notifyInventoryRequestCommitted } from '../db/custodyInventory.js';
 import {
   bytesToHex,
   getAddress,
@@ -197,10 +198,19 @@ async function updateRow(
 ): Promise<void> {
   const keys = Object.keys(fields);
   const sets = keys.map((k, i) => `${k} = $${i + 2}`).join(', ');
-  await (signingSessionClient() ?? pool).query(
+  const session = signingSessionClient();
+  const result = await (session ?? pool).query(
     `update account_provisioning set ${sets}, updated_at = now() where id = $1`,
     [id, ...keys.map((k) => fields[k as keyof ProvisionRow])]
   );
+  // Key reservations and material use autocommit. Never signal from a borrowed session.
+  if (
+    !session &&
+    result.rowCount &&
+    (fields.evm_key_id || fields.ed_key_id || fields.evm_public_key || fields.ed_public_key)
+  ) {
+    notifyInventoryRequestCommitted();
+  }
 }
 
 /**

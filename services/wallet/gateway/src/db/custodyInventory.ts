@@ -58,3 +58,32 @@ export async function retainWalletInventory(
   );
   if (result.rowCount !== 1) throw new Error('wallet custody inventory sequence conflicts');
 }
+
+// Inventory request waiters are process-local fast paths. A later database read
+// remains the source of truth, so another gateway copy is observed by polling.
+const inventoryWakeListeners = new Set<() => void>();
+
+export function notifyInventoryRequestCommitted(): void {
+  for (const listener of inventoryWakeListeners) listener();
+}
+
+export function waitForInventoryRequestWake(
+  signal: AbortSignal,
+  timeoutMs: number
+): Promise<'wake' | 'timeout' | 'aborted'> {
+  return new Promise((resolve) => {
+    let timer: NodeJS.Timeout | undefined;
+    const finish = (result: 'wake' | 'timeout' | 'aborted'): void => {
+      if (timer) clearTimeout(timer);
+      inventoryWakeListeners.delete(onWake);
+      signal.removeEventListener('abort', onAbort);
+      resolve(result);
+    };
+    const onWake = (): void => finish('wake');
+    const onAbort = (): void => finish('aborted');
+    inventoryWakeListeners.add(onWake);
+    signal.addEventListener('abort', onAbort, { once: true });
+    timer = setTimeout(() => finish('timeout'), timeoutMs);
+    if (signal.aborted) onAbort();
+  });
+}

@@ -66,6 +66,22 @@ afterAll(async () => {
   await identity?.stop();
 });
 
+function startInventory(state: string, interval: string) {
+  return spawn(join(dir, 'inventory'), ['serve'], {
+    env: {
+      WALLET_INVENTORY_GATEWAY_URL: gateway,
+      WALLET_INVENTORY_ADMIN_TOKEN_FILE: join(dir, 'admin'),
+      WALLET_INVENTORY_PRIVATE_KEY_FILE: custody.env.WALLET_IDENTITY_BINDING_PRIVATE_KEY_FILE,
+      WALLET_INVENTORY_ISSUER: `${identity.url}/auth/v1`,
+      WALLET_INVENTORY_TENANT: custody.env.WALLET_IDENTITY_BINDING_TENANT,
+      WALLET_INVENTORY_STATE_DIR: state,
+      WALLET_INVENTORY_INTERVAL: interval,
+      WALLET_INVENTORY_RENEWAL_MARGIN: '1m',
+      WALLET_INVENTORY_LISTEN_ADDR: `${new URL(gateway).hostname}:0`,
+    },
+  });
+}
+
 // Keep the real service's state across rounds, pausing between them so a slow
 // key generation cannot accidentally receive another approval during the test.
 async function round() {
@@ -75,19 +91,7 @@ async function round() {
     ? readFileSync(journal, 'utf8').split('\n').filter(line => line.includes('"kind":"round"')).length
     : 0;
   const before = count();
-  const service = spawn(join(dir, 'inventory'), ['serve'], {
-    env: {
-      WALLET_INVENTORY_GATEWAY_URL: gateway,
-      WALLET_INVENTORY_ADMIN_TOKEN_FILE: join(dir, 'admin'),
-      WALLET_INVENTORY_PRIVATE_KEY_FILE: custody.env.WALLET_IDENTITY_BINDING_PRIVATE_KEY_FILE,
-      WALLET_INVENTORY_ISSUER: `${identity.url}/auth/v1`,
-      WALLET_INVENTORY_TENANT: custody.env.WALLET_IDENTITY_BINDING_TENANT,
-      WALLET_INVENTORY_STATE_DIR: state,
-      WALLET_INVENTORY_INTERVAL: '1s',
-      WALLET_INVENTORY_RENEWAL_MARGIN: '1m',
-      WALLET_INVENTORY_LISTEN_ADDR: `${new URL(gateway).hostname}:0`,
-    },
-  });
+  const service = startInventory(state, '1s');
   const stopped = once(service, 'exit');
   let diagnostic = '';
   service.stderr.on('data', chunk => { diagnostic += chunk; });
@@ -178,6 +182,44 @@ function pending(response: Awaited<ReturnType<Subject['request']>>) {
   expect(response.statusCode, response.json().error).toBe(503);
   expect(response.json().error).toBe('custody_inventory_pending');
 }
+
+test('approves a new agent in under one second at a 30 second interval', async () => {
+  const a = await agent('wake');
+  const db = await import('../src/db/custodyInventory.js');
+  const read = vi.spyOn(db, 'loadInventoryProvisioning');
+  const service = startInventory(join(dir, 'approver'), '30s');
+  const stopped = once(service, 'exit');
+  try {
+    await vi.waitFor(() => expect(read).toHaveBeenCalled(), { timeout: 10_000 });
+    await read.mock.results[0]!.value;
+    const start = performance.now();
+    pending(await a.request());
+    await vi.waitFor(() => expect(admission(a.id())?.operations).toEqual(['generate']),
+      { interval: 10, timeout: 1500 });
+    const elapsed = performance.now() - start;
+    console.log(`Request to inventory approval at 30s interval: ${elapsed.toFixed(1)} ms`);
+    expect(elapsed).toBeLessThan(1000);
+    expect(admission(a.id())?.owner).toBe(a.owner);
+    // Stopped before it saved the approval, the service would spend the next
+    // test's only round on posting this document again.
+    await vi.waitFor(() => expect(readFileSync(join(dir, 'approver', 'journal.ndjson'), 'utf8')).toContain(a.id()),
+      { interval: 10, timeout: 5000 });
+  } finally {
+    service.kill('SIGTERM');
+    await stopped;
+    read.mockRestore();
+  }
+});
+
+test('a pending generation older than one hour is still approved', async () => {
+  const person = standard();
+  await database.query(
+    `insert into account_provisioning (user_id, kind, evm_key_id, created_at)
+     values ($1, $2, $3, now() - interval '2 hours')`, [person.user, person.kind, person.id()]
+  );
+  await round();
+  expect(admission(person.id())).toMatchObject({ owner: person.user, operations: ['generate'] });
+});
 
 test('a new agent gets its wallet after one approval and signing after the next', async () => {
   const a = await agent('fresh');

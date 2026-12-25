@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/sha256"
@@ -83,6 +84,7 @@ type inventoryService struct {
 
 	mu        sync.RWMutex
 	lastRound time.Time
+	journal   journalIndex
 }
 
 // privateKey keeps the signing key's concrete type out of the service state.
@@ -256,18 +258,15 @@ func (s *inventoryService) serve(ctx context.Context, ready func(string)) error 
 		ready(listener.Addr().String())
 	}
 
+	roundCtx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
 	go func() {
-		_ = s.round(ctx)
-		ticker := time.NewTicker(s.settings.interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				_ = s.round(ctx)
-			}
-		}
+		defer close(done)
+		s.poll(roundCtx)
+	}()
+	defer func() {
+		stop()
+		<-done
 	}()
 
 	select {
@@ -300,10 +299,50 @@ func (s *inventoryService) healthHandler() http.Handler {
 	return mux
 }
 
-func (s *inventoryService) round(ctx context.Context) (roundErr error) {
+type pollResult struct {
+	waitSupported bool
+	received      time.Time
+	approved      bool
+	unapproved    bool
+}
+
+func (s *inventoryService) poll(ctx context.Context) {
+	for ctx.Err() == nil {
+		start := time.Now()
+		var result pollResult
+		err := s.runRound(ctx, &result)
+		// Preserve the fallback cadence for old gateways and errors.
+		period := max(time.Second, s.settings.interval)
+		if err == nil && result.waitSupported {
+			switch {
+			case result.approved:
+				continue
+			case result.unapproved:
+				// Count the work already spent on a refused list.
+				period = s.settings.interval
+			default:
+				period = time.Second
+				if !result.received.IsZero() {
+					start = result.received
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(period - time.Since(start)):
+		}
+	}
+}
+
+func (s *inventoryService) round(ctx context.Context) error {
+	return s.runRound(ctx, &pollResult{})
+}
+
+func (s *inventoryService) runRound(ctx context.Context, result *pollResult) (roundErr error) {
 	step := "read of the state"
 	defer func() {
-		if roundErr != nil {
+		if roundErr != nil && ctx.Err() == nil {
 			message := roundErr.Error()
 			if s.settings.adminToken != "" {
 				message = strings.ReplaceAll(message, s.settings.adminToken, "[redacted]")
@@ -381,9 +420,18 @@ func (s *inventoryService) round(ctx context.Context) (roundErr error) {
 	}
 	if token == "" {
 		step = "read of the requests"
-		requests, err := s.fetchRequests(ctx)
+		wait := inventoryWait(s.settings.interval)
+		if current.ExpiresAt-now.Unix() <= int64(s.settings.renewalMargin/time.Second) {
+			wait = 0
+		}
+		requests, err := s.fetchRequests(ctx, wait, result)
 		if err != nil {
 			return err
+		}
+		// Count the hour and decide renewal at response time, after the hold.
+		now = time.Now()
+		if s.now != nil {
+			now = s.now()
 		}
 		step = "approval"
 		var changed bool
@@ -391,6 +439,21 @@ func (s *inventoryService) round(ctx context.Context) (roundErr error) {
 		if err != nil {
 			return err
 		}
+		// The gateway may still list the document we just posted. An
+		// exact replay needs no approval and must not delay a following
+		// sign request. A different owner or operation is still a refusal.
+		if !changed && unapproved > 0 {
+			listed := make(map[string]server.InventoryKey, len(requests))
+			for _, key := range requests {
+				listed[key.KeyID] = key
+			}
+			for _, key := range current.Keys {
+				if request, ok := listed[key.KeyID]; ok && reflect.DeepEqual(request, key) {
+					unapproved--
+				}
+			}
+		}
+		result.unapproved = unapproved > 0
 		renew := current.ExpiresAt-now.Unix() <= int64(s.settings.renewalMargin/time.Second)
 		if !changed && !renew {
 			if sequenceBase != current.Sequence {
@@ -400,9 +463,12 @@ func (s *inventoryService) round(ctx context.Context) (roundErr error) {
 				}
 			}
 			step = "write"
-			if err := s.appendJournal(journalLine{Kind: "round", Time: now.UTC().Format(time.RFC3339Nano), Sequence: current.Sequence, Unapproved: unapproved}); err != nil {
-				return err
+			if s.journal.unapproved != unapproved {
+				if err := s.appendJournal(journalLine{Kind: "round", Time: now.UTC().Format(time.RFC3339Nano), Sequence: current.Sequence, Unapproved: unapproved}); err != nil {
+					return err
+				}
 			}
+			s.journal.unapproved = unapproved
 			s.markRound(time.Now())
 			return nil
 		}
@@ -460,6 +526,8 @@ func (s *inventoryService) round(ctx context.Context) (roundErr error) {
 	if err := os.Remove(pendingPath); err != nil {
 		return err
 	}
+	result.approved = len(approvals) > 0
+	s.journal.unapproved = unapproved
 	s.markRound(time.Now())
 	return nil
 }
@@ -542,12 +610,32 @@ func nextInventorySequence(sequence string) (string, error) {
 	return strconv.FormatUint(n+1, 10), nil
 }
 
-func (s *inventoryService) fetchRequests(ctx context.Context) ([]server.InventoryKey, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.settings.gatewayURL+requestsPath, nil)
+func inventoryWait(interval time.Duration) time.Duration {
+	// The wire format has millisecond precision. Keep five seconds for
+	// the response and expire strictly before the 15s HTTP client timeout.
+	const maxWait = 10*time.Second - time.Millisecond
+	return min(maxWait, max(0, interval-time.Second).Truncate(time.Millisecond))
+}
+
+func (s *inventoryService) fetchRequests(ctx context.Context, wait time.Duration, result *pollResult) ([]server.InventoryKey, error) {
+	target, err := url.Parse(s.settings.gatewayURL + requestsPath)
+	if err != nil {
+		return nil, err
+	}
+	// Bound even an immediate read when the gateway never responds.
+	ctx, cancel := context.WithTimeout(ctx, wait+5*time.Second)
+	defer cancel()
+	if wait > 0 {
+		query := target.Query()
+		query.Set("wait", strconv.FormatFloat(wait.Seconds(), 'f', 3, 64))
+		target.RawQuery = query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+s.settings.adminToken)
+	sent := time.Now()
 	response, err := s.client.Do(req)
 	if err != nil {
 		return nil, err
@@ -556,6 +644,10 @@ func (s *inventoryService) fetchRequests(ctx context.Context) ([]server.Inventor
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("gateway request list returned status %d", response.StatusCode)
 	}
+	if time.Since(sent) < time.Second {
+		result.received = time.Now()
+	}
+	result.waitSupported = response.Header.Get("Inventory-Wait") == "1"
 	var envelope requestEnvelope
 	decoder := json.NewDecoder(io.LimitReader(response.Body, maxTokenBytes+1))
 	if err := decoder.Decode(&envelope); err != nil {
@@ -750,37 +842,123 @@ func hasOperation(key server.InventoryKey, wanted string) bool {
 	return false
 }
 
+// Only the polling goroutine accesses this index. Journal timestamps can go
+// backwards across a restart. Even an entire block of old timestamps cannot
+// prove that the preceding block is old. Validate an unknown prefix once,
+// then only read appends. Keep future approvals in case the clock catches up.
+type journalIndex struct {
+	file        os.FileInfo
+	cutoff      time.Time
+	generations []time.Time
+	unapproved  int
+}
+
 func (s *inventoryService) recentGenerations(now time.Time) (int, error) {
-	path := filepath.Join(s.settings.stateDir, stateJournalName)
-	file, err := os.Open(path)
+	file, err := os.Open(filepath.Join(s.settings.stateDir, stateJournalName))
 	if errors.Is(err, os.ErrNotExist) {
+		s.journal = journalIndex{}
 		return 0, nil
 	}
 	if err != nil {
 		return 0, err
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return 0, err
+	}
+	return s.journal.update(file, info, now)
+}
+
+const journalBlock = 64 << 10
+
+func (j *journalIndex) update(reader io.ReaderAt, info os.FileInfo, now time.Time) (int, error) {
 	cutoff := now.Add(-time.Hour)
-	count := 0
-	decoder := json.NewDecoder(file)
-	for {
-		var line journalLine
-		err := decoder.Decode(&line)
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return 0, errors.New("inventory journal is invalid")
-		}
-		at, parseErr := time.Parse(time.RFC3339Nano, line.Time)
-		if parseErr != nil {
-			return 0, errors.New("inventory journal time is invalid")
-		}
-		if line.Kind == "approval" && at.After(cutoff) && !at.After(now) && hasString(line.Operations, "generate") {
-			count++
+	// A replacement, truncation, rewrite, or clock rollback invalidates
+	// the prefix. Never discard approvals merely because they are out of order.
+	var start int64
+	if j.file != nil && os.SameFile(j.file, info) && !cutoff.Before(j.cutoff) &&
+		(info.Size() > j.file.Size() || (info.Size() == j.file.Size() && info.ModTime().Equal(j.file.ModTime()))) {
+		start = j.file.Size()
+	} else {
+		*j = journalIndex{}
+	}
+
+	if start < info.Size() {
+		if err := j.readTail(reader, start, info.Size(), cutoff); err != nil {
+			// Do not advance past a partial append or retain a partial count.
+			*j = journalIndex{}
+			return 0, err
 		}
 	}
+	j.file, j.cutoff = info, cutoff
+	count := 0
+	keep := j.generations[:0]
+	for _, at := range j.generations {
+		if at.After(cutoff) {
+			keep = append(keep, at)
+			if !at.After(now) {
+				count++
+			}
+		}
+	}
+	j.generations = keep
 	return count, nil
+}
+
+func (j *journalIndex) readTail(reader io.ReaderAt, start, end int64, cutoff time.Time) error {
+	block := make([]byte, journalBlock)
+	var fragment []byte
+	foundRound := false
+	for end > start {
+		n := min(int64(len(block)), end-start)
+		end -= n
+		if _, err := reader.ReadAt(block[:n], end); err != nil {
+			return err
+		}
+		// A block may begin in the middle of a record. Carry that piece
+		// back to the preceding block and decode complete records in order.
+		data := block[:n]
+		if len(fragment) > 0 {
+			data = append(data, fragment...)
+		}
+		first := 0
+		if end > start {
+			first = bytes.IndexByte(data, '\n') + 1
+			if first == 0 {
+				first = len(data)
+			}
+		}
+		fragment = append(fragment[:0], data[:first]...)
+		dec := json.NewDecoder(bytes.NewReader(data[first:]))
+		var lastCount int
+		hasRound := false
+		for {
+			var line journalLine
+			err := dec.Decode(&line)
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				return errors.New("inventory journal is invalid")
+			}
+			at, err := time.Parse(time.RFC3339Nano, line.Time)
+			if err != nil {
+				return errors.New("inventory journal time is invalid")
+			}
+			if line.Kind == "round" {
+				lastCount, hasRound = line.Unapproved, true
+			}
+			if line.Kind == "approval" && at.After(cutoff) && hasString(line.Operations, "generate") {
+				j.generations = append(j.generations, at)
+			}
+		}
+		if !foundRound && hasRound {
+			j.unapproved = lastCount
+			foundRound = true
+		}
+	}
+	return nil
 }
 
 func hasString(values []string, wanted string) bool {
