@@ -7,6 +7,7 @@ import {
 import { useTranslation } from "@paxeer-network/i18n";
 import { modal } from "@paxeer-network/ui";
 import { SharePnLConfig } from "@paxeer-network/ui-share";
+import { getSharePositionSide } from "./shareButton.side";
 
 export type ShareButtonScriptReturn = ReturnType<typeof useShareButtonScript>;
 
@@ -31,10 +32,11 @@ export const useShareButtonScript = (props: {
         entity: {
           symbol: order.symbol,
           pnl: order.realized_pnl,
-          side:
-            order.side == "BUY"
-              ? t("share.pnl.share.long")
-              : t("share.pnl.share.short"),
+          side: t(
+            getSharePositionSide(order) === "LONG"
+              ? "share.pnl.share.long"
+              : "share.pnl.share.short",
+          ),
           openPrice: order.average_executed_price,
           openTime: order.updated_time,
           quantity: order.quantity,

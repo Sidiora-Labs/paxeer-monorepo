@@ -53,7 +53,8 @@ export const ReversePosition: FC<ReversePositionProps> = (props) => {
   } = displayInfo;
 
   // Determine side badges
-  const closeSide = !isLong ? OrderSide.SELL : OrderSide.BUY;
+  // Closing sells a long and buys a short.
+  const closeSide = isLong ? OrderSide.SELL : OrderSide.BUY;
   const openSide = isLong ? OrderSide.SELL : OrderSide.BUY;
 
   // UI display text translations

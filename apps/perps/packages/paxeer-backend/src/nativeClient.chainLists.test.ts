@@ -281,4 +281,26 @@ describe("nativeRequest chain order reads", () => {
     ).rejects.toThrow("2 of 3 orders cancelled. 1 still open.");
     expect(attempted).toEqual(["1", "2", "3"]);
   });
+
+  it("keeps the preflight marker through the native batch wrapper", async () => {
+    const { executeNativeOrder } = await import("./nativeTrading");
+    const { nativeRequest } = await import("./nativeClient");
+    const refusal = Object.assign(new Error("The price is stale."), {
+      submissionPhase: "preflight",
+    });
+    vi.mocked(executeNativeOrder).mockRejectedValueOnce(refusal);
+
+    let caught: unknown;
+    try {
+      await nativeRequest("/v1/batch-order", {
+        method: "POST",
+        body: JSON.stringify({ orders: [{ symbol: "PERP_PAX_USDC" }] }),
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({
+      cause: expect.objectContaining({ submissionPhase: "preflight" }),
+    });
+  });
 });

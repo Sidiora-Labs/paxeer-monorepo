@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   closeBlock: "123" as string | bigint | undefined,
   closeFill: { filled_quantity: "5", filled_quantity_known: true } as any,
   openResults: [] as any[],
+  batchErrors: [] as any[],
   quoteErrors: [] as any[],
   quoteNames: [] as any[],
   active: true,
@@ -46,6 +47,8 @@ vi.mock("@paxeer-network/hooks", () => ({
   useSubAccountMutation: () => [
     async (body: any) => {
       state.calls.push(body);
+      const batchError = state.batchErrors[state.calls.length - 1];
+      if (batchError) throw batchError;
       if (state.calls.length === 1) {
         if (state.closeGate)
           await new Promise<void>((resolve) => {
@@ -159,6 +162,7 @@ beforeEach(() => {
   state.closeBlock = "123";
   state.closeFill = { filled_quantity: "5", filled_quantity_known: true };
   state.openResults = [];
+  state.batchErrors = [];
   state.quoteErrors = [];
   state.quoteNames = [];
   state.active = true;
@@ -274,6 +278,80 @@ describe("native reverse sequence", () => {
     expect(state.calls).toHaveLength(2);
     expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
       expect.stringContaining("positions.reverse.openingPending"),
+    );
+  });
+
+  it("reports a preflight refusal as unchanged when the close was never sent", async () => {
+    state.batchErrors = [
+      Object.assign(new Error("The mark price is older than the block."), {
+        submissionPhase: "preflight",
+      }),
+    ];
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(1);
+    expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
+      "positions.reverse.nothingChanged:{\"reason\":\"The mark price is older than the block.\"}",
+    );
+  });
+
+  it("reports a preflight refusal for the opening as nothing opened", async () => {
+    state.batchErrors = [
+      undefined,
+      Object.assign(new Error("The slippage bound was exceeded."), {
+        submissionPhase: "preflight",
+      }),
+    ];
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(state.calls).toHaveLength(2);
+    expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
+      "positions.reverse.closedNothing:{\"reason\":\"The slippage bound was exceeded.\"}",
+    );
+  });
+
+  it("keeps a declined wallet in the not-sent branch", async () => {
+    state.batchErrors = [
+      undefined,
+      Object.assign(new Error("reject"), { code: "WALLET_USER_REJECTED" }),
+    ];
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
+      expect.stringContaining("positions.reverse.closedNothing"),
+    );
+  });
+
+  it("keeps a wallet timeout unknown after the wallet was asked", async () => {
+    state.batchErrors = [undefined, new Error("wallet request timed out")];
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
+      expect.stringContaining("positions.reverse.openingPending"),
+    );
+  });
+
+  it("reports a mined revert of the opening as nothing opened", async () => {
+    state.batchErrors = [
+      undefined,
+      Object.assign(new Error("execution reverted"), {
+        name: "TransactionRevertedError",
+      }),
+    ];
+    const { result } = renderReverse();
+    await act(async () => {
+      await result.current.reversePosition();
+    });
+    expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(
+      expect.stringContaining("positions.reverse.closedNothing"),
     );
   });
 
