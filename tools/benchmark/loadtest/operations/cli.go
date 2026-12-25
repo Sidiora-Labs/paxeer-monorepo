@@ -16,7 +16,7 @@ import (
 // RunCLI is shared by the installed helper and the script entry points.
 func RunCLI(ctx context.Context, args []string, input io.Reader, output io.Writer, commands Commands) error {
 	if len(args) == 0 {
-		return errors.New("expected generate-bindings, populate-genesis, validator-faults, deploy-ten or metric")
+		return errors.New("expected generate-bindings, populate-genesis, validator-faults, deploy-ten, deploy-fifty or metric")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -151,7 +151,11 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, output io.Write
 		default:
 			return errors.New("a supported --failure is required")
 		}
-	case "deploy-ten":
+	case "deploy-ten", "deploy-fifty":
+		count := 10
+		if args[0] == "deploy-fifty" {
+			count = 50
+		}
 		scenarioPath := flags.String("scenario", "", "native asset/order scenario JSON")
 		config := flags.String("config", "", "loadtest configuration to publish")
 		paxd := flags.String(paxdName, paxdName, "paxd executable")
@@ -172,7 +176,7 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, output io.Write
 		if err = decodeJSON(raw, &scenario); err != nil {
 			return err
 		}
-		return (ExchangeSetup{Commands: commands}).Deploy(ctx, ExchangeOptions{Paxd: *paxd, From: *from, ChainID: *chain, RPC: *rpc, Config: *config, Scenario: scenario})
+		return (ExchangeSetup{Commands: commands}).Deploy(ctx, ExchangeOptions{Paxd: *paxd, From: *from, ChainID: *chain, RPC: *rpc, Config: *config, Scenario: scenario, OrderCount: count})
 	case "metric":
 		if len(args) != 1 {
 			return errors.New("metric expects its request on stdin")

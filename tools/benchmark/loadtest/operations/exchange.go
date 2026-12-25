@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	sdk "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/types"
 )
 
 const NativeOrdersAddress = "0x0000000000000000000000000000000000001022"
@@ -29,6 +31,7 @@ type ExchangeScenario struct {
 type ExchangeOptions struct {
 	Paxd, From, ChainID, RPC, Config string
 	Scenario                         ExchangeScenario
+	OrderCount                       int
 }
 
 type ExchangeSetup struct {
@@ -119,6 +122,16 @@ func (s ExchangeSetup) committed(ctx context.Context, options ExchangeOptions, a
 }
 
 func (s ExchangeSetup) Deploy(ctx context.Context, options ExchangeOptions) error {
+	count := int64(options.OrderCount)
+	if count <= 0 {
+		return errors.New("order count must be positive")
+	}
+	// ContractDistributions.Sample requires the sum to equal exactly one.
+	share := sdk.OneDec().QuoInt64(count)
+	if !share.MulInt64(count).Equal(sdk.OneDec()) {
+		return fmt.Errorf("cannot split one exactly among %d orders", count)
+	}
+	percentage := strings.TrimSuffix(strings.TrimRight(share.String(), "0"), ".")
 	scenario := options.Scenario
 	if !addressPattern.MatchString(scenario.Token) || !addressPattern.MatchString(scenario.Stablecoin) || strings.EqualFold(scenario.Token, scenario.Stablecoin) || strings.EqualFold(scenario.Token, "0x"+strings.Repeat("0", 40)) || strings.EqualFold(scenario.Stablecoin, "0x"+strings.Repeat("0", 40)) {
 		return errors.New("two distinct nonzero token addresses are required")
@@ -136,9 +149,12 @@ func (s ExchangeSetup) Deploy(ctx context.Context, options ExchangeOptions) erro
 		return errors.New("paxd, sender and chain id are required")
 	}
 	amount, _ := new(big.Int).SetString(scenario.Amount, 10)
-	amount.Mul(amount, big.NewInt(10))
+	amount.Mul(amount, big.NewInt(count))
 	if amount.BitLen() > 256 {
-		return errors.New("ten-order allowance exceeds uint256")
+		if count == 10 {
+			return errors.New("ten-order allowance exceeds uint256")
+		}
+		return fmt.Errorf("%d-order allowance exceeds uint256", count)
 	}
 	raw, err := os.ReadFile(options.Config)
 	if err != nil {
@@ -154,17 +170,17 @@ func (s ExchangeSetup) Deploy(ctx context.Context, options ExchangeOptions) erro
 		}
 	}
 	// placeLimitBuy pulls the stablecoin into the native order rail. Approve the
-	// exact cover for all ten orders, rather than granting an unlimited allowance.
+	// exact cover for all orders, rather than granting an unlimited allowance.
 	payload := "095ea7b3" + strings.Repeat("0", 24) + strings.TrimPrefix(NativeOrdersAddress, "0x") + fmt.Sprintf("%064x", amount)
 	if err = s.committed(ctx, options, []string{"call-contract", scenario.Stablecoin, payload}); err != nil {
 		return err
 	}
-	distribution := make([]map[string]string, 0, 10)
-	for index := 0; index < 10; index++ {
+	distribution := make([]map[string]string, 0, options.OrderCount)
+	for range options.OrderCount {
 		if err = s.committed(ctx, options, []string{"call-precompile", "spot_orders", "placeLimitBuy", scenario.Stablecoin, scenario.Token, scenario.Amount, scenario.TargetPrice, scenario.ExpiresAt}); err != nil {
 			return err
 		}
-		distribution = append(distribution, map[string]string{"contract_address": NativeOrdersAddress, "percentage": "0.1"})
+		distribution = append(distribution, map[string]string{"contract_address": NativeOrdersAddress, "percentage": percentage})
 	}
 	current, err := os.ReadFile(options.Config)
 	if err != nil {
