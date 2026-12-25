@@ -22,7 +22,7 @@ function Figure({ raw, unit, name, reason }: { raw: string | null; unit: string;
 
 function Row({ row, liqReason }: { row: SimilarRow; liqReason: string }) {
   row = { ...row, name: displayCoinText(row.name, row.tokenAddress ?? row.poolAddress), symbol: displayCoinText(row.symbol, row.tokenAddress ?? row.poolAddress) };
-  const preview: TerminalCoinPreview = { poolAddress: row.poolAddress, tokenAddress: row.tokenAddress, name: row.name, symbol: row.symbol, image: row.image, mcapRaw: row.mcapRaw, liquidityRaw: row.liquidityRaw, volumeRaw: row.volumeRaw };
+  const preview: TerminalCoinPreview = { poolAddress: row.poolAddress, tokenAddress: row.tokenAddress, name: row.name, symbol: row.symbol, image: row.image, mcapRaw: row.mcapRaw, liquidityRaw: row.liquidityRaw, volumeRaw: row.volumeRaw, priceRaw: row.price ?? null, change24h: row.change24h ?? null, createdAtMs: row.createdAtMs };
   return (
     <li className="sl-hairline">
       <TerminalCoinLink href={row.href} preview={preview} className="flex items-center gap-2 bg-surface-1 p-2 transition-colors duration-fast hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">

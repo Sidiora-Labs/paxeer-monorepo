@@ -102,6 +102,7 @@ const statsForSimilar = (() => {
   source.circulatingMarketCapUsdlRaw = '22000000';
   source.totalSupplyValuationUsdlRaw = '22000000';
   source.volume24hRaw = '2200000';
+  source.spotPriceWad = '5000000000000000000';
   data.items = [source];
   return value;
 })();
@@ -249,6 +250,12 @@ describe('terminal coin presses', () => {
     expect(view.container.textContent).toContain('Beta Coin');
     const betaStrip = view.container.querySelector<HTMLElement>('header[aria-label="BETA summary"]')!;
     const betaRight = view.container.querySelector<HTMLElement>('section[aria-label="Trade"]')!.parentElement!;
+    // The first picture holds the age and price lines of the loaded header, so nothing below moves when the read arrives.
+    const firstPrice = labelledValue(betaStrip, 'Price');
+    expect(firstPrice).toContain('5.00');
+    expect(betaStrip.querySelector('strong')?.textContent).toBe(firstPrice);
+    expect(betaStrip.querySelector('strong')?.parentElement?.textContent).toContain('24h');
+    expect(betaStrip.querySelector('time')?.textContent).toMatch(/\d/);
     for (const value of alphaStripFigures) {
       expect(betaStrip.textContent).not.toContain(value);
     }

@@ -21,7 +21,7 @@ export interface PairRowProps {
 /** The symbol link covers the pair row; social links sit above it. */
 export function PairRow({ row, active, now }: PairRowProps) {
   row = { ...row, name: displayCoinText(row.name, row.tokenAddress ?? row.poolAddress), symbol: displayCoinText(row.symbol, row.tokenAddress ?? row.poolAddress) };
-  const preview: TerminalCoinPreview = { poolAddress: row.poolAddress, tokenAddress: row.tokenAddress ?? null, name: row.name, symbol: row.symbol, image: row.image, mcapRaw: row.mcapRaw ?? null };
+  const preview: TerminalCoinPreview = { poolAddress: row.poolAddress, tokenAddress: row.tokenAddress ?? null, name: row.name, symbol: row.symbol, image: row.image, mcapRaw: row.mcapRaw ?? null, priceRaw: row.price ?? null, change24h: row.change24h ?? null, createdAtMs: row.createdAtMs };
   const { change } = row;
   return (
     <li

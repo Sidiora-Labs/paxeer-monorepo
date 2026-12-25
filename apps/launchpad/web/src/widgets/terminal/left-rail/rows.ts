@@ -21,6 +21,9 @@ export interface RailPairRow {
   holders: number | null;
   mcap: number | null;
   mcapRaw?: string | null;
+  /** Spot price and 24h change for the coin page's first picture after a press. */
+  price?: string | null;
+  change24h?: number | null;
   change: WindowChange;
   socials: RailSocial[];
 }
@@ -70,6 +73,8 @@ export function toRailPairRow(row: ExploreRow, metadata: TokenMetadata | null, t
     holders: row.holders,
     mcap: row.mcap,
     mcapRaw: row.mcapRaw,
+    price: row.price,
+    change24h: row.change24h,
     change: windowChange(row, timeframe),
     socials: railSocials(metadata, approvedOrigins),
   };

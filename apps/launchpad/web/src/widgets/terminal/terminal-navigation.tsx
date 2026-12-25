@@ -5,7 +5,10 @@ export interface TerminalCoinPreview {
   symbol: string;
   image: string | null;
   mcapRaw: string | null;
+  /** Spot price in exact decimal USDL per whole token. */
   priceRaw?: string | null;
+  change24h?: number | null;
+  createdAtMs?: number | null;
   liquidityRaw?: string | null;
   volumeRaw?: string | null;
   holders?: number | null;

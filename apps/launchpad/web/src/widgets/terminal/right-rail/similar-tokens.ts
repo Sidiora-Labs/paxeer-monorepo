@@ -29,6 +29,8 @@ export interface SimilarRow {
   liquidityRaw: string | null;
   volumeRaw: string | null;
   mcapRaw: string | null;
+  price?: string | null;
+  change24h?: number | null;
 }
 
 /** Pool hits for the symbol, minus the open pool, deduplicated, in served order. */
@@ -58,6 +60,8 @@ export function similarRow(hit: { poolAddress: string; tokenAddress: string | nu
     liquidityRaw: stats?.realUsdlBalanceRaw ?? null,
     volumeRaw: base.volume24hRaw,
     mcapRaw: base.mcapRaw,
+    price: base.price,
+    change24h: base.change24h,
   };
 }
 
