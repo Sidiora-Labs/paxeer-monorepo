@@ -12,6 +12,13 @@ import {
 } from '../rpc/pool.js';
 
 export type PendingCountReader = (address: `0x${string}`) => Promise<number>;
+export type LatestCountsEverywhereReader = (
+  address: `0x${string}`,
+  timeoutMs?: number
+) => Promise<{
+  counts: bigint[];
+  unreachable: number[];
+}>;
 export type TransactionLookupReader = (
   hash: `0x${string}`,
   member: string | null
@@ -21,7 +28,8 @@ export type TransactionLookupReader = (
 const RECONCILE_WINDOW = 64;
 
 /**
- * A nonce is outstanding from its reservation until the chain floor (the count at latest)
+ * A nonce is outstanding from its reservation until the chain floor (the latest count, or the
+ * highest count from every member when the selected member is behind)
  * passes it, and every reservation records the hash of the signed transaction the gateway produced,
  * including one handed to the caller to broadcast. Every allocation drops outstanding nonces below
  * the floor and asks every pool member by hash for each one in the reconcile window that is older
@@ -151,6 +159,7 @@ export interface NonceStoreOptions {
   pool: Pool;
   chainId: number;
   pendingCount: PendingCountReader;
+  latestCountsEverywhere?: LatestCountsEverywhereReader;
   lookupTransaction: TransactionLookupReader;
   lookupSequencerTransaction?: TransactionLookupReader;
 }
@@ -200,6 +209,7 @@ export class NonceStore {
         client,
         key,
         this.opts.pendingCount,
+        this.opts.latestCountsEverywhere,
         this.opts.lookupTransaction,
         this.opts.lookupSequencerTransaction
       );
@@ -255,6 +265,7 @@ export class NonceStore {
         client,
         key,
         this.opts.pendingCount,
+        this.opts.latestCountsEverywhere,
         this.opts.lookupTransaction,
         this.opts.lookupSequencerTransaction
       );
@@ -305,29 +316,55 @@ class Lease implements NonceLease {
     private readonly client: PoolClient,
     address: string,
     private readonly latestCount: PendingCountReader,
+    private readonly latestCountsEverywhere: LatestCountsEverywhereReader | undefined,
     private readonly lookup: TransactionLookupReader,
     private readonly sequencerLookup?: TransactionLookupReader
   ) {
     this.address = address;
   }
 
-  private async latest(): Promise<number> {
+  private async latestFloor(): Promise<number> {
     const onChain = await this.latestCount(this.address as `0x${string}`);
     if (!Number.isSafeInteger(onChain) || onChain < 0) {
       throw new Error(`nonce store: chain answered an invalid transaction count ${onChain}`);
     }
-    return onChain;
+    const { rows } = await this.client.query<{ latest_seen: string }>(
+      'select latest_seen::text as latest_seen from nonce_allocations where address = $1',
+      [this.address]
+    );
+    const stored = Number(rows[0]?.latest_seen ?? 0);
+    if (!Number.isSafeInteger(stored) || stored < 0) {
+      throw new Error(`nonce store: stored latest transaction count ${rows[0]?.latest_seen} is invalid`);
+    }
+    let floor = onChain;
+    if (onChain < stored && this.latestCountsEverywhere) {
+      const everywhere = await this.latestCountsEverywhere(this.address as `0x${string}`, 2_000);
+      const highest = everywhere.counts.reduce<bigint | null>(
+        (max, count) => (max === null || count > max ? count : max),
+        null
+      );
+      if (highest !== null) {
+        const candidate = Number(highest);
+        if (!Number.isSafeInteger(candidate) || candidate < 0) {
+          throw new Error(`nonce store: member answered an invalid transaction count ${highest}`);
+        }
+        floor = Math.max(onChain, candidate);
+      } else {
+        floor = onChain;
+      }
+      if (everywhere.unreachable.length > 0) floor = Math.max(floor, stored);
+    }
+    await this.client.query(
+      `update nonce_allocations set latest_seen = $2, updated_at = now()
+        where address = $1 returning latest_seen::text as latest_seen`,
+      [this.address, floor]
+    );
+    return floor;
   }
 
   /** Drop what the chain passed, release broadcasts no member knows, return the floor and the lowest free nonce. */
   private async resolve(): Promise<{ floor: number; next: number }> {
-    const latest = await this.latest();
-    await this.client.query(
-      `update nonce_allocations set latest_seen = $2, updated_at = now()
-        where address = $1 returning latest_seen::text as latest_seen`,
-      [this.address, latest]
-    );
-    const floor = latest;
+    const floor = await this.latestFloor();
     await this.client.query(
       `delete from nonce_outstanding n where address = $1 and nonce < $2
       and not exists (select 1 from wallet_approval_recovery r
@@ -419,8 +456,8 @@ class Lease implements NonceLease {
   }
 
   async checkClientNonce(nonce: number): Promise<void> {
-    const latest = await this.latest();
-    if (nonce < latest) throw new NonceBelowLatestError(nonce, latest);
+    const floor = await this.latestFloor();
+    if (nonce < floor) throw new NonceBelowLatestError(nonce, floor);
   }
 
   async reserveClientNonce(nonce: number): Promise<void> {
@@ -458,6 +495,8 @@ export function sharedNonceStore(): NonceStore {
     pool: getPool(),
     chainId: env.HYPERPAXEER_CHAIN_ID,
     pendingCount: (address) => rpc.getTransactionCount(address, 'latest'),
+    latestCountsEverywhere: (address, timeoutMs) =>
+      rpc.latestCountsEverywhere(address, env.SEQUENCER_RPC_URL ?? null, timeoutMs),
     lookupTransaction: (hash, member) => rpc.lookupTransaction(hash, member),
     ...(env.SEQUENCER_RPC_URL
       ? {

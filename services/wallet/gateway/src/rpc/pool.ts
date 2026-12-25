@@ -255,6 +255,9 @@ export interface RpcPoolOptions {
   afterBroadcastTotalMs?: number;
   afterBroadcastNow?: () => number;
   afterBroadcastWait?: (ms: number) => Promise<void>;
+  noBlockPauseMs?: number;
+  noBlockWait?: (ms: number) => Promise<void>;
+  noBlockLimitMs?: number;
 }
 
 export interface SequencerReceiptView {
@@ -597,7 +600,8 @@ export class RpcPool {
 
   async latestCountsEverywhere(
     address: `0x${string}`,
-    member: string | null
+    member: string | null,
+    timeoutMs = this.opts.timeoutMs
   ): Promise<{
     counts: bigint[];
     unreachable: number[];
@@ -607,7 +611,9 @@ export class RpcPool {
     ];
     const answers = await Promise.allSettled(
       urls.map(async (url) =>
-        BigInt((await this.post(url, 'eth_getTransactionCount', [address, 'latest'])) as string)
+        BigInt(
+          (await this.post(url, 'eth_getTransactionCount', [address, 'latest'], timeoutMs)) as string
+        )
       )
     );
     const counts: bigint[] = [];
@@ -682,7 +688,8 @@ export class RpcPool {
 
   /**
    * sendRawTransaction(), also naming the sequencer that accepted the transaction; an idempotent
-   * answer returns the keccak of the signed bytes as the hash. Each call sends once to the sequencer. Nonce too low is
+   * answer returns the keccak of the signed bytes as the hash. A closed pending block is retried with the same signed
+   * bytes before the answer is classified. Nonce too low is
    * success when our hash is known on any member. Otherwise, unanimous latest counts at or below our
    * nonce mean NonceConflictError; unanimous counts past it mean NonceConflictError with consumed=true.
    * Either requires complete count and hash answers; split counts, unreachable members or failed
@@ -694,8 +701,31 @@ export class RpcPool {
     const member = this.sequencerEndpoint();
     const hash = transactionHash(signed);
     try {
-      const result = (await this.post(member, 'eth_sendRawTransaction', [signed])) as Hex;
-      return this.acceptedBroadcast(signed, result, member);
+      const pause = this.opts.noBlockPauseMs ?? 500;
+      const wait =
+        this.opts.noBlockWait ??
+        ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+      const limit = this.opts.noBlockLimitMs ?? 6_000;
+      const started = performance.now();
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const result = (await this.post(member, 'eth_sendRawTransaction', [signed])) as Hex;
+          return this.acceptedBroadcast(signed, result, member);
+        } catch (error) {
+          if (
+            error instanceof RpcResponseError &&
+            /no block is open/i.test(error.message) &&
+            attempt < 2 &&
+            performance.now() - started + pause < limit
+          ) {
+            await wait(pause);
+            if (performance.now() - started >= limit) throw error;
+            continue;
+          }
+          throw error;
+        }
+      }
+      throw new Error('broadcast did not return a result');
     } catch (err) {
       if (!(err instanceof RpcResponseError)) {
         const urls = [...new Set([...this.endpoints.map((ep) => ep.url), member])];

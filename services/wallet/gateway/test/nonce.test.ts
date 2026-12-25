@@ -144,12 +144,18 @@ function makeRpc(timeoutMs = 5_000): InstanceType<PoolModule['RpcPool']> {
   });
 }
 
-function makeStore(): InstanceType<StoreModule['NonceStore']> {
+function makeStore(
+  latestCountsEverywhere?: (address: `0x${string}`) => Promise<{
+    counts: bigint[];
+    unreachable: number[];
+  }>
+): InstanceType<StoreModule['NonceStore']> {
   const rpc = makeRpc();
   return new storeMod.NonceStore({
     pool,
     chainId: 125,
     pendingCount: (a) => rpc.getTransactionCount(a, 'latest'),
+    latestCountsEverywhere,
     lookupTransaction: (h, m) => rpc.lookupTransaction(h, m),
   });
 }
@@ -333,18 +339,60 @@ describe('NonceStore', () => {
 
   it('uses latest after a reconnect once latest has advanced past the stored next nonce', async () => {
     const address = '0x00000000000000000000000000000000000000a5';
+    const allCounts = vi.fn(async () => ({ counts: [12n, 30n], unreachable: [] }));
     pendingCount = 5;
     expect(await allocate(makeStore(), address)).toBe(5);
     expect(await allocate(makeStore(), address)).toBe(6);
     pendingCount = 30;
     expect(await allocate(makeStore(), address)).toBe(30);
     pendingCount = 12;
-    expect(await allocate(makeStore(), address)).toBe(31);
+    const store = makeStore(allCounts);
+    expect(await allocate(store, address)).toBe(31);
+    expect(await allocate(store, address)).toBe(32);
+    expect(allCounts).toHaveBeenCalledTimes(2);
     const { rows } = await pool.query<{ next_nonce: string }>(
       'select next_nonce::text from nonce_allocations where address = $1',
       [address]
     );
-    expect(rows[0]?.next_nonce).toBe('32');
+    expect(rows[0]?.next_nonce).toBe('33');
+  });
+
+  it('uses the all-member count when every member confirms the lower floor', async () => {
+    const address = '0x00000000000000000000000000000000000000a8';
+    await pool.query(
+      'insert into nonce_allocations(address,chain_id,next_nonce,latest_seen) values($1,125,30,30)',
+      [address]
+    );
+    await pool.query(
+      'insert into nonce_outstanding(address,nonce) values($1,12),($1,13)',
+      [address]
+    );
+    pendingCount = 12;
+    expect(await allocate(makeStore(async () => ({ counts: [12n, 12n], unreachable: [] })), address)).toBe(14);
+  });
+
+  it('keeps the stored floor when a member does not answer', async () => {
+    const address = '0x00000000000000000000000000000000000000a9';
+    await pool.query(
+      'insert into nonce_allocations(address,chain_id,next_nonce,latest_seen) values($1,125,30,30)',
+      [address]
+    );
+    pendingCount = 12;
+    expect(
+      await allocate(makeStore(async () => ({ counts: [12n], unreachable: [1] })), address)
+    ).toBe(30);
+  });
+
+  it('does not read every member when the selected count is not lower', async () => {
+    const address = '0x00000000000000000000000000000000000000aa';
+    const allCounts = vi.fn(async () => ({ counts: [30n, 30n], unreachable: [] }));
+    await pool.query(
+      'insert into nonce_allocations(address,chain_id,next_nonce,latest_seen) values($1,125,30,30)',
+      [address]
+    );
+    pendingCount = 30;
+    expect(await allocate(makeStore(allCounts), address)).toBe(30);
+    expect(allCounts).not.toHaveBeenCalled();
   });
 
   it('reserves an orchestrator leg nonce under the wallet lock and keeps a replacement at its nonce', async () => {

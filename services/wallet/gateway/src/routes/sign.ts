@@ -1009,6 +1009,19 @@ export async function signRoutes(
               ? { ok: true as const, hash: sent.hash, nonce, signed, receipt: sent.receipt }
               : { ok: false as const, error: sent.error as Error, nonce, signed };
           })();
+          const signatureLogFor = (txHash: string): SignatureLogInput => ({
+            user_id: userId,
+            wallet_id: sw.row.id,
+            address: sw.row.address,
+            kind: 'transaction',
+            to_address: tx.to ?? null,
+            value_wei: valueWei,
+            chain_id: chainId,
+            request_hash: requestHash,
+            tx_hash: txHash,
+            ip: ipOf(req),
+            user_agent: req.headers['user-agent'] ?? null,
+          });
           if (!outcome.ok && outcome.error instanceof TransactionHeldError) {
             return {
               status: 202,
@@ -1021,6 +1034,7 @@ export async function signRoutes(
               txHash: outcome.error.hash,
               nonce: outcome.nonce,
               reasonCode: null,
+              signatureLog: signatureLogFor(outcome.error.hash),
             };
           }
           if (!outcome.ok && outcome.error instanceof NonceConflictError) {
@@ -1043,19 +1057,7 @@ export async function signRoutes(
             outcome.error instanceof BroadcastOutcomeUnknownError &&
             outcome.error.receiptUnavailable
           ) {
-            const signatureLog: SignatureLogInput = {
-              user_id: userId,
-              wallet_id: sw.row.id,
-              address: sw.row.address,
-              kind: 'transaction',
-              to_address: tx.to ?? null,
-              value_wei: valueWei,
-              chain_id: chainId,
-              request_hash: requestHash,
-              tx_hash: outcome.error.hash,
-              ip: ipOf(req),
-              user_agent: req.headers['user-agent'] ?? null,
-            };
+            const signatureLog = signatureLogFor(outcome.error.hash);
             return {
               status: 202,
               body: {
@@ -1091,6 +1093,7 @@ export async function signRoutes(
               txHash: outcome.error.hash,
               nonce: outcome.nonce,
               reasonCode: 'broadcast_outcome_unknown',
+              signatureLog: signatureLogFor(outcome.error.hash),
             };
           }
           if (!outcome.ok) {
@@ -1132,19 +1135,7 @@ export async function signRoutes(
                   : 'rpc_unavailable',
             };
           }
-          const signatureLog: SignatureLogInput = {
-            user_id: userId,
-            wallet_id: sw.row.id,
-            address: sw.row.address,
-            kind: 'transaction',
-            to_address: tx.to ?? null,
-            value_wei: valueWei,
-            chain_id: chainId,
-            request_hash: requestHash,
-            tx_hash: outcome.hash,
-            ip: ipOf(req),
-            user_agent: req.headers['user-agent'] ?? null,
-          };
+          const signatureLog = signatureLogFor(outcome.hash);
           const receipt = await sequencerReceipt(outcome.hash, outcome.receipt);
           return {
             status: receipt.status,

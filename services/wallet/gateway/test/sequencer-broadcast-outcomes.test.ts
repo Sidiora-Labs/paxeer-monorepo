@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, expect, test } from 'vitest';
 import { openSendHarness, type SendHarness } from './support/send-harness.js';
-import { keccak256, type Hex } from 'viem';
+import { keccak256, parseTransaction, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
   BroadcastOutcomeUnknownError,
@@ -210,6 +210,89 @@ async function definitiveNodeRefusalRemainsRejected(): Promise<void> {
   });
 }
 
+async function closedBlockRetryThroughSendRoute(): Promise<void> {
+  const harness = await refusalHarness();
+  const user = await harness.wallet();
+  refusalNode.chain.balances.set(user.account.address.toLowerCase(), 10n ** 22n);
+  let sends = 0;
+  refusalNode.beforeCall = async (call) => {
+    if (call.method === 'eth_sendRawTransaction') {
+      refusalNode.broadcastRefusal = sends++ === 0 ? 'no block is open; retry' : undefined;
+    }
+  };
+  try {
+    const reply = await harness.app.inject({
+      method: 'POST',
+      url: '/v1/wallet/send',
+      headers: user.headers,
+      payload: { tx: refusalTx },
+    });
+    expect(reply.statusCode).toBe(200);
+    const sendsForRoute = refusalNode.calls.filter((call) => call.method === 'eth_sendRawTransaction');
+    expect(sendsForRoute).toHaveLength(2);
+    expect(sendsForRoute[0]!.params).toEqual(sendsForRoute[1]!.params);
+    expect(parseTransaction(sendsForRoute[0]!.params[0] as Hex).nonce).toBe(0);
+    expect(
+      (await harness.pool.query('select count(*)::text as count from nonce_outstanding where address=$1', [
+        user.account.address,
+      ])).rows[0]!.count
+    ).toBe('0');
+    expect(
+      (await harness.pool.query('select count(*)::text as count, coalesce(sum(value_wei),0)::text as total from wallet_signatures where wallet_id=$1', [
+        user.id,
+      ])).rows[0]
+    ).toEqual({ count: '1', total: '0' });
+  } finally {
+    refusalNode.beforeCall = undefined;
+    refusalNode.broadcastRefusal = undefined;
+  }
+}
+
+async function threeClosedBlocksKeepTheRejectionAndReleaseNonce(): Promise<void> {
+  const harness = await refusalHarness();
+  const user = await harness.wallet();
+  refusalNode.chain.balances.set(user.account.address.toLowerCase(), 10n ** 22n);
+  let sends = 0;
+  refusalNode.beforeCall = async (call) => {
+    if (call.method === 'eth_sendRawTransaction') {
+      refusalNode.broadcastRefusal = sends++ < 3 ? 'no block is open; retry' : undefined;
+    }
+  };
+  try {
+    const rejected = await harness.app.inject({
+      method: 'POST',
+      url: '/v1/wallet/send',
+      headers: user.headers,
+      payload: { tx: refusalTx },
+    });
+    expect(rejected.statusCode).toBe(422);
+    const { sendRefusalBody } = await import('../src/routes/sign.js');
+    expect(rejected.json()).toMatchObject({
+      ...sendRefusalBody('send_failed'),
+      legacy_code: 'send_rejected',
+    });
+    expect(
+      (await harness.pool.query('select count(*)::text as count from nonce_outstanding where address=$1', [
+        user.account.address,
+      ])).rows[0]!.count
+    ).toBe('0');
+
+    refusalNode.broadcastRefusal = undefined;
+    const accepted = await harness.app.inject({
+      method: 'POST',
+      url: '/v1/wallet/send',
+      headers: user.headers,
+      payload: { tx: refusalTx },
+    });
+    expect(accepted.statusCode).toBe(200);
+    const sendsForRoute = refusalNode.calls.filter((call) => call.method === 'eth_sendRawTransaction');
+    expect(parseTransaction(sendsForRoute.at(-1)!.params[0] as Hex).nonce).toBe(0);
+  } finally {
+    refusalNode.beforeCall = undefined;
+    refusalNode.broadcastRefusal = undefined;
+  }
+}
+
 async function missingSequencerRemainsUnavailableBeforeSend(): Promise<void> {
   await withTransport('none', async (_rpc, chain, requests) => {
     const rpc = new RpcPool({
@@ -233,6 +316,8 @@ test(sendLostJsonBodyRequiresReceiptPolling.name, sendLostJsonBodyRequiresReceip
 test(sendTimeoutPreservesUncertainOutcome.name, sendTimeoutPreservesUncertainOutcome);
 test(sendBodyTimeoutPreservesUncertainOutcome.name, sendBodyTimeoutPreservesUncertainOutcome);
 test(definitiveNodeRefusalRemainsRejected.name, definitiveNodeRefusalRemainsRejected);
+test(closedBlockRetryThroughSendRoute.name, closedBlockRetryThroughSendRoute);
+test(threeClosedBlocksKeepTheRejectionAndReleaseNonce.name, threeClosedBlocksKeepTheRejectionAndReleaseNonce);
 test(
   missingSequencerRemainsUnavailableBeforeSend.name,
   missingSequencerRemainsUnavailableBeforeSend

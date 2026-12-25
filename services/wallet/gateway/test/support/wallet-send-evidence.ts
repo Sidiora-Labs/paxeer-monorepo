@@ -44,6 +44,7 @@ let variant: SequencerReceiptResult['rung'] | null = 'receipted';
 const writes: { method: string; params: unknown[] }[] = [];
 const errors: unknown[] = [];
 let broadcast = false;
+let sendBroadcastFault: 'held' | 'unknown' | null = null;
 let activeRawTransaction = evidence.rawTransaction;
 let activeTxHash = evidence.receiptJson.txHash;
 let activeValue = transaction.value;
@@ -262,6 +263,24 @@ beforeAll(async () => {
           expect(broadcast).toBe(false);
           writes.push(body);
           broadcast = true;
+          if (sendBroadcastFault === 'unknown') {
+            response.destroy();
+            return;
+          }
+          if (sendBroadcastFault === 'held') {
+            response.setHeader('content-type', 'application/json');
+            response.end(
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id: body.id,
+                error: {
+                  code: -32000,
+                  message: 'transaction held at submitted awaiting nonce',
+                },
+              })
+            );
+            return;
+          }
           result = activeTxHash;
           break;
         case 'pax_sequencerReceipt':
@@ -525,19 +544,25 @@ export async function assertWalletSendEvidence(
 
 export async function assertWalletSendAfterReceiptFaults(
   faults: ReceiptFault[],
-  options: { dailyLimit?: boolean } = {}
+  options: { dailyLimit?: boolean; broadcastFault?: 'held' | 'unknown' } = {}
 ): Promise<{
   status: number;
   body: Record<string, unknown>;
   methods: string[];
   auditRows: { decision: string; reason_code: string | null; tx_hash: string | null }[];
-  signatureRows: { tx_hash: string | null; ip: string | null; user_agent: string | null }[];
+  signatureRows: {
+    tx_hash: string | null;
+    value_wei: string | null;
+    ip: string | null;
+    user_agent: string | null;
+  }[];
 }> {
   variant = 'receipted';
   await database.query(`truncate wallets, nonce_allocations, nonce_outstanding,
     wallet_approval_recovery, rate_limit_windows, signing_audit cascade`);
   broadcast = false;
   writes.length = 0;
+  sendBroadcastFault = options.broadcastFault ?? null;
   const userId = randomUUID();
   activeRawTransaction = evidence.rawTransaction;
   activeTxHash = evidence.receiptJson.txHash;
@@ -603,13 +628,14 @@ export async function assertWalletSendAfterReceiptFaults(
       ).rows,
       signatureRows: (
         await database.query(
-          `select tx_hash, ip, user_agent from wallet_signatures where user_id=$1`,
+          `select tx_hash, value_wei::text, ip, user_agent from wallet_signatures where user_id=$1`,
           [userId]
         )
       ).rows,
     };
   } finally {
     sendReceiptFaults.length = 0;
+    sendBroadcastFault = null;
     activeRawTransaction = evidence.rawTransaction;
     activeTxHash = evidence.receiptJson.txHash;
     activeValue = transaction.value;

@@ -10,6 +10,7 @@ import {
   RpcPool,
   RpcResponseError,
   RpcUnavailableError,
+  TransactionRejectedError,
   rpcPoolFromConfig,
   type SequencerReceiptResult,
 } from '../src/rpc/pool.js';
@@ -26,9 +27,13 @@ interface Node {
   requests: { method: string; params: unknown[] }[];
   revertCalls: boolean;
   sendError: { code: number; message: string } | null;
+  sendErrors: ({ code: number; message: string } | null)[];
+  disconnectSend: boolean;
+  sendDelayMs: number;
   receipt: SequencerReceiptResult | null;
   latestCount: number;
   lookupFails: boolean;
+  knownHashes: Set<string>;
 }
 
 const nodes: Node[] = [];
@@ -43,14 +48,18 @@ function startNode(): Promise<Node> {
     requests: [],
     revertCalls: false,
     sendError: null,
+    sendErrors: [],
+    disconnectSend: false,
+    sendDelayMs: 0,
     receipt: null,
     latestCount: 9,
     lookupFails: false,
+    knownHashes: new Set(),
   };
-  node.server = createServer((req, res) => {
+  node.server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
-    req.on('end', () => {
+    req.on('end', async () => {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
         id: number;
         method: string;
@@ -77,6 +86,8 @@ function startNode(): Promise<Node> {
             return reply({
               error: { code: -32000, message: 'transaction index unavailable' },
             });
+          if (node.knownHashes.has(String(body.params[0]).toLowerCase()))
+            return reply({ result: { hash: body.params[0] } });
           return reply({ result: null });
         case 'eth_getTransactionCount':
           if (body.params[1] === 'pending')
@@ -108,7 +119,19 @@ function startNode(): Promise<Node> {
             },
           });
         case 'eth_sendRawTransaction':
-          if (node.sendError) return reply({ error: node.sendError });
+          {
+            if (node.sendDelayMs > 0)
+              await new Promise<void>((resolve) => setTimeout(resolve, node.sendDelayMs));
+            const sendIndex = node.requests.filter((request) => request.method === body.method).length - 1;
+            if (node.disconnectSend && sendIndex > 0) {
+              res.writeHead(500, { 'content-type': 'text/plain' });
+              res.end('upstream unavailable');
+              return;
+            }
+            const error =
+              sendIndex < node.sendErrors.length ? node.sendErrors[sendIndex] : node.sendError;
+            if (error) return reply({ error });
+          }
           return reply({ result: keccak256(body.params[0] as Hex) });
         case 'pax_sequencerReceipt':
           return reply({ result: node.receipt });
@@ -155,9 +178,13 @@ beforeEach(() => {
     n.requests = [];
     n.revertCalls = false;
     n.sendError = null;
+    n.sendErrors = [];
+    n.disconnectSend = false;
+    n.sendDelayMs = 0;
     n.receipt = null;
     n.latestCount = 9;
     n.lookupFails = false;
+    n.knownHashes.clear();
   }
 });
 
@@ -341,6 +368,141 @@ async function rpcFailureDetailNamesMembersByIndex(): Promise<void> {
 test(rpcFailureDetailNamesMembersByIndex, rpcFailureDetailNamesMembersByIndex);
 test(writeGoesToSequencerEndpointOnly, writeGoesToSequencerEndpointOnly);
 test(sequencerReceiptReadsPaxSequencerReceipt, sequencerReceiptReadsPaxSequencerReceipt);
+
+async function signedPoolTransaction(nonce = 9): Promise<Hex> {
+  const account = privateKeyToAccount(`0x${'01'.repeat(32)}`);
+  return account.signTransaction({
+    type: 'eip1559',
+    chainId: 125,
+    nonce,
+    to: account.address,
+    value: 1n,
+    gas: 21_000n,
+    maxFeePerGas: 7n,
+    maxPriorityFeePerGas: 3n,
+  });
+}
+
+function retryPool(wait: (ms: number) => Promise<void>): RpcPool {
+  return new RpcPool({
+    urls: [a.url, b.url],
+    sequencerUrl: a.url,
+    chainId: 125,
+    lagThresholdBlocks: 20,
+    timeoutMs: 3_000,
+    healthIntervalMs: 60_000,
+    noBlockPauseMs: 500,
+    noBlockWait: wait,
+  });
+}
+
+test('retries a closed pending block with identical bytes and accepts the second send', async () => {
+  const signed = await signedPoolTransaction();
+  a.sendErrors = [
+    { code: -32000, message: 'NO BLOCK IS OPEN; retry' },
+    null,
+  ];
+  const pauses: number[] = [];
+  const result = await retryPool(async (ms) => pauses.push(ms)).sendRawTransactionVia(signed);
+  expect(result).toEqual({ hash: keccak256(signed), member: a.url, receipt: null });
+  const sends = a.requests.filter((request) => request.method === 'eth_sendRawTransaction');
+  expect(sends).toHaveLength(2);
+  expect(sends[0]!.params).toEqual(sends[1]!.params);
+  expect(pauses).toEqual([500]);
+});
+
+test('rejects after three closed pending blocks with two pauses', async () => {
+  const signed = await signedPoolTransaction();
+  a.sendErrors = Array.from({ length: 3 }, () => ({
+    code: -32000,
+    message: 'no block is open; retry',
+  }));
+  const pauses: number[] = [];
+  const error: unknown = await retryPool(async (ms) => pauses.push(ms))
+    .sendRawTransactionVia(signed)
+    .catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(TransactionRejectedError);
+  expect(error).toMatchObject({ message: 'no block is open; retry' });
+  expect(a.requests.filter((request) => request.method === 'eth_sendRawTransaction')).toHaveLength(3);
+  expect(pauses).toEqual([500, 500]);
+});
+
+test('does not retry another refusal', async () => {
+  const signed = await signedPoolTransaction();
+  a.sendError = { code: -32000, message: 'insufficient funds' };
+  const pauses: number[] = [];
+  const error: unknown = await retryPool(async (ms) => pauses.push(ms))
+    .sendRawTransactionVia(signed)
+    .catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(TransactionRejectedError);
+  expect(a.requests.filter((request) => request.method === 'eth_sendRawTransaction')).toHaveLength(1);
+  expect(pauses).toEqual([]);
+});
+
+test('does not start a retry after the no-block deadline', async () => {
+  const signed = await signedPoolTransaction();
+  a.sendErrors = [{ code: -32000, message: 'no block is open; retry' }];
+  a.sendDelayMs = 5_800;
+  const pauses: number[] = [];
+  const error: unknown = await new RpcPool({
+    urls: [a.url, b.url],
+    sequencerUrl: a.url,
+    chainId: 125,
+    lagThresholdBlocks: 20,
+    timeoutMs: 10_000,
+    healthIntervalMs: 60_000,
+    noBlockPauseMs: 500,
+    noBlockWait: async (ms) => pauses.push(ms),
+    noBlockLimitMs: 6_000,
+  })
+    .sendRawTransactionVia(signed)
+    .catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(TransactionRejectedError);
+  expect(a.requests.filter((request) => request.method === 'eth_sendRawTransaction')).toHaveLength(1);
+  expect(pauses).toEqual([]);
+});
+
+test('uses the independent no-block pause when receipt pause is configured', async () => {
+  const signed = await signedPoolTransaction();
+  a.sendErrors = [{ code: -32000, message: 'no block is open; retry' }, null];
+  const p = rpcPoolFromConfig({
+    ...env,
+    RPC_URLS: [a.url, b.url],
+    SEQUENCER_RPC_URL: a.url,
+    SEQUENCER_RECEIPT_PAUSE_MS: 250,
+  });
+  const started = performance.now();
+  await p.sendRawTransactionVia(signed);
+  const elapsed = performance.now() - started;
+  expect(elapsed).toBeGreaterThanOrEqual(300);
+  expect(elapsed).toBeLessThan(1_000);
+});
+
+test('classifies a connection loss after a closed pending block as unknown', async () => {
+  const signed = await signedPoolTransaction();
+  a.sendErrors = [{ code: -32000, message: 'no block is open; retry' }];
+  a.disconnectSend = true;
+  const error: unknown = await retryPool(async () => undefined)
+    .sendRawTransactionVia(signed)
+    .catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(BroadcastOutcomeUnknownError);
+  expect(error).toMatchObject({ hash: keccak256(signed) });
+  expect(error).not.toBeInstanceOf(TransactionRejectedError);
+  expect(a.requests.filter((request) => request.method === 'eth_sendRawTransaction')).toHaveLength(2);
+});
+
+test('treats nonce too low as success when a member knows the hash', async () => {
+  const signed = await signedPoolTransaction();
+  const hash = keccak256(signed);
+  a.sendErrors = [
+    { code: -32000, message: 'no block is open; retry' },
+    { code: -32000, message: 'nonce too low' },
+  ];
+  a.knownHashes.add(hash.toLowerCase());
+  const result = await retryPool(async () => undefined).sendRawTransactionVia(signed);
+  expect(result).toEqual({ hash, member: a.url });
+  expect(a.requests.filter((request) => request.method === 'eth_sendRawTransaction')).toHaveLength(2);
+});
 
 const nonceTooLowTests = {
   async 'nonce too low with a lagging member reporting latest <= nonce is outcome unknown, not a conflict'(): Promise<void> {
