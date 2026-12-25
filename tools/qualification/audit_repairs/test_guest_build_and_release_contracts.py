@@ -15,6 +15,8 @@ import tomllib
 
 import pytest
 
+from test_upgrade_documentation_contracts import plan_value, registered_plans
+
 
 ROOT = Path(__file__).resolve().parents[3]
 MAKEFILE = (ROOT / "Makefile").read_text(encoding="utf-8")
@@ -259,6 +261,19 @@ def test_finding_23_readme_matches_embedded_network_and_precompile_producer():
     }
 
 
+def assert_registered_release(manifest):
+    """Check the package and plan independently against the release guide and node."""
+    assert set(manifest) == {"version", "upgrade"}
+    version, upgrade = manifest["version"], manifest["upgrade"]
+    assert re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version)
+    plans = registered_plans(read("node/upgrades.go"))
+    symbols = [name for name in plans if plan_value(name) == upgrade]
+    assert len(symbols) == 1, (upgrade, symbols)
+    guide = " ".join(read("RELEASE.md").split())
+    assert f"Release **{version}** carries the governed minor plan **{upgrade}**." in guide
+    assert f"declares and registers `{symbols[0]}`." in guide
+
+
 def test_finding_22_release_script_syntax_guards_and_merged_artifacts():
     parsed = subprocess.run(
         ["bash", "-n", str(RELEASE_SCRIPT)], capture_output=True, text=True, check=False,
@@ -294,14 +309,9 @@ def test_finding_22_release_script_syntax_guards_and_merged_artifacts():
     ):
         assert fact in script
     manifest = json.loads(read("tools/release/version.json"))
-    assert set(manifest) == {"version", "upgrade"}
-    assert manifest["upgrade"] == "v7.0"
-    assert re.fullmatch(r"v7\.0\.[0-9]+", manifest["version"])
-    assert re.fullmatch(r"v\d+\.\d+\.\d+", manifest["version"])
+    assert_registered_release(manifest)
     assert 'const MergeUpgrade = "v7.0"' in read("precompiles/common/precompiles.go")
     guide = read("RELEASE.md")
-    for key, value in manifest.items():
-        assert f"`{key}`" in guide and f"`{key} = {value}`" in guide
     for name in ("libwasmvm.x86_64.so", "libwasmvm152.x86_64.so", "libwasmvm155.x86_64.so"):
         assert name in script and name in guide
 

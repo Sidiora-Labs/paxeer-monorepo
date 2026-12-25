@@ -130,6 +130,21 @@ Use the binary map in the published `upgrade-info.json` only for artifact checks
 Governance takes exactly `{"upgradeType":"minor"}`. Leave the historical merge
 keys and the local rehearsal's synthetic upgrade files out of this rollout.
 
+### Recovery after a failed activation
+
+Keep writes off and coordinate recovery with the other operators.
+[`rollback.sh`](tools/release/rollback.sh) refuses a same-chain snapshot restore.
+Use `ROLLBACK_ISOLATED_FORK=true` only for a fork with a different consensus chain ID,
+fresh validator identities, loopback listeners and peers, and peer discovery disabled.
+
+For forward recovery, stage a separate `paxd` compatible with the committed state.
+Set `RECOVERY_BIN` to its absolute path and `RECOVERY_SHA256` to its verified digest
+in the rollout file. Check the inputs with `--forward --readiness` before running
+`tools/release/rollback.sh --env-file <file> --forward --execute`. The script
+journals the validator signing high-water mark and switches binaries without
+replacing live data. Run the same command with `--forward --verify` in place of
+`--forward --execute` to check the running binary and block progress past the halt height.
+
 ## Testing the release tooling
 
 `tools/release/tests/run-all.sh` runs every release tooling suite once (build, identity, reproducibility,

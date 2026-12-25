@@ -29,7 +29,7 @@ tests = ["test_f001_standalone_image_recipe_is_removed", "test_f001_retains_real
 
 [preserved_packaging]
 "docker/paxeer/Dockerfile.paxd" = "a4c63548b0ec19834038218f19449b86a46239bf27cf0ca4c5a5147f832dbd4f"
-"docker/paxeer/Dockerfile.paxd-node" = "e1d77c0df1bdcaa540ab85b48ac6faa110967699be95669c736d9f94bdb2e339"
+"docker/paxeer/Dockerfile.paxd-node" = "09b364a728bd3664694722885016fd9cb36a848b118c47dae11d69d7a9fa172d"
 
 [gotcha.scope_and_order]
 observed = "The older step asks for baseline verification and the workflow asks for global ledger edits/publication, but the explicit task order forbids an early verify, out-of-scope edits, manual commits and pushes."

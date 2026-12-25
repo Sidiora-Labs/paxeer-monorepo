@@ -13,6 +13,9 @@ import tomllib
 from urllib.parse import urlsplit
 
 
+from test_guest_build_and_release_contracts import assert_registered_release
+
+
 ROOT = Path(__file__).resolve().parents[3]
 NETWORK_PAGE = ROOT / "docs/readme/NETWORK.md"
 README = NETWORK_PAGE.read_text(encoding="utf-8")
@@ -259,10 +262,9 @@ def test_doc_index_7_build_and_release_inventory_match_paxd():
         "$(PAXEER_PROJECT_HOME)/programs/target/release/liblayerx_programs_sandbox.a",
     ]
     identity = json.loads(source("tools/release/version.json"))
-    assert re.fullmatch(r"v\d+\.\d+\.\d+", identity["version"])
-    assert identity["upgrade"] == "v7.0"
+    assert_registered_release(identity)
     assert 'const MergeUpgrade = "v7.0"' in source("precompiles/common/precompiles.go")
-    assert f"merge plan is `{identity['upgrade']}`" in section("EVM and Native Precompiles")
+    assert "merge plan is `v7.0`, named by `MergeUpgrade`" in section("EVM and Native Precompiles")
     release = section("Releases and Network Upgrades")
     for fact in (
         "executes kernel activity inside `paxd`",
@@ -272,7 +274,6 @@ def test_doc_index_7_build_and_release_inventory_match_paxd():
         "network's recorded upgrade height",
     ):
         assert fact in release, fact
-    assert 'const MergeUpgrade = "v7.0"' in source("precompiles/common/precompiles.go")
 
 
 def test_doc_index_7_record_maps_finding_to_declared_proofs():

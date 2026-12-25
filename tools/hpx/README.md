@@ -25,6 +25,14 @@ hpx chain-id
 
 A failed request or unexpected chain ID writes to stderr and exits nonzero. Only run administrative commands on a host you control.
 
+## Node and fleet operators
+
+`HPX_MIRROR` selects the artifact and library mirror. The monorepo contains the peer registry in `tools/hpx/registry` and its deployment files in [hosting/](hosting/).
+
+`tools/hpx/publish.sh` checks the staged `paxd` against `tools/release/version.json` and the build provenance file selected by `HPX_BUILD_PROVENANCE`. Its `version`, `source_revision` and `paxd_sha256` must match the release, checkout and executable. Missing or inconsistent identity data aborts publication.
+
+For `stake-fleet.sh`, set `HPX_ENV_FILE` to select a configuration file. Explicit shell values override file values. After an interruption, keep the original work directory so the fleet tool can check the payment hash and reuse the same signed bytes on retry.
+
 ## Project
 
 [Repository](https://github.com/Sidiora-Labs/paxeer-monorepo) · [Homepage](https://github.com/Sidiora-Labs/paxeer-monorepo/tree/main/tools/hpx) · [Bugs](https://github.com/Sidiora-Labs/paxeer-monorepo/issues)

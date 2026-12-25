@@ -19,6 +19,9 @@ import subprocess
 
 import pytest
 
+from test_guest_build_and_release_contracts import assert_registered_release
+
+
 ROOT = Path(__file__).resolve().parents[3]
 HPX = ROOT / "tools/hpx"
 
@@ -344,9 +347,7 @@ def identity_inputs():
 def test_f35_validated_identity_agrees_with_manifest_and_build_record():
     values = identity_inputs()
     assert release.validate_release(*values) == values[0]["version"]
-    assert set(values[0]) == {"upgrade", "version"}
-    assert values[0]["upgrade"] == "v7.0"
-    assert re.fullmatch(r"v7\.0\.[0-9]+", values[0]["version"])
+    assert_registered_release(values[0])
     assert release.RELEASE_IDENTITY_POLICY == {"schema": 1, "provenance_required": True}
     source = (HPX / "publish.sh").read_text()
     assert 'tools/release/version.json' in source
