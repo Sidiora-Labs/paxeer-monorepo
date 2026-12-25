@@ -10,7 +10,8 @@ import { toast } from 'sonner';
 import { AgeChip, Avatar, PercentPill, DropdownMenu, IconButton, Skeleton, StageBadge, StatTile, Tooltip, UnavailableState } from '@/ui/primitives';
 import CopyAddress from '@/ui/shared/copy-address';
 import { useMarketCapAllTimeHigh } from '@/widgets/coin/mc-ath-card';
-import { usePoolActivity } from '@/core/market/use-pool-activity';
+import { usePoolActivity, type PoolActivityProjection } from '@/core/market/use-pool-activity';
+import { tradePreviewStatsEnabled } from '@/page-modules/token/trade-preview';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { PoolStats, Token } from '@/core/market/pool-resolver';
 import { formatSpotPrice, statsChange, statsSpotPrice } from '@/core/market/pool-stats-display';
@@ -24,6 +25,7 @@ import { formatPrice, formatTokenAmount, formatCompactUsd } from '@/utils/format
 import { useTerminalLive } from './live-context';
 import { terminalOpenPanelEvent, terminalResetColumnsEvent } from './status-bar/model';
 import { PRODUCT_NAME } from '@/core/brand';
+import type { TerminalCoinPreview } from './terminal-navigation';
 
 export interface StripStat {
   key: 'ath' | 'price' | 'liquidity' | 'supply' | 'fees' | 'curve';
@@ -154,17 +156,74 @@ export function StripTitleLine({ symbol, name, tokenAddress, starred, onToggleSt
   );
 }
 
+/** Phone line under the title: price and 24h change. The first picture and the loaded header share it, so the chart below stays in place. */
+function PhonePriceLine({ price, change }: { price: ReactNode; change: ReactNode }) {
+  return (
+    <div className="-mt-1 flex min-h-7 w-full flex-wrap items-center gap-2 bg-surface-1 px-3 py-1 text-sm tabular-nums lg:hidden">
+      <strong>{price}</strong>
+      <span className="text-xs text-text-muted">24h</span>
+      {change}
+    </div>
+  );
+}
+
+function PreviewTokenStrip({ poolAddress, preview, now }: { poolAddress: string; preview: TerminalCoinPreview; now: number }) {
+  const watchlist = useWatchlist();
+  const symbol = displayCoinText(preview.symbol, preview.tokenAddress ?? poolAddress);
+  const name = displayCoinText(preview.name, preview.tokenAddress ?? poolAddress);
+  return (
+    <header aria-label={`${symbol} summary`} aria-busy="true" className="max-lg:contents flex min-h-13 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-none bg-surface-1 px-3 py-1">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5 max-lg:bg-surface-1 max-lg:px-3 max-lg:pt-1 lg:basis-64">
+        <Avatar src={preview.image} name={symbol} size="lg" shape="square" decorative className="size-11" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <StripTitleLine
+            symbol={symbol}
+            name={name}
+            tokenAddress={preview.tokenAddress ?? poolAddress}
+            starred={watchlist.check(poolAddress)}
+            onToggleStar={() => watchlist.toggle(poolAddress)}
+            onShare={() => { void shareCurrentPage(`${symbol} on ${PRODUCT_NAME}`); }}
+            onAlerts={() => window.dispatchEvent(new CustomEvent(terminalOpenPanelEvent, { detail: 'alerts' }))}
+          />
+          <div className="flex min-h-5 min-w-0 flex-wrap items-center gap-2">
+            {preview.createdAtMs ? <AgeChip iso={preview.createdAtMs} now={now} className="text-text-muted" /> : <Skeleton variant="text" width={surfaceSpacing(8)} />}
+          </div>
+        </div>
+      </div>
+      <PhonePriceLine
+        price={preview.priceRaw ? formatSpotPrice(preview.priceRaw) : <Skeleton variant="text" width={surfaceSpacing(16)} />}
+        change={typeof preview.change24h === 'number' ? <PercentPill value={preview.change24h} decimals={2} /> : <Skeleton variant="text" width={surfaceSpacing(12)} />}
+      />
+      <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 max-lg:order-last max-lg:bg-surface-1 max-lg:p-3">
+        <StatTile label="All time high" value={null} loading size="row" className="min-w-16 [&>dd]:text-sm [&>dd]:tabular-nums" />
+        <StatTile label="Price" value={preview.priceRaw !== undefined && preview.priceRaw !== null ? formatSpotPrice(preview.priceRaw) : null} loading={preview.priceRaw === undefined || preview.priceRaw === null} size="row" className="min-w-16 max-lg:hidden [&>dd]:text-sm [&>dd]:tabular-nums" />
+        <StatTile label="Liquidity" value={preview.liquidityRaw !== undefined && preview.liquidityRaw !== null ? formatCompactUsd(preview.liquidityRaw, { raw: true, compact: true }) : null} loading={preview.liquidityRaw === undefined || preview.liquidityRaw === null} size="row" className="min-w-16 [&>dd]:text-sm [&>dd]:tabular-nums" />
+        <StatTile label="Supply" value={null} loading size="row" className="min-w-16 [&>dd]:text-sm [&>dd]:tabular-nums" />
+        <StatTile label="Total fees paid" value={null} loading size="row" className="min-w-16 [&>dd]:text-sm [&>dd]:tabular-nums" />
+        <StatTile label="Circulating share" value={null} loading size="row" className="min-w-16 [&>dd]:text-sm [&>dd]:tabular-nums" />
+      </dl>
+    </header>
+  );
+}
+
 /** Terminal coin identity strip: avatar, symbol, actions, socials and six pool stat tiles. */
-export default function TerminalTokenStrip({ poolAddress }: { poolAddress: string }) {
+export default function TerminalTokenStrip({ poolAddress, preview }: { poolAddress: string; preview?: TerminalCoinPreview | null }) {
   const snapshot = usePoolSnapshot(poolAddress);
   const data = snapshot.data ?? null;
   const live = useTerminalLive(poolAddress);
   const current = live.state.stats ?? data?.stats ?? null;
   const { athLabel } = useMarketCapAllTimeHigh(poolAddress, current, true);
-  const { data: activity } = usePoolActivity(current);
+  const activityProjection: PoolActivityProjection = {
+    servedStats: live.session.getStatsBase() ?? data?.stats ?? null,
+    previews: tradePreviewStatsEnabled() ? live.allPreviews : [],
+    overlays: live.session.getProjectionOverlays(),
+  };
+  const { data: activity } = usePoolActivity(current, activityProjection);
   const initialPrice = useQueryClient().getQueryData<V2ContractTypes['Price'] | null>(queryKeys.poolPriceSnapshot(poolAddress));
   const watchlist = useWatchlist();
   const image = useTokenMetadata(data?.pool.tokenAddress ?? null);
+
+  if (snapshot.isPending && preview) return <PreviewTokenStrip poolAddress={poolAddress} preview={preview} now={live.now} />;
 
   if (snapshot.isPending) {
     return (
@@ -211,7 +270,7 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
             onShare={() => { void shareCurrentPage(`${symbol} on ${PRODUCT_NAME}`); }}
             onAlerts={() => window.dispatchEvent(new CustomEvent(terminalOpenPanelEvent, { detail: 'alerts' }))}
           />
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex min-h-5 min-w-0 flex-wrap items-center gap-2">
             <AgeChip iso={data.createdAt} now={live.now} className="text-text-muted" />
             {socials.length ? (
               <ul aria-label="Links" className="flex items-center gap-0.5">
@@ -230,11 +289,10 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
           </div>
         </div>
       </div>
-      <div className="-mt-1 flex w-full flex-wrap items-center gap-2 bg-surface-1 px-3 py-1 text-sm tabular-nums lg:hidden">
-        <strong>{stats.find(stat => stat.key === 'price')?.value ?? '-'}</strong>
-        <span className="text-xs text-text-muted">24h</span>
-        {change.value !== null ? <PercentPill value={change.value} decimals={2} /> : <span title={change.reason ?? undefined}>-</span>}
-      </div>
+      <PhonePriceLine
+        price={stats.find(stat => stat.key === 'price')?.value ?? '-'}
+        change={change.value !== null ? <PercentPill value={change.value} decimals={2} /> : <span title={change.reason ?? undefined}>-</span>}
+      />
       <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 max-lg:order-last max-lg:bg-surface-1 max-lg:p-3">
         {stats.map(stat => <StripTile key={stat.key} stat={stat} />)}
       </dl>

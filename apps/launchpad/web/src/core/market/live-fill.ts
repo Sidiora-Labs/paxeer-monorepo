@@ -1,14 +1,39 @@
 import type { V2ContractTypes } from '@kindle/sdk';
 
 type Trade = V2ContractTypes['Trade'];
-type Stats = V2ContractTypes['PoolStats'];
-export type LiveFill = { row: Trade; price: V2ContractTypes['Price']; spotWad?: bigint };
+type Stats = V2ContractTypes['PoolStats'] & {
+  priceChangeBaseWad5m?: string;
+  priceChangeBaseWad1h?: string;
+  priceChangeBaseWad6h?: string;
+  priceChangeBaseWad24h?: string;
+};
+type Price = V2ContractTypes['Price'];
+export type StatsProjectionTrade = {
+  position: Omit<Trade['position'], 'blockHash'>;
+  side: Trade['side'];
+  tokenAmountRaw: Trade['tokenAmountRaw'];
+  usdlAmountRaw: Trade['usdlAmountRaw'];
+  feeRaw?: string | null;
+};
+export type StatsProjectionFill = {
+  row: StatsProjectionTrade;
+  price: Pick<Price, 'baseAsset'>;
+  spotWad?: bigint;
+  /** Keep a newer display mark while this older row contributes counters. */
+  preserveSpotWad?: bigint;
+  previewSequence?: string;
+  previewOrdinal?: string;
+  /** The list watermark decision already accounts for the preview's stream order. */
+  bypassWatermark?: boolean;
+};
+export type LiveFill = { row: Trade; price: V2ContractTypes['Price']; spotWad?: bigint; previewSequence?: string; previewOrdinal?: string };
 export type SwapEvidence = {
   blockHash: string; transactionIndex: number; logIndex: number; emitter: string;
   timestamp: bigint; price: bigint;
 };
 
-export function later(a: Trade['position'], b: Trade['position']) {
+type Position = Pick<Trade['position'], 'height' | 'transactionIndex' | 'logIndex'>;
+export function later(a: Position, b: Position) {
   for (const key of ['height', 'transactionIndex', 'logIndex'] as const) {
     const diff = BigInt(a[key]) - BigInt(b[key]);
     if (diff !== 0n) return diff > 0n;
@@ -83,13 +108,17 @@ export function publishReceipt(wallet: string, hash: string, usdl: string, fill:
 }
 
 /** A display overlay only. Leave the service watermark unchanged for reconciliation. */
-export function projectStats(stats: Stats, { row, price, spotWad }: LiveFill): Stats {
-  if (!later(row.position, stats.sourceUpperPosition)) return stats;
+export function projectStats(stats: Stats, { row, price, spotWad, bypassWatermark, preserveSpotWad }: StatsProjectionFill): Stats {
+  if (!bypassWatermark && !later(row.position, stats.sourceUpperPosition)) return stats;
   const decimals = 10n ** BigInt(price.baseAsset.decimals!);
   const buy = row.side === 'buy';
   const signed = buy ? 1n : -1n;
   const circulating = stats.circulatingSupplyRaw == null ? null : BigInt(stats.circulatingSupplyRaw) + signed * BigInt(row.tokenAmountRaw);
-  const reserve = BigInt(stats.realUsdlBalanceRaw) + signed * BigInt(row.usdlAmountRaw) - (buy ? BigInt(row.feeRaw) : 0n);
+  // List previews do not carry a qualified fee. Keep the served reserve until
+  // the committed stats row supplies that fee-bearing figure.
+  const reserve = row.feeRaw == null
+    ? BigInt(stats.realUsdlBalanceRaw)
+    : BigInt(stats.realUsdlBalanceRaw) + signed * BigInt(row.usdlAmountRaw) - (buy ? BigInt(row.feeRaw) : 0n);
   const scale = 10n ** 18n;
   // Recover the integer effective quote from the last floored mark only
   // when there is exactly one possible reserve. Never use execution price.
@@ -105,10 +134,21 @@ export function projectStats(stats: Stats, { row, price, spotWad }: LiveFill): S
       wad = updated * scale / after;
     }
   }
+  wad = preserveSpotWad ?? wad;
   if (wad == null) return stats;
   const value = (supply?: string | null) => supply == null ? null : String(BigInt(supply) * wad / scale);
-  const change = (bps?: string | null) => bps == null || !stats.spotPriceWad || BigInt(stats.spotPriceWad) === 0n ? null :
-    String((10000n + BigInt(bps)) * wad / BigInt(stats.spotPriceWad) - 10000n);
+  const validBase = (value: unknown): bigint | null => {
+    if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
+    const base = BigInt(value);
+    return base > 0n ? base : null;
+  };
+  const change = (bps: string | null | undefined, baseValue: unknown) => {
+    if (bps == null || !stats.spotPriceWad || BigInt(stats.spotPriceWad) === 0n) return null;
+    const base = validBase(baseValue);
+    return base === null
+      ? String((10000n + BigInt(bps)) * wad / BigInt(stats.spotPriceWad) - 10000n)
+      : String((wad - base) * 10000n / base);
+  };
   return { ...stats, spotPriceWad: String(wad), spotPriceUsdlRaw: String(wad * decimals / scale),
     circulatingSupplyRaw: circulating !== null && circulating >= 0n ? String(circulating) : null,
     circulatingMarketCapUsdlRaw: circulating !== null && circulating >= 0n ? value(String(circulating)) : null,
@@ -117,8 +157,8 @@ export function projectStats(stats: Stats, { row, price, spotWad }: LiveFill): S
     volume24hRaw: String(BigInt(stats.volume24hRaw) + BigInt(row.usdlAmountRaw)),
     buys24h: String(BigInt(stats.buys24h) + BigInt(buy)), sells24h: String(BigInt(stats.sells24h) + BigInt(!buy)),
     txCount24h: stats.txCount24h && String(BigInt(stats.txCount24h) + 1n),
-    priceChangeBps5m: change(stats.priceChangeBps5m), priceChangeBps1h: change(stats.priceChangeBps1h),
-    priceChangeBps6h: change(stats.priceChangeBps6h), priceChangeBps24h: change(stats.priceChangeBps24h) };
+    priceChangeBps5m: change(stats.priceChangeBps5m, stats.priceChangeBaseWad5m), priceChangeBps1h: change(stats.priceChangeBps1h, stats.priceChangeBaseWad1h),
+    priceChangeBps6h: change(stats.priceChangeBps6h, stats.priceChangeBaseWad6h), priceChangeBps24h: change(stats.priceChangeBps24h, stats.priceChangeBaseWad24h) };
 }
 
 // Piggyback on topics already admitted to the shared stream. No extra socket or snapshot.

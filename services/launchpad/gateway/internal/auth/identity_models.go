@@ -164,6 +164,8 @@ type Identity struct {
 	measureAdmissionRejected  atomic.Uint64
 	measureAdmissionHighWater atomic.Int64
 	admission                 chan struct{}
+	challengeSlots            chan struct{}
+	challengeIPs              challengeQueue
 	pool                      *pgxpool.Pool
 	domain, uri               string
 	origins                   map[string]bool
@@ -212,7 +214,7 @@ func NewIdentity(c IdentityConfig) (*Identity, error) {
 	if c.Observe == nil {
 		c.Observe = func(string) {}
 	}
-	return &Identity{admission: make(chan struct{}, 128), pool: c.Pool, domain: c.Domain, uri: c.URI, origins: origins, verifier: c.Verifier, now: c.Clock, limiterKey: append([]byte(nil), c.LimiterKey...), observe: c.Observe, tokens: c.Tokens, events: c.Events, securityAuditKey: append([]byte(nil), c.SecurityAuditKey...)}, nil
+	return &Identity{admission: make(chan struct{}, 128), challengeSlots: make(chan struct{}, max(1, c.Pool.Config().MaxConns-1)), pool: c.Pool, domain: c.Domain, uri: c.URI, origins: origins, verifier: c.Verifier, now: c.Clock, limiterKey: append([]byte(nil), c.LimiterKey...), observe: c.Observe, tokens: c.Tokens, events: c.Events, securityAuditKey: append([]byte(nil), c.SecurityAuditKey...)}, nil
 }
 func validUUID(s string) bool {
 	u, e := uuid.Parse(s)

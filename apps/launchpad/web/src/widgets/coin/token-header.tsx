@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { AgeChip, Avatar, DropdownMenu, IconButton, ModalFrame, ShortAddress, Skeleton, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { PoolStats } from '@/core/market/pool-resolver';
+import { scaleRawInteger, WAD_DECIMALS } from '@/core/market/market-units';
 import { formatShare, formatSpotPrice, statsChange, statsCirculatingMarketCap, statsMarketCap, statsShare, statsSpotPrice, type StatValue } from '@/core/market/pool-stats-display';
 import { StatChange, StatDash } from '@/ui/shared/stat-value';
 import { useTokenMetadata } from '@/hooks/market/use-token-metadata';
@@ -20,6 +21,7 @@ import { formatCount, formatPrice, formatTokenAmount, shortAddress, formatCompac
 import { dataAsOfLabel, dataAsOfTime } from '@/core/market/platform-metrics';
 import { useMarketCapAllTimeHigh } from './mc-ath-card';
 import { PRODUCT_NAME } from '@/core/brand';
+import { tradePreviewChartEnabled } from '@/page-modules/token/trade-preview';
 
 type Headline = 'mcap' | 'price';
 
@@ -28,6 +30,16 @@ export function tokenHeaderPrice(stats: PoolStats | null, livePrice: number | nu
   if (spot.value !== null) return { value: formatSpotPrice(spot.value), reason: spot.reason };
   if (livePrice !== null && Number.isFinite(livePrice)) return { value: formatPrice(livePrice), reason: null };
   return { value: null, reason: spot.reason };
+}
+
+export function previewMarketCap(stats: PoolStats | null, previewPrice: string | undefined, token: { supplyQuality: string; decimalsQuality: string; decimals: number | null; totalSupplyRaw?: string | null } | null): StatValue<string> {
+  if (!tradePreviewChartEnabled() || previewPrice === undefined || !token || token.supplyQuality !== 'verified' || token.decimalsQuality !== 'verified' || token.decimals === null || !token.totalSupplyRaw)
+    return statsMarketCap(stats);
+  try {
+    return { value: String(BigInt(previewPrice) * BigInt(token.totalSupplyRaw) / (10n ** BigInt(12 + token.decimals))), reason: null };
+  } catch {
+    return statsMarketCap(stats);
+  }
 }
 
 function socialIcon(label: string, url: string) {
@@ -70,10 +82,12 @@ export interface TokenHeaderProps {
   liveStats: PoolStats | null;
   /** Live quote price in USDL per token, already reduced to a number. */
   livePrice: number | null;
+  previewPrice?: string;
   now: number;
   /** Compact status chip (market freshness) shown beside the value; never a page-wide banner. */
   notice?: ReactNode;
   noTradesYet?: boolean;
+  earlyHolderCount?: number | null;
 }
 
 /**
@@ -131,7 +145,7 @@ function ValuationCluster({ headline, onToggle, value, reason, secondary, change
   );
 }
 
-export default function TokenHeader({ poolAddress, liveStats, livePrice, now, notice, noTradesYet = false }: TokenHeaderProps) {
+export default function TokenHeader({ poolAddress, liveStats, livePrice, previewPrice, now, notice, noTradesYet = false, earlyHolderCount }: TokenHeaderProps) {
   const snapshot = usePoolSnapshot(poolAddress);
   const watchlist = useWatchlist();
   const [manualLink, setManualLink] = useState<string | null>(null);
@@ -161,13 +175,15 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
   const allTimeHigh = useMarketCapAllTimeHigh(poolAddress, liveStats, true);
 
   // The headline uses total supply; the circulating valuation is available on hover.
-  const mcapStat = statsMarketCap(stats);
+  const mcapStat = previewMarketCap(stats, previewPrice, token);
   const circulating = statsCirculatingMarketCap(stats).value;
   const mcap = mcapStat.value === null ? null : formatCompactUsd(mcapStat.value, { raw: true, compact: true });
-  const price = tokenHeaderPrice(stats, livePrice);
+  const price = previewPrice === undefined ? tokenHeaderPrice(stats, livePrice) : { value: formatSpotPrice(scaleRawInteger(previewPrice, WAD_DECIMALS)), reason: null };
   const change24h = stats ? statsChange(stats, '24h') : null;
   const volume24h = stats ? formatCompactUsd(stats.volume24hRaw, { raw: true, compact: true }) : null;
-  const holders = stats?.holderCount !== null && stats?.holderCount !== undefined ? formatCount(stats.holderCount) : null;
+  const holders = earlyHolderCount !== null && earlyHolderCount !== undefined
+    ? formatCount(earlyHolderCount)
+    : stats?.holderCount !== null && stats?.holderCount !== undefined ? formatCount(stats.holderCount) : null;
   const devShare = stats ? statsShare(stats, 'creator') : null;
   // While the canonical source is behind, the 24h figures read as of the chain time the stats stand at.
   const asOfSource = data?.quality === 'stale' ? stats?.watermark.observedAt ?? data.watermark?.observedAt ?? null : null;

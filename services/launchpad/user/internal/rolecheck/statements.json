@@ -1808,27 +1808,10 @@
     "sql": "SELECT pool,token,to_timestamp(block_timestamp) FROM indexer.indexer_canonical_creations_v1 WHERE creator=$1 ORDER BY height DESC,transaction_index DESC,log_index DESC LIMIT 100"
   },
   {
-    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccount/1",
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/1",
     "file": "services/launchpad/user/internal/account/preferences_http.go",
-    "function": "Store.ensureIdentityAccount",
+    "function": "Store.ensureIdentityAccountPrincipal",
     "call": 1,
-    "bindings": {},
-    "role": "users_runtime",
-    "kind": "SELECT",
-    "tables": [],
-    "sequences": [],
-    "functions": [
-      "pg_catalog.hashtextextended",
-      "pg_catalog.pg_advisory_xact_lock"
-    ],
-    "columns": [],
-    "sql": "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
-  },
-  {
-    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccount/2",
-    "file": "services/launchpad/user/internal/account/preferences_http.go",
-    "function": "Store.ensureIdentityAccount",
-    "call": 2,
     "bindings": {},
     "role": "users_runtime",
     "kind": "SELECT",
@@ -1843,10 +1826,10 @@
     "sql": "SELECT EXISTS(SELECT 1 FROM account_state WHERE account_id=$1)"
   },
   {
-    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccount/3",
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/2",
     "file": "services/launchpad/user/internal/account/preferences_http.go",
-    "function": "Store.ensureIdentityAccount",
-    "call": 3,
+    "function": "Store.ensureIdentityAccountPrincipal",
+    "call": 2,
     "bindings": {},
     "role": "users_runtime",
     "kind": "SELECT",
@@ -1863,10 +1846,10 @@
     "sql": "SELECT EXISTS(SELECT 1 FROM account_outbox WHERE account_id=$1 AND kind IN ('preferences.updated','consent.updated')) OR EXISTS(SELECT 1 FROM account_consent WHERE account_id=$1)"
   },
   {
-    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccount/4",
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/3",
     "file": "services/launchpad/user/internal/account/preferences_http.go",
-    "function": "Store.ensureIdentityAccount",
-    "call": 4,
+    "function": "Store.ensureIdentityAccountPrincipal",
+    "call": 3,
     "bindings": {},
     "role": "users_runtime",
     "kind": "UPDATE",
@@ -1883,10 +1866,45 @@
     "sql": "UPDATE account_state SET preferences=$2,updated_at=$3 WHERE account_id=$1"
   },
   {
-    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccount/5",
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/4",
     "file": "services/launchpad/user/internal/account/preferences_http.go",
-    "function": "Store.ensureIdentityAccount",
+    "function": "Store.ensureIdentityAccountPrincipal",
+    "call": 4,
+    "bindings": {},
+    "role": "users_runtime",
+    "kind": "SELECT",
+    "tables": [],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.hashtextextended",
+      "pg_catalog.pg_advisory_xact_lock"
+    ],
+    "columns": [],
+    "sql": "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
+  },
+  {
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/5",
+    "file": "services/launchpad/user/internal/account/preferences_http.go",
+    "function": "Store.ensureIdentityAccountPrincipal",
     "call": 5,
+    "bindings": {},
+    "role": "users_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "users.account_state"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "account_id"
+    ],
+    "sql": "SELECT EXISTS(SELECT 1 FROM account_state WHERE account_id=$1)"
+  },
+  {
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/6",
+    "file": "services/launchpad/user/internal/account/preferences_http.go",
+    "function": "Store.ensureIdentityAccountPrincipal",
+    "call": 6,
     "bindings": {},
     "role": "users_runtime",
     "kind": "SELECT",
@@ -1903,27 +1921,6 @@
       "wallet"
     ],
     "sql": "SELECT wallet FROM identity_wallet_links WHERE account_id=$1 AND state='verified' ORDER BY linked_at,link_id LIMIT 1"
-  },
-  {
-    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccount/6",
-    "file": "services/launchpad/user/internal/account/preferences_http.go",
-    "function": "Store.ensureIdentityAccount",
-    "call": 6,
-    "bindings": {},
-    "role": "users_runtime",
-    "kind": "INSERT",
-    "tables": [
-      "users.account_state"
-    ],
-    "sequences": [],
-    "functions": [],
-    "columns": [
-      "account_id",
-      "preferences",
-      "profile",
-      "wallet"
-    ],
-    "sql": "INSERT INTO account_state(account_id,wallet,profile,preferences) VALUES($1,$2,$3,$4) ON CONFLICT(account_id) DO NOTHING"
   },
   {
     "id": "services/launchpad/user/internal/account/preferences_http.go/HTTP.extendedPreferencesGet/1",
@@ -3719,10 +3716,24 @@
     "sql": "SELECT kind,identity,definition FROM (\n SELECT 'relation'::text kind,c.relname identity,concat_ws('|',c.relkind::text,pg_get_userbyid(c.relowner),c.relrowsecurity::text,c.relforcerowsecurity::text) definition FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relkind IN ('r','p','v','S')\n UNION ALL SELECT 'column',c.relname||'.'||a.attname,concat_ws('|',a.attnum::text,format_type(a.atttypid,a.atttypmod),a.attnotnull::text,a.attidentity::text,coalesce(pg_get_expr(d.adbin,d.adrelid),'')) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace LEFT JOIN pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum WHERE n.nspname=$1 AND a.attnum>0 AND NOT a.attisdropped\n UNION ALL SELECT 'constraint',c.relname||'.'||k.conname,pg_get_constraintdef(k.oid,true) FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1\n UNION ALL SELECT 'index',c.relname,pg_get_indexdef(c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relkind='i'\n UNION ALL SELECT 'trigger',c.relname||'.'||t.tgname,pg_get_triggerdef(t.oid,true) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND NOT t.tgisinternal\n UNION ALL SELECT 'function',p.proname||'('||pg_get_function_identity_arguments(p.oid)||')',pg_get_functiondef(p.oid)||'|'||pg_get_userbyid(p.proowner) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$1\n UNION ALL SELECT 'view',c.relname,pg_get_viewdef(c.oid,true) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relkind='v'\n ) catalog ORDER BY kind,identity,definition"
   },
   {
-    "id": "sdk/launchpad/shared/db/production/migrations.go/CheckReadiness/1",
+    "id": "sdk/launchpad/shared/db/production/migrations.go/checkSchema/1",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
+    "function": "checkSchema",
     "call": 1,
+    "bindings": {},
+    "role": "users_runtime",
+    "kind": "VARIABLESET",
+    "tables": [],
+    "sequences": [],
+    "functions": [],
+    "columns": [],
+    "sql": "SET LOCAL statement_timeout = 3000; SET LOCAL lock_timeout = 1000"
+  },
+  {
+    "id": "sdk/launchpad/shared/db/production/migrations.go/checkSchema/2",
+    "file": "sdk/launchpad/shared/db/production/migrations.go",
+    "function": "checkSchema",
+    "call": 2,
     "bindings": {},
     "role": "users_runtime",
     "kind": "VARIABLESET",
@@ -3733,10 +3744,10 @@
     "sql": "SET LOCAL search_path TO public"
   },
   {
-    "id": "sdk/launchpad/shared/db/production/migrations.go/CheckReadiness/2",
+    "id": "sdk/launchpad/shared/db/production/migrations.go/checkSchema/3",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
-    "call": 2,
+    "function": "checkSchema",
+    "call": 3,
     "bindings": {},
     "role": "users_runtime",
     "kind": "SELECT",
@@ -3768,10 +3779,10 @@
     "sql": "SELECT current_user,r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolbypassrls OR EXISTS(SELECT 1 FROM pg_class c WHERE c.relowner=r.oid AND c.relnamespace NOT IN (SELECT oid FROM pg_namespace WHERE nspname LIKE 'pg_%')) OR EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname NOT LIKE 'pg_%' AND (pg_has_role(current_user,n.nspowner,'MEMBER') OR has_schema_privilege(current_user,n.oid,'CREATE'))) FROM pg_roles r WHERE r.rolname=current_user"
   },
   {
-    "id": "sdk/launchpad/shared/db/production/migrations.go/CheckReadiness/3",
+    "id": "sdk/launchpad/shared/db/production/migrations.go/checkSchema/4",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
-    "call": 3,
+    "function": "checkSchema",
+    "call": 4,
     "bindings": {},
     "role": "users_runtime",
     "kind": "SELECT",
@@ -3789,10 +3800,10 @@
     "sql": "SELECT registry_digest,interface_digest,reader_min_version,migrations FROM migration_control.readiness($1)"
   },
   {
-    "id": "sdk/launchpad/shared/db/production/migrations.go/CheckReadiness/4",
+    "id": "sdk/launchpad/shared/db/production/migrations.go/checkSchema/5",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
-    "call": 4,
+    "function": "checkSchema",
+    "call": 5,
     "bindings": {},
     "role": "users_runtime",
     "kind": "SELECT",
@@ -3811,10 +3822,10 @@
     "sql": "SELECT has_schema_privilege(current_user,$1,'CREATE') OR EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname=$1 AND pg_has_role(current_user,n.nspowner,'MEMBER'))"
   },
   {
-    "id": "sdk/launchpad/shared/db/production/migrations.go/CheckReadiness/5",
+    "id": "sdk/launchpad/shared/db/production/migrations.go/checkSchema/6",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
-    "function": "CheckReadiness",
-    "call": 5,
+    "function": "checkSchema",
+    "call": 6,
     "bindings": {},
     "role": "users_runtime",
     "kind": "SELECT",
@@ -4005,5 +4016,26 @@
       "p.privilege"
     ],
     "sql": "SELECT n.nspname,c.relname,p.privilege,has_sequence_privilege($1,c.oid,p.privilege),has_sequence_privilege($1,c.oid,p.privilege||' WITH GRANT OPTION') FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN (VALUES ('USAGE'),('SELECT'),('UPDATE')) p(privilege) WHERE n.nspname=ANY($2) AND c.relkind='S'"
+  },
+  {
+    "id": "services/launchpad/user/internal/account/preferences_http.go/Store.ensureIdentityAccountPrincipal/7",
+    "file": "services/launchpad/user/internal/account/preferences_http.go",
+    "function": "Store.ensureIdentityAccountPrincipal",
+    "call": 7,
+    "bindings": {},
+    "role": "users_runtime",
+    "kind": "INSERT",
+    "tables": [
+      "users.account_state"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "account_id",
+      "preferences",
+      "profile",
+      "wallet"
+    ],
+    "sql": "INSERT INTO account_state(account_id,wallet,profile,preferences) VALUES($1,$2,$3,$4) ON CONFLICT(account_id) DO NOTHING"
   }
 ]

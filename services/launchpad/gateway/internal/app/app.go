@@ -97,6 +97,10 @@ type App struct {
 // with health endpoints, rate-limited public routes, the auth + social tunnel,
 // the media serve edge, and the guarded upload.
 func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, error) {
+	webProxies, proxyErr := cfg.IdentityWebProxies()
+	if proxyErr != nil {
+		return nil, proxyErr
+	}
 	secretCheck, secretStop, secretErr := cfg.ResolveProductionSecrets(ctx)
 	if secretErr != nil {
 		return nil, secretErr
@@ -431,6 +435,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}
 	secretOwned = true
 	result := &App{secretStop: secretStop, tracker: tracker, Router: runtimeHandler(tracker, publicGatewayHandler(mux, cfg), metrics), identity: identity, rpc: identityRPC, pool: pool, controlPool: controlPool, controlBatchPool: controlBatch, redis: rdb, logger: logger}
+	result.Router = auth.ObserveChallenges(result.Router, webProxies, trustedProxies)
 	result.devIdentity = devIdentity
 	if connected != nil {
 		result.privateRouter = privateRouter
@@ -1682,14 +1687,19 @@ func (r *gatewayConnectedRuntime) runObjectWorkers() {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	nextInventory := time.Time{}
+	failures := make(mediaFailures)
 	for {
 		bounded, cancel := context.WithTimeout(r.ctx, 30*time.Second)
-		_, deletionIntakeError := r.mediaAuthority.IntakeDeletedAssets(bounded)
-		_, importError := r.mediaAuthority.ImportApprovedBatch(bounded)
+		deleted, deletionIntakeError := r.mediaAuthority.IntakeDeletedAssets(bounded)
+		imported, importError := r.mediaAuthority.ImportApprovedBatch(bounded)
 		_, deleteError := worker.RunOne(bounded)
 		_, retentionError := worker.ExpireOriginal(bounded)
-		if (deletionIntakeError != nil || importError != nil || deleteError != nil || retentionError != nil) && r.ctx.Err() == nil && r.logger != nil {
-			r.logger.Warn("media object deletion pending", slog.String("reason", "object_dependency_or_retention_authority_failure"), slog.Any("err", errors.Join(deletionIntakeError, importError, deleteError, retentionError)))
+		if r.ctx.Err() == nil && r.logger != nil {
+			now := time.Now()
+			failures.report(r.logger, now, "deletion_intake", deleted, deletionIntakeError)
+			failures.report(r.logger, now, "import", imported, importError)
+			failures.report(r.logger, now, "delete", 0, deleteError)
+			failures.report(r.logger, now, "retention", 0, retentionError)
 		}
 		if !time.Now().Before(nextInventory) {
 			for _, object := range r.objects {

@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/chainread"
@@ -144,10 +145,18 @@ func (s sourceBootstrapper) load(ctx context.Context, tx sourcebootstrap.Querier
 type bootstrapProgress struct {
 	Checkpoint                              accounting.Digest
 	Stage                                   int
+	NodeStages                              uint8
 	LastHeight, Commits, Swaps, ReplayFills int64
 	CommitPrevious, CommitLast, CommitRaw   int64
 	PrimaryChain, FallbackChain             bool
 	Used                                    time.Time
+	nodes                                   *nodeChainChecks
+}
+
+type nodeChainChecks struct {
+	mu                        sync.Mutex
+	primaryDone, fallbackDone bool
+	primaryErr, fallbackErr   error
 }
 
 const bootstrapStatementTimeout = 3 * time.Second
@@ -176,6 +185,10 @@ func (s sourceBootstrapper) nodeRead(ctx context.Context, b chartSourceBootstrap
 	if p.Stage == 3 {
 		height = b.FirstCommitLastHeight
 	}
+	if p.nodes == nil {
+		p.nodes = &nodeChainChecks{}
+	}
+	var lastErr error
 	for i, rpc := range []*ethclient.Client{s.config.RPC, s.config.RPCFallback} {
 		if rpc == nil {
 			continue
@@ -184,18 +197,15 @@ func (s sourceBootstrapper) nodeRead(ctx context.Context, b chartSourceBootstrap
 		if i == 1 {
 			checked = &p.FallbackChain
 		}
-		if !*checked {
-			bounded, cancel := context.WithTimeout(ctx, bootstrapStatementTimeout)
-			chain, e := rpc.ChainID(bounded)
-			cancel()
-			if e != nil {
-				continue
+		chainErr := p.nodes.check(ctx, i, rpc)
+		if chainErr != nil {
+			if errors.Is(chainErr, ErrAccountingAuthority) {
+				return chainErr
 			}
-			if chain.Cmp(big.NewInt(125)) != 0 {
-				return ErrAccountingAuthority
-			}
-			*checked = true
+			lastErr = chainErr
+			continue
 		}
+		*checked = true
 		if p.Stage == 0 {
 			return nil
 		}
@@ -204,6 +214,7 @@ func (s sourceBootstrapper) nodeRead(ctx context.Context, b chartSourceBootstrap
 			receipt, e := rpc.TransactionReceipt(bounded, common.HexToHash(b.Creation.TransactionHash))
 			cancel()
 			if e != nil {
+				lastErr = e
 				continue
 			}
 			return verifyCreationReceipt(b, receipt)
@@ -214,6 +225,7 @@ func (s sourceBootstrapper) nodeRead(ctx context.Context, b chartSourceBootstrap
 			if errors.Is(e, chainread.ErrConflict) {
 				return ErrAccountingAuthority
 			}
+			lastErr = e
 			continue
 		}
 		expected := b.Fill.Position.BlockHash
@@ -233,7 +245,34 @@ func (s sourceBootstrapper) nodeRead(ctx context.Context, b chartSourceBootstrap
 		logger = slog.Default()
 	}
 	logger.WarnContext(ctx, "charts: historical source unavailable; a node with the full history is required", slog.Int64("height", height))
+	if errors.Is(lastErr, context.DeadlineExceeded) {
+		return errors.Join(ErrAccountingSourceUnavailable, lastErr)
+	}
 	return fmt.Errorf("%w: height %d requires a node with the full history", ErrAccountingSourceUnavailable, height)
+}
+
+func (c *nodeChainChecks) check(ctx context.Context, index int, rpc *ethclient.Client) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	done, cached := &c.primaryDone, &c.primaryErr
+	if index == 1 {
+		done, cached = &c.fallbackDone, &c.fallbackErr
+	}
+	if *done {
+		return *cached
+	}
+	bounded, cancel := context.WithTimeout(ctx, bootstrapStatementTimeout)
+	chain, err := rpc.ChainID(bounded)
+	cancel()
+	if err == nil && chain.Cmp(big.NewInt(125)) != 0 {
+		err = ErrAccountingAuthority
+	}
+	// A transport failure is transient. Keep the successful and wrong-chain
+	// answers, while allowing the next proof stage to ask the node again.
+	if err == nil || errors.Is(err, ErrAccountingAuthority) {
+		*done, *cached = true, err
+	}
+	return err
 }
 
 func verifyCreationReceipt(b chartSourceBootstrap, receipt *types.Receipt) error {
@@ -307,7 +346,7 @@ func bootstrapUnavailable(reason string) error {
 
 func (s sourceBootstrapper) advance(ctx context.Context, q sourcebootstrap.Querier, b chartSourceBootstrap, p *bootstrapProgress) error {
 	q = bootstrapQueries{q}
-	for p.Stage < 5 {
+	if p.Stage == 0 {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(ErrAccountingSourceUnavailable, err)
 		}
@@ -315,6 +354,53 @@ func (s sourceBootstrapper) advance(ctx context.Context, q sourcebootstrap.Queri
 			return err
 		}
 		p.Stage++
+	}
+	if p.Stage < 5 {
+		// These four historical reads are independent once the chain has been
+		// checked. Keep each stage's primary/fallback order inside nodeRead and
+		// retain successful stages when a later node read is transiently lost.
+		base := *p
+		type result struct {
+			stage    int
+			err      error
+			progress bootstrapProgress
+		}
+		results := make([]result, 0, 4)
+		var wg sync.WaitGroup
+		var resultsMu sync.Mutex
+		for stage := 1; stage <= 4; stage++ {
+			bit := uint8(1 << (stage - 1))
+			if base.NodeStages&bit != 0 {
+				continue
+			}
+			stage := stage
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				progress := base
+				progress.Stage = stage
+				err := s.nodeRead(ctx, b, &progress)
+				resultsMu.Lock()
+				results = append(results, result{stage: stage, err: err, progress: progress})
+				resultsMu.Unlock()
+			}()
+		}
+		wg.Wait()
+		for _, result := range results {
+			if result.err == nil {
+				p.NodeStages |= 1 << (result.stage - 1)
+			} else if errors.Is(result.err, ErrAccountingAuthority) {
+				return result.err
+			}
+		}
+		for _, result := range results {
+			if result.err != nil {
+				return result.err
+			}
+		}
+		if p.NodeStages == 0b1111 {
+			p.Stage = 5
+		}
 	}
 	height, err := strconv.ParseInt(b.Fill.Position.Height, 10, 64)
 	if err != nil {

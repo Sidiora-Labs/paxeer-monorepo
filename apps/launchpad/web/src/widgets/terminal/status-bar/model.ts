@@ -14,7 +14,7 @@ export function isTerminalPanel(value: unknown): value is TerminalPanel {
 }
 
 export type Freshness = ReturnType<typeof freshness>;
-export type ConnectionLabel = 'Stable' | 'Reconnecting' | 'Offline';
+export type ConnectionLabel = 'Stable' | 'Connecting' | 'Reconnecting' | 'Offline';
 export interface ConnectionStatus { label: ConnectionLabel; tone: 'success' | 'warning' | 'danger'; detail: string }
 
 /**
@@ -22,13 +22,31 @@ export interface ConnectionStatus { label: ConnectionLabel; tone: 'success' | 'w
  * known; with a pair the market stream state and its freshness decide. A
  * failing network authority read is never shown as Stable.
  */
-export function connectionStatus(input: { online: boolean; stream: StreamState | null; freshness: Freshness | null; authorityFailing?: boolean }): ConnectionStatus {
+export function connectionStatus(input: { online: boolean; stream: StreamState | null; freshness: Freshness | null; wasLive?: boolean; sharedLineLive?: boolean; circuitOpen?: boolean; authorityFailing?: boolean }): ConnectionStatus {
   if (!input.online) return { label: 'Offline', tone: 'danger', detail: "You're offline. Check your internet connection." };
   if (input.authorityFailing && input.stream !== 'closed') return { label: 'Reconnecting', tone: 'warning', detail: 'Network data may be out of date. Reconnecting...' };
-  if (input.stream === null) return { label: 'Stable', tone: 'success', detail: "You're online." };
   if (input.stream === 'closed') return { label: 'Offline', tone: 'danger', detail: 'Live updates for this coin are off.' };
-  if (input.stream === 'live' && (input.freshness === 'current' || input.freshness === 'delayed')) {
+  if (input.circuitOpen || input.stream === 'stale' || input.stream === 'resync-required' || input.freshness === 'stale') {
+    return { label: 'Reconnecting', tone: 'warning', detail: 'Reconnecting to live updates...' };
+  }
+  if (input.freshness === 'reconnecting') {
+    if (input.wasLive === false) return input.sharedLineLive
+      ? { label: 'Stable', tone: 'success', detail: 'Live and up to date.' }
+      : { label: 'Connecting', tone: 'warning', detail: 'Connecting to live updates...' };
+    return { label: 'Reconnecting', tone: 'warning', detail: 'Reconnecting to live updates...' };
+  }
+  // No selected coin has no stream state, so retain the browser-only status.
+  if (input.stream === null) return input.sharedLineLive === false
+    ? { label: 'Connecting', tone: 'warning', detail: 'Connecting to live updates...' }
+    : { label: 'Stable', tone: 'success', detail: "You're online." };
+  if (input.stream === 'live' && (input.freshness === null || input.freshness === 'unavailable' || input.freshness === 'current' || input.freshness === 'delayed')) {
     return { label: 'Stable', tone: 'success', detail: input.freshness === 'delayed' ? 'Live, prices may be a little behind.' : 'Live and up to date.' };
+  }
+  if (input.sharedLineLive && !input.wasLive && (input.stream === 'idle' || input.stream === 'loading' || input.stream === 'replaying')) {
+    return { label: 'Stable', tone: 'success', detail: 'Live and up to date.' };
+  }
+  if (!input.wasLive && (input.stream === 'idle' || input.stream === 'loading' || input.stream === 'replaying')) {
+    return { label: 'Connecting', tone: 'warning', detail: 'Connecting to live updates...' };
   }
   return { label: 'Reconnecting', tone: 'warning', detail: 'Reconnecting to live updates...' };
 }

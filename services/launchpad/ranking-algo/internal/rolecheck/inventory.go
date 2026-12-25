@@ -125,19 +125,20 @@ var Statements = []Statement{
 		relation("ranking.category_heads", "run_id category", selectRight),
 	}, ""),
 	pruneStatement("snapshot_entries"), pruneStatement("publication_outbox"), pruneStatement("snapshots"),
-	statement("readiness.search_path", productionPath, "CheckReadiness", 0, "SET", nil, ""),
-	statement("readiness.role", productionPath, "CheckReadiness", 1, selectRight, []Object{
+	statement("readiness.timeouts", productionPath, "checkSchema", 0, "SET", nil, ""),
+	statement("readiness.search_path", productionPath, "checkSchema", 1, "SET", nil, ""),
+	statement("readiness.role", productionPath, "checkSchema", 2, selectRight, []Object{
 		relation("pg_catalog.pg_roles", "rolsuper rolcreatedb rolcreaterole rolbypassrls oid rolname", selectRight),
 		relation("pg_catalog.pg_class", "relowner relnamespace", selectRight),
 		relation("pg_catalog.pg_namespace", "oid nspname nspowner", selectRight),
 	}, "pg_catalog.pg_has_role pg_catalog.has_schema_privilege"),
-	statement("readiness.attestation", productionPath, "CheckReadiness", 2, selectRight, []Object{
+	statement("readiness.attestation", productionPath, "checkSchema", 3, selectRight, []Object{
 		{Kind: functionKind, Name: "migration_control.readiness", Columns: words("registry_digest interface_digest reader_min_version migrations"), Rights: []string{executeRight}},
 	}, ""),
-	statement("readiness.schema", productionPath, "CheckReadiness", 3, selectRight, []Object{
+	statement("readiness.schema", productionPath, "checkSchema", 4, selectRight, []Object{
 		relation("pg_catalog.pg_namespace", "nspname nspowner", selectRight),
 	}, "pg_catalog.has_schema_privilege pg_catalog.pg_has_role"),
-	statement("readiness.epoch", productionPath, "CheckReadiness", 4, selectRight, []Object{
+	statement("readiness.epoch", productionPath, "checkSchema", 5, selectRight, []Object{
 		{Kind: functionKind, Name: "recovery.current_epoch", Columns: words("epoch region"), Rights: []string{executeRight}},
 	}, ""),
 	statement("readiness.fingerprint", productionPath, "CatalogFingerprint", 0, selectRight, []Object{

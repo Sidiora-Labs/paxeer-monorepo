@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -14,13 +14,22 @@ import (
 	"github.com/google/uuid"
 )
 
+type challengeIPKey struct{}
+
 func identityClientIP(r *http.Request) string {
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
+	if key, ok := r.Context().Value(challengeIPKey{}).(string); ok {
+		return key
 	}
-	return ip
+	return limitAddress(connectionIP(r))
 }
+
+func connectionIP(r *http.Request) netip.Addr {
+	if peer, err := netip.ParseAddrPort(r.RemoteAddr); err == nil && peer.Addr().Zone() == "" {
+		return peer.Addr().Unmap()
+	}
+	return ingressLiteral(r.RemoteAddr)
+}
+
 func (s *Identity) identityRequestBoundary(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get("X-Request-Id")

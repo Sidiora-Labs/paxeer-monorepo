@@ -100,6 +100,7 @@ function ExplorePage() {
       notice={showingNewest && !rankingFailed ? <NoticeBar tone="info" surface={1}>{newestCoinsNotice}</NoticeBar> : null}
       caption={`${preset.label} coins`}
       empty={empty}
+      visiblePoolRootRef={data.visiblePoolRootRef}
     />
   );
 

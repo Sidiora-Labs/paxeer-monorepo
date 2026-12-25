@@ -7,13 +7,16 @@ import { ArrowLeftRight, ExternalLink, Filter } from 'lucide-react';
 import { Chip, EmptyState, SortHeader } from '@/ui/primitives';
 import { formatTokenAmount, formatUsdl, shortAddress } from '@/utils/format';
 import { exactRatio, orderedTrades, type Pool, type Token, type Trade, type Watermark } from './market-presentation';
+import type { Preview } from './trade-preview';
+
+type FeedRow = Trade | Preview;
 
 export type TradeFeedPool = Pick<Pool, 'chainId' | 'poolAddress'> & Partial<Pick<Pool, 'tokenAddress'>>;
 export type TradeFeedToken = Pick<Token, 'address' | 'decimals' | 'decimalsQuality'>;
 type SideFilter = 'all' | 'buy' | 'sell';
 const sideFilters: ReadonlyArray<{ value: SideFilter; label: string }> = [{ value: 'all', label: 'All' }, { value: 'buy', label: 'Buys' }, { value: 'sell', label: 'Sells' }];
 
-function executionPrice(row: Trade, decimals: number): string {
+function executionPrice(row: FeedRow, decimals: number): string {
   const quote = BigInt(row.usdlAmountRaw) * 10n ** BigInt(decimals);
   const amount = BigInt(row.tokenAmountRaw) * 1_000_000n;
   if (!amount) return '—';
@@ -25,7 +28,7 @@ function executionPrice(row: Trade, decimals: number): string {
   return exactRatio(quote.toString(), amount.toString(), places);
 }
 
-export function MarketTradeFeed({ pool, token, rows, watermark, contiguous }: { pool: TradeFeedPool | null; token: TradeFeedToken | null; rows: readonly Trade[] | null; watermark: Watermark | null; contiguous: boolean; }) {
+export function MarketTradeFeed({ pool, token, rows, watermark, contiguous }: { pool: TradeFeedPool | null; token: TradeFeedToken | null; rows: readonly FeedRow[] | null; watermark: Watermark | null; contiguous: boolean; }) {
   const [filter, setFilter] = useState<SideFilter>('all');
   const [start, setStart] = useState(0);
   const [newItems, setNewItems] = useState(0);
@@ -99,9 +102,11 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous }: { 
           {start > 0 && <tr aria-hidden="true"><td colSpan={7} className="p-0" style={{ height: start * rowHeight }} /></tr>}
           {visible.map((row, index) => {
             const key = `${row.position.chainId}:${row.position.transactionHash.toLowerCase()}:${row.position.logIndex}`;
+            // A provisional row and its committed row are one arrival: the log index becomes known only with the block.
+            const arrived = previous.current.length > 0 && !previous.current.some(id => id.split(':')[1] === row.position.transactionHash.toLowerCase());
             const href = explorerTransactionUrl(row.position.transactionHash);
             const recipient = row.recipientAttribution === 'unavailable' || row.recipient === null ? null : shortAddress(row.recipient);
-            return <tr data-market-trade-key={key} ref={index === 0 ? setFirstRow : undefined} key={key} className={`h-table-row-comfortable transition-colors hover:bg-surface-hover ${row.side === 'buy' ? 'sl-row-wash-up' : 'sl-row-wash-down'} ${previous.current.length > 0 && !previous.current.includes(key) ? 'coin-trade-arrival' : ''}`}>
+            return <tr data-provisional-sequence={'provisional' in row ? row.sequence : undefined} data-market-trade-key={key} ref={index === 0 ? setFirstRow : undefined} key={key} className={`h-table-row-comfortable transition-colors hover:bg-surface-hover ${row.side === 'buy' ? 'sl-row-wash-up' : 'sl-row-wash-down'} ${arrived ? 'coin-trade-arrival' : ''}`}>
               <td className="min-w-0"><Link prefetch={false} href={`/profile/${row.sender}`} className="inline-flex min-w-0 flex-col rounded-xs font-mono text-xs text-text hover:underline" title={row.sender}>{shortAddress(row.sender)}{recipient ? <span className="text-2xs text-text-faint">to {recipient}</span> : null}</Link></td>
               <td className={row.side === 'buy' ? 'font-semibold capitalize text-percent-up' : 'font-semibold capitalize text-percent-down'}>{row.side}</td>
               <td data-numeric className="text-right tabular-nums text-text">{formatUsdl(row.usdlAmountRaw)}</td>

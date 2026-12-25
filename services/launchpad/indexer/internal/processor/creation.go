@@ -299,6 +299,10 @@ func inventoryPending(code string) error { return &inventoryRefusal{code: code, 
 // same-owner fills of the token since creation: the partition is publishable
 // only while every one of them was published before it.
 func qualifiedInventoryEnrichment(ctx context.Context, c store.CanonicalTx, b store.CanonicalBatch, fill accounting.FillV1, generation, version string) (accounting.EnrichmentV1, []string, error) {
+	return qualifiedInventoryEnrichmentWithRun(ctx, c, b, fill, generation, version, nil)
+}
+
+func qualifiedInventoryEnrichmentWithRun(ctx context.Context, c store.CanonicalTx, b store.CanonicalBatch, fill accounting.FillV1, generation, version string, runs *completenessRuns) (accounting.EnrichmentV1, []string, error) {
 	var e accounting.EnrichmentV1
 	a := fill.Attribution
 	if a.Payer == nil || a.Recipient == nil || *a.Payer != *a.Recipient || a.Quality == valueUnavailable || a.TransactionSender != *a.Payer || (a.Trader != nil && *a.Trader != *a.Payer) {
@@ -332,7 +336,14 @@ func qualifiedInventoryEnrichment(ctx context.Context, c store.CanonicalTx, b st
 		return e, nil, store.ErrIntegrity
 	}
 	var canonical bool
-	err = c.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM indexer.indexer_canonical_creations WHERE token=$1 AND height=$2 AND block_hash=$3) AND (SELECT count(*) FROM indexer.indexer_block_completeness WHERE chain_id=125 AND stream_id=$4 AND height BETWEEN $2 AND $5 AND fetch_complete AND required_decode_complete)=$5-$2+1`, fill.Token.Address, creationHeight, creationHash, b.StreamID, height).Scan(&canonical)
+	if runs == nil {
+		err = c.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM indexer.indexer_canonical_creations WHERE token=$1 AND height=$2 AND block_hash=$3) AND (SELECT count(*) FROM indexer.indexer_block_completeness WHERE chain_id=125 AND stream_id=$4 AND height BETWEEN $2 AND $5 AND fetch_complete AND required_decode_complete)=$5-$2+1`, fill.Token.Address, creationHeight, creationHash, b.StreamID, height).Scan(&canonical)
+	} else {
+		err = c.Tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM indexer.indexer_canonical_creations WHERE token=$1 AND height=$2 AND block_hash=$3)`, fill.Token.Address, creationHeight, creationHash).Scan(&canonical)
+		if err == nil && canonical {
+			canonical, err = completeMovementRange(ctx, c.Tx, b, creationHeight, height, runs)
+		}
+	}
 	if err != nil {
 		return e, nil, err
 	}
@@ -461,6 +472,43 @@ func qualifiedInventoryEnrichment(ctx context.Context, c store.CanonicalTx, b st
 		return e, nil, err
 	}
 	return e, prior, nil
+}
+
+func completeMovementRange(ctx context.Context, tx pgx.Tx, b store.CanonicalBatch, lo, hi int64, runs *completenessRuns) (bool, error) {
+	if hi < lo {
+		return true, nil
+	}
+	run, ok := runs.snapshot(b.StreamID, b.Owner, b.Fence)
+	if !ok {
+		var complete bool
+		err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM indexer.indexer_block_completeness WHERE chain_id=125 AND stream_id=$1 AND height BETWEEN $2 AND $3 AND fetch_complete AND required_decode_complete)=$3-$2+1`, b.StreamID, lo, hi).Scan(&complete)
+		return complete, err
+	}
+	ranges := [][2]int64{}
+	if lo < run.lo {
+		end := run.lo - 1
+		if end > hi {
+			end = hi
+		}
+		ranges = append(ranges, [2]int64{lo, end})
+	}
+	if hi > run.hi {
+		start := run.hi + 1
+		if start < lo {
+			start = lo
+		}
+		ranges = append(ranges, [2]int64{start, hi})
+	}
+	for _, span := range ranges {
+		var complete bool
+		if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM indexer.indexer_block_completeness WHERE chain_id=125 AND stream_id=$1 AND height BETWEEN $2 AND $3 AND fetch_complete AND required_decode_complete)=$3-$2+1`, b.StreamID, span[0], span[1]).Scan(&complete); err != nil {
+			return false, err
+		}
+		if !complete {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // inventoryPartitionContiguous reports whether publishing fill keeps the

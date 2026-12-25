@@ -25,6 +25,8 @@ let csrfSecret: string | null = null;
 const REFRESH_LEAD_MS = 60_000;
 const listeners = new Set<() => void>();
 let sessionChannel: BroadcastChannel | null = null;
+let rotationChannel: BroadcastChannel | null = null;
+const rotationWaiters = new Set<() => void>();
 const invalidators = new Map<object, () => void>();
 export function registerAccountInvalidator(owner: object, invalidate: () => void) { invalidators.set(owner, invalidate); }
 function invalidatePrivateViews() { for (const invalidate of invalidators.values()) invalidate(); }
@@ -41,6 +43,9 @@ export function clearAccountSession(notifyPeers = true) {
   const revokedSessionId = current?.session.sessionId;
   if (notifyPeers && revokedSessionId) { try { accountChannel()?.postMessage({ revokedSessionId }); } catch {} }
   controller.abort(); controller = new AbortController(); current = null; epoch++; refreshing = null; csrfSecret = null;
+  rotationChannel?.close(); rotationChannel = null;
+  for (const wake of rotationWaiters) wake();
+  rotationWaiters.clear();
   clearTimeout(expiry); invalidatePrivateViews(); for (const listener of listeners) listener();
 }
 function checkedSession(session: Session, accessToken: string): Session {
@@ -83,6 +88,24 @@ export function installAccountSession(session: Session, accessToken: string, exp
   const installed: AccountSession = Object.freeze({ get session() { return live.session; }, get accessToken() { return live.accessToken; }, epoch, signal: controller.signal });
   credentials.set(installed, live);
   current = installed;
+  rotationChannel?.close();
+  rotationChannel = null;
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      rotationChannel = new BroadcastChannel('incipio-access-' + frozen.sessionId);
+      rotationChannel.onmessage = event => {
+        const data = event.data as { session?: Session; accessToken?: string };
+        const liveScope = current;
+        if (!liveScope || !data?.session || typeof data.accessToken !== 'string' ||
+            data.session.sessionId !== liveScope.session.sessionId ||
+            normalizeAddress(data.session.wallet) !== normalizeAddress(liveScope.session.wallet) ||
+            Date.parse(data.session.accessExpiresAt) <= Date.parse(liveScope.session.accessExpiresAt) ||
+            data.accessToken === liveScope.accessToken) return;
+        try { applyAccountRotation(liveScope, data.session, data.accessToken); } catch { return; }
+        for (const wake of rotationWaiters) wake();
+      };
+    } catch { rotationChannel = null; }
+  }
   scheduleAccess(installed);
   for (const listener of listeners) listener();
 }
@@ -143,6 +166,8 @@ export async function accountRequest<T>(url: string, init: RequestInit = {}, sco
   for (let attempt = 0; ; attempt++) {
     if ((!read && refreshing) || Date.parse(scope.session.accessExpiresAt) <= Date.now()) await refreshAccountSession(scope);
     assertAccountScope(scope);
+    if (read && attempt === 0) await waitForPeerRotation(scope);
+    assertAccountScope(scope);
     const token = scope.accessToken;
     headers.set('Authorization', `Bearer ${token}`);
     if (headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', csrfToken());
@@ -161,7 +186,10 @@ export async function accountRequest<T>(url: string, init: RequestInit = {}, sco
           (read || (headers.has('X-CSRF-Token') && headers.has('Idempotency-Key')))) {
         assertAccountScope(scope);
         renewed = true;
-        if (token === scope.accessToken) await refreshAccountSession(scope);
+        if (token === scope.accessToken) {
+          await waitForPeerRotation(scope);
+          if (token === scope.accessToken) await refreshAccountSession(scope);
+        }
         continue;
       }
       // An envelope that says retryable:false (e.g. 503 DEPENDENCY_UNAVAILABLE for a route no service answers) is final, as in core/transient-retry.
@@ -222,6 +250,25 @@ export async function withSessionRotation<T>(work: () => Promise<T>): Promise<T>
   if (!navigator.locks) return work();
   return await navigator.locks.request('incipio-session-refresh', work);
 }
+function publishRotation(scope: AccountSession) {
+  try { rotationChannel?.postMessage({ session: scope.session, accessToken: scope.accessToken }); } catch {}
+  for (const wake of rotationWaiters) wake();
+}
+async function waitForPeerRotation(scope: AccountSession): Promise<void> {
+  if (!navigator.locks || !rotationChannel || scope !== current) return;
+  const token = scope.accessToken;
+  let wake!: () => void;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waiting = new Promise<void>(resolve => {
+    wake = () => { rotationWaiters.delete(wake); if (timer) clearTimeout(timer); resolve(); };
+    rotationWaiters.add(wake);
+    timer = setTimeout(wake, 1000);
+  });
+  let held = false;
+  await navigator.locks.request('incipio-session-refresh', { mode: 'shared', ifAvailable: true }, lock => { held = !lock; });
+  if (!held || scope !== current || scope.accessToken !== token) { wake(); return; }
+  await waiting;
+}
 /**
  * POST /v2/auth/sessions:refresh: the gateway reads the __Host-kindle_refresh
  * cookie, checks Origin and X-CSRF-Token, and rotates access, refresh and CSRF
@@ -254,6 +301,7 @@ export function refreshAccountSession(scope = current): Promise<void> {
     if (!(Date.parse(scope.session.refreshExpiresAt) > Date.now())) throw new AccountApiError(401, 'AUTH_EXPIRED');
     const { value } = await identityRequest<{ data: { session: Session; accessToken: string } }>('/v2/auth/sessions:refresh', { method: 'POST', body: '{}', csrf: true, keepalive: true });
     applyAccountRotation(scope, value.data.session, value.data.accessToken);
+    publishRotation(scope);
   }).catch(error => {
     if (scope === current && scope.accessToken === token) {
       if (error instanceof AccountApiError && (error.status === 401 || error.status === 403)) {

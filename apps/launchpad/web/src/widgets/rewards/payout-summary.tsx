@@ -21,10 +21,17 @@ export function payoutAmount(raw: string) {
 
 function payoutMessage({ available, reason }: PayoutSummary['settlement']) {
   if (available) return 'Paid to your wallet automatically.';
-  if (reason === 'waiting for funding') return 'Waiting for funding. Payments go to your wallet automatically.';
+  if (reason === 'waiting for funding') return 'Waiting for funding. New rewards are not being paid right now.';
   if (reason === 'cap reached') return 'Payout limit reached. Your payable rewards will wait.';
   if (reason === 'paused') return 'Payouts are paused. Payments resume automatically.';
   return 'Payouts are not open yet. When they start, payments go to your wallet automatically.';
+}
+
+// What was earned but will not be paid: over the daily limits, or on a day without funding.
+function notPaidRaw(earned: string | undefined, { fundedRaw, pendingReviewRaw, paidRaw }: PayoutSummary) {
+  if (earned === undefined) return null;
+  const rest = BigInt(earned) - BigInt(fundedRaw) - BigInt(pendingReviewRaw) - BigInt(paidRaw);
+  return rest > 0n ? rest.toString() : null;
 }
 
 type Refresh = (options: { cancelRefetch: false }) => Promise<unknown>;
@@ -67,20 +74,22 @@ export function PayoutDetails({ summary, compact = false, refresh }: { summary: 
   usePayoutRefresh(summary.payoutDueAt, summary.settlement.available, refresh);
   const { hidden } = useBalanceVisibility();
   const accrued = summary.accruedRaw ?? summary.eligibleRaw;
+  const notPaid = notPaidRaw(accrued, summary);
   const tx = summary.lastPaidTx;
   const href = !hidden && tx && summary.lastPaidRaw ? explorerTransactionUrl(tx) : null;
   const amounts = [
-    ['Accrued', accrued],
+    ['Earned', accrued],
     [accrued === undefined ? 'Waiting for payout' : 'Payable', summary.fundedRaw],
     ['In review', summary.pendingReviewRaw],
     [accrued === undefined ? 'Paid out' : 'Paid', summary.paidRaw],
+    ['Not paid', notPaid],
     ['Last payout', summary.lastPaidRaw],
   ] as const;
   return (
     <div className="min-w-0 space-y-2">
       <p role="status" className="text-text-muted">{payoutMessage(summary.settlement)}</p>
       <dl className="space-y-1">
-        {amounts.map(([label, raw]) => label === 'Accrued' && raw === undefined ? null : (
+        {amounts.map(([label, raw]) => (label === 'Earned' && raw === undefined) || (label === 'Not paid' && !raw) ? null : (
           <div key={label} className="flex flex-wrap justify-between gap-x-3">
             <dt className="text-text-muted">{label}</dt>
             <dd className="min-w-0 break-all font-semibold tabular-nums text-text">
@@ -94,6 +103,7 @@ export function PayoutDetails({ summary, compact = false, refresh }: { summary: 
             target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center font-mono text-accent underline underline-offset-4">{shortAddress(tx)}</a></dd>
         </div>}
       </dl>
+      {notPaid && !compact && <p className="text-text-muted">Not paid is what you earned above the daily limits or on days without funding.</p>}
     </div>
   );
 }

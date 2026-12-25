@@ -140,6 +140,29 @@ func currentRecordedInventoryFrames(t *testing.T, ctx context.Context) (*Service
 	return service, pool, current
 }
 
+// The inventory-only consumer publishes immediately. A streaming consumer
+// defers this exact row until portfolio projection (see consumer.go). Check
+// the recorded result before rewinding the fixture to that point.
+func deferRecordedOutbox(t *testing.T, ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, generation string, row portfolioRow, leg Leg) {
+	t.Helper()
+	version, err := ownedVersion(generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := leg.Identity.Key()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state Inventory
+	err = db.QueryRow(ctx, `DELETE FROM pnl.inventory_l16_outbox
+ WHERE consumer_version=$1 AND identity=$2 AND partition=$3 RETURNING payload`, version, id, row.LogicalPartition).Scan(&state)
+	if err != nil || state != row.Inventory {
+		t.Fatalf("recorded outbox got %+v, want %+v: %v", state, row.Inventory, err)
+	}
+}
+
 func TestRecordedAccountingConsumerCommitsInventory(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -228,6 +251,7 @@ func TestRecordedAccountingConsumerCommitsInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	guarded := delivery.GuardedPosition{Position: row.Position}
+	deferRecordedOutbox(t, ctx, pool, full.generation, row, leg)
 	assertPortfolioReplayBindings(t, projectionTx, full, guarded, leg, row)
 	update, watermark, occurred, err := full.commitFullPortfolioTx(ctx, projectionTx, guarded, leg, portfolioRows)
 	if err != nil || len(update.Changes) != 1 || !update.CompleteBatch || update.Summary.Wallet != realMarketCreator || string(update.SummaryRevision) != "2" || string(watermark.Height) != row.Fill.Position.Height || occurred == "" {
@@ -251,6 +275,8 @@ func TestRecordedAccountingConsumerCommitsInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	consumer.streamWriter = &delivery.StreamWriter{}
+	// Exercise the independent stream-only projection from the same boundary.
+	deferRecordedOutbox(t, ctx, projectionTx, full.generation, row, leg)
 	if err = consumer.appendPortfolioTx(ctx, projectionTx, guarded, leg, row.Fill); err == nil || !strings.Contains(err.Error(), "stream: source transaction required") {
 		t.Fatal("unbound stream writer", err)
 	}

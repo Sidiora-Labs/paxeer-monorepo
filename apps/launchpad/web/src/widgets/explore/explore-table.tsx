@@ -1,6 +1,6 @@
 'use client';
 import './explore-table.css';
-import { type ReactNode } from 'react';
+import { type ReactNode, type RefCallback } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { cn } from '@/lib/utils';
@@ -45,6 +45,7 @@ export interface ExploreTableProps {
   period?: ChangeWindow;
   /** Shown inside the card above the coins, e.g. to say the list is a fallback. */
   notice?: ReactNode;
+  visiblePoolRootRef?: RefCallback<HTMLElement>;
 }
 
 /** On phones leave room for both figures and the scroll cue. Hold the width while loading. */
@@ -131,6 +132,7 @@ export function ExploreTable({
   caption,
   period = '24h',
   notice,
+  visiblePoolRootRef,
 }: ExploreTableProps) {
   const scroller = useMoreToTheRight(rows.length);
   const specs = useColumnOrder(loading);
@@ -154,7 +156,7 @@ export function ExploreTable({
   );
 
   return (
-    <div aria-label="Coin rankings" className="min-w-0 overflow-hidden rounded-sm border border-surface-3 bg-surface-1">
+    <div ref={visiblePoolRootRef} aria-label="Coin rankings" className="min-w-0 overflow-hidden rounded-sm border border-surface-3 bg-surface-1">
       {notice ? <div data-explore-notice="" className="p-3 pb-0">{notice}</div> : null}
       <div className="relative">
         {/* relative clips the sr-only header text; inline-size containment keeps the table's width out of the page's intrinsic size, so it scrolls here instead of widening the page */}

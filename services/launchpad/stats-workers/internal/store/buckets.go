@@ -394,7 +394,9 @@ func (s *Store) refreshIdlePool(ctx context.Context, pool string, now int64) err
 		return err
 	}
 	columns := "high_24h,low_24h,updated_at,volume_5m,volume_1h,volume_24h,buy_count_24h,sell_count_24h,unique_traders_24h"
+	compareColumns := "high_24h,low_24h,volume_5m,volume_1h,volume_24h,buy_count_24h,sell_count_24h,unique_traders_24h"
 	values := "$2,$3,$4,$5,$6,$7,$8,$9,$10"
+	compareValues := "$2,$3,$5,$6,$7,$8,$9,$10"
 	args := []any{pool, high.String(), low.String(), now, rolling.volumes[0], rolling.volumes[1], rolling.volumes[2], rolling.buys, rolling.sells, rolling.traders}
 	for _, window := range priceChangeWindows {
 		for _, col := range []string{window.pctCol, window.dollarCol} {
@@ -405,10 +407,13 @@ func (s *Store) refreshIdlePool(ctx context.Context, pool string, now int64) err
 			args = append(args, value)
 			columns += "," + col
 			values += fmt.Sprintf(",$%d", len(args))
+			compareColumns += "," + col
+			compareValues += fmt.Sprintf(",$%d", len(args))
 		}
 	}
-	// updated_at is observable even when no trades aged out.
-	query := "UPDATE stats.pool_stats SET (" + columns + ")=(" + values + ") WHERE pool_address=$1 AND (" + columns + ") IS DISTINCT FROM (" + values + ")"
+	// Keep the idle sweep cheap while still advancing its watermark periodically.
+	// A changed price or rolling value is written on the next pass immediately.
+	query := "UPDATE stats.pool_stats SET (" + columns + ")=(" + values + ") WHERE pool_address=$1 AND ((" + compareColumns + ") IS DISTINCT FROM (" + compareValues + ") OR updated_at <= $4 - 60)"
 	if _, err = tx.Exec(ctx, query, args...); err != nil {
 		return err
 	}

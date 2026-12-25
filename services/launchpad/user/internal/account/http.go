@@ -64,6 +64,9 @@ func (h HTTP) Handler() http.Handler {
 		mux.HandleFunc("GET /v3/me/preferences", h.extendedPreferencesGet)
 	}
 	return accountHTTPHandler{ServeMux: mux, serveHTTP: func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := w.(dependencyErrorLogger); !ok {
+			w = &dependencyLogWriter{ResponseWriter: w, route: r.URL.Path}
+		}
 		if h.Runtime != nil && h.Runtime.Metrics != nil {
 			measured := &measuredWriter{ResponseWriter: w}
 			w = measured

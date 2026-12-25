@@ -689,10 +689,153 @@
     "sha256": "d95c085c28479afd5a1baf70ba08fd32cacb9c80ff9bf213abecfc4e040b9b2e"
   },
   {
+    "id": "delivery/store.go:Store.ClaimBatch:1",
+    "file": "sdk/launchpad/shared/delivery/store.go",
+    "function": "Store.ClaimBatch",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "UPDATE",
+    "tables": [
+      "pnl.delivery_outbox"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.clock_timestamp"
+    ],
+    "columns": [
+      "attempts",
+      "available_at",
+      "claimed_at",
+      "created_at",
+      "envelope",
+      "event_id",
+      "fence",
+      "lease_expiry_count",
+      "lease_owner",
+      "lease_until",
+      "o.attempts",
+      "o.created_at",
+      "o.envelope",
+      "o.event_id",
+      "o.fence",
+      "o.lease_expiry_count",
+      "o.lease_until",
+      "o.subject",
+      "picked.event_id",
+      "state",
+      "subject"
+    ],
+    "sha256": "fbdbc5e745561b4ae6aff0aaccae9d6d618e1e13bca68b5061f5e8a61177b25b"
+  },
+  {
+    "id": "delivery/store.go:Store.ClaimBatch:2",
+    "file": "sdk/launchpad/shared/delivery/store.go",
+    "function": "Store.ClaimBatch",
+    "call": 2,
+    "role": "pnl_runtime",
+    "kind": "UPDATE",
+    "tables": [
+      "pnl.delivery_outbox"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "attempts",
+      "event_id",
+      "failure_class",
+      "fence",
+      "lease_owner",
+      "lease_until",
+      "o.event_id",
+      "o.fence",
+      "o.lease_owner",
+      "o.lease_until",
+      "o.state",
+      "state"
+    ],
+    "sha256": "d7405a5c2ba2741ebda5f0e1b60f36ba5b20c93efe22eb0ff18f3e8e1c4ad23a"
+  },
+  {
+    "id": "delivery/store.go:Store.ReleaseBatch:1",
+    "file": "sdk/launchpad/shared/delivery/store.go",
+    "function": "Store.ReleaseBatch",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "UPDATE",
+    "tables": [
+      "pnl.delivery_outbox"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.greatest",
+      "pg_catalog.unnest"
+    ],
+    "columns": [
+      "attempts",
+      "available_at",
+      "event_id",
+      "fence",
+      "lease_owner",
+      "lease_until",
+      "o.attempts",
+      "o.event_id",
+      "o.fence",
+      "o.lease_owner",
+      "o.state",
+      "released.event_id",
+      "released.fence",
+      "released.lease_owner"
+    ],
+    "sha256": "f6fb4c72477e1a1f0b3b6ba1b24db5f655f3a9eadfe3203a3467eb35d65f3020"
+  },
+  {
     "id": "delivery/store.go:Store.MarkPublished:1",
     "file": "sdk/launchpad/shared/delivery/store.go",
     "function": "Store.MarkPublished",
     "call": 1,
+    "role": "pnl_runtime",
+    "kind": "UPDATE",
+    "tables": [
+      "pnl.delivery_outbox"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.clock_timestamp",
+      "pg_catalog.extract"
+    ],
+    "columns": [
+      "acknowledgement_latency_ms",
+      "broker_sequence",
+      "broker_stream",
+      "claimed_at",
+      "event_id",
+      "failure_class",
+      "fence",
+      "lease_owner",
+      "lease_until",
+      "published_at",
+      "state"
+    ],
+    "sha256": "61ba6c781b4f645e732478aa02fce70561753f599bb0d8859f3a23201fdc7f3f"
+  },
+  {
+    "id": "delivery/store.go:Store.MarkPublishedAsync:1",
+    "file": "sdk/launchpad/shared/delivery/store.go",
+    "function": "Store.MarkPublishedAsync",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SET",
+    "tables": [],
+    "sequences": [],
+    "functions": [],
+    "columns": [],
+    "sha256": "5ff247f5fb59ac0e758bb2fd0c33eba3d63ba5c74e7a2a3e0fb64d6955dfc7a8"
+  },
+  {
+    "id": "delivery/store.go:Store.MarkPublishedAsync:2",
+    "file": "sdk/launchpad/shared/delivery/store.go",
+    "function": "Store.MarkPublishedAsync",
+    "call": 2,
     "role": "pnl_runtime",
     "kind": "UPDATE",
     "tables": [

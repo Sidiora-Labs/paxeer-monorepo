@@ -141,11 +141,13 @@ export interface RefetchOnAnyEventOptions {
   /** Minimum ms between refetches (throttle). Default 30s. */
   throttleMs?: number;
   enabled?: boolean;
+  /** Pools currently in view for a large stats batch. */
+  visiblePools?: readonly string[];
 }
 
 /** Re-validate aggregate snapshot queries (rankings, trending, batch stats, platform) on platform-wide changes. */
 export function useRefetchOnAnyEvent(opts: RefetchOnAnyEventOptions): void {
-  const { queryKeys: keys, topics = PLATFORM_TOPICS, throttleMs = 30_000, enabled = true } = opts;
+  const { queryKeys: keys, topics = PLATFORM_TOPICS, throttleMs = 30_000, enabled = true, visiblePools = [] } = opts;
   const qc = useQueryClient();
   const keysRef = useRef(keys);
   useEffect(() => {
@@ -157,20 +159,27 @@ export function useRefetchOnAnyEvent(opts: RefetchOnAnyEventOptions): void {
   const batchLimit = 14;
   const batchIdentity = `${batch ? 'batch' : 'other'}:${pools.join(',')}:${enabled}`;
   const [fallback, setFallback] = useState<{ identity: string; active: boolean }>({ identity: '', active: false });
-  const batchFallback = batch && (pools.length > batchLimit || (fallback.identity === batchIdentity && fallback.active));
+  const inView = batch && pools.length > batchLimit
+    ? visiblePools.filter(pool => pools.includes(pool)).slice(0, 12)
+    : [];
+  const policyFallback = fallback.identity === batchIdentity && fallback.active;
+  const directVisible = batch && pools.length > batchLimit && inView.length > 0 && !policyFallback;
+  const batchFallback = batch && ((pools.length > batchLimit && !directVisible) || policyFallback);
   const directBatch = batch && !batchFallback;
-  const wanted = directBatch ? pools.map(marketTopics.stats) : batch ? PLATFORM_TOPICS : topics;
+  const wanted = directVisible
+    ? [...inView.map(marketTopics.stats), ...PLATFORM_TOPICS]
+    : directBatch ? pools.map(marketTopics.stats) : batch ? PLATFORM_TOPICS : topics;
   const invalidate = useThrottledCallback(() => {
     for (const k of keysRef.current) {
       if (!document.hidden) void qc.invalidateQueries({ queryKey: k, exact: true }, { cancelRefetch: false });
     }
-  }, batch && batchFallback ? 1_000 : throttleMs);
+  }, batch && (batchFallback || pools.length > batchLimit) ? 1_000 : throttleMs);
   const installed = useRef(false);
   const identity = wanted.join(',');
   useEffect(() => { installed.current = false; }, [identity, enabled]);
   useMarketTopics(wanted, {
     enabled,
-    unionLimit: directBatch ? batchLimit : undefined,
+    unionLimit: directBatch || directVisible ? batchLimit : undefined,
     onError: error => {
       if (batch && error instanceof TopicConnectionPolicyError) {
         setFallback({ identity: batchIdentity, active: true });
@@ -179,8 +188,9 @@ export function useRefetchOnAnyEvent(opts: RefetchOnAnyEventOptions): void {
       return false;
     },
     onSnapshot: snapshot => {
-      const updated = key && snapshot.topics.length === wanted.length &&
-        snapshot.topics.every(frame => installListFrame(qc, key, frame));
+      const installable = batch ? snapshot.topics.filter(frame => frame.topic.startsWith('market.stats.')) : snapshot.topics;
+      const updated = key && installable.length > 0 &&
+        installable.every(frame => installListFrame(qc, key, frame, { snapshot: true, generatedAt: snapshot.generatedAt }));
       if (!updated && installed.current) invalidate();
       installed.current = true;
     },

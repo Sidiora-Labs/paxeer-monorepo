@@ -14,6 +14,17 @@ type Visibility struct {
 }
 
 func (s *Store) PublicVisibility(ctx context.Context, raw string) (Visibility, error) {
+	v, err := ParsePublicVisibility(raw)
+	if err != nil || len(v.Coins) == 0 {
+		return v, err
+	}
+	return s.resolvePublicVisibility(ctx, v)
+}
+
+// ParsePublicVisibility validates the configured exclusions without consulting
+// the database. Socket-only runtimes use this path because their role cannot
+// read the indexer canonical-creations view.
+func ParsePublicVisibility(raw string) (Visibility, error) {
 	var input struct{ Coins, Accounts []string }
 	var v Visibility
 	if strings.TrimSpace(raw) == "" {
@@ -41,6 +52,10 @@ func (s *Store) PublicVisibility(ctx context.Context, raw string) (Visibility, e
 	if len(v.Coins) == 0 {
 		return v, nil
 	}
+	return v, nil
+}
+
+func (s *Store) resolvePublicVisibility(ctx context.Context, v Visibility) (Visibility, error) {
 	keys := make([]string, 0, len(v.Coins))
 	for k := range v.Coins {
 		keys = append(keys, k)

@@ -627,11 +627,30 @@ func (d *rewardHistoryDatabase) query(sql string, args []string) (rewardHistoryR
 		d.communityHistory[args[1]] = append(d.communityHistory[args[1]], append([]string(nil), args...))
 		return rewardHistoryResult{tag: "INSERT 0 1"}, nil
 	case strings.HasPrefix(sql, "INSERT INTO l18_community_scan("):
-		if err := d.permit("pnl.l18_community_scan", "INSERT"); err != nil {
+		if err := rewardHistoryRequire(sql, "SELECT DISTINCT value::numeric FROM unnest($1::text[]) AS value", "ON CONFLICT(nft_id) DO UPDATE SET checked_at=clock_timestamp()"); err != nil {
 			return ok, err
 		}
-		d.scans[args[0]] = true
-		return rewardHistoryResult{tag: "INSERT 0 1"}, nil
+		for _, right := range []string{"INSERT", "UPDATE"} {
+			if err := d.permit("pnl.l18_community_scan", right); err != nil {
+				return ok, err
+			}
+		}
+		var ids []string
+		if err := pgtype.NewMap().Scan(pgtype.TextArrayOID, pgtype.TextFormatCode, []byte(args[0]), &ids); err != nil {
+			return ok, err
+		}
+		distinct := make(map[string]bool, len(ids))
+		for _, id := range ids {
+			n, valid := new(big.Int).SetString(id, 10)
+			if !valid {
+				return ok, fmt.Errorf("invalid scan NFT id %q", id)
+			}
+			distinct[n.String()] = true
+		}
+		for id := range distinct {
+			d.scans[id] = true
+		}
+		return rewardHistoryResult{tag: fmt.Sprintf("INSERT 0 %d", len(distinct))}, nil
 	default:
 		return ok, fmt.Errorf("query absent from committed peer interface: %s", sql)
 	}
@@ -743,7 +762,7 @@ func rewardHistorySignature(sql string) (params, fields []uint32) {
 	case strings.HasPrefix(sql, "INSERT INTO l18_community_history("):
 		params = []uint32{2950, 1700, 25, 25, 25, 25, 20, 25, 3802}
 	case strings.HasPrefix(sql, "INSERT INTO l18_community_scan("):
-		params = []uint32{1700}
+		params = []uint32{pgtype.TextArrayOID}
 	}
 	return params, fields
 }

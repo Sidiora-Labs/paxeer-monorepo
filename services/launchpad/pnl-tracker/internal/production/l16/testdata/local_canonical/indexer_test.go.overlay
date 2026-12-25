@@ -296,7 +296,7 @@ func TestPnlCanonicalFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.canonicalRenewed = time.Now()
-	p.startHeartbeat(ctx)
+	p.startHeartbeat(ctx, newCommitProgress())
 	defer p.stopLeaseWorker()
 	header, err := n.client.HeaderByNumber(ctx, new(big.Int).SetUint64(last))
 	if err != nil {
@@ -441,7 +441,7 @@ func TestPnlLeaseWriter(t *testing.T) {
 	if mode == 'h' {
 		p.canonicalRenewed = p.canonicalRenewed.Add(-canonicalLeaseRenewInterval)
 	}
-	p.startHeartbeat(ctx)
+	p.startHeartbeat(ctx, newCommitProgress())
 	defer p.stopLeaseWorker()
 	stop := make(chan struct{})
 	go func() { io.Copy(io.Discard, input); close(stop) }()

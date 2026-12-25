@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/media/gateway/internal/cleanup"
@@ -24,6 +25,8 @@ type Authority struct {
 	Pool                                 *pgxpool.Pool
 	Schema, MetadataSchema, SafetySchema string
 	productionViews                      bool
+	approvedAfter                        atomic.Pointer[approvedCursor]
+	deletedAfter                         atomic.Pointer[string]
 }
 
 func NewAuthority(pool *pgxpool.Pool, schema, metadata, safety string) (*Authority, error) {
@@ -90,7 +93,7 @@ func (a *Authority) Allowed(ctx context.Context, key string) error {
 		}
 	}
 	var allowed bool
-	query := `SELECT EXISTS(SELECT 1 FROM ` + a.metadata("assets") + ` asset JOIN ` + a.metadata("pools") + ` pool ON pool.pool=asset.pool LEFT JOIN ` + a.metadata("documents") + ` doc ON doc.pool=asset.pool LEFT JOIN ` + a.table("restrictions") + ` restriction ON restriction.hash=asset.hash WHERE asset.hash=$1 AND asset.object_key='approved/'||asset.hash AND asset.state='APPROVED' AND asset.scanner_engine<>'' AND asset.scanner_revision<>'' AND NOT COALESCE(doc.blocked,false) AND COALESCE(restriction.state,'approved')='approved' AND EXISTS(SELECT 1 FROM ` + a.table("lineage") + ` l WHERE l.hash=asset.hash AND l.object_key=$2 AND l.kind='variant' AND l.removed_at IS NULL) AND NOT EXISTS(SELECT 1 FROM ` + a.table("tombstones") + ` t WHERE t.hash=asset.hash) AND NOT EXISTS(SELECT 1 FROM ` + a.metadata("assets") + ` denied LEFT JOIN ` + a.metadata("documents") + ` denied_doc ON denied_doc.pool=denied.pool LEFT JOIN ` + a.safety("safety_visibility") + ` denied_v ON (denied_v.target_type='token' AND denied_v.target_id=denied.pool) OR (denied_v.target_type='asset' AND denied_v.target_id=denied.id::text) WHERE denied.hash=asset.hash AND (denied.state='DELETED' OR COALESCE(denied_doc.blocked,false) OR (denied_v.target_id IS NOT NULL AND (denied_v.status<>'restored' OR denied_v.revision<1)))) AND ((COALESCE(doc.moderation_revision,0)=0 AND NOT EXISTS(SELECT 1 FROM ` + a.safety("safety_visibility") + ` v WHERE v.target_type='token' AND v.target_id=pool.pool)) OR EXISTS(SELECT 1 FROM ` + a.safety("safety_visibility") + ` v WHERE v.target_type='token' AND v.target_id=pool.pool AND v.status='restored' AND v.revision>0 AND v.revision<=COALESCE(doc.moderation_revision,0))))`
+	query := `SELECT EXISTS(SELECT 1 FROM ` + a.metadata("assets") + ` asset JOIN ` + a.metadata("pools") + ` pool ON pool.pool=asset.pool LEFT JOIN ` + a.metadata("documents") + ` doc ON doc.pool=asset.pool LEFT JOIN ` + a.table("restrictions") + ` restriction ON restriction.hash=asset.hash WHERE asset.hash=$1 AND asset.object_key='approved/'||asset.hash AND asset.state='APPROVED' AND asset.scanner_engine<>'' AND asset.scanner_revision<>'' AND NOT COALESCE(doc.blocked,false) AND COALESCE(restriction.state,'approved')='approved' AND EXISTS(SELECT 1 FROM ` + a.table("lineage") + ` l WHERE l.hash=asset.hash AND l.object_key=$2 AND l.kind='variant' AND l.removed_at IS NULL) AND NOT EXISTS(SELECT 1 FROM ` + a.table("tombstones") + ` t WHERE t.hash=asset.hash) AND NOT EXISTS(SELECT 1 FROM ` + a.metadata("assets") + ` denied LEFT JOIN ` + a.metadata("documents") + ` denied_doc ON denied_doc.pool=denied.pool LEFT JOIN ` + a.safety("safety_visibility") + ` denied_v ON (denied_v.target_type='token' AND denied_v.target_id=denied.pool) OR (denied_v.target_type='asset' AND denied_v.target_id=denied.id::text) WHERE denied.hash=asset.hash AND (denied.state='DELETED' OR (denied.state='APPROVED' AND (denied.scanner_engine='' OR denied.scanner_revision='')) OR COALESCE(denied_doc.blocked,false) OR (denied_v.target_id IS NOT NULL AND (denied_v.status<>'restored' OR denied_v.revision<1)))) AND ((COALESCE(doc.moderation_revision,0)=0 AND NOT EXISTS(SELECT 1 FROM ` + a.safety("safety_visibility") + ` v WHERE v.target_type='token' AND v.target_id=pool.pool)) OR EXISTS(SELECT 1 FROM ` + a.safety("safety_visibility") + ` v WHERE v.target_type='token' AND v.target_id=pool.pool AND v.status='restored' AND v.revision>0 AND v.revision<=COALESCE(doc.moderation_revision,0))))`
 	if e := a.Pool.QueryRow(ctx, query, parts[1], key).Scan(&allowed); e != nil {
 		return ErrUnavailable
 	}
@@ -404,60 +407,101 @@ func (a *Authority) importQuarantineOriginal(ctx context.Context, assetID, hash 
 	return nil
 }
 
+// A full page is not evidence of recovery for failures on another page.
+// The worker reconciles pending failures when a short page ends the scan.
+const MediaBatchSize = 32
+
+type approvedCursor struct {
+	created time.Time
+	id      string
+}
+
+// AssetError identifies an individual failure without carrying a media key.
+type AssetError struct {
+	ID  string
+	Err error
+}
+
+func (e *AssetError) Error() string { return fmt.Sprintf("asset %s: %v", e.ID, e.Err) }
+func (e *AssetError) Unwrap() error { return e.Err }
+
+// Advance past bad data as well as successes. Infrastructure errors stop
+// immediately and leave the cursor in place for retry.
+func processAssets[T any](items []T, apply func(T) (string, error)) (int, error) {
+	var failures []error
+	done := 0
+	for _, item := range items {
+		id, err := apply(item)
+		if err == nil {
+			done++
+			continue
+		}
+		failures = append(failures, &AssetError{ID: id, Err: err})
+		if !errors.Is(err, ErrConflict) && !errors.Is(err, ErrRestricted) {
+			break
+		}
+	}
+	return done, errors.Join(failures...)
+}
+
 func (a *Authority) ImportApprovedBatch(ctx context.Context) (int, error) {
-	rows, e := a.Pool.Query(ctx, "SELECT a.id::text FROM "+a.metadata("assets")+" a JOIN "+a.metadata("asset_details_v2")+" d ON d.asset_id=a.id WHERE a.state='APPROVED' AND a.scanner_engine<>'' AND a.scanner_revision<>'' AND NOT EXISTS(SELECT 1 FROM "+a.table("lineage")+" l WHERE l.hash=a.hash AND l.object_key='quarantine/'||a.id::text AND l.kind='original') AND NOT EXISTS(SELECT 1 FROM "+a.table("tombstones")+" t WHERE t.hash=a.hash) ORDER BY d.created_at,a.id LIMIT 32")
+	var after approvedCursor
+	if cursor := a.approvedAfter.Load(); cursor != nil {
+		after = *cursor
+	}
+	rows, e := a.Pool.Query(ctx, "SELECT d.created_at,a.id::text FROM "+a.metadata("assets")+" a JOIN "+a.metadata("asset_details_v2")+" d ON d.asset_id=a.id WHERE a.state='APPROVED' AND a.scanner_engine<>'' AND a.scanner_revision<>'' AND (d.created_at,a.id)>($1,$2) AND NOT EXISTS(SELECT 1 FROM "+a.table("lineage")+" l WHERE l.hash=a.hash AND l.object_key='quarantine/'||a.id::text AND l.kind='original') AND NOT EXISTS(SELECT 1 FROM "+a.table("tombstones")+" t WHERE t.hash=a.hash) ORDER BY d.created_at,a.id LIMIT $3", after.created, after.id, MediaBatchSize)
 	if e != nil {
 		return 0, ErrUnavailable
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if e = rows.Scan(&id); e != nil {
-			rows.Close()
-			return 0, ErrUnavailable
-		}
-		ids = append(ids, id)
-	}
-	e = rows.Err()
-	rows.Close()
+	items, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (approvedCursor, error) {
+		var item approvedCursor
+		err := row.Scan(&item.created, &item.id)
+		return item, err
+	})
 	if e != nil {
 		return 0, ErrUnavailable
 	}
-	for index, id := range ids {
-		if e = a.ImportApprovedLineage(ctx, id); e != nil {
-			return index, e
+	count, err := processAssets(items, func(item approvedCursor) (string, error) {
+		return item.id, a.ImportApprovedLineage(ctx, item.id)
+	})
+	if !errors.Is(err, ErrUnavailable) {
+		if len(items) == MediaBatchSize {
+			a.approvedAfter.Store(&items[len(items)-1])
+		} else {
+			a.approvedAfter.Store(nil)
 		}
 	}
-	return len(ids), nil
+	return count, err
 }
 
 func (a *Authority) IntakeDeletedAssets(ctx context.Context) (int, error) {
-	rows, e := a.Pool.Query(ctx, "SELECT DISTINCT asset.hash,COALESCE(restriction.revision,0)+1 FROM "+a.metadata("assets")+" asset LEFT JOIN "+a.table("restrictions")+" restriction ON restriction.hash=asset.hash WHERE asset.state='DELETED' AND NOT EXISTS(SELECT 1 FROM "+a.table("tombstones")+" t WHERE t.hash=asset.hash) ORDER BY asset.hash LIMIT 32")
+	rows, e := a.Pool.Query(ctx, "SELECT DISTINCT ON (asset.hash) asset.hash,COALESCE(restriction.revision,0)+1,asset.id::text FROM "+a.metadata("assets")+" asset LEFT JOIN "+a.table("restrictions")+" restriction ON restriction.hash=asset.hash WHERE asset.state='DELETED' AND ($1::text IS NULL OR asset.hash>$1) AND NOT EXISTS(SELECT 1 FROM "+a.table("tombstones")+" t WHERE t.hash=asset.hash) ORDER BY asset.hash,asset.id LIMIT $2", a.deletedAfter.Load(), MediaBatchSize)
 	if e != nil {
 		return 0, ErrUnavailable
 	}
 	type deletion struct {
 		hash     string
 		revision int64
+		id       string
 	}
-	var deletions []deletion
-	for rows.Next() {
-		var d deletion
-		if e = rows.Scan(&d.hash, &d.revision); e != nil {
-			rows.Close()
-			return 0, ErrUnavailable
-		}
-		deletions = append(deletions, d)
-	}
-	e = rows.Err()
-	rows.Close()
+	items, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (deletion, error) {
+		var item deletion
+		err := row.Scan(&item.hash, &item.revision, &item.id)
+		return item, err
+	})
 	if e != nil {
 		return 0, ErrUnavailable
 	}
-	for index, d := range deletions {
-		if _, e = a.Restrict(ctx, d.hash, d.revision, deletedState); e != nil {
-			return index, e
+	count, err := processAssets(items, func(item deletion) (string, error) {
+		_, e := a.Restrict(ctx, item.hash, item.revision, deletedState)
+		return item.id, e
+	})
+	if !errors.Is(err, ErrUnavailable) {
+		if len(items) == MediaBatchSize {
+			a.deletedAfter.Store(&items[len(items)-1].hash)
+		} else {
+			a.deletedAfter.Store(nil)
 		}
 	}
-	return len(deletions), nil
+	return count, err
 }
