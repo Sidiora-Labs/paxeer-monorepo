@@ -9,8 +9,8 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 )
 
-// ConsumeOrderedWithDurableAck is the variant of ConsumeOrdered for projections
-// rebuilt from the chain. It commits with synchronous_commit disabled, runs AfterCommit,
+// ConsumeOrderedWithDurableAck is the candle-service variant of ConsumeOrdered.
+// It commits with synchronous_commit disabled, wakes the post-commit relay,
 // flushes WAL explicitly, and acknowledges only after the flush succeeds.
 func (s *Store) ConsumeOrderedWithDurableAck(ctx context.Context, consumer, generation, subject string, wire []byte, d BrokerDelivery, h ConsumeHooks) error {
 
@@ -49,7 +49,7 @@ func (s *Store) ConsumeOrderedWithDurableAck(ctx context.Context, consumer, gene
 		if beginErr != nil {
 			return beginErr
 		}
-		// Waiters read the rows right after commit. Keep the commit
+		// Candle projection transactions publish after commit. Keep their commit
 		// off the log-disk path, then flush explicitly before broker ACK.
 		if _, beginErr = tx.Exec(ctx, "SET LOCAL synchronous_commit = off"); beginErr != nil {
 			rollbackBounded(tx)
